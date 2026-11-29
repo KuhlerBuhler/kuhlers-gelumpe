@@ -139,8 +139,9 @@ test (`test/anypatch.test.mjs`), open: patches from the scene.
 
 ### Menus in German
 
-The box "Gerätemenüs auf Deutsch" (device menus in German) in step 2 adds the patch `lang-de` for the file's build:
-the BLECH menu and Korg's main menus show German. It is off by default, and an update keeps the file's language.
+Step 2 asks for the language of the menus on the device: English (chosen at first) or Deutsch. German adds the patch
+`lang-de` for the file's build, so the BLECH menu and Korg's main menus show German; English leaves it out. An update
+keeps the file's language and locks the choice when the file is German already.
 German is only available through the app; the files on the release page are English
 ([firmware language](firmware-sprache.md), German).
 

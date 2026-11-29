@@ -6,9 +6,12 @@ export const SELF = "Automerge";
 export const REQUIRED = ["unit", "browser", "guard", "patches"];
 const FIELDS = "number,baseRefName,headRefName,headRefOid,isDraft,isCrossRepository,labels";
 
+// develop and the feature branches that collect several pull requests (feat/native-recording-1.6 and the like)
+export const mergeBase = base => base === "develop" || base.startsWith("feat/");
+
 function eligibility(pr) {
   const problems = [];
-  if (pr.baseRefName !== "develop") problems.push("not a pull request into develop");
+  if (!mergeBase(pr.baseRefName)) problems.push("not a pull request into develop or a feat/ branch");
   if (pr.isCrossRepository) problems.push("it is from a fork");
   if (pr.isDraft) problems.push("it is a draft");
   if (!pr.labels.some(label => label.name === "automerge")) problems.push("the automerge label is absent");
@@ -26,7 +29,7 @@ function gh(...args) {
 export function runAutomerge({ repo, dryRun = false, gh: command = gh, log = console.log }) {
   if (!repo) throw new Error("GITHUB_REPOSITORY is required");
   const pages = path => JSON.parse(command("api", "--paginate", "--slurp", path));
-  const prs = JSON.parse(command("pr", "list", "-R", repo, "--base", "develop", "--state", "open", "--limit", "100", "--json", FIELDS));
+  const prs = JSON.parse(command("pr", "list", "-R", repo, "--state", "open", "--limit", "100", "--json", FIELDS));
   for (const pr of prs) {
     if (eligibility(pr).length) continue;
     const sha = pr.headRefOid;
@@ -49,7 +52,7 @@ export function runAutomerge({ repo, dryRun = false, gh: command = gh, log = con
     }
     try {
       command("pr", "merge", String(pr.number), "-R", repo, "--merge", "--admin", "--match-head-commit", sha);
-      log(`#${pr.number} merged into develop`);
+      log(`#${pr.number} merged into ${pr.baseRefName}`);
     } catch (error) {
       log(`#${pr.number} not merged: ${error.message}`);
     }

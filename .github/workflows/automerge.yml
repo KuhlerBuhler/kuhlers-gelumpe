@@ -1,7 +1,7 @@
-# Checks the current labelled develop pull requests once after a check completes.
-# Only a finished run on the head of a pull request into develop can make one ready: runs on main, develop, release
-# branches and tags start nothing, and a run on any other branch only goes on when that branch has a pull request into
-# develop (before, every finished workflow of every branch started a run here).
+# Checks the current labelled pull requests into develop or a feat/ branch once after a check completes.
+# Only a finished run on the head of such a pull request can make one ready: runs on main, develop, release branches and
+# tags start nothing, and a run on any other branch only goes on when that branch has a pull request into develop or a
+# feat/ branch (before, every finished workflow of every branch started a run here).
 name: Automerge
 
 on:
@@ -12,7 +12,7 @@ on:
   check_run:
     types: [completed]
   pull_request:
-    branches: [develop]
+    branches: [develop, "feat/**"]
     types: [opened, reopened, synchronize, labeled, ready_for_review]
   workflow_dispatch:
 
@@ -30,7 +30,8 @@ jobs:
   automerge:
     if: >-
       (github.event_name != 'pull_request' && github.event_name != 'workflow_run') ||
-      (github.event_name == 'workflow_run' && contains(github.event.workflow_run.pull_requests.*.base.ref, 'develop')) ||
+      (github.event_name == 'workflow_run' && (contains(github.event.workflow_run.pull_requests.*.base.ref, 'develop') ||
+        contains(toJSON(github.event.workflow_run.pull_requests.*.base.ref), '"feat/'))) ||
       (github.event_name == 'pull_request' &&
        contains(github.event.pull_request.labels.*.name, 'automerge') &&
        !github.event.pull_request.draft &&

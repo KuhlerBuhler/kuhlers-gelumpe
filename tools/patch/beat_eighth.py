@@ -7,7 +7,11 @@ the patch writes 12 there, so BEAT 4 makes a step 1152 ticks, an eighth note. MI
 Gate Arp follows the step (it divides by the same table).
 
 Besides the table:
-  menu        the clamp of the page BEAT (0xC007D13C) goes to 4 instead of 3
+  menu        the clamp of the page BEAT (0xC007D13C) goes to 4 instead of 3, and the wheel walks the values in the order
+              8, 16, 32, 8 Tri, 16 Tri: the add of the turn in front of the clamp (0xC007D138) calls a small step function
+              (WHEEL) that maps the value to its place in that order, adds the turn, stops at both ends and maps back. Only
+              the order on the page changes, the byte in the pattern keeps Korg's numbers (0 16, 1 32, 2 8 Tri, 3 16 Tri) and
+              4 for 8
   display     the page shows "\\8" for 4 where it showed "?" (the literal of the fallback, 0xC0080F50); the list text
               (0xC008C124, red only) "8"
   export      EXPORT AUDIO and its siblings work out a part's length in samples from steps per quarter (08 03 06 for BEAT 1 to 3)
@@ -17,8 +21,9 @@ Besides the table:
   slices      (red only) the step map of a sliced sample (0xC009A934) indexes a 4 by 4 table with (slice beat << 2) | BEAT; BEAT 4
               would read the next row. The getter call there becomes ldrb plus and #3, so BEAT 8 maps slices to steps as BEAT 16
 
-No code of our own, no start phase. The new data (the text and the two tables) sits at 0xC014FC00, FF in all three builds in
-front of the version text (0xC014FCF0). The tables are copies of the firmware's own with one byte over them.
+No hook and no start phase; the only code of our own is the ten instructions of WHEEL. The new data (the text, the two
+tables and WHEEL) sits at 0xC014FC00, FF in all three builds in front of the version text (0xC014FCF0). The tables are copies
+of the firmware's own with one byte over them.
 
     python3 tools/patch/beat_eighth.py --vsb SYSTEM.VSB [--out data/patches/beat-eighth.json]
     python3 tools/patch/beat_eighth.py --vsb blue/SYSTEM.VSB --build synth [--out data/patches/beat-eighth-synth.json]
@@ -39,13 +44,27 @@ HEADER = 0x100
 RAM = 0xC0000000
 
 DATA_AT = 0xC014FC00            # FF in Hacktribe 2.02 and Korg's red and blue 2.02, before the version text at 0xC014FCF0
-DATA_END = 0xC014FC10
+DATA_END = 0xC014FC40
 TEXT = DATA_AT                  # "\\8": two one pixel spacers as in "\\8 Tri"; TEXT + 2 is "8"
 QUARTER = DATA_AT + 4           # steps per quarter for BEAT 1 to 4: 08 03 06 02
 BAR = DATA_AT + 8               # steps per bar for BEAT 1 to 4: 10 0C 0C 10
+WHEEL = DATA_AT + 0x10          # the page BEAT's step: r1 = the value one turn r5 away from r0 in the order 8, 16, 32, 8 Tri, 16 Tri
+WHEEL_CODE = [
+    0xE3500004,                 # cmp r0, #4            the place of the value in the order:
+    0x03A01000,                 # moveq r1, #0          8 (4) is first
+    0x12801001,                 # addne r1, r0, #1      16 (0) to 16 Tri (3) follow it
+    0xE0811005,                 # add r1, r1, r5        the turn
+    0xE3510004,                 # cmp r1, #4
+    0xC3A01004,                 # movgt r1, #4          stops at 16 Tri
+    0xE1C11FC1,                 # bic r1, r1, r1, asr #31   and at 8
+    0xE2511001,                 # subs r1, r1, #1       back from the place to the value
+    0x43A01004,                 # movmi r1, #4
+    0xE12FFF1E,                 # bx lr
+]
 
 DIVIDER = 0xC00E2DDC            # 06 03 08 04, the sequencer's tick divider per BEAT
 EIGHTH = 12                     # 96 x 12 = 1152 ticks of 2304 per quarter
+MENU_ADD = 0xC007D138           # add r1, r0, r5 in the page BEAT's value change: the value plus the turn
 MENU_CMP = 0xC007D13C           # cmp r1, #3 in the page BEAT's value change
 MENU_MOV = 0xC007D140           # movge r1, #3
 DISPLAY_LDR = 0xC0080F1C        # ldr r1, =0xC00A5A98 ("?"), the page's text for a value above 3
@@ -57,7 +76,7 @@ SLICE_GET = 0xC009AA78          # bl 0xC004A378, the BEAT getter (ldrb r0, [r0, 
 BEAT_GETTER = 0xC004A378
 
 SAMPLER_ONLY = ["LIST_LDR", "SLICE_ARG", "SLICE_GET", "BEAT_GETTER"]
-FIRMWARE_PLACES = ["DIVIDER", "MENU_CMP", "MENU_MOV", "DISPLAY_LDR"]
+FIRMWARE_PLACES = ["DIVIDER", "MENU_ADD", "MENU_CMP", "MENU_MOV", "DISPLAY_LDR"]
 EXPORT_PLACES = 4
 
 QUARTER_STEPS = bytes([8, 3, 6])
@@ -108,6 +127,10 @@ def bl_target(w, at):
     return (at + 8 + (off << 2)) & 0xFFFFFFFF
 
 
+def bl(at, target):
+    return 0xEB000000 | (((target - at - 8) >> 2) & 0xFFFFFF)
+
+
 def raw(vsb, addr, new, note):
     old = vsb[file_offset(addr):file_offset(addr) + len(new)]
     return {"file": file_offset(addr), "bytes": new.hex(), "expect": sha(old), "note": note}
@@ -139,6 +162,9 @@ def build_patch(vsb, build="hacktribe"):
     changes = [
         raw(vsb, DIVIDER + 4, bytes([EIGHTH]), "BEAT 4 divides the ticks by 12: a step is an eighth note (1152 ticks)"),
         raw(vsb, TEXT, b"\\\\8\0", "the text of BEAT 4, \\\\8 as \\\\8 Tri; from its third byte the list text 8"),
+        raw(vsb, WHEEL, b"".join(struct.pack("<I", w) for w in WHEEL_CODE),
+            "the page BEAT's step: the value one turn away in the order 8, 16, 32, 8 Tri, 16 Tri, stopping at both ends"),
+        put_word(vsb, MENU_ADD, 0xE0801005, bl(MENU_ADD, WHEEL), "the page BEAT steps through WHEEL instead of adding the turn"),
         put_word(vsb, MENU_CMP, 0xE3510003, 0xE3510004, "the page BEAT takes values up to 4 (cmp r1, #4)"),
         put_word(vsb, MENU_MOV, 0xA3A01003, 0xA3A01004, "movge r1, #4"),
         put_word(vsb, disp_pool, question, TEXT, "the page BEAT shows \\\\8 for 4 where it showed ?"),

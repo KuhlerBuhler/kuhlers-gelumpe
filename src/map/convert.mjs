@@ -70,9 +70,11 @@ function fxLabelled(name, list) {
   });
 }
 
-/** A list of choices. Raw values outside the list read as unknown and are kept. */
-export function choices(name, labels, { first = 0, domain = null } = {}) {
-  const list = labels.map((label, i) => ({ raw: first + i, label }));
+/** A list of choices. Raw values outside the list read as unknown and are kept. `order` lists the raw values in the order the
+ * choices are shown, when that is not the order of the stored numbers. */
+export function choices(name, labels, { first = 0, domain = null, order = null } = {}) {
+  const all = labels.map((label, i) => ({ raw: first + i, label }));
+  const list = order ? order.map(raw => all.find(c => c.raw === raw)) : all;
   const known = new Map(list.map(c => [c.raw, c.label]));
   return {
     name, unit: null,
@@ -322,7 +324,8 @@ export const CONVERTERS = {
   }),
 
   patternLength: choices("patternLength", ["1 Takt", "2 Takte", "3 Takte", "4 Takte"]),
-  beat: choices("beat", ["16tel", "32tel", "8tel-Triolen", "16tel-Triolen", "8tel"]),
+  // shown as on the page BEAT with BLECHTRIBE (tools/patch/beat_eighth.py, WHEEL): 8, 16, 32, 8 Tri, 16 Tri; the stored numbers stay Korg's
+  beat: choices("beat", ["16tel", "32tel", "8tel-Triolen", "16tel-Triolen", "8tel"], { order: [4, 0, 1, 2, 3] }),
   key: choices("key", NOTE),
   scale: choices("scale", SCALES),
   voiceAssign: choices("voiceAssign", ["Mono 1", "Mono 2", "Poly 1", "Poly 2"]),
