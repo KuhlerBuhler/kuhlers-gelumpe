@@ -1103,6 +1103,31 @@ def case_card_error_keeps_switching(payload, flash):
                        running=box.running(), uncertain=box.u32(spec.FILE_OWNER + 8), tstate=box.state("TSTATE")))]
 
 
+def case_card_reinserted_then_delete(payload, flash):
+    """The swap's file stays open after a load. Pulled and put back, the card gives that handle a dead volume id."""
+    import native_sample_persistence_cases as p
+    box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [501]}, cap=0x40000, record_dsp=True)
+    box.key("play", 0.2)
+    box.choose(1)
+    loaded = box.until(lambda: box.running() == 1 and box.state("FILE") == 1, 8.0)
+    box.key("stop", 0.4)
+    image = box.m.mmc.card
+    box.m.eject_card()
+    box.run(1.5)
+    box.m.insert_card(image)
+    box.run(4.0)
+    box.m.dsp_mem.update(box.dsp)
+    _, screen, _ = p.select_edit(box, 501)
+    box.dev.call(0xC0069538, screen, 9)
+    statuses, _, _, _ = p.witnesses(box)
+    box.tap("menu", 0.4)
+    box.tap("menu", 2.0)
+    box.to_main()
+    return [entry("a_card_put_back_still_saves", loaded and statuses == [0] and not box.resident(501) and not box.m.asserts,
+                  dict(loaded=loaded, status=statuses, file=box.state("FILE"), mode=box.state("MODE"),
+                       still_loaded=box.resident(501)))]
+
+
 GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1111,7 +1136,8 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_name_read_failures, case_import_card_restart, case_import_card_io,
           case_import_header_publication, case_import_journal_publication, case_import_mode,
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
-          case_native_persist_capture_failures, case_card_error_keeps_switching)
+          case_native_persist_capture_failures, case_card_error_keeps_switching,
+          case_card_reinserted_then_delete)
 
 
 def group_entries(payload, flash, i):

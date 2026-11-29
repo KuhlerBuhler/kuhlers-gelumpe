@@ -1550,6 +1550,8 @@ close_reader:
     ldr r0, =FIL
     bl F_CLOSE
     cmp r0, #0
+    ; 9 FR_INVALID_OBJECT: the card was pulled and put back, the handle can never close.
+    cmpne r0, #9
     movne r0, #1
     popne {r4, pc}
 cr_closed:
