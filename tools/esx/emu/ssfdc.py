@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""SmartMedia (SSFDC) physical format, as the ESX-1 keeps it on its internal NAND and its card.
+
+A page is 512 data bytes and a 16-byte redundant area; 32 pages make a block, 1024 blocks a zone, of which
+1000 hold logical blocks. The redundant area of every page names its logical block and carries the ECC:
+
+    bytes 0-3 reserved (FF)   4 data status (FF)   5 block status (FF = good)
+    6-7  block address        8-10 ECC of bytes 256-511   11-12 block address   13-15 ECC of bytes 0-255
+
+The block address is 0001 0LLL LLLL LLLP: the logical block within its zone and an even parity bit. The
+block whose address bytes are 0 is the CIS (bootloader 0x0C006BD2). The ECC is the SmartMedia ECC as it
+is stored: line parity bits 7-0 first, then 15-8, then the column parity. Korg's page routine
+(0x0C0010EC) computes the two line parity bytes the other way round, and its check (0x0C000EE4) compares
+them crosswise; test_esx_firmware.py runs that routine against `ecc`.
+"""
+PAGE = 512
+SPARE = 16
+RAW = PAGE + SPARE
+PAGES = 32                      # per block
+ZONE = 1024                     # physical blocks per zone
+LOGICAL = 1000                  # logical blocks per zone
+CIS = bytes.fromhex("0103d901ff1802df0120")   # what the driver compares (bootloader 0x0C009F60)
+
+# device code -> (bytes, address cycles); the makers the driver knows are 0x98, 0xEC and 0x04
+DEVICES = {0xE6: (8 << 20, 3), 0x73: (16 << 20, 3), 0x75: (32 << 20, 3), 0x76: (64 << 20, 4), 0x79: (128 << 20, 4)}
+
+
+def _parity(x):
+    return bin(x).count("1") & 1
+
+
+_TABLE = []
+for _b in range(256):
+    _bit = [(_b >> i) & 1 for i in range(8)]
+    _cp = (_bit[0] ^ _bit[2] ^ _bit[4] ^ _bit[6], _bit[1] ^ _bit[3] ^ _bit[5] ^ _bit[7],
+           _bit[0] ^ _bit[1] ^ _bit[4] ^ _bit[5], _bit[2] ^ _bit[3] ^ _bit[6] ^ _bit[7],
+           _bit[0] ^ _bit[1] ^ _bit[2] ^ _bit[3], _bit[4] ^ _bit[5] ^ _bit[6] ^ _bit[7])
+    _TABLE.append(sum(c << i for i, c in enumerate(_cp)) | (_parity(_b) << 6))
+
+
+def ecc(data):
+    """The three ECC bytes of 256 data bytes, in the order of the redundant area."""
+    if len(data) != 256:
+        raise ValueError("the ECC covers 256 bytes")
+    col = lp_odd = lp_even = 0
+    for i, b in enumerate(data):
+        t = _TABLE[b]
+        col ^= t & 0x3F
+        if t & 0x40:
+            lp_odd ^= i
+            lp_even ^= ~i & 0xFF
+    hi = lo = 0
+    for k in range(4):           # the line parities interleave: bits 7..4 make the first byte, 3..0 the second
+        hi |= ((lp_odd >> (7 - k)) & 1) << (7 - 2 * k) | ((lp_even >> (7 - k)) & 1) << (6 - 2 * k)
+        lo |= ((lp_odd >> (3 - k)) & 1) << (7 - 2 * k) | ((lp_even >> (3 - k)) & 1) << (6 - 2 * k)
+    return bytes([~lo & 0xFF, ~hi & 0xFF, ((~col << 2) | 3) & 0xFF])
+
+
+def block_address(logical):
+    """The two block address bytes of a logical block within its zone."""
+    if not 0 <= logical < LOGICAL:
+        raise ValueError(f"logical block {logical} is outside a zone")
+    field = 0x1000 | logical << 1
+    field |= _parity(field)
+    return field.to_bytes(2, "big")
+
+
+def logical_of(field):
+    """The logical block a block address field names, or None (unwritten, CIS, bad parity)."""
+    if field & 0xF800 != 0x1000 or _parity(field):
+        return None
+    return (field >> 1) & 0x3FF
+
+
+def spare(data, field):
+    """The redundant area of a written page."""
+    return b"\xff" * 6 + field + ecc(data[256:]) + field + ecc(data[:256])
+
+
+class Image:
+    """A NAND as bytes: `blocks` physical blocks of 32 pages of 528 bytes, erased to 0xFF."""
+
+    def __init__(self, device=0x76, data=None):
+        if device not in DEVICES:
+            raise ValueError(f"unknown SmartMedia device code {device:#04x}")
+        self.device = device
+        self.size, self.cycles = DEVICES[device]
+        self.blocks = self.size // (PAGE * PAGES)
+        self.zones = max(1, self.blocks // ZONE)
+        raw = self.blocks * PAGES * RAW
+        self.raw = bytearray(data) if data is not None else bytearray(b"\xff" * raw)
+        if len(self.raw) != raw:
+            raise ValueError(f"an image of {device:#04x} is {raw} bytes, not {len(self.raw)}")
+
+    def page(self, block, page):
+        at = (block * PAGES + page) * RAW
+        return self.raw[at:at + RAW]
+
+    def program(self, block, page, data, field):
+        if len(data) != PAGE:
+            raise ValueError("a page is 512 bytes")
+        at = (block * PAGES + page) * RAW
+        self.raw[at:at + RAW] = bytes(data) + spare(bytes(data), field)
+
+    def format(self):
+        """Erased, with the CIS in the first page of block 0 (in both halves, block address 0). How Korg's own
+        format fills the rest of that block is not known; the other pages stay erased."""
+        self.raw[:] = b"\xff" * len(self.raw)
+        self.program(0, 0, (CIS + bytes(256 - len(CIS))) * 2, b"\x00\x00")
+        return self
+
+    def physical(self, logical_block):
+        """Where a logical block lives in this layout: zone 0 starts after the CIS block."""
+        zone, block = divmod(logical_block, LOGICAL)
+        if zone >= self.zones:
+            raise ValueError(f"logical block {logical_block} is beyond the {self.zones} zones")
+        return zone * ZONE + block + (1 if zone == 0 else 0)
+
+    def write(self, sector, data):
+        """Logical sectors (512 bytes each) from `sector` on; whole blocks are (re)written."""
+        if len(data) % PAGE:
+            raise ValueError("whole sectors only")
+        for i in range(len(data) // PAGE):
+            logical_block, page = divmod(sector + i, PAGES)
+            block = self.physical(logical_block)
+            if logical_of(int.from_bytes(self.page(block, 0)[PAGE + 6:PAGE + 8], "big")) is None:
+                field = block_address(logical_block % LOGICAL)
+                for p in range(PAGES):         # a block is written whole: the other pages stay empty data
+                    self.program(block, p, b"\xff" * PAGE, field)
+            self.program(block, page, data[i * PAGE:(i + 1) * PAGE], block_address(logical_block % LOGICAL))
+
+    def read(self, sector, count=1):
+        """Logical sectors as a driver finds them: by the block address in the redundant area."""
+        table = self.table()
+        out = bytearray()
+        for s in range(sector, sector + count):
+            logical_block, page = divmod(s, PAGES)
+            block = table.get(logical_block)
+            out += self.page(block, page)[:PAGE] if block is not None else b"\xff" * PAGE
+        return bytes(out)
+
+    def table(self):
+        """logical block -> physical block, from the redundant areas."""
+        table = {}
+        for block in range(self.blocks):
+            raw = self.page(block, 0)
+            if raw[PAGE + 5] != 0xFF:
+                continue
+            found = logical_of(int.from_bytes(raw[PAGE + 6:PAGE + 8], "big"))
+            if found is not None:
+                table.setdefault(block // ZONE * LOGICAL + found, block)
+        return table

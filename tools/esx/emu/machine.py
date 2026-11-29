@@ -1,0 +1,216 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""The ESX-1 board around the SH-3 core: Korg's own bootloader starts from reset and loads the OS.
+
+    python machine.py --fw-dir /path/to/firmware --seconds 3
+
+What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
+
+    flash        512 KiB at 0x00000000 (0xA0000000), the bootloader file without its header
+    SDRAM        32 MiB at 0x0C000000
+    NAND         data port 0xB4000000; port E: CE# of the internal NAND on PE1, of the card on PE3,
+                 CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card)
+    display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
+    keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
+    straps       PH4 low (ESX-1, not EMX-1), PG6 high, key row 6 column 0 closed
+    DSP          host port 0xA8000000 (data), 0xA8000002 (status); PD6 low = ready
+
+Modellannahmen: the clocks (bus 45.1584 MHz, CPU twice that, peripheral clock a third, from FRQCR 0x0112
+and an assumed 11.2896 MHz crystal times four), one instruction per CPU clock, a DSP that is always ready
+and answers 0, a NAND that is never busy.
+"""
+import argparse
+import sys
+import time
+
+import firmware
+import lcd as lcd_mod
+import nand as nand_mod
+import sh3
+import sh7709s
+import ssfdc
+
+BUS_HZ = 45_158_400
+CPU_HZ = 2 * BUS_HZ
+PCLK_HZ = CPU_HZ // 3
+SDRAM = 0x0C000000
+SDRAM_SIZE = 32 << 20
+FLASH_SIZE = 512 << 10
+
+ROW_CODE = [((int(f"{r:04b}"[::-1], 2)) ^ 1) for r in range(16)]   # scan row -> code on PJ7-PJ4
+CODE_ROW = {code: row for row, code in enumerate(ROW_CODE)}
+COLUMN_MASK = {0: 0x01, 1: 0x02, 2: 0x04, 3: 0x08, 4: 0x10, 5: 0x80}
+# Row 6, column 0 has no key, and the bootloader starts its factory modes 18 and 19 unless it reads closed
+# (0xA00024D6): a fixed contact on a sold unit (hergeleitet). The OS scan ignores that point (0x0C0E0416).
+STRAPS = {(6, 0)}
+
+
+class Machine:
+    def __init__(self, fw, internal=None, card=None, keys=(), cpu_hz=CPU_HZ, pclk_hz=PCLK_HZ, straps=STRAPS):
+        self.fw = fw
+        self.ns_per_insn = 1e9 / cpu_hz
+        self.now = 0.0
+        self.core = sh3.Core(self.mmio)
+        payload = fw.bfs.payload
+        self.flash = self.core.map(0x00000000, FLASH_SIZE, writable=False, data=payload + b"\xff" * (FLASH_SIZE - len(payload)))
+        self.sdram = self.core.map(SDRAM, SDRAM_SIZE)
+        self.chip = sh7709s.Chip(self.core, pclk_hz, drive=self.drive, changed=self.changed)
+        self.lcd = lcd_mod.Lcd()
+        self.internal = nand_mod.Nand(internal or self.internal_image(fw))
+        self.card = nand_mod.Nand(card) if card is not None else None
+        self.keys = set(keys)                         # (scan row, column 0-5)
+        self.straps = set(straps)                     # matrix points closed on the board
+        self.dsp_words = 0
+        self.dsp_log = []
+        self.unknown = {}                             # external accesses nobody serves: (phys, size, R/W) -> PC
+        self.screens = []                             # (device time s, line 1, line 2) on every change
+        self._shown = None
+        self._seen = 0
+        self._icount = 0                              # instruction count at self.now
+        self.core.reset()
+        self.core.regs.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
+
+    @staticmethod
+    def internal_image(fw, device=0x76):
+        """An internal NAND with the OS from logical sector 0 and the DSP program from 0x1000. The size
+        (64 MiB) is a Modellannahme; what lies beyond the DSP program is not known yet."""
+        image = ssfdc.Image(device).format()
+        image.write(fw.OS_SECTOR, fw.os_sectors())
+        if fw.bds is not None:
+            image.write(fw.DSP_SECTOR, fw.dsp_sectors())
+        return image
+
+    # ---- pins ---------------------------------------------------------------------------------
+    def drive(self, port):
+        """What the board drives on input pins of `port`; 1 where nothing pulls low."""
+        if port == "G":
+            code = (self.chip.ports.dr[self.chip.ports.NAMES.index("J")] >> 4) & 0x0F
+            row = CODE_ROW[code]
+            pressed = 0
+            for r, column in self.keys | self.straps:
+                if r == row:
+                    pressed |= COLUMN_MASK[column]
+            return ~pressed & 0xFF                     # PG6 high, PG5 high
+        if port == "H":
+            return 0xEF                               # PH4 low: an ESX-1
+        if port == "D":
+            return 0xBF                               # PD6 low: the DSP host port is ready
+        if port == "SC":
+            return 0xF0 | (self.lcd.bus & 0x0F)
+        return 0xFF
+
+    def changed(self, port):
+        if port in ("E", "SC"):
+            ports = self.chip.ports
+            pe = ports.level(ports.NAMES.index("E"))
+            sc = ports.level(ports.NAMES.index("SC"))
+            self.lcd.pins(pe & 0x04, sc & 0x20, sc & 0x40, sc & 0x0F)
+            if port == "E":
+                self.internal.write_protect = not (pe & 0x40)
+                if self.card:
+                    self.card.write_protect = not (pe & 0x40)
+            if self.lcd.changes != self._seen:
+                self._seen = self.lcd.changes
+                lines = self.lcd.lines()
+                if lines != self._shown:
+                    self._shown = lines
+                    self.screens.append((self.time(), *lines))
+
+    def selected(self):
+        """The NAND chips whose CE# is low, and CLE and ALE."""
+        pe = self.chip.ports.level(self.chip.ports.NAMES.index("E"))
+        chips = []
+        if not pe & 0x02:
+            chips.append(self.internal)
+        if not pe & 0x08 and self.card:
+            chips.append(self.card)
+        return chips, bool(pe & 0x10), bool(pe & 0x20)
+
+    # ---- the bus ------------------------------------------------------------------------------
+    def mmio(self, addr, value, size, write):
+        if addr >= 0xE0000000:
+            if 0xF0000000 <= addr < 0xF8000000:        # cache and TLB arrays: nothing to keep
+                return 0
+            self.chip.now = self.time() * 1e9          # a timer read sees the time of this very instruction
+            return self.chip.write(addr, value, size) if write else self.chip.read(addr, size)
+        phys = addr & 0x1FFFFFFF
+        if 0x04000000 <= phys < 0x08000000:            # area 1: on-chip I/O through P2
+            self.chip.now = self.time() * 1e9
+            return self.chip.write(0xA0000000 | phys, value, size) if write else self.chip.read(0xA0000000 | phys, size)
+        if 0x14000000 <= phys < 0x18000000:            # area 5: the NAND data port
+            chips, cle, ale = self.selected()
+            if write:
+                for chip in chips:
+                    (chip.command if cle else chip.address if ale else chip.write)(value & 0xFF)
+                return None
+            return chips[0].read() if chips else 0xFF
+        if 0x08000000 <= phys < 0x0C000000:            # area 2: the DSP host port
+            return self.dsp(phys & 0xFF, value, write)
+        key = (phys, size, "W" if write else "R")
+        self.unknown.setdefault(key, self.core.regs.pc)
+        return 0
+
+    def dsp(self, offset, value, write):
+        if write:
+            self.dsp_words += 1
+            if len(self.dsp_log) < 64:
+                self.dsp_log.append((offset, value))
+            return None
+        return 0
+
+    # ---- time ---------------------------------------------------------------------------------
+    def time(self):
+        """Device time in seconds, also in the middle of a slice (from the instruction count)."""
+        return (self.now + (self.core.regs.icount - self._icount) * self.ns_per_insn) / 1e9
+
+    def run(self, seconds, wall=None):
+        """Runs for `seconds` of device time; returns the reason the core last stopped."""
+        end = self.now + seconds * 1e9
+        regs = self.core.regs
+        started = time.monotonic()
+        while self.now < end:
+            nxt = self.chip.next_event(self.now)
+            horizon = min(end, nxt) if nxt is not None else end
+            count = max(1, int((horizon - self.now) / self.ns_per_insn))
+            self._icount = regs.icount
+            stop = self.core.run(count)
+            self.now += (regs.icount - self._icount) * self.ns_per_insn
+            self._icount = regs.icount
+            if stop == sh3.STOP_SLEEP:
+                self.now = max(self.now, horizon)
+            elif stop in (sh3.STOP_FAULT, sh3.STOP_DOUBLE, sh3.STOP_EXIT, sh3.STOP_HOST):
+                self.chip.advance(self.now)
+                return stop
+            self.chip.advance(self.now)
+            if wall and time.monotonic() - started > wall:
+                break
+        return sh3.STOP_LIMIT
+
+    def report(self):
+        r = self.core.regs
+        return {"time_s": round(self.time(), 6), "pc": f"{r.pc:#010x}", "instructions": r.icount,
+                "screens": self.screens[-40:], "unknown_chip": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.chip.unknown.items()},
+                "unknown_bus": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.unknown.items()},
+                "dsp_words": self.dsp_words, "nand_writes": len(self.internal.log), "midi_out": bytes(self.chip.tx).hex()}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Start Korg's ESX-1 firmware in the emulator.")
+    ap.add_argument("--fw-dir", help="folder with the .BFS, .BSS and .BDS files (default $ESX_FW_DIR)")
+    ap.add_argument("--seconds", type=float, default=3.0, help="device time to run")
+    args = ap.parse_args(argv)
+    m = Machine(firmware.Firmware.find(args.fw_dir))
+    stop = m.run(args.seconds)
+    r = m.report()
+    for t, a, b in r["screens"]:
+        print(f"{t:9.4f} s  |{a:<8}|{b:<6}|")
+    print(f"stop: {sh3.STOP_NAMES[stop]} at {r['pc']} after {r['instructions']} instructions, {r['time_s']} s")
+    if stop == sh3.STOP_FAULT:
+        print(f"fault {m.core.regs.fault_code:#x} at {m.core.regs.fault_addr:#x}")
+    print("on-chip registers without a model:", ", ".join(r["unknown_chip"]) or "none")
+    print("bus addresses nobody serves:", ", ".join(r["unknown_bus"]) or "none")
+    print(f"DSP words written: {r['dsp_words']}, NAND programs and erases: {r['nand_writes']}")
+    return 0 if stop != sh3.STOP_FAULT else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

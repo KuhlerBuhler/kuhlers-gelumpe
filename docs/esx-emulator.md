@@ -4,8 +4,10 @@ Ein Emulator für die Korg Electribe [ESX-1](glossary.md#esx-1). Er soll Korgs e
 (Bootloader, OS und DSP-Programm, drei Dateien) ohne Gerät ausführen, so wie der [Emulator](emulator.md) es
 für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 
-**Stand:** Der Prozessorkern und der Assembler sind gebaut und getestet. Die Peripherie der ESX-1 ist noch
-nicht nachgebildet, eine Firmware startet damit noch nicht (siehe [Grenzen](#grenzen)).
+**Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
+0,29 s Gerätezeit das KORG-Logo. Danach bleibt der Start stehen, der Lauftext und das Hauptbild kommen noch nicht
+(siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat, steht in
+[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
 ## Aufbau
 
@@ -13,7 +15,7 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), Tests | `tools/emu/` |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware (`firmware.py`), Tests | `tools/emu/` |
 | `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 
@@ -74,13 +76,50 @@ code = assemble("mov.l =0x0C002CDE,r2\njsr @r2\nnop", origin=0x0C0B0000)
 code.bytes                             # die Befehle, dann der Literal-Pool
 ```
 
+## Die Maschine
+
+`machine.py` baut die Platine um den Kern, so wie die Firmware sie anspricht (hergeleitet, Einzelheiten in
+[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md)):
+
+| Teil | Nachbildung |
+|---|---|
+| Flash | 512 KiB ab `0x00000000` (`0xA0000000`), der Inhalt der eigenen `.BFS` |
+| SDRAM | 32 MiB ab `0x0C000000` |
+| Chip | `sh7709s.py`: Ports mit Richtung je Pin, Interrupt-Controller mit Prioritäten und INTEVT2, drei Zeitgeber, SCIF, A/D-Wandler, Watchdog; alle übrigen Register wie Speicher, der erste Zugriff wird mit PC notiert |
+| Display | `lcd.py`: HD44780 an SC0-SC3, SC5, SC6 und PE2, mit Busy-Flag, CGRAM und den zwei Zeilen der ESX-1 (8 und 6 Zeichen) |
+| Tasten | Matrix auf PJ7-PJ4 und Port G, gedrückt liest 0; der feste Kontakt in Zeile 6, Spalte 0 ist geschlossen |
+| Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
+| internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert) |
+| DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Lesen liefert 0, PD6 meldet immer bereit |
+
+Die Zeit läuft in Gerätezeit: Eine Scheibe endet vor dem nächsten Zeitgeber-Interrupt, eine schlafende CPU springt
+bis dorthin. Liest die Firmware einen Zeitgeber, sieht sie die Zeit ihres Befehls. Der Ablauf ist deterministisch.
+
+**Modellannahmen:** Bustakt 45,1584 MHz (ein Audio-Quarz von 11,2896 MHz mal vier), CPU-Takt das Doppelte,
+Peripherietakt ein Drittel, wie FRQCR `0x0112` es einstellt; ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
+der DSP ist immer bereit. Die Größe des internen NAND ist geschätzt.
+
+```sh
+python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3
+```
+
+Der Lauf druckt jede Änderung des Displays mit Gerätezeit (eigene Zeichen als `{n}`), dazu Register und
+Busadressen, die kein Modell bedient, und die Zahl der Wörter an den DSP. Ohne `--fw-dir` nimmt er `ESX_FW_DIR`.
+Das NAND-Abbild entsteht bei jedem Start im Speicher und wird nicht gespeichert.
+
 ## Tests
 
 ```sh
 npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
 cd tools/esx/emu && python -m unittest test_sh3   # der Kern
+cd tools/esx/emu && python -m unittest test_models   # Format, NAND, Display, Chip
+ESX_FW_DIR=/pfad python -m unittest test_esx_firmware   # mit der eigenen Firmware
 cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 ```
+
+`test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
+`ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
+Tasten und den Start bis zum Logo.
 
 Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -95,13 +134,15 @@ fehlender Compiler ein Fehler.
 
 ## Grenzen
 
-- **Keine Maschine.** Die Peripherie der ESX-1 ist nicht nachgebildet: Takt und Zeitgeber, Interrupt-Controller,
-  Ports, serielle Schnittstelle, Zeichen-Display, Tasten, NAND-Speicher, SmartMedia-Karte und DSP. Ohne sie
-  startet der Kern Korgs Firmware nicht.
+- **Der Start bleibt nach dem Logo stehen.** Die Init-Task des OS wird in der Kartenprüfung des Bootloaders vom
+  Zeitgeber verdrängt und kommt nicht wieder an die Reihe. Warum, ist offen ([Start von Bootloader und
+  OS](messungen/2026-11-29-esx-start.md), "Im Emulator").
+- **Nicht nachgebildet:** die SmartMedia-Karte, der DSP (nur der Briefkasten), DMA-Übertragungen, LEDs, Regler
+  und Drehschalter, MIDI-Eingang, Ausschalten. Flash-Schreiben des Bootloaders wird ignoriert.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
-- **Keine Zeit.** Der Kern zählt Befehle, keine Takte. Ein genommener Sprung kostet dasselbe wie ein Befehl ohne
-  Sprung.
+- **Keine Takte.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt. Wartezyklen
+  von Speicher und Bus und genommene Sprünge kosten nichts extra.
 - **Am Gerät nicht geprüft.** Die Semantik folgt Hitachis Programmierhandbuch des SH-3. Die Sättigung von `mac.w`
   und `mac.l` bei gesetztem S-Bit und einige Fälle der Befehle mit Registerbänken sind an keinem Gerät gemessen.
 

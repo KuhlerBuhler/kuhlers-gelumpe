@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""The ESX-1 models without firmware: SmartMedia format, NAND chip, display, on-chip peripherals.
+
+    python -m unittest test_models        (from tools/esx/emu)
+"""
+import random
+import unittest
+
+import lcd
+import nand
+import sh3
+import sh7709s
+import ssfdc
+
+
+class Ssfdc(unittest.TestCase):
+    def test_ecc_of_uniform_pages_and_single_bit_errors(self):
+        self.assertEqual(ssfdc.ecc(bytes(256)), b"\xff\xff\xff")
+        self.assertEqual(ssfdc.ecc(b"\xff" * 256), b"\xff\xff\xff")
+        rng = random.Random(3)
+        data = bytearray(rng.randrange(256) for _ in range(256))
+        good = ssfdc.ecc(data)
+        seen = set()
+        for byte in (0, 1, 77, 255):
+            for bit in range(8):
+                data[byte] ^= 1 << bit
+                bad = ssfdc.ecc(data)
+                data[byte] ^= 1 << bit
+                syndrome = int.from_bytes(bytes(a ^ b for a, b in zip(good, bad)), "big")
+                self.assertEqual(bin(syndrome).count("1"), 11, "one flipped bit changes 11 parity bits")
+                seen.add(syndrome)
+        self.assertEqual(len(seen), 32, "every bit has its own syndrome")
+
+    def test_block_address_has_even_parity_and_round_trips(self):
+        for logical in (0, 1, 2, 500, 999):
+            field = int.from_bytes(ssfdc.block_address(logical), "big")
+            self.assertEqual(bin(field).count("1") % 2, 0)
+            self.assertEqual(ssfdc.logical_of(field), logical)
+        self.assertIsNone(ssfdc.logical_of(0x0000), "the CIS block")
+        self.assertIsNone(ssfdc.logical_of(0xFFFF), "an erased block")
+        self.assertIsNone(ssfdc.logical_of(0x1003), "bad parity")
+        with self.assertRaises(ValueError):
+            ssfdc.block_address(1000)
+
+    def test_image_writes_logical_sectors_and_reads_them_back(self):
+        image = ssfdc.Image(0x75).format()
+        self.assertEqual((image.blocks, image.zones), (2048, 2))
+        self.assertEqual(image.page(0, 0)[:10], ssfdc.CIS)
+        data = bytes(random.Random(4).randrange(256) for _ in range(512 * 40))
+        image.write(31990, data)                    # crosses a block and the zone border at logical block 1000
+        self.assertEqual(image.read(31990, 40), data)
+        table = image.table()
+        self.assertEqual(table[999], 1000, "zone 0 starts after the CIS block")
+        self.assertEqual(table[1000], 1024, "zone 1 starts at physical block 1024")
+        raw = image.page(table[999], 31)
+        self.assertEqual(raw[512 + 13:512 + 16], ssfdc.ecc(raw[:256]))
+        self.assertEqual(raw[512 + 8:512 + 11], ssfdc.ecc(raw[256:512]))
+
+
+class Chip(unittest.TestCase):
+    def setUp(self):
+        self.image = ssfdc.Image(0x73).format()
+        self.chip = nand.Nand(self.image, maker=0x98)
+
+    def address(self, *parts):
+        for p in parts:
+            self.chip.address(p)
+
+    def test_id_and_status(self):
+        self.chip.command(0x90)
+        self.address(0)
+        self.assertEqual((self.chip.read(), self.chip.read()), (0x98, 0x73))
+        self.chip.command(0x70)
+        self.assertEqual(self.chip.read(), 0xC0, "ready and writable")
+        self.chip.write_protect = True
+        self.assertEqual(self.chip.read(), 0x40)
+
+    def test_reads_areas_and_runs_on_into_the_next_page(self):
+        self.chip.command(0x50)
+        self.address(0, 0, 0)
+        spare = bytes(self.chip.read() for _ in range(16))
+        self.assertEqual(spare[6:8], b"\x00\x00", "the CIS block's address")
+        self.chip.command(0x01)
+        self.address(0, 0, 0)
+        self.assertEqual(bytes(self.chip.read() for _ in range(10)), ssfdc.CIS, "area B: the second copy")
+        self.chip.command(0x00)
+        self.address(0, 31, 0)
+        run = bytes(self.chip.read() for _ in range(528 + 10))
+        self.assertEqual(run[528:538], self.image.page(1, 0)[:10], "page 31 runs on into page 32")
+
+    def test_program_clears_bits_and_erase_sets_them(self):
+        self.chip.command(0x80)
+        self.address(0, 64, 0)
+        for b in b"\x0f\xf0":
+            self.chip.write(b)
+        self.chip.command(0x10)
+        self.assertEqual(self.image.page(2, 0)[:2], b"\x0f\xf0")
+        self.chip.command(0x80)
+        self.address(0, 64, 0)
+        self.chip.write(0xF0)
+        self.chip.command(0x10)
+        self.assertEqual(self.image.page(2, 0)[:1], b"\x00", "programming only clears bits")
+        self.chip.command(0x60)
+        self.address(64, 0)
+        self.chip.command(0xD0)
+        self.assertEqual(self.image.page(2, 0), b"\xff" * 528)
+        self.assertEqual(self.chip.log, [("program", 64), ("program", 64), ("erase", 64)])
+
+    def test_write_protect_refuses_programs(self):
+        self.chip.write_protect = True
+        self.chip.command(0x80)
+        self.address(0, 64, 0)
+        self.chip.write(0)
+        self.chip.command(0x10)
+        self.assertEqual(self.chip.read() & 1, 1, "status says fail")
+        self.assertEqual(self.image.page(2, 0)[0], 0xFF)
+
+
+class Display(unittest.TestCase):
+    """The display driven as the bootloader drives it: nibbles with E pulses (0x0C002C08)."""
+
+    def setUp(self):
+        self.lcd = lcd.Lcd()
+
+    def nibble(self, rs, value):
+        self.lcd.pins(1, rs, 0, value)
+        self.lcd.pins(0, rs, 0, value)
+
+    def byte(self, rs, value):
+        self.nibble(rs, value >> 4)
+        self.nibble(rs, value & 15)
+
+    def read(self, rs):
+        out = 0
+        for shift in (4, 0):
+            self.lcd.pins(1, rs, 1, 0)
+            out |= self.lcd.bus << shift
+            self.lcd.pins(0, rs, 1, 0)
+        return out
+
+    def init(self):
+        for n in (3, 3, 3, 2):
+            self.nibble(0, n)
+        for cmd in (0x28, 0x08, 0x01, 0x06, 0x0C):
+            self.byte(0, cmd)
+
+    def test_init_and_two_lines(self):
+        self.init()
+        self.assertTrue(self.lcd.four_bit and self.lcd.on)
+        self.byte(0, 0x80)
+        for c in b"KORG":
+            self.byte(1, c)
+        self.byte(0, 0x80 | 0x40)                 # position 8 is DDRAM 0x40
+        for c in b"SX":
+            self.byte(1, c)
+        self.assertEqual(self.lcd.lines(), ("KORG    ", "SX    "))
+        self.assertEqual(self.read(0), 0x42, "busy flag clear, address counter after the two letters")
+
+    def test_custom_characters(self):
+        self.init()
+        self.byte(0, 0x40 | 2 * 8)                # CGRAM of character 2
+        for row in (0b11011, 0b11011, 0b11111, 0b11100, 0b11111, 0b11011, 0b11011, 0):
+            self.byte(1, row)
+        self.byte(0, 0x80)
+        self.byte(1, 2)
+        self.assertEqual(self.lcd.glyph(2)[:3], ["##.##", "##.##", "#####"])
+        self.assertEqual(self.lcd.lines()[0], "{2}       ")
+        self.assertEqual(self.lcd.lines({tuple(self.lcd.glyph(2)): "K"})[0], "K       ")
+
+
+class Peripherals(unittest.TestCase):
+    def setUp(self):
+        self.core = sh3.Core()
+        self.drive = {"G": 0x5A}
+        self.changed = []
+        self.chip = sh7709s.Chip(self.core, 30_000_000, drive=lambda p: self.drive.get(p, 0xFF),
+                                 changed=self.changed.append)
+
+    def test_ports_read_the_latch_on_outputs_and_the_board_on_inputs(self):
+        self.chip.write(0xA400010C, 0x0055, 2)    # PGCR: G0-G3 output, G4-G7 other function
+        self.chip.write(0xA400012C, 0x0F, 1)
+        self.assertEqual(self.chip.read(0xA400012C, 1), 0x5F)
+        self.assertEqual(self.changed, ["G", "G"])
+
+    def test_timer_underflow_raises_its_interrupt_at_its_priority(self):
+        self.chip.write(0xFFFFFEE2, 0x7000, 2)    # IPRA: TMU0 at 7
+        self.chip.write(0xFFFFFE94, 99, 4)        # TCOR0
+        self.chip.write(0xFFFFFE98, 99, 4)        # TCNT0
+        self.chip.write(0xFFFFFE9C, 0x20, 2)      # UNIE, Pclk/4
+        self.chip.write(0xFFFFFE92, 1, 1)         # start
+        at = self.chip.next_event(0)
+        self.assertAlmostEqual(at, 100 * 4 / 30e6 * 1e9, places=3)
+        self.chip.advance(at - 50)
+        self.assertEqual(self.core.regs.irq_level, 0)
+        self.chip.advance(at + 1)
+        self.assertEqual((self.core.regs.irq_level, self.core.regs.irq_intevt), (7, 0x400))
+        self.assertTrue(self.chip.read(0xFFFFFE9C, 2) & 0x100, "UNF")
+        self.chip.write(0xFFFFFE9C, 0x20, 2)      # the handler clears UNF
+        self.assertEqual(self.core.regs.irq_level, 0)
+
+    def test_the_higher_priority_wins_and_intevt2_names_it(self):
+        self.chip.write(0xA4000016, 0x000C, 2)    # IPRC: IRQ0 at 12
+        self.chip.write(0xFFFFFEE2, 0x7000, 2)
+        self.chip.raise_("TUNI0")
+        self.chip.irq(0)
+        self.assertEqual((self.core.regs.irq_level, self.chip.read(0xA4000000, 4)), (12, 0x600))
+        self.chip.write(0xA4000004, 0xFE, 1)      # IRR0: clear IRQ0
+        self.assertEqual((self.core.regs.irq_level, self.chip.read(0xA4000000, 4)), (7, 0x400))
+
+    def test_serial_port_and_converter(self):
+        self.chip.write(0xA4000156, 0x90, 1)
+        self.assertEqual(self.chip.tx, [0x90])
+        self.assertEqual(self.chip.read(0xA4000158, 2) & 0x60, 0x60, "transmit empty")
+        self.chip.analog[1] = 0x3FF
+        self.chip.write(0xA4000090, 0x20, 1)      # ADST
+        self.assertTrue(self.chip.read(0xA4000090, 1) & 0x80, "ADF")
+        self.assertEqual((self.chip.read(0xA4000084, 1), self.chip.read(0xA4000086, 1)), (0xFF, 0xC0))
+
+    def test_other_registers_are_storage_and_noted_once(self):
+        self.chip.write(0xFFFFFF60, 0x000B, 2)
+        self.assertEqual(self.chip.read(0xFFFFFF60, 2), 0x000B)
+        self.assertEqual(list(self.chip.unknown), [(0xFFFFFF60, 2, "W"), (0xFFFFFF60, 2, "R")])
+
+
+if __name__ == "__main__":
+    unittest.main()

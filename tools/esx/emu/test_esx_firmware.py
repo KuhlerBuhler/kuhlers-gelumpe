@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""The ESX-1 machine with the user's own firmware: skipped without ESX_FW_DIR (a folder with the .BFS,
+.BSS and .BDS files), a failure with ESX_EMU_REQUIRED=1. Nothing of the firmware is kept or compared.
+
+    ESX_FW_DIR=/path python -m unittest test_esx_firmware      (from tools/esx/emu)
+"""
+import os
+import random
+import unittest
+
+import firmware
+import machine
+import sh3
+import ssfdc
+
+FOLDER = os.environ.get("ESX_FW_DIR")
+REQUIRED = os.environ.get("ESX_EMU_REQUIRED") == "1"
+MAIN_AFTER_MODE = 0xA000218C       # bootloader main, right after the start mode came back in r0
+ECC_PAGE = 0x0C0010EC              # bootloader: read 256 bytes from the NAND port with their ECC
+OS_START, OS_END = 0x0C080000, 0x0C0EDA10
+
+
+def fw_or_skip(test):
+    if not FOLDER:
+        if REQUIRED:
+            test.fail("ESX_EMU_REQUIRED=1 but no ESX_FW_DIR")
+        test.skipTest("no ESX_FW_DIR")
+    return firmware.Firmware.find(FOLDER)
+
+
+def start_mode(fw, keys=(), straps=machine.STRAPS):
+    m = machine.Machine(fw, keys=keys, straps=straps)
+    m.core.add_exit(MAIN_AFTER_MODE)
+    stop = m.run(1.0)
+    assert stop == sh3.STOP_EXIT, sh3.STOP_NAMES[stop]
+    return m.core.regs.r[0]
+
+
+class Firmware(unittest.TestCase):
+    def test_the_files_check_out(self):
+        fw = fw_or_skip(self)
+        self.assertEqual((fw.bfs.model, fw.bss.model), (firmware.MODEL_ESX1, firmware.MODEL_ESX1))
+        self.assertEqual(len(fw.os_sectors()), 0x1000 * 512)
+        if fw.bds:
+            self.assertEqual(len(fw.dsp_sectors()), 0x780 * 512)
+
+
+class Ecc(unittest.TestCase):
+    def test_korgs_page_routine_agrees_with_ssfdc_ecc(self):
+        """Korg's routine computes the two line parity bytes the other way round than they are stored."""
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        m.core.add_exit(MAIN_AFTER_MODE)
+        m.run(1.0)                                  # the bootloader has copied itself to RAM by now
+        feed = []
+        core = sh3.Core(lambda addr, value, size, write: feed.pop(0) if addr == 0xB4000000 and not write else 0)
+        core.map(0x0C000000, 0x200000, data=m.core.read(0x0C000000, 0x30000))
+        rng = random.Random(5)
+        for page in [bytes(256), b"\xff" * 256, bytes(range(256))] + [bytes(rng.randrange(256) for _ in range(256)) for _ in range(20)]:
+            feed[:] = page
+            core.reset()
+            core.set_sr(sh3.SR_MD | sh3.SR_IMASK)
+            r = core.regs
+            r.r[4], r.r[5], r.r[15], r.pr, r.pc = 0x0C100000, 0x0C100200, 0x0C1FFF00, 0x0C1F0000, ECC_PAGE
+            core.clear_exits()
+            core.add_exit(0x0C1F0000)
+            self.assertEqual(core.run(100_000), sh3.STOP_EXIT)
+            korg = core.read(0x0C100200, 3)
+            self.assertEqual(bytes([korg[1], korg[0], korg[2]]), ssfdc.ecc(page))
+
+
+class Boot(unittest.TestCase):
+    def test_start_modes_follow_the_keys(self):
+        fw = fw_or_skip(self)
+        self.assertEqual(start_mode(fw), 0, "no key: the normal start")
+        self.assertEqual(start_mode(fw, keys={(0, 1), (9, 4)}), 11, "SHIFT + PartEdit: the flash version")
+        self.assertEqual(start_mode(fw, keys={(8, 5), (8, 4)}), 17, "Page ^^ + Page vv: system update")
+        self.assertEqual(start_mode(fw, straps=()), 18, "without the contact in row 6: a factory mode")
+
+    def test_the_bootloader_loads_the_os_from_nand_and_the_os_shows_the_logo(self):
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        stop = m.run(0.4)
+        self.assertNotIn(stop, (sh3.STOP_FAULT, sh3.STOP_DOUBLE))
+        self.assertTrue(OS_START <= m.core.regs.pc < OS_END, f"PC {m.core.regs.pc:#x} is in the OS")
+        line1, _ = m.lcd.codes()
+        self.assertEqual(line1[:4], bytes([10, 11, 12, 13]), "the logo: codes 10 to 13, custom characters 2 to 5")
+        self.assertTrue(any(m.lcd.cgram[16:48]), "the OS defined them")
+        self.assertEqual(m.unknown, {}, "no bus access left unserved")
+        self.assertEqual(m.internal.log, [], "nothing written to the NAND")
+
+
+if __name__ == "__main__":
+    unittest.main()

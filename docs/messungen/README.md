@@ -316,3 +316,4 @@ Die Korg Electribe ESX-1 und ihr Emulator in `tools/esx/`, siehe [ESX-1-Emulator
 in eigenen Kopien von Korgs Firmware, ohne Gerät.
 
 - [SH-3-Kern der ESX-1: Befehlssatz und Verzögerungsslot](2026-11-29-esx-sh3-kern.md)
+- [ESX-1: Start von Bootloader und OS, gelesen und im Emulator](2026-11-29-esx-start.md)
