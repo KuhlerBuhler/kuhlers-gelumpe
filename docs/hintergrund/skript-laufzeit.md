@@ -297,11 +297,20 @@ Befehlszahlen sind Unicorn-Befehle, Zeit rechnet mit 5 ns je Befehl (Annahme des
   bleibt es beim Verhalten der Firmware. Ob das Licht am Gerät mit Rückspeisung dunkel bleibt,
   ist ungeprüft. Strom weg ohne Ausschalten (Kabel raus, keine Batterie) kann keine Firmware abfangen.
   Quelle: Messung 2026-11-29/ausschalten-dunkel
-- **Ein/Aus-Taste während eines Kartenvorgangs:** bei EXPORT ALL SAMPLE (Fenster "Working...") öffnet sich das Fenster
-  "Power Off" erst, wenn der Export fertig ist; die Haltung fällt dann wie sonst rund 1,06 s später (Taste 2 s nach dem
-  Start: Strom aus nach 1,33 bis 1,35 s, gleich in Hacktribe und BLECH 1.4.9). Ein langer Export wirkt also, als ob die Taste
-  nichts tut. Der Export selbst ist in beiden Builds gleich schnell (2010 gegen 2015 Sektoren in 2 s).
-  Quelle: Messung 2026-11-29/ausschalten-dunkel
+- **Ein/Aus-Taste während eines Kartenvorgangs:** die Taste (GPIO 7.15) zählt PeriodicTask alle 2 ms in `0xC0028C58` herunter;
+  nach 2,0 s gehalten meldet `0xC0028C18` das Ausschalten (`0xC002D5D8(0x18)`), "Power Off" kommt, Strom aus rund 3,07 s nach dem
+  Drücken (3 s gehalten, gleich in Hacktribe und BLECH 1.4.9). Solange CommandTask einen Befehl ausführt (Byte `[[0xC033E708]+0x10]`
+  ungleich 0, z. B. EXPORT ALL SAMPLE), setzt `0xC0028D00` den Zähler jeden Takt zurück: die Taste wird ignoriert und nicht gemerkt.
+  3 s Halten während des Exports tut nichts, auch nicht danach. Wer weiter hält, schaltet 2 s nach Ende des Befehls aus.
+  Antwortet die Karte nicht, endet der Export erst nach den Wartezeiten des Treibers (Datenwarten `0xC001C794`: 4 x 1000 ms,
+  DATDNE-Warten `0xC00182C8`: bis 5.000.000 Runden je 1 µs, danach CMD12 und ein zweiter Schreibversuch). Im Emulator mit Taste
+  2 s nach Exportstart: keine Antwort Ende nach rund 9 s, Lese-Timeout nach rund 13 s, Karte dauerhaft beschäftigt nach rund 59 s;
+  in allen drei Fällen kein Ausschalten bei 3 s Halten, bei Durchhalten Strom aus 2 s nach Exportende. Auf dem Gerät sind die
+  5.000.000-Runden-Wartezeiten kürzer (hergeleitet: rund 5 bis 6 s statt rund 20 s). Eine Endlosschleife gibt es nur in
+  `0xC00179B0`, wenn der Controller nie ein Statusbit setzt; dann folgt ein Assert (`0xC00298BC`, IRQs aus, `b .`), danach ist
+  auch die Taste tot. Die Panel-Meldung `06 01` (Fall `power_off` in `tools/emu/power_off_cases.py`) geht über UiTask `0xC0077A14`
+  und umgeht diese Sperre; sie ist nicht die Taste.
+  Quelle: Messung 2026-11-29/ausschalten-karte-haengt
 - **Display-Licht besitzen (gemessen):** `0xC0016BB4` ist von jedem Kontext sicher. Auf Batterie mit "Auto" überschreibt der Dimm-IRQ jede Farbe alle 0,5 ms. Flag `0xC00F9310 = 0` allein reicht nicht: Netzteil stecken oder ziehen (`0xC0028AB4`, UiTask) setzt es neu.
   Robust: Flag 0, Farbe setzen, erstes Wort von `0xC0028AB4` auf `bx lr` (`0xE12FFF1E`), I-Cache leeren (`0xC00016A4`); danach blieb Blau nach Stecken und Ziehen stehen. Zurück: Originalwort `0xE59F3044`, Flag aus der Einstellung neu setzen (`0xC0051140`).
   Eigenes Dimmen braucht eine eigene PWM im 2-kHz-Takt (Haken bei `0xC0025B60`, nicht gemessen); aus dem 22-Hz-Takt flimmert es. Messungen zur LCD-Helligkeit: [../messungen/2026-10-12-lcd-helligkeit.md](../messungen/2026-10-12-lcd-helligkeit.md).
