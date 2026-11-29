@@ -5,9 +5,10 @@ Ein Emulator für die Korg Electribe [ESX-1](glossary.md#esx-1). Er soll Korgs e
 für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
-0,29 s Gerätezeit das KORG-Logo, richtet als "Recovery" den leeren Nutzerbereich des NAND ein, lädt das
-DSP-Programm in den DSP-Briefkasten und zeigt nach 3,04 s das Hauptbild mit Pattern A.01. Tasten, Regler, LEDs,
-Karte, MIDI und Klang fehlen noch (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
+0,29 s Gerätezeit das KORG-Logo, lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
+A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 3,04 s); nach "All Init"
+startet das OS ohne sie und zeigt das Hauptbild nach 0,75 s. Das NAND lässt sich als Datei behalten. Regler, LEDs,
+Karte, MIDI und Klang fehlen noch, Tasten gibt es nur nach Zeitplan (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
 steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
 ## Aufbau
@@ -90,7 +91,8 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | Display | `lcd.py`: HD44780 an SC0-SC3, SC5, SC6 und PE2, mit Busy-Flag, CGRAM und den zwei Zeilen der ESX-1 (8 und 6 Zeichen) |
 | Tasten | Matrix auf PJ7-PJ4 und Port G, gedrückt liest 0; der feste Kontakt in Zeile 6, Spalte 0 ist geschlossen |
 | Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
-| internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert) |
+| internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert). Den Nutzerbereich ab Sektor `0x3000` schreibt das OS selbst |
+| Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
 | DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
 Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind drei Takte mal Teiler,
@@ -112,7 +114,23 @@ python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3
 
 Der Lauf druckt jede Änderung des Displays mit Gerätezeit (eigene Zeichen als `{n}`), dazu Register und
 Busadressen, die kein Modell bedient, und die Zahl der Wörter an den DSP. Ohne `--fw-dir` nimmt er `ESX_FW_DIR`.
-Das NAND-Abbild entsteht bei jedem Start im Speicher und wird nicht gespeichert.
+
+Ohne `--nand` entsteht das NAND bei jedem Start neu im Speicher, aus OS und DSP-Programm. Mit `--nand DATEI` liest
+der Lauf das Abbild aus der Datei, wenn es sie gibt, und schreibt es danach zurück: 528 Byte je Seite, wie ein
+SmartMedia-Chip sie hält. **Die Datei enthält die Firmware.** Sie gehört nicht ins Repo; `*.nand` ist
+gitignoriert, und der [Korg-Datenschutz](../tools/korg-guard.mjs) weist ein solches Abbild auch unter anderem
+Namen ab.
+
+`--keys T=ZEILE,SPALTE[+ZEILE,SPALTE]` hält ab `T` Sekunden genau diese Tasten (Scan-Zeile, Spalte 0 bis 5),
+`T=` lässt alle los; die Option lässt sich wiederholen. "All Init" und danach ein gewöhnlicher Start:
+
+```sh
+python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 5.2 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
+python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
+```
+
+WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wählen "All Init", die Taste in Zeile
+9, Spalte 2 bestätigt das "Sure?". Welche Taste der Front das ist, ist **offen**.
 
 ## Tests
 
@@ -126,7 +144,8 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
-Tasten, den Start bis zum Logo und bis zum Hauptbild und dass ein geteilter Lauf genau so endet wie ein ganzer.
+Tasten, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem gewöhnlichen Start danach und dass ein
+geteilter Lauf genau so endet wie ein ganzer. Er läuft rund anderthalb Minuten.
 
 Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -141,12 +160,14 @@ fehlender Compiler ein Fehler.
 
 ## Grenzen
 
-- **Jeder Start ist eine "Recovery".** Auch mit dem NAND, das ein erster Start beschrieben hat, richtet das OS
-  den Nutzerbereich neu ein; den Lauftext eines gewöhnlichen Starts zeigt es darum nicht. Warum die Prüfung
-  (`0x0C0C7168`) anschlägt, ist offen. Das NAND-Abbild lebt nur im Speicher.
+- **Werkszustand offen.** Ein neues NAND hat keinen Nutzerbereich. Was "All Init" hineinschreibt
+  (Werkspatterns oder leere Patterns) und woher, ist nicht untersucht; Zeile 1 des Hauptbilds bleibt danach leer.
+- **Kein Lauftext.** Einen Lauftext beim Start zeigt das OS im Emulator nicht, und im OS steht kein Text dafür.
+  Ob es ihn auf dem Gerät gibt, ist **offen**.
 - **Nicht nachgebildet:** die SmartMedia-Karte, der DSP (nur der Briefkasten), DMA-Übertragungen, LEDs, Regler
-  und Drehschalter, MIDI-Eingang, Ausschalten. Die Tasten lassen sich nur beim Start halten
-  (`Machine(keys=...)`). Flash-Schreiben des Bootloaders wird ignoriert.
+  und Drehschalter, MIDI-Eingang, Ausschalten. Tasten gibt es nur als Zeitplan (`--keys`,
+  `Machine.keys`). Flash-Schreiben des Bootloaders wird ignoriert. Hinter den 32 MiB SDRAM liest sich der Bus als
+  0; ob das SDRAM dort gespiegelt erscheint, ist **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
 - **Keine Takte.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt. Wartezyklen

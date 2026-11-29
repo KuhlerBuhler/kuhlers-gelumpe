@@ -2,6 +2,8 @@
 """The ESX-1 board around the SH-3 core: Korg's own bootloader starts from reset and loads the OS.
 
     python machine.py --fw-dir /path/to/firmware --seconds 3
+    python machine.py --nand ~/esx.nand --seconds 6 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
+                                        (All Init: WRITE + SOLO at power on, then confirm; the image is kept)
 
 What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
 
@@ -22,6 +24,7 @@ and a DSP mailbox: it takes every word, reads 0 as data and 0x0040 as status (bi
 switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is not known).
 """
 import argparse
+import os
 import sys
 import time
 
@@ -37,6 +40,7 @@ CPU_HZ = 2 * BUS_HZ
 PCLK_HZ = CPU_HZ // 3
 DSP_FRAME = CPU_HZ * 64 // 44_100           # CPU cycles between two DSP frame interrupts (Modellannahme)
 DSP_STATUS = 0x0040
+UNKNOWN_KEPT = 64                           # unserved bus addresses noted one by one, the rest only counted
 SDRAM = 0x0C000000
 SDRAM_SIZE = 32 << 20
 FLASH_SIZE = 512 << 10
@@ -73,6 +77,7 @@ class Machine:
         self.dsp_frames = 0
         self.next_frame = None                        # CPU cycle of the next IRQ3, once PH3 is IRQ3
         self.unknown = {}                             # external accesses nobody serves: (phys, size, R/W) -> PC
+        self.unknown_more = 0                         # accesses beyond the first UNKNOWN_KEPT addresses
         self.screens = []                             # (device time s, line 1, line 2) on every change
         self._shown = None
         self._seen = 0
@@ -163,7 +168,11 @@ class Machine:
         if 0x08000000 <= phys < 0x0C000000:            # area 2: the DSP host port
             return self.dsp(phys & 0xFF, value, write)
         key = (phys, size, "W" if write else "R")
-        self.unknown.setdefault(key, self.core.regs.pc)
+        if key not in self.unknown:
+            if len(self.unknown) < UNKNOWN_KEPT:
+                self.unknown[key] = self.core.regs.pc
+            else:
+                self.unknown_more += 1                # All Init sums 98 MiB from 0x0C480000 (0x0C0975C2)
         return 0
 
     def dsp(self, offset, value, write):
@@ -229,16 +238,54 @@ class Machine:
         return {"time_s": round(self.time(), 6), "pc": f"{r.pc:#010x}", "instructions": r.icount,
                 "screens": self.screens[-40:], "unknown_chip": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.chip.unknown.items()},
                 "unknown_bus": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.unknown.items()},
+                "unknown_bus_more": self.unknown_more,
                 "dsp_words": self.dsp_words, "nand_writes": len(self.internal.log), "midi_out": bytes(self.chip.tx).hex()}
+
+
+def parse_keys(spec):
+    """'T=R,C+R,C' -> (T, {(R, C), ...}): from T seconds on exactly these keys are held. 'T=' releases all."""
+    when, _, keys = spec.partition("=")
+    held = set()
+    for key in filter(None, keys.split("+")):
+        row, column = (int(x) for x in key.split(","))
+        if not (0 <= row < 16 and column in COLUMN_MASK):
+            raise ValueError(f"no key at row {row}, column {column}")
+        held.add((row, column))
+    return float(when), held
+
+
+def run_keys(m, seconds, schedule):
+    """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)]."""
+    end = m.time() + seconds
+    for when, keys in sorted(schedule, key=lambda e: e[0]):
+        if when > m.time():
+            stop = m.run(min(when, end) - m.time())
+            if stop != sh3.STOP_LIMIT or when >= end:
+                return stop
+        m.keys = set(keys)
+    return m.run(max(0.0, end - m.time()))
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Start Korg's ESX-1 firmware in the emulator.")
     ap.add_argument("--fw-dir", help="folder with the .BFS, .BSS and .BDS files (default $ESX_FW_DIR)")
     ap.add_argument("--seconds", type=float, default=3.0, help="device time to run")
+    ap.add_argument("--nand", help="raw image of the internal NAND: read if the file exists, else made from the "
+                                   "firmware, and written back after the run. It holds the firmware: keep it out of the repo")
+    ap.add_argument("--keys", action="append", default=[], metavar="T=ROW,COL[+ROW,COL]",
+                    help="from T seconds on hold these keys (scan row, column 0-5); 'T=' releases them. Repeatable")
     args = ap.parse_args(argv)
-    m = Machine(firmware.Firmware.find(args.fw_dir))
-    stop = m.run(args.seconds)
+    schedule = [parse_keys(s) for s in args.keys]
+    internal = None
+    if args.nand and os.path.exists(args.nand):
+        with open(args.nand, "rb") as f:
+            internal = ssfdc.Image.load(f.read())
+    m = Machine(firmware.Firmware.find(args.fw_dir), internal=internal)
+    stop = run_keys(m, args.seconds, schedule)
+    if args.nand:
+        with open(args.nand + ".tmp", "wb") as f:
+            f.write(m.internal.image.raw)
+        os.replace(args.nand + ".tmp", args.nand)
     r = m.report()
     for t, a, b in r["screens"]:
         print(f"{t:9.4f} s  |{a:<8}|{b:<6}|")
@@ -246,7 +293,8 @@ def main(argv=None):
     if stop == sh3.STOP_FAULT:
         print(f"fault {m.core.regs.fault_code:#x} at {m.core.regs.fault_addr:#x}")
     print("on-chip registers without a model:", ", ".join(r["unknown_chip"]) or "none")
-    print("bus addresses nobody serves:", ", ".join(r["unknown_bus"]) or "none")
+    more = f" and {r['unknown_bus_more']} accesses more" if r["unknown_bus_more"] else ""
+    print("bus addresses nobody serves:", (", ".join(r["unknown_bus"]) or "none") + more)
     print(f"DSP words written: {r['dsp_words']}, NAND programs and erases: {r['nand_writes']}")
     return 0 if stop != sh3.STOP_FAULT else 1
 

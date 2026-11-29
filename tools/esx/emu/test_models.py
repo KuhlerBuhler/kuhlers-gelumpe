@@ -7,6 +7,7 @@ import random
 import unittest
 
 import lcd
+import machine
 import nand
 import sh3
 import sh7709s
@@ -55,6 +56,14 @@ class Ssfdc(unittest.TestCase):
         raw = image.page(table[999], 31)
         self.assertEqual(raw[512 + 13:512 + 16], ssfdc.ecc(raw[:256]))
         self.assertEqual(raw[512 + 8:512 + 11], ssfdc.ecc(raw[256:512]))
+
+    def test_an_image_saved_as_bytes_loads_again(self):
+        image = ssfdc.Image(0xE6).format()
+        image.write(100, b"\x5a" * 512)
+        again = ssfdc.Image.load(bytes(image.raw))
+        self.assertEqual((again.device, again.read(100)), (0xE6, b"\x5a" * 512))
+        with self.assertRaises(ValueError):
+            ssfdc.Image.load(bytes(1000))
 
 
 class Chip(unittest.TestCase):
@@ -166,6 +175,14 @@ class Display(unittest.TestCase):
         self.assertEqual(self.lcd.glyph(2)[:3], ["##.##", "##.##", "#####"])
         self.assertEqual(self.lcd.lines()[0], "{2}       ")
         self.assertEqual(self.lcd.lines({tuple(self.lcd.glyph(2)): "K"})[0], "K       ")
+
+
+class Keys(unittest.TestCase):
+    def test_a_key_schedule_parses_and_refuses_points_off_the_matrix(self):
+        self.assertEqual(machine.parse_keys("0=9,0+11,3"), (0.0, {(9, 0), (11, 3)}))
+        self.assertEqual(machine.parse_keys("0.3="), (0.3, set()))
+        with self.assertRaises(ValueError):
+            machine.parse_keys("1=9,6")
 
 
 class Peripherals(unittest.TestCase):

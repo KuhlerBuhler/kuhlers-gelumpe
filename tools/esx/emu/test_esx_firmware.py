@@ -101,6 +101,24 @@ class Boot(unittest.TestCase):
         self.assertGreater(m.dsp_frames, 0, "the DSP frame interrupt runs")
         self.assertGreater(len(m.internal.log), 0, "the Recovery wrote the user area")
 
+    def test_all_init_writes_the_user_area_and_the_next_start_is_a_normal_one(self):
+        """WRITE + SOLO at power on, confirmed with row 9 column 2 (0x0C0096CA): the OS writes the user area
+        with its header (0x0C097550). Started again from that NAND, it checks the header (0x0C0A7510) and
+        goes straight to the main screen: no Recovery, nothing written."""
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        schedule = [machine.parse_keys(s) for s in ("0=9,0+11,3", "0.3=", "0.5=9,2", "0.8=")]
+        machine.run_keys(m, 5.2, schedule)
+        self.assertIn("All Init", {line for _, line, _ in m.screens})
+        self.assertEqual(m.lcd.lines()[1], "A.01  ")
+        head = m.internal.image.read(0x3000)
+        self.assertEqual((head[:4], head[7]), (b"KORG", firmware.MODEL_ESX1), "the user area has its header")
+        again = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
+        again.run(1.0)
+        self.assertNotIn("Recovery", {line for _, line, _ in again.screens})
+        self.assertEqual(again.lcd.lines()[1], "A.01  ")
+        self.assertEqual(again.internal.log, [], "a normal start writes nothing")
+
     def test_where_a_run_is_split_changes_nothing(self):
         """Every interrupt comes at its exact cycle: one run and four runs end in the same state."""
         fw = fw_or_skip(self)

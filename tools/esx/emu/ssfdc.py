@@ -92,6 +92,14 @@ class Image:
         if len(self.raw) != raw:
             raise ValueError(f"an image of {device:#04x} is {raw} bytes, not {len(self.raw)}")
 
+    @classmethod
+    def load(cls, data):
+        """An image from its raw bytes (528 per page, as `raw` holds them); the size names the device."""
+        for device, (size, _) in DEVICES.items():
+            if len(data) == size // PAGE * RAW:
+                return cls(device, data)
+        raise ValueError(f"{len(data)} bytes are no SmartMedia image of a known size")
+
     def page(self, block, page):
         at = (block * PAGES + page) * RAW
         return self.raw[at:at + RAW]
