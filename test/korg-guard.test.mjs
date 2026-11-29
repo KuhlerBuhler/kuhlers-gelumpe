@@ -55,5 +55,8 @@ test("a slice of known data is found at any offset, also as hex text, and unrela
 
 test("the tracked files of this repository pass the guard", () => {
   const files = execFileSync("git", ["ls-files"], { encoding: "utf8" }).split("\n").filter(Boolean);
-  execFileSync(process.execPath, ["tools/korg-guard.mjs", ...files], { stdio: "pipe" });
+  // In batches: all paths on one command line are longer than Windows allows (32767 characters).
+  for (let i = 0; i < files.length; i += 200) {
+    execFileSync(process.execPath, ["tools/korg-guard.mjs", ...files.slice(i, i + 200)], { stdio: "pipe" });
+  }
 });
