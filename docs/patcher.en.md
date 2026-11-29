@@ -71,7 +71,7 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | Start image editor | edit the start image and store it in the flash (the storage place is derived; whether it works on the device is open) |
 | MFX 2 | a second master effect on TOUCH SCALE, switched on or off on the BLECH menu page MFX 2 (applies from the next start) |
 | Plugin runtime with BLECH menu | runs plugins from the card and adds the "BLECH" screen to the EDIT ring ([plugins](plugins.en.md)); also carries Blechy, the app built into BLECHTRIBE, as the last page of the ring: his block lies in the image at `0xC0184000` and is loaded at start before the card, with or without a card, and with EXIT held at power-on he is absent |
-| Power-off picture | instead of the firmware's "Power Off" box Blechy waves next to a line, then the picture goes out like an old tube; before the power hold is released the LEDs and the display light go off (the firmware does this only after releasing it, so a device kept alive through its audio cables stayed lit) |
+| Power-off picture | instead of the firmware's "Power Off" box Blechy waves next to a line, then the picture goes out like an old tube; before the power hold is released the LEDs and the display light go off (the firmware does this only after releasing it, so a device kept alive through its audio cables stayed lit); while a card command hangs, holding the power key 8 s switches off without the save, never during a flash write |
 | IDLE SAVE | BLECH menu CUSTOMIZATION > POWER SAVE > IDLE SAVE dims the display light and the LEDs after 2, 3 and 4 minutes without a touch, after 5 they go dark. OFF, ON or BATTERY ONLY (the default): with BATTERY ONLY the device stays awake on the adapter and plugging it in wakes it at once. BATTERY ONLY writes the settings as version 6, which BLECHTRIBE up to 1.4.8 refuses; from 1.5 |
 | Sample category | DATA UTILITY > SAMPLE EDIT gets a CATEGORY page (category 0 to 17), saved with EXPORT ALL SAMPLE. Red only, checked in the emulator; from 1.5 |
 | DECLICK | DATA UTILITY > SAMPLE EDIT gets a DECLICK page after ONE SHOT: ON plays START, LOOP and END from the nearest zero crossing of all channels (for stereo without a shared one the smallest \|L\| + \|R\|, window 128 frames), the sample and its stored points stay. Red, checked in the emulator; from 1.5 |
@@ -139,8 +139,9 @@ test (`test/anypatch.test.mjs`), open: patches from the scene.
 
 ### Menus in German
 
-The box "Gerätemenüs auf Deutsch" (device menus in German) in step 2 adds the patch `lang-de` for the file's build:
-the BLECH menu and Korg's main menus show German. It is off by default, and an update keeps the file's language.
+Step 2 asks for the language of the menus on the device: English (chosen at first) or Deutsch. German adds the patch
+`lang-de` for the file's build, so the BLECH menu and Korg's main menus show German; English leaves it out. An update
+keeps the file's language and locks the choice when the file is German already.
 German is only available through the app; the files on the release page are English
 ([firmware language](firmware-sprache.md), German).
 

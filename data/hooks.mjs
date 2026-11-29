@@ -144,6 +144,9 @@ export const CHAINS = {
     { id: "osc-select", sites: [0xC0040D64] },
     { id: "voice-slot", sites: [0xC00997A4] },
   ],
+  // egg-sample (tools/patch/egg_sample.py): on Hacktribe the voice's slot lookup lets 499 through (ht-osc does it on Korg's build),
+  // on both EXPORT ALL SAMPLE leaves the egg's sample on 499 out of e2sSample.all
+  "egg-sample": [{ id: "voice-slot", sites: [0xC00997A4] }, { id: "export-slot", sites: [0xC0039EE8, 0xC003A020] }],
   "sequence-end": [{ id: "pattern-number", sites: [0xC005F1C4] }],
   "stop-pending": [{ id: "apply-pending", sites: [0xC0081B5C] }],
   "pattern-label": [{ id: "next-view", sites: [0xC0086DC4] }],
@@ -213,6 +216,13 @@ export const CHAINS = {
   "lcd-invert": [{ id: "page-write", sites: [0xC00161A4] }],
   "display-send": [{ id: "page-compare", sites: [0xC0016084] }],
   "power-off": [{ id: "hold-wait", sites: [0xC0038A74] }],
+  // the power-off patch's emergency exit (tools/patch/power_off.py, emergency_source)
+  "power-key": [{ id: "busy-reset", sites: [0xC0028D08] }],
+  "card-wait": [
+    { id: "data", sites: [0xC001C1E4, 0xC001C370] },
+    { id: "datdne", sites: [0xC001C274, 0xC001C400] },
+  ],
+  "flash-write": [{ id: "entry", sites: [0xC0029AB8] }],
   "sysex-request": [
     { id: "classify", sites: [0xC0026A8C, 0xC002240C] },   // the second of each is the synth build's
     { id: "process", sites: [0xC0026418, 0xC0021D70] },

@@ -64,6 +64,11 @@ before(async () => {
     const usbName = { ...patches[1], id: "usb-name", name: "Gerätename Electribe 3", builds: ["hacktribe", "stock"], changes: [{ ...patches[1].changes[0], file: FREE + 0x400, bytes: "45330000" }] };
     writeFileSync(join(dir, "patches", "usb-name.json"), JSON.stringify(usbName));
     writeFileSync(join(dir, "patches", "usb-name-synth.json"), JSON.stringify({ ...usbName, builds: ["synth"] }));
+    // the optional German menus, one variant per build like the real lang-de
+    const langDe = { ...patches[1], id: "lang-de", name: "Deutsch", builds: ["hacktribe"], changes: [{ ...patches[1].changes[0], file: FREE + 0x600, bytes: "44450000" }] };
+    writeFileSync(join(dir, "patches", "lang-de.json"), JSON.stringify(langDe));
+    writeFileSync(join(dir, "patches", "lang-de-stock.json"), JSON.stringify({ ...langDe, builds: ["stock"] }));
+    writeFileSync(join(dir, "patches", "lang-de-synth.json"), JSON.stringify({ ...langDe, builds: ["synth"] }));
     // no copy of these test files has passed before: the check runs (src/patcher.mjs, verifiedReport)
     writeFileSync(join(dir, "patches", "verified.json"), JSON.stringify({ format: "gelumpe-verified", version: 1, results: [] }));
     return [["/data/patches/", `${dir}/patches/`], ["/assets/blechy/", `${dir}/blechy/`]];
@@ -368,6 +373,65 @@ test("patcher: the device name Electribe 3 is off by default, goes on when picke
   await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
   const without = new Uint8Array(fake.seen.check.pair.subarray(0x200100));
   assert.deepEqual([...without.subarray(FREE + 0x400, FREE + 0x404)], [0, 0, 0, 0], "off, the name stays");
+  assert.deepEqual(page.errors, []);
+});
+
+test("patcher: the device menus are a choice of English, chosen at first, and German, which puts lang-de on", async () => {
+  const page = await patcherPage();
+  await drop(page, await makeFirmware());
+  await page.click("#cee-patch-next");
+  assert.equal(await page.getAttribute("#cee-patch-lang", "role"), "radiogroup");
+  assert.deepEqual(await page.locator("#cee-patch-lang label strong").allTextContents(), ["English", "Deutsch"]);
+  assert.equal(await page.locator("#cee-patch-lang-en").isChecked(), true, "English is chosen at first");
+  assert.equal(await page.locator("#cee-patch-lang-de").isChecked(), false);
+  assert.match(await page.locator("#cee-patch-lang-note").textContent(), /nicht für diese App/);
+  const plan = () => page.locator("#cee-patch-plan li").allTextContents();
+  assert.ok(!(await plan()).includes("Gerätemenüs auf Deutsch"));
+  await page.locator("label:has(#cee-patch-lang-de)").click();
+  assert.equal(await page.locator("#cee-patch-lang-en").isChecked(), false, "one or the other");
+  assert.equal((await plan()).at(-1), "Gerätemenüs auf Deutsch", "German is listed with the patches");
+  await ackHt(page);
+  await page.click("#cee-patch-next");
+  await page.click("#cee-patch-run");
+  await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
+  const copy = new Uint8Array(fake.seen.check.pair.subarray(0x200100));
+  assert.deepEqual([...copy.subarray(FREE + 0x600, FREE + 0x604)], [0x44, 0x45, 0, 0], "German went on");
+  await page.click("#cee-patch-back");
+  await page.locator("label:has(#cee-patch-lang-en)").click();
+  assert.equal(await page.isDisabled("#cee-patch-download"), true, "another choice is another copy");
+  assert.ok(!(await plan()).includes("Gerätemenüs auf Deutsch"));
+  await ackHt(page);
+  await page.click("#cee-patch-next");
+  await page.click("#cee-patch-run");
+  await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
+  const english = new Uint8Array(fake.seen.check.pair.subarray(0x200100));
+  assert.deepEqual([...english.subarray(FREE + 0x600, FREE + 0x604)], [0, 0, 0, 0], "English leaves lang-de out");
+  assert.deepEqual(page.errors, []);
+});
+
+test("patcher: an update of a BLECH file with German menus keeps German and locks the choice", async () => {
+  // lang-de writes hook sites, which the update finds by bytes that are no plain fill
+  const base = await makeFirmware();
+  base.set([1, 2, 3, 4], FREE + 0x600);
+  const langDe = { ...patches[1], id: "lang-de", name: "Deutsch", builds: ["hacktribe"], changes: [{ file: FREE + 0x600, bytes: "44450000", expect: await sha256(Uint8Array.of(1, 2, 3, 4)) }] };
+  const old = patches.map(p => (p.id === "mfx-switch" ? { ...p, changes: [{ ...p.changes[0], bytes: "e3a00099" }] } : p));
+  const known = emptyKnown();
+  await addRelease(known, "old", "hacktribe", base, old);
+  await addRelease(known, "current", "hacktribe", base, patches);
+  await addRelease(known, "current", "hacktribe", base, [langDe]);
+  const page = await h.page();
+  await page.route("**/data/known-releases.json", route => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(known) }));
+  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+  await page.click("#cee-tab-patcher");
+  await page.locator(".cee-patch-title").waitFor();
+  const older = await applyPatches(base, [...old, langDe]);
+  assert.equal(older.ok, true, older.reasons.join(" "));
+  await drop(page, older.bytes);
+  await page.locator("#app-toasts .cee-toast", { hasText: "Die App legt die aktuelle Fassung direkt darüber" }).waitFor();
+  await page.click("#cee-patch-next");
+  assert.equal(await page.locator("#cee-patch-lang-de").isChecked(), true, "German stays German");
+  assert.equal(await page.isDisabled("#cee-patch-lang-en"), true, "the language of an update is fixed");
+  assert.equal(await page.isDisabled("#cee-patch-lang-de"), true);
   assert.deepEqual(page.errors, []);
 });
 

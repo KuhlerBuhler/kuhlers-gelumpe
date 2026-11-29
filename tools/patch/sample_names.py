@@ -114,7 +114,7 @@ names_closed:
 names_read:
     push {r4-r8, lr}
     mov r4, r0
-    mov r5, #500
+    mov r5, #0
     ldr r6, [r11, #GEN]
 names_slot:
     mov r0, r5

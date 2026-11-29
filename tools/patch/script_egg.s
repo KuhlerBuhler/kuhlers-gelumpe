@@ -3,6 +3,8 @@
 ; keys with a second LED change their colour at each "on" (red, blue, purple), the display light goes round the colour wheel and the
 ; display shows AUTISM in big letters, then the start image, each for a second. EXIT ends it and the page is VERSION again. The
 ; first show unlocks the sample BLECH: Global byte 251 (byte 247 of the Globals block, 0x2300F7 in the flash) becomes EGG_UNLOCKED.
+; Each show first loads BLECH onto sample 500 when it is not there (script_egg_sample.s). When the DSP memory has no room or the
+; sequencer runs, the page says so instead, no show runs and the byte stays as it was.
 ; BLECH writes no flash for it: the byte lies in the Globals object in RAM, which the firmware saves itself at switch-off and on
 ; WRITE in GLOBAL PARAMETERS (docs/messungen/2026-10-13-globals-zurueckgesetzt.md). After the first show EXIT shows NEW SAMPLE 500
 ; Unlocked for two seconds, later shows go straight back to VERSION.
@@ -16,7 +18,8 @@
                                 ; show runs, 2 the message NEW SAMPLE after the first show, anything else off
 .equ M_EGG_N, 1                 ; byte: the MENU presses in a row on VERSION
 .equ M_EGG_PIC, 2               ; byte: the picture shown (0 the word, 1 the start image), FF none yet
-.equ M_EGG_FIRST, 3             ; byte: 1 when this show unlocked the sample
+.equ M_EGG_FIRST, 3             ; byte: 1 when this show unlocked the sample; during the message why it shows: 0 NEW SAMPLE, 2 no room
+                                ; for the sample, 3 the sequencer runs (egg_sample_load)
 .equ M_EGG_HUE, 4               ; byte: the hue the light shows, FF none yet
 .equ M_EGG_BL, 5                ; 3 bytes: the display light's colour (M_BL_R, G, B) before the show
 .equ EGG_T0, 8                  ; word: the runtime's milliseconds at the start of the show or of the message
@@ -25,6 +28,7 @@
 .equ EGG_PRESSES, 5
 .equ EGG_BLINK_MS, 200
 .equ EGG_MSG_MS, 2000
+.equ EGG_ERR_MS, 4000           ; the messages that the sample could not load have three lines
 .equ EGG_HUE_MS, 40             ; a step of the 96 of the colour wheel: a round in 3.84 s
 .equ EGG_PIC_MS, 1000           ; the word and the start image change each second
 .equ EGG_SLOT, 251              ; *GLOBALS_PTR + 251 is byte 247 of the Globals block (the object has a word in front)
@@ -66,11 +70,17 @@ egg_press_other:
     pop {r4, r5, pc}
 .pool
 
-; r0 = object. Starts the show and unlocks the sample (the Global byte, in RAM only).
+; r0 = object. Loads the sample, then starts the show and unlocks the sample (the Global byte, in RAM only). When the sample does not
+; load, the page shows why for EGG_ERR_MS instead.
 egg_start:
     push {r4, r5, lr}
     ldr r5, =EGG_WORK
     str r0, [r5, #EGG_OBJ]
+    mov r0, #0
+    strb r0, [r5, #M_EGG_N]
+    bl egg_sample_load
+    cmp r0, #2
+    bhs egg_start_refused
     mvn r0, #0
     str r0, [r5, #EGG_STEP]
     mov r0, #0
@@ -107,6 +117,16 @@ egg_start_clock:
     bl script_led_hold_glue
     mov r0, #1
     strb r0, [r5, #M_EGG]
+    pop {r4, r5, pc}
+egg_start_refused:
+    strb r0, [r5, #M_EGG_FIRST]
+    ldr r0, =HOOK_RUNTIME
+    bl script_clock_update
+    str r0, [r5, #EGG_T0]
+    mov r0, #2
+    strb r0, [r5, #M_EGG]
+    ldr r0, [r5, #EGG_OBJ]
+    bl menu_show
     pop {r4, r5, pc}
 .pool
 
@@ -252,7 +272,10 @@ egg_frame_image:
 egg_frame_out:
     pop {r4-r8, pc}
 egg_frame_message:
-    ldr r0, =EGG_MSG_MS
+    ldrb r1, [r8, #M_EGG_FIRST]
+    cmp r1, #0
+    ldreq r0, =EGG_MSG_MS
+    ldrne r0, =EGG_ERR_MS
     cmp r6, r0
     blo egg_frame_out
     mov r0, #0
@@ -469,6 +492,14 @@ str_egg_new:
     .asciz "NEW SAMPLE 500"
 str_egg_unlocked:
     .asciz "Unlocked"
+str_egg_room:
+    .asciz "NOT ENOUGH STORAGE"
+str_egg_free:
+    .asciz "free up space"
+str_egg_retry:
+    .asciz "and try again"
+str_egg_play:
+    .asciz "stop PLAY"
 ; per LED number (data/script/names.mjs): 0 one LED, 1 the red (first) LED of a key or pad with two, 2 its blue one
 egg_led_roles:
     .byte 0,0,0,0,0, 0,0,0,0,1, 0,0,0,0,0, 0,0,0,0,0

@@ -714,12 +714,12 @@ ready:
     add r4, r4, r0, lsl #14
     mov r5, #16
 rd_part:
-    ldrh r0, [r4]
-    cmp r0, #500
-    blo rd_next
-    ldr r1, =LAST_USER
-    cmp r0, r1
-    bhi rd_next
+    ldrh r6, [r4]
+    mov r0, r6
+    bl swap_slot
+    cmp r0, #0
+    beq rd_next
+    mov r0, r6
     bl resident
     cmp r0, #0
     popeq {r4-r6, pc}
@@ -742,19 +742,44 @@ needs:
     eor r0, r0, #1
     pop {r4, pc}
 
-; r0 = slot: 1 for a user slot with an offset in the header. Clobbers r1.
+; r0 = slot: 1 for a swap slot with an offset in the header. Clobbers r1.
 indexed:
-    cmp r0, #500
-    blo ix_no
+    push {r4, lr}
+    mov r4, r0
+    bl swap_slot
+    cmp r0, #0
+    popeq {r4, pc}
+    ldr r1, =HDR + 16
+    ldr r1, [r1, r4, lsl #2]
+    cmp r1, #0
+    movne r0, #1
+    moveq r0, #0
+    pop {r4, pc}
+
+; r0 = slot: 1 for a user slot, or for a factory slot the file holds that is neither the egg sample nor an oscillator
+; (import number 49 or lower, the same limit as the firmware's import). Clobbers r1.
+swap_slot:
     ldr r1, =LAST_USER
     cmp r0, r1
-    bhi ix_no
+    bhi sw_no
+    cmp r0, #500
+    bhs sw_yes
+    ldr r1, =499
+    cmp r0, r1
+    beq sw_no
     ldr r1, =HDR + 16
     ldr r1, [r1, r0, lsl #2]
     cmp r1, #0
-    movne r0, #1
-    bxne lr
-ix_no:
+    beq sw_no
+    ldr r1, =NAMES + 30
+    add r1, r1, r0, lsl #5
+    ldrh r1, [r1]
+    cmp r1, #50
+    blo sw_no
+sw_yes:
+    mov r0, #1
+    bx lr
+sw_no:
     mov r0, #0
     bx lr
 
@@ -863,21 +888,27 @@ can_evict_prepared:
     cmp r0, #0
     beq ce_no
     mov r0, r4
-    cmp r4, #500
-    blo ce_no
-    ldr r1, =LAST_USER
-    cmp r4, r1
-    bhi ce_no
+    bl swap_slot
+    cmp r0, #0
+    beq ce_no
+    mov r0, r4
     bl resident
     cmp r0, #0
     beq ce_no
     mov r0, r4
     bl physical
     mov r5, r0
-    cmp r5, #500
-    blo ce_no
     ldr r0, =0x45C
     mul r1, r5, r0
+    cmp r5, #500
+    bhs ce_row
+    cmp r4, #500
+    bhs ce_no
+    ldr r0, =META + 22
+    ldrh r0, [r0, r1]
+    cmp r0, r4
+    bne ce_no
+ce_row:
     ldr r0, =META
     ldr r0, [r0, r1]
     ldr r1, =DSP_MIN
@@ -955,7 +986,7 @@ victim_prepared:
     cmp r0, #0
     popeq {r4, pc}
 vi_begin:
-    mov r4, #500
+    mov r4, #0
 vi_slot:
     mov r0, r4
     bl can_evict_prepared
@@ -1021,22 +1052,8 @@ ss_choice:
     ldr r1, [r12, #MODE]
     cmp r1, #1
     bne choice_out
-    cmp r4, #500
-    blo choice_out
-    ldr r1, =LAST_USER
-    cmp r4, r1
-    bhi choice_out
-    add r1, r12, #FAILED
-    mov r2, r4, lsr #5
-    ldr r1, [r1, r2, lsl #2]
-    and r2, r4, #31
-    mov r1, r1, lsr r2
-    tst r1, #1
-    bne choice_out
-    ldr r1, =HDR + 16
-    ldr r1, [r1, r4, lsl #2]
-    cmp r1, #0
-    movne r0, #1
+    mov r0, r4
+    bl loadable
 choice_out:
     pop {r1-r3, r5, r12, pc}
 .pool
@@ -1073,13 +1090,8 @@ part_ready:
     cmp r0, #0
     beq pr_no
     ldrh r4, [r0, #8]
-    cmp r4, #500
-    blo pr_yes
-    ldr r0, =LAST_USER
-    cmp r4, r0
-    bhi pr_yes
-    ldr r0, =HDR + 16
-    ldr r0, [r0, r4, lsl #2]
+    mov r0, r4
+    bl indexed
     cmp r0, #0
     beq pr_yes
     ldr r0, [r11, #TSTATE]

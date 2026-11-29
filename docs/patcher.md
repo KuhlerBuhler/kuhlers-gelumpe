@@ -48,7 +48,7 @@ Am Gerät geprüft sind zwei Dinge: der Weg mit einem Datenpatch (Startbild) hin
 | `preset-tables` | Platz für 128 Insert- und 128 Master-Presets statt 100; der Editor fügt Presets als Kopie hinzu | rot, blau | [Messung](messungen/2026-10-15-preset-tabellen.md) |
 | `fx-catalog` (Format `gelumpe-fx-append`) | Effekte aus dem Katalog hängen sich an die Presets an | rot, blau | [Effekt-Katalog](effekt-katalog.md) |
 | `synth-filters` | LPF, HPF, BPF laufen durch MS20, MG, P5, OB und Acid wie bei Hacktribe; nur Korgs rotes Build (`notNeededOn` Hacktribe) | rot (stock) | [Messung](messungen/2026-10-15-synth-filter.md) |
-| `power-off` | statt "Power Off" winkt Blechy neben einer Zeile, danach geht das Bild wie eine alte Röhre aus; vor dem Loslassen der Stromhaltung gehen LEDs und Display-Licht aus (die Firmware macht das erst danach) | rot, blau | [Messung](messungen/2026-10-15-blechy-power-off.md), [Ausschalten](hintergrund/skript-laufzeit.md) |
+| `power-off` | statt "Power Off" winkt Blechy neben einer Zeile, danach geht das Bild wie eine alte Röhre aus; vor dem Loslassen der Stromhaltung gehen LEDs und Display-Licht aus (die Firmware macht das erst danach); hängt ein Kartenvorgang, schaltet die Ein/Aus-Taste nach 8 s Halten ohne Speichern aus, nie während eines Flash-Schreibvorgangs | rot, blau | [Messung](messungen/2026-10-15-blechy-power-off.md), [Ausschalten](hintergrund/skript-laufzeit.md) |
 | `last-pattern` | der Start lädt das Pattern, das zuletzt gewählt war; BLECH > FEATURES > LAST PATTERN OFF | rot, blau | [Messung](messungen/2026-10-28-letztes-pattern.md) |
 | `init-pattern` | DATA UTILITY > SET INIT PATTERN legt fest, was INITIALIZE PATTERN kopiert | rot, blau | [Messung](messungen/2026-10-28-init-pattern.md) |
 | `stereo-pad` | ein Stereo-Sample belegt nur seinen Part; BLECH > FEATURES > STEREO 1 PAD | rot | [Messung](messungen/2026-10-29-stereo-ein-pad.md) |
@@ -59,6 +59,7 @@ Am Gerät geprüft sind zwei Dinge: der Weg mit einem Datenpatch (Startbild) hin
 | `touch-scale-zero` | TOUCH SCALE RANGE geht bis 0: X spielt überall den Grundton | rot, blau | [Messung](messungen/2026-10-30-touch-scale-null.md) |
 | `value-popup` | eine Taste, solange nach einem Regler das Werte-Fenster steht, schließt das Fenster und tut, was sie ohne Fenster tut (vorher schluckte Korgs Firmware den Druck, MENU, WRITE und SHIFT + Taste brauchten einen zweiten); LPF, HPF, BPF lassen das Fenster stehen; das Hauptrad schließt das Fenster auch und wirkt, auch im Menü (vorher fiel es dort durch), EXIT verlässt das Menü gleich (vorher schloss es nur das Fenster) | rot, blau | [Werte-Fenster](hintergrund/display.md#werte-fenster-nach-einem-regler) |
 | `import-slots` | der Zielwähler von DATA UTILITY > IMPORT SAMPLE läuft ab der ersten annehmbaren Nummer bis 999 | rot | [Messung](messungen/2026-11-16-import-werks-slots.md) |
+| `egg-sample` | das Osterei lädt das Sample BLECH auf Platz 500 (4-Bit-ADPCM im Image, über freie Bereiche verteilt); ohne Platz im DSP-Speicher eine Meldung statt der Show | rot | [Sample 500](hintergrund/firmware-extras.md#sample-500) |
 | `stage2-memory` | eigener Speicher für Stufe 2 der Insert-Effekte im DSP-Programm (Korgs Stufen überschreiben sich sonst gegenseitig) | rot | [Messung](messungen/2026-11-13-stufe2-speicher.md) |
 | `update-guard` | SOFTWARE UPDATE lehnt eine `SYSTEM.VSB` ab, die nicht ganz ist (eine abgebrochene Kopie würde sonst den Flash löschen) | rot, blau | [Messung](messungen/2026-11-13-update-schutz.md) |
 | `blech-version` | BLECH > VERSION zeigt die Version und die Firmware, für die das Menü gebaut ist; `node tools/set-version.mjs` baut die Dateien neu | rot, blau | |
@@ -72,7 +73,7 @@ Am Gerät geprüft sind zwei Dinge: der Weg mit einem Datenpatch (Startbild) hin
 |---|---|---|---|
 | `usb-name` | USB-Gerätename "Electribe 3" für den Namen und die zwei Ports; Häkchen im Patcher, aus per Voreinstellung (DAW-Zuordnungen hängen am Portnamen); am Gerät offen | rot, blau | `tools/patch/usb_name.py`, `test/usb-name.test.mjs` |
 | `ifx-idle` | ein Part, der 5 s stumm ist, bekommt den Insert-Effekt Punch; stellt den eigenen nicht zuverlässig zurück, deshalb in keinem Satz | rot, blau | [Messung](messungen/2026-10-18-ifx-ruht.md) |
-| `lang-de` (erzeugt) | BLECH-Menü und Korgs Hauptmenüs auf Deutsch, Häkchen im Patcher | rot, blau | [Firmware-Sprache](firmware-sprache.md) |
+| `lang-de` (erzeugt) | BLECH-Menü und Korgs Hauptmenüs auf Deutsch, Wahl English/Deutsch im Patcher | rot, blau | [Firmware-Sprache](firmware-sprache.md) |
 
 ### Funktionen der Laufzeit im BLECH-Menü
 
@@ -328,7 +329,7 @@ Gebaut in `site/app/patcher.mjs`, die Logik ohne Seite in `src/patcher.mjs`. Wer
 - **Anwenden:** die Seite liest das Set `data/patches/blech.json` und die Patches, die es nennt (`loadBlechSet` in `src/patcher.mjs`, keine zweite Liste), und wendet alle im Browser an. Das Ergebnis ist byteweise das von `apply.mjs --set data/patches/blech.json` (`test/patcher.test.mjs` mit `E2_VSB`).
 - **Prüfen:** der Emulator prüft die Kopie (`POST /check` mit `allow` und `allowCode`; `allowCode` sind die `startPhase`-Spans aller Patches des Sets). Der Download ist erst nach bestandener Prüfung freigegeben.
 - **Gerätename:** ein Häkchen in Schritt 2 legt den Patch `usb-name` dazu (`USB_NAME_URLS`), auch auf eine mitgebrachte `BLECH.patch`. Aus per Voreinstellung. Ein anderes Häkchen macht eine neue Kopie, die alte Prüfung gilt dann nicht mehr.
-- **Sprache:** das Häkchen "Gerätemenüs auf Deutsch" legt den Patch `lang-de` dazu (`LANG_DE_URLS`), aus per Voreinstellung. Ein Update behält die Sprache der Datei. Deutsch gibt es nur über die App, die Dateien der Release-Seite sind Englisch ([Firmware-Sprache](firmware-sprache.md)).
+- **Sprache:** zwei Karten "English" (vorgewählt) und "Deutsch"; Deutsch legt den Patch `lang-de` dazu (`LANG_DE_URLS`), English lässt ihn weg. Ein Update behält die Sprache der Datei und sperrt die Wahl, wenn die Datei schon Deutsch ist. Deutsch gibt es nur über die App, die Dateien der Release-Seite sind Englisch ([Firmware-Sprache](firmware-sprache.md)).
 
 ### Prüfumfang
 

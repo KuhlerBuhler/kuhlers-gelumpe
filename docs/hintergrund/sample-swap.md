@@ -9,6 +9,7 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 ## Inhalt
 
 - [Wann der Swap an ist](#wann-der-swap-an-ist)
+- [Werks-Plätze aus der Datei](#werks-plätze-aus-der-datei)
 - [Stimmen und Belegung](#stimmen-und-belegung)
 - [Platz im DSP: der Allocator der Firmware](#platz-im-dsp-der-allocator-der-firmware)
 - [Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)
@@ -40,6 +41,22 @@ Quelle: Messung 2026-11-09/sample-swap-develop
 Die Besitzer im oberen RAM im vollen Build (gemessen im Emulator): Dateipuffer ab `0xC274F000`, Index `0xC2768000`, Cache-Verzeichnis `0xC2769000`, Schutzdaten `0xC276CE80`, Signaturen `0xC3FFF000`. Der Schutzcode bei `0xC019C520` liest Wörter bei `0xC276CEBC`. Ein erfolgreiches Modusergebnis gibt diese Bereiche nicht zur Wiederverwendung frei, und echtes DMA ist dort nicht geprüft.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
+
+## Werks-Plätze aus der Datei
+
+Eine `e2sSample.all` kann auch Samples auf Werks-Plätzen unter 500 (am Gerät 1 bis 500) enthalten. Mit Karte lädt Korgs rote 2.02 keine Werksbank aus dem Flash, nur die Einträge der Datei, alle im selben Nutzerfenster ab `0x365EC0`; Hacktribe hat gar keine Werks-PCM. Gemessen im Emulator. In zwei Sicherungen einer roten Electribe (289 und 246 Einträge) hat ein Werks-Platz die Importnummer, die die Firmware für ihn kennt (330 hat 370, 26 hat 58), ein Nutzerplatz s hat s + 50; alle Nummern sind eindeutig. Gemessen an den Dateien.
+
+Der Swap behandelt einen Werks-Platz wie einen Nutzerplatz (`swap_slot`), wenn:
+
+- die Datei einen Index-Eintrag für ihn hat,
+- er nicht Platz 499 ist (am Gerät 500, das Ei-Sample, das die Firmware bei jedem Start neu lädt),
+- seine Importnummer 50 oder größer ist; kleinere Nummern sind Oszillatoren (Korgs eigener Import trennt dort genauso). Damit bleiben Korgs Plätze 0 bis 17 und die Hacktribe-Oszillatoren außen vor.
+
+Verdrängt wird er nur, wenn seine Metadatenzeile ihm gehört (Feld `+22` der Zeile ist der Platz; bei den Werkszeilen der Datei gemessen im Emulator). Ein Nutzeralias auf eine Werkszeile bleibt dadurch geschützt. Eine Werkszeile, die seit dem Start bearbeitet wurde, ist wie eine Nutzerzeile schmutzig und bleibt im DSP. Speichern, Import und Snapshot bleiben bei 500 bis 998: Werks-Plätze gehen weiter an Korgs Import allein.
+
+Gemessen im Emulator, Korg rot und Hacktribe, Fall `swap:a_factory_sample_in_the_file_is_loaded_evicted_and_reloaded`: Werks-Plätze 330 und 331 in der Datei, das Startpattern nutzt sie nicht. Der Wechsel auf ihr Pattern lädt sie, zwei Patterns später sind sie verdrängt, beim nächsten Wechsel wieder geladen, PCM jedes Mal gleich, keine Asserts.
+
+Offen: Zeigen zwei Plätze mit derselben Importnummer auf eine Werkszeile, verliert der Alias beim Verdrängen des Besitzers sein Sample bis zum nächsten Start. Echte Dateien haben eindeutige Nummern; `src/sample-file.mjs` vergibt für WAVs ohne `esli` aber `0x226 + Platz % 100`.
 
 ## Stimmen und Belegung
 
@@ -193,8 +210,8 @@ EXIT beim Einschalten muss vor der Journal-Wiederherstellung entschieden werden.
 Der Kartenfehlermodus (Modus 1 und 2) gilt in beiden Part-Haken gleich:
 
 - Ein gesetzter DSP-Fehler verweigert die native Aktualisierung vor jeder Auswahl und schreibt nichts an den DSP-Port.
-- Bei intaktem DSP bleiben Werkssamples, leere Plätze und bereits geladene Nutzersamples nutzbar.
-- Ein indizierter, nicht geladener Nutzerplatz bleibt gesperrt.
+- Bei intaktem DSP bleiben Werkssamples, leere Plätze und bereits geladene Samples nutzbar.
+- Ein indizierter, nicht geladener Platz bleibt gesperrt, auch ein Werks-Platz aus der Datei.
 
 Gemessen im Emulator: Werksplatz 400 und geladener Platz 500 gehen, nicht geladener Platz 501 wird verweigert. Mit DSP-Fehler werden alle drei verweigert.
 
@@ -212,9 +229,9 @@ Karte gezogen und wieder gesteckt: FatFs' `f_close` auf ein Handle von vor dem Z
 
 Der OSC-Drehgeber überspringt ungeladene indizierte Slots (gemessen im Emulator, sechs indizierte Slots 500 bis 505, kleines Budget, nur 500 geladen): Der Iterator `0xC0040D50` sucht ab `r0` einschließlich in Richtung `r1` (plus oder minus eins) mit Umlauf über die logischen Nummern 0 bis 998. Der Aufruf bei `0xC0040DB4` übergibt den nativen Importschlüssel an `0xC004E3CC`. Die Funktion löst die Zuordnungstabellen auf und liest bei `0xC004E3E0` das Geladen-Flag `META + 11`. Null führt über `0xC0040DBC` zum nächsten Kandidaten. Im normalen OSC-Pfad folgt kein Kategoriefilter, die getrennte Kategorie-Navigation ist nicht geprüft. Der Namenscache zeigt beim übersprungenen Slot weiter `Sample502` statt des Dateinamens.
 
-Der Haken `ss_choice` umschließt nur diesen Auswahlaufruf und behält das ursprüngliche Ergebnis. Nur bei bisheriger Rückgabe null darf im Swap-Modus 1 ein logischer Nutzerslot 500 bis 998 mit vorhandenem Indexeintrag gewählt werden, der nicht als gescheitert markiert ist (`FAILED`, gemessen im Emulator: Slots 500, 501, 503, 504, 501 gescheitert: OSC +1 von 500 landet auf 503, Fall `swap:osc_skips_a_failed_slot`). Andere Modi, Werkssamples, leere und ungültige Slots behalten den nativen Weg. Der Haken liest nur den Index. Die Part-Sperre verweigert die Übernahme, bis die PCM vollständig übertragen und veröffentlicht ist. Der Dauerfall (fünf Einträge, Lücke bei 502, kleines Budget) wählt 500, 501, 503 und zurück 501.
+Der Haken `ss_choice` umschließt nur diesen Auswahlaufruf und behält das ursprüngliche Ergebnis. Nur bei bisheriger Rückgabe null darf im Swap-Modus 1 ein Swap-Platz (`swap_slot`, siehe [Werks-Plätze aus der Datei](#werks-plätze-aus-der-datei)) mit vorhandenem Indexeintrag gewählt werden, der nicht als gescheitert markiert ist (`FAILED`, gemessen im Emulator: Slots 500, 501, 503, 504, 501 gescheitert: OSC +1 von 500 landet auf 503, Fall `swap:osc_skips_a_failed_slot`). Andere Modi, Werkssamples ohne Indexeintrag, leere und ungültige Slots behalten den nativen Weg. Der Haken liest nur den Index. Die Part-Sperre verweigert die Übernahme, bis die PCM vollständig übertragen und veröffentlicht ist. Der Dauerfall (fünf Einträge, Lücke bei 502, kleines Budget) wählt 500, 501, 503 und zurück 501.
 
-Part-Auswahl wartet auf PCM (gemessen im Emulator): Verlangt ein Part, der Slot 500 spielt, den ungeladenen Slot 505, übernimmt der native Aktualisierer die neue Nummer vorzeitig und die Spielart bleibt nach dem Nachladen ungültig. Der Patch erzwingt diesen Ablauf: gewünschte Auswahl 505 setzen, Aktualisierer aufrufen, tatsächliche Auswahl 500 während des Ladens behalten, PCM übertragen und Tabellen eintragen, genau die wartenden Parts nachziehen, tatsächliche Auswahl 505 mit gültiger Spielart prüfen. Die Haken bei `0xC0099FFC` und `0xC0099D88` sichern den äußeren Aktualisierer und direkte Aufrufe der Bindung. Leere, nicht indizierte und Werks-Auswahlen behalten ihr natives Verhalten. Ein gesperrter DSP-Transport veröffentlicht keine neue Part-Bindung.
+Part-Auswahl wartet auf PCM (gemessen im Emulator): Verlangt ein Part, der Slot 500 spielt, den ungeladenen Slot 505, übernimmt der native Aktualisierer die neue Nummer vorzeitig und die Spielart bleibt nach dem Nachladen ungültig. Der Patch erzwingt diesen Ablauf: gewünschte Auswahl 505 setzen, Aktualisierer aufrufen, tatsächliche Auswahl 500 während des Ladens behalten, PCM übertragen und Tabellen eintragen, genau die wartenden Parts nachziehen, tatsächliche Auswahl 505 mit gültiger Spielart prüfen. Die Haken bei `0xC0099FFC` und `0xC0099D88` sichern den äußeren Aktualisierer und direkte Aufrufe der Bindung. Leere und nicht indizierte Auswahlen behalten ihr natives Verhalten. Ein gesperrter DSP-Transport veröffentlicht keine neue Part-Bindung.
 
 Quelle: Messung 2026-10-30/sample-swap-oszillator, Messung 2026-10-28/sample-swap-stimmen
 
