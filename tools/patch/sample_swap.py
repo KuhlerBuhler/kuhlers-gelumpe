@@ -2572,8 +2572,8 @@ def source(screens):
     body += "\n.pool\n" + FIRST_FIT
     body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + PLACEMENT + sample_pcm.source() + sample_names.source()
     body += acquire + native_dsp_scope.source(**scope_args, part='helpers')
-    body += native_sample_import.source(native_dsp_acquire.CURRENT_TASK, IMPORT_LOCK, prepare_missing=True) + capture_fault.PUBLICATION + sample_store.short_recovery_source() + sample_store.unsealed_recovery_source()
-    body += "\n.org PERSISTENCE_CODE\n" + PUBLISH
+    body += native_sample_import.source(native_dsp_acquire.CURRENT_TASK, IMPORT_LOCK, prepare_missing=True) + capture_fault.PUBLICATION + sample_store.short_recovery_source()
+    body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW)
     body += native_sample_persistence.source(PERSIST_RAW)
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
