@@ -2,7 +2,7 @@
 
 Stand 2026-11-29. Für die rote Electribe mit der Firmware aus der blechtribe-App, Patch "Mehr Platz für Samples" an.
 Alles hier ist im Emulator gemessen ([Hintergrund](../hintergrund/sample-swap.md)), **am Gerät ist der Swap noch nicht
-bestätigt**. Teil A ist für Pascal (ein Schritt nach dem anderen), Teil B für Tester aus der Community.
+bestätigt**. Teil A ist der ausführliche Test, ein Schritt nach dem anderen, Teil B die kurze Fassung für Tester aus der Community.
 
 **Wann der Swap überhaupt läuft:** nur wenn `e2sSample.all` auf der Karte größer als gut 25 MB ist. Darunter lädt die
 Electribe wie immer alles beim Start.
@@ -12,7 +12,7 @@ Weg zurück derselbe wie in [blech-datei.md](blech-datei.md), Abschnitt 5.
 
 **Vorher:** die ganze SD-Karte auf den Rechner kopieren. Netzteil, keine Batterien.
 
-## Teil A: Pascal
+## Teil A: ausführlicher Test
 
 Vorbereitung: in der App unter Samples so viele WAVs hinzufügen, dass die Datei über 30 MB groß ist, "Auf die Karte
 schreiben". Vier Patterns anlegen, die jeweils andere eigene Samples (ab 501) benutzen: Pattern 1 bis 4. Pattern 3 und 4
