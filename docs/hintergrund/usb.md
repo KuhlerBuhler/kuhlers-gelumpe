@@ -3,7 +3,8 @@
 Was die Electribe am USB anbietet, wo der Treiber in der Firmware liegt, was eine zweite Schnittstelle für Daten bräuchte
 und wie die Treiber der Rechner sie sehen. Alles gilt für den roten Sampler 2.02 mit [Hacktribe](../glossary.md#hacktribe).
 Der Weg der Daten über [SysEx](../glossary.md#sysex) steht in [Sample-Datei](sample-datei.md) und
-[development.md](../development.md).
+[development.md](../development.md). Welche SysEx-Befehle Korgs eigene Firmware kennt und wo ihre Daten landen, steht in
+[Korgs SysEx-Befehle](korg-sysex.md).
 
 Die Rohmessung ist gelöscht und in der Git-Geschichte lesbar:
 `git show 03c7827adc7b:docs/messungen/2026-10-24-usb.md`.
