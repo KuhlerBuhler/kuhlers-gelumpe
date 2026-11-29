@@ -32,7 +32,7 @@ for (const [prefix, dir] of ROUTES) {
   cpSync(join(ROOT, dir), to, {
     recursive: true,
     filter: src => {
-      const rel = src.slice(ROOT.length + 1);
+      const rel = src.slice(ROOT.length + 1).replaceAll("\\", "/"); // Windows paths, so SKIP and SKIP_PATTERN match there too
       if (SKIP.has(rel) || SKIP_PATTERN.test(rel)) return false;
       if (FORBIDDEN.test(src)) throw new Error(`refusing to publish ${rel}`);
       return true;
