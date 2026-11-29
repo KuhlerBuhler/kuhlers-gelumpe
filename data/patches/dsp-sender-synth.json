@@ -1,0 +1,46 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "dsp-sender",
+ "name": "DSP-Sender mit weniger Befehlen",
+ "builds": [
+  "synth"
+ ],
+ "changes": [
+  {
+   "file": 1371136,
+   "bytes": "f2072de9e8419fe5005094e5186094e5e55386e0b06094e5e55386e0c86094e5e55386e0186194e5e55386e00090a0e3c0619fe5060055e16a00001ab8419fe5004094e5000054e30200000a184094e5020a14e36300001a0cb0a0e10040a0e1025080e20160a0e10270a0e10388a0e12888a0e184a19fe5000059e339ff2f1198009ae5020010e3faffff0a000059e339ff2f11b000d5e1800010e3faffff0aab00a0e3b000c5e1b060c5e12608a0e1b000c5e1b080c5e1b802dde1b000c5e10000a0e3b000c5e1b000c5e10060a0e3000059e339ff2f11b000d5e1010010e30500001a000059e339ff2f1198009ae5020010e3f5ffff1a0160a0e30020a0e3000058e33300000a100058e31050a0230850a031058048e00160a0e3000059e339ff2f1198009ae5020010e3faffff1a0520a0e1100055e32000001ab200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1b200d7e0b210d7e0b000c4e1b010c4e1cfffffea0530a0e1b200d7e0b000c4e1013053e2fbffff1ac9ffffea0600a0e10030a0e30bc0a0e1f28fbde8f207bde804b08de2a004fbeab4ff00c0b4d088a3f8e833c00060e201",
+   "expect": "a2d0b88c0b7a96cd76c52233ceda4687f6ca28cc8fa04d7c3ce09c5002fc2f22",
+   "note": "dsp sender: Korg's DSP host-port sender with the same reads and writes in fewer instructions"
+  },
+  {
+   "file": 65652,
+   "bytes": "e1fa04ea",
+   "expect": "db7b0e8e35766586b928003940c05fb3f5a6e99e05159490832ca69fb5cae6d8",
+   "note": "Korg's sender goes on in ds_send after its push {fp, lr}"
+  }
+ ],
+ "hooks": [
+  {
+   "site": "0xC000FF74",
+   "kind": "instruction",
+   "chain": "dsp-send",
+   "position": "replace",
+   "swallow": false,
+   "note": "the sender's body runs in ds_send; its entry, where sample swap guards the PCM range, stays Korg's"
+  }
+ ],
+ "startPhase": [
+  {
+   "file": 65652,
+   "length": 4,
+   "why": "the start sends the DSP its first messages through Korg's sender, which now goes on in ds_send"
+  },
+  {
+   "file": 1371136,
+   "length": 516,
+   "why": "ds_send sends those messages; it reads the poll sites and the held keys"
+  }
+ ],
+ "ram": []
+}

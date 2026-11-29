@@ -1585,6 +1585,7 @@ export default {
   "patcher.patch.tubeCurve": "Curva de válvula en la salida",
   "patcher.patch.version": "Versión de BLECHTRIBE en el menú (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE rechaza un SYSTEM.VSB incompleto",
+  "patcher.patch.dspSender": "Mensajes más rápidos al chip de sonido",
   "patcher.usbName": "Nombre del dispositivo: Electribe 3",
   "patcher.usbName.note": "El ordenador mostrará la Electribe como Electribe 3. Las asignaciones del DAW ligadas al nombre de puerto anterior hay que volver a enlazarlas. Windows puede conservar el nombre anterior hasta que quites el dispositivo una vez en el Administrador de dispositivos.",
   "patcher.langDe": "Menús del aparato en alemán",

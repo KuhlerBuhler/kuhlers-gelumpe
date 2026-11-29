@@ -42,6 +42,7 @@ NAMES = {
     "touch_scale_zero_cases": "Touch Scale 0",
     "import_slots_cases": "Import auf Werks-Slots",
     "update_guard_cases": "Update-Schutz",
+    "dsp_sender_cases": "DSP-Sender",
     "doom_loader_cases": "Doom-Lader",
     "card_error_cases": "Kartenfehler",
     "preset_cases": "Presets",
