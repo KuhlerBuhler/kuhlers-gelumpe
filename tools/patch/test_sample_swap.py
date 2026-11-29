@@ -858,6 +858,14 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
                 self.assertEqual(s.state('PREP'), 0)
 
+    def test_an_unloaded_factory_sample_of_the_file_gets_its_name(self):
+        s = self.setup_names(record_slot=330)
+        s.uc.mem_write(p.HDR + 16 + 4 * 501, word(0))
+        s.slot(330, active=False)
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(bytes(s.uc.mem_read(F['NAMES'] + 330 * 32 + 12, 16)), s.preview)
+        self.assertEqual(s.events, [('seek', p.FIL, 0x1000 + 330), ('parse', p.FIL, p.DESC)])
+
     def test_a_newly_resident_name_wins_over_the_file_descriptor(self):
         s = self.setup_names()
         name = b'Live edit'.ljust(16, b'\0')
@@ -1882,6 +1890,81 @@ class Encoding(unittest.TestCase):
         for at, data in sections:
             area = next(a for a in p.AREAS if a[0] <= at < a[1])
             self.assertLessEqual(at + len(data), area[1])
+
+
+class FactorySlots(unittest.TestCase):
+    """A factory-numbered sample of the file swaps like a user sample; the egg slot and the oscillators never do."""
+
+    @staticmethod
+    def factory(s, slot, number=None, row=None, owner=None, **kw):
+        s.slot(slot, active=False, in_file=kw.get("in_file", True))
+        number = slot + 50 if number is None else number
+        row = number - 50 if row is None else row
+        k = number - 50
+        s.uc.mem_write(F["NAMES"] + slot * 32 + 30, struct.pack("<H", number))
+        s.uc.mem_write(F["MAP_A"] + k * 32 + 16, struct.pack("<H", row))
+        s.uc.mem_write(F["MAP_B"] + row * 16 + 8, struct.pack("<H", row))
+        s.uc.mem_write(F["MAP_C"] + row * 8 + 2, struct.pack("<H", row))
+        meta = F["META"] + row * 0x45C
+        s.uc.mem_write(meta, word(kw.get("base", F["DSP_MIN"])) + word(kw.get("length", 0x100)))
+        s.uc.mem_write(meta + 11, b"\1")
+        s.uc.mem_write(meta + 22, struct.pack("<H", slot if owner is None else owner))
+        if kw.get("in_file", True):
+            s.call("mark_clean", slot, s.u32(p.PROTECTION_REV))
+
+    def test_swap_slots_are_user_slots_and_indexed_factory_samples_only(self):
+        for slot, number, in_file, expected in ((330, 380, True, 1), (330, 380, False, 0), (0, 50, True, 1),
+                                                 (17, 49, True, 0), (421, 9, True, 0), (499, 549, True, 0),
+                                                 (500, 550, False, 1), (998, 1048, True, 1), (999, 1049, True, 0)):
+            with self.subTest(slot=slot, number=number, in_file=in_file):
+                s = Swap()
+                s.slot(slot, active=False, in_file=in_file)
+                s.uc.mem_write(F["NAMES"] + slot * 32 + 30, struct.pack("<H", number))
+                self.assertEqual(s.call("swap_slot", slot), expected)
+                self.assertEqual(s.call("indexed", slot), int(expected and in_file))
+
+    def test_an_unused_factory_sample_is_evicted(self):
+        s = Swap()
+        self.factory(s, 330)
+        self.assertEqual(s.call("victim"), 330)
+
+    def test_a_factory_row_owned_by_another_slot_stays(self):
+        s = Swap()
+        self.factory(s, 330, owner=331)
+        self.assertEqual(s.call("victim"), 0)
+
+    def test_a_user_alias_on_a_factory_row_stays(self):
+        s = Swap()
+        self.factory(s, 330)
+        s.slot(600, active=False)
+        s.uc.mem_write(F["NAMES"] + 600 * 32 + 30, struct.pack("<H", 380))
+        s.call("mark_clean", 600, s.u32(p.PROTECTION_REV))
+        self.assertEqual(s.call("can_evict_prepared", 600), 0)
+
+    def test_the_egg_slot_and_an_oscillator_slot_are_never_evicted(self):
+        for slot, number in ((499, 549), (17, 49)):
+            with self.subTest(slot=slot):
+                s = Swap()
+                self.factory(s, slot, number=number, row=slot)
+                self.assertEqual(s.call("victim"), 0)
+
+    def test_an_edited_factory_sample_stays(self):
+        s = Swap()
+        self.factory(s, 330)
+        s.call("protection_touch", 330)
+        self.assertEqual(s.call("protection_dirty", 330), 1)
+        self.assertEqual(s.call("victim"), 0)
+
+    def test_the_search_marks_a_changed_factory_row(self):
+        s = Swap()
+        self.factory(s, 330)
+        self.assertEqual(s.call("protection_refresh"), 1)
+        self.assertEqual(s.call("protection_dirty", 330), 0)
+        s.uc.mem_write(F["NAMES"] + 330 * 32 + 12, b"edited\0")
+        s.uc.mem_write(p.PROTECTION_REV, word(s.u32(p.PROTECTION_REV) + 1))
+        self.assertEqual(s.call("protection_refresh"), 1)
+        self.assertEqual(s.call("protection_dirty", 330), 1)
+        self.assertEqual(s.call("victim"), 0)
 
 
 class CapturePublication(unittest.TestCase):
