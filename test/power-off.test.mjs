@@ -31,7 +31,7 @@ const skip = !vsb ? "E2_VSB not set" : false;
 const skipEmu = skip || (!local ? "emulation only runs in test:local or test:emu" : false);
 const flashArgs = flash.length ? ["--flash", ...flash] : [];
 
-test("the power-off patch has the v1 format, says what it replaces, copies nothing and runs nothing at start", () => {
+test("the power-off patch has the v1 format, says what it replaces, copies nothing and runs only the flash write counter at start", () => {
   assert.equal(PATCH.format, PATCH_FORMAT);
   assert.equal(PATCH.version, 1);
   assert.equal(PATCH.id, "power-off");
@@ -41,7 +41,8 @@ test("the power-off patch has the v1 format, says what it replaces, copies nothi
     assert.ok(change.note);
     assert.equal(change.copy, undefined, "nothing of the firmware is copied");
   }
-  assert.equal(PATCH.startPhase, undefined, "the hook sits in the power-off handler, not in the start phase");
+  assert.deepEqual(PATCH.startPhase.map(s => s.file), [0x29bb8, 0x1a4bf4], "the power-off handler is not in the start phase, only the flash write hook and its counter are");
+  for (const span of PATCH.startPhase) assert.ok(span.length > 0 && span.why);
 });
 
 test("it is our code, our picture and one hooked word: a branch with link into the code, in a free run clear of the other patches", () => {
