@@ -37,3 +37,4 @@ egg_sample_boot:
     bxne lr
     b egg_sample_load
 .pool
+egg_sample_boot_end:
