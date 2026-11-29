@@ -7,7 +7,8 @@
 
 What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
 
-    flash        512 KiB at 0x00000000 (0xA0000000), the bootloader file without its header
+    flash        512 KiB at 0x00000000 (0xA0000000): the bootloader as its update writes it, 0x7BFE0 bytes of
+                 content, the file header at 0x7BFE0 (0x0C008318), then 16 KiB not from the file (erased)
     SDRAM        32 MiB at 0x0C000000
     NAND         data port 0xB4000000; port E: CE# of the internal NAND on PE1, of the card on PE3,
                  CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card)
@@ -44,6 +45,7 @@ UNKNOWN_KEPT = 64                           # unserved bus addresses noted one b
 SDRAM = 0x0C000000
 SDRAM_SIZE = 32 << 20
 FLASH_SIZE = 512 << 10
+FLASH_CODE = 0x7C000                         # content and header; the bootloader reads its header at 0x7BFE0
 
 ROW_CODE = [((int(f"{r:04b}"[::-1], 2)) ^ 1) for r in range(16)]   # scan row -> code on PJ7-PJ4
 CODE_ROW = {code: row for row, code in enumerate(ROW_CODE)}
@@ -59,8 +61,7 @@ class Machine:
         self.cpu_hz = cpu_hz
         self.idle = 0                                 # CPU cycles skipped while the CPU slept
         self.core = sh3.Core(self.mmio)
-        payload = fw.bfs.payload
-        self.flash = self.core.map(0x00000000, FLASH_SIZE, writable=False, data=payload + b"\xff" * (FLASH_SIZE - len(payload)))
+        self.flash = self.core.map(0x00000000, FLASH_SIZE, writable=False, data=self.flash_image(fw))
         self.sdram = self.core.map(SDRAM, SDRAM_SIZE)
         self._reslice = False
         self.chip = sh7709s.Chip(self.core, cpu_per_pclk, drive=self.drive, changed=self.changed, retime=self.retime)
@@ -83,6 +84,14 @@ class Machine:
         self._seen = 0
         self.core.reset()
         self.core.regs.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
+
+    @staticmethod
+    def flash_image(fw):
+        """The flash as the bootloader's own update leaves it: it copies the file header behind the first
+        0x7BFE0 bytes of content and sums 0x7C000 bytes (0x0C008318). What the device keeps in the last 16 KiB
+        is not known; here they are erased."""
+        image = fw.bfs.payload[:FLASH_CODE - 32] + fw.bfs.header
+        return image + b"\xff" * (FLASH_SIZE - len(image))
 
     @staticmethod
     def internal_image(fw, device=0x76):

@@ -12,6 +12,7 @@ import nand
 import sh3
 import sh7709s
 import ssfdc
+import startmodes
 
 
 class Ssfdc(unittest.TestCase):
@@ -183,6 +184,13 @@ class Keys(unittest.TestCase):
         self.assertEqual(machine.parse_keys("0.3="), (0.3, set()))
         with self.assertRaises(ValueError):
             machine.parse_keys("1=9,6")
+
+
+class StartModes(unittest.TestCase):
+    def test_only_screens_that_stood_count_and_repeats_fold(self):
+        screens = [(0.0, "A", "1"), (0.001, "B", "1"), (0.5, "A", "1"), (0.6, "A", "1"), (0.7, "C", "2")]
+        self.assertEqual(startmodes.settled(screens, 0.705), ["B|1", "A|1"], "A for 1 ms and C for 5 ms do not count")
+        self.assertEqual(startmodes.settled(screens, 0.8), ["B|1", "A|1", "C|2"])
 
 
 class Peripherals(unittest.TestCase):

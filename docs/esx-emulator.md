@@ -17,7 +17,7 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware (`firmware.py`), Tests | `tools/emu/` |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege |
 | `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 
@@ -85,7 +85,7 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 
 | Teil | Nachbildung |
 |---|---|
-| Flash | 512 KiB ab `0x00000000` (`0xA0000000`), der Inhalt der eigenen `.BFS` |
+| Flash | 512 KiB ab `0x00000000` (`0xA0000000`), die eigene `.BFS` so, wie das Update des Bootloaders sie schreibt: `0x7BFE0` Byte Inhalt, bei `0x7BFE0` der Dateikopf, die letzten 16 KiB gelöscht |
 | SDRAM | 32 MiB ab `0x0C000000` |
 | Chip | `sh7709s.py`: Ports mit Richtung je Pin, Interrupt-Controller mit Prioritäten und INTEVT2, drei Zeitgeber, SCIF, A/D-Wandler, Watchdog; alle übrigen Register wie Speicher, der erste Zugriff wird mit PC notiert |
 | Display | `lcd.py`: HD44780 an SC0-SC3, SC5, SC6 und PE2, mit Busy-Flag, CGRAM und den zwei Zeilen der ESX-1 (8 und 6 Zeichen) |
@@ -103,6 +103,7 @@ Takt, und wo ein Lauf geteilt oder angehalten wird, ändert nichts (`test_esx_fi
 
 **Modellannahmen:** Bustakt 45,1584 MHz (ein Audio-Quarz von 11,2896 MHz mal vier), CPU-Takt das Doppelte,
 Peripherietakt ein Drittel, wie FRQCR `0x0112` es einstellt; ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
+die letzten 16 KiB des Flash sind gelöscht;
 PHCR beginnt mit allen Pins als Eingang. Der DSP-Briefkasten meldet im Status Bit 6 gesetzt (fertig) und Bit 2
 gelöscht (kein Fehler), weil der Lader `0x0C08819A` auf das eine wartet und beim anderen endgültig anhält; den
 Rahmen-Interrupt gibt er alle 64 Abtastwerte bei 44,1 kHz, der echte Abstand ist nicht bekannt. Die Größe des
@@ -132,6 +133,23 @@ python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
 WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wählen "All Init", die Taste in Zeile
 9, Spalte 2 bestätigt das "Sure?". Welche Taste der Front das ist, ist **offen**.
 
+### Alle Startwege
+
+`startmodes.py` startet die eigene Firmware auf jedem Weg, den der Bootloader kennt: normal, jeder Startmodus über
+gehaltene Tasten und die zwei Werksmodi über den offenen Kontakt in Zeile 6. Jeder Weg läuft in einem eigenen
+Prozess auf einer eigenen Kopie des NAND. Der Bericht ist JSON auf stdout, je Weg mit dem Startmodus, den der
+Bootloader gewählt hat, den Bildschirmen, die mindestens 10 ms standen, dem letzten Bild, dem Ende des Laufs und
+der Zahl der NAND-Schreibzugriffe. Er enthält keine Firmwarebytes, nur die Versionen der Dateien. Exitcode 0 nur,
+wenn jeder Weg seinen Modus gewählt hat und keiner abgestürzt ist.
+
+```sh
+python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
+python tools/esx/emu/startmodes.py --nand ~/esx.nand --only "normal,USERVer.,PCM Ver."
+```
+
+`--nand` liest ein eigenes NAND-Abbild und schreibt es nicht zurück. Die Tasten der Wege und was das Display
+im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#tasten-und-startmodi).
+
 ## Tests
 
 ```sh
@@ -144,8 +162,8 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
-Tasten, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem gewöhnlichen Start danach und dass ein
-geteilter Lauf genau so endet wie ein ganzer. Er läuft rund anderthalb Minuten.
+Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
+gewöhnlichen Start danach und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft gut zwei Minuten.
 
 Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots

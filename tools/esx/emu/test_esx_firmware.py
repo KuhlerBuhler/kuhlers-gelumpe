@@ -12,6 +12,7 @@ import firmware
 import machine
 import sh3
 import ssfdc
+import startmodes
 
 FOLDER = os.environ.get("ESX_FW_DIR")
 REQUIRED = os.environ.get("ESX_EMU_REQUIRED") == "1"
@@ -76,6 +77,14 @@ class Boot(unittest.TestCase):
         self.assertEqual(start_mode(fw, keys={(0, 1), (9, 4)}), 11, "SHIFT + PartEdit: the flash version")
         self.assertEqual(start_mode(fw, keys={(8, 5), (8, 4)}), 17, "Page ^^ + Page vv: system update")
         self.assertEqual(start_mode(fw, straps=()), 18, "without the contact in row 6: a factory mode")
+
+    def test_every_start_way_chooses_its_mode_and_none_faults(self):
+        """startmodes.py over all ways, in this process (a process pool would start unittest again)."""
+        fw = fw_or_skip(self)
+        for way in startmodes.WAYS:
+            r = startmodes.run_way(fw, None, way, 0.4)
+            self.assertTrue(r["ok"], r)
+            self.assertEqual(r["nand_writes"], 0, f"{r['name']}: nothing is written before a confirmation")
 
     def test_the_bootloader_loads_the_os_from_nand_and_the_os_shows_the_logo(self):
         fw = fw_or_skip(self)
