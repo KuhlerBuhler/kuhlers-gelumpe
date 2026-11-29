@@ -292,8 +292,15 @@ class Chip:
         name = {0xA4000150: "SCSMR", 0xA4000152: "SCBRR", 0xA4000154: "SCSCR", 0xA400015C: "SCFCR"}.get(addr)
         if name:
             self.scif[name] = value
-        if addr == 0xA4000154 and value & 0x40 and self.rx:
-            self.raise_("RXI2")
+        if addr == 0xA4000154:
+            if value & 0x40 and self.rx:
+                self.raise_("RXI2")
+            # The transmitter sends at once, so its FIFO is always empty (TDFE): with TIE set, TXI2 is requested
+            # until the handler has nothing left to send and clears TIE (the OS's MIDI out, 0x0C0B428E).
+            if value & 0x80:
+                self.raise_("TXI2")
+            else:
+                self.clear("TXI2")
 
     def receive(self, data):
         """Bytes arriving on the SCIF receive line (MIDI in)."""

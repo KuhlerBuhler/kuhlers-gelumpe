@@ -4,6 +4,7 @@
     python -m unittest test_models        (from tools/esx/emu)
 """
 import random
+import types
 import unittest
 
 import fat12
@@ -222,6 +223,33 @@ class StartModes(unittest.TestCase):
         self.assertEqual(startmodes.settled(screens, 0.8), ["B|1", "A|1", "C|2"])
 
 
+class Leds(unittest.TestCase):
+    """The LED matrix at the pins, on a board with a dummy bootloader and NAND (no firmware runs)."""
+
+    def setUp(self):
+        fw = types.SimpleNamespace(bfs=types.SimpleNamespace(payload=bytes(1024), header=bytes(32)), bds=None)
+        self.m = machine.Machine(fw, internal=ssfdc.Image(0xE6))
+        self.m.chip.write(0xA4000104, 0x5555, 2)      # PCCR: all outputs
+        self.m.chip.write(0xA4000106, 0x0055, 2)      # PDCR: PD3-PD0 outputs
+
+    def drive(self, row, pattern, cycles):
+        self.m.chip.write(0xA4000124, 0, 1)           # blank, as the OS does (0x0C0B3C3A)
+        self.m.chip.write(0xA4000126, row + machine.LED_FIRST_CODE, 1)
+        self.m.chip.write(0xA4000124, pattern, 1)
+        self.m.idle += cycles
+
+    def test_an_led_is_lit_when_its_row_drives_it_long_enough(self):
+        self.m.leds()
+        for _ in range(20):
+            self.drive(0, 0x81, 1000)
+            self.drive(5, 0x02, 3)                    # a glimpse: far below its share
+            for row in range(1, machine.LED_ROWS):
+                self.drive(row, 0, 1000)
+        self.assertEqual(self.m.leds(), {(0, 0), (0, 7)})
+        self.drive(3, 0x10, 1000)                     # one row held: lit all the window
+        self.assertEqual(self.m.leds(), {(3, 4)})
+
+
 class Peripherals(unittest.TestCase):
     def setUp(self):
         self.core = sh3.Core()
@@ -259,6 +287,14 @@ class Peripherals(unittest.TestCase):
         chip.write(0xFFFFFE92, 1, 1)              # TSTR
         chip.read(0xFFFFFE98, 4)
         self.assertEqual(len(calls), 2, "writes move the next underflow, reads do not")
+
+    def test_the_transmitter_asks_for_data_while_tie_is_set(self):
+        self.chip.write(0xA400001A, 0x0050, 2)    # IPRE: SCIF at 5
+        self.chip.write(0xA4000154, 0x80 | 0x20, 2)
+        self.assertEqual((self.core.regs.irq_level, self.chip.read(0xA4000000, 4)), (5, 0x960), "TXI2")
+        self.chip.write(0xA4000156, 0xF8, 1)
+        self.chip.write(0xA4000154, 0x20, 2)      # nothing left to send: TIE off
+        self.assertEqual((self.core.regs.irq_level, self.chip.tx), (0, [0xF8]))
 
     def test_the_higher_priority_wins_and_intevt2_names_it(self):
         self.chip.write(0xA4000016, 0x000C, 2)    # IPRC: IRQ0 at 12

@@ -128,6 +128,16 @@ class Boot(unittest.TestCase):
         self.assertNotIn("Recovery", {line for _, line, _ in again.screens})
         self.assertEqual(again.lcd.lines()[1], "A.01  ")
         self.assertEqual(again.internal.log, [], "a normal start writes nothing")
+        # On the main screen the panel works: the LEDs at the pins are the OS's LED buffer (0x0C14F6F0),
+        # GLOBAL (row 11, column 4) opens the global menu and lights its LED, and the MIDI clock goes out.
+        buffer = again.core.read(0x0C14F6F0, machine.LED_ROWS)
+        again.leds()
+        again.run(0.1)
+        self.assertEqual(again.leds(), {(r, b) for r in range(machine.LED_ROWS) for b in range(8) if buffer[r] >> b & 1})
+        machine.run_keys(again, 0.6, [(again.time(), {(11, 4)}), (again.time() + 0.3, set())])
+        self.assertEqual(again.lcd.lines()[0], "Metronom")
+        self.assertIn((0, 2), again.leds())
+        self.assertIn(0xF8, again.chip.tx, "MIDI clock")
 
     def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
         """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program

@@ -15,6 +15,8 @@ What the board connects, as the firmware drives it (derived from the bootloader,
     NAND         data port 0xB4000000; port E: CE# of the internal NAND on PE1, of the card on PE3,
                  CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card), PF0 low = a card in the slot
     display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
+    LEDs         13 rows of 8, multiplexed: row r selected by PD3-PD0 = r + 3, its LEDs on PC7-PC0 (0x0C0B3C3A)
+    MIDI         SCIF channel 2; the transmitter sends at once, so TXI2 runs while TIE is set
     keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
     straps       PH4 low (ESX-1, not EMX-1), PG6 high, key row 6 column 0 closed
     DSP          host port 0xA8000000 (data), 0xA8000002 (status); PD6 low = ready; its frame interrupt
@@ -55,6 +57,9 @@ COLUMN_MASK = {0: 0x01, 1: 0x02, 2: 0x04, 3: 0x08, 4: 0x10, 5: 0x80}
 # Row 6, column 0 has no key, and the bootloader starts its factory modes 18 and 19 unless it reads closed
 # (0xA00024D6): a fixed contact on a sold unit (hergeleitet). The OS scan ignores that point (0x0C0E0416).
 STRAPS = {(6, 0)}
+LED_ROWS = 13
+LED_FIRST_CODE = 3                          # PD3-PD0 of LED row 0 (table 0x0C00A008: 3 to 15)
+LED_DUTY = 0.25                             # lit: on for at least this part of its row's share of the time
 
 
 class Machine:
@@ -84,6 +89,9 @@ class Machine:
         self.screens = []                             # (device time s, line 1, line 2) on every change
         self._shown = None
         self._seen = 0
+        self._led_row, self._led_byte, self._led_at = None, 0, 0
+        self._led_on = [[0] * 8 for _ in range(LED_ROWS)]  # CPU cycles each LED was driven since leds_since
+        self.leds_since = 0
         self.core.reset()
         self.core.regs.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
 
@@ -134,6 +142,8 @@ class Machine:
     def changed(self, port):
         if port == "H":
             self.retime()                             # PH3 may have become IRQ3
+        if port in ("C", "D"):
+            self._led_account()
         if port in ("E", "SC"):
             ports = self.chip.ports
             pe = ports.level(ports.NAMES.index("E"))
@@ -149,6 +159,33 @@ class Machine:
                 if lines != self._shown:
                     self._shown = lines
                     self.screens.append((self.time(), *lines))
+
+    def _led_account(self):
+        """Credits the time since the last change of port C or D to the LEDs that were driven, then takes the
+        new row and pattern."""
+        now = self.cycles()
+        if self._led_row is not None:
+            dt = now - self._led_at
+            for bit in range(8):
+                if self._led_byte >> bit & 1:
+                    self._led_on[self._led_row][bit] += dt
+        ports = self.chip.ports
+        row = (ports.level(ports.NAMES.index("D")) & 0x0F) - LED_FIRST_CODE
+        self._led_row = row if 0 <= row < LED_ROWS else None
+        self._led_byte = ports.level(ports.NAMES.index("C"))
+        self._led_at = now
+
+    def leds(self, reset=True):
+        """The lit LEDs as {(row, bit)}: driven for at least LED_DUTY of a row's share of the time since the
+        last call (or the start). With reset, the next call measures from now."""
+        self._led_account()
+        window = self.cycles() - self.leds_since
+        lit = {(r, b) for r in range(LED_ROWS) for b in range(8)
+               if window and self._led_on[r][b] >= LED_DUTY * window / LED_ROWS}
+        if reset:
+            self._led_on = [[0] * 8 for _ in range(LED_ROWS)]
+            self.leds_since = self.cycles()
+        return lit
 
     def selected(self):
         """The NAND chips whose CE# is low, and CLE and ALE."""
@@ -252,7 +289,8 @@ class Machine:
                 "screens": self.screens[-40:], "unknown_chip": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.chip.unknown.items()},
                 "unknown_bus": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.unknown.items()},
                 "unknown_bus_more": self.unknown_more,
-                "dsp_words": self.dsp_words, "nand_writes": len(self.internal.log), "midi_out": bytes(self.chip.tx).hex()}
+                "dsp_words": self.dsp_words, "nand_writes": len(self.internal.log), "midi_out": bytes(self.chip.tx).hex(),
+                "leds": sorted(self.leds(reset=False))}
 
 
 def load_image(path):
@@ -320,6 +358,8 @@ def main(argv=None):
     more = f" and {r['unknown_bus_more']} accesses more" if r["unknown_bus_more"] else ""
     print("bus addresses nobody serves:", (", ".join(r["unknown_bus"]) or "none") + more)
     print(f"DSP words written: {r['dsp_words']}, NAND programs and erases: {r['nand_writes']}")
+    print("LEDs lit (row, bit):", " ".join(f"{a},{b}" for a, b in r["leds"]) or "none")
+    print(f"MIDI out: {len(m.chip.tx)} bytes" + (f", first {bytes(m.chip.tx[:16]).hex(' ')}" if m.chip.tx else ""))
     return 0 if stop != sh3.STOP_FAULT else 1
 
 

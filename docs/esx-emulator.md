@@ -6,11 +6,12 @@ für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
 0,29 s Gerätezeit das KORG-Logo, lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
-A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 3,04 s); nach "All Init"
+A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,34 s); nach "All Init"
 startet das OS ohne sie und zeigt das Hauptbild nach 0,75 s. Das NAND lässt sich als Datei behalten. Eine
 SmartMedia-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
-DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Regler, LEDs, MIDI und Klang fehlen noch,
-Tasten gibt es nur nach Zeitplan (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
+DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Im Hauptbild nimmt das OS Tasten an
+(GLOBAL öffnet das Global-Menü), die LEDs lassen sich an den Pins ablesen, am MIDI-Ausgang kommt die MIDI-Clock.
+Regler, MIDI-Eingang und Klang fehlen noch, Tasten gibt es nur nach Zeitplan (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
 steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
 ## Aufbau
@@ -95,6 +96,8 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
 | internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert). Den Nutzerbereich ab Sektor `0x3000` schreibt das OS selbst |
 | Karte | ein zweiter SmartMedia-Chip an CE# PE3 und R/B# PF2; steckt eine Karte, liest PF0 0 |
+| LEDs | 13 Zeilen zu 8 im Multiplex: Zeile r über PD3-PD0 = r + 3 gewählt, ihre LEDs auf PC7-PC0. `Machine.leds()` misst an den Pins, welche LED seit dem letzten Aufruf mindestens ein Viertel ihres Zeitanteils getrieben war |
+| MIDI | SCIF-Kanal 2: Was das OS sendet, landet in `Machine.chip.tx`. Der Sender braucht keine Zeit, sein FIFO ist immer leer, also läuft TXI2, solange TIE gesetzt ist |
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
 | DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
@@ -184,7 +187,7 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
 Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
-gewöhnlichen Start danach, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
+gewöhnlichen Start danach und dort Tasten, LEDs und MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
 schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
 drei Minuten.
 
@@ -207,8 +210,10 @@ fehlender Compiler ein Fehler.
   Ob es ihn auf dem Gerät gibt, ist **offen**.
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
-- **Nicht nachgebildet:** der DSP (nur der Briefkasten), DMA-Übertragungen, LEDs, Regler und Drehschalter,
-  MIDI-Eingang, Ausschalten, der Schreibschutz der Karte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
+- **Nicht nachgebildet:** der DSP (nur der Briefkasten), DMA-Übertragungen, Regler und Drehschalter, die Zeit
+  der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Den MIDI-Eingang gibt es nur als
+  `Machine.chip.receive()`, er ist nicht geprüft. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
+  der Emulator nennt sie nach Zeile und Spalte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
   das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten gibt es nur als Zeitplan (`--keys`, `Machine.keys`), die Karte steckt vom
   Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
   **offen**.
