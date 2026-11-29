@@ -103,11 +103,9 @@ persist_delete_command:
     b 0xC00395C0
 .pool
 
-; r0 logical slot. A successful admission retains the sample lock until sample_leave.
+; r0 logical slot, factory numbers included. A successful admission retains the sample lock until sample_leave.
 persist_enter:
     push {r4-r6, lr}
-    cmp r0, #500
-    blo persist_enter_bad
     ldr r1, =LAST_USER
     cmp r0, r1
     bhi persist_enter_bad
@@ -230,6 +228,8 @@ persist_save_bad:
 persist_delete:
     push {r4-r10, r11, r12, lr}
     mov r4, r0
+    cmp r0, #500
+    blo persist_delete_bad
     bl persist_enter
     cmp r0, #0
     bne persist_delete_bad

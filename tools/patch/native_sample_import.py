@@ -319,11 +319,11 @@ ss_msg:
     ldr r12, [r12]
     mov r12, r12, lsr #24
     cmp r12, #3
-    bne ss_step
+    bne ss_save_step
     push {r0-r4, lr}
     bl preview_discard
     pop {r0-r4, lr}
-    b ss_step
+    b ss_save_step
 
 preview_discard:
     push {r4-r10, r11, r12, lr}

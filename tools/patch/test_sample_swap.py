@@ -1176,12 +1176,15 @@ class LibraryOwnership(unittest.TestCase):
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
         self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 128)
 
-    def test_small_library_keeps_the_native_boot_cursor(self):
-        s = self.setup_loader(size=4096)
-        s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
-        self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
-        self.assertEqual(s.state("MODE"), 0)
-        self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"])
+    def test_a_library_that_fits_turns_the_swap_on_and_marks_it_for_a_whole_load(self):
+        for size, fits in ((4096, 1), (p.CAP_DEFAULT + 0x1000, 1), (p.CAP_DEFAULT + 0x1001, 0)):
+            with self.subTest(size=size):
+                s = self.setup_loader(size=size)
+                s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
+                self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
+                self.assertEqual(s.state("MODE"), 1)
+                self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_FITS"]), fits)
+                self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 32)
 
     def setup_loader(self, size=p.CAP_DEFAULT + 4097, close_status=0):
         s = Swap()
@@ -1213,11 +1216,11 @@ class LibraryOwnership(unittest.TestCase):
         self.assertTrue(all(event[1:] == (8, 0, 0) for event in s.events[1:]), s.events)
         self.assertEqual(s.call("cached", 601), 0)
 
-    def test_small_library_keeps_a_path_and_initialized_state_for_later_edits(self):
+    def test_small_library_keeps_a_path_and_initialized_state(self):
         s = self.setup_loader(size=4096)
         s.set_state("TSTATE", 0xFFFFFFFF)
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
-        self.assertEqual(s.state("MODE"), 0)
+        self.assertEqual(s.state("MODE"), 1)
         self.assertEqual(s.state("GEN"), 8)
         self.assertEqual(s.state("TSTATE"), 0)
         self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.PATH, 12)), b"SD:/own.all\0")
@@ -1229,7 +1232,7 @@ class LibraryOwnership(unittest.TestCase):
                 self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
                 expected = ["recover", "open", "close", "repair", "open"] if size < 4096 else ["recover", "open"]
                 self.assertEqual([event[0] for event in s.events], expected)
-                self.assertEqual(s.state("MODE"), 0)
+                self.assertEqual(s.state("MODE"), 1)
 
     def test_a_failed_close_prevents_repair_of_a_short_header(self):
         s = self.setup_loader(size=512, close_status=1)
@@ -1355,6 +1358,14 @@ class FramePosting(unittest.TestCase):
                     s.call('ss_frame')
                 self.assertEqual(s.posts, [])
                 self.assertEqual(s.state('POSTED'), 5)
+
+    def test_a_failed_swap_still_posts_steps_while_a_save_is_requested(self):
+        s = self.setup_frame()
+        s.set_state('MODE', 2)
+        s.uc.mem_write(p.SAVE_REQUESTS + 64, word(1 << 3))
+        for _ in range(51):
+            s.call('ss_frame')
+        self.assertEqual(len(s.posts), 2)
 
     def test_an_inflight_transfer_defers_without_latching_a_swap_error(self):
         s = Swap()
@@ -2113,7 +2124,20 @@ class ExportAll(unittest.TestCase):
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: opened.append(1), begin=F["F_OPEN"], end=F["F_OPEN"])
                 result = s.call("ss_export_open", 0xC1000000, 0xC1000100, 0x0A)
                 self.assertEqual(bool(opened), not refused)
-                self.assertEqual(result, 10 if refused else 0)
+                self.assertEqual(result, p.EXPORT_REFUSED if refused else 0)
+                if refused:
+                    lines = [bytes(s.uc.mem_read(p.sample_errors.STATE + at, 32)).split(b"\0")[0]
+                             for at in (p.sample_errors.S_TITLE, p.sample_errors.S_TEXT)]
+                    self.assertEqual(lines, [b"Warning", b"Samples Auto-Saved"])
+                    self.assertEqual(s.call("ss_export_code", result), p.sample_errors.OUR_CODE)
+
+
+class SaveRequests(unittest.TestCase):
+    def test_sample_edit_script_sets_the_bitmap_the_swap_reads(self):
+        import pathlib, re
+        text = (pathlib.Path(__file__).with_name("script_sample_edit.s")).read_text()
+        value = re.search(r"^\.equ SE_SAVE,\s*(0x[0-9A-Fa-f]+)", text, re.M).group(1)
+        self.assertEqual(int(value, 16), p.SAVE_REQUESTS)
 
 
 class NativeGate(unittest.TestCase):

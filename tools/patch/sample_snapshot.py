@@ -7,7 +7,7 @@ No hooks or firmware RAM are installed by this module.
 SIZE = 0x10600
 
 
-def source(context, *, native=0xC004EBD4, transfer='transfer', raw_descriptor=None):
+def source(context, *, native=0xC004EBD4, transfer='transfer', raw_descriptor=None, names=0xC047B080):
     if context & 3 or not 0 <= context <= 0xFFFFFFFF - SIZE:
         raise ValueError('word aligned snapshot scratch required')
     save_raw = ""
@@ -28,7 +28,7 @@ snap_raw:
 """
     values = dict(SNAP_CTX=context, SNAP_STREAM=context + 8,
                   SNAP_DESC=context + 0xA0, SNAP_BUFFER=context + 0x600,
-                  SNAP_NATIVE=native)
+                  SNAP_NATIVE=native, SNAP_NAMES=names)
     if isinstance(transfer, int):
         values['SNAP_TRANSFER'] = transfer
         target = 'SNAP_TRANSFER'
@@ -58,15 +58,26 @@ store_snapshot:
     bl store_put
     pop {r4-r6, pc}
 
-; r0 logical slot. Returns zero with a complete descriptor and canonical header.
+; r0 logical slot. Returns zero with a complete descriptor and canonical header. A factory slot keeps the
+; firmware's own import number, which is not slot + 50 on Korg's build; 499 (the egg) and oscillators are refused.
 snapshot_prepare:
     push {r4-r8, lr}
     sub sp, sp, #8
-    cmp r0, #500
-    blo snap_bad
     ldr r1, =998
     cmp r0, r1
     bhi snap_bad
+    ldr r1, =499
+    cmp r0, r1
+    beq snap_bad
+    add r6, r0, #50
+    cmp r0, #500
+    bhs snap_number
+    ldr r1, =SNAP_NAMES + 30
+    add r1, r1, r0, lsl #5
+    ldrh r6, [r1]
+    cmp r6, #50
+    blo snap_bad
+snap_number:
     ldr r4, =SNAP_STREAM
     ldr r5, =SNAP_DESC
     str r0, [sp, #4]
@@ -82,9 +93,8 @@ snapshot_prepare:
     ldr r0, [sp, #4]
     strb r0, [r5]
     strb r0, [r5, #78]
-    add r1, r0, #50
-    strb r1, [r5, #20]
-    mov r1, r1, lsr #8
+    strb r6, [r5, #20]
+    mov r1, r6, lsr #8
     strb r1, [r5, #21]
     mov r0, r0, lsr #8
     strb r0, [r5, #1]

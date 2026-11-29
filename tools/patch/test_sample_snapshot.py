@@ -14,6 +14,7 @@ if spec is not None:
     import sample_snapshot as snapshot
 
 CONTEXT, NATIVE, TRANSFER = STATE + 0x20000, 0xC0003000, 0xC0004000
+NAMES = CONTEXT + 0x12000        # 32 bytes per slot, the import number at +30
 DSP_BASE = 0x365EC2
 
 
@@ -21,9 +22,9 @@ class SnapshotTests(unittest.TestCase):
     def machine(self, frames=40001, channels=1, raw=None):
         self.assertIsNotNone(snapshot, "the streaming DSP snapshot source is missing")
         m = Machine(bytes(header()) + b"old generated entry")
-        m.uc.mem_map(CONTEXT, 0x12000)
+        m.uc.mem_map(CONTEXT, 0x12000 + 0x8000)
         code = arm.assemble(sample_store.source(STATE) + snapshot.source(
-            CONTEXT, native=NATIVE, transfer=TRANSFER, raw_descriptor=raw), origin=ORIGIN)
+            CONTEXT, native=NATIVE, transfer=TRANSFER, raw_descriptor=raw, names=NAMES), origin=ORIGIN)
         m.uc.mem_write(ORIGIN, code.bytes)
         m.symbols = code.symbols
         m.pcm = bytes((i * 37 + 19) % 256 for i in range(frames * channels * 2))
@@ -130,6 +131,25 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(tuple(struct.unpack_from('<H', entry, record + n)[0] for n in (0, 20, 78)),
                          (500, 550, 500))
 
+    def test_a_factory_slot_keeps_the_firmwares_import_number(self):
+        m = self.machine()
+        m.uc.mem_write(NAMES + 330 * 32 + 30, struct.pack('<H', 370))
+        before = len(m.files[LIBRARY])
+        self.assertEqual(m.call('store_snapshot', m.path, 330), 0)
+        entry = m.files[LIBRARY][before:]
+        record = 44 + len(m.pcm) + 16
+        self.assertEqual(tuple(struct.unpack_from('<H', entry, record + n)[0] for n in (0, 20, 78)),
+                         (330, 370, 330))
+        self.assertEqual(struct.unpack_from('<I', m.files[LIBRARY], 16 + 330 * 4)[0], before)
+
+    def test_an_oscillator_or_the_egg_slot_is_refused_before_snapshot(self):
+        for slot, number in ((10, 49), (499, 549)):
+            m = self.machine()
+            m.uc.mem_write(NAMES + slot * 32 + 30, struct.pack('<H', number))
+            self.assertNotEqual(m.call('store_snapshot', m.path, slot), 0)
+            self.assertEqual(m.snapshot_calls, [])
+            self.assertEqual(m.calls, [])
+
     def test_reader_handles_odd_offsets_and_every_entry_boundary(self):
         m = self.machine(frames=33, channels=2)
         self.assertEqual(m.call('snapshot_prepare', 998), 0)
@@ -158,7 +178,7 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(m.transfers, [])
 
     def test_invalid_slot_is_refused_before_snapshot_or_card_access(self):
-        for slot in (499, 999, 0xFFFFFFFF):
+        for slot in (999, 0xFFFFFFFF):
             m = self.machine()
             self.assertNotEqual(m.call('store_snapshot', m.path, slot), 0)
             self.assertEqual(m.snapshot_calls, [])
