@@ -409,6 +409,25 @@
   border-color: var(--color-border-muted);
 }
 
+/* The language of the device menus: English or German, two cards side by side while there is room. */
+.cee-patch-lang-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cee-patch-lang-box > * {
+  margin: 0;
+}
+
+.cee-patch-lang-title {
+  font-weight: 600;
+}
+
+#cee-patch-lang {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
 /* The test choice of step 3 as cards, three in a row while there is room. */
 #cee-patch-test {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));

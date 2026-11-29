@@ -134,7 +134,7 @@ deutschen Korg-Ketten als Spans der Startphase.
 
 ## App
 
-Schritt 2 des Patchers zeigt "Gerätemenüs auf Deutsch" neben dem Gerätenamen. Die App legt die Fassung für das Build der Datei dazu, auch auf eine mitgebrachte `BLECH.patch`. Passt `lang-de` nicht
+Schritt 2 des Patchers fragt nach der "Sprache der Menüs am Gerät": English (vorgewählt) oder Deutsch, zwei Karten unter dem Gerätenamen. Bei Deutsch legt die App die Fassung für das Build der Datei dazu, auch auf eine mitgebrachte `BLECH.patch`. Passt `lang-de` nicht
 (fremde Datei), sagt die Planzeile, dass es nur auf BLECHs eigene Dateien passt. Beim Update erkennt die App `lang-de`
 an den Wörtern der Schrifttabelle (`data/known-releases.json`, `tools/known-releases.mjs`) und legt es wieder dazu: eine
 englische Datei bleibt Englisch, eine deutsche Deutsch.
