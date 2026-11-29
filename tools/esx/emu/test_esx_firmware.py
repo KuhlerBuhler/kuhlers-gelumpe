@@ -17,7 +17,7 @@ FOLDER = os.environ.get("ESX_FW_DIR")
 REQUIRED = os.environ.get("ESX_EMU_REQUIRED") == "1"
 MAIN_AFTER_MODE = 0xA000218C       # bootloader main, right after the start mode came back in r0
 ECC_PAGE = 0x0C0010EC              # bootloader: read 256 bytes from the NAND port with their ECC
-OS_START, OS_END = 0x0C080000, 0x0C0EDA10
+OS_START = 0x0C080000
 
 
 def fw_or_skip(test):
@@ -82,12 +82,37 @@ class Boot(unittest.TestCase):
         m = machine.Machine(fw)
         stop = m.run(0.4)
         self.assertNotIn(stop, (sh3.STOP_FAULT, sh3.STOP_DOUBLE))
-        self.assertTrue(OS_START <= m.core.regs.pc < OS_END, f"PC {m.core.regs.pc:#x} is in the OS")
+        self.assertEqual(m.core.regs.vbr, OS_START, "the OS runs: its vector base is set (it also calls bootloader code)")
         line1, _ = m.lcd.codes()
         self.assertEqual(line1[:4], bytes([10, 11, 12, 13]), "the logo: codes 10 to 13, custom characters 2 to 5")
         self.assertTrue(any(m.lcd.cgram[16:48]), "the OS defined them")
         self.assertEqual(m.unknown, {}, "no bus access left unserved")
         self.assertEqual(m.internal.log, [], "nothing written to the NAND")
+
+    def test_the_os_loads_the_dsp_and_reaches_the_main_screen(self):
+        """With an empty user area the OS runs its Recovery, loads the DSP program and shows pattern A.01."""
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        m.run(3.2)
+        texts = {line for _, line, _ in m.screens}
+        self.assertIn("Recovery", texts)
+        self.assertEqual(m.lcd.lines(), ("--------", "A.01  "))
+        self.assertGreater(m.dsp_words, 0, "the DSP program went to the host port")
+        self.assertGreater(m.dsp_frames, 0, "the DSP frame interrupt runs")
+        self.assertGreater(len(m.internal.log), 0, "the Recovery wrote the user area")
+
+    def test_where_a_run_is_split_changes_nothing(self):
+        """Every interrupt comes at its exact cycle: one run and four runs end in the same state."""
+        fw = fw_or_skip(self)
+        whole = machine.Machine(fw)
+        whole.run(3.2)
+        parts = machine.Machine(fw)
+        parts.core.add_exit(0x0C0CF220)            # and the kernel's delay as an exit address on top
+        end = int(3.2 * machine.CPU_HZ)
+        while parts.cycles() < end:
+            parts.run(min(0.8, (end - parts.cycles()) / machine.CPU_HZ))
+        self.assertEqual(whole.core.read(0x0C000000, 32 << 20), parts.core.read(0x0C000000, 32 << 20))
+        self.assertEqual((whole.dsp_words, whole.dsp_frames, whole.lcd.lines()), (parts.dsp_words, parts.dsp_frames, parts.lcd.lines()))
 
 
 if __name__ == "__main__":

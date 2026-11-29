@@ -5,9 +5,10 @@ Ein Emulator für die Korg Electribe [ESX-1](glossary.md#esx-1). Er soll Korgs e
 für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
-0,29 s Gerätezeit das KORG-Logo. Danach bleibt der Start stehen, der Lauftext und das Hauptbild kommen noch nicht
-(siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat, steht in
-[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
+0,29 s Gerätezeit das KORG-Logo, richtet als "Recovery" den leeren Nutzerbereich des NAND ein, lädt das
+DSP-Programm in den DSP-Briefkasten und zeigt nach 3,04 s das Hauptbild mit Pattern A.01. Tasten, Regler, LEDs,
+Karte, MIDI und Klang fehlen noch (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
+steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
 ## Aufbau
 
@@ -90,14 +91,20 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | Tasten | Matrix auf PJ7-PJ4 und Port G, gedrückt liest 0; der feste Kontakt in Zeile 6, Spalte 0 ist geschlossen |
 | Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
 | internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert) |
-| DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Lesen liefert 0, PD6 meldet immer bereit |
+| DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
-Die Zeit läuft in Gerätezeit: Eine Scheibe endet vor dem nächsten Zeitgeber-Interrupt, eine schlafende CPU springt
-bis dorthin. Liest die Firmware einen Zeitgeber, sieht sie die Zeit ihres Befehls. Der Ablauf ist deterministisch.
+Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind drei Takte mal Teiler,
+eine schlafende CPU springt bis zum nächsten Ereignis. Eine Scheibe endet vor dem nächsten Interrupt; schreibt die
+Firmware einen Zeitgeber oder schaltet sie PH3 um, endet die Scheibe nach diesem Befehl und die Maschine plant neu.
+Liest die Firmware einen Zeitgeber, sieht sie den Takt ihres Befehls. So kommt jeder Interrupt genau an seinem
+Takt, und wo ein Lauf geteilt oder angehalten wird, ändert nichts (`test_esx_firmware`).
 
 **Modellannahmen:** Bustakt 45,1584 MHz (ein Audio-Quarz von 11,2896 MHz mal vier), CPU-Takt das Doppelte,
 Peripherietakt ein Drittel, wie FRQCR `0x0112` es einstellt; ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
-der DSP ist immer bereit. Die Größe des internen NAND ist geschätzt.
+PHCR beginnt mit allen Pins als Eingang. Der DSP-Briefkasten meldet im Status Bit 6 gesetzt (fertig) und Bit 2
+gelöscht (kein Fehler), weil der Lader `0x0C08819A` auf das eine wartet und beim anderen endgültig anhält; den
+Rahmen-Interrupt gibt er alle 64 Abtastwerte bei 44,1 kHz, der echte Abstand ist nicht bekannt. Die Größe des
+internen NAND ist geschätzt.
 
 ```sh
 python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3
@@ -119,7 +126,7 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
-Tasten und den Start bis zum Logo.
+Tasten, den Start bis zum Logo und bis zum Hauptbild und dass ein geteilter Lauf genau so endet wie ein ganzer.
 
 Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -134,11 +141,12 @@ fehlender Compiler ein Fehler.
 
 ## Grenzen
 
-- **Der Start bleibt nach dem Logo stehen.** Die Init-Task des OS wird in der Kartenprüfung des Bootloaders vom
-  Zeitgeber verdrängt und kommt nicht wieder an die Reihe. Warum, ist offen ([Start von Bootloader und
-  OS](messungen/2026-11-29-esx-start.md), "Im Emulator").
+- **Jeder Start ist eine "Recovery".** Auch mit dem NAND, das ein erster Start beschrieben hat, richtet das OS
+  den Nutzerbereich neu ein; den Lauftext eines gewöhnlichen Starts zeigt es darum nicht. Warum die Prüfung
+  (`0x0C0C7168`) anschlägt, ist offen. Das NAND-Abbild lebt nur im Speicher.
 - **Nicht nachgebildet:** die SmartMedia-Karte, der DSP (nur der Briefkasten), DMA-Übertragungen, LEDs, Regler
-  und Drehschalter, MIDI-Eingang, Ausschalten. Flash-Schreiben des Bootloaders wird ignoriert.
+  und Drehschalter, MIDI-Eingang, Ausschalten. Die Tasten lassen sich nur beim Start halten
+  (`Machine(keys=...)`). Flash-Schreiben des Bootloaders wird ignoriert.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
 - **Keine Takte.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt. Wartezyklen

@@ -66,15 +66,18 @@ class Timer:
         self.tcor = self.tcnt = 0xFFFFFFFF
         self.tcr = 0
         self.running = False
-        self.at = 0                                   # device time (ns) the count refers to
-        self.carry = 0.0
+        self.at = 0                                   # CPU cycle of the last count step
 
 
 class Chip:
-    def __init__(self, core, pclk_hz, drive=None, changed=None):
+    """Time is counted in whole CPU cycles (`now`, set by the board), so where a run is split never moves an
+    interrupt. `cpu_per_pclk` is the CPU clock over the peripheral clock (3 with FRQCR 0x0112)."""
+
+    def __init__(self, core, cpu_per_pclk=3, drive=None, changed=None, retime=None):
         self.core = core
-        self.pclk = pclk_hz
-        self.now = 0                                  # device time in ns, set by the board
+        self.cpu_per_pclk = cpu_per_pclk
+        self.retime = retime or (lambda: None)       # the board: a timer write may move the next event
+        self.now = 0                                  # CPU cycles, set by the board
         self.ports = Ports(drive, changed)
         self.store = {}
         self.unknown = collections.OrderedDict()      # (addr, size, 'R'/'W') -> PC of the first access
@@ -118,38 +121,39 @@ class Chip:
             self.intevt2 = SOURCES[best][0]
 
     # ---- timers -------------------------------------------------------------------------------
-    def rate(self, t):
+    def period(self, t):
+        """CPU cycles per count step of a timer, 0 for the RTC and external clocks."""
         div = {0: 4, 1: 16, 2: 64, 3: 256}.get(t.tcr & 7)
-        return self.pclk / div if div else 0.0
+        return self.cpu_per_pclk * div if div else 0
 
     def advance(self, now):
-        """Bring the counters to device time `now` (ns); underflows set UNF and raise TUNIn."""
+        """Bring the counters to CPU cycle `now`; underflows set UNF and raise TUNIn."""
         self.now = now
         for i, t in enumerate(self.timers):
-            rate = self.rate(t)
-            if not t.running or not rate:
+            per = self.period(t)
+            if not t.running or not per:
                 t.at = now
                 continue
-            ticks = (now - t.at) * rate / 1e9 + t.carry
-            whole = int(ticks)
-            t.carry, t.at = ticks - whole, now
-            if whole <= t.tcnt:
-                t.tcnt -= whole
+            steps = (now - t.at) // per
+            if steps <= 0:
                 continue
-            whole -= t.tcnt + 1                       # down to zero, then one more tick underflows
-            period = t.tcor + 1
-            t.tcnt = t.tcor - (whole % period)
+            t.at += steps * per
+            if steps <= t.tcnt:
+                t.tcnt -= steps
+                continue
+            steps -= t.tcnt + 1                       # down to zero, then one more step underflows
+            t.tcnt = t.tcor - (steps % (t.tcor + 1))
             t.tcr |= 0x100
             if t.tcr & 0x20:
                 self.raise_(f"TUNI{i}")
 
     def next_event(self, now):
-        """Device time (ns) of the next timer underflow that raises an interrupt, or None."""
+        """CPU cycle of the next timer underflow that raises an interrupt, or None."""
         best = None
         for t in self.timers:
-            rate = self.rate(t)
-            if t.running and rate and t.tcr & 0x20:
-                at = now + max(1.0, (t.tcnt + 1 - t.carry) / rate * 1e9)
+            per = self.period(t)
+            if t.running and per and t.tcr & 0x20:
+                at = max(now + 1, t.at + (t.tcnt + 1) * per)
                 best = at if best is None else min(best, at)
         return best
 
@@ -239,20 +243,27 @@ class Chip:
 
     def _tmu_write(self, addr, value):
         self.advance(self.now)
+        self._tmu_set(addr, value)
+        self.retime()                                 # the next underflow may now come sooner
+
+    def _tmu_set(self, addr, value):
         if addr == 0xFFFFFE90:
             self.store[addr] = value
             return
         if addr == 0xFFFFFE92:
             self.tstr = value & 7
             for i, t in enumerate(self.timers):
-                t.running, t.at = bool(value & (1 << i)), self.now
+                start = bool(value & (1 << i))
+                if start and not t.running:
+                    t.at = self.now
+                t.running = start
             return
         i, reg = divmod(addr - 0xFFFFFE94, 12)
         t = self.timers[i]
         if reg == 0:
             t.tcor = value & 0xFFFFFFFF
         elif reg == 4:
-            t.tcnt, t.carry = value & 0xFFFFFFFF, 0.0
+            t.tcnt, t.at = value & 0xFFFFFFFF, self.now
         else:
             t.tcr = value & 0xFFFF
             if not t.tcr & 0x100:

@@ -12,11 +12,14 @@ What the board connects, as the firmware drives it (derived from the bootloader,
     display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
     keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
     straps       PH4 low (ESX-1, not EMX-1), PG6 high, key row 6 column 0 closed
-    DSP          host port 0xA8000000 (data), 0xA8000002 (status); PD6 low = ready
+    DSP          host port 0xA8000000 (data), 0xA8000002 (status); PD6 low = ready; its frame interrupt
+                 on IRQ3 (PH3), which sets the flag the audio task waits for (OS 0x0C0B1408)
 
 Modellannahmen: the clocks (bus 45.1584 MHz, CPU twice that, peripheral clock a third, from FRQCR 0x0112
-and an assumed 11.2896 MHz crystal times four), one instruction per CPU clock, a DSP that is always ready
-and answers 0, a NAND that is never busy.
+and an assumed 11.2896 MHz crystal times four), one instruction per CPU clock, a NAND that is never busy,
+and a DSP mailbox: it takes every word, reads 0 as data and 0x0040 as status (bit 6 "done", bit 2 clear
+"no error": the loader 0x0C08819A waits for the one and stops for good on the other), and once PH3 is
+switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is not known).
 """
 import argparse
 import sys
@@ -32,6 +35,8 @@ import ssfdc
 BUS_HZ = 45_158_400
 CPU_HZ = 2 * BUS_HZ
 PCLK_HZ = CPU_HZ // 3
+DSP_FRAME = CPU_HZ * 64 // 44_100           # CPU cycles between two DSP frame interrupts (Modellannahme)
+DSP_STATUS = 0x0040
 SDRAM = 0x0C000000
 SDRAM_SIZE = 32 << 20
 FLASH_SIZE = 512 << 10
@@ -45,15 +50,19 @@ STRAPS = {(6, 0)}
 
 
 class Machine:
-    def __init__(self, fw, internal=None, card=None, keys=(), cpu_hz=CPU_HZ, pclk_hz=PCLK_HZ, straps=STRAPS):
+    def __init__(self, fw, internal=None, card=None, keys=(), cpu_hz=CPU_HZ, cpu_per_pclk=CPU_HZ // PCLK_HZ, straps=STRAPS):
         self.fw = fw
-        self.ns_per_insn = 1e9 / cpu_hz
-        self.now = 0.0
+        self.cpu_hz = cpu_hz
+        self.idle = 0                                 # CPU cycles skipped while the CPU slept
         self.core = sh3.Core(self.mmio)
         payload = fw.bfs.payload
         self.flash = self.core.map(0x00000000, FLASH_SIZE, writable=False, data=payload + b"\xff" * (FLASH_SIZE - len(payload)))
         self.sdram = self.core.map(SDRAM, SDRAM_SIZE)
-        self.chip = sh7709s.Chip(self.core, pclk_hz, drive=self.drive, changed=self.changed)
+        self._reslice = False
+        self.chip = sh7709s.Chip(self.core, cpu_per_pclk, drive=self.drive, changed=self.changed, retime=self.retime)
+        # PHCR after reset: all inputs. The OS clears bits 7-6 to make PH3 its IRQ3 pin (0x0C0B1458), so they
+        # were not 00 before (Modellannahme for the other pins).
+        self.chip.ports.cr[self.chip.ports.NAMES.index("H")] = 0xAAAA
         self.lcd = lcd_mod.Lcd()
         self.internal = nand_mod.Nand(internal or self.internal_image(fw))
         self.card = nand_mod.Nand(card) if card is not None else None
@@ -61,11 +70,12 @@ class Machine:
         self.straps = set(straps)                     # matrix points closed on the board
         self.dsp_words = 0
         self.dsp_log = []
+        self.dsp_frames = 0
+        self.next_frame = None                        # CPU cycle of the next IRQ3, once PH3 is IRQ3
         self.unknown = {}                             # external accesses nobody serves: (phys, size, R/W) -> PC
         self.screens = []                             # (device time s, line 1, line 2) on every change
         self._shown = None
         self._seen = 0
-        self._icount = 0                              # instruction count at self.now
         self.core.reset()
         self.core.regs.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
 
@@ -98,7 +108,14 @@ class Machine:
             return 0xF0 | (self.lcd.bus & 0x0F)
         return 0xFF
 
+    def retime(self):
+        """Ends the running slice after this instruction: a write moved the next event (a timer, IRQ3)."""
+        self._reslice = True
+        self.core.regs.stop = sh3.STOP_HOST
+
     def changed(self, port):
+        if port == "H":
+            self.retime()                             # PH3 may have become IRQ3
         if port in ("E", "SC"):
             ports = self.chip.ports
             pe = ports.level(ports.NAMES.index("E"))
@@ -130,11 +147,11 @@ class Machine:
         if addr >= 0xE0000000:
             if 0xF0000000 <= addr < 0xF8000000:        # cache and TLB arrays: nothing to keep
                 return 0
-            self.chip.now = self.time() * 1e9          # a timer read sees the time of this very instruction
+            self.chip.now = self.cycles()              # a timer read sees the cycle of this very instruction
             return self.chip.write(addr, value, size) if write else self.chip.read(addr, size)
         phys = addr & 0x1FFFFFFF
         if 0x04000000 <= phys < 0x08000000:            # area 1: on-chip I/O through P2
-            self.chip.now = self.time() * 1e9
+            self.chip.now = self.cycles()
             return self.chip.write(0xA0000000 | phys, value, size) if write else self.chip.read(0xA0000000 | phys, size)
         if 0x14000000 <= phys < 0x18000000:            # area 5: the NAND data port
             chips, cle, ale = self.selected()
@@ -155,34 +172,56 @@ class Machine:
             if len(self.dsp_log) < 64:
                 self.dsp_log.append((offset, value))
             return None
-        return 0
+        return DSP_STATUS if offset == 2 else 0
+
+    def frame_due(self, now):
+        """Arms the DSP frame interrupt once PH3 is switched to IRQ3 (PHCR bits 7-6 = 00) and raises it when
+        due. Returns the cycle of the next one, or None."""
+        ports = self.chip.ports
+        irq3 = (ports.cr[ports.NAMES.index("H")] >> 6) & 3 == 0
+        if not irq3:
+            self.next_frame = None
+            return None
+        if self.next_frame is None:
+            self.next_frame = now + DSP_FRAME
+        while now >= self.next_frame:
+            self.chip.irq(3)
+            self.dsp_frames += 1
+            self.next_frame += DSP_FRAME
+        return self.next_frame
 
     # ---- time ---------------------------------------------------------------------------------
+    def cycles(self):
+        """Device time in CPU cycles: one per instruction, plus the cycles the CPU slept through."""
+        return self.core.regs.icount + self.idle
+
     def time(self):
-        """Device time in seconds, also in the middle of a slice (from the instruction count)."""
-        return (self.now + (self.core.regs.icount - self._icount) * self.ns_per_insn) / 1e9
+        """Device time in seconds."""
+        return self.cycles() / self.cpu_hz
 
     def run(self, seconds, wall=None):
-        """Runs for `seconds` of device time; returns the reason the core last stopped."""
-        end = self.now + seconds * 1e9
-        regs = self.core.regs
+        """Runs for `seconds` of device time; returns the reason the core last stopped. The time is whole
+        CPU cycles and every interrupt is raised at its exact cycle, so splitting a run (an exit address, a
+        call in between) changes nothing of what the firmware sees."""
+        end = self.cycles() + int(seconds * self.cpu_hz)
         started = time.monotonic()
-        while self.now < end:
-            nxt = self.chip.next_event(self.now)
-            horizon = min(end, nxt) if nxt is not None else end
-            count = max(1, int((horizon - self.now) / self.ns_per_insn))
-            self._icount = regs.icount
-            stop = self.core.run(count)
-            self.now += (regs.icount - self._icount) * self.ns_per_insn
-            self._icount = regs.icount
+        while self.cycles() < end:
+            now = self.cycles()
+            self.chip.advance(now)
+            events = [e for e in (self.chip.next_event(now), self.frame_due(now)) if e is not None]
+            horizon = min([end] + events)
+            stop = self.core.run(max(1, horizon - now))
+            if stop == sh3.STOP_HOST and self._reslice:
+                self._reslice = False                 # plan the next slice with the new events
+                continue
             if stop == sh3.STOP_SLEEP:
-                self.now = max(self.now, horizon)
+                self.idle += max(0, horizon - self.cycles())
             elif stop in (sh3.STOP_FAULT, sh3.STOP_DOUBLE, sh3.STOP_EXIT, sh3.STOP_HOST):
-                self.chip.advance(self.now)
+                self.chip.advance(self.cycles())
                 return stop
-            self.chip.advance(self.now)
             if wall and time.monotonic() - started > wall:
                 break
+        self.chip.advance(self.cycles())
         return sh3.STOP_LIMIT
 
     def report(self):

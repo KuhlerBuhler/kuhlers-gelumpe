@@ -173,7 +173,7 @@ class Peripherals(unittest.TestCase):
         self.core = sh3.Core()
         self.drive = {"G": 0x5A}
         self.changed = []
-        self.chip = sh7709s.Chip(self.core, 30_000_000, drive=lambda p: self.drive.get(p, 0xFF),
+        self.chip = sh7709s.Chip(self.core, 3, drive=lambda p: self.drive.get(p, 0xFF),
                                  changed=self.changed.append)
 
     def test_ports_read_the_latch_on_outputs_and_the_board_on_inputs(self):
@@ -189,7 +189,7 @@ class Peripherals(unittest.TestCase):
         self.chip.write(0xFFFFFE9C, 0x20, 2)      # UNIE, Pclk/4
         self.chip.write(0xFFFFFE92, 1, 1)         # start
         at = self.chip.next_event(0)
-        self.assertAlmostEqual(at, 100 * 4 / 30e6 * 1e9, places=3)
+        self.assertEqual(at, 100 * 4 * 3, "100 steps of Pclk/4, three CPU cycles per Pclk")
         self.chip.advance(at - 50)
         self.assertEqual(self.core.regs.irq_level, 0)
         self.chip.advance(at + 1)
@@ -197,6 +197,14 @@ class Peripherals(unittest.TestCase):
         self.assertTrue(self.chip.read(0xFFFFFE9C, 2) & 0x100, "UNF")
         self.chip.write(0xFFFFFE9C, 0x20, 2)      # the handler clears UNF
         self.assertEqual(self.core.regs.irq_level, 0)
+
+    def test_a_timer_write_asks_the_board_to_plan_anew(self):
+        calls = []
+        chip = sh7709s.Chip(self.core, 3, retime=lambda: calls.append(1))
+        chip.write(0xFFFFFE98, 5, 4)              # TCNT0
+        chip.write(0xFFFFFE92, 1, 1)              # TSTR
+        chip.read(0xFFFFFE98, 4)
+        self.assertEqual(len(calls), 2, "writes move the next underflow, reads do not")
 
     def test_the_higher_priority_wins_and_intevt2_names_it(self):
         self.chip.write(0xA4000016, 0x000C, 2)    # IPRC: IRQ0 at 12
