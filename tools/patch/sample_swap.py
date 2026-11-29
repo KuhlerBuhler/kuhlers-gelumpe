@@ -1026,6 +1026,13 @@ ss_choice:
     ldr r1, =LAST_USER
     cmp r4, r1
     bhi choice_out
+    add r1, r12, #FAILED
+    mov r2, r4, lsr #5
+    ldr r1, [r1, r2, lsl #2]
+    and r2, r4, #31
+    mov r1, r1, lsr r2
+    tst r1, #1
+    bne choice_out
     ldr r1, =HDR + 16
     ldr r1, [r1, r4, lsl #2]
     cmp r1, #0

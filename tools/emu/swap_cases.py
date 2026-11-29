@@ -1143,6 +1143,19 @@ def case_selection_beats_chain(payload, flash):
                   dict(running=order, req=box.state("REQ"), loaded=box.residents()))]
 
 
+def case_osc_skips_failed(payload, flash):
+    """A slot whose load failed is skipped by the OSC knob like an empty one; chosen, its part would never sound."""
+    box = Box(payload, flash, small([500, 501, 503, 504]), [500], cap=0x40000, record_dsp=True)
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    record = box.u32(part + 8)
+    word = spec.STATE + spec.FAILED + 4 * (501 >> 5)
+    box.m.uc.mem_write(word, struct.pack('<I', box.u32(word) | 1 << (501 & 31)))
+    box.m.send([1, 1, 0, 1, 0])
+    settled = box.until(lambda: box.u16(record + 8) == 503 and box.u16(part + 0x34) == 503, 3.0)
+    return [entry('osc_skips_a_failed_slot', settled and not box.m.asserts,
+                  dict(chosen=box.u16(record + 8), playing=box.u16(part + 0x34)))]
+
+
 GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1152,7 +1165,8 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_import_header_publication, case_import_journal_publication, case_import_mode,
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
           case_native_persist_capture_failures, case_card_error_keeps_switching,
-          case_card_reinserted_then_delete, case_selection_beats_chain)
+          case_card_reinserted_then_delete, case_selection_beats_chain,
+          case_osc_skips_failed)
 
 
 def group_entries(payload, flash, i):
