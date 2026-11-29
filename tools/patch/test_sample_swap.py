@@ -2139,6 +2139,17 @@ class SaveRequests(unittest.TestCase):
         value = re.search(r"^\.equ SE_SAVE,\s*(0x[0-9A-Fa-f]+)", text, re.M).group(1)
         self.assertEqual(int(value, 16), p.SAVE_REQUESTS)
 
+    def test_the_no_save_marks_are_their_own_bitmap_cleared_at_start(self):
+        self.assertEqual(p.NO_SAVE, 0xC2767EC0)
+        self.assertGreaterEqual(p.NO_SAVE, p.AUX + p.AUX_WORDS["A_FITS"] + 4)
+        self.assertLessEqual(p.NO_SAVE + 128, p.HDR)
+        s = Swap()
+        s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+        s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+        s.call("aux_init_all")
+        self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+        self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+
 
 class NativeGate(unittest.TestCase):
     """The native DSP deadline bounds a transaction only while the swap's own step runs."""

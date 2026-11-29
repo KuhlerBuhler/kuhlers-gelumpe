@@ -64,6 +64,7 @@ SAMPLE_INDEX, START_SET, END_SET, LOOP_SET, ONE_SHOT_GET = 0xC004E4EC, 0xC004E63
 NOTE_ON = 0xC0099BCC              # the voice start behind DECLICK's hook: r7 the physical index, r6 start, r3 loop and r2 end from it
 DECLICK_AT, DECLICK_WIN = 53, 128 # esli: the byte DECLICK keeps in bit 0 (play table +15); the search window, frames either side
 SAVE_REQUESTS = 0xC2767E20       # the sample swap's save requests, a bit a slot (sample_swap.SAVE_REQUESTS)
+NO_SAVE = 0xC2767EC0             # slots the swap never auto-saves, a bit a slot (sample_swap.NO_SAVE)
 SWAP_MODE = 0xC0188800           # the sample swap's MODE word: 1 on, 2 failed (sample_swap.STATE)
 
 
@@ -251,7 +252,8 @@ def category_in(data, slot=USER):
 
 def case_saved(payload, flash):
     """The category the dial set is written into e2sSample.all after EXIT, without WRITE, and the next start has it. A card
-    pulled while that save writes leaves the request open; put back, the next try writes it."""
+    pulled while that save writes leaves the request open; put back, the next try writes it. A slot marked in NO_SAVE is
+    not written: its request is dropped, the file and the next start keep the old category."""
     e = Edit(payload, flash)
     e.key("edit_next")
     e.key("edit_next")
@@ -296,10 +298,26 @@ def case_saved(payload, flash):
     retried = category_in(after)
     back = Edit(payload, flash, data=after)
     ok_pulled = pulled and pending and retried == 7 and back.category(USER)[0] == 7
+    m = Edit(payload, flash)
+    original = m.card_file()
+    old = m.category()[0]
+    m.dev.m.uc.mem_write(NO_SAVE + 4 * (USER >> 5), struct.pack("<I", 1 << (USER & 31)))
+    m.key("edit_next")
+    m.key("edit_next")
+    m.turn(5)
+    marked = m.category()[0]
+    kept = m.saved()
+    dropped = not any(m.dev.read(SAVE_REQUESTS, 128))
+    restart = Edit(payload, flash, data=kept)
+    ok_marked = (marked == 7 and old != 7 and dropped and kept == original and category_in(kept) == old
+                 and restart.category(USER)[0] == old)
     return [entry("category_saved_after_exit_and_kept_at_start", ok_saved and not e.asserts() and not again.asserts(),
                   dict(set_to=set_to, written=written, started=started)),
             entry("category_save_retried_after_the_card_was_pulled", ok_pulled and not c.asserts() and not back.asserts(),
-                  dict(pulled=pulled, writes=len(writes), pending=pending, mode=mode, retried=retried, started=back.category(USER)[0]))]
+                  dict(pulled=pulled, writes=len(writes), pending=pending, mode=mode, retried=retried, started=back.category(USER)[0])),
+            entry("no_save_mark_keeps_the_slot_off_the_card", ok_marked and not m.asserts() and not restart.asserts(),
+                  dict(old=old, marked=marked, dropped=dropped, file_unchanged=kept == original,
+                       started=restart.category(USER)[0]))]
 
 
 def case_sliced(payload, flash):

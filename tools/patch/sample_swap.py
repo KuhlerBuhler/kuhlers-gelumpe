@@ -122,10 +122,13 @@ MAIN = 1                        # the main screen
 BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
-AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32, A_FITS=160)
+AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32, A_FITS=160, A_NOSAVE=192)
 SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
+# 1024 bits, bit n = slot n is never auto-saved: a request for it is dropped. Any function may set and clear its bits
+# (temporary slots); all are clear at start.
+NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
 assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_FITS"]
-        and AUX + AUX_WORDS["A_FITS"] + 4 <= HDR)
+        and AUX + AUX_WORDS["A_FITS"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
 KILL = 0x2000                   # EXIT held at power-on
 EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
 
@@ -2740,6 +2743,11 @@ sr_bit:
     ldr r1, =LAST_USER
     cmp r0, r1
     bhi sr_clear
+    ldr r1, =AUX + A_NOSAVE
+    ldr r1, [r1, r4, lsl #2]
+    mov r2, #1
+    tst r1, r2, lsl r6
+    bne sr_clear
     bl resident
     cmp r0, #0
     beq sr_clear
@@ -2763,7 +2771,7 @@ sr_out:
 
 LIVE_AUX = r"""
 ; ------------------------------------------------------------- screens: where the swap works, the lower line
-; At start also the save requests, which outlive a swap that failed later.
+; At start also the save requests, which outlive a swap that failed later, and the no-save marks.
 aux_init_all:
     ldr r0, =AUX + A_SAVE
     add r1, r0, #128
@@ -2772,6 +2780,12 @@ ai_save:
     str r2, [r0], #4
     cmp r0, r1
     blo ai_save
+    ldr r0, =AUX + A_NOSAVE
+    add r1, r0, #128
+ai_nosave:
+    str r2, [r0], #4
+    cmp r0, r1
+    blo ai_nosave
 aux_init:
     ldr r0, =AUX
     mvn r1, #0
