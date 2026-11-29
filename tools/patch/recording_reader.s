@@ -10,6 +10,7 @@
 .equ RR_INFO, 32
 .equ RR_TEMP, 80
 .equ RR_MODE, 96
+.equ RR_PORT, 100
 .equ RR_FAULT, 104
 .equ RR_ACK, 128
 .equ RR_CHECK, 132
@@ -40,6 +41,11 @@
 .equ RR_STEREO, 1
 .equ RR_MONO, 2
 .equ RR_LAYOUT, 3-RR_CHANNELS
+; A host-port wait in rec_reader_fetch gives up after RR_FETCH_TICKS ticks or RR_FETCH_POLLS polls (the second bound holds
+; when the ticks stand still), releases the DSP lock and sets RR_PORT. From then on the take sends nothing more to the
+; DSP: fetch returns at once, validate fails with check 11 and the take ends as lost without RR_FW_END or a write.
+.equ RR_FETCH_TICKS, 100
+.equ RR_FETCH_POLLS, 0x100000
 .equ RR_OK, 0
 .equ RR_BAD_STATE, 1
 .equ RR_BUSY, 2
@@ -60,7 +66,7 @@
 ; RR_FAULT holds the first failure of a take, (place << 4) | check, then INFO[0], +4, +8, +12 (the source pointer) and +40
 ; as read when it failed. Places: 1 begin, 2 read before copying, 3 read after copying, 4 stop with a foreign capture,
 ; 5 stop left pending, 6 resync after a late read. Checks 1 to 6 are rec_reader_validate's in order, 7 the deadline, 8 overflow, 9 pending stop,
-; 10 a stop given up.
+; 10 a stop given up, 11 the host port timed out (validate's first check).
 ; The runtime marks a copied fault with RR_FAULT_SEEN.
 .equ RR_FAULT_SEEN, 0x100
 
@@ -74,6 +80,7 @@ rec_reader_prepare:
     cmp r0, #0
     movne r0, #RR_BAD_STATE
     bne rec_prepare_return
+    str r0, [r4, #RR_PORT]
     cmp r5, #0
     beq rec_prepare_bad
     tst r5, #3
@@ -92,12 +99,18 @@ rec_reader_prepare:
     mov r2, #2
     mov r3, #RR_AS_READ
     bl rec_reader_fetch
+    ldr r0, [r4, #RR_PORT]
+    cmp r0, #0
+    bne rec_prepare_port
     ldr r0, [r4, #RR_TEMP]
     ldr r1, =RR_MAGIC
     cmp r0, r1
     movne r0, #RR_NO_PATCH
     bne rec_prepare_status
     bl rec_reader_info
+    ldr r0, [r4, #RR_PORT]
+    cmp r0, #0
+    bne rec_prepare_port
     bl rec_reader_sampling
     mov r1, r0
     ldr r0, [r4, #RR_INFO]
@@ -109,6 +122,11 @@ rec_reader_prepare:
 rec_prepare_bad:
     mov r0, #RR_BAD_ARG
     b rec_prepare_return
+rec_prepare_port:
+    mov r0, #0x1B
+    bl rec_reader_fault
+    mov r0, #RR_LOST
+    b rec_prepare_status
 rec_prepare_status:
     str r0, [r4, #RR_STATUS]
 rec_prepare_return:
@@ -263,7 +281,11 @@ rec_reader_sampling:
 ; r0 0: active master capture, 1: stopped capture with Korg's source reset.
 rec_reader_validate:
     mov r12, r0
-    rsb r1, r0, #1
+    mov r2, #11
+    ldr r0, [r4, #RR_PORT]
+    cmp r0, #0
+    bne rec_info_no
+    rsb r1, r12, #1
     mov r2, #1
     ldr r0, [r4, #RR_INFO]
     cmp r0, r1
@@ -532,6 +554,9 @@ rec_stop_info:
     bl rec_reader_validate
     cmp r0, #1
     beq rec_stop_native
+    ldr r0, [r4, #RR_PORT]
+    cmp r0, #0
+    bne rec_stop_foreign
     cmp r5, #2
     bne rec_stop_foreign
     ldr r0, [r4, #RR_INFO]
@@ -551,6 +576,9 @@ rec_stop_native:
     bl rec_reader_acknowledge
     str r0, [r4, #RR_STOP_ACK]
     bl rec_reader_info
+    ldr r0, [r4, #RR_PORT]
+    cmp r0, #0
+    bne rec_stop_foreign
     ldr r0, [r4, #RR_INFO]
     cmp r0, #1
     bne rec_stop_tail
@@ -580,10 +608,14 @@ rec_stop_clear:
     mov r0, #0
     str r0, [r4, #RR_STOP_TICK]
     str r0, [r4, #RR_TEMP]
+    ldr r0, [r4, #RR_PORT]
+    cmp r0, #0
+    bne rec_stop_owned
     ldr r0, =RR_ENABLE
     add r1, r4, #RR_TEMP
     mov r2, #2
     bl rec_reader_write
+rec_stop_owned:
     mov r0, #0
     str r0, [r4, #RR_OWNED]
     ldr r0, [r4, #RR_STATUS]
@@ -645,11 +677,17 @@ rec_stop_lost:
 ; set and the port ready (0x80), seven control words with the count rounded up to whole 16-halfword groups, wait for the
 ; start (status bit 0 or GPIO 6.1 clear), then per group GPIO 6.1 clear and 16 data reads; the padded tail is read and
 ; dropped. One DSP command per call (Korg's 0xC0014AFC sends a remainder as a second one) and a tight loop instead of its
-; -O0 code per halfword. Like Korg's read it waits without a bound.
+; -O0 code per halfword. Unlike Korg's read every wait is bounded (RR_FETCH_TICKS, RR_FETCH_POLLS from its first
+; unready poll): each loop tests its condition first and only then rec_fetch_late, so a task switch alone cannot time it
+; out. On a timeout the target keeps what was copied so far.
 ; r0 DSP byte address, r1 ARM target (word aligned for RR_STEREO), r2 halfwords to keep (1 to 65520, even unless
-; RR_AS_READ), r3 layout. Keeps r4 to r11.
+; RR_AS_READ), r3 layout, r4 the context. Keeps r4 to r11.
 rec_reader_fetch:
-    push {r4-r10, lr}
+    ldr r12, [r4, #RR_PORT]
+    cmp r12, #0
+    bxne lr
+    push {r4-r11, lr}
+    sub sp, sp, #4                   ; [sp] polls left in the current wait, [sp, #4] the context
     mov r4, r0
     mov r5, r1
     mov r6, r2
@@ -659,14 +697,23 @@ rec_reader_fetch:
     blx r12
     ldr r8, =RR_HOST                 ; what RR_FW_GET returns
     ldr r9, =RR_GPIO_IN
+    mov r12, #0                      ; r12 0: the current wait has no deadline yet, r11 its start tick
 rec_fetch_idle:
     ldr r0, [r9]
     tst r0, #2
-    beq rec_fetch_idle
+    bne rec_fetch_ready
+    bl rec_fetch_late
+    b rec_fetch_idle
+rec_fetch_ready:
+    mov r12, #0
 rec_fetch_port:
     .word 0xE1D800B2                 ; ldrh r0, [r8, #2]
     tst r0, #0x80
-    beq rec_fetch_port
+    bne rec_fetch_header
+    bl rec_fetch_late
+    b rec_fetch_port
+rec_fetch_header:
+    mov r12, #0
     mov r0, #0xA9
     .word 0xE1C800B2                 ; strh r0, [r8, #2]
     .word 0xE1C840B2                 ; strh r4, [r8, #2]
@@ -686,11 +733,18 @@ rec_fetch_start:
     bne rec_fetch_group
     ldr r0, [r9]
     tst r0, #2
-    bne rec_fetch_start
+    beq rec_fetch_group
+    bl rec_fetch_late
+    b rec_fetch_start
 rec_fetch_group:
+    mov r12, #0
+rec_fetch_wait:
     ldr r0, [r9]
     tst r0, #2
-    bne rec_fetch_group
+    beq rec_fetch_take
+    bl rec_fetch_late
+    b rec_fetch_wait
+rec_fetch_take:
     sub r10, r10, #16
     mov r3, #16
     cmp r6, #16
@@ -733,10 +787,38 @@ rec_fetch_pad:
 rec_fetch_next:
     cmp r10, #0
     bne rec_fetch_group
+rec_fetch_unlock:
     mov r0, #1
     ldr r12, =RR_FW_UNLOCK
     blx r12
-    pop {r4-r10, pc}
+    add sp, sp, #4
+    pop {r4-r11, pc}
+; Called with bl from a wait loop in rec_reader_fetch (sp as there) after an unready poll; the first one starts the
+; wait's deadline. Returns when time is left, else ends the fetch.
+rec_fetch_late:
+    cmp r12, #0
+    bne rec_fetch_count
+    mov r12, #1
+    ldr r0, =RR_TICKS
+    ldr r11, [r0]
+    ldr r0, =RR_FETCH_POLLS
+    str r0, [sp]
+    bx lr
+rec_fetch_count:
+    ldr r0, [sp]
+    subs r0, r0, #1
+    str r0, [sp]
+    beq rec_fetch_timeout
+    ldr r0, =RR_TICKS
+    ldr r0, [r0]
+    sub r0, r0, r11
+    cmp r0, #RR_FETCH_TICKS
+    bxlo lr
+rec_fetch_timeout:
+    ldr r1, [sp, #4]
+    mov r0, #1
+    str r0, [r1, #RR_PORT]
+    b rec_fetch_unlock
 .pool
 
 ; Exact host-port writes under the firmware's DSP lock.

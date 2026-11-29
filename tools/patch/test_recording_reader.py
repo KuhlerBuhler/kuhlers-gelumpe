@@ -21,6 +21,7 @@ class HostPort:
 
     def __init__(self, owner):
         self.owner, self.control, self.transfer, self.handshake, self.transfers = owner, [], None, 0, []
+        self.dead = False                  # a port that stopped answering: never ready, GPIO 6.1 stuck low, 1 ms per poll
         gpio = owner.s('RR_GPIO_IN')
         owner.uc.mmio_map(owner.s('RR_HOST'), 0x1000, self.read, None, self.write, None)
         if not any(begin <= gpio <= end for begin, end, _ in owner.uc.mem_regions()):
@@ -28,12 +29,19 @@ class HostPort:
         owner.uc.hook_add(UC_HOOK_MEM_READ, self.gpio, begin=gpio, end=gpio + 3)
 
     def gpio(self, uc, access, address, size, value, data):
+        if self.dead:
+            self.owner.tick(self.owner.tick() + 1)
+            uc.mem_write(address, bytes(4))
+            return
         self.handshake ^= 2                             # the emulator's GPIO 6.1 flips on every read (machine.py)
         uc.mem_write(address, struct.pack('<I', self.handshake))
 
     def read(self, uc, offset, size, data):
         assert size == 2 and offset in (0, 2)
         if offset == 2:
+            if self.dead:
+                self.owner.tick(self.owner.tick() + 1)
+                return 0
             return self.STATUS
         assert self.owner.lock_depth == 1
         transfer = self.transfer
@@ -242,6 +250,37 @@ class RecordingReaderTests(unittest.TestCase):
                 self.assertEqual(m.port.transfers[1], (m.s('RR_DSP_RING'), (frames * 2 + 15) & ~15))
                 self.assertEqual(m.field('RR_PRODUCED'), len(expected))
                 self.assertEqual(bytes(m.uc.mem_read(m.ring, len(expected) + 32)), expected + b'\xa5' * 32)
+
+    def test_a_dead_host_port_times_out_releases_the_lock_and_ends_the_take(self):
+        for build in ('hacktribe', 'synth'):
+            with self.subTest(build=build):
+                m = Reader(build)
+                self.assertEqual(m.call('begin', m.ring, 65536), 0)
+                m.capture([0x12345678] * 960)
+                m.port.dead = True
+                start = m.tick()
+                writes = len([e for e in m.events if e[0] == 'WRITE'])
+                self.assertEqual(m.call('poll'), m.s('RR_LOST'))
+                self.assertEqual(m.lock_depth, 0)
+                self.assertEqual(m.field('RR_PORT'), 1)
+                self.assertEqual(m.field('RR_FAULT') & 0xFF, 0x2B)
+                self.assertEqual(m.field('RR_PRODUCED'), 0)
+                self.assertLessEqual(m.tick() - start, m.s('RR_FETCH_TICKS') + 2)
+                transfers = len(m.port.transfers)
+                self.assertEqual(m.call('finish'), m.s('RR_LOST'))
+                self.assertEqual((m.field('RR_OWNED'), m.lock_depth, len(m.port.transfers)), (0, 0, transfers))
+                self.assertEqual(len([e for e in m.events if e[0] == 'WRITE']), writes)    # no write to a dead port
+                self.assertNotIn(('END',), m.events)
+
+    def test_a_dead_host_port_at_start_writes_nothing(self):
+        m = Reader()
+        m.port.dead = True
+        self.assertEqual(m.call('begin', m.ring, 65536), m.s('RR_LOST'))
+        self.assertEqual((m.lock_depth, m.field('RR_PORT'), m.field('RR_FAULT') & 0xFF), (0, 1, 0x1B))
+        self.assertFalse([e for e in m.events if e[0] in ('WRITE', 'BEGIN')])
+        m.port.dead = False
+        m.field('RR_STATUS', 0)
+        self.assertEqual(m.call('begin', m.ring, 65536), 0)     # a new take tries the port again
 
     def test_synth_last_free_halfword_never_overwrites_unconsumed_pcm(self):
         m = Reader('synth')
