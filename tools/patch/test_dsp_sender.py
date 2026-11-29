@@ -19,6 +19,7 @@ KEYS = 0xC2100000
 STOP = 0xC2200000
 TICK_STUB = 0xC2300000
 PORT = 0x60000000
+DEPTH = 0x80                                              # the words below the entry sp the sender may leave
 
 
 def reference(count, address, stride, words, gpio, status, tick):
@@ -65,6 +66,46 @@ def reference(count, address, stride, words, gpio, status, tick):
     return ops, (result, address, last, 0)
 
 
+def reference_stack(before, count, address, last, tick, fp):
+    """The words below the entry sp E as Korg's sender leaves them (count > 0), from `before`, the words it found
+    there: its frame (fp = E - 4), then what its last W4 poll leaves below its sp E-0x30: the ready test 0xC00145F0
+    (push {fp, lr}, its r0, the fp and locals of the three calls behind it) and, with sample swap, the wrapper's
+    push {r0-r3, r12, lr} and native_scope_tick's push {r2, lr}. Index i is the word at E - 4 * (i + 1)."""
+    words = list(before)
+    e = STACK - 0x100
+
+    def put(offset, value):
+        words[offset // -4 - 1] = value & 0xFFFFFFFF
+
+    def put_half(offset, value):                            # the word's high half: the halfword at offset + 2
+        i = offset // -4 - 1
+        words[i] = (words[i] & 0xFFFF) | (value & 0xFFFF) << 16
+
+    r2 = 0 if count <= 16 else last + 16                  # Korg's r2 at the last W4: the descriptor's 0, else the
+    put(-4, STOP)                                          # halfwords left before the block before
+    put(-8, fp)
+    put_half(-0xc, last)
+    put(-0x10, last)
+    put(-0x14, PORT + 2)
+    put(-0x18, PORT + 2)
+    put(-0x1c, PORT)
+    put(-0x24, PORT)
+    put(-0x28, address)
+    put(-0x2c, SOURCE + 2 * count)
+    put_half(-0x30, 0)
+    put(-0x34, p.W4_GPIO + 4)
+    put(-0x38, e - 4)
+    put(-0x3c, PORT)
+    put(-0x44, e - 0x34)
+    put(-0x4c, p.GPIO)
+    put(-0x54, 0xC031BB20)
+    if tick:
+        put(-0x40, r2)
+        put(-0x48, PORT)
+        put(-0x50, r2)
+    return words
+
+
 def stream(rng, bit, ready_odds):
     """Values of a register whose `bit` is set with the given odds, other bits random."""
     while True:
@@ -90,8 +131,8 @@ class Harness:
         self.put(KEYS + 0x18, keys)
         self.tick = scope[1] if scope else None
         if self.tick is not None:
-            # native_scope_tick with no transfer running: clobbers what it may (r0-r3, r12) and returns
-            stub = [0xE3A00055, 0xE3A01066, 0xE3A02077, 0xE3A03088, 0xE3A0C099, 0xE12FFF1E]
+            # native_scope_tick running a transfer: push {r2, lr} and back, then it clobbers what it may (r0-r3, r12)
+            stub = [0xE92D4004, 0xE8BD4004, 0xE3A00055, 0xE3A01066, 0xE3A02077, 0xE3A03088, 0xE3A0C099, 0xE12FFF1E]
             self.uc.mem_write(self.tick, b"".join(struct.pack("<I", w) for w in stub))
             self.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: self.ops.append(("tick",)), begin=self.tick, end=self.tick)
         self.native = False
@@ -127,6 +168,8 @@ class Harness:
         self.uc.mem_write(SOURCE, b"".join(struct.pack("<H", w) for w in words) + b"\0" * 64)
         sp = STACK - 0x100
         self.put(sp, 0xFFFF0000 | stride)                     # [sp] stride, the high half is noise Korg ignores
+        self.before = [random.Random(count * 7919 + address).getrandbits(32) for _ in range(DEPTH // 4)]
+        self.uc.mem_write(sp - DEPTH, b"".join(struct.pack("<I", w) for w in reversed(self.before)))
         saved = {r: 0x1000 + i for i, r in enumerate((R.UC_ARM_REG_R4, R.UC_ARM_REG_R5, R.UC_ARM_REG_R6, R.UC_ARM_REG_R7,
                                                        R.UC_ARM_REG_R8, R.UC_ARM_REG_R9, R.UC_ARM_REG_R10, R.UC_ARM_REG_R11))}
         for reg, value in saved.items():
@@ -143,6 +186,9 @@ class Harness:
         for reg, value in saved.items():
             assert self.uc.reg_read(reg) == value, f"callee-saved register {reg} changed"
         assert self.uc.reg_read(R.UC_ARM_REG_R12) == 0x7777, "r12 as the caller left it, as Korg's sender leaves it"
+        assert self.uc.reg_read(R.UC_ARM_REG_LR) == p.W4_GPIO + 4, "lr as Korg's last W4 poll leaves it"
+        image = self.uc.mem_read(sp - DEPTH, DEPTH)
+        self.after = [struct.unpack_from("<I", image, DEPTH - 4 * (i + 1))[0] for i in range(DEPTH // 4)]
         return tuple(self.uc.reg_read(r) for r in (R.UC_ARM_REG_R0, R.UC_ARM_REG_R1, R.UC_ARM_REG_R2, R.UC_ARM_REG_R3))
 
 
@@ -169,9 +215,16 @@ class DspSenderTest(unittest.TestCase):
             mine = (stream(random.Random(s), 2, odds), stream(random.Random(s + 1), 0x81, 1 - odds / 2))
             theirs = (stream(random.Random(s), 2, odds), stream(random.Random(s + 1), 0x81, 1 - odds / 2))
             result = harness.send(count, address, stride, words, *mine)
+            if count == 0:
+                self.assertIsNone(result, "no halfwords: Korg's sender as it is")
+                self.assertEqual(harness.ops, [])
+                continue
             expected, want = reference(count, address, stride, words, *theirs, tick)
             self.assertEqual(harness.ops, expected, f"call {i}: count {count}")
             self.assertEqual(result, want, f"call {i}: r0 to r3")
+            stack = reference_stack(harness.before, count, address, want[2], tick, 0x1007)  # the caller's fp, r11 as send sets it
+            for k, (got, wanted) in enumerate(zip(harness.after, stack)):
+                self.assertEqual(got, wanted, f"call {i}: count {count}, the word at E-{4 * (k + 1):#x}")
 
     def test_same_accesses_as_korg_with_korgs_polls(self):
         self.compare(Harness(p.plain_words()), False, 1)

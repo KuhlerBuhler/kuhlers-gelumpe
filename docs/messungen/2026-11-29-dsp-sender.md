@@ -28,14 +28,50 @@ Aufruf (offline, gemessen).
 Der Befehl nach Korgs `push {fp, lr}` (`0xC00146B8`, blau `0xC000FF74`) springt nach `ds_send` bei `0xC014EB00`
 (`FF` in allen drei Builds, vor dem Update-Schutz bei `0xC014EE00`). Der Eingang bleibt Korgs, darum läuft der
 PCM-Schutz von Sample-Swap dort weiter. `ds_send` macht dieselben Zugriffe in derselben Reihenfolge, liest die Leitung
-direkt und kopiert die Blöcke mit acht Paaren `ldrh`/`strh`. Es gibt r0 bis r3 und r12 so zurück wie Korgs Sender,
-weil spätere Aufrufer nicht gesetzte Felder ihrer Nachrichten aus Registerresten füllen (siehe unten).
+direkt und kopiert die Blöcke mit acht Paaren `ldrh`/`strh`. Es gibt r0 bis r3, r12 und lr so zurück wie Korgs
+Sender und hinterlässt unter dem Stapelzeiger dieselben Werte, weil spätere Aufrufer nicht gesetzte Felder ihrer
+Nachrichten aus Register- und Stapelresten füllen (siehe unten). Ein Aufruf ohne Halbwörter läuft durch Korgs Sender
+(kommt nicht vor: der Wrapper `0xC0014CE8` rundet auf 16 auf, gemessen 0 von 605 Aufrufen im Start).
 
 - Bei jedem Aufruf prüft es die fünf Abfragestellen in Korgs Sender. Stehen dort Korgs Wörter, ruft es keinen Tick.
   Stehen dort die Haken von Sample-Swap, ruft es dessen `native_scope_tick` vor jeder Abfrage, an denselben Stellen wie
   Korgs Sender mit diesen Haken. Steht dort etwas anderes, läuft Korgs Sender.
 - EXIT beim Einschalten gehalten: Korgs Sender läuft.
-- Code 540 Byte (blau ohne Sample-Swap 516 Byte), kein RAM, kein Flash-Schreiben.
+- Code 760 Byte (blau ohne Sample-Swap 736 Byte), kein RAM, kein Flash-Schreiben.
+
+## Gleiche Stapelreste
+
+Korgs Rahmen, E der Stapelzeiger beim Eintritt (offline aus dem Disassembly, gemessen gegen den echten Sender):
+
+| Stelle | Korg hinterlässt |
+|---|---|
+| E-0x10, Halbwort E-0xa | Größe des letzten Blocks |
+| E-0x14, E-0x18 | r0 + 2 (Statusregister) |
+| E-0x1c, E-0x24 | r0 |
+| E-0x28 | r1 |
+| E-0x2c | Ende der Quelle |
+| Halbwort E-0x2e | 0 (Halbwörter übrig) |
+| E-0x20, untere Hälften von E-0xc und E-0x30 | nie geschrieben, bleibt alt |
+| E-0x34 | Rücksprung der letzten W4-Abfrage (`0xC0014814`) |
+| E-0x38, E-0x44 | E-4, E-0x34 (fp-Werte der Abfrage) |
+| E-0x3c | r0 |
+| E-0x4c, E-0x54 | `0x01E26000`, `0xC031BB20` (aus `0xC0016568`, `0xC001198C`) |
+| E-0x40, E-0x48 | nur mit Sample-Swap (Wrapper-`push`): Korgs r2 bei der letzten W4-Abfrage, r0 |
+| E-0x50 | nur wenn `native_scope_tick` einen Transfer führt: dessen `push {r2, lr}` |
+| tiefer | nie geschrieben |
+
+`ds_send` legt seine Register nur in Stellen ab, die Korg auch schreibt, ruft den Tick mit demselben sp und r2 wie die
+Wrapper und schreibt am Ende Korgs Werte; was Korg nicht schreibt, fasst es nicht an.
+
+| Prüfung | Hacktribe | rot | blau | Marker |
+|---|---|---|---|---|
+| 0x80 Byte unter E nach 300 erzeugten Aufrufen, Stapel vorher mit Zufall gefüllt, gegen Korgs Sender mit den Haken von Sample-Swap derselben Kopie | gleich | gleich | gleich (gegen das Original, ohne Sample-Swap) | gemessen |
+| Start bis 4 s, jede Rückkehr gegen das Modell oben | 1 von 607 abweichend | | | gemessen (rot) |
+| derselbe Lauf mit Korgs Sender | 6 von 605 abweichend | | | gemessen (rot) |
+
+Die Abweichungen in beiden Läufen sind Taskwechsel während des Senders: ihr Kontext landet unter dem Stapelzeiger
+(etwa `0xC0014858` aus Korgs Kopierschleife an E-0x34). Das ist Rauschen, das es mit Korgs Sender auch gibt, und
+verschiebt sich mit der Laufzeit (hergeleitet).
 
 ## Gleiche Buszugriffe
 
@@ -54,7 +90,8 @@ Das System als Ganzes macht nicht dieselbe Folge von Buszugriffen, aus zwei Grü
   derselben Laufzeit). Am Gerät gilt dasselbe mit echter Zeit (hergeleitet).
 - **Reste auf dem Stapel.** Die Nachrichten an `0xFF900A34` sind immer 16 Halbwörter lang; was der Aufrufer nicht setzt,
   ist Stapelrest (offline). Korgs Sender hinterlässt unter dem Stapelzeiger seine Variablen und die Rahmen seiner
-  Abfragefunktionen, `ds_send` andere Werte. Im dritten Aufruf nach dem Start trägt eine Nachricht bei Korg
+  Abfragefunktionen; die erste Fassung von `ds_send` hinterließ andere Werte, das ließ `emulator-fxcard` scheitern
+  (gemessen, CI). Seit "Gleiche Stapelreste" (oben) sind es dieselben. Vorher: Im dritten Aufruf nach dem Start trägt eine Nachricht bei Korg
   `0xC031BB20` (das GPIO-Objekt, das nur `0xC0016568` auf den Stapel legt), mit `ds_send` einen anderen Wert (gemessen).
   Mit genullten Stapelresten unter dem Stapelzeiger nach jedem Sender sind die ersten 79 Aufrufe gleich, ohne das nur die
   ersten 3 (gemessen). Vor dem Angleichen der Register waren es auch mit genullten Resten nur 2: r2 wanderte als `0x10`
@@ -62,6 +99,11 @@ Das System als Ganzes macht nicht dieselbe Folge von Buszugriffen, aus zwei Grü
   Ob der DSP sie liest, ist **offen**; ein späterer Schritt soll sie gar nicht mehr schicken (geplant, nicht gebaut).
 
 ## ARM-Last
+
+Gemessen mit der ersten Fassung von `ds_send` (ohne gleiche Stapelreste). Die jetzige braucht pro Aufruf mehr
+Befehle: auf der nackten CPU mit 16 Halbwörtern und sofort bereiter Leitung 151 statt 111 ohne Sample-Swap, 183 statt
+119 mit (64 Halbwörter: 298 statt 255, 351 statt 266; gemessen, `icount.py` im Scratch). Der Anteil des Senders steigt
+damit von 13 % auf etwa 17 % beim Pattern mit 6 Parts (hergeleitet, nicht neu gemessen).
 
 Befehle pro emulierter Sekunde, BLECH-Satz ohne und mit `dsp-sender`, sonst gleich. Szenen: 2 s Leerlauf, 2 s Pattern
 mit 6 Parts, 1 s Reglerdrehen beim Spielen, 2 s Aufnahme (NATIVE RECORDING, SHIFT+REC) beim Spielen (gemessen,

@@ -15,7 +15,10 @@ every poll of the ready line runs through four calls. It takes about a fifth of 
 
 ds_send does the same reads and writes in the same order, with the values in registers. It is entered from the second
 instruction of Korg's sender (after its push {fp, lr}), so a hook on the first one (sample-swap's PCM range guard)
-still runs before it, and returns what Korg's sender returns (r0: 1 after a block, else the last ready test).
+still runs before it, and returns what Korg's sender returns (r0 1, r1 the address, r2 the last block's size, r3 0, r12
+and lr as Korg leaves them). It also leaves the stack below the entry sp as Korg's sender leaves it, slot for slot:
+callers read uninitialised locals from there, and the DSP gets some of them as padding. A call without halfwords (none
+seen, the wrapper 0xC0014CE8 rounds up to 16) runs Korg's sender.
 
 Sample swap (the red builds) hooks the five polls inside Korg's sender (native_scope_gpio, native_scope_control in
 tools/patch/native_dsp_scope.py): each one calls native_scope_tick, which can end a stuck sample transfer, then does
@@ -62,6 +65,7 @@ PANEL = 0xC033E6F8              # pointer to the panel object, +0x18 held keys
 KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13)
 GPIO = 0x01E26000               # GPIO banks; IN_DATA67 holds bank 6 in its low half
 IN_DATA67 = 0x98
+GPIO_OBJECT = 0xC031BB20      # what 0xC001198C returns (its literal, inside SPAN_SUMS), left at E-0x54
 
 # Korg's code the patch relies on, the same function in every build: the port helpers, the ready test and the sender
 # (0xC0014558..0xC001488C), and the three calls behind the ready test (the GPIO object, the base 0x01E26000, the read of
@@ -163,25 +167,55 @@ def sample_swap_scope(path=SAMPLE_SWAP):
 
 def ldrh(rd, rn, offset=0, post=False, cond=0xE, load=True):
     """A halfword transfer as a .word (tools/patch/arm.py has none): [rn, #offset] or post-indexed [rn], #offset."""
-    word = (cond << 28) | (0 if post else 1 << 24) | (1 << 23) | (1 << 22) | (int(load) << 20)
+    up = int(offset >= 0)
+    offset = abs(offset)
+    word = (cond << 28) | (0 if post else 1 << 24) | (up << 23) | (1 << 22) | (int(load) << 20)
     return f"    .word {word | (rn << 16) | (rd << 12) | ((offset >> 4) << 8) | 0xB0 | (offset & 0xF):#010x}"
 
 
-def strh(rd, rn):
-    return ldrh(rd, rn, load=False)
+def strh(rd, rn, offset=0):
+    return ldrh(rd, rn, offset, load=False)
+
+
+# Korg's frame, E being sp at the sender's entry: fp = E - 4, sp = E - 0x30. Its locals: E-0x24 r0, E-0x28 r1,
+# E-0x2c the source (E-0x2c ends at the source's end), the halfword E-0x2e the halfwords left (ends at 0), E-0x1c r0,
+# E-0x18 and E-0x14 r0 + 2, E-0x10 and the halfword E-0xa the last block's size. E-0x20, E-0x30's and E-0xc's low
+# halves Korg never writes. Below sp its calls leave what the last poll, W4, leaves (STACK_REST).
+W4_RET_AT = -0x34
+
+
+def stack_rest(scoped):
+    """What Korg's last W4 poll leaves below its sp, as (offset from E, value or name): the ready test 0xC00145F0 at
+    sp E-0x30 (push {fp, lr}, its r0, its three calls' fp and locals), and with sample swap first the wrapper's
+    push {r0-r3, r12, lr}; of that only r0 (E-0x48) and r2 (E-0x40) outlive the ready test. native_scope_tick, when
+    it runs a transfer, pushes r2 and lr at E-0x50 and E-0x4c; ds_send calls it from the same sp with the same r2."""
+    rest = [(-0x34, "W4_RET"), (-0x38, "E-4"), (-0x3c, "r0"), (-0x44, "E-0x34"), (-0x4c, GPIO), (-0x54, GPIO_OBJECT)]
+    if scoped:
+        rest += [(-0x40, "r2"), (-0x48, "r0")]
+    return sorted(rest)
 
 
 def source(scope=None):
-    """ds_send at CODE_AT. `scope` is (words, tick) of sample swap, or None where no build of it exists (the synth)."""
+    """ds_send at CODE_AT. `scope` is (words, tick) of sample swap, or None where no build of it exists (the synth).
+
+    It leaves the stack as Korg's sender leaves it: callers read uninitialised locals, the halfwords they send the DSP
+    as padding among them, from where the sender's frame and its calls were. So its registers are saved only in slots
+    Korg writes, sp stays at E - 0x30 between the polls and E - 0x48 at native_scope_tick as in the wrappers, and at
+    the end it writes Korg's values; the slots Korg does not write stay as they were."""
     w2, w3g, w3c, w4 = (off for off in poll_offsets()[1:])
     scoped = "" if scope is None else f"""
     beq ds_known
     ldr r6, ={site_sum(scope[0]):#x}
     cmp r5, r6
     bne ds_native
-    ldr r9, ={scope[1]:#x}"""
+    ldr r7, ={scope[1]:#x}"""
     plain_check = "    bne ds_native" if scope is None else ""
-    pairs = "\n".join(f"{ldrh(0, 7, 2, post=True)}\n{ldrh(1, 7, 2, post=True)}\n{strh(0, 4)}\n{strh(1, 4)}" for _ in range(8))
+    pairs = "\n".join(f"{ldrh(0, 5, 2, post=True)}\n{ldrh(1, 5, 2, post=True)}\n{strh(0, 4)}\n{strh(1, 4)}" for _ in range(8))
+    def tick(r2):
+        """native_scope_tick (ds_tick) with r2 as Korg has it there."""
+        return f"""    cmp r7, #0
+    movne r2, {r2}
+    blne ds_tick"""
     return f"""
 .equ BODY, {BODY:#x}
 .equ PANEL, {PANEL:#x}
@@ -191,10 +225,18 @@ def source(scope=None):
 .org {CODE_AT:#x}
 
 ; Entered from Korg's sender after its push {{fp, lr}}: r0 data register, r1 DSP address, r2 source, r3 halfwords,
-; [sp, #8] stride. Live values stay in r4-r10, r12 in r11: native_scope_tick clobbers r0-r3, r12 and lr.
-; It returns r1-r3 and r12 as Korg's sender leaves them: callers' uninitialised stack slots pick them up and send them on.
+; [sp, #8] stride. With no halfwords it runs Korg's sender. Saved r4-r8 and r12 sit in E-0x2c, E-0x24, E-0x1c..E-0x10,
+; which Korg writes too; r4 data register, r5 source, r6 halfwords left, r7 native_scope_tick or 0, r8 Korg's r2.
 ds_send:
-    push {{r1, r4-r10}}
+    movs lr, r3, lsl #16
+    beq ds_korg
+    add fp, sp, #4
+    sub sp, sp, #0x28
+    str r4, [fp, #-0x28]
+    str r1, [fp, #-0x24]
+    str r5, [fp, #-0x20]
+    sub lr, fp, #0x18
+    stmia lr, {{r6, r7, r8, r12}}
     ldr r4, ={W1_GPIO:#x}
     ldr r5, [r4]
     ldr r6, [r4, #{w2:#x}]
@@ -205,7 +247,7 @@ ds_send:
     add r5, r6, r5, ror #7
     ldr r6, [r4, #{w4:#x}]
     add r5, r6, r5, ror #7
-    mov r9, #0
+    mov r7, #0
     ldr r6, ={site_sum(plain_words()):#x}
     cmp r5, r6
 {plain_check}{scoped}
@@ -218,95 +260,132 @@ ds_known:
     tst r4, #KILL
     bne ds_native
 ds_fast:
-    mov r11, r12
     mov r4, r0
-    add r5, r0, #2
-    mov r6, r1
-    mov r7, r2
-    mov r8, r3, lsl #16
-    mov r8, r8, lsr #16
-    ldr r10, =GPIO
+    mov r5, r2
+    mov r6, r3, lsl #16
+    mov r6, r6, lsr #16
 ; W1: the ready line high
 ds_w1:
-    cmp r9, #0
-    blxne r9
-    ldr r0, [r10, #IN_DATA67]
+{tick("r5")}
+    ldr r0, =GPIO
+    ldr r0, [r0, #IN_DATA67]
     tst r0, #2
     beq ds_w1
 ; W2: status bit 0x80
 ds_w2:
-    cmp r9, #0
-    blxne r9
-{ldrh(0, 5)}
+{tick("r5")}
+{ldrh(0, 4, 2)}
     tst r0, #0x80
     beq ds_w2
 ; the descriptor
+    add r3, r4, #2
     mov r0, #0xAB
-{strh(0, 5)}
-{strh(6, 5)}
-    mov r0, r6, lsr #16
-{strh(0, 5)}
-{strh(8, 5)}
-{ldrh(0, 13, 40)}
-{strh(0, 5)}
+{strh(0, 3)}
+    ldr r1, [fp, #-0x24]
+{strh(1, 3)}
+    mov r1, r1, lsr #16
+{strh(1, 3)}
+{strh(6, 3)}
+{ldrh(0, 11, 4)}
+{strh(0, 3)}
     mov r0, #0
-{strh(0, 5)}
-{strh(0, 5)}
-    mov r6, #0
+{strh(0, 3)}
+{strh(0, 3)}
+    mov r8, #0
 ; W3: status bit 0, else the ready line low
 ds_w3:
-    cmp r9, #0
-    blxne r9
-{ldrh(0, 5)}
+{tick("#0")}
+{ldrh(0, 4, 2)}
     tst r0, #1
-    bne ds_after_w3
-    cmp r9, #0
-    blxne r9
-    ldr r0, [r10, #IN_DATA67]
+    bne ds_block
+{tick("#0")}
+    ldr r0, =GPIO
+    ldr r0, [r0, #IN_DATA67]
     tst r0, #2
     bne ds_w3
-    mov r6, #1
-ds_after_w3:
-    mov r2, #0
-; blocks of 16 halfwords, the last one shorter
-ds_blocks:
-    cmp r8, #0
-    beq ds_out
-    cmp r8, #16
-    movhs r5, #16
-    movlo r5, r8
-    sub r8, r8, r5
-    mov r6, #1
+; blocks of 16 halfwords, the last one shorter; Korg's r2 is 0, then the halfwords left before the block before
+ds_block:
 ; W4: the ready line low
-ds_w4:
-    cmp r9, #0
-    blxne r9
-    ldr r0, [r10, #IN_DATA67]
+{tick("r8")}
+    ldr r0, =GPIO
+    ldr r0, [r0, #IN_DATA67]
     tst r0, #2
-    bne ds_w4
-    mov r2, r5
-    cmp r5, #16
+    bne ds_block
+    mov r12, r8
+    cmp r6, #16
+    movhs r2, #16
+    movlo r2, r6
+    cmp r2, #16
     bne ds_short
 {pairs}
-    b ds_blocks
+    b ds_next
 ds_short:
-    mov r3, r5
+    mov r3, r2
 ds_tail:
-{ldrh(0, 7, 2, post=True)}
+{ldrh(0, 5, 2, post=True)}
 {strh(0, 4)}
     subs r3, r3, #1
     bne ds_tail
-    b ds_blocks
-ds_out:
-    mov r0, r6
+ds_next:
+    mov r8, r6
+    subs r6, r6, r2
+    bne ds_block
+; Korg's stack as its last W4 poll and its frame leave it, r12 being Korg's r2 there and r2 the last block's size
+    ldr r0, ={W4_GPIO + 4:#x}
+    str r0, [fp, #-0x30]
+    str fp, [fp, #-0x34]
+    str r4, [fp, #-0x38]
+    cmp r7, #0
+    strne r12, [fp, #-0x3c]
+    strne r4, [fp, #-0x44]
+    sub r0, fp, #0x30
+    str r0, [fp, #-0x40]
+    ldr r0, =GPIO
+    str r0, [fp, #-0x48]
+    ldr r0, ={GPIO_OBJECT:#x}
+    str r0, [fp, #-0x50]
+    mov r0, #0
+{strh(0, 11, -0x2a)}
+{strh(2, 11, -6)}
+    mov r0, r4
+    add r3, r4, #2
+    mov r1, r5
+    ldr r4, [fp, #-0x28]
+    ldr r5, [fp, #-0x20]
+    sub lr, fp, #0x18
+    ldmia lr, {{r6, r7, r8, r12}}
+    str r1, [fp, #-0x28]
+    str r0, [fp, #-0x20]
+    str r0, [fp, #-0x18]
+    str r3, [fp, #-0x14]
+    str r3, [fp, #-0x10]
+    str r2, [fp, #-0xc]
+    ldr r1, [fp, #-0x24]
+    mov r0, #1
     mov r3, #0
-    mov r12, r11
-    pop {{r1, r4-r11, pc}}
+    ldr lr, ={W4_GPIO + 4:#x}
+    cmp r3, #0
+    sub sp, fp, #4
+    pop {{fp, pc}}
 ; Korg's sender as it is
 ds_native:
-    pop {{r1, r4-r10}}
+    ldr r4, [fp, #-0x28]
+    ldr r5, [fp, #-0x20]
+    sub lr, fp, #0x18
+    ldmia lr, {{r6, r7, r8, r12}}
+    add sp, sp, #0x28
+    b BODY
+ds_korg:
     add fp, sp, #4
     b BODY
+; native_scope_tick from sp E-0x48, where sample swap's wrappers call it; lr waits in E-0x34, which the end rewrites
+ds_tick:
+    sub sp, sp, #0x18
+    str lr, [sp, #0x14]
+    blx r7
+    ldr lr, [sp, #0x14]
+    add sp, sp, #0x18
+    bx lr
 .pool
 """
 

@@ -5,8 +5,11 @@ accesses as Korg's sender, in the same order.
   same arguments and the same answers of the status register and the ready line (some polls see "not ready"), write and
   read the same addresses with the same values in the same order and return with the same r0-r3, r12 and sp. 300 generated calls: 0 to 79
   halfwords, every DSP address and stride.
+  Without sample swap in the copy the 0x80 bytes below the entry sp are equal afterwards too: callers read them as
+  uninitialised locals, and some of those halfwords go to the DSP as padding.
 - ticks_where_korg_ticks: with sample swap in the copy, ds_send calls native_scope_tick at the same points as Korg's
-  sender with sample swap's poll hooks (run in the same copy by EXIT held at power-on, which hands over to Korg's body).
+  sender with sample swap's poll hooks (run in the same copy by EXIT held at power-on, which hands over to Korg's body),
+  and leaves the same 0x80 bytes below the entry sp.
 - runs_while_playing: the copy starts with the DSP model, plays a pad and the pattern; every call of Korg's sender runs
   in ds_send (none hands over), and the DSP model sees no broken transfer.
 
@@ -38,6 +41,7 @@ KEYS = 0xC2100000
 STOP = 0xC2200000
 PORT = 0x60000000
 CALLS = 300
+DEPTH = 0x80                                   # the words below the entry sp the sender may leave
 
 
 def for_build(payload):
@@ -74,6 +78,13 @@ def symbols_of(payload):
     if payload[at - IMAGE:at - IMAGE + len(code)] != code:
         raise AssertionError(f"the code at {at:#x} is not this build of ds_send")
     return symbols, scope
+
+
+def stack_diff(korg, mine):
+    """The first words below the entry sp E where ds_send leaves something else than Korg's sender."""
+    diff = [(DEPTH - k, struct.unpack_from("<I", korg, k)[0], struct.unpack_from("<I", mine, k)[0])
+            for k in range(0, DEPTH, 4) if korg[k:k + 4] != mine[k:k + 4]]
+    return "the stack differs, " + ", ".join(f"E-{at:#x} Korg {a:#x} ds_send {b:#x}" for at, a, b in diff[:4])
 
 
 def stream(rng, bit, odds):
@@ -122,6 +133,8 @@ class Cpu:
         self.uc.mem_write(SOURCE, b"".join(struct.pack("<H", w) for w in words) + b"\0" * 64)
         sp = STACK - 0x100
         self.put(sp, 0xFFFF0000 | stride)
+        noise = random.Random(count * 7919 + address)
+        self.uc.mem_write(sp - DEPTH, bytes(noise.getrandbits(8) for _ in range(DEPTH)))
         if pushed:
             sp -= 8
             self.put(sp, 0x1111)                       # fp
@@ -133,6 +146,8 @@ class Cpu:
         self.uc.emu_start(start, STOP, count=500000)
         if self.uc.reg_read(R.UC_ARM_REG_PC) != STOP:
             raise AssertionError(f"the sender did not return (pc {self.uc.reg_read(R.UC_ARM_REG_PC):#x})")
+        # what it leaves below the entry sp: callers read it as uninitialised locals and send some of it to the DSP
+        self.stack = bytes(self.uc.mem_read(STACK - 0x100 - DEPTH, DEPTH))
         # r0, sp, then r1-r3 and r12: callers' uninitialised stack slots pick those up and send them to the DSP
         return tuple(self.uc.reg_read(r) for r in (R.UC_ARM_REG_R0, R.UC_ARM_REG_SP, R.UC_ARM_REG_R1, R.UC_ARM_REG_R2,
                                                    R.UC_ARM_REG_R3, R.UC_ARM_REG_R12))
@@ -154,7 +169,7 @@ def streams(seed, odds):
 def case_korg_bus_equal(base, payload, flash):
     for_build(payload)
     try:
-        symbols, _ = symbols_of(payload)
+        symbols, scope = symbols_of(payload)
     except AssertionError as error:
         return [entry("korg_bus_equal", False, error)]
     korg, mine = Cpu(base), Cpu(payload)
@@ -163,6 +178,9 @@ def case_korg_bus_equal(base, payload, flash):
         want = korg.send(spec.SENDER, count, address, stride, words, *streams(seed, odds))
         got = mine.send(spec.SITE, count, address, stride, words, *streams(seed, odds), pushed=True)
         theirs = [op for op in korg.ops]
+        # with sample swap the original's stack lacks its wrappers' pushes; ticks_where_korg_ticks compares that one
+        if scope is None and mine.stack != korg.stack:
+            return [entry("korg_bus_equal", False, f"call {i} ({count} halfwords): {stack_diff(korg.stack, mine.stack)}")]
         if mine.ops != theirs or got != want:
             first = next((k for k, (a, b) in enumerate(zip(mine.ops, theirs)) if a != b), min(len(mine.ops), len(theirs)))
             return [entry("korg_bus_equal", False,
@@ -170,7 +188,8 @@ def case_korg_bus_equal(base, payload, flash):
                           f"ds_send {mine.ops[first:first + 3]}; r0, sp, r1-r3, r12 Korg {[hex(v) for v in want]}, "
                           f"ds_send {[hex(v) for v in got]}")]
         ops += len(theirs)
-    return [entry("korg_bus_equal", True, f"{CALLS} calls, {ops} accesses equal in address, size, value and order, r0-r3, r12 and sp equal")]
+    return [entry("korg_bus_equal", True, f"{CALLS} calls, {ops} accesses equal in address, size, value and order, r0-r3, r12 and sp "
+                                          f"equal" + ("" if scope else f", the {DEPTH:#x} bytes below the entry sp equal"))]
 
 
 def case_ticks_where_korg_ticks(base, payload, flash):
@@ -188,20 +207,23 @@ def case_ticks_where_korg_ticks(base, payload, flash):
         cpu.put(KEYS + 0x18, keys)
         cpu.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_a, c=cpu: setattr(c, "native", c.native + 1),
                         begin=symbols["ds_native"], end=symbols["ds_native"])
-    ticks = 0
+    ticks = sent = 0
     for i, count, address, stride, words, odds, seed in calls(0x71C):
         want = korg.send(spec.SITE, count, address, stride, words, *streams(seed, odds), pushed=True)
         got = fast.send(spec.SITE, count, address, stride, words, *streams(seed, odds), pushed=True)
+        if fast.stack != korg.stack:
+            return [entry("ticks_where_korg_ticks", False, f"call {i} ({count} halfwords): {stack_diff(korg.stack, fast.stack)}")]
         if fast.ops != korg.ops or got != want:
             first = next((k for k, (a, b) in enumerate(zip(fast.ops, korg.ops)) if a != b), min(len(fast.ops), len(korg.ops)))
             return [entry("ticks_where_korg_ticks", False,
                           f"call {i} ({count} halfwords): access {first} differs, Korg {korg.ops[first:first + 3]}, "
                           f"ds_send {fast.ops[first:first + 3]}")]
         ticks += sum(op == ("tick",) for op in korg.ops)
-    ok = fast.native == 0 and korg.native == CALLS and ticks > 0
+        sent += count > 0
+    ok = fast.native == 0 and korg.native == sent and ticks > 0
     return [entry("ticks_where_korg_ticks", ok,
-                  f"{CALLS} calls, {ticks} ticks at the same points; Korg's body ran {korg.native} times with EXIT held, "
-                  f"{fast.native} times without")]
+                  f"{CALLS} calls, {ticks} ticks at the same points, the stack below them left alike; Korg's body ran "
+                  f"{korg.native} of {sent} times with EXIT held, {fast.native} times without")]
 
 
 def case_runs_while_playing(base, payload, flash):
@@ -219,8 +241,9 @@ def case_runs_while_playing(base, payload, flash):
     m = dev.m
     dsp = DspModel.attach(m)
     m.insert_card(SDCard(MemoryMedium(card_image())))
-    seen = {"calls": 0, "fast": 0, "native": 0}
-    for name, at in (("calls", spec.SENDER), ("fast", symbols["ds_fast"]), ("native", symbols["ds_native"])):
+    seen = {"calls": 0, "fast": 0, "native": 0, "empty": 0}
+    for name, at in (("calls", spec.SENDER), ("fast", symbols["ds_fast"]), ("native", symbols["ds_native"]),
+                     ("empty", symbols["ds_korg"])):
         m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_a, k=name: seen.__setitem__(k, seen[k] + 1), begin=at, end=at)
     dev.run(3.0)
     m.send([4, 0, 0, 100, 1])
@@ -229,9 +252,10 @@ def case_runs_while_playing(base, payload, flash):
     dev.run(0.3)
     dev.press(PANEL_KEYS["play"], 1.5)
     dev.press(PANEL_KEYS["play"], 0.5)
-    ok = seen["calls"] > 1000 and seen["fast"] == seen["calls"] and not seen["native"] and not dsp.faults and not m.asserts
+    ok = seen["calls"] > 1000 and seen["fast"] + seen["empty"] == seen["calls"] and not seen["native"] and not dsp.faults and not m.asserts
     return [entry("runs_while_playing", ok,
-                  f"{seen['calls']} calls of Korg's sender, {seen['fast']} in ds_send, {seen['native']} handed over; "
+                  f"{seen['calls']} calls of Korg's sender, {seen['fast']} in ds_send, {seen['empty']} without halfwords, "
+                  f"{seen['native']} handed over; "
                   f"{dsp.messages} mailbox messages, faults {dsp.faults[:3]}, asserts {m.asserts[:2]}")]
 
 
