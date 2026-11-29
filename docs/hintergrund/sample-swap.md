@@ -182,6 +182,10 @@ Ein gescheitertes Ziel blieb nach einer neuen, bestätigten Patternwahl als alte
 
 Quelle: Messung 2026-10-29/sample-swap-wartepfade
 
+Eine Auswahl, die das Sequenzende abgelehnt hat, wartet in `REQ` und gewinnt gegen die Chain: `ss_gate_chain` hält den Chain-Schritt, solange `REQ` ein anderes Pattern nennt. So verhält sich auch die Firmware ohne Swap (gemessen im Emulator, Modus 0: das laufende Pattern 1 kam vor dem Chain-Ziel 2). Ohne den Halt startete die Chain ihr Ziel und überschrieb die Auswahl.
+
+Quelle: Messung (Emulator), Fall `swap:a_pending_selection_wins_over_the_chain`
+
 ## Start: EXIT, Journal, Kartenfehler
 
 EXIT beim Einschalten muss vor der Journal-Wiederherstellung entschieden werden. Gehaltenes EXIT führt zum nativen Öffnen und bleibt bis zur Rückgabe in Modus 0, auch wenn die Taste beim Öffnen der Sammlung losgelassen wird. Eine frühe EXIT-Prüfung ohne festgehaltene Entscheidung erreichte Modus 1, übersprang die Wiederherstellung und ließ das beschädigte Journal liegen (ARM-Fall und native Probe reproduzieren das). Der Lader schließt weiter einen offenen Swap-Leser und beachtet einen gespeicherten DSP-Fehler. Gemessen im Emulator. Der Test braucht eine Sammlung über dem verkleinerten Swap-Schwellwert, eine kleine Datei zeigt den Fehler nicht.
@@ -198,11 +202,17 @@ Der native Namensvergleich liest das gemessene Namensfeld, nicht die festen Kopf
 
 Quelle: Messung 2026-10-29/sample-swap-exit-parts
 
+Nach einem Kartenlesefehler bleibt das Merkmal "unsicher" im Dateibesitz (`FILE_OWNER + 8`) bis zum nächsten Abschluss stehen. `ready` sperrt deshalb nur, solange zugleich ein Besitz gehalten wird. Patterns, deren Samples geladen sind, bleiben danach wechselbar (gemessen im Emulator, Fall `swap:a_card_error_still_lets_loaded_patterns_switch`, vorher wurde jeder Wechsel verweigert).
+
+Karte gezogen und wieder gesteckt: FatFs' `f_close` auf ein Handle von vor dem Ziehen liefert für immer 9 (`FR_INVALID_OBJECT`). `close_reader` nimmt 9 als geschlossen. Vorher scheiterten danach Speichern, Import und Löschen mit Fehler 4 bis zum Neustart (gemessen im Emulator, Fall `swap:a_card_put_back_still_saves`).
+
+`parse` verlangt, dass der Deskriptor des Datensatzes den angefragten Slot nennt. Zeigt der Index von 501 auf den Datensatz von 503, wird 501 als gescheitert markiert und nicht geladen (gemessen im Emulator, Fall `swap:a_record_of_another_slot_is_not_loaded`).
+
 ## Part-Auswahl und OSC-Drehgeber
 
 Der OSC-Drehgeber überspringt ungeladene indizierte Slots (gemessen im Emulator, sechs indizierte Slots 500 bis 505, kleines Budget, nur 500 geladen): Der Iterator `0xC0040D50` sucht ab `r0` einschließlich in Richtung `r1` (plus oder minus eins) mit Umlauf über die logischen Nummern 0 bis 998. Der Aufruf bei `0xC0040DB4` übergibt den nativen Importschlüssel an `0xC004E3CC`. Die Funktion löst die Zuordnungstabellen auf und liest bei `0xC004E3E0` das Geladen-Flag `META + 11`. Null führt über `0xC0040DBC` zum nächsten Kandidaten. Im normalen OSC-Pfad folgt kein Kategoriefilter, die getrennte Kategorie-Navigation ist nicht geprüft. Der Namenscache zeigt beim übersprungenen Slot weiter `Sample502` statt des Dateinamens.
 
-Der Haken `ss_choice` umschließt nur diesen Auswahlaufruf und behält das ursprüngliche Ergebnis. Nur bei bisheriger Rückgabe null darf im Swap-Modus 1 ein logischer Nutzerslot 500 bis 998 mit vorhandenem Indexeintrag gewählt werden. Andere Modi, Werkssamples, leere und ungültige Slots behalten den nativen Weg. Der Haken liest nur den Index. Die Part-Sperre verweigert die Übernahme, bis die PCM vollständig übertragen und veröffentlicht ist. Der Dauerfall (fünf Einträge, Lücke bei 502, kleines Budget) wählt 500, 501, 503 und zurück 501.
+Der Haken `ss_choice` umschließt nur diesen Auswahlaufruf und behält das ursprüngliche Ergebnis. Nur bei bisheriger Rückgabe null darf im Swap-Modus 1 ein logischer Nutzerslot 500 bis 998 mit vorhandenem Indexeintrag gewählt werden, der nicht als gescheitert markiert ist (`FAILED`, gemessen im Emulator: Slots 500, 501, 503, 504, 501 gescheitert: OSC +1 von 500 landet auf 503, Fall `swap:osc_skips_a_failed_slot`). Andere Modi, Werkssamples, leere und ungültige Slots behalten den nativen Weg. Der Haken liest nur den Index. Die Part-Sperre verweigert die Übernahme, bis die PCM vollständig übertragen und veröffentlicht ist. Der Dauerfall (fünf Einträge, Lücke bei 502, kleines Budget) wählt 500, 501, 503 und zurück 501.
 
 Part-Auswahl wartet auf PCM (gemessen im Emulator): Verlangt ein Part, der Slot 500 spielt, den ungeladenen Slot 505, übernimmt der native Aktualisierer die neue Nummer vorzeitig und die Spielart bleibt nach dem Nachladen ungültig. Der Patch erzwingt diesen Ablauf: gewünschte Auswahl 505 setzen, Aktualisierer aufrufen, tatsächliche Auswahl 500 während des Ladens behalten, PCM übertragen und Tabellen eintragen, genau die wartenden Parts nachziehen, tatsächliche Auswahl 505 mit gültiger Spielart prüfen. Die Haken bei `0xC0099FFC` und `0xC0099D88` sichern den äußeren Aktualisierer und direkte Aufrufe der Bindung. Leere, nicht indizierte und Werks-Auswahlen behalten ihr natives Verhalten. Ein gesperrter DSP-Transport veröffentlicht keine neue Part-Bindung.
 
