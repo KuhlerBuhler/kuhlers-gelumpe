@@ -66,8 +66,9 @@ workstations, mainly the M3 Parameter Guide; nothing is reproduced from them.
 whichever firmware you point the tools at. Bring your own image, patched with
 Hacktribe. The ESX-1 firmware files (`*.BFS`, `*.BSS`, `*.BDS`) and its user data (`*.BUS`) are gitignored
 as well; the ESX-1 tools read your own copies and keep nothing of them, unless
-you ask the emulator to keep its NAND (`--nand`): that image holds the firmware
-and is gitignored too (`*.nand`). `data/korg-fingerprints.bin` holds nothing of Korg's files either,
+you ask the emulator to keep its NAND (`--nand`) or make a card image with
+your files (`fat12.py`): those images hold the firmware and are gitignored too
+(`*.nand`). `data/korg-fingerprints.bin` holds nothing of Korg's files either,
 only truncated SHA-256 hashes of 64-byte windows of the Electribe 2 files and of
 the three ESX-1 system files, with which `tools/korg-guard.mjs` refuses slices
 of them.

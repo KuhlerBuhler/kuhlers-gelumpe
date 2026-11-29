@@ -8,6 +8,7 @@ import os
 import random
 import unittest
 
+import fat12
 import firmware
 import machine
 import sh3
@@ -127,6 +128,22 @@ class Boot(unittest.TestCase):
         self.assertNotIn("Recovery", {line for _, line, _ in again.screens})
         self.assertEqual(again.lcd.lines()[1], "A.01  ")
         self.assertEqual(again.internal.log, [], "a normal start writes nothing")
+
+    def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
+        """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program
+        into the internal NAND exactly where and how Machine.internal_image puts them."""
+        fw = fw_or_skip(self)
+        card = fat12.Card.new(0x75)
+        card.add(fw.bss.path.name, fw.bss.header + fw.bss.payload)
+        card.add(fw.bds.path.name, fw.bds.header + fw.bds.payload)
+        model = machine.Machine.internal_image(fw)
+        for name, sectors in (("ND VerUp", (fw.OS_SECTOR, 0x1000)), ("DSPVerUp", (fw.DSP_SECTOR, 0x780))):
+            way = next(w for w in startmodes.WAYS if w[0] == name)
+            internal = ssfdc.Image(model.device).format()            # nothing in the NAND but what the update writes
+            m = machine.Machine(fw, internal=internal, card=ssfdc.Image.load(bytes(card.image.raw)), keys=set(way[1]))
+            machine.run_keys(m, 6.0, [(startmodes.HOLD_S, set())])
+            self.assertIn("Complete|UpDate", startmodes.settled(m.screens, m.time()), name)
+            self.assertEqual(m.internal.image.read(*sectors), model.read(*sectors), name)
 
     def test_where_a_run_is_split_changes_nothing(self):
         """Every interrupt comes at its exact cycle: one run and four runs end in the same state."""

@@ -4,6 +4,8 @@
     python machine.py --fw-dir /path/to/firmware --seconds 3
     python machine.py --nand ~/esx.nand --seconds 6 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
                                         (All Init: WRITE + SOLO at power on, then confirm; the image is kept)
+    python fat12.py new card.nand ESX0102N.BSS && python machine.py --card card.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
+                                        (ND VerUp: the OS from the card into the internal NAND)
 
 What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
 
@@ -11,7 +13,7 @@ What the board connects, as the firmware drives it (derived from the bootloader,
                  content, the file header at 0x7BFE0 (0x0C008318), then 16 KiB not from the file (erased)
     SDRAM        32 MiB at 0x0C000000
     NAND         data port 0xB4000000; port E: CE# of the internal NAND on PE1, of the card on PE3,
-                 CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card)
+                 CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card), PF0 low = a card in the slot
     display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
     keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
     straps       PH4 low (ESX-1, not EMX-1), PG6 high, key row 6 column 0 closed
@@ -120,6 +122,8 @@ class Machine:
             return 0xBF                               # PD6 low: the DSP host port is ready
         if port == "SC":
             return 0xF0 | (self.lcd.bus & 0x0F)
+        if port == "F":
+            return 0xFE if self.card else 0xFF        # PF0 low: a card in the slot (0x0C00608C); R/B# high
         return 0xFF
 
     def retime(self):
@@ -251,6 +255,17 @@ class Machine:
                 "dsp_words": self.dsp_words, "nand_writes": len(self.internal.log), "midi_out": bytes(self.chip.tx).hex()}
 
 
+def load_image(path):
+    with open(path, "rb") as f:
+        return ssfdc.Image.load(f.read())
+
+
+def save_image(path, image):
+    with open(path + ".tmp", "wb") as f:
+        f.write(image.raw)
+    os.replace(path + ".tmp", path)
+
+
 def parse_keys(spec):
     """'T=R,C+R,C' -> (T, {(R, C), ...}): from T seconds on exactly these keys are held. 'T=' releases all."""
     when, _, keys = spec.partition("=")
@@ -281,20 +296,20 @@ def main(argv=None):
     ap.add_argument("--seconds", type=float, default=3.0, help="device time to run")
     ap.add_argument("--nand", help="raw image of the internal NAND: read if the file exists, else made from the "
                                    "firmware, and written back after the run. It holds the firmware: keep it out of the repo")
+    ap.add_argument("--card", help="raw image of a SmartMedia card in the slot (fat12.py makes one), written back "
+                                   "after the run")
     ap.add_argument("--keys", action="append", default=[], metavar="T=ROW,COL[+ROW,COL]",
                     help="from T seconds on hold these keys (scan row, column 0-5); 'T=' releases them. Repeatable")
     args = ap.parse_args(argv)
     schedule = [parse_keys(s) for s in args.keys]
-    internal = None
-    if args.nand and os.path.exists(args.nand):
-        with open(args.nand, "rb") as f:
-            internal = ssfdc.Image.load(f.read())
-    m = Machine(firmware.Firmware.find(args.fw_dir), internal=internal)
+    internal = load_image(args.nand) if args.nand and os.path.exists(args.nand) else None
+    card = load_image(args.card) if args.card else None
+    m = Machine(firmware.Firmware.find(args.fw_dir), internal=internal, card=card)
     stop = run_keys(m, args.seconds, schedule)
     if args.nand:
-        with open(args.nand + ".tmp", "wb") as f:
-            f.write(m.internal.image.raw)
-        os.replace(args.nand + ".tmp", args.nand)
+        save_image(args.nand, m.internal.image)
+    if args.card:
+        save_image(args.card, m.card.image)
     r = m.report()
     for t, a, b in r["screens"]:
         print(f"{t:9.4f} s  |{a:<8}|{b:<6}|")

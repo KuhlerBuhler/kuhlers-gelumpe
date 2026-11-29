@@ -7,8 +7,10 @@ für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
 0,29 s Gerätezeit das KORG-Logo, lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
 A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 3,04 s); nach "All Init"
-startet das OS ohne sie und zeigt das Hauptbild nach 0,75 s. Das NAND lässt sich als Datei behalten. Regler, LEDs,
-Karte, MIDI und Klang fehlen noch, Tasten gibt es nur nach Zeitplan (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
+startet das OS ohne sie und zeigt das Hauptbild nach 0,75 s. Das NAND lässt sich als Datei behalten. Eine
+SmartMedia-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
+DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Regler, LEDs, MIDI und Klang fehlen noch,
+Tasten gibt es nur nach Zeitplan (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
 steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
 ## Aufbau
@@ -17,7 +19,7 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), Karten-Abbilder mit FAT12 (`fat12.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege |
 | `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 
@@ -92,6 +94,7 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | Tasten | Matrix auf PJ7-PJ4 und Port G, gedrückt liest 0; der feste Kontakt in Zeile 6, Spalte 0 ist geschlossen |
 | Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
 | internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert). Den Nutzerbereich ab Sektor `0x3000` schreibt das OS selbst |
+| Karte | ein zweiter SmartMedia-Chip an CE# PE3 und R/B# PF2; steckt eine Karte, liest PF0 0 |
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
 | DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
@@ -133,6 +136,24 @@ python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
 WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wählen "All Init", die Taste in Zeile
 9, Spalte 2 bestätigt das "Sure?". Welche Taste der Front das ist, ist **offen**.
 
+### Die Karte
+
+`--card DATEI` steckt ein Karten-Abbild in den Schacht und schreibt es nach dem Lauf zurück. `fat12.py` macht
+eines aus eigenen Dateien (16, 32 oder 64 MiB) und listet, was darauf liegt:
+
+```sh
+python tools/esx/emu/fat12.py new ~/karte.nand --size 32 /pfad/zur/firmware/ESX0102N.BSS
+python tools/esx/emu/fat12.py list ~/karte.nand
+python tools/esx/emu/machine.py --card ~/karte.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
+```
+
+Der letzte Lauf ist "ND VerUp" (PATTERN + StepEdit): Der Bootloader lädt das OS von der Karte ins interne NAND
+und meldet "Complete UpDate". Das Abbild hat das Format der SmartMedia-Karte: eine Partitionstabelle, eine
+FAT12-Partition, der Datenbereich auf einer Blockgrenze, 32 Sektoren je Cluster, nur der Hauptordner. Ob Korgs
+eigene Formatierung genauso aussieht, ist **offen**; der Bootloader liest dieses Format. **Ein Karten-Abbild
+enthält, was man darauflegt**, mit Korgs Dateien also die Firmware: Es fällt unter dieselben Regeln wie das NAND
+(`*.nand`, [Korg-Datenschutz](../tools/korg-guard.mjs)).
+
 ### Alle Startwege
 
 `startmodes.py` startet die eigene Firmware auf jedem Weg, den der Bootloader kennt: normal, jeder Startmodus über
@@ -147,7 +168,7 @@ python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
 python tools/esx/emu/startmodes.py --nand ~/esx.nand --only "normal,USERVer.,PCM Ver."
 ```
 
-`--nand` liest ein eigenes NAND-Abbild und schreibt es nicht zurück. Die Tasten der Wege und was das Display
+`--nand` und `--card` lesen eigene Abbilder und schreiben sie nicht zurück. Die Tasten der Wege und was das Display
 im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#tasten-und-startmodi).
 
 ## Tests
@@ -163,7 +184,9 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
 Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
-gewöhnlichen Start danach und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft gut zwei Minuten.
+gewöhnlichen Start danach, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
+schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
+drei Minuten.
 
 Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -182,10 +205,13 @@ fehlender Compiler ein Fehler.
   (Werkspatterns oder leere Patterns) und woher, ist nicht untersucht; Zeile 1 des Hauptbilds bleibt danach leer.
 - **Kein Lauftext.** Einen Lauftext beim Start zeigt das OS im Emulator nicht, und im OS steht kein Text dafür.
   Ob es ihn auf dem Gerät gibt, ist **offen**.
-- **Nicht nachgebildet:** die SmartMedia-Karte, der DSP (nur der Briefkasten), DMA-Übertragungen, LEDs, Regler
-  und Drehschalter, MIDI-Eingang, Ausschalten. Tasten gibt es nur als Zeitplan (`--keys`,
-  `Machine.keys`). Flash-Schreiben des Bootloaders wird ignoriert. Hinter den 32 MiB SDRAM liest sich der Bus als
-  0; ob das SDRAM dort gespiegelt erscheint, ist **offen**.
+- **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
+  ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
+- **Nicht nachgebildet:** der DSP (nur der Briefkasten), DMA-Übertragungen, LEDs, Regler und Drehschalter,
+  MIDI-Eingang, Ausschalten, der Schreibschutz der Karte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
+  das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten gibt es nur als Zeitplan (`--keys`, `Machine.keys`), die Karte steckt vom
+  Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
+  **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
 - **Keine Takte.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt. Wartezyklen
