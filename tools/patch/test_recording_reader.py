@@ -9,8 +9,54 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.patch.test_recording_writer import UNICORN
 if UNICORN:
-    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+    from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ
     from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
+
+
+class HostPort:
+    """The DSP host port and its GPIO 6.1 handshake, driven as Korg's 0xC001488C does: seven control words
+    [0xA9, address low, address high, count, 2, 0, 0], then the count of data halfwords. Every transfer is one DSP command
+    and has to run under the firmware's DSP lock."""
+    STATUS = 0x85                      # the emulator's idle status: port ready (0x80) and transfer started (1)
+
+    def __init__(self, owner):
+        self.owner, self.control, self.transfer, self.handshake, self.transfers = owner, [], None, 0, []
+        gpio = owner.s('RR_GPIO_IN')
+        owner.uc.mmio_map(owner.s('RR_HOST'), 0x1000, self.read, None, self.write, None)
+        if not any(begin <= gpio <= end for begin, end, _ in owner.uc.mem_regions()):
+            owner.uc.mem_map(gpio & ~0xFFF, 0x1000)     # the card input shares the page (test_recording_writer)
+        owner.uc.hook_add(UC_HOOK_MEM_READ, self.gpio, begin=gpio, end=gpio + 3)
+
+    def gpio(self, uc, access, address, size, value, data):
+        self.handshake ^= 2                             # the emulator's GPIO 6.1 flips on every read (machine.py)
+        uc.mem_write(address, struct.pack('<I', self.handshake))
+
+    def read(self, uc, offset, size, data):
+        assert size == 2 and offset in (0, 2)
+        if offset == 2:
+            return self.STATUS
+        assert self.owner.lock_depth == 1
+        transfer = self.transfer
+        assert transfer and transfer[2] > 0, 'a data read without a transfer'
+        value = struct.unpack('<H', self.owner.get(transfer[1], 2))[0]
+        transfer[1] += 2
+        transfer[2] -= 1
+        if not transfer[2] and self.owner.after_read:
+            self.owner.after_read(transfer[0])
+        return value
+
+    def write(self, uc, offset, size, value, data):
+        assert (offset, size) == (2, 2) and self.owner.lock_depth == 1
+        assert not self.transfer or not self.transfer[2], 'a new command before the last transfer was read'
+        self.control.append(value & 0xFFFF)
+        if len(self.control) == 7:
+            command, low, high, count, width, a, b = self.control
+            self.control = []
+            assert (command, width, a, b) == (0xA9, 2, 0, 0) and count and not count % 16
+            address = high << 16 | low
+            self.transfer = [address, address, count]
+            self.transfers.append((address, count))
+            self.owner.events.append(('READ', address, count * 2))
 
 
 class Reader:
@@ -23,7 +69,7 @@ class Reader:
         for address, size in [(0x100000, 0x10000), (0x200000, 0x10000), (self.ring, 0x20000), (self.stack, 0x10000), (self.stop, 0x1000)]:
             self.uc.mem_map(address, size)
         self.uc.mem_write(self.code.origin, self.code.bytes)
-        targets = {self.s('RR_FW_' + name): name for name in ('READ', 'WRITE_RAW', 'GET', 'LOCK', 'UNLOCK', 'BEGIN', 'END')}
+        targets = {self.s('RR_FW_' + name): name for name in ('WRITE_RAW', 'GET', 'LOCK', 'UNLOCK', 'BEGIN', 'END')}
         for page in {a & ~4095 for a in targets} | {self.s('RR_TICKS') & ~4095}:
             if not 0x100000 <= page < 0x110000:
                 self.uc.mem_map(page, 4096)
@@ -38,6 +84,7 @@ class Reader:
         for address in targets:
             self.uc.mem_write(address, struct.pack('<I', 0xE12FFF1E))
             self.uc.hook_add(UC_HOOK_CODE, self.firmware, begin=address, end=address)
+        self.port = HostPort(self)
 
     def s(self, name):
         return self.symbols[name]
@@ -66,7 +113,7 @@ class Reader:
             self.uc.mem_write(address, struct.pack('<I', value & 0xFFFFFFFF))
         return struct.unpack('<I', self.uc.mem_read(address, 4))[0]
 
-    def capture(self, words, elapsed=10):
+    def capture(self, words, elapsed=20):
         pointer = self.info(2)
         base, size = self.s('RR_DSP_RING'), self.s('RR_DSP_BYTES')
         for word in words:
@@ -93,13 +140,7 @@ class Reader:
         r = [uc.reg_read(UC_ARM_REG_R0 + n) for n in range(4)]
         name = self.targets[address]
         assert uc.reg_read(UC_ARM_REG_SP) % 8 == 0
-        if name == 'READ':
-            self.events.append((name, r[0], r[2] * 2))
-            assert r[3] == 2
-            uc.mem_write(r[1], self.get(r[0], r[2] * 2))
-            if self.after_read:
-                self.after_read(r[0])
-        elif name == 'LOCK':
+        if name == 'LOCK':
             assert r[0] == 1 and self.lock_depth == 0
             self.lock_depth += 1
         elif name == 'UNLOCK':
@@ -161,6 +202,46 @@ class RecordingReaderTests(unittest.TestCase):
         self.assertEqual(bytes(m.uc.mem_read(m.ring + 65536, 4)), b'edge')
         self.assertEqual(m.call('finish'), 0)
         self.assertEqual(m.field('RR_PRODUCED'), 65534 + len(words) * 2)
+
+    def test_a_block_is_one_host_transfer_and_a_poll_soon_after_sends_none(self):
+        for build in ('hacktribe', 'synth'):
+            with self.subTest(build=build):
+                m = Reader(build)
+                self.assertEqual(m.call('begin', m.ring, 65536), 0)
+                info = (m.s('RR_DSP_STATE'), (m.s('RR_INFO_HALFWORDS') + 15) & ~15)
+                m.port.transfers.clear()
+                m.capture([0x12345678] * 960, elapsed=m.s('RR_MIN_TICKS'))
+                self.assertEqual(m.call('poll'), 0)
+                block = (960 * 4 - m.s('RR_GUARD')) // 2
+                self.assertEqual(m.port.transfers, [info, (m.s('RR_DSP_RING'), block), info])
+                produced = m.field('RR_PRODUCED')
+                m.port.transfers.clear()
+                m.capture([0x12345678] * 240, elapsed=m.s('RR_MIN_TICKS') - 1)
+                self.assertEqual(m.call('poll'), 0)
+                self.assertEqual((m.port.transfers, m.field('RR_PRODUCED')), ([], produced))
+                m.tick(m.tick() + 1)
+                self.assertEqual(m.call('poll'), 0)
+                self.assertEqual(len(m.port.transfers), 3)
+                self.assertGreater(m.field('RR_PRODUCED'), produced)
+
+    def test_a_block_ending_inside_a_group_drops_the_padding(self):
+        for build in ('hacktribe', 'synth'):
+            with self.subTest(build=build):
+                m = Reader(build)
+                self.assertEqual(m.call('begin', m.ring, 65536), 0)
+                m.uc.mem_write(m.ring, b'\xa5' * 8192)
+                m.port.transfers.clear()
+                words = [(i * 104729) & 0xFFFFFFFF for i in range(1001)]
+                m.capture(words)
+                self.assertEqual(m.call('poll'), 0)
+                frames = (1001 * 4 - m.s('RR_GUARD')) // 4
+                if build == 'synth':
+                    expected = b''.join(struct.pack('<H', word >> 16) for word in words[:frames])
+                else:
+                    expected = pcm(words[:frames])
+                self.assertEqual(m.port.transfers[1], (m.s('RR_DSP_RING'), (frames * 2 + 15) & ~15))
+                self.assertEqual(m.field('RR_PRODUCED'), len(expected))
+                self.assertEqual(bytes(m.uc.mem_read(m.ring, len(expected) + 32)), expected + b'\xa5' * 32)
 
     def test_synth_last_free_halfword_never_overwrites_unconsumed_pcm(self):
         m = Reader('synth')
@@ -280,6 +361,7 @@ class RecordingReaderTests(unittest.TestCase):
         m = Reader()
         self.assertEqual(m.call('begin', m.ring, 65536), 0)
         m.info(3, 0xFF90197C)
+        m.tick(m.tick() + m.s('RR_MIN_TICKS'))
         self.assertEqual(m.call('poll'), m.s('RR_LOST'))
         self.assertEqual(m.call('finish'), m.s('RR_LOST'))
         self.assertNotIn(('END',), m.events)
@@ -315,7 +397,7 @@ class RecordingReaderTests(unittest.TestCase):
     def test_transfer_completion_cannot_reset_the_age_of_the_snapshot(self):
         m = Reader()
         self.assertEqual(m.call('begin', m.ring, 65536), 0)
-        m.capture([0x12345678] * 480, elapsed=10)
+        m.capture([0x12345678] * 960, elapsed=20)
         stalled = False
         def stall(address):
             nonlocal stalled
@@ -409,6 +491,7 @@ class RecordingReaderTests(unittest.TestCase):
         m = Reader()
         self.assertEqual(m.call('begin', m.ring, 65536), 0)
         m.info(2, m.s('RR_DSP_RING') + 3)
+        m.tick(m.tick() + m.s('RR_MIN_TICKS'))
         self.assertEqual(m.call('poll'), m.s('RR_LOST'))
         m = Reader()
         self.assertEqual(m.call('begin', m.ring, 65536), 0)
