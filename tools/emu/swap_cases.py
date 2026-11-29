@@ -287,8 +287,10 @@ def small(slots, frames=FRAMES):
 def case_start(payload, flash):
     out = []
     plain = Box(payload, flash, small(range(500, 504)), [500])
-    out.append(entry("off_for_a_file_the_dsp_holds", plain.state("MODE") == 0 and plain.residents() == [500, 501, 502, 503]
-                     and not plain.m.asserts, f"Modus {plain.state('MODE')}, im DSP {plain.residents()}: die Firmware lädt wie immer"))
+    fits = plain.u32(spec.AUX + spec.AUX_WORDS["A_FITS"])
+    out.append(entry("on_and_whole_for_a_file_the_dsp_holds",
+                     plain.state("MODE") == 1 and fits == 1 and plain.residents() == [500, 501, 502, 503] and not plain.m.asserts,
+                     f"Modus {plain.state('MODE')}, passt {fits}, im DSP {plain.residents()}: alles geladen wie von der Firmware"))
     cap = 0x40000
     box = Box(payload, flash, small(range(500, 510)), [500, 501], cap=cap)
     out.append(entry("start_reads_the_header_and_the_first_pattern",
@@ -671,7 +673,8 @@ def case_checksum(payload, flash):
 def case_equal(payload, flash):
     """A sample the swap loads gets the same tables and the same PCM as the firmware's own loader gives it."""
     samples = {500: ("e500", 9000), 501: ("e501", 7001, 48000, "pcm24"), 502: ("e502", 5000, 44100, "stereo16"), 503: ("e503", 3333)}
-    plain = Box(payload, flash, samples, [500], record_dsp=True)
+    plain = Box(payload, flash, samples, [500], record_dsp=True, held=0x2000)
+    plain.until(lambda: len(plain.residents()) == 4, 15.0, 0.5)
     box = Box(payload, flash, samples, [500], cap=0x10000, record_dsp=True)
     box.set_parts(box.u32(PATPTR) + 4, [500, 501, 502, 503])
     loaded = box.until(lambda: all(box.resident(s) for s in (501, 502, 503)), 8.0)

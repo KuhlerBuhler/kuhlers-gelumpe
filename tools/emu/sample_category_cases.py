@@ -5,10 +5,10 @@ SAMPLE EDIT (screen 38) gets the page CATEGORY behind RENAME and the page ONE SH
 (level 9) that show themselves as pages 3 and 11 of 12. Checked: the counter of every page (1/12 to 12/12), also right after
 coming back from CATEGORY; EDIT left and right between RENAME, CATEGORY and START POINT, and LOOP START for a sliced mono sample,
 which the firmware steps to from RENAME; ONE SHOT between PLAY LEVEL and DELETE SAMPLE, its dial sets LOOP START to END POINT
-(ON) or to START POINT (OFF) through the firmware's own LOOP START, a one-shot note leaves the gate open, EXPORT ALL SAMPLE
-writes it; the dial sets
-the category byte of the sample's name entry, stops at 0 and 17 and shows the firmware's own texts; EXPORT ALL SAMPLE writes the
-category into e2sSample.all; a factory slot with a sample from the card has the page as well; without any sample the page shows
+(ON) or to START POINT (OFF) through the firmware's own LOOP START, a one-shot note leaves the gate open, WRITE saves
+it; the dial sets
+the category byte of the sample's name entry, stops at 0 and 17 and shows the firmware's own texts; after EXIT the swap saves the
+category into e2sSample.all, also again after a card pulled during the save; a factory slot with a sample from the card has the page as well; without any sample the page shows
 "---" and the dial changes nothing; EXIT goes back to the entry screen (37); with EXIT held at power-on SAMPLE EDIT is Korg's 10
 pages. A stereo sample also gets TURN MONO behind PLAY LEVEL (14 of 15): after "Are You Sure ?" it is mixed in the DSP's
 memory to (L + R) / 2 with the points on the same frame (case_turn_mono, with the DSP model). REVERSE sits behind ONE SHOT: it
@@ -63,6 +63,8 @@ META, FREE = 0xC036AD88, 0xC00F9C80   # its metadata (0x45C a physical index: +0
 SAMPLE_INDEX, START_SET, END_SET, LOOP_SET, ONE_SHOT_GET = 0xC004E4EC, 0xC004E63C, 0xC004E710, 0xC004E7E8, 0xC004EA38
 NOTE_ON = 0xC0099BCC              # the voice start behind DECLICK's hook: r7 the physical index, r6 start, r3 loop and r2 end from it
 DECLICK_AT, DECLICK_WIN = 53, 128 # esli: the byte DECLICK keeps in bit 0 (play table +15); the search window, frames either side
+SAVE_REQUESTS = 0xC2767E20       # the sample swap's save requests, a bit a slot (sample_swap.SAVE_REQUESTS)
+SWAP_MODE = 0xC0188800           # the sample swap's MODE word: 1 on, 2 failed (sample_swap.STATE)
 
 
 def has_hooks(payload):
@@ -179,23 +181,24 @@ class Edit:
         self.dev.run(0.5)
         return [g[3] for g in dsp.gates[first:]]
 
-    def export(self):
-        """EXIT, then EXPORT ALL SAMPLE in DATA UTILITY: e2sSample.all as it is on the card after it."""
-        dev = self.dev
-        dev.press("exit", 0.5)
-        dev.call(SWITCH_SCREEN, 14, 0)
-        dev.run(0.4)
-        mc.press(dev, "menu")
-        for _ in range(10):
-            mc.press(dev, "edit_next")
-        mc.press(dev, "menu", wait=1.0)
-        mc.press(dev, "menu", wait=1.0)
-        dev.run(30)
-        volume = fat32.Volume(bytes(dev.m.mmc.card.medium.data))
+    def card_file(self):
+        volume = fat32.Volume(bytes(self.dev.m.mmc.card.medium.data))
         try:
             return volume.read(f"/KORG/{hc.folder(self.payload)}/e2sSample.all")
         finally:
             volume.close()
+
+    def saved(self, seconds=12.0):
+        """EXIT, then e2sSample.all as the sample swap's auto-save leaves it on the card once no save request is open."""
+        dev = self.dev
+        if self.screen() != ENTRY:
+            dev.press("exit", 0.5)
+        for _ in range(int(seconds / 0.5)):
+            if not any(dev.read(SAVE_REQUESTS, 128)):
+                break
+            dev.run(0.5)
+        dev.run(0.5)
+        return self.card_file()
 
 
 def case_page(payload, flash):
@@ -241,20 +244,62 @@ def case_wheel(payload, flash):
     return [entry("dial_sets_category", ok and kept == 2 and not e.asserts(), dict(start=start, seen=seen, kept=kept))]
 
 
-def case_export(payload, flash):
-    """EXPORT ALL SAMPLE writes the category the dial set into the sample's record."""
+def category_in(data, slot=USER):
+    at = struct.unpack_from("<I", data, 16 + slot * 4)[0] if data and len(data) >= 16 + 1000 * 4 else 0
+    return struct.unpack_from("<H", data, data.index(b"esli", at) + 8 + 18)[0] if at else None
+
+
+def case_saved(payload, flash):
+    """The category the dial set is written into e2sSample.all after EXIT, without WRITE, and the next start has it. A card
+    pulled while that save writes leaves the request open; put back, the next try writes it."""
     e = Edit(payload, flash)
     e.key("edit_next")
     e.key("edit_next")
     e.turn(5)
     set_to = e.category()[0]
-    data = e.export()
-    at = struct.unpack_from("<I", data, 16 + USER * 4)[0] if data else 0
-    written = None
-    if at:
-        esli = data.index(b"esli", at) + 8
-        written = struct.unpack_from("<H", data, esli + 18)[0]
-    return [entry("export_writes_category", set_to == 7 and written == 7 and not e.asserts(), dict(set_to=set_to, written=written))]
+    data = e.saved()
+    written = category_in(data)
+    again = Edit(payload, flash, data=data)
+    started = again.category(USER)[0]
+    ok_saved = set_to == 7 and written == 7 and started == 7
+
+    c = Edit(payload, flash)
+    c.key("edit_next")
+    c.key("edit_next")
+    c.turn(5)
+    image = c.dev.m.mmc.card
+    medium = image.medium
+    writes = []
+    plain_write = medium.write
+
+    def write(lba, block):
+        writes.append(lba)
+        if len(writes) == 2:          # the save's first sector is on the card, the next one is not
+            c.dev.m.eject_card()
+            return None
+        return plain_write(lba, block)
+
+    medium.write = write
+    c.dev.press("exit", 0.5)
+    for _ in range(16):
+        if c.dev.m.mmc.card is None:
+            break
+        c.dev.run(0.5)
+    pulled = c.dev.m.mmc.card is None
+    medium.write = plain_write
+    c.dev.run(3.0)
+    pending = bool(any(c.dev.read(SAVE_REQUESTS, 128)))
+    mode = c.dev.u32(SWAP_MODE)
+    c.dev.m.insert_card(image)
+    c.dev.run(4.0)
+    after = c.saved()
+    retried = category_in(after)
+    back = Edit(payload, flash, data=after)
+    ok_pulled = pulled and pending and retried == 7 and back.category(USER)[0] == 7
+    return [entry("category_saved_after_exit_and_kept_at_start", ok_saved and not e.asserts() and not again.asserts(),
+                  dict(set_to=set_to, written=written, started=started)),
+            entry("category_save_retried_after_the_card_was_pulled", ok_pulled and not c.asserts() and not back.asserts(),
+                  dict(pulled=pulled, writes=len(writes), pending=pending, mode=mode, retried=retried, started=back.category(USER)[0]))]
 
 
 def case_sliced(payload, flash):
@@ -274,7 +319,7 @@ def case_sliced(payload, flash):
 def case_one_shot(payload, flash):
     """ONE SHOT between PLAY LEVEL and DELETE SAMPLE. ON sets LOOP START to END POINT, OFF to START POINT, both through the
     firmware's own LOOP START, which derives one-shot from loop start == end; the play table follows. As on the firmware's own
-    pages the dial is heard at once, WRITE keeps it and EXIT without WRITE gives the old points back; EXPORT ALL SAMPLE writes
+    pages the dial is heard at once, WRITE keeps it and EXIT without WRITE gives the old points back; the card file gets
     what WRITE kept. A one-shot note leaves the gate open; a looped one closes it, once SAMPLE EDIT is left (the firmware's own
     LOOP START does the same). An oscillator slot shows "---" and the dial changes nothing."""
     e = Edit(payload, flash, data=looped(hc.bank([USER]), USER))
@@ -296,7 +341,7 @@ def case_one_shot(payload, flash):
     nxt = e.key("edit_next")
     out = e.key("exit")
     after = e.points()
-    data = e.export()
+    data = e.saved()
     at = esli_of(data, USER) if data else 0
     written = struct.unpack_from("<II", data, at + LOOP_AT) + (data[at + ONE_SHOT_AT],) if at else None
     start, end = before[0][0], before[0][1]
@@ -363,7 +408,7 @@ def case_turn_mono(payload, flash):
     """TURN MONO, behind DECLICK for a stereo sample only. ENTER asks the firmware's "Are You Sure ?", EXIT takes it back,
     the second ENTER mixes the sample in the DSP's memory to (L+R)/2 rounded down (two blocks of the firmware's DSP read), the
     points stay on the same frame, the metadata says mono with half the bytes and the allocation pointer of the last sample
-    moves back. EXIT without WRITE keeps it (the snapshot is taken again), EXPORT ALL SAMPLE writes a mono file. While the
+    moves back. EXIT without WRITE keeps it (the snapshot is taken again) and the swap saves a mono file with the whole PCM. While the
     sequencer runs ENTER only says "stop PLAY". A mono sample has no TURN MONO (case_one_shot counts 14 pages)."""
     frames = 20000                # 80000 bytes: one full block of 0x10000 and a part one
     data, left, right = stereo_bank(frames)
@@ -398,7 +443,7 @@ def case_turn_mono(payload, flash):
     out = e.key("exit")
     kept = (struct.unpack("<II", e.dev.read(meta, 8)) + (e.dev.read(meta + 9, 1)[0],), e.points())
     gate = e.gate()
-    written = e.export()
+    written = e.saved()
     at = esli_of(written, USER) if written else 0
     riff = struct.unpack_from("<I", written, 16 + USER * 4)[0] if written else 0
     channels = struct.unpack_from("<H", written, written.index(b"fmt ", riff) + 10)[0] if written else None
@@ -412,9 +457,9 @@ def case_turn_mono(payload, flash):
               and after[1] == base + size // 2)
     ok_leave = (nxt[:2] == (PAGES_SCREEN, (14, 14)) and prev[:3] == (MENU, (13, 14), ("DECLICK", "OFF")) and out[0] == ENTRY
                 and kept == (meta_after, before[0]) and gate == [1, 0])
-    first, end, loop = before[0][:3]   # the export starts the file at START POINT, as the firmware's EXPORT ALL SAMPLE always does
-    ok_file = (channels == 1 and pcm == want[first:end + 1] and record is not None and record[1] == 2 * (end - first + 1)
-               and record[2] == 0 and record[0] == (0, 2 * (loop - first), 2 * (end - first)))
+    first, end, loop = before[0][:3]   # the save keeps the whole PCM; loop and end count from START POINT
+    ok_file = (channels == 1 and pcm == want and record is not None and record[1] == 2 * len(want)
+               and record[2] == 0 and record[0] == (2 * first, 2 * (loop - first), 2 * (end - first)))
     p = Edit(payload, flash, data=data, dsp=True)
     p.box.set_sample(USER)
     p.key("edit_prev")
@@ -430,8 +475,8 @@ def case_turn_mono(payload, flash):
             entry("turn_mono_mixes_in_the_dsp", ok_mix and not e.asserts(),
                   dict(done=done, meta=meta_after, size=size, differing=wrong, points=(before[0], after[0]), free=(free, after[1]))),
             entry("turn_mono_kept_without_write", ok_leave and not e.asserts(), dict(next=nxt, prev=prev, exit=out, kept=kept, gate=gate)),
-            entry("turn_mono_export_writes_mono", ok_file and not e.asserts(),
-                  dict(channels=channels, record=record, pcm_differing=sum(1 for a, b in zip(pcm, want[first:]) if a != b))),
+            entry("turn_mono_saved_mono", ok_file and not e.asserts(),
+                  dict(channels=channels, record=record, points=before[0][:3], frames=(len(pcm), len(want)), pcm_differing=sum(1 for a, b in zip(pcm, want) if a != b))),
             entry("turn_mono_refused_while_playing", ok_play and not p.asserts(), dict(play=play, stereo=still))]
 
 
@@ -489,7 +534,7 @@ def case_declick(payload, flash):
     """DECLICK, behind REVERSE (13 of 14). ON sets bit 0 of the play table's byte 15; a note then starts, loops and ends on
     the points of declick_reference, worked out from the sample's PCM in the DSP model: on a zero crossing for a mono sine,
     on the quietest frame for a stereo one whose channels never cross together. The stored points stay as they were, OFF
-    plays them again. WRITE keeps ON, EXPORT ALL SAMPLE writes it (esli byte 53); EXIT without WRITE takes it back. For a stereo
+    plays them again. WRITE keeps ON and saves it (esli byte 53); EXIT without WRITE takes it back. For a stereo
     sample TURN MONO sits between DECLICK and DELETE (13 and 14 of 15). An
     oscillator shows "---"."""
     frames, start, loop, end = 6000, 50, 1000, 5000
@@ -544,9 +589,9 @@ def case_declick(payload, flash):
                 entry(f"declick_{name}_write_keeps", ok_write and not e.asserts(), dict(write=write, exit=left, after=after))]
         if stereo:
             continue
-        written = e.export()
+        written = e.saved()
         at = esli_of(written, USER) if written else 0
-        out.append(entry("declick_export_writes_byte_53", at and written[at + DECLICK_AT] == 1 and not e.asserts(),
+        out.append(entry("declick_saved_byte_53", at and written[at + DECLICK_AT] == 1 and not e.asserts(),
                          dict(byte=written[at + DECLICK_AT] if at else None)))
         g = Edit(payload, flash, data=data, dsp=True)
         g.box.set_sample(USER)
@@ -578,8 +623,8 @@ def case_reverse(payload, flash):
     frame keeps L before R; more than two blocks of the firmware's DSP read, so block pairs swap and a rest turns in the middle)
     and sets bit 1 of the play table's byte 15; the points stay. OFF gives the PCM back bit for bit. With DECLICK on, the next
     note plays the points worked out on the reversed PCM. EXIT without WRITE keeps REVERSE (the snapshot's byte follows) and takes
-    the unwritten DECLICK back, EXPORT ALL
-    SAMPLE writes the reversed PCM and the bit (esli byte 53). An oscillator shows "---"."""
+    the unwritten DECLICK back; the swap then saves the
+    reversed PCM and the bit (esli byte 53). An oscillator shows "---"."""
     out = []
     for stereo, frames in ((False, 70001), (True, 40001)):
         fb = 4 if stereo else 2
@@ -641,12 +686,12 @@ def case_reverse(payload, flash):
                 entry(f"reverse_{name}_kept_without_write", ok_exit and not e.asserts(), dict(exit=left, after=after))]
         if stereo:
             continue
-        written = e.export()
+        written = e.saved()
         at = esli_of(written, USER) if written else 0
         riff = struct.unpack_from("<I", written, 16 + USER * 4)[0] if written else 0
         dat = written.index(b"data", riff) if written else 0
         pcm_file = list(struct.unpack_from(f"<{struct.unpack_from('<I', written, dat + 4)[0] // 2}h", written, dat + 8)) if written else []
-        out.append(entry("reverse_export_writes_pcm_and_bit", at and written[at + DECLICK_AT] == 2 and pcm_file == turned
+        out.append(entry("reverse_saved_pcm_and_bit", at and written[at + DECLICK_AT] == 2 and pcm_file == turned
                          and not e.asserts(), dict(byte=written[at + DECLICK_AT] if at else None,
                                                    differing=sum(1 for a, b in zip(pcm_file, turned) if a != b), size=len(pcm_file))))
         g = Edit(payload, flash, data=data, dsp=True)
@@ -707,7 +752,7 @@ def case_without(payload, flash):
     return [entry("exit_held_is_stock", ok and not e.asserts(), dict(first=first, rename=rename, start=start))]
 
 
-GROUPS = (case_page, case_wheel, case_export, case_sliced, case_one_shot, case_factory_slot, case_no_sample, case_without, case_turn_mono,
+GROUPS = (case_page, case_wheel, case_saved, case_sliced, case_one_shot, case_factory_slot, case_no_sample, case_without, case_turn_mono,
           case_declick, case_reverse)
 
 

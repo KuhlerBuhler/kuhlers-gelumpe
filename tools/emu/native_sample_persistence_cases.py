@@ -73,17 +73,23 @@ def witnesses(box, *, fail=False):
     return statuses, mirrors, injected, fault
 
 
-def edit_case(payload, *, write, fail=False, relocated=False, flash=None):
+def factory_samples(payload, slot):
+    shift = 50 if c.firmware.build_of(payload) == "hacktribe" else 40      # the firmware's own import number for 330
+    return {**SAMPLES, slot: ("factory", 1500, 48000, "pcm16", slot, slot + shift)}
+
+
+def edit_case(payload, *, write, fail=False, relocated=False, flash=None, slot=500):
     extra = {"/replacement.wav": c.sampleset.wav(500, "replacement", 1000).hex()} if relocated else None
-    box = c.Box(payload, flash, SAMPLES, [500], extra=extra, record_dsp=True)
+    samples = SAMPLES if slot >= 500 else factory_samples(payload, slot)
+    box = c.Box(payload, flash, samples, [slot], extra=extra, record_dsp=True)
     ready = menu.ready(box)
     box.m.dsp_mem.update(box.dsp)
     if relocated:
         from sample_snapshot_cases import relocate
         relocate(box, c.wav_pcm(500, 1000))
     before = library(box)
-    expected_pcm = box.dsp_bytes(*box.extent(500))
-    _, _, imported = select_edit(box)
+    expected_pcm = box.dsp_bytes(*box.extent(slot))
+    _, _, imported = select_edit(box, slot)
     old = box.dev.call(0xC004E63C, imported, 0)
     box.dev.call(0xC004E63C, imported, old + 1)
     changed = box.dev.call(0xC004E63C, imported, 0)
@@ -99,10 +105,10 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None):
     rebooted = True
     diagnostic = {}
     if committed:
-        offset = struct.unpack_from("<I", data, 2016)[0]
+        offset = struct.unpack_from("<I", data, 16 + slot * 4)[0]
         count = struct.unpack_from("<I", data, offset + 40)[0]
         expected = bytearray(before)
-        struct.pack_into("<I", expected, 2016, len(before))
+        struct.pack_into("<I", expected, 16 + slot * 4, len(before))
         start = struct.unpack_from("<I", data, offset + 44 + count + 16 + 40)[0]
         diagnostic.update(offset=offset, expected_offset=len(before), pcm_count=count,
                           expected_pcm=len(expected_pcm), saved_start=start,
@@ -112,16 +118,19 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None):
                  and data[offset + 44:offset + 44 + count] == expected_pcm and start == changed * 2)
         image = bytes(box.m.mmc.card.medium.data)
         with patch.object(c, "card", lambda *_a, **_k: c.SDCard(c.MemoryMedium(bytearray(image)))):
-            reboot = c.Box(payload, flash, SAMPLES, [500], record_dsp=True)
+            reboot = c.Box(payload, flash, samples, [slot], record_dsp=True)
         boot_ready = menu.ready(reboot)
-        selected = reboot.u16(c.NAMES + 500 * 32 + 30) - 50
+        selected = reboot.u16(c.NAMES + slot * 32 + 30) - 50
         rebooted = (boot_ready and reboot.dev.call(0xC004E63C, selected, 0) == changed
-                    and reboot.dsp_bytes(*reboot.extent(500)) == expected_pcm and not reboot.m.asserts)
+                    and reboot.dsp_bytes(*reboot.extent(slot)) == expected_pcm and not reboot.m.asserts)
+        diagnostic.update(boot_ready=boot_ready, boot_start=reboot.dev.call(0xC004E63C, selected, 0),
+                          boot_loaded=reboot.resident(slot), boot_asserts=reboot.m.asserts)
     expected_status = [4 if fail else 0] if write else []
     ok = (ready and changed != old and after == (changed if committed else old)
           and exact and rebooted and statuses == expected_status and not mirrors
           and bool(injected) == fail and not box.m.asserts)
-    return c.entry("native_sample_" + ("write_failure" if fail else "write_relocated" if relocated else "write" if write else "edit_exit"), ok,
+    name = "write_failure" if fail else "write_relocated" if relocated else "write" if write else "edit_exit"
+    return c.entry("native_sample_" + ("factory_" if slot < 500 else "") + name, ok,
                    dict(status=statuses, start=[old, changed, after], card_exact=exact, rebooted=rebooted,
                         diagnostic=diagnostic,
                         mirror_calls=len(mirrors), injected=len(injected), asserts=box.m.asserts))
@@ -184,7 +193,7 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
         if small_alias:
             box.m.uc.mem_write(c.spec.FIRMWARE["MAP_C"] + 500 * 8 + 2, struct.pack("<H", 501))
         expected_physical = 501 if small_alias else 504 if indirect_alias else 500
-        if box.state("MODE") != (0 if small_alias else 1) or box.meta_index(501) != expected_physical or box.resident(501) != small_alias:
+        if box.state("MODE") != 1 or box.meta_index(501) != expected_physical or box.resident(501) != small_alias:
             raise ValueError("indexed alias fixture differs")
         prior_alias_extent = box.extent(501) if small_alias else None
     before = c.sampleset.build({}) if missing else library(box)
@@ -282,7 +291,7 @@ def cases(payload, flash=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--patched", required=True, type=Path)
-    parser.add_argument("--only", choices=("write", "exit", "write_fail", "delete", "delete_fail", "capture", "discard", "capture_fail", "resample_stereo", "relocated", "offloaded", "missing", "alias_delete", "alias_capture", "indirect_alias", "small_alias"))
+    parser.add_argument("--only", choices=("write", "exit", "write_fail", "delete", "delete_fail", "capture", "discard", "capture_fail", "resample_stereo", "relocated", "offloaded", "missing", "alias_delete", "alias_capture", "indirect_alias", "small_alias", "factory_write"))
     args = parser.parse_args()
     payload = args.patched.read_bytes()[256:]
     selected = {
@@ -296,6 +305,7 @@ def main():
         "capture_fail": lambda: capture_case(payload, fail=True),
         "resample_stereo": lambda: capture_case(payload, source=1, stereo=1),
         "relocated": lambda: edit_case(payload, write=True, relocated=True),
+        "factory_write": lambda: edit_case(payload, write=True, slot=330),
         "offloaded": lambda: capture_case(payload, offloaded=True),
         "missing": lambda: capture_case(payload, missing=True),
         "alias_delete": lambda: delete_case(payload, shared=True),
