@@ -1593,6 +1593,7 @@ export default {
   "patcher.patch.ifxIdle": "Klidový insert efekt",
   "patcher.patch.valuePopup": "Tlačítka zavřou okno hodnoty",
   "patcher.patch.stage2Memory": "Paměť pro 2. stupeň insert efektu",
+  "patcher.patch.eggSample": "Sample 500 z velikonočního vajíčka",
   "patcher.patch.tubeCurve": "Elektronková křivka na výstupu",
   "patcher.patch.version": "Verze BLECHTRIBE v menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE odmítne neúplný SYSTEM.VSB",

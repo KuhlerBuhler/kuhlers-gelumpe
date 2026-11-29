@@ -1593,6 +1593,7 @@ export default {
   "patcher.patch.ifxIdle": "Idle insert effect",
   "patcher.patch.valuePopup": "Keys close the value window",
   "patcher.patch.stage2Memory": "Own memory for insert effect stage 2",
+  "patcher.patch.eggSample": "The Easter egg's sample 500",
   "patcher.patch.tubeCurve": "Tube curve on the output",
   "patcher.patch.version": "BLECHTRIBE version in the menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE refuses an incomplete SYSTEM.VSB",

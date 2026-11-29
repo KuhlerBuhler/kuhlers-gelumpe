@@ -1593,6 +1593,7 @@ export default {
   "patcher.patch.ifxIdle": "Efeito de inserção em repouso",
   "patcher.patch.valuePopup": "As teclas fecham a janela de valor",
   "patcher.patch.stage2Memory": "Memória própria para o estágio 2 dos efeitos de inserção",
+  "patcher.patch.eggSample": "Sample 500 do easter egg",
   "patcher.patch.tubeCurve": "Curva valvulada na saída",
   "patcher.patch.version": "Versão do BLECHTRIBE no menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE recusa um SYSTEM.VSB incompleto",
