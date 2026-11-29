@@ -58,6 +58,7 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample-Speicher: oberes RAM, Import, PCM-Schreibwege und Schutz, Dateibesitz, Journal |
 | [hintergrund/doom.md](hintergrund/doom.md) | Doom auf dem Gerät: Start, Bild, Pads, Ton, Laufzeit |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: Deskriptor, Endpoints, Treiber, Engpass SysEx |
+| [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korgs eigene SysEx-Befehle, wohin ihre Daten gehen, kein Weg auf die Karte |
 | [hintergrund/blackfin.md](hintergrund/blackfin.md) | Der Blackfin-DSP: Boot, Speicherzugriffe, DMA, RTOS, QEMU und Simulator |
 | [hintergrund/effekte.md](hintergrund/effekte.md) | Effekte: Effektdatei, Pegel, Röhrenkurve, TAP Motion, Glide, Synth-Start |
 | [hintergrund/firmware-extras.md](hintergrund/firmware-extras.md) | Hacktribe-Extras auf rot: Grooves, Skalen, Akkorde, Easter Egg |
