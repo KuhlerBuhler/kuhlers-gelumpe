@@ -5,17 +5,31 @@ go red, blue, purple; the display light walks the colour wheel; the display show
 goes back to VERSION, the first time through NEW SAMPLE 500 Unlocked for two seconds. The unlock is Global byte 251, which the
 firmware keeps in the flash at switch-off (0x2300F7), and it stays there after a restart. menu_cases runs these as one part.
 
+With the egg-sample patch (red and Hacktribe, tools/patch/egg_sample.py) the show first loads BLECH onto sample 500 (index 499):
+its name, its metadata and its PCM in the DSP (the DSP model's image, word for word the reference decoder's), the voice's slot
+lookup gives it an entry. Without room in the DSP memory the page says NOT ENOUGH STORAGE, no show runs, nothing is loaded and
+the unlock byte stays; once there is room again the next try loads it. EXPORT ALL SAMPLE writes it into e2sSample.all, and the
+next start loads it from there.
+
     tools/emu/.venv/bin/python tools/emu/egg_cases.py --patched NEW.VSB
 """
 import argparse
 import json
+import struct
 import sys
 from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patch"))
 import menu_cases as mc  # noqa: E402
 import last_pattern_cases  # noqa: E402
+import egg_sample  # noqa: E402
+import ht_osc_cases as hc  # noqa: E402
+import fat32  # noqa: E402
+from dsp_model import DspModel  # noqa: E402
+from sdcard import MemoryMedium, SDCard  # noqa: E402
+from splash_cases import Dev, SWITCH_SCREEN  # noqa: E402
 
 M_EGG = mc.script_hooks.EGG_WORK         # the egg's state byte (script_egg.s:M_EGG)
 EGG_SLOT = 251                          # *GLOBALS + 251
@@ -76,7 +90,130 @@ def colours(samples):
 
 
 def cases(payload, flash=None):
-    return show_cases(payload, flash) + auto_save_cases(payload, flash)
+    return show_cases(payload, flash) + auto_save_cases(payload, flash) + sample_cases(payload, flash)
+
+
+NAMES = 0xC047B08C              # the firmware's name table, 32 bytes a slot: +0x10 the category, +0x12 the wave number
+META = 0xC036AD88               # its metadata, 0x45C a physical index: +0 DSP byte address, +4 PCM bytes, +11 loaded, +16 rate
+PLAY = 0xC0362EE8               # its play table, 16 bytes a physical index: +0 the DSP start
+CURSOR = 0xC00F9C80             # the DSP allocation pointer
+DSP_TOP = 0x01C65EC0            # the free memory is this minus the cursor (0xC004E218)
+ROW_OF = 0xC004E2F0             # (wave number minus 50) -> the physical index
+VOICE_SLOT = 0xC0099788         # the voice's slot lookup: the slot's entry or 0
+TRANSPORT = 0xC06BC318          # not 0 while the sequencer plays or records
+
+
+def has_egg_sample(payload):
+    at = egg_sample.EGG_CODE + 4 - 0xC0000000
+    return payload[at:at + 4] == egg_sample.EGG_MAGIC.to_bytes(4, "little")
+
+
+def slot_499(dev):
+    """(name, category, loaded byte, DSP address, PCM bytes, rate, play table start) of index 499."""
+    rec = dev.read(NAMES + egg_sample.SLOT * 32, 32)
+    name = rec[:16].split(b"\0")[0].decode("latin-1")
+    wave = rec[0x12] | rec[0x13] << 8
+    row = dev.call(ROW_OF, wave - 50)
+    meta = META + 0x45C * row
+    return (name, rec[0x10], dev.read(meta + 11, 1)[0], dev.u32(meta), dev.u32(meta + 4), dev.u32(meta + 16),
+            dev.u32(PLAY + 16 * row))
+
+
+def sample_cases(payload, flash=None):
+    if not has_egg_sample(payload):
+        return []
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:egg_sample_{name}", "ok": bool(ok), "detail": detail})
+
+    samples = egg_sample.read_wav()
+    want = egg_sample.decode(egg_sample.encode(samples), len(samples))
+    dev = mc.boot(payload, flash)
+    dev.payload = payload
+    dsp = DspModel.attach(dev.m)
+    before = unlock_byte(dev)
+    empty = slot_499(dev)
+    cursor = dev.u32(CURSOR)
+    mc.goto_top(dev, mc.LIST_VERSION)
+    shown = mc.texts_of(dev)
+
+    dev.m.uc.mem_write(CURSOR, (DSP_TOP - 64000 + 2).to_bytes(4, "little"))     # two bytes short of the room the sample needs
+    mark = len(dsp.uploads)
+    presses(dev, 5)
+    dev.run(0.3)
+    refused = (egg(dev), mc.texts_of(dev), unlock_byte(dev), dev.u32(CURSOR), slot_499(dev)[2], len(dsp.uploads) - mark)
+    add("no_room_message_and_stays_locked",
+        refused == (2, ("NOT ENOUGH STORAGE", "free up space", "and try again"), before, DSP_TOP - 64000 + 2, 0, 0),
+        f"egg, texts, unlock byte, cursor, loaded, uploads {refused}")
+    dev.run(4.2)
+    add("no_room_message_ends", (egg(dev), mc.texts_of(dev)) == (0, shown), f"4.5 s later {egg(dev)} {mc.texts_of(dev)}")
+
+    dev.m.uc.mem_write(CURSOR, cursor.to_bytes(4, "little"))                     # room again, but the sequencer plays
+    dev.m.uc.mem_write(TRANSPORT, (1).to_bytes(4, "little"))
+    mark = len(dsp.uploads)
+    presses(dev, 5)
+    dev.run(0.3)
+    busy = (egg(dev), mc.texts_of(dev), unlock_byte(dev), dev.u32(CURSOR), slot_499(dev)[2], len(dsp.uploads) - mark)
+    add("playing_says_stop_play", busy == (2, ("NEW SAMPLE 500", "stop PLAY", ""), before, cursor, 0, 0),
+        f"egg, texts, unlock byte, cursor, loaded, uploads {busy}")
+    dev.run(4.2)
+    dev.m.uc.mem_write(TRANSPORT, (0).to_bytes(4, "little"))
+    mark = len(dsp.uploads)
+    presses(dev, 5)
+    dev.run(0.3)
+    loaded = slot_499(dev)
+    span = dsp.uploaded(mark)
+    got = dsp.samples(loaded[3], len(want))
+    add("retry_loads_the_sample",
+        egg(dev) == 1 and unlock_byte(dev) == UNLOCKED and loaded[:3] == ("BLECH", egg_sample.CATEGORY, 1)
+        and loaded[3] == cursor and loaded[4:7] == (64000, egg_sample.RATE, cursor) and dev.u32(CURSOR) == cursor + 64000,
+        f"before {empty}, after {loaded}, cursor {cursor:#x} then {dev.u32(CURSOR):#x}, unlock byte {unlock_byte(dev)}")
+    add("pcm_in_dsp_is_the_decoded_sample",
+        span == (cursor, cursor + 64000) and got == want,
+        f"uploads {span and tuple(hex(a) for a in span)}, {sum(1 for a, b in zip(got, want) if a != b)} of {len(want)} words differ")
+    add("voice_finds_slot_500", dev.call(VOICE_SLOT, egg_sample.SLOT) != 0 and dev.call(VOICE_SLOT, 498) == 0,
+        f"entry of 499 {dev.call(VOICE_SLOT, egg_sample.SLOT):#x}, of 498 {dev.call(VOICE_SLOT, 498):#x}")
+    mc.press(dev, "exit", wait=0.3)
+    dev.run(2.2)
+    mark = len(dsp.uploads)
+    presses(dev, 5)
+    dev.run(0.3)
+    again = (egg(dev), dev.u32(CURSOR), len(dsp.uploads) - mark)
+    mc.press(dev, "exit", wait=0.3)
+    add("later_shows_load_nothing", again == (1, cursor + 64000, 0) and not dev.m.asserts, f"egg, cursor, uploads {again}")
+
+    dev.call(SWITCH_SCREEN, 14, 0)                                      # DATA UTILITY > EXPORT ALL SAMPLE
+    dev.run(0.4)
+    mc.press(dev, "menu")
+    for _ in range(10):
+        mc.press(dev, "edit_next")
+    mc.press(dev, "menu", wait=1.0)
+    mc.press(dev, "menu", wait=1.0)
+    dev.run(30)
+    card = bytes(dev.m.mmc.card.medium.data)
+    volume = fat32.Volume(card)
+    try:
+        exported = volume.read(f"/KORG/{hc.folder(payload)}/e2sSample.all")
+    except Exception as error:                                          # noqa: BLE001 the detail names it
+        exported = str(error).encode()
+    finally:
+        volume.close()
+    at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else 0
+    d = exported.find(b"data", at) if at else -1
+    pcm = exported[d + 8:d + 8 + struct.unpack_from("<I", exported, d + 4)[0]] if d >= 0 else b""
+    add("export_writes_slot_500", pcm == struct.pack(f"<{len(want)}h", *want), f"slot 499 at {at:#x}, {len(pcm)} PCM bytes")
+
+    dev = Dev(payload, flash, 0)
+    dev.payload = payload
+    dsp = DspModel.attach(dev.m)
+    dev.m.insert_card(SDCard(MemoryMedium(card)))
+    dev.run(10)
+    restarted = slot_499(dev)
+    got = dsp.samples(restarted[3], len(want))
+    add("next_start_loads_it_from_the_card", restarted[:3] == ("BLECH", egg_sample.CATEGORY, 1) and got == want and not dev.m.asserts,
+        f"after the start {restarted}, {sum(1 for a, b in zip(got, want) if a != b)} words differ")
+    return out
 
 
 def light_of(dev):

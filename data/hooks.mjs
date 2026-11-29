@@ -144,6 +144,8 @@ export const CHAINS = {
     { id: "osc-select", sites: [0xC0040D64] },
     { id: "voice-slot", sites: [0xC00997A4] },
   ],
+  // egg-sample (tools/patch/egg_sample.py), Hacktribe only: the voice's slot lookup lets 499 through, ht-osc does it on Korg's build
+  "egg-sample": [{ id: "voice-slot", sites: [0xC00997A4] }],
   "sequence-end": [{ id: "pattern-number", sites: [0xC005F1C4] }],
   "stop-pending": [{ id: "apply-pending", sites: [0xC0081B5C] }],
   "pattern-label": [{ id: "next-view", sites: [0xC0086DC4] }],
