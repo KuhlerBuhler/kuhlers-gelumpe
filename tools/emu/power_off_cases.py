@@ -40,7 +40,7 @@ GLOBALS = 0xC0691324     # pointer to the Global settings, +0x29 is Power Save (
 POWER_SAVE = 0x29
 LIMIT_S = 3.0           # the device is off after 1 s; mains power ignores the key and has to be left running that long
 STEP_S = 0.005
-RUNS = ["plain", "plain_stock", "edit", "edit_stock", "exit", "exit_stock", "mains", "blechy"]
+RUNS = ["plain", "plain_stock", "edit", "edit_stock", "exit", "exit_stock", "mains", "blechy", "unplug"]
 
 
 def for_build(payload):
@@ -112,7 +112,7 @@ def run_case(payload, flash, name):
     kind = name.removesuffix("_stock")
     dev = Dev(reverted(payload) if stock else payload, flash, KILL if kind == "exit" else 0)
     m = dev.m
-    m.adapter = kind == "mains"
+    m.adapter = kind in ("mains", "unplug")
     medium = MemoryMedium(menu_cases.card_image(menu_cases.CARD_FOLDER))
     m.insert_card(SDCard(medium))
     dev.run(1.5)
@@ -143,6 +143,17 @@ def run_case(payload, flash, name):
     pages = [{bytes(pic[i * 128:(i + 1) * 128]) for pic in pictures} for i in range(8)]
     torn = lambda page, i: any(page[:x] == a[:x] and any(page[x:] == b[x:] for b in pages[i]) for a in pages[i] for x in range(1, 128))
     ours_pages = lambda fb: all((page := bytes(fb[i * 128:(i + 1) * 128])) in pages[i] or torn(page, i) for i in range(8))
+    if kind == "unplug":    # played on mains, the adapter pulled with batteries in, then switched off
+        m.send([0x07, 0, 0, 0, 0])
+        dev.run(1.0)
+    dark = {}
+    light_off = m.backlight.off
+
+    def at_drop(t_ns):      # the machine darkens its model of the light when the hold falls; look at the pins just before
+        dark["leds"] = sorted(k for k, v in m.leds.items() if v)
+        dark["light_pins"] = [int(pin.level) for pin in m.backlight.pins] if m.backlight.pins else None
+        return light_off(t_ns)
+    m.backlight.off = at_drop
     ops, card = traced(dev)
     card_before = sha(bytes(medium.data))
     main = dev.fb()
@@ -161,6 +172,7 @@ def run_case(payload, flash, name):
         "flash_sha": sha(user_flash(m)), "flash_erases": ops["erase"], "flash_programmed": ops["bytes"],
         "flash_program_sha": ops["program"].hexdigest()[:16], "card_changed": sha(bytes(medium.data)) != card_before, "card_writes": card,
         "ours_lit": sum(bin(b).count("1") for b in ours), "asserts": list(m.asserts),
+        "leds_at_drop": dark.get("leds"), "light_at_drop": dark.get("light_pins"),
     }
 
 
@@ -224,6 +236,16 @@ def judge(runs):
         b = runs["blechy"]
         add("picture_shown_on_blechys_page", not b["powered"] and shows_picture(b) and b["ours_lit"] > 600 and not b["asserts"],
             f"display {b['timeline']} on the page of Blechy (the live Blechy gives way to the picture of the Power Off window and does not paint over it)")
+    # the handler turns the LEDs and the light off only after it let go of the power hold; a device kept alive through its audio
+    # cables then kept the LEDs and the light of play. With the hook both are off when the hold falls, the panel has every LED message.
+    dark = lambda r: not r["powered"] and r["leds_at_drop"] == [] and r["light_at_drop"] == [0, 0, 0]
+    for name in ("plain", "unplug") + (("edit", "blechy") if full else ()):
+        r = runs[name]
+        add(f"dark_when_hold_falls_{name}" if name != "plain" else "dark_when_hold_falls", dark(r) and not r["asserts"],
+            f"LEDs lit when the power hold falls {r['leds_at_drop']}, light pins (red, green, blue) {r['light_at_drop']}; "
+            f"without the hook {s['leds_at_drop']} and {s['light_at_drop']}")
+    add("exit_held_stays_lit_as_stock", (x["leds_at_drop"], x["light_at_drop"]) == (xs["leds_at_drop"], xs["light_at_drop"]),
+        f"with EXIT held at power-on the LEDs {x['leds_at_drop']} and the light {x['light_at_drop']} at the drop, as without the hook")
     a = runs["mains"]
     add("mains_power_ignores_the_key", a["powered"] and "ours" not in [k for _, k in a["timeline"]] and not a["asserts"],
         "on mains power the firmware ignores the power key, nothing of the patch shows and the device keeps running")
