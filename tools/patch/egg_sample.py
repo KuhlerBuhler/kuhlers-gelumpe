@@ -14,6 +14,12 @@ Nothing is reserved for the sample. At the unlock the runtime calls egg_load thr
   import (0xC004EDF0) places it on 499 as the loader does with a sample of e2sSample.all, and the DSP writer (0xC004EF28) moves the
   PCM to the address the import gave: 0.
 
+Once the egg is unlocked (Global byte 251, script_egg.s) the start loads it again each time, right after e2sSample.all
+(egg_sample_boot in script_egg_sample.s, called from the runtime's start hook in the command task); without room it stays off
+without a message. The sample never goes into e2sSample.all, so it cannot be passed on with the file: BLECH's card writer only
+takes 500 to 998, and EXPORT ALL SAMPLE asks 0xC004EBD4 for each slot twice (EXPORT_SITES: the pass that builds the file's
+index, then the pass that writes the samples), where egg_export answers "nothing to export" for 499 while it holds the egg's sample (the DSP address the import gave, kept at EGG_DSP_AT, and loaded).
+
 The voice asks for a slot's entry at 0xC0099788, which gives nothing for 421 to 499. On Hacktribe this patch replaces its
 `cmp r0, #0x1A4` with egg_voice, which lets 499 through as well; on Korg's build ht-osc has that instruction already and its
 ho_voice lets 499 through (ht_osc.py). The blue Electribe 2 (synth) gets nothing: its runtime has an empty egg_sample_load.
@@ -47,6 +53,12 @@ NAME = "BLECH"
 CATEGORY = 17                        # User (Hacktribe shows [Wave])
 RECORD = 0x494                       # the sample record the import takes (esli)
 TEMPLATE = 80                        # its first bytes carry every field that is not zero (tools/emu/sampleset.py esli)
+
+EGG_DSP_AT = EGG_CODE + 16           # word: the DSP byte address of the egg's sample since this start, 0 none (the image's RAM copy)
+# bl 0xC004EBD4 in EXPORT ALL SAMPLE's two loops over the slots, the same in both builds: the index (0xC0039ECC), the samples
+# (0xC0039FF8). Both must skip 499, or the index would name an offset that holds no sample of 499.
+EXPORT_SITES = {0xC0039EE8: 0xEB005339, 0xC003A020: 0xEB0052EB}
+EXPORT_ENTRY = 0xC004EBD4            # (slot, record, ...) -> 0 when the slot has nothing to export
 
 VOICE_SITE = 0xC00997A4              # cmp r0, #0x1A4 in the voice's slot lookup 0xC0099788
 VOICE_WAS = 0xE3500F69
@@ -172,6 +184,7 @@ def source(count, start, chunks):
     .word {EGG_MAGIC:#x}
     b egg_decode
     b egg_voice
+    .word 0                         ; EGG_DSP_AT
 
 ; -> r0 0 when the sample now lies on 499, 1 when 499 already holds a loaded sample, 2 when the DSP memory has no room for it,
 ; 3 when the sequencer runs or SAMPLE EDIT is busy. Keeps r4 to r11.
@@ -221,8 +234,10 @@ egg_load_copy:
     bl 0xC004EDF0                   ; the import: DSP memory, names, play table, metadata -> 1 placed
     cmp r0, #0
     beq egg_load_refused
-    mov r0, r4
     ldr r1, [r5, #0x38]             ; the DSP byte address the import gave
+    ldr r0, ={EGG_DSP_AT:#x}
+    str r1, [r0]                    ; EXPORT ALL leaves this sample out (egg_export)
+    mov r0, r4
     ldr r2, =SAMPLES
     bl 0xC004EF28                   ; (buffer, DSP byte address, words)
     bl 0xC0036A08                   ; the work buffer back
@@ -256,6 +271,35 @@ egg_loaded:
     cmp r0, #1
     movne r0, #0
     pop {{pc}}
+
+; Replaces bl 0xC004EBD4 in EXPORT ALL SAMPLE's two loops (r0 the slot, r1 to r3 and one word on the stack its arguments): 499 while it
+; holds the egg's sample has nothing to export, so e2sSample.all never carries it; every other slot goes to the firmware.
+egg_export:
+    push {{r0-r3, r12, lr}}
+    ldr r1, =SLOT
+    cmp r0, r1
+    bne egg_export_native
+    bl egg_loaded
+    cmp r0, #0
+    beq egg_export_native
+    ldr r0, =NAMES + {SLOT * 32 + 0x12:#x}
+    ldrh r0, [r0]
+    sub r0, r0, #50
+    bl 0xC004E2F0
+    ldr r1, =0x45C
+    ldr r2, =META
+    mla r0, r1, r0, r2
+    ldr r0, [r0]                    ; the row's DSP byte address
+    ldr r1, ={EGG_DSP_AT:#x}
+    ldr r1, [r1]
+    cmp r0, r1
+    bne egg_export_native
+    pop {{r0-r3, r12, lr}}
+    mov r0, #0
+    bx lr
+egg_export_native:
+    pop {{r0-r3, r12, lr}}
+    b {EXPORT_ENTRY:#x}
 
 ; r0 = destination: the sample's 16-bit PCM decoded from the pieces of egg_table -> r0 0 when all SAMPLES are written. Keeps r4 to r11.
 egg_decode:
@@ -416,17 +460,27 @@ def build_patch(raw, build=None, wav=WAV):
         "hooks": [],
         "ram": [],
     }
+    for site, word in EXPORT_SITES.items():
+        if struct.unpack("<I", was(site, 4))[0] != word:
+            raise ValueError(f"EXPORT ALL SAMPLE's loop is not where the patch expects it in this VSB ({site:#x})")
+        changes.append({"file": file_offset(site), "bytes": struct.pack("<I", bl_word(site, symbols["egg_export"])).hex(),
+                        "expect": sha(was(site, 4)), "note": "EXPORT ALL SAMPLE asks egg_export for each slot: the egg's sample on 499 stays out of the file"})
+        patch["hooks"].append({"site": f"0x{site:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
+                               "swallow": False, "note": "EXPORT ALL SAMPLE leaves the egg's sample on 499 out of e2sSample.all"})
+    patch["startPhase"] = [{"file": file_offset(EGG_CODE), "length": len(code),
+                            "why": "once the egg is unlocked the start loads BLECH onto 499 right after e2sSample.all (egg_load)"}]
     if build == "hacktribe":
         if struct.unpack("<I", was(VOICE_SITE, 4))[0] != VOICE_WAS:
             raise ValueError(f"the voice's slot lookup is not where the patch expects it in this VSB ({VOICE_SITE:#x})")
         changes.append({"file": file_offset(VOICE_SITE), "bytes": struct.pack("<I", bl_word(VOICE_SITE, symbols["egg_voice"])).hex(),
                         "expect": sha(was(VOICE_SITE, 4)), "note": "the voice's slot lookup calls egg_voice: 499 has an entry as well"})
-        patch["hooks"] = [{"site": f"0x{VOICE_SITE:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
+        patch["hooks"][:0] = [{"site": f"0x{VOICE_SITE:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
                            "swallow": False, "note": "the voice's slot lookup gives the entry of 499, the egg's sample"}]
         patch["startPhase"] = [
             {"file": file_offset(VOICE_SITE), "length": 4,
              "why": "the voice's slot lookup runs when the first pattern loads at start, which now calls egg_voice"},
-            {"file": file_offset(EGG_CODE), "length": len(code), "why": "egg_voice runs with that call"},
+            {"file": file_offset(EGG_CODE), "length": len(code),
+             "why": "egg_voice runs with that call; once the egg is unlocked the start also loads BLECH onto 499 (egg_load)"},
         ]
     return patch
 

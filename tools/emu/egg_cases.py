@@ -20,6 +20,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+import unicorn
+
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patch"))
 import menu_cases as mc  # noqa: E402
@@ -90,7 +92,8 @@ def colours(samples):
 
 
 def cases(payload, flash=None):
-    return show_cases(payload, flash) + auto_save_cases(payload, flash) + sample_cases(payload, flash)
+    return (show_cases(payload, flash) + auto_save_cases(payload, flash) + sample_cases(payload, flash)
+            + library_cases(payload, flash))
 
 
 NAMES = 0xC047B08C              # the firmware's name table, 32 bytes a slot: +0x10 the category, +0x12 the wave number
@@ -134,6 +137,8 @@ def sample_cases(payload, flash=None):
     dsp = DspModel.attach(dev.m)
     before = unlock_byte(dev)
     empty = slot_499(dev)
+    add("locked_start_loads_nothing", before != UNLOCKED and empty[2] == 0 and dev.u32(egg_sample.EGG_DSP_AT) == 0,
+        f"unlock byte {before}, 499 at the start {empty}")
     cursor = dev.u32(CURSOR)
     mc.goto_top(dev, mc.LIST_VERSION)
     shown = mc.texts_of(dev)
@@ -202,17 +207,99 @@ def sample_cases(payload, flash=None):
     at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else 0
     d = exported.find(b"data", at) if at else -1
     pcm = exported[d + 8:d + 8 + struct.unpack_from("<I", exported, d + 4)[0]] if d >= 0 else b""
-    add("export_writes_slot_500", pcm == struct.pack(f"<{len(want)}h", *want), f"slot 499 at {at:#x}, {len(pcm)} PCM bytes")
+    at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else None
+    add("export_leaves_it_out", exported.startswith(b"e2s sample all") and at == 0,
+        f"{len(exported)} bytes exported, index of 499 {at}")
 
-    dev = Dev(payload, flash, 0)
+    kept = last_pattern_cases.switch_off(dev)                           # the firmware keeps the unlock in the flash
+    if kept is None or kept[EGG_FLASH] != UNLOCKED:
+        add("unlocked_start_loads_it", False, "no switch-off with the unlock in the flash")
+        return out
+    dev = Dev(payload, kept, 0)
     dev.payload = payload
     dsp = DspModel.attach(dev.m)
     dev.m.insert_card(SDCard(MemoryMedium(card)))
     dev.run(10)
     restarted = slot_499(dev)
     got = dsp.samples(restarted[3], len(want))
-    add("next_start_loads_it_from_the_card", restarted[:3] == ("BLECH", egg_sample.CATEGORY, 1) and got == want and not dev.m.asserts,
-        f"after the start {restarted}, {sum(1 for a, b in zip(got, want) if a != b)} words differ")
+    add("unlocked_start_loads_it",
+        restarted[:3] == ("BLECH", egg_sample.CATEGORY, 1) and restarted[4:6] == (64000, egg_sample.RATE) and got == want
+        and dev.u32(egg_sample.EGG_DSP_AT) == restarted[3] and egg(dev) in (0, 0xFF) and not dev.m.asserts,
+        f"after the start {restarted}, {sum(1 for a, b in zip(got, want) if a != b)} words differ, egg {egg(dev)}")
+
+    dev = Dev(payload, kept, 0)                                         # the same start with the DSP memory full
+    dev.payload = payload
+    calls = []
+
+    def full(uc, *_):
+        calls.append(True)
+        uc.mem_write(CURSOR, (DSP_TOP - 64000 + 2).to_bytes(4, "little"))
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, full, begin=egg_sample.EGG_CODE, end=egg_sample.EGG_CODE)
+    dev.m.insert_card(SDCard(MemoryMedium(card)))
+    dev.run(10)
+    skipped = slot_499(dev)
+    add("full_start_skips_it_silently",
+        calls and skipped[2] == 0 and dev.m.screen() == 1 and egg(dev) in (0, 0xFF) and not dev.m.asserts,
+        f"egg_load called {len(calls)}, 499 {skipped}, screen {dev.m.screen()}, egg {egg(dev)}")
+    return out
+
+
+def library_cases(payload, flash=None):
+    """With a sample library on the card: the unlocked start loads 499 behind the library, and BLECH's own saving of another slot
+    (a WAV import kept with WRITE) leaves 499 out of e2sSample.all."""
+    if not has_egg_sample(payload):
+        return []
+    import swap_cases as c                                              # the swap's card and boot (imported here: it is large)
+    import sample_import_menu_cases as menu
+    from unittest.mock import patch
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:egg_sample_{name}", "ok": bool(ok), "detail": detail})
+
+    samples = egg_sample.read_wav()
+    want = struct.pack(f"<{len(samples)}h", *egg_sample.decode(egg_sample.encode(samples), len(samples)))
+    path = f"KORG/{c.cardstore.card_folder(payload)}/Sample/e2sSample.all"
+    users = {500: ("existing", 1000)}
+    extra = {"/imp.wav": c.plain_wav(20000).hex()}
+
+    def index(data, slot):
+        return struct.unpack_from("<I", data, 16 + 4 * slot)[0] if len(data) >= 4096 else None
+
+    box = c.Box(payload, flash, users, [500], extra=extra)            # unlock once, the switch-off keeps it in the flash
+    menu.ready(box)
+    mc.for_build(box.payload)
+    mc.keep_awake(box.dev)
+    mc.goto_top(box.dev, mc.LIST_VERSION)
+    presses(box.dev, 5)
+    box.run(0.3)
+    mc.press(box.dev, "exit", wait=0.3)
+    box.run(2.2)
+    kept = last_pattern_cases.switch_off(box.dev)
+    if kept is None or kept[EGG_FLASH] != UNLOCKED:
+        add("unlocked_start_loads_it_behind_the_library", False, "no switch-off with the unlock in the flash")
+        return out
+    image = bytes(box.m.mmc.card.medium.data)
+    with patch.object(c, "card", lambda *_a, **_k: c.SDCard(c.MemoryMedium(bytearray(image)))):
+        box = c.Box(payload, kept, users, [500], extra=extra, record_dsp=True)
+    menu.ready(box)
+    loaded = slot_499(box.dev)
+    add("unlocked_start_loads_it_behind_the_library",
+        loaded[:3] == ("BLECH", egg_sample.CATEGORY, 1) and box.resident(500)
+        and box.dsp_bytes(loaded[3], len(want)) == want and not box.m.asserts,
+        f"499 {loaded}, 500 loaded {box.resident(500)}")
+
+    mc.for_build(box.payload)
+    mc.keep_awake(box.dev)
+    found, opened = menu.import_to_preview(box)                         # BLECH saves another slot: WAV import, WRITE
+    menu.write(box, 2.0)
+    box.until(lambda: box.u32(c.spec.IMPORT_LOCK) == 0 and box.u32(c.spec.FILE_OWNER) == 0, 20.0)
+    box.tap("exit", 1.0)
+    box.to_main()
+    data = menu.library(box, path)
+    add("saving_another_slot_leaves_it_out",
+        found and opened and index(data, menu.TARGET) and index(data, egg_sample.SLOT) == 0 and not box.m.asserts,
+        f"import found {found}, opened {opened}, index of {menu.TARGET} {index(data, menu.TARGET)}, of 499 {index(data, egg_sample.SLOT)}")
     return out
 
 

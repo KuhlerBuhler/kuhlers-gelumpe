@@ -270,13 +270,21 @@ dort frei wie vorher.
   (`egg_sample_later_shows_load_nothing`).
 - **gemessen (Unicorn):** der ARM-Decoder liefert in beiden Layouts dieselben 32.000 Werte wie der Python-Decoder
   (`tools/patch/test_egg_sample.py`).
-- **Speichern:** das geladene Sample steht nur im DSP-Speicher, wie jeder Import auf einen Werks-Platz
-  ([IMPORT SAMPLE auf Werks-Slots](../messungen/2026-11-16-import-werks-slots.md)). BLECHs automatisches Speichern der eigenen Samples
-  kennt nur 500 bis 998, 499 gehört nicht dazu. DATA UTILITY > EXPORT ALL SAMPLE schreibt es in `e2sSample.all`, der nächste Start lädt es
-  von dort (**gemessen**, `egg_sample_export_writes_slot_500`, `egg_sample_next_start_loads_it_from_the_card`). Ohne Export ist es nach
-  einem Neustart weg, die nächste Show lädt es dann wieder. Bei eingeschaltetem Sample-Swap ist der Export gesperrt.
-- **offen:** am Gerät nicht gehört (Klang, Tonhöhe bei 32 kHz, Lautstärke). Nicht geprüft: Verhalten bei eingeschaltetem Sample-Swap
-  (der Swap lädt 499 nur aus der Karte und nur, wenn das Pattern es nutzt), WRITE und DELETE in SAMPLE EDIT auf Platz 500.
+- **Bei jedem Start:** ist das Ei freigeschaltet (Byte 251 = `0x5A`), lädt der Start BLECH wieder auf 499, gleich nach `e2sSample.all`
+  und der BLECH-Bibliothek (`egg_sample_boot` in `tools/patch/script_egg_sample.s`, aufgerufen aus `script_card_hook` bei `0xC0038D68`).
+  Reicht der Platz nicht, lässt der Start es still aus, ohne Meldung. Mit gehaltenem EXIT beim Einschalten lädt er nichts.
+- **Nie in `e2sSample.all`:** das Sample steht nur im DSP-Speicher und kommt bei jedem Start neu aus dem Image, die Datei soll es nicht
+  weitergeben. BLECHs automatisches Speichern und der Sample-Swap schreiben nur 500 bis 998, 499 gehört nicht dazu. EXPORT ALL SAMPLE fragt
+  `0xC004EBD4` für jeden Platz zweimal, bei `0xC0039EE8` (Index der Datei) und bei `0xC003A020` (die Samples). Beide Aufrufe gehen über
+  `egg_export`, das für 499 "nichts" antwortet, solange dort das Sample des Eis liegt (gleiche DSP-Adresse wie beim Laden in diesem Start).
+  Ein eigenes Sample auf 499 exportiert die Firmware wie vorher. Die vorhandene Ausnahme für DSP-Einträge (Wellen-Nummer bis `0x31`)
+  passt hier nicht, weil das Sample des Eis ein echter Import ist.
+- **gemessen (Emulator, Hacktribe und rot):** gesperrter Start lädt nichts (`egg_sample_locked_start_loads_nothing`), Export lässt 499
+  aus, Index von 499 ist 0 (`egg_sample_export_leaves_it_out`), freigeschalteter Start lädt BLECH, PCM gleich
+  (`egg_sample_unlocked_start_loads_it`), voller Speicher beim Start: nichts geladen, keine Meldung
+  (`egg_sample_full_start_skips_it_silently`). Mit BLECH-Bibliothek: 499 hinter der Bibliothek geladen
+  (`egg_sample_unlocked_start_loads_it_behind_the_library`), Speichern von 502 lässt 499 aus (`egg_sample_saving_another_slot_leaves_it_out`).
+- **offen:** am Gerät nicht gehört (Klang, Tonhöhe bei 32 kHz, Lautstärke). Nicht geprüft: WRITE und DELETE in SAMPLE EDIT auf Platz 500.
 - **Blau (nicht gebaut):** keine Nutzer-Samples. Möglich wäre es über einen der elf doppelten Einträge der Oszillatorliste (409 Einträge
   zu 32 Byte bei `0xC00BEB48`, PCM ab Wellen-Nummer `0x32`), das PCM mit dem DSP-Schreiber `0xC00105A4` hinter das Ende der Bank, dazu
   die Tabellen MSVS, MSPR, MSRL und SMPR ([Synth-Samples](../messungen/2026-10-15-synth-samples.md)). Nur die ARM-Seite ist im Emulator

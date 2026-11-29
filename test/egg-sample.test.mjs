@@ -12,6 +12,7 @@ const HACK = read("data/patches/egg-sample.json");
 const STOCK = read("data/patches/egg-sample-stock.json");
 const EGG_CODE = 0xc01ad200;
 const VOICE_SITE = 0xc00997a4;
+const EXPORT_SITES = [0xc0039ee8, 0xc003a020]; // EXPORT ALL SAMPLE: index pass, sample pass
 const LANG = [0xc016c000, 0xc0170000];
 const ram = file => file - 0x100 + 0xc0000000;
 
@@ -33,7 +34,7 @@ test("the pieces hold 16,000 bytes, lie in free runs of their build and stay out
     const runs = freeRunsOf(build);
     const data = patch.changes.filter(c => /piece \d+ of/.test(c.note));
     assert.equal(data.reduce((n, c) => n + c.bytes.length / 2, 0), 16000, build);
-    for (const c of patch.changes.filter(c => ram(c.file) !== VOICE_SITE)) {
+    for (const c of patch.changes.filter(c => ram(c.file) !== VOICE_SITE && !EXPORT_SITES.includes(ram(c.file)))) {
       const start = ram(c.file), end = start + c.bytes.length / 2;
       assert.ok(runs.some(r => r.start <= start && end <= r.end), `${build} ${start.toString(16)} in no free run`);
       assert.ok(end <= LANG[0] || start >= LANG[1], `${build} ${start.toString(16)} in lang-de's area`);
@@ -43,13 +44,26 @@ test("the pieces hold 16,000 bytes, lie in free runs of their build and stay out
 });
 
 test("only Hacktribe hooks the voice's slot lookup; Korg's build lets 499 through in ht-osc", () => {
-  assert.deepEqual(HACK.hooks.map(h => [Number(h.site), h.chain]), [[VOICE_SITE, "egg-sample"]]);
+  const exportHooks = EXPORT_SITES.map(site => [site, "egg-sample"]);
+  assert.deepEqual(HACK.hooks.map(h => [Number(h.site), h.chain]), [[VOICE_SITE, "egg-sample"], ...exportHooks]);
   assert.ok(CHAINS["egg-sample"].some(stage => stage.sites.includes(VOICE_SITE)));
   assert.deepEqual(HACK.startPhase.map(s => ram(s.file)), [VOICE_SITE, EGG_CODE]);
-  assert.deepEqual(STOCK.hooks, []);
-  assert.equal(STOCK.startPhase, undefined);
+  assert.deepEqual(STOCK.hooks.map(h => [Number(h.site), h.chain]), exportHooks);
+  assert.deepEqual(STOCK.startPhase.map(s => ram(s.file)), [EGG_CODE], "the start loads BLECH once the egg is unlocked");
   const osc = read("data/patches/ht-osc.json");
   assert.ok(osc.hooks.some(h => Number(h.site) === VOICE_SITE && /499/.test(h.note)));
+});
+
+test("EXPORT ALL SAMPLE's two loops ask egg_export, so the egg's sample never reaches e2sSample.all", () => {
+  const stage = CHAINS["egg-sample"].find(s => s.id === "export-slot");
+  assert.deepEqual(stage.sites, EXPORT_SITES);
+  for (const patch of [HACK, STOCK]) {
+    for (const site of EXPORT_SITES) {
+      const c = patch.changes.find(c => ram(c.file) === site);
+      assert.ok(c, `${patch.builds[0]} ${site.toString(16)} patched`);
+      assert.equal(Buffer.from(fromHex(c.bytes))[3], 0xeb, "a bl");
+    }
+  }
 });
 
 test("the BLECH set carries both variants", () => {

@@ -43,6 +43,7 @@ script_card_hook:
     .word 0xE10FC000 ; mrs r12, cpsr
     push {r12, lr}
     bl menu_arm_load
+    bl egg_sample_boot          ; the egg's sample BLECH onto 499 behind the library once the egg is unlocked
     ldrb r0, [r4, #0x18]        ; the loader's result, as 0xC0038D64 stored it (r4 is the command, kept by menu_arm_load)
     bl migrate_folders
     bl pat_boot_load

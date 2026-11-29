@@ -14,3 +14,26 @@ egg_sample_load:
     ldr r12, =EGG_SAMPLE
     bx r12
 .pool
+
+; Command task, the start (script_card_hook) right after e2sSample.all loaded: once the egg is unlocked (Global byte EGG_SLOT is
+; EGG_UNLOCKED, script_egg.s) BLECH goes onto 499 at every start. No room, or 499 holds a sample already: nothing, no message. With
+; EXIT held at power-on (the KILL bit) nothing happens. Keeps r4 to r11.
+egg_sample_boot:
+    ldr r0, =PANEL
+    ldr r0, [r0]
+    cmp r0, #0
+    bxeq lr
+    cmn r0, #1
+    bxeq lr
+    ldr r0, [r0, #0x18]
+    tst r0, #KILL_MASK
+    bxne lr
+    ldr r0, =GLOBALS_PTR
+    ldr r0, [r0]
+    cmp r0, #0
+    bxeq lr
+    ldrb r0, [r0, #EGG_SLOT]
+    cmp r0, #EGG_UNLOCKED
+    bxne lr
+    b egg_sample_load
+.pool
