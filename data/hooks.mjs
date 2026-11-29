@@ -105,6 +105,8 @@ export const CHAINS = {
     { id: "export-entry", sites: [0xC0039CC4] },
     { id: "export-write", sites: [0xC0039B2C, 0xC0039C30] },
   ],
+  // Korg's DSP host-port sender 0xC00146B4 (tools/patch/dsp_sender.py): its entry is sample-swap's pcm-write-range, its body the next stage
+  "dsp-send": [{ id: "sender-body", sites: [0xC00146B8] }],
   "start-image": [{ id: "early-draw", sites: [0xC002AC38] }],
   "global-screen": [
     { id: "vtable-literal", sites: [0xC0064D3C] },

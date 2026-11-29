@@ -119,6 +119,7 @@ Adressräume, Stacks, Flash-Aufbau, Samples und der Zustand im RAM.
 - [Task-Stacks, Heap und Arbeitsbuffer, offline gemessen](2026-10-08-systemspeicher-offline.md)
 - [DSP-Audiopfade und Ausführungsgrenzen, offline](2026-10-08-dsp-audiopfade.md)
 - [Natives Aufnehmen und Abspielen: Master-Abgriff im DSP, Kartenrate, RAM, blau, offline](2026-11-17-native-aufnahme.md)
+- [DSP-Sender mit weniger Befehlen: gleiche Buszugriffe, ARM-Last beim Spielen und Aufnehmen, im Emulator](2026-11-29-dsp-sender.md)
 - [Time Stretch: offline auf dem ARM gemessen, live im DSP (Lesezeiger, Generatoren)](2026-11-17-time-stretch.md)
 - [USB-Sampleimport ohne SD: Offline-Machbarkeit](2026-10-08-usb-sample-import-offline.md)
 - [Sample-Swap: Ladepfad, Platzverwaltung und noch fehlende Gerätetests](2026-10-25-sample-swap.md)

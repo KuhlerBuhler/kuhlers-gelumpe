@@ -15,6 +15,7 @@ CODE, CALL = 0xC1005000, 0xC100A000
 POINTER = c.spec.NATIVE_SCOPE
 RESOURCE_SITES = scope.RESOURCE_SITES
 RECORDING_LENGTH_WORD, DSP_STREAM_LEN = 0xC0011AB0, 0x422A0
+SENDER_SITE, SENDER_WORD = 0xC00146B8, 0xE28DB004  # dsp_sender.SITE and Korg's add fp, sp, #4 there
 TARGETS = dict(command=c.spec.FIRMWARE['PART_UPDATE'], stereo=c.spec.FIRMWARE['PART_UPDATE'],
                read=0xC00141F8, write=0xC0014284,
                **{'0xc0012758': 0xC0012758, '0xc001430c': 0xC001430C, '0xc00143e4': 0xC00143E4})
@@ -52,6 +53,8 @@ def validation_image(payload):
     # Native recording appends to the DSP stream and rewrites its length word inside the hashed wrappers
     # (recording_dsp.LENGTH_WORD, dsp_extract.STREAM_LEN; copied so the app bundle needs neither module).
     struct.pack_into('<I', reference, RECORDING_LENGTH_WORD - c.IMAGE, DSP_STREAM_LEN)
+    # The DSP sender branches out of Korg's sender at its second word (dsp_sender.SITE).
+    struct.pack_into('<I', reference, SENDER_SITE - c.IMAGE, SENDER_WORD)
     image = bytes(256) + reference
     scope.validate_firmware(image)
     return image

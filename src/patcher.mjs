@@ -112,6 +112,7 @@ const PATCH_LABELS = {
   "stage2-memory": "patcher.patch.stage2Memory",
   "native-recording-dsp": "patcher.patch.nativeRecording",
   "native-recording-dsp-synth": "patcher.patch.nativeRecording",
+  "dsp-sender": "patcher.patch.dspSender",
   "update-guard": "patcher.patch.updateGuard",
   "blech-version": "patcher.patch.version",
   "doom-loader": "features.doom.title",
