@@ -695,9 +695,11 @@ ready:
     cmp r1, #0
     movne r0, #0
     popne {r4-r6, pc}
-    ldr r1, =FILE_OWNER + 8
+    ldr r1, =FILE_OWNER
+    ldr r2, [r1, #8]
     ldr r1, [r1]
-    cmp r1, #0
+    cmp r2, #0
+    cmpne r1, #0
     movne r0, #0
     popne {r4-r6, pc}
     ldr r4, =BANK + 0x808

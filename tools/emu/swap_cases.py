@@ -1068,6 +1068,41 @@ def case_native_persist_capture_failures(payload, flash):
             p.capture_case(payload, small_alias=True, flash=flash)]
 
 
+# ------------------------------------------------------------------ review 2026-11-29
+def fail_reads(box, count=1, when=lambda: True):
+    """The next `count` F_READ calls after arming return FatFs status 1 with nothing read."""
+    left = [0]
+
+    def read(uc, *_):
+        if left[0] <= 0 or box.state('PREP') == 1 or not when():
+            return
+        left[0] -= 1
+        uc.mem_write(uc.reg_read(unicorn.arm_const.UC_ARM_REG_R3), struct.pack('<I', 0))
+        uc.reg_write(unicorn.arm_const.UC_ARM_REG_R0, 1)
+        uc.reg_write(unicorn.arm_const.UC_ARM_REG_PC, uc.reg_read(unicorn.arm_const.UC_ARM_REG_LR))
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, read, begin=spec.FIRMWARE['F_READ'], end=spec.FIRMWARE['F_READ'])
+    box.m.uc.ctl_flush_tb()
+    return left
+
+
+def case_card_error_keeps_switching(payload, flash):
+    """A card read error while loading stops loading, but patterns that need no load still switch."""
+    box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [], 2: [502], 3: [500]}, cap=0x40000)
+    left = fail_reads(box)
+    box.key("play", 0.2)
+    left[0] = 1
+    box.choose(2)
+    faulted = box.until(lambda: box.state("MODE") == 2, 8.0)
+    box.choose(1)
+    empty = box.until(lambda: box.running() == 1, 8.0)
+    box.choose(3)
+    resident = box.until(lambda: box.running() == 3, 8.0)
+    return [entry("a_card_error_still_lets_loaded_patterns_switch",
+                  faulted and empty and resident and not box.resident(502) and not box.m.asserts,
+                  dict(faulted=faulted, mode=box.state("MODE"), empty_pattern=empty, resident_pattern=resident,
+                       running=box.running(), uncertain=box.u32(spec.FILE_OWNER + 8), tstate=box.state("TSTATE")))]
+
+
 GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1076,7 +1111,7 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_name_read_failures, case_import_card_restart, case_import_card_io,
           case_import_header_publication, case_import_journal_publication, case_import_mode,
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
-          case_native_persist_capture_failures)
+          case_native_persist_capture_failures, case_card_error_keeps_switching)
 
 
 def group_entries(payload, flash, i):
