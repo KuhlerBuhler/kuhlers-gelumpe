@@ -7,7 +7,7 @@ Osterei auf der Seite VERSION und die Freischaltung im Flash. Die rohen Messnoti
 
 Alle Adressen sind RAM-Adressen (Datei minus `0x100` plus `0xC0000000`). Grundlage: Emulator und Bytevergleich von Korgs Original
 2.02 (rot), [Hacktribe](../glossary.md#hacktribe) 2.02 und Korgs blauer 2.02. Es ist nichts davon gebaut und **am Gerät nichts geprüft**
-(Ausnahme: das Osterei ist im Emulator gebaut und geprüft, am Gerät offen). Markierungen: **gemessen** (im Emulator ausgeführt oder in
+(Ausnahme: das Osterei und sein Sample 500 sind im Emulator gebaut und geprüft, am Gerät offen). Markierungen: **gemessen** (im Emulator ausgeführt oder in
 den Dateien verglichen), **hergeleitet**, **offen**.
 
 Die Insert- und Master-Effekte von Hacktribe sind der Teil, der schon gebaut ist, siehe [Effekt-Katalog](../effekt-katalog.md#gleiche-plätze-auf-korgs-202-und-hacktribe)
@@ -200,7 +200,7 @@ Fälle `tools/emu/egg_cases.py` (Teil von `menu_cases`). Ob das Osterei hier dok
 - Der Bildschirm zeigt im Sekundenwechsel AUTISM groß und das Startbild (Bild 13, also Blechys Augen oder das eigene Bild des
   Startbild-Editors).
 - EXIT: zurück auf VERSION, Licht und LEDs wie vorher. Beim ersten Mal steht zuerst zwei Sekunden `NEW SAMPLE 500` / `Unlocked` im
-  Seitentext, spätere Male kommt die Meldung nicht. Wechselt die Firmware selbst den Bildschirm (eine ihrer Tasten), endet die Show wie
+  Seitentext, spätere Male kommt die Meldung nicht. Vor der Show lädt das Ei das Sample auf Platz 500 ([Sample 500](#sample-500)). Wechselt die Firmware selbst den Bildschirm (eine ihrer Tasten), endet die Show wie
   mit EXIT, ohne Meldung.
 
 ### Lichtgrenze
@@ -235,27 +235,54 @@ Siehe auch [Barrierefreiheit](../barrierefreiheit.md).
   auf 0 setzt AUTO SAVE das Byte nie. `autosave_leave` beendet eine laufende Show vorher, damit die Farbe der Show nie in die
   Einstellungsdatei kommt (Fall `egg_auto_save_keeps_the_show_out`, gemessen im Emulator).
 
-### Sample 500 (offen, nicht gebaut)
+### Sample 500
 
-Ziel: nach der Freischaltung liegt auf Platz 500 (Index 499) ein Sample BLECH, auf rot, Hacktribe und blau.
+Jede Show lädt zuerst das Sample BLECH auf Platz 500 (Index 499), wenn es dort nicht schon liegt. Rot und Hacktribe, Patch
+`egg-sample` (`tools/patch/egg_sample.py`), Fälle `egg_sample_*` in `tools/emu/egg_cases.py`. Blau bekommt kein Sample, das Ei schaltet
+dort frei wie vorher.
 
-- **gemessen:** die eigenen Samples beginnen bei Index 500 (Anzeige 501, `src/sample-file.mjs` `FIRST_USER = 500`). Index 499 heißt nach
-  dem Start `Sample500`, Import-Nummer 549, Metadaten-Index 499, nicht geladen, auf rot (mit ht-osc) und Hacktribe. ht-osc belegt 421
-  bis 496, 497 bis 499 bleiben leer (Fall `datei-497-bis-499-leer`).
-- **offline:** der Import eines Samples ist `0xC004EDF0(rec)`: `rec+0` Platz, `rec+2` der 32-Byte-Namenseintrag, Start, Loop und Ende bei
-  `+0x28`, `+0x2C`, `+0x30`, One-Shot `+0x34`, danach `0x45C` Byte Metadaten ab `+0x38`. Die Funktion holt den DSP-Speicher vom Zeiger
-  `0xC00F9C80`, prüft vorher den freien Platz (`0xC004E218`) und lehnt ab, wenn der Platz schon geladen ist (`+0x0B` der Metadaten). Das
-  PCM schreibt der Aufrufer danach über `0xC004EF28` in den DSP.
-- **offline:** die Stimme fragt den Platz über `0xC0099788` ab, die Plätze 421 bis 499 geben dort nichts. Auf rot hebt ht-osc die Grenze
-  auf 496 (`ho_voice`), für 499 muss die Zahl dort auf 499. Hacktribe braucht an seiner Stelle einen eigenen Haken.
-- **hergeleitet:** ein Platzhalter von 1 s, 16 kHz, 16 Bit mono sind 32 KB, Platz dafür in MORE3 (gleich auf allen drei Builds).
-- **Blocker:** der Export `0xC004EBD4` lässt nur DSP-Oszillatoren aus. Ein geladenes Sample auf 499 käme beim nächsten Speichern der
-  Samples in die `e2sSample.all` des Nutzers. Der Export müsste 499 auslassen. Außerdem: der DSP im Emulator ist ein Stummel (Klang nur am
-  Gerät prüfbar), und das Sample nimmt DSP-Speicher hinter den eigenen Samples, ist der voll, lehnt der Import ab.
-- **Blau:** keine Nutzer-Samples. Möglich wäre es über einen der elf doppelten Einträge der Oszillatorliste (409 Einträge zu 32 Byte bei
-  `0xC00BEB48`, PCM ab Wellen-Nummer `0x32`), das PCM mit dem DSP-Schreiber `0xC00105A4` hinter das Ende der Bank, dazu die Tabellen
-  MSVS, MSPR, MSRL und SMPR ([Synth-Samples](../messungen/2026-10-15-synth-samples.md)). Nur die ARM-Seite ist im Emulator gezeigt.
-  Offen und nur am Gerät prüfbar: ob der DSP von dort spielt, wo sein Speicher endet, welche Tonhöhe.
+- **Klang:** `data/egg/blech.wav`, eigene Aufnahme des Projekts (keine Korg-Daten, siehe `NOTICE`): mono, 32 kHz, 16 Bit, 1 s, 64.000
+  Byte PCM. Im Image liegt es als 4-Bit-IMA-ADPCM, 16.000 Byte. Der Builder kodiert die WAV bei jedem Bau neu.
+- **Platz im Image:** kein freier Bereich des Satzes ist groß genug, also verteilt der Builder die Bytes auf mehrere freie Bereiche. Eine
+  Tabelle vor dem Code nennt jedes Stück (Adresse, Länge), der Decoder läuft sie der Reihe nach ab und nimmt seinen Zustand mit. Code,
+  Tabelle und Sample-Kopf liegen bei `0xC01AD200` (beide Builds gleich, der Einsprung für die Laufzeit), auf Hacktribe 936 Byte und 10
+  Stücke in 10 Bereichen (`0xC01AD5A8`, `0xC014F000`, `0xC01A4080`, `0xC01A3220`, `0xC0181A50`, `0xC018BF90`, `0xC01AC840`, `0xC0183490`,
+  `0xC01885D0`, `0xC018FF00`), auf rot 872 Byte und 2 Stücke (`0xC01AD568`, `0xC0145E40`). Den Bereich von lang-de
+  (`0xC016C000` bis `0xC0170000`) nimmt er nie. Alle Stücke sind Änderungen des Patches, die Überlappungsprüfung des Satzes
+  (`test/patch-ram.test.mjs`) schlägt also an, sobald ein anderer Patch in eines hineinwächst.
+- **Kein reservierter Speicher.** Beim Laden nimmt der Code den Arbeitspuffer der Firmware (`0xC00369F0`, wie TURN MONO), dekodiert
+  hinein, legt dahinter einen Sample-Datensatz (1172 Byte, Felder wie beim Import einer WAV) an und ruft den Import der Firmware
+  (`0xC004EDF0`) wie der Lader für eine Datei aus `e2sSample.all`. Danach schreibt der DSP-Schreiber (`0xC004EF28`) das PCM an die Adresse,
+  die der Import vergeben hat. Name `BLECH`, Kategorie User (Hacktribe zeigt `[Wave]`), One Shot, 32.000 Hz.
+- **Wann nicht geladen wird:** liegt auf 499 schon ein geladenes Sample (das vom letzten Mal oder ein eigenes über `import-slots`), lädt
+  der Code nichts und die Show läuft. Läuft der Sequencer oder ist SAMPLE EDIT beschäftigt, steht `NEW SAMPLE 500` / `stop PLAY` auf der
+  Seite. Hat der DSP-Speicher weniger als 64.000 Byte frei (`0xC004E218`), steht vier Sekunden `NOT ENOUGH STORAGE` / `free up space` /
+  `and try again` (deutsch `ZU WENIG SPEICHER` / `Platz schaffen` / `und neu versuchen`). In beiden Fällen läuft keine Show, es wird nichts
+  geladen und Byte 251 bleibt, wie es war. Fünfmal MENU auf VERSION versucht es erneut.
+- **Abspielen:** die Stimme fragt den Platz über `0xC0099788` ab, dort geben 421 bis 499 nichts. Auf Hacktribe ersetzt `egg-sample` das
+  `cmp r0, #0x1A4` bei `0xC00997A4` durch `egg_voice`, das 499 durchlässt. Auf rot sitzt dort schon `ho_voice` von `ht-osc`, das jetzt
+  zusätzlich 499 durchlässt. Ein leerer Platz 499 gibt weiter nichts.
+- **gemessen (Emulator, Hacktribe und rot):** kein Platz: Meldung, Byte 251 unverändert, Zeiger `0xC00F9C80` unverändert, nichts geladen,
+  kein DSP-Schreiben, nach 4 s wieder VERSION (`egg_sample_no_room_message_and_stays_locked`, `egg_sample_no_room_message_ends`). Danach
+  mit Platz: Name `BLECH`, geladen, 64.000 Byte, 32.000 Hz, Zeiger um 64.000 weiter, Byte 251 `0x5A` (`egg_sample_retry_loads_the_sample`).
+  Das PCM im DSP (Bild des DSP-Modells) ist Wort für Wort das des Python-Referenzdecoders (`egg_sample_pcm_in_dsp_is_the_decoded_sample`),
+  die Stimme findet 499, 498 bleibt leer (`egg_sample_voice_finds_slot_500`). Die nächste Show lädt nichts nochmal
+  (`egg_sample_later_shows_load_nothing`).
+- **gemessen (Unicorn):** der ARM-Decoder liefert in beiden Layouts dieselben 32.000 Werte wie der Python-Decoder
+  (`tools/patch/test_egg_sample.py`).
+- **Speichern:** das geladene Sample steht nur im DSP-Speicher, wie jeder Import auf einen Werks-Platz
+  ([IMPORT SAMPLE auf Werks-Slots](../messungen/2026-11-16-import-werks-slots.md)). BLECHs automatisches Speichern der eigenen Samples
+  kennt nur 500 bis 998, 499 gehört nicht dazu. DATA UTILITY > EXPORT ALL SAMPLE schreibt es in `e2sSample.all`, der nächste Start lädt es
+  von dort (**gemessen**, `egg_sample_export_writes_slot_500`, `egg_sample_next_start_loads_it_from_the_card`). Ohne Export ist es nach
+  einem Neustart weg, die nächste Show lädt es dann wieder. Bei eingeschaltetem Sample-Swap ist der Export gesperrt.
+- **offen:** am Gerät nicht gehört (Klang, Tonhöhe bei 32 kHz, Lautstärke). Nicht geprüft: Verhalten bei eingeschaltetem Sample-Swap
+  (der Swap lädt 499 nur aus der Karte und nur, wenn das Pattern es nutzt), WRITE und DELETE in SAMPLE EDIT auf Platz 500.
+- **Blau (nicht gebaut):** keine Nutzer-Samples. Möglich wäre es über einen der elf doppelten Einträge der Oszillatorliste (409 Einträge
+  zu 32 Byte bei `0xC00BEB48`, PCM ab Wellen-Nummer `0x32`), das PCM mit dem DSP-Schreiber `0xC00105A4` hinter das Ende der Bank, dazu
+  die Tabellen MSVS, MSPR, MSRL und SMPR ([Synth-Samples](../messungen/2026-10-15-synth-samples.md)). Nur die ARM-Seite ist im Emulator
+  gezeigt. Offen und nur am Gerät prüfbar: ob der DSP von dort spielt, wo sein Speicher endet, welche Tonhöhe.
+
+Quelle: Messung 2026-11-29/egg-sample (Emulator, `egg_cases.py` und `test_egg_sample.py`)
 
 Quelle: Messung 2026-11-09/osterei-version
 
