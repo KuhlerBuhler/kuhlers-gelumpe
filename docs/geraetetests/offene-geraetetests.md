@@ -248,8 +248,8 @@ Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit Pascals Flash-
 
 ### 3.2 ONE SHOT in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert nur RAM bis zu WRITE, auf die Karte
-kommt nichts ohne EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert nur RAM bis zu WRITE, WRITE speichert
+das Sample auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
 1. Ein Sample mit Loop wählen (Werksbank), DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter PLAY LEVEL: Seite
    ONE SHOT, Zähler 11/14, Wert OFF.
@@ -262,8 +262,8 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_one_shot`
 
 ### 3.3 TURN MONO in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert das Sample im DSP-Speicher, auf die Karte
-kommt nichts ohne EXPORT ALL SAMPLE, ein Neustart lädt das Stereo-Sample wieder. Trotzdem vorher Patterns und Karte sichern
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert das Sample im DSP-Speicher, nach EXIT
+aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher Patterns und Karte sichern
 (Abschnitt 3).
 
 1. Ein Mono-Sample wählen, DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT links von SELECT SAMPLE: DELETE 14/14, keine Seite TURN
@@ -273,15 +273,15 @@ kommt nichts ohne EXPORT ALL SAMPLE, ein Neustart lädt das Stereo-Sample wieder
 4. ENTER: `Are You Sure ?`, EXIT: wieder `Stereo`.
 5. ENTER, ENTER: `Mono`. Pad: klingt wie vorher, nur ohne Stereobild, kein Knacken, Start, Loop und Ende an derselben Stelle.
 6. EXIT ohne WRITE, Pad: bleibt mono. SAMPLE EDIT wieder öffnen: DELETE 14/14, keine Seite TURN MONO mehr.
-7. EXPORT ALL SAMPLE, aus und an: das Sample ist mono, die Datei auf der Karte kleiner.
+7. Aus und an: das Sample ist mono.
 8. Pad in SAMPLE EDIT gedrückt halten und dabei umwandeln: hört man etwas Fremdes?
 
 Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_turn_mono`)
 
 ### 3.4 DECLICK in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert kein Sample, nur ein Bit, auf die Karte
-kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert kein Sample, nur ein Bit, WRITE speichert
+es auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
 1. Ein eigenes Sample, das am Anfang oder Ende knackt (START POINT mitten in die Welle), DATA UTILITY > SAMPLE EDIT, ENTER, mit
    EDIT rechts bis hinter REVERSE: DECLICK, Zähler 13/14 (stereo 13/15), Wert OFF.
@@ -291,14 +291,14 @@ kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern 
 5. Ein Stereo-Sample mit ON: klingt sauber, kein Aussetzer, kein Doppelanschlag.
 6. OFF, WRITE: das Knacken ist wieder da.
 7. ON, EXIT ohne WRITE: wieder OFF.
-8. ON, WRITE, EXPORT ALL SAMPLE, aus und an: DECLICK steht weiter auf ON.
+8. ON, WRITE, aus und an: DECLICK steht weiter auf ON.
 
 Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_declick`)
 
 ### 3.5 REVERSE in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Dreht das Sample im DSP-Speicher um, auf die Karte
-kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Dreht das Sample im DSP-Speicher um, nach EXIT
+aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
 1. Ein eigenes Sample mit deutlichem Anschlag, DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter ONE SHOT: REVERSE,
    Zähler 12/14 (stereo 12/15), Wert OFF.
@@ -306,7 +306,7 @@ kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern 
 3. Ein Stereo-Sample: rückwärts, links und rechts nicht vertauscht.
 4. Rad runter: OFF. Pad: wieder vorwärts, klingt genau wie vorher.
 5. ON, EXIT ohne WRITE, Pad: bleibt rückwärts. SAMPLE EDIT wieder öffnen: REVERSE zeigt ON.
-6. EXPORT ALL SAMPLE, aus und an: spielt rückwärts, REVERSE zeigt ON. OFF, EXPORT ALL SAMPLE: wieder vorwärts.
+6. EXIT, aus und an: spielt rückwärts, REVERSE zeigt ON. OFF, EXIT, aus und an: wieder vorwärts.
 7. Ein langes Sample (über 10 s): wie lange zeigt die Seite nichts an, bevor ON steht?
 8. Ein Oszillator (Wave bis 49): REVERSE zeigt `---`, das Rad ändert nichts.
 

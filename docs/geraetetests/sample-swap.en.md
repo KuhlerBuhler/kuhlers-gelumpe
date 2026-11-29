@@ -7,8 +7,9 @@ hold EXIT and switch on again. The Electribe then runs without the new feature.
 
 Please report: the colour of your Electribe, what you did, what happened. Photos of the display help.
 
-The swap only starts when the sample file on the card is larger than about 25 MB. Below that, the Electribe loads
-everything at start as usual.
+The swap is always on. If the sample file fits into memory (up to about 25 MB), the Electribe loads everything at
+start as usual; above that it loads only the samples of the first pattern. New and changed samples are saved to the
+card on their own, EXPORT ALL SAMPLE is no longer needed. Holding EXIT at power-on starts without the swap.
 
 ## Red Electribe: many samples
 
@@ -18,7 +19,8 @@ everything at start as usual.
 4. Switch between the patterns, while stopped and while playing. Does every pattern sound right? Does the switch happen? While a switch waits for its samples, the lower line shows how many are loaded, e.g. `NEXT:002 1/3`.
 5. Turn the OSC knob on a part. Do your samples show up, do they sound?
 6. Import a sample with IMPORT SAMPLE and save it. Is it still there after a restart?
-7. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
+7. In SAMPLE EDIT, change CATEGORY or REVERSE on one of your own samples, press EXIT, restart. Is the change still there?
+8. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
 
 ## Blue Electribe: importing samples
 

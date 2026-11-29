@@ -160,7 +160,7 @@ Melden: ok je Schritt, sonst welcher Oszillator anders klingt oder stumm ist (mi
 ### 7.4 CATEGORY in SAMPLE EDIT (rot und Hacktribe, nicht blau)
 
 Voraussetzung: der BLECH-Satz, Karte mit mindestens einem eigenen Sample. Im Emulator gemessen sind Seiten, Zähler,
-Rad, Export und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
+Rad, automatisches Speichern und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
 
 1. DATA UTILITY > SAMPLE EDIT, ein eigenes Sample wählen, EDIT rechts. Erwartet: Seite 3/11 heißt CATEGORY, der Wert ist
    "[User]" (Hacktribe "[Wave]").
@@ -168,10 +168,9 @@ Rad, Export und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-
 3. SHIFT + OSC-Rad auf einem Part mit diesem Sample. Erwartet: es springt auf das Sample als eigene Kick-Folge, nicht zu
    den Werks-Kicks.
 4. RENAME, START POINT, DELETE SAMPLE durchgehen. Erwartet: wie vorher, der Zähler zählt bis 11/11 und läuft auf 1/11 um.
-5. EXPORT ALL SAMPLE, aus- und einschalten. Erwartet: das Sample steht weiter auf "[Kick]", und ein Sample-Werkzeug am
-   Rechner zeigt die Kategorie Kick.
-6. Ohne EXPORT ALL SAMPLE umstellen, aus- und einschalten. Erwartet (hergeleitet): die alte Kategorie ist zurück.
-7. Mit EXIT beim Einschalten: SAMPLE EDIT hat Korgs 10 Seiten, keine CATEGORY.
+5. Aus- und einschalten. Erwartet: das Sample steht weiter auf "[Kick]" (nach EXIT von selbst gespeichert), und ein
+   Sample-Werkzeug am Rechner zeigt die Kategorie Kick.
+6. Mit EXIT beim Einschalten: SAMPLE EDIT hat Korgs 10 Seiten, keine CATEGORY.
 
 Melden: ok je Schritt, sonst die Seite und was das Display zeigt.
 

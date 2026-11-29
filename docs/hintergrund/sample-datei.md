@@ -103,7 +103,7 @@ Emulator (`tools/emu/sample_category_cases.py` `case_one_shot`).
   nach WRITE nimmt die Firmware keine Tasten.
 - Das Gate (Note hält, solange das Pad gedrückt ist) folgt der Änderung erst, wenn SAMPLE EDIT verlassen ist. Innerhalb von SAMPLE
   EDIT verhält sich Korgs eigener LOOP START genauso.
-- Oszillatoren und leere Plätze zeigen `---`. Auf die Karte kommt ONE SHOT wie die Punkte mit EXPORT ALL SAMPLE.
+- Oszillatoren und leere Plätze zeigen `---`. Auf die Karte kommt ONE SHOT wie die Punkte mit WRITE (gemeinsamer Schreibweg des Sample-Swaps).
 
 ### TURN MONO in SAMPLE EDIT (rot und Hacktribe, ab 1.5)
 
@@ -123,9 +123,10 @@ nicht. Quelle: Messung im Emulator (`tools/emu/sample_category_cases.py` `case_t
   bleibt also auch ohne WRITE. Der Seitenring zählt danach wieder 14.
 - Solange der Sequencer läuft (`0xC06BC318` ungleich 0), wandelt ENTER nicht und die Seite zeigt `stop PLAY`. Solange
   `0xC0345EC4` belegt ist, auch nicht.
-- Auf die Karte kommt es wie die Punkte mit EXPORT ALL SAMPLE: ein Mono-WAV mit halber Datenlänge. Korgs Export schneidet jedes
-  Sample auf START POINT bis END POINT zu, START steht im Satz dann auf 0, Loop und Ende relativ dazu. Ohne Export lädt der nächste
-  Start wieder das Stereo-Sample von der Karte.
+- Auf die Karte kommt es nach EXIT aus SAMPLE EDIT von selbst (automatisches Speichern des Sample-Swaps): ein Mono-WAV mit
+  halber Datenlänge und der ganzen PCM, START steht im Satz wie im DSP, Loop und Ende zählen ab START (gemessen im Emulator,
+  `samplecat:turn_mono_saved_mono`). Mit EXIT beim Einschalten ist der Swap aus, dann schreibt nur Korgs EXPORT ALL SAMPLE; der
+  schneidet jedes Sample auf START POINT bis END POINT zu, START steht im Satz dann auf 0.
 - Grenze: eine Stimme, die das Sample gerade spielt (Pad in SAMPLE EDIT gedrückt), wird nicht vorher beendet. Sie kann für die
   Dauer der Wandlung Fremdes spielen. Nur im Emulator geprüft, am Gerät offen (`docs/geraetetests/offene-geraetetests.md` 3.3).
 - Die blaue braucht die Seite nicht: ihr IMPORT SAMPLE und die App (`src/sample-file.mjs` `entryFromWav` mit `blue`) schreiben
@@ -145,7 +146,7 @@ Messung im Emulator (`tools/emu/sample_category_cases.py` `case_declick`, rot un
   BLECH-Seiten (CATEGORY, ONE SHOT, DECLICK, TURN MONO) ruft es jetzt genauso, vorher sprang es nur auf Bildschirm 37 und ließ
   ungeschriebene Änderungen stehen. CATEGORY bleibt dabei wie bisher auch ohne WRITE stehen (sie wird mit den Einstellungen
   gespeichert). `0xC0039420` gibt außerdem Part 1 seinen eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt.
-  Auf die Karte kommt es mit EXPORT ALL SAMPLE.
+  Auf die Karte kommt es mit WRITE.
 - Ruhige Stelle: im Fenster von 128 Frames vor und hinter dem Punkt der nächste Frame, an dem alle Kanäle die Null kreuzen (Wert
   0 oder Vorzeichenwechsel zum Frame davor). Haben links und rechts dort keinen gemeinsamen Nulldurchgang, der Frame mit dem
   kleinsten |L| + |R|, bei Gleichstand der nähere. Keine Blende, auch bei Stereo nicht.
@@ -197,8 +198,8 @@ Hacktribe).
 - Die Punkte bleiben stehen und zählen auf der umgedrehten PCM, wie auf der blauen. Wer genau den alten Abschnitt rückwärts hören
   will, stellt die Punkte danach neu.
 - Die Seite wirkt sofort, auch ohne WRITE: Korgs Sicherung von SAMPLE EDIT (`0xC0345A2C`, Byte 15 bei `0xC0345A61`) bekommt das
-  neue Bit mit, sonst holte EXIT ohne WRITE das alte Bit zur umgedrehten PCM zurück. Auf die Karte kommt es mit EXPORT ALL SAMPLE:
-  die umgedrehte PCM und das Bit.
+  neue Bit mit, sonst holte EXIT ohne WRITE das alte Bit zur umgedrehten PCM zurück. Auf die Karte kommt es nach EXIT aus
+  SAMPLE EDIT von selbst: die umgedrehte PCM und das Bit (gemessen im Emulator, `samplecat:reverse_saved_pcm_and_bit`).
 - Solange `0xC0345EC4` belegt ist, dreht die Seite nicht. Oszillatoren und leere Plätze zeigen `---`.
 - Grenze wie bei TURN MONO: eine Stimme, die das Sample gerade spielt, wird nicht vorher beendet. Nur im Emulator geprüft, am Gerät
   offen (`docs/geraetetests/offene-geraetetests.md` 3.5).
