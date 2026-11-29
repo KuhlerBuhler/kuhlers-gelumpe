@@ -15,6 +15,12 @@ between the sleeps it writes the picture of that moment into the display buffer 
 firmware keeps painting. Nothing of the save is touched: the save call, the flash and card writes and the moment the
 power hold falls stay the firmware's own (measured in the emulator, docs/messungen/2026-10-15-blechy-power-off.md).
 
+At the end of the wait the device goes dark with the firmware's own calls, in its own order: all LEDs off with the LED
+refresh locked, the dim flag cleared, the display light off. The handler makes the same calls only after it has let go of
+the power hold, and the 88 LED messages take 54 ms on the line (measured); a device kept alive through its audio cables
+kept the LEDs and the light of play (docs/hintergrund/skript-laufzeit.md, 4.3). Done before the save, the save's time
+covers the line.
+
 With EXIT held at power-on the call goes straight to the original wait, as in every patch (docs/patcher.md, "Notschalter").
 The picture is our own art, nothing of the firmware is copied. Every address is a RAM address of the measured build; the
 file offset in the VSB is address - 0xC0000000 + 0x100.
@@ -52,6 +58,13 @@ DISPLAY = 0xC031B310            # the display buffer, byte (y / 8) * 128 + x, bi
 PANEL = 0xC033E6F8              # pointer to the panel object, +0x18 held keys
 KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13)
 TICKS = 0xC06A292C              # the operating system's tick count, one per millisecond (measured); the wait function adds to it
+LEDS = 0xC0345A1C               # pointer to the LED manager
+LEDS_OFF = 0xC0087D84           # (manager): every LED off, then the byte +0xB98 = 1, which stops the firmware's LED refresh
+DIM_OFF = 0xC0028B08            # clears the dim flag 0xC00F9310, so the power save IRQ stops driving the light
+LIGHT_R = 0xC0016C98            # (gpio, on): the display light's red pin, GPIO 6.3; green and blue below
+LIGHT_G = 0xC0016CE0
+LIGHT_B = 0xC0016D28
+GPIO = 0x01E26000               # the GPIO block the light setters take (what 0xC0016568 returns in the handler)
 SLICE_MS = 2                    # the picture is redrawn every 2 ms for the whole second: the firmware paints parts of its box again
                                 # and again; with 10 ms after the first 60 the animation flickered on the device (22.10.)
 EARLY_MS = 60                   # the box is painted when the window opens, at a time the display frame does not wait for:
@@ -238,6 +251,13 @@ def source():
 .equ MENU_STATE, {MENU_STATE:#x}
 .equ OFF_ACTIVE, {OFF_ACTIVE:#x}
 .equ M_INV, {M_INV:#x}
+.equ LEDS, {LEDS:#x}
+.equ LEDS_OFF, {LEDS_OFF:#x}
+.equ DIM_OFF, {DIM_OFF:#x}
+.equ LIGHT_R, {LIGHT_R:#x}
+.equ LIGHT_G, {LIGHT_G:#x}
+.equ LIGHT_B, {LIGHT_B:#x}
+.equ GPIO, {GPIO:#x}
 .equ SLICE, {SLICE_MS}
 .equ SHORT, {SHORT_MS}
 .equ EARLY, {EARLY_MS}
@@ -299,12 +319,33 @@ wait_loop:
     cmp r6, #0
     bgt wait_loop
 wait_done:
+    bl dark
     mov r0, r4
     pop {{r4, r5, r6, r7, r8, pc}}
 plain:
     mov r0, r6
     pop {{r4, r5, r6, r7, r8, lr}}
     b WAIT
+
+; LEDs off and locked, dim flag cleared, display light off: the handler's calls after the power hold, in its order
+dark:
+    push {{r4, lr}}
+    ldr r0, =LEDS
+    ldr r0, [r0]
+    cmp r0, #0
+    blne LEDS_OFF
+    bl DIM_OFF
+    ldr r4, =GPIO
+    mov r0, r4
+    mov r1, #0
+    bl LIGHT_R
+    mov r0, r4
+    mov r1, #0
+    bl LIGHT_G
+    mov r0, r4
+    mov r1, #0
+    bl LIGHT_B
+    pop {{r4, pc}}
 
 ; r0 = 1 when EXIT was held at power-on (or the panel object is not there yet)
 killed:
@@ -475,7 +516,7 @@ diff:
 """
 
 
-FIRMWARE_PLACES = ["PANEL", "WAIT_CALL", "WAIT_FUNC", "TICKS"]     # DISPLAY keeps its address in the synth (the entry says "same")
+FIRMWARE_PLACES = ["PANEL", "WAIT_CALL", "WAIT_FUNC", "TICKS", "LEDS", "LEDS_OFF", "DIM_OFF", "LIGHT_R", "LIGHT_G", "LIGHT_B"]     # DISPLAY keeps its address in the synth (the entry says "same")
 
 
 def use_build(build):
@@ -533,7 +574,7 @@ def build_patch(vsb, build="hacktribe"):
         "hooks": [
             {"site": f"0x{WAIT_CALL:08X}", "kind": "call", "chain": "power-off",
              "position": "replace", "swallow": False,
-             "note": "does the original wait in slices of 10 and 100 ms and draws between them; with EXIT held at power-on it is the original wait"},
+             "note": "does the original wait in slices of 10 and 100 ms and draws between them, then turns the LEDs and the display light off with the calls the handler makes after the power hold; with EXIT held at power-on it is the original wait"},
         ],
         "ram": [ramdecl.area(OFF_ACTIVE, 4, "1 while the sequence runs, read by the look of the loading bar", "tools/patch/power_off.py:OFF_ACTIVE")],
     }
