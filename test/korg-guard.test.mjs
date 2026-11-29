@@ -41,6 +41,14 @@ test("ESX-1 firmware files are refused by header and by name", () => {
   }
 });
 
+test("a raw SmartMedia image, the NAND file of the ESX-1 emulator, is refused by its CIS and by name", () => {
+  const image = Buffer.alloc(528 * 32 * 4, 0xff);
+  Buffer.from("0103d901ff1802df0120", "hex").copy(image, 0);
+  assert.ok(check("x.bin", image, new Set()).some(r => /SmartMedia/.test(r)));
+  assert.deepEqual(check("x.bin", image.subarray(0, 1000), new Set()), [], "not a whole number of blocks");
+  assert.ok(check("intern.nand", Buffer.from("hello"), new Set()).some(r => /file name/.test(r)));
+});
+
 test("a slice of known data is found at any offset, also as hex text, and unrelated data is not", () => {
   const data = random(200_000, "known");
   const known = fingerprints(data);

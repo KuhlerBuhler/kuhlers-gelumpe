@@ -14,7 +14,7 @@ npm start
 
 ## Hard rules
 
-- **No Korg data, ever.** No firmware (`SYSTEM.VSB`, the ESX-1 files `*.BFS`, `*.BSS`, `*.BDS`) or slice of one, no
+- **No Korg data, ever.** No firmware (`SYSTEM.VSB`, the ESX-1 files `*.BFS`, `*.BSS`, `*.BDS`, a NAND image of the ESX-1 emulator) or slice of one, no
   factory pattern, no sample, not even as a test fixture. Tests build their own data (`test/helpers.mjs`). A check (`tools/korg-guard.mjs`) closes a pull request
   that carries such data. Names and labels from the device are fine.
 - **Every address is measured.** A new field, hook or address needs evidence: a file in `docs/messungen/`, a factory

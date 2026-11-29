@@ -9,7 +9,8 @@
  *                                                          with Korg's firmware) are left out
  *
  * A hit is any of: a Korg file header (system file, ESX-1 bootloader, OS or DSP file, pattern file, sample
- * collection, a WAV with Korg's sample chunk), a Korg file name, or enough fingerprints of Korg data inside
+ * collection, a WAV with Korg's sample chunk), a raw SmartMedia image (the NAND file of the ESX-1 emulator
+ * holds the firmware), a Korg file name, or enough fingerprints of Korg data inside
  * the bytes, also when the bytes sit in the file as hex or base64 text. The fingerprints are content defined:
  * of every 64-byte window whose rolling hash hits a fixed pattern, only a truncated SHA-256 is kept. Nothing
  * of the data itself is stored, and a slice cut out at any offset still carries the windows it had.
@@ -31,11 +32,14 @@ const HEADERS = [
   // ESX-1 firmware (ESX0101F.BFS bootloader, ESX0102N.BSS OS, ESX0102D.BDS DSP): "KORG", a 32-bit model id,
   // the type ("BFS ", "BSS ", "BDS" and a zero byte) and eight version digits.
   { what: "Korg ESX-1 system file (firmware)", test: b => ascii(b, 0, 4) === "KORG" && /^B[FSD]S[ \0]\d{8}$/.test(ascii(b, 8, 12)) },
+  // A raw SmartMedia image (528 bytes a page, the CIS first): the ESX-1 emulator's NAND file holds the OS and DSP
+  // program, a card image Korg's samples.
+  { what: "raw SmartMedia image (NAND, holds firmware)", test: b => b.length % (528 * 32) === 0 && b.subarray(0, 10).equals(Buffer.from("0103d901ff1802df0120", "hex")) },
   { what: "Korg pattern file", test: b => ascii(b, 0, 4) === "KORG" && ascii(b, 16, 9) === "e2sampler" },
   { what: "Korg sample collection (e2sSample.all)", test: b => ascii(b, 0, 14) === "e2s sample all" },
   { what: "WAV with Korg's sample chunk", test: b => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 4) === "WAVE" && indexOf(b, "esli") >= 0 && indexOf(b, "korg") >= 0 },
 ];
-const NAMES = [/\.vsb$/i, /\.bfs$/i, /\.bss$/i, /\.bds$/i, /\.e2sallpat$/i, /\.e2spat$/i, /e2ssample\.all$/i];
+const NAMES = [/\.vsb$/i, /\.bfs$/i, /\.bss$/i, /\.bds$/i, /\.nand$/i, /\.e2sallpat$/i, /\.e2spat$/i, /e2ssample\.all$/i];
 
 function ascii(b, at, n) {
   return b.length >= at + n ? b.subarray(at, at + n).toString("latin1") : "";
