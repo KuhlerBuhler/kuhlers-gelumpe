@@ -6,7 +6,11 @@ check.py runs `cases` on every patched copy that carries the hook: switching the
 and his line instead of the firmware's box, the picture is there from the first display frame and stays until the
 power is gone, with EXIT held at power-on the firmware's own box is what shows, the device switches off at the same
 moment as without the patch, and the save writes exactly what it wrote before: the same flash commands with the same
-data and the same card writes, compared with the same copy with only the hook put back (`reverted`).
+data and the same card writes, compared with the same copy with the hooks put back (`reverted`).
+
+The emergency exit's runs press the real key (GPIO 7.15, not the panel's 06 01) while EXPORT ALL PATTERN writes to a card
+that stops answering: held 8 s the device goes dark and off without the save, held 3 s nothing happens, and it never
+fires while the flash is written (SOFTWARE UPDATE with the key held, and each guard of the code held back on its own).
 
     tools/emu/.venv/bin/python tools/emu/power_off_cases.py cases --patched NEW.VSB [--flash dump.bin]
     tools/emu/.venv/bin/python tools/emu/power_off_cases.py shots --patched NEW.VSB --png-dir DIR [--flash dump.bin]
@@ -22,11 +26,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patch"))
 
+import unicorn  # noqa: E402
 import bootcache  # noqa: E402
+import card_error_cases  # noqa: E402
+import sdcard  # noqa: E402
+import synth_update_probe  # noqa: E402
+import update_guard_cases  # noqa: E402
 import menu_cases  # noqa: E402
 import synthaddr  # noqa: E402
 import power_off as spec  # noqa: E402
-from machine import load_flash  # noqa: E402
+from machine import load_flash, pin  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import Dev, user_flash  # noqa: E402
 import lifetime  # noqa: E402
@@ -41,6 +50,16 @@ POWER_SAVE = 0x29
 LIMIT_S = 3.0           # the device is off after 1 s; mains power ignores the key and has to be left running that long
 STEP_S = 0.005
 RUNS = ["plain", "plain_stock", "edit", "edit_stock", "exit", "exit_stock", "mains", "blechy", "unplug"]
+EMERGENCY_RUNS = ["key_normal", "key_normal_stock", "stall_short", "stall_no_response", "stall_read_timeout", "stall_busy",
+                  "stall_busy_stock", "stall_guards", "update_hold"]
+KEY = pin(7, 15)        # the power key, low while held
+COMMAND = {"hacktribe": 0xC033E708, "synth": 0xC033E908}     # pointer to CommandTask's state, +0x10 its busy byte
+DATA_UTILITY = {"hacktribe": 28, "synth": 27}                # its page in the pattern menu
+# the stall starts this long after the key, so that at 8 s the driver hangs in a wait older than STUCK_MS: one data wait
+# lasts 4 s (4 x 1000 ms), after a read timeout the driver waits a second time, a busy card holds every wait to its end
+STALL_AFTER_KEY_S = {"no_response": 5.0, "read_timeout": 2.0, "busy": 1.0}
+# stall_guards: from-to (s after the key) in which one guard is held back while the others let the exit through
+GUARD_WINDOWS = {"flash_lock": (7.5, 9.0), "flash_write": (9.0, 10.5), "fresh_wait": (10.5, 12.0)}
 
 
 def for_build(payload):
@@ -60,10 +79,24 @@ def has_hook(payload):
     return spec.CODE_AT <= spec.WAIT_CALL + 8 + (off << 2) < spec.CODE_END
 
 
+def has_emergency(payload):
+    """True when the busy compare of the power key count goes into the emergency exit."""
+    for_build(payload)
+    word = struct.unpack_from("<I", payload, spec.BUSY_SITE - IMAGE)[0]
+    if word >> 24 != 0xEB:
+        return False
+    off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
+    return spec.EMERGENCY_AT <= spec.BUSY_SITE + 8 + (off << 2) < spec.EMERGENCY_END
+
+
 def reverted(payload):
-    """The same copy with the hook put back to the original call, everything else of the patch left where it is."""
+    """The same copy with the hooks put back to the firmware's words (the wait call and the emergency exit's six sites),
+    everything else of the patch left where it is."""
     out = bytearray(payload)
     struct.pack_into("<I", out, spec.WAIT_CALL - IMAGE, spec.bl_word(spec.WAIT_CALL, spec.WAIT_FUNC))
+    if has_emergency(payload):
+        for site, word in spec.emergency_originals():
+            struct.pack_into("<I", out, site - IMAGE, word)
     return bytes(out)
 
 
@@ -176,8 +209,249 @@ def run_case(payload, flash, name):
     }
 
 
+def build_of(payload):
+    return "synth" if synthaddr.is_synth(payload) else "hacktribe"
+
+
+def in_emergency(lr):
+    return spec.EMERGENCY_AT <= int(lr, 16) < spec.EMERGENCY_END
+
+
+def busy_stall(m):
+    """A card that takes write data and then holds DAT0 busy for good: no DATDNE after a block, no BSYDNE after an R1b answer.
+    Returns its switch, a one-element list."""
+    on, ctl = [False], m.mmc
+    flush, command = ctl._flush, ctl._command
+
+    def flush_():
+        if not on[0]:
+            return flush()
+        size = ctl._block()
+        while ctl.tx_lba is not None and len(ctl.tx) >= size:
+            del ctl.tx[:size]
+            ctl.blocks_left -= 1
+            ctl.tx_lba = None
+
+    def command_(word):
+        command(word)
+        if on[0] and (word >> 8) & 1:
+            ctl.st0 &= ~sdcard.ST0_BSYDNE
+
+    ctl._flush, ctl._command = flush_, command_
+    return on
+
+
+def hold_releases(m):
+    """[(ns, return address)] of every call of the hold release from now on."""
+    drops = []
+    m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: drops.append((m.time_ns, hex(u.reg_read(unicorn.arm_const.UC_ARM_REG_LR)))),
+                  begin=spec.HOLD_OFF, end=spec.HOLD_OFF)
+    m.uc.ctl_flush_tb()             # the start already ran the release: its translated block would skip the new hook
+    return drops
+
+
+def watched(dev):
+    """Logs of the switch-off: the hold releases, the power-off handler's wait call reached, the LEDs and the light pins
+    just before the hold falls, and the flash commands."""
+    m = dev.m
+    log = {"drops": hold_releases(m), "handler": [0]}
+    m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: log["handler"].__setitem__(0, log["handler"][0] + 1),
+                  begin=spec.WAIT_CALL, end=spec.WAIT_CALL)
+    m.uc.ctl_flush_tb()
+    light_off = m.backlight.off
+
+    def at_drop(t_ns):
+        log["leds"] = sorted(k for k, v in m.leds.items() if v)
+        log["light_pins"] = [int(p.level) for p in m.backlight.pins] if m.backlight.pins else None
+        return light_off(t_ns)
+    m.backlight.off = at_drop
+    log["ops"], _ = traced(dev)
+    return log
+
+
+def busy_byte(dev, build):
+    cmd = dev.u32(COMMAND[build])
+    return dev.read(cmd + 0x10, 1)[0] if cmd else None
+
+
+def export_patterns(rig, build):
+    """DATA UTILITY, EXPORT ALL PATTERN, up to its "press [Enter]" line (card_error_cases.Rig.data_utility with the page per build)."""
+    menu_cases.for_build(rig.payload)
+    rig.dev.press("menu", 0.4)
+    for _ in range(8):
+        page = menu_cases.counter(rig.dev)
+        if page and page[0] == DATA_UTILITY[build]:
+            break
+        rig.dev.press("edit_prev", 0.3)
+    rig.dev.press("menu", 0.4)
+    rig.dev.press("edit_next", 0.25)
+
+
+LOCK_COUNT = lambda: spec.SEMAPHORES + 16 * (spec.FLASH_LOCK - 1) + 0xC    # noqa: E731
+
+
+def guard_state(dev):
+    """(card wait older than STUCK_MS, no flash write counted, flash lock free) as the emergency code reads them."""
+    now = dev.u32(spec.TICKS)
+    wait, writes = dev.u32(spec.E_STATE + spec.E_WAIT), dev.u32(spec.E_STATE + spec.E_FLASH)
+    return wait not in (0, 0xFFFFFFFF) and (now - wait) & 0xFFFFFFFF >= spec.STUCK_MS, writes == 0xFFFFFFFF, dev.u32(LOCK_COUNT()) != 0
+
+
+def guarded(dev, t, saved, armed_ms):
+    """stall_guards: in each GUARD_WINDOWS window one guard is held back (the flash lock taken, a flash write counted, the card
+    wait just begun); counts the 10 ms steps in which the two others let the exit through."""
+    places = {"flash_lock": (LOCK_COUNT(), 0), "flash_write": (spec.E_STATE + spec.E_FLASH, 0xFFFFFFFE)}
+    for guard, (start, end) in GUARD_WINDOWS.items():
+        if guard == "fresh_wait":
+            if start <= t < end:
+                stuck, no_write, free = guard_state(dev)
+                armed_ms[guard] += 10 if no_write and free else 0
+                dev.m.uc.mem_write(spec.E_STATE + spec.E_WAIT, struct.pack("<I", dev.u32(spec.TICKS)))
+            continue
+        at, held = places[guard]
+        if start <= t < end:
+            if guard not in saved:
+                saved[guard] = dev.u32(at)
+                dev.m.uc.mem_write(at, struct.pack("<I", held))
+            stuck, no_write, free = guard_state(dev)
+            armed_ms[guard] += 10 if stuck and (free if guard == "flash_write" else no_write) else 0
+        elif t >= end and saved.get(guard) is not None:
+            dev.m.uc.mem_write(at, struct.pack("<I", saved[guard]))
+            saved[guard] = None
+
+
+def emergency_case(payload, name):
+    """One run of the emergency exit (EMERGENCY_RUNS); "_stock" is the same copy with every hook put back. Returns plain data."""
+    for_build(payload)
+    build = build_of(payload)
+    stock = name.endswith("_stock")
+    kind = name.removesuffix("_stock")
+    image = reverted(payload) if stock else payload
+    if kind == "update_hold":
+        return update_hold(image, build)
+    rig = card_error_cases.Rig(image)
+    dev, m = rig.dev, rig.dev.m
+    rig.run(8)
+    stall = busy_stall(m)           # after the start: the boot cache pickles the machine
+    m.send([0x07, 0, 0, 0, 0])      # the adapter pulled: on batteries
+    rig.run(1.0)
+    log = watched(dev)
+    hold_s, watch_s, stall_kind, faults = 3.5, 6.0, None, []
+    if kind.startswith("stall"):
+        stall_kind = {"stall_short": "busy", "stall_guards": "busy"}.get(kind, kind.removeprefix("stall_"))
+        export_patterns(rig, build)
+        dev.press("menu", 0.5)      # the export starts
+        hold_s, watch_s = {"stall_short": (3.0, 10.0), "stall_guards": (16.0, 16.0)}.get(kind, (10.0, 12.0))
+    t0 = m.time_ns
+    m.inputs[KEY] = 0
+    busy_at_key = busy_byte(dev, build)
+    armed, released, saved, guards = False, False, {}, {g: 0 for g in GUARD_WINDOWS}
+    while m.powered and m.time_ns - t0 < watch_s * 1e9:
+        t = (m.time_ns - t0) / 1e9
+        if stall_kind and not armed and t >= STALL_AFTER_KEY_S[stall_kind]:
+            armed = True
+            if stall_kind == "busy":
+                stall[0] = True
+            else:
+                faults.append(rig.card.fail(stall_kind))
+        if not released and t >= hold_s:
+            m.inputs[KEY] = 1
+            released = True
+        if kind == "stall_guards":
+            guarded(dev, t, saved, guards)
+        dev.run(0.01)
+    drops = [(round((at - t0) / 1e6, 1), lr) for at, lr in log["drops"] if at >= t0]
+    ops = log["ops"]
+    return {
+        "name": name, "powered": bool(m.powered), "off_ms": None if m.powered else round((m.time_ns - t0) / 1e6, 1), "drops": drops,
+        "emergency": any(in_emergency(lr) for _, lr in drops), "handler": log["handler"][0], "busy_at_key": busy_at_key,
+        "flash_erases": len(ops["erase"]), "flash_programmed": ops["bytes"], "leds_at_drop": log.get("leds"), "light_at_drop": log.get("light_pins"),
+        "fault_hits": [f.hits for f in faults], "guard_armed_ms": guards, "asserts": list(m.asserts),
+    }
+
+
+def update_hold(payload, build):
+    """SOFTWARE UPDATE of a whole image with the power key held 15 s from half a second after the busy byte is set (held from
+    the confirm on, the normal 2 s count runs out before the command starts): the image is written and the device stays on."""
+    update_guard_cases.for_build(payload)
+    flash = update_guard_cases.start_flash(payload, None)
+    new = update_guard_cases.whole(payload)
+    files = {f"/KORG/{f}/System/SYSTEM.VSB": update_guard_cases.header(payload) + new for f in update_guard_cases.FOLDERS}
+    rig = synth_update_probe.Rig(payload, flash, files, None, "po")
+    m, dev = rig.m, rig.dev
+    for_build(payload)
+    synth_update_probe.boot_to_main(rig)
+    rig.to_software_update([])
+    drops = hold_releases(m)
+    base = rig.flash_busy()
+    t0, t_key, presses, erases_held = m.time_ns, None, 0, None
+    rig.press("menu", 1.5)
+    while m.powered and m.time_ns - t0 < 120e9:
+        rig.run(0.25)
+        b = busy_byte(dev, build)
+        done = rig.flash_busy()
+        if done == base and presses < 4 and m.time_ns - t0 > (2 + presses * 1.5) * 1e9:
+            rig.press("menu", 1.5)
+            presses += 1
+        if t_key is None and b == 1:
+            rig.run(0.5)
+            m.inputs[KEY] = 0
+            t_key = m.time_ns
+        if t_key and erases_held is None and m.time_ns - t_key > 15e9:
+            erases_held = rig.flash_busy()[0] - base[0]
+            m.inputs[KEY] = 1
+        if b == 0 and done[0] > base[0] + 100:
+            rig.run(1.0)
+            break
+    area = bytes(m.flash.mem[synth_update_probe.FIRMWARE[0]:synth_update_probe.FIRMWARE[1]])
+    drops = [(round((at - t_key) / 1e6, 1), lr) for at, lr in drops if t_key and at >= t_key]
+    return {"name": "update_hold", "powered": bool(m.powered), "updated": area == new, "drops": drops, "emergency": any(in_emergency(lr) for _, lr in drops),
+            "key_s": t_key and round((t_key - t0) / 1e9, 2), "erases_in_hold": erases_held, "erases": rig.flash_busy()[0] - base[0],
+            "asserts": list(m.asserts)}
+
+
+def judge_emergency(runs):
+    """The check.py entries of the emergency exit's runs."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"power_off:emergency_{name}", "ok": bool(ok), "detail": detail})
+
+    n, ns = runs["key_normal"], runs["key_normal_stock"]
+    add("normal_timing_unchanged", not n["powered"] and not ns["powered"] and n["drops"] and not n["emergency"] and n["handler"]
+        and -10 <= n["off_ms"] - ns["off_ms"] <= 5 and not n["asserts"],
+        f"the key held without a command: off after {n['off_ms']} ms, {ns['off_ms']} ms with every hook put back, released from {n['drops']}")
+    short = runs["stall_short"]
+    add("short_press_ignored", short["powered"] and short["busy_at_key"] == 1 and not short["drops"] and not short["asserts"],
+        f"held 3 s while the export hangs on a busy card: still on {short['powered']}, hold releases {short['drops']}, busy byte at the key {short['busy_at_key']}")
+    sb = runs["stall_busy_stock"]
+    add("stock_ignores_the_key", sb["powered"] and sb["busy_at_key"] == 1 and not sb["drops"],
+        f"with every hook put back, the key held 10 s while the export hangs: still on {sb['powered']}, hold releases {sb['drops']}")
+    for kind in ("no_response", "read_timeout", "busy"):
+        r = runs[f"stall_{kind}"]
+        add(f"off_at_8s_{kind}", not r["powered"] and 8000 <= r["off_ms"] <= 8400 and r["emergency"] and r["handler"] == 0 and r["busy_at_key"] == 1
+            and r["flash_erases"] == 0 and r["flash_programmed"] == 0 and r["leds_at_drop"] == [] and r["light_at_drop"] == [0, 0, 0] and not r["asserts"],
+            f"{kind}: off after {r['off_ms']} ms, released from {r['drops']} (the emergency code: {r['emergency']}), the power-off handler's wait "
+            f"reached {r['handler']} times, flash {r['flash_erases']} erases {r['flash_programmed']} bytes, LEDs {r['leds_at_drop']} and light "
+            f"{r['light_at_drop']} at the drop, fault hits {r['fault_hits']}")
+    g = runs["stall_guards"]
+    last = max(end for _, end in GUARD_WINDOWS.values())
+    first = g["drops"][0][0] if g["drops"] else None
+    add("guards_hold_back", not g["powered"] and g["emergency"] and first is not None and last * 1000 <= first <= last * 1000 + 3000
+        and all(ms >= 500 for ms in g["guard_armed_ms"].values()) and not g["asserts"],
+        f"the flash lock taken, a flash write counted and a fresh card wait each held the exit back (ms in which the two other guards "
+        f"let it through: {g['guard_armed_ms']}); released at {first} ms, the last window ends at {last * 1000:.0f} ms")
+    u = runs["update_hold"]
+    add("flash_write_not_cut", u["powered"] and u["updated"] and not u["drops"] and (u["erases_in_hold"] or 0) > 0 and not u["asserts"],
+        f"SOFTWARE UPDATE with the key held 15 s from {u['key_s']} s: {u['erases_in_hold']} erases while held, {u['erases']} in all, "
+        f"the image written {u['updated']}, still on {u['powered']}, hold releases {u['drops']}")
+    return out
+
+
 def run_task(name):
-    """run_case in a worker (parallel.py)."""
+    """run_case or emergency_case in a worker (parallel.py)."""
+    if name in EMERGENCY_RUNS:
+        return emergency_case(parallel.shared["payload"], name)
     return run_case(parallel.shared["payload"], parallel.shared["flash"], name)
 
 
@@ -249,19 +523,24 @@ def judge(runs):
     a = runs["mains"]
     add("mains_power_ignores_the_key", a["powered"] and "ours" not in [k for _, k in a["timeline"]] and not a["asserts"],
         "on mains power the firmware ignores the power key, nothing of the patch shows and the device keeps running")
+    if "key_normal" in runs:
+        out += judge_emergency(runs)
     return out
 
 
 def runs_for(payload):
-    """The runs a copy can do: the ones that edit a setting or open Blechy's page need the BLECH menu in the copy."""
-    if payload is None or menu_cases.has_menu(payload):
-        return RUNS
-    return [name for name in RUNS if not name.startswith(("edit", "blechy"))]
+    """The runs a copy can do: the ones that edit a setting or open Blechy's page need the BLECH menu in the copy, the
+    emergency exit's need its hooks."""
+    if payload is None:
+        return RUNS + EMERGENCY_RUNS
+    runs = RUNS if menu_cases.has_menu(payload) else [name for name in RUNS if not name.startswith(("edit", "blechy"))]
+    return runs + (EMERGENCY_RUNS if has_emergency(payload) else [])
 
 
 def cases(payload, flash=None):
     """All cases for a patched copy, run one after the other. Returns the check.py entries."""
-    return judge({name: run_case(payload, flash, name) for name in runs_for(payload)})
+    return judge({name: emergency_case(payload, name) if name in EMERGENCY_RUNS else run_case(payload, flash, name)
+                  for name in runs_for(payload)})
 
 
 def cases_tasks(payload=None):
