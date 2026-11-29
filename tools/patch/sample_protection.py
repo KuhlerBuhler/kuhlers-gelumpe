@@ -332,6 +332,9 @@ protection_pcm_range:
     bls pcr_out
     mov r8, r2
     mov r9, #0
+    ; Factory parser rows stay unqualified, so the write moves the revision (native_capture_1_0_write).
+    cmp r8, #500
+    blo pcr_invalidate
     ldr r0, =SAMPLE_COUNT
     cmp r8, r0
     blo pcr_begin
