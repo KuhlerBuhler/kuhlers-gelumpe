@@ -1156,6 +1156,30 @@ def case_osc_skips_failed(payload, flash):
                   dict(chosen=box.u16(record + 8), playing=box.u16(part + 0x34)))]
 
 
+def case_header_points_at_another_slot(payload, flash):
+    """An index entry that leads to another slot's record loads nothing: that record would land in the DSP unasked."""
+    samples = small(range(500, 506))
+    library = bytearray(sampleset.build({int(k): tuple(v) for k, v in samples.items()}))
+    struct.pack_into('<I', library, 16 + 501 * 4, struct.unpack_from('<I', library, 16 + 503 * 4)[0])
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+
+    def rewrite(box):
+        volume = fat32.Volume(box.m.mmc.card.medium.data)
+        try:
+            volume.delete(path)
+            volume.write(path, bytes(library))
+        finally:
+            volume.close()
+    box = Box(payload, flash, samples, [500], bank={1: [501]}, cap=0x40000, before_boot=rewrite)
+    box.key("play", 0.2)
+    box.choose(1)
+    box.run(6.0)
+    failed = bool(box.u32(spec.STATE + spec.FAILED + 4 * (501 >> 5)) & (1 << (501 & 31)))
+    return [entry('a_record_of_another_slot_is_not_loaded',
+                  box.residents() == [500] and failed and box.state("MODE") == 1 and not box.m.asserts,
+                  dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
+
+
 GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1166,7 +1190,7 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
           case_native_persist_capture_failures, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
-          case_osc_skips_failed)
+          case_osc_skips_failed, case_header_points_at_another_slot)
 
 
 def group_entries(payload, flash, i):

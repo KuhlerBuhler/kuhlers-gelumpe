@@ -1742,6 +1742,10 @@ parse:
     ldr r0, [r11, #P_LEN]
     cmp r0, #0
     beq pa_fail
+    ldr r0, =DESC
+    ldrh r0, [r0]
+    cmp r0, r4
+    bne pa_fail
     mov r0, #0
     pop {r4, pc}
 pa_card_fail:
