@@ -147,6 +147,7 @@ Pattern-Daten und (bei Pad und Touchpad als zweitem Element) der MIDI-Ausgang es
 | WRITE, dann WRITE oder MENU | der zweite Druck speichert (Fenster "Working..."), EXIT bricht ab. SHIFT + MENU im Zielwahl-Fenster speichert ebenso. | gemessen (im Emulator nur in den Flash-Speicher der Kopie), Handbuch OM S.12 und S.13 |
 | EXIT mehrmals | zurück zum Pattern-Bildschirm | Handbuch OM S.5 |
 | Ein/Aus-Taste 2 s halten | ausschalten | gemessen am Gerät am 8.10. (`docs/messungen/2026-10-08-panel-bedienung.md`) |
+| Ein/Aus-Taste 8 s halten, während ein Kartenvorgang hängt (z. B. EXPORT ALL PATTERN; mit BLECHTRIBE) | LEDs und Display-Licht aus, dann ausschalten ohne Speichern; die Datei, die gerade geschrieben wird, kann abgeschnitten sein. Kürzeres Halten tut während eines Kartenvorgangs nichts, beim Firmware-Update löst auch langes Halten nichts aus | gemessen im Emulator (rot, blau, Hacktribe), am Gerät offen, [Ausschalten](hintergrund/skript-laufzeit.md) |
 | Ein/Aus-Taste 5 s halten, während der Start hängt (mit BLECHTRIBE, rot) | ausschalten; während der Ladeanimation der Samples 7 s | gemessen im Emulator, am Gerät offen, [Rettung](rettung.md#einaus-wenn-der-start-hängt) |
 | Pad **halten** + Regler, Taste oder Drehgeber | nur der übliche Part-Wechsel durch das Pad, sonst nichts | gemessen (985 Läufe je Zustand) |
 
