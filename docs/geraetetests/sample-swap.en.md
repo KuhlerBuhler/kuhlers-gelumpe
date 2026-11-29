@@ -1,0 +1,30 @@
+# Device test: Sample Swap (More room for samples)
+
+For community testers. German version with the full test list: [sample-swap.md](sample-swap.md).
+
+Thanks for testing. Only test with a copy of your SD card saved on your computer. If something goes wrong: switch off,
+hold EXIT and switch on again. The Electribe then runs without the new feature.
+
+Please report: the colour of your Electribe, what you did, what happened. Photos of the display help.
+
+The swap only starts when the sample file on the card is larger than about 25 MB. Below that, the Electribe loads
+everything at start as usual.
+
+## Red Electribe: many samples
+
+1. In the blechtribe app, under Samples, add many of your own WAVs, more than 30 MB together, and choose "Write to the card".
+2. Restart the Electribe. Does it start normally?
+3. Build a few patterns that use different samples of your own.
+4. Switch between the patterns, while stopped and while playing. Does every pattern sound right? Does the switch happen?
+5. Turn the OSC knob on a part. Do your samples show up, do they sound?
+6. Import a sample with IMPORT SAMPLE and save it. Is it still there after a restart?
+7. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
+
+## Blue Electribe: importing samples
+
+The blue does not get the swap. Please only test importing:
+
+1. In the blechtribe app, under Samples, add a few WAVs of your own and choose "Write to the card".
+2. Restart the Electribe. BLECH > USER SAMPLES: does it show the number of your samples?
+3. On a part, turn the OSC knob past [Audio In] into the group [User]. Do your samples show up, do they sound?
+4. Save the pattern, restart. Does the part play the same sample?

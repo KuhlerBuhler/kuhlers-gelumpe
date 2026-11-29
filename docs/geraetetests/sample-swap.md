@@ -1,0 +1,77 @@
+# Gerätetest: Sample Swap (Mehr Platz für Samples)
+
+Stand 2026-11-29. Für die rote Electribe mit der Firmware aus der blechtribe-App, Patch "Mehr Platz für Samples" an.
+Alles hier ist im Emulator gemessen ([Hintergrund](../hintergrund/sample-swap.md)), **am Gerät ist der Swap noch nicht
+bestätigt**. Teil A ist der ausführliche Test, ein Schritt nach dem anderen, Teil B die kurze Fassung für Tester aus der Community.
+
+**Wann der Swap überhaupt läuft:** nur wenn `e2sSample.all` auf der Karte größer als gut 25 MB ist. Darunter lädt die
+Electribe wie immer alles beim Start.
+
+**Notausgang:** EXIT beim Einschalten halten, dann startet die Firmware ohne Swap. Bleibt trotzdem etwas hängen, ist der
+Weg zurück derselbe wie in [blech-datei.md](blech-datei.md), Abschnitt 5.
+
+**Vorher:** die ganze SD-Karte auf den Rechner kopieren. Netzteil, keine Batterien.
+
+## Teil A: ausführlicher Test
+
+Vorbereitung: in der App unter Samples so viele WAVs hinzufügen, dass die Datei über 30 MB groß ist, "Auf die Karte
+schreiben". Vier Patterns anlegen, die jeweils andere eigene Samples (ab 501) benutzen: Pattern 1 bis 4. Pattern 3 und 4
+als Chain (3 dann 4) einstellen.
+
+Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
+
+1. **Start.** Einschalten, ohne etwas zu halten. **Erwartet:** normaler Start, deutlich kürzer als mit einer kleinen
+   Datei gleicher Sampleanzahl. Pattern 1 spielt mit den richtigen Samples.
+2. **Wechsel bei STOP.** Auf Pattern 2 wechseln, PLAY. **Erwartet:** Pattern 2 klingt richtig, kein falsches Sample auf
+   einem Part.
+3. **Wechsel bei PLAY.** Pattern 1 spielen, Pattern 2 wählen und mit MENU bestätigen. **Erwartet:** am Sequenzende
+   (spätestens ein paar Durchläufe später) wechselt es, beide klingen richtig. Das laufende Pattern setzt nicht aus.
+4. **Hin und her.** Zehnmal zwischen 1 und 2 wechseln, bei PLAY. **Erwartet:** jeder Wechsel kommt, ab dem zweiten Mal
+   schneller (die Samples liegen dann im Zwischenspeicher).
+5. **Chain.** Pattern 3 spielen. **Erwartet:** die Chain läuft 3, 4, 3, 4 weiter, beide mit den richtigen Samples.
+6. **Auswahl schlägt Chain.** Während die Chain läuft, Pattern 1 wählen und bestätigen. **Erwartet:** als nächstes kommt
+   Pattern 1, nicht der nächste Chain-Schritt.
+7. **OSC-Drehgeber.** Auf einem Part mit eigenem Sample den OSC-Regler drehen. **Erwartet:** die Namen der eigenen Samples
+   erscheinen der Reihe nach, ein gewähltes Sample klingt nach kurzer Zeit. Kein Sample bleibt stumm.
+8. **Menü bei PLAY.** Pattern 1 spielen, ein Menü öffnen (z. B. GLOBAL), wieder raus, Pattern 2 bestätigen.
+   **Erwartet:** der Wechsel kommt. Er darf hier langsamer sein als in Schritt 4.
+9. **Import.** Bei STOP ein kurzes WAV mit IMPORT SAMPLE auf einen freien Platz ab 501 holen, WRITE, bestätigen, EXIT.
+   Neu starten. **Erwartet:** das Sample ist nach dem Neustart da und klingt.
+10. **Löschen.** Ein eigenes Sample in SAMPLE EDIT löschen, das kein Pattern benutzt. Neu starten. **Erwartet:** es ist
+    weg, alle anderen Samples klingen wie vorher.
+11. **Karte raus und rein.** Bei STOP die SD-Karte ziehen, zehn Sekunden warten, wieder stecken. Dann Schritt 10 mit
+    einem anderen Sample. **Erwartet:** Löschen klappt ohne Fehlermeldung. Danach Pattern 2 wählen: es klingt richtig.
+12. **Lange Sitzung.** Zehn Minuten spielen und Patterns wechseln, auch Pattern-Bänke weiter hinten. **Erwartet:** keine
+    Hänger, kein Absturz, keine Fehlermeldung.
+13. **Notausgang.** Mit EXIT gehalten einschalten. **Erwartet:** die Electribe startet ohne Swap und lädt die Samples,
+    die in den Speicher passen. Danach ohne EXIT neu starten: Schritt 1 gilt wieder.
+
+Im Emulator gemessen, am Gerät nicht machbar: ein einzelner Lesefehler der Karte sperrt danach keine Wechsel zu Patterns
+mehr, deren Samples schon geladen sind; ein Sample, dessen Datensatz auf einen anderen Platz zeigt, wird nicht geladen.
+
+## Teil B: Community
+
+Danke fürs Testen. Bitte nur mit einer Kopie deiner SD-Karte auf dem Rechner. Wenn etwas schiefgeht: ausschalten, EXIT
+gedrückt halten und wieder einschalten. Dann läuft die Electribe ohne die neue Funktion.
+
+Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos vom Display helfen.
+
+### Rote Electribe: viele Samples
+
+1. In der blechtribe-App unter Samples viele eigene WAVs hinzufügen, zusammen mehr als 30 MB, und "Auf die Karte
+   schreiben".
+2. Die Electribe neu starten. Startet sie normal?
+3. Ein paar Patterns bauen, die verschiedene eigene Samples benutzen.
+4. Zwischen den Patterns wechseln, im Stand und beim Spielen. Klingt jedes Pattern richtig? Kommt der Wechsel?
+5. Den OSC-Regler auf einem Part drehen. Erscheinen deine Samples, klingen sie?
+6. Ein Sample mit IMPORT SAMPLE holen und speichern. Ist es nach dem Neustart noch da?
+7. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.
+
+### Blaue Electribe: Samples importieren
+
+Die blaue bekommt den Swap nicht. Für dich bitte nur das Importieren:
+
+1. In der blechtribe-App unter Samples ein paar eigene WAVs hinzufügen und "Auf die Karte schreiben".
+2. Die Electribe neu starten. BLECH > USER SAMPLES: steht dort die Zahl deiner Samples?
+3. Auf einem Part den OSC-Regler hinter [Audio In] in die Gruppe [User] drehen. Erscheinen deine Samples, klingen sie?
+4. Das Pattern speichern, neu starten. Spielt der Part dasselbe Sample?

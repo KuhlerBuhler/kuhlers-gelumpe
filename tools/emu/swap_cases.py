@@ -1091,6 +1091,118 @@ def case_native_persist_capture_failures(payload, flash):
             p.capture_case(payload, small_alias=True, flash=flash)]
 
 
+# ------------------------------------------------------------------ review 2026-11-29
+def fail_reads(box, count=1, when=lambda: True):
+    """The next `count` F_READ calls after arming return FatFs status 1 with nothing read."""
+    left = [0]
+
+    def read(uc, *_):
+        if left[0] <= 0 or box.state('PREP') == 1 or not when():
+            return
+        left[0] -= 1
+        uc.mem_write(uc.reg_read(unicorn.arm_const.UC_ARM_REG_R3), struct.pack('<I', 0))
+        uc.reg_write(unicorn.arm_const.UC_ARM_REG_R0, 1)
+        uc.reg_write(unicorn.arm_const.UC_ARM_REG_PC, uc.reg_read(unicorn.arm_const.UC_ARM_REG_LR))
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, read, begin=spec.FIRMWARE['F_READ'], end=spec.FIRMWARE['F_READ'])
+    box.m.uc.ctl_flush_tb()
+    return left
+
+
+def case_card_error_keeps_switching(payload, flash):
+    """A card read error while loading stops loading, but patterns that need no load still switch."""
+    box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [], 2: [502], 3: [500]}, cap=0x40000)
+    left = fail_reads(box)
+    box.key("play", 0.2)
+    left[0] = 1
+    box.choose(2)
+    faulted = box.until(lambda: box.state("MODE") == 2, 8.0)
+    box.choose(1)
+    empty = box.until(lambda: box.running() == 1, 8.0)
+    box.choose(3)
+    resident = box.until(lambda: box.running() == 3, 8.0)
+    return [entry("a_card_error_still_lets_loaded_patterns_switch",
+                  faulted and empty and resident and not box.resident(502) and not box.m.asserts,
+                  dict(faulted=faulted, mode=box.state("MODE"), empty_pattern=empty, resident_pattern=resident,
+                       running=box.running(), uncertain=box.u32(spec.FILE_OWNER + 8), tstate=box.state("TSTATE")))]
+
+
+def case_card_reinserted_then_delete(payload, flash):
+    """The swap's file stays open after a load. Pulled and put back, the card gives that handle a dead volume id."""
+    import native_sample_persistence_cases as p
+    box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [501]}, cap=0x40000, record_dsp=True)
+    box.key("play", 0.2)
+    box.choose(1)
+    loaded = box.until(lambda: box.running() == 1 and box.state("FILE") == 1, 8.0)
+    box.key("stop", 0.4)
+    image = box.m.mmc.card
+    box.m.eject_card()
+    box.run(1.5)
+    box.m.insert_card(image)
+    box.run(4.0)
+    box.m.dsp_mem.update(box.dsp)
+    _, screen, _ = p.select_edit(box, 501)
+    box.dev.call(0xC0069538, screen, 9)
+    statuses, _, _, _ = p.witnesses(box)
+    box.tap("menu", 0.4)
+    box.tap("menu", 2.0)
+    box.to_main()
+    return [entry("a_card_put_back_still_saves", loaded and statuses == [0] and not box.resident(501) and not box.m.asserts,
+                  dict(loaded=loaded, status=statuses, file=box.state("FILE"), mode=box.state("MODE"),
+                       still_loaded=box.resident(501)))]
+
+
+def case_selection_beats_chain(payload, flash):
+    """A pattern picked while its samples still load plays next, as in the firmware; the chain does not take over."""
+    big = 300_000
+    samples = {**small([500]), 501: ("c501", big), 502: ("c502", big), **FILLER}
+    box = Box(payload, flash, samples, [500], bank={1: [501], 2: [502]}, cap=0x200000)
+    box.chain(2, 1)
+    box.key("play", 0.2)
+    box.choose(1)
+    numbers = []
+    box.until(lambda: numbers.append(box.running()) or box.running() == 1, 30.0)
+    order = [n for i, n in enumerate(numbers) if i == 0 or numbers[i - 1] != n]
+    return [entry("a_pending_selection_wins_over_the_chain", order == [0, 1] and not box.m.asserts,
+                  dict(running=order, req=box.state("REQ"), loaded=box.residents()))]
+
+
+def case_osc_skips_failed(payload, flash):
+    """A slot whose load failed is skipped by the OSC knob like an empty one; chosen, its part would never sound."""
+    box = Box(payload, flash, small([500, 501, 503, 504]), [500], cap=0x40000, record_dsp=True)
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    record = box.u32(part + 8)
+    word = spec.STATE + spec.FAILED + 4 * (501 >> 5)
+    box.m.uc.mem_write(word, struct.pack('<I', box.u32(word) | 1 << (501 & 31)))
+    box.m.send([1, 1, 0, 1, 0])
+    settled = box.until(lambda: box.u16(record + 8) == 503 and box.u16(part + 0x34) == 503, 3.0)
+    return [entry('osc_skips_a_failed_slot', settled and not box.m.asserts,
+                  dict(chosen=box.u16(record + 8), playing=box.u16(part + 0x34)))]
+
+
+def case_header_points_at_another_slot(payload, flash):
+    """An index entry that leads to another slot's record loads nothing: that record would land in the DSP unasked."""
+    samples = small(range(500, 506))
+    library = bytearray(sampleset.build({int(k): tuple(v) for k, v in samples.items()}))
+    struct.pack_into('<I', library, 16 + 501 * 4, struct.unpack_from('<I', library, 16 + 503 * 4)[0])
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+
+    def rewrite(box):
+        volume = fat32.Volume(box.m.mmc.card.medium.data)
+        try:
+            volume.delete(path)
+            volume.write(path, bytes(library))
+        finally:
+            volume.close()
+    box = Box(payload, flash, samples, [500], bank={1: [501]}, cap=0x40000, before_boot=rewrite)
+    box.key("play", 0.2)
+    box.choose(1)
+    box.run(6.0)
+    failed = bool(box.u32(spec.STATE + spec.FAILED + 4 * (501 >> 5)) & (1 << (501 & 31)))
+    return [entry('a_record_of_another_slot_is_not_loaded',
+                  box.residents() == [500] and failed and box.state("MODE") == 1 and not box.m.asserts,
+                  dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
+
+
 GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1099,7 +1211,9 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_name_read_failures, case_import_card_restart, case_import_card_io,
           case_import_header_publication, case_import_journal_publication, case_import_mode,
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
-          case_native_persist_capture_failures, case_factory_eviction)
+          case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
+          case_card_reinserted_then_delete, case_selection_beats_chain,
+          case_osc_skips_failed, case_header_points_at_another_slot)
 
 
 def group_entries(payload, flash, i):

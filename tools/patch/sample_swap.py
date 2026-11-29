@@ -666,12 +666,20 @@ ss_gate_chain:
     cmp r1, #1
     cmpne r1, #2
     bne gc_ok
+    ; A selection the sequence end refused waits in REQ; as in the firmware it wins over the chain.
+    ldr r1, [r12, #REQ]
+    cmp r1, #250
+    bhs gc_ready
+    cmp r1, r0
+    bne gc_hold
+gc_ready:
     bl ready
     cmp r0, #0
     bne gc_ok
     ldr r0, [sp]
     ldr r12, =ST
     str r0, [r12, #REQ]
+gc_hold:
     mov r0, r6
     bl REPEATS
     subs r0, r0, #1
@@ -695,9 +703,11 @@ ready:
     cmp r1, #0
     movne r0, #0
     popne {r4-r6, pc}
-    ldr r1, =FILE_OWNER + 8
+    ldr r1, =FILE_OWNER
+    ldr r2, [r1, #8]
     ldr r1, [r1]
-    cmp r1, #0
+    cmp r2, #0
+    cmpne r1, #0
     movne r0, #0
     popne {r4-r6, pc}
     ldr r4, =BANK + 0x808
@@ -1043,7 +1053,7 @@ ss_choice:
     cmp r1, #1
     bne choice_out
     mov r0, r4
-    bl indexed
+    bl loadable
 choice_out:
     pop {r1-r3, r5, r12, pc}
 .pool
@@ -1567,6 +1577,8 @@ close_reader:
     ldr r0, =FIL
     bl F_CLOSE
     cmp r0, #0
+    ; 9 FR_INVALID_OBJECT: the card was pulled and put back, the handle can never close.
+    cmpne r0, #9
     movne r0, #1
     popne {r4, pc}
 cr_closed:
@@ -1742,6 +1754,10 @@ parse:
     ldr r0, [r11, #P_LEN]
     cmp r0, #0
     beq pa_fail
+    ldr r0, =DESC
+    ldrh r0, [r0]
+    cmp r0, r4
+    bne pa_fail
     mov r0, #0
     pop {r4, pc}
 pa_card_fail:
