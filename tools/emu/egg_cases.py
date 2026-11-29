@@ -61,11 +61,14 @@ def flashes_per_second(values, seconds):
 
 
 def colours(samples):
-    """The colours pad 1 showed, in order, one per lit stretch."""
+    """The colours pad 1 showed, in order, one per lit stretch. The pad's two LEDs can go out in two flushes of the LED queue, a
+    frame apart: red or blue straight into purple, with no dark look between, is one purple step."""
     out = []
     for red, blue in samples:
         colour = {(True, False): "red", (False, True): "blue", (True, True): "purple"}.get((bool(red), bool(blue)))
-        if colour and (not out or out[-1] != colour):
+        if colour == "purple" and out and out[-1] in ("red", "blue"):
+            out[-1] = "purple"
+        elif colour and (not out or out[-1] != colour):
             out.append(colour)
         elif not colour and out and out[-1] != "off":
             out.append("off")
