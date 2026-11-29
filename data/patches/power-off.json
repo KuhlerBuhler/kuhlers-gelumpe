@@ -25,6 +25,48 @@
    "bytes": "61b305eb",
    "expect": "4b0051e448c95885650d7590587728f5dd5aecf701185e3569f796ef357a37b3",
    "note": "the wait call of the power-off handler goes through the picture code"
+  },
+  {
+   "file": 1723136,
+   "bytes": "000053e31eff2f0138402de930419fe5004094e52c519fe5040095e5044085e5000044e0140050e300408585000095e5000044e010119fe5010050e11900003aab0300eb000050e31600001a080095e5000050e31300000a010070e31100000a000044e0e4109fe5010050e10d00003a0c0095e5010070e30a00001ad0009fe5000090e5000050e30600000a004085e5860300eb6400a0e33670f9ebb4009fe50110a0e328caf9eb3840bde8000053e31eff2fe110402de9080000eb34dff9eb020000ea10402de9040000ebfdcdf9eb70409fe500c0a0e308c084e51080bde85cc09fe500c09ce558409fe508c084e51eff2fe170402de948509fe500400fe1806084e306f021e10c6095e5016046e20c6085e504f021e1070000eb00400fe1806084e306f021e10c6095e5016086e20c6085e504f021e17080bde8f84f2de9dd13faea2c296ac0f04b1ac0401f0000e803000090246ac00060e201",
+   "expect": "b785bdc93c624e42e657229dccff5903187e3f6c11684eb685c0851ec881bac5",
+   "note": "emergency exit: the power key held 8 s while a command waits on a card that does not answer lets go of the power hold"
+  },
+  {
+   "file": 167432,
+   "bytes": "3cef05eb",
+   "expect": "693114c87835d41b7cca1d618d8c52e5e30e2ab0ea1f3a2d7761a10e98addb56",
+   "note": "the compare of CommandTask's busy byte in PeriodicTask's power key count: the same compare, and held 8 s while the card driver hangs in a wait the power hold falls, without the save"
+  },
+  {
+   "file": 115428,
+   "bytes": "322206eb",
+   "expect": "5a0bc6f38c3753015e54bac566f259fa80f10818d3534d1eb636eaf5d7b1d6d4",
+   "note": "the card driver's data wait, block read: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "file": 115824,
+   "bytes": "cf2106eb",
+   "expect": "0275a554b2a4aaa147677035fc62ea283eae177c1576917163b12aee22ebf862",
+   "note": "the card driver's data wait, block write: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "file": 115572,
+   "bytes": "122206eb",
+   "expect": "74c9d5778ce0013d5f095f6134b5eeff4c08624decf4b365d099a3785078580a",
+   "note": "the card driver's DATDNE wait, block read: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "file": 115968,
+   "bytes": "af2106eb",
+   "expect": "58929c96ee3eb9591b770332f2ff00233dcefb5abdaead72b91f5bc73f993c92",
+   "note": "the card driver's DATDNE wait, block write: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "file": 170936,
+   "bytes": "0dec05ea",
+   "expect": "a21abd86036582ce09c252ab619b9a27e9f16cccc51c987b815f38b54a28b113",
+   "note": "the first word of the flash write: the same write, counted, so the emergency exit never cuts one"
   }
  ],
  "hooks": [
@@ -35,6 +77,54 @@
    "position": "replace",
    "swallow": false,
    "note": "does the original wait in slices of 10 and 100 ms and draws between them, then turns the LEDs and the display light off with the calls the handler makes after the power hold; with EXIT held at power-on it is the original wait"
+  },
+  {
+   "site": "0xC0028D08",
+   "kind": "instruction",
+   "chain": "power-key",
+   "position": "before",
+   "swallow": false,
+   "note": "the compare of CommandTask's busy byte in PeriodicTask's power key count: the same compare, and held 8 s while the card driver hangs in a wait the power hold falls, without the save"
+  },
+  {
+   "site": "0xC001C1E4",
+   "kind": "call",
+   "chain": "card-wait",
+   "position": "replace",
+   "swallow": false,
+   "note": "the card driver's data wait, block read: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "site": "0xC001C370",
+   "kind": "call",
+   "chain": "card-wait",
+   "position": "replace",
+   "swallow": false,
+   "note": "the card driver's data wait, block write: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "site": "0xC001C274",
+   "kind": "call",
+   "chain": "card-wait",
+   "position": "replace",
+   "swallow": false,
+   "note": "the card driver's DATDNE wait, block read: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "site": "0xC001C400",
+   "kind": "call",
+   "chain": "card-wait",
+   "position": "replace",
+   "swallow": false,
+   "note": "the card driver's DATDNE wait, block write: the same call, with the tick of its start kept for the emergency exit"
+  },
+  {
+   "site": "0xC0029AB8",
+   "kind": "instruction",
+   "chain": "flash-write",
+   "position": "before",
+   "swallow": false,
+   "note": "the first word of the flash write: the same write, counted, so the emergency exit never cuts one"
   }
  ],
  "ram": [
@@ -43,6 +133,12 @@
    "length": 4,
    "what": "1 while the sequence runs, read by the look of the loading bar",
    "source": "tools/patch/power_off.py:OFF_ACTIVE"
+  },
+  {
+   "at": "0xC01A4BF0",
+   "length": 16,
+   "what": "the emergency exit: start and last tick of the count, start of the card wait, flash writes in progress",
+   "source": "tools/patch/power_off.py:E_STATE"
   }
  ]
 }
