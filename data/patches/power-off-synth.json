@@ -126,6 +126,18 @@
    "note": "the first word of the flash write: the same write, counted, so the emergency exit never cuts one"
   }
  ],
+ "startPhase": [
+  {
+   "file": 159524,
+   "length": 4,
+   "why": "the first word of every flash write, also at start, now branches to the emergency exit's counter"
+  },
+  {
+   "file": 1723380,
+   "length": 104,
+   "why": "the counter of the flash writes in progress and the literal pool of the section: a flash write at start runs through them"
+  }
+ ],
  "ram": [
   {
    "at": "0xC01A5BF0",

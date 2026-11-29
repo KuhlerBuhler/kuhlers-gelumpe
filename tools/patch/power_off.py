@@ -723,6 +723,15 @@ def b_word(at, target):
     return 0xEA000000 | ((target - (at + 8)) >> 2) & 0xFFFFFF
 
 
+def start_phase(symbols, e_at, e_code):
+    """What runs before the main screen: the flash write's hook and the routine it branches to, with its literal pool."""
+    routine = symbols["emergency_flash_write"]
+    return [{"file": file_offset(FLASH_WRITE), "length": 4,
+             "why": "the first word of every flash write, also at start, now branches to the emergency exit's counter"},
+            {"file": file_offset(routine), "length": e_at + len(e_code) - routine,
+             "why": "the counter of the flash writes in progress and the literal pool of the section: a flash write at start runs through them"}]
+
+
 def build_patch(vsb, build="hacktribe"):
     """The patch as a dict; `vsb` is the user's file, read for the hashes of the replaced bytes."""
     use_build(build)
@@ -776,6 +785,7 @@ def build_patch(vsb, build="hacktribe"):
              "note": "does the original wait in slices of 10 and 100 ms and draws between them, then turns the LEDs and the display light off with the calls the handler makes after the power hold; with EXIT held at power-on it is the original wait"},
             *e_hooks,
         ],
+        "startPhase": start_phase(symbols, e_at, e_code),
         "ram": [ramdecl.area(OFF_ACTIVE, 4, "1 while the sequence runs, read by the look of the loading bar", "tools/patch/power_off.py:OFF_ACTIVE"),
                 ramdecl.area(E_STATE, 16, "the emergency exit: start and last tick of the count, start of the card wait, flash writes in progress",
                              "tools/patch/power_off.py:E_STATE")],
