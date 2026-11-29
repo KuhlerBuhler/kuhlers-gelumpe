@@ -214,6 +214,9 @@ class Keys(unittest.TestCase):
         self.assertEqual(machine.parse_keys("0.3="), (0.3, set()))
         with self.assertRaises(ValueError):
             machine.parse_keys("1=9,6")
+        self.assertEqual(machine.parse_knob("2.5=1,3,0x3FF"), (2.5, (1, 3), 1023))
+        with self.assertRaises(ValueError):
+            machine.parse_knob("0=4,0,0")
 
 
 class StartModes(unittest.TestCase):
@@ -237,6 +240,17 @@ class Leds(unittest.TestCase):
         self.m.chip.write(0xA4000126, row + machine.LED_FIRST_CODE, 1)
         self.m.chip.write(0xA4000124, pattern, 1)
         self.m.idle += cycles
+
+    def test_the_knobs_of_the_selected_group_reach_the_converter(self):
+        self.m.chip.write(0xA4000106, 0x4455, 2)      # PDCR: PD7, PD5 and PD3-PD0 outputs
+        self.m.knobs = {(2, 1): 0x3FF, (1, 0): 7}
+        self.m.chip.write(0xA4000126, 0x20, 1)        # PD5: group 2
+        self.assertEqual(self.m.chip.analog, [machine.KNOB_MID, 0x3FF, machine.KNOB_MID, machine.KNOB_MID])
+        self.m.chip.write(0xA4000126, 0x80, 1)        # PD7: group 1
+        self.assertEqual(self.m.chip.analog[0], 7)
+        self.m.chip.write(0xA4000090, 0x20, 1)        # ADST
+        self.assertEqual(self.m.chip.read(0xA4000080, 2), (7 >> 2) << 8 | (7 << 6) & 0xC0,
+                         "a word read of ADDRAH: H above, as the OS reads it (0x0C0814D8)")
 
     def test_an_led_is_lit_when_its_row_drives_it_long_enough(self):
         self.m.leds()

@@ -162,7 +162,7 @@ class Chip:
         if 0xA4000000 <= addr < 0xA4000020:
             return self._intc2_read(addr, size)
         if 0xA4000080 <= addr < 0xA4000094:
-            return self._adc_read(addr)
+            return self._adc_read(addr, size)
         if 0xA4000100 <= addr < 0xA4000138:
             return self.ports.read(addr - 0xA4000100, size)
         if 0xA4000150 <= addr < 0xA4000160:
@@ -308,14 +308,19 @@ class Chip:
         if self.scif["SCSCR"] & 0x40:
             self.raise_("RXI2")
 
-    def _adc_read(self, addr):
+    def _adc_read(self, addr, size=1):
         if addr == 0xA4000090:
             return self.adc["ADCSR"]
         if addr == 0xA4000092:
             return self.adc["ADCR"]
         channel, low = divmod(addr - 0xA4000080, 4)
         value = self.adc_data[channel]
-        return (value << 6) & 0xC0 if low else value >> 2
+        high, low_byte = value >> 2, (value << 6) & 0xC0
+        if low:
+            return low_byte
+        # The OS reads ADDRxH as a word and keeps its upper byte (0x0C0814D8), so a word read gives H in the
+        # upper byte; L in the lower one is a Modellannahme.
+        return (high << 8) | low_byte if size == 2 else high
 
     def _adc_write(self, addr, value):
         if addr == 0xA4000092:

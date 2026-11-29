@@ -138,6 +138,10 @@ class Boot(unittest.TestCase):
         self.assertEqual(again.lcd.lines()[0], "Metronom")
         self.assertIn((0, 2), again.leds())
         self.assertIn(0xF8, again.chip.tx, "MIDI clock")
+        # A knob: group 2, channel 3 is knob 4 (table 0x0C0D0730); turned, the OS shows its parameter.
+        t = again.time()
+        machine.run_keys(again, 0.5, [], [(t, (2, 3), 0x3FF), (t + 0.2, (2, 3), 0)])
+        self.assertEqual(again.lcd.lines(), ("Resonanc", "000   "))
 
     def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
         """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program

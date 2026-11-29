@@ -16,6 +16,7 @@ What the board connects, as the firmware drives it (derived from the bootloader,
                  CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card), PF0 low = a card in the slot
     display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
     LEDs         13 rows of 8, multiplexed: row r selected by PD3-PD0 = r + 3, its LEDs on PC7-PC0 (0x0C0B3C3A)
+    knobs        4 groups of 4 on AN0-AN3, the group selected by PD7 (bit 0) and PD5 (bit 1) (0x0C081442)
     MIDI         SCIF channel 2; the transmitter sends at once, so TXI2 runs while TIE is set
     keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
     straps       PH4 low (ESX-1, not EMX-1), PG6 high, key row 6 column 0 closed
@@ -60,6 +61,7 @@ STRAPS = {(6, 0)}
 LED_ROWS = 13
 LED_FIRST_CODE = 3                          # PD3-PD0 of LED row 0 (table 0x0C00A008: 3 to 15)
 LED_DUTY = 0.25                             # lit: on for at least this part of its row's share of the time
+KNOB_MID = 0x200                            # a knob nobody set: mid-scale of the 10-bit converter (Modellannahme)
 
 
 class Machine:
@@ -80,6 +82,7 @@ class Machine:
         self.card = nand_mod.Nand(card) if card is not None else None
         self.keys = set(keys)                         # (scan row, column 0-5)
         self.straps = set(straps)                     # matrix points closed on the board
+        self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_MID if not set
         self.dsp_words = 0
         self.dsp_log = []
         self.dsp_frames = 0
@@ -144,6 +147,8 @@ class Machine:
             self.retime()                             # PH3 may have become IRQ3
         if port in ("C", "D"):
             self._led_account()
+        if port == "D":
+            self._knob_group()
         if port in ("E", "SC"):
             ports = self.chip.ports
             pe = ports.level(ports.NAMES.index("E"))
@@ -159,6 +164,14 @@ class Machine:
                 if lines != self._shown:
                     self._shown = lines
                     self.screens.append((self.time(), *lines))
+
+    def _knob_group(self):
+        """Puts the knobs of the group that PD7 and PD5 select on AN0-AN3."""
+        ports = self.chip.ports
+        pd = ports.level(ports.NAMES.index("D"))
+        group = (pd >> 7 & 1) | (pd >> 5 & 1) << 1
+        for channel in range(4):
+            self.chip.analog[channel] = self.knobs.get((group, channel), KNOB_MID) & 0x3FF
 
     def _led_account(self):
         """Credits the time since the last change of port C or D to the LEDs that were driven, then takes the
@@ -316,15 +329,29 @@ def parse_keys(spec):
     return float(when), held
 
 
-def run_keys(m, seconds, schedule):
-    """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)]."""
+def parse_knob(spec):
+    """'T=GROUP,CHANNEL,VALUE' -> (T, (group, channel), value): from T seconds on that knob stands at VALUE."""
+    when, _, rest = spec.partition("=")
+    group, channel, value = (int(x, 0) for x in rest.split(","))
+    if not (0 <= group < 4 and 0 <= channel < 4 and 0 <= value < 1024):
+        raise ValueError(f"no knob {group},{channel} or no 10-bit value {value}")
+    return float(when), (group, channel), value
+
+
+def run_keys(m, seconds, schedule, knobs=()):
+    """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)] and the
+    knobs at the times of `knobs` [(T, (group, channel), value)]."""
     end = m.time() + seconds
-    for when, keys in sorted(schedule, key=lambda e: e[0]):
+    events = [(when, 0, keys) for when, keys in schedule] + [(when, 1, (knob, value)) for when, knob, value in knobs]
+    for when, kind, what in sorted(events, key=lambda e: (e[0], e[1])):
         if when > m.time():
             stop = m.run(min(when, end) - m.time())
             if stop != sh3.STOP_LIMIT or when >= end:
                 return stop
-        m.keys = set(keys)
+        if kind == 0:
+            m.keys = set(what)
+        else:
+            m.knobs[what[0]] = what[1]
     return m.run(max(0.0, end - m.time()))
 
 
@@ -338,12 +365,15 @@ def main(argv=None):
                                    "after the run")
     ap.add_argument("--keys", action="append", default=[], metavar="T=ROW,COL[+ROW,COL]",
                     help="from T seconds on hold these keys (scan row, column 0-5); 'T=' releases them. Repeatable")
+    ap.add_argument("--knob", action="append", default=[], metavar="T=GROUP,CHANNEL,VALUE",
+                    help="from T seconds on this knob (group 0-3, channel 0-3) stands at VALUE (0-1023). Repeatable")
     args = ap.parse_args(argv)
     schedule = [parse_keys(s) for s in args.keys]
+    knobs = [parse_knob(s) for s in args.knob]
     internal = load_image(args.nand) if args.nand and os.path.exists(args.nand) else None
     card = load_image(args.card) if args.card else None
     m = Machine(firmware.Firmware.find(args.fw_dir), internal=internal, card=card)
-    stop = run_keys(m, args.seconds, schedule)
+    stop = run_keys(m, args.seconds, schedule, knobs)
     if args.nand:
         save_image(args.nand, m.internal.image)
     if args.card:
