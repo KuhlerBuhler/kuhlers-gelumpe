@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.patch.test_recording_writer import Writer, UNICORN
-from tools.patch.test_recording_reader import Reader, pcm
+from tools.patch.test_recording_reader import HostPort, Reader, pcm
 if UNICORN:
     from unicorn import UC_HOOK_CODE
     from unicorn.arm_const import UC_ARM_REG_CPSR
@@ -22,7 +22,7 @@ class Recorder(Writer):
     def __init__(self, capacity=131072, code=None, build='hacktribe'):
         from tools.patch.recording_service import build as build_service
         super().__init__(code=code if code is not None else build_service(build=build, origin=0x100000))
-        dsp_targets = {self.s('RR_FW_' + name): name for name in ('READ', 'WRITE_RAW', 'GET', 'LOCK', 'UNLOCK', 'BEGIN', 'END')}
+        dsp_targets = {self.s('RR_FW_' + name): name for name in ('WRITE_RAW', 'GET', 'LOCK', 'UNLOCK', 'BEGIN', 'END')}
         for page in {a & ~4095 for a in dsp_targets} | {self.s('RR_TICKS') & ~4095}:
             if not 0x100000 <= page < 0x110000:
                 self.uc.mem_map(page, 4096)
@@ -38,6 +38,7 @@ class Recorder(Writer):
         for address in dsp_targets:
             self.uc.mem_write(address, struct.pack('<I', 0xE12FFF1E))
             self.uc.hook_add(UC_HOOK_CODE, self.dsp, begin=address, end=address)
+        self.port = HostPort(self)
         self.write(self.s('RC_RING'), self.pcm)
         self.write(self.s('RC_CAPACITY'), capacity)
         self.write(self.s('RC_CHANNELS'), 2)
@@ -404,6 +405,7 @@ class RecordingServiceTests(unittest.TestCase):
             m.capture([0x12345678] * 1000, elapsed=20)
             m.pump()
             m.info(3, m.s('RR_INPUT'))
+            m.tick(m.tick() + m.s('RR_MIN_TICKS'))     # the next read that is due sees it
             for _ in range(8):
                 m.pump()
                 if not m.field('RC_ACTIVE'):

@@ -167,7 +167,8 @@ class RecordingRuntimeTests(unittest.TestCase):
         self.assertEqual(m.public('NR_NUMBER'), 1)
         self.assertEqual(m.public('NR_FAULTS'), 1)
         first = [struct.unpack('<I', m.uc.mem_read(0x210000 + m.s('NR_FIRST') + 4 * n, 4))[0] for n in range(6)]
-        self.assertEqual(first, [0x23, 1, m.s('RR_DSP_BYTES'), first[3], 0x5A5A5A58, 0])
+        # No read is due in the start's own step (RR_MIN_TICKS), so the stop is the first to see the foreign source.
+        self.assertEqual(first, [0x43, 1, m.s('RR_DSP_BYTES'), first[3], 0x5A5A5A58, 0])
         self.assertEqual(bytes(m.uc.mem_read(0x210000 + m.s('NR_LAST'), 32)), bytes(m.uc.mem_read(0x210000 + m.s('NR_FIRST'), 32)))
         m.info(0, 0)                        # the foreign capture ends
         m.info(3, m.s('RR_INPUT'))

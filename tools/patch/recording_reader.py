@@ -8,7 +8,7 @@ def source(build='hacktribe', retarget=True):
     if build not in ('hacktribe', 'stock', 'synth'):
         raise ValueError(f'unknown recording reader build: {build}')
     synth = build == 'synth'
-    constants = dict(RR_FW_READ=0xC00141F8, RR_FW_WRITE_RAW=0xC00146B4,
+    constants = dict(RR_HOST=0x60000000, RR_GPIO_IN=0x01E26098, RR_FW_WRITE_RAW=0xC00146B4,
                      RR_FW_GET=0xC0015C98, RR_FW_LOCK=0xC0000D80, RR_FW_UNLOCK=0xC0000CA8,
                      RR_TICKS=0xC06A292C, RR_CAPTURE=recording_dsp.CAPTURE,
                      RR_ENABLE=recording_dsp.ENABLE, RR_MAGIC_ADDRESS=recording_dsp.MAGIC_ADDRESS,
