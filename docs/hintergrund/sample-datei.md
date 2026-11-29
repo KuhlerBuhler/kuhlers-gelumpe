@@ -10,7 +10,7 @@ Der Code dazu steht in `src/sample-file.mjs`, die Seite in `site/app/sampleset.m
 | Teil | Inhalt |
 |---|---|
 | Kopf, 4096 Byte | 16 Byte `e2s sample all`, `0x1A`, `0`; danach 1020 Offsets (32 Bit, little endian), einer je Platz, 0 heißt leer |
-| Plätze | 0 bis 499 sind die Werks-Samples und stehen nicht in der Datei. Die Firmware lädt 500 bis 998, am Gerät 501 bis 999 |
+| Plätze | 0 bis 499 sind Werks-Plätze, 500 bis 998 Nutzerplätze (am Gerät je eins höher). Die Datei kann beide enthalten, ein Werks-Platz trägt dann die Importnummer der Firmware (siehe [Sample-Swap](sample-swap.md#werks-plätze-aus-der-datei)) |
 | Eintrag | eine RIFF/WAVE-Datei je Sample: `fmt `, `data` und `korg` |
 | `korg` | `esli` und der 1172 Byte lange Satz der Firmware: Platz (Byte 0 und 78), Name (Byte 2, 16 Byte), Kategorie, Loop, Ende, One-Shot, Rate (Byte 72), Slices |
 
