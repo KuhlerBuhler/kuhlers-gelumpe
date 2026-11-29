@@ -245,9 +245,9 @@ dort frei wie vorher.
   Byte PCM. Im Image liegt es als 4-Bit-IMA-ADPCM, 16.000 Byte. Der Builder kodiert die WAV bei jedem Bau neu.
 - **Platz im Image:** kein freier Bereich des Satzes ist groß genug, also verteilt der Builder die Bytes auf mehrere freie Bereiche. Eine
   Tabelle vor dem Code nennt jedes Stück (Adresse, Länge), der Decoder läuft sie der Reihe nach ab und nimmt seinen Zustand mit. Code,
-  Tabelle und Sample-Kopf liegen bei `0xC01AD200` (beide Builds gleich, der Einsprung für die Laufzeit), auf Hacktribe 936 Byte und 10
-  Stücke in 10 Bereichen (`0xC01AD5A8`, `0xC014F000`, `0xC01A4080`, `0xC01A3220`, `0xC0181A50`, `0xC018BF90`, `0xC01AC840`, `0xC0183490`,
-  `0xC01885D0`, `0xC018FF00`), auf rot 872 Byte und 2 Stücke (`0xC01AD568`, `0xC0145E40`). Den Bereich von lang-de
+  Tabelle und Sample-Kopf liegen bei `0xC01AD200` (beide Builds gleich, der Einsprung für die Laufzeit), auf Hacktribe 1056 Byte und 11
+  Stücke in 11 Bereichen (`0xC01AD620`, `0xC014F000`, `0xC01A4080`, `0xC01A3220`, `0xC0181A50`, `0xC018BF90`, `0xC01AC840`, `0xC0183490`,
+  `0xC01885D0`, `0xC018FF00`, `0xC01AC620`), auf rot 872 Byte und 2 Stücke (`0xC01AD568`, `0xC0145E40`). Den Bereich von lang-de
   (`0xC016C000` bis `0xC0170000`) nimmt er nie. Alle Stücke sind Änderungen des Patches, die Überlappungsprüfung des Satzes
   (`test/patch-ram.test.mjs`) schlägt also an, sobald ein anderer Patch in eines hineinwächst.
 - **Kein reservierter Speicher.** Beim Laden nimmt der Code den Arbeitspuffer der Firmware (`0xC00369F0`, wie TURN MONO), dekodiert
