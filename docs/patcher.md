@@ -72,7 +72,7 @@ Am Gerät geprüft sind zwei Dinge: der Weg mit einem Datenpatch (Startbild) hin
 |---|---|---|---|
 | `usb-name` | USB-Gerätename "Electribe 3" für den Namen und die zwei Ports; Häkchen im Patcher, aus per Voreinstellung (DAW-Zuordnungen hängen am Portnamen); am Gerät offen | rot, blau | `tools/patch/usb_name.py`, `test/usb-name.test.mjs` |
 | `ifx-idle` | ein Part, der 5 s stumm ist, bekommt den Insert-Effekt Punch; stellt den eigenen nicht zuverlässig zurück, deshalb in keinem Satz | rot, blau | [Messung](messungen/2026-10-18-ifx-ruht.md) |
-| `lang-de` (erzeugt) | BLECH-Menü und Korgs Hauptmenüs auf Deutsch, Häkchen im Patcher | rot, blau | [Firmware-Sprache](firmware-sprache.md) |
+| `lang-de` (erzeugt) | BLECH-Menü und Korgs Hauptmenüs auf Deutsch, Wahl English/Deutsch im Patcher | rot, blau | [Firmware-Sprache](firmware-sprache.md) |
 
 ### Funktionen der Laufzeit im BLECH-Menü
 
@@ -328,7 +328,7 @@ Gebaut in `site/app/patcher.mjs`, die Logik ohne Seite in `src/patcher.mjs`. Wer
 - **Anwenden:** die Seite liest das Set `data/patches/blech.json` und die Patches, die es nennt (`loadBlechSet` in `src/patcher.mjs`, keine zweite Liste), und wendet alle im Browser an. Das Ergebnis ist byteweise das von `apply.mjs --set data/patches/blech.json` (`test/patcher.test.mjs` mit `E2_VSB`).
 - **Prüfen:** der Emulator prüft die Kopie (`POST /check` mit `allow` und `allowCode`; `allowCode` sind die `startPhase`-Spans aller Patches des Sets). Der Download ist erst nach bestandener Prüfung freigegeben.
 - **Gerätename:** ein Häkchen in Schritt 2 legt den Patch `usb-name` dazu (`USB_NAME_URLS`), auch auf eine mitgebrachte `BLECH.patch`. Aus per Voreinstellung. Ein anderes Häkchen macht eine neue Kopie, die alte Prüfung gilt dann nicht mehr.
-- **Sprache:** das Häkchen "Gerätemenüs auf Deutsch" legt den Patch `lang-de` dazu (`LANG_DE_URLS`), aus per Voreinstellung. Ein Update behält die Sprache der Datei. Deutsch gibt es nur über die App, die Dateien der Release-Seite sind Englisch ([Firmware-Sprache](firmware-sprache.md)).
+- **Sprache:** zwei Karten "English" (vorgewählt) und "Deutsch"; Deutsch legt den Patch `lang-de` dazu (`LANG_DE_URLS`), English lässt ihn weg. Ein Update behält die Sprache der Datei und sperrt die Wahl, wenn die Datei schon Deutsch ist. Deutsch gibt es nur über die App, die Dateien der Release-Seite sind Englisch ([Firmware-Sprache](firmware-sprache.md)).
 
 ### Prüfumfang
 

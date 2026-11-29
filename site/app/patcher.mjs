@@ -219,17 +219,29 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const usbName = el("input", { type: "checkbox", id: "cee-patch-usb-name" });
   usbName.addEventListener("change", () => { passed = null; dispatch({ type: "options" }); });
   const usbNameNote = el("p", { className: "muted", id: "cee-patch-usb-name-note", textContent: t("patcher.usbName.note") });
-  // German menus (docs/firmware-sprache.md)
-  const langDe = el("input", { type: "checkbox", id: "cee-patch-lang-de" });
-  langDe.addEventListener("change", () => { passed = null; dispatch({ type: "options" }); });
-  const langDeNote = el("p", { className: "muted", id: "cee-patch-lang-de-note", textContent: t("patcher.langDe.note") });
-  const langDeBox = el("label", { className: "cee-check", id: "cee-patch-lang-de-box" }, [langDe, el("span", { textContent: t("patcher.langDe") })]);
+  // The language of the device menus (docs/firmware-sprache.md): English as Korg ships it, or German with the patch lang-de.
+  // A choice of two, not a box to tick, so English is a choice the user sees and keeps.
+  const LANGS = [["en", "patcher.lang.en", "patcher.lang.en.note"], ["de", "patcher.lang.de", "patcher.lang.de.note"]];
+  const langInputs = LANGS.map(([value, text, sub]) => {
+    const radio = el("input", { type: "radio", name: "cee-patch-lang", id: `cee-patch-lang-${value}`, value, checked: value === "en", className: "ui-sr-only" });
+    radio.addEventListener("change", () => { if (radio.checked) { passed = null; dispatch({ type: "options" }); } });
+    const li = el("li", {}, [el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]);
+    li.setAttribute("role", "none");
+    return { value, radio, label: li };
+  });
+  const [langEn, langDe] = langInputs.map(input => input.radio);
+  const langGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-lang" }, langInputs.map(input => input.label));
+  langGroup.setAttribute("role", "radiogroup");
+  langGroup.setAttribute("aria-label", t("patcher.lang.title"));
+  const langNote = el("p", { className: "muted", id: "cee-patch-lang-note", textContent: t("patcher.lang.note") });
+  const langBox = el("div", { className: "cee-patch-lang-box", id: "cee-patch-lang-box" }, [
+    el("p", { className: "cee-patch-lang-title", textContent: t("patcher.lang.title") }), langGroup, langNote,
+  ]);
   const blechBox = el("section", { className: "cee-patch-choice", id: "cee-patch-blech" }, [
     blechDrop,
     el("label", { className: "cee-check", id: "cee-patch-usb-name-box" }, [usbName, el("span", { textContent: t("patcher.usbName") })]),
     usbNameNote,
-    langDeBox,
-    langDeNote,
+    langBox,
   ]);
   const withHacktribe = el("input", { type: "checkbox", id: "cee-patch-hacktribe-use" });
   withHacktribe.addEventListener("change", () => chooseRoute(withHacktribe.checked ? "hacktribe" : "direct"));
@@ -767,8 +779,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     usbName.disabled = can.busy || locked;
     usbNameNote.textContent = t(locked ? "patcher.update.locked" : "patcher.usbName.note");
     const langLocked = !!updating?.present.includes("lang-de");
-    langDe.disabled = can.busy || langLocked;
-    langDeNote.textContent = t(langLocked ? "patcher.update.locked" : "patcher.langDe.note");
+    for (const radio of [langEn, langDe]) radio.disabled = can.busy || langLocked;
+    langNote.textContent = t(langLocked ? "patcher.update.locked" : "patcher.lang.note");
     blechInfo.textContent = ownPatch ? t(ownPatch.label) : "";
     blechDrop.toggleAttribute("data-filled", !!ownPatch);
     // The field says which file it holds and what it is; pick() empties the input, so ui.js cannot show the name.
@@ -999,7 +1011,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         kind = { kind: buildOf(bytes), size: bytes.length, sha256: kind.sha256, reasons: [], present: [], hardware: hardwareOf(bytes) };
         if (usb) usb = { fromOriginal: true };
         usbName.checked = usbName.checked || known.present.includes("usb-name");
-        langDe.checked = langDe.checked || known.present.includes("lang-de");
+        // an update keeps the language the file has: German stays German
+        if (known.present.includes("lang-de")) langDe.checked = true;
         toast(t("patcher.update.found"), "info");
       } else if (canRestore(bytes)) {
         restored = await restoreFromKorg(bytes);
