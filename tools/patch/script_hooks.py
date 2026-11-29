@@ -490,6 +490,7 @@ class BuiltHooks:
             ('kp_input','kp_tick','KEY PADS und FILTER TOGGLE im Eingangsfilter: mit scharfem Menü liest es jede Panel-Meldung schon vor dem Hauptbildschirm und lässt sie durch, solange KEYBOARD nicht gehalten wird; eine Filtertaste geht immer durch, FILTER TOGGLE merkt sich nur, ob SHIFT dabei gehalten war.'),
             ('shortcut_pool','shortcut_end','Literale der EXIT-Shortcuts, von KEY PADS und FILTER TOGGLE.'),
             ('pat_boot_arm','pat_boot_end','Die Pattern-Sicherung in KORG/blechtribe/Patterns: der Haken vor dem Sample-Lader merkt sich nur den Start, der Kartenhaken prüft Panel, EXIT und Kartenstatus, liest die Datei und schreibt nur Patterns, die sich vom RAM unterscheiden, über das Pattern-Schreiben der Firmware; ohne Datei bleibt es bei einem f_open.'),
+            ('egg_sample_load','egg_sample_boot_end','Der Kartenhaken ruft egg_sample_boot direkt nach e2sSample.all: es prüft Panel, EXIT und das Global-Byte des Eis; erst wenn das Ei freigeschaltet ist, springt egg_sample_load in den Lader des Patches egg-sample, der BLECH bei jedem Start auf Sample 500 legt.'),
             ('migrate_start','migrate_end','Die Übernahme des alten Kartenordners: vor dem Sample-Lader prüft sie Panel und EXIT und die Ordner der Karte; nur wenn blechtribe keine e2sSample.all hat, aber ein hacktribe- oder electribe-sampler-Ordner, fragt sie auf dem Display (Eingangsfilter und Rahmenhaken lesen ihren Schalter) und kopiert auf MENU; nach dem Lader fragt sie so nach der Pattern-Sicherung (auf der blauen: blechtribe keine .e2allpat, aber KORG/electribe). Fehlende Unterordner von KORG/blechtribe legt sie auf der blauen hier an, auf der roten im ersten Rahmen auf dem Hauptbildschirm.'),
             ('script_popup_input','script_popup_frame','Der Popup-Haken im Eingangsfilter: jede Panel-Meldung geht an ihm vorbei; er liest nur das Tastenereignis und kehrt ohne gehaltenes EXIT oder ohne offenes Popup sofort zurück.'),
             ('remap_input','events_post','Die Tastenumleitung (korg.input.remap) im Eingangsfilter: jede Panel-Meldung geht an ihr vorbei; sie liest ihren Zustand im Arbeitsbereich der Karte und die Liste der Plugins und ändert höchstens den Tastencode einer Tastenmeldung, wenn ein laufendes Plugin eine Umleitung gesetzt hat.'),
@@ -672,9 +673,9 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
              'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
     files.append('fx_card.s')
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s']
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s']
     files += ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_timer.s','script_led.s','script_motion.s','script_midi.s','script_audio.s','script_data.s']
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     source = constants+'\n'+read(files)

@@ -314,8 +314,20 @@
   "str_duplicate": {
    "text": "schon geladen"
   },
+  "str_egg_free": {
+   "text": "Platz schaffen"
+  },
   "str_egg_new": {
    "text": "NEUES SAMPLE 500"
+  },
+  "str_egg_play": {
+   "text": "PLAY stoppen"
+  },
+  "str_egg_retry": {
+   "text": "und neu versuchen"
+  },
+  "str_egg_room": {
+   "text": "ZU WENIG SPEICHER"
   },
   "str_egg_unlocked": {
    "text": "Freigeschaltet"

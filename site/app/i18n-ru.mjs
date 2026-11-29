@@ -1593,6 +1593,7 @@ export default {
   "patcher.patch.ifxIdle": "Insert-эффект в покое",
   "patcher.patch.valuePopup": "Кнопки закрывают окно значения",
   "patcher.patch.stage2Memory": "Своя память для ступени 2 insert-эффектов",
+  "patcher.patch.eggSample": "Сэмпл 500 из пасхалки",
   "patcher.patch.tubeCurve": "Ламповая кривая на выходе",
   "patcher.patch.version": "Версия BLECHTRIBE в меню (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE отклоняет неполный SYSTEM.VSB",

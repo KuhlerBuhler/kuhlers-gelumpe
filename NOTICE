@@ -28,6 +28,11 @@ editor by the same author. Its parser was the
 starting point for `src/pattern.mjs`; field offsets are taken from the
 device map instead of its constants.
 
+## The egg's sample
+
+`data/egg/blech.wav`, the sample BLECH that the egg loads onto sample 500, is the project author's own
+recording, under the same licence as the editor. It contains no Korg data.
+
 ## Fonts
 
 The fonts in `site/design/fonts/` are IBM Plex Sans, IBM Plex Mono and Sora,

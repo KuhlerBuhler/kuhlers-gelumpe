@@ -40,6 +40,8 @@
   "data/patches/doom-loader.json",
   "data/patches/import-slots.json",
   "data/patches/import-slots-stock.json",
+  "data/patches/egg-sample.json",
+  "data/patches/egg-sample-stock.json",
   "data/patches/blech-sysex.json",
   "data/patches/blech-sysex-stock.json"
  ]

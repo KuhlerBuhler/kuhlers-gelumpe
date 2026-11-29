@@ -3557,7 +3557,7 @@ menu_texts_clear:
 ; VERSION: the set's version text (the patch blech-version) as the title, the firmware this runtime is built for as the value, behind
 ; it what the start did with e2sFx.all ("HACKTRIBE FX"). The third row would be drawn on the row of the value, over the firmware.
 menu_text_version:
-    ldr r0, =EGG_WORK           ; after the egg's first show: NEW SAMPLE Unlocked for two seconds (script_egg.s)
+    ldr r0, =EGG_WORK           ; the egg's message: NEW SAMPLE Unlocked after its first show, or why the sample did not load (script_egg.s)
     ldrb r0, [r0, #M_EGG]
     cmp r0, #2
     beq menu_text_egg
@@ -3580,11 +3580,28 @@ menu_text_version:
     blne menu_copy
     pop {r4, r5, r6, r7, pc}
 menu_text_egg:
+    ldr r6, =EGG_WORK           ; why the message shows (M_EGG_FIRST): 0 the unlock, 2 no room for the sample, 3 the sequencer runs
+    ldrb r6, [r6, #M_EGG_FIRST]
+    cmp r6, #2
+    beq menu_text_egg_room
     add r0, r5, #M_TITLE
     ldr r1, =str_egg_new
     bl menu_copy
     add r0, r5, #M_VALUE
     ldr r1, =str_egg_unlocked
+    cmp r6, #3
+    ldreq r1, =str_egg_play
+    bl menu_copy
+    pop {r4, r5, r6, r7, pc}
+menu_text_egg_room:
+    add r0, r5, #M_TITLE
+    ldr r1, =str_egg_room
+    bl menu_copy
+    add r0, r5, #M_VALUE
+    ldr r1, =str_egg_free
+    bl menu_copy
+    add r0, r5, #M_LINE3
+    ldr r1, =str_egg_retry
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
 ; USER SAMPLES (55): what the start did with Sample/e2sSample.all, "2 LOADED", "2 OK 1 SKIPPED" with samples left out (too large for

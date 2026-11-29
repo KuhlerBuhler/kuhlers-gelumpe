@@ -111,6 +111,7 @@ const PATCH_LABELS = {
   "touch-scale-zero": "features.touchScaleZero.title",
   "value-popup": "patcher.patch.valuePopup",
   "import-slots": "features.importSlots.title",
+  "egg-sample": "patcher.patch.eggSample",
   "stage2-memory": "patcher.patch.stage2Memory",
   "update-guard": "patcher.patch.updateGuard",
   "blech-version": "patcher.patch.version",
