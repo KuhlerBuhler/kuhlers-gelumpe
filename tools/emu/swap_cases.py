@@ -1128,6 +1128,21 @@ def case_card_reinserted_then_delete(payload, flash):
                        still_loaded=box.resident(501)))]
 
 
+def case_selection_beats_chain(payload, flash):
+    """A pattern picked while its samples still load plays next, as in the firmware; the chain does not take over."""
+    big = 300_000
+    samples = {**small([500]), 501: ("c501", big), 502: ("c502", big), **FILLER}
+    box = Box(payload, flash, samples, [500], bank={1: [501], 2: [502]}, cap=0x200000)
+    box.chain(2, 1)
+    box.key("play", 0.2)
+    box.choose(1)
+    numbers = []
+    box.until(lambda: numbers.append(box.running()) or box.running() == 1, 30.0)
+    order = [n for i, n in enumerate(numbers) if i == 0 or numbers[i - 1] != n]
+    return [entry("a_pending_selection_wins_over_the_chain", order == [0, 1] and not box.m.asserts,
+                  dict(running=order, req=box.state("REQ"), loaded=box.residents()))]
+
+
 GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1137,7 +1152,7 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_import_header_publication, case_import_journal_publication, case_import_mode,
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
           case_native_persist_capture_failures, case_card_error_keeps_switching,
-          case_card_reinserted_then_delete)
+          case_card_reinserted_then_delete, case_selection_beats_chain)
 
 
 def group_entries(payload, flash, i):

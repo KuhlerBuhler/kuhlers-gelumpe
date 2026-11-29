@@ -666,12 +666,20 @@ ss_gate_chain:
     cmp r1, #1
     cmpne r1, #2
     bne gc_ok
+    ; A selection the sequence end refused waits in REQ; as in the firmware it wins over the chain.
+    ldr r1, [r12, #REQ]
+    cmp r1, #250
+    bhs gc_ready
+    cmp r1, r0
+    bne gc_hold
+gc_ready:
     bl ready
     cmp r0, #0
     bne gc_ok
     ldr r0, [sp]
     ldr r12, =ST
     str r0, [r12, #REQ]
+gc_hold:
     mov r0, r6
     bl REPEATS
     subs r0, r0, #1
