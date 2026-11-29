@@ -280,6 +280,28 @@ Befehlszahlen sind Unicorn-Befehle, Zeit rechnet mit 5 ns je Befehl (Annahme des
   Zähler 0 bis 17, Rot und Grün je 2 von 18 Takten, Blau nie (rechnerisch 3,7 %, gemessen 3,5 und 3,8 %). Wert 0 dimmt nie, 1 nur ohne Netzteil, 2 immer.
 - **Auto Power Off (Global-Seite 15):** Zähler `*0xC033E6B4 + 0x18` startet bei 7 200 000 (4 Stunden) und fällt alle 2,0 ms (Periodic-Task); jedes Panel-Byte setzt ihn zurück. Bei 0: Ereignis `0xC002D5D8(0x18)`, 3 ms später in der CommandTask `0xC0038A54`: Fenster "Power Off", 1 s Warten, Stromhaltung loslassen.
   Das ist derselbe Ablauf wie bei der Ein/Aus-Taste.
+- **Ausschalten, Reihenfolge im Handler `0xC0038A54`:** Fenster `0x1C`, 1 s Warten, Speichern (`0xC004C1B4`), dann bei
+  `0xC0038B64` die Stromhaltung loslassen (`0xC001734c(GPIO, 1)` löscht GPIO 7.11). **Erst danach** gehen die LEDs aus
+  (`0xC0087D84(LED-Manager)`: alle LEDs aus, Byte `+0xB98 = 1` sperrt das Neuschreiben), das Dimm-Flag wird gelöscht
+  (`0xC0028B08`) und das Display-Licht aus (Rot, Grün, Blau über `0xC0016C98`, `0xC0016CE0`, `0xC0016D28`), danach
+  `0xC0015DD0(0xC031BB2C, 7, 0)`, 100 ms, GPIO 6.9 aus, 100 ms, GPIO 7.14 aus. Code gleich in Hacktribe und Korgs Rot, beim
+  Blauen dieselbe Folge ab `0xC0034B34`.
+  Im Emulator, mit weiterlaufender CPU nach dem Loslassen: das Licht ist 0,2 ms danach aus, die 88 LED-Meldungen gehen von
+  0,3 bis 54 ms danach über die Leitung. In dem Moment, in dem die Haltung fällt, leuchten 11 bis 13 LEDs und das Licht voll
+  (Hacktribe und BLECH 1.4.9, Batterie, auch nach Netzteil ziehen). Auf dem Foto eines Geräts ohne Batterie und Netzteil,
+  nur mit Audiokabeln an einem Laptop, leuchteten genau diese: LEDs und Licht vom Spielen, Display leer. Deshalb macht der Patch `power-off` seit 1.5 am Ende seiner
+  Sekunde dieselben drei Schritte vor dem Speichern; das Speichern deckt die 54 ms der Leitung. Gemessen mit dem Haken
+  (BLECH-Satz auf Hacktribe, Korgs Rot und Korgs Blau): keine LED an und alle drei Licht-Pins aus, wenn die Haltung fällt, auch
+  nach Netzteil ziehen, nach einer geänderten Einstellung und auf der Seite von Blechy; Strom aus nach 1060,8 bis 1068,3 ms,
+  höchstens 0,7 ms neben dem Wert ohne den Haken, gleiche Flash-Schreibzugriffe (Fälle `power_off:dark_when_hold_falls*` in `tools/emu/power_off_cases.py`). Mit EXIT beim Einschalten
+  bleibt es beim Verhalten der Firmware. Ob das Licht am Gerät mit Rückspeisung dunkel bleibt,
+  ist ungeprüft. Strom weg ohne Ausschalten (Kabel raus, keine Batterie) kann keine Firmware abfangen.
+  Quelle: Messung 2026-11-29/ausschalten-dunkel
+- **Ein/Aus-Taste während eines Kartenvorgangs:** bei EXPORT ALL SAMPLE (Fenster "Working...") öffnet sich das Fenster
+  "Power Off" erst, wenn der Export fertig ist; die Haltung fällt dann wie sonst rund 1,06 s später (Taste 2 s nach dem
+  Start: Strom aus nach 1,33 bis 1,35 s, gleich in Hacktribe und BLECH 1.4.9). Ein langer Export wirkt also, als ob die Taste
+  nichts tut. Der Export selbst ist in beiden Builds gleich schnell (2010 gegen 2015 Sektoren in 2 s).
+  Quelle: Messung 2026-11-29/ausschalten-dunkel
 - **Display-Licht besitzen (gemessen):** `0xC0016BB4` ist von jedem Kontext sicher. Auf Batterie mit "Auto" überschreibt der Dimm-IRQ jede Farbe alle 0,5 ms. Flag `0xC00F9310 = 0` allein reicht nicht: Netzteil stecken oder ziehen (`0xC0028AB4`, UiTask) setzt es neu.
   Robust: Flag 0, Farbe setzen, erstes Wort von `0xC0028AB4` auf `bx lr` (`0xE12FFF1E`), I-Cache leeren (`0xC00016A4`); danach blieb Blau nach Stecken und Ziehen stehen. Zurück: Originalwort `0xE59F3044`, Flag aus der Einstellung neu setzen (`0xC0051140`).
   Eigenes Dimmen braucht eine eigene PWM im 2-kHz-Takt (Haken bei `0xC0025B60`, nicht gemessen); aus dem 22-Hz-Takt flimmert es. Messungen zur LCD-Helligkeit: [../messungen/2026-10-12-lcd-helligkeit.md](../messungen/2026-10-12-lcd-helligkeit.md).
