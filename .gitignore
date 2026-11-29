@@ -4,6 +4,13 @@ node_modules
 # Firmware images belong to Korg and to whoever dumped them. Never in here.
 *.VSB
 *.vsb
+# ESX-1: bootloader, OS and DSP files (ESX0101F.BFS, ESX0102N.BSS, ESX0102D.BDS).
+*.BFS
+*.bfs
+*.BSS
+*.bss
+*.BDS
+*.bds
 *.syx
 *.e2sallpat
 *.e2spat

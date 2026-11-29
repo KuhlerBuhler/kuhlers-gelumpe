@@ -21,6 +21,26 @@ test("Korg file headers and names are refused", () => {
   assert.deepEqual(check("README.md", Buffer.from("# hello"), new Set()), []);
 });
 
+test("ESX-1 firmware files are refused by header and by name", () => {
+  const head = (type, version) => {
+    const b = Buffer.alloc(64);
+    b.write("KORG", 0);
+    b.writeUInt32BE(0x71, 4);
+    b.write(type, 8, "latin1");
+    b.write(version, 12);
+    return b;
+  };
+  for (const type of ["BFS ", "BSS ", "BDS\0"]) {
+    assert.ok(check("x.bin", head(type, "01020000"), new Set()).some(r => /ESX-1 system file/.test(r)), JSON.stringify(type));
+  }
+  assert.deepEqual(check("x.bin", head("BSS ", "1.02"), new Set()), [], "no version digits, no header");
+  assert.deepEqual(check("x.bin", head("ABC ", "01020000"), new Set()), [], "another type");
+  assert.deepEqual(check("notes.md", Buffer.from("KORG BSS 01020000 in a sentence"), new Set()), []);
+  for (const name of ["ESX0101F.BFS", "ESX0102N.BSS", "ESX0102D.BDS", "esx0102n.bss"]) {
+    assert.ok(check(name, Buffer.from("hello"), new Set()).some(r => /file name/.test(r)), name);
+  }
+});
+
 test("a slice of known data is found at any offset, also as hex text, and unrelated data is not", () => {
   const data = random(200_000, "known");
   const known = fingerprints(data);
