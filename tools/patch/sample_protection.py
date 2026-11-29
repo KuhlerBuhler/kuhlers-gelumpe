@@ -277,8 +277,6 @@ protection_pcm_boot_row:
     cmp r0, r6
     bne pcb_no
     bl physical
-    cmp r0, #500
-    blo pcb_no
     ldr r1, =SAMPLE_COUNT
     cmp r0, r1
     bhs pcb_no
@@ -334,8 +332,6 @@ protection_pcm_range:
     bls pcr_out
     mov r8, r2
     mov r9, #0
-    cmp r8, #500
-    blo pcr_invalidate
     ldr r0, =SAMPLE_COUNT
     cmp r8, r0
     blo pcr_begin
@@ -345,8 +341,8 @@ pcr_invalidate:
     bl protection_bit
     mov r9, #1
 pcr_begin:
-    mov r6, #500
-    ldr r7, =META + 500 * 0x45C
+    mov r6, #0
+    ldr r7, =META
 pcr_loop:
     ldrb r0, [r7, #11]
     cmp r0, #1
@@ -461,8 +457,6 @@ protection_bit:
     streq r3, [r2, #J_STATE]
     streq r3, [r2, #J_STAGED]
     ldr r2, =SAMPLE_COUNT
-    cmp r0, #500
-    blo pb_revision
     cmp r0, r2
     bhs pb_revision
     mov r2, r0, lsr #5
@@ -554,7 +548,7 @@ protection_refresh:
 protection_resume:
     ldr r1, =P_STATE
     ldr r0, [r1, #140]
-    cmp r0, #500
+    cmp r0, #0x400
     movlo r0, #1
     bxlo lr
     ldr r0, [r1, #144]
@@ -587,16 +581,18 @@ protection_scan:
     cmp r0, #1
     beq ps_yes
     ldr r7, [r4, #140]
-    cmp r7, #500
+    cmp r7, #0x400
+    subhs r7, r7, #0x400
     bhs ps_loop
 ps_start:
     str r5, [r4, #132]
     str r6, [r4, #136]
     mov r0, #0
     str r0, [r4, #144]
-    mov r7, #500
+    mov r7, #0
 ps_loop:
-    str r7, [r4, #140]
+    add r0, r7, #0x400
+    str r0, [r4, #140]
     ldr r0, [r4, #128]
     cmp r0, r5
     ldreq r0, [r11, #GEN]
@@ -618,8 +614,6 @@ ps_slot:
     mov r0, r7
     bl physical
     mov r8, r0
-    cmp r8, #500
-    blo ps_next
     bl protection_dirty
     cmp r0, #0
     bne ps_next
@@ -635,7 +629,8 @@ ps_next:
     ldr r0, =SAMPLE_COUNT
     cmp r7, r0
     blo ps_loop
-    str r7, [r4, #140]
+    add r0, r7, #0x400
+    str r0, [r4, #140]
     ldr r0, [r4, #128]
     cmp r0, r5
     ldreq r0, [r11, #GEN]

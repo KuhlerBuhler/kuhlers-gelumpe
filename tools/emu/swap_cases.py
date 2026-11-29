@@ -387,6 +387,29 @@ def case_eviction(payload, flash):
             entry('an_evicted_sample_keeps_its_displayed_name', evicted_name and not box.m.asserts, rows)]
 
 
+def case_factory_eviction(payload, flash):
+    """A factory-numbered sample in the file swaps like a user sample: loaded when a pattern needs it, evicted, reloaded."""
+    shift = 50 if firmware.build_of(payload) == "hacktribe" else 40      # the firmware's own import number for 330 and 331
+    samples = {**small(range(500, 506)), **{s: (f"s{s}", FRAMES, 48000, "pcm16", s, s + shift) for s in (330, 331)}}
+    bank = {0: [500, 501], 1: [330, 331], 2: [502, 503], 3: [504, 505]}
+    box = Box(payload, flash, samples, [500, 501], bank=bank, cap=0x80000, record_dsp=True)
+    box.key("play", 0.2)
+    rows, ok, loads, evicted = [], True, 0, False
+    for n in (1, 2, 3, 0, 1, 2, 3, 0):
+        box.choose(n)
+        hit = box.until(lambda: box.running() == n, 20.0)
+        box.run(0.5)
+        live = all(box.resident(s) for s in bank[n])
+        pcm = live and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in bank[n])
+        loads += n == 1 and live and pcm
+        evicted |= n != 1 and not box.resident(330) and not box.resident(331)
+        clean, _ = box.no_overlap()
+        rows.append(dict(pattern=n, switched=hit, live=live, pcm_equal=pcm, resident=box.residents(range(18, 999))))
+        ok = ok and hit and live and pcm and clean
+    return [entry("a_factory_sample_in_the_file_is_loaded_evicted_and_reloaded",
+                  ok and loads == 2 and evicted and not box.m.asserts, rows)]
+
+
 def case_part_change(payload, flash):
     box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
     part = box.dev.call(spec.FIRMWARE["PART"], 0)
@@ -1076,7 +1099,7 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_name_read_failures, case_import_card_restart, case_import_card_io,
           case_import_header_publication, case_import_journal_publication, case_import_mode,
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
-          case_native_persist_capture_failures)
+          case_native_persist_capture_failures, case_factory_eviction)
 
 
 def group_entries(payload, flash, i):
