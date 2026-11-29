@@ -1,0 +1,643 @@
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * SH-3 interpreter for the ESX-1 emulator (Hitachi SH7709S, big endian, no FPU, MMU off).
+ *
+ * The core knows the CPU and nothing of the ESX: memory regions it owns are handed in by the
+ * caller (flash, SDRAM), every other access, on-chip registers included, goes to one callback.
+ * TRA, EXPEVT and INTEVT (0xFFFFFFD0, D4, D8) live in the core, because exceptions write them.
+ *
+ * Semantics follow Hitachi's SH-3 programming manual. One rule the manual leaves open was taken
+ * from the firmware: a PC-relative load in a delay slot (MOV.W/MOV.L @(disp,PC), MOVA) counts
+ * from the address of the slot instruction, as anywhere else (docs/esx-emulator.md).
+ *
+ * Faults (address error, illegal instruction) are taken as the CPU takes them, unless the caller
+ * asks to stop on them (stop_on): then sh3_run returns with the state of the faulting instruction.
+ */
+#include <setjmp.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#define API __declspec(dllexport)
+#else
+#define API __attribute__((visibility("default")))
+#endif
+
+#define SR_T 0x00000001u
+#define SR_S 0x00000002u
+#define SR_IMASK 0x000000F0u
+#define SR_Q 0x00000100u
+#define SR_M 0x00000200u
+#define SR_BL 0x10000000u
+#define SR_RB 0x20000000u
+#define SR_MD 0x40000000u
+#define SR_BITS 0x700003F3u
+
+/* Why sh3_run returned. */
+enum { STOP_LIMIT = 0, STOP_SLEEP = 1, STOP_EXIT = 2, STOP_FAULT = 3, STOP_HOST = 4, STOP_DOUBLE = 5 };
+/* Exceptions that stop the run instead of being taken (stop_on). */
+enum { STOP_ON_ADDRESS = 1, STOP_ON_ILLEGAL = 2, STOP_ON_TRAPA = 4 };
+/* EXPEVT codes. FETCH is the core's own: an instruction fetch outside the mapped memory. */
+enum { EXC_ADDR_READ = 0x0E0, EXC_ADDR_WRITE = 0x100, EXC_TRAPA = 0x160, EXC_ILLEGAL = 0x180,
+       EXC_SLOT = 0x1A0, EXC_FETCH = 0x1000 };
+
+enum { REGION_WRITE = 1 };
+#define MAX_REGIONS 4
+#define MAX_EXITS 64
+#define TRACE 256
+
+typedef uint32_t (*mmio_fn)(void *ctx, uint32_t addr, uint32_t value, uint32_t size, uint32_t write);
+
+/* The register file, read and written by the caller as a ctypes structure: keep the layout. */
+typedef struct {
+    uint32_t r[16];
+    uint32_t bank[8];          /* R0-R7 of the bank that is not in use */
+    uint32_t sr, gbr, vbr, ssr, spc, mach, macl, pr, pc;
+    uint32_t tra, expevt, intevt;
+    uint32_t irq_level;        /* priority of the pending interrupt, 0 = none */
+    uint32_t irq_intevt;       /* INTEVT code written when it is accepted */
+    uint32_t sleeping;
+    uint32_t stop;             /* why the last run returned */
+    uint32_t stop_on;          /* STOP_ON_* */
+    uint32_t fault_code, fault_pc, fault_addr;
+    uint32_t trace_pos;
+    uint32_t pad;              /* keeps icount at an 8-byte offset on every compiler */
+    uint64_t icount;           /* instructions executed, delay slots included */
+    uint32_t trace[TRACE];     /* the last PCs */
+} sh3_state;
+
+typedef struct {
+    uint32_t base, size, flags;
+    uint8_t *mem;
+} region;
+
+typedef struct {
+    sh3_state s;
+    region reg[MAX_REGIONS];
+    int nreg;
+    mmio_fn mmio;
+    void *ctx;
+    uint32_t exits[MAX_EXITS];
+    int nexit;
+    uint8_t exitmap[8192];     /* bit (pc >> 1) & 0xFFFF: a quick "maybe" before the list */
+    jmp_buf fault;
+    uint32_t cur;              /* address of the instruction being executed (the slot in a slot) */
+    int in_slot;
+} sh3;
+
+#define S (&c->s)
+#define RN c->s.r[(op >> 8) & 15]
+#define RM c->s.r[(op >> 4) & 15]
+#define NN ((op >> 8) & 15)
+#define MM ((op >> 4) & 15)
+#define T (c->s.sr & SR_T)
+#define SETT(x) (c->s.sr = (c->s.sr & ~SR_T) | ((x) ? SR_T : 0u))
+
+static void raise_exc(sh3 *c, uint32_t code, uint32_t addr);
+
+/* ---- memory ---------------------------------------------------------------------------- */
+
+static uint8_t *find(sh3 *c, uint32_t phys, uint32_t n, int write) {
+    for (int i = 0; i < c->nreg; i++) {
+        region *g = &c->reg[i];
+        uint32_t off = phys - g->base;
+        if (off < g->size && n <= g->size - off) return write && !(g->flags & REGION_WRITE) ? NULL : g->mem + off;
+    }
+    return NULL;
+}
+
+static void check(sh3 *c, uint32_t a, uint32_t n, int write) {
+    if ((a & (n - 1)) || (!(c->s.sr & SR_MD) && (a & 0x80000000u))) raise_exc(c, write ? EXC_ADDR_WRITE : EXC_ADDR_READ, a);
+}
+
+static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) {
+    check(c, a, n, 0);
+    if (a < 0xE0000000u) {                        /* P0 to P3: the MMU is off, so 29-bit physical */
+        uint8_t *m = find(c, a & 0x1FFFFFFFu, n, 0);
+        if (m) return n == 1 ? m[0] : n == 2 ? (uint32_t)(m[0] << 8 | m[1])
+                                             : (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3];
+    } else if (n == 4 && (a == 0xFFFFFFD0u || a == 0xFFFFFFD4u || a == 0xFFFFFFD8u)) {
+        return a == 0xFFFFFFD0u ? c->s.tra : a == 0xFFFFFFD4u ? c->s.expevt : c->s.intevt;
+    }
+    return c->mmio ? c->mmio(c->ctx, a, 0, n, 0) : 0;
+}
+
+static void wr(sh3 *c, uint32_t a, uint32_t v, uint32_t n) {
+    check(c, a, n, 1);
+    if (a < 0xE0000000u) {
+        uint8_t *m = find(c, a & 0x1FFFFFFFu, n, 1);
+        if (m) {
+            if (n == 1) m[0] = (uint8_t)v;
+            else if (n == 2) { m[0] = (uint8_t)(v >> 8); m[1] = (uint8_t)v; }
+            else { m[0] = (uint8_t)(v >> 24); m[1] = (uint8_t)(v >> 16); m[2] = (uint8_t)(v >> 8); m[3] = (uint8_t)v; }
+            return;
+        }
+    } else if (n == 4 && (a == 0xFFFFFFD0u || a == 0xFFFFFFD4u || a == 0xFFFFFFD8u)) {
+        if (a == 0xFFFFFFD0u) c->s.tra = v; else if (a == 0xFFFFFFD4u) c->s.expevt = v; else c->s.intevt = v;
+        return;
+    }
+    if (c->mmio) c->mmio(c->ctx, a, v & (n == 4 ? 0xFFFFFFFFu : (1u << 8 * n) - 1), n, 1);
+}
+
+#define RB_(a) rd(c, (a), 1)
+#define RW_(a) rd(c, (a), 2)
+#define RL_(a) rd(c, (a), 4)
+#define WB_(a, v) wr(c, (a), (v), 1)
+#define WW_(a, v) wr(c, (a), (v), 2)
+#define WL_(a, v) wr(c, (a), (v), 4)
+
+static uint32_t fetch(sh3 *c, uint32_t a) {
+    uint8_t *m = (a & 1) || a >= 0xE0000000u ? NULL : find(c, a & 0x1FFFFFFFu, 2, 0);
+    if (!m) {
+        c->s.fault_code = EXC_FETCH;
+        c->s.fault_pc = a;
+        c->s.fault_addr = a;
+        c->s.stop = STOP_FAULT;
+        longjmp(c->fault, 2);
+    }
+    return (uint32_t)(m[0] << 8 | m[1]);
+}
+
+/* ---- status register, banks, exceptions ------------------------------------------------- */
+
+static int bank_of(uint32_t sr) { return (sr & SR_MD) && (sr & SR_RB); }
+
+static void set_sr(sh3 *c, uint32_t v) {
+    v &= SR_BITS;
+    if (bank_of(v) != bank_of(c->s.sr)) {
+        for (int i = 0; i < 8; i++) { uint32_t t = c->s.r[i]; c->s.r[i] = c->s.bank[i]; c->s.bank[i] = t; }
+    }
+    c->s.sr = v;
+}
+
+/* Exception or interrupt entry: SPC, SSR, privileged mode, bank 1, blocked. IMASK stays. */
+static void enter(sh3 *c, uint32_t spc, uint32_t vector) {
+    c->s.spc = spc;
+    c->s.ssr = c->s.sr;
+    set_sr(c, c->s.sr | SR_MD | SR_RB | SR_BL);
+    c->s.pc = c->s.vbr + vector;
+}
+
+static uint32_t stop_bit(uint32_t code) {
+    if (code == EXC_ADDR_READ || code == EXC_ADDR_WRITE) return STOP_ON_ADDRESS;
+    if (code == EXC_ILLEGAL || code == EXC_SLOT) return STOP_ON_ILLEGAL;
+    return code == EXC_TRAPA ? STOP_ON_TRAPA : 0;
+}
+
+/* A fault inside an instruction: unwind to sh3_run, which takes or reports it. */
+static void raise_exc(sh3 *c, uint32_t code, uint32_t addr) {
+    c->s.fault_code = code;
+    c->s.fault_addr = addr;
+    /* SPC of a fault in a delay slot is the branch, so the handler can return to it. */
+    c->s.fault_pc = c->in_slot ? c->cur - 2 : c->cur;
+    longjmp(c->fault, 1);
+}
+
+static void illegal(sh3 *c) { raise_exc(c, c->in_slot ? EXC_SLOT : EXC_ILLEGAL, 0); }
+
+static void privileged(sh3 *c) { if (!(c->s.sr & SR_MD)) illegal(c); }
+
+/* ---- instructions ------------------------------------------------------------------------ */
+
+static void step(sh3 *c, uint32_t op);
+
+static int is_branch(uint32_t op) {
+    switch (op >> 12) {
+    case 0x0: return (op & 0xF0FF) == 0x0003 || (op & 0xF0FF) == 0x0023 || op == 0x000B || op == 0x002B;
+    case 0x4: return (op & 0xF0FF) == 0x400B || (op & 0xF0FF) == 0x402B;
+    case 0x8: return (op & 0xF900) == 0x8900;      /* bt, bf, bt/s, bf/s */
+    case 0xA: case 0xB: return 1;
+    case 0xC: return (op & 0xFF00) == 0xC300;      /* trapa */
+    default: return 0;
+    }
+}
+
+/* The delay slot of a branch at `at`, then the jump. The target is taken before the slot runs. */
+static void delayed(sh3 *c, uint32_t at, uint32_t target) {
+    uint32_t slot = fetch(c, at + 2);
+    c->s.trace[c->s.trace_pos++ & (TRACE - 1)] = at + 2;
+    c->cur = at + 2;
+    c->in_slot = 1;
+    if (is_branch(slot)) illegal(c);
+    step(c, slot);
+    c->in_slot = 0;
+    c->s.icount++;
+    c->s.pc = target;
+}
+
+static int32_t s8(uint32_t v) { return (int32_t)(int8_t)(v & 0xFF); }
+static int32_t s12(uint32_t v) { return (v & 0x800) ? (int32_t)(v & 0xFFF) - 0x1000 : (int32_t)(v & 0xFFF); }
+static int32_t s16(uint32_t v) { return (int32_t)(int16_t)(v & 0xFFFF); }
+
+/* One step of the non-restoring division. The manual's four cases (old Q, M) fold into two: subtract when
+   old Q equals M, add otherwise; the new Q then follows from the carry or borrow and M alone. */
+static void div1(sh3 *c, uint32_t m, uint32_t n) {
+    uint32_t *r = c->s.r, old_q = (c->s.sr & SR_Q) != 0, q = r[n] >> 31, mm = (c->s.sr & SR_M) != 0, tmp0, tmp1;
+    uint32_t tmp2 = r[m];
+    r[n] = (r[n] << 1) | T;
+    tmp0 = r[n];
+    if (old_q == mm) { r[n] -= tmp2; tmp1 = r[n] > tmp0; }
+    else { r[n] += tmp2; tmp1 = r[n] < tmp0; }
+    q = mm ? (q ? tmp1 : !tmp1) : (q ? !tmp1 : tmp1);
+    c->s.sr = (c->s.sr & ~SR_Q) | (q ? SR_Q : 0);
+    SETT(q == mm);
+}
+
+static void mac_l(sh3 *c, uint32_t m, uint32_t n) {
+    uint32_t *r = c->s.r;
+    int32_t tn = (int32_t)RL_(r[n]);
+    r[n] += 4;
+    int32_t tm = (int32_t)RL_(r[m]);
+    r[m] += 4;
+    int64_t prod = (int64_t)tn * tm;
+    if (c->s.sr & SR_S) {                     /* 48-bit saturation */
+        int64_t acc = (int64_t)(((uint64_t)c->s.mach << 32 | c->s.macl) << 16) >> 16;
+        acc += prod;
+        if (acc > 0x00007FFFFFFFFFFFLL) acc = 0x00007FFFFFFFFFFFLL;
+        if (acc < -0x0000800000000000LL) acc = -0x0000800000000000LL;
+        c->s.mach = (uint32_t)((uint64_t)acc >> 32);
+        c->s.macl = (uint32_t)acc;
+    } else {
+        uint64_t acc = ((uint64_t)c->s.mach << 32 | c->s.macl) + (uint64_t)prod;
+        c->s.mach = (uint32_t)(acc >> 32);
+        c->s.macl = (uint32_t)acc;
+    }
+}
+
+static void mac_w(sh3 *c, uint32_t m, uint32_t n) {
+    uint32_t *r = c->s.r;
+    int32_t tn = s16(RW_(r[n]));
+    r[n] += 2;
+    int32_t tm = s16(RW_(r[m]));
+    r[m] += 2;
+    int32_t prod = tn * tm;
+    if (c->s.sr & SR_S) {                     /* 32-bit saturation of MACL, MACH unchanged */
+        int64_t acc = (int64_t)(int32_t)c->s.macl + prod;
+        if (acc > 0x7FFFFFFFLL) acc = 0x7FFFFFFFLL;
+        if (acc < -0x80000000LL) acc = -0x80000000LL;
+        c->s.macl = (uint32_t)acc;
+    } else {
+        uint64_t acc = ((uint64_t)c->s.mach << 32 | c->s.macl) + (uint64_t)(int64_t)prod;
+        c->s.mach = (uint32_t)(acc >> 32);
+        c->s.macl = (uint32_t)acc;
+    }
+}
+
+static void step(sh3 *c, uint32_t op) {
+    uint32_t *r = c->s.r, pc = c->cur, n = NN, m = MM, a, v, t;
+    switch (op >> 12) {
+    case 0x0:
+        switch (op & 0xF) {
+        case 0x2:
+            switch (m) {
+            case 0: privileged(c); r[n] = c->s.sr; return;
+            case 1: r[n] = c->s.gbr; return;
+            case 2: privileged(c); r[n] = c->s.vbr; return;
+            case 3: privileged(c); r[n] = c->s.ssr; return;
+            case 4: privileged(c); r[n] = c->s.spc; return;
+            default:
+                if (m & 8) { privileged(c); r[n] = c->s.bank[m & 7]; return; }
+                illegal(c); return;
+            }
+        case 0x3:
+            if (m == 0) { t = r[n]; c->s.pr = pc + 4; delayed(c, pc, pc + 4 + t); return; }  /* bsrf */
+            if (m == 2) { delayed(c, pc, pc + 4 + r[n]); return; }                           /* braf */
+            if (m == 8) return;                                                              /* pref */
+            illegal(c); return;
+        case 0x4: WB_(r[n] + r[0], r[m]); return;
+        case 0x5: WW_(r[n] + r[0], r[m]); return;
+        case 0x6: WL_(r[n] + r[0], r[m]); return;
+        case 0x7: c->s.macl = r[n] * r[m]; return;
+        case 0x8:
+            if (n) break;
+            switch (m) {
+            case 0: SETT(0); return;
+            case 1: SETT(1); return;
+            case 2: c->s.mach = c->s.macl = 0; return;
+            case 3: privileged(c); return;                 /* ldtlb: the MMU is off */
+            case 4: c->s.sr &= ~SR_S; return;
+            case 5: c->s.sr |= SR_S; return;
+            }
+            break;
+        case 0x9:
+            if (m == 0 && n == 0) return;                  /* nop */
+            if (m == 1 && n == 0) { c->s.sr &= ~(SR_M | SR_Q | SR_T); return; }   /* div0u */
+            if (m == 2) { r[n] = T; return; }              /* movt */
+            break;
+        case 0xA:
+            if (m == 0) { r[n] = c->s.mach; return; }
+            if (m == 1) { r[n] = c->s.macl; return; }
+            if (m == 2) { r[n] = c->s.pr; return; }
+            break;
+        case 0xB:
+            if (n) break;
+            if (m == 0) { delayed(c, pc, c->s.pr); return; }                                 /* rts */
+            if (m == 1) { privileged(c); c->s.sleeping = 1; c->s.pc = pc + 2; return; }     /* sleep */
+            if (m == 2) {                                                                    /* rte */
+                privileged(c);
+                t = c->s.spc;
+                set_sr(c, c->s.ssr);
+                delayed(c, pc, t);
+                return;
+            }
+            break;
+        case 0xC: r[n] = (uint32_t)s8(RB_(r[m] + r[0])); return;
+        case 0xD: r[n] = (uint32_t)s16(RW_(r[m] + r[0])); return;
+        case 0xE: r[n] = RL_(r[m] + r[0]); return;
+        case 0xF: mac_l(c, m, n); return;
+        }
+        illegal(c); return;
+    case 0x1: WL_(r[n] + (op & 0xF) * 4, r[m]); return;
+    case 0x2:
+        switch (op & 0xF) {
+        case 0x0: WB_(r[n], r[m]); return;
+        case 0x1: WW_(r[n], r[m]); return;
+        case 0x2: WL_(r[n], r[m]); return;
+        case 0x4: a = r[n] - 1; WB_(a, r[m]); r[n] = a; return;
+        case 0x5: a = r[n] - 2; WW_(a, r[m]); r[n] = a; return;
+        case 0x6: a = r[n] - 4; WL_(a, r[m]); r[n] = a; return;
+        case 0x7: {                                                              /* div0s */
+            uint32_t q = r[n] >> 31, mm = r[m] >> 31;
+            c->s.sr = (c->s.sr & ~(SR_Q | SR_M)) | (q ? SR_Q : 0) | (mm ? SR_M : 0);
+            SETT(q != mm);
+            return;
+        }
+        case 0x8: SETT((r[n] & r[m]) == 0); return;
+        case 0x9: r[n] &= r[m]; return;
+        case 0xA: r[n] ^= r[m]; return;
+        case 0xB: r[n] |= r[m]; return;
+        case 0xC: t = r[n] ^ r[m];                                               /* cmp/str */
+            SETT(!(t & 0xFF000000u) || !(t & 0x00FF0000u) || !(t & 0x0000FF00u) || !(t & 0x000000FFu)); return;
+        case 0xD: r[n] = (r[m] << 16) | (r[n] >> 16); return;                    /* xtrct */
+        case 0xE: c->s.macl = (r[n] & 0xFFFF) * (r[m] & 0xFFFF); return;        /* mulu.w */
+        case 0xF: c->s.macl = (uint32_t)(s16(r[n]) * s16(r[m])); return;         /* muls.w */
+        }
+        illegal(c); return;
+    case 0x3:
+        switch (op & 0xF) {
+        case 0x0: SETT(r[n] == r[m]); return;
+        case 0x2: SETT(r[n] >= r[m]); return;
+        case 0x3: SETT((int32_t)r[n] >= (int32_t)r[m]); return;
+        case 0x4: div1(c, m, n); return;
+        case 0x5: { uint64_t p = (uint64_t)r[n] * r[m]; c->s.mach = (uint32_t)(p >> 32); c->s.macl = (uint32_t)p; return; }
+        case 0x6: SETT(r[n] > r[m]); return;
+        case 0x7: SETT((int32_t)r[n] > (int32_t)r[m]); return;
+        case 0x8: r[n] -= r[m]; return;
+        case 0xA: { uint32_t t1 = r[n] - r[m], t0 = r[n]; r[n] = t1 - T; SETT(t0 < t1 || t1 < r[n]); return; }
+        case 0xB: {
+            int dest = (int32_t)r[n] < 0, src = ((int32_t)r[m] < 0) + dest;
+            r[n] -= r[m];
+            int ans = ((int32_t)r[n] < 0) + dest;
+            SETT(src == 1 && ans == 1);
+            return;
+        }
+        case 0xC: r[n] += r[m]; return;
+        case 0xD: { int64_t p = (int64_t)(int32_t)r[n] * (int32_t)r[m]; c->s.mach = (uint32_t)((uint64_t)p >> 32); c->s.macl = (uint32_t)p; return; }
+        case 0xE: { uint32_t t1 = r[n] + r[m], t0 = r[n]; r[n] = t1 + T; SETT(t0 > t1 || t1 > r[n]); return; }
+        case 0xF: {
+            int dest = (int32_t)r[n] < 0, src = ((int32_t)r[m] < 0) + dest;
+            r[n] += r[m];
+            int ans = ((int32_t)r[n] < 0) + dest;
+            SETT((src == 0 || src == 2) && ans == 1);
+            return;
+        }
+        }
+        illegal(c); return;
+    case 0x4:
+        switch (op & 0xF) {
+        case 0xC: t = r[m];                                                      /* shad */
+            if ((int32_t)t >= 0) r[n] <<= t & 0x1F;
+            else if ((t & 0x1F) == 0) r[n] = (int32_t)r[n] < 0 ? 0xFFFFFFFFu : 0;
+            else r[n] = (uint32_t)((int32_t)r[n] >> ((~t & 0x1F) + 1));
+            return;
+        case 0xD: t = r[m];                                                      /* shld */
+            if ((int32_t)t >= 0) r[n] <<= t & 0x1F;
+            else if ((t & 0x1F) == 0) r[n] = 0;
+            else r[n] >>= (~t & 0x1F) + 1;
+            return;
+        case 0xF: mac_w(c, m, n); return;
+        }
+        if ((op & 0xF) == 0x3 && (m & 8)) { privileged(c); a = r[n] - 4; WL_(a, c->s.bank[m & 7]); r[n] = a; return; }  /* stc.l Rm_BANK,@-Rn */
+        if ((op & 0xF) == 0x7 && (m & 8)) { privileged(c); v = RL_(r[n]); r[n] += 4; c->s.bank[m & 7] = v; return; }  /* ldc.l @Rm+,Rn_BANK */
+        if ((op & 0xF) == 0xE && (m & 8)) { privileged(c); c->s.bank[m & 7] = r[n]; return; }                         /* ldc Rm,Rn_BANK */
+        switch (op & 0xFF) {
+        case 0x00: SETT(r[n] >> 31); r[n] <<= 1; return;                         /* shll */
+        case 0x01: SETT(r[n] & 1); r[n] >>= 1; return;                           /* shlr */
+        case 0x02: a = r[n] - 4; WL_(a, c->s.mach); r[n] = a; return;
+        case 0x03: privileged(c); a = r[n] - 4; WL_(a, c->s.sr); r[n] = a; return;
+        case 0x04: t = r[n] >> 31; r[n] = (r[n] << 1) | t; SETT(t); return;     /* rotl */
+        case 0x05: t = r[n] & 1; r[n] = (r[n] >> 1) | (t << 31); SETT(t); return; /* rotr */
+        case 0x06: v = RL_(r[n]); r[n] += 4; c->s.mach = v; return;
+        case 0x07: privileged(c); v = RL_(r[n]); r[n] += 4; set_sr(c, v); return;
+        case 0x08: r[n] <<= 2; return;
+        case 0x09: r[n] >>= 2; return;
+        case 0x0A: c->s.mach = r[n]; return;
+        case 0x0B: t = r[n]; c->s.pr = pc + 4; delayed(c, pc, t); return;       /* jsr */
+        case 0x0E: privileged(c); set_sr(c, r[n]); return;
+        case 0x10: r[n] -= 1; SETT(r[n] == 0); return;                           /* dt */
+        case 0x11: SETT((int32_t)r[n] >= 0); return;                             /* cmp/pz */
+        case 0x12: a = r[n] - 4; WL_(a, c->s.macl); r[n] = a; return;
+        case 0x13: a = r[n] - 4; WL_(a, c->s.gbr); r[n] = a; return;
+        case 0x15: SETT((int32_t)r[n] > 0); return;                              /* cmp/pl */
+        case 0x16: v = RL_(r[n]); r[n] += 4; c->s.macl = v; return;
+        case 0x17: v = RL_(r[n]); r[n] += 4; c->s.gbr = v; return;
+        case 0x18: r[n] <<= 8; return;
+        case 0x19: r[n] >>= 8; return;
+        case 0x1A: c->s.macl = r[n]; return;
+        case 0x1B: v = RB_(r[n]); WB_(r[n], v | 0x80); SETT(v == 0); return;     /* tas.b */
+        case 0x1E: c->s.gbr = r[n]; return;
+        case 0x20: SETT(r[n] >> 31); r[n] <<= 1; return;                         /* shal */
+        case 0x21: SETT(r[n] & 1); r[n] = (uint32_t)((int32_t)r[n] >> 1); return; /* shar */
+        case 0x22: a = r[n] - 4; WL_(a, c->s.pr); r[n] = a; return;
+        case 0x23: privileged(c); a = r[n] - 4; WL_(a, c->s.vbr); r[n] = a; return;
+        case 0x24: t = r[n] >> 31; r[n] = (r[n] << 1) | T; SETT(t); return;     /* rotcl */
+        case 0x25: t = r[n] & 1; r[n] = (r[n] >> 1) | (T << 31); SETT(t); return; /* rotcr */
+        case 0x26: v = RL_(r[n]); r[n] += 4; c->s.pr = v; return;
+        case 0x27: privileged(c); v = RL_(r[n]); r[n] += 4; c->s.vbr = v; return;
+        case 0x28: r[n] <<= 16; return;
+        case 0x29: r[n] >>= 16; return;
+        case 0x2A: c->s.pr = r[n]; return;
+        case 0x2B: delayed(c, pc, r[n]); return;                                 /* jmp */
+        case 0x2E: privileged(c); c->s.vbr = r[n]; return;
+        case 0x33: privileged(c); a = r[n] - 4; WL_(a, c->s.ssr); r[n] = a; return;
+        case 0x37: privileged(c); v = RL_(r[n]); r[n] += 4; c->s.ssr = v; return;
+        case 0x3E: privileged(c); c->s.ssr = r[n]; return;
+        case 0x43: privileged(c); a = r[n] - 4; WL_(a, c->s.spc); r[n] = a; return;
+        case 0x47: privileged(c); v = RL_(r[n]); r[n] += 4; c->s.spc = v; return;
+        case 0x4E: privileged(c); c->s.spc = r[n]; return;
+        }
+        illegal(c); return;
+    case 0x5: r[n] = RL_(r[m] + (op & 0xF) * 4); return;
+    case 0x6:
+        switch (op & 0xF) {
+        case 0x0: r[n] = (uint32_t)s8(RB_(r[m])); return;
+        case 0x1: r[n] = (uint32_t)s16(RW_(r[m])); return;
+        case 0x2: r[n] = RL_(r[m]); return;
+        case 0x3: r[n] = r[m]; return;
+        case 0x4: v = (uint32_t)s8(RB_(r[m])); if (n != m) r[m] += 1; r[n] = v; return;
+        case 0x5: v = (uint32_t)s16(RW_(r[m])); if (n != m) r[m] += 2; r[n] = v; return;
+        case 0x6: v = RL_(r[m]); if (n != m) r[m] += 4; r[n] = v; return;
+        case 0x7: r[n] = ~r[m]; return;
+        case 0x8: r[n] = (r[m] & 0xFFFF0000u) | ((r[m] & 0xFF) << 8) | ((r[m] >> 8) & 0xFF); return;
+        case 0x9: r[n] = (r[m] >> 16) | (r[m] << 16); return;
+        case 0xA: { uint32_t tmp = 0 - r[m]; r[n] = tmp - T; SETT(0 < tmp || tmp < r[n]); return; }   /* negc */
+        case 0xB: r[n] = 0 - r[m]; return;
+        case 0xC: r[n] = r[m] & 0xFF; return;
+        case 0xD: r[n] = r[m] & 0xFFFF; return;
+        case 0xE: r[n] = (uint32_t)s8(r[m]); return;
+        case 0xF: r[n] = (uint32_t)s16(r[m]); return;
+        }
+        return;
+    case 0x7: r[n] += (uint32_t)s8(op); return;
+    case 0x8:
+        switch (n) {
+        case 0x0: WB_(r[m] + (op & 0xF), r[0]); return;
+        case 0x1: WW_(r[m] + (op & 0xF) * 2, r[0]); return;
+        case 0x4: r[0] = (uint32_t)s8(RB_(r[m] + (op & 0xF))); return;
+        case 0x5: r[0] = (uint32_t)s16(RW_(r[m] + (op & 0xF) * 2)); return;
+        case 0x8: SETT(r[0] == (uint32_t)s8(op)); return;
+        case 0x9: if (T) c->s.pc = pc + 4 + 2 * s8(op); return;                         /* bt */
+        case 0xB: if (!T) c->s.pc = pc + 4 + 2 * s8(op); return;                        /* bf */
+        case 0xD: t = T; delayed(c, pc, t ? pc + 4 + 2 * s8(op) : pc + 4); return;     /* bt/s */
+        case 0xF: t = T; delayed(c, pc, t ? pc + 4 : pc + 4 + 2 * s8(op)); return;     /* bf/s */
+        }
+        illegal(c); return;
+    case 0x9: r[n] = (uint32_t)s16(RW_(pc + 4 + (op & 0xFF) * 2)); return;
+    case 0xA: delayed(c, pc, pc + 4 + 2 * s12(op)); return;
+    case 0xB: c->s.pr = pc + 4; delayed(c, pc, pc + 4 + 2 * s12(op)); return;
+    case 0xC: {
+        uint32_t i = op & 0xFF, g = c->s.gbr;
+        switch (n) {
+        case 0x0: WB_(g + i, r[0]); return;
+        case 0x1: WW_(g + i * 2, r[0]); return;
+        case 0x2: WL_(g + i * 4, r[0]); return;
+        case 0x3:                                                                /* trapa */
+            if (c->in_slot) illegal(c);
+            c->s.fault_code = EXC_TRAPA; c->s.fault_pc = pc; c->s.fault_addr = i;
+            longjmp(c->fault, 3);
+        case 0x4: r[0] = (uint32_t)s8(RB_(g + i)); return;
+        case 0x5: r[0] = (uint32_t)s16(RW_(g + i * 2)); return;
+        case 0x6: r[0] = RL_(g + i * 4); return;
+        case 0x7: r[0] = ((pc + 4) & ~3u) + i * 4; return;                       /* mova */
+        case 0x8: SETT((r[0] & i) == 0); return;
+        case 0x9: r[0] &= i; return;
+        case 0xA: r[0] ^= i; return;
+        case 0xB: r[0] |= i; return;
+        case 0xC: v = RB_(g + r[0]); SETT((v & i) == 0); return;
+        case 0xD: a = g + r[0]; v = RB_(a); WB_(a, v & i); return;
+        case 0xE: a = g + r[0]; v = RB_(a); WB_(a, v ^ i); return;
+        case 0xF: a = g + r[0]; v = RB_(a); WB_(a, v | i); return;
+        }
+        return;
+    }
+    case 0xD: r[n] = RL_(((pc + 4) & ~3u) + (op & 0xFF) * 4); return;
+    case 0xE: r[n] = (uint32_t)s8(op); return;
+    default: illegal(c); return;                                                 /* 0xF: FPU, not on the SH7709S */
+    }
+}
+
+/* ---- the run loop ------------------------------------------------------------------------ */
+
+static int is_exit(sh3 *c, uint32_t pc) {
+    uint32_t k = (pc >> 1) & 0xFFFF;
+    if (!(c->exitmap[k >> 3] & (1u << (k & 7)))) return 0;
+    for (int i = 0; i < c->nexit; i++) if (c->exits[i] == pc) return 1;
+    return 0;
+}
+
+static int irq_ready(sh3 *c) {
+    return c->s.irq_level > ((c->s.sr & SR_IMASK) >> 4) && !(c->s.sr & SR_BL);
+}
+
+API uint32_t sh3_run(sh3 *c, uint64_t count) {
+    sh3_state *s = S;
+    volatile uint64_t limit = s->icount + count;
+    s->stop = STOP_LIMIT;
+    switch (setjmp(c->fault)) {                    /* the whole controlling expression, as C requires */
+    case 0:
+        break;
+    case 2:                                        /* a fetch outside memory: fetch() set the stop */
+        c->in_slot = 0;
+        return s->stop;
+    default: {
+        uint32_t code = s->fault_code;
+        c->in_slot = 0;
+        if (s->stop_on & stop_bit(code)) { s->pc = s->fault_pc; s->stop = STOP_FAULT; return s->stop; }
+        if (s->sr & SR_BL) { s->pc = s->fault_pc; s->stop = STOP_DOUBLE; return s->stop; }   /* the CPU would reset */
+        s->icount++;
+        if (code == EXC_TRAPA) { s->tra = s->fault_addr << 2; s->expevt = code; enter(c, s->fault_pc + 2, 0x100); }
+        else { s->expevt = code; enter(c, s->fault_pc, 0x100); }
+        if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; return s->stop; }
+        break;
+    }
+    }
+    while (s->icount < limit) {
+        if (s->irq_level && irq_ready(c)) {
+            s->sleeping = 0;
+            s->intevt = s->irq_intevt;
+            enter(c, s->pc, 0x600);
+            if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; break; }
+        }
+        if (s->sleeping) { s->stop = STOP_SLEEP; break; }
+        uint32_t pc = s->pc, op = fetch(c, pc);
+        s->trace[s->trace_pos++ & (TRACE - 1)] = pc;
+        c->cur = pc;
+        s->pc = pc + 2;
+        step(c, op);
+        s->icount++;
+        if (s->stop) break;                                                      /* the host asked, from a callback */
+        if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; break; }
+    }
+    return s->stop;
+}
+
+/* ---- the interface for the host ---------------------------------------------------------- */
+
+API sh3 *sh3_new(void) {
+    sh3 *c = (sh3 *)calloc(1, sizeof(sh3));
+    return c;
+}
+
+API void sh3_free(sh3 *c) { free(c); }
+
+API sh3_state *sh3_regs(sh3 *c) { return &c->s; }
+
+API uint32_t sh3_state_size(void) { return (uint32_t)sizeof(sh3_state); }
+
+/* Power-on reset: PC 0xA0000000, privileged, bank 1, blocked, all interrupts masked. */
+API void sh3_reset(sh3 *c) {
+    memset(&c->s.r, 0, sizeof c->s.r);
+    memset(&c->s.bank, 0, sizeof c->s.bank);
+    c->s.sr = SR_MD | SR_RB | SR_BL | SR_IMASK;
+    c->s.vbr = 0;
+    c->s.pc = 0xA0000000u;
+    c->s.expevt = 0;
+    c->s.sleeping = 0;
+    c->s.irq_level = 0;
+}
+
+/* Memory the core reads and writes itself, at a physical (29-bit) address. */
+API int sh3_map(sh3 *c, uint32_t base, uint32_t size, uint8_t *mem, uint32_t flags) {
+    if (c->nreg >= MAX_REGIONS) return -1;
+    c->reg[c->nreg].base = base;
+    c->reg[c->nreg].size = size;
+    c->reg[c->nreg].flags = flags;
+    c->reg[c->nreg].mem = mem;
+    return c->nreg++;
+}
+
+API void sh3_set_mmio(sh3 *c, mmio_fn fn, void *ctx) { c->mmio = fn; c->ctx = ctx; }
+
+API int sh3_add_exit(sh3 *c, uint32_t pc) {
+    if (c->nexit >= MAX_EXITS) return -1;
+    c->exits[c->nexit++] = pc;
+    uint32_t k = (pc >> 1) & 0xFFFF;
+    c->exitmap[k >> 3] |= (uint8_t)(1u << (k & 7));
+    return 0;
+}
+
+API void sh3_clear_exits(sh3 *c) { c->nexit = 0; memset(c->exitmap, 0, sizeof c->exitmap); }
+
+/* Writes SR as LDC does, swapping the banks when the selection changes. */
+API void sh3_set_sr(sh3 *c, uint32_t v) { set_sr(c, v); }

@@ -309,3 +309,10 @@ Die Plugin-Laufzeit: VM, Haken, Anzeige, LEDs, Speicher, Karte und die Schritte 
 - [Image Viewer: Zeiten auf Hacktribe, Korg rot und blau](2026-11-16-image-viewer-timing.md)
 - [korg.file.picture: Polarität und Lesezeit](2026-11-16-media-polaritaet.md)
 - [Plugin API 39: ein Ordner mit 16 Datendateien je Plugin, 32 KiB je Datei](2026-11-17-plugin-daten-heap.md)
+
+## ESX-1
+
+Die Korg Electribe ESX-1 und ihr Emulator in `tools/esx/`, siehe [ESX-1-Emulator](../esx-emulator.md). Gelesen
+in eigenen Kopien von Korgs Firmware, ohne Gerät.
+
+- [SH-3-Kern der ESX-1: Befehlssatz und Verzögerungsslot](2026-11-29-esx-sh3-kern.md)

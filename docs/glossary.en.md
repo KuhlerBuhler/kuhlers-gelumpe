@@ -78,6 +78,12 @@ The device menu page for card and sample functions (IMPORT SAMPLE, EXPORT SAMPLE
 
 See: [emulator.md](emulator.md) (section "Virtuelle SD-Karte")
 
+## Delay slot
+
+On the [SH-3](#sh-3), the instruction right after a delayed branch (`bra`, `bsr`, `braf`, `bsrf`, `jmp`, `jsr`, `rts`, `rte`, `bt/s`, `bf/s`). It runs before the branch takes effect; the target is fixed before it. A branch in the slot is an exception (slot illegal instruction).
+
+See: [esx-emulator.md](esx-emulator.md)
+
 ## DEV MODE
 
 BLECH menu page that lets BLECH WRITE write into the firmware image in RAM (except locked areas). It is OFF after every power-on, is not saved, and does not exist on the blue Electribe.
@@ -119,6 +125,12 @@ See: [messungen/2026-11-12-plugin-touch-lock-y.md](messungen/2026-11-12-plugin-t
 The ARM emulator in `tools/emu/` that runs a copy of the firmware, so the patcher can check it before export. It plays no sound and models the DSP only at its interface.
 
 See: [patcher.md](patcher.md) ("Prüfungen vor dem Export"), [emulator.md](emulator.md)
+
+## ESX-1
+
+The Korg Electribe ESX-1, an older Electribe sampler. It runs on a Hitachi SH7709S ([SH-3](#sh-3)) and computes its sound on a DSP of its own. Its firmware is three files: bootloader (`.BFS`), OS (`.BSS`) and DSP program (`.BDS`). None of them belongs in the repository.
+
+See: [esx-emulator.md](esx-emulator.md)
 
 ## Evidence markers
 
@@ -329,6 +341,12 @@ See: [patcher.md](patcher.md) (patch table), `data/patches/sample-swap.json`
 The firmware task (priority 2) that runs the sequencer; it is woken every 2 ms and turns the timer ticks into sequencer steps, notes and MIDI.
 
 See: [hintergrund/sequencer-timing.md](hintergrund/sequencer-timing.md), [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (section 1.1)
+
+## SH-3
+
+The third generation of Hitachi's 32-bit SuperH processors (now Renesas). The [ESX-1](#esx-1) has an SH7709S, big endian, without FPU. Its instructions are 16 bits long, and branches have a [delay slot](#delay-slot). Unicorn does not know it, so the ESX-1 emulator has a core of its own.
+
+See: [esx-emulator.md](esx-emulator.md)
 
 ## Sidecar
 

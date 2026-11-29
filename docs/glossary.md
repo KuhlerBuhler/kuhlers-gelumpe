@@ -156,6 +156,14 @@ Der ARM-Emulator in `tools/emu/`, der eine Kopie der Firmware ausführt, damit d
 
 Siehe: [patcher.md](patcher.md) ("Prüfungen vor dem Export"), [emulator.md](emulator.md)
 
+<a id="esx-1"></a>
+
+## ESX-1
+
+Die Korg Electribe ESX-1, ein älterer Electribe-Sampler. Sie rechnet mit einem Hitachi SH7709S ([SH-3](#sh-3)), den Klang mit einem eigenen DSP. Ihre Firmware sind drei Dateien: Bootloader (`.BFS`), OS (`.BSS`) und DSP-Programm (`.BDS`). Keine davon gehört ins Repository.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
+
 <a id="evidence-markers"></a>
 
 ## Evidenz-Marker
@@ -436,6 +444,14 @@ Der Firmware-Task (Priorität 2), der den Sequencer betreibt. Er wird alle 2 ms 
 
 Siehe: [hintergrund/sequencer-timing.md](hintergrund/sequencer-timing.md), [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (Abschnitt 1.1)
 
+<a id="sh-3"></a>
+
+## SH-3
+
+Die dritte Generation von Hitachis 32-Bit-Prozessoren SuperH (heute Renesas). In der [ESX-1](#esx-1) sitzt ein SH7709S in Big Endian ohne FPU. Seine Befehle sind 16 Bit lang, Sprünge haben einen [Verzögerungsslot](#delay-slot). Unicorn kennt ihn nicht, darum hat der ESX-1-Emulator einen eigenen Kern.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
+
 <a id="sidecar"></a>
 
 ## Sidecar
@@ -539,6 +555,14 @@ Siehe: [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (Abschni
 Die CPU-Emulationsbibliothek, mit der die Emulator-Werkzeuge ARM-Code ausführen, auch einzelne Routinen ohne die ganze Firmware (zum Beispiel um die Befehle eines Display-Aufrufs zu zählen).
 
 Siehe: [plugins.md](plugins.md) ("Im Emulator"), `tools/patch/test_script_display.py`
+
+<a id="delay-slot"></a>
+
+## Verzögerungsslot
+
+Auf dem [SH-3](#sh-3) der Befehl direkt nach einem verzögerten Sprung (`bra`, `bsr`, `braf`, `bsrf`, `jmp`, `jsr`, `rts`, `rte`, `bt/s`, `bf/s`). Er läuft, bevor der Sprung wirkt; das Sprungziel steht vorher fest. Ein Sprung im Slot ist eine Ausnahme (Slot Illegal Instruction).
+
+Siehe: [esx-emulator.md](esx-emulator.md)
 
 <a id="vm"></a>
 

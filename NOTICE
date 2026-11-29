@@ -65,9 +65,10 @@ workstations, mainly the M3 Parameter Guide; nothing is reproduced from them.
 `*.VSB` is gitignored, and so is `.e2/`, which holds value ranges derived from
 whichever firmware you point the tools at. Bring your own image, patched with
 Hacktribe. The ESX-1 firmware files (`*.BFS`, `*.BSS`, `*.BDS`), its user data (`*.BUS`) and
-NAND images of the ESX-1 (`*.nand`) are gitignored as well. `data/korg-fingerprints.bin` holds
-nothing of Korg's files either, only truncated SHA-256 hashes of 64-byte windows of the Electribe 2
-files and of the three ESX-1 system files, with which `tools/korg-guard.mjs` refuses slices of them.
+NAND images of the ESX-1 (`*.nand`) are gitignored as well; the ESX-1 tools read your own copies
+and keep nothing of them. `data/korg-fingerprints.bin` holds nothing of Korg's files either, only
+truncated SHA-256 hashes of 64-byte windows of the Electribe 2 files and of the three ESX-1 system
+files, with which `tools/korg-guard.mjs` refuses slices of them.
 
 ## Ours
 
@@ -109,3 +110,15 @@ These files carry a GPL header on purpose and are not AGPL-3.0:
 - `tools/jtag/am1802.cfg` (GPL-2.0-or-later): based on OpenOCD's
   `tcl/target/omapl138.cfg`, which is GPL-2.0-or-later. Licence text:
   `tools/emu/LICENSE` (GPL-2.0), https://openocd.org for the upstream file.
+
+## ESX-1 emulator and tools
+
+Everything in `tools/esx/` is GPL-2.0-only, with the full licence in
+`tools/esx/LICENSE`: the SH-3 core (`sh3.c`), its Python binding and build
+helper, and the SH-3 assembler in `tools/esx/patch/`, which the emulator's
+tests load, so the whole folder is one program and links no AGPL module.
+`test/esx-emu.test.mjs` (AGPL-3.0) runs it by command line only. The core
+was written from Hitachi's SH-3 programming manual; no code of another
+emulator was copied. It needs no third-party library, only a C compiler.
+Capstone, when installed, is used by one optional test to cross-check the
+assembler and is not part of the program. No Korg data is included.
