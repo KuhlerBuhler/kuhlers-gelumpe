@@ -43,6 +43,25 @@ def start_mode(fw, keys=(), straps=machine.STRAPS):
     return m.core.regs.r[0]
 
 
+def press(m, key, hold=0.15, after=0.3):
+    """Presses and releases one key."""
+    t = m.time()
+    machine.run_keys(m, hold + after, [(t, {key}), (t + hold, set())])
+
+
+def no_clock(data):
+    """MIDI bytes without the clock (0xF8), which the OS sends in between."""
+    return bytes(b for b in data if b != 0xF8)
+
+
+def global_page(m, steps):
+    """Opens the global menu and goes `steps` pages down (down arrow, Page vv); returns the display."""
+    press(m, (11, 4))
+    for _ in range(steps):
+        press(m, (8, 4))
+    return m.lcd.lines()
+
+
 def startmodes_frames(screens):
     """The screens whose line 2 stood for a while, as the scroller shows them (one frame every 0.239 s)."""
     out = []
@@ -163,18 +182,24 @@ class Boot(unittest.TestCase):
         t = again.time()
         machine.run_keys(again, 0.5, [], [(t, (2, 3), 0x3FF), (t + 0.2, (2, 3), 0)])
         self.assertEqual(again.lcd.lines(), ("Resonanc", "000   "))
-        # MIDI in: Start and clock from outside do what PLAY (row 9, column 2) does. On a fresh start from the
-        # same NAND, with the knobs at 0 (else every knob sends a controller 0xFF), PLAY lights these LEDs:
+        self.assertEqual(again.internal.image.read(machine.GLOBAL_SECTOR), machine.Machine.global_sector(fw),
+                         "All Init leaves the global block alone")
+        # MIDI in: Start and clock from outside do what PLAY (row 9, column 2) does, once Clock is Auto (the OS
+        # default is Int): GLOBAL, three times the down arrow, the dial up twice, back with PATTERN.
         playing = {(5, 3), (6, 3), (7, 3)}
         for start in ("key", "midi"):
             m2 = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
-            m2.knobs = {(g, c): 0 for g in range(4) for c in range(4)}
             m2.run(1.0)
+            if start == "midi":
+                self.assertEqual(global_page(m2, 3), ("Clock   ", "Int   "))
+                machine.run_keys(m2, 0.6, [], dial=[(m2.time(), 2)])
+                self.assertEqual(m2.lcd.lines(), ("Clock   ", "Auto  "))
+                press(m2, (9, 5))
             m2.leds()
             m2.run(0.1)
             before = m2.leds()
             if start == "key":
-                machine.run_keys(m2, 0.4, [(m2.time(), {(9, 2)}), (m2.time() + 0.15, set())])
+                press(m2, (9, 2))
             else:
                 m2.chip.receive(bytes([0xFA]))
                 for _ in range(20):
@@ -184,6 +209,44 @@ class Boot(unittest.TestCase):
             m2.run(0.1)
             self.assertTrue(playing <= m2.leds() - before, start)
             self.assertEqual(list(m2.chip.rx), [], "the OS took every byte")
+
+    def test_the_global_block_sets_midi_and_the_panel_works_on_it(self):
+        """The global block (sector 0x17E0) with the OS's own defaults: knobs send their controllers on MIDI
+        channel 1, program change 6 on channel 1 picks A.06, the menu shows its settings, the dial changes them,
+        the Effect switch picks an effect, and the ribbon at rest keeps the arpeggiator quiet."""
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        m.run(3.0)
+        self.assertEqual(m.lcd.lines(), ("--------", "A.01  "))
+        sent = len(m.chip.tx)
+        m.run(0.5)
+        self.assertEqual(set(m.chip.tx[sent:]), {0xF8}, "at rest only the MIDI clock: no notes, no controllers")
+        sent = len(m.chip.tx)
+        machine.run_keys(m, 0.3, [], knobs=[(m.time(), (2, 3), 0x3FF)])
+        self.assertEqual(no_clock(m.chip.tx[sent:])[:2], bytes([0xB0, 71]), "Resonance: CC71 on channel 1")
+        m.chip.receive(bytes([0xC0, 5]))
+        m.run(0.3)
+        self.assertEqual(m.lcd.lines()[1], "A.06  ", "program change 6 on channel 1")
+        self.assertEqual(global_page(m, 4), ("MIDI Ch ", "01    "))
+        machine.run_keys(m, 0.4, [], dial=[(m.time(), 1)])
+        self.assertEqual(m.lcd.lines(), ("MIDI Ch ", "02    "), "one step up")
+        machine.run_keys(m, 0.8, [], dial=[(m.time(), -2)])
+        self.assertEqual(m.lcd.lines(), ("MIDI Ch ", "01    "), "down again, and it stops at channel 1")
+        press(m, (9, 5))
+        machine.run_keys(m, 0.4, [], effect=[(m.time(), 9)])
+        self.assertEqual(m.lcd.lines(), ("PitchSft", "FX1   "), "Effect switch: FX type 9")
+        sent = len(m.chip.tx)
+        machine.run_keys(m, 0.6, [], knobs=[(m.time(), (1, 2), 0x100)])
+        self.assertTrue(any(0x90 <= b < 0xA0 for b in m.chip.tx[sent:]), "the ribbon touched plays the arpeggiator")
+        # Without the global block every MIDI channel byte is 0xFF: controllers 0xFF, program change ignored.
+        blank = machine.Machine(fw, global_defaults=False)
+        blank.run(3.0)
+        blank.chip.receive(bytes([0xC0, 5]))
+        blank.run(0.3)
+        self.assertEqual(blank.lcd.lines()[1], "A.01  ")
+        sent = len(blank.chip.tx)
+        machine.run_keys(blank, 0.3, [], knobs=[(blank.time(), (2, 3), 0x3FF)])
+        self.assertEqual(no_clock(blank.chip.tx[sent:])[:2], bytes([0xBF, 0xFF]))
 
     def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
         """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program

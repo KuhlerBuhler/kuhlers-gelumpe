@@ -216,6 +216,10 @@ class Keys(unittest.TestCase):
             machine.parse_keys("1=9,6")
         self.assertEqual(machine.parse_knob("2.5=1,3,0x3FF"), (2.5, (1, 3), 1023))
         self.assertEqual(machine.parse_midi("1=FA F8"), (1.0, b"\xfa\xf8"))
+        self.assertEqual((machine.parse_dial("3=+2"), machine.parse_dial("3=-1"), machine.parse_effect("1=9")),
+                         ((3.0, 2), (3.0, -1), (1.0, 9)))
+        with self.assertRaises(ValueError):
+            machine.parse_effect("1=16")
         with self.assertRaises(ValueError):
             machine.parse_knob("0=4,0,0")
 
@@ -231,7 +235,12 @@ class Leds(unittest.TestCase):
     """The LED matrix at the pins, on a board with a dummy bootloader and NAND (no firmware runs)."""
 
     def setUp(self):
-        fw = types.SimpleNamespace(bfs=types.SimpleNamespace(payload=bytes(1024), header=bytes(32)), bds=None)
+        # A dummy OS whose Effect switch table is the identity, so the code is the position minus 8.
+        os_ = bytearray(0x70000)
+        at = machine.ROTARY_TABLE - machine.OS_BASE
+        os_[at:at + 16] = bytes(range(16))
+        fw = types.SimpleNamespace(bfs=types.SimpleNamespace(payload=bytes(1024), header=bytes(32)), bds=None,
+                                   bss=types.SimpleNamespace(payload=bytes(os_)))
         self.m = machine.Machine(fw, internal=ssfdc.Image(0xE6))
         self.m.chip.write(0xA4000104, 0x5555, 2)      # PCCR: all outputs
         self.m.chip.write(0xA4000106, 0x0055, 2)      # PDCR: PD3-PD0 outputs
@@ -252,6 +261,25 @@ class Leds(unittest.TestCase):
         self.m.chip.write(0xA4000090, 0x20, 1)        # ADST
         self.assertEqual(self.m.chip.read(0xA4000080, 2), (7 >> 2) << 8 | (7 << 6) & 0xC0,
                          "a word read of ADDRAH: H above, as the OS reads it (0x0C0814D8)")
+
+    def test_the_ribbon_rests_released_and_the_others_at_mid_scale(self):
+        self.m.chip.write(0xA4000106, 0x4455, 2)      # PD7, PD5, PD3-PD0 outputs
+        self.m.chip.write(0xA4000126, 0x80, 1)        # group 1: (1,2) is the ribbon
+        self.assertEqual(self.m.chip.analog, [machine.KNOB_MID, machine.KNOB_MID, 0x3FF, machine.KNOB_MID])
+        self.assertEqual(len(machine.KNOBS), 14, "12 knobs, the slider and the ribbon; (3,2) and (3,3) unused")
+
+    def test_the_effect_switch_closes_its_code_on_row_14_and_the_dial_drives_ph5_ph6(self):
+        self.m.effect = 8 + 0b0110                    # code 0b0110 with the identity table: columns 0 and 5 closed
+        self.assertEqual(self.m._effect_points(), {(14, 0), (14, 5)})
+        self.m.effect = None
+        self.assertEqual(self.m._effect_points(), set())
+        self.assertEqual(self.m.drive("H"), 0xEF, "at rest PH5 and PH6 high, PH4 low")
+        self.m.dial = 1
+        self.assertEqual(self.m.drive("H") & 0x70, 0x20)
+        self.assertEqual([s for _, s in machine.dial_states(0, 1)], [1, 0, 2, 3])
+        self.assertEqual([s for _, s in machine.dial_states(0, -2)], [2, 0, 1, 3] * 2)
+        times = [t for t, _ in machine.dial_states(1.0, 2)]
+        self.assertAlmostEqual(times[4] - times[3], machine.DIAL_HOLD + machine.DIAL_GAP)
 
     def test_an_led_is_lit_when_its_row_drives_it_long_enough(self):
         self.m.leds()

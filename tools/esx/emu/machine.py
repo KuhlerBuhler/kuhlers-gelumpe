@@ -6,17 +6,22 @@
                                         (All Init: WRITE + SOLO at power on, then confirm; the image is kept)
     python fat12.py new card.nand ESX0102N.BSS && python machine.py --card card.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
                                         (ND VerUp: the OS from the card into the internal NAND)
+    python machine.py --seconds 2 --midi 1.5=C005  (program change 6 on MIDI channel 1: pattern A.06)
 
 What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
 
     flash        512 KiB at 0x00000000 (0xA0000000): the bootloader as its update writes it, 0x7BFE0 bytes of
-                 content, the file header at 0x7BFE0 (0x0C008318), then 16 KiB not from the file (erased)
+                 content, the file header at 0x7BFE0 (0x0C008318), then flash sector 10 (16 KiB at 0x7C000),
+                 the tube calibration block ("TUBECALIBDATA"); erased here, which the firmware reads as none
     SDRAM        32 MiB at 0x0C000000
     NAND         data port 0xB4000000; port E: CE# of the internal NAND on PE1, of the card on PE3,
                  CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card), PF0 low = a card in the slot
     display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
     LEDs         13 rows of 8, multiplexed: row r selected by PD3-PD0 = r + 3, its LEDs on PC7-PC0 (0x0C0B3C3A)
-    knobs        4 groups of 4 on AN0-AN3, the group selected by PD7 (bit 0) and PD5 (bit 1) (0x0C081442)
+    knobs        4 groups of 4 on AN0-AN3, the group selected by PD7 (bit 0) and PD5 (bit 1) (0x0C081442): 12 knobs,
+                 the slider and the ribbon (KNOBS); (3,2) and (3,3) are unused on the ESX-1
+    Effect       a 16-position rotary switch on key scan row 14, its code on columns 0, 1, 4 and 5
+    dial         the rotary encoder on PH5 (bit 0) and PH6 (bit 1), at rest both high
     MIDI         SCIF channel 2; the transmitter sends at once, so TXI2 runs while TIE is set
     DMA          4 channels; each frame the OS reads 402 words from the DSP port and sends it 1000 (0x0C088478)
     keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
@@ -28,7 +33,10 @@ Modellannahmen: the clocks (bus 45.1584 MHz, CPU twice that, peripheral clock a 
 and an assumed 11.2896 MHz crystal times four), one instruction per CPU clock, a NAND that is never busy,
 and a DSP mailbox: it takes every word, reads 0 as data and 0x0040 as status (bit 6 "done", bit 2 clear
 "no error": the loader 0x0C08819A waits for the one and stops for good on the other), and once PH3 is
-switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is not known).
+switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is not known). A new internal
+NAND gets the OS's own defaults in its global block (GLOBAL_SECTOR); a device from the factory has Korg's
+own data there, which none of the three files holds. A knob nobody set stands at mid-scale, the ribbon at
+released.
 """
 import argparse
 import os
@@ -64,10 +72,34 @@ LED_ROWS = 13
 LED_FIRST_CODE = 3                          # PD3-PD0 of LED row 0 (table 0x0C00A008: 3 to 15)
 LED_DUTY = 0.25                             # lit: on for at least this part of its row's share of the time
 KNOB_MID = 0x200                            # a knob nobody set: mid-scale of the 10-bit converter (Modellannahme)
+# The ribbon at (1,2): the OS takes more than 52 of 63 as released (0x0C0813CC); at mid-scale it would be
+# touched and the arpeggiator would play on (Modellannahme: released reads full scale).
+KNOB_REST = {(1, 2): 0x3FF}
+# (group, channel) -> control, from the factory test's name table (0xA0025A90) and the OS's ids (0x0C0D0730).
+KNOBS = {(0, 0): "EG Time", (0, 1): "Depth", (0, 2): "Slider", (0, 3): "Cutoff", (1, 0): "Pitch/Glide",
+         (1, 1): "Speed", (1, 2): "Ribbon", (1, 3): "EG Int", (2, 0): "Pan", (2, 1): "FX Edit 1",
+         (2, 2): "Start Point", (2, 3): "Resonance", (3, 0): "Level", (3, 1): "FX Edit 2"}
+# The global block: MIDI channels, controller numbers, clock, filters, from logical sector 0x17E0, which the OS
+# loads unchecked at every start (0x0C0B91D4). The OS has defaults for its bytes 0x20-0xDF but never copies
+# them (0x0C0B1354 has no caller); they are read from the user's own OS file, never kept.
+GLOBAL_SECTOR = 0x17E0
+GLOBAL_DEFAULTS, GLOBAL_DEFAULTS_SIZE = 0x0C0DADAC, 0xC0
+OS_BASE = 0x0C080000
+# The Effect switch: the OS reads a 4-bit code on columns 0, 1, 4 and 5 of scan row 14 and turns it into a
+# position with the table at 0x0C0E046A (0x0C0CA70C); 0x0C09EAB2 adds 8 (mod 16): the FX type. Row 15 has a
+# second switch that the ESX-1 OS does not read.
+ROTARY_TABLE = 0x0C0E046A
+ROTARY_COLUMNS = (0, 1, 4, 5)
+EFFECT_ROW = 14
+# The dial: PH5 and PH6 run through 1, 0, 2 back to 3 for a step up, 2, 0, 1 for a step down; the input task
+# reads them at 0x0C0BCD34.
+DIAL_UP, DIAL_DOWN = (1, 0, 2, 3), (2, 0, 1, 3)
+DIAL_HOLD, DIAL_GAP = 0.004, 0.06            # seconds per state and between steps (Modellannahme)
 
 
 class Machine:
-    def __init__(self, fw, internal=None, card=None, keys=(), cpu_hz=CPU_HZ, cpu_per_pclk=CPU_HZ // PCLK_HZ, straps=STRAPS):
+    def __init__(self, fw, internal=None, card=None, keys=(), cpu_hz=CPU_HZ, cpu_per_pclk=CPU_HZ // PCLK_HZ, straps=STRAPS,
+                 global_defaults=True):
         self.fw = fw
         self.cpu_hz = cpu_hz
         self.idle = 0                                 # CPU cycles skipped while the CPU slept
@@ -81,11 +113,14 @@ class Machine:
         # were not 00 before (Modellannahme for the other pins).
         self.chip.ports.cr[self.chip.ports.NAMES.index("H")] = 0xAAAA
         self.lcd = lcd_mod.Lcd()
-        self.internal = nand_mod.Nand(internal or self.internal_image(fw))
+        self.internal = nand_mod.Nand(internal or self.internal_image(fw, global_defaults=global_defaults))
         self.card = nand_mod.Nand(card) if card is not None else None
         self.keys = set(keys)                         # (scan row, column 0-5)
         self.straps = set(straps)                     # matrix points closed on the board
-        self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_MID if not set
+        self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_REST or KNOB_MID if not set
+        self.effect = None                            # FX type 0-15 the Effect switch stands at; None: no code closed
+        self.dial = 3                                 # PH6, PH5 of the dial; 3 at rest
+        self._rotary = list(fw.bss.payload[ROTARY_TABLE - OS_BASE:ROTARY_TABLE - OS_BASE + 16])
         self.dsp_words = 0
         self.dsp_log = []
         self.dsp_frames = 0
@@ -110,13 +145,32 @@ class Machine:
         return image + b"\xff" * (FLASH_SIZE - len(image))
 
     @staticmethod
-    def internal_image(fw, device=0x76):
-        """An internal NAND with the OS from logical sector 0 and the DSP program from 0x1000. The size
-        (64 MiB) is a Modellannahme; what lies beyond the DSP program is not known yet."""
+    def global_sector(fw):
+        """The global block's first sector as the emulator fills it: the 32-byte header unknown (0xFF, so the
+        bootloader's "USERVer." says Error), then the OS's own defaults for bytes 0x20-0xDF, then zeros."""
+        start = GLOBAL_DEFAULTS - OS_BASE
+        defaults = fw.bss.payload[start:start + GLOBAL_DEFAULTS_SIZE]
+        return b"\xff" * 32 + defaults + bytes(ssfdc.PAGE - 32 - len(defaults))
+
+    @staticmethod
+    def seed_globals(image, fw):
+        """Writes the global sector into an image whose global block is empty; returns whether it did."""
+        if image.read(GLOBAL_SECTOR) != b"\xff" * ssfdc.PAGE:
+            return False
+        image.write(GLOBAL_SECTOR, Machine.global_sector(fw))
+        return True
+
+    @staticmethod
+    def internal_image(fw, device=0x76, global_defaults=True):
+        """An internal NAND with the OS from logical sector 0, the DSP program from 0x1000 and, with
+        global_defaults, the global sector at 0x17E0. The size (64 MiB) is a Modellannahme. A factory device
+        has Korg's user data from 0x17E0 on (written by "USRVerUp" from a *.BUS file, 0x1420 sectors)."""
         image = ssfdc.Image(device).format()
         image.write(fw.OS_SECTOR, fw.os_sectors())
         if fw.bds is not None:
             image.write(fw.DSP_SECTOR, fw.dsp_sectors())
+        if global_defaults:
+            image.write(GLOBAL_SECTOR, Machine.global_sector(fw))
         return image
 
     # ---- pins ---------------------------------------------------------------------------------
@@ -126,12 +180,12 @@ class Machine:
             code = (self.chip.ports.dr[self.chip.ports.NAMES.index("J")] >> 4) & 0x0F
             row = CODE_ROW[code]
             pressed = 0
-            for r, column in self.keys | self.straps:
+            for r, column in self.keys | self.straps | self._effect_points():
                 if r == row:
                     pressed |= COLUMN_MASK[column]
             return ~pressed & 0xFF                     # PG6 high, PG5 high
         if port == "H":
-            return 0xEF                               # PH4 low: an ESX-1
+            return (0xEF & ~0x60) | (self.dial & 3) << 5   # PH4 low: an ESX-1; PH5, PH6: the dial
         if port == "D":
             return 0xBF                               # PD6 low: the DSP host port is ready
         if port == "SC":
@@ -139,6 +193,13 @@ class Machine:
         if port == "F":
             return 0xFE if self.card else 0xFF        # PF0 low: a card in the slot (0x0C00608C); R/B# high
         return 0xFF
+
+    def _effect_points(self):
+        """The matrix points the Effect switch closes for its FX type: columns whose code bit is 0."""
+        if self.effect is None:
+            return set()
+        code = self._rotary.index((self.effect - 8) % 16)
+        return {(EFFECT_ROW, column) for bit, column in enumerate(ROTARY_COLUMNS) if not code >> bit & 1}
 
     def retime(self):
         """Ends the running slice after this instruction: a write moved the next event (a timer, IRQ3)."""
@@ -174,7 +235,8 @@ class Machine:
         pd = ports.level(ports.NAMES.index("D"))
         group = (pd >> 7 & 1) | (pd >> 5 & 1) << 1
         for channel in range(4):
-            self.chip.analog[channel] = self.knobs.get((group, channel), KNOB_MID) & 0x3FF
+            knob = (group, channel)
+            self.chip.analog[channel] = self.knobs.get(knob, KNOB_REST.get(knob, KNOB_MID)) & 0x3FF
 
     def _led_account(self):
         """Credits the time since the last change of port C or D to the LEDs that were driven, then takes the
@@ -376,13 +438,41 @@ def parse_midi(spec):
     return float(when), bytes.fromhex(data)
 
 
-def run_keys(m, seconds, schedule, knobs=(), midi=()):
+def parse_dial(spec):
+    """'T=+2' -> (T, 2): from T seconds on the dial turns that many steps (negative: down)."""
+    when, _, steps = spec.partition("=")
+    return float(when), int(steps)
+
+
+def parse_effect(spec):
+    """'T=N' -> (T, N): from T seconds on the Effect switch stands at FX type N (0-15)."""
+    when, _, value = spec.partition("=")
+    if not 0 <= int(value) < 16:
+        raise ValueError(f"no FX type {value}")
+    return float(when), int(value)
+
+
+def dial_states(when, steps):
+    """The dial's pin states for `steps` steps from `when` on: [(T, state)]."""
+    out, t = [], when
+    for _ in range(abs(steps)):
+        for state in DIAL_UP if steps > 0 else DIAL_DOWN:
+            out.append((t, state))
+            t += DIAL_HOLD
+        t += DIAL_GAP
+    return out
+
+
+def run_keys(m, seconds, schedule, knobs=(), midi=(), dial=(), effect=()):
     """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)], the
-    knobs at the times of `knobs` [(T, (group, channel), value)] and feeds MIDI in at the times of `midi`
-    [(T, bytes)]."""
+    knobs at the times of `knobs` [(T, (group, channel), value)], feeds MIDI in at the times of `midi`
+    [(T, bytes)], turns the dial at the times of `dial` [(T, steps)] and sets the Effect switch at the times
+    of `effect` [(T, FX type)]."""
     end = m.time() + seconds
     events = [(when, 0, keys) for when, keys in schedule] + [(when, 1, (knob, value)) for when, knob, value in knobs]
     events += [(when, 2, data) for when, data in midi]
+    events += [(t, 3, state) for when, steps in dial for t, state in dial_states(when, steps)]
+    events += [(when, 4, value) for when, value in effect]
     for when, kind, what in sorted(events, key=lambda e: (e[0], e[1])):
         if when > m.time():
             stop = m.run(min(when, end) - m.time())
@@ -392,8 +482,12 @@ def run_keys(m, seconds, schedule, knobs=(), midi=()):
             m.keys = set(what)
         elif kind == 1:
             m.knobs[what[0]] = what[1]
-        else:
+        elif kind == 2:
             m.chip.receive(what)
+        elif kind == 3:
+            m.dial = what
+        else:
+            m.effect = what
     return m.run(max(0.0, end - m.time()))
 
 
@@ -411,14 +505,27 @@ def main(argv=None):
                     help="from T seconds on this knob (group 0-3, channel 0-3) stands at VALUE (0-1023). Repeatable")
     ap.add_argument("--midi", action="append", default=[], metavar="T=HEX",
                     help="at T seconds these bytes arrive on MIDI in, e.g. 2.5=FA. Repeatable")
+    ap.add_argument("--dial", action="append", default=[], metavar="T=STEPS",
+                    help="at T seconds turn the dial STEPS steps, e.g. 3=+1 or 3=-2. Repeatable")
+    ap.add_argument("--effect", action="append", default=[], metavar="T=N",
+                    help="from T seconds on the Effect switch stands at FX type N (0-15). Repeatable")
+    ap.add_argument("--blank-globals", action="store_true",
+                    help="a new internal NAND without the global block (as a device whose user data is erased)")
+    ap.add_argument("--seed-globals", action="store_true",
+                    help="write the OS's global defaults into a --nand image whose global block is empty")
     args = ap.parse_args(argv)
     schedule = [parse_keys(s) for s in args.keys]
     knobs = [parse_knob(s) for s in args.knob]
     midi = [parse_midi(s) for s in args.midi]
+    dial = [parse_dial(s) for s in args.dial]
+    effect = [parse_effect(s) for s in args.effect]
+    fw = firmware.Firmware.find(args.fw_dir)
     internal = load_image(args.nand) if args.nand and os.path.exists(args.nand) else None
+    if internal is not None and args.seed_globals and Machine.seed_globals(internal, fw):
+        print("global block was empty: the OS's defaults written to sector 0x17E0")
     card = load_image(args.card) if args.card else None
-    m = Machine(firmware.Firmware.find(args.fw_dir), internal=internal, card=card)
-    stop = run_keys(m, args.seconds, schedule, knobs, midi)
+    m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)
+    stop = run_keys(m, args.seconds, schedule, knobs, midi, dial, effect)
     if args.nand:
         save_image(args.nand, m.internal.image)
     if args.card:
