@@ -11,6 +11,9 @@ export const HEADER = 4096;
 export const FIRST_USER = 500;                  // zero-based slots 500 to 998 are shown as 501 to 999
 export const LAST_USER = 998;
 export const ESLI = 1172;
+/** TUNE in the esli record: int8, one unit per semitone (hardtekkhub reference-data.js, sampleTune 0x04D; the emulator case in
+ * tools/emu/user_samples_cases.py stores tune 12 at byte 77). -12 is 0xF4. */
+export const ESLI_TUNE = 0x4d;
 export const NAME_MAX = 15;
 const MAGIC = "e2s sample all\x1a\0";
 const WAV_FORMATS = new Set([16, 24]);
@@ -160,7 +163,7 @@ export const cleanSampleName = text => text.replace(/[^\x20-\x7e]/g, "").trim().
  * brings is kept and only gets the slot and the name; without one the record is the one tools/emu/sampleset.py builds.
  * The loader of the firmware takes PCM with 1 or 2 channels at 16 or 24 bit (docs/messungen/2026-10-15-sample-fehler.md).
  */
-export function entryFromWav(wav, slot, name, { blue = false } = {}) {
+export function entryFromWav(wav, slot, name, { blue = false, tune } = {}) {
   const c = wavChunks(wav);
   if (!c.fmt || c.fmt.size < 16 || !c.data) throw new SampleFileError("samplefile.chunks");
   const d = describe(wav, 0, wav.length);
@@ -195,6 +198,7 @@ export function entryFromWav(wav, slot, name, { blue = false } = {}) {
     if (d.channels === 2) record[65] = 1;
   }
   if (blue) record[65] = 0;
+  if (tune !== undefined) record[ESLI_TUNE] = tune & 255;
   put16(record, 0, slot);
   put16(record, 78, slot);
   record.fill(0, 2, 18);
