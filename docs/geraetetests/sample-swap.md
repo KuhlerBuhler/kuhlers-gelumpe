@@ -35,7 +35,7 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
    erscheinen der Reihe nach, ein gewähltes Sample klingt nach kurzer Zeit. Kein Sample bleibt stumm.
 8. **Menü bei PLAY.** Pattern 1 spielen, ein Menü öffnen (z. B. GLOBAL), wieder raus, Pattern 2 bestätigen.
    **Erwartet:** der Wechsel kommt. Er darf hier langsamer sein als in Schritt 4.
-9. **Import.** Bei STOP ein kurzes WAV mit IMPORT SAMPLE auf einen freien Platz ab 501 holen, WRITE, bestätigen, EXIT.
+9. **Import.** Bei STOP ein kurzes WAV mit IMPORT SAMPLE holen: MENU, einen freien Platz ab 501 wählen, MENU.
    Neu starten. **Erwartet:** das Sample ist nach dem Neustart da und klingt.
 10. **Löschen.** Ein eigenes Sample in SAMPLE EDIT löschen, das kein Pattern benutzt. Neu starten. **Erwartet:** es ist
     weg, alle anderen Samples klingen wie vorher.
