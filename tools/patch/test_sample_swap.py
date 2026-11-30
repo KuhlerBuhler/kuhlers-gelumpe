@@ -1406,7 +1406,7 @@ class Ready(unittest.TestCase):
         self.assertEqual(s.call("needs", 601), 0, "a failed job is not scheduled again")
         self.assertEqual(s.call("ready", 5), 1, "a failed sample and one the file lacks leave their parts empty")
         s.uc.mem_write(p.HDR, word(0))
-        self.assertEqual(s.call("ready", 5), 0, "without a header nothing counts as missing")
+        self.assertEqual(s.call("ready", 5), 1, "without a sample library nothing can be loaded")
         s.valid_header()
         s.set_state("MODE", 2)
         s.uc.mem_write(p.STATE + p.FAILED, bytes(128))
@@ -1458,6 +1458,7 @@ class Ready(unittest.TestCase):
 
     def test_the_sequence_end_plays_the_running_pattern_again(self):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=False)
         s.parts(5, [601])
         player = 0xC1000000

@@ -800,8 +800,7 @@ rd_part:
     ldr r0, [r0]
     ldr r1, =HDR_MAGIC
     cmp r0, r1
-    movne r0, #0
-    popne {r4-r6, pc}
+    bne rd_next
     mov r0, r6
     bl loadable
     cmp r0, #0
