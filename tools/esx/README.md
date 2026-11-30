@@ -6,11 +6,11 @@ neuer und für den Kern einen C-Compiler, sonst nur die Standardbibliothek. Kein
 Hardwareverbindung.
 
 ```sh
-cd tools/esx/emu && python -m unittest test_sh3 test_models
-ESX_FW_DIR=/pfad python tools/esx/emu/machine.py --seconds 3   # die eigene Firmware starten
-ESX_FW_DIR=/pfad python tools/esx/emu/startmodes.py            # jeden Startweg, Bericht als JSON
-python tools/esx/emu/fat12.py new karte.nand DATEI...           # ein Karten-Abbild
-cd tools/esx/patch && python -m unittest test_sh
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3 test_ssfdc test_nand test_lcd test_fat12 test_sh7709s test_startmodes test_panel
+ESX_FW_DIR=/pfad tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3   # die eigene Firmware starten
+ESX_FW_DIR=/pfad tools/emu/.venv/bin/python tools/esx/emu/startmodes.py            # jeden Startweg, Bericht als JSON
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py new karte.nand DATEI...           # ein Karten-Abbild
+cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh
 ```
 
 Aufbau, Kern, Assembler, Maschine, Tests und Grenzen stehen in [docs/esx-emulator.md](../../docs/esx-emulator.md).

@@ -8,6 +8,7 @@ behaves like memory, and the first access to each is noted in `unknown` with the
 
 Addresses are as the CPU sees them: P4 (0xFFFFxxxx) and area 1 through P2 (0xA4000000).
 """
+
 import collections
 
 # ---- interrupt sources: name -> (INTEVT2 code, priority register, bit of its 4-bit field) -------------

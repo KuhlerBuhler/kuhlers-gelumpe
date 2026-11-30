@@ -7,12 +7,13 @@ HOLD_S seconds, lets go and runs on. Per way the report says which start mode th
 0xA000218C), what the display showed, how the run stopped and how often the NAND was written. It holds no
 firmware bytes, only the versions of the files.
 
-    python startmodes.py --fw-dir /path/to/firmware [--seconds 3] [--nand own.nand] [--card card.nand]
-                         [--only "normal,All Init"] [--jobs 4]
+    tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /path/to/firmware [--seconds 3] [--nand own.nand]
+                                                           [--card card.nand] [--only "normal,All Init"] [--jobs 4]
 
 The NAND is the one machine.py makes from the firmware, or a copy of --nand; --card puts a copy of a card
 image in the slot (fat12.py makes one). Both files are only read, every way starts from its own copies. Exit code 0 when every way chose its start mode and none faulted.
 """
+
 import argparse
 import json
 import os
@@ -113,7 +114,7 @@ def _task(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Start the ESX-1 firmware on every start way and report each one.")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fw-dir", help="folder with the .BFS, .BSS and .BDS files (default $ESX_FW_DIR)")
     ap.add_argument("--seconds", type=float, default=3.0, help="device time per way")
     ap.add_argument("--nand", help="raw image of the internal NAND to start from (read only)")

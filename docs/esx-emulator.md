@@ -8,7 +8,7 @@ für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 0,27 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
 A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,24 s); nach "All Init"
 startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s. Das NAND lässt sich als Datei behalten. Eine
-SmartMedia-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
+[SmartMedia](glossary.md#smartmedia)-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
 DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Im Hauptbild arbeitet das Bedienfeld:
 Tasten, Regler, Ribbon, Effect-Schalter und Drehgeber; die LEDs lassen sich an den Pins ablesen. MIDI geht in
 beide Richtungen: Regler senden ihre Controller, Program Change wählt das Pattern, Start und Clock von außen
@@ -29,7 +29,8 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 
 Die Firmware-Dateien (`*.BFS`, `*.BSS`, `*.BDS`) liegen nie im Repository: `.gitignore` hält sie heraus,
-und der Korg-Daten-Wächter (`tools/korg-guard.mjs`) lehnt sie an Name und Dateikopf ab.
+und der Korg-Daten-Wächter (`tools/korg-guard.mjs`) lehnt sie an Name und Dateikopf ab, Ausschnitte daraus an
+gekürzten SHA-256-Werten einzelner 64-Byte-Fenster (`data/korg-fingerprints.bin`).
 
 ## Der SH-3-Kern
 
@@ -95,7 +96,7 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | Flash | 512 KiB ab `0x00000000` (`0xA0000000`), die eigene `.BFS` so, wie das Update des Bootloaders sie schreibt: `0x7BFE0` Byte Inhalt, bei `0x7BFE0` der Dateikopf, dahinter Flash-Sektor 10 (16 KiB) für den Röhrenabgleich, hier gelöscht |
 | SDRAM | 32 MiB ab `0x0C000000` |
 | Chip | `sh7709s.py`: Ports mit Richtung je Pin, Interrupt-Controller mit Prioritäten und INTEVT2, drei Zeitgeber, SCIF, A/D-Wandler, Watchdog; alle übrigen Register wie Speicher, der erste Zugriff wird mit PC notiert |
-| Display | `lcd.py`: HD44780 an SC0-SC3, SC5, SC6 und PE2, mit Busy-Flag, CGRAM und den zwei Zeilen der ESX-1 (8 und 6 Zeichen) |
+| Display | `lcd.py`: [HD44780](glossary.md#hd44780) an SC0-SC3, SC5, SC6 und PE2, mit Busy-Flag, CGRAM und den zwei Zeilen der ESX-1 (8 und 6 Zeichen) |
 | Tasten | Matrix auf PJ7-PJ4 und Port G, gedrückt liest 0; der feste Kontakt in Zeile 6, Spalte 0 ist geschlossen |
 | Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
 | internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert), der [Globalblock](#der-globalblock) ab Sektor `0x17E0` mit den Vorgaben des OS. Die übrigen Blöcke schreibt das OS selbst |
@@ -131,7 +132,7 @@ Rahmen-Interrupt gibt er alle 64 Abtastwerte bei 44,1 kHz, der echte Abstand ist
 internen NAND ist geschätzt.
 
 ```sh
-python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3
 ```
 
 Der Lauf druckt jede Änderung des Displays mit Gerätezeit (eigene Zeichen als `{n}`), dazu Register und
@@ -147,8 +148,8 @@ Namen ab.
 `T=` lässt alle los; die Option lässt sich wiederholen. "All Init" und danach ein gewöhnlicher Start:
 
 ```sh
-python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 5.2 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
-python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 5.2 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
 ```
 
 WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wählen "All Init", die Taste in Zeile
@@ -174,9 +175,9 @@ DSP-Programm. Der 32-Byte-Kopf bleibt `0xFF`. Das ist eine
 Program Change auf MIDI-Kanal 1, Part 11 auf Kanal 2, die übrigen Parts auf Kanal 10; Clock steht auf Int.
 
 ```sh
-python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005          # Program Change C0 05 auf Kanal 1: Pattern A.06
-python tools/esx/emu/machine.py --seconds 3 --blank-globals          # ohne Globalblock, wie ein gelöschtes Gerät
-python tools/esx/emu/machine.py --nand ~/alt.nand --seed-globals     # Vorgaben in ein Abbild ohne Globalblock
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005          # Program Change C0 05 auf Kanal 1: Pattern A.06
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3 --blank-globals          # ohne Globalblock, wie ein gelöschtes Gerät
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/alt.nand --seed-globals     # Vorgaben in ein Abbild ohne Globalblock
 ```
 
 `--blank-globals` gilt nur für ein neues NAND, `--seed-globals` nur für ein vorhandenes Abbild. Ohne Globalblock
@@ -190,9 +191,9 @@ dasselbe (hergeleitet).
 eines aus eigenen Dateien (16, 32 oder 64 MiB) und listet, was darauf liegt:
 
 ```sh
-python tools/esx/emu/fat12.py new ~/karte.nand --size 32 /pfad/zur/firmware/ESX0102N.BSS
-python tools/esx/emu/fat12.py list ~/karte.nand
-python tools/esx/emu/machine.py --card ~/karte.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py new ~/karte.nand --size 32 /pfad/zur/firmware/ESX0102N.BSS
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py list ~/karte.nand
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --card ~/karte.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
 ```
 
 Der letzte Lauf ist "ND VerUp" (PATTERN + StepEdit): Der Bootloader lädt das OS von der Karte ins interne NAND
@@ -212,8 +213,8 @@ der Zahl der NAND-Schreibzugriffe. Er enthält keine Firmwarebytes, nur die Vers
 wenn jeder Weg seinen Modus gewählt hat und keiner abgestürzt ist.
 
 ```sh
-python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
-python tools/esx/emu/startmodes.py --nand ~/esx.nand --only "normal,USERVer.,PCM Ver."
+tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
+tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --nand ~/esx.nand --only "normal,USERVer.,PCM Ver."
 ```
 
 `--nand` und `--card` lesen eigene Abbilder und schreiben sie nicht zurück. Die Tasten der Wege und was das Display
@@ -223,29 +224,39 @@ im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-
 
 ```sh
 npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
-cd tools/esx/emu && python -m unittest test_sh3   # der Kern
-cd tools/esx/emu && python -m unittest test_models   # Format, NAND, Display, Chip
-ESX_FW_DIR=/pfad python -m unittest test_esx_firmware   # mit der eigenen Firmware
-cd tools/esx/patch && python -m unittest test_sh  # der Assembler
+ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs   # dazu die eigene Firmware
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_sh7709s test_startmodes test_panel   # die Modelle
+ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware   # mit der eigenen Firmware
+cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
 ```
 
+Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
+`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_sh7709s` (Peripherie des Chips) und
+`test_startmodes` (der Bericht der Startwege). Die Platine aus `machine.py` wird nach Thema geprüft: `test_panel`
+ist das Bedienfeld, also die Zeitpläne der Optionen und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und
+LEDs an den Pins. Keiner davon braucht Firmware.
+
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
-`ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
+`ESX_EMU_REQUIRED=1` ist das ein Fehler. `npm test` überspringt ihn auch mit gesetztem `ESX_FW_DIR`; er läuft in
+`npm run test:emu` und `test:local`, wenn `ESX_FW_DIR` gesetzt ist, und `npm run test:all` macht ihn mit
+`ESX_FW_DIR` zur Pflicht. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
 Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
 gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den
 Globalblock mit Controllern, Program Change, Menü, Drehgeber, Effect-Schalter und Ribbon und die
 MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
-schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
-vier Minuten.
+schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Jeder Fall
+läuft in einem eigenen Prozess, nebeneinander: zusammen rund vier Minuten Rechenzeit, der längste ("All Init") gut
+eine Minute.
 
-Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
+Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
 und den Weg zum Rückruf. Ein Test vergleicht über alle 65536 Opcodes, welche Befehle der Kern ausführt und welche
 der Assembler erzeugen kann; die beiden Dekoder sind getrennt geschrieben. Ist Capstone installiert, gleicht ein
 weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
 
-Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner. In der CI (`CI=true`) ist ein
-fehlender Compiler ein Fehler.
+Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner. In der CI (`CI=true`) und mit
+`ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.
 
 <a id="grenzen"></a>
 

@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The ESX-1 board around the SH-3 core: Korg's own bootloader starts from reset and loads the OS.
 
-    python machine.py --fw-dir /path/to/firmware --seconds 3
-    python machine.py --nand ~/esx.nand --seconds 6 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --seconds 3
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 6 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
                                         (All Init: WRITE + SOLO at power on, then confirm; the image is kept)
-    python fat12.py new card.nand ESX0102N.BSS && python machine.py --card card.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
+    tools/emu/.venv/bin/python tools/esx/emu/fat12.py new card.nand /path/to/firmware/ESX0102N.BSS
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --card card.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
                                         (ND VerUp: the OS from the card into the internal NAND)
-    python machine.py --seconds 3 --midi 2.6=C005  (program change C0 05 on MIDI channel 1: pattern A.06)
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005
+                                        (program change C0 05 on MIDI channel 1: pattern A.06)
 
 What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
 
@@ -41,6 +43,7 @@ NAND gets the OS's own defaults in its global block (GLOBAL_SECTOR); a device fr
 own data there (derived), which none of the three files holds. A knob nobody set stands at mid-scale, the
 ribbon at released, the Effect switch at FX type 0.
 """
+
 import argparse
 import os
 import sys
@@ -494,7 +497,7 @@ def run_keys(m, seconds, schedule, knobs=(), midi=(), dial=(), effect=()):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Start Korg's ESX-1 firmware in the emulator.")
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--fw-dir", help="folder with the .BFS, .BSS and .BDS files (default $ESX_FW_DIR)")
     ap.add_argument("--seconds", type=float, default=3.0, help="device time to run")
     ap.add_argument("--nand", help="raw image of the internal NAND: read if the file exists, else made from the "

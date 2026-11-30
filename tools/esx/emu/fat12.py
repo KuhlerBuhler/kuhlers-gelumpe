@@ -2,14 +2,15 @@
 """FAT12 on a SmartMedia card, the way the ESX-1 reads its card: a partition table in logical sector 0, one
 FAT12 partition behind it, files in the root folder (8.3 names, no subfolders).
 
-    python fat12.py new card.nand [--size 32] FILE...      a card image with these files
-    python fat12.py list card.nand                         the files on it
+    tools/emu/.venv/bin/python tools/esx/emu/fat12.py new card.nand [--size 32] FILE...      a card image with these files
+    tools/emu/.venv/bin/python tools/esx/emu/fat12.py list card.nand                         the files on it
 
 The layout follows the SmartMedia scheme: the data area starts on a block (32 sectors), with 32 sectors a
 cluster and 256 root entries. The bootloader mounts such a card and loads files from it (in the emulator,
 docs/esx-emulator.md); whether Korg's own card format writes the same layout is open. A card image holds
 whatever was put on it, Korg's files too: keep it out of the repo (*.nand is ignored, the guard refuses it).
 """
+
 import argparse
 import os
 import struct

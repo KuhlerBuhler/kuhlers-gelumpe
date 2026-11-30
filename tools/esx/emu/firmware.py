@@ -9,6 +9,7 @@ for the ESX-1), the type ("BFS ", "BSS ", "BDS" and a zero byte) and the version
     fw.bfs.payload                        # bootloader, at 0xA0000000
     fw.os_sectors()                       # the OS as the internal NAND holds it
 """
+
 import os
 import struct
 from dataclasses import dataclass

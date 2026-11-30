@@ -50,6 +50,8 @@ Was er nicht ist:
   der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
   am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
   Firmware am Netzteil nicht ausgeht.
+- **Keine ESX-1.** Die [ESX-1](glossary.md#esx-1) hat einen eigenen Emulator mit eigenem Kern:
+  [ESX-1-Emulator](esx-emulator.md).
 - Keine eingebauten Firmwaredaten und keine Hardwareverbindung. Der Emulator
   braucht keine Node-Laufzeit, nur Python. Was einige Fälle aus dem
   JavaScript des Repositorys brauchen (übersetzte Plugins, Feldlisten,

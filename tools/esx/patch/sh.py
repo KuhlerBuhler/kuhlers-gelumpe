@@ -15,6 +15,7 @@ numbers and symbols; `.` is the address of the line.
 
     code = assemble(text, origin=0x0C0B0000)   # -> Assembled(sections, symbols)
 """
+
 import re
 import struct
 from dataclasses import dataclass

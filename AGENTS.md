@@ -21,6 +21,7 @@ Where the code lives:
 | Device knowledge | `data/map/` (fields), `data/findings.mjs` (behaviour), `data/patches/*.json` (built patches) |
 | Firmware patches (ARM assembler and Python builders) | `tools/patch/` (`script_*.s` is the runtime: menu, VM, plugin API) |
 | Emulator and its cases | `tools/emu/`, cases in `tools/emu/*_cases.py` |
+| ESX-1 emulator (SH-3 core, board) and its assembler | `tools/esx/emu/`, assembler in `tools/esx/patch/` |
 | CI helpers | `tools/ci/`, `.github/workflows/` |
 | Desktop app (Tauri) | `src-tauri/` |
 | Release notes | `release-notes/X.Y.Z.md`, built into `data/release-notes.mjs` |
@@ -50,6 +51,7 @@ npm run test:e2e     # the page in Chrome against the simulated device
 npm run test:all     # unit and browser tests side by side
 npm run test:emu     # emulator tests, need E2_VSB (E2_STOCK_VSB, E2_BLUE_VSB for the other builds)
 E2_VSB=/path/SYSTEM.VSB E2_PATTERNS=/path/backup.e2sallpat npm run test:local   # own files
+ESX_FW_DIR=/path/folder ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs   # ESX-1 emulator with its own .BFS, .BSS, .BDS
 node --test test/docs.test.mjs   # after a change to README*, AGENTS.md or docs/
 ```
 

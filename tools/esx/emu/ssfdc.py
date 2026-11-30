@@ -13,6 +13,7 @@ is stored: line parity bits 7-0 first, then 15-8, then the column parity. Korg's
 (0x0C0010EC) computes the two line parity bytes the other way round, and its check (0x0C000EE4) compares
 them crosswise; test_esx_firmware.py runs that routine against `ecc`.
 """
+
 PAGE = 512
 SPARE = 16
 RAW = PAGE + SPARE

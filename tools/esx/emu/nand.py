@@ -8,6 +8,7 @@ R/B# never shows busy.
 Commands: FF reset, 90 read ID, 00 / 01 / 50 read from area A (bytes 0-255), B (256-511) or C (spare),
 80 ... 10 program, 60 ... D0 erase a block, 70 status. A read runs on into the next page, as on the part.
 """
+
 import ssfdc
 
 STATUS_READY = 0x40

@@ -216,6 +216,12 @@ Hook: a place where a patch redirects the firmware (a function start, a call sit
 
 See: [patcher.md](patcher.md) ("Einhaken", "Haken-Register"), `src/hooks.mjs`
 
+## HD44780
+
+Hitachi's character display controller, whose command set many other controllers copy. The [ESX-1](#esx-1)'s display is driven like one: two lines of 8 and 6 characters over four data lines. Its CGRAM holds eight custom characters of five by eight dots that the firmware draws itself; the ESX-1 emulator prints them as `{n}`.
+
+See: [esx-emulator.md](esx-emulator.md)
+
 ## Host-Port
 
 The memory port through which the ARM processor reads and writes the DSP's memory, for example to load sample audio into the DSP or to read it back. In the emulator it is modelled as a mailbox with control words such as 0xA9 and 0xAB.
@@ -353,6 +359,12 @@ See: [esx-emulator.md](esx-emulator.md)
 The frozen (PyInstaller) emulator service that the desktop app starts next to the page.
 
 See: [development.md](development.md) (section "Die App"), `tools/emu/build-sidecar.mjs`
+
+## SmartMedia
+
+A card format of NAND flash (SSFDC): 512 bytes a page and a 16-byte spare area for the block address and the ECC. The [ESX-1](#esx-1) takes a SmartMedia card in its slot and keeps OS, DSP program and user data on an internal NAND in the same format. An image of it (`*.nand`) holds the firmware and never belongs in the repository.
+
+See: [esx-emulator.md](esx-emulator.md)
 
 ## Splash screen
 

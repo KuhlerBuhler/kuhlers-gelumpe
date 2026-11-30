@@ -10,6 +10,7 @@ every other access goes to `mmio(addr, value, size, write)`, which returns the v
     core.reset()
     stop = core.run(1_000_000)
 """
+
 import ctypes
 from pathlib import Path
 

@@ -31,7 +31,7 @@ npm run test:ci      # was die CI als Einheits- und Browserprüfung startet, sie
 npm run test:e2e     # die Seite in Chrome gegen das simulierte Gerät
 npm run test:emu     # Emulator-Tests, brauchen E2_VSB
 npm run test:local   # Werksprüfungen mit eigenen Dateien, brauchen E2_VSB und E2_PATTERNS
-npm run test:all     # Unit- und Browsertests nebeneinander, mit E2_VSB auch Emulator
+npm run test:all     # Unit- und Browsertests nebeneinander, mit E2_VSB auch Emulator, mit ESX_FW_DIR auch ESX-1-Emulator
 npm run app:dev      # die Desktop-App im Entwicklungsmodus (siehe "Die App")
 npm run app:build    # die Desktop-App bauen
 npm run release      # ein Release anlegen (siehe "Release")
@@ -123,10 +123,11 @@ damit unberührte Bytes auffallen, dazu Backup-Datei und Pattern-Puffer.
 | Einheit, Karte, Umrechnungen, Regeln, Patcher, Plugin-Compiler | gebaute Testdaten | `npm test` |
 | Oberfläche bis zum Senden | statische Seite mit Web-MIDI-Ersatz, Playwright | `npm run test:e2e` |
 | Emulator, Patches, virtuelle Karte | eigene Firmware, eine [VSB](glossary.md#vsb) (`E2_VSB`) | `npm run test:emu` |
+| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs` |
 | Werksprüfungen | eigene Dateien (`E2_VSB`, `E2_PATTERNS`) | `npm run test:local` |
 | am Gerät | Anleitungen in [geraetetests/](geraetetests/README.md) | von Hand |
 
-Alles außer den letzten drei Zeilen läuft in CI (`.github/workflows/test.yml`): die Einheitstests
+Alles außer den letzten vier Zeilen läuft in CI (`.github/workflows/test.yml`): die Einheitstests
 in zwei, die Browsertests in vier Teilen nebeneinander (`--test-shard`), die Prüfungen `unit` und
 `browser` fassen die Teile zusammen. Ändert ein Pull Request nur Markdown oder andere
 Workflows, laufen nur die Einheitstests, die Dokumente lesen, und keine Browsertests (ausgenommen
@@ -183,7 +184,10 @@ Ohne die Variablen werden die Tests mit eigenen Dateien in `npm test` übersprun
 `npm run test:local` schlägt ohne sie fehl, damit ein Kriterium, das sich darauf stützt,
 nicht mit null ausgeführten Tests besteht. `npm run test:emu` braucht nur `E2_VSB`; mit
 `E2_STOCK_VSB` (Korgs eigene `SYSTEM.VSB` 2.02) laufen auch die Tests für die Original-Firmware, ohne
-sie werden diese übersprungen; ebenso `E2_BLUE_VSB` (die blaue Electribe 2) für `test/emulator-blue.test.mjs`. Für
+sie werden diese übersprungen; ebenso `E2_BLUE_VSB` (die blaue Electribe 2) für `test/emulator-blue.test.mjs` und
+`ESX_FW_DIR` (ein Ordner mit den eigenen `.BFS`, `.BSS` und `.BDS`) für die Firmware-Tests des
+[ESX-1-Emulators](esx-emulator.md#tests); `ESX_EMU_REQUIRED=1` macht sie zur Pflicht, `test:all` setzt es mit
+`ESX_FW_DIR`. Für
 Tests, die auf einem echten Flash-Abbild aufsetzen, gibt es `E2_FLASH`. In CI stellt
 `E2_ARM_REQUIRED` sicher, dass die ARM-Prüfungen laufen.
 
@@ -266,6 +270,7 @@ Der optionale ARM-Emulator ist ein eigenes Python-Werkzeug (`tools/emu/`, GPL-2.
 [NOTICE](../NOTICE)). Installation, Dienst, Karte und Flash stehen in
 [emulator.md](emulator.md). Warum er schnell genug läuft und wie der DSP-Worker beschleunigt wird:
 [Tempo des Emulators](emulator.md#tempo-des-emulators). Befunde zum DSP-Worker: [Blackfin](hintergrund/blackfin.md).
+Der Emulator der ESX-1 mit eigenem [SH-3](glossary.md#sh-3)-Kern liegt in `tools/esx/` und steht in [esx-emulator.md](esx-emulator.md).
 
 Code in einem Haken verschiebt die Phase aller späteren Bilder. Ein zeitkritischer Fall kann deshalb auf nur einem Build
 rot werden. Erst den Build ohne die Änderung prüfen: ist der grün und reicht eine etwas längere Wartezeit, die Wartezeit
@@ -296,6 +301,7 @@ oder `.byte`.
 | `site/` | die Seite (`app/`), das Design (`design/`), der gebaute Editor CodeMirror (`vendor/`, [NOTICE](../NOTICE)) |
 | `tools/emu/` | Emulator: Maschine, Dienst, virtuelle SD, Prüfläufe |
 | `tools/patch/` | Patches (ARM-Code, Haken, Plugin-VM) und ihre Python-Tests |
+| `tools/esx/` | ESX-1: Emulator mit SH-3-Kern (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
 | `tools/device/` | Werkzeuge am echten Gerät: Flash lesen, LEDs, Bildschirm, FatFs-Sonde |
 | `tools/release*.mjs`, `tools/set-version.mjs` | Release |
 | `tools/alsa-sysex.*` | Linux-Sender für große SysEx-Nachrichten ([alsa-sysex.md](../tools/alsa-sysex.md)) |

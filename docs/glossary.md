@@ -276,6 +276,14 @@ Eine Stelle, an der ein Patch die Firmware umlenkt (ein Funktionsanfang, eine Au
 
 Siehe: [patcher.md](patcher.md) ("Einhaken", "Haken-Register"), `src/hooks.mjs`
 
+<a id="hd44780"></a>
+
+## HD44780
+
+Hitachis Controller für Zeichendisplays, dessen Befehlssatz viele andere Controller übernehmen. Das Display der [ESX-1](#esx-1) wird wie einer angesprochen: zwei Zeilen mit 8 und 6 Zeichen über vier Datenleitungen. Im CGRAM hält er acht eigene Zeichen aus fünf mal acht Punkten, die die Firmware selbst zeichnet; der ESX-1-Emulator zeigt sie als `{n}`.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
+
 <a id="host-port"></a>
 
 ## Host-Port
@@ -459,6 +467,14 @@ Siehe: [esx-emulator.md](esx-emulator.md)
 Der eingefrorene (PyInstaller) Emulator-Dienst, den die Desktop-App neben der Seite startet.
 
 Siehe: [development.md](development.md) (Abschnitt "Die App"), `tools/emu/build-sidecar.mjs`
+
+<a id="smartmedia"></a>
+
+## SmartMedia
+
+Ein Kartenformat aus NAND-Flash (SSFDC): 512 Byte je Seite und 16 Byte Zusatzbereich für Blockadresse und ECC. Die [ESX-1](#esx-1) nimmt eine SmartMedia-Karte im Schacht und hält OS, DSP-Programm und Nutzerdaten auf einem internen NAND im selben Format. Ein Abbild davon (`*.nand`) enthält die Firmware und gehört nie ins Repository.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
 
 <a id="splash-screen"></a>
 

@@ -5,6 +5,7 @@ The compiler: `$CC` if set, else `cc` on Linux and macOS. On Windows `cl` from t
 newest Visual Studio with the C++ tools (found with vswhere), else `gcc`. The library goes to the
 temporary directory under a name made from the source and the host, so a changed source is built anew.
 """
+
 import ctypes
 import hashlib
 import os
