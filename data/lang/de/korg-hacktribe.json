@@ -5363,6 +5363,138 @@
     0
    ],
    "pointers": []
+  },
+  "0xc013e4a0": {
+   "text": "Dur-Blues",
+   "expect": "77736c547b711f50f269c7e3c440f0c8519f20271fea1e77e7e028f850cfb75f",
+   "length": 11,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e028",
+     "expect": "b7a5a9471f6ac58bd2f1190dc7a2f02747983542285f6d5b2339ce52c5ae90db"
+    }
+   ]
+  },
+  "0xc013e4b0": {
+   "text": "Moll-Blues",
+   "expect": "b7d85a1df6ce38e71fb2eed8dcac8c44230f7666be5ccb703e2a05a56f876f4f",
+   "length": 11,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e02c",
+     "expect": "46b8076829d18a0426cad5710b855106a9ddf760c5f302c97efcecf4795fc904"
+    }
+   ]
+  },
+  "0xc013e4c0": {
+   "text": "Vermindert",
+   "expect": "ed4a43ecb7ef486b6e4707f84eeb44527652bd8e545edc0e8c19f5f2ef20e6d0",
+   "length": 10,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e030",
+     "expect": "5ae8a2cab6984fc7b9e20644226ab0aebc1ddf533c6e3f1a32e481be9b717a03"
+    }
+   ]
+  },
+  "0xc013e4e0": {
+   "text": "Dur-Penta",
+   "expect": "c8f34d8c1bfafb1ccf93643369b882b18de9eb62f4fd31f76d0b1dec9f9b5499",
+   "length": 11,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e038",
+     "expect": "eeeb9b62c89f72a0567acc45bde07e84e539883150fbbf92e1896a0dd2f4f212"
+    }
+   ]
+  },
+  "0xc013e4f0": {
+   "text": "Moll-Penta",
+   "expect": "23b97328f7acd2c90ad35cce1f992891b3229e4659f7611c07faeba40d08456a",
+   "length": 11,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e03c",
+     "expect": "cc510d451dee3d214f2ffceb09d4d9c461421e1ac87cfaa40c1d7d1871333e30"
+    }
+   ]
+  },
+  "0xc013e5d0": {
+   "text": "Ganzton",
+   "expect": "60a1b64d71841353944ccdb694fa0c473093aec5c427d9336e0ec358d697ee7f",
+   "length": 10,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e074",
+     "expect": "df0a1d10f93a8ef37f52c5a758be6e2d3ca06392eecfc424c008d05744a9d851"
+    }
+   ]
+  },
+  "0xc013e5e0": {
+   "text": "Mollterz",
+   "expect": "2199bb63157bf956f2e9681e476a0d05ff574a76838eb2ddec3ca98ea25d210a",
+   "length": 9,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e078",
+     "expect": "8644fdbe4634ccc517f876cc0a74d1a18441d151c454b0b9e02bc16e62922946"
+    }
+   ]
+  },
+  "0xc013e5f0": {
+   "text": "Durterz",
+   "expect": "4eab78e1801706a23b08a61ccd17d78b06047f506e4170da4144b1de8a128610",
+   "length": 9,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e07c",
+     "expect": "a63e00ace10e984df4bc40d001a8b99e925592ee7a7c567cd08c5d047bbeb85b"
+    }
+   ]
+  },
+  "0xc013e600": {
+   "text": "Quarten",
+   "expect": "d078cf8b8c5f85994b22c29aed86913da36c972eac0239954d9dd0c06cd9fc6e",
+   "length": 12,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e080",
+     "expect": "6f380b434785c958a4852d2b24bc61917871d1debbfa6a39e1ea5a94e0f4847f"
+    }
+   ]
+  },
+  "0xc013e610": {
+   "text": "Quinten",
+   "expect": "999ed2f5834c8b71b6cf2f7b729563de4c9daed9afc7a18ed9893a58e72b328f",
+   "length": 12,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e084",
+     "expect": "66d3695412474b7bc3540f15d58fb4b054c57bb71da186e52ddb9b7bd7f18047"
+    }
+   ]
+  },
+  "0xc013e620": {
+   "text": "Oktave",
+   "expect": "a094b984c80c8ff564d4000470f714cd25273432c50d904c191049ddf0a263d2",
+   "length": 6,
+   "fonts": [],
+   "pointers": [
+    {
+     "at": "0xc013e088",
+     "expect": "84cea2084c7efdf8930872cb1128f441b8f189b37db0b6425314625666d414d3"
+    }
+   ]
   }
  }
 }

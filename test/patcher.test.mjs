@@ -340,7 +340,24 @@ test("your Hacktribe file: the page's result is apply.mjs --set data/patches/ble
   }
 });
 
-test("your original Korg 2.02 file is recognised as the original", { skip: STOCK ? false : "E2_STOCK_VSB not set" }, async () => {
+const LANG_DE = fileURLToPath(new URL("../data/patches/lang-de.json", import.meta.url));
+
+test("your Hacktribe file with German menus: the page's result is apply.mjs --set blech.json --patch lang-de.json, byte for byte", { skip: !VSB ? "E2_VSB not set" : existsSync(LANG_DE) ? false : "data/patches/lang-de.json not built" }, async () => {
+  const vsb = new Uint8Array(readFileSync(VSB));
+  if ((await classify(vsb, BLECH_SET.patches)).kind === "blech") return;
+  const res = await applyPatches(vsb, [...BLECH_SET.patches, JSON.parse(readFileSync(LANG_DE, "utf8"))]);
+  assert.equal(res.ok, true, res.reasons.join(" "));
+  const dir = mkdtempSync(join(tmpdir(), "cee-patcher-"));
+  try {
+    const out = join(dir, "NEW.VSB");
+    execFileSync(process.execPath, [fileURLToPath(new URL("../tools/patch/apply.mjs", import.meta.url)), "--vsb", VSB, "--set", fileURLToPath(new URL(`../${BLECH_SET_URL}`, import.meta.url)), "--patch", LANG_DE, "--out", out], { stdio: "pipe" });
+    assert.equal(await sha256(res.bytes), await sha256(new Uint8Array(readFileSync(out))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("your original Korg 2.02 file is recognised as the original",{ skip: STOCK ? false : "E2_STOCK_VSB not set" }, async () => {
   assert.equal((await classify(new Uint8Array(readFileSync(STOCK)), [])).kind, "stock");
 });
 
