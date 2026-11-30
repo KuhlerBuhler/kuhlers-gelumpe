@@ -36,7 +36,7 @@ test("ESX-1 firmware files are refused by header and by name", () => {
   assert.deepEqual(check("x.bin", head("BSS ", "1.02"), new Set()), [], "no version digits, no header");
   assert.deepEqual(check("x.bin", head("ABC ", "01020000"), new Set()), [], "another type");
   assert.deepEqual(check("notes.md", Buffer.from("KORG BSS 01020000 in a sentence"), new Set()), []);
-  for (const name of ["ESX0101F.BFS", "ESX0102N.BSS", "ESX0102D.BDS", "esx0102n.bss"]) {
+  for (const name of ["ESX0101F.BFS", "ESX0102N.BSS", "ESX0102D.BDS", "esx0102n.bss", "FACTORY.BUS", "own.bus"]) {
     assert.ok(check(name, Buffer.from("hello"), new Set()).some(r => /file name/.test(r)), name);
   }
 });

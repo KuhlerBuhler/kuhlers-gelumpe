@@ -30,7 +30,8 @@ const MOD = 1_000_000_007;
 const HEADERS = [
   { what: "Korg system file (firmware)", test: b => ascii(b, 0, 16) === "KORG SYSTEM FILE" },
   // ESX-1 firmware (ESX0101F.BFS bootloader, ESX0102N.BSS OS, ESX0102D.BDS DSP): "KORG", a 32-bit model id,
-  // the type ("BFS ", "BSS ", "BDS" and a zero byte) and eight version digits.
+  // the type ("BFS ", "BSS ", "BDS" and a zero byte) and eight version digits. The user data file (*.BUS) has
+  // no known header yet; its name is refused (NAMES).
   { what: "Korg ESX-1 system file (firmware)", test: b => ascii(b, 0, 4) === "KORG" && /^B[FSD]S[ \0]\d{8}$/.test(ascii(b, 8, 12)) },
   // A raw SmartMedia image (528 bytes a page, the CIS first): the ESX-1 emulator's NAND file holds the OS and DSP
   // program, a card image Korg's samples.
@@ -39,7 +40,7 @@ const HEADERS = [
   { what: "Korg sample collection (e2sSample.all)", test: b => ascii(b, 0, 14) === "e2s sample all" },
   { what: "WAV with Korg's sample chunk", test: b => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 4) === "WAVE" && indexOf(b, "esli") >= 0 && indexOf(b, "korg") >= 0 },
 ];
-const NAMES = [/\.vsb$/i, /\.bfs$/i, /\.bss$/i, /\.bds$/i, /\.nand$/i, /\.e2sallpat$/i, /\.e2spat$/i, /e2ssample\.all$/i];
+const NAMES = [/\.vsb$/i, /\.bfs$/i, /\.bss$/i, /\.bds$/i, /\.bus$/i, /\.nand$/i, /\.e2sallpat$/i, /\.e2spat$/i, /e2ssample\.all$/i];
 
 function ascii(b, at, n) {
   return b.length >= at + n ? b.subarray(at, at + n).toString("latin1") : "";

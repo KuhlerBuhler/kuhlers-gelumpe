@@ -64,7 +64,8 @@ workstations, mainly the M3 Parameter Guide; nothing is reproduced from them.
 
 `*.VSB` is gitignored, and so is `.e2/`, which holds value ranges derived from
 whichever firmware you point the tools at. Bring your own image, patched with
-Hacktribe.
+Hacktribe. The ESX-1 firmware files (`*.BFS`, `*.BSS`, `*.BDS`), its user data (`*.BUS`) and
+NAND images of the ESX-1 (`*.nand`) are gitignored as well.
 
 ## Ours
 
