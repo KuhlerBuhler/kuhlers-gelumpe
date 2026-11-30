@@ -3166,4 +3166,9 @@ export default {
   "loop.normalize": "Lautstärke angleichen",
   "loop.help": "Der Loop startet auf der Eins. Zieh die Wellenform oder nimm die Knöpfe, wenn er nicht genau sitzt, das Metronom hilft beim Hören. Mit Übernehmen kommt er als Sample dazu.",
   "loop.apply": "Übernehmen",
+  "loop.step.key": "Tonart wird gesucht",
+  "loop.key": "Tonart: {name}",
+  "key.major": "{note}-Dur",
+  "key.minor": "{note}-Moll",
+  "key.noteCase": "lower",
 };

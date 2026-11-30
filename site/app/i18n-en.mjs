@@ -3110,4 +3110,9 @@ export default {
   "loop.normalize": "Even out the volume",
   "loop.help": "The loop starts on the first beat. Drag the waveform or use the buttons if it does not sit right, the metronome helps you hear it. Add puts it in as a sample.",
   "loop.apply": "Add",
+  "loop.step.key": "Looking for the key",
+  "loop.key": "Key: {name}",
+  "key.major": "{note} major",
+  "key.minor": "{note} minor",
+  "key.noteCase": "upper",
 };

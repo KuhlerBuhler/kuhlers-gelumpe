@@ -6,6 +6,7 @@ import { el } from "./fields.mjs";
 import { t } from "./i18n.mjs";
 import { toastFor } from "./toast.mjs";
 import { detectBpmSteps, runChunked } from "../../src/bpm-detect.mjs";
+import { detectKeySteps } from "../../src/key-detect.mjs";
 import { findDownbeat, loopCandidates, snapZero, renderLoop, toWav16 } from "../../src/loop-cut.mjs";
 
 const toast = toastFor("h:wavs");
@@ -15,6 +16,9 @@ const BPM_MIN = 60;
 const BPM_MAX = 200;
 const NAME_ROOM = 15;
 const MS = RATE / 1000;
+
+/** "a-Moll" in German, "A minor" in English: the table says how the note of a minor key is written. */
+const keyName = ({ key, mode }) => t(mode === "minor" ? "key.minor" : "key.major", { note: mode === "minor" && t("key.noteCase") === "lower" ? key.toLowerCase() : key });
 
 const clock = seconds => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
 
@@ -70,6 +74,7 @@ export function loopPanel({ onApply }) {
   barsSwitch.setAttribute("aria-label", t("loop.bars"));
   const candBox = el("div", { className: "ui-segmented", role: "radiogroup", id: "cee-loop-cands" });
   candBox.setAttribute("aria-label", t("loop.cands"));
+  const keyOut = el("p", { className: "muted", id: "cee-loop-key" });
   const shiftOut = el("output", { className: "muted", id: "cee-loop-shift" });
   const shifts = [-10, -1, 1, 10].map(ms => el("button", { type: "button", className: "btn", textContent: `${ms > 0 ? "+" : ""}${ms} ms`, onclick: () => shift(ms * MS) }));
   const playBtn = el("button", { type: "button", className: "btn", id: "cee-loop-play", onclick: () => (play ? stop() : start()) });
@@ -84,7 +89,7 @@ export function loopPanel({ onApply }) {
   const closeBtn = el("button", { type: "button", className: "btn", textContent: t("common.close"), onclick: () => close() });
   const body = el("div", { className: "stack", hidden: true }, [
     canvas,
-    el("div", { className: "toolbar" }, [el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: "cee-loop-bpm", textContent: t("loop.bpm") }), el("div", { className: "toolbar" }, [bpmInput, halve, double])]), el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("loop.bars") }), barsSwitch])]),
+    el("div", { className: "toolbar" }, [el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: "cee-loop-bpm", textContent: t("loop.bpm") }), el("div", { className: "toolbar" }, [bpmInput, halve, double])]), el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("loop.bars") }), barsSwitch]), keyOut]),
     el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("loop.cands") }), candBox]),
     el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("loop.shift") }), el("div", { className: "toolbar" }, [...shifts, shiftOut])]),
     el("div", { className: "toolbar" }, [playBtn, metro, norm]),
@@ -341,11 +346,18 @@ export function loopPanel({ onApply }) {
     if (samples === undefined) { job.hidden = true; job.replaceChildren(); node.hidden = true; toast(t("loop.unreadable", { name: file.name }), "error"); return; }
     if (samples === null) { job.hidden = true; job.replaceChildren(); node.hidden = true; toast(t("loop.tooLong"), "error"); return; }
     mono = samples;
+    keyOut.textContent = "";
     jobMeta.textContent = t("loop.step.tempo");
     const result = await runChunked(detectBpmSteps(mono, RATE, { min: BPM_MIN, max: BPM_MAX }), {
       onProgress: p => { if (token === mine) window.ui?.setProgress(jobBar, Math.round(p * 100), t("loop.analysing")); },
     });
     if (token !== mine) return;
+    jobMeta.textContent = t("loop.step.key");
+    const found = await runChunked(detectKeySteps(mono, RATE), {
+      onProgress: p => { if (token === mine) window.ui?.setProgress(jobBar, Math.round(p * 100), t("loop.analysing")); },
+    });
+    if (token !== mine) return;
+    keyOut.textContent = found ? t("loop.key", { name: keyName(found) }) : "";
     job.hidden = true; job.replaceChildren();
     body.hidden = false;
     if (result.bpm) {
