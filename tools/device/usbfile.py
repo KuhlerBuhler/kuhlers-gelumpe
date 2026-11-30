@@ -100,9 +100,9 @@ def size(link, select):
 
 def read_block(link, select, at, n):
     raw = link.call(FILE_READ, struct.pack("<II", select | at, n), R_FILE_READ)
-    status, _, length, crc, _ = struct.unpack_from("<5I", raw)
+    status, offset, length, crc, _ = struct.unpack_from("<5I", raw)
     data = raw[20:20 + length]
-    if status or length != n or zlib.crc32(data) != crc:
+    if status or offset != at or length != n or zlib.crc32(data) != crc:
         raise SystemExit(f"FILE READ at {at}: {STATUS.get(status, status)}, {length} of {n} bytes")
     return data
 
