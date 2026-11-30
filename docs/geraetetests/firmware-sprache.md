@@ -21,7 +21,7 @@ Meldungen, Fehler), passen auch, und ein Update behält die Sprache.
 |---|---|
 | BLECH-Menü, Korgs Bildschirme 0 bis 44 mit Reglern und EDIT | im Emulator gemessen (nichts über dem Rand, keine Überlappung) |
 | Umlaute Ä Ö Ü ä ö ü ß in Schrift 0, 1, 3 | im Emulator gemessen |
-| Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | nur hergeleitet: Breite gerechnet, nie gezeichnet |
+| Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | zehn davon im Emulator ausgelöst und gezeichnet (`tools/emu/lang_dialogs.py`, Liste in [Firmware-Sprache](../firmware-sprache.md) Abschnitt Werkzeuge); ohne Karte, FORMAT, Part-Kopie und SOFTWARE UPDATE nur hergeleitet |
 | Update behält Englisch oder Deutsch | gemessen an echten Dateien (`test/lang.test.mjs`) |
 | alles am Gerät | offen |
 

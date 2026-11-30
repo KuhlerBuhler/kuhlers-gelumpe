@@ -120,6 +120,12 @@ def layout_task(screen, german):
     payload, flash = parallel.shared["payload"], parallel.shared["flash"]
     dev = menu_cases.boot(payload, flash)
     dev = Caller(payload, flash, 0, machine=dev.m)
+    return watch(dev, german, lambda: walk(dev, screen), screen)
+
+
+def watch(dev, german, act, screen=None):
+    """layout_task's report for whatever `act()` does on the booted `dev`; problems name `screen`."""
+    import unicorn
     uc, A = dev.m.uc, dev.m.A
     current = [""]
     owner = {}
@@ -172,7 +178,7 @@ def layout_task(screen, german):
     uc.ctl_flush_tb()
     crashed = None
     try:
-        walk(dev, screen)
+        act()
     except unicorn.UcError as error:
         crashed = str(error)
     finally:
