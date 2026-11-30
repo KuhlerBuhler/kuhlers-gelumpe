@@ -22,6 +22,7 @@ class Nand:
         self.maker = maker
         self.write_protect = False   # WP# low
         self.log = []                # (command, page) of programs and erases, for tests and reports
+        self.dirty = False           # programmed or erased since the host last saved the image
         self.pages = image.blocks * ssfdc.PAGES
         self.reset()
 
@@ -111,7 +112,7 @@ class Nand:
         at = self._at
         old = int.from_bytes(self.image.raw[at:at + ssfdc.RAW], "big")
         self.image.raw[at:at + ssfdc.RAW] = (old & int.from_bytes(self.buffer, "big")).to_bytes(ssfdc.RAW, "big")   # programming clears bits
-        self.log.append(("program", self.page))
+        self._wrote("program")
         self.area = 0
 
     def _erase(self):
@@ -121,4 +122,9 @@ class Nand:
             return
         at = self._at
         self.image.raw[at:at + ssfdc.PAGES * ssfdc.RAW] = b"\xff" * (ssfdc.PAGES * ssfdc.RAW)
-        self.log.append(("erase", self.page))
+        self._wrote("erase")
+
+    def _wrote(self, command):
+        self.log.append((command, self.page))
+        self.dirty = True
+        self.image.touch()

@@ -120,8 +120,8 @@ Everything in `tools/esx/` is GPL-2.0-only, with the full licence in
 `tools/esx/LICENSE`: the SH-3 core (`sh3.c`), its Python binding and build
 helper, and the SH-3 assembler in `tools/esx/patch/`, which the emulator's
 tests load, so the whole folder is one program and links no AGPL module.
-Its tools also load `lifetime.py` and `parallel.py` from `tools/emu` (with what
-`parallel.py` imports there), which are GPL-2.0-only as well.
+Its tools also load `lifetime.py`, `parallel.py` and `flashstore.py` from `tools/emu`
+(with what `parallel.py` imports there), which are GPL-2.0-only as well.
 `test/esx-emu.test.mjs` and `test/esx-emulator.test.mjs` (AGPL-3.0) run it by
 command line only. The core
 was written from Hitachi's SH-3 programming manual; no code of another

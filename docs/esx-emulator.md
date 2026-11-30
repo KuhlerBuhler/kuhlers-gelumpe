@@ -7,9 +7,11 @@ für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
 0,27 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
 A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,24 s); nach "All Init"
-startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s. Das NAND lässt sich als Datei behalten. Eine
-[SmartMedia](glossary.md#smartmedia)-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
-DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Im Hauptbild arbeitet das Bedienfeld:
+startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s. Das NAND lässt sich als Datei behalten, auch an einem
+festen Ort wie der Flash der Electribe 2. Eine [SmartMedia](glossary.md#smartmedia)-Karte steckt als Abbild oder als
+Ordner mit eigenen Dateien im Schacht und lässt sich auch im Betrieb einlegen und ziehen; das OS listet, schreibt und
+formatiert sie in seinem Kartenmenü, und von ihr laufen Korgs Updates für OS und DSP-Programm durch. Alle 22
+Startwege lassen sich in einem Lauf prüfen. Im Hauptbild arbeitet das Bedienfeld:
 Tasten, Regler, Ribbon, Effect-Schalter und Drehgeber; die LEDs lassen sich an den Pins ablesen. MIDI geht in
 beide Richtungen: Regler senden ihre Controller, Program Change wählt das Pattern, Start und Clock von außen
 starten den Sequencer, sobald Clock im Global-Menü auf Ext oder Auto steht (die Vorgabe des OS ist Int). Die
@@ -24,16 +26,18 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), Karten-Abbilder mit FAT12 (`fat12.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), Karten-Abbilder mit FAT12 (`fat12.py`), der Kartenordner (`cardstore.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege, `fat32.py` und `cardstore.py` für die SD-Karte |
 | `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 | `test/esx-emulator.test.mjs` | Prüflauf und Start mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
 
-Zwei Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
-`lifetime.py` (ein Werkzeug endet mit dem Prozess, der es gestartet hat) und `parallel.py` (Läufe nebeneinander in
-Arbeitsprozessen, `GELUMPE_JOBS`). `parallel.py` lädt dort `fat32.py`, `taskcache.py` und `bootcache.py` mit, die
+Drei Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
+`lifetime.py` (ein Werkzeug endet mit dem Prozess, der es gestartet hat), `parallel.py` (Läufe nebeneinander in
+Arbeitsprozessen, `GELUMPE_JOBS`) und `flashstore.py` (die [NAND-Datei](#nand-als-datei), wie der Flash der Electribe 2).
+`parallel.py` lädt dort `fat32.py`, `taskcache.py` und `bootcache.py` mit, die
 ungenutzt bleiben. `bootcache.py` gehört zur Electribe 2 und bekommt als `machine` hier die Maschine der ESX-1; die
-Werkzeuge der ESX-1 dürfen es darum nie aufrufen. Alle stehen wie `tools/esx/` unter GPL-2.0-only.
+Werkzeuge der ESX-1 dürfen es darum nie aufrufen. `cardstore.py` gibt es in beiden Ordnern; die Werkzeuge der ESX-1
+finden ihr eigenes, weil ihr Ordner im Suchpfad vorn steht. Alle stehen wie `tools/esx/` unter GPL-2.0-only.
 
 Die Firmware-Dateien (`*.BFS`, `*.BSS`, `*.BDS`) liegen nie im Repository: `.gitignore` hält sie heraus,
 und der Korg-Daten-Wächter (`tools/korg-guard.mjs`) lehnt sie an Name und Dateikopf ab, Ausschnitte daraus an
@@ -165,7 +169,7 @@ Berichte von Maschine und Prüflauf.
 | Tasten | Matrix auf PJ7-PJ4 und Port G, gedrückt liest 0; der feste Kontakt in Zeile 6, Spalte 0 ist geschlossen |
 | Lötbrücken | PH4 liest 0 (ESX-1), PG6 liest 1 |
 | internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert), der [Globalblock](#der-globalblock) ab Sektor `0x17E0` mit den Vorgaben des OS. Die übrigen Blöcke schreibt das OS selbst |
-| Karte | ein zweiter SmartMedia-Chip an CE# PE3 und R/B# PF2; steckt eine Karte, liest PF0 0 |
+| Karte | ein zweiter SmartMedia-Chip an CE# PE3 und R/B# PF2; steckt eine Karte, liest PF0 0. `insert_card` und `eject_card` wechseln sie auch im Betrieb ([SmartMedia-Karte](#smartmedia-karte)) |
 | LEDs | 13 Zeilen zu 8 im Multiplex: Zeile r über PD3-PD0 = r + 3 gewählt, ihre LEDs auf PC7-PC0. `Machine.leds()` misst an den Pins, welche LED seit dem letzten Aufruf mindestens ein Viertel ihres Zeitanteils getrieben war |
 | DMA | vier Kanäle mit SAR, DAR, DMATCR, CHCR und DMAOR. Ein eingeschalteter Kanal endet nach 0,5 µs je Einheit, setzt dann TE und meldet DEI, wenn IE gesetzt ist; die Daten bewegt die Platine (SDRAM als Block, der DSP-Port als Wörter des Briefkastens) |
 | Regler | 4 Gruppen zu 4 an AN0-AN3, die Gruppe über PD7 (Bit 0) und PD5 (Bit 1) gewählt: 12 Drehregler, Slider und Ribbon (`machine.KNOBS`), (3,2) und (3,3) sind unbelegt. `Machine.knobs[(Gruppe, Kanal)]` mit 10 Bit; ungesetzt steht ein Regler in der Mitte (`0x200`), das Ribbon losgelassen (`0x3FF`) |
@@ -231,11 +235,9 @@ Firmwarebytes. Jede Änderung des Texts mit ihrer Gerätezeit hält `Machine.scr
 einem Assert ist der Exitcode 1. Ein Fehler druckt `Emulation failed: ...` auf stderr, Exitcode 1; fehlt der
 C-Compiler für den Kern, sagt er das auf Deutsch. `--fw-dir` ist Pflicht, wie `--vsb` bei der Electribe 2.
 
-Ohne `--nand` entsteht das NAND bei jedem Start neu im Speicher, aus OS und DSP-Programm. Mit `--nand DATEI` liest
-der Lauf das Abbild aus der Datei, wenn es sie gibt, und schreibt es danach zurück: 528 Byte je Seite, wie ein
-SmartMedia-Chip sie hält. **Die Datei enthält die Firmware.** Sie gehört nicht ins Repo; `*.nand` ist
-gitignoriert, und der [Korg-Datenschutz](../tools/korg-guard.mjs) weist ein solches Abbild auch unter anderem
-Namen ab.
+Ohne `--nand` und `--nand-dir` entsteht das NAND bei jedem Start neu im Speicher, aus OS und DSP-Programm; ohne
+`--card` und `--sm-dir` ist der Schacht leer. Wie das NAND als Datei bleibt und wie eine Karte als Abbild oder Ordner
+in den Schacht kommt, steht in [NAND als Datei](#nand-als-datei) und [SmartMedia-Karte](#smartmedia-karte).
 
 Eingaben auf der Kommandozeile haben die Form `WERT@SEKUNDEN` wie bei der Electribe 2 und sind ein Zeitplan über die Aufrufe
 der Maschine. `--keys ZEILE,SPALTE[+ZEILE,SPALTE]@T` hält ab `T` Sekunden genau diese Tasten (Scan-Zeile, Spalte 0
@@ -282,24 +284,6 @@ liest das OS lauter `0xFF`: Regler senden Controller `0xFF` auf Kanal 16, Noten 
 Status-Byte `0xFF` hinaus, und jeder Kanalbefehl am Eingang wird verworfen. Ein Gerät mit gelöschtem Sektor täte
 dasselbe (hergeleitet).
 
-### Die Karte
-
-`--card DATEI` steckt ein Karten-Abbild in den Schacht und schreibt es nach dem Lauf zurück. `fat12.py` macht
-eines aus eigenen Dateien (16, 32 oder 64 MiB) und listet, was darauf liegt:
-
-```sh
-tools/emu/.venv/bin/python tools/esx/emu/fat12.py new ~/karte.nand --size 32 /pfad/zur/firmware/ESX0102N.BSS
-tools/emu/.venv/bin/python tools/esx/emu/fat12.py list ~/karte.nand
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --card ~/karte.nand --seconds 6 --keys 9,5+10,5@0 --keys @0.3
-```
-
-Der letzte Lauf ist "ND VerUp" (PATTERN + StepEdit): Der Bootloader lädt das OS von der Karte ins interne NAND
-und meldet "Complete UpDate". Das Abbild hat das Format der SmartMedia-Karte: eine Partitionstabelle, eine
-FAT12-Partition, der Datenbereich auf einer Blockgrenze, 32 Sektoren je Cluster, nur der Hauptordner. Ob Korgs
-eigene Formatierung genauso aussieht, ist **offen**; der Bootloader liest dieses Format. **Ein Karten-Abbild
-enthält, was man darauflegt**, mit Korgs Dateien also die Firmware: Es fällt unter dieselben Regeln wie das NAND
-(`*.nand`, [Korg-Datenschutz](../tools/korg-guard.mjs)).
-
 ### Alle Startwege
 
 `startmodes.py` startet die eigene Firmware auf jedem Weg, den der Bootloader kennt: normal, jeder Startmodus über
@@ -320,6 +304,139 @@ GELUMPE_JOBS=4 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /
 
 `--nand` und `--card` lesen eigene Abbilder und schreiben sie nicht zurück. Die Tasten der Wege und was das Display
 im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#tasten-und-startmodi).
+
+## SmartMedia-Karte
+
+Der Kartenschacht der ESX-1 ist nachgebildet: ein zweiter SmartMedia-Chip (`nand.py`, `ssfdc.py`) an CE# PE3, und PF0
+liest 0, solange eine Karte steckt. Sein Medium ist ein Abbild mit FAT12 (`fat12.py`): eine Partitionstabelle, eine
+FAT12-Partition, der Datenbereich auf einer Blockgrenze, 32 Sektoren je Cluster, nur der Hauptordner mit 8.3-Namen.
+Der Bootloader liest die Karte beim Start (die Updates von OS und DSP-Programm, [Alle Startwege](#alle-startwege)),
+das OS in seinem Kartenmenü: GLOBAL, dann SHIFT gehalten und die Taste in Zeile 7, Spalte 4 öffnet `CardMenu` mit
+`Load`, `Save`, `Format` und `Delete`; der Drehgeber wählt, dieselbe Taste ohne SHIFT nimmt die Wahl. Ohne Karte steht
+dort `No Card` `Error`. `Load`, `All` listet die `.ESX`-Dateien der Karte mit ihrem Namen ohne Endung, `Save`, `All`,
+`USER` schreibt `USER.ESX`, `Format` fragt `Sure?` und formatiert nach `Yes` (**gemessen im Emulator**,
+[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte)). Welche Taste der
+Front Zeile 7, Spalte 4 ist, ist **offen**.
+
+**Die Karte ist ein Ordner.** `~/.gelumpe/sm/card/`, nie im Repository, denn die Karte kann Korgs Dateien enthalten.
+Anderer Ort: `GELUMPE_SM_DIR` oder `machine.py --sm-dir /pfad` (die Karte ist dann `<pfad>/card/`); `--sm-dir` ohne
+Pfad nimmt den festen Ort. Ein zweiter Emulator auf demselben Ordner wird abgelehnt (über `.lock` daneben, wo es
+`flock` gibt; unter Windows nicht).
+
+**Einlegen.** `CardStore.insert()` (`cardstore.py`) kopiert die Dateien des Ordners in ein FAT12-Abbild im Speicher
+(64 MiB, die größte Karte, die `fat12.py` anlegt) und schützt den Ordner vor Schreiben (Dateien 0444, der Ordner 0555;
+Windows kennt keine schreibgeschützten Ordner, dort nur die Dateien), solange die Karte drin ist. Das Abbild ist das
+Medium des Kartenchips. Nur der Hauptordner kommt auf die Karte: Ein Unterordner bleibt im Ordner, unberührt. Ein Name,
+der kein 8.3-Name ist, steht auf der Karte in Großbuchstaben und gekürzt, andere Zeichen als `_` (`song one.esx`
+wird `SONG_ONE.ESX`), der Ordner behält ihn; zwei Namen, die so gleich werden, kommen einmal auf die Karte. Versteckte
+Dateien und Verknüpfungen werden nicht kopiert. Was die Firmware auf der Karte ändert, wird eine Sekunde nach dem
+letzten Schreiben (spätestens nach einer Minute Dauerschreiben) und beim Ziehen in den Ordner übernommen: neue und
+geänderte Dateien werden geschrieben, Dateien, die die Firmware gelöscht hat, verschwinden. Gelöscht oder überschrieben
+wird nur, was beim Einlegen auf der Karte war: Legt die Firmware eine Datei an, deren Name im Ordner schon eine Datei
+trägt, die nicht auf der Karte war (eine, die wegen eines doppelten 8.3-Namens draußen blieb, oder eine, die unter
+Windows trotz Schutz in den Ordner kam), bleibt die Datei im Ordner, wie sie ist, und `sync_error` nennt sie. Ob eine
+Datei sich geändert hat, entscheidet ihr Inhalt, nicht Größe, Cluster und Datum: Das OS liest keine Uhr, es schreibt
+`USER.ESX` mit dem 01.01.2003, 0:00 Uhr, gleich wann es sichert, und fasst die Uhr des Chips nicht an (**gemessen im
+Emulator**, [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte)). Passen
+die Dateien nicht in 64 MiB oder sind es mehr als 256, wird das Einlegen abgelehnt.
+
+**Formatieren** geschieht an der Firmware (`CardMenu`, `Format`). Korgs Formatierung schreibt dieselbe
+Partitionstabelle, denselben Startsektor bis auf seine erweiterten Felder (Byte 38 ist 0, keine
+Datenträgerbezeichnung), dieselben FATs und einen leeren Hauptordner wie `fat12.py`, auf Karten mit 32 und 64 MiB
+(**gemessen im Emulator**, [Start von Bootloader und
+OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte)); `fat12.py` liest sie, und der Ordner wird
+entsprechend geleert: Was beim Einlegen auf der Karte war, verschwindet. Liest sich eine Karte nicht als dieses Format,
+etwa eine gelöschte, übernimmt der Emulator nichts in den Ordner und nennt den Grund in `sync_error`; gelöscht wird
+dann nichts.
+
+**Einlegen und Ziehen im Betrieb:** `Machine.insert_card(abbild)` und `eject_card()` wirken zwischen zwei Läufen, auch
+während das OS läuft. Das OS fragt PF0 im Hauptbild nicht ab, sondern jedes Mal, wenn es zur Karte geht
+(die Routine des Bootloaders `0x0C00608C`, entprellt in `0x0C007604`); es bemerkt den Wechsel also beim nächsten Blick,
+im Kartenmenü (**gemessen im Emulator**, [Start von Bootloader und
+OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte)). Beim Ziehen wird übernommen, was die Firmware
+bis dahin geschrieben hat; ein halb geschriebener Stand bleibt so halb, wie er war, wie bei einer gezogenen Karte. Ein
+Lauf, der mit eingelegter Karte abbricht, hinterlässt den Ordner schreibgeschützt; der nächste gibt ihn wieder frei.
+
+**Auf der Kommandozeile** steckt die Karte vom Einschalten an. `--sm-dir` legt den Ordner ein und nach dem Lauf wieder
+heraus; was nicht auf die Karte kam, nennt der Lauf auf stderr, und scheitert das Übernehmen (auch für eine Datei, die
+er nicht überschreibt), sagt er das dort und endet mit Exitcode 1. `--card DATEI` steckt statt des Ordners ein Abbild als Datei in den Schacht und schreibt es nach dem
+Lauf zurück. `fat12.py` macht eines aus eigenen Dateien (16, 32 oder 64 MiB), listet es, prüft seine Tabellen und gibt
+eine Datei aus, wie `fat32.py` bei der Electribe 2:
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py new ~/karte.nand --size 32 /pfad/zur/firmware/ESX0102N.BSS
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py ls ~/karte.nand
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py check ~/karte.nand      # "ok", wenn die Tabellen stimmen
+tools/emu/.venv/bin/python tools/esx/emu/fat12.py cat ~/karte.nand ESX0102N.BSS | sha256sum   # die Datei, wie sie hineinkam
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --card ~/karte.nand --seconds 6 --keys 9,5+10,5@0 --keys @0.3
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --sm-dir --seconds 3
+```
+
+Der fünfte Lauf ist "ND VerUp" (PATTERN + StepEdit): Der Bootloader lädt das OS von der Karte ins interne NAND und
+meldet "Complete UpDate". **Ein Karten-Abbild enthält, was man darauflegt**, mit Korgs Dateien also die Firmware: Es
+fällt unter dieselben Regeln wie das NAND (`*.nand`, [Korg-Datenschutz](../tools/korg-guard.mjs)).
+
+Tests: `test_fat12` (Abbilder, Schreiben, Ersetzen, Löschen, die Prüfung der Tabellen, der Startsektor von Korgs
+Formatierung, die Kommandozeile), `test_cardstore` (Einlegen, Schutz, Übernahme in den Ordner, 8.3-Namen, eine Datei,
+die nicht auf der Karte war und nicht überschrieben wird, eine formatierte Karte, eine Karte, die sich nicht lesen
+lässt) und `test_media` (der Schacht im Betrieb und `--sm-dir` auf der Kommandozeile, auf einer Platine mit erfundenem
+Bootloader) laufen ohne Firmware in `npm test`. `test_esx_firmware` fährt die Strecke mit der eigenen Firmware: den
+Ordner im Betrieb einlegen, das Kartenmenü, `Load` listet die Dateien, `Save` schreibt `USER.ESX` mit seinem Datum in
+den Ordner, Ziehen.
+
+## NAND als Datei
+
+Das interne NAND der ESX-1 ist eine Datei, die einen Lauf überlebt, wie der Chip im Gerät:
+`~/.gelumpe/nand/esx.nand` (das rohe Abbild, 528 Byte je Seite, 69.206.016 Byte für 64 MiB; neben dem Kartenordner;
+anderer Ort: `GELUMPE_NAND_DIR` oder `--nand-dir /pfad`). `machine.py --nand-dir` nimmt sie, ohne Pfad vom festen Ort.
+Sie enthält OS, DSP-Programm und Nutzerdaten und gehört nie ins Repository (`*.nand` ist gitignoriert, der
+[Korg-Datenschutz](../tools/korg-guard.mjs) weist ein solches Abbild auch unter anderem Namen ab). Ohne Datei entsteht
+ein neues NAND aus OS und DSP-Programm, mit den Vorgaben im [Globalblock](#der-globalblock). Schreibt die Firmware ins
+NAND (eine Seite programmieren oder einen Block löschen) oder legt der Start OS und DSP-Programm neu hinein (unten),
+wird es nach dem Lauf zurückgeschrieben (temporäre Datei, `fsync`, umbenannt); sonst bleibt die Datei, wie sie war.
+Lesen und Schreiben übernimmt derselbe Baustein wie bei der Electribe 2 (`tools/emu/flashstore.py`, [Flash als
+Datei](emulator.md#flash-als-datei)). Eine Datei anderer Größe wird nicht angefasst: Der Lauf endet mit Exitcode 1 und
+sagt, dass ohne sie ein neues NAND aus OS und DSP-Programm entsteht. Eine Sperre für den NAND-Ordner gibt es nicht:
+Zwei Läufe, die gleichzeitig dieselbe Datei nehmen, überschreiben sich, der zuletzt endende gewinnt. Gesperrt wird nur
+der SmartMedia-Ordner (`.lock`), wie bei der Electribe 2 der Kartenordner; dort benutzt nur der Dienst die Flash-Datei,
+und er hält die Sperre des Kartenordners.
+
+**OS und DSP-Programm im NAND sind die der geladenen Dateien.** Weichen ihre Sektoren von der `.BSS` und der `.BDS`
+ab, schreibt der Emulator sie beim Start neu (und sagt das auf stderr), wie die Maschine der Electribe 2 ihre VSB in
+ihren Flash legt, und die Datei behält sie nach dem Lauf, auch wenn die Firmware nichts schreibt; der nächste Start
+findet sie also gleich. Sonst schreibt er nichts, ein gewöhnlicher Start verschiebt also keinen Block
+(`Machine.put_firmware`). Ein ND VerUp im Emulator mit einer anderen `.BSS` gilt darum nur bis zum nächsten Start.
+
+**Was ein Start aus der Datei zeigt** (**gemessen im Emulator**, [Start von Bootloader und
+OS](messungen/2026-11-29-esx-start.md#im-emulator)): Der erste Lauf auf einem leeren Ordner geht über die Recovery
+(`booted_ms` 2237,2, 1312 Schreibzugriffe) und legt die Datei an. Die Recovery schreibt den Kopf des Nutzerbereichs
+nicht, darum läuft sie bei jedem weiteren Start aus der Datei wieder, eine Millisekunde früher (`booted_ms` 2236,2,
+1320 Schreibzugriffe). Erst "All Init" macht den Nutzerbereich gültig (Hauptschleife bei 4697,5 ms, 5856
+Schreibzugriffe); danach startet das OS aus der Datei ohne Recovery und schreibt nichts, die Hauptschleife beginnt bei
+739,3 ms.
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand-dir --seconds 5.2 \
+  --keys 9,0+11,3@0 --keys @0.3 --keys 9,2@0.5 --keys @0.8      # All Init, in ~/.gelumpe/nand/esx.nand
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand-dir --seconds 1   # Hauptbild nach 0,74 s
+```
+
+`--nand DATEI` bleibt für ein eigenes Abbild: Der Lauf liest es, wenn es die Datei gibt, und schreibt es danach
+immer zurück, OS und DSP-Programm darin so, wie sie sind (ein ND VerUp darin bleibt also). `--nand` und `--nand-dir`
+schließen sich aus. Ohne beide entsteht das NAND bei jedem Start neu im Speicher; ohne `--nand-dir` und `--sm-dir`
+fasst `machine.py` `~/.gelumpe` nicht an.
+
+| Pfad | Inhalt | Anderer Ort |
+|---|---|---|
+| `~/.gelumpe/nand/esx.nand` | internes NAND der ESX-1, 69.206.016 Byte | `GELUMPE_NAND_DIR` oder `--nand-dir /pfad` |
+| `~/.gelumpe/sm/card/` | Ordner der SmartMedia-Karte | `GELUMPE_SM_DIR` oder `--sm-dir /pfad` (die Karte ist dann `<pfad>/card/`) |
+
+Beide enthalten Firmware oder Nutzerdaten und gehören nie ins Repository.
+
+Tests: `test_media` (Größe und Ort der Datei, `put_firmware` auf erfundenen Sektoren; auf der Kommandozeile eine
+Datei mit anderem OS, die es einmal bekommt und behält, eine Datei anderer Größe und was `machine.py` ablehnt),
+`test_flashstore` in `tools/emu` (ein Speicher anderer Größe), `test_esx_firmware` (ein leerer Ordner, die Recovery,
+der zweite Start aus der Datei) und `test/esx-emulator.test.mjs` ("All Init" über `--nand-dir` und der Start danach).
 
 ## Zeit und Takt
 
@@ -351,11 +468,11 @@ Die Prüfungen der ESX-1 haben weder Snapshots noch gemerkte Ergebnisse wie die 
 ([development.md](development.md#laufzeit-der-tests)): Jeder Fall startet die Firmware vom Reset, mit neuem NAND über
 die Recovery (Hauptbild nach 2,24 s Gerätezeit), mit "All Init" über 5,2 s. Darum laufen sie nebeneinander:
 `test/esx-emu.test.mjs` startet jeden Fall von `test_esx_firmware` in einem eigenen Prozess, `startmodes.py` verteilt
-seine Wege über `parallel.py` (`GELUMPE_JOBS`). Gemessen auf einem Ryzen 7 3800X: alle Fälle zusammen 133 s
-Rechenzeit, der längste ("All Init" mit dem Start danach) 37 s, `node --test test/esx-emu.test.mjs
-test/esx-emulator.test.mjs` mit `ESX_FW_DIR` 38 s; die 22 Startwege zu 2 s mit vier Arbeitsprozessen 13 s. Ohne
-Firmware braucht `node --test test/esx-emu.test.mjs` 2,5 s, seine Prozesse zusammen 12 s. Quelle: Messung
-2026-11-30/esx-tempo.
+seine Wege über `parallel.py` (`GELUMPE_JOBS`). Gemessen auf einem Ryzen 7 3800X: alle 14 Fälle zusammen 168 s
+(Summe der Wanduhr, acht nebeneinander), der längste ("All Init" mit dem Start danach) 38 s, `node --test test/esx-emu.test.mjs
+test/esx-emulator.test.mjs` mit `ESX_FW_DIR` 40 s; die 22 Startwege zu 2 s mit vier Arbeitsprozessen 13 s. Ohne
+Firmware braucht `node --test test/esx-emu.test.mjs` 5,6 s, seine Prozesse zusammen 24 s; am längsten braucht dort
+`test_cardstore` mit 5,3 s, weil jede seiner Karten 64 MiB hat. Quelle: Messung 2026-11-30/esx-tempo.
 
 ### Tempo des Emulators
 
@@ -397,13 +514,13 @@ Zugriff), auf dem Hauptbild der Kern (rund 0,79 der 0,89 s); die Zahlen unter Li
 npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
 ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs   # dazu die eigene Firmware
 cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
-cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer   # Modelle, Prüflauf, Bau
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_cardstore test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer test_media   # Modelle, Prüflauf, Bau
 ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware   # mit der eigenen Firmware
 cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
 ```
 
 Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
-`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_firmware` (Dateien, Signaturen und Profil, auf
+`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_cardstore` (der Kartenordner), `test_firmware` (Dateien, Signaturen und Profil, auf
 erfundenem Code aus dem Assembler), `test_sh7709s` (Peripherie des Chips), `test_startmodes` (der Bericht der
 Startwege), `test_native` (Name und Compile-Zeile der Bibliothek des Kerns, ohne Compiler) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
 darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss). Die Platine aus `machine.py` wird nach Thema
@@ -411,8 +528,10 @@ geprüft: `test_panel` ist das Bedienfeld, also die Zeitpläne der Optionen, die
 hinein und hinaus und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und LEDs an den Pins; `test_timer` ist die
 Zeit: wo ein Lauf endet, der Start auf den Takt, Halt und Fehler als Assert, eine Stelle im SDRAM, deren Code
 überschrieben ist, ein Ausstieg gleich nach dem Schreiben eines Zeitgebers, die Zustände des Drehgebers auf ihren
-Takt, ein Schritt, der die Ruhe des vorigen abwartet, und der Bericht mit `screens` und `interrupts`. Keiner davon
-braucht Firmware; `test_firmware` hat dazu einen Teil mit der eigenen.
+Takt, ein Schritt, der die Ruhe des vorigen abwartet, und der Bericht mit `screens` und `interrupts`; `test_media` sind
+die Medien: eine Karte, die zwischen zwei Läufen in den Schacht kommt und wieder heraus, das NAND als Datei und beide
+auf der Kommandozeile (`machine.main` auf der erfundenen Platine, mit Dateien in einem temporären Ordner). Keiner
+davon braucht Firmware; `test_firmware` hat dazu einen Teil mit der eigenen.
 
 `test_esx_firmware` und der Teil von `test_firmware` mit der eigenen Firmware (jede Stelle des Profils genau einmal
 an ihrer Adresse, eine Firmware mit einer geänderten Stelle abgewiesen) brauchen die eigene Firmware in `ESX_FW_DIR`
@@ -424,15 +543,17 @@ Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum H
 Anhalten des DSP-Laders, "All Init" mit dem gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den
 Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den Globalblock mit Controllern, Program Change, Menü,
 Drehgeber, Effect-Schalter und Ribbon und die MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie
-müssen genau das Layout schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie
+müssen genau das Layout schreiben, das der Emulator selbst anlegt), dass ein geteilter Lauf genau so endet wie
 ein ganzer, auch mit Regler, Drehgeber und Effect-Schalter unterwegs und Schnitten zwischen den Zuständen des
-Drehgebers. Jeder Fall läuft in einem eigenen Prozess, nebeneinander: zusammen rund 133 s Rechenzeit, der
-längste ("All Init") rund 37 s, der ganze Lauf mit `test/esx-emulator.test.mjs` rund 38 s
+Drehgebers, das NAND als Datei mit der Recovery und dem zweiten Start daraus und den Kartenordner, im Betrieb
+eingelegt, mit Kartenmenü, `Load` und `Save`. Jeder Fall läuft in einem eigenen Prozess, nebeneinander: zusammen
+rund 168 s nach der Wanduhr, der längste ("All Init") rund 38 s, der ganze Lauf mit `test/esx-emulator.test.mjs` rund 40 s
 ([Tempo der Prüfungen](#tempo-der-prüfungen)).
 
 `test/esx-emulator.test.mjs` läuft in `npm run test:emu` und `test:local` mit gesetztem `ESX_FW_DIR` und mit
 `ESX_EMU_REQUIRED=1`: der Prüflauf mit seinen Ergebnissen, der Start aus `machine.py --seconds 3` mit dem Vertrag
-seines Berichts, Program Change von außen und ein Ordner, der fehlt oder leer angegeben ist.
+seines Berichts, Program Change von außen, ein Ordner, der fehlt oder leer angegeben ist, und "All Init" über
+`--nand-dir` in einen temporären Ordner (`GELUMPE_NAND_DIR`) mit dem Start danach.
 
 Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -504,9 +625,10 @@ erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen pr
   der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Am MIDI-Eingang sind Start und Clock (mit
   Clock auf Auto) und Program Change auf Kanal 1 geprüft, Bank Select nur von Hand. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
   der Emulator nennt sie nach Zeile und Spalte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
-  das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten und Regler gibt
-  es nur über die Aufrufe der Maschine und als Zeitplan der Kommandozeile, noch nicht auf einer Seite; die Karte steckt
-  vom Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
+  das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft; der Kartenordner nimmt
+  64 MiB, nur den Hauptordner und 8.3-Namen. Tasten und Regler gibt
+  es nur über die Aufrufe der Maschine und als Zeitplan der Kommandozeile, noch nicht auf einer Seite; auf der
+  Kommandozeile steckt die Karte vom Einschalten an, im Betrieb wechselt sie nur über die Aufrufe der Maschine. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
   **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.

@@ -4,12 +4,18 @@
 
     ESX_FW_DIR=/path python -m unittest test_esx_firmware      (from tools/esx/emu)
 """
+import contextlib
+import io
+import json
 import os
 import random
+import struct
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
+import cardstore
 import fat12
 import firmware
 import machine
@@ -58,6 +64,22 @@ def global_page(m, steps):
     for _ in range(steps):
         press(m, (8, 4))
     return m.lcd.lines()
+
+
+def card_menu(m):
+    """GLOBAL, then SHIFT held and row 7, column 4: the OS's card menu; returns the display."""
+    press(m, (11, 4))
+    t = m.time()
+    machine.run_keys(m, 0.7, [(t, {(0, 1)}), (t + 0.1, {(0, 1), (7, 4)}), (t + 0.25, {(0, 1)}), (t + 0.35, set())])
+    return m.lcd.lines()
+
+
+def cli(*argv):
+    """machine.py's command line in this process: its exit code and its report."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = machine.main(list(argv))
+    return code, json.loads(out.getvalue())
 
 
 def startmodes_frames(screens):
@@ -353,6 +375,91 @@ class Boot(unittest.TestCase):
         self.assertEqual((whole.cycles(), whole.dsp_words, whole.dsp_frames, whole.lcd.lines(), whole.dial_pins, whole.boot_ms),
                          (parts.cycles(), parts.dsp_words, parts.dsp_frames, parts.lcd.lines(), parts.dial_pins, parts.boot_ms))
         self.assertEqual(whole.lcd.lines()[0], "PitchSft", "the Effect switch reached the OS")
+
+
+class Media(unittest.TestCase):
+    """The internal NAND as a file and the card from a folder (machine.py, cardstore.py)."""
+
+    def test_an_empty_nand_folder_gets_the_nand_and_the_next_start_runs_from_it(self):
+        """--nand-dir on an empty folder: a new NAND, whose Recovery writes the user area, then esx.nand is saved. The
+        next start loads it as it was saved: its OS and DSP program are those of the files, so nothing is written
+        before the run. The Recovery does not write the user area's header (only All Init does), so that start runs
+        it again, 1 ms sooner than the first (2236.2 ms, measured)."""
+        fw = fw_or_skip(self)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "nand"
+            code, first = cli("--fw-dir", FOLDER, "--nand-dir", str(folder), "--seconds", "3")
+            self.assertEqual(code, 0)
+            self.assertTrue(2237 <= first["booted_ms"] <= 2239, first["booted_ms"])
+            self.assertGreater(first["nand_writes"], 0, "the Recovery wrote the user area")
+            saved = (folder / machine.NAND_FILE).read_bytes()
+            self.assertEqual(len(saved), machine.NAND_BYTES)
+            image = ssfdc.Image.load(machine.nand_store(folder).load())
+            self.assertEqual(machine.Machine.put_firmware(image, fw), [], "OS and DSP program in it are the files'")
+            self.assertEqual(bytes(image.raw), saved, "nothing written, no block moved")
+            again = machine.Machine(fw, internal=image)
+            again.add_exit(again.profile.site("recovery"))
+            self.assertEqual(again.run(3.0), sh3.STOP_EXIT, "the Recovery again")
+            again.clear_exits()
+            again.run_until(3.0)
+            self.assertEqual(again.lcd.lines(), ("--------", "A.01  "))
+            self.assertTrue(2236 <= again.boot_ms <= 2237, again.boot_ms)
+            self.assertTrue(again.internal.dirty, "and wrote the user area again")
+
+    def test_a_card_put_in_while_the_os_runs_is_read_and_written_by_it(self):
+        """The card folder (cardstore.py) goes in while the OS shows its main screen. GLOBAL, then SHIFT + row 7,
+        column 4 opens the card menu, which says No Card before; with the card in, Load and All list its .ESX files,
+        and Save, All, USER writes USER.ESX, dated 01.01.2003 at 0:00, which goes into the folder. Taken out, the menu says No Card again."""
+        fw = fw_or_skip(self)
+        with tempfile.TemporaryDirectory() as tmp:
+            cards = cardstore.CardStore(Path(tmp) / "sm", flusher=False)
+            try:
+                (cards.dir / "a.esx").write_bytes(b"A" * 1000)          # made-up files: the OS only lists them
+                (cards.dir / "song one.esx").write_bytes(b"S" * 70_000)
+                m = machine.Machine(fw)
+                m.run(2.5)
+                self.assertTrue(m.booted)
+                self.assertEqual(card_menu(m), ("No Card ", "Error "))
+                press(m, (9, 5))                                        # PATTERN: back to the main screen
+                cards.insert()
+                m.insert_card(cards.image)
+                self.assertEqual(card_menu(m), ("CardMenu", "Load  "))
+                press(m, (7, 4))
+                self.assertEqual(m.lcd.lines(), ("Load    ", "All   "))
+                press(m, (7, 4), after=1.0)
+                self.assertEqual(m.lcd.lines(), ("A       ", "LdFile"), "the first .ESX file of the card")
+                machine.run_keys(m, 0.5, [], dial=[(m.time(), 1)])
+                self.assertEqual(m.lcd.lines(), ("SONG_ONE", "LdFile"), "the next one, under its 8.3 name")
+                self.assertEqual(m.card.log, [], "nothing written to the card by listing it")
+                press(m, (9, 5))
+                self.assertEqual(card_menu(m), ("CardMenu", "Load  "))
+                machine.run_keys(m, 0.5, [], dial=[(m.time(), 1)])
+                self.assertEqual(m.lcd.lines(), ("CardMenu", "Save  "))
+                press(m, (7, 4))
+                self.assertEqual(m.lcd.lines(), ("Save    ", "All   "))
+                shown = len(m.screen_log)
+                press(m, (7, 4))
+                self.assertIn(("NameFile", "USER  "), [s[1:] for s in m.screen_log[shown:]], "its cursor blinks")
+                press(m, (7, 4), after=1.0)
+                self.assertEqual(m.lcd.lines()[0], "Metronom", "saved, back in the global menu")
+                self.assertTrue(cards.flush())
+                self.assertIsNone(cards.sync_error)
+                card = fat12.open_card(cards.image)
+                self.assertEqual(card.check(), [], "the OS's tables agree with fat12.py's")
+                root = card._root()
+                slot = next(i for i, key, *_ in card._entries(root) if key == b"USER    ESX")
+                at = slot * 32
+                self.assertEqual(struct.unpack_from("<3H", root, at + 14) + struct.unpack_from("<2H", root, at + 22),
+                                 (0, 0x2E21, 0x2E21, 0, 0x2E21), "made, read and written on 01.01.2003 at 0:00")
+                self.assertGreater((cards.dir / "USER.ESX").stat().st_size, 0)
+                self.assertEqual((cards.dir / "song one.esx").read_bytes(), b"S" * 70_000, "left as it was")
+                m.eject_card()
+                cards.eject()
+                press(m, (9, 5))
+                self.assertEqual(card_menu(m), ("No Card ", "Error "))
+                self.assertTrue((cards.dir / "USER.ESX").exists())
+            finally:
+                cards.close()
 
 
 if __name__ == "__main__":

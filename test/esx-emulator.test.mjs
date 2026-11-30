@@ -1,7 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { emuPython } from "./support/emu.mjs";
@@ -25,8 +26,8 @@ const file = ext => join(folder, readdirSync(folder).find(name => name.toUpperCa
 // The core's name hashes its source with LF line ends, as a checkout with CRLF has the same core.
 const coreId = () => `sh3-${sha256(Buffer.from(readFileSync(core).toString("latin1").replace(/\r\n/g, "\n"), "latin1")).slice(0, 12)}`;
 
-async function boot(args) {
-  const result = await exec(python, [machine, "--fw-dir", folder, ...args], { timeout: 300_000, maxBuffer: 1024 * 1024 });
+async function boot(args, env) {
+  const result = await exec(python, [machine, "--fw-dir", folder, ...args], { timeout: 300_000, maxBuffer: 1024 * 1024, env });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr || result.stdout);
   const lines = result.stdout.trim().split("\n");
@@ -106,5 +107,22 @@ describe("the ESX-1 firmware in the emulator", { concurrency: slots }, () => {
     const report = await boot(["--seconds", "3", "--midi", "C005@1.0", "--midi", "C005@2.6"]);
     assert.equal(report.midi_dropped, 1);
     assert.deepEqual(report.lines, ["--------", "A.06  "]);
+  });
+
+  test("emulate:2026-11-29/esx-start, the NAND folder keeps All Init, and the next start runs from it without the Recovery", { skip }, async () => {
+    // A temporary folder through GELUMPE_NAND_DIR, which --nand-dir without a folder takes; never the user's ~/.gelumpe.
+    const dir = mkdtempSync(join(tmpdir(), "gelumpe-esx-nand-"));
+    try {
+      const env = { ...process.env, GELUMPE_NAND_DIR: dir };
+      const init = await boot(["--nand-dir", "--seconds", "5.2", "--keys", "9,0+11,3@0", "--keys", "@0.3", "--keys", "9,2@0.5", "--keys", "@0.8"], env);
+      assert.ok(init.nand_writes > 0, "All Init wrote the user area");
+      assert.equal(statSync(join(dir, "esx.nand")).size, 69_206_016, "the raw NAND, 528 bytes a page");
+      const next = await boot(["--nand-dir", "--seconds", "1"], env);
+      assert.ok(next.booted_ms >= 739 && next.booted_ms <= 740, `main loop at ${next.booted_ms} ms`);
+      assert.equal(next.nand_writes, 0, "no Recovery: nothing written");
+      assert.deepEqual(next.lines, ["        ", "A.01  "]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

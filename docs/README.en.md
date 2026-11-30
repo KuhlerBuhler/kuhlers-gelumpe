@@ -37,7 +37,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [architektur.md](architektur.md) | Gatekeeper, send path, rehearsal, terminal, error catalog, design |
 | [patcher.en.md](patcher.en.md) | Patching the firmware: patch format, hooks, rules, emergency switch, patch table ([German](patcher.md)) |
 | [emulator.md](emulator.md) | The emulator: installation, service, card and flash, boot, check runs |
-| [esx-emulator.md](esx-emulator.md) | The emulator for the ESX-1: status, SH-3 core, assembler, firmware and its profile, machine, tests and the isolated routine run, limits |
+| [esx-emulator.md](esx-emulator.md) | The emulator for the ESX-1: status, SH-3 core, assembler, firmware and its profile, machine, card and NAND as a file, tests and the isolated routine run, limits |
 | [geraetekarte.md](geraetekarte.md) | The device map: format, evidence, conversions, expert mode |
 | [linter.md](linter.md) | The linter, its knowledge about effects, the simulated device, open points |
 | [speicherbereiche.md](speicherbereiche.md) | Measured memory areas, write limits, areas still open |

@@ -94,6 +94,28 @@ class Chip(unittest.TestCase):
         self.chip.command(0x10)
         self.assertEqual(self.chip.read() & 1, 1, "status says fail")
         self.assertEqual(self.image.page(2, 0)[0], 0xFF)
+        self.assertFalse(self.chip.dirty, "nothing written")
+
+    def test_a_program_and_an_erase_make_the_chip_dirty_and_tell_its_image(self):
+        """What the host keeps (the NAND file, the card folder) is written back only after the chip wrote."""
+        touched = []
+        self.image.touch = lambda: touched.append(len(self.chip.log))
+        self.chip.command(0x90)
+        self.address(0)
+        self.chip.command(0x00)
+        self.address(0, 64, 0)
+        self.chip.read()
+        self.assertEqual((self.chip.dirty, touched), (False, []), "reads write nothing")
+        self.chip.command(0x80)
+        self.address(0, 64, 0)
+        self.chip.write(0)
+        self.chip.command(0x10)
+        self.assertEqual((self.chip.dirty, touched), (True, [1]))
+        self.chip.dirty = False                             # the host saved it
+        self.chip.command(0x60)
+        self.address(64, 0)
+        self.chip.command(0xD0)
+        self.assertEqual((self.chip.dirty, touched), (True, [1, 2]))
 
 
 if __name__ == "__main__":

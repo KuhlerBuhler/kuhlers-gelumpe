@@ -105,6 +105,10 @@ class Image:
         at = (block * PAGES + page) * RAW
         return self.raw[at:at + RAW]
 
+    def touch(self):
+        """The chip calls this after it programmed or erased (nand.py); a card the host mirrors into a folder
+        (cardstore.CardImage) notes the time there."""
+
     def program(self, block, page, data, field):
         if len(data) != PAGE:
             raise ValueError("a page is 512 bytes")

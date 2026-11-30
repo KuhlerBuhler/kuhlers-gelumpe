@@ -10,6 +10,8 @@
         --keys 9,5+10,5@0 --keys @0.3   (ND VerUp: the OS from the card into the internal NAND)
     tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --seconds 3 --midi C005@2.6
                                         (program change C0 05 on MIDI channel 1: pattern A.06)
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --nand-dir --sm-dir --seconds 3
+                                        (the NAND from ~/.gelumpe/nand/esx.nand, the card from ~/.gelumpe/sm/card)
 
 The run prints one line of JSON (main). What the board connects, as the firmware drives it (derived from the
 bootloader, docs/esx-emulator.md):
@@ -19,7 +21,8 @@ bootloader, docs/esx-emulator.md):
                  the tube calibration block ("TUBECALIBDATA"); erased here, which the firmware reads as none
     SDRAM        32 MiB at 0x0C000000
     NAND         data port 0xB4000000; port E: CE# of the internal NAND on PE1, of the card on PE3,
-                 CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card), PF0 low = a card in the slot
+                 CLE PE4, ALE PE5, WP# PE6; port F: R/B# PF3 (internal), PF2 (card), PF0 low = a card in the slot,
+                 read each time the firmware goes to the card (0x0C00608C), so a card goes in and out while it runs
     display      HD44780, D7-D4 on SC3-SC0, RS SC5, R/W SC6, E PE2
     LEDs         13 rows of 8, multiplexed: row r selected by PD3-PD0 = r + 3, its LEDs on PC7-PC0 (0x0C0B3C3A)
     knobs        4 groups of 4 on AN0-AN3, the group selected by PD7 (bit 0) and PD5 (bit 1) (0x0C081442): 12 knobs,
@@ -59,9 +62,12 @@ import sys
 import time
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py, shared with the Electribe 2
+# lifetime.py and flashstore.py, shared with the Electribe 2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))
 
+import cardstore  # noqa: E402
 import firmware  # noqa: E402
+import flashstore  # noqa: E402
 import lcd as lcd_mod  # noqa: E402
 import lifetime  # noqa: E402
 import nand as nand_mod  # noqa: E402
@@ -81,6 +87,12 @@ SDRAM = 0x0C000000
 SDRAM_SIZE = 32 << 20
 FLASH_SIZE = 512 << 10
 FLASH_CODE = 0x7C000                         # content and header; the bootloader reads its header at 0x7BFE0
+INTERNAL_DEVICE = 0x76                       # the internal NAND: 64 MiB (Modellannahme, its size is not known)
+# The internal NAND as a file that outlives a run, like the Electribe 2's flash (flashstore.py): esx.nand in the NAND
+# folder, the raw image with 528 bytes a page. It holds the OS and the DSP program: never in the repo.
+NAND_FILE = "esx.nand"
+NAND_BYTES = ssfdc.DEVICES[INTERNAL_DEVICE][0] // ssfdc.PAGE * ssfdc.RAW
+NAND_ENV = "GELUMPE_NAND_DIR"
 
 ROW_CODE = [((int(f"{r:04b}"[::-1], 2)) ^ 1) for r in range(16)]   # scan row -> code on PJ7-PJ4
 CODE_ROW = {code: row for row, code in enumerate(ROW_CODE)}
@@ -153,8 +165,10 @@ class Machine:
         self.chip.ports.control(PORT_H, 0xAAAA)
         self.lcd = lcd_mod.Lcd()
         self.internal = nand_mod.Nand(internal or self.internal_image(fw, global_defaults=global_defaults, profile=p))
-        self.card = nand_mod.Nand(card) if card is not None else None
+        self.card = None                              # the card's chip while one is in the slot (insert_card)
         self._select(self.chip.ports.level(PORT_E))
+        if card is not None:
+            self.insert_card(card)
         self.keys = set(keys)                         # (scan row, column 0-5) held
         self.straps = set(straps)                     # matrix points closed on the board
         self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_REST or KNOB_MID if not set
@@ -219,7 +233,7 @@ class Machine:
         return True
 
     @staticmethod
-    def internal_image(fw, device=0x76, global_defaults=True, profile=None):
+    def internal_image(fw, device=INTERNAL_DEVICE, global_defaults=True, profile=None):
         """An internal NAND with the OS from logical sector 0, the DSP program from 0x1000 and, with
         global_defaults, the global sector at 0x17E0. The size (64 MiB) is a Modellannahme. A factory device
         has Korg's user data from 0x17E0 on (derived; "USRVerUp" writes 0x1420 sectors there from a *.BUS file)."""
@@ -230,6 +244,22 @@ class Machine:
         if global_defaults:
             image.write(GLOBAL_SECTOR, Machine.global_sector(fw, profile))
         return image
+
+    @staticmethod
+    def put_firmware(image, fw):
+        """Makes the OS and the DSP program in a kept NAND (the NAND file) those of the loaded files, as the
+        Electribe 2's machine puts its VSB into its flash: each part is written only where its sectors differ, so
+        an ordinary start moves no block and leaves the image as it was. An ND VerUp done in the emulator with
+        another file is undone by that at the next start. Returns the parts it wrote ("os", "dsp")."""
+        parts = [("os", fw.OS_SECTOR, fw.os_sectors())]
+        if fw.bds is not None:
+            parts.append(("dsp", fw.DSP_SECTOR, fw.dsp_sectors()))
+        wrote = []
+        for name, sector, data in parts:
+            if image.read(sector, len(data) // ssfdc.PAGE) != data:
+                image.write(sector, data)
+                wrote.append(name)
+        return wrote
 
     # ---- pins ---------------------------------------------------------------------------------
     def drive(self, port):
@@ -368,6 +398,23 @@ class Machine:
         self._dial.extend(states)
         if states:
             self._dial_free = states[-1][0] + hold + gap
+
+    def insert_card(self, image):
+        """Puts a SmartMedia card into the slot from now on: an ssfdc.Image, or the card folder's medium
+        (cardstore.CardImage). PF0 reads low and the card's chip answers on CE# PE3. Also while the OS runs: the
+        bootloader's driver, which the OS calls, reads PF0 each time it goes to the card (0x0C00608C, debounced in
+        0x0C007604), and nothing polls it on the main screen; so the OS notices at its next look (its card menu,
+        docs/esx-emulator.md)."""
+        pe = self.chip.ports.level(PORT_E)
+        self.card = nand_mod.Nand(image)
+        self.card.write_protect = not (pe & 0x40)
+        self._select(pe)
+
+    def eject_card(self):
+        """Takes the card out of the slot from now on: PF0 reads high, nothing answers on CE# PE3. What its chip
+        programmed is in its image; a command it was in the middle of is lost, as with a card pulled out."""
+        self.card = None
+        self._select(self.chip.ports.level(PORT_E))
 
     def _inputs(self, now):
         while self._dial and self._dial[0][0] <= now:
@@ -651,6 +698,26 @@ class Machine:
         }
 
 
+def nand_store(folder=None, sm_root=None):
+    """The NAND file: esx.nand in `folder`, else in GELUMPE_NAND_DIR, else in nand/ next to the SmartMedia folder
+    `sm_root` (cardstore.default_dir() when not given), as the Electribe 2's flash folder sits next to its card
+    folder; kept as the Electribe 2 keeps its flash (flashstore.py). load_nand reads it."""
+    folder = folder or os.environ.get(NAND_ENV) or Path(sm_root or cardstore.default_dir()).parent / "nand"
+    return flashstore.FlashStore(folder, NAND_FILE, NAND_BYTES)
+
+
+def load_nand(store):
+    """The image in the NAND file, or None while there is none (a new NAND is made then). A file of another size
+    is refused in German and left alone (FlashError)."""
+    try:
+        data = store.load()
+    except flashstore.FlashError:
+        raise flashstore.FlashError(
+            f"Die NAND-Datei {store.path} hat {store.path.stat().st_size} Byte, ein NAND hat {store.size}. Sie wird "
+            "nicht überschrieben; verschiebe sie, dann entsteht ein neues NAND aus OS und DSP-Programm.") from None
+    return ssfdc.Image.load(data) if data is not None else None
+
+
 def load_image(path):
     with open(path, "rb") as f:
         return ssfdc.Image.load(f.read())
@@ -780,8 +847,17 @@ def main(argv=None):
     ap.add_argument("--seconds", type=float, default=3.0, help="device time to run")
     ap.add_argument("--nand", help="raw image of the internal NAND: read if the file exists, else made from the "
                                    "firmware, and written back after the run. It holds the firmware: keep it out of the repo")
+    ap.add_argument("--nand-dir", nargs="?", const=True, metavar="DIR",
+                    help="the internal NAND from esx.nand in this folder (made from the firmware while there is none), "
+                         "with the OS and DSP program of --fw-dir, written back when the firmware wrote to it or the start "
+                         "put that OS or DSP program into it; without DIR GELUMPE_NAND_DIR, else nand/ next to the "
+                         "SmartMedia folder. Not with --nand")
     ap.add_argument("--card", help="raw image of a SmartMedia card in the slot (fat12.py makes one), written back "
                                    "after the run")
+    ap.add_argument("--sm-dir", nargs="?", const=True, metavar="DIR",
+                    help="a SmartMedia card in the slot made from the files in DIR/card (its root folder, cardstore.py); "
+                         "what the firmware writes goes back into that folder after the run; without DIR GELUMPE_SM_DIR, "
+                         "else ~/.gelumpe/sm. Not with --card")
     ap.add_argument("--keys", action="append", default=[], metavar="ROW,COL[+ROW,COL]@SECONDS",
                     help="from a device time on hold exactly these keys (scan row, column 0-5), e.g. 9,0+11,3@0; "
                          "'@SECONDS' lets go of all. Repeatable")
@@ -798,25 +874,56 @@ def main(argv=None):
     ap.add_argument("--blank-globals", action="store_true",
                     help="a new internal NAND without the global block (as a device whose user data is erased)")
     ap.add_argument("--seed-globals", action="store_true",
-                    help="write the OS's global defaults into a --nand image whose global block is empty")
+                    help="write the OS's global defaults into an existing NAND image whose global block is empty")
     args = ap.parse_args(argv)
-    exists = bool(args.nand) and os.path.exists(args.nand)
+    if args.nand and args.nand_dir is not None:
+        ap.error("--nand and --nand-dir name two NANDs; take one")
+    if args.card and args.sm_dir is not None:
+        ap.error("--card and --sm-dir name two cards; take one")
+    if "" in (args.nand_dir, args.sm_dir):
+        ap.error("--nand-dir and --sm-dir take a folder, not an empty name")
+    sm_root = Path(args.sm_dir) if isinstance(args.sm_dir, str) else None
+    store = None
+    if args.nand_dir is not None:
+        try:
+            store = nand_store(Path(args.nand_dir) if isinstance(args.nand_dir, str) else None, sm_root)
+        except OSError as error:
+            print(f"Emulation failed: NAND-Ordner: {error}", file=sys.stderr)
+            return 1
+    exists = store.path.exists() if store is not None else bool(args.nand) and os.path.exists(args.nand)
     if args.blank_globals and args.seed_globals:
         ap.error("--blank-globals and --seed-globals contradict each other")
     if args.seed_globals and not exists:
-        ap.error("--seed-globals needs an existing --nand image (a new one gets the defaults anyway)")
+        ap.error("--seed-globals needs an existing NAND image (a new one gets the defaults anyway)")
     if args.blank_globals and exists:
-        ap.error("--blank-globals only shapes a new NAND; the --nand image exists")
+        ap.error("--blank-globals only shapes a new NAND; the NAND image exists")
+    cards = None
     try:
         inputs = schedule([parse_keys(s) for s in args.keys], [parse_knob(s) for s in args.knob],
                           [parse_midi(s) for s in args.midi], [parse_dial(s) for s in args.dial],
                           [parse_effect(s) for s in args.effect])
         fw = firmware.Firmware.find(args.fw_dir)
-        internal = load_image(args.nand) if exists else None
-        if internal is not None and args.seed_globals and Machine.seed_globals(internal, fw):
+        wrote = []
+        if store is not None:
+            internal = load_nand(store)
+            wrote = Machine.put_firmware(internal, fw) if internal is not None else []
+            if wrote:
+                print(f"NAND file: the {' and '.join(wrote).upper()} sectors differed from the loaded files and were "
+                      "written from them", file=sys.stderr)
+        else:
+            internal = load_image(args.nand) if exists else None
+        seeded = bool(internal is not None and args.seed_globals and Machine.seed_globals(internal, fw))
+        if seeded:
             print("global block was empty: the OS's defaults written to sector 0x17E0", file=sys.stderr)
         card = load_image(args.card) if args.card else None
+        if args.sm_dir is not None:
+            cards = cardstore.CardStore(sm_root, flusher=False)
+            for skipped in cards.insert()["skipped"]:
+                print(f"Nicht auf der Karte: {skipped['path']} ({skipped['why']})", file=sys.stderr)
+            card = cards.image
         m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)
+        # What --seed-globals and put_firmware wrote is kept in the NAND file too, saved once.
+        m.internal.dirty = seeded or bool(wrote)
         # The LEDs of the report are the ones lit at the end: their window starts LED_WINDOW_S before it.
         inputs = sorted(inputs + [(max(0.0, args.seconds - LED_WINDOW_S), 5, None)], key=lambda e: (e[0], e[1]))
         midi_out = []
@@ -833,8 +940,11 @@ def main(argv=None):
         midi_out += m.midi_out()
         if args.nand:
             save_image(args.nand, m.internal.image)
+        if store is not None and m.internal.dirty:
+            store.save(m.internal.image.raw)
+            m.internal.dirty = False
         if args.card:
-            save_image(args.card, m.card.image)
+            save_image(args.card, card)
         report = m.report(midi_out)
     except native.BuildError as error:
         print("Der SH-3-Kern lässt sich nicht bauen: einen C-Compiler installieren oder CC setzen "
@@ -843,7 +953,13 @@ def main(argv=None):
     except Exception as error:
         print(f"Emulation failed: {error}", file=sys.stderr)
         return 1
+    finally:
+        if cards is not None:
+            cards.close()                             # the card comes out: what the firmware wrote goes into the folder
     print(json.dumps(report, sort_keys=True))
+    if cards is not None and cards.sync_error:
+        print(f"Kartenordner: {cards.sync_error}", file=sys.stderr)
+        return 1
     return 1 if m.asserts else 0
 
 

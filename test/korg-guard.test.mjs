@@ -50,6 +50,7 @@ test("a raw SmartMedia image, the NAND file of the ESX-1 emulator, is refused by
   assert.ok(check("x.bin", image, new Set()).some(r => /SmartMedia/.test(r)));
   assert.deepEqual(check("x.bin", image.subarray(0, 1000), new Set()), [], "not a whole number of blocks");
   assert.ok(check("intern.nand", Buffer.from("hello"), new Set()).some(r => /file name/.test(r)));
+  assert.ok(check("esx.nand", Buffer.from("hello"), new Set()).some(r => /file name/.test(r)), "the file of the NAND folder");
 });
 
 test("a slice of known data is found at any offset, also as hex text, and unrelated data is not", () => {
