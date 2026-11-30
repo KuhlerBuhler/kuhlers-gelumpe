@@ -2,15 +2,17 @@
 """The ESX-1 board around the SH-3 core: Korg's own bootloader starts from reset and loads the OS.
 
     tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --seconds 3
-    tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 6 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --nand ~/esx.nand --seconds 6 \\
+        --keys 9,0+11,3@0 --keys @0.3 --keys 9,2@0.5 --keys @0.8
                                         (All Init: WRITE + SOLO at power on, then confirm; the image is kept)
     tools/emu/.venv/bin/python tools/esx/emu/fat12.py new card.nand /path/to/firmware/ESX0102N.BSS
-    tools/emu/.venv/bin/python tools/esx/emu/machine.py --card card.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
-                                        (ND VerUp: the OS from the card into the internal NAND)
-    tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --card card.nand --seconds 6 \\
+        --keys 9,5+10,5@0 --keys @0.3   (ND VerUp: the OS from the card into the internal NAND)
+    tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --seconds 3 --midi C005@2.6
                                         (program change C0 05 on MIDI channel 1: pattern A.06)
 
-What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
+The run prints one line of JSON (main). What the board connects, as the firmware drives it (derived from the
+bootloader, docs/esx-emulator.md):
 
     flash        512 KiB at 0x00000000 (0xA0000000): the bootloader as its update writes it, 0x7BFE0 bytes of
                  content, the file header at 0x7BFE0 (0x0C008318), then flash sector 10 (16 KiB at 0x7C000),
@@ -42,19 +44,31 @@ switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is
 NAND gets the OS's own defaults in its global block (GLOBAL_SECTOR); a device from the factory has Korg's
 own data there (derived), which none of the three files holds. A knob nobody set stands at mid-scale, the
 ribbon at released, the Effect switch at FX type 0.
+
+The places of the firmware the board hooks or reads come from its profile (firmware.py): the main loop of the OS,
+whose start ends the boot (`booted`), the DSP loader's halt (an assert), the tables of the global defaults and
+of the Effect switch, and where the OS runs.
 """
 
 import argparse
+import collections
+import hashlib
+import json
 import os
 import sys
 import time
+from pathlib import Path
 
-import firmware
-import lcd as lcd_mod
-import nand as nand_mod
-import sh3
-import sh7709s
-import ssfdc
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py, shared with the Electribe 2
+
+import firmware  # noqa: E402
+import lcd as lcd_mod  # noqa: E402
+import lifetime  # noqa: E402
+import nand as nand_mod  # noqa: E402
+import native  # noqa: E402
+import sh3  # noqa: E402
+import sh7709s  # noqa: E402
+import ssfdc  # noqa: E402
 
 BUS_HZ = 48_000_000                         # CKIO; FRQCR 0x0112: CPU twice that, peripheral clock half of it
 CPU_HZ = 2 * BUS_HZ
@@ -77,6 +91,8 @@ STRAPS = {(6, 0)}
 LED_ROWS = 13
 LED_FIRST_CODE = 3                          # PD3-PD0 of LED row 0 (table 0x0C00A008: 3 to 15)
 LED_DUTY = 0.25                             # lit: on for at least this part of its row's share of the time
+LED_WINDOW_S = 0.1                          # the report's leds_on: what was lit in the last 0.1 s of the run
+SCREEN_SAMPLE_S = 0.1                       # the report's screens: display changes seen every 0.1 s, as on the E2
 KNOB_MID = 0x200                            # a knob nobody set: mid-scale of the 10-bit converter (Modellannahme)
 # The ribbon at (1,2): the OS takes more than 52 of 63 as released (0x0C0813CC); at mid-scale it would be
 # touched and the arpeggiator would play on (Modellannahme: released reads full scale).
@@ -86,28 +102,38 @@ KNOBS = {(0, 0): "EG Time", (0, 1): "Depth", (0, 2): "Slider", (0, 3): "Cutoff",
          (1, 1): "Speed", (1, 2): "Ribbon", (1, 3): "EG Int", (2, 0): "Pan", (2, 1): "FX Edit 1",
          (2, 2): "Start Point", (2, 3): "Resonance", (3, 0): "Level", (3, 1): "FX Edit 2"}
 # The global block: MIDI channels, controller numbers, clock, filters, from logical sector 0x17E0, which the OS
-# loads unchecked at every start (0x0C0B91D4). The OS has defaults for its bytes 0x20-0xDF but never copies
-# them (0x0C0B1354 has no caller); they are read from the user's own OS file at run time, nothing of them is in
-# this repository (an image kept with --nand holds them like the OS).
+# loads unchecked at every start (0x0C0B91D4). The OS has defaults for its bytes 0x20-0xDF (the profile's
+# global_defaults, 0x0C0DADAC in OS 1.02) but never copies them (0x0C0B1354, the copy of 0xC0 bytes, has no caller;
+# its count is part of the profile's signature); they are read from the user's own OS file at run time, nothing of
+# them is in this repository (an image kept with --nand holds them like the OS).
 GLOBAL_SECTOR = 0x17E0
-GLOBAL_DEFAULTS, GLOBAL_DEFAULTS_SIZE = 0x0C0DADAC, 0xC0
-OS_BASE = 0x0C080000
+GLOBAL_DEFAULTS_SIZE = 0xC0
 # The Effect switch: the OS reads a 4-bit code on columns 0, 1, 4 and 5 of scan row 14 and turns it into a
-# position with the table at 0x0C0E046A (0x0C0CA70C); 0x0C09EAB2 adds 8 (mod 16): the FX type. With no column
-# closed (code 1111) it reads FX type 0. The OS decodes row 15 the same way (to 0x0C1786B5) but nothing reads it.
-ROTARY_TABLE = 0x0C0E046A
+# position with the table at 0x0C0E046A (the profile's rotary_table, read by 0x0C0CA70C); 0x0C09EAB2 adds 8
+# (mod 16): the FX type. With no column closed (code 1111) it reads FX type 0. The OS decodes row 15 the same
+# way (to 0x0C1786B5) but nothing reads it.
 ROTARY_COLUMNS = (0, 1, 4, 5)
 EFFECT_ROW = 14
 # The dial: PH5 and PH6 run through 1, 0, 2 back to 3 for a step up, 2, 0, 1 for a step down; the input task
 # reads them at 0x0C0BCD34.
 DIAL_UP, DIAL_DOWN = (1, 0, 2, 3), (2, 0, 1, 3)
 DIAL_HOLD, DIAL_GAP = 0.004, 0.06            # seconds per state and between steps (Modellannahme)
+# Places of the profile the machine hooks itself: the main loop's start ends the boot, the DSP loader's
+# endless loop (status bit 2 set) is a halt of the firmware and ends the run with an assert.
+MARKS = ("main_loop", "dsp_halt")
+HALTS = ("dsp_halt",)
+# Data bytes of a MIDI message by its status: channel messages by their upper nibble, system common by their byte.
+MIDI_DATA = {0x8: 2, 0x9: 2, 0xA: 2, 0xB: 2, 0xC: 1, 0xD: 1, 0xE: 2}
+MIDI_SYSTEM = {0xF1: 1, 0xF2: 2, 0xF3: 1, 0xF4: 0, 0xF5: 0, 0xF6: 0}
 
 
 class Machine:
     def __init__(self, fw, internal=None, card=None, keys=(), cpu_hz=CPU_HZ, cpu_per_pclk=CPU_HZ // PCLK_HZ, straps=STRAPS,
-                 global_defaults=True):
+                 global_defaults=True, profile=None):
+        """`profile` is the firmware's Profile (firmware.py); without it the files are looked at, and firmware the
+        emulator does not know raises firmware.ProfileError."""
         self.fw = fw
+        self.profile = p = profile or firmware.identify(fw)
         self.cpu_hz = cpu_hz
         self.idle = 0                                 # CPU cycles skipped while the CPU slept
         self.core = sh3.Core(self.mmio)
@@ -120,28 +146,45 @@ class Machine:
         # were not 00 before (Modellannahme for the other pins).
         self.chip.ports.cr[self.chip.ports.NAMES.index("H")] = 0xAAAA
         self.lcd = lcd_mod.Lcd()
-        self.internal = nand_mod.Nand(internal or self.internal_image(fw, global_defaults=global_defaults))
+        self.internal = nand_mod.Nand(internal or self.internal_image(fw, global_defaults=global_defaults, profile=p))
         self.card = nand_mod.Nand(card) if card is not None else None
-        self.keys = set(keys)                         # (scan row, column 0-5)
+        self.keys = set(keys)                         # (scan row, column 0-5) held
         self.straps = set(straps)                     # matrix points closed on the board
         self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_REST or KNOB_MID if not set
-        self.effect = 0                               # FX type 0-15 the Effect switch stands at (0: no column closed)
-        self.dial = 3                                 # PH6, PH5 of the dial; 3 at rest
-        self._rotary = list(fw.bss.payload[ROTARY_TABLE - OS_BASE:ROTARY_TABLE - OS_BASE + 16])
+        self.effect_type = 0                          # FX type 0-15 the Effect switch stands at (0: no column closed)
+        self.dial_pins = 3                            # PH6, PH5 of the dial; 3 at rest
+        self._dial = collections.deque()              # (CPU cycle, pin state) the dial still has to go through
+        self._dial_free = 0                           # CPU cycle from which a new step may start: the last one has rested
+        start = p.rotary_table - p.os_base
+        self._rotary = list(fw.bss.payload[start:start + 16])
         self.dsp_words = 0
         self.dsp_log = []
         self.dsp_frames = 0
         self.next_frame = None                        # CPU cycle of the next IRQ3, once PH3 is IRQ3
         self.unknown = {}                             # external accesses nobody serves: (phys, size, R/W) -> PC
         self.unknown_more = 0                         # accesses beyond the first UNKNOWN_KEPT addresses
-        self.screens = []                             # (device time s, line 1, line 2) on every change
+        self.screen_log = []                          # (device time s, line 1, line 2) on every change of the text
+        self.screens = 0                              # text changes, looked at every 100 ms of device time (_look)
+        self._look_step = round(SCREEN_SAMPLE_S * cpu_hz)
+        self._next_look = self._look_step             # CPU cycle of the next look
+        self._looked = None                           # the text at the last look
         self._shown = None
         self._seen = 0
         self._led_row, self._led_byte, self._led_at = None, 0, 0
         self._led_on = [[0] * 8 for _ in range(LED_ROWS)]  # CPU cycles each LED was driven since leds_since
         self.leds_since = 0
+        self.asserts = []             # faults and halts of the firmware: {kind, code, pc, addr}; the run ends there
+        self.booted = False           # the start is done: the OS's main loop began (an exit, so exact to the cycle)
+        self.boot_ms = None           # device time of that, in ms
+        self.midi_dropped = 0         # MIDI sent before the start was done
+        self._midi = bytearray()      # an unfinished message at the end of what midi_out took
+        self._running = None          # MIDI running status of the transmitter
+        self._stopped = sh3.STOP_LIMIT
+        self.exits = set()            # the caller's exit addresses (add_exit)
+        self._marks = {p.sites[name]: name for name in MARKS if name in p.sites}
         self.core.reset()
         self.core.regs.stop_on = sh3.STOP_ON_ADDRESS | sh3.STOP_ON_ILLEGAL
+        self._arm()
 
     @staticmethod
     def flash_image(fw):
@@ -152,23 +195,24 @@ class Machine:
         return image + b"\xff" * (FLASH_SIZE - len(image))
 
     @staticmethod
-    def global_sector(fw):
+    def global_sector(fw, profile=None):
         """The global block's first sector as the emulator fills it: the 32-byte header unknown (0xFF, so the
         bootloader's "USERVer." says Error), then the OS's own defaults for bytes 0x20-0xDF, then zeros."""
-        start = GLOBAL_DEFAULTS - OS_BASE
+        p = profile or firmware.identify(fw)
+        start = p.global_defaults - p.os_base
         defaults = fw.bss.payload[start:start + GLOBAL_DEFAULTS_SIZE]
         return b"\xff" * 32 + defaults + bytes(ssfdc.PAGE - 32 - len(defaults))
 
     @staticmethod
-    def seed_globals(image, fw):
+    def seed_globals(image, fw, profile=None):
         """Writes the global sector into an image whose global block is empty; returns whether it did."""
         if image.read(GLOBAL_SECTOR) != b"\xff" * ssfdc.PAGE:
             return False
-        image.write(GLOBAL_SECTOR, Machine.global_sector(fw))
+        image.write(GLOBAL_SECTOR, Machine.global_sector(fw, profile))
         return True
 
     @staticmethod
-    def internal_image(fw, device=0x76, global_defaults=True):
+    def internal_image(fw, device=0x76, global_defaults=True, profile=None):
         """An internal NAND with the OS from logical sector 0, the DSP program from 0x1000 and, with
         global_defaults, the global sector at 0x17E0. The size (64 MiB) is a Modellannahme. A factory device
         has Korg's user data from 0x17E0 on (derived; "USRVerUp" writes 0x1420 sectors there from a *.BUS file)."""
@@ -177,7 +221,7 @@ class Machine:
         if fw.bds is not None:
             image.write(fw.DSP_SECTOR, fw.dsp_sectors())
         if global_defaults:
-            image.write(GLOBAL_SECTOR, Machine.global_sector(fw))
+            image.write(GLOBAL_SECTOR, Machine.global_sector(fw, profile))
         return image
 
     # ---- pins ---------------------------------------------------------------------------------
@@ -192,7 +236,7 @@ class Machine:
                     pressed |= COLUMN_MASK[column]
             return ~pressed & 0xFF                     # PG6 high, PG5 high
         if port == "H":
-            return (0xEF & ~0x60) | (self.dial & 3) << 5   # PH4 low: an ESX-1; PH5, PH6: the dial
+            return (0xEF & ~0x60) | (self.dial_pins & 3) << 5   # PH4 low: an ESX-1; PH5, PH6: the dial
         if port == "D":
             return 0xBF                               # PD6 low: the DSP host port is ready
         if port == "SC":
@@ -203,7 +247,7 @@ class Machine:
 
     def _effect_points(self):
         """The matrix points the Effect switch closes for its FX type: columns whose code bit is 0."""
-        code = self._rotary.index((self.effect - 8) % 16)
+        code = self._rotary.index((self.effect_type - 8) % 16)
         return {(EFFECT_ROW, column) for bit, column in enumerate(ROTARY_COLUMNS) if not code >> bit & 1}
 
     def retime(self):
@@ -232,7 +276,7 @@ class Machine:
                 lines = self.lcd.lines()
                 if lines != self._shown:
                     self._shown = lines
-                    self.screens.append((self.time(), *lines))
+                    self.screen_log.append((self.time(), *lines))
 
     def _knob_group(self):
         """Puts the knobs of the group that PD7 and PD5 select on AN0-AN3."""
@@ -279,6 +323,93 @@ class Machine:
         if not pe & 0x08 and self.card:
             chips.append(self.card)
         return chips, bool(pe & 0x10), bool(pe & 0x20)
+
+    # ---- inputs, between two runs -------------------------------------------------------------
+    def press(self, key, down=True):
+        """Holds the key at (scan row, column 0-5) from now on, or lets go of it."""
+        row, column = key
+        if not (0 <= row < 16 and column in COLUMN_MASK):
+            raise ValueError(f"no key at row {row}, column {column}")
+        if down:
+            self.keys.add((row, column))
+        else:
+            self.keys.discard((row, column))
+
+    def knob(self, knob, value):
+        """Turns the knob (group 0-3, channel 0-3) to a 10-bit value from now on."""
+        group, channel = knob
+        if not (0 <= group < 4 and 0 <= channel < 4 and 0 <= value < 1024):
+            raise ValueError(f"no knob {group},{channel} or no 10-bit value {value}")
+        self.knobs[(group, channel)] = value
+        self._knob_group()
+
+    def effect(self, fx_type):
+        """Turns the Effect switch to FX type 0-15 from now on; the OS acts on a change only."""
+        if not 0 <= fx_type < 16:
+            raise ValueError(f"no FX type {fx_type}")
+        self.effect_type = fx_type
+
+    def dial(self, steps):
+        """Turns the dial `steps` steps (negative: down). Its pin states go in at their device times, after the
+        steps still under way and the rest after the last of them (its hold and the gap); the run plans its slices so
+        that each comes at its cycle."""
+        hold, gap = round(DIAL_HOLD * self.cpu_hz), round(DIAL_GAP * self.cpu_hz)
+        states = dial_states(max(self.cycles(), self._dial_free), steps, hold, gap)
+        self._dial.extend(states)
+        if states:
+            self._dial_free = states[-1][0] + hold + gap
+
+    def _inputs(self, now):
+        while self._dial and self._dial[0][0] <= now:
+            self.dial_pins = self._dial.popleft()[1]
+
+    def midi(self, data):
+        """MIDI bytes into the DIN input (SCIF channel 2). Returns False when they were dropped: before the start
+        is done (`booted`) nothing reaches the firmware (Modellannahme, as on the Electribe 2, where a message
+        that early ends in an assertion; on the ESX-1 not measured)."""
+        if not self.booted:
+            self.midi_dropped += 1
+            return False
+        self.chip.receive(bytes(data))
+        return True
+
+    def midi_out(self):
+        """The MIDI messages the firmware sent on DIN out since the last call, each whole: a channel message with
+        its data bytes (running status written out), a system message, a SysEx from F0 to F7, and every
+        real-time byte (clock, start, stop) on its own wherever it came. Takes the bytes out of chip.tx, so that
+        stays small; an unfinished message waits for the next call."""
+        out, data = [], bytes(self.chip.tx)
+        del self.chip.tx[:]
+        msg = self._midi
+        for b in data:
+            if b >= 0xF8:
+                out.append(bytes([b]))
+                continue
+            if msg[:1] == b"\xf0":
+                if b == 0xF7:
+                    out.append(bytes(msg) + b"\xf7")
+                    msg.clear()
+                elif b < 0x80:
+                    msg.append(b)
+                    continue
+                else:
+                    msg.clear()                       # a status byte ends an unfinished SysEx
+            if b == 0xF7:
+                continue
+            if b >= 0x80:
+                msg[:] = bytes([b])
+                self._running = b if b < 0xF0 else None
+            elif msg:
+                msg.append(b)
+            elif self._running is not None:
+                msg[:] = bytes([self._running, b])
+            else:
+                continue                              # a data byte without a status
+            need = MIDI_DATA.get(msg[0] >> 4) if msg[0] < 0xF0 else MIDI_SYSTEM.get(msg[0])
+            if need is not None and len(msg) == need + 1:
+                out.append(bytes(msg))
+                msg.clear()
+        return out
 
     # ---- the bus ------------------------------------------------------------------------------
     def mmio(self, addr, value, size, write):
@@ -361,6 +492,33 @@ class Machine:
             self.next_frame += DSP_FRAME
         return self.next_frame
 
+    # ---- exits --------------------------------------------------------------------------------
+    def add_exit(self, pc):
+        """Ends a run (STOP_EXIT) when the CPU is about to run the instruction at `pc`."""
+        self.exits.add(pc)
+        self.core.add_exit(pc)
+
+    def clear_exits(self):
+        """Takes the caller's exit addresses away; the machine's own (MARKS) stay."""
+        self.exits.clear()
+        self._arm()
+
+    def _arm(self):
+        self.core.clear_exits()
+        for pc in set(self._marks) | self.exits:
+            self.core.add_exit(pc)
+
+    def _mark(self, pc):
+        """A place of the machine was hit: the start is done, or the firmware halted. Code in SDRAM can be
+        overwritten, so it counts only while the code there is still the profile's."""
+        name = self._marks.get(pc)
+        if name is None or not self.profile.intact(name, self.core.read):
+            return
+        if name in HALTS:                             # addr is PR: behind the last call the halted code made itself
+            self.asserts.append({"kind": "halt", "code": name, "pc": f"{pc:#010x}", "addr": f"{self.core.regs.pr:#010x}"})
+        elif not self.booted:
+            self.booted, self.boot_ms = True, round(self.time_ns / 1e6, 1)
+
     # ---- time ---------------------------------------------------------------------------------
     def cycles(self):
         """Device time in CPU cycles: one per instruction, plus the cycles the CPU slept through."""
@@ -370,39 +528,101 @@ class Machine:
         """Device time in seconds."""
         return self.cycles() / self.cpu_hz
 
-    def run(self, seconds, wall=None):
-        """Runs for `seconds` of device time; returns the reason the core last stopped. The time is whole
-        CPU cycles and every interrupt is raised at its exact cycle, so splitting a run (an exit address, a
-        call in between) changes nothing of what the firmware sees."""
-        end = self.cycles() + int(seconds * self.cpu_hz)
+    @property
+    def time_ns(self):
+        """Device time in whole nanoseconds."""
+        return (2 * self.cycles() * 1_000_000_000 + self.cpu_hz) // (2 * self.cpu_hz)
+
+    def run_until(self, seconds, wall=None):
+        """Runs until `seconds` of device time: the run ends at the CPU cycle nearest to it, so a time between
+        two cycles ends too (one cycle later when that is a delay slot, which runs with its branch, as the CPU
+        takes no interrupt between them). Returns the reason the core last stopped: STOP_LIMIT at the end, STOP_EXIT at an
+        exit address of the caller (add_exit), STOP_FAULT or STOP_DOUBLE at a fault and STOP_EXIT at a halt of the
+        firmware; a fault and a halt are noted in `asserts`, and the machine does not run on after one. The time is
+        whole CPU cycles and every interrupt and every input is taken at its exact cycle, so splitting a run (an
+        exit address, a call in between) changes nothing of what the firmware sees. `wall` ends it after that many
+        seconds of real time."""
+        end = round(seconds * self.cpu_hz)
         started = time.monotonic()
+        if self.asserts:
+            return self._stopped
         while self.cycles() < end:
             now = self.cycles()
+            self._inputs(now)
+            self._look(now)
             self.chip.advance(now)
-            events = [e for e in (self.chip.next_event(now), self.frame_due(now)) if e is not None]
+            events = [e for e in (self.chip.next_event(now), self.frame_due(now), self._dial[0][0] if self._dial else None,
+                                  self._next_look) if e is not None]
             horizon = min([end] + events)
             stop = self.core.run(max(1, horizon - now))
             if stop == sh3.STOP_HOST and self._reslice:
                 self._reslice = False                 # plan the next slice with the new events
-                continue
+                pc = self.core.regs.pc
+                if pc not in self._marks and pc not in self.exits:
+                    continue
+                stop = sh3.STOP_EXIT                  # the core stopped for the host before it looked at this exit
             if stop == sh3.STOP_SLEEP:
                 self.idle += max(0, horizon - self.cycles())
-            elif stop in (sh3.STOP_FAULT, sh3.STOP_DOUBLE, sh3.STOP_EXIT, sh3.STOP_HOST):
-                self.chip.advance(self.cycles())
-                return stop
+            elif stop == sh3.STOP_EXIT:
+                pc = self.core.regs.pc
+                self._mark(pc)
+                if self.asserts or pc in self.exits:
+                    return self._stop(stop)
+            elif stop in (sh3.STOP_FAULT, sh3.STOP_DOUBLE):
+                r = self.core.regs
+                self.asserts.append({"kind": "fault" if stop == sh3.STOP_FAULT else "double", "code": f"{r.fault_code:#x}",
+                                     "pc": f"{r.fault_pc:#010x}", "addr": f"{r.fault_addr:#010x}"})
+                return self._stop(stop)
+            elif stop == sh3.STOP_HOST:
+                return self._stop(stop)
             if wall and time.monotonic() - started > wall:
                 break
-        self.chip.advance(self.cycles())
-        return sh3.STOP_LIMIT
+        self._inputs(self.cycles())
+        return self._stop(sh3.STOP_LIMIT)
 
-    def report(self):
-        r = self.core.regs
-        return {"time_s": round(self.time(), 6), "pc": f"{r.pc:#010x}", "instructions": r.icount,
-                "screens": self.screens[-40:], "unknown_chip": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.chip.unknown.items()},
-                "unknown_bus": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.unknown.items()},
-                "unknown_bus_more": self.unknown_more,
-                "dsp_words": self.dsp_words, "nand_writes": len(self.internal.log), "midi_out": bytes(self.chip.tx).hex(),
-                "leds": sorted(self.leds(reset=False))}
+    def _stop(self, stop):
+        self._look(self.cycles())
+        self.chip.advance(self.cycles())
+        self._stopped = stop
+        return stop
+
+    def _look(self, now):
+        """Counts `screens` as the Electribe 2 does: every SCREEN_SAMPLE_S of device time the text is looked at,
+        and one that differs from the last look counts (the first look too). The run plans a slice to end there."""
+        while now >= self._next_look:
+            shot = self.lcd.lines()
+            if shot != self._looked:
+                self.screens += 1
+                self._looked = shot
+            self._next_look += self._look_step
+
+    def run(self, seconds, wall=None):
+        """Runs for `seconds` of device time from now (run_until)."""
+        return self.run_until(self.time() + seconds, wall)
+
+    # ---- the report ---------------------------------------------------------------------------
+    def report(self, midi_out=()):
+        """The run as machine.py prints it, a dict for json (no firmware bytes). `midi_out` are the messages
+        midi_out() gave during the run; leds_on are the LEDs lit since the last leds() call."""
+        line1, line2 = self.lcd.codes()
+        return {
+            "schema": 1, "suite": "boot", "core": sh3.core_id(), "hardware_contact": False,
+            "firmware_sha256": self.fw.bss.sha256, "firmware": self.fw.versions(), "build": "esx",
+            "device_ms": round(self.time_ns / 1e6), "instructions": self.core.regs.icount,
+            "asserts": self.asserts, "screens": self.screens,
+            "display_sha256": hashlib.sha256(line1 + line2 + bytes(self.lcd.cgram)).hexdigest(),
+            "lines": list(self.lcd.lines()),
+            "leds_on": sorted(row * 8 + bit for row, bit in self.leds(reset=False)),
+            "nand_writes": len(self.internal.log),
+            # As the E2's enabled AINTC channels: the INTEVT2 codes the interrupt controller lets through, the
+            # sources with a priority above 0. Sources that share a priority field (DEI0-DEI3; ERI2, RXI2, BRI2, TXI2)
+            # come together.
+            "interrupts": sorted(code for name, (code, _, _) in sh7709s.SOURCES.items() if self.chip.priority(name)),
+            "midi_out": [m.hex() for m in midi_out], "midi_dropped": self.midi_dropped,
+            "booted_ms": self.boot_ms, "dsp_words": self.dsp_words,
+            "unknown_chip": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.chip.unknown.items()},
+            "unknown_bus": {f"{a:#010x}/{s}{w}": f"{pc:#010x}" for (a, s, w), pc in self.unknown.items()},
+        }
 
 
 def load_image(path):
@@ -411,110 +631,144 @@ def load_image(path):
 
 
 def save_image(path, image):
+    """Writes the image through a temporary file that reaches the disk before it takes the place of the old one."""
     with open(path + ".tmp", "wb") as f:
         f.write(image.raw)
+        f.flush()
+        os.fsync(f.fileno())
     os.replace(path + ".tmp", path)
 
 
+def _event(spec):
+    """'VALUE@SECONDS' -> (seconds, value)."""
+    value, at, when = spec.rpartition("@")
+    if not at:
+        raise ValueError(f"{spec!r} has no @SECONDS")
+    return float(when), value
+
+
 def parse_keys(spec):
-    """'T=R,C+R,C' -> (T, {(R, C), ...}): from T seconds on exactly these keys are held. 'T=' releases all."""
-    when, _, keys = spec.partition("=")
+    """'R,C+R,C@T' -> (T, {(R, C), ...}): from T seconds on exactly these keys are held. '@T' lets go of all."""
+    when, keys = _event(spec)
     held = set()
     for key in filter(None, keys.split("+")):
         row, column = (int(x) for x in key.split(","))
         if not (0 <= row < 16 and column in COLUMN_MASK):
             raise ValueError(f"no key at row {row}, column {column}")
         held.add((row, column))
-    return float(when), held
+    return when, held
 
 
 def parse_knob(spec):
-    """'T=GROUP,CHANNEL,VALUE' -> (T, (group, channel), value): from T seconds on that knob stands at VALUE."""
-    when, _, rest = spec.partition("=")
+    """'GROUP,CHANNEL,VALUE@T' -> (T, (group, channel), value): from T seconds on that knob stands at VALUE."""
+    when, rest = _event(spec)
     group, channel, value = (int(x, 0) for x in rest.split(","))
     if not (0 <= group < 4 and 0 <= channel < 4 and 0 <= value < 1024):
         raise ValueError(f"no knob {group},{channel} or no 10-bit value {value}")
-    return float(when), (group, channel), value
+    return when, (group, channel), value
 
 
 def parse_midi(spec):
-    """'T=FA F8' -> (T, b'\\xfa\\xf8'): at T seconds these bytes arrive on MIDI in."""
-    when, _, data = spec.partition("=")
-    return float(when), bytes.fromhex(data)
+    """'FAF8@T' -> (T, b'\\xfa\\xf8'): at T seconds these bytes arrive on MIDI in."""
+    when, data = _event(spec)
+    return when, bytes.fromhex(data)
 
 
 def parse_dial(spec):
-    """'T=+2' -> (T, 2): from T seconds on the dial turns that many steps (negative: down)."""
-    when, _, steps = spec.partition("=")
-    return float(when), int(steps)
+    """'+2@T' -> (T, 2): at T seconds the dial turns that many steps (negative: down)."""
+    when, steps = _event(spec)
+    return when, int(steps)
 
 
 def parse_effect(spec):
-    """'T=N' -> (T, N): from T seconds on the Effect switch stands at FX type N (0-15)."""
-    when, _, value = spec.partition("=")
+    """'N@T' -> (T, N): from T seconds on the Effect switch stands at FX type N (0-15)."""
+    when, value = _event(spec)
     if not 0 <= int(value) < 16:
         raise ValueError(f"no FX type {value}")
-    return float(when), int(value)
+    return when, int(value)
 
 
-def dial_states(when, steps):
-    """The dial's pin states for `steps` steps from `when` on: [(T, state)]."""
+def dial_states(when, steps, hold=DIAL_HOLD, gap=DIAL_GAP):
+    """The dial's pin states for `steps` steps from `when` on: [(time, state)], in the unit of `when`, `hold`
+    and `gap` (seconds by default, CPU cycles in Machine.dial)."""
     out, t = [], when
     for _ in range(abs(steps)):
         for state in DIAL_UP if steps > 0 else DIAL_DOWN:
             out.append((t, state))
-            t += DIAL_HOLD
-        t += DIAL_GAP
+            t += hold
+        t += gap
     return out
 
 
-def run_keys(m, seconds, schedule, knobs=(), midi=(), dial=(), effect=()):
-    """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)], the
-    knobs at the times of `knobs` [(T, (group, channel), value)], feeds MIDI in at the times of `midi`
-    [(T, bytes)], turns the dial at the times of `dial` [(T, steps)] and sets the Effect switch at the times
-    of `effect` [(T, FX type)]."""
-    end = m.time() + seconds
-    events = [(when, 0, keys) for when, keys in schedule] + [(when, 1, (knob, value)) for when, knob, value in knobs]
-    events += [(when, 2, data) for when, data in midi]
-    events += [(t, 3, state) for when, steps in dial for t, state in dial_states(when, steps)]
+def hold(m, keys):
+    """Exactly these keys held from now on."""
+    for key in m.keys - set(keys):
+        m.press(key, False)
+    for key in set(keys) - m.keys:
+        m.press(key)
+
+
+def schedule(keys=(), knobs=(), midi=(), dial=(), effect=()):
+    """The inputs as one list [(T, kind, what)] in the order they are taken: by time, at the same time keys,
+    knobs, MIDI, dial and Effect switch."""
+    events = [(when, 0, what) for when, what in keys] + [(when, 1, (knob, value)) for when, knob, value in knobs]
+    events += [(when, 2, data) for when, data in midi] + [(when, 3, steps) for when, steps in dial]
     events += [(when, 4, value) for when, value in effect]
-    for when, kind, what in sorted(events, key=lambda e: (e[0], e[1])):
+    return sorted(events, key=lambda e: (e[0], e[1]))
+
+
+def take(m, kind, what):
+    """One input of a schedule, through the machine's calls."""
+    if kind == 0:
+        hold(m, what)
+    elif kind == 1:
+        m.knob(*what)
+    elif kind == 2:
+        m.midi(what)
+    elif kind == 3:
+        m.dial(what)
+    else:
+        m.effect(what)
+
+
+def run_keys(m, seconds, keys, knobs=(), midi=(), dial=(), effect=()):
+    """Runs `seconds` of device time and takes the inputs at their times: the held keys of `keys` [(T, keys)],
+    the knobs of `knobs` [(T, (group, channel), value)], MIDI in of `midi` [(T, bytes)], dial steps of `dial`
+    [(T, steps)] and Effect switch positions of `effect` [(T, FX type)]. Inputs at or after the end are left out."""
+    end = m.time() + seconds
+    for when, kind, what in schedule(keys, knobs, midi, dial, effect):
+        if when >= end:
+            break
         if when > m.time():
-            stop = m.run(min(when, end) - m.time())
-            if stop != sh3.STOP_LIMIT or when >= end:
+            stop = m.run_until(when)
+            if stop != sh3.STOP_LIMIT:
                 return stop
-        if kind == 0:
-            m.keys = set(what)
-        elif kind == 1:
-            m.knobs[what[0]] = what[1]
-        elif kind == 2:
-            m.chip.receive(what)
-        elif kind == 3:
-            m.dial = what
-        else:
-            m.effect = what
-    return m.run(max(0.0, end - m.time()))
+        take(m, kind, what)
+    return m.run_until(end)
 
 
 def main(argv=None):
+    lifetime.exit_with_parent()      # ends with the test run that started this, also when that is killed
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--fw-dir", help="folder with the .BFS, .BSS and .BDS files (default $ESX_FW_DIR)")
+    ap.add_argument("--fw-dir", required=True, help="folder with the own .BFS, .BSS and .BDS files")
     ap.add_argument("--seconds", type=float, default=3.0, help="device time to run")
     ap.add_argument("--nand", help="raw image of the internal NAND: read if the file exists, else made from the "
                                    "firmware, and written back after the run. It holds the firmware: keep it out of the repo")
     ap.add_argument("--card", help="raw image of a SmartMedia card in the slot (fat12.py makes one), written back "
                                    "after the run")
-    ap.add_argument("--keys", action="append", default=[], metavar="T=ROW,COL[+ROW,COL]",
-                    help="from T seconds on hold these keys (scan row, column 0-5); 'T=' releases them. Repeatable")
-    ap.add_argument("--knob", action="append", default=[], metavar="T=GROUP,CHANNEL,VALUE",
-                    help="from T seconds on this knob (group 0-3, channel 0-3) stands at VALUE (0-1023). Repeatable")
-    ap.add_argument("--midi", action="append", default=[], metavar="T=HEX",
-                    help="at T seconds these bytes arrive on MIDI in, e.g. 2.5=FA. Repeatable")
-    ap.add_argument("--dial", action="append", default=[], metavar="T=STEPS",
-                    help="at T seconds turn the dial STEPS steps, e.g. 3=+1 or 3=-2. Repeatable")
-    ap.add_argument("--effect", action="append", default=[], metavar="T=N",
-                    help="from T seconds on the Effect switch stands at FX type N (0-15; it starts at 0, and the OS acts "
-                         "on a change only). Repeatable")
+    ap.add_argument("--keys", action="append", default=[], metavar="ROW,COL[+ROW,COL]@SECONDS",
+                    help="from a device time on hold exactly these keys (scan row, column 0-5), e.g. 9,0+11,3@0; "
+                         "'@SECONDS' lets go of all. Repeatable")
+    ap.add_argument("--knob", action="append", default=[], metavar="GROUP,CHANNEL,VALUE@SECONDS",
+                    help="from a device time on this knob (group 0-3, channel 0-3) stands at VALUE (0-1023). Repeatable")
+    ap.add_argument("--midi", action="append", default=[], metavar="HEX@SECONDS",
+                    help="these bytes into MIDI in at a device time, e.g. C005@2.6; dropped before the start is done. "
+                         "Repeatable")
+    ap.add_argument("--dial", action="append", default=[], metavar="STEPS@SECONDS",
+                    help="turn the dial STEPS steps at a device time, e.g. +1@3 or -2@3. Repeatable")
+    ap.add_argument("--effect", action="append", default=[], metavar="N@SECONDS",
+                    help="from a device time on the Effect switch stands at FX type N (0-15; it starts at 0, and the OS "
+                         "acts on a change only). Repeatable")
     ap.add_argument("--blank-globals", action="store_true",
                     help="a new internal NAND without the global block (as a device whose user data is erased)")
     ap.add_argument("--seed-globals", action="store_true",
@@ -527,35 +781,44 @@ def main(argv=None):
         ap.error("--seed-globals needs an existing --nand image (a new one gets the defaults anyway)")
     if args.blank_globals and exists:
         ap.error("--blank-globals only shapes a new NAND; the --nand image exists")
-    schedule = [parse_keys(s) for s in args.keys]
-    knobs = [parse_knob(s) for s in args.knob]
-    midi = [parse_midi(s) for s in args.midi]
-    dial = [parse_dial(s) for s in args.dial]
-    effect = [parse_effect(s) for s in args.effect]
-    fw = firmware.Firmware.find(args.fw_dir)
-    internal = load_image(args.nand) if exists else None
-    if internal is not None and args.seed_globals and Machine.seed_globals(internal, fw):
-        print("global block was empty: the OS's defaults written to sector 0x17E0")
-    card = load_image(args.card) if args.card else None
-    m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)
-    stop = run_keys(m, args.seconds, schedule, knobs, midi, dial, effect)
-    if args.nand:
-        save_image(args.nand, m.internal.image)
-    if args.card:
-        save_image(args.card, m.card.image)
-    r = m.report()
-    for t, a, b in r["screens"]:
-        print(f"{t:9.4f} s  |{a:<8}|{b:<6}|")
-    print(f"stop: {sh3.STOP_NAMES[stop]} at {r['pc']} after {r['instructions']} instructions, {r['time_s']} s")
-    if stop == sh3.STOP_FAULT:
-        print(f"fault {m.core.regs.fault_code:#x} at {m.core.regs.fault_addr:#x}")
-    print("on-chip registers without a model:", ", ".join(r["unknown_chip"]) or "none")
-    more = f" and {r['unknown_bus_more']} accesses more" if r["unknown_bus_more"] else ""
-    print("bus addresses nobody serves:", (", ".join(r["unknown_bus"]) or "none") + more)
-    print(f"DSP words written: {r['dsp_words']}, NAND programs and erases: {r['nand_writes']}")
-    print("LEDs lit (row, bit):", " ".join(f"{a},{b}" for a, b in r["leds"]) or "none")
-    print(f"MIDI out: {len(m.chip.tx)} bytes" + (f", first {bytes(m.chip.tx[:16]).hex(' ')}" if m.chip.tx else ""))
-    return 0 if stop != sh3.STOP_FAULT else 1
+    try:
+        inputs = schedule([parse_keys(s) for s in args.keys], [parse_knob(s) for s in args.knob],
+                          [parse_midi(s) for s in args.midi], [parse_dial(s) for s in args.dial],
+                          [parse_effect(s) for s in args.effect])
+        fw = firmware.Firmware.find(args.fw_dir)
+        internal = load_image(args.nand) if exists else None
+        if internal is not None and args.seed_globals and Machine.seed_globals(internal, fw):
+            print("global block was empty: the OS's defaults written to sector 0x17E0", file=sys.stderr)
+        card = load_image(args.card) if args.card else None
+        m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)
+        # The LEDs of the report are the ones lit at the end: their window starts LED_WINDOW_S before it.
+        inputs = sorted(inputs + [(max(0.0, args.seconds - LED_WINDOW_S), 5, None)], key=lambda e: (e[0], e[1]))
+        midi_out = []
+        for at, kind, what in inputs:
+            if at >= args.seconds and kind != 5:
+                break
+            m.run_until(at)
+            if kind == 5:
+                m.leds()
+            else:
+                take(m, kind, what)
+            midi_out += m.midi_out()
+        m.run_until(args.seconds)
+        midi_out += m.midi_out()
+        if args.nand:
+            save_image(args.nand, m.internal.image)
+        if args.card:
+            save_image(args.card, m.card.image)
+        report = m.report(midi_out)
+    except native.BuildError as error:
+        print("Der SH-3-Kern lässt sich nicht bauen: einen C-Compiler installieren oder CC setzen "
+              f"(docs/esx-emulator.md, \"Bauen\").\n{error}", file=sys.stderr)
+        return 1
+    except Exception as error:
+        print(f"Emulation failed: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(report, sort_keys=True))
+    return 1 if m.asserts else 0
 
 
 if __name__ == "__main__":

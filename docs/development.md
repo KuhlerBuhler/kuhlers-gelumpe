@@ -123,7 +123,7 @@ damit unberührte Bytes auffallen, dazu Backup-Datei und Pattern-Puffer.
 | Einheit, Karte, Umrechnungen, Regeln, Patcher, Plugin-Compiler | gebaute Testdaten | `npm test` |
 | Oberfläche bis zum Senden | statische Seite mit Web-MIDI-Ersatz, Playwright | `npm run test:e2e` |
 | Emulator, Patches, virtuelle Karte | eigene Firmware, eine [VSB](glossary.md#vsb) (`E2_VSB`) | `npm run test:emu` |
-| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs` |
+| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs` |
 | Werksprüfungen | eigene Dateien (`E2_VSB`, `E2_PATTERNS`) | `npm run test:local` |
 | am Gerät | Anleitungen in [geraetetests/](geraetetests/README.md) | von Hand |
 

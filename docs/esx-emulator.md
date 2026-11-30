@@ -14,8 +14,8 @@ Tasten, Regler, Ribbon, Effect-Schalter und Drehgeber; die LEDs lassen sich an d
 beide Richtungen: Regler senden ihre Controller, Program Change wählt das Pattern, Start und Clock von außen
 starten den Sequencer, sobald Clock im Global-Menü auf Ext oder Auto steht (die Vorgabe des OS ist Int). Die
 globalen Einstellungen kommen aus den eigenen Vorgaben des OS, weil Korgs Werksdaten in keiner der drei Dateien
-stehen. Klang fehlt noch, Bedienung gibt es nur nach Zeitplan (siehe
-[Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
+stehen. Klang fehlt noch, eine Seite und einen Dienst gibt es noch nicht: Bedienung geht über die Aufrufe der
+Maschine oder als Zeitplan auf der Kommandozeile (siehe [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
 steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
 ## Aufbau
@@ -24,9 +24,16 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), Karten-Abbilder mit FAT12 (`fat12.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), Karten-Abbilder mit FAT12 (`fat12.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege |
 | `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
+| `test/esx-emulator.test.mjs` | Prüflauf und Start mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
+
+Zwei Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
+`lifetime.py` (ein Werkzeug endet mit dem Prozess, der es gestartet hat) und `parallel.py` (Läufe nebeneinander in
+Arbeitsprozessen, `GELUMPE_JOBS`). `parallel.py` lädt dort `fat32.py`, `taskcache.py` und `bootcache.py` mit, die
+ungenutzt bleiben. `bootcache.py` gehört zur Electribe 2 und bekommt als `machine` hier die Maschine der ESX-1; die
+Werkzeuge der ESX-1 dürfen es darum nie aufrufen. Alle stehen wie `tools/esx/` unter GPL-2.0-only.
 
 Die Firmware-Dateien (`*.BFS`, `*.BSS`, `*.BDS`) liegen nie im Repository: `.gitignore` hält sie heraus,
 und der Korg-Daten-Wächter (`tools/korg-guard.mjs`) lehnt sie an Name und Dateikopf ab, Ausschnitte daraus an
@@ -86,6 +93,59 @@ code = assemble("mov.l =0x0C002CDE,r2\njsr @r2\nnop", origin=0x0C0B0000)
 code.bytes                             # die Befehle, dann der Literal-Pool
 ```
 
+## Firmware
+
+Die Firmware der ESX-1 sind drei Dateien: Bootloader (`.BFS`), OS (`.BSS`) und DSP-Programm (`.BDS`), jede ein
+32-Byte-Kopf (`KORG`, Modell `0x71`, Typ, Version) und ihr Inhalt, deren 32-Bit-Wörter zusammen 0 ergeben (offline,
+[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#dateien)). `firmware.py` liest sie aus einem Ordner
+(bei Maschine, Startwegen und Prüflauf `--fw-dir`, ohne Vorgabe aus der Umgebung; ein leerer Name ist kein Ordner)
+oder als Bytes und weist eine Datei, die keine Systemdatei der ESX-1 ist, mit einer deutschen Meldung ab. Der
+Emulator behält nichts davon.
+
+### Profil: wo die Stellen sitzen
+
+Die Adressen der Stellen, die der Emulator anhängt, allein laufen lässt oder als Tabelle liest, sind kein Wissen
+des Emulators, sondern Tatsachen eines Builds. `tools/esx/emu/firmware.py` schlägt sie beim Laden nach (`identify`,
+Ergebnis `Profile`), wie es der [Emulator der Electribe 2](emulator.md#profil-wo-die-stellen-sitzen) tut:
+
+| Stelle | Datei | Adresse (Bootloader 1.01, OS 1.02) | Was der Emulator damit tut |
+|---|---|---|---|
+| `copies` | `.BFS` | `0xA0002008` | die Kopierroutine des Bootloaders; aus ihrem Code liest das Profil die Kopiertabelle (sechs Kopien ins SDRAM) |
+| `os_start` | `.BFS` | `0xA000230E` | der normale Start; das Profil liest daraus, wohin das OS geladen wird (`0x0C080000`) und wo es beginnt (`0x0C081000`) |
+| `after_mode` | `.BFS` | `0xA000218C` | gleich nach der Wahl des Startmodus, r0 ist der Modus (`startmodes.py`) |
+| `ecc_page` | `.BFS`, läuft im SDRAM | `0x0C0010EC` | liest eine NAND-Seite mit ihrer ECC (Prüflauf) |
+| `word_sum` | `.BFS`, läuft im SDRAM | `0x0C0080B2` | speichert das Wort, das eine Summe zu 0 macht (Prüflauf) |
+| `global_defaults` | `.BSS` | `0x0C0B1354`, Tabelle `0x0C0DADAC` | die Vorgaben des [Globalblocks](#der-globalblock) |
+| `rotary` | `.BSS` | `0x0C0CA70C`, Tabelle `0x0C0E046A` | die Code-Tabelle des Effect-Schalters |
+| `dsp_halt` | `.BSS` | `0x0C0881C4` | die Endlosschleife des DSP-Laders: ein Assert, der Lauf endet |
+| `main_loop` | `.BSS` | `0x0C0CBCEA` | die Init-Folge kehrt in die Hauptschleife zurück: der Start ist fertig (`booted`) |
+| `recovery` | `.BSS` | `0x0C0C719E` | die Recovery, wenn der Nutzerbereich ungültig ist (nur in den Tests) |
+
+Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md). Gefunden wird eine Stelle an ihrem Code,
+nicht an einer Tabelle von Dateihashes. Verglichen werden 32 Befehle (64 Byte), ausgeblendet ist, was vom Ort
+abhängt: die Sprungweite von `bra`, `bsr`, `bt`, `bf`, `bt/s` und `bf/s` und der Abstand von `mov.w @(disp,PC)`,
+`mov.l @(disp,PC)` und `mova`. Im Repository steht je Stelle nur ein Hash dieser Befehle, ebenso für die zwei
+Formen der Blöcke in der Kopierroutine des Bootloaders, nichts von der Firmware. Stimmt die Stelle an der üblichen
+Adresse, kostet das nichts; sonst wird die Datei durchsucht (ein bis zwei Sekunden für das OS) und die verschobene
+Stelle in `Profile.moved` gemeldet. Fehlt eine nötige Stelle, verweigert der Emulator die Firmware mit ihrem Namen
+("Das ist keine ESX-1-Firmware, die der Emulator kennt: main_loop fehlt."), statt an einer falschen Adresse zu haken.
+Geprüft ist das Profil nur an Bootloader 1.01 und OS 1.02, jede Stelle sitzt dort genau einmal (`test_firmware`).
+Eine andere Fassung läuft, wenn jede nötige Stelle in ihr zu finden ist. Das DSP-Programm sieht das Profil nicht an.
+
+Routinen des Bootloaders laufen aus Kopien im SDRAM, die er beim Start anlegt. Ihre Stellen sind darum
+RAM-Adressen, und `identify` findet ihren Code in der `.BFS` über die Kopiertabelle. Das OS läuft dort, wohin der
+Bootloader es lädt. Code im SDRAM kann überschrieben werden: Eine Stelle, die die Maschine anhängt, zählt beim
+Treffer nur, wenn ihr Code dort noch der des Profils ist.
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/firmware.py /pfad/zur/firmware                        # das Profil als JSON
+tools/emu/.venv/bin/python tools/esx/emu/firmware.py /pfad/zur/firmware --sign bss 0x0C0CBCE4   # Signatur einer neuen Stelle
+```
+
+Das JSON hat die Schlüssel der Electribe 2: `build` (die Versionen von Bootloader, OS und DSP-Programm, `1.01/1.02/1.02`),
+`moved`, `missing`, `sites` und `values` (darin auch die Kopiertabelle). Den SHA-256 der Dateien nennen die
+Berichte von Maschine und Prüflauf.
+
 ## Die Maschine
 
 `machine.py` baut die Platine um den Kern, so wie die Firmware sie anspricht (hergeleitet, Einzelheiten in
@@ -104,16 +164,16 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | LEDs | 13 Zeilen zu 8 im Multiplex: Zeile r über PD3-PD0 = r + 3 gewählt, ihre LEDs auf PC7-PC0. `Machine.leds()` misst an den Pins, welche LED seit dem letzten Aufruf mindestens ein Viertel ihres Zeitanteils getrieben war |
 | DMA | vier Kanäle mit SAR, DAR, DMATCR, CHCR und DMAOR. Ein eingeschalteter Kanal endet nach 0,5 µs je Einheit, setzt dann TE und meldet DEI, wenn IE gesetzt ist; die Daten bewegt die Platine (SDRAM als Block, der DSP-Port als Wörter des Briefkastens) |
 | Regler | 4 Gruppen zu 4 an AN0-AN3, die Gruppe über PD7 (Bit 0) und PD5 (Bit 1) gewählt: 12 Drehregler, Slider und Ribbon (`machine.KNOBS`), (3,2) und (3,3) sind unbelegt. `Machine.knobs[(Gruppe, Kanal)]` mit 10 Bit; ungesetzt steht ein Regler in der Mitte (`0x200`), das Ribbon losgelassen (`0x3FF`) |
-| Effect | ein 16-stufiger Drehschalter auf Tastenzeile 14, sein Code auf den Spalten 0, 1, 4 und 5; `Machine.effect` ist der FX-Typ 0 bis 15, den das OS lesen soll (die Code-Tabelle `0x0C0E046A` liest der Emulator aus der eigenen OS-Datei). Beim Einschalten steht er auf 0 (keine Spalte geschlossen); das OS wirkt nur auf einen Wechsel |
-| Drehgeber | PH5 (Bit 0) und PH6 (Bit 1), in Ruhe beide 1. `Machine.dial` ist der Zustand; ein Schritt nach oben läuft 1, 0, 2, 3, nach unten 2, 0, 1, 3, je 4 ms, mit 60 ms Pause |
-| MIDI | SCIF-Kanal 2: Was das OS sendet, landet in `Machine.chip.tx`. Der Sender braucht keine Zeit, sein FIFO ist immer leer, also läuft TXI2, solange TIE gesetzt ist |
+| Effect | ein 16-stufiger Drehschalter auf Tastenzeile 14, sein Code auf den Spalten 0, 1, 4 und 5; `Machine.effect(n)` stellt den FX-Typ 0 bis 15 ein, den das OS lesen soll (die Code-Tabelle `rotary_table` des Profils liest der Emulator aus der eigenen OS-Datei). Beim Einschalten steht er auf 0 (keine Spalte geschlossen); das OS wirkt nur auf einen Wechsel |
+| Drehgeber | PH5 (Bit 0) und PH6 (Bit 1), in Ruhe beide 1. `Machine.dial_pins` ist der Zustand; ein Schritt nach oben läuft 1, 0, 2, 3, nach unten 2, 0, 1, 3, je 4 ms, mit 60 ms Pause |
+| MIDI | SCIF-Kanal 2: Was das OS sendet, landet in `Machine.chip.tx`, `Machine.midi_out()` holt es als ganze Nachrichten ab. Der Sender braucht keine Zeit, sein FIFO ist immer leer, also läuft TXI2, solange TIE gesetzt ist |
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
 | DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
 Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind vier Takte mal Teiler,
 eine schlafende CPU springt bis zum nächsten Ereignis. Eine Scheibe endet vor dem nächsten Interrupt; schreibt die
-Firmware einen Zeitgeber oder schaltet sie PH3 um, endet die Scheibe nach diesem Befehl und die Maschine plant neu.
-Liest die Firmware einen Zeitgeber, sieht sie den Takt ihres Befehls. So kommt jeder Interrupt genau an seinem
+Firmware einen Zeitgeber oder schaltet sie PH3 um, endet die Scheibe nach diesem Befehl und die Maschine plant neu;
+ein Ausstieg gleich dahinter gilt trotzdem (`test_timer`). Liest die Firmware einen Zeitgeber, sieht sie den Takt ihres Befehls. So kommt jeder Interrupt genau an seinem
 Takt, und wo ein Lauf geteilt oder angehalten wird, ändert nichts (`test_esx_firmware`).
 
 **Takte** (hergeleitet, Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#takte)):
@@ -131,12 +191,49 @@ gelöscht (kein Fehler), weil der Lader `0x0C08819A` auf das eine wartet und bei
 Rahmen-Interrupt gibt er alle 64 Abtastwerte bei 44,1 kHz, der echte Abstand ist nicht bekannt. Die Größe des
 internen NAND ist geschätzt.
 
+`Machine.run_until(s)` läuft bis zur Gerätezeit `s`, auf den nächsten ganzen CPU-Takt (einen später, wenn das ein
+Verzögerungsslot ist: den nimmt die CPU mit seinem Sprung, ohne Interrupt dazwischen); `run(s)` läuft `s` Sekunden ab
+jetzt, `time_ns` ist die Gerätezeit in ganzen Nanosekunden.
+
+**Gestartet** (`Machine.booted`, im Bericht `booted_ms`) ist die ESX-1, wenn die Init-Folge des OS in seine
+Hauptschleife zurückkehrt (die Stelle `main_loop` des Profils). Das ist ein Ausstieg des Kerns, also auf den Takt
+genau: mit neuem NAND bei 2237,2 ms, nach "All Init" bei 739,3 ms; der erste Durchgang der Schleife schreibt das
+Hauptbild in den 0,6 ms danach (gemessen im Emulator). Die Maschine der Electribe 2 sieht alle 100 ms Gerätezeit und
+am Ende eines `run_until` nach, ob das Hauptbild steht; dort ist `booted_ms` grob.
+
+**Asserts** heißen wie bei der Electribe 2, meinen aber, was die ESX-1 anhält: einen Fehler der CPU (`fault`:
+Adressfehler, ungültiger Befehl, mit Code, PC und Adresse; `double`: ein Fehler, während BL gesetzt ist, auf dem Gerät
+ein Reset) und das Anhalten der Firmware (`halt`): die Endlosschleife des DSP-Laders (`dsp_halt`), mit PR als `addr`;
+das ist dort die Adresse hinter dem letzten Aufruf, den der Lader selbst macht, nicht die seines Aufrufers. Danach
+läuft die Maschine nicht weiter.
+
+Zwischen zwei Läufen nimmt die Maschine Eingaben an. `press((Zeile, Spalte), down)`, `knob((Gruppe, Kanal), Wert)`
+und `effect(n)` gelten ab sofort. `dial(Schritte)` legt die Pin-Zustände des Drehgebers in Gerätezeit an, hinter den
+Schritten, die noch laufen, und der Ruhe nach dem letzten (sein Halten und die Pause); der Lauf plant seine Scheiben
+so, dass jeder Zustand auf seinen Takt kommt. `midi(Bytes)` gibt MIDI an den Eingang; vor dem Start verwirft die
+Maschine es und zählt es (`midi_dropped`), wie bei der Electribe 2, wo eine Nachricht so früh in einer Assertion endet (**Modellannahme**: an der ESX-1 nicht gemessen). `midi_out()` holt die
+gesendeten Nachrichten ganz aus `chip.tx`, eine Clock zwischendurch als eigene Nachricht, ein Running Status
+ausgeschrieben; so bleibt `chip.tx` klein. `add_exit(Adresse)` hält einen Lauf vor einem Befehl an, `clear_exits()`
+nimmt diese Ausstiege wieder weg, die eigenen der Maschine bleiben.
+
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3
 ```
 
-Der Lauf druckt jede Änderung des Displays mit Gerätezeit (eigene Zeichen als `{n}`), dazu Register und
-Busadressen, die kein Modell bedient, und die Zahl der Wörter an den DSP. Ohne `--fw-dir` nimmt er `ESX_FW_DIR`.
+Der Lauf druckt eine Zeile JSON mit sortierten Schlüsseln, im Aufbau der Electribe 2: `schema` 1, `suite` `boot`,
+`core` (der Kern: `sh3-` und der Anfang des SHA-256 von `sh3.c` mit LF als Zeilenende), `hardware_contact` false,
+`firmware_sha256` (der `.BSS`), `firmware` (die Versionen der drei Dateien), `build` `esx`, `device_ms`,
+`instructions`, `asserts`, `screens` (eine Zahl: alle 100 ms Gerätezeit sieht die Maschine den Text an und zählt ihn,
+wenn er ein anderer ist als beim letzten Blick, den ersten Blick mit, wie bei der Electribe 2), `display_sha256` (über
+die Zeichencodes beider Zeilen und das CGRAM), `lines` (die beiden Zeilen als Text, eigene Zeichen als `{n}`),
+`leds_on` (die LEDs, die in den letzten 100 ms leuchteten, als Zeile mal 8 plus Bit), `nand_writes`, `interrupts`
+(die INTEVT2-Codes als Zahlen, die der Interrupt-Controller durchlässt, weil die Firmware ihrer Quelle eine Priorität
+gab, wie die freigegebenen Kanäle der Electribe 2; Quellen mit einem gemeinsamen Prioritätsfeld, etwa DEI0 bis DEI3,
+stehen zusammen darin), `midi_out` (die gesendeten Nachrichten, hexadezimal), `midi_dropped`, `booted_ms`,
+`dsp_words`, `unknown_chip` und `unknown_bus` (Register und Busadressen, die kein Modell bedient). Er enthält keine
+Firmwarebytes. Jede Änderung des Texts mit ihrer Gerätezeit hält `Machine.screen_log` (für Startwege und Tests). Nach
+einem Assert ist der Exitcode 1. Ein Fehler druckt `Emulation failed: ...` auf stderr, Exitcode 1; fehlt der
+C-Compiler für den Kern, sagt er das auf Deutsch. `--fw-dir` ist Pflicht, wie `--vsb` bei der Electribe 2.
 
 Ohne `--nand` entsteht das NAND bei jedem Start neu im Speicher, aus OS und DSP-Programm. Mit `--nand DATEI` liest
 der Lauf das Abbild aus der Datei, wenn es sie gibt, und schreibt es danach zurück: 528 Byte je Seite, wie ein
@@ -144,21 +241,24 @@ SmartMedia-Chip sie hält. **Die Datei enthält die Firmware.** Sie gehört nich
 gitignoriert, und der [Korg-Datenschutz](../tools/korg-guard.mjs) weist ein solches Abbild auch unter anderem
 Namen ab.
 
-`--keys T=ZEILE,SPALTE[+ZEILE,SPALTE]` hält ab `T` Sekunden genau diese Tasten (Scan-Zeile, Spalte 0 bis 5),
-`T=` lässt alle los; die Option lässt sich wiederholen. "All Init" und danach ein gewöhnlicher Start:
+Eingaben auf der Kommandozeile haben die Form `WERT@SEKUNDEN` wie bei der Electribe 2 und sind ein Zeitplan über die Aufrufe
+der Maschine. `--keys ZEILE,SPALTE[+ZEILE,SPALTE]@T` hält ab `T` Sekunden genau diese Tasten (Scan-Zeile, Spalte 0
+bis 5), `--keys @T` lässt alle los; die Option lässt sich wiederholen. Eingaben ab dem Ende des Laufs fallen weg.
+"All Init" und danach ein gewöhnlicher Start:
 
 ```sh
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 5.2 --keys 0=9,0+11,3 --keys 0.3= --keys 0.5=9,2 --keys 0.8=
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand ~/esx.nand --seconds 5.2 \
+  --keys 9,0+11,3@0 --keys @0.3 --keys 9,2@0.5 --keys @0.8
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand ~/esx.nand --seconds 1
 ```
 
 WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wählen "All Init", die Taste in Zeile
 9, Spalte 2 (PLAY) bestätigt das "Sure?".
 
-`--knob T=GRUPPE,KANAL,WERT` stellt ab `T` Sekunden einen Regler (Gruppe und Kanal 0 bis 3, Wert 0 bis 1023),
-`--midi T=BYTES` lässt zur Zeit `T` Bytes am MIDI-Eingang ankommen (hexadezimal, etwa `2.6=C005` für Program Change),
-`--dial T=SCHRITTE` dreht den Drehgeber (`3=+1`, `3=-2`), `--effect T=N` stellt den Effect-Schalter auf FX-Typ `N`
-(er beginnt bei 0, eine 0 wirkt also erst nach einem anderen Typ);
+`--knob GRUPPE,KANAL,WERT@T` stellt ab `T` Sekunden einen Regler (Gruppe und Kanal 0 bis 3, Wert 0 bis 1023),
+`--midi BYTES@T` lässt zur Zeit `T` Bytes am MIDI-Eingang ankommen (hexadezimal, etwa `C005@2.6` für Program Change;
+vor dem Start verworfen), `--dial SCHRITTE@T` dreht den Drehgeber (`+1@3`, `-2@3`), `--effect N@T` stellt den
+Effect-Schalter auf FX-Typ `N` (er beginnt bei 0, eine 0 wirkt also erst nach einem anderen Typ);
 alle lassen sich wiederholen. Welcher Kanal welcher Regler ist, steht in [Start von Bootloader und
 OS](messungen/2026-11-29-esx-start.md#bedienfeld-und-midi).
 
@@ -168,16 +268,17 @@ Das OS lädt seine globalen Einstellungen bei jedem Start aus dem NAND-Sektor `0
 liest: die MIDI-Kanäle, die Controller-Nummern der Regler, den MIDI-Filter, Clock, AudioIn, ArpCntrl und weitere.
 Ein Werksgerät hat dort Korgs Werksdaten (hergeleitet: das OS lädt den Sektor ungeprüft, und "USRVerUp" schreibt
 ihn). Die stehen in keiner der drei Dateien, und weder "All Init" noch die Recovery schreiben den Sektor. Der
-Emulator legt dort darum die eigenen Vorgaben des OS ab (`0xC0` Byte ab `0x0C0DADAC`), gelesen aus der eigenen
+Emulator legt dort darum die eigenen Vorgaben des OS ab (`0xC0` Byte ab `0x0C0DADAC`, die Stelle `global_defaults` des
+Profils), gelesen aus der eigenen
 OS-Datei; im Repository steht nichts davon, in einem mit `--nand` behaltenen Abbild steht der Sektor wie OS und
 DSP-Programm. Der 32-Byte-Kopf bleibt `0xFF`. Das ist eine
 **Modellannahme**: Ob Korgs Werksdaten diesen Vorgaben gleichen, ist **offen**. Mit den Vorgaben laufen Part 10 und
 Program Change auf MIDI-Kanal 1, Part 11 auf Kanal 2, die übrigen Parts auf Kanal 10; Clock steht auf Int.
 
 ```sh
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005          # Program Change C0 05 auf Kanal 1: Pattern A.06
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --seconds 3 --blank-globals          # ohne Globalblock, wie ein gelöschtes Gerät
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --nand ~/alt.nand --seed-globals     # Vorgaben in ein Abbild ohne Globalblock
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3 --midi C005@2.6        # Program Change C0 05 auf Kanal 1: Pattern A.06
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --seconds 3 --blank-globals        # ohne Globalblock, wie ein gelöschtes Gerät
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --nand ~/alt.nand --seed-globals   # Vorgaben in ein Abbild ohne Globalblock
 ```
 
 `--blank-globals` gilt nur für ein neues NAND, `--seed-globals` nur für ein vorhandenes Abbild. Ohne Globalblock
@@ -193,7 +294,7 @@ eines aus eigenen Dateien (16, 32 oder 64 MiB) und listet, was darauf liegt:
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/fat12.py new ~/karte.nand --size 32 /pfad/zur/firmware/ESX0102N.BSS
 tools/emu/.venv/bin/python tools/esx/emu/fat12.py list ~/karte.nand
-tools/emu/.venv/bin/python tools/esx/emu/machine.py --card ~/karte.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --card ~/karte.nand --seconds 6 --keys 9,5+10,5@0 --keys @0.3
 ```
 
 Der letzte Lauf ist "ND VerUp" (PATTERN + StepEdit): Der Bootloader lädt das OS von der Karte ins interne NAND
@@ -206,15 +307,19 @@ enthält, was man darauflegt**, mit Korgs Dateien also die Firmware: Es fällt u
 ### Alle Startwege
 
 `startmodes.py` startet die eigene Firmware auf jedem Weg, den der Bootloader kennt: normal, jeder Startmodus über
-gehaltene Tasten und die zwei Werksmodi über den offenen Kontakt in Zeile 6. Jeder Weg läuft in einem eigenen
-Prozess auf einer eigenen Kopie des NAND. Der Bericht ist JSON auf stdout, je Weg mit dem Startmodus, den der
-Bootloader gewählt hat, den Bildschirmen, die mindestens 10 ms standen, dem letzten Bild, dem Ende des Laufs und
-der Zahl der NAND-Schreibzugriffe. Er enthält keine Firmwarebytes, nur die Versionen der Dateien. Exitcode 0 nur,
-wenn jeder Weg seinen Modus gewählt hat und keiner abgestürzt ist.
+gehaltene Tasten und die zwei Werksmodi über den offenen Kontakt in Zeile 6. Die Wege laufen nebeneinander in
+Arbeitsprozessen (`parallel.py`; wie viele, sagt `GELUMPE_JOBS`, sonst alle Kerne bis auf einen), die die Dateien je
+einmal bekommen; jeder Weg startet auf einer eigenen Kopie des NAND. Der Startmodus ist r0 an der Stelle `after_mode`
+des Profils. Der Bericht ist JSON auf stdout mit `schema` 1, dem SHA-256 der `.BSS`, den Versionen der Dateien und
+der Gerätezeit je Weg in ms, je Weg mit dem Startmodus, den Bildschirmen, die mindestens 10 ms standen, dem letzten
+Bild, dem Ende des Laufs (`device_ms`, `asserts`, `booted_ms`) und der Zahl der NAND-Schreibzugriffe. Er enthält keine
+Firmwarebytes. Exitcode 0 nur, wenn jeder Weg seinen Modus gewählt hat und keiner mit einem Assert (Fehler oder
+Halt) endete. Mit vier
+Arbeitsprozessen brauchen alle 22 Wege zu 2 s rund 25 s.
 
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
-tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --nand ~/esx.nand --only "normal,USERVer.,PCM Ver."
+GELUMPE_JOBS=4 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --nand ~/esx.nand --only "normal,USERVer.,PCM Ver."
 ```
 
 `--nand` und `--card` lesen eigene Abbilder und schreiben sie nicht zurück. Die Tasten der Wege und was das Display
@@ -224,30 +329,43 @@ im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-
 
 ```sh
 npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
-ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs   # dazu die eigene Firmware
+ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs   # dazu die eigene Firmware
 cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
-cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_sh7709s test_startmodes test_panel   # die Modelle
-ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware   # mit der eigenen Firmware
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_firmware test_sh7709s test_startmodes test_runner test_panel test_timer   # Modelle und Prüflauf
+ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware   # mit der eigenen Firmware
 cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
 ```
 
 Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
-`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_sh7709s` (Peripherie des Chips) und
-`test_startmodes` (der Bericht der Startwege). Die Platine aus `machine.py` wird nach Thema geprüft: `test_panel`
-ist das Bedienfeld, also die Zeitpläne der Optionen und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und
-LEDs an den Pins. Keiner davon braucht Firmware.
+`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_firmware` (Dateien, Signaturen und Profil, auf
+erfundenem Code aus dem Assembler), `test_sh7709s` (Peripherie des Chips), `test_startmodes` (der Bericht der
+Startwege) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
+darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss). Die Platine aus `machine.py` wird nach Thema
+geprüft: `test_panel` ist das Bedienfeld, also die Zeitpläne der Optionen, die Eingaben zwischen zwei Läufen, MIDI
+hinein und hinaus und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und LEDs an den Pins; `test_timer` ist die
+Zeit: wo ein Lauf endet, der Start auf den Takt, Halt und Fehler als Assert, eine Stelle im SDRAM, deren Code
+überschrieben ist, ein Ausstieg gleich nach dem Schreiben eines Zeitgebers, die Zustände des Drehgebers auf ihren
+Takt, ein Schritt, der die Ruhe des vorigen abwartet, und der Bericht mit `screens` und `interrupts`. Keiner davon
+braucht Firmware; `test_firmware` hat dazu einen Teil mit der eigenen.
 
-`test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
-`ESX_EMU_REQUIRED=1` ist das ein Fehler. `npm test` überspringt ihn auch mit gesetztem `ESX_FW_DIR`; er läuft in
-`npm run test:emu` und `test:local`, wenn `ESX_FW_DIR` gesetzt ist, und `npm run test:all` macht ihn mit
-`ESX_FW_DIR` zur Pflicht. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
-Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
-gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den
-Globalblock mit Controllern, Program Change, Menü, Drehgeber, Effect-Schalter und Ribbon und die
-MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
-schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Jeder Fall
-läuft in einem eigenen Prozess, nebeneinander: zusammen rund vier Minuten Rechenzeit, der längste ("All Init") gut
-eine Minute.
+`test_esx_firmware` und der Teil von `test_firmware` mit der eigenen Firmware (jede Stelle des Profils genau einmal
+an ihrer Adresse, eine Firmware mit einer geänderten Stelle abgewiesen) brauchen die eigene Firmware in `ESX_FW_DIR`
+und werden ohne sie übersprungen, mit `ESX_EMU_REQUIRED=1` ist das ein Fehler. `npm test` überspringt beide auch mit
+gesetztem `ESX_FW_DIR`; sie laufen in `npm run test:emu` und `test:local`, wenn `ESX_FW_DIR` gesetzt ist, und
+`npm run test:all` macht sie mit `ESX_FW_DIR` zur Pflicht. `test_esx_firmware` prüft die ECC gegen Korgs eigene
+Routine (aus den RAM-Teilen, die der Bootloader selbst anlegt, wie der Prüflauf), die Startmodi über gehaltene
+Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild mit `booted_ms`, das
+Anhalten des DSP-Laders, "All Init" mit dem gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den
+Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den Globalblock mit Controllern, Program Change, Menü,
+Drehgeber, Effect-Schalter und Ribbon und die MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie
+müssen genau das Layout schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie
+ein ganzer, auch mit Regler, Drehgeber und Effect-Schalter unterwegs und Schnitten zwischen den Zuständen des
+Drehgebers. Jeder Fall läuft in einem eigenen Prozess, nebeneinander: zusammen knapp fünf Minuten Rechenzeit, der
+längste ("All Init") rund 80 s.
+
+`test/esx-emulator.test.mjs` läuft in `npm run test:emu` und `test:local` mit gesetztem `ESX_FW_DIR` und mit
+`ESX_EMU_REQUIRED=1`: der Prüflauf mit seinen Ergebnissen, der Start aus `machine.py --seconds 3` mit dem Vertrag
+seines Berichts, Program Change von außen und ein Ordner, der fehlt oder leer angegeben ist.
 
 Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -257,6 +375,48 @@ weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
 
 Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner. In der CI (`CI=true`) und mit
 `ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.
+
+### Prüflauf
+
+`runner.py` führt einzelne Routinen des Bootloaders auf dem Kern aus, ohne die Firmware zu starten. Er gibt nur
+JSON auf stdout aus, Fehler auf stderr, Exitcode 0 ausschließlich bei erfolgreichen Prüfergebnissen:
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/runner.py --fw-dir /pfad/zur/firmware
+```
+
+Die Routinen und ihre Adressen kommen aus dem Profil: das Lesen einer NAND-Seite mit ECC (`ecc_page`, acht erzeugte
+Seiten; die Routine muss die Seite weitergeben und die ECC so ablegen, wie Korg sie speichert, die beiden
+Zeilenparitäts-Bytes vertauscht gegen `ssfdc.ecc`) und die Wortsumme (`word_sum`, fünf Fälle mit erzeugten Wörtern:
+keine Wörter, das Ziel außerhalb, das Ziel zwischen den Wörtern, das dann nicht mitzählt, und ein Anfang, der nicht
+auf einem Wort liegt, mit Wörtern und ohne). Der Bericht enthält `schema`, `suite` (`ecc-and-word-sum`), `core`, den
+SHA-256 der `.BFS`, deren Routinen laufen, `hardware_contact` false, `stubs` (leer), `initial_state` und die Fälle
+mit ihren Ergebnissen. Er enthält keine Firmwarebytes und keine Speicherinhalte. Je Aufruf gelten 200.000 Befehle.
+Nach jedem Lauf muss PC die Rückkehradresse erreicht haben; ein Limit allein ist kein erfolgreicher Test. Eine
+Firmware, die das Profil nicht kennt, weist er mit dem Namen der fehlenden Stelle ab. Ein Lauf liefert einen
+JSON-Bericht oder Exitcode 1 mit Fehlertext.
+
+### Speicheraufbau des Prüflaufs
+
+Der Prüflauf liest die eigenen Dateien aus dem Ordner. Gebraucht werden die `.BFS` und, nur für das Profil, die
+`.BSS`; eine `.BDS` daneben prüft er wie die anderen, benutzt sie aber nicht. Die RAM-Teile des Bootloaders legt er so
+ins SDRAM, wie dessen Kopierroutine es tut: jede Kopie aus der Kopiertabelle des Profils an ihre Adresse, dazwischen
+Nullen. Kein Start, kein NAND-Modell, kein Display, keine Peripherie. Dass diese RAM-Teile die sind, die der
+Bootloader beim Start selbst anlegt, prüft `test_esx_firmware`.
+
+| Gemapptes Intervall, Ende exklusiv | Inhalt / Berechtigung |
+|---|---|
+| `[0x0C000000, 0x0C02F000)` | die Kopien des Bootloaders (Code und Daten, sechs Bereiche bis `0x0C02EEB4`), Nullen dazwischen; Lesen/Ausführen |
+| `[0x10000000, 0x1000F000)` | künstlicher Emulator-Arbeitsraum, nicht auf dem Gerät: ab `0x10002000` die erzeugten Eingaben, ab `0x10004000` das Ergebnis; nur Lesen |
+| `[0x1000F000, 0x10010000)` | der Stack des Prüflaufs, Lesen/Schreiben |
+
+Null zwischen den Kopien ist **Modellannahme**: Die Kopierroutine löscht nur drei Bereiche, der Rest des SDRAM ist auf
+dem Gerät beliebig. Für jeden Fall ein neuer Kern: privilegiert, Bank 0, Interrupts gesperrt (SR = MD und IMASK),
+R4 bis R6 die Argumente, R15 = `0x10010000`, PR = `0x10001000`, die Rückkehradresse, ein Ausstieg, der nicht ausgeführt
+wird. Jeder Schreibzugriff außerhalb des Stacks geht an den Prüflauf, der ihn nur im Ergebnisbereich des Falls
+annimmt (die Seite und ihre drei ECC-Bytes, das eine Zielwort der Wortsumme) und jeden anderen abweist, ebenso jeden
+Lesezugriff außerhalb der gemappten Bereiche bis auf den NAND-Datenport `0xB4000000`, aus dem die Seitenroutine die
+erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen prüft `test_runner` ohne Firmware.
 
 <a id="grenzen"></a>
 
@@ -276,8 +436,9 @@ Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner. 
   der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Am MIDI-Eingang sind Start und Clock (mit
   Clock auf Auto) und Program Change auf Kanal 1 geprüft, Bank Select nur von Hand. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
   der Emulator nennt sie nach Zeile und Spalte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
-  das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten gibt es nur als Zeitplan (`--keys`, `Machine.keys`), die Karte steckt vom
-  Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
+  das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten und Regler gibt
+  es nur über die Aufrufe der Maschine und als Zeitplan der Kommandozeile, noch nicht auf einer Seite; die Karte steckt
+  vom Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
   **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
@@ -285,6 +446,9 @@ Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner. 
   Zeiten, die an Befehlen hängen (Logo, Kopieren, Warteschleifen), sind darum untere Grenzen; Zeiten der
   Zeitgeber (Kernel-Takt, Tempo, Lauftext) stimmen mit den hergeleiteten Takten. Wartezyklen
   von Speicher und Bus und genommene Sprünge kosten nichts extra.
+- **Ein Build.** Geprüft ist das Profil nur an Bootloader 1.01 und OS 1.02. Eine andere Fassung läuft, wenn jede
+  nötige Stelle in ihr zu finden ist; sonst wird sie mit dem Namen der fehlenden Stelle abgewiesen. Das DSP-Programm
+  sieht das Profil nicht an.
 - **Am Gerät nicht geprüft.** Die Semantik folgt Hitachis Programmierhandbuch des SH-3. Die Sättigung von `mac.w`
   und `mac.l` bei gesetztem S-Bit und einige Fälle der Befehle mit Registerbänken sind an keinem Gerät gemessen.
 

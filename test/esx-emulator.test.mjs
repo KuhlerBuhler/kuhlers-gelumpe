@@ -1,0 +1,110 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { emuPython } from "./support/emu.mjs";
+import { run as exec, slots } from "./support/spawn.mjs";
+
+// The ESX-1 firmware in its emulator (tools/esx/emu): the Prüflauf on isolated bootloader routines and a start
+// from reset, with the user's own files (ESX_FW_DIR, the folder with the .BFS, .BSS and .BDS).
+const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1" || process.env.ESX_EMU_REQUIRED === "1";
+const folder = process.env.ESX_FW_DIR;
+const runner = fileURLToPath(new URL("../tools/esx/emu/runner.py", import.meta.url));
+const machine = fileURLToPath(new URL("../tools/esx/emu/machine.py", import.meta.url));
+const core = fileURLToPath(new URL("../tools/esx/emu/sh3.c", import.meta.url));
+const skip = !local ? "emulation only runs in test:local or test:emu" : !folder ? "ESX_FW_DIR not set" : false;
+
+// With ESX_EMU_REQUIRED a missing folder is a failure, not a pass with nothing run.
+if (process.env.ESX_EMU_REQUIRED === "1" && !folder) test("ESX_FW_DIR is set", () => assert.fail("ESX_FW_DIR is not set"));
+
+const python = emuPython();
+const sha256 = data => createHash("sha256").update(data).digest("hex");
+const file = ext => join(folder, readdirSync(folder).find(name => name.toUpperCase().endsWith(ext)));
+// The core's name hashes its source with LF line ends, as a checkout with CRLF has the same core.
+const coreId = () => `sh3-${sha256(Buffer.from(readFileSync(core).toString("latin1").replace(/\r\n/g, "\n"), "latin1")).slice(0, 12)}`;
+
+async function boot(args) {
+  const result = await exec(python, [machine, "--fw-dir", folder, ...args], { timeout: 300_000, maxBuffer: 1024 * 1024 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const lines = result.stdout.trim().split("\n");
+  assert.equal(lines.length, 1, "one line of JSON");
+  const report = JSON.parse(lines[0]);
+  assert.equal(report.schema, 1);
+  assert.equal(report.suite, "boot");
+  assert.equal(report.hardware_contact, false);
+  assert.equal(report.core, coreId());
+  assert.equal(report.build, "esx");
+  assert.equal(report.firmware_sha256, sha256(readFileSync(file(".BSS"))));
+  assert.deepEqual(report.asserts, []);
+  return report;
+}
+
+describe("the ESX-1 firmware in the emulator", { concurrency: slots }, () => {
+  test("emulate:2026-11-29/esx-start, the ECC page read and the word sum of the bootloader on the core", { skip }, async () => {
+    const result = await exec(python, [runner, "--fw-dir", folder], { timeout: 60_000, maxBuffer: 1024 * 1024 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.schema, 1);
+    assert.equal(report.suite, "ecc-and-word-sum");
+    assert.equal(report.core, coreId());
+    assert.equal(report.hardware_contact, false);
+    assert.deepEqual(report.stubs, []);
+    assert.equal(report.firmware_sha256, sha256(readFileSync(file(".BFS"))));
+    // Korg's order of the three ECC bytes: the two line parity bytes swapped against ssfdc.ecc (the runner checks
+    // that); the pages and the words are generated, so are the values.
+    assert.deepEqual(report.cases.map(c => [c.name, c.ecc ?? [c.returned, c.stored]]), [
+      ["ecc_page:zeros", "ffffff"],
+      ["ecc_page:ones", "ffffff"],
+      ["ecc_page:counting", "ffffff"],
+      ["ecc_page:random-1", "a5a557"],
+      ["ecc_page:random-2", "333303"],
+      ["ecc_page:random-3", "c30c3f"],
+      ["ecc_page:random-4", "3fc333"],
+      ["ecc_page:random-5", "9a5997"],
+      ["word_sum:empty", [1, "0x00000000"]],
+      ["word_sum:outside", [1, "0x7d4300e0"]],
+      ["word_sum:inside", [1, "0x49a53bd3"]],
+      ["word_sum:misaligned", [0, null]],
+      ["word_sum:misaligned-empty", [1, "0x00000000"]],
+    ]);
+  });
+
+  test("emulator refuses a folder without firmware in German, without a traceback", { skip }, async () => {
+    const result = await exec(python, [machine, "--fw-dir", join(folder, "no-such-folder")], { timeout: 60_000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /^Emulation failed: Kein Ordner mit der Firmware: /);
+    assert.doesNotMatch(result.stderr, /Traceback/);
+    // An empty name (an unset variable in --fw-dir "$ESX_FW_DIR") is no folder, not the current one.
+    const empty = await exec(python, [machine, "--fw-dir", ""], { timeout: 60_000 });
+    assert.ifError(empty.error);
+    assert.equal(empty.status, 1);
+    assert.match(empty.stderr, /^Emulation failed: Kein Ordner mit der Firmware angegeben\./);
+  });
+
+  test("emulate:2026-11-29/esx-start, from reset over the Recovery to the main screen", { skip }, async () => {
+    const report = await boot(["--seconds", "3"]);
+    assert.deepEqual(report.firmware, { bootloader: "1.01", os: "1.02", dsp: "1.02" });
+    assert.equal(report.device_ms, 3000);
+    assert.ok(report.booted_ms >= 2237 && report.booted_ms <= 2239, `main loop at ${report.booted_ms} ms`);
+    assert.deepEqual(report.lines, ["--------", "A.01  "]);
+    assert.ok(report.screens >= 3, `logo, Recovery and the main screen, saw ${report.screens} changes`);
+    // INTEVT2 codes the interrupt controller lets through: TUNI0 0x400, the kernel tick; IRQ3 0x660, the DSP frame.
+    assert.ok(report.interrupts.includes(0x400) && report.interrupts.includes(0x660), "kernel tick and DSP frame");
+    assert.ok(report.nand_writes > 0, "the Recovery wrote the user area");
+    assert.ok(report.dsp_words > 0, "the DSP program went to the host port");
+    assert.ok(report.midi_out.length > 0 && report.midi_out.every(m => m === "f8"), "at rest only the MIDI clock");
+    assert.deepEqual(report.unknown_bus, {});
+  });
+
+  test("emulate:2026-11-29/esx-start, program change from outside picks the pattern, MIDI before the start is dropped", { skip }, async () => {
+    const report = await boot(["--seconds", "3", "--midi", "C005@1.0", "--midi", "C005@2.6"]);
+    assert.equal(report.midi_dropped, 1);
+    assert.deepEqual(report.lines, ["--------", "A.06  "]);
+  });
+});

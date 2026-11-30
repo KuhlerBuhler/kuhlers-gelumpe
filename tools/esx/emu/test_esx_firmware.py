@@ -13,6 +13,7 @@ from pathlib import Path
 import fat12
 import firmware
 import machine
+import runner
 import sh3
 import ssfdc
 import startmodes
@@ -22,9 +23,6 @@ import sh  # noqa: E402  (the assembler, for the stub below)
 
 FOLDER = os.environ.get("ESX_FW_DIR")
 REQUIRED = os.environ.get("ESX_EMU_REQUIRED") == "1"
-MAIN_AFTER_MODE = 0xA000218C       # bootloader main, right after the start mode came back in r0
-ECC_PAGE = 0x0C0010EC              # bootloader: read 256 bytes from the NAND port with their ECC
-OS_START = 0x0C080000
 
 
 def fw_or_skip(test):
@@ -37,7 +35,7 @@ def fw_or_skip(test):
 
 def start_mode(fw, keys=(), straps=machine.STRAPS):
     m = machine.Machine(fw, keys=keys, straps=straps)
-    m.core.add_exit(MAIN_AFTER_MODE)
+    m.add_exit(m.profile.after_mode)
     stop = m.run(1.0)
     assert stop == sh3.STOP_EXIT, sh3.STOP_NAMES[stop]
     return m.core.regs.r[0]
@@ -49,9 +47,9 @@ def press(m, key, hold=0.15, after=0.3):
     machine.run_keys(m, hold + after, [(t, {key}), (t + hold, set())])
 
 
-def no_clock(data):
-    """MIDI bytes without the clock (0xF8), which the OS sends in between."""
-    return bytes(b for b in data if b != 0xF8)
+def no_clock(messages):
+    """MIDI messages without the clock (F8), which the OS sends in between."""
+    return [msg for msg in messages if msg != b"\xf8"]
 
 
 def global_page(m, steps):
@@ -83,26 +81,23 @@ class Firmware(unittest.TestCase):
 
 class Ecc(unittest.TestCase):
     def test_korgs_page_routine_agrees_with_ssfdc_ecc(self):
-        """Korg's routine computes the two line parity bytes the other way round than they are stored."""
+        """Korg's routine computes the two line parity bytes the other way round than they are stored. It runs
+        as the Prüflauf runs it (runner.py), from the RAM parts the bootloader's own copy routine leaves."""
         fw = fw_or_skip(self)
         m = machine.Machine(fw)
-        m.core.add_exit(MAIN_AFTER_MODE)
+        p = m.profile
+        m.add_exit(p.after_mode)
         m.run(1.0)                                  # the bootloader has copied itself to RAM by now
-        feed = []
-        core = sh3.Core(lambda addr, value, size, write: feed.pop(0) if addr == 0xB4000000 and not write else 0)
-        core.map(0x0C000000, 0x200000, data=m.core.read(0x0C000000, 0x30000))
+        low = runner.ram_parts(fw, p)
+        for ram, end, _ in p.copies:
+            self.assertEqual(m.core.read(ram, end - ram), low[ram - runner.SDRAM:end - runner.SDRAM], f"0x{ram:08x}")
         rng = random.Random(5)
         for page in [bytes(256), b"\xff" * 256, bytes(range(256))] + [bytes(rng.randrange(256) for _ in range(256)) for _ in range(20)]:
-            feed[:] = page
-            core.reset()
-            core.set_sr(sh3.SR_MD | sh3.SR_IMASK)
-            r = core.regs
-            r.r[4], r.r[5], r.r[15], r.pr, r.pc = 0x0C100000, 0x0C100200, 0x0C1FFF00, 0x0C1F0000, ECC_PAGE
-            core.clear_exits()
-            core.add_exit(0x0C1F0000)
-            self.assertEqual(core.run(100_000), sh3.STOP_EXIT)
-            korg = core.read(0x0C100200, 3)
+            r = runner.Machine(low)
+            r.call(p.site("ecc_page"), (runner.RESULT, runner.RESULT + 0x100), (runner.RESULT, runner.RESULT + 0x103), page)
+            korg = r.read(runner.RESULT + 0x100, 3)
             self.assertEqual(bytes([korg[1], korg[0], korg[2]]), ssfdc.ecc(page))
+            self.assertEqual(r.read(runner.RESULT, 256), page)
 
 
 class Boot(unittest.TestCase):
@@ -124,9 +119,12 @@ class Boot(unittest.TestCase):
     def test_the_bootloader_loads_the_os_from_nand_and_the_os_shows_the_logo(self):
         fw = fw_or_skip(self)
         m = machine.Machine(fw)
-        stop = m.run(0.4)
+        m.add_exit(m.profile.value("os_entry"))
+        self.assertEqual(m.run(0.4), sh3.STOP_EXIT, "the bootloader jumps into the OS where its code says")
+        m.clear_exits()
+        stop = m.run_until(0.4)
         self.assertNotIn(stop, (sh3.STOP_FAULT, sh3.STOP_DOUBLE))
-        self.assertEqual(m.core.regs.vbr, OS_START, "the OS runs: its vector base is set (it also calls bootloader code)")
+        self.assertEqual(m.core.regs.vbr, m.profile.os_base, "the OS runs: its vector base is set (it also calls bootloader code)")
         line1, _ = m.lcd.codes()
         self.assertEqual(line1[:4], bytes([10, 11, 12, 13]), "the logo: codes 10 to 13, custom characters 2 to 5")
         self.assertTrue(any(m.lcd.cgram[16:48]), "the OS defined them")
@@ -134,16 +132,43 @@ class Boot(unittest.TestCase):
         self.assertEqual(m.internal.log, [], "nothing written to the NAND")
 
     def test_the_os_loads_the_dsp_and_reaches_the_main_screen(self):
-        """With an empty user area the OS runs its Recovery, loads the DSP program and shows pattern A.01."""
+        """With an empty user area the OS runs its Recovery, loads the DSP program and shows pattern A.01. The start
+        is done when the main loop begins (the profile's main_loop): at 2.24 s, and the main screen follows at once."""
         fw = fw_or_skip(self)
         m = machine.Machine(fw)
-        m.run(3.2)
-        texts = {line for _, line, _ in m.screens}
+        m.add_exit(m.profile.site("recovery"))
+        self.assertEqual(m.run(3.2), sh3.STOP_EXIT, "the start check leads to the Recovery")
+        m.clear_exits()
+        m.run_until(3.2)
+        texts = {line for _, line, _ in m.screen_log}
         self.assertIn("Recovery", texts)
         self.assertEqual(m.lcd.lines(), ("--------", "A.01  "))
+        self.assertEqual(m.asserts, [])
+        self.assertTrue(m.booted)
+        self.assertTrue(2237 <= m.boot_ms <= 2239, m.boot_ms)
+        main = next(t for t, _, line in m.screen_log if line == "A.01  ")
+        self.assertTrue(0 < main * 1000 - m.boot_ms < 1, "the main loop draws the main screen in its first pass")
         self.assertGreater(m.dsp_words, 0, "the DSP program went to the host port")
         self.assertGreater(m.dsp_frames, 0, "the DSP frame interrupt runs")
         self.assertGreater(len(m.internal.log), 0, "the Recovery wrote the user area")
+
+    def test_a_dsp_that_reports_an_error_stops_the_loader_and_the_run(self):
+        """The DSP loader waits for status bit 6 and stops for good when bit 2 is set as well (the profile's
+        dsp_halt): the machine notes that as an assert and runs no further."""
+        fw = fw_or_skip(self)
+
+        class Failing(machine.Machine):
+            def dsp(self, offset, value, write):
+                return 0x0044 if offset == 2 and not write else super().dsp(offset, value, write)
+
+        m = Failing(fw)
+        self.assertEqual(m.run(3.0), sh3.STOP_EXIT)
+        halt = m.profile.site("dsp_halt")
+        self.assertEqual([(a["kind"], a["code"], a["pc"]) for a in m.asserts], [("halt", "dsp_halt", f"{halt:#010x}")])
+        self.assertFalse(m.booted)
+        at = m.time()
+        m.run(0.1)
+        self.assertEqual(m.time(), at, "nothing runs after the halt")
 
     def test_all_init_writes_the_user_area_and_the_next_start_is_a_normal_one(self):
         """WRITE + SOLO at power on, confirmed with row 9 column 2 (0x0C0096CA): the OS writes the user area
@@ -151,17 +176,20 @@ class Boot(unittest.TestCase):
         goes straight to the main screen: no Recovery, nothing written."""
         fw = fw_or_skip(self)
         m = machine.Machine(fw)
-        schedule = [machine.parse_keys(s) for s in ("0=9,0+11,3", "0.3=", "0.5=9,2", "0.8=")]
+        schedule = [machine.parse_keys(s) for s in ("9,0+11,3@0", "@0.3", "9,2@0.5", "@0.8")]
         machine.run_keys(m, 5.2, schedule)
-        self.assertIn("All Init", {line for _, line, _ in m.screens})
+        self.assertIn("All Init", {line for _, line, _ in m.screen_log})
         self.assertEqual(m.lcd.lines()[1], "A.01  ")
         head = m.internal.image.read(0x3000)
         self.assertEqual((head[:4], head[7]), (b"KORG", firmware.MODEL_ESX1), "the user area has its header")
         again = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
-        again.run(1.0)
-        self.assertNotIn("Recovery", {line for _, line, _ in again.screens})
+        again.add_exit(again.profile.site("recovery"))
+        self.assertEqual(again.run(1.0), sh3.STOP_LIMIT, "no Recovery")
+        again.clear_exits()
+        self.assertNotIn("Recovery", {line for _, line, _ in again.screen_log})
         self.assertEqual(again.lcd.lines()[1], "A.01  ")
         self.assertEqual(again.internal.log, [], "a normal start writes nothing")
+        self.assertTrue(730 <= again.boot_ms <= 750, again.boot_ms)
         # On the main screen the panel works: the LEDs at the pins are the OS's LED buffer (0x0C14F6F0),
         # GLOBAL (row 11, column 4) opens the global menu and lights its LED, and the MIDI clock goes out.
         # Each DSP frame the OS reads 402 words from the DSP by DMA and sends 1000 back (0x0C088478,
@@ -177,7 +205,7 @@ class Boot(unittest.TestCase):
         machine.run_keys(again, 0.6, [(again.time(), {(11, 4)}), (again.time() + 0.3, set())])
         self.assertEqual(again.lcd.lines()[0], "Metronom")
         self.assertIn((0, 2), again.leds())
-        self.assertIn(0xF8, again.chip.tx, "MIDI clock")
+        self.assertIn(b"\xf8", again.midi_out(), "MIDI clock")
         # A knob: group 2, channel 3 is knob 4 (table 0x0C0D0730); turned, the OS shows its parameter.
         t = again.time()
         machine.run_keys(again, 0.5, [], [(t, (2, 3), 0x3FF), (t + 0.2, (2, 3), 0)])
@@ -201,9 +229,9 @@ class Boot(unittest.TestCase):
             if start == "key":
                 press(m2, (9, 2))
             else:
-                m2.chip.receive(bytes([0xFA]))
+                self.assertTrue(m2.midi(bytes([0xFA])))
                 for _ in range(20):
-                    m2.chip.receive(bytes([0xF8]))
+                    m2.midi(bytes([0xF8]))
                     m2.run(0.02)
             m2.leds()
             m2.run(0.1)
@@ -218,14 +246,13 @@ class Boot(unittest.TestCase):
         m = machine.Machine(fw)
         m.run(3.0)
         self.assertEqual(m.lcd.lines(), ("--------", "A.01  "))
-        sent = len(m.chip.tx)
+        m.midi_out()
         m.run(0.5)
-        self.assertEqual(set(m.chip.tx[sent:]), {0xF8}, "at rest only the MIDI clock: no notes, no controllers")
+        self.assertEqual(set(m.midi_out()), {b"\xf8"}, "at rest only the MIDI clock: no notes, no controllers")
         for knob, cc in (((0, 3), 74), ((2, 0), 10), ((3, 0), 7), ((2, 3), 71)):   # Cutoff, Pan, Level, Resonance
-            sent = len(m.chip.tx)
             machine.run_keys(m, 0.3, [], knobs=[(m.time(), knob, 0x3FF)])
-            self.assertEqual(no_clock(m.chip.tx[sent:])[:2], bytes([0xB0, cc]), f"{knob}: CC{cc} on channel 1")
-        m.chip.receive(bytes([0xC0, 5]))
+            self.assertEqual(no_clock(m.midi_out())[0][:2], bytes([0xB0, cc]), f"{knob}: CC{cc} on channel 1")
+        self.assertTrue(m.midi(bytes([0xC0, 5])))
         m.run(0.3)
         self.assertEqual(m.lcd.lines()[1], "A.06  ", "program change 6 on channel 1")
         self.assertEqual(global_page(m, 4), ("MIDI Ch ", "01    "))
@@ -238,18 +265,19 @@ class Boot(unittest.TestCase):
         press(m, (9, 5))
         machine.run_keys(m, 0.4, [], effect=[(m.time(), 9)])
         self.assertEqual(m.lcd.lines(), ("PitchSft", "FX1   "), "Effect switch: FX type 9")
-        sent = len(m.chip.tx)
+        m.midi_out()
         machine.run_keys(m, 0.6, [], knobs=[(m.time(), (1, 2), 0x100)])
-        self.assertTrue(any(0x90 <= b < 0xA0 for b in m.chip.tx[sent:]), "the ribbon touched plays the arpeggiator")
+        self.assertTrue(any(0x90 <= msg[0] < 0xA0 for msg in m.midi_out()), "the ribbon touched plays the arpeggiator")
         # Without the global block every MIDI channel byte is 0xFF: controllers 0xFF, program change ignored.
         blank = machine.Machine(fw, global_defaults=False)
         blank.run(3.0)
-        blank.chip.receive(bytes([0xC0, 5]))
+        self.assertTrue(blank.midi(bytes([0xC0, 5])))
         blank.run(0.3)
         self.assertEqual(blank.lcd.lines()[1], "A.01  ")
         sent = len(blank.chip.tx)
         machine.run_keys(blank, 0.3, [], knobs=[(blank.time(), (2, 3), 0x3FF)])
-        self.assertEqual(no_clock(blank.chip.tx[sent:])[:2], bytes([0xBF, 0xFF]))
+        self.assertEqual(bytes(b for b in blank.chip.tx[sent:] if b != 0xF8)[:2], bytes([0xBF, 0xFF]),
+                         "channel 0xFF: the status byte 0xBF, then controller 0xFF, which no MIDI parser takes")
 
     def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
         """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program
@@ -264,7 +292,7 @@ class Boot(unittest.TestCase):
             internal = ssfdc.Image(model.device).format()            # nothing in the NAND but what the update writes
             m = machine.Machine(fw, internal=internal, card=ssfdc.Image.load(bytes(card.image.raw)), keys=set(way[1]))
             machine.run_keys(m, 6.0, [(startmodes.HOLD_S, set())])
-            self.assertIn("Complete|UpDate", startmodes.settled(m.screens, m.time()), name)
+            self.assertIn("Complete|UpDate", startmodes.settled(m.screen_log, m.time()), name)
             self.assertEqual(m.internal.image.read(*sectors), model.read(*sectors), name)
 
     def test_the_scroller_runs_while_the_start_loads(self):
@@ -290,33 +318,41 @@ class Boot(unittest.TestCase):
                 .pool
         """, stub_at).bytes
         hook = sh.assemble(f"mov.l =0x{stub_at:08X},r1\njmp @r1\nnop\n.pool\n", check).bytes
-        m.core.add_exit(check)
+        m.add_exit(check)
         self.assertEqual(m.run(1.0), sh3.STOP_EXIT)
         saved = m.core.read(check, len(hook))
         m.core.write(stub_at, stub)
         m.core.write(check, hook)
-        m.core.clear_exits()
-        m.core.add_exit(stub_at)
+        m.clear_exits()
+        m.add_exit(stub_at)
         self.assertEqual(m.run(0.01), sh3.STOP_EXIT)
-        m.core.clear_exits()
+        m.clear_exits()
         m.core.write(check, saved)                 # the stub returns to the real check
         m.run(3.0)
-        frames = [b for _, a, b in startmodes_frames(m.screens)]
+        frames = [b for _, a, b in startmodes_frames(m.screen_log)]
         self.assertEqual(frames[:7], ["      ", "     E", "    EL", "   ELE", "  ELEC", " ELECT", "ELECTR"],
                          "the blank first frame of the start screen, then one step every 0.3 s")
 
     def test_where_a_run_is_split_changes_nothing(self):
-        """Every interrupt comes at its exact cycle: one run and four runs end in the same state."""
+        """Every interrupt and every input comes at its exact cycle: one run and a run cut into pieces end in the same
+        state, with a knob, two dial steps and the Effect switch on the way and cuts between the dial's states."""
         fw = fw_or_skip(self)
+        inputs = dict(knobs=[(2.9, (2, 3), 0x3FF)], dial=[(3.0, 2)], effect=[(3.05, 9)])
         whole = machine.Machine(fw)
-        whole.run(3.2)
+        machine.run_keys(whole, 3.2, [], **inputs)
         parts = machine.Machine(fw)
-        parts.core.add_exit(0x0C0CF220)            # and the kernel's delay as an exit address on top
-        end = int(3.2 * machine.CPU_HZ)
-        while parts.cycles() < end:
-            parts.run(min(0.8, (end - parts.cycles()) / machine.CPU_HZ))
+        parts.add_exit(0x0C0CF220)                 # and the kernel's delay as an exit address on top
+        schedule = machine.schedule(**inputs)
+        for at in sorted({0.8, 1.6, 2.4, 3.0021, 3.0059, 3.0123, 3.2} | {when for when, _, _ in schedule}):
+            while parts.cycles() < round(at * machine.CPU_HZ):
+                parts.run_until(at)
+            for when, kind, what in schedule:
+                if when == at:
+                    machine.take(parts, kind, what)
         self.assertEqual(whole.core.read(0x0C000000, 32 << 20), parts.core.read(0x0C000000, 32 << 20))
-        self.assertEqual((whole.dsp_words, whole.dsp_frames, whole.lcd.lines()), (parts.dsp_words, parts.dsp_frames, parts.lcd.lines()))
+        self.assertEqual((whole.cycles(), whole.dsp_words, whole.dsp_frames, whole.lcd.lines(), whole.dial_pins, whole.boot_ms),
+                         (parts.cycles(), parts.dsp_words, parts.dsp_frames, parts.lcd.lines(), parts.dial_pins, parts.boot_ms))
+        self.assertEqual(whole.lcd.lines()[0], "PitchSft", "the Effect switch reached the OS")
 
 
 if __name__ == "__main__":

@@ -51,7 +51,7 @@ npm run test:e2e     # the page in Chrome against the simulated device
 npm run test:all     # unit and browser tests side by side
 npm run test:emu     # emulator tests, need E2_VSB (E2_STOCK_VSB, E2_BLUE_VSB for the other builds)
 E2_VSB=/path/SYSTEM.VSB E2_PATTERNS=/path/backup.e2sallpat npm run test:local   # own files
-ESX_FW_DIR=/path/folder ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs   # ESX-1 emulator with its own .BFS, .BSS, .BDS
+ESX_FW_DIR=/path/folder ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs   # ESX-1 emulator with its own .BFS, .BSS, .BDS
 node --test test/docs.test.mjs   # after a change to README*, AGENTS.md or docs/
 ```
 

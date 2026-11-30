@@ -12,6 +12,7 @@ every other access goes to `mmio(addr, value, size, write)`, which returns the v
 """
 
 import ctypes
+import hashlib
 from pathlib import Path
 
 import native
@@ -48,6 +49,12 @@ class State(ctypes.Structure):
 MMIO = ctypes.CFUNCTYPE(u32, ctypes.c_void_p, u32, u32, u32, u32)
 
 _lib = None
+
+
+def core_id():
+    """The core as the reports name it: 'sh3-' and the start of the SHA-256 of its source, with LF line ends, so a
+    checkout with CRLF names the same core."""
+    return 'sh3-' + hashlib.sha256(SOURCE.read_bytes().replace(b"\r\n", b"\n")).hexdigest()[:12]
 
 
 def load():
