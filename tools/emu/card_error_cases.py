@@ -195,7 +195,7 @@ def case_damaged_data(payload, flash):
     if blue(payload):
         return []
     out = []
-    rig = Rig(payload)
+    rig = Rig(payload, held=menu_cases.KILL)
     fault = rig.card.fail("read_crc", lbas=rig.sample_lbas)
     seen = rig.codes(30)
     out.append(entry("read_crc_is_not_a_card_error", fault.hits > 0 and all(c != CARD_ERROR for _, c in seen) and rig.screen() == MAIN_SCREEN
