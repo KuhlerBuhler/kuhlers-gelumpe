@@ -205,8 +205,10 @@ export async function simPort({ bytes, channel = 9, name = "electribe2 sampler",
         sent.push(Array.from(data));
         queueMicrotask(() => {
           let reply = sim.handle(Array.from(data));
+          const more = sim.takeFollowUp();
           if (reply && tamper) reply = tamper(reply, Array.from(data)) ?? reply;
           if (reply) port.in.onmidimessage?.({ data: Uint8Array.from(reply) });
+          for (const next of more) port.in.onmidimessage?.({ data: Uint8Array.from(tamper ? tamper(next, Array.from(data)) ?? next : next) });
         });
       },
     },
