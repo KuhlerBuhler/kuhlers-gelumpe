@@ -121,34 +121,37 @@ class RecordingServiceTests(unittest.TestCase):
                     self.assertEqual(m.files['SD:Recordings/REC0002.WAV'][512:], pcm(words[1:]))
                 self.assertFalse(m.handles)
 
-    def test_checkpoint_failure_stops_capture_and_keeps_the_card_error_visible(self):
+    def test_a_take_only_appends_and_the_header_is_written_once_at_stop(self):
+        m = Recorder()
+        m.command(1)
+        self.assertEqual(m.pump(), 0)
+        m.on_fat = lambda name: m.tick(m.tick() + {'WRITE': 3, 'SYNC': 50}.get(name, 0))
+        opened = len(m.events)
+        for _ in range(130):
+            m.capture([0x12345678] * 2000, elapsed=40)
+            self.assertEqual(m.pump(), 0)
+        names = [e[0] for e in m.events[opened:] if e[0] != 'READ']
+        self.assertEqual(set(names), {'WRITE'})
+        self.assertEqual((m.field('RC_CHECKPOINT'), m.field('RC_PIECE_TICKS'), m.field('RC_CHECK_TICKS')), (0, 3, 0))
+        self.assertEqual(m.finish(), 0)
+        names = [e[0] for e in m.events[opened:] if e[0] != 'READ']
+        self.assertEqual(names.count('LSEEK'), 2)
+        self.assertEqual(names[-6:], ['SYNC', 'LSEEK', 'WRITE', 'LSEEK', 'SYNC', 'CLOSE'])
+
+    def test_a_card_error_at_stop_stays_visible_and_closes_the_file(self):
         m = Recorder()
         m.command(1)
         self.assertEqual(m.pump(), 0)
         m.sync_fault = (2, 3)
-        result = 0
-        for _ in range(130):
+        for _ in range(20):
             m.capture([0x12345678] * 2000, elapsed=40)
-            result = m.pump()
-            if result:
-                break
-        self.assertEqual(result, m.s('RW_IO'))
+            self.assertEqual(m.pump(), 0)
+        self.assertEqual(m.finish(), m.s('RW_IO'))
         self.assertEqual(m.field('RC_ERROR'), m.s('RW_IO'))
         self.assertEqual(m.field('RW_FS_ERROR'), 3)
         self.assertEqual(m.rr('RR_OWNED'), 0)
         self.assertEqual(m.field('RC_ACTIVE'), 0)
         self.assertFalse(m.handles)
-
-    def test_the_longest_card_write_and_checkpoint_are_kept_in_ticks(self):
-        m = Recorder()
-        m.command(1)
-        self.assertEqual(m.pump(), 0)
-        m.on_fat = lambda name: m.tick(m.tick() + {'WRITE': 3, 'SYNC': 50}.get(name, 0))
-        for _ in range(130):
-            m.capture([0x12345678] * 2000, elapsed=40)
-            self.assertEqual(m.pump(), 0)
-        self.assertGreater(m.field('RC_CHECKPOINT'), 0)
-        self.assertEqual((m.field('RC_PIECE_TICKS'), m.field('RC_CHECK_TICKS')), (3, 103))
 
     def test_commands_only_post_requests_and_the_worker_writes_exact_pcm(self):
         m = Recorder()
@@ -165,10 +168,7 @@ class RecordingServiceTests(unittest.TestCase):
             self.assertEqual(m.pump(), 0)
         saved = m.durable['SD:Recordings/REC0001.WAV']
         with wave.open(io.BytesIO(saved)) as wav:
-            count = wav.getnframes()
-            self.assertGreaterEqual(count, m.s('RC_CHECK_BYTES') // 2)
-            self.assertLess(count, len(captured))
-            self.assertEqual(wav.readframes(count), pcm(captured[:count]))
+            self.assertEqual(wav.getnframes(), 0)
         self.assertEqual(m.finish(), 0)
         self.assertEqual(m.call('recorder_busy'), 0)
         data = bytes(m.files['SD:Recordings/REC0001.WAV'])
