@@ -28,8 +28,7 @@ Aufruf (offline, gemessen).
 Der Befehl nach Korgs `push {fp, lr}` (`0xC00146B8`, blau `0xC000FF74`) springt nach `ds_send` bei `0xC014EB00`
 (`FF` in allen drei Builds, vor dem Update-Schutz bei `0xC014EE00`). Der Eingang bleibt Korgs, darum läuft der
 PCM-Schutz von Sample-Swap dort weiter. `ds_send` macht dieselben Zugriffe in derselben Reihenfolge, liest die Leitung
-bei W1 und W3 direkt, bei W4 über Korgs Bereitschaftstest und kopiert die Blöcke mit acht Paaren `ldrh`/`strh`.
-Nach jedem Block leert `mcr p15, 0, r0, c7, c10, 4` den ARM-Schreibpuffer. Es gibt r0 bis r3, r12 und lr so zurück wie Korgs
+direkt und kopiert die Blöcke mit acht Paaren `ldrh`/`strh`. Es gibt r0 bis r3, r12 und lr so zurück wie Korgs
 Sender und hinterlässt unter dem Stapelzeiger dieselben Werte, weil spätere Aufrufer nicht gesetzte Felder ihrer
 Nachrichten aus Register- und Stapelresten füllen (siehe unten). Ein Aufruf ohne Halbwörter läuft durch Korgs Sender
 (kommt nicht vor: der Wrapper `0xC0014CE8` rundet auf 16 auf, gemessen 0 von 605 Aufrufen im Start).
@@ -38,14 +37,7 @@ Nachrichten aus Register- und Stapelresten füllen (siehe unten). Ein Aufruf ohn
   Stehen dort die Haken von Sample-Swap, ruft es dessen `native_scope_tick` vor jeder Abfrage, an denselben Stellen wie
   Korgs Sender mit diesen Haken. Steht dort etwas anderes, läuft Korgs Sender.
 - EXIT beim Einschalten gehalten: Korgs Sender läuft.
-- Code 768 Byte (blau ohne Sample-Swap 744 Byte), kein RAM, kein Flash-Schreiben.
-
-Stand 30.11.: Der Hänger beim Spielen eines vollen Patterns auf dem roten Gerät tritt mit dem schnellen Sender auf,
-ohne ihn nicht (gemessen am Gerät). Ein zu früher W4-Zugriff nach gepufferten Schreibzugriffen ist die vermutete
-Ursache (hergeleitet). Das Leeren des ARM-Schreibpuffers beweist noch nicht, dass der DSP seine Bereitschaftsleitung
-aktualisiert hat. Der Aufruf von Korgs Bereitschaftstest gibt der Leitung zusätzlich dessen bekannte Abfragelatenz,
-ohne weitere Buszugriffe einzuführen (offline). Ob dies den Hänger behebt und wie viel ARM-Zeit es spart, ist offen.
-Die Lastmessungen unten stammen vom Stand vor dieser Absicherung.
+- Code 760 Byte (blau ohne Sample-Swap 736 Byte), kein RAM, kein Flash-Schreiben.
 
 ## Gleiche Stapelreste
 

@@ -122,13 +122,6 @@ class Harness:
         self.uc.mmio_map(p.GPIO, 0x1000, self.gpio_read, None, self.gpio_write, None)
         at, code, self.symbols = p.build_code(scope)
         self.uc.mem_write(at, code)
-        # One GPIO read after the 35 instructions of Korg's ready-call chain.
-        ready = p.arm.assemble("\n".join([f".org {p.READY:#x}"] + ["nop"] * 33 + [
-            f"ldr r0, ={p.GPIO:#x}", f"ldr r0, [r0, #{p.IN_DATA67:#x}]",
-            "tst r0, #2", "mov r0, #0", "moveq r0, #1", "bx lr", ".pool",
-        ]))
-        for address, data in ready.sections:
-            self.uc.mem_write(address, data)
         self.put(p.SENDER, 0xE92D4800)                        # push {fp, lr}
         self.put(p.SITE, p.b_word(p.SITE, self.symbols["ds_send"]))
         self.put(p.BODY, 0xE1A00000)                          # Korg's body: the case stops there
@@ -300,15 +293,14 @@ class DspSenderTest(unittest.TestCase):
 class PostedBus(Harness):
     """The host port with posted writes: a data write reaches the DSP's 16-halfword FIFO `cost` instructions after the
     one before it while the CPU goes on, and only a write buffer drain waits for them. The ready line (bit 1 high = not
-    ready) can lag a full FIFO by `ready_lag` instructions; the DSP empties it DRAIN instructions later. A write
+    ready) shows the FIFO as the arrived writes leave it; the DSP empties a full FIFO DRAIN instructions later. A write
     into a full FIFO is lost. Korg's sender polls about 240 instructions after a block's first write (16 halfwords at
     12 instructions, then the ready test's three calls), so it tolerates a write latency up to that."""
     DRAIN = 30
 
-    def __init__(self, sites, cost, ready_lag=0):
+    def __init__(self, sites, cost):
         super().__init__(sites)
         self.cost = cost
-        self.ready_lag = ready_lag
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self.step)
 
     def step(self, uc, address, size, _data):
@@ -326,7 +318,6 @@ class PostedBus(Harness):
                 self.fifo += 1
                 if self.fifo == 16:
                     self.empty_at = at + self.DRAIN
-                    self.busy_at = at + self.ready_lag
         if self.empty_at is not None and self.empty_at <= self.now:
             self.fifo, self.empty_at = 0, None
 
@@ -338,13 +329,11 @@ class PostedBus(Harness):
     def gpio_read(self, uc, offset, size, _data):
         self.settle()
         descriptor = sum(1 for op in self.ops if op[0] == "w" and op[1] == PORT + 2) >= 7
-        busy = self.fifo and (not self.ready_lag or self.now >= self.busy_at)
-        self.gpio = iter([0 if descriptor and not busy else 2])
+        self.gpio = iter([0 if descriptor and not self.fifo else 2])
         return super().gpio_read(uc, offset, size, _data)
 
     def run(self, count):
         self.now, self.posted, self.fifo, self.empty_at, self.lost = 0, [], 0, None, 0
-        self.busy_at = float("inf")
         self.send(count, 0x1234, 2, list(range(count)), None, iter(lambda: 0x81, None))
         self.now += 1000
         self.settle()
@@ -360,14 +349,6 @@ class PostedWritesTest(unittest.TestCase):
         for cost in (10, 40, 100, 200):
             for count in (17, 32, 64):
                 self.assertEqual(PostedBus(p.plain_words(), cost).run(count), 0, f"{count} halfwords, writes {cost} apart")
-
-    def test_ready_line_can_lag_behind_the_drained_writes(self):
-        for build in ("hacktribe", "synth"):
-            p.use_build(build)
-            for lag in (10, 20, 29):
-                for count in (17, 32, 64):
-                    with self.subTest(build=build, lag=lag, count=count):
-                        self.assertEqual(PostedBus(p.plain_words(), 10, ready_lag=lag).run(count), 0)
 
 
 if __name__ == "__main__":

@@ -13,8 +13,7 @@ every poll of the ready line runs through four calls. It takes about a fifth of 
 - per block of 16 halfwords (the last one shorter): W4, the ready test until the line is low, then the block, one
   strh per halfword to the data register.
 
-ds_send does the same reads and writes in the same order, with the values in registers. W4 calls Korg's ready test;
-each block ends with a write-buffer drain. It is entered from the second
+ds_send does the same reads and writes in the same order, with the values in registers. It is entered from the second
 instruction of Korg's sender (after its push {fp, lr}), so a hook on the first one (sample-swap's PCM range guard)
 still runs before it, and returns what Korg's sender returns (r0 1, r1 the address, r2 the last block's size, r3 0, r12
 and lr as Korg leaves them). It also leaves the stack below the entry sp as Korg's sender leaves it, slot for slot:
@@ -220,7 +219,6 @@ def source(scope=None):
     blne ds_tick"""
     return f"""
 .equ BODY, {BODY:#x}
-.equ READY, {READY:#x}
 .equ PANEL, {PANEL:#x}
 .equ KILL, {KILL_SWITCH:#x}
 .equ GPIO, {GPIO:#x}
@@ -310,10 +308,10 @@ ds_w3:
 ds_block:
 ; W4: the ready line low
 {tick("r8")}
-    mov r0, r4
-    bl READY
-    cmp r0, #0
-    beq ds_block
+    ldr r0, =GPIO
+    ldr r0, [r0, #IN_DATA67]
+    tst r0, #2
+    bne ds_block
     mov r12, r8
     cmp r6, #16
     movhs r2, #16
@@ -330,7 +328,7 @@ ds_tail:
     subs r3, r3, #1
     bne ds_tail
 ds_next:
-; Complete posted host-port writes before the next ready test.
+; the block's writes are posted; the next W4 poll must see the line as they leave it, not as they found it
     mov r0, #0
     .word {DRAIN_WRITE_BUFFER:#010x}
     mov r8, r6
