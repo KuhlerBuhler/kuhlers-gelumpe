@@ -38,6 +38,23 @@ def full_dsp(box):
     return seen
 
 
+def import_to_card(box):
+    """Import the WAV from the menu (MENU, slot chooser, MENU) and wait until the card library holds it."""
+    found = c.steps_on(box, "import sample", [("menu", 1), ("turn1", 1), ("menu", 1), ("turn2", 1), ("menu", 3)])
+    done = box.until(lambda: box.u32(c.spec.IMPORT_LOCK) == 0 and box.u32(c.spec.FILE_OWNER) == 0, 20.0)
+    return found, done
+
+
+def library(box, path):
+    volume = c.fat32.Volume(bytes(box.m.mmc.card.medium.data))
+    try:
+        return volume.read(path)
+    except c.fat32.NotFound:
+        return b""
+    finally:
+        volume.close()
+
+
 def cases(payload, *, missing=False, large=False, close_failure=False, live_target=False, flash=None):
     samples = {500: ("existing", 1000)}
     if large:
