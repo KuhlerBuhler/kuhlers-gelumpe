@@ -290,5 +290,66 @@ class DspSenderTest(unittest.TestCase):
         self.assertEqual(p.ldrh(0, 13, 36), "    .word 0xe1dd02b4")
 
 
+class PostedBus(Harness):
+    """The host port with posted writes: a data write reaches the DSP's 16-halfword FIFO `cost` instructions after the
+    one before it while the CPU goes on, and only a write buffer drain waits for them. The ready line (bit 1 high = not
+    ready) shows the FIFO as the arrived writes leave it; the DSP empties a full FIFO DRAIN instructions later. A write
+    into a full FIFO is lost. Korg's sender polls about 240 instructions after a block's first write (16 halfwords at
+    12 instructions, then the ready test's three calls), so it tolerates a write latency up to that."""
+    DRAIN = 30
+
+    def __init__(self, sites, cost):
+        super().__init__(sites)
+        self.cost = cost
+        self.uc.hook_add(unicorn.UC_HOOK_CODE, self.step)
+
+    def step(self, uc, address, size, _data):
+        self.now += 1
+        if struct.unpack("<I", uc.mem_read(address, 4))[0] == p.DRAIN_WRITE_BUFFER:
+            self.now = max([self.now] + self.posted)
+        self.settle()
+
+    def settle(self):
+        while self.posted and self.posted[0] <= self.now:
+            at = self.posted.pop(0)
+            if self.fifo == 16:
+                self.lost += 1
+            else:
+                self.fifo += 1
+                if self.fifo == 16:
+                    self.empty_at = at + self.DRAIN
+        if self.empty_at is not None and self.empty_at <= self.now:
+            self.fifo, self.empty_at = 0, None
+
+    def port_write(self, uc, offset, size, value, _data):
+        if offset == 0:
+            self.posted.append(max([self.now] + self.posted) + self.cost)
+        super().port_write(uc, offset, size, value, _data)
+
+    def gpio_read(self, uc, offset, size, _data):
+        self.settle()
+        descriptor = sum(1 for op in self.ops if op[0] == "w" and op[1] == PORT + 2) >= 7
+        self.gpio = iter([0 if descriptor and not self.fifo else 2])
+        return super().gpio_read(uc, offset, size, _data)
+
+    def run(self, count):
+        self.now, self.posted, self.fifo, self.empty_at, self.lost = 0, [], 0, None, 0
+        self.send(count, 0x1234, 2, list(range(count)), None, iter(lambda: 0x81, None))
+        self.now += 1000
+        self.settle()
+        return self.lost
+
+
+class PostedWritesTest(unittest.TestCase):
+    def setUp(self):
+        p.use_build("hacktribe")
+
+    def test_no_block_goes_into_a_full_fifo(self):
+        """The next block's ready poll must not see the line as the previous block's writes found it."""
+        for cost in (10, 40, 100, 200):
+            for count in (17, 32, 64):
+                self.assertEqual(PostedBus(p.plain_words(), cost).run(count), 0, f"{count} halfwords, writes {cost} apart")
+
+
 if __name__ == "__main__":
     unittest.main()
