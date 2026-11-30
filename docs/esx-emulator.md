@@ -98,6 +98,7 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | internes NAND | `nand.py` und `ssfdc.py`: ein SmartMedia-Chip mit 64 MiB, CIS, Blockadressen und ECC; darin das OS ab Sektor 0 (Inhalt, dann Kopf) und das DSP-Programm ab Sektor `0x1000` (die `.BDS` unverändert). Den Nutzerbereich ab Sektor `0x3000` schreibt das OS selbst |
 | Karte | ein zweiter SmartMedia-Chip an CE# PE3 und R/B# PF2; steckt eine Karte, liest PF0 0 |
 | LEDs | 13 Zeilen zu 8 im Multiplex: Zeile r über PD3-PD0 = r + 3 gewählt, ihre LEDs auf PC7-PC0. `Machine.leds()` misst an den Pins, welche LED seit dem letzten Aufruf mindestens ein Viertel ihres Zeitanteils getrieben war |
+| DMA | vier Kanäle mit SAR, DAR, DMATCR, CHCR und DMAOR. Ein eingeschalteter Kanal endet nach 0,5 µs je Einheit, setzt dann TE und meldet DEI, wenn IE gesetzt ist; die Daten bewegt die Platine (SDRAM als Block, der DSP-Port als Wörter des Briefkastens) |
 | Regler | 4 Gruppen zu 4 an AN0-AN3, die Gruppe über PD7 (Bit 0) und PD5 (Bit 1) gewählt; `Machine.knobs[(Gruppe, Kanal)]` mit 10 Bit, ungesetzt die Mitte (`0x200`) |
 | MIDI | SCIF-Kanal 2: Was das OS sendet, landet in `Machine.chip.tx`. Der Sender braucht keine Zeit, sein FIFO ist immer leer, also läuft TXI2, solange TIE gesetzt ist |
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
@@ -113,7 +114,8 @@ Takt, und wo ein Lauf geteilt oder angehalten wird, ändert nichts (`test_esx_fi
 Peripherietakt ein Drittel, wie FRQCR `0x0112` es einstellt; ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
 die letzten 16 KiB des Flash sind gelöscht;
 PHCR beginnt mit allen Pins als Eingang; ein Wortzugriff auf ADDRxH des A/D-Wandlers liefert H im oberen und L im
-unteren Byte (das OS liest so, `0x0C0814D8`); ein Regler, den niemand gesetzt hat, steht in der Mitte. Der DSP-Briefkasten meldet im Status Bit 6 gesetzt (fertig) und Bit 2
+unteren Byte (das OS liest so, `0x0C0814D8`); ein Regler, den niemand gesetzt hat, steht in der Mitte; eine DMA-Einheit dauert 0,5 µs, damit beide Übertragungen
+an den DSP in einen Rahmen passen (wie schnell der DSP sie abnimmt, ist nicht bekannt). Der DSP-Briefkasten meldet im Status Bit 6 gesetzt (fertig) und Bit 2
 gelöscht (kein Fehler), weil der Lader `0x0C08819A` auf das eine wartet und beim anderen endgültig anhält; den
 Rahmen-Interrupt gibt er alle 64 Abtastwerte bei 44,1 kHz, der echte Abstand ist nicht bekannt. Die Größe des
 internen NAND ist geschätzt.
@@ -194,7 +196,8 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
 Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
-gewöhnlichen Start danach und dort Tasten, LEDs, einen Regler und die MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
+gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, Tasten, LEDs, einen Regler und die
+MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
 schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
 drei Minuten.
 
@@ -217,7 +220,7 @@ fehlender Compiler ein Fehler.
   Ob es ihn auf dem Gerät gibt, ist **offen**.
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
-- **Nicht nachgebildet:** der DSP (nur der Briefkasten), DMA-Übertragungen, der Drehgeber (wo er anliegt, ist
+- **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), der Drehgeber (wo er anliegt, ist
   **offen**), die Zeit
   der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Den MIDI-Eingang gibt es nur als
   `Machine.chip.receive()`, er ist nicht geprüft. Welche LED und welche Taste auf der Front sitzt, ist **offen**;

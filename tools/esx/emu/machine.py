@@ -18,6 +18,7 @@ What the board connects, as the firmware drives it (derived from the bootloader,
     LEDs         13 rows of 8, multiplexed: row r selected by PD3-PD0 = r + 3, its LEDs on PC7-PC0 (0x0C0B3C3A)
     knobs        4 groups of 4 on AN0-AN3, the group selected by PD7 (bit 0) and PD5 (bit 1) (0x0C081442)
     MIDI         SCIF channel 2; the transmitter sends at once, so TXI2 runs while TIE is set
+    DMA          4 channels; each frame the OS reads 402 words from the DSP port and sends it 1000 (0x0C088478)
     keys         row select on PJ7-PJ4 (code = bitrev4(row) ^ 1), columns on PG0-PG4 and PG7, low = pressed
     straps       PH4 low (ESX-1, not EMX-1), PG6 high, key row 6 column 0 closed
     DSP          host port 0xA8000000 (data), 0xA8000002 (status); PD6 low = ready; its frame interrupt
@@ -46,6 +47,7 @@ CPU_HZ = 2 * BUS_HZ
 PCLK_HZ = CPU_HZ // 3
 DSP_FRAME = CPU_HZ * 64 // 44_100           # CPU cycles between two DSP frame interrupts (Modellannahme)
 DSP_STATUS = 0x0040
+DMA_UNIT = CPU_HZ // 2_000_000              # a DMA unit takes 0.5 us: the DSP's pace is not known (Modellannahme)
 UNKNOWN_KEPT = 64                           # unserved bus addresses noted one by one, the rest only counted
 SDRAM = 0x0C000000
 SDRAM_SIZE = 32 << 20
@@ -73,7 +75,8 @@ class Machine:
         self.flash = self.core.map(0x00000000, FLASH_SIZE, writable=False, data=self.flash_image(fw))
         self.sdram = self.core.map(SDRAM, SDRAM_SIZE)
         self._reslice = False
-        self.chip = sh7709s.Chip(self.core, cpu_per_pclk, drive=self.drive, changed=self.changed, retime=self.retime)
+        self.chip = sh7709s.Chip(self.core, cpu_per_pclk, drive=self.drive, changed=self.changed, retime=self.retime,
+                                 dma=self.dma_transfer, dma_unit=DMA_UNIT)
         # PHCR after reset: all inputs. The OS clears bits 7-6 to make PH3 its IRQ3 pin (0x0C0B1458), so they
         # were not 00 before (Modellannahme for the other pins).
         self.chip.ports.cr[self.chip.ports.NAMES.index("H")] = 0xAAAA
@@ -245,6 +248,35 @@ class Machine:
                 self.dsp_log.append((offset, value))
             return None
         return DSP_STATUS if offset == 2 else 0
+
+    def dma_transfer(self, src, dst, unit, count, src_step, dst_step):
+        """Moves a finished DMA transfer: SDRAM and flash as blocks, the DSP port as words of its mailbox,
+        anything else through the bus one unit at a time."""
+        dsp = lambda addr: 0x08000000 <= addr & 0x1FFFFFFF < 0x0C000000
+        if dsp(src) and src_step == 0:
+            data = self.dsp(src & 0xFF, 0, False).to_bytes(unit, "big") * count   # the mailbox answers one value
+        elif src_step == unit and self._mapped(src, unit * count):
+            data = self.core.read(src, unit * count)
+        else:
+            data = b"".join((self.mmio(src + i * src_step, 0, unit, False) or 0).to_bytes(unit, "big")
+                            for i in range(count))
+        if dsp(dst) and dst_step == 0:
+            for i in range(min(count, 64 - len(self.dsp_log))):
+                self.dsp_log.append((dst & 0xFF, int.from_bytes(data[i * unit:(i + 1) * unit], "big")))
+            self.dsp_words += count
+        elif dst_step == unit and self._mapped(dst, unit * count):
+            self.core.write(dst, data)
+        else:
+            for i in range(count):
+                self.mmio(dst + i * dst_step, int.from_bytes(data[i * unit:(i + 1) * unit], "big"), unit, True)
+
+    def _mapped(self, addr, n):
+        try:
+            self.core.read(addr, 1)
+            self.core.read(addr + n - 1, 1)
+            return True
+        except ValueError:
+            return False
 
     def frame_due(self, now):
         """Arms the DSP frame interrupt once PH3 is switched to IRQ3 (PHCR bits 7-6 = 00) and raises it when

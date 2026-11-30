@@ -130,6 +130,12 @@ class Boot(unittest.TestCase):
         self.assertEqual(again.internal.log, [], "a normal start writes nothing")
         # On the main screen the panel works: the LEDs at the pins are the OS's LED buffer (0x0C14F6F0),
         # GLOBAL (row 11, column 4) opens the global menu and lights its LED, and the MIDI clock goes out.
+        # Each DSP frame the OS reads 402 words from the DSP by DMA and sends 1000 back (0x0C088478,
+        # 0x0C08858C); a send that has not ended by the next frame counts in 0x0C0E0998.
+        errors, words, frames = again.core.read(0x0C0E0998, 4), again.dsp_words, again.dsp_frames
+        again.run(0.3)
+        self.assertEqual(again.core.read(0x0C0E0998, 4), errors, "every transfer to the DSP ended within its frame")
+        self.assertGreaterEqual(again.dsp_words - words, 1000 * (again.dsp_frames - frames - 1))
         buffer = again.core.read(0x0C14F6F0, machine.LED_ROWS)
         again.leds()
         again.run(0.1)

@@ -302,6 +302,26 @@ class Peripherals(unittest.TestCase):
         chip.read(0xFFFFFE98, 4)
         self.assertEqual(len(calls), 2, "writes move the next underflow, reads do not")
 
+    def test_a_dma_transfer_ends_after_its_units_and_raises_dei(self):
+        moved = []
+        chip = sh7709s.Chip(self.core, 3, dma=lambda *t: moved.append(t), dma_unit=10)
+        chip.write(0xA400001A, 0x7000, 2)         # IPRE: DMAC at 7
+        chip.write(0xA4000020, 0xA8000000, 4)     # SAR0: the DSP port, as the OS sets it (0x0C0884EA)
+        chip.write(0xA4000024, 0xAC0F0670, 4)     # DAR0
+        chip.write(0xA4000028, 402, 4)            # DMATCR0
+        chip.write(0xA4000060, 1, 2)              # DMAOR: DME
+        chip.write(0xA400002C, 0x404D, 4)         # CHCR0: destination up, words, IE, DE
+        self.assertEqual(chip.next_event(0), 4020, "402 units of 10 cycles")
+        chip.advance(4019)
+        self.assertEqual(moved, [])
+        chip.advance(4020)
+        self.assertEqual(moved, [(0xA8000000, 0xAC0F0670, 2, 402, 0, 2)])
+        self.assertEqual((chip.read(0xA400002C, 4) & 2, chip.read(0xA4000024, 4), chip.read(0xA4000028, 4)),
+                         (2, 0xAC0F0670 + 804, 0), "TE, DAR moved on, count done")
+        self.assertEqual((self.core.regs.irq_level, chip.read(0xA4000000, 4)), (7, 0x800), "DEI0")
+        chip.write(0xA400002C, 0x4048, 4)         # the handler disables the channel and clears TE (0x0C08858C)
+        self.assertEqual((self.core.regs.irq_level, chip.next_event(5000)), (0, None))
+
     def test_the_transmitter_asks_for_data_while_tie_is_set(self):
         self.chip.write(0xA400001A, 0x0050, 2)    # IPRE: SCIF at 5
         self.chip.write(0xA4000154, 0x80 | 0x20, 2)

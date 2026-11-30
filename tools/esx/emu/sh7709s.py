@@ -22,6 +22,14 @@ SOURCES = {
 PORTS = "ABCDEFGHJKL"           # then SC: control at 0xA4000100 + 2i, data at 0xA4000120 + 2i
 
 
+class Dma:
+    """One DMA channel: SAR, DAR, DMATCR, CHCR, and the CPU cycle its running transfer ends."""
+
+    def __init__(self):
+        self.sar = self.dar = self.tcr = self.chcr = 0
+        self.due = None
+
+
 class Ports:
     """Twelve 8-bit ports. Per pin two bits of the control register: 00 other function, 01 output,
     10 and 11 input. A read gives the latch on output pins and `drive(port)` on the others."""
@@ -73,10 +81,15 @@ class Chip:
     """Time is counted in whole CPU cycles (`now`, set by the board), so where a run is split never moves an
     interrupt. `cpu_per_pclk` is the CPU clock over the peripheral clock (3 with FRQCR 0x0112)."""
 
-    def __init__(self, core, cpu_per_pclk=3, drive=None, changed=None, retime=None):
+    def __init__(self, core, cpu_per_pclk=3, drive=None, changed=None, retime=None, dma=None, dma_unit=45):
         self.core = core
         self.cpu_per_pclk = cpu_per_pclk
         self.retime = retime or (lambda: None)       # the board: a timer write may move the next event
+        # The board moves the data of a DMA transfer: dma(src, dst, unit, count, src_step, dst_step).
+        self.dma_move = dma or (lambda *transfer: None)
+        self.dma_unit = dma_unit                      # CPU cycles per unit of a transfer (Modellannahme)
+        self.dma = [Dma() for _ in range(4)]
+        self.dmaor = 0
         self.now = 0                                  # CPU cycles, set by the board
         self.ports = Ports(drive, changed)
         self.store = {}
@@ -127,8 +140,10 @@ class Chip:
         return self.cpu_per_pclk * div if div else 0
 
     def advance(self, now):
-        """Bring the counters to CPU cycle `now`; underflows set UNF and raise TUNIn."""
+        """Bring the counters to CPU cycle `now`; underflows set UNF and raise TUNIn, finished DMA transfers
+        set TE and raise DEIn."""
         self.now = now
+        self._dma_finish(now)
         for i, t in enumerate(self.timers):
             per = self.period(t)
             if not t.running or not per:
@@ -148,19 +163,74 @@ class Chip:
                 self.raise_(f"TUNI{i}")
 
     def next_event(self, now):
-        """CPU cycle of the next timer underflow that raises an interrupt, or None."""
+        """CPU cycle of the next timer underflow that raises an interrupt or of the next DMA end, or None."""
         best = None
         for t in self.timers:
             per = self.period(t)
             if t.running and per and t.tcr & 0x20:
                 at = max(now + 1, t.at + (t.tcnt + 1) * per)
                 best = at if best is None else min(best, at)
+        for d in self.dma:
+            if d.due is not None:
+                at = max(now + 1, d.due)
+                best = at if best is None else min(best, at)
         return best
+
+    # ---- DMA controller -------------------------------------------------------------------------
+    def _dma_read(self, addr):
+        if addr == 0xA4000060:
+            return self.dmaor
+        i, reg = divmod(addr - 0xA4000020, 0x10)
+        d = self.dma[i]
+        return (d.sar, d.dar, d.tcr, d.chcr)[reg // 4]
+
+    def _dma_write(self, addr, value):
+        if addr == 0xA4000060:
+            self.dmaor = (value & ~6) | (self.dmaor & value & 6)       # AE and NMIF clear when written 0
+        else:
+            i, reg = divmod(addr - 0xA4000020, 0x10)
+            d = self.dma[i]
+            if reg == 0:
+                d.sar = value & 0xFFFFFFFF
+            elif reg == 4:
+                d.dar = value & 0xFFFFFFFF
+            elif reg == 8:
+                d.tcr = value & 0xFFFFFF
+            else:
+                d.chcr = (value & ~2) | (d.chcr & value & 2)          # TE clears when written 0
+                if not d.chcr & 2:
+                    self.pending.discard(f"DEI{i}")
+                    self.update_irq()
+        for d in self.dma:
+            if d.chcr & 1 and self.dmaor & 1 and not d.chcr & 2 and not self.dmaor & 6:
+                if d.due is None:                     # starts now; the whole transfer takes unit time each
+                    d.due = self.now + (d.tcr or 1 << 24) * self.dma_unit
+            else:
+                d.due = None
+        self.retime()
+
+    def _dma_finish(self, now):
+        for i, d in enumerate(self.dma):
+            if d.due is None or d.due > now:
+                continue
+            unit = (1, 2, 4, 16)[(d.chcr >> 3) & 3]
+            count = d.tcr or 1 << 24
+            step = lambda mode: (0, unit, -unit, 0)[mode]
+            src_step, dst_step = step((d.chcr >> 12) & 3), step((d.chcr >> 14) & 3)
+            self.dma_move(d.sar, d.dar, unit, count, src_step, dst_step)
+            d.sar = (d.sar + src_step * count) & 0xFFFFFFFF
+            d.dar = (d.dar + dst_step * count) & 0xFFFFFFFF
+            d.tcr, d.due = 0, None
+            d.chcr |= 2                               # TE
+            if d.chcr & 4:                            # IE
+                self.raise_(f"DEI{i}")
 
     # ---- register access ----------------------------------------------------------------------
     def read(self, addr, size):
         if 0xA4000000 <= addr < 0xA4000020:
             return self._intc2_read(addr, size)
+        if 0xA4000020 <= addr < 0xA4000064:
+            return self._dma_read(addr)
         if 0xA4000080 <= addr < 0xA4000094:
             return self._adc_read(addr, size)
         if 0xA4000100 <= addr < 0xA4000138:
@@ -178,6 +248,8 @@ class Chip:
     def write(self, addr, value, size):
         if 0xA4000000 <= addr < 0xA4000020:
             return self._intc2_write(addr, value)
+        if 0xA4000020 <= addr < 0xA4000064:
+            return self._dma_write(addr, value)
         if 0xA4000080 <= addr < 0xA4000094:
             return self._adc_write(addr, value)
         if 0xA4000100 <= addr < 0xA4000138:
