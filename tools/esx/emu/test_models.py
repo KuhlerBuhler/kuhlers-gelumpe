@@ -321,7 +321,7 @@ class Peripherals(unittest.TestCase):
         self.core = sh3.Core()
         self.drive = {"G": 0x5A}
         self.changed = []
-        self.chip = sh7709s.Chip(self.core, 3, drive=lambda p: self.drive.get(p, 0xFF),
+        self.chip = sh7709s.Chip(self.core, 4, drive=lambda p: self.drive.get(p, 0xFF),
                                  changed=self.changed.append)
 
     def test_ports_read_the_latch_on_outputs_and_the_board_on_inputs(self):
@@ -337,7 +337,7 @@ class Peripherals(unittest.TestCase):
         self.chip.write(0xFFFFFE9C, 0x20, 2)      # UNIE, Pclk/4
         self.chip.write(0xFFFFFE92, 1, 1)         # start
         at = self.chip.next_event(0)
-        self.assertEqual(at, 100 * 4 * 3, "100 steps of Pclk/4, three CPU cycles per Pclk")
+        self.assertEqual(at, 100 * 4 * 4, "100 steps of Pclk/4, four CPU cycles per Pclk")
         self.chip.advance(at - 50)
         self.assertEqual(self.core.regs.irq_level, 0)
         self.chip.advance(at + 1)
@@ -348,7 +348,7 @@ class Peripherals(unittest.TestCase):
 
     def test_a_timer_write_asks_the_board_to_plan_anew(self):
         calls = []
-        chip = sh7709s.Chip(self.core, 3, retime=lambda: calls.append(1))
+        chip = sh7709s.Chip(self.core, 4, retime=lambda: calls.append(1))
         chip.write(0xFFFFFE98, 5, 4)              # TCNT0
         chip.write(0xFFFFFE92, 1, 1)              # TSTR
         chip.read(0xFFFFFE98, 4)
@@ -356,7 +356,7 @@ class Peripherals(unittest.TestCase):
 
     def test_a_dma_transfer_ends_after_its_units_and_raises_dei(self):
         moved = []
-        chip = sh7709s.Chip(self.core, 3, dma=lambda *t: moved.append(t), dma_unit=10)
+        chip = sh7709s.Chip(self.core, 4, dma=lambda *t: moved.append(t), dma_unit=10)
         chip.write(0xA400001A, 0x7000, 2)         # IPRE: DMAC at 7
         chip.write(0xA4000020, 0xA8000000, 4)     # SAR0: the DSP port, as the OS sets it (0x0C0884EA)
         chip.write(0xA4000024, 0xAC0F0670, 4)     # DAR0

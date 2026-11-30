@@ -29,8 +29,11 @@ What the board connects, as the firmware drives it (derived from the bootloader,
     DSP          host port 0xA8000000 (data), 0xA8000002 (status); PD6 low = ready; its frame interrupt
                  on IRQ3 (PH3), which sets the flag the audio task waits for (OS 0x0C0B1408)
 
-Modellannahmen: the clocks (bus 45.1584 MHz, CPU twice that, peripheral clock a third, from FRQCR 0x0112
-and an assumed 11.2896 MHz crystal times four), one instruction per CPU clock, a NAND that is never busy,
+The clocks: FRQCR 0x0112 sets CPU : bus : peripheral = 4 : 2 : 1 (PLL1 x2, IFC /1, PFC /4; SH7709S hardware
+manual, section 9.4.1 and Table 9.4), and only a peripheral clock of 24 MHz gives the firmware's round values:
+SCBRR2 0x17 is 31250 baud for MIDI, TMU0 0x5DB at Pphi/16 a 1 ms kernel tick, TMU1 96 steps per quarter note.
+So bus (CKIO) 48 MHz, CPU 96 MHz (derived; whether a 12 MHz crystal times four or a 48 MHz clock feeds it is
+not known). Modellannahmen: one instruction per CPU clock, a NAND that is never busy,
 and a DSP mailbox: it takes every word, reads 0 as data and 0x0040 as status (bit 6 "done", bit 2 clear
 "no error": the loader 0x0C08819A waits for the one and stops for good on the other), and once PH3 is
 switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is not known). A new internal
@@ -50,9 +53,9 @@ import sh3
 import sh7709s
 import ssfdc
 
-BUS_HZ = 45_158_400
+BUS_HZ = 48_000_000                         # CKIO; FRQCR 0x0112: CPU twice that, peripheral clock half of it
 CPU_HZ = 2 * BUS_HZ
-PCLK_HZ = CPU_HZ // 3
+PCLK_HZ = BUS_HZ // 2
 DSP_FRAME = CPU_HZ * 64 // 44_100           # CPU cycles between two DSP frame interrupts (Modellannahme)
 DSP_STATUS = 0x0040
 DMA_UNIT = CPU_HZ // 2_000_000              # a DMA unit takes 0.5 us: the DSP's pace is not known (Modellannahme)

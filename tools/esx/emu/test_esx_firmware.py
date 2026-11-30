@@ -63,7 +63,7 @@ def global_page(m, steps):
 
 
 def startmodes_frames(screens):
-    """The screens whose line 2 stood for a while, as the scroller shows them (one frame every 0.239 s)."""
+    """The screens whose line 2 stood for a while, as the scroller shows them (one frame every 0.3 s)."""
     out = []
     for i, (t, a, b) in enumerate(screens):
         until = screens[i + 1][0] if i + 1 < len(screens) else t + 1
@@ -269,14 +269,14 @@ class Boot(unittest.TestCase):
 
     def test_the_scroller_runs_while_the_start_loads(self):
         """The start screen scrolls ELECTRIBE SX under the logo while the OS loads (cyclic handler 3, every 300
-        kernel ticks, 0x0C0B2AA2). With an empty user area that phase is too short for a second frame, so a stub
-        of our own lets the init task sleep 2 s at the start check (0x0C0C71C8) before it goes on."""
+        kernel ticks of 1 ms, 0x0C0B2AA2). With an empty user area that phase is too short for a second frame, so
+        a stub of our own lets the init task sleep 3 s at the start check (0x0C0C71C8) before it goes on."""
         fw = fw_or_skip(self)
         m = machine.Machine(fw)
         stub_at, check = 0x0DF00000, 0x0C0C71C8
         stub = sh.assemble(f"""
                 sts.l   pr,@-r15
-                mov     #20,r8
+                mov     #30,r8
         loop:   mov.l   =0x0C009B96,r1          ! the bootloader's delay, which the OS hooks to a kernel sleep
                 mov.l   =100000,r4
                 jsr     @r1
@@ -300,10 +300,10 @@ class Boot(unittest.TestCase):
         self.assertEqual(m.run(0.01), sh3.STOP_EXIT)
         m.core.clear_exits()
         m.core.write(check, saved)                 # the stub returns to the real check
-        m.run(2.0)
+        m.run(3.0)
         frames = [b for _, a, b in startmodes_frames(m.screens)]
         self.assertEqual(frames[:7], ["      ", "     E", "    EL", "   ELE", "  ELEC", " ELECT", "ELECTR"],
-                         "the blank first frame of the start screen, then one step every 0.239 s")
+                         "the blank first frame of the start screen, then one step every 0.3 s")
 
     def test_where_a_run_is_split_changes_nothing(self):
         """Every interrupt comes at its exact cycle: one run and four runs end in the same state."""

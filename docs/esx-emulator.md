@@ -5,9 +5,9 @@ Ein Emulator für die Korg Electribe [ESX-1](glossary.md#esx-1). Er soll Korgs e
 für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
-0,29 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
-A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,34 s); nach "All Init"
-startet das OS ohne sie und zeigt das Hauptbild nach 0,75 s. Das NAND lässt sich als Datei behalten. Eine
+0,27 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
+A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,24 s); nach "All Init"
+startet das OS ohne sie und zeigt das Hauptbild nach 0,74 s. Das NAND lässt sich als Datei behalten. Eine
 SmartMedia-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
 DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Im Hauptbild arbeitet das Bedienfeld:
 Tasten, Regler, Ribbon, Effect-Schalter und Drehgeber; die LEDs lassen sich an den Pins ablesen. MIDI geht in
@@ -109,14 +109,18 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
 | DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
-Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind drei Takte mal Teiler,
+Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind vier Takte mal Teiler,
 eine schlafende CPU springt bis zum nächsten Ereignis. Eine Scheibe endet vor dem nächsten Interrupt; schreibt die
 Firmware einen Zeitgeber oder schaltet sie PH3 um, endet die Scheibe nach diesem Befehl und die Maschine plant neu.
 Liest die Firmware einen Zeitgeber, sieht sie den Takt ihres Befehls. So kommt jeder Interrupt genau an seinem
 Takt, und wo ein Lauf geteilt oder angehalten wird, ändert nichts (`test_esx_firmware`).
 
-**Modellannahmen:** Bustakt 45,1584 MHz (ein Audio-Quarz von 11,2896 MHz mal vier), CPU-Takt das Doppelte,
-Peripherietakt ein Drittel, wie FRQCR `0x0112` es einstellt; ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
+**Takte** (hergeleitet, Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#takte)):
+Peripherietakt 24 MHz, Bus 48 MHz, CPU 96 MHz. FRQCR `0x0112` stellt CPU : Bus : Peripherie = 4 : 2 : 1 ein, und
+nur 24 MHz ergeben die runden Werte der Firmware: 31250 Baud für MIDI, 1 ms je Kernel-Takt, 96 Tempo-Schritte je
+Viertel.
+
+**Modellannahmen:** ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
 Flash-Sektor 10 ist gelöscht (kein Röhrenabgleich, der TubeGain-Modus zeigt "None"); der Globalblock hat die Vorgaben
 des OS;
 PHCR beginnt mit allen Pins als Eingang; ein Wortzugriff auf ADDRxH des A/D-Wandlers liefert H im oberen und L im
@@ -252,8 +256,9 @@ fehlender Compiler ein Fehler.
   Weg nimmt, ist **offen**. Der Emulator hat nur die Vorgaben des OS im Globalblock, keine Werkspatterns und keine
   Samples. Zeile 1 des Hauptbilds zeigt keinen Patternnamen (nach der Recovery `--------`, nach All Init leer).
 - **Der Lauftext ist kurz.** Den Lauftext "ELECTRIBE SX" unter dem Logo zeigt das OS, solange es beim Start lädt.
-  Mit leerem Nutzerbereich dauert das im Emulator 0,3 s, das reicht nur für das leere erste Bild; erst eine
-  längere Ladephase zeigt ihn (`test_esx_firmware`, mit einer Pause im Start).
+  Im Emulator dauert das nach All Init 0,35 s, das reicht nur für das leere erste Bild; mit neuem NAND hält die
+  Startprüfung ihn schon nach 0,2 s an. Erst eine längere Ladephase zeigt ihn (`test_esx_firmware`, mit einer
+  Pause im Start).
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
 - **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), die Zeit
@@ -265,7 +270,9 @@ fehlender Compiler ein Fehler.
   **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
-- **Keine Takte.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt. Wartezyklen
+- **Keine Taktzyklen je Befehl.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt.
+  Zeiten, die an Befehlen hängen (Logo, Kopieren, Warteschleifen), sind darum untere Grenzen; Zeiten der
+  Zeitgeber (Kernel-Takt, Tempo, Lauftext) stimmen mit den hergeleiteten Takten. Wartezyklen
   von Speicher und Bus und genommene Sprünge kosten nichts extra.
 - **Am Gerät nicht geprüft.** Die Semantik folgt Hitachis Programmierhandbuch des SH-3. Die Sättigung von `mac.w`
   und `mac.l` bei gesetztem S-Bit und einige Fälle der Befehle mit Registerbänken sind an keinem Gerät gemessen.

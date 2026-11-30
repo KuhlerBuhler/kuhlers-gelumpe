@@ -79,9 +79,9 @@ class Timer:
 
 class Chip:
     """Time is counted in whole CPU cycles (`now`, set by the board), so where a run is split never moves an
-    interrupt. `cpu_per_pclk` is the CPU clock over the peripheral clock (3 with FRQCR 0x0112)."""
+    interrupt. `cpu_per_pclk` is the CPU clock over the peripheral clock (4 with FRQCR 0x0112)."""
 
-    def __init__(self, core, cpu_per_pclk=3, drive=None, changed=None, retime=None, dma=None, dma_unit=45):
+    def __init__(self, core, cpu_per_pclk=4, drive=None, changed=None, retime=None, dma=None, dma_unit=48):
         self.core = core
         self.cpu_per_pclk = cpu_per_pclk
         self.retime = retime or (lambda: None)       # the board: a timer write may move the next event
