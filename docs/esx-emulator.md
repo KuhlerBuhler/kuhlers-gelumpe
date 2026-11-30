@@ -5,7 +5,7 @@ Ein Emulator für die Korg Electribe [ESX-1](glossary.md#esx-1). Er soll Korgs e
 für die Electribe 2 tut. Code und Werkzeuge liegen in `tools/esx/`.
 
 **Stand:** Korgs Bootloader startet vom Reset, erkennt das nachgebildete NAND und lädt das OS. Das OS zeigt nach
-0,29 s Gerätezeit das KORG-Logo, lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
+0,29 s Gerätezeit das KORG-Logo mit dem Lauftext "ELECTRIBE SX" (er läuft, solange das OS lädt), lädt das DSP-Programm in den DSP-Briefkasten und zeigt das Hauptbild mit Pattern
 A.01. Ist der Nutzerbereich des NAND leer, läuft vorher eine "Recovery" (Hauptbild nach 2,34 s); nach "All Init"
 startet das OS ohne sie und zeigt das Hauptbild nach 0,75 s. Das NAND lässt sich als Datei behalten. Eine
 SmartMedia-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen Korgs Updates für OS und
@@ -142,7 +142,7 @@ python tools/esx/emu/machine.py --nand ~/esx.nand --seconds 1
 ```
 
 WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wählen "All Init", die Taste in Zeile
-9, Spalte 2 bestätigt das "Sure?". Welche Taste der Front das ist, ist **offen**.
+9, Spalte 2 (PLAY) bestätigt das "Sure?".
 
 `--knob T=GRUPPE,KANAL,WERT` stellt ab `T` Sekunden einen Regler (Gruppe und Kanal 0 bis 3, Wert 0 bis 1023),
 wiederholbar. Welcher Kanal welcher Parameter ist, steht in [Start von Bootloader und
@@ -196,7 +196,7 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
 Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
-gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, Tasten, LEDs, einen Regler und die
+gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den Lauftext, Tasten, LEDs, einen Regler und die
 MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
 schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
 drei Minuten.
@@ -216,8 +216,9 @@ fehlender Compiler ein Fehler.
 
 - **Werkszustand offen.** Ein neues NAND hat keinen Nutzerbereich. Was "All Init" hineinschreibt
   (Werkspatterns oder leere Patterns) und woher, ist nicht untersucht; Zeile 1 des Hauptbilds bleibt danach leer.
-- **Kein Lauftext.** Einen Lauftext beim Start zeigt das OS im Emulator nicht, und im OS steht kein Text dafür.
-  Ob es ihn auf dem Gerät gibt, ist **offen**.
+- **Der Lauftext ist kurz.** Den Lauftext "ELECTRIBE SX" unter dem Logo zeigt das OS, solange es beim Start lädt.
+  Mit leerem Nutzerbereich dauert das im Emulator 0,3 s, das reicht nur für das leere erste Bild; erst eine
+  längere Ladephase zeigt ihn (`test_esx_firmware`, mit einer Pause im Start).
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
 - **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), der Drehgeber (wo er anliegt, ist

@@ -6,7 +6,9 @@
 """
 import os
 import random
+import sys
 import unittest
+from pathlib import Path
 
 import fat12
 import firmware
@@ -14,6 +16,9 @@ import machine
 import sh3
 import ssfdc
 import startmodes
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patch"))
+import sh  # noqa: E402  (the assembler, for the stub below)
 
 FOLDER = os.environ.get("ESX_FW_DIR")
 REQUIRED = os.environ.get("ESX_EMU_REQUIRED") == "1"
@@ -36,6 +41,16 @@ def start_mode(fw, keys=(), straps=machine.STRAPS):
     stop = m.run(1.0)
     assert stop == sh3.STOP_EXIT, sh3.STOP_NAMES[stop]
     return m.core.regs.r[0]
+
+
+def startmodes_frames(screens):
+    """The screens whose line 2 stood for a while, as the scroller shows them (one frame every 0.239 s)."""
+    out = []
+    for i, (t, a, b) in enumerate(screens):
+        until = screens[i + 1][0] if i + 1 < len(screens) else t + 1
+        if until - t >= 0.1 and (not out or out[-1][2] != b):
+            out.append((t, a, b))
+    return out
 
 
 class Firmware(unittest.TestCase):
@@ -164,6 +179,44 @@ class Boot(unittest.TestCase):
             machine.run_keys(m, 6.0, [(startmodes.HOLD_S, set())])
             self.assertIn("Complete|UpDate", startmodes.settled(m.screens, m.time()), name)
             self.assertEqual(m.internal.image.read(*sectors), model.read(*sectors), name)
+
+    def test_the_scroller_runs_while_the_start_loads(self):
+        """The start screen scrolls ELECTRIBE SX under the logo while the OS loads (cyclic handler 3, every 300
+        kernel ticks, 0x0C0B2AA2). With an empty user area that phase is too short for a second frame, so a stub
+        of our own lets the init task sleep 2 s at the start check (0x0C0C71C8) before it goes on."""
+        fw = fw_or_skip(self)
+        m = machine.Machine(fw)
+        stub_at, check = 0x0DF00000, 0x0C0C71C8
+        stub = sh.assemble(f"""
+                sts.l   pr,@-r15
+                mov     #20,r8
+        loop:   mov.l   =0x0C009B96,r1          ! the bootloader's delay, which the OS hooks to a kernel sleep
+                mov.l   =100000,r4
+                jsr     @r1
+                nop
+                dt      r8
+                bf      loop
+                lds.l   @r15+,pr
+                mov.l   =0x{check:08X},r1
+                jmp     @r1
+                nop
+                .pool
+        """, stub_at).bytes
+        hook = sh.assemble(f"mov.l =0x{stub_at:08X},r1\njmp @r1\nnop\n.pool\n", check).bytes
+        m.core.add_exit(check)
+        self.assertEqual(m.run(1.0), sh3.STOP_EXIT)
+        saved = m.core.read(check, len(hook))
+        m.core.write(stub_at, stub)
+        m.core.write(check, hook)
+        m.core.clear_exits()
+        m.core.add_exit(stub_at)
+        self.assertEqual(m.run(0.01), sh3.STOP_EXIT)
+        m.core.clear_exits()
+        m.core.write(check, saved)                 # the stub returns to the real check
+        m.run(2.0)
+        frames = [b for _, a, b in startmodes_frames(m.screens)]
+        self.assertEqual(frames[:7], ["      ", "     E", "    EL", "   ELE", "  ELEC", " ELECT", "ELECTR"],
+                         "the blank first frame of the start screen, then one step every 0.239 s")
 
     def test_where_a_run_is_split_changes_nothing(self):
         """Every interrupt comes at its exact cycle: one run and four runs end in the same state."""
