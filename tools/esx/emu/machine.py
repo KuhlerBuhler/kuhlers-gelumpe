@@ -6,7 +6,7 @@
                                         (All Init: WRITE + SOLO at power on, then confirm; the image is kept)
     python fat12.py new card.nand ESX0102N.BSS && python machine.py --card card.nand --seconds 6 --keys 0=9,5+10,5 --keys 0.3=
                                         (ND VerUp: the OS from the card into the internal NAND)
-    python machine.py --seconds 2 --midi 1.5=C005  (program change 6 on MIDI channel 1: pattern A.06)
+    python machine.py --seconds 3 --midi 2.6=C005  (program change C0 05 on MIDI channel 1: pattern A.06)
 
 What the board connects, as the firmware drives it (derived from the bootloader, docs/esx-emulator.md):
 
@@ -35,8 +35,8 @@ and a DSP mailbox: it takes every word, reads 0 as data and 0x0040 as status (bi
 "no error": the loader 0x0C08819A waits for the one and stops for good on the other), and once PH3 is
 switched to IRQ3 it raises IRQ3 every 64 samples at 44.1 kHz (the real period is not known). A new internal
 NAND gets the OS's own defaults in its global block (GLOBAL_SECTOR); a device from the factory has Korg's
-own data there, which none of the three files holds. A knob nobody set stands at mid-scale, the ribbon at
-released.
+own data there (derived), which none of the three files holds. A knob nobody set stands at mid-scale, the
+ribbon at released, the Effect switch at FX type 0.
 """
 import argparse
 import os
@@ -81,13 +81,14 @@ KNOBS = {(0, 0): "EG Time", (0, 1): "Depth", (0, 2): "Slider", (0, 3): "Cutoff",
          (2, 2): "Start Point", (2, 3): "Resonance", (3, 0): "Level", (3, 1): "FX Edit 2"}
 # The global block: MIDI channels, controller numbers, clock, filters, from logical sector 0x17E0, which the OS
 # loads unchecked at every start (0x0C0B91D4). The OS has defaults for its bytes 0x20-0xDF but never copies
-# them (0x0C0B1354 has no caller); they are read from the user's own OS file, never kept.
+# them (0x0C0B1354 has no caller); they are read from the user's own OS file at run time, nothing of them is in
+# this repository (an image kept with --nand holds them like the OS).
 GLOBAL_SECTOR = 0x17E0
 GLOBAL_DEFAULTS, GLOBAL_DEFAULTS_SIZE = 0x0C0DADAC, 0xC0
 OS_BASE = 0x0C080000
 # The Effect switch: the OS reads a 4-bit code on columns 0, 1, 4 and 5 of scan row 14 and turns it into a
-# position with the table at 0x0C0E046A (0x0C0CA70C); 0x0C09EAB2 adds 8 (mod 16): the FX type. Row 15 has a
-# second switch that the ESX-1 OS does not read.
+# position with the table at 0x0C0E046A (0x0C0CA70C); 0x0C09EAB2 adds 8 (mod 16): the FX type. With no column
+# closed (code 1111) it reads FX type 0. The OS decodes row 15 the same way (to 0x0C1786B5) but nothing reads it.
 ROTARY_TABLE = 0x0C0E046A
 ROTARY_COLUMNS = (0, 1, 4, 5)
 EFFECT_ROW = 14
@@ -118,7 +119,7 @@ class Machine:
         self.keys = set(keys)                         # (scan row, column 0-5)
         self.straps = set(straps)                     # matrix points closed on the board
         self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_REST or KNOB_MID if not set
-        self.effect = None                            # FX type 0-15 the Effect switch stands at; None: no code closed
+        self.effect = 0                               # FX type 0-15 the Effect switch stands at (0: no column closed)
         self.dial = 3                                 # PH6, PH5 of the dial; 3 at rest
         self._rotary = list(fw.bss.payload[ROTARY_TABLE - OS_BASE:ROTARY_TABLE - OS_BASE + 16])
         self.dsp_words = 0
@@ -139,8 +140,8 @@ class Machine:
     @staticmethod
     def flash_image(fw):
         """The flash as the bootloader's own update leaves it: it copies the file header behind the first
-        0x7BFE0 bytes of content and sums 0x7C000 bytes (0x0C008318). What the device keeps in the last 16 KiB
-        is not known; here they are erased."""
+        0x7BFE0 bytes of content and sums 0x7C000 bytes (0x0C008318). The last 16 KiB are flash sector 10, the
+        tube calibration block ("TUBECALIBDATA"); erased here, which bootloader and OS read as none."""
         image = fw.bfs.payload[:FLASH_CODE - 32] + fw.bfs.header
         return image + b"\xff" * (FLASH_SIZE - len(image))
 
@@ -164,7 +165,7 @@ class Machine:
     def internal_image(fw, device=0x76, global_defaults=True):
         """An internal NAND with the OS from logical sector 0, the DSP program from 0x1000 and, with
         global_defaults, the global sector at 0x17E0. The size (64 MiB) is a Modellannahme. A factory device
-        has Korg's user data from 0x17E0 on (written by "USRVerUp" from a *.BUS file, 0x1420 sectors)."""
+        has Korg's user data from 0x17E0 on (derived; "USRVerUp" writes 0x1420 sectors there from a *.BUS file)."""
         image = ssfdc.Image(device).format()
         image.write(fw.OS_SECTOR, fw.os_sectors())
         if fw.bds is not None:
@@ -196,8 +197,6 @@ class Machine:
 
     def _effect_points(self):
         """The matrix points the Effect switch closes for its FX type: columns whose code bit is 0."""
-        if self.effect is None:
-            return set()
         code = self._rotary.index((self.effect - 8) % 16)
         return {(EFFECT_ROW, column) for bit, column in enumerate(ROTARY_COLUMNS) if not code >> bit & 1}
 
@@ -508,19 +507,27 @@ def main(argv=None):
     ap.add_argument("--dial", action="append", default=[], metavar="T=STEPS",
                     help="at T seconds turn the dial STEPS steps, e.g. 3=+1 or 3=-2. Repeatable")
     ap.add_argument("--effect", action="append", default=[], metavar="T=N",
-                    help="from T seconds on the Effect switch stands at FX type N (0-15). Repeatable")
+                    help="from T seconds on the Effect switch stands at FX type N (0-15; it starts at 0, and the OS acts "
+                         "on a change only). Repeatable")
     ap.add_argument("--blank-globals", action="store_true",
                     help="a new internal NAND without the global block (as a device whose user data is erased)")
     ap.add_argument("--seed-globals", action="store_true",
                     help="write the OS's global defaults into a --nand image whose global block is empty")
     args = ap.parse_args(argv)
+    exists = bool(args.nand) and os.path.exists(args.nand)
+    if args.blank_globals and args.seed_globals:
+        ap.error("--blank-globals and --seed-globals contradict each other")
+    if args.seed_globals and not exists:
+        ap.error("--seed-globals needs an existing --nand image (a new one gets the defaults anyway)")
+    if args.blank_globals and exists:
+        ap.error("--blank-globals only shapes a new NAND; the --nand image exists")
     schedule = [parse_keys(s) for s in args.keys]
     knobs = [parse_knob(s) for s in args.knob]
     midi = [parse_midi(s) for s in args.midi]
     dial = [parse_dial(s) for s in args.dial]
     effect = [parse_effect(s) for s in args.effect]
     fw = firmware.Firmware.find(args.fw_dir)
-    internal = load_image(args.nand) if args.nand and os.path.exists(args.nand) else None
+    internal = load_image(args.nand) if exists else None
     if internal is not None and args.seed_globals and Machine.seed_globals(internal, fw):
         print("global block was empty: the OS's defaults written to sector 0x17E0")
     card = load_image(args.card) if args.card else None

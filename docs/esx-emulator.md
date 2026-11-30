@@ -12,8 +12,9 @@ SmartMedia-Karte mit eigenen Dateien steckt als Datei im Schacht; von ihr laufen
 DSP-Programm durch. Alle 22 Startwege lassen sich in einem Lauf prüfen. Im Hauptbild arbeitet das Bedienfeld:
 Tasten, Regler, Ribbon, Effect-Schalter und Drehgeber; die LEDs lassen sich an den Pins ablesen. MIDI geht in
 beide Richtungen: Regler senden ihre Controller, Program Change wählt das Pattern, Start und Clock von außen
-starten den Sequencer. Die globalen Einstellungen dafür kommen aus den eigenen Vorgaben des OS, weil Korgs
-Werksdaten in keiner der drei Dateien stehen. Klang fehlt noch, Bedienung gibt es nur nach Zeitplan (siehe
+starten den Sequencer, sobald Clock im Global-Menü auf Ext oder Auto steht (die Vorgabe des OS ist Int). Die
+globalen Einstellungen kommen aus den eigenen Vorgaben des OS, weil Korgs Werksdaten in keiner der drei Dateien
+stehen. Klang fehlt noch, Bedienung gibt es nur nach Zeitplan (siehe
 [Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
 steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
 
@@ -102,7 +103,7 @@ code.bytes                             # die Befehle, dann der Literal-Pool
 | LEDs | 13 Zeilen zu 8 im Multiplex: Zeile r über PD3-PD0 = r + 3 gewählt, ihre LEDs auf PC7-PC0. `Machine.leds()` misst an den Pins, welche LED seit dem letzten Aufruf mindestens ein Viertel ihres Zeitanteils getrieben war |
 | DMA | vier Kanäle mit SAR, DAR, DMATCR, CHCR und DMAOR. Ein eingeschalteter Kanal endet nach 0,5 µs je Einheit, setzt dann TE und meldet DEI, wenn IE gesetzt ist; die Daten bewegt die Platine (SDRAM als Block, der DSP-Port als Wörter des Briefkastens) |
 | Regler | 4 Gruppen zu 4 an AN0-AN3, die Gruppe über PD7 (Bit 0) und PD5 (Bit 1) gewählt: 12 Drehregler, Slider und Ribbon (`machine.KNOBS`), (3,2) und (3,3) sind unbelegt. `Machine.knobs[(Gruppe, Kanal)]` mit 10 Bit; ungesetzt steht ein Regler in der Mitte (`0x200`), das Ribbon losgelassen (`0x3FF`) |
-| Effect | ein 16-stufiger Drehschalter auf Tastenzeile 14, sein Code auf den Spalten 0, 1, 4 und 5; `Machine.effect` ist der FX-Typ 0 bis 15, den das OS lesen soll (die Code-Tabelle `0x0C0E046A` liest der Emulator aus der eigenen OS-Datei) |
+| Effect | ein 16-stufiger Drehschalter auf Tastenzeile 14, sein Code auf den Spalten 0, 1, 4 und 5; `Machine.effect` ist der FX-Typ 0 bis 15, den das OS lesen soll (die Code-Tabelle `0x0C0E046A` liest der Emulator aus der eigenen OS-Datei). Beim Einschalten steht er auf 0 (keine Spalte geschlossen); das OS wirkt nur auf einen Wechsel |
 | Drehgeber | PH5 (Bit 0) und PH6 (Bit 1), in Ruhe beide 1. `Machine.dial` ist der Zustand; ein Schritt nach oben läuft 1, 0, 2, 3, nach unten 2, 0, 1, 3, je 4 ms, mit 60 ms Pause |
 | MIDI | SCIF-Kanal 2: Was das OS sendet, landet in `Machine.chip.tx`. Der Sender braucht keine Zeit, sein FIFO ist immer leer, also läuft TXI2, solange TIE gesetzt ist |
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
@@ -150,8 +151,9 @@ WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wähl
 9, Spalte 2 (PLAY) bestätigt das "Sure?".
 
 `--knob T=GRUPPE,KANAL,WERT` stellt ab `T` Sekunden einen Regler (Gruppe und Kanal 0 bis 3, Wert 0 bis 1023),
-`--midi T=BYTES` lässt zur Zeit `T` Bytes am MIDI-Eingang ankommen (hexadezimal, etwa `2.5=FA` für Start),
-`--dial T=SCHRITTE` dreht den Drehgeber (`3=+1`, `3=-2`), `--effect T=N` stellt den Effect-Schalter auf FX-Typ `N`;
+`--midi T=BYTES` lässt zur Zeit `T` Bytes am MIDI-Eingang ankommen (hexadezimal, etwa `2.6=C005` für Program Change),
+`--dial T=SCHRITTE` dreht den Drehgeber (`3=+1`, `3=-2`), `--effect T=N` stellt den Effect-Schalter auf FX-Typ `N`
+(er beginnt bei 0, eine 0 wirkt also erst nach einem anderen Typ);
 alle lassen sich wiederholen. Welcher Kanal welcher Regler ist, steht in [Start von Bootloader und
 OS](messungen/2026-11-29-esx-start.md#bedienfeld-und-midi).
 
@@ -159,19 +161,22 @@ OS](messungen/2026-11-29-esx-start.md#bedienfeld-und-midi).
 
 Das OS lädt seine globalen Einstellungen bei jedem Start aus dem NAND-Sektor `0x17E0`, ohne zu prüfen, was es
 liest: die MIDI-Kanäle, die Controller-Nummern der Regler, den MIDI-Filter, Clock, AudioIn, ArpCntrl und weitere.
-Ein Werksgerät hat dort Korgs Werksdaten. Die stehen in keiner der drei Dateien, und weder "All Init" noch die
-Recovery schreiben den Sektor. Der Emulator legt dort darum die eigenen Vorgaben des OS ab (`0xC0` Byte ab
-`0x0C0DADAC`), gelesen aus der eigenen OS-Datei, nie gespeichert; der 32-Byte-Kopf bleibt `0xFF`. Das ist eine
+Ein Werksgerät hat dort Korgs Werksdaten (hergeleitet: das OS lädt den Sektor ungeprüft, und "USRVerUp" schreibt
+ihn). Die stehen in keiner der drei Dateien, und weder "All Init" noch die Recovery schreiben den Sektor. Der
+Emulator legt dort darum die eigenen Vorgaben des OS ab (`0xC0` Byte ab `0x0C0DADAC`), gelesen aus der eigenen
+OS-Datei; im Repository steht nichts davon, in einem mit `--nand` behaltenen Abbild steht der Sektor wie OS und
+DSP-Programm. Der 32-Byte-Kopf bleibt `0xFF`. Das ist eine
 **Modellannahme**: Ob Korgs Werksdaten diesen Vorgaben gleichen, ist **offen**. Mit den Vorgaben laufen Part 10 und
 Program Change auf MIDI-Kanal 1, Part 11 auf Kanal 2, die übrigen Parts auf Kanal 10; Clock steht auf Int.
 
 ```sh
-python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005          # Program Change 6 auf Kanal 1: Pattern A.06
+python tools/esx/emu/machine.py --seconds 3 --midi 2.6=C005          # Program Change C0 05 auf Kanal 1: Pattern A.06
 python tools/esx/emu/machine.py --seconds 3 --blank-globals          # ohne Globalblock, wie ein gelöschtes Gerät
 python tools/esx/emu/machine.py --nand ~/alt.nand --seed-globals     # Vorgaben in ein Abbild ohne Globalblock
 ```
 
-Ohne Globalblock liest das OS lauter `0xFF`: Regler senden Controller `0xFF` auf Kanal 16, Noten gehen mit dem
+`--blank-globals` gilt nur für ein neues NAND, `--seed-globals` nur für ein vorhandenes Abbild. Ohne Globalblock
+liest das OS lauter `0xFF`: Regler senden Controller `0xFF` auf Kanal 16, Noten gehen mit dem
 Status-Byte `0xFF` hinaus, und jeder Kanalbefehl am Eingang wird verworfen. Ein Gerät mit gelöschtem Sektor täte
 dasselbe (hergeleitet).
 
@@ -227,7 +232,7 @@ gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den Lauft
 Globalblock mit Controllern, Program Change, Menü, Drehgeber, Effect-Schalter und Ribbon und die
 MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
 schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
-drei Minuten.
+vier Minuten.
 
 Die Tests brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
@@ -242,17 +247,18 @@ fehlender Compiler ein Fehler.
 
 ## Grenzen
 
-- **Kein Werkszustand.** Ein Werksgerät hat ab Sektor `0x17E0` Korgs Nutzerdaten (Globalblock, Patterns), die
-  der Bootloader mit "USRVerUp" aus einer `.BUS`-Datei schreibt (`0x1420` Sektoren). Der Emulator hat nur die
-  Vorgaben des OS im Globalblock, keine Werkspatterns und keine Samples; Zeile 1 des Hauptbilds bleibt leer.
+- **Kein Werkszustand.** Ein Werksgerät hat ab Sektor `0x17E0` Korgs Nutzerdaten, Globalblock und Patterns
+  (hergeleitet). "USRVerUp" schreibt dort `0x1420` Sektoren aus einer `.BUS`-Datei (offline); ob das Werk diesen
+  Weg nimmt, ist **offen**. Der Emulator hat nur die Vorgaben des OS im Globalblock, keine Werkspatterns und keine
+  Samples. Zeile 1 des Hauptbilds zeigt keinen Patternnamen (nach der Recovery `--------`, nach All Init leer).
 - **Der Lauftext ist kurz.** Den Lauftext "ELECTRIBE SX" unter dem Logo zeigt das OS, solange es beim Start lädt.
   Mit leerem Nutzerbereich dauert das im Emulator 0,3 s, das reicht nur für das leere erste Bild; erst eine
   längere Ladephase zeigt ihn (`test_esx_firmware`, mit einer Pause im Start).
 - **Flash ist nur lesbar.** Schreibt der Bootloader sein Flash, ändert sich nichts. Das Bootloader-Update
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
 - **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), die Zeit
-  der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Am MIDI-Eingang ist nur geprüft, dass
-  Start und Clock den Sequencer starten. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
+  der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Am MIDI-Eingang sind Start und Clock (mit
+  Clock auf Auto) und Program Change auf Kanal 1 geprüft, Bank Select nur von Hand. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
   der Emulator nennt sie nach Zeile und Spalte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
   das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten gibt es nur als Zeitplan (`--keys`, `Machine.keys`), die Karte steckt vom
   Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist

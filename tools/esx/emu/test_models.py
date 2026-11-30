@@ -46,6 +46,22 @@ class Ssfdc(unittest.TestCase):
         with self.assertRaises(ValueError):
             ssfdc.block_address(1000)
 
+    def test_a_write_goes_where_the_redundant_areas_put_the_block(self):
+        """A driver places blocks freely: here logical block 195 sits where the layout would put 191. Writing
+        191 must leave 195 alone and take a free block."""
+        image = ssfdc.Image(0x76).format()
+        place = image.physical(191)
+        for p in range(ssfdc.PAGES):
+            image.program(place, p, bytes([p]) * 512, ssfdc.block_address(195))
+        image.write(191 * ssfdc.PAGES, b"\x5a" * 512)
+        self.assertEqual(image.read(195 * ssfdc.PAGES + 7), bytes([7]) * 512, "195 kept")
+        self.assertEqual(image.read(191 * ssfdc.PAGES), b"\x5a" * 512)
+        table = image.table()
+        self.assertEqual(table[195], place)
+        self.assertNotEqual(table[191], place)
+        image.write(191 * ssfdc.PAGES + 1, b"\xa5" * 512)
+        self.assertEqual(image.table()[191], table[191], "a mapped block is written in place")
+
     def test_image_writes_logical_sectors_and_reads_them_back(self):
         image = ssfdc.Image(0x75).format()
         self.assertEqual((image.blocks, image.zones), (2048, 2))
@@ -235,10 +251,11 @@ class Leds(unittest.TestCase):
     """The LED matrix at the pins, on a board with a dummy bootloader and NAND (no firmware runs)."""
 
     def setUp(self):
-        # A dummy OS whose Effect switch table is the identity, so the code is the position minus 8.
+        # A dummy OS with a made-up Effect switch table: a permutation that is neither the identity nor its own
+        # inverse, so a lookup the wrong way round fails.
         os_ = bytearray(0x70000)
         at = machine.ROTARY_TABLE - machine.OS_BASE
-        os_[at:at + 16] = bytes(range(16))
+        os_[at:at + 16] = bytes((5 * i + 3) % 16 for i in range(16))
         fw = types.SimpleNamespace(bfs=types.SimpleNamespace(payload=bytes(1024), header=bytes(32)), bds=None,
                                    bss=types.SimpleNamespace(payload=bytes(os_)))
         self.m = machine.Machine(fw, internal=ssfdc.Image(0xE6))
@@ -266,13 +283,19 @@ class Leds(unittest.TestCase):
         self.m.chip.write(0xA4000106, 0x4455, 2)      # PD7, PD5, PD3-PD0 outputs
         self.m.chip.write(0xA4000126, 0x80, 1)        # group 1: (1,2) is the ribbon
         self.assertEqual(self.m.chip.analog, [machine.KNOB_MID, machine.KNOB_MID, 0x3FF, machine.KNOB_MID])
-        self.assertEqual(len(machine.KNOBS), 14, "12 knobs, the slider and the ribbon; (3,2) and (3,3) unused")
+        self.assertEqual(set(machine.KNOBS), {(g, c) for g in range(4) for c in range(4)} - {(3, 2), (3, 3)},
+                         "12 knobs, the slider and the ribbon; (3,2) and (3,3) unused")
+        self.assertEqual(set(machine.KNOB_REST), {k for k, name in machine.KNOBS.items() if name == "Ribbon"})
 
     def test_the_effect_switch_closes_its_code_on_row_14_and_the_dial_drives_ph5_ph6(self):
-        self.m.effect = 8 + 0b0110                    # code 0b0110 with the identity table: columns 0 and 5 closed
-        self.assertEqual(self.m._effect_points(), {(14, 0), (14, 5)})
-        self.m.effect = None
-        self.assertEqual(self.m._effect_points(), set())
+        self.m.chip.write(0xA4000110, 0x5500, 2)      # PJCR: PJ7-PJ4 outputs
+        self.m.chip.write(0xA4000130, machine.ROW_CODE[14] << 4, 1)   # select scan row 14
+        self.m.effect = 10                            # position 2 = table[3]: code 0b0011, columns 4 and 5 closed
+        self.assertEqual(self.m.drive("G"), ~(0x10 | 0x80) & 0xFF)
+        self.m.effect = 5                             # position 13 = table[2]: code 0b0010, columns 0, 4, 5 closed
+        self.assertEqual(self.m.drive("G"), ~(0x01 | 0x10 | 0x80) & 0xFF)
+        self.m.chip.write(0xA4000130, machine.ROW_CODE[13] << 4, 1)
+        self.assertEqual(self.m.drive("G"), 0xFF, "only row 14 carries the switch")
         self.assertEqual(self.m.drive("H"), 0xEF, "at rest PH5 and PH6 high, PH4 low")
         self.m.dial = 1
         self.assertEqual(self.m.drive("H") & 0x70, 0x20)

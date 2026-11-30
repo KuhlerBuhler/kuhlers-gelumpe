@@ -125,17 +125,35 @@ class Image:
         return zone * ZONE + block + (1 if zone == 0 else 0)
 
     def write(self, sector, data):
-        """Logical sectors (512 bytes each) from `sector` on; whole blocks are (re)written."""
+        """Logical sectors (512 bytes each) from `sector` on, into the physical block the redundant areas give
+        their logical block. A logical block without one gets a free, erased block of its zone (the layout's
+        own place first) and is written whole. A driver places blocks freely, so an image it wrote may hold
+        another logical block where the layout would put this one."""
         if len(data) % PAGE:
             raise ValueError("whole sectors only")
+        table = self.table()
+        used = set(table.values())
         for i in range(len(data) // PAGE):
             logical_block, page = divmod(sector + i, PAGES)
-            block = self.physical(logical_block)
-            if logical_of(int.from_bytes(self.page(block, 0)[PAGE + 6:PAGE + 8], "big")) is None:
-                field = block_address(logical_block % LOGICAL)
+            field = block_address(logical_block % LOGICAL)
+            block = table.get(logical_block)
+            if block is None:
+                block = self._free_block(logical_block, used)
                 for p in range(PAGES):         # a block is written whole: the other pages stay empty data
                     self.program(block, p, b"\xff" * PAGE, field)
-            self.program(block, page, data[i * PAGE:(i + 1) * PAGE], block_address(logical_block % LOGICAL))
+                table[logical_block] = block
+                used.add(block)
+            self.program(block, page, data[i * PAGE:(i + 1) * PAGE], field)
+
+    def _free_block(self, logical_block, used):
+        zone = logical_block // LOGICAL
+        first, end = zone * ZONE + (1 if zone == 0 else 0), min((zone + 1) * ZONE, self.blocks)
+        erased = b"\xff" * (PAGES * RAW)
+        for block in [self.physical(logical_block)] + list(range(first, end)):
+            at = block * PAGES * RAW
+            if block not in used and self.raw[at:at + PAGES * RAW] == erased:
+                return block
+        raise ValueError(f"no free block in zone {zone} for logical block {logical_block}")
 
     def read(self, sector, count=1):
         """Logical sectors as a driver finds them: by the block address in the redundant area."""
