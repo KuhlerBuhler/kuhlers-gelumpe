@@ -88,6 +88,7 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **News nach dem Update aus den Release Notes erzeugen:** `data/news.mjs` wird von Hand gepflegt, der letzte Eintrag ist 1.3.7. | Idee ([Release](development.md)) |
 | **Ein gemeinsames Format für alle Anpassungen,** in einer Datei wie bei der ESX. | später neu zu planen |
 | **Video-Tutorial zur Installation:** ein Hinweis für den Wizard und die Startseite. | Wunsch aus der Community |
+| **Kamera-Hilfe in der Handy-App:** Kamera aufs Gerät halten, die App beschriftet Tasten und Regler und erklärt das offene BLECH-Menü. | Idee ([Idee 113](ideen/113-handy-kamera-hilfe.md)) |
 
 ## Bewusst verworfen
 
