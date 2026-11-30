@@ -7,7 +7,7 @@ Status: Idee. Zurück zu den [Ideen](../ideen.md).
 
 ## Warum
 
-- Pascal hat nur eine rote; blaue Geräte und andere Kartentypen testen heute Leute aus der Community von Hand.
+- Die Entwicklung hat nur eine rote Electribe; blaue Geräte und andere Kartentypen testen heute Leute aus der Community von Hand.
 - Fehler kommen vor dem Release statt danach.
 
 ## Offen
