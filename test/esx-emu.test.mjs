@@ -9,7 +9,9 @@ import { run, slots } from "./support/spawn.mjs";
 // The ESX-1 tools (tools/esx/): the SH-3 core, the board models and the assembler. One Python process
 // per module, side by side; the modules that boot the firmware (FIRMWARE) one per case. The core is C and
 // is built on first use; without a C compiler its tests are skipped on a local machine, never in CI
-// (CI=true) or with ESX_EMU_REQUIRED=1, where a missing compiler is a failure.
+// (CI=true) or with ESX_EMU_REQUIRED=1, where a missing compiler is a failure. The service's tests (NO_CORE)
+// drive it with a stand-in machine and run everywhere Python does, as the Electribe 2's (emu-service.test.mjs); their
+// cases wait in real time (a paced run, the NAND saved each second), so they run one process per class.
 const python = emuPython();
 const probe = spawnSync(python, ["--version"], { encoding: "utf8" });
 const noPython = probe.error ? `${python} not available` : false;
@@ -22,6 +24,7 @@ const compiler = noPython ? "" : spawnSync(python, ["-c", "import native; print(
 const noCompiler = !compiler && process.env.CI !== "true" && !required ? "no C compiler for the SH-3 core (tools/esx/emu/native.py)" : false;
 const modules = dir => readdirSync(dir).filter(f => /^test_\w+\.py$/.test(f)).map(f => f.slice(0, -3)).sort();
 const FIRMWARE = ["test_esx_firmware", "test_snapshot"];
+const NO_CORE = ["test_server"];
 // Their firmware cases need the user's own firmware (ESX_FW_DIR), and only the emulation runs ask for that.
 const env = !local ? { ...process.env, ESX_FW_DIR: "" } : process.env;
 
@@ -47,6 +50,9 @@ describe("ESX-1 emulator and assembler", { concurrency: slots, skip: noPython },
   for (const module of modules(emu)) {
     if (FIRMWARE.includes(module)) {
       for (const name of cases(emu, module)) test(`tools/esx/emu: ${module} ${name}`, { skip: noCompiler }, () => unittest(emu, `${module}.${name}`));
+    } else if (NO_CORE.includes(module)) {
+      const classes = new Set(cases(emu, module).map(name => name.split(".")[0]));
+      for (const cls of classes) test(`tools/esx/emu: ${module} ${cls}`, () => unittest(emu, `${module}.${cls}`));
     } else {
       test(`tools/esx/emu: ${module}`, { skip: noCompiler }, () => unittest(emu, module));
     }

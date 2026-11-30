@@ -123,7 +123,7 @@ damit unberührte Bytes auffallen, dazu Backup-Datei und Pattern-Puffer.
 | Einheit, Karte, Umrechnungen, Regeln, Patcher, Plugin-Compiler | gebaute Testdaten | `npm test` |
 | Oberfläche bis zum Senden | statische Seite mit Web-MIDI-Ersatz, Playwright | `npm run test:e2e` |
 | Emulator, Patches, virtuelle Karte | eigene Firmware, eine [VSB](glossary.md#vsb) (`E2_VSB`) | `npm run test:emu` |
-| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs` |
+| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs` |
 | Werksprüfungen | eigene Dateien (`E2_VSB`, `E2_PATTERNS`) | `npm run test:local` |
 | am Gerät | Anleitungen in [geraetetests/](geraetetests/README.md) | von Hand |
 
@@ -273,6 +273,9 @@ Der optionale ARM-Emulator ist ein eigenes Python-Werkzeug (`tools/emu/`, GPL-2.
 [emulator.md](emulator.md). Warum er schnell genug läuft und wie der DSP-Worker beschleunigt wird:
 [Tempo des Emulators](emulator.md#tempo-des-emulators). Befunde zum DSP-Worker: [Blackfin](hintergrund/blackfin.md).
 Der Emulator der ESX-1 mit eigenem [SH-3](glossary.md#sh-3)-Kern liegt in `tools/esx/` und steht in [esx-emulator.md](esx-emulator.md).
+Sein Dienst (`tools/esx/emu/server.py`) hört auf Port 8741 und nimmt seinen Schlüssel aus `ESX_EMU_TOKEN`, wie der der
+Electribe 2 auf 8740 mit `E2_EMU_TOKEN`; was bei beiden nicht vom Gerät abhängt, steht in `tools/emu/http_service.py`
+([Der Dienst](esx-emulator.md#der-dienst)). Eine Seite und ein `npm`-Skript für ihn gibt es noch nicht.
 
 Code in einem Haken verschiebt die Phase aller späteren Bilder. Ein zeitkritischer Fall kann deshalb auf nur einem Build
 rot werden. Erst den Build ohne die Änderung prüfen: ist der grün und reicht eine etwas längere Wartezeit, die Wartezeit
@@ -303,7 +306,7 @@ oder `.byte`.
 | `site/` | die Seite (`app/`), das Design (`design/`), der gebaute Editor CodeMirror (`vendor/`, [NOTICE](../NOTICE)) |
 | `tools/emu/` | Emulator: Maschine, Dienst, virtuelle SD, Prüfläufe |
 | `tools/patch/` | Patches (ARM-Code, Haken, Plugin-VM) und ihre Python-Tests |
-| `tools/esx/` | ESX-1: Emulator mit SH-3-Kern (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
+| `tools/esx/` | ESX-1: Emulator mit SH-3-Kern und Dienst (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
 | `tools/device/` | Werkzeuge am echten Gerät: Flash lesen, LEDs, Bildschirm, FatFs-Sonde |
 | `tools/release*.mjs`, `tools/set-version.mjs` | Release |
 | `tools/alsa-sysex.*` | Linux-Sender für große SysEx-Nachrichten ([alsa-sysex.md](../tools/alsa-sysex.md)) |

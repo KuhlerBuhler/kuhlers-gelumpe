@@ -46,7 +46,9 @@ class Name(unittest.TestCase):
             source = Path(home) / "part.c"
             source.write_bytes(b"int f(void) { return 1; }\n")
             with mock.patch.dict(native._LOADED, clear=True):
+                self.assertFalse(native.library_path(source).exists(), "not built yet")
                 first = native.library(source)
+            self.assertEqual(Path(first), native.library_path(source), "library_path names the library library loads")
             with mock.patch.dict(native._LOADED, clear=True):
                 self.assertEqual(native.library(source), first, "the same flags load the library built before")
             with mock.patch.dict(native._LOADED, clear=True), mock.patch.object(native, "MSVC_FLAGS", ["/Od"]), \
@@ -55,6 +57,16 @@ class Name(unittest.TestCase):
             self.assertNotEqual(other, first)
             self.assertEqual(len(built), 2, "built once per set of flags")
             self.assertTrue(all(Path(p).exists() for p in (first, other)))
+
+
+class Compiler(unittest.TestCase):
+    def test_a_cc_that_names_no_program_is_no_compiler_not_a_failed_build(self):
+        for cc in ("/nowhere/cc", "/nowhere/cl.exe"):
+            with self.subTest(cc=cc), tempfile.TemporaryDirectory() as work, mock.patch.dict(os.environ, {"CC": cc}):
+                with self.assertRaises(native.NoCompiler) as caught:
+                    native._build(Path(work) / "part.c", Path(work) / "part.dll", Path(work))
+                self.assertIn(cc, str(caught.exception))
+                self.assertIsInstance(caught.exception, native.BuildError)
 
 
 if __name__ == "__main__":

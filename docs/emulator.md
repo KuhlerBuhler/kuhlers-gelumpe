@@ -126,11 +126,14 @@ venv in `tools/emu/.venv`, sonst `python3`. Der Dienst hört nur auf
 Bereich "Emulator" verbunden; der Schlüssel bleibt nur in diesem Tab. Dort die
 VSB wählen und die Electribe einschalten: Die Firmware läuft in Gerätezeit,
 nie schneller als das Gerät, und das Display erscheint live. Andere Seite oder
-anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 8741`.
+anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 9001`.
 
 Der Dienst nimmt nur Anfragen mit dem Schlüssel und von der Editor-Seite an,
-denn jede Webseite im Browser kann `127.0.0.1` erreichen. Seine Tests laufen
-ohne Firmware und ohne Unicorn (`test_server.py`, auch in `npm test`).
+denn jede Webseite im Browser kann `127.0.0.1` erreichen. Diese Prüfung, die
+Antworten, der Ereignisstrom und der Weg nach draußen stehen in
+`tools/emu/http_service.py`, den der [Dienst der ESX-1](esx-emulator.md#der-dienst)
+mitbenutzt. Die Tests des Dienstes der Electribe 2 laufen ohne Firmware und ohne
+Unicorn (`tools/emu/test_server.py`, auch in `npm test`).
 
 Der Dienst endet mit dem Prozess, der ihn gestartet hat, auch wenn der hart beendet
 wird: `--parent-pid <pid>` (mehrfach möglich) wird einmal pro Sekunde geprüft, danach

@@ -14,6 +14,8 @@ contain when it went in. The scheme is the Electribe 2's virtual SD card (tools/
 import hashlib
 import os
 import stat
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -27,6 +29,7 @@ CARD_DEVICE = 0x76
 CARD_MB = ssfdc.DEVICES[CARD_DEVICE][0] // MIB
 IDLE_S = 1.0                  # mirror the card once the firmware has been quiet this long
 STALE_S = 60.0                # ... or at the latest this long after the first unmirrored change
+BUSY_S = 2.0                  # a write this recent counts as "the firmware is working on the card"
 SKIP_LIMIT = 50               # how many skipped files a clone report lists
 
 
@@ -36,6 +39,19 @@ def default_dir():
 
 class CardError(Exception):
     """A request the store cannot do; the message is for the user."""
+
+
+def open_in_file_manager(path):
+    """Show a folder in the file manager of this computer, as the Electribe 2's card folder (tools/emu/cardstore.py)."""
+    if sys.platform == "win32":
+        os.startfile(str(path))                       # noqa: S606 - a fixed folder of ours
+        return
+    command = ["open", str(path)] if sys.platform == "darwin" else ["xdg-open", str(path)]
+    try:
+        subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as error:
+        raise CardError(f"Der Dateimanager ließ sich nicht öffnen ({error.strerror}). Der Ordner ist {path}.") from None
 
 
 class CardImage(ssfdc.Image):
@@ -82,6 +98,9 @@ class CardImage(ssfdc.Image):
     def due(self):
         now = time.monotonic()
         return self.dirty and (now - self.last_write >= IDLE_S or now - self.dirty_since >= STALE_S)
+
+    def busy(self):
+        return bool(self.last_write) and time.monotonic() - self.last_write < BUSY_S
 
 
 def _fat_name(name):
@@ -171,7 +190,7 @@ def folder_size(folder, cluster):
 
 
 class CardStore:
-    def __init__(self, root=None, flusher=True):
+    def __init__(self, root=None, flusher=True, opener=open_in_file_manager):
         self.root = Path(root) if root else default_dir()
         self.root.mkdir(parents=True, exist_ok=True)
         try:
@@ -180,6 +199,7 @@ class CardStore:
             pass
         self._lockfile = self._claim()
         self.dir = self.root / "card"
+        self.opener = opener
         self.lock = threading.RLock()
         self.sync = threading.Lock()
         self.image = None             # the CardImage while the card is inserted
@@ -229,6 +249,10 @@ class CardStore:
                     os.chmod(p, mode)
             except OSError:
                 pass
+
+    def open_folder(self):
+        self.opener(self.dir)
+        return str(self.dir)
 
     # ---- inserting -----------------------------------------------------------------
     def insert(self):

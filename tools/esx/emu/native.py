@@ -27,6 +27,10 @@ class BuildError(RuntimeError):
     """No compiler was found, or the build failed."""
 
 
+class NoCompiler(BuildError):
+    """No compiler was found: `$CC` names no program, or none of the defaults is there."""
+
+
 def _suffix():
     return '.dll' if os.name == 'nt' else '.dylib' if sys.platform == 'darwin' else '.so'
 
@@ -83,6 +87,8 @@ def command(msvc, exe, source, target):
 
 def _build(source, target, work):
     cc = os.environ.get('CC')
+    if cc and not shutil.which(cc):
+        raise NoCompiler(f'no C compiler found (tried {cc}); set CC')
     msvc = (cc and Path(cc).stem.lower() == 'cl') or (not cc and os.name == 'nt' and (shutil.which('cl') or _vcvars()))
     if msvc:
         env = dict(os.environ)
@@ -91,11 +97,11 @@ def _build(source, target, work):
             env = _msvc_env(_vcvars(), work)
             exe = shutil.which('cl', path=env.get('PATH', env.get('Path')))
         if not exe:
-            raise BuildError('vcvars64.bat set up no cl.exe')
+            raise NoCompiler('vcvars64.bat set up no cl.exe')
     else:
         exe = cc or ('gcc' if os.name == 'nt' else 'cc')
         if not shutil.which(exe):
-            raise BuildError(f'no C compiler found (tried {exe}); set CC')
+            raise NoCompiler(f'no C compiler found (tried {exe}); set CC')
         env = dict(os.environ)
     cmd = command(msvc, exe, source, target)
     done = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=300)
@@ -111,13 +117,19 @@ def digest(code):
     return hashlib.sha256(code + host.encode() + flags.encode()).hexdigest()[:12]
 
 
+def library_path(source):
+    """Where the library for the C file `source` is kept on this host, built or not (library builds it there)."""
+    source = Path(source).resolve()
+    return Path(tempfile.gettempdir()) / 'gelumpe-esx' / f'{source.stem}-{digest(source.read_bytes())}{_suffix()}'
+
+
 def library(source):
     """The built and loaded library for the C file `source`. Raises BuildError without a compiler."""
     source = Path(source).resolve()
     if source not in _LOADED:
-        home = Path(tempfile.gettempdir()) / 'gelumpe-esx'
+        target = library_path(source)
+        home = target.parent
         home.mkdir(exist_ok=True)
-        target = home / f'{source.stem}-{digest(source.read_bytes())}{_suffix()}'
         if not target.exists():
             work = Path(tempfile.mkdtemp(prefix=f'{source.stem}-', dir=home))
             try:

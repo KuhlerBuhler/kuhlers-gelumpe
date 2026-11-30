@@ -39,6 +39,7 @@ test("timeouts, patterns and local-required flags survive planning", () => {
   assert.ok(emu.args.includes("test/emu-service.test.mjs"));
   assert.ok(emu.args.includes("test/esx-emu.test.mjs"));
   assert.ok(emu.args.includes("test/esx-emulator.test.mjs"));
+  assert.ok(emu.args.includes("test/esx-emulator-service.test.mjs"));
 });
 
 test("additional Node test options are placed before the file patterns", () => {
