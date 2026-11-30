@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { check, fingerprints } from "../tools/korg-guard.mjs";
 
 // No Korg data here: the headers are typed out, the "known" data is random bytes made up in the test.
@@ -59,6 +62,33 @@ test("a slice of known data is found at any offset, also as hex text, and unrela
   assert.ok(check("x.json", hex, known).some(r => /hex/.test(r)), "hex run");
   assert.deepEqual(check("other.bin", random(300_000, "other"), known), []);
   assert.deepEqual(check("ff.bin", Buffer.alloc(100_000, 0xff), known), [], "erased flash is no fingerprint");
+});
+
+test("--merge keeps every fingerprint of the file and adds the new ones, once", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gelumpe-korg-guard-"));
+  try {
+    const file = name => join(dir, name);
+    writeFileSync(file("a.bin"), random(200_000, "first"));
+    writeFileSync(file("b.bin"), random(200_000, "second"));
+    const out = file("fingerprints.bin");
+    const build = (...args) => execFileSync(process.execPath, ["tools/korg-guard.mjs", "--build", out, ...args], { stdio: "pipe" });
+    const keys = () => {
+      const raw = readFileSync(out);
+      return Array.from({ length: raw.length / 8 }, (_, i) => raw.subarray(i * 8, i * 8 + 8).toString("hex"));
+    };
+    build(file("a.bin"));
+    const old = keys();
+    build("--merge", file("b.bin"));
+    const merged = keys();
+    assert.ok(old.every(k => merged.includes(k)), "the old keys are kept");
+    assert.deepEqual(merged, [...new Set([...fingerprints(random(200_000, "first")), ...fingerprints(random(200_000, "second"))])].sort());
+    assert.ok(merged.length > old.length);
+    const before = readFileSync(out);
+    build("--merge", file("b.bin"));
+    assert.deepEqual(readFileSync(out), before, "a second merge of the same source changes nothing");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the tracked files of this repository pass the guard", () => {

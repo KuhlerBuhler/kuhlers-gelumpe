@@ -7,6 +7,11 @@
  *                                                          build the fingerprint file from your own Korg files; windows that
  *                                                          also occur in FILE (our own binaries, which share the C library
  *                                                          with Korg's firmware) are left out
+ *   node tools/korg-guard.mjs --build OUT --merge SOURCE... [--except FILE...]
+ *                                                          the same, but keeps every fingerprint OUT already holds
+ *
+ * data/korg-fingerprints.bin holds the fingerprints of Korg's Electribe 2 files and of the ESX-1's three system
+ * files (.BFS, .BSS, .BDS).
  *
  * A hit is any of: a Korg file header (system file, ESX-1 bootloader, OS or DSP file, pattern file, sample
  * collection, a WAV with Korg's sample chunk), a raw SmartMedia image (the NAND file of the ESX-1 emulator
@@ -79,12 +84,17 @@ function decodedRuns(bytes) {
   return runs;
 }
 
+/** The keys of a fingerprint file. */
+function readKeys(file) {
+  const raw = readFileSync(file);
+  const keys = new Set();
+  for (let i = 0; i + 8 <= raw.length; i += 8) keys.add(raw.subarray(i, i + 8).toString("hex"));
+  return keys;
+}
+
 function loadKnown() {
   try {
-    const raw = readFileSync(FINGERPRINTS);
-    const known = new Set();
-    for (let i = 0; i + 8 <= raw.length; i += 8) known.add(raw.subarray(i, i + 8).toString("hex"));
-    return known;
+    return readKeys(FINGERPRINTS);
   } catch {
     return new Set();
   }
@@ -112,12 +122,16 @@ function main(args) {
   if (args[0] === "--build") {
     const cut = args.indexOf("--except");
     const [, out, ...sources] = cut < 0 ? args : args.slice(0, cut);
+    const merge = sources[0] === "--merge";
+    if (merge) sources.shift();
     const own = cut < 0 ? [] : args.slice(cut + 1);
+    const kept = merge ? readKeys(out) : new Set();
     const all = new Set();
     for (const s of sources) for (const f of fingerprints(readFileSync(s))) all.add(f);
     for (const s of own) for (const f of fingerprints(readFileSync(s))) all.delete(f);
+    for (const f of kept) all.add(f);
     writeFileSync(out, Buffer.concat([...all].sort().map(f => Buffer.from(f, "hex"))));
-    console.log(`${all.size} fingerprints from ${sources.length} file(s) -> ${out}`);
+    console.log(`${all.size} fingerprints from ${sources.length} file(s)${merge ? ` and the ${kept.size} of ${out}` : ""} -> ${out}`);
     return 0;
   }
   const known = loadKnown();
