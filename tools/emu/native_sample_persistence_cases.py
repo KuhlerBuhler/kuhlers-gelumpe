@@ -93,6 +93,8 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None, slot=5
     old = box.dev.call(0xC004E63C, imported, 0)
     box.dev.call(0xC004E63C, imported, old + 1)
     changed = box.dev.call(0xC004E63C, imported, 0)
+    mark_at = c.spec.NO_SAVE + 4 * (slot >> 5)
+    box.m.uc.mem_write(mark_at, struct.pack("<I", 1 << (slot & 31)))
     statuses, mirrors, injected, fault = witnesses(box, fail=fail)
     if write:
         key(box, 0x0E, 2.0)
@@ -126,7 +128,9 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None, slot=5
         diagnostic.update(boot_ready=boot_ready, boot_start=reboot.dev.call(0xC004E63C, selected, 0),
                           boot_loaded=reboot.resident(slot), boot_asserts=reboot.m.asserts)
     expected_status = [4 if fail else 0] if write else []
-    ok = (ready and changed != old and after == (changed if committed else old)
+    marked = bool(box.u32(mark_at) & (1 << (slot & 31)))
+    diagnostic["no_save_mark_retained"] = marked
+    ok = (ready and marked and changed != old and after == (changed if committed else old)
           and exact and rebooted and statuses == expected_status and not mirrors
           and bool(injected) == fail and not box.m.asserts)
     name = "write_failure" if fail else "write_relocated" if relocated else "write" if write else "edit_exit"
@@ -141,6 +145,8 @@ def delete_case(payload, *, fail=False, shared=False, flash=None):
     ready = menu.ready(box)
     box.m.dsp_mem.update(box.dsp)
     before = library(box)
+    mark_at = c.spec.NO_SAVE + 4 * (500 >> 5)
+    box.m.uc.mem_write(mark_at, struct.pack("<I", 1 << (500 & 31)))
     if shared:
         box.m.uc.mem_write(c.NAMES + 501 * 32 + 30, struct.pack("<H", box.u16(c.NAMES + 500 * 32 + 30)))
         imported = box.u16(c.NAMES + 500 * 32 + 30) - 50
@@ -159,11 +165,12 @@ def delete_case(payload, *, fail=False, shared=False, flash=None):
     exact = data == expected
     alias_safe = (not shared or box.meta_index(500) == box.meta_index(501)
                   and box.dev.call(box.sym["protection_dirty"], box.meta_index(501)) == 1)
-    ok = (ready and confirmation_only and exact and box.resident(500) == (fail or shared)
+    marked = bool(box.u32(mark_at) & (1 << (500 & 31)))
+    ok = (ready and marked == (fail or shared) and confirmation_only and exact and box.resident(500) == (fail or shared)
           and box.resident(501) and alias_safe and statuses == [4 if fail or shared else 0] and not mirrors
           and bool(injected) == fail and not box.m.asserts)
     return c.entry("native_sample_shared_delete_refused" if shared else "native_sample_delete_failure" if fail else "native_sample_delete", ok,
-                   dict(status=statuses, confirmed=confirmation_only, card_exact=exact, alias_safe=alias_safe,
+                   dict(status=statuses, confirmed=confirmation_only, card_exact=exact, alias_safe=alias_safe, no_save_mark=marked,
                         target_loaded=box.resident(500), other_loaded=box.resident(501),
                         mirror_calls=len(mirrors), injected=len(injected), asserts=box.m.asserts))
 
@@ -267,12 +274,15 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
     alias_safe = (not library_alias or box.resident(501) == small_alias
                   and box.meta_index(501) == (501 if small_alias else 504 if indirect_alias else 500)
                   and (not small_alias or box.extent(501) == prior_alias_extent))
-    ok = (ready and selected == (source, stereo) and started == 1 and captured and exact and rebooted
+    auto_save_ready = (box.state("MODE") == 1
+                       and box.u32(c.spec.AUX + c.spec.AUX_WORDS["A_NOSAVE_MAGIC"]) == c.spec.NO_SAVE_MAGIC)
+    ok = (ready and (not missing or auto_save_ready) and selected == (source, stereo) and started == 1 and captured and exact and rebooted
           and alias_safe and statuses == expected_status and not mirrors and bool(injected) == fail and not box.m.asserts
           and (not fail or failure_state["unpersisted_pcm_retained"] and failure_state["first_status"] == [4]))
     return c.entry(f"native_capture_{source}_{stereo}_" + ("small_alias_safe" if small_alias else "indirect_alias_safe" if indirect_alias else "indexed_alias_safe" if library_alias else "first_library" if missing else "offloaded_write" if offloaded else "write_retry" if fail else "write" if write else "discard"), ok,
                    dict(selected=selected, captured=captured, status=statuses, card_exact=exact, alias_safe=alias_safe,
-                        failure_state=failure_state,
+                        failure_state=failure_state, auto_save_ready=auto_save_ready,
+                        mode=box.state("MODE"), no_save_magic=box.u32(c.spec.AUX + c.spec.AUX_WORDS["A_NOSAVE_MAGIC"]),
                         rebooted=rebooted, mirror_calls=len(mirrors), injected=len(injected),
                         audio=False, dma=False, asserts=box.m.asserts))
 

@@ -60,6 +60,8 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
 
 Im Emulator gemessen, am Gerät nicht machbar: ein einzelner Lesefehler der Karte sperrt danach keine Wechsel zu Patterns
 mehr, deren Samples schon geladen sind; ein Sample, dessen Datensatz auf einen anderen Platz zeigt, wird nicht geladen.
+Die interne Sperre gegen automatisches Speichern wird ebenfalls im Emulator geprüft: FF-RAM sperrt keinen Platz,
+WRITE speichert trotz Sperre, Verdrängen und bestätigtes Löschen entfernen die Sperre. Dafür gibt es keine Bedienfunktion am Gerät.
 
 ## Teil B: Community
 

@@ -229,7 +229,7 @@ def cases(payload, *, missing=False, large=False, close_failure=False, flash=Non
     loads = "only_loads_on_selection" if full else "previews_and_keeps_on_write"
     return [c.entry(f"native_wav_import_{case}_and_{loads}",
                     started and found and targets == [TARGET] and statuses == [4 if close_failure else 0]
-                    and mode_after_import == (1 if full else 0) and bool(close_failed) == close_failure and on_card
+                    and mode_after_import == 1 and bool(close_failed) == close_failure and on_card
                     and dsp_as_expected and previewed and visible and loaded_on_demand
                     and locked_while_streaming and released and not box.m.asserts
                     and (not full or cursor_during_import == [c.spec.FIRMWARE["DSP_END"]])
@@ -382,9 +382,9 @@ def rejected_case(payload, flash, *, missing):
     mode = box.state("MODE")
     uncertain = box.u32(c.spec.FILE_OWNER + 8)
     unchanged = before == data and pcm == box.dsp
-    return c.entry("native_wav_import_rejection_preserves_" + ("missing_library" if missing else "stock_mode"),
+    return c.entry("native_wav_import_rejection_preserves_" + ("missing_library" if missing else "active_swap"),
                    started and found and calls == [TARGET] and statuses == [4] and unchanged
-                   and mode == uncertain == 0 and not box.m.asserts,
+                   and mode == 1 and uncertain == 0 and not box.m.asserts,
                    dict(found=found, targets=calls, statuses=statuses, unchanged=unchanged,
                         mode=mode, uncertain=uncertain, asserts=box.m.asserts))
 

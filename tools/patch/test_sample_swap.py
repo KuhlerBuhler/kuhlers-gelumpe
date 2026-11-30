@@ -1163,6 +1163,23 @@ class Resident(unittest.TestCase):
 
 
 class LibraryOwnership(unittest.TestCase):
+    def test_a_missing_library_keeps_auto_save_and_initializes_the_lock(self):
+        for status in (4, 5):
+            for panel, held, mode in ((True, False, 1), (True, True, 0), (False, False, 0)):
+                with self.subTest(status=status, panel=panel, held=held):
+                    s = self.setup_loader()
+                    s.uc.mem_write(F["PANEL"], word(0xC1003000 if panel else 0))
+                    s.uc.mem_write(0xC1003018, word(p.KILL if held else 0))
+                    s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+                    s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+                    s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+                    s.uc.mem_write(F["F_OPEN"], arm.assemble(f"mov r0, #{status}\nbx lr", origin=F["F_OPEN"]).bytes)
+                    self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), status)
+                    self.assertEqual(s.state("MODE"), mode)
+                    self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
+                    self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+                    self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+
     def test_large_library_moves_the_native_boot_cursor_above_the_guard(self):
         s = self.setup_loader()
         s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
@@ -1493,6 +1510,57 @@ class Ready(unittest.TestCase):
 
 
 class Place(unittest.TestCase):
+    def native_delete(self, s, *, changed=True):
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], word(p.NO_SAVE_MAGIC))
+        s.uc.mem_write(F["DELETE"], arm.assemble(f"b {s.sym['protect_delete']}", origin=F["DELETE"]).bytes)
+        code = (f"ldr r1, ={F['META']}\nldr r2, =0x45c\nmla r1, r2, r0, r1\n"
+                f"mov r0, #0\nstrb r0, [r1, #11]\nmov r0, #{int(changed)}\npop {{r3, pc}}\n.pool")
+        s.uc.mem_write(F["DELETE"] + 4, arm.assemble(code, origin=F["DELETE"] + 4).bytes)
+
+    def test_evicting_a_shared_row_clears_the_marks_of_every_emptied_slot(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        s.uc.mem_write(F["NAMES"] + 997 * 32 + 30, struct.pack("<H", 1048))
+        self.assertEqual(s.call("mark_clean", 997, s.u32(p.PROTECTION_REV)), 1)
+        at = p.NO_SAVE + 4 * (998 >> 5)
+        s.uc.mem_write(at, word((1 << (998 & 31)) | (1 << (997 & 31)) | (1 << (996 & 31))))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.u32(at), 1 << (996 & 31))
+
+    def test_evicting_a_row_clears_an_indirect_alias_mark(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        s.slot(997, active=False)
+        s.uc.mem_write(F["MAP_C"] + 997 * 8 + 2, struct.pack("<H", 998))
+        self.assertEqual(s.call("mark_clean", 997, s.u32(p.PROTECTION_REV)), 1)
+        at = p.NO_SAVE + 4 * (997 >> 5)
+        s.uc.mem_write(at, word(1 << (997 & 31)))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.call("resident", 997), 0)
+        self.assertEqual(s.u32(at), 0)
+
+    def test_evicting_a_slot_clears_only_its_no_save_mark(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        at = p.NO_SAVE + 4 * (998 >> 5)
+        s.uc.mem_write(at, word((1 << (998 & 31)) | (1 << (997 & 31))))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.u32(at), 1 << (997 & 31))
+
+    def test_native_deletion_clears_marks_only_when_it_removes_a_row(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                s = Swap()
+                self.native_delete(s, changed=changed)
+                s.slot(998, base=F["DSP_MIN"], length=0x100)
+                at = p.NO_SAVE + 4 * (998 >> 5)
+                s.uc.mem_write(at, word(1 << (998 & 31)))
+                self.assertEqual(s.call("protect_delete", 998), int(changed))
+                self.assertEqual(s.u32(at), 0 if changed else 1 << (998 & 31))
+
     def test_only_the_final_candidate_check_masks_interrupts(self):
         s = Swap()
         s.slot(998, base=F["DSP_MIN"], length=0x100)
@@ -2146,9 +2214,11 @@ class SaveRequests(unittest.TestCase):
         s = Swap()
         s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
         s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
         s.call("aux_init_all")
         self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
         self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
 
 
 class NativeGate(unittest.TestCase):

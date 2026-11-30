@@ -138,6 +138,9 @@ persist_enter:
     bl swap_reset
     cmp r0, #0
     bne persist_enter_release
+    bl aux_init_all
+    mov r0, #1
+    str r0, [r11, #MODE]
 persist_enter_ready:
     mov r0, #0
     pop {r4-r6, pc}
@@ -277,6 +280,8 @@ persist_delete:
     cmp r0, #0
     bne persist_delete_return
 persist_delete_row:
+    mov r0, r4
+    bl no_save_clear
     mov r0, r4
     bl 0xC004E4EC
     cmp r0, #0

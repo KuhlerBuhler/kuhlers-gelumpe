@@ -20,7 +20,13 @@ card on their own, EXPORT ALL SAMPLE is no longer needed. Holding EXIT at power-
 5. Turn the OSC knob on a part. Do your samples show up, do they sound?
 6. Import a sample with IMPORT SAMPLE and save it. Is it still there after a restart?
 7. In SAMPLE EDIT, change CATEGORY or REVERSE on one of your own samples, press EXIT, restart. Is the change still there?
-8. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
+8. Change CATEGORY, pull the card, press EXIT, then reinsert the card. Wait ten seconds and restart. Is the new category still there?
+9. Choose EXPORT ALL SAMPLE in DATA UTILITY. Expect "Warning / Samples Auto-Saved" and no file change. After a restart, do the samples sound as before?
+10. Restart while holding EXIT. The firmware loads the samples that fit into memory, and EXPORT ALL SAMPLE writes as in Korg's firmware. Restart without EXIT to restore the swap.
+11. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
+
+The internal auto-save lock has emulator checks: FF RAM does not mark a slot, WRITE saves a marked slot, and eviction or
+confirmed deletion clears its mark. There is no device control for setting this internal mark.
 
 ## Blue Electribe: importing samples
 

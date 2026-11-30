@@ -365,6 +365,8 @@ def case_eviction(payload, flash):
     cap = 0x80000
     bank = {0: [500, 501], 1: [502, 503], 2: [504, 505], 3: [506, 507]}
     box = Box(payload, flash, small(range(500, 510)), [500, 501], bank=bank, cap=cap, record_dsp=True)
+    mark_at = spec.NO_SAVE + 4 * (500 >> 5)
+    box.m.uc.mem_write(mark_at, struct.pack("<I", 1 << (500 & 31)))
     box.key("play", 0.2)
     rows = []
     ok = True
@@ -385,7 +387,10 @@ def case_eviction(payload, flash):
         top = max((e for _, e in extents), default=DSP_MIN)
         rows.append(dict(pattern=n, switched=hit, live=live, pcm_equal=pcm, resident=box.residents(), top=hex(top)))
         ok = ok and hit and live and pcm and clean and top <= DSP_MIN + spec.DSP_GUARD + cap
+    mark_cleared = box.u32(mark_at) == 0
     return [entry("the_dsp_holds_only_the_active_set", ok and evicted and not box.m.asserts, rows),
+            entry("eviction_clears_the_no_save_mark", evicted and mark_cleared and not box.m.asserts,
+                  dict(evicted=evicted, mark_cleared=mark_cleared)),
             entry('an_evicted_sample_keeps_its_displayed_name', evicted_name and not box.m.asserts, rows)]
 
 
@@ -507,12 +512,20 @@ def case_alias_eviction(payload, flash):
     other_removed = not box.resident(501)
     refused = box.dev.call(wrapper, 3000)
     protected = box.resident(500) and box.resident(602) and box.dsp_bytes(*box.extent(500)) == before
+    for slot in (500, 602):
+        box.m.uc.mem_write(spec.NO_SAVE + 4 * (slot >> 5), struct.pack("<I", 1 << (slot & 31)))
+    removed = box.dev.call(spec.FIRMWARE["DELETE"], box.meta_index(500))
+    aliases_empty = not box.resident(500) and not box.resident(602)
+    marks_clear = all(box.u32(spec.NO_SAVE + 4 * (slot >> 5)) == 0 for slot in (500, 602))
     return [entry("a_live_alias_protects_its_physical_dsp_sample",
                   chosen != 0 and kept and other_removed and not box.m.asserts,
                   dict(address=hex(chosen), alias_kept=kept, unused_slot_removed=other_removed)),
             entry("a_protected_physical_sample_is_not_evicted_to_make_room",
                   refused == 0 and protected and not box.m.asserts,
-                  dict(address=hex(refused), alias_kept=protected))]
+                  dict(address=hex(refused), alias_kept=protected)),
+            entry("native_unload_clears_all_alias_no_save_marks",
+                  removed == 1 and aliases_empty and marks_clear and not box.m.asserts,
+                  dict(removed=removed, aliases_empty=aliases_empty, marks_clear=marks_clear))]
 
 
 def memory_line(box):
@@ -548,11 +561,11 @@ def mb_text(free):
 def case_memory_line(payload, flash):
     """The Memory line shows free sample memory in MB; with the swap on the gaps its evictions leave count too."""
     out = []
-    box = Box(payload, flash, small(range(500, 504)), [500, 501])
+    box = Box(payload, flash, small(range(500, 504)), [500, 501], held=spec.KILL)
     native = box.dev.call(0xC004E218)
     got, text = memory_line(box)
     out.append(entry('the_memory_line_shows_korgs_free_memory_in_mb_while_the_swap_is_off',
-                     box.state('MODE') != 1 and got == native and text == mb_text(native) and not box.m.asserts,
+                     box.state('MODE') == 0 and got == native and text == mb_text(native) and not box.m.asserts,
                      dict(mode=box.state('MODE'), native=native, got=got, text=text)))
     cap = 0x80000
     bank = {0: [500, 501], 1: [502, 503], 2: [504, 505], 3: [506, 507]}
@@ -971,7 +984,7 @@ def case_bad_journal(payload, flash):
         mode, residents = box.state("MODE"), box.residents()
         expected = [500, 501] if cap else [500, 501, 502, 503]
         out.append(entry(f"a_broken_journal_does_not_block_the_{name}_load",
-                         mode == (1 if cap else 0) and residents == expected and not box.m.asserts,
+                         mode == 1 and residents == expected and not box.m.asserts,
                          f"Modus {mode}, im DSP {residents}"))
     return out
 

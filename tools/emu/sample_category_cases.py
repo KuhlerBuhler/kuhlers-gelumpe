@@ -65,6 +65,8 @@ NOTE_ON = 0xC0099BCC              # the voice start behind DECLICK's hook: r7 th
 DECLICK_AT, DECLICK_WIN = 53, 128 # esli: the byte DECLICK keeps in bit 0 (play table +15); the search window, frames either side
 SAVE_REQUESTS = 0xC2767E20       # the sample swap's save requests, a bit a slot (sample_swap.SAVE_REQUESTS)
 NO_SAVE = 0xC2767EC0             # slots the swap never auto-saves, a bit a slot (sample_swap.NO_SAVE)
+NO_SAVE_MAGIC_AT = 0xC2767EA4
+NO_SAVE_MAGIC = 0x4E534156
 SWAP_MODE = 0xC0188800           # the sample swap's MODE word: 1 on, 2 failed (sample_swap.STATE)
 
 
@@ -318,6 +320,21 @@ def case_saved(payload, flash):
             entry("no_save_mark_keeps_the_slot_off_the_card", ok_marked and not m.asserts() and not restart.asserts(),
                   dict(old=old, marked=marked, dropped=dropped, file_unchanged=kept == original,
                        started=restart.category(USER)[0]))]
+
+
+def case_no_save_start(payload, flash):
+    e = Edit(payload, flash)
+    initialized = e.dev.u32(NO_SAVE_MAGIC_AT) == NO_SAVE_MAGIC and not any(e.dev.read(NO_SAVE, 128))
+    e.dev.m.uc.mem_write(NO_SAVE_MAGIC_AT, b"\xff" * 4)
+    e.dev.m.uc.mem_write(NO_SAVE, b"\xff" * 128)
+    e.key("edit_next")
+    e.key("edit_next")
+    e.turn(5)
+    saved = e.saved()
+    restart = Edit(payload, flash, data=saved)
+    ok = initialized and category_in(saved) == 7 and restart.category(USER)[0] == 7
+    return [entry("ff_ram_does_not_mark_a_slot", ok and not e.asserts() and not restart.asserts(),
+                  dict(initialized=initialized, saved=category_in(saved), started=restart.category(USER)[0]))]
 
 
 def case_sliced(payload, flash):
@@ -771,7 +788,7 @@ def case_without(payload, flash):
 
 
 GROUPS = (case_page, case_wheel, case_saved, case_sliced, case_one_shot, case_factory_slot, case_no_sample, case_without, case_turn_mono,
-          case_declick, case_reverse)
+          case_declick, case_reverse, case_no_save_start)
 
 
 def group_entries(payload, flash, i):

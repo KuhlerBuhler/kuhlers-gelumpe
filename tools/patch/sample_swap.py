@@ -87,6 +87,7 @@ CODE1, CODE1_END = 0xC019E000, 0xC019F000
 CODE2, CODE2_END = 0xC018A4E0, 0xC018AF00
 CODE3, CODE3_END = 0xC0187800, 0xC0188000
 TRANSPORT, TRANSPORT_END = 0xC01897D0, 0xC0189F00
+NO_SAVE_CODE = 0xC0189D00
 STORE_CODE, STORE_CODE_END = 0xC019A400, 0xC019C400
 PROTECTION_CODE, PROTECTION_CODE_END = 0xC019C400, 0xC019E000
 PERSISTENCE_CODE, PERSISTENCE_CODE_END = 0xC0186800, 0xC0187800
@@ -122,13 +123,15 @@ MAIN = 1                        # the main screen
 BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
-AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32, A_FITS=160, A_NOSAVE=192)
+AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32, A_FITS=160,
+                 A_NOSAVE_MAGIC=164, A_NOSAVE=192)
 SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
-# 1024 bits, bit n = slot n is never auto-saved: a request for it is dropped. Any function may set and clear its bits
-# (temporary slots); all are clear at start.
+NO_SAVE_MAGIC = 0x4E534156
+# 1024 bits, valid with NO_SAVE_MAGIC at A_NOSAVE_MAGIC; bit n blocks auto-save of slot n.
 NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
 assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_FITS"]
-        and AUX + AUX_WORDS["A_FITS"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
+        and AUX + AUX_WORDS["A_FITS"] + 4 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
+        and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
 KILL = 0x2000                   # EXIT held at power-on
 EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
 
@@ -271,7 +274,7 @@ def halfword(source):
 def equs(screens):
     names = {**FIRMWARE, "SCREENS": screens, "ST": STATE, "CODE1": CODE1, "CODE2": CODE2, "CODE3": CODE3,
              "STORE_CODE": STORE_CODE, "STAGE": STAGE, "FIL": FIL, "DESC": DESC, "DESC2": DESC2,
-             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE,
+             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
              "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL,
@@ -281,7 +284,7 @@ def equs(screens):
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
              "NATIVE_SCOPE": NATIVE_SCOPE, "PREVIEW": PREVIEW,
              "AUX": AUX, "BLECH_MENU": BLECH_MENU, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
-             "HDR_MAGIC": HDR_MAGIC, **AUX_WORDS,
+             "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
              "ERR_TITLE": sample_errors.STATE + sample_errors.S_TITLE, "ERR_TEXT": sample_errors.STATE + sample_errors.S_TEXT,
              "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_MAP": 0xC0035428,
              "FILE_READ": sample_owner.READ, "FILE_RECOVER": sample_owner.RECOVER, **OFF}
@@ -404,6 +407,7 @@ ss_fopen:
     mov r4, r0
     mov r5, r1
     mov r7, r2
+    bl aux_init_all
     ldr r11, =ST
     bl swap_reset
     cmp r0, #0
@@ -446,15 +450,16 @@ fo_open:
     mov r2, r7
     bl F_OPEN
     mov r6, r0
-    cmp r6, #0
-    bne fo_out
     cmp r8, #1
     mov r8, #0
     beq fo_mode
+    cmp r6, #0
+    bne fo_panel
     cmp r9, #0
     ldreq r0, [r4, #12]
     cmpeq r0, #4096
     blo fo_short
+fo_panel:
     ldr r0, =PANEL
     ldr r0, [r0]
     cmp r0, #0
@@ -463,6 +468,8 @@ fo_open:
     tst r0, #KILL
     bne fo_mode
     mov r8, #1
+    cmp r6, #0
+    bne fo_mode
     ldr r0, [r4, #0xc]
     ldr r1, =ss_cap
     ldr r1, [r1]
@@ -470,10 +477,11 @@ fo_open:
     cmp r0, r1
     movls r10, #1
 fo_mode:
-    bl aux_init_all
     ldr r0, =AUX
     str r10, [r0, #A_FITS]
     str r8, [r11, #MODE]
+    cmp r6, #0
+    bne fo_out
     cmp r8, #1
     bleq boot_pool
     b fo_out
@@ -2696,15 +2704,70 @@ ss_export_code:
     bxeq lr
     b EXPORT_MAP
 
-; Every step of the swap first saves a sample the sample screens changed without WRITE (CATEGORY, REVERSE, TURN MONO): once
-; SAMPLE EDIT's own snapshot is closed, so its EXIT has taken back what was not written, and with the transport stopped.
-; A save the card refuses stays requested and is tried again at the next step, also after a card error failed the swap.
+"""
+
+NO_SAVE_ENTRY = r"""
+no_save_clear_row:
+    push {r0-r8, lr}
+    mov r4, r0
+    ldr r0, =AUX + A_NOSAVE_MAGIC
+    ldr r0, [r0]
+    ldr r1, =NO_SAVE_MAGIC
+    cmp r0, r1
+    bne nsc_done
+    add r0, r4, #50
+    bl physical_import
+    mov r4, r0
+    cmn r4, #1
+    beq nsc_done
+    mov r5, #0
+    ldr r6, =AUX + A_NOSAVE
+    b nsc_word
+.pool
+"""
+
+NO_SAVE_SCAN = r"""
+nsc_word:
+    ldr r7, [r6, r5, lsl #2]
+nsc_bit:
+    rsbs r8, r7, #0
+    beq nsc_next
+    and r8, r7, r8
+    bic r7, r7, r8
+    .word 0xE16F1F18            ; clz r1, r8
+    rsb r1, r1, #31
+    add r0, r1, r5, lsl #5
+    ldr r1, =LAST_USER
+    cmp r0, r1
+    bhi nsc_bit
+    mov r8, r0
+    bl physical
+    cmp r0, r4
+    moveq r0, r8
+    bleq no_save_clear
+    b nsc_bit
+nsc_next:
+    add r5, r5, #1
+    cmp r5, #32
+    blo nsc_word
+nsc_done:
+    pop {r0-r8, pc}
+.pool
+"""
+
+SAVE_STEP = r"""
 ss_save_step:
     push {r0-r4, lr}
     bl save_requested
     pop {r0-r4, lr}
     b ss_step
 
+"""
+
+AUTO_SAVE = r"""
+; Every step of the swap first saves a sample the sample screens changed without WRITE (CATEGORY, REVERSE, TURN MONO): once
+; SAMPLE EDIT's own snapshot is closed, so its EXIT has taken back what was not written, and with the transport stopped.
+; A save the card refuses stays requested and is tried again at the next step, also after a card error failed the swap.
 save_requested:
     push {r4-r6, r10, r11, lr}
     ldr r11, =ST
@@ -2743,11 +2806,17 @@ sr_bit:
     ldr r1, =LAST_USER
     cmp r0, r1
     bhi sr_clear
+    ldr r1, =AUX + A_NOSAVE_MAGIC
+    ldr r1, [r1]
+    ldr r2, =NO_SAVE_MAGIC
+    cmp r1, r2
+    bne sr_resident
     ldr r1, =AUX + A_NOSAVE
     ldr r1, [r1, r4, lsl #2]
     mov r2, #1
     tst r1, r2, lsl r6
     bne sr_clear
+sr_resident:
     bl resident
     cmp r0, #0
     beq sr_clear
@@ -2766,6 +2835,20 @@ sr_clear:
     .word 0xE121F00A            ; msr cpsr_c, r10
 sr_out:
     pop {r4-r6, r10, r11, pc}
+
+no_save_clear:
+    push {r0-r3}
+    mov r1, r0, lsr #5
+    and r0, r0, #31
+    ldr r2, =AUX + A_NOSAVE
+    ldr r3, [r2, r1, lsl #2]
+    mov r12, #1
+    bic r3, r3, r12, lsl r0
+    str r3, [r2, r1, lsl #2]
+    pop {r0-r3}
+    bx lr
+
+
 .pool
 """
 
@@ -2786,6 +2869,9 @@ ai_nosave:
     str r2, [r0], #4
     cmp r0, r1
     blo ai_nosave
+    ldr r0, =AUX + A_NOSAVE_MAGIC
+    ldr r1, =NO_SAVE_MAGIC
+    str r1, [r0]
 aux_init:
     ldr r0, =AUX
     mvn r1, #0
@@ -3014,16 +3100,18 @@ def source(screens):
                                         owner=FILE_OWNER, gate_owner=STATE + OFF['INSTEP_TASK'])
     guards = capture_fault.source(STATE + OFF["TSTATE"], admit_import=True, protect_publication=True, card_slot=True) + sample_export_fault.source(STATE + OFF["TSTATE"])
     main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + native_sample_import.PREVIEW_SOURCE + sample_free.source() + "\n.org CODE2")
-    main = main.replace(".org CODE3", sample_store.publication_source() + "\n.org CODE3")
+    main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + "\n.org CODE3")
     body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
     body += "\n.pool\n" + FIRST_FIT + LIVE_LINE
     body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + PLACEMENT + sample_pcm.source() + sample_names.source()
     body += AUTOSAVE
     body += acquire + native_dsp_scope.source(**scope_args, part='helpers')
     body += native_sample_import.source(native_dsp_acquire.CURRENT_TASK, IMPORT_LOCK, prepare_missing=True) + capture_fault.PUBLICATION + sample_store.short_recovery_source()
+    body += AUTO_SAVE
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW) + LIVE_AUX
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -3051,6 +3139,8 @@ def build_code(screens):
     code = arm.assemble(source(screens), origin=CODE1)
     io, _ = sample_swap_io.build_code(origin=TRANSPORT, state=STATE + OFF["TSTATE"],
                                      write_guard=code.symbols["transfer_job_ok"])
+    if TRANSPORT + len(io) > NO_SAVE_CODE:
+        raise SystemExit("sample transport overlaps the no-save helpers")
     sections = [*code.sections, (TRANSPORT, io)]
     for at, data in sections:
         hi = next(hi for lo, hi, _ in AREAS if lo <= at < hi)
