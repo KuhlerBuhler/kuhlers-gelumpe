@@ -46,9 +46,11 @@ Die ESX-1 rechnet mit einem Hitachi SH7709S, einem [SH-3](glossary.md#sh-3) in B
 den Prozessor und nichts von der ESX-1:
 
 - Speicher, den der Kern selbst liest und schreibt (Flash, SDRAM), gibt der Aufrufer als Puffer an einer
-  physischen Adresse herein. Jeder andere Zugriff, auch auf die Register auf dem Chip, geht an einen Rückruf in
-  Python. Nur TRA, EXPEVT und INTEVT (`0xFFFFFFD0`, `0xFFFFFFD4`, `0xFFFFFFD8`) hält der Kern selbst, weil
-  Ausnahmen sie schreiben.
+  physischen Adresse herein; zwei Puffer dürfen sich nicht überlappen. Jeder andere Zugriff, auch auf die Register
+  auf dem Chip, geht an einen Rückruf in Python. Der ruft selbst den Handler des Bereichs auf, in dem die Adresse
+  liegt (`Core.mmio_map`, in ganzen Bereichen zu 64 MiB, eine physische Adresse über P0 bis P3, dazu P4), so wie
+  `mmio_map` beim [Emulator der Electribe 2](emulator.md#tempo-des-emulators). Nur TRA, EXPEVT und INTEVT
+  (`0xFFFFFFD0`, `0xFFFFFFD4`, `0xFFFFFFD8`) hält der Kern selbst, weil Ausnahmen sie schreiben.
 - Die MMU ist aus: P0 bis P3 zeigen auf dieselbe 29 Bit breite physische Adresse, P4 sind Register.
 - Ausnahmen (Adressfehler, ungültiger Befehl, `trapa`) und Interrupts nimmt der Kern wie die CPU: SPC und SSR
   sichern, privilegierter Modus, Bank 1, BL gesetzt, IMASK bleibt. Ein Interrupt kommt über `irq_level` und
@@ -67,14 +69,17 @@ Slots (hergeleitet, [SH-3-Kern der ESX-1](messungen/2026-11-29-esx-sh3-kern.md))
 ### Bauen
 
 `native.py` baut `sh3.c` beim ersten Gebrauch und legt die Bibliothek im temporären Ordner ab, benannt nach
-Quelle und Rechner; eine geänderte Quelle wird neu gebaut. Der Compiler ist `CC`, wenn gesetzt, sonst `cc` unter
+Quelle, Rechner, `CC` und den Schaltern beider Arten von Compiler; eine geänderte Quelle oder ein geänderter Schalter
+wird neu gebaut, nie eine alte Bibliothek geladen. Der Compiler ist `CC`, wenn gesetzt, sonst `cc` unter
 Linux und macOS. Unter Windows ist es `cl` aus dem PATH, sonst das neueste Visual Studio mit den C++-Werkzeugen
-(gefunden über `vswhere`), sonst `gcc`. Weitere Abhängigkeiten gibt es nicht, Python 3.10 oder neuer genügt.
+(gefunden über `vswhere`), sonst `gcc`. `cl` baut mit `/O2 /GS- /Ob3 /Oi`, gcc und clang mit `-O2` (warum, steht
+in [Tempo des Emulators](#tempo-des-emulators)). Weitere Abhängigkeiten gibt es nicht, Python 3.10 oder neuer genügt.
 
 ```python
 import sh3
 core = sh3.Core(mmio)                 # mmio(addr, value, size, write) liefert den Wert eines Lesezugriffs
 ram = core.map(0x0C000000, 32 << 20)  # das SDRAM der ESX-1
+core.mmio_map(0x14000000, sh3.AREA, port)   # Bereich 5 an einen eigenen Handler, über P0 bis P3
 core.reset()                          # PC 0xA0000000, privilegiert, Bank 1, BL gesetzt
 stop = core.run(1_000_000)            # einer der sh3.STOP_*-Werte
 ```
@@ -170,16 +175,7 @@ Berichte von Maschine und Prüflauf.
 | Bus | was kein Modell bedient, liest sich als 0; die ersten 64 Adressen werden mit PC notiert, die übrigen Zugriffe gezählt |
 | DSP | ein Briefkasten am Port `0xA8000000`: Wörter werden gezählt, Daten lesen sich als 0, der Status als `0x0040`, PD6 meldet immer bereit; sobald das OS PH3 auf IRQ3 schaltet, kommt dort der Rahmen-Interrupt des DSP |
 
-Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind vier Takte mal Teiler,
-eine schlafende CPU springt bis zum nächsten Ereignis. Eine Scheibe endet vor dem nächsten Interrupt; schreibt die
-Firmware einen Zeitgeber oder schaltet sie PH3 um, endet die Scheibe nach diesem Befehl und die Maschine plant neu;
-ein Ausstieg gleich dahinter gilt trotzdem (`test_timer`). Liest die Firmware einen Zeitgeber, sieht sie den Takt ihres Befehls. So kommt jeder Interrupt genau an seinem
-Takt, und wo ein Lauf geteilt oder angehalten wird, ändert nichts (`test_esx_firmware`).
-
-**Takte** (hergeleitet, Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#takte)):
-Peripherietakt 24 MHz, Bus 48 MHz, CPU 96 MHz. FRQCR `0x0112` stellt CPU : Bus : Peripherie = 4 : 2 : 1 ein, und
-nur 24 MHz ergeben die runden Werte der Firmware: 31250 Baud für MIDI, 1 ms je Kernel-Takt, 96 Tempo-Schritte je
-Viertel.
+Wie die Maschine die Zeit rechnet und wie schnell sie läuft, steht in [Zeit und Takt](#zeit-und-takt).
 
 **Modellannahmen:** ein Befehl je CPU-Takt; das NAND ist nie beschäftigt;
 Flash-Sektor 10 ist gelöscht (kein Röhrenabgleich, der TubeGain-Modus zeigt "None"); der Globalblock hat die Vorgaben
@@ -315,7 +311,7 @@ der Gerätezeit je Weg in ms, je Weg mit dem Startmodus, den Bildschirmen, die m
 Bild, dem Ende des Laufs (`device_ms`, `asserts`, `booted_ms`) und der Zahl der NAND-Schreibzugriffe. Er enthält keine
 Firmwarebytes. Exitcode 0 nur, wenn jeder Weg seinen Modus gewählt hat und keiner mit einem Assert (Fehler oder
 Halt) endete. Mit vier
-Arbeitsprozessen brauchen alle 22 Wege zu 2 s rund 25 s.
+Arbeitsprozessen brauchen alle 22 Wege zu 2 s rund 13 s ([Tempo der Prüfungen](#tempo-der-prüfungen)).
 
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
@@ -325,13 +321,83 @@ GELUMPE_JOBS=4 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /
 `--nand` und `--card` lesen eigene Abbilder und schreiben sie nicht zurück. Die Tasten der Wege und was das Display
 im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#tasten-und-startmodi).
 
+## Zeit und Takt
+
+Die Zeit sind ganze CPU-Takte: ein Befehl ist ein Takt, ein Zählschritt der Zeitgeber sind vier Takte mal Teiler,
+eine schlafende CPU springt bis zum nächsten Ereignis. Die Maschine rechnet in Scheiben: Eine Scheibe endet vor dem
+nächsten Interrupt (Zeitgeber, Ende einer DMA-Übertragung, Rahmen-Interrupt des DSP), vor dem nächsten Zustand des
+Drehgebers und vor dem nächsten Blick auf das Display. Schreibt die Firmware einen Zeitgeber, startet sie eine
+DMA-Übertragung, die vor allen laufenden endet, oder schaltet sie PH3 um, endet die Scheibe nach diesem Befehl und
+die Maschine plant neu; ein Ausstieg gleich dahinter gilt trotzdem (`test_timer`). Liest die Firmware einen
+Zeitgeber, sieht sie den Takt ihres Befehls. So kommt jeder Interrupt genau an seinem Takt, und wo ein Lauf geteilt
+oder angehalten wird, ändert nichts (`test_esx_firmware`).
+
+### Gerätetakt
+
+**Takte** (hergeleitet, Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#takte)):
+Peripherietakt 24 MHz, Bus 48 MHz, CPU 96 MHz. FRQCR `0x0112` stellt CPU : Bus : Peripherie = 4 : 2 : 1 ein, und
+nur 24 MHz ergeben die runden Werte der Firmware: 31250 Baud für MIDI, 1 ms je Kernel-Takt, 96 Tempo-Schritte je
+Viertel.
+
+Ein Befehl ist ein CPU-Takt (**Modellannahme**). Wartezyklen von Speicher und Bus und genommene Sprünge kosten nichts
+extra, darum sind Zeiten, die an Befehlen hängen (Logo, Kopieren, Warteschleifen), untere Grenzen; Zeiten der
+Zeitgeber (Kernel-Takt, Tempo, Lauftext) stimmen mit den hergeleiteten Takten. Gegen ein Gerät gemessen ist der Takt
+nicht (**offen**); am Gerät ist nur grob beobachtet, dass der Lauftext beim Einschalten etwa alle 0,3 s um ein
+Zeichen weiterrückt, wie im Emulator.
+
+### Tempo der Prüfungen
+
+Die Prüfungen der ESX-1 haben weder Snapshots noch gemerkte Ergebnisse wie die der Electribe 2
+([development.md](development.md#laufzeit-der-tests)): Jeder Fall startet die Firmware vom Reset, mit neuem NAND über
+die Recovery (Hauptbild nach 2,24 s Gerätezeit), mit "All Init" über 5,2 s. Darum laufen sie nebeneinander:
+`test/esx-emu.test.mjs` startet jeden Fall von `test_esx_firmware` in einem eigenen Prozess, `startmodes.py` verteilt
+seine Wege über `parallel.py` (`GELUMPE_JOBS`). Gemessen auf einem Ryzen 7 3800X: alle Fälle zusammen 133 s
+Rechenzeit, der längste ("All Init" mit dem Start danach) 37 s, `node --test test/esx-emu.test.mjs
+test/esx-emulator.test.mjs` mit `ESX_FW_DIR` 38 s; die 22 Startwege zu 2 s mit vier Arbeitsprozessen 13 s. Ohne
+Firmware braucht `node --test test/esx-emu.test.mjs` 2,5 s, seine Prozesse zusammen 12 s. Quelle: Messung
+2026-11-30/esx-tempo.
+
+### Tempo des Emulators
+
+Auf einem Ryzen 7 3800X mit `cl` läuft das Hauptbild schneller als das Gerät: 0,89 s Wanduhr je Sekunde Gerätezeit,
+die Recovery 0,49 s. `machine.py --seconds 3` mit neuem NAND braucht 4,62 s, davon rund 0,7 s für den Start von
+Python, das Laden der Firmware und den Aufbau der Maschine (0,49 s, davon 0,46 s das Formatieren des internen
+NAND). Am langsamsten ist der Anfang: In den ersten 0,25 s liest der Bootloader das OS Byte für Byte aus dem NAND,
+6,05 s je Gerätesekunde.
+
+**Warum der Emulator langsam war (gemessen).**
+
+- Der Bootloader liest das OS über den NAND-Datenport, 8,9 Mio. Zugriffe je Gerätesekunde. Jeder ging durch sieben
+  Python-Frames (Rückruf, `machine.mmio`, vier für die Auswahl des Chips über die Pegel von Port E, `Nand.read`), rund 2 µs
+  je Zugriff; ein Rückruf über ctypes allein kostet 0,26 µs.
+- Auf dem Hauptbild schläft die CPU nie, 96 Mio. Befehle je Gerätesekunde, und der Kern verlor in seinen
+  verschachtelten Weichen: ein gemischter Strom aus vielen Routinen, rund 14 % Sprünge mit Verzögerungsslot.
+- Jeder Schreibzugriff auf ein DMA-Register beendete die Scheibe: 12729 Scheiben je Gerätesekunde statt 5839.
+
+**Was das Tempo bringt (Stand im Code).** Der Rückruf des Kerns ruft den Handler des Adressbereichs selbst auf
+(`Core.mmio_map`, eine Tabelle über die 64 Bereiche zu 64 MiB), ein Python-Frame je Zugriff für das Modell, wie
+`mmio_map` beim [Emulator der Electribe 2](emulator.md#tempo-des-emulators). Was der NAND-Datenport erreicht, hält die
+Maschine bei jedem Schreibzugriff auf Port E fest, `Nand.read` liest ab dem Anfang der Seite im Abbild. Die Ausgänge
+eines Ports hält der Chip je Schreibzugriff auf sein Steuerregister fest, den Takt eines Zeitgebers je
+Schreibzugriff auf TCR. Ein DMA-Schreibzugriff plant nur neu, wenn danach eine Übertragung früher endet als jede, die
+schon lief. Im Kern sucht `find` zuerst im Speicherbereich des letzten Treffers (je für Abruf, Lesen und Schreiben;
+14 % auf dem Hauptbild), und eine Tabelle zeigt von jedem der 65536 Opcodes auf einen von 361 Handlern; die Handler
+rufen den einen Dekoder mit Konstanten auf, so dass der Compiler seine Weichen wegfaltet (die Bedingung dafür war
+mindestens 5 % Gewinn auf dem Hauptbild, es sind 22 %). `cl` baut mit `/O2 /GS- /Ob3 /Oi` (20 % auf dem Hauptbild),
+gcc und clang bleiben bei `-O2`. Anzeige, Bericht, NAND, MIDI, DSP-Wörter und Gerätezeit bleiben dabei gleich, Takt
+für Takt: verglichen über 3 s mit neuem NAND und über "All Init" mit einem Zeitplan aus Tasten, Reglern, Drehgeber,
+Effect-Schalter und MIDI danach. Nicht übernommen: die Befehlsschleife außerhalb der Funktion mit `setjmp` (kein
+Gewinn). Was bleibt, ist im ersten Viertel der Rückruf über ctypes und die Python-Frames darunter (rund 0,6 µs je
+Zugriff), auf dem Hauptbild der Kern (rund 0,79 der 0,89 s); die Zahlen unter Linux und macOS mit gcc und clang sind
+**offen**. Quelle: Messung 2026-11-30/esx-tempo, [ESX-1-Emulator: Tempo](messungen/2026-11-30-esx-tempo.md).
+
 ## Tests
 
 ```sh
 npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
 ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs   # dazu die eigene Firmware
 cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
-cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_firmware test_sh7709s test_startmodes test_runner test_panel test_timer   # Modelle und Prüflauf
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer   # Modelle, Prüflauf, Bau
 ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware   # mit der eigenen Firmware
 cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
 ```
@@ -339,7 +405,7 @@ cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Asse
 Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
 `test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_firmware` (Dateien, Signaturen und Profil, auf
 erfundenem Code aus dem Assembler), `test_sh7709s` (Peripherie des Chips), `test_startmodes` (der Bericht der
-Startwege) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
+Startwege), `test_native` (Name und Compile-Zeile der Bibliothek des Kerns, ohne Compiler) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
 darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss). Die Platine aus `machine.py` wird nach Thema
 geprüft: `test_panel` ist das Bedienfeld, also die Zeitpläne der Optionen, die Eingaben zwischen zwei Läufen, MIDI
 hinein und hinaus und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und LEDs an den Pins; `test_timer` ist die
@@ -360,8 +426,9 @@ Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den Globalblock mit
 Drehgeber, Effect-Schalter und Ribbon und die MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie
 müssen genau das Layout schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie
 ein ganzer, auch mit Regler, Drehgeber und Effect-Schalter unterwegs und Schnitten zwischen den Zuständen des
-Drehgebers. Jeder Fall läuft in einem eigenen Prozess, nebeneinander: zusammen knapp fünf Minuten Rechenzeit, der
-längste ("All Init") rund 80 s.
+Drehgebers. Jeder Fall läuft in einem eigenen Prozess, nebeneinander: zusammen rund 133 s Rechenzeit, der
+längste ("All Init") rund 37 s, der ganze Lauf mit `test/esx-emulator.test.mjs` rund 38 s
+([Tempo der Prüfungen](#tempo-der-prüfungen)).
 
 `test/esx-emulator.test.mjs` läuft in `npm run test:emu` und `test:local` mit gesetztem `ESX_FW_DIR` und mit
 `ESX_EMU_REQUIRED=1`: der Prüflauf mit seinen Ergebnissen, der Start aus `machine.py --seconds 3` mit dem Vertrag
@@ -369,8 +436,9 @@ seines Berichts, Program Change von außen und ein Ordner, der fehlt oder leer a
 
 Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
-und den Weg zum Rückruf. Ein Test vergleicht über alle 65536 Opcodes, welche Befehle der Kern ausführt und welche
-der Assembler erzeugen kann; die beiden Dekoder sind getrennt geschrieben. Ist Capstone installiert, gleicht ein
+und den Weg zum Rückruf mit den Handlern der Bereiche. Ein Test vergleicht über alle 65536 Opcodes, welche Befehle
+der Kern über seine Tabelle der Handler ausführt und welche der Assembler erzeugen kann; die beiden Dekoder sind
+getrennt geschrieben. Ist Capstone installiert, gleicht ein
 weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
 
 Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner. In der CI (`CI=true`) und mit
@@ -442,10 +510,8 @@ erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen pr
   **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
-- **Keine Taktzyklen je Befehl.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt.
-  Zeiten, die an Befehlen hängen (Logo, Kopieren, Warteschleifen), sind darum untere Grenzen; Zeiten der
-  Zeitgeber (Kernel-Takt, Tempo, Lauftext) stimmen mit den hergeleiteten Takten. Wartezyklen
-  von Speicher und Bus und genommene Sprünge kosten nichts extra.
+- **Keine Taktzyklen je Befehl.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt;
+  Zeiten, die an Befehlen hängen, sind darum untere Grenzen ([Gerätetakt](#gerätetakt)).
 - **Ein Build.** Geprüft ist das Profil nur an Bootloader 1.01 und OS 1.02. Eine andere Fassung läuft, wenn jede
   nötige Stelle in ihr zu finden ist; sonst wird sie mit dem Namen der fehlenden Stelle abgewiesen. Das DSP-Programm
   sieht das Profil nicht an.

@@ -39,6 +39,35 @@ class Chip(unittest.TestCase):
         run = bytes(self.chip.read() for _ in range(528 + 10))
         self.assertEqual(run[528:538], self.image.page(1, 0)[:10], "page 31 runs on into page 32")
 
+    def test_reads_of_areas_b_and_c_run_on_from_their_start_in_the_next_page(self):
+        self.image.raw[528 + 512:528 + 528] = bytes(range(16))          # page 1's spare area
+        self.chip.command(0x50)
+        self.address(14, 0, 0)
+        self.assertEqual(bytes(self.chip.read() for _ in range(4)), bytes([self.image.raw[526], self.image.raw[527], 0, 1]),
+                         "area C runs on into the next page's spare area")
+        self.image.raw[528:528 + 4] = b"\x11\x22\x33\x44"
+        self.chip.command(0x01)
+        self.address(254, 0, 0)
+        run = bytes(self.chip.read() for _ in range(2 + 16 + 3))       # bytes 510-527 of page 0, then page 1
+        self.assertEqual(run[-3:], b"\x11\x22\x33", "area B runs on into the next page from byte 0")
+
+    def test_a_read_goes_on_where_it_stopped_after_a_status_and_sees_a_program(self):
+        self.chip.command(0x00)
+        self.address(0, 64, 0)
+        self.assertEqual(self.chip.read(), 0xFF)
+        self.chip.command(0x70)
+        self.assertEqual(self.chip.read(), 0xC0)
+        self.image.raw[64 * 528 + 1] = 0x5A                               # the page changes in between
+        self.chip.command(0x00)                                           # back to reading, no new address
+        self.assertEqual(self.chip.read(), 0x5A, "the next byte of the same page, as the image holds it now")
+
+    def test_a_read_past_the_last_page_wraps_to_the_first(self):
+        last = self.image.blocks * ssfdc.PAGES - 1
+        self.chip.command(0x00)
+        self.address(0, last & 0xFF, last >> 8)
+        run = bytes(self.chip.read() for _ in range(528 + 10))
+        self.assertEqual(run[528:], ssfdc.CIS, "page 0 follows the last page")
+
     def test_program_clears_bits_and_erase_sets_them(self):
         self.chip.command(0x80)
         self.address(0, 64, 0)

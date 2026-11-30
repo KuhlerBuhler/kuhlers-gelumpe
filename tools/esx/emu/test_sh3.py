@@ -850,6 +850,39 @@ class Host(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'device model failed'):
             m.core.run(1000)
 
+    def test_an_area_goes_to_its_own_handler_through_every_alias(self):
+        m = Machine()
+        port, regs = [], []
+        m.core.mmio_map(0x14000000, sh3.AREA, lambda a, v, s, w: port.append((a, w)) or 0x5A)
+        m.core.mmio_map(0xF8000000, 0x08000000, lambda a, v, s, w: regs.append(a) or 7)
+        m.run("""
+            mov.l =0x14000000,r1
+            mov.b @r1,r2
+            mov.l =0xB4000000,r1
+            mov.b r2,@r1
+            mov.l =0xD4000010,r1
+            mov.b @r1,r3
+            mov.l =0xA4000000,r1
+            mov.b @r1,r4
+            mov.l =0xFFFFFE92,r1
+            mov.w @r1,r5
+            mov.l =0xF0000000,r1
+            mov.l @r1,r6
+        done: nop
+        """)
+        self.assertEqual(port, [(0x14000000, 0), (0xB4000000, 1), (0xD4000010, 0)], "P0, P2 and P3 reach area 5")
+        self.assertEqual((m.r[2], m.r[3], m.r[5]), (0x5A, 0x5A, 7))
+        self.assertEqual(regs, [0xFFFFFE92])
+        self.assertEqual([a for a, *_ in m.log], [0xA4000000, 0xF0000000], "everything else still to mmio")
+        with self.assertRaises(ValueError):
+            m.core.mmio_map(0x14000000, 0x1000, None)       # not a whole area
+
+    def test_mapped_memory_must_not_overlap(self):
+        m = Machine()
+        with self.assertRaisesRegex(ValueError, 'overlaps'):
+            m.core.map(RAM + 0x1F000, 0x2000)
+        m.core.map(RAM + 0x20000, 0x1000)                   # right behind it is fine
+
     def test_a_fetch_outside_memory_stops_the_run(self):
         m = Machine()
         m.load("mov.l =0xA8000000,r0\njmp @r0\nnop")

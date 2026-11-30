@@ -3,7 +3,8 @@
 
 The compiler: `$CC` if set, else `cc` on Linux and macOS. On Windows `cl` from the PATH, else the
 newest Visual Studio with the C++ tools (found with vswhere), else `gcc`. The library goes to the
-temporary directory under a name made from the source and the host, so a changed source is built anew.
+temporary directory under a name made from the source, the host and the flags of both kinds of compiler,
+so a changed source or a changed flag is built anew.
 """
 
 import ctypes
@@ -17,6 +18,9 @@ import tempfile
 from pathlib import Path
 
 _LOADED = {}
+# The optimisation flags of a build, for cl and for gcc or clang. Both lists are part of the library's name (digest).
+MSVC_FLAGS = ['/O2', '/GS-', '/Ob3', '/Oi']
+CC_FLAGS = ['-O2']
 
 
 class BuildError(RuntimeError):
@@ -70,6 +74,13 @@ def compiler():
     return 'gcc' if shutil.which('gcc') else None
 
 
+def command(msvc, exe, source, target):
+    """The compile line of a shared library: cl's with MSVC_FLAGS, else gcc's or clang's with CC_FLAGS."""
+    if msvc:
+        return [exe, '/nologo', *MSVC_FLAGS, '/LD', f'/Fe{target}', str(source)]
+    return [exe, *CC_FLAGS, '-shared', '-fPIC', '-o', str(target), str(source)]
+
+
 def _build(source, target, work):
     cc = os.environ.get('CC')
     msvc = (cc and Path(cc).stem.lower() == 'cl') or (not cc and os.name == 'nt' and (shutil.which('cl') or _vcvars()))
@@ -81,27 +92,32 @@ def _build(source, target, work):
             exe = shutil.which('cl', path=env.get('PATH', env.get('Path')))
         if not exe:
             raise BuildError('vcvars64.bat set up no cl.exe')
-        cmd = [exe, '/nologo', '/O2', '/LD', f'/Fe{target}', str(source)]
     else:
         exe = cc or ('gcc' if os.name == 'nt' else 'cc')
         if not shutil.which(exe):
             raise BuildError(f'no C compiler found (tried {exe}); set CC')
         env = dict(os.environ)
-        cmd = [exe, '-O2', '-shared', '-fPIC', '-o', str(target), str(source)]
+    cmd = command(msvc, exe, source, target)
     done = subprocess.run(cmd, cwd=work, env=env, capture_output=True, text=True, timeout=300)
     if done.returncode != 0 or not Path(target).exists():
         raise BuildError(f'{Path(cmd[0]).name} failed for {Path(source).name}:\n{done.stdout}{done.stderr}')
+
+
+def digest(code):
+    """The library's name for the source bytes `code` on this host: it changes with the source, the platform, `CC`
+    and the flags of either kind of compiler, so no library is used that was built another way."""
+    host = f'{platform.platform()}|{platform.machine()}|{sys.maxsize}|{os.environ.get("CC", "")}'
+    flags = f'{" ".join(MSVC_FLAGS)}|{" ".join(CC_FLAGS)}'
+    return hashlib.sha256(code + host.encode() + flags.encode()).hexdigest()[:12]
 
 
 def library(source):
     """The built and loaded library for the C file `source`. Raises BuildError without a compiler."""
     source = Path(source).resolve()
     if source not in _LOADED:
-        host = f'{platform.platform()}|{platform.machine()}|{sys.maxsize}|{os.environ.get("CC", "")}'
-        digest = hashlib.sha256(source.read_bytes() + host.encode()).hexdigest()[:12]
         home = Path(tempfile.gettempdir()) / 'gelumpe-esx'
         home.mkdir(exist_ok=True)
-        target = home / f'{source.stem}-{digest}{_suffix()}'
+        target = home / f'{source.stem}-{digest(source.read_bytes())}{_suffix()}'
         if not target.exists():
             work = Path(tempfile.mkdtemp(prefix=f'{source.stem}-', dir=home))
             try:

@@ -31,41 +31,46 @@ class Dma:
         self.due = None
 
 
+def output_mask(cr):
+    """The pins a control register value makes outputs (01)."""
+    return sum(1 << pin for pin in range(8) if (cr >> (2 * pin)) & 3 == 1)
+
+
 class Ports:
     """Twelve 8-bit ports. Per pin two bits of the control register: 00 other function, 01 output,
-    10 and 11 input. A read gives the latch on output pins and `drive(port)` on the others."""
+    10 and 11 input. A read gives the latch on output pins and `drive(port)` on the others. Which pins are
+    outputs is kept per control register write (`control`)."""
 
     NAMES = list(PORTS) + ["SC"]
 
     def __init__(self, drive=None, changed=None):
         self.cr = [0] * 12
         self.dr = [0] * 12
+        self.out = [0] * 12                            # output_mask(cr), set with every write of cr
         self.drive = drive or (lambda port: 0xFF)      # the board: levels on pins it drives
         self.changed = changed or (lambda port: None)  # the board: called after a write to a port
 
-    def outputs(self, i):
-        mask = 0
-        for pin in range(8):
-            if (self.cr[i] >> (2 * pin)) & 3 == 1:
-                mask |= 1 << pin
-        return mask
+    def control(self, i, value):
+        """Sets a control register, without telling the board (the board's own set-up)."""
+        self.cr[i] = value & 0xFFFF
+        self.out[i] = output_mask(self.cr[i])
 
     def level(self, i):
-        out = self.outputs(i)
+        out = self.out[i]
         return (self.dr[i] & out) | (self.drive(self.NAMES[i]) & ~out & 0xFF)
 
     def read(self, offset, size):
         if offset < 0x20:
-            return self.cr[offset // 2]
-        return self.level((offset - 0x20) // 2)
+            return self.cr[offset >> 1]
+        return self.level((offset - 0x20) >> 1)
 
     def write(self, offset, value, size):
         if offset < 0x20:
-            self.cr[offset // 2] = value & 0xFFFF
-            self.changed(self.NAMES[offset // 2])
+            self.control(offset >> 1, value)
+            self.changed(self.NAMES[offset >> 1])
         else:
-            self.dr[(offset - 0x20) // 2] = value & 0xFF
-            self.changed(self.NAMES[(offset - 0x20) // 2])
+            self.dr[(offset - 0x20) >> 1] = value & 0xFF
+            self.changed(self.NAMES[(offset - 0x20) >> 1])
 
 
 class Timer:
@@ -76,6 +81,7 @@ class Timer:
         self.tcr = 0
         self.running = False
         self.at = 0                                   # CPU cycle of the last count step
+        self.per = 0                                  # Chip.period of this timer, set with every write of TCR
 
 
 class Chip:
@@ -100,6 +106,8 @@ class Chip:
         self.intevt2 = 0
         self.irr0 = 0
         self.timers = [Timer() for _ in range(3)]
+        for t in self.timers:
+            t.per = self.period(t)
         self.tstr = 0
         self.scif = {"SCSMR": 0, "SCBRR": 0xFF, "SCSCR": 0, "SCFCR": 0}
         self.tx = []                                  # bytes sent on SCIF (MIDI out)
@@ -136,7 +144,7 @@ class Chip:
 
     # ---- timers -------------------------------------------------------------------------------
     def period(self, t):
-        """CPU cycles per count step of a timer, 0 for the RTC and external clocks."""
+        """CPU cycles per count step of a timer, 0 for the RTC and external clocks (kept in `t.per`)."""
         div = {0: 4, 1: 16, 2: 64, 3: 256}.get(t.tcr & 7)
         return self.cpu_per_pclk * div if div else 0
 
@@ -146,7 +154,7 @@ class Chip:
         self.now = now
         self._dma_finish(now)
         for i, t in enumerate(self.timers):
-            per = self.period(t)
+            per = t.per
             if not t.running or not per:
                 t.at = now
                 continue
@@ -167,7 +175,7 @@ class Chip:
         """CPU cycle of the next timer underflow that raises an interrupt or of the next DMA end, or None."""
         best = None
         for t in self.timers:
-            per = self.period(t)
+            per = t.per
             if t.running and per and t.tcr & 0x20:
                 at = max(now + 1, t.at + (t.tcnt + 1) * per)
                 best = at if best is None else min(best, at)
@@ -202,13 +210,23 @@ class Chip:
                 if not d.chcr & 2:
                     self.pending.discard(f"DEI{i}")
                     self.update_irq()
+        first = self._dma_next()
         for d in self.dma:
             if d.chcr & 1 and self.dmaor & 1 and not d.chcr & 2 and not self.dmaor & 6:
                 if d.due is None:                     # starts now; the whole transfer takes unit time each
                     d.due = self.now + (d.tcr or 1 << 24) * self.dma_unit
             else:
                 d.due = None
-        self.retime()
+        due = self._dma_next()
+        if due is not None and (first is None or due < first):
+            # A transfer now ends before every one that was running: the board's slice may end too late. A transfer
+            # that stopped only leaves the slice ending at its old end, where nothing happens.
+            self.retime()
+
+    def _dma_next(self):
+        """CPU cycle the first running transfer ends, or None."""
+        dues = [d.due for d in self.dma if d.due is not None]
+        return min(dues) if dues else None
 
     def _dma_finish(self, now):
         for i, d in enumerate(self.dma):
@@ -339,6 +357,7 @@ class Chip:
             t.tcnt, t.at = value & 0xFFFFFFFF, self.now
         else:
             t.tcr = value & 0xFFFF
+            t.per = self.period(t)
             if not t.tcr & 0x100:
                 self.pending.discard(f"TUNI{i}")
             elif t.tcr & 0x20:

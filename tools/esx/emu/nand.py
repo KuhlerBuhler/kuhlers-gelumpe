@@ -22,6 +22,7 @@ class Nand:
         self.maker = maker
         self.write_protect = False   # WP# low
         self.log = []                # (command, page) of programs and erases, for tests and reports
+        self.pages = image.blocks * ssfdc.PAGES
         self.reset()
 
     def reset(self):
@@ -29,6 +30,7 @@ class Nand:
         self.area = 0                # 0, 256 or 512: where the next read or program starts in the page
         self.addr = []
         self.page = 0
+        self._at = 0                 # where `page` starts in image.raw, kept with every change of `page`
         self.column = 0
         self.out = b""
         self.buffer = None
@@ -62,10 +64,10 @@ class Nand:
             self.out = bytes([self.maker, self.image.device])
             self.column = 0
         elif self.mode in ("read", "program") and len(self.addr) >= 2:
-            self.page = self._row(self.addr[1:])
+            self._turn(self._row(self.addr[1:]))
             self.column = self.area + (self.addr[0] & (0x0F if self.area == 512 else 0xFF))
         elif self.mode == "erase":
-            self.page = self._row(self.addr) & ~(ssfdc.PAGES - 1)
+            self._turn(self._row(self.addr) & ~(ssfdc.PAGES - 1))
 
     def write(self, byte):
         if self.mode == "program" and self.column < ssfdc.RAW:
@@ -73,23 +75,27 @@ class Nand:
             self.column += 1
 
     def read(self):
+        if self.mode == "read":                   # straight from the page's place in the image
+            column = self.column
+            if column >= ssfdc.RAW:               # sequential read: on to the next page, from the area start
+                self._turn(self.page + 1)
+                column = self.area if self.area != 256 else 0
+            self.column = column + 1
+            return self.image.raw[self._at + column]
         if self.mode == "status":
             return STATUS_READY | (0 if self.write_protect else STATUS_WRITABLE) | (STATUS_FAIL if self.failed else 0)
         if self.mode == "id":
             value = self.out[self.column] if self.column < len(self.out) else 0xFF
             self.column += 1
             return value
-        if self.mode != "read":
-            return 0xFF
-        if self.column >= ssfdc.RAW:              # sequential read: on to the next page, from the area start
-            self.page += 1
-            self.column = self.area if self.area != 256 else 0
-        pages = self.image.blocks * ssfdc.PAGES
-        value = self.image.raw[(self.page % pages) * ssfdc.RAW + self.column]
-        self.column += 1
-        return value
+        return 0xFF
 
     # ---- operations ----------------------------------------------------------------------------
+    def _turn(self, page):
+        """The page that reads, programs and erases address from now on."""
+        self.page = page
+        self._at = (page % self.pages) * ssfdc.RAW
+
     @staticmethod
     def _row(parts):
         row = 0
@@ -102,9 +108,9 @@ class Nand:
         self.failed = self.write_protect
         if self.failed:
             return
-        at = (self.page % (self.image.blocks * ssfdc.PAGES)) * ssfdc.RAW
-        old = self.image.raw[at:at + ssfdc.RAW]
-        self.image.raw[at:at + ssfdc.RAW] = bytes(a & b for a, b in zip(old, self.buffer))   # programming clears bits
+        at = self._at
+        old = int.from_bytes(self.image.raw[at:at + ssfdc.RAW], "big")
+        self.image.raw[at:at + ssfdc.RAW] = (old & int.from_bytes(self.buffer, "big")).to_bytes(ssfdc.RAW, "big")   # programming clears bits
         self.log.append(("program", self.page))
         self.area = 0
 
@@ -113,6 +119,6 @@ class Nand:
         self.failed = self.write_protect
         if self.failed:
             return
-        at = (self.page % (self.image.blocks * ssfdc.PAGES)) * ssfdc.RAW
+        at = self._at
         self.image.raw[at:at + ssfdc.PAGES * ssfdc.RAW] = b"\xff" * (ssfdc.PAGES * ssfdc.RAW)
         self.log.append(("erase", self.page))

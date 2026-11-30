@@ -125,6 +125,11 @@ HALTS = ("dsp_halt",)
 # Data bytes of a MIDI message by its status: channel messages by their upper nibble, system common by their byte.
 MIDI_DATA = {0x8: 2, 0x9: 2, 0xA: 2, 0xB: 2, 0xC: 1, 0xD: 1, 0xE: 2}
 MIDI_SYSTEM = {0xF1: 1, 0xF2: 2, 0xF3: 1, 0xF4: 0, 0xF5: 0, 0xF6: 0}
+PORT_C, PORT_D, PORT_E, PORT_H, PORT_J, PORT_SC = (sh7709s.Ports.NAMES.index(p) for p in ("C", "D", "E", "H", "J", "SC"))
+
+
+def _no_chip():
+    return 0xFF                                 # the NAND data port with no CE# low
 
 
 class Machine:
@@ -136,7 +141,8 @@ class Machine:
         self.profile = p = profile or firmware.identify(fw)
         self.cpu_hz = cpu_hz
         self.idle = 0                                 # CPU cycles skipped while the CPU slept
-        self.core = sh3.Core(self.mmio)
+        self.core = sh3.Core(self._unserved)
+        self._map_bus()
         self.flash = self.core.map(0x00000000, FLASH_SIZE, writable=False, data=self.flash_image(fw))
         self.sdram = self.core.map(SDRAM, SDRAM_SIZE)
         self._reslice = False
@@ -144,10 +150,11 @@ class Machine:
                                  dma=self.dma_transfer, dma_unit=DMA_UNIT)
         # PHCR after reset: all inputs. The OS clears bits 7-6 to make PH3 its IRQ3 pin (0x0C0B1458), so they
         # were not 00 before (Modellannahme for the other pins).
-        self.chip.ports.cr[self.chip.ports.NAMES.index("H")] = 0xAAAA
+        self.chip.ports.control(PORT_H, 0xAAAA)
         self.lcd = lcd_mod.Lcd()
         self.internal = nand_mod.Nand(internal or self.internal_image(fw, global_defaults=global_defaults, profile=p))
         self.card = nand_mod.Nand(card) if card is not None else None
+        self._select(self.chip.ports.level(PORT_E))
         self.keys = set(keys)                         # (scan row, column 0-5) held
         self.straps = set(straps)                     # matrix points closed on the board
         self.knobs = {}                               # (group, channel) -> 10-bit value; KNOB_REST or KNOB_MID if not set
@@ -228,7 +235,7 @@ class Machine:
     def drive(self, port):
         """What the board drives on input pins of `port`; 1 where nothing pulls low."""
         if port == "G":
-            code = (self.chip.ports.dr[self.chip.ports.NAMES.index("J")] >> 4) & 0x0F
+            code = (self.chip.ports.dr[PORT_J] >> 4) & 0x0F
             row = CODE_ROW[code]
             pressed = 0
             for r, column in self.keys | self.straps | self._effect_points():
@@ -264,10 +271,11 @@ class Machine:
             self._knob_group()
         if port in ("E", "SC"):
             ports = self.chip.ports
-            pe = ports.level(ports.NAMES.index("E"))
-            sc = ports.level(ports.NAMES.index("SC"))
+            pe = ports.level(PORT_E)
+            sc = ports.level(PORT_SC)
             self.lcd.pins(pe & 0x04, sc & 0x20, sc & 0x40, sc & 0x0F)
             if port == "E":
+                self._select(pe)
                 self.internal.write_protect = not (pe & 0x40)
                 if self.card:
                     self.card.write_protect = not (pe & 0x40)
@@ -280,8 +288,7 @@ class Machine:
 
     def _knob_group(self):
         """Puts the knobs of the group that PD7 and PD5 select on AN0-AN3."""
-        ports = self.chip.ports
-        pd = ports.level(ports.NAMES.index("D"))
+        pd = self.chip.ports.level(PORT_D)
         group = (pd >> 7 & 1) | (pd >> 5 & 1) << 1
         for channel in range(4):
             knob = (group, channel)
@@ -297,9 +304,9 @@ class Machine:
                 if self._led_byte >> bit & 1:
                     self._led_on[self._led_row][bit] += dt
         ports = self.chip.ports
-        row = (ports.level(ports.NAMES.index("D")) & 0x0F) - LED_FIRST_CODE
+        row = (ports.level(PORT_D) & 0x0F) - LED_FIRST_CODE
         self._led_row = row if 0 <= row < LED_ROWS else None
-        self._led_byte = ports.level(ports.NAMES.index("C"))
+        self._led_byte = ports.level(PORT_C)
         self._led_at = now
 
     def leds(self, reset=True):
@@ -314,15 +321,18 @@ class Machine:
             self.leds_since = self.cycles()
         return lit
 
-    def selected(self):
-        """The NAND chips whose CE# is low, and CLE and ALE."""
-        pe = self.chip.ports.level(self.chip.ports.NAMES.index("E"))
+    def _select(self, pe):
+        """Keeps what the NAND data port reaches for _nand_port, from the level `pe` of port E: the chips whose
+        CE# is low, and CLE and ALE. Called with every write to port E: nothing else changes its level, as the
+        board drives its input pins high."""
         chips = []
         if not pe & 0x02:
             chips.append(self.internal)
         if not pe & 0x08 and self.card:
             chips.append(self.card)
-        return chips, bool(pe & 0x10), bool(pe & 0x20)
+        cle, ale = pe & 0x10, pe & 0x20
+        self._nand_takes = [chip.command if cle else chip.address if ale else chip.write for chip in chips]
+        self._nand_read = chips[0].read if chips else _no_chip
 
     # ---- inputs, between two runs -------------------------------------------------------------
     def press(self, key, down=True):
@@ -412,25 +422,42 @@ class Machine:
         return out
 
     # ---- the bus ------------------------------------------------------------------------------
+    def _map_bus(self):
+        """The bus as a table of handlers by area, which the core calls itself (sh3.Core.mmio_map): area 1 the
+        on-chip I/O through P2, area 2 the DSP host port, area 5 the NAND data port, P4 the on-chip registers with
+        the cache and TLB arrays between them; anything else nobody serves (_unserved)."""
+        for base, size, handler in ((0x04000000, sh3.AREA, self._chip_io), (0x08000000, sh3.AREA, self._dsp_port),
+                                    (0x14000000, sh3.AREA, self._nand_port), (0xE0000000, 0x10000000, self._chip_io),
+                                    (0xF0000000, 0x08000000, self._arrays), (0xF8000000, 0x08000000, self._chip_io)):
+            self.core.mmio_map(base, size, handler)
+
     def mmio(self, addr, value, size, write):
-        if addr >= 0xE0000000:
-            if 0xF0000000 <= addr < 0xF8000000:        # cache and TLB arrays: nothing to keep
-                return 0
-            self.chip.now = self.cycles()              # a timer read sees the cycle of this very instruction
-            return self.chip.write(addr, value, size) if write else self.chip.read(addr, size)
+        """A bus access outside the mapped memory, by the same handler the core calls for it."""
+        return self.core.handlers[addr >> 26](addr, value, size, write)
+
+    def _chip_io(self, addr, value, size, write):
+        chip = self.chip
+        chip.now = self.cycles()                      # a timer read sees the cycle of this very instruction
+        if addr < 0xE0000000:
+            addr = 0xA0000000 | addr & 0x1FFFFFFF      # area 1 as the chip names it, through P2
+        return chip.write(addr, value, size) if write else chip.read(addr, size)
+
+    @staticmethod
+    def _arrays(addr, value, size, write):
+        return 0                                      # cache and TLB arrays: nothing to keep
+
+    def _nand_port(self, addr, value, size, write):
+        if write:
+            for take in self._nand_takes:
+                take(value & 0xFF)
+            return None
+        return self._nand_read()
+
+    def _dsp_port(self, addr, value, size, write):
+        return self.dsp(addr & 0xFF, value, write)
+
+    def _unserved(self, addr, value, size, write):
         phys = addr & 0x1FFFFFFF
-        if 0x04000000 <= phys < 0x08000000:            # area 1: on-chip I/O through P2
-            self.chip.now = self.cycles()
-            return self.chip.write(0xA0000000 | phys, value, size) if write else self.chip.read(0xA0000000 | phys, size)
-        if 0x14000000 <= phys < 0x18000000:            # area 5: the NAND data port
-            chips, cle, ale = self.selected()
-            if write:
-                for chip in chips:
-                    (chip.command if cle else chip.address if ale else chip.write)(value & 0xFF)
-                return None
-            return chips[0].read() if chips else 0xFF
-        if 0x08000000 <= phys < 0x0C000000:            # area 2: the DSP host port
-            return self.dsp(phys & 0xFF, value, write)
         key = (phys, size, "W" if write else "R")
         if key not in self.unknown:
             if len(self.unknown) < UNKNOWN_KEPT:
@@ -479,8 +506,7 @@ class Machine:
     def frame_due(self, now):
         """Arms the DSP frame interrupt once PH3 is switched to IRQ3 (PHCR bits 7-6 = 00) and raises it when
         due. Returns the cycle of the next one, or None."""
-        ports = self.chip.ports
-        irq3 = (ports.cr[ports.NAMES.index("H")] >> 6) & 3 == 0
+        irq3 = (self.chip.ports.cr[PORT_H] >> 6) & 3 == 0
         if not irq3:
             self.next_frame = None
             return None

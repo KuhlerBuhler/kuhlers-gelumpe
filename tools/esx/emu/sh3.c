@@ -23,6 +23,11 @@
 #else
 #define API __attribute__((visibility("default")))
 #endif
+#if defined(_MSC_VER)
+#define FORCEINLINE __forceinline
+#else
+#define FORCEINLINE inline __attribute__((always_inline))
+#endif
 
 #define SR_T 0x00000001u
 #define SR_S 0x00000002u
@@ -84,6 +89,7 @@ typedef struct {
     jmp_buf fault;
     uint32_t cur;              /* address of the instruction being executed (the slot in a slot) */
     int in_slot;
+    int hit[3];                /* the region of the last hit of a fetch, a read and a write (find) */
 } sh3;
 
 #define S (&c->s)
@@ -98,13 +104,24 @@ static void raise_exc(sh3 *c, uint32_t code, uint32_t addr);
 
 /* ---- memory ---------------------------------------------------------------------------- */
 
-static uint8_t *find(sh3 *c, uint32_t phys, uint32_t n, int write) {
-    for (int i = 0; i < c->nreg; i++) {
-        region *g = &c->reg[i];
-        uint32_t off = phys - g->base;
-        if (off < g->size && n <= g->size - off) return write && !(g->flags & REGION_WRITE) ? NULL : g->mem + off;
+enum { FETCH = 0, READ = 1, WRITE = 2 };
+
+/* The bytes of mapped memory at a physical address, or NULL. The region of the last hit of the same kind comes
+   first (code, data and stack often sit in different regions); regions do not overlap, so the order finds the same. */
+static uint8_t *find(sh3 *c, uint32_t phys, uint32_t n, int kind) {
+    region *g = &c->reg[c->hit[kind]];
+    uint32_t off = phys - g->base;
+    if (!(off < g->size && n <= g->size - off)) {
+        int i;
+        for (i = 0; i < c->nreg; i++) {
+            g = &c->reg[i];
+            off = phys - g->base;
+            if (off < g->size && n <= g->size - off) break;
+        }
+        if (i == c->nreg) return NULL;
+        c->hit[kind] = i;
     }
-    return NULL;
+    return kind == WRITE && !(g->flags & REGION_WRITE) ? NULL : g->mem + off;
 }
 
 static void check(sh3 *c, uint32_t a, uint32_t n, int write) {
@@ -114,7 +131,7 @@ static void check(sh3 *c, uint32_t a, uint32_t n, int write) {
 static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) {
     check(c, a, n, 0);
     if (a < 0xE0000000u) {                        /* P0 to P3: the MMU is off, so 29-bit physical */
-        uint8_t *m = find(c, a & 0x1FFFFFFFu, n, 0);
+        uint8_t *m = find(c, a & 0x1FFFFFFFu, n, READ);
         if (m) return n == 1 ? m[0] : n == 2 ? (uint32_t)(m[0] << 8 | m[1])
                                              : (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3];
     } else if (n == 4 && (a == 0xFFFFFFD0u || a == 0xFFFFFFD4u || a == 0xFFFFFFD8u)) {
@@ -126,7 +143,7 @@ static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) {
 static void wr(sh3 *c, uint32_t a, uint32_t v, uint32_t n) {
     check(c, a, n, 1);
     if (a < 0xE0000000u) {
-        uint8_t *m = find(c, a & 0x1FFFFFFFu, n, 1);
+        uint8_t *m = find(c, a & 0x1FFFFFFFu, n, WRITE);
         if (m) {
             if (n == 1) m[0] = (uint8_t)v;
             else if (n == 2) { m[0] = (uint8_t)(v >> 8); m[1] = (uint8_t)v; }
@@ -148,7 +165,7 @@ static void wr(sh3 *c, uint32_t a, uint32_t v, uint32_t n) {
 #define WL_(a, v) wr(c, (a), (v), 4)
 
 static uint32_t fetch(sh3 *c, uint32_t a) {
-    uint8_t *m = (a & 1) || a >= 0xE0000000u ? NULL : find(c, a & 0x1FFFFFFFu, 2, 0);
+    uint8_t *m = (a & 1) || a >= 0xE0000000u ? NULL : find(c, a & 0x1FFFFFFFu, 2, FETCH);
     if (!m) {
         c->s.fault_code = EXC_FETCH;
         c->s.fault_pc = a;
@@ -284,11 +301,13 @@ static void mac_w(sh3 *c, uint32_t m, uint32_t n) {
     }
 }
 
-static void step(sh3 *c, uint32_t op) {
+/* One instruction. The decoder's selectors come as parameters: op >> 12, op & 0xF, op & 0xFF and bits 11-8. The
+   handlers below pass them as constants, so the compiler folds the nested switches away (step). */
+static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uint32_t lo8, uint32_t nn) {
     uint32_t *r = c->s.r, pc = c->cur, n = NN, m = MM, a, v, t;
-    switch (op >> 12) {
+    switch (hi) {
     case 0x0:
-        switch (op & 0xF) {
+        switch (lo4) {
         case 0x2:
             switch (m) {
             case 0: privileged(c); r[n] = c->s.sr; return;
@@ -350,7 +369,7 @@ static void step(sh3 *c, uint32_t op) {
         illegal(c); return;
     case 0x1: WL_(r[n] + (op & 0xF) * 4, r[m]); return;
     case 0x2:
-        switch (op & 0xF) {
+        switch (lo4) {
         case 0x0: WB_(r[n], r[m]); return;
         case 0x1: WW_(r[n], r[m]); return;
         case 0x2: WL_(r[n], r[m]); return;
@@ -375,7 +394,7 @@ static void step(sh3 *c, uint32_t op) {
         }
         illegal(c); return;
     case 0x3:
-        switch (op & 0xF) {
+        switch (lo4) {
         case 0x0: SETT(r[n] == r[m]); return;
         case 0x2: SETT(r[n] >= r[m]); return;
         case 0x3: SETT((int32_t)r[n] >= (int32_t)r[m]); return;
@@ -405,7 +424,7 @@ static void step(sh3 *c, uint32_t op) {
         }
         illegal(c); return;
     case 0x4:
-        switch (op & 0xF) {
+        switch (lo4) {
         case 0xC: t = r[m];                                                      /* shad */
             if ((int32_t)t >= 0) r[n] <<= t & 0x1F;
             else if ((t & 0x1F) == 0) r[n] = (int32_t)r[n] < 0 ? 0xFFFFFFFFu : 0;
@@ -418,10 +437,10 @@ static void step(sh3 *c, uint32_t op) {
             return;
         case 0xF: mac_w(c, m, n); return;
         }
-        if ((op & 0xF) == 0x3 && (m & 8)) { privileged(c); a = r[n] - 4; WL_(a, c->s.bank[m & 7]); r[n] = a; return; }  /* stc.l Rm_BANK,@-Rn */
-        if ((op & 0xF) == 0x7 && (m & 8)) { privileged(c); v = RL_(r[n]); r[n] += 4; c->s.bank[m & 7] = v; return; }  /* ldc.l @Rm+,Rn_BANK */
-        if ((op & 0xF) == 0xE && (m & 8)) { privileged(c); c->s.bank[m & 7] = r[n]; return; }                         /* ldc Rm,Rn_BANK */
-        switch (op & 0xFF) {
+        if (lo4 == 0x3 && (m & 8)) { privileged(c); a = r[n] - 4; WL_(a, c->s.bank[m & 7]); r[n] = a; return; }  /* stc.l Rm_BANK,@-Rn */
+        if (lo4 == 0x7 && (m & 8)) { privileged(c); v = RL_(r[n]); r[n] += 4; c->s.bank[m & 7] = v; return; }  /* ldc.l @Rm+,Rn_BANK */
+        if (lo4 == 0xE && (m & 8)) { privileged(c); c->s.bank[m & 7] = r[n]; return; }                         /* ldc Rm,Rn_BANK */
+        switch (lo8) {
         case 0x00: SETT(r[n] >> 31); r[n] <<= 1; return;                         /* shll */
         case 0x01: SETT(r[n] & 1); r[n] >>= 1; return;                           /* shlr */
         case 0x02: a = r[n] - 4; WL_(a, c->s.mach); r[n] = a; return;
@@ -470,7 +489,7 @@ static void step(sh3 *c, uint32_t op) {
         illegal(c); return;
     case 0x5: r[n] = RL_(r[m] + (op & 0xF) * 4); return;
     case 0x6:
-        switch (op & 0xF) {
+        switch (lo4) {
         case 0x0: r[n] = (uint32_t)s8(RB_(r[m])); return;
         case 0x1: r[n] = (uint32_t)s16(RW_(r[m])); return;
         case 0x2: r[n] = RL_(r[m]); return;
@@ -491,7 +510,7 @@ static void step(sh3 *c, uint32_t op) {
         return;
     case 0x7: r[n] += (uint32_t)s8(op); return;
     case 0x8:
-        switch (n) {
+        switch (nn) {
         case 0x0: WB_(r[m] + (op & 0xF), r[0]); return;
         case 0x1: WW_(r[m] + (op & 0xF) * 2, r[0]); return;
         case 0x4: r[0] = (uint32_t)s8(RB_(r[m] + (op & 0xF))); return;
@@ -508,7 +527,7 @@ static void step(sh3 *c, uint32_t op) {
     case 0xB: c->s.pr = pc + 4; delayed(c, pc, pc + 4 + 2 * s12(op)); return;
     case 0xC: {
         uint32_t i = op & 0xFF, g = c->s.gbr;
-        switch (n) {
+        switch (nn) {
         case 0x0: WB_(g + i, r[0]); return;
         case 0x1: WW_(g + i * 2, r[0]); return;
         case 0x2: WL_(g + i * 4, r[0]); return;
@@ -536,6 +555,46 @@ static void step(sh3 *c, uint32_t op) {
     default: illegal(c); return;                                                 /* 0xF: FPU, not on the SH7709S */
     }
 }
+
+/* ---- the handler table --------------------------------------------------------------------- */
+
+/* One handler per group (op >> 12) and the case its nested switch takes: op & 0xF in groups 0, 2, 3 and 6, op & 0xFF
+   in group 4, bits 11-8 in groups 8 and C, the group alone in the others. Each runs exec() with those as constants.
+   step() finds the handler of an opcode in a table made once (sh3_new), so an instruction costs one indirect call
+   instead of two or three switches; the decoder stays the one above, for the run loop and for delay slots alike. */
+typedef void (*handler)(sh3 *c, uint32_t op);
+#define HEX16(m, a) m(a, 0) m(a, 1) m(a, 2) m(a, 3) m(a, 4) m(a, 5) m(a, 6) m(a, 7) \
+                    m(a, 8) m(a, 9) m(a, A) m(a, B) m(a, C) m(a, D) m(a, E) m(a, F)
+#define ROWS16(m) HEX16(m, 0) HEX16(m, 1) HEX16(m, 2) HEX16(m, 3) HEX16(m, 4) HEX16(m, 5) HEX16(m, 6) HEX16(m, 7) \
+                  HEX16(m, 8) HEX16(m, 9) HEX16(m, A) HEX16(m, B) HEX16(m, C) HEX16(m, D) HEX16(m, E) HEX16(m, F)
+#define LOW(g, k) static void h##g##k(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0x##k, 0, 0); }
+#define NIB(g, k) static void h##g##k(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0, 0, 0x##k); }
+#define G4(j, k) static void h4##j##k(sh3 *c, uint32_t op) { exec(c, op, 0x4, 0x##k, 0x##j##k, 0); }
+#define ONE(g) static void h##g(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0, 0, 0); }
+#define REF(g, k) h##g##k,
+#define REF4(j, k) h4##j##k,
+HEX16(LOW, 0) ONE(1) HEX16(LOW, 2) HEX16(LOW, 3) ROWS16(G4) ONE(5) HEX16(LOW, 6) ONE(7)
+HEX16(NIB, 8) ONE(9) ONE(A) ONE(B) HEX16(NIB, C) ONE(D) ONE(E) ONE(F)
+static const handler handlers[] = {
+    HEX16(REF, 0) h1, HEX16(REF, 2) HEX16(REF, 3) ROWS16(REF4) h5, HEX16(REF, 6) h7,
+    HEX16(REF, 8) h9, hA, hB, HEX16(REF, C) hD, hE, hF
+};
+static const uint16_t cases[16] = { 16, 1, 16, 16, 256, 1, 16, 1, 16, 1, 1, 1, 16, 1, 1, 1 };   /* handlers per group */
+static uint16_t decoded[65536];  /* opcode -> index in handlers; the same for every core, made by the first sh3_new */
+static volatile int decoded_ready;
+
+static void decode_all(void) {
+    uint16_t first[16], at = 0;
+    for (int g = 0; g < 16; g++) { first[g] = at; at = (uint16_t)(at + cases[g]); }
+    for (uint32_t op = 0; op < 65536; op++) {
+        uint32_t g = op >> 12;
+        uint32_t k = cases[g] == 256 ? op & 0xFF : g == 0x8 || g == 0xC ? (op >> 8) & 0xF : cases[g] == 16 ? op & 0xF : 0;
+        decoded[op] = (uint16_t)(first[g] + k);
+    }
+    decoded_ready = 1;
+}
+
+static void step(sh3 *c, uint32_t op) { handlers[decoded[op]](c, op); }
 
 /* ---- the run loop ------------------------------------------------------------------------ */
 
@@ -595,6 +654,7 @@ API uint32_t sh3_run(sh3 *c, uint64_t count) {
 /* ---- the interface for the host ---------------------------------------------------------- */
 
 API sh3 *sh3_new(void) {
+    if (!decoded_ready) decode_all();
     sh3 *c = (sh3 *)calloc(1, sizeof(sh3));
     return c;
 }
@@ -617,9 +677,12 @@ API void sh3_reset(sh3 *c) {
     c->s.irq_level = 0;
 }
 
-/* Memory the core reads and writes itself, at a physical (29-bit) address. */
+/* Memory the core reads and writes itself, at a physical (29-bit) address. -1 when every region is taken, -2 for
+   one that overlaps a region already mapped (find relies on that). */
 API int sh3_map(sh3 *c, uint32_t base, uint32_t size, uint8_t *mem, uint32_t flags) {
     if (c->nreg >= MAX_REGIONS) return -1;
+    for (int i = 0; i < c->nreg; i++)
+        if ((uint64_t)base < (uint64_t)c->reg[i].base + c->reg[i].size && c->reg[i].base < (uint64_t)base + size) return -2;
     c->reg[c->nreg].base = base;
     c->reg[c->nreg].size = size;
     c->reg[c->nreg].flags = flags;

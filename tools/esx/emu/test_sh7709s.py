@@ -66,6 +66,26 @@ class Peripherals(unittest.TestCase):
         chip.write(0xA400002C, 0x4048, 4)         # the handler disables the channel and clears TE (0x0C08858C)
         self.assertEqual((self.core.regs.irq_level, chip.next_event(5000)), (0, None))
 
+    def test_a_dma_write_asks_the_board_to_plan_anew_only_when_a_transfer_ends_sooner(self):
+        calls = []
+        chip = sh7709s.Chip(self.core, 4, retime=lambda: calls.append(chip.now), dma_unit=10)
+        chip.write(0xA4000060, 1, 2)              # DMAOR: DME
+        for channel, count in ((0, 100), (1, 400), (2, 50)):
+            base = 0xA4000020 + 0x10 * channel
+            chip.write(base + 8, count, 4)        # DMATCR: nothing runs yet
+            chip.write(base + 0xC, 0x4001, 4)     # CHCR: DE, the transfer starts
+        self.assertEqual(calls, [0, 0], "channel 0 and channel 2 end first when they start, channel 1 after channel 0")
+        chip.write(0xA400002C, 0x4000, 4)         # channel 0 stops: no transfer ends sooner
+        self.assertEqual((len(calls), chip.next_event(0)), (2, 500))
+
+    def test_a_timer_counts_at_the_rate_of_its_last_tcr_write(self):
+        self.chip.write(0xFFFFFE98, 9, 4)         # TCNT0
+        self.chip.write(0xFFFFFE9C, 0x20, 2)      # UNIE, Pclk/4
+        self.chip.write(0xFFFFFE92, 1, 1)         # start
+        self.assertEqual(self.chip.next_event(0), 10 * 4 * 4)
+        self.chip.write(0xFFFFFE9C, 0x21, 2)      # Pclk/16
+        self.assertEqual(self.chip.next_event(0), 10 * 16 * 4)
+
     def test_the_transmitter_asks_for_data_while_tie_is_set(self):
         self.chip.write(0xA400001A, 0x0050, 2)    # IPRE: SCIF at 5
         self.chip.write(0xA4000154, 0x80 | 0x20, 2)
