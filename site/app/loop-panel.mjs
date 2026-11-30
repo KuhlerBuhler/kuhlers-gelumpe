@@ -55,7 +55,6 @@ export function loopPanel({ onApply }) {
   const job = el("div", { className: "ui-job", hidden: true });
   const jobBar = el("div", { className: "ui-progress", role: "progressbar" }, [el("span", { className: "ui-progress-bar" })]);
   const jobMeta = el("span", { className: "ui-job-meta" });
-  job.append(el("div", { className: "ui-job-head" }, el("span", { className: "ui-job-name", textContent: t("loop.analysing") })), jobBar, jobMeta);
   jobBar.setAttribute("aria-valuemin", "0");
   jobBar.setAttribute("aria-valuemax", "100");
 
@@ -316,6 +315,8 @@ export function loopPanel({ onApply }) {
 
   function close() {
     token = null;
+    job.hidden = true;
+    job.replaceChildren();
     stop();
     mono = null;
     base = null;
@@ -331,20 +332,21 @@ export function loopPanel({ onApply }) {
     body.hidden = true;
     note.textContent = "";
     job.hidden = false;
+    job.replaceChildren(el("div", { className: "ui-job-head" }, el("span", { className: "ui-job-name", textContent: t("loop.analysing") })), jobBar, jobMeta);
     jobMeta.textContent = t("loop.step.read");
     window.ui?.setProgress(jobBar, null, t("loop.analysing"));
     let samples;
     try { samples = await decode(file); } catch { samples = undefined; }
     if (token !== mine) return;
-    if (samples === undefined) { job.hidden = true; node.hidden = true; toast(t("loop.unreadable", { name: file.name }), "error"); return; }
-    if (samples === null) { job.hidden = true; node.hidden = true; toast(t("loop.tooLong"), "error"); return; }
+    if (samples === undefined) { job.hidden = true; job.replaceChildren(); node.hidden = true; toast(t("loop.unreadable", { name: file.name }), "error"); return; }
+    if (samples === null) { job.hidden = true; job.replaceChildren(); node.hidden = true; toast(t("loop.tooLong"), "error"); return; }
     mono = samples;
     jobMeta.textContent = t("loop.step.tempo");
     const result = await runChunked(detectBpmSteps(mono, RATE, { min: BPM_MIN, max: BPM_MAX }), {
       onProgress: p => { if (token === mine) window.ui?.setProgress(jobBar, Math.round(p * 100), t("loop.analysing")); },
     });
     if (token !== mine) return;
-    job.hidden = true;
+    job.hidden = true; job.replaceChildren();
     body.hidden = false;
     if (result.bpm) {
       grid = { phase: result.phase, period: 60 / result.bpm, beats: result.beats };
