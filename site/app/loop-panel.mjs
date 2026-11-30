@@ -125,6 +125,8 @@ export function loopPanel({ onApply }) {
 
   /** The loop as it is now: the picked stretch moved by the offset. */
   const where = () => ({ start: base.start + offset, end: base.end + offset });
+  /** Where the loop is cut: the moved stretch snapped to zero crossings again, so a manual offset does not click either. */
+  const cut = () => { const span = where(); return { start: snapZero(mono, span.start, RATE), end: snapZero(mono, span.end, RATE) }; };
 
   function candidates({ regrid = false } = {}) {
     if (regrid) {
@@ -278,7 +280,7 @@ export function loopPanel({ onApply }) {
     stop();
     const ctx = audioContext();
     ctx.resume?.();
-    const span = where();
+    const span = cut();
     const samples = renderLoop(mono, RATE, span.start, span.end, { normalize: norm.querySelector("input").checked });
     const buffer = ctx.createBuffer(1, samples.length, RATE);
     buffer.copyToChannel(samples, 0);
@@ -329,7 +331,7 @@ export function loopPanel({ onApply }) {
 
   function finish() {
     if (!base) return;
-    const span = where();
+    const span = cut();
     const samples = renderLoop(mono, RATE, span.start, span.end, { normalize: norm.querySelector("input").checked });
     const suffix = `_${Math.round(bpm())}`;
     const stem = fileName.replace(/\.[^.]*$/, "").slice(0, Math.max(1, NAME_ROOM - suffix.length));
