@@ -3171,4 +3171,9 @@ export default {
   "key.major": "{note}-Dur",
   "key.minor": "{note}-Moll",
   "key.noteCase": "lower",
+  "optimizer.label": "Optimieren (+12 Halbtöne, TUNE -12)",
+  "optimizer.help": "Halbiert den Speicherplatz. Das Sample klingt gleich, weil die Tonhöhe am Gerät zurückgedreht wird.",
+  "optimizer.blue": "Auf der blauen Electribe gibt es das nicht, dort bleibt das Sample, wie es ist.",
+  "optimizer.skipBits": "{name} wurde nicht optimiert, das geht nur mit 16-Bit-Dateien. Es ist unverändert dabei.",
+  "optimizer.skipTune": "{name} hat schon eine eigene Tonhöhe (TUNE) und wurde nicht optimiert. Es ist unverändert dabei.",
 };
