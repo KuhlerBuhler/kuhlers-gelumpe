@@ -7,7 +7,7 @@ import { emuPython } from "./support/emu.mjs";
 import { run, slots } from "./support/spawn.mjs";
 
 // The ESX-1 tools (tools/esx/): the SH-3 core, the board models and the assembler. One Python process
-// per module, side by side; test_esx_firmware, which boots the firmware, one per case. The core is C and
+// per module, side by side; the modules that boot the firmware (FIRMWARE) one per case. The core is C and
 // is built on first use; without a C compiler its tests are skipped on a local machine, never in CI
 // (CI=true) or with ESX_EMU_REQUIRED=1, where a missing compiler is a failure.
 const python = emuPython();
@@ -21,7 +21,8 @@ const compiler = noPython ? "" : spawnSync(python, ["-c", "import native; print(
   { cwd: emu, encoding: "utf8" }).stdout?.trim();
 const noCompiler = !compiler && process.env.CI !== "true" && !required ? "no C compiler for the SH-3 core (tools/esx/emu/native.py)" : false;
 const modules = dir => readdirSync(dir).filter(f => /^test_\w+\.py$/.test(f)).map(f => f.slice(0, -3)).sort();
-// test_esx_firmware needs the user's own firmware (ESX_FW_DIR), and only the emulation runs ask for that.
+const FIRMWARE = ["test_esx_firmware", "test_snapshot"];
+// Their firmware cases need the user's own firmware (ESX_FW_DIR), and only the emulation runs ask for that.
 const env = !local ? { ...process.env, ESX_FW_DIR: "" } : process.env;
 
 /** The cases of a module as `Class.test_name`, in file order. */
@@ -44,7 +45,7 @@ async function unittest(dir, target) {
 
 describe("ESX-1 emulator and assembler", { concurrency: slots, skip: noPython }, () => {
   for (const module of modules(emu)) {
-    if (module === "test_esx_firmware") {
+    if (FIRMWARE.includes(module)) {
       for (const name of cases(emu, module)) test(`tools/esx/emu: ${module} ${name}`, { skip: noCompiler }, () => unittest(emu, `${module}.${name}`));
     } else {
       test(`tools/esx/emu: ${module}`, { skip: noCompiler }, () => unittest(emu, module));

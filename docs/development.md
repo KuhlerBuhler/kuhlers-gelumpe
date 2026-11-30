@@ -233,7 +233,9 @@ Ein kompletter Lauf mit eigener Firmware (`test:local`) dauert kalt einige Minut
 - **Boot-Snapshot.** Ein Boot der Firmware bis zum Hauptbild kostet rund 2 CPU-Sekunden. `Machine.snapshot` und `from_snapshot`
   (`tools/emu/bootcache.py`) halten CPU-Kontext, nicht leere RAM-Seiten und Modellzustand und stellen ihn in 0,06 s wieder her,
   bit-identisch (`test_snapshot.py`). Der Schlüssel besteht aus Firmware, Flash, gehaltenen Tasten, Gerätezeit und dem Quelltext
-  des Modells (`machine.py` und was es importiert, nicht die Fälle).
+  des Modells (`machine.py` und was es importiert, nicht die Fälle). Die ESX-1 merkt sich ihre Starts genauso
+  (`tools/esx/emu/bootcache.py`, [esx-emulator.md](esx-emulator.md#boot-snapshots)), in denselben Ordnern (`boot/`,
+  `power-on/` unter `GELUMPE_CACHE_DIR`); Ort, Lesen, Schreiben und Aufräumen teilen sich beide in `tools/emu/cachefiles.py`.
 - **Snapshot mit Karte.** `bootcache.power_on` merkt sich den ersten Lauf ab dem Einschalten samt Karte, Netzteil und allem,
   was der Fall vorher gesetzt hat, und startet jeden gleichen Lauf daraus. Ein Fall, der vorher einen Haken setzt oder eine
   Methode umhängt, läuft frisch. Damit eine Karte bei jedem Lauf gleich aussieht, steht die Uhr, mit der `fat32` Dateien und

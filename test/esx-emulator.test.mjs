@@ -103,6 +103,27 @@ describe("the ESX-1 firmware in the emulator", { concurrency: slots }, () => {
     assert.deepEqual(report.unknown_bus, {});
   });
 
+  test("emulate:2026-11-29/esx-start, a run from a kept start reports what a run from power-on reports", { skip }, async () => {
+    // The start up to the first input comes from the boot cache (tools/esx/emu/bootcache.py), here in a temporary folder:
+    // the first run makes it, the second takes it from the file, GELUMPE_CACHE=off starts at power-on.
+    const dir = mkdtempSync(join(tmpdir(), "gelumpe-esx-cache-"));
+    try {
+      const args = ["--seconds", "3", "--midi", "C005@2.6"];
+      const on = { ...process.env, GELUMPE_CACHE_DIR: dir, GELUMPE_CACHE: "" };
+      const keptFiles = () => readdirSync(join(dir, "boot")).filter(name => !name.endsWith(".lock"));
+      const made = await boot(args, on);
+      assert.equal(keptFiles().length, 1, "the start was kept in a file");
+      const kept = await boot(args, on);
+      assert.equal(keptFiles().length, 1, "the second run took it from the file and made none of its own");
+      const fresh = await boot(args, { ...process.env, GELUMPE_CACHE_DIR: dir, GELUMPE_CACHE: "off" });
+      assert.deepEqual(kept, fresh);
+      assert.deepEqual(made, fresh);
+      assert.deepEqual(fresh.lines, ["--------", "A.06  "]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("emulate:2026-11-29/esx-start, program change from outside picks the pattern, MIDI before the start is dropped", { skip }, async () => {
     const report = await boot(["--seconds", "3", "--midi", "C005@1.0", "--midi", "C005@2.6"]);
     assert.equal(report.midi_dropped, 1);

@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The ESX-1 machine with the user's own firmware: skipped without ESX_FW_DIR (a folder with the .BFS,
-.BSS and .BDS files), a failure with ESX_EMU_REQUIRED=1. Nothing of the firmware is kept or compared.
+.BSS and .BDS files), a failure with ESX_EMU_REQUIRED=1. Nothing of the firmware is compared or kept in the repository;
+the cases that start the same way take the start from the boot cache (bootcache.py, $GELUMPE_CACHE_DIR, as
+machine.py does: a new NAND at 2.5 s, the NAND of All Init at 0.8 s).
 
     ESX_FW_DIR=/path python -m unittest test_esx_firmware      (from tools/esx/emu)
 """
@@ -15,6 +17,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import bootcache
 import cardstore
 import fat12
 import firmware
@@ -238,8 +241,8 @@ class Boot(unittest.TestCase):
         # default is Int): GLOBAL, three times the down arrow, the dial up twice, back with PATTERN.
         playing = {(5, 3), (6, 3), (7, 3)}
         for start in ("key", "midi"):
-            m2 = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
-            m2.run(1.0)
+            m2, _ = bootcache.booted(fw, ssfdc.Image.load(bytes(m.internal.image.raw)), seconds=0.8)
+            m2.run_until(1.0)
             if start == "midi":
                 self.assertEqual(global_page(m2, 3), ("Clock   ", "Int   "))
                 machine.run_keys(m2, 0.6, [], dial=[(m2.time(), 2)])
@@ -265,8 +268,8 @@ class Boot(unittest.TestCase):
         channel 1, program change 6 on channel 1 picks A.06, the menu shows its settings, the dial changes them,
         the Effect switch picks an effect, and the ribbon at rest keeps the arpeggiator quiet."""
         fw = fw_or_skip(self)
-        m = machine.Machine(fw)
-        m.run(3.0)
+        m, _ = bootcache.booted(fw, seconds=2.5)
+        m.run_until(3.0)
         self.assertEqual(m.lcd.lines(), ("--------", "A.01  "))
         m.midi_out()
         m.run(0.5)
@@ -291,8 +294,8 @@ class Boot(unittest.TestCase):
         machine.run_keys(m, 0.6, [], knobs=[(m.time(), (1, 2), 0x100)])
         self.assertTrue(any(0x90 <= msg[0] < 0xA0 for msg in m.midi_out()), "the ribbon touched plays the arpeggiator")
         # Without the global block every MIDI channel byte is 0xFF: controllers 0xFF, program change ignored.
-        blank = machine.Machine(fw, global_defaults=False)
-        blank.run(3.0)
+        blank, _ = bootcache.booted(fw, seconds=2.5, global_defaults=False)
+        blank.run_until(3.0)
         self.assertTrue(blank.midi(bytes([0xC0, 5])))
         blank.run(0.3)
         self.assertEqual(blank.lcd.lines()[1], "A.01  ")
@@ -416,8 +419,7 @@ class Media(unittest.TestCase):
             try:
                 (cards.dir / "a.esx").write_bytes(b"A" * 1000)          # made-up files: the OS only lists them
                 (cards.dir / "song one.esx").write_bytes(b"S" * 70_000)
-                m = machine.Machine(fw)
-                m.run(2.5)
+                m, _ = bootcache.booted(fw, seconds=2.5)
                 self.assertTrue(m.booted)
                 self.assertEqual(card_menu(m), ("No Card ", "Error "))
                 press(m, (9, 5))                                        # PATTERN: back to the main screen

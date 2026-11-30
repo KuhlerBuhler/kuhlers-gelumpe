@@ -13,8 +13,9 @@
     tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /path/to/firmware --nand-dir --sm-dir --seconds 3
                                         (the NAND from ~/.gelumpe/nand/esx.nand, the card from ~/.gelumpe/sm/card)
 
-The run prints one line of JSON (main). What the board connects, as the firmware drives it (derived from the
-bootloader, docs/esx-emulator.md):
+The run prints one line of JSON (main); its start up to the first input comes from a kept start when there is one
+(bootcache.py; GELUMPE_CACHE=off starts at power-on), with the same report. What the board connects, as the firmware
+drives it (derived from the bootloader, docs/esx-emulator.md):
 
     flash        512 KiB at 0x00000000 (0xA0000000): the bootloader as its update writes it, 0x7BFE0 bytes of
                  content, the file header at 0x7BFE0 (0x0C008318), then flash sector 10 (16 KiB at 0x7C000),
@@ -55,11 +56,15 @@ of the Effect switch, and where the OS runs.
 
 import argparse
 import collections
+import ctypes
 import hashlib
 import json
 import os
+import pickle
 import sys
 import time
+import types
+import zlib
 from pathlib import Path
 
 # lifetime.py and flashstore.py, shared with the Electribe 2
@@ -138,6 +143,83 @@ HALTS = ("dsp_halt",)
 MIDI_DATA = {0x8: 2, 0x9: 2, 0xA: 2, 0xB: 2, 0xC: 1, 0xD: 1, 0xE: 2}
 MIDI_SYSTEM = {0xF1: 1, 0xF2: 2, 0xF3: 1, 0xF4: 0, 0xF5: 0, 0xF6: 0}
 PORT_C, PORT_D, PORT_E, PORT_H, PORT_J, PORT_SC = (sh7709s.Ports.NAMES.index(p) for p in ("C", "D", "E", "H", "J", "SC"))
+# The bus by area (_map_bus): base, size, the machine's handler. Anything else goes to _unserved.
+BUS = ((0x04000000, sh3.AREA, "_chip_io"), (0x08000000, sh3.AREA, "_dsp_port"), (0x14000000, sh3.AREA, "_nand_port"),
+       (0xE0000000, 0x10000000, "_chip_io"), (0xF0000000, 0x08000000, "_arrays"), (0xF8000000, 0x08000000, "_chip_io"))
+
+# What a snapshot keeps (Machine.snapshot): the SDRAM, read in chunks, kept per non-zero page, as on the Electribe 2.
+SNAP_CHUNK = 0x100000
+PAGE = 0x1000
+ZERO_PAGE = bytes(PAGE)
+ZERO_CHUNK = bytes(SNAP_CHUNK)
+ERASED_PAGE = b"\xff" * PAGE                  # an erased card: what a card's pages differ from without card_base
+ERASED_CHUNK = b"\xff" * SNAP_CHUNK
+# Made again by __init__ from the firmware (its profile, the places hooked, the Effect switch's table), the core and its
+# memory, and the parts a snapshot keeps on their own: the chip, the internal NAND and the card, the NAND port's handlers.
+SNAP_SKIP = frozenset(("fw", "profile", "_marks", "_rotary", "core", "flash", "sdram", "chip", "internal", "card",
+                       "_nand_takes", "_nand_read"))
+BOOT_STEPS = (0.8, 2.5)   # device times a run can start from a kept boot (bootcache.py): after the main loop began
+                          # following All Init (0.74 s) and the Recovery (2.24 s), before the LEDs' last 0.1 s of a run of 1 and 3 s
+
+
+def firmware_shas(fw):
+    """The SHA-256 of each of the three files (None without a .BDS): the profile, the hooked places and the Effect
+    switch's table, which a snapshot does not keep, come from them."""
+    return tuple(part and part.sha256 for part in (fw.bfs, fw.bss, fw.bds))
+
+
+def card_in_memory(card):
+    """A card whose image is in memory (an ssfdc.Image), which a snapshot can hold; the card folder's
+    (cardstore.CardImage) is the host's."""
+    return type(card.image) is ssfdc.Image
+
+
+def _card_pages(data, base):
+    """The pages of a card image that differ from `base` (an erased card without one), as an index and the pages."""
+    index, pages = [], bytearray()
+    for chunk in range(0, len(data), SNAP_CHUNK):
+        have = bytes(data[chunk:chunk + SNAP_CHUNK])
+        if have == (bytes(base[chunk:chunk + SNAP_CHUNK]) if base is not None else ERASED_CHUNK[:len(have)]):
+            continue                    # a whole chunk at once; only a changed one is looked at page by page
+        for off in range(0, len(have), PAGE):
+            page = have[off:off + PAGE]
+            if page != (bytes(base[chunk + off:chunk + off + PAGE]) if base is not None else ERASED_PAGE[:len(page)]):
+                index.append(chunk + off)
+                pages += page
+    return {"index": index, "pages": zlib.compress(bytes(pages), 1)}
+
+
+def _base_sha(base, size):
+    """SHA-256 of what a kept card's pages differ from: `base`, or an erased card of `size` bytes without one. restore
+    lays the pages only over a card that holds that, so the card comes back as it was and not as a mix of two."""
+    if base is not None:
+        return hashlib.sha256(base).digest()
+    h = hashlib.sha256()
+    for at in range(0, size, SNAP_CHUNK):
+        h.update(ERASED_CHUNK[:size - at])
+    return h.digest()
+
+
+def _kept(obj, skip=()):
+    """The attributes of a part of the model a snapshot keeps: without `skip` and without the functions and methods
+    on it (the board's callbacks, bound again by __init__, or what someone put there)."""
+    return {k: v for k, v in obj.__dict__.items()
+            if k not in skip and not isinstance(v, (types.FunctionType, types.MethodType))}
+
+
+def _put(owner, name, value):
+    """owner[name] = value, but a dict, list, set, deque or bytearray that is already there is filled in place."""
+    held = owner.get(name)
+    if type(held) is type(value) and isinstance(held, (dict, set)):
+        held.clear()
+        held.update(value)
+    elif type(held) is type(value) and isinstance(held, (list, bytearray)):
+        held[:] = value
+    elif type(held) is type(value) and isinstance(held, collections.deque) and held.maxlen == value.maxlen:
+        held.clear()
+        held.extend(value)
+    else:
+        owner[name] = value
 
 
 def _no_chip():
@@ -468,15 +550,131 @@ class Machine:
                 msg.clear()
         return out
 
+    # ---- snapshots ----------------------------------------------------------------------------
+    def parts(self):
+        """The model's state as a snapshot keeps it, without the memories: the board's, the chip's and its ports',
+        the internal NAND chip's and the card chip's (each without its image)."""
+        return {"state": _kept(self, SNAP_SKIP), "chip": _kept(self.chip, ("core", "ports")),
+                "ports": _kept(self.chip.ports), "nand": _kept(self.internal, ("image",)),
+                "card": None if self.card is None else _kept(self.card, ("image",))}
+
+    def snapshot(self, card_base=None):
+        """Everything this machine has built up so far, as bytes: the CPU's registers, the SDRAM pages that are not
+        zero, the model's own state, the pages of the internal NAND its chip programmed or erased, and a card in the
+        slot. `from_snapshot` gives a machine that goes on exactly as this one would. The firmware, the flash and the
+        internal NAND's image are kept as the hashes of what the machine was made with (the three files', the NAND's
+        from before its first write, Nand.input_sha); the flash whole only when the host wrote to it. A card is kept
+        when its image is in memory (an ssfdc.Image), as its pages that differ from `card_base` (the image as it was
+        when the machine started, bootcache.py) or, without it, from an erased card, and the hash of that image. A
+        card from a folder of the host (cardstore.py) is the host's and cannot be kept. Without functions and methods that someone put on the model (their owner puts
+        them back after restoring)."""
+        card = self.card
+        if card is not None and not card_in_memory(card):
+            raise ValueError("a card from a folder of the host cannot be snapshotted")
+        parts = self.parts()
+        flash = bytes(self.flash)
+        sdram = memoryview(self.sdram).cast("B")
+        pages = bytearray()
+        index = []
+        for chunk in range(0, SDRAM_SIZE, SNAP_CHUNK):
+            data = bytes(sdram[chunk:chunk + SNAP_CHUNK])
+            if data == ZERO_CHUNK:
+                continue
+            for off in range(0, len(data), PAGE):
+                page = data[off:off + PAGE]
+                if page != ZERO_PAGE:
+                    index.append(SDRAM + chunk + off)
+                    pages += page
+        internal = self.internal
+        raw = internal.image.raw
+        written = sorted({p % internal.pages for command, at in internal.log
+                          for p in ((at,) if command == "program" else range(at, at + ssfdc.PAGES))})
+        blob = {
+            "ctx": bytes(self.core.regs), "state": parts["state"], "chip": parts["chip"], "ports": parts["ports"],
+            "fw": firmware_shas(self.fw), "flash_sha": hashlib.sha256(flash).digest(),
+            "flash_mem": zlib.compress(flash, 1) if flash != self.flash_image(self.fw) else None,
+            "index": index, "pages": zlib.compress(bytes(pages), 1),
+            "nand": {"sha": internal.input_sha or hashlib.sha256(raw).digest(), "state": parts["nand"], "index": written,
+                     "pages": zlib.compress(b"".join(raw[p * ssfdc.RAW:(p + 1) * ssfdc.RAW] for p in written), 1)},
+            "card": None if card is None else {"device": card.image.device, "size": len(card.image.raw),
+                                               "base": _base_sha(card_base, len(card.image.raw)),
+                                               "state": parts["card"], **_card_pages(card.image.raw, card_base)},
+        }
+        return pickle.dumps(blob, pickle.HIGHEST_PROTOCOL)
+
+    @classmethod
+    def from_snapshot(cls, snap, fw, internal=None, **made):
+        """A machine in the state `snapshot` was taken in. `fw`, `internal` and `made` (the constructor's other
+        arguments: card, global_defaults, profile) are what the original was made with (the snapshot holds only what
+        changed since); a kept card comes into the slot as well, from an erased card when `made` has none (a snapshot
+        with `card_base` needs that card)."""
+        m = cls(fw, internal=internal, **made)
+        card = pickle.loads(snap).get("card")
+        if card is not None and m.card is None:
+            m.insert_card(ssfdc.Image(card["device"]))
+        m.restore(snap)
+        return m
+
+    def restore(self, snap):
+        """Put this machine into the state `snapshot` was taken in. It has to be made with the same firmware and
+        internal NAND and not have run, and a card in its slot has to be the image the snapshot's `card_base` was (an
+        erased one without). The objects the caller may hold stay the same: the machine, its chip, the NAND and card
+        chips and their images, and the dicts, lists and sets of the model."""
+        blob = pickle.loads(snap)
+        internal, nand, held_card = self.internal, blob["nand"], self.card
+        if self.cycles():
+            raise ValueError("this machine has run already")
+        if blob["fw"] != firmware_shas(self.fw) or (blob["flash_mem"] is None and
+                                                    hashlib.sha256(bytes(self.flash)).digest() != blob["flash_sha"]):
+            raise ValueError("the snapshot was taken with another firmware")
+        if hashlib.sha256(internal.image.raw).digest() != nand["sha"]:
+            raise ValueError("the snapshot was taken with another internal NAND")
+        if (blob["card"] is None) != (held_card is None):
+            raise ValueError("the snapshot and this machine differ in the card in the slot")
+        if held_card is not None and (not card_in_memory(held_card) or (held_card.image.device, len(held_card.image.raw))
+                                      != (blob["card"]["device"], blob["card"]["size"])
+                                      or hashlib.sha256(held_card.image.raw).digest() != blob["card"]["base"]):
+            raise ValueError("the card in the slot is not the snapshot's")
+        if len(blob["ctx"]) != ctypes.sizeof(self.core.regs):
+            raise ValueError("the snapshot was taken with another core")
+        if blob["flash_mem"] is not None:
+            memoryview(self.flash).cast("B")[:] = zlib.decompress(blob["flash_mem"])
+        ctypes.memset(self.sdram, 0, SDRAM_SIZE)            # what the machine was made with, and the SDRAM then changed
+        sdram = memoryview(self.sdram).cast("B")
+        pages = zlib.decompress(blob["pages"])
+        for i, at in enumerate(blob["index"]):
+            sdram[at - SDRAM:at - SDRAM + PAGE] = pages[i * PAGE:(i + 1) * PAGE]
+        ctypes.memmove(ctypes.addressof(self.core.regs), blob["ctx"], len(blob["ctx"]))
+        raw, written = internal.image.raw, zlib.decompress(nand["pages"])
+        for i, p in enumerate(nand["index"]):
+            raw[p * ssfdc.RAW:(p + 1) * ssfdc.RAW] = written[i * ssfdc.RAW:(i + 1) * ssfdc.RAW]
+        for k, v in nand["state"].items():
+            _put(internal.__dict__, k, v)
+        if held_card is not None:
+            data, changed = held_card.image.raw, zlib.decompress(blob["card"]["pages"])
+            for i, at in enumerate(blob["card"]["index"]):
+                data[at:at + PAGE] = changed[i * PAGE:(i + 1) * PAGE]
+            for k, v in blob["card"]["state"].items():
+                _put(held_card.__dict__, k, v)
+        for owner, kept in ((self.chip, blob["chip"]), (self.chip.ports, blob["ports"]), (self, blob["state"])):
+            for k, v in kept.items():
+                _put(owner.__dict__, k, v)
+        self._select(self.chip.ports.level(PORT_E))
+        self._arm()
+
     # ---- the bus ------------------------------------------------------------------------------
     def _map_bus(self):
         """The bus as a table of handlers by area, which the core calls itself (sh3.Core.mmio_map): area 1 the
         on-chip I/O through P2, area 2 the DSP host port, area 5 the NAND data port, P4 the on-chip registers with
-        the cache and TLB arrays between them; anything else nobody serves (_unserved)."""
-        for base, size, handler in ((0x04000000, sh3.AREA, self._chip_io), (0x08000000, sh3.AREA, self._dsp_port),
-                                    (0x14000000, sh3.AREA, self._nand_port), (0xE0000000, 0x10000000, self._chip_io),
-                                    (0xF0000000, 0x08000000, self._arrays), (0xF8000000, 0x08000000, self._chip_io)):
-            self.core.mmio_map(base, size, handler)
+        the cache and TLB arrays between them (BUS); anything else nobody serves (_unserved)."""
+        for base, size, name in BUS:
+            self.core.mmio_map(base, size, getattr(self, name))
+
+    def own_bus(self):
+        """Whether every area of the bus still goes to the machine's own handler (_map_bus), with nothing someone put
+        in between (a kept run would not show it what it saw, bootcache.py)."""
+        own = [getattr(self, name) for _, _, name in BUS] + [self._unserved]
+        return all(handler in own for handler in self.core.handlers)
 
     def mmio(self, addr, value, size, write):
         """A bus access outside the mapped memory, by the same handler the core calls for it."""
@@ -921,11 +1119,21 @@ def main(argv=None):
             for skipped in cards.insert()["skipped"]:
                 print(f"Nicht auf der Karte: {skipped['path']} ({skipped['why']})", file=sys.stderr)
             card = cards.image
-        m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)
-        # What --seed-globals and put_firmware wrote is kept in the NAND file too, saved once.
-        m.internal.dirty = seeded or bool(wrote)
         # The LEDs of the report are the ones lit at the end: their window starts LED_WINDOW_S before it.
         inputs = sorted(inputs + [(max(0.0, args.seconds - LED_WINDOW_S), 5, None)], key=lambda e: (e[0], e[1]))
+        # Every run starts the same way up to its first input, so that start is made once and kept (bootcache.py), for
+        # its firmware, NAND and card; a run from a snapshot goes on exactly as one from power-on. A card from a folder
+        # starts at power-on every time.
+        first = min([at for at, _, _ in inputs] + [args.seconds])
+        start = max([t for t in BOOT_STEPS if t <= first] or [0])
+        if start:
+            import bootcache
+            bootcache.prune()                         # at most once a day, as check.py does for the Electribe 2
+            m, _ = bootcache.booted(fw, internal, (), start, card=card, global_defaults=not args.blank_globals)
+        else:
+            m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)
+        if seeded or wrote:
+            m.internal.dirty = True                   # what --seed-globals and put_firmware wrote is kept in the NAND file too
         midi_out = []
         for at, kind, what in inputs:
             if at >= args.seconds and kind != 5:

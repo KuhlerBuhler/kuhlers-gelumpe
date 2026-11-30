@@ -38,22 +38,33 @@ for _b in range(256):
            _bit[0] ^ _bit[1] ^ _bit[2] ^ _bit[3], _bit[4] ^ _bit[5] ^ _bit[6] ^ _bit[7])
     _TABLE.append(sum(c << i for i, c in enumerate(_cp)) | (_parity(_b) << 6))
 
+# The same sums over a whole half page at once (ecc): each byte becomes its parity bit or its six column parity bits,
+# 256 of them one big number; the bits of a byte number select the bytes whose line parity sums that bit.
+_ODD = bytes(t >> 6 for t in _TABLE)
+_COLUMNS = bytes(t & 0x3F for t in _TABLE)
+_LINE = [sum(1 << 8 * (255 - i) for i in range(256) if i >> k & 1) for k in range(8)]
+_COLUMN = [sum(1 << 8 * i + j for i in range(256)) for j in range(6)]
+_SPREAD = [sum((n >> j & 1) << 2 * j for j in range(4)) for n in range(16)]   # 4 bits to the even places of a byte
+
 
 def ecc(data):
-    """The three ECC bytes of 256 data bytes, in the order of the redundant area."""
+    """The three ECC bytes of 256 data bytes, in the order of the redundant area. The column parity is the sum (xor)
+    of _TABLE's column bits over the bytes; line parity bit k is the sum of bit k of the numbers of the bytes with
+    odd parity, the even line parity the same over the inverted numbers."""
     if len(data) != 256:
         raise ValueError("the ECC covers 256 bytes")
-    col = lp_odd = lp_even = 0
-    for i, b in enumerate(data):
-        t = _TABLE[b]
-        col ^= t & 0x3F
-        if t & 0x40:
-            lp_odd ^= i
-            lp_even ^= ~i & 0xFF
-    hi = lo = 0
-    for k in range(4):           # the line parities interleave: bits 7..4 make the first byte, 3..0 the second
-        hi |= ((lp_odd >> (7 - k)) & 1) << (7 - 2 * k) | ((lp_even >> (7 - k)) & 1) << (6 - 2 * k)
-        lo |= ((lp_odd >> (3 - k)) & 1) << (7 - 2 * k) | ((lp_even >> (3 - k)) & 1) << (6 - 2 * k)
+    odd = int.from_bytes(bytes(data).translate(_ODD), "big")
+    lp_odd = 0
+    for k, line in enumerate(_LINE):
+        lp_odd |= ((odd & line).bit_count() & 1) << k
+    lp_even = lp_odd ^ (0xFF if odd.bit_count() & 1 else 0)
+    columns = int.from_bytes(bytes(data).translate(_COLUMNS), "big")
+    col = 0
+    for j, column in enumerate(_COLUMN):
+        col |= ((columns & column).bit_count() & 1) << j
+    # the line parities interleave: bits 7..4 make the first byte, 3..0 the second
+    hi = _SPREAD[lp_odd >> 4] << 1 | _SPREAD[lp_even >> 4]
+    lo = _SPREAD[lp_odd & 15] << 1 | _SPREAD[lp_even & 15]
     return bytes([~lo & 0xFF, ~hi & 0xFF, ((~col << 2) | 3) & 0xFF])
 
 
@@ -144,8 +155,10 @@ class Image:
             block = table.get(logical_block)
             if block is None:
                 block = self._free_block(logical_block, used)
-                for p in range(PAGES):         # a block is written whole: the other pages stay empty data
-                    self.program(block, p, b"\xff" * PAGE, field)
+                # A block is written whole: the other pages stay empty data, each as `program` writes it.
+                empty = b"\xff" * PAGE + spare(b"\xff" * PAGE, field)
+                at = block * PAGES * RAW
+                self.raw[at:at + PAGES * RAW] = empty * PAGES
                 table[logical_block] = block
                 used.add(block)
             self.program(block, page, data[i * PAGE:(i + 1) * PAGE], field)

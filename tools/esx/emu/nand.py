@@ -9,6 +9,8 @@ Commands: FF reset, 90 read ID, 00 / 01 / 50 read from area A (bytes 0-255), B (
 80 ... 10 program, 60 ... D0 erase a block, 70 status. A read runs on into the next page, as on the part.
 """
 
+import hashlib
+
 import ssfdc
 
 STATUS_READY = 0x40
@@ -23,6 +25,9 @@ class Nand:
         self.write_protect = False   # WP# low
         self.log = []                # (command, page) of programs and erases, for tests and reports
         self.dirty = False           # programmed or erased since the host last saved the image
+        # SHA-256 of the image as it was before the chip's first program or erase: a snapshot keeps only the pages of
+        # `log` and names the image they go on with this (machine.Machine.snapshot)
+        self.input_sha = None
         self.pages = image.blocks * ssfdc.PAGES
         self.reset()
 
@@ -109,6 +114,7 @@ class Nand:
         self.failed = self.write_protect
         if self.failed:
             return
+        self._first()
         at = self._at
         old = int.from_bytes(self.image.raw[at:at + ssfdc.RAW], "big")
         self.image.raw[at:at + ssfdc.RAW] = (old & int.from_bytes(self.buffer, "big")).to_bytes(ssfdc.RAW, "big")   # programming clears bits
@@ -120,9 +126,14 @@ class Nand:
         self.failed = self.write_protect
         if self.failed:
             return
+        self._first()
         at = self._at
         self.image.raw[at:at + ssfdc.PAGES * ssfdc.RAW] = b"\xff" * (ssfdc.PAGES * ssfdc.RAW)
         self._wrote("erase")
+
+    def _first(self):
+        if self.input_sha is None:
+            self.input_sha = hashlib.sha256(self.image.raw).digest()
 
     def _wrote(self, command):
         self.log.append((command, self.page))
