@@ -4,7 +4,8 @@
 check.py runs `cases` on every patched copy that carries the patch's hook at the end of the PCM load (Korg's synth build only). A card
 with `Sample/e2sSample.all` in the firmware's folder: its WAVs land in the DSP behind the factory waves, value for value (stereo averaged),
 as new instruments with their name, loop and pitch, in the [User] group behind [Audio In]; the encoder reaches them from SAW and a pad
-plays the sample's start address. A sample larger than the room left, or not 16-bit PCM, is skipped and counted. With EXIT held at
+plays the sample's start address. A sample larger than the room left, or not 16-bit PCM, is skipped and counted. The first skipped one is named
+in the firmware's error window at power-on ("Sample <n>" and the reason), which stays until EXIT. With EXIT held at
 power-on, or without the file, nothing is loaded and the list ends at Korg's last oscillator.
 
     tools/emu/.venv/bin/python tools/emu/user_samples_cases.py cases --patched NEW.VSB [--flash dump.bin] [--only N]
@@ -181,6 +182,71 @@ def case_reject(payload, flash):
     first = record(p, spec.OSC_COUNT)
     return [entry("skips", s["status"] == spec.ST_OK and s["loaded"] == 1 and s["rejected"] == 2 and first["name"] == "AFTER",
                   f"{s}, record {spec.OSC_COUNT}: {first}")]
+
+
+SCREENS = 0xC03406B0             # the synth's screen manager (the Sampler's 0xC03404C0), +0x24 the open window
+
+
+def window_of(p):
+    mgr = p.u32(SCREENS)
+    return p.u32(mgr + 0x24) if mgr else 0
+
+
+def line(p, at):
+    try:
+        return p.read(at, 0x20).split(b"\0")[0].decode("latin-1")
+    except Exception:   # a copy without the stubs: the hooked word is someone else's code
+        return None
+
+
+def wav_tag(values, rate, tag, channels=1):
+    """A 16-bit WAV whose fmt chunk says format `tag` and `channels`."""
+    w = bytearray(wav(values, rate, channels))
+    struct.pack_into("<HH", w, 20, tag, channels)
+    return bytes(w)
+
+
+def window_boot(payload, flash, data, held=0):
+    """A boot that notes the two lines the error window's class takes for its text objects (behind our two stubs)."""
+    if flash is None:
+        flash = sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
+    probe = sp.Probe(payload, flash, card=card(data))
+    probe.m.held = held
+    seen = {}
+    symbols = spec.build_code()[2]
+    from unicorn import UC_HOOK_CODE
+    from unicorn.arm_const import UC_ARM_REG_R8, UC_ARM_REG_R9
+    for name, reg in (("window_title", UC_ARM_REG_R9), ("window_text", UC_ARM_REG_R8)):
+        at = symbols[name] + 8
+        probe.m.uc.hook_add(UC_HOOK_CODE, lambda uc, a, n, u, name=name, reg=reg: seen.__setitem__(name, line(probe, uc.reg_read(reg))), begin=at, end=at)
+    probe.run_to(4.0)
+    return probe, seen
+
+
+def case_error_window(payload, flash):
+    """A skipped sample opens the firmware's error window at power-on, as on the red: "Sample <n>" of the first one left out and
+    why; it stays until EXIT. All good, or EXIT held at power-on: no window."""
+    out = []
+    for name, files, text in (
+            ("bits", [wav(SINE, 48000, 1, ("GOOD", 0, 0, 7998, 0)), wav(SINE[:64], 48000, bits=8), wav(SINE[:64], 48000, claim=0x1000000)], "8 bit, use 16"),
+            ("tag", [wav(SINE, 48000), wav_tag(SINE[:64], 48000, 3)], "not PCM, tag 3"),
+            ("channels", [wav(SINE, 48000), wav_tag(SINE[:66], 48000, 1, channels=3)], "3 channels, max 2"),
+            ("big", [wav(SINE, 48000), wav(SINE[:64], 48000, claim=0x1000000)], "too big for memory"),
+            ("rate", [wav(SINE, 48000), wav(SINE[:64], 500)], "500 Hz not usable")):
+        p, seen = window_boot(payload, flash, sample_file(files))
+        s = state(p)
+        want = {"window_title": "Sample 502", "window_text": text}
+        out.append(entry(f"window_{name}", s["loaded"] == 1 and s["rejected"] == len(files) - 1 and window_of(p) and seen == want
+                         and not p.m.asserts, f"{s}, window {window_of(p):#x}, lines {seen}"))
+    dev = Dev(payload, machine=p.m)
+    mc.press(dev, "exit", wait=1.0)
+    out.append(entry("window_exit_closes", not window_of(p) and not p.m.asserts, f"window {window_of(p):#x} after EXIT"))
+    p, seen = window_boot(payload, flash, sample_file([wav(SINE, 48000), wav(SINE, 22050)]))
+    out.append(entry("window_none_when_clean", state(p)["rejected"] == 0 and not window_of(p) and not seen, f"window {window_of(p):#x}, lines {seen}"))
+    p, seen = window_boot(payload, flash, sample_file([wav(SINE[:64], 48000, bits=8)]), held=KILL)
+    out.append(entry("window_none_kill_switch", state(p)["status"] == spec.ST_EXIT and not window_of(p) and not seen,
+                     f"{state(p)}, window {window_of(p):#x}, lines {seen}"))
+    return out
 
 
 def case_off(payload, flash):
@@ -790,7 +856,7 @@ def case_edit_menu(payload, flash):
 
 
 GROUPS = (case_load, case_play, case_reject, case_off, case_menu, case_pattern, case_import, case_import_new_file, case_edit,
-          case_import_menu, case_edit_menu, case_import_folders, case_declick)
+          case_import_menu, case_edit_menu, case_import_folders, case_declick, case_error_window)
 
 
 def group_entries(payload, flash, i):
