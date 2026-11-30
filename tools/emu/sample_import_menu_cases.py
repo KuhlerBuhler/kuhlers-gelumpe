@@ -21,6 +21,23 @@ def ready(box):
     return box.until(lambda: box.u32(c.spec.BOOT_LEASE) == 0 and box.m.screen() == 1, 30.0, 0.2)
 
 
+def full_dsp(box):
+    """Korg's import finds no room in the DSP; returns the cursor values seen when it returns."""
+    cursor = box.u32(c.CURSOR)
+    seen = []
+
+    def model(uc, at, *_):
+        if at == IMPORT_CALL:
+            uc.mem_write(c.CURSOR, struct.pack("<I", c.spec.FIRMWARE["DSP_END"]))
+        else:
+            seen.append(box.u32(c.CURSOR))
+            uc.mem_write(c.CURSOR, struct.pack("<I", cursor))
+
+    for at in (IMPORT_CALL, IMPORT_STATUS):
+        box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, model, begin=at, end=at)
+    return seen
+
+
 def cases(payload, *, missing=False, large=False, close_failure=False, live_target=False, flash=None):
     samples = {500: ("existing", 1000)}
     if large:
