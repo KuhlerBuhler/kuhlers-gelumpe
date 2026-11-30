@@ -26,7 +26,25 @@ def source():
 
 
 SOURCE = r'''
+; Writes outside the DSP sample window or without bytes cannot touch a sample: leave
+; before the full register save (Voice7 sends ~16700 of them per second).
 protect_pcm_write:
+    push {r0-r3}
+    .word 0xE10F2000
+    mov r0, r3, lsl #16
+    movs r0, r0, lsr #15
+    beq pcm_write_fast
+    adds r0, r1, r0
+    bcs pcm_write_full
+    ldr r3, =DSP_END
+    cmp r1, r3
+    bhs pcm_write_fast
+    ldr r3, =DSP_MIN
+    cmp r0, r3
+    bls pcm_write_fast
+pcm_write_full:
+    .word 0xE128F002
+    pop {r0-r3}
     push {r0-r12, lr}
     .word 0xE10F4000
     push {r4, r5}
@@ -57,6 +75,11 @@ pcm_write_out:
     .word 0xE121F004
     .word 0xE128F004
     pop {r0-r12, lr}
+    .word 0xE92D4800
+    b 0xC00146B8
+pcm_write_fast:
+    .word 0xE128F002
+    pop {r0-r3}
     .word 0xE92D4800
     b 0xC00146B8
 .pool
