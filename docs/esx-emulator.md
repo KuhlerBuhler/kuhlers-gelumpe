@@ -145,7 +145,8 @@ WRITE und SOLO (Zeile 9, Spalte 0 und Zeile 11, Spalte 3) beim Einschalten wähl
 9, Spalte 2 (PLAY) bestätigt das "Sure?".
 
 `--knob T=GRUPPE,KANAL,WERT` stellt ab `T` Sekunden einen Regler (Gruppe und Kanal 0 bis 3, Wert 0 bis 1023),
-wiederholbar. Welcher Kanal welcher Parameter ist, steht in [Start von Bootloader und
+`--midi T=BYTES` lässt zur Zeit `T` Bytes am MIDI-Eingang ankommen (hexadezimal, etwa `2.5=FA` für Start); beide
+lassen sich wiederholen. Welcher Kanal welcher Parameter ist, steht in [Start von Bootloader und
 OS](messungen/2026-11-29-esx-start.md#bedienfeld-und-midi).
 
 ### Die Karte
@@ -196,7 +197,7 @@ cd tools/esx/patch && python -m unittest test_sh  # der Assembler
 `test_esx_firmware` braucht die eigene Firmware in `ESX_FW_DIR` und wird ohne sie übersprungen, mit
 `ESX_EMU_REQUIRED=1` ist das ein Fehler. Er prüft die ECC gegen Korgs eigene Routine, die Startmodi über gehaltene
 Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild, "All Init" mit dem
-gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den Lauftext, Tasten, LEDs, einen Regler und die
+gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler und die
 MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie müssen genau das Layout
 schreiben, das der Emulator selbst anlegt) und dass ein geteilter Lauf genau so endet wie ein ganzer. Er läuft rund
 drei Minuten.
@@ -223,8 +224,8 @@ fehlender Compiler ein Fehler.
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
 - **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), der Drehgeber (wo er anliegt, ist
   **offen**), die Zeit
-  der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Den MIDI-Eingang gibt es nur als
-  `Machine.chip.receive()`, er ist nicht geprüft. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
+  der MIDI-Übertragung (31250 Baud), Ausschalten, der Schreibschutz der Karte. Am MIDI-Eingang ist nur geprüft, dass
+  Start und Clock den Sequencer starten. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
   der Emulator nennt sie nach Zeile und Spalte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
   das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft. Tasten gibt es nur als Zeitplan (`--keys`, `Machine.keys`), die Karte steckt vom
   Einschalten an. Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist

@@ -163,6 +163,27 @@ class Boot(unittest.TestCase):
         t = again.time()
         machine.run_keys(again, 0.5, [], [(t, (2, 3), 0x3FF), (t + 0.2, (2, 3), 0)])
         self.assertEqual(again.lcd.lines(), ("Resonanc", "000   "))
+        # MIDI in: Start and clock from outside do what PLAY (row 9, column 2) does. On a fresh start from the
+        # same NAND, with the knobs at 0 (else every knob sends a controller 0xFF), PLAY lights these LEDs:
+        playing = {(5, 3), (6, 3), (7, 3)}
+        for start in ("key", "midi"):
+            m2 = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
+            m2.knobs = {(g, c): 0 for g in range(4) for c in range(4)}
+            m2.run(1.0)
+            m2.leds()
+            m2.run(0.1)
+            before = m2.leds()
+            if start == "key":
+                machine.run_keys(m2, 0.4, [(m2.time(), {(9, 2)}), (m2.time() + 0.15, set())])
+            else:
+                m2.chip.receive(bytes([0xFA]))
+                for _ in range(20):
+                    m2.chip.receive(bytes([0xF8]))
+                    m2.run(0.02)
+            m2.leds()
+            m2.run(0.1)
+            self.assertTrue(playing <= m2.leds() - before, start)
+            self.assertEqual(list(m2.chip.rx), [], "the OS took every byte")
 
     def test_the_card_updates_write_os_and_dsp_as_the_emulator_lays_them_out(self):
         """ND VerUp and DSPVerUp with the own files on a card: Korg's update code writes the OS and the DSP program

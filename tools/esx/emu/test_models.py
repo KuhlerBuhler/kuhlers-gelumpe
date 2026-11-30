@@ -215,6 +215,7 @@ class Keys(unittest.TestCase):
         with self.assertRaises(ValueError):
             machine.parse_keys("1=9,6")
         self.assertEqual(machine.parse_knob("2.5=1,3,0x3FF"), (2.5, (1, 3), 1023))
+        self.assertEqual(machine.parse_midi("1=FA F8"), (1.0, b"\xfa\xf8"))
         with self.assertRaises(ValueError):
             machine.parse_knob("0=4,0,0")
 

@@ -370,11 +370,19 @@ def parse_knob(spec):
     return float(when), (group, channel), value
 
 
-def run_keys(m, seconds, schedule, knobs=()):
-    """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)] and the
-    knobs at the times of `knobs` [(T, (group, channel), value)]."""
+def parse_midi(spec):
+    """'T=FA F8' -> (T, b'\\xfa\\xf8'): at T seconds these bytes arrive on MIDI in."""
+    when, _, data = spec.partition("=")
+    return float(when), bytes.fromhex(data)
+
+
+def run_keys(m, seconds, schedule, knobs=(), midi=()):
+    """Runs `seconds` of device time and changes the held keys at the times of `schedule` [(T, keys)], the
+    knobs at the times of `knobs` [(T, (group, channel), value)] and feeds MIDI in at the times of `midi`
+    [(T, bytes)]."""
     end = m.time() + seconds
     events = [(when, 0, keys) for when, keys in schedule] + [(when, 1, (knob, value)) for when, knob, value in knobs]
+    events += [(when, 2, data) for when, data in midi]
     for when, kind, what in sorted(events, key=lambda e: (e[0], e[1])):
         if when > m.time():
             stop = m.run(min(when, end) - m.time())
@@ -382,8 +390,10 @@ def run_keys(m, seconds, schedule, knobs=()):
                 return stop
         if kind == 0:
             m.keys = set(what)
-        else:
+        elif kind == 1:
             m.knobs[what[0]] = what[1]
+        else:
+            m.chip.receive(what)
     return m.run(max(0.0, end - m.time()))
 
 
@@ -399,13 +409,16 @@ def main(argv=None):
                     help="from T seconds on hold these keys (scan row, column 0-5); 'T=' releases them. Repeatable")
     ap.add_argument("--knob", action="append", default=[], metavar="T=GROUP,CHANNEL,VALUE",
                     help="from T seconds on this knob (group 0-3, channel 0-3) stands at VALUE (0-1023). Repeatable")
+    ap.add_argument("--midi", action="append", default=[], metavar="T=HEX",
+                    help="at T seconds these bytes arrive on MIDI in, e.g. 2.5=FA. Repeatable")
     args = ap.parse_args(argv)
     schedule = [parse_keys(s) for s in args.keys]
     knobs = [parse_knob(s) for s in args.knob]
+    midi = [parse_midi(s) for s in args.midi]
     internal = load_image(args.nand) if args.nand and os.path.exists(args.nand) else None
     card = load_image(args.card) if args.card else None
     m = Machine(firmware.Firmware.find(args.fw_dir), internal=internal, card=card)
-    stop = run_keys(m, args.seconds, schedule, knobs)
+    stop = run_keys(m, args.seconds, schedule, knobs, midi)
     if args.nand:
         save_image(args.nand, m.internal.image)
     if args.card:
