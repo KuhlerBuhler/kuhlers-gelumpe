@@ -3115,4 +3115,9 @@ export default {
   "key.major": "{note} major",
   "key.minor": "{note} minor",
   "key.noteCase": "upper",
+  "optimizer.label": "Optimize (+12 semitones, TUNE -12)",
+  "optimizer.help": "Halves the memory it takes. The sample sounds the same, because the device turns the pitch back down.",
+  "optimizer.blue": "The blue Electribe does not have this, the sample stays as it is there.",
+  "optimizer.skipBits": "{name} was not optimized, that only works with 16-bit files. It was added as it is.",
+  "optimizer.skipTune": "{name} already has a pitch of its own (TUNE) and was not optimized. It was added as it is.",
 };
