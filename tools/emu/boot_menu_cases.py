@@ -5,7 +5,8 @@ check.py runs `cases` on every patched copy of the sampler that carries the BLEC
 *.VSB files of KORG/blechtribe/Firmware; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
 loads the file into RAM and starts it from the reset path. A start without MENU, with EXIT held too, with no folder, and every
 file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
-sees no erase and no program command on the way, and a panel turned during the start does not stop it.
+sees no erase and no program command on the way, and a panel turned during the start does not stop it. With e2sSample.all on the
+card the loading bar holds the start image on the display before the menu opens; the menu still draws.
 
     tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
 """
@@ -23,6 +24,7 @@ import firmware
 import lifetime
 import menu_cases
 import parallel
+import sampleset
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 
@@ -97,6 +99,13 @@ def runs(dev, image):
 
 def title_px(dev):
     return sum(dev.px(x, y) for y in range(1, 8) for x in range(4, 94))
+
+
+def shown(dev):
+    """The LCD's top row is the one the menu drew into the firmware's display buffer (and not the start image's); the rows below
+    may be a frame behind (the marked name)."""
+    top = dev.fb()[:128]
+    return any(top) and top == dev.read(0xC031B310, 128)
 
 
 def until_off(dev, limit=8.0):
@@ -255,7 +264,28 @@ def case_start_turning(payload, flash=None):
                   f"jump after {t} s ({len(hits)} reset path entries), the chosen image in RAM {code}, screen {shown}")]
 
 
-GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning)
+def case_with_samples(payload, flash=None):
+    """A card with e2sSample.all: the loading bar expects a load before the menu opens and, while it does, sends no page."""
+    out = []
+    samples = {"KORG/blechtribe/Sample/e2sSample.all": sampleset.build(sampleset.sized(20, 4 * 48000))}
+    dev = boot(payload, {**files_two(payload), **samples})
+    s, px, lcd = state(dev), title_px(dev), shown(dev)
+    out.append(entry("menu_draws_with_samples_on_card", s[0] == MAGIC and s[4] == 0 and px > 20 and lcd,
+                     f"state {s[:5]}, {px} title pixels, LCD shows the menu {lcd}"))
+    up(dev, MENU)
+    dev.press(EXIT)
+    took = until_off(dev)
+    dev.run(4.0)
+    out.append(entry("exit_with_samples_starts_as_usual", state(dev)[0] != MAGIC and dev.screen()["number"] == 1 and not dev.m.asserts,
+                     f"off after {took} s, screen {dev.screen()['number']}"))
+    dev = boot(payload, samples, seconds=0.9)
+    s, lcd = state(dev), shown(dev)
+    out.append(entry("no_folder_message_draws_with_samples", s[0] == MAGIC and s[4] == 3 and lcd, f"state {s[:6]}, LCD shows the message {lcd}"))
+    return out
+
+
+GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
+          case_with_samples)
 
 
 def group_entries(payload, flash, i):
