@@ -171,7 +171,7 @@ export function drawFeature(canvas, src) {
     for (let i = 0; i < 128 * 64; i++) {
       if (rgba[i * 4] + rgba[i * 4 + 1] + rgba[i * 4 + 2] > 3 * 127) bytes[(i >> 10) * 128 + (i & 127)] |= 1 << ((i >> 7) & 7);
     }
-    drawDisplay(canvas, bytes);
+    drawDisplay(canvas, bytes, null, { ground: true });
     // coloured pixels (pad colours) keep their colour, the rest is the one bit of the display
     const out = canvas.getContext("2d");
     const shown = out.getImageData(0, 0, 128, 64);

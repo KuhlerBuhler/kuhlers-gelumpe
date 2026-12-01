@@ -10,6 +10,8 @@ import { t } from "./i18n.mjs";
 export function subnav() {
   let current = null;
   const hosts = new Map();
+  // Pages without an entry of their own that open under another entry's sub-items (Über das Projekt under Start).
+  const owners = new Map();
   // A tablist holds tabs only: the group headings and the options sit beside it in the same flex column and take
   // their place by order, a heading above the entry it names in data-before, the options under their entry.
   const tabs = [...document.querySelectorAll("#cee-areas [role=tab]")];
@@ -28,7 +30,10 @@ export function subnav() {
     return node;
   };
 
-  const show = () => { for (const [tab, node] of hosts) node.hidden = tab !== current; };
+  const show = () => {
+    const open = owners.get(current) ?? current;
+    for (const [tab, node] of hosts) node.hidden = tab !== open;
+  };
 
   return {
     /** Adds a block under the entry of `tab`; its content goes into `body`. */
@@ -46,9 +51,11 @@ export function subnav() {
     },
     /**
      * Sub-pages of the entry of `tab`: one button each under the entry, shown while that page is open. `pick(id)` runs
-     * on a click, `select(id)` marks the page that is open.
+     * on a click, `select(id)` marks the page that is open. Ids in `owns` are pages of their own that keep these
+     * sub-items in view while they are open.
      */
-    pages(tab, { id, label, items, pick }) {
+    pages(tab, { id, label, items, pick, owns = [] }) {
+      for (const page of owns) owners.set(page, tab);
       const list = el("div", { className: "cee-nav-pages", id, role: "group" });
       list.setAttribute("aria-label", label);
       const buttons = items.map(item => {

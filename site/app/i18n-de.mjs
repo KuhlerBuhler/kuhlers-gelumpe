@@ -29,7 +29,6 @@ export default {
   "nav.settings": "Einstellungen",
   "nav.groupDevice": "Gerät",
   "nav.groupBlech": "BLECHTRIBE",
-  "nav.donate": "Unterstütze das Projekt :D",
   "nav.menu": "Menü",
   "nav.options": "Optionen {area}",
 
@@ -1472,7 +1471,6 @@ export default {
   "emu.state.off": "aus",
   "emu.state.lost": "getrennt",
   "emu.display": "Display der emulierten Electribe",
-  "emu.start": "Emulator starten",
   "emu.start.app": "Der Emulator der App startet gerade nicht. Die App versucht es weiter; hilft das nicht, schließ sie und öffne sie neu. Was er meldet, steht in ~/.gelumpe/emu.log.",
   "emu.start.page": "Der Emulator läuft nicht. In der App GELUMPE startet er von selbst; wer die Seite aus dem Quelltext startet, nimmt npm start.",
   "emu.start.mobile": "Die Android-App hat keinen Emulator. Der läuft in der App am Rechner.",
