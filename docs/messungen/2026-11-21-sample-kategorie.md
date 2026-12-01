@@ -40,11 +40,16 @@ Alle Fälle grün auf beiden Builds: `PYTHONPATH=tools/patch tools/emu/.venv/bin
 
 ## Offen
 
-- Am Gerät gab nach einer Kategorie-Änderung ein späteres WRITE auf demselben Sample die Meldung "Card Error". Im Emulator
-  nicht nachgestellt: ein Sample ab Platz 501 schreibt nach der Kategorie-Änderung, mit und ohne Neustart, rot und Hacktribe,
-  mit Swap an und aus, ohne Fehler. **gemessen** ist dagegen: WRITE in SAMPLE EDIT auf einem Werks-Platz aus der Datei
-  (Platz 331, Hacktribe) gibt immer Status 4 und die Fehlermeldung, mit und ohne Kategorie-Änderung, die Karte bleibt
-  unverändert. Der Kartenschreiber nimmt nur Plätze ab 501 (`persist_enter`, `snapshot_prepare` in `tools/patch/`).
+- Am Gerät (VSB ea785ac1, ohne diesen Fix) gab nach Kategorie + WRITE ein späteres WRITE von ONE SHOT auf Platz 501 die
+  Meldung "Card Error" (Code 4), andere Samples schrieben normal. Im Emulator mit derselben Firmware (develop 116cf6cf,
+  rot und Hacktribe) nicht nachgestellt, jedes WRITE gab Status 0 und änderte die Karte. **gemessen** für: Kategorie
+  geschrieben oder nur gedreht und offen, mit und ohne Neustart dazwischen, Swap MODE 0 und 1 (cap 4096), Datei mit Lücken
+  (500, 503, 507, 520 bis 700). Ein Platz, den der DSP nicht hält, lässt sich in SAMPLE EDIT gar nicht wählen.
+  Status 4 kommt in `persist_save` (`tools/patch/native_sample_persistence.py`) nur aus: `persist_enter` (Sperre belegt,
+  falscher Task, Transport), `resident` (Platz nicht im DSP), `catalogue_begin_import` (Swap-Übertragung läuft, `TSTATE`
+  nicht 0, Datei-Besitzer belegt, `MODE` über 2) und `store_snapshot` (Schreiben auf die Karte schlägt fehl). Welcher davon
+  am Gerät griff, ist offen. Werks-Plätze aus der Datei (Platz 331, Hacktribe) geben immer Status 4, das erklärt den
+  Gerätefall auf 501 aber nicht.
 
 - Am Gerät nicht gemessen. Gerätetest: [blech-datei.md](../geraetetests/blech-datei.md) Schritt 24.
 - Kategorie-Sprung am OSC-Rad (SHIFT + OSC) gruppiert nur zusammenhängende Folgen gleicher Kategorie: ein umgestelltes Sample
