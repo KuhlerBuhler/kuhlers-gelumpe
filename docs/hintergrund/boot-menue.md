@@ -2,7 +2,7 @@
 
 Hintergrund zum [Boot-Menü](../glossary.md#boot-menü) der Laufzeit (`tools/patch/script_bootmenu.s`): wer MENU beim Einschalten hält, kann eine Firmware-Datei von der Karte starten, ohne sie aufzuspielen. Der Flash bleibt dabei unberührt, der nächste Start kommt wieder aus dem Flash.
 
-Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **hergeleitet** (aus gelesenem ARM-Code und dem Datenblatt des AM1808), **offen** (am Gerät nicht versucht). Am Gerät ist das Boot-Menü noch nicht getestet.
+Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **hergeleitet** (aus gelesenem ARM-Code und dem Datenblatt des AM1808), **offen** (am Gerät nicht versucht). Am Gerät öffnet sich das Menü (rote Einheit, gelesen über den Zustand); die Anzeige mit `e2sSample.all` auf der Karte ist dort noch nicht getestet.
 
 ## Bedienung
 
@@ -11,6 +11,7 @@ Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **herg
 - **Starten:** MENU fragt `Are You Sure ?`, WRITE lädt die Datei, EXIT geht zurück zur Liste.
 - **Abbrechen:** EXIT in der Liste startet die Firmware aus dem Flash wie immer.
 - Fehlt der Ordner oder liegt keine VSB darin, steht 1,5 s `NO FIRMWARE ON CARD`, dann läuft der Start weiter. Gemessen im Emulator.
+- **Ladebalken:** Liegt `e2sSample.all` auf der Karte, wartet der Ladebalken (Patch `load-bar`) schon vor dem Menü auf das Laden und schickt so lange nichts ans Display, das Startbild bliebe stehen. Solange das Menü offen ist, setzt es diese Erwartung aus und stellt sie beim Schließen wieder her. Gemessen im Emulator (`menu_draws_with_samples_on_card`).
 
 ## Was geprüft wird, bevor etwas überschrieben wird
 
