@@ -27,6 +27,7 @@ NAMES = {
     "ifx_idle_cases": "Ruhender IFX",
     "shortcut_cases": "EXIT-Shortcuts",
     "migrate_cases": "Ordner übernehmen",
+    "boot_menu_cases": "Boot-Menü",
     "loadbar_cases": "Ladebalken",
     "sample_error_cases": "Sample-Fehler",
     "sample_category_cases": "Sample-Kategorie",
