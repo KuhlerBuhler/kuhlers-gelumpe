@@ -16,6 +16,7 @@ script_early_hook:
     .word 0xE10FC000 ; mrs r12, cpsr
     push {r12, lr}
     bl menu_arm_load
+    bl bootmenu_start           ; MENU held at power-on: a firmware from the card, before anything of the start writes
     bl migrate_start
     bl pat_boot_arm
     ldr r12, =MEDIA_LOAD        ; the loading animation from the card (tools/patch/load_bar.py:media_load), after the migration
