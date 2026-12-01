@@ -9,8 +9,8 @@ Markierungen: **gemessen** (Emulator), **offline** (Disassembly gelesen), **herg
 ## Was gebaut ist
 
 SAMPLE EDIT hat eine Seite mehr: CATEGORY als Seite 3 von 11, hinter RENAME. Das Rad stellt die Kategorie des Samples, das
-SAMPLE EDIT gerade bearbeitet, auf eine der 18 Kategorien der Firmware, mit den Texten der Firmware. Gespeichert wird wie
-RENAME erst mit DATA UTILITY > EXPORT ALL SAMPLE. Die Seite ist eine Ebene des BLECH-Menüs (Ebene 9), die sich wie eine
+SAMPLE EDIT gerade bearbeitet, auf eine der 18 Kategorien der Firmware, mit den Texten der Firmware. WRITE auf der Seite
+speichert das Sample wie auf Korgs eigenen Seiten auf der Karte, samt Kategorie; ohne WRITE bleibt sie nur im RAM. Die Seite ist eine Ebene des BLECH-Menüs (Ebene 9), die sich wie eine
 Seite von SAMPLE EDIT zeigt; Korgs Seiten bleiben, wie sie sind. Mit EXIT beim Einschalten hat SAMPLE EDIT Korgs 10 Seiten.
 Die blaue Electribe hat kein SAMPLE EDIT und bekommt nichts.
 
@@ -26,6 +26,8 @@ Die blaue Electribe hat kein SAMPLE EDIT und bekommt nichts.
 | Kategorie steht im Namenseintrag `0xC047B08C + Slot * 32 + 0x10` (0 bis 17), das Byte danach bleibt 0 | offline + gemessen | `case_wheel`: Rad läuft durch die Firmware-Texte, hält bei 0 und 17, Byte `+0x11` bleibt 0 |
 | Die Texte der 18 Kategorien liegen auf rot und Hacktribe an denselben Adressen; 17 heißt rot "[User]", Hacktribe "[Wave]" | offline + gemessen | Texttabelle von `0xC007881C`, `case_wheel` |
 | EXPORT ALL SAMPLE schreibt die Kategorie nach `esli[18:20]` der `e2sSample.all` | gemessen | `case_export`: auf 7 gestellt, 7 geschrieben |
+| WRITE auf CATEGORY gibt Korgs Kommando `0x25` aus wie ONE SHOT; der Kartenschreiber nimmt den Datensatz aus Korgs Export-Beschreibung (`0xC004EBD4`), die die Kategorie aus der Namenstabelle liest: der neue Datensatz in `e2sSample.all` trägt sie, nach dem Neustart ist sie da, ein weiteres WRITE desselben Samples geht durch (Status 0) und behält sie | gemessen | `native_sample_persistence_cases.py` `category_case` (Fall `swap:native_sample_category_write`), rot und Hacktribe |
+| Vorher speicherte WRITE auf CATEGORY nur die BLECH-Einstellungen: kein `0x25`, kein "Working", die Karte blieb bytegleich, nach dem Neustart war die alte Kategorie zurück | gemessen | derselbe Fall gegen den Stand davor: Status leer, Karte unverändert |
 | SAMPLE EDIT lässt nur Plätze mit Sample zu (Test der Firmware `0xC007DEAC`, Schleife bei `0xC007DFA8`); ohne ein einziges Sample geht SAMPLE EDIT nicht auf | offline + gemessen | `case_no_sample`: Bildschirm bleibt 37 |
 | CATEGORY nimmt denselben Test, dazu die Sperre für Oszillator-Plätze (Wave-Nummer bis 49): dort zeigt die Seite "---" und das Rad ändert nichts | gemessen | `case_no_sample` (roher Platz 0 zeigt "---", Wert unverändert) |
 | Ein Werks-Platz mit eigenem Sample von der Karte ist bearbeitbar (rot Platz 101); Hacktribe lehnt Platz 100 ab, dort ist ein Oszillator | gemessen | `case_factory_slot` |
@@ -37,6 +39,12 @@ Die blaue Electribe hat kein SAMPLE EDIT und bekommt nichts.
 Alle Fälle grün auf beiden Builds: `PYTHONPATH=tools/patch tools/emu/.venv/bin/python tools/emu/sample_category_cases.py --vsb <BLECH-VSB>`.
 
 ## Offen
+
+- Am Gerät gab nach einer Kategorie-Änderung ein späteres WRITE auf demselben Sample die Meldung "Card Error". Im Emulator
+  nicht nachgestellt: ein Sample ab Platz 501 schreibt nach der Kategorie-Änderung, mit und ohne Neustart, rot und Hacktribe,
+  mit Swap an und aus, ohne Fehler. **gemessen** ist dagegen: WRITE in SAMPLE EDIT auf einem Werks-Platz aus der Datei
+  (Platz 331, Hacktribe) gibt immer Status 4 und die Fehlermeldung, mit und ohne Kategorie-Änderung, die Karte bleibt
+  unverändert. Der Kartenschreiber nimmt nur Plätze ab 501 (`persist_enter`, `snapshot_prepare` in `tools/patch/`).
 
 - Am Gerät nicht gemessen. Gerätetest: [blech-datei.md](../geraetetests/blech-datei.md) Schritt 24.
 - Kategorie-Sprung am OSC-Rad (SHIFT + OSC) gruppiert nur zusammenhängende Folgen gleicher Kategorie: ein umgestelltes Sample

@@ -1,7 +1,7 @@
 ; CATEGORY: the page of the BLECH menu (level 9, M_LEVEL_SE) that shows itself as page 3 of the firmware's SAMPLE EDIT, behind
-; RENAME. The dial sets the category of the sample SAMPLE EDIT edits in the name table; EXPORT ALL SAMPLE writes it to e2sSample.all
-; as it writes RENAME's name (docs/messungen/2026-11-21-sample-kategorie.md). The Sampler's builds only, the synth has
-; script_sample_edit_none.s.
+; RENAME. The dial sets the category of the sample SAMPLE EDIT edits in the name table; WRITE saves the sample through the
+; firmware's own WRITE (command 0x25), which takes the category from the name table into its record in e2sSample.all, as it takes
+; RENAME's name (docs/messungen/2026-11-21-sample-kategorie.md). The Sampler's builds only, the synth has script_sample_edit_none.s.
 .equ SE_PAGE, 0xC0691278      ; the page SAMPLE EDIT shows (0 SELECT SAMPLE, 1 RENAME, 2 START POINT .. 9; above 9 its windows)
 .equ SE_RESUME, 0xC0691280    ; byte: 1 makes screen 38 open on SE_PAGE, as after RENAME; 0 makes it start over
 .equ SE_NAMES, 0xC047B08C     ; the name table, 32 bytes a slot: +0x10 the category (0 to 17), +0x12 the wave number (u16)
@@ -360,8 +360,8 @@ menu_text_se_mono_put:
     add r0, r5, #M_VALUE
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; CATEGORY: the dial steps the category byte in the name table, 0 to 17, and stops at the ends; the slot keeps it in RAM, EXPORT
-; ALL SAMPLE writes it to e2sSample.all as RENAME's name. Nothing for a slot without a sample or an oscillator.
+; CATEGORY: the dial steps the category byte in the name table, 0 to 17, and stops at the ends; the slot keeps it in RAM until
+; WRITE saves the sample (menu_keys_se). Nothing for a slot without a sample or an oscillator.
 menu_value_se:
     ldr r0, [r6, #M_PAGE]
     cmp r0, #SE_MONO                ; TURN MONO: the dial changes nothing
@@ -384,6 +384,8 @@ menu_value_se:
     strb r1, [r0, #0x10]
     mov r1, #0
     strb r1, [r0, #0x11]
+    ldr r0, =MENU_STATE             ; "saved" goes with the change, as on ONE SHOT
+    str r1, [r0, #M_STATUS]
     b menu_value_done
 ; ONE SHOT, the dial: up ON, LOOP START POINT to END POINT; down OFF, LOOP START POINT to START POINT. Through the firmware's own
 ; LOOP START POINT (0xC007F630 with the model and a value object of frames): its undo, the parts that play the sample, the screen.
@@ -477,9 +479,10 @@ menu_value_se_reverse:
     str r3, [r2, #M_STATUS]
     bl se_reverse
     b menu_value_done
-; level 9, a key (r6, menu_slot_keys): WRITE on ONE SHOT and DECLICK does what WRITE does on SAMPLE EDIT's own pages (0xC006F094 on screens
-; 37 to 39): it posts the firmware's command 0x25, which keeps the points; EXIT without it gives the old ones back. Not while the
-; firmware's byte 0xC0345EC4 says it is busy, as there. WRITE on CATEGORY saves the settings as before.
+; level 9, a key (r6, menu_slot_keys): WRITE on CATEGORY, ONE SHOT and DECLICK does what WRITE does on SAMPLE EDIT's own pages
+; (0xC006F094 on screens 37 to 39): it posts the firmware's command 0x25, which keeps the points and saves the sample with its name
+; and category to the card; EXIT without it gives the old points back. Not while the firmware's byte 0xC0345EC4 says it is busy, as
+; there.
 menu_keys_se:
     ldr r0, =MENU_STATE
     ldr r0, [r0, #M_PAGE]
@@ -487,8 +490,6 @@ menu_keys_se:
     beq menu_keys_se_mono
     cmp r6, #0x0E
     bne menu_keys_done
-    cmp r0, #0
-    beq menu_keys_save
     bl se_slot
     cmp r0, #0
     beq menu_keys_done
