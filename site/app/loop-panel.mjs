@@ -20,6 +20,22 @@ const MS = RATE / 1000;
 /** "a-Moll" in German, "A minor" in English: the table says how the note of a minor key is written. */
 const keyName = ({ key, mode }) => t(mode === "minor" ? "key.minor" : "key.major", { note: mode === "minor" && t("key.noteCase") === "lower" ? key.toLowerCase() : key });
 
+/** The "optimize" switch of the import and of the loop cutter: off by default, not offered for the blue, which takes no TUNE. */
+export function optimizeSwitch(id) {
+  const input = el("input", { type: "checkbox", role: "switch", id });
+  const hint = el("span", { className: "ui-switch-hint", textContent: t("optimizer.help") });
+  const node = el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track" }), el("span", { className: "ui-switch-text" }, [t("optimizer.label"), hint])]);
+  return {
+    node,
+    input,
+    blue(on) {
+      input.disabled = on;
+      if (on) input.checked = false;
+      hint.textContent = t(on ? "optimizer.blue" : "optimizer.help");
+    },
+  };
+}
+
 const clock = seconds => `${Math.floor(seconds / 60)}:${(seconds % 60).toFixed(1).padStart(4, "0")}`;
 
 /** The file as 48 kHz mono samples: the browser decodes it, an offline context resamples and mixes the channels down. */
@@ -37,7 +53,7 @@ async function decode(file) {
 }
 
 /**
- * @param {{ onApply: (wav: Uint8Array, name: string) => void }} options
+ * @param {{ onApply: (wav: Uint8Array, name: string, optimize: boolean) => void }} options
  * @returns {{ node: HTMLElement, open: (file: File) => Promise<void>, close: () => void }}
  */
 export function loopPanel({ onApply }) {
@@ -85,6 +101,7 @@ export function loopPanel({ onApply }) {
   ]);
   const metro = switchOf("cee-loop-metro", "loop.metronome", true, () => {});
   const norm = switchOf("cee-loop-norm", "loop.normalize", true, () => restart());
+  const optimize = optimizeSwitch("cee-loop-optimize");
   const apply = el("button", { type: "button", className: "btn primary", id: "cee-loop-apply", textContent: t("loop.apply"), onclick: () => finish() });
   const closeBtn = el("button", { type: "button", className: "btn", textContent: t("common.close"), onclick: () => close() });
   const body = el("div", { className: "stack", hidden: true }, [
@@ -93,6 +110,7 @@ export function loopPanel({ onApply }) {
     el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("loop.cands") }), candBox]),
     el("div", { className: "ui-field" }, [el("span", { className: "ui-field-label", textContent: t("loop.shift") }), el("div", { className: "toolbar" }, [...shifts, shiftOut])]),
     el("div", { className: "toolbar" }, [playBtn, metro, norm]),
+    optimize.node,
     el("p", { className: "ui-field-help", textContent: t("loop.help") }),
     el("div", { className: "actions" }, [apply]),
   ]);
@@ -107,6 +125,8 @@ export function loopPanel({ onApply }) {
 
   /** The loop as it is now: the picked stretch moved by the offset. */
   const where = () => ({ start: base.start + offset, end: base.end + offset });
+  /** Where the loop is cut: the moved stretch snapped to zero crossings again, so a manual offset does not click either. */
+  const cut = () => { const span = where(); return { start: snapZero(mono, span.start, RATE), end: snapZero(mono, span.end, RATE) }; };
 
   function candidates({ regrid = false } = {}) {
     if (regrid) {
@@ -260,7 +280,7 @@ export function loopPanel({ onApply }) {
     stop();
     const ctx = audioContext();
     ctx.resume?.();
-    const span = where();
+    const span = cut();
     const samples = renderLoop(mono, RATE, span.start, span.end, { normalize: norm.querySelector("input").checked });
     const buffer = ctx.createBuffer(1, samples.length, RATE);
     buffer.copyToChannel(samples, 0);
@@ -311,11 +331,11 @@ export function loopPanel({ onApply }) {
 
   function finish() {
     if (!base) return;
-    const span = where();
+    const span = cut();
     const samples = renderLoop(mono, RATE, span.start, span.end, { normalize: norm.querySelector("input").checked });
     const suffix = `_${Math.round(bpm())}`;
     const stem = fileName.replace(/\.[^.]*$/, "").slice(0, Math.max(1, NAME_ROOM - suffix.length));
-    onApply(toWav16(samples, RATE), `${stem}${suffix}`);
+    onApply(toWav16(samples, RATE), `${stem}${suffix}`, optimize.input.checked);
   }
 
   function close() {
@@ -376,5 +396,5 @@ export function loopPanel({ onApply }) {
   }
 
   globalThis.addEventListener?.("resize", () => { if (base) layout(where()); });
-  return { node, open, close };
+  return { node, open, close, blue: optimize.blue };
 }

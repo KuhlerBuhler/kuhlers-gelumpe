@@ -29,7 +29,6 @@ export default {
   "nav.settings": "Einstellungen",
   "nav.groupDevice": "Gerät",
   "nav.groupBlech": "BLECHTRIBE",
-  "nav.donate": "Unterstütze das Projekt :D",
   "nav.menu": "Menü",
   "nav.options": "Optionen {area}",
 
@@ -1472,7 +1471,6 @@ export default {
   "emu.state.off": "aus",
   "emu.state.lost": "getrennt",
   "emu.display": "Display der emulierten Electribe",
-  "emu.start": "Emulator starten",
   "emu.start.app": "Der Emulator der App startet gerade nicht. Die App versucht es weiter; hilft das nicht, schließ sie und öffne sie neu. Was er meldet, steht in ~/.gelumpe/emu.log.",
   "emu.start.page": "Der Emulator läuft nicht. In der App GELUMPE startet er von selbst; wer die Seite aus dem Quelltext startet, nimmt npm start.",
   "emu.start.mobile": "Die Android-App hat keinen Emulator. Der läuft in der App am Rechner.",
@@ -3171,4 +3169,9 @@ export default {
   "key.major": "{note}-Dur",
   "key.minor": "{note}-Moll",
   "key.noteCase": "lower",
+  "optimizer.label": "Optimieren (+12 Halbtöne, TUNE -12)",
+  "optimizer.help": "Halbiert den Speicherplatz. Das Sample klingt gleich, weil die Tonhöhe am Gerät zurückgedreht wird.",
+  "optimizer.blue": "Auf der blauen Electribe gibt es das nicht, dort bleibt das Sample, wie es ist.",
+  "optimizer.skipBits": "{name} wurde nicht optimiert, das geht nur mit 16-Bit-Dateien. Es ist unverändert dabei.",
+  "optimizer.skipTune": "{name} hat schon eine eigene Tonhöhe (TUNE) und wurde nicht optimiert. Es ist unverändert dabei.",
 };

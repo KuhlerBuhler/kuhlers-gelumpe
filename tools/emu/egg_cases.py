@@ -291,10 +291,7 @@ def library_cases(payload, flash=None):
 
     mc.for_build(box.payload)
     mc.keep_awake(box.dev)
-    found, opened = menu.import_to_preview(box)                         # BLECH saves another slot: WAV import, WRITE
-    menu.write(box, 2.0)
-    box.until(lambda: box.u32(c.spec.IMPORT_LOCK) == 0 and box.u32(c.spec.FILE_OWNER) == 0, 20.0)
-    box.tap("exit", 1.0)
+    found, opened = menu.import_to_card(box)                            # BLECH saves another slot: WAV import
     box.to_main()
     data = menu.library(box, path)
     add("saving_another_slot_leaves_it_out",
