@@ -64,14 +64,22 @@ export function pixelsOf(picture, { cover = false, threshold = 128, dither = fal
   return toMono(grayOf(g.getImageData(0, 0, SPLASH_W, SPLASH_H).data), { threshold, dither, invert });
 }
 
-/** Draws 0/1 pixels in the colours of the emulator's display. */
-export function paint(canvas, pixels) {
+/**
+ * Draws 0/1 pixels in the colours of the emulator's display. `dark` (the gallery) draws every picture on black ground:
+ * the value most pixels have is the ground, the others are drawn light.
+ */
+export function paint(canvas, pixels, { dark = false } = {}) {
   const style = getComputedStyle(canvas);
   const c = canvas.getContext("2d");
-  c.fillStyle = style.getPropertyValue("--cee-splash-paper").trim() || "white";
+  const paper = style.getPropertyValue("--cee-splash-paper").trim() || "white";
+  const ink = style.getPropertyValue("--cee-splash-ink").trim() || "black";
+  let set = 0;
+  if (dark) for (const p of pixels) if (p) set++;
+  const ground = dark ? (set * 2 > pixels.length ? 1 : 0) : 0;
+  c.fillStyle = dark ? ink : paper;
   c.fillRect(0, 0, SPLASH_W, SPLASH_H);
-  c.fillStyle = style.getPropertyValue("--cee-splash-ink").trim() || "black";
-  for (let i = 0; i < pixels.length; i++) if (pixels[i]) c.fillRect(i % SPLASH_W, Math.floor(i / SPLASH_W), 1, 1);
+  c.fillStyle = dark ? paper : ink;
+  for (let i = 0; i < pixels.length; i++) if ((pixels[i] ? 1 : 0) !== ground) c.fillRect(i % SPLASH_W, Math.floor(i / SPLASH_W), 1, 1);
 }
 
 const loadImage = src => new Promise((resolve, reject) => {
@@ -179,7 +187,7 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
     const c = el("canvas", { className: "cee-splash-thumb", width: SPLASH_W, height: SPLASH_H });
     c.setAttribute("role", "img");
     c.setAttribute("aria-label", t("splash.thumb", { title: item.title }));
-    c.draw = () => ready(item).then(p => paint(c, p)).catch(() => {});
+    c.draw = () => ready(item).then(p => paint(c, p, { dark: true })).catch(() => {});
     return c;
   }
   const tagOf = (item, own) => (item.note ? t(item.note) : own ? t("splash.ownTag") : null);

@@ -41,8 +41,8 @@ const PAGES = [
   ["scripts docs", page => page.click("#cee-scripts-page-docs")],
   ["changelog", page => page.click("#cee-tab-changelog")],
   ["settings", page => page.click("#cee-settings-button")],
-  ["support", page => page.click("#cee-donate")],
-  ["about", page => page.click("#cee-about-link")],
+  ["support", page => page.click("#cee-start-page-support")],
+  ["about", page => page.click("#cee-start-page-about")],
 ];
 
 let h;
