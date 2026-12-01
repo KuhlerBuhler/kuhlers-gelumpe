@@ -60,6 +60,14 @@ Das Maskottchen von BLECHTRIBE. Als App in der Firmware ist es die letzte Seite 
 
 Siehe: [patcher.md](patcher.md) (Patches `power-off`, `load-bar`), [rettung.md](rettung.md)
 
+<a id="boot-menü"></a>
+
+## Boot-Menü
+
+MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/Firmware`, WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot, ab 1.5.
+
+Siehe: [hintergrund/boot-menue.md](hintergrund/boot-menue.md), `tools/patch/script_bootmenu.s`
+
 <a id="bootloader"></a>
 
 ## Bootloader
