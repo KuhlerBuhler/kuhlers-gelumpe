@@ -94,10 +94,10 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
   assert.match(await page.locator("#cee-emu-offer").textContent(), /SYSTEM\.VSB/);
   assert.equal(await page.locator("#cee-emu-status").textContent().then(t => /npm run emu/.test(t)), false, "nobody is asked to run a command");
   assert.equal(await page.locator("#cee-emu-start").count(), 0, "no start button: the power key looks for the emulator");
-  for (const tab of ["patcher", "start"]) {
-    await page.click(`#cee-tab-${tab}`);
-    assert.equal(await page.locator(".cee-nav-sub:visible").count(), 0, `${tab} shows no options`);
-  }
+  await page.click("#cee-tab-patcher");
+  assert.equal(await page.locator(".cee-nav-sub:visible").count(), 0, "patcher shows no options");
+  await page.click("#cee-tab-start");
+  assert.deepEqual(await page.locator("#cee-start-pages button").allTextContents(), ["Über das Projekt", "Unterstützen"], "Start shows about and support as sub-items");
   await page.click("#cee-tab-scripts");
   assert.deepEqual(await page.locator("#cee-sub-scripts button").allTextContents(), ["Katalog", "Meine Plugins", "Editor", "Dokumentation"], "Plugins shows its pages as sub-items");
   assert.equal(await page.getAttribute("#cee-sub-scripts", "aria-label"), "Optionen Plugins");
@@ -108,7 +108,7 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
 test("the sidebar stays put while the page scrolls", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto(`${h.url}#emu`);
+  await page.goto(`${h.url}#plugins`);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   assert.ok(await page.evaluate(() => window.scrollY) > 0, "the page scrolls");
   assert.equal(Math.abs(Math.round((await page.locator("#cee-sidebar").boundingBox()).y)), 0);

@@ -122,15 +122,16 @@ const DIM = 0.6;
  * drawn; a clear pixel stays transparent and the canvas's background, the off colour, shows through it, as the light
  * shows through a clear cell of the glass.
  */
-export function drawDisplay(canvas, bytes, light = null) {
+export function drawDisplay(canvas, bytes, light = null, { ground = false } = {}) {
   const ctx = canvas.getContext("2d");
   const style = getComputedStyle(canvas);
   const img = ctx.createImageData(128, 64);
   const [on, off, back, dark] = glass(style, light);
   const bit = (x, y) => (bytes[(y >> 3) * 128 + x] >> (y & 7)) & 1;
-  // On dark ground (catalog, Features) every picture gets the black ground: when most pixels are set, they are the ground.
+  // `ground` (catalog, Features): on dark ground every picture gets the black ground, when most pixels are set they are
+  // the ground. Not for previews that show the picture as it is (the invert switch must still turn it).
   let set = 0;
-  if (dark) for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) set += bit(x, y);
+  if (dark && ground) for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) set += bit(x, y);
   const flip = set * 2 > 128 * 64 ? 1 : 0;
   for (let y = 0; y < 64; y++) {
     for (let x = 0; x < 128; x++) {

@@ -894,7 +894,7 @@ export function rescueSuite(index, parts) {
     const page = await open();
     await go(page, "emu");
     // the toast the page shows when the power key finds no emulator service
-    await page.evaluate(text => import(new URL("app/toast.mjs", document.baseURI).href).then(m => m.toast(text, "error")), t("emu.start.page"));
+    await page.evaluate(text => import(new URL("app/toast.mjs", document.baseURI).href).then(m => m.toast(text, "error", { help: "h:emulator:fix" })), t("emu.start.page"));
     const toast = page.locator(".cee-toast.err").filter({ hasText: "Der Emulator läuft nicht" });
     await toast.waitFor();
     await toast.locator(".cee-toast-help").click();

@@ -41,7 +41,7 @@ const PAGES = [
   ["scripts docs", page => page.click("#cee-scripts-page-docs")],
   ["changelog", page => page.click("#cee-tab-changelog")],
   ["settings", page => page.click("#cee-settings-button")],
-  ["support", page => page.click("#cee-start-page-support")],
+  ["support", async page => { await page.click("#cee-tab-start"); await page.click("#cee-start-page-support"); }],
   ["about", page => page.click("#cee-start-page-about")],
 ];
 
