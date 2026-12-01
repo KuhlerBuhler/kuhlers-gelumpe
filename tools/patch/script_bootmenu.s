@@ -25,6 +25,12 @@
 .equ BM_TOP, 24                 ; the first name shown
 .equ BM_DOWN, 28                ; two words: the buttons pressed in the menu and not yet up (MENU of the power-on is up before MENU
                                 ; can choose)
+.equ BM_LB, 36                  ; the loading bar's S_EXPECT as the menu found it, put back when the menu goes
+; LB_STATE: tools/patch/load_bar.py:STATE (S_EXPECT is its first word). A card with e2sSample.all makes the loading bar expect a
+; load before this hook runs; while it does, its page hook sends nothing and the display keeps the start image.
+.equ LB_STATE, 0xC0181F00
+; BM_MEDIA: tools/patch/load_bar.py:MEDIA_CODE (script_start_sampler.s:MEDIA_LOAD, which only the sampler builds assemble)
+.equ BM_MEDIA, 0xC01AD000
 .equ BM_MAGIC, 0x544F4F42       ; "BOOT": RAM is FF at power-on
 .equ BM_HIGH, 0xC3BF0000
 .equ BM_FIL, 0                  ; BM_HIGH + : the file object
@@ -74,6 +80,14 @@ bootmenu_start:
     str r0, [r4, #BM_PHASE]
     ldr r5, =BM_HIGH
     bl bm_list
+    ldr r12, =BM_MEDIA          ; FF when the patch load-bar is not in the set
+    ldr r0, [r12]
+    cmn r0, #1
+    ldrne r12, =LB_STATE
+    ldrne r0, [r12]
+    strne r0, [r4, #BM_LB]
+    movne r0, #0
+    strne r0, [r12]
     ldr r0, =BM_MAGIC
     str r0, [r4, #BM_ACTIVE]
     ldr r0, [r4, #BM_COUNT]
@@ -130,6 +144,12 @@ bm_leave_wait:
 bm_off:
     mov r0, #0
     str r0, [r4, #BM_ACTIVE]
+    ldr r12, =BM_MEDIA
+    ldr r0, [r12]
+    cmn r0, #1
+    ldrne r12, =LB_STATE
+    ldrne r0, [r4, #BM_LB]
+    strne r0, [r12]
 bm_out:
     pop {r4-r11, pc}
 
