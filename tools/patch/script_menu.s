@@ -2756,6 +2756,7 @@ menu_brw_class:
     strb r1, [r0, #M_SPLASH_CACHE]
     mov r0, r4
     bl menu_show
+    bl se_pads                  ; level 9: the pads lit as on SAMPLE EDIT's own pages (script_sample_edit.s)
     mov r0, r4
     add sp, sp, #8
     pop {r4, r5, r6, r7, r8, pc}
@@ -2806,6 +2807,8 @@ menu_show:
 ; or the page shows no setting. Builds the record of the settings as they are (menu_settings_crc leaves it in MENU_FILE_A) and
 ; compares the bits of orig_masks for that kind: byte 5, byte 7, byte 6, the flags word and the look word of the record.
 menu_orig_flag:
+    cmp r0, #67                 ; SAMPLE EDIT's pages of level 9: against the firmware's snapshot of the sample (script_sample_edit.s)
+    beq se_orig
     push {r4, r5, lr}
     mov r4, r0
     sub r0, r4, #64

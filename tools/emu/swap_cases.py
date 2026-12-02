@@ -1065,7 +1065,8 @@ def case_native_persist_edits(payload, flash):
     return [p.edit_case(payload, write=False, flash=flash),
             p.edit_case(payload, write=True, flash=flash),
             p.edit_case(payload, write=True, fail=True, flash=flash),
-            p.edit_case(payload, write=True, relocated=True, flash=flash)]
+            p.edit_case(payload, write=True, relocated=True, flash=flash),
+            p.category_case(payload, flash=flash)]
 
 
 def case_native_persist_delete(payload, flash):

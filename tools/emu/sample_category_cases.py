@@ -14,8 +14,9 @@ pages. A stereo sample also gets TURN MONO behind PLAY LEVEL (14 of 15): after "
 memory to (L + R) / 2 with the points on the same frame (case_turn_mono, with the DSP model). REVERSE sits behind ONE SHOT: it
 turns the PCM round in the DSP, the points stay (case_reverse, with the DSP model). DECLICK sits behind REVERSE: a
 note of a sample with it starts, loops and ends on the nearest common zero crossing within 128 frames, else on the quietest
-frame, while the stored points stay (case_declick, with the DSP model, against a reference in Python). The synth has no SAMPLE
-EDIT and no hooks for it.
+frame, while the stored points stay (case_declick, with the DSP model, against a reference in Python). The added pages light
+every pad as Korg's pages do, show ORIG against the firmware's snapshot of the sample, and "saved" after WRITE goes 2 s after
+"Working..." (case_look). The synth has no SAMPLE EDIT and no hooks for it.
 
     tools/emu/.venv/bin/python tools/emu/sample_category_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN] [--only case_page,...]
 """
@@ -658,6 +659,52 @@ def case_reverse(payload, flash):
     return out
 
 
+def case_look(payload, flash):
+    """The added pages look like Korg's own: every pad lit in screen 38's pad mode (13) and back to the mode before after EXIT;
+    the ORIG badge while the page shows what the sample holds as stored, gone after a change, back when the dial turns back;
+    WRITE shows "saved", 2 s after the firmware's "Working..." window the page shows its value again, with ORIG."""
+    e = Edit(payload, flash, data=looped(hc.bank([USER]), USER))
+    dev = e.dev
+    lit = lambda: sum(1 for n in range(16) if dev.m.leds.get(0x2C + 2 * n, 0) or dev.m.leds.get(0x2D + 2 * n, 0))
+    mode = lambda: dev.u32(dev.call(0xC0044C00) + 0x308)
+    korg = (e.shown()[:2], lit(), mode())
+    pages = []
+    e.key("edit_next")
+    shown = e.key("edit_next")
+    pages.append((shown[2][0], lit(), mode(), mc.orig_shown(dev), e.turn(1), mc.orig_shown(dev), e.turn(-1), mc.orig_shown(dev)))
+    e.key("edit_prev")
+    e.key("edit_prev")
+    for _ in range(4):
+        shown = e.key("edit_prev")
+        if shown[0] != MENU:
+            continue
+        name = shown[2][0]
+        step = -1 if shown[2][1] == "ON" else 1
+        pages.append((name, lit(), mode(), mc.orig_shown(dev), e.turn(step), mc.orig_shown(dev), e.turn(-step), mc.orig_shown(dev)))
+    names = [p[0] for p in pages]
+    ok_pages = (names == ["CATEGORY", "DECLICK", "REVERSE", "ONE SHOT"] and korg[1:] == (16, 13)
+                and all(p[1:3] == (16, 13) and p[3] and p[7] for p in pages)
+                and all(not p[5] for p in pages if p[0] != "REVERSE") and pages[2][5])
+    out = e.key("exit")
+    after = (lit(), mode())
+    f = Edit(payload, flash)
+    f.key("edit_next")
+    f.key("edit_next")
+    f.turn(1)
+    write = f.key("write")
+    look = []
+    for _ in range(12):
+        f.dev.run(0.5)
+        look.append((mc.texts_of(f.dev)[1], f.dev.u32(f.dev.u32(MANAGER) + 0x24) != 0, mc.orig_shown(f.dev)))
+    window_gone = next((i for i, x in enumerate(look) if not x[1]), None)
+    saved_gone = next((i for i, x in enumerate(look) if x[0] != "saved"), None)
+    ok_saved = (write[2] == ("CATEGORY", "saved") and window_gone is not None and saved_gone is not None
+                and 3 <= saved_gone - window_gone <= 5 and look[-1][0] == text_at(payload, CATEGORY_TEXTS[3]) and look[-1][2])
+    return [entry("pads_lit_and_orig", ok_pages and out[0] == ENTRY and after != (16, 13) and not e.asserts(),
+                  dict(korg=korg, pages=pages, exit=out, after=after)),
+            entry("saved_goes_after_2_s", ok_saved and not f.asserts(), dict(write=write, look=look))]
+
+
 def case_factory_slot(payload, flash):
     """A card sample on a factory slot (the Sampler: 101) has the page; on Hacktribe that slot is an oscillator the loader refuses."""
     e = Edit(payload, flash, slots=(FACTORY, USER))
@@ -704,7 +751,7 @@ def case_without(payload, flash):
 
 
 GROUPS = (case_page, case_wheel, case_export, case_sliced, case_one_shot, case_factory_slot, case_no_sample, case_without, case_turn_mono,
-          case_declick, case_reverse)
+          case_declick, case_reverse, case_look)
 
 
 def group_entries(payload, flash, i):

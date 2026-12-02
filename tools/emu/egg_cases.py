@@ -103,6 +103,7 @@ CURSOR = 0xC00F9C80             # the DSP allocation pointer
 DSP_TOP = 0x01C65EC0            # the free memory is this minus the cursor (0xC004E218)
 ROW_OF = 0xC004E2F0             # (wave number minus 50) -> the physical index
 VOICE_SLOT = 0xC0099788         # the voice's slot lookup: the slot's entry or 0
+SAMPLE_TEST = 0xC007DEAC        # the firmware's test whether a slot holds a sample (model, slot): SELECT SAMPLE steps by it
 TRANSPORT = 0xC06BC318          # not 0 while the sequencer plays or records
 
 
@@ -284,6 +285,23 @@ def library_cases(payload, flash=None):
         loaded[:3] == ("BLECH", egg_sample.CATEGORY, 1) and box.resident(500)
         and box.dsp_bytes(loaded[3], len(want)) == want and not box.m.asserts,
         f"499 {loaded}, 500 loaded {box.resident(500)}")
+
+    dev = box.dev                                                       # SAMPLE EDIT never shows the egg's sample on 500
+    box.to_main()
+    dev.call(c.SWITCH_SCREEN, 37, 0)
+    box.run(0.4)
+    model = dev.call(0xC0035AD8)
+    tests = (dev.call(SAMPLE_TEST, model, egg_sample.SLOT), dev.call(SAMPLE_TEST, model, 500))
+    dev.call(0xC007EC74, model, 500 - dev.u32(model + 0x3FC), 1)
+    box.tap("menu", 0.5)
+    seen = []
+    for step in (-1, -1, 1, 1):
+        dev.turn(step)
+        box.run(0.3)
+        seen.append(dev.u32(model + 0x3FC))
+    add("sample_edit_skips_it", tests == (0, 1) and seen == [500] * 4 and not box.m.asserts,
+        f"the firmware's sample test of 499 and 500 {tests}, SELECT SAMPLE's dial from 500 {seen}")
+    box.tap("exit", 0.5)
 
     mc.for_build(box.payload)
     mc.keep_awake(box.dev)
