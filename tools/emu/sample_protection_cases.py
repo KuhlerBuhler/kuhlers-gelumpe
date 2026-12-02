@@ -386,7 +386,7 @@ def cases(payload):
                     metadata_restore_is_model=True))
 
     samples = {500: ('first', 100), 501: ('other', 200)}
-    box = c.Box(payload, None, samples, [500], cap=0x6000,
+    box = c.Box(payload, None, samples, [500, 501], cap=0x6000,
                 extra={'/grow.wav': c.plain_wav(12000).hex()})
     unbind(box)
     before_mode = box.state('MODE')
