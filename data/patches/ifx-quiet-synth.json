@@ -1,0 +1,57 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "ifx-quiet-synth",
+ "name": "DSP-Ruhe für stumme, stille Parts und IFX aus",
+ "builds": [
+  "synth"
+ ],
+ "changes": [
+  {
+   "file": 1145806,
+   "bytes": "00e3a94d",
+   "expect": "572b629c4b583afa0ef8789c0096762e5039ea98fb9cb7cfc3e84d1be98d4f1c",
+   "note": "DSP 0xffa01b32: observe the mixed part signal before its level"
+  },
+  {
+   "file": 1183612,
+   "bytes": "660109e1004049e1f10149a3010c041848ac2601500049b1260128e1a800100008e1004048e1f10140e41800000c061808e1a22148e1f101500000e8040008e1188448e101005000",
+   "expect": "782bffea761c9614b934db0e693a46352edbb7e636eea02550fce5c162772a16",
+   "note": "DSP silence monitor and background loader dispatcher"
+  },
+  {
+   "file": 1145646,
+   "bytes": "00e3e343",
+   "expect": "ce3d05a50e07139e69326c93272dcbd9c02fb912921afad95ec8e81a4d8e3f6e",
+   "note": "DSP 0xffa01a92: skip both Insert field calls while IFX ON is 0"
+  },
+  {
+   "file": 1178448,
+   "bytes": "660110e43100000c0a1808e1004048e1f10180a1c1a10856000c0b1808e1004048e1f10140e41800080c0310409150002601413050901000",
+   "expect": "73fef0f1b6aa42c7832b9f93d020bda309d320185dd2dd06d72bbe63f58e8827",
+   "note": "DSP IFX off gate dispatcher"
+  },
+  {
+   "file": 1016296,
+   "bytes": "cfe24899",
+   "expect": "dbf145c0b5f5c2c439c1ff41a6424e32ee5ce4815dd0ec9ef9a1523fd8ec4136",
+   "note": "DSP 0x18414: clear an Insert field in the background task before IFX ON runs it again"
+  },
+  {
+   "file": 1023144,
+   "bytes": "01019dadd89e010028b1ef0100000000",
+   "expect": "0b9abc17a1374644783f8493cc0bef402aec5db42f15775909d5fd69bca65dcd",
+   "note": "DSP boot: zero the upper SDRAM through 0x1f15000 before loading its original code"
+  }
+ ],
+ "startPhase": [],
+ "ram": [],
+ "dspRam": [
+  {
+   "at": "0x01f12000",
+   "length": 12288,
+   "what": "IFX quiet code and state",
+   "source": "tools/patch/ifx_quiet_dsp.py:CODE"
+  }
+ ]
+}

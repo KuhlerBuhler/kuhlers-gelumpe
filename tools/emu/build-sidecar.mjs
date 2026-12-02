@@ -79,6 +79,7 @@ run(...command(python, [
   "--add-data", `${path("../../data/script/font.mjs")}${sep}data/script`,
   // The runtime's assembler sources: a case that builds its own runtime (script_hooks.build) reads them next to the modules.
   ...readdirSync(path("../patch")).filter(f => /\.s$/.test(f)).flatMap(f => ["--add-data", `${path(`../patch/${f}`)}${sep}tools/patch`]),
+  "--add-data", `${path("../patch/ifx_quiet_dsp-code.json")}${sep}tools/patch`,
   path("server.py"),
 ]));
 

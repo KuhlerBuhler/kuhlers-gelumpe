@@ -11,6 +11,7 @@ from .script_vm import build as build_vm
 from . import spectrum
 from . import lang_texts
 from . import synthaddr
+from . import ifx_quiet_dsp
 
 BLECHY_BLOCK = 0xC0184000
 BLECHY_BLOCK_END = 0xC0186800
@@ -154,7 +155,8 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          # card init (script_menu.s): the call in Korg's ACMD41 loop that checks the card is still in, bl 0xC001CAE8
          (0xC001AEB4,0xEB00070B,'acmd41_round_hook'),
          # DECLICK (script_sample_edit.s): the voice start's sub r0, r0, #1 behind its read of the play table row; the synth has none
-         (0xC0099BC8,0xE2400001,'dc_note_hook'))
+         (0xC0099BC8,0xE2400001,'dc_note_hook'),
+         (0xC0098604,0xE92D4070,'ifx_quiet_note_hook'))
 FILTER_TOGGLE_HACKTRIBE = 0xC01501F0
 # The parameter window per build: the three calls above and the functions they call, and the observers of the window that a
 # message {code, value} opens with (docs/messungen/2026-11-07-key-pads-eingebaut.md). Red has the Sampler's addresses.
@@ -327,6 +329,23 @@ class RuntimeProfile:
                 for hook in hooks if int(hook['site'],16) in places]
 
 
+def ifx_quiet_actions(build):
+    state = LANG_TEXTS_END if build == 'synth' else DECLICK_END
+    payload = ifx_quiet_dsp.payload(build)
+    marker, word = ifx_quiet_dsp.arm_marker(build)
+    if len(payload) % 4 or state + 160 + len(payload) > MORE_END:
+        raise ValueError('the IFX payload exceeds the runtime reserve')
+    return dict(IFX_QUIET=state, IQ_PAYLOAD=state+160, IQ_PAYLOAD_BYTES=len(payload),
+                IQ_DSP_CODE=ifx_quiet_dsp.CODE, IQ_DSP_STATE=ifx_quiet_dsp.STATE,
+                IQ_MARK=marker, IQ_MARK_WORD=word, IQ_SYNTH=int(build == 'synth'),
+                IQ_PARTNO=0x30 if build == 'synth' else 0x31,
+                IQ_DSP_READ=0xC000FAB4 if build == 'synth' else 0xC00141F8,
+                IQ_PART_OFF=0xC0081680 if build == 'synth' else 0xC0093A20,
+                IQ_NOTE_BACK=0xC0085B84 if build == 'synth' else 0xC0098608,
+                IQ_OWNS=0 if build == 'synth' else 0xC009B138,
+                IQ_PAIRED=0 if build == 'synth' else 0xC009B124)
+
+
 def runtime_profile(build):
     if build not in ('hacktribe', 'stock', 'synth'):
         raise ValueError(f'unknown runtime build: {build}')
@@ -354,7 +373,7 @@ def runtime_profile(build):
                                               # SAMPLE EDIT's pages (screen 38) and their counter "n/10"; CATEGORY is one more (script_menu.s)
                                               SE_SCREEN=38, SE_PAGES=10,
                                               # DEV MODE: the word BLECH's SysEx code reads (tools/patch/blech_sysex.py DEV_FLAG); 0 where the build has no page
-                                              DEV_FLAG=0xC01910FC, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
+                                              DEV_FLAG=0xC01910FC, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
         if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook'):
@@ -371,6 +390,8 @@ def runtime_profile(build):
             address, expected = synthaddr.tr(address), 0xEBFED795   # bl 0xC002A1AC, the synth's screen manager getter
         elif name == 'script_midi_in_hook':
             address, expected = synthaddr.tr(address), 0xEB00383F   # bl 0xC0036540, the synth's handler of a channel message
+        elif name == 'ifx_quiet_note_hook':
+            address = 0xC0085B80
         elif name in KEY_PADS_SYNTH_WORDS:
             address, expected = KEY_PADS_SYNTH[name.replace('kp_', 'KP_').replace('_hook', '_AT').upper()], KEY_PADS_SYNTH_WORDS[name]
         else:
@@ -396,7 +417,7 @@ def runtime_profile(build):
         MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
         HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)
-        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
+        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), **ifx_quiet_actions(build), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
 
 
 def blechy_block():
@@ -521,6 +542,7 @@ class BuiltHooks:
             dict(site='0xC006E68C',kind='literal',chain='menu-ring',position='replace',swallow=False)]
         menu_hooks+=[dict(site='0xC0038D34',kind='instruction',chain='start',position='before',swallow=False)]
         menu_hooks+=[dict(site='0xC00289D8',kind='instruction',chain='start',position='before',swallow=False)]
+        menu_hooks+=[dict(site='0xC0098604',kind='instruction',chain='part-note',position='before',swallow=False)]
         return dict(format='gelumpe-patch',version=1,id='script-runtime',
             name='Plugin-Laufzeit mit Eingangsfilter und Rahmenhaken',builds=[self.profile.build],changes=changes,
             startPhase=[dict(file=start-RAM_BASE+0x100,length=end-start,why=why) for start,end,why in spans],
@@ -566,7 +588,8 @@ class BuiltHooks:
             area(LANG_TEXTS,LANG_TEXTS_END-LANG_TEXTS,'the text table of the BLECH menu: the English one of the runtime or the German one of lang-de','tools/patch/lang_texts.py:lang_arm'),
             *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
               if self.profile.build != 'synth' else []),
-            area(reserve:=(LANG_TEXTS_END if self.profile.build == 'synth' else DECLICK_END),MORE_END-reserve,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:LANG_TEXTS_END'),
+            area(self.symbols['IFX_QUIET'],self.symbols['IQ_BYTES'],'IFX sleep: note timestamps, pattern, sleep mask and host read buffer','tools/patch/script_ifx_quiet.s:IQ_BYTES'),
+            area(reserve:=self.symbols['IQ_PAYLOAD']+self.symbols['IQ_PAYLOAD_BYTES'],MORE_END-reserve,'the second code area of the runtime, kept free as a reserve','tools/patch/script_hooks.py:MORE_END'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
             area(LIST_WORK,LIST_WORK_END-LIST_WORK,'work area of the list of MANAGE PLUGINS: folder object, file info, long name, path, the place of each listed file in the folder, the flag of more files than the list holds','tools/patch/script_menu.s:LIST_WORK'),
             area(KNOB_HOLD,KNOB_HOLD_END-KNOB_HOLD,'korg.knobHold: a bit per knob that reaches the firmware, folded from the plugins\' holds; the other two words are unused since API 19','tools/patch/script_hw.s:KH_FREE'),
@@ -671,7 +694,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s',
              'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
-    files.append('fx_card.s')
+    files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s']
     else:
@@ -715,7 +738,8 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     symbols={**vm.symbols,**hooks.symbols}
     layout=dict(code=MORE3_START,codeEnd=origin+len(first),runtime=RUNTIME,
         runtimeEnd=runtime_end,runtimeSize=vm.symbols['SCRIPT_RUNTIME_SIZE'],pool=POOL,poolEnd=pool_end,card=CARD,input=INPUT)
-    built=BuiltHooks(vm,vm.sections+hooks.sections+[(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)
+    payload = ifx_quiet_dsp.payload(build)
+    built=BuiltHooks(vm,vm.sections+hooks.sections+[(symbols['IQ_PAYLOAD'],payload),(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)
     built.source=source
     built.lang_labels=lang_labels
     return built
