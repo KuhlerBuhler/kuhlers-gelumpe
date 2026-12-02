@@ -511,6 +511,7 @@ class BuiltHooks:
             ('card_widget','card_frame','Der Bildschirmwechsel setzt mit scharfem Menü schon beim ersten Wechsel zum Hauptbildschirm den Platz des Kartensymbols (BATTERY %): er sucht Korgs Widget, setzt x und dessen Neuzeichnen-Byte und leert die alten Spalten; ohne scharfes Menü kehrt er sofort zurück.'),
             ('battery_model','battery_put','Der Platz des Kartensymbols fragt beim ersten Wechsel zum Hauptbildschirm, ob die Akku-Zahl gezeigt wird: liest nur Menü-Schalter, Stromquelle, BATTERY TYPE und Korgs Schwellentabelle, prüft jeden Zeiger und schreibt nichts.'),
             ('batt_put_pool','card_widget','Literale der Akku-Abfrage, die der Bildschirmwechsel beim Start liest.'),
+            ('se_has_sample','se_has_end','Der Test "liegt ein Sample im Platz" (0xC007DEAC) läuft schon beim Laden der Samples: für 499 prüft er, ob dort das Sample des Eies liegt, sonst führt er den verdrängten Befehl aus.'),
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
         ]:

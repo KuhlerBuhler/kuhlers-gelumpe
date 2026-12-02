@@ -170,6 +170,8 @@ se_egg:
 se_egg_no:
     mov r0, #0
     pop {r4, pc}
+.pool                               ; the literals of se_has_sample and se_egg: SELECT SAMPLE's test runs in the start phase
+se_has_end:
 ; -> r0 = the row of the firmware's metadata of SAMPLE EDIT's sample when it is a loaded stereo sample, else 0; r1 = its physical index.
 ; Clobbers r2, r3, r12.
 se_stereo:
