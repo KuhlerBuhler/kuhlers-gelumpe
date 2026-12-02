@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 sys.path.insert(0, str(Path(__file__).parent))
 
@@ -32,6 +33,7 @@ from machine import DSP_DATA, Machine, load_flash, STOCK_BOOT_LIMIT_S  # noqa: E
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import SWITCH_SCREEN, TICK as SCREEN_TICK, Dev  # noqa: E402
 import parallel  # noqa: E402
+from data_utility import goto_du_function, native_state  # noqa: E402
 # The case modules that import this one are imported inside the functions that use them: at the top they would be an import cycle.
 
 IMAGE, HEADER = 0xC0000000, 0x100
@@ -244,14 +246,11 @@ class Box:
         return hashlib.sha1("\n".join(self.text()[8:12]).encode()).hexdigest()[:12]
 
     def data_utility(self, name):
-        self.dev.call(SWITCH_SCREEN, 14, 0)
-        self.run(0.4)
-        self.tap("menu")
-        for _ in range(14):
-            if self.title() == PAGES[name]:
-                return True
-            self.tap("right", 0.25)
-        return False
+        """Open a native DATA UTILITY function and verify the title it draws."""
+        title = goto_du_function(self.dev, native_state(self.dev, name))
+        if title != name.upper():
+            raise AssertionError(f"expected {name.upper()}, got {title!r}")
+        return True
 
     def to_main(self):
         for _ in range(8):

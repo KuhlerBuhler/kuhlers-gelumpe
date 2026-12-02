@@ -183,11 +183,7 @@ class Edit:
         """EXIT, then EXPORT ALL SAMPLE in DATA UTILITY: e2sSample.all as it is on the card after it."""
         dev = self.dev
         dev.press("exit", 0.5)
-        dev.call(SWITCH_SCREEN, 14, 0)
-        dev.run(0.4)
-        mc.press(dev, "menu")
-        for _ in range(10):
-            mc.press(dev, "edit_next")
+        mc.goto_du_function(dev, 10)                            # DATA UTILITY > EXPORT ALL SAMPLE
         mc.press(dev, "menu", wait=1.0)
         mc.press(dev, "menu", wait=1.0)
         dev.run(30)
