@@ -123,11 +123,12 @@ se_slot:
 ; 0xC007DEAC, the firmware's test whether a slot holds a sample (model, slot), `mov r1, r1, lsl #16`: SELECT SAMPLE steps by it, the
 ; dial and EDIT keys on SAMPLE EDIT, its pages and WRITE check it. Sample 500 (index 499) holding the egg's sample counts as empty,
 ; so SAMPLE EDIT never shows or edits it (the egg comes from the firmware at every start, never from the card). Clobbers r3, r12.
-se_has_sample:
+se_has_sample:                     ; every slot test of the firmware passes here, also while the samples load: no literal, no load
     mov r12, r1, lsl #16
-    ldr r3, =0x01F30000             ; 499 << 16
-    cmp r12, r3
-    bne se_has_go
+    sub r12, r12, #0x01F00000
+    cmp r12, #0x00030000            ; 499 << 16
+    movne r1, r1, lsl #16
+    bne 0xC007DEB0
     push {r0, r1, r4, lr}
     bl se_egg
     mov r3, r0
@@ -137,7 +138,7 @@ se_has_sample:
     bxne lr
 se_has_go:
     mov r1, r1, lsl #16
-    ldr pc, =0xC007DEB0
+    b 0xC007DEB0
 ; -> r0 1 when index 499 holds the egg's sample: the egg's code is in (magic), it loaded a sample this start, 499 holds a loaded
 ; sample and that sample lies where the egg put it (the test of egg_sample.py:egg_export). A sample imported to 500 is not the egg.
 ; Clobbers r1 to r3, r12.
