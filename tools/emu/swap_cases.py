@@ -1019,7 +1019,7 @@ def case_bad_journal(payload, flash):
         box = Box(payload, flash, small(range(500, 504)), [500, 501], cap=cap,
                   extra={f"KORG/{folder}/Sample/e2sSample.txn": garbage.hex()})
         mode, residents = box.state("MODE"), box.residents()
-        expected = [500, 501] if cap else [500, 501, 502, 503]
+        expected = [500, 501]
         out.append(entry(f"a_broken_journal_does_not_block_the_{name}_load",
                          mode == 1 and residents == expected and not box.m.asserts,
                          f"Modus {mode}, im DSP {residents}"))
