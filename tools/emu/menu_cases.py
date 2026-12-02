@@ -608,6 +608,7 @@ def blechy_ring_cases(dev):
     uc, arm = dev.m.uc, dev.m.A
     redraw, ticks, sets = ui_redraw(dev), [], []
     code = (script_hooks.MORE3_START, script_hooks.MORE3_END)
+    code2 = (script_hooks.MORE4_START, script_hooks.MORE4_END)
     hooks = [uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: ticks.append(u.reg_read(arm.UC_ARM_REG_R0)), begin=dev.a(TICK), end=dev.a(TICK)),
              uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, lambda u, acc, a, size, value, d: sets.append((u.reg_read(arm.UC_ARM_REG_PC), value & 0xFF)), begin=redraw, end=redraw)]
     uc.ctl_flush_tb()
@@ -619,7 +620,7 @@ def blechy_ring_cases(dev):
     add("blechy_exit_goes_to_main", main == (1, 0) and not dev.m.asserts, f"{main}")
     # The byte the runtime sets to have the main screen drawn whole is the one the tick reads: the tick's argument plus 0x4C. The
     # runtime takes it from the screen manager's pointer, never a fixed address (the manager moves with the flash content).
-    ours = [value for pc, value in sets if code[0] <= pc < code[1]]
+    ours = [value for pc, value in sets if code[0] <= pc < code[1] or code2[0] <= pc < code2[1]]
     add("blechy_exit_redraws_through_the_screen_manager", ticks and all(r0 + 0x4C == redraw for r0 in ticks) and 1 in ours,
         f"redraw byte {redraw:#x}, tick arguments {sorted({hex(r0) for r0 in ticks})}, runtime writes {ours}")
     bad = []

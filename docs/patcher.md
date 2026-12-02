@@ -258,6 +258,20 @@ Die Datei bleibt immer `0x200100` Byte groß: im Flash liegt die Firmware in `0x
 
 Code aus dem Flash oder von der SD muss die Firmware laden und anspringen. Für den Rettungsweg bringt ein Ort außerhalb des Abbilds deshalb nichts. Am Gerät ist nur der Code von MFX 2 an einer berechneten Adresse geprüft; der Rest der `FF`-Blöcke ist am Gerät ungeprüft (offen).
 
+### Codeflächen der Plugin-Laufzeit
+
+Der Code der Laufzeit liegt in zwei Abschnitten, die `tools/patch/script_hooks.py` aus einer Quelle zusammenbaut (`.org`, Aufrufe zwischen den Abschnitten sind gewöhnliche Sprünge). Stand 2026-12-02, gemessen am gebauten Satz (Hacktribe, Korgs rotes und blaues Original 2.02):
+
+| Fläche | Adressen | Inhalt | frei (Hacktribe, rot) | frei (blau) |
+|---|---|---|---:|---:|
+| MORE3, Abschnitt 1 | `0xC0150300` bis `LANG` (`0xC016C000`) | VM, Hooks, Karte, Menü, Anzeige, Speicher, Hardware, Sample-Bearbeitung und alles, was nicht in Abschnitt 2 steht | 18.940 Byte | 25.780 Byte |
+| MORE4, Abschnitt 2 | `0xC0149400` bis `0xC014EE00` | die selten laufenden Dateien: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_timer`, `script_led`, `script_motion`, `script_midi`, `script_audio`, `script_data` und der Spektrum-Code (`code2_files` in `build()`) | 6.312 Byte | 10.948 Byte |
+| Sprachfenster `LANG` | `0xC016C000` bis `0xC0170000` | `lang-de`, unverändert 16 KiB | | |
+
+Neuer Code kommt in die Quelle, die ihn braucht; die Dateiliste `files` in `build()` füllt Abschnitt 1, `code2_files` Abschnitt 2. Läuft einer über, bricht der Bau mit "the code area runs over" beziehungsweise "the second code area runs over" ab. `0xC0148880` bis `0xC014EE00` ist in allen drei Originalen `FF` (Läufe in `data/patch-ram.mjs`); der Code von update-guard beginnt bei `0xC014EE00`. Auf rot belegen `grooves-scales` und `egg-sample` den Lauf bis `0xC0149398`, deshalb beginnt Abschnitt 2 erst bei `0xC0149400`; wächst eines von beiden, schlägt `test/patch-ram.test.mjs` an. Dieselbe Gegend führt am Gerät schon Code aus (`ht-osc`, `beat-eighth`, `last-pattern` ab `0xC014F000`). Nicht angefasst: `CODE_START` (`0xC01A6000`, gehört der Ladeanimation) und die 19 KiB `0xC019A400` bis `0xC019F000` (Sample-Swap und SysEx).
+
+RAM-Zustand hinter DECLICK (nur Zustand, kein Code), je ein Platz pro Funktion, damit sich keine zwei dieselbe Adresse nehmen: `DUG_STATE` (64 Byte, Gruppen von DATA UTILITY) und `PREVIEW` (256 Byte, Vorhören in IMPORT SAMPLE), danach der Rest bis `0xC018FF00` als Reserve (`ram_areas()`). Eine Funktion ersetzt den Platz in `ram_areas()` durch ihren eigenen `area()`-Eintrag mit gleicher Adresse und gleichem Ende oder kürzer; größer wird sie nur, indem sie die Reserve dahinter schiebt, nie über den Nachbarplatz.
+
 ## RAM der Patches
 
 Der Patcher prüft Änderungen an der Datei: zwei Patches, die dieselben Bytes schreiben, werden abgelehnt. Was ein Patch zur Laufzeit zusätzlich im RAM belegt (Zustandswörter, Puffer, Dateipuffer, Pool, Menüzustand), steht nicht in der Datei. Deshalb nennt jeder Patch diesen RAM neben `changes` (alle Patches des Satzes tun es, ein Test hält das; die Felder sind in `src/patch.mjs` beschrieben):

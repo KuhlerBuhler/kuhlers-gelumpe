@@ -235,6 +235,20 @@ controller. FatFs has no lock, so everything the runtime writes follows these ru
 
 Writing through FatFs is **not yet tested on the device**.
 
+### Code areas of the plugin runtime
+
+The runtime's code sits in two sections that `tools/patch/script_hooks.py` builds from one source (`.org`; calls between the sections are ordinary branches). State of 2026-12-02, measured on the built set (Hacktribe, Korg's red and blue original 2.02):
+
+| Area | Addresses | Content | free (Hacktribe, red) | free (blue) |
+|---|---|---|---:|---:|
+| MORE3, section 1 | `0xC0150300` to `LANG` (`0xC016C000`) | VM, hooks, card, menu, display, store, hardware, sample edit and everything not in section 2 | 18,940 bytes | 25,780 bytes |
+| MORE4, section 2 | `0xC0149400` to `0xC014EE00` | the rarely run files: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_timer`, `script_led`, `script_motion`, `script_midi`, `script_audio`, `script_data` and the spectrum code (`code2_files` in `build()`) | 6,312 bytes | 10,948 bytes |
+| Language window `LANG` | `0xC016C000` to `0xC0170000` | `lang-de`, unchanged 16 KiB | | |
+
+New code goes into the source that needs it; the file list `files` in `build()` fills section 1, `code2_files` section 2. When one runs over, the build stops with "the code area runs over" or "the second code area runs over". `0xC0148880` to `0xC014EE00` is `FF` in all three originals (runs in `data/patch-ram.mjs`); the update guard's code starts at `0xC014EE00`. On red `grooves-scales` and `egg-sample` fill the run up to `0xC0149398`, so section 2 starts at `0xC0149400`; if either grows, `test/patch-ram.test.mjs` fails. The same neighbourhood already runs code on the device (`ht-osc`, `beat-eighth`, `last-pattern` from `0xC014F000`). Not touched: `CODE_START` (`0xC01A6000`, owned by the loading animation) and the 19 KiB `0xC019A400` to `0xC019F000` (sample swap and SysEx).
+
+RAM state behind DECLICK (state only, no code), one slot per feature so no two take the same address: `DUG_STATE` (64 bytes, DATA UTILITY groups) and `PREVIEW` (256 bytes, IMPORT SAMPLE preview), then the rest up to `0xC018FF00` as a reserve (`ram_areas()`). A feature replaces its slot in `ram_areas()` with its own `area()` entry at the same address and the same end or shorter; it only grows by moving the reserve behind it, never over the neighbouring slot.
+
 ### RAM of the patches
 
 The patcher checks changes to the file: two patches that write the same bytes are refused. What a patch keeps in RAM

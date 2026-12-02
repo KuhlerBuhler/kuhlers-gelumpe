@@ -20,6 +20,11 @@ export const FREE_RUNS = [
     evidence: "tools/patch/script_hooks.py, MORE3_START (gemessen 2026-10-28 in allen drei Builds)",
   },
   {
+    start: 0xc0148880, end: 0xc014ee00,
+    what: "FF im Abbild hinter den Grooves und Skalen von Hacktribe bis zum Code von update-guard (0xC014EE00), die zweite Code-Fläche der Plugin-Laufzeit",
+    evidence: "tools/patch/script_hooks.py, MORE4_START (gemessen 2026-12-02 in allen drei Builds, siehe docs/patcher.md Speicherorte)",
+  },
+  {
     start: 0xc014f000, end: 0xc014fc00,
     what: "FF im Abbild vor dem Code von beat-eighth (0xC014FC00), die Fläche von ht-osc: Code und Tabelle",
     evidence: "docs/messungen/2026-11-08-ht-osc-freie-plaetze.md (gemessen 2026-11-08 in allen drei Builds)",
