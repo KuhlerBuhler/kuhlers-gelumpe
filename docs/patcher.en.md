@@ -190,7 +190,8 @@ probe, even if nobody touched the bootloader.
 1. **No patches in the start phase.** Patches set themselves up on first use (first MENU, first key
    combination), not at start. The exceptions are data whose format the card knows and checks (the start
    image) and the few spans a patch lists under `startPhase` with a reason; the check allows exactly those
-   and reports them. The theme uses this for the bitmaps of the fonts.
+   and reports them. The theme uses this for the bitmaps of the fonts, and the boot menu for its check of
+   the held MENU key behind the rescue paths.
 2. **Locked areas** that the patcher never changes: the boot program, the firmware's start phase, the panel
    exchange, the key query at start, the update routine, and the DSP program. They were measured as every
    code block that runs on one of the 17 start paths before screen 1, plus every byte read there (about
@@ -199,7 +200,9 @@ probe, even if nobody touched the bootloader.
    original code for good, it hooks in: at the start of a function, at a call site, or by swapping a
    function pointer in a table.
 4. **Patches call existing firmware functions** and never write to hardware registers themselves. LEDs go
-   through the firmware's LED manager.
+   through the firmware's LED manager. The one exception is the boot menu's stub, which silences interrupts,
+   timers, UARTs, SPI, SD, GPIO, USB and EDMA itself before it copies a firmware from the card into RAM:
+   after it no line of the old firmware runs ([boot menu](hintergrund/boot-menue.md), German).
 5. **Patches do not write to the flash**, except through the firmware's normal storage paths.
 6. **DSP patches** are a class of their own without a safety net: the DSP program is loaded at start, the
    emergency switch cannot reach it and the emulator plays no sound. Two exist, `tube-curve` and `stage2-memory`.

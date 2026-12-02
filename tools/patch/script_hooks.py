@@ -23,6 +23,8 @@ CARD = 0xC01F7000
 CODE_END = 0xC01AE000
 MORE_START = 0xC018D000          # the second code area, now a reserve; free (FF) in all three images, behind the idle insert effect
 MORE_END = 0xC018FF00
+BOOTMENU_AT = 0xE00              # the boot menu's state behind the folder copy's in MG_WORK (script_bootmenu.s:BM_AT)
+BOOTMENU_HIGH, BOOTMENU_HIGH_END = 0xC3BF0000, 0xC3E20000   # script_bootmenu.s:BM_HIGH to BM_STACK, in the sample swap's upper RAM
 AUDIO_SERVICE = MORE_START       # korg.audio capture service (script_audio_service.s:AU_REQUEST): the heap context, the source asked for,
 AUDIO_SERVICE_END = AUDIO_SERVICE + 16   # the tick of the last call, the last status; FF at power-on is no context and off. MORE2 is full
 MENU_ITEMS = AUDIO_SERVICE_END     # the pages of korg.menu.add (script_menu.s:MENU_ITEMS_MAX entries of 40 bytes), FF at power-on
@@ -510,6 +512,7 @@ class BuiltHooks:
             ('shortcut_pool','shortcut_end','Literale der EXIT-Shortcuts, von KEY PADS und FILTER TOGGLE.'),
             ('pat_boot_arm','pat_boot_end','Die Pattern-Sicherung in KORG/blechtribe/Patterns: der Haken vor dem Sample-Lader merkt sich nur den Start, der Kartenhaken prüft Panel, EXIT und Kartenstatus, liest die Datei und schreibt nur Patterns, die sich vom RAM unterscheiden, über das Pattern-Schreiben der Firmware; ohne Datei bleibt es bei einem f_open.'),
             ('egg_sample_load','egg_sample_boot_end','Der Kartenhaken ruft egg_sample_boot direkt nach e2sSample.all: es prüft Panel, EXIT und das Global-Byte des Eis; erst wenn das Ei freigeschaltet ist, springt egg_sample_load in den Lader des Patches egg-sample, der BLECH bei jedem Start auf Sample 500 legt.'),
+            ('bootmenu_start','bootmenu_end','Das Boot-Menü: vor dem Sample-Lader prüft es Panel und die Tasten beim Einschalten; nur mit MENU allein liest es den Ordner KORG/blechtribe/Firmware und wartet auf Tasten (Eingangsfilter und Rahmenhaken lesen seinen Schalter). Ohne MENU kehrt es sofort zurück, schreibt nie den Flash.'),
             ('migrate_start','migrate_end','Die Übernahme des alten Kartenordners: vor dem Sample-Lader prüft sie Panel und EXIT und die Ordner der Karte; nur wenn blechtribe keine e2sSample.all hat, aber ein hacktribe- oder electribe-sampler-Ordner, fragt sie auf dem Display (Eingangsfilter und Rahmenhaken lesen ihren Schalter) und kopiert auf MENU; nach dem Lader fragt sie so nach der Pattern-Sicherung (auf der blauen: blechtribe keine .e2allpat, aber KORG/electribe). Fehlende Unterordner von KORG/blechtribe legt sie auf der blauen hier an, auf der roten im ersten Rahmen auf dem Hauptbildschirm.'),
             ('script_popup_input','script_popup_frame','Der Popup-Haken im Eingangsfilter: jede Panel-Meldung geht an ihm vorbei; er liest nur das Tastenereignis und kehrt ohne gehaltenes EXIT oder ohne offenes Popup sofort zurück.'),
             ('remap_input','events_post','Die Tastenumleitung (korg.input.remap) im Eingangsfilter: jede Panel-Meldung geht an ihr vorbei; sie liest ihren Zustand im Arbeitsbereich der Karte und die Liste der Plugins und ändert höchstens den Tastencode einer Tastenmeldung, wenn ein laufendes Plugin eine Umleitung gesetzt hat.'),
@@ -551,7 +554,10 @@ class BuiltHooks:
                 share(self.symbols['TM_SETTING'],4,'tap-motion',
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
-                'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING')],
+                'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
+                *([share(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'sample-swap',
+                'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH')]
+                  if self.profile.build != 'synth' else [])],
             hooks=self.profile.hooks([dict(site='0xC002837C',kind='instruction',chain=['key-dispatch','pattern-set'],
                 position='before',swallow=True),dict(site='0xC00836FC',kind='instruction',
                 chain='frame',position='after',swallow=False),dict(site='0xC0038D68',kind='instruction',
@@ -601,7 +607,8 @@ class BuiltHooks:
             area(PRESS_KEY,PRESS_KEY_END-PRESS_KEY,'korg.pressKey: a bit per key whose release goes to the firmware in the next frame','tools/patch/script_hw.s:PK_UP'),
             area(SIM_INPUT,SIM_INPUT_END-SIM_INPUT,'korg.keyDown, korg.padDown and korg.touch: a bit per key, the touchpad and a bit per pad a plugin holds down, the plugin that holds them and the checksum of its block','tools/patch/script_hw.s:SI_UP'),
             area(EGG_WORK,EGG_WORK_END-EGG_WORK,'the egg on the page VERSION: its state bytes, the milliseconds it started at, the blink step last sent, the menu screen object','tools/patch/script_egg.s:M_EGG')]+(
-            [area(self.profile.actions['MG_WORK'],0xF00,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE')]
+            [area(self.profile.actions['MG_WORK'],BOOTMENU_AT,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE'),
+             area(self.profile.actions['MG_WORK']+BOOTMENU_AT,0xF00-BOOTMENU_AT,'state of the boot menu (MENU held at power-on): active word, key, choice, count, phase, message, the buttons down','tools/patch/script_bootmenu.s:BM_AT')]
             if self.profile.actions.get('MG_WORK') else [])
 
     def menu_copy_changes(self):
@@ -695,7 +702,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
     files.append('fx_card.s')
     if build != 'synth':
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s']

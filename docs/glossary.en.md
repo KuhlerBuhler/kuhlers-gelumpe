@@ -48,6 +48,12 @@ The BLECHTRIBE mascot. As an app built into the firmware it is the last page of 
 
 See: [patcher.md](patcher.md) (patches `power-off`, `load-bar`), [rettung.md](rettung.md)
 
+## Boot menu
+
+Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/Firmware`, WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red, from 1.5.
+
+See: [hintergrund/boot-menue.md](hintergrund/boot-menue.md) (German), `tools/patch/script_bootmenu.s`
+
 ## Bootloader
 
 The boot program in flash `[0, 0x20000)`. It loads the firmware. The patcher and the editor never touch it.
