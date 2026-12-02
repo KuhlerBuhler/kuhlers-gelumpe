@@ -86,9 +86,9 @@ PREVIEW = DUG_STATE_END
 PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
-MORE4_START = 0xC0149400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
-MORE4_END = 0xC014EE00           # sit here; 0xC0148880 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
-                                 # end, and on red grooves-scales and egg-sample fill the run only up to 0xC0149398, hence the start
+MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
+MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
+                                 # end; Hacktribe's groove table (file 0x143C00, 96 slots of 0x140) is user data up to 0xC014B300, its empty slots are FF too
 LANG = 0xC016C000                # the top 16 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
 LANG_END = MORE3_END             # so the runtime's code stops below it
 RUNTIME = 0xC01AE000
@@ -701,9 +701,10 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s']
     else:
         files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s']
+    files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
-    code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_timer.s','script_led.s','script_motion.s','script_midi.s','script_audio.s','script_data.s']
+    code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n'+spectrum.source()
