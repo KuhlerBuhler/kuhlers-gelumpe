@@ -141,7 +141,7 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None, slot=5
 
 
 def delete_case(payload, *, fail=False, shared=False, flash=None):
-    box = c.Box(payload, flash, SAMPLES, [500], record_dsp=True)
+    box = c.Box(payload, flash, SAMPLES, [500, 501], record_dsp=True)
     ready = menu.ready(box)
     box.m.dsp_mem.update(box.dsp)
     before = library(box)
@@ -185,7 +185,7 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
             volume.close()
     library_alias = library_alias or indirect_alias or small_alias
     samples = {501: ("unloaded alias", 1000), 502: ("running", 1000)} if library_alias else SAMPLES
-    live = [502] if library_alias else [500]
+    live = [502, 501] if small_alias else [502] if library_alias else [500]
     target = 503 if library_alias else 500 if missing else 502
     box = c.Box(payload, flash, samples, live, cap=4096 if offloaded or library_alias and not small_alias else None,
                 before_boot=remove_library if missing else None, record_dsp=True)
