@@ -52,7 +52,8 @@ MFX_DEVICE = 446        # the master stage's unit byte in a record (src/layout.m
 # Hacktribe's own master effects: its slot (on a factory slot of Korg's 2.02) and the unit it plays; the remakes from the
 # catalog (data/fx/catalog.mjs, `hacktribe`) go on 33 to 36 of Korg's 2.02, the catalog behind them from 37.
 HT_MFX = (("Big Hall", 10, 54), ("Plate Reverb", 11, 56), ("Tap Delay Sync", 21, 60), ("Tube Drive", 32, 47))
-CATALOG = Path(__file__).resolve().parents[2] / "data" / "patches" / "fx-catalog.json"
+ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
+CATALOG = ROOT / "data" / "patches" / "fx-catalog.json"
 
 
 def has_patch(payload):

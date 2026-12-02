@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
+import { spawnSync } from "node:child_process";
+import { emuPython } from "./support/emu.mjs";
 import { fileURLToPath } from "node:url";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
@@ -65,4 +67,62 @@ test("build-sidecar bundles the assembler sources the runtime build reads next t
   for (const [file, read_] of [["script_vm.py", /Path\(__file__\)\.with_suffix\('\.s'\)\.read_text\(\)/], ["script_hooks.py", /Path\(__file__\)\.with_name\(name\)\.read_text\(\)/]]) {
     assert.match(read(`tools/patch/${file}`), read_, `${file} reads its .s next to itself; the bundle puts it in tools/patch`);
   }
+});
+
+// Frozen, a module's __file__ sits in PyInstaller's temporary folder (on Windows %LOCALAPPDATA%\Temp\_MEIxxxx\mod.py), so
+// Path(__file__).resolve().parents[2] is %LOCALAPPDATA% and a data file read from there is missing (issue #782: the
+// preset cases looked for AppData\Local\data\patches\fx-catalog.json). The bundle's data files sit under sys._MEIPASS.
+const FOLDERS = ["tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device"];
+// Reached through an import, never called by the service: remote_press.panel_names serves the device command line only.
+const DEVICE_ONLY = new Set(['tools/device/remote_press.py: text = (Path(__file__).resolve().parents[2] / "data" / "panel.mjs").read_text()']);
+
+/** Every module file the app's emulator service can load: check.py and server.py, the case modules check.py runs by name, and what they import. */
+function serviceModules() {
+  const find = name => FOLDERS.map(f => `${f}/${name}.py`).find(rel => existsSync(`${root}${rel}`));
+  const check = read(`${emu}/check.py`);
+  const todo = ["check", "server", ...[...check.matchAll(/"(\w+_cases)"/g)].map(m => m[1])].map(find).filter(Boolean);
+  const seen = new Set();
+  while (todo.length) {
+    const rel = todo.pop();
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    for (const m of read(rel).matchAll(/^\s*(?:from\s+(\w+)\S*\s+import|import\s+([\w, ]+?)(?:\s+as\s+\w+)?\s*(?:#.*)?$)/gm)) {
+      for (const name of (m[1] ?? m[2]).split(",").map(n => n.trim().split(/\s+/)[0])) {
+        const file = find(name);
+        if (file && !seen.has(file)) todo.push(file);
+      }
+    }
+  }
+  return [...seen].sort();
+}
+
+/** Lines of a module that build a data/ or assets/ path from its own place instead of from sys._MEIPASS. */
+function dataFromFile(source) {
+  const names = [...source.matchAll(/^(\w+)\s*=\s*(.*Path\(__file__\).*)$/gm)].filter(m => !m[2].includes("_MEIPASS")).map(m => m[1]);
+  const base = [String.raw`Path\(__file__\)(?:\.resolve\(\))?\.parents\[\d\]`, ...names.map(n => String.raw`\b${n}\b`)].join("|");
+  const joined = new RegExp(String.raw`(?:${base})\s*\/\s*["'](?:data|assets)\b`);
+  return source.split("\n").filter(l => joined.test(l) && !l.includes("_MEIPASS")).map(l => l.trim());
+}
+
+test("the modules of the app's emulator read data and assets from the bundle when frozen", () => {
+  const modules = serviceModules();
+  assert.ok(modules.includes(`${emu}/preset_cases.py`) && modules.includes("tools/patch/synthaddr.py"), "the module walk reaches the case modules and their imports");
+  const wrong = modules.flatMap(rel => dataFromFile(read(rel)).map(l => `${rel}: ${l}`)).filter(l => !DEVICE_ONLY.has(l));
+  assert.deepEqual(wrong, [], "use Path(getattr(sys, \"_MEIPASS\", \"\") or Path(__file__).resolve().parents[2]) as the root of these paths");
+});
+
+test("the frozen-path check catches a data path built from __file__", () => {
+  assert.deepEqual(dataFromFile('CATALOG = Path(__file__).resolve().parents[2] / "data" / "patches" / "fx-catalog.json"'),
+    ['CATALOG = Path(__file__).resolve().parents[2] / "data" / "patches" / "fx-catalog.json"']);
+  assert.deepEqual(dataFromFile('ROOT = Path(__file__).resolve().parents[2]\nX = ROOT / "assets/blechy"'), ['X = ROOT / "assets/blechy"']);
+  assert.deepEqual(dataFromFile('ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])\nX = ROOT / "data" / "a.json"'), []);
+  assert.deepEqual(dataFromFile('ROOT = Path(__file__).resolve().parents[2]\nsys.path.insert(0, str(ROOT / "tools" / "patch"))'), []);
+});
+
+test("the cases read their data from a bundle laid out as PyInstaller's onefile build lays it out", () => {
+  const result = spawnSync(emuPython(), ["-m", "unittest", "discover", "-s", "tools/emu", "-p", "test_frozen_bundle.py"], {
+    cwd: root, encoding: "utf8", timeout: 120_000,
+  });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr);
 });
