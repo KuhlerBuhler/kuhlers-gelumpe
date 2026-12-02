@@ -30,7 +30,7 @@ den vtables der Werte-Fenster; das Ende nach Zeit läuft über ein eigenes `b 0x
 `0xC00653B8` und `0xC00653CC`, blau `0xC005B870`), mit beliebigen Werten in `r1` und `r2` (gemessen: `0x7ffe`).
 
 **Patch `value-popup`** schreibt die Tasten-Funktion an derselben Stelle um, gleiche Länge, gleiche Aufrufe: ein Druck
-schließt das Fenster und schickt denselben Druck erneut ab, der dann den Weg des Hauptbilds nimmt. Das gilt auch für SHIFT,
+schließt das Fenster und schickt denselben Druck erneut ab, der dann den Weg des Hauptbilds nimmt (Ausnahmen unten). Das gilt auch für SHIFT,
 so geht SHIFT + Taste; ein Regler mit SHIFT öffnet sein Fenster neu. Die Filtertasten bleiben wie bei Korg. Dazu schreibt
 er die Drehgeber-Funktion an derselben Stelle um: das Hauptrad schließt ein Werte-Fenster (`0x17`, rot auch `0x18`) und
 geht an das Bild wie ohne Fenster. Das Fenster `0x2a` behält das Hauptrad, andere Fenster bleiben bei Korgs Weg, die
@@ -39,8 +39,16 @@ Tasten-Funktion: EXIT schließt das Fenster, wird erneut abgeschickt und verläs
 springt dafür direkt in Korgs Schließen, wie es seine EXIT-Funktion vorher tat, sonst käme ein Wert ohne Taste als
 Tastendruck an.
 
+REC, STOP, PLAY, TAP und PART MUTE führt Korgs Tasten-Verteiler (`0xC00700D8`) schon aus, bevor die Taste an das Fenster
+geht; STOP, TAP und PART MUTE kommen danach noch beim Fenster an. Ein erneut abgeschickter Druck lief bei ihnen ein zweites
+Mal durch den Verteiler. Bei PART MUTE wird das sichtbar: Korgs Umschaltung (`0xC0060A38`) setzt den Pad-Modus
+(LED-Verwalter `+0xB58`) aus jedem anderen Modus auf 0, aus 0 schaltet sie zwischen 0 und 1 um, wie zweimal PART MUTE.
+TRIGGER, Pad, Regler, PART MUTE endete deshalb in Modus 1 statt 0, rot, Hacktribe und blau; ohne Patch und ohne Fenster
+in Modus 0 (gemessen im Emulator, Verteiler-Aufrufe je Taste mit und ohne Fenster gezählt). Für diese Tasten schließt der
+Patch das Fenster deshalb nur und schickt den Druck nicht erneut ab, das Loslassen geht wie bei Korg ans Hauptbild.
+
 Geprüft im Emulator (`tools/emu/value_popup_cases.py`, rot, Hacktribe, blau): jede Taste, SHIFT + Taste, Pads und Hauptrad
-enden mit Fenster im selben Zustand wie ohne, auch Hauptrad, EXIT, LEFT und RIGHT in einer Menü-Seite (ohne Patch fällt
+enden mit Fenster im selben Zustand wie ohne, Pad-Modus eingeschlossen, auch Hauptrad, EXIT, LEFT und RIGHT in einer Menü-Seite (ohne Patch fällt
 dort das Hauptrad durch und EXIT bleibt im Menü). Offen: die Tasten, die die Firmware vor dem Fenster nimmt, und die Pads
 wirken, schließen das Fenster aber nicht (dafür müsste der Patch an den Verteiler der Panel-Nachrichten). Hauptrad und
 EXIT im Menü sind am Gerät noch ungetestet.

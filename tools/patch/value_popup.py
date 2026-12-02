@@ -8,7 +8,8 @@ BPF are forwarded to the filter on release and keep the window.
 
 The patch rewrites the handler in place, same length, same calls: a press closes the window and posts the same press again
 (Korg's close sets the "no window" flag at once, so the posted press takes the path of the home screen), a release does the
-same as before. SHIFT closes the window too, so that the home screen sees it and SHIFT + key works. The filter keys keep
+same as before. REC, STOP, PLAY, TAP and PART MUTE are run by Korg's key dispatcher before the window gets them: their press
+only closes the window (posted again it ran a second time; PART MUTE then toggled its pad mode from 0 to 1). SHIFT closes the window too, so that the home screen sees it and SHIFT + key works. The filter keys keep
 the window and act on release as before.
 
 Sampler (Korg's and Hacktribe's): two handlers, 0xC006543C (view 0x17) and 0xC0065498 (view 0x18). Synth: one, the place of
@@ -83,28 +84,34 @@ ORIGINAL = [
 ]
 KINDS = {12: 0xEB, 16: 0xEA, 21: 0xEA}
 
-# Words 0 to 11. The close path (12 on) and the forward path (17 on) keep their places.
-HEAD = """
-    push  {r4, r5, r6, lr}
-    mov   r4, r1
-    mov   r5, r2
+# The new handler (r0 the window, r1 the key, r2 1 pressed or 0 released), the same 23 words. REC, STOP, PLAY, TAP and
+# PART MUTE run in Korg's key dispatcher before the window gets them (the transport, the tap tempo, PART MUTE's toggle
+# between its mode 0 and 1); a press of one of them only closes the window, posted again it would run a second time (PART MUTE would
+# land in solo). `bics r3, r1, #0x13` is zero for the keys 0 to 3 and 0x10 to 0x13; LPF (0x12) is a filter key and taken
+# before, PART ERASE (0x11) and TRIGGER (0x13) never reach the window. Every other key is posted again after the close.
+HANDLER = """
+    push  {r1, r2, r4, lr}
     sub   r3, r1, #0x12
     cmp   r3, #4
     tstls r3, #1
-    bne   close
+    beq   filter
+    bics  r3, r1, #0x13
+    cmpeq r2, #1
+    popeq {r1, r2, r4, lr}
+    beq   CLOSE
+    bl    CLOSE
+    pop   {r0, r1, r4, lr}
+    b     POST
+filter:
     cmp   r2, #0
-    popne {r4, r5, r6, pc}
-    b     forward
-    mov   r0, r0
-    mov   r0, r0
-close:
+    popne {r1, r2, r4, pc}
+    mov   r1, r0
+    pop   {r2, r3, r4, lr}
+    ldr   r3, [pc, #4]
+    ldr   r0, [r3]
+    b     FILTER
+    .word OBJECT
 """
-TAIL = {
-    14: 0xE1A01005,     # mov   r1, r5             post the same press or release again
-    15: 0xE8BD4070,     # pop   {r4, r5, r6, lr}
-    18: 0xE1A01000,     # mov   r1, r0             r0 still holds the window
-    20: 0xE8BD4070,     # pop   {r4, r5, r6, lr}
-}
 
 
 # The encoder handler (r0 the screen manager, r1 the encoder, 0 the main dial, r2 the step). With a window open the dial
@@ -209,14 +216,13 @@ def words(vsb, addr):
 
 
 def patched(addr, found):
-    head = arm.assemble(HEAD + "    .word 0\n" * 5 + "forward:\n", addr)
-    out = list(struct.unpack(f"<{len(head.bytes) // 4}I", head.bytes))[:12]
-    if len(out) != 12 or head.symbols["close"] != addr + 48 or head.symbols["forward"] != addr + 68:
-        raise SystemExit("the new head of the handler does not fit its 12 words")
-    out += found[12:]
-    for i, w in TAIL.items():
-        out[i] = w
-    return out
+    close, post, filt = (target(addr + 4 * i, found[i]) for i in (12, 16, 21))
+    code = arm.assemble(f".equ CLOSE, {close:#x}\n.equ POST, {post:#x}\n.equ FILTER, {filt:#x}\n.equ OBJECT, {found[22]:#x}\n" + HANDLER,
+                        addr).bytes
+    if len(code) > 4 * WORDS:
+        raise SystemExit("the new handler does not fit its 23 words")
+    code += b"\x00\x00\xa0\xe1" * ((4 * WORDS - len(code)) // 4)   # mov r0, r0 after the end
+    return list(struct.unpack(f"<{WORDS}I", code))
 
 
 def handler(vsb, addr, name):

@@ -375,6 +375,55 @@ Befehlszahlen sind Unicorn-Befehle, Zeit rechnet mit 5 ns je Befehl (Annahme des
   Zähler 0 bis 17, Rot und Grün je 2 von 18 Takten, Blau nie (rechnerisch 3,7 %, gemessen 3,5 und 3,8 %). Wert 0 dimmt nie, 1 nur ohne Netzteil, 2 immer.
 - **Auto Power Off (Global-Seite 15):** Zähler `*0xC033E6B4 + 0x18` startet bei 7 200 000 (4 Stunden) und fällt alle 2,0 ms (Periodic-Task); jedes Panel-Byte setzt ihn zurück. Bei 0: Ereignis `0xC002D5D8(0x18)`, 3 ms später in der CommandTask `0xC0038A54`: Fenster "Power Off", 1 s Warten, Stromhaltung loslassen.
   Das ist derselbe Ablauf wie bei der Ein/Aus-Taste.
+- **Ausschalten, Reihenfolge im Handler `0xC0038A54`:** Fenster `0x1C`, 1 s Warten, Speichern (`0xC004C1B4`), dann bei
+  `0xC0038B64` die Stromhaltung loslassen (`0xC001734c(GPIO, 1)` löscht GPIO 7.11). **Erst danach** gehen die LEDs aus
+  (`0xC0087D84(LED-Manager)`: alle LEDs aus, Byte `+0xB98 = 1` sperrt das Neuschreiben), das Dimm-Flag wird gelöscht
+  (`0xC0028B08`) und das Display-Licht aus (Rot, Grün, Blau über `0xC0016C98`, `0xC0016CE0`, `0xC0016D28`), danach
+  `0xC0015DD0(0xC031BB2C, 7, 0)`, 100 ms, GPIO 6.9 aus, 100 ms, GPIO 7.14 aus. Code gleich in Hacktribe und Korgs Rot, beim
+  Blauen dieselbe Folge ab `0xC0034B34`.
+  Im Emulator, mit weiterlaufender CPU nach dem Loslassen: das Licht ist 0,2 ms danach aus, die 88 LED-Meldungen gehen von
+  0,3 bis 54 ms danach über die Leitung. In dem Moment, in dem die Haltung fällt, leuchten 11 bis 13 LEDs und das Licht voll
+  (Hacktribe und BLECH 1.4.9, Batterie, auch nach Netzteil ziehen). Auf dem Foto eines Geräts ohne Batterie und Netzteil,
+  nur mit Audiokabeln an einem Laptop, leuchteten genau diese: LEDs und Licht vom Spielen, Display leer. Deshalb macht der Patch `power-off` seit 1.5 am Ende seiner
+  Sekunde dieselben drei Schritte vor dem Speichern; das Speichern deckt die 54 ms der Leitung. Gemessen mit dem Haken
+  (BLECH-Satz auf Hacktribe, Korgs Rot und Korgs Blau): keine LED an und alle drei Licht-Pins aus, wenn die Haltung fällt, auch
+  nach Netzteil ziehen, nach einer geänderten Einstellung und auf der Seite von Blechy; Strom aus nach 1060,8 bis 1068,3 ms,
+  höchstens 0,7 ms neben dem Wert ohne den Haken, gleiche Flash-Schreibzugriffe (Fälle `power_off:dark_when_hold_falls*` in `tools/emu/power_off_cases.py`). Mit EXIT beim Einschalten
+  bleibt es beim Verhalten der Firmware. Ob das Licht am Gerät mit Rückspeisung dunkel bleibt,
+  ist ungeprüft. Strom weg ohne Ausschalten (Kabel raus, keine Batterie) kann keine Firmware abfangen.
+  Quelle: Messung 2026-11-29/ausschalten-dunkel
+- **Ein/Aus-Taste während eines Kartenvorgangs:** die Taste (GPIO 7.15) zählt PeriodicTask alle 2 ms in `0xC0028C58` herunter;
+  nach 2,0 s gehalten meldet `0xC0028C18` das Ausschalten (`0xC002D5D8(0x18)`), "Power Off" kommt, Strom aus rund 3,07 s nach dem
+  Drücken (3 s gehalten, gleich in Hacktribe und BLECH 1.4.9). Solange CommandTask einen Befehl ausführt (Byte `[[0xC033E708]+0x10]`
+  ungleich 0, z. B. EXPORT ALL SAMPLE), setzt `0xC0028D00` den Zähler jeden Takt zurück: die Taste wird ignoriert und nicht gemerkt.
+  3 s Halten während des Exports tut nichts, auch nicht danach. Wer weiter hält, schaltet 2 s nach Ende des Befehls aus.
+  Antwortet die Karte nicht, endet der Export erst nach den Wartezeiten des Treibers (Datenwarten `0xC001C794`: 4 x 1000 ms,
+  DATDNE-Warten `0xC00182C8`: bis 5.000.000 Runden je 1 µs, danach CMD12 und ein zweiter Schreibversuch). Im Emulator mit Taste
+  2 s nach Exportstart: keine Antwort Ende nach rund 9 s, Lese-Timeout nach rund 13 s, Karte dauerhaft beschäftigt nach rund 59 s;
+  in allen drei Fällen kein Ausschalten bei 3 s Halten, bei Durchhalten Strom aus 2 s nach Exportende. Auf dem Gerät sind die
+  5.000.000-Runden-Wartezeiten kürzer (hergeleitet: rund 5 bis 6 s statt rund 20 s). Eine Endlosschleife gibt es nur in
+  `0xC00179B0`, wenn der Controller nie ein Statusbit setzt; dann folgt ein Assert (`0xC00298BC`, IRQs aus, `b .`), danach ist
+  auch die Taste tot. Die Panel-Meldung `06 01` (Fall `power_off` in `tools/emu/power_off_cases.py`) geht über UiTask `0xC0077A14`
+  und umgeht diese Sperre; sie ist nicht die Taste.
+  Quelle: Messung 2026-11-29/ausschalten-karte-haengt
+- **Notausgang der Ein/Aus-Taste (BLECHTRIBE, Patch `power-off`):** an Stelle des Vergleichs `cmp r3, #0` in `0xC0028D08`
+  (blau `0xC002617C`) zählt eigener Code (`0xC01A4A00`, RAM `0xC01A4BF0`), wie lange die Taste während eines Befehls gehalten wird;
+  20 ms ohne Zählen (Taste los oder Befehl zu Ende) beginnen die 8 s neu. Nach 8 s gehen LEDs und Display-Licht aus wie beim
+  normalen Ausschalten, 100 ms später lässt `0xC001734C(0x01E26000, 1)` die Stromhaltung los, ohne Speichern. Das geschieht nur,
+  wenn der Kartentreiber nachweislich auf die Karte wartet und kein Flash geschrieben wird: die vier Aufrufe von Datenwarten
+  `0xC001C794` und DATDNE-Warten `0xC00182C8` in Blocklesen und Blockschreiben gehen über Wrapper, die den Start-Tick merken,
+  und dieses Warten läuft seit mindestens 1 s (eine der eigenen Wartezeiten des Treibers; eine Karte, die antwortet, beendet
+  jedes Warten früher, hergeleitet); der Eingang von `0xC0029AB8` zählt laufende Flash-Schreibvorgänge (mit IRQs aus), der
+  Zähler muss 0 sein; die Flash-Sperre (Semaphore 2, Zähler `0xC06A2490`) muss frei sein. Fehlt eine Bedingung, wartet der Code
+  bei gehaltener Taste, bis alle gelten. Kürzeres Halten bleibt während eines Befehls wirkungslos, das normale Ausschalten ist
+  unverändert, EXIT beim Einschalten schaltet auch den Notausgang ab. Im Emulator (Fälle `emergency_*` in
+  `tools/emu/power_off_cases.py`, Taste GPIO 7.15 während EXPORT ALL PATTERN, rot, blau und Hacktribe): keine Antwort,
+  Lese-Timeout und dauerhaft beschäftigte Karte: Strom aus rund 8,10 s nach dem Drücken, losgelassen aus dem Notausgang, LEDs und
+  Licht vorher aus, kein Flash-Schreiben, die Ausschaltroutine läuft nicht. 3 s Halten tut nichts; mit zurückgesetzten Hooks
+  bleibt das Gerät auch bei 10 s Halten an. Flash-Sperre belegt, ein gezählter Flash-Schreibvorgang und ein frisches Warten halten
+  den Notausgang je 1,5 s zurück, er löst rund 1,1 s nach dem letzten aus. SOFTWARE UPDATE mit 15 s gehaltener Taste schreibt das
+  Bild fertig, das Gerät bleibt an. Normales Ausschalten rund 3,07 s, wie mit zurückgesetzten Hooks (höchstens 2 ms Unterschied). Am Gerät nicht gemessen.
+  Quelle: Messung 2026-11-29/notausgang-ein-aus
 - **Display-Licht besitzen (gemessen):** `0xC0016BB4` ist von jedem Kontext sicher. Auf Batterie mit "Auto" überschreibt der Dimm-IRQ jede Farbe alle 0,5 ms. Flag `0xC00F9310 = 0` allein reicht nicht: Netzteil stecken oder ziehen (`0xC0028AB4`, UiTask) setzt es neu.
   Robust: Flag 0, Farbe setzen, erstes Wort von `0xC0028AB4` auf `bx lr` (`0xE12FFF1E`), I-Cache leeren (`0xC00016A4`); danach blieb Blau nach Stecken und Ziehen stehen. Zurück: Originalwort `0xE59F3044`, Flag aus der Einstellung neu setzen (`0xC0051140`).
   Eigenes Dimmen braucht eine eigene PWM im 2-kHz-Takt (Haken bei `0xC0025B60`, nicht gemessen); aus dem 22-Hz-Takt flimmert es. Messungen zur LCD-Helligkeit: [../messungen/2026-10-12-lcd-helligkeit.md](../messungen/2026-10-12-lcd-helligkeit.md).

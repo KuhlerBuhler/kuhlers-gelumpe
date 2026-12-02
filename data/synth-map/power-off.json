@@ -1,0 +1,15 @@
+{
+ "entries": [
+  {"from": "0xC0087D84", "to": "0xC0077E78", "kind": "code", "why": "every LED off and the byte +0xB98 = 1; called in the power-off handler (synth 0xC0034C6C, Sampler 0xC0038B8C) with the LED manager *0xC0345BD0, the same 24 bytes in both"},
+  {"from": "0xC0028B08", "to": "0xC0025F7C", "kind": "code", "why": "clears the dim flag (synth 0xC00DF0CC, Sampler 0xC00F9310); the call right after the LEDs in the power-off handler, the same 16 bytes in both"},
+  {"from": "0xC0028D08", "to": "0xC002617C", "kind": "code", "why": "cmp r3, #0 after ldrb r3, [r3, #0x10] of CommandTask's state *0xC033E908 in PeriodicTask's power key count (synth 0xC00260CC, Sampler 0xC0028C58); fwmap same code"},
+  {"from": "0xC001C1E4", "to": "0xC0017B0C", "kind": "code", "why": "bl of the data wait (synth 0xC00180BC) in the card driver's block read (CMD18); fwmap same code"},
+  {"from": "0xC001C370", "to": "0xC0017C98", "kind": "code", "why": "bl of the data wait (synth 0xC00180BC) in the card driver's block write (CMD25); fwmap same code"},
+  {"from": "0xC001C274", "to": "0xC0017B9C", "kind": "code", "why": "bl of the DATDNE wait (synth 0xC0013B84) in the card driver's block read; fwmap same code"},
+  {"from": "0xC001C400", "to": "0xC0017D28", "kind": "code", "why": "bl of the DATDNE wait (synth 0xC0013B84) in the card driver's block write; fwmap same code"},
+  {"from": "0xC001C794", "to": "0xC00180BC", "kind": "code", "why": "the data wait: up to four times 0xC00011F8(5, 1, 1, ..., 1000 ms); fwmap same code"},
+  {"from": "0xC00182C8", "to": "0xC0013B84", "kind": "code", "why": "the DATDNE wait: up to 5,000,000 rounds of 0xC0018368(obj, 1); fwmap same code"},
+  {"from": "0xC001734C", "to": "0xC0012C08", "kind": "code", "why": "lets go of the power hold (GPIO 7.11), called in the power-off handler with (GPIO, 1); fwmap same code"},
+  {"from": "0xC06A2474", "to": "0xC0573830", "kind": "ram", "why": "the semaphore table, 16 bytes a semaphore, loaded in the take 0xC0000D80 (synth 0xC0000BA8, literal at 0xC0000BF4 against 0xC0000DCC)"}
+ ]
+}

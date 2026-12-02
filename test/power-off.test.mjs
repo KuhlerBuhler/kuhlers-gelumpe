@@ -31,7 +31,7 @@ const skip = !vsb ? "E2_VSB not set" : false;
 const skipEmu = skip || (!local ? "emulation only runs in test:local or test:emu" : false);
 const flashArgs = flash.length ? ["--flash", ...flash] : [];
 
-test("the power-off patch has the v1 format, says what it replaces, copies nothing and runs nothing at start", () => {
+test("the power-off patch has the v1 format, says what it replaces, copies nothing and runs only the flash write counter at start", () => {
   assert.equal(PATCH.format, PATCH_FORMAT);
   assert.equal(PATCH.version, 1);
   assert.equal(PATCH.id, "power-off");
@@ -41,11 +41,12 @@ test("the power-off patch has the v1 format, says what it replaces, copies nothi
     assert.ok(change.note);
     assert.equal(change.copy, undefined, "nothing of the firmware is copied");
   }
-  assert.equal(PATCH.startPhase, undefined, "the hook sits in the power-off handler, not in the start phase");
+  assert.deepEqual(PATCH.startPhase.map(s => s.file), [0x29bb8, 0x1a4bf4], "the power-off handler is not in the start phase, only the flash write hook and its counter are");
+  for (const span of PATCH.startPhase) assert.ok(span.length > 0 && span.why);
 });
 
 test("it is our code, our picture and one hooked word: a branch with link into the code, in a free run clear of the other patches", () => {
-  assert.equal(PATCH.changes.length, 3);
+  assert.equal(PATCH.changes.length, 3 + 1 + EMERGENCY_SITES.length);
   const [code, frame, hook] = PATCH.changes;
   const n = fromHex(code.bytes).length;
   assert.equal(code.file, CODE);
@@ -68,12 +69,58 @@ test("it is our code, our picture and one hooked word: a branch with link into t
 });
 
 test("the hook is declared on its own chain and the chain knows the site", () => {
-  assert.equal(PATCH.hooks.length, 1);
+  assert.equal(PATCH.hooks.length, 1 + EMERGENCY_SITES.length);
   assert.equal(PATCH.hooks[0].site, "0xC0038A74");
   assert.equal(PATCH.hooks[0].chain, "power-off");
   assert.equal(PATCH.hooks[0].swallow, false);
   assert.deepEqual(CHAINS["power-off"].flatMap(stage => stage.sites), [0xc0038a74]);
 });
+
+// The emergency exit: the power key held 8 s while CommandTask runs a command and the card driver waits on a card that
+// does not answer (docs/hintergrund/skript-laufzeit.md, "Ein/Aus-Taste während eines Kartenvorgangs").
+const EMERGENCY = 0xc01a4a00;           // its code, free behind the loading bar's pictures (they end at 0xC01A4A00)
+const EMERGENCY_END = 0xc01a4bf0;       // its 16 bytes of RAM follow, up to the power-off picture at 0xC01A4C00
+const EMERGENCY_RAM = 0xc01a4bf0;
+const SYNTH = read("data/patches/power-off-synth.json");
+// [Sampler site, synth site, the original word's kind, chain]: the compare after CommandTask's busy byte in PeriodicTask's power
+// key count, the two calls of the card driver's data wait, the two of its DATDNE wait, and the first word of the flash write
+const EMERGENCY_SITES = [
+  [0xc0028d08, 0xc002617c, "instruction", "power-key"],
+  [0xc001c1e4, 0xc0017b0c, "call", "card-wait"],
+  [0xc001c370, 0xc0017c98, "call", "card-wait"],
+  [0xc001c274, 0xc0017b9c, "call", "card-wait"],
+  [0xc001c400, 0xc0017d28, "call", "card-wait"],
+  [0xc0029ab8, 0xc0026e24, "instruction", "flash-write"],
+];
+const fileOf = addr => addr - 0xc0000000 + 0x100;
+const branchTarget = (site, word) => site + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
+
+for (const [name, patch, column] of [["red and Hacktribe", PATCH, 0], ["blue", SYNTH, 1]]) {
+  test(`the emergency exit (${name}): its code in the free run, its RAM declared, every site a branch into it`, () => {
+    const code = patch.changes.find(c => c.file === fileOf(EMERGENCY));
+    assert.ok(code, "a code change at 0xC01A4A00");
+    const n = fromHex(code.bytes).length;
+    assert.ok(EMERGENCY + n <= EMERGENCY_END, `${n} bytes of code, room for ${EMERGENCY_END - EMERGENCY}`);
+    assert.ok(patch.ram.some(r => parseInt(r.at, 16) === EMERGENCY_RAM && r.length === 16), "16 bytes of RAM at 0xC01A4BF0");
+    for (const row of EMERGENCY_SITES) {
+      const site = row[column];
+      const change = patch.changes.find(c => c.file === fileOf(site));
+      assert.ok(change, `a change at 0x${site.toString(16)}`);
+      assert.match(change.expect, /^[0-9a-f]{64}$/);
+      const word = Buffer.from(fromHex(change.bytes)).readUInt32LE(0);
+      const link = row[2] === "instruction" && row[3] === "flash-write" ? 0xea : 0xeb;
+      assert.equal(word >>> 24, link, `0x${site.toString(16)}: ${link === 0xea ? "a branch" : "a branch with link"}`);
+      const target = branchTarget(site, word);
+      assert.ok(target >= EMERGENCY && target < EMERGENCY + n, `0x${site.toString(16)} goes into the emergency code`);
+      const hook = patch.hooks.find(h => parseInt(h.site, 16) === site);
+      assert.ok(hook, `a hook at 0x${site.toString(16)}`);
+      assert.equal(hook.kind, row[2]);
+      assert.equal(hook.chain, row[3]);
+      assert.equal(hook.swallow, false);
+      assert.ok(CHAINS[row[3]].flatMap(stage => stage.sites).includes(row[0]), `the chain ${row[3]} knows 0x${row[0].toString(16)}`);
+    }
+  });
+}
 
 test("the BLECH set lists it after the theme", () => {
   assert.ok(SET.patches.indexOf("data/patches/power-off.json") > SET.patches.indexOf("data/patches/blech-theme.json"));
@@ -113,7 +160,9 @@ describe("the power-off picture in the emulator", { concurrency: slots }, () => 
     const patched = await patchedCopy(vsb);
     try {
       const report = await cases(patched.path);
-      for (const id of ["picture_shown", "stock_shows_the_box", "switch_off_time", "save_identical", "save_identical_after_edit", "picture_shown_after_edit", "exit_held_is_stock", "mains_power_ignores_the_key"]) {
+      for (const id of ["picture_shown", "stock_shows_the_box", "switch_off_time", "save_identical", "save_identical_after_edit", "picture_shown_after_edit", "exit_held_is_stock", "mains_power_ignores_the_key",
+        "emergency_normal_timing_unchanged", "emergency_short_press_ignored", "emergency_stock_ignores_the_key", "emergency_off_at_8s_no_response",
+        "emergency_off_at_8s_read_timeout", "emergency_off_at_8s_busy", "emergency_guards_hold_back", "emergency_flash_write_not_cut"]) {
         assert.ok(report.checks.some(c => c.id === `power_off:${id}`), id);
       }
     } finally {
@@ -125,7 +174,7 @@ describe("the power-off picture in the emulator", { concurrency: slots }, () => 
     const patched = await patchedCopy(stock);
     try {
       const report = await cases(patched.path);
-      assert.equal(report.checks.length, 9);
+      assert.equal(report.checks.length, 9 + 8, "the nine of the picture and the eight of the emergency exit");
     } finally {
       patched.remove();
     }

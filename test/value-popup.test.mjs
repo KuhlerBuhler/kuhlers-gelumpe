@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { PATCH_FORMAT, fromHex } from "../src/patch.mjs";
 
 // Keys close the value window (docs/messungen/2026-11-27-werte-fenster-tasten.md): the window's key handler closes on a press
-// and posts the same press again; the filter keys keep the window.
+// and posts the same press again; the filter keys keep the window. REC, STOP, PLAY, TAP and PART MUTE ran in
+// Korg's dispatcher already: their press only closes the window (posted again, PART MUTE ran twice).
 const read = path => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 const RED = read("data/patches/value-popup.json");
 const BLUE = read("data/patches/value-popup-synth.json");
@@ -17,28 +18,34 @@ const words = hex => {
 const branch = (at, w) => (at + 8 + (((w & 0xffffff) << 8) >> 6)) >>> 0;
 
 const FILTERS = [0x12, 0x14, 0x16];
-const CLOSE = 12, FORWARD = 17;
+const ONCE = [0, 1, 2, 3, 0x10];
 
-/** Runs the handler's head (words 0 to 11) for a key and a press (1) or release (0): "close", "forward" or "keep". */
-function head(code, key, down) {
+/** Runs the handler for a key and a press (1) or release (0) up to its first call or branch out of it: "close" (bl to Korg's
+ * close, then the post), "only" (b to the close, nothing posted), "forward" (b to the filter) or "keep" (a return). */
+function head(code, at, close, filter, key, down) {
   const r = Array(16).fill(0);
   r[1] = key;
   r[2] = down;
   let n = false, z = false, c = false, v = false;
   const pass = cond => [z, !z, c, !c, n, !n, v, !v, c && !z, !c || z, n === v, n !== v, !z && n === v, z || n !== v, true][cond];
   for (let pc = 0, steps = 0; steps < 32; steps++) {
-    if (pc === CLOSE) return "close";
-    if (pc === FORWARD) return "forward";
     const w = code[pc];
     if (!pass(w >>> 28)) { pc++; continue; }
-    if ((w & 0x0e000000) === 0x0a000000) { pc += (((w & 0xffffff) << 8) >> 8) + 2; continue; }
-    if ((w & 0x0fff0000) === 0x08bd0000) { assert.ok(w & 0x8000, "a pop in the head returns"); return "keep"; }
+    if ((w & 0x0e000000) === 0x0a000000) {
+      const to = branch(at + 4 * pc, w);
+      if (to === close) return w & 0x01000000 ? "close" : "only";
+      if (to === filter) return "forward";
+      pc += (((w & 0xffffff) << 8) >> 8) + 2;
+      continue;
+    }
+    if ((w & 0x0fff0000) === 0x08bd0000) { if (w & 0x8000) return "keep"; pc++; continue; }
+    if ((w & 0x0fff0000) === 0x059f0000 || (w & 0x0ff00000) === 0x05900000) { pc++; continue; }
     if ((w & 0x0fff0000) === 0x092d0000) { pc++; continue; }
     const op = (w >>> 21) & 15, rn = (w >>> 16) & 15, rd = (w >>> 12) & 15;
     assert.ok(w & 0x02000000 ? (w & 0xf00) === 0 : (w & 0xff0) === 0, `word ${pc}: an immediate or a plain register`);
     const b = w & 0x02000000 ? w & 0xff : r[w & 15];
     const a = r[rn];
-    const res = { 2: (a - b) >>> 0, 8: (a & b) >>> 0, 9: (a ^ b) >>> 0, 10: (a - b) >>> 0, 13: b }[op];
+    const res = { 2: (a - b) >>> 0, 8: (a & b) >>> 0, 9: (a ^ b) >>> 0, 10: (a - b) >>> 0, 13: b, 14: (a & ~b) >>> 0 }[op];
     assert.ok(res !== undefined, `word ${pc}: opcode ${op}`);
     if (w & 0x00100000 || op === 8 || op === 9 || op === 10) {
       n = res >>> 31 === 1;
@@ -101,22 +108,25 @@ for (const [name, patch, builds, dial, places, exits, callbacks] of [
     test(`the ${name} handler at ${at.toString(16)} keeps Korg's close, post, filter call and its object`, () => {
       const code = words(patch.changes.find(c => c.file === file(at)).bytes);
       assert.equal(code.length, 23);
-      assert.equal(code[0], 0xe92d4070, "push {r4, r5, r6, lr}");
-      assert.equal(branch(at + 4 * CLOSE, code[CLOSE]), close);
-      assert.equal(code[CLOSE] >>> 24, 0xeb, "bl");
-      assert.deepEqual(code.slice(13, 16), [0xe1a00004, 0xe1a01005, 0xe8bd4070], "mov r0, r4; mov r1, r5; pop {r4, r5, r6, lr}");
-      assert.equal(branch(at + 64, code[16]), post);
-      assert.deepEqual(code.slice(17, 21), [0xe59f300c, 0xe1a01000, 0xe5930000, 0xe8bd4070]);
-      assert.equal(branch(at + 84, code[21]), filter);
-      assert.equal(code[22], object);
+      assert.equal(code[0], 0xe92d4016, "push {r1, r2, r4, lr}");
+      const calls = code.map((w, i) => [w, at + 4 * i]).filter(([w]) => w >>> 24 === 0xeb);
+      assert.equal(calls.length, 1, "one call: the close");
+      assert.equal(branch(calls[0][1], calls[0][0]), close);
+      const i = code.indexOf(calls[0][0]);
+      assert.equal(code[i + 1], 0xe8bd4013, "pop {r0, r1, r4, lr}: the key and its press or release");
+      assert.equal(branch(at + 4 * (i + 2), code[i + 2]), post);
+      const f = code.findIndex((w, n) => w >>> 24 === 0xea && branch(at + 4 * n, w) === filter);
+      assert.deepEqual(code.slice(f - 4, f), [0xe1a01000, 0xe8bd401c, 0xe59f3004, 0xe5930000], "mov r1, r0; pop {r2, r3, r4, lr}; the object");
+      assert.equal(code[f + 1], object);
     });
 
-    test(`the ${name} handler at ${at.toString(16)}: every key closes the window and is posted again, the filter keys keep it`, () => {
+    test(`the ${name} handler at ${at.toString(16)}: every key closes the window and is posted again once, the filter keys keep it`, () => {
       const code = words(patch.changes.find(c => c.file === file(at)).bytes);
       for (let key = 0; key < 0x24; key++) {
         for (const down of [1, 0]) {
-          const want = FILTERS.includes(key) ? (down ? "keep" : "forward") : "close";
-          assert.equal(head(code, key, down), want, `key ${key.toString(16)}, ${down ? "press" : "release"}`);
+          const want = FILTERS.includes(key) ? (down ? "keep" : "forward") : down && ONCE.includes(key) ? "only" : "close";
+          if (!FILTERS.includes(key) && down && [0x11, 0x13].includes(key)) continue;   // PART ERASE and TRIGGER never reach the window
+          assert.equal(head(code, at, close, filter, key, down), want, `key ${key.toString(16)}, ${down ? "press" : "release"}`);
         }
       }
     });
