@@ -302,9 +302,9 @@ def rejected_case(payload, flash, *, missing):
     mode = box.state("MODE")
     uncertain = box.u32(c.spec.FILE_OWNER + 8)
     unchanged = before == data and pcm == box.dsp
-    return c.entry("native_wav_import_rejection_preserves_" + ("missing_library" if missing else "stock_mode"),
+    return c.entry("native_wav_import_rejection_preserves_" + ("missing_library" if missing else "active_swap"),
                    started and found and calls == [TARGET] and statuses == [4] and unchanged
-                   and mode == uncertain == 0 and not box.m.asserts,
+                   and mode == 1 and uncertain == 0 and not box.m.asserts,
                    dict(found=found, targets=calls, statuses=statuses, unchanged=unchanged,
                         mode=mode, uncertain=uncertain, asserts=box.m.asserts))
 

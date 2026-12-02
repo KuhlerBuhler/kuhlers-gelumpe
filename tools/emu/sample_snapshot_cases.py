@@ -46,8 +46,8 @@ def relocate(box, pcm):
     staged = pcm.ljust((len(pcm) + 31) & ~31, b'\0')
     box.m.uc.mem_write(c.CURSOR, struct.pack('<I', base + len(staged)))
     box.m.uc.mem_write(c.spec.STAGE, staged)
-    if box.state('MODE') != 0:
-        raise AssertionError('replacement requires a native MODE0 collection')
+    if box.state('MODE') != 0 and box.u32(c.spec.AUX + c.spec.AUX_WORDS["A_FITS"]) != 1:
+        raise AssertionError('replacement requires a collection the firmware loaded whole')
     box.dev.call(0xC004EF28, c.spec.STAGE, base, len(staged) // 2)
     if box.dsp_bytes(base, len(staged)) != staged:
         raise AssertionError('native replacement DSP bytes differ')

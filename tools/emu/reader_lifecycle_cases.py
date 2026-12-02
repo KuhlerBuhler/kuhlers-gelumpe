@@ -14,7 +14,7 @@ def case(payload, close_error=False, short_header=False):
     samples = {500: ('Own reader', 100), 501: ('Other reader', 200)}
     box = c.Box(payload, None, samples, [500])
     uc = box.m.uc
-    area, limit = c.spec.PROTECTION_CODE, c.spec.PROTECTION_CODE_END
+    area, limit = c.spec.TRANSPORT, c.spec.TRANSPORT_END
     end = max(at + len(data) for at, data in sections if area <= at < limit)
     origin = (end + 15) & ~15
     assembled = c.spec.arm.assemble(f'''
@@ -96,7 +96,7 @@ close_header:
     owner = struct.unpack('<4I', uc.mem_read(c.spec.FILE_OWNER, 16))
     ok = (warm == 0 and (result != 0) == (close_error or short_header)
           and file_state == expected_file and observed['opens'] == expected_opens
-          and mode == (2 if close_error or short_header else 0)
+          and mode == (2 if close_error or short_header else 1)
           and cleanup == 0 and box.state('FILE') == 0 and unchanged
           and library == c.sampleset.build(samples) and owner[0] == 0
           and owner[2] == int(close_error or short_header)

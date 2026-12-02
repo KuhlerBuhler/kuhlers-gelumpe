@@ -78,11 +78,15 @@ def case(payload, failure, guarded=True):
         return write(address, value)
 
     box.m.read, box.m.write = stalled, written
+    call_at = c.SCREEN_TICK
     if failure in ('stop', 'end'):
-        native.model_swap_step(box, CALL)
+        if installed:
+            call_at = box.sym['st_ret']
+        else:
+            native.model_swap_step(box, CALL)
     restart = None
     try:
-        box.dev.call(CALL, transport)
+        box.dev.call(CALL, transport, at=call_at)
         if failure != 'none':
             box.dev.call(0xC004F20C, 0, 2)
             restart = box.dev.call(0xC0082F1C, transport, 0)

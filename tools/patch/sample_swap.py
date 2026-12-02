@@ -16,12 +16,15 @@ the sample is entered into its slot, so a cache written by someone else is never
 
     python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB [--out data/patches/sample-swap.json]
 
-Swapping is on when the file is larger than the user bank and EXIT did not select the native loader. Native DSP transaction
+The swap is on unless EXIT is held at power-on. A file that fits into the user bank is loaded whole at start, as by the
+firmware; only a larger one loads the current pattern's samples. WRITE on SAMPLE EDIT's added pages (CATEGORY, ONE SHOT,
+REVERSE, DECLICK) and the confirmed TURN MONO write the sample into e2sSample.all, PCM included; EXIT without WRITE saves nothing.
+Korg's WRITE, recording, resampling, import and delete write it at once. A save the card refuses is tried again. Native DSP transaction
 guards initialize at library entry unless cold-start EXIT selects the native path. Resource acquisition yields with a one-second deadline. Native sample transfers and transactions in the swap's own
 task-bound step have protocol deadlines; unrelated native commands retain their original protocol waits.
 A DSP row the user changed since the start (sampling, resampling, a sample edit) is never evicted: the loader's and the
 swap's rows keep a signature (SIG), and only a row that still matches it may leave the DSP. EXPORT ALL SAMPLE is refused
-while the swap is on or failed, since the DSP then holds only part of the file.
+while the swap is on or failed ("Warning / Samples Auto-Saved"), since the DSP may hold only part of the file.
 The blue Synth is refused: its RAM places are not mapped.
 
 Hooks (the same addresses in both builds, checked byte for byte):
@@ -29,8 +32,9 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC0038DE0  the native WAV command: a user slot goes into the library, then Korg's import loads it into the DSP;
               a factory slot (below 500) goes to Korg's import alone
   0xC00364F4  after the library loader's prologue: a latched DSP fault refuses the load before clearing sample metadata
-  0xC0036510  the loader's f_open: the file's size decides whether the swap is on, the path is kept
-  0xC00366D8  the loader's loop, before the seek of a slot: samples the current pattern does not use are skipped
+  0xC0036510  the loader's f_open: the swap goes on unless EXIT is held, the file's size decides a whole load, the path is kept
+  0xC00366D8  the loader's loop, before the seek of a slot: for a file larger than the user bank, samples the current
+              pattern does not use are skipped
   0xC003621C  the sample parser after the format checks: for the swap's own reads it returns with the slot's descriptor
   0xC00369F0  the work buffer giver: drops the cache
   0xC00836F4  the UI task's frame (25 Hz): drops the cache off the main screen or under a window on it (the sampling
@@ -38,7 +42,8 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work
   0xC005F1D4  the sequence end's switch: a pattern whose samples are not ready is not switched to
   0xC0079A74  the chain's switch: the same for the chain target, with the repeat counter kept at its last round
-  0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused with FatFs' write protection while the DSP holds part of the file
+  0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused while the swap is on or failed
+  0xC0039FBC  EXPORT ALL SAMPLE's FatFs code mapper: the refusal shows "Warning / Samples Auto-Saved"
 Boot recovery precedes the collection's open. The slot writer appends verified records and commits their index through a
 recovery journal. Native WAV import into a user slot requires a stopped transport and an empty slot. Nothing is written to flash.
 """
@@ -70,6 +75,7 @@ import native_dsp_acquire  # noqa: E402
 import capture_fault  # noqa: E402
 import sample_export_fault  # noqa: E402
 import sample_free  # noqa: E402
+import sample_errors  # noqa: E402
 sys.path.append(str(Path(__file__).parent.parent / 'emu'))
 import firmware  # noqa: E402
 
@@ -81,6 +87,7 @@ CODE1, CODE1_END = 0xC019E000, 0xC019F000
 CODE2, CODE2_END = 0xC018A4E0, 0xC018AF00
 CODE3, CODE3_END = 0xC0187800, 0xC0188000
 TRANSPORT, TRANSPORT_END = 0xC01897D0, 0xC0189F00
+NO_SAVE_CODE = 0xC0189D00
 STORE_CODE, STORE_CODE_END = 0xC019A400, 0xC019C400
 PROTECTION_CODE, PROTECTION_CODE_END = 0xC019C400, 0xC019E000
 PERSISTENCE_CODE, PERSISTENCE_CODE_END = 0xC0186800, 0xC0187800
@@ -115,9 +122,17 @@ MAIN = 1                        # the main screen
 BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
-AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16)
-assert DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= HDR
+AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32, A_FITS=160,
+                 A_NOSAVE_MAGIC=164, A_NOSAVE=192)
+SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
+NO_SAVE_MAGIC = 0x4E534156
+# 1024 bits, valid with NO_SAVE_MAGIC at A_NOSAVE_MAGIC; bit n blocks auto-save of slot n.
+NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
+assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_FITS"]
+        and AUX + AUX_WORDS["A_FITS"] + 4 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
+        and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
 KILL = 0x2000                   # EXIT held at power-on
+EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
 
 # State words (STATE + offset). FF at power-on; the loader's f_open hook sets them when the swap goes on.
 FIELDS = """MODE GEN SESSION WASPLAY POSTED REQ FILE FILEGEN PREP P_LEN P_BITS P_FBYTES J_STATE J_SLOT J_SRC J_DST
@@ -161,7 +176,7 @@ SITES = [
     (0xC00364F4, 0xE24DDD21, None, "ss_library", False, True,
      "a latched DSP fault refuses a library load before the native metadata reset"),
     (0xC0036510, None, 0xC009DB60, "ss_fopen", True, True,
-     "the loader's f_open goes through the hook, which turns the swap on for a file larger than the user bank"),
+     "the loader's f_open goes through the hook, which turns the swap on unless EXIT is held at power-on"),
     (0xC0036748, None, 0xC009E3DC, "ss_library_close", True, True,
      "a failed native collection close leaves the catalogue uncertain"),
     (0xC0036760, 0xE1A00004, None, "ss_library_finish", False, True,
@@ -196,6 +211,8 @@ SITES = [
      "the main screen's lower line shows how many samples of the next pattern are loaded while they load"),
     (0xC0039FB0, None, 0xC009DB60, "ss_export_open", True, False,
      "EXPORT ALL SAMPLE does not rewrite e2sSample.all while the DSP holds only part of it"),
+    (0xC0039FBC, None, 0xC0035428, "ss_export_code", True, False,
+     "a refused EXPORT ALL SAMPLE shows that the samples are saved already"),
 ]
 SITES += [(site, None, FIRMWARE['F_READ'], 'names_parser_read', True, True,
            'metadata parser reads require the full requested length') for site in sample_names.READS]
@@ -256,7 +273,7 @@ def halfword(source):
 def equs(screens):
     names = {**FIRMWARE, "SCREENS": screens, "ST": STATE, "CODE1": CODE1, "CODE2": CODE2, "CODE3": CODE3,
              "STORE_CODE": STORE_CODE, "STAGE": STAGE, "FIL": FIL, "DESC": DESC, "DESC2": DESC2,
-             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE,
+             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
              "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL,
@@ -266,7 +283,9 @@ def equs(screens):
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
              "NATIVE_SCOPE": NATIVE_SCOPE,
              "AUX": AUX, "BLECH_MENU": BLECH_MENU, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
-             "HDR_MAGIC": HDR_MAGIC, **AUX_WORDS,
+             "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
+             "ERR_TITLE": sample_errors.STATE + sample_errors.S_TITLE, "ERR_TEXT": sample_errors.STATE + sample_errors.S_TEXT,
+             "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_MAP": 0xC0035428,
              "FILE_READ": sample_owner.READ, "FILE_RECOVER": sample_owner.RECOVER, **OFF}
     return "".join(f".equ {k}, {v:#x}\n" for k, v in names.items())
 
@@ -381,12 +400,13 @@ fo_reset:
     ldreq r0, [r11, #TSTATE]
     pop {r8-r10, pc}
 
-; Replaces the loader's bl f_open (r0 file object, r1 path, r2 mode). Off unless the file is larger than the user bank.
+; Replaces the loader's bl f_open (r0 file object, r1 path, r2 mode). On unless EXIT is held at power-on.
 ss_fopen:
     push {r3-r11, lr}
     mov r4, r0
     mov r5, r1
     mov r7, r2
+    bl aux_init_all
     ldr r11, =ST
     bl swap_reset
     cmp r0, #0
@@ -409,6 +429,7 @@ fo_copy:
 fo_recover:
     mov r8, #0
     mov r9, #0
+    mov r10, #0
     ldr r0, =PANEL
     ldr r0, [r0]
     cmp r0, #0
@@ -428,15 +449,16 @@ fo_open:
     mov r2, r7
     bl F_OPEN
     mov r6, r0
-    cmp r6, #0
-    bne fo_out
     cmp r8, #1
     mov r8, #0
     beq fo_mode
+    cmp r6, #0
+    bne fo_panel
     cmp r9, #0
     ldreq r0, [r4, #12]
     cmpeq r0, #4096
     blo fo_short
+fo_panel:
     ldr r0, =PANEL
     ldr r0, [r0]
     cmp r0, #0
@@ -444,16 +466,21 @@ fo_open:
     ldr r0, [r0, #0x18]
     tst r0, #KILL
     bne fo_mode
+    mov r8, #1
+    cmp r6, #0
+    bne fo_mode
     ldr r0, [r4, #0xc]
     ldr r1, =ss_cap
     ldr r1, [r1]
     add r1, r1, #0x1000
     cmp r0, r1
-    bls fo_mode
-    mov r8, #1
+    movls r10, #1
 fo_mode:
-    bl aux_init
+    ldr r0, =AUX
+    str r10, [r0, #A_FITS]
     str r8, [r11, #MODE]
+    cmp r6, #0
+    bne fo_out
     cmp r8, #1
     bleq boot_pool
     b fo_out
@@ -476,8 +503,8 @@ fo_out:
     mov r0, r6
     pop {r3-r11, pc}
 
-; Replaces add r0, sp, #0x1c in the loader's loop (r5 the header, r8 behind the slot's offset): with the swap on, a slot
-; the current pattern does not use is skipped. The header is kept for the swap.
+; Replaces add r0, sp, #0x1c in the loader's loop (r5 the header, r8 behind the slot's offset): with the swap on and a file
+; larger than the user bank, a slot the current pattern does not use is skipped. The header is kept for the swap.
 ss_skip:
     push {r0-r3, r12, lr}
     ldr r12, =FILE_OWNER + 8
@@ -505,6 +532,10 @@ sk_copy:
 sk_have:
     ldr r0, [r12, #MODE]
     cmp r0, #1
+    bne sk_load
+    ldr r0, =AUX
+    ldr r0, [r0, #A_FITS]
+    cmp r0, #0
     bne sk_load
     sub r1, r8, r5
     sub r1, r1, #0x14
@@ -578,8 +609,23 @@ ss_frame:
     ldr r12, =ST
     ldr r0, [r12, #MODE]
     cmp r0, #1
-    blne aux_init
-    bne fr_out
+    beq fr_on
+    cmp r0, #2
+    bne fr_init
+    bl aux_init
+    ldr r0, =AUX + A_SAVE
+    add r1, r0, #128
+fr_pending:
+    ldr r2, [r0], #4
+    cmp r2, #0
+    bne fr_failed
+    cmp r0, r1
+    blo fr_pending
+    b fr_out
+fr_failed:
+    ldr r12, =ST
+    b fr_post
+fr_on:
     bl aux_track
     bl screen_free
     cmp r0, #0
@@ -622,6 +668,9 @@ fr_post:
     mov r1, #0
     mov r2, #0
     bl POST
+    b fr_out
+fr_init:
+    bl aux_init
 fr_out:
     pop {r0-r3, r12, lr}
     mov r0, r4
@@ -750,8 +799,7 @@ rd_part:
     ldr r0, [r0]
     ldr r1, =HDR_MAGIC
     cmp r0, r1
-    movne r0, #0
-    popne {r4-r6, pc}
+    bne rd_next
     mov r0, r6
     bl loadable
     cmp r0, #0
@@ -1192,7 +1240,7 @@ arp_next:
 ss_cmd:
     ldrb r12, [r1, #4]
     cmp r12, #MSG
-    beq ss_step
+    beq ss_save_step
     mov r3, #1
     b 0xC002D688
 
@@ -1749,16 +1797,15 @@ slot_clean:
     pop {r4, pc}
 
 ; Replaces the bl f_open of EXPORT ALL SAMPLE (mode create and write). While the swap is on or failed, the DSP holds only
-; part of the file: the export would cut the collection down to it. It returns FatFs' write protection instead, and the
-; firmware leaves with its own error before the file is touched.
+; part of the file: the export would cut the collection down to it. The firmware leaves before the file is touched, and its
+; error window says that the samples are saved already (export_refuse).
 ss_export_open:
     ldr r12, =ST
     ldr r12, [r12, #MODE]
     cmp r12, #1
     cmpne r12, #2
     bne F_OPEN
-    mov r0, #10
-    bx lr
+    b export_refuse
 .pool
 
 .org CODE3
@@ -2623,8 +2670,206 @@ cat_update_mode:
 """
 
 
+AUTOSAVE = r"""
+; EXPORT ALL SAMPLE while the swap is on: the error window of the sample error patch (code ERR_OURS) gets two lines of
+; ours. Without that patch the window says "Unknown Error.".
+export_refuse:
+    push {lr}
+    ldr r0, =ERR_TITLE
+    ldr r1, =ex_title
+    bl ex_copy
+    ldr r0, =ERR_TEXT
+    ldr r1, =ex_text
+    bl ex_copy
+    mov r0, #EXPORT_REFUSED
+    pop {pc}
+ex_copy:
+    ldrb r2, [r1], #1
+    strb r2, [r0], #1
+    cmp r2, #0
+    bne ex_copy
+    bx lr
+ex_title:
+    .asciz "Warning"
+ex_text:
+    .asciz "Samples Auto-Saved"
+    .align 2
+
+; Replaces EXPORT ALL SAMPLE's bl of the FatFs code mapper: export_refuse's result goes to the window as it is.
+ss_export_code:
+    cmp r0, #EXPORT_REFUSED
+    moveq r0, #ERR_OURS
+    bxeq lr
+    b EXPORT_MAP
+
+"""
+
+NO_SAVE_ENTRY = r"""
+no_save_clear_row:
+    push {r0-r8, lr}
+    mov r4, r0
+    ldr r0, =AUX + A_NOSAVE_MAGIC
+    ldr r0, [r0]
+    ldr r1, =NO_SAVE_MAGIC
+    cmp r0, r1
+    bne nsc_done
+    add r0, r4, #50
+    bl physical_import
+    mov r4, r0
+    cmn r4, #1
+    beq nsc_done
+    mov r5, #0
+    ldr r6, =AUX + A_NOSAVE
+    b nsc_word
+.pool
+"""
+
+NO_SAVE_SCAN = r"""
+nsc_word:
+    ldr r7, [r6, r5, lsl #2]
+nsc_bit:
+    rsbs r8, r7, #0
+    beq nsc_next
+    and r8, r7, r8
+    bic r7, r7, r8
+    .word 0xE16F1F18            ; clz r1, r8
+    rsb r1, r1, #31
+    add r0, r1, r5, lsl #5
+    ldr r1, =LAST_USER
+    cmp r0, r1
+    bhi nsc_bit
+    mov r8, r0
+    bl physical
+    cmp r0, r4
+    moveq r0, r8
+    bleq no_save_clear
+    b nsc_bit
+nsc_next:
+    add r5, r5, #1
+    cmp r5, #32
+    blo nsc_word
+nsc_done:
+    pop {r0-r8, pc}
+.pool
+"""
+
+SAVE_STEP = r"""
+ss_save_step:
+    push {r0-r4, lr}
+    bl save_requested
+    pop {r0-r4, lr}
+    b ss_step
+
+"""
+
+AUTO_SAVE = r"""
+; Every step of the swap first saves a sample WRITE on SAMPLE EDIT's added pages asked for (CATEGORY, ONE SHOT, REVERSE, DECLICK,
+; TURN MONO; script_sample_edit.s:se_save_request): once SAMPLE EDIT's own snapshot is closed, and with the transport stopped.
+; A save the card refuses stays requested and is tried again at the next step, also after a card error failed the swap.
+save_requested:
+    push {r4-r6, r10, r11, lr}
+    ldr r11, =ST
+    ldr r0, [r11, #MODE]
+    sub r0, r0, #1
+    cmp r0, #1
+    bhi sr_out
+    ldr r0, =0xC0345A20
+    ldrb r0, [r0]
+    cmp r0, #0
+    bne sr_out
+    ldr r0, =NI_TRANSPORT
+    ldr r0, [r0]
+    cmp r0, #0
+    beq sr_out
+    ldr r0, [r0, #0x308]
+    cmp r0, #0
+    cmpne r0, #12
+    bne sr_out
+    ldr r5, =AUX + A_SAVE
+    mov r4, #0
+sr_word:
+    ldr r0, [r5, r4, lsl #2]
+    cmp r0, #0
+    bne sr_bit
+    add r4, r4, #1
+    cmp r4, #32
+    blo sr_word
+    b sr_out
+sr_bit:
+    rsb r1, r0, #0
+    and r1, r0, r1
+    .word 0xE16F1F11            ; clz r1, r1
+    rsb r6, r1, #31
+    add r0, r6, r4, lsl #5
+    ldr r1, =LAST_USER
+    cmp r0, r1
+    bhi sr_clear
+    ldr r1, =AUX + A_NOSAVE_MAGIC
+    ldr r1, [r1]
+    ldr r2, =NO_SAVE_MAGIC
+    cmp r1, r2
+    bne sr_resident
+    ldr r1, =AUX + A_NOSAVE
+    ldr r1, [r1, r4, lsl #2]
+    mov r2, #1
+    tst r1, r2, lsl r6
+    bne sr_clear
+sr_resident:
+    bl resident
+    cmp r0, #0
+    beq sr_clear
+    add r0, r6, r4, lsl #5
+    bl persist_save
+    cmp r0, #0
+    bne sr_out
+sr_clear:
+    .word 0xE10FA000            ; mrs r10, cpsr
+    orr r0, r10, #0x80
+    .word 0xE121F000            ; msr cpsr_c, r0
+    ldr r0, [r5, r4, lsl #2]
+    mov r1, #1
+    bic r0, r0, r1, lsl r6
+    str r0, [r5, r4, lsl #2]
+    .word 0xE121F00A            ; msr cpsr_c, r10
+sr_out:
+    pop {r4-r6, r10, r11, pc}
+
+no_save_clear:
+    push {r0-r3}
+    mov r1, r0, lsr #5
+    and r0, r0, #31
+    ldr r2, =AUX + A_NOSAVE
+    ldr r3, [r2, r1, lsl #2]
+    mov r12, #1
+    bic r3, r3, r12, lsl r0
+    str r3, [r2, r1, lsl #2]
+    pop {r0-r3}
+    bx lr
+
+
+.pool
+"""
+
 LIVE_AUX = r"""
 ; ------------------------------------------------------------- screens: where the swap works, the lower line
+; At start also the save requests, which outlive a swap that failed later, and the no-save marks.
+aux_init_all:
+    ldr r0, =AUX + A_SAVE
+    add r1, r0, #128
+    mov r2, #0
+ai_save:
+    str r2, [r0], #4
+    cmp r0, r1
+    blo ai_save
+    ldr r0, =AUX + A_NOSAVE
+    add r1, r0, #128
+ai_nosave:
+    str r2, [r0], #4
+    cmp r0, r1
+    blo ai_nosave
+    ldr r0, =AUX + A_NOSAVE_MAGIC
+    ldr r1, =NO_SAVE_MAGIC
+    str r1, [r0]
 aux_init:
     ldr r0, =AUX
     mvn r1, #0
@@ -2853,15 +3098,18 @@ def source(screens):
                                         owner=FILE_OWNER, gate_owner=STATE + OFF['INSTEP_TASK'])
     guards = capture_fault.source(STATE + OFF["TSTATE"], admit_import=True, protect_publication=True, card_slot=True) + sample_export_fault.source(STATE + OFF["TSTATE"])
     main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + "\n.org CODE2")
-    main = main.replace(".org CODE3", sample_store.publication_source() + "\n.org CODE3")
+    main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + "\n.org CODE3")
     body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
     body += "\n.pool\n" + FIRST_FIT + LIVE_LINE
     body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + PLACEMENT + sample_pcm.source() + sample_names.source()
+    body += AUTOSAVE
     body += acquire + native_dsp_scope.source(**scope_args, part='helpers')
     body += native_sample_import.source(native_dsp_acquire.CURRENT_TASK, IMPORT_LOCK, prepare_missing=True) + capture_fault.PUBLICATION + sample_store.short_recovery_source()
+    body += AUTO_SAVE
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
-    body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW)
-    body += native_sample_persistence.source(PERSIST_RAW) + LIVE_AUX
+    body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
+    body += native_sample_persistence.source(PERSIST_RAW)
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -2889,6 +3137,8 @@ def build_code(screens):
     code = arm.assemble(source(screens), origin=CODE1)
     io, _ = sample_swap_io.build_code(origin=TRANSPORT, state=STATE + OFF["TSTATE"],
                                      write_guard=code.symbols["transfer_job_ok"])
+    if TRANSPORT + len(io) > NO_SAVE_CODE:
+        raise SystemExit("sample transport overlaps the no-save helpers")
     sections = [*code.sections, (TRANSPORT, io)]
     for at, data in sections:
         hi = next(hi for lo, hi, _ in AREAS if lo <= at < hi)
