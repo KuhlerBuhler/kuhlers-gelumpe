@@ -21,7 +21,7 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 - [Der DSP-Anfragepfad und das Warten](#der-dsp-anfragepfad-und-das-warten)
 - [Aufnahme und Einzelexport nach einem DSP-Fehler](#aufnahme-und-einzelexport-nach-einem-dsp-fehler)
 - [Einzelnes Sample dauerhaft speichern (Snapshot)](#einzelnes-sample-dauerhaft-speichern-snapshot)
-- [Import: erst vorhören, dann behalten](#import-erst-vorhören-dann-behalten)
+- [Import: auf die Karte, geladen bei Bedarf](#import-auf-die-karte-geladen-bei-bedarf)
 - [Festgelegt für das Speichern auf der Karte](#festgelegt-für-das-speichern-auf-der-karte)
 - [DSP-Befund: Ring und Speicher-DMA](#dsp-befund-ring-und-speicher-dma)
 - [Fallen der Gerätemessung](#fallen-der-gerätemessung)
@@ -354,31 +354,28 @@ Offen: Der Adapter ist nicht an die Sample-Menüs angeschlossen. Ein Adaptervers
 
 Quelle: Messung 2026-10-30/sample-snapshot
 
-## Import: erst vorhören, dann behalten
+## Import: auf die Karte, geladen bei Bedarf
 
-Gebaut für 1.5 auf beiden roten Builds, im Emulator geprüft (`tools/emu/sample_import_menu_cases.py`), am Gerät nichts. Code: `native_wav_import` und `PREVIEW_SOURCE` in `tools/patch/native_sample_import.py`.
+Gebaut auf beiden roten Builds, im Emulator geprüft (`tools/emu/sample_import_menu_cases.py`), am Gerät nichts. Code: `native_wav_import` in `tools/patch/native_sample_import.py`.
 
-- Ablauf: IMPORT SAMPLE auf einen Nutzerplatz (501 bis 999) prüft nur Katalog und Belegung (`catalogue_end_update`) und ruft Korgs Import `0xC003644C`. Der legt das Sample allein in den DSP, über den Cursor des Swaps. Die Karte bleibt unberührt. `PREVIEW` (`STATE + 0x1FC`) merkt Slot und Phase.
-- Öffnen: `preview_frame` läuft im UI-Frame vor `ss_frame` (Hook `0xC00836F4`). Steht der Browser (Bildschirm 39) ohne Übergang, merkt es den bisherigen SAMPLE-EDIT-Slot (`Modell + 0x3FC`), setzt den neuen und schaltet auf Bildschirm 38. Dessen Konstruktor schickt Befehl `0x20`: alle 16 Parts spielen den Slot, alle Pads leuchten (wie SAMPLE EDIT selbst).
-- WRITE: Korgs SAMPLE-EDIT-WRITE geht über den Speicherweg des Swaps (`native_save_command`), der Slot landet geprüft in der Bibliothek auf der Karte.
-- Ende: verlässt der Bildschirm 38 (auch über das BLECH-Menü 45 hinaus), setzt `preview_frame` den alten SAMPLE-EDIT-Slot zurück, setzt Phase 3 und schickt dem Befehlstask `MSG`. SAMPLE EDITs eigenes EXIT (`0x21`) gibt die Parts zurück und geht auf Bildschirm 37, `preview_frame` schaltet von dort weiter auf den Browser (39).
-- Verwerfen: der Befehlstask (`ss_msg`, `preview_discard`) räumt hinter dem EXIT und einem laufenden WRITE auf. Ist der Slot dann indiziert (WRITE war schneller), bleibt er. Sonst löscht `persist_delete_row` die DSP-Zeile, Name und Signatur, der Cursor geht zurück. Auf der Karte war nie etwas.
-- Ohne Vorhören: Werks-Slots (unter 500) gehen wie bisher an Korgs Import allein. Hat der DSP keinen Platz oder scheitert Korgs Import, nimmt die Bibliothek das Sample gleich auf (`store_import_new`), der Swap lädt es bei der Auswahl. Ein zweiter Import, solange eine Vorschau offen ist, wird abgelehnt.
-- Blau: das IMPORT SAMPLE der blauen (`tools/patch/user_samples.py`) schreibt zuerst die Kartendatei und lädt dann mit einem Bump-Allocator ohne Freigabe in den DSP, und es gibt kein SAMPLE EDIT mit Pads. Vorhören dort braucht einen eigenen WAV-Lader, ein Zurücknehmen im DSP und eine Pad-Wiedergabe. Nicht gebaut.
+- Ablauf: im Dateibrowser von IMPORT SAMPLE öffnet MENU Korgs Platzwahl, ein zweites MENU importiert. Auf einen Nutzerplatz (501 bis 999) schreibt `store_import_new` das Sample nur in die Bibliothek auf der Karte, Korgs Import `0xC003644C` läuft dafür nicht.
+- Laden: spielt das aktuelle Pattern den Platz, lädt der Swap ihn über seinen normalen Auftrag (`pick`, erst was das laufende Pattern braucht). Sonst bleibt das Sample nur auf der Karte und kommt, wenn ein Part es wählt. Für ein frisch importiertes Sample wird kein anderes aus dem DSP verdrängt (gemessen im Emulator: alle vorher geladenen Samples bleiben geladen).
+- Werks-Slots (unter 500) gehen wie bisher an Korgs Import allein, ohne Karte.
+- Blau: das IMPORT SAMPLE der blauen (`tools/patch/user_samples.py`) ist ein eigener Weg und bleibt unverändert.
 
 Test am Gerät, noch nicht gelaufen:
 
-1. IMPORT SAMPLE eines kurzen WAV auf einen freien Platz ab 501: SAMPLE EDIT öffnet mit dem Namen, alle Pads leuchten, jedes Pad spielt das Sample.
-2. EXIT: zurück im Browser, der Platz ist leer (OSC-Drehgeber überspringt ihn), die Karte unverändert, SAMPLE EDIT zeigt danach wieder den vorherigen Slot.
-3. Noch einmal importieren, WRITE und bestätigen, EXIT: das Sample bleibt, nach dem Neustart ist es da.
-4. Import auf einen Werks-Slot: wie bisher, kein SAMPLE EDIT.
+1. IMPORT SAMPLE eines kurzen WAV, MENU, freien Platz ab 501 wählen, MENU: das Sample ist auf der Karte, der OSC-Drehgeber findet den Platz, beim Wählen klingt es.
+2. Dasselbe auf einen Platz, den ein Part des laufenden Patterns benutzt: das Sample klingt dort kurz nach dem Import, die anderen Parts klingen weiter.
+3. Neu starten: das Sample ist da.
+4. Import auf einen Werks-Slot: wie bisher.
 
 ## Festgelegt für das Speichern auf der Karte
 
 Entschieden vor dem Bau (Plan, der Stand der Umsetzung steht in [Sample-Sammlung](../messungen/2026-10-27-sample-store.md)):
 
 - Die Karte ist der dauerhafte Sample-Speicher, der DSP hält nur den gerade nötigen Satz. Ein voller DSP verhindert keinen Kartenimport. Es gibt keine zusätzliche Grenze aus DSP-Größe oder Dateigröße. Die Nutzerplätze bleiben 501 bis 999. Die einzelne Datei bleibt durch 32-Bit-Offsets auf 4294967295 Byte begrenzt. Für eine spätere gemeinsame Projektdatei gibt es kein vorweggenommenes Containerformat.
-- Auslöser: Sample-WRITE speichert den geänderten Slot (Name, Loop, Slice und destruktive Bearbeitung zusammen). Ein Import bei vollem DSP, bestätigtes Löschen und fertige Aufnahme oder fertiges Resampling sind direkte Speicheraufträge. Ein Import mit Platz im DSP ist erst eine Vorschau, sein WRITE speichert ([Import: erst vorhören](#import-erst-vorhören-dann-behalten)). Abspielen, Sample-Auswahl, Patternwechsel und Swap schreiben nie. WRITE ohne Änderung hängt nichts an. Ein einzelner Drehgeberschritt oder das bloße Verlassen der Bearbeitung speichert nicht. Das normale Pattern-WRITE schreibt keine Sample-Bibliothek.
+- Auslöser: Sample-WRITE speichert den geänderten Slot (Name, Loop, Slice und destruktive Bearbeitung zusammen). Import, bestätigtes Löschen und fertige Aufnahme oder fertiges Resampling sind direkte Speicheraufträge ([Import](#import-auf-die-karte-geladen-bei-bedarf)). Abspielen, Sample-Auswahl, Patternwechsel und Swap schreiben nie. WRITE ohne Änderung hängt nichts an. Ein einzelner Drehgeberschritt oder das bloße Verlassen der Bearbeitung speichert nicht. Das normale Pattern-WRITE schreibt keine Sample-Bibliothek.
 - Erfolg melden Sample-WRITE, Import und Löschen erst, wenn der gemeinsame Schreibweg den neuen Kartenstand geprüft hat. Bei Fehler bleibt der Zustand als ungesichert erkennbar, ein nur im DSP geänderter Slot gilt nicht als gespeichert.
 - `EXPORT ALL SAMPLE` schreibt nicht mehr, solange der Swap an ist (Modus 1 oder 2): der Aufruf `F_OPEN` des Exports (Haken `0xC0039FB0`) liefert einen eigenen Fehlercode, die Fehlerzuordnung (`0xC0039FBC`) macht daraus das Fenster "Warning / Samples Auto-Saved", die Datei bleibt unverändert. Ohne den Patch `sample-errors` zeigt das Fenster "Unknown Error.". Mit EXIT beim Einschalten ist der Swap aus und der Export schreibt wie bei Korg. Gemessen im Emulator, rot und Hacktribe.
 - Automatisches Speichern: CATEGORY, REVERSE und TURN MONO in SAMPLE EDIT setzen ein Bit in der Bitmap bei `SAVE_REQUESTS` (`0xC2767E20`, 1024 Bit). Nach EXIT aus SAMPLE EDIT, im Stand (Transport 0 oder 12), speichert der Befehlstask den niedrigsten Platz mit dem gemeinsamen Schreibweg und löscht erst danach das Bit. Ein Fehlschlag (Karte gezogen) lässt das Bit stehen, der Swap geht auf Modus 2 und versucht es weiter, bis es klappt. WRITE, Aufnahme, Resampling, Import und Löschen speichern wie bisher sofort. Gespeichert wird die ganze PCM mit den Punkten, nicht ab START POINT wie Korgs Export. Gemessen im Emulator, rot und Hacktribe: `samplecat:category_saved_after_exit_and_kept_at_start`, `samplecat:category_save_retried_after_the_card_was_pulled` (Karte beim zweiten Schreibzugriff gezogen, nach dem Stecken gespeichert, nach Neustart da), `samplecat:turn_mono_saved_mono`, `samplecat:reverse_saved_pcm_and_bit`, `samplecat:declick_saved_byte_53`.

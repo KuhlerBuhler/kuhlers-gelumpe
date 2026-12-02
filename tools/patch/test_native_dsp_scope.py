@@ -21,6 +21,15 @@ def word(value):
     return struct.pack('<I', value & 0xFFFFFFFF)
 
 
+def during_wait(m, action):
+    """Hold the resource busy so the take waits once, then change state inside that wait."""
+    m.put(SEMA, 0)
+    def change(*_):
+        action()
+        m.put(SEMA, 1)
+    m.uc.hook_add(unicorn.UC_HOOK_CODE, change, begin=CODE + 0x4200, end=CODE + 0x4200)
+
+
 class Machine:
     def __init__(self, *, polls=5, clock=True, step=0, start=0, irq=False, gate=False, guarded=False, gate_owner=False):
         self.uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
@@ -579,13 +588,11 @@ class AcquisitionOwnership(unittest.TestCase):
             with self.subTest(address=address):
                 m = Machine(gate=True, guarded=True)
                 m.put(STATE + 32, 1)
-                m.put(SEMA, 1)
-                m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_, address=address, changed=changed:
-                              m.put(address, changed), begin=m.symbols['native_resource_acquired'], end=m.symbols['native_resource_acquired'])
+                during_wait(m, lambda address=address, changed=changed: m.put(address, changed))
                 m.run(native=True)
                 self.assertEqual(m.u32(SUCCESS), 0)
                 self.assertEqual(m.u32(SEMA), 1)
-                self.assertEqual(len(m.releases), 1)
+                self.assertEqual(m.releases, [])
                 self.assertEqual(m.u32(SCOPE), 0)
 
     def test_an_acquisition_must_not_replace_another_active_recovery_frame(self):
@@ -620,15 +627,18 @@ class LibraryBinding(unittest.TestCase):
 
     def test_sample_data_and_owned_steps_remain_bound_to_the_library(self):
         for own_step, address in ((False, DSP_MIN), (True, 0xFF900018)):
-            for phase in ('native_resource_acquired', 'native_scope_tick'):
+            for phase in ('wait', 'native_scope_tick'):
                 with self.subTest(step=own_step, phase=phase):
                     m = self.machine(own_step)
-                    at = m.symbols[phase]
-                    m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: m.put(STATE + 0x204, 1), begin=at, end=at)
+                    if phase == 'wait':
+                        during_wait(m, lambda: m.put(STATE + 0x204, 1))
+                    else:
+                        at = m.symbols[phase]
+                        m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: m.put(STATE + 0x204, 1), begin=at, end=at)
                     m.run_sample(0xC00142D4, 1, sample_address=address)
                     self.assertEqual(m.u32(SUCCESS), 0)
                     self.assertEqual(m.u32(FAULT), 2 if phase == 'native_scope_tick' else 0)
-                    self.assertEqual((m.u32(SCOPE), m.u32(SEMA), len(m.releases)), (0, 1, 1))
+                    self.assertEqual((m.u32(SCOPE), m.u32(SEMA), len(m.releases)), (0, 1, 1 if phase == 'native_scope_tick' else 0))
 
     def test_parameter_writes_keep_the_deadline(self):
         m = self.machine(step=p.DEADLINE_TICKS)
@@ -665,8 +675,7 @@ class LibraryBinding(unittest.TestCase):
 
     def test_parameter_writes_keep_the_task_check_after_waiting(self):
         m = self.machine()
-        at = m.symbols['native_resource_acquired']
-        m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: m.put(STATE + 36, 0xC06A2564), begin=at, end=at)
+        during_wait(m, lambda: m.put(STATE + 36, 0xC06A2564))
         m.run_sample(0xC00142D4, 1, sample_address=0xFF900018)
         self.assertEqual((m.u32(SUCCESS), m.u32(FAULT), m.u32(SCOPE), m.u32(SEMA)), (0, 0, 0, 1))
 

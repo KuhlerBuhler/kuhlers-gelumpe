@@ -2611,9 +2611,6 @@ select,
 .cee-settings { display: flex; flex-direction: column; gap: var(--space-4); }
 .cee-settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .cee-settings-button { justify-content: flex-start; gap: var(--space-2); }
-.cee-donate { justify-content: center; text-decoration: none; }
-/* The about page has no entry in the list: a quiet link under the donate button. */
-.cee-about-link { align-self: center; margin-top: calc(var(--space-3) * -1); font-size: var(--text-sm); }
 .cee-settings-button .cee-icon { flex: none; }
 .cee-midi { margin-top: var(--space-6); gap: var(--space-3); }
 .cee-midi-report { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -3764,6 +3761,18 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 /* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
+
+/* The loop cutter under the WAV import: a waveform with the loop marked, dragged sideways to move the loop. */
+.cee-loop-wave {
+  display: block;
+  width: 100%;
+  height: calc(var(--space-16) * 2);
+  background: var(--color-surface-panel-alt);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
 
 /* The language menu at the end of the navbar (settings.mjs, languageSwitch): the menu of the mode button, opened to the left. */
 /* The touch target stays full size; it reaches into the navbar's padding so the bar keeps its height. */

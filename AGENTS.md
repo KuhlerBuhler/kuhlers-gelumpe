@@ -217,6 +217,22 @@ Docs state what holds now; before and after belong in commits and release notes.
 - On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
   `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
   the release pull request.
+- What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead
+  (`gh pr checks <n>`); locally run only a single red case or what no workflow covers.
+
+  | Check | Workflow | What it runs |
+  |---|---|---|
+  | `unit` | Test | `node --test "test/*.test.mjs"` (2 shards), DESIGN.md lint; docs-only PRs get a short docs run |
+  | `browser` | Test | `node --test "test/e2e/*.e2e.mjs"` (4 shards) |
+  | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
+  | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
+  | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
+  | `patches` | Verify patches | `check.py --quick` plus scoped case modules on all four originals, start phase, fx card, DSP tube; full check on the release PR |
+  | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
+
+  Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other
+  workflows (Automerge, Release, Release merge, Build apps, Build Android, Docker image, Discord release, Sync
+  develop, Update PRs, Delete merged branch) merge, build or publish and test nothing.
 - A branch does not have to be current with develop to be merged; merge develop in only when you need its changes.
   Never rebase or force-push a shared branch.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
