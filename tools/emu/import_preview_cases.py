@@ -28,7 +28,7 @@ from machine import load_flash
 
 PREVIEW = 0xC018F5F0            # the preview's words (tools/patch/script_hooks.py PREVIEW)
 STATE, SLOT = 0, 8
-IDLE, BOUND, FREE = 0, 4, 7
+IDLE, LOADING, BOUND, FREE = 0, 2, 4, 7
 LIST = 0xC0345ECC               # the file browser's list: view at +8, entries from +0x308 to +0x30C
 SCREENS = 0xC03404C0            # the screen manager: +0x2C screen, +0x20 screen object (+0x3C its step)
 IMPORT_SCREEN = 39
@@ -45,6 +45,7 @@ SLOT_FIRST = 998
 MODES = (3, 4, 5, 6, 7, 0, 2, 9)
 SHORT, LONG = 20000, 300000     # frames of 48 kHz mono: 0.4 s and 6.25 s
 FIVE_SECONDS = 48000 * 5 * 2    # bytes of the cut long file
+KILL = 0x2000                   # EXIT held at power-on: the swap stays off (tools/patch/sample_swap.py KILL)
 
 
 def has_hooks(payload):
@@ -364,34 +365,109 @@ def case_swap_evicts(payload, flash):
     during = box.residents()
     release(box, 6)
     box.tap("exit", 1.0)
+    gone = unloaded(box)
+    box.to_main()
+    box.choose(0)
+    back = box.until(lambda: box.running() == 0 and {500, 501} <= set(box.residents()), 15.0)
     return [entry("swap_on_makes_room", box.state("MODE") == 1 and switched and opened and loaded and before == [500, 501, 502]
                   and 502 in during and SLOT_FIRST in during and len(during) < len(before) + 1,
                   f"swap mode {box.state('MODE')}, before {before}, while bound {during}"),
-            entry("swap_on_exit_unloads", unloaded(box), f"state {state(box)}, in the DSP {box.residents()}"),
+            entry("swap_on_exit_unloads", gone, f"state {state(box)}"),
+            entry("swap_on_moved_out_come_back", back, f"pattern {box.running()}, in the DSP {box.residents()}"),
             entry("swap_no_assertion", not box.m.asserts, box.m.asserts)]
 
 
-def case_dsp_full(payload, flash):
-    """Swap off: a full DSP shows DSP FULL and loads nothing."""
-    box = boot(payload, flash)
-    mode = box.state("MODE")
+def case_swap_wakes(payload, flash):
+    """Swap asleep (MODE 0: the library fit at start), pattern 1 live. The DSP is full, so the preview wakes the swap, which
+    moves 500 and 501 out; back on pattern 0 the swap loads them again."""
+    box = c.Box(payload, flash, c.small(range(500, 506)), [500, 501], bank={1: [502]},
+                extra={"/a1.wav": c.plain_wav(60000).hex()})
+    asleep = box.state("MODE")
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 15.0)
+    box.run(1.0)
+    before = box.residents()
+    box.m.uc.mem_write(c.symbols(box.payload)["ss_cap"], struct.pack("<I", 0x40000))
     opened = browser(box)
-    at = c.IMAGE + payload.find(b"DSP FULL\0")
+    full_dsp(box)
+    pad(box, 6)
+    loaded = bound(box)
+    during = box.residents()
+    release(box, 6)
+    box.tap("exit", 1.0)
+    gone = unloaded(box)
+    box.to_main()
+    box.choose(0)
+    back = box.until(lambda: box.running() == 0 and {500, 501} <= set(box.residents()), 15.0)
+    return [entry("swap_wakes_and_makes_room", asleep == 0 and box.state("MODE") == 1 and switched and opened and loaded
+                  and 502 in during and SLOT_FIRST in during and not {500, 501} <= set(during),
+                  f"swap mode {asleep} then {box.state('MODE')}, before {before}, while bound {during}"),
+            entry("swap_wakes_exit_unloads", gone, f"state {state(box)}"),
+            entry("moved_out_come_back", back, f"pattern {box.running()}, in the DSP {box.residents()}"),
+            entry("swap_wakes_no_assertion", not box.m.asserts, box.m.asserts)]
+
+
+def dsp_full_seen(box, n):
+    at = c.IMAGE + box.payload.find(b"DSP FULL\0")
     reads = []
     box.m.uc.hook_add(unicorn.UC_HOOK_MEM_READ, lambda *_: reads.append(1), begin=at, end=at + 8)
     full_dsp(box)
     before = box.residents()
-    pad(box, 9)
+    pad(box, n)
     box.until(lambda: bool(reads), 3.0)
     box.run(0.3)
-    release(box, 9)
-    return [entry("dsp_full_shown", mode == 0 and opened and len(reads) >= 8, f"swap mode {mode}, text bytes read {len(reads)}"),
-            entry("dsp_full_loads_nothing", state(box) == IDLE and not box.resident(SLOT_FIRST) and box.residents() == before
-                  and all_red(box), f"state {state(box)}, in the DSP {box.residents()}"),
+    release(box, n)
+    return len(reads), before
+
+
+def case_dsp_full(payload, flash):
+    """DSP FULL only when every sample in the DSP belongs to the live pattern. With EXIT held at power-on the script runtime
+    is off, so the preview does nothing at all."""
+    box = c.Box(payload, flash, c.small(range(500, 506)), [500, 501], extra=files(), held=KILL)
+    box.run(1.0)
+    out = [entry("exit_held_preview_off", box.state("MODE") == 0 and state(box) > FREE and not box.resident(SLOT_FIRST),
+                 f"swap mode {box.state('MODE')}, preview state {state(box):#x} (above {FREE}: never started)")]
+    box = c.Box(payload, flash, c.small(range(500, 502)), [500, 501], cap=0x40000,
+                extra={"/a1.wav": c.plain_wav(LONG).hex()})
+    opened = browser(box)
+    reads, before = dsp_full_seen(box, 9)
+    out += [entry("dsp_full_all_live", opened and reads >= 8 and box.residents() == before and not box.resident(SLOT_FIRST),
+                  f"swap mode {box.state('MODE')}, text bytes read {reads}, in the DSP {box.residents()}"),
             entry("dsp_full_no_assertion", not box.m.asserts, box.m.asserts)]
+    return out
 
 
-GROUPS = (case_flow, case_modes, case_sequencer, case_robust, case_swap_evicts, case_dsp_full)
+# ------------------------------------------------------------------ loading starts on a press, a move cancels it
+def case_cancel(payload, flash):
+    box = boot(payload, flash)
+    before = dict(res=box.residents(), cursor=box.u32(c.CURSOR))
+    opened = browser(box)
+    seen = []
+    for name in ("b2.wav", "c3.wav", "a1.wav", "c3.wav"):
+        goto(box, name)
+        box.run(0.5)
+        seen.append((state(box), box.resident(SLOT_FIRST)))
+    no_press = all(s == IDLE and not r for s, r in seen)
+    pad(box, 0)
+    started = box.until(lambda: state(box) == LOADING, 1.0)
+    box.run(0.2)
+    box.dev.turn(-1, 0.02)
+    ticks = 0
+    while state(box) == LOADING and ticks < 100:
+        box.run(0.02)
+        ticks += 1
+    release(box, 0)
+    gone = unloaded(box)
+    box.run(0.3)
+    return [entry("cursor_alone_loads_nothing", opened and no_press, f"(state, 998 resident) per file {seen}"),
+            entry("move_cancels_load", started and ticks * 0.02 < 0.5 and gone,
+                  f"load ended {ticks * 0.02:.2f} s after the move, unloaded {gone}"),
+            entry("cancel_frees_room", box.residents() == before["res"] and box.u32(c.CURSOR) == before["cursor"]
+                  and all_red(box), f"in the DSP {box.residents()}, cursor {box.u32(c.CURSOR):#x} was {before['cursor']:#x}"),
+            entry("cancel_no_assertion", not box.m.asserts, box.m.asserts)]
+
+
+GROUPS = (case_flow, case_modes, case_sequencer, case_robust, case_swap_evicts, case_dsp_full, case_swap_wakes, case_cancel)
 
 
 def group_entries(payload, flash, i):
