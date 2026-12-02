@@ -15,7 +15,7 @@ everything at start as usual.
 1. In the blechtribe app, under Samples, add many of your own WAVs, more than 30 MB together, and choose "Write to the card".
 2. Restart the Electribe. Does it start normally?
 3. Build a few patterns that use different samples of your own.
-4. Switch between the patterns, while stopped and while playing. Does every pattern sound right? Does the switch happen?
+4. Switch between the patterns, while stopped and while playing. Does every pattern sound right? Does the switch happen? While a switch waits for its samples, the lower line shows how many are loaded, e.g. `NEXT:002 1/3`.
 5. Turn the OSC knob on a part. Do your samples show up, do they sound?
 6. Import a sample with IMPORT SAMPLE and save it. Is it still there after a restart?
 7. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.

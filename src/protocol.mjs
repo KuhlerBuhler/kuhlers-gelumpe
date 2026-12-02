@@ -53,7 +53,10 @@ export const GLOBAL_SIZE = 256;
 export const BLECH = {
   INFO: 0x60, READ: 0x61, BEGIN: 0x62, DATA: 0x63, FLASH: 0x64, FILE_READ: 0x65, FILE_BEGIN: 0x66, PLUGIN_BEGIN: 0x67, EXEC: 0x6f,
   R_INFO: 0x68, R_READ: 0x69, R_BEGIN: 0x6a, R_DATA: 0x6b, R_FLASH: 0x6c, R_FILE_READ: 0x6d, R_FILE_BEGIN: 0x6e, R_EXEC: 0x70,
-  FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
+  FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, FILE_READ_STREAM: 0x74, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
+  /** INFO flag: FILE READ STREAM answers up to STREAM_MAX blocks to one request, and a request sent right behind the one being answered is queued (before this flag it was not safe) */
+  FLAG_PIPELINE: 0x1000,
+  STREAM_MAX: 8,
   STATUS: { OK: 0, BAD_CRC: 1, REFUSED: 2, RANGE: 3, FLASH: 4, VERIFY: 5, FILE: 6 },
   /** INFO flag: FLASH READ, in pieces of up to FLASH_MAX bytes */
   FLAG_FLASH: 0x08,
@@ -259,6 +262,8 @@ export const blechFlash = (channel, addr, length, model = DEVICE_ID) => blechFra
 export const blechExec = (channel, addr, arg = 0, model = DEVICE_ID) => blechFrame(channel, BLECH.EXEC, words(addr, arg), model);
 export const blechFileRead = (channel, offset, length, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_READ, words(offset, length), model);
 export const blechFileBegin = (channel, offset, length, crc, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_BEGIN, words(offset, length, crc), model);
+/** `count` blocks of `length` bytes from `offset`, one FILE READ answer each, one behind the other (needs BLECH.FLAG_PIPELINE). */
+export const blechFileReadStream = (channel, offset, length, count, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_READ_STREAM, words(offset, length, count), model);
 /** The sample file commands: `source` and `target` are FILE offsets with their selector bits (FILE_SAMPLE, and FILE_OTHER for the temp file). */
 export const blechFileCopy = (channel, source, target, length, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_COPY, words(source, target, length), model);
 export const blechFileDelete = (channel, selector, model = DEVICE_ID) => blechFrame(channel, BLECH.FILE_DELETE, words(selector), model);
@@ -336,6 +341,12 @@ export function parseBlechFileRead(msg, channel, length, model = DEVICE_ID) {
   return { offset: word(1), bytes, size: word(4) };
 }
 
+/** True when a FILE READ answer ends a stream: the device says no, or the block is shorter than asked (the end of the file). The CRC is not looked at. */
+export function fileReadEnds(msg, channel, length, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_FILE_READ, 5, FILE_READ, model);
+  return word(0) !== BLECH.STATUS.OK || word(2) < length;
+}
+
 /** The answer to FILE BEGIN: ok, or why the write was refused before any byte was sent. */
 export function parseBlechFileBegin(msg, channel, model = DEVICE_ID) {
   const { word } = blechWords(msg, channel, BLECH.R_FILE_BEGIN, 3, FILE_WRITE, model);
@@ -408,7 +419,7 @@ export function describeMessage(msg) {
   if (func === BLECH.INFO) return { kind: "blech-info", channel: d[2] - 0x30, length: 0 };
   if (func === BLECH.READ || func === BLECH.BEGIN) return { kind: func === BLECH.READ ? "read-ram" : "write-address", channel: d[2] - 0x30, addr: readU32le(payload, 0), length: readU32le(payload, 4) };
   if (func === BLECH.DATA) return { kind: "write-data", channel: d[2] - 0x30, length: payload.length };
-  if (func === BLECH.FILE_READ || func === BLECH.FILE_BEGIN || func === BLECH.PLUGIN_BEGIN) return { kind: func === BLECH.FILE_READ ? "file-read" : "file-write", channel: d[2] - 0x30, offset: readU32le(payload, 0), length: readU32le(payload, 4) };
+  if (func === BLECH.FILE_READ || func === BLECH.FILE_READ_STREAM || func === BLECH.FILE_BEGIN || func === BLECH.PLUGIN_BEGIN) return { kind: func === BLECH.FILE_READ || func === BLECH.FILE_READ_STREAM ? "file-read" : "file-write", channel: d[2] - 0x30, offset: readU32le(payload, 0), length: readU32le(payload, 4) };
   if (func === FUNC.EXECUTE || func === BLECH.EXEC) return { kind: "execute", channel: d[2] - 0x30, addr: readU32le(payload, 0), length: 0 };
   if (func === BLECH.FLASH) return { kind: "read-flash", channel: d[2] - 0x30, addr: readU32le(payload, 0), length: readU32le(payload, 4) };
   if (func === FUNC.READ_RAM || func === FUNC.WRITE_ADDR || func === FUNC.READ_FLASH) {

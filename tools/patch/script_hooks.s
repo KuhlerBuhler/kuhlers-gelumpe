@@ -605,6 +605,7 @@ frame_gate_open:
     bl glide_frame               ; BPM GLIDE: GLIDE CHAIN and GLIDE SWITCH (script_glide.s)
     bl battery_frame             ; BATTERY %: the percent next to the load meter (script_battery.s)
     bl declick_frame             ; DECLICK: the moved points of a sample (script_sample_edit.s)
+    bl se_frame                  ; SAMPLE EDIT's pages of the BLECH menu: "saved" goes after 2 s (script_sample_edit.s)
     ldr r1, =APP_STATE
     ldr r1, [r1]
     cmp r1, #0

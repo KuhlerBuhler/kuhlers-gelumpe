@@ -201,7 +201,7 @@ export class DeviceSession {
       const synth = model === SYNTH_MODEL;
       const info = sampler || synth ? await this.sender.blechInfo(model) : null;
       const usable = info && info.version === BLECH.VERSION && (info.flags & 3) === 3 && info.maxBlock >= 256;
-      if (usable) this.sender.blech = { maxBlock: info.maxBlock, flash: !!(info.flags & BLECH.FLAG_FLASH), exec: !!(info.flags & BLECH.FLAG_EXEC), model };
+      if (usable) this.sender.blech = { maxBlock: info.maxBlock, flash: !!(info.flags & BLECH.FLAG_FLASH), exec: !!(info.flags & BLECH.FLAG_EXEC), pipeline: !!(info.flags & BLECH.FLAG_PIPELINE), model };
       const candidates = sampler || synth ? this.known.filter(k => k.version[0] === version[0] && k.version[1] === version[1] && (k.build === "synth") === synth) : [];
       const profile = candidates.find(k => (k.build ?? "hacktribe") === "hacktribe");
       let hacktribe = false;

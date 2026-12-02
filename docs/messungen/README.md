@@ -146,6 +146,7 @@ Wie das Gerät auf Nachrichten antwortet, Größen, Zeiten und Schutzgrenzen.
 - [Tasten vom Rechner (KORG.press und KORG.turn)](2026-10-22-tasten-vom-rechner.md)
 - [Hacktribes Flash-Schreibbefehl und die Pattern-Schreibvorgänge (24.10.)](2026-10-24-hacktribe-flash.md)
 - [Die Sample-Datei über SysEx, 2026-10-26](2026-10-26-sample-datei-sysex.md)
+- [USB schneller: wo die Zeit eines FILE READ hingeht, 2026-11-30](2026-11-30-usb-schneller.md)
 - [Test-Modus und Fernbedienung aller Bedienelemente](2026-10-29-test-modus-fernsteuerung.md)
 - [DEV MODE am Gerät: Schritte und Ergebnisse](2026-11-14-dev-mode-geraet.md)
 - [DEV MODE: was im Firmware-Abbild gesperrt bleibt](2026-11-14-dev-mode-sperrbereiche.md)

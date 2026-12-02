@@ -26,6 +26,7 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
    einem Part.
 3. **Wechsel bei PLAY.** Pattern 1 spielen, Pattern 2 wählen und mit MENU bestätigen. **Erwartet:** am Sequenzende
    (spätestens ein paar Durchläufe später) wechselt es, beide klingen richtig. Das laufende Pattern setzt nicht aus.
+   Solange es wartet, zeigt die untere Zeile statt des Namens, wie viele Samples schon da sind, z. B. `NEXT:002 1/3`.
 4. **Hin und her.** Zehnmal zwischen 1 und 2 wechseln, bei PLAY. **Erwartet:** jeder Wechsel kommt, ab dem zweiten Mal
    schneller (die Samples liegen dann im Zwischenspeicher).
 5. **Chain.** Pattern 3 spielen. **Erwartet:** die Chain läuft 3, 4, 3, 4 weiter, beide mit den richtigen Samples.
@@ -33,12 +34,14 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
    Pattern 1, nicht der nächste Chain-Schritt.
 7. **OSC-Drehgeber.** Auf einem Part mit eigenem Sample den OSC-Regler drehen. **Erwartet:** die Namen der eigenen Samples
    erscheinen der Reihe nach, ein gewähltes Sample klingt nach kurzer Zeit. Kein Sample bleibt stumm.
-8. **Menü bei PLAY.** Pattern 1 spielen, ein Menü öffnen (z. B. GLOBAL), wieder raus, Pattern 2 bestätigen.
-   **Erwartet:** der Wechsel kommt. Er darf hier langsamer sein als in Schritt 4.
+8. **Menü bei PLAY.** Pattern 1 spielen, ein Menü öffnen (z. B. GLOBAL) und darin bleiben, Pattern 2 bestätigen.
+   **Erwartet:** der Wechsel kommt im Menü genauso schnell wie in Schritt 4.
+   Dann SAMPLE EDIT öffnen: dort lädt der Swap nicht, ein Wechsel wartet, bis SAMPLE EDIT wieder zu ist.
 9. **Import.** Bei STOP ein kurzes WAV mit IMPORT SAMPLE holen: MENU, einen freien Platz ab 501 wählen, MENU.
    Neu starten. **Erwartet:** das Sample ist nach dem Neustart da und klingt.
 10. **Löschen.** Ein eigenes Sample in SAMPLE EDIT löschen, das kein Pattern benutzt. Neu starten. **Erwartet:** es ist
-    weg, alle anderen Samples klingen wie vorher.
+    weg, alle anderen Samples klingen wie vorher. Dann ein Sample löschen, das Pattern 2 benutzt, Pattern 2 wählen.
+    **Erwartet:** der Wechsel kommt, der Part ist stumm, alle anderen Parts klingen.
 11. **Karte raus und rein.** Bei STOP die SD-Karte ziehen, zehn Sekunden warten, wieder stecken. Dann Schritt 10 mit
     einem anderen Sample. **Erwartet:** Löschen klappt ohne Fehlermeldung. Danach Pattern 2 wählen: es klingt richtig.
 12. **Lange Sitzung.** Zehn Minuten spielen und Patterns wechseln, auch Pattern-Bänke weiter hinten. **Erwartet:** keine
