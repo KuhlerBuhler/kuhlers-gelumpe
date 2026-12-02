@@ -167,8 +167,9 @@ Quelle: Messung 2026-11-09/sample-swap-develop
 
 Bereitschaft gegen Planung (gemessen im ARM-Modell und im Emulator):
 
-- Gescheiterte oder fehlende Nutzerslots halten den Wechsel auf. Die Ladeplanung darf gescheiterte Aufträge überspringen, die Bereitschaft nicht. Ein Ziel ist erst bereit, wenn jeder benötigte Nutzerslot über die drei Zuordnungen als aktiv im DSP gefunden wird, auch wenn er im aktuellen Dateikopf fehlt. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
-- Beide Wechselhaken prüfen auch in `MODE = 2` weiter. Vollständig residente Ziele dürfen weiter wechseln, sie brauchen keinen DSP-Transfer.
+- Ein Ziel ist bereit, wenn jeder benötigte Nutzerslot, den der Swap laden kann, als aktiv im DSP gefunden wird. Ein Slot, der in der Datei fehlt (gelöscht oder nie auf der Karte) oder dessen Ladeauftrag gescheitert ist, hält den Wechsel nicht auf: der Wechsel kommt, der Part behält die Nummer und bleibt stumm, wie bei der Firmware ohne Swap. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
+- Ohne gültigen Dateikopf hält jeder nicht residente Nutzerslot den Wechsel auf, weil dann nicht feststeht, was fehlt.
+- Nach einem Kartenfehler (`MODE = 2`) lädt nichts mehr, Wechsel kommen sofort, nicht residente Slots bleiben stumm.
 - Ein gelatchter Transportfehler stoppt weitere Ladeaufträge, die Kette behält ihren letzten Wiederholungszähler. Ein gescheiterter Ladeversuch macht einen Slot nie spielbar.
 - Mit einem DSP-Fehler verweigert die Bereitschaft auch residente, leere und nur mit Werkssamples belegte andere Patterns, das laufende bleibt. Gemessen im Emulator: Ohne diese Regel wechselt die Nummer von 0 auf 5 trotz DSP-Fehler. Vorhandene PCM beweist nicht, dass die Stimmen- und Parameterkommandos des neuen Patterns laufen können. Ein reiner Kartenfehler bleibt davon getrennt.
 
@@ -176,9 +177,11 @@ Quelle: Messung 2026-10-27/sample-swap-1-4, Messung 2026-10-29/sample-swap-warte
 
 Pausenregeln (hergeleitet, mit erzeugten ARM-Tabellen gemessen):
 
-- Ladeabschnitte laufen nur auf der unverdeckten Hauptseite in einem der Sequencer-Zustände 0 bis 5.
-- Fenster, andere Seiten, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge. Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
-- Das Pausieren behält den zuletzt beobachteten PLAY-Zustand. Sonst würde die Rückkehr aus einem Menü einen neuen Füllstart auslösen.
+- Ladeabschnitte laufen auf jeder Seite ohne offenes Fenster in einem der Sequencer-Zustände 0 bis 5, auch in GLOBAL, DATA UTILITY und im BLECH-Menü. Der Cache bleibt dabei erhalten, ein Pattern-Wechsel aus einem Menü heraus kommt wie auf der Hauptseite.
+- Die Sample-Seiten (SAMPLE EDIT 37 und 38, Import-Browser 39, das aus ihnen geöffnete BLECH-Menü), Fenster (Sampling, jede Abfrage), die Seite, die sich den Arbeitspuffer der Firmware geholt hat, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge und verwerfen den Cache. Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
+- Das Pausieren behält den zuletzt beobachteten PLAY-Zustand. Sonst würde die Rückkehr von einer Sample-Seite einen neuen Füllstart auslösen.
+
+Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet, zeigt die untere Zeile der Hauptseite statt des Pattern-Namens, wie viele seiner Samples schon im DSP liegen, zum Beispiel `NEXT:002 1/3`. Gezählt werden nur Samples, die der Swap laden kann. Sind alle da, steht wieder der Name.
 - Ein vorübergehend voller DSP markiert den Zielslot nicht als fehlerhaft, das Pattern bleibt aktiv und der Auftrag kann später erneut laufen. Ein Protokollfehler bleibt gesperrt.
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen

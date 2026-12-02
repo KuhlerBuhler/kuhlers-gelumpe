@@ -592,19 +592,62 @@ def case_cache(payload, flash):
     out.append(entry("neighbours_are_read_ahead_and_copied_from_ram",
                      filled and switched and box.state("STAT_SRC") == 1 and pcm_ok and not box.m.asserts,
                      f"im Cache {filled}, gewechselt {switched}, Quelle des letzten Ladens {box.state('STAT_SRC')} (1 = RAM), PCM gleich {pcm_ok}"))
+    return out
+
+
+def case_live_use(payload, flash):
+    """Live use: menus keep the swap loading, sample screens pause it, a missing sample leaves its part empty, the
+    lower line counts the loaded samples of the chosen pattern."""
+    out = []
+    big = 300_000
+    samples = {**small(range(500, 503)), 503: ("l503", big), 504: ("l504", big), **FILLER}
+    bank = {1: [502], 2: [503, 504], 3: [501, 509]}
+    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    box.key("play", 0.2)
+    filled = box.until(lambda: box.cached(502), 8.0)
     gen = box.state("GEN")
     box.dev.call(SWITCH_SCREEN, 14, 0)
     box.run(0.5)
-    dropped = box.state("GEN") != gen and box.state("SESSION") == 0 and not box.cached(502)
+    kept = box.state("GEN") == gen and box.cached(502)
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 10.0)
+    out.append(entry("a_menu_keeps_the_cache_and_the_switch_comes",
+                     filled and kept and switched and box.resident(502) and box.m.screen() == 14 and not box.m.asserts,
+                     f"im Cache {filled}, im Menü behalten {kept}, gewechselt {switched}, 502 geladen {box.resident(502)}"))
     box.to_main()
-    box.run(3.0)
-    no_refill = box.state("CFILL") == 0
-    box.key("stop", 0.3)
-    box.key("play", 0.3)
-    refilled = box.until(lambda: box.state("CFILL") == 1, 8.0)
-    out.append(entry("another_screen_drops_the_cache_until_the_next_play",
-                     dropped and no_refill and refilled and not box.m.asserts,
-                     f"verworfen {dropped}, ohne PLAY nicht neu gefüllt {no_refill}, nach STOP und PLAY gefüllt {refilled}"))
+    box.dev.call(SWITCH_SCREEN, 37, 0)
+    box.run(0.5)
+    paused = box.state("GEN") != gen and box.state("SESSION") == 0 and not box.cached(502)
+    box.to_main()
+    out.append(entry("sample_edit_still_drops_the_cache",
+                     paused and not box.m.asserts, f"in SAMPLE EDIT verworfen {paused}"))
+
+    drawn = []
+    at = box.dev.a(0xC003F7D0)
+
+    def text(uc, *_):
+        line = bytes(uc.mem_read(uc.reg_read(box.m.A.UC_ARM_REG_R0), 20)).split(b"\0")[0].decode("latin1")
+        if line.startswith("NEXT:") and (not drawn or drawn[-1][1] != line):
+            drawn.append((round(box.now(), 2), line))
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, text, begin=at, end=at)
+    box.m.uc.ctl_flush_tb()
+    box.choose(2)
+    switched = box.until(lambda: box.running() == 2, 30.0)
+    box.run(0.5)
+    lines = [t for _, t in drawn]
+    counted = [t for t in lines if t.startswith("NEXT:003 ") and "/2" in t]        # pattern 2 shows as 003
+    out.append(entry("the_lower_line_counts_the_loaded_samples_while_they_load",
+                     switched and "NEXT:003 0/2" in counted and "NEXT:003 1/2" in counted
+                     and lines and "/" not in lines[-1] and not box.m.asserts,
+                     dict(switched=switched, drawn=drawn[:12])))
+
+    box.choose(3)
+    switched = box.until(lambda: box.running() == 3, 10.0)
+    part = box.dev.call(spec.FIRMWARE["PART"], 1)
+    out.append(entry("a_sample_missing_from_the_card_lets_the_switch_come",
+                     switched and box.resident(501) and not box.resident(509)
+                     and box.u16(BANK + 3 * 0x4000 + 0x808 + 0x330) == 509 and not box.m.asserts,
+                     dict(switched=switched, running=box.running(), resident=box.residents(), part=hex(part))))
     return out
 
 
@@ -1214,7 +1257,7 @@ GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
-          case_osc_skips_failed, case_header_points_at_another_slot)
+          case_osc_skips_failed, case_header_points_at_another_slot, case_live_use)
 
 
 def group_entries(payload, flash, i):
