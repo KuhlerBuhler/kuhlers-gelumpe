@@ -95,31 +95,37 @@ loader_unarmed:
 
 .section .effect,"ax"
 .global effect_dispatch
+// Word 93 at or above 0x08000000 skips the STATE loads: while a part's off or dirty bit is set the gate pins word 93
+// to 0, and the firmware raises it by one ramp step (0x0728F1AE) a frame after the effect call. Below that, IFX ON
+// without a pending bit still runs the original without the gate.
 effect_dispatch:
     [--SP] = ASTAT;
+    R0 = [P2 + 0xc8];
+    R0 >>= 27;
+    CC = R0 == 0;
+    IF CC JUMP effect_dispatch_ramp;
+effect_original:
+    ASTAT = [SP++];
+    R0 = P1;
+    P0 = [P2++];
+    RTS;
+effect_dispatch_ramp:
     R0 = [P2 + 0xc4];
     CC = R0 == 0;
-    IF CC JUMP effect_dispatch_slow;
     P0.L = 0x4000;
     P0.H = 0x01f1;
+    IF CC JUMP effect_dispatch_slow;
     R0 = [P0 + 0x18];
     R1 = [P0 + 0x1c];
     R0 = R0 | R1;
     CC = R0 == 0;
     IF CC JUMP effect_original;
 effect_dispatch_slow:
-    P0.L = 0x4000;
-    P0.H = 0x01f1;
     R0 = W[P0 + 0x30] (Z);
     CC = R0 == 1;
     IF !CC JUMP effect_original;
     P0 = [P0];
     JUMP (P0);
-effect_original:
-    ASTAT = [SP++];
-    R0 = P1;
-    P0 = [P2++];
-    RTS;
 
 .section .text
 // Entered from effect_dispatch with the caller's ASTAT on the stack, P2 = part + 0xAC and LC0 = 16 - part.

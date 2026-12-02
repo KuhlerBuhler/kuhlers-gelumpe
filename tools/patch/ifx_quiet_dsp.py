@@ -12,6 +12,7 @@ import dsp_extract
 CODE, STATE, END = 0x01F12000, 0x01F14000, 0x01F15000
 MASK = STATE + 0x34                       # the sleep mask; STATE + 0x30 to + 0x4F is the ARM's block, the host port writes 16 halfwords at least
 HERE = Path(__file__).resolve().parent
+EFFECT_SETUP = bytes.fromhex('41305090')  # R0 = P1; P0 = [P2++], which the effect dispatcher repeats before it returns
 MIXER_LEVEL = bytes.fromhex('28e1a800')   # P0 = 0xA8 (X), which the monitor dispatcher repeats before it returns
 TARGETS = {
     'red': dict(stream=(0xC00F9E10, 0x422A0), monitor_site=0xFFA01BB6, monitor_cave=0xFFA0B89C,
@@ -99,7 +100,7 @@ def build_patch(vsb, build):
     change(offset(t['monitor_cave'], len(code)), code, 'DSP silence monitor and background loader dispatcher')
     at = offset(t['effect_site'], 4)
     effect = effect_dispatcher(build)
-    if vsb[at:at + 4] != effect[-6:-2]:
+    if vsb[at:at + 4] != EFFECT_SETUP or EFFECT_SETUP not in effect:
         raise ValueError('expected Insert field call setup not found')
     if len(effect) > 72:
         raise ValueError('effect dispatcher exceeds its code area')

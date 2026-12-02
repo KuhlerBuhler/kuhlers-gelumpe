@@ -35,9 +35,10 @@ class Payload(unittest.TestCase):
             self.assertEqual(expected, int.from_bytes(quiet.call(target['monitor_site'], target['monitor_cave']), 'little'))
             self.assertEqual(at, target['monitor_arm'])
 
-    def test_effect_dispatcher_ends_with_the_replaced_instructions(self):
+    def test_effect_dispatcher_returns_through_the_replaced_instructions(self):
         for build in ('hacktribe', 'stock', 'synth'):
-            self.assertEqual(quiet.effect_dispatcher(build)[-6:], bytes.fromhex('41305090') + bytes.fromhex('1000'))
+            # ASTAT = [SP++]; R0 = P1; P0 = [P2++]; RTS
+            self.assertIn(bytes.fromhex('2601' + '41305090' + '1000'), quiet.effect_dispatcher(build))
 
     def test_loader_entry_jumps_into_the_monitor_cave_and_back(self):
         for build in ('hacktribe', 'stock', 'synth'):
