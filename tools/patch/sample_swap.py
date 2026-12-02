@@ -123,14 +123,18 @@ BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
 AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
-                 A_NOSAVE_MAGIC=164, A_NOSAVE=192)
+                 A_NOSAVE_MAGIC=164, A_RETRY=168, A_NOSAVE=192)
 SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
 NO_SAVE_MAGIC = 0x4E534156
 # 1024 bits, valid with NO_SAVE_MAGIC at A_NOSAVE_MAGIC; bit n blocks auto-save of slot n.
 NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
 assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
         and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
-        and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
+        and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= AUX + AUX_WORDS["A_RETRY"]
+        and AUX + AUX_WORDS["A_RETRY"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
+# A card seek or read the swap retries on a freshly opened file before the card counts as faulty: FatFs keeps a disk error
+# in the handle (FIL + 7), so every later call on it fails, though the card itself works again.
+CARD_RETRIES = 3
 KILL = 0x2000                   # EXIT held at power-on
 EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
 
@@ -276,7 +280,7 @@ def equs(screens):
              "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
-             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL,
+             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
@@ -364,6 +368,9 @@ slf_done:
 
 swap_reset:
     push {r8-r10, lr}
+    ldr r0, =AUX
+    mov r1, #0
+    str r1, [r0, #A_RETRY]
     ldr r8, [r11, #MODE]
     cmp r8, #1
     cmpne r8, #2
@@ -1829,6 +1836,10 @@ parse:
     mov r0, #0
     pop {r4, pc}
 pa_card_fail:
+    bl card_retry
+    cmp r0, #0
+    movne r0, #2
+    popne {r4, pc}
     mov r0, #2
     str r0, [r11, #MODE]
 pa_fail:
@@ -1864,6 +1875,9 @@ si_card:
     cmp r1, r2
     movne r0, #0
     popne {r4-r8, pc}
+    cmp r0, #2
+    moveq r0, #0
+    popeq {r4-r8, pc}
     cmp r0, #0
     bne si_fail
     ldr r7, [r11, #P_LEN]
@@ -1929,6 +1943,8 @@ start_prepare:
     ldr r2, [r11, #GEN]
     cmp r1, r2
     popne {r4-r8, pc}
+    cmp r0, #2
+    popeq {r4-r8, pc}
     cmp r0, #0
     bne sp_fail
     ldr r7, [r11, #P_LEN]
@@ -2173,6 +2189,9 @@ ck_moved:
     str r1, [r11, #CPTR]
     mov r0, #1
     str r0, [r11, #CFILL]
+    ldr r0, =AUX
+    mov r1, #0
+    str r1, [r0, #A_RETRY]
     b ck_end
 ck_enter:
     ldr r0, [r11, #J_SRC]
@@ -2217,6 +2236,9 @@ ck_publish:
     bl resident
     cmp r0, #0
     beq ck_fail
+    ldr r0, =AUX
+    mov r1, #0
+    str r1, [r0, #A_RETRY]
     mov r0, r6
     mov r1, r7
     bl apply_ready_parts
@@ -2243,6 +2265,9 @@ ck_defer:
     mov r0, #2
     pop {r4-r10, pc}
 ck_card_fail:
+    bl card_retry
+    cmp r0, #0
+    bne ck_end
     mov r0, #2
     str r0, [r11, #MODE]
 ck_fail:
@@ -2830,6 +2855,26 @@ no_save_clear:
 .pool
 """
 
+CARD_RETRY = r"""
+; After a card seek or read error: closes the reader so the next job opens the file again. r0 = 1 while retries are left,
+; 0 when the card counts as faulty. Clobbers r0-r3, r12.
+card_retry:
+    push {r4, lr}
+    ldr r4, =AUX
+    ldr r0, [r4, #A_RETRY]
+    cmp r0, #CARD_RETRIES
+    movhs r0, #0
+    pophs {r4, pc}
+    add r0, r0, #1
+    str r0, [r4, #A_RETRY]
+    bl close_reader
+    cmp r0, #0
+    moveq r0, #1
+    movne r0, #0
+    pop {r4, pc}
+.pool
+"""
+
 LIVE_AUX = r"""
 ; ------------------------------------------------------------- screens: where the swap works, the lower line
 ; At start also the save requests, which outlive a swap that failed later, and the no-save marks.
@@ -3089,7 +3134,7 @@ def source(screens):
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW)
-    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 

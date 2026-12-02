@@ -13,6 +13,7 @@ runs with the real budget and a file larger than the DSP's user bank.
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -279,6 +280,23 @@ def entry(name, ok, detail):
 FILLER = {s: (f"f{s}", 300_000) for s in range(520, 524)}     # samples no pattern uses: the file is larger than a 2 MiB budget
 
 
+PROBE_PAGE = 0x90000000   # not mapped by the machine: test-only code lives here, outside the firmware image
+
+
+def install_probe(box, source):
+    """Assemble test-only code into a page of its own and write it there, so a growing runtime never squeezes it.
+    `call name` calls the runtime symbol `name`; bl cannot reach the firmware from this page, so it goes through ip."""
+    uc = box.m.uc
+    if not any(start <= PROBE_PAGE <= end for start, end, _ in uc.mem_regions()):
+        uc.mem_map(PROBE_PAGE, 0x1000, unicorn.UC_PROT_ALL)
+    text = re.sub(r'^(\s*)call (\w+)$', lambda m: f"{m[1]}ldr ip, ={box.sym[m[2]]:#x}\n{m[1]}blx ip", source, flags=re.M)
+    assembled = spec.arm.assemble(text, origin=PROBE_PAGE)
+    if len(assembled.bytes) > 0x1000:
+        raise ValueError('probe exceeds its page')
+    uc.mem_write(PROBE_PAGE, assembled.bytes)
+    return assembled
+
+
 def small(slots, frames=FRAMES):
     return {s: (f"s{s}", frames) for s in slots}
 
@@ -513,6 +531,38 @@ def case_osc_choice(payload, flash):
             entry('osc_keeps_the_previous_part_until_pcm_is_ready',
                   not premature and any(row['settled'] for row in rows) and not box.m.asserts,
                   dict(premature=premature, selections=selections))]
+
+
+def case_osc_after_card_error(payload, flash):
+    """One disk error on the swap's file handle. FatFs keeps it in the handle (FIL + 7), so every later seek on it fails;
+    measured so on the red: MODE 2, then the OSC knob skipped every sample not loaded yet. The swap opens the file again."""
+    samples = small([500, 501, 503, 504, 505])
+    box = Box(payload, flash, samples, [500], cap=0x40000, record_dsp=True)
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    record = box.u32(part + 8)
+    armed = [1]
+
+    def seek(uc, *_):
+        if armed[0] and uc.reg_read(unicorn.arm_const.UC_ARM_REG_R0) == spec.FIL:
+            armed[0] = 0
+            uc.mem_write(spec.FIL + 7, bytes([1]))         # FR_DISK_ERR, as FatFs latches it after a failed sector read
+    hook = box.m.uc.hook_add(unicorn.UC_HOOK_CODE, seek, begin=spec.FIRMWARE['F_LSEEK'], end=spec.FIRMWARE['F_LSEEK'])
+    box.m.uc.ctl_flush_tb()
+    rows = []
+    try:
+        for target, delta in ((501, 1), (503, 1), (501, -1)):
+            box.m.send([1, 1, 0, delta & 255, 0])
+            settled = box.until(lambda: box.u16(record + 8) == target and box.u16(part + 0x34) == target, 5.0)
+            pcm = settled and box.dsp_bytes(*box.extent(target)) == wav_pcm(target, FRAMES)
+            rows.append(dict(target=target, delta=delta, desired=box.u16(record + 8), actual=box.u16(part + 0x34),
+                             settled=settled, pcm_equal=pcm, mode=box.state('MODE')))
+    finally:
+        box.m.uc.hook_del(hook)
+    failed = [s for s in samples if box.u32(spec.STATE + spec.FAILED + 4 * (s >> 5)) >> (s & 31) & 1]
+    return [entry('osc_reaches_unloaded_samples_after_a_disk_error_on_the_swap_file',
+                  not armed[0] and all(row['settled'] and row['pcm_equal'] for row in rows) and box.state('MODE') == 1
+                  and not failed and not box.m.asserts,
+                  dict(steps=rows, injected=not armed[0], mode=box.state('MODE'), failed=failed))]
 
 
 def case_voice_residency(payload, flash):
@@ -1210,7 +1260,7 @@ def case_card_error_keeps_switching(payload, flash):
     box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [], 2: [502], 3: [500]}, cap=0x40000)
     left = fail_reads(box)
     box.key("play", 0.2)
-    left[0] = 1
+    left[0] = 1000                     # a card that keeps failing: the swap's retries on a reopened file run out
     box.choose(2)
     faulted = box.until(lambda: box.state("MODE") == 2, 8.0)
     box.choose(1)
@@ -1303,7 +1353,7 @@ def case_header_points_at_another_slot(payload, flash):
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
-          case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice,
+          case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice, case_osc_after_card_error,
           case_import_menu, case_factory_after_fault, case_bad_journal, case_protection, case_unloaded_names,
           case_name_read_failures, case_import_card_restart, case_import_card_io,
           case_import_header_publication, case_import_journal_publication, case_import_mode,
