@@ -101,10 +101,16 @@ class Box:
         return struct.unpack("<H", self.dev.read(self.record(part) + 8, 2))[0]
 
     def set_sample(self, part, slot):
-        """Part `part` selected, its sample one below `slot`, then the SAMPLE dial one step up: the firmware's own change."""
+        """Part `part` selected, its sample one below `slot`, then the SAMPLE dial one step up: the firmware's own change. The
+        sample swap starts with the live pattern only, so the sample comes from the card once the dial asks for it: up to 5 s
+        until it is in use."""
         self.dev.m.uc.mem_write(self.record(part) + 8, struct.pack("<H", slot - 1))
         self.dev.m.send([0x01, 0x01, 0x00, 0x01, 0])
         self.dev.run(0.4)
+        for _ in range(20):
+            if self.dev.read(META + slot * 0x45C + 11, 1) == b"\1":
+                break
+            self.dev.run(0.25)
 
     def selected(self):
         return self.dev.u32(self.dev.call(SEQUENCER) + 0x320)

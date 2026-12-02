@@ -1,7 +1,7 @@
 """Builds BLECH's sample swap (docs/ideen/25-mehr-sample-speicher.md) for the red Sampler 2.02, Korg's build and Hacktribe.
 
 An e2sSample.all larger than the DSP's user bank (25 MiB) no longer stops the load at "Memory Full". At start the loader
-reads the file's header and only the samples the current pattern uses. While the device runs, the patch keeps the DSP
+reads the file's header and only the samples the current pattern uses, for every file size. While the device runs, the patch keeps the DSP
 holding what the playing pattern needs plus the pattern that comes next (the chosen one, else the chain target), and loads
 the rest from the card when a pattern needs it. A pattern switch whose samples are not all in the DSP yet does not happen:
 the playing pattern runs once more and the switch comes at a later sequence end; meanwhile the main screen's lower line
@@ -16,10 +16,11 @@ the sample is entered into its slot, so a cache written by someone else is never
 
     python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB [--out data/patches/sample-swap.json]
 
-The swap is on unless EXIT is held at power-on. A file that fits into the user bank is loaded whole at start, as by the
-firmware; only a larger one loads the current pattern's samples. WRITE on SAMPLE EDIT's added pages (CATEGORY, ONE SHOT,
-REVERSE, DECLICK) and the confirmed TURN MONO write the sample into e2sSample.all, PCM included; EXIT without WRITE saves nothing.
-Korg's WRITE, recording, resampling, import and delete write it at once. A save the card refuses is tried again. Native DSP transaction
+The swap is on unless EXIT is held at power-on, also for a file that would fit into the user bank: the start loads the
+current pattern's samples, the rest comes when a pattern, a part or the OSC knob needs it. WRITE on SAMPLE EDIT's added pages
+(CATEGORY, ONE SHOT, REVERSE, DECLICK) and the confirmed TURN MONO write the sample into e2sSample.all, PCM included; EXIT
+without WRITE saves nothing. Korg's WRITE, recording, resampling, import and delete write it at once. A save the card refuses
+is tried again. Native DSP transaction
 guards initialize at library entry unless cold-start EXIT selects the native path. Resource acquisition yields with a one-second deadline. Native sample transfers and transactions in the swap's own
 task-bound step have protocol deadlines; unrelated native commands retain their original protocol waits.
 A DSP row the user changed since the start (sampling, resampling, a sample edit) is never evicted: the loader's and the
@@ -32,9 +33,8 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC0038DE0  the native WAV command: a user slot goes into the library, then Korg's import loads it into the DSP;
               a factory slot (below 500) goes to Korg's import alone
   0xC00364F4  after the library loader's prologue: a latched DSP fault refuses the load before clearing sample metadata
-  0xC0036510  the loader's f_open: the swap goes on unless EXIT is held, the file's size decides a whole load, the path is kept
-  0xC00366D8  the loader's loop, before the seek of a slot: for a file larger than the user bank, samples the current
-              pattern does not use are skipped
+  0xC0036510  the loader's f_open: the swap goes on unless EXIT is held, the path is kept
+  0xC00366D8  the loader's loop, before the seek of a slot: samples the current pattern does not use are skipped
   0xC003621C  the sample parser after the format checks: for the swap's own reads it returns with the slot's descriptor
   0xC00369F0  the work buffer giver: drops the cache
   0xC00836F4  the UI task's frame (25 Hz): drops the cache off the main screen or under a window on it (the sampling
@@ -122,14 +122,14 @@ MAIN = 1                        # the main screen
 BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
-AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32, A_FITS=160,
+AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
                  A_NOSAVE_MAGIC=164, A_NOSAVE=192)
 SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
 NO_SAVE_MAGIC = 0x4E534156
 # 1024 bits, valid with NO_SAVE_MAGIC at A_NOSAVE_MAGIC; bit n blocks auto-save of slot n.
 NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
-assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_FITS"]
-        and AUX + AUX_WORDS["A_FITS"] + 4 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
+assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
+        and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
         and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
 KILL = 0x2000                   # EXIT held at power-on
 EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
@@ -429,7 +429,6 @@ fo_copy:
 fo_recover:
     mov r8, #0
     mov r9, #0
-    mov r10, #0
     ldr r0, =PANEL
     ldr r0, [r0]
     cmp r0, #0
@@ -467,17 +466,7 @@ fo_panel:
     tst r0, #KILL
     bne fo_mode
     mov r8, #1
-    cmp r6, #0
-    bne fo_mode
-    ldr r0, [r4, #0xc]
-    ldr r1, =ss_cap
-    ldr r1, [r1]
-    add r1, r1, #0x1000
-    cmp r0, r1
-    movls r10, #1
 fo_mode:
-    ldr r0, =AUX
-    str r10, [r0, #A_FITS]
     str r8, [r11, #MODE]
     cmp r6, #0
     bne fo_out
@@ -503,8 +492,8 @@ fo_out:
     mov r0, r6
     pop {r3-r11, pc}
 
-; Replaces add r0, sp, #0x1c in the loader's loop (r5 the header, r8 behind the slot's offset): with the swap on and a file
-; larger than the user bank, a slot the current pattern does not use is skipped. The header is kept for the swap.
+; Replaces add r0, sp, #0x1c in the loader's loop (r5 the header, r8 behind the slot's offset): with the swap on, a slot the
+; current pattern does not use is skipped, whatever the file's size. The header is kept for the swap.
 ss_skip:
     push {r0-r3, r12, lr}
     ldr r12, =FILE_OWNER + 8
@@ -532,10 +521,6 @@ sk_copy:
 sk_have:
     ldr r0, [r12, #MODE]
     cmp r0, #1
-    bne sk_load
-    ldr r0, =AUX
-    ldr r0, [r0, #A_FITS]
-    cmp r0, #0
     bne sk_load
     sub r1, r8, r5
     sub r1, r1, #0x14
@@ -2380,12 +2365,7 @@ cat_end_read:
     bhi cat_mode
     cmn r8, #1
     bne cat_import_mode
-    ldr r0, =ss_cap
-    ldr r0, [r0]
-    add r0, r0, #4096
-    cmp r6, r0
-    movhi r0, #1
-    movls r0, #0
+    mov r0, #1
 cat_mode:
     str r0, [r11, #MODE]
     mov r0, r4

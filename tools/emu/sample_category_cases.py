@@ -42,6 +42,7 @@ import synthaddr  # noqa: E402
 from machine import load_flash  # noqa: E402
 from splash_cases import SWITCH_SCREEN  # noqa: E402
 import lifetime  # noqa: E402
+import livepattern  # noqa: E402
 import sampleset  # noqa: E402
 import parallel  # noqa: E402
 from dsp_model import DspModel  # noqa: E402
@@ -112,23 +113,30 @@ def sliced(data, slot):
     return bytes(out)
 
 
+def in_file(data):
+    """The slots e2sSample.all `data` holds a sample for (its header's offsets)."""
+    return [slot for slot in range(sampleset.SLOTS) if struct.unpack_from("<I", data, 16 + slot * 4)[0]]
+
+
 class Edit:
-    """A device with a card, on SAMPLE EDIT's first page."""
+    """A device with a card, on SAMPLE EDIT's first page. The live pattern uses the card's samples, so the sample swap's
+    start loads them (it starts with the live pattern's samples only)."""
 
     def __init__(self, payload, flash, slots=(USER,), data=None, held=0, dsp=False):
         mc.for_build(payload)
         self.payload = payload
         if data is None and slots:
             data = hc.bank(list(slots))
+        self.box = hc.Box.__new__(hc.Box)
+        self.box.dev = hc.Dev(payload, flash, held)
+        self.box.dev.m.adapter = True
+        if data is not None:
+            livepattern.name(self.box.dev.m, in_file(data))
         if dsp:                   # the model of the DSP listens from power-on, so it holds the PCM the start loads
-            self.box = hc.Box.__new__(hc.Box)
-            self.box.dev = hc.Dev(payload, flash, held)
-            self.box.dev.m.adapter = True
             self.dsp = DspModel.attach(self.box.dev.m)
+        if data is not None:
             self.box.dev.m.insert_card(hc.card(payload, data))
-            self.box.dev.run(12)
-        else:
-            self.box = hc.Box(payload, flash, held=held, data=data, seconds=12)
+        self.box.dev.run(12)
         self.dev = self.box.dev
         self.dev.call(SWITCH_SCREEN, ENTRY, 0)
         self.dev.run(0.5)

@@ -386,11 +386,10 @@ def cases(payload):
                     metadata_restore_is_model=True))
 
     samples = {500: ('first', 100), 501: ('other', 200)}
-    box = c.Box(payload, None, samples, [500], cap=0x6000,
+    box = c.Box(payload, None, samples, [500, 501], cap=0x6000,
                 extra={'/grow.wav': c.plain_wav(12000).hex()})
     unbind(box)
     before_mode = box.state('MODE')
-    fits = box.u32(c.spec.AUX + c.spec.AUX_WORDS['A_FITS'])
     baseline = box.u32(c.spec.SIG + 501 * 4)
     box.m.uc.mem_write(SOURCE_PATH, b'SD:/grow.wav\0')
     native_path = f'SD:/KORG/{c.cardstore.card_folder(payload)}/Sample/e2sSample.all'.encode() + b'\0'
@@ -401,9 +400,9 @@ def cases(payload):
     completed = box.dev.call(box.sym['catalogue_end'], token, imported) if acquired == 0 else -1
     allowed = state_call(box, 'can_evict', 501)
     out.append(dict(id='small_library_retains_verified_baselines_when_it_grows',
-                    ok=before_mode == 1 and fits == 1 and baseline != 0 and acquired == imported == completed == 0
+                    ok=before_mode == 1 and baseline != 0 and acquired == imported == completed == 0
                     and box.state('MODE') == 1 and allowed == 1 and not box.m.asserts,
-                    before_mode=before_mode, fits=fits, after_mode=box.state('MODE'), baseline=baseline,
+                    before_mode=before_mode, after_mode=box.state('MODE'), baseline=baseline,
                     acquired=acquired, imported=imported, completed=completed, evictable=allowed))
     out.extend(pcm_write_cases(payload))
     out.extend(pcm_boot_cases(payload))

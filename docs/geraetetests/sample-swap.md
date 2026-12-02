@@ -4,9 +4,9 @@ Stand 2026-11-30. Für die rote Electribe mit der Firmware aus der blechtribe-Ap
 Alles hier ist im Emulator gemessen ([Hintergrund](../hintergrund/sample-swap.md)), **am Gerät ist der Swap noch nicht
 bestätigt**. Teil A ist der ausführliche Test, ein Schritt nach dem anderen, Teil B die kurze Fassung für Tester aus der Community.
 
-**Wann der Swap läuft:** immer. Passt `e2sSample.all` in den Speicher (bis gut 25 MB), lädt die Electribe beim Start
-alles wie bisher, darüber nur die Samples des ersten Patterns. Neue und geänderte Samples speichert sie selbst auf die
-Karte, EXPORT ALL SAMPLE braucht es nicht mehr.
+**Wann der Swap läuft:** immer, egal wie groß `e2sSample.all` ist. Beim Start lädt die Electribe nur die Samples des
+ersten Patterns, den Rest, wenn ein Pattern, ein Part oder der OSC-Regler ihn braucht. Neue und geänderte Samples
+speichert sie selbst auf die Karte, EXPORT ALL SAMPLE braucht es nicht mehr.
 
 **Notausgang:** EXIT beim Einschalten halten, dann startet die Firmware ohne Swap und ohne automatisches Speichern. Bleibt trotzdem etwas hängen, ist der
 Weg zurück derselbe wie in [blech-datei.md](blech-datei.md), Abschnitt 5.
@@ -58,6 +58,11 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
 16. **Notausgang.** Mit EXIT gehalten einschalten. **Erwartet:** die Electribe startet ohne Swap und lädt die Samples,
     die in den Speicher passen. EXPORT ALL SAMPLE schreibt dann wie bei Korg. Danach ohne EXIT neu starten: Schritt 1
     gilt wieder.
+17. **Kleine Sammlung.** Die Karte vorher sichern, dann in der App eine `e2sSample.all` mit nur fünf eigenen Samples
+    (501 bis 505) schreiben. Pattern 1 benutzt nur 501, Pattern 2 nur 504 und 505. Einschalten. **Erwartet:** schneller
+    Start, Pattern 1 klingt. Auf einem Part den OSC-Regler drehen: alle fünf Namen erscheinen, ein gewähltes Sample
+    klingt nach kurzer Zeit, bis dahin spielt der Part das alte. Dann Pattern 2 wählen, bei PLAY: der Wechsel kommt,
+    504 und 505 klingen. Danach die gesicherte Karte zurückspielen.
 
 Im Emulator gemessen, am Gerät nicht machbar: ein einzelner Lesefehler der Karte sperrt danach keine Wechsel zu Patterns
 mehr, deren Samples schon geladen sind; ein Sample, dessen Datensatz auf einen anderen Platz zeigt, wird nicht geladen.
@@ -81,7 +86,9 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 5. Den OSC-Regler auf einem Part drehen. Erscheinen deine Samples, klingen sie?
 6. Ein Sample mit IMPORT SAMPLE holen und speichern. Ist es nach dem Neustart noch da?
 7. In SAMPLE EDIT bei einem eigenen Sample CATEGORY oder REVERSE ändern, WRITE, EXIT, neu starten. Ist die Änderung noch da?
-8. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.
+8. Mit wenigen eigenen Samples (zusammen unter 25 MB): neu starten. Startet sie schneller als vorher? Erscheinen beim
+   Drehen des OSC-Reglers alle deine Samples, und klingt ein gewähltes nach kurzer Zeit?
+9. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.
 
 ### Blaue Electribe: Samples importieren
 

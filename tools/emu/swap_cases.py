@@ -287,10 +287,9 @@ def small(slots, frames=FRAMES):
 def case_start(payload, flash):
     out = []
     plain = Box(payload, flash, small(range(500, 504)), [500])
-    fits = plain.u32(spec.AUX + spec.AUX_WORDS["A_FITS"])
-    out.append(entry("on_and_whole_for_a_file_the_dsp_holds",
-                     plain.state("MODE") == 1 and fits == 1 and plain.residents() == [500, 501, 502, 503] and not plain.m.asserts,
-                     f"Modus {plain.state('MODE')}, passt {fits}, im DSP {plain.residents()}: alles geladen wie von der Firmware"))
+    out.append(entry("on_and_only_the_pattern_for_a_file_the_dsp_holds",
+                     plain.state("MODE") == 1 and plain.residents() == [500] and not plain.m.asserts,
+                     f"Modus {plain.state('MODE')}, im DSP {plain.residents()}: nur das Sample des Startpatterns"))
     cap = 0x40000
     box = Box(payload, flash, small(range(500, 510)), [500, 501], cap=cap)
     out.append(entry("start_reads_the_header_and_the_first_pattern",
@@ -303,6 +302,42 @@ def case_start(payload, flash):
                      held.state("MODE") == 0 and held.residents() == list(range(500, 510)) and not held.m.asserts,
                      f"EXIT gehalten: Modus {held.state('MODE')}, im DSP {held.residents()}"))
     return out
+
+
+def case_small_library(payload, flash):
+    """The real budget and five small samples, a file the DSP could hold whole: the start loads only the live pattern, the OSC
+    knob still reaches every indexed sample and loads the chosen one, a pattern switch loads what the new pattern needs."""
+    samples = small(range(500, 505))
+    box = Box(payload, flash, samples, [500], bank={1: [503, 504]}, record_dsp=True)
+    started = box.state("MODE") == 1 and box.residents() == [500]
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    record = box.u32(part + 8)
+    premature = []
+
+    def actual(uc, access, at, size, value, _):
+        if value & 0xFFFF == 501 and not box.resident(501):
+            premature.append(501)
+    hook = box.m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, actual, begin=part + 0x34, end=part + 0x35)
+    try:
+        box.m.send([1, 1, 0, 1, 0])
+        chosen = box.until(lambda: box.u16(record + 8) == 501 and box.u16(part + 0x34) == 501, 3.0)
+    finally:
+        box.m.uc.hook_del(hook)
+    osc_pcm = chosen and box.dsp_bytes(*box.extent(501)) == wav_pcm(501, FRAMES)
+    after_osc = box.residents()
+    box.key("play", 0.2)
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 12.0)
+    pcm = switched and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (503, 504))
+    after = box.residents()
+    return [entry("a_small_library_starts_with_the_pattern_only",
+                  started and not box.m.asserts, f"Modus {box.state('MODE')}, im DSP nach dem Start {[500] if started else 'falsch'}"),
+            entry("a_small_library_loads_the_osc_choice",
+                  chosen and osc_pcm and not premature and after_osc == [500, 501] and not box.m.asserts,
+                  dict(chosen=chosen, pcm_equal=osc_pcm, premature=premature, resident=after_osc)),
+            entry("a_small_library_loads_on_a_pattern_switch",
+                  switched and pcm and after == [500, 501, 503, 504] and not box.m.asserts,
+                  dict(switched=switched, pcm_equal=pcm, resident=after))]
 
 
 def case_long_set(payload, flash):
@@ -936,8 +971,10 @@ def case_store(payload, flash):
     if payload[at:at + 4] == b"\xff" * 4:
         return []
     import sample_persistence_cases
+    import sample_snapshot_cases
     import sample_store_cases
-    checks = sample_persistence_cases.cases(payload) + sample_store_cases.cases(payload)
+    checks = (sample_persistence_cases.cases(payload) + sample_store_cases.cases(payload)
+              + sample_snapshot_cases.cases(payload))
     return [entry("store:" + c["id"], c["ok"], {k: v for k, v in c.items() if k not in ("id", "ok")})
             for c in checks]
 
@@ -982,7 +1019,7 @@ def case_bad_journal(payload, flash):
         box = Box(payload, flash, small(range(500, 504)), [500, 501], cap=cap,
                   extra={f"KORG/{folder}/Sample/e2sSample.txn": garbage.hex()})
         mode, residents = box.state("MODE"), box.residents()
-        expected = [500, 501] if cap else [500, 501, 502, 503]
+        expected = [500, 501]
         out.append(entry(f"a_broken_journal_does_not_block_the_{name}_load",
                          mode == 1 and residents == expected and not box.m.asserts,
                          f"Modus {mode}, im DSP {residents}"))
@@ -1263,7 +1300,7 @@ def case_header_points_at_another_slot(payload, flash):
                   dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
 
 
-GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
+GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
           case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice,
