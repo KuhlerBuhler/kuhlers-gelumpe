@@ -39,6 +39,8 @@ Gemessen im Emulator, rot und Hacktribe, echtes DSP-Budget:
 - Fall `swap:exit_at_power_on_keeps_the_firmware_load`: mit gehaltenem EXIT Modus 0, alle 10 Samples im DSP.
 - Tabellen und PCM eines nachgeladenen Samples sind dieselben wie beim Laden mit gehaltenem EXIT (`swap:the_swap_loads_like_the_firmware`).
 
+Startzeit, gemessen im Emulator (Emulatorzeit bis zum Hauptbildschirm, 12 Samples zu je 200 KB, Datei 2.418.880 Byte, das Startpattern benutzt 500 und 501): rot 8,35 s mit ganzem Laden, 3,73 s mit Laden nur des Startpatterns; Hacktribe 6,40 s und 1,75 s. Die Karte des Emulators ist rund 20 mal langsamer als die am Gerät (siehe [Fallen der Gerätemessung](#fallen-der-gerätemessung)), am Gerät ist der Gewinn in Sekunden deshalb kleiner. Am Gerät nicht gemessen.
+
 Quelle: Messung 2026-11-09/sample-swap-pruefung
 
 Die Dateiverarbeitung `src/sample-file.mjs` hat keine Grenze bei 25 MiB: Ein Eintrag lässt sich an eine über 48 MiB große `.all` anhängen, vorhandene Daten bleiben unverändert, 25 Namen und Formate lesen mit weniger als 16 KiB Daten. Die native Probe `case_long_set` (über 50 Millionen Byte, echtes DSP-Budget, beide roten Builds) lädt beim Start nur den Slot des ersten Patterns und danach beim Patternwechsel die neu benötigten Slots. Gemessen im Emulator.
