@@ -971,8 +971,10 @@ def case_store(payload, flash):
     if payload[at:at + 4] == b"\xff" * 4:
         return []
     import sample_persistence_cases
+    import sample_snapshot_cases
     import sample_store_cases
-    checks = sample_persistence_cases.cases(payload) + sample_store_cases.cases(payload)
+    checks = (sample_persistence_cases.cases(payload) + sample_store_cases.cases(payload)
+              + sample_snapshot_cases.cases(payload))
     return [entry("store:" + c["id"], c["ok"], {k: v for k, v in c.items() if k not in ("id", "ok")})
             for c in checks]
 
