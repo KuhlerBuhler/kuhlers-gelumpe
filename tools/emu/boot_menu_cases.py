@@ -66,11 +66,16 @@ def card(files):
     return SDCard(MemoryMedium(bytearray(image)))
 
 
-def boot(payload, files, held=0x200, seconds=1.0):
+def boot(payload, files, held=0x200, seconds=1.0, from_power_on=False):
+    """`seconds` run after the loading screens of Korg's builds (Dev.run); with `from_power_on` they count from power-on, where the
+    menu's message of 1.5 s is still up (on Korg's red the loading screens end behind it)."""
     dev = Dev(payload, None, held)
     dev.card = card(files)
     dev.m.insert_card(dev.card)
-    dev.run(seconds)
+    if from_power_on:
+        dev.m.run_until(seconds)
+    else:
+        dev.run(seconds)
     dev.m.held = 0                  # the panel's answer to the next start: the keys are up by then
     return dev
 
@@ -183,7 +188,7 @@ def case_list(payload, flash=None):
 def case_no_folder(payload, flash=None):
     out = []
     for name, files in (("no_folder", {}), ("empty_folder", {f"{FOLDER}/readme.txt": b"x"})):
-        dev = boot(payload, files, seconds=0.9)
+        dev = boot(payload, files, seconds=0.9, from_power_on=True)
         s = state(dev)
         up(dev, MENU, 0.1)
         took = until_off(dev)
@@ -278,7 +283,7 @@ def case_with_samples(payload, flash=None):
     dev.run(4.0)
     out.append(entry("exit_with_samples_starts_as_usual", state(dev)[0] != MAGIC and dev.screen()["number"] == 1 and not dev.m.asserts,
                      f"off after {took} s, screen {dev.screen()['number']}"))
-    dev = boot(payload, samples, seconds=0.9)
+    dev = boot(payload, samples, seconds=0.9, from_power_on=True)
     s, lcd = state(dev), shown(dev)
     out.append(entry("no_folder_message_draws_with_samples", s[0] == MAGIC and s[4] == 3 and lcd, f"state {s[:6]}, LCD shows the message {lcd}"))
     return out
