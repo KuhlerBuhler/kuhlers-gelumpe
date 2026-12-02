@@ -72,6 +72,8 @@ from init_pattern_cases import GROUPS as INITPATTERN_GROUPS, has_hooks as has_in
 from stereo_pad_cases import GROUPS as STEREOPAD_GROUPS, has_hooks as has_stereopad
 from import_slots_cases import GROUPS as IMPORTSLOTS_GROUPS, has_hooks as has_importslots
 from tube_cases import GROUPS as TUBE_GROUPS, has_hooks as has_tube
+from ifx_quiet_cases import GROUPS as IFX_QUIET_GROUPS, has_hooks as has_ifx_quiet
+from native_ifx_quiet_cases import MODES as NATIVE_IFX_MODES, has_native_ifx_quiet
 from ht_osc_cases import GROUPS as HTOSC_GROUPS, has_hooks as has_htosc
 from grooves_scales_cases import GROUPS as GROOVES_GROUPS, has_hooks as has_grooves
 from beat_eighth_cases import GROUPS as BEATEIGHTH_GROUPS, has_hooks as has_beateighth
@@ -91,7 +93,7 @@ SYNTH_DSP_STREAM = slice(0xDFC80, 0x1218F4)
 
 
 # DSP patches whose stream change is checked in the QEMU DSP core (tools/dsp/tube_qemu.py, docs/messungen/2026-11-20-roehrenkurve.md).
-DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json")
+DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json", "ifx-quiet.json", "ifx-quiet-synth.json")
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 
 
@@ -263,6 +265,10 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("stereo_pad_cases", "cases_task", (i,)) for i in range(len(STEREOPAD_GROUPS))]
     if want(has_tube):
         tasks += [("tube_cases", "cases_task", (i,)) for i in range(len(TUBE_GROUPS))]
+    if want(has_ifx_quiet):
+        tasks += [("ifx_quiet_cases", "cases_task", (i,)) for i in range(len(IFX_QUIET_GROUPS))]
+    if want(has_native_ifx_quiet):
+        tasks += [("native_ifx_quiet_cases", "cases_task", (i,)) for i in range(len(NATIVE_IFX_MODES))]
     if want(has_htosc):
         tasks += [("ht_osc_cases", "cases_task", (i,)) for i in range(len(HTOSC_GROUPS))]
     if want(has_grooves):
@@ -446,7 +452,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "import_slots_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "dev_mode_cases", "lang_cases")
+                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "import_slots_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "dev_mode_cases", "lang_cases")
 
 
 def case_list(text):

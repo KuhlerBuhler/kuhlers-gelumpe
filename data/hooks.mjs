@@ -13,6 +13,8 @@
 export const CHAINS = {
   // korg.audio (tools/patch/script_audio_service.s): CommandTask's call of its command handler, the service runs after it
   "command-task": [{ id: "task-service", sites: [0xC002A628] }],
+  // IFX quiet (tools/patch/script_ifx_quiet.s): the note setup of a part notes the time of its last note; the second is the synth build's
+  "part-note": [{ id: "note-setup", sites: [0xC0098604, 0xC0085B80] }],
   "start": [
     { id: "after-flash-mark", sites: [0xC00289D8, 0xC0025E48] },   // the second is the synth build's
     { id: "after-rescue-paths", sites: [0xC002ADAC] },

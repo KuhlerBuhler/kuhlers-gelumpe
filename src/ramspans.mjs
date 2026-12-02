@@ -15,6 +15,7 @@
  * Nothing in here reads firmware. A change lands at RAM `file - 0x100 + 0xC0000000`.
  */
 import { field, typeOf } from "./map/index.mjs";
+import { DSP_FREE_RUNS, DSP_PATCH_RAM, DSP_PROTECTED } from "../data/dsp-ram.mjs";
 
 const IMAGE_BASE = 0xC0000000;
 const HEADER = 0x100;
@@ -143,6 +144,46 @@ export function checkRamPlacement(patches, { free, regions, window, image }) {
         }
       }
     }
+  }
+  return reasons;
+}
+
+/** DSP reservations must fit a measured free run or the selected patch's fixed state. */
+export function checkDspRam(patches) {
+  const reasons = [];
+  const own = [];
+  for (const patch of patches) {
+    const fixed = Object.hasOwn(DSP_PATCH_RAM, patch.id) ? DSP_PATCH_RAM[patch.id] : [];
+    const areas = [];
+    if (patch.dspRam !== undefined && !Array.isArray(patch.dspRam)) {
+      reasons.push(`${patch.id}: dspRam must be an array`);
+    } else for (const entry of patch.dspRam ?? []) {
+      const start = typeof entry?.at === "string" && /^0x[0-9a-f]+$/i.test(entry.at) ? Number(entry.at) : NaN;
+      const length = entry?.length;
+      if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(length) || length <= 0 || start + length > 0x100000000
+          || typeof entry.what !== "string" || !entry.what.trim()
+          || typeof entry.source !== "string" || !/^[^\s:]+:[A-Za-z_]\w*$/.test(entry.source)) {
+        reasons.push(`${patch.id}: dspRam needs a 32-bit hex address, a positive length, what and source file:symbol`);
+        continue;
+      }
+      const area = { patch: patch.id, start, end: start + length, what: entry.what, source: entry.source };
+      areas.push(area);
+      if (DSP_FREE_RUNS.some(run => run.start <= area.start && area.end <= run.end)
+          || fixed.some(run => run.start <= area.start && area.end <= run.end)) continue;
+      reasons.push(`${label(area)} is in no measured DSP free run`);
+      for (const region of DSP_PROTECTED) {
+        if (clash(area, region)) reasons.push(`${label(area)} overlaps the protected DSP region ${region.id} ${span(region)}`);
+      }
+    }
+    own.push(...areas);
+    for (const area of fixed) {
+      if (!areas.some(a => a.start === area.start && a.end === area.end)) own.push({ ...area, patch: patch.id, fixed: true });
+    }
+  }
+  for (let i = 0; i < own.length; i++) for (let j = i + 1; j < own.length; j++) {
+    const a = own[i], b = own[j];
+    if (a.patch === b.patch && (a.fixed || b.fixed)) continue;
+    if (clash(a, b)) reasons.push(`${label(a)} overlaps ${label(b)}`);
   }
   return reasons;
 }

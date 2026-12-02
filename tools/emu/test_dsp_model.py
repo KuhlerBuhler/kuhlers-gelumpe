@@ -33,6 +33,17 @@ def fifo_halves(*entries):
 
 
 class DspModelTest(unittest.TestCase):
+    def test_voice_bank_answers_native_gate_and_route_reads(self):
+        port = Port()
+        port.send([0x106, 9, 0x18 + 0x1A * 3, 0x43AB])
+        port.send([0x106, 0, 0, 0x43AB, 1])
+        self.assertTrue(port.dsp.answers(0xFF900EAC))
+        self.assertEqual(port.dsp.read(0xFF900EAC + 2), 1)
+        self.assertEqual(port.dsp.read(0xFF900EAC + 0x64), 6)
+        self.assertTrue(port.dsp.answers(0xFF900EAC + 23 * 0x68))
+        self.assertEqual(port.dsp.read(0xFF900EAC + 23 * 0x68), 0)
+        self.assertFalse(port.dsp.answers(0xFF900EAC - 2))
+
     def test_a_parameter_message_sets_its_value(self):
         port = Port()
         port.send([0x106, 0, 0, 0x2E5, 0x114A])
@@ -224,6 +235,16 @@ class DspModelTest(unittest.TestCase):
         self.assertIsNone(port.dsp.ifx_on(0))
         port.send([0x106, 0, 0, 0x2C2 + 0x5C, 0x7FFF])
         self.assertTrue(port.dsp.ifx_on(0))
+
+    def test_ifx_off_does_not_compute_once_the_ifx_quiet_code_is_armed(self):
+        port = Port()
+        self.assertIsNone(port.dsp.ifx_computes(0))
+        port.send([0x106, 0, 0, 0x2C2 + 0x5C, 0])
+        self.assertTrue(port.dsp.ifx_computes(0))                # original DSP program: IFX ON = 0 still runs the effect
+        port.send([1, 0], address=0x01F14030, block=2)            # the BLECH runtime arms the uploaded code
+        self.assertFalse(port.dsp.ifx_computes(0))
+        port.send([0x106, 0, 0, 0x2C2 + 0x5C, 0x7FFF])
+        self.assertTrue(port.dsp.ifx_computes(0))
 
     def test_the_output_peak_is_the_larger_of_level_and_written(self):
         port = Port()

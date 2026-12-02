@@ -96,6 +96,7 @@ SET_PARAMS = 0                  # command: set DSP parameters
 COMMANDS = {"sampler": 0x3C, "synth": 0x3A}     # mailbox commands the DSP's jump table takes (0xFFA04F0A, blue 0xFFA04E6A)
 PART_ON = {"sampler": 0x2C2, "synth": 0x2A8}   # the part's switch at the DSP, parameter of part 0
 PART_STRIDE = 0x6D              # parameters per part
+IFX_QUIET_ARM = 0x01F14030      # 1 once the runtime verified its uploaded IFX quiet code (tools/patch/ifx_quiet_dsp.s, STATE + 0x30)
 PARTS = 16
 READ, WRITE, CTRL_WORDS = 0xA9, 0xAB, 7
 L1 = 0xFF800000                 # below: the DSP's SDRAM (sample memory), what the CPU uploaded reads back as written
@@ -228,7 +229,8 @@ class DspModel:
         return (min(a for a, _ in spans), max(b for _, b in spans)) if spans else None
 
     def answers(self, addr):
-        return PEAK <= addr < PEAK + 8 or (addr < L1 and addr in self.mem)
+        return (PEAK <= addr < PEAK + 8 or slot(VOICE) <= addr < slot(VOICE + VOICE_WORDS * VOICES)
+                or (addr < L1 and addr in self.mem))
 
     def read(self, addr):
         """The 16-bit word the DSP hands back at `addr`."""
@@ -286,6 +288,7 @@ class DspModel:
             voice, j = divmod(dst - VOICE, VOICE_WORDS)
             if k == j == 0 and 0 <= part < PARTS and 0 <= voice < VOICES:
                 self.voice_part[voice] = part
+                self.put(slot(dst + VOICE_WORDS - 1), 2 * part)
         elif cmd == 0x16:
             for i in range(n):
                 if 3 + 3 * i < len(d):
@@ -428,6 +431,15 @@ class DspModel:
         """True or False: the part's IFX ON at the DSP; None when the firmware never sent it."""
         value = self.part_value(part, IFX_ON)
         return None if value is None else value != 0
+
+    def ifx_computes(self, part):
+        """True or False: the DSP runs the part's insert effect calls; None when the firmware never sent IFX ON.
+        The original program runs them with IFX ON at 0 too. Once the BLECH runtime armed its IFX quiet code
+        (IFX_QUIET_ARM), IFX ON at 0 skips them as soon as the DSP's own ramp of the IFX gain reached 0."""
+        on = self.ifx_on(part)
+        if on is None:
+            return None
+        return on or self.mem.get(IFX_QUIET_ARM) != 1
 
     def notes(self, part=None, since=0):
         """Device times (ms) at which a voice opened its gate after `since` (an index into `gates`), for one part or all."""

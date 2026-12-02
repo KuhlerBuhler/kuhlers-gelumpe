@@ -24,7 +24,7 @@ echo "worker: $BFIN_WORKER" >&2
 B=test_blackfin_backend.Execution
 case "$group" in
 kern)
-    tests="test_blackfin_memory test_blackfin_backend.Failures
+    tests="test_blackfin_memory test_ifx_quiet_native test_ifx_bypass_native test_blackfin_backend.Failures
         $B.test_real_instructions_produce_memory_and_sign_extended_registers
         $B.test_parallel_arithmetic_store_reads_the_original_source_register
         $B.test_parallel_signbits_store_reads_the_original_destination_register
@@ -62,7 +62,7 @@ fork)
 alle)
     tests="test_blackfin_backend test_blackfin_clock test_blackfin_host_fifo test_blackfin_hostdp
         test_blackfin_mdma test_blackfin_memory test_blackfin_probe test_blackfin_sport
-        test_blackfin_stream test_blackfin_swap test_blackfin_syscontrol" ;;
+        test_blackfin_stream test_blackfin_swap test_blackfin_syscontrol test_ifx_quiet_native test_ifx_bypass_native test_ifx_quiet_qemu test_native_ifx_quiet_cases" ;;
 *)
     echo "usage: $0 kern|host|dma|fork|alle" >&2
     exit 2 ;;

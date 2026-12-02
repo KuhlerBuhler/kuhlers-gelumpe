@@ -247,6 +247,10 @@ patch names it next to `changes` (fields in `src/patch.mjs`):
 - `shares`: a word inside another patch's area that this one reads or writes (`with` is the owner's id). It has to lie
   wholly in an area the owner lists in `ram`; without the owner (the patch is applied alone) it only has to stay clear of
   other areas and written bytes. Today `mfx-switch` and `load-bar` share words of the plugin runtime's menu state.
+- `dspRam`: memory of the patch in the DSP address space, also with `at`, `length`, `what` and `source`. It is checked
+  apart from the ARM RAM. An area has to lie wholly in a measured free run from `data/dsp-ram.mjs` and must not overlap
+  another DSP owner. The fixed state of the tube curve and of stage 2 is listed there with its owner; the gaps between
+  them are not reserved by that.
 
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not

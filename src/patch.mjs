@@ -10,7 +10,8 @@
  *                  over: [ { at: 8, bytes: "<hex>" } ], expect: "<sha256 of the bytes it replaces>" } ],
  *     startPhase: [ { file, length, why } ],
  *     hooks: [ { site, kind, chain, position, swallow } ],
- *     ram: [ { at, length, what, source } ], shares: [ { at, length, with, what, source } ] }
+ *     ram: [ { at, length, what, source } ], shares: [ { at, length, with, what, source } ],
+ *     dspRam: [ { at, length, what, source } ] }
  *
  * A field change goes where the device map puts that field and is data whose
  * format the map knows; the emulator check lets it be read at start. A raw
@@ -31,7 +32,7 @@
 import { field, typeOf } from "./map/index.mjs";
 import { identifyBase, sha256 } from "./firmware.mjs";
 import { checkHooks } from "./hooks.mjs";
-import { checkRam } from "./ramspans.mjs";
+import { checkDspRam, checkRam } from "./ramspans.mjs";
 import { APPEND_FORMAT, appendPresent, appendPresets } from "./fx-append.mjs";
 
 export const PATCH_FORMAT = "gelumpe-patch";
@@ -158,6 +159,7 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
     if (!written.every(Boolean)) reasons.push(`${id}: an 0x${file.toString(16)} steht noch ein Sprung einer älteren BLECH-Version, den dieser Satz nicht überschreibt`);
   }
   reasons.push(...checkRam(patches.filter(p => p?.format === PATCH_FORMAT && Array.isArray(p.changes)), { written: false }));
+  reasons.push(...checkDspRam(patches.filter(p => p?.format === PATCH_FORMAT && Array.isArray(p.changes))));
   if (reasons.length) return { ok: false, reasons, dependencies, spans, allow: [], allowCode: [] };
   const allow = spans.filter(s => s.field).map(s => [s.file, s.length]);
   const allowCode = patches.flatMap(p => (p.startPhase ?? []).map(s => [s.file, s.length]));

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { applyPatches, selectFor } from "../src/patch.mjs";
 import { checkRam, checkRamPlacement, declaredAreas, writtenAreas } from "../src/ramspans.mjs";
+import * as ramspans from "../src/ramspans.mjs";
+import { makeFirmware } from "./helpers.mjs";
 import PROTECTED from "../data/protected.mjs";
 import { FREE_RUNS, HIGH_RUNS, STOCK_FREE_RUNS, SYNTH_FREE_RUNS, RESERVED, freeRunsOf } from "../data/patch-ram.mjs";
 
@@ -19,6 +21,81 @@ const hex = n => `0x${n.toString(16).toUpperCase()}`;
 
 const IMAGE = PROTECTED.regions.find(r => r.id === "firmware-image");
 const where = { free: [...FREE_RUNS, ...HIGH_RUNS], regions: PROTECTED.regions, window: PROTECTED.ram.window, image: IMAGE };
+
+const dspArea = (at, length, extra = {}) => ({ at: hex(at), length, what: "DSP buffer", source: "test:BUFFER", ...extra });
+const dspPatch = (id, areas) => ({ id, changes: [], dspRam: areas });
+const checkDsp = patches => {
+  assert.equal(typeof ramspans.checkDspRam, "function", "DSP RAM validation is available");
+  return ramspans.checkDspRam(patches);
+};
+
+test("DSP RAM accepts measured free SDRAM and keeps the ARM namespace separate", () => {
+  const dsp = dspPatch("ifx", [dspArea(0x01F12000, 0x3000)]);
+  assert.deepEqual(checkDsp([dsp]), []);
+  for (const id of ["__proto__", "constructor", "toString"]) assert.deepEqual(checkDsp([dspPatch(id, dsp.dspRam)]), []);
+  assert.deepEqual(checkDsp([dspPatch("lower", [dspArea(0x01C82000, 0x1000)])]), []);
+  assert.deepEqual(checkRam([{ ...dsp, ram: [dspArea(0x01F12000, 0x3000)] }]), []);
+  assert.match(checkRamPlacement([{ ...dsp, ram: dsp.dspRam }], where).join(), /outside the RAM window/);
+});
+
+test("DSP RAM refuses overlapping owners and accepts adjacent reservations", () => {
+  const a = dspPatch("a", [dspArea(0x01F12000, 16)]);
+  assert.match(checkDsp([a, dspPatch("b", [dspArea(0x01F1200F, 16)])]).join(), /a:.*overlaps b:/);
+  assert.deepEqual(checkDsp([a, dspPatch("b", [dspArea(0x01F12010, 16)])]), []);
+  assert.match(checkDsp([dspPatch("a", [dspArea(0x01F12000, 16), dspArea(0x01F12000, 16)])]).join(), /overlaps/);
+});
+
+test("DSP RAM blocks original programs, heaps, unknown RAM and partial free-run claims", () => {
+  for (const [at, length, reason] of [
+    [0xFFA0141A, 4, /protected.*program/],
+    [0x01F11000, 16, /protected.*program/],
+    [0x01D00000, 16, /protected.*heap/],
+    [0xFF904600, 16, /protected/],
+    [0xC0182000, 16, /no measured DSP free run/],
+    [0x02100000, 16, /no measured DSP free run/],
+    [0x01C81FFF, 2, /no measured DSP free run/],
+    [0x01FFFFF0, 17, /no measured DSP free run/],
+  ]) assert.match(checkDsp([dspPatch("new", [dspArea(at, length)])]).join(), reason, hex(at));
+});
+
+test("DSP RAM protects existing tube and stage2 state without claiming the stage2 gaps", () => {
+  for (const id of ["tube-curve", "tube-curve-synth"]) {
+    assert.deepEqual(checkDsp([{ id }]), []);
+    assert.match(checkDsp([{ id }, dspPatch("new", [dspArea(0xFF803FD0, 4)])]).join(), new RegExp(`${id}:.*overlaps new:|new:.*overlaps ${id}:`));
+  }
+  const stage2 = { id: "stage2-memory" };
+  for (const at of [0xFF906320, 0xFF9074D4, 0xFF90740C]) {
+    assert.match(checkDsp([stage2, dspPatch("new", [dspArea(at, 4)])]).join(), /stage2-memory:.*overlaps new:|new:.*overlaps stage2-memory:/, hex(at));
+  }
+  assert.doesNotMatch(checkDsp([stage2, dspPatch("new", [dspArea(0xFF9063A4, 4)])]).join(), /stage2-memory:.*overlaps new:|new:.*overlaps stage2-memory:/);
+});
+
+test("DSP RAM metadata rejects malformed collections, addresses, lengths and provenance", () => {
+  for (const value of [null, {}, "area", 4]) assert.match(checkDsp([dspPatch("bad", value)]).join(), /dspRam.*array/);
+  const invalid = [
+    null, {}, dspArea(0x01F12000, 0), dspArea(0x01F12000, -1), dspArea(0x01F12000, 1.5),
+    dspArea(0x01F12000, Number.MAX_SAFE_INTEGER), dspArea(0xFFFFFFFF, 2),
+    dspArea(0x100000000, 1), dspArea(0x01F12000, 4, { at: 0x01F12000 }),
+    dspArea(0x01F12000, 4, { what: "" }), dspArea(0x01F12000, 4, { source: "" }),
+    dspArea(0x01F12000, 4, { source: "no symbol" }),
+  ];
+  for (const entry of invalid) assert.match(checkDsp([dspPatch("bad", [entry])]).join(), /bad:.*dspRam/);
+});
+
+test("applyPatches refuses invalid DSP reservations before returning a patched image", async () => {
+  const vsb = await makeFirmware();
+  const patch = {
+    format: "gelumpe-patch", version: 1, id: "dsp-test",
+    changes: [{ field: "splash", bytes: "00".repeat(1024) }],
+    dspRam: [dspArea(0xFFA0141A, 4)],
+  };
+  const refused = await applyPatches(vsb, [patch]);
+  assert.equal(refused.ok, false);
+  assert.equal(refused.bytes, undefined);
+  assert.match(refused.reasons.join(), /DSP.*protected|protected.*program/);
+  const accepted = await applyPatches(vsb, [{ ...patch, dspRam: [dspArea(0x01F12000, 0x3000)] }]);
+  assert.equal(accepted.ok, true, accepted.reasons.join());
+});
 
 test("the sample swap's code fills the room between the SysEx buffer and its file area on red, which the synth leaves free", () => {
   for (const build of ["hacktribe", "stock", "synth"]) {
@@ -38,6 +115,7 @@ test("the synth set keeps its code and declared state inside the measured free i
   const synth = read("data/patches/blech-synth.json").patches.map(read);
   assert.deepEqual(selectFor(synth, "synth").reasons, []);
   assert.deepEqual(checkRam(synth), []);
+  assert.deepEqual(checkDsp(synth), []);
   assert.deepEqual(checkRamPlacement(synth, { ...where, free: SYNTH_FREE_RUNS }), []);
 });
 
@@ -92,6 +170,7 @@ test("every patch of the BLECH set declares its RAM, and every entry names where
 for (const build of BUILDS) {
   test(`no two patches of the BLECH set overlap in written bytes or declared RAM (${build})`, () => {
     const set = chosen(build);
+    assert.deepEqual(checkDsp(set), [], "DSP reservations");
     assert.ok(set.length >= 9, "the set picks a variant of every patch");
     assert.deepEqual(checkRam(set), []);
   });
