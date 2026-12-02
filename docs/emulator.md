@@ -532,6 +532,27 @@ Messung kommen damit auf die Gerätewerte (`test_devicetime.py`). Sprünge: eine
 gerader Code springt einmal am Ende seines Blocks, die Blocklänge zählt vom letzten Sprung davor. `GELUMPE_PACE=flat`
 schaltet zurück auf 5 ns für jeden Befehl.
 
+**Caches und Sprünge in C (`devicetime.CacheSample`, `tools/emu/cache_sample.c`).** Wo ein C-Compiler da ist, ersetzt
+dieses Modell `Pace`. Ein Block-Hook in C läuft immer mit: ein Block, der nicht dort anfängt, wo der vorige endete, kam
+über einen genommenen Sprung (2 Takte mehr), und jede 32-Byte-Zeile des Blocks geht durch einen Befehls-Cache mit 16 KiB,
+4 Wegen und zufälliger Ersetzung (237 ns je Fehlgriff). Die Datenseite ist eine Stichprobe: alle 197,3 ms Gerätezeit
+öffnet sich für 6 ms ein Speicher-Hook. Die erste Millisekunde füllt nur den Daten-Cache (16 KiB, 4 Wege), danach kostet
+jeder Zugriff einen Takt, ein Lese-Fehlgriff 254 ns für die Zeile, ein Lesen über den ungecachten Alias 196 ns, ein
+Schreiben dorthin 75 ns (ein `ldm`/`stm` zahlt das nur für sein erstes Wort), ein abhängiges Multiply 6,7 ns. Diese Kosten
+werden je 256-Byte-Codeseite gemerkt. Außerhalb der Fenster zahlt jeder Block den Schnitt seiner Seite je Befehl, eine
+selten gesehene Seite den Schnitt aller Fenster. Quelle: Messung (EXEC-Mikro-Benchmarks am 25.11.2026: I-Zeile 237 ns,
+D-Zeile 254 ns, ungecacht 196 ns Lesen und 75 ns Schreiben).
+
+Warum so: ein Block-Hook in C kostet keine messbare Laufzeit, ein Speicher-Hook verdoppelt sie ungefähr, und jedes An- und
+Abhängen braucht `ctl_flush_tb` (rund 6,5 ms). Mit den Fenstern liegt der Zuschlag beim Spielen innerhalb von 3 % von dem,
+was ein Speicher-Hook auf jedem Zugriff ergibt (`test_devicetime.py`, `Cached`). Die Messschleifen von `timing_probe.py`
+treffen das Gerät auf 4 %, nur der Durchlauf über 256 KiB kommt 19 % zu teuer heraus (das Gerät überlappt dort das
+Füllen der nächsten Zeile). Quelle: Messung.
+
+Der Zustand beider Caches und der Seitentabellen gehört zum Snapshot. `GELUMPE_PACE=static` behält `Pace` auch mit
+Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und im App-Sidecar (dort liegt kein C-Quelltext)
+läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
+
 **Modellannahmen**, nicht gemessen:
 
 - Der Daten-Cache fasst 16 KiB (Datenblatt des AM1808). Gemessen ist nur: 4 KiB treffen, 256 KiB nicht.
@@ -539,7 +560,10 @@ schaltet zurück auf 5 ns für jeden Befehl.
 - Jedes Multiply kostet den Zuschlag, auch eins, dessen Ergebnis nicht gleich gebraucht wird.
 - Ein bedingter Sprung nach vorn wird jedes zweite Mal genommen.
 - Lesen anderer Peripherie (SPI, UART, Karte, Systemregister) kostet so viel wie GPIO, 197 ns.
-- Schreiben in den Speicher, der Befehls-Cache und Thumb-Code kosten nichts extra.
+- Mit `Pace` kosten Schreiben in den Speicher und der Befehls-Cache nichts extra. Thumb-Code zählt in beiden Modellen
+  wie ARM-Code.
+- `CacheSample`: ein Zugriff, der trifft, kostet einen Takt mehr als der Befehl; ein Schreib-Fehlgriff legt keine Zeile
+  an, eine schmutzige Zeile kostet beim Verdrängen nichts extra.
 - Der erste Blick auf einen Durchlauf zählt als Treffer. Eine Kopie, die kürzer als eine Scheibe läuft, rechnet
   der Emulator deshalb zu schnell. Ein Lauf über 256 KiB kommt auf 126 statt 143 ns je Runde.
 - Ein Interrupt-Handler läuft im Preis des Codes, den er unterbricht. Seine Scheiben (`ISR_STEP`) enden jedes

@@ -14,7 +14,16 @@ The ARM runs at 300 MHz (PLL0 24 MHz x 25 / 2, read on the device): one cycle is
 `Pace` applies those surcharges while the emulator runs (machine.Machine.run_slice): once per slice it looks at
 the code where the CPU stopped and gives the device nanoseconds per instruction for the next slice. See its docstring for
 how and for what it assumes. `estimate_device_ns` is the same arithmetic for a stretch counted by hand.
+
+`CacheSample` (cache_sample.c) replaces Pace where a C compiler is there: it follows every block for taken branches and
+the instruction cache, and the data side in short windows (see its docstring).
 """
+import ctypes
+import hashlib
+import zlib
+from pathlib import Path
+
+import native_build
 
 CYCLE_NS = 10 / 3               # 300 MHz
 TAKEN_BRANCH_EXTRA_NS = 2 * CYCLE_NS    # a taken branch takes three cycles
@@ -236,3 +245,127 @@ class Pace:
         walk[1], walk[2] = a, now_ns
         walk[3] = max(walk[3], abs(a - walk[0]))
         return walk[3] > DCACHE_BYTES
+
+
+# ---- caches and branches, followed in C (cache_sample.c) -----------------------------------------------------------------
+# Measured on the device (EXEC micro benchmarks, 25.11.2026; docs/emulator.md, Gerätetakt). Both caches: 16 KiB, 4 ways,
+# 32-byte lines, random replacement (c0 cache type 0x1D152152, c1 0x0005107D read on the device).
+I_MISS_NS = 237                 # an instruction cache line from SDRAM
+D_FILL_NS = 254                 # a data cache line fill on a read miss
+D_WB_NS = 0                     # a dirty line going out: a read-modify-write stream costs no more than its fills (derived)
+UNCACHED_READ_NS = 196          # a read through the uncached alias, also the first word of an ldm burst
+UNCACHED_WRITE_NS = 75
+DATA_ACCESS_NS = CYCLE_NS       # a load or store word that hits: ldr 1.4 to 2.4 cycles with its use, str 2.2, ldm and stm
+                                # 1.1 a register (model assumption: one cycle on top of the instruction's)
+PAGES = 1 << 17                 # 256-byte pages of the first 32 MiB of SDRAM; code elsewhere shares one entry
+PAGE_CAP = 1 << 20              # a page's window counts are halved past this, so its rate follows what runs now
+PAGE_MIN_INSNS = 256            # below this many window instructions a page runs at the rate of all windows
+WINDOW_EVERY_NS = 197_300_000   # a data-side window opens about every 200 ms of device time, drifting against the 1 ms
+                                # tick and the 40 ms screen tick so it does not see the same phase of them every time ...
+WINDOW_NS = 6_000_000           # ... for 6 ms, the first of which only fills the cache
+WINDOW_WARM_NS = 1_000_000
+UC_HOOK_BLOCK, UC_HOOK_MEM_RW = 8, 1024 | 2048
+SDRAM_HOOKED = (0x80000000, 0xC7FFFFFF)     # shared RAM up to the uncached alias' end; the memory hook looks at this
+
+
+class _Cache(ctypes.Structure):
+    _fields_ = [("tag", (ctypes.c_uint32 * 4) * 128), ("dirty", (ctypes.c_uint8 * 4) * 128)]
+
+
+class _Sample(ctypes.Structure):
+    _fields_ = ([(n, ctypes.c_double) for n in ("taken_ns", "i_miss_ns", "d_fill_ns", "d_wb_ns", "unc_rd_ns", "unc_wr_ns",
+                                                 "access_ns", "mul_ns", "extra", "g_cost", "g_insns")]
+                + [(n, ctypes.c_uint64) for n in ("base", "last_end", "unc_next")]
+                + [(n, ctypes.c_uint32) for n in ("pages", "cap", "min_insns", "rng", "cur", "record", "block", "unc_block")]
+                + [("insns", ctypes.POINTER(ctypes.c_uint32)), ("cost", ctypes.POINTER(ctypes.c_double)),
+                   ("mem_read", ctypes.c_void_p), ("ic", _Cache), ("dc", _Cache)])
+
+
+CACHE_C = Path(__file__).with_name("cache_sample.c")
+# bootcache.model_now hashes this: a change to the C model alone makes the kept boots unreachable. The app's frozen
+# sidecar has no C source and runs Pace.
+CACHE_C_SHA = hashlib.sha256(CACHE_C.read_bytes()).hexdigest() if CACHE_C.is_file() else None
+
+
+def cache_library():
+    """cache_sample.c built by native_build, or None without the source or a C compiler."""
+    return native_build.library(CACHE_C) if CACHE_C_SHA else None
+
+
+class CacheSample:
+    """Device ns a slice costs on top of one cycle an instruction, followed in C.
+
+    A block hook runs all the time: a block that does not start where the one before ended was reached by a taken
+    branch (TAKEN_BRANCH_EXTRA_NS), and every 32-byte line of it goes through the instruction cache (I_MISS_NS on a miss).
+    A C block hook costs no measurable run time; a memory hook makes Unicorn about twice as slow, and adding or removing
+    one needs the translated code flushed. So the data side is a sample: every `every` ns of device time a window of
+    `length` ns opens with a memory hook. Its first `warm` ns only fill the data cache (not in the first window: the
+    caches start empty on the device as well); the rest charges every access as
+    it happens (DATA_ACCESS_NS, a fill on a read miss, the uncached alias) and every dependent multiply, and keeps them
+    per 256-byte code page. Outside the windows each block is charged its page's mean data-side ns per instruction,
+    or the mean of all windows for a page not seen often enough. Every block counts as ARM code (4 bytes an instruction)."""
+
+    def __init__(self, uclib, uch, library, every=WINDOW_EVERY_NS, length=WINDOW_NS, warm=WINDOW_WARM_NS):
+        self.uclib, self.uch, self.lib = uclib, uch, library
+        self.every, self.length, self.warm = every, length, warm
+        self.insns = (ctypes.c_uint32 * (PAGES + 1))()
+        self.cost = (ctypes.c_double * (PAGES + 1))()
+        self.s = _Sample(taken_ns=TAKEN_BRANCH_EXTRA_NS, i_miss_ns=I_MISS_NS, d_fill_ns=D_FILL_NS, d_wb_ns=D_WB_NS,
+                         unc_rd_ns=UNCACHED_READ_NS, unc_wr_ns=UNCACHED_WRITE_NS, access_ns=DATA_ACCESS_NS,
+                         mul_ns=MUL_EXTRA_NS, base=RAM[0], pages=PAGES, cap=PAGE_CAP, min_insns=PAGE_MIN_INSNS, rng=1,
+                         insns=ctypes.cast(self.insns, ctypes.POINTER(ctypes.c_uint32)),
+                         cost=ctypes.cast(self.cost, ctypes.POINTER(ctypes.c_double)),
+                         mem_read=ctypes.cast(uclib.uc_mem_read, ctypes.c_void_p))
+        self.block_hook = self._add(UC_HOOK_BLOCK, library.blech_cache_block, 1, 0)
+        self.mem_hook = None
+        self.flush = None               # set by the caller: flushes the translated code (a hook is compiled into it)
+
+    def _add(self, kind, function, begin, end):
+        handle = ctypes.c_size_t()
+        status = self.uclib.uc_hook_add(self.uch, ctypes.byref(handle), kind, ctypes.cast(function, ctypes.c_void_p),
+                                        ctypes.c_void_p(ctypes.addressof(self.s)), ctypes.c_uint64(begin),
+                                        ctypes.c_uint64(end))
+        if status:
+            raise OSError(f"uc_hook_add failed: {status}")
+        return handle
+
+    def _data(self, on):
+        if on == (self.mem_hook is not None):
+            return
+        if on:
+            self.mem_hook = self._add(UC_HOOK_MEM_RW, self.lib.blech_cache_mem, *SDRAM_HOOKED)
+        else:
+            self.uclib.uc_hook_del(self.uch, self.mem_hook)
+            self.mem_hook = None
+        self.flush()
+
+    def begin(self, now_ns):
+        """Before a slice that starts at device time `now_ns`: open or close the data-side window, clear the count."""
+        phase = now_ns % self.every if self.every else 0
+        data = phase < self.length or not self.every
+        self._data(data)
+        # The first window counts from its start: the caches are empty then on the device as well (power-on, reset).
+        self.s.record = int(data and (phase >= self.warm or not self.every or not self.s.g_insns))
+        self.s.extra = 0.0
+
+    @property
+    def extra(self):
+        """Device ns the slice cost on top of one cycle an instruction."""
+        return self.s.extra
+
+    def state(self):
+        """What a snapshot keeps: the caches, the counts, the page tables."""
+        sample = _Sample.from_buffer_copy(self.s)
+        sample.insns, sample.cost, sample.mem_read = None, None, None     # this process' addresses
+        return {"sample": bytes(sample), "insns": zlib.compress(bytes(self.insns), 1),
+                "cost": zlib.compress(bytes(self.cost), 1), "data": self.mem_hook is not None}
+
+    def restore(self, state):
+        mem_read = self.s.mem_read
+        ctypes.memmove(ctypes.addressof(self.s), state["sample"], ctypes.sizeof(self.s))
+        self.s.insns = ctypes.cast(self.insns, ctypes.POINTER(ctypes.c_uint32))     # this sampler's tables, not the
+        self.s.cost = ctypes.cast(self.cost, ctypes.POINTER(ctypes.c_double))       # snapshotted one's
+        self.s.mem_read = mem_read
+        ctypes.memmove(self.insns, zlib.decompress(state["insns"]), ctypes.sizeof(self.insns))
+        ctypes.memmove(self.cost, zlib.decompress(state["cost"]), ctypes.sizeof(self.cost))
+        self._data(state["data"])
