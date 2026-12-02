@@ -86,7 +86,8 @@ STATE, STATE_END = 0xC0188800, 0xC0188A00
 FILE_OWNER, BOOT_LEASE = STATE + 0x1E4, STATE + 0x1F4
 IMPORT_LOCK = BOOT_LEASE + 4
 PREVIEW = IMPORT_LOCK + 4      # the IMPORT SAMPLE preview (tools/patch/script_preview.s): 1 cut the WAV to 5 s, then 0x80000000 | its
-                                # DSP bytes; 2 while ss_preview_place may evict; 0 or FF otherwise
+                                # DSP bytes; 2 while ss_preview_place may evict; 0 or FF otherwise. Bit 30: the cursor moved
+                                # off, sample_pcm.py stops the parser at its next chunk
 # RAM above the interrupt stack, never touched by the firmware in any measured phase (docs/messungen/2026-10-22-ram-frei.md).
 HIGH, HIGH_END = 0xC274F000, 0xC4000000
 STAGE = HIGH                    # 96 KiB of file bytes for one chunk, then 16-bit PCM
@@ -1181,14 +1182,28 @@ arp_next:
 .pool
 
 ; IMPORT SAMPLE preview (CommandTask, the runtime's script_preview.s through ss_preview_vector): r0 = DSP bytes, a multiple of 32
-; -> r0 = a free place for them after moving out samples the live pattern does not use, 0 for none. Only with the swap on.
+; -> r0 = a free place for them after moving out samples the live pattern does not use, 0 for none. A sleeping swap (MODE 0)
+; wakes, unless EXIT was held at power-on.
 ss_preview_place:
     push {r4, r11, lr}
     mov r4, r0
     ldr r11, =ST
     ldr r0, [r11, #MODE]
     cmp r0, #1
+    beq spp_on
+    cmp r0, #0                   ; off because the library fits: the preview wakes it, so what it moves out comes back
     bne spp_none
+    ldr r0, =PANEL
+    ldr r0, [r0]
+    cmp r0, #0
+    beq spp_none
+    ldr r0, [r0, #0x18]
+    tst r0, #KILL                ; not when EXIT was held at power-on
+    bne spp_none
+    mov r0, #1
+    str r0, [r11, #MODE]
+    bl boot_pool
+spp_on:
     ldr r0, =PATPTR
     ldr r0, [r0]
     cmp r0, #0

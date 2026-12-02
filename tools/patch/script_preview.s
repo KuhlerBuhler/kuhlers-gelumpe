@@ -3,8 +3,9 @@
 ; CommandTask loads it with Korg's own import into a free user slot, nothing goes to the card, and the sample swap cuts it to
 ; 5 s. The UI task then binds all 16 parts to that slot in pad mode 13 and plays part 0. Moving off the WAV, leaving the browser
 ; or starting the sequencer puts pattern, pad mode and part selection back, and CommandTask deletes the slot. The pads show red
-; on a WAV that is not loaded and blue once it is. A full DSP shows "DSP FULL"; with the swap on it first moves out samples the
-; live pattern does not use.
+; on a WAV that is not loaded and blue once it is. On a full DSP the swap moves out samples the live pattern does not use (it
+; wakes if it slept because the library fit) and loads them again later; "DSP FULL" only when none may go. Moving off the WAV
+; while it loads cancels the load at the parser's next chunk.
 .equ PV_STATE, 0
 .equ PV_ENTRY, 4               ; the list index of the WAV asked for
 .equ PV_SLOT, 8
@@ -42,7 +43,7 @@
 .equ PV_LEDS, 0xC0345A1C
 .equ PV_LED_SEND, 0xC00875F4   ; (manager, led, force)
 .equ PV_LED_REFRESH, 0xC00892D4
-.equ PV_SWAP, 0xC0188800       ; the sample swap's MODE: 0 off, 1 on, anything else no swap
+.equ PV_SWAP, 0xC0188800       ; the sample swap's state (sample_swap.py:STATE)
 .equ PV_SWAP_WORD, 0x1FC       ; sample_swap.py:PREVIEW
 .equ PV_SWAP_PLACE, 0xC019E004 ; sample_swap.py:ss_preview_vector
 .equ PV_CURSOR, 0xC00F9C80     ; the end of the DSP memory Korg hands out
@@ -254,6 +255,22 @@ pvf_ready:
     bleq pv_bind
     b pvf_leds
 pvf_requested:
+    cmp r5, #PS_LOADING
+    bne pvf_asked
+    cmp r7, r4
+    beq pvf_leds
+    .word 0xE10F3000             ; mrs r3, cpsr
+    orr r2, r3, #0x80
+    .word 0xE121F002             ; msr cpsr_c, r2
+    ldr r1, =PV_SWAP             ; moved off while loading: bit 30 stops the parser at its next chunk, set again each frame
+    ldr r0, [r1, #PV_SWAP_WORD]
+    cmp r0, #2                   ; not while the swap places (2) or before/after a load (0)
+    cmpne r0, #0
+    orrne r0, r0, #0x40000000
+    strne r0, [r1, #PV_SWAP_WORD]
+    .word 0xE121F003             ; msr cpsr_c, r3
+    b pvf_leds
+pvf_asked:
     cmp r5, #PS_REQUESTED
     bne pvf_full
     cmp r7, r4
@@ -422,6 +439,9 @@ preview_command:
     cmp r1, #PS_REQUESTED
     moveq r1, #PS_LOADING
     streq r1, [r4, #PV_STATE]
+    ldr r6, =PV_SWAP
+    moveq r1, #1                 ; cut to 5 s; set with LOADING, so a cancel from the UI task (bit 30) is never lost
+    streq r1, [r6, #PV_SWAP_WORD]
     .word 0xE121F003             ; msr cpsr_c, r3
     bne pvc_out
     ldr r5, =998
@@ -433,25 +453,21 @@ pvc_slot:
     sub r5, r5, #1
     cmp r5, #500
     bhs pvc_slot
+    mov r0, #0                   ; no slot left: DSP FULL, never FREE (PV_SLOT is an old number then)
+    str r0, [r6, #PV_SWAP_WORD]
     mov r0, #PV_MEMORY_FULL
     b pvc_result
 pvc_slot_found:
     str r5, [r4, #PV_SLOT]
-    ldr r6, =PV_SWAP
-    ldr r7, [r6]
-    cmp r7, #1
-    movls r0, #1
-    strls r0, [r6, #PV_SWAP_WORD]
     add r0, r4, #PV_PATH
     mov r1, r5
     bl PV_IMPORT
     cmp r0, #PV_MEMORY_FULL
-    cmpeq r7, #1
     bne pvc_swap_word
     ldr r0, [r6, #PV_SWAP_WORD]
-    tst r0, #0x80000000
-    beq pvc_full
-    bic r0, r0, #0x80000000
+    eor r0, r0, #0x80000000      ; parsed (bit 31) and not cancelled (bit 30): ask the swap for room
+    tst r0, #0xC0000000
+    bne pvc_full
     add r0, r0, #31
     bic r0, r0, #31
     ldr r12, =PV_SWAP_PLACE
@@ -476,9 +492,12 @@ pvc_slot_found:
 pvc_full:
     mov r0, #PV_MEMORY_FULL
 pvc_swap_word:
-    cmp r7, #1
-    movls r1, #0
-    strls r1, [r6, #PV_SWAP_WORD]
+    ldr r2, [r6, #PV_SWAP_WORD]
+    mov r1, #0
+    str r1, [r6, #PV_SWAP_WORD]
+    tst r2, #0x40000000          ; cancelled: whatever came of it, the slot goes
+    movne r1, #PS_FREE
+    bne pvc_set
 pvc_result:
     cmp r0, #0
     moveq r1, #PS_READY
