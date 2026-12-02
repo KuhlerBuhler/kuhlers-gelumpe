@@ -156,6 +156,19 @@ Regeln (hergeleitet, im Emulator und im ARM-Modell geprüft):
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
 
+Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, nicht nachgestellt): `place` fragt `first_fit`
+nach einem Platz. Gibt es keinen, verdrängt es den ersten freigebbaren Slot in Slot-Reihenfolge und fragt erneut, höchstens 500 Mal.
+Ob das Ziel nach den Verdrängungen überhaupt passt, prüft es vorher nicht. Passt es auch dann nicht, etwa weil die Lücken verstreut
+liegen, sind die verdrängten Samples umsonst aus dem DSP, und der Auftrag wartet auf den nächsten Versuch. `first_fit` prüft die
+Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
+
+Der Swap hebt den DSP-Frei-Zeiger (`0xC00F9C80`) nur an: `start_install` setzt ihn auf das Ende der neuen Zeile, wenn das höher
+liegt, `boot_pool` beim Start mindestens auf den Anfang des Nutzerbereichs, und `publish` stellt nach der nativen Reservierung den
+höheren alten Wert wieder her. Senken kann ihn nur Korgs Löschroutine `0xC004E558`, auch beim Verdrängen, und nur beim letzten
+physischen Sample (Abschnitt [Platz im DSP](#platz-im-dsp-der-allocator-der-firmware)). Verdrängt wird nur in `place`, also beim
+Laden. Eine Aufnahme löst keine Verdrängung aus und beginnt am Frei-Zeiger. Der Platz für Aufnahmen wird bei eingeschaltetem Swap
+deshalb mit der Zeit kleiner (hergeleitet, nicht gemessen).
+
 Veröffentlichen eines geladenen Samples (hergeleitet, im Emulator geprüft): Die letzte Generationsprüfung, die Kontextprüfung, das vorübergehende Setzen des DSP-Frei-Zeigers und die native CPU-Reservierung liegen in einem kurzen IRQ-geschützten Abschnitt. Danach wird der IRQ-Zustand wiederhergestellt. DSP-Übertragung und Part-Aktualisierung bleiben außerhalb. Ein veralteter Auftrag erreicht die native Reservierung nicht, ein verbotener Kontext wird davor abgefangen. Bei nativer Verweigerung bleiben Stack, IRQ-Maske und Frei-Zeiger erhalten. 1215 emulierte Befehle laufen dabei mit maskierten IRQs, die native Funktion gibt zwischendurch nichts frei.
 
 Cache-Integrität: Die Prüfsumme beim Vorausladen beginnt mit dem ursprünglichen Deskriptor, danach kommen die normalisierten PCM-Wörter. Beim Laden aus dem Cache wird der Deskriptor zuerst in das getrennte Ziel kopiert, die Summe läuft über diese kopierten Metadaten plus PCM. Bei Abweichung wird die Cache-Generation verworfen, der Slot bleibt von der Karte ladbar und gilt nicht als dauerhaft fehlerhaft. Das Format der vier Wörter je Verzeichniseintrag bleibt.
@@ -445,6 +458,13 @@ Stand der Messung 9.11., Emulator, nur dort belegt:
 - Reine PCM-Änderungen ohne Metadatenänderung müssen vor der Signaturprüfung markiert werden, sonst bleibt die physische Zeile verdrängbar (`tools/emu/sample_protection_cases.py --pcm-write`, Stock und Hacktribe, am Gerät kein Datenverlust gesehen). Der gemeinsame native Schreiber beginnt bei `0xC00146B4`, ein Haken dort markiert überlappende aktive Nutzerzeilen vor dem Schreiben, die Probe besteht damit (Commit `207c3df5`).
 - Gemessen im Emulator: `native_dsp_scope.py` allein prüft den Modus vor dem Erwerb der Ressource 1, nicht Bibliothek, Generation und Aufrufzuordnung nach der möglichen Wartephase (isolierter Lauf: Generation 7 auf 8, Modus 1 auf 2, Schrittsperre 1 auf 0, der native Aufruf läuft weiter). Frist und Nachprüfung liefert der [Erwerb mit Frist](#der-erwerb-von-ressource-1-mit-frist).
 - Die Veröffentlichung einer neuen Aufnahme bei `0xC004F128` macht die inaktive physische Zeile 600 aktiv, ohne die Schutzrevision zu ändern: Eine vorher vorbereitete Verdrängungsprüfung lässt die Zeile zu, eine neu aufgebaute sperrt sie. Ersatzfunktionen der Probe: DSP-Endzeiger `0xC004E23C`, native Initialisierung `0xC004DF90`. Ob das später geschlossen wurde, ist hier nicht geprüft.
+- Hergeleitet, nicht nachgestellt: `place` ruft nur `protection_scan`, nie `protection_refresh` (`tools/patch/sample_protection.py`).
+  Ist eine Suche fertig und sind Schutzrevision und Generation unverändert, gilt die alte Suche weiter, ohne neu zu prüfen. Eine
+  Änderung an Metadaten, PCM oder Namen, die an keinem der Haken (`MUTATIONS`, `STORES`) vorbeikommt, bleibt so bis zur nächsten
+  Revisions- oder Generationsänderung unbemerkt, die Zeile bleibt bis dahin verdrängbar. Welcher Weg am Gerät das auslöst, ist offen.
+- Hergeleitet, nicht nachgestellt: Die App schreibt `e2sSample.all` über USB mit eigenen FILE-Befehlen und eigenem Dateiobjekt
+  (`tools/patch/blech_sysex.py`, `src/usb-sample-file.mjs`). Dieser Weg fragt weder den Dateibesitz des Swaps noch dessen Index
+  ab. Ein laufender Swap kann danach mit einem veralteten Bild der Datei weiterarbeiten.
 - Offen sind außerdem der gesamte obere RAM für jeden Besitzer und jede DMA-Lebensdauer, der vollständige Swap-Build am Gerät (dynamisches Startpattern, Namen ungeladener Samples, Slotwechsel, fortlaufende Stimmen, Karten- und DSP-Fehler), das dauerhafte Speichern nativer Sample-Änderungen und der Ersatz des Gesamtexports, der eine große Bibliothek nicht auf den DSP-Ausschnitt kürzen darf.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
