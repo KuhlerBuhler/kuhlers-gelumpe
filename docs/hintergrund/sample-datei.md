@@ -123,7 +123,7 @@ nicht. Quelle: Messung im Emulator (`tools/emu/sample_category_cases.py` `case_t
   bleibt also auch ohne WRITE. Der Seitenring zählt danach wieder 14.
 - Solange der Sequencer läuft (`0xC06BC318` ungleich 0), wandelt ENTER nicht und die Seite zeigt `stop PLAY`. Solange
   `0xC0345EC4` belegt ist, auch nicht.
-- Auf die Karte kommt es nach EXIT aus SAMPLE EDIT von selbst (automatisches Speichern des Sample-Swaps): ein Mono-WAV mit
+- Die Bestätigung ist das WRITE der Seite: danach schreibt das automatische Speichern des Sample-Swaps das Sample auf die Karte, ein Mono-WAV mit
   halber Datenlänge und der ganzen PCM, START steht im Satz wie im DSP, Loop und Ende zählen ab START (gemessen im Emulator,
   `samplecat:turn_mono_saved_mono`). Mit EXIT beim Einschalten ist der Swap aus, dann schreibt nur Korgs EXPORT ALL SAMPLE; der
   schneidet jedes Sample auf START POINT bis END POINT zu, START steht im Satz dann auf 0.
@@ -144,9 +144,11 @@ Messung im Emulator (`tools/emu/sample_category_cases.py` `case_declick`, rot un
   holt den alten Wert zurück. Dazu setzt die Seite bei jeder Änderung Korgs Byte `0xC0345A20` ("geändert"). Korgs EXIT auf den
   eigenen SAMPLE-EDIT-Seiten ruft `0xC0039420`, das bei gesetztem Byte aus der Sicherung zurückholt (`0xC004EFF4`); EXIT auf den
   BLECH-Seiten (CATEGORY, ONE SHOT, DECLICK, TURN MONO) ruft es jetzt genauso, vorher sprang es nur auf Bildschirm 37 und ließ
-  ungeschriebene Änderungen stehen. CATEGORY bleibt dabei wie bisher auch ohne WRITE stehen (sie wird mit den Einstellungen
-  gespeichert). `0xC0039420` gibt außerdem Part 1 seinen eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt.
-  Auf die Karte kommt es mit WRITE.
+  ungeschriebene Änderungen stehen. CATEGORY bleibt dabei ohne WRITE bis zum nächsten Start im RAM stehen, die Karte behält die
+  alte Kategorie; WRITE auf CATEGORY gibt wie die anderen Seiten `0x25` aus und schreibt das Sample samt Kategorie auf die Karte, dazu
+  schreibt das automatische Speichern des Sample-Swaps das Sample in `e2sSample.all`. `0xC0039420` gibt außerdem Part 1 seinen
+  eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt. Auf die Karte kommt es mit WRITE; EXPORT ALL SAMPLE ist
+  gesperrt, solange der Swap an ist.
 - Ruhige Stelle: im Fenster von 128 Frames vor und hinter dem Punkt der nächste Frame, an dem alle Kanäle die Null kreuzen (Wert
   0 oder Vorzeichenwechsel zum Frame davor). Haben links und rechts dort keinen gemeinsamen Nulldurchgang, der Frame mit dem
   kleinsten |L| + |R|, bei Gleichstand der nähere. Keine Blende, auch bei Stereo nicht.
@@ -198,8 +200,9 @@ Hacktribe).
 - Die Punkte bleiben stehen und zählen auf der umgedrehten PCM, wie auf der blauen. Wer genau den alten Abschnitt rückwärts hören
   will, stellt die Punkte danach neu.
 - Die Seite wirkt sofort, auch ohne WRITE: Korgs Sicherung von SAMPLE EDIT (`0xC0345A2C`, Byte 15 bei `0xC0345A61`) bekommt das
-  neue Bit mit, sonst holte EXIT ohne WRITE das alte Bit zur umgedrehten PCM zurück. Auf die Karte kommt es nach EXIT aus
-  SAMPLE EDIT von selbst: die umgedrehte PCM und das Bit (gemessen im Emulator, `samplecat:reverse_saved_pcm_and_bit`).
+  neue Bit mit, sonst holte EXIT ohne WRITE das alte Bit zur umgedrehten PCM zurück. Auf die Karte kommt es mit WRITE auf
+  REVERSE: die umgedrehte PCM und das Bit; EXIT ohne WRITE lässt die Karte wie sie war, nach dem Neustart ist das Sample wieder
+  vorwärts (gemessen im Emulator, `samplecat:reverse_saved_pcm_and_bit`, `samplecat:reverse_not_saved_without_write`).
 - Solange `0xC0345EC4` belegt ist, dreht die Seite nicht. Oszillatoren und leere Plätze zeigen `---`.
 - Grenze wie bei TURN MONO: eine Stimme, die das Sample gerade spielt, wird nicht vorher beendet. Nur im Emulator geprüft, am Gerät
   offen (`docs/geraetetests/offene-geraetetests.md` 3.5).

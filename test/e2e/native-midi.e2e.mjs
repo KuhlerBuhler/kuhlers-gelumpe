@@ -39,8 +39,10 @@ async function nativePage({ listError = false, portCount = 1, sendError = false,
           const sim = await window.__nativeReady;
           const reply = sim.device.handle(Uint8Array.from(args.bytes));
           if (reply) {
-            payloads.set(`${sessionId}:${++sequence}`, [...reply]);
-            events.onmessage({ sessionId, type: "message", sequence });
+            for (const one of [reply, ...sim.device.takeFollowUp()]) {
+              payloads.set(`${sessionId}:${++sequence}`, [...one]);
+              events.onmessage({ sessionId, type: "message", sequence });
+            }
           }
         }
         if (command === "midi_read") return payloads.get(`${args.sessionId}:${args.sequence}`);
