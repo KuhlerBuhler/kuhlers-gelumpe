@@ -470,11 +470,11 @@ class CatalogueOwnership(unittest.TestCase):
                 self.assertEqual(s.state("GEN"), 8)
                 self.assertEqual(s.state("FILE"), 0)
 
-    def test_writer_restores_small_library_mode(self):
+    def test_writer_keeps_the_swap_on_for_a_small_library(self):
         s = self.setup_writer(size=8192)
         self.assertEqual(s.call("catalogue_begin"), 0)
         self.assertEqual(s.call("catalogue_end", 1, 0), 0)
-        self.assertEqual(s.state("MODE"), 0)
+        self.assertEqual(s.state("MODE"), 1)
 
     def test_a_repaired_record_clears_its_previous_source_failure(self):
         s = self.setup_writer()
@@ -1193,15 +1193,31 @@ class LibraryOwnership(unittest.TestCase):
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
         self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 128)
 
-    def test_a_library_that_fits_turns_the_swap_on_and_marks_it_for_a_whole_load(self):
-        for size, fits in ((4096, 1), (p.CAP_DEFAULT + 0x1000, 1), (p.CAP_DEFAULT + 0x1001, 0)):
+    def test_every_library_size_turns_the_swap_on(self):
+        for size in (4096, p.CAP_DEFAULT + 0x1000, p.CAP_DEFAULT + 0x1001):
             with self.subTest(size=size):
                 s = self.setup_loader(size=size)
                 s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
                 self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
                 self.assertEqual(s.state("MODE"), 1)
-                self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_FITS"]), fits)
                 self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 32)
+
+    def test_the_start_loads_only_the_live_pattern_for_every_library_size(self):
+        """A library the DSP could hold whole is no exception: the loader skips what the live pattern does not use."""
+        skip, load = 0xC1005000, 0xC1005100
+        header, pattern = 0xC1006000, 0xC1007000
+        for size in (4096, p.CAP_DEFAULT + 0x1000, p.CAP_DEFAULT + 0x1001):
+            for slot, expected in ((500, load), (501, skip)):
+                with self.subTest(size=size, slot=slot):
+                    s = self.setup_loader(size=size)
+                    for at, back in ((F["SKIP_NEXT"], skip), (0xC00366DC, load)):
+                        s.uc.mem_write(at, arm.assemble(f"ldr r0, ={back}\nbx lr\n.pool", origin=at).bytes)
+                    self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
+                    s.uc.mem_write(F["PATPTR"], word(pattern))
+                    for i in range(16):
+                        s.uc.mem_write(pattern + 0x80C + i * 0x330, struct.pack("<H", 500 if i == 0 else 0xFFFF))
+                    got = s.call("ss_skip", regs={R.UC_ARM_REG_R5: header, R.UC_ARM_REG_R8: header + 0x14 + 4 * slot})
+                    self.assertEqual(got, expected)
 
     def setup_loader(self, size=p.CAP_DEFAULT + 4097, close_status=0):
         s = Swap()
@@ -2210,7 +2226,7 @@ class SaveRequests(unittest.TestCase):
 
     def test_the_no_save_marks_are_their_own_bitmap_cleared_at_start(self):
         self.assertEqual(p.NO_SAVE, 0xC2767EC0)
-        self.assertGreaterEqual(p.NO_SAVE, p.AUX + p.AUX_WORDS["A_FITS"] + 4)
+        self.assertGreaterEqual(p.NO_SAVE, p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"] + 4)
         self.assertLessEqual(p.NO_SAVE + 128, p.HDR)
         s = Swap()
         s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
