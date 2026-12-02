@@ -24,6 +24,31 @@ READ_STREAM_EXTRA_NS_PER_BYTE = 7.09
 READ_UNCACHED_EXTRA_NS_PER_BYTE = 12.76
 UNKNOWN_BRANCH_TAKEN = 0.5      # a conditional branch forwards is taken this often (model assumption)
 
+# Peripheral accesses are uncached and wait for their bus. Reads measured on the device (EXEC micro benchmarks, 25.11.2026):
+# Timer 178, GPIO 197, AINTC 88, EMIFA CS2 (the DSP's host port) 217 ns. Writes go through the write buffer: 25 ns measured
+# for GPIO; on EMIFA a write holds the bus for setup 1, strobe 3 and hold 1 cycles at 100 MHz (the CS2 register read on the
+# device), 50 ns, derived. Other peripheral reads are taken as GPIO's (model assumption).
+PERIPH_READ_NS = ((0x01C20000, 0x01C22000, 178), (0x01F0C000, 0x01F0E000, 178), (0x01E26000, 0x01E27000, 197),
+                  (0xFFFEE000, 0xFFFF0000, 88), (0x60000000, 0x70000000, 217))
+OTHER_PERIPH_READ_NS = 197
+PERIPH_WRITE_NS = 25
+EMIFA_WRITE_NS = 50
+EMIFA = (0x60000000, 0x70000000)
+
+
+def periph_read_ns(a):
+    """Device ns a read of the peripheral register at `a` takes."""
+    for lo, hi, ns in PERIPH_READ_NS:
+        if lo <= a < hi:
+            return ns
+    return OTHER_PERIPH_READ_NS
+
+
+def periph_write_ns(a):
+    """Device ns a write to the peripheral register at `a` holds the CPU."""
+    return EMIFA_WRITE_NS if EMIFA[0] <= a < EMIFA[1] else PERIPH_WRITE_NS
+
+
 # Model assumptions (Modellannahme in docs/emulator.md), not measured:
 DCACHE_BYTES = 16 * 1024        # AM1808 data sheet: 16 KiB data cache. Measured only: 4 KiB hit, 256 KiB missed
 UNCACHED = (0xC4000000, 0xC8000000)   # the uncached view of the SDRAM (timing_probe.py ALIAS)
@@ -176,8 +201,8 @@ class Pace:
     the walk covers more than the data cache: two samples of that loop in quick succession (WALK_GAP_NS) more than
     DCACHE_BYTES apart, moving the same way. Everything else hits; so does a walk's first sample. Branches: a loop takes
     its branch back once a round, a forward conditional branch is taken half the time, straight code takes one branch at
-    the end of its block. Writes, the instruction cache and peripheral reads cost nothing extra here; Thumb code runs at
-    the base rate."""
+    the end of its block. Writes and the instruction cache cost nothing extra here (peripheral accesses are charged where
+    they happen, machine.Machine._rd and _wr); Thumb code runs at the base rate."""
 
     def __init__(self):
         self.regions = {}               # (pc, word at pc) -> Region; derived from the code, not part of a snapshot

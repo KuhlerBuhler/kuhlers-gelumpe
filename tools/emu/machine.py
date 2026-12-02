@@ -34,6 +34,7 @@ from sdcard import MemoryMedium, SDCard
 NS_PER_INSN = 5            # the flat rate (GELUMPE_PACE=flat), and Thumb code's at the device pace
 SLICE = 20_000             # upper bound of instructions between interrupt checks
 MMC_IRQ_NS = 100_000        # the card interrupt is looked at once per this much device time, as the 20000-instruction slices did
+POLL_NS = 200              # a timer read in a polling loop, flat (GELUMPE_PACE=flat)
 ISR_STEP = 256             # slice length while an interrupt handler runs, so the next pending one follows at once
 # Device pace (devicetime.Pace): a slice is charged by the cost of the code the slice before stopped in: one 300 MHz cycle an
 # instruction, taken branches, the multiplier and the data cache as measured on the device (docs/emulator.md, Gerätetakt).
@@ -88,7 +89,7 @@ PANEL_VERSION = 0x96       # what the panel reports; the panel is hardware, so t
 # What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page.
 SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000), (0, 0x1000))
 SNAP_SKIP = frozenset(("A", "uc", "_reg_read", "_uch", "_reg_buf", "_reg_ref", "_mem_read", "_word_buf",
-                       "_pace", "_reg_ids", "profile", "ENTRIES"))     # the library's handles and the build's places, made again by __init__
+                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns"))     # the library's handles and the build's places, made again by __init__
 SNAP_CHUNK = 0x100000
 PAGE = 0x1000
 ZERO_PAGE = bytes(PAGE)
@@ -318,6 +319,7 @@ class Machine:
         self._pace = devicetime.Pace()   # its decoded code is made again after a restore ...
         self.walks = self._pace.walks    # ... the loops that walk through memory are part of the state
         self.ns_per_insn = NS_PER_INSN   # the rate of the next slice (device_rate)
+        self._read_ns, self._write_ns = {}, {}   # device ns of a register access, by 4 KiB page
         self.asserts = []
         self.raw, self.enabled, self.cmr = set(), set(), {}
         self.nest_level = GNLR_NONE
@@ -584,11 +586,13 @@ class Machine:
         self.recent.append(a)
         timer = TIMER_COUNTERS.get(a)
         if timer:                                    # the hottest read: firmware delay loops
-            self.time_ns += 200                      # poll_time()
+            self.time_ns += self.read_ns(a)          # poll_time(a)
             if self.time_ns >= self.deadline:
                 self.poll_stop = True
                 uc.emu_stop()
             return self.timer_count(*timer) & 0xFFFFFFFF
+        if self.pace and not self._dsp_clocked:
+            self.time_ns += self.read_ns(a)
         if MMC <= a < MMC + 0x100:
             return self.mmc.read(a - MMC, size) & 0xFFFFFFFF
         v = self.read(a)
@@ -597,6 +601,8 @@ class Machine:
     def _wr(self, uc, off, size, value, base):
         a = base + off
         self.recent.append(a)
+        if self.pace and not self._dsp_clocked:
+            self.time_ns += self.write_ns(a)
         if MMC <= a < MMC + 0x100:
             self.mmc.write(a - MMC, value, size)
         elif not self.write(a, value):
@@ -608,7 +614,7 @@ class Machine:
     def read(self, a):
         timer = TIMER_COUNTERS.get(a)
         if timer:
-            self.poll_time()
+            self.poll_time(a)
             return self.timer_count(*timer)
         if a == WDTCR:                               # WDKEY reads 0
             return WDEN if self.wd_state != "off" else 0
@@ -934,9 +940,25 @@ class Machine:
                 and (fiq or self.cmr.get(i, 0) < self.nest_level)]
         return min(live, key=lambda i: (self.cmr.get(i, 0), i)) if live else 0x80000000
 
-    def poll_time(self):
-        """A polling loop lets time pass, but not past the next timer edge, UART byte or card answer."""
-        self.time_ns += 200
+    def read_ns(self, a):
+        """Device ns a read of the register at `a` costs: devicetime.periph_read_ns, POLL_NS flat or in the DSP-coupled run
+        (its poll-ahead times the reads by the instructions alone)."""
+        if not self.pace or self._dsp_clocked:
+            return POLL_NS
+        ns = self._read_ns.get(a >> 12)
+        if ns is None:
+            ns = self._read_ns[a >> 12] = devicetime.periph_read_ns(a)
+        return ns
+
+    def write_ns(self, a):
+        ns = self._write_ns.get(a >> 12)
+        if ns is None:
+            ns = self._write_ns[a >> 12] = devicetime.periph_write_ns(a)
+        return ns
+
+    def poll_time(self, a):
+        """A polling loop reading the timer at `a` lets time pass, but not past the next timer edge, UART byte or card answer."""
+        self.time_ns += self.read_ns(a)
         if self.time_ns >= self.deadline:
             self.poll_stop = True
             self.uc.emu_stop()

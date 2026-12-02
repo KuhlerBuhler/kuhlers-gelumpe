@@ -538,7 +538,8 @@ schaltet zurück auf 5 ns für jeden Befehl.
 - Der Zuschlag ist linear in den gelesenen Bytes, auch für einzelne Bytes und Halbwörter.
 - Jedes Multiply kostet den Zuschlag, auch eins, dessen Ergebnis nicht gleich gebraucht wird.
 - Ein bedingter Sprung nach vorn wird jedes zweite Mal genommen.
-- Schreiben, der Befehls-Cache, Lesen von Peripherie und Thumb-Code kosten nichts extra.
+- Lesen anderer Peripherie (SPI, UART, Karte, Systemregister) kostet so viel wie GPIO, 197 ns.
+- Schreiben in den Speicher, der Befehls-Cache und Thumb-Code kosten nichts extra.
 - Der erste Blick auf einen Durchlauf zählt als Treffer. Eine Kopie, die kürzer als eine Scheibe läuft, rechnet
   der Emulator deshalb zu schnell. Ein Lauf über 256 KiB kommt auf 126 statt 143 ns je Runde.
 - Ein Interrupt-Handler läuft im Preis des Codes, den er unterbricht. Seine Scheiben (`ISR_STEP`) enden jedes
