@@ -24,6 +24,9 @@ class Monitor(unittest.TestCase):
         self.dsp.write(VOICES, bytes(24 * 0x68))
         self.dsp.write(HALT, b'\0\0')
         self.monitor = struct.unpack_from('<I', quiet.payload('hacktribe'), 4)[0]
+        self.cave = quiet.target('hacktribe')['monitor_cave']
+        self.dsp.write(self.cave, quiet.monitor_dispatcher('hacktribe'))
+        self.put(quiet.STATE + 4, self.monitor)
 
     def put(self, address, value):
         self.dsp.write(address, struct.pack('<I', value))
@@ -33,7 +36,7 @@ class Monitor(unittest.TestCase):
 
     def run_monitor(self, part=0, signal=0, entry=None):
         for name, value in (('R0', signal), ('SP', STACK), ('FP', STACK), ('RETS', HALT),
-                            ('LC0', 16 - part), ('PC', self.monitor if entry is None else entry)):
+                            ('LC0', 16 - part), ('PC', self.cave if entry is None else entry)):
             self.dsp.set_register(REG[name], value)
         result = self.dsp.run(10000, until=HALT)
         self.assertTrue(result['reached'], result)
@@ -72,15 +75,14 @@ class Monitor(unittest.TestCase):
 
     def test_dispatcher_ignores_the_entry_until_the_arm_enables_a_mask(self):
         # The ARM writes the entry words, reads them back and only then sends a nonzero mask.
-        t = quiet.target('hacktribe')
-        self.dsp.write(t['monitor_cave'], quiet.monitor_dispatcher('hacktribe'))
         for pointer in (0, self.monitor & 0xFFFF, 0x01F10008):
             self.put(quiet.STATE + 4, pointer)
-            self.assertEqual(self.run_monitor(entry=t['monitor_cave']), 0)
+            self.assertEqual(self.run_monitor(), 0)
             self.assertEqual(self.dsp.register(REG['P0']), 0xA8)
         self.put(quiet.STATE + 4, self.monitor)
         self.put(quiet.MASK, 1)
-        self.assertEqual(self.run_monitor(entry=t['monitor_cave']), 1)
+        self.assertEqual(self.run_monitor(), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

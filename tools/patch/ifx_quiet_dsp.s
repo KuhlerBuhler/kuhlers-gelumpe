@@ -7,40 +7,47 @@ payload_start:
     .long effect_gate
     .long monitor
 
+// Entered from monitor_dispatch with the caller's ASTAT on the stack, R1 = the nonzero mask and LC0 = 16 - part.
+// The common case (bit set and seen) runs without a taken branch; the counter saturates with MIN.
 monitor:
-    [--SP] = ASTAT;
     P0.L = 0x4100;
     P0.H = 0x01f1;
-    R1 = LC0;
-    R2 = 16;
-    R2 = R2 - R1;
+    R2 = LC0;
+    R3 = 16;
+    R2 = R3 - R2;
     P1 = R2;
     P1 = P0 + (P1 << 2);
     R3 = 1;
     R3 = LSHIFT R3 BY R2.L;
-    R1 = [P0 - 0xcc];
     R1 = R1 & R3;
     CC = R1 == 0;
     IF CC JUMP mask_off;
     R1 = [P0 - 0xec];
     R2 = R1 & R3;
     CC = R2 == 0;
-    IF !CC JUMP mask_same;
-    R1 = R1 | R3;
-    [P0 - 0xec] = R1;
-    R2 = 0;
-    [P1] = R2;
+    IF CC JUMP mask_new;
 mask_same:
-    CC = R0 == 0;
-    IF !CC JUMP quiet_reset;
     R1 = [P1];
+    R1 += 1;
     R2.L = 0xa980;
     R2.H = 3;
-    CC = R1 < R2 (IU);
-    IF !CC JUMP quiet_done;
-    R1 += 1;
+    R1 = MIN(R1, R2);
+    R2 = 0;
+    CC = R0 == 0;
+    IF !CC R1 = R2;
     [P1] = R1;
-quiet_done:
+    ASTAT = [SP++];
+    P0 = 0xa8;
+    RTS;
+mask_new:
+    // A newly enabled part starts counting at this sample.
+    R1 = R1 | R3;
+    [P0 - 0xec] = R1;
+    R1 = 1;
+    R2 = 0;
+    CC = R0 == 0;
+    IF !CC R1 = R2;
+    [P1] = R1;
     ASTAT = [SP++];
     P0 = 0xa8;
     RTS;
@@ -49,10 +56,11 @@ mask_off:
     R3 = ~R3;
     R1 = R1 & R3;
     [P0 - 0xec] = R1;
-quiet_reset:
     R1 = 0;
     [P1] = R1;
-    JUMP quiet_done;
+    ASTAT = [SP++];
+    P0 = 0xa8;
+    RTS;
 
 .section .monitor,"ax"
 .global monitor_dispatch
@@ -63,9 +71,8 @@ monitor_dispatch:
     R1 = [P1 + 0x34];
     CC = R1 == 0;
     IF CC JUMP monitor_idle;
-    P0 = [P1 + 4];
-    ASTAT = [SP++];
-    JUMP (P0);
+    P1 = [P1 + 4];
+    JUMP (P1);
 monitor_idle:
     [P1 + 0x14] = R1;
 monitor_return:
@@ -115,11 +122,14 @@ effect_dispatch_ramp:
     P0.L = 0x4000;
     P0.H = 0x01f1;
     IF CC JUMP effect_dispatch_slow;
-    R0 = [P0 + 0x18];
-    R1 = [P0 + 0x1c];
-    R0 = R0 | R1;
+    // A dirty bit (STATE + 0x18) is only ever set together with the part's off bit and cleared before it.
+    R0 = [P0 + 0x1c];
     CC = R0 == 0;
-    IF CC JUMP effect_original;
+    IF !CC JUMP effect_dispatch_slow;
+    ASTAT = [SP++];
+    R0 = P1;
+    P0 = [P2++];
+    RTS;
 effect_dispatch_slow:
     R0 = W[P0 + 0x30] (Z);
     CC = R0 == 1;
