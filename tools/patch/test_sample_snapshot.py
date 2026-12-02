@@ -14,6 +14,7 @@ if spec is not None:
     import sample_snapshot as snapshot
 
 CONTEXT, NATIVE, TRANSFER = STATE + 0x20000, 0xC0003000, 0xC0004000
+DELAY = 0xC0005000
 NAMES = CONTEXT + 0x12000        # 32 bytes per slot, the import number at +30
 DSP_BASE = 0x365EC2
 
@@ -24,7 +25,7 @@ class SnapshotTests(unittest.TestCase):
         m = Machine(bytes(header()) + b"old generated entry")
         m.uc.mem_map(CONTEXT, 0x12000 + 0x8000)
         code = arm.assemble(sample_store.source(STATE) + snapshot.source(
-            CONTEXT, native=NATIVE, transfer=TRANSFER, raw_descriptor=raw, names=NAMES), origin=ORIGIN)
+            CONTEXT, native=NATIVE, transfer=TRANSFER, delay=DELAY, raw_descriptor=raw, names=NAMES), origin=ORIGIN)
         m.uc.mem_write(ORIGIN, code.bytes)
         m.symbols = code.symbols
         m.pcm = bytes((i * 37 + 19) % 256 for i in range(frames * channels * 2))
@@ -36,6 +37,7 @@ class SnapshotTests(unittest.TestCase):
         m.transfers, m.snapshot_calls = [], []
         m.snapshot_ok, m.transfer_error = True, False
         m.base, m.transfer_short, m.fail_after = DSP_BASE, False, None
+        m.busy, m.delays = 0, []
 
         def native(uc, at, size, _):
             slot, dest, base_out, length_out = [uc.reg_read(R.UC_ARM_REG_R0 + i) for i in range(4)]
@@ -59,6 +61,11 @@ class SnapshotTests(unittest.TestCase):
             self.assertTrue(0 < count <= 32768)
             offset = base - m.base
             self.assertTrue(0 <= offset and offset + count * 2 <= len(m.pcm))
+            if m.busy:
+                m.busy -= 1
+                uc.reg_write(R.UC_ARM_REG_R0, 2)
+                uc.reg_write(R.UC_ARM_REG_R1, 0)
+                return
             m.transfers.append((base, count))
             failed = m.transfer_error or (m.fail_after is not None and len(m.transfers) > m.fail_after)
             if not failed:
@@ -66,7 +73,11 @@ class SnapshotTests(unittest.TestCase):
             uc.reg_write(R.UC_ARM_REG_R0, 5 if failed else 0)
             uc.reg_write(R.UC_ARM_REG_R1, 0 if failed else count - int(m.transfer_short))
 
-        for at, callback in ((NATIVE, native), (TRANSFER, transfer)):
+        def delay(uc, at, size, _):
+            m.delays.append(uc.reg_read(R.UC_ARM_REG_R0))
+            uc.reg_write(R.UC_ARM_REG_R0, 0)
+
+        for at, callback in ((NATIVE, native), (TRANSFER, transfer), (DELAY, delay)):
             m.uc.mem_write(at, word(0xE12FFF1E))
             m.uc.hook_add(UC_HOOK_CODE, callback, begin=at, end=at)
         return m
@@ -203,6 +214,24 @@ class SnapshotTests(unittest.TestCase):
         before = bytes(m.files[LIBRARY][:4096])
         m.transfer_error = True
         self.assertNotEqual(m.call('store_snapshot', m.path, 500), 0)
+        self.assertEqual(m.files[LIBRARY][:4096], before)
+        self.assertNotIn(JOURNAL, m.files)
+
+    def test_a_busy_dsp_port_is_waited_for_not_reported_as_failure(self):
+        # The firmware's own DSP task holds the port for a moment now and then; WRITE must not fail on that.
+        m = self.machine(channels=2)
+        before = bytes(m.files[LIBRARY])
+        m.busy = 3
+        self.assertEqual(m.call('store_snapshot', m.path, 500), 0)
+        self.assertEqual(m.files[LIBRARY][len(before):], self.expected(m))
+        self.assertEqual(m.delays, [1, 1, 1])
+
+    def test_a_port_that_stays_busy_fails_after_a_bounded_wait(self):
+        m = self.machine()
+        before = bytes(m.files[LIBRARY][:4096])
+        m.busy = 1 << 30
+        self.assertNotEqual(m.call('store_snapshot', m.path, 500), 0)
+        self.assertEqual(len(m.delays), snapshot.BUSY_WAITS)
         self.assertEqual(m.files[LIBRARY][:4096], before)
         self.assertNotIn(JOURNAL, m.files)
 
