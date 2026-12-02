@@ -7,8 +7,8 @@ hold EXIT and switch on again. The Electribe then runs without the new feature.
 
 Please report: the colour of your Electribe, what you did, what happened. Photos of the display help.
 
-The swap is always on. If the sample file fits into memory (up to about 25 MB), the Electribe loads everything at
-start as usual; above that it loads only the samples of the first pattern. New and changed samples are saved to the
+The swap is always on, whatever the size of the sample file. At start the Electribe loads only the samples of the first
+pattern, the rest when a pattern, a part or the OSC knob needs it. New and changed samples are saved to the
 card on their own, EXPORT ALL SAMPLE is no longer needed. Holding EXIT at power-on starts without the swap.
 
 ## Red Electribe: many samples
@@ -23,7 +23,8 @@ card on their own, EXPORT ALL SAMPLE is no longer needed. Holding EXIT at power-
 8. Change CATEGORY, pull the card, press EXIT, then reinsert the card. Wait ten seconds and restart. Is the new category still there?
 9. Choose EXPORT ALL SAMPLE in DATA UTILITY. Expect "Warning / Samples Auto-Saved" and no file change. After a restart, do the samples sound as before?
 10. Restart while holding EXIT. The firmware loads the samples that fit into memory, and EXPORT ALL SAMPLE writes as in Korg's firmware. Restart without EXIT to restore the swap.
-11. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
+11. With only a few samples of your own (under 25 MB together): restart. Does it start faster than before? Turn the OSC knob: do all your samples show up, and does a chosen one sound after a short moment?
+12. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
 
 The internal auto-save lock has emulator checks: FF RAM does not mark a slot, WRITE saves a marked slot, and eviction or
 confirmed deletion clears its mark. There is no device control for setting this internal mark.

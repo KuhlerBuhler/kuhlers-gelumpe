@@ -30,7 +30,14 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 
 ## Wann der Swap an ist
 
-Auf der roten ist der Swap immer an. Aus ist er nur, wenn EXIT beim Einschalten gehalten wird; dann lädt die Firmware wie ohne Patch und speichert nicht selbst. Passt die ganze Datei mit ihren Record-Headern in `ss_cap + 0x1000` (Vorgabe für `ss_cap` 25 MiB, also 26.218.496 Byte), merkt der Start das in `A_FITS` und lädt alle Samples wie die Firmware. Erst eine größere Datei startet mit Index und den Samples des ersten Patterns und lädt den Rest beim Patternwechsel. Gemessen im Emulator, rot und Hacktribe: eine Datei mit 4 Samples gibt Modus 1, `A_FITS` 1 und alle 4 im DSP (`swap:on_and_whole_for_a_file_the_dsp_holds`); Tabellen und PCM sind dieselben wie beim Laden mit gehaltenem EXIT (`swap:the_swap_loads_like_the_firmware`).
+Auf der roten ist der Swap immer an, für jede Dateigröße. Aus ist er nur, wenn EXIT beim Einschalten gehalten wird; dann lädt die Firmware wie ohne Patch und speichert nicht selbst. Der Start liest den Index und lädt nur die Samples, die das erste Pattern benutzt. Den Rest lädt der Swap, wenn ein Pattern, ein Part oder der OSC-Drehgeber ihn braucht. Auch eine Datei, die ganz in den DSP passen würde, lädt der Start nicht ganz. Ein Speichern über den Kartenschreiber lässt den Swap an (Modus 1), auch bei einer kleinen Datei.
+
+Gemessen im Emulator, rot und Hacktribe, echtes DSP-Budget:
+
+- Fall `swap:on_and_only_the_pattern_for_a_file_the_dsp_holds`: eine Datei mit 4 Samples, das Startpattern benutzt 500. Modus 1, im DSP nur 500.
+- Fälle `swap:a_small_library_*`: fünf Samples 500 bis 504, Startpattern 500, Pattern 1 benutzt 503 und 504. Nach dem Start liegt nur 500 im DSP. OSC +1 auf dem ersten Part wählt 501, der Part übernimmt 501 erst mit geladener PCM, die PCM gleicht der Datei. Der Wechsel auf Pattern 1 kommt und lädt 503 und 504, danach liegen 500, 501, 503 und 504 im DSP.
+- Fall `swap:exit_at_power_on_keeps_the_firmware_load`: mit gehaltenem EXIT Modus 0, alle 10 Samples im DSP.
+- Tabellen und PCM eines nachgeladenen Samples sind dieselben wie beim Laden mit gehaltenem EXIT (`swap:the_swap_loads_like_the_firmware`).
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
 

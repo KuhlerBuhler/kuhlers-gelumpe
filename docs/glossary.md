@@ -424,7 +424,7 @@ Siehe: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
 
 ## Sample-Swap
 
-Der Patch `sample-swap`: Bei einer großen `e2sSample.all` lädt der Start nur die Samples des ersten Patterns. Weitere Samples kommen von der Karte oder aus dem RAM-Cache, wenn ein Pattern sie braucht. Nur roter Sampler.
+Der Patch `sample-swap`: Bei jeder `e2sSample.all`, auch einer kleinen, lädt der Start nur die Samples des ersten Patterns. Weitere Samples kommen von der Karte oder aus dem RAM-Cache, wenn ein Pattern sie braucht. Nur roter Sampler.
 
 Siehe: [patcher.md](patcher.md) (Patch-Tabelle), `data/patches/sample-swap.json`
 

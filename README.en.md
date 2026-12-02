@@ -119,7 +119,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 
 **Samples**
 
-- **Sample swap (new in 1.5, red):** very large sample libraries (over 25 MB) fit on the red Electribe. Only the samples the playing pattern needs are kept in memory, the rest stays on the card and is loaded when you switch patterns. Checked in the emulator, on a device only in part.
+- **Sample swap (new in 1.5, red):** very large sample libraries (over 25 MB) fit on the red Electribe. Only the samples the playing pattern needs are kept in memory, the rest stays on the card and is loaded when you switch patterns. This holds for small libraries too, the start loads only the first pattern. Checked in the emulator, on a device only in part.
 - **Sample category (new in 1.5, red):** in DATA UTILITY > SAMPLE EDIT you set one of 18 categories (kick, snare ...) for each sample, so SHIFT + OSC wheel jumps to it. The category reaches the card with EXPORT ALL SAMPLE. Checked in the emulator only.
 - **Samples on factory slots (new in 1.5, red):** IMPORT SAMPLE can now replace a factory sample: any slot from 19 up works as the target (from 275 with Hacktribe), not only 501 to 999.
 - **Your own samples on the blue (new in 1.5):** at power-on the blue Electribe loads your samples from the sample file on the card, and they show up as the oscillator group `[User]`. Up to 64 samples, about one minute in total. Add them on the Samples page of the app (switch to blue), or take a WAV on the device with DATA UTILITY > IMPORT SAMPLE, it then plays right away. DATA UTILITY > SAMPLE EDIT sets start, loop, end, tune, level and the new REVERSE. Checked in the emulator only.

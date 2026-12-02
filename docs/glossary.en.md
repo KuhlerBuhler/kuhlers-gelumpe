@@ -320,7 +320,7 @@ See: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
 
 ## Sample-Swap
 
-Patch `sample-swap`: with a large `e2sSample.all`, start loads only the samples of the first pattern; further samples are loaded from the card or the RAM cache when a pattern needs them. Red Sampler only.
+Patch `sample-swap`: with any `e2sSample.all`, also a small one, start loads only the samples of the first pattern; further samples are loaded from the card or the RAM cache when a pattern needs them. Red Sampler only.
 
 See: [patcher.md](patcher.md) (patch table), `data/patches/sample-swap.json`
 
