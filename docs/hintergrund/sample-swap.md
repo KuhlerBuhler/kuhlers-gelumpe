@@ -455,3 +455,17 @@ Test am Gerät, noch nicht gelaufen:
 12. Blinken: Nach EXIT, nach dem Wechsel und mit SHIFT + PART MUTE leuchten alle Pads wieder normal, keins bleibt dunkel.
 
 Quelle: Idee 82
+
+## Vorhören im IMPORT SAMPLE: Messung vor dem Bau
+
+Für das Vorhören einer WAV im Dateibrowser von IMPORT SAMPLE (Plan für 1.5). Gemessen im Emulator auf Hacktribe und Korgs rotem 2.02, beide mit dem BLECH-Satz, Swap aus und an. Am Gerät nichts.
+
+- **Wo der Cursor steht.** Bildschirm 39 ist Browser und Platzwahl zugleich. Das Objekt des Bildschirms hält bei `+0x3C` den Schritt: 0 Browser, 1 Platzwahl (MENU auf einer WAV, geschrieben bei `0xC006A3C4`), 2 nach dem Import. Die Dateiliste liegt bei `0xC0345ECC`: `+0x308` bis `+0x30C` die Einträge, `+8` die Ansicht (0 außerhalb des Browsers), der Cursor ist `[Ansicht + 0x364]`. Ein Eintrag hat bei `+4` den Typ (0 Ordner, 1 Datei, 2 eine Ebene hoch), bei `+8` den Namen. `0xC003CA08(Liste, Index)` gibt den Pfad als `SD:/name.wav`.
+- **Was ein Pad dort heute tut.** In TRIGGER spielt es den Part des Pads und wählt ihn aus (Pad 4: Part 4 klingt, Auswahl wechselt, die Pad-LEDs folgen).
+- **Laden ohne Karte zu schreiben.** Korgs eigener Import `0xC003644C(Pfad, Platz)` direkt aufgerufen (nicht über die Stelle `0xC0038DE0`, die der Swap auf die Karte umleitet) lädt die WAV in einen freien Nutzerplatz im DSP und schreibt nichts auf die Karte. Mit Swap aus und an gleich: Platz 998 geladen, 20000 Frames in 0,25 s Host-Zeit. `DELETE 0xC004E558(Platz)` gibt den Platz danach wieder frei, der freie DSP-Speicher ist wieder genau wie vorher.
+- **Höchstens 5 Sekunden.** Im Parser an der Stelle des Swap-Hakens `0xC003621C` hält `r6` die PCM-Bytes im DSP, der Deskriptor (`r8`) bei `+0x2C` das Ende, `+0x30` den Loop-Start, `+0x3C` die Länge, `+0x48` die Rate, `[sp + 0x20]` die Bytes der Datei. Diese fünf Werte auf 5 s gekürzt: eine WAV mit 10 s lädt mit 480000 Bytes, Ende in der Wiedergabetabelle `0x752FE`. Der Platz-Test des Parsers (`0xC0036234`, sonst Code `0x21` "Memory Full") kommt erst danach, er sieht also schon die gekürzte Länge.
+- **Alle Pads gleich wie in SAMPLE EDIT.** SAMPLE EDIT ruft `0xC007F2B4(Modell, Platz)`: sichert das Pattern nach Modell `+0x70C`, setzt alle 16 Parts auf den Platz und markiert `+0x470C`. `0xC007F130(Modell)` stellt das Pattern zurück. Den Pad-Modus setzt `0xC0060A70(0xC0044C00(), Modus)`, SAMPLE EDIT nimmt 13. Im Browser so gesetzt und dann immer Pad 0 an `0xC0044874` gegeben: in jedem Pad-Modus (TRIGGER, SEQUENCER, KEYBOARD, CHORD, STEP JUMP, PART MUTE, PART ERASE, PATTERN SET) spielt Part 0 die Note 60, das Pattern ist danach Byte für Byte gleich, der alte Modus ist zurück.
+- **Auswahl.** Ein Pad an `0xC0044874` wählt seinen Part aus (`0xC0044E14`, Auswahl-Objekt `[0xC0348880]`, `+0x14`). Das Vorhören muss die Auswahl danach zurücksetzen.
+- **STOP.** Der Sequencer steht, wenn `[0xC0030D28() + 0x308]` 0 ist.
+
+Quelle: Messung
