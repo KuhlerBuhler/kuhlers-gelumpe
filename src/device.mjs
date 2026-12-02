@@ -102,10 +102,14 @@ export class SimDevice {
    * @param {Map<string, Uint8Array>} [opts.card] the update folder of the card ("SYSTEM.VSB", "ORIGINAL.BIN"): BLECH's FILE commands work on it
    * @param {boolean} [opts.doom] the firmware has the Doom files (FLAG_DOOM, bit 29 of a FILE offset); off, it is a BLECHTRIBE from before them
    * @param {boolean} [opts.fxWrite] FILE BEGIN takes e2sFx.all (FLAG_FX_WRITE); off, it is a BLECHTRIBE that only reads it
+   * @param {boolean} [opts.pipeline] FILE READ STREAM and requests sent ahead (FLAG_PIPELINE); off, it is a BLECHTRIBE from before them
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, model = 0x24 } = {}) {
+  constructor({ image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, model = 0x24 } = {}) {
     this.model = model;
+    this.pipeline = pipeline;
+    /** The answers after the first one of a request that has several (FILE READ STREAM); a transport takes them with takeFollowUp() after handle(). */
+    this.followUp = [];
     this.card = card;
     this.doom = doom;
     this.fxWrite = doom && fxWrite;
@@ -145,6 +149,7 @@ export class SimDevice {
    * for the silence that stands for every kind of no.
    */
   handle(message) {
+    this.followUp = [];
     const data = Array.from(message);
     if (this.hung) return null;
     if (data[0] !== 0xf0 || data[data.length - 1] !== 0xf7) {
@@ -176,7 +181,7 @@ export class SimDevice {
     const cmd = body[5];
     const payload = syxDec(body.slice(6));
 
-    if ((cmd >= BLECH.INFO && cmd <= BLECH.FLASH) || cmd === BLECH.EXEC || (this.card && (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC))) return this.blech ? this.blechCommand(cmd, body.slice(6)) : null;
+    if ((cmd >= BLECH.INFO && cmd <= BLECH.FLASH) || cmd === BLECH.EXEC || (this.card && (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC || (this.pipeline && cmd === BLECH.FILE_READ_STREAM)))) return this.blech ? this.blechCommand(cmd, body.slice(6)) : null;
     // The firmware with BLECH drops Hacktribe's commands (tools/patch/blech_sysex.py); only EXIT at power-on lets them through.
     if (this.blech && cmd >= CMD.READ_RAM && cmd <= CMD.EXECUTE) return null;
     if (!this.hacktribe && cmd >= CMD.READ_RAM && cmd <= 0x58) return this.unknown(cmd);
@@ -234,12 +239,13 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
     }
     if (cmd === BLECH.FLASH) return this.blechFlash(payload);
     if (cmd === BLECH.EXEC) return this.blechExec(payload);
     if (cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC) return this.sampleCommand(cmd, payload);
+    if (cmd === BLECH.FILE_READ_STREAM) return this.fileStream(payload);
     if (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || (cmd === BLECH.DATA && this.blechPending?.file)) return this.fileCommand(cmd, payload);
     if (!this.image) {
       this.fault("no-image", "the simulation was started without a firmware image, so BLECH's commands have no RAM to work on.");
@@ -313,6 +319,31 @@ export class SimDevice {
       return null;
     }
     return this.blechReply(BLECH.R_EXEC, BLECH.STATUS.OK, addr, this.execute(addr) === false ? 0 : 1);
+  }
+
+  /** The answers a request left behind (FILE READ STREAM sends one per block), once; a transport sends them after the one handle() returned. */
+  takeFollowUp() {
+    const rest = this.followUp;
+    this.followUp = [];
+    return rest;
+  }
+
+  /**
+   * FILE READ STREAM (tools/patch/blech_sysex.py): up to STREAM_MAX blocks of `length` bytes from one request, each answered as FILE READ answers it. It
+   * ends with the answer that says no or comes up short; a count outside 1 to STREAM_MAX gets one out-of-range answer.
+   */
+  fileStream(payload) {
+    const [offset, length, count] = [0, 1, 2].map(i => readU32le(payload, i * 4));
+    if (count < 1 || count > BLECH.STREAM_MAX) return this.blechReply(BLECH.R_FILE_READ, BLECH.STATUS.RANGE, offset, 0, 0, 0);
+    const replies = [];
+    for (let i = 0; i < count; i++) {
+      const reply = this.fileCommand(BLECH.FILE_READ, [...u32le((offset + i * length) >>> 0), ...u32le(length)]);
+      replies.push(reply);
+      const words = syxDec(reply.slice(7, -1));
+      if (readU32le(words, 0) !== BLECH.STATUS.OK || readU32le(words, 8) < length) break;
+    }
+    this.followUp = replies.slice(1);
+    return replies[0];
   }
 
   /**
