@@ -3,17 +3,20 @@ or the effect collection KORG/blechtribe/Presets/e2sFx.all.
 
     python3 usbfile.py sizes                          # SYSTEM.VSB and ORIGINAL.BIN on the card, in bytes
     python3 usbfile.py get FILE [--original | --fx]   # the file from the card into FILE
-    python3 usbfile.py put FILE [--original | --fx]   # FILE onto the card, every block read back with its CRC, then all of it
+    python3 usbfile.py put FILE [--original | --fx]   # FILE onto the card, every block read back with its CRC, then all of it by SHA-256
     python3 usbfile.py bench [--original | --fx]      # read only: seconds per block of 1 to 32 KiB, single reads and streams
 
 With INFO's FLAG_PIPELINE (bit 12) `get` asks for up to eight blocks per request (FILE READ STREAM, 0x74) and `put` sends the BEGIN of the
 next block right behind the DATA of this one; without it, or when an answer goes missing, both go block by block as before.
 
-`put` writes the card: a broken SYSTEM.VSB is flashed by the next SOFTWARE UPDATE, so `get` a backup first. `--fx put` takes a
+`put` writes the card: a broken SYSTEM.VSB is flashed by the next SOFTWARE UPDATE, so `get` a backup first. SYSTEM.VSB is taken only at
+the size of a VSB. When the write stops (an error, Ctrl-C) or the file reads back with another size or SHA-256, SYSTEM.VSB or ORIGINAL.BIN
+is made VOID (0x100 zero bytes), which no update takes: the firmware has no rename and no delete for these files (tools/patch/blech_sysex.py). `--fx put` takes a
 collection only (src/fx-collection.mjs: magic GFXA, its size in the header, at most FX_LIMIT bytes) and only from a firmware whose
 INFO has FLAG_FX_WRITE; the loader takes it at the next power-on.
 """
 import argparse
+import hashlib
 import struct
 import time
 import zlib
@@ -30,6 +33,8 @@ FLAG_PIPELINE = 0x1000           # INFO: FILE READ STREAM, and a request right b
 STREAM_MAX = 8                   # blocks one FILE READ STREAM answers
 FX_LIMIT = 0x500000
 FX_MAGIC = 0x41584647            # "GFXA"
+VSB_SIZE = 0x200100
+VOID = bytes(0x100)              # what SYSTEM.VSB or ORIGINAL.BIN becomes when its copy did not come back whole: Korg's header check refuses it
 STATUS = {1: "CRC wrong", 2: "refused", 3: "out of range", 5: "read back differs", 6: "card error"}
 
 
@@ -171,6 +176,27 @@ def write(link, select, data, block=2048):
             print(f"  written {at + len(chunk)} of {len(data)}", flush=True)
 
 
+def put(link, select, data):
+    """`data` onto the card, then read back whole and compared by size and SHA-256. For SYSTEM.VSB and ORIGINAL.BIN every failure on the
+    way, Ctrl-C too, makes the file VOID before it goes on, so SOFTWARE UPDATE finds nothing to flash instead of a half file; when the line
+    itself is gone that fails as well and the file stays short, which update-guard refuses by its size."""
+    try:
+        write(link, select, data)
+        n = size(link, select)
+        if n != len(data):
+            raise SystemExit(f"read back: {n} bytes on the card, {len(data)} sent")
+        if hashlib.sha256(read(link, select, n)).digest() != hashlib.sha256(data).digest():
+            raise SystemExit("read back: the bytes on the card differ from the ones sent")
+    except BaseException:
+        if select in (0, ORIGINAL):
+            try:
+                write(link, select, VOID)
+                print(f"made the file {len(VOID)} zero bytes: no update takes it")
+            except BaseException:
+                print("could not empty the file; it stays short, update-guard refuses it")
+        raise
+
+
 def collection_problem(data):
     if len(data) < 24 or struct.unpack_from("<I", data)[0] != FX_MAGIC:
         return "not an effect collection (no GFXA header)"
@@ -218,6 +244,8 @@ def main():
         p.error("get and put need FILE")
     select = FX if a.fx else ORIGINAL if a.original else 0
     data = open(a.file, "rb").read() if a.what == "put" else None
+    if a.what == "put" and select == 0 and len(data) != VSB_SIZE:
+        raise SystemExit(f"{a.file}: {len(data)} bytes, a SYSTEM.VSB has {VSB_SIZE}")
     if a.what == "put" and a.fx and collection_problem(data):
         raise SystemExit(f"{a.file}: {collection_problem(data)}")
     link = Link(mido_ask(), mido_pipe())
@@ -232,10 +260,8 @@ def main():
     else:
         if a.fx and not link.flags & FLAG_FX_WRITE:
             raise SystemExit(f"INFO flags {link.flags:#x}: this firmware cannot write e2sFx.all over USB")
-        write(link, select, data)
-        print("wrote", len(data))
-        back = read(link, select, size(link, select))
-        print("read back equal:", back == data)
+        put(link, select, data)
+        print("wrote", len(data), "and read it back equal")
 
 
 if __name__ == "__main__":
