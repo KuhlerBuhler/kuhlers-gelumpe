@@ -54,6 +54,7 @@ def areas(layout):
         ("MFX 2 code", 0xC01A5000, 0xC01A5C00),
         ("MFX 2 state and record", 0xC01A5C00, 0xC01A5E20),
         ("runtime code (VM, hooks, card, menu)", layout["code"], layout["codeEnd"]),
+        ("runtime code, second area", layout["code2"], layout["code2End"]),
         ("menu screen table and class copy", script_hooks.MENU_TABLE, script_hooks.MENU_VTABLE + 72),
         ("runtime state, ring, LED", layout["runtime"], layout["runtimeEnd"]),
         ("menu items", script_hooks.MENU_ITEMS, script_hooks.MENU_ITEMS_END),

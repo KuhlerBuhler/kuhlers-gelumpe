@@ -66,6 +66,8 @@ class HookTests(unittest.TestCase):
         # the code area (VM and all our code, from MORE3_START) is mapped with 1 MiB by BareMachine, which also holds
         # the block of Blechy (0xC0184000) and the folder copy's work area (MG_WORK), read by every input
         for address,data in built.sections[len(built.vm.sections):]:
+            if not any(begin<=address and address+len(data)-1<=last for begin,last,_ in machine.uc.mem_regions()):
+                machine.uc.mem_map(address&~0xFFF,(address+len(data)-(address&~0xFFF)+0xFFF)&~0xFFF)    # the second code area (MORE4_START) lies below the VM's page
             machine.uc.mem_write(address,data)
         machine.symbols.update(built.symbols)
         machine.call('script_runtime_init',machine.runtime,machine.arena,131072)

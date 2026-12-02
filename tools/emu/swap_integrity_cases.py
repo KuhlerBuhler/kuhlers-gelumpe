@@ -74,7 +74,7 @@ def cache_handoff(payload, flash=None):
     box = c.Box(payload, flash, c.small(range(500, 506)), [500], cap=0x40000)
     uc, arm = box.m.uc, box.m.A
     sections, _ = c.spec.build_code(c.firmware.identify(payload).screens)
-    area, limit = c.spec.PROTECTION_CODE, c.spec.PROTECTION_CODE_END
+    area, limit = c.spec.TRANSPORT, c.spec.TRANSPORT_END
     end = max(at + len(data) for at, data in sections if area <= at < limit)
     origin = (end + 15) & ~15
     probe = c.spec.arm.assemble(f'''
@@ -232,7 +232,7 @@ def part_faults(payload, flash=None):
     box = c.Box(payload, flash, c.small(range(500, 506)), [500], cap=0x40000)
     uc = box.m.uc
     sections, _ = c.spec.build_code(c.firmware.identify(payload).screens)
-    area, limit = c.spec.PROTECTION_CODE, c.spec.PROTECTION_CODE_END
+    area, limit = c.spec.TRANSPORT, c.spec.TRANSPORT_END
     end = max(at + len(data) for at, data in sections if area <= at < limit)
     origin = (end + 15) & ~15
     code = c.spec.arm.assemble(f'''

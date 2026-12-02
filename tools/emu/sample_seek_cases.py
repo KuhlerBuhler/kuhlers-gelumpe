@@ -73,10 +73,15 @@ def load(payload, flash, image, held):
                         begin=0xC009C5E4, end=0xC009C5E4)
     device = Dev(payload, flash, held=held, machine=machine)
     device.run(3)
-    digest = hashlib.sha256(b''.join(struct.pack('<IH', address, value) for address, value in sorted(dsp.items()))).hexdigest()
+    # PCM addresses relative to the first PCM word: the sample swap, on at start, places the bank behind its guard
+    base = min(dsp, default=0)
+    digest = hashlib.sha256(b''.join(struct.pack('<IH', address - base, value)
+                                     for address, value in sorted(dsp.items()))).hexdigest()
     return {'active': [slot for slot in range(500, 503) if device.read(META + slot * 0x45C + 11, 1) == b'\1'],
-            'metadata': device.read(META + 500 * 0x45C, 3 * 0x45C).hex(), 'pcm_sha256': digest,
-            'pcm_words': len(dsp), 'cursor': device.u32(CURSOR), 'fat_steps': fat_steps[0], 'asserts': machine.asserts}
+            'metadata': b''.join(struct.pack('<I', device.u32(at) - base) + device.read(at + 4, 0x45C - 4)
+                                 for at in range(META + 500 * 0x45C, META + 503 * 0x45C, 0x45C)).hex(),
+            'pcm_sha256': digest,
+            'pcm_words': len(dsp), 'cursor': device.u32(CURSOR) - base, 'fat_steps': fat_steps[0], 'asserts': machine.asserts}
 
 
 def cases(payload, flash, folder):

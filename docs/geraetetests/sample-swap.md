@@ -1,13 +1,14 @@
 # Gerätetest: Sample Swap (Mehr Platz für Samples)
 
-Stand 2026-11-29. Für die rote Electribe mit der Firmware aus der blechtribe-App, Patch "Mehr Platz für Samples" an.
+Stand 2026-11-30. Für die rote Electribe mit der Firmware aus der blechtribe-App, Patch "Mehr Platz für Samples" an.
 Alles hier ist im Emulator gemessen ([Hintergrund](../hintergrund/sample-swap.md)), **am Gerät ist der Swap noch nicht
 bestätigt**. Teil A ist der ausführliche Test, ein Schritt nach dem anderen, Teil B die kurze Fassung für Tester aus der Community.
 
-**Wann der Swap überhaupt läuft:** nur wenn `e2sSample.all` auf der Karte größer als gut 25 MB ist. Darunter lädt die
-Electribe wie immer alles beim Start.
+**Wann der Swap läuft:** immer. Passt `e2sSample.all` in den Speicher (bis gut 25 MB), lädt die Electribe beim Start
+alles wie bisher, darüber nur die Samples des ersten Patterns. Neue und geänderte Samples speichert sie selbst auf die
+Karte, EXPORT ALL SAMPLE braucht es nicht mehr.
 
-**Notausgang:** EXIT beim Einschalten halten, dann startet die Firmware ohne Swap. Bleibt trotzdem etwas hängen, ist der
+**Notausgang:** EXIT beim Einschalten halten, dann startet die Firmware ohne Swap und ohne automatisches Speichern. Bleibt trotzdem etwas hängen, ist der
 Weg zurück derselbe wie in [blech-datei.md](blech-datei.md), Abschnitt 5.
 
 **Vorher:** die ganze SD-Karte auf den Rechner kopieren. Netzteil, keine Batterien.
@@ -46,11 +47,22 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
     einem anderen Sample. **Erwartet:** Löschen klappt ohne Fehlermeldung. Danach Pattern 2 wählen: es klingt richtig.
 12. **Lange Sitzung.** Zehn Minuten spielen und Patterns wechseln, auch Pattern-Bänke weiter hinten. **Erwartet:** keine
     Hänger, kein Absturz, keine Fehlermeldung.
-13. **Notausgang.** Mit EXIT gehalten einschalten. **Erwartet:** die Electribe startet ohne Swap und lädt die Samples,
-    die in den Speicher passen. Danach ohne EXIT neu starten: Schritt 1 gilt wieder.
+13. **Speichern mit WRITE.** Bei STOP ein eigenes Sample in SAMPLE EDIT öffnen, CATEGORY ändern, WRITE, EXIT.
+    Bei einem Stereo-Sample TURN MONO mit Bestätigung, bei einem anderen REVERSE ändern und WRITE. Auf einem vierten
+    CATEGORY ändern und EXIT ohne WRITE. Neu starten. **Erwartet:** die drei mit WRITE sind nach dem Neustart noch da, das
+    vierte hat wieder seine alte Kategorie.
+14. **Karte beim Speichern weg.** Wie Schritt 13 CATEGORY ändern, die Karte ziehen, dann WRITE und EXIT. Karte wieder stecken,
+    zehn Sekunden warten, neu starten. **Erwartet:** die neue Kategorie ist da.
+15. **EXPORT ALL SAMPLE.** In DATA UTILITY EXPORT ALL SAMPLE wählen. **Erwartet:** Fenster "Warning / Samples
+    Auto-Saved", nichts wird geschrieben, alle Samples klingen nach einem Neustart wie vorher.
+16. **Notausgang.** Mit EXIT gehalten einschalten. **Erwartet:** die Electribe startet ohne Swap und lädt die Samples,
+    die in den Speicher passen. EXPORT ALL SAMPLE schreibt dann wie bei Korg. Danach ohne EXIT neu starten: Schritt 1
+    gilt wieder.
 
 Im Emulator gemessen, am Gerät nicht machbar: ein einzelner Lesefehler der Karte sperrt danach keine Wechsel zu Patterns
 mehr, deren Samples schon geladen sind; ein Sample, dessen Datensatz auf einen anderen Platz zeigt, wird nicht geladen.
+Die interne Sperre gegen automatisches Speichern wird ebenfalls im Emulator geprüft: FF-RAM sperrt keinen Platz,
+WRITE speichert trotz Sperre, Verdrängen und bestätigtes Löschen entfernen die Sperre. Dafür gibt es keine Bedienfunktion am Gerät.
 
 ## Teil B: Community
 
@@ -68,7 +80,8 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 4. Zwischen den Patterns wechseln, im Stand und beim Spielen. Klingt jedes Pattern richtig? Kommt der Wechsel?
 5. Den OSC-Regler auf einem Part drehen. Erscheinen deine Samples, klingen sie?
 6. Ein Sample mit IMPORT SAMPLE holen und speichern. Ist es nach dem Neustart noch da?
-7. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.
+7. In SAMPLE EDIT bei einem eigenen Sample CATEGORY oder REVERSE ändern, WRITE, EXIT, neu starten. Ist die Änderung noch da?
+8. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.
 
 ### Blaue Electribe: Samples importieren
 

@@ -73,9 +73,9 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | Plugin runtime with BLECH menu | runs plugins from the card and adds the "BLECH" screen to the EDIT ring ([plugins](plugins.en.md)); also carries Blechy, the app built into BLECHTRIBE, as the last page of the ring: his block lies in the image at `0xC0184000` and is loaded at start before the card, with or without a card, and with EXIT held at power-on he is absent |
 | Power-off picture | instead of the firmware's "Power Off" box Blechy waves next to a line, then the picture goes out like an old tube; before the power hold is released the LEDs and the display light go off (the firmware does this only after releasing it, so a device kept alive through its audio cables stayed lit); while a card command hangs, holding the power key 8 s switches off without the save, never during a flash write |
 | IDLE SAVE | BLECH menu CUSTOMIZATION > POWER SAVE > IDLE SAVE dims the display light and the LEDs after 2, 3 and 4 minutes without a touch, after 5 they go dark. OFF, ON or BATTERY ONLY (the default): with BATTERY ONLY the device stays awake on the adapter and plugging it in wakes it at once. BATTERY ONLY writes the settings as version 6, which BLECHTRIBE up to 1.4.8 refuses; from 1.5 |
-| Sample category | DATA UTILITY > SAMPLE EDIT gets a CATEGORY page (category 0 to 17), WRITE saves the sample to the card. Red only, checked in the emulator; from 1.5 |
+| Sample category | DATA UTILITY > SAMPLE EDIT gets a CATEGORY page (category 0 to 17), WRITE saves the sample to the card, without WRITE the old category is back after a restart. Red only, checked in the emulator; from 1.5 |
 | DECLICK | DATA UTILITY > SAMPLE EDIT gets a DECLICK page after ONE SHOT: ON plays START, LOOP and END from the nearest zero crossing of all channels (for stereo without a shared one the smallest \|L\| + \|R\|, window 128 frames), the sample and its stored points stay. Red, checked in the emulator; from 1.5 |
-| TURN MONO | DATA UTILITY > SAMPLE EDIT gets a TURN MONO page for stereo samples: after Korg's `Are You Sure ?` the sample becomes (L + R) / 2, the points stay, EXPORT ALL SAMPLE puts it on the card. Red, checked in the emulator; from 1.5 |
+| TURN MONO | DATA UTILITY > SAMPLE EDIT gets a TURN MONO page for stereo samples: after Korg's `Are You Sure ?` the sample becomes (L + R) / 2, the points stay, the confirmation saves it to the card. Red, checked in the emulator; from 1.5 |
 | ONE SHOT | DATA UTILITY > SAMPLE EDIT gets a ONE SHOT page after PLAY LEVEL: ON puts LOOP START on END POINT, WRITE keeps it, EXIT without WRITE drops it. Red, checked in the emulator; from 1.5 |
 | Import onto factory slots | the target selector of IMPORT SAMPLE starts at the first slot the firmware accepts (19 on Korg's red, 275 with Hacktribe) and runs to 999, so a factory sample can be replaced. Red only; from 1.5 |
 | User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, up to 64 samples, plus DATA UTILITY > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
@@ -237,6 +237,20 @@ controller. FatFs has no lock, so everything the runtime writes follows these ru
 5. No file is deleted or renamed. Only the start creates folders: `KORG/blechtribe` and the subfolders BLECHTRIBE needs in it, where they are missing.
 
 Writing through FatFs is **not yet tested on the device**.
+
+### Code areas of the plugin runtime
+
+The runtime's code sits in two sections that `tools/patch/script_hooks.py` builds from one source (`.org`; calls between the sections are ordinary branches). State of 2026-12-02, measured on the built set (Hacktribe, Korg's red and blue original 2.02):
+
+| Area | Addresses | Content | free (Hacktribe, red) | free (blue) |
+|---|---|---|---:|---:|
+| MORE3, section 1 | `0xC0150300` to `LANG` (`0xC016C000`) | VM, hooks, card, menu, display, store, hardware, sample edit and everything not in section 2 | 16,584 bytes | 23,424 bytes |
+| MORE4, section 2 | `0xC014B400` to `0xC014EE00` | the rarely run files: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` and the spectrum code (`code2_files` in `build()`) | 476 bytes | 5,112 bytes |
+| Language window `LANG` | `0xC016C000` to `0xC0170000` | `lang-de`, unchanged 16 KiB | | |
+
+New code goes into the source that needs it; the file list `files` in `build()` fills section 1, `code2_files` section 2. When one runs over, the build stops with "the code area runs over" or "the second code area runs over". `0xC0148880` to `0xC014EE00` is `FF` in all three originals (runs in `data/patch-ram.mjs`); the update guard's code starts at `0xC014EE00`. The start of the run is not free, though: on Hacktribe it holds the groove table (file `0x143C00`, 96 slots of `0x140`, up to `0xC014B300`), whose empty slots are only `FF` and which users fill (`userDataRanges()`), and on red `grooves-scales` and `egg-sample` fill the run up to `0xC0149398`. So section 2 starts at `0xC014B400`; `test/patch-file.test.mjs` checks that no patch writes into user data. The same neighbourhood already runs code on the device (`ht-osc`, `beat-eighth`, `last-pattern` from `0xC014F000`). Not touched: `CODE_START` (`0xC01A6000`, owned by the loading animation) and the 19 KiB `0xC019A400` to `0xC019F000` (sample swap and SysEx).
+
+RAM state behind DECLICK (state only, no code), one slot per feature so no two take the same address: `DUG_STATE` (64 bytes, DATA UTILITY groups) and `PREVIEW` (256 bytes, IMPORT SAMPLE preview), then the rest up to `0xC018FF00` as a reserve (`ram_areas()`). A feature replaces its slot in `ram_areas()` with its own `area()` entry at the same address and the same end or shorter; it only grows by moving the reserve behind it, never over the neighbouring slot.
 
 ### RAM of the patches
 
