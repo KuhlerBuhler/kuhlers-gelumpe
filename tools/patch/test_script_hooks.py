@@ -63,6 +63,7 @@ class HookTests(unittest.TestCase):
         machine = BareMachine(built.vm)
         machine.runtime = built.layout['runtime']
         machine.arena = built.layout['pool']
+        machine.uc.mem_map(built.layout['pool'],built.layout['poolEnd']-built.layout['pool'])    # the pool lies above the image
         # the code area (VM and all our code, from MORE3_START) is mapped with 1 MiB by BareMachine, which also holds
         # the block of Blechy (0xC0184000) and the folder copy's work area (MG_WORK), read by every input
         for address,data in built.sections[len(built.vm.sections):]:
@@ -1011,10 +1012,17 @@ class HookTests(unittest.TestCase):
         for address,_,name in built.profile.sites:
             word=struct.unpack_from('<I',patched,address-RAM_BASE+0x100)[0]
             self.assertEqual(word>>24,0xea)
-        for address in [0xC0083710,built.layout['code'],built.layout['runtime'],built.layout['pool'],built.layout['card'],built.layout['input']]:
+        for address in [0xC0083710,built.layout['code'],built.layout['runtime'],built.layout['card'],built.layout['input']]:
             changed=bytearray(base)
             changed[address-RAM_BASE+0x100]^=1
             with self.subTest(address=address),self.assertRaises(ValueError): built.apply(changed)
+
+    def test_the_pool_lies_above_the_image_in_the_sample_swaps_gap(self):
+        built=build(contract_data()['include'])
+        self.assertGreaterEqual(built.layout['pool'],0xC0200000)
+        self.assertEqual(built.layout['poolEnd'],script_hooks.POOL_END)
+        swap=(ROOT/'tools/patch/sample_swap.py').read_text()
+        self.assertIn(f"PLUGIN_POOL, PLUGIN_POOL_END = {built.layout['pool']:#X}, {built.layout['poolEnd']:#X}".replace('0X','0x'),swap)
 
     # ---- Blechy, the app built into BLECH: his block lies in the image, outside the pool ----
 

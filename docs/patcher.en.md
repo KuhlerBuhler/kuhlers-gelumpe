@@ -248,6 +248,15 @@ patch names it next to `changes` (fields in `src/patch.mjs`):
   wholly in an area the owner lists in `ram`; without the owner (the patch is applied alone) it only has to stay clear of
   other areas and written bytes. Today `mfx-switch` and `load-bar` share words of the plugin runtime's menu state.
 
+RAM above the image is used by two patches, both in `0xC274F000` to `0xC4000000` (`HIGH_RUNS` in
+`data/patch-ram.mjs`): the sample swap (buffers up to `0xC276F000`, upper cache from `0xC278F000`) and, between them,
+the plugin pool of the `script-runtime`, `0xC276F000` to `0xC278F000` (128 KiB). On the blue the same area is free: its
+firmware keeps its stacks lower (SP `0xC177FDFC`), and in the emulator the blue 2.02 reads and writes no byte above
+`0xC274F000` over start, PLAY and STOP (source: measured in the emulator, not checked on a blue device). The pool needs
+no start value: the runtime fills every entry and all variables with zero when it loads a plugin.
+
+`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is free and meant for code; no patch lists it in `ram`.
+
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not
 declared. Flash locations are not RAM either.

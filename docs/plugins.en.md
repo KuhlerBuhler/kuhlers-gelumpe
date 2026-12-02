@@ -1063,9 +1063,10 @@ successfully can therefore still trigger `POOL_BUDGET` on load. The 65536 slots 
 format limits for the checker and the VM, not a promise that areas that large fit into the [pool](glossary.en.md#pool) on the
 device.
 
-The pool lies in the free FF area of the image, from `0xC01D7000` to `0xC01F7000` (131072 bytes). Measured
-offline on our own images: the area is FF there. That proves a free area in the image, not that the device
-never uses it ([measurement](messungen/2026-10-14-skript-haken.md), German). The block of Blechy lies outside it,
+The pool lies in RAM above the image, from `0xC276F000` to `0xC278F000` (131072 bytes), between the sample
+swap's buffers and its upper cache. The firmware does not touch this area on any colour (see
+[Patcher](patcher.en.md#ram-of-the-patches)). After power-on it holds random bytes; the runtime needs no start
+value there, because it fills every entry and all variables of a plugin with zero when it loads it. The block of Blechy lies outside it,
 at `0xC0184000` (9940 bytes), in the FF run `0xC01720B0` to `0xC01A0000` that also holds the pattern switch
 and the loading bar; nothing is checked on the device there yet. Memory layout of the area and
 cost of the block format 2 (16-bit operands, two more ARM instructions each,

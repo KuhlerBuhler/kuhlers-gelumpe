@@ -302,7 +302,7 @@ See: [patcher.en.md](patcher.en.md), [plugins.en.md](plugins.en.md)
 
 ## Pool
 
-The shared 128 KiB memory area (0xC01D7000 to 0xC01F7000) in which the plugin blocks, their variables and their plugin entries live. A block that does not fit is rejected with POOL_BUDGET.
+The shared 128 KiB memory area (0xC276F000 to 0xC278F000, in RAM above the image) in which the plugin blocks, their variables and their plugin entries live. A block that does not fit is rejected with POOL_BUDGET.
 
 See: `tools/patch/script_hooks.py` (POOL), `data/script/contract.mjs` (SCRIPT_POOL_BYTES, ERROR_LIST)
 

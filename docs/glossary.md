@@ -400,7 +400,7 @@ Siehe: [patcher.md](patcher.md), [plugins.md](plugins.md)
 
 ## Pool
 
-Der gemeinsame 128 KiB große Speicherbereich (0xC01D7000 bis 0xC01F7000), in dem die Plugin-Blöcke, ihre Variablen und ihre Plugin-Einträge liegen. Ein Block, der nicht passt, wird mit POOL_BUDGET abgelehnt.
+Der gemeinsame 128 KiB große Speicherbereich (0xC276F000 bis 0xC278F000, im RAM über dem Abbild), in dem die Plugin-Blöcke, ihre Variablen und ihre Plugin-Einträge liegen. Ein Block, der nicht passt, wird mit POOL_BUDGET abgelehnt.
 
 Siehe: `tools/patch/script_hooks.py` (POOL), `data/script/contract.mjs` (SCRIPT_POOL_BYTES, ERROR_LIST)
 

@@ -100,7 +100,8 @@ PROTECTION = DIR + 16000        # bitmap and scan cursor after the cache's 1000 
 PROTECTION_REV = PROTECTION + sample_protection.REV
 LIST = 0xC276D000               # active DSP extents while a place is searched
 SIG = HIGH_END - 0x1000         # per slot one word: the signature of the row as the file loaded it, 0 for none
-ARENA_U, ARENA_U_END = 0xC276F000, SIG
+PLUGIN_POOL, PLUGIN_POOL_END = 0xC276F000, 0xC278F000   # the plugin runtime's pool (script_hooks.py:POOL), not the swap's
+ARENA_U, ARENA_U_END = PLUGIN_POOL_END, SIG
 PERSIST_CONTEXT = ARENA_U
 PERSIST_RAW = PERSIST_CONTEXT + sample_snapshot.SIZE
 # The firmware's work buffer (giver 0xC00369F0): borrowed only while the cache is valid.
@@ -2966,7 +2967,8 @@ def build_patch(vsb, build=None):
     start.append(dict(file=file_offset(FILE_OWNER), length=len(initial),
                       why='file ownership exists before the early collection loader begins recovery'))
     ram = [ramdecl.area(STATE, FILE_OWNER - STATE, "run time state of the sample swap: mode, cache generation, the running job, failed slots, the file's path", "tools/patch/sample_swap.py:STATE"),
-           ramdecl.area(HIGH, HIGH_END - HIGH, "staging buffer, file object, descriptors, header, cache index and the upper cache of the sample swap", "tools/patch/sample_swap.py:HIGH"),
+           ramdecl.area(HIGH, PLUGIN_POOL - HIGH, "staging buffer, file object, descriptors, header, cache index and the active extents of the sample swap", "tools/patch/sample_swap.py:HIGH"),
+           ramdecl.area(ARENA_U, HIGH_END - ARENA_U, "the upper cache of the sample swap and the slot signatures", "tools/patch/sample_swap.py:ARENA_U"),
            ramdecl.area(IMPORT_LOCK + 4, STATE_END - IMPORT_LOCK - 4, "unused sample state room", "tools/patch/sample_swap.py:STATE_END")]
     for lo, hi, name in AREAS:
         end = max(at + len(data) for at, data in sections if lo <= at < hi)

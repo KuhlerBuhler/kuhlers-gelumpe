@@ -1195,10 +1195,12 @@ zusätzliche Grenze mit `VARS_BUDGET`, unabhängig vom gemeinsamen Pool.
 Die 65536 Plätze und 65535 Feldplätze bleiben Formatgrenzen für Prüfer und VM,
 kein Versprechen, dass so große Bereiche in den Gerätpool passen.
 
-Der Pool liegt im freien FF-Bereich des Abbilds, von `0xC01D7000` bis
-`0xC01F7000` (131072 Byte). Offline an den eigenen Abbildern gemessen: der
-Bereich ist dort FF. Das belegt eine freie Abbildfläche, keine dauerhafte
-Nichtnutzung am Gerät ([Messung](messungen/2026-10-14-skript-haken.md)). Die
+Der Pool liegt im RAM über dem Abbild, von `0xC276F000` bis `0xC278F000`
+(131072 Byte), zwischen den Puffern des Sample-Swaps und seinem oberen Cache.
+Die Firmware fasst diesen Bereich auf keiner Farbe an (siehe
+[Patcher](patcher.md#ram-der-patches)). Nach dem Einschalten steht dort
+beliebiger Inhalt; die Laufzeit braucht keinen Startwert, weil sie jeden
+Eintrag und alle Variablen eines Plugins beim Laden mit Null füllt. Die
 Speicherbilanz des Bereichs steht in der
 [Recherche zur Laufzeit](hintergrund/skript-laufzeit.md), Abschnitt 3.
 
@@ -1946,9 +1948,9 @@ virtueller Karte oder in [Unicorn](glossary.md#unicorn) ohne Firmware, nicht am 
   Plugin-Laufzeit mit Menü, Kartenordner `blechtribe`, Blech-Startbild) ist gebaut
   und im Emulator geprüft ([Gerätedatei](geraetetests/blech-datei.md)).
 
-Der Platz im Abbild: VM und aller Code der Laufzeit ab `0xC0150300`, Laufzeit ab `0xC01AE000`, Pool
-`0xC01D7000` bis `0xC01F7000`, alles in dem Bereich, der in den eigenen Abbildern
-FF ist (offline gemessen). Der Block von Blechy liegt außerhalb davon bei `0xC0184000`
+Der Platz im Abbild: VM und aller Code der Laufzeit ab `0xC0150300`, Laufzeit ab `0xC01AE000`,
+alles in dem Bereich, der in den eigenen Abbildern FF ist (offline gemessen). Der Pool liegt
+außerhalb des Abbilds bei `0xC276F000` bis `0xC278F000`. Der Block von Blechy liegt außerhalb davon bei `0xC0184000`
 (9940 Byte), im FF-Lauf `0xC01720B0` bis `0xC01A0000`, in dem auch der Patternwechsel und
 der Ladebalken liegen; dort ist am Gerät noch nichts geprüft.
 
