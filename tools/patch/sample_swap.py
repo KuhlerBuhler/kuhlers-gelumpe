@@ -85,6 +85,8 @@ PERSISTENCE_CODE, PERSISTENCE_CODE_END = 0xC0186800, 0xC0187800
 STATE, STATE_END = 0xC0188800, 0xC0188A00
 FILE_OWNER, BOOT_LEASE = STATE + 0x1E4, STATE + 0x1F4
 IMPORT_LOCK = BOOT_LEASE + 4
+PREVIEW = IMPORT_LOCK + 4      # the IMPORT SAMPLE preview (tools/patch/script_preview.s): 1 cut the WAV to 5 s, then 0x80000000 | its
+                                # DSP bytes; 2 while ss_preview_place may evict; 0 or FF otherwise
 # RAM above the interrupt stack, never touched by the firmware in any measured phase (docs/messungen/2026-10-22-ram-frei.md).
 HIGH, HIGH_END = 0xC274F000, 0xC4000000
 STAGE = HIGH                    # 96 KiB of file bytes for one chunk, then 16-bit PCM
@@ -257,7 +259,7 @@ def equs(screens):
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
-             "NATIVE_SCOPE": NATIVE_SCOPE,
+             "NATIVE_SCOPE": NATIVE_SCOPE, "PV_WORD": PREVIEW - STATE,
              "FILE_READ": sample_owner.READ, "FILE_RECOVER": sample_owner.RECOVER, **OFF}
     return "".join(f".equ {k}, {v:#x}\n" for k, v in names.items())
 
@@ -266,6 +268,8 @@ SOURCE = r"""
 .org CODE1
 ss_cap:
     .word CAP_DEFAULT
+ss_preview_vector:                  ; read by the IMPORT SAMPLE preview of the runtime (script_preview.s:PV_SWAP_PLACE)
+    .word ss_preview_place
 
 ; ------------------------------------------------------------- the loader at start (command task)
 ss_library:
@@ -537,6 +541,35 @@ ss_parse:
     mov r3, #0x7e
     b PARSE_OUT
 pr_plain:
+    ldr r1, [r12, #PV_WORD]
+    cmp r1, #1
+    bne pr_native
+    push {r0, r2, r3}
+    ldr r0, [r8, #0x48]
+    add r0, r0, r0, lsl #2
+    ldrb r1, [r8, #0x41]
+    cmp r1, #0
+    movne r1, #4
+    moveq r1, #2
+    mul r2, r0, r1
+    cmp r6, r2
+    bls pr_cut_known
+    mov r6, r2
+    str r2, [r8, #0x3c]
+    sub r3, r2, r1
+    str r3, [r8, #0x2c]
+    ldr r0, [r8, #0x30]
+    cmp r0, r3
+    strhi r3, [r8, #0x30]
+    ldrb r0, [sp, #0x3e]
+    cmp r0, #24
+    addeq r2, r2, r2, lsr #1
+    str r2, [sp, #0x2c]
+pr_cut_known:
+    orr r1, r6, #0x80000000
+    str r1, [r12, #PV_WORD]
+    pop {r0, r2, r3}
+pr_native:
     ldr r1, [sp, #8]
     b 0xC0036220
 
@@ -1147,6 +1180,78 @@ arp_next:
     pop {r4-r6, pc}
 .pool
 
+; IMPORT SAMPLE preview (CommandTask, the runtime's script_preview.s through ss_preview_vector): r0 = DSP bytes, a multiple of 32
+; -> r0 = a free place for them after moving out samples the live pattern does not use, 0 for none. Only with the swap on.
+ss_preview_place:
+    push {r4, r11, lr}
+    mov r4, r0
+    ldr r11, =ST
+    ldr r0, [r11, #MODE]
+    cmp r0, #1
+    bne spp_none
+    ldr r0, =PATPTR
+    ldr r0, [r0]
+    cmp r0, #0
+    beq spp_none
+    add r0, r0, #0x800
+    add r0, r0, #0xc
+    add r1, r11, #PROT
+    bl parts16
+    add r1, r11, #PROT + 32
+    mvn r0, #0
+    mov r2, #16
+spp_target:
+    strh r0, [r1]
+    add r1, r1, #2
+    subs r2, r2, #1
+    bne spp_target
+    mov r0, #2
+    str r0, [r11, #PV_WORD]
+    mov r0, r4
+    bl place
+    mov r1, #0
+    str r1, [r11, #PV_WORD]
+    pop {r4, r11, pc}
+spp_none:
+    mov r0, #0
+    pop {r4, r11, pc}
+
+
+; Only the unobscured main screen in a sequencer state may use the swap buffers or DSP allocator.
+swap_ok:
+    push {r4, lr}
+    ldr r0, =ST
+    ldr r0, [r0, #PV_WORD]
+    cmp r0, #2
+    beq so_yes
+    ldr r0, =SCREENS
+    ldr r0, [r0]
+    cmp r0, #0
+    beq so_no
+    ldr r1, [r0, #0x24]
+    cmp r1, #0
+    bne so_no
+    ldr r0, [r0, #0x2c]
+    cmp r0, #MAIN
+    bne so_no
+    bl TRANSPORT
+    cmp r0, #0
+    beq so_no
+    ldr r1, [r0, #0x308]
+    cmp r1, #5
+    bhi so_no
+    ldrb r0, [r0, #0x312]
+    cmp r0, #0
+    bne so_no
+so_yes:
+    mov r0, #1
+    pop {r4, pc}
+so_no:
+    mov r0, #0
+    pop {r4, pc}
+
+.pool
+
 .org CODE2
 ; ------------------------------------------------------------- command task: the step
 ; Replaces mov r3, #1 at the dispatch of the command runner (r0 the runner, r1 the event, +4 its command number).
@@ -1410,34 +1515,6 @@ fill_ok:
     mov r0, #1
     pop {r4, pc}
 fk_no:
-    mov r0, #0
-    pop {r4, pc}
-
-; Only the unobscured main screen in a sequencer state may use the swap buffers or DSP allocator.
-swap_ok:
-    push {r4, lr}
-    ldr r0, =SCREENS
-    ldr r0, [r0]
-    cmp r0, #0
-    beq so_no
-    ldr r1, [r0, #0x24]
-    cmp r1, #0
-    bne so_no
-    ldr r0, [r0, #0x2c]
-    cmp r0, #MAIN
-    bne so_no
-    bl TRANSPORT
-    cmp r0, #0
-    beq so_no
-    ldr r1, [r0, #0x308]
-    cmp r1, #5
-    bhi so_no
-    ldrb r0, [r0, #0x312]
-    cmp r0, #0
-    bne so_no
-    mov r0, #1
-    pop {r4, pc}
-so_no:
     mov r0, #0
     pop {r4, pc}
 
@@ -2720,7 +2797,7 @@ def build_patch(vsb, build=None):
                       why='file ownership exists before the early collection loader begins recovery'))
     ram = [ramdecl.area(STATE, FILE_OWNER - STATE, "run time state of the sample swap: mode, cache generation, the running job, failed slots, the file's path", "tools/patch/sample_swap.py:STATE"),
            ramdecl.area(HIGH, HIGH_END - HIGH, "staging buffer, file object, descriptors, header, cache index and the upper cache of the sample swap", "tools/patch/sample_swap.py:HIGH"),
-           ramdecl.area(IMPORT_LOCK + 4, STATE_END - IMPORT_LOCK - 4, "unused sample state room", "tools/patch/sample_swap.py:STATE_END")]
+           ramdecl.area(PREVIEW, STATE_END - PREVIEW, "the word of the IMPORT SAMPLE preview: cut to 5 s, its length, place allowed", "tools/patch/sample_swap.py:PREVIEW")]
     for lo, hi, name in AREAS:
         end = max(at + len(data) for at, data in sections if lo <= at < hi)
         if end < hi:
