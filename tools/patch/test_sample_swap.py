@@ -1682,16 +1682,24 @@ class CacheJob(unittest.TestCase):
         return s
 
     def test_card_read_errors_and_short_chunks_invalidate_the_catalogue(self):
+        retry = p.AUX + p.AUX_WORDS["A_RETRY"]
         for status, got in ((1, 32), (0, 30)):
-            with self.subTest(status=status, got=got):
-                s = self.job()
-                s.uc.mem_write(F["F_READ"], arm.assemble(
-                    f"mov r0, #{status}\nbx lr", origin=F["F_READ"]).bytes)
-                s.set_state("GOT", got)
-                self.assertEqual(s.read_call("chunk"), 1)
-                self.assertEqual(s.state("MODE"), 2)
-                self.assertEqual(s.state("J_STATE"), 0)
-                self.assertEqual(s.calls, [])
+            for tried in (p.CARD_RETRIES - 1, p.CARD_RETRIES):
+                with self.subTest(status=status, got=got, tried=tried):
+                    s = self.job()
+                    s.set_state("MODE", 1)
+                    s.uc.mem_write(retry, word(tried))
+                    s.uc.mem_write(F["F_READ"], arm.assemble(
+                        f"mov r0, #{status}\nbx lr", origin=F["F_READ"]).bytes)
+                    s.set_state("GOT", got)
+                    self.assertEqual(s.read_call("chunk"), 1)
+                    # A retry left drops the job for a reopened file; the slot stays loadable.
+                    self.assertEqual(s.state("MODE"), 2 if tried == p.CARD_RETRIES else 1)
+                    self.assertEqual(s.u32(retry), min(tried + 1, p.CARD_RETRIES))
+                    self.assertEqual(s.state("J_STATE"), 0)
+                    self.assertEqual(s.u32(p.STATE + p.FAILED + 4 * (601 >> 5)) >> (601 & 31) & 1,
+                                     int(tried == p.CARD_RETRIES))
+                    self.assertEqual(s.calls, [])
 
     def test_install_does_not_adopt_a_new_generation_during_placement(self):
         s = self.job(cached=True)
