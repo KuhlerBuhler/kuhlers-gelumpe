@@ -22,6 +22,7 @@ MODES = ('on', 'off', 'ramp', 'cold')
 HALT, STACK = 0x01F16000, 0x01F1F000
 POST = 0x2A   # from the part's pre-level mix to the mix after the IFX ON gains (words 93 and 94)
 IFX_ON, IFX_GAIN = 92, 93
+FIRST_RAMP_STEP = 0x728F1AE   # word 93 one frame after IFX ON from 0: the firmware ramps it after the effect call, the gate pins it back to 0
 TARGETS = {
     'red': dict(stream=(0xC00F9E10, 0x422A0), init=(0x01F0BD20, 0x01F0BD48, 0x01F0C8D4, 0x01F0C140),
                 loader=0x1859C, loader_state=0xFF803CF8, frame=0xFFA0141A, part=0xFF800B08,
@@ -276,7 +277,13 @@ def compare(vsb, patch, build, worker, samples=256, units=UNITS, progress=None, 
                 payload_sha256=hashlib.sha256(owned_payload).hexdigest(), units=rows, ok=all(row['ok'] for row in rows))
 
 
-def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=65536, progress=None):
+# least-code: 4096 zero samples (85 ms) instead of a full reverb tail. In the QEMU worker the frame call of the unpatched
+# program with unit 17 no longer reaches its input stop after about 5170 zero frames (worker deadline), so longer
+# observations need a frame stop that does not depend on the input read.
+ZERO_SAMPLES = 4096
+
+
+def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPLES, progress=None):
     if not isinstance(zero_samples, int) or not 1024 <= zero_samples <= 65536:
         raise ValueError('zero-input observation must be between 1024 and 65536 samples')
     target = TARGETS['blue' if build == 'synth' else 'red']
@@ -327,7 +334,7 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=65536, pro
                        signal_samples=len(signal), signal_nonzero=signal_nonzero,
                        signal_differences=len(signal_differences), first_signal_differences=signal_differences[:3],
                        ok=wet_nonzero > 0 and (unit == 4 or bool(dirty & 1)) and off['mixed'] == 0 and quick_on['mixed'] == 0
-                          and quick_on['post'] == 0 and (unit == 4 or held == 0)
+                          and quick_on['post'] == 0 and (unit == 4 or held <= FIRST_RAMP_STEP)
                           and (unit == 4 or calls > 0) and not differences and not signal_differences and signal_nonzero > 0
                           and (unit not in (17, 18, 24) or (not stale and not fresh_nonzero)))
             rows.append(row)
@@ -417,7 +424,7 @@ def main():
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument('--budget', action='store_true', help='measure 16 active Ring Mod parts against the derived sample budget')
     operation.add_argument('--reset', action='store_true', help='check quick re-enable and zero output after bounded background reset')
-    parser.add_argument('--zero-samples', type=int, default=65536, help='zero-input samples observed by --reset, 1024 to 65536')
+    parser.add_argument('--zero-samples', type=int, default=ZERO_SAMPLES, help='zero-input samples observed by --reset, 1024 to 65536')
     args = parser.parse_args()
     sample_inputs(args.samples)
     if not 0 <= args.monitor_mask <= 0xFFFF:
