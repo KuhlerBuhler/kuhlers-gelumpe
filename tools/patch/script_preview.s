@@ -430,6 +430,7 @@ preview_command:
     beq pvc_free
     cmp r1, #PS_REQUESTED
     bxne lr
+pvc_idle_end:
     push {r4, r5, r6, r7, r8, lr}
     mov r4, r0
     .word 0xE10F3000             ; mrs r3, cpsr
@@ -517,4 +518,6 @@ pvc_free:
     mov r0, #PS_IDLE
     str r0, [r4, #PV_STATE]
     pop {r4, pc}
+pvc_pool:
 .pool
+pvc_pool_end:
