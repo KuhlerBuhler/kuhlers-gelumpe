@@ -47,10 +47,11 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
     einem anderen Sample. **Erwartet:** Löschen klappt ohne Fehlermeldung. Danach Pattern 2 wählen: es klingt richtig.
 12. **Lange Sitzung.** Zehn Minuten spielen und Patterns wechseln, auch Pattern-Bänke weiter hinten. **Erwartet:** keine
     Hänger, kein Absturz, keine Fehlermeldung.
-13. **Automatisch speichern.** Bei STOP ein eigenes Sample in SAMPLE EDIT öffnen, CATEGORY ändern, EXIT (ohne WRITE).
-    Bei einem Stereo-Sample dasselbe mit TURN MONO, bei einem anderen mit REVERSE. Neu starten. **Erwartet:** alle drei
-    Änderungen sind nach dem Neustart noch da.
-14. **Karte beim Speichern weg.** Wie Schritt 13 CATEGORY ändern, die Karte ziehen, dann EXIT. Karte wieder stecken,
+13. **Speichern mit WRITE.** Bei STOP ein eigenes Sample in SAMPLE EDIT öffnen, CATEGORY ändern, WRITE, EXIT.
+    Bei einem Stereo-Sample TURN MONO mit Bestätigung, bei einem anderen REVERSE ändern und WRITE. Auf einem vierten
+    CATEGORY ändern und EXIT ohne WRITE. Neu starten. **Erwartet:** die drei mit WRITE sind nach dem Neustart noch da, das
+    vierte hat wieder seine alte Kategorie.
+14. **Karte beim Speichern weg.** Wie Schritt 13 CATEGORY ändern, die Karte ziehen, dann WRITE und EXIT. Karte wieder stecken,
     zehn Sekunden warten, neu starten. **Erwartet:** die neue Kategorie ist da.
 15. **EXPORT ALL SAMPLE.** In DATA UTILITY EXPORT ALL SAMPLE wählen. **Erwartet:** Fenster "Warning / Samples
     Auto-Saved", nichts wird geschrieben, alle Samples klingen nach einem Neustart wie vorher.
@@ -84,7 +85,7 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 4. Zwischen den Patterns wechseln, im Stand und beim Spielen. Klingt jedes Pattern richtig? Kommt der Wechsel?
 5. Den OSC-Regler auf einem Part drehen. Erscheinen deine Samples, klingen sie?
 6. Ein Sample mit IMPORT SAMPLE holen und speichern. Ist es nach dem Neustart noch da?
-7. In SAMPLE EDIT bei einem eigenen Sample CATEGORY oder REVERSE ändern, EXIT, neu starten. Ist die Änderung noch da?
+7. In SAMPLE EDIT bei einem eigenen Sample CATEGORY oder REVERSE ändern, WRITE, EXIT, neu starten. Ist die Änderung noch da?
 8. Mit wenigen eigenen Samples (zusammen unter 25 MB): neu starten. Startet sie schneller als vorher? Erscheinen beim
    Drehen des OSC-Reglers alle deine Samples, und klingt ein gewähltes nach kurzer Zeit?
 9. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.

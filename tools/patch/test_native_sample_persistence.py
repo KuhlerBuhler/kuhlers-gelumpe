@@ -76,6 +76,21 @@ class NativePersistence(unittest.TestCase):
                 saved = bytes(s.uc.mem_read(0xC0345A2C, 1172))
                 self.assertEqual(saved, s.raw if status == 0 or commit else old)
 
+    def test_write_on_the_egg_slot_keeps_the_edit_without_card(self):
+        s = self.setup()
+        command = 0xC1003000
+        calls = []
+        s.stub(0xC004EBD4, "mov r0, #1\nbx lr", lambda uc, *_: calls.append(uc.reg_read(R.UC_ARM_REG_R0)))
+        s.stub(0xC0039748, f"ldr pc, ={TRAP}\n.pool")
+        s.uc.mem_write(command + 24, b"\x24")
+        s.uc.mem_write(0xC0345A20, b"\0")
+        s.call("native_save_command", regs={R.UC_ARM_REG_R4: command, R.UC_ARM_REG_R5: 499, R.UC_ARM_REG_R6: 499 << 16})
+        self.assertEqual(calls, [499])
+        self.assertEqual(s.operations, [])
+        self.assertEqual(bytes(s.uc.mem_read(command + 24, 1)), b"\0")
+        self.assertEqual(bytes(s.uc.mem_read(0xC0345A20, 1)), b"\1")
+        self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R6), 499)
+
     def test_capture_confirmation_refuses_a_slot_already_on_card(self):
         s = self.setup(transport=12)
         self.assertEqual(s.call("persist_save", 500), 4)

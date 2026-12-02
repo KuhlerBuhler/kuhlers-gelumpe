@@ -17,9 +17,10 @@ the sample is entered into its slot, so a cache written by someone else is never
     python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB [--out data/patches/sample-swap.json]
 
 The swap is on unless EXIT is held at power-on, also for a file that would fit into the user bank: the start loads the
-current pattern's samples, the rest comes when a pattern, a part or the OSC knob needs it. A sample changed in SAMPLE EDIT without WRITE (CATEGORY,
-REVERSE, TURN MONO) is written into e2sSample.all after SAMPLE EDIT's EXIT; WRITE, recording, resampling, import and delete
-write it at once. A save the card refuses is tried again. Native DSP transaction
+current pattern's samples, the rest comes when a pattern, a part or the OSC knob needs it. WRITE on SAMPLE EDIT's added pages
+(CATEGORY, ONE SHOT, REVERSE, DECLICK) and the confirmed TURN MONO write the sample into e2sSample.all, PCM included; EXIT
+without WRITE saves nothing. Korg's WRITE, recording, resampling, import and delete write it at once. A save the card refuses
+is tried again. Native DSP transaction
 guards initialize at library entry unless cold-start EXIT selects the native path. Resource acquisition yields with a one-second deadline. Native sample transfers and transactions in the swap's own
 task-bound step have protocol deadlines; unrelated native commands retain their original protocol waits.
 A DSP row the user changed since the start (sampling, resampling, a sample edit) is never evicted: the loader's and the
@@ -2742,8 +2743,8 @@ ss_save_step:
 """
 
 AUTO_SAVE = r"""
-; Every step of the swap first saves a sample the sample screens changed without WRITE (CATEGORY, REVERSE, TURN MONO): once
-; SAMPLE EDIT's own snapshot is closed, so its EXIT has taken back what was not written, and with the transport stopped.
+; Every step of the swap first saves a sample WRITE on SAMPLE EDIT's added pages asked for (CATEGORY, ONE SHOT, REVERSE, DECLICK,
+; TURN MONO; script_sample_edit.s:se_save_request): once SAMPLE EDIT's own snapshot is closed, and with the transport stopped.
 ; A save the card refuses stays requested and is tried again at the next step, also after a card error failed the swap.
 save_requested:
     push {r4-r6, r10, r11, lr}
@@ -3087,8 +3088,8 @@ def source(screens):
     body += AUTO_SAVE
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
-    body += native_sample_persistence.source(PERSIST_RAW) + LIVE_AUX
-    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN
+    body += native_sample_persistence.source(PERSIST_RAW)
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 

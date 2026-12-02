@@ -55,6 +55,9 @@ persist_probe_out:
     pop {r4, r5, r11, pc}
 .pool
 native_save_command:
+    ldr r12, =499
+    cmp r5, r12
+    beq native_save_egg
     ldr r12, =PANEL
     ldr r12, [r12]
     cmp r12, #0
@@ -84,6 +87,22 @@ persist_command_status:
     strb r6, [r4, #0x18]
     mov r6, r5
     b 0xC0039748
+
+; Sample 500 (index 499) is the egg's place, it comes from the firmware at every start and never goes to the card. WRITE there does
+; what the firmware's WRITE does (0xC003970C) without the card write: the edit is kept in RAM, the status is 0, no card error.
+native_save_egg:
+    mov r6, r6, lsr #16
+    mov r3, #0
+    ldr r1, =0xC0345A2C
+    add r2, sp, #8
+    str r3, [sp]
+    mov r0, r6
+    add r3, sp, #0xc
+    bl 0xC004EBD4
+    ldr r3, =0xC0345A20
+    strb r0, [r3]
+    mov r6, #0
+    b persist_command_status
 
 native_delete_command:
     ldr r12, =PANEL

@@ -140,6 +140,57 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None, slot=5
                         mirror_calls=len(mirrors), injected=len(injected), asserts=box.m.asserts))
 
 
+def category_record(data, slot=500):
+    """The category in `slot`'s esli record of e2sSample.all (esli[18:20])."""
+    at = struct.unpack_from("<I", data, 16 + slot * 4)[0]
+    return struct.unpack_from("<H", data, data.index(b"esli", at) + 8 + 18)[0]
+
+
+def category_case(payload, flash=None):
+    """CATEGORY in SAMPLE EDIT (page 3, behind RENAME): the dial one step up, WRITE. WRITE goes through the firmware's own WRITE
+    (command 0x25, status 0) and the card's record carries the new category. After a restart from that card the category is
+    there, and a WRITE of another value of the same sample goes through and keeps it."""
+    box = c.Box(payload, flash, SAMPLES, [500], record_dsp=True)
+    ready = menu.ready(box)
+    box.m.dsp_mem.update(box.dsp)
+    before = library(box)
+    category = lambda b: b.u16(c.NAMES + 500 * 32 + 0x1C)
+    old = category(box)
+    select_edit(box)
+    statuses, mirrors, _, _ = witnesses(box)
+    box.dev.press("edit_next", 0.5)
+    box.dev.press("edit_next", 0.5)
+    box.dev.turn(1, 0.5)
+    chosen = category(box)
+    box.dev.press("write", 3.0)
+    written = list(statuses)
+    data = library(box)
+    on_card = category_record(data) if data != before else None
+    box.tap("exit", 1.0)
+    box.tap("exit", 1.0)
+    box.to_main()
+    image = bytes(box.m.mmc.card.medium.data)
+    with patch.object(c, "card", lambda *_a, **_k: c.SDCard(c.MemoryMedium(bytearray(image)))):
+        reboot = c.Box(payload, bytes(box.m.flash.mem), SAMPLES, [500], record_dsp=True)
+    boot_ready = menu.ready(reboot)
+    reboot.m.dsp_mem.update(reboot.dsp)
+    kept = category(reboot)
+    again, again_mirrors, _, _ = witnesses(reboot)
+    _, _, imported = select_edit(reboot)
+    start = reboot.dev.call(0xC004E63C, imported, 0)
+    reboot.dev.call(0xC004E63C, imported, start + 1)
+    reboot.dev.press("write", 3.0)
+    final = library(reboot)
+    final_category = category_record(final) if final != data else None
+    ok = (ready and boot_ready and chosen == old + 1 and written == [0] and on_card == chosen and kept == chosen
+          and again == [0] and final_category == chosen and not mirrors and not again_mirrors
+          and not box.m.asserts and not reboot.m.asserts)
+    return c.entry("native_sample_category_write", ok,
+                   dict(category=[old, chosen, kept], status=written, on_card=on_card, rebooted=boot_ready,
+                        second_status=again, second_on_card=final_category, mirror_calls=len(mirrors) + len(again_mirrors),
+                        asserts=box.m.asserts + reboot.m.asserts))
+
+
 def delete_case(payload, *, fail=False, shared=False, flash=None):
     box = c.Box(payload, flash, SAMPLES, [500, 501], record_dsp=True)
     ready = menu.ready(box)
@@ -290,7 +341,7 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
 def cases(payload, flash=None):
     return [edit_case(payload, write=False, flash=flash), edit_case(payload, write=True, flash=flash),
             edit_case(payload, write=True, relocated=True, flash=flash),
-            edit_case(payload, write=True, fail=True, flash=flash),
+            edit_case(payload, write=True, fail=True, flash=flash), category_case(payload, flash=flash),
             delete_case(payload, flash=flash), delete_case(payload, fail=True, flash=flash),
             delete_case(payload, shared=True, flash=flash),
             *[capture_case(payload, source=source, stereo=stereo, flash=flash) for source in (0, 1) for stereo in (0, 1)],
@@ -301,13 +352,14 @@ def cases(payload, flash=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--patched", required=True, type=Path)
-    parser.add_argument("--only", choices=("write", "exit", "write_fail", "delete", "delete_fail", "capture", "discard", "capture_fail", "resample_stereo", "relocated", "offloaded", "missing", "alias_delete", "alias_capture", "indirect_alias", "small_alias", "factory_write"))
+    parser.add_argument("--only", choices=("write", "exit", "write_fail", "category", "delete", "delete_fail", "capture", "discard", "capture_fail", "resample_stereo", "relocated", "offloaded", "missing", "alias_delete", "alias_capture", "indirect_alias", "small_alias", "factory_write"))
     args = parser.parse_args()
     payload = args.patched.read_bytes()[256:]
     selected = {
         "write": lambda: edit_case(payload, write=True),
         "exit": lambda: edit_case(payload, write=False),
         "write_fail": lambda: edit_case(payload, write=True, fail=True),
+        "category": lambda: category_case(payload),
         "delete": lambda: delete_case(payload),
         "delete_fail": lambda: delete_case(payload, fail=True),
         "capture": lambda: capture_case(payload),

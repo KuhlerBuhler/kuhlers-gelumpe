@@ -64,7 +64,7 @@ test("Per USB auf die Electribe is off without a device and writes both Doom fil
 });
 
 test("Abbrechen stops the Doom transfer and says the files must go again", async () => {
-  const page = await connected(fakeWad(0x200000), "card&latency=20");
+  const page = await connected(fakeWad(0x200000), "card&latency=150");
   await page.click("#cee-doom-usb");
   await page.locator("#cee-doom-cancel").waitFor();
   await page.waitForFunction(() => (window.__ceeCard.get("doom.wad")?.length ?? 0) > 0);
