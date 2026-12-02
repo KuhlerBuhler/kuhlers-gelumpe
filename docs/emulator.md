@@ -549,6 +549,10 @@ was ein Speicher-Hook auf jedem Zugriff ergibt (`test_devicetime.py`, `Cached`).
 treffen das Gerät auf 4 %, nur der Durchlauf über 256 KiB kommt 19 % zu teuer heraus (das Gerät überlappt dort das
 Füllen der nächsten Zeile). Quelle: Messung.
 
+Laufzeit: Boot, 2 s Leerlauf und 2 s Play mit `devpattern.bin` brauchen 25,9 statt 22,7 s CPU-Zeit (+14 %, bestes von drei
+Läufen; der Mac lief dabei unter Last 14 bis 16, die Zahl ist grob). Der Stand der Last gegen das Gerät steht in
+[Skript-Laufzeit](hintergrund/skript-laufzeit.md#14-rechenlast-und-wie-lange-ein-handler-laufen-darf). Quelle: Messung.
+
 Der Zustand beider Caches und der Seitentabellen gehört zum Snapshot. `GELUMPE_PACE=static` behält `Pace` auch mit
 Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und im App-Sidecar (dort liegt kein C-Quelltext)
 läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
