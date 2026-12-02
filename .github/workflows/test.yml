@@ -198,6 +198,8 @@ jobs:
               - 'tools/dsp/**'
               - 'tools/emu/blackfin_*.py'
               - 'tools/emu/test_blackfin_*.py'
+              - 'tools/emu/test_ifx_*.py'
+              - 'tools/patch/ifx_quiet_dsp*'
               - 'tools/emu/requirements.txt'
               - '.github/actions/dsp-worker/**'
               - '.github/workflows/test.yml'
