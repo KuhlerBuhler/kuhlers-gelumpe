@@ -51,7 +51,7 @@ zeigen währenddessen `recording`; ein wartendes Speichern zeigt `after recordin
 |---|---|
 | No card | Es steckt keine Karte. Die Aufnahme startet nicht. |
 | Card full | Die Karte ist voll. Hat die Aufnahme bereits begonnen, bleibt ihr gültiger Anfang als WAV erhalten. |
-| Card error | Ein Kartenzugriff ist fehlgeschlagen oder die Karte wurde entfernt. Der letzte gesicherte Zwischenstand bleibt erhalten. |
+| Card error | Ein Kartenzugriff ist fehlgeschlagen oder die Karte wurde entfernt. Bricht die Aufnahme dabei ab, wird die Datei mit den bis dahin geschriebenen Daten abgeschlossen; ist die Karte weg, ist die Datei ungültig. |
 | `REC 00:01:23 #2` | Zweimal kam der Ton nicht rechtzeitig vom DSP. Die fehlende Zeit ist als Stille in der Datei, die Aufnahme läuft weiter. Die Zahl bleibt nach dem Speichern stehen (`Saved 00:01:30 #2`). |
 | Capture gap, Capture lost, Ring full | Die Erfassung konnte nicht fortgesetzt werden. Die Aufnahme stoppt mit sichtbarem Zähler und einem benannten cue-Punkt am Ende des gültigen PCM-Anfangs. |
 | No memory | Für den Aufnahmering war kein ausreichender Speicherblock frei; die Aufnahme hat nicht begonnen. |
@@ -62,9 +62,9 @@ leere Datei liegen. Für die Fehlersuche hält der Zustand der Aufnahme den erst
 letzten fest: welche Prüfung des Lesers fehlschlug, die DSP-Werte, die er dabei sah, und den Zeitpunkt
 (`recording_runtime.py`, Felder ab `FAULTS`). Ein einfaches READ liest sie aus.
 
-Der Schreiber sichert alle fünf Sekunden Aufnahme einen gültigen Zwischenstand. Bei Stromausfall oder Kartenentnahme können noch
-gepufferte Daten fehlen. Geprüft sind SD-Abbilder an den Grenzen der Dateiaufrufe, kein Stromausfall mitten in einem
-physischen Sektorschreibvorgang. Kommt der Ton zu spät vom DSP, steht die fehlende Zeit als Stille in der Datei und der
+Der Schreiber hängt während der Aufnahme nur Daten an. Die Längen im WAV-Kopf schreibt er einmal beim Stop (auch bei
+Stop-Timeout, Überlauf, Fehler und beim Dateiwechsel an der 4-GiB-Grenze), danach schließt er die Datei. Fällt der Strom
+mitten in der Aufnahme aus oder wird die Karte gezogen, ist die Datei ungültig. Kommt der Ton zu spät vom DSP, steht die fehlende Zeit als Stille in der Datei und der
 Zähler hinter `#` zeigt es an; die Stille verdeckt den Fehler also nicht.
 
 ## Was noch fehlt

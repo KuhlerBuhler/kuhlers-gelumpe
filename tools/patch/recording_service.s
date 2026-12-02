@@ -8,18 +8,19 @@
 .equ RC_CHANNELS, RC_REQUEST + 20
 .equ RC_DROPPED, RC_REQUEST + 24
 .equ RC_FILE_BYTES, RC_REQUEST + 28
+; Reserved (was the data size at the last periodic checkpoint), kept so later offsets stay stable.
 .equ RC_CHECKPOINT, RC_REQUEST + 32
 ; 1 while one task runs rec_reader_poll. CommandTask and the UiTask frame (nr_reader_frame) both read the DSP ring, so a
 ; card write that blocks CommandTask longer than the ring lasts no longer starves the reader.
 .equ RC_POLLER, RC_REQUEST + 36
-; The longest checkpoint and the longest single card write of the take in ticks (plain READ via the public CONTEXT), and
-; the tick a timed call started.
+; RC_CHECK_TICKS is reserved (was the longest periodic checkpoint), always 0. The longest single card write of the take
+; in ticks (plain READ via the public CONTEXT), and the tick a timed call started.
 .equ RC_CHECK_TICKS, RC_REQUEST + 40
 .equ RC_PIECE_TICKS, RC_REQUEST + 44
 .equ RC_STAMP, RC_REQUEST + 48
-; A checkpoint (sync, header at the file start, back to the end, sync) jumps around on the card, so it runs every five
-; seconds of PCM: a power cut loses at most that much.
-.equ RC_CHECK_BYTES, 480000
+; No periodic checkpoint: PCM is only appended, the WAV sizes are written once by rec_writer_finish at stop, rotation,
+; overflow or error. Seeking to the header mid-take walked the cluster chain and spiked the ARM. A power cut mid-take
+; leaves an invalid file (accepted).
 .equ RC_SIZE, 1536
 .equ RC_READER_ERROR, 16
 .equ RC_PIECE, 8192
@@ -228,9 +229,9 @@ recorder_piece:
     movne r0, r6
     bne recorder_writer_error
     subs r10, r10, r0
-    beq recorder_checkpoint
+    beq recorder_return
     cmp r0, #0
-    beq recorder_checkpoint
+    beq recorder_return
     ldr r0, [r4, #RC_ACTIVE]
     cmp r0, #1
     bne recorder_piece
@@ -254,28 +255,6 @@ recorder_rotate:
     mov r0, #0
     str r0, [r4, #RC_CHECKPOINT]
     str r0, [r4, #RC_FILE_BYTES]
-    b recorder_return
-recorder_checkpoint:
-    ldr r0, [r4, #RC_ACTIVE]
-    cmp r0, #1
-    bne recorder_return
-    ldr r0, [r4, #RW_DATA_BYTES]
-    ldr r1, [r4, #RC_CHECKPOINT]
-    sub r0, r0, r1
-    ldr r2, =RC_CHECK_BYTES
-    ldr r3, [r4, #RC_CHANNELS]
-    mul r2, r3, r2
-    cmp r0, r2
-    blo recorder_return
-    bl recorder_mark
-    mov r0, r4
-    bl rec_writer_checkpoint
-    ldr r1, =RC_CHECK_TICKS
-    bl recorder_measure
-    cmp r0, #0
-    bne recorder_writer_error
-    ldr r0, [r4, #RW_DATA_BYTES]
-    str r0, [r4, #RC_CHECKPOINT]
     b recorder_return
 recorder_drained:
     ldr r0, [r4, #RC_ACTIVE]

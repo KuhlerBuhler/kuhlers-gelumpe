@@ -148,7 +148,7 @@ wahrscheinlich; das Risiko sind die Pausen, nicht die Rate. Der Treiber holt lau
    `fmt `), dann beginnen die Daten auf einer Sektorgrenze und volle Blöcke gehen ohne Umweg über den Fensterpuffer.
 2. Daten in Blöcken zu 64 KiB anhängen (Korgs eigener WAV-Export schreibt auch 65 536 Byte am Stück,
    [DSP-Audiopfade](2026-10-08-dsp-audiopfade.md)).
-3. Beim Zwischenstand zuerst `f_sync`: PCM und Verzeichnisgröße müssen stehen, bevor der Kopf mehr Daten verspricht.
+3. Beim Abschluss zuerst `f_sync`: PCM und Verzeichnisgröße müssen stehen, bevor der Kopf die Längen nennt.
    Danach `f_lseek` auf 0, den 512-Byte-Kopf mit RIFF-Länge bei Byte 4 und data-Länge bei Byte 508 schreiben,
    auf das PCM-Ende zurückspringen und erneut `f_sync`. Der Abschluss verwendet dieselbe Reihenfolge.
 
@@ -159,11 +159,12 @@ von Sprungabständen überein. Ein isolierter Lauf im ursprünglichen blauen ARM
 exakte PCM-Daten. Er läuft an der zugeordneten UI-Rahmengrenze; der Sampler-CommandTask-Haken ist auf blau nicht
 zugeordnet. Das prüft den Dateischreiber, keinen blauen Aufnahmeweg und kein Gerät.
 
-Eine Datei schrumpft dabei nie. Die Aufnahme sichert nach ungefähr einer Sekunde neu geschriebener PCM-Daten einen
-Zwischenstand. Nach Wegfall von CPU- und FatFs-Zustand zeigen die geprüften SD-Abbilder vor und nach den einzelnen
-Sicherungsschritten jeweils einen gültigen PCM-Anfang. Auch nach einem fehlgeschlagenen Sync wird der Kopf erst
-vergrößert, wenn PCM und Verzeichnis erfolgreich gesichert sind. Die Fälle prüfen Aufrufgrenzen im Emulator,
-keinen Stromausfall mitten in einem physischen SD-Sektorschreibvorgang ([Virtuelle SD](../hintergrund/virtuelle-sd.md)).
+Eine Datei schrumpft dabei nie. Während der Aufnahme werden nur PCM-Daten angehängt; den WAV-Kopf mit den Längen
+schreibt `rec_writer_finish` einmal beim Stop, beim Dateiwechsel, bei Überlauf, Stop-Timeout und Fehler, danach wird
+geschlossen. Ein Kopf-Update mitten im Take müsste an den Dateianfang springen, FatFs läuft dafür die Clusterkette von
+vorn ab und das kostet mit wachsender Datei immer mehr ARM-Zeit. Ein Stromausfall mitten im Take hinterlässt deshalb eine
+ungültige Datei (bewusst so entschieden). Ein fehlgeschlagener Sync beim Stop bleibt als Kartenfehler sichtbar, die Datei
+wird trotzdem geschlossen.
 Grenze: FAT32 und RIFF erlauben 4 GiB, das sind 6,2 Stunden je Datei.
 
 **Offen:** ob andere Kartenzugriffe der Firmware während einer Aufnahme (Einstellungen, Patterns-Ordner, Sample Swap,
