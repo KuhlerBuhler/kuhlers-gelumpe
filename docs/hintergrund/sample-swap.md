@@ -489,7 +489,8 @@ Gemessen im Emulator auf beiden roten Builds, jeweils grün:
 
 - Pad lädt Platz 998, Part 0 klingt, Pads blau, Pad-Modus 13 solange gebunden. Zweiter Druck spielt die Note neu.
 - Cursor auf eine andere Datei: Platz 998 wieder frei, Pads rot, Auswahl (Part 5) und Pad-Modus zurück.
-- Eine WAV mit 300000 Frames (6,25 s) lädt mit 480000 Bytes.
+- Eine WAV mit 300000 Frames (6,25 s) lädt mit 480000 Bytes, 24 Bit genauso, Stereo mit 960000 Bytes.
+- Eine kaputte WAV, schnelles Drehen und Drücken, eine gezogene Karte: nichts bleibt geladen, Auswahl und Pad-Modus zurück, keine Assertion.
 - Pad-Modi 3, 4, 5, 6, 7, 0, 2, 9: jedes Mal gebunden und danach der alte Modus.
 - Pattern Byte für Byte gleich, die geladenen Samples bleiben, das Kartenabbild Byte für Byte gleich.
 - Swap an, DSP voll: die zwei Samples, die kein Part mehr nutzt, gehen raus, das des laufenden Patterns bleibt, die Datei lädt.

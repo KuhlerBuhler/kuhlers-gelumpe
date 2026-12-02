@@ -21,6 +21,7 @@ from pathlib import Path
 import unicorn
 
 import parallel
+import sampleset
 import swap_cases as c
 from dsp_model import DspModel
 from machine import load_flash
@@ -296,6 +297,52 @@ def case_sequencer(payload, flash):
             entry("sequencer_no_assertion", not box.m.asserts, box.m.asserts)]
 
 
+# ------------------------------------------------------------------ other formats, broken files, fast hands, no card
+def case_robust(payload, flash):
+    extra = {"/a1.wav": c.plain_wav(SHORT).hex(), "/b2.wav": c.plain_wav(SHORT).hex(), "/bad.wav": (b"RIFF" + bytes(60)).hex(),
+             "/d24.wav": sampleset.wav(1, "d24", LONG, kind="pcm24").hex(),
+             "/st.wav": sampleset.wav(2, "st", LONG, kind="stereo16").hex()}
+    box = c.Box(payload, flash, c.small(range(500, 506)), [500, 501], extra=extra)
+    before = dict(part=part(box), mode=pad_mode(box), res=box.residents())
+    opened = browser(box)
+    out = []
+    for name, want in (("d24.wav", FIVE_SECONDS), ("st.wav", 2 * FIVE_SECONDS)):
+        goto(box, name)
+        pad(box, 0)
+        ok = bound(box, 8.0)
+        got = length(box)
+        release(box, 0)
+        out.append(entry(f"five_seconds_{name[:-4]}", opened and ok and got == want, f"{name}: {LONG} frames load as {got} bytes"))
+    goto(box, "bad.wav")
+    unloaded(box)
+    pad(box, 0)
+    box.run(1.5)
+    release(box, 0)
+    out.append(entry("broken_file_loads_nothing", state(box) == IDLE and not box.resident(SLOT_FIRST) and not box.m.asserts,
+                     f"state {state(box)}, 998 resident {box.resident(SLOT_FIRST)}"))
+    goto(box, "a1.wav")
+    for i in range(12):
+        pad(box, i % 16)
+        box.dev.turn(1 if i % 2 == 0 else -1, 0.03)
+        release(box, i % 16)
+    goto(box, "b2.wav")
+    settled = unloaded(box, 5.0)
+    box.run(0.3)
+    out.append(entry("fast_turns_and_presses", settled and part(box) == before["part"] and pad_mode(box) == before["mode"]
+                     and box.residents() == before["res"] and not box.m.asserts,
+                     f"state {state(box)}, part {part(box)}, mode {pad_mode(box)}, in the DSP {box.residents()}"))
+    goto(box, "a1.wav")
+    box.m.eject_card()
+    box.run(0.5)
+    pad(box, 0)
+    box.run(1.5)
+    release(box, 0)
+    box.tap("exit", 1.0)
+    out.append(entry("card_removed", unloaded(box) and not box.m.asserts,
+                     f"state {state(box)}, 998 resident {box.resident(SLOT_FIRST)}, asserts {box.m.asserts}"))
+    return out
+
+
 # ------------------------------------------------------------------ a full DSP
 def full_dsp(box):
     box.m.uc.mem_write(c.CURSOR, struct.pack("<I", DSP_END - 0x400))
@@ -344,7 +391,7 @@ def case_dsp_full(payload, flash):
             entry("dsp_full_no_assertion", not box.m.asserts, box.m.asserts)]
 
 
-GROUPS = (case_flow, case_modes, case_sequencer, case_swap_evicts, case_dsp_full)
+GROUPS = (case_flow, case_modes, case_sequencer, case_robust, case_swap_evicts, case_dsp_full)
 
 
 def group_entries(payload, flash, i):
