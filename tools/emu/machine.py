@@ -31,13 +31,13 @@ import native_build
 from sdcard import MemoryMedium, SDCard
 # bootcache is imported inside main: it imports this module (import cycle).
 
-NS_PER_INSN = 5            # assumed: roughly 200 million instructions per second
+NS_PER_INSN = 5            # the flat rate (GELUMPE_PACE=flat), and Thumb code's at the device pace
 SLICE = 20_000             # upper bound of instructions between interrupt checks
 MMC_IRQ_NS = 100_000        # the card interrupt is looked at once per this much device time, as the 20000-instruction slices did
 ISR_STEP = 256             # slice length while an interrupt handler runs, so the next pending one follows at once
-# Device pace (devicetime.Pace): a slice is charged by the cost of the code the slice before stopped in, with the multiplier and the
-# data cache as measured on the device (docs/messungen/2026-10-16-emulator-timing.md). GELUMPE_PACE=flat charges
-# NS_PER_INSN for every instruction, as before.
+# Device pace (devicetime.Pace): a slice is charged by the cost of the code the slice before stopped in: one 300 MHz cycle an
+# instruction, taken branches, the multiplier and the data cache as measured on the device (docs/emulator.md, Gerätetakt).
+# GELUMPE_PACE=flat charges NS_PER_INSN for every instruction.
 PACE = os.environ.get("GELUMPE_PACE", "device") != "flat"
 
 AINTC = 0xFFFEE000

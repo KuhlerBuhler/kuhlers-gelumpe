@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """How long code that runs in the emulator takes on the device.
 
-The emulator's base rate is `machine.NS_PER_INSN` for every instruction. Measured on the own device against the
-emulator (docs/messungen/2026-10-16-emulator-timing.md, `tools/device/timing_probe.py`):
+The ARM runs at 300 MHz (PLL0 24 MHz x 25 / 2, read on the device): one cycle is `CYCLE_NS`. Measured on the own device
+(docs/messungen/2026-10-16-emulator-timing.md, `tools/device/timing_probe.py`; docs/emulator.md, Gerätetakt):
 
-- Plain ALU code with a taken branch every fourth instruction runs at 5.04 ns per instruction: the emulator's
-  5 ns is right for it, and stays the base rate.
-- A dependent multiply costs 6.7 ns more than the 5 ns the emulator charges.
-- Reading memory costs more per byte the less the data cache helps: 0.5 ns/B when it hits, 6.8 ns/B when it
-  misses on every line (a streaming read over more than the cache holds), 12.4 ns/B uncached.
+- A plain ALU instruction takes one cycle, a taken branch three: the timing_probe loop of three ALU instructions and a
+  taken branch runs at 20.15 ns a round, 4 x 3.33 + 6.67 = 20.0.
+- A dependent multiply costs 6.7 ns more.
+- Reading memory costs more per byte the less the data cache helps: 0.91 ns/B when it hits, 7.09 ns/B when it misses on
+  every line (a streaming read over more than the cache holds), 12.76 ns/B uncached. Derived from the same loops with
+  the cycle base above.
 
 `Pace` applies those surcharges while the emulator runs (machine.Machine.run_slice): once per slice it looks at
 the code where the CPU stopped and gives the device nanoseconds per instruction for the next slice. See its docstring for
 how and for what it assumes. `estimate_device_ns` is the same arithmetic for a stretch counted by hand.
 """
 
-ALU_NS_PER_INSN = 5.0           # = machine.NS_PER_INSN (test_devicetime.py); the device measured 5.04
-MUL_EXTRA_NS = 6.7              # per dependent multiply, on top of the ALU rate
-READ_HIT_EXTRA_NS_PER_BYTE = 0.5
-READ_STREAM_EXTRA_NS_PER_BYTE = 6.8
-READ_UNCACHED_EXTRA_NS_PER_BYTE = 12.4
+CYCLE_NS = 10 / 3               # 300 MHz
+TAKEN_BRANCH_EXTRA_NS = 2 * CYCLE_NS    # a taken branch takes three cycles
+MUL_EXTRA_NS = 6.7              # per dependent multiply, on top of its cycle
+READ_HIT_EXTRA_NS_PER_BYTE = 0.91
+READ_STREAM_EXTRA_NS_PER_BYTE = 7.09
+READ_UNCACHED_EXTRA_NS_PER_BYTE = 12.76
+UNKNOWN_BRANCH_TAKEN = 0.5      # a conditional branch forwards is taken this often (model assumption)
 
 # Model assumptions (Modellannahme in docs/emulator.md), not measured:
 DCACHE_BYTES = 16 * 1024        # AM1808 data sheet: 16 KiB data cache. Measured only: 4 KiB hit, 256 KiB missed
@@ -31,12 +34,13 @@ SCAN = 64                       # instructions looked at ahead of the sampled on
 LOOP_BACK = 1024                # a backward branch at most this many bytes back closes a loop around the sample
 
 
-def estimate_device_ns(emulator_ns, mul_insns=0, read_hit_bytes=0, read_stream_bytes=0, read_uncached_bytes=0):
-    """Device nanoseconds for a stretch the emulator timed at `emulator_ns`, given what it did besides plain
-    instructions: dependent multiplies, bytes read from data that was in the cache, bytes streamed from RAM, bytes
-    read through the uncached alias (0xC4000000)."""
-    return (emulator_ns + mul_insns * MUL_EXTRA_NS + read_hit_bytes * READ_HIT_EXTRA_NS_PER_BYTE
-            + read_stream_bytes * READ_STREAM_EXTRA_NS_PER_BYTE + read_uncached_bytes * READ_UNCACHED_EXTRA_NS_PER_BYTE)
+def estimate_device_ns(insns, taken_branches=0, mul_insns=0, read_hit_bytes=0, read_stream_bytes=0, read_uncached_bytes=0):
+    """Device nanoseconds for a stretch of `insns` instructions, given what it did besides plain one-cycle instructions:
+    taken branches, dependent multiplies, bytes read from data that was in the cache, bytes streamed from RAM, bytes read
+    through the uncached alias (0xC4000000)."""
+    return (insns * CYCLE_NS + taken_branches * TAKEN_BRANCH_EXTRA_NS + mul_insns * MUL_EXTRA_NS
+            + read_hit_bytes * READ_HIT_EXTRA_NS_PER_BYTE + read_stream_bytes * READ_STREAM_EXTRA_NS_PER_BYTE
+            + read_uncached_bytes * READ_UNCACHED_EXTRA_NS_PER_BYTE)
 
 
 # ---- ARM decoding, only as far as the cost needs it ------------------------------------------------------------------
@@ -99,25 +103,38 @@ def advances(w):
 
 class Region:
     """The code a sample stands for: the loop around it, or the instructions from it to the end of its block.
-    `fixed` is the surcharge in ns that does not depend on data (multiplies, reads that cannot miss: off pc or sp),
-    `reads` the other reads as (base register, bytes, walks: the base moves through memory inside a loop)."""
+    `fixed` is the surcharge in ns that does not depend on data (taken branches, multiplies, reads that cannot miss: off
+    pc or sp), `reads` the other reads as (base register, bytes, walks: the base moves through memory inside a loop)."""
     __slots__ = ("start", "n", "fixed", "reads", "loop")
 
     def __init__(self, start, n, fixed, reads, loop):
         self.start, self.n, self.fixed, self.reads, self.loop = start, n, fixed, reads, loop
 
 
+def block_start(pc, words):
+    """Where the block holding `pc` begins: after the nearest instruction in front of it that branches or ends a block,
+    at most SCAN instructions back."""
+    back = max(0, min(SCAN, (pc - RAM[0]) // 4 if pc >= RAM[0] else pc // 4))
+    if not back:
+        return pc
+    before = words(pc - 4 * back, back)
+    for i in range(len(before) - 1, -1, -1):
+        if decode(before[i], pc - 4 * (len(before) - i))[2] is not None:
+            return pc - 4 * (len(before) - 1 - i)
+    return pc - 4 * len(before)
+
+
 def region(pc, words):
     """Region for a sample at `pc`. `words(address, count)` gives the instruction words there."""
     ahead = words(pc, SCAN)
-    end, loop = None, None
+    end, loop, ends = None, None, False
     for i, w in enumerate(ahead):
         _, _, flow = decode(w, pc + 4 * i)
         if flow is None or flow[0] == "fwd":
             continue
         if flow != END and pc - LOOP_BACK <= flow[1] <= pc:
             loop = flow[1]
-        end = pc + 4 * i
+        end, ends = pc + 4 * i, True
         break
     if end is None:
         end = pc + 4 * (len(ahead) - 1)
@@ -126,14 +143,21 @@ def region(pc, words):
     moved = {advances(w) for w in body} if loop is not None else set()
     fixed, reads = 0.0, []
     for i, w in enumerate(body):
-        mul, read, _ = decode(w, start + 4 * i)
+        mul, read, flow = decode(w, start + 4 * i)
         fixed += mul * MUL_EXTRA_NS
+        if flow is not None and flow[0] == "fwd":
+            fixed += UNKNOWN_BRANCH_TAKEN * TAKEN_BRANCH_EXTRA_NS
         if read:
             rn, size, wb = read
             if rn in (13, 15):
                 fixed += size * READ_HIT_EXTRA_NS_PER_BYTE
             else:
                 reads.append((rn, size, loop is not None and (wb or rn in moved)))
+    if loop is not None:
+        fixed += TAKEN_BRANCH_EXTRA_NS                  # the branch back, once a round
+    elif ends:
+        # one taken branch per block: spread over the whole block, not only the part from the sample on
+        fixed += TAKEN_BRANCH_EXTRA_NS * len(body) / ((end - block_start(pc, words)) // 4 + 1)
     return Region(start, len(body), fixed, tuple(reads), loop is not None)
 
 
@@ -150,8 +174,10 @@ class Pace:
     Reads: off pc or sp they hit the cache. Through the uncached alias they cost the uncached rate. A read whose base
     register walks through memory in a loop (written back, or moved by an add/sub of itself) misses on every line once
     the walk covers more than the data cache: two samples of that loop in quick succession (WALK_GAP_NS) more than
-    DCACHE_BYTES apart, moving the same way. Everything else hits; so does a walk's first sample. Writes, the instruction cache, mispredicted branches and peripheral
-    reads cost nothing extra; Thumb code runs at the base rate."""
+    DCACHE_BYTES apart, moving the same way. Everything else hits; so does a walk's first sample. Branches: a loop takes
+    its branch back once a round, a forward conditional branch is taken half the time, straight code takes one branch at
+    the end of its block. Writes, the instruction cache and peripheral reads cost nothing extra here; Thumb code runs at
+    the base rate."""
 
     def __init__(self):
         self.regions = {}               # (pc, word at pc) -> Region; derived from the code, not part of a snapshot
@@ -174,7 +200,7 @@ class Pace:
                 extra += size * READ_STREAM_EXTRA_NS_PER_BYTE
             else:
                 extra += size * READ_HIT_EXTRA_NS_PER_BYTE
-        return ALU_NS_PER_INSN + extra / r.n
+        return CYCLE_NS + extra / r.n
 
     def _streams(self, key, a, now_ns):
         """True when the loop `key` walks on from where it was sampled last, and the walk covers more than the cache."""

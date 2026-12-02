@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""devicetime.py: the base rate matches the emulator's, the four timing_probe loops come out as measured
+"""devicetime.py: the four timing_probe loops come out as measured
 (docs/messungen/2026-10-16-emulator-timing.md, mean of three device runs), by hand and with the live model
 (`Pace`) that machine.py charges its slices by."""
 
@@ -54,21 +54,28 @@ class Decode(unittest.TestCase):
         self.assertEqual(devicetime.advances(0xE2877010), 7)              # add r7, r7, #16
 
 
-class ByHand(unittest.TestCase):
-    def test_base_rate_is_the_emulators(self):
-        self.assertEqual(devicetime.ALU_NS_PER_INSN, machine.NS_PER_INSN)
+class Branches(unittest.TestCase):
+    def test_straight_code_pays_one_branch_per_block(self):
+        """Four instructions ending in bl, sampled at the second: one taken branch spread over the whole block."""
+        code = {0x1000 + 4 * i: w for i, w in enumerate([0xEB000010, 0xE0800001, 0xE0800001, 0xE0800001, 0xEB000000])}
+        words = lambda a, n: [code.get(a + 4 * i, 0xE0800001) for i in range(n)]
+        r = devicetime.region(0x1008, words)
+        self.assertEqual(devicetime.block_start(0x1008, words), 0x1004)
+        self.assertAlmostEqual(r.fixed / r.n, devicetime.TAKEN_BRANCH_EXTRA_NS / 4)
 
+
+class ByHand(unittest.TestCase):
     def test_probe_loops(self):
         est = devicetime.estimate_device_ns
-        loop = lambda insns: insns * machine.NS_PER_INSN
-        self.assertAlmostEqual(est(loop(4)), MEASURED["alu"], delta=1)
-        self.assertAlmostEqual(est(loop(4), mul_insns=1), MEASURED["mul"], delta=1)
-        self.assertAlmostEqual(est(loop(8), read_hit_bytes=16), MEASURED["memh"], delta=1.5)
-        self.assertAlmostEqual(est(loop(7), read_stream_bytes=16), MEASURED["mem"], delta=2)
-        self.assertAlmostEqual(est(loop(7), read_uncached_bytes=16), MEASURED["memu"], delta=2)
+        self.assertAlmostEqual(est(4, 1), MEASURED["alu"], delta=1)
+        self.assertAlmostEqual(est(4, 1, mul_insns=1), MEASURED["mul"], delta=1)
+        self.assertAlmostEqual(est(8, 1, read_hit_bytes=16), MEASURED["memh"], delta=1.5)
+        self.assertAlmostEqual(est(7, 1, read_stream_bytes=16), MEASURED["mem"], delta=2)
+        self.assertAlmostEqual(est(7, 1, read_uncached_bytes=16), MEASURED["memu"], delta=2)
 
-    def test_plain_code_is_unchanged(self):
-        self.assertEqual(devicetime.estimate_device_ns(1234), 1234)
+    def test_one_cycle_an_instruction(self):
+        """300 MHz (PLL0 read on the device): three ALU instructions and a taken branch are six cycles."""
+        self.assertAlmostEqual(devicetime.estimate_device_ns(4, 1), 20.0)
 
 
 @unittest.skipIf(unicorn is None, "Unicorn not installed")
