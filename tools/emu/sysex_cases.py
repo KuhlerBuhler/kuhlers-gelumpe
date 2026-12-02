@@ -687,6 +687,14 @@ def file_cases(payload, flash):
     tail = lk.file_read(len(data) - 100, 4096)
     out.append(entry("file_read_back", size and size["status"] == OK and size["size"] == len(data) and back == data and tail and tail["length"] == 100 and tail["crc_ok"],
                      f"size {size and size['size']}, read back equal {back == data}, a read past the end gives the {tail and tail['length']} bytes there are"))
+    # a send that stops after two blocks (src/usb-update.mjs writeChecked, usbfile.py put): the first block made the file anew, so the
+    # card holds those two only, short of a VSB, which update-guard refuses; the host then writes 0x100 zero bytes, which no update takes
+    for at in (0, spec.MAX_BLOCK):
+        lk.file_write(at, data[at:at + spec.MAX_BLOCK])
+    cut = on_card(dev)
+    lk.file_write(0, bytes(0x100))
+    out.append(entry("file_abort_then_void", cut == data[:2 * spec.MAX_BLOCK] and on_card(dev) == bytes(0x100) and not dev.m.asserts,
+                     f"stopped after two blocks: {len(cut or b'')} bytes on the card (a VSB has {spec.FILE_LIMIT}); made void: {on_card(dev) == bytes(0x100)}"))
     short = bytes(range(256)) * 20
     lk.file_write(0, short)
     out.append(entry("file_offset_zero_makes_it_anew", on_card(dev) == short, f"a first block at offset 0 makes the file anew: {len(on_card(dev) or b'')} bytes on the card, written {len(short)}"))

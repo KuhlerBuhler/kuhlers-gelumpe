@@ -14,15 +14,17 @@ from flash_dump import dec, enc  # noqa: E402
 class Device:
     """FILE READ, FILE READ STREAM, FILE BEGIN and DATA on one file; `lose` is the index of an answer that never arrives."""
 
-    def __init__(self, data=b"", flags=0x1BFF, lose=None, block=4096):
+    def __init__(self, data=b"", flags=0x1BFF, lose=None, block=4096, on_data=None):
         self.file = bytearray(data)
         self.flags, self.block, self.lose = flags, block, lose
         self.sent, self.outbox, self.pending, self.answers = [], [], None, 0
+        self.on_data, self.datas = on_data, 0       # on_data(device, k): called after the k-th DATA was taken; a status it returns is answered instead
 
     def frame(self, func, words):
         return [0xF0, 0x42, 0x30, 0, 1, 0x24, func, *enc(words), 0xF7]
 
     def read(self, offset, n):
+        offset &= 0x1FFFFFFF                        # the selector bits name the file; this stand-in has one
         part = bytes(self.file[offset:offset + n])
         return self.frame(0x6D, struct.pack("<5I", 0, offset, len(part), zlib.crc32(part), len(self.file)) + part)
 
@@ -45,12 +47,15 @@ class Device:
             out.append(self.frame(0x6E, struct.pack("<3I", 0, self.pending[0], self.pending[1])))
         elif func == 0x63 and self.pending:
             offset, n, crc = self.pending
+            offset &= 0x1FFFFFFF
             self.pending = None
             assert zlib.crc32(words[:n]) == crc
             if offset == 0:
                 self.file = bytearray()
             self.file[offset:offset + n] = words[:n]
-            out.append(self.frame(0x6B, struct.pack("<4I", 0, offset, n, zlib.crc32(words[:n]))))
+            self.datas += 1
+            status = self.on_data(self, self.datas) if self.on_data else 0
+            out.append(self.frame(0x6B, struct.pack("<4I", status or 0, offset, n, zlib.crc32(words[:n]))))
         return out
 
     def ask(self, message):
@@ -105,6 +110,59 @@ class UsbFile(unittest.TestCase):
         u.write(link(plain), 0, self.data, block=4096)
         self.assertEqual(bytes(plain.file), self.data)
         self.assertEqual(plain.sent[1:5], [0x66, 0x63, 0x66, 0x63])
+
+
+
+class Put(unittest.TestCase):
+    """put: written, read back whole and compared by SHA-256; SYSTEM.VSB and ORIGINAL.BIN are made VOID when that fails."""
+
+    def setUp(self):
+        self.data = bytes((i * 7 + 3) & 255 for i in range(2048 * 9 + 100))
+        self.old = bytes(5000)
+        self._sleep, u.time.sleep = u.time.sleep, lambda s: None
+        u.print = lambda *a, **k: None
+
+    def tearDown(self):
+        u.time.sleep = self._sleep
+        del u.print
+
+    def test_success_reads_the_whole_file_back(self):
+        device = Device(self.old)
+        u.put(link(device), 0, self.data)
+        self.assertEqual(bytes(device.file), self.data)
+        self.assertGreater(device.sent.count(0x65) + device.sent.count(0x74), 1)
+
+    def test_a_card_error_mid_transfer_leaves_void(self):
+        device = Device(self.old, on_data=lambda d, k: 6 if k == 3 else 0)
+        with self.assertRaises(SystemExit):
+            u.put(link(device), 0, self.data)
+        self.assertEqual(bytes(device.file), u.VOID)
+
+    def test_ctrl_c_mid_transfer_leaves_void(self):
+        def stop(d, k):
+            if k == 4:
+                d.on_data = None
+                raise KeyboardInterrupt
+        device = Device(self.old, on_data=stop)
+        with self.assertRaises(KeyboardInterrupt):
+            u.put(link(device, pipe=False), u.ORIGINAL, self.data)
+        self.assertEqual(bytes(device.file), u.VOID)
+
+    def test_other_bytes_on_the_card_leave_void(self):
+        def flip(d, k):
+            if k == 5:
+                d.file[2048 * 2 + 10] ^= 0xFF          # a block that landed wrong after its own CRC was fine
+        device = Device(self.old, on_data=flip)
+        with self.assertRaises(SystemExit) as caught:
+            u.put(link(device), 0, self.data)
+        self.assertIn("differ", str(caught.exception))
+        self.assertEqual(bytes(device.file), u.VOID)
+
+    def test_the_effect_collection_is_not_made_void(self):
+        device = Device(self.old, on_data=lambda d, k: 6 if k == 2 else 0)
+        with self.assertRaises(SystemExit):
+            u.put(link(device), u.FX, self.data)
+        self.assertNotEqual(bytes(device.file), u.VOID)
 
 
 if __name__ == "__main__":
