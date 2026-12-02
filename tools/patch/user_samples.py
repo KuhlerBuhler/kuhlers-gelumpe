@@ -29,6 +29,8 @@ in the `korg` chunk for name, start, loop, end and one-shot (without it: the who
 written as 16-bit mono at its own rate (the pitch word carries the rate, root key C4), behind the factory waves, 64 bytes
 of zeros behind each, never beyond the window's end (0x1365AE0). One that does not fit or is not readable is left out
 and counted; the others go on. At most USER_MAX samples.
+At the end of a load that left one out, the firmware's error window opens as on the red (sample_errors.py): "Sample <n>" of
+the first one and why, until EXIT; 0xC00595F8 and 0xC005964C give its title and line our text for our code 0x40.
 
 With EXIT held at power-on, without a bank or without the file, nothing loads and the list is Korg's, 409 records.
 
@@ -122,6 +124,17 @@ S_MODE = 0xD0                   # 0: a sample's table records are appended; 1: t
 S_IX = 0xD4                     # u16 each: the SMPR, MSRL, MSPR and instrument record of the sample being loaded
 S_FLAGS = 0xDC                  # byte 0 bit 0 REVERSE (esli[54]), byte 1 PLAY LEVEL +12 dB (esli[66]), byte 2 TUNE (esli[77], i8)
 S_DECLICK = 0xE0                # byte: DECLICK (esli[53] bit 0)
+ERR = 0xC0133600                # the first sample left out and the two lines of the error window, 0x80
+E_SLOT, E_WHY, E_VAL, E_TITLE, E_TEXT = 0x00, 0x04, 0x08, 0x20, 0x40
+ERR_TITLE, ERR_TEXT = ERR + E_TITLE, ERR + E_TEXT
+R_READ, R_WAV, R_TAG, R_CHANNELS, R_BITS, R_RATE, R_BIG, R_FULL = 1, 2, 3, 4, 5, 6, 7, 8
+OPEN_WINDOW = 0xC0074384        # (window, value): opens a firmware window; the red's 0xC0083DB0
+ERROR_WINDOW = 0x1A             # the error window (the red's 0x1B); its class 0xC0059578 takes the code as value
+OUR_CODE = 0x40                 # the code we open it with; the class knows codes up to 30 and would say "Unknown Error."
+OUR_CODE_TEXT = OUR_CODE - 1     # what r7 holds at the line: the class steps it down by one first
+ALLOC = 0xC0026240
+WINDOW_TITLE = 0xC00595F8       # bl ALLOC for the title object, r7 = the code, r9 = the title
+WINDOW_TEXT = 0xC005964C        # bl ALLOC for the line, r7 = the code - 1, r8 = the line
 ST_NOBANK, ST_EXIT, ST_NOFILE, ST_NOTALL, ST_OK = 1, 2, 3, 4, 5
 
 # ---- IMPORT SAMPLE and SAMPLE EDIT at run time (the BLECH menu calls them through the vector at CODE2)
@@ -276,10 +289,156 @@ ld_close:
     ldr r0, [r11, #{S_LOADED}]
     add r0, r0, #{OSC_LAST:#x}
     str r0, [r11, #{S_LAST}]
+    ldr r0, [r11, #{S_REJECTED}]
+    cmp r0, #0
+    blne err_window
 ld_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
     mov r0, r6
     bx lr
+
+; ===================================================== the error window: the first sample left out, as on the red (sample_errors.py)
+; Builds "Sample <n>" and the reason, then opens the firmware's error window with our code; the window stays until EXIT.
+err_window:
+    push {{r4, lr}}
+    ldr r4, =ERR
+    ldr r0, =t_title
+    add r1, r4, #{E_TITLE}
+    ldr r2, [r4, #{E_SLOT}]
+    add r2, r2, #1
+    bl fill
+    ldr r2, [r4, #{E_WHY}]
+    ldr r0, =t_other
+    cmp r2, #{R_WAV}
+    ldreq r0, =t_bad
+    cmp r2, #{R_TAG}
+    ldreq r0, =t_tag
+    cmp r2, #{R_CHANNELS}
+    ldreq r0, =t_channels
+    cmp r2, #{R_BITS}
+    ldreq r0, =t_bits
+    cmp r2, #{R_RATE}
+    ldreq r0, =t_rate
+    cmp r2, #{R_BIG}
+    ldreq r0, =t_big
+    cmp r2, #{R_FULL}
+    ldreq r0, =t_full
+    add r1, r4, #{E_TEXT}
+    ldr r2, [r4, #{E_VAL}]
+    bl fill
+    mov r0, #{ERROR_WINDOW:#x}
+    mov r1, #{OUR_CODE:#x}
+    bl {OPEN_WINDOW:#x}
+    pop {{r4, pc}}
+
+; r0 = a template, r1 = where to write it, r2 = a number: the template is copied, a # becomes the number
+fill:
+    push {{r4, lr}}
+    mov r4, r2
+fill_next:
+    ldrb r3, [r0], #1
+    cmp r3, #0x23
+    beq fill_number
+    strb r3, [r1], #1
+    cmp r3, #0
+    bne fill_next
+    pop {{r4, pc}}
+fill_number:
+    push {{r0}}
+    mov r0, r4
+    bl put_decimal
+    pop {{r0}}
+    b fill_next
+
+; r0 = a number (cut at 999999), r1 = where to write it; r1 moves behind the digits
+put_decimal:
+    ldr r2, =1000000
+    cmp r0, r2
+    subhs r0, r2, #1
+    mov r3, #0
+    mov r2, #0
+    ldr ip, =100000
+pd100000:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd100000
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =10000
+pd10000:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd10000
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =1000
+pd1000:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd1000
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =100
+pd100:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd100
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =10
+pd10:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd10
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    add r0, r0, #0x30
+    strb r0, [r1], #1
+    bx lr
+
+window_title:                   ; the call that makes the window's title object (r0 = its size), r7 = the code, r9 the title
+    cmp r7, #{OUR_CODE:#x}
+    ldreq r9, =ERR_TITLE
+    b {ALLOC:#x}
+window_text:                    ; the same for its line, r7 = the code - 1, r8 the line
+    cmp r7, #{OUR_CODE_TEXT:#x}
+    ldreq r8, =ERR_TEXT
+    b {ALLOC:#x}
+
+t_title:
+    .asciz "Sample #"
+t_tag:
+    .asciz "not PCM, tag #"
+t_channels:
+    .asciz "# channels, max 2"
+t_bits:
+    .asciz "# bit, use 16"
+t_rate:
+    .asciz "# Hz not usable"
+t_big:
+    .asciz "too big for memory"
+t_full:
+    .asciz "too many samples"
+t_bad:
+    .asciz "bad WAV file"
+t_other:
+    .asciz "cannot be loaded"
+.align 2
+.pool
 
 ; PATH = the update's folder (the firmware's own function) + "Sample/e2sSample.all"
 make_path:
@@ -366,7 +525,7 @@ load_one:
     mov r2, #44
     bl read_at
     cmp r0, #0
-    bne lo_reject
+    bne lo_rej_read
     add r5, r11, #{S_HEAD}
     ldr r0, [r5]
     ldr r1, =0x46464952         ; "RIFF"
@@ -382,31 +541,31 @@ load_one:
     ldreq r0, [r5, #36]
     ldreq r1, =0x61746164       ; "data"
     cmpeq r0, r1
-    bne lo_reject
+    bne lo_rej_wav
     ldr r0, [r5, #20]           ; format 1 (PCM), 1 or 2 channels
     mov r7, r0, lsr #16
     mov r0, r0, lsl #16
     cmp r0, #0x10000
-    bne lo_reject
+    bne lo_rej_tag
     cmp r7, #1
     cmpne r7, #2
-    bne lo_reject
+    bne lo_rej_channels
     ldr r0, [r5, #32]           ; block align, bits
     mov r0, r0, lsr #16
     cmp r0, #16
-    bne lo_reject
+    bne lo_rej_bits
     ldr r8, [r5, #24]           ; rate
     cmp r8, #1000
-    blo lo_reject
+    blo lo_rej_rate
     ldr r0, =192000
     cmp r8, r0
-    bhi lo_reject
+    bhi lo_rej_rate
     ldr r9, [r5, #40]           ; data bytes
     sub r0, r7, #1
     mov r6, r9, lsr r0          ; bytes as 16-bit mono: data / channels, whole values
     bic r6, r6, #1
     cmp r6, #4
-    blo lo_reject
+    blo lo_rej_wav
     str r6, [r11, #{S_BYTES}]
     ; the esli record behind the data: name, start, loop, end, one-shot
     sub r0, r6, #2
@@ -500,24 +659,24 @@ lo_stream:
     add r1, r0, r1
     ldr r2, ={PCM_END:#x}
     cmp r1, r2
-    bhi lo_reject
+    bhi lo_rej_big
     ; the tables have room
     ldr r0, =COUNT_INST
     ldr r0, [r0]
     cmp r0, #{LIMIT_INST:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ldr r0, =COUNT_MSPR
     ldr r0, [r0]
     cmp r0, #{LIMIT_INST:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ldr r0, =COUNT_MSRL
     ldr r0, [r0]
     cmp r0, #{LIMIT_MSRL:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ldr r0, =COUNT_SMPR
     ldr r0, [r0]
     cmp r0, #{LIMIT_MSRL:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ; the values, a block at a time; r9 = data bytes left (whole frames), r5 = where in the DSP
     mov r0, r7, lsl #1
     sub r0, r0, #1
@@ -528,7 +687,7 @@ lo_stream:
     mov r2, #0
     bl read_at                  ; only the seek: 0 bytes
     cmp r0, #0
-    bne lo_reject
+    bne lo_rej_read
 lo_block:
     mov r8, #{BLOCK:#x}
     cmp r9, r8
@@ -540,10 +699,10 @@ lo_block:
     add r3, r11, #{S_BR}
     bl {F_READ:#x}
     cmp r0, #0
-    bne lo_reject
+    bne lo_rej_read
     ldr r0, [r11, #{S_BR}]
     cmp r0, r8
-    bne lo_reject
+    bne lo_rej_read
     sub r9, r9, r8
     cmp r7, #2
     bne lo_mono
@@ -600,6 +759,47 @@ lo_write:
     add r0, r0, #1
     str r0, [r11, #{S_LOADED}]
     pop {{r10, pc}}
+lo_rej_read:                    ; a read of the card failed
+    mov r0, #{R_READ}
+    mov r1, #0
+    b lo_rej_why
+lo_rej_wav:                     ; not a RIFF/WAVE with fmt and data, or no values
+    mov r0, #{R_WAV}
+    mov r1, #0
+    b lo_rej_why
+lo_rej_tag:                     ; r0 = the format tag << 16
+    mov r1, r0, lsr #16
+    mov r0, #{R_TAG}
+    b lo_rej_why
+lo_rej_channels:
+    mov r0, #{R_CHANNELS}
+    mov r1, r7
+    b lo_rej_why
+lo_rej_bits:                    ; r0 = bits per sample
+    mov r1, r0
+    mov r0, #{R_BITS}
+    b lo_rej_why
+lo_rej_rate:
+    mov r0, #{R_RATE}
+    mov r1, r8
+    b lo_rej_why
+lo_rej_big:
+    mov r0, #{R_BIG}
+    mov r1, #0
+    b lo_rej_why
+lo_rej_full:                    ; the firmware's sample tables are full
+    mov r0, #{R_FULL}
+    mov r1, #0
+; r0 = the reason, r1 = its value: the first sample left out is remembered with its slot (pushed r10) for the error window
+lo_rej_why:
+    ldr r2, [r11, #{S_REJECTED}]
+    cmp r2, #0
+    bne lo_reject
+    ldr r3, =ERR
+    ldr r2, [sp]
+    str r2, [r3, #{E_SLOT}]
+    str r0, [r3, #{E_WHY}]
+    str r1, [r3, #{E_VAL}]
 lo_reject:
     ldr r0, [r11, #{S_REJECTED}]
     add r0, r0, #1
@@ -2052,7 +2252,7 @@ head_magic:
 .byte 0x1A, 0
 """
 
-EQUS = ["STATE", "PATH", "FIL", "HDR", "BUF", "PANEL", "OSC_TABLE", "MSVS", "MSPR", "MSRL", "SMPR",
+EQUS = ["STATE", "ERR", "ERR_TITLE", "ERR_TEXT", "PATH", "FIL", "HDR", "BUF", "PANEL", "OSC_TABLE", "MSVS", "MSPR", "MSRL", "SMPR",
         "COUNT_INST", "COUNT_MSPR", "COUNT_MSRL", "COUNT_SMPR", "UT", "RT", "SRC_FIL", "ESLI_BUF", "DC_BUF"]
 
 
@@ -2157,6 +2357,10 @@ def build_patch(vsb):
     changes.append(raw(STEP, branch(STEP, symbols["step_wrap"], True) + branch(STEP + 4, STEP_DONE),
                        "the knob's step wraps at the list's end"))
     changes.append(raw(HOOK, branch(HOOK, symbols["load"], True), "the end of the PCM load calls the load of the sample file"))
+    for site, stub, note in ((WINDOW_TITLE, "window_title", "the title object of the error window: our code gets \"Sample <n>\""),
+                             (WINDOW_TEXT, "window_text", "the line of the error window: our code gets the reason")):
+        need(site, struct.unpack("<I", branch(site, ALLOC, True))[0], "the call that makes a text object of the error window")
+        changes.append(raw(site, branch(site, symbols[stub], True), note))
 
     return {
         "format": "gelumpe-patch", "version": 1, "id": "user-samples", "builds": ["synth"],
@@ -2169,6 +2373,8 @@ def build_patch(vsb):
              "note": "the list ends at the last sample"},
             {"site": hex_addr(PREV_GROUP), "kind": "instruction", "chain": "osc-prev-group", "position": "replace", "swallow": True,
              "note": "the list ends at the last sample"},
+            *({"site": hex_addr(site), "kind": "instruction", "chain": "user-sample-errors", "position": "before", "swallow": False,
+               "note": "the error window of a skipped sample gets our two lines"} for site in (WINDOW_TITLE, WINDOW_TEXT)),
             {"site": hex_addr(STEP), "kind": "instruction", "chain": "osc-step", "position": "replace", "swallow": True,
              "note": "the knob wraps at the last sample"},
         ],
@@ -2190,6 +2396,7 @@ def build_patch(vsb):
              "source": "tools/patch/user_samples.py:AB_ARRAY"},
             {"at": hex_addr(STATE), "length": 0x100, "what": "run time state: samples loaded and left out, the next DSP address, the list's end, the result, the WAV head and esli record of the sample being loaded",
              "source": "tools/patch/user_samples.py:STATE"},
+            {"at": hex_addr(ERR), "length": 0x80, "what": "the first sample left out at start, its reason, and the two lines of the error window", "source": "tools/patch/user_samples.py:ERR"},
             {"at": hex_addr(PATH), "length": 0x100, "what": "the path of the sample file", "source": "tools/patch/user_samples.py:PATH"},
             {"at": hex_addr(FIL), "length": 0x400, "what": "the FatFs file object", "source": "tools/patch/user_samples.py:FIL"},
             {"at": hex_addr(HDR), "length": 0x1000, "what": "the head of the sample file, an offset per slot", "source": "tools/patch/user_samples.py:HDR"},

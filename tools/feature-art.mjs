@@ -154,7 +154,7 @@ const ART = {
     p.text("KEYBOARD", 4, 8);
     p.text("C MAJ", 124, 8, { align: "right" });
     const on = new Set([0, 2, 4, 5, 7, 9, 11, 12, 13]);
-    pads(p, i => (on.has(i) ? PINK : null));
+    pads(p, i => (on.has(i) ? RED : null));
     for (let i = 0; i < 16; i++) if (!on.has(i)) p.frame(6 + (i % 8) * 15, i < 8 ? 26 : 42, 12, 12);
   },
   presets: p => {
@@ -169,7 +169,7 @@ const ART = {
   "key-pads": p => {
     p.text("KEY", 4, 4, { s: 2 });
     p.text("D", 124, 4, { s: 2, align: "right" });
-    pads(p, i => (i === 2 ? PINK : null));
+    pads(p, i => (i === 2 ? RED : null));
     for (let i = 0; i < 12; i++) if (i !== 2) p.frame(6 + (i % 8) * 15, i < 8 ? 26 : 42, 12, 12);
   },
   "filter-toggle": p => {

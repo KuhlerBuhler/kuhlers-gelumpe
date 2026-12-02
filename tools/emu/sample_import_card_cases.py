@@ -1,5 +1,5 @@
-"""Native WAV menu and power-cut checkpoints with a generated FAT32 card. The import goes to the card library at once only
-with a full DSP (with room it is a preview first, sample_import_menu_cases.py), so every import here models a full DSP."""
+"""Native WAV menu and power-cut checkpoints with a generated FAT32 card. The import goes to the card library only; the
+swap loads it on selection (sample_import_menu_cases.py). Every import here also models a full DSP."""
 import argparse
 import json
 import struct

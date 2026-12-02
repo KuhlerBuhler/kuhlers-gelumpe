@@ -37,7 +37,7 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
 8. **Menü bei PLAY.** Pattern 1 spielen, ein Menü öffnen (z. B. GLOBAL) und darin bleiben, Pattern 2 bestätigen.
    **Erwartet:** der Wechsel kommt im Menü genauso schnell wie in Schritt 4.
    Dann SAMPLE EDIT öffnen: dort lädt der Swap nicht, ein Wechsel wartet, bis SAMPLE EDIT wieder zu ist.
-9. **Import.** Bei STOP ein kurzes WAV mit IMPORT SAMPLE auf einen freien Platz ab 501 holen, WRITE, bestätigen, EXIT.
+9. **Import.** Bei STOP ein kurzes WAV mit IMPORT SAMPLE holen: MENU, einen freien Platz ab 501 wählen, MENU.
    Neu starten. **Erwartet:** das Sample ist nach dem Neustart da und klingt.
 10. **Löschen.** Ein eigenes Sample in SAMPLE EDIT löschen, das kein Pattern benutzt. Neu starten. **Erwartet:** es ist
     weg, alle anderen Samples klingen wie vorher. Dann ein Sample löschen, das Pattern 2 benutzt, Pattern 2 wählen.

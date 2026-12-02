@@ -34,6 +34,8 @@ gesperrt, bis ein Rückweg belegt ist.
 | **Noten aus einer MIDI-Datei auf einen Part schreiben.** | Wunsch ([Idee 111](ideen/111-midi-datei-auf-part.md)) |
 | **OSCs der EMX auf die E2 laden.** | Wunsch aus der Community, nicht untersucht |
 | **Schneller laden, weniger Strom:** Kartentakt, Zeichnen beim Laden, Energiesparen. | recherchiert, am Gerät nichts gemessen ([Idee 56](ideen/56-laden-und-strom.md)) |
+| **Freien Firmware-Sample-Slot belegen:** neben Ei (499) und malbarem Oszillator (498) bleibt ein Slot frei für einen eingebauten Sound. | Idee ([Idee 115](ideen/115-freier-firmware-sample-slot.md)) |
+| **WAV-Dateien der Karte in der App:** Liste aller WAVs auf der Karte, Play in der App, Import direkt in `e2sSample.all`. | Idee ([Idee 116](ideen/116-wav-browser-karte.md)) |
 
 ## Klang und DSP
 
@@ -88,6 +90,12 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **News nach dem Update aus den Release Notes erzeugen:** `data/news.mjs` wird von Hand gepflegt, der letzte Eintrag ist 1.3.7. | Idee ([Release](development.md)) |
 | **Ein gemeinsames Format für alle Anpassungen,** in einer Datei wie bei der ESX. | später neu zu planen |
 | **Video-Tutorial zur Installation:** ein Hinweis für den Wizard und die Startseite. | Wunsch aus der Community |
+| **Kamera-Hilfe in der Handy-App:** Kamera aufs Gerät halten, die App beschriftet Tasten und Regler und erklärt das offene BLECH-Menü. | Idee ([Idee 113](ideen/113-handy-kamera-hilfe.md)) |
+| **Zubehör-Tab in der App:** Kabel und Adapter, die man für die Electribe braucht (OTG-Kabel USB-C auf Micro-USB, Datenkabel, Audio, Sync, MIDI, Netzteil, SD-Karten), jeweils mit Erklärung wofür; optional Amazon-Affiliate-Links. | Idee ([Idee 114](ideen/114-zubehoer-tab.md)) |
+| **Beta-Releases in der App:** Vorabstände der Firmware zum Testen, mit passender Testliste. | Idee ([Idee 117](ideen/117-beta-releases-in-der-app.md)) |
+| **Gerätetest-Assistent:** die App führt Punkt für Punkt durch einen Gerätetest und macht einen Bericht. | Idee ([Idee 118](ideen/118-geraetetest-assistent.md)) |
+| **Diagnose über Blechy:** Blechy sammelt Firmware, Gerät, Karte und Fehler und schickt einen Fehlerbericht. | Idee ([Idee 119](ideen/119-blechy-diagnose.md)) |
+| **Community-Seite für Aufnahmen:** Aufnahmen und Videos hochladen, anhören, Like/Dislike und Aufrufzahl bei allem Öffentlichen. | Idee ([Idee 120](ideen/120-community-aufnahmen.md)) |
 
 ## Bewusst verworfen
 

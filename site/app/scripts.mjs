@@ -248,7 +248,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", t("plugins.display", { name: s.name }));
       const picture = s.meta?.image ? fromBase64(s.meta.image) : null;
-      draws.push(() => { if (picture) drawDisplay(canvas, picture); else renderThumb(canvas, { id: s.name, source: s.source }); });
+      draws.push(() => { if (picture) drawDisplay(canvas, picture, null, { ground: true }); else renderThumb(canvas, { id: s.name, source: s.source }); });
       const open = el("button", { type: "button", className: "cee-catalog-open cee-own-name", textContent: s.name, onclick: () => { select("own", s.name); page("editor"); } });
       return el("li", { className: "cee-catalog-card cee-own-card", id: `cee-own-${s.name}` }, [
         canvas,
@@ -903,7 +903,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     drawDisplay(canvas, new Uint8Array(1024));
     if (!result.ok) return;
     const { device, drawn, picture } = thumbnail(result.blob, THUMB_FRAMES, noStore);
-    if (drawn) { drawDisplay(canvas, picture); return; }
+    if (drawn) { drawDisplay(canvas, picture, null, { ground: true }); return; }
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--cee-lcd-on");
     for (const pad of PADS) {

@@ -93,12 +93,11 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
   assert.equal(await page.locator(".cee-main #cee-emu-offer").isVisible(), true, "a switched-off device offers the firmware on its display");
   assert.match(await page.locator("#cee-emu-offer").textContent(), /SYSTEM\.VSB/);
   assert.equal(await page.locator("#cee-emu-status").textContent().then(t => /npm run emu/.test(t)), false, "nobody is asked to run a command");
-  await page.click("#cee-emu-start");
-  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "Der Emulator läuft nicht" }).waitFor();
-  for (const tab of ["patcher", "start"]) {
-    await page.click(`#cee-tab-${tab}`);
-    assert.equal(await page.locator(".cee-nav-sub:visible").count(), 0, `${tab} shows no options`);
-  }
+  assert.equal(await page.locator("#cee-emu-start").count(), 0, "no start button: the power key looks for the emulator");
+  await page.click("#cee-tab-patcher");
+  assert.equal(await page.locator(".cee-nav-sub:visible").count(), 0, "patcher shows no options");
+  await page.click("#cee-tab-start");
+  assert.deepEqual(await page.locator("#cee-start-pages button").allTextContents(), ["Über das Projekt", "Unterstützen"], "Start shows about and support as sub-items");
   await page.click("#cee-tab-scripts");
   assert.deepEqual(await page.locator("#cee-sub-scripts button").allTextContents(), ["Katalog", "Meine Plugins", "Editor", "Dokumentation"], "Plugins shows its pages as sub-items");
   assert.equal(await page.getAttribute("#cee-sub-scripts", "aria-label"), "Optionen Plugins");
@@ -109,7 +108,7 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
 test("the sidebar stays put while the page scrolls", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 500 });
-  await page.goto(`${h.url}#emu`);
+  await page.goto(`${h.url}#plugins`);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   assert.ok(await page.evaluate(() => window.scrollY) > 0, "the page scrolls");
   assert.equal(Math.abs(Math.round((await page.locator("#cee-sidebar").boundingBox()).y)), 0);
@@ -254,7 +253,7 @@ test("the welcome has its sections in heading order and the donate link opens ou
   assert.deepEqual(await card.evaluate(c => [...c.children].map(n => n.className || n.tagName)), ["cee-lcd cee-catalog-thumb", "H3", "P", "cee-feature-how", "cee-feature-where"], "picture, name, text, what to press, then the devices at the foot");
   assert.deepEqual(await card.locator(".cee-feature-where li").allTextContents(), ["Rot", "Blau"]);
   await page.goto(h.url);
-  for (const id of ["#cee-donate", "#cee-donate-start"]) assert.equal(await page.getAttribute(id, "href"), "#support", "donating leads to the Unterstützen page first");
+  assert.equal(await page.getAttribute("#cee-donate-start", "href"), "#support", "donating leads to the Unterstützen page first");
   assert.equal(await page.getAttribute("#cee-support-paypal", "target"), "_blank");
   const app = await h.page();
   await app.addInitScript(() => { window.__GELUMPE_APP = { version: "0.0.0" }; });
@@ -272,9 +271,9 @@ test("the personal intro lives on the hidden about page, reached from the start 
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "about");
   assert.equal(await page.locator("#cee-nav-title").textContent(), "Über das Projekt");
   assert.equal(await page.locator("#cee-about-page h1").textContent(), "Wat wird'n ditte hier? Korg verkuhlen or wa?");
-  assert.equal(await page.locator("#cee-about-link").getAttribute("aria-current"), "", "the sidebar link marks the open page");
+  assert.equal(await page.locator("#cee-start-page-about").getAttribute("aria-current"), "", "the sub-item under Start marks the open page");
   await page.click("#cee-tab-start");
-  await page.click("#cee-about-link");
+  await page.click("#cee-start-page-about");
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "about");
   await page.goto(`${h.url}#about`);
   await page.reload();
