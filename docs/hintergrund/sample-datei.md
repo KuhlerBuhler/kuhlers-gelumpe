@@ -143,8 +143,8 @@ Messung im Emulator (`tools/emu/sample_category_cases.py` `case_declick`, rot un
   holt den alten Wert zurück. Dazu setzt die Seite bei jeder Änderung Korgs Byte `0xC0345A20` ("geändert"). Korgs EXIT auf den
   eigenen SAMPLE-EDIT-Seiten ruft `0xC0039420`, das bei gesetztem Byte aus der Sicherung zurückholt (`0xC004EFF4`); EXIT auf den
   BLECH-Seiten (CATEGORY, ONE SHOT, DECLICK, TURN MONO) ruft es jetzt genauso, vorher sprang es nur auf Bildschirm 37 und ließ
-  ungeschriebene Änderungen stehen. CATEGORY bleibt dabei wie bisher auch ohne WRITE stehen (sie wird mit den Einstellungen
-  gespeichert). `0xC0039420` gibt außerdem Part 1 seinen eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt.
+  ungeschriebene Änderungen stehen. CATEGORY bleibt dabei auch ohne WRITE im RAM stehen; WRITE auf CATEGORY gibt wie die anderen
+  Seiten `0x25` aus und schreibt das Sample samt Kategorie auf die Karte. `0xC0039420` gibt außerdem Part 1 seinen eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt.
   Auf die Karte kommt es mit EXPORT ALL SAMPLE.
 - Ruhige Stelle: im Fenster von 128 Frames vor und hinter dem Punkt der nächste Frame, an dem alle Kanäle die Null kreuzen (Wert
   0 oder Vorzeichenwechsel zum Frame davor). Haben links und rechts dort keinen gemeinsamen Nulldurchgang, der Frame mit dem

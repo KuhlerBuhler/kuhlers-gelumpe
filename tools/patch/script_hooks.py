@@ -78,8 +78,9 @@ BATT = CARD_CLOCK_END            # BATTERY % (script_battery.s:BP_*): the smooth
 BATT_END = BATT + 28             # whether a reading is held, the card symbol's columns and card flag last drawn; FF at power-on is no reading yet
 LANG_TEXTS = BATT_END           # the text table the BLECH menu reads its texts from (tools/patch/lang_texts.py:lang_arm): English, or
 LANG_TEXTS_END = LANG_TEXTS + 4  # lang-de's German table; set by menu_arm_load before any text is drawn
-DECLICK = LANG_TEXTS_END         # DECLICK (script_sample_edit.s:DC_ENTRIES): the next play table row to look at, 64 entries of the moved
-DECLICK_END = DECLICK + 16 + 64 * 32 + 1040   # points, the window as read; FF at power-on is no entry. The Sampler's builds only
+DECLICK = LANG_TEXTS_END         # DECLICK (script_sample_edit.s:DC_ENTRIES): the next play table row to look at, at +4 when "saved" of
+DECLICK_END = DECLICK + 16 + 64 * 32 + 1040   # SAMPLE EDIT's pages started (SE_SAVED), 64 entries of the moved points, the
+                                 # window as read; FF at power-on is no entry. The Sampler's builds only
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
 LANG = 0xC016C000                # the top 16 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
@@ -156,7 +157,10 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          # card init (script_menu.s): the call in Korg's ACMD41 loop that checks the card is still in, bl 0xC001CAE8
          (0xC001AEB4,0xEB00070B,'acmd41_round_hook'),
          # DECLICK (script_sample_edit.s): the voice start's sub r0, r0, #1 behind its read of the play table row; the synth has none
-         (0xC0099BC8,0xE2400001,'dc_note_hook'))
+         (0xC0099BC8,0xE2400001,'dc_note_hook'),
+         # SAMPLE EDIT (script_sample_edit.s): the firmware's test whether a slot holds a sample, mov r1, r1, lsl #16; the egg's
+         # sample on 500 counts as empty there; the synth has none
+         (0xC007DEAC,0xE1A01801,'se_has_sample'))
 FILTER_TOGGLE_HACKTRIBE = 0xC01501F0
 # The parameter window per build: the three calls above and the functions they call, and the observers of the window that a
 # message {code, value} opens with (docs/messungen/2026-11-07-key-pads-eingebaut.md). Red has the Sampler's addresses.
@@ -180,6 +184,9 @@ WORDS = ((0xC006E664,0xE350002C,0xE350002D),
          (0xC006AD64,0xE3A01007,0xE3A01008))
 # Vtable slots of the menu class that point into our code (offset in the table, symbol).
 VTABLE_OVER = ((8,'menu_slot_exit'),(12,'menu_slot_keys'),(16,'menu_slot_prev'),(20,'menu_slot_next'),(24,'menu_slot_enter'),(40,'menu_slot_value'))
+# The Sampler's builds also take slot 1, the deleting destructor: leaving SAMPLE EDIT's pages of level 9 sets the pads back
+# (script_sample_edit.s:menu_slot_delete); the synth keeps the firmware's.
+VTABLE_OVER_SAMPLER = VTABLE_OVER + ((4,'menu_slot_delete'),)
 
 # korg.seq.setPatternValue (script_seq.s:pattern_setters): per build and PATTERN_FIELDS name (data/script/contract.mjs) the firmware
 # function that sets the value as the device's own edit does, and the offset from the pattern object it gets in r0; r1 gets the
@@ -321,6 +328,10 @@ class RuntimeProfile:
     ring_total: int
     actions: dict
 
+    @property
+    def vtable_over(self):
+        return VTABLE_OVER if self.build == 'synth' else VTABLE_OVER_SAMPLER
+
     def hooks(self, hooks):
         addresses = {name: address for address, _, name in self.sites}
         places = {address: addresses[name] for address, _, name in SITES if name in addresses}
@@ -359,7 +370,7 @@ def runtime_profile(build):
                                               DEV_FLAG=0xC01910FC, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook'):
+        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003
@@ -503,6 +514,7 @@ class BuiltHooks:
             ('card_widget','card_frame','Der Bildschirmwechsel setzt mit scharfem Menü schon beim ersten Wechsel zum Hauptbildschirm den Platz des Kartensymbols (BATTERY %): er sucht Korgs Widget, setzt x und dessen Neuzeichnen-Byte und leert die alten Spalten; ohne scharfes Menü kehrt er sofort zurück.'),
             ('battery_model','battery_put','Der Platz des Kartensymbols fragt beim ersten Wechsel zum Hauptbildschirm, ob die Akku-Zahl gezeigt wird: liest nur Menü-Schalter, Stromquelle, BATTERY TYPE und Korgs Schwellentabelle, prüft jeden Zeiger und schreibt nichts.'),
             ('batt_put_pool','card_widget','Literale der Akku-Abfrage, die der Bildschirmwechsel beim Start liest.'),
+            ('se_has_sample','se_has_end','Der Test "liegt ein Sample im Platz" (0xC007DEAC) läuft schon beim Laden der Samples: für 499 prüft er, ob dort das Sample des Eies liegt, sonst führt er den verdrängten Befehl aus.'),
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
         ]:
@@ -570,7 +582,7 @@ class BuiltHooks:
             area(CARD_CLOCK,CARD_CLOCK_END-CARD_CLOCK,'the card time left out of the frame budget in this frame (CARD_READS in data/script/contract.mjs)','tools/patch/script_media.s:card_timed'),
             area(BATT,BATT_END-BATT,'BATTERY %: the smoothed battery reading, the tick of its last step, the percent shown and the percent drawn, whether a reading is held, the card symbol\'s columns and card flag as last drawn on the main screen','tools/patch/script_battery.s:BP_AVG'),
             area(LANG_TEXTS,LANG_TEXTS_END-LANG_TEXTS,'the text table of the BLECH menu: the English one of the runtime or the German one of lang-de','tools/patch/lang_texts.py:lang_arm'),
-            *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
+            *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, the milliseconds "saved" of SAMPLE EDIT\'s pages started at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
               if self.profile.build != 'synth' else []),
             area(reserve:=(LANG_TEXTS_END if self.profile.build == 'synth' else DECLICK_END),MORE_END-reserve,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:LANG_TEXTS_END'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
@@ -590,7 +602,7 @@ class BuiltHooks:
         table_at,table_len,table_hash=self.profile.table
         vt_at,vt_len,vt_hash=self.profile.vtable
         ff=lambda n: hashlib.sha256(b'\xff'*n).hexdigest()
-        over=[dict(at=at,bytes=struct.pack('<I',self.symbols[name]).hex()) for at,name in VTABLE_OVER]
+        over=[dict(at=at,bytes=struct.pack('<I',self.symbols[name]).hex()) for at,name in self.profile.vtable_over]
         return [dict(file=MENU_TABLE-RAM_BASE+0x100,copy=dict(file=table_at-RAM_BASE+0x100,length=table_len,expect=table_hash),expect=ff(table_len)),
             dict(file=MENU_TABLE+table_len-RAM_BASE+0x100,bytes=struct.pack('<I',self.symbols['menu_factory']).hex(),expect=ff(4)),
             dict(file=MENU_VTABLE-RAM_BASE+0x100,copy=dict(file=vt_at-RAM_BASE+0x100,length=vt_len,expect=vt_hash),over=over,expect=ff(vt_len))]
@@ -621,7 +633,7 @@ class BuiltHooks:
         output[offset:offset+table_len]=image[table_at-RAM_BASE+0x100:table_at-RAM_BASE+0x100+table_len]
         output[offset+table_len:offset+table_len+4]=struct.pack('<I',self.symbols['menu_factory'])
         vtable=bytearray(image[vt_at-RAM_BASE+0x100:vt_at-RAM_BASE+0x100+vt_len])
-        for at,name in VTABLE_OVER:
+        for at,name in self.profile.vtable_over:
             vtable[at:at+4]=struct.pack('<I',self.symbols[name])
         offset=MENU_VTABLE-RAM_BASE+0x100
         output[offset:offset+vt_len]=vtable

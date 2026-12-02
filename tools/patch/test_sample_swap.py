@@ -15,6 +15,7 @@ SCREENS = 0xC0340000
 F = p.FIRMWARE
 PART_BASE, VOICE_BASE, VOICE_FLAGS = 0xC069EA44, 0xC06916A0, 0xC1004000
 MANAGER, TRANSPORT_OBJECT = 0xC1008000, 0xC1009000
+SELECTOR, LOWER_LINE = 0xC100A000, 0xC100B000
 CODE_SECTIONS, CODE_SYMBOLS = p.build_code(SCREENS)
 
 
@@ -39,7 +40,8 @@ class Swap:
                  F["DELETE"]: "bx lr",
                  0xC009AF20: f"ldr r1, ={PART_BASE}\nmov r2, #0x148\nmla r0, r2, r0, r1\nbx lr\n.pool",
                  0xC009115C: f"ldr r1, ={VOICE_FLAGS}\nldrb r0, [r1, r0]\nbx lr\n.pool",
-                 F["TRANSPORT"]: f"ldr r0, ={TRANSPORT_OBJECT}\nbx lr\n.pool"}
+                 F["TRANSPORT"]: f"ldr r0, ={TRANSPORT_OBJECT}\nbx lr\n.pool",
+                 F["PSEL"]: f"ldr r0, ={SELECTOR}\nbx lr\n.pool"}
         for at, text in stubs.items():
             self.uc.mem_write(at, arm.assemble(text, origin=at).bytes)
         self.calls = []
@@ -53,6 +55,10 @@ class Swap:
         self.uc.mem_write(p.STATE + p.FAILED, bytes(128))
         self.uc.mem_write(SCREENS, word(MANAGER))
         self.uc.mem_write(MANAGER + 0x2C, word(1))
+        self.call("aux_init")
+
+    def valid_header(self):
+        self.uc.mem_write(p.HDR, word(p.HDR_MAGIC))
 
     def note(self, uc, at, size, _):
         self.calls.append((at, uc.reg_read(R.UC_ARM_REG_R0), uc.reg_read(R.UC_ARM_REG_R1)))
@@ -313,6 +319,28 @@ class StepContext(unittest.TestCase):
         self.assertEqual(s.entered, ["player", "chunk"])
         self.assertEqual(s.state("GEN"), 8)
         self.assertEqual(s.state("J_STATE"), 0)
+
+    def test_menus_keep_loading_but_sample_screens_and_a_borrowed_buffer_pause(self):
+        cases = ((14, (), True), (15, (), True), (45, (1,), True), (45, (37,), False), (45, (39,), False),
+                 (37, (), False), (38, (), False), (39, (), False))
+        for screen, before, loads in cases:
+            with self.subTest(screen=screen, before=before):
+                s = self.setup_step(screen=screen)
+                for earlier in before + (screen,):
+                    s.uc.mem_write(MANAGER + 0x2C, word(earlier))
+                    s.call("aux_track")
+                s.call("ss_step")
+                self.assertEqual(s.entered, ["player", "chunk"] if loads else [])
+        s = self.setup_step(screen=14)
+        s.call("aux_track")
+        s.call("ss_giver", 0xC1007000)
+        s.entered.clear()
+        s.call("ss_step")
+        self.assertEqual(s.entered, [], "the screen that took the work buffer keeps it")
+        s.uc.mem_write(MANAGER + 0x2C, word(1))
+        s.call("aux_track")
+        s.call("ss_step")
+        self.assertEqual(s.entered[:1], ["player"], "back on the main screen the swap works again")
 
     def test_main_screen_allows_demand_loading_in_the_six_sequencer_states(self):
         for transport in range(6):
@@ -958,7 +986,7 @@ class PartPublication(unittest.TestCase):
         s.set_state("MODE", 0)
         self.assertEqual(s.call("part_ready", PART_BASE), 1)
 
-    def test_card_fault_keeps_safe_native_bindings_but_a_dsp_fault_blocks_them(self):
+    def test_card_fault_binds_like_the_firmware_but_a_dsp_fault_blocks(self):
         for mode in (1, 2):
             for fault in (0, 2):
                 for target in (400, 600, 601, 0xFFFF):
@@ -973,9 +1001,10 @@ class PartPublication(unittest.TestCase):
                             s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: entered.append(True),
                                           begin=continuation, end=continuation)
                             s.call(name, PART_BASE)
-                            # a latched fault holds back indexed user samples only: factory and empty choices still bind
+                            # a latched DSP fault holds back indexed user samples only: factory and empty choices still bind;
+                            # an unloaded one waits while the swap can load it, after a card fault it binds as the firmware does
                             indexed = 500 <= target <= p.LAST_USER
-                            self.assertEqual(bool(entered), target != 601 and (fault == 0 or not indexed))
+                            self.assertEqual(bool(entered), (fault == 0 or not indexed) and not (target == 601 and mode == 1))
 
     def test_successful_publication_refreshes_only_parts_requesting_that_slot(self):
         s, record = self.setup_part()
@@ -988,6 +1017,46 @@ class PartPublication(unittest.TestCase):
         s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *args: called.append(uc.reg_read(R.UC_ARM_REG_R0)), begin=update, end=update)
         s.call("apply_ready_parts", 601, s.u32(p.PROTECTION_REV))
         self.assertEqual(called, [PART_BASE])
+
+
+class LowerLine(unittest.TestCase):
+    def setUp(self):
+        self.s = s = Swap()
+        s.valid_header()
+        s.slot(600, active=True)
+        s.slot(601, active=False)
+        s.slot(602, active=False, in_file=False)
+        s.parts(5, [600, 601, 601, 602, 7, 0xFFFF])
+        s.uc.mem_write(0xC003F7D0, arm.assemble("bx lr", origin=0xC003F7D0).bytes)
+
+    def text(self, label):
+        s = self.s
+        source = 0xC1007000
+        s.uc.mem_write(source, label.encode() + b"\0")
+        line = 0xC1007100
+        s.uc.mem_write(line + 0x14, b"\0")
+        return s.uc.mem_read(s.call("ss_next_text", source, regs={R.UC_ARM_REG_R5: line}), 24).split(b"\0")[0].decode()
+
+    def test_the_count_takes_each_sample_once_and_leaves_out_what_cannot_load(self):
+        s = self.s
+        self.assertEqual(s.call("pending_count", 5), 1)
+        self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R1), 2, "601 once, 602 is not in the file")
+        self.assertEqual(s.call("pending_count", 250), 0)
+        self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R1), 0)
+
+    def test_the_lower_line_shows_the_count_while_a_chosen_pattern_loads(self):
+        s = self.s
+        self.assertEqual(self.text("NEXT:005 Init"), "NEXT:005 Init")
+        s.uc.mem_write(SELECTOR + 0x318, word(5))
+        s.uc.mem_write(SELECTOR + 0x341, b"\1")
+        s.call("next_count")
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_SHOWN"]), 1 | 2 << 16)
+        self.assertEqual(s.uc.mem_read(0xC1007100 + 0x14, 1), b"\1", "a new count redraws the line")
+        self.assertEqual(self.text("NEXT:005 Init"), "NEXT:005 1/2")
+        self.assertEqual(self.text("A.LOOP"), "A.LOOP", "other texts stay")
+        s.slot(601, active=True)
+        s.call("next_count")
+        self.assertEqual(self.text("NEXT:005 Init"), "NEXT:005 Init", "all loaded: the name again")
 
 
 class Resident(unittest.TestCase):
@@ -1297,20 +1366,23 @@ class FramePosting(unittest.TestCase):
 
 
 class Ready(unittest.TestCase):
-    def test_failed_samples_still_hold_the_switch_until_resident(self):
+    def test_missing_and_failed_samples_do_not_hold_the_switch(self):
         s = Swap()
+        s.valid_header()
         s.slot(600, active=True)
         s.slot(601, active=False)
         s.slot(602, active=False, in_file=False)
         s.parts(5, [600, 601, 602, 7, 0xFFFF])
-        self.assertEqual(s.call("ready", 5), 0)
+        self.assertEqual(s.call("ready", 5), 0, "a sample the swap can load holds the switch")
         s.uc.mem_write(p.STATE + p.FAILED + 4 * (601 >> 5), word(1 << (601 & 31)))
         self.assertEqual(s.call("needs", 601), 0, "a failed job is not scheduled again")
-        self.assertEqual(s.call("ready", 5), 0, "a failed job is not a loaded sample")
-        s.slot(601, active=True)
-        self.assertEqual(s.call("ready", 5), 0, "a user sample absent from the file is still missing")
-        s.slot(602, active=True, in_file=False)
-        self.assertEqual(s.call("ready", 5), 1)
+        self.assertEqual(s.call("ready", 5), 1, "a failed sample and one the file lacks leave their parts empty")
+        s.uc.mem_write(p.HDR, word(0))
+        self.assertEqual(s.call("ready", 5), 0, "without a header nothing counts as missing")
+        s.valid_header()
+        s.set_state("MODE", 2)
+        s.uc.mem_write(p.STATE + p.FAILED, bytes(128))
+        self.assertEqual(s.call("ready", 5), 1, "after a card fault nothing loads, the parts stay empty")
         self.assertEqual(s.call("ready", 250), 1)
 
     def test_a_latched_transport_fault_keeps_the_sequence_gate_closed(self):
@@ -1343,16 +1415,18 @@ class Ready(unittest.TestCase):
                 s.set_state('TSTATE', 1)
                 self.assertEqual(s.call('ready', 5), 0)
 
-    def test_failed_samples_hold_the_sequence_gate(self):
+    def test_a_failed_sample_does_not_hold_the_sequence_gate(self):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=False)
         s.parts(5, [601])
-        s.call("set_failed", 601)
         player = 0xC1000000
         s.uc.mem_write(player + 0x318, word(3))
         s.call("ss_gate_seq", player, 5, 0)
-        self.assertEqual(s.calls[-1][2], 3)
-        self.assertEqual(s.state("REQ"), 5)
+        self.assertEqual(s.calls[-1][2], 3, "a sample the swap can load holds the switch")
+        s.call("set_failed", 601)
+        s.call("ss_gate_seq", player, 5, 0)
+        self.assertEqual(s.calls[-1][2], 5)
 
     def test_the_sequence_end_plays_the_running_pattern_again(self):
         s = Swap()
@@ -1373,6 +1447,7 @@ class Ready(unittest.TestCase):
 
     def check_chain(self, mode, failed, resident, repeats):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=resident)
         s.set_state("MODE", mode)
         s.set_state("REQ", 0xFFFFFFFF)
@@ -1390,14 +1465,14 @@ class Ready(unittest.TestCase):
         for reg, value in ((R.UC_ARM_REG_R0, 9), (R.UC_ARM_REG_R4, player), (R.UC_ARM_REG_R6, pattern), (R.UC_ARM_REG_LR, 0)):
             s.uc.reg_write(reg, value)
         s.uc.emu_start(s.sym["ss_gate_chain"], TRAP, count=100_000)
-        blocked = mode in (1, 2) and not resident
+        blocked = mode == 1 and not resident and not failed
         self.assertEqual(s.u32(player + 0x318), 2 if blocked else 9)
         self.assertEqual(s.u32(player + 0x31C), max(repeats - 1, 0) if blocked else 0)
         self.assertEqual(s.state("REQ"), 9 if blocked else 0xFFFFFFFF)
         self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R4), 0x11)
         self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_SP), STACK)
 
-    def test_the_chain_waits_after_failures_and_transport_faults(self):
+    def test_the_chain_waits_only_for_samples_the_swap_can_load(self):
         for mode in (0, 1, 2, 0xFFFFFFFF):
             for failed in (False, True):
                 for resident in (False, True):

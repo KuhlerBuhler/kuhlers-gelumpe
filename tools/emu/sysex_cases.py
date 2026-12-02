@@ -122,6 +122,7 @@ class Link:
         self.dev, self.m, self.step = dev, dev.m, step
         self.channel = 0
         self.log = []                # (what, device ms, wall seconds, bytes on the wire)
+        self.queue = []              # answers that came in while a host sent ahead (next_reply)
         self.read_permission = None
         free = [(spec.BUF_END, spec.FILE_AREA)]
         self.owned = []
@@ -225,6 +226,22 @@ class Link:
             return None
         s, version, flags, max_block, table_crc, max_flash = struct.unpack_from("<6I", r["words"])
         return {"status": s, "version": version, "flags": flags, "max_block": max_block, "table_crc": table_crc, "max_flash": max_flash, "ms": ms}
+
+    def send(self, msg):
+        """A message onto the line, without waiting for an answer (a host that sends ahead)."""
+        self.m.midi(msg)
+
+    def next_reply(self, wait=120.0):
+        """The next answer of ours that comes in, as (function, words); None when none comes within `wait` device seconds."""
+        end = self.m.time_ns / 1e9 + wait
+        while self.m.time_ns / 1e9 < end:
+            if self.queue:
+                reply = self.queue.pop(0)
+                self.check_guards()
+                return reply[6], dec(reply[7:-1])
+            self.dev.run(self.step)
+            self.queue.extend(r for r in self.m.midi_out() if len(r) > 7)
+        return None
 
     def flash(self, addr, n, wait=60.0):
         """FLASH READ: the same answer as READ, from the flash."""
@@ -670,6 +687,14 @@ def file_cases(payload, flash):
     tail = lk.file_read(len(data) - 100, 4096)
     out.append(entry("file_read_back", size and size["status"] == OK and size["size"] == len(data) and back == data and tail and tail["length"] == 100 and tail["crc_ok"],
                      f"size {size and size['size']}, read back equal {back == data}, a read past the end gives the {tail and tail['length']} bytes there are"))
+    # a send that stops after two blocks (src/usb-update.mjs writeChecked, usbfile.py put): the first block made the file anew, so the
+    # card holds those two only, short of a VSB, which update-guard refuses; the host then writes 0x100 zero bytes, which no update takes
+    for at in (0, spec.MAX_BLOCK):
+        lk.file_write(at, data[at:at + spec.MAX_BLOCK])
+    cut = on_card(dev)
+    lk.file_write(0, bytes(0x100))
+    out.append(entry("file_abort_then_void", cut == data[:2 * spec.MAX_BLOCK] and on_card(dev) == bytes(0x100) and not dev.m.asserts,
+                     f"stopped after two blocks: {len(cut or b'')} bytes on the card (a VSB has {spec.FILE_LIMIT}); made void: {on_card(dev) == bytes(0x100)}"))
     short = bytes(range(256)) * 20
     lk.file_write(0, short)
     out.append(entry("file_offset_zero_makes_it_anew", on_card(dev) == short, f"a first block at offset 0 makes the file anew: {len(on_card(dev) or b'')} bytes on the card, written {len(short)}"))
@@ -1006,6 +1031,139 @@ def case_stream(payload, flash):
     return out
 
 
+def read_stream(lk, offset, length, count, select=0, wait=120.0, quiet=3.0):
+    """FILE READ STREAM: one request, `count` blocks of `length` from `offset`. Returns the answers in the order they come as
+    (function, status, offset, length, crc, size, bytes), and stops `quiet` device seconds after the last one."""
+    lk.send(frame(lk.channel, spec.FUNC_STREAM, struct.pack("<III", select | offset, length, count)))
+    out = []
+    while len(out) < max(count, 1):
+        got = lk.next_reply(wait=wait if not out else quiet)
+        if got is None:
+            break
+        function, words = got
+        status, at, n, crc, size = struct.unpack_from("<5I", words)
+        out.append((function, status, at, n, crc, size, words[20:20 + n]))
+        if status != OK:
+            break
+    return out
+
+
+def case_pipeline(payload, flash):
+    """What a host may do since INFO has FLAG_PIPELINE (tools/patch/blech_sysex.py): FILE READ STREAM answers several blocks of a file to
+    one request, FILE READ and FILE BEGIN may be sent right behind the request that is being answered (a request that comes
+    while a reply goes out is lost), and a write that stops after a BEGIN leaves exactly the blocks that were written."""
+    folder = cardstore.card_folder(bytes(payload))
+    path = f"KORG/{folder}/System/SYSTEM.VSB"
+    rng = random.Random(20261130)
+    data = bytes(rng.getrandbits(8) for _ in range(30000))
+    img = fat32.format_image(64 * 1024 * 1024)
+    vol = fat32.Volume(img)
+    vol.write(path, data)
+    vol.close()
+    dev = Dev(payload, flash, 0)
+    dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+    dev.run(1.0)
+    lk = Link(dev)
+    lk.find_channel()
+    out = []
+
+    def on_card():
+        try:
+            return fat32.Volume(dev.m.mmc.card.medium.data).read(path)
+        except Exception:
+            return None
+
+    def good(got, blocks):
+        return len(got) == len(blocks) and all(f == spec.REPLY_FREAD and s == OK and at == o and n == m and size == len(data) and zlib.crc32(d) == crc and d == data[o:o + m]
+                                              for (f, s, at, n, crc, size, d), (o, m) in zip(got, blocks))
+
+    info = lk.info()
+    out.append(entry("pipeline_info", info and info["flags"] & spec.FLAG_PIPELINE and spec.STREAM_MAX == 8,
+                     f"INFO flags {info and hex(info['flags'])}: bit 12 says FILE READ STREAM is there (at most {spec.STREAM_MAX} blocks to a request)"))
+    got = read_stream(lk, 0, 2048, 5)
+    out.append(entry("stream_blocks", good(got, [(i * 2048, 2048) for i in range(5)]) and not dev.m.asserts,
+                     f"one request, five blocks of 2048 bytes: every answer in order with its own offset, bytes and CRC ({len(got)} came)"))
+    got = read_stream(lk, 3, 4096, 8)
+    out.append(entry("stream_to_the_end", len(got) == 8 and good(got[:7], [(3 + i * 4096, 4096) for i in range(7)]) and got[7][3] == len(data) - 3 - 7 * 4096 and got[7][6] == data[3 + 7 * 4096:],
+                     f"eight blocks of 4096 from offset 3: the last one holds the {got[-1][3] if got else 0} bytes that are left"))
+    got = read_stream(lk, len(data) - 5000, 4096, 4)
+    out.append(entry("stream_ends_at_the_short_block", len(got) == 2 and [g[3] for g in got] == [4096, 904],
+                     f"a stream that runs into the end of the file stops with the short block, no more answers: lengths {[g[3] for g in got]}"))
+    refused = [read_stream(lk, 0, 100, count, wait=10.0) for count in (0, spec.STREAM_MAX + 1)] + [read_stream(lk, 0, spec.MAX_BLOCK + 1, 2, wait=10.0)]
+    out.append(entry("stream_limits", all(len(r) == 1 and r[0][1] == RANGE for r in refused),
+                     f"no block, more than {spec.STREAM_MAX} blocks and a block over {spec.MAX_BLOCK} bytes are out of range, one answer each: {[len(r) for r in refused]}"))
+    gone = read_stream(lk, 0, 100, 3, select=spec.FILE_OTHER, wait=10.0)
+    after = read_stream(lk, 0, 100, 1)
+    plain = lk.file_read(50, 60)
+    out.append(entry("stream_failure_ends_it", len(gone) == 1 and gone[0][1] == spec.STATUS_FILE and good(after, [(0, 100)]) and plain and plain["data"] == data[50:110],
+                     f"a missing file: one answer with status {gone and gone[0][1]}, and the next requests are answered as before"))
+    # a plain FILE READ is not taken for a stream when one was left unfinished
+    got = read_stream(lk, 0, 512, 4)
+    short = read_stream(lk, len(data) - 300, 512, 6, quiet=3.0)
+    again = lk.file_read(0, 512)
+    out.append(entry("stream_leaves_nothing_behind", len(got) == 4 and len(short) == 1 and again and again["data"] == data[:512] and lk.next_reply(wait=2.0) is None,
+                     "after a stream that ended early a plain FILE READ gets one answer and nothing follows it"))
+    # a request right behind the one that is answered: the length of the second does not change the first
+    for name, lengths in (("equal", (2048, 2048)), ("shorter", (2048, 1024)), ("longer", (1024, 4096))):
+        lk.send(frame(lk.channel, spec.FUNC_FREAD, struct.pack("<II", 0, lengths[0])))
+        lk.send(frame(lk.channel, spec.FUNC_FREAD, struct.pack("<II", lengths[0], lengths[1])))
+        first, second = lk.next_reply(wait=120.0), lk.next_reply(wait=120.0)
+        words = [r[1] if r else b"\0" * 20 for r in (first, second)]
+        heads = [struct.unpack_from("<5I", w) for w in words]
+        okay = all(h[0] == OK and h[1] == o and h[2] == n and zlib.crc32(w[20:20 + n]) == h[3] and w[20:20 + n] == data[o:o + n]
+                   for h, w, (o, n) in zip(heads, words, ((0, lengths[0]), (lengths[0], lengths[1]))))
+        out.append(entry(f"pipeline_read_behind_{name}", okay and not dev.m.asserts,
+                         f"FILE READ of {lengths[0]} bytes with the next one of {lengths[1]} right behind it: both answers exact and in order"))
+    # writes: BEGIN of the next block sent behind the DATA of this one
+    target = bytes(rng.getrandbits(8) for _ in range(6 * 1500))
+    parts = [target[i:i + 1500] for i in range(0, len(target), 1500)]
+
+    def begin_frame(k):
+        return frame(lk.channel, spec.FUNC_FBEGIN, struct.pack("<III", k * 1500, len(parts[k]), zlib.crc32(parts[k])))
+
+    def data_frame(k):
+        return frame(lk.channel, spec.FUNC_DATA, parts[k])
+
+    def answer(function):
+        got = lk.next_reply(wait=120.0)
+        return got[1] if got and got[0] == function else None
+
+    ok, k = True, 0
+    lk.send(begin_frame(0))
+    ok &= (answer(spec.REPLY_FBEGIN) or b"\xff")[0] == OK
+    stops_after = 4
+    for k in range(stops_after):
+        lk.send(data_frame(k))
+        lk.send(begin_frame(k + 1))
+        words = answer(spec.REPLY_DATA)
+        ok &= bool(words) and struct.unpack_from("<4I", words) == (OK, k * 1500, len(parts[k]), zlib.crc32(parts[k]))
+        words = answer(spec.REPLY_FBEGIN)
+        ok &= bool(words) and struct.unpack_from("<3I", words) == (OK, (k + 1) * 1500, len(parts[k + 1]))
+    written = target[:stops_after * 1500]
+    out.append(entry("pipeline_write_begin_ahead", ok and on_card() == written and not dev.m.asserts,
+                     f"BEGIN of block k+1 behind the DATA of block k: both answers in order, {stops_after} blocks on the card, equal to what was sent: {on_card() == written}"))
+    out.append(entry("pipeline_write_stops_after_begin", on_card() == written and len(on_card() or b"") == stops_after * 1500,
+                     f"the host stops with a BEGIN declared and no DATA: the card file is the {len(on_card() or b'')} bytes written, nothing added"))
+    # the BEGIN that was sent ahead still holds when its DATA comes after all
+    lk.send(data_frame(4))
+    words = answer(spec.REPLY_DATA)
+    ok = bool(words) and struct.unpack_from("<4I", words) == (OK, 4 * 1500, 1500, zlib.crc32(parts[4]))
+    out.append(entry("pipeline_write_resumes", ok and on_card() == target[:5 * 1500],
+                     f"the DATA of the declaration that was left open: the file grows by the block ({len(on_card() or b'')} bytes)"))
+    lk.send(begin_frame(5))
+    ok = (answer(spec.REPLY_FBEGIN) or b"\xff")[0] == OK
+    lk.send(begin_frame(4))                         # a repeat of the block before replaces the declaration, as a host does after a CRC failure
+    ok &= (answer(spec.REPLY_FBEGIN) or b"\xff")[0] == OK
+    lk.send(data_frame(4))
+    words = answer(spec.REPLY_DATA)
+    ok &= bool(words) and struct.unpack_from("<4I", words) == (OK, 4 * 1500, 1500, zlib.crc32(parts[4]))
+    lk.send(data_frame(5))
+    silent = lk.next_reply(wait=2.0)
+    out.append(entry("pipeline_write_declaration_is_replaced", ok and silent is None and on_card() == target[:5 * 1500] and not dev.m.asserts,
+                     f"a BEGIN sent ahead and replaced by the repeat of the block before it: only the repeated block lands, the DATA of the replaced declaration gets no answer ({silent is None})"))
+    return out
+
+
 def fx_read_cases(payload, flash):
     """FILE READ with bits 30 and 29: the effect collection SD:KORG/blechtribe/Presets/e2sFx.all, read in blocks and compared byte
     for byte with the card; a read past its end gives the rest. FILE BEGIN with bit 31 as well names no file and is refused, the
@@ -1150,7 +1308,7 @@ def case_dev_mode(payload, flash, vectors=None):
 
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
-          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode)   # each its own task in check.py
+          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
@@ -1224,6 +1382,7 @@ def synth_cases(payload, flash):
         out.extend(file_cases(payload, flash))
         out.extend(sample_cases(payload, flash))
         out.extend(case_stream(payload, flash))
+        out.extend(case_pipeline(payload, flash))
         return out
     finally:
         MODEL = 0x24
