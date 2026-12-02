@@ -258,6 +258,8 @@ Offen: Installation am Gerät, physischer Displaytest, zusätzliche Startzeit du
 
 Quelle: Messung 2026-11-06/sample-swap-namen
 
+Zielwahl von IMPORT SAMPLE: Der Wähler (`0xC006A224`) zeigt neben der Nummer den Namen nur, wenn der Firmwaretest `0xC007DEAC` den Platz belegt meldet. Der Test liest das Geladen-Flag `META + 11`, also ob die PCM im DSP liegt. Im Swap-Modus 1 sah deshalb jeder Platz, dessen Sample nur auf der Karte liegt, leer aus, auch ein gerade auf die Karte importierter. Die Haken `ss_dest_used` (Aufruf bei `0xC006A2A4`) und `ss_dest_name` (Aufruf von `0xC007E2F0` bei `0xC006A2C4`, Code in `tools/patch/sample_names.py`) zählen einen Platz mit Indexeintrag, der nicht gescheitert ist (`loadable`), als belegt und nehmen seinen Namen aus der Namenstabelle. Geladene Plätze und alle anderen Aufrufer von `0xC007DEAC` (SELECT SAMPLE, SAMPLE EDIT) bleiben beim nativen Weg. Gemessen im Emulator auf beiden roten Builds: Werks-Platz 300 aus der Datei, die geladene 501 und die nicht geladenen 502 bis 504 zeigen ihren Namen, ein frisch importierter Platz zeigt den Namen der WAV (Fall `swap:import_destination_shows_the_names_of_used_slots`). Ohne die Haken zeigte nur 501 einen Namen. Werks-Samples aus dem Flash ohne Datei laufen weiter über den nativen Test, im Emulator ohne Flash-Abzug nicht geprüft.
+
 ## Der DSP-Anfragepfad und das Warten
 
 ### Port, Sperre, Status (hergeleitet, im Emulator geprüft)

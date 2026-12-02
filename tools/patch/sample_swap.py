@@ -133,6 +133,7 @@ FIRMWARE = dict(
     PLAYER=0xC002FAFC, PSEL=0xC00431F0, TRANSPORT=0xC0030D28, REPEATS=0xC004A3D8,
     PART=0xC009AF20, PART_UPDATE=0xC0099FFC, VOICE_USED=0xC009115C, VOICES=0xC06916A0,
     SAMPLE_LOADED=0xC004E3CC, NAME_LOADED=0xC0099634,
+    DEST_USED=0xC007DEAC, DEST_NAME=0xC007E2F0, DEST_NAME_BUF=0xC069133C, STRNCPY=0xC000ACF4,
     PATPTR=0xC033E6A4, BANK=0xC08B2940, PANEL=0xC033E6F8,
     NAMES=0xC047B080, META=0xC036AD88, PLAYBACK=0xC0362EE8,
     MAP_A=0xC035738C, MAP_B=0xC035F06C, MAP_C=0xC0350644,
@@ -184,6 +185,10 @@ SITES = [
      "the OSC iterator includes indexed user samples before their PCM is loaded"),
     (0xC00997CC, None, 0xC0099634, "ss_name", True, True,
      "the name getter includes indexed names without claiming PCM residency"),
+    (0xC006A2A4, None, 0xC007DEAC, "ss_dest_used", True, False,
+     "IMPORT SAMPLE's destination counts a slot the swap holds on the card as used"),
+    (0xC006A2C4, None, 0xC007E2F0, "ss_dest_name", True, False,
+     "IMPORT SAMPLE's destination shows the name of a slot the swap holds on the card"),
     (0xC0039FB0, None, 0xC009DB60, "ss_export_open", True, False,
      "EXPORT ALL SAMPLE does not rewrite e2sSample.all while the DSP holds only part of it"),
 ]
