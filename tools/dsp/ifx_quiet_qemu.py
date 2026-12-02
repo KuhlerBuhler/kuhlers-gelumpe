@@ -347,6 +347,28 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
                 payload_sha256=hashlib.sha256(owned_payload).hexdigest(), units=rows, ok=all(row['ok'] for row in rows))
 
 
+def arm_masks(old, new, per_write=1):
+    """Mask writes the ARM side makes on the way from old to new: at most per_write new bits each (IQ_NEW_BITS in script_ifx_quiet.s)."""
+    kept = old & new
+    added = new & ~old
+    while True:
+        for _ in range(per_write):
+            kept |= added & -added
+            added &= added - 1
+        yield kept
+        if not added:
+            return
+
+
+def put_masks(box, old, new):
+    """Apply the ARM's staggered mask writes, one sample apart (the ARM tick is 40 ms, this is the tighter case)."""
+    cycles = []
+    for mask in arm_masks(old, new):
+        box.put(ifx_quiet_dsp.MASK, mask)
+        cycles.append(box.frame())
+    return cycles
+
+
 def budget(vsb, patch, build, worker):
     target = TARGETS['blue' if build == 'synth' else 'red']
     changed = apply_verified(vsb, patch)
@@ -359,16 +381,19 @@ def budget(vsb, patch, build, worker):
         for box in (original, patched):
             for part in range(16):
                 box.load(22, field=2 * part)
-        patched.put(ifx_quiet_dsp.MASK, 0xFFFF)
-        before, after = [[box.frame() for _ in range(64)] for box in (original, patched)]
+        before = [original.frame() for _ in range(64)]
+        after = put_masks(patched, 0, 0xFFFF)
+        after += [patched.frame() for _ in range(64 - len(after))]
         for part in range(16):
             patched.put(ifx_quiet_dsp.STATE + 0x100 + 4 * part, 239998)
         threshold = [patched.frame() for _ in range(64)]
         saturated = [patched.word(ifx_quiet_dsp.STATE + 0x100 + 4 * part) for part in range(16)]
         transitions = []
-        for mask in (0, 0xFFFF, 0xAAAA, 0xFFFF, 0x5555, 0xFFFF):
-            patched.put(ifx_quiet_dsp.MASK, mask)
-            transitions.append(dict(mask=mask, cycles=[patched.frame() for _ in range(4)]))
+        mask = 0xFFFF
+        for new in (0, 0xFFFF, 0xAAAA, 0xFFFF, 0x5555, 0xFFFF):
+            cycles = put_masks(patched, mask, new)
+            mask = new
+            transitions.append(dict(mask=mask, cycles=cycles + [patched.frame() for _ in range(4)]))
         off, quick_on, cleanup_audio, background_cycles, restored = [], [], [], [], []
         ramp_off((original, patched), parts=range(16))
         off_original = [original.frame() for _ in range(64)]

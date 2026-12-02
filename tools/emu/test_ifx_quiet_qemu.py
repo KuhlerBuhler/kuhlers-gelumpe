@@ -35,6 +35,12 @@ class Guards(unittest.TestCase):
             with self.assertRaises(ValueError):
                 probe.sample_inputs(count)
 
+    def test_budget_applies_masks_like_the_arm_one_new_part_a_write(self):
+        self.assertEqual(list(probe.arm_masks(0, 0xFFFF)), [(2 << n) - 1 for n in range(16)])
+        self.assertEqual(list(probe.arm_masks(0xAAAA, 0xFFFF)), [0xAAAB, 0xAAAF, 0xAABF, 0xAAFF, 0xABFF, 0xAFFF, 0xBFFF, 0xFFFF])
+        self.assertEqual(list(probe.arm_masks(0xFFFF, 0x5555)), [0x5555])
+        self.assertEqual(list(probe.arm_masks(0xFFFF, 0)), [0])
+
     def test_monitor_mask_cannot_address_parts_outside_the_device(self):
         for mask in (-1, 0x10000, None):
             with self.assertRaisesRegex(ValueError, '16 parts'):
