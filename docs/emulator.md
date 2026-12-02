@@ -535,8 +535,8 @@ schaltet zurück auf 5 ns für jeden Befehl.
 **Caches und Sprünge in C (`devicetime.CacheSample`, `tools/emu/cache_sample.c`).** Wo ein C-Compiler da ist, ersetzt
 dieses Modell `Pace`. Ein Block-Hook in C läuft immer mit: ein Block, der nicht dort anfängt, wo der vorige endete, kam
 über einen genommenen Sprung (2 Takte mehr), und jede 32-Byte-Zeile des Blocks geht durch einen Befehls-Cache mit 16 KiB,
-4 Wegen und zufälliger Ersetzung (237 ns je Fehlgriff). Die Datenseite ist eine Stichprobe: alle 197,3 ms Gerätezeit
-öffnet sich für 6 ms ein Speicher-Hook. Die erste Millisekunde füllt nur den Daten-Cache (16 KiB, 4 Wege), danach kostet
+4 Wegen und zufälliger Ersetzung (237 ns je Fehlgriff). Die Datenseite ist eine Stichprobe: alle 997,3 ms Gerätezeit
+öffnet sich für 10 ms ein Speicher-Hook. Die erste Millisekunde füllt nur den Daten-Cache (16 KiB, 4 Wege), danach kostet
 jeder Zugriff einen Takt, ein Lese-Fehlgriff 254 ns für die Zeile, ein Lesen über den ungecachten Alias 196 ns, ein
 Schreiben dorthin 75 ns (ein `ldm`/`stm` zahlt das nur für sein erstes Wort), ein abhängiges Multiply 6,7 ns. Diese Kosten
 werden je 256-Byte-Codeseite gemerkt. Außerhalb der Fenster zahlt jeder Block den Schnitt seiner Seite je Befehl, eine

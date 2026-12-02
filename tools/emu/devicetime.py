@@ -260,9 +260,10 @@ DATA_ACCESS_NS = CYCLE_NS       # a load or store word that hits: ldr 1.4 to 2.4
 PAGES = 1 << 17                 # 256-byte pages of the first 32 MiB of SDRAM; code elsewhere shares one entry
 PAGE_CAP = 1 << 20              # a page's window counts are halved past this, so its rate follows what runs now
 PAGE_MIN_INSNS = 256            # below this many window instructions a page runs at the rate of all windows
-WINDOW_EVERY_NS = 197_300_000   # a data-side window opens about every 200 ms of device time, drifting against the 1 ms
+WINDOW_EVERY_NS = 997_300_000   # a data-side window opens about once a second of device time, drifting against the 1 ms
                                 # tick and the 40 ms screen tick so it does not see the same phase of them every time ...
-WINDOW_NS = 6_000_000           # ... for 6 ms, the first of which only fills the cache
+WINDOW_NS = 10_000_000          # ... for 10 ms, the first of which only fills the cache. Every 197 ms for 6 ms cost 10 %
+                                # more run time while playing, this 2 % (measured)
 WINDOW_WARM_NS = 1_000_000
 UC_HOOK_BLOCK, UC_HOOK_MEM_RW = 8, 1024 | 2048
 SDRAM_HOOKED = (0x80000000, 0xC7FFFFFF)     # shared RAM up to the uncached alias' end; the memory hook looks at this
