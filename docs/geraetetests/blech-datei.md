@@ -168,11 +168,18 @@ Rad, Export und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-
 3. SHIFT + OSC-Rad auf einem Part mit diesem Sample. Erwartet: es springt auf das Sample als eigene Kick-Folge, nicht zu
    den Werks-Kicks.
 4. RENAME, START POINT, DELETE SAMPLE durchgehen. Erwartet: wie vorher, der Zähler zählt bis 11/11 und läuft auf 1/11 um.
-5. Auf CATEGORY umstellen, WRITE. Erwartet: "Working" wie auf Korgs eigenen Seiten, danach "saved". Aus- und einschalten.
-   Erwartet: das Sample steht weiter auf der neuen Kategorie, und ein Sample-Werkzeug am Rechner zeigt sie.
+5. Auf CATEGORY umstellen, WRITE. Erwartet: "Working" wie auf Korgs eigenen Seiten, danach "saved", 2 Sekunden später
+   wieder der Wert mit ORIG. Aus- und einschalten. Erwartet: das Sample steht weiter auf der neuen Kategorie, und ein
+   Sample-Werkzeug am Rechner zeigt sie.
 6. Danach auf demselben Sample ONE SHOT umstellen, WRITE. Erwartet: "Working", kein Kartenfehler, die Kategorie bleibt.
    Umstellen ohne WRITE, aus- und einschalten. Erwartet (hergeleitet): die alte Kategorie ist zurück.
 7. Mit EXIT beim Einschalten: SAMPLE EDIT hat Korgs 10 Seiten, keine CATEGORY.
+8. CATEGORY, ONE SHOT, REVERSE, DECLICK und bei einem Stereo-Sample TURN MONO durchgehen. Erwartet: auf jeder Seite
+   leuchten alle 16 Pads wie auf START POINT. Nach EXIT leuchten die Pads wieder wie vor SAMPLE EDIT.
+9. Auf CATEGORY, ONE SHOT und DECLICK den Wert um eins drehen und zurück. Erwartet: ORIG beim gespeicherten Wert, weg nach
+   dem Drehen, wieder da nach dem Zurückdrehen. REVERSE zeigt immer ORIG (es wirkt sofort, auch ohne WRITE).
+10. Osterei freigeschaltet (BLECH > VERSION), neu starten, SAMPLE EDIT, mit dem Rad über 499 und 501 drehen. Erwartet:
+    Sample 500 (BLECH) taucht nicht auf, kein Kartenfehler.
 
 Melden: ok je Schritt, sonst die Seite und was das Display zeigt.
 

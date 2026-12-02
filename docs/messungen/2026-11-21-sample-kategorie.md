@@ -57,6 +57,24 @@ Alle Fälle grün auf beiden Builds: `PYTHONPATH=tools/patch tools/emu/.venv/bin
 - Ob die Kategorie ohne EXPORT ALL SAMPLE beim Ausschalten verloren geht: **hergeleitet** aus der
   [Import-Messung](2026-11-16-import-werks-slots.md) (der Namenseintrag ist RAM), im Emulator nicht mit Neustart geprüft.
 
+## Sample 500, Pads, "saved" und ORIG (PR #830)
+
+Am roten Gerät (develop 116cf6cf): WRITE auf Sample 500 gab "Card Error", CATEGORY und die anderen neuen Seiten
+ließen die Pads dunkel, "saved" blieb stehen, und ORIG fehlte. Gemessen im Emulator auf Hacktribe (BLECH-Satz von diesem Zweig):
+
+| Befund | Status | Beleg |
+|---|---|---|
+| Sample 500 (Index 499) ist nach der Freischaltung des Ostereis in SAMPLE EDIT wählbar. WRITE dort läuft in `persist_enter`, das jeden Platz unter 500 (Index) ablehnt: Status 4, "Card Error", die Karte bleibt gleich | gemessen | Haken auf `persist_enter`, `persist_enter_bad`, `persist_save_bad`: Status `[4]`, Karte unverändert |
+| Fix: der Test der Firmware `0xC007DEAC` (ob ein Platz ein Sample hat) sagt für 499 "leer", solange dort das Sample des Ostereis liegt (dieselbe Prüfung wie `egg_export`). Das Rad von SELECT SAMPLE springt über 500 weg, die Seiten zeigen es nicht. Ein auf 500 importiertes eigenes Sample bleibt wählbar | gemessen | `egg_cases.py` `library_cases` (Fall `menu:egg_sample_sample_edit_skips_it`): Test 499 = 0, 500 = 1, Rad bleibt auf 500 |
+| Sicherheitsnetz: WRITE auf Index 499 macht, was Korgs WRITE macht, ohne die Karte: die Änderung bleibt im RAM, Status 0, kein Kartenfehler | gemessen | `test_native_sample_persistence.py` `test_write_on_the_egg_slot_keeps_the_edit_without_card` |
+| Korgs SAMPLE EDIT (Bildschirm 38) setzt im Konstruktor den Pad-Modus 13 (alle Pads an) und merkt sich den alten in `0xC0691288`, der Destruktor setzt ihn zurück. Das BLECH-Menü (Bildschirm 45) tat das nicht: nur Pad 1 an, Modus 3 | gemessen | Pad-LEDs und `[0xC0044C00()+0x308]` je Seite |
+| Fix: Ebene 9 setzt beim Aufbau Modus 13 und das Flag `+0x312` wie Bildschirm 38, der löschende Destruktor des Menüs (Slot 1 der Klasse) setzt beides zurück. Beim Wechsel 45 nach 38 läuft erst der alte Destruktor, dann der neue Konstruktor, darum stimmt die Reihenfolge | gemessen | `case_look`: 16 Pads und Modus 13 auf CATEGORY, DECLICK, REVERSE, ONE SHOT; nach EXIT 1 Pad, Modus 3 |
+| Korgs Seiten zeigen nach WRITE "Working..." und dann wieder den Wert mit ORIG, kein "saved". Unsere Seiten: "saved" blieb bis zum nächsten Drehen | gemessen | START POINT und CATEGORY im Emulator |
+| Fix: "saved" bleibt 2 Sekunden nach dem Ende von "Working...", dann zeigt die Seite wieder den Wert mit ORIG. Die Zeit steht in `DECLICK+4` | gemessen | `case_look` (`saved_goes_after_2_s`): Fenster weg nach höchstens 1 s, Wert 2 s danach |
+| ORIG fehlte auf den neuen Seiten (Art 67 stand nicht in `orig_masks`). Fix: verglichen wird mit Korgs Schnappschuss des Samples `0xC0345A2C` (Kategorie `+18`, ONE SHOT `+52`, DECLICK und REVERSE Bit 0 und 1 von `+53`), denselben, den EXIT ohne WRITE zurückgibt | gemessen | `case_look`: ORIG beim Öffnen, weg nach dem Drehen, wieder da nach dem Zurückdrehen |
+| REVERSE zeigt immer ORIG: es dreht das PCM sofort und schreibt sein Bit auch in den Schnappschuss | gemessen | `case_look` |
+| Korgs eigene Seiten bekommen kein "saved", sie bleiben wie bei Korg | Urteil | |
+
 ## Davor
 
 Die Frage, ob Hacktribe eine `e2sSample.all` ohne Sample der Kategorie 17 ("Wave") liest, ist im Emulator
