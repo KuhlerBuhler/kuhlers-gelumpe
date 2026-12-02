@@ -73,46 +73,37 @@ def descriptor(payload, flash=None, *, offset=48, during_copy=False):
 def cache_handoff(payload, flash=None):
     box = c.Box(payload, flash, c.small(range(500, 506)), [500], cap=0x40000)
     uc, arm = box.m.uc, box.m.A
-    sections, _ = c.spec.build_code(c.firmware.identify(payload).screens)
-    area, limit = c.spec.TRANSPORT, c.spec.TRANSPORT_END
-    end = max(at + len(data) for at, data in sections if area <= at < limit)
-    origin = (end + 15) & ~15
-    probe = c.spec.arm.assemble(f'''
+    probe = c.install_probe(box, f'''
 pcm:
     push {{r4, r10, r11, lr}}
     ldr r11, ={c.spec.STATE}
     mov r0, #{c.spec.sample_owner.READ}
-    bl {box.sym['owner_acquire']}
+    call owner_acquire
     cmp r0, #0
     popne {{r4, r10, r11, pc}}
     mov r10, r1
-    bl {box.sym['chunk']}
+    call chunk
     b release
 descriptor:
     push {{r4, r10, r11, lr}}
     ldr r11, ={c.spec.STATE}
     mov r0, #{c.spec.sample_owner.READ}
-    bl {box.sym['owner_acquire']}
+    call owner_acquire
     cmp r0, #0
     popne {{r4, r10, r11, pc}}
     mov r10, r1
     ldr r0, =501
-    bl {box.sym['start_prepare']}
+    call start_prepare
 release:
     mov r4, r0
     mov r0, r10
-    bl {box.sym['owner_release']}
+    call owner_release
     mov r0, r4
     pop {{r4, r10, r11, pc}}
 handoff_return:
     bx lr
 .pool
-''', origin=origin)
-    if origin + len(probe.bytes) > limit:
-        raise ValueError('handoff probe exceeds unused owned code space')
-    if payload[origin - c.IMAGE:origin - c.IMAGE + len(probe.bytes)] != b'\xff' * len(probe.bytes):
-        raise ValueError('handoff probe code space is occupied')
-    uc.mem_write(origin, probe.bytes)
+''')
     rows = []
     registers = [arm.UC_ARM_REG_R0 + i for i in range(13)] + [arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR,
                                                           arm.UC_ARM_REG_PC]
@@ -231,21 +222,13 @@ def exit_bypass(payload, flash=None, *, release_during_open=False):
 def part_faults(payload, flash=None):
     box = c.Box(payload, flash, c.small(range(500, 506)), [500], cap=0x40000)
     uc = box.m.uc
-    sections, _ = c.spec.build_code(c.firmware.identify(payload).screens)
-    area, limit = c.spec.TRANSPORT, c.spec.TRANSPORT_END
-    end = max(at + len(data) for at, data in sections if area <= at < limit)
-    origin = (end + 15) & ~15
-    code = c.spec.arm.assemble(f'''
+    origin = c.install_probe(box, f'''
     push {{r11, lr}}
     ldr r11, ={c.spec.STATE}
-    bl {box.sym['part_ready']}
+    call part_ready
     pop {{r11, pc}}
 .pool
-''', origin=origin)
-    if (origin + len(code.bytes) > limit
-            or payload[origin - c.IMAGE:origin - c.IMAGE + len(code.bytes)] != b'\xff' * len(code.bytes)):
-        raise ValueError('part probe has no unused owned code space')
-    uc.mem_write(origin, code.bytes)
+''').origin
     part = box.dev.call(c.spec.FIRMWARE['PART'], 0)
     record = box.u32(part + 8)
     rows, active, entered, writes = [], [False], [], []

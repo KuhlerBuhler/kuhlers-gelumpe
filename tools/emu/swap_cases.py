@@ -13,6 +13,7 @@ runs with the real budget and a file larger than the DSP's user bank.
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -277,6 +278,23 @@ def entry(name, ok, detail):
 
 
 FILLER = {s: (f"f{s}", 300_000) for s in range(520, 524)}     # samples no pattern uses: the file is larger than a 2 MiB budget
+
+
+PROBE_PAGE = 0x90000000   # not mapped by the machine: test-only code lives here, outside the firmware image
+
+
+def install_probe(box, source):
+    """Assemble test-only code into a page of its own and write it there, so a growing runtime never squeezes it.
+    `call name` calls the runtime symbol `name`; bl cannot reach the firmware from this page, so it goes through ip."""
+    uc = box.m.uc
+    if not any(start <= PROBE_PAGE <= end for start, end, _ in uc.mem_regions()):
+        uc.mem_map(PROBE_PAGE, 0x1000, unicorn.UC_PROT_ALL)
+    text = re.sub(r'^(\s*)call (\w+)$', lambda m: f"{m[1]}ldr ip, ={box.sym[m[2]]:#x}\n{m[1]}blx ip", source, flags=re.M)
+    assembled = spec.arm.assemble(text, origin=PROBE_PAGE)
+    if len(assembled.bytes) > 0x1000:
+        raise ValueError('probe exceeds its page')
+    uc.mem_write(PROBE_PAGE, assembled.bytes)
+    return assembled
 
 
 def small(slots, frames=FRAMES):

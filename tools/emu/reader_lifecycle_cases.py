@@ -14,22 +14,19 @@ def case(payload, close_error=False, short_header=False):
     samples = {500: ('Own reader', 100), 501: ('Other reader', 200)}
     box = c.Box(payload, None, samples, [500])
     uc = box.m.uc
-    area, limit = c.spec.TRANSPORT, c.spec.TRANSPORT_END
-    end = max(at + len(data) for at, data in sections if area <= at < limit)
-    origin = (end + 15) & ~15
-    assembled = c.spec.arm.assemble(f'''
+    assembled = c.install_probe(box, f'''
 read_header:
     push {{r4, r10, r11, lr}}
     ldr r11, ={c.spec.STATE}
     mov r0, #{c.spec.sample_owner.READ}
-    bl {box.sym['owner_acquire']}
+    call owner_acquire
     cmp r0, #0
     popne {{r4, r10, r11, pc}}
     mov r10, r1
-    bl {box.sym['ensure_file']}
+    call ensure_file
     mov r4, r0
     mov r0, r10
-    bl {box.sym['owner_release']}
+    call owner_release
     mov r0, r4
     pop {{r4, r10, r11, pc}}
 close_header:
@@ -40,23 +37,18 @@ close_header:
     cmp r0, #0
     moveq r0, #{c.spec.sample_owner.READ}
     movne r0, #{c.spec.sample_owner.RECOVER}
-    bl {box.sym['owner_acquire']}
+    call owner_acquire
     cmp r0, #0
     popne {{r4, r10, r11, pc}}
     mov r10, r1
-    bl {box.sym['close_reader']}
+    call close_reader
     mov r4, r0
     mov r0, r10
-    bl {box.sym['owner_release']}
+    call owner_release
     mov r0, r4
     pop {{r4, r10, r11, pc}}
 .pool
-''', origin=origin)
-    if origin + len(assembled.bytes) > limit:
-        raise ValueError('reader probe exceeds unused owned code space')
-    if any(value != 255 for value in payload[origin - c.IMAGE:origin - c.IMAGE + len(assembled.bytes)]):
-        raise ValueError('reader probe code space is occupied')
-    uc.mem_write(origin, assembled.bytes)
+''')
     warm = box.dev.call(assembled.symbols['read_header'])
     before = bytes(uc.mem_read(c.META, c.spec.SAMPLE_COUNT * 0x45C))
     generation = box.state('GEN') + 1
