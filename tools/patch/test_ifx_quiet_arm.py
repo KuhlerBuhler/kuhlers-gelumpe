@@ -191,6 +191,21 @@ class NativeController(unittest.TestCase):
                 self.assertEqual(c.dsp_word(state + 0x30), 1)
                 self.assertEqual(c.dsp_word(state + 0x34), 1 << 3)
 
+    def test_newly_eligible_parts_reach_the_dsp_one_per_tick(self):
+        # A new mask bit costs the DSP an extra store; 16 at once in an IFX ramp sample exceed its budget.
+        for build in ('hacktribe', 'stock', 'synth'):
+            with self.subTest(build=build):
+                c = Controller(build)
+                c.tick()
+                for part in range(16):
+                    c.mute(part)
+                c.now(15000)
+                masks = []
+                for _ in range(17):
+                    c.tick()
+                    masks.append(c.dsp_word(c.s['IQ_DSP_STATE'] + 0x34))
+                self.assertEqual(masks, [(2 << n) - 1 for n in range(16)] + [0xFFFF])
+
     def test_bad_header_readback_never_arms_or_sleeps(self):
         for build in ('hacktribe', 'stock', 'synth'):
             for mode in ('corrupt', 'truncated'):

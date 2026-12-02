@@ -8,6 +8,7 @@
 .equ IQ_BUSY, 148
 .equ IQ_BYTES, 160
 .equ IQ_WAIT_MS, 5000
+.equ IQ_NEW_BITS, 1
 .equ IQ_SAMPLES, 240000
 
 ifx_quiet_note_hook:
@@ -339,6 +340,19 @@ ifx_quiet_candidates:
     add r8, r8, #1
     cmp r8, #16
     blo ifx_quiet_candidates
+    ; At most IQ_NEW_BITS newly eligible parts a tick: each new bit costs the DSP monitor a store, and 16 in the first
+    ; sample of an IFX ON ramp exceed its budget (docs/messungen/2026-11-24-ifx-dsp-last.md).
+    and r2, r7, r9
+    bic r0, r7, r9
+    mov r1, #IQ_NEW_BITS
+ifx_quiet_new_bits:
+    rsb r3, r0, #0
+    and r3, r0, r3
+    orr r2, r2, r3
+    bic r0, r0, r3
+    subs r1, r1, #1
+    bne ifx_quiet_new_bits
+    mov r7, r2
     str r7, [r4, #IQ_MASK]
     mov r0, r7
     bl ifx_quiet_control
