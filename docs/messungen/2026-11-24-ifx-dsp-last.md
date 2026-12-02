@@ -245,17 +245,30 @@ Typen, HT und Blau).
 | | HT/Rot | Blau |
 |---|---|---|
 | Original | 9444 | 9336 |
-| gepatcht, Dauerzustand | 10740 | 10632 |
-| gepatcht, die ersten 2 Samples der Einschaltrampe | 11060 | 10952 |
-| dieselben 2 Samples ohne aktive Ruhezähler (Maske 0) | 10532 | nicht gemessen |
-| alle IFX aus | 6484 bis 7636 | 6408 bis 7560 |
-| während des Effekt-Resets im Hintergrund | bis 10489 | bis 10383 |
+| gepatcht, Dauerzustand | 10468 | 10360 |
+| gepatcht, Einschaltrampe, Ruhezähler kommen einzeln dazu | bis 10745 | bis 10637 |
+| alle Ruhezähler aus (Maske 0) | 10116 | 10008 |
+| alle IFX aus | 6308 bis 7460 | 6232 bis 7384 |
+| während des Effekt-Resets im Hintergrund | bis 10325 | bis 10219 |
+| nach dem Reset | bis 10551 | bis 10443 |
 
 Der Effekt-Dispatcher prüft im Dauerzustand nur Wort 93 im L1 des Parts. Ist
 es unter `0x08000000`, also in den ersten zwei Samples einer Einschaltrampe,
-liest er zusätzlich die Masken in `STATE`. Diese zwei Samples liegen im
-schlimmsten Fall (16 schwere Effekte, alle Ruhezähler aktiv) über dem Budget;
-ohne aktive Ruhezähler (Maske 0) liegen sie auf HT darunter.
+liest er zusätzlich Wort 92 und das Aus-Wort in `STATE + 0x1c`. Der Monitor
+kostet je Part einen Zähler-Schritt; ein Part, der neu in die Maske kommt,
+kostet zusätzlich einen Speicherzugriff. Kamen alle 16 im selben Sample wie
+die Rampe dazu, lag dieses Sample auf HT bei 10820 Zyklen, also über dem Budget.
+Deshalb gibt die ARM-Seite je Tick (40 ms) höchstens einen neuen Part frei
+(`IQ_NEW_BITS` in `tools/patch/script_ifx_quiet.s`); alle 16 ruhen dann 640 ms
+nach Ablauf der 5 s. Der Budget-Lauf setzt die Maske genauso schrittweise,
+jeweils ein Sample auseinander, was enger ist als am Gerät. Der Abstand zum
+Budget bleibt mit 7 Zyklen knapp.
+
+Wort 93 schreibt nur der Glätter der Firmware (`0xFFA01D5A` auf HT/Rot,
+`0xFFA01CCA` auf Blau): ein Watch auf Wort 93 von Part 0 über alle 18
+Insert-Typen, mit IFX an und aus vor dem Laden, Umschalten und
+Hintergrund-Aufrufen, sah keinen anderen Schreiber. Der Schreiber bei DSP
+`0x13114` (aufgerufen von `0x134f6`) schreibt eine andere Struktur.
 
 Der Effekt-Reset nach dem Wiedereinschalten liefert für die Hall- und
 Delay-Typen 17, 18 und 24 über 4096 Null-Samples und 256 Signal-Samples
