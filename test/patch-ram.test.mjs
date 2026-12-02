@@ -20,6 +20,21 @@ const hex = n => `0x${n.toString(16).toUpperCase()}`;
 const IMAGE = PROTECTED.regions.find(r => r.id === "firmware-image");
 const where = { free: [...FREE_RUNS, ...HIGH_RUNS], regions: PROTECTED.regions, window: PROTECTED.ram.window, image: IMAGE };
 
+test("Data Utility group state has its own area after the sample editor on every build", () => {
+  for (const build of ["hacktribe", "stock", "synth"]) {
+    const set = build === "synth" ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);
+    const runtime = set.find(p => p.id.startsWith("script-runtime"));
+    const groups = runtime.ram.filter(a => a.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");
+    assert.equal(groups.length, 1, build);
+    assert.equal(Number(groups[0].at), 0xC018F5F0, build);
+    assert.equal(groups[0].length, 32, build);
+    assert.ok(Number(groups[0].at) + groups[0].length <= 0xC018FF00, build);
+    assert.deepEqual(checkRam(set), [], build);
+    const intruder = { id: "overlap-test", ram: [{ ...groups[0], length: 1 }] };
+    assert.match(checkRam([...set, intruder]).join(), /overlaps/, build);
+  }
+});
+
 test("the sample swap's code fills the room between the SysEx buffer and its file area on red, which the synth leaves free", () => {
   for (const build of ["hacktribe", "stock", "synth"]) {
     const set = build === "synth" ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);

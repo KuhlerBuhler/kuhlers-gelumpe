@@ -257,6 +257,8 @@ Boot, Bedienfeld, LEDs, Takt und Tempo des Emulators, Korgs Original und die bla
 
 Das BLECH-Menü und die eingebauten Funktionen der Firmware.
 
+- [DATA UTILITY: Gruppen, eingeschränkte Liste und Korgs Rückwege (01.12.)](2026-12-01-data-utility-gruppen.md)
+
 - [BLECH Anpassung: untere LEDs und Display-Licht](2026-10-14-blech-anpassung.md)
 - [BLECH Menü: eigener Bildschirm 0x2D im Edit Ring](2026-10-14-blech-menue.md)
 - [Blechy beim Ausschalten: Bild statt "Power Off"](2026-10-15-blechy-power-off.md)

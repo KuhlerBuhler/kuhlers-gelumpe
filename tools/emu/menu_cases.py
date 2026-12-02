@@ -18,26 +18,28 @@ from pathlib import Path
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
-from tools.patch import load_bar, script_hooks  # noqa: E402
-from machine import load_flash  # noqa: E402
-from sdcard import MemoryMedium, SDCard  # noqa: E402
-import fat32  # noqa: E402
-import synthaddr  # noqa: E402
-import firmware  # noqa: E402
-from splash_cases import Dev, SWITCH_SCREEN, TICK, has_start_hook  # noqa: E402
-from unicorn import arm_const  # noqa: E402
-import cardstore  # noqa: E402
-import highram_watch as hw  # noqa: E402
-import lifetime  # noqa: E402
-import parallel  # noqa: E402
-import sampleset  # noqa: E402
-import splash_editor  # noqa: E402
-from machine import UART0  # noqa: E402
-from splash_cases import DESC13, bmp, display_of, image_of  # noqa: E402
-from tools.patch import arm  # noqa: E402
-import unicorn  # noqa: E402
-from mfx_cases import Box, S_BOOT, S_MODE  # noqa: E402
-from unicorn import UC_HOOK_CODE  # noqa: E402
+from tools.patch import load_bar, script_hooks
+from machine import load_flash
+from sdcard import MemoryMedium, SDCard
+import fat32
+import synthaddr
+import firmware
+from splash_cases import Dev, SWITCH_SCREEN, TICK, has_start_hook
+from unicorn import arm_const
+import cardstore
+import highram_watch as hw
+import lifetime
+import parallel
+import sampleset
+import splash_editor
+from machine import UART0
+from splash_cases import DESC13, bmp, display_of, image_of
+from tools.patch import arm
+import unicorn
+import du_groups_cases
+from data_utility import goto_du_function
+from mfx_cases import Box, S_BOOT, S_MODE
+from unicorn import UC_HOOK_CODE
 # The case modules that import this one are imported inside the functions that use them: at the top they would be an import cycle.
 
 HEADER = 0x100
@@ -504,8 +506,7 @@ def firmware_menu_cases(dev):
 
     pages = du_pages()
     total = DU_FUNCS + len(pages)
-    go(dev, 14)
-    press(dev, "menu", wait=0.5)
+    goto_du_function(dev, 0)
     first = here()
     firmware_tab = dark(frame(dev), TAB_ROWS, 0, 39)
     press(dev, "edit_prev", wait=0.6)
@@ -1041,10 +1042,7 @@ def du_window_counter_part(payload, flash=None):
         made = []
         dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: made.append((uc.reg_read(arm_const.UC_ARM_REG_R1), uc.reg_read(arm_const.UC_ARM_REG_R2))),
                           begin=make, end=make)
-        go(dev, 14)
-        press(dev, "menu", wait=0.5)
-        for _ in range(index):
-            press(dev, "edit_next", wait=0.5)
+        goto_du_function(dev, index)
         made.clear()
         press(dev, "menu", wait=1.0)
         out.append({"id": f"menu:du_window_counter_{name}", "ok": made[:1] == [(index, DU_FUNCS)] and not dev.m.asserts,
@@ -1052,8 +1050,24 @@ def du_window_counter_part(payload, flash=None):
     return out
 
 
+def du_groups_part(payload, flash=None):
+    return du_groups_cases.navigation_cases(payload, flash)
+
+
+def du_groups_native_part(payload, flash=None):
+    return du_groups_cases.native_cases(payload, flash)
+
+
+def du_groups_fallback_part(payload, flash=None):
+    return du_groups_cases.fallback_cases(payload, flash)
+
+
+def du_groups_same_files_part(payload, flash=None):
+    return du_groups_cases.same_files_cases(payload, flash)
+
+
 # What cases_task(i) runs, in the order of cases(). Each boots its own device, so they run side by side.
-CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part)
+CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part)
 
 
 def cases(payload, flash=None, settings=True):
@@ -4189,12 +4203,26 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--patched", required=True)
     parser.add_argument("--flash", nargs="*")
+    parser.add_argument("--only", help="comma-separated case part names, or du_groups for all group cases")
     args = parser.parse_args()
     payload = Path(args.patched).read_bytes()[HEADER:]
     flash = load_flash(args.flash) if args.flash else None
     # The same tasks as in check.py (without the calibration), side by side and kept as there (taskcache.py)
     tasks = [("menu_cases", "cases_task", (i,)) for i in range(len(CASES_PARTS))] + [("menu_cases", "settings_cases_task", ())]
     tasks += [("menu_cases", "look_cases_task", (i,)) for i in range(LOOK_PARTS - 1)]
+    if args.only:
+        wanted = set(args.only.split(","))
+        known = {part.__name__: i for i, part in enumerate(CASES_PARTS)}
+        known.update({"settings_cases": "settings"})
+        unknown = wanted - set(known) - {"du_groups"}
+        if unknown:
+            parser.error("unknown case parts: " + ", ".join(sorted(unknown)))
+        selected = {i for name, i in known.items() if name in wanted and isinstance(i, int)}
+        if "du_groups" in wanted:
+            selected.update(i for name, i in known.items() if name.startswith("du_groups"))
+        tasks = [("menu_cases", "cases_task", (i,)) for i in sorted(selected)]
+        if "settings_cases" in wanted:
+            tasks.append(("menu_cases", "settings_cases_task", ()))
     data = {"payload": payload, "flash": flash, "base": Path(args.base).read_bytes()[HEADER:]}
     result = [c for part in parallel.run_tasks(tasks, data, cache="check") for c in part]
     print(json.dumps(result, indent=1))
