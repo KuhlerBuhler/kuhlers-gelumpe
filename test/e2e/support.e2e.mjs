@@ -18,7 +18,7 @@ const colours = (page, id) => page.evaluate(id => {
 test("the donate button opens the Unterstützen page: PayPal, an issue, a pull request, and pictures to share", async () => {
   const page = await h.page();
   await page.goto(h.url);
-  await page.click("#cee-donate");
+  await page.click("#cee-start-page-support");
   await page.locator("#cee-support-page").waitFor();
   assert.equal(await page.locator("#cee-nav-title").textContent(), "Unterstützen");
   assert.deepEqual(await page.locator("#cee-support-page h2").allTextContents(), ["Spenden", "Bug gefunden oder eine Idee?", "Dein Plugin für alle?", "Erzähl's weiter"]);

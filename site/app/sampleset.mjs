@@ -12,6 +12,8 @@ import { readDeviceSamples, downloadDeviceSamples, writeDeviceChange, needsCompa
 import { t, tNodes } from "./i18n.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { number } from "../../src/text.mjs";
+import { loopPanel, optimizeSwitch } from "./loop-panel.mjs";
+import { optimizeWav, OptimizeSkip } from "../../src/sample-optimize.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:wavs");
 
@@ -70,19 +72,56 @@ export function samplesFilePage(root, { device = null } = {}) {
   const blueNote = el("p", { className: "muted", id: "cee-sf-blue-note" });
   const wavZone = dropzone(wavs, "sampleset.wav.drag", "sampleset.wav.hint", () => { added = []; render(); });
   const actions = el("div", { className: "actions" }, [save, reset]);
-  root.replaceChildren(modelSwitch, el("div", { className: "actions" }, [fromDevice, download]), dropzone(pick, "sampleset.drop.drag", "sampleset.drop.hint"), intro, blueNote, wavZone, job, summary, list, actions);
+  // A track becomes a loop in the panel below; the loop is added like a WAV that was dropped.
+  const loopFile = el("input", { type: "file", id: "cee-sf-loop-file", accept: "audio/*", hidden: true });
+  const loopButton = el("button", { type: "button", className: "btn", id: "cee-sf-loop", textContent: t("loop.button"), onclick: () => loopFile.click() });
+  const loop = loopPanel({ onApply: (wav, name, optimize) => { if (addWav(wav, name, optimize)) { render(); loop.close(); } } });
+  const optimize = optimizeSwitch("cee-sf-optimize");
+  const loopBar = el("div", { className: "actions" }, [loopButton, loopFile]);
+  loopFile.addEventListener("change", () => {
+    const file = loopFile.files?.[0];
+    loopFile.value = "";
+    if (file) loop.open(file);
+  });
+  root.replaceChildren(modelSwitch, el("div", { className: "actions" }, [fromDevice, download]), dropzone(pick, "sampleset.drop.drag", "sampleset.drop.hint"), intro, blueNote, wavZone, optimize.node, loopBar, loop.node, job, summary, list, actions);
 
   /** A new entry out of the WAV as dropped, made for the model chosen; the WAV is kept so a switch of the model can make it again. */
-  function addedEntry(wav, slot, name) {
-    const bytes = entryFromWav(wav, slot, name, { blue });
+  function addedEntry(wav, slot, name, wantOptimize = false) {
+    let source = wav;
+    let tune;
+    let skip = null;
+    if (wantOptimize && !blue) {
+      try { ({ wav: source, tune } = optimizeWav(wav)); } catch (e) { if (!(e instanceof OptimizeSkip)) throw e; skip = e.reason; }
+    }
+    const bytes = entryFromWav(source, slot, name, { blue, tune });
     const probe = parseSampleFile(entryAsFile(bytes, slot)).samples[0];
-    return { slot, name, wav, bytes, rate: probe.rate, bits: probe.bits, channels: probe.channels, frames: probe.frames, tagNo: probe.tagNo, layout: probe.layout, dataSize: probe.dataSize };
+    return { slot, name, wav, optimize: wantOptimize, skip, bytes, rate: probe.rate, bits: probe.bits, channels: probe.channels, frames: probe.frames, tagNo: probe.tagNo, layout: probe.layout, dataSize: probe.dataSize };
+  }
+
+  /** Adds one WAV as a new sample in the first free slot; false when it is refused, null when no slot is left. */
+  function addWav(wav, fileName, wantOptimize = false) {
+    const slot = freeSlot(new Set([...taken(), ...added.map(a => a.slot)]));
+    if (slot === null) { toast(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error"); return null; }
+    try {
+      const name = cleanSampleName(fileName.replace(/\.wav$/i, "")) || `Sample${slot + 1}`;
+      const entry = addedEntry(wav, slot, name, wantOptimize);
+      added.push(entry);
+      if (entry.skip) toast(t(entry.skip === "tune" ? "optimizer.skipTune" : "optimizer.skipBits", { name: fileName }), "info");
+      const fmt = wavChunks(wav).fmt.at;
+      const deep = wav[fmt + 14] !== 16 || wav[fmt + 2] !== 1;
+      if (blue && deep) toast(t("sampleset.blue.converted", { name: fileName }), "info");
+      else if (!blue && (entry.bits === 24 || entry.channels === 2)) toast(t("sampleset.unchecked", { name: fileName, bits: entry.bits }), "info");
+      return true;
+    } catch (e) {
+      toast(t("sampleset.rejected", { name: fileName, error: e.message }), "error");
+      return false;
+    }
   }
 
   function setModel(to) {
     blue = to;
     writeModel(to);
-    added = added.map(a => addedEntry(a.wav, a.slot, a.name));
+    added = added.map(a => addedEntry(a.wav, a.slot, a.name, a.optimize));
     for (const input of modelSwitch.querySelectorAll("input")) input.checked = (input.value === "blue") === to;
     render();
   }
@@ -99,7 +138,10 @@ export function samplesFilePage(root, { device = null } = {}) {
     fromDevice.disabled = download.disabled = busy || !session();
     pick.disabled = busy;
     wavs.disabled = !parsed || busy;
-    wavZone.hidden = actions.hidden = !parsed;
+    wavZone.hidden = optimize.node.hidden = actions.hidden = loopBar.hidden = !parsed;
+    optimize.blue(blue);
+    loop.blue(blue);
+    if (!parsed) loop.close();
     save.textContent = source === "device" ? t("sampleset.device.write") : t("common.save");
     save.disabled = reset.disabled = !dirty() || busy;
     list.hidden = !parsed?.samples.length && !added.length;
@@ -262,20 +304,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     const files = [...(wavs.files ?? [])];
     wavs.value = "";
     for (const file of files) {
-      const slot = freeSlot(new Set([...taken(), ...added.map(a => a.slot)]));
-      if (slot === null) { toast(t("sampleset.full", { first: FIRST_USER + 1, last: LAST_USER + 1 }), "error"); break; }
-      try {
-        const name = cleanSampleName(file.name.replace(/\.wav$/i, "")) || `Sample${slot + 1}`;
-        const wav = new Uint8Array(await file.arrayBuffer());
-        const entry = addedEntry(wav, slot, name);
-        added.push(entry);
-        const fmt = wavChunks(wav).fmt.at;
-        const deep = wav[fmt + 14] !== 16 || wav[fmt + 2] !== 1;
-        if (blue && deep) toast(t("sampleset.blue.converted", { name: file.name }), "info");
-        else if (!blue && (entry.bits === 24 || entry.channels === 2)) toast(t("sampleset.unchecked", { name: file.name, bits: entry.bits }), "info");
-      } catch (e) {
-        toast(t("sampleset.rejected", { name: file.name, error: e instanceof SampleFileError ? e.message : e.message }), "error");
-      }
+      if (await addWav(new Uint8Array(await file.arrayBuffer()), file.name, optimize.input.checked) === null) break;
     }
     render();
   });
