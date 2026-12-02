@@ -469,7 +469,7 @@ Das Bedienfeld selbst, nach [Panel-Controller](hintergrund/panel-controller.md):
 | `02 b` von der Firmware wirkt auf die LEDs | offen, das Modell übergeht es | offen |
 
 Power Save dimmt in der Firmware, nicht im Panel: BLECH schickt auf
-Batterie ein Viertel ([Energiesparen](messungen/2026-10-18-energiesparen-leds.md)), das Modell bekommt also schon die gedimmten Werte.
+Batterie die Stufe von LED DIMMING, eine Kurve für das Auge, weil das Panel linear dimmt ([Energiesparen](messungen/2026-10-18-energiesparen-leds.md)), das Modell bekommt also schon die gedimmten Werte.
 
 ### Pad-Flackern beim schnellen Drehen
 

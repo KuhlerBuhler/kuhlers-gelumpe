@@ -29,8 +29,8 @@ changes, the other may have to change too (it takes the overlap colour or gives 
 With the default colours (red, blue) or no setting written only the chords change; with EXIT held at power-on nothing does. Nothing goes to flash.
 
 Power save: while the firmware dims the backlight (its flag 0xC00F9310, set by 0xC0028AB4), every LED goes out dimmed by the
-BLECH page POWER SAVE, LED DIMMING (0 to 100 percent, a quarter of its brightness when never set; the panel takes levels: the
-plugin Pulsieren pulses smoothly on the device, 18.10.); the knob LEDs too, unless KNOB LEDS is OFF (then dark, as without power
+BLECH page POWER SAVE, LED DIMMING (0 to 100 percent, 75 when never set, on a curve the eye sees in even steps, LED_DIM_KEEP; the
+panel takes levels: the plugin Pulsieren pulses smoothly on the device, 18.10.); the knob LEDs too, unless KNOB LEDS is OFF (then dark, as without power
 save; device test 15.11.: they went dark in power save whatever KNOB LEDS said, and ON did not bring them back). The hook at the start
 of 0xC0028AB4 runs the firmware's function and sends every LED again when the state changed, so the pads dim and come back
 at once. With EXIT held at power-on nothing of this happens.
@@ -79,6 +79,20 @@ S_CACHE = 0x4C                  # 16 words: pc_chord's result for each pad
 S_IDLE = 0x8C                   # byte: the percent IDLE POWER SAVE keeps (script_idle.s:PC_IDLE writes it), FF never written
 _PC_IDLE = re.search(r"\.equ PC_IDLE, PC_CODE \+ (0x[0-9A-Fa-f]+)", Path(__file__).with_name("script_idle.s").read_text())
 assert _PC_IDLE and CODE_AT + int(_PC_IDLE[1], 16) == STATE + S_IDLE < STATE_END, "script_idle.s:PC_IDLE must be STATE + S_IDLE"
+# LED DIMMING: the percent each step dims (the menu's dial, script_menu.s:led_dim_percent, keeps the step 8 places on) and the
+# part of the brightness it keeps, in 256ths, (brightness * keep + 255) >> 8: 255 keeps every value, 0 puts it out. The panel
+# shows 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed, 60 percent was the first darker step),
+# so the curve starts at 96 for 10 percent and every further 10 percent keeps 0.7 of the step before (perceptual, not linear).
+LED_DIM_PERCENT = (75, 80, 90, 100, 0, 10, 20, 30, 40, 50, 60, 70)
+LED_DIM_KEEP = tuple(255 if p == 0 else 0 if p == 100 else round(96 * 0.7 ** ((p - 10) / 10)) for p in LED_DIM_PERCENT)
+
+
+def led_dim(value, step, idle=100):
+    """The brightness a LED goes out with while dimmed: LED DIMMING step `step` (rounded up, so a lit LED stays lit below 100
+    percent), with IDLE POWER SAVE keeping `idle` percent the darker of the two."""
+    return (value * min(LED_DIM_KEEP[step], idle * 41 >> 4) + 255) >> 8
+
+
 KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13, measured on the device 10.10.)
 
 SEND_TAIL = 0xC00876A8          # b 0xC0087578: the end of the LED manager's send function, the message is built
@@ -922,12 +936,12 @@ pd_no:
     bx lr
 
 ; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit unless the step is 100 percent).
-; The step (bits 12 to 15 of the setting word, device wish 19.10.) picks the percent kept from pc_keep; step 0, also a setting
-; never written, keeps 25 percent, the quarter of before. That is in the firmware's power save; IDLE POWER SAVE keeps S_IDLE,
-; and with both the darker of the two goes out. Keeps every other register.
+; The step (bits 12 to 15 of the setting word, device wish 19.10.) picks the 256ths kept from pc_keep, a curve the eye sees in
+; even steps (LED_DIM_KEEP in pad_colors.py); step 0, also a setting never written, is 75 percent. That is in the firmware's
+; power save; IDLE POWER SAVE keeps S_IDLE percent, and with both the darker of the two goes out. Keeps every other register.
 pc_quarter:
     push {r0, r1, r12, lr}
-    mov r1, #100
+    mov r1, #256                ; not in the firmware's power save: 256 keeps every value
     bl pc_fw_dimming
     cmp r0, #0
     beq pq_idle
@@ -937,16 +951,17 @@ pc_quarter:
 pq_idle:
     ldr r12, =STATE
     ldrb r0, [r12, #S_IDLE]
+    mov r12, #41                ; percent -> 256ths: * 41 >> 4, exact for the 100, 75, 50, 25 and 0 of IDLE POWER SAVE
+    mul r0, r12, r0
+    mov r0, r0, lsr #4
     cmp r0, r1
     movlo r1, r0
     mul r0, r2, r1
-    add r0, r0, #99
-    ldr r1, =5243               ; / 100: * 5243 >> 19, exact up to 255 * 100 + 99
-    mul r2, r0, r1
-    mov r2, r2, lsr #19
+    add r0, r0, #255
+    mov r2, r0, lsr #8
     pop {r0, r1, r12, pc}
-pc_keep:                        ; percent kept for the steps 0 to 11: dimmed by 75, 80, 90, 100, then 0 to 70 percent
-    .byte 25, 20, 10, 0, 100, 90, 80, 70, 60, 50, 40, 30
+pc_keep:                        ; 256ths kept for the steps 0 to 11 (LED_DIM_KEEP): dimmed by 75, 80, 90, 100, then 0 to 70 percent
+    .byte @PC_KEEP@
 .align 2
 
 ; Entered by the branch at the end of the send function: r0 = sender object, r1 = message (manager + 0xB4C), lr = its caller.
@@ -1182,7 +1197,7 @@ def source():
                        "S_SENT": S_SENT, "SENDER": f"{place('SENDER'):#x}", "S_DIM": f"{S_DIM:#x}", "DIM_BODY": f"{place('DIM_BODY'):#x}",
                        "S_PEND": f"{S_PEND:#x}", "S_KNOB": f"{S_KNOB:#x}",
                        "S_CPASS": f"{S_CPASS:#x}", "S_CKEY": f"{S_CKEY:#x}", "S_CVALID": f"{S_CVALID:#x}", "S_CACHE": f"{S_CACHE:#x}",
-                       "S_IDLE": f"{S_IDLE:#x}"}.items():
+                       "S_IDLE": f"{S_IDLE:#x}", "PC_KEEP": ", ".join(map(str, LED_DIM_KEEP))}.items():
         text = text.replace(f"@{key}@", str(value))
     if BUILD == "synth":
         text = synthaddr.source(text, own=[(CODE_AT, CODE_END), (STATE, STATE_END)])

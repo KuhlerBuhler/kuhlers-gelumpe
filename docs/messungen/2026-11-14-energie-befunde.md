@@ -215,7 +215,7 @@ vorher). Am Gerät nicht geprüft.
 - **Licht:** `idle_scale` skaliert INTENSITY und SAVE LIGHT mit (i * (4 - Stufe) + 3) >> 2, Weiß 15 also 12, 8, 4, 0 von 16.
   Damit läuft im Dimmen der PWM-Weg auch für reines Weiß. Mit SAVE LIGHT 0 bleibt das Dimmen der Firmware in Stufe 1 bis 3
   stehen (es ist dunkler), in Stufe 4 schaltet `bl_pwm_save_none` alle Pins aus.
-- **LEDs:** pad-colors liest den Prozentwert in `S_IDLE` (`PC_IDLE`) und nimmt das Minimum aus dem Viertel der Firmware und
+- **LEDs:** pad-colors liest den Prozentwert in `S_IDLE` (`PC_IDLE`) und nimmt das Minimum aus der Stufe von LED DIMMING und
   dem Idle-Wert; LEDs eines Plugins skaliert `script_led_try_send` in Stufe 1 bis 4 gleich (aufgerundet, eine leuchtende LED
   bleibt bis Stufe 4 an).
 - **Wachhalten:** Taste (`00 nn 1`), Pad, Drehgeber, Touchpad (`00 22`, `05`), Power-Taste (`06 01`), Regler nn < 0x11 ab
