@@ -1,7 +1,7 @@
 ; CATEGORY: the page of the BLECH menu (level 9, M_LEVEL_SE) that shows itself as page 3 of the firmware's SAMPLE EDIT, behind
-; RENAME. The dial sets the category of the sample SAMPLE EDIT edits in the name table; EXPORT ALL SAMPLE writes it to e2sSample.all
-; as it writes RENAME's name (docs/messungen/2026-11-21-sample-kategorie.md). The Sampler's builds only, the synth has
-; script_sample_edit_none.s.
+; RENAME. The dial sets the category of the sample SAMPLE EDIT edits in the name table; WRITE saves the sample through the
+; firmware's own WRITE (command 0x25), which takes the category from the name table into its record in e2sSample.all, as it takes
+; RENAME's name (docs/messungen/2026-11-21-sample-kategorie.md). The Sampler's builds only, the synth has script_sample_edit_none.s.
 .equ SE_PAGE, 0xC0691278      ; the page SAMPLE EDIT shows (0 SELECT SAMPLE, 1 RENAME, 2 START POINT .. 9; above 9 its windows)
 .equ SE_RESUME, 0xC0691280    ; byte: 1 makes screen 38 open on SE_PAGE, as after RENAME; 0 makes it start over
 .equ SE_NAMES, 0xC047B08C     ; the name table, 32 bytes a slot: +0x10 the category (0 to 17), +0x12 the wave number (u16)
@@ -20,6 +20,14 @@
 .equ SE_TEXT_MONO, 0xC00A7337  ; "Mono"
 .equ SE_TEXT_STEREO, 0xC00A733C ; "Stereo"
 .equ SE_BUSY, 0xC0345EC4       ; byte: the firmware's SAMPLE EDIT is busy (its WRITE waits for it, as ONE SHOT's does)
+.equ SE_SNAP, 0xC0345A2C       ; the firmware's snapshot of SAMPLE EDIT's sample as stored (esli layout): +18 category, +52 one shot
+.equ SE_EDITED, 0xC0345A20     ; byte: the firmware's "edited" byte, EXIT gives the snapshot back when it is set (0xC0039420)
+.equ SE_MODE, 0xC0691288       ; the pad mode screen 38's constructor keeps and its destructor sets again (0xC0069F98, 0xC0069440)
+.equ SE_PAD_MODE, 13           ; the pad mode of screen 38: every pad lit, every pad plays the sample
+.equ SE_EGG, 0xC01AD200        ; egg_sample.py:EGG_CODE: +4 the magic word "EGGS", +16 the DSP address of the egg's sample, 0 none
+.equ SE_EGG_NAME, 0xC047EEFE   ; the wave number in the name table entry of 499 (SE_NAMES + 499 * 32 + 0x12)
+.equ SE_SAVED, DECLICK+4       ; word: the milliseconds "saved" shows from (menu_keys_se, se_frame); DECLICK +4 to +15 are free
+.equ SE_SAVED_MS, 2000         ; "saved" goes after this long, the page shows its value line again
 .align 4
 ; 0xC0069BB8 and 0xC0069C88, slots 4 and 5 (EDIT left and right) of SAMPLE EDIT's pages (screen 38): both start with
 ; `push {r4, r5, r6, lr}`. With the menu armed EDIT right on RENAME (page 1) and EDIT left on START POINT (page 2) go to the page
@@ -112,6 +120,59 @@ se_slot:
     cmp r2, #49
     movls r0, #0
     pop {r4, pc}
+; 0xC007DEAC, the firmware's test whether a slot holds a sample (model, slot), `mov r1, r1, lsl #16`: SELECT SAMPLE steps by it, the
+; dial and EDIT keys on SAMPLE EDIT, its pages and WRITE check it. Sample 500 (index 499) holding the egg's sample counts as empty,
+; so SAMPLE EDIT never shows or edits it (the egg comes from the firmware at every start, never from the card). Clobbers r3, r12.
+se_has_sample:                     ; every slot test of the firmware passes here, also while the samples load: no literal, no load
+    mov r12, r1, lsl #16
+    sub r12, r12, #0x01F00000
+    cmp r12, #0x00030000            ; 499 << 16
+    movne r1, r1, lsl #16
+    bne 0xC007DEB0
+    push {r0, r1, r4, lr}
+    bl se_egg
+    mov r3, r0
+    pop {r0, r1, r4, lr}
+    cmp r3, #0
+    movne r0, #0
+    bxne lr
+se_has_go:
+    mov r1, r1, lsl #16
+    b 0xC007DEB0
+; -> r0 1 when index 499 holds the egg's sample: the egg's code is in (magic), it loaded a sample this start, 499 holds a loaded
+; sample and that sample lies where the egg put it (the test of egg_sample.py:egg_export). A sample imported to 500 is not the egg.
+; Clobbers r1 to r3, r12.
+se_egg:
+    push {r4, lr}
+    ldr r0, =SE_EGG
+    ldr r1, [r0, #4]
+    ldr r2, =0x53474745
+    cmp r1, r2
+    bne se_egg_no
+    ldr r4, [r0, #16]
+    cmp r4, #0
+    beq se_egg_no
+    ldr r0, =SE_EGG_NAME
+    ldrh r0, [r0]
+    cmp r0, #49
+    bls se_egg_no
+    sub r0, r0, #50
+    bl 0xC004E2F0                   ; (wave number minus 50) -> the physical index
+    ldr r1, =0x45C
+    ldr r2, =SE_META
+    mla r0, r1, r0, r2
+    ldrb r1, [r0, #11]
+    cmp r1, #1
+    bne se_egg_no
+    ldr r0, [r0]
+    cmp r0, r4
+    moveq r0, #1
+    popeq {r4, pc}
+se_egg_no:
+    mov r0, #0
+    pop {r4, pc}
+.pool                               ; the literals of se_has_sample and se_egg: SELECT SAMPLE's test runs in the start phase
+se_has_end:
 ; -> r0 = the row of the firmware's metadata of SAMPLE EDIT's sample when it is a loaded stereo sample, else 0; r1 = its physical index.
 ; Clobbers r2, r3, r12.
 se_stereo:
@@ -360,8 +421,8 @@ menu_text_se_mono_put:
     add r0, r5, #M_VALUE
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; CATEGORY: the dial steps the category byte in the name table, 0 to 17, and stops at the ends; the slot keeps it in RAM, EXPORT
-; ALL SAMPLE writes it to e2sSample.all as RENAME's name. Nothing for a slot without a sample or an oscillator.
+; CATEGORY: the dial steps the category byte in the name table, 0 to 17, and stops at the ends; the slot keeps it in RAM until
+; WRITE saves the sample (menu_keys_se). Nothing for a slot without a sample or an oscillator.
 menu_value_se:
     ldr r0, [r6, #M_PAGE]
     cmp r0, #SE_MONO                ; TURN MONO: the dial changes nothing
@@ -384,6 +445,8 @@ menu_value_se:
     strb r1, [r0, #0x10]
     mov r1, #0
     strb r1, [r0, #0x11]
+    ldr r0, =MENU_STATE             ; "saved" goes with the change, as on ONE SHOT
+    str r1, [r0, #M_STATUS]
     b menu_value_done
 ; ONE SHOT, the dial: up ON, LOOP START POINT to END POINT; down OFF, LOOP START POINT to START POINT. Through the firmware's own
 ; LOOP START POINT (0xC007F630 with the model and a value object of frames): its undo, the parts that play the sample, the screen.
@@ -477,9 +540,10 @@ menu_value_se_reverse:
     str r3, [r2, #M_STATUS]
     bl se_reverse
     b menu_value_done
-; level 9, a key (r6, menu_slot_keys): WRITE on ONE SHOT and DECLICK does what WRITE does on SAMPLE EDIT's own pages (0xC006F094 on screens
-; 37 to 39): it posts the firmware's command 0x25, which keeps the points; EXIT without it gives the old ones back. Not while the
-; firmware's byte 0xC0345EC4 says it is busy, as there. WRITE on CATEGORY saves the settings as before.
+; level 9, a key (r6, menu_slot_keys): WRITE on CATEGORY, ONE SHOT and DECLICK does what WRITE does on SAMPLE EDIT's own pages
+; (0xC006F094 on screens 37 to 39): it posts the firmware's command 0x25, which keeps the points and saves the sample with its name
+; and category to the card; EXIT without it gives the old points back. Not while the firmware's byte 0xC0345EC4 says it is busy, as
+; there.
 menu_keys_se:
     ldr r0, =MENU_STATE
     ldr r0, [r0, #M_PAGE]
@@ -487,8 +551,6 @@ menu_keys_se:
     beq menu_keys_se_mono
     cmp r6, #0x0E
     bne menu_keys_done
-    cmp r0, #0
-    beq menu_keys_save
     bl se_slot
     cmp r0, #0
     beq menu_keys_done
@@ -500,9 +562,13 @@ menu_keys_se:
     mov r1, #0
     mov r2, #0
     bl POST_COMMAND
-    ldr r0, =MENU_STATE             ; "saved" in the third line until the dial moves
+    ldr r0, =MENU_STATE             ; "saved" in the third line for SE_SAVED_MS after "Working..." (se_frame), or until the dial moves
     mov r1, #1
     str r1, [r0, #M_STATUS]
+    ldr r0, =HOOK_RUNTIME
+    bl script_clock_update
+    ldr r1, =SE_SAVED
+    str r0, [r1]
     b menu_keys_done
 ; TURN MONO, ENTER or WRITE: the first asks "Are You Sure ?" as DELETE SAMPLE does, the second converts (EXIT in between takes
 ; the question back, menu_exit_se). Not while the sequencer runs or the firmware's SAMPLE EDIT is busy.
@@ -833,6 +899,130 @@ se_leave:
     cmp r4, #0
     strhne r5, [r4, #0x10]
     pop {r4, r5, r6, pc}
+; The menu screen built on level 9 (menu_construct): the pads as screen 38's constructor sets them (0xC0069F78), all lit in its pad
+; mode, its flag at +0x312 of 0xC0030D28's object set. The mode before stays in SE_MODE, where screen 38 put it. Keeps r4 to r11.
+se_pads:
+    ldr r0, =MENU_STATE
+    ldr r0, [r0, #M_LEVEL]
+    cmp r0, #M_LEVEL_SE
+    bxne lr
+    push {r4, lr}
+    bl 0xC0030D28
+    mov r1, #1
+    strb r1, [r0, #0x312]
+    bl 0xC0044C00
+    mov r1, #SE_PAD_MODE
+    bl 0xC0060A70                   ; (pads, mode): nothing when it is the mode already
+    pop {r4, pc}
+; Slot 1 of the menu class, its deleting destructor (0xC0064DBC), which the screen manager calls when another screen comes: on level
+; 9 first what screen 38's destructor does (0xC0069434): the flag back to 0, the pad mode back to the one in SE_MODE. Screen 38's
+; constructor, when it comes next, keeps that mode and sets its own again.
+menu_slot_delete:
+    push {r0, r1, r4, lr}
+    ldr r0, =MENU_STATE
+    ldr r0, [r0, #M_LEVEL]
+    cmp r0, #M_LEVEL_SE
+    bne menu_slot_delete_go
+    bl 0xC0030D28
+    mov r1, #0
+    strb r1, [r0, #0x312]
+    bl 0xC0044C00
+    ldr r1, =SE_MODE
+    ldr r1, [r1]
+    bl 0xC0060A70
+menu_slot_delete_go:
+    pop {r0, r1, r4, lr}
+    ldr pc, =0xC0064DBC
+; Called from the frame hook: "saved" of WRITE on level 9 goes after SE_SAVED_MS, counted from when the firmware's "Working..."
+; window is gone (the screen manager's +0x24), and the page shows its value line again, as on Korg's pages after their WRITE.
+; Clobbers r0 to r3, r12.
+se_frame:
+    ldr r2, =MENU_STATE
+    ldr r3, [r2, #M_LEVEL]
+    cmp r3, #M_LEVEL_SE
+    bxne lr
+    ldr r3, [r2, #M_STATUS]
+    cmp r3, #1
+    bxne lr
+    ldr r1, =SCREEN_MANAGER
+    ldr r1, [r1]
+    cmp r1, #0
+    bxeq lr
+    cmn r1, #1
+    bxeq lr
+    ldr r3, [r1, #0x2C]
+    cmp r3, #MENU_SCREEN
+    bxne lr
+    push {r4, lr}
+    mov r4, r1
+    ldr r0, =HOOK_RUNTIME
+    bl script_clock_update
+    ldr r1, =SE_SAVED
+    ldr r2, [r4, #0x24]
+    cmp r2, #0
+    strne r0, [r1]
+    popne {r4, pc}
+    ldr r2, [r1]
+    sub r0, r0, r2
+    cmp r0, #SE_SAVED_MS
+    poplo {r4, pc}
+    ldr r2, =MENU_STATE
+    mov r3, #0
+    str r3, [r2, #M_STATUS]
+    ldr r0, [r4, #0x20]
+    bl menu_show
+    pop {r4, pc}
+; The ORIG badge on level 9 (menu_orig_flag, kind 67): 1 when the page shows what the firmware's snapshot of the sample holds, the
+; sample as SAMPLE EDIT opened it or as WRITE stored it (SE_SNAP, the same that EXIT without WRITE gives back), as Korg's pages show
+; it against that snapshot. REVERSE writes its bit into the snapshot with the PCM (se_reverse), so it always shows ORIG; TURN MONO
+; shows no setting. 0 without a sample. Clobbers r1 to r3, r12.
+se_orig:
+    push {r4, lr}
+    ldr r0, =MENU_STATE
+    ldr r4, [r0, #M_PAGE]
+    cmp r4, #SE_MONO
+    beq se_orig_no
+    bl se_slot
+    cmp r0, #0
+    beq se_orig_no
+    cmp r4, #0
+    bne se_orig_oneshot
+    ldrb r1, [r0, #0x10]
+    ldr r2, =SE_SNAP
+    ldrb r2, [r2, #18]
+    b se_orig_cmp
+se_orig_oneshot:
+    cmp r4, #1
+    bne se_orig_bits
+    bl se_index
+    bl 0xC004EA38                   ; (index) -> the one-shot byte
+    cmp r0, #0
+    movne r1, #1
+    moveq r1, #0
+    ldr r2, =SE_SNAP
+    ldrb r2, [r2, #52]
+    cmp r2, #0
+    movne r2, #1
+    b se_orig_cmp
+se_orig_bits:
+    bl se_row
+    cmp r0, #0
+    beq se_orig_no
+    cmp r4, #SE_REVERSE
+    moveq r3, #2
+    movne r3, #1
+    ldrb r1, [r0, #15]
+    and r1, r1, r3
+    ldr r2, =SE_SNAP15
+    ldrb r2, [r2]
+    and r2, r2, r3
+se_orig_cmp:
+    cmp r1, r2
+    moveq r0, #1
+    popeq {r4, pc}
+se_orig_no:
+    mov r0, #0
+    pop {r4, pc}
 ; Called from the frame hook (UI task, as SAMPLE EDIT's pages): up to DC_ROWS rows from where the last frame stopped; the first
 ; row with DECLICK whose entry is missing or old is computed (dc_update) and ends this frame's look. Clobbers r0 to r3, r12.
 declick_frame:

@@ -110,7 +110,7 @@ export const TABLE = [
   [/^tools\/patch\/mfx_switch\.py$|^data\/patches\/mfx-switch[^/]*\.json$/, MFX_USERS],
   [/^tools\/patch\/(splash_editor\.py|splash_synth\.mjs)$|^data\/patches\/splash-(editor|synth)[^/]*\.json$/, ["splash_cases"]],
   [/^tools\/patch\/script_menu\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases"]],
-  [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases"]],
+  [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases", "swap_cases"]],
   [/^tools\/patch\/script_preview(_none)?\.s$/, ["import_preview_cases"]],
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
