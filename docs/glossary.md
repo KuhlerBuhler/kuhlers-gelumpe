@@ -64,7 +64,7 @@ Siehe: [patcher.md](patcher.md) (Patches `power-off`, `load-bar`), [rettung.md](
 
 ## Boot-Menü
 
-MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/Firmware`, WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot, ab 1.5.
+MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/System`, WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot, ab 1.5.
 
 Siehe: [hintergrund/boot-menue.md](hintergrund/boot-menue.md), `tools/patch/script_bootmenu.s`
 

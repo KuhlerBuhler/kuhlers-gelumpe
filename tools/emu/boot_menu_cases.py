@@ -2,7 +2,7 @@
 """Emulator checks for the boot menu (tools/patch/script_bootmenu.s, docs/hintergrund/boot-menue.md).
 
 check.py runs `cases` on every patched copy of the sampler that carries the BLECH menu. MENU held alone at power-on lists the
-*.VSB files of KORG/blechtribe/Firmware; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
+*.VSB files of KORG/blechtribe/System; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
 loads the file into RAM and starts it from the reset path. A start without MENU, with EXIT held too, with no folder, and every
 file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
 sees no erase and no program command on the way, and a panel turned during the start does not stop it. With e2sSample.all on the
@@ -22,6 +22,7 @@ import unicorn
 import fat32
 import firmware
 import lifetime
+import machine
 import menu_cases
 import parallel
 import sampleset
@@ -32,7 +33,7 @@ STATE = 0xC0190100 + 0xE00      # MG_WORK + BM_AT of the sampler builds
 MAGIC = 0x544F4F42
 MENU, EXIT, WRITE = 0x09, 0x0D, 0x0E
 KILL = menu_cases.KILL
-FOLDER = "KORG/blechtribe/Firmware"
+FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
 CODE = 0xF0000
 HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
@@ -135,7 +136,7 @@ def flash_writes(dev):
 
 def files_two(payload):
     return {f"{FOLDER}/Alpha.VSB": vsb(marked(payload)), f"{FOLDER}/beta.vsb": vsb(payload), f"{FOLDER}/notes.txt": b"x",
-            f"{FOLDER}/._Alpha.VSB": b"mac", f"{FOLDER}/Old.VSB/x.bin": b"folder"}
+            f"{FOLDER}/._Alpha.VSB": b"mac".ljust(4096, b"\0"), f"{FOLDER}/ORIGINAL.BIN": b"bin", f"{FOLDER}/Old.VSB/x.bin": b"folder"}
 
 
 # ---- groups --------------------------------------------------------------------------------------------------------------
@@ -289,8 +290,30 @@ def case_with_samples(payload, flash=None):
     return out
 
 
+def case_start_between_messages(payload, flash=None):
+    """WRITE at a few moments: the jump never cuts a 5-byte panel message (half a message made the new start's version question
+    read wrong and start the panel update; without the wait for a quiet line 3 of 6 moments hung)."""
+    cut = []
+    for wait in (0.03, 0.07, 0.15):
+        dev = boot(payload, {f"{FOLDER}/Alpha.VSB": vsb(marked(payload))})
+        up(dev, MENU)
+        dev.press(MENU)
+        dev.run(wait)
+        tx = dev.m.uart[machine.UART0]["tx"]
+        at = []
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: at.append(len(tx) % 5), begin=RESET, end=RESET)
+        dev.m.uc.ctl_flush_tb()
+        dev.press(WRITE, 0.05)
+        t = 0.0
+        while not at and t < 20.0:
+            dev.run(0.25)
+            t += 0.25
+        cut.append(at[0] if at else None)
+    return [entry("jump_between_panel_messages", cut == [0, 0, 0], f"bytes of a cut message at the jump after waits 0.03/0.07/0.15 s: {cut}")]
+
+
 GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
-          case_with_samples)
+          case_with_samples, case_start_between_messages)
 
 
 def group_entries(payload, flash, i):
