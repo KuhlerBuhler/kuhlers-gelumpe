@@ -188,6 +188,9 @@ def native_cases(payload, flash=None):
         after = current(dev, titles)
         if name == 'EXPORT AUDIO':
             ok = after[0] == 14
+        elif name == 'EXPORT SAMPLE' and entered[0]['number'] == 15 and entered[3] == name:
+            # with the sample swap on, MENU on EXPORT SAMPLE opens nothing, the same in the flat list; EXIT then leaves the page for its group
+            ok = after[0] == mc.MENU and after[2] == (group, len(groups()))
         else:
             ok = after == (15, None, (index, len(groups()[group])), name)
         out.append(entry('native_' + name.lower().replace(' ', '_'), ok and not dev.m.asserts, (entered, after, dev.m.asserts)))
@@ -304,6 +307,7 @@ def same_files_cases(payload, flash=None):
     for name in names:
         results = []
         writes = []
+        refused = []
         for grouped in (False, True):
             dev = mc.boot(payload, flash, files=files, adapter=True, seconds=4.0 if synthaddr.is_synth(payload) else 1.2)
             if name == 'EXPORT ALL CUSTOM':
@@ -327,5 +331,9 @@ def same_files_cases(payload, flash=None):
                 mc.press(dev, 'menu', wait=2)
             results.append((card_files(dev), dev.m.asserts))
             writes.append(len(wrote))
-        out.append(entry('same_files_' + name.lower().replace(' ', '_'), results[0][0] == results[1][0] and all(writes) and not results[0][1] and not results[1][1], {'files': results, 'write_calls': writes}))
+            refused.append(dev.u32(mc.load_bar.ERR_CODE) == 0x40)
+        # with the sample swap on (every library since it starts on), EXPORT ALL SAMPLE is refused the same way from both places
+        done = all(writes) or (name == 'EXPORT ALL SAMPLE' and all(refused) and not any(writes))
+        out.append(entry('same_files_' + name.lower().replace(' ', '_'), results[0][0] == results[1][0] and done and not results[0][1] and not results[1][1],
+                         {'files': results, 'write_calls': writes, 'refused': refused}))
     return out

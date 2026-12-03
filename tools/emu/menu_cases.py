@@ -2055,14 +2055,11 @@ def browser_against_import_sample(payload, flash=None, turns=4):
             break
         ref.run(0.5)
     ref.run(2)
-    ref.call(SWITCH_SCREEN, 14, 0)
-    ref.run(0.4)
-    for key, count, wait in (("menu", 1, 0.5), ("right", 8, 0.25), ("menu", 1, 1.5)):
-        for _ in range(count):
-            ref.m.press(hw.KEYS[key], True)
-            ref.run(0.1)
-            ref.m.press(hw.KEYS[key], False)
-            ref.run(wait)
+    goto_du_function(ref, 8)                     # DATA UTILITY > IMPORT SAMPLE, through its group
+    ref.m.press(hw.KEYS["menu"], True)
+    ref.run(0.1)
+    ref.m.press(hw.KEYS["menu"], False)
+    ref.run(1.5)
     if ref.m.screen() != 39:
         return None
     for _ in range(turns):
