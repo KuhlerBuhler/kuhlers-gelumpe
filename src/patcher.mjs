@@ -113,6 +113,7 @@ const PATCH_LABELS = {
   "import-slots": "features.importSlots.title",
   "egg-sample": "patcher.patch.eggSample",
   "stage2-memory": "patcher.patch.stage2Memory",
+  "voice-refresh": "patcher.patch.voiceRefresh",
   "update-guard": "patcher.patch.updateGuard",
   "blech-version": "patcher.patch.version",
   "doom-loader": "features.doom.title",

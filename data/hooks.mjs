@@ -251,6 +251,12 @@ export const CHAINS = {
   ],
   "mode-key": [{ id: "mode-keys", sites: [0xC006FEDC] }],
   "led-timer": [{ id: "callback", sites: [0xC0089D90] }],
+  // voice-refresh (tools/patch/voice_refresh.py): the entry of the DSP mailbox wrapper, and the VoiceTask's visit of a sounding part
+  "dsp-mailbox": [{ id: "wrapper-entry", sites: [0xC0014CE8] }],
+  "voice-service": [
+    { id: "voice-end-poll", sites: [0xC0096F74] },
+    { id: "refresh", sites: [0xC0096F7C, 0xC009701C] },
+  ],
 };
 
 /** Patch id pairs that cannot be applied together, with the reason shown to the user. */

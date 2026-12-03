@@ -1591,6 +1591,7 @@ export default {
   "patcher.patch.ifxIdle": "Rustend inserteffect",
   "patcher.patch.valuePopup": "Toetsen sluiten het waardevenster",
   "patcher.patch.stage2Memory": "Eigen geheugen voor trap 2 van de inserteffecten",
+  "patcher.patch.voiceRefresh": "Minder processorbelasting als veel parts klinken",
   "patcher.patch.eggSample": "Sample 500 van het paasei",
   "patcher.patch.tubeCurve": "Buizencurve op de uitgang",
   "patcher.patch.version": "BLECHTRIBE-versie in het menu (BLECH > VERSION)",

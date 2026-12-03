@@ -1591,6 +1591,7 @@ export default {
   "patcher.patch.ifxIdle": "Insert-ефект у спокої",
   "patcher.patch.valuePopup": "Кнопки закривають вікно значення",
   "patcher.patch.stage2Memory": "Власна пам’ять для ступеня 2 insert-ефектів",
+  "patcher.patch.voiceRefresh": "Менше навантаження на процесор, коли звучить багато партій",
   "patcher.patch.eggSample": "Семпл 500 з пасхалки",
   "patcher.patch.tubeCurve": "Лампова крива на виході",
   "patcher.patch.version": "Версія BLECHTRIBE у меню (BLECH > VERSION)",

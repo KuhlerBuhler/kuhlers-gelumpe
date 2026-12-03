@@ -43,6 +43,7 @@ NAMES = {
     "beat_eighth_cases": "BEAT 8",
     "touch_scale_zero_cases": "Touch Scale 0",
     "value_popup_cases": "Value window keys",
+    "voice_refresh_cases": "Ruhe-Takt",
     "import_slots_cases": "Import auf Werks-Slots",
     "import_preview_cases": "Vorhören beim Import",
     "update_guard_cases": "Update-Schutz",

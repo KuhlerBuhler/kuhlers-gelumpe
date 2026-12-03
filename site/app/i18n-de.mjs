@@ -1634,6 +1634,7 @@ export default {
   "patcher.patch.ifxIdle": "Ruhender Insert-Effekt",
   "patcher.patch.valuePopup": "Tasten schließen das Werte-Fenster",
   "patcher.patch.stage2Memory": "Eigener Speicher für Stufe 2 der Insert-Effekte",
+  "patcher.patch.voiceRefresh": "Weniger Rechenlast, wenn viele Parts klingen",
   "patcher.patch.eggSample": "Sample 500 des Ostereis",
   "patcher.patch.tubeCurve": "Röhrenkurve am Ausgang",
   "patcher.patch.version": "BLECHTRIBE-Version im Menü (BLECH > VERSION)",
