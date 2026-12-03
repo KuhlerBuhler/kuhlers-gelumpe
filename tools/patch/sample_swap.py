@@ -39,7 +39,8 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC00369F0  the work buffer giver: drops the cache
   0xC00836F4  the UI task's frame (25 Hz): drops the cache off the main screen or under a window on it (the sampling
               mode is one), starts a fill session at PLAY, posts a step
-  0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work
+  0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work;
+              it works for 15 ms while the sequencer runs and for a frame (40 ms) while it is stopped
   0xC005F1D4  the sequence end's switch: a pattern whose samples are not ready is not switched to
   0xC0079A74  the chain's switch: the same for the chain target, with the repeat counter kept at its last round
   0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused while the swap is on or failed
@@ -121,6 +122,8 @@ DSP_GUARD = 32
 CAP_DEFAULT = 0x1900000 - DSP_GUARD
 CHUNK = 0x10000                 # DSP bytes per chunk, the transport's largest call
 BUDGET = 150_000_000 // 1000 * 15  # timer 3 ticks (150 MHz) one command task step may work for: 15 ms
+BUDGET_STOPPED = 150_000_000 // 1000 * 40  # the same with the sequencer stopped: one UI frame, so the frame's next post
+                                           # is waiting when the step ends and a load's steps follow without a pause
 MSG = 0x7E                      # the step's command number; the firmware's table ends at 44
 MAIN = 1                        # the main screen
 BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
@@ -289,7 +292,7 @@ def equs(screens):
              "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
-             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
+             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
@@ -1426,11 +1429,9 @@ st_chunk:
     cmp r0, #2
     beq st_ret
 st_budget:
-    ldr r0, [r11, #T0]
-    bl since
-    ldr r1, =BUDGET
-    cmp r0, r1
-    blo st_loop
+    bl step_spent
+    cmp r0, #0
+    beq st_loop
 st_ret:
     cmp r10, #0
     beq st_leave
@@ -2856,6 +2857,26 @@ nsc_done:
 .pool
 """
 
+STEP_BUDGET = r"""
+; r0 = 1 once the running step has used its time. While the sequencer runs that is BUDGET, so one chunk goes per frame.
+; Stopped, it is a whole frame: the frame's next post is then waiting when the step ends, and the steps of a load follow
+; each other without the frame's pause.
+step_spent:
+    push {r4, lr}
+    bl TRANSPORT
+    ldr r0, [r0, #0x308]
+    ldr r4, =BUDGET
+    cmp r0, #0
+    ldreq r4, =BUDGET_STOPPED
+    ldr r0, [r11, #T0]
+    bl since
+    cmp r0, r4
+    movlo r0, #0
+    movhs r0, #1
+    pop {r4, pc}
+.pool
+"""
+
 SAVE_STEP = r"""
 ss_save_step:
     push {r0-r4, lr}
@@ -3232,7 +3253,7 @@ def source(screens):
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW)
-    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY + STEP_BUDGET
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 

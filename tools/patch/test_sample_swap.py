@@ -350,6 +350,23 @@ class StepContext(unittest.TestCase):
                 self.assertEqual(s.entered, ["player", "chunk"])
                 self.assertEqual(s.state("GEN"), 7)
 
+    def test_a_step_works_for_a_frame_while_the_sequencer_is_stopped_and_for_the_budget_otherwise(self):
+        per_chunk = 150_000_000 // 1000 * 5
+        for transport in range(6):
+            with self.subTest(transport=transport):
+                s = self.setup_step(transport=transport)
+                s.uc.mem_write(s.sym["chunk"], arm.assemble("mov r0, #0\nbx lr", origin=s.sym["chunk"]).bytes)
+                chunks = []
+
+                def work(uc, at, size, _):
+                    chunks.append(at)
+                    uc.mem_write(F["TIMER"] + 0x10, word(len(chunks) * per_chunk))
+
+                s.uc.hook_add(unicorn.UC_HOOK_CODE, work, begin=s.sym["chunk"], end=s.sym["chunk"])
+                s.call("ss_step")
+                budget = p.BUDGET if transport else p.BUDGET_STOPPED
+                self.assertEqual(len(chunks), -(-budget // per_chunk))
+
 
 class CatalogueOwnership(unittest.TestCase):
     def setup_writer(self, *, close=0, read=0, short=False, recover=0, size=0x2000000):

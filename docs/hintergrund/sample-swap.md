@@ -209,6 +209,17 @@ Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
 
+Takt der Ladeschritte (im Code gelesen, im ARM-Modell und im Emulator gemessen):
+
+- Der Bildschritt der UI-Task (25 Hz) schickt je Bild höchstens eine Nachricht, `ss_step` arbeitet sie in der Command-Task ab. Ein Schritt lädt Stücke von 64 KiB, bis sein Zeitbudget verbraucht ist; das laufende Stück macht er fertig.
+- Im Transportzustand 0 (Stop) ist das Budget ein Bild, 40 ms (`BUDGET_STOPPED`). Der Schritt reicht dann über das nächste Bild, dessen Nachricht wartet schon, und die Schritte eines Ladevorgangs schließen ohne Pause an. Andere Kommandos der Command-Task kommen zwischen zwei Schritten an die Reihe.
+- In jedem anderen Zustand (Play, Pause, Aufnahme) ist das Budget 15 ms (`BUDGET`). Ein Stück von der Karte zum DSP dauert länger, also geht ein Stück je Bild, der Rest des Bildes bleibt frei. Die Schutzsuche (`protection_scan`) rechnet in jedem Zustand mit 15 ms je Schritt.
+- Gemessen im Emulator, Sequencer steht, Kartenmodell nahe dem Gerätedurchsatz (`mmc_irq_ns` 10000, rund 5 MiB/s), Dauer eines Ladevorgangs vom Beginn der Vorbereitung bis zum Ende des letzten Stücks, Sample von 1 MiB: 610,5 ms mit 15 ms Budget, 372,0 ms mit einem Bild (Cluster 32 KiB); 655,8 und 472,3 ms bei Clustern von 4 KiB. Die Pausen zwischen den 16 Stücken waren zusammen 242,4 und 193,2 ms, mit einem Bild 0. Ein Sample von 293 KiB: 161,5 bis 163,0 auf 113,2 bis 118,6 ms (32 KiB), 166,7 bis 204,3 auf 138,3 bis 156,2 ms (4 KiB). Samples bis 64 KiB (ein Stück) bleiben gleich (34,0 und 34,5 ms), 24-Bit-Samples fast (113,8 und 111,0 ms): ihr Lesestück von 96 KiB füllt das Bild schon.
+- Mit dem Standard-Kartenmodell des Emulators (rund 640 KiB/s) ist der Unterschied nicht zu sehen: dort dauert ein Stück länger als ein Bild.
+- Nicht am Gerät gemessen: die Ladezeit, und ob die dichtere Folge der 64-KiB-Blöcke zu hören ist, wenn bei stehendem Sequencer Pads gespielt werden (ein einzelner Block: siehe [Fallen der Gerätemessung](#fallen-der-gerätemessung)).
+
+Quelle: Messung (Emulator) 2026-12-03, je Kartenaufbau ein Lauf vorher und nachher; ARM-Modell: `StepContext` in `tools/patch/test_sample_swap.py`
+
 Rennen beim Start (gemessen im ARM-Modell, alle Fälle schlugen vor der Korrektur fehl):
 
 - Beide Auftragsstarter nehmen ihre Generation vor der Cache-Suche und vor dem Parseraufruf. Nach einem Generationswechsel brechen sie ab, bevor sie einen Slot als gescheitert markieren oder etwas veröffentlichen. Ohne diese Reihenfolge gilt ein alter Cache-Zeiger nach einer Invalidierung während der Platzsuche als Auftrag der neuen Generation.
