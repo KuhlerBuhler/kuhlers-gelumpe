@@ -2,6 +2,7 @@
 rs_input:
     mov r0, #0
     bx lr
+rs_input_end:
 rs_frame:
     bx lr
 menu_text_rs:

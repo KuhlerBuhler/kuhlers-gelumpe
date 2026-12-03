@@ -89,6 +89,7 @@ rs_in_pass:
     mov r0, #0
     pop {r4, r5, r6, pc}
 .pool
+rs_input_end:
 
 ; -> r0 = the screen object when the BLECH menu shows RESAMPLING, else 0
 rs_view:
