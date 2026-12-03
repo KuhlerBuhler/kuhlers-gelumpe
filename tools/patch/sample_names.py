@@ -8,6 +8,11 @@ def source():
     return SOURCE
 
 
+def dest_source():
+    """IMPORT SAMPLE's destination hooks, placed apart from SOURCE where code room is left."""
+    return DEST_SOURCE
+
+
 SOURCE = r'''
 names_parser_read:
     push {r4-r6, lr}
@@ -191,4 +196,58 @@ names_io_error:
     mov r0, #4
     pop {r4-r8, pc}
 .pool
+'''
+
+DEST_SOURCE = r'''
+; IMPORT SAMPLE's destination selector shows a slot's name only when the firmware's test 0xC007DEAC (PCM in the DSP)
+; passes. A sample the swap keeps on the card counts as used too, so its slot shows its name instead of looking free.
+; r0 selector list, r1 slot.
+ss_dest_used:
+    push {r1-r4, r12, lr}
+    mov r4, r1
+    bl DEST_USED
+    cmp r0, #0
+    bne dest_used_out
+    mov r0, r4
+    bl dest_listed
+dest_used_out:
+    pop {r1-r4, r12, pc}
+
+; r0 list, r1 slot: the firmware's name for a resident sample, else the name the swap read from the card into the
+; name table, copied into the firmware's own 17-byte name buffer.
+ss_dest_name:
+    push {r4, r5, lr}
+    mov r4, r0
+    mov r5, r1
+    bl DEST_USED
+    cmp r0, #0
+    mov r0, r4
+    mov r1, r5
+    popne {r4, r5, lr}
+    bne DEST_NAME
+    ldr r0, =DEST_NAME_BUF
+    ldr r1, =NAMES + 12
+    add r1, r1, r5, lsl #5
+    mov r2, #16
+    bl STRNCPY
+    ldr r0, =DEST_NAME_BUF
+    mov r1, #0
+    strb r1, [r0, #16]
+    pop {r4, r5, pc}
+
+; r0 slot: 1 when the swap holds the slot's sample on the card (indexed, not failed). Clobbers r1-r3, r12.
+dest_listed:
+    ldr r12, =ST
+    ldr r1, [r12, #MODE]
+    cmp r1, #1
+    bne dest_none
+    ldr r1, =FILE_OWNER + 8
+    ldr r1, [r1]
+    cmp r1, #0
+    beq loadable
+dest_none:
+    mov r0, #0
+    bx lr
+.pool
+
 '''

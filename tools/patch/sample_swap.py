@@ -160,6 +160,7 @@ FIRMWARE = dict(
     PLAYER=0xC002FAFC, PSEL=0xC00431F0, TRANSPORT=0xC0030D28, REPEATS=0xC004A3D8,
     PART=0xC009AF20, PART_UPDATE=0xC0099FFC, VOICE_USED=0xC009115C, VOICES=0xC06916A0,
     SAMPLE_LOADED=0xC004E3CC, NAME_LOADED=0xC0099634,
+    DEST_USED=0xC007DEAC, DEST_NAME=0xC007E2F0, DEST_NAME_BUF=0xC069133C, STRNCPY=0xC000ACF4,
     PATPTR=0xC033E6A4, BANK=0xC08B2940, PANEL=0xC033E6F8,
     NAMES=0xC047B080, META=0xC036AD88, PLAYBACK=0xC0362EE8,
     MAP_A=0xC035738C, MAP_B=0xC035F06C, MAP_C=0xC0350644,
@@ -211,6 +212,10 @@ SITES = [
      "the OSC iterator includes indexed user samples before their PCM is loaded"),
     (0xC00997CC, None, 0xC0099634, "ss_name", True, True,
      "the name getter includes indexed names without claiming PCM residency"),
+    (0xC006A2A4, None, 0xC007DEAC, "ss_dest_used", True, False,
+     "IMPORT SAMPLE's destination counts a slot the swap holds on the card as used"),
+    (0xC006A2C4, None, 0xC007E2F0, "ss_dest_name", True, False,
+     "IMPORT SAMPLE's destination shows the name of a slot the swap holds on the card"),
     (0xC0086DB4, None, 0xC003F7D0, "ss_next_text", True, True,
      "the main screen's lower line shows how many samples of the next pattern are loaded while they load"),
     (0xC0039FB0, None, 0xC009DB60, "ss_export_open", True, False,
@@ -3122,7 +3127,7 @@ def source(screens):
                                         gate=STATE + OFF['INSTEP'], session=STATE + OFF['SESSION'],
                                         owner=FILE_OWNER, gate_owner=STATE + OFF['INSTEP_TASK'])
     guards = capture_fault.source(STATE + OFF["TSTATE"], admit_import=True, protect_publication=True, card_slot=True) + sample_export_fault.source(STATE + OFF["TSTATE"])
-    main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + "\n.org CODE2")
+    main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + sample_names.dest_source() + "\n.org CODE2")
     main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + "\n.org CODE3")
     body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
     body += "\n.pool\n" + FIRST_FIT + LIVE_LINE
