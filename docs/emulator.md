@@ -415,6 +415,11 @@ Nicht gesetzte Bildpunkte malt die Seite nicht, durch sie scheint die Farbe `--c
 (`site/app/emulator.mjs`, `backdrop`). Zurückgelesen sind sie `0,0,0,0`: Tests, die dunkle Bildpunkte zählen, müssen Alpha 0
 überspringen, sonst zählt ein leerer Canvas als gezeichnet (wie `test/e2e/support/scripts-suite.mjs`).
 
+Ein Fall, der prüft, ob ein Bild wirklich am Display ankommt, vergleicht das LCD mit dem Puffer, in den der Code gezeichnet hat,
+statt nur gesetzte Bildpunkte zu zählen: auch das Startbild setzt Bildpunkte, eine Zählung bestünde also, obwohl das neue Bild nie
+ankam. Beispiel: `shown` in `tools/emu/boot_menu_cases.py` vergleicht die oberste Zeile des LCD mit dem Displaypuffer der Firmware
+`0xC031B310`. Nur die oberste Zeile, weil die Zeilen darunter ein Bild hinterher sein können.
+
 ### Displaylicht
 
 Die Firmware treibt das Licht über drei GPIO-Pins, GPIO 6.3, 6.4 und 6.5 für
@@ -469,7 +474,7 @@ Das Bedienfeld selbst, nach [Panel-Controller](hintergrund/panel-controller.md):
 | `02 b` von der Firmware wirkt auf die LEDs | offen, das Modell übergeht es | offen |
 
 Power Save dimmt in der Firmware, nicht im Panel: BLECH schickt auf
-Batterie ein Viertel ([Energiesparen](messungen/2026-10-18-energiesparen-leds.md)), das Modell bekommt also schon die gedimmten Werte.
+Batterie die Stufe von LED DIMMING, eine Kurve für das Auge, weil das Panel linear dimmt ([Energiesparen](messungen/2026-10-18-energiesparen-leds.md)), das Modell bekommt also schon die gedimmten Werte.
 
 ### Pad-Flackern beim schnellen Drehen
 
@@ -961,6 +966,8 @@ Befehl, den `tools/patch/apply.mjs` ausgibt: ohne dessen `--allow` und
 als Fehler, auch wenn alle `dspswap:*`-Prüfungen grün sind. Der Befehl endet mit
 dem Platzhalter `[--flash dump.bin]`: weglassen oder ohne Klammern mit einem echten
 Flash-Dump angeben, die Klammern sind keine Shell-Syntax.
+Die `--allow`-Liste nicht in einer Shell-Variable weiterreichen: zsh teilt eine Variable ohne Anführungszeichen nicht in Wörter,
+`check.py` bekommt die ganze Liste dann als ein Argument (geprüft mit `zsh -c`). Den Befehl so übernehmen, wie er ausgegeben wird.
 
 Der QEMU-Worker rechnet die Befehle mit QEMU und lässt Geräte, Interrupts und
 Zeit beim GNU-Simulator. Er liefert in Registern, ASTAT, Speicher und Takten

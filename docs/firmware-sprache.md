@@ -182,6 +182,8 @@ einem anderen, und keine englische Vorlage eines übersetzten Texts. `gallery` l
 Text zuerst erscheint, als PNG ab. Nicht erreicht im Emulator: DATA UTILITY ohne Karte, FORMAT, Part-Kopie und die
 Texte des SOFTWARE UPDATE; die prüft der Gerätedurchgang. `check.py` führt `lang_dialogs.py` nicht aus (ein Gerätestart
 je Fall).
+Bleibt die Emulatoruhr in einem Fall stehen, bricht `lang_dialogs.py` den Fall mit dem Fehler `emulator clock stopped` ab, statt
+endlos zu warten (gelesen in `tools/emu/lang_dialogs.py`).
 
 Die Werkbank liest die eigene Firmware, zeigt im Emulator alle Bildschirme 0 bis 44, dreht auf jedem 32 Raststufen und
 blättert 32 Mal mit EDIT und notiert dabei jeden gezeichneten Text mit Schrift. Daraus sucht sie Korgs Vorlagen (Ketten,

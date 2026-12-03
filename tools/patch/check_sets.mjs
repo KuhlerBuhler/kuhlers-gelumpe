@@ -104,6 +104,7 @@ function requiredGroups(patches, build) {
   const groups = ["bootmap", "dsp_cases", ...patches.map(p => byId[p.id]).filter(Boolean)];
   if (patches.some(p => p.id === "script-runtime")) groups.push("shortcut_cases");
   if (patches.some(p => p.id === "script-runtime")) groups.push("migrate_cases");
+  if (patches.some(p => p.id === "script-runtime")) groups.push("boot_menu_cases");
   return [...new Set(groups)];
 }
 

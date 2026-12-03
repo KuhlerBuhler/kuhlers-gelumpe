@@ -10,6 +10,7 @@ from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 
 META, CURSOR = 0xC036AD88, 0xC00F9C80
+PATTERN_IN_RAM = 0xC033E6A4     # pointer to the pattern in RAM, +4 its block, part records from +0x808, 0x330 each
 
 
 def bank():
@@ -71,12 +72,25 @@ def load(payload, flash, image, held):
     machine.write = write
     machine.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *args: fat_steps.__setitem__(0, fat_steps[0] + 1),
                         begin=0xC009C5E4, end=0xC009C5E4)
+
+    def live(uc, *_):
+        # the sample swap starts with the live pattern's samples only: the pattern in RAM names the three, as the loader starts
+        block = struct.unpack('<I', bytes(uc.mem_read(PATTERN_IN_RAM, 4)))[0] + 4
+        for part in range(16):
+            uc.mem_write(block + 0x808 + 0x330 * part, struct.pack('<H', 500 + part if part < 3 else 0xFFFF))
+
+    machine.uc.hook_add(unicorn.UC_HOOK_CODE, live, begin=0xC00364F0, end=0xC00364F0)
     device = Dev(payload, flash, held=held, machine=machine)
     device.run(3)
-    digest = hashlib.sha256(b''.join(struct.pack('<IH', address, value) for address, value in sorted(dsp.items()))).hexdigest()
+    # PCM addresses relative to the first PCM word: the sample swap, on at start, places the bank behind its guard
+    base = min(dsp, default=0)
+    digest = hashlib.sha256(b''.join(struct.pack('<IH', address - base, value)
+                                     for address, value in sorted(dsp.items()))).hexdigest()
     return {'active': [slot for slot in range(500, 503) if device.read(META + slot * 0x45C + 11, 1) == b'\1'],
-            'metadata': device.read(META + 500 * 0x45C, 3 * 0x45C).hex(), 'pcm_sha256': digest,
-            'pcm_words': len(dsp), 'cursor': device.u32(CURSOR), 'fat_steps': fat_steps[0], 'asserts': machine.asserts}
+            'metadata': b''.join(struct.pack('<I', device.u32(at) - base) + device.read(at + 4, 0x45C - 4)
+                                 for at in range(META + 500 * 0x45C, META + 503 * 0x45C, 0x45C)).hex(),
+            'pcm_sha256': digest,
+            'pcm_words': len(dsp), 'cursor': device.u32(CURSOR) - base, 'fat_steps': fat_steps[0], 'asserts': machine.asserts}
 
 
 def cases(payload, flash, folder):

@@ -85,7 +85,9 @@ Driver Setup Utility danach die Neuinstallation an, schließen. Die App sagt das
 Blechy auch ([Rettung](../rettung.md)). Korgs Windows-Treiber bindet nach VID/PID; wie er auf eine zweite Schnittstelle
 reagiert, ist offen.
 
-## Offen
+## Schneller über die vorhandene Schnittstelle
+
+Die Befehlsaufgabe schreibt eine Antwort Byte für Byte in einen Ausgangsring von 1 bis 2 KiB und wartet, bis er Platz hat; sie rechnet währenddessen nichts anderes. Von 135,6 ms je 32-KiB-Block am Gerät sind Packen, CRC und FatFs gut 3 %, der Rest liegt im Senden über USB und im Rechner. Was am Protokoll bleibt, sind FILE READ STREAM (bis zu acht Blöcke je Anfrage), das BEGIN des nächsten Blocks unmittelbar hinter dem DATA, und das schnellere Packen und Prüfen; alles andere braucht die zweite Schnittstelle von oben. Zahlen und Fälle: [USB schneller](../messungen/2026-11-30-usb-schneller.md). Quelle: Messung (Emulator) und die Messung am Gerät vom 26.10.
 
 - Device-Qualifier und BOS am Gerät (brauchen Root für `lsusb -v`).
 - Ob der Handler EP2 bis EP4 schon im Interrupt abfragt oder nur EP1.

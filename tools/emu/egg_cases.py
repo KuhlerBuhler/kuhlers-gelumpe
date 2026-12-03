@@ -8,8 +8,8 @@ firmware keeps in the flash at switch-off (0x2300F7), and it stays there after a
 With the egg-sample patch (red and Hacktribe, tools/patch/egg_sample.py) the show first loads BLECH onto sample 500 (index 499):
 its name, its metadata and its PCM in the DSP (the DSP model's image, word for word the reference decoder's), the voice's slot
 lookup gives it an entry. Without room in the DSP memory the page says NOT ENOUGH STORAGE, no show runs, nothing is loaded and
-the unlock byte stays; once there is room again the next try loads it. EXPORT ALL SAMPLE writes it into e2sSample.all, and the
-next start loads it from there.
+the unlock byte stays; once there is room again the next try loads it. Saved sample libraries exclude the egg;
+an unlocked start loads its built-in PCM.
 
     tools/emu/.venv/bin/python tools/emu/egg_cases.py --patched NEW.VSB
 """
@@ -29,6 +29,7 @@ import last_pattern_cases  # noqa: E402
 import egg_sample  # noqa: E402
 import ht_osc_cases as hc  # noqa: E402
 import fat32  # noqa: E402
+import sample_swap  # noqa: E402
 from dsp_model import DspModel  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import Dev, SWITCH_SCREEN  # noqa: E402
@@ -103,6 +104,7 @@ CURSOR = 0xC00F9C80             # the DSP allocation pointer
 DSP_TOP = 0x01C65EC0            # the free memory is this minus the cursor (0xC004E218)
 ROW_OF = 0xC004E2F0             # (wave number minus 50) -> the physical index
 VOICE_SLOT = 0xC0099788         # the voice's slot lookup: the slot's entry or 0
+SAMPLE_TEST = 0xC007DEAC        # the firmware's test whether a slot holds a sample (model, slot): SELECT SAMPLE steps by it
 TRANSPORT = 0xC06BC318          # not 0 while the sequencer plays or records
 
 
@@ -188,6 +190,7 @@ def sample_cases(payload, flash=None):
     mc.press(dev, "exit", wait=0.3)
     add("later_shows_load_nothing", again == (1, cursor + 64000, 0) and not dev.m.asserts, f"egg, cursor, uploads {again}")
 
+    swapping = dev.u32(sample_swap.STATE + sample_swap.OFF['MODE']) in (1, 2)
     dev.call(SWITCH_SCREEN, 14, 0)                                      # DATA UTILITY > EXPORT ALL SAMPLE
     dev.run(0.4)
     mc.press(dev, "menu")
@@ -200,16 +203,21 @@ def sample_cases(payload, flash=None):
     volume = fat32.Volume(card)
     try:
         exported = volume.read(f"/KORG/{hc.folder(payload)}/e2sSample.all")
-    except Exception as error:                                          # noqa: BLE001 the detail names it
-        exported = str(error).encode()
+    except fat32.FatError:
+        exported = b""
     finally:
         volume.close()
     at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else 0
     d = exported.find(b"data", at) if at else -1
     pcm = exported[d + 8:d + 8 + struct.unpack_from("<I", exported, d + 4)[0]] if d >= 0 else b""
     at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else None
-    add("export_leaves_it_out", exported.startswith(b"e2s sample all") and at == 0,
-        f"{len(exported)} bytes exported, index of 499 {at}")
+    if swapping:
+        code = dev.u32(mc.load_bar.ERR_CODE)
+        add("export_is_refused", not exported and code == 0x40,
+            f"{len(exported)} bytes exported, warning code {code:#x}")
+    else:
+        add("export_leaves_it_out", exported.startswith(b"e2s sample all") and at == 0,
+            f"{len(exported)} bytes exported, index of 499 {at}")
 
     kept = last_pattern_cases.switch_off(dev)                           # the firmware keeps the unlock in the flash
     if kept is None or kept[EGG_FLASH] != UNLOCKED:
@@ -288,6 +296,23 @@ def library_cases(payload, flash=None):
         loaded[:3] == ("BLECH", egg_sample.CATEGORY, 1) and box.resident(500)
         and box.dsp_bytes(loaded[3], len(want)) == want and not box.m.asserts,
         f"499 {loaded}, 500 loaded {box.resident(500)}")
+
+    dev = box.dev                                                       # SAMPLE EDIT never shows the egg's sample on 500
+    box.to_main()
+    dev.call(c.SWITCH_SCREEN, 37, 0)
+    box.run(0.4)
+    model = dev.call(0xC0035AD8)
+    tests = (dev.call(SAMPLE_TEST, model, egg_sample.SLOT), dev.call(SAMPLE_TEST, model, 500))
+    dev.call(0xC007EC74, model, 500 - dev.u32(model + 0x3FC), 1)
+    box.tap("menu", 0.5)
+    seen = []
+    for step in (-1, -1, 1, 1):
+        dev.turn(step)
+        box.run(0.3)
+        seen.append(dev.u32(model + 0x3FC))
+    add("sample_edit_skips_it", tests == (0, 1) and seen == [500] * 4 and not box.m.asserts,
+        f"the firmware's sample test of 499 and 500 {tests}, SELECT SAMPLE's dial from 500 {seen}")
+    box.tap("exit", 0.5)
 
     mc.for_build(box.payload)
     mc.keep_awake(box.dev)

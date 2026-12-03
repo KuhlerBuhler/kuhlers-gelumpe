@@ -50,9 +50,9 @@ export function installWebMidiStub({ image = null, channel = 9, latencyMs = 2, t
   output.send = data => {
     const reply = device.handle(data);
     if (!reply) return;                       // the hardware's way of saying no
-    setTimeout(() => {
-      if (input.onmidimessage) input.onmidimessage({ data: Uint8Array.from(reply) });
-    }, latencyMs);
+    [reply, ...device.takeFollowUp()].forEach((one, i) => setTimeout(() => {
+      if (input.onmidimessage) input.onmidimessage({ data: Uint8Array.from(one) });
+    }, latencyMs * (i + 1)));
   };
 
   const access = {
