@@ -65,7 +65,9 @@ class Link:
     def __init__(self, ask, pipe=None):
         self.ask = ask
         self.pipe = pipe
+        self.echoed = False   # the host opens the port twice: an answer `call` took also waits in the pipe's input
         found = ask([0xF0, 0x42, 0x50, 0x00, 0x00, 0xF7])
+        self.echoed = pipe is not None
         if found[:4] != [0xF0, 0x42, 0x50, 0x01] or found[6] not in (0x23, 0x24):
             raise SystemExit(f"no Electribe answered the search: {bytes(found).hex()}")
         self.channel, self.model = found[4] & 15, found[6]
@@ -86,8 +88,17 @@ class Link:
             raise SystemExit(f"an answer that is not ours: {bytes(got[:12]).hex()}")
         return dec(got[7:-1])
 
+    def ahead(self, message):
+        """Send `message` on the pipe; its answer comes through `reply`. Answers `call` took are dropped from the pipe first."""
+        if self.echoed:
+            while self.pipe[1](0.05) is not None:
+                pass
+            self.echoed = False
+        self.pipe[0](message)
+
     def call(self, func, words, reply):
         got = self.ask([0xF0, 0x42, 0x30 + self.channel, 0, 1, self.model, func, *enc(words), 0xF7])
+        self.echoed = self.pipe is not None
         if got[:7] != [0xF0, 0x42, 0x30 + self.channel, 0, 1, self.model, reply]:
             raise SystemExit(f"an answer that is not ours: {bytes(got[:12]).hex()}")
         return dec(got[7:-1])
@@ -115,7 +126,7 @@ def read_block(link, select, at, n):
 def read_stream(link, select, at, n, count):
     """`count` blocks of `n` bytes from `at` in one request. Returns the blocks that came whole and in order, fewer when the line went
     quiet or an answer was wrong; the caller reads the rest block by block."""
-    link.pipe[0](link.frame(FILE_READ_STREAM, struct.pack("<III", select | at, n, count)))
+    link.ahead(link.frame(FILE_READ_STREAM, struct.pack("<III", select | at, n, count)))
     blocks = []
     while len(blocks) < count:
         raw = link.reply(6.0 if not blocks else 2.0, R_FILE_READ)
@@ -159,8 +170,8 @@ def write(link, select, data, block=2048):
         declared = None
         following = data[at + block:at + 2 * block]
         if link.pipeline and following:
-            link.pipe[0](link.frame(DATA, chunk))
-            link.pipe[0](link.frame(FILE_BEGIN, struct.pack("<3I", select | (at + block), len(following), zlib.crc32(following))))
+            link.ahead(link.frame(DATA, chunk))
+            link.ahead(link.frame(FILE_BEGIN, struct.pack("<3I", select | (at + block), len(following), zlib.crc32(following))))
             words = link.reply(12.0, R_DATA)
             ahead = link.reply(3.0, R_FILE_BEGIN) if words is not None else None
             if words is None:

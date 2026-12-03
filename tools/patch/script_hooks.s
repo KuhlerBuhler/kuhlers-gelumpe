@@ -70,6 +70,10 @@ input_power_no:
     bl script_popup_input
     pop {r0, lr}
 
+    bl bootmenu_input
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     bl migrate_input
     cmp r0, #0
     ldr r0, [sp, #8]
@@ -563,6 +567,7 @@ script_frame_run:
     push {r4-r11, lr}
     sub sp, sp, #4
     mov r4, r0
+    bl bootmenu_frame
     bl migrate_frame
     mov r7, #0
     mov r8, #ERR_OK

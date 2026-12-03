@@ -470,11 +470,11 @@ class CatalogueOwnership(unittest.TestCase):
                 self.assertEqual(s.state("GEN"), 8)
                 self.assertEqual(s.state("FILE"), 0)
 
-    def test_writer_restores_small_library_mode(self):
+    def test_writer_keeps_the_swap_on_for_a_small_library(self):
         s = self.setup_writer(size=8192)
         self.assertEqual(s.call("catalogue_begin"), 0)
         self.assertEqual(s.call("catalogue_end", 1, 0), 0)
-        self.assertEqual(s.state("MODE"), 0)
+        self.assertEqual(s.state("MODE"), 1)
 
     def test_a_repaired_record_clears_its_previous_source_failure(self):
         s = self.setup_writer()
@@ -1163,6 +1163,23 @@ class Resident(unittest.TestCase):
 
 
 class LibraryOwnership(unittest.TestCase):
+    def test_a_missing_library_keeps_auto_save_and_initializes_the_lock(self):
+        for status in (4, 5):
+            for panel, held, mode in ((True, False, 1), (True, True, 0), (False, False, 0)):
+                with self.subTest(status=status, panel=panel, held=held):
+                    s = self.setup_loader()
+                    s.uc.mem_write(F["PANEL"], word(0xC1003000 if panel else 0))
+                    s.uc.mem_write(0xC1003018, word(p.KILL if held else 0))
+                    s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+                    s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+                    s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+                    s.uc.mem_write(F["F_OPEN"], arm.assemble(f"mov r0, #{status}\nbx lr", origin=F["F_OPEN"]).bytes)
+                    self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), status)
+                    self.assertEqual(s.state("MODE"), mode)
+                    self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
+                    self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+                    self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+
     def test_large_library_moves_the_native_boot_cursor_above_the_guard(self):
         s = self.setup_loader()
         s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
@@ -1176,12 +1193,31 @@ class LibraryOwnership(unittest.TestCase):
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
         self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 128)
 
-    def test_small_library_keeps_the_native_boot_cursor(self):
-        s = self.setup_loader(size=4096)
-        s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
-        self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
-        self.assertEqual(s.state("MODE"), 0)
-        self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"])
+    def test_every_library_size_turns_the_swap_on(self):
+        for size in (4096, p.CAP_DEFAULT + 0x1000, p.CAP_DEFAULT + 0x1001):
+            with self.subTest(size=size):
+                s = self.setup_loader(size=size)
+                s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
+                self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
+                self.assertEqual(s.state("MODE"), 1)
+                self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 32)
+
+    def test_the_start_loads_only_the_live_pattern_for_every_library_size(self):
+        """A library the DSP could hold whole is no exception: the loader skips what the live pattern does not use."""
+        skip, load = 0xC1005000, 0xC1005100
+        header, pattern = 0xC1006000, 0xC1007000
+        for size in (4096, p.CAP_DEFAULT + 0x1000, p.CAP_DEFAULT + 0x1001):
+            for slot, expected in ((500, load), (501, skip)):
+                with self.subTest(size=size, slot=slot):
+                    s = self.setup_loader(size=size)
+                    for at, back in ((F["SKIP_NEXT"], skip), (0xC00366DC, load)):
+                        s.uc.mem_write(at, arm.assemble(f"ldr r0, ={back}\nbx lr\n.pool", origin=at).bytes)
+                    self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
+                    s.uc.mem_write(F["PATPTR"], word(pattern))
+                    for i in range(16):
+                        s.uc.mem_write(pattern + 0x80C + i * 0x330, struct.pack("<H", 500 if i == 0 else 0xFFFF))
+                    got = s.call("ss_skip", regs={R.UC_ARM_REG_R5: header, R.UC_ARM_REG_R8: header + 0x14 + 4 * slot})
+                    self.assertEqual(got, expected)
 
     def setup_loader(self, size=p.CAP_DEFAULT + 4097, close_status=0):
         s = Swap()
@@ -1213,11 +1249,11 @@ class LibraryOwnership(unittest.TestCase):
         self.assertTrue(all(event[1:] == (8, 0, 0) for event in s.events[1:]), s.events)
         self.assertEqual(s.call("cached", 601), 0)
 
-    def test_small_library_keeps_a_path_and_initialized_state_for_later_edits(self):
+    def test_small_library_keeps_a_path_and_initialized_state(self):
         s = self.setup_loader(size=4096)
         s.set_state("TSTATE", 0xFFFFFFFF)
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
-        self.assertEqual(s.state("MODE"), 0)
+        self.assertEqual(s.state("MODE"), 1)
         self.assertEqual(s.state("GEN"), 8)
         self.assertEqual(s.state("TSTATE"), 0)
         self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.PATH, 12)), b"SD:/own.all\0")
@@ -1229,7 +1265,7 @@ class LibraryOwnership(unittest.TestCase):
                 self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
                 expected = ["recover", "open", "close", "repair", "open"] if size < 4096 else ["recover", "open"]
                 self.assertEqual([event[0] for event in s.events], expected)
-                self.assertEqual(s.state("MODE"), 0)
+                self.assertEqual(s.state("MODE"), 1)
 
     def test_a_failed_close_prevents_repair_of_a_short_header(self):
         s = self.setup_loader(size=512, close_status=1)
@@ -1356,6 +1392,14 @@ class FramePosting(unittest.TestCase):
                 self.assertEqual(s.posts, [])
                 self.assertEqual(s.state('POSTED'), 5)
 
+    def test_a_failed_swap_still_posts_steps_while_a_save_is_requested(self):
+        s = self.setup_frame()
+        s.set_state('MODE', 2)
+        s.uc.mem_write(p.SAVE_REQUESTS + 64, word(1 << 3))
+        for _ in range(51):
+            s.call('ss_frame')
+        self.assertEqual(len(s.posts), 2)
+
     def test_an_inflight_transfer_defers_without_latching_a_swap_error(self):
         s = Swap()
         s.set_state('TSTATE', 1)
@@ -1378,7 +1422,7 @@ class Ready(unittest.TestCase):
         self.assertEqual(s.call("needs", 601), 0, "a failed job is not scheduled again")
         self.assertEqual(s.call("ready", 5), 1, "a failed sample and one the file lacks leave their parts empty")
         s.uc.mem_write(p.HDR, word(0))
-        self.assertEqual(s.call("ready", 5), 0, "without a header nothing counts as missing")
+        self.assertEqual(s.call("ready", 5), 1, "without a sample library nothing can be loaded")
         s.valid_header()
         s.set_state("MODE", 2)
         s.uc.mem_write(p.STATE + p.FAILED, bytes(128))
@@ -1430,6 +1474,7 @@ class Ready(unittest.TestCase):
 
     def test_the_sequence_end_plays_the_running_pattern_again(self):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=False)
         s.parts(5, [601])
         player = 0xC1000000
@@ -1482,6 +1527,57 @@ class Ready(unittest.TestCase):
 
 
 class Place(unittest.TestCase):
+    def native_delete(self, s, *, changed=True):
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], word(p.NO_SAVE_MAGIC))
+        s.uc.mem_write(F["DELETE"], arm.assemble(f"b {s.sym['protect_delete']}", origin=F["DELETE"]).bytes)
+        code = (f"ldr r1, ={F['META']}\nldr r2, =0x45c\nmla r1, r2, r0, r1\n"
+                f"mov r0, #0\nstrb r0, [r1, #11]\nmov r0, #{int(changed)}\npop {{r3, pc}}\n.pool")
+        s.uc.mem_write(F["DELETE"] + 4, arm.assemble(code, origin=F["DELETE"] + 4).bytes)
+
+    def test_evicting_a_shared_row_clears_the_marks_of_every_emptied_slot(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        s.uc.mem_write(F["NAMES"] + 997 * 32 + 30, struct.pack("<H", 1048))
+        self.assertEqual(s.call("mark_clean", 997, s.u32(p.PROTECTION_REV)), 1)
+        at = p.NO_SAVE + 4 * (998 >> 5)
+        s.uc.mem_write(at, word((1 << (998 & 31)) | (1 << (997 & 31)) | (1 << (996 & 31))))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.u32(at), 1 << (996 & 31))
+
+    def test_evicting_a_row_clears_an_indirect_alias_mark(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        s.slot(997, active=False)
+        s.uc.mem_write(F["MAP_C"] + 997 * 8 + 2, struct.pack("<H", 998))
+        self.assertEqual(s.call("mark_clean", 997, s.u32(p.PROTECTION_REV)), 1)
+        at = p.NO_SAVE + 4 * (997 >> 5)
+        s.uc.mem_write(at, word(1 << (997 & 31)))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.call("resident", 997), 0)
+        self.assertEqual(s.u32(at), 0)
+
+    def test_evicting_a_slot_clears_only_its_no_save_mark(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        at = p.NO_SAVE + 4 * (998 >> 5)
+        s.uc.mem_write(at, word((1 << (998 & 31)) | (1 << (997 & 31))))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.u32(at), 1 << (997 & 31))
+
+    def test_native_deletion_clears_marks_only_when_it_removes_a_row(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                s = Swap()
+                self.native_delete(s, changed=changed)
+                s.slot(998, base=F["DSP_MIN"], length=0x100)
+                at = p.NO_SAVE + 4 * (998 >> 5)
+                s.uc.mem_write(at, word(1 << (998 & 31)))
+                self.assertEqual(s.call("protect_delete", 998), int(changed))
+                self.assertEqual(s.u32(at), 0 if changed else 1 << (998 & 31))
+
     def test_only_the_final_candidate_check_masks_interrupts(self):
         s = Swap()
         s.slot(998, base=F["DSP_MIN"], length=0x100)
@@ -1586,16 +1682,24 @@ class CacheJob(unittest.TestCase):
         return s
 
     def test_card_read_errors_and_short_chunks_invalidate_the_catalogue(self):
+        retry = p.AUX + p.AUX_WORDS["A_RETRY"]
         for status, got in ((1, 32), (0, 30)):
-            with self.subTest(status=status, got=got):
-                s = self.job()
-                s.uc.mem_write(F["F_READ"], arm.assemble(
-                    f"mov r0, #{status}\nbx lr", origin=F["F_READ"]).bytes)
-                s.set_state("GOT", got)
-                self.assertEqual(s.read_call("chunk"), 1)
-                self.assertEqual(s.state("MODE"), 2)
-                self.assertEqual(s.state("J_STATE"), 0)
-                self.assertEqual(s.calls, [])
+            for tried in (p.CARD_RETRIES - 1, p.CARD_RETRIES):
+                with self.subTest(status=status, got=got, tried=tried):
+                    s = self.job()
+                    s.set_state("MODE", 1)
+                    s.uc.mem_write(retry, word(tried))
+                    s.uc.mem_write(F["F_READ"], arm.assemble(
+                        f"mov r0, #{status}\nbx lr", origin=F["F_READ"]).bytes)
+                    s.set_state("GOT", got)
+                    self.assertEqual(s.read_call("chunk"), 1)
+                    # A retry left drops the job for a reopened file; the slot stays loadable.
+                    self.assertEqual(s.state("MODE"), 2 if tried == p.CARD_RETRIES else 1)
+                    self.assertEqual(s.u32(retry), min(tried + 1, p.CARD_RETRIES))
+                    self.assertEqual(s.state("J_STATE"), 0)
+                    self.assertEqual(s.u32(p.STATE + p.FAILED + 4 * (601 >> 5)) >> (601 & 31) & 1,
+                                     int(tried == p.CARD_RETRIES))
+                    self.assertEqual(s.calls, [])
 
     def test_install_does_not_adopt_a_new_generation_during_placement(self):
         s = self.job(cached=True)
@@ -2113,7 +2217,33 @@ class ExportAll(unittest.TestCase):
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: opened.append(1), begin=F["F_OPEN"], end=F["F_OPEN"])
                 result = s.call("ss_export_open", 0xC1000000, 0xC1000100, 0x0A)
                 self.assertEqual(bool(opened), not refused)
-                self.assertEqual(result, 10 if refused else 0)
+                self.assertEqual(result, p.EXPORT_REFUSED if refused else 0)
+                if refused:
+                    lines = [bytes(s.uc.mem_read(p.sample_errors.STATE + at, 32)).split(b"\0")[0]
+                             for at in (p.sample_errors.S_TITLE, p.sample_errors.S_TEXT)]
+                    self.assertEqual(lines, [b"Warning", b"Samples Auto-Saved"])
+                    self.assertEqual(s.call("ss_export_code", result), p.sample_errors.OUR_CODE)
+
+
+class SaveRequests(unittest.TestCase):
+    def test_sample_edit_script_sets_the_bitmap_the_swap_reads(self):
+        import pathlib, re
+        text = (pathlib.Path(__file__).with_name("script_sample_edit.s")).read_text()
+        value = re.search(r"^\.equ SE_SAVE,\s*(0x[0-9A-Fa-f]+)", text, re.M).group(1)
+        self.assertEqual(int(value, 16), p.SAVE_REQUESTS)
+
+    def test_the_no_save_marks_are_their_own_bitmap_cleared_at_start(self):
+        self.assertEqual(p.NO_SAVE, 0xC2767EC0)
+        self.assertGreaterEqual(p.NO_SAVE, p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"] + 4)
+        self.assertLessEqual(p.NO_SAVE + 128, p.HDR)
+        s = Swap()
+        s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+        s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+        s.call("aux_init_all")
+        self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+        self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
 
 
 class NativeGate(unittest.TestCase):

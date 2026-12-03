@@ -46,8 +46,8 @@ def relocate(box, pcm):
     staged = pcm.ljust((len(pcm) + 31) & ~31, b'\0')
     box.m.uc.mem_write(c.CURSOR, struct.pack('<I', base + len(staged)))
     box.m.uc.mem_write(c.spec.STAGE, staged)
-    if box.state('MODE') != 0:
-        raise AssertionError('replacement requires a native MODE0 collection')
+    if not box.resident(500):
+        raise AssertionError('replacement requires the live sample 500 in the DSP')
     box.dev.call(0xC004EF28, c.spec.STAGE, base, len(staged) // 2)
     if box.dsp_bytes(base, len(staged)) != staged:
         raise AssertionError('native replacement DSP bytes differ')

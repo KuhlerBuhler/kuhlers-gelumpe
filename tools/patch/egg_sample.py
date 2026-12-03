@@ -42,7 +42,7 @@ import arm  # noqa: E402
 HEADER = 0x100
 RAM = 0xC0000000
 HACKTRIBE_CODE = (0x170100, 0x40)    # erased in Korg's own build, same rule as src/firmware.mjs buildOf
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 WAV = ROOT / "data" / "egg" / "blech.wav"
 
 EGG_CODE = 0xC01AD200                # the entry the runtime calls (script_egg_sample.s), the same in both builds

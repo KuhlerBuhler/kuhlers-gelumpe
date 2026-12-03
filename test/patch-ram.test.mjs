@@ -34,6 +34,21 @@ test("the sample swap's code fills the room between the SysEx buffer and its fil
   }
 });
 
+test("the runtime has 10 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
+  const sets = { hacktribe: chosen("hacktribe"), stock: chosen("stock"), synth: read("data/patches/blech-synth.json").patches.map(read) };
+  for (const [build, set] of Object.entries(sets)) {
+    const ram = byId(set, "script-runtime").ram;
+    const area = source => ram.find(entry => entry.source === `tools/patch/script_hooks.py:${source}`);
+    // 12 KiB when MORE4 began at 0xC0149400; Hacktribe's groove table moved it to 0xC014B400, and the import preview and the
+    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them
+    assert.ok(area("LANG").length >= 10 * 1024, `${build}: MORE3 keeps 10 KiB free`);
+    assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
+    const dug = area("DUG_STATE");
+    const preview = area("PREVIEW") ?? ram.find(entry => entry.source === "tools/patch/script_preview.s:PV_STATE");   // the preview took its slot
+    assert.ok(parseInt(dug.at, 16) + dug.length <= parseInt(preview.at, 16), `${build}: the two slots do not overlap`);
+  }
+});
+
 test("the synth set keeps its code and declared state inside the measured free image run", () => {
   const synth = read("data/patches/blech-synth.json").patches.map(read);
   assert.deepEqual(selectFor(synth, "synth").reasons, []);
