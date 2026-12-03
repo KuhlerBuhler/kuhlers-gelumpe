@@ -209,6 +209,12 @@
   "pl_path": {
    "keep": "Dateipfad"
   },
+  "pv_text_error": {
+   "text": "Fehler"
+  },
+  "pv_text_full": {
+   "keep": "Fachwort bleibt"
+  },
   "sample_folder": {
    "keep": "Dateipfad"
   },
