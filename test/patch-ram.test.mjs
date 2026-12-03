@@ -55,7 +55,7 @@ test("the runtime has 9 KiB of code room left, a second code section, and a RAM 
     const ram = byId(set, "script-runtime").ram;
     const area = source => ram.find(entry => entry.source === `tools/patch/script_hooks.py:${source}`);
     // 12 KiB when MORE4 began at 0xC0149400; Hacktribe's groove table moved it to 0xC014B400, and the import preview and the
-    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them (10,156 bytes
+    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them (10,068 bytes
     // left on red with both); the second section has only about 400 bytes left on red, so the next big feature needs a new area
     assert.ok(area("LANG").length >= 9 * 1024, `${build}: MORE3 keeps 9 KiB free`);
     assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
