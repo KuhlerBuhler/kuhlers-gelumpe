@@ -120,6 +120,8 @@ ARENA_L, ARENA_L_END = 0xC1010000, 0xC273AA40
 DSP_GUARD = 32
 CAP_DEFAULT = 0x1900000 - DSP_GUARD
 CHUNK = 0x10000                 # DSP bytes per chunk, the transport's largest call
+CHUNK_PLAY = 0x4000             # DSP bytes per chunk while the sequencer plays: a unit then holds the command task ~5 ms
+CMD_QUEUE = 0xC034057C          # the command post's object; its +8 is the ring (0xC002D5D8, 0xC002D4C8)
 BUDGET = 150_000_000 // 1000 * 15  # timer 3 ticks (150 MHz) one command task step may work for: 15 ms
 MSG = 0x7E                      # the step's command number; the firmware's table ends at 44
 MAIN = 1                        # the main screen
@@ -289,7 +291,7 @@ def equs(screens):
              "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
-             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
+             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
@@ -1405,6 +1407,9 @@ st_same:
     ldr r0, [r0, #0x10]
     str r0, [r11, #T0]
 st_loop:
+    bl cmd_waiting
+    cmp r0, #0
+    bne st_ret
     ldr r0, [r11, #MODE]
     cmp r0, #1
     bne st_ret
@@ -2146,11 +2151,14 @@ chunk:
     ldr r4, [r11, #J_LEN]
     ldr r5, [r11, #J_DONE]
     sub r6, r4, r5
-    cmp r6, #CHUNK
-    movhi r6, #CHUNK
+    bl unit_size
+    cmp r6, r0
+    movhi r6, r0
+    ldr r0, [r11, #J_STAGED]
+    cmp r0, #0
+    movne r6, r0
     add r7, r6, #31
     bic r7, r7, #31
-    ldr r0, [r11, #J_STAGED]
     cmp r0, #0
     bne ck_out
     ldr r0, [r11, #J_SRC]
@@ -2808,6 +2816,32 @@ ss_export_code:
 """
 
 NO_SAVE_ENTRY = r"""
+; Playback first: a pattern switch posts its load to the command task, which runs this step too. r0 = 1 while another
+; command waits in the task's ring (head and tail of 64), so the step ends and the load runs at once. Clobbers r1.
+cmd_waiting:
+    ldr r0, =CMD_QUEUE
+    ldr r0, [r0]
+    cmp r0, #0
+    ldrne r0, [r0, #8]
+    cmpne r0, #0
+    bxeq lr
+    ldr r1, [r0, #8]
+    ldr r0, [r0, #12]
+    sub r0, r1, r0
+    ands r0, r0, #63
+    movne r0, #1
+    bx lr
+
+; r0 = the DSP bytes of one unit: CHUNK_PLAY while the transport plays, so no unit holds the command task long, else CHUNK.
+unit_size:
+    push {r1-r3, r12, lr}
+    bl TRANSPORT
+    ldr r0, [r0, #0x308]
+    cmp r0, #1
+    moveq r0, #CHUNK_PLAY
+    movne r0, #CHUNK
+    pop {r1-r3, r12, pc}
+.pool
 no_save_clear_row:
     push {r0-r8, lr}
     mov r4, r0
