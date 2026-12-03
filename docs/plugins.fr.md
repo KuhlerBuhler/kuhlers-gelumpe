@@ -1140,10 +1140,10 @@ avec une limite par défaut de 32768 emplacements, déduite des 128 Kio divisés
 Un bloc compilé peut donc être refusé au chargement. Les limites de format 65536/65535 ne
 promettent pas qu’un tel tableau tienne réellement dans le [pool](glossary.en.md#pool) de l’appareil.
 
-Le pool occupe la zone FF de l’image entre `0xC01D7000` et `0xC01F7000`, soit 131072 octets.
-La lecture hors ligne des images personnelles y a trouvé FF ; cela prouve une zone libre dans
-l’image, pas son absence d’utilisation sur l’appareil.
-[Mesure](messungen/2026-10-14-skript-haken.md). Le bloc de Blechy est hors du pool, à
+Le pool occupe la RAM au-dessus de l’image, entre `0xC276F000` et `0xC278F000`, soit 131072 octets,
+entre les tampons du Sample Swap et son cache supérieur. Le firmware ne touche pas cette zone, quelle que
+soit la couleur. Après la mise sous tension elle contient des octets quelconques ; le runtime n’a besoin
+d’aucune valeur de départ, car il remplit de zéros chaque entrée et toutes les variables d’un plugin au chargement. Le bloc de Blechy est hors du pool, à
 `0xC0184000`, dans la plage FF `0xC01720B0` à `0xC01A0000` partagée avec le changement de
 pattern et la barre de chargement ; son bloc fait 9940 octets. Ces emplacements n’ont pas été validés sur l’appareil.
 Les opérandes 16 bits du format 2 ajoutent deux instructions ARM chacune,

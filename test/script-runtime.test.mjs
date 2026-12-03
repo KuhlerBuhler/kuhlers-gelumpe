@@ -91,7 +91,7 @@ test("fault-status: native script hooks in firmware leave control usable and exp
   assert.ok(vsb && existsSync(vsb), "E2_VSB must name the local firmware");
   assert.ok(available, "firmware emulation requires Unicorn");
   const runtime = 0xC01AE000;
-  const pool = 0xC01D7000;
+  const pool = 0xC276F000;
   const blech = buildOf(new Uint8Array(readFileSync(vsb))) !== "hacktribe";
   const model = buildOf(new Uint8Array(readFileSync(vsb))) === "synth" ? 0x23 : 0x24;
   const read = blech ? (channel, addr, length) => blechRead(channel, addr, length, model) : readRam;

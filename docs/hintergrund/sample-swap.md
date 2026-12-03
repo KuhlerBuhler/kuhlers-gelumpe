@@ -49,7 +49,7 @@ Die Dateiverarbeitung `src/sample-file.mjs` hat keine Grenze bei 25 MiB: Ein Ein
 
 Quelle: Messung 2026-11-09/sample-swap-develop
 
-Die Besitzer im oberen RAM im vollen Build (gemessen im Emulator): Dateipuffer ab `0xC274F000`, Index `0xC2768000`, Cache-Verzeichnis `0xC2769000`, Schutzdaten `0xC276CE80`, Signaturen `0xC3FFF000`. Der Schutzcode bei `0xC019C520` liest Wörter bei `0xC276CEBC`. Ein erfolgreiches Modusergebnis gibt diese Bereiche nicht zur Wiederverwendung frei, und echtes DMA ist dort nicht geprüft.
+Die Besitzer im oberen RAM im vollen Build (gemessen im Emulator): Dateipuffer ab `0xC274F000`, Index `0xC2768000`, Cache-Verzeichnis `0xC2769000`, Schutzdaten `0xC276CE80`, oberer Cache ab `0xC278F000`, Signaturen `0xC3FFF000`. Dazwischen, `0xC276F000` bis `0xC278F000`, liegt der Plugin-Pool der Laufzeit. Der Schutzcode bei `0xC019C520` liest Wörter bei `0xC276CEBC`. Ein erfolgreiches Modusergebnis gibt diese Bereiche nicht zur Wiederverwendung frei, und echtes DMA ist dort nicht geprüft.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
 

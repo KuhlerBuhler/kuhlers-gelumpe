@@ -59,7 +59,6 @@ def areas(layout):
         ("runtime state, ring, LED", layout["runtime"], layout["runtimeEnd"]),
         ("menu items", script_hooks.MENU_ITEMS, script_hooks.MENU_ITEMS_END),
         ("menu state and settings buffers", script_hooks.MENU_STATE, script_hooks.MENU_STATE + 0x200),
-        ("plugin pool", layout["pool"], layout["poolEnd"]),
         ("card work area (FIL, loader state)", layout["card"], layout["input"]),
         ("block buffer (file reads land here)", layout["input"], FREE_END),
     ]

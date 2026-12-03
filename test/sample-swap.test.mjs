@@ -95,8 +95,9 @@ test("the swap code stays clear of the current splash editor payload", () => {
   }
 });
 
-test("its state is in a free run and its buffers and cache above the interrupt stack", () => {
-  assert.deepEqual(PATCH.ram.slice(0, 2).map(r => [r.at, r.length]), [["0xC0188800", 0x1E4], ["0xC274F000", 0xC4000000 - 0xC274F000]]);
+test("its state is in a free run and its buffers and cache above the interrupt stack, around the plugin pool", () => {
+  assert.deepEqual(PATCH.ram.slice(0, 3).map(r => [r.at, r.length]),
+    [["0xC0188800", 0x1E4], ["0xC274F000", 0xC276F000 - 0xC274F000], ["0xC278F000", 0xC4000000 - 0xC278F000]]);
 });
 
 test("it is part of the BLECH set and composes with every other patch of both red builds", async () => {
