@@ -4,16 +4,14 @@ import hashlib
 import json
 from pathlib import Path
 import struct
-import sys
 import unittest
 from unittest.mock import patch
 
+from tools.dsp import dsp_extract
+from tools.patch import blue_resampling_dsp as rec
+from tools.patch import user_samples as us
+
 ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-from tools.dsp import dsp_extract  # noqa: E402
-from tools.patch import blue_resampling_dsp as rec  # noqa: E402
-from tools.patch import user_samples as us  # noqa: E402
 
 MANIFEST = ROOT / 'data/patches/blue-resampling-dsp-synth.json'
 

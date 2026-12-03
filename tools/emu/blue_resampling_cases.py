@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Emulator checks for resampling on the blue (tools/patch/blue_resampling_dsp.py, user_samples.py us_rec_*), with Korg's own
+DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
+
+A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and goes to [User] 1. Checked: the take
+equals the DSP's output (the DSP sends it negated), nothing in the sample window outside the take and its zeros changes, the
+[User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, end and a 1:1 pitch to the
+voice. A second take started close to the window's end stops there by itself and writes nothing behind it.
+
+The real DSP starts no voice for a [User] sample in this rig, also for one loaded from the card (2026-12-03); what the voice
+gets is read from the ARM's call instead.
+
+    PYTHONPATH=tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched NEW.VSB
+"""
+import argparse
+import json
+import math
+import os
+from pathlib import Path
+import struct
+import sys
+import tempfile
+
+import unicorn
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
+
+import blackfin_worker
+import fx_level_cases as fx
+import lifetime
+import machine
+import synth_probe as sp
+import user_samples as spec
+from blackfin_backend import BlackfinPort, BackendError
+from blackfin_rom import SysControl
+from firmware import identify
+from splash_cases import Dev
+
+START, STOP, POS = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x20
+PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
+
+
+def entry(name, ok, detail):
+    return {"id": f"blueresampling:{name}", "ok": bool(ok), "detail": str(detail)}
+
+
+class Rig(fx.Rig):
+    """fx_level_cases.Rig with the synth's flash bank, so the start's load leaves [User] ready to add to."""
+
+    def __init__(self, payload, worker, work):
+        source, self.capture = Path(work) / "rx.raw", Path(work) / "tx.raw"
+        source.write_bytes(fx.test_signal(burst=False))
+        os.environ["BLECH_SPORT_RX_SOURCE"] = str(source)
+        os.environ["BLECH_SPORT_TX_CAPTURE"] = str(self.capture)
+        self.port = BlackfinPort(worker, operating=True, timeout=15, rom=SysControl(),
+                                 sport=dict(core_hz=fx.CORE_HZ, input="file"), host_transport="fifo")
+        self.port.__enter__()
+        try:
+            profile = identify(payload)
+            self.build = profile.build
+            flash = sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
+            self.m = machine.Machine(payload, flash=flash, profile=profile, dsp_backend=self.port)
+            self.dev = Dev(payload, machine=self.m)
+            while not self.m.booted and self.m.time_ns < 12e9 and not self.m.asserts:
+                self.m.run_until(self.m.time_ns / 1e9 + .1)
+            if not self.m.booted:
+                raise BackendError(f"no main screen after {self.m.time_ns / 1e9:.1f} s")
+            self.m.finish_boot()
+            self.run(0.5)
+        except BaseException:
+            self.close()
+            raise
+
+    def u32(self, address):          # the patch's own RAM: no Sampler-to-synth mapping (Dev.u32 maps STATE)
+        return struct.unpack("<I", bytes(self.m.uc.mem_read(address, 4)))[0]
+
+    def window(self):
+        be = self.port.backend
+        return b"".join(be.read(a, min(0x100000, spec.PCM_END - a)) for a in range(spec.DSP_BASE, spec.PCM_END, 0x100000))
+
+    def pad(self, on):
+        self.m.send([4, 0, 0, 100 if on else 0, 1 if on else 0])
+        self.run(0.3)
+
+
+def correlation(x, y):
+    n = min(len(x), len(y))
+    x, y = x[:n], y[:n]
+    mx, my = sum(x) / n, sum(y) / n
+    sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
+    sx, sy = math.sqrt(sum((a - mx) ** 2 for a in x)), math.sqrt(sum((b - my) ** 2 for b in y))
+    return sxy / (sx * sy) if sx and sy else 0.0
+
+
+def cases(payload, worker=None):
+    worker = str(blackfin_worker.find(worker))
+    out = []
+    with tempfile.TemporaryDirectory(prefix="blue-resampling-") as work:
+        r = Rig(payload, worker, work)
+        try:
+            be, call = r.port.backend, r.dev.call
+            out.append(entry("dsp_code", be.read(spec.REC_LINE + spec.REC_MARK, 4) == struct.pack("<I", spec.REC_MAGIC),
+                             f"marker at {spec.REC_LINE + spec.REC_MARK:#x}"))
+            r.pad(True)
+            osc = struct.unpack("<H", bytes(r.m.uc.mem_read(r.u32(PATTERN_PTR) + PART_OSC, 2)))[0]
+            before = r.window()
+            first = r.frame()
+            started = call(START)
+            r.run(0.25)
+            middle = call(POS)
+            r.run(0.25)
+            stopped = call(STOP, 1)
+            last = r.frame()
+            after = r.window()
+            raw = bytes(r.m.uc.mem_read(spec.UT, 64))
+            size, base = struct.unpack_from("<II", raw, 0x14)
+            nxt, loaded = r.u32(spec.STATE + 8), r.u32(spec.STATE)
+            room = (size & ~31) + 0x80
+            lo, hi = base - spec.DSP_BASE, base - spec.DSP_BASE + room
+            take = struct.unpack(f"<{size // 2}h", be.read(base, size))
+            tx = [(a + b) / 2 for a, b in r.frames(first, last)]
+            fit = min(((correlation(take[1000:3000], tx[1000 + k:3000 + k]), k) for k in range(0, 400)))
+            out += [
+                entry("start_stop", started == spec.E_OK and stopped == spec.E_OK and 0 < middle < size,
+                      f"start {started}, {middle} bytes after 0.25 s, stop {stopped}, {size} bytes"),
+                entry("length", 0.45 * 96000 < size < 0.7 * 96000, f"{size} bytes = {size / 96000:.3f} s mono at 48 kHz"),
+                entry("equals_output", fit[0] < -0.9999, f"correlation with the DSP's output {fit[0]:.6f} at lag {fit[1]}"),
+                entry("only_its_room", before[:lo] == after[:lo] and before[hi:] == after[hi:]
+                      and after[lo + size:hi] == bytes(room - size),
+                      f"window {spec.DSP_BASE:#x}..{spec.PCM_END:#x} unchanged outside {base:#x}..{base + room:#x}, zeros behind the take"),
+                entry("record", loaded == 1 and nxt == base + room and raw[:2] == b"\xff\xff"
+                      and bytes(r.m.uc.mem_read(spec.USER_OSC, 8)) == b"RESAMPLE",
+                      f"[User] {loaded}, S_NEXT {nxt:#x}, slot {raw[:2].hex()} (not in the file yet)"),
+            ]
+            # the pad on [User] 1: what the ARM hands the voice
+            calls = []
+
+            def on_wave(uc, address, size_, data):
+                at = uc.reg_read(UC_ARM_REG_SP)
+                calls.append([uc.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
+                             + list(struct.unpack("<2I", bytes(uc.mem_read(at, 8)))))
+            r.pad(False)
+            r.encoder(fx.SAMPLE_ENCODER, spec.OSC_COUNT - osc)
+            wave = sp.FUNCS["wave_to_dsp"]
+            hook = r.m.uc.hook_add(unicorn.UC_HOOK_CODE, on_wave, begin=wave, end=wave)
+            r.m.uc.ctl_flush_tb()
+            r.pad(True)
+            r.m.uc.hook_del(hook)
+            r.pad(False)
+            got = calls[0] if calls else None
+            out.append(entry("pad_plays_take", got and got[2] == base and got[3] == size - 2 and got[5] == spec.ROOT_WORD,
+                             f"voice start {got and hex(got[2])}, end {got and hex(got[3])}, pitch {got and hex(got[5])}; "
+                             f"take at {base:#x}, {size} bytes"))
+            # full: a take that starts 0x400 bytes before the end stops there
+            r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
+            tail_before = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
+            full_start = call(START)
+            r.run(0.05)
+            pos = struct.unpack("<I", be.read(spec.REC_LINE + spec.REC_POS, 4))[0]
+            full_bytes = call(POS)
+            tail_after = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
+            thrown = call(STOP, 0)
+            out.append(entry("full_stops_at_end", full_start == spec.E_OK and pos == spec.REC_END and full_bytes == 0x400
+                             and tail_before == tail_after and thrown == spec.E_OK,
+                             f"start {full_start}, POS {pos:#x} (end {spec.REC_END:#x}), {full_bytes} bytes, nothing behind the end changed"))
+        finally:
+            r.close()
+    return out
+
+
+def main():
+    lifetime.load_gate()
+    lifetime.exit_with_parent()
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("what", choices=("cases",))
+    p.add_argument("--patched", required=True, type=Path)
+    p.add_argument("--worker", help="a Blackfin worker (default: blackfin_worker.find)")
+    a = p.parse_args()
+    entries = cases(a.patched.read_bytes()[0x100:], a.worker)
+    print(json.dumps(entries, indent=1))
+    return 0 if all(e["ok"] for e in entries) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
