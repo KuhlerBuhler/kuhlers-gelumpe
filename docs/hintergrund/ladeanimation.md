@@ -59,10 +59,24 @@ geprüft wird nur, dass der Lauf nicht über Byte 1023 hinaus schreibt.
 
 ## Welches Bild wann
 
-Der Fortschritt läuft in Promille p (0 bis 999, 1000 erst wenn der Loader fertig ist). Gezeigt wird Fortschritts-Bild
-p * (N - 1) / 1000, abgerundet (`progressIndex`, `loading_anim.progress_index`): das letzte Bild also erst am Ende. Die
-Schleife spielt nach Zeit, ein Bild alle 96 ms: mit Byte 5 = P ab P Prozent und beim Fertig, mit Byte 5 = 0 wenn der
-Fortschritt 500 ms stand (`load_bar.STALL_MS`).
+Der Fortschritt läuft in Promille p (0 bis 999, 1000 erst wenn der Loader fertig ist). Das Ziel ist Fortschritts-Bild
+p * (N - 1) / 1000, abgerundet (`progressIndex`, `loading_anim.progress_index`): das letzte Bild also erst am Ende.
+Gezeigt wird höchstens ein Bild weiter als das letzte, ein neues Bild höchstens alle 50 ms (`load_bar.FRAME_MS`). Das
+Bild springt also nie, auch nicht, wenn das Laden springt: Sample Swap lädt beim Start nur die Samples des Patterns,
+dann ist der Loader nach wenigen Prozent fertig und die Animation läuft ihm hinterher. Die Zahl im Bild ist Teil des
+Bildes und folgt damit auch dem gezeigten Bild, nicht dem echten Wert. Ein Durchlauf von Blechy (101 Bilder) dauert so
+mindestens rund 5 Sekunden.
+
+Die Schleife spielt nach Zeit, ein Bild alle 96 ms, und beginnt jedes Mal bei ihrem ersten Bild: mit Byte 5 = P, sobald
+der Fortschritt und das gezeigte Bild bei P Prozent sind, und beim Fertig; mit Byte 5 = 0, wenn der Fortschritt und das
+gezeigte Bild 500 ms standen (`load_bar.STALL_MS`).
+
+Ist das Laden fertig, bevor die Animation durch ist, bleibt sie über dem Hauptbildschirm stehen. Der Hauptbildschirm
+kommt erst, wenn beides erfüllt ist: geladen, das letzte Fortschritts-Bild stand 50 ms, und eine Schleife ab P Prozent
+(das Finale) hat einmal ganz gespielt. Eine Schleife beim Warten (Byte 5 = 0) gehört nicht dazu. Länger als 2 Sekunden
+nach dem Laden hält sie den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kommt er, auch wenn noch Bilder fehlen. Endet der Loader mit
+einem Fehler (Kartenfehler), geht die Animation wie bisher, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
+das Boot-Menü bleiben, wie sie sind.
 
 ## Prüfung vor dem ersten Bild
 
@@ -84,11 +98,11 @@ blau bleibt er Reserve der Laufzeit:
 | Bereich | Inhalt |
 |---|---|
 | `0xC01A6000` bis `0xC01AA000` | RAM: die Datei von der Karte, 16384 Byte, beim Start gelesen; `FF` im Abbild |
-| `0xC01AA000` bis `0xC01AC000` | Standard-Blechy `assets/blechy/loading.blla` (7918 Byte), vom Patch geschrieben |
-| `0xC01AC000` bis `0xC01AC800` | Code: Prüfen, Abspielen, Zählen der Lesevorgänge |
+| `0xC01AA000` bis `0xC01ABF00` | Standard-Blechy `assets/blechy/loading.blla` (7918 Byte), vom Patch geschrieben |
+| `0xC01ABF00` bis `0xC01AC620` | Code: Prüfen, Abspielen, Zählen der Lesevorgänge (dahinter liegt ein Teil des Easter-Egg-Samples) |
 | `0xC01AC800` + 0x40 | RAM: welche Animation, gezeigtes Bild, gelesene Bytes, Rate, gezeigter Fortschritt |
 | `0xC01ACC00` + 0x400 | RAM: das Fortschritts-Bild auf dem Schirm |
-| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8) |
+| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
 
 ## Von der Karte
 
@@ -141,7 +155,8 @@ beginnt transparent (wie im Browser). Geprüft gegen das bekannte 10 x 10 Beispi
 
 `test/loading-anim.test.mjs`, `test/gif.test.mjs`, `tools/patch/test_loading_anim.py` (Python gegen eine Datei aus dem
 JS-Encoder, braucht node; dazu Standard-Blechy Bild für Bild gegen `load_bar.compose_reference`). Die Emulator-Fälle
-stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`).
+stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`, `case_paced`: schneller Start mit Sample Swap zeigt
+jedes Bild der Reihe nach und hält den Hauptbildschirm bis zum Ende des Finales, höchstens 2 Sekunden, langsamer Start wie bisher).
 
 ## In der App
 
