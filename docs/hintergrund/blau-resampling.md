@@ -1,0 +1,41 @@
+# Resampling auf der blauen
+
+Korgs blaue Electribe 2 (Synth 2.02) hat kein RESAMPLING: ihr DSP kennt die Befehle `0x3A`/`0x3B` der roten nicht. BLECH
+bekommt dafür eine eigene Aufnahme in den Sample-Speicher des DSP, bedient wie auf der roten. Hier stehen die Zahlen, auf
+denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
+
+## Vorbild: Resampling der roten
+
+Gemessen im Emulator (Hacktribe 2.02 mit BLECH), Quelle: Messung (Emulator):
+
+- SHIFT+REC öffnet das Sampling-Fenster. Seiten: "Sampling Mode" (Mono/Stereo), "Sampling Source" (Audio In/Resampling),
+  "Memory" (freier Speicher). Das Drehrad ändert den Wert.
+- Mit Quelle Resampling startet PLAY Pattern und Aufnahme zugleich, die Anzeige zeigt "Now Sampling!".
+- REC vor dem Start schließt das Fenster. STOP beendet die Aufnahme und zeigt "New Sample" mit dem nächsten freien Platz.
+- WRITE speichert, EXIT verwirft ("Working...") und gibt den Speicher wieder frei.
+- Der DSP schreibt jedes Sample selbst linear an ein Ziel bis zu einem Ende, das die CPU setzt (gelesen, Befehl `0x3B`).
+
+## Weg: der DSP schreibt selbst
+
+Zwei Wege wurden gemessen, Quelle: Messung (Emulator mit Gerätekosten, Blackfin-Worker):
+
+| Weg | DSP je Sample | ARM |
+|---|---:|---:|
+| Abgriff wie gebaut (Mono-Summe ins Erfassungswort) | 18 Zyklen | 0 |
+| Abgriff plus 32-Bit-Ring (was `0x37` je Sample tut) | 23 Zyklen | Ring lesen und zurückschreiben: 5,1 + 1,1 ms je 100 ms, rund 6 % |
+| Abgriff plus lineares 16-Bit-Schreiben bis zum Ende | 28 Zyklen | nur Position abfragen |
+
+Budget sind 10 752 Zyklen je Sample (516 MHz, 48 kHz, hergeleitet). Lineares Schreiben kostet also 0,26 % davon. Der
+Simulator rechnet nur den Kern; der Schreibzugriff ins SDRAM kommt am Gerät dazu (ein Wort je Sample über den
+Schreibpuffer, nicht gemessen). Der Weg über den Ring braucht zusätzlich einen Leser, der alle 100 ms drankommt; auf der
+roten riss genau diese Frist am Gerät. Darum schreibt der DSP selbst. Damit der DSP Werte sieht, die die CPU über den
+Host-Port schreibt, macht der Abgriff die Zeile vorher ungültig (`FLUSHINV`), weil `0x01F00000` im DSP cachebar ist.
+
+Werkzeug: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
+
+## Wie lang eine Aufnahme sein kann
+
+Der Platz für eigene Samples auf der blauen liegt zwischen dem Ende der Werkswellen und `0x1365AE0`. Mit der aus den WAVs
+nachgebauten Werksbank enden die Werkswellen bei `0xE03E60`, frei sind 5 643 392 Byte, Quelle: Messung (Emulator). Das sind
+58,8 s mono mit 48 kHz und 16 Bit. Die echte Werksbank ist etwa 100 KB größer (geschätzt), also rund 57,7 s. Jedes
+importierte eigene Sample verkürzt das.
