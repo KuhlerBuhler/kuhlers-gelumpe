@@ -12,8 +12,9 @@ has the same content: a change to pswitch_cases.py runs the pattern switch cases
 A changed firmware or flash is another input, so all of its tasks run. The list is exact when each task has a process
 of its own (parallel.py does that while it keeps results); tasks that share a process list what all of them used, more
 than each needs, which only means a task runs again more often than it would have to. Files of Python itself and of
-its packages are not listed: the Python and Unicorn versions are part of the key instead. So are the variables E2_*
-and GELUMPE_* of the environment that can change what a task does.
+its packages are not listed: the Python and Unicorn versions are part of the key instead. So are the variables E2_*,
+ESX_* and GELUMPE_* of the environment that can change what a task does (the ESX-1's check, tools/esx/emu/check.py,
+keeps its tasks here too; its firmware is in the shared data as on the Electribe 2, and ESX_FW_DIR counts like E2_VSB).
 
 The files live in $GELUMPE_CACHE_DIR/task (cachefiles.py). They hold results only, no firmware: check entries, hashes,
 and for the start scenarios (bootmap.scenario_task) the addresses of the code that ran and a 0/1 mask of the bytes read.
@@ -129,7 +130,7 @@ def _unicorn():
 def inputs(kind, data):
     """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn
     and the environment."""
-    env = sorted((k, v) for k, v in os.environ.items() if k.startswith(("E2_", "GELUMPE_")) and k not in QUIET)
+    env = sorted((k, v) for k, v in os.environ.items() if k.startswith(("E2_", "ESX_", "GELUMPE_")) and k not in QUIET)
     parts = ["task-v1", kind, sys.version, _unicorn(), env]
     for name in sorted(data):
         value = data[name]

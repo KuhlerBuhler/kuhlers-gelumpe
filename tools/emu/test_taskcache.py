@@ -10,10 +10,12 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fat32  # noqa: E402
 import parallel  # noqa: E402
+import taskcache  # noqa: E402
 
 TOY_A = '''
 import uuid
@@ -107,6 +109,14 @@ class TaskCacheTest(unittest.TestCase):
         self.assertTrue(all(a != b for a, b in zip(first, off)))
         os.environ.pop("GELUMPE_CACHE")
         self.assertEqual(self.nonces()[0], first, "with the cache back on the kept results are there again")
+
+    def test_the_variables_of_both_devices_are_in_the_key_and_quiet_ones_are_not(self):
+        base = taskcache.inputs("test", self.data)
+        for name in ("E2_VSB", "ESX_FW_DIR"):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: "/somewhere/else"}):
+                self.assertNotEqual(taskcache.inputs("test", self.data), base)
+        with mock.patch.dict(os.environ, {"GELUMPE_JOBS": "7"}):
+            self.assertEqual(taskcache.inputs("test", self.data), base)
 
     def test_what_the_main_script_imports_is_not_what_a_worker_used(self):
         # check.py imports every case module; a worker started by spawn would run it again and list them all
