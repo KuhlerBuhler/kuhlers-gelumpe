@@ -35,10 +35,18 @@ def bank():
 
 def fragmented_card(folder):
     path = f'/KORG/{folder}/e2sSample.all'
-    data = bank()
     image = fat32.format_image(64 * 1024 * 1024)
     volume = fat32.Volume(image)
-    volume.write(path, data)
+    volume.write(path, bank())
+    volume.close()
+    fragment(image, path)
+    return image
+
+
+def fragment(image, path):
+    """Moves every second cluster of the file to another place: its chain no longer runs in one piece."""
+    volume = fat32.Volume(image)
+    data = volume.read(path)
     old = volume.chain(volume.stat(path).cluster)
     extra = volume._alloc(len(old))
     chain = []
@@ -54,7 +62,6 @@ def fragmented_card(folder):
         volume._set(cluster, chain[index + 1] if index + 1 < len(chain) else fat32.EOC)
     assert volume.read(path) == data
     volume.close()
-    return image
 
 
 def load(payload, flash, image, held):
