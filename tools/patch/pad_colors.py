@@ -29,7 +29,7 @@ changes, the other may have to change too (it takes the overlap colour or gives 
 With the default colours (red, blue) or no setting written only the chords change; with EXIT held at power-on nothing does. Nothing goes to flash.
 
 Power save: while the firmware dims the backlight (its flag 0xC00F9310, set by 0xC0028AB4), every LED goes out dimmed by the
-BLECH page POWER SAVE, LED DIMMING (0 to 100 percent, 75 when never set, on a curve the eye sees in even steps, LED_DIM_KEEP; the
+BLECH page POWER SAVE, LED DIMMING (steps 0 to 5, 3 when never set, on a curve the eye sees in even steps, LED_DIM_KEEP; the
 panel takes levels: the plugin Pulsieren pulses smoothly on the device, 18.10.); the knob LEDs too, unless KNOB LEDS is OFF (then dark, as without power
 save; device test 15.11.: they went dark in power save whatever KNOB LEDS said, and ON did not bring them back). The hook at the start
 of 0xC0028AB4 runs the firmware's function and sends every LED again when the state changed, so the pads dim and come back
@@ -79,18 +79,30 @@ S_CACHE = 0x4C                  # 16 words: pc_chord's result for each pad
 S_IDLE = 0x8C                   # byte: the percent IDLE POWER SAVE keeps (script_idle.s:PC_IDLE writes it), FF never written
 _PC_IDLE = re.search(r"\.equ PC_IDLE, PC_CODE \+ (0x[0-9A-Fa-f]+)", Path(__file__).with_name("script_idle.s").read_text())
 assert _PC_IDLE and CODE_AT + int(_PC_IDLE[1], 16) == STATE + S_IDLE < STATE_END, "script_idle.s:PC_IDLE must be STATE + S_IDLE"
-# LED DIMMING: the percent each step dims (the menu's dial, script_menu.s:led_dim_percent, keeps the step 8 places on) and the
-# part of the brightness it keeps, in 256ths, (brightness * keep + 255) >> 8: 255 keeps every value, 0 puts it out. The panel
-# shows 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed, 60 percent was the first darker step),
-# so the curve starts at 96 for 10 percent and every further 10 percent keeps 0.7 of the step before (perceptual, not linear).
+# LED DIMMING: the page shows steps 0 to 5 (device wish 03.12., before it showed percent). The patch keeps a code 0 to 11 in
+# bits 12 to 15 of the setting word, the percent a BLECH up to 1.4.x dimmed by (LED_DIM_PERCENT; 0, a setting never written,
+# was 75). Each code goes out as the step nearest to it (LED_DIM_STEP, a tie takes the lighter step, 75 and never written
+# the default step 3), so a file from before shows the nearest step at once and keeps its bytes until the next WRITE stores
+# the step's own code (LED_DIM_CODE). The part of the brightness a step keeps, in 256ths, (brightness * keep + 255) >> 8: the
+# panel shows 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed), so the curve starts at 96
+# for 10 percent and every further 10 percent keeps 0.7 of the one before (perceptual, not linear). The steps take every
+# second point of it, 0, 10, 30, 50, 70, 90 percent, so each step keeps about half of the one before; 3 is the 50 percent of
+# 1.5 test builds (23 of 255), 5 the darkest point of the curve that still lights a LED.
 LED_DIM_PERCENT = (75, 80, 90, 100, 0, 10, 20, 30, 40, 50, 60, 70)
-LED_DIM_KEEP = tuple(255 if p == 0 else 0 if p == 100 else round(96 * 0.7 ** ((p - 10) / 10)) for p in LED_DIM_PERCENT)
+LED_DIM_STEPS = (0, 10, 30, 50, 70, 90)
+LED_DIM_DEFAULT = 3
+LED_DIM_STEP = tuple(LED_DIM_DEFAULT if p == 75 else min(range(len(LED_DIM_STEPS)), key=lambda k: (abs(LED_DIM_STEPS[k] - p), k))
+                     for p in LED_DIM_PERCENT)
+LED_DIM_CODE = tuple(LED_DIM_PERCENT.index(75 if k == LED_DIM_DEFAULT else p) for k, p in enumerate(LED_DIM_STEPS))
+_STEP_KEEP = tuple(255 if p == 0 else round(96 * 0.7 ** ((p - 10) / 10)) for p in LED_DIM_STEPS)
+LED_DIM_KEEP = tuple(_STEP_KEEP[k] for k in LED_DIM_STEP)
+assert all(LED_DIM_STEP[c] == k for k, c in enumerate(LED_DIM_CODE)), "a step's own code must read back as that step"
 
 
 def led_dim(value, step, idle=100):
-    """The brightness a LED goes out with while dimmed: LED DIMMING step `step` (rounded up, so a lit LED stays lit below 100
-    percent), with IDLE POWER SAVE keeping `idle` percent the darker of the two."""
-    return (value * min(LED_DIM_KEEP[step], idle * 41 >> 4) + 255) >> 8
+    """The brightness a LED goes out with while dimmed: LED DIMMING step `step` 0 to 5 (rounded up, so a lit LED stays lit),
+    with IDLE POWER SAVE keeping `idle` percent the darker of the two."""
+    return (value * min(LED_DIM_KEEP[LED_DIM_CODE[step]], idle * 41 >> 4) + 255) >> 8
 
 
 KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13, measured on the device 10.10.)
@@ -167,8 +179,8 @@ SOURCE = """
     b pc_texts                  ; +12 (kind) -> r0 = title, r1 = the colour's name
     b pc_over_set               ; +16 (OVERLAP 0 the colour left, 1 red, 2 blue, 3 pink): stored, the pads sent again later
     b pc_over_get               ; +20 -> r0 = OVERLAP
-    b pc_keep_set               ; +24 (LED DIMMING step 0 to 11, 0 the 75 percent of before): stored, the LEDs sent again later
-    b pc_keep_get               ; +28 -> r0 = the LED DIMMING step
+    b pc_keep_set               ; +24 (LED DIMMING code 0 to 11, LED_DIM_CODE; 0 the default step 3): stored, the LEDs sent again later
+    b pc_keep_get               ; +28 -> r0 = the LED DIMMING code (script_menu.s:led_dim_step turns it into the step)
 b pc_colour_get             ; +32 (kind 24 PAD COLOR or 25 SELECT COLOR) -> r0 = its colour, 0 red, 1 blue, 2 pink
 b pc_colour_set             ; +36 (kind, colour): stored, the pads sent again later; a colour the other kind has swaps the two
 b pc_knob_set               ; +40 (KNOB LEDS 1 OFF or 0 ON, r1 = 1 send them now): stored
@@ -274,7 +286,7 @@ pc_set:
     ldr r1, [r12, #S_SETTING]   ; OVERLAP (bits 8 to 9) stays; never written is none
     cmn r1, #1
     moveq r1, #0
-    and r1, r1, #0xF300         ; and the LED DIMMING step (bits 12 to 15)
+    and r1, r1, #0xF300         ; and the LED DIMMING code (bits 12 to 15)
     orr r0, r0, r1
     str r0, [r12, #S_SETTING]
     mov r0, #1
@@ -333,7 +345,7 @@ pc_over_get:
     and r0, r0, #3
     bx lr
 
-; r0 = the LED DIMMING step 0 to 11 (pc_dim): into bits 12 to 15 of the setting word; the LEDs go out again with the next LED
+; r0 = the LED DIMMING code 0 to 11 (LED_DIM_CODE): into bits 12 to 15 of the setting word; the LEDs go out again with the next LED
 ; message (S_PEND). Keeps r1 to r11.
 pc_keep_set:
     ldr r12, =STATE
@@ -935,9 +947,10 @@ pd_no:
     mov r0, #0
     bx lr
 
-; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit unless the step is 100 percent).
-; The step (bits 12 to 15 of the setting word, device wish 19.10.) picks the 256ths kept from pc_keep, a curve the eye sees in
-; even steps (LED_DIM_KEEP in pad_colors.py); step 0, also a setting never written, is 75 percent. That is in the firmware's
+; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit).
+; The code (bits 12 to 15 of the setting word, device wish 19.10.) picks the 256ths kept from pc_keep, the keep of the step
+; nearest to it on a curve the eye sees in even steps (LED_DIM_KEEP in pad_colors.py); code 0, also a setting never written, is
+; the default step 3. That is in the firmware's
 ; power save; IDLE POWER SAVE keeps S_IDLE percent, and with both the darker of the two goes out. Keeps every other register.
 pc_quarter:
     push {r0, r1, r12, lr}
@@ -960,7 +973,7 @@ pq_idle:
     add r0, r0, #255
     mov r2, r0, lsr #8
     pop {r0, r1, r12, pc}
-pc_keep:                        ; 256ths kept for the steps 0 to 11 (LED_DIM_KEEP): dimmed by 75, 80, 90, 100, then 0 to 70 percent
+pc_keep:                        ; 256ths kept for the codes 0 to 11 (LED_DIM_KEEP): each the keep of its step
     .byte @PC_KEEP@
 .align 2
 
