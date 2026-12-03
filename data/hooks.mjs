@@ -55,6 +55,7 @@ export const CHAINS = {
     { id: "part-bind", sites: [0xC0099D88] },
     { id: "osc-choice", sites: [0xC0040DB4] },
     { id: "sample-name", sites: [0xC00997CC] },
+    { id: "import-destination-name", sites: [0xC006A2A4, 0xC006A2C4] },
     { id: "next-line", sites: [0xC0086DB4] },
     { id: "export-all-open", sites: [0xC0039FB0] },
     { id: "export-all-code", sites: [0xC0039FBC] },

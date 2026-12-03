@@ -1,4 +1,4 @@
-; The boot menu: MENU held alone at power-on lists the firmware files (*.VSB) in KORG/blechtribe/Firmware on the card. The wheel,
+; The boot menu: MENU held alone at power-on lists the firmware files (*.VSB) in KORG/blechtribe/System on the card. The wheel,
 ; EDIT or PART < > choose, MENU asks "Are You Sure ?", WRITE loads the file into RAM and starts it, EXIT goes back to the list or,
 ; in the list, starts the firmware from flash. Nothing here writes the flash: the next power-on starts the firmware from flash.
 ; Every error before the running image is overwritten (no card, no folder, no file, a read error, a file that is not a sampler
@@ -48,6 +48,9 @@
 .equ BM_STUB, 0xC3E10000
 .equ BM_STACK, 0xC3E20000
 .equ BM_IMAGE, 0xC0000000
+.equ BM_PANEL_TX, 0xC033E648     ; UART0's send queue (the panel messages go through it): +0x14 bytes queued
+.equ BM_UART0_LSR, 0x01C42014
+.equ BM_DRAIN, 200              ; waits of one tick for the panel line to go quiet
 .equ BM_KEY_MENU, 0x09
 .equ BM_KEY_EXIT, 0x0D
 .equ BM_KEY_WRITE, 0x0E
@@ -363,6 +366,29 @@ bm_go_clean:
     mov r0, #0
     .word 0xEE070F9A            ; mcr p15, 0, r0, c7, c10, 4: drain the write buffer
     .word 0xEE070F15            ; mcr p15, 0, r0, c7, c5, 0: invalidate the instruction cache
+    ldr r6, =BM_DRAIN
+; The panel takes 5-byte messages. Jump only between two: half a message on the line makes the new start's version question
+; read wrong, and the start then begins the panel update (emulator; docs/hintergrund/panel-controller.md).
+bm_go_drain:
+    .word 0xE10F7000            ; mrs r7, cpsr
+    orr r3, r7, #0xC0
+    .word 0xE121F003            ; msr cpsr_c, r3: IRQ and FIQ off, so no task queues a message and the TX interrupt waits
+    ldr r1, =BM_PANEL_TX
+    ldrsh r2, [r1, #0x14]       ; bytes still queued (the firmware queues a whole message with IRQ off)
+    ldr r1, =BM_UART0_LSR
+    ldr r3, [r1]
+    and r3, r3, #0x40           ; TEMT: the last byte is out
+    eor r3, r3, #0x40
+    orrs r3, r3, r2
+    beq bm_go_jump              ; IRQ stays off up to the stub
+    .word 0xE121F007            ; msr cpsr_c, r7
+    subs r6, r6, #1
+    beq bm_go_jump              ; never empty: the stub turns IRQ off itself
+    mov r0, #1
+    ldr r12, =OS_WAIT
+    blx r12
+    b bm_go_drain
+bm_go_jump:
     ldr r0, =BM_BUF+0x100
     ldr r12, =BM_STUB
     bx r12
@@ -627,7 +653,7 @@ bm_header:
     .ascii "SYSTEM"
     .byte 0, 0
 bm_folder:
-    .asciz "SD:KORG/blechtribe/Firmware"
+    .asciz "SD:KORG/blechtribe/System"
 bm_ext:
     .asciz ".vsb"
 bm_t_title:
