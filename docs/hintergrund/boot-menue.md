@@ -7,7 +7,7 @@ Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **herg
 ## Bedienung
 
 - **Öffnen:** MENU allein beim Einschalten halten. MENU zusammen mit EXIT öffnet nichts, EXIT ist der [Notschalter](../patcher.md#notschalter). Ohne MENU läuft der Start wie immer. Gemessen im Emulator.
-- **Liste:** `START FROM CARD` zeigt die Dateien mit der Endung `.VSB` (Groß- und Kleinschreibung egal) aus `KORG/blechtribe/Firmware`, bis zu 16. Ordner, versteckte Dateien (Punkt vorn, etwa macOS `._`) und andere Endungen fehlen. Rad und EDIT wählen. Gemessen im Emulator.
+- **Liste:** `START FROM CARD` zeigt die Dateien mit der Endung `.VSB` (Groß- und Kleinschreibung egal) aus `KORG/blechtribe/System`, bis zu 16, also auch die `SYSTEM.VSB` dort. Ordner, versteckte Dateien (Punkt vorn, etwa die 4 KB großen macOS-Dateien `._SYSTEM.VSB`) und andere Endungen wie `ORIGINAL.BIN` fehlen. Rad und EDIT wählen. Gemessen im Emulator.
 - **Starten:** MENU fragt `Are You Sure ?`, WRITE lädt die Datei, EXIT geht zurück zur Liste.
 - **Abbrechen:** EXIT in der Liste startet die Firmware aus dem Flash wie immer.
 - Fehlt der Ordner oder liegt keine VSB darin, steht 1,5 s `NO FIRMWARE ON CARD`, dann läuft der Start weiter. Gemessen im Emulator.

@@ -2,7 +2,7 @@
 """Emulator checks for the boot menu (tools/patch/script_bootmenu.s, docs/hintergrund/boot-menue.md).
 
 check.py runs `cases` on every patched copy of the sampler that carries the BLECH menu. MENU held alone at power-on lists the
-*.VSB files of KORG/blechtribe/Firmware; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
+*.VSB files of KORG/blechtribe/System; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
 loads the file into RAM and starts it from the reset path. A start without MENU, with EXIT held too, with no folder, and every
 file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
 sees no erase and no program command on the way, and a panel turned during the start does not stop it. With e2sSample.all on the
@@ -32,7 +32,7 @@ STATE = 0xC0190100 + 0xE00      # MG_WORK + BM_AT of the sampler builds
 MAGIC = 0x544F4F42
 MENU, EXIT, WRITE = 0x09, 0x0D, 0x0E
 KILL = menu_cases.KILL
-FOLDER = "KORG/blechtribe/Firmware"
+FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
 CODE = 0xF0000
 HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
@@ -135,7 +135,7 @@ def flash_writes(dev):
 
 def files_two(payload):
     return {f"{FOLDER}/Alpha.VSB": vsb(marked(payload)), f"{FOLDER}/beta.vsb": vsb(payload), f"{FOLDER}/notes.txt": b"x",
-            f"{FOLDER}/._Alpha.VSB": b"mac", f"{FOLDER}/Old.VSB/x.bin": b"folder"}
+            f"{FOLDER}/._Alpha.VSB": b"mac".ljust(4096, b"\0"), f"{FOLDER}/ORIGINAL.BIN": b"bin", f"{FOLDER}/Old.VSB/x.bin": b"folder"}
 
 
 # ---- groups --------------------------------------------------------------------------------------------------------------

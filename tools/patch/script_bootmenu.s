@@ -1,4 +1,4 @@
-; The boot menu: MENU held alone at power-on lists the firmware files (*.VSB) in KORG/blechtribe/Firmware on the card. The wheel,
+; The boot menu: MENU held alone at power-on lists the firmware files (*.VSB) in KORG/blechtribe/System on the card. The wheel,
 ; EDIT or PART < > choose, MENU asks "Are You Sure ?", WRITE loads the file into RAM and starts it, EXIT goes back to the list or,
 ; in the list, starts the firmware from flash. Nothing here writes the flash: the next power-on starts the firmware from flash.
 ; Every error before the running image is overwritten (no card, no folder, no file, a read error, a file that is not a sampler
@@ -627,7 +627,7 @@ bm_header:
     .ascii "SYSTEM"
     .byte 0, 0
 bm_folder:
-    .asciz "SD:KORG/blechtribe/Firmware"
+    .asciz "SD:KORG/blechtribe/System"
 bm_ext:
     .asciz ".vsb"
 bm_t_title:
