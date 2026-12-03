@@ -70,7 +70,7 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | Sample swap | On the red Sampler, `e2sSample.all` stays on the card whatever its size and samples load as needed; the start loads only the first pattern's samples. With playback stopped, WAV import adds a free slot to the file. The sample name is available before the audio is loaded. Works with the original 2.02 firmware and Hacktribe; tested in the emulator. |
 | Start image editor | edit the start image and store it in the flash (the storage place is derived; whether it works on the device is open) |
 | MFX 2 | a second master effect on TOUCH SCALE, switched on or off on the BLECH menu page MFX 2 (applies from the next start) |
-| Plugin runtime with BLECH menu | runs plugins from the card and adds the "BLECH" screen to the EDIT ring ([plugins](plugins.en.md)); also carries Blechy, the app built into BLECHTRIBE, as the last page of the ring: his block lies in the image at `0xC0184000` and is loaded at start before the card, with or without a card, and with EXIT held at power-on he is absent |
+| Plugin runtime with BLECH menu | runs plugins from the card and adds the "BLECH" screen to the EDIT ring ([plugins](plugins.en.md)); from 1.5, DATA UTILITY groups its functions into PATTERN, AUDIO, SAMPLE, BLECH and SYSTEM, with SOFTWARE UPDATE in SYSTEM (3/3); also carries Blechy, the app built into BLECHTRIBE, as the last page of the ring: his block lies in the image at `0xC0184000` and is loaded at start before the card, with or without a card, and with EXIT held at power-on he is absent |
 | Power-off picture | instead of the firmware's "Power Off" box Blechy waves next to a line, then the picture goes out like an old tube; before the power hold is released the LEDs and the display light go off (the firmware does this only after releasing it, so a device kept alive through its audio cables stayed lit); while a card command hangs, holding the power key 8 s switches off without the save, never during a flash write |
 | IDLE SAVE | BLECH menu CUSTOMIZATION > POWER SAVE > IDLE SAVE dims the display light and the LEDs after 2, 3 and 4 minutes without a touch, after 5 they go dark. OFF, ON or BATTERY ONLY (the default): with BATTERY ONLY the device stays awake on the adapter and plugging it in wakes it at once. BATTERY ONLY writes the settings as version 6, which BLECHTRIBE up to 1.4.8 refuses; from 1.5 |
 | Sample category | DATA UTILITY > SAMPLE EDIT gets a CATEGORY page (category 0 to 17), WRITE saves the sample to the card, without WRITE the old category is back after a restart. Red only, checked in the emulator; from 1.5 |
@@ -78,7 +78,7 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | TURN MONO | DATA UTILITY > SAMPLE EDIT gets a TURN MONO page for stereo samples: after Korg's `Are You Sure ?` the sample becomes (L + R) / 2, the points stay, the confirmation saves it to the card. Red, checked in the emulator; from 1.5 |
 | ONE SHOT | DATA UTILITY > SAMPLE EDIT gets a ONE SHOT page after PLAY LEVEL: ON puts LOOP START on END POINT, WRITE keeps it, EXIT without WRITE drops it. Red, checked in the emulator; from 1.5 |
 | Import onto factory slots | the target selector of IMPORT SAMPLE starts at the first slot the firmware accepts (19 on Korg's red, 275 with Hacktribe) and runs to 999, so a factory sample can be replaced. Red only; from 1.5 |
-| User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, up to 64 samples, plus DATA UTILITY > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
+| User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, up to 64 samples, plus DATA UTILITY > SAMPLE > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
 | KNOB LEDS | BLECH menu CUSTOMIZATION > LED > KNOB LEDS turns off the LEDs behind the knobs. |
 | Patterns folder | EXPORT/IMPORT PATTERN and ALL PATTERN work in `KORG/blechtribe/Patterns/`; at start the device compares the backup `electribe_sampler_allpattern.e2sallpat` with its patterns and writes only the changed ones. Red, from 1.5, no device test |
 | Media folder | the loading animation `Media/loading.blla` is read from `KORG/blechtribe/Media/` at start, so changing it no longer needs a new `SYSTEM.VSB`. Red; from 1.5 |
@@ -317,7 +317,7 @@ After the download the page shows a guide with the card folder of your running s
   and checking the unchanged native update code on the Hacktribe device
   confirmed this ([measurement](messungen/2026-11-06-sample-ram-vorpruefung.md), German).
 
-Then update through DATA UTILITY, SOFTWARE UPDATE. If something goes wrong, the emergency switch (EXIT at
+Then update through DATA UTILITY > SYSTEM > SOFTWARE UPDATE (3/3). With Korg’s original, older BLECHTRIBE or EXIT held at power-on, use SOFTWARE UPDATE directly in the flat DATA UTILITY list. If something goes wrong, the emergency switch (EXIT at
 power-on) is your first resort.
 
 **Trying it first in the emulator.** The button "Ich hab angst dass mein Gerät kaputt geht" ("I am afraid my device will break") puts your copy on the

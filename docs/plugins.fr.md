@@ -1275,12 +1275,20 @@ reprennent le style de Data Util : police, positions et indication `press  [ Ent
   Sur bleu, sans menu Sample : SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31 ; l’anneau passe
   de 28 à 31 pages, contre 29 à 32 sur rouge. EDIT gauche/droite le parcourt.
   EXIT maintenu à l’allumage supprime ces pages et laisse l’anneau d’origine.
-- Dans GLOBAL PARAMETERS, PLUGIN RUNTIME suit XY CALIBRATION et devient Global 21/21.
-  Dans DATA UTILITY, EXPORT ALL CUSTOMIZATIONS, EXPORT ALL PLUGINS, EXPORT ALL EFFECTS et
-  SET INIT PATTERN suivent SOFTWARE UPDATE, pages 15/18 à 18/18. Sur bleu, sans collection
-  d’effets et avec 11 fonctions d’origine, les trois pages restantes sont 12/14 à 14/14.
-  Ce sont des pages BLECH atteintes par EDIT aux limites des menus du firmware ; leurs tables
-  et machines à états restent intactes. EXIT et les compteurs suivent les menus d’origine.
+- Dans GLOBAL PARAMETERS, PLUGIN RUNTIME suit XY CALIBRATION (Global 21/21).
+- DATA UTILITY ouvre avec MENU les groupes PATTERN, AUDIO, SAMPLE, BLECH et SYSTEM. EDIT et la molette choisissent
+  le groupe, ENTER (touche MENU) l’ouvre. EDIT parcourt les fonctions du groupe en boucle ; EXIT revient à ce groupe
+  dans la liste, un autre EXIT à la page DATA UTILITY de l’anneau. La liste retrouve le dernier groupe utilisé ;
+  chaque groupe garde sa dernière fonction jusqu’à l’extinction. L’étiquette reste Data Util, le compteur indique
+  cinq groupes ou le nombre de fonctions du groupe. Les navigateurs, confirmations et pages de progression de Korg
+  gardent leurs retours : IMPORT PATTERN revient à sa fonction ; EXIT depuis SELECT TYPE d’EXPORT AUDIO revient
+  à la page DATA UTILITY de l’anneau. SET INIT PATTERN appartient à PATTERN, les trois exports
+  de personnalisation, plugins et effets à BLECH. Sur bleu, SAMPLE contient IMPORT SAMPLE et SAMPLE EDIT ; sur rouge
+  et Hacktribe, IMPORT SAMPLE, EXPORT SAMPLE et EXPORT ALL SAMPLE. SYSTEM contient CARD FORMAT (1/3), FACTORY RESET
+  (2/3) et SOFTWARE UPDATE (3/3). Les groupes exigent le menu BLECH actif et la liste complète. Sans carte, la liste simple limitée de Korg garde
+  IMPORT PATTERN, INITIALIZE PATTERN et FACTORY RESET (1/3 à 3/3), même avec le menu BLECH actif. EXIT maintenu à l’allumage garde la liste
+  simple de Korg. LPF + HPF au démarrage ouvre sans carte la liste limitée de trois fonctions et avec carte le
+  chemin de mise à jour natif de Korg. Le menu BLECH reste inactif dans ce mode de démarrage. Les fonctions de Korg ne changent pas.
 - ENTER sur BLECH retrouve le dernier groupe visité, même après un passage dans d’autres menus.
   MENU sert d’ENTER. La liste des groupes affiche BLECH et compte les groupes, par exemple 2/3,
   jusqu’à cinq avec des applications. EDIT parcourt la liste circulairement.
@@ -1315,9 +1323,9 @@ pages sont détaillées ci-dessous.
 | Plugin, DESCRIPTION | Description issue des commentaires `//` initiaux du fichier `*.blech`. Nom en haut, description plein écran, état en bas. Molette : ligne par ligne ; `^` et `v` indiquent la suite ; ENTER ne fait rien. Sans fichier ou description : no description |
 | Plugin, page `korg.menu.add` | Valeur numérique ; la molette modifie et transmet `menu` au plugin |
 | Plugin, REMOVE | ENTER demande Enter = remove ; second ENTER retire de `e2sPlugin.all` comme ACTIVE OFF puis supprime le `*.blech` par `f_unlink`. Résultat removed. Pour un fichier seul, seul le fichier est supprimé ; pour une entrée seule dans la collection, seule la collection est réécrite. Sur bleu, sans `f_unlink`, le fichier reste : file stays on card. Si le dossier a changé depuis l’ouverture, aucune suppression : folder changed. [Mesure](messungen/2026-10-30-plugin-liste-64-entfernen.md) |
-| DATA UTILITY, EXPORT ALL CUSTOMIZATIONS | Titre abrégé EXPORT ALL CUSTOM. ENTER ou WRITE enregistre `KORG/blechtribe/e2sCustom.all`, même structure que les réglages sans liste de CRC de plugins, puis exported. Aucun chargeur dédié ne le lit au démarrage ; le copier comme `settings.a.bin` restaure la personnalisation |
-| DATA UTILITY, EXPORT ALL EFFECTS | ENTER ou WRITE réécrit les presets IFX/MFX et modulations actuellement en RAM dans `KORG/blechtribe/Presets/e2sFx.all`, avec positions et textes `.e2fx` conservés, puis nouveau CRC. Sans collection, crée des entrées sans texte, que l’[Atelier](glossary.en.md#baukasten) ignore à l’import. Une collection existante doit avoir été chargée au démarrage : fichier remplacé ou invalide depuis lors, bad e2sFx.all et aucune écriture. Rouge et bleu (2.02 de Korg avec le jeu BLECH) |
-| DATA UTILITY, EXPORT ALL PLUGINS | ENTER ou WRITE exporte tous les plugins chargés dans `e2sPlugin.all`, à l’octet près comme le navigateur, puis sauvegarde leurs réglages, y compris les désactivations |
+| DATA UTILITY, BLECH, EXPORT ALL CUSTOMIZATIONS | Titre abrégé EXPORT ALL CUSTOM. ENTER ou WRITE enregistre `KORG/blechtribe/e2sCustom.all`, même structure que les réglages sans liste de CRC de plugins, puis exported. Aucun chargeur dédié ne le lit au démarrage ; le copier comme `settings.a.bin` restaure la personnalisation |
+| DATA UTILITY, BLECH, EXPORT ALL EFFECTS | ENTER ou WRITE réécrit les presets IFX/MFX et modulations actuellement en RAM dans `KORG/blechtribe/Presets/e2sFx.all`, avec positions et textes `.e2fx` conservés, puis nouveau CRC. Sans collection, crée des entrées sans texte, que l’[Atelier](glossary.en.md#baukasten) ignore à l’import. Une collection existante doit avoir été chargée au démarrage : fichier remplacé ou invalide depuis lors, bad e2sFx.all et aucune écriture. Rouge et bleu (2.02 de Korg avec le jeu BLECH) |
+| DATA UTILITY, BLECH, EXPORT ALL PLUGINS | ENTER ou WRITE exporte tous les plugins chargés dans `e2sPlugin.all`, à l’octet près comme le navigateur, puis sauvegarde leurs réglages, y compris les désactivations |
 | GAMES ou TOOLS, application | ENTER=OPEN ; ENTER ou WRITE ouvre. Un plugin désactivé ou en erreur indique OFF ou FAULT |
 | CUSTOMIZATION, DISPLAY | ENTER ouvre le rétroéclairage ; EXIT revient à DISPLAY |
 | DISPLAY, BACKLIGHT HUE, SAT, BRIGHT | HUE 0 à 95, SAT/BRIGHT 0 à 15. Le cercle des teintes comprend six intervalles de 16 pas entre rouge, jaune, vert, cyan, bleu et magenta. Stockage en RGB 0 à 15. Absence de réglage ou luminosité maximale sans saturation : STOCK, blanc d’origine. Un pas de même couleur est sauté. Effet immédiat. Après WRITE, les canaux s’allument au démarrage s’ils atteignent au moins la moitié du canal le plus fort : HUE 15, SAT 13, BRIGHT 14 démarre jaune. Rouge : avant l’image ; bleu : peu après son apparition ; niveaux intermédiaires après chargement du menu. [Mesure](messungen/2026-10-29-hintergrundlicht-beim-start.md) |
@@ -1353,7 +1361,7 @@ pages sont détaillées ci-dessous.
 | FEATURES, TUBE DRIVE | 1 à 7 : force avec laquelle la sortie attaque la courbe (tension de grille à pleine échelle de 0,05 à 0,8 V), 5 par défaut ; la pleine échelle reste la pleine échelle. Immédiat ; réglable avec TUBE OFF, valable au prochain ON, sauvegardé seulement avec TUBE ON |
 | FEATURES, TUBE ASYM | 0 à 7 : à quel point la demi-onde positive attaque la courbe plus doucement (0 symétrique, 7 : 31,5 % de gain en moins) ; comme un vrai étage à lampe, harmoniques paires et petite composante continue selon le signal ; 4 par défaut. Immédiat, audible avec TUBE ON ; WRITE conserve dans les bits 5 à 7 de l’octet 4 d’un fichier version 5 (TUBE ASYM xor 4, la valeur par défaut 4 n’en a donc pas besoin), que BLECH jusqu’à 1.4.7 ne lit pas |
 | FEATURES, AUTO SAVE | ON : quitter GLOBAL PARAMETERS, ou PLUGIN RUNTIME après lui, après une modification envoie la même demande de sauvegarde Global que WRITE, avec Writing... environ une seconde. Quitter BLECH après modification écrit ses réglages comme WRITE. Sans changement, pas d’écriture. Les patterns restent soumis à WRITE. OFF : seule WRITE sauvegarde. Immédiat, ON par défaut ; OFF bit 7 de l’octet 5, fichier refusé par BLECHTRIBE antérieur à 1.5. La désactivation d’AUTO SAVE elle-même exige WRITE pour être conservée. [Mesure](messungen/2026-11-09-auto-save.md) |
-| DATA UTILITY, SET INIT PATTERN | FACTORY ou 1 à 250 : modèle copié par INITIALIZE PATTERN ; FACTORY utilise celui du firmware. Immédiat et persistant après extinction, octet Global 247, sans WRITE. Rouge avec init-pattern. [Mesure](messungen/2026-10-28-init-pattern.md) |
+| DATA UTILITY, PATTERN, SET INIT PATTERN | FACTORY ou 1 à 250 : modèle copié par INITIALIZE PATTERN ; FACTORY utilise celui du firmware. Immédiat et persistant après extinction, octet Global 247, sans WRITE. Rouge avec init-pattern. [Mesure](messungen/2026-10-28-init-pattern.md) |
 
 Les résultats, saved, no card, imported, 2 exported, remplacent la valeur jusqu’à une rotation
 ou un changement de page. La troisième ligne du firmware, unité à partir de la colonne 28 de

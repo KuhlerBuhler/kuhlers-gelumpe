@@ -37,6 +37,10 @@ nur diese Datei, dann SOFTWARE UPDATE. Unverändert sagt das Gerät "Error / Inv
 gemessen ([Messung](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät offen. Korgs BLECHTRIBE-Synth-Satz (ohne Hacktribe)
 nimmt die unveränderte blaue Datei in `KORG/blechtribe/System/`.
 
+In BLECHTRIBE 1.5 führt MENU auf DATA UTILITY zur Gruppenliste: SYSTEM wählen, ENTER (Taste MENU),
+SOFTWARE UPDATE auf Seite 3/3. Mit Korgs Original, älterer BLECHTRIBE oder EXIT beim Einschalten bleibt die flache
+Liste ohne Gruppen: in DATA UTILITY direkt zu SOFTWARE UPDATE blättern. Die Abfrage beim Einschalten braucht kein Menü.
+
 Diese Tabelle gilt für DATA UTILITY, SOFTWARE UPDATE in einer laufenden Firmware. Die Abfrage beim
 Einschalten (Fall 2) sucht woanders: sie richtet sich nach der Kennung des Geräts im Flash
 (`0x220000`), nicht nach der Firmware, die läuft.

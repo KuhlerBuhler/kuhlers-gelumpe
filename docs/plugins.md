@@ -1360,14 +1360,21 @@ Data Util: gleiche Schrift, gleiche Plätze, dieselbe Zeile `press  [ Enter ]`.
   bis 29; auf der blauen bis 31 statt bis 28 (SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31, die blaue hat kein Sample Menü).
   EDIT links und rechts blättern durch den Ring. Mit EXIT beim Einschalten ist der Bildschirm nicht da und der Ring ist der
   der Firmware.
-- **In GLOBAL PARAMETERS** steht hinter der letzten Seite der Firmware (XY CALIBRATION) die Seite PLUGIN RUNTIME
-  ("Global 21/21"), **in DATA UTILITY** stehen hinter der letzten Funktion (SOFTWARE UPDATE) EXPORT ALL CUSTOMIZATIONS,
-  EXPORT ALL PLUGINS, EXPORT ALL EFFECTS und SET INIT PATTERN ("Data Util 15/18" bis "18/18"; auf der blauen, die 11 Funktionen
-  und keine Sammeldatei hat, ohne EXPORT ALL EFFECTS: 12/14 bis 14/14). Sie sehen aus wie
-  die Seiten der Firmware und gehören zum Bildschirm BLECH: EDIT blättert zwischen ihnen und den Seiten der Firmware in
-  beide Richtungen, EXIT geht dorthin, wohin es von den Seiten der Firmware geht (Global, Data Util), die Zähler der
-  Firmware zählen sie mit. Seiten in den Menüs der Firmware selbst anzulegen, hieße deren Tabellen und Zustandsmaschinen
-  zu ändern; so bleiben beide unberührt ([Messung](messungen/2026-10-29-menue-anordnung.md)).
+- **In GLOBAL PARAMETERS** steht hinter XY CALIBRATION die Seite PLUGIN RUNTIME ("Global 21/21").
+- **DATA UTILITY** öffnet mit MENU die Gruppen PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. EDIT und das Hauptrad
+  wählen die Gruppe, ENTER (Taste MENU) öffnet sie. EDIT blättert innerhalb der Gruppe im Kreis, EXIT führt zur
+  Gruppenliste auf derselben Gruppe, ein weiteres EXIT zur Ringseite DATA UTILITY. Die Liste öffnet auf der zuletzt
+  benutzten Gruppe; jede Gruppe merkt sich ihre zuletzt benutzte Funktion bis zum Ausschalten.
+  Das Schild bleibt "Data Util", der Zähler zählt in der Gruppenliste bis 5, in einer Gruppe nur deren Einträge.
+  Korgs Dateibrowser, Abfragen und Fortschrittsseiten behalten ihre Rückwege: IMPORT PATTERN kehrt zur Funktion zurück,
+  EXPORT AUDIO mit EXIT aus SELECT TYPE zur Ringseite DATA UTILITY.
+  SET INIT PATTERN gehört zu PATTERN, die drei Exporte der Anpassungen, Plugins und Effekte zu BLECH.
+  Auf der blauen enthält SAMPLE IMPORT SAMPLE und SAMPLE EDIT, auf der roten und mit Hacktribe IMPORT SAMPLE,
+  EXPORT SAMPLE und EXPORT ALL SAMPLE. SYSTEM enthält CARD FORMAT (1/3), FACTORY RESET (2/3) und SOFTWARE UPDATE (3/3).
+  Die Gruppen gelten bei aktivem BLECH-Menü und voller Funktionsliste. Ohne Karte bleibt Korgs eingeschränkte
+  flache Liste mit IMPORT PATTERN, INITIALIZE PATTERN und FACTORY RESET (1/3 bis 3/3), auch bei aktivem BLECH-Menü. Mit EXIT beim Einschalten bleibt Korgs flache Liste;
+  LPF + HPF beim Einschalten öffnet ohne Karte die eingeschränkte Dreierliste ohne Gruppen, mit Karte Korgs
+  Update-Startweg. Das BLECH-Menü bleibt bei diesem Startmodus aus. Die Gruppen ändern Korgs Funktionen nicht.
 - **ENTER auf der Seite BLECH** öffnet die Liste auf der Gruppe, aus der man zuletzt herauskam, auch nach
   einem Umweg durch die anderen Menüs.
 - **ENTER**, die Taste MENU, öffnet die Liste der Gruppen. Das Schild oben links nennt
@@ -1423,9 +1430,9 @@ Die Seiten der Gruppen:
 | Plugin, DESCRIPTION | der Zustand des Plugins unter der Beschreibung | die Beschreibung aus der `*.blech`-Datei des Plugins (die `//`-Zeilen ganz oben im Code), als Bild über den ganzen Bildschirm: oben der Name, darunter die Zeilen, unten der Stand. Das Hauptrad scrollt zeilenweise, `^` und `v` zeigen, dass es weitergeht; ENTER tut hier nichts. Ohne Datei oder ohne Beschreibung steht "no description" |
 | Plugin, je `korg.menu.add` eine Seite | die Zahl | die Einstellungen dieses Plugins: das Hauptrad ändert sie, das Plugin bekommt `menu` |
 | Plugin, REMOVE | `press  [ Enter ]` | ENTER fragt ("Enter = remove"), ein zweites ENTER nimmt es aus `e2sPlugin.all` wie ACTIVE OFF und löscht danach die `*.blech` des Plugins von der Karte (`f_unlink` der Firmware): es steht nicht mehr in der Liste, MANAGE PLUGINS meldet "removed". Bei einem Plugin, das nur eine Datei ist, wird nur die Datei gelöscht, bei einem nur in `e2sPlugin.all` nur diese neu geschrieben. Die blaue Electribe hat kein `f_unlink`: dort bleibt die Datei, MANAGE PLUGINS meldet "file stays on card". Hat sich der Ordner seit dem Öffnen der Liste geändert, wird nichts gelöscht ("folder changed") ([Messung](messungen/2026-10-30-plugin-liste-64-entfernen.md)) |
-| DATA UTILITY, EXPORT ALL CUSTOMIZATIONS | (leer, `press  [ Enter ]`; der Titel heißt "EXPORT ALL CUSTOM", der ganze Name passt nicht in die Zeile) | ENTER oder WRITE schreibt die Anpassung als `KORG/blechtribe/e2sCustom.all`: derselbe Satz wie die Einstellungsdatei, ohne die Liste der Prüfsummen der Plugins, und meldet "exported". Beim Start liest noch nichts diese Datei; kopiert über `settings.a.bin` liest sie der Einstellungslader, und die Anpassung ist zurück |
-| DATA UTILITY, EXPORT ALL EFFECTS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt die Presets und Modulationstypen, wie die Firmware sie gerade im RAM hält, zurück in die Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` (IFX, MFX und Modulation aus dem [Baukasten](glossary.md#baukasten)): jeder Eintrag bleibt an seinem Platz, mit seinem `.e2fx`-Text, den der Editor zurückliest; die Prüfsumme wird neu. Gibt es keine Sammeldatei, legt es eine an (Einträge ohne Text, die lässt der Baukasten beim Laden aus). Eine vorhandene Datei nur, wenn sie beim Einschalten geladen wurde: "bad e2sFx.all", wenn sie seitdem eine andere oder kaputt ist, dann wird nichts geschrieben. Rot und blau (Korgs 2.02 mit dem BLECH-Satz) |
-| DATA UTILITY, EXPORT ALL PLUGINS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt alle geladenen Plugins als `e2sPlugin.all`, Byte für Byte so, wie der Browser sie packt, und speichert danach die Einstellungen mit (ausgeschaltete Plugins bleiben aus) |
+| DATA UTILITY, BLECH, EXPORT ALL CUSTOMIZATIONS | (leer, `press  [ Enter ]`; der Titel heißt "EXPORT ALL CUSTOM", der ganze Name passt nicht in die Zeile) | ENTER oder WRITE schreibt die Anpassung als `KORG/blechtribe/e2sCustom.all`: derselbe Satz wie die Einstellungsdatei, ohne die Liste der Prüfsummen der Plugins, und meldet "exported". Beim Start liest noch nichts diese Datei; kopiert über `settings.a.bin` liest sie der Einstellungslader, und die Anpassung ist zurück |
+| DATA UTILITY, BLECH, EXPORT ALL EFFECTS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt die Presets und Modulationstypen, wie die Firmware sie gerade im RAM hält, zurück in die Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` (IFX, MFX und Modulation aus dem [Baukasten](glossary.md#baukasten)): jeder Eintrag bleibt an seinem Platz, mit seinem `.e2fx`-Text, den der Editor zurückliest; die Prüfsumme wird neu. Gibt es keine Sammeldatei, legt es eine an (Einträge ohne Text, die lässt der Baukasten beim Laden aus). Eine vorhandene Datei nur, wenn sie beim Einschalten geladen wurde: "bad e2sFx.all", wenn sie seitdem eine andere oder kaputt ist, dann wird nichts geschrieben. Rot und blau (Korgs 2.02 mit dem BLECH-Satz) |
+| DATA UTILITY, BLECH, EXPORT ALL PLUGINS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt alle geladenen Plugins als `e2sPlugin.all`, Byte für Byte so, wie der Browser sie packt, und speichert danach die Einstellungen mit (ausgeschaltete Plugins bleiben aus) |
 | GAMES oder TOOLS, eine App je Seite | ENTER=OPEN | ENTER oder WRITE öffnet die App ("Apps und das Display"); steht das Plugin auf OFF oder ist es ausgefallen, zeigt der Wert OFF oder FAULT |
 | CUSTOMIZATION, DISPLAY | ENTER | öffnet die Seiten des Display-Lichts; EXIT führt zurück auf DISPLAY |
 | DISPLAY, BACKLIGHT HUE, SAT, BRIGHT | HUE 0 bis 95, SAT und BRIGHT 0 bis 15 | Farbe des Display-Lichts: HUE läuft einmal um den Farbkreis (16 Schritte je Rot, Gelb, Grün, Cyan, Blau, Magenta und der Weg dazwischen), SAT ist die Sättigung, BRIGHT die Helligkeit; gespeichert bleibt Rot, Grün, Blau zu je 0 bis 15; ohne Einstellung steht STOCK da (das Weiß der Firmware), volle Helligkeit ohne Sättigung ist wieder STOCK; ein Schritt, der dieselbe Farbe ergäbe, springt zum nächsten, der sie ändert; gilt sofort; nach WRITE leuchtet das Display beim Einschalten in den Kanälen der Farbe (ein Kanal leuchtet dort, wenn er mindestens halb so stark ist wie der stärkste, Gelb statt Weiß bei HUE 15, SAT 13, BRIGHT 14), auf der roten schon vor dem Startbild, auf der blauen kurz nachdem es erscheint, Zwischenstufen erst, wenn das Menü geladen ist ([Messung](messungen/2026-10-29-hintergrundlicht-beim-start.md)) |
@@ -1463,7 +1470,7 @@ Die Seiten der Gruppen:
 | FEATURES, KEY PADS | ON, OFF | ON: KEYBOARD gehalten + Pad setzt den KEY (chromatisch in Pad-Reihenfolge: Pad 1 C bis Pad 12 B, Pads 13 bis 16 transponieren die Parts mit SCALE MODE ON und die Tastatur um -1, 0, +1 oder +2 Oktaven, Pad 14 ist keine Verschiebung wie nach dem Start), das Wertefenster der Firmware zeigt ihn; OFF: die Pads wie in der Firmware (KEYBOARD + Pad 13 wählt still Part 13); gilt sofort, WRITE behält es (Bit 4 von Byte 5 der Einstellungsdatei heißt OFF); ohne Datei ON; Hacktribe, rot und blau, im Emulator geprüft, am Gerät nicht ([Messung](messungen/2026-11-07-key-pads-eingebaut.md), [Belegung](messungen/2026-11-08-key-pads-chromatisch.md)) |
 | FEATURES, FILTER TOGGLE | ON, OFF | ON: SHIFT + LPF, HPF oder BPF schaltet das Filter des gewählten Parts aus und wieder an, mit dem Typ, den die Taste zuletzt hatte; OFF: SHIFT + Filtertaste wie in der Firmware; gilt sofort, WRITE behält es (Bit 5 von Byte 5 der Einstellungsdatei heißt OFF); ohne Datei ON; Hacktribe, rot und blau, im Emulator geprüft, am Gerät nicht ([Messung](messungen/2026-11-08-filter-toggle-eingebaut.md)) |
 | FEATURES, AUTO SAVE | ON, OFF | ON: wer GLOBAL PARAMETERS (oder PLUGIN RUNTIME dahinter) verlässt und dort einen Wert geändert hat, dem speichert BLECHTRIBE die Global-Werte mit demselben Auftrag wie WRITE dort (die Firmware zeigt rund eine Sekunde ihr Fenster "Writing...", wie nach WRITE); wer das BLECH-Menü verlässt und eine Einstellung geändert hat, dem schreibt es die Einstellungsdatei wie WRITE; ohne Änderung wird nichts geschrieben, Patterns bleiben bei WRITE; OFF: nur WRITE speichert, wie in der Firmware; gilt sofort, ON ist die Vorgabe (auch ohne Datei); OFF steht als Bit 7 von Byte 5 der Einstellungsdatei, ein BLECHTRIBE vor 1.5 verwirft eine Datei mit diesem Bit; das Ausschalten von AUTO SAVE selbst behält erst WRITE ([Messung](messungen/2026-11-09-auto-save.md)) |
-| DATA UTILITY, SET INIT PATTERN | FACTORY, 1 bis 250 | das Pattern, das DATA UTILITY > INITIALIZE PATTERN als Vorlage nimmt; FACTORY ist die Vorlage der Firmware; gilt sofort und bleibt über das Ausschalten (Global-Byte 247, kein WRITE nötig); nur wo der Satz den Patch init-pattern hat (rot) ([Messung](messungen/2026-10-28-init-pattern.md)) |
+| DATA UTILITY, PATTERN, SET INIT PATTERN | FACTORY, 1 bis 250 | das Pattern, das DATA UTILITY > PATTERN > INITIALIZE PATTERN als Vorlage nimmt; FACTORY ist die Vorlage der Firmware; gilt sofort und bleibt über das Ausschalten (Global-Byte 247, kein WRITE nötig); nur wo der Satz den Patch init-pattern hat (rot) ([Messung](messungen/2026-10-28-init-pattern.md)) |
 
 **TAP MOTION ONCE:** wie der Patch das Ende des Patterns erkennt und warum der Haken in der UiTask sitzt, steht in
 [Effekte](hintergrund/effekte.md#tap-motion-einmal-abspielen-once).
@@ -1987,10 +1994,9 @@ gespielt hat, sagt sie selbst. Die Schrittliste für einen eigenen Test:
   von MANAGE PLUGINS zeigt höchstens 64 Plugin-Dateien und sagt mit LIST FULL, wenn es mehr gibt
   ([Messung](messungen/2026-10-14-blech-menue.md), [64 Dateien](messungen/2026-10-30-plugin-liste-64-entfernen.md)); wie lange das Öffnen mit vielen Dateien
   am Gerät dauert, ist offen (im Emulator 0,9 s bei 64).
-- **Seiten in GLOBAL PARAMETERS und DATA UTILITY:** sie sind Seiten des Bildschirms BLECH, die EDIT an den Rändern
-  der Firmware-Seiten erreicht (Haken auf die Slots EDIT links und rechts von Bildschirm 9 und 15). Die Funktionsliste
-  von DATA UTILITY selbst ist eine Zustandsmaschine mit einer Sprungtabelle von 40 Zuständen in einer einzigen Funktion
-  (`0xC0061A24`); Seiten darin wären eigene Zustände, ein eigener Auftrag
+- **Seiten in GLOBAL PARAMETERS und DATA UTILITY:** unsere Seiten gehören zum Bildschirm BLECH. DATA UTILITY
+  ordnet sie und Korgs Funktionen über Gruppentabellen; Korgs Funktionsliste behält ihre Zustandsmaschine
+  (`0xC0061A24`, auf der roten 40 Zustände). Die Tabellen und Unterzustände der Korg-Funktionen bleiben unberührt
   ([Messung](messungen/2026-10-14-blech-menue.md), Abschnitt "DATA UTILITY").
   `e2sCustom.all` von EXPORT ALL CUSTOMIZATIONS liest beim Start noch nichts; einen Lader dafür gibt es nicht.
 - **Apps am Gerät:** das Öffnen und Schließen, der Neuzeichner des Hauptbildschirms

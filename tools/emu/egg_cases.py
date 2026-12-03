@@ -32,7 +32,7 @@ import fat32  # noqa: E402
 import sample_swap  # noqa: E402
 from dsp_model import DspModel  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import Dev, SWITCH_SCREEN  # noqa: E402
+from splash_cases import Dev  # noqa: E402
 
 M_EGG = mc.script_hooks.EGG_WORK         # the egg's state byte (script_egg.s:M_EGG)
 EGG_SLOT = 251                          # *GLOBALS + 251
@@ -191,11 +191,7 @@ def sample_cases(payload, flash=None):
     add("later_shows_load_nothing", again == (1, cursor + 64000, 0) and not dev.m.asserts, f"egg, cursor, uploads {again}")
 
     swapping = dev.u32(sample_swap.STATE + sample_swap.OFF['MODE']) in (1, 2)
-    dev.call(SWITCH_SCREEN, 14, 0)                                      # DATA UTILITY > EXPORT ALL SAMPLE
-    dev.run(0.4)
-    mc.press(dev, "menu")
-    for _ in range(10):
-        mc.press(dev, "edit_next")
+    mc.goto_du_function(dev, 10)                                        # DATA UTILITY > EXPORT ALL SAMPLE
     mc.press(dev, "menu", wait=1.0)
     mc.press(dev, "menu", wait=1.0)
     dev.run(30)

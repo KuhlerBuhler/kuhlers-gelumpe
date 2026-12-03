@@ -41,7 +41,7 @@ export const TABLE = [
 
   // case modules: the module itself, and the ones that import from it
   [/^tools\/emu\/splash_cases\.py$/, ALL],
-  [/^tools\/emu\/menu_cases\.py$/, MENU_USERS],
+  [/^tools\/emu\/(menu_cases|du_groups_cases)\.py$/, MENU_USERS],
   [/^tools\/emu\/pswitch_cases\.py$/, PSWITCH_USERS],
   [/^tools\/emu\/mfx_cases\.py$/, MFX_USERS],
   [/^tools\/emu\/swap_cases\.py$/, ["swap_cases", "import_preview_cases", "sysex_cases", "blackfin_swap_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
@@ -109,7 +109,7 @@ export const TABLE = [
   // the patches and the code they build, to the cases that test them (check.py's docstring, each has_hooks)
   [/^tools\/patch\/mfx_switch\.py$|^data\/patches\/mfx-switch[^/]*\.json$/, MFX_USERS],
   [/^tools\/patch\/(splash_editor\.py|splash_synth\.mjs)$|^data\/patches\/splash-(editor|synth)[^/]*\.json$/, ["splash_cases"]],
-  [/^tools\/patch\/script_menu\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases"]],
+  [/^tools\/patch\/script_(menu|du_groups)\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases"]],
   [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases", "swap_cases"]],
   [/^tools\/patch\/script_preview(_none)?\.s$/, ["import_preview_cases"]],
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],

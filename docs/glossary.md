@@ -105,6 +105,9 @@ Siehe: `data/script/contract.mjs` (FORMAT_VERSION, HEADER)
 ## DATA UTILITY
 
 Die Menüseite des Geräts für Karten- und Sample-Funktionen (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
+BLECHTRIBE 1.5 ordnet die vollständige Funktionsliste in PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. MENU öffnet die Gruppenliste,
+ENTER eine Gruppe, EXIT geht zurück. SOFTWARE UPDATE ist in SYSTEM auf Seite 3/3. Mit EXIT beim Einschalten
+bleibt Korgs flache Liste. Ohne Karte bleibt die eingeschränkte Liste mit drei Funktionen ebenfalls ohne Gruppen.
 
 Siehe: [emulator.md](emulator.md) (Abschnitt "Virtuelle SD-Karte")
 
