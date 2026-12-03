@@ -11,6 +11,7 @@ that one is missing.
 
 import argparse
 import base64
+import collections
 import json
 import os
 import queue
@@ -44,6 +45,11 @@ STEP_S = 0.02               # device time run between display checks
 UNPACED_STATUS_NS = 20_000_000   # without pacing the status carries the device time this often
 KNOBS = 14                  # knob index = group * 4 + channel; (3,2) and (3,3) are not used on the ESX-1 (machine.KNOBS)
 HANG_S = 2.0
+# A key keeps each state at least this long in device time before the next change of it goes to the machine. A click on
+# the page sends its press and its release back to back; given in one step, the key would be down for no device time,
+# and the OS takes a press only from 0.5 ms on and a second press only 5 ms after the release
+# (docs/messungen/2026-12-02-esx-front.md). Modellannahme: a short tap of a finger.
+KEY_HOLD_NS = 100_000_000
 
 
 def build_failure(error):
@@ -364,13 +370,13 @@ class Emulator(http_service.Events):
 
     def input(self, cmd):
         name, args = panel_input(cmd)
+        if name == "power" and not args[0]:
+            return                             # letting go of the switch does nothing, also once it switched the device off
         if self.status["state"] != "running":
-            if name == "power" and args[0] and self.firmware is not None:
+            if name == "power" and self.firmware is not None:
                 self.start()                   # switching on a device that is off starts it
                 return
             raise ValueError("Die ESX-1 läuft nicht.")
-        if name == "power" and not args[0]:
-            return                             # letting go of the switch does nothing
         self.inputs.put((name, args))
 
     def _run(self, m):
@@ -379,10 +385,19 @@ class Emulator(http_service.Events):
         status_ns = dev0
         alive_count, alive_ns = self.alive(m), dev0
         last_sd = None
+        waiting = collections.deque()           # inputs taken from the page, in their order, not yet given to the machine
+        changed = {}                            # key -> device time (ns) its state last changed
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
-                    name, args = self.inputs.get_nowait()
+                    waiting.append(self.inputs.get_nowait())
+                while waiting:
+                    name, args = waiting[0]
+                    if name == "press" and args[0] in changed and m.time_ns - changed[args[0]] < KEY_HOLD_NS:
+                        break                   # the key has not kept its last state for KEY_HOLD_NS: it and all after it wait
+                    waiting.popleft()
+                    if name == "press":
+                        changed[args[0]] = m.time_ns
                     if name == "power":
                         # The power switch: no firmware holds the power on the ESX-1, it is off at once (Modellannahme):
                         # the display blank, the LEDs dark.
@@ -578,7 +593,8 @@ def main():
     print(f"ESX-1-Emulator läuft auf http://{shown}:{args.port}" + (f" (App {os.environ['GELUMPE_APP_VERSION']})" if os.environ.get("GELUMPE_APP_VERSION") else ""))
     print(f"Die Karte ist der Ordner {store.dir}")
     print(f"Das NAND ist die Datei {nand.path}")
-    print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
+    # The ESX-1's part of the page's link (site/app/emu-link.mjs), next to the Electribe 2's `emu=`.
+    print(f"Editor öffnen: {page}/#esx={args.port}:{token}", flush=True)
     announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
     try:
         server.serve_forever()

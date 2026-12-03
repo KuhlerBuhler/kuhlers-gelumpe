@@ -1,13 +1,18 @@
 /**
  * The emulator area: the own firmware runs in the local emulator service
  * (`npm run emu`), and its display shows here live. Files go only to that
- * service on this computer.
+ * service on this computer. A VSB runs on the Electribe 2's service, the three
+ * files of the ESX-1 on the ESX-1's (`npm run emu:esx`); the area shows the
+ * front of the device whose firmware was chosen last.
  */
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
-import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
+import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, esxPart, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
 import { devicePanel } from "./panel.mjs";
+import { esxPanel } from "./panel-esx.mjs";
+import { LCD_WIDTH } from "../../data/panel-esx.mjs";
+import { FONT, FONT_FIRST } from "../../data/script/font.mjs";
 import { LedPlayer } from "./led-trace.mjs";
 import { emuBase, parseEmuLink } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
@@ -53,10 +58,10 @@ const STATE_WORDS = {
 /**
  * Where and with which key from `#emu=port:key`, or `#emu=/path:key` behind a reverse proxy, kept
  * for this tab only and taken out of the address bar. Call before anything else rewrites the address.
- * A path that leaves this page's origin is no link at all: the key stays here.
+ * A path that leaves this page's origin is no link at all: the key stays here. `esx=…` is the ESX-1's service.
  */
 export function takeLink() {
-  if (/(?:^#|&)emu=/.test(location.hash)) {
+  if (/(?:^#|&)(?:emu|esx)=/.test(location.hash)) {
     const link = parseEmuLink(location.hash);
     if (link) {
       try { sessionStorage.setItem(STORE, JSON.stringify(link)); } catch {}
@@ -68,19 +73,24 @@ export function takeLink() {
   try { return { link: JSON.parse(sessionStorage.getItem(STORE)) || null, fresh: false }; } catch { return { link: null, fresh: false }; }
 }
 
+/** Whether `link` names both services, the Electribe 2's and the ESX-1's (`esx`). */
+const whole = link => !!(link && emuBase(link) && link.esx && emuBase(link.esx));
+
 /**
  * Without a link, ask the page server: `npm start` runs both and tells the
- * page where the emulator listens. A static host has no /emu.json.
+ * page where the emulators listen (`esx` the ESX-1's service). A static host has no /emu.json.
+ * A fresh link that names only one service (each service prints its own) keeps it and gets the other from there.
  */
 export async function findLink(taken) {
-  if (taken.link && taken.fresh) return taken;
+  if (taken.link && taken.fresh && whole(taken.link)) return taken;
   // Any host may ask: the page server answers only its own loopback names and the origin a reverse
   // proxy serves it at (tools/serve.mjs), so a rebound name gets nothing.
   try {
     const res = await fetch("./emu.json", { cache: "no-store" });
     if (res.ok) {
-      const link = await res.json();
-      if (Number.isInteger(link?.port) && typeof link.token === "string") {
+      const served = await res.json();
+      if (Number.isInteger(served?.port) && typeof served.token === "string") {
+        const link = taken.link && taken.fresh ? { ...served, ...taken.link } : served;
         try { sessionStorage.setItem(STORE, JSON.stringify(link)); } catch {}
         return { link, fresh: true };
       }
@@ -234,6 +244,55 @@ function parseColor(value) {
   return Array.from(probe.getImageData(0, 0, 1, 1).data.slice(0, 3));
 }
 
+/** The ESX-1's display: one dot of a character is this many canvas pixels, drawn as a square of ESX_DOT_FILL of it. */
+const ESX_DOT = 8;
+const ESX_DOT_FILL = 7;
+/** A character is 5 x 8 dots, 6 dots apart across and 9 down; line 1 has 8, line 2 has 6 (data/panel-esx.mjs). */
+export const ESX_LCD = { width: (LCD_WIDTH[0] * 6 - 1) * ESX_DOT, height: 17 * ESX_DOT };
+/** How strongly a dot that is off still shows on the glass, as a share of the way to the on colour. */
+const ESX_GHOST = 0.07;
+
+/**
+ * The eight rows of five dots (bit 4 the left dot) of one character: codes 0 to 15 are the eight own characters of the
+ * HD44780 (CGRAM, `cgram` the 64 bytes the service sends), the printable codes are drawn in the page's own 5 x 7 font
+ * (data/script/font.mjs), not the controller's character ROM; any other code is blank.
+ */
+export function charRows(code, cgram) {
+  if (code < 0x10) return Array.from({ length: 8 }, (_, y) => (cgram?.[(code & 7) * 8 + y] ?? 0) & 0x1F);
+  const glyph = code >= FONT_FIRST && code < 0x7E ? FONT[code - FONT_FIRST] : null;
+  return Array.from({ length: 8 }, (_, y) => (glyph ? glyph.reduce((row, column, x) => row | (((column >> y) & 1) << (4 - x)), 0) : 0));
+}
+
+/** The two lines of the ESX-1's display as text, for a screen reader: own characters are left out. */
+export function esxText(bytes) {
+  const line = (from, n) => Array.from(bytes.subarray(from, from + n), c => (c >= 0x20 && c < 0x7E ? String.fromCharCode(c) : " ")).join("").trim();
+  return [line(0, LCD_WIDTH[0]), line(LCD_WIDTH[0], LCD_WIDTH[1])];
+}
+
+/**
+ * The ESX-1's display from the service's `display` event: the codes of line 1 (8) and line 2 (6), then the 64 bytes of
+ * the controller's own characters. In the colours of the page's LCD tokens, as drawDisplay draws the Electribe 2's.
+ */
+export function drawCharacters(canvas, bytes) {
+  const ctx = canvas.getContext("2d");
+  const [on, , back] = glass(getComputedStyle(canvas), null);
+  const ghost = back.map((v, i) => Math.round(v + (on[i] - v) * ESX_GHOST));
+  const cgram = bytes.subarray(LCD_WIDTH[0] + LCD_WIDTH[1]);
+  ctx.fillStyle = `rgb(${back.join(" ")})`; // raw-ok: the backlight colour the display read from its tokens
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  LCD_WIDTH.forEach((cells, line) => {
+    for (let cell = 0; cell < cells; cell++) {
+      const rows = charRows(bytes[(line ? LCD_WIDTH[0] : 0) + cell], cgram);
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 5; x++) {
+          ctx.fillStyle = `rgb(${((rows[y] >> (4 - x)) & 1 ? on : ghost).join(" ")})`; // raw-ok: a dot in the colours read from the tokens
+          ctx.fillRect((cell * 6 + x) * ESX_DOT, (line * 9 + y) * ESX_DOT, ESX_DOT_FILL, ESX_DOT_FILL);
+        }
+      }
+    }
+  });
+}
+
 /** 5 x 7 pixel letters, one byte per column, bit 0 the top row; just what the no-firmware screen needs. */
 const GLYPHS = {
   N: [0x7F, 0x04, 0x08, 0x10, 0x7F], O: [0x3E, 0x41, 0x41, 0x41, 0x3E], F: [0x7F, 0x09, 0x09, 0x09, 0x01],
@@ -266,12 +325,17 @@ export function textScreen(lines, scale = 2) {
 /** States the device itself shows well enough: the status line says nothing, only a screen reader hears it. */
 const QUIET = new Set(["empty", "loaded", "running", "stopped", "off"]);
 
-export function emulatorPanel(root, link = null, { deviceArea = null, onConnect = () => {}, onBlocked = () => {}, onFirmware = () => {} } = {}) {
+export function emulatorPanel(root, link = null, { deviceArea = null, onConnect = () => {}, onBlocked = () => {}, onFirmware = () => {}, onModel = () => {} } = {}) {
   let events = null;
   let vsb = null;
   let base = null;
   let pushed = null;          // the VSB the service holds. It boots from its own flash after an update, so what it runs may not be `vsb`
   let resume = false;         // the service went away while the firmware ran: once it answers again, the page boots it again
+  // Which emulated device the area shows and talks to: "e2" (a VSB, the Electribe 2's service) or "esx" (the ESX-1's
+  // three files, its own service, `link.esx`). The ESX-1's files never reach `firmware`, `port` or the editor.
+  let model = "e2";
+  let esx = null;             // the ESX-1's files: {BFS, BSS, BDS}, each {name, bytes, version}
+  let esxPushed = null;       // the files the ESX-1's service holds
 
   const deviceBox = el("div", { className: "cee-emu-device", id: "cee-emu-device" });
   const status = el("p", { className: "cee-emu-status ui-sr-only", id: "cee-emu-status", role: "status" });
@@ -281,6 +345,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // What the device shows, as text: only a screen reader hears it (follow.mjs fills it in).
   const where = el("p", { className: "ui-sr-only", id: "cee-emu-where" });
   canvas.setAttribute("aria-describedby", "cee-emu-where");
+  // The ESX-1's display: its characters on a canvas, its two lines as text for a screen reader.
+  const esxCanvas = el("canvas", { className: "cee-lcd cee-esx-lcd", id: "cee-esx-lcd", width: ESX_LCD.width, height: ESX_LCD.height });
+  esxCanvas.setAttribute("role", "img");
+  esxCanvas.setAttribute("aria-label", t("emu.esx.display"));
+  const esxWhere = el("p", { className: "ui-sr-only", id: "cee-esx-where" });
+  esxCanvas.setAttribute("aria-describedby", "cee-esx-where");
 
   // Inputs go out one after another, so a release never overtakes its press.
   // Knob and touch moves only send their latest value.
@@ -288,11 +358,16 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   const latest = new Map();
   let external = false;       // the drawing shows a real device; the emulator neither draws nor takes input
   let mirrored = true;        // the real device's display is drawn (it has RAM access); without, the drawing stays blank
+  /** A real device holds the Electribe 2's front only; the ESX-1's stays the emulator's. */
+  const real = () => external && model === "e2";
+  // Status events seen. The answer to an input carries the state from before the service took it: once a status event
+  // came after the input went out, that event is newer and the answer's state is not shown.
+  let statusSeq = 0;
   let lastShade = null;
   let lastDisplay = null;     // the 1-bit display last drawn, before levels come
   let light = null;           // the display light from the emulator, [red, green, blue] 0 to 255; null: the theme's colours
   const send = (cmd, coalesce) => {
-    if (external) {
+    if (real()) {
       if (cmd.kind === "power" && cmd.down) onBlocked();
       return;
     }
@@ -306,11 +381,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       latest.set(coalesce, cmd);
       if (waiting) return;
     }
+    const to = model;
+    let seq = 0;
     queue = queue.then(() => {
       const next = coalesce ? latest.get(coalesce) : cmd;
       if (coalesce) latest.delete(coalesce);
-      return api("/input", JSON.stringify(next), "application/json");
-    }).then(s => { if (s?.state && s.state !== lastState) showStatus(s); }, e => say("error", t("common.error"), e.message));
+      seq = statusSeq;
+      return api("/input", JSON.stringify(next), "application/json", to);
+    }).then(s => { if (to === model && seq === statusSeq && s?.state && s.state !== lastState) showStatus(s); }, e => say("error", t("common.error"), e.message));
   };
   let lastState = "empty";
   let lastDeviceMs = 0;
@@ -320,6 +398,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   let booted = false;
   let generation = 0;
   const device = devicePanel(send);
+  const esxFront = esxPanel(send);
+  /** The front of the device the area shows. */
+  const front = () => (model === "esx" ? esxFront : device);
   const ledPlayer = new LedPlayer();
   let ledFrame = 0;
 
@@ -333,13 +414,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     out: {
       name,
       send(data) {
-        if (lastState === "running" && !booted) return;
+        // The ESX-1 speaks no SysEx of the Electribe 2: nothing of the editor goes to it.
+        if (model !== "e2" || (lastState === "running" && !booted)) return;
         const body = Uint8Array.from(data);
-        midiQueue = midiQueue.then(() => api("/midi", body)).catch(e => say("error", t("common.error"), e.message));
+        midiQueue = midiQueue.then(() => api("/midi", body, undefined, "e2")).catch(e => say("error", t("common.error"), e.message));
       },
     },
     ondisconnect: null,
-    get running() { return lastState === "running" && booted; },
+    get running() { return model === "e2" && lastState === "running" && booted; },
     /** Marks the port as the emulator's: code may run on it (src/gate.mjs). */
     emulator: true,
     /** Counts the firmware's restarts, seen as device time running backwards or a new start, so a rehearsal can tell. */
@@ -370,7 +452,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     try {
       const found = await findLink({ link: null, fresh: false });
       if (!found.link) throw new Error(START_HINT);
-      link = found.link;
+      link = { ...link, ...found.link };
       listen();
       onConnect(link);
       return true;
@@ -383,7 +465,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   }
   startButton.addEventListener("click", () => start());
 
-  const vsbInput = el("input", { type: "file", className: "ui-sr-only", id: "cee-emu-vsb", accept: ".VSB,.vsb", tabIndex: -1 });
+  // A VSB for the Electribe 2, or the three files of the ESX-1 together.
+  const vsbInput = el("input", { type: "file", className: "ui-sr-only", id: "cee-emu-vsb", accept: ".VSB,.vsb,.BFS,.bfs,.BSS,.bss,.BDS,.bds", multiple: true, tabIndex: -1 });
   vsbInput.setAttribute("aria-hidden", "true");
   const vsbInfo = el("span", { className: "ui-dropzone-files ui-sr-only", id: "cee-emu-vsb-info" });
 
@@ -409,15 +492,19 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   };
   /** A file the emulator is not built for: said in the toast as well. */
   const unknown = id => id.build !== "synth" && id.build !== "stock" && !id.known;
+  /** The ESX-1's three files, as the file chooser's line says them. */
+  const describeEsx = (files, saved) => t("emu.file.esx", {
+    names: ESX_KINDS.map(kind => files[kind].name).join(", "), version: files.BSS.version, when: saved ? t("emu.file.saved") : "",
+  });
 
   // A switched-off Electribe takes its firmware on the display: drop the file there or tap it.
   const offerTitle = el("strong", { textContent: "SYSTEM.VSB" });
   const offerText = el("span");
   const offer = el("button", { type: "button", className: "cee-emu-offer", id: "cee-emu-offer" }, [offerTitle, " ", offerText]);
-  offer.addEventListener("click", () => (external ? onBlocked() : vsbInput.click()));
+  offer.addEventListener("click", () => (real() ? onBlocked() : vsbInput.click()));
   function renderOffer() {
-    const off = lastState !== "running" && lastState !== "hung" && !fake && !external;
-    const held = external && !mirrored;
+    const off = lastState !== "running" && lastState !== "hung" && !fake && !real();
+    const held = real() && !mirrored;
     offer.hidden = !off && !held;
     if (held) {
       offerTitle.textContent = t("emu.offer.connected");
@@ -425,21 +512,28 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       offer.title = t("emu.offer.disconnect");
       return;
     }
-    offerTitle.textContent = vsb ? t("emu.offer.loaded") : "SYSTEM.VSB";
-    offerText.textContent = vsb ? firmwareName(vsb) : t("emu.offer.drop");
+    const loaded = model === "esx" ? esx?.BSS.bytes : vsb;
+    offerTitle.textContent = loaded ? t("emu.offer.loaded") : "SYSTEM.VSB";
+    offerText.textContent = loaded ? firmwareName(loaded) : t("emu.offer.drop");
     // Its name is what the display says; what a tap does is the title.
-    offer.title = vsb ? t("emu.offer.other") : t("emu.offer.pick");
+    offer.title = loaded ? t("emu.offer.other") : t("emu.offer.pick");
   }
 
-  const api = async (path, body, type = "application/octet-stream") => {
-    if (!link) throw new Error(START_HINT);
+  /** The service of `which` device, or null without one: the Electribe 2's is `link` itself, the ESX-1's its `esx` part. */
+  const linkOf = which => {
+    const to = which === "esx" ? link?.esx : link;
+    return to && emuBase(to) ? to : null;
+  };
+  const api = async (path, body, type = "application/octet-stream", which = model) => {
+    const to = linkOf(which);
+    if (!to) throw new Error(START_HINT);
     let res;
     try {
-      res = await fetch(`${emuBase(link)}${path}`, {
-        method: "POST", body, headers: { "Content-Type": type, "X-Emu-Token": link.token },
+      res = await fetch(`${emuBase(to)}${path}`, {
+        method: "POST", body, headers: { "Content-Type": type, "X-Emu-Token": to.token },
       });
     } catch {
-      throw new Error(inApp ? t("emu.api.app") : t("emu.api.page", { port: link.port }));
+      throw new Error(inApp ? t("emu.api.app") : t("emu.api.page", { port: to.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || t("emu.api.status", { status: res.status }));
@@ -462,13 +556,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (resume) {
       resume = false;
       // A service started again holds no firmware and runs none: the power key the person pressed before counts again.
-      if (!live(s.state) && vsb) queueMicrotask(boot);
+      if (!live(s.state) && (model === "esx" ? esx : vsb)) queueMicrotask(boot);
     }
-    say(tone, word, s.error || (s.state === "running" ? t("emu.running") : s.state === "off" ? t("emu.off") : ""), QUIET.has(s.state) && !s.error, null, !!s.error);
-    if (s.state !== "running") { ledPlayer.table({}); device.showLeds({}, true); }
+    const off = model === "esx" ? t("emu.esx.off") : t("emu.off");
+    say(tone, word, s.error || (s.state === "running" ? t("emu.running") : s.state === "off" ? off : ""), QUIET.has(s.state) && !s.error, null, !!s.error);
+    if (s.state !== "running") { ledPlayer.table({}); device.showLeds({}, true); esxFront.showLeds({}, true); }
     if (!live(s.state)) light = null;
     // A real device on the drawing is switched on; its display shows whatever the emulator does.
-    if (!fake && !external) device.setPower(live(s.state));
+    if (!fake && !real()) front().setPower(live(s.state));
     deviceBox.dataset.state = s.state;
     renderOffer();
   }
@@ -483,17 +578,29 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
 
   function listen() {
     events?.close();
-    startButton.hidden = !!link;
-    if (!link) {
+    events = null;
+    const to = linkOf(model);
+    startButton.hidden = !!to;
+    if (!to) {
       say("muted", t("emu.state.off"), t("emu.notStarted"), true);
       return;
     }
-    events = new EventSource(`${emuBase(link)}/events?token=${encodeURIComponent(link.token)}`);
-    events.addEventListener("status", e => showStatus(JSON.parse(e.data)));
+    events = new EventSource(`${emuBase(to)}/events?token=${encodeURIComponent(to.token)}`);
+    events.addEventListener("status", e => { statusSeq++; showStatus(JSON.parse(e.data)); });
+    // The ESX-1's display is characters: their codes and the controller's own characters, whose two hidden cells are
+    // the symbols of the glass (data/panel-esx.mjs).
+    if (model === "esx") {
+      events.addEventListener("display", e => {
+        const bytes = Uint8Array.from(atob(JSON.parse(e.data)), c => c.charCodeAt(0));
+        drawCharacters(esxCanvas, bytes);
+        esxFront.showSymbols(bytes.subarray(LCD_WIDTH[0] + LCD_WIDTH[1]));
+        esxWhere.textContent = esxText(bytes).filter(Boolean).join(" / ");
+      });
+    }
     // The service sends the on/off display and, besides it, the levels the LCD shows while it
     // follows a switched pixel; once levels come, they are what is drawn.
     let shaded = false;
-    events.addEventListener("display", e => {
+    if (model === "e2") events.addEventListener("display", e => {
       if (shaded || external) return;
       lastDisplay = Uint8Array.from(atob(JSON.parse(e.data)), c => c.charCodeAt(0));
       drawDisplay(canvas, lastDisplay, light);
@@ -511,8 +618,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       else if (lastDisplay) drawDisplay(canvas, lastDisplay, light);
     });
     events.addEventListener("leds", e => {
-      if (external || !(lastState === "running" || lastState === "hung")) return;
+      if (real() || !(lastState === "running" || lastState === "hung")) return;
       const leds = JSON.parse(e.data);
+      if (model === "esx") { esxFront.showLeds(leds, true); return; }
       ledPlayer.table(leds);
       device.showLeds(leds, true);
     });
@@ -531,6 +639,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
         // The app starts its service again on the same port (src-tauri), `npm start` too: whatever answers next
         // holds no firmware, and what ran is booted again once it is back.
         pushed = null;
+        esxPushed = null;
         if (lastState === "running" || lastState === "hung") {
           showStatus({ state: "stopped" });
           resume = true;
@@ -543,11 +652,69 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     });
   }
 
+  /**
+   * The area shows and talks to `next` ("e2" or "esx") from now on. The other device's service keeps what it runs; its
+   * display and LEDs are not followed while its front is away.
+   */
+  function useModel(next) {
+    if (next === model) return;
+    model = next;
+    if (fake) endFake();
+    queue = Promise.resolve();
+    latest.clear();
+    device.showLeds({}, true);
+    esxFront.showLeds({}, true);
+    esxFront.showSymbols(null);
+    for (const [id, node] of Object.entries(fronts)) node.hidden = id !== model;
+    frames[model].append(offer);
+    root.dataset.model = model;
+    lastState = "empty";
+    booted = false;
+    showStatus({ state: "empty" });
+    listen();
+    keep.put("model", model);
+    onModel(model);
+  }
+
+  /** The ESX-1's three files, in any order: each checked by its head (src/firmware.mjs esxPart). */
+  async function takeEsx(files) {
+    const parts = {};
+    for (const { name, bytes } of files) {
+      const part = esxPart(bytes);
+      const wrong = !part ? t("emu.esx.notPart", { name })
+        : part.model !== ESX_MODEL ? t("emu.esx.model", { name, model: `0x${part.model.toString(16)}` })
+          : !part.sumOk ? t("emu.esx.sum", { name })
+            : parts[part.kind] ? t("emu.esx.twice", { kind: part.kind }) : null;
+      if (wrong) { showInfo(wrong, true); return; }
+      parts[part.kind] = { name, bytes, version: part.version };
+    }
+    const missing = ESX_KINDS.filter(kind => !parts[kind]);
+    if (missing.length) { showInfo(t("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), true); return; }
+    esx = parts;
+    esxPushed = null;
+    keep.put("esx", parts);
+    showInfo(describeEsx(parts, false));
+    useModel("esx");
+    if (lastState !== "running" && lastState !== "hung") showStatus({ state: "loaded" });
+    renderOffer();
+    onFirmware();
+  }
+
   vsbInput.addEventListener("change", async () => {
-    const file = vsbInput.files?.[0];
-    if (!file) return;
+    const chosen = [...(vsbInput.files ?? [])];
+    if (!chosen.length) return;
     vsbInput.value = "";
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const files = await Promise.all(chosen.map(async f => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
+    if (files.some(f => esxPart(f.bytes))) { await takeEsx(files); return; }
+    const [{ name, bytes }] = files;
+    const file = { name };
+    // A file that is no VSB leaves the ESX-1 shown, and both devices' files, as they are.
+    if (bytes.length !== VSB_SIZE && model === "esx") {
+      showInfo(t("emu.size.info", { file: file.name, size: bytes.length, expected: VSB_SIZE }), true);
+      toast(t("emu.size.toast", { file: file.name, size: bytes.length, expected: VSB_SIZE }), "error");
+      return;
+    }
+    useModel("e2");
     vsb = null;
     base = null;
     setBuild(null);
@@ -583,14 +750,23 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     device.setPower(false);
     renderOffer();
   }
+  /** The ESX-1's files as its service takes them: .BFS, .BSS and .BDS one after the other. */
+  const esxUpload = files => {
+    const body = new Uint8Array(ESX_KINDS.reduce((n, kind) => n + files[kind].bytes.length, 0));
+    let at = 0;
+    for (const kind of ESX_KINDS) { body.set(files[kind].bytes, at); at += files[kind].bytes.length; }
+    return body;
+  };
   /** The power key of a switched-off device: the firmware goes to the service, then it starts. */
   async function boot() {
     if (booting) return;
-    if (!vsb) { startFake(); return; }
+    if (model === "esx" ? !esx : !vsb) { startFake(); return; }
     booting = true;
     try {
-      if (!link && !await start()) return;
-      if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
+      if (!linkOf(model) && !await start()) return;
+      if (model === "esx") {
+        if (esxPushed !== esx) { await api("/firmware", esxUpload(esx)); esxPushed = esx; }
+      } else if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
       showStatus(await api("/start", "{}", "application/json"));
     } catch (e) {
       say("error", t("common.error"), e.message);
@@ -601,18 +777,27 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   }
 
   const bar = el("div", { className: "cee-emu-bar" }, [status, startButton, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
-  root.replaceChildren(bar, deviceBox, where);
-  const frame = el("div", { className: "cee-lcd-frame" }, [canvas, pixelGrid(canvas).node, offer]);
-  frame.addEventListener("dragover", e => { if (!offer.hidden) { e.preventDefault(); frame.dataset.drag = ""; } });
-  frame.addEventListener("dragleave", () => delete frame.dataset.drag);
-  frame.addEventListener("drop", e => {
-    delete frame.dataset.drag;
-    if (offer.hidden || !e.dataTransfer?.files?.length) return;
-    e.preventDefault();
-    vsbInput.files = e.dataTransfer.files;
-    vsbInput.dispatchEvent(new Event("change"));
-  });
-  deviceBox.append(device.build(frame));
+  root.replaceChildren(bar, deviceBox, where, esxWhere);
+  /** The display takes the firmware: drop the file (or the ESX-1's three) there while the device is off. */
+  const dropTarget = node => {
+    node.addEventListener("dragover", e => { if (!offer.hidden) { e.preventDefault(); node.dataset.drag = ""; } });
+    node.addEventListener("dragleave", () => delete node.dataset.drag);
+    node.addEventListener("drop", e => {
+      delete node.dataset.drag;
+      if (offer.hidden || !e.dataTransfer?.files?.length) return;
+      e.preventDefault();
+      vsbInput.files = e.dataTransfer.files;
+      vsbInput.dispatchEvent(new Event("change"));
+    });
+    return node;
+  };
+  const frame = dropTarget(el("div", { className: "cee-lcd-frame" }, [canvas, pixelGrid(canvas).node, offer]));
+  const esxFrame = dropTarget(el("div", { className: "cee-lcd-frame cee-esx-frame" }, [esxCanvas]));
+  const frames = { e2: frame, esx: esxFrame };
+  const fronts = { e2: device.build(frame), esx: esxFront.build(esxFrame) };
+  fronts.esx.hidden = true;
+  deviceBox.append(fronts.e2, fronts.esx);
+  root.dataset.model = model;
   showStatus({ state: "empty" });
   listen();
   // After a reload: the VSB chosen before comes back from this browser. The service reports by itself
@@ -622,7 +807,18 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     vsb = saved.bytes;
     setBuild(vsb);
     const id = await identify(vsb);
-    showInfo(describe(saved.name, id, true), unknown(id));
+    if (model === "e2") showInfo(describe(saved.name, id, true), unknown(id));
+    if (lastState === "empty") showStatus({ state: "loaded" });
+    renderOffer();
+    onFirmware();
+  });
+  // The ESX-1's files the same way, and its front again when it was the device shown last.
+  Promise.all([keep.get("esx"), keep.get("model")]).then(([saved, shown]) => {
+    if (!ESX_KINDS.every(kind => saved?.[kind]?.bytes) || esx) return;
+    esx = saved;
+    if (shown !== "esx" || model === "esx") return;
+    showInfo(describeEsx(esx, true));
+    useModel("esx");
     if (lastState === "empty") showStatus({ state: "loaded" });
     renderOffer();
     onFirmware();
@@ -632,11 +828,19 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     /** The device front, display and controls. */
     front: deviceBox,
     get link() { return link; },
-    get firmware() { return vsb; },
-    /** "hacktribe" or "stock" for the loaded VSB, null while there is none. */
-    get build() { return build; },
+    /** The VSB of the Electribe 2 while its front is shown; never the ESX-1's files, nothing of the editor is for them. */
+    get firmware() { return model === "e2" ? vsb : null; },
+    /** "e2" or "esx": the device the area shows and talks to. */
+    get model() { return model; },
+    /** The ESX-1's files ({BFS, BSS, BDS}, each {name, bytes, version}), or null. */
+    get esx() { return esx; },
+    /** "hacktribe" or "stock" for the loaded VSB, null while there is none; "esx" while the ESX-1 is shown. */
+    get build() { return model === "esx" ? "esx" : build; },
     /** Why a function of Hacktribe's cannot be used with the loaded firmware, or null when it can (or none is loaded). */
-    lack(what = "sysex") { return build ? lackOf(build, what, { blech }) : null; },
+    lack(what = "sysex") {
+      if (model === "esx") return lackOf("esx", what);
+      return build ? lackOf(build, what, { blech }) : null;
+    },
     /** The VSB the user loaded; an export booted with bootWith() does not replace it. */
     get baseFirmware() { return base ?? vsb; },
     /** Export check of the original and its patched copy (tools/emu/check.py), minutes. `hardware` "blue" for Sampler code on the blue (Hacktribe for the blue). `onProgress(snapshot)` hears the service's progress about once a second while it runs (GET /check/progress). `foreign` for a patch that is not ours: no start phase check. */
@@ -646,15 +850,16 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       body.set(patched, original.length);
       const spans = list => list.map(([at, n]) => `0x${at.toString(16)}:${n}`).join(",");
       const query = [["allow", spans(allow)], ["allowCode", spans(allowCode)], ["quick", quick ? "1" : ""], ["hardware", hardware ?? ""], ["foreign", foreign ? "1" : ""]].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&");
-      const run = api(`/check${query ? `?${query}` : ""}`, body);
-      if (!onProgress || !link) return run;
+      const run = api(`/check${query ? `?${query}` : ""}`, body, undefined, "e2");
+      const to = linkOf("e2");
+      if (!onProgress || !to) return run;
       let over = false;
       (async () => {
         while (!over) {
           await new Promise(r => setTimeout(r, 1000));
           if (over) break;
           try {
-            const res = await fetch(`${emuBase(link)}/check/progress?token=${encodeURIComponent(link.token)}`);
+            const res = await fetch(`${emuBase(to)}/check/progress?token=${encodeURIComponent(to.token)}`);
             if (res.ok) {
               const snapshot = await res.json();
               if (!over) onProgress(snapshot);
@@ -669,6 +874,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
      * tries SOFTWARE UPDATE. Returns the folder below KORG/ the file went to, the one the running firmware reads.
      */
     async rehearseUpdate(running, update) {
+      useModel("e2");
       showStatus(await api("/stop", "{}", "application/json"));     // the page sends no MIDI to a firmware that is about to restart
       await api("/firmware", running);
       pushed = running;
@@ -683,6 +889,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {
+      useModel("e2");
       await api("/firmware", bytes);
       pushed = bytes;
       base = base ?? vsb;
@@ -706,6 +913,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     connect(next) { link = next; listen(); },
     /** Switch the Electribe on, as the power key does; says in words what happened (the console's start). */
     async powerOn() {
+      if (model === "esx") throw new Error(lackOf("esx", "sysex"));
       if (lastState === "running" || lastState === "hung") return t("emu.power.already");
       if (!vsb) throw new Error(t("emu.power.noFirmware"));
       await boot();
@@ -714,6 +922,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** Let the drawing show a real device (its display bytes through drawBytes) or give it back to the emulator. */
     external(on, mirrors = true) {
+      if (on) useModel("e2");
       const was = external;
       external = on;
       mirrored = mirrors;

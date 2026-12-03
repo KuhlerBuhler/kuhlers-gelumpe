@@ -117,6 +117,9 @@ aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
 
+`npm start` startet daneben den Dienst der [ESX-1](esx-emulator.md#start) auf 8741 (`ESX_EMU_PORT`); ihre drei Dateien
+gehen auf dasselbe Display.
+
 ### Der Dienst
 
 `npm run emu` startet `tools/emu/server.py` mit `E2_EMU_PYTHON`, sonst der

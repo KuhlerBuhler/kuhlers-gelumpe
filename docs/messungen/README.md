@@ -318,3 +318,4 @@ in eigenen Kopien von Korgs Firmware, ohne Gerät.
 - [SH-3-Kern der ESX-1: Befehlssatz und Verzögerungsslot](2026-11-29-esx-sh3-kern.md)
 - [ESX-1: Start von Bootloader und OS, gelesen und im Emulator](2026-11-29-esx-start.md)
 - [ESX-1-Emulator: Tempo von Python-Pfad, SH-3-Kern, Boot-Snapshots und Dienst](2026-11-30-esx-tempo.md)
+- [ESX-1: Bedienfeld, Tasten, LEDs, Regler und Display-Symbole](2026-12-02-esx-front.md)

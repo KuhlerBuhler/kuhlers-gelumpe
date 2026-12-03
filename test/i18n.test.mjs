@@ -126,6 +126,12 @@ const AST = ["Array", "Assign", "Binary", "Block", "Break", "Call", "Cond", "Con
 const ALLOWED = {
   // The labels printed on the front of the Electribe, drawn as they are on the device.
   "panel.mjs": ["Volume", "Input Level", "Sample", "Filter", "Modulation", "Insert Fx"],
+  // The same for the ESX-1's front: its sections and the names of keys that are printed twice (TYPE, MOTION SEQ); the
+  // names of its controls come from data/panel-esx.mjs.
+  "panel-esx.mjs": [
+    "PART COMMON", "FILTER", "MODULATION", "EFFECT", "ARPEGGIATOR", "DRUM PART", "KEYBOARD PART", "STRETCH PART",
+    "STOP/CANCEL", "PART COMMON MOTION SEQ", "EFFECT MOTION SEQ", "FILTER TYPE", "MODULATION TYPE", "MODULATION DEST",
+  ],
   // The default name of a sample as the device writes it.
   "sampleset.mjs": ["Sample{}"],
   "samples.mjs": ["Sample{}"],
@@ -144,7 +150,7 @@ const ALLOWED = {
   // Errors of a caller's mistake (RangeError, TypeError), for the developer, never shown on the page.
   "src/pattern.mjs": ["Pattern {} gibt es in dieser Datei nicht", "expected a Pattern"],
   // The names of the firmware builds, the same in every language.
-  "src/firmware.mjs": ["Synth", "Sampler", "Bleched Hacktribe", "Hacktribe", "Blechtribe {}"],
+  "src/firmware.mjs": ["Synth", "Sampler", "Bleched Hacktribe", "Hacktribe", "Blechtribe {}", "ESX-1"],
   // Korg's product names, put into a sentence of the table as they are.
   "data/rescue.mjs": ["Electribe Sampler", "Electribe"],
 };

@@ -16,9 +16,10 @@ Agenten arbeiten nach [AGENTS.md](../AGENTS.md), dort stehen die harten Regeln d
 ## Befehle
 
 ```bash
-npm start            # Seite und Emulator zusammen, der Link öffnet den Editor verbunden
+npm start            # Seite und beide Emulatoren (Electribe 2 und ESX-1) zusammen, der Link öffnet den Editor verbunden
 npm run serve        # nur die Seite unter http://127.0.0.1:8737/
 npm run emu          # nur den Emulator-Dienst starten
+npm run emu:esx      # nur den Dienst der ESX-1 starten (docs/esx-emulator.md)
 npm run setup:emu    # einmalig: Python-Umgebung mit Unicorn für den Emulator
 npm run build:site   # dist/ für die App erzeugen
 npm run build:codemirror   # site/vendor/codemirror.mjs neu bauen, nur nach einer Änderung an tools/codemirror-entry.mjs
@@ -88,15 +89,17 @@ alles an 127.0.0.1:8737 weiter, mit dem `Host`-Kopf der Anfrage. Dann liegt der
 Emulator unter demselben Ursprung wie die Seite, im Pfad `/emu-service`, und der
 Browser braucht nur diesen einen Port. Ohne die Variable spricht die Seite den
 Emulator weiter unter 127.0.0.1:8740 an, was nur auf dem eigenen Rechner geht,
-und `/emu-service` gibt es nicht.
+und `/emu-service` gibt es nicht. Der Dienst der ESX-1, den `npm start` daneben
+startet, liegt ebenso unter `/esx-service` (ohne die Variable unter
+127.0.0.1:8741), und `/emu.json` trägt seinen Schlüssel als `esx`.
 
-Der Pfad nimmt nur Anfragen der Seite unter `GELUMPE_PUBLIC_ORIGIN` an: ein
+Beide Pfade nehmen nur Anfragen der Seite unter `GELUMPE_PUBLIC_ORIGIN` an: ein
 `Origin` von einer anderen Adresse bekommt 403. Bei Aufrufen, die der Browser
 ohne `Origin` schickt, also den Lesezugriffen und dem Bildschirmstrom, gilt das
 Gleiche für einen Aufruf von einer anderen Website.
 
-Trotzdem gilt: wer die Seite erreicht, bekommt über `/emu.json` den Schlüssel
-und damit den Emulator, denn weder Editor noch Emulator haben eine Anmeldung.
+Trotzdem gilt: wer die Seite erreicht, bekommt über `/emu.json` die Schlüssel
+und damit beide Emulatoren, denn weder Editor noch Emulatoren haben eine Anmeldung.
 Ein Passwort oder eine Regel auf Adresse oder Netz im Proxy ist deshalb Pflicht,
 bevor die Seite von außen erreichbar ist.
 
@@ -275,7 +278,8 @@ Der optionale ARM-Emulator ist ein eigenes Python-Werkzeug (`tools/emu/`, GPL-2.
 Der Emulator der ESX-1 mit eigenem [SH-3](glossary.md#sh-3)-Kern liegt in `tools/esx/` und steht in [esx-emulator.md](esx-emulator.md).
 Sein Dienst (`tools/esx/emu/server.py`) hört auf Port 8741 und nimmt seinen Schlüssel aus `ESX_EMU_TOKEN`, wie der der
 Electribe 2 auf 8740 mit `E2_EMU_TOKEN`; was bei beiden nicht vom Gerät abhängt, steht in `tools/emu/http_service.py`
-([Der Dienst](esx-emulator.md#der-dienst)). Eine Seite und ein `npm`-Skript für ihn gibt es noch nicht.
+([Der Dienst](esx-emulator.md#der-dienst)). In der Seite läuft er mit `npm start`, allein startet ihn `npm run emu:esx`
+([Start](esx-emulator.md#start)).
 
 Code in einem Haken verschiebt die Phase aller späteren Bilder. Ein zeitkritischer Fall kann deshalb auf nur einem Build
 rot werden. Erst den Build ohne die Änderung prüfen: ist der grün und reicht eine etwas längere Wartezeit, die Wartezeit

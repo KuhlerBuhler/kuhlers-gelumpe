@@ -125,7 +125,8 @@ Its tools also load `lifetime.py`, `parallel.py`, `flashstore.py`, `cachefiles.p
 and `http_service.py` from `tools/emu` (with what `parallel.py` imports there), which
 are GPL-2.0-only as well. `test/esx-emu.test.mjs`, `test/esx-emulator.test.mjs` and
 `test/esx-emulator-service.test.mjs` (AGPL-3.0) run it by command line only and talk
-to its service over HTTP. The core
+to its service over HTTP; `tools/emu/start.mjs` (`npm run emu:esx`, `npm start`) starts
+the service by command line as well, and the editor page talks to it over HTTP. The core
 was written from Hitachi's SH-3 programming manual; no code of another
 emulator was copied. It needs no third-party library, only a C compiler.
 Capstone, when installed, is used by one optional test to cross-check the

@@ -18,10 +18,11 @@ beide Richtungen: Regler senden ihre Controller, Program Change wählt das Patte
 starten den Sequencer, sobald Clock im Global-Menü auf Ext oder Auto steht (die Vorgabe des OS ist Int). Die
 globalen Einstellungen kommen aus den eigenen Vorgaben des OS, weil Korgs Werksdaten in keiner der drei Dateien
 stehen. Ein [Dienst](#start) führt die Firmware in Gerätezeit aus und nimmt Firmware, Tasten, Regler, Drehgeber,
-Effect-Schalter und Karte über HTTP an, wie der der Electribe 2. Klang fehlt noch, eine Seite gibt es noch nicht:
-Bedienung geht über den Dienst, die Aufrufe der Maschine oder als Zeitplan auf der Kommandozeile (siehe
-[Grenzen](#grenzen)). Was der Emulator dabei über die Firmware gelernt hat,
-steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md).
+Effect-Schalter und Karte über HTTP an, wie der der Electribe 2. In der Seite des Editors läuft sie wie die Electribe
+2: die drei Dateien auf das Display ziehen, einschalten, und die Front der ESX-1 lässt sich bedienen, mit Display,
+Symbolen und LEDs ([Bedienung](#bedienung)). Klang fehlt noch (siehe [Grenzen](#grenzen)). Was der Emulator dabei
+über die Firmware gelernt hat, steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md), welche
+Taste, LED und welcher Punkt des Displays was ist, in [Bedienfeld](messungen/2026-12-02-esx-front.md).
 
 ## Aufbau
 
@@ -34,6 +35,10 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 | `test/esx-emulator.test.mjs` | Prüflauf und Start mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
 | `test/esx-emulator-service.test.mjs` | der Dienst mit der eigenen Firmware, in `npm run test:emu` | `test/emulator-session.test.mjs`, `test/emulator-flash.test.mjs` |
+| `site/app/panel-esx.mjs` | die Front der ESX-1 in der Seite, die Seite selbst in `site/app/emulator.mjs` | `site/app/panel.mjs` |
+| `site/app/esx-art.mjs` | die ESX-1 in Linien für die Karte des Emulators auf der Startseite | `site/app/e2-art.mjs` |
+| `data/panel-esx.mjs` | Tasten, LEDs, Regler und Symbole des Displays mit ihren Belegen | `data/panel.mjs` |
+| `test/panel-esx.test.mjs`, `test/e2e/emulator-esx.e2e.mjs` | die Tabelle der Front, die Seite gegen einen nachgestellten Dienst | `test/panel.test.mjs`, `test/e2e/support/emulator-suite.mjs` |
 
 Fünf Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
 `lifetime.py` (ein Werkzeug endet mit dem Prozess, der es gestartet hat), `parallel.py` (Läufe nebeneinander in
@@ -311,21 +316,49 @@ GELUMPE_JOBS=4 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /
 `--nand` und `--card` lesen eigene Abbilder und schreiben sie nicht zurück. Die Tasten der Wege und was das Display
 im Emulator zeigt, stehen in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#tasten-und-startmodi).
 
+## Installation
+
+Der Emulator der ESX-1 nimmt dieselbe Python-Umgebung wie der der [Electribe 2](emulator.md#installation), Python
+3.10 oder neuer; Unicorn braucht er nicht. Den SH-3-Kern baut er selbst mit einem C-Compiler, beim ersten Start
+([Bauen](#bauen)).
+
+```sh
+npm run setup:emu   # einmalig: tools/emu/.venv
+```
+
 ## Start
 
 ```sh
-tools/emu/.venv/bin/python tools/esx/emu/server.py    # der Dienst der ESX-1, auf 127.0.0.1:8741
+npm start           # Seite und beide Emulatoren zusammen; Strg+C beendet alles
+npm run emu:esx     # nur der Dienst der ESX-1, auf 127.0.0.1:8741
 ```
 
 Der Emulator der ESX-1 läuft als eigener Dienst neben dem der Electribe 2, mit eigenem Port, eigenem Schlüssel und
-eigenen Ordnern. Eine Seite, die ihn bedient, gibt es noch nicht, auch kein `npm`-Skript; bis dahin sprechen ihn die
-Tests und eigene Werkzeuge über HTTP an. Unter Windows ist das Python `tools/emu/.venv/Scripts/python.exe`.
+eigenen Ordnern. `npm start` startet die Seite und beide Dienste und gibt der Seite unter `/emu.json` beide Ports und
+Schlüssel (`esx` ist der der ESX-1); wie bei der Electribe 2 startet es einen Dienst, der von selbst endet, auf
+demselben Port neu, und ein Stoppsignal beendet beide. Anderer Port: `ESX_EMU_PORT=9002 npm start`. Einzeln:
+`npm run serve` und `npm run emu:esx`, dann den Link öffnen, den der Dienst ausgibt; `tools/emu/start.mjs --esx`
+startet `tools/esx/emu/server.py` mit
+`E2_EMU_PYTHON`, sonst der venv in `tools/emu/.venv`, sonst `python3` (unter Windows
+`tools/emu/.venv/Scripts/python.exe`).
+
+In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") die drei Dateien `.BFS`, `.BSS` und `.BDS` zusammen auf
+das Display ziehen oder es antippen und sie wählen, in beliebiger Reihenfolge: Die Seite prüft jede an ihrem Kopf
+(Typ, Modell `0x71`, Wortsumme; `src/firmware.mjs`, `esxPart`), behält sie in diesem Browser (IndexedDB) und zeigt
+die Front der ESX-1. Der Ein/Aus-Taster der Zeichnung schickt sie in der Reihenfolge `.BFS`, `.BSS`, `.BDS` an den
+Dienst und schaltet sie ein. Eine VSB bringt die Electribe 2 zurück; jedes Gerät behält seine Dateien, und nach einem
+Neuladen zeigt die Seite das zuletzt gewählte. Eine Datei, die keines von beiden ist, ändert an der gezeigten ESX-1
+nichts. Die Dateien gehen nur an den Dienst auf diesem Rechner. Hängt an der Seite eine echte Electribe 2, zeigt die
+Zeichnung der Electribe 2 sie; die Front der ESX-1 bleibt die des Emulators.
 
 ### Der Dienst
 
 `tools/esx/emu/server.py` hört nur auf `127.0.0.1:8741` (der [Dienst der Electribe 2](emulator.md#der-dienst) auf
 8740) und gibt beim Start aus, wo er läuft, welcher Ordner die Karte und welche Datei das NAND ist, zuletzt einen Link
-wie `http://127.0.0.1:8737/#emu=8741:<Schlüssel>` in der Form der Electribe 2. Der Schlüssel kommt aus `ESX_EMU_TOKEN`,
+wie `http://127.0.0.1:8737/#esx=8741:<Schlüssel>`: Neben dem `emu=` der Electribe 2 ist `esx=` der Dienst der ESX-1,
+beide zusammen `#emu=8740:<Schlüssel>&esx=8741:<Schlüssel>`. Unter `npm start` gibt jeder Dienst seinen eigenen Link
+aus; die Seite nimmt den Teil aus dem Link und holt den anderen aus `/emu.json` (`findLink` in
+`site/app/emulator.mjs`). Der Schlüssel kommt aus `ESX_EMU_TOKEN`,
 sonst ist er neu und zufällig. Andere Seite oder anderer Port: `--page http://127.0.0.1:9000 --port 8742`; eine
 weitere erlaubte Seite mit `--allow-origin`, eine andere Adresse mit `--host` oder `GELUMPE_HOST`.
 
@@ -439,12 +472,34 @@ endet) und `.lock`, wie bei der Electribe 2. Die App liest nur die `service.json
 Welche Taste, welcher Regler und welche LED was ist, steht in [Start von Bootloader und
 OS](messungen/2026-11-29-esx-start.md#bedienfeld-und-midi). Ein Wert außerhalb seines Bereichs kommt mit 400 und einem
 deutschen Satz zurück ("knob: value muss zwischen 0 und 1023 liegen."), ebenso jede Eingabe, solange die ESX-1 nicht
-läuft. Eine Eingabe gilt ab dem nächsten Schritt von 20 ms Gerätezeit; die Zustände des Drehgebers legt die Maschine
-in Gerätezeit hintereinander (je 4 ms, dazu 60 ms Pause je Schritt), schnelles Drehen stapelt sich also.
+läuft; nur das Loslassen von Ein/Aus geht immer. Eine Eingabe gilt ab dem nächsten Schritt von 20 ms Gerätezeit, in
+ihrer Reihenfolge. Eine Taste behält dabei jeden Zustand mindestens 0,1 s Gerätezeit (`KEY_HOLD_NS`, **Modellannahme**:
+ein kurzer Druck mit dem Finger): Kommt ihr Loslassen früher, etwa mit dem Drücken zusammen von einem Klick, warten
+das Loslassen und alle Eingaben danach. Im selben Schritt gedrückt und losgelassen sähe das OS die Taste nie (**gemessen im
+Emulator**: ab 0,5 ms gedrückt nimmt es sie, [Bedienfeld](messungen/2026-12-02-esx-front.md#tasten)). Die Zustände des
+Drehgebers legt die Maschine in Gerätezeit hintereinander (je 4 ms, dazu 60 ms Pause je Schritt), schnelles Drehen
+stapelt sich also.
+
+**In der Seite** liegt unter dem Display die Front der ESX-1 (`site/app/panel-esx.mjs`), eine eigene schematische
+Zeichnung in den Farben der Seite, kein Bild des Geräts; Tasten, Abschnitte und Lage folgen der Abbildung der Front
+im Handbuch ([Lage auf der Front](messungen/2026-12-02-esx-front.md#lage-auf-der-front)). Tasten und Ein/Aus mit Maus
+oder Enter/Leertaste halten, ein Klick ist ein kurzer Druck. SHIFT rastet mit einem kurzen Klick ein wie bei der
+Electribe 2, ebenso PART MUTE, SOLO und PATTERN SET, die am Gerät gehalten werden, während ein Part oder ein Step
+dazukommt (eine Maus hält nur eine Taste); ein zweiter Klick löst sie, länger gehalten wirken sie wie am Gerät. Die
+zwölf Drehregler mit Mausrad, Ziehen oder Pfeiltasten (die Seite zeigt 0 bis 127 und schickt 0 bis 1023), ein Klick öffnet das Feld für den Wert; der Slider
+genauso, als Schieber gezeichnet; das Ribbon mit Ziehen oder Leertaste plus Pfeiltasten (berührt unten 0 bis oben
+832, losgelassen 1023); der Effect-Schalter in 16 Stellungen, sein Name steht darunter; der Drehgeber endlos, ein
+Schritt je Rastung. MASTER VOLUME, TUBE GAIN und AUDIO IN LEVEL sind gezeichnet und schicken nichts: Keine Firmware
+liest sie. Welche Zahl zu welchem Bedienelement gehört, steht in `data/panel-esx.mjs`. Die Seite schickt jedes
+Drücken und Loslassen in seiner Reihenfolge und verlängert nichts, wie bei der Electribe 2; dass ein Klick lang genug
+gedrückt ist, macht der Dienst (oben). **Gemessen im Emulator** über die Seite: ein Klick auf GLOBAL öffnet `Metronom`,
+PART MUTE eingerastet plus ein Part schaltet dessen Balken im Display um.
 
 **Ein/Aus** (`power` mit `down: true`): Läuft die ESX-1, ist sie sofort aus, Display und LEDs werden dunkel (auch für
 eine Seite, die sich danach verbindet), NAND und Karte werden zurückgeschrieben, der Zustand ist `off`; ist sie aus,
-startet ein Druck sie neu. Loslassen tut nichts. **Modellannahme:** Der Schalter trennt die Versorgung sofort; ob die
+startet ein Druck sie neu. Loslassen tut nichts, auch nicht nach dem Ausschalten. Die Antwort auf `POST /input` trägt
+den Zustand von vor der Eingabe; das Aus kommt als Ereignis `status`, und die Seite nimmt den Zustand einer Antwort
+nicht, wenn seit der Eingabe ein Ereignis `status` kam. **Modellannahme:** Der Schalter trennt die Versorgung sofort; ob die
 Firmware beim Ausschalten noch etwas tut, ist **offen**.
 
 Tasten, die beim Einschalten gehalten werden ([Alle Startwege](#alle-startwege)), erreichen den Bootloader nur, wenn
@@ -454,6 +509,20 @@ nächsten Schritt von 20 ms, und der Bootloader liest die Tasten, bevor er seine
 Init", im Takt 0,05 s später nicht mehr, mit `--unthrottled` 0,1 s später nicht mehr; der Start läuft dann wie ohne
 Tasten; [Der Dienst](messungen/2026-11-30-esx-tempo.md#der-dienst)). Verlässlich bleiben dafür `machine.py` und
 `startmodes.py`.
+
+### Editor und MIDI
+
+Der Editor ist für die Electribe 2: Keine seiner Seiten nimmt die Dateien der ESX-1. Solange die Seite die ESX-1 zeigt,
+gibt der Emulator keine Firmware heraus (`emulator.firmware` ist nur die VSB), sein MIDI-Port gilt nicht als laufend
+und schickt nichts, und `lack()` nennt für jede Funktion den Grund aus `src/firmware.mjs` (`lackOf("esx")`, Build
+`esx` in `FEATURES`, jede Funktion aus): Presets, Modulationen, Samples, das Terminal und die Probe des Effekt-Editors
+bekommen die Dateien nie, die Seiten Presets und Modulationen sind zu, mit "Nicht mit der ESX-1" als Hinweis
+(`test/firmware.test.mjs`, `test/e2e/emulator-esx.e2e.mjs`). Auch die Patches des Patchers sind nur für die Electribe 2.
+MIDI der ESX-1 nimmt die Seite nicht, der Dienst hat dafür keine Route ([Der Dienst](#der-dienst)).
+
+Die Karte im Zahnrad-Menü ist die des gezeigten Geräts: bei der ESX-1 ihre SmartMedia-Karte, über die Routen `/sd`
+ihres Dienstes ([SmartMedia-Karte](#smartmedia-karte)). Das Fenster des Emulators (eigenes Fenster) trägt beide Links
+und zeigt dasselbe Gerät.
 
 ## SmartMedia-Karte
 
@@ -465,8 +534,8 @@ das OS in seinem Kartenmenü: GLOBAL, dann SHIFT gehalten und die Taste in Zeile
 `Load`, `Save`, `Format` und `Delete`; der Drehgeber wählt, dieselbe Taste ohne SHIFT nimmt die Wahl. Ohne Karte steht
 dort `No Card` `Error`. `Load`, `All` listet die `.ESX`-Dateien der Karte mit ihrem Namen ohne Endung, `Save`, `All`,
 `USER` schreibt `USER.ESX`, `Format` fragt `Sure?` und formatiert nach `Yes` (**gemessen im Emulator**,
-[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte)). Welche Taste der
-Front Zeile 7, Spalte 4 ist, ist **offen**.
+[Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte)). Zeile 7, Spalte 4
+ist Step 16, über dem CARD steht ([Bedienfeld](messungen/2026-12-02-esx-front.md)).
 
 **Die Karte ist ein Ordner.** `~/.gelumpe/sm/card/`, nie im Repository, denn die Karte kann Korgs Dateien enthalten.
 Anderer Ort: `GELUMPE_SM_DIR` oder `machine.py --sm-dir /pfad` (die Karte ist dann `<pfad>/card/`); `--sm-dir` ohne
@@ -607,6 +676,39 @@ der zweite Start aus der Datei), `test/esx-emulator.test.mjs` ("All Init" über 
 einmal hinein, eine Datei anderer Größe, ein Update, das bleibt) und `test/esx-emulator-service.test.mjs` (Anhalten und
 wieder Starten im Dienst: Der zweite Start bootet aus der Datei, ein dritter ohne sie schreibt dieselben Bytes wie der
 erste).
+
+## Display
+
+Das Display der ESX-1 hat Zeichen statt Pixel: ein [HD44780](glossary.md#hd44780) mit zwei Zeilen zu 8 und 6 Zeichen,
+dazu Symbole auf dem Glas. Das Ereignis `display` des Dienstes trägt die Codes beider Zeilen und die 64 Bytes des
+CGRAM, die eigenen Zeichen des Controllers ([Der Dienst](#der-dienst)). Die Seite zeichnet daraus jede Zeichenzelle
+aus fünf mal acht Punkten (`drawCharacters` in `site/app/emulator.mjs`): Die Codes 0 bis 15 sind die eigenen Zeichen
+aus dem CGRAM, die druckbaren Codes kommen aus der eigenen Schrift der Seite (`data/script/font.mjs`), nicht aus dem
+Zeichen-ROM des Controllers (**Modellannahme**: wie das ROM der ESX-1 sie zeichnet, ist nicht nachgebildet), andere
+Codes bleiben leer. Ein Punkt, der aus ist, scheint schwach durch, wie auf dem Glas. Die Farben sind die der
+LCD-Tokens wie beim Display der Electribe 2. Die beiden Zeilen stehen als Text für Screenreader daneben.
+
+**Symbole.** Das OS legt seine eigenen Zeichen 0 und 1 in die zwei Zellen hinter Zeile 2, die auf dem Glas keine
+Zeichen sind: Ihre 75 Punkte sind die Symbole (**gemessen im Emulator**, Zuordnung zum Aufdruck **hergeleitet**,
+[Bedienfeld](messungen/2026-12-02-esx-front.md#display)). Die Seite liest sie aus den Bytes 0 bis 14 des CGRAM
+(`SYMBOLS` und `PART_BARS` in `data/panel-esx.mjs`) und zeigt PATTERN, SONG, SAMPLE, die Karte, das Reglersymbol, den
+gespeicherten Wert, PLAY, SWING, ACCENT, OUTPUT L/R und die 15 Balken der Parts (im Hauptbild an, solange der Part
+nicht stumm ist; nach dem ersten Start aus neuem NAND sind zuerst alle aus, bis SOLO oder ein Part sie ändert,
+**gemessen im Emulator**). Pegel und CLIP des Audio-Eingangs
+zeichnet sie nicht: Welche Punkte es sind, ist **offen**, und der Emulator hat keinen Audio-Eingang.
+
+## LEDs
+
+Die LEDs der ESX-1 sind 13 Zeilen zu 8 im Multiplex an Port C und D ([Die Maschine](#die-maschine)); die Maschine misst
+an den Pins, welche in einem Schritt von 20 ms Gerätezeit mindestens ein Viertel ihres Zeitanteils getrieben war, und
+der Dienst schickt sie als Ereignis `leds`, `{Zeile * 8 + Bit: 255}`. Die Seite zeigt jede der 97 LEDs, die das OS
+schaltet: die in den Tasten als leuchtende Taste (PLAY hat drei, die Taste leuchtet, sobald eine an ist), die übrigen
+als Punkt neben ihrer Taste mit dem Aufdruck daneben. Die obere Reihe über den Step-Tasten ist grün, die untere rot
+(Handbuch S. 12, **hergeleitet**); alle übrigen zeichnet die Seite rot (**Modellannahme**: ihre Farbe nennt das
+Handbuch nicht). Was im Ereignis fehlt, ist aus. Eine eigene Logik zum Blinken hat die Seite
+nicht: Wo die Firmware eine LED blinken lässt (PATTERN SET, WRITE, PLAY in REC-Bereitschaft, BEAT), schaltet sie sie
+an und aus, und die Seite folgt dem Ereignis. Welche LED was ist, steht in `data/panel-esx.mjs` mit den Belegen in
+[Bedienfeld](messungen/2026-12-02-esx-front.md).
 
 ## Boot-Snapshots
 
@@ -826,6 +928,20 @@ weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
 Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner, nicht aber `test_server`, der keinen
 Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.
 
+Die Seite prüfen Tests ohne Firmware: `test/panel-esx.test.mjs` (jede Taste, LED, jeder Regler und jedes Symbol hat
+einen Beleg mit Datei in `docs/messungen/`, jede der 69 Tasten und der 97 LEDs, die das OS benutzt, steht genau einmal
+in der Tabelle, die Zeichnung setzt jede), `test/firmware.test.mjs` (die drei Dateien an ihrem Kopf, `lack()` weist
+sie für jede Funktion ab, mit erfundenen Dateien aus `test/helpers.mjs`), `test/emu-link.test.mjs` (`esx=`),
+`test/serve-emu.test.mjs` (`/emu.json` mit `esx` und der Weg hinter einem Reverse Proxy) und im Browser
+`test/e2e/emulator-esx.e2e.mjs` gegen einen nachgestellten Dienst (`test/e2e/support/fake-emu.mjs`): der Link, die
+drei Dateien in beliebiger Reihenfolge und als `.BFS`, `.BSS`, `.BDS` an den Dienst, das Display aus Codes und CGRAM
+mit seinen Symbolen, Tasten, Regler, Drehgeber, Effect-Schalter und Ribbon, LEDs und Ein/Aus (die Antwort auf das
+Ausschalten kommt dort wie beim Dienst nach dem Ereignis `status`), PART MUTE, SOLO und PATTERN SET eingerastet mit
+einem Part oder Step, eine fehlende, beschädigte oder falsche Datei, die geschlossenen Seiten des Editors, die
+SmartMedia-Karte im Zahnrad-Menü, das Neuladen, ein Link mit nur einem der beiden Dienste, eine angeschlossene
+Electribe 2 und die Karte des Emulators auf der Startseite. Dass ein Klick das OS erreicht und das Loslassen von
+Ein/Aus nie scheitert, prüft `tools/esx/emu/test_server.py`.
+
 ### Prüflauf
 
 `runner.py` führt einzelne Routinen des Bootloaders auf dem Kern aus, ohne die Firmware zu starten. Er gibt nur
@@ -884,13 +1000,15 @@ erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen pr
   ("FlsVerUp") endet darum mit "FlsWrErr SysBrk"; auf dem Emulator ist das ungefährlich, ein Gerät berührt er nie.
 - **Nicht nachgebildet:** der DSP (nur der Briefkasten: was er per DMA liefert, sind Nullen), die Zeit
   der MIDI-Übertragung (31250 Baud), was die Firmware beim Ausschalten tut, der Schreibschutz der Karte. Am MIDI-Eingang sind Start und Clock (mit
-  Clock auf Auto) und Program Change auf Kanal 1 geprüft, Bank Select nur von Hand. Welche LED und welche Taste auf der Front sitzt, ist **offen**;
-  der Emulator nennt sie nach Zeile und Spalte. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
+  Clock auf Auto) und Program Change auf Kanal 1 geprüft, Bank Select nur von Hand. Welche Taste und welche LED was ist,
+  ist im Emulator gemessen und nach Handbuch und Besitzer benannt ([Bedienfeld](messungen/2026-12-02-esx-front.md)); der
+  Emulator nennt sie nach Zeile und Spalte, die Seite nach dem Aufdruck. `fat12.py` macht nur Karten mit 16, 32 und 64 MiB; ob
   das Modell kleinere abbildet (SmartMedia unter 16 MiB hat kleinere Blöcke), ist ungeprüft; der Kartenordner nimmt
   64 MiB, nur den Hauptordner und 8.3-Namen. Tasten und Regler gibt
-  es über die Aufrufe der Maschine, als Zeitplan der Kommandozeile und über den [Dienst](#bedienung), noch nicht auf
-  einer Seite; auf der Kommandozeile steckt die Karte vom Einschalten an, im Betrieb wechselt sie über die Aufrufe der
-  Maschine und im Dienst. Tasten, die beim Einschalten gehalten werden, nimmt verlässlich nur die Kommandozeile, der
+  es über die Aufrufe der Maschine, als Zeitplan der Kommandozeile, über den [Dienst](#bedienung) und in der Seite;
+  auf der Kommandozeile steckt die Karte vom Einschalten an, im Betrieb wechselt sie über die Aufrufe der
+  Maschine, im Dienst und in der Seite. Pegel und CLIP des Audio-Eingangs im Display sind nicht zugeordnet
+  ([Display](#display)). Tasten, die beim Einschalten gehalten werden, nimmt verlässlich nur die Kommandozeile, der
   Dienst nur gleich nach `POST /start` ([Bedienung](#bedienung)). Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
   **offen**.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn

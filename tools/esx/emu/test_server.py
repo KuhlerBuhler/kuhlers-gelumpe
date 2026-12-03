@@ -23,7 +23,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as server_module  # noqa: E402
-from server import Emulator, FIRMWARE_SIZE, MISSING_COMPILER, serve  # noqa: E402
+from server import Emulator, FIRMWARE_SIZE, KEY_HOLD_NS, MISSING_COMPILER, serve  # noqa: E402
 import fat12  # noqa: E402
 import firmware  # noqa: E402
 from firmware import ProfileError  # noqa: E402
@@ -88,6 +88,7 @@ class FakeMachine:
         self.fault_after = fault_after
         self.steps = 0
         self.calls = []
+        self.pressed = []                   # (device time ns, key, down) of every press and release
         self.drained = 0
         self.card = None
         self.boot_after = None              # steps until the main loop; None: there from the start
@@ -116,6 +117,7 @@ class FakeMachine:
 
     def press(self, key, down=True):
         self.calls.append(("press", key, down))
+        self.pressed.append((self.time_ns, key, down))
 
     def knob(self, knob, value):
         self.calls.append(("knob", knob, value))
@@ -382,6 +384,22 @@ class ServiceTest(Service):
                                    ("knob", (1, 2), 0), ("dial", -2), ("effect", 15)])
         self.assertEqual(self.emu.status["state"], "running", "letting go of the power switch does nothing")
 
+    def test_a_click_reaches_the_machine_as_a_press_held_for_a_while(self):
+        """A click on the page sends its press and its release back to back. Given to the machine in the same step, the
+        OS would never see the key down; each state of a key lasts KEY_HOLD_NS of device time, the inputs keep their order."""
+        self.boot()
+        m = self.machines[0]
+        self.wait_for(lambda: m.steps >= 2)
+        for cmd in [{"kind": "button", "row": 11, "column": 4, "down": True}, {"kind": "button", "row": 11, "column": 4, "down": False},
+                    {"kind": "button", "row": 11, "column": 4, "down": True}, {"kind": "knob", "index": 3, "value": 7},
+                    {"kind": "button", "row": 11, "column": 4, "down": False}]:
+            self.assertEqual(self.request("POST", "/input", body=json.dumps(cmd).encode())[0].status, 200)
+        self.wait_for(lambda: len(m.calls) == 5)
+        self.assertEqual(m.calls, [("press", (11, 4), True), ("press", (11, 4), False), ("press", (11, 4), True),
+                                   ("knob", (0, 3), 7), ("press", (11, 4), False)], "in the order they came")
+        times = [t for t, _, _ in m.pressed]
+        self.assertTrue(all(b - a >= KEY_HOLD_NS for a, b in zip(times, times[1:])), times)
+
     def test_controls_out_of_range_are_refused_in_german(self):
         self.boot()
         refused = {
@@ -417,6 +435,8 @@ class ServiceTest(Service):
         self.assertEqual(seen["leds"][-1], {}, "the LEDs go out")
         self.assertEqual(base64.b64decode(seen["display"][-1])[:14], b" " * 14, "the display goes blank")
         self.assertEqual(self.emu.status["state"], "off")
+        r, body = self.request("POST", "/input", body=b'{"kind": "power", "down": false}')
+        self.assertEqual((r.status, self.emu.status["state"]), (200, "off"), "letting go of the switch that turned it off does nothing")
         later = self.events(lambda s: "leds" in s)
         self.assertEqual(base64.b64decode(later["display"][-1])[:14], b" " * 14, "a page that comes later sees it blank too")
         r, body = self.request("POST", "/input", body=b'{"kind": "button", "row": 9, "column": 5, "down": true}')
@@ -804,7 +824,7 @@ class ProcessTest(unittest.TestCase):
             proc.wait(20)
             out = proc.stdout.read()
             self.assertIn(f"ESX-1-Emulator läuft auf http://127.0.0.1:{port} (App 9.9.9)", out)
-            self.assertIn(f"Editor öffnen: http://127.0.0.1:8737/#emu={port}:{TOKEN}", out)
+            self.assertIn(f"Editor öffnen: http://127.0.0.1:8737/#esx={port}:{TOKEN}", out)
             self.assertIn(f"Das NAND ist die Datei {Path(tmp) / 'nand' / 'esx.nand'}", out)
 
     def test_it_starts_without_a_c_compiler_and_builds_nothing_at_start(self):

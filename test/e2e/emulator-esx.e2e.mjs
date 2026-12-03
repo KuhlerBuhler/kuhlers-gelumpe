@@ -1,0 +1,370 @@
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { setUp, gear, go } from "./harness.mjs";
+import { tempDir } from "../support/lifetime.mjs";
+import { fakeService, fakeEsxService, TOKEN, ESX_TOKEN } from "./support/fake-emu.mjs";
+import { makeEsxPart, makeFirmware } from "../helpers.mjs";
+import { severeViolations } from "./support/axe.mjs";
+
+// The ESX-1 in the emulator page, against stand-ins of both services (fake-emu.mjs): the link with its esx part, the
+// three files, the character display with its symbols, the controls, the LEDs and the power key. The folders the
+// services would use are throwaway ones: nothing here may touch ~/.gelumpe.
+const SD_DIR = tempDir("cee-e2e-sd-");
+const SM_DIR = tempDir("cee-e2e-sm-");
+process.env.GELUMPE_SD_DIR = SD_DIR;
+process.env.GELUMPE_SM_DIR = SM_DIR;
+process.env.GELUMPE_NAND_DIR = tempDir("cee-e2e-nand-");
+let h;
+let e2;
+let esx;
+// What the page server names in /emu.json once the stand-ins listen: both services, as `npm start` runs them.
+const served = {};
+
+before(async () => {
+  h = await setUp(() => [], { emu: served });
+  e2 = await fakeService(new URL(h.url).origin, { sdDir: SD_DIR });
+  esx = await fakeEsxService(new URL(h.url).origin, { smDir: SM_DIR });
+  Object.assign(served, { port: e2.port, token: TOKEN, esx: { port: esx.port, token: ESX_TOKEN } });
+});
+after(async () => {
+  for (const fake of [e2, esx]) { fake.server.closeAllConnections?.(); fake.server.close(); }
+  await h.tearDown();
+});
+
+// Made-up files with the heads of the ESX-1's three (test/helpers.mjs), of different sizes so their order shows.
+const FILES = { BFS: makeEsxPart("BFS", { size: 512 }), BSS: makeEsxPart("BSS", { size: 1024 }), BDS: makeEsxPart("BDS", { size: 768 }) };
+const link = () => `${h.url}#emu=${e2.port}:${TOKEN}&esx=${esx.port}:${ESX_TOKEN}`;
+const settle = ms => new Promise(r => setTimeout(r, ms));
+
+/** The page linked to both stand-ins, with the ESX-1's files chosen in the order `order`. */
+async function esxPage(order = ["BDS", "BFS", "BSS"]) {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const page = await h.page();
+  await page.goto(link());
+  await page.setInputFiles("#cee-emu-vsb", order.map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "Firmware der ESX-1" }).waitFor();
+  return page;
+}
+
+async function runningPage() {
+  const page = await esxPage();
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  esx.seen.inputs.length = 0;
+  return page;
+}
+
+/** RGB of one canvas pixel of the ESX-1's display. */
+const pixel = (page, x, y) => page.evaluate(([px, py]) => {
+  const c = document.querySelector("#cee-esx-lcd");
+  return Array.from(c.getContext("2d").getImageData(px, py, 1, 1).data.slice(0, 3));
+}, [x, y]);
+/** The middle of dot (x, y) of character `cell` in `line`: a character is 6 dots apart across, 9 down, 8 pixels a dot. */
+const dot = (line, cell, x, y) => [(cell * 6 + x) * 8 + 3, (line * 9 + y) * 8 + 3];
+
+test("esx: the three files go to the ESX-1's service as BFS, BSS, BDS, the front and its display come up", async () => {
+  const page = await esxPage();
+  assert.equal(new URL(page.url()).hash.includes(ESX_TOKEN), false, "the key leaves the address bar");
+  assert.equal(await page.locator("#cee-esx").isVisible(), true, "the ESX-1's front");
+  assert.equal(await page.locator("#cee-e2").isVisible(), false, "the Electribe 2's front is away");
+  assert.equal(await page.locator("#cee-emu-offer").isVisible(), true, "the switched-off display offers the firmware");
+  assert.match(await page.locator("#cee-emu-offer").textContent(), /ESX-1/);
+  assert.equal(await page.locator("#cee-esx .cee-esx-power-label .lucide-power").count(), 1, "the power symbol over the switch");
+  assert.equal(await page.getAttribute("#cee-esx-left", "aria-label"), "Pfeil nach links");
+  assert.equal(await page.getAttribute("#cee-esx-right", "aria-label"), "Pfeil nach rechts");
+  const before = e2.seen.firmware;
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS], "in the order BFS, BSS, BDS, whatever the order chosen");
+  assert.deepEqual(esx.seen.start, {});
+  assert.equal(e2.seen.firmware, before, "nothing went to the Electribe 2's service");
+
+  // Line 1: "ESX TES" and the own character 2, a full block, in its last cell; cell 3 is a space.
+  await page.waitForFunction(() => document.querySelector("#cee-esx-where").textContent === "ESX TES / A.01");
+  const lit = await pixel(page, ...dot(0, 7, 2, 4));
+  const blank = await pixel(page, ...dot(0, 3, 2, 4));
+  assert.notDeepEqual(lit, blank, "an own character from the CGRAM bytes is drawn");
+  assert.deepEqual(await pixel(page, ...dot(0, 0, 0, 0)), lit, "E from the page's font: its top left dot is set");
+  assert.deepEqual(await pixel(page, ...dot(1, 0, 0, 0)), blank, "A: its top left dot is clear");
+  // The symbols are the dots of the two hidden cells after line 2 (data/panel-esx.mjs).
+  assert.equal(await page.getAttribute("#cee-esx-sym-pattern", "data-lit"), "on");
+  assert.equal(await page.getAttribute("#cee-esx-sym-song", "data-lit"), "off");
+  assert.equal(await page.getAttribute("#cee-esx-sym-play", "data-lit"), "on");
+  assert.equal(await page.getAttribute("#cee-esx-bar-drum1", "data-lit"), "on");
+  assert.equal(await page.getAttribute("#cee-esx-bar-drum2", "data-lit"), "off");
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: keys, a knob, the dial, the Effect switch and the ribbon send what the ESX-1's service takes", async () => {
+  const page = await runningPage();
+  await page.click("#cee-esx-pattern");
+  await page.locator("#cee-esx-cutoff").focus();
+  await page.keyboard.press("End");
+  await page.locator("#cee-esx-depth").focus();
+  await page.keyboard.press("Home");
+  await page.locator("#cee-esx-dial").focus();
+  await page.keyboard.press("ArrowUp");
+  await page.locator("#cee-esx-effect").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.getAttribute("#cee-esx-effect", "aria-valuetext"), "BPM SYNC DELAY", "clockwise after REVERB");
+  const ribbon = await page.locator("#cee-esx-ribbon").boundingBox();
+  await page.mouse.move(ribbon.x + ribbon.width / 2, ribbon.y + ribbon.height - 1);
+  await page.mouse.down();
+  await page.mouse.up();
+  const until = Date.now() + 5000;
+  while (esx.seen.inputs.length < 8 && Date.now() < until) await settle(50);
+  const touched = esx.seen.inputs[6];
+  assert.ok(touched?.index === 6 && touched.value < 40, `the ribbon touched at its bottom, got ${JSON.stringify(touched)}`);
+  assert.deepEqual(esx.seen.inputs, [
+    { kind: "button", row: 9, column: 5, down: true }, { kind: "button", row: 9, column: 5, down: false },
+    { kind: "knob", index: 3, value: 1023 },
+    { kind: "knob", index: 1, value: 0 },
+    { kind: "encoder", index: 0, delta: 1 },
+    { kind: "effect", value: 1 },
+    touched,
+    { kind: "knob", index: 6, value: 1023 },
+  ]);
+  assert.equal(e2.seen.inputs.length, 0, "nothing went to the Electribe 2's service");
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: the LEDs show what the service lights, in the keys and beside them, and the power key switches it off", async () => {
+  const page = await runningPage();
+  await page.waitForFunction(() => document.querySelector("#cee-esx-pattern").dataset.lit === "on");
+  assert.equal(await page.getAttribute("#cee-esx-patternSet", "data-lit"), "on");
+  assert.equal(await page.getAttribute("#cee-esx-green1", "data-lit"), "on", "the first LED of the green row");
+  assert.equal(await page.getAttribute("#cee-esx-red1", "data-lit"), "off");
+  assert.equal(await page.getAttribute("#cee-esx-play", "data-lit"), "off");
+  assert.match(await page.getAttribute("#cee-esx-pattern", "aria-label"), /PATTERN/);
+
+  esx.broadcast("leds", { 43: 255 });                  // PLAY's first LED (5,3)
+  await page.waitForFunction(() => document.querySelector("#cee-esx-play").dataset.lit === "on");
+  assert.equal(await page.getAttribute("#cee-esx-pattern", "data-lit"), "off", "an LED not in the event is dark");
+
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "off");
+  assert.deepEqual(esx.seen.inputs.filter(i => i.kind === "power")[0], { kind: "power", down: true }, "a press switches it off");
+  assert.equal(await page.locator("#cee-esx-lcd").evaluate(n => getComputedStyle(n).visibility), "hidden", "no display while off");
+  assert.equal(await page.getAttribute("#cee-esx-play", "data-lit"), "off", "the LEDs go dark");
+  assert.equal(await page.locator("#cee-emu-offer").isVisible(), true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: a file missing or damaged is named and nothing is sent; with the ESX-1 the editor's pages stay shut", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const page = await h.page();
+  await page.goto(link());
+  const firmware = esx.seen.firmware;
+  await page.setInputFiles("#cee-emu-vsb", [h.file("A.BFS", FILES.BFS), h.file("A.BSS", FILES.BSS)]);
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "fehlt .BDS" }).waitFor();
+  await page.locator("#app-toasts .cee-toast", { hasText: "fehlt .BDS" }).waitFor();
+  const damaged = Uint8Array.from(FILES.BDS);
+  damaged[100] ^= 1;
+  await page.setInputFiles("#cee-emu-vsb", [h.file("A.BFS", FILES.BFS), h.file("A.BSS", FILES.BSS), h.file("B.BDS", damaged)]);
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "beschädigt" }).waitFor();
+  assert.equal(await page.locator("#cee-esx").isVisible(), false, "the front stays the Electribe 2's");
+  assert.equal(esx.seen.firmware, firmware, "nothing went to the service");
+
+  await page.setInputFiles("#cee-emu-vsb", [h.file("A.BSS", FILES.BSS), h.file("A.BFS", FILES.BFS), h.file("A.BDS", FILES.BDS)]);
+  await page.locator("#cee-esx").waitFor();
+  for (const id of ["fx", "mod"]) {
+    await page.waitForFunction(tab => document.querySelector(`#cee-tab-${tab}`).getAttribute("aria-disabled") === "true", id);
+    assert.equal(await page.getAttribute(`#cee-tab-${id}`, "title"), "Nicht mit der ESX-1", id);
+  }
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: the card in the gear menu is the ESX-1's SmartMedia card, and a VSB brings the Electribe 2 back", async () => {
+  const page = await esxPage();
+  await gear(page);
+  await page.locator("#cee-sd-open", { hasText: "SmartMedia-Karte öffnen" }).waitFor();
+  await page.waitForFunction(() => !document.querySelector("#cee-sd-inserted").disabled);
+  const calls = e2.seen.sdCalls.length;
+  await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
+  await page.waitForFunction(() => document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
+  assert.deepEqual(esx.seen.sdCalls.slice(-1), ["/sd/insert"], "the card went into the ESX-1's slot");
+  assert.equal(e2.seen.sdCalls.length, calls, "not into the Electribe 2's");
+
+  await page.setInputFiles("#cee-emu-vsb", h.file("system.vsb", new Uint8Array(0x200100)));
+  await page.locator("#cee-e2").waitFor();
+  assert.equal(await page.locator("#cee-esx").isVisible(), false);
+  await page.locator("#cee-sd-open", { hasText: "SD-Karte öffnen" }).waitFor({ state: "attached" });
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: after a reload the ESX-1 comes back with its files, from this browser", async () => {
+  const page = await esxPage();
+  // What this browser keeps is written a moment after the files are taken: reloaded before that, it holds nothing yet.
+  await page.waitForFunction(() => new Promise(resolve => {
+    const open = indexedDB.open("cee.emu.files", 1);
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const get = open.result.transaction("files").objectStore("files").get("model");
+      get.onsuccess = () => { open.result.close(); resolve(get.result === "esx"); };
+      get.onerror = () => { open.result.close(); resolve(false); };
+    };
+  }));
+  await page.reload();
+  await page.locator("#cee-esx").waitFor();
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "vom letzten Mal" }).waitFor();
+  assert.equal(await page.locator("#cee-e2").isVisible(), false);
+  esx.seen.firmwareBody = null;
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS]);
+  assert.deepEqual(page.errors, []);
+});
+
+/** What this browser keeps for the emulator: its keys, and the device shown last. */
+const kept = page => page.evaluate(() => new Promise(resolve => {
+  const open = indexedDB.open("cee.emu.files", 1);
+  open.onerror = () => resolve(null);
+  open.onsuccess = () => {
+    const store = open.result.transaction("files").objectStore("files");
+    const keys = store.getAllKeys();
+    const model = store.get("model");
+    model.onsuccess = () => { open.result.close(); resolve({ keys: keys.result.map(String).sort(), model: model.result }); };
+  };
+}));
+
+test("esx: a link that names one service gets the other from the page server, as each service prints its own", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  e2.seen.firmwareBody = null;
+  // The ESX-1's link only: a VSB still boots on the Electribe 2's service.
+  let page = await h.page();
+  await page.goto(`${h.url}#esx=${esx.port}:${ESX_TOKEN}`);
+  await page.setInputFiles("#cee-emu-vsb", h.file("system.vsb", new Uint8Array(0x200100)));
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "system.vsb" }).waitFor();
+  await page.click("#cee-e2-power");
+  await page.waitForFunction(() => document.querySelector("#cee-e2").dataset.power === "on");
+  assert.equal(e2.seen.firmwareBody?.length, 0x200100, "the VSB went to the Electribe 2's service");
+  assert.deepEqual(page.errors, []);
+  // The Electribe 2's link only: the ESX-1's files boot on the ESX-1's service.
+  page = await h.page();
+  await page.goto(`${h.url}#emu=${e2.port}:${TOKEN}`);
+  await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "Firmware der ESX-1" }).waitFor();
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS]);
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: the power key switches it off and the front stays off, though the answer to the press comes after the status", async () => {
+  const page = await runningPage();
+  await page.evaluate(() => {
+    window.__powers = [];
+    new MutationObserver(records => {
+      for (const r of records) if (r.target.dataset.power !== r.oldValue) window.__powers.push(r.target.dataset.power);
+    }).observe(document.querySelector("#cee-esx"), { attributes: true, attributeFilter: ["data-power"], attributeOldValue: true });
+  });
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "off");
+  const until = Date.now() + 5000;
+  while (esx.seen.inputs.length < 2 && Date.now() < until) await settle(50);
+  await settle(400);                                         // the answers to the press (100 ms late) and the release are in
+  assert.deepEqual(esx.seen.inputs, [{ kind: "power", down: true }, { kind: "power", down: false }]);
+  assert.deepEqual(await page.evaluate(() => window.__powers), ["off"], "never on again");
+  assert.match(await page.locator("#cee-emu-status").textContent(), /Die ESX-1 ist aus\./);
+  assert.equal(await page.locator("#app-toasts .cee-toast", { hasText: "läuft nicht" }).count(), 0);
+  assert.equal(await page.locator("#cee-emu-offer").isVisible(), true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: PART MUTE, SOLO and PATTERN SET latch with a short click, so a part or a step can be pressed with them", async () => {
+  const page = await runningPage();
+  await page.click("#cee-esx-partMute");
+  assert.equal(await page.getAttribute("#cee-esx-partMute", "aria-pressed"), "true", "latched");
+  await page.click("#cee-esx-drum1");
+  await page.click("#cee-esx-partMute");
+  await page.click("#cee-esx-patternSet");
+  await page.click("#cee-esx-step1");
+  await page.click("#cee-esx-patternSet");
+  const until = Date.now() + 5000;
+  while (esx.seen.inputs.length < 8 && Date.now() < until) await settle(50);
+  const key = (row, column, down) => ({ kind: "button", row, column, down });
+  assert.deepEqual(esx.seen.inputs, [
+    key(10, 2, true), key(0, 3, true), key(0, 3, false), key(10, 2, false),
+    key(0, 0, true), key(0, 5, true), key(0, 5, false), key(0, 0, false),
+  ]);
+  assert.equal(await page.getAttribute("#cee-esx-partMute", "aria-pressed"), "false");
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: a file that is no firmware, chosen while the ESX-1 is shown, changes nothing: both devices keep their files", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const page = await h.page();
+  await page.goto(link());
+  assert.match(await page.getAttribute("#cee-emu-offer", "title"), /SYSTEM\.VSB der Electribe 2 oder \.BFS, \.BSS und \.BDS der ESX-1/, "the empty display names both");
+  await page.setInputFiles("#cee-emu-vsb", h.file("system.vsb", new Uint8Array(0x200100)));
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "system.vsb" }).waitFor();
+  await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
+  await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "Firmware der ESX-1" }).waitFor();
+  await page.waitForFunction(() => document.querySelector("#cee-emu").dataset.model === "esx");
+  await page.setInputFiles("#cee-emu-vsb", h.file("wrong.txt", new TextEncoder().encode("not a firmware.")));
+  await page.locator("#app-toasts .cee-toast", { hasText: "wrong.txt" }).first().waitFor();
+  assert.equal(await page.locator("#cee-esx").isVisible(), true, "the ESX-1 stays shown");
+  await settle(300);
+  assert.deepEqual(await kept(page), { keys: ["esx", "model", "vsb"], model: "esx" }, "the VSB and the ESX-1's files stay in this browser");
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: with a real Electribe 2 connected, the ESX-1's front still runs the emulator", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  h.file("system.vsb", await makeFirmware([]));                // what the simulated Electribe 2 holds
+  const page = await h.page({ device: true });
+  await page.goto(link());
+  await page.evaluate(() => window.__ceeStubReady);
+  await go(page, "device");
+  await page.click("#cee-connect");
+  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await go(page, "emu");
+  await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
+  await page.locator("#cee-esx").waitFor();
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS]);
+  await go(page, "device");
+  await page.locator("#cee-nav-state #cee-disconnect").waitFor();                 // the Electribe 2 stays connected
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: without the ESX-1's service the card says how to start it", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const named = { ...served };
+  for (const key of Object.keys(served)) delete served[key];       // a page server that names no service
+  try {
+    const page = await h.page();
+    await page.goto(`${h.url}#emu=${e2.port}:${TOKEN}`);
+    await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
+    await page.locator("#cee-esx").waitFor();
+    await page.locator("#app-toasts .cee-toast", { hasText: "npm run emu:esx" }).first().waitFor();
+    assert.deepEqual(page.errors, []);
+  } finally {
+    Object.assign(served, named);
+  }
+});
+
+test("esx: the start page's emulator card draws the ESX-1, not the Electribe 2", async () => {
+  const page = await esxPage();
+  await go(page, "start");
+  await page.waitForFunction(() => document.querySelector("#cee-start-emu-card")?.dataset.device === "esx");
+  assert.equal(await page.locator("#cee-start-emu-card .cee-esx-outline").count(), 1);
+  assert.equal(await page.locator("#cee-start-emu-card .cee-e2-outline").count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("axe: the ESX-1's front, off and running, has no serious or critical violation", async () => {
+  const page = await esxPage();
+  assert.deepEqual(await severeViolations(page), [], "off, the firmware on the display");
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  await page.waitForFunction(() => document.querySelector("#cee-esx-pattern").dataset.lit === "on");
+  assert.deepEqual(await severeViolations(page), [], "running, lit keys and LEDs, the symbols of the display");
+});

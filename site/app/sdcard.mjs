@@ -8,6 +8,9 @@
  * While the card is in, the folder is write-protected and only the emulated Electribe changes
  * it. The card goes in and out also while the Electribe runs.
  *
+ * The ESX-1's emulator has a SmartMedia card in the same way, a folder too (tools/esx/emu/server.py, the same /sd
+ * routes): while the emulator shows the ESX-1 (`emulator.model`), the panel talks to its service and names its card.
+ *
  * Mounting: the panel reads the link from `emulator.link` and takes a new one through
  * connect(). `heading: false` leaves out the title when the host already names the block; `bar: true`
  * lays it out for the navbar, the switch and "SD-Karte öffnen" in a row, the state for screen readers only.
@@ -49,11 +52,17 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   let events = null;
   let refreshTimer = null;
 
-  const link = () => explicit ?? emulator?.link ?? null;
+  /** The emulated device whose card this is: "e2" or "esx". */
+  const model = () => emulator?.model ?? "e2";
+  const link = () => {
+    const l = explicit ?? emulator?.link ?? null;
+    const to = model() === "esx" ? l?.esx ?? null : l;
+    return to && emuBase(to) ? to : null;
+  };
 
   const api = async (method, path) => {
     const l = link();
-    if (!l) throw new Error(window.__GELUMPE_APP ? t("sd.appEmuDown") : t("sd.noLink"));
+    if (!l) throw new Error(window.__GELUMPE_APP ? t("sd.appEmuDown") : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
     let res;
     try {
       res = await fetch(`${emuBase(l)}${path}`, {
@@ -73,8 +82,18 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   inserted.setAttribute("role", "switch");
   // In the navbar it is a row of the gear menu, with the folder in front.
   const open = bar
-    ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" }, [icon("folder"), t("sd.openCard")])
+    ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" })
     : el("button", { type: "button", className: "btn", id: "cee-sd-open", textContent: t("common.open") });
+  const title = el("h2", { className: "ui-section-title" });
+  /** The card by its kind: the Electribe 2 takes an SD card, the ESX-1 a SmartMedia card. */
+  let named = null;
+  const name = () => {
+    if (named === model()) return;
+    named = model();
+    const esx = named === "esx";
+    if (bar) open.replaceChildren(icon("folder"), t(esx ? "sd.esx.openCard" : "sd.openCard"));
+    title.textContent = t(esx ? "sd.esx.title" : "sd.title");
+  };
   let shownError = "";                       // the card's own error, toasted once when it comes up
 
   // What goes wrong in the background goes to a toast that goes away again; the line only says the state of the card.
@@ -83,6 +102,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   const say = (text) => { if (text !== toldProblem) toast(text, "info"); toldProblem = text; };
 
   function render() {
+    name();
     const view = cardView(state);
     if (view.error && view.error !== shownError) toast(view.error, "info");
     shownError = view.error || "";
@@ -156,7 +176,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
       status,
     );
   } else root.replaceChildren(...[
-    heading ? el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("sd.title") })]) : null,
+    heading ? el("div", { className: "ui-section-head" }, [title]) : null,
     el("div", { className: "actions cee-sd-actions" }, [
       el("label", { className: "ui-switch" }, [inserted, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("sd.insert")]),
       open,

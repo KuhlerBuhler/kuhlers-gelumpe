@@ -12,7 +12,8 @@
  * same origin. Then the browser talks to one host and one port only, which is
  * what HTTPS in front of the container needs: the page cannot reach
  * http://127.0.0.1:8740 on the server from the visitor's browser. The path takes requests from
- * that page only, and without the variable it does not exist at all.
+ * that page only, and without the variable it does not exist at all. The ESX-1's service, when there
+ * is one (`emu.esx`), is proxied the same way below ESX_PATH.
  */
 import { createServer, request } from "node:http";
 import { readFile, stat } from "node:fs/promises";
@@ -29,6 +30,8 @@ const TYPES = {
 };
 /** Where the emulator sits below the page when a reverse proxy serves it. */
 export const EMU_PATH = "/emu-service";
+/** Where the ESX-1's emulator sits below the page then. */
+export const ESX_PATH = "/esx-service";
 // From one connection to the next: the emulator streams the display as server-sent events.
 const HOP = ["connection", "keep-alive", "transfer-encoding", "upgrade", "te", "trailer",
   "proxy-authenticate", "proxy-authorization"];
@@ -83,9 +86,9 @@ function fromOwnPage(req, origins) {
   return req.headers["sec-fetch-site"] !== "cross-site";
 }
 
-/** Hands one request to the emulator service and streams its answer back as it comes. */
-function proxyEmulator(req, res, emu) {
-  const rest = req.url.slice(EMU_PATH.length) || "/";
+/** Hands one request to the emulator service below `base` and streams its answer back as it comes. */
+function proxyEmulator(req, res, emu, base = EMU_PATH) {
+  const rest = req.url.slice(base.length) || "/";
   // The service only answers its own host name, and it is not told the public origin: the check on
   // the Origin above is the one that counts, since a forward would only fail the service's own.
   const headers = { ...req.headers, host: `127.0.0.1:${emu.port}` };
@@ -116,9 +119,9 @@ function proxyEmulator(req, res, emu) {
 }
 
 /**
- * @param {object} [opts.emu] {port, token} of a local emulator; served as
- *   /emu.json (null without one) so the page connects by itself, only to
- *   requests for this host
+ * @param {object} [opts.emu] {port, token} of a local emulator, and `esx`
+ *   {port, token} of the ESX-1's; served as /emu.json (null without one) so
+ *   the page connects by itself, only to requests for this host
  * @param {string} [opts.host] address to listen on; default GELUMPE_HOST, else
  *   127.0.0.1. A container needs 0.0.0.0, because a published port reaches the
  *   container's own address and never its loopback
@@ -140,13 +143,16 @@ export function startServer(port = 8737, {
     if (pathname === "/emu.json") {
       const ok = knownHost(req.headers.host, origin);
       res.writeHead(ok ? 200 : 403, { "content-type": "application/json", "cache-control": "no-store" });
-      res.end(!ok ? "{}" : JSON.stringify(emu && origin ? { ...emu, path: EMU_PATH } : emu));
+      const proxied = emu && origin ? { ...emu, path: EMU_PATH, ...(emu.esx ? { esx: { ...emu.esx, path: ESX_PATH } } : {}) } : emu;
+      res.end(!ok ? "{}" : JSON.stringify(proxied));
       return;
     }
-    if (pathname === EMU_PATH || pathname.startsWith(`${EMU_PATH}/`)) {
+    const base = [EMU_PATH, ESX_PATH].find(path => pathname === path || pathname.startsWith(`${path}/`));
+    const service = base === ESX_PATH ? emu?.esx : emu;
+    if (base) {
       // Only there behind a proxy the page is served at under a known name. Without the variable the
       // path does not exist, and the page talks to the emulator's own port as it always did.
-      if (!emu || !origin || !knownHost(req.headers.host, origin)) {
+      if (!service || !origin || !knownHost(req.headers.host, origin)) {
         res.writeHead(404, { "content-type": "text/plain" });
         res.end("not found");
         return;
@@ -157,7 +163,7 @@ export function startServer(port = 8737, {
         res.end(JSON.stringify({ error: "Diese Seite darf den Emulator nicht steuern." }));
         return;
       }
-      proxyEmulator(req, res, emu);
+      proxyEmulator(req, res, service, base);
       return;
     }
     let file;

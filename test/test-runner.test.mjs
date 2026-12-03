@@ -84,3 +84,14 @@ test("the package routes the normal test commands through the shared budget plan
     assert.match(pkg.scripts[name], /^node tools\/test-runner\.mjs /, name);
   }
 });
+
+test("the package starts each emulator service through the one launcher, the ESX-1's with --esx", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.scripts.emu, "node tools/emu/start.mjs");
+  assert.equal(pkg.scripts["emu:esx"], "node tools/emu/start.mjs --esx");
+  const launcher = readFileSync(new URL("../tools/emu/start.mjs", import.meta.url), "utf8");
+  assert.match(launcher, /"\.\.\/esx\/emu\/server\.py"/, "the ESX-1's service is started by its path, tools/esx keeps no launcher");
+  const start = readFileSync(new URL("../tools/start.mjs", import.meta.url), "utf8");
+  assert.match(start, /ESX_EMU_PORT/);
+  assert.match(start, /ESX_EMU_TOKEN/);
+});

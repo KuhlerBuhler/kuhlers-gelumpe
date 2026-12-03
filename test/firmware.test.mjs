@@ -1,8 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { identify, buildOf, hardwareOf, lackOf, FEATURES, STOCK_REASON, SYNTH_REASON } from "../src/firmware.mjs";
-import { withHacktribeRun, makeFirmware } from "./helpers.mjs";
+import { identify, identifyBase, firmwareAdvice, buildOf, hardwareOf, lackOf, firmwareName, esxPart, FEATURES, STOCK_REASON, SYNTH_REASON, ESX_REASON, ESX_MODEL } from "../src/firmware.mjs";
+import { withHacktribeRun, makeFirmware, makeEsxPart } from "./helpers.mjs";
 
 // Korg's own build leaves the run Hacktribe puts its code in erased; the stand-in image has it zeroed.
 const HACKTRIBE_CODE = 0x170100;
@@ -87,6 +87,42 @@ describe("the blue Electribe 2 (synth)", () => {
     assert.equal(lackOf("synth", "sysex"), SYNTH_REASON);
     assert.equal(lackOf("synth", "sysex", { blech: true }), null, "with BLECH the emulator session reads and writes its effect records");
     assert.deepEqual(FEATURES.synth, { sysex: false, presets: false, patches: true });
+  });
+});
+
+describe("the ESX-1's files", () => {
+  test("each of the three files is known by its head and its word sum, in any order", () => {
+    for (const kind of ["BFS", "BSS", "BDS"]) {
+      assert.deepEqual(esxPart(makeEsxPart(kind)), { kind, model: ESX_MODEL, version: "1.02", sumOk: true }, kind);
+    }
+    assert.equal(esxPart(makeEsxPart("BSS", { sum: false })).sumOk, false, "a damaged file");
+    assert.equal(esxPart(makeEsxPart("BSS", { model: 0x70 })).model, 0x70, "another Electribe's file is told by its model");
+    assert.equal(esxPart(new Uint8Array(0x200100)), null, "a VSB is none of them");
+    assert.equal(esxPart(makeEsxPart("BSS").subarray(0, 30)), null, "shorter than the head");
+    const other = makeEsxPart("BSS");
+    other[8] = 0x56;                                         // "VSS ": a type the ESX-1 has not
+    assert.equal(esxPart(other), null);
+  });
+
+  test("ESX-1 files never reach the editor: lack() refuses them for every function, whatever lies in them", async () => {
+    const bss = makeEsxPart("BSS", { size: 0x200000 });
+    assert.equal(buildOf(bss), "esx", "no Electribe 2 build, even with bytes at the Hacktribe run's offset");
+    assert.deepEqual(FEATURES.esx, { sysex: false, presets: false, patches: false });
+    for (const what of Object.keys(FEATURES.hacktribe)) {
+      assert.equal(lackOf("esx", what), ESX_REASON, what);
+      assert.equal(lackOf("esx", what, { blech: true }), ESX_REASON, `${what} with BLECH's hooks`);
+    }
+    assert.match(ESX_REASON, /ESX-1/);
+    assert.equal((await identify(bss)).known, false, "not a firmware the map was measured on");
+    // An editor page that reads a file itself (Presets, the patcher) names the ESX-1, as the blue Electribe 2 is named.
+    for (const kind of ["BFS", "BSS", "BDS"]) {
+      const part = makeEsxPart(kind);
+      const id = await identify(part);
+      assert.deepEqual([id.build, id.reasons], ["esx", [ESX_REASON]], kind);
+      assert.equal(firmwareAdvice(id), ESX_REASON, kind);
+      assert.deepEqual(await identifyBase(part), { ok: false, build: "esx", reasons: [ESX_REASON] }, kind);
+    }
+    assert.equal(firmwareName(bss), "ESX-1");
   });
 });
 

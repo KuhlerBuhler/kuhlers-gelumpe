@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emuBase, emuHash, emuOwnPath, parseEmuLink } from "../site/app/emu-link.mjs";
+import { emuBase, emuFragment, emuHash, emuOwnPath, parseEmuLink } from "../site/app/emu-link.mjs";
 
 const withPage = (origin, work) => {
   globalThis.location = { origin };
@@ -45,4 +45,18 @@ test("a link is a port or a path on this page, nothing else", () => {
 test("the emulator's own window carries the path when there is one, else the port", () => {
   assert.equal(emuHash({ port: 8740, token: "k" }), "8740:k");
   assert.equal(emuHash({ port: 8740, token: "k", path: "/emu-service" }), "/emu-service:k");
+});
+
+test("the ESX-1's service is the esx part of the link, by port or by path on this page", () => {
+  withPage("https://blech.example", () => {
+    assert.deepEqual(parseEmuLink("#emu=8740:k&esx=8741:x"), { port: 8740, token: "k", esx: { port: 8741, token: "x" } });
+    assert.deepEqual(parseEmuLink("#esx=8741:x"), { esx: { port: 8741, token: "x" } }, "the ESX-1's service alone");
+    assert.deepEqual(parseEmuLink("#emu=/emu-service:k&esx=/esx-service:x").esx, { path: "/esx-service", token: "x" });
+    assert.deepEqual(parseEmuLink("#emu=8740:k&esx=//evil.example/x:x"), { port: 8740, token: "k" }, "an esx part that leads elsewhere is dropped");
+    assert.equal(emuBase({ esx: { port: 8741, token: "x" } }), "", "a link without the Electribe 2's service has no base");
+    assert.equal(emuBase({ port: 8741, token: "x" }), "http://127.0.0.1:8741");
+    assert.equal(emuFragment({ port: 8740, token: "k", esx: { port: 8741, token: "x" } }), "emu=8740:k&esx=8741:x");
+    assert.equal(emuFragment({ esx: { path: "/esx-service", token: "x" } }), "esx=/esx-service:x");
+    assert.equal(emuFragment(null), "");
+  });
 });
