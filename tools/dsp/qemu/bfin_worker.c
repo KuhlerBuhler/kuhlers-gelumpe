@@ -16,11 +16,15 @@
 #include "exec/exec-all.h"
 #include "exec/memory.h"
 #include "exec/ram_addr.h"
+#include "tcg/insn-start-words.h"
 #include "cpu.h"
 #include "blackfin_hybrid.h"
 
 #define ROM_BEGIN 0xEF000000u
 #define ROM_END 0xF0000000u
+/* System MMRs: QEMU makes some device accesses itself (blech_hybrid_io). */
+#define MMR_BEGIN 0xFFC00000u
+#define MMR_END 0xFFE00000u
 
 static BlackfinCPU *worker_cpu;
 static struct {
@@ -30,6 +34,54 @@ static struct {
 static int worker_rams;
 static uint32_t watch_begin;
 static uint64_t watch_end;
+static bool (*worker_io)(int write, uint32_t address, unsigned size,
+                         uint32_t *value, int32_t *cycles, uint32_t cost);
+
+/* A device access in a run: the GNU library does it at the insn's time, or
+   the insn goes to the GNU simulator as before.  data[1] is the insn's
+   cost, already taken from the run's cycles. */
+static void worker_mmr(uint32_t address, unsigned size, bool write,
+                       uint32_t *value)
+{
+    CPUState *cs = current_cpu;
+    CPUArchState *env = &BFIN_CPU(cs)->env;
+    uint64_t data[TARGET_INSN_START_WORDS];
+
+    if (cpu_unwind_state_data(cs, cs->mem_io_pc, data) &&
+        worker_io(write, address, size, value, &env->blech_cycles, data[1])) {
+        return;
+    }
+    /* do_ld_mmio_beN and do_st_mmio_leN hold the BQL around the access. */
+    if (bql_locked()) {
+        bql_unlock();
+    }
+    cs->exception_index = EXCP_BLECH_GNU;
+    cpu_loop_exit_restore(cs, cs->mem_io_pc);
+}
+
+static uint64_t worker_mmr_read(void *opaque, hwaddr offset, unsigned size)
+{
+    uint32_t value = 0;
+
+    worker_mmr(MMR_BEGIN + offset, size, false, &value);
+    return value;
+}
+
+static void worker_mmr_write(void *opaque, hwaddr offset, uint64_t value,
+                             unsigned size)
+{
+    uint32_t word = value;
+
+    worker_mmr(MMR_BEGIN + offset, size, true, &word);
+}
+
+static const MemoryRegionOps worker_mmr_ops = {
+    .read = worker_mmr_read,
+    .write = worker_mmr_write,
+    .endianness = DEVICE_LITTLE_ENDIAN,
+    .valid = { .min_access_size = 1, .max_access_size = 4 },
+    .impl = { .min_access_size = 1, .max_access_size = 4 },
+};
 
 static bool worker_tlb_fill(CPUState *cs, vaddr address, int size,
                             MMUAccessType access_type, int mmu_idx,
@@ -51,6 +103,13 @@ static bool worker_tlb_fill(CPUState *cs, vaddr address, int size,
             }
             break;
         }
+    }
+    /* Data, never code: a fetch from the MMRs goes to GNU, which raises its error. */
+    if (address >= MMR_BEGIN && address < MMR_END && worker_io &&
+        access_type != MMU_INST_FETCH) {
+        tlb_set_page(cs, page, page, PAGE_READ | PAGE_WRITE, mmu_idx,
+                     TARGET_PAGE_SIZE);
+        return true;
     }
     if (probe) {
         return false;
@@ -253,7 +312,10 @@ static int worker_main(void)
                     : NULL;
     bfin_blech_cec = library ? dlsym(library, "blech_hybrid_cec") : NULL;
     bfin_blech_dsp32 = library ? dlsym(library, "blech_dsp32") : NULL;
-    if (!entry || !bfin_blech_cec || !bfin_blech_dsp32) {
+    worker_io = library ? dlsym(library, "blech_hybrid_io") : NULL;
+    bfin_blech_cycles = library ? dlsym(library, "blech_hybrid_cycles") : NULL;
+    if (!entry || !bfin_blech_cec || !bfin_blech_dsp32 || !worker_io ||
+        !bfin_blech_cycles) {
         fprintf(stderr, "bf-electribe: cannot load BLECH_HYBRID_LIB: %s\n",
                 path ? dlerror() : "unset");
         return 1;
@@ -264,11 +326,21 @@ static int worker_main(void)
     }
     /* BLECH_QEMU_DSP32_GNU=1: dsp32 ALU and shift insns run in GNU's decoder. */
     bfin_blech_dsp32_route = getenv("BLECH_QEMU_DSP32_GNU") != NULL;
+    /* BLECH_QEMU_MMR=0: every device access and CYCLES read goes to GNU, for comparison. */
+    if (getenv("BLECH_QEMU_MMR") && !strcmp(getenv("BLECH_QEMU_MMR"), "0")) {
+        worker_io = NULL;
+        bfin_blech_cycles = NULL;
+    }
     return entry(&worker_ops, argc + 1, argv);
 }
 
 static void worker_init(MachineState *machine)
 {
+    MemoryRegion *mmr = g_new0(MemoryRegion, 1);
+
+    memory_region_init_io(mmr, NULL, &worker_mmr_ops, NULL, "gnu-mmr",
+                          MMR_END - MMR_BEGIN);
+    memory_region_add_subregion(get_system_memory(), MMR_BEGIN, mmr);
     worker_cpu = BFIN_CPU(cpu_create(machine->cpu_type));
     bfin_blech_tlb_fill = worker_tlb_fill;
     qemu_main = worker_main;
