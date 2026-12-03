@@ -70,6 +70,7 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/effekte.md](hintergrund/effekte.md) | Effects: effect file, levels, tube curve, TAP Motion, glide, synth start |
 | [hintergrund/firmware-extras.md](hintergrund/firmware-extras.md) | Hacktribe extras on red: grooves, scales, chords, Easter egg |
 | [hintergrund/blau.md](hintergrund/blau.md) | The blue Electribe: ID, update, effect port, red as blue |
+| [hintergrund/blau-resampling.en.md](hintergrund/blau-resampling.en.md) | Resampling on the blue: the red as model, DSP cycles, longest take |
 | [hintergrund/display.md](hintergrund/display.md) | Display and LEDs: calibration, brightness, meter, power saving, device name |
 | [hintergrund/patch-effizienz.md](hintergrund/patch-effizienz.md) | Patch efficiency: plugin check, decoder, work areas, SysEx buffer |
 

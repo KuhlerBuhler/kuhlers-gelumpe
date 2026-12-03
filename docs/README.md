@@ -63,6 +63,7 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | [hintergrund/effekte.md](hintergrund/effekte.md) | Effekte: Effektdatei, Pegel, Röhrenkurve, TAP Motion, Glide, Synth-Start |
 | [hintergrund/firmware-extras.md](hintergrund/firmware-extras.md) | Hacktribe-Extras auf rot: Grooves, Skalen, Akkorde, Easter Egg |
 | [hintergrund/blau.md](hintergrund/blau.md) | Die blaue Electribe: Kennung, Update, Effekt-Port, rot als blau |
+| [hintergrund/blau-resampling.md](hintergrund/blau-resampling.md) | Resampling auf der blauen: Vorbild rot, DSP-Zyklen, maximale Länge |
 | [hintergrund/display.md](hintergrund/display.md) | Display und LEDs: Kalibrierung, Helligkeit, Meter, Energiesparen, Gerätename |
 | [hintergrund/patch-effizienz.md](hintergrund/patch-effizienz.md) | Patch-Effizienz: Plugin-Prüfung, Decoder, Arbeitsbereiche, SysEx-Puffer |
 
