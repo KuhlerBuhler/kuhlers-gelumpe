@@ -72,6 +72,15 @@ class Device:
         return self.outbox.pop(0) if self.outbox else None
 
 
+class SharedPort(Device):
+    """The real host opens the SOUND port twice, once for asking and once for the pipe: the pipe's input also sees every answer to a question."""
+
+    def ask(self, message):
+        got = self.handle(message)
+        self.outbox.extend(got)
+        return got[0]
+
+
 def link(device, pipe=True):
     return u.Link(device.ask, (device.send, device.receive) if pipe else None)
 
@@ -111,6 +120,13 @@ class UsbFile(unittest.TestCase):
         self.assertEqual(bytes(plain.file), self.data)
         self.assertEqual(plain.sent[1:5], [0x66, 0x63, 0x66, 0x63])
 
+    def test_answers_the_pipe_saw_while_asking_are_not_taken_for_its_own(self):
+        device = SharedPort(self.data)
+        self.assertEqual(u.read(link(device), 0, len(self.data)), self.data)
+        device = SharedPort(flags=0x1BFF)
+        u.write(link(device), 0, self.data, block=4096)
+        self.assertEqual(bytes(device.file), self.data)
+
 
 
 class Put(unittest.TestCase):
@@ -131,6 +147,11 @@ class Put(unittest.TestCase):
         u.put(link(device), 0, self.data)
         self.assertEqual(bytes(device.file), self.data)
         self.assertGreater(device.sent.count(0x65) + device.sent.count(0x74), 1)
+
+    def test_on_a_port_opened_twice_the_file_is_written_and_read_back(self):
+        device = SharedPort(self.old)
+        u.put(link(device), 0, self.data)
+        self.assertEqual(bytes(device.file), self.data)
 
     def test_a_card_error_mid_transfer_leaves_void(self):
         device = Device(self.old, on_data=lambda d, k: 6 if k == 3 else 0)

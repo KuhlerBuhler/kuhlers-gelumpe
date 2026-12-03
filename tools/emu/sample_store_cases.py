@@ -70,7 +70,7 @@ def cases(payload):
                 status=result, old_bytes=len(original), new_bytes=len(after), journal_removed=no_journal)]
     saved_image = bytes(box.m.mmc.card.medium.data)
     with patch.object(c, "card", lambda *args, **kwargs: c.SDCard(c.MemoryMedium(bytearray(saved_image)))):
-        rebooted = c.Box(payload, None, samples, [500], record_dsp=True)
+        rebooted = c.Box(payload, None, samples, [500, 501], record_dsp=True)
     correct = rebooted.resident(500) and rebooted.dsp_bytes(*rebooted.extent(500)) == c.wav_pcm(500, 8000)
     other = rebooted.resident(501) and rebooted.dsp_bytes(*rebooted.extent(501)) == c.wav_pcm(501, 200)
     out.append(dict(id="native_put_survives_reboot", ok=correct and other and not rebooted.m.asserts,

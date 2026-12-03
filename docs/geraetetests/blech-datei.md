@@ -160,7 +160,7 @@ Melden: ok je Schritt, sonst welcher Oszillator anders klingt oder stumm ist (mi
 ### 7.4 CATEGORY in SAMPLE EDIT (rot und Hacktribe, nicht blau)
 
 Voraussetzung: der BLECH-Satz, Karte mit mindestens einem eigenen Sample. Im Emulator gemessen sind Seiten, Zähler,
-Rad, Export und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
+Rad, automatisches Speichern und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
 
 1. DATA UTILITY > SAMPLE EDIT, ein eigenes Sample wählen, EDIT rechts. Erwartet: Seite 3/11 heißt CATEGORY, der Wert ist
    "[User]" (Hacktribe "[Wave]").
