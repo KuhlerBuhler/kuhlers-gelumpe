@@ -133,6 +133,7 @@ Ziel: möglichst wenige Eingriffe in die Firmware, jeder mit Notschalter (EXIT b
 
 - **Last der Firmware (gemessen, Emulator, Platzhalter-DSP):** im Leerlauf am Hauptbildschirm 99,6 % der Stichproben in der Leerlaufschleife (80169 Stichproben, zufällige Abstände); bei laufendem Play 94,2 %, die restlichen 5,8 % in VoiceTask (4,1 %) und SeqTask (1,6 %).
   Die echte Last beim Spielen ist höher, weil die VoiceTask auf den echten DSP wartet. Der Emulator dreht die Leerlaufschleife, Befehlszahlen zeigen die Last nicht.
+- **LOAD METER, Gerät gegen Emulator (gemessen):** am Gerät (Hacktribe-Build mit blechtribe, Pascals Pattern) gestoppt 11 %, Play mit allen Parts stumm 21 %, mit einem Part an 63 %; ab 5 Parts an 97 bis 99 % (bei dieser Reihe war der Startzustand der Mutes nicht geprüft). Der Emulator mit Gerätekosten ([Gerätetakt](../emulator.md#gerätetakt)) und Platzhalter-DSP: gestoppt 6,5 %, Play 52 bis 54 %, fast gleich, ob alle Parts stumm, einer oder alle an sind; vorher 4 % und 17 bis 20 %. Die Abhängigkeit von den Mutes kommt am Gerät also aus dem DSP oder dem Warten auf ihn, nicht aus der ARM-Rechnung des Emulators (hergeleitet).
 - **Blockier-Versuch (gemessen, 5 ns je Befehl):**
 
 | Wo | Spinzeit | Schritte spät | VoiceTask-Schleife spät / verlorene Läufe | Anmerkung |

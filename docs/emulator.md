@@ -496,7 +496,8 @@ geprüft.
 
 ## Zeit und Takt
 
-Der Grundtakt ist 5 ns je Befehl. Eine Scheibe endet vor dem nächsten
+Der Grundtakt ist ein ARM-Takt (3,33 ns, 300 MHz) je Befehl, dazu die Zuschläge aus [Gerätetakt](#gerätetakt);
+`GELUMPE_PACE=flat` rechnet 5 ns je Befehl. Eine Scheibe endet vor dem nächsten
 Timer-Takt oder UART-Byte (`slice_length`), ein wartender Prozessor springt bis
 dorthin (`run_slice`); die Firmware bekommt so 1000 Timer-Interrupts und
 25 Bildschirm-Takte je Sekunde Gerätezeit, egal wie lang `SLICE` ist.
@@ -517,11 +518,13 @@ freigegebene Leitung wartet (`slice_length`; Test `tools/emu/test_aintc_nesting.
 
 ### Gerätetakt
 
-Gegen das Gerät verglichen ([Emulator-Zeit gegen Gerätezeit](messungen/2026-10-16-emulator-timing.md),
-`tools/device/timing_probe.py`): reine Rechenschleifen laufen am Gerät in 5 ns je Befehl, ein abhängiges
-Multiply kostet 6,7 ns mehr, Lesen 0,5 ns je Byte mehr, wenn der Daten-Cache trifft, 6,8 ns je Byte bei
-einem Durchlauf über mehr Speicher, als der Cache fasst, und 12,4 ns je Byte über den ungecachten Alias
-`0xC4000000`.
+Der ARM läuft mit 300 MHz (PLL0 24 MHz x 25 / 2, am Gerät gelesen), ein Takt sind 3,33 ns. Am Gerät gemessen
+(`tools/device/timing_probe.py`, [Emulator-Zeit gegen Gerätezeit](messungen/2026-10-16-emulator-timing.md), und
+Mikro-Benchmarks über EXEC am 25.11.2026): ein ALU-Befehl braucht einen Takt, ein genommener Sprung drei. Die
+Rechenschleife aus drei ALU-Befehlen und einem Sprung kommt so auf 20,0 ns je Runde, gemessen 20,15. Ein abhängiges
+Multiply kostet 6,7 ns mehr. Lesen kostet je Byte 0,91 ns mehr, wenn der Daten-Cache trifft, 7,09 ns bei einem Durchlauf
+über mehr Speicher, als der Cache fasst, und 12,76 ns über den ungecachten Alias `0xC4000000` (hergeleitet aus denselben
+Schleifen mit dem Takt als Grundwert). Quelle: Messung.
 
 Mit diesen Zuschlägen rechnet der Emulator die Zeit jeder Scheibe (`devicetime.Pace`, `Machine.device_rate`).
 Er sieht nicht jeden Speicherzugriff an, das wäre zu teuer, sondern nimmt eine Stichprobe: wo eine Scheibe
@@ -530,16 +533,46 @@ Rücksprung sie umschließt, sonst bis zum Ende des Blocks, und ihr Preis je Bef
 So sehen Timer-Interrupts, Bildschirm-Takte, die Echtzeit-Bremse und alle Fälle die Gerätezeit. Ein Ladezugriff,
 dessen Basisregister in einer Schleife durch den Speicher läuft, zählt als Cache-Fehlgriff, sobald zwei
 Stichproben derselben Schleife kurz nacheinander mehr als 16 KiB auseinander liegen. Die vier Schleifen der
-Messung kommen damit auf die Gerätewerte (`test_devicetime.py`). `GELUMPE_PACE=flat` schaltet zurück auf
-5 ns für jeden Befehl.
+Messung kommen damit auf die Gerätewerte (`test_devicetime.py`). Sprünge: eine Schleife springt einmal je Runde zurück,
+gerader Code springt einmal am Ende seines Blocks, die Blocklänge zählt vom letzten Sprung davor. `GELUMPE_PACE=flat`
+schaltet zurück auf 5 ns für jeden Befehl.
+
+**Caches und Sprünge in C (`devicetime.CacheSample`, `tools/emu/cache_sample.c`).** Wo ein C-Compiler da ist, ersetzt
+dieses Modell `Pace`. Ein Block-Hook in C läuft immer mit: ein Block, der nicht dort anfängt, wo der vorige endete, kam
+über einen genommenen Sprung (2 Takte mehr), und jede 32-Byte-Zeile des Blocks geht durch einen Befehls-Cache mit 16 KiB,
+4 Wegen und zufälliger Ersetzung (237 ns je Fehlgriff). Die Datenseite ist eine Stichprobe: alle 997,3 ms Gerätezeit
+öffnet sich für 10 ms ein Speicher-Hook. Die erste Millisekunde füllt nur den Daten-Cache (16 KiB, 4 Wege), danach kostet
+jeder Zugriff einen Takt, ein Lese-Fehlgriff 254 ns für die Zeile, ein Lesen über den ungecachten Alias 196 ns, ein
+Schreiben dorthin 75 ns (ein `ldm`/`stm` zahlt das nur für sein erstes Wort), ein abhängiges Multiply 6,7 ns. Diese Kosten
+werden je 256-Byte-Codeseite gemerkt. Außerhalb der Fenster zahlt jeder Block den Schnitt seiner Seite je Befehl, eine
+selten gesehene Seite den Schnitt aller Fenster. Quelle: Messung (EXEC-Mikro-Benchmarks am 25.11.2026: I-Zeile 237 ns,
+D-Zeile 254 ns, ungecacht 196 ns Lesen und 75 ns Schreiben).
+
+Warum so: ein Block-Hook in C kostet keine messbare Laufzeit, ein Speicher-Hook verdoppelt sie ungefähr, und jedes An- und
+Abhängen braucht `ctl_flush_tb` (rund 6,5 ms). Mit den Fenstern liegt der Zuschlag beim Spielen innerhalb von 3 % von dem,
+was ein Speicher-Hook auf jedem Zugriff ergibt (`test_devicetime.py`, `Cached`). Die Messschleifen von `timing_probe.py`
+treffen das Gerät auf 4 %, nur der Durchlauf über 256 KiB kommt 19 % zu teuer heraus (das Gerät überlappt dort das
+Füllen der nächsten Zeile). Quelle: Messung.
+
+Laufzeit: Boot, 2 s Leerlauf und 2 s Play mit `devpattern.bin` brauchen 25,9 statt 22,7 s CPU-Zeit (+14 %, bestes von drei
+Läufen; der Mac lief dabei unter Last 14 bis 16, die Zahl ist grob). Der Stand der Last gegen das Gerät steht in
+[Skript-Laufzeit](hintergrund/skript-laufzeit.md#14-rechenlast-und-wie-lange-ein-handler-laufen-darf). Quelle: Messung.
+
+Der Zustand beider Caches und der Seitentabellen gehört zum Snapshot. `GELUMPE_PACE=static` behält `Pace` auch mit
+Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und im App-Sidecar (dort liegt kein C-Quelltext)
+läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
 
 **Modellannahmen**, nicht gemessen:
 
 - Der Daten-Cache fasst 16 KiB (Datenblatt des AM1808). Gemessen ist nur: 4 KiB treffen, 256 KiB nicht.
 - Der Zuschlag ist linear in den gelesenen Bytes, auch für einzelne Bytes und Halbwörter.
 - Jedes Multiply kostet den Zuschlag, auch eins, dessen Ergebnis nicht gleich gebraucht wird.
-- Schreiben, der Befehls-Cache, falsch vorhergesagte und indirekte Sprünge, Lesen von Peripherie und
-  Thumb-Code kosten nichts extra.
+- Ein bedingter Sprung nach vorn wird jedes zweite Mal genommen.
+- Lesen anderer Peripherie (SPI, UART, Karte, Systemregister) kostet so viel wie GPIO, 197 ns.
+- Mit `Pace` kosten Schreiben in den Speicher und der Befehls-Cache nichts extra. Thumb-Code zählt in beiden Modellen
+  wie ARM-Code.
+- `CacheSample`: ein Zugriff, der trifft, kostet einen Takt mehr als der Befehl; ein Schreib-Fehlgriff legt keine Zeile
+  an, eine schmutzige Zeile kostet beim Verdrängen nichts extra.
 - Der erste Blick auf einen Durchlauf zählt als Treffer. Eine Kopie, die kürzer als eine Scheibe läuft, rechnet
   der Emulator deshalb zu schnell. Ein Lauf über 256 KiB kommt auf 126 statt 143 ns je Runde.
 - Ein Interrupt-Handler läuft im Preis des Codes, den er unterbricht. Seine Scheiben (`ISR_STEP`) enden jedes
