@@ -167,6 +167,13 @@ DC_BUF = 0xC013FB00             # DECLICK's window read from the DSP: the frame 
 DC_SPAN = 2 << 7                # DECLICK looks 128 frames (2 bytes each) before and after a point, as on the red
 RUN_END = 0xC013FE00
 E_OK, E_OFF, E_SRC, E_FMT, E_ROOM, E_FILE, E_CARD, E_FULL, E_K = range(9)
+# ---- RESAMPLING: the DSP writes the take itself (blue_resampling_dsp.py), the ARM sets where and reads how far
+REC_LINE = 0x01F12100           # the DSP's cache line of control words: +16 the marker, +20 POS, +24 END
+REC_MAGIC = 0x53455242          # "BRES", there when the DSP code is loaded
+REC_POS, REC_END_AT, REC_MARK = 20, 24, 16
+REC_END = PCM_END - 0x80        # a take stops here: its zeros and the next sample's 32-byte start still fit the window
+TAKE_SLOT = 0xFFFF              # U_SLOT of a take that is not in the sample file yet
+RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
 
 
@@ -218,6 +225,9 @@ load:
     str r0, [r11, #{S_REJECTED}]
     mov r0, #{OSC_LAST:#x}
     str r0, [r11, #{S_LAST}]
+    ldr r1, =RT                 ; no take runs (the image holds 0xFF there)
+    mov r0, #0
+    str r0, [r1, #{RT_REC}]
     mov r0, #{ST_NOBANK}
     str r0, [r11, #{S_STATUS}]
     cmp r6, #0
@@ -1017,6 +1027,9 @@ us_api:
     .word 0x53554C42            ; "BLUS"
     b us_info
     .word {WAV_DIR:#x}
+    b us_rec_start
+    b us_rec_stop
+    b us_rec_pos
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -1553,6 +1566,9 @@ ui_slot:
     sub r0, r0, #1
     add r2, r2, r0, lsl #6
     ldrh r0, [r2, #{U_SLOT}]
+    ldr r1, ={TAKE_SLOT:#x}
+    cmp r0, r1                  ; a take is not in the file yet: it gets a new slot
+    beq us_new
     str r0, [r10, #{RT_SLOT}]
     mov r0, #0
     bx lr
@@ -1859,6 +1875,11 @@ us_set:
     str r0, [r10, #{RT_K}]
     ldr r4, =UT
     add r4, r4, r0, lsl #6
+    ldrh r3, [r4, #{U_SLOT}]
+    ldr ip, ={TAKE_SLOT:#x}
+    cmp r3, ip                  ; a take is edited after it is in the file
+    moveq r0, #{E_FILE}
+    beq ss_out
     cmp r1, #{F_TUNE}
     blo ss_point
     beq ss_tune
@@ -2169,6 +2190,11 @@ us_info:
 ; r4 = a UT record -> r0 = E_OK, E_FILE (no file, or no esli record where the load found one) or E_CARD
 store_one:
     push {{r5, lr}}
+    ldrh r0, [r4, #{U_SLOT}]
+    ldr r1, ={TAKE_SLOT:#x}
+    cmp r0, r1                  ; a take has no record in the file to change
+    moveq r0, #{E_FILE}
+    popeq {{r5, pc}}
     bl make_path
     ldr r0, =FIL
     bl fil_clear
@@ -2244,6 +2270,237 @@ so_close:
     bl {F_CLOSE:#x}
     mov r0, r5
     pop {{r5, pc}}
+
+; ----------------------------------------------------- RESAMPLING
+; The DSP writes the take (blue_resampling_dsp.py): one 16-bit mono value per frame at POS while POS < END. The ARM reads
+; and writes the DSP's control line as a whole (the host port moves 16-bit words in multiples of 16) and only ever moves
+; POS while END is 0, so the DSP never writes outside [S_NEXT, REC_END).
+
+; -> r0 = E_OK when the take runs from S_NEXT; E_OFF (the start's load left nothing to add to, or the DSP code is not
+; there), E_ROOM (no room left in the window), E_FULL ([User] or the tables are full) or E_SRC (a take is running)
+us_rec_start:
+    push {{r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    mov r0, #1
+    str r0, [r10, #{RT_RUN}]
+    ldr r0, [r10, #{RT_REC}]
+    cmp r0, #0
+    movne r0, #{E_SRC}
+    bne rs_out
+    bl ui_ready
+    cmp r0, #0
+    bne rs_out
+    bl rs_room
+    cmp r0, #0
+    bne rs_out
+    bl rs_read
+    add r1, r10, #{RT_LINE}
+    ldr r0, [r1, #{REC_MARK}]
+    ldr r2, ={REC_MAGIC:#x}
+    cmp r0, r2
+    movne r0, #{E_OFF}
+    bne rs_out
+    ldr r0, [r11, #{S_NEXT}]
+    ldr r2, ={REC_END:#x}
+    add r3, r0, #4              ; two values at least
+    cmp r3, r2
+    movhi r0, #{E_ROOM}
+    bhi rs_out
+    str r0, [r10, #{RT_REC}]
+    str r0, [r1, #{REC_POS}]    ; POS lies below END in the line: the DSP sees it before END
+    str r2, [r1, #{REC_END_AT}]
+    bl rs_write
+    mov r0, #{E_OK}
+rs_out:
+    pop {{r10, r11, pc}}
+
+; -> r0 = the bytes the running take has, r1 = 1 when it has stopped at the window's end (or none runs)
+us_rec_pos:
+    push {{r4, r10, lr}}
+    ldr r10, =RT
+    ldr r4, [r10, #{RT_REC}]
+    cmp r4, #0
+    moveq r0, #0
+    moveq r1, #1
+    popeq {{r4, r10, pc}}
+    bl rs_read
+    add r3, r10, #{RT_LINE}
+    ldr r0, [r3, #{REC_POS}]
+    ldr r2, [r3, #{REC_END_AT}]
+    cmp r0, r2
+    movhs r1, #1
+    movlo r1, #0
+    sub r0, r0, r4
+    pop {{r4, r10, pc}}
+
+; r0 = the [User] number the take goes to: 1 to the samples loaded + 1, at most USER_MAX; 0 throws it away. Stops the take,
+; writes 64 zeros or more behind it and fills the number's records (48 kHz, from its start to its end, one-shot), named
+; RESAMPLE; it plays from the next note. The take stays in the DSP only: U_SLOT TAKE_SLOT until the sample file has it.
+; -> r0 = E_OK, E_SRC (no take, or under two values), E_K or E_FULL, r1 = its bytes
+us_rec_stop:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    str r0, [r10, #{RT_K}]
+    mov r6, #0
+    ldr r4, [r10, #{RT_REC}]
+    cmp r4, #0
+    moveq r0, #{E_SRC}
+    beq rp_out
+    bl rs_read
+    add r1, r10, #{RT_LINE}
+    mov r0, #0
+    str r0, [r1, #{REC_END_AT}] ; END 0 stops the take; POS goes back as read, a value written since is cut off
+    ldr r5, [r1, #{REC_POS}]
+    bl rs_write
+    mov r0, #0
+    str r0, [r10, #{RT_REC}]
+    sub r6, r5, r4
+    ; zeros from POS on: its 32 bytes read back and cleared behind it, then 0x60 more; the next sample starts behind them
+    bic r7, r5, #0x1F
+    mov r0, r7
+    ldr r1, =BUF
+    mov r2, #16
+    mov r3, #2
+    bl {HW_DSP_READ:#x}
+    ldr r1, =BUF
+    and r0, r5, #0x1F
+    mov r2, #0
+rp_zero:
+    strb r2, [r1, r0]
+    add r0, r0, #1
+    cmp r0, #0x80
+    blo rp_zero
+    mov r0, r7
+    ldr r1, =BUF
+    mov r2, #0x40
+    bl {HW_DSP_WRITE:#x}
+    add r7, r7, #0x80
+    cmp r6, #4
+    movlo r0, #{E_SRC}
+    blo rp_out
+    ldr r0, [r10, #{RT_K}]
+    cmp r0, #0
+    moveq r0, #{E_OK}           ; thrown away: the room stays free
+    beq rp_out
+    ldr r2, [r11, #{S_LOADED}]
+    add r2, r2, #1
+    cmp r0, #1
+    blo rp_bad_k
+    cmp r0, #{USER_MAX}
+    bhi rp_bad_k
+    cmp r0, r2
+    bhi rp_bad_k
+    cmp r0, r2                  ; a new number needs room in the tables
+    bne rp_head
+    bl rs_room
+    cmp r0, #0
+    bne rp_out
+rp_head:
+    str r6, [r11, #{S_BYTES}]
+    mov r0, #0
+    str r0, [r11, #{S_START}]
+    str r0, [r11, #{S_LOOP}]
+    str r0, [r11, #{S_FLAGS}]
+    strb r0, [r11, #{S_DECLICK}]
+    str r0, [r11, #{S_NAME} + 8]
+    str r0, [r11, #{S_NAME} + 12]
+    sub r0, r6, #2
+    str r0, [r11, #{S_END}]
+    mov r0, #1
+    str r0, [r11, #{S_ONESHOT}]
+    strh r0, [r11, #{S_HEAD} + 22]
+    ldr r0, =48000
+    str r0, [r11, #{S_HEAD} + 24]
+    str r6, [r11, #{S_HEAD} + 40]
+    ldr r0, =0x41534552         ; "RESA"
+    str r0, [r11, #{S_NAME}]
+    ldr r0, =0x454C504D         ; "MPLE"
+    str r0, [r11, #{S_NAME} + 4]
+    ; the records of [User] k: a new number appends them, an old one gets its own written over (as ui_live)
+    ldr r0, [r10, #{RT_K}]
+    sub r0, r0, #1
+    ldr r1, [r11, #{S_LOADED}]
+    str r1, [r10, #{RT_LOADED}]
+    cmp r0, r1
+    movlo r2, #1
+    movhs r2, #0
+    str r2, [r11, #{S_MODE}]
+    ldrlo r3, =UT
+    addlo r3, r3, r0, lsl #6
+    ldrlo r2, [r3, #{U_IX}]
+    strlo r2, [r11, #{S_IX}]
+    ldrlo r2, [r3, #{U_IX} + 4]
+    strlo r2, [r11, #{S_IX} + 4]
+    str r0, [r11, #{S_LOADED}]
+    str r4, [r11, #{S_NEXT}]    ; add_tables and note_user take the sample's start from S_NEXT
+    bl add_tables
+    mov r4, #0
+    ldr r10, ={TAKE_SLOT:#x}
+    bl note_user
+    ldr r10, =RT
+    str r7, [r11, #{S_NEXT}]
+    mov r0, #0
+    str r0, [r11, #{S_MODE}]
+    ldr r1, [r10, #{RT_K}]
+    ldr r2, [r10, #{RT_LOADED}]
+    cmp r1, r2
+    movlo r1, r2
+    str r1, [r11, #{S_LOADED}]
+    add r1, r1, #{OSC_LAST:#x}
+    str r1, [r11, #{S_LAST}]
+    mov r0, #{E_OK}
+    b rp_out
+rp_bad_k:
+    mov r0, #{E_K}
+rp_out:
+    mov r1, r6
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; -> r0 = 0 when [User] and the tables have room for one more sample, else E_FULL
+rs_room:
+    ldr r0, [r11, #{S_LOADED}]
+    cmp r0, #{USER_MAX}
+    bhs rr_full
+    ldr r0, =COUNT_INST
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_INST:#x}
+    bhs rr_full
+    ldr r0, =COUNT_MSPR
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_INST:#x}
+    bhs rr_full
+    ldr r0, =COUNT_MSRL
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_MSRL:#x}
+    bhs rr_full
+    ldr r0, =COUNT_SMPR
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_MSRL:#x}
+    movlo r0, #0
+    bxlo lr
+rr_full:
+    mov r0, #{E_FULL}
+    bx lr
+
+; the DSP's control line to RT_LINE and back (r10 = RT); clobber r0 to r3 and ip
+rs_read:
+    push {{lr}}
+    ldr r0, ={REC_LINE:#x}
+    add r1, r10, #{RT_LINE}
+    mov r2, #16
+    mov r3, #2
+    bl {HW_DSP_READ:#x}
+    pop {{pc}}
+
+rs_write:
+    push {{lr}}
+    ldr r0, ={REC_LINE:#x}
+    add r1, r10, #{RT_LINE}
+    mov r2, #16
+    bl {HW_DSP_WRITE:#x}
+    pop {{pc}}
 
 .pool
 .align 2
