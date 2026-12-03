@@ -464,6 +464,7 @@ class IdleSkip(unittest.TestCase):
                 self.assertEqual(self.skipped(off), 0)
 
 
+@unittest.skipUnless(WORKER, 'build a Blackfin worker (tools/dsp/build_qemu.py) or set BFIN_WORKER')
 class DeviceFastPath(unittest.TestCase):
     """The QEMU worker makes memory DMA register accesses and CYCLES reads itself; BLECH_QEMU_MMR=0 hands them
     to the GNU simulator. A loop that starts a memory DMA, polls it, stores CYCLES and CYCLES2 and acknowledges
