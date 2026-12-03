@@ -7,7 +7,7 @@ Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **herg
 ## Bedienung
 
 - **Öffnen:** MENU allein beim Einschalten halten. MENU zusammen mit EXIT öffnet nichts, EXIT ist der [Notschalter](../patcher.md#notschalter). Ohne MENU läuft der Start wie immer. Gemessen im Emulator.
-- **Liste:** `START FROM CARD` zeigt die Dateien mit der Endung `.VSB` (Groß- und Kleinschreibung egal) aus `KORG/blechtribe/Firmware`, bis zu 16. Ordner, versteckte Dateien (Punkt vorn, etwa macOS `._`) und andere Endungen fehlen. Rad und EDIT wählen. Gemessen im Emulator.
+- **Liste:** `START FROM CARD` zeigt die Dateien mit der Endung `.VSB` (Groß- und Kleinschreibung egal) aus `KORG/blechtribe/System`, bis zu 16, also auch die `SYSTEM.VSB` dort. Ordner, versteckte Dateien (Punkt vorn, etwa die 4 KB großen macOS-Dateien `._SYSTEM.VSB`) und andere Endungen wie `ORIGINAL.BIN` fehlen. Rad und EDIT wählen. Gemessen im Emulator.
 - **Starten:** MENU fragt `Are You Sure ?`, WRITE lädt die Datei, EXIT geht zurück zur Liste.
 - **Abbrechen:** EXIT in der Liste startet die Firmware aus dem Flash wie immer.
 - Fehlt der Ordner oder liegt keine VSB darin, steht 1,5 s `NO FIRMWARE ON CARD`, dann läuft der Start weiter. Gemessen im Emulator.
@@ -30,8 +30,9 @@ Die ersten `0x80` Byte sind bei Hacktribe 2.02, Korgs roter 2.02 und BLECHTRIBE 
 
 1. Die Datei wird ganz in freien RAM gelesen (`0xC3C00000`), nicht über das laufende Abbild. Das dauert im Emulator rund 4,75 s, auf dem Display steht `LADE...` bzw. `LOADING...`. Gemessen im Emulator.
 2. Der Sprung wartet, bis alle Tasten los sind. Sonst sähe die neue Firmware eine gedrückte Taste.
-3. Ein kleiner Stub läuft aus freiem RAM (`0xC3E10000`) mit eigenem Stack. Er sperrt die Interrupts und legt die Geräte still, die sonst während des Kopierens in das alte Abbild schreiben oder springen würden (Liste unten). Dann kopiert er die 2 MiB nach `0xC0000000`, schreibt den Daten-Cache zurück, leert den Befehls-Cache und springt auf den Reset-Weg `0xC0000070`.
-4. Die neue Firmware startet von dort wie nach dem Bootloader: Panel-Austausch, gehaltene Tasten, DSP-Start. Der DSP wird beim Start neu gesetzt und neu geladen, er kann den DDR des ARM nicht schreiben. Hergeleitet.
+3. Der Sprung wartet, bis die Leitung zum Panel still ist: Sendepuffer von UART0 leer (`0xC033E648`, `+0x14`) und das letzte Byte draußen (LSR TEMT), geprüft mit gesperrten Interrupts, höchstens 200 Ticks. Das Panel nimmt Nachrichten zu 5 Byte. Brach der Sprung eine Nachricht nach dem ersten Byte ab, las die neue Firmware die Antwort auf ihre Versionsfrage falsch und begann das Panel-Update ([Panel-Controller](panel-controller.md)); im Emulator bei 3 von 6 WRITE-Zeitpunkten (`jump_between_panel_messages`). Gemessen im Emulator. Ob das echte Panel nach einer halben Nachricht ebenso aus dem Takt kommt, ist offen.
+4. Ein kleiner Stub läuft aus freiem RAM (`0xC3E10000`) mit eigenem Stack. Er sperrt die Interrupts und legt die Geräte still, die sonst während des Kopierens in das alte Abbild schreiben oder springen würden (Liste unten). Dann kopiert er die 2 MiB nach `0xC0000000`, schreibt den Daten-Cache zurück, leert den Befehls-Cache und springt auf den Reset-Weg `0xC0000070`.
+5. Die neue Firmware startet von dort wie nach dem Bootloader: Panel-Austausch, gehaltene Tasten, DSP-Start. Der DSP wird beim Start neu gesetzt und neu geladen, er kann den DDR des ARM nicht schreiben. Hergeleitet.
 
 Im Emulator springt der Start genau einmal auf `0xC0000070`, die gewählte Datei steht im RAM, Bildschirm 1 kommt, und der Flash bekommt auf dem ganzen Weg keinen Lösch- oder Schreibbefehl. Auch ein Rad, das während des Starts gedreht wird, hält ihn nicht an. Gemessen im Emulator.
 
