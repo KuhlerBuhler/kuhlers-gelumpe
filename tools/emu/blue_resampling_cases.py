@@ -25,15 +25,18 @@ import unicorn
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 import blackfin_worker
+import blue_resampling_dsp as rec
 import fx_level_cases as fx
 import lifetime
 import machine
+import parallel
 import synth_probe as sp
 import user_samples as spec
 from blackfin_backend import BlackfinPort, BackendError
 from blackfin_rom import SysControl
 from firmware import identify
 from splash_cases import Dev
+from user_samples_cases import has_hooks as has_user_samples
 
 START, STOP, POS = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x20
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
@@ -165,6 +168,29 @@ def cases(payload, worker=None):
         finally:
             r.close()
     return out
+
+
+REQUIRED = "GELUMPE_DSP_REQUIRED"   # set in CI: a missing worker fails the case instead of leaving it out
+
+
+def has_resampling(payload):
+    """check.py runs this module for a blue copy with the user samples and the DSP tap, when a Blackfin worker is there or
+    required."""
+    if not has_user_samples(payload) or identify(payload).build != "synth":
+        return False
+    at = rec.LENGTH_WORD - 0xC0000000
+    if len(payload) < at + 4 or struct.unpack_from("<I", payload, at)[0] <= rec.STREAM_LEN:
+        return False
+    return bool(blackfin_worker.find() or os.environ.get(REQUIRED))
+
+
+def cases_task():
+    if blackfin_worker.find() is None:
+        return [entry("worker", False, f"{REQUIRED} is set, but there is no Blackfin worker (tools/dsp/build_qemu.py, BFIN_WORKER)")]
+    try:
+        return cases(parallel.shared["payload"])
+    except (OSError, BackendError, ValueError) as error:
+        return [entry("session", False, error)]
 
 
 def main():
