@@ -240,6 +240,7 @@
 .equ M_LEVEL_DU, 8            ; level 8: our pages of DATA UTILITY, shown behind the firmware's last function (screen 15)
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
+.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
 .equ UE_PAGES, 9              ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK
 .equ SE_ENTRY, 37             ; SAMPLE EDIT's screen with "press [Enter]", where its EXIT goes
 .equ SE_ASK, 0x58             ; M_STATUS on TURN MONO (level 9, script_sample_edit.s): "Are You Sure ?", the next ENTER or WRITE converts
@@ -3457,6 +3458,7 @@ menu_tab_go:
     ldreq r1, =se_tab
     ldreq r1, [r1]
     cmp r2, #M_LEVEL_UE         ; the blue's SAMPLE EDIT, as the red's says Sample
+    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING
     ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
@@ -3511,6 +3513,8 @@ menu_texts_clear:
     beq menu_text_ue_entry
     cmp r0, #70
     beq menu_text_ue
+    cmp r0, #72
+    beq menu_text_rs
     cmp r0, #24
     beq menu_text_colour
     cmp r0, #25
@@ -4143,6 +4147,7 @@ menu_text_is_k:
     add r0, r5, #M_LINE3
     bl menu_copy16
     pop {r4, r5, r6, r7, pc}
+.pool
 ; SAMPLE EDIT (69, the blue): "press  [ Enter ]", or that there is no [User] sample to edit, or what the file said at EXIT
 menu_text_ue_entry:
     add r0, r5, #M_TITLE
@@ -4594,6 +4599,9 @@ menu_text_status_more:
     cmp r1, #0x5E
     ldreq r1, =str_ue_none
     beq menu_text_status_go
+    cmp r1, #0x5D
+    ldreq r1, =str_rs_short
+    beq menu_text_status_go
     sub r2, r1, #0x60           ; IMPORT SAMPLE: user-samples' result
     cmp r2, #8
     ldrls r3, =is_texts
@@ -5025,6 +5033,9 @@ menu_kind:
     moveq r0, #70
     moveq r1, r5
     beq menu_kind_done
+    cmp r2, #M_LEVEL_RS          ; the blue's RESAMPLING
+    moveq r0, #72
+    beq menu_kind_done
     cmp r2, #M_LEVEL_PLUGIN
     beq menu_kind_list
     cmp r2, #M_LEVEL_PSUB
@@ -5351,6 +5362,9 @@ menu_page_count:
     popeq {r4, pc}
     cmp r1, #M_LEVEL_UE
     moveq r0, #UE_PAGES
+    popeq {r4, pc}
+    cmp r1, #M_LEVEL_RS
+    moveq r0, #1
     popeq {r4, pc}
     cmp r1, #M_LEVEL_PSUB
     beq menu_count_plugin
@@ -7373,6 +7387,8 @@ menu_value_not_dug:
     beq menu_value_is
     cmp r0, #70
     beq menu_value_ue
+    cmp r0, #72
+    beq menu_value_rs
     cmp r0, #20
     beq menu_value_tm
     cmp r0, #21
@@ -8114,6 +8130,8 @@ menu_slot_keys:
     beq menu_keys_ue
     cmp r0, #70
     beq menu_keys_done
+    cmp r0, #72
+    beq menu_keys_rs
     cmp r0, #23
     beq menu_keys_splash_draw
     cmp r0, #35
@@ -8394,6 +8412,8 @@ menu_slot_exit:
     beq menu_exit_screen
     cmp r3, #M_LEVEL_UE
     beq menu_exit_ue
+    cmp r3, #M_LEVEL_RS
+    beq menu_exit_rs
     cmp r3, #M_LEVEL_DU
     bne menu_exit_se
     ldrb r12, [r2, #M_IS_STEP]  ; IMPORT SAMPLE on the number: back to the files
@@ -8751,6 +8771,8 @@ str_is_card:
     .asciz "card error"
 str_is_k:
     .asciz "bad number"
+str_rs_short:
+    .asciz "too short"
 .align 4
 str_sample_edit:
     .asciz "SAMPLE EDIT"

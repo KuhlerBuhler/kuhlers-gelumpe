@@ -25,8 +25,8 @@ import unicorn
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 import blackfin_worker
-import fat32
 import blue_resampling_dsp as rec
+import fat32
 import fx_level_cases as fx
 import lifetime
 import machine
@@ -36,12 +36,15 @@ import user_samples as spec
 from blackfin_backend import BlackfinPort, BackendError
 from blackfin_rom import SysControl
 from firmware import identify
+from menu_cases import texts_of
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 from user_samples_cases import SAMPLE_PATH, boot_image, card_file, entry_of, has_hooks as has_user_samples, last_dsp, user
+from tools.patch.script_hooks import PREVIEW as RS_STATE   # script_resample.s:RS_STATE on the synth
 
 START, STOP, POS, WRITE = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x20, spec.CODE2 + 0x24
 FIRST_SLOT = spec.FIRST_USER     # the file slot a first new sample gets (sample number 501)
+SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT = 10, 0x00, 0x01, 0x02, 0x0E, 0x0D
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
 
 
@@ -157,6 +160,80 @@ def write_cases(r, payload, base, size):
     return out
 
 
+def shift_rec(r):
+    r.m.press(SHIFT, True)
+    r.run(0.05)
+    r.dev.press(REC)
+    r.m.press(SHIFT, False)
+    r.run(0.3)
+
+
+def ui_take(r, seconds, stop=KEY_STOP):
+    """SHIFT + REC, PLAY with the pad held, `stop` after `seconds` -> the texts of the view on the way."""
+    shift_rec(r)
+    opened = texts_of(r.dev), r.dev.screen()["number"]
+    r.pad(True)
+    r.dev.press(PLAY, 0.2)
+    running = texts_of(r.dev)
+    r.run(seconds)
+    r.dev.press(stop, 0.4)
+    r.pad(False)
+    return opened, running, texts_of(r.dev)
+
+
+def ui_cases(r):
+    """The view: SHIFT + REC, PLAY, STOP or REC, the dial, WRITE and EXIT, the end of the room, and SHIFT + REC without the DSP's
+    marker."""
+    out, dev = [], r.dev
+    main = dev.screen()["number"]
+    rs = lambda: bytes(r.m.uc.mem_read(RS_STATE, 8))
+    # a take written over [User] 1, picked with the dial
+    loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
+    opened, running, kept = ui_take(r, 0.3)
+    kept_as = r.u32(spec.STATE)
+    dev.turn(-1)
+    picked = texts_of(dev)
+    dev.press(KEY_WRITE, 1.0)
+    u = user(dev, 1)
+    out += [
+        entry("ui_open", opened[0][:2] == ("RESAMPLING", "press PLAY") and opened[1] != main,
+              f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
+        entry("ui_record", running[1] == "Now Sampling!" and kept[1] == f"[User] {loaded + 1}" and kept[2] == "(new)"
+              and kept_as == loaded + 1,
+              f"PLAY: {running[1:]}, STOP: {kept[1:]}, [User] {kept_as}"),
+        entry("ui_dial_write", picked[1:] == ("[User] 1", "RES0501") and dev.screen()["number"] == main and u["base"] == nxt
+              and r.u32(spec.STATE) == loaded and r.u32(spec.RT + spec.RT_TAKEK) == 0,
+              f"dial down: {picked[1:]}, WRITE: screen {dev.screen()['number']}, [User] 1 at {u['base']:#x} (take at {nxt:#x}), "
+              f"[User] {r.u32(spec.STATE)}"),
+    ]
+    # REC stops, EXIT throws the take away
+    nxt = r.u32(spec.STATE + 8)
+    _, _, kept = ui_take(r, 0.2, stop=REC)
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("ui_exit", kept[1] == f"[User] {loaded + 1}" and dev.screen()["number"] == main
+                     and r.u32(spec.STATE) == loaded and r.u32(spec.STATE + 8) == nxt and rs()[2] == 0,
+                     f"REC: {kept[1:]}, EXIT: screen {dev.screen()['number']}, [User] {r.u32(spec.STATE)}, "
+                     f"S_NEXT {r.u32(spec.STATE + 8):#x} (was {nxt:#x})"))
+    # the end of the room stops the take by itself and offers the number
+    r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
+    shift_rec(r)
+    r.pad(True)
+    dev.press(PLAY, 0.6)
+    r.pad(False)
+    full = texts_of(dev)
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("ui_full", full[1] == f"[User] {loaded + 1}" and r.u32(spec.STATE) == loaded
+                     and r.u32(spec.STATE + 8) == spec.REC_END - 0x400,
+                     f"a take 0x400 bytes before the end: {full[1:]} without STOP, EXIT gives the room back"))
+    # without the DSP's marker SHIFT + REC stays the firmware's
+    r.port.backend.write(spec.REC_LINE + spec.REC_MARK, bytes(4))
+    r.m.uc.mem_write(RS_STATE, b"\xff")
+    shift_rec(r)
+    out.append(entry("ui_stock", dev.screen()["number"] == main and rs()[0] == 2,
+                     f"no marker: SHIFT + REC leaves screen {dev.screen()['number']}, RESAMPLING off ({rs()[0]})"))
+    return out
+
+
 def cases(payload, worker=None):
     worker = str(blackfin_worker.find(worker))
     out = []
@@ -218,6 +295,7 @@ def cases(payload, worker=None):
                              f"take at {base:#x}, {size} bytes"))
             out += write_cases(r, payload, base, size)
             # full: a take that starts 0x400 bytes before the end stops there
+            kept_next = r.u32(spec.STATE + 8)
             r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
             tail_before = be.read(spec.REC_END, spec.PCM_END - spec.REC_END)
             full_start = call(START)
@@ -229,6 +307,8 @@ def cases(payload, worker=None):
             out.append(entry("full_stops_at_end", full_start == spec.E_OK and pos == spec.REC_END and full_bytes == 0x400
                              and tail_before == tail_after and thrown == spec.E_OK,
                              f"start {full_start}, POS {pos:#x} (end {spec.REC_END:#x}), {full_bytes} bytes, nothing behind the end changed"))
+            r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", kept_next))
+            out += ui_cases(r)   # last: its stock case takes the DSP's marker away
         finally:
             r.close()
     return out

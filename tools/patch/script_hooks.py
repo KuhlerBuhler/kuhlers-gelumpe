@@ -609,7 +609,7 @@ class BuiltHooks:
             area(DUG_STATE,DUG_STATE_END-DUG_STATE,'DATA UTILITY: active group, last entry, five group cursors and available entries','tools/patch/script_du_groups.s:DUG_ACTIVE'),
             *([area(PREVIEW,PREVIEW_END-PREVIEW,'IMPORT SAMPLE pad preview: its state, the WAV asked for, the slot it loaded into, the pad mode and part selected before, the pads held, the WAV\'s path','tools/patch/script_preview.s:PV_STATE')]
               if self.profile.build != 'synth' else
-              [area(PREVIEW,PREVIEW_END-PREVIEW,'slot of the IMPORT SAMPLE pad preview: its state (reserved, the synth has no preview)','tools/patch/script_hooks.py:PREVIEW')]),
+              [area(PREVIEW,PREVIEW_END-PREVIEW,'RESAMPLING in the slot of the IMPORT SAMPLE pad preview: whether it is there, the request of the input, the step, the [User] number, the key held, the view, the frames drawn, the bytes of the take and the DSP\'s control line','tools/patch/script_resample.s:RS_STATE')]),
             area(PREVIEW_END,MORE_END-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
             area(LIST_WORK,LIST_WORK_END-LIST_WORK,'work area of the list of MANAGE PLUGINS: folder object, file info, long name, path, the place of each listed file in the folder, the flag of more files than the list holds','tools/patch/script_menu.s:LIST_WORK'),
@@ -696,6 +696,9 @@ def object_rows(constants, build='hacktribe'):
     row=lambda i: f'    .word OBJ_{i}_OFFSET, OBJ_{i}_MIN, OBJ_{i}_MAX, OBJ_{i}_FACTORY\n    .byte OBJ_{i}_BASE, OBJ_{i}_TYPE, OBJ_{i}_APPLY, OBJ_{i}_FLAGS\n    .word OBJ_{i}_MIRROR, {setter(i):#x}'
     return '\n'.join(row(i) for i in range(count))
 
+# RESAMPLING (script_resample.s) names two addresses of the synth itself: its HW_DSP_READ and user-samples' S_NEXT
+RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008]
+
 def build(include, glue=None, blechy=None, build='hacktribe'):
     profile = runtime_profile(build)
     block=blechy_block() if blechy is None else blechy
@@ -719,9 +722,9 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
              'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
     files.append('fx_card.s')
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s']
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s']
     files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
@@ -731,7 +734,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         source += '\n'+spectrum.source()
     if build == 'synth':
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
-        source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8])
+        source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)
     variant = 'synth' if build == 'synth' else 'sampler'
     source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
     source = source.replace('@OBJECT_ROWS@', object_rows(constants, build))

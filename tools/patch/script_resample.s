@@ -1,0 +1,469 @@
+; RESAMPLING on the blue (synth builds): SHIFT + REC opens the view (level M_LEVEL_RS of the BLECH menu), PLAY starts a take and
+; goes on to the firmware, which plays the pattern; STOP or REC stops it, as does the end of the room. Then the dial picks the
+; [User] number, WRITE puts the take into the sample file there and EXIT throws it away. The DSP writes the take itself
+; (tools/patch/blue_resampling_dsp.py); user-samples' run time code starts, stops, writes and drops it (US_API +0x18 to +0x24).
+; Without that code, or without the DSP's marker, SHIFT + REC stays the firmware's.
+; The input task only posts requests (RS_REQ); the frame (UI task) acts on them, as only it may switch screens.
+.equ RS_STATE, PREVIEW          ; the synth's IMPORT SAMPLE preview slot (script_hooks.py:PREVIEW), FF at power-on
+.equ RS_ON, 0                   ; byte: FF not yet looked, 1 the run time code and the DSP's marker are there, 2 not
+.equ RS_REQ, 1                  ; byte: 1 open the view, 2 start, 3 stop (posted by rs_input)
+.equ RS_STEP, 2                 ; byte: 0 ready, 1 a take runs, 2 a take is kept and waits for WRITE or EXIT
+.equ RS_K, 3                    ; byte: the [User] number WRITE takes
+.equ RS_HELD, 4                 ; byte: key + 1 of a press swallowed, so its release is swallowed too
+.equ RS_OPEN, 5                 ; byte: 0 the view is not up, 1 it is, 2 asked for and not seen yet
+.equ RS_TICK, 6                 ; byte: frames since the view was drawn while a take runs
+.equ RS_BYTES, 8                ; word: the bytes of the running take as last read
+.equ RS_LINE, 0x20              ; 32 bytes: the DSP's control line, read once to look for the marker
+.equ RS_DSP_LINE, 0x01F12100    ; the DSP's control line (user_samples.py:REC_LINE), +16 the marker "BRES"
+.equ RS_MAGIC, 0x53455242
+.equ RS_US_NEXT, 0xC0133008     ; user-samples' S_NEXT: where a take starts (user_samples.py:STATE + S_NEXT)
+.equ RS_REC_END, 0x01365A60     ; where a take stops (user_samples.py:REC_END)
+.equ RS_DSP_BASE, 0x00365AE0    ; the first PCM byte in the DSP (user_samples.py:DSP_BASE)
+.equ RS_HW_DSP_READ, 0xC000FAB4
+.equ RS_BYTES_S, 96000          ; 48 kHz, 16-bit mono
+.equ RS_KEY_REC, 0
+.equ RS_KEY_STOP, 1
+.equ RS_KEY_PLAY, 2
+
+; r0 = the panel's packet -> r0 = 1 when it is swallowed. Keys of class 0: REC, STOP, PLAY.
+rs_input:
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    ldrb r1, [r4, #12]
+    cmp r1, #0
+    bne rs_in_pass
+    ldrb r5, [r4, #13]
+    cmp r5, #RS_KEY_PLAY
+    bhi rs_in_pass
+    ldr r6, =RS_STATE
+    ldrb r0, [r4, #14]
+    cmp r0, #0
+    bne rs_in_press
+    ldrb r0, [r6, #RS_HELD]
+    sub r0, r0, #1
+    cmp r0, r5
+    bne rs_in_pass
+    mov r0, #0
+    strb r0, [r6, #RS_HELD]
+    b rs_in_drop
+rs_in_press:
+    ldrb r0, [r6, #RS_ON]
+    cmp r0, #1
+    bne rs_in_pass
+    ldrb r0, [r6, #RS_STEP]
+    cmp r0, #1
+    bne rs_in_idle
+    cmp r5, #RS_KEY_PLAY        ; a take runs: STOP stops it and the pattern, REC stops it only
+    beq rs_in_pass
+    mov r0, #3
+    strb r0, [r6, #RS_REQ]
+    cmp r5, #RS_KEY_STOP
+    beq rs_in_pass
+    b rs_in_take
+rs_in_idle:
+    cmp r0, #0
+    bne rs_in_shift
+    ldrb r0, [r6, #RS_OPEN]
+    cmp r0, #1
+    bne rs_in_shift
+    cmp r5, #RS_KEY_PLAY        ; the view is up: PLAY starts the take and the pattern
+    moveq r0, #2
+    strbeq r0, [r6, #RS_REQ]
+    beq rs_in_pass
+rs_in_shift:
+    cmp r5, #RS_KEY_REC
+    bne rs_in_pass
+    ldr r0, =MENU_STATE
+    ldrb r0, [r0, #KP_SHIFT]
+    cmp r0, #1
+    bne rs_in_pass
+    mov r0, #1
+    strb r0, [r6, #RS_REQ]
+rs_in_take:
+    add r0, r5, #1
+    strb r0, [r6, #RS_HELD]
+rs_in_drop:
+    mov r0, #1
+    pop {r4, r5, r6, pc}
+rs_in_pass:
+    mov r0, #0
+    pop {r4, r5, r6, pc}
+.pool
+
+; -> r0 = the screen object when the BLECH menu shows RESAMPLING, else 0
+rs_view:
+    ldr r0, =SCREEN_MANAGER
+    ldr r0, [r0]
+    cmp r0, #0
+    cmnne r0, #1
+    moveq r0, #0
+    bxeq lr
+    ldr r1, [r0, #0x2C]
+    cmp r1, #MENU_SCREEN
+    movne r0, #0
+    bxne lr
+    ldr r1, =MENU_STATE
+    ldr r1, [r1, #M_LEVEL]
+    cmp r1, #M_LEVEL_RS
+    movne r0, #0
+    bx lr
+
+; r0 = a screen object or 0: the BLECH menu draws its page again
+rs_draw:
+    cmp r0, #0
+    bxeq lr
+    ldr r0, [r0, #0x20]
+    cmp r0, #0
+    bxeq lr
+    b menu_show
+
+; the frame (UI task): the requests of rs_input, the end of the room, the view kept up to date
+rs_frame:
+    push {r4, r5, r6, lr}
+    ldr r4, =RS_STATE
+    ldrb r0, [r4, #RS_ON]
+    cmp r0, #0xFF
+    bleq rs_check
+    ldrb r0, [r4, #RS_ON]
+    cmp r0, #1
+    bne rs_fr_out
+    mov r0, #0                  ; the request, taken with the interrupts off (the input task posts it)
+    .word 0xE10F6000            ; mrs r6, cpsr
+    orr r1, r6, #0xC0
+    .word 0xE121F001            ; msr cpsr_c, r1
+    ldrb r5, [r4, #RS_REQ]
+    strb r0, [r4, #RS_REQ]
+    .word 0xE121F006            ; msr cpsr_c, r6
+    ldrb r6, [r4, #RS_STEP]
+    cmp r5, #1
+    bne rs_fr_start
+    cmp r6, #0
+    bleq rs_open
+    b rs_fr_run
+rs_fr_start:
+    cmp r5, #2
+    bne rs_fr_stop
+    cmp r6, #0
+    bleq rs_start
+    b rs_fr_run
+rs_fr_stop:
+    cmp r5, #3
+    bne rs_fr_run
+    cmp r6, #1
+    bleq rs_stop
+rs_fr_run:
+    ldrb r6, [r4, #RS_STEP]
+    cmp r6, #1
+    bne rs_fr_view
+    bl rs_api                   ; a take runs: how far, and whether it reached the end
+    cmp r0, #0
+    beq rs_fr_out
+    add r12, r0, #0x20
+    blx r12
+    str r0, [r4, #RS_BYTES]
+    cmp r1, #0
+    blne rs_stop
+    ldrb r0, [r4, #RS_TICK]
+    add r0, r0, #1
+    cmp r0, #12
+    movhs r0, #0
+    strb r0, [r4, #RS_TICK]
+    bne rs_fr_out
+    bl rs_view
+    bl rs_draw
+    b rs_fr_out
+rs_fr_view:
+    bl rs_view                  ; the view went (another screen): a kept take is thrown away
+    ldrb r1, [r4, #RS_OPEN]
+    cmp r0, #0
+    beq rs_fr_gone
+    cmp r1, #2
+    moveq r1, #1
+    strbeq r1, [r4, #RS_OPEN]
+    b rs_fr_out
+rs_fr_gone:
+    cmp r1, #1
+    bne rs_fr_out
+    bl rs_leave
+rs_fr_out:
+    pop {r4, r5, r6, pc}
+
+; RS_ON: 1 when user-samples' run time code is there and the DSP has its marker, else 2
+rs_check:
+    push {r4, lr}
+    ldr r4, =RS_STATE
+    mov r0, #0
+    str r0, [r4]
+    str r0, [r4, #4]
+    str r0, [r4, #RS_BYTES]
+    mov r0, #2
+    strb r0, [r4, #RS_ON]
+    bl menu_us_api
+    cmp r0, #0
+    popeq {r4, pc}
+    ldr r0, =RS_DSP_LINE
+    add r1, r4, #RS_LINE
+    mov r2, #16
+    mov r3, #2
+    ldr r12, =RS_HW_DSP_READ
+    blx r12
+    ldr r0, [r4, #RS_LINE + 16]
+    ldr r1, =RS_MAGIC
+    cmp r0, r1
+    moveq r0, #1
+    strbeq r0, [r4, #RS_ON]
+    pop {r4, pc}
+
+; -> r0 = user-samples' vector, or 0
+rs_api:
+    push {lr}
+    bl menu_us_api
+    pop {pc}
+
+; the view: level M_LEVEL_RS on the BLECH menu's screen
+rs_open:
+    push {r4, lr}
+    ldr r4, =RS_STATE
+    mov r0, #2
+    strb r0, [r4, #RS_OPEN]
+    ldr r1, =MENU_STATE
+    mov r0, #M_LEVEL_RS
+    str r0, [r1, #M_LEVEL]
+    mov r0, #0
+    str r0, [r1, #M_PAGE]
+    str r0, [r1, #M_ENTER]
+    str r0, [r1, #M_STATUS]
+    str r0, [r1, #M_LISTED]
+    bl rs_view
+    cmp r0, #0
+    bne rs_open_draw
+    mov r0, #MENU_SCREEN
+    mov r1, #0
+    ldr r12, =SWITCH_SCREEN
+    blx r12
+    pop {r4, pc}
+rs_open_draw:
+    bl rs_draw
+    pop {r4, pc}
+
+; PLAY in the view: the take starts at user-samples' S_NEXT; what stopped it stands in the view
+rs_start:
+    push {r4, lr}
+    ldr r4, =RS_STATE
+    bl rs_api
+    cmp r0, #0
+    popeq {r4, pc}
+    add r12, r0, #0x18
+    blx r12
+    ldr r1, =MENU_STATE
+    cmp r0, #0
+    addne r0, r0, #0x60
+    str r0, [r1, #M_STATUS]
+    moveq r0, #1
+    strbeq r0, [r4, #RS_STEP]
+    moveq r0, #0
+    streq r0, [r4, #RS_BYTES]
+    strbeq r0, [r4, #RS_TICK]
+    bl rs_view
+    bl rs_draw
+    pop {r4, pc}
+
+; the take stops and is kept as a new [User] number, which the dial starts on; the view comes back if PLAY took it away
+rs_stop:
+    push {r4, r5, lr}
+    ldr r4, =RS_STATE
+    bl rs_api
+    movs r5, r0
+    popeq {r4, r5, pc}
+    mov r0, #0
+    bl menu_us_info             ; r1 = how many [User] samples
+    add r0, r1, #1
+    strb r0, [r4, #RS_K]
+    add r12, r5, #0x1C
+    blx r12
+    ldr r1, =MENU_STATE
+    cmp r0, #0
+    moveq r2, #2
+    movne r2, #0
+    strb r2, [r4, #RS_STEP]
+    beq rs_stop_said
+    cmp r0, #2                  ; E_SRC: under two values
+    moveq r0, #0x5D
+    addne r0, r0, #0x60
+rs_stop_said:
+    str r0, [r1, #M_STATUS]
+    bl rs_open
+    pop {r4, r5, pc}
+
+; out of the view (EXIT, or another screen took it): a running take stops and a kept one is thrown away
+rs_leave:
+    push {r4, r5, lr}
+    ldr r4, =RS_STATE
+    bl rs_api
+    movs r5, r0
+    beq rs_leave_done
+    ldrb r0, [r4, #RS_STEP]
+    cmp r0, #1
+    moveq r0, #0
+    addeq r12, r5, #0x1C
+    blxeq r12
+    ldrb r0, [r4, #RS_STEP]
+    cmp r0, #2
+    moveq r0, #0
+    addeq r12, r5, #0x24
+    blxeq r12
+rs_leave_done:
+    mov r0, #0
+    strb r0, [r4, #RS_STEP]
+    strb r0, [r4, #RS_OPEN]
+    pop {r4, r5, pc}
+
+; EXIT on the view (menu_exit, r4 = the menu, r1, r2, r4 and lr pushed): throw away, back to the main screen
+menu_exit_rs:
+    bl rs_leave
+    ldr r2, =MENU_STATE
+    mov r0, #0
+    str r0, [r2, #M_STATUS]
+    mov r0, #1
+    b menu_exit_screen
+
+; RESAMPLING (72): ready says press PLAY and how long a take may get; a running take its length; a kept one "[User] n" and
+; the sample there now, or that the number is new. What user-samples said stands in place of the value.
+menu_text_rs:
+    add r0, r5, #M_TITLE
+    ldr r1, =str_rs_title
+    bl menu_copy
+    ldr r1, [r5, #M_STATUS]
+    cmp r1, #0
+    bne menu_text_status_value
+    ldr r4, =RS_STATE
+    ldrb r6, [r4, #RS_STEP]
+    cmp r6, #1
+    beq menu_text_rs_run
+    cmp r6, #2
+    beq menu_text_rs_kept
+    add r0, r5, #M_VALUE
+    ldr r1, =str_rs_play
+    bl menu_copy
+    ldr r1, =RS_US_NEXT         ; FF until the first import or take where the start found no sample file: no time shown
+    ldr r1, [r1]
+    ldr r0, =RS_DSP_BASE
+    cmp r1, r0
+    blo menu_text_done
+    ldr r0, =RS_REC_END
+    subs r0, r0, r1
+    bls menu_text_done
+    add r1, r5, #M_LINE3
+    bl rs_seconds
+    ldr r1, =str_rs_free
+    bl menu_copy
+    pop {r4, r5, r6, r7, pc}
+menu_text_rs_run:
+    add r0, r5, #M_VALUE
+    ldr r1, =str_rs_now
+    bl menu_copy
+    ldr r0, [r4, #RS_BYTES]
+    add r1, r5, #M_LINE3
+    bl rs_seconds
+    pop {r4, r5, r6, r7, pc}
+menu_text_rs_kept:
+    add r0, r5, #M_VALUE
+    ldr r1, =str_is_user
+    bl menu_copy
+    ldrb r1, [r4, #RS_K]
+    bl menu_dec
+    ldrb r0, [r4, #RS_K]
+    bl menu_us_info             ; r0 = its name, r1 = how many (the take is the last)
+    ldrb r2, [r4, #RS_K]
+    cmp r2, r1
+    ldrhs r0, =str_is_new
+    mov r1, r0
+    add r0, r5, #M_LINE3
+    bl menu_copy16
+    pop {r4, r5, r6, r7, pc}
+
+; r0 = bytes of 48 kHz mono, r1 = where -> "12.3s" there, r0 behind it
+rs_seconds:
+    push {r4, r5, lr}
+    mov r4, r1
+    ldr r2, =RS_BYTES_S / 10
+    mov r5, #0
+rs_sec_tenths:
+    cmp r0, r2
+    subhs r0, r0, r2
+    addhs r5, r5, #1
+    bhs rs_sec_tenths
+    mov r0, #0                  ; r5 tenths -> seconds and the tenth
+rs_sec_ten:
+    cmp r5, #10
+    subhs r5, r5, #10
+    addhs r0, r0, #1
+    bhs rs_sec_ten
+    mov r1, r0
+    mov r0, r4
+    bl menu_dec
+    mov r1, #0x2E
+    strb r1, [r0], #1
+    add r1, r5, #0x30
+    strb r1, [r0], #1
+    mov r1, #0x73
+    strb r1, [r0], #1
+    mov r1, #0
+    strb r1, [r0]
+    pop {r4, r5, pc}
+
+; the dial on a kept take: the [User] number, 1 to the take's own (the last)
+menu_value_rs:
+    ldr r2, =RS_STATE
+    ldrb r0, [r2, #RS_STEP]
+    cmp r0, #2
+    bne menu_value_done
+    mov r0, #0
+    bl menu_us_info             ; r1 = how many [User] samples
+    ldr r2, =RS_STATE
+    ldrb r0, [r2, #RS_K]
+    adds r0, r0, r5
+    movle r0, #1
+    cmp r0, r1
+    movhi r0, r1
+    strb r0, [r2, #RS_K]
+    mov r3, #0
+    str r3, [r6, #M_STATUS]
+    b menu_value_done
+
+; WRITE (or MENU) on a kept take: into the sample file at the number shown; done, back to the main screen
+menu_keys_rs:
+    cmp r6, #0x0E
+    cmpne r6, #0x09
+    bne menu_keys_done
+    ldr r5, =RS_STATE
+    ldrb r0, [r5, #RS_STEP]
+    cmp r0, #2
+    bne menu_keys_done
+    bl rs_api
+    movs r12, r0
+    beq menu_keys_done
+    ldrb r0, [r5, #RS_K]
+    add r12, r12, #0x24
+    blx r12
+    ldr r1, =MENU_STATE
+    cmp r0, #0
+    addne r0, r0, #0x60
+    str r0, [r1, #M_STATUS]
+    bne menu_keys_done
+    strb r0, [r5, #RS_STEP]
+    strb r0, [r5, #RS_OPEN]
+    pop {r4, r5, r6, lr}        ; the switch destroys this screen: jump, do not come back
+    mov r0, #1
+    mov r1, #0
+    ldr pc, =SWITCH_SCREEN
+.pool
+str_rs_title:
+    .asciz "RESAMPLING"
+str_rs_play:
+    .asciz "press PLAY"
+str_rs_now:
+    .asciz "Now Sampling!"
+str_rs_free:
+    .asciz " free"
+.align 4
