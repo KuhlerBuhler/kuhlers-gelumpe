@@ -31,12 +31,12 @@ def header():
     return out
 
 
-def transaction(old, payload=b"RIFF" + bytes(range(256)) * 600, delete=False):
+def transaction(old, payload=b"RIFF" + bytes(range(256)) * 600, delete=False, slot=500):
     new_header = bytearray(old[:4096])
-    struct.pack_into("<I", new_header, 16 + 500 * 4, 0 if delete else len(old))
+    struct.pack_into("<I", new_header, 16 + slot * 4, 0 if delete else len(old))
     record = bytearray(4160)
     record[:8] = b"BLECHTX1"
-    values = [1, 2 if delete else 1, 500, len(old), len(old) if delete else len(old) + len(payload),
+    values = [1, 2 if delete else 1, slot, len(old), len(old) if delete else len(old) + len(payload),
               0 if delete else len(old), 0 if delete else len(payload),
               0 if delete else binascii.crc32(payload), binascii.crc32(old[:4096]), binascii.crc32(new_header)]
     struct.pack_into("<10I", record, 8, *values)
@@ -324,6 +324,25 @@ class Recovery(unittest.TestCase):
         self.assertEqual(machine.files[LIBRARY], new_header + old[4096:] + payload)
         self.assertNotIn(JOURNAL, machine.files)
         self.assertEqual(machine.recover(), 0)
+
+    def test_a_factory_slot_journal_is_recovered_but_the_egg_slot_is_not(self):
+        old = self.original()
+        payload = b"RIFF" + bytes(range(256)) * 600
+        journal, new_header = transaction(old, payload, slot=330)
+        machine = Machine(bytearray(old + payload), journal)
+        self.assertEqual(machine.recover(), 0)
+        self.assertEqual(machine.files[LIBRARY], new_header + old[4096:] + payload)
+        journal, _ = transaction(old, payload, slot=499)
+        machine = Machine(bytearray(old + payload), journal)
+        self.assertNotEqual(machine.recover(), 0)
+        self.assertEqual(machine.writes, [])
+
+    def test_a_factory_slot_is_appended_like_a_user_slot(self):
+        old = sampleset.build({500: ("old", 100)})
+        machine = Machine(old)
+        machine.source = sampleset.wav(330, "factory", 100)
+        self.assertEqual(machine.call("store_put", machine.path, machine.descriptor, 330, len(machine.source)), 0)
+        self.assertEqual(struct.unpack_from("<I", machine.files[LIBRARY], 16 + 330 * 4)[0], len(old))
 
     def test_a_bad_or_short_append_restores_the_old_header(self):
         old = self.original()

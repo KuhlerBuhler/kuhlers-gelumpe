@@ -13,6 +13,7 @@ runs with the real budget and a file larger than the DSP's user bank.
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -279,6 +280,23 @@ def entry(name, ok, detail):
 FILLER = {s: (f"f{s}", 300_000) for s in range(520, 524)}     # samples no pattern uses: the file is larger than a 2 MiB budget
 
 
+PROBE_PAGE = 0x90000000   # not mapped by the machine: test-only code lives here, outside the firmware image
+
+
+def install_probe(box, source):
+    """Assemble test-only code into a page of its own and write it there, so a growing runtime never squeezes it.
+    `call name` calls the runtime symbol `name`; bl cannot reach the firmware from this page, so it goes through ip."""
+    uc = box.m.uc
+    if not any(start <= PROBE_PAGE <= end for start, end, _ in uc.mem_regions()):
+        uc.mem_map(PROBE_PAGE, 0x1000, unicorn.UC_PROT_ALL)
+    text = re.sub(r'^(\s*)call (\w+)$', lambda m: f"{m[1]}ldr ip, ={box.sym[m[2]]:#x}\n{m[1]}blx ip", source, flags=re.M)
+    assembled = spec.arm.assemble(text, origin=PROBE_PAGE)
+    if len(assembled.bytes) > 0x1000:
+        raise ValueError('probe exceeds its page')
+    uc.mem_write(PROBE_PAGE, assembled.bytes)
+    return assembled
+
+
 def small(slots, frames=FRAMES):
     return {s: (f"s{s}", frames) for s in slots}
 
@@ -287,8 +305,9 @@ def small(slots, frames=FRAMES):
 def case_start(payload, flash):
     out = []
     plain = Box(payload, flash, small(range(500, 504)), [500])
-    out.append(entry("off_for_a_file_the_dsp_holds", plain.state("MODE") == 0 and plain.residents() == [500, 501, 502, 503]
-                     and not plain.m.asserts, f"Modus {plain.state('MODE')}, im DSP {plain.residents()}: die Firmware lädt wie immer"))
+    out.append(entry("on_and_only_the_pattern_for_a_file_the_dsp_holds",
+                     plain.state("MODE") == 1 and plain.residents() == [500] and not plain.m.asserts,
+                     f"Modus {plain.state('MODE')}, im DSP {plain.residents()}: nur das Sample des Startpatterns"))
     cap = 0x40000
     box = Box(payload, flash, small(range(500, 510)), [500, 501], cap=cap)
     out.append(entry("start_reads_the_header_and_the_first_pattern",
@@ -301,6 +320,42 @@ def case_start(payload, flash):
                      held.state("MODE") == 0 and held.residents() == list(range(500, 510)) and not held.m.asserts,
                      f"EXIT gehalten: Modus {held.state('MODE')}, im DSP {held.residents()}"))
     return out
+
+
+def case_small_library(payload, flash):
+    """The real budget and five small samples, a file the DSP could hold whole: the start loads only the live pattern, the OSC
+    knob still reaches every indexed sample and loads the chosen one, a pattern switch loads what the new pattern needs."""
+    samples = small(range(500, 505))
+    box = Box(payload, flash, samples, [500], bank={1: [503, 504]}, record_dsp=True)
+    started = box.state("MODE") == 1 and box.residents() == [500]
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    record = box.u32(part + 8)
+    premature = []
+
+    def actual(uc, access, at, size, value, _):
+        if value & 0xFFFF == 501 and not box.resident(501):
+            premature.append(501)
+    hook = box.m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, actual, begin=part + 0x34, end=part + 0x35)
+    try:
+        box.m.send([1, 1, 0, 1, 0])
+        chosen = box.until(lambda: box.u16(record + 8) == 501 and box.u16(part + 0x34) == 501, 3.0)
+    finally:
+        box.m.uc.hook_del(hook)
+    osc_pcm = chosen and box.dsp_bytes(*box.extent(501)) == wav_pcm(501, FRAMES)
+    after_osc = box.residents()
+    box.key("play", 0.2)
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 12.0)
+    pcm = switched and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (503, 504))
+    after = box.residents()
+    return [entry("a_small_library_starts_with_the_pattern_only",
+                  started and not box.m.asserts, f"Modus {box.state('MODE')}, im DSP nach dem Start {[500] if started else 'falsch'}"),
+            entry("a_small_library_loads_the_osc_choice",
+                  chosen and osc_pcm and not premature and after_osc == [500, 501] and not box.m.asserts,
+                  dict(chosen=chosen, pcm_equal=osc_pcm, premature=premature, resident=after_osc)),
+            entry("a_small_library_loads_on_a_pattern_switch",
+                  switched and pcm and after == [500, 501, 503, 504] and not box.m.asserts,
+                  dict(switched=switched, pcm_equal=pcm, resident=after))]
 
 
 def case_long_set(payload, flash):
@@ -363,6 +418,8 @@ def case_eviction(payload, flash):
     cap = 0x80000
     bank = {0: [500, 501], 1: [502, 503], 2: [504, 505], 3: [506, 507]}
     box = Box(payload, flash, small(range(500, 510)), [500, 501], bank=bank, cap=cap, record_dsp=True)
+    mark_at = spec.NO_SAVE + 4 * (500 >> 5)
+    box.m.uc.mem_write(mark_at, struct.pack("<I", 1 << (500 & 31)))
     box.key("play", 0.2)
     rows = []
     ok = True
@@ -383,7 +440,10 @@ def case_eviction(payload, flash):
         top = max((e for _, e in extents), default=DSP_MIN)
         rows.append(dict(pattern=n, switched=hit, live=live, pcm_equal=pcm, resident=box.residents(), top=hex(top)))
         ok = ok and hit and live and pcm and clean and top <= DSP_MIN + spec.DSP_GUARD + cap
+    mark_cleared = box.u32(mark_at) == 0
     return [entry("the_dsp_holds_only_the_active_set", ok and evicted and not box.m.asserts, rows),
+            entry("eviction_clears_the_no_save_mark", evicted and mark_cleared and not box.m.asserts,
+                  dict(evicted=evicted, mark_cleared=mark_cleared)),
             entry('an_evicted_sample_keeps_its_displayed_name', evicted_name and not box.m.asserts, rows)]
 
 
@@ -473,6 +533,38 @@ def case_osc_choice(payload, flash):
                   dict(premature=premature, selections=selections))]
 
 
+def case_osc_after_card_error(payload, flash):
+    """One disk error on the swap's file handle. FatFs keeps it in the handle (FIL + 7), so every later seek on it fails;
+    measured so on the red: MODE 2, then the OSC knob skipped every sample not loaded yet. The swap opens the file again."""
+    samples = small([500, 501, 503, 504, 505])
+    box = Box(payload, flash, samples, [500], cap=0x40000, record_dsp=True)
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    record = box.u32(part + 8)
+    armed = [1]
+
+    def seek(uc, *_):
+        if armed[0] and uc.reg_read(unicorn.arm_const.UC_ARM_REG_R0) == spec.FIL:
+            armed[0] = 0
+            uc.mem_write(spec.FIL + 7, bytes([1]))         # FR_DISK_ERR, as FatFs latches it after a failed sector read
+    hook = box.m.uc.hook_add(unicorn.UC_HOOK_CODE, seek, begin=spec.FIRMWARE['F_LSEEK'], end=spec.FIRMWARE['F_LSEEK'])
+    box.m.uc.ctl_flush_tb()
+    rows = []
+    try:
+        for target, delta in ((501, 1), (503, 1), (501, -1)):
+            box.m.send([1, 1, 0, delta & 255, 0])
+            settled = box.until(lambda: box.u16(record + 8) == target and box.u16(part + 0x34) == target, 5.0)
+            pcm = settled and box.dsp_bytes(*box.extent(target)) == wav_pcm(target, FRAMES)
+            rows.append(dict(target=target, delta=delta, desired=box.u16(record + 8), actual=box.u16(part + 0x34),
+                             settled=settled, pcm_equal=pcm, mode=box.state('MODE')))
+    finally:
+        box.m.uc.hook_del(hook)
+    failed = [s for s in samples if box.u32(spec.STATE + spec.FAILED + 4 * (s >> 5)) >> (s & 31) & 1]
+    return [entry('osc_reaches_unloaded_samples_after_a_disk_error_on_the_swap_file',
+                  not armed[0] and all(row['settled'] and row['pcm_equal'] for row in rows) and box.state('MODE') == 1
+                  and not failed and not box.m.asserts,
+                  dict(steps=rows, injected=not armed[0], mode=box.state('MODE'), failed=failed))]
+
+
 def case_voice_residency(payload, flash):
     from sample_residency_probe import probe
     result = probe(payload, check_eviction=True)
@@ -505,12 +597,20 @@ def case_alias_eviction(payload, flash):
     other_removed = not box.resident(501)
     refused = box.dev.call(wrapper, 3000)
     protected = box.resident(500) and box.resident(602) and box.dsp_bytes(*box.extent(500)) == before
+    for slot in (500, 602):
+        box.m.uc.mem_write(spec.NO_SAVE + 4 * (slot >> 5), struct.pack("<I", 1 << (slot & 31)))
+    removed = box.dev.call(spec.FIRMWARE["DELETE"], box.meta_index(500))
+    aliases_empty = not box.resident(500) and not box.resident(602)
+    marks_clear = all(box.u32(spec.NO_SAVE + 4 * (slot >> 5)) == 0 for slot in (500, 602))
     return [entry("a_live_alias_protects_its_physical_dsp_sample",
                   chosen != 0 and kept and other_removed and not box.m.asserts,
                   dict(address=hex(chosen), alias_kept=kept, unused_slot_removed=other_removed)),
             entry("a_protected_physical_sample_is_not_evicted_to_make_room",
                   refused == 0 and protected and not box.m.asserts,
-                  dict(address=hex(refused), alias_kept=protected))]
+                  dict(address=hex(refused), alias_kept=protected)),
+            entry("native_unload_clears_all_alias_no_save_marks",
+                  removed == 1 and aliases_empty and marks_clear and not box.m.asserts,
+                  dict(removed=removed, aliases_empty=aliases_empty, marks_clear=marks_clear))]
 
 
 def memory_line(box):
@@ -546,11 +646,11 @@ def mb_text(free):
 def case_memory_line(payload, flash):
     """The Memory line shows free sample memory in MB; with the swap on the gaps its evictions leave count too."""
     out = []
-    box = Box(payload, flash, small(range(500, 504)), [500, 501])
+    box = Box(payload, flash, small(range(500, 504)), [500, 501], held=spec.KILL)
     native = box.dev.call(0xC004E218)
     got, text = memory_line(box)
     out.append(entry('the_memory_line_shows_korgs_free_memory_in_mb_while_the_swap_is_off',
-                     box.state('MODE') != 1 and got == native and text == mb_text(native) and not box.m.asserts,
+                     box.state('MODE') == 0 and got == native and text == mb_text(native) and not box.m.asserts,
                      dict(mode=box.state('MODE'), native=native, got=got, text=text)))
     cap = 0x80000
     bank = {0: [500, 501], 1: [502, 503], 2: [504, 505], 3: [506, 507]}
@@ -671,7 +771,8 @@ def case_checksum(payload, flash):
 def case_equal(payload, flash):
     """A sample the swap loads gets the same tables and the same PCM as the firmware's own loader gives it."""
     samples = {500: ("e500", 9000), 501: ("e501", 7001, 48000, "pcm24"), 502: ("e502", 5000, 44100, "stereo16"), 503: ("e503", 3333)}
-    plain = Box(payload, flash, samples, [500], record_dsp=True)
+    plain = Box(payload, flash, samples, [500], record_dsp=True, held=0x2000)
+    plain.until(lambda: len(plain.residents()) == 4, 15.0, 0.5)
     box = Box(payload, flash, samples, [500], cap=0x10000, record_dsp=True)
     box.set_parts(box.u32(PATPTR) + 4, [500, 501, 502, 503])
     loaded = box.until(lambda: all(box.resident(s) for s in (501, 502, 503)), 8.0)
@@ -920,8 +1021,10 @@ def case_store(payload, flash):
     if payload[at:at + 4] == b"\xff" * 4:
         return []
     import sample_persistence_cases
+    import sample_snapshot_cases
     import sample_store_cases
-    checks = sample_persistence_cases.cases(payload) + sample_store_cases.cases(payload)
+    checks = (sample_persistence_cases.cases(payload) + sample_store_cases.cases(payload)
+              + sample_snapshot_cases.cases(payload))
     return [entry("store:" + c["id"], c["ok"], {k: v for k, v in c.items() if k not in ("id", "ok")})
             for c in checks]
 
@@ -966,9 +1069,9 @@ def case_bad_journal(payload, flash):
         box = Box(payload, flash, small(range(500, 504)), [500, 501], cap=cap,
                   extra={f"KORG/{folder}/Sample/e2sSample.txn": garbage.hex()})
         mode, residents = box.state("MODE"), box.residents()
-        expected = [500, 501] if cap else [500, 501, 502, 503]
+        expected = [500, 501]
         out.append(entry(f"a_broken_journal_does_not_block_the_{name}_load",
-                         mode == (1 if cap else 0) and residents == expected and not box.m.asserts,
+                         mode == 1 and residents == expected and not box.m.asserts,
                          f"Modus {mode}, im DSP {residents}"))
     return out
 
@@ -1157,7 +1260,7 @@ def case_card_error_keeps_switching(payload, flash):
     box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [], 2: [502], 3: [500]}, cap=0x40000)
     left = fail_reads(box)
     box.key("play", 0.2)
-    left[0] = 1
+    left[0] = 1000                     # a card that keeps failing: the swap's retries on a reopened file run out
     box.choose(2)
     faulted = box.until(lambda: box.state("MODE") == 2, 8.0)
     box.choose(1)
@@ -1247,10 +1350,10 @@ def case_header_points_at_another_slot(payload, flash):
                   dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
 
 
-GROUPS = (case_start, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
+GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
-          case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice,
+          case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice, case_osc_after_card_error,
           case_import_menu, case_factory_after_fault, case_bad_journal, case_protection, case_unloaded_names,
           case_name_read_failures, case_import_card_restart, case_import_card_io,
           case_import_header_publication, case_import_journal_publication, case_import_mode,

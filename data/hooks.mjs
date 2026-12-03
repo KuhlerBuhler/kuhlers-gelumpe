@@ -57,6 +57,7 @@ export const CHAINS = {
     { id: "sample-name", sites: [0xC00997CC] },
     { id: "next-line", sites: [0xC0086DB4] },
     { id: "export-all-open", sites: [0xC0039FB0] },
+    { id: "export-all-code", sites: [0xC0039FBC] },
     { id: "metadata-read", sites: [0xC0035B3C, 0xC0035BA4, 0xC0035C08, 0xC0035CF8, 0xC0035DA8,
       0xC0035DE8, 0xC0035E18] },
     { id: "memory-line", sites: [0xC008C698, 0xC008C6AC, 0xC008C6C4] },
