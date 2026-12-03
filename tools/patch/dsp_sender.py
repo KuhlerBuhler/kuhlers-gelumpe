@@ -88,6 +88,7 @@ SAMPLE_SWAP = ROOT / "data" / "patches" / "sample-swap.json"
 PUSH_SCRATCH = 0xE92D500F       # push {r0-r3, r12, lr}
 POP_SCRATCH = 0xE8BD500F        # pop {r0-r3, r12, lr}
 BX_LR = 0xE12FFF1E
+DRAIN_WRITE_BUFFER = 0xEE070F9A  # mcr p15, 0, r0, c7, c10, 4
 
 
 def use_build(build):
@@ -327,6 +328,9 @@ ds_tail:
     subs r3, r3, #1
     bne ds_tail
 ds_next:
+; the block's writes are posted; the next W4 poll must see the line as they leave it, not as they found it
+    mov r0, #0
+    .word {DRAIN_WRITE_BUFFER:#010x}
     mov r8, r6
     subs r6, r6, r2
     bne ds_block
