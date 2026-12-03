@@ -36,6 +36,7 @@ import unicorn  # noqa: E402
 STATE_ARMED, STATE_DISABLED = 2, 3       # data/script/contract.mjs SCRIPT_STATE
 ERR_TIME = 7                             # data/script/contract.mjs ERRORS
 WARN_TICKS = 75000                       # BUDGET.handlerWarnMs, 0.5 ms of Timer3 (150 MHz)
+FRAME_TICKS = 750000                     # BUDGET.frameMs, 5 ms of Timer3: a handler over it stops the plugin
 MEDIA = "/KORG/blechtribe/Media/"
 GIF = "/KORG/blechtribe/Gif/GIF00.E2G"
 
@@ -403,6 +404,8 @@ def viewer_cases(vsb, flash):
 
     # loading.blla (Blechy, the largest) at 48 ms: a picture nearly every frame, the app stays on. The speed stays 384 ms
     # from above, three times Part right is 48 ms.
+    # With the device's caches charged (docs/emulator.md, Gerätetakt) its slowest handler is about 0.85 ms: over the 0.5 ms that is
+    # only counted (handlerWarnMs), well under the frame budget that would stop it.
     probe.mark = "loading_blla_opened"
     viewer_step(dev, "turn", -1, 0.3)
     probe.mark = "loading_blla_start"
@@ -430,7 +433,7 @@ def viewer_cases(vsb, flash):
         "frame_list": probe.frame_ms("list_images"),
     }
     check("plays_loading_blla_at_48_ms_and_stays_on", state == STATE_ARMED and fault == 0 and v()["playing"] == 1
-          and v()["ms"] == 48 and reads >= 80 and ticks < WARN_TICKS and not dev.m.asserts,
+          and v()["ms"] == 48 and reads >= 80 and ticks < FRAME_TICKS and not dev.m.asserts,
           f"{reads} pictures read in 5 s, state {state}, fault {fault}, slowest handler {ticks} ticks; timing {timing}")
     dev.press("exit", 0.5)
     check("exit_gives_the_main_screen_back", dev.screen()["number"] == 1 and not dev.m.asserts, dev.screen())
