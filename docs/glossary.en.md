@@ -224,9 +224,9 @@ See: [esx-emulator.md](esx-emulator.md)
 
 ## Host-Port
 
-The memory port through which the ARM processor reads and writes the DSP's memory, for example to load sample audio into the DSP or to read it back. In the emulator it is modelled as a mailbox with control words such as 0xA9 and 0xAB.
+The memory port through which the ARM processor reads and writes the DSP's memory, for example to load sample audio into the DSP or to read it back. In the emulator it is modelled as a mailbox with control words such as 0xA9 and 0xAB. On the [ESX-1](#esx-1) it is the host interface of its DSP, data at `0xA8000000` and status at `0xA8000002`: through it the OS starts the DSP with its program, and in every frame, words go back and forth by DMA.
 
-See: [ideen/52-ton-im-emulator.md](ideen/52-ton-im-emulator.md), [ideen/59-sample-editor.md](ideen/59-sample-editor.md), [hintergrund/dsp-erster-blick.md](hintergrund/dsp-erster-blick.md)
+See: [ideen/52-ton-im-emulator.md](ideen/52-ton-im-emulator.md), [ideen/59-sample-editor.md](ideen/59-sample-editor.md), [hintergrund/dsp-erster-blick.md](hintergrund/dsp-erster-blick.md), [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export)
 
 ## JTAG
 
@@ -380,9 +380,9 @@ See: [firmware-sprache.md](firmware-sprache.md), `tools/patch/script_hooks.py` (
 
 ## Startphase
 
-The firmware's start sequence before the main screen: boot program, panel exchange, key query at start, update prompt. Patches may not change code that runs there, because the rescue paths live there; listed exceptions are declared in a patch's `startPhase`.
+The firmware's start sequence before the main screen: boot program, panel exchange, key query at start, update prompt. Patches may not change code that runs there, because the rescue paths live there; listed exceptions are declared in a patch's `startPhase`. On the [ESX-1](#esx-1) it is everything of the OS that runs or is read before its main loop begins, on every start way of the bootloader.
 
-See: [patcher.md](patcher.md) ("Regeln", "Prüfungen vor dem Export")
+See: [patcher.md](patcher.md) ("Regeln", "Prüfungen vor dem Export"), [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export)
 
 ## Swap file
 

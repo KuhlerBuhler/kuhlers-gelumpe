@@ -14,6 +14,7 @@ const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIR
 const folder = process.env.ESX_FW_DIR;
 const runner = fileURLToPath(new URL("../tools/esx/emu/runner.py", import.meta.url));
 const machine = fileURLToPath(new URL("../tools/esx/emu/machine.py", import.meta.url));
+const checker = fileURLToPath(new URL("../tools/esx/emu/check.py", import.meta.url));
 const core = fileURLToPath(new URL("../tools/esx/emu/sh3.c", import.meta.url));
 const skip = !local ? "emulation only runs in test:local or test:emu" : !folder ? "ESX_FW_DIR not set" : false;
 
@@ -128,6 +129,34 @@ describe("the ESX-1 firmware in the emulator", { concurrency: slots }, () => {
     const report = await boot(["--seconds", "3", "--midi", "C005@1.0", "--midi", "C005@2.6"]);
     assert.equal(report.midi_dropped, 1);
     assert.deepEqual(report.lines, ["--------", "A.06  "]);
+  });
+
+  test("emulate:2026-12-02/esx-startphase, the OS as its own patched copy passes every check, with the progress and metrics lines of the Electribe 2", { skip }, async () => {
+    // The task results go to a temporary folder, never the user's cache; the copy is the user's own .BSS, read where it is.
+    const dir = mkdtempSync(join(tmpdir(), "gelumpe-esx-check-"));
+    try {
+      const bss = file(".BSS");
+      const result = await exec(python, [checker, "--base", bss, "--patched", bss, "--fw-dir", folder],
+        { timeout: 1_800_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GELUMPE_CACHE_DIR: dir, GELUMPE_CACHE: "" } });
+      assert.ifError(result.error);
+      assert.equal(result.status, 0, result.stderr.slice(-3000));
+      const report = JSON.parse(result.stdout);
+      assert.deepEqual(report.checks.filter(c => !c.ok), []);
+      assert.equal(report.ok, true);
+      assert.deepEqual(report.changed, []);
+      const ids = report.checks.map(c => c.id);
+      for (const id of ["header", "boot:normal", "dsp_boot_once", "start_phase", "dsp:start_reaches_the_dsp", "dsp:transfers_are_well_formed"]) {
+        assert.ok(ids.includes(id), id);
+      }
+      assert.equal(ids.filter(id => id.startsWith("start_mode:")).length, 22, "every way of startmodes.py");
+      const lines = result.stderr.split("\n").map(line => line.trim()).filter(line => line.startsWith("{")).map(line => JSON.parse(line));
+      const last = lines.filter(line => line.progress).at(-1).progress;
+      assert.equal(last.done, last.total);
+      assert.deepEqual(last.groups.map(g => [g.id, g.name, g.state]), [["dsp_cases", "DSP-Schnittstelle", "done"], ["bootmap", "Start", "done"]]);
+      assert.ok(lines.some(line => line.metrics?.kind === "pool"), "the metrics lines of check.py");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("emulate:2026-11-29/esx-start, the NAND folder keeps All Init, and the next start runs from it without the Recovery", { skip }, async () => {

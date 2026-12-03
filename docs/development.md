@@ -255,6 +255,8 @@ Ein kompletter Lauf mit eigener Firmware (`test:local`) dauert kalt einige Minut
   unveränderte Eingaben und Dateien wird die Antwort des letzten echten Laufs wiederverwendet. `mfx_cases.py` und
   `splash_cases.py` merken sich ihr Ergebnis je Eingabedateien und Quelltext aller `.py`-Dateien in `tools/emu` und
   `tools/patch`. Die Dateien liegen in `~/.cache/gelumpe` (`GELUMPE_CACHE_DIR`), enthalten Firmware-RAM und nie im Repo.
+  Die Prüfung der ESX-1 (`tools/esx/emu/check.py`, [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export))
+  merkt sich ihre Tasks mit demselben `taskcache.py`; die Variablen `ESX_*` gehen wie `E2_*` in den Schlüssel.
   **Alles frisch:** `GELUMPE_CACHE=off` schaltet Snapshots und gemerkte Ergebnisse ab. `check.py` löscht höchstens einmal am Tag
   Dateien, die 7 Tage weder geschrieben noch gelesen wurden (`GELUMPE_CACHE_DAYS`, 0 behält alles).
 - **Dienst ohne Echtzeit-Bremse** nur für Tests (`server.py --unthrottled`). Die Tests warten in Gerätezeit statt in
@@ -310,7 +312,7 @@ oder `.byte`.
 | `site/` | die Seite (`app/`), das Design (`design/`), der gebaute Editor CodeMirror (`vendor/`, [NOTICE](../NOTICE)) |
 | `tools/emu/` | Emulator: Maschine, Dienst, virtuelle SD, Prüfläufe |
 | `tools/patch/` | Patches (ARM-Code, Haken, Plugin-VM) und ihre Python-Tests |
-| `tools/esx/` | ESX-1: Emulator mit SH-3-Kern und Dienst (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
+| `tools/esx/` | ESX-1: Emulator mit SH-3-Kern, Dienst, Startphase und Prüfung vor dem Export (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
 | `tools/device/` | Werkzeuge am echten Gerät: Flash lesen, LEDs, Bildschirm, FatFs-Sonde |
 | `tools/release*.mjs`, `tools/set-version.mjs` | Release |
 | `tools/alsa-sysex.*` | Linux-Sender für große SysEx-Nachrichten ([alsa-sysex.md](../tools/alsa-sysex.md)) |
@@ -804,6 +806,15 @@ tools/emu/.venv/bin/python tools/emu/shard_weights.py --source "$QUELLSTAND" \
 Das Werkzeug ignoriert Cachetreffer, verwendet den Median je Modul, Funktion und Argumenten
 und schreibt die Einträge in fester Reihenfolge. Eine Profiländerung gehört wie eine Änderung
 der Verteilung in die Prüfung. Sie ändert keine Testauswahl und keine bestehenden Task-Ergebnisse.
+
+Die Prüfung der ESX-1 (`tools/esx/emu/check.py --shard`, `--join`) teilt ihre Tasks ebenso, nach ihrem eigenen Profil
+`tools/esx/emu/shard-weights.json`. Es entsteht mit demselben Werkzeug aus den `metrics`-Zeilen ihrer kalten Läufe, mit
+neuem NAND und mit einem eigenen (`--nand`), damit auch der Start von einem neuen NAND gemessen ist:
+
+```bash
+tools/emu/.venv/bin/python tools/emu/shard_weights.py --source "$QUELLSTAND" \
+  --output tools/esx/emu/shard-weights.json messung/esx-neu.stderr.log messung/esx-eigen.stderr.log
+```
 
 ## Keine öffentliche Seite
 

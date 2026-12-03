@@ -1128,7 +1128,6 @@ def main(argv=None):
         start = max([t for t in BOOT_STEPS if t <= first] or [0])
         if start:
             import bootcache
-            bootcache.prune()                         # at most once a day, as check.py does for the Electribe 2
             m, _ = bootcache.booted(fw, internal, (), start, card=card, global_defaults=not args.blank_globals)
         else:
             m = Machine(fw, internal=internal, card=card, global_defaults=not args.blank_globals)

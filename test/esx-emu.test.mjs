@@ -23,7 +23,7 @@ const compiler = noPython ? "" : spawnSync(python, ["-c", "import native; print(
   { cwd: emu, encoding: "utf8" }).stdout?.trim();
 const noCompiler = !compiler && process.env.CI !== "true" && !required ? "no C compiler for the SH-3 core (tools/esx/emu/native.py)" : false;
 const modules = dir => readdirSync(dir).filter(f => /^test_\w+\.py$/.test(f)).map(f => f.slice(0, -3)).sort();
-const FIRMWARE = ["test_esx_firmware", "test_snapshot"];
+const FIRMWARE = ["test_esx_firmware", "test_snapshot", "test_check", "test_start_phase_end"];
 const NO_CORE = ["test_server"];
 // Their firmware cases need the user's own firmware (ESX_FW_DIR), and only the emulation runs ask for that.
 const env = !local ? { ...process.env, ESX_FW_DIR: "" } : process.env;

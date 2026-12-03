@@ -64,6 +64,24 @@ class Part:
         return hashlib.sha256(self.header + self.payload).hexdigest()
 
 
+def find_files(folder, kinds=("BFS", "BSS", "BDS")):
+    """{kind: path or None}: the file of each kind in `folder`, found by its extension, at most one of each; files of
+    other kinds are not looked at. An empty name is refused, not taken as the current folder (an unset variable in
+    `--fw-dir "$ESX_FW_DIR"`)."""
+    if not folder or not str(folder).strip():
+        raise FirmwareError("Kein Ordner mit der Firmware angegeben.")
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise FirmwareError(f"Kein Ordner mit der Firmware: {folder}")
+    found = {}
+    for kind in kinds:
+        hits = sorted(p for p in folder.iterdir() if p.suffix.upper() == f".{kind}")
+        if len(hits) > 1:
+            raise FirmwareError(f"{folder} enthält mehr als eine .{kind}-Datei.")
+        found[kind] = hits[0] if hits else None
+    return found
+
+
 def read_part(data, kind, name=None, path=None):
     """The part in the bytes of one file, or FirmwareError. `name` is what the messages call the file."""
     name = name or f"Die .{kind}-Datei"
@@ -96,21 +114,10 @@ class Firmware:
 
     @classmethod
     def find(cls, folder):
-        """The files in `folder`, found by their extension. An empty name is refused, not taken as the current
-        folder (an unset variable in `--fw-dir "$ESX_FW_DIR"`)."""
-        if not folder or not str(folder).strip():
-            raise FirmwareError("Kein Ordner mit der Firmware angegeben.")
-        folder = Path(folder)
-        if not folder.is_dir():
-            raise FirmwareError(f"Kein Ordner mit der Firmware: {folder}")
-        found = {}
-        for kind in ("BFS", "BSS", "BDS"):
-            hits = sorted(p for p in folder.iterdir() if p.suffix.upper() == f".{kind}")
-            if len(hits) > 1:
-                raise FirmwareError(f"{folder} enthält mehr als eine .{kind}-Datei.")
-            found[kind] = hits[0] if hits else None
+        """The files in `folder`, found by their extension (find_files)."""
+        found = find_files(folder)
         if not found["BFS"] or not found["BSS"]:
-            raise FirmwareError(f"{folder} braucht eine .BFS- und eine .BSS-Datei.")
+            raise FirmwareError(f"{Path(folder)} braucht eine .BFS- und eine .BSS-Datei.")
         return cls(*(read_part(p.read_bytes(), kind, p.name, p) if p else None for kind, p in found.items()))
 
     def files(self):

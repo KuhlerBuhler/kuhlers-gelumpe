@@ -16,8 +16,8 @@ read, written and pruned by the same code (cachefiles.py). The kinds are the sam
 module, its machine.py and what they import, the SH-3 core by its source, `model_hash`), which no key of the Electribe 2
 holds, so the keys of the two never meet, and `prune` goes by age alone, whatever the kind. The files hold
 the firmware's RAM and pages of the NAND with the OS on it, so they belong to the user's machine like the firmware
-itself: never in the repository, never shared. GELUMPE_CACHE=off turns the files and the memory off. machine.py prunes
-the folder as check.py does, at most once a day (GELUMPE_CACHE_DAYS).
+itself: never in the repository, never shared. GELUMPE_CACHE=off turns the files and the memory off. check.py prunes
+the folder at most once a day (GELUMPE_CACHE_DAYS), as the Electribe 2's does.
 """
 
 import hashlib

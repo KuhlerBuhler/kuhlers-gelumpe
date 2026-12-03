@@ -1,0 +1,282 @@
+{
+  "format": "gelumpe-shard-weights",
+  "version": 1,
+  "source": "922c7a11af18f2de94026aab036413487b4e9c9b",
+  "tasks": [
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "normal"
+        ]
+      ],
+      "milliseconds": 3970,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "normal_blank"
+        ]
+      ],
+      "milliseconds": 4154,
+      "samples": 1
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:All Init"
+        ]
+      ],
+      "milliseconds": 2309,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:DSP Ver."
+        ]
+      ],
+      "milliseconds": 1855,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:DSPVerUp"
+        ]
+      ],
+      "milliseconds": 1884,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:ESX->EMX"
+        ]
+      ],
+      "milliseconds": 1858,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:Fls Ver."
+        ]
+      ],
+      "milliseconds": 1905,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:FlsVerUp"
+        ]
+      ],
+      "milliseconds": 1882,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:NAND Fmt"
+        ]
+      ],
+      "milliseconds": 1893,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:NANDVer."
+        ]
+      ],
+      "milliseconds": 1887,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:ND VerUp"
+        ]
+      ],
+      "milliseconds": 1908,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:PATTERN+SAMPLE"
+        ]
+      ],
+      "milliseconds": 4007,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:PCM Ver."
+        ]
+      ],
+      "milliseconds": 1829,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:Pannel"
+        ]
+      ],
+      "milliseconds": 2313,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:REC+PartEdit"
+        ]
+      ],
+      "milliseconds": 4031,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:SHIFT"
+        ]
+      ],
+      "milliseconds": 3824,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:SysVerUp"
+        ]
+      ],
+      "milliseconds": 3944,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:TubeGain"
+        ]
+      ],
+      "milliseconds": 1856,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:USERVer."
+        ]
+      ],
+      "milliseconds": 1833,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:USRVerUp"
+        ]
+      ],
+      "milliseconds": 1909,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:factory 18"
+        ]
+      ],
+      "milliseconds": 2624,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:factory 19"
+        ]
+      ],
+      "milliseconds": 1847,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:mode 7"
+        ]
+      ],
+      "milliseconds": 2394,
+      "samples": 2
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:normal"
+        ]
+      ],
+      "milliseconds": 4049,
+      "samples": 2
+    },
+    {
+      "task": [
+        "dsp_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 4470,
+      "samples": 2
+    }
+  ]
+}

@@ -901,6 +901,76 @@ class Host(unittest.TestCase):
         self.assertEqual((m.regs.pc, m.regs.vbr, m.regs.sr), (0xA0000000, 0, SR_MD | SR_RB | SR_BL | SR_IMASK))
 
 
+class Watch(unittest.TestCase):
+    """Core.watch: which bytes of a window the CPU ran and read (the start phase of tools/esx/emu/bootmap.py)."""
+    PROGRAM = """
+        mova only_mova,r0       ! takes an address, reads nothing
+        mov.l lit,r1            ! a PC-relative literal is a read
+        mov.l data,r3
+        mov.w @r3,r4            ! two bytes at DATA
+        bra over
+        add #1,r4               ! the delay slot runs
+    skipped:
+        mov #9,r5
+    over:
+        mov.l io,r6
+        mov.l @r6,r7            ! goes to the callback
+    done:
+        nop
+        .align 4
+    lit: .long 0x12345678
+    data: .long 0x0C008000
+    io: .long 0xA4000100
+    only_mova: .long 0
+    """
+
+    @staticmethod
+    def marked(mask):
+        """The marked bytes as RAM offsets."""
+        return {i for i, b in enumerate(mask) if b}
+
+    def test_it_marks_the_instructions_run_and_the_bytes_read(self):
+        m = Machine()
+        ran, read = m.core.watch(RAM, 0x20000)
+        code = m.load(self.PROGRAM)
+        self.assertEqual(m.core.run(100), sh3.STOP_EXIT)
+        s = {k: v & 0x1FFFFFFF for k, v in code.symbols.items()}
+        start = CODE & 0x1FFFFFFF
+        run = set(range(start, s['skipped'])) | set(range(s['over'], s['done']))
+        self.assertEqual(self.marked(ran), {a - RAM for a in run}, 'both bytes of each instruction and of the slot, '
+                                                                    'not the one skipped nor the one at the exit')
+        reads = {s['lit'] + i for i in range(4)} | {s['data'] + i for i in range(4)} | {s['io'] + i for i in range(4)}
+        reads |= {DATA, DATA + 1}
+        self.assertEqual(self.marked(read), {a - RAM for a in reads}, 'literals and data; not MOVA, a fetch or the callback')
+        self.assertEqual([e for e in m.log if not e[3]], [(0xA4000100, 0, 4, 0)])
+
+    def test_a_window_marks_only_its_own_bytes_by_physical_address(self):
+        m = Machine()
+        ran, read = m.core.watch(0xAC008000, 2, ran=False)     # P2: the same physical bytes as DATA
+        self.assertIsNone(ran)
+        m.run(self.PROGRAM)
+        self.assertEqual(bytes(read), b'\x01\x01')
+
+    def test_switched_off_it_marks_nothing_and_the_run_is_the_same(self):
+        watched, plain = Machine(), Machine()
+        ran, read = watched.core.watch(RAM, 0x20000)
+        watched.core.watch()
+        self.assertEqual(watched.core.watched, (None, None))
+        for m in (watched, plain):
+            self.assertEqual(m.run(self.PROGRAM), sh3.STOP_EXIT)
+        self.assertEqual((self.marked(ran), self.marked(read)), (set(), set()))
+        self.assertEqual((watched.regs.icount, list(watched.r), watched.log), (plain.regs.icount, list(plain.r), plain.log))
+
+    def test_marking_does_not_change_the_run(self):
+        watched, plain = Machine(), Machine()
+        ran, read = watched.core.watch(RAM, 0x20000)
+        for m in (watched, plain):
+            self.assertEqual(m.run(self.PROGRAM), sh3.STOP_EXIT)
+        self.assertTrue(self.marked(ran) and self.marked(read))
+        self.assertEqual((watched.regs.icount, watched.regs.pc, list(watched.r), watched.log),
+                         (plain.regs.icount, plain.regs.pc, list(plain.r), plain.log))
+
+
 class InstructionSet(unittest.TestCase):
     def test_the_core_runs_exactly_the_opcodes_the_assembler_can_encode(self):
         """Two decoders written apart, the C switch and the form table of tools/esx/patch/sh.py, agree."""

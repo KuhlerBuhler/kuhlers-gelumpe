@@ -90,6 +90,8 @@ typedef struct {
     uint32_t cur;              /* address of the instruction being executed (the slot in a slot) */
     int in_slot;
     int hit[3];                /* the region of the last hit of a fetch, a read and a write (find) */
+    uint32_t watch_base, watch_size;   /* the window of physical memory sh3_watch marks */
+    uint8_t *watch_exec, *watch_read;  /* one byte per byte of it, set to 1; NULL: not marked */
 } sh3;
 
 #define S (&c->s)
@@ -124,6 +126,15 @@ static uint8_t *find(sh3 *c, uint32_t phys, uint32_t n, int kind) {
     return kind == WRITE && !(g->flags & REGION_WRITE) ? NULL : g->mem + off;
 }
 
+/* Sets the bytes of a mask of the watched window (sh3_watch) for n bytes from the physical address phys; bytes
+   outside the window are left alone. */
+static void mark(sh3 *c, uint8_t *mask, uint32_t phys, uint32_t n) {
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t off = phys + i - c->watch_base;
+        if (off < c->watch_size) mask[off] = 1;
+    }
+}
+
 static void check(sh3 *c, uint32_t a, uint32_t n, int write) {
     if ((a & (n - 1)) || (!(c->s.sr & SR_MD) && (a & 0x80000000u))) raise_exc(c, write ? EXC_ADDR_WRITE : EXC_ADDR_READ, a);
 }
@@ -132,6 +143,7 @@ static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) {
     check(c, a, n, 0);
     if (a < 0xE0000000u) {                        /* P0 to P3: the MMU is off, so 29-bit physical */
         uint8_t *m = find(c, a & 0x1FFFFFFFu, n, READ);
+        if (m && c->watch_read) mark(c, c->watch_read, a & 0x1FFFFFFFu, n);
         if (m) return n == 1 ? m[0] : n == 2 ? (uint32_t)(m[0] << 8 | m[1])
                                              : (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3];
     } else if (n == 4 && (a == 0xFFFFFFD0u || a == 0xFFFFFFD4u || a == 0xFFFFFFD8u)) {
@@ -233,6 +245,7 @@ static int is_branch(uint32_t op) {
 /* The delay slot of a branch at `at`, then the jump. The target is taken before the slot runs. */
 static void delayed(sh3 *c, uint32_t at, uint32_t target) {
     uint32_t slot = fetch(c, at + 2);
+    if (c->watch_exec) mark(c, c->watch_exec, (at + 2) & 0x1FFFFFFFu, 2);
     c->s.trace[c->s.trace_pos++ & (TRACE - 1)] = at + 2;
     c->cur = at + 2;
     c->in_slot = 1;
@@ -640,6 +653,7 @@ API uint32_t sh3_run(sh3 *c, uint64_t count) {
         }
         if (s->sleeping) { s->stop = STOP_SLEEP; break; }
         uint32_t pc = s->pc, op = fetch(c, pc);
+        if (c->watch_exec) mark(c, c->watch_exec, pc & 0x1FFFFFFFu, 2);
         s->trace[s->trace_pos++ & (TRACE - 1)] = pc;
         c->cur = pc;
         s->pc = pc + 2;
@@ -701,6 +715,18 @@ API int sh3_add_exit(sh3 *c, uint32_t pc) {
 }
 
 API void sh3_clear_exits(sh3 *c) { c->nexit = 0; memset(c->exitmap, 0, sizeof c->exitmap); }
+
+/* Marks from now on which bytes of the physical window [base, base + size) the CPU runs and reads, one byte per byte
+   of it set to 1: in `exec` both bytes of every instruction it fetches, a delay slot's too, in `read` every byte a data
+   read of mapped memory takes (a PC-relative literal is one; a fetch and MOVA are not). Accesses through the callback
+   are not marked. A mask that is NULL is not kept; both NULL switch the watch off, then it is one test per instruction
+   and per read. */
+API void sh3_watch(sh3 *c, uint32_t base, uint32_t size, uint8_t *exec, uint8_t *read) {
+    c->watch_base = base;
+    c->watch_size = size;
+    c->watch_exec = exec;
+    c->watch_read = read;
+}
 
 /* Writes SR as LDC does, swapping the banks when the selection changes. */
 API void sh3_set_sr(sh3 *c, uint32_t v) { set_sr(c, v); }

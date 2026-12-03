@@ -70,7 +70,8 @@ def load():
                                 ('sh3_state_size', u32, []), ('sh3_reset', None, [vp]),
                                 ('sh3_map', ctypes.c_int, [vp, u32, u32, vp, u32]), ('sh3_set_mmio', None, [vp, MMIO, vp]),
                                 ('sh3_run', u32, [vp, ctypes.c_uint64]), ('sh3_add_exit', ctypes.c_int, [vp, u32]),
-                                ('sh3_clear_exits', None, [vp]), ('sh3_set_sr', None, [vp, u32])):
+                                ('sh3_clear_exits', None, [vp]), ('sh3_set_sr', None, [vp, u32]),
+                                ('sh3_watch', None, [vp, u32, u32, vp, vp])):
             fn = getattr(lib, name)
             fn.restype = res
             fn.argtypes = args
@@ -95,6 +96,7 @@ class Core:
         # The handler of each of the 64 areas of the 32-bit address space, by addr >> 26 (mmio_map).
         self.handlers = [mmio or _nothing] * 64
         self.regions = []
+        self.watched = (None, None)                # the masks of watch(), kept alive while the core marks them
         self.error = None
         self._callback = MMIO(self._dispatch())
         self.lib.sh3_set_mmio(self.c, self._callback, None)
@@ -180,6 +182,22 @@ class Core:
 
     def clear_exits(self):
         self.lib.sh3_clear_exits(self.c)
+
+    def watch(self, base=None, size=0, ran=True, read=True):
+        """Marks from now on which bytes of [base, base + size) the CPU runs and reads, by physical address (any
+        address of P0 to P3 that maps there): `ran` gets both bytes of every instruction it fetches, a delay slot's
+        too, `read` every byte a data read of mapped memory takes (a PC-relative literal is one; a fetch and MOVA
+        are not, nor is an access that goes to a handler). Returns (ran, read): ctypes buffers of `size` bytes, 0 or
+        1, that fill while the core runs, None for one not asked for. watch() without a base switches it off; a
+        new call starts new masks."""
+        if base is None or not (ran or read):
+            self.lib.sh3_watch(self.c, 0, 0, None, None)
+            self.watched = (None, None)
+            return self.watched
+        masks = tuple((ctypes.c_ubyte * size)() if want else None for want in (ran, read))
+        self.lib.sh3_watch(self.c, base & 0x1FFFFFFF, size, *masks)
+        self.watched = masks
+        return masks
 
     def run(self, count):
         """Runs up to `count` instructions; returns why it stopped (STOP_*)."""

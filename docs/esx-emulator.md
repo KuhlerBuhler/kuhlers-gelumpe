@@ -12,7 +12,9 @@ festen Ort wie der Flash der Electribe 2. Eine [SmartMedia](glossary.md#smartmed
 Ordner mit eigenen Dateien im Schacht und lässt sich auch im Betrieb einlegen und ziehen; das OS listet, schreibt und
 formatiert sie in seinem Kartenmenü, und von ihr laufen Korgs Updates für OS und DSP-Programm durch. Alle 22
 Startwege lassen sich in einem Lauf prüfen, und gleiche Starts kommen wie bei der Electribe 2 aus
-[Boot-Snapshots](#boot-snapshots). Im Hauptbild arbeitet das Bedienfeld:
+[Boot-Snapshots](#boot-snapshots). Ein geändertes OS prüft der Emulator vor dem Export wie bei der Electribe 2 auf
+allen Startwegen und gegen seine [Startphase](glossary.md#startphase) ([Check und Tests](#check-und-tests)). Im
+Hauptbild arbeitet das Bedienfeld:
 Tasten, Regler, Ribbon, Effect-Schalter und Drehgeber; die LEDs lassen sich an den Pins ablesen. MIDI geht in
 beide Richtungen: Regler senden ihre Controller, Program Change wählt das Pattern, Start und Clock von außen
 starten den Sequencer, sobald Clock im Global-Menü auf Ext oder Auto steht (die Vorgabe des OS ist Int). Die
@@ -30,24 +32,27 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
-| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), Karten-Abbilder mit FAT12 (`fat12.py`), der Kartenordner (`cardstore.py`), die Boot-Snapshots (`bootcache.py`), der Dienst (`server.py`), Tests | `tools/emu/`, dort `bootmap.py` für die Startwege, `fat32.py` und `cardstore.py` für die SD-Karte, `bootcache.py` für ihre Boot-Snapshots, `server.py` für den Dienst |
+| `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), die Startphase (`bootmap.py`), die Prüfung vor dem Export (`check.py`) mit dem Zuhörer am DSP (`dsp_model.py`, `dsp_cases.py`), Karten-Abbilder mit FAT12 (`fat12.py`), der Kartenordner (`cardstore.py`), die Boot-Snapshots (`bootcache.py`), der Dienst (`server.py`), Tests | `tools/emu/`, dort `bootmap.py` für Startwege und Startphase, `check.py`, `dsp_model.py` und `dsp_cases.py` für die Prüfung vor dem Export, `fat32.py` und `cardstore.py` für die SD-Karte, `bootcache.py` für ihre Boot-Snapshots, `server.py` für den Dienst |
 | `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
-| `test/esx-emulator.test.mjs` | Prüflauf und Start mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
+| `test/esx-emulator.test.mjs` | Prüflauf, Start und die Prüfung einer Kopie mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
 | `test/esx-emulator-service.test.mjs` | der Dienst mit der eigenen Firmware, in `npm run test:emu` | `test/emulator-session.test.mjs`, `test/emulator-flash.test.mjs` |
 | `site/app/panel-esx.mjs` | die Front der ESX-1 in der Seite, die Seite selbst in `site/app/emulator.mjs` | `site/app/panel.mjs` |
 | `site/app/esx-art.mjs` | die ESX-1 in Linien für die Karte des Emulators auf der Startseite | `site/app/e2-art.mjs` |
 | `data/panel-esx.mjs` | Tasten, LEDs, Regler und Symbole des Displays mit ihren Belegen | `data/panel.mjs` |
 | `test/panel-esx.test.mjs`, `test/e2e/emulator-esx.e2e.mjs` | die Tabelle der Front, die Seite gegen einen nachgestellten Dienst | `test/panel.test.mjs`, `test/e2e/support/emulator-suite.mjs` |
 
-Fünf Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
+Neun Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
 `lifetime.py` (ein Werkzeug endet mit dem Prozess, der es gestartet hat), `parallel.py` (Läufe nebeneinander in
 Arbeitsprozessen, `GELUMPE_JOBS`), `flashstore.py` (die [NAND-Datei](#nand-als-datei), wie der Flash der Electribe 2),
 `cachefiles.py` (Ort, Schlüssel, Lesen, Schreiben und Aufräumen der [Boot-Snapshots](#boot-snapshots), in
-denselben Ordnern wie bei der Electribe 2) und `http_service.py` (die Hälfte des [Dienstes](#der-dienst), die kein Gerät
-kennt: Schlüssel, erlaubte Seiten, Antworten, Ereignisstrom, `service.json` und der Weg hinaus). `parallel.py` lädt
-dort `fat32.py` und `taskcache.py` mit, die ungenutzt bleiben; `taskcache.py` nimmt seine Dateien aus `cachefiles.py`.
-`cardstore.py`, `bootcache.py` und `server.py` gibt es in beiden Ordnern; die Werkzeuge der ESX-1 finden ihre eigenen,
+denselben Ordnern wie bei der Electribe 2), `http_service.py` (die Hälfte des [Dienstes](#der-dienst), die kein Gerät
+kennt: Schlüssel, erlaubte Seiten, Antworten, Ereignisstrom, `service.json` und der Weg hinaus) und für die
+[Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) `taskcache.py` (das Ergebnis jedes Tasks mit den
+Dateien, die er benutzt hat), `progress.py` (der Fortschritt), `check_shards.py` (die Prüfung in Teilen) und
+`shard_weights.py` (die Gewichte der Teile). `parallel.py` lädt dort `fat32.py` mit, das ungenutzt bleibt;
+`taskcache.py` nimmt seine Dateien aus `cachefiles.py`. `cardstore.py`, `bootcache.py`, `server.py`, `bootmap.py`,
+`check.py`, `dsp_model.py` und `dsp_cases.py` gibt es in beiden Ordnern; die Werkzeuge der ESX-1 finden ihre eigenen,
 weil ihr Ordner im Suchpfad vorn steht. Alle stehen wie `tools/esx/` unter GPL-2.0-only.
 
 Die Firmware-Dateien (`*.BFS`, `*.BSS`, `*.BDS`) liegen nie im Repository: `.gitignore` hält sie heraus,
@@ -76,6 +81,11 @@ den Prozessor und nichts von der ESX-1:
   die Maschine, nicht in den Kern.
 - Die Register liegen als ctypes-Struktur über dem Speicher des Kerns, Lesen und Schreiben kostet keinen Aufruf.
   Die letzten 256 Befehlsadressen hält ein Ringpuffer (`Core.trace()`).
+- In einem Fenster des Speichers markiert der Kern auf Wunsch, welche Byte laufen und welche gelesen werden
+  (`Core.watch`, je Byte des Fensters ein Byte 0 oder 1, nach physischer Adresse): beide Byte jedes Befehls, den er
+  holt, auch im Verzögerungsslot, und jedes Byte eines Lesezugriffs auf den Speicher, ein PC-relatives Literal mit;
+  ein Befehlsabruf, `mova` und Zugriffe über den Rückruf zählen nicht. Ohne Fenster ist es ein Vergleich je Befehl und
+  je Lesezugriff, Befehle und Takte bleiben dieselben. Das braucht die [Startphase](#startphase-und-prüfung-vor-dem-export).
 
 Eine Regel nimmt der Kern aus der Firmware: Ein PC-relativer Ladebefehl in einem
 [Verzögerungsslot](glossary.md#delay-slot) rechnet von der Adresse des Slot-Befehls aus, wie außerhalb eines
@@ -96,6 +106,7 @@ core = sh3.Core(mmio)                 # mmio(addr, value, size, write) liefert d
 ram = core.map(0x0C000000, 32 << 20)  # das SDRAM der ESX-1
 core.mmio_map(0x14000000, sh3.AREA, port)   # Bereich 5 an einen eigenen Handler, über P0 bis P3
 core.reset()                          # PC 0xA0000000, privilegiert, Bank 1, BL gesetzt
+ran, read = core.watch(0x0C080000, 2 << 20)   # Marken für Code und Lesezugriffe dort; core.watch() schaltet ab
 stop = core.run(1_000_000)            # einer der sh3.STOP_*-Werte
 ```
 
@@ -764,9 +775,9 @@ ersten Mal 4,6 s, aus der Datei 1,1 s (Median aus drei). Quelle: Messung 2026-11
 Die Dateien halten das RAM der Firmware und Seiten des NAND mit dem OS. Sie gehören wie die Firmware dem Nutzer: nie ins
 Repository, nie weitergeben. Gelesen, geschrieben und aufgeräumt werden sie mit demselben Code wie bei der Electribe 2
 (`tools/emu/cachefiles.py`), unter denselben Arten; die Schlüssel beider treffen sich nie, und das Aufräumen geht nach
-dem Alter, gleich welcher Art. **Alles frisch:** `GELUMPE_CACHE=off` schaltet Dateien und Speicher ab. `machine.py` löscht
-wie `check.py` höchstens einmal am Tag Dateien, die 7 Tage weder geschrieben noch gelesen wurden (`GELUMPE_CACHE_DAYS`,
-0 behält alles).
+dem Alter, gleich welcher Art. **Alles frisch:** `GELUMPE_CACHE=off` schaltet Dateien und Speicher ab. `check.py` löscht
+wie das der Electribe 2 höchstens einmal am Tag Dateien, die 7 Tage weder geschrieben noch gelesen wurden
+(`GELUMPE_CACHE_DAYS`, 0 behält alles); `machine.py` räumt nicht auf.
 
 Die Tests nehmen den Cache des Nutzers wie die Emulator-Tests der Electribe 2: `test_esx_firmware` merkt sich den Start
 mit neuem NAND bei 2,5 s, auch ohne Globalblock, und den vom NAND nach All Init bei 0,8 s, und `machine.py` in
@@ -805,12 +816,15 @@ Zeichen weiterrückt, wie im Emulator.
 
 ### Tempo der Prüfungen
 
-Die Prüfungen der ESX-1 haben [Boot-Snapshots](#boot-snapshots), aber keine gemerkten Ergebnisse wie die der
-Electribe 2 ([development.md](development.md#laufzeit-der-tests)): Fälle, die gleich starten, nehmen den Start aus dem
-Cache (neues NAND bis 2,5 s, das NAND nach All Init bis 0,8 s), alle anderen starten die Firmware vom Reset, "All Init"
-über 5,2 s. Darum laufen sie nebeneinander: `test/esx-emu.test.mjs` startet jeden Fall von `test_esx_firmware` und
-`test_snapshot` in einem eigenen Prozess, `startmodes.py` verteilt seine Wege über `parallel.py` (`GELUMPE_JOBS`).
-Gemessen auf einem Ryzen 7 3800X, kalt mit leerem Cache und warm mit dem des Laufs davor: `node --test
+Die Tests der ESX-1 haben [Boot-Snapshots](#boot-snapshots), aber keine gemerkten Ergebnisse wie die der
+Electribe 2 ([development.md](development.md#laufzeit-der-tests)); nur die
+[Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) merkt sich wie dort das Ergebnis jedes Tasks. Fälle,
+die gleich starten, nehmen den Start aus dem Cache (neues NAND bis 2,5 s, das NAND nach All Init bis 0,8 s), alle
+anderen starten die Firmware vom Reset, "All Init" über 5,2 s. Darum laufen sie nebeneinander: `test/esx-emu.test.mjs`
+startet jeden Fall von `test_esx_firmware`, `test_snapshot`, `test_check` und `test_start_phase_end` in einem eigenen
+Prozess, `startmodes.py`, `bootmap.py` und `check.py` verteilen ihre Wege über `parallel.py` (`GELUMPE_JOBS`).
+Gemessen auf einem Ryzen 7 3800X, bevor die Startphase und die Prüfung vor dem Export mit ihren Tests dazukamen, kalt
+mit leerem Cache und warm mit dem des Laufs davor: `node --test
 test/esx-emu.test.mjs test/esx-emulator.test.mjs` mit `ESX_FW_DIR` kalt und warm je 59 s, mit
 `test/esx-emulator-service.test.mjs` als dritter Datei kalt 61 s, warm 59 s; die 14 Fälle von
 `test_esx_firmware` zusammen kalt 168 s, warm 150 s (Summe der Wanduhr, nebeneinander), jeder allein nacheinander kalt
@@ -859,74 +873,7 @@ Gewinn). Was bleibt, ist im ersten Viertel der Rückruf über ctypes und die Pyt
 Zugriff), auf dem Hauptbild der Kern (rund 0,79 der 0,89 s); die Zahlen unter Linux und macOS mit gcc und clang sind
 **offen**. Quelle: Messung 2026-11-30/esx-tempo, [ESX-1-Emulator: Tempo](messungen/2026-11-30-esx-tempo.md).
 
-## Tests
-
-```sh
-npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
-ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs   # dazu die eigene Firmware
-cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
-cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_cardstore test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer test_media test_snapshot test_bootcache test_server   # Modelle, Prüflauf, Bau, Snapshots, Dienst
-ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware test_snapshot   # mit der eigenen Firmware
-cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
-```
-
-Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
-`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_cardstore` (der Kartenordner), `test_firmware` (Dateien, Signaturen und Profil, auf
-erfundenem Code aus dem Assembler), `test_sh7709s` (Peripherie des Chips), `test_startmodes` (der Bericht der
-Startwege), `test_bootcache` (der Cache der Starts, [Boot-Snapshots](#boot-snapshots)), `test_native` (Name, Ort und Compile-Zeile der Bibliothek des Kerns, ein `CC` ohne Programm, ohne Compiler), `test_server` (der Dienst mit
-einer erfundenen Maschine, ohne Firmware und ohne Kern: Routen, Schlüssel, Herkunft und Host, Grenzen der Körper,
-der Ereignisstrom, die Eingaben mit ihren Bereichen und deutschen Sätzen, Ein/Aus, die Karte, das NAND als Datei, ein
-Update von der Karte, das Tempo, ein fehlender Compiler und ein gescheiterter Bau, der Dienst als eigener Prozess mit
-`service.json` und der Warnung beim Start) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
-darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss). Die Platine aus `machine.py` wird nach Thema
-geprüft: `test_panel` ist das Bedienfeld, also die Zeitpläne der Optionen, die Eingaben zwischen zwei Läufen, MIDI
-hinein und hinaus und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und LEDs an den Pins; `test_timer` ist die
-Zeit: wo ein Lauf endet, der Start auf den Takt, Halt und Fehler als Assert, eine Stelle im SDRAM, deren Code
-überschrieben ist, ein Ausstieg gleich nach dem Schreiben eines Zeitgebers, die Zustände des Drehgebers auf ihren
-Takt, ein Schritt, der die Ruhe des vorigen abwartet, und der Bericht mit `screens` und `interrupts`; `test_media` sind
-die Medien: eine Karte, die zwischen zwei Läufen in den Schacht kommt und wieder heraus, das NAND als Datei und beide
-auf der Kommandozeile (`machine.main` auf der erfundenen Platine, mit Dateien in einem temporären Ordner);
-`test_snapshot` sind die Snapshots der Platine. Keiner davon braucht Firmware; `test_firmware` und `test_snapshot` haben
-dazu einen Teil mit der eigenen.
-
-`test_esx_firmware` und die Teile von `test_firmware` (jede Stelle des Profils genau einmal an ihrer Adresse, eine
-Firmware mit einer geänderten Stelle abgewiesen) und `test_snapshot` (ein Lauf, der wiederhergestellt genau wie einer vom
-Einschalten endet) mit der eigenen Firmware brauchen sie in `ESX_FW_DIR`
-und werden ohne sie übersprungen, mit `ESX_EMU_REQUIRED=1` ist das ein Fehler. `npm test` überspringt sie auch mit
-gesetztem `ESX_FW_DIR`; sie laufen in `npm run test:emu` und `test:local`, wenn `ESX_FW_DIR` gesetzt ist, und
-`npm run test:all` macht sie mit `ESX_FW_DIR` zur Pflicht. `test_esx_firmware` prüft die ECC gegen Korgs eigene
-Routine (aus den RAM-Teilen, die der Bootloader selbst anlegt, wie der Prüflauf), die Startmodi über gehaltene
-Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild mit `booted_ms`, das
-Anhalten des DSP-Laders, "All Init" mit dem gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den
-Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den Globalblock mit Controllern, Program Change, Menü,
-Drehgeber, Effect-Schalter und Ribbon und die MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie
-müssen genau das Layout schreiben, das der Emulator selbst anlegt), dass ein geteilter Lauf genau so endet wie
-ein ganzer, auch mit Regler, Drehgeber und Effect-Schalter unterwegs und Schnitten zwischen den Zuständen des
-Drehgebers, das NAND als Datei mit der Recovery und dem zweiten Start daraus und den Kartenordner, im Betrieb
-eingelegt, mit Kartenmenü, `Load` und `Save`. Jeder Fall läuft in einem eigenen Prozess, nebeneinander: zusammen
-rund 168 s nach der Wanduhr mit leerem Cache, 150 s mit dem des Laufs davor, der längste ("All Init") rund 38 s, der
-ganze Lauf mit `test_snapshot` und `test/esx-emulator.test.mjs` rund 59 s, mit
-`test/esx-emulator-service.test.mjs` rund 61 s ([Tempo der Prüfungen](#tempo-der-prüfungen)).
-
-`test/esx-emulator.test.mjs` läuft in `npm run test:emu` und `test:local` mit gesetztem `ESX_FW_DIR` und mit
-`ESX_EMU_REQUIRED=1`: der Prüflauf mit seinen Ergebnissen, der Start aus `machine.py --seconds 3` mit dem Vertrag
-seines Berichts, ein Lauf aus dem gemerkten Start mit demselben Bericht wie vom Einschalten, Program Change von außen,
-ein Ordner, der fehlt oder leer angegeben ist, und "All Init" über `--nand-dir` in einen temporären Ordner
-(`GELUMPE_NAND_DIR`) mit dem Start danach. `test/esx-emulator-service.test.mjs` läuft ebenso und startet den
-[Dienst](#der-dienst) mit `--unthrottled` und `--ephemeral` in temporären Ordnern: die drei Dateien und ein Start bis zum
-Hauptbild mit `booted` bei rund 2,24 s Gerätezeit, das Display als Ereignis, Tasten, Drehgeber, Regler und
-Effect-Schalter mit dem, was das Display danach zeigt, Werte außerhalb ihres Bereichs mit 400, das NAND über ein
-Anhalten und einen Start hinweg und ein Start ohne C-Compiler (`CC` zeigt ins Leere).
-
-Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
-das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
-und den Weg zum Rückruf mit den Handlern der Bereiche. Ein Test vergleicht über alle 65536 Opcodes, welche Befehle
-der Kern über seine Tabelle der Handler ausführt und welche der Assembler erzeugen kann; die beiden Dekoder sind
-getrennt geschrieben. Ist Capstone installiert, gleicht ein
-weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
-
-Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner, nicht aber `test_server`, der keinen
-Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.
+## Check und Tests
 
 Die Seite prüfen Tests ohne Firmware: `test/panel-esx.test.mjs` (jede Taste, LED, jeder Regler und jedes Symbol hat
 einen Beleg mit Datei in `docs/messungen/`, jede der 69 Tasten und der 97 LEDs, die das OS benutzt, steht genau einmal
@@ -984,6 +931,178 @@ annimmt (die Seite und ihre drei ECC-Bytes, das eine Zielwort der Wortsumme) und
 Lesezugriff außerhalb der gemappten Bereiche bis auf den NAND-Datenport `0xB4000000`, aus dem die Seitenroutine die
 erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen prüft `test_runner` ohne Firmware.
 
+### Startphase und Prüfung vor dem Export
+
+`bootmap.py` startet die eigene Firmware auf allen Startwegen: normal, von einem neuen NAND (`normal_blank`, nur mit
+einem eigenen NAND; ohne ist der normale Start schon einer von einem neuen) und auf jedem der 22 Wege von
+`startmodes.py` (`start_mode:<Weg>`, die Tasten 0,3 s gehalten). Dabei markiert der Kern im Fenster des OS-Abbilds
+(`Core.watch`, `0x0C080000` bis `0x0C280000`, wohin der Bootloader die 2 MiB des OS lädt; der Bootloader selbst läuft
+aus seinen Kopien darunter), welcher Code läuft und welche Byte gelesen werden, bis die Hauptschleife beginnt (die
+Stelle `main_loop` des Profils). Dort endet die [Startphase](glossary.md#startphase), auf den Takt genau, weil die
+Hauptschleife ein Ausstieg des Kerns ist: Wie lang die Zeitscheibe ist, nach der `bootmap.py` nachsieht (`SLICE_S`,
+2 ms), ändert nichts. Ein Weg, der die Hauptschleife nicht erreicht, zählt bis 2,5 s Gerätezeit ganz; mit neuem NAND
+beginnt sie nach der Recovery bei 2,24 s. Je Weg hält er die Zeitpunkte fest (`events_ms`: `start_mode`, `os_entry`,
+`first_display_data`, `recovery`, `dsp_upload`, `main_screen`), den Startmodus und die Starts des DSP. Das Ergebnis
+enthält nur Masken, Bereiche, Namen und Zeiten, kein SDRAM und keinen Inhalt des NAND.
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/bootmap.py --fw-dir /pfad/zur/firmware [--nand eigenes.nand] [--out map.json]
+```
+
+`--out` schreibt JSON mit `schema` 1, dem SHA-256 der `.BSS`, `nand` (ob ein eigenes NAND dabei war), den Bereichen
+(`code` und `data`, je `[Anfang, Ende)` als RAM-Adressen) und dem Bericht je Weg. Exitcode 1, wenn ein Weg mit einem
+Assert endete. Zeitachse, Startwege und Zahlen: [Startphase der ESX-1](messungen/2026-12-02-esx-startphase.md).
+
+`check.py` macht daraus die Prüfung für ein geändertes OS, in der Form der Electribe 2
+([Startphase und Prüfung vor dem Export](emulator.md#startphase-und-prüfung-vor-dem-export)). Gebootet wird nur die
+Kopie, mit dem Bootloader und dem DSP-Programm aus `--fw-dir` (eine `.BSS` dort nimmt `check.py` nicht, die Kopie darf
+neben dem Original liegen); ein geändertes Byte, das den Start ändert, läuft oder
+wird gelesen und liegt so in ihrer Startphase. Ein eigenes NAND (`--nand`, nur für die Startwege `--boot-nand`) bekommt
+vorher OS und DSP-Programm der Kopie, wie eine [NAND-Datei](#nand-als-datei) beim Start (`Machine.put_firmware`); die
+Datei selbst bleibt, wie sie ist.
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEU.BSS --fw-dir /pfad/zur/firmware
+```
+
+| Prüfung | besteht, wenn |
+|---|---|
+| `header` | der 32-Byte-Kopf der Kopie der des Originals ist und ihre 32-Bit-Wörter 0 ergeben. Lässt sich die Kopie so nicht laden (die Wortsumme, ein Profil ohne nötige Stelle), scheitert dazu `boot:normal` mit dem Grund, und es läuft kein Start |
+| `boot:normal`, `boot:normal_blank` | der normale Start und der von einem neuen NAND die Hauptschleife erreichen, ohne Assert |
+| `start_mode:<Weg>` | jeder Weg von `startmodes.py` seinen Startmodus wählt, ohne Assert; die Wege mit den Modi 0, 4, 9 und 17 erreichen die Hauptschleife, die übrigen springen nicht ins OS (`check.OS_MODES`, gemessen im Emulator) |
+| `dsp_boot_once` | jeder Weg ins OS den DSP genau einmal startet und keiner, der im Bootloader bleibt. Mit SHIFT beim Einschalten will das OS das DSP-Programm von der Karte; ohne Karte startet es keinen DSP (gemessen im Emulator), so wird es erwartet |
+| `start_phase`, `start_phase_exceptions` | kein geändertes Byte in Code oder Daten der Startphase liegt: im Code außer dem, was `--allow-code` erlaubt, in den Daten außer dem, was `--allow` oder `--allow-code` erlaubt (Dateioffset und Länge in der `.BSS`). Jede Ausnahme steht im Ergebnis |
+| `dsp:start_reaches_the_dsp`, `dsp:transfers_are_well_formed` | der DSP einmal ganz startet, der Start die Hauptschleife erreicht und jeder Rahmen 402 Wörter hinein, `0xAAAA` und 1000 Wörter hinaus bekommt, ohne dass der Zähler des OS für zu späte Übertragungen wächst (`dsp_cases.py`) |
+| `quick`, `partial` | Hinweise: `--quick` (oder ein leeres `--cases`) lief, oder nur ein Teil der Fälle |
+
+Das Ergebnis ist JSON auf stdout, `{ok, checks: [{id, ok, detail}], changed}` mit deutschen Angaben, Exitcode 0 nur
+bei `ok`. Jeder volle Bericht hat `header`, `boot:normal`, `dsp_boot_once` und `start_phase` (`check.CORE`, das
+Gegenstück zu `CORE` in `tools/patch/check_sets.mjs`). Während es läuft, schreibt `check.py` wie das der Electribe 2 je
+fertigem Task eine Zeile `{"progress": ...}` nach stderr (`tools/emu/progress.py`, die Gruppen "Start" und
+"DSP-Schnittstelle") und Zeilen mit `metrics`. `--shard I/N` rechnet einen Teil, `--join` führt alle Teile zusammen und
+prüft, dass sie zu denselben Dateien, derselben Konfiguration und demselben Quellstand gehören; verteilt werden die
+Tasks nach dem Profil `tools/esx/emu/shard-weights.json` ([Entwicklung](development.md)). Das Ergebnis jedes Tasks
+merkt sich `tools/emu/taskcache.py` mit den Dateien, die er benutzt hat, unter `GELUMPE_CACHE_DIR` neben denen der
+Electribe 2; es enthält keine Firmware. `--report DATEI` schreibt das Ergebnis mit dem SHA-256 der Kopie dazu.
+
+`dsp_model.py` hört dem [Host-Port](glossary.md#host-port) des DSP und dem DMA je Rahmen zu, wie das der Electribe 2
+ihrem Host-Port: der Reset des DSP an PH7, sein Start mit der Zahl der Befehle, dem Wort für HST und zwei Wörtern je
+Befehl, die Wörter für das gestartete Programm und die Rahmen. Was der DSP so nicht nähme (ein Wort vor dem Kopf, ein
+Reset mitten im Start, ein Rahmen ohne `0xAAAA`), notiert es als Fehler. Es beantwortet nichts, das bleibt der
+Briefkasten der Maschine, und neben einer Nachbildung des DSP selbst arbeitet es nicht.
+
+Anders als bei der Electribe 2 fehlen: `--foreign` (es gibt noch keinen Patch der ESX-1, von dem ein fremder zu
+unterscheiden wäre), `--flash` und `--hardware` (eine ESX-1; ihr NAND ist `--nand`), `dsp_stream` (das DSP-Programm ist
+eine eigene Datei, die `.BDS`, eine `.BSS` enthält keines), die Update-Abfrage und das Panel-Update (das sind hier die
+Startmodi ND VerUp und Pannel), der [Notschalter](glossary.md#notschalter) und die Fälle der Patches. Die kommen mit
+den Patches der ESX-1.
+Geprüft ist das an Bootloader 1.01, OS 1.02 und DSP-Programm 1.02.
+
+### Fälle von Hand starten
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/dsp_cases.py --fw-dir /pfad/zur/firmware [--nand eigenes.nand]
+```
+
+`dsp_cases.py` startet die Firmware einmal und gibt die Fälle der DSP-Schnittstelle als JSON aus, Exitcode 0 nur, wenn
+alle bestehen. Was dabei wie ein Fehler aussieht:
+
+- **Die Fälle laufen auf `--nand`, nicht auf `--boot-nand`.** Ohne `--nand` startet der DSP-Fall von einem neuen NAND,
+  über die Recovery; erst bei 2,24 s beginnt die Hauptschleife.
+- **SHIFT ohne Karte startet keinen DSP.** Ein eigener Lauf, der die Starts des DSP zählt, findet auf diesem Weg keinen;
+  `dsp_boot_once` erwartet es so.
+- **Die Wortsumme gehört in die Kopie.** Eine `.BSS`, deren 32-Bit-Wörter nicht 0 ergeben, lädt der Emulator nicht. Ein
+  Patch gleicht die Summe in einem Wort außerhalb der Startphase aus (`test_check` nimmt das letzte Wort der Datei).
+- **Gemerkte Ergebnisse.** Mit denselben Dateien nimmt `check.py` die Ergebnisse des letzten Laufs;
+  `GELUMPE_CACHE=off` rechnet alles neu.
+
+### Tests
+
+```sh
+npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
+ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs   # dazu die eigene Firmware
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_cardstore test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer test_media test_snapshot test_bootcache test_server test_bootmap test_dsp_model test_check   # Modelle, Prüflauf, Bau, Snapshots, Dienst, Startphase, Prüfung
+ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware test_snapshot test_check test_start_phase_end   # mit der eigenen Firmware
+cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
+```
+
+Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
+`test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_cardstore` (der Kartenordner), `test_firmware` (Dateien, Signaturen und Profil, auf
+erfundenem Code aus dem Assembler), `test_sh7709s` (Peripherie des Chips), `test_startmodes` (der Bericht der
+Startwege), `test_bootcache` (der Cache der Starts, [Boot-Snapshots](#boot-snapshots)), `test_native` (Name, Ort und Compile-Zeile der Bibliothek des Kerns, ein `CC` ohne Programm, ohne Compiler), `test_server` (der Dienst mit
+einer erfundenen Maschine, ohne Firmware und ohne Kern: Routen, Schlüssel, Herkunft und Host, Grenzen der Körper,
+der Ereignisstrom, die Eingaben mit ihren Bereichen und deutschen Sätzen, Ein/Aus, die Karte, das NAND als Datei, ein
+Update von der Karte, das Tempo, ein fehlender Compiler und ein gescheiterter Bau, der Dienst als eigener Prozess mit
+`service.json` und der Warnung beim Start) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
+darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss), `test_bootmap` (die Startphase: Sie endet an der
+Hauptschleife, nicht am Ende einer Zeitscheibe, gehaltene Tasten gehen genau nach 0,3 s los, auf einem erfundenen
+Bootloader und OS aus dem Assembler der Code, der lief, und die Byte, die gelesen wurden, nichts mehr nach der
+Hauptschleife, und die Startwege aus `startmodes.py`), `test_dsp_model` (der Zuhörer am Host-Port des DSP auf einer
+erfundenen Platine: Start, Wörter für das Programm, Rahmen und was der DSP nicht nähme, ohne einen geschriebenen Wert im
+Ergebnis) und `test_check` (Kopf und Wortsumme, die Startphase mit ihren Ausnahmen, die Startwege bis zur Hauptschleife
+oder im Bootloader, der DSP genau einmal, eine Kopie, die sich nicht laden lässt, Teile, die zum ganzen Lauf
+zusammenkommen, ein Profil der Gewichte mit jedem Task, auf erfundenen Ergebnissen der Tasks, und `--fw-dir` mit zwei
+`.BSS` oder ohne `.BFS`). Die Platine aus `machine.py` wird nach Thema
+geprüft: `test_panel` ist das Bedienfeld, also die Zeitpläne der Optionen, die Eingaben zwischen zwei Läufen, MIDI
+hinein und hinaus und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und LEDs an den Pins; `test_timer` ist die
+Zeit: wo ein Lauf endet, der Start auf den Takt, Halt und Fehler als Assert, eine Stelle im SDRAM, deren Code
+überschrieben ist, ein Ausstieg gleich nach dem Schreiben eines Zeitgebers, die Zustände des Drehgebers auf ihren
+Takt, ein Schritt, der die Ruhe des vorigen abwartet, und der Bericht mit `screens` und `interrupts`; `test_media` sind
+die Medien: eine Karte, die zwischen zwei Läufen in den Schacht kommt und wieder heraus, das NAND als Datei und beide
+auf der Kommandozeile (`machine.main` auf der erfundenen Platine, mit Dateien in einem temporären Ordner);
+`test_snapshot` sind die Snapshots der Platine. Keiner davon braucht Firmware; `test_firmware`, `test_snapshot` und
+`test_check` haben dazu einen Teil mit der eigenen.
+
+`test_esx_firmware` und die Teile von `test_firmware` (jede Stelle des Profils genau einmal an ihrer Adresse, eine
+Firmware mit einer geänderten Stelle abgewiesen) und `test_snapshot` (ein Lauf, der wiederhergestellt genau wie einer vom
+Einschalten endet) und `test_check` (das OS als seine eigene Kopie besteht, und seine zwei Teile ergeben dasselbe; ein
+geändertes Byte im ersten Befehl des OS lässt `start_phase` scheitern und nennt es; eine falsche Wortsumme lässt
+`header` scheitern, ohne Start; das "R" von "Recovery" klein besteht mit `--allow`, die Ergebnisse der Tasks in einem
+temporären Ordner) und `test_start_phase_end` (eine Zeitscheibe von 0,1 s misst dieselbe Startphase wie eine von
+0,002 s, die Hauptschleife beginnt mit den Marken bei 2237,2 ms auf demselben Takt wie ohne, danach wird nichts mehr
+markiert) mit der eigenen Firmware brauchen sie in
+`ESX_FW_DIR`
+und werden ohne sie übersprungen, mit `ESX_EMU_REQUIRED=1` ist das ein Fehler. `npm test` überspringt sie auch mit
+gesetztem `ESX_FW_DIR`; sie laufen in `npm run test:emu` und `test:local`, wenn `ESX_FW_DIR` gesetzt ist, und
+`npm run test:all` macht sie mit `ESX_FW_DIR` zur Pflicht. `test_esx_firmware` prüft die ECC gegen Korgs eigene
+Routine (aus den RAM-Teilen, die der Bootloader selbst anlegt, wie der Prüflauf), die Startmodi über gehaltene
+Tasten, jeden Startweg von `startmodes.py`, den Start bis zum Logo und bis zum Hauptbild mit `booted_ms`, das
+Anhalten des DSP-Laders, "All Init" mit dem gewöhnlichen Start danach und dort den Austausch mit dem DSP per DMA, den
+Lauftext, MIDI-Start von außen, Tasten, LEDs, einen Regler, den Globalblock mit Controllern, Program Change, Menü,
+Drehgeber, Effect-Schalter und Ribbon und die MIDI-Clock, die Updates von OS und DSP-Programm von einer Karte (sie
+müssen genau das Layout schreiben, das der Emulator selbst anlegt), dass ein geteilter Lauf genau so endet wie
+ein ganzer, auch mit Regler, Drehgeber und Effect-Schalter unterwegs und Schnitten zwischen den Zuständen des
+Drehgebers, das NAND als Datei mit der Recovery und dem zweiten Start daraus und den Kartenordner, im Betrieb
+eingelegt, mit Kartenmenü, `Load` und `Save`. Jeder Fall dieser vier Dateien läuft in einem eigenen Prozess,
+nebeneinander. Gemessen, bevor `test_check` und `test_start_phase_end` dazukamen: die Fälle von `test_esx_firmware`
+zusammen rund 168 s nach der Wanduhr mit leerem Cache, 150 s mit dem des Laufs davor, der längste ("All Init") rund
+38 s, der ganze Lauf mit `test_snapshot` und `test/esx-emulator.test.mjs` rund 59 s, mit
+`test/esx-emulator-service.test.mjs` rund 61 s ([Tempo der Prüfungen](#tempo-der-prüfungen)).
+
+`test/esx-emulator.test.mjs` läuft in `npm run test:emu` und `test:local` mit gesetztem `ESX_FW_DIR` und mit
+`ESX_EMU_REQUIRED=1`: der Prüflauf mit seinen Ergebnissen, der Start aus `machine.py --seconds 3` mit dem Vertrag
+seines Berichts, ein Lauf aus dem gemerkten Start mit demselben Bericht wie vom Einschalten, Program Change von außen,
+ein Ordner, der fehlt oder leer angegeben ist, "All Init" über `--nand-dir` in einen temporären Ordner
+(`GELUMPE_NAND_DIR`) mit dem Start danach und `check.py` mit der eigenen `.BSS` als Original und Kopie: alle Prüfungen
+bestehen, jeder Weg von `startmodes.py` ist dabei, und die Zeilen für Fortschritt und `metrics` stehen auf stderr wie
+bei der Electribe 2 (die Ergebnisse der Tasks in einem temporären Ordner). `test/esx-emulator-service.test.mjs` läuft ebenso und startet den
+[Dienst](#der-dienst) mit `--unthrottled` und `--ephemeral` in temporären Ordnern: die drei Dateien und ein Start bis zum
+Hauptbild mit `booted` bei rund 2,24 s Gerätezeit, das Display als Ereignis, Tasten, Drehgeber, Regler und
+Effect-Schalter mit dem, was das Display danach zeigt, Werte außerhalb ihres Bereichs mit 400, das NAND über ein
+Anhalten und einen Start hinweg und ein Start ohne C-Compiler (`CC` zeigt ins Leere).
+
+Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
+das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
+und den Weg zum Rückruf mit den Handlern der Bereiche, dazu die Marken von `Core.watch` (welche Byte laufen und
+gelesen werden, ein Fenster nach physischer Adresse, mit und ohne Marken derselbe Lauf). Ein Test vergleicht über alle 65536 Opcodes, welche Befehle
+der Kern über seine Tabelle der Handler ausführt und welche der Assembler erzeugen kann; die beiden Dekoder sind
+getrennt geschrieben. Ist Capstone installiert, gleicht ein
+weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
+
+Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner, nicht aber `test_server`, der keinen
+Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.
+
 <a id="grenzen"></a>
 
 ## Grenzen
@@ -1011,6 +1130,10 @@ erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen pr
   ([Display](#display)). Tasten, die beim Einschalten gehalten werden, nimmt verlässlich nur die Kommandozeile, der
   Dienst nur gleich nach `POST /start` ([Bedienung](#bedienung)). Hinter den 32 MiB SDRAM liest sich der Bus als 0; ob das SDRAM dort gespiegelt erscheint, ist
   **offen**.
+- **Startphase ohne Schreibmaske.** Das OS hält seinen RAM im Fenster des Abbilds. Was es dort erst schreibt und dann
+  liest, zählt die [Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) als gelesene Daten der Startphase
+  mit, beim normalen Start mit neuem NAND 41 074 der 53 232 gelesenen Byte (gemessen im Emulator). Sie meldet darum eher
+  zu viel als zu wenig; ob sie Schreibzugriffe kennen soll, ist **offen**. Fälle der Patches hat sie noch keine.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
 - **Keine Taktzyklen je Befehl.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt;

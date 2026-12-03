@@ -21,7 +21,7 @@ Where the code lives:
 | Device knowledge | `data/map/` (fields), `data/findings.mjs` (behaviour), `data/patches/*.json` (built patches) |
 | Firmware patches (ARM assembler and Python builders) | `tools/patch/` (`script_*.s` is the runtime: menu, VM, plugin API) |
 | Emulator and its cases | `tools/emu/`, cases in `tools/emu/*_cases.py` |
-| ESX-1 emulator (SH-3 core, board, service) and its assembler | `tools/esx/emu/` (the service shares `tools/emu/http_service.py`), assembler in `tools/esx/patch/` |
+| ESX-1 emulator (SH-3 core, board, service, start phase and check) and its assembler | `tools/esx/emu/` (the service shares `tools/emu/http_service.py`, the check `taskcache.py`, `progress.py`, `check_shards.py` and `shard_weights.py`), assembler in `tools/esx/patch/` |
 | CI helpers | `tools/ci/`, `.github/workflows/` |
 | Desktop app (Tauri) | `src-tauri/` |
 | Release notes | `release-notes/X.Y.Z.md`, built into `data/release-notes.mjs` |
@@ -68,6 +68,7 @@ Firmware patches are checked in the emulator with your own original `SYSTEM.VSB`
 node tools/patch/apply.mjs --vsb SYSTEM.VSB --set data/patches/blech.json --out BLECH.VSB   # prints the check.py command
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --quick   # start scenarios only, minutes
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --cases menu_cases   # start scenarios plus these case modules
+tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEW.BSS --fw-dir /path/folder   # ESX-1: a changed OS, start ways, start phase, DSP
 ```
 
 Cases on the executed DSP code (`blackfin_swap_cases`, `blackfin_cases`) need a Blackfin worker built outside the
