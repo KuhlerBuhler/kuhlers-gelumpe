@@ -245,10 +245,20 @@ Streuung kommt, ist ungeprüft (Vermutung: auf welchen Kernen Host und Worker la
   lang. Ein Prozessprofil (`sample`) zeigt den Worker dort rund die Hälfte der Laufzeit beim Warten auf die nächste Anfrage
   (54 % ohne Sprung, 47 % mit), nur der Rest ist Rechnen. Hergeleitet: der Faktor im vollen Pattern hängt zuerst an der Zahl der
   Anfragen und ihrem Hin und Her, erst danach am Rechnen.
-- QEMU gibt jeden Zugriff auf ein Geräteregister an den GNU-Simulator ab, im Leerlauf rund 555.000-mal je Modellsekunde (2,3 Mio.
-  in 4,15 s). Die häufigsten Stellen liegen in der Audio-Task (SPORT-Status und Daten um `0xFFA01864` bis `0xFFA01890` und
-  `0xFFA0169E`, je etwa einmal je Frame) und in der ISR (`0xFFA00152`, liest `CYCLES`).
+- Im Leerlauf gibt QEMU 2,31 Mio. Befehle an den GNU-Simulator ab (Start und Fenster, Hacktribe). 1,66 Mio. davon sind
+  Gerätezugriffe: Start der Speicher-DMA (`0xFFA01864` bis `0xFFA01890`, 1 Lesen und 6 Schreiben ab `0xFFC00F00`), Warten auf
+  deren Status (`0xFFA0169E`, `0xFFC00F28`), DMA-Kanäle und der Host-Port-Status. Dazu 180.000 Lesezugriffe auf `CYCLES` und
+  `CYCLES2` in der ISR, der Rest sind Befehle am Interrupt-Controller (`RAISE`, `EXCPT`, `RTI`, `STI` mit wartendem Interrupt).
+  Laut Prozessprofil kosten die Abgaben rund 9 % der Laufzeit, Ereignisse (vor allem DMA) rund 23 %.
 
-Prüfungen: `tools/emu/test_blackfin_clock.py` (`IdleSkip`, erzeugte Schleife mit und ohne Sprung im Vergleich),
+**Gerätezugriffe in QEMU (Stand im Code).** DMA-Register (lesen und schreiben), Host-Port-Register (lesen) und `Rn = CYCLES`
+oder `CYCLES2` macht QEMU selbst. Der GNU-Simulator rückt vorher die Zeit bis zum Beginn des Befehls vor, ruft dieselbe
+Geräteroutine auf wie bei einer Abgabe und nennt QEMU das neue Zyklenbudget, denn ein DMA-Start plant ein Ereignis ein. Ein
+Zugriff, der einen Interrupt auslöst, bricht den Worker ab. `BLECH_QEMU_MMR=0` schaltet das ab. Ergebnis (gemessen): Abgaben im
+Leerlauf 2,31 auf 0,46 Mio., alle Antworten der vier Wiedergaben gleich der Aufnahme. Bei Last 4 bis 16 war die Laufzeit nicht
+messbar besser (Paare alt, neu, neu, alt; voll kleinster Wert 11,2 alt gegen 10,8 neu, im Rauschen).
+
+Prüfungen: `tools/emu/test_blackfin_clock.py` (`IdleSkip`, erzeugte Schleife mit und ohne Sprung im Vergleich;
+`DeviceFastPath`, Speicher-DMA und `CYCLES` mit und ohne Schnellpfad),
 `tools/dsp/qemu_worker_tests.sh alle`, `qemu_compare.py` (Funktionen, Fuzz, 10000 Blöcke je Firmware).
 Quelle: Messung 2026-12-03/dsp-worker-last.
