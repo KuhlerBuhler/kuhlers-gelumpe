@@ -2130,6 +2130,7 @@ export default {
   "usbupdate.tooOld": "O BLECHTRIBE na tua Electribe é demasiado antigo para atualizações por USB. Faz só esta atualização com o cartão SD e depois funciona por USB.",
   "usbupdate.notConnected": "A Electribe não está ligada. Liga-a por USB e põe-na a funcionar. Depois, em Emulador, escolhe em cima “Aparelho real” e clica em “Ligar à Electribe”.",
   "usbupdate.noVsb": "No cartão SD falta o ficheiro SYSTEM.VSB na pasta KORG › a tua pasta › System. Põe lá o teu ficheiro de firmware uma vez e tenta de novo.",
+  "usbupdate.verify": "O firmware não chegou completo ao cartão SD. Por isso o ficheiro no cartão foi esvaziado, e o SOFTWARE UPDATE não instala nada estragado. Liga bem o cabo USB e tenta de novo.",
   "usbupdate.pluginsTooOld": "O BLECHTRIBE na tua Electribe é demasiado antigo para plugins por USB. Instala uma vez a firmware nova e depois funciona.",
   "usbupdate.noPluginFolder": "O cartão SD não aceita o ficheiro. Cria no cartão a pasta KORG › blechtribe › Plugin (a Electribe não a cria sozinha) e tenta de novo.",
   "vsb.synth": "Esta é a firmware da electribe 2 azul (Synth). Corre no emulador e tem o seu próprio conjunto de patches BLECHTRIBE. O editor de efeitos e a edição ao vivo são para o sampler.",

@@ -70,6 +70,10 @@ input_power_no:
     bl script_popup_input
     pop {r0, lr}
 
+    bl bootmenu_input
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     bl migrate_input
     cmp r0, #0
     ldr r0, [sp, #8]
@@ -86,6 +90,10 @@ script_input_guard_end:
     ldrb r1, [r0, #0x13]
     cmp r1, #PK_MARK
     beq input_pass
+    bl preview_input             ; IMPORT SAMPLE: the pads play the marked WAV (script_preview.s)
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     bl remap_input
     ldr r0, [sp, #8]
     bl shortcut_input
@@ -559,6 +567,7 @@ script_frame_run:
     push {r4-r11, lr}
     sub sp, sp, #4
     mov r4, r0
+    bl bootmenu_frame
     bl migrate_frame
     mov r7, #0
     mov r8, #ERR_OK
@@ -605,6 +614,7 @@ frame_gate_open:
     bl battery_frame             ; BATTERY %: the percent next to the load meter (script_battery.s)
     bl declick_frame             ; DECLICK: the moved points of a sample (script_sample_edit.s)
     bl se_frame                  ; SAMPLE EDIT's pages of the BLECH menu: "saved" goes after 2 s (script_sample_edit.s)
+    bl preview_frame             ; IMPORT SAMPLE: the preview's slot, binding and pad colours (script_preview.s)
     ldr r1, =APP_STATE
     ldr r1, [r1]
     cmp r1, #0

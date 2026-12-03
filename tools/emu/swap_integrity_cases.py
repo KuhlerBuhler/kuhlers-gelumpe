@@ -73,46 +73,37 @@ def descriptor(payload, flash=None, *, offset=48, during_copy=False):
 def cache_handoff(payload, flash=None):
     box = c.Box(payload, flash, c.small(range(500, 506)), [500], cap=0x40000)
     uc, arm = box.m.uc, box.m.A
-    sections, _ = c.spec.build_code(c.firmware.identify(payload).screens)
-    area, limit = c.spec.PROTECTION_CODE, c.spec.PROTECTION_CODE_END
-    end = max(at + len(data) for at, data in sections if area <= at < limit)
-    origin = (end + 15) & ~15
-    probe = c.spec.arm.assemble(f'''
+    probe = c.install_probe(box, f'''
 pcm:
     push {{r4, r10, r11, lr}}
     ldr r11, ={c.spec.STATE}
     mov r0, #{c.spec.sample_owner.READ}
-    bl {box.sym['owner_acquire']}
+    call owner_acquire
     cmp r0, #0
     popne {{r4, r10, r11, pc}}
     mov r10, r1
-    bl {box.sym['chunk']}
+    call chunk
     b release
 descriptor:
     push {{r4, r10, r11, lr}}
     ldr r11, ={c.spec.STATE}
     mov r0, #{c.spec.sample_owner.READ}
-    bl {box.sym['owner_acquire']}
+    call owner_acquire
     cmp r0, #0
     popne {{r4, r10, r11, pc}}
     mov r10, r1
     ldr r0, =501
-    bl {box.sym['start_prepare']}
+    call start_prepare
 release:
     mov r4, r0
     mov r0, r10
-    bl {box.sym['owner_release']}
+    call owner_release
     mov r0, r4
     pop {{r4, r10, r11, pc}}
 handoff_return:
     bx lr
 .pool
-''', origin=origin)
-    if origin + len(probe.bytes) > limit:
-        raise ValueError('handoff probe exceeds unused owned code space')
-    if payload[origin - c.IMAGE:origin - c.IMAGE + len(probe.bytes)] != b'\xff' * len(probe.bytes):
-        raise ValueError('handoff probe code space is occupied')
-    uc.mem_write(origin, probe.bytes)
+''')
     rows = []
     registers = [arm.UC_ARM_REG_R0 + i for i in range(13)] + [arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR,
                                                           arm.UC_ARM_REG_PC]
@@ -129,6 +120,8 @@ handoff_return:
                           J_SLOT=501, J_DONE=0, CPTR=c.spec.ARENA_L, CGEN=generation)
             for name, value in values.items():
                 uc.mem_write(c.spec.STATE + c.spec.OFF[name], struct.pack('<I', value))
+            # each row starts on a screen that has not borrowed the work buffer
+            uc.mem_write(c.spec.AUX + c.spec.AUX_WORDS['A_BORROW'], struct.pack('<i', -1))
             uc.mem_write(c.spec.DIR + 501 * 16, bytes(16))
             uc.mem_write(c.spec.STAGE, bytes(range(96)))
             before = bytes(uc.mem_read(c.META, c.spec.SAMPLE_COUNT * 0x45C))
@@ -229,21 +222,13 @@ def exit_bypass(payload, flash=None, *, release_during_open=False):
 def part_faults(payload, flash=None):
     box = c.Box(payload, flash, c.small(range(500, 506)), [500], cap=0x40000)
     uc = box.m.uc
-    sections, _ = c.spec.build_code(c.firmware.identify(payload).screens)
-    area, limit = c.spec.PROTECTION_CODE, c.spec.PROTECTION_CODE_END
-    end = max(at + len(data) for at, data in sections if area <= at < limit)
-    origin = (end + 15) & ~15
-    code = c.spec.arm.assemble(f'''
+    origin = c.install_probe(box, f'''
     push {{r11, lr}}
     ldr r11, ={c.spec.STATE}
-    bl {box.sym['part_ready']}
+    call part_ready
     pop {{r11, pc}}
 .pool
-''', origin=origin)
-    if (origin + len(code.bytes) > limit
-            or payload[origin - c.IMAGE:origin - c.IMAGE + len(code.bytes)] != b'\xff' * len(code.bytes)):
-        raise ValueError('part probe has no unused owned code space')
-    uc.mem_write(origin, code.bytes)
+''').origin
     part = box.dev.call(c.spec.FIRMWARE['PART'], 0)
     record = box.u32(part + 8)
     rows, active, entered, writes = [], [False], [], []
@@ -259,14 +244,16 @@ def part_faults(payload, flash=None):
                 begin=0xC009A000, end=0xC009A000)
     uc.hook_add(c.unicorn.UC_HOOK_CODE, lambda *_: active.__setitem__(0, True),
                 begin=c.spec.FIRMWARE['PART_UPDATE'], end=c.spec.FIRMWARE['PART_UPDATE'])
-    for fault in (c.spec.sample_swap_io.READY, c.spec.sample_swap_io.INFLIGHT, c.spec.sample_swap_io.LATCHED):
+    io = c.spec.sample_swap_io
+    for mode, fault in ((2, io.READY), (2, io.INFLIGHT), (2, io.LATCHED), (1, io.READY)):
         for target in (400, 500, 501):
-            uc.mem_write(c.spec.STATE + c.spec.OFF['MODE'], struct.pack('<I', 2))
+            uc.mem_write(c.spec.STATE + c.spec.OFF['MODE'], struct.pack('<I', mode))
             uc.mem_write(c.spec.STATE + c.spec.OFF['TSTATE'], struct.pack('<I', fault))
             uc.mem_write(record + 8, struct.pack('<H', target))
-            # a latched DSP fault holds back indexed user samples only, a factory sample still binds
-            allowed = target != 501 and (fault != c.spec.sample_swap_io.LATCHED
-                                        or not 500 <= target <= c.spec.LAST_USER)
+            # a latched DSP fault holds back indexed user samples only, a factory sample still binds; the loadable,
+            # not yet resident 501 waits while the card works (mode 1) and binds empty after a card fault (mode 2)
+            allowed = ((fault != io.LATCHED or not 500 <= target <= c.spec.LAST_USER)
+                       and (target != 501 or mode == 2))
             ready = box.dev.call(origin, part)
             entered.clear()
             writes.clear()
@@ -280,7 +267,7 @@ def part_faults(payload, flash=None):
                   and actual == (target if allowed else before))
             if not allowed:
                 ok = ok and not writes
-            rows.append(dict(target=target, fault=fault, ready=ready, actual_before=before, actual_after=actual,
+            rows.append(dict(mode=mode, target=target, fault=fault, ready=ready, actual_before=before, actual_after=actual,
                              native_continued=bool(entered), port_writes=len(writes), ok=bool(ok)))
     return dict(id='card_and_dsp_faults_keep_distinct_part_guards',
                 ok=all(row['ok'] for row in rows) and not box.m.asserts, cases=rows, asserts=box.m.asserts)
@@ -317,16 +304,16 @@ def selection_cancellation(payload, flash=None):
     box = c.Box(payload, flash, samples, [500], bank={1: [501], 5: [505]}, cap=0x40000)
     box.key('play', 0.2)
     box.choose(1)
-    failed = box.until(lambda: box.state('REQ') == 1 and box.running() == 0
-                       and bool(box.u32(c.spec.STATE + c.spec.FAILED + 4 * (501 >> 5)) & (1 << (501 & 31))), 8)
-    box.choose(0)
-    cancelled = box.state('REQ') == 0xFFFFFFFF
+    failed_switch = box.until(lambda: box.running() == 1
+                              and bool(box.u32(c.spec.STATE + c.spec.FAILED + 4 * (501 >> 5)) & (1 << (501 & 31))), 8)
+    silent = not box.resident(501)
+    box.run(0.5)                  # on the red, a choice within 50 ms of the switch did not reach the next sequence end
     box.choose(5)
     new_choice = box.state('REQ') == 0xFFFFFFFF
     switched = box.until(lambda: box.running() == 5 and box.resident(505), 8)
-    return dict(id='an_accepted_choice_replaces_an_impossible_target',
-                ok=bool(failed and cancelled and new_choice and switched and not box.m.asserts),
-                failed_target_waited=failed, cancellation_acknowledged=cancelled,
+    return dict(id='a_failed_sample_does_not_hold_the_switch',
+                ok=bool(failed_switch and silent and new_choice and switched and not box.m.asserts),
+                switched_with_failed_sample=failed_switch, failed_sample_not_resident=silent,
                 new_choice_acknowledged=new_choice, switched=switched, asserts=box.m.asserts)
 
 

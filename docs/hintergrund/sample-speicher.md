@@ -103,7 +103,8 @@ das Korgs eigene Zahl. Bei eingeschaltetem Swap zählt auch jede Lücke, die ein
 (Abschnitt "Verdrängen" in [Sample-Swap](sample-swap.md)). Eine Aufnahme beginnt weiter am Frei-Zeiger, Korgs Prüfungen beim Öffnen
 des Samplings (`0xC006F71C`) und beim Laden (`0xC0036234`) behalten Korgs Zahl. Die Haken sitzen in der Zeile selbst
 (`0xC008C698`, `0xC008C6AC`, `0xC008C6C4`), die Texte "Memory"/"Speicher" aus lang-de bleiben unberührt. Quelle: Emulatorfälle
-`swap:the_memory_line_*` in `tools/emu/swap_cases.py`.
+`swap:the_memory_line_*` in `tools/emu/swap_cases.py`. Der Swap hebt den Frei-Zeiger nur an, der Platz für Aufnahmen wird bei eingeschaltetem Swap
+daher mit der Zeit kleiner (hergeleitet, Abschnitt "Verdrängen" in [Sample-Swap](sample-swap.md)).
 
 ## 3. SAMPLE EDIT und Sicherungsdeskriptor
 

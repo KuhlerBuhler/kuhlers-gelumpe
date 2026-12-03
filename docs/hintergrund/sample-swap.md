@@ -27,10 +27,21 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 - [Fallen der Gerätemessung](#fallen-der-gerätemessung)
 - [Offene Schutzlücken](#offene-schutzlücken)
 - [Randthema: Vorschau, Part holen](#randthema-vorschau-part-holen)
+- [Vorhören im IMPORT SAMPLE: Messung vor dem Bau](#vorhören-im-import-sample-messung-vor-dem-bau)
+- [Vorhören im IMPORT SAMPLE: wie es gebaut ist](#vorhören-im-import-sample-wie-es-gebaut-ist)
 
 ## Wann der Swap an ist
 
-Der Swap ist nur an, wenn die ganze Datei größer ist als `ss_cap + 0x1000`. Der Vorgabewert von `ss_cap` ist 25 MiB, also 26.218.496 Byte. Verglichen wird die ganze Datei mit ihren Record-Headern, nicht die Summe der PCM-Daten. Kleinere Dateien lädt der native Gesamtlader. Gemessen im Emulator ist der Start mit nur Index und aktivem Pattern damit nicht für jede Bibliotheksgröße umgesetzt. Folge für Tests: Sitzungen mit einer 24-MB-Datei prüfen den nativen Modus mit installierten Haken, nicht die dynamische Auslagerung.
+Auf der roten ist der Swap immer an, für jede Dateigröße. Aus ist er nur, wenn EXIT beim Einschalten gehalten wird; dann lädt die Firmware wie ohne Patch und speichert nicht selbst. Der Start liest den Index und lädt nur die Samples, die das erste Pattern benutzt. Den Rest lädt der Swap, wenn ein Pattern, ein Part oder der OSC-Drehgeber ihn braucht. Auch eine Datei, die ganz in den DSP passen würde, lädt der Start nicht ganz. Ein Speichern über den Kartenschreiber lässt den Swap an (Modus 1), auch bei einer kleinen Datei.
+
+Gemessen im Emulator, rot und Hacktribe, echtes DSP-Budget:
+
+- Fall `swap:on_and_only_the_pattern_for_a_file_the_dsp_holds`: eine Datei mit 4 Samples, das Startpattern benutzt 500. Modus 1, im DSP nur 500.
+- Fälle `swap:a_small_library_*`: fünf Samples 500 bis 504, Startpattern 500, Pattern 1 benutzt 503 und 504. Nach dem Start liegt nur 500 im DSP. OSC +1 auf dem ersten Part wählt 501, der Part übernimmt 501 erst mit geladener PCM, die PCM gleicht der Datei. Der Wechsel auf Pattern 1 kommt und lädt 503 und 504, danach liegen 500, 501, 503 und 504 im DSP.
+- Fall `swap:exit_at_power_on_keeps_the_firmware_load`: mit gehaltenem EXIT Modus 0, alle 10 Samples im DSP.
+- Tabellen und PCM eines nachgeladenen Samples sind dieselben wie beim Laden mit gehaltenem EXIT (`swap:the_swap_loads_like_the_firmware`).
+
+Startzeit, gemessen im Emulator (Emulatorzeit bis zum Hauptbildschirm, 12 Samples zu je 200 KB, Datei 2.418.880 Byte, das Startpattern benutzt 500 und 501): rot 8,35 s mit ganzem Laden, 3,73 s mit Laden nur des Startpatterns; Hacktribe 6,40 s und 1,75 s. Die Karte des Emulators ist rund 20 mal langsamer als die am Gerät (siehe [Fallen der Gerätemessung](#fallen-der-gerätemessung)), am Gerät ist der Gewinn in Sekunden deshalb kleiner. Am Gerät nicht gemessen.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
 
@@ -52,7 +63,7 @@ Der Swap behandelt einen Werks-Platz wie einen Nutzerplatz (`swap_slot`), wenn:
 - er nicht Platz 499 ist (am Gerät 500, das Ei-Sample, das die Firmware bei jedem Start neu lädt),
 - seine Importnummer 50 oder größer ist; kleinere Nummern sind Oszillatoren (Korgs eigener Import trennt dort genauso). Damit bleiben Korgs Plätze 0 bis 17 und die Hacktribe-Oszillatoren außen vor.
 
-Verdrängt wird er nur, wenn seine Metadatenzeile ihm gehört (Feld `+22` der Zeile ist der Platz; bei den Werkszeilen der Datei gemessen im Emulator). Ein Nutzeralias auf eine Werkszeile bleibt dadurch geschützt. Eine Werkszeile, die seit dem Start bearbeitet wurde, ist wie eine Nutzerzeile schmutzig und bleibt im DSP. Speichern, Import und Snapshot bleiben bei 500 bis 998: Werks-Plätze gehen weiter an Korgs Import allein.
+Verdrängt wird er nur, wenn seine Metadatenzeile ihm gehört (Feld `+22` der Zeile ist der Platz; bei den Werkszeilen der Datei gemessen im Emulator). Ein Nutzeralias auf eine Werkszeile bleibt dadurch geschützt. Eine Werkszeile, die seit dem Start bearbeitet wurde, ist wie eine Nutzerzeile schmutzig und bleibt im DSP. Speichern und Snapshot schreiben auch einen bearbeiteten Werks-Platz in die Datei, Platz 499 nie; Löschen bleibt bei 500 bis 998, ein Import auf einen Werks-Platz geht weiter an Korgs Import allein. Gemessen im Emulator: `swap:native_sample_factory_write`.
 
 Gemessen im Emulator, Korg rot und Hacktribe, Fall `swap:a_factory_sample_in_the_file_is_loaded_evicted_and_reloaded`: Werks-Plätze 330 und 331 in der Datei, das Startpattern nutzt sie nicht. Der Wechsel auf ihr Pattern lädt sie, zwei Patterns später sind sie verdrängt, beim nächsten Wechsel wieder geladen, PCM jedes Mal gleich, keine Asserts.
 
@@ -147,6 +158,19 @@ Regeln (hergeleitet, im Emulator und im ARM-Modell geprüft):
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
 
+Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, nicht nachgestellt): `place` fragt `first_fit`
+nach einem Platz. Gibt es keinen, verdrängt es den ersten freigebbaren Slot in Slot-Reihenfolge und fragt erneut, höchstens 500 Mal.
+Ob das Ziel nach den Verdrängungen überhaupt passt, prüft es vorher nicht. Passt es auch dann nicht, etwa weil die Lücken verstreut
+liegen, sind die verdrängten Samples umsonst aus dem DSP, und der Auftrag wartet auf den nächsten Versuch. `first_fit` prüft die
+Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
+
+Der Swap hebt den DSP-Frei-Zeiger (`0xC00F9C80`) nur an: `start_install` setzt ihn auf das Ende der neuen Zeile, wenn das höher
+liegt, `boot_pool` beim Start mindestens auf den Anfang des Nutzerbereichs, und `publish` stellt nach der nativen Reservierung den
+höheren alten Wert wieder her. Senken kann ihn nur Korgs Löschroutine `0xC004E558`, auch beim Verdrängen, und nur beim letzten
+physischen Sample (Abschnitt [Platz im DSP](#platz-im-dsp-der-allocator-der-firmware)). Verdrängt wird nur in `place`, also beim
+Laden. Eine Aufnahme löst keine Verdrängung aus und beginnt am Frei-Zeiger. Der Platz für Aufnahmen wird bei eingeschaltetem Swap
+deshalb mit der Zeit kleiner (hergeleitet, nicht gemessen).
+
 Veröffentlichen eines geladenen Samples (hergeleitet, im Emulator geprüft): Die letzte Generationsprüfung, die Kontextprüfung, das vorübergehende Setzen des DSP-Frei-Zeigers und die native CPU-Reservierung liegen in einem kurzen IRQ-geschützten Abschnitt. Danach wird der IRQ-Zustand wiederhergestellt. DSP-Übertragung und Part-Aktualisierung bleiben außerhalb. Ein veralteter Auftrag erreicht die native Reservierung nicht, ein verbotener Kontext wird davor abgefangen. Bei nativer Verweigerung bleiben Stack, IRQ-Maske und Frei-Zeiger erhalten. 1215 emulierte Befehle laufen dabei mit maskierten IRQs, die native Funktion gibt zwischendurch nichts frei.
 
 Cache-Integrität: Die Prüfsumme beim Vorausladen beginnt mit dem ursprünglichen Deskriptor, danach kommen die normalisierten PCM-Wörter. Beim Laden aus dem Cache wird der Deskriptor zuerst in das getrennte Ziel kopiert, die Summe läuft über diese kopierten Metadaten plus PCM. Bei Abweichung wird die Cache-Generation verworfen, der Slot bleibt von der Karte ladbar und gilt nicht als dauerhaft fehlerhaft. Das Format der vier Wörter je Verzeichniseintrag bleibt.
@@ -165,8 +189,10 @@ Quelle: Messung 2026-11-09/sample-swap-develop
 
 Bereitschaft gegen Planung (gemessen im ARM-Modell und im Emulator):
 
-- Gescheiterte oder fehlende Nutzerslots halten den Wechsel auf. Die Ladeplanung darf gescheiterte Aufträge überspringen, die Bereitschaft nicht. Ein Ziel ist erst bereit, wenn jeder benötigte Nutzerslot über die drei Zuordnungen als aktiv im DSP gefunden wird, auch wenn er im aktuellen Dateikopf fehlt. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
-- Beide Wechselhaken prüfen auch in `MODE = 2` weiter. Vollständig residente Ziele dürfen weiter wechseln, sie brauchen keinen DSP-Transfer.
+- Ein Ziel ist bereit, wenn jeder benötigte Nutzerslot, den der Swap laden kann, als aktiv im DSP gefunden wird. Ein Slot, der in der Datei fehlt (gelöscht oder nie auf der Karte) oder dessen Ladeauftrag gescheitert ist, hält den Wechsel nicht auf: der Wechsel kommt, der Part behält die Nummer und bleibt stumm, wie bei der Firmware ohne Swap. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
+- Ohne gültigen Dateikopf hält jeder nicht residente Nutzerslot den Wechsel auf, weil dann nicht feststeht, was fehlt.
+- Nach einem Kartenfehler (`MODE = 2`) lädt nichts mehr, Wechsel kommen sofort, nicht residente Slots bleiben stumm.
+- Ein Seek- oder Lesefehler auf der Swap-Datei schaltet nicht sofort auf `MODE = 2`. FatFs behält einen Plattenfehler im Handle (`FIL + 7`), danach scheitert jeder weitere Aufruf darauf, auch wenn die Karte wieder liest. Der Swap schließt das Handle deshalb, verwirft den Auftrag ohne `FAILED`-Marke und öffnet die Datei beim nächsten Auftrag neu. Erst nach drei Fehlern ohne einen fertigen Auftrag dazwischen (`CARD_RETRIES`, Zähler `AUX + A_RETRY`) oder wenn das Neuöffnen scheitert, gilt die Karte als fehlerhaft.
 - Ein gelatchter Transportfehler stoppt weitere Ladeaufträge, die Kette behält ihren letzten Wiederholungszähler. Ein gescheiterter Ladeversuch macht einen Slot nie spielbar.
 - Mit einem DSP-Fehler verweigert die Bereitschaft auch residente, leere und nur mit Werkssamples belegte andere Patterns, das laufende bleibt. Gemessen im Emulator: Ohne diese Regel wechselt die Nummer von 0 auf 5 trotz DSP-Fehler. Vorhandene PCM beweist nicht, dass die Stimmen- und Parameterkommandos des neuen Patterns laufen können. Ein reiner Kartenfehler bleibt davon getrennt.
 
@@ -174,9 +200,11 @@ Quelle: Messung 2026-10-27/sample-swap-1-4, Messung 2026-10-29/sample-swap-warte
 
 Pausenregeln (hergeleitet, mit erzeugten ARM-Tabellen gemessen):
 
-- Ladeabschnitte laufen nur auf der unverdeckten Hauptseite in einem der Sequencer-Zustände 0 bis 5.
-- Fenster, andere Seiten, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge. Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
-- Das Pausieren behält den zuletzt beobachteten PLAY-Zustand. Sonst würde die Rückkehr aus einem Menü einen neuen Füllstart auslösen.
+- Ladeabschnitte laufen auf jeder Seite ohne offenes Fenster in einem der Sequencer-Zustände 0 bis 5, auch in GLOBAL, DATA UTILITY und im BLECH-Menü. Der Cache bleibt dabei erhalten, ein Pattern-Wechsel aus einem Menü heraus kommt wie auf der Hauptseite.
+- Die Sample-Seiten (SAMPLE EDIT 37 und 38, Import-Browser 39, das aus ihnen geöffnete BLECH-Menü), Fenster (Sampling, jede Abfrage), die Seite, die sich den Arbeitspuffer der Firmware geholt hat, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge und verwerfen den Cache. Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
+- Das Pausieren behält den zuletzt beobachteten PLAY-Zustand. Sonst würde die Rückkehr von einer Sample-Seite einen neuen Füllstart auslösen.
+
+Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet, zeigt die untere Zeile der Hauptseite statt des Pattern-Namens, wie viele seiner Samples schon im DSP liegen, zum Beispiel `NEXT:002 1/3`. Gezählt werden nur Samples, die der Swap laden kann. Sind alle da, steht wieder der Name.
 - Ein vorübergehend voller DSP markiert den Zielslot nicht als fehlerhaft, das Pattern bleibt aktiv und der Auftrag kann später erneut laufen. Ein Protokollfehler bleibt gesperrt.
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
@@ -227,9 +255,18 @@ Karte gezogen und wieder gesteckt: FatFs' `f_close` auf ein Handle von vor dem Z
 
 ## Part-Auswahl und OSC-Drehgeber
 
-Der OSC-Drehgeber überspringt ungeladene indizierte Slots (gemessen im Emulator, sechs indizierte Slots 500 bis 505, kleines Budget, nur 500 geladen): Der Iterator `0xC0040D50` sucht ab `r0` einschließlich in Richtung `r1` (plus oder minus eins) mit Umlauf über die logischen Nummern 0 bis 998. Der Aufruf bei `0xC0040DB4` übergibt den nativen Importschlüssel an `0xC004E3CC`. Die Funktion löst die Zuordnungstabellen auf und liest bei `0xC004E3E0` das Geladen-Flag `META + 11`. Null führt über `0xC0040DBC` zum nächsten Kandidaten. Im normalen OSC-Pfad folgt kein Kategoriefilter, die getrennte Kategorie-Navigation ist nicht geprüft. Der Namenscache zeigt beim übersprungenen Slot weiter `Sample502` statt des Dateinamens.
+Mit Swap (Modus 1) zeigt der OSC-Drehgeber jedes Sample, das einen Indexeintrag in der Datei hat, ob es im DSP liegt oder nicht. Ausgenommen sind nur Slots, deren Laden gescheitert ist (`FAILED`). Wählt der Regler ein ungeladenes Sample, lädt der Swap es nach, und der Part spielt das alte Sample weiter, bis die PCM vollständig übertragen und veröffentlicht ist (siehe unten, "Part-Auswahl wartet auf PCM"). Gemessen im Emulator:
 
-Der Haken `ss_choice` umschließt nur diesen Auswahlaufruf und behält das ursprüngliche Ergebnis. Nur bei bisheriger Rückgabe null darf im Swap-Modus 1 ein Swap-Platz (`swap_slot`, siehe [Werks-Plätze aus der Datei](#werks-plätze-aus-der-datei)) mit vorhandenem Indexeintrag gewählt werden, der nicht als gescheitert markiert ist (`FAILED`, gemessen im Emulator: Slots 500, 501, 503, 504, 501 gescheitert: OSC +1 von 500 landet auf 503, Fall `swap:osc_skips_a_failed_slot`). Andere Modi, Werkssamples ohne Indexeintrag, leere und ungültige Slots behalten den nativen Weg. Der Haken liest nur den Index. Die Part-Sperre verweigert die Übernahme, bis die PCM vollständig übertragen und veröffentlicht ist. Der Dauerfall (fünf Einträge, Lücke bei 502, kleines Budget) wählt 500, 501, 503 und zurück 501.
+- Fall `swap:osc_selects_indexed_unloaded_samples_and_skips_empty_slots` (fünf Einträge 500, 501, 503, 504, 505, Lücke bei 502, kleines Budget, nur 500 geladen): der Regler wählt 501, 503 und zurück 501, jedes Mal mit der PCM aus der Datei und dem Dateinamen. Der leere Slot 502 wird übersprungen, die Datei bleibt unverändert.
+- Fall `swap:osc_keeps_the_previous_part_until_pcm_is_ready`: der Part übernimmt 501 und 503 erst, wenn sie geladen sind.
+- Fall `swap:osc_skips_a_failed_slot` (Slots 500, 501, 503, 504, 501 als gescheitert markiert): OSC +1 von 500 landet auf 503.
+- Fall `swap:osc_reaches_unloaded_samples_after_a_disk_error_on_the_swap_file` (wie oben, beim ersten Seek steht ein Plattenfehler im Handle): der Regler wählt 501, 503 und zurück 501, Modus bleibt 1, kein Slot gescheitert. Ohne das Neuöffnen ging der Swap auf Modus 2, 501 war gescheitert und OSC +1 von 501 sprang auf Slot 0, an allen ungeladenen Samples vorbei.
+
+Am Gerät gemessen (rot, Hacktribe-Basis, Test-VSB von develop 741ccf71, Bibliothek über 25 MiB mit 255 Einträgen): Modus 2, nur 10 der 255 Einträge im DSP, Slot 554 gescheitert, Dateibesitz "unsicher". Das Datei-Handle des Swaps hatte Fehler 1 (`FR_DISK_ERR`) gespeichert, Dateizeiger 0 und Cluster gleich Startcluster: der Rückwärts-Seek für 554 war beim ersten FAT-Lesen gescheitert. Danach übersprang der OSC-Drehgeber jedes ungeladene Sample. Warum die Karte dieses eine Mal nicht las, ist nicht geklärt.
+
+So geht es: Der Haken `ss_choice` umschließt den Auswahlaufruf des nativen Iterators und behält dessen Ergebnis. Nur wenn der native Weg einen Slot ablehnt, darf im Swap-Modus 1 ein Swap-Platz (`swap_slot`, siehe [Werks-Plätze aus der Datei](#werks-plätze-aus-der-datei)) mit vorhandenem Indexeintrag gewählt werden, der nicht als gescheitert markiert ist. Der Haken liest nur den Index. Andere Modi, Werkssamples ohne Indexeintrag, leere und ungültige Slots behalten den nativen Weg. Die Part-Sperre verweigert die Übernahme, bis die PCM vollständig übertragen und veröffentlicht ist.
+
+Ohne Swap (Korgs Original, oder Modus 0 nach gehaltenem EXIT) überspringt der OSC-Drehgeber ungeladene Slots. Gemessen im Emulator mit dem nativen Iterator ohne Haken (sechs indizierte Slots 500 bis 505, kleines Budget, nur 500 geladen): Der Iterator `0xC0040D50` sucht ab `r0` einschließlich in Richtung `r1` (plus oder minus eins) mit Umlauf über die logischen Nummern 0 bis 998. Der Aufruf bei `0xC0040DB4` übergibt den nativen Importschlüssel an `0xC004E3CC`. Die Funktion löst die Zuordnungstabellen auf und liest bei `0xC004E3E0` das Geladen-Flag `META + 11`. Null führt über `0xC0040DBC` zum nächsten Kandidaten. Im normalen OSC-Pfad folgt kein Kategoriefilter, die getrennte Kategorie-Navigation ist nicht geprüft. Der Namenscache zeigt beim übersprungenen Slot weiter `Sample502` statt des Dateinamens.
 
 Part-Auswahl wartet auf PCM (gemessen im Emulator): Verlangt ein Part, der Slot 500 spielt, den ungeladenen Slot 505, übernimmt der native Aktualisierer die neue Nummer vorzeitig und die Spielart bleibt nach dem Nachladen ungültig. Der Patch erzwingt diesen Ablauf: gewünschte Auswahl 505 setzen, Aktualisierer aufrufen, tatsächliche Auswahl 500 während des Ladens behalten, PCM übertragen und Tabellen eintragen, genau die wartenden Parts nachziehen, tatsächliche Auswahl 505 mit gültiger Spielart prüfen. Die Haken bei `0xC0099FFC` und `0xC0099D88` sichern den äußeren Aktualisierer und direkte Aufrufe der Bindung. Leere und nicht indizierte Auswahlen behalten ihr natives Verhalten. Ein gesperrter DSP-Transport veröffentlicht keine neue Part-Bindung.
 
@@ -257,6 +294,8 @@ Probe bei großer Bibliothek: Eine feste Wartezeit nach dem Start ist keine gül
 Offen: Installation am Gerät, physischer Displaytest, zusätzliche Startzeit durch viele kleine SD-Lesungen.
 
 Quelle: Messung 2026-11-06/sample-swap-namen
+
+Zielwahl von IMPORT SAMPLE: Der Wähler (`0xC006A224`) zeigt neben der Nummer den Namen nur, wenn der Firmwaretest `0xC007DEAC` den Platz belegt meldet. Der Test liest das Geladen-Flag `META + 11`, also ob die PCM im DSP liegt. Im Swap-Modus 1 sah deshalb jeder Platz, dessen Sample nur auf der Karte liegt, leer aus, auch ein gerade auf die Karte importierter. Die Haken `ss_dest_used` (Aufruf bei `0xC006A2A4`) und `ss_dest_name` (Aufruf von `0xC007E2F0` bei `0xC006A2C4`, Code in `tools/patch/sample_names.py`) zählen einen Platz mit Indexeintrag, der nicht gescheitert ist (`loadable`), als belegt und nehmen seinen Namen aus der Namenstabelle. Geladene Plätze und alle anderen Aufrufer von `0xC007DEAC` (SELECT SAMPLE, SAMPLE EDIT) bleiben beim nativen Weg. Gemessen im Emulator auf beiden roten Builds: Werks-Platz 300 aus der Datei, die geladene 501 und die nicht geladenen 502 bis 504 zeigen ihren Namen, ein frisch importierter Platz zeigt den Namen der WAV (Fall `swap:import_destination_shows_the_names_of_used_slots`). Ohne die Haken zeigte nur 501 einen Namen. Werks-Samples aus dem Flash ohne Datei laufen weiter über den nativen Test, im Emulator ohne Flash-Abzug nicht geprüft.
 
 ## Der DSP-Anfragepfad und das Warten
 
@@ -374,7 +413,10 @@ Entschieden vor dem Bau (Plan, der Stand der Umsetzung steht in [Sample-Sammlung
 - Die Karte ist der dauerhafte Sample-Speicher, der DSP hält nur den gerade nötigen Satz. Ein voller DSP verhindert keinen Kartenimport. Es gibt keine zusätzliche Grenze aus DSP-Größe oder Dateigröße. Die Nutzerplätze bleiben 501 bis 999. Die einzelne Datei bleibt durch 32-Bit-Offsets auf 4294967295 Byte begrenzt. Für eine spätere gemeinsame Projektdatei gibt es kein vorweggenommenes Containerformat.
 - Auslöser: Sample-WRITE speichert den geänderten Slot (Name, Loop, Slice und destruktive Bearbeitung zusammen). Import, bestätigtes Löschen und fertige Aufnahme oder fertiges Resampling sind direkte Speicheraufträge ([Import](#import-auf-die-karte-geladen-bei-bedarf)). Abspielen, Sample-Auswahl, Patternwechsel und Swap schreiben nie. WRITE ohne Änderung hängt nichts an. Ein einzelner Drehgeberschritt oder das bloße Verlassen der Bearbeitung speichert nicht. Das normale Pattern-WRITE schreibt keine Sample-Bibliothek.
 - Erfolg melden Sample-WRITE, Import und Löschen erst, wenn der gemeinsame Schreibweg den neuen Kartenstand geprüft hat. Bei Fehler bleibt der Zustand als ungesichert erkennbar, ein nur im DSP geänderter Slot gilt nicht als gespeichert.
-- `EXPORT ALL SAMPLE` entfällt erst, wenn alle diese Wege samt Aufnahme und Resampling ersetzt und geprüft sind. Den Menüpunkt allein auszublenden reicht nicht, auch direkte Aufrufe des nativen Überschreibwegs müssen geschützt sein. Ein Wegfall vor dem Ersatz würde Daten verlieren.
+- `EXPORT ALL SAMPLE` schreibt nicht mehr, solange der Swap an ist (Modus 1 oder 2): der Aufruf `F_OPEN` des Exports (Haken `0xC0039FB0`) liefert einen eigenen Fehlercode, die Fehlerzuordnung (`0xC0039FBC`) macht daraus das Fenster "Warning / Samples Auto-Saved", die Datei bleibt unverändert. Ohne den Patch `sample-errors` zeigt das Fenster "Unknown Error.". Mit EXIT beim Einschalten ist der Swap aus und der Export schreibt wie bei Korg. Gemessen im Emulator, rot und Hacktribe.
+- Automatisches Speichern: WRITE auf den BLECH-Seiten von SAMPLE EDIT (CATEGORY, ONE SHOT, REVERSE, DECLICK) und das bestätigte TURN MONO setzen ein Bit in der Bitmap bei `SAVE_REQUESTS` (`0xC2767E20`, 1024 Bit). EXIT ohne WRITE setzt keins, dann bleibt die Karte wie sie war. Sobald Korgs Sicherung von SAMPLE EDIT zu ist, im Stand (Transport 0 oder 12), speichert der Befehlstask den niedrigsten Platz mit dem gemeinsamen Schreibweg und löscht erst danach das Bit. Ein Fehlschlag (Karte gezogen) lässt das Bit stehen, der Swap geht auf Modus 2 und versucht es weiter, bis es klappt. WRITE, Aufnahme, Resampling, Import und Löschen speichern wie bisher sofort. Gespeichert wird die ganze PCM mit den Punkten, nicht ab START POINT wie Korgs Export. Gemessen im Emulator, rot und Hacktribe: `samplecat:category_saved_by_write_and_kept_at_start`, `samplecat:exit_without_write_gives_the_old_category_back`, `samplecat:category_save_retried_after_the_card_was_pulled` (Karte beim zweiten Schreibzugriff gezogen, nach dem Stecken gespeichert, nach Neustart da), `samplecat:turn_mono_saved_mono`, `samplecat:reverse_saved_pcm_and_bit`, `samplecat:declick_saved_byte_53`.
+- Sperre gegen automatisches Speichern: die Bitmap bei `NO_SAVE` (`0xC2767EC0`, 1024 Bit, Bit n = Platz n) ist für Funktionen, die Plätze nur vorübergehend belegen und nie auf der Karte haben wollen (z. B. Arbeitsaufnahme, Take, Vorschau). Die Bitmap gilt nur mit `0x4E534156` im Wort `0xC2767EA4`; ein FF-Abbild gilt damit nie als gesperrt. Beim Start löscht `aux_init_all` alle Bits und setzt dieses Kennwort. Jede Funktion setzt und löscht ihre Bits im Befehlstask selbst; der Swap kennt keine Build-Zustände. Ist das Bit eines angeforderten Platzes gesetzt, verwirft das automatische Speichern die Anforderung, ohne zu schreiben. Nach erfolgreichem nativen Entladen entfernt der Swap die Sperren aller Plätze, die auf die geleerte physische Zeile zeigen, auch über indirekte Zuordnungen. Nach bestätigtem Löschen entfernt er die Sperre auch für einen schon ausgelagerten Platz. Eine nach einem Abbruch stehengebliebene Sperre hält bis zum Leeren des Platzes oder zum Neustart. Der explizite Einzelplatzaufruf `persist_save(slot)` ignoriert die Sperre, ebenso WRITE, Aufnahme, Resampling und Import. Automatisches Speichern läuft im Befehlstask über denselben Schreibweg. Gemessen im Emulator, rot und Hacktribe: `samplecat:no_save_mark_keeps_the_slot_off_the_card`.
+- Werks-Plätze unter 500 speichert der gemeinsame Schreibweg auch, wenn ihr Sample bearbeitet wurde; Platz 499 (am Gerät 500, das Ei-Sample) nie.
 - Beim künftigen Projektladen wird Cache-RAM dynamisch und exklusiv ausgeliehen. Übergabe und Rückgabe müssen vor der Projektanbindung gebaut sein, der Cache wird nicht dauerhaft verkleinert.
 - Anbindung geladener Zeilen an den Dateioffset: Nur Status 0 bei `0xC0036700` (nach dem Parseraufruf) darf eine Bindung veröffentlichen. Nach einem Parserfehler kann der Deskriptor noch den vorherigen Slot enthalten. Deskriptor-Slot und Header-Slot dürfen nicht ungeprüft gleichgesetzt werden.
 - Der Boot-Aufruf `0xC002AE58` erzeugt den nativen Standardpfad unabhängig von der Datei. Die frühe EXIT-Entscheidung muss erhalten bleiben.
@@ -424,6 +466,13 @@ Stand der Messung 9.11., Emulator, nur dort belegt:
 - Reine PCM-Änderungen ohne Metadatenänderung müssen vor der Signaturprüfung markiert werden, sonst bleibt die physische Zeile verdrängbar (`tools/emu/sample_protection_cases.py --pcm-write`, Stock und Hacktribe, am Gerät kein Datenverlust gesehen). Der gemeinsame native Schreiber beginnt bei `0xC00146B4`, ein Haken dort markiert überlappende aktive Nutzerzeilen vor dem Schreiben, die Probe besteht damit (Commit `207c3df5`).
 - Gemessen im Emulator: `native_dsp_scope.py` allein prüft den Modus vor dem Erwerb der Ressource 1, nicht Bibliothek, Generation und Aufrufzuordnung nach der möglichen Wartephase (isolierter Lauf: Generation 7 auf 8, Modus 1 auf 2, Schrittsperre 1 auf 0, der native Aufruf läuft weiter). Frist und Nachprüfung liefert der [Erwerb mit Frist](#der-erwerb-von-ressource-1-mit-frist).
 - Die Veröffentlichung einer neuen Aufnahme bei `0xC004F128` macht die inaktive physische Zeile 600 aktiv, ohne die Schutzrevision zu ändern: Eine vorher vorbereitete Verdrängungsprüfung lässt die Zeile zu, eine neu aufgebaute sperrt sie. Ersatzfunktionen der Probe: DSP-Endzeiger `0xC004E23C`, native Initialisierung `0xC004DF90`. Ob das später geschlossen wurde, ist hier nicht geprüft.
+- Hergeleitet, nicht nachgestellt: `place` ruft nur `protection_scan`, nie `protection_refresh` (`tools/patch/sample_protection.py`).
+  Ist eine Suche fertig und sind Schutzrevision und Generation unverändert, gilt die alte Suche weiter, ohne neu zu prüfen. Eine
+  Änderung an Metadaten, PCM oder Namen, die an keinem der Haken (`MUTATIONS`, `STORES`) vorbeikommt, bleibt so bis zur nächsten
+  Revisions- oder Generationsänderung unbemerkt, die Zeile bleibt bis dahin verdrängbar. Welcher Weg am Gerät das auslöst, ist offen.
+- Hergeleitet, nicht nachgestellt: Die App schreibt `e2sSample.all` über USB mit eigenen FILE-Befehlen und eigenem Dateiobjekt
+  (`tools/patch/blech_sysex.py`, `src/usb-sample-file.mjs`). Dieser Weg fragt weder den Dateibesitz des Swaps noch dessen Index
+  ab. Ein laufender Swap kann danach mit einem veralteten Bild der Datei weiterarbeiten.
 - Offen sind außerdem der gesamte obere RAM für jeden Besitzer und jede DMA-Lebensdauer, der vollständige Swap-Build am Gerät (dynamisches Startpattern, Namen ungeladener Samples, Slotwechsel, fortlaufende Stimmen, Karten- und DSP-Fehler), das dauerhafte Speichern nativer Sample-Änderungen und der Ersatz des Gesamtexports, der eine große Bibliothek nicht auf den DSP-Ausschnitt kürzen darf.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
@@ -453,3 +502,49 @@ Test am Gerät, noch nicht gelaufen:
 12. Blinken: Nach EXIT, nach dem Wechsel und mit SHIFT + PART MUTE leuchten alle Pads wieder normal, keins bleibt dunkel.
 
 Quelle: Idee 82
+
+## Vorhören im IMPORT SAMPLE: Messung vor dem Bau
+
+Für das Vorhören einer WAV im Dateibrowser von IMPORT SAMPLE (Plan für 1.5). Gemessen im Emulator auf Hacktribe und Korgs rotem 2.02, beide mit dem BLECH-Satz, Swap aus und an. Am Gerät nichts.
+
+- **Wo der Cursor steht.** Bildschirm 39 ist Browser und Platzwahl zugleich. Das Objekt des Bildschirms hält bei `+0x3C` den Schritt: 0 Browser, 1 Platzwahl (MENU auf einer WAV, geschrieben bei `0xC006A3C4`), 2 nach dem Import. Die Dateiliste liegt bei `0xC0345ECC`: `+0x308` bis `+0x30C` die Einträge, `+8` die Ansicht (0 außerhalb des Browsers), der Cursor ist `[Ansicht + 0x364]`. Ein Eintrag hat bei `+4` den Typ (0 Ordner, 1 Datei, 2 eine Ebene hoch), bei `+8` den Namen. `0xC003CA08(Liste, Index)` gibt den Pfad als `SD:/name.wav`.
+- **Was ein Pad dort heute tut.** In TRIGGER spielt es den Part des Pads und wählt ihn aus (Pad 4: Part 4 klingt, Auswahl wechselt, die Pad-LEDs folgen).
+- **Laden ohne Karte zu schreiben.** Korgs eigener Import `0xC003644C(Pfad, Platz)` direkt aufgerufen (nicht über die Stelle `0xC0038DE0`, die der Swap auf die Karte umleitet) lädt die WAV in einen freien Nutzerplatz im DSP und schreibt nichts auf die Karte. Mit Swap aus und an gleich: Platz 998 geladen, 20000 Frames in 0,25 s Host-Zeit. `DELETE 0xC004E558(Platz)` gibt den Platz danach wieder frei, der freie DSP-Speicher ist wieder genau wie vorher.
+- **Höchstens 5 Sekunden.** Im Parser an der Stelle des Swap-Hakens `0xC003621C` hält `r6` die PCM-Bytes im DSP, der Deskriptor (`r8`) bei `+0x2C` das Ende, `+0x30` den Loop-Start, `+0x3C` die Länge, `+0x48` die Rate, `[sp + 0x20]` die Bytes der Datei. Diese fünf Werte auf 5 s gekürzt: eine WAV mit 10 s lädt mit 480000 Bytes, Ende in der Wiedergabetabelle `0x752FE`. Der Platz-Test des Parsers (`0xC0036234`, sonst Code `0x21` "Memory Full") kommt erst danach, er sieht also schon die gekürzte Länge.
+- **Alle Pads gleich wie in SAMPLE EDIT.** SAMPLE EDIT ruft `0xC007F2B4(Modell, Platz)`: sichert das Pattern nach Modell `+0x70C`, setzt alle 16 Parts auf den Platz und markiert `+0x470C`. `0xC007F130(Modell)` stellt das Pattern zurück. Den Pad-Modus setzt `0xC0060A70(0xC0044C00(), Modus)`, SAMPLE EDIT nimmt 13. Im Browser so gesetzt und dann immer Pad 0 an `0xC0044874` gegeben: in jedem Pad-Modus (TRIGGER, SEQUENCER, KEYBOARD, CHORD, STEP JUMP, PART MUTE, PART ERASE, PATTERN SET) spielt Part 0 die Note 60, das Pattern ist danach Byte für Byte gleich, der alte Modus ist zurück.
+- **Auswahl.** Ein Pad an `0xC0044874` wählt seinen Part aus (`0xC0044E14`, Auswahl-Objekt `[0xC0348880]`, `+0x14`). Das Vorhören muss die Auswahl danach zurücksetzen.
+- **STOP.** Der Sequencer steht, wenn `[0xC0030D28() + 0x308]` 0 ist.
+
+Quelle: Messung
+
+## Vorhören im IMPORT SAMPLE: wie es gebaut ist
+
+Gebaut auf beiden roten Builds (Hacktribe und Korgs rotes 2.02), im Emulator geprüft (`tools/emu/import_preview_cases.py`), am Gerät nichts. Code: `tools/patch/script_preview.s` in der Laufzeit, `ss_preview_place` und der Schnitt auf 5 s in `tools/patch/sample_swap.py`. Die blaue hat nur leere Stummel (`script_preview_none.s`).
+
+- **Wann.** Bildschirm 39, kein Fenster offen, Schritt 0 (Browser), der Sequencer steht und der Cursor steht auf einer WAV. Dann gehören alle 16 Pads dem Vorhören, in jedem Pad-Modus. Sonst gehen die Pads wie immer an die Firmware. Korgs Tasten im Browser (MENU, EXIT, Drehgeber) bleiben unverändert.
+- **Eingabe.** `preview_input` sitzt im Eingabe-Haken nach der Schutzprüfung und nimmt die Pad-Meldungen weg. Eine Maske der gedrückten Pads filtert die Druckwiederholungen. Ist die Datei schon gebunden, startet ein Druck den Ton neu, sonst setzt er nur einen Wunsch (`TAP`).
+- **Laden.** Der Rahmen-Haken (`preview_frame`) macht aus dem Wunsch einen Auftrag mit dem Pfad, der CommandTask (`preview_command`, nach dem Audiodienst) lädt: der höchste freie Nutzerplatz von 998 abwärts, Korgs Import `0xC003644C` direkt, also nichts auf die Karte. Das Wort `PREVIEW` des Swaps (`STATE + 0x1FC`) auf 1 kürzt die Datei im Parser-Haken auf 5 s, Ende, Loop-Start und Länge mit.
+- **Voll.** Kommt `0x21` (Memory Full), ruft das Vorhören `ss_preview_place` über den Zeiger bei `CODE1 + 4`. Schläft der Swap (`MODE` 0, die Bibliothek passte beim Start ins Budget), weckt ihn das: `MODE` 1 und `boot_pool`, außer EXIT war beim Einschalten gedrückt (`[PANEL] + 0x18`, `KILL`). Dann schützt es die Samples des laufenden Patterns, erlaubt `swap_ok` das Verdrängen, und `place` sucht Platz im Budget des Swaps. An diese Stelle setzt das Vorhören den Allocator-Cursor `0xC00F9C80` und importiert noch einmal. Danach steht der Cursor wieder auf dem größeren der beiden Werte. Was verdrängt wurde, lädt der Swap wieder, wenn ein Pattern es braucht. Nur wenn alles Geladene zum laufenden Pattern gehört, zeigt das Laufzeit-Popup zwei Sekunden "Error" und "DSP FULL". Mit EXIT beim Einschalten ist die ganze Laufzeit aus, also auch das Vorhören.
+- **Erst beim Druck.** Der Cursor allein lädt nie, erst ein Pad-Druck auf der WAV. Geht der Cursor während des Ladens weiter, setzt der Rahmen jedes Bild Bit 30 im Wort `PREVIEW` (nicht bei 0 und nicht bei 2, solange `place` läuft). Die Parser-Haken `protect_pcm_parser_write` und `protect_pcm_parser_tail` (`tools/patch/sample_pcm.py`) prüfen es nach jedem 64-KiB-Stück und brechen wie bei einem Schreibfehler ab (Code 4, Bit 29 frei, damit das Ruhewort `0xFFFFFFFF` nicht zählt). Der CommandTask setzt dann `FREE`, der Platz wird gelöscht.
+- **Spielen.** Gebunden wie SAMPLE EDIT: Auswahl und Pad-Modus gesichert, `0xC007F2B4(Modell, Platz)`, Pad-Modus 13, Note an Pad 0. Loslassen des letzten Pads schickt Note aus.
+- **Aufräumen.** Cursor weg von der Datei, eine Taste, EXIT: Note aus, Auswahl zurück, `0xC007F130` stellt das Pattern zurück, alter Pad-Modus, dann löscht der CommandTask den Platz (`DELETE 0xC004E558`).
+- **LEDs.** Im Browser auf einer WAV alle 16 Pads rot, nach dem Laden alle blau, beide Tabellen des LED-Managers, gesendet nur bei Änderung. Verlässt der Cursor die WAV, holt `0xC00892D4` die normalen LEDs einmal zurück.
+- **Speicher.** RAM ab `0xC018F630`, der eigene Platz `PREVIEW` hinter `DUG_STATE` (256 Bytes, davon 192 belegt, FF beim Einschalten zählt als Ruhe). Code: 1764 Bytes in MORE3, danach bleiben dort 11.920 Bytes vor den Sprachtexten. Im MORE-Bereich bleiben 2000 Bytes Reserve. CODE1 des Swaps: 36 Bytes frei, PROTECTION_CODE: 32 Bytes frei (Stand 2026-12-03).
+
+Gemessen im Emulator auf beiden roten Builds, jeweils grün:
+
+- Pad lädt Platz 998, Part 0 klingt, Pads blau, Pad-Modus 13 solange gebunden. Zweiter Druck spielt die Note neu.
+- Cursor auf eine andere Datei: Platz 998 wieder frei, Pads rot, Auswahl (Part 5) und Pad-Modus zurück.
+- Eine WAV mit 300000 Frames (6,25 s) lädt mit 480000 Bytes, 24 Bit genauso, Stereo mit 960000 Bytes.
+- Eine kaputte WAV, schnelles Drehen und Drücken, eine gezogene Karte: nichts bleibt geladen, Auswahl und Pad-Modus zurück, keine Assertion.
+- Pad-Modi 3, 4, 5, 6, 7, 0, 2, 9: jedes Mal gebunden und danach der alte Modus.
+- Pattern Byte für Byte gleich, die geladenen Samples bleiben, das Kartenabbild Byte für Byte gleich.
+- Swap an, DSP voll: die zwei Samples, die kein Part mehr nutzt, gehen raus, das des laufenden Patterns bleibt, die Datei lädt. Zurück auf Pattern 0 lädt der Swap die zwei wieder.
+- Swap schlafend (`MODE` 0), DSP voll: das Vorhören weckt ihn (`MODE` 1), 500 und 501 gehen raus, die Datei lädt. Zurück auf Pattern 0 sind 500 und 501 wieder da.
+- Alles Geladene gehört zum laufenden Pattern: der Text DSP FULL wird gezeichnet, nichts geladen. EXIT beim Einschalten: Swap bleibt aus, das Vorhören startet nicht.
+- Cursor über vier WAVs ohne Druck: nichts lädt. Pad auf einer 6,25-s-WAV, 0,2 s später Cursor weiter: das Laden endet 0,04 s danach (vorher lief es noch 0,78 s bis zum Ende), Platz frei, DSP und Allocator-Cursor wie vorher, Pads rot.
+- Der Sequencer läuft im Browser nicht: DATA UTILITY öffnet nicht, solange er spielt, PLAY im Browser startet ihn nicht. Das Transport-Wort von Hand auf 1 gesetzt: die Pads gehen an die Firmware.
+
+Bekannt: Ist beim Binden kein Pad mehr gedrückt, kommt kein Note aus, das Sample spielt bis zu seinem Ende (höchstens 5 s).
+
+Quelle: Messung

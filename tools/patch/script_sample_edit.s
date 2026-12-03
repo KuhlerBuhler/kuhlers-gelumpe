@@ -1,7 +1,9 @@
 ; CATEGORY: the page of the BLECH menu (level 9, M_LEVEL_SE) that shows itself as page 3 of the firmware's SAMPLE EDIT, behind
 ; RENAME. The dial sets the category of the sample SAMPLE EDIT edits in the name table; WRITE saves the sample through the
 ; firmware's own WRITE (command 0x25), which takes the category from the name table into its record in e2sSample.all, as it takes
-; RENAME's name (docs/messungen/2026-11-21-sample-kategorie.md). The Sampler's builds only, the synth has script_sample_edit_none.s.
+; RENAME's name; the sample swap then writes the sample to e2sSample.all on the card as well (se_save_request). Without WRITE
+; the card keeps the old category, the next start has it again (docs/messungen/2026-11-21-sample-kategorie.md). The Sampler's builds only, the synth has
+; script_sample_edit_none.s.
 .equ SE_PAGE, 0xC0691278      ; the page SAMPLE EDIT shows (0 SELECT SAMPLE, 1 RENAME, 2 START POINT .. 9; above 9 its windows)
 .equ SE_RESUME, 0xC0691280    ; byte: 1 makes screen 38 open on SE_PAGE, as after RENAME; 0 makes it start over
 .equ SE_NAMES, 0xC047B08C     ; the name table, 32 bytes a slot: +0x10 the category (0 to 17), +0x12 the wave number (u16)
@@ -20,6 +22,7 @@
 .equ SE_TEXT_MONO, 0xC00A7337  ; "Mono"
 .equ SE_TEXT_STEREO, 0xC00A733C ; "Stereo"
 .equ SE_BUSY, 0xC0345EC4       ; byte: the firmware's SAMPLE EDIT is busy (its WRITE waits for it, as ONE SHOT's does)
+.equ SE_SAVE, 0xC2767E20       ; 1024 bits, a slot the sample swap saves to e2sSample.all (sample_swap.SAVE_REQUESTS)
 .equ SE_SNAP, 0xC0345A2C       ; the firmware's snapshot of SAMPLE EDIT's sample as stored (esli layout): +18 category, +52 one shot
 .equ SE_EDITED, 0xC0345A20     ; byte: the firmware's "edited" byte, EXIT gives the snapshot back when it is set (0xC0039420)
 .equ SE_MODE, 0xC0691288       ; the pad mode screen 38's constructor keeps and its destructor sets again (0xC0069F98, 0xC0069440)
@@ -386,7 +389,7 @@ menu_text_se_declick:
     ldrne r1, =str_on
     b menu_text_se_put
 ; REVERSE: ON when bit 1 of the play table's byte 15 is set (esli byte 53): the sample's PCM lies reversed in the DSP and on the card
-; after EXPORT ALL SAMPLE; "---" as on CATEGORY
+; after WRITE; "---" as on CATEGORY
 menu_text_se_reverse:
     add r0, r5, #M_TITLE
     ldr r1, =str_ue_reverse
@@ -542,8 +545,9 @@ menu_value_se_reverse:
     b menu_value_done
 ; level 9, a key (r6, menu_slot_keys): WRITE on CATEGORY, ONE SHOT and DECLICK does what WRITE does on SAMPLE EDIT's own pages
 ; (0xC006F094 on screens 37 to 39): it posts the firmware's command 0x25, which keeps the points and saves the sample with its name
-; and category to the card; EXIT without it gives the old points back. Not while the firmware's byte 0xC0345EC4 says it is busy, as
-; there.
+; and category to the card, and asks the sample swap to write the sample to e2sSample.all (se_save_request), PCM included, so a
+; REVERSE stays on the card too; EXIT without it gives the old points back. Not while the firmware's byte 0xC0345EC4 says it is busy,
+; as there.
 menu_keys_se:
     ldr r0, =MENU_STATE
     ldr r0, [r0, #M_PAGE]
@@ -562,6 +566,7 @@ menu_keys_se:
     mov r1, #0
     mov r2, #0
     bl POST_COMMAND
+    bl se_save_request
     ldr r0, =MENU_STATE             ; "saved" in the third line for SE_SAVED_MS after "Working..." (se_frame), or until the dial moves
     mov r1, #1
     str r1, [r0, #M_STATUS]
@@ -594,9 +599,35 @@ menu_keys_se_mono:
     bne menu_keys_done
     bl se_mono
     cmp r0, #0
+    blne se_save_request
+    cmp r0, #0
     movne r0, #SE_DONE
     str r0, [r5, #M_STATUS]
     b menu_keys_done
+.pool
+; Marks SAMPLE EDIT's sample for the sample swap, which writes it to e2sSample.all once SAMPLE EDIT's snapshot is closed: WRITE on
+; CATEGORY, ONE SHOT, REVERSE and DECLICK, and the confirmed TURN MONO. Without the swap nothing reads the bits. Keeps every register.
+se_save_request:
+    push {r0-r3, r12, lr}
+    bl 0xC0035AD8
+    ldr r1, [r0, #0x3FC]
+    ldr r2, =999
+    cmp r1, r2
+    bhs se_save_out
+    mov r2, r1, lsr #5
+    and r1, r1, #31
+    mov r3, #1
+    mov r3, r3, lsl r1
+    ldr r1, =SE_SAVE
+    .word 0xE10FC000                ; mrs r12, cpsr
+    orr r0, r12, #0x80
+    .word 0xE121F000                ; msr cpsr_c, r0: the swap's step clears bits in the command task
+    ldr r0, [r1, r2, lsl #2]
+    orr r0, r0, r3
+    str r0, [r1, r2, lsl #2]
+    .word 0xE121F00C                ; msr cpsr_c, r12
+se_save_out:
+    pop {r0-r3, r12, pc}
 .pool
 ; TURN MONO: SAMPLE EDIT's stereo sample becomes mono in the DSP's memory, (L+R)/2 rounded down as the loader, the app and the blue
 ; mix (asr, no clipping). The firmware keeps a stereo sample as one block of interleaved frames, 4 bytes each; the mono frame i goes
@@ -605,8 +636,8 @@ menu_keys_se_mono:
 ; stay on the same frame: start, loop and end in the play table halve against the sample's DSP offset; the metadata gets half the
 ; PCM bytes and stereo 0. The freed half is lost until the next start, unless the sample is the last one in the DSP: then the
 ; allocation pointer moves back, as the firmware's DELETE SAMPLE does. Last the firmware's own snapshot of SAMPLE EDIT is taken
-; again (0xC0039514, as on opening it), so EXIT without WRITE does not put the stereo metadata back over the mono PCM. The card
-; keeps the stereo file until EXPORT ALL SAMPLE, as with every page of SAMPLE EDIT.
+; again (0xC0039514, as on opening it), so EXIT without WRITE does not put the stereo metadata back over the mono PCM. The confirm
+; is the WRITE of this page: the sample swap writes the mono sample to the card (se_save_request).
 ; -> r0 1 when it converted, 0 when the sample is not a loaded stereo sample.
 se_mono:
     push {r4, r5, r6, r7, r8, r9, r10, lr}
@@ -687,7 +718,8 @@ se_mono_out:
 ; both ends swap (each read, turned round, written to the other end), the rest in the middle turns round in place; reads and writes
 ; go through the firmware's own DSP transfers and its work buffer, as TURN MONO's. The firmware's snapshot of SAMPLE EDIT gets the
 ; same bit, so EXIT without WRITE does not set the bit back over reversed PCM; DECLICK's entry of the sample is dropped, it is
-; computed again on the new PCM. The card gets the reversed PCM and the bit with EXPORT ALL SAMPLE (Korg copies byte 15 through);
+; computed again on the new PCM. The card gets the reversed PCM and the bit with WRITE (se_save_request; Korg's exporter copies
+; byte 15 through);
 ; the blue reads only bit 0 of that byte and plays the PCM as it lies.
 ; r0 = the play table row, r1 = the physical index (se_row). Clobbers r0 to r3, r12.
 se_reverse:

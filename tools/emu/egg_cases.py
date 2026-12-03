@@ -8,8 +8,8 @@ firmware keeps in the flash at switch-off (0x2300F7), and it stays there after a
 With the egg-sample patch (red and Hacktribe, tools/patch/egg_sample.py) the show first loads BLECH onto sample 500 (index 499):
 its name, its metadata and its PCM in the DSP (the DSP model's image, word for word the reference decoder's), the voice's slot
 lookup gives it an entry. Without room in the DSP memory the page says NOT ENOUGH STORAGE, no show runs, nothing is loaded and
-the unlock byte stays; once there is room again the next try loads it. EXPORT ALL SAMPLE writes it into e2sSample.all, and the
-next start loads it from there.
+the unlock byte stays; once there is room again the next try loads it. Saved sample libraries exclude the egg;
+an unlocked start loads its built-in PCM.
 
     tools/emu/.venv/bin/python tools/emu/egg_cases.py --patched NEW.VSB
 """
@@ -29,6 +29,7 @@ import last_pattern_cases  # noqa: E402
 import egg_sample  # noqa: E402
 import ht_osc_cases as hc  # noqa: E402
 import fat32  # noqa: E402
+import sample_swap  # noqa: E402
 from dsp_model import DspModel  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import Dev  # noqa: E402
@@ -189,6 +190,7 @@ def sample_cases(payload, flash=None):
     mc.press(dev, "exit", wait=0.3)
     add("later_shows_load_nothing", again == (1, cursor + 64000, 0) and not dev.m.asserts, f"egg, cursor, uploads {again}")
 
+    swapping = dev.u32(sample_swap.STATE + sample_swap.OFF['MODE']) in (1, 2)
     mc.goto_du_function(dev, 10)                                        # DATA UTILITY > EXPORT ALL SAMPLE
     mc.press(dev, "menu", wait=1.0)
     mc.press(dev, "menu", wait=1.0)
@@ -197,16 +199,21 @@ def sample_cases(payload, flash=None):
     volume = fat32.Volume(card)
     try:
         exported = volume.read(f"/KORG/{hc.folder(payload)}/e2sSample.all")
-    except Exception as error:                                          # noqa: BLE001 the detail names it
-        exported = str(error).encode()
+    except fat32.FatError:
+        exported = b""
     finally:
         volume.close()
     at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else 0
     d = exported.find(b"data", at) if at else -1
     pcm = exported[d + 8:d + 8 + struct.unpack_from("<I", exported, d + 4)[0]] if d >= 0 else b""
     at = struct.unpack_from("<I", exported, 16 + 4 * egg_sample.SLOT)[0] if len(exported) > 16 + 4 * 1000 else None
-    add("export_leaves_it_out", exported.startswith(b"e2s sample all") and at == 0,
-        f"{len(exported)} bytes exported, index of 499 {at}")
+    if swapping:
+        code = dev.u32(mc.load_bar.ERR_CODE)
+        add("export_is_refused", not exported and code == 0x40,
+            f"{len(exported)} bytes exported, warning code {code:#x}")
+    else:
+        add("export_leaves_it_out", exported.startswith(b"e2s sample all") and at == 0,
+            f"{len(exported)} bytes exported, index of 499 {at}")
 
     kept = last_pattern_cases.switch_off(dev)                           # the firmware keeps the unlock in the flash
     if kept is None or kept[EGG_FLASH] != UNLOCKED:

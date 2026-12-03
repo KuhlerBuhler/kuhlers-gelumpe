@@ -27,7 +27,7 @@ test("Data Utility group state has its own area after the sample editor on every
     const groups = runtime.ram.filter(a => a.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");
     assert.equal(groups.length, 1, build);
     assert.equal(Number(groups[0].at), 0xC018F5F0, build);
-    assert.equal(groups[0].length, 32, build);
+    assert.equal(groups[0].length, 64, build);   // the whole slot of the groups, the preview's slot follows
     assert.ok(Number(groups[0].at) + groups[0].length <= 0xC018FF00, build);
     assert.deepEqual(checkRam(set), [], build);
     const intruder = { id: "overlap-test", ram: [{ ...groups[0], length: 1 }] };
@@ -46,6 +46,22 @@ test("the sample swap's code fills the room between the SysEx buffer and its fil
     if (build !== "synth") for (const at of [0xc019a400, 0xc019c400, 0xc019dfff, 0xc019e000, 0xc019efff])
       assert.match(checkRam([...set, claim(at, 1)]).join(), /sample-swap.*overlaps|overlaps sample-swap/, build);
     for (const at of [0xc019a3ff, 0xc019f000]) assert.match(checkRam([...set, claim(at, 1)]).join(), /blech-sysex.*overlaps|overlaps blech-sysex/, build);
+  }
+});
+
+test("the runtime has 9 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
+  const sets = { hacktribe: chosen("hacktribe"), stock: chosen("stock"), synth: read("data/patches/blech-synth.json").patches.map(read) };
+  for (const [build, set] of Object.entries(sets)) {
+    const ram = byId(set, "script-runtime").ram;
+    const area = source => ram.find(entry => entry.source === `tools/patch/script_hooks.py:${source}`);
+    // 12 KiB when MORE4 began at 0xC0149400; Hacktribe's groove table moved it to 0xC014B400, and the import preview and the
+    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them (10,156 bytes
+    // left on red with both); the second section has only about 400 bytes left on red, so the next big feature needs a new area
+    assert.ok(area("LANG").length >= 9 * 1024, `${build}: MORE3 keeps 9 KiB free`);
+    assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
+    const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
+    const preview = area("PREVIEW") ?? ram.find(entry => entry.source === "tools/patch/script_preview.s:PV_STATE");   // the preview took its slot
+    assert.ok(parseInt(dug.at, 16) + dug.length <= parseInt(preview.at, 16), `${build}: the two slots do not overlap`);
   }
 });
 

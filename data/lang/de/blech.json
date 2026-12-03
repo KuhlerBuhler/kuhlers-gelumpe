@@ -2,6 +2,54 @@
  "format": "gelumpe-lang-blech",
  "version": 1,
  "texts": {
+  "bm_ext": {
+   "keep": "Dateiendung"
+  },
+  "bm_folder": {
+   "keep": "Dateipfad"
+  },
+  "bm_t_exit": {
+   "text": "EXIT: WIE IMMER"
+  },
+  "bm_t_kind": {
+   "text": "FALSCHE FIRMWARE"
+  },
+  "bm_t_loading": {
+   "text": "LADE..."
+  },
+  "bm_t_mark": {
+   "keep": "Zeichen"
+  },
+  "bm_t_menu": {
+   "text": "MENU: STARTEN"
+  },
+  "bm_t_no": {
+   "text": "EXIT: NEIN"
+  },
+  "bm_t_none": {
+   "text": "KEINE FIRMWARE"
+  },
+  "bm_t_read": {
+   "text": "KARTE LESEFEHLER"
+  },
+  "bm_t_size": {
+   "text": "FALSCHE GRÖSSE"
+  },
+  "bm_t_start": {
+   "text": "FIRMWARE STARTEN"
+  },
+  "bm_t_sure": {
+   "keep": "Wortlaut der Firmware"
+  },
+  "bm_t_title": {
+   "text": "START VON KARTE"
+  },
+  "bm_t_usual": {
+   "text": "START WIE IMMER"
+  },
+  "bm_t_write": {
+   "text": "WRITE: JA"
+  },
   "calibrate_contrast": {
    "text": "KONTRAST "
   },
@@ -172,6 +220,12 @@
   },
   "pl_path": {
    "keep": "Dateipfad"
+  },
+  "pv_text_error": {
+   "text": "Fehler"
+  },
+  "pv_text_full": {
+   "keep": "Fachwort bleibt"
   },
   "sample_folder": {
    "keep": "Dateipfad"

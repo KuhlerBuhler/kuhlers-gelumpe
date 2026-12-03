@@ -60,6 +60,14 @@ Das Maskottchen von BLECHTRIBE. Als App in der Firmware ist es die letzte Seite 
 
 Siehe: [patcher.md](patcher.md) (Patches `power-off`, `load-bar`), [rettung.md](rettung.md)
 
+<a id="boot-menü"></a>
+
+## Boot-Menü
+
+MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/Firmware`, WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot, ab 1.5.
+
+Siehe: [hintergrund/boot-menue.md](hintergrund/boot-menue.md), `tools/patch/script_bootmenu.s`
+
 <a id="bootloader"></a>
 
 ## Bootloader
@@ -427,7 +435,7 @@ Siehe: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
 
 ## Sample-Swap
 
-Der Patch `sample-swap`: Bei einer großen `e2sSample.all` lädt der Start nur die Samples des ersten Patterns. Weitere Samples kommen von der Karte oder aus dem RAM-Cache, wenn ein Pattern sie braucht. Nur roter Sampler.
+Der Patch `sample-swap`: Bei jeder `e2sSample.all`, auch einer kleinen, lädt der Start nur die Samples des ersten Patterns. Weitere Samples kommen von der Karte oder aus dem RAM-Cache, wenn ein Pattern sie braucht. Nur roter Sampler.
 
 Siehe: [patcher.md](patcher.md) (Patch-Tabelle), `data/patches/sample-swap.json`
 

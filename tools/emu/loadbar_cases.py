@@ -35,6 +35,7 @@ from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import SPLASH, Dev, display_of  # noqa: E402
 from frame_match import matches_pages  # noqa: E402
 import lifetime  # noqa: E402
+import livepattern  # noqa: E402
 import parallel  # noqa: E402
 import power_off  # noqa: E402
 import synthaddr  # noqa: E402
@@ -61,7 +62,7 @@ def has_hooks(payload):
     return spec.CODE_AT <= spec.FLUSH + 8 + (off << 2) < spec.CODE_END
 
 
-def card_with(folder, samples=20, seconds=4, table=None, media=None):
+def card_with(folder, samples=16, seconds=4, table=None, media=None):
     """A formatted card with an e2sSample.all of `samples` samples, together `seconds` of audio, or of `table` (slot: (name,
     frames)) when given, and `media` as Media/loading.blla when given (made once per process)."""
     key = (folder, samples, seconds, repr(table), media and hashlib.sha1(media).hexdigest())
@@ -79,7 +80,7 @@ def card_with(folder, samples=20, seconds=4, table=None, media=None):
     return SDCard(MemoryMedium(bytearray(_card[key])))
 
 
-def file_size(folder, samples=20, seconds=4, table=None):
+def file_size(folder, samples=16, seconds=4, table=None):
     """The size of the e2sSample.all card_with made."""
     return _card.get(("size", folder, samples, seconds, repr(table)))
 
@@ -107,9 +108,11 @@ def without_overlay(payload):
 
 
 class Run:
-    """A device booted with a card (or none), watched every 10 ms of device time until the main screen has been up for a while."""
+    """A device booted with a card (or none), watched every 10 ms of device time until the main screen has been up for a while.
+    The live pattern uses the card's first 16 samples: the sample swap starts with the live pattern's samples only, so with
+    16 samples or fewer the start loads the whole file, as the progress cases need."""
 
-    def __init__(self, payload, flash=None, held=0, card=True, samples=20, seconds=4, panel_version=None, limit=9.0, table=None, fail_at=None, media=None):
+    def __init__(self, payload, flash=None, held=0, card=True, samples=16, seconds=4, panel_version=None, limit=9.0, table=None, fail_at=None, media=None):
         self.payload = bytes(payload)
         self.dev = WatchedDev(self.payload, flash, held)
         self.m = self.dev.m
@@ -119,6 +122,7 @@ class Run:
         if card:
             folder = cardstore.card_folder(self.payload)
             sd = card_with(folder, samples, seconds, table, media)
+            livepattern.name(self.m, sorted(table or (sampleset.sized(samples, int(seconds * 48000)) if samples else {}))[:livepattern.PARTS])
             self.size = file_size(folder, samples, seconds, table)
             if fail_at is not None:
                 FailingCard(sd, self.dev).after = fail_at
@@ -310,8 +314,8 @@ def case_bar(payload, flash):
     mine, theirs = (sum(m for m, _ in pairs), sum(t for _, t in pairs)) if ok else (None, None)
     out.append(entry("loader_is_no_slower", ok and mine <= theirs * 1.01,
                      f"the loader ran {mine and round(mine, 1)} ms with the overlay, {theirs and round(theirs, 1)} ms in the same copy without the overlay's four calls, "
-                     f"summed over cards of 20, 18 and 22 samples ({[(m and round(m, 1), t and round(t, 1)) for m, t in pairs]}); "
-                     f"with EXIT held, every patch of the set off, the card of 20 took {ref.loader_ms() and round(ref.loader_ms(), 1)} ms"))
+                     f"summed over cards of 16, 18 and 22 samples ({[(m and round(m, 1), t and round(t, 1)) for m, t in pairs]}); "
+                     f"with EXIT held, every patch of the set off, the card of 16 took {ref.loader_ms() and round(ref.loader_ms(), 1)} ms"))
     out.append(entry("main_screen_is_no_later", run.main_at is not None and off.main_at is not None and run.main_at <= off.main_at + 20,
                      f"the main screen came at {run.main_at and round(run.main_at, 1)} ms with the overlay and at {off.main_at and round(off.main_at, 1)} ms in the same copy without it; "
                      f"with EXIT held, every patch of the set off, at {ref.main_at and round(ref.main_at, 1)} ms: the rest of the set starts later, the overlay does not"))
@@ -559,9 +563,12 @@ def case_power_while_loading(payload, flash):
     def run(release):
         at_release = None
         dev = WatchedDev(bytes(payload), flash, 0)
-        # 30 s of audio: the load still runs at 7 s at the device's pace too. With 6 s it was over at about 5.5 s and the
-        # firmware's own power path switched off, about 2.5 s after the main screen, not the overlay.
-        dev.m.insert_card(card_with(cardstore.card_folder(payload), 400, 30))
+        # 40 s of audio: the load still runs at 7 s at the device's pace too. With 6 s it was over at about 5.5 s and the
+        # firmware's own power path switched off, about 2.5 s after the main screen, not the overlay. 16 samples, all of them
+        # in the live pattern (the sample swap starts with the live pattern's samples only); 400 smaller ones with 30 s read
+        # longer for their headers, 16 need 40 s to still load at 7 s.
+        dev.m.insert_card(card_with(cardstore.card_folder(payload), 16, 40))
+        livepattern.name(dev.m, sorted(sampleset.sized(16, 40 * 48000)))
         dev.run(0.8)
         t0 = dev.m.time_ns / 1e9
         dev.m.inputs[pin(7, 15)] = 0

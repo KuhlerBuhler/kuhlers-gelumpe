@@ -15,6 +15,9 @@ IMPORT_STATUS = 0xC0038DE4
 NATIVE_RESERVE = 0xC004EDF0
 NATIVE_NAME = 0xC0099788
 TARGET = 502
+DEST = 0xC00F9CCC               # IMPORT SAMPLE's destination number (the slot plus one)
+DEST_NAMED = 0xC006A2C8
+DEST_USED = 0xC007DEAC          # the firmware's own test: 1 when the slot's sample is in the DSP         # the selector has the name of the slot it shows in r0
 
 
 def ready(box):
@@ -302,17 +305,72 @@ def rejected_case(payload, flash, *, missing):
     mode = box.state("MODE")
     uncertain = box.u32(c.spec.FILE_OWNER + 8)
     unchanged = before == data and pcm == box.dsp
-    return c.entry("native_wav_import_rejection_preserves_" + ("missing_library" if missing else "stock_mode"),
+    return c.entry("native_wav_import_rejection_preserves_" + ("missing_library" if missing else "active_swap"),
                    started and found and calls == [TARGET] and statuses == [4] and unchanged
-                   and mode == uncertain == 0 and not box.m.asserts,
+                   and mode == 1 and uncertain == 0 and not box.m.asserts,
                    dict(found=found, targets=calls, statuses=statuses, unchanged=unchanged,
                         mode=mode, uncertain=uncertain, asserts=box.m.asserts))
+
+def destination_names_case(payload, flash=None):
+    """IMPORT SAMPLE's destination shows the name of every slot that holds a sample: a factory slot from the card file
+    the swap keeps on the card, a user slot in the DSP, user slots the swap keeps on the card, and a slot just imported
+    to the card."""
+    # slot 300 is a factory slot whose sample the card file holds, the swap keeps it on the card like 501 to 503
+    samples = {300: ("f300", 40000), **{s: (f"s{s}", 40000) for s in range(500, 506)}}
+    box = c.Box(payload, flash, samples, [500], cap=0x40000, extra={"/imp.wav": c.plain_wav(20000).hex()})
+    started = ready(box)
+    swapped = box.state("MODE") == 1 and box.residents() == [500] and not box.resident(300)
+    shown = {}
+
+    def named(uc, *_):
+        text = bytes(uc.mem_read(uc.reg_read(box.m.A.UC_ARM_REG_R0), 17)).split(b"\0")[0].decode("latin-1")
+        shown[box.u32(DEST) - 1] = text
+
+    box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, named, begin=DEST_NAMED, end=DEST_NAMED)
+
+    def look(slots):
+        found = box.data_utility("import sample")
+        box.tap("menu", 1.0)
+        box.dev.turn(1, 1.0)
+        box.tap("menu", 1.0)
+        for slot in slots:
+            box.m.uc.mem_write(DEST, struct.pack("<I", slot))
+            box.dev.turn(1, 0.6)
+        return found
+
+    def table(slot):
+        return bytes(box.m.uc.mem_read(c.NAMES + slot * 32 + 12, 16)).split(b"\0")[0].decode("latin-1")
+
+    # a factory slot with its sample in the DSP, when the build and the flash give one
+    factory = [slot for slot in range(499, 17, -1) if box.dev.call(DEST_USED, 0, slot)][:1]
+    slots = factory + [300, 500, 501, 502, 503]
+    found = look(slots)
+    expected = {slot: table(slot) for slot in slots}
+    before = {slot: shown.get(slot) for slot in slots}
+    # import onto the free slot 506 (number 507): the card holds it, the DSP does not
+    box.m.uc.mem_write(DEST, struct.pack("<I", 506))
+    box.dev.turn(1, 0.6)
+    box.tap("menu", 3.0)
+    box.until(lambda: box.u32(c.spec.IMPORT_LOCK) == 0 and box.u32(c.spec.FILE_OWNER) == 0, 20.0)
+    box.to_main()
+    data = library(box, f"KORG/{c.cardstore.card_folder(payload)}/Sample/e2sSample.all")
+    imported_on_card = len(data) >= 4096 and struct.unpack_from("<I", data, 16 + 506 * 4)[0] != 0 and not box.resident(506)
+    shown.clear()
+    found_again = look([506])
+    after_import = shown.get(506)
+    box.to_main()
+    ok = (started and swapped and found and found_again and before == expected
+          and all(expected[s] for s in slots) and imported_on_card and after_import == "imp" and not box.m.asserts)
+    return c.entry("import_destination_shows_the_names_of_used_slots", ok,
+                   dict(factory=factory, mode=box.state("MODE"), residents=box.residents(), expected=expected, shown=before,
+                        imported_on_card=imported_on_card, shown_after_import=after_import, asserts=box.m.asserts))
 
 
 def all_cases(payload, flash=None):
     return (cases(payload, flash=flash) + cases(payload, missing=True, flash=flash)
             + cases(payload, large=True, flash=flash) + cases(payload, close_failure=True, flash=flash)
-            + cases(payload, live_target=True, flash=flash) + [occupied_case(payload, flash), admission_case(payload, flash)])
+            + cases(payload, live_target=True, flash=flash) + [occupied_case(payload, flash), admission_case(payload, flash),
+                destination_names_case(payload, flash)])
 
 
 def main():
@@ -320,13 +378,13 @@ def main():
     lifetime.exit_with_parent()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--patched", required=True, type=Path)
-    parser.add_argument("--only", choices=("append", "missing", "large", "close_failure", "live", "occupied", "admission"))
+    parser.add_argument("--only", choices=("append", "missing", "large", "close_failure", "live", "occupied", "admission", "names"))
     args = parser.parse_args()
     payload = args.patched.read_bytes()[c.HEADER:]
     picks = dict(append=lambda: cases(payload), missing=lambda: cases(payload, missing=True),
                  large=lambda: cases(payload, large=True), close_failure=lambda: cases(payload, close_failure=True),
                  live=lambda: cases(payload, live_target=True), occupied=lambda: [occupied_case(payload)],
-                 admission=lambda: [admission_case(payload)])
+                 admission=lambda: [admission_case(payload)], names=lambda: [destination_names_case(payload)])
     checks = picks[args.only]() if args.only else all_cases(payload)
     print(json.dumps(checks, indent=2))
     return 0 if all(case["ok"] for case in checks) else 1
