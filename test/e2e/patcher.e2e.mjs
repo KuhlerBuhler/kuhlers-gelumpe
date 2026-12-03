@@ -319,7 +319,7 @@ test("patcher: patching, the emulator check, then the download and the guide", a
   assert.equal(await guide.locator("h2").textContent(), "Viel Spaß beim BLECHEN");
   const text = await guide.textContent();
   assert.match(text, /KORG\/hacktribe\/System\//);
-  assert.match(text, /MENU, mit EDIT ◀ zu DATA UTILITY, MENU, mit EDIT ▶ zu SOFTWARE UPDATE, dann MENU drücken, bis „OK\. Please Reboot\.“ kommt/, "the update step names every button");
+  assert.match(text, /MENU, mit EDIT ◀ zu DATA UTILITY, MENU, mit EDIT ▶ zu SYSTEM, MENU, mit EDIT ▶ zu SOFTWARE UPDATE, dann MENU drücken, bis „OK\. Please Reboot\.“ kommt/, "the update step names every button");
   assert.equal(await guide.locator("#cee-patch-guide-backup a").getAttribute("href"), "#patterns", "the backup step leads to the pattern backup");
   assert.match(await guide.locator("#cee-patch-guide-copy").textContent(), /Kopieren musst du nichts: Beim ersten Start nach dem Update fragt BLECHTRIBE, ob es deinen Ordner KORG\/hacktribe\/ nach KORG\/blechtribe\/ übernehmen soll\. MENU kopiert, EXIT startet ohne/);
   assert.match(await guide.locator("#cee-patch-guide-vsb").textContent(), /nach KORG\/hacktribe\/System\/, also in den Ordner der Firmware, die jetzt auf dem Gerät läuft, nicht nach blechtribe/);
@@ -692,7 +692,7 @@ test("patcher: the fear button puts the copy on the virtual card, runs the user'
   const hint = page.locator("#cee-patch-hint");
   await hint.waitFor();
   assert.doesNotMatch(await hint.textContent(), /kopiert/, "no folder is copied on the card");
-  assert.equal(await hint.textContent(), "Die gepatchte Datei liegt auf der Karte im Emulator unter KORG/hacktribe/System. Am Gerät Menü -> DATA UTILITY -> SOFTWARE UPDATE, MENU drücken, danach neu starten.");
+  assert.match(await hint.textContent(), /^Die gepatchte Datei liegt auf der Karte im Emulator unter KORG\/hacktribe\/System\. Am Gerät Menü -> DATA UTILITY -> SYSTEM -> SOFTWARE UPDATE, MENU drücken, danach neu starten\. /);
   assert.equal(await page.locator("#cee-area-emu > :first-child").getAttribute("id"), "cee-patch-hint", "the hint stands above the emulator");
   assert.deepEqual(new Uint8Array(fake.seen.firmwareBody), vsb, "the emulator runs the user's own file");
   assert.deepEqual(new Uint8Array(fake.seen.system), new Uint8Array(fake.seen.check.pair.subarray(0x200100)), "the card holds the checked copy");

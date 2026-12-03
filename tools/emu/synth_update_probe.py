@@ -19,8 +19,8 @@ What it does, each step on mains power (the adapter) with a virtual card that ho
   4. The way back from the running patched firmware with the original VSB on the card in the folder the patched build reads:
      the same logging and comparison, reboot, the original again.
 
-Display text is not read by the tool but saved as pictures (`--shots`), step by step, for a person to look at; the tool records
-the screen number of the firmware and the number of lit pixels at each step.
+The native SOFTWARE UPDATE title is checked before the update starts. Pictures (`--shots`) preserve the other display
+steps for inspection; the tool records the screen number and the number of lit pixels at each step.
 """
 
 import argparse
@@ -29,23 +29,22 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 
-import fat32  # noqa: E402
-import machine  # noqa: E402
-import sysex_cases  # noqa: E402
-import synth_probe as sp  # noqa: E402
-from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import Dev  # noqa: E402
-import unicorn  # noqa: E402
+import fat32
+import machine
+import sysex_cases
+import synth_probe as sp
+from sdcard import MemoryMedium, SDCard
+from splash_cases import Dev
+import unicorn
+from data_utility import goto_du_function, native_state
 
 FIRMWARE = (0x20000, 0x220000)          # where SOFTWARE UPDATE writes the firmware (the Sampler's measurement, docs/messungen/2026-10-13-globals-zurueckgesetzt.md)
 BANK = (0x800000, 0x1000000)
 USER = (0x220000, 0x800000)
-DATA_UTILITY_HEADER = 14                 # measured: the screen of the ring page "DATA UTILITY press [ Enter ]"
-SOFTWARE_UPDATE_PAGE = 10               # DATA UTILITY 11 of 11: ten steps right from page 1 (measured, the picture of each step is in --shots)
-SAMPLER_SOFTWARE_UPDATE_PAGE = 13       # the Sampler's DATA UTILITY 14 of 14, after a start on page 1 (measured, hacktribe_blue_probe.py --shots)
 FILES_TRIED = ("BOOT.VSB", "USER.VSB", "PCM.VSB", "SYSTEM.VSB")
 SAMPLER_F_OPEN = 0xC009DB60              # FatFs f_open of the Sampler, Korg's and Hacktribe's (tools/patch/blech_sysex.py, FS_OPEN)
 
@@ -121,18 +120,10 @@ class Rig:
         self.dev.press(key, wait)
 
     def to_software_update(self, log):
-        """MENU, two steps left, MENU: DATA UTILITY page 1; then to the last page, SOFTWARE UPDATE."""
-        # the BLECH set adds pages to the menu ring (BLECH, Blechy), so DATA UTILITY's header page is looked for instead of counted
-        self.press("menu")
-        for _ in range(32):
-            if self.m.screen() == DATA_UTILITY_HEADER:
-                break
-            self.press("edit_prev")
-        self.press("menu")
-        log.append(self.shot("data-utility-1"))
-        # counted, not found by the title: BLECH's theme draws other titles
-        for _ in range(SOFTWARE_UPDATE_PAGE if self.synth else SAMPLER_SOFTWARE_UPDATE_PAGE):
-            self.press("edit_next", 0.25)
+        """Open the native SOFTWARE UPDATE function and verify its title."""
+        title = goto_du_function(self.dev, native_state(self.dev, "SOFTWARE UPDATE"))
+        if title != "SOFTWARE UPDATE":
+            raise AssertionError(f"expected SOFTWARE UPDATE, got {title!r}")
         log.append(self.shot("software-update-page"))
 
     def flash_busy(self):

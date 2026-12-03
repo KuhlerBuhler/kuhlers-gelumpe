@@ -20,6 +20,21 @@ const hex = n => `0x${n.toString(16).toUpperCase()}`;
 const IMAGE = PROTECTED.regions.find(r => r.id === "firmware-image");
 const where = { free: [...FREE_RUNS, ...HIGH_RUNS], regions: PROTECTED.regions, window: PROTECTED.ram.window, image: IMAGE };
 
+test("Data Utility group state has its own area after the sample editor on every build", () => {
+  for (const build of ["hacktribe", "stock", "synth"]) {
+    const set = build === "synth" ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);
+    const runtime = set.find(p => p.id.startsWith("script-runtime"));
+    const groups = runtime.ram.filter(a => a.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");
+    assert.equal(groups.length, 1, build);
+    assert.equal(Number(groups[0].at), 0xC018F5F0, build);
+    assert.equal(groups[0].length, 64, build);   // the whole slot of the groups, the preview's slot follows
+    assert.ok(Number(groups[0].at) + groups[0].length <= 0xC018FF00, build);
+    assert.deepEqual(checkRam(set), [], build);
+    const intruder = { id: "overlap-test", ram: [{ ...groups[0], length: 1 }] };
+    assert.match(checkRam([...set, intruder]).join(), /overlaps/, build);
+  }
+});
+
 test("the sample swap's code fills the room between the SysEx buffer and its file area on red, which the synth leaves free", () => {
   for (const build of ["hacktribe", "stock", "synth"]) {
     const set = build === "synth" ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);
@@ -34,16 +49,17 @@ test("the sample swap's code fills the room between the SysEx buffer and its fil
   }
 });
 
-test("the runtime has 10 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
+test("the runtime has 9 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
   const sets = { hacktribe: chosen("hacktribe"), stock: chosen("stock"), synth: read("data/patches/blech-synth.json").patches.map(read) };
   for (const [build, set] of Object.entries(sets)) {
     const ram = byId(set, "script-runtime").ram;
     const area = source => ram.find(entry => entry.source === `tools/patch/script_hooks.py:${source}`);
     // 12 KiB when MORE4 began at 0xC0149400; Hacktribe's groove table moved it to 0xC014B400, and the import preview and the
-    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them
-    assert.ok(area("LANG").length >= 10 * 1024, `${build}: MORE3 keeps 10 KiB free`);
+    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them (10,068 bytes
+    // left on red with both); the second section has only about 400 bytes left on red, so the next big feature needs a new area
+    assert.ok(area("LANG").length >= 9 * 1024, `${build}: MORE3 keeps 9 KiB free`);
     assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
-    const dug = area("DUG_STATE");
+    const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
     const preview = area("PREVIEW") ?? ram.find(entry => entry.source === "tools/patch/script_preview.s:PV_STATE");   // the preview took its slot
     assert.ok(parseInt(dug.at, 16) + dug.length <= parseInt(preview.at, 16), `${build}: the two slots do not overlap`);
   }
@@ -142,7 +158,9 @@ test("the declared areas are the ones the docs name: the editor's 4 KiB, the plu
   const area = (id, at) => declaredAreas(byId(patches, id)).own.find(a => a.start === at);
   assert.equal(area("splash-editor", 0xC0182000).end, 0xC0182100);
   assert.equal(declaredAreas(byId(patches, "splash-editor")).own.at(-1).end, 0xC0183000);
-  assert.equal(area("script-runtime", 0xC01D7000).end - 0xC01D7000, 131072, "pool, docs/messungen/2026-10-14-skript-haken.md");
+  assert.equal(area("script-runtime", 0xC276F000).end - 0xC276F000, 131072, "pool above the image, between the sample swap's areas");
+  assert.equal(declaredAreas(byId(patches, "script-runtime")).own.some(a => a.start < 0xC01F7000 && a.end > 0xC01D7000), false,
+    "the pool's old place in the image is free for code");
   assert.equal(area("script-runtime", 0xC01F7000).end, 0xC01F8000, "card work area");
   assert.equal(area("script-runtime", 0xC01F8000).end, 0xC01FFFF0, "block buffer ends where the free run ends");
 });

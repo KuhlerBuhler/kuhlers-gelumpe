@@ -45,8 +45,10 @@ Weißt du nicht, welche läuft: BLECHTRIBE zeigt sich im Menü (`Menü -> BLECH 
    Leg sie dort **allein** hin: Korgs Update fragt in diesem Ordner auch nach `BOOT.VSB`, `USER.VSB` und `PCM.VSB`; was dann passiert, ist nicht gemessen.
    In `KORG/electribe/System/` sucht eine laufende BLECHTRIBE nicht, dort bekommst du "Error, No File".
 4. **Netzteil anstecken.** Ohne Netzteil sagt die Electribe "Battery Low" und schreibt nichts.
-5. **Update starten.** Electribe einschalten, `DATA UTILITY`, letzte Seite `SOFTWARE UPDATE`, ENTER (Taste MENU), "Are You Sure?" bestätigen,
+5. **Update starten.** Electribe einschalten, `DATA UTILITY`, MENU, `SYSTEM`, ENTER (Taste MENU), `SOFTWARE UPDATE` (3/3), ENTER, "Are You Sure?" bestätigen,
    "Working..." abwarten (nicht ausschalten), bei "OK. Please Reboot." aus- und wieder einschalten.
+   Mit einer älteren BLECHTRIBE, Korgs Original oder EXIT beim Einschalten gibt es keine Gruppen: nach MENU auf
+   DATA UTILITY direkt durch die flache Liste zu SOFTWARE UPDATE blättern.
 6. **Danach.** Die Electribe läuft mit Korgs Original. Korgs Firmware liest `KORG/electribe/`, nicht `KORG/blechtribe/`. Wer seine Patterns, Samples
    und Exporte von BLECHTRIBE behalten will, kopiert sie von `KORG/blechtribe/` nach `KORG/electribe/` (auf der roten `KORG/electribe sampler/`).
    Die Patterns im Gerät bleiben (Emulator, am Gerät offen); die Sicherung aus Schritt 1 deckt den Rest ab.

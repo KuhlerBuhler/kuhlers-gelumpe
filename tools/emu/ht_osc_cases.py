@@ -232,11 +232,7 @@ def case_pattern(payload, flash):
 def case_export(payload, flash):
     """EXPORT ALL SAMPLE (DATA UTILITY): the file holds the user samples and no entry for 421 to 499."""
     box = Box(payload, flash, data=bank(USERS))
-    box.dev.call(SWITCH_SCREEN, 14, 0)
-    box.dev.run(0.4)
-    mc.press(box.dev, "menu")
-    for _ in range(10):
-        mc.press(box.dev, "edit_next")
+    mc.goto_du_function(box.dev, 10)
     mc.press(box.dev, "menu", wait=1.0)
     mc.press(box.dev, "menu", wait=1.0)
     box.dev.run(30)

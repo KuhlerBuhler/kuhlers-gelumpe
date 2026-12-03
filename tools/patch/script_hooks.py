@@ -94,7 +94,10 @@ MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in a
 LANG = 0xC016C000                # the top 16 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
 LANG_END = MORE3_END             # so the runtime's code stops below it
 RUNTIME = 0xC01AE000
-POOL = 0xC01D7000
+POOL = 0xC276F000                # the plugin pool, in RAM above the image (data/patch-ram.mjs HIGH_RUNS), between the sample swap's
+                                 # LIST and its upper cache (sample_swap.py:PLUGIN_POOL); the loader zeroes entries and variables
+POOL_END = POOL + 0x20000
+FREED = 0xC01D7000               # the pool's old place up to CARD, FF in the image and free for code (docs/patcher.md)
 END = 0xC01FFFF0
 RAM_BASE = 0xC0000000
 LITERALS = ((0xC0083710,0xC031BB2C),)
@@ -128,6 +131,9 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC0064C28,0xE3A01001,'menu_global_next'),
          (0xC00623C0,0xE92D4010,'menu_du_prev'),
          (0xC0062448,0xE92D4010,'menu_du_next'),
+         (0xC0061F2C,0xE5902020,'dug_korg_exit'),
+         (0xC00624F4,0xE3A0000F,'dug_ring_first'),
+         (0xC0062518,0xE3A0000F,'dug_ring_last'),
          # CATEGORY (script_menu.s): slots 4 and 5 (EDIT left and right) of SAMPLE EDIT's pages, push {r4, r5, r6, lr}; the synth has none
          (0xC0069BB8,0xE92D4070,'se_prev'),
          (0xC0069C88,0xE92D4070,'se_next'),
@@ -398,7 +404,8 @@ def runtime_profile(build):
             address = synthaddr.tr(address)
         sites.append((address, expected, name))
     return RuntimeProfile(build, tuple(sites),
-        ((0xC0061B68,0xE3500024,0xE3500025), (0xC0061B90,0xC00DFA68,MENU_TABLE), (0xC005FC50,0xE3A01007,0xE3A0100A)),   # the blue's SOFTWARE UPDATE (11) showed 8
+        ((0xC0061B68,0xE3500024,0xE3500025), (0xC0061B90,0xC00DFA68,MENU_TABLE),
+         (0xC005FC50,0xE3A01007,0xE3A0100A), (0xC005E0D8,0xE3A01001,0xE3A01002)),
         tuple((synthaddr.tr(address), synthaddr.tr(value)) for address, value in LITERALS),
         (0xC00DFA68,148,'a65f40522347f45bab9a10802914b4a69900ab66e455c279c57c8aa4f48368fd'),
         (0xC00C9BD8,72,'9890f118100188fed55d3f35b6cc98c22191484ac62c8e1b55fb0794c0089277'),
@@ -536,6 +543,7 @@ class BuiltHooks:
             (0xC006E8D8,'menu-top-level',False),(0xC006F094,'menu-write',True),(0xC008A83C,'menu-counter',False),(0xC008A8A8,'menu-counter',False),
             (0xC0064430,'menu-ring',False),(0xC0067754,'menu-ring',False),(0xC0067720,'menu-ring',False),(0xC0065B8C,'menu-ring',False),
             (0xC0064C20,'global-screen',False),(0xC0064C28,'global-screen',False),(0xC00623C0,'data-util-screen',False),(0xC0062448,'data-util-screen',False),
+            (0xC0061F2C,'data-util-screen',False),(0xC00624F4,'data-util-screen',False),(0xC0062518,'data-util-screen',False),
             (0xC0069BB8,'sample-edit-screen',False),(0xC0069C88,'sample-edit-screen',False)]]
         menu_hooks+=[dict(site='0xC0088284',kind='instruction',chain='led-meter',position='before',swallow=True)]
         menu_hooks+=[dict(site='0xC0087608',kind='instruction',chain='led-send',position='before',swallow=True)]
@@ -598,7 +606,7 @@ class BuiltHooks:
               if self.profile.build != 'synth' else []),
             *([area(LANG_TEXTS_END,DUG_STATE-LANG_TEXTS_END,'the sample edit state the synth does not have, kept free as a reserve','tools/patch/script_hooks.py:LANG_TEXTS_END')]
               if self.profile.build == 'synth' else []),
-            area(DUG_STATE,DUG_STATE_END-DUG_STATE,'slot of DATA UTILITY\'s groups: their state (reserved, a feature takes it with its own what and source)','tools/patch/script_hooks.py:DUG_STATE'),
+            area(DUG_STATE,DUG_STATE_END-DUG_STATE,'DATA UTILITY: active group, last entry, five group cursors and available entries','tools/patch/script_du_groups.s:DUG_ACTIVE'),
             *([area(PREVIEW,PREVIEW_END-PREVIEW,'IMPORT SAMPLE pad preview: its state, the WAV asked for, the slot it loaded into, the pad mode and part selected before, the pads held, the WAV\'s path','tools/patch/script_preview.s:PV_STATE')]
               if self.profile.build != 'synth' else
               [area(PREVIEW,PREVIEW_END-PREVIEW,'slot of the IMPORT SAMPLE pad preview: its state (reserved, the synth has no preview)','tools/patch/script_hooks.py:PREVIEW')]),
@@ -631,7 +639,7 @@ class BuiltHooks:
             offset=address-RAM_BASE+0x100
             if offset+4>len(output) or struct.unpack_from('<I',output,offset)[0]!=expected:
                 raise ValueError(f'original hook instruction differs at {address:#x}')
-        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],POOL),(POOL,self.layout['poolEnd']),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
+        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
             offset=start-RAM_BASE+0x100
             if offset<0 or offset+end-start>len(output) or any(value!=255 for value in output[offset:offset+end-start]):
                 raise ValueError(f'script area is not FF at {start:#x}')
@@ -701,12 +709,13 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
+    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
-    files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s',
+    files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
              'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
     files.append('fx_card.s')
     if build != 'synth':
@@ -724,6 +733,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8])
     variant = 'synth' if build == 'synth' else 'sampler'
+    source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
     source = source.replace('@OBJECT_ROWS@', object_rows(constants, build))
     source = source.replace('@START_WRAPPER@', read([f'script_start_{variant}.s', 'script_boot_light.s']))
     source = source.replace('@MENU_TOPLEVEL@', Path(__file__).with_name(f'script_toplevel_{variant}.s').read_text())
@@ -741,8 +751,8 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         raise ValueError(f'the code area runs over: {first_at:#x} + {len(first):#x} (limit {LANG:#x})')
     if second_at!=MORE4_START or second_at+len(second)>MORE4_END:
         raise ValueError(f'the second code area runs over: {second_at:#x} + {len(second):#x} (limit {MORE4_END:#x})')
-    if runtime_end>MENU_MORE or LANG_TEXTS_END>MORE_END or MENU_STATE+0x200>POOL or pool_end>CARD:
-        raise ValueError(f'script code, runtime or pool exceeds its reserved area: runtime end {runtime_end:#x} (limit {MENU_MORE:#x}), pool end {pool_end:#x} (limit {CARD:#x})')
+    if runtime_end>MENU_MORE or LANG_TEXTS_END>MORE_END or MENU_STATE+0x200>FREED or POOL<0xC0200000 or pool_end>POOL_END:
+        raise ValueError(f'script code, runtime or pool exceeds its reserved area: runtime end {runtime_end:#x} (limit {MENU_MORE:#x}), pool end {pool_end:#x} (limit {POOL_END:#x})')
     s=hooks.symbols
     if s['SETTINGS_MAX']>0x120 or SETTINGS_RAM+0x240+4*s['MENU_MAX_TRUST']>SETTINGS_RAM_END:
         raise ValueError('the settings buffers or the checksum list run over their area')

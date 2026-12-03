@@ -73,6 +73,10 @@ export const SYNTH_FREE_RUNS = [{
   start: 0xc01217f4, end: 0xc01ffff0,
   what: "FF-Block im blauen Original 2.02",
   evidence: "docs/messungen/2026-10-16-blech-synth.md",
+}, {
+  start: 0xc274f000, end: 0xc4000000,
+  what: "RAM über 0xC274F000 im blauen Original 2.02, dort liegt der Plugin-Pool; die blaue legt ihre Stacks tiefer (SP 0xC177FDFC)",
+  evidence: "docs/patcher.md, RAM der Patches (gemessen im Emulator: Start, PLAY, STOP ohne einen Zugriff; am Gerät nicht gemessen)",
 }];
 
 /**

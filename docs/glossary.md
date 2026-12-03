@@ -105,6 +105,9 @@ Siehe: `data/script/contract.mjs` (FORMAT_VERSION, HEADER)
 ## DATA UTILITY
 
 Die Menüseite des Geräts für Karten- und Sample-Funktionen (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
+BLECHTRIBE 1.5 ordnet die vollständige Funktionsliste in PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. MENU öffnet die Gruppenliste,
+ENTER eine Gruppe, EXIT geht zurück. SOFTWARE UPDATE ist in SYSTEM auf Seite 3/3. Mit EXIT beim Einschalten
+bleibt Korgs flache Liste. Ohne Karte bleibt die eingeschränkte Liste mit drei Funktionen ebenfalls ohne Gruppen.
 
 Siehe: [emulator.md](emulator.md) (Abschnitt "Virtuelle SD-Karte")
 
@@ -408,7 +411,7 @@ Siehe: [patcher.md](patcher.md), [plugins.md](plugins.md)
 
 ## Pool
 
-Der gemeinsame 128 KiB große Speicherbereich (0xC01D7000 bis 0xC01F7000), in dem die Plugin-Blöcke, ihre Variablen und ihre Plugin-Einträge liegen. Ein Block, der nicht passt, wird mit POOL_BUDGET abgelehnt.
+Der gemeinsame 128 KiB große Speicherbereich (0xC276F000 bis 0xC278F000, im RAM über dem Abbild), in dem die Plugin-Blöcke, ihre Variablen und ihre Plugin-Einträge liegen. Ein Block, der nicht passt, wird mit POOL_BUDGET abgelehnt.
 
 Siehe: `tools/patch/script_hooks.py` (POOL), `data/script/contract.mjs` (SCRIPT_POOL_BYTES, ERROR_LIST)
 

@@ -1890,6 +1890,11 @@ menu_du_prev:
     bl 0xC00623A8
     cmp r0, #0
     popeq {r4, pc}
+    mov r0, r4
+    mvn r1, #0
+    bl dug_korg_move
+    cmp r0, #0
+    popne {r4, pc}
     mov r0, #0
     bl menu_du_edge
     ldr pc, =0xC00623D4
@@ -1899,6 +1904,11 @@ menu_du_next:
     bl 0xC00623A8
     cmp r0, #0
     popeq {r4, pc}
+    mov r0, r4
+    mov r1, #1
+    bl dug_korg_move
+    cmp r0, #0
+    popne {r4, pc}
     mov r0, #DU_PAGES-1
     bl menu_du_edge
     ldr pc, =0xC006245C
@@ -1949,6 +1959,11 @@ menu_write_go:
 ;   screens and the windows of their functions count to 20 and 14 (11 on the blue).
 menu_counter_new:
     push {r0, lr}
+    ldr r3, =DUG_STATE
+    ldr r0, [r3, #DUG_ACTIVE]
+    sub r0, r0, #1
+    cmp r0, #4
+    blls dug_constructor_index
     bl menu_counter_fix
     pop {r0, lr}
     mov r3, #0
@@ -1987,6 +2002,13 @@ menu_counter_fix:
     bx lr
 menu_counter_du:
     push {r1, lr}
+    mov r0, r1
+    bl dug_remember
+    bl dug_find
+    cmp r2, #0
+    popne {r0, pc}
+    pop {r1, lr}
+    push {r1, lr}
     bl menu_du_count
     add r2, r0, #DU_PAGES
     pop {r1, pc}
@@ -1997,6 +2019,11 @@ autosave_switch_hook:
     push {r0-r3, r12, lr}
     mov r0, r3
     mov r1, r4
+    ldr r2, =DUG_STATE
+    ldr r2, [r2, #DUG_ACTIVE]
+    sub r2, r2, #1
+    cmp r2, #4
+    blls dug_switch_context
     bl autosave_leave
     mov r0, r4
     bl card_place               ; the card symbol's place on the screen to come (script_battery.s)
@@ -3424,6 +3451,7 @@ menu_tab_go:
     cmp r2, #M_LEVEL_GLOBAL     ; PLUGIN RUNTIME and our pages of DATA UTILITY carry the tabs of those screens
     ldreq r1, =str_tab_global
     cmp r2, #M_LEVEL_DU
+    cmpne r2, #M_LEVEL_DUG
     ldreq r1, =str_tab_du
     cmp r2, #M_LEVEL_SE         ; CATEGORY carries SAMPLE EDIT's own tab, the firmware's text
     ldreq r1, =se_tab
@@ -3449,6 +3477,8 @@ menu_texts_clear:
     bpl menu_texts_clear
     bl menu_kind
     mov r7, r1
+    cmp r0, #71
+    beq dug_text
     cmp r0, #0
     beq menu_text_run
     cmp r0, #1
@@ -4982,6 +5012,10 @@ menu_kind:
     cmp r2, #M_LEVEL_GLOBAL
     moveq r0, #0
     beq menu_kind_done
+    cmp r2, #M_LEVEL_DUG
+    moveq r0, #71
+    moveq r1, r5
+    beq menu_kind_done
     cmp r2, #M_LEVEL_DU
     beq menu_kind_du
     cmp r2, #M_LEVEL_SE
@@ -5312,6 +5346,9 @@ menu_page_count:
     push {r4, lr}
     ldr r4, =MENU_STATE
     ldr r1, [r4, #M_LEVEL]
+    cmp r1, #M_LEVEL_DUG
+    moveq r0, #5
+    popeq {r4, pc}
     cmp r1, #M_LEVEL_UE
     moveq r0, #UE_PAGES
     popeq {r4, pc}
@@ -5485,6 +5522,10 @@ menu_counter_args:
     beq menu_counter_se_level
     cmp r1, #M_LEVEL_DU
     bne menu_counter_level
+    bl dug_own_entry
+    bl dug_find
+    cmp r2, #0
+    popne {pc}
     bl menu_du_count
     add r2, r0, #DU_PAGES
     ldr r3, =MENU_STATE
@@ -7126,6 +7167,15 @@ menu_slot_prev:
     ldr r2, =MENU_STATE
     ldr r1, [r2, #M_PAGE]
     ldr r3, [r2, #M_LEVEL]
+    cmp r3, #M_LEVEL_DU
+    bne menu_prev_native
+    bl dug_own_prev
+    cmp r0, #0
+    popne {r4, pc}
+    ldr r2, =MENU_STATE
+    ldr r1, [r2, #M_PAGE]
+    ldr r3, [r2, #M_LEVEL]
+menu_prev_native:
     cmp r3, #M_LEVEL_SE
     beq menu_se_prev
     cmp r1, #0
@@ -7211,6 +7261,14 @@ menu_slot_next:
     bxeq lr
     push {r4, lr}
     mov r4, r0
+    ldr r2, =MENU_STATE
+    ldr r3, [r2, #M_LEVEL]
+    cmp r3, #M_LEVEL_DU
+    bne menu_next_native
+    bl dug_own_next
+    cmp r0, #0
+    popne {r4, pc}
+menu_next_native:
     bl menu_page_count
     ldr r2, =MENU_STATE
     ldr r3, [r2, #M_LEVEL]
@@ -7286,6 +7344,21 @@ menu_slot_value:
     mov r5, r1
     ldr r6, =MENU_STATE
     ldr r0, [r6, #M_LEVEL]
+    cmp r0, #M_LEVEL_DUG
+    bne menu_value_not_dug
+    ldr r1, [r6, #M_PAGE]
+    add r1, r1, r5
+menu_value_dug_wrap:
+    cmp r1, #0
+    addlt r1, r1, #5
+    blt menu_value_dug_wrap
+    cmp r1, #5
+    subge r1, r1, #5
+    bge menu_value_dug_wrap
+    str r1, [r6, #M_PAGE]
+    str r1, [r6, #M_ENTER]
+    b menu_value_done
+menu_value_not_dug:
     cmp r0, #M_LEVEL_PLUGIN
     beq menu_value_list
     ldr r0, [r6, #M_PAGE]
@@ -8017,6 +8090,11 @@ menu_slot_keys:
     ldr r0, =MENU_STATE
     ldr r0, [r0, #M_PAGE]
     bl menu_kind
+    cmp r0, #71
+    cmpeq r6, #0x09
+    beq dug_enter
+    cmp r0, #71
+    beq menu_keys_done
     cmp r0, #16
     beq menu_keys_group
     cmp r0, #17
@@ -8308,6 +8386,9 @@ menu_slot_exit:
     cmpne r3, #M_LEVEL_SYNC
     beq menu_exit_stock_pop
     mov r4, r0
+    cmp r3, #M_LEVEL_DUG
+    moveq r0, #14
+    beq menu_exit_screen
     cmp r3, #M_LEVEL_GLOBAL
     moveq r0, #8
     beq menu_exit_screen
@@ -8317,8 +8398,14 @@ menu_slot_exit:
     bne menu_exit_se
     ldrb r12, [r2, #M_IS_STEP]  ; IMPORT SAMPLE on the number: back to the files
     cmp r12, #0
-    moveq r0, #14
-    beq menu_exit_screen
+    bne menu_exit_import_step
+    bl dug_own_entry
+    bl dug_return
+    cmp r0, #0
+    bne menu_exit_show
+    mov r0, #14
+    b menu_exit_screen
+menu_exit_import_step:
     mov r12, #0
     strb r12, [r2, #M_IS_STEP]
     str r12, [r2, #M_STATUS]

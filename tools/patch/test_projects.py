@@ -262,7 +262,7 @@ for(const build of ['stock','hacktribe','synth']){
  ...patches.flatMap(p=>(p.ram??[]).map(r=>({start:Number(r.at),end:Number(r.at)+r.length,name:p.id})))];
 } console.log(JSON.stringify(result));"""
         cls.maps = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", code], cwd=ROOT, text=True))
-        cls.cache_lenders = [dict(name="sample-swap", start=0xC276F000, end=0xC4000000)]
+        cls.cache_lenders = [dict(name="sample-swap", start=0xC278F000, end=0xC4000000)]
 
     def test_candidate_requires_exclusive_borrowing_of_the_swap_cache(self):
         self.assertEqual(contract.RAM_START, self.maps["physicalStart"])

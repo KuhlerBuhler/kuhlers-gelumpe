@@ -71,6 +71,18 @@
   "data_folder": {
    "keep": "Dateipfad"
   },
+  "dug_audio_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_pattern_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_sample_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_system_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
   "export_path": {
    "keep": "Dateipfad"
   },

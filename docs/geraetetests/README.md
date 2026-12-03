@@ -22,6 +22,7 @@ Reihenfolge einhalten: erst die Karte, dann die BLECH-Datei, dann die übrigen.
 | [doom-v21.md](doom-v21.md) | BLECH v21 mit Doom-Lader aufspielen, Doom mit SHIFT + TAP starten, spielen, beenden. | Firmware im Flash, Karte |
 | [firmware-sprache.md](firmware-sprache.md) | Gerätemenüs auf Deutsch (Patch `lang-de`): alle Seiten, Dialoge und Meldungen am Display, ein Update behält die Sprache. | Firmware im Flash |
 | [sample-swap.md](sample-swap.md) ([English](sample-swap.en.md)) | Sample Swap auf der roten: Start mit großer Sammlung, Patternwechsel, Chain, OSC, Import, Karte raus und rein; dazu ein Teil für Community-Tester (rot: Swap, blau: eigene Samples). | Karte |
+| [data-utility-gruppen.md](data-utility-gruppen.md) | DATA UTILITY in fünf Gruppen: Navigation, Zähler, Korg-Unterseiten und flache Rückwege auf rot, Hacktribe und blau. | Bedienung, Testdateien auf der Karte; geprüfte Firmware vorausgesetzt |
 | [offene-geraetetests.md](offene-geraetetests.md) | Vorbereitete, noch nicht gelaufene Tests: MFX 2 mit GATE ARP, Effekt-Bausteine im DSP, die rote mit blauer Firmware, Gerätename über USB. | je nach Test RAM oder Firmware im Flash |
 
 Die Messung der MIDI-Clock am Gerät steht in [Sequencer-Timing](../hintergrund/sequencer-timing.md#5-am-gerät-messen-offen).
