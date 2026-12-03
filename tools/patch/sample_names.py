@@ -9,29 +9,21 @@ def source():
 
 
 def dest_source():
-    """IMPORT SAMPLE's destination hooks, placed apart from SOURCE where code room is left."""
+    """IMPORT SAMPLE's destination test, placed apart from SOURCE where code room is left."""
     return DEST_SOURCE
 
 
-SOURCE = r'''
-names_parser_read:
-    push {r4-r6, lr}
-    mov r4, r3
-    mov r5, r2
-    bl F_READ
-    cmp r0, #0
-    bne names_read_return
-    ldr r6, =ST
-    ldr r6, [r6, #PREP]
-    cmp r6, #1
-    bne names_read_return
-    ldr r6, [r4]
-    cmp r6, r5
-    movne r0, #1
-names_read_return:
-    pop {r4-r6, pc}
-.pool
+def dest_name_source():
+    """IMPORT SAMPLE's destination name, placed apart from SOURCE where code room is left."""
+    return DEST_NAME_SOURCE
 
+
+def parser_read_source():
+    """The parser's read for the name pass, placed apart from SOURCE where code room is left."""
+    return PARSER_READ_SOURCE
+
+
+SOURCE = r'''
 ; The native name getter keeps its candidate string in r4 and only tests r0's sign.
 ss_name:
     push {r1-r3, r5, r12, lr}
@@ -213,6 +205,24 @@ ss_dest_used:
 dest_used_out:
     pop {r1-r4, r12, pc}
 
+; r0 slot: 1 when the swap holds the slot's sample on the card (indexed, not failed). Clobbers r1-r3, r12.
+dest_listed:
+    ldr r12, =ST
+    ldr r1, [r12, #MODE]
+    cmp r1, #1
+    bne dest_none
+    ldr r1, =FILE_OWNER + 8
+    ldr r1, [r1]
+    cmp r1, #0
+    beq loadable
+dest_none:
+    mov r0, #0
+    bx lr
+.pool
+
+'''
+
+DEST_NAME_SOURCE = r'''
 ; r0 list, r1 slot: the firmware's name for a resident sample, else the name the swap read from the card into the
 ; name table, copied into the firmware's own 17-byte name buffer.
 ss_dest_name:
@@ -235,19 +245,26 @@ ss_dest_name:
     strb r1, [r0, #16]
     pop {r4, r5, pc}
 
-; r0 slot: 1 when the swap holds the slot's sample on the card (indexed, not failed). Clobbers r1-r3, r12.
-dest_listed:
-    ldr r12, =ST
-    ldr r1, [r12, #MODE]
-    cmp r1, #1
-    bne dest_none
-    ldr r1, =FILE_OWNER + 8
-    ldr r1, [r1]
-    cmp r1, #0
-    beq loadable
-dest_none:
-    mov r0, #0
-    bx lr
+.pool
+'''
+
+PARSER_READ_SOURCE = r'''
+names_parser_read:
+    push {r4-r6, lr}
+    mov r4, r3
+    mov r5, r2
+    bl F_READ
+    cmp r0, #0
+    bne names_read_return
+    ldr r6, =ST
+    ldr r6, [r6, #PREP]
+    cmp r6, #1
+    bne names_read_return
+    ldr r6, [r4]
+    cmp r6, r5
+    movne r0, #1
+names_read_return:
+    pop {r4-r6, pc}
 .pool
 
 '''

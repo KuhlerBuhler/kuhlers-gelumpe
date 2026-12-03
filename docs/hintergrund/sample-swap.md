@@ -27,6 +27,8 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 - [Fallen der Gerätemessung](#fallen-der-gerätemessung)
 - [Offene Schutzlücken](#offene-schutzlücken)
 - [Randthema: Vorschau, Part holen](#randthema-vorschau-part-holen)
+- [Vorhören im IMPORT SAMPLE: Messung vor dem Bau](#vorhören-im-import-sample-messung-vor-dem-bau)
+- [Vorhören im IMPORT SAMPLE: wie es gebaut ist](#vorhören-im-import-sample-wie-es-gebaut-ist)
 
 ## Wann der Swap an ist
 
@@ -500,3 +502,49 @@ Test am Gerät, noch nicht gelaufen:
 12. Blinken: Nach EXIT, nach dem Wechsel und mit SHIFT + PART MUTE leuchten alle Pads wieder normal, keins bleibt dunkel.
 
 Quelle: Idee 82
+
+## Vorhören im IMPORT SAMPLE: Messung vor dem Bau
+
+Für das Vorhören einer WAV im Dateibrowser von IMPORT SAMPLE (Plan für 1.5). Gemessen im Emulator auf Hacktribe und Korgs rotem 2.02, beide mit dem BLECH-Satz, Swap aus und an. Am Gerät nichts.
+
+- **Wo der Cursor steht.** Bildschirm 39 ist Browser und Platzwahl zugleich. Das Objekt des Bildschirms hält bei `+0x3C` den Schritt: 0 Browser, 1 Platzwahl (MENU auf einer WAV, geschrieben bei `0xC006A3C4`), 2 nach dem Import. Die Dateiliste liegt bei `0xC0345ECC`: `+0x308` bis `+0x30C` die Einträge, `+8` die Ansicht (0 außerhalb des Browsers), der Cursor ist `[Ansicht + 0x364]`. Ein Eintrag hat bei `+4` den Typ (0 Ordner, 1 Datei, 2 eine Ebene hoch), bei `+8` den Namen. `0xC003CA08(Liste, Index)` gibt den Pfad als `SD:/name.wav`.
+- **Was ein Pad dort heute tut.** In TRIGGER spielt es den Part des Pads und wählt ihn aus (Pad 4: Part 4 klingt, Auswahl wechselt, die Pad-LEDs folgen).
+- **Laden ohne Karte zu schreiben.** Korgs eigener Import `0xC003644C(Pfad, Platz)` direkt aufgerufen (nicht über die Stelle `0xC0038DE0`, die der Swap auf die Karte umleitet) lädt die WAV in einen freien Nutzerplatz im DSP und schreibt nichts auf die Karte. Mit Swap aus und an gleich: Platz 998 geladen, 20000 Frames in 0,25 s Host-Zeit. `DELETE 0xC004E558(Platz)` gibt den Platz danach wieder frei, der freie DSP-Speicher ist wieder genau wie vorher.
+- **Höchstens 5 Sekunden.** Im Parser an der Stelle des Swap-Hakens `0xC003621C` hält `r6` die PCM-Bytes im DSP, der Deskriptor (`r8`) bei `+0x2C` das Ende, `+0x30` den Loop-Start, `+0x3C` die Länge, `+0x48` die Rate, `[sp + 0x20]` die Bytes der Datei. Diese fünf Werte auf 5 s gekürzt: eine WAV mit 10 s lädt mit 480000 Bytes, Ende in der Wiedergabetabelle `0x752FE`. Der Platz-Test des Parsers (`0xC0036234`, sonst Code `0x21` "Memory Full") kommt erst danach, er sieht also schon die gekürzte Länge.
+- **Alle Pads gleich wie in SAMPLE EDIT.** SAMPLE EDIT ruft `0xC007F2B4(Modell, Platz)`: sichert das Pattern nach Modell `+0x70C`, setzt alle 16 Parts auf den Platz und markiert `+0x470C`. `0xC007F130(Modell)` stellt das Pattern zurück. Den Pad-Modus setzt `0xC0060A70(0xC0044C00(), Modus)`, SAMPLE EDIT nimmt 13. Im Browser so gesetzt und dann immer Pad 0 an `0xC0044874` gegeben: in jedem Pad-Modus (TRIGGER, SEQUENCER, KEYBOARD, CHORD, STEP JUMP, PART MUTE, PART ERASE, PATTERN SET) spielt Part 0 die Note 60, das Pattern ist danach Byte für Byte gleich, der alte Modus ist zurück.
+- **Auswahl.** Ein Pad an `0xC0044874` wählt seinen Part aus (`0xC0044E14`, Auswahl-Objekt `[0xC0348880]`, `+0x14`). Das Vorhören muss die Auswahl danach zurücksetzen.
+- **STOP.** Der Sequencer steht, wenn `[0xC0030D28() + 0x308]` 0 ist.
+
+Quelle: Messung
+
+## Vorhören im IMPORT SAMPLE: wie es gebaut ist
+
+Gebaut auf beiden roten Builds (Hacktribe und Korgs rotes 2.02), im Emulator geprüft (`tools/emu/import_preview_cases.py`), am Gerät nichts. Code: `tools/patch/script_preview.s` in der Laufzeit, `ss_preview_place` und der Schnitt auf 5 s in `tools/patch/sample_swap.py`. Die blaue hat nur leere Stummel (`script_preview_none.s`).
+
+- **Wann.** Bildschirm 39, kein Fenster offen, Schritt 0 (Browser), der Sequencer steht und der Cursor steht auf einer WAV. Dann gehören alle 16 Pads dem Vorhören, in jedem Pad-Modus. Sonst gehen die Pads wie immer an die Firmware. Korgs Tasten im Browser (MENU, EXIT, Drehgeber) bleiben unverändert.
+- **Eingabe.** `preview_input` sitzt im Eingabe-Haken nach der Schutzprüfung und nimmt die Pad-Meldungen weg. Eine Maske der gedrückten Pads filtert die Druckwiederholungen. Ist die Datei schon gebunden, startet ein Druck den Ton neu, sonst setzt er nur einen Wunsch (`TAP`).
+- **Laden.** Der Rahmen-Haken (`preview_frame`) macht aus dem Wunsch einen Auftrag mit dem Pfad, der CommandTask (`preview_command`, nach dem Audiodienst) lädt: der höchste freie Nutzerplatz von 998 abwärts, Korgs Import `0xC003644C` direkt, also nichts auf die Karte. Das Wort `PREVIEW` des Swaps (`STATE + 0x1FC`) auf 1 kürzt die Datei im Parser-Haken auf 5 s, Ende, Loop-Start und Länge mit.
+- **Voll.** Kommt `0x21` (Memory Full), ruft das Vorhören `ss_preview_place` über den Zeiger bei `CODE1 + 4`. Schläft der Swap (`MODE` 0, die Bibliothek passte beim Start ins Budget), weckt ihn das: `MODE` 1 und `boot_pool`, außer EXIT war beim Einschalten gedrückt (`[PANEL] + 0x18`, `KILL`). Dann schützt es die Samples des laufenden Patterns, erlaubt `swap_ok` das Verdrängen, und `place` sucht Platz im Budget des Swaps. An diese Stelle setzt das Vorhören den Allocator-Cursor `0xC00F9C80` und importiert noch einmal. Danach steht der Cursor wieder auf dem größeren der beiden Werte. Was verdrängt wurde, lädt der Swap wieder, wenn ein Pattern es braucht. Nur wenn alles Geladene zum laufenden Pattern gehört, zeigt das Laufzeit-Popup zwei Sekunden "Error" und "DSP FULL". Mit EXIT beim Einschalten ist die ganze Laufzeit aus, also auch das Vorhören.
+- **Erst beim Druck.** Der Cursor allein lädt nie, erst ein Pad-Druck auf der WAV. Geht der Cursor während des Ladens weiter, setzt der Rahmen jedes Bild Bit 30 im Wort `PREVIEW` (nicht bei 0 und nicht bei 2, solange `place` läuft). Die Parser-Haken `protect_pcm_parser_write` und `protect_pcm_parser_tail` (`tools/patch/sample_pcm.py`) prüfen es nach jedem 64-KiB-Stück und brechen wie bei einem Schreibfehler ab (Code 4, Bit 29 frei, damit das Ruhewort `0xFFFFFFFF` nicht zählt). Der CommandTask setzt dann `FREE`, der Platz wird gelöscht.
+- **Spielen.** Gebunden wie SAMPLE EDIT: Auswahl und Pad-Modus gesichert, `0xC007F2B4(Modell, Platz)`, Pad-Modus 13, Note an Pad 0. Loslassen des letzten Pads schickt Note aus.
+- **Aufräumen.** Cursor weg von der Datei, eine Taste, EXIT: Note aus, Auswahl zurück, `0xC007F130` stellt das Pattern zurück, alter Pad-Modus, dann löscht der CommandTask den Platz (`DELETE 0xC004E558`).
+- **LEDs.** Im Browser auf einer WAV alle 16 Pads rot, nach dem Laden alle blau, beide Tabellen des LED-Managers, gesendet nur bei Änderung. Verlässt der Cursor die WAV, holt `0xC00892D4` die normalen LEDs einmal zurück.
+- **Speicher.** RAM ab `0xC018F630`, der eigene Platz `PREVIEW` hinter `DUG_STATE` (256 Bytes, davon 192 belegt, FF beim Einschalten zählt als Ruhe). Code: 1764 Bytes in MORE3, danach bleiben dort 11.920 Bytes vor den Sprachtexten. Im MORE-Bereich bleiben 2000 Bytes Reserve. CODE1 des Swaps: 36 Bytes frei, PROTECTION_CODE: 32 Bytes frei (Stand 2026-12-03).
+
+Gemessen im Emulator auf beiden roten Builds, jeweils grün:
+
+- Pad lädt Platz 998, Part 0 klingt, Pads blau, Pad-Modus 13 solange gebunden. Zweiter Druck spielt die Note neu.
+- Cursor auf eine andere Datei: Platz 998 wieder frei, Pads rot, Auswahl (Part 5) und Pad-Modus zurück.
+- Eine WAV mit 300000 Frames (6,25 s) lädt mit 480000 Bytes, 24 Bit genauso, Stereo mit 960000 Bytes.
+- Eine kaputte WAV, schnelles Drehen und Drücken, eine gezogene Karte: nichts bleibt geladen, Auswahl und Pad-Modus zurück, keine Assertion.
+- Pad-Modi 3, 4, 5, 6, 7, 0, 2, 9: jedes Mal gebunden und danach der alte Modus.
+- Pattern Byte für Byte gleich, die geladenen Samples bleiben, das Kartenabbild Byte für Byte gleich.
+- Swap an, DSP voll: die zwei Samples, die kein Part mehr nutzt, gehen raus, das des laufenden Patterns bleibt, die Datei lädt. Zurück auf Pattern 0 lädt der Swap die zwei wieder.
+- Swap schlafend (`MODE` 0), DSP voll: das Vorhören weckt ihn (`MODE` 1), 500 und 501 gehen raus, die Datei lädt. Zurück auf Pattern 0 sind 500 und 501 wieder da.
+- Alles Geladene gehört zum laufenden Pattern: der Text DSP FULL wird gezeichnet, nichts geladen. EXIT beim Einschalten: Swap bleibt aus, das Vorhören startet nicht.
+- Cursor über vier WAVs ohne Druck: nichts lädt. Pad auf einer 6,25-s-WAV, 0,2 s später Cursor weiter: das Laden endet 0,04 s danach (vorher lief es noch 0,78 s bis zum Ende), Platz frei, DSP und Allocator-Cursor wie vorher, Pads rot.
+- Der Sequencer läuft im Browser nicht: DATA UTILITY öffnet nicht, solange er spielt, PLAY im Browser startet ihn nicht. Das Transport-Wort von Hand auf 1 gesetzt: die Pads gehen an die Firmware.
+
+Bekannt: Ist beim Binden kein Pad mehr gedrückt, kommt kein Note aus, das Sample spielt bis zu seinem Ende (höchstens 5 s).
+
+Quelle: Messung
