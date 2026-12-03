@@ -1,5 +1,7 @@
 # Blackfin: was der Emulator-Worker über den DSP weiß
 
+Deutsche Version | [English version](blackfin.en.md)
+
 Befunde zum [DSP](../glossary.md#dsp) der Electribe, die beim Bau des Blackfin-Workers im [Emulator](../emulator.md)
 herauskamen: Start, Speicherzugriffe, DMA, Systemsteuerung, RTOS-ROM, Bindung der Sample-Bibliothek und die beiden Simulatoren.
 Alles lief im Simulator oder im Emulator mit erzeugten Programmen, nichts am Gerät. Die ursprünglichen Messnotizen stehen in
@@ -161,10 +163,12 @@ ist GNU GDB 15.2, der Builder prüft die SHA-256 des Archivs vor dem Entpacken. 
 
 **Der DSP schläft nie (gemessen).** Jeder Sync läuft 1,5 bis 2,5 Zyklen je Befehl, keiner endet in `IDLE`. Echtzeit bräuchte bei
 rund 2 Zyklen je Befehl etwa 200 Mio. Befehle je Sekunde, also das 25-fache des GNU-Workers. Die heißen Stellen sind der
-RTOS-Kern (Queues, Sperren mit `CLI`/`STI`, Taskwechsel um `0xFFA0AAA8`, `0xFFA0B6F8`, `0xFFA0B94C`) und eine Task-Schleife
-`0xFFA05104` bis `0xFFA0516E`, die `0x01F0E7F4` aufruft, abgibt und von vorn beginnt. Hergeleitet: Korg lässt den Leerlauf als
-Dauerschleife laufen, nicht mit `IDLE`. Der Anteil gegenüber der Audio-ISR ist nicht gemessen. Quelle: Messung
-2026-11-16/dsp-sim-tempo.
+RTOS-Kern (Queues, Sperren mit `CLI`/`STI`, Taskwechsel um `0xFFA0AAA8`, `0xFFA0B6F8`, `0xFFA0B94C`). Korg lässt den Leerlauf als
+Dauerschleife laufen, nicht mit `IDLE`. Quelle: Messung 2026-11-16/dsp-sim-tempo. Welche Schleife das ist und wie viel Zeit sie
+nimmt, steht unter [Last des DSP und Leerlauf-Sprung](#last-des-dsp-und-leerlauf-sprung). Die Schleife `0xFFA05104` bis
+`0xFFA0516E`, die hier früher als Leerlauf stand, gehört zum Warten beim Start (`0xFFA050FC`,
+[Emulator](../emulator.md#tempo-des-emulators)) und läuft im Betrieb nicht: in 15542 Befehlen Leerlauf kam sie nicht vor.
+Quelle: Messung 2026-12-03/dsp-worker-last.
 
 **Poll-Vorlauf im Emulator (gemessen).** Die Firmware wartet in `0xC001462C` auf den DSP und liest dabei `DSP_CTRL` zweimal je
 Durchlauf, mit Schreibzugriffen auf den Stack. Der Poll-Vorlauf (`tools/emu/machine.py`, `POLL_READS = 4096`, mit `0` aus) rechnet
@@ -172,3 +176,79 @@ einen Durchlauf in einem zweiten Unicorn aus einer Kopie nach, wenn der gleiche 
 Flags und alle geschriebenen Stellen dem Ausgangszustand gleichen. Dann rechnet der Worker die DSP-Schritte bis zu jedem künftigen
 Lesezugriff am Stück, und ganze Durchläufe entfallen. Zahlen stehen im [Emulator](../emulator.md#tempo-des-emulators).
 Quelle: Messung 2026-11-16/dsp-sim-tempo.
+
+## Last des DSP und Leerlauf-Sprung
+
+Gemessen am Worker allein mit `tools/dsp/worker_load.py`: der Emulator nimmt eine Szene auf (alle Anfragen an den Worker ab
+Reset), danach spielt das Werkzeug die Aufnahme ohne ARM-Emulator ab und vergleicht jede Antwort. Das Messfenster sind 2 s
+Modellzeit nach dem Boot (96000 Frames, 1032 Mio. Zyklen). Szenen: **leer** (Sequencer steht) und **voll** (16 Parts spielen,
+IFX an und MFX-Send auf allen Parts), je Hacktribe und Stock 2.02. Der SPORT-Eingang ist `lcg`, mit Stille bootet die Kopplung
+nicht. Alle Zahlen sind Emulatorwerte auf einem Mac M5 unter Last 6 bis 26, keine Gerätewerte.
+
+**Wo die DSP-Zeit bleibt (gemessen).** Stichprobe alle 4001 Zyklen im Fenster, zugeordnet nach `IPEND` und Stack-Seite:
+
+| Szene | Interrupts | Abfrage-Tasks | Audio-Task | Zyklen je Befehl |
+|---|---:|---:|---:|---:|
+| Hacktribe leer | 1,65 % | 79,81 % | 18,54 % | 1,78 |
+| Stock leer | 1,65 % | 79,82 % | 18,53 % | 1,78 |
+| Hacktribe voll | 5,79 % | 15,69 % | 78,52 % | 1,39 |
+| Stock voll | 5,78 % | 13,31 % | 80,91 % | 1,41 |
+
+Die Abfrage-Tasks sind der Leerlauf. Zwei Tasks (Stacks um `0x01E013xx` und `0x01E01Cxx`) fragen den RTOS-Kern nach einem
+Ereignis (`0xFFA0B6F8`) und geben die CPU ab (`0xFFA0B94C`): Task 1 in `0x01F0E8D2` bis `0x01F0E8F0` über `0x01F0E7F4`, Task 2 in
+`0x01F0E6D2` bis `0x01F0E75E`. Eine Runde durch beide hat 497 Befehle, 982 Zyklen und 215 Speicherzugriffe, kein
+Geräteregister; 27 Runden in Folge liefen denselben Weg. Die Audio-Arbeit läuft in einer eigenen Task (Stack `0xFF905000`, Code
+`0xFFA01300` bis `0xFFA04Axx`), die je Block geweckt wird; die SPORT-ISR (IVG9) ist kurz. Das DSP-Programm ist in Stock und
+Hacktribe 2.02 dasselbe.
+
+**Leerlauf-Sprung im QEMU-Worker (Stand im Code, `tools/dsp/blackfin_hybrid.c.inc`).** Der Worker hält an der Ankeradresse
+`0x01F0E7F4` und lässt den GNU-Simulator eine Runde rechnen. Dabei schreibt er mit: die ausgeführten Codebytes, jeden Lesezugriff
+mit Wert und jeden Schreibzugriff. Kommt die Runde mit demselben CPU-Zustand am Anker an, hat sie nur RAM berührt, hat kein
+Ereignis PC oder Interrupt-Zustand geändert und stehen Code und gelesene Werte noch so da, dann ist sie ein Fixpunkt: jede weitere
+Runde täte dasselbe, bis ein Ereignis oder der Host etwas ändert. Bei späteren Halten am Anker mit demselben Zustand, denselben
+gelesenen Werten und demselben Code schreibt der Worker die Endwerte der Runde und rückt Takt, `CYCLES`, Ereignisse und
+Befehlszähler um ganze Runden vor, höchstens bis zum nächsten Ereignis oder zum Ende der Anfrage. Danach rechnet QEMU weiter.
+Der GNU-Worker ist unverändert und bleibt die Referenz.
+
+- Zum verglichenen Zustand zählen Daten- und Zeigerregister, die Adressregister (I, M, B, L), beide Akkus, die Schleifenregister,
+  `ASTAT`, beide Stackzeiger, `SEQSTAT`, `SYSCFG`, `RETS`, PC und der Zustand des Interrupt-Controllers.
+- Nicht dazu zählen `CYCLES`/`CYCLES2` und die Rücksprungregister `RETI`, `RETX`, `RETN`, `RETE`: sie ändern sich mit jedem
+  Audio-Block, die Runde benutzt sie nicht. Benutzt eine Runde sie doch (Registertransfer, `RTI`, `RTX`, `RTN`, `RTE`, `EXCPT`),
+  gilt der Beweis nicht.
+- Der Beweis endet auch bei einem Geräteregister, einem DMA-Zugriff, mehr als 2048 Befehlen oder 512 Zugriffen. Scheitern drei
+  Beweise, ohne dass ein Ereignis dazwischenkam, hält der Worker für eine wachsende Zahl Zyklen nicht mehr am Anker.
+- `BLECH_IDLE_ANCHOR=ADRESSE` verlegt den Anker, `0` schaltet den Sprung ab. Ohne Gerätemodell (Funktionsvergleich) und mit
+  gesetztem Speicher-Beobachtungsfenster ist er aus.
+- `BLECH_HYBRID_STATS=PRÄFIX` schreibt Sprünge, übersprungene Zyklen, begonnene und gehaltene Beweise und die Abbruchgründe.
+
+**Ergebnis (gemessen).** Jede Antwort der Wiedergabe ist mit und ohne Sprung gleich, der GNU-Worker liefert dieselben Antworten.
+Faktor = Laufzeit der Zeitschritt-Anfragen im Fenster gegen 2 s Echtzeit, kleinster Wert aus den Läufen:
+
+| Szene | übersprungene Zyklen | QEMU ohne Sprung | QEMU mit Sprung | GNU |
+|---|---:|---:|---:|---:|
+| Hacktribe leer | 49,73 % | 2,29 | 2,00 | 21,46 |
+| Stock leer | 49,73 % | 2,34 | 2,04 | 22,13 |
+| Hacktribe voll | 1,98 % | 10,02 | 11,25 | 50,69 |
+| Stock voll | 0,40 % | 9,89 | 12,56 | nicht gemessen |
+
+Im leeren Pattern spart der Sprung rund 13 % Laufzeit, obwohl er die Hälfte der Zyklen überspringt. Im vollen Pattern greift
+er kaum: der ARM schiebt den DSP dort in Schritten von im Schnitt 327 Zyklen vor, ein Beweis beginnt aber erst, wenn in der
+Anfrage mehr als 1024 Zyklen übrig sind. Die Laufzeiten im vollen Pattern streuen stark: derselbe Worker mit derselben Aufnahme
+brauchte bei ähnlicher Last 9,9 bis 23,4. In abwechselnden Paaren (alt, neu, neu, alt) lagen die Mittel bei 19,9 ohne und 21,4
+mit Sprung (Hacktribe) und 21,3 und 21,1 (Stock). Ein Unterschied zwischen alt und neu ist damit nicht messbar. Woher die
+Streuung kommt, ist ungeprüft (Vermutung: auf welchen Kernen Host und Worker landen).
+
+**Was den Worker Zeit kostet (gemessen, Folgerungen hergeleitet).**
+
+- Den Leerlauf rechnet QEMU schon billig. Darum sinkt die Laufzeit viel weniger als die Zahl der Zyklen.
+- Im vollen Pattern stellt der ARM im Fenster 3,16 Mio. Zeitschritt-Anfragen statt 48.000, im Schnitt 327 statt 21.500 Zyklen
+  lang. Ein Prozessprofil (`sample`) zeigt den Worker dort rund die Hälfte der Laufzeit beim Warten auf die nächste Anfrage
+  (54 % ohne Sprung, 47 % mit), nur der Rest ist Rechnen. Hergeleitet: der Faktor im vollen Pattern hängt zuerst an der Zahl der
+  Anfragen und ihrem Hin und Her, erst danach am Rechnen.
+- QEMU gibt jeden Zugriff auf ein Geräteregister an den GNU-Simulator ab, im Leerlauf rund 555.000-mal je Modellsekunde (2,3 Mio.
+  in 4,15 s). Die häufigsten Stellen liegen in der Audio-Task (SPORT-Status und Daten um `0xFFA01864` bis `0xFFA01890` und
+  `0xFFA0169E`, je etwa einmal je Frame) und in der ISR (`0xFFA00152`, liest `CYCLES`).
+
+Prüfungen: `tools/emu/test_blackfin_clock.py` (`IdleSkip`, erzeugte Schleife mit und ohne Sprung im Vergleich),
+`tools/dsp/qemu_worker_tests.sh alle`, `qemu_compare.py` (Funktionen, Fuzz, 10000 Blöcke je Firmware).
+Quelle: Messung 2026-12-03/dsp-worker-last.

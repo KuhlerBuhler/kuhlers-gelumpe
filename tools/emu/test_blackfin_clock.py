@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Generated cycle, sleep and external FIFO state counterexamples."""
+import os
+from pathlib import Path
+import re
 import struct
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
@@ -401,6 +405,63 @@ class ArmClock(unittest.TestCase):
             self.assertTrue(ahead[0] and not ahead[1])
         self.assertEqual(exits, {0xC0000078, 0xC000007C})
         self.assertTrue(replayed)             # some status changes came in the middle of a run
+
+
+@unittest.skipUnless(WORKER, 'build a Blackfin worker (tools/dsp/build_qemu.py) or set BFIN_WORKER')
+class IdleSkip(unittest.TestCase):
+    """The QEMU worker passes over the rounds of a loop that comes back to its start unchanged; the anchor it
+    stops at is Korg's idle round by default and moved onto a generated loop here (BLECH_IDLE_ANCHOR)."""
+    LOOP, WORD, COPY = 0x1000, 0x2000, 0x2004
+
+    def worker(self, anchor, statistics):
+        with patch.dict(os.environ, BLECH_IDLE_ANCHOR=f'{anchor:#x}', BLECH_HYBRID_STATS=statistics):
+            backend = BlackfinBackend(WORKER, operating=True)
+        self.addCleanup(backend.close)
+        backend.write(0x1000, bytes(0x10000))
+        # loop: R1 = [P0]; [P1] = R1; CC = R1 == 0; IF CC JUMP loop; JUMP.S 0
+        backend.write(self.LOOP, struct.pack('<5H', 0x9101, 0x9309, 0x0C01, 0x1BFD, 0x2000))
+        backend.set_register(8, self.WORD)
+        backend.set_register(9, self.COPY)
+        backend.set_register(53, self.LOOP)
+        return backend
+
+    def state(self, backend):
+        return ([backend.register(number) for number in (*range(16), 36, 44, 45, 53)], backend.read(self.WORD, 8),
+                backend.clock_status()['cycles'])
+
+    @staticmethod
+    def skipped(prefix):
+        """Cycles passed over, from the statistics of a QEMU worker; None for the GNU worker, which writes none."""
+        for file in Path(prefix).parent.glob(Path(prefix).name + '.*'):
+            found = re.search(r'(\d+) cycles skipped', file.read_text())
+            return int(found.group(1)) if found else None
+        return None
+
+    def test_skipped_rounds_leave_the_state_of_rounds_that_ran(self):
+        with tempfile.TemporaryDirectory() as work:
+            on, off = str(Path(work) / 'on'), str(Path(work) / 'off')
+            skipping, running = self.worker(self.LOOP, on), self.worker(0, off)
+
+            def both(cycles):
+                for count in cycles:
+                    self.assertEqual(skipping.advance(count), running.advance(count))
+                    self.assertEqual(self.state(skipping), self.state(running))
+
+            both((7, 1000, 99991, 3))
+            for backend in (skipping, running):         # the host changes the loaded word: the loop ends
+                backend.write(self.WORD, struct.pack('<I', 5))
+            both((1000, 50000))
+            self.assertEqual(skipping.register(53), self.LOOP + 8)
+            self.assertEqual(skipping.read(self.COPY, 4), struct.pack('<I', 5))
+            for backend in (skipping, running):         # back into the loop with another word to copy
+                backend.write(self.WORD, bytes(4))
+                backend.set_register(53, self.LOOP)
+            both((5000, 3))
+            self.assertEqual(skipping.read(self.COPY, 4), bytes(4))
+            passed = self.skipped(on)
+            if passed is not None:
+                self.assertGreater(passed, 100000)
+                self.assertEqual(self.skipped(off), 0)
 
 
 if __name__ == '__main__':
