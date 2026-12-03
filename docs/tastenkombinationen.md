@@ -187,7 +187,7 @@ stützt sie. Quelle der Tabelle: `docs/messungen/2026-10-10-startphase.md`.
 | PATTERN SET + MFX SEND | `0x0C000000` | Tabelle `00: ---` bis `15: ---` (Pad-Messung) | gemessen, offline, Wiki (Pad-Druckmessung) |
 | MFX HOLD | `0x00000080` | Versionsseite `[XY]`, "XYPad Check" | gemessen, offline, Wiki (XY) |
 | PATTERN SET + STEP JUMP | `0x0A000000` | "XY TEST, Step 1" | gemessen, offline, Wiki (XY-Test) |
-| LPF + HPF | `0x00140000` | Data Util 1/3, IMPORT PATTERN (Karten-Import) | gemessen, offline, **nicht im Wiki** |
+| LPF + HPF | `0x00140000` | ohne Karte Data Util 1/3, IMPORT PATTERN; mit Karte nativer SOFTWARE-UPDATE-Startweg; BLECH-Menü aus | gemessen (Emulator), [Abgleich vom 01.12.](messungen/2026-12-01-data-utility-gruppen.md), **nicht im Wiki** |
 | SHIFT | `0x00000400` | normaler Start, die Firmware merkt sich SHIFT. Im Emulator kein sichtbarer Unterschied; im Code wählt ein Ereignis (Bildschirm 0x1d, Wert 0x1c) dann Fenster-Ereignis `0x1c` statt `4`, und `4` ist das Fenster "Working...". Wirkung am Gerät offen. | gemessen (Start), offline (`0xC006B9F4`), Deutung hergeleitet |
 | EXIT | `0x00002000` | normaler Start, kein Modus. BLECHTRIBE nutzt es als Notschalter (BLECHTRIBE aus für diesen Start). | gemessen, `docs/messungen/2026-10-10-mfx-umschalter.md` |
 | MENU (nur mit BLECHTRIBE, rot) | `0x00000200` | Boot-Menü `START FROM CARD`: Firmware-Dateien aus `KORG/blechtribe/System` nur im RAM starten, ohne Ordner kurz `NO FIRMWARE ON CARD` und normaler Start ([Boot-Menü](hintergrund/boot-menue.md)) | gemessen (Emulator), `tools/emu/boot_menu_cases.py` |
@@ -214,7 +214,7 @@ am Gerät also nicht ausprobieren, ohne nachzulesen.
   ohne einen Schritt zu setzen oder eine Note zu spielen, hält die Modus-Taste.
 - **Die gehaltene Tastenmaske beim Einschalten** muss exakt sein. Ein versehentlich mitgehaltener
   Finger auf einer dritten Taste verhindert jeden Testmodus.
-- **LPF + HPF beim Einschalten** führt in IMPORT PATTERN, im Wiki steht es nicht.
+- **LPF + HPF beim Einschalten** führt ohne Karte in IMPORT PATTERN, mit Karte in den nativen SOFTWARE-UPDATE-Startweg; im Wiki steht es nicht.
 - Hacktribe-spezifisches Tastenverhalten wurde nicht gefunden.
 
 ## 7. Offline: wo die Firmware SHIFT liest
@@ -242,3 +242,15 @@ tools/emu/.venv/bin/python tools/emu/machine.py --vsb SYSTEM.VSB --flash flash_f
 ```
 
 Das Bild zeigt "Pattern 1/29, BPM 160.0". Einschalt-Masken: `--held 0x18000000` und die übrigen aus Abschnitt 5.
+
+## DATA UTILITY in BLECHTRIBE 1.5
+
+Mit voller Funktionsliste öffnet MENU auf DATA UTILITY PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. EDIT links/rechts und das Hauptrad wählen
+die Gruppe, MENU öffnet sie. EDIT bleibt im Kreis dieser Gruppe, EXIT führt zur Gruppenliste und nochmals EXIT zur
+Ringseite DATA UTILITY. SOFTWARE UPDATE ist unter SYSTEM auf Seite 3/3. Die Gruppenliste öffnet auf der zuletzt
+benutzten Gruppe. SHIFT + EDIT> springt wie bisher zwischen den Menügruppen des Rings.
+
+Ohne Karte zeigt DATA UTILITY weiterhin die eingeschränkte flache Liste mit drei Funktionen.
+EXIT beim Einschalten lässt Korgs flache DATA UTILITY-Liste stehen. LPF + HPF beim Einschalten öffnet ohne Karte
+IMPORT PATTERN, INITIALIZE PATTERN und FACTORY RESET als Data Util 1/3 bis 3/3, mit Karte den nativen
+SOFTWARE-UPDATE-Startweg. Das BLECH-Menü bleibt in diesem Startmodus aus, Gruppen sind nicht aktiv.

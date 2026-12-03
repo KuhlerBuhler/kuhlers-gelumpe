@@ -251,7 +251,7 @@ Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit Pascals Flash-
 BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert nur RAM bis zu WRITE, WRITE speichert
 das Sample auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein Sample mit Loop wählen (Werksbank), DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter PLAY LEVEL: Seite
+1. Ein Sample mit Loop wählen (Werksbank), SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter PLAY LEVEL: Seite
    ONE SHOT, Zähler 11/14, Wert OFF.
 2. Rad hoch: ON, WRITE: dritte Zeile `saved`. EXIT bis zum Part, Pad kurz antippen: spielt bis zum Ende.
 3. Zurück zu ONE SHOT, Rad runter: OFF, EXIT ohne WRITE: der Wert ist wieder ON.
@@ -266,7 +266,7 @@ BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen.
 aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher Patterns und Karte sichern
 (Abschnitt 3).
 
-1. Ein Mono-Sample wählen, DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT links von SELECT SAMPLE: DELETE 14/14, keine Seite TURN
+1. Ein Mono-Sample wählen, SAMPLE EDIT, ENTER, mit EDIT links von SELECT SAMPLE: DELETE 14/14, keine Seite TURN
    MONO.
 2. Ein eigenes Stereo-Sample wählen: EDIT links zeigt DELETE 15/15, dann TURN MONO 14/15 mit Wert `Stereo`.
 3. PLAY starten, ENTER: `stop PLAY`, nichts ändert sich. PLAY stoppen.
@@ -283,7 +283,7 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_turn_mono
 BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert kein Sample, nur ein Bit, WRITE speichert
 es auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein eigenes Sample, das am Anfang oder Ende knackt (START POINT mitten in die Welle), DATA UTILITY > SAMPLE EDIT, ENTER, mit
+1. Ein eigenes Sample, das am Anfang oder Ende knackt (START POINT mitten in die Welle), SAMPLE EDIT, ENTER, mit
    EDIT rechts bis hinter REVERSE: DECLICK, Zähler 13/14 (stereo 13/15), Wert OFF.
 2. Rad hoch: ON, WRITE: `saved`. EXIT bis zum Part, Pad: das Knacken am Anfang ist weg oder leiser, Länge fast gleich.
 3. Zurück zu SAMPLE EDIT: START POINT zeigt denselben Wert wie vorher (der Punkt wird nur beim Spielen verschoben).
@@ -300,7 +300,7 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_declick`)
 BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Dreht das Sample im DSP-Speicher um, nach EXIT
 aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein eigenes Sample mit deutlichem Anschlag, DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter ONE SHOT: REVERSE,
+1. Ein eigenes Sample mit deutlichem Anschlag, SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter ONE SHOT: REVERSE,
    Zähler 12/14 (stereo 12/15), Wert OFF.
 2. Rad hoch: ON. Pad: spielt rückwärts, der Anschlag kommt am Ende. Kein Knacken, kein Aussetzer.
 3. Ein Stereo-Sample: rückwärts, links und rechts nicht vertauscht.

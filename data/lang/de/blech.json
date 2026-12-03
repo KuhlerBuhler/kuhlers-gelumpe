@@ -71,6 +71,18 @@
   "data_folder": {
    "keep": "Dateipfad"
   },
+  "dug_audio_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_pattern_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_sample_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_system_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
   "export_path": {
    "keep": "Dateipfad"
   },
@@ -208,6 +220,12 @@
   },
   "pl_path": {
    "keep": "Dateipfad"
+  },
+  "pv_text_error": {
+   "text": "Fehler"
+  },
+  "pv_text_full": {
+   "keep": "Fachwort bleibt"
   },
   "sample_folder": {
    "keep": "Dateipfad"

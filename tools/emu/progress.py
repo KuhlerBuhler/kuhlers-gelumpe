@@ -44,6 +44,7 @@ NAMES = {
     "touch_scale_zero_cases": "Touch Scale 0",
     "value_popup_cases": "Value window keys",
     "import_slots_cases": "Import auf Werks-Slots",
+    "import_preview_cases": "Vorhören beim Import",
     "update_guard_cases": "Update-Schutz",
     "doom_loader_cases": "Doom-Lader",
     "card_error_cases": "Kartenfehler",

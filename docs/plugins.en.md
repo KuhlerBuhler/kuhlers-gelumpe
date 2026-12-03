@@ -1194,13 +1194,19 @@ line `press  [ Enter ]`.
   instead of 29; on the blue one to 31 instead of 28 (SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31, the blue one has no
   Sample menu). EDIT left and right page through the ring. With EXIT held at power-on the screen is not there and the
   ring is the firmware's own.
-- **In GLOBAL PARAMETERS** the page PLUGIN RUNTIME ("Global 21/21") follows the firmware's last page (XY CALIBRATION);
-  **in DATA UTILITY** EXPORT ALL CUSTOMIZATIONS, EXPORT ALL PLUGINS, EXPORT ALL EFFECTS and SET INIT PATTERN follow the
-  last function (SOFTWARE UPDATE) ("Data Util 15/18" to "18/18"; on the blue one, which has 11 functions and no collection
-  file, without EXPORT ALL EFFECTS: 12/14 to 14/14). They look like the firmware's pages and
-  belong to the BLECH screen: EDIT pages between them and the firmware's pages both ways, EXIT goes where it goes from the
-  firmware's pages (Global, Data Util), and the firmware's counters count them. Adding pages inside the firmware's menus
-  would mean changing their tables and state machines; this way both stay untouched (decided on 29 October).
+- **In GLOBAL PARAMETERS** PLUGIN RUNTIME follows XY CALIBRATION ("Global 21/21").
+- **DATA UTILITY** opens the groups PATTERN, AUDIO, SAMPLE, BLECH and SYSTEM with MENU. EDIT and the main dial
+  select a group, ENTER (the MENU key) opens it. EDIT wraps within the group; EXIT returns to that group in the
+  group list, another EXIT to the DATA UTILITY ring page. The list opens on the last used group; each group remembers
+  its last used function until power-off. The tag stays "Data Util", the counter counts to 5 in the group list and
+  only the entries of the group inside it. Korg's file browsers, confirmations and progress pages keep their return routes:
+  IMPORT PATTERN returns to its function; EXIT from EXPORT AUDIO's SELECT TYPE returns to the DATA UTILITY ring page. SET INIT PATTERN belongs to PATTERN, the three customization, plugin and
+  effect exports to BLECH. On the blue, SAMPLE contains IMPORT SAMPLE and SAMPLE EDIT; on red and Hacktribe it contains
+  IMPORT SAMPLE, EXPORT SAMPLE and EXPORT ALL SAMPLE. SYSTEM contains CARD FORMAT (1/3), FACTORY RESET (2/3) and
+  SOFTWARE UPDATE (3/3). Groups apply with an active BLECH menu and the full function list. Without a card, Korg's restricted flat list
+  keeps IMPORT PATTERN, INITIALIZE PATTERN and FACTORY RESET (1/3 to 3/3), even with an active BLECH menu. EXIT held at power-on keeps Korg's
+  flat list. LPF + HPF held at power-on opens the restricted three-function list without a card and Korg’s native
+  update start path with a card. The BLECH menu stays inactive in this start mode. Groups do not change Korg's functions.
 - **ENTER on the page BLECH** opens the list on the group last left, also after a trip through the other
   menus.
 - **ENTER**, the MENU key, opens the list of groups. The tag at the top left says BLECH, the counter counts
@@ -1253,9 +1259,9 @@ The pages of the groups:
 | Plugin, DESCRIPTION | the plugin's state under the description | the description from the plugin's `*.blech` file (the `//` lines at the very top of the code), as a picture over the whole screen: the name on top, the lines below, the state at the bottom. The main dial scrolls line by line, `^` and `v` show that there is more; ENTER does nothing here. Without a file or without a description it says "no description" |
 | Plugin, one page per `korg.menu.add` | the number | the settings of this plugin: the main dial changes it, the plugin gets `menu` |
 | Plugin, REMOVE | `press  [ Enter ]` | ENTER asks ("Enter = remove"), a second ENTER takes it out of `e2sPlugin.all` like ACTIVE OFF and then deletes the plugin's `*.blech` from the card (the firmware's `f_unlink`): it is no longer listed, MANAGE PLUGINS reports "removed". For a plugin that is only a file only the file is deleted, for one only in `e2sPlugin.all` only that file is written again. The blue Electribe has no `f_unlink`: there the file stays and MANAGE PLUGINS reports "file stays on card". When the folder changed since the list was opened, nothing is deleted ("folder changed") ([measurement](messungen/2026-10-30-plugin-liste-64-entfernen.md)) |
-| DATA UTILITY, EXPORT ALL CUSTOMIZATIONS | (empty, `press  [ Enter ]`; the title reads "EXPORT ALL CUSTOM", the whole name does not fit the row) | ENTER or WRITE writes the customization as `KORG/blechtribe/e2sCustom.all`: the same record as the settings file, without the list of plugin checksums, and reports "exported". Nothing reads this file at start yet; copied over `settings.a.bin` the settings loader reads it and the customization is back |
-| DATA UTILITY, EXPORT ALL EFFECTS | (empty, `press  [ Enter ]`) | ENTER or WRITE writes the presets and modulation types as the firmware holds them in RAM now back into the collection `KORG/blechtribe/Presets/e2sFx.all` (IFX, MFX and modulation from the [Baukasten](glossary.en.md#baukasten)): every entry stays in its place with its `.e2fx` text, which the editor reads back; the checksum is made new. Without a collection file it makes one (entries without text, which the Baukasten skips on load). An existing file only when it was loaded at power-on: "bad e2sFx.all" when it is another or a broken one since, and then nothing is written. Red and blue (Korg's 2.02 with the BLECH set) |
-| DATA UTILITY, EXPORT ALL PLUGINS | (empty, `press  [ Enter ]`) | ENTER or WRITE writes all loaded plugins as `e2sPlugin.all`, byte for byte as the browser packs them, then saves the settings too (plugins switched off stay off) |
+| DATA UTILITY, BLECH, EXPORT ALL CUSTOMIZATIONS | (empty, `press  [ Enter ]`; the title reads "EXPORT ALL CUSTOM", the whole name does not fit the row) | ENTER or WRITE writes the customization as `KORG/blechtribe/e2sCustom.all`: the same record as the settings file, without the list of plugin checksums, and reports "exported". Nothing reads this file at start yet; copied over `settings.a.bin` the settings loader reads it and the customization is back |
+| DATA UTILITY, BLECH, EXPORT ALL EFFECTS | (empty, `press  [ Enter ]`) | ENTER or WRITE writes the presets and modulation types as the firmware holds them in RAM now back into the collection `KORG/blechtribe/Presets/e2sFx.all` (IFX, MFX and modulation from the [Baukasten](glossary.en.md#baukasten)): every entry stays in its place with its `.e2fx` text, which the editor reads back; the checksum is made new. Without a collection file it makes one (entries without text, which the Baukasten skips on load). An existing file only when it was loaded at power-on: "bad e2sFx.all" when it is another or a broken one since, and then nothing is written. Red and blue (Korg's 2.02 with the BLECH set) |
+| DATA UTILITY, BLECH, EXPORT ALL PLUGINS | (empty, `press  [ Enter ]`) | ENTER or WRITE writes all loaded plugins as `e2sPlugin.all`, byte for byte as the browser packs them, then saves the settings too (plugins switched off stay off) |
 | GAMES or TOOLS, one app per page | ENTER=OPEN | ENTER or WRITE opens the app ("Apps and the display"); if the plugin is OFF or has failed, the value shows OFF or FAULT |
 | CUSTOMIZATION, DISPLAY | ENTER | opens the pages of the display light; EXIT goes back to DISPLAY |
 | DISPLAY, BACKLIGHT HUE, SAT, BRIGHT | HUE 0 to 95, SAT and BRIGHT 0 to 15 | colour of the display light: HUE goes once round the colour wheel (16 steps to each of red, yellow, green, cyan, blue, magenta and the way between), SAT is the saturation, BRIGHT the brightness; what is stored stays red, green, blue at 0 to 15 each; with nothing set it shows STOCK (the firmware's white), full brightness without saturation is STOCK again; a step that would give the same colour jumps to the next one that changes it; applies at once; after WRITE the display lights in the channels of the colour at power-on (a channel is on when it is at least half as strong as the strongest one, so HUE 15, SAT 13, BRIGHT 14 starts yellow, not white), on the red unit before the start image, on the blue one shortly after it appears, the steps in between once the menu has loaded ([measurement](messungen/2026-10-29-hintergrundlicht-beim-start.md)) |
@@ -1293,7 +1299,7 @@ The pages of the groups:
 | FEATURES, KEY PADS | ON, OFF | ON: KEYBOARD held + pad sets the KEY (chromatic in pad order: pad 1 C to pad 12 B, pads 13 to 16 transpose the parts with SCALE MODE ON and the keyboard by -1, 0, +1 or +2 octaves, pad 14 is no shift as after power-on), the firmware's value window shows it; OFF: the pads as in the firmware (KEYBOARD + pad 13 silently selects part 13); applies at once, WRITE keeps it (bit 4 of byte 5 of the settings file means OFF); ON without a file; hacktribe, red and blue, checked in the emulator, not on the device ([measurement](messungen/2026-11-07-key-pads-eingebaut.md), [layout](messungen/2026-11-08-key-pads-chromatisch.md), German) |
 | FEATURES, FILTER TOGGLE | ON, OFF | ON: SHIFT + LPF, HPF or BPF turns the filter of the selected part off and on again, with the type the key had last; OFF: SHIFT + filter key as in the firmware; applies at once, WRITE keeps it (bit 5 of byte 5 of the settings file means OFF); ON without a file; hacktribe, red and blue, checked in the emulator, not on the device ([measurement](messungen/2026-11-08-filter-toggle-eingebaut.md), German) |
 | FEATURES, AUTO SAVE | ON, OFF | ON: leaving GLOBAL PARAMETERS (or PLUGIN RUNTIME behind it) after changing a value there saves the Global values with the same request WRITE sends there (the firmware shows its "Writing..." window for about a second, as after WRITE); leaving the BLECH menu after changing a setting writes the settings file as WRITE does; nothing changed means nothing is written, patterns stay with WRITE; OFF: only WRITE saves, as in the firmware; acts at once, ON is the default (also without a file); OFF is bit 7 of byte 5 of the settings file, a BLECHTRIBE before 1.5 rejects a file with that bit; switching AUTO SAVE itself off is kept by WRITE only ([measurement](messungen/2026-11-09-auto-save.md), German) |
-| DATA UTILITY, SET INIT PATTERN | FACTORY, 1 to 250 | the pattern DATA UTILITY > INITIALIZE PATTERN takes as its template; FACTORY is the firmware's template; applies at once and stays after switching off (Global byte 247, no WRITE needed); only where the set has the patch init-pattern (red) ([measurement](messungen/2026-10-28-init-pattern.md)) |
+| DATA UTILITY, PATTERN, SET INIT PATTERN | FACTORY, 1 to 250 | the pattern DATA UTILITY > PATTERN > INITIALIZE PATTERN takes as its template; FACTORY is the firmware's template; applies at once and stays after switching off (Global byte 247, no WRITE needed); only where the set has the patch init-pattern (red) ([measurement](messungen/2026-10-28-init-pattern.md)) |
 
 **PATTERN CONFIRM, stopped with unsaved changes.** With PATTERN CONFIRM on, the pattern edited and not saved, and nothing
 playing, the dial does not load at once but browses as during play: `VIEW:` blinks, MENU (ENTER) loads the chosen pattern
@@ -1716,10 +1722,10 @@ emulator, it says itself. Step list for an own test:
 - **Menu:** no switch for the splash screen, long names are cut off, the list of MANAGE PLUGINS shows at
   most 64 plugin files and says so with LIST FULL when there are more ([measurement](messungen/2026-10-14-blech-menue.md),
   [64 files](messungen/2026-10-30-plugin-liste-64-entfernen.md)); how long opening it with many files takes on the device is untested (0.9 s for 64 in the emulator).
-- **Pages in GLOBAL PARAMETERS and DATA UTILITY:** they are pages of the BLECH screen that EDIT reaches at the edges of
-  the firmware's pages (hooks on the EDIT left and right slots of screens 9 and 15). DATA UTILITY's function list itself is
-  a state machine with a jump table of 40 states in a single function (`0xC0061A24`); pages inside it would be states of
-  their own, a job of its own ([measurement](messungen/2026-10-14-blech-menue.md), section "DATA UTILITY").
+- **Pages in GLOBAL PARAMETERS and DATA UTILITY:** our pages belong to the BLECH screen. DATA UTILITY groups them
+  and Korg's functions through group tables; Korg's function list keeps its state machine
+  (`0xC0061A24`, 40 states on the red). The tables and sub-states of Korg's functions remain unchanged
+  ([measurement](messungen/2026-10-14-blech-menue.md), section "DATA UTILITY").
   Nothing reads the `e2sCustom.all` of EXPORT ALL CUSTOMIZATIONS at start yet; there is no loader for it.
 - **Apps on the device:** opening and closing, the redraw of the main screen (byte `[SCREEN_MANAGER] + 0x10 + 0x4C`; no
   fixed address, heap objects move with the flash content) and the keys of the open app were played only in the emulator.

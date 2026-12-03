@@ -54,7 +54,7 @@ mit EXIT abbrechen.
 | 1 | App, Patcher, Schritt 1: `ORIGINAL.BIN` wählen | Hacktribe erkannt |
 | 2 | Schritt 2: BLECHTRIBE, Häkchen "Gerätemenüs auf Deutsch" an | Planzeile nennt "Gerätemenüs auf Deutsch" |
 | 3 | Prüfung laufen lassen, speichern auf die Karte | Prüfung grün, Datei in `KORG/hacktribe/System/` |
-| 4 | DATA UTILITY, SOFTWARE UPDATE | Update läuft durch |
+| 4 | DATA UTILITY, SYSTEM, SOFTWARE UPDATE (3/3); ohne Gruppen direkt SOFTWARE UPDATE | Update läuft durch |
 | 5 | Neustart | Ladeanimation wie gewohnt, Hauptbildschirm |
 
 Schritt 4 läuft noch mit der alten Firmware und zeigt deren Texte. Die deutschen Update-Texte kommen erst beim

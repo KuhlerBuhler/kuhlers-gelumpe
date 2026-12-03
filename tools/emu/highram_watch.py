@@ -26,12 +26,14 @@ from pathlib import Path
 
 import unicorn
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).parent))
-import fat32  # noqa: E402
-import sampleset  # noqa: E402
-from machine import load_flash  # noqa: E402
-from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import SWITCH_SCREEN, Dev  # noqa: E402
+import fat32
+import sampleset
+from machine import load_flash
+from sdcard import MemoryMedium, SDCard
+from splash_cases import SWITCH_SCREEN, Dev
+from data_utility import goto_du_function, native_state
 
 HEADER = 0x100
 # The parts of the RAM above the sample info cache (docs/speicherbereiche.md, "Zusammenhängende Belegung").
@@ -51,10 +53,6 @@ IRQ_FILL_LITERAL = 0xC0029888        # literal of the boot loop that fills the i
 GIVER = 0xC00369F0       # returns the work buffer, 0xC0D3A940, and its size (docs/messungen/2026-10-08-systemspeicher-offline.md)
 KEYS = {"stop": 0x01, "play": 0x02, "tap": 0x03, "left": 0x08, "menu": 0x09, "right": 0x0C, "exit": 0x0D}
 POWER_KEY = [6, 1, 0, 0, 0]
-# Title hashes of DATA UTILITY pages of Hacktribe 2.02 (measured with --pages; Probe.title). Another build draws other titles.
-PAGES = {"export pattern": "f2355885be3d", "export all pattern": "e8c1c56e667d", "import all pattern": "65e955bfa6f4",
-         "export all sample": "250d48b7aa1b", "export sample": "7198d2d0808d",
-         "import sample": "7befc1679a33", "software update": "c64ccc5f80bd"}
 MODES = {0x10: "usr", 0x11: "fiq", 0x12: "irq", 0x13: "svc", 0x17: "abt", 0x1B: "und", 0x1F: "sys"}
 
 
@@ -324,15 +322,11 @@ class Probe:
         return hashlib.sha1("\n".join(self.text()[8:12]).encode()).hexdigest()[:12]
 
     def data_utility(self, name):
-        """DATA UTILITY, the page `name` of PAGES, found by its title; False when it did not come up."""
-        self.dev.call(SWITCH_SCREEN, 14, 0)
-        self.run(0.4)
-        self.tap("menu")
-        for _ in range(14):
-            if self.title() == PAGES[name]:
-                return True
-            self.tap("right", 0.25)
-        return False
+        """Open a native DATA UTILITY function and verify the title it draws."""
+        title = goto_du_function(self.dev, native_state(self.dev, name))
+        if title != name.upper():
+            raise AssertionError(f"expected {name.upper()}, got {title!r}")
+        return True
 
     def to_main(self):
         for _ in range(8):

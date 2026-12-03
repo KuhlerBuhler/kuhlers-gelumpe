@@ -277,14 +277,7 @@ def busy_byte(dev, build):
 def export_patterns(rig, build):
     """DATA UTILITY, EXPORT ALL PATTERN, up to its "press [Enter]" line (card_error_cases.Rig.data_utility with the page per build)."""
     menu_cases.for_build(rig.payload)
-    rig.dev.press("menu", 0.4)
-    for _ in range(8):
-        page = menu_cases.counter(rig.dev)
-        if page and page[0] == DATA_UTILITY[build]:
-            break
-        rig.dev.press("edit_prev", 0.3)
-    rig.dev.press("menu", 0.4)
-    rig.dev.press("edit_next", 0.25)
+    menu_cases.goto_du_function(rig.dev, 1)
 
 
 LOCK_COUNT = lambda: spec.SEMAPHORES + 16 * (spec.FLASH_LOCK - 1) + 0xC    # noqa: E731

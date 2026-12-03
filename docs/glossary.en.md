@@ -81,6 +81,9 @@ See: `data/script/contract.mjs` (FORMAT_VERSION, HEADER)
 ## DATA UTILITY
 
 The device menu page for card and sample functions (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
+BLECHTRIBE 1.5 groups the full function list into PATTERN, AUDIO, SAMPLE, BLECH and SYSTEM. MENU opens the group list,
+ENTER a group, EXIT goes back. SOFTWARE UPDATE is in SYSTEM on page 3/3. EXIT held at power-on keeps
+Korg’s flat list. Without a card, the restricted three-function list also stays flat.
 
 See: [emulator.md](emulator.md) (section "Virtuelle SD-Karte")
 

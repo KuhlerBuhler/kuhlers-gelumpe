@@ -30,7 +30,7 @@ import sampleset  # noqa: E402
 from machine import DSP_DATA, load_flash  # noqa: E402
 from script_cases import CARD_FILE, archive  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import SWITCH_SCREEN, Dev  # noqa: E402
+from splash_cases import Dev  # noqa: E402
 import menu_cases  # noqa: E402
 from script_cases import open_app  # noqa: E402
 import unicorn  # noqa: E402
@@ -316,11 +316,7 @@ def play_pattern(s, seconds=8.0):
 
 def import_sample(s, entry_turns, wait=6.0):
     """DATA UTILITY, IMPORT SAMPLE: the file browser on the card root, the entry `entry_turns` below KORG, destination as offered."""
-    s.dev.call(SWITCH_SCREEN, 14, 0)         # the DATA UTILITY page, whatever was open before
-    s.dev.run(0.4)
-    s.tap("menu")
-    for _ in range(8):
-        s.tap("right", 0.25)
+    menu_cases.goto_du_function(s.dev, 8)               # the DATA UTILITY list at IMPORT SAMPLE, whatever was open before
     s.tap("menu", 1.0)
     s.dev.turn(entry_turns, 0.5)
     s.tap("menu", 0.5)
@@ -474,11 +470,7 @@ def scenario_export(base, patched, flash, request):
     """EXPORT ALL SAMPLE with the memory full: the DSP read path stages the whole memory through the work buffer."""
     s, loaded = boot_plain(base, patched, flash, request, CAPACITY)
     load_checks(s, loaded, CAPACITY)
-    s.dev.call(SWITCH_SCREEN, 14, 0)
-    s.dev.run(0.4)
-    s.tap("menu")
-    for _ in range(10):
-        s.tap("right", 0.25)
+    menu_cases.goto_du_function(s.dev, 10)
     s.tap("menu", 1.0)
     s.tap("menu", 1.0)
     s.until(lambda: False, 240.0, 1.0)          # a fixed 240 s of device time, the export is ~45 s
