@@ -73,7 +73,8 @@ gezeigte Bild 500 ms standen (`load_bar.STALL_MS`).
 
 Ist das Laden fertig, bevor die Animation durch ist, bleibt sie über dem Hauptbildschirm stehen. Der Hauptbildschirm
 kommt erst, wenn beides erfüllt ist: geladen, das letzte Fortschritts-Bild stand 50 ms, und eine Schleife ab P Prozent
-(das Finale) hat einmal ganz gespielt. Eine Schleife beim Warten (Byte 5 = 0) gehört nicht dazu. Endet der Loader mit
+(das Finale) hat einmal ganz gespielt. Eine Schleife beim Warten (Byte 5 = 0) gehört nicht dazu. Länger als 2 Sekunden
+nach dem Laden hält sie den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kommt er, auch wenn noch Bilder fehlen. Endet der Loader mit
 einem Fehler (Kartenfehler), geht die Animation wie bisher, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
 das Boot-Menü bleiben, wie sie sind.
 
@@ -101,7 +102,7 @@ blau bleibt er Reserve der Laufzeit:
 | `0xC01ABF00` bis `0xC01AC620` | Code: Prüfen, Abspielen, Zählen der Lesevorgänge (dahinter liegt ein Teil des Easter-Egg-Samples) |
 | `0xC01AC800` + 0x40 | RAM: welche Animation, gezeigtes Bild, gelesene Bytes, Rate, gezeigter Fortschritt |
 | `0xC01ACC00` + 0x400 | RAM: das Fortschritts-Bild auf dem Schirm |
-| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8) |
+| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
 
 ## Von der Karte
 
@@ -155,7 +156,7 @@ beginnt transparent (wie im Browser). Geprüft gegen das bekannte 10 x 10 Beispi
 `test/loading-anim.test.mjs`, `test/gif.test.mjs`, `tools/patch/test_loading_anim.py` (Python gegen eine Datei aus dem
 JS-Encoder, braucht node; dazu Standard-Blechy Bild für Bild gegen `load_bar.compose_reference`). Die Emulator-Fälle
 stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`, `case_paced`: schneller Start mit Sample Swap zeigt
-jedes Bild der Reihe nach und hält den Hauptbildschirm bis zum Ende des Finales, langsamer Start wie bisher).
+jedes Bild der Reihe nach und hält den Hauptbildschirm bis zum Ende des Finales, höchstens 2 Sekunden, langsamer Start wie bisher).
 
 ## In der App
 

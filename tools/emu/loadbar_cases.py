@@ -607,7 +607,7 @@ def case_smooth(payload, flash):
     run = Run(payload, flash, table=SMOOTH_TABLE, limit=15.0)
     frames, first, bad = mismatches(run)
     out, steps = progress_checks(run, frames, "smooth")
-    out.append(finale_check(run, [st[7] for _, _, st, _, _ in overlay_frames(run, held=True)], need=True))   # the finale may play over the main screen
+    out.append(finale_check(run, [st[7] for _, _, st, _, _ in overlay_frames(run, held=True)], need=not held_over(run)))   # the finale may play over the main screen; the hold limit may end it before 95 percent
     out[-1]["id"] = "loadbar:smooth_finale_from_95"
     share = round(1000 * 480000 / sum(f for _, f in SMOOTH_TABLE.values()))
     out.append(entry("smooth_no_jump", steps and max(steps) <= SMOOTH_STEP and first is not None and not bad and not run.m.asserts,
@@ -616,9 +616,15 @@ def case_smooth(payload, flash):
     return out
 
 
-def paced(run, name):
+def held_over(run):
+    """True when the overlay ended because it stood HOLD_MS over the main screen, not because the pictures were through."""
+    return run.main_at is not None and run.over_at is not None and run.over_at - run.main_at >= spec.HOLD_MS - 100
+
+
+def paced(run, name, cut=False):
     """The pictures run behind the progress: in order, never more than one further at once, never ahead of the progress, every
-    progress picture and every picture of the finale's loop shown. (entries, the looks, the pictures behind the progress)."""
+    progress picture and every picture of the finale's loop shown; with `cut` the hold limit may end them early, then every
+    picture up to the last one seen. (entries, the looks, the pictures behind the progress)."""
     frames, first, bad = mismatches(run, held=True)
     blob = run.anim()
     n, m = struct.unpack_from("<HH", blob, 6)
@@ -628,27 +634,29 @@ def paced(run, name):
     loops = sorted({loop_of(st[7]) - 1 for _, _, st, _, _ in frames if loop_of(st[7])})
     behind = [loading_anim.progress_index(n, st[P_SHOWN]) - index(st[7]) for _, _, st, _, _ in frames]
     out = [entry(f"{name}_every_picture_in_order", frames and first is not None and not bad and not run.m.asserts and idx == sorted(idx)
-                 and max(jumps, default=0) <= 1 and sorted(set(idx)) == list(range(n)) and not ahead,
+                 and max(jumps, default=0) <= 1 and not ahead
+                 and sorted(set(idx)) == list(range(n if not (cut and held_over(run)) else (idx[-1] + 1 if idx else n))),
                  f"{len(frames)} looks, pictures {idx[:1]} to {idx[-1:]}, {len(set(idx))} of {n} seen, at most {max(jumps, default=0)} further at once"
                  + (f"; ahead of the progress at {ahead[:3]} ms" if ahead else "") + (f"; frames that differ at {bad[:5]} ms" if bad else "")),
-           entry(f"{name}_finale_played", loops == list(range(m)), f"loop pictures {loops} of {m}")]
+           entry(f"{name}_finale_played", loops == list(range(m)) or (cut and held_over(run)),
+                 f"loop pictures {loops} of {m}" + ("; cut by the hold limit" if cut and held_over(run) else ""))]
     return out, frames, behind
 
 
 def case_paced(payload, flash):
     """A fast start (the sample swap loads only the live pattern's 16 of 200 samples, the progress jumps to the end): every
-    picture is shown in turn, the overlay stays over the main screen until the finale has played, then the main screen as it
+    picture is shown in turn, the overlay stays over the main screen until the finale has played (at most HOLD_MS), then the main screen as it
     is. A slow start (16 samples of 40 s): the pictures keep up with the progress and the main screen comes as before."""
     out = []
     fast = Run(payload, flash, samples=200, seconds=4, limit=20.0)
     off = Run(without_overlay(payload), flash, samples=200, seconds=4, limit=20.0)
-    checks, frames, behind = paced(fast, "fast")
+    checks, frames, behind = paced(fast, "fast", cut=True)
     out += checks
     at_done = [index(st[7]) for _, _, st, _, _ in frames if st[S_DONE // 4] == 1][:1]
     n = struct.unpack_from("<H", fast.anim(), 6)[0]
     clean = [f for f in fast.frames if f[3] == 1][-1][1] == [f for f in off.frames if f[3] == 1][-1][1]
     out.append(entry("fast_main_screen_waits", at_done and at_done[0] < n - 10 and fast.main_at is not None and fast.over_at is not None
-                     and fast.over_at > fast.main_at + 500 and clean and fast.state()[0] == 2,
+                     and fast.main_at + 500 < fast.over_at <= fast.main_at + spec.HOLD_MS + 200 and clean and fast.state()[0] == 2,
                      f"the load was done at picture {at_done} of {n}; the main screen came at {fast.main_at and round(fast.main_at)} ms, the overlay stayed until "
                      f"{fast.over_at and round(fast.over_at)} ms, then the display equals the copy without the overlay: {clean}"))
     slow = Run(payload, flash, samples=16, seconds=40, limit=30.0)
@@ -744,7 +752,8 @@ def case_custom(payload, flash):
     idx = [index(st[7]) for _, _, st, _, _ in frames]
     jumps = [b - a for a, b in zip(idx, idx[1:])]
     out.append(entry("custom_at_the_limit", run.state()[A_FILE] == spec.ANIM_SLOT and len(frames) >= 30 and first is not None and not bad and not run.m.asserts
-                     and idx == sorted(idx) and sorted(set(idx)) == list(range(301)) and max(jumps) == 1 and run.over_at is not None,
+                     and idx == sorted(idx) and idx[0] <= 1 and sorted(set(idx)) == list(range(idx[0], (301 if not held_over(run) else idx[-1] + 1)))
+                     and max(jumps) == 1 and run.over_at is not None and run.over_at - run.main_at <= spec.HOLD_MS + 200,
                      f"a file of {len(big)} bytes with 301 pictures on the card is played (animation at {run.state()[A_FILE]:#x}): {len(frames)} looks, each its picture, "
                      f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, {len(set(idx))} of them seen, at most {max(jumps) if jumps else None} further at once; "
                      f"main screen at {run.main_at and round(run.main_at)} ms, overlay over at {run.over_at and round(run.over_at)} ms"

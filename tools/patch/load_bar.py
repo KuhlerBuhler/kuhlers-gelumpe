@@ -122,6 +122,7 @@ TICKS = 0xC06A292C              # the operating system's tick count, one per mil
 MENU_STATE = 0xC01D6E00         # tools/patch/script_hooks.py:MENU_STATE
 TICK_MS = 96                    # the loop's pictures change every 96 ms; 64 ms was too fast for the LCD, Blechy's eyes only flickered
 TICKS_N, FRAME_MS = 8, 50               # the finale's 8 pictures; at most one new picture every 50 ms (20 per second)
+HOLD_MS = 2000                  # the overlay stays at most this long over the main screen after the load is done
 STALL_MS = 500                  # an animation that loops while waiting starts its loop when the progress stood this long
 PCT_RIGHT, PCT_Y = 123, 58              # the percent, right-aligned, in the 3 x 5 font
 GLYPHS = "0123456789%"
@@ -395,7 +396,7 @@ SOURCE = """
 .equ S_PSIZE, 48               ; the size of the backup
 .equ S_DT, 52                  ; TICKS when the progress picture shown last moved on (anim_start: when the animation was picked)
 .equ S_LT, 56                  ; TICKS when the loop began, bit 0 set; 0 while it does not play
-.equ S_FIN, 60                 ; 1 once the load is done and the animation has played to its end: the main screen may come
+.equ S_FIN, 60                 ; 1 once the load is done and the animation has played to its end or HOLD_MS have passed: the main screen may come; else TICKS when the load got done (bit 1 set, bit 0 clear), 0 before
 .equ PB_MAGIC, 0x4C424150       ; "PABL" at CODE_AT: the entry for the Patterns backup follows it
 .equ PB_SIZE, 0x3F8100          ; a whole backup (header, globals, 250 patterns) until the backup tells its own size
 .equ GPIO_IN67, 0x01E26098      ; GPIO IN_DATA67; bit 31 (GPIO 7.15) is low while the power key is held
@@ -417,6 +418,7 @@ SOURCE = """
 .equ VARS, @VARS@
 .equ LOOP_MS, @LOOP_MS@         ; a new loop picture every LOOP_MS
 .equ STALL_MS, @STALL_MS@
+.equ HOLD_MS, @HOLD_MS@
 .equ F_READ, @F_READ@
 .equ UDIV, @UDIV@               ; r0 = r0 / r1
 .equ UDIVMOD, @UDIVMOD@         ; r1 = r0 % r1
@@ -1874,17 +1876,6 @@ ap_byte:
 ap_out:
     pop {r4, r5, r6, pc}
 
-; r0 = list number: r0 = the list (table entry, an offset from the start of the file). Keeps r4 to r11.
-list_at:
-    push {r4, lr}
-    ldr r4, =VARS
-    ldr r1, [r4, #A_TABLE]
-    add r0, r1, r0, lsl #1
-    bl u16
-    ldr r1, [r4, #A_FILE]
-    add r0, r1, r0
-    pop {r4, pc}
-
 ; r0 = the progress picture wanted: the lists from the one in PBUF up to it are written over PBUF one after the other,
 ; only forward. Keeps r4 to r11.
 advance:
@@ -1984,7 +1975,8 @@ pm_out:
 ; marked as changed. The progress picture runs behind the progress: at most one picture further than the one shown, so
 ; every picture is seen even when the load jumps (the sample swap loads only the pattern's samples). The loop of the finale
 ; starts when both the progress and the picture shown have got to its percent, and plays from its first picture. S_FIN
-; says when the load is done and the animation is through: the last picture stood FRAME_MS and the finale's loop played once.
+; says when the load is done and the animation is through: the last picture stood FRAME_MS and the finale's loop played once,
+; or HOLD_MS after the load got done at the latest.
 compose:
     push {r4, r5, r6, r7, r8, r9, r10, lr}
     ldr r4, =STATE
@@ -2086,6 +2078,16 @@ cp_done:
     ldr r1, [r4, #S_DONE]
     cmp r1, #1
     bne cp_fin
+    ldr r0, [r4, #S_FIN]
+    cmp r0, #1
+    beq cp_fin                   ; through already
+    cmp r0, #0
+    orreq r0, r8, #2
+    biceq r0, r0, #1             ; the load just got done: S_FIN keeps when, never 0 or 1
+    sub r1, r8, r0
+    ldr r2, =HOLD_MS
+    cmp r1, r2
+    bge cp_end                   ; held HOLD_MS after the load: the main screen comes even when the pictures are not through
     ldr r1, [r5, #A_N]
     sub r1, r1, #1
     ldr r2, [r5, #A_SHOWN]
@@ -2327,6 +2329,18 @@ ms_ret:
 ms_out:
     mvn r0, #0
     pop {r4, r5, r6, pc}
+
+; (list_at sits here for room: the animation's section is full)
+; r0 = list number: r0 = the list (table entry, an offset from the start of the file). Keeps r4 to r11.
+list_at:
+    push {r4, lr}
+    ldr r4, =VARS
+    ldr r1, [r4, #A_TABLE]
+    add r0, r1, r0, lsl #1
+    bl u16
+    ldr r1, [r4, #A_FILE]
+    add r0, r1, r0
+    pop {r4, pc}
 .align 4
 .pool
 media_path:
@@ -2381,7 +2395,7 @@ def source():
     for key, value in {
         "STAT_FUNC": f"{STAT_FUNC:#x}", "LOAD_FUNC": f"{LOAD_FUNC:#x}", "PROGRESS_FUNC": f"{PROGRESS_FUNC:#x}", "FLUSH_FUNC": f"{FLUSH_FUNC:#x}",
         "KILL": f"{KILL_SWITCH:#x}", "STATE": f"{STATE:#x}", "CAP": str(FRAME_CAP),
-        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS),
+        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS), "HOLD_MS": str(HOLD_MS),
         "SLOT": f"{ANIM_SLOT:#x}", "DEFAULT": f"{ANIM_DEFAULT:#x}", "MAX_BYTES": str(loading_anim.MAX_BYTES), "PBUF": f"{ANIM_BUF:#x}",
         "VARS": f"{ANIM_VARS:#x}", "LOOP_MS": str(TICK_MS), "STALL_MS": str(STALL_MS), "F_READ": f"{READ_FUNC:#x}",
         "UDIV": f"{UDIV:#x}", "UDIVMOD": f"{UDIVMOD:#x}", "ANIM_CODE": f"{ANIM_CODE:#x}",
