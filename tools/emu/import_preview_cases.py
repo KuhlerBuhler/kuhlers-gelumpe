@@ -25,8 +25,10 @@ import sampleset
 import swap_cases as c
 from dsp_model import DspModel
 from machine import load_flash
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.patch import script_hooks  # noqa: E402
 
-PREVIEW = 0xC018F5F0            # the preview's words (tools/patch/script_hooks.py PREVIEW)
+PREVIEW = script_hooks.PREVIEW  # the preview's words, in its own slot behind DUG_STATE
 STATE, SLOT = 0, 8
 IDLE, LOADING, BOUND, FREE = 0, 2, 4, 7
 LIST = 0xC0345ECC               # the file browser's list: view at +8, entries from +0x308 to +0x30C
@@ -378,11 +380,11 @@ def case_swap_evicts(payload, flash):
 
 
 def case_swap_wakes(payload, flash):
-    """Swap asleep (MODE 0: the library fit at start), pattern 1 live. The DSP is full, so the preview wakes the swap, which
-    moves 500 and 501 out; back on pattern 0 the swap loads them again."""
+    """The swap starts on for every library (MODE 1), pattern 1 live. The DSP is full, so the preview makes the swap move
+    500 and 501 out; back on pattern 0 the swap loads them again."""
     box = c.Box(payload, flash, c.small(range(500, 506)), [500, 501], bank={1: [502]},
                 extra={"/a1.wav": c.plain_wav(60000).hex()})
-    asleep = box.state("MODE")
+    at_start = box.state("MODE")
     box.choose(1)
     switched = box.until(lambda: box.running() == 1, 15.0)
     box.run(1.0)
@@ -399,9 +401,9 @@ def case_swap_wakes(payload, flash):
     box.to_main()
     box.choose(0)
     back = box.until(lambda: box.running() == 0 and {500, 501} <= set(box.residents()), 15.0)
-    return [entry("swap_wakes_and_makes_room", asleep == 0 and box.state("MODE") == 1 and switched and opened and loaded
+    return [entry("swap_wakes_and_makes_room", at_start == 1 and box.state("MODE") == 1 and switched and opened and loaded
                   and 502 in during and SLOT_FIRST in during and not {500, 501} <= set(during),
-                  f"swap mode {asleep} then {box.state('MODE')}, before {before}, while bound {during}"),
+                  f"swap mode {at_start} then {box.state('MODE')}, before {before}, while bound {during}"),
             entry("swap_wakes_exit_unloads", gone, f"state {state(box)}"),
             entry("moved_out_come_back", back, f"pattern {box.running()}, in the DSP {box.residents()}"),
             entry("swap_wakes_no_assertion", not box.m.asserts, box.m.asserts)]

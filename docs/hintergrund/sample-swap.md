@@ -529,7 +529,7 @@ Gebaut auf beiden roten Builds (Hacktribe und Korgs rotes 2.02), im Emulator gep
 - **Spielen.** Gebunden wie SAMPLE EDIT: Auswahl und Pad-Modus gesichert, `0xC007F2B4(Modell, Platz)`, Pad-Modus 13, Note an Pad 0. Loslassen des letzten Pads schickt Note aus.
 - **Aufräumen.** Cursor weg von der Datei, eine Taste, EXIT: Note aus, Auswahl zurück, `0xC007F130` stellt das Pattern zurück, alter Pad-Modus, dann löscht der CommandTask den Platz (`DELETE 0xC004E558`).
 - **LEDs.** Im Browser auf einer WAV alle 16 Pads rot, nach dem Laden alle blau, beide Tabellen des LED-Managers, gesendet nur bei Änderung. Verlässt der Cursor die WAV, holt `0xC00892D4` die normalen LEDs einmal zurück.
-- **Speicher.** RAM `0xC018F5F0` bis `0xC018F6B0` (192 Bytes, FF beim Einschalten zählt als Ruhe). Code: 1764 Bytes in MORE3, 1120 Bytes bleiben vor den Sprachtexten. Im MORE-Bereich bleiben 2128 Bytes Reserve. CODE1 des Swaps: 256 Bytes frei, PROTECTION_CODE: 284 Bytes frei.
+- **Speicher.** RAM ab `0xC018F630`, der eigene Platz `PREVIEW` hinter `DUG_STATE` (256 Bytes, davon 192 belegt, FF beim Einschalten zählt als Ruhe). Code: 1764 Bytes in MORE3, danach bleiben dort 11.920 Bytes vor den Sprachtexten. Im MORE-Bereich bleiben 2000 Bytes Reserve. CODE1 des Swaps: 36 Bytes frei, PROTECTION_CODE: 32 Bytes frei (Stand 2026-12-03).
 
 Gemessen im Emulator auf beiden roten Builds, jeweils grün:
 
