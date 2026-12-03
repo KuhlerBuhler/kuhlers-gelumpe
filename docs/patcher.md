@@ -61,6 +61,7 @@ Am Gerät geprüft sind zwei Dinge: der Weg mit einem Datenpatch (Startbild) hin
 | `import-slots` | der Zielwähler von DATA UTILITY > SAMPLE > IMPORT SAMPLE läuft ab der ersten annehmbaren Nummer bis 999 | rot | [Messung](messungen/2026-11-16-import-werks-slots.md) |
 | `egg-sample` | das Osterei lädt das Sample BLECH auf Platz 500 (4-Bit-ADPCM im Image, über freie Bereiche verteilt); ohne Platz im DSP-Speicher eine Meldung statt der Show | rot | [Sample 500](hintergrund/firmware-extras.md#sample-500) |
 | `stage2-memory` | eigener Speicher für Stufe 2 der Insert-Effekte im DSP-Programm (Korgs Stufen überschreiben sich sonst gegenseitig) | rot | [Messung](messungen/2026-11-13-stufe2-speicher.md) |
+| `voice-refresh` | Ruhe-Takt: einen klingenden Part, dessen Werte stehen, frischt die Stimmverwaltung nur bei jedem 8. Besuch auf statt bei jedem; das senkt die Rechenlast, wenn viele Parts klingen (im Emulator gemessen, am Gerät offen) | rot | [Messung](messungen/2026-12-03-voice-refresh.md) |
 | `update-guard` | SOFTWARE UPDATE lehnt eine `SYSTEM.VSB` ab, die nicht ganz ist (eine abgebrochene Kopie würde sonst den Flash löschen) | rot, blau | [Messung](messungen/2026-11-13-update-schutz.md) |
 | `blech-version` | BLECH > VERSION zeigt die Version und die Firmware, für die das Menü gebaut ist; `node tools/set-version.mjs` baut die Dateien neu | rot, blau | |
 | `doom-loader` | Doom vom SD-Lader (SHIFT + TAP beim Einschalten, `KORG/blechtribe/Doom/doom.bin`); Engine und Lizenzen in `third_party/doom/` ([Lizenz](doom-lizenz.md)) | rot | [Messung](messungen/2026-10-15-doom-im-patcher.md) |
@@ -282,7 +283,7 @@ Der Patcher prüft Änderungen an der Datei: zwei Patches, die dieselben Bytes s
 
 RAM über dem Abbild nutzen zwei Patches, beide in `0xC274F000` bis `0xC4000000` (`HIGH_RUNS` in `data/patch-ram.mjs`): der Sample-Swap (Puffer bis `0xC276F000`, oberer Cache ab `0xC278F000`) und dazwischen der Plugin-Pool der `script-runtime`, `0xC276F000` bis `0xC278F000` (128 KiB). Auf der blauen ist derselbe Bereich frei: die Firmware legt ihre Stacks tiefer (SP `0xC177FDFC`), und im Emulator liest und schreibt die blaue 2.02 über Start, PLAY und STOP kein einziges Byte über `0xC274F000` (Quelle: Messung im Emulator, am blauen Gerät nicht geprüft). Der Pool braucht keinen Startwert: die Laufzeit füllt beim Laden jeden Eintrag und alle Variablen mit Null.
 
-`0xC01D7000` bis `0xC01F7000` (128 KiB im FF-Block des Abbilds) ist frei und für Code gedacht; kein Patch nennt ihn in `ram`.
+`0xC01D7000` bis `0xC01F7000` (128 KiB im FF-Block des Abbilds) ist für Code gedacht. `voice-refresh` belegt den Anfang: Code bis `0xC01D7240`, dahinter sein Zustand (`0xC01D7240`, 64 Byte) und seine Tabelle (`0xC01D7400`, `0x700` Byte), beide in `ram`. Der Rest ist frei.
 
 Der Block von Blechy bei `0xC0184000` steht nicht in `ram`: er gehört zu den geschriebenen Bytes der Datei (`changes`), die Laufzeit liest ihn nur. Nicht angegeben wird, was ein Patch in Objekten der Firmware beschreibt, die ihm nicht gehören (Display-Puffer, Ring zum Bedienfeld, Merkwörter der Firmware): das ist Sache von [Speicherbereiche](speicherbereiche.md). Flash-Orte sind kein RAM.
 

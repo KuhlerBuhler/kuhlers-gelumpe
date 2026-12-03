@@ -161,7 +161,7 @@ Steuerregister `0x0005107D`). Das beweist keinen Besitz und keine Freigabe als C
 
 Belegung im BLECH-Satz: Sample-Swap `0xC274F000..0xC276F000` (Puffer, Index, Schutzdaten, LIST), Plugin-Pool der Laufzeit
 `0xC276F000..0xC278F000`, oberer Cache des Swaps `0xC278F000..0xC3FFF000`, Signaturen `0xC3FFF000..0xC4000000`.
-Im Abbild ist `0xC01D7000..0xC01F7000` (128 KiB) frei für Code.
+Im Abbild ist `0xC01D7000..0xC01F7000` (128 KiB) für Code gedacht; `voice-refresh` belegt `0xC01D7000..0xC01D7B00` (Code, Zustand, Tabelle), der Rest ist frei.
 
 Schutzlogik der Samples: Code im FF-Bereich `0xC019C400..0xC019E000`; 160 Byte Zustand bei `0xC276CE80..0xC276CF20` hinter den 1000 Cache-Indexsätzen
 vor LIST `0xC276D000`; Routinen des Speicherns ab `0xC0186800` bis vor `0xC0188000`; der DSP-Messbereich `0xC019E000` bleibt frei.

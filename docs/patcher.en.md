@@ -272,7 +272,7 @@ firmware keeps its stacks lower (SP `0xC177FDFC`), and in the emulator the blue 
 `0xC274F000` over start, PLAY and STOP (source: measured in the emulator, not checked on a blue device). The pool needs
 no start value: the runtime fills every entry and all variables with zero when it loads a plugin.
 
-`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is free and meant for code; no patch lists it in `ram`.
+`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. The rest is free.
 
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not
