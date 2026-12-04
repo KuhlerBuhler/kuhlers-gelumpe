@@ -2390,7 +2390,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, kolor wybranego pada: 0 czerwony, 1 niebieski, 2 różowy. Nigdy taki sam jak PAD COLOR: zapis, który by je zrównał, zamienia je miejscami.",
   "api.object.padColor.overlap": "OVERLAP, kolor pada zapalonego i wybranego: 0 kolor, który zostaje, 1 czerwony, 2 niebieski, 3 różowy.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT w trybie oszczędzania energii: 0 własne przyciemnienie firmware, 1 do 15 światło o tej sile.",
-  "api.object.powerSave.ledDimming": "LED DIMMING w trybie oszczędzania energii jako krok pokrętła, 0 do 11: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90 lub 100 procent przyciemnienia.",
+  "api.object.powerSave.ledDimming": "LED DIMMING w trybie oszczędzania energii jako stopień, 0 do 5: 0 bez przyciemnienia, 5 najciemniej.",
   "api.object.features.mfx2": "MFX 2 włączony (1) lub wyłączony (0). Działa od następnego startu, strona to mówi.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: czy zmiana patternu czeka na drugie naciśnięcie (1), czy nie (0). Działa od razu.",
   "api.object.features.tapMotion": "TAP MOTION: 0 wyłączony, 1 włączony, 2 jednorazowo. Działa od razu.",

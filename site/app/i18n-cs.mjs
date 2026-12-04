@@ -2390,7 +2390,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, barva vybraného padu: 0 červená, 1 modrá, 2 růžová. Nikdy není stejná jako PAD COLOR: zápis, který by je vyrovnal, je vymění.",
   "api.object.padColor.overlap": "OVERLAP, barva padu, který svítí a je vybraný: 0 barva, která zbude, 1 červená, 2 modrá, 3 růžová.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT v úsporném režimu: 0 vlastní tlumení firmwaru, 1 až 15 světlo s touto intenzitou.",
-  "api.object.powerSave.ledDimming": "LED DIMMING v úsporném režimu jako krok kolečka, 0 až 11: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90 nebo 100 procent ztlumení.",
+  "api.object.powerSave.ledDimming": "LED DIMMING v úsporném režimu jako stupeň, 0 až 5: 0 bez ztlumení, 5 nejtmavší.",
   "api.object.features.mfx2": "MFX 2 zapnuto (1) nebo vypnuto (0). Platí od příštího startu, stránka to říká.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: zda změna patternu čeká na druhý stisk (1) nebo ne (0). Působí hned.",
   "api.object.features.tapMotion": "TAP MOTION: 0 vypnuto, 1 zapnuto, 2 jednou. Působí hned.",

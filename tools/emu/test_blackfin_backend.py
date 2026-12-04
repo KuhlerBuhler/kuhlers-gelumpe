@@ -56,7 +56,7 @@ class Failures(unittest.TestCase):
             path = Path(directory) / 'worker'
             path.write_text("#!/usr/bin/env python3\nimport os,struct,time\nos.write(1,struct.pack('<II',0,5)+b'BFIN9')\ntime.sleep(30)\n")
             path.chmod(0o755)
-            with BlackfinBackend(path, timeout=3) as backend:
+            with BlackfinBackend(path, timeout=30) as backend:   # the handshake of a fresh python3 can take seconds on a busy CI runner
                 backend.timeout = .1
                 with self.assertRaisesRegex(BackendError, 'deadline'):
                     backend.write(DATA, bytes(1 << 20))
@@ -66,7 +66,7 @@ class Failures(unittest.TestCase):
             path = Path(directory) / 'worker'
             path.write_text("#!/usr/bin/env python3\nimport os,struct\nos.write(1,struct.pack('<II',0,5)+b'BFIN9')\nos.read(0,12)\nos._exit(139)\n")
             path.chmod(0o755)
-            with BlackfinBackend(path, timeout=3) as backend:
+            with BlackfinBackend(path, timeout=30) as backend:
                 with self.assertRaisesRegex(BackendError, 'exited before answering'):
                     backend.read(DATA, 4)
                 self.assertIsNone(backend.process)

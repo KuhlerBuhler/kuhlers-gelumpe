@@ -191,8 +191,8 @@ export const OBJECTS = Object.freeze([
     unit: "0 the firmware's dim, 1 to 15", text: text("api.object.powerSave.displayLight"),
   }),
   leaf(20, "korg.menu.blech.customizations.powerSave.ledDimming", {
-    base: "pad", offset: 3, type: "u8", min: 0, max: 11, factory: 8, write: true, since: 17,
-    unit: "step: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90, 100 percent", text: text("api.object.powerSave.ledDimming"),
+    base: "pad", offset: 3, type: "u8", min: 0, max: 5, factory: 3, write: true, since: 17,
+    unit: "step 0 (not dimmed) to 5 (darkest)", text: text("api.object.powerSave.ledDimming"),
   }),
   leaf(21, "korg.menu.blech.features.mfx2", {
     base: "menu", offset: 20, type: "u32", min: 0, max: 1, factory: 1, write: true, since: 17,

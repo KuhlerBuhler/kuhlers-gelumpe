@@ -2149,7 +2149,7 @@ def pad_colour_cases(payload, flash=None):
     held.run(wait + 0.8)
     add("exit_held_is_stock", pad(held, 0) == (0, 255) and not held.m.asserts, f"pad 1 {pad(held, 0)}")
 
-    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (75 percent when
+    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (step 3 when
     # never set, pad_colors.led_dim), at once; back with 0
     def dimmed(d):
         before = dict(d.m.leds)
@@ -2164,20 +2164,21 @@ def pad_colour_cases(payload, flash=None):
     lit = {led: v for led, v in before.items() if v and not 0x4C <= led <= 0x57}   # the bottom RGB LEDs: power save switches them off itself
     quarter = {led: during.get(led, 0) for led in lit}
     # every LED is dimmed by the default step, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
-    add("power_save_dims_every_led", lit and any(led <= 4 for led in lit) and all(quarter[led] == pad_colors.led_dim(v, 0) for led, v in lit.items())
+    add("power_save_dims_every_led", lit and any(led <= 4 for led in lit) and all(quarter[led] == pad_colors.led_dim(v, pad_colors.LED_DIM_DEFAULT) for led, v in lit.items())
         and {led: after.get(led, 0) for led in lit} == lit
         and not plain.m.asserts, f"lit before {lit}, while dimmed {quarter}, after {({led: after.get(led, 0) for led in lit})}")
     before, during, after = dimmed(again)
-    add("power_save_with_colours", pad(again, 0) == (255, 0) and (during.get(0x2C, 0), during.get(0x2D, 0)) == (pad_colors.led_dim(255, 0), 0) and not again.m.asserts,
+    add("power_save_with_colours", pad(again, 0) == (255, 0) and (during.get(0x2C, 0), during.get(0x2D, 0)) == (pad_colors.led_dim(255, pad_colors.LED_DIM_DEFAULT), 0) and not again.m.asserts,
         f"pad 1 in RED while dimmed {(during.get(0x2C, 0), during.get(0x2D, 0))}, after {pad(again, 0)}")
     battery = boot(payload, flash, files=CARD_FOLDER, seconds=wait)
     dims = battery.read(pad_colors.DIM_FLAG, 1)[0] != 0      # whether the firmware dims on battery depends on POWER SAVE in the flash (Auto in the dump)
-    want = (0, pad_colors.led_dim(255, 0)) if dims else (0, 255)
+    want = (0, pad_colors.led_dim(255, pad_colors.LED_DIM_DEFAULT)) if dims else (0, 255)
     add("power_save_on_battery_from_the_start", pad(battery, 0) == want and not battery.m.asserts,
         f"on battery the firmware {'dims' if dims else 'does not dim (POWER SAVE of this flash)'} from power-on: pad 1 {pad(battery, 0)}, TAP LED {battery.m.leds.get(0x14, 0)}")
     before, during, after = dimmed(held)
     add("power_save_exit_held_is_stock", during.get(0x2D, 0) == 255 and not held.m.asserts, f"EXIT held: pad 1 blue while dimmed {during.get(0x2D, 0)}")
-    # POWER SAVE, LED DIMMING: 75 percent when never set; 0 percent leaves every LED (the knobs too), 100 percent puts all out (device wish 19.10.)
+    # POWER SAVE, LED DIMMING: steps 0 to 5, 3 when never set (device wish 03.12., before percent); 0 leaves every LED (the knobs
+    # too), 5 is the darkest step that still lights them
     goto_group(plain, GROUP_PSAVE, 1)
     first = texts_of(plain)
     # the base is what the firmware wants while dimmed (LED manager + 0x4E + 8 * LED): knob LED 1 follows the turned value
@@ -2192,40 +2193,40 @@ def pad_colour_cases(payload, flash=None):
         plain.run(0.3)
         shown = {led: v for led, v in want.items() if v}
         return texts_of(plain)[1], shown, {led: d.get(led, 0) for led in shown}
-    none, full, part = at(-8), at(11), at(-4)
-    # at 0 percent BLECH leaves every LED as the firmware sends it, the knob LEDs too
-    add("power_save_led_dimming", first == ("LED DIMMING", "75%", "") and none[0] == "0%" and none[1] and none[2] == none[1]
-        and full[0] == "100%" and set(full[2].values()) == {0}
-        and part[0] == "70%" and all(part[2][led] == pad_colors.led_dim(v, pad_colors.LED_DIM_PERCENT.index(70)) for led, v in part[1].items())
+    none, full, part = at(-8), at(11), at(-3)
+    # at step 0 BLECH leaves every LED as the firmware sends it, the knob LEDs too
+    add("power_save_led_dimming", first == ("LED DIMMING", str(pad_colors.LED_DIM_DEFAULT), "") and none[0] == "0" and none[1] and none[2] == none[1]
+        and full[0] == "5" and all(full[2][led] == pad_colors.led_dim(v, 5) > 0 for led, v in full[1].items())
+        and part[0] == "2" and all(part[2][led] == pad_colors.led_dim(v, 2) for led, v in part[1].items())
         and not plain.m.asserts,
-        f"page {first}; at {none[0]} {none[1]} -> {none[2]}; at {full[0]} -> {full[2]}; at {part[0]} {part[1]} -> {part[2]}")
+        f"page {first}; at {none[0]} {none[1]} -> {none[2]}; at {full[0]} {full[1]} -> {full[2]}; at {part[0]} {part[1]} -> {part[2]}")
     # live (device test 15.11.: the LEDs took a new step only after the menu was left): while dimmed, each turn of the page sends
     # every LED at once in the new step, without a change of the power save switch
-    plain.call(pad_colors.DIM_SWITCH, 0)                # the page stands at 70 percent; first what the firmware wants
+    plain.call(pad_colors.DIM_SWITCH, 0)                # the page stands at step 2; first what the firmware wants
     plain.run(0.3)
     full_now = {led: v for led, v in plain.m.leds.items() if v and not 0x4C <= led <= 0x57}
     plain.call(pad_colors.DIM_SWITCH, 1)
     plain.run(0.3)
     live = []
-    for turn, dims in ((-4, 30), (-3, 0), (11, 100), (-4, 70)):    # ends at 70 percent again for WRITE below
+    for turn, step in ((-1, 1), (-3, 0), (11, 5), (-1, 4)):
         plain.turn(turn, wait=0.4)
-        live.append((texts_of(plain)[1], dims, {led: plain.m.leds.get(led, 0) for led in full_now}))
-    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from 0 to 100 percent every step of the dial
-    # sends each lit LED darker than the one before, 0 percent leaves it, 100 percent puts it out
-    plain.turn(-7, wait=0.4)                            # 70 -> 0 percent
+        live.append((texts_of(plain)[1], step, {led: plain.m.leds.get(led, 0) for led in full_now}))
+    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from step 0 to 5 every step of the dial sends
+    # each lit LED darker than the one before, 0 leaves it, 5 still lights it
+    plain.turn(-7, wait=0.4)                            # 4 -> 0
     curve = [(texts_of(plain)[1], {led: plain.m.leds.get(led, 0) for led in full_now})]
-    for _ in range(11):
+    for _ in range(5):
         plain.turn(1, wait=0.4)
         curve.append((texts_of(plain)[1], {led: plain.m.leds.get(led, 0) for led in full_now}))
-    plain.turn(-4, wait=0.4)                            # 100 -> 70 percent again for WRITE below
+    plain.turn(-3, wait=0.4)                            # 5 -> 2 again for WRITE below
     back_at = texts_of(plain)[1]
     plain.call(pad_colors.DIM_SWITCH, 0)
     plain.run(0.3)
-    add("power_save_led_dimming_live", full_now and all(shown == f"{dims}%" and all(leds[led] == pad_colors.led_dim(v, pad_colors.LED_DIM_PERCENT.index(dims))
-        for led, v in full_now.items()) for shown, dims, leds in live) and not plain.m.asserts, f"lit {full_now}; while dimmed, at once after each turn: {live}")
+    add("power_save_led_dimming_live", full_now and all(shown == str(step) and all(leds[led] == pad_colors.led_dim(v, step)
+        for led, v in full_now.items()) for shown, step, leds in live) and not plain.m.asserts, f"lit {full_now}; while dimmed, at once after each turn: {live}")
     shown_steps = [s for s, _ in curve]
-    add("power_save_led_dimming_curve", full_now and shown_steps == [f"{p}%" for p in sorted(pad_colors.LED_DIM_PERCENT)] and back_at == "70%"
-        and all(curve[0][1][led] == v and curve[-1][1][led] == 0 and all(a[1][led] > b[1][led] for a, b in zip(curve, curve[1:]))
+    add("power_save_led_dimming_curve", full_now and shown_steps == [str(k) for k in range(6)] and back_at == "2"
+        and all(curve[0][1][led] == v and curve[-1][1][led] > 0 and all(a[1][led] > b[1][led] for a, b in zip(curve, curve[1:]))
                 for led, v in full_now.items())
         and not plain.m.asserts, f"lit {full_now}; per step of the dial {[(s, sorted(set(leds.values()))) for s, leds in curve]}")
     press(plain, "write", wait=0.6)
@@ -2235,7 +2236,26 @@ def pad_colour_cases(payload, flash=None):
     keep.m.insert_card(SDCard(MemoryMedium(bytearray(plain.m.mmc.card.medium.data))))
     keep.run(wait + 0.8)
     goto_group(keep, GROUP_PSAVE, 1)
-    add("power_save_led_dimming_kept", texts_of(keep)[1] == "70%" and not keep.m.asserts, f"after WRITE and a new start: {texts_of(keep)}, file {look}")
+    add("power_save_led_dimming_kept", texts_of(keep)[1] == "2" and not keep.m.asserts, f"after WRITE and a new start: {texts_of(keep)}, file {look}")
+    # a file of BLECH up to 1.4.x holds the percent it dimmed by (code: bits 6 and 7 and 31 of the flags, bit 31 of the look
+    # word): it shows the nearest step and dims by it at once, and the file stays as it is until WRITE
+    for code, percent in ((3, 100), (6, 20)):
+        step = pad_colors.LED_DIM_STEP[code]
+        flags = 3 | (code & 3) << 6 | (code >> 2 & 1) << 31
+        file = settings_file_v3(2, flags, look_word() | (code >> 3 & 1) << 31)
+        old = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: file}, adapter=True, seconds=wait)
+        before = {led: v for led, v in old.m.leds.items() if v and not 0x4C <= led <= 0x57}
+        old.call(pad_colors.DIM_SWITCH, 1)
+        old.run(0.3)
+        during = {led: old.m.leds.get(led, 0) for led in before}
+        old.call(pad_colors.DIM_SWITCH, 0)
+        old.run(0.3)
+        goto_group(old, GROUP_PSAVE, 1)
+        shown = texts_of(old)[1]
+        add(f"power_save_led_dimming_from_{percent}_percent", shown == str(step) and before
+            and all(during[led] == pad_colors.led_dim(v, step) for led, v in before.items())
+            and settings_raw(old.m.mmc.card.medium.data).get("a") == file and not old.m.asserts,
+            f"file of 1.4.x with {percent} percent: page {shown} (want {step}), lit {before} -> dimmed {during}")
     out += chord_cases(payload, flash, add, pad, wait)
     return out
 
@@ -2924,8 +2944,8 @@ def knob_leds_cases(payload, flash=None):
     add("file_holds_on", extras == 1 and knobs(again)[1:] == stock[1:], f"byte 5 {extras:#x}, knob LEDs {knobs(again)}")
 
     # power save (device test 15.11.: dark in power save whatever KNOB LEDS said, ON did not bring them back): while the firmware
-    # dims, ON shows them dimmed like every other LED (75 percent when LED DIMMING was never set), OFF keeps them dark
-    quarter = lambda d: [pad_colors.led_dim(v, 0) for v in wanted(d)]
+    # dims, ON shows them dimmed like every other LED (step 3 when LED DIMMING was never set), OFF keeps them dark
+    quarter = lambda d: [pad_colors.led_dim(v, pad_colors.LED_DIM_DEFAULT) for v in wanted(d)]
     lit = boot(payload, flash, files=meter_file, adapter=True, seconds=wait)
     goto_group(lit, GROUP_LED, 8)
     lit.call(pad_colors.DIM_SWITCH, 1)

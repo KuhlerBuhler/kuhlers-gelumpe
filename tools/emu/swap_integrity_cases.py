@@ -109,17 +109,21 @@ handoff_return:
                                                           arm.UC_ARM_REG_PC]
     for kind in ('pcm', 'descriptor'):
         for after_read in (False, True):
-            generation = box.state('GEN')
             destination = c.spec.ARENA_L + (0x4A0 if kind == 'pcm' else 0)
             length = 96 if kind == 'pcm' else 0x4A0
             source = c.spec.STAGE if kind == 'pcm' else c.spec.DESC
             foreign = b'\xa5' * length
-            state = dict(copying=False, pending=False, handed=False, writes=0, giver=False)
-            values = dict(J_GEN=generation, J_STATE=1 if kind == 'pcm' else 0, J_SRC=0, J_DST=1,
-                          J_BASE=c.spec.ARENA_L, J_LEN=96, J_STAGED=96 if kind == 'pcm' else 0,
-                          J_SLOT=501, J_DONE=0, CPTR=c.spec.ARENA_L, CGEN=generation)
-            for name, value in values.items():
-                uc.mem_write(c.spec.STATE + c.spec.OFF[name], struct.pack('<I', value))
+            state = dict(copying=False, pending=False, handed=False, writes=0, giver=False, sp=None)
+
+            def plant(machine):
+                # dev.call runs the firmware up to a screen tick first; a job planted earlier is the swap task's
+                generation = state['gen'] = box.state('GEN')
+                values = dict(J_GEN=generation, J_STATE=1 if kind == 'pcm' else 0, J_SRC=0, J_DST=1,
+                              J_BASE=c.spec.ARENA_L, J_LEN=96, J_STAGED=96 if kind == 'pcm' else 0,
+                              J_SLOT=501, J_DONE=0, CPTR=c.spec.ARENA_L, CGEN=generation)
+                for name, value in values.items():
+                    machine.mem_write(c.spec.STATE + c.spec.OFF[name], struct.pack('<I', value))
+
             # each row starts on a screen that has not borrowed the work buffer
             uc.mem_write(c.spec.AUX + c.spec.AUX_WORDS['A_BORROW'], struct.pack('<i', -1))
             uc.mem_write(c.spec.DIR + 501 * 16, bytes(16))
@@ -127,6 +131,11 @@ handoff_return:
             before = bytes(uc.mem_read(c.META, c.spec.SAMPLE_COUNT * 0x45C))
 
             def code(machine, at, size, _):
+                if at == probe.symbols[kind] and state['sp'] is None:
+                    state['sp'] = machine.reg_read(arm.UC_ARM_REG_SP)
+                    plant(machine)
+                # the swap task may run its own copy into the same buffer; only the probe's stack counts
+                own = state['sp'] is not None and 0 <= state['sp'] - machine.reg_read(arm.UC_ARM_REG_SP) < 0x1000
                 if at == probe.symbols['handoff_return']:
                     state['giver'] = (machine.reg_read(arm.UC_ARM_REG_R0) == c.WORK_BUFFER
                                       and box.u32(c.spec.STAGE + c.spec.CHUNK) == 0x1A00100)
@@ -136,11 +145,11 @@ handoff_return:
                         machine.reg_write(register, value)
                     state['handed'] = True
                     return
-                if (not state['handed'] and at == box.sym['copy32']
+                if (own and not state['handed'] and at == box.sym['copy32']
                         and machine.reg_read(arm.UC_ARM_REG_R0) == destination):
                     state['copying'] = True
                     state['pending'] = not after_read
-                if state['pending'] and not machine.reg_read(arm.UC_ARM_REG_CPSR) & 0x80:
+                if own and state['pending'] and not machine.reg_read(arm.UC_ARM_REG_CPSR) & 0x80:
                     state['pending'] = False
                     state['control'] = machine.reg_read(arm.UC_ARM_REG_CPSR)
                     state['saved'] = [machine.reg_read(register) for register in registers]
@@ -170,7 +179,7 @@ handoff_return:
             preserved = bytes(uc.mem_read(destination, length)) == foreign
             unchanged = bytes(uc.mem_read(c.META, len(before))) == before
             ok = (state['handed'] and state['giver'] and state['writes'] == 0 and preserved and unchanged
-                  and box.state('GEN') == generation + 1 and box.state('J_STATE') == 0
+                  and state['sp'] is not None and box.state('GEN') == state['gen'] + 1 and box.state('J_STATE') == 0
                   and box.u32(c.spec.DIR + 501 * 16) == 0 and not box.m.asserts)
             rows.append(dict(kind=kind, after_read=after_read, ok=bool(ok),
                              native_giver=state['giver'], foreign_buffer_preserved=preserved,

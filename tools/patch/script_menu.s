@@ -143,6 +143,7 @@
 ; P0.L in the DSP boot stream in RAM (TUBE_MARK) holds the routine's address (TUBE_MARK_ON); both are per build (script_hooks.py)
 .equ M_TUBE_DRIVE, 0x1C5      ; byte: TUBE DRIVE 1 to 7, also while TUBE is OFF; 0 before a file with TUBE ON was read: TUBE_DEFAULT
 .equ M_TUBE_SENT, 0x1C6       ; byte: the TUBE field the DSP holds plus TUBE ASYM times 8 (0 OFF: the boot stream leaves the block zero)
+.equ LED_DIM_TOP, 5            ; LED DIMMING: the darkest step of the page (led_dim_code has one byte per step 0 to 5)
 .equ M_TUBE_ASYM, 0x1C7       ; byte: TUBE ASYM 0 to 7 xor TUBE_ASYM_DEFAULT, as bits 5 to 7 of byte 4 of a version 5 settings file hold it (0 without one: the default)
 .equ TUBE_DEFAULT, 5
 .equ TUBE_ASYM_DEFAULT, 4    ; the TUBE ASYM a file without the field has; the field holds TUBE ASYM xor this, so the default writes no version 5
@@ -240,6 +241,7 @@
 .equ M_LEVEL_DU, 8            ; level 8: our pages of DATA UTILITY, shown behind the firmware's last function (screen 15)
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
+.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
 .equ UE_PAGES, 9              ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK
 .equ SE_ENTRY, 37             ; SAMPLE EDIT's screen with "press [Enter]", where its EXIT goes
 .equ SE_ASK, 0x58             ; M_STATUS on TURN MONO (level 9, script_sample_edit.s): "Are You Sure ?", the next ENTER or WRITE converts
@@ -3457,6 +3459,7 @@ menu_tab_go:
     ldreq r1, =se_tab
     ldreq r1, [r1]
     cmp r2, #M_LEVEL_UE         ; the blue's SAMPLE EDIT, as the red's says Sample
+    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING
     ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
@@ -3511,6 +3514,8 @@ menu_texts_clear:
     beq menu_text_ue_entry
     cmp r0, #70
     beq menu_text_ue
+    cmp r0, #72
+    beq menu_text_rs
     cmp r0, #24
     beq menu_text_colour
     cmp r0, #25
@@ -3976,7 +3981,7 @@ menu_text_save:
     bleq menu_copy
     blne menu_dec
     b menu_text_look_line3
-; LED DIMMING (34): how much power save dims the LEDs, 0 (not at all) to 100 percent (off), from the patch pad-colors
+; LED DIMMING (34): how much power save dims the LEDs, step 0 (not at all) to 5 (darkest), from the patch pad-colors
 menu_text_ledsave:
     add r0, r5, #M_TITLE
     ldr r1, =str_led_dim
@@ -3984,18 +3989,19 @@ menu_text_ledsave:
     mov r1, #28
     bl menu_pc_call
     bl led_dim_index
-    ldr r1, =led_dim_percent
-    ldrb r1, [r1, r0]
+    mov r1, r0
     add r0, r5, #M_VALUE
     bl menu_dec
-    ldr r1, =str_percent
-    bl menu_copy
     b menu_text_look_line3
-; r0 = the step pad_colors.py keeps (0 is 75 percent) -> r0 = its place in led_dim_percent. Clobbers nothing else.
+; r0 = the code pad_colors.py keeps (the percent of a BLECH up to 1.4.x, 0 never written) -> r0 = the step 0 to 5 nearest to
+; it (led_dim_step). Clobbers nothing else.
 led_dim_index:
-    add r0, r0, #8
     cmp r0, #12
-    subhs r0, r0, #12
+    movhs r0, #0
+    push {r1}
+    ldr r1, =led_dim_step
+    ldrb r0, [r1, r0]
+    pop {r1}
     bx lr
 ; METER STILL, LOW, MID, LOUD (28 to 31): the zone's colour from the palette, STOCK the firmware's. r1 = the zone.
 menu_text_meter:
@@ -4143,6 +4149,7 @@ menu_text_is_k:
     add r0, r5, #M_LINE3
     bl menu_copy16
     pop {r4, r5, r6, r7, pc}
+.pool
 ; SAMPLE EDIT (69, the blue): "press  [ Enter ]", or that there is no [User] sample to edit, or what the file said at EXIT
 menu_text_ue_entry:
     add r0, r5, #M_TITLE
@@ -4594,6 +4601,9 @@ menu_text_status_more:
     cmp r1, #0x5E
     ldreq r1, =str_ue_none
     beq menu_text_status_go
+    cmp r1, #0x5D
+    ldreq r1, =str_rs_short
+    beq menu_text_status_go
     sub r2, r1, #0x60           ; IMPORT SAMPLE: user-samples' result
     cmp r2, #8
     ldrls r3, =is_texts
@@ -5025,6 +5035,9 @@ menu_kind:
     moveq r0, #70
     moveq r1, r5
     beq menu_kind_done
+    cmp r2, #M_LEVEL_RS          ; the blue's RESAMPLING
+    moveq r0, #72
+    beq menu_kind_done
     cmp r2, #M_LEVEL_PLUGIN
     beq menu_kind_list
     cmp r2, #M_LEVEL_PSUB
@@ -5351,6 +5364,9 @@ menu_page_count:
     popeq {r4, pc}
     cmp r1, #M_LEVEL_UE
     moveq r0, #UE_PAGES
+    popeq {r4, pc}
+    cmp r1, #M_LEVEL_RS
+    moveq r0, #1
     popeq {r4, pc}
     cmp r1, #M_LEVEL_PSUB
     beq menu_count_plugin
@@ -7373,6 +7389,8 @@ menu_value_not_dug:
     beq menu_value_is
     cmp r0, #70
     beq menu_value_ue
+    cmp r0, #72
+    beq menu_value_rs
     cmp r0, #20
     beq menu_value_tm
     cmp r0, #21
@@ -7515,18 +7533,17 @@ menu_value_over:
     mov r1, #48                 ; the pads show it at once, not only after the menu
     bl menu_pc_call
     b menu_value_look_done
-; LED DIMMING: the dial goes through led_dim_percent, the patch pad-colors keeps the step and sends the LEDs; WRITE keeps it
+; LED DIMMING: the dial goes through the steps 0 to 5, the patch pad-colors keeps the step's code and sends the LEDs; WRITE keeps it
 menu_value_ledsave:
     mov r1, #28
     bl menu_pc_call
     bl led_dim_index
     adds r0, r0, r5
     movmi r0, #0
-    cmp r0, #11
-    movgt r0, #11
-    add r0, r0, #4              ; back to the patch's step
-    cmp r0, #12
-    subhs r0, r0, #12
+    cmp r0, #LED_DIM_TOP
+    movgt r0, #LED_DIM_TOP
+    ldr r1, =led_dim_code       ; back to the patch's code
+    ldrb r0, [r1, r0]
     mov r1, #24
     bl menu_pc_call
     mov r1, #48                 ; in power save the LEDs take the new step at once, not only after the menu (device test 15.11.)
@@ -8114,6 +8131,8 @@ menu_slot_keys:
     beq menu_keys_ue
     cmp r0, #70
     beq menu_keys_done
+    cmp r0, #72
+    beq menu_keys_rs
     cmp r0, #23
     beq menu_keys_splash_draw
     cmp r0, #35
@@ -8394,6 +8413,8 @@ menu_slot_exit:
     beq menu_exit_screen
     cmp r3, #M_LEVEL_UE
     beq menu_exit_ue
+    cmp r3, #M_LEVEL_RS
+    beq menu_exit_rs
     cmp r3, #M_LEVEL_DU
     bne menu_exit_se
     ldrb r12, [r2, #M_IS_STEP]  ; IMPORT SAMPLE on the number: back to the files
@@ -8583,8 +8604,6 @@ str_save:
     .asciz "DISPLAY LIGHT"
 str_led_dim:
     .asciz "LED DIMMING"
-str_percent:
-    .asciz "%"
 str_psave:
     .asciz "POWER SAVE"
 str_tab_psave:
@@ -8751,6 +8770,8 @@ str_is_card:
     .asciz "card error"
 str_is_k:
     .asciz "bad number"
+str_rs_short:
+    .asciz "too short"
 .align 4
 str_sample_edit:
     .asciz "SAMPLE EDIT"
@@ -8868,8 +8889,10 @@ sub_kinds:                      ; the kinds of the pages of DISPLAY, LED, PAD CO
     .byte 22, 23, 35, 57, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0       ; SPLASH: IMPORT, DRAW, RESET (device 22.10.: three rows of their own in CUSTOMIZATION were too many), LOADING ANIM, ANIM LOOP
 sub_counts:                     ; LED: KNOB LEDS, the last, only where the set has the pad colours (menu_count_features)
     .byte 7, 9, 3, 3, 3
-led_dim_percent:                ; LED DIMMING, the steps of the dial: percent dimmed (pad_colors.py keeps the step 8 places on, 75 is 0)
-    .byte 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90, 100
+led_dim_step:                   ; LED DIMMING: the step 0 to 5 of each code 0 to 11 the patch keeps (pad_colors.py:LED_DIM_STEP)
+    .byte 3, 4, 5, 5, 0, 1, 1, 2, 2, 3, 3, 4
+led_dim_code:                   ; and the code each step 0 to 5 stores (pad_colors.py:LED_DIM_CODE)
+    .byte 4, 5, 7, 0, 11, 2
 meter_palette:                  ; red, green, blue of the colours 1 to 7, then the firmware's colours of the four zones
     .byte 0, 0, 0,  160, 160, 160,  255, 0, 0,  0, 255, 0,  0, 0, 255,  255, 160, 0,  0, 200, 255,  255, 0, 160
     .byte 120, 120, 120,  0, 0, 255,  0, 255, 0,  255, 0, 0

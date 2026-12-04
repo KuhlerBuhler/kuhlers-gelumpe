@@ -2389,7 +2389,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, il colore del pad scelto: 0 rosso, 1 blu, 2 rosa. Non è mai uguale a PAD COLOR: una scrittura che li renderebbe uguali li scambia.",
   "api.object.padColor.overlap": "OVERLAP, il colore di un pad acceso e scelto: 0 il colore che resta, 1 rosso, 2 blu, 3 rosa.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT nel risparmio energetico: 0 l'attenuazione propria del firmware, da 1 a 15 la luce con quell'intensità.",
-  "api.object.powerSave.ledDimming": "LED DIMMING nel risparmio energetico come passo della manopola, da 0 a 11: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90 o 100 per cento di attenuazione.",
+  "api.object.powerSave.ledDimming": "LED DIMMING nel risparmio energetico come livello, da 0 a 5: 0 non attenuato, 5 il più scuro.",
   "api.object.features.mfx2": "MFX 2 attivo (1) o spento (0). Vale dal prossimo avvio, lo dice la pagina.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: se un cambio di pattern aspetta una seconda pressione (1) o no (0). Agisce subito.",
   "api.object.features.tapMotion": "TAP MOTION: 0 spento, 1 attivo, 2 una volta. Agisce subito.",

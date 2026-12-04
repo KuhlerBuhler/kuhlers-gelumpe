@@ -28,6 +28,7 @@ import unicorn  # noqa: E402
 import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import firmware  # noqa: E402
+import sample_seek_cases  # noqa: E402
 import sample_swap as spec  # noqa: E402
 import sampleset  # noqa: E402
 from machine import DSP_DATA, Machine, load_flash, STOCK_BOOT_LIMIT_S  # noqa: E402
@@ -411,6 +412,48 @@ def case_chain(payload, flash):
     return [entry("the_chain_waits_until_the_samples_are_in",
                   switched and first is not None and len(refused) >= 1 and not box.m.asserts,
                   f"Kette nach 3: Versuche {seen[:6]}, gewechselt {switched}")]
+
+
+def case_switch_beats_loading(payload, flash):
+    """Playback first: patterns 0 and 1 chain into each other with their samples in the DSP while the swap reads the
+    neighbours' large samples ahead. A pattern switch posts its load to the command task, which also runs the swap's step;
+    the load must not wait behind the read-ahead (before the fix: 117 and 178 ms, the switch hung)."""
+    big = 500_000                                  # 1 MB each: the read-ahead of the neighbours lasts the whole window
+    bank = {0: [500, 501], 1: [502, 503], 2: list(range(510, 516)), 249: list(range(516, 522))}
+    samples = {**small(range(500, 504)), **{s: (f"n{s}", big) for s in range(510, 522)}}
+    box = Box(payload, flash, samples, [500, 501], bank=bank)
+    box.m.mmc_irq_ns = 10000                       # card near the device's rate, as in docs/messungen sample swap
+    live = box.u32(PATPTR) + 4
+    for block, target in ((live, 1), (BANK, 1), (BANK + 0x4000, 0)):
+        box.m.uc.mem_write(block + 37, bytes([0]))  # one bar
+        box.m.uc.mem_write(block + CHAIN_TO, struct.pack("<HB", target + 1, 1))
+    for glob in (0xC06A2A94, 0xC08A2940):
+        if bytes(box.m.uc.mem_read(glob, 4)) == b"GLST":
+            box.m.uc.mem_write(glob + 31, bytes([1]))
+    posts, loads, chunks = [], [], []
+    on = []
+
+    def post(uc, *_):
+        if on and uc.reg_read(box.m.A.UC_ARM_REG_R0) == 0:
+            posts.append(box.m.time_ns)
+
+    def dispatch(uc, *_):
+        if on and bytes(uc.mem_read(uc.reg_read(box.m.A.UC_ARM_REG_R1) + 4, 1))[0] == 0:
+            loads.append(box.m.time_ns)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, post, begin=0xC002D5D8, end=0xC002D5D8)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, dispatch, begin=0xC002D684, end=0xC002D684)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: on and chunks.append(1), begin=box.sym["chunk"], end=box.sym["chunk"])
+    box.m.uc.ctl_flush_tb()
+    seen = box.watch_switches({0: (500, 501), 1: (502, 503)})
+    on.append(True)
+    box.key("play", 0.2)
+    warm = box.until(lambda: len(seen) >= 4 and all(box.resident(s) for s in range(500, 504)), 15.0)
+    on.clear()
+    waits = [round((next(x for x in loads if x >= t) - t) / 1e6, 2) for t in posts if any(x >= t for x in loads)]
+    return [entry("a_switch_load_does_not_wait_behind_the_read_ahead",
+                  warm and len(waits) >= 3 and len(waits) == len(posts) and max(waits) < 25 and chunks
+                  and not box.m.asserts,
+                  dict(switched=warm, switches=seen[-6:], load_wait_ms=waits, read_ahead_chunks=len(chunks)))]
 
 
 def case_eviction(payload, flash):
@@ -1349,6 +1392,50 @@ def case_header_points_at_another_slot(payload, flash):
                   dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
 
 
+def case_slot_anchor(payload, flash):
+    """A slot's first load starts at the cluster the start pass over the names kept, also in a file that lies in pieces.
+
+    The card has had its first start before: the folders that start makes take clusters, and after a cluster was given out
+    the kept ones no longer count.
+    """
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+    bank = {1: [508], 2: [501], 3: [509], 4: [502]}
+    first = Box(payload, flash, small(range(500, 510)), [500], bank=bank, cap=0x40000,
+                before_boot=lambda box: sample_seek_cases.fragment(box.m.mmc.card.medium.data, path))
+    first.run(6.0)
+    card = bytes(first.m.mmc.card.medium.data)
+
+    def same_card(box):
+        box.m.mmc.card.medium.data[:] = card
+
+    box = Box(payload, flash, small(range(500, 510)), [500], bank=bank, cap=0x40000, record_dsp=True, before_boot=same_card)
+    fat, seeks, open_seek = [0], [], []
+
+    def seek(uc, *_):
+        slot = uc.reg_read(box.m.A.UC_ARM_REG_R0)
+        open_seek[:] = [slot, box.u32(spec.ANCHOR + slot * 8) == box.u32(spec.HDR + 16 + slot * 4), fat[0]]
+
+    def parsed(*_):
+        if open_seek:
+            seeks.append(dict(slot=open_seek[0], known=open_seek[1], fat_steps=fat[0] - open_seek[2]))
+            open_seek.clear()
+
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: fat.__setitem__(0, fat[0] + 1), begin=0xC009C5E4, end=0xC009C5E4)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, seek, begin=box.sym["slot_seek"], end=box.sym["slot_seek"])
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, parsed, begin=spec.FIRMWARE["PARSER"], end=spec.FIRMWARE["PARSER"])
+    box.m.uc.ctl_flush_tb()
+    rows = []
+    for n, (slot,) in bank.items():
+        before = len(seeks)
+        box.choose(n)
+        loaded = box.until(lambda: box.resident(slot), 10.0)
+        rows.append(dict(slot=slot, loaded=loaded, pcm_equal=loaded and box.dsp_bytes(*box.extent(slot)) == wav_pcm(slot, FRAMES),
+                         seeks=seeks[before:]))
+    ok = (all(row["loaded"] and row["pcm_equal"] and row["seeks"] for row in rows)
+          and all(s["known"] and s["fat_steps"] == 0 for row in rows for s in row["seeks"]) and not box.m.asserts)
+    return [entry("a_slot_is_reached_without_walking_the_cluster_chain", ok, rows)]
+
+
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1359,7 +1446,8 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
-          case_osc_skips_failed, case_header_points_at_another_slot, case_live_use)
+          case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
+          case_switch_beats_loading, case_slot_anchor)
 
 
 def group_entries(payload, flash, i):

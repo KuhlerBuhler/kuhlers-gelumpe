@@ -2390,7 +2390,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, a cor do pad escolhido: 0 vermelho, 1 azul, 2 rosa. Nunca é igual a PAD COLOR: uma escrita que as igualaria troca as duas.",
   "api.object.padColor.overlap": "OVERLAP, a cor de um pad aceso e escolhido: 0 a cor que sobra, 1 vermelho, 2 azul, 3 rosa.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT na economia de energia: 0 o escurecimento próprio do firmware, 1 a 15 a luz com essa intensidade.",
-  "api.object.powerSave.ledDimming": "LED DIMMING na economia de energia como passo do dial, 0 a 11: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90 ou 100 por cento de escurecimento.",
+  "api.object.powerSave.ledDimming": "LED DIMMING na economia de energia como nível, 0 a 5: 0 sem escurecimento, 5 o mais escuro.",
   "api.object.features.mfx2": "MFX 2 ligado (1) ou desligado (0). Vale a partir do próximo início, a página diz isso.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: se uma troca de pattern espera um segundo toque (1) ou não (0). Age na hora.",
   "api.object.features.tapMotion": "TAP MOTION: 0 desligado, 1 ligado, 2 uma vez. Age na hora.",
