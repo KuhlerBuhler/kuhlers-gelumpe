@@ -2389,7 +2389,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, цвет выбранного пада: 0 красный, 1 синий, 2 розовый. Никогда не совпадает с PAD COLOR: запись, которая сделала бы их равными, меняет их местами.",
   "api.object.padColor.overlap": "OVERLAP, цвет пада, который горит и выбран: 0 оставшийся цвет, 1 красный, 2 синий, 3 розовый.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT в экономии энергии: 0 собственное затемнение прошивки, от 1 до 15 свет с этой яркостью.",
-  "api.object.powerSave.ledDimming": "LED DIMMING в экономии энергии как шаг диска, от 0 до 11: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90 или 100 процентов затемнения.",
+  "api.object.powerSave.ledDimming": "LED DIMMING в экономии энергии как ступень, от 0 до 5: 0 без затемнения, 5 темнее всего.",
   "api.object.features.mfx2": "MFX 2 вкл. (1) или выкл. (0). Действует со следующего запуска, страница об этом говорит.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: ждёт ли смена паттерна второго нажатия (1) или нет (0). Действует сразу.",
   "api.object.features.tapMotion": "TAP MOTION: 0 выкл., 1 вкл., 2 один раз. Действует сразу.",

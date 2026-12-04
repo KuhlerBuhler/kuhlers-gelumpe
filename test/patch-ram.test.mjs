@@ -60,7 +60,7 @@ test("the runtime has 9 KiB of code room left, a second code section, and a RAM 
     assert.ok(area("LANG").length >= 9 * 1024, `${build}: MORE3 keeps 9 KiB free`);
     assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
     const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
-    const preview = area("PREVIEW") ?? ram.find(entry => entry.source === "tools/patch/script_preview.s:PV_STATE");   // the preview took its slot
+    const preview = ram.find(entry => ["tools/patch/script_preview.s:PV_STATE", "tools/patch/script_resample.s:RS_STATE"].includes(entry.source));   // the preview (synth: RESAMPLING) took its slot
     assert.ok(parseInt(dug.at, 16) + dug.length <= parseInt(preview.at, 16), `${build}: the two slots do not overlap`);
   }
 });

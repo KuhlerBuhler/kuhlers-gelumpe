@@ -1,9 +1,9 @@
 BLECHTRIBE 1.5.0.
 
 **Behoben**
-- LED DIMMING in jedem Schritt: unter BLECH > CUSTOMIZATION > POWER SAVE > LED DIMMING sahen 0 bis 50 % gleich hell aus, erst ab 60 % wurden die LEDs dunkler. Jetzt ist jede Stufe dunkler als die vorige, 0 % dimmt nicht, 100 % ist aus. Die Vorgabe 75 % ist damit dunkler als bisher.
+- LED DIMMING in Stufen: unter BLECH > CUSTOMIZATION > POWER SAVE > LED DIMMING sahen 0 bis 50 % gleich hell aus, erst ab 60 % wurden die LEDs dunkler. Die Seite zeigt jetzt Stufen von 0 (nicht gedimmt) bis 5 (am dunkelsten, die LEDs leuchten noch), jede Stufe ist sichtbar dunkler als die vorige. Vorgabe ist 3. Eine gespeicherte Einstellung von vorher wird zur nächsten Stufe.
 
 ## English
 
 **Fixed**
-- LED DIMMING in every step: under BLECH > CUSTOMIZATION > POWER SAVE > LED DIMMING, 0 to 50 % looked equally bright, the LEDs only got darker from 60 % on. Now every step is darker than the one before, 0 % does not dim, 100 % is off. The default of 75 % is therefore darker than before.
+- LED DIMMING in steps: under BLECH > CUSTOMIZATION > POWER SAVE > LED DIMMING, 0 to 50 % looked equally bright, the LEDs only got darker from 60 % on. The page now shows steps from 0 (not dimmed) to 5 (darkest, the LEDs still light), each step visibly darker than the one before. The default is 3. A setting saved before becomes the nearest step.

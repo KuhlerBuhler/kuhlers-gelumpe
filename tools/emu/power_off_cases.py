@@ -453,16 +453,20 @@ def shows_picture(run):
     firmware's box may come in between: the window paints when it opens, at a time the display frame (every 40 ms) does not wait for.
     The picture may also be the first thing a look sees, when the first display frame came before the first look.
     After the dark end one more frame of the box may come: the save after the wait is the firmware's and takes the flash's
-    erase and program time (machine.FLASH_BUSY_NS), long enough for a display frame of the box it keeps painting."""
+    erase and program time (machine.FLASH_BUSY_NS), long enough for a display frame of the box it keeps painting. A look can catch
+    that frame while it is half sent (its lower pages still dark), so the box may show as two labels there."""
     labels = [k for _, k in run["timeline"]]
     first = run["first_ours_ms"]
     if labels[:1] == ["main"]:
         labels = labels[1:]
     if labels[:1] and labels[0].startswith("fb:"):
         labels = labels[1:]
-    tail = run["timeline"][-2:]
-    if len(labels) > 3 and labels[-3] == "blank" and labels[-2].startswith("fb:") and labels[-1] == "blank" and tail[0][0] >= spec.DARK_AT:
-        labels = labels[:-2]
+    for box in (1, 2):
+        tail = run["timeline"][-1 - box:]
+        if (len(labels) > 2 + box and labels[-2 - box] == "blank" and all(k.startswith("fb:") for k in labels[-1 - box:-1])
+                and labels[-1] == "blank" and tail[0][0] >= spec.DARK_AT):
+            labels = labels[:-1 - box]
+            break
     return labels == ["ours", "blank"] and first is not None and first <= 100
 
 

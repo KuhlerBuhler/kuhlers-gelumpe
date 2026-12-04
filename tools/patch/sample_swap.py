@@ -92,6 +92,7 @@ NO_SAVE_CODE = 0xC0189D00
 STORE_CODE, STORE_CODE_END = 0xC019A400, 0xC019C400
 PROTECTION_CODE, PROTECTION_CODE_END = 0xC019C400, 0xC019E000
 PERSISTENCE_CODE, PERSISTENCE_CODE_END = 0xC0186800, 0xC0187800
+SEEK_CODE, SEEK_CODE_END = 0xC01F6000, 0xC01F7000  # the end of the 128 KiB kept for code (docs/patcher.md), the slot seek anchors
 STATE, STATE_END = 0xC0188800, 0xC0188A00
 FILE_OWNER, BOOT_LEASE = STATE + 0x1E4, STATE + 0x1F4
 IMPORT_LOCK = BOOT_LEASE + 4
@@ -123,6 +124,8 @@ ARENA_L, ARENA_L_END = 0xC1010000, 0xC273AA40
 DSP_GUARD = 32
 CAP_DEFAULT = 0x1900000 - DSP_GUARD
 CHUNK = 0x10000                 # DSP bytes per chunk, the transport's largest call
+CHUNK_PLAY = 0x4000             # DSP bytes per chunk while the sequencer plays: a unit then holds the command task ~5 ms
+CMD_QUEUE = 0xC034057C          # the command post's object; its +8 is the ring (0xC002D5D8, 0xC002D4C8)
 BUDGET = 150_000_000 // 1000 * 15  # timer 3 ticks (150 MHz) one command task step may work for: 15 ms
 BUDGET_STOPPED = 150_000_000 // 1000 * 40  # the same with the sequencer stopped: one UI frame, so the frame's next post
                                            # is waiting when the step ends and a load's steps follow without a pause
@@ -291,10 +294,10 @@ def halfword(source):
 def equs(screens):
     names = {**FIRMWARE, "SCREENS": screens, "ST": STATE, "CODE1": CODE1, "CODE2": CODE2, "CODE3": CODE3,
              "STORE_CODE": STORE_CODE, "STAGE": STAGE, "FIL": FIL, "DESC": DESC, "DESC2": DESC2,
-             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
+             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE, "SEEK_CODE": SEEK_CODE,
              "PROTECTION_REV": PROTECTION_REV,
              "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ANCHOR": ANCHOR, "ANCHOR_TAG": ANCHOR_TAG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
-             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
+             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
@@ -1412,6 +1415,9 @@ st_same:
     ldr r0, [r0, #0x10]
     str r0, [r11, #T0]
 st_loop:
+    bl cmd_waiting
+    cmp r0, #0
+    bne st_ret
     ldr r0, [r11, #MODE]
     cmp r0, #1
     bne st_ret
@@ -2151,11 +2157,14 @@ chunk:
     ldr r4, [r11, #J_LEN]
     ldr r5, [r11, #J_DONE]
     sub r6, r4, r5
-    cmp r6, #CHUNK
-    movhi r6, #CHUNK
+    bl unit_size
+    cmp r6, r0
+    movhi r6, r0
+    ldr r0, [r11, #J_STAGED]
+    cmp r0, #0
+    movne r6, r0
     add r7, r6, #31
     bic r7, r7, #31
-    ldr r0, [r11, #J_STAGED]
     cmp r0, #0
     bne ck_out
     ldr r0, [r11, #J_SRC]
@@ -2813,6 +2822,32 @@ ss_export_code:
 """
 
 NO_SAVE_ENTRY = r"""
+; Playback first: a pattern switch posts its load to the command task, which runs this step too. r0 = 1 while another
+; command waits in the task's ring (head and tail of 64), so the step ends and the load runs at once. Clobbers r1.
+cmd_waiting:
+    ldr r0, =CMD_QUEUE
+    ldr r0, [r0]
+    cmp r0, #0
+    ldrne r0, [r0, #8]
+    cmpne r0, #0
+    bxeq lr
+    ldr r1, [r0, #8]
+    ldr r0, [r0, #12]
+    sub r0, r1, r0
+    ands r0, r0, #63
+    movne r0, #1
+    bx lr
+
+; r0 = the DSP bytes of one unit: CHUNK_PLAY while the transport plays, so no unit holds the command task long, else CHUNK.
+unit_size:
+    push {r1-r3, r12, lr}
+    bl TRANSPORT
+    ldr r0, [r0, #0x308]
+    cmp r0, #1
+    moveq r0, #CHUNK_PLAY
+    movne r0, #CHUNK
+    pop {r1-r3, r12, pc}
+.pool
 no_save_clear_row:
     push {r0-r8, lr}
     mov r4, r0
@@ -3319,7 +3354,7 @@ def source(screens):
     main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + sample_names.dest_source() + "\n.org CODE2")
     main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + sample_names.dest_name_source() + "\n.org CODE3")
     body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
-    body += "\n.pool\n" + FIRST_FIT + LIVE_LINE + sample_names.parser_read_source() + ANCHOR_NOTE
+    body += "\n.pool\n" + FIRST_FIT + LIVE_LINE + sample_names.parser_read_source()
     body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + PLACEMENT + sample_pcm.source() + sample_names.source()
     body += AUTOSAVE
     body += acquire + native_dsp_scope.source(**scope_args, part='helpers')
@@ -3327,8 +3362,9 @@ def source(screens):
     body += AUTO_SAVE
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
-    body += native_sample_persistence.source(PERSIST_RAW) + SLOT_SEEK
-    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY + STEP_BUDGET + ANCHOR_FOR
+    body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -3348,6 +3384,7 @@ AREAS = ((CODE1, CODE1_END, "CODE1_END"), (CODE2, CODE2_END, "CODE2_END"), (CODE
          (STORE_CODE, STORE_CODE_END, "STORE_CODE_END"),
          (PROTECTION_CODE, PROTECTION_CODE_END, "PROTECTION_CODE_END"),
          (PERSISTENCE_CODE, PERSISTENCE_CODE_END, "PERSISTENCE_CODE_END"),
+         (SEEK_CODE, SEEK_CODE_END, "SEEK_CODE_END"),
          (TRANSPORT, TRANSPORT_END, "TRANSPORT_END"))
 
 
