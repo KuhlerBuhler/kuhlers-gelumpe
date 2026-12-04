@@ -76,10 +76,20 @@ spread comes from is unchecked (guess: which cores host and worker run on).
   instead of 21,500 cycles long. A process profile (`sample`) shows the worker waiting for the next request about half
   of the time there (54 % without skip, 47 % with), the rest is computing. Derived: the factor in the full pattern
   depends first on the number of requests and their round trips, then on computing.
-- QEMU hands every device register access to the GNU simulator, in idle about 555,000 times per model second (2.3
-  million in 4.15 s). The most frequent sites are in the audio task (SPORT status and data around `0xFFA01864` to
-  `0xFFA01890` and `0xFFA0169E`, about once per frame) and in the ISR (`0xFFA00152`, reads `CYCLES`).
+- In idle QEMU hands 2.31 million insns to the GNU simulator (start and window, Hacktribe). 1.66 million are device
+  accesses: memory DMA start (`0xFFA01864` to `0xFFA01890`, 1 read and 6 writes from `0xFFC00F00`), polling its status
+  (`0xFFA0169E`, `0xFFC00F28`), DMA channels and the host port status. 180,000 are reads of `CYCLES` and `CYCLES2` in the ISR,
+  the rest are insns of the interrupt controller (`RAISE`, `EXCPT`, `RTI`, `STI` with a pending interrupt). The process
+  profile puts the hand-overs at about 9 % of wall time, events (mostly DMA) at about 23 %.
 
-Checks: `tools/emu/test_blackfin_clock.py` (`IdleSkip`, a generated loop compared with and without skip),
+**Device accesses in QEMU (state in the code).** DMA registers (read and write), host port registers (read) and `Rn = CYCLES`
+or `CYCLES2` run in QEMU. The GNU simulator first moves time to the start of the insn, calls the same device function as a
+hand-over would and gives QEMU the new cycle budget, since a DMA start schedules an event. An access that takes an interrupt
+aborts the worker. `BLECH_QEMU_MMR=0` turns it off. Result (measured): hand-overs in idle 2.31 to 0.46 million, every answer
+of the four replays equals the recording. At load 4 to 16 the wall time was not measurably better (pairs old, new, new, old;
+full, smallest value 11.2 old against 10.8 new, within the noise).
+
+Checks: `tools/emu/test_blackfin_clock.py` (`IdleSkip`, a generated loop compared with and without skip;
+`DeviceFastPath`, memory DMA and `CYCLES` with and without the fast path),
 `tools/dsp/qemu_worker_tests.sh alle`, `qemu_compare.py` (functions, fuzz, 10000 blocks per firmware).
 Source: measurement 2026-12-03/dsp-worker-last.

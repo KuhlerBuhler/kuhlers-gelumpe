@@ -24,7 +24,7 @@ const LOOK_END = 0x184100;           // 0xC0184000
 const CARD = 0x1a3e00;               // file offset of 0xC01A3D00: the card pictures
 const DEFAULT = 0x1aa100;            // file offset of 0xC01AA000: assets/blechy/loading.blla, the default animation
 const DEFAULT_BYTES = readFileSync(new URL("../assets/blechy/loading.blla", import.meta.url));
-const ANIM = 0x1ac100;               // file offset of 0xC01AC000: the animation's code
+const ANIM = 0x1ac000;               // file offset of 0xC01ABF00: the animation's code
 const ANIM_END = 0x1ac900;           // 0xC01AC800, where its state begins
 const MEDIA = 0x1ad100;              // file offset of 0xC01AD000: media_load, media_get, media_set (Media/loading.blla on the card)
 const MEDIA_END = 0x1ae000;          // 0xC01ADF00
@@ -79,7 +79,7 @@ test("it is our code in four places, the default animation, the card picture and
     const word = Buffer.from(fromHex(words[i].bytes)).readUInt32LE(0);
     assert.equal(word >>> 24, opcode, `0x${address.toString(16)} branches${opcode === 0xeb ? " and links" : ""}`);
     const target = address + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
-    assert.ok((target >= 0xc0181000 && target < 0xc0181000 + n) || (target >= 0xc01ac000 && target < 0xc01ac000 + m), `0x${address.toString(16)} goes into our code`);
+    assert.ok((target >= 0xc0181000 && target < 0xc0181000 + n) || (target >= 0xc01abf00 && target < 0xc01abf00 + m), `0x${address.toString(16)} goes into our code`);
   }
   assert.deepEqual(PATCH.hooks.map(h => h.site).sort(), WORDS.map(([, , a]) => `0x${a.toString(16).toUpperCase()}`).sort());
   const res = checkHooks([PATCH]);

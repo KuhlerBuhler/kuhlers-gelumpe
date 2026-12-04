@@ -323,7 +323,7 @@ Siehe: [linter.md](linter.md)
 
 ## Ladeanimation
 
-Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt. Ohne gültige Datei spielt Blechy.
+Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt. Ohne gültige Datei spielt Blechy. Sie zeigt jedes Bild, auch wenn das Laden schneller ist, und der Hauptbildschirm kommt erst nach ihrem Ende, höchstens 2 Sekunden nach dem Laden.
 
 Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
