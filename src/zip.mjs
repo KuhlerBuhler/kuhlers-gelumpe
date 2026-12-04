@@ -1,6 +1,6 @@
 /**
  * One file out of a zip archive, for Korg's System Updater: the user can drop the zip as Korg ships it and the page takes
- * SYSTEM.VSB out of it. Stored and deflated entries (the browser's DecompressionStream), read through the central
+ * SYSTEM.VSB out of it. Stored and deflated entries (the browser's DecompressionStream, or inflateRaw where it is missing), read through the central
  * directory; no zip64, no encryption, which Korg's archives do not use.
  */
 
@@ -10,8 +10,113 @@ const u32 = (b, at) => (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3
 /** Whether the bytes start like a zip archive (a local file header). */
 export const isZip = bytes => bytes.length >= 4 && u32(bytes, 0) === 0x04034b50;
 
+// Raw deflate (RFC 1951) in plain JS for web views without DecompressionStream "deflate-raw" (Safari before 16.4,
+// so the macOS app on older systems).
+const LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+const LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+const DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073,
+  4097, 6145, 8193, 12289, 16385, 24577];
+const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+const CL_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+
+/** Canonical Huffman code from code lengths: counts per length and symbols sorted by code. */
+function huffman(lengths) {
+  const counts = new Uint16Array(16), offsets = new Uint16Array(16), symbols = new Uint16Array(lengths.length);
+  for (const l of lengths) counts[l]++;
+  counts[0] = 0;
+  for (let i = 1; i < 16; i++) offsets[i] = offsets[i - 1] + counts[i - 1];
+  lengths.forEach((l, s) => { if (l) symbols[offsets[l]++] = s; });
+  return { counts, symbols };
+}
+
+export function inflateRaw(src) {
+  let out = new Uint8Array(Math.max(1024, src.length * 4)), size = 0, pos = 0, bit = 0;
+  const need = n => {
+    if (size + n <= out.length) return;
+    const grown = new Uint8Array(Math.max(out.length * 2, size + n));
+    grown.set(out.subarray(0, size));
+    out = grown;
+  };
+  const bits = n => {
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      if (pos >= src.length) throw new Error("Das Zip-Archiv ist unvollständig.");
+      v |= ((src[pos] >> bit) & 1) << i;
+      if (++bit === 8) { bit = 0; pos++; }
+    }
+    return v;
+  };
+  const decode = ({ counts, symbols }) => {
+    let code = 0, first = 0, index = 0;
+    for (let len = 1; len < 16; len++) {
+      code |= bits(1);
+      const count = counts[len];
+      if (code - first < count) return symbols[index + code - first];
+      index += count; first = (first + count) << 1; code <<= 1;
+    }
+    throw new Error("Das Zip-Archiv ist beschädigt.");
+  };
+  let fixed;
+  for (let last = 0; !last;) {
+    last = bits(1);
+    const type = bits(2);
+    if (type === 0) {
+      if (bit) { bit = 0; pos++; }
+      const len = src[pos] | (src[pos + 1] << 8);
+      if (pos + 4 + len > src.length) throw new Error("Das Zip-Archiv ist unvollständig.");
+      pos += 4;
+      need(len);
+      out.set(src.subarray(pos, pos + len), size);
+      size += len; pos += len;
+      continue;
+    }
+    let lit, dist;
+    if (type === 1) {
+      fixed ??= {
+        lit: huffman(Array.from({ length: 288 }, (_, i) => (i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8))),
+        dist: huffman(new Array(30).fill(5)),
+      };
+      ({ lit, dist } = fixed);
+    } else if (type === 2) {
+      const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+      const cl = new Array(19).fill(0);
+      for (let i = 0; i < hclen; i++) cl[CL_ORDER[i]] = bits(3);
+      const clCode = huffman(cl), lengths = [];
+      while (lengths.length < hlit + hdist) {
+        const sym = decode(clCode);
+        if (sym < 16) lengths.push(sym);
+        else if (sym === 16) {
+          if (!lengths.length) throw new Error("Das Zip-Archiv ist beschädigt.");
+          const prev = lengths[lengths.length - 1];
+          for (let n = 3 + bits(2); n; n--) lengths.push(prev);
+        } else for (let n = sym === 17 ? 3 + bits(3) : 11 + bits(7); n; n--) lengths.push(0);
+      }
+      if (lengths.length > hlit + hdist) throw new Error("Das Zip-Archiv ist beschädigt.");
+      lit = huffman(lengths.slice(0, hlit));
+      dist = huffman(lengths.slice(hlit));
+    } else throw new Error("Das Zip-Archiv ist beschädigt.");
+    for (;;) {
+      const sym = decode(lit);
+      if (sym < 256) { need(1); out[size++] = sym; continue; }
+      if (sym === 256) break;
+      const li = sym - 257;
+      if (li >= 29) throw new Error("Das Zip-Archiv ist beschädigt.");
+      const len = LEN_BASE[li] + bits(LEN_EXTRA[li]);
+      const di = decode(dist);
+      if (di >= 30) throw new Error("Das Zip-Archiv ist beschädigt.");
+      const back = DIST_BASE[di] + bits(DIST_EXTRA[di]);
+      if (back > size) throw new Error("Das Zip-Archiv ist beschädigt.");
+      need(len);
+      for (let i = 0; i < len; i++, size++) out[size] = out[size - back];
+    }
+  }
+  return out.slice(0, size);
+}
+
 async function inflate(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  if (typeof DecompressionStream !== "function") return inflateRaw(bytes);
+  let stream;
+  try { stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw")); } catch { return inflateRaw(bytes); }
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 

@@ -377,7 +377,7 @@ Schritt 1 fragt "Welche Basis willst du verwenden?" (bei BLECH und beim Weg zur�
 
 - **App:** "Weiter" lädt Korgs Zip selbst von Korgs Server (`korg_firmware`, `src-tauri/src/korg.rs`) und legt es ins Feld. Nichts geht über einen Server von uns, nichts wird gespeichert.
 - **Browser:** Korgs Server schickt keinen CORS-Kopf (gemessen am 26.10.: keine `Access-Control-Allow-Origin` auf GET, `OPTIONS` mit 403), die Seite kann das Zip also nicht selbst holen. "Weiter" startet den Download von Korgs Zip im Browser und bleibt auf Schritt 1; das Feld für das Zip erscheint, und es nimmt `.zip` an.
-- **Zip im Feld:** das Feld nimmt Korgs Zip wie es ist und nimmt `SYSTEM.VSB` heraus (`src/zip.mjs`, mit dem `DecompressionStream` des Browsers); gemessen an beiden Zips von Korg: die herausgenommenen Dateien haben die SHA-256 `1d0f0689...` (rot) und `41fc5f1c...` (blau).
+- **Zip im Feld:** das Feld nimmt Korgs Zip wie es ist und nimmt `SYSTEM.VSB` heraus (`src/zip.mjs`, mit dem `DecompressionStream` des Browsers, ohne ihn (Safari vor 16.4, die App auf älterem macOS) mit `inflateRaw` in JavaScript); gemessen an beiden Zips von Korg: die herausgenommenen Dateien haben die SHA-256 `1d0f0689...` (rot) und `41fc5f1c...` (blau).
 
 ### Eigener Patch in Schritt 2
 
