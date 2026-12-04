@@ -10,6 +10,9 @@ static const struct blech_qemu_ops *blech_qemu;
 static bool blech_hybrid_gnu_next;
 static SIM_CPU *blech_hybrid_cpu;
 static uint64_t blech_hybrid_stats[4]; /* QEMU runs, QEMU cycles, GNU steps, delegations */
+static int64_t blech_hybrid_budget;   /* cycle budget of the QEMU run, from its start or the last device access */
+static int64_t blech_hybrid_next;     /* cycles from then to the next event */
+static uint64_t blech_hybrid_fast[2]; /* device accesses, CYCLES reads done by QEMU */
 
 /* Idle skip.  Korg's DSP program never sleeps: with nothing to do, two
    tasks ask the RTOS for an event and yield to each other, round after
@@ -408,6 +411,8 @@ blech_hybrid_report (void)
   fprintf (file, "%llu QEMU runs, %llu QEMU cycles, %llu GNU steps, %llu delegations\n",
            (unsigned long long) blech_hybrid_stats[0], (unsigned long long) blech_hybrid_stats[1],
            (unsigned long long) blech_hybrid_stats[2], (unsigned long long) blech_hybrid_stats[3]);
+  fprintf (file, "%llu device accesses and %llu CYCLES reads in QEMU\n",
+           (unsigned long long) blech_hybrid_fast[0], (unsigned long long) blech_hybrid_fast[1]);
   fprintf (file, "%llu idle skips, %llu cycles skipped, %llu proofs begun, %llu proofs kept\n",
            (unsigned long long) blech_idle_stats[0], (unsigned long long) blech_idle_stats[1],
            (unsigned long long) blech_idle_stats[2], (unsigned long long) blech_idle_stats[3]);
@@ -450,6 +455,117 @@ blech_hybrid_attach (SIM_DESC sd, const struct blech_qemu_ops *ops)
             }
         }
     }
+}
+
+/* Device registers from QEMU.  QEMU hands most MMR accesses to the GNU
+   simulator: the run ends before the insn and GNU runs it.  The hot ones
+   (memory DMA set up and polled per audio block, DMA status, the host port
+   status) QEMU makes itself through blech_hybrid_io: the GNU side first
+   moves time to the start of the insn, as the run would have when it ended
+   there, then calls the same device function as GNU's own access would,
+   and tells QEMU the new cycle budget, as a device may schedule an event
+   (a DMA start does).  Only registers whose handlers neither depend on the
+   insn nor take an interrupt pass the check here; the IPEND check after
+   the access proves the second for every access.  */
+
+bool blech_hybrid_io (int, uint32_t, unsigned, uint32_t *, int32_t *, uint32_t);
+uint32_t blech_hybrid_cycles (int, int32_t, uint32_t);
+
+/* DMA channel and memory DMA registers (bfin_dma_io_read_buffer and
+   _write_buffer: 16 or 32 bits, aligned, any named register) and reads of
+   the host port registers (hostdp_read).  */
+static bool
+blech_hybrid_fast_mmr (int write, bu32 address, unsigned size)
+{
+  static const bu32 named = 1u << 0x00 | 1u << 0x01 | 1u << 0x02 | 1u << 0x04 | 1u << 0x05 | 1u << 0x06
+                            | 1u << 0x07 | 1u << 0x08 | 1u << 0x09 | 1u << 0x0A | 1u << 0x0B | 1u << 0x0C
+                            | 1u << 0x0E;
+
+  if ((size != 2 && size != 4) || (address & (size - 1)))
+    return false;
+  if (address >= 0xFFC00C00u && address < 0xFFC01000u)
+    return (named >> ((address & 0x3F) >> 2)) & 1 && !(address & 2);
+  return !write && (address == 0xFFC03400u || address == 0xFFC03404u || address == 0xFFC03408u);
+}
+
+/* The cycles of the run before the insn now in QEMU (`cycles`: the run's
+   budget left after its cost).  */
+static bu32
+blech_hybrid_before (int32_t cycles, uint32_t cost)
+{
+  return blech_hybrid_budget - ((int64_t) cycles + cost);
+}
+
+bool
+blech_hybrid_io (int write, uint32_t address, unsigned size, uint32_t *value, int32_t *cycles, uint32_t cost)
+{
+  SIM_CPU *cpu = blech_hybrid_cpu;
+  SIM_DESC sd = CPU_STATE (cpu);
+  sim_events *events = STATE_EVENTS (sd);
+  bu32 before[6], after[6], used;
+  unsigned char buffer[4];
+  int64_t next, budget;
+
+  if (STATE_ENVIRONMENT (sd) != OPERATING_ENVIRONMENT || !blech_hybrid_fast_mmr (write, address, size)
+      || blech_idle_watched () || !cec_is_supervisor_mode (cpu))
+    return false;
+  /* What the end of the run would have done (blech_hybrid_engine); the
+     insn issued with cycles left, so no event is due before it.  */
+  used = blech_hybrid_before (*cycles, cost);
+  if (used)
+    {
+      ++blech_hybrid_stats[0];
+      blech_hybrid_stats[1] += used;
+      cycles_inc (cpu, used);
+      blech_clock.cycles += used;
+      blech_clock.left -= used;
+      sim_events_tickn (sd, used);
+    }
+  blech_cec_state (cpu, before);
+  if (write)
+    {
+      buffer[0] = *value;
+      buffer[1] = *value >> 8;
+      buffer[2] = *value >> 16;
+      buffer[3] = *value >> 24;
+      if (sim_core_write_buffer (sd, cpu, write_map, buffer, address, size) != size)
+        sim_engine_abort (sd, cpu, PCREG, "QEMU device write at %#x failed", address);
+    }
+  else
+    {
+      if (sim_core_read_buffer (sd, cpu, read_map, buffer, address, size) != size)
+        sim_engine_abort (sd, cpu, PCREG, "QEMU device read at %#x failed", address);
+      *value = buffer[0] | buffer[1] << 8 | (size == 4 ? (bu32) buffer[2] << 16 | (bu32) buffer[3] << 24 : 0);
+    }
+  blech_cec_state (cpu, after);
+  if (after[2] != before[2])
+    sim_engine_abort (sd, cpu, PCREG, "QEMU device access at %#x took an interrupt", address);
+  next = events->work_pending ? 1 : events->time_from_event + 1;
+  budget = next < blech_clock.left ? next : blech_clock.left;
+  if (budget > INT32_MAX)
+    budget = INT32_MAX;
+  blech_hybrid_budget = budget;
+  blech_hybrid_next = next;
+  *cycles = budget - cost;
+  ++blech_hybrid_fast[0];
+  return true;
+}
+
+/* Rn = CYCLES and Rn = CYCLES2 from QEMU (reg_read): CYCLES as it is at the
+   insn, and a read of it loads CYCLES2 from the shadow.  */
+uint32_t
+blech_hybrid_cycles (int high, int32_t cycles, uint32_t cost)
+{
+  SIM_CPU *cpu = blech_hybrid_cpu;
+  bu64 now;
+
+  ++blech_hybrid_fast[1];
+  if (high)
+    return CYCLES2REG;
+  now = ((bu64) CYCLES2SHDREG << 32 | CYCLESREG)
+        + (SYSCFGREG & SYSCFG_CCEN ? blech_hybrid_before (cycles, cost) : 0);
+  SET_CYCLES2REG (now >> 32);
+  return now;
 }
 
 /* CLI and STI from QEMU, see blech_cec_fast in dv-bfin_cec.c.  */
@@ -581,6 +697,8 @@ blech_hybrid_engine (SIM_DESC sd, SIM_CPU *cpu)
 
               if (budget > INT32_MAX)
                 budget = INT32_MAX;
+              blech_hybrid_budget = budget;
+              blech_hybrid_next = next;
               run.cycles = budget;
               run.insns = blech_guard.left;
               run.stop = blech_guard.target;
@@ -597,6 +715,9 @@ blech_hybrid_engine (SIM_DESC sd, SIM_CPU *cpu)
               blech_idle.arrived = run.reason == BLECH_STOP_GUARD && run.stop != blech_guard.target
                                    && PCREG == blech_idle.anchor;
               blech_hybrid_stats[3] += run.reason == BLECH_STOP_GNU;
+              /* A device access in the run moved time up to it and set a new budget.  */
+              budget = blech_hybrid_budget;
+              next = blech_hybrid_next;
               used = run.cycles > 0 ? budget - run.cycles : budget;
               if (used)
                 {
