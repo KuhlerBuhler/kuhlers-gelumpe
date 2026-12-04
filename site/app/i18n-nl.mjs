@@ -2389,7 +2389,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, de kleur van de gekozen pad: 0 rood, 1 blauw, 2 roze. Nooit gelijk aan PAD COLOR: een schrijfactie die ze gelijk zou maken wisselt ze om.",
   "api.object.padColor.overlap": "OVERLAP, de kleur van een pad die brandt en gekozen is: 0 de kleur die overblijft, 1 rood, 2 blauw, 3 roze.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT in power save: 0 het eigen dimmen van de firmware, 1 tot 15 het licht met die sterkte.",
-  "api.object.powerSave.ledDimming": "LED DIMMING in power save als stap van het wiel, 0 tot 11: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90 of 100 procent gedimd.",
+  "api.object.powerSave.ledDimming": "LED DIMMING in power save als stap, 0 tot 5: 0 niet gedimd, 5 het donkerst.",
   "api.object.features.mfx2": "MFX 2 aan (1) of uit (0). Geldt vanaf de volgende start, de pagina zegt dat.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: of een patternwissel op een tweede druk wacht (1) of niet (0). Werkt direct.",
   "api.object.features.tapMotion": "TAP MOTION: 0 uit, 1 aan, 2 eenmalig. Werkt direct.",
