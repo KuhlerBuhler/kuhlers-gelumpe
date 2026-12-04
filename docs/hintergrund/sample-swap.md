@@ -204,6 +204,15 @@ Pausenregeln (hergeleitet, mit erzeugten ARM-Tabellen gemessen):
 - Die Sample-Seiten (SAMPLE EDIT 37 und 38, Import-Browser 39, das aus ihnen geöffnete BLECH-Menü), Fenster (Sampling, jede Abfrage), die Seite, die sich den Arbeitspuffer der Firmware geholt hat, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge und verwerfen den Cache. Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
 - Das Pausieren behält den zuletzt beobachteten PLAY-Zustand. Sonst würde die Rückkehr von einer Sample-Seite einen neuen Füllstart auslösen.
 
+Abspielen vor Laden (gemessen im Emulator, Hacktribe rot, develop `bd6819e5`):
+
+- Ein Patternwechsel, am Sequenzende (`0xC0079AA8`) wie in der Kette (`0xC0079A98`), schickt "Pattern laden" (Befehl 0, `0xC004A8E4`) über `0xC002D5D8` an den CommandTask. Derselbe Task führt auch den Ladeschritt des Swaps aus. Solange der Schritt läuft, wartet das neue Pattern.
+- Vorher lief ein Schritt bis zum Budget von 15 ms weiter und ein Stück war 64 KiB groß; beim Vorauslesen der Nachbar-Patterns dauerten einzelne Schritte bis 175 ms. Gemessen: "Pattern laden" kam 117 und 178 ms nach dem Wechsel, ohne laufenden Schritt nach 0,2 bis 3,6 ms. Das ist der Hänger beim Wechsel, auch wenn alle Samples der Kette schon im DSP liegen.
+- Jetzt prüft der Schritt vor jedem Arbeitsteil, ob im Ring des CommandTask (`[[0xC034057C] + 8]`, Kopf `+8`, Ende `+0xC`, 64 Einträge) eine andere Nachricht wartet, und hört dann sofort auf. Der Rahmen schickt den nächsten Schritt wie bisher. Während der Sequencer spielt (Transport 1), ist ein Stück 16 KiB statt 64 KiB groß, ein Arbeitsteil hält den Task also nur kurz. Im Stand bleibt alles wie vorher.
+- Prioritäten der Tasks (`docs/hintergrund/skript-laufzeit.md`): CommandTask 6, Kartentreiber 5, VoiceTask 7. Der Ladeschritt verdrängt also weiter die VoiceTask, solange er rechnet. Ein Absenken unter die VoiceTask ist nicht gebaut.
+
+Fall: `swap:a_switch_load_does_not_wait_behind_the_read_ahead` (Kette 0 und 1, Nachbarn 2 und 249 mit zwölf Samples zu 1 MB, Kartenmodell nahe dem Gerät).
+
 Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet, zeigt die untere Zeile der Hauptseite statt des Pattern-Namens, wie viele seiner Samples schon im DSP liegen, zum Beispiel `NEXT:002 1/3`. Gezählt werden nur Samples, die der Swap laden kann. Sind alle da, steht wieder der Name.
 - Ein vorübergehend voller DSP markiert den Zielslot nicht als fehlerhaft, das Pattern bleibt aktiv und der Auftrag kann später erneut laufen. Ein Protokollfehler bleibt gesperrt.
 

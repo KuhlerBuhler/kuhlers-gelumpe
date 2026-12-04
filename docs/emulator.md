@@ -977,6 +977,10 @@ bleibt Referenz für Vergleiche und Rückfall: `BFIN_WORKER=~/gelumpe-dsp/gnu/bl
 Auf Windows läuft der GNU-Worker nur in WSL2; den QEMU-Worker dort hat noch
 niemand gebaut.
 
+Den Leerlauf des DSP überspringt der QEMU-Worker, ohne dass sich ein Ergebnis ändert (`BLECH_IDLE_ANCHOR=0` schaltet das ab).
+Last und Tempo des Workers allein misst `tools/dsp/worker_load.py` (`record`, `profile`, `time`, je mit `--help`). Beschreibung
+und Zahlen: [Blackfin](hintergrund/blackfin.md#last-des-dsp-und-leerlauf-sprung).
+
 Emulatorergebnisse sind keine Messung am Gerät. Als Beleg für die Gerätekarte
 taugt allenfalls `derived:` mit dokumentierter Herleitung, sichtbar als
 Emulatorbefund benannt; Gerätetests bleiben `measure:`.
