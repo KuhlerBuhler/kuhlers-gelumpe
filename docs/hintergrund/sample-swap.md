@@ -49,7 +49,7 @@ Die Dateiverarbeitung `src/sample-file.mjs` hat keine Grenze bei 25 MiB: Ein Ein
 
 Quelle: Messung 2026-11-09/sample-swap-develop
 
-Die Besitzer im oberen RAM im vollen Build (gemessen im Emulator): Dateipuffer ab `0xC274F000`, Index `0xC2768000`, Cache-Verzeichnis `0xC2769000`, Schutzdaten `0xC276CE80`, oberer Cache ab `0xC278F000`, Signaturen `0xC3FFF000`. Dazwischen, `0xC276F000` bis `0xC278F000`, liegt der Plugin-Pool der Laufzeit. Der Schutzcode bei `0xC019C520` liest Wörter bei `0xC276CEBC`. Ein erfolgreiches Modusergebnis gibt diese Bereiche nicht zur Wiederverwendung frei, und echtes DMA ist dort nicht geprüft.
+Die Besitzer im oberen RAM im vollen Build (gemessen im Emulator): Dateipuffer ab `0xC274F000`, Index `0xC2768000`, Cache-Verzeichnis `0xC2769000`, Schutzdaten `0xC276CE80`, oberer Cache ab `0xC278F000`, Cluster je Slot `0xC3FFD000`, Signaturen `0xC3FFF000`. Dazwischen, `0xC276F000` bis `0xC278F000`, liegt der Plugin-Pool der Laufzeit. Der Schutzcode bei `0xC019C520` liest Wörter bei `0xC276CEBC`. Ein erfolgreiches Modusergebnis gibt diese Bereiche nicht zur Wiederverwendung frei, und echtes DMA ist dort nicht geprüft.
 
 Quelle: Messung 2026-11-09/sample-swap-pruefung
 
@@ -217,6 +217,31 @@ Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet
 - Ein vorübergehend voller DSP markiert den Zielslot nicht als fehlerhaft, das Pattern bleibt aktiv und der Auftrag kann später erneut laufen. Ein Protokollfehler bleibt gesperrt.
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
+
+Takt der Ladeschritte (im Code gelesen, im ARM-Modell und im Emulator gemessen):
+
+- Der Bildschritt der UI-Task (25 Hz) schickt je Bild höchstens eine Nachricht, `ss_step` arbeitet sie in der Command-Task ab. Ein Schritt lädt Stücke von 64 KiB, bis sein Zeitbudget verbraucht ist; das laufende Stück macht er fertig.
+- Im Transportzustand 0 (Stop) ist das Budget ein Bild, 40 ms (`BUDGET_STOPPED`). Der Schritt reicht dann über das nächste Bild, dessen Nachricht wartet schon, und die Schritte eines Ladevorgangs schließen ohne Pause an. Andere Kommandos der Command-Task kommen zwischen zwei Schritten an die Reihe.
+- In jedem anderen Zustand (Play, Pause, Aufnahme) ist das Budget 15 ms (`BUDGET`). Ein Stück von der Karte zum DSP dauert länger, also geht ein Stück je Bild, der Rest des Bildes bleibt frei. Die Schutzsuche (`protection_scan`) rechnet in jedem Zustand mit 15 ms je Schritt.
+- Gemessen im Emulator, Sequencer steht, Kartenmodell nahe dem Gerätedurchsatz (`mmc_irq_ns` 10000, rund 5 MiB/s), Dauer eines Ladevorgangs vom Beginn der Vorbereitung bis zum Ende des letzten Stücks, Sample von 1 MiB: 610,5 ms mit 15 ms Budget, 372,0 ms mit einem Bild (Cluster 32 KiB); 655,8 und 472,3 ms bei Clustern von 4 KiB. Die Pausen zwischen den 16 Stücken waren zusammen 242,4 und 193,2 ms, mit einem Bild 0. Ein Sample von 293 KiB: 161,5 bis 163,0 auf 113,2 bis 118,6 ms (32 KiB), 166,7 bis 204,3 auf 138,3 bis 156,2 ms (4 KiB). Samples bis 64 KiB (ein Stück) bleiben gleich (34,0 und 34,5 ms), 24-Bit-Samples fast (113,8 und 111,0 ms): ihr Lesestück von 96 KiB füllt das Bild schon.
+- Mit dem Standard-Kartenmodell des Emulators (rund 640 KiB/s) ist der Unterschied nicht zu sehen: dort dauert ein Stück länger als ein Bild.
+- Nicht am Gerät gemessen: die Ladezeit, und ob die dichtere Folge der 64-KiB-Blöcke zu hören ist, wenn bei stehendem Sequencer Pads gespielt werden (ein einzelner Block: siehe [Fallen der Gerätemessung](#fallen-der-gerätemessung)).
+
+Quelle: Messung (Emulator) 2026-12-03, je Kartenaufbau ein Lauf vorher und nachher; ARM-Modell: `StepContext` in `tools/patch/test_sample_swap.py`
+
+Sprung zum Slot (im Code gelesen, im ARM-Modell und im Emulator gemessen):
+
+- FatFs in 2.02 hat keinen Schnellsprung. `f_lseek` (`0xC009E404`) läuft die Clusterkette ab, vom Dateianfang, wenn das Ziel vor der aktuellen Stelle liegt: ein Aufruf von `get_fat` (`0xC009C5E4`) je Cluster, bei Bedarf mit einem FAT-Sektor von der Karte.
+- Der Swap merkt sich je Slot den Offset und den Cluster, auf dem ein Sprung endete (`ANCHOR`, 8 Byte je Slot, `0xC3FFD000`). Der Namensdurchgang beim Start (`names_read`) springt jeden indizierten, nicht geladenen Slot ohnehin an und trägt ihn dabei ein, jeder Sprung des Swaps ebenso. Liegt der Slot noch am gemerkten Offset, setzt `slot_seek` Dateizeiger und Cluster vor dem Aufruf von `f_lseek`: Der läuft dann keine Kette ab.
+- Die Tabelle gilt für eine Datei, so wie ein Mount der Karte sie sieht. Geprüft werden drei Werte: der erste Cluster der Datei (Dateiobjekt `+0x10`), der zuletzt vom Mount vergebene Cluster (`last_clust`, FATFS-Objekt `+0xC`, jede neue oder gewachsene Datei verschiebt ihn) und die Mount-Nummer (Dateiobjekt `+4`). Weicht einer beim Öffnen oder beim Namensdurchgang ab, beginnt die Tabelle leer (`anchor_for`). Ein Bibliotheksstart gibt sie frei.
+- Folgen: Ein Speichervorgang, der die Datei verlängert, leert die Tabelle, der Namensdurchgang am Ende der Transaktion füllt sie neu. Schreibt die App über USB an der Besitzprüfung vorbei (siehe [Offene Schutzlücken](#offene-schutzlücken)), gilt die alte Tabelle ab dem nächsten Öffnen nicht mehr. Auch eine fremde Datei, die Cluster bekommt, leert sie: Das kostet nur Zeit, die Sprünge laufen dann wie ohne Tabelle und tragen sich neu ein.
+- Gemessen im Emulator (`case_slot_anchor` in `tools/emu/swap_cases.py`, zerstückelte Datei, Cluster 512 Byte, 10 Samples): erster Ladevorgang von vier Slots mit 0 Aufrufen von `get_fat` im Sprung, PCM im DSP gleich der Datei. Ohne Eintrag waren es für dieselben Slots 1270, 166, 1113 und 325 Aufrufe.
+- Gemessen im Emulator: Beim ersten Start auf einer frischen Karte legt die Firmware Ordner an (5 Cluster-Vergaben nach dem Namensdurchgang). Die Tabelle ist danach leer, die ersten Ladevorgänge laufen wie ohne sie. Ab dem zweiten Start derselben Karte gilt sie.
+- Hergeleitet, nicht ausgeschlossen: Alle drei Werte bleiben gleich, obwohl die Kette anders ist. Dafür muss die Datei im selben Mount neu angelegt werden, wieder am selben ersten Cluster beginnen, und die letzte Vergabe muss am selben Cluster enden wie vorher. Der Sprung läse dann an falscher Stelle; `parse` lädt nur einen Datensatz, der die Nummer des Slots trägt.
+- Nicht am Gerät gemessen: die gesparte Zeit je Ladevorgang, und ob auf einer eingerichteten Karte nach dem Start noch etwas Cluster vergibt. Die Ladezeit wurde auch im Emulator nicht neu gemessen (die Messläufe starten auf einer frischen Karte).
+- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind 3896 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
+
+Quelle: Messung (Emulator) 2026-12-03, `case_slot_anchor`; ARM-Modell: `test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on`, `test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out` und `test_the_pass_over_the_names_keeps_each_slots_cluster` in `tools/patch/test_sample_swap.py`
 
 Rennen beim Start (gemessen im ARM-Modell, alle Fälle schlugen vor der Korrektur fehl):
 

@@ -16,6 +16,7 @@ F = p.FIRMWARE
 PART_BASE, VOICE_BASE, VOICE_FLAGS = 0xC069EA44, 0xC06916A0, 0xC1004000
 MANAGER, TRANSPORT_OBJECT = 0xC1008000, 0xC1009000
 SELECTOR, LOWER_LINE = 0xC100A000, 0xC100B000
+MOUNT = 0xC100C000
 CODE_SECTIONS, CODE_SYMBOLS = p.build_code(SCREENS)
 
 
@@ -28,6 +29,7 @@ class Swap:
         self.uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
         self.uc.mem_map(0xC0000000, 0x02000000)
         self.uc.mem_map(0xC2700000, 0x00200000)
+        self.uc.mem_map(p.ANCHOR, 0x2000)
         self.uc.mem_map(p.SIG, 0x1000)
         self.sym = CODE_SYMBOLS.copy()
         for at, data in CODE_SECTIONS:
@@ -50,6 +52,7 @@ class Swap:
         self.uc.reg_write(R.UC_ARM_REG_CPSR, 0x13)
         self.uc.mem_write(p.sample_owner.STARTED, word(1))
         self.uc.mem_write(p.FILE_OWNER, bytes(20))
+        self.uc.mem_write(p.FIL, word(MOUNT))          # a file object points at its mount
         self.set_state("MODE", 1)
         self.set_state("GEN", 7)
         self.uc.mem_write(p.STATE + p.FAILED, bytes(128))
@@ -349,6 +352,23 @@ class StepContext(unittest.TestCase):
                 s.call("ss_step")
                 self.assertEqual(s.entered, ["player", "chunk"])
                 self.assertEqual(s.state("GEN"), 7)
+
+    def test_a_step_works_for_a_frame_while_the_sequencer_is_stopped_and_for_the_budget_otherwise(self):
+        per_chunk = 150_000_000 // 1000 * 5
+        for transport in range(6):
+            with self.subTest(transport=transport):
+                s = self.setup_step(transport=transport)
+                s.uc.mem_write(s.sym["chunk"], arm.assemble("mov r0, #0\nbx lr", origin=s.sym["chunk"]).bytes)
+                chunks = []
+
+                def work(uc, at, size, _):
+                    chunks.append(at)
+                    uc.mem_write(F["TIMER"] + 0x10, word(len(chunks) * per_chunk))
+
+                s.uc.hook_add(unicorn.UC_HOOK_CODE, work, begin=s.sym["chunk"], end=s.sym["chunk"])
+                s.call("ss_step")
+                budget = p.BUDGET if transport else p.BUDGET_STOPPED
+                self.assertEqual(len(chunks), -(-budget // per_chunk))
 
 
 class CatalogueOwnership(unittest.TestCase):
@@ -873,6 +893,15 @@ class SampleNames(unittest.TestCase):
             self.assertEqual(bytes(s.uc.mem_read(address, len(before))), before)
         self.assertEqual(s.events, [('seek', p.FIL, 0x1000 + 501), ('parse', p.FIL, p.DESC)])
         self.assertEqual(s.state('PREP'), 0)
+
+    def test_the_pass_over_the_names_keeps_each_slots_cluster(self):
+        s = self.setup_names()
+        s.uc.mem_write(p.FIL + 0x10, word(40) + word(88))
+        s.uc.mem_write(p.ANCHOR + 700 * 8, word(0x2000) + word(5))
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(struct.unpack('<2I', s.uc.mem_read(p.ANCHOR + 501 * 8, 8)), (0x1000 + 501, 88))
+        self.assertEqual(bytes(s.uc.mem_read(p.ANCHOR + 503 * 8, 8)), bytes(8), 'a resident slot is not sought')
+        self.assertEqual(bytes(s.uc.mem_read(p.ANCHOR + 700 * 8, 8)), bytes(8), 'what another file left is gone')
 
     def test_failed_or_stale_reads_publish_no_name(self):
         for settings, status in ((dict(seek=1), 4), (dict(parsed=4), 4),
@@ -1763,6 +1792,67 @@ class CacheJob(unittest.TestCase):
         self.assertEqual(s.read_call("ensure_file"), 0)
         self.assertEqual(s.state("FILEGEN"), 8)
         self.assertEqual(len(opened), 2, "a new generation must reopen the previous file")
+
+    def test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on(self):
+        s = self.job()
+        at, entry = 0x1000 + 601, p.ANCHOR + 601 * 8
+        results, seen = [0, 1, 0, 0], []
+
+        def seek(uc, *_):
+            seen.append((uc.reg_read(R.UC_ARM_REG_R0), uc.reg_read(R.UC_ARM_REG_R1), s.u32(p.FIL + 8), s.u32(p.FIL + 0x14)))
+            uc.mem_write(p.FIL + 0x14, word(70 + len(seen)))    # the cluster FatFs' walk ends on
+            uc.reg_write(R.UC_ARM_REG_R2, results[len(seen) - 1])
+
+        def kept():
+            return struct.unpack("<2I", s.uc.mem_read(entry, 8))
+
+        s.uc.mem_write(F["F_LSEEK"], arm.assemble("mov r0, r2\nbx lr", origin=F["F_LSEEK"]).bytes)
+        s.uc.hook_add(unicorn.UC_HOOK_CODE, seek, begin=F["F_LSEEK"], end=F["F_LSEEK"])
+        s.uc.mem_write(p.HDR + 16 + 601 * 4, word(at))
+        s.uc.mem_write(p.FIL + 8, word(0x900000) + bytes(8) + word(5))
+        self.assertEqual(s.call("slot_seek", 601), 0)
+        self.assertEqual(seen[-1], (p.FIL, at, 0x900000, 5), "the first seek walks from where the file is")
+        self.assertEqual(kept(), (at, 71))
+        s.uc.mem_write(p.FIL + 8, word(0xA00000) + bytes(8) + word(9))
+        self.assertEqual(s.call("slot_seek", 601), 1)
+        self.assertEqual(seen[-1], (p.FIL, at, at, 71))
+        self.assertEqual(kept(), (at, 71), "a failed seek leaves no cluster")
+        self.assertEqual(s.call("slot_seek", 601), 0)
+        self.assertEqual(kept(), (at, 73))
+        s.uc.mem_write(p.HDR + 16 + 601 * 4, word(at + 0x4000))
+        s.uc.mem_write(p.FIL + 8, word(0xB00000) + bytes(8) + word(11))
+        self.assertEqual(s.call("slot_seek", 601), 0)
+        self.assertEqual(seen[-1], (p.FIL, at + 0x4000, 0xB00000, 11), "the kept cluster is for the place the slot had")
+        self.assertEqual(kept(), (at + 0x4000, 74))
+        self.assertEqual(bytes(s.uc.mem_read(p.ANCHOR + 602 * 8, 8)), bytes(8))
+
+    def test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out(self):
+        s = self.job()
+        s.uc.mem_write(F["F_OPEN"], arm.assemble("mov r0, #0\nbx lr", origin=F["F_OPEN"]).bytes)
+        s.uc.mem_write(F["F_CLOSE"], arm.assemble("mov r0, #0\nbx lr", origin=F["F_CLOSE"]).bytes)
+        s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: s.set_state("GOT", 0x1000), begin=F["F_READ"], end=F["F_READ"])
+        full = word(71) * 2000
+
+        def opened(first, last, mount):
+            """Opens the file over a full table; True when the table is still there."""
+            s.uc.mem_write(p.ANCHOR, full)
+            s.uc.mem_write(p.FIL + 4, struct.pack("<H", mount))
+            s.uc.mem_write(p.FIL + 0x10, word(first))
+            s.uc.mem_write(MOUNT + 0xC, word(last))
+            s.set_state("FILE", 0)
+            self.assertEqual(s.read_call("ensure_file"), 0)
+            table = bytes(s.uc.mem_read(p.ANCHOR, len(full)))
+            self.assertIn(table, (full, bytes(len(full))))
+            return table == full
+
+        self.assertFalse(opened(40, 900, 3))
+        self.assertTrue(opened(40, 900, 3), "the same file on the same mount")
+        self.assertFalse(opened(41, 900, 3), "another first cluster")
+        self.assertFalse(opened(41, 901, 3), "the mount gave out a cluster since")
+        self.assertFalse(opened(41, 901, 4), "another mount")
+        self.assertTrue(opened(41, 901, 4))
+        s.call("swap_reset")
+        self.assertEqual(s.u32(p.ANCHOR_TAG), 0xFFFFFFFF, "a library start leaves the table to no file")
 
     def test_a_failed_close_prevents_reusing_the_reader_object(self):
         s = self.job()

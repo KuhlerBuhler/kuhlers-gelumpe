@@ -39,7 +39,8 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC00369F0  the work buffer giver: drops the cache
   0xC00836F4  the UI task's frame (25 Hz): drops the cache off the main screen or under a window on it (the sampling
               mode is one), starts a fill session at PLAY, posts a step
-  0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work
+  0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work;
+              it works for 15 ms while the sequencer runs and for a frame (40 ms) while it is stopped
   0xC005F1D4  the sequence end's switch: a pattern whose samples are not ready is not switched to
   0xC0079A74  the chain's switch: the same for the chain target, with the repeat counter kept at its last round
   0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused while the swap is on or failed
@@ -91,6 +92,7 @@ NO_SAVE_CODE = 0xC0189D00
 STORE_CODE, STORE_CODE_END = 0xC019A400, 0xC019C400
 PROTECTION_CODE, PROTECTION_CODE_END = 0xC019C400, 0xC019E000
 PERSISTENCE_CODE, PERSISTENCE_CODE_END = 0xC0186800, 0xC0187800
+SEEK_CODE, SEEK_CODE_END = 0xC01F6000, 0xC01F7000  # the end of the 128 KiB kept for code (docs/patcher.md), the slot seek anchors
 STATE, STATE_END = 0xC0188800, 0xC0188A00
 FILE_OWNER, BOOT_LEASE = STATE + 0x1E4, STATE + 0x1F4
 IMPORT_LOCK = BOOT_LEASE + 4
@@ -110,8 +112,10 @@ PROTECTION = DIR + 16000        # bitmap and scan cursor after the cache's 1000 
 PROTECTION_REV = PROTECTION + sample_protection.REV
 LIST = 0xC276D000               # active DSP extents while a place is searched
 SIG = HIGH_END - 0x1000         # per slot one word: the signature of the row as the file loaded it, 0 for none
+ANCHOR = SIG - 0x2000           # per slot the offset a seek went to and the file's cluster there, 0 0 for none
+ANCHOR_TAG = ANCHOR + 8000      # the file the table is for: first cluster, the mount's last cluster given out, mount number
 PLUGIN_POOL, PLUGIN_POOL_END = 0xC276F000, 0xC278F000   # the plugin runtime's pool (script_hooks.py:POOL), not the swap's
-ARENA_U, ARENA_U_END = PLUGIN_POOL_END, SIG
+ARENA_U, ARENA_U_END = PLUGIN_POOL_END, ANCHOR
 PERSIST_CONTEXT = ARENA_U
 PERSIST_RAW = PERSIST_CONTEXT + sample_snapshot.SIZE
 # The firmware's work buffer (giver 0xC00369F0): borrowed only while the cache is valid.
@@ -123,6 +127,8 @@ CHUNK = 0x10000                 # DSP bytes per chunk, the transport's largest c
 CHUNK_PLAY = 0x4000             # DSP bytes per chunk while the sequencer plays: a unit then holds the command task ~5 ms
 CMD_QUEUE = 0xC034057C          # the command post's object; its +8 is the ring (0xC002D5D8, 0xC002D4C8)
 BUDGET = 150_000_000 // 1000 * 15  # timer 3 ticks (150 MHz) one command task step may work for: 15 ms
+BUDGET_STOPPED = 150_000_000 // 1000 * 40  # the same with the sequencer stopped: one UI frame, so the frame's next post
+                                           # is waiting when the step ends and a load's steps follow without a pause
 MSG = 0x7E                      # the step's command number; the firmware's table ends at 44
 MAIN = 1                        # the main screen
 BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
@@ -288,10 +294,10 @@ def halfword(source):
 def equs(screens):
     names = {**FIRMWARE, "SCREENS": screens, "ST": STATE, "CODE1": CODE1, "CODE2": CODE2, "CODE3": CODE3,
              "STORE_CODE": STORE_CODE, "STAGE": STAGE, "FIL": FIL, "DESC": DESC, "DESC2": DESC2,
-             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE,
+             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE, "SEEK_CODE": SEEK_CODE,
              "PROTECTION_REV": PROTECTION_REV,
-             "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
-             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
+             "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ANCHOR": ANCHOR, "ANCHOR_TAG": ANCHOR_TAG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
+             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
@@ -412,6 +418,8 @@ fo_reset:
     str r0, [r11, #REQ]
     str r0, [r11, #LASTRUN]
     str r0, [r11, #FILEGEN]
+    ldr r1, =ANCHOR_TAG
+    str r0, [r1]                ; no file starts at this cluster: the table is nobody's
     bl clear_failed
     bl cache_reset
     bl protection_init
@@ -1431,11 +1439,9 @@ st_chunk:
     cmp r0, #2
     beq st_ret
 st_budget:
-    ldr r0, [r11, #T0]
-    bl since
-    ldr r1, =BUDGET
-    cmp r0, r1
-    blo st_loop
+    bl step_spent
+    cmp r0, #0
+    beq st_loop
 st_ret:
     cmp r10, #0
     beq st_leave
@@ -1796,6 +1802,8 @@ ef_open:
     bl F_OPEN
     cmp r0, #0
     bne ef_fail
+    ldr r0, =FIL
+    bl anchor_for
     mov r0, #1
     str r0, [r11, #FILE]
     ldr r0, =FIL
@@ -1912,10 +1920,8 @@ parse:
     bl ensure_file
     cmp r0, #0
     bne pa_fail
-    ldr r1, =HDR + 16
-    ldr r1, [r1, r4, lsl #2]
-    ldr r0, =FIL
-    bl F_LSEEK
+    mov r0, r4
+    bl slot_seek
     cmp r0, #0
     bne pa_card_fail
     mov r0, #1
@@ -2890,6 +2896,97 @@ nsc_done:
 .pool
 """
 
+STEP_BUDGET = r"""
+; r0 = 1 once the running step has used its time. While the sequencer runs that is BUDGET, so one chunk goes per frame.
+; Stopped, it is a whole frame: the frame's next post is then waiting when the step ends, and the steps of a load follow
+; each other without the frame's pause.
+step_spent:
+    push {r4, lr}
+    bl TRANSPORT
+    ldr r0, [r0, #0x308]
+    ldr r4, =BUDGET
+    cmp r0, #0
+    ldreq r4, =BUDGET_STOPPED
+    ldr r0, [r11, #T0]
+    bl since
+    cmp r0, r4
+    movlo r0, #0
+    movhs r0, #1
+    pop {r4, pc}
+.pool
+"""
+
+SLOT_SEEK = r"""
+; r0 = slot: seeks the file to the slot, r0 = f_lseek's result. FatFs walks the cluster chain to get there, from the file's
+; start when the slot lies before the current place. ANCHOR keeps per slot the offset and the cluster a seek ended on (the
+; start pass over the names fills it, names_read). While the slot still lies at that offset, the seek starts at that
+; cluster: no chain walk and no FAT sector from the card.
+slot_seek:
+    push {r4-r6, lr}
+    ldr r4, =FIL
+    ldr r5, =ANCHOR
+    add r5, r5, r0, lsl #3
+    ldr r6, =HDR + 16
+    ldr r6, [r6, r0, lsl #2]
+    ldmia r5, {r2, r3}
+    cmp r2, r6
+    streq r6, [r4, #8]
+    streq r3, [r4, #0x14]
+    mov r0, r4
+    mov r1, r6
+    bl F_LSEEK
+    cmp r0, #0
+    ldreq r12, [r4, #0x14]
+    stmiaeq r5, {r6, r12}
+    pop {r4-r6, pc}
+.pool
+"""
+
+ANCHOR_FOR = r"""
+; r0 = an open file object. The table in ANCHOR holds for one file as one mount of the card sees it: the file's first
+; cluster, the last cluster the mount gave out (a new or grown file moves it) and the mount's number, kept at ANCHOR_TAG.
+; With another of the three the chain may be another one, and the table starts empty.
+anchor_for:
+    ldr r12, =ANCHOR_TAG
+    ldr r1, [r0, #0x10]
+    ldr r2, [r0]
+    ldrh r3, [r0, #4]
+    ldr r2, [r2, #0xC]
+    ldr r0, [r12]
+    cmp r0, r1
+    ldreq r0, [r12, #4]
+    cmpeq r0, r2
+    ldreq r0, [r12, #8]
+    cmpeq r0, r3
+    bxeq lr
+    stmia r12, {r1-r3}
+    b anchor_empty
+.pool
+"""
+
+ANCHOR_NOTE = r"""
+; r12 = ANCHOR_TAG: empties the table below it.
+anchor_empty:
+    mov r0, #0
+    sub r1, r12, #ANCHOR_TAG - ANCHOR
+ae_word:
+    str r0, [r1], #4
+    cmp r1, r12
+    blo ae_word
+    bx lr
+
+; r0 = a file object a seek has just put at slot r1: keeps the slot's offset and the cluster.
+anchor_note:
+    ldr r2, =HDR + 16
+    ldr r2, [r2, r1, lsl #2]
+    ldr r3, [r0, #0x14]
+    ldr r12, =ANCHOR
+    add r12, r12, r1, lsl #3
+    stmia r12, {r2, r3}
+    bx lr
+.pool
+"""
+
 SAVE_STEP = r"""
 ss_save_step:
     push {r0-r4, lr}
@@ -3265,8 +3362,9 @@ def source(screens):
     body += AUTO_SAVE
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
-    body += native_sample_persistence.source(PERSIST_RAW)
+    body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -3286,6 +3384,7 @@ AREAS = ((CODE1, CODE1_END, "CODE1_END"), (CODE2, CODE2_END, "CODE2_END"), (CODE
          (STORE_CODE, STORE_CODE_END, "STORE_CODE_END"),
          (PROTECTION_CODE, PROTECTION_CODE_END, "PROTECTION_CODE_END"),
          (PERSISTENCE_CODE, PERSISTENCE_CODE_END, "PERSISTENCE_CODE_END"),
+         (SEEK_CODE, SEEK_CODE_END, "SEEK_CODE_END"),
          (TRANSPORT, TRANSPORT_END, "TRANSPORT_END"))
 
 
@@ -3374,7 +3473,7 @@ def build_patch(vsb, build=None):
                       why='file ownership exists before the early collection loader begins recovery'))
     ram = [ramdecl.area(STATE, FILE_OWNER - STATE, "run time state of the sample swap: mode, cache generation, the running job, failed slots, the file's path", "tools/patch/sample_swap.py:STATE"),
            ramdecl.area(HIGH, PLUGIN_POOL - HIGH, "staging buffer, file object, descriptors, header, cache index and the active extents of the sample swap", "tools/patch/sample_swap.py:HIGH"),
-           ramdecl.area(ARENA_U, HIGH_END - ARENA_U, "the upper cache of the sample swap and the slot signatures", "tools/patch/sample_swap.py:ARENA_U"),
+           ramdecl.area(ARENA_U, HIGH_END - ARENA_U, "the upper cache of the sample swap, the slots' file clusters and the slot signatures", "tools/patch/sample_swap.py:ARENA_U"),
            ramdecl.area(PREVIEW, STATE_END - PREVIEW, "the word of the IMPORT SAMPLE preview: cut to 5 s, its length, place allowed", "tools/patch/sample_swap.py:PREVIEW")]
     for lo, hi, name in AREAS:
         end = max(at + len(data) for at, data in sections if lo <= at < hi)

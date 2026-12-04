@@ -111,6 +111,7 @@ names_closed:
 names_read:
     push {r4-r8, lr}
     mov r4, r0
+    bl anchor_for
     mov r5, #0
     ldr r6, [r11, #GEN]
 names_slot:
@@ -128,6 +129,9 @@ names_slot:
     bl F_LSEEK
     cmp r0, #0
     bne names_io_error
+    mov r0, r4
+    mov r1, r5
+    bl anchor_note
     mov r0, #1
     str r0, [r11, #PREP]
     mov r0, r4

@@ -28,6 +28,7 @@ import unicorn  # noqa: E402
 import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import firmware  # noqa: E402
+import sample_seek_cases  # noqa: E402
 import sample_swap as spec  # noqa: E402
 import sampleset  # noqa: E402
 from machine import DSP_DATA, Machine, load_flash, STOCK_BOOT_LIMIT_S  # noqa: E402
@@ -1391,6 +1392,50 @@ def case_header_points_at_another_slot(payload, flash):
                   dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
 
 
+def case_slot_anchor(payload, flash):
+    """A slot's first load starts at the cluster the start pass over the names kept, also in a file that lies in pieces.
+
+    The card has had its first start before: the folders that start makes take clusters, and after a cluster was given out
+    the kept ones no longer count.
+    """
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+    bank = {1: [508], 2: [501], 3: [509], 4: [502]}
+    first = Box(payload, flash, small(range(500, 510)), [500], bank=bank, cap=0x40000,
+                before_boot=lambda box: sample_seek_cases.fragment(box.m.mmc.card.medium.data, path))
+    first.run(6.0)
+    card = bytes(first.m.mmc.card.medium.data)
+
+    def same_card(box):
+        box.m.mmc.card.medium.data[:] = card
+
+    box = Box(payload, flash, small(range(500, 510)), [500], bank=bank, cap=0x40000, record_dsp=True, before_boot=same_card)
+    fat, seeks, open_seek = [0], [], []
+
+    def seek(uc, *_):
+        slot = uc.reg_read(box.m.A.UC_ARM_REG_R0)
+        open_seek[:] = [slot, box.u32(spec.ANCHOR + slot * 8) == box.u32(spec.HDR + 16 + slot * 4), fat[0]]
+
+    def parsed(*_):
+        if open_seek:
+            seeks.append(dict(slot=open_seek[0], known=open_seek[1], fat_steps=fat[0] - open_seek[2]))
+            open_seek.clear()
+
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: fat.__setitem__(0, fat[0] + 1), begin=0xC009C5E4, end=0xC009C5E4)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, seek, begin=box.sym["slot_seek"], end=box.sym["slot_seek"])
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, parsed, begin=spec.FIRMWARE["PARSER"], end=spec.FIRMWARE["PARSER"])
+    box.m.uc.ctl_flush_tb()
+    rows = []
+    for n, (slot,) in bank.items():
+        before = len(seeks)
+        box.choose(n)
+        loaded = box.until(lambda: box.resident(slot), 10.0)
+        rows.append(dict(slot=slot, loaded=loaded, pcm_equal=loaded and box.dsp_bytes(*box.extent(slot)) == wav_pcm(slot, FRAMES),
+                         seeks=seeks[before:]))
+    ok = (all(row["loaded"] and row["pcm_equal"] and row["seeks"] for row in rows)
+          and all(s["known"] and s["fat_steps"] == 0 for row in rows for s in row["seeks"]) and not box.m.asserts)
+    return [entry("a_slot_is_reached_without_walking_the_cluster_chain", ok, rows)]
+
+
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1402,7 +1447,7 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
           case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
-          case_switch_beats_loading)
+          case_switch_beats_loading, case_slot_anchor)
 
 
 def group_entries(payload, flash, i):
