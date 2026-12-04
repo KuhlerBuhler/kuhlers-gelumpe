@@ -148,7 +148,7 @@ Formeln in der Karte. Die Tabelle zeigt die wichtigsten, alle stehen in der Date
 | Name | Was | Grundlage |
 |---|---|---|
 | `cutoffHz` | `654 Hz * 2 ** ((byte - 64) / 12.09)`, ein Halbton je Schritt | gemessen |
-| `oscPitchCents` | Tabelle -63 bis +63, drei lineare Zonen, ±2 Oktaven | gemessen |
+| `oscPitchCents` | Korgs Tabelle -63 bis +63 in 1/256 Halbton, neun Abschnitte, ±2 Oktaven | gemessen, Firmware-Tabelle `0xC00E8F9A` |
 | `envTime` | Attack und Decay teilen eine Kurve, 30 ms bis 5,3 s | gemessen |
 | `resonanceDb` | 0 bis +24 dB, bei 127 Selbstoszillation | gemessen |
 | `modSpeed` | Stufen zu je 8 Byte: 12 gemessene Notenwerte von 1/2 bis 1/64, darunter nicht aufgelöst | gemessen |
