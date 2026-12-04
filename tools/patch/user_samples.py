@@ -174,6 +174,7 @@ REC_POS, REC_END_AT, REC_MARK = 20, 24, 16
 REC_END = PCM_END - 0x80        # a take stops here: its zeros and the next sample's 32-byte start still fit the window
 TAKE_SLOT = 0xFFFF              # U_SLOT of a take that is not in the sample file yet
 RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
+RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, [User] number (0: none)
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
 
 
@@ -225,9 +226,10 @@ load:
     str r0, [r11, #{S_REJECTED}]
     mov r0, #{OSC_LAST:#x}
     str r0, [r11, #{S_LAST}]
-    ldr r1, =RT                 ; no take runs (the image holds 0xFF there)
+    ldr r1, =RT                 ; no take runs or is kept (the image holds 0xFF there)
     mov r0, #0
     str r0, [r1, #{RT_REC}]
+    str r0, [r1, #{RT_TAKEK}]
     mov r0, #{ST_NOBANK}
     str r0, [r11, #{S_STATUS}]
     cmp r6, #0
@@ -1030,6 +1032,7 @@ us_api:
     b us_rec_start
     b us_rec_stop
     b us_rec_pos
+    b us_rec_write
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -1621,9 +1624,9 @@ un_copy:
     bne un_copy
     bx lr
 
-; the entry at RT_ENTRY: RIFF head, the values as 16-bit mono, the korg chunk -> r0 = 0, E_CARD or E_SRC
-ui_write:
-    push {{r4, r5, r8, r9, lr}}
+; the RIFF head of a mono sample of RT_M bytes at RT_RATE, written at RT_ENTRY -> r0 = 0 when written; r4 = RT_WAV, r5 = RT_M
+uw_head:
+    push {{lr}}
     add r4, r10, #{RT_WAV}
     ldr r5, [r10, #{RT_M}]
     ldr r0, =0x46464952         ; "RIFF"
@@ -1652,6 +1655,12 @@ ui_write:
     mov r1, r4
     mov r2, #44
     bl write_at
+    pop {{pc}}
+
+; the entry at RT_ENTRY: RIFF head, the values as 16-bit mono, the korg chunk -> r0 = 0, E_CARD or E_SRC
+ui_write:
+    push {{r4, r5, r8, r9, lr}}
+    bl uw_head
     cmp r0, #0
     bne uw_card
     ldr r0, [r10, #{RT_DATA}]   ; the source at its values (a read of 0 bytes)
@@ -2398,6 +2407,8 @@ rp_zero:
     cmp r0, #0
     bne rp_out
 rp_head:
+    str r4, [r10, #{RT_TAKE}]
+    str r6, [r10, #{RT_TAKEB}]
     str r6, [r11, #{S_BYTES}]
     mov r0, #0
     str r0, [r11, #{S_START}]
@@ -2450,6 +2461,8 @@ rp_head:
     str r1, [r11, #{S_LOADED}]
     add r1, r1, #{OSC_LAST:#x}
     str r1, [r11, #{S_LAST}]
+    ldr r1, [r10, #{RT_K}]
+    str r1, [r10, #{RT_TAKEK}]
     mov r0, #{E_OK}
     b rp_out
 rp_bad_k:
@@ -2501,6 +2514,160 @@ rs_write:
     mov r2, #16
     bl {HW_DSP_WRITE:#x}
     pop {{pc}}
+
+.pool
+
+; r0 = where the kept take goes: a [User] number from 1 to the take's own (us_rec_stop's k), or 0 to throw it away. WRITE puts
+; it into the sample file as RESnnnn (nnnn its slot) and its records into the number: the take's own keeps them, an older
+; number gets them written over and the take's own number goes again (its table records stay unused until the next start).
+; Throwing away frees the take's room and its number. Both need the take to be the newest [User] number.
+; -> r0 = E_OK, E_SRC (no take kept), E_K, E_OFF, E_FILE, E_CARD or E_FULL
+us_rec_write:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    mov r1, #1
+    str r1, [r10, #{RT_RUN}]
+    str r0, [r10, #{RT_K}]
+    ldr r4, [r10, #{RT_TAKEK}]
+    cmp r4, #0
+    moveq r0, #{E_SRC}
+    beq rw_out
+    ldr r1, [r11, #{S_LOADED}]
+    cmp r1, r4
+    movne r0, #{E_K}
+    bne rw_out
+    cmp r0, #0
+    beq rw_drop
+    cmp r0, r4
+    movhi r0, #{E_K}
+    bhi rw_out
+    ldr r0, =FIL
+    bl fil_clear
+    bl ui_ready
+    cmp r0, #0
+    bne rw_close
+    ldr r0, [r10, #{RT_TAKEB}]
+    str r0, [r10, #{RT_M}]
+    ldr r0, =48000
+    str r0, [r10, #{RT_RATE}]
+    bl ui_open_all
+    cmp r0, #0
+    bne rw_close
+    bl ui_slot
+    cmp r0, #0
+    bne rw_close
+    bl rw_name
+    bl rw_body
+    cmp r0, #0
+    bne rw_close
+    ldr r0, [r10, #{RT_TAKE}]   ; the load writes the same values in the same place and the number's records
+    str r0, [r11, #{S_NEXT}]
+    bl ui_live
+    cmp r0, #0
+    bne rw_close
+    ldr r0, [r10, #{RT_K}]
+    ldr r1, [r10, #{RT_TAKEK}]
+    cmp r0, r1
+    sublo r1, r1, #1
+    strlo r1, [r11, #{S_LOADED}]
+    addlo r1, r1, #{OSC_LAST:#x}
+    strlo r1, [r11, #{S_LAST}]
+    mov r0, #0
+    str r0, [r10, #{RT_TAKEK}]
+    ldr r0, [r10, #{RT_SLOT}]   ; the head last: the slot's offset
+    mov r0, r0, lsl #2
+    add r0, r0, #16
+    ldr r1, =HDR
+    add r1, r1, r0
+    ldr r2, [r10, #{RT_ENTRY}]
+    str r2, [r1]
+    mov r2, #4
+    bl write_at
+    cmp r0, #0
+    movne r0, #{E_CARD}
+rw_close:
+    mov r4, r0
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    mov r0, r4
+rw_out:
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+rw_drop:
+    ldr r0, [r10, #{RT_TAKE}]
+    str r0, [r11, #{S_NEXT}]
+    sub r4, r4, #1
+    str r4, [r11, #{S_LOADED}]
+    add r4, r4, #{OSC_LAST:#x}
+    str r4, [r11, #{S_LAST}]
+    mov r0, #0
+    str r0, [r10, #{RT_TAKEK}]
+    b rw_out
+
+; S_NAME: "RES" and the sample number of RT_SLOT (slot + 1) in four digits
+rw_name:
+    push {{r4, r5, lr}}
+    add r4, r11, #{S_NAME}
+    mov r0, #0
+    str r0, [r4, #8]
+    str r0, [r4, #12]
+    ldr r0, =0x00534552         ; "RES"
+    str r0, [r4]
+    str r0, [r4, #4]            ; the digits go over the zeros
+    ldr r0, [r10, #{RT_SLOT}]
+    add r0, r0, #1
+    mov r5, #6
+rn_digit:
+    mov r1, #10
+    bl udiv
+    add r1, r1, #0x30
+    strb r1, [r4, r5]
+    sub r5, r5, #1
+    cmp r5, #3
+    bhs rn_digit
+    pop {{r4, r5, pc}}
+
+; the entry at RT_ENTRY from the take in the DSP: RIFF head, the values read back in blocks, the korg chunk -> r0 = 0 or E_CARD
+rw_body:
+    push {{r4, r5, r8, r9, lr}}
+    bl uw_head
+    cmp r0, #0
+    bne rb_card
+    ldr r9, [r10, #{RT_M}]
+    ldr r4, [r10, #{RT_TAKE}]
+rb_block:
+    cmp r9, #0
+    beq rb_esli
+    mov r8, #{BLOCK:#x}
+    cmp r9, r8
+    movlo r8, r9
+    mov r0, r4                  ; whole 32-byte lines: the take starts on one, BUF has room behind the block
+    ldr r1, =BUF
+    add r2, r8, #0x1F
+    bic r2, r2, #0x1F
+    mov r2, r2, lsr #1
+    mov r3, #2
+    bl {HW_DSP_READ:#x}
+    mvn r0, #0
+    ldr r1, =BUF
+    mov r2, r8
+    bl write_at
+    cmp r0, #0
+    bne rb_card
+    add r4, r4, r8
+    sub r9, r9, r8
+    b rb_block
+rb_esli:
+    bl ui_esli
+    mvn r0, #0
+    ldr r1, =ESLI_BUF
+    ldr r2, ={KORG_LEN} + 8
+    bl write_at
+    cmp r0, #0
+    popeq {{r4, r5, r8, r9, pc}}
+rb_card:
+    mov r0, #{E_CARD}
+    pop {{r4, r5, r8, r9, pc}}
 
 .pool
 .align 2

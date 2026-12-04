@@ -113,6 +113,7 @@ export const TABLE = [
   [/^tools\/patch\/script_(menu|du_groups)\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases"]],
   [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases", "swap_cases"]],
   [/^tools\/patch\/script_preview(_none)?\.s$/, ["import_preview_cases"]],
+  [/^tools\/patch\/script_resample(_none)?\.s$/, ["blue_resampling_cases"]],
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],

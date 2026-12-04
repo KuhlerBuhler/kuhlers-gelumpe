@@ -3,12 +3,14 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import unittest
 from unittest.mock import patch
 
 from tools.dsp import dsp_extract
 from tools.patch import blue_resampling_dsp as rec
+from tools.patch import script_hooks
 from tools.patch import user_samples as us
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -88,6 +90,15 @@ class BlueResamplingDspTests(unittest.TestCase):
                          (rec.POS, rec.END, rec.MAGIC_ADDRESS))
         self.assertLess(us.REC_END + 0x80, us.PCM_END + 1)     # the zeros behind a take stay in the window
         self.assertLess(us.REC_END, 0x01E00000)                 # takes go where the DSP does not cache data
+
+    def test_the_view_uses_the_same_places(self):
+        text = (ROOT / 'tools/patch/script_resample.s').read_text()
+        equ = {m.group(1): int(m.group(2), 0) for m in re.finditer(r'^\.equ (RS_\w+), (0x[0-9A-Fa-f]+|\d+)', text, re.M)}
+        self.assertEqual((equ['RS_DSP_LINE'], equ['RS_MAGIC'], equ['RS_REC_END'], equ['RS_DSP_BASE']),
+                         (us.REC_LINE, us.REC_MAGIC, us.REC_END, us.DSP_BASE))
+        self.assertEqual((equ['RS_US_NEXT'], equ['RS_HW_DSP_READ']), (us.STATE + us.S_NEXT, us.HW_DSP_READ))
+        self.assertEqual(sorted(script_hooks.RESAMPLE_SYNTH), sorted([us.HW_DSP_READ, us.STATE + us.S_NEXT]))
+        self.assertLessEqual(equ['RS_LINE'] + 32, script_hooks.PREVIEW_END - script_hooks.PREVIEW)
 
 
 if __name__ == '__main__':

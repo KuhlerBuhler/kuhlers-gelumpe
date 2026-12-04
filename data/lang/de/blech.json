@@ -659,6 +659,21 @@
   "str_rejected": {
    "text": "abgelehnt"
   },
+  "str_rs_free": {
+   "text": " frei"
+  },
+  "str_rs_now": {
+   "text": "Aufnahme läuft"
+  },
+  "str_rs_play": {
+   "text": "PLAY drücken"
+  },
+  "str_rs_short": {
+   "text": "zu kurz"
+  },
+  "str_rs_title": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_runtime": {
    "text": "PLUGIN-LAUFZEIT"
   },
