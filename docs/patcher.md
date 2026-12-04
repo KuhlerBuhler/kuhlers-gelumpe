@@ -282,7 +282,7 @@ Der Patcher prüft Änderungen an der Datei: zwei Patches, die dieselben Bytes s
 
 RAM über dem Abbild nutzen zwei Patches, beide in `0xC274F000` bis `0xC4000000` (`HIGH_RUNS` in `data/patch-ram.mjs`): der Sample-Swap (Puffer bis `0xC276F000`, oberer Cache ab `0xC278F000`) und dazwischen der Plugin-Pool der `script-runtime`, `0xC276F000` bis `0xC278F000` (128 KiB). Auf der blauen ist derselbe Bereich frei: die Firmware legt ihre Stacks tiefer (SP `0xC177FDFC`), und im Emulator liest und schreibt die blaue 2.02 über Start, PLAY und STOP kein einziges Byte über `0xC274F000` (Quelle: Messung im Emulator, am blauen Gerät nicht geprüft). Der Pool braucht keinen Startwert: die Laufzeit füllt beim Laden jeden Eintrag und alle Variablen mit Null.
 
-`0xC01D7000` bis `0xC01F7000` (128 KiB im FF-Block des Abbilds) ist frei und für Code gedacht; kein Patch nennt ihn in `ram`.
+`0xC01D7000` bis `0xC01F7000` (128 KiB im FF-Block des Abbilds) ist für Code gedacht. Der Sample-Swap belegt davon das Ende, `0xC01F6000` bis `0xC01F7000` (`SEEK_CODE`), und nennt den ungenutzten Rest dieses Stücks in `ram`.
 
 Der Block von Blechy bei `0xC0184000` steht nicht in `ram`: er gehört zu den geschriebenen Bytes der Datei (`changes`), die Laufzeit liest ihn nur. Nicht angegeben wird, was ein Patch in Objekten der Firmware beschreibt, die ihm nicht gehören (Display-Puffer, Ring zum Bedienfeld, Merkwörter der Firmware): das ist Sache von [Speicherbereiche](speicherbereiche.md). Flash-Orte sind kein RAM.
 
