@@ -46,6 +46,7 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 |---|---|
 | [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) | Firmware-Tasks, Haken und Speicher als Grundlage der Plugin-Laufzeit |
 | [hintergrund/virtuelle-sd.md](hintergrund/virtuelle-sd.md) | Dateifunktionen der Firmware, FatFs, der Sample-Lader, die virtuelle Karte |
+| [hintergrund/huellkurve.md](hintergrund/huellkurve.md) | ATTACK, DECAY/RELEASE und AMP EG: Aufbau, Zeiten, Release trennen |
 | [hintergrund/sample-datei.md](hintergrund/sample-datei.md) | Das Format `e2sSample.all` und die Übertragung über USB mit einer Swap-Datei |
 | [hintergrund/startbild-editor.md](hintergrund/startbild-editor.md) | Das Startbild im Flash und sein Editor |
 | [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md) | Das Dateiformat der Ladeanimation und der GIF-Import |
