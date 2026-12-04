@@ -1591,6 +1591,7 @@ export default {
   "patcher.patch.ifxIdle": "Effet d'insert au repos",
   "patcher.patch.valuePopup": "Les touches ferment la fenêtre de valeur",
   "patcher.patch.stage2Memory": "Mémoire propre pour l'étage 2 des effets d'insert",
+  "patcher.patch.voiceRefresh": "Moins de charge processeur quand beaucoup de parties sonnent",
   "patcher.patch.eggSample": "Sample 500 de l'œuf de Pâques",
   "patcher.patch.tubeCurve": "Courbe à lampe en sortie",
   "patcher.patch.version": "Version de BLECHTRIBE dans le menu (BLECH > VERSION)",
