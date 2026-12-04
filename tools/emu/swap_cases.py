@@ -413,6 +413,48 @@ def case_chain(payload, flash):
                   f"Kette nach 3: Versuche {seen[:6]}, gewechselt {switched}")]
 
 
+def case_switch_beats_loading(payload, flash):
+    """Playback first: patterns 0 and 1 chain into each other with their samples in the DSP while the swap reads the
+    neighbours' large samples ahead. A pattern switch posts its load to the command task, which also runs the swap's step;
+    the load must not wait behind the read-ahead (before the fix: 117 and 178 ms, the switch hung)."""
+    big = 500_000                                  # 1 MB each: the read-ahead of the neighbours lasts the whole window
+    bank = {0: [500, 501], 1: [502, 503], 2: list(range(510, 516)), 249: list(range(516, 522))}
+    samples = {**small(range(500, 504)), **{s: (f"n{s}", big) for s in range(510, 522)}}
+    box = Box(payload, flash, samples, [500, 501], bank=bank)
+    box.m.mmc_irq_ns = 10000                       # card near the device's rate, as in docs/messungen sample swap
+    live = box.u32(PATPTR) + 4
+    for block, target in ((live, 1), (BANK, 1), (BANK + 0x4000, 0)):
+        box.m.uc.mem_write(block + 37, bytes([0]))  # one bar
+        box.m.uc.mem_write(block + CHAIN_TO, struct.pack("<HB", target + 1, 1))
+    for glob in (0xC06A2A94, 0xC08A2940):
+        if bytes(box.m.uc.mem_read(glob, 4)) == b"GLST":
+            box.m.uc.mem_write(glob + 31, bytes([1]))
+    posts, loads, chunks = [], [], []
+    on = []
+
+    def post(uc, *_):
+        if on and uc.reg_read(box.m.A.UC_ARM_REG_R0) == 0:
+            posts.append(box.m.time_ns)
+
+    def dispatch(uc, *_):
+        if on and bytes(uc.mem_read(uc.reg_read(box.m.A.UC_ARM_REG_R1) + 4, 1))[0] == 0:
+            loads.append(box.m.time_ns)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, post, begin=0xC002D5D8, end=0xC002D5D8)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, dispatch, begin=0xC002D684, end=0xC002D684)
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: on and chunks.append(1), begin=box.sym["chunk"], end=box.sym["chunk"])
+    box.m.uc.ctl_flush_tb()
+    seen = box.watch_switches({0: (500, 501), 1: (502, 503)})
+    on.append(True)
+    box.key("play", 0.2)
+    warm = box.until(lambda: len(seen) >= 4 and all(box.resident(s) for s in range(500, 504)), 15.0)
+    on.clear()
+    waits = [round((next(x for x in loads if x >= t) - t) / 1e6, 2) for t in posts if any(x >= t for x in loads)]
+    return [entry("a_switch_load_does_not_wait_behind_the_read_ahead",
+                  warm and len(waits) >= 3 and len(waits) == len(posts) and max(waits) < 25 and chunks
+                  and not box.m.asserts,
+                  dict(switched=warm, switches=seen[-6:], load_wait_ms=waits, read_ahead_chunks=len(chunks)))]
+
+
 def case_eviction(payload, flash):
     cap = 0x80000
     bank = {0: [500, 501], 1: [502, 503], 2: [504, 505], 3: [506, 507]}
@@ -1359,7 +1401,8 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_native_persist_edits, case_native_persist_delete, case_native_persist_captures,
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
-          case_osc_skips_failed, case_header_points_at_another_slot, case_live_use)
+          case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
+          case_switch_beats_loading)
 
 
 def group_entries(payload, flash, i):
