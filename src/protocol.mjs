@@ -54,6 +54,15 @@ export const BLECH = {
   INFO: 0x60, READ: 0x61, BEGIN: 0x62, DATA: 0x63, FLASH: 0x64, FILE_READ: 0x65, FILE_BEGIN: 0x66, PLUGIN_BEGIN: 0x67, EXEC: 0x6f,
   R_INFO: 0x68, R_READ: 0x69, R_BEGIN: 0x6a, R_DATA: 0x6b, R_FLASH: 0x6c, R_FILE_READ: 0x6d, R_FILE_BEGIN: 0x6e, R_EXEC: 0x70,
   FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, FILE_READ_STREAM: 0x74, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
+  FOLDER_LIST: 0x75, R_FOLDER_LIST: 0x7d,
+  /**
+   * INFO flag: the firmware files of the boot menu. PLUGIN BEGIN with FILE_OTHER in its offset writes KORG/blechtribe/System/<name>.VSB (never
+   * SYSTEM: the device refuses that name in any case, and up to FILE_LIMIT), with length 0 it deletes the file; FOLDER LIST answers that folder's
+   * entries one by one. Not on the blue Electribe 2, whose boot menu takes no file.
+   */
+  FLAG_BOOT_FILES: 0x2000,
+  /** bytes of the name in a FOLDER LIST answer, behind its four words */
+  LIST_NAME: 64,
   /** INFO flag: FILE READ STREAM answers up to STREAM_MAX blocks to one request, and a request sent right behind the one being answered is queued (before this flag it was not safe) */
   FLAG_PIPELINE: 0x1000,
   STREAM_MAX: 8,
@@ -161,11 +170,12 @@ export function classify(msg, channel) {
   // the Sampler's model byte, or the blue Electribe 2's for BLECH's own replies (its update file goes the same way)
   const ours = channel != null && [DEVICE_ID, 0x23].some(model => head(channel, model).every((b, i) => d[1 + i] === b));
   if (!ours) return "other";
-  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC].includes(d[6])) return "other";
+  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST].includes(d[6])) return "other";
   return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
     [BLECH.R_INFO]: "blech-info", [BLECH.R_READ]: "blech-read", [BLECH.R_BEGIN]: "blech-begin", [BLECH.R_DATA]: "blech-data",
     [BLECH.R_FILE_READ]: "blech-file-read", [BLECH.R_FILE_BEGIN]: "blech-file-begin", [BLECH.R_FLASH]: "blech-flash", [BLECH.R_EXEC]: "blech-exec",
-    [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc" }[d[6]] ?? "other";
+    [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc",
+    [BLECH.R_FOLDER_LIST]: "blech-folder-list" }[d[6]] ?? "other";
 }
 
 function checkHead(d, channel, func, model = DEVICE_ID) {
@@ -277,6 +287,9 @@ export function blechPluginBegin(channel, offset, length, crc, name, model = DEV
   return blechFrame(channel, BLECH.PLUGIN_BEGIN, [...words(offset, length, crc), ...raw, ...new Array(BLECH.NAME_MAX - raw.length).fill(0)], model);
 }
 
+/** A request for entry `index` of KORG/blechtribe/System (FLAG_BOOT_FILES). */
+export const blechFolderList = (channel, index, model = DEVICE_ID) => blechFrame(channel, BLECH.FOLDER_LIST, words(index, 0), model);
+
 /** The names of BLECH's commands in its reply errors. */
 const READ = text("sysex.op.blechRead");
 const FLASH_READ = text("sysex.op.blechFlashRead");
@@ -286,6 +299,7 @@ const FILE_WRITE = text("sysex.op.fileWrite");
 const FILE_COPY = text("sysex.op.fileCopy");
 const FILE_DELETE = text("sysex.op.fileDelete");
 const FILE_CHECK = text("sysex.op.fileCheck");
+const FOLDER_LIST = text("sysex.op.folderList");
 const WRITE_ADDRESS = text("sysex.op.blechWriteAddress");
 const WRITE_DATA = text("sysex.op.blechWriteData");
 
@@ -352,6 +366,19 @@ export function parseBlechFileBegin(msg, channel, model = DEVICE_ID) {
   const { word } = blechWords(msg, channel, BLECH.R_FILE_BEGIN, 3, FILE_WRITE, model);
   if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FILE_WRITE);
   return { offset: word(1), length: word(2) };
+}
+
+/**
+ * The answer to FOLDER LIST: one entry of the folder, `{ name, size, folder }`, or null when the folder has no entry at that index. A card
+ * error (no folder: FatFs FR_NO_PATH) is thrown with its FatFs result as `code`.
+ */
+export function parseBlechFolderList(msg, channel, model = DEVICE_ID) {
+  const { payload, word } = blechWords(msg, channel, BLECH.R_FOLDER_LIST, 4, FOLDER_LIST, model);
+  if (word(0) === BLECH.STATUS.RANGE) return null;
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FOLDER_LIST, word(0) === BLECH.STATUS.FILE ? word(3) : 0);
+  const raw = payload.slice(16, 16 + BLECH.LIST_NAME);
+  const end = raw.indexOf(0);
+  return { name: String.fromCharCode(...(end < 0 ? raw : raw.slice(0, end))), size: word(2), folder: !!(word(3) & 0x10) };
 }
 
 /** The answer to FILE COPY: the bytes copied and the CRC-32 of them. */

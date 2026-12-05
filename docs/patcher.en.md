@@ -272,7 +272,7 @@ firmware keeps its stacks lower (SP `0xC177FDFC`), and in the emulator the blue 
 `0xC274F000` over start, PLAY and STOP (source: measured in the emulator, not checked on a blue device). The pool needs
 no start value: the runtime fills every entry and all variables with zero when it loads a plugin.
 
-`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. The space between is free.
+`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and FOLDER LIST (`tools/patch/blech_sysex.py`). The space between is free.
 
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not
@@ -328,6 +328,8 @@ After the download the page shows a guide with the card folder of your running s
 
 Then update through DATA UTILITY > SYSTEM > SOFTWARE UPDATE (3/3). With Korg’s original, older BLECHTRIBE or EXIT held at power-on, use SOFTWARE UPDATE directly in the flat DATA UTILITY list. If something goes wrong, the emergency switch (EXIT at
 power-on) is your first resort.
+
+**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device.
 
 **Trying it first in the emulator.** The button "Ich hab angst dass mein Gerät kaputt geht" ("I am afraid my device will break") puts your copy on the
 virtual card as the update file and inserts the card; your own file (Hacktribe) runs in the emulator. In

@@ -10,7 +10,7 @@ import { saveAs, saveWay, findCards, saveToCard, sameCards } from "./save-target
 import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
-import { fetchUpdateFile, storeUpdateFile } from "../../src/usb-update.mjs";
+import { fetchUpdateFile, storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
@@ -84,6 +84,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let input = null;             // the bytes the patches go on: the dropped file, or Korg's original turned into Hacktribe's
   let stockFile = null;         // Korg's original as dropped, and what classify made of it, to go back to on the other route
   let passed = null;            // the patched copy that passed the check
+  let bootBusy = false;         // a write, delete or list of the boot menu's firmware files is under way
   let failure = null;           // what the last run that did not pass is about (testFailure), for Blechy
   // An error of the patcher leads to the Rettung page by name, at the node of what failed (FLOW in data/rescue.mjs).
   const testHelp = () => (failure ? (failure.group ? `test:${failure.group}` : "test") : null);
@@ -345,6 +346,23 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
   const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, afraid]);
   const done = el("section", { className: "cee-patch-done", id: "cee-patch-done", hidden: true });
+  // A second firmware for the boot menu (MENU held at power-on): the checked copy goes beside SYSTEM.VSB under a name of its own, nothing
+  // is flashed; the list shows what the card holds there and deletes what is not SYSTEM.VSB.
+  const bootName = el("input", { className: "input", id: "cee-patch-boot-name", type: "text", maxLength: 16, spellcheck: false, autocomplete: "off", placeholder: t("patcher.boot.placeholder") });
+  bootName.setAttribute("aria-describedby", "cee-patch-boot-rule");
+  const bootPut = el("button", { type: "button", className: "btn", id: "cee-patch-boot-put", textContent: t("patcher.boot.put") });
+  const bootLoad = el("button", { type: "button", className: "btn", id: "cee-patch-boot-load", textContent: t("patcher.boot.load") });
+  const bootNote = el("p", { className: "muted", id: "cee-patch-boot-note", role: "status", hidden: true });
+  const bootList = el("ul", { className: "cee-patch-boot-list", id: "cee-patch-boot-list", hidden: true });
+  const bootBox = el("section", { className: "cee-patch-usb cee-patch-boot", id: "cee-patch-boot", hidden: true }, [
+    el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.boot.title") }),
+    el("p", { className: "cee-patch-lead", textContent: t("patcher.boot.lead") }),
+    el("label", { className: "cee-patch-boot-field", htmlFor: "cee-patch-boot-name" }, [el("span", { textContent: t("patcher.boot.name") }), bootName]),
+    el("p", { className: "muted", id: "cee-patch-boot-rule", textContent: t("patcher.boot.rule") }),
+    el("div", { className: "actions" }, [bootPut, bootLoad]),
+    bootNote,
+    bootList,
+  ]);
 
   // The wizard in front of the way: which Electribe, which firmware runs on it, then what to do. A card only chooses,
   // Weiter goes on. The answers pick what step 1 shows, set the route and the device the flow needs, and take out of
@@ -467,7 +485,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     [usbBox, orLine, updateLead, sourceBox, korg, fetchHtBox, drop, ownHint, goalHint, verdictBox],
     [htWarn, blechBox, routeBox, deviceBox, plan, synthSet, blueHacktribe],
     [testBox, bar, note, groupList, failHelp, checksBox],
-    [target, cardBox, result, saveNote, done],
+    [target, cardBox, result, saveNote, bootBox, done],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-step-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   const back = el("button", { type: "button", className: "btn", id: "cee-patch-back", textContent: t("patcher.back"), hidden: true });
   const next = el("button", { type: "button", className: "btn cee-primary", id: "cee-patch-next", textContent: t("patcher.next"), disabled: true });
@@ -851,6 +869,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     // the way to the device is the goal's: over USB the app writes it, otherwise it is downloaded for the card
     usbPut.hidden = goal ? !usbWay : !session();
     usbPut.disabled = !can.download || !htReady();
+    // the boot menu is the red's (and Hacktribe's): the blue one starts no file from the card
+    bootBox.hidden = !can.download || !session() || hwOf() === "blue";
+    bootPut.disabled = !can.download || !htReady() || bootBusy;
     usbGet.disabled = can.busy;
     download.hidden = usbWay;
     download.disabled = !can.download || !htReady() || saving;
@@ -1313,6 +1334,66 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     } finally {
       usbGet.disabled = allowed(flow).busy;
     }
+  });
+
+  const megabytes = bytes => number(bytes / 0x100000, { maximumFractionDigits: 1 });
+
+  /** The firmware files of the card in the list, each but SYSTEM.VSB with a button that deletes it. */
+  function drawBootFiles(files) {
+    bootList.hidden = false;
+    if (!files.length) { bootList.replaceChildren(el("li", { className: "muted", textContent: t("patcher.boot.none") })); return; }
+    bootList.replaceChildren(...files.map(f => {
+      const remove = el("button", { type: "button", className: "btn sm", textContent: t("patcher.boot.delete"), disabled: !f.name });
+      if (!f.name) remove.title = t(f.system ? "patcher.boot.system" : "patcher.boot.foreign");
+      remove.hidden = f.system;
+      remove.addEventListener("click", async () => {
+        const yes = window.ui?.confirm ? await window.ui.confirm({ title: t("patcher.boot.delete.title", { file: f.file }), text: t("patcher.boot.delete.text"), confirmLabel: t("patcher.boot.delete"), danger: true }) : true;
+        if (!yes) return;
+        await bootRun(async s => { await deleteBootFile(s, f.name); toast(t("patcher.boot.deleted", { file: f.file }), "ok"); });
+      });
+      return el("li", { className: "ui-row cee-patch-boot-row" }, [
+        el("strong", { textContent: f.file }),
+        el("span", { className: "muted", textContent: f.system ? t("patcher.boot.system") : t("patcher.boot.size", { mb: megabytes(f.size) }) }),
+        remove,
+      ]);
+    }));
+  }
+
+  /** One USB job of the boot box, then the list again; errors as a toast. */
+  async function bootRun(job) {
+    const s = session();
+    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
+    bootBusy = true;
+    bootPut.disabled = bootLoad.disabled = true;
+    try {
+      await job(s);
+      bootNote.textContent = t("patcher.boot.reading");
+      bootNote.hidden = false;
+      drawBootFiles(await listBootFiles(s));
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      bootNote.hidden = true;
+      bootBusy = false;
+      bootLoad.disabled = false;
+      bootPut.disabled = !passed || !allowed(flow).download || !htReady();
+    }
+  }
+
+  bootLoad.addEventListener("click", () => bootRun(async () => {}));
+
+  bootPut.addEventListener("click", async () => {
+    if (!passed || !allowed(flow).download || !htReady()) return;
+    const name = bootFileName(bootName.value);
+    if (!name) { toast(t("usbboot.badName"), "error"); bootName.focus(); return; }
+    bootName.value = name;
+    await bootRun(async s => {
+      const there = (await listBootFiles(s)).some(f => f.file.toUpperCase() === `${name}.VSB`.toUpperCase());
+      if (there && window.ui?.confirm && !await window.ui.confirm({ title: t("patcher.boot.replace.title", { file: `${name}.VSB` }), text: t("patcher.boot.replace.text"), confirmLabel: t("patcher.boot.replace") })) return;
+      bootNote.hidden = false;
+      const file = await storeBootFile(s, name, passed, (done, total) => { bootNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
+      toast(t("patcher.boot.done", { file }), "ok", { stay: true });
+    });
   });
 
   usbPut.addEventListener("click", async () => {
