@@ -1589,6 +1589,7 @@ export default {
   "patcher.patch.sysex": "BLECHTRIBE SysEx: odczyt i zapis RAM",
   "patcher.patch.sysexSynth": "BLECHTRIBE SysEx: odczyt RAM i flash",
   "patcher.patch.ifxIdle": "Spoczynkowy efekt insert",
+  "patcher.patch.blueResampling": "Resampling na niebieskiej Electribe",
   "patcher.patch.valuePopup": "Przyciski zamykają okno wartości",
   "patcher.patch.stage2Memory": "Własna pamięć dla stopnia 2 efektów insert",
   "patcher.patch.voiceRefresh": "Mniejsze obciążenie procesora, gdy gra wiele partów",
