@@ -39,3 +39,20 @@ Der Platz für eigene Samples auf der blauen liegt zwischen dem Ende der Werkswe
 nachgebauten Werksbank enden die Werkswellen bei `0xE03E60`, frei sind 5 643 392 Byte, Quelle: Messung (Emulator). Das sind
 58,8 s mono mit 48 kHz und 16 Bit. Die echte Werksbank ist etwa 100 KB größer (geschätzt), also rund 57,7 s. Jedes
 importierte eigene Sample verkürzt das.
+
+## Vorhören mit den Pads
+
+Nach STOP wartet die Aufnahme auf WRITE oder EXIT. Solange der Sequencer steht, spielen in dieser Zeit alle 16 Parts die
+Aufnahme: jedes Pad klingt mit ihr, durch die übrigen Einstellungen seines Parts. Vorher spielten die Pads in der Ansicht
+den Oszillator ihres Parts, Quelle: Messung (Emulator).
+
+So geht es (gelesen in Korgs Synth 2.02): Eine Note nimmt den Oszillator aus dem Part-Objekt der Klangerzeugung (`+0x34`,
+Notenstart `0xC00858D4`), nicht aus dem Pattern. BLECH setzt dort die Nummer der Aufnahme so, wie Korgs Setter `0xC0086EF8`
+den Oszillator des Patterns setzt (dazu der Oszillator-Block an den DSP über `0xC00828C4` und die One-Shot-Marke über
+`0xC0086F20`). Das Pattern bleibt unverändert. WRITE, EXIT, das Verlassen der Ansicht und PLAY geben jedem Part seinen
+Oszillator über `0xC0086EF8` zurück, der ihn aus dem Pattern liest; PLAY geht erst danach an die Firmware.
+
+Im Emulator mit dem echten DSP-Code (QEMU-Worker) bleibt jede PCM-Stimme der blauen stumm, auch Korgs Werkswellen mit
+unveränderter Firmware: Der DMA-Deskriptor der Stimme behält als Start den Anfang des Samples und liest nur dessen erstes
+Wort, Quelle: Messung (Emulator). Das ist eine Grenze des Emulators, kein Fehler der Firmware. Darum prüfen die Fälle, was
+die Stimme vom ARM bekommt (Start, Ende, Tonhöhe); ob die Aufnahme am Gerät hörbar ist, ist offen.

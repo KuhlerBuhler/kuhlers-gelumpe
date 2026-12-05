@@ -5,10 +5,11 @@ DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
 A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and goes to [User] 1. Checked: the take
 equals the DSP's output (the DSP sends it negated), nothing in the sample window outside the take and its zeros changes, the
 [User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, end and a 1:1 pitch to the
-voice. A second take started close to the window's end stops there by itself and writes nothing behind it.
+voice. A second take started close to the window's end stops there by itself and writes nothing behind it. In the view, a kept
+take is what the pads play (all 16 parts) until WRITE, EXIT or PLAY, and the pattern stays as it was.
 
-The real DSP starts no voice for a [User] sample in this rig, also for one loaded from the card (2026-12-03); what the voice
-gets is read from the ARM's call instead.
+No PCM voice of the blue sounds in this rig, Korg's factory waves on the unchanged firmware neither: the voice's DMA descriptor
+keeps the sample's first word as its start (measured 2026-12-05). What the voice gets is read from the ARM's call instead.
 
     PYTHONPATH=tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched NEW.VSB
 """
@@ -46,6 +47,9 @@ START, STOP, POS, WRITE = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x2
 FIRST_SLOT = spec.FIRST_USER     # the file slot a first new sample gets (sample number 501)
 SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT = 10, 0x00, 0x01, 0x02, 0x0E, 0x0D
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
+PATTERN_BYTES = 0x4000
+PARTS, PART_STRIDE, ENGINE_OSC = 0xC0571C4C, 0x110, 0x34   # the sound engine's part objects (0xC0087B60), +0x34 the oscillator a note takes
+TRANSPORT = 0xC0583C98           # script_hw.s:HW_TRANSPORT on the synth: 0 stopped, 1 playing
 
 
 def entry(name, ok, detail):
@@ -181,20 +185,69 @@ def ui_take(r, seconds, stop=KEY_STOP):
     return opened, running, texts_of(r.dev)
 
 
+def engine_oscs(r):
+    """The oscillator each of the 16 parts of the sound engine hands a note."""
+    return [struct.unpack("<H", bytes(r.m.uc.mem_read(PARTS + i * PART_STRIDE + ENGINE_OSC, 2)))[0] for i in range(16)]
+
+
+def pad_wave(r, pad):
+    """A pad pressed and let go -> the first wave the voice gets in between (r0 to r3, then the two words on the stack), or None."""
+    calls = []
+
+    def on_wave(uc, address, size_, data):
+        at = uc.reg_read(UC_ARM_REG_SP)
+        calls.append([uc.reg_read(x) for x in (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)]
+                     + list(struct.unpack("<2I", bytes(uc.mem_read(at, 8)))))
+    wave = sp.FUNCS["wave_to_dsp"]
+    hook = r.m.uc.hook_add(unicorn.UC_HOOK_CODE, on_wave, begin=wave, end=wave)
+    r.m.uc.ctl_flush_tb()
+    r.m.send([4, pad, 0, 100, 1])
+    r.run(0.3)
+    r.m.uc.hook_del(hook)
+    r.m.send([4, pad, 0, 0, 0])
+    r.run(0.3)
+    return calls[0] if calls else None
+
+
 def ui_cases(r):
-    """The view: SHIFT + REC, PLAY, STOP or REC, the dial, WRITE and EXIT, the end of the room, and SHIFT + REC without the DSP's
-    marker."""
+    """The view: SHIFT + REC, PLAY, STOP or REC, the pads on a kept take, the dial, WRITE and EXIT, the end of the room, and
+    SHIFT + REC without the DSP's marker."""
     out, dev = [], r.dev
     main = dev.screen()["number"]
     rs = lambda: bytes(r.m.uc.mem_read(RS_STATE, 8))
+    pattern = lambda: bytes(r.m.uc.mem_read(r.u32(PATTERN_PTR), PATTERN_BYTES))
+    own = engine_oscs(r)
     # a take written over [User] 1, picked with the dial
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
     opened, running, kept = ui_take(r, 0.3)
     kept_as = r.u32(spec.STATE)
+    # the pads play the kept take; PLAY gives the parts their own oscillators back before the pattern runs, STOP the take again
+    base, size, osc = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB), spec.OSC_LAST + kept_as
+    before = pattern()
+    r.run(0.1)
+    listening = engine_oscs(r)
+    heard = [pad_wave(r, 0), pad_wave(r, 5)]
+    dev.press(PLAY, 0.3)
+    playing = r.u32(TRANSPORT), engine_oscs(r)
+    dev.press(KEY_STOP, 0.3)
+    again = r.u32(TRANSPORT), engine_oscs(r)
+    out += [
+        entry("ui_preview", listening == [osc] * 16 and all(h and h[2] == base and h[3] == size - 2 for h in heard)
+              and heard[0] is not None and heard[0][5] == spec.ROOT_WORD,
+              f"kept take as [User] {kept_as} at {base:#x}, {size} bytes: parts play oscillator {sorted(set(listening))} "
+              f"(the take's {osc}); pad 1 voice start {heard[0] and hex(heard[0][2])}, end {heard[0] and hex(heard[0][3])}, "
+              f"pitch {heard[0] and hex(heard[0][5])}; pad 6 start {heard[1] and hex(heard[1][2])}"),
+        entry("ui_preview_play", playing == (1, own) and again == (0, [osc] * 16),
+              f"PLAY: transport {playing[0]}, parts {'own' if playing[1] == own else sorted(set(playing[1]))}; "
+              f"STOP: transport {again[0]}, parts {sorted(set(again[1]))}"),
+    ]
     dev.turn(-1)
     picked = texts_of(dev)
     dev.press(KEY_WRITE, 1.0)
     u = user(dev, 1)
+    out.append(entry("ui_preview_write", engine_oscs(r) == own and pattern() == before,
+                     f"after WRITE the parts play their own oscillators again {engine_oscs(r) == own}, "
+                     f"pattern unchanged {pattern() == before}"))
     out += [
         entry("ui_open", opened[0][:2] == ("RESAMPLING", "press PLAY") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
@@ -211,9 +264,10 @@ def ui_cases(r):
     _, _, kept = ui_take(r, 0.2, stop=REC)
     dev.press(KEY_EXIT, 0.5)
     out.append(entry("ui_exit", kept[1] == f"[User] {loaded + 1}" and dev.screen()["number"] == main
-                     and r.u32(spec.STATE) == loaded and r.u32(spec.STATE + 8) == nxt and rs()[2] == 0,
+                     and r.u32(spec.STATE) == loaded and r.u32(spec.STATE + 8) == nxt and rs()[2] == 0
+                     and engine_oscs(r) == own,
                      f"REC: {kept[1:]}, EXIT: screen {dev.screen()['number']}, [User] {r.u32(spec.STATE)}, "
-                     f"S_NEXT {r.u32(spec.STATE + 8):#x} (was {nxt:#x})"))
+                     f"S_NEXT {r.u32(spec.STATE + 8):#x} (was {nxt:#x}), parts play their own oscillators {engine_oscs(r) == own}"))
     # the end of the room stops the take by itself and offers the number
     r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", spec.REC_END - 0x400))
     shift_rec(r)
