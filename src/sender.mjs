@@ -479,6 +479,36 @@ export class Sender {
     return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, at, part.length, crc, name, model), bytes, model, onProgress);
   }
 
+  /**
+   * The bytes as KORG/blechtribe/System/<name>.VSB, a firmware file of the boot menu (FLAG_BOOT_FILES): PLUGIN BEGIN with FILE_OTHER, the first
+   * block makes the file anew (and the folder when it is missing), every block is read back from the card with its CRC. `signal` stops it between two blocks.
+   */
+  async bootFileWrite(bytes, name, model, onProgress, signal) {
+    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, (P.BLECH.FILE_OTHER | at) >>> 0, part.length, crc, name, model), bytes, model, onProgress, signal);
+  }
+
+  /** Deletes KORG/blechtribe/System/<name>.VSB: PLUGIN BEGIN with FILE_OTHER and length 0. A file that is not there is a card error. */
+  async bootFileDelete(name, model) {
+    await this.blechAttempts("write", async () => P.parseBlechFileBegin(await this.blechExchange(P.blechPluginBegin(this.channel, P.BLECH.FILE_OTHER, 0, 0, name, model), "blech-file-begin"), this.channel, model));
+  }
+
+  /** The entries of KORG/blechtribe/System, `{ name, size, folder }` in folder order; empty when there is no such folder. */
+  async folderList(model, max = 256) {
+    const rows = [];
+    for (let i = 0; i < max; i++) {
+      let row;
+      try {
+        row = await this.blechAttempts("read", async () => P.parseBlechFolderList(await this.blechExchange(P.blechFolderList(this.channel, i, model), "blech-folder-list"), this.channel, model));
+      } catch (e) {
+        if (i === 0 && e instanceof SendError && e.status === P.BLECH.STATUS.FILE && (e.code === FR_NO_FILE || e.code === FR_NO_PATH)) return rows;
+        throw e;
+      }
+      if (!row) break;
+      rows.push(row);
+    }
+    return rows;
+  }
+
   /** A FILE offset of the Doom files (`wad`: doom.wad, else doom.bin) at `at`. */
   doomSelector(wad, at = 0) {
     return (P.BLECH.FILE_DOOM | (wad ? P.BLECH.FILE_OTHER : 0) | at) >>> 0;

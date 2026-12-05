@@ -23,12 +23,14 @@ außerhalb dessen, was Korg (`0x0E`, `0x10`, `0x11`, `0x1C`, `0x21` bis `0x26`, 
 
 | Funktion | Anfrage | Antwort | Nutzdaten der Antwort |
 |---|---|---|---|
-| `0x60` INFO | nichts | `0x68` | Status, Version (1), Flags (1 lesen, 2 schreiben, 4 CRC-32, 8 FLASH READ, weitere bis 0x100; 0x1000 FILE READ STREAM, und eine Anfrage unmittelbar hinter der laufenden wird eingereiht; 0x200 DEV MODE eingebaut, 0x400 DEV MODE an, siehe `2026-11-14-dev-mode-sperrbereiche.md`), größter Block, CRC-32 der Schutztabelle, größter Block von FLASH READ (4096) |
+| `0x60` INFO | nichts | `0x68` | Status, Version (1), Flags (1 lesen, 2 schreiben, 4 CRC-32, 8 FLASH READ, weitere bis 0x100; 0x1000 FILE READ STREAM, und eine Anfrage unmittelbar hinter der laufenden wird eingereiht; 0x2000 weitere Firmware fürs Boot-Menü, nicht auf der blauen; 0x200 DEV MODE eingebaut, 0x400 DEV MODE an, siehe `2026-11-14-dev-mode-sperrbereiche.md`), größter Block, CRC-32 der Schutztabelle, größter Block von FLASH READ (4096) |
 | `0x61` READ | Adresse, Länge | `0x69` | Status, Adresse, Länge, CRC-32, dann die Bytes |
 | `0x62` WRITE BEGIN | Adresse, Länge, CRC-32 der Bytes | `0x6A` | Status, Adresse, Länge |
 | `0x63` WRITE DATA | die Bytes, so viele wie BEGIN sagte | `0x6B` | Status, Adresse, Länge, CRC-32 des RAM nach dem Kopieren |
 | `0x64` FLASH READ | Flash-Adresse, Länge | `0x6C` | Status, Adresse, Länge, CRC-32, dann die Bytes des Flash |
 | `0x74` FILE READ STREAM | Offset, Länge, Anzahl (1 bis 8) | `0x6D`, bis zu Anzahl mal | je Block wie FILE READ; endet mit dem Block, der kürzer ausfällt oder fehlschlägt ([USB schneller](2026-11-30-usb-schneller.md)) |
+| `0x67` PLUGIN BEGIN mit Bit 31 im Offset | Offset, Länge, CRC-32, Name | `0x6E` | wie PLUGIN BEGIN, aber die Datei ist `KORG/blechtribe/System/<Name>.VSB`. Name wie bei Plugins (1 bis 16 Zeichen aus Buchstaben, Ziffern, `-`, `_`), `SYSTEM` in jeder Schreibweise wird verweigert (2), Offset plus Länge bis `0x200100`. Länge 0 löscht die Datei (`f_unlink`) |
+| `0x75` FOLDER LIST | Index, 0 | `0x7D` | Status, Index, Größe, Attribut (bei Status 6 der FatFs-Code), 64 Byte Name des Eintrags Nummer Index in `KORG/blechtribe/System`; Status 3 heißt, es gibt keinen Eintrag mehr |
 
 Status: 0 in Ordnung, 1 Prüfsumme stimmt nicht, 2 verweigert, 3 außerhalb des erlaubten Bereichs, 4 die Flash-Funktion der Firmware
 meldet keinen Erfolg (nur FLASH READ), 5 das Zurücklesen nach dem Kopieren weicht ab, 6 die Karte meldet einen Fehler (nur die Dateibefehle, siehe
@@ -170,6 +172,7 @@ nur die 6.
 | `0x65` FILE READ | `f_open` (nur lesen), `f_lseek`, `f_read` oder `f_close` scheitert (`file_read_back`, Sprungziel `frb_error`) | offline gelesen |
 | `0x63` WRITE DATA in eine Datei | `f_open` (auch nach dem Anlegen fehlender Ordner), `f_lseek`, `f_write`, `f_close` scheitert, weniger Bytes geschrieben als verlangt, oder das Zurücklesen scheitert (`data_file_error`) | offline gelesen |
 | `0x71` FILE COPY, `0x72` FILE DELETE, `0x73` FILE CRC | Öffnen, Lesen, Schreiben oder Löschen auf der Karte scheitert | offline gelesen |
+| `0x75` FOLDER LIST | `f_opendir` oder `f_readdir` scheitert, der FatFs-Code steht im vierten Wort | gemessen im Emulator (`sysex:boot_folder_list`) |
 | alle Dateibefehle | ohne Karte, und wenn die Datei fehlt | gemessen im Emulator (`sysex:file_*`, `doom_no_card`, `doom_missing`) |
 
 Was hinter einer 6 stecken kann. Die Nummern sind FatFs' `FRESULT`; 1, 4 und 5 sind in dieser Firmware gemessen bzw. im Code

@@ -124,3 +124,73 @@ export function storeDoom(session, { bin, wad }, onProgress, signal) {
     if (await session.sender.doomFileSize(model, true) !== wad.length || await session.sender.doomFileSize(model) !== bin.length) throw new TextError("usbdoom.size");
   });
 }
+
+/**
+ * A name typed by the user as the device takes it for a firmware file of the boot menu: spaces become "-", letters lose their accents,
+ * everything but letters, digits, "_" and "-" goes, cut to NAME_MAX. Null when nothing is left, or for SYSTEM, the name of the update
+ * file itself, which the device refuses in any case.
+ */
+export function bootFileName(input) {
+  const name = String(input ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").trim()
+    .replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, BLECH.NAME_MAX);
+  return name && name.toUpperCase() !== "SYSTEM" ? name : null;
+}
+
+/** The device's INFO, refused with a text when it keeps no firmware files for the boot menu (an older BLECH, or the blue Electribe 2). */
+async function bootFilesReady(session) {
+  const model = await prepare(session);
+  const info = await session.sender.blechInfo(model);
+  if (!(info.flags & BLECH.FLAG_BOOT_FILES)) throw new TextError(model === 0x23 ? "usbboot.blue" : "usbboot.tooOld");
+  return model;
+}
+
+/**
+ * The firmware files on the card of the connected device, KORG/blechtribe/System/*.VSB, the ones the boot menu lists (MENU held at power-on):
+ * `{ file, name, size, system }` in folder order, `system` for SYSTEM.VSB (the update file, never deleted from here), `name` the part the
+ * device takes for a delete, null for a name it does not (written with a card reader).
+ */
+export function listBootFiles(session) {
+  return session.exclusive(async () => {
+    const model = await bootFilesReady(session);
+    return (await session.sender.folderList(model))
+      .filter(row => !row.folder && !row.name.startsWith(".") && /\.vsb$/i.test(row.name))
+      .map(row => {
+        const base = row.name.slice(0, -4);
+        const system = base.toUpperCase() === "SYSTEM";
+        return { file: row.name, name: !system && bootFileName(base) === base ? base : null, size: row.size, system };
+      });
+  });
+}
+
+/**
+ * `bytes`, a whole firmware file, onto the card as KORG/blechtribe/System/<name>.VSB beside SYSTEM.VSB, where the boot menu finds it; a file of
+ * that name is replaced. Every block is read back by the device; at the end the size is asked from the folder. On any failure the file is
+ * deleted again, so the boot menu never shows half a firmware (it would refuse one by its size anyway). Returns the file's name on the card.
+ */
+export function storeBootFile(session, name, bytes, onProgress, signal) {
+  return session.exclusive(async () => {
+    const file = bootFileName(name);
+    if (!file || file !== name) throw new TextError("usbboot.badName");
+    if (bytes?.length !== BLECH.FILE_LIMIT) throw new TextError("usbboot.notVsb");
+    const model = await bootFilesReady(session);
+    try {
+      await session.sender.bootFileWrite(bytes, file, model, onProgress, signal);
+      const row = (await session.sender.folderList(model)).find(r => r.name.toUpperCase() === `${file}.VSB`.toUpperCase());
+      if (row?.size !== bytes.length) throw new TextError("usbboot.verify");
+    } catch (e) {
+      try { await session.sender.bootFileDelete(file, model); }
+      catch { /* the line is gone: the file stays short, which the boot menu refuses by its size */ }
+      throw e;
+    }
+    return `${file}.VSB`;
+  });
+}
+
+/** Deletes KORG/blechtribe/System/<name>.VSB from the card; `name` as listBootFiles gives it. SYSTEM.VSB is never deleted. */
+export function deleteBootFile(session, name) {
+  return session.exclusive(async () => {
+    if (!name || bootFileName(name) !== name) throw new TextError("usbboot.badName");
+    const model = await bootFilesReady(session);
+    await session.sender.bootFileDelete(name, model);
+  });
+}
