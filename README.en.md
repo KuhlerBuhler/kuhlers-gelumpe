@@ -131,7 +131,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 
 - **Sync groups:** several patterns with the same group number play as one, for more than 128 steps. Long samples keep ringing across the switch, and live changes such as pitch or modulation carry over to the next pattern.
 - **Look at a pattern while one plays:** while playing, turning the wheel shows the next pattern with its tempo. You can play it and pull single parts into the running pattern before you confirm the switch with MENU.
-- **Patterns folder (new in 1.5, red):** patterns are exported and imported in `KORG/blechtribe/Patterns/`. If the backup `electribe_sampler_allpattern.e2sallpat` is in there, the Electribe loads it at every start. After saving on the device, export again, otherwise the next start brings back the state of the file. Checked in the emulator only.
+- **Patterns folder (new in 1.5, red):** patterns are exported and imported in `KORG/blechtribe/Patterns/`. The start loads no pattern file; to restore a backup, use DATA UTILITY > IMPORT ALL PATTERN. Checked in the emulator only.
 - **MFX 2:** each of the two master effects remembers its own MFX HOLD state and pad position (new in 1.5, red).
 
 **Effects**

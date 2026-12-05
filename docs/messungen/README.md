@@ -88,7 +88,7 @@ Felder des Pattern-Blocks, der Parts und der Global-Einstellungen, wie sie die G
 - [Live-Schreibwege: Pattern, Parts und Global](2026-11-03-live-schreibwege.md)
 - [Plugin API 20: die Globals als Blätter von `korg.global`](2026-11-05-plugin-api20-globals.md)
 - [Step-Trigger (Byte 3): wann er zählt, mit Voice Assign, im Emulator](2026-11-06-step-trigger.md)
-- [Patterns-Ordner: Export, Import-Browser, Laden beim Start (14.11.)](2026-11-14-patterns-ordner.md)
+- [Patterns-Ordner: Export, Import-Browser (14.11.)](2026-11-14-patterns-ordner.md)
 
 ## Effekte und DSP
 
