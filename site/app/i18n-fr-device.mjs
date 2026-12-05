@@ -265,7 +265,6 @@ export default {
   "{value} Okt.": "{value} oct.",
   "{value} Halbt.": "{value} demi-tons",
   "Hacktribe-Filter {raw}": "Filtre Hacktribe {raw}",
-  "unter 30 ms": "moins de 30 ms",
   "etwa 40 s": "environ 40 s",
   "langsamer als 1/2 (nicht gemessen)": "plus lent que 1/2 (non mesuré)",
   "leer": "vide",

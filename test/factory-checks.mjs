@@ -15,6 +15,7 @@ import { tableEntry, patternInBackup, PATTERN_FILE } from "../src/map/address.mj
 import { locateModTable } from "../src/modtable.mjs";
 import FINDINGS from "../data/findings.mjs";
 import FX_RANGES from "../data/map/fx-ranges.mjs";
+import { ENV_ATTACK_RATES } from "../src/map/convert.mjs";
 import { GAIN_STAGING, REC, MAP, MAP_PAIRS, STAGE_BLOCK_SIZE } from "../src/layout.mjs";
 
 // Addresses come from the map, so a wrong map entry fails the check that is its evidence.
@@ -211,6 +212,18 @@ export const VSB_CHECKS = {
     const c = image.ifxCount;
     assert(c.agreed, `insert menu sites disagree: ${c.counts} / ${c.last}`);
     return `insert menu length ${c.value}, all 13 sites agree`;
+  },
+
+  "env-rate-table"({ image }) {
+    const view = new DataView(image.bytes.buffer, image.bytes.byteOffset, image.bytes.byteLength);
+    const rates = address => Array.from({ length: 128 }, (_, i) => view.getUint32(address - 0xC0000000 + 0x100 + i * 4, true));
+    const attack = rates(0xC00E8370);
+    const decay = rates(0xC00E89E0);
+    const off = attack.findIndex((r, i) => r !== ENV_ATTACK_RATES[i]);
+    assert(off < 0, `attack rate ${off} is ${attack[off]}, src/map/convert.mjs has ${ENV_ATTACK_RATES[off]}`);
+    const half = decay.findIndex((r, i) => r !== attack[i] >> 1);
+    assert(half < 0, `decay rate ${half} is ${decay[half]}, not half of attack ${attack[half]}`);
+    return "attack table 0xC00E8370 matches, decay table 0xC00E89E0 is half of it";
   },
 
   "init-pattern-ptst"({ image }) {

@@ -65,7 +65,8 @@ stage.
 
 The earlier measurement (2026-09-17, [envelope](../messungen/2026-09-17-envelope-time.md)) found the same curve for attack
 and decay and 5.3 s at 127. That does not match the code; the sample was probably shorter than the envelope.
-`envTime` in `src/map/convert.mjs` is still based on it.
+The app no longer uses it: `envAttack` and `envDecay` in `src/map/convert.mjs` compute the times from the rate table
+above (whole stage), and the local factory check `env-rate-table` compares that table with the firmware.
 
 ## Separating decay and release
 
