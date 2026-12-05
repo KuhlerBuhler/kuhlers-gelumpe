@@ -289,6 +289,12 @@ def goto_group(dev, group, page=0):
     _enter(dev, 2, group, page)
 
 
+def open_splash(dev):
+    """SPLASH IMPORT with its browser open: the page shows "press  [ Enter ]" first, ENTER opens the list of the .bmp files."""
+    goto_group(dev, GROUP_SPLASH, 0)
+    press(dev, "menu", 0.6)
+
+
 def goto_plugin(dev, plugin=0, page=None):
     """The page of a plugin in MANAGE PLUGINS (level 5: its name and its state, the dial moves through the list), or with `page` that
     page of its own pages (level 6: ACTIVE where the dial switches it, DESCRIPTION, the pages it added, REMOVE); `plugin` counted
@@ -1068,7 +1074,75 @@ def du_groups_same_files_part(payload, flash=None):
 
 
 # What cases_task(i) runs, in the order of cases(). Each boots its own device, so they run side by side.
-CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part)
+WORKING_INDEX = {"synth": 24}            # Korg's "Working..." window in the screen factory (script_hooks.py WK_INDEX), 25 on the Sampler
+
+
+def working_seen(dev):
+    """True while Korg's "Working..." window is the window open and its box is on the display (its top edge, rows 12 and 13)."""
+    mgr = dev.u32(SCREEN_MANAGER)
+    if not mgr or not dev.u32(mgr + 0x24) or dev.u32(mgr + 0x30) != WORKING_INDEX.get(dev.m.profile.build, 25):
+        return False
+    fb = dev.fb()
+    return any(all((fb[(y // 8) * 128 + x] >> (y % 8)) & 1 for x in range(6, 120)) for y in (12, 13))
+
+
+def watch_working(dev, do, settle):
+    """Runs `do` and then `settle` seconds -> (whether the window reached the display meanwhile, whether it is gone after)."""
+    seen = []
+    run_slice = dev.m.run_slice
+
+    def slice_(*args, **kwargs):
+        out = run_slice(*args, **kwargs)
+        if not seen and working_seen(dev):
+            seen.append(dev.m.time_ns)
+        return out
+    dev.m.run_slice = slice_
+    try:
+        do()
+        dev.run(settle)
+    finally:
+        dev.m.run_slice = run_slice
+    mgr = dev.u32(SCREEN_MANAGER)
+    gone = not (dev.u32(mgr + 0x24) and dev.u32(mgr + 0x30) == WORKING_INDEX.get(dev.m.profile.build, 25))
+    return bool(seen), gone
+
+
+def working_cases(payload, flash=None):
+    """Korg's "Working..." window (script_menu.s, menu_working) while the UI task reads or writes the card or the flash: opening the
+    plugin list reads the header of every plugin file, WRITE saves the settings, a card put in after the start is mounted and its
+    settings read. Each shows the firmware's window on the display while it runs and closes it after, and the screen then is the
+    one it would be without it."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:working_{name}", "ok": bool(ok), "detail": detail})
+
+    def blech(name):
+        block = bytearray(256)
+        struct.pack_into("<I", block, 0, 0x52435347)
+        block[36:52] = name.encode().ljust(16, b"\0")
+        return bytes(block)
+
+    files = {**CARD_FOLDER, **{f"/KORG/blechtribe/Plugin/file{i:02d}.blech": blech(f"file{i:02d}") for i in range(30)}}
+    dev = boot(payload, flash, files=files)
+    goto_top(dev, LIST_PLUGINS)
+    seen, gone = watch_working(dev, lambda: dev.press("menu", 0.05), 1.0)
+    listed = (state(dev, S_LEVEL), counter(dev), texts_of(dev))
+    add("plugin_list", seen and gone and listed == (LEVEL_PLUGIN, (0, 30), ("file00", "OFF", "")) and not dev.m.asserts,
+        f"window on the display {seen}, closed after {gone}, then {listed}")
+    goto_group(dev, GROUP_FEATURES, FEAT_PC)
+    dev.turn(-1, 0.3)
+    seen, gone = watch_working(dev, lambda: dev.press("write", 0.05), 1.0)
+    add("write", seen and gone and texts_of(dev)[0] == "PATTERN CONFIRM" and not dev.m.asserts, f"window on the display {seen}, closed after {gone}, then {texts_of(dev)}")
+    late = boot(payload, flash, files=files, card=False)
+    late.run(0.5)
+    seen, gone = watch_working(late, lambda: late.m.insert_card(SDCard(MemoryMedium(card_image(files)))), 2.5)
+    add("card_put_in", seen and gone and state(late, 0x1B0) == 0xFF and not late.m.asserts,
+        f"window on the display {seen}, closed after {gone}, card state {state(late, 0x1B0):#x} (0xff read)")
+    return out
+
+
+CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases)
 
 
 def cases(payload, flash=None, settings=True):
@@ -1840,9 +1914,22 @@ def splash_menu_cases(payload, flash=None):
     inside = (state(dev, S_LEVEL), state(dev, S_GROUP), counter(dev), tab(dev))
     press(dev, "exit", 0.4)
     out_again = (state(dev, S_GROUP), state(dev, S_PAGE), texts_of(dev)[0])
-    add("group_of_its_own", row == ("SPLASH", "", PRESS) and inside == (2, GROUP_SPLASH, (0, 1), "Splash") and out_again == (GROUP_CUSTOM, CUSTOM_SPLASH, "SPLASH")
+    pages = 3 + 2 * (dev.u32(load_bar.MEDIA_CODE) != 0xFFFFFFFF)   # IMPORT, DRAW, RESET, and LOADING ANIM and ANIM LOOP with the animation
+    add("group_of_its_own", row == ("SPLASH", "", PRESS) and inside == (2, GROUP_SPLASH, (0, pages), "Splash") and out_again == (GROUP_CUSTOM, CUSTOM_SPLASH, "SPLASH")
         and not dev.m.asserts, f"row {row}, ENTER {inside}, EXIT {out_again}")
     goto_group(dev, GROUP_SPLASH, 0)
+    entry = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0])
+    reads = dev.m.mmc.card.commands[18]
+    dev.run(0.4)
+    landed_reads = dev.m.mmc.card.commands[18] - reads
+    press(dev, "menu", 0.6)
+    opened = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0])
+    press(dev, "exit", 0.4)
+    closed = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0], state(dev, S_LEVEL), state(dev, S_GROUP), state(dev, S_PAGE))
+    add("import_entry_first", entry == (("SPLASH IMPORT", "", PRESS), 0) and landed_reads == 0 and opened == (("SPLASH IMPORT", "splash.bmp", ""), 1)
+        and closed == (("SPLASH IMPORT", "", PRESS), 0, 2, GROUP_SPLASH, 0) and not dev.m.asserts,
+        f"landed {entry}, card reads while on it {landed_reads}; ENTER {opened}; EXIT {closed}")
+    press(dev, "menu", 0.6)
     before = texts_of(dev)
     press(dev, "menu", 0.6)
     after = texts_of(dev)
@@ -1860,7 +1947,7 @@ def splash_menu_cases(payload, flash=None):
         and len(differ) <= 1 and not dev.m.asserts, f"{page}, screen {dev.screen()}, editor mode {st}, display bytes not the image (battery aside): {differ}")
     pic2 = [[1 if (x * 3 + y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
     media = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic), "/KORG/blechtribe/Media/mine.bmp": bmp(pic2)})
-    goto_group(media, GROUP_SPLASH, 0)
+    open_splash(media)
     listed = texts_of(media)
     press(media, "menu", 0.6)
     stored = media.read(splash_editor.RECBUF + 8, 1024) == image_of(pic2)
@@ -1870,11 +1957,12 @@ def splash_menu_cases(payload, flash=None):
     # the value row shows the value alone: no "press  [ Enter ]" on its row, nothing left of SPLASH DRAW's line from before the key
     goto_group(bare, GROUP_SPLASH, 1)
     press(bare, "edit_prev", 0.4)
+    press(bare, "menu", 0.6)
     nofile = texts_of(bare)
     extra, missing = value_row_leftovers(bare)
     add("no_file_value_clean", nofile == ("SPLASH IMPORT", "no .bmp file", "") and not extra and not missing and not bare.m.asserts,
         f"{nofile}, {len(extra)} pixels beside the value, {len(missing)} of it missing")
-    goto_group(bare, GROUP_SPLASH, 0)
+    open_splash(bare)
     press(bare, "menu", 0.6)
     add("import_without_file", texts_of(bare)[1] == "no .bmp file", str(texts_of(bare)))
     lit_rows = {y for y in range(10, 62) for x in range(3, 120) if (bare.fb()[(y // 8) * 128 + x] >> (y % 8)) & 1}
@@ -1890,7 +1978,7 @@ def splash_menu_cases(payload, flash=None):
     files = {**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic), "/KORG/blechtribe/._splash.bmp": b"\0" * 4096,
              "/KORG/blechtribe/notes.txt": b"x", "/KORG/blechtribe/splash (1).bmp": bmp(other)}
     dev = boot(payload, flash, files=files)
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     seen = [texts_of(dev)[1]]
     for step in (1, 1, -1, -1, -1):
         dev.turn(step, wait=0.3)
@@ -1902,9 +1990,11 @@ def splash_menu_cases(payload, flash=None):
     press(dev, "menu", 0.6)
     taken = texts_of(dev)[1]
     stored = shown in names and dev.read(splash_editor.RECBUF + 8, 1024) == image_of(names[shown])
-    dev.turn(-1, wait=0.3)
-    add("list", walked and taken == "loaded" and stored and texts_of(dev)[1] == seen[0] and not dev.m.asserts,
-        f"dial {seen}, ENTER on {shown!r} -> {taken!r}, image {'stored' if stored else 'not stored'}, then {texts_of(dev)[1]!r}")
+    closed = (texts_of(dev)[2], dev.read(STATE + S_BRW_ON, 1)[0])
+    add("list", walked and taken == "loaded" and stored and closed == ("", 0) and not dev.m.asserts,
+        f"dial {seen}, ENTER on {shown!r} -> {taken!r}, image {'stored' if stored else 'not stored'}, browser after it {closed}")
+    dev = boot(payload, flash, files=files)  # loaded closes the browser: the next check opens it again on a fresh card
+    open_splash(dev)
     clean = []
     for step in (0, 1):                      # a name, the next name over it, then what ENTER said over that
         if step:
@@ -1917,7 +2007,7 @@ def splash_menu_cases(payload, flash=None):
         and not dev.m.asserts, f"(texts, pixels beside the value, missing): {clean}")
     # a long name is cut to 11 characters (12 of the widest letter run into each other), ENTER still reads the file of that name
     dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/a-very-long-name-here.bmp": bmp(other)})
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     long_texts, long_crowded = texts_of(dev), page_overlap(dev)
     if dev.read(STATE + S_BRW_ON, 1)[0]:     # the browser row: ".." after the cut name, clear of the scrollbar (x 120 on)
         near_bar = {p for p in lit(frame(dev), range(10, 51)) if 108 <= p[0] < 120}
@@ -1930,7 +2020,7 @@ def splash_menu_cases(payload, flash=None):
     desc = lambda d: d.u32(DESC13)
     record_id = lambda d: struct.unpack_from("<I", d.m.flash.mem, splash_editor.FLASH_RECORD)[0]
     dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic)})
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     press(dev, "menu", 0.6)
     imported = (desc(dev), record_id(dev))
     press(dev, "edit_next", 0.4)
@@ -2012,7 +2102,7 @@ def wheel_cases(payload, flash=None):
     dev = boot(payload, flash, files={**CARD_FOLDER, **{f"/KORG/blechtribe/{n}.bmp": bmp(pic) for n in names}})
     if dev.u32(splash_editor.IMPORT_ENTRY) == 0xFFFFFFFF:
         return out
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     lag = wheel_burst(dev, 1)
     up = texts_of(dev)[1]
     lag_down = wheel_burst(dev, -1)
@@ -2022,7 +2112,7 @@ def wheel_cases(payload, flash=None):
     other = [[1 if (x * y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
     many = {f"/KORG/blechtribe/f{i:02d}.bmp": bmp(other if i == 66 else pic) for i in range(70)}
     dev = boot(payload, flash, files={**CARD_FOLDER, **many})
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     for _ in range(66):
         dev.turn(1, wait=0.05)
     dev.run(0.5)
@@ -2067,7 +2157,7 @@ def browser_against_import_sample(payload, flash=None, turns=4):
     pic = [[0] * 128 for _ in range(64)]
     files = {**CARD_FOLDER, "/KORG/blechtribe/KORG.bmp": bmp(pic), **{f"/KORG/blechtribe/{name}.bmp": bmp(pic) for name in names}}
     ours = boot(payload, flash, files=files)
-    goto_group(ours, GROUP_SPLASH, 0)
+    open_splash(ours)
     for _ in range(turns):
         ours.turn(1, wait=0.4)
     return len(rows(ref.fb()) ^ rows(ours.fb()))
