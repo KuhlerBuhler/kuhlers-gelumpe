@@ -27,7 +27,8 @@ else
   git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$DIR"
 fi
 
-if ! openocd -c "adapter list" -c shutdown 2>&1 | grep -q bcm2835gpio; then
+adapters=$(openocd -c "adapter list" -c shutdown 2>&1 || true)  # no grep -q in a pipe: pipefail would see SIGPIPE
+if [[ $adapters != *bcm2835gpio* ]]; then
   echo "This OpenOCD has no bcm2835gpio driver, it cannot use the Pi pins." >&2; exit 1
 fi
 mkdir -p "$DIR/tools/jtag/rescue/firmware"
