@@ -111,9 +111,9 @@ def keep_awake(dev):
     m.run_slice = awake
 
 
-def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False):
+def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None):
     """A device booted to the main screen; with `adapter` on mains power (the bottom LEDs and the backlight show their normal state).
-    Without `idle` IDLE POWER SAVE is held awake (keep_awake)."""
+    Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`."""
     global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE
     for_build(payload)
     INIT_PAGE = payload[INIT_CODE - 0xC0000000:INIT_CODE - 0xC0000000 + 4] != b"\xff" * 4
@@ -123,7 +123,7 @@ def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seco
     dev = Dev(payload, flash, held)
     dev.m.adapter = adapter
     if card:
-        dev.m.insert_card(SDCard(MemoryMedium(card_image(files))))
+        dev.m.insert_card(SDCard(MemoryMedium(card_image(files) if image is None else image)))
     dev.run(seconds)
     if not idle:
         keep_awake(dev)
@@ -1142,7 +1142,83 @@ def working_cases(payload, flash=None):
     return out
 
 
-CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases)
+PLUGIN_MAGIC = 0x52435347
+LIST_TITLES_AT = script_hooks.CARD + 0x300   # the plugin names the list read, 16 bytes each (script_menu.s:LIST_TITLES)
+
+
+def plugin_file(name, size=256):
+    block = bytearray(size)
+    struct.pack_into("<I", block, 0, PLUGIN_MAGIC)
+    block[36:52] = name.encode().ljust(16, b"\0")
+    return bytes(block)
+
+
+def open_list_counted(payload, flash, image):
+    """Boots with the card `image`, opens MANAGE PLUGINS -> (device, the card blocks read meanwhile)."""
+    dev = boot(payload, flash, image=image)
+    goto_top(dev, LIST_PLUGINS)
+    dev.run(0.3)
+    before = dev.m.mmc.card.sectors_read
+    dev.press("menu", 0.05)
+    dev.run(2.0)
+    return dev, dev.m.mmc.card.sectors_read - before
+
+
+def list_reads_part(payload, flash=None):
+    """Opening MANAGE PLUGINS reads the header of every plugin file at the folder entry f_readdir has just read
+    (script_menu.s:menu_list_entry), not by its path: the block reads grow with the number of files, not with its square
+    (1.4.10: 9, 69, 314, 964 reads for 1, 10, 30, 60 files). A folder that holds names of every length, AppleDouble files, files
+    that are no plugin, gaps of deleted files and a fragmented plugin lists the same plugin names in the order of the folder."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:list_{name}", "ok": bool(ok), "detail": detail})
+
+    measured, ok = [], True
+    for n in (1, 10, 30, 60):
+        files = {**CARD_FOLDER, **{f"/KORG/blechtribe/Plugin/Plugin file {i:02d}.blech": plugin_file(f"file{i:02d}") for i in range(n)}}
+        dev, reads = open_list_counted(payload, flash, card_image(files))
+        names = [dev.read(LIST_TITLES_AT + 16 * i, 16).split(b"\0")[0].decode("latin-1") for i in range(n)]
+        ok = ok and counter(dev) == (0, n) and names == [f"file{i:02d}" for i in range(n)] and reads <= 10 + 3 * n and not dev.m.asserts
+        measured.append(f"{n} files {reads} reads")
+    add("reads_linear", ok, ", ".join(measured) + " (at most 10 + 3 per file)")
+
+    img = fat32.format_image(64 * 1024 * 1024)
+    volume = fat32.Volume(img)
+    for path, data in CARD_FOLDER.items():
+        volume.write(path, data)
+    folder = "/KORG/blechtribe/Plugin/"
+    for i in range(40):
+        name = (f"p{i:02d}" if i % 3 == 0 else f"Plugin with a rather long file name number {i:02d}" if i % 6 == 1 else f"Long plugin name {i:02d}" if i % 3 == 1 else f"PLUG{i:02d}") + ".blech"
+        volume.write(folder + (name.upper() if i % 5 == 0 else name), plugin_file(f"title{i:02d}"[:15], 256 + 512 * (i % 4)))
+        if i % 3 == 0:
+            volume.write(folder + f"gap{i:02d}.blech", plugin_file("gone", 1024))
+        if i % 7 == 0:
+            volume.write(folder + f"._x{i:02d}.blech", b"\0\5\x16\7" + bytes(4092))
+            volume.write(folder + f"notes{i:02d}.blech", b"no plugin" * 20)
+    for i in range(0, 40, 3):
+        volume.delete(folder + f"gap{i:02d}.blech")
+    volume.hint = 2                                     # the next file fills the gaps first: one in several pieces
+    volume.write(folder + "fragmented.blech", plugin_file("fragmented", 6000))
+    volume.write(folder + "readme.txt", b"text")
+    chain = volume.chain(volume.stat(folder + "fragmented.blech").cluster)
+    want = []
+    for e in volume.listdir(folder):
+        data = volume.read(folder + e.name) if not e.is_dir else b""
+        if (e.name.lower().endswith(".blech") and not e.name.startswith(".") and len(e.name) <= 31 and len(data) >= 52
+                and struct.unpack_from("<I", data)[0] == PLUGIN_MAGIC):
+            want.append(data[36:51].split(b"\0")[0].decode())
+    volume.close()
+    dev, reads = open_list_counted(payload, flash, img)
+    names = [dev.read(LIST_TITLES_AT + 16 * i, 16).split(b"\0")[0].decode("latin-1") for i in range(len(want))]
+    pieces = 1 + sum(b != a + 1 for a, b in zip(chain, chain[1:]))
+    add("titles_from_entries", counter(dev) == (0, len(want)) and names == want and pieces > 1 and not dev.m.asserts,
+        f"{len(want)} plugins in folder order {names == want} (first differing: {next((p for p in zip(names, want) if p[0] != p[1]), None)}), "
+        f"fragmented file in {pieces} pieces, {reads} reads")
+    return out
+
+
+CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases, list_reads_part)
 
 
 def cases(payload, flash=None, settings=True):

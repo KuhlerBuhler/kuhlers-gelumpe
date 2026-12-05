@@ -220,13 +220,32 @@
 .equ FS_OPENDIR, 0xC009E660
 .equ FS_READDIR, 0xC009E740
 .equ FS_CLOSEDIR, 0xC009E728
+.equ FV_CSIZE, 0x02             ; FatFs layout, the same in all three firmwares (f_open, f_read, f_readdir, dir_next): sectors of a cluster (byte),
+.equ FV_ID, 0x06                ; volume id (half),
+.equ FV_SSIZE, 0x0A             ; sector size (half),
+.equ FV_WINSECT, 0x30           ; the sector in the volume's window,
+.equ FV_WIN, 0x34               ; the window;
+.equ FD_INDEX, 0x06             ; folder: index of the next entry (half),
+.equ FD_CLUST, 0x0C             ; its cluster,
+.equ FD_SECT, 0x10              ; its sector, 0 at the end of the folder;
+.equ FF_FLAG, 0x06              ; file: fs 0, id 4 (half), flag (byte, 1 read), error 7 (byte),
+.equ FF_FPTR, 0x08              ; read position,
+.equ FF_FSIZE, 0x0C             ; size,
+.equ FF_SCLUST, 0x10            ; start cluster,
+.equ FF_CLUST, 0x14             ; cluster of the read position,
+.equ FF_DSECT, 0x18             ; the sector in its buffer, 0 none,
+.equ FF_DIR_SECT, 0x1C          ; the sector of its folder entry,
+.equ FF_DIR_PTR, 0x20           ; the entry,
+.equ FF_BUF, 0x24               ; its sector buffer
 .equ LIST_DIR, LIST_WORK      ; the folder object, the file info, the long name and the path of the list live in LIST_WORK
 .equ LIST_INFO, LIST_WORK+0x40  ; (tools/patch/script_hooks.py, behind the settings in MORE2), absolute addresses
 .equ LIST_LFN, LIST_WORK+0x80
 .equ LIST_PATH, LIST_WORK+0xC0
 .equ LIST_ORD, LIST_WORK+0x100  ; byte per listed file: its place among the names menu_dir_next passes, in the order of the folder
 .equ LIST_MORE, LIST_WORK+0x140 ; byte: 1 when the folder has more plugin files than LIST_MAX (the list says so on a last page); FF until read
-.equ LIST_WORK_SIZE, 0x144
+.equ LIST_BEFORE_CLUST, LIST_WORK+0x144 ; the folder's cluster and next index before the last f_readdir (menu_dir_next, menu_list_entry)
+.equ LIST_BEFORE_INDEX, LIST_WORK+0x148
+.equ LIST_WORK_SIZE, 0x14C
 .equ LIST_MAX, 64               ; as many as the settings' checksum list holds (MENU_MAX_TRUST)
 .equ LIST_ORD_MAX, 255          ; a file behind 255 names that look like plugins is not listed (LIST_MORE)
 .equ LIST_TITLES, 0x300         ; in HOOK_CARD: the plugin name in the header of each listed file, 16 bytes each, up to LIST_DESC
@@ -6044,7 +6063,7 @@ menu_list_next:
     cmp r0, #0
     beq menu_list_done
     mov r1, r0
-    bl menu_list_title
+    bl menu_list_entry
     cmp r0, #0
     beq menu_list_skip
     ldr r0, [r4, #M_IMP_N]
@@ -6127,6 +6146,11 @@ menu_dir_next_entry:
     mov r0, #0
     strb r0, [r6]
     ldr r0, =LIST_DIR
+    ldr r1, [r0, #FD_CLUST]
+    ldrh r2, [r0, #FD_INDEX]
+    ldr r3, =LIST_BEFORE_CLUST
+    str r1, [r3]
+    strh r2, [r3, #4]
     mov r1, r4
     ldr r12, =FS_READDIR
     blx r12
@@ -6782,6 +6806,118 @@ menu_close_listed:
     ldr r12, =FS_CLOSE
     bx r12
 
+; r1 = the name menu_dir_next just returned from LIST_DIR -> as menu_list_title, but the file is opened at the folder entry f_readdir
+; has just read, not by its path: f_open by path walks KORG, blechtribe and the Plugin folder up to the file once more, which made the
+; list grow with the square of the files. f_readdir leaves that entry in the volume's window, unless it was the last one of a cluster:
+; dir_next then reads the FAT to go on, and the entry's sector is read again through the file object, from the cluster the folder was
+; in before that f_readdir (LIST_BEFORE). The FIL is then filled as f_open fills it for reading. When the entry cannot be found so,
+; or differs in size, date or time from the file info, the file is opened by its path as before. Clobbers r1 to r3 and r12.
+menu_list_entry:
+    push {r1, r4, r5, lr}
+    ldr r0, =LIST_DIR
+    ldr r4, [r0]                ; the volume
+    ldr r2, [r0, #FD_SECT]
+    ldrh r3, [r0, #FD_INDEX]
+    cmp r2, #0
+    beq menu_list_entry_path
+    sub r3, r3, #1              ; the entry's index
+    ldrh r12, [r4, #FV_SSIZE]
+    sub r1, r12, #1
+    and r1, r1, r3, lsl #5      ; its offset in its sector
+    sub r12, r12, #32
+    cmp r1, r12
+    subeq r2, r2, #1            ; the last one of its sector: dir_next has moved on to the next sector
+    ldr r12, [r4, #FV_WINSECT]
+    cmp r12, r2
+    addeq r5, r4, #FV_WIN
+    beq menu_list_entry_found
+    ldrh r12, [r4, #FV_SSIZE]   ; not in the window: only the last entry of a cluster, in the cluster of LIST_BEFORE
+    sub r12, r12, #32
+    cmp r1, r12
+    bne menu_list_entry_path
+    ldr r0, =LIST_BEFORE_CLUST
+    ldrh r2, [r0, #LIST_BEFORE_INDEX-LIST_BEFORE_CLUST]
+    eor r2, r2, r3
+    ldrh r5, [r4, #FV_SSIZE]
+    ldrb r12, [r4, #FV_CSIZE]
+    mul lr, r5, r12             ; the bytes of a cluster
+    cmp lr, r2, lsl #5
+    bls menu_list_entry_path
+    ldr r0, [r0]
+    cmp r0, #2
+    blo menu_list_entry_path
+    ldr r12, =HOOK_CARD
+    add r12, r12, #CARD_FIL
+    str r0, [r12, #FF_SCLUST]
+    str r0, [r12, #FF_CLUST]
+    sub lr, lr, r5
+    str lr, [r12, #FF_FPTR]     ; the start of the cluster's last sector
+    mvn r0, #0
+    str r0, [r12, #FF_FSIZE]
+    bl menu_list_fil
+    mov r0, r12
+    ldr r1, =HOOK_CARD
+    add r3, r1, #CARD_BR
+    add r1, r1, #LIST_DESC
+    mov r2, #1                  ; one byte: the whole sector comes into the FIL's buffer
+    ldr r12, =FS_READ
+    blx r12
+    cmp r0, #0
+    bne menu_list_entry_path
+    ldr r12, =HOOK_CARD
+    add r12, r12, #CARD_FIL
+    ldr r2, [r12, #FF_DSECT]
+    add r5, r12, #FF_BUF
+    ldrh r1, [r4, #FV_SSIZE]
+    sub r1, r1, #32
+menu_list_entry_found:
+    add r5, r5, r1              ; the entry, r2 its sector
+    ldr r12, =LIST_INFO
+    ldr r0, [r5, #28]
+    ldr r1, [r12]
+    cmp r0, r1
+    bne menu_list_entry_path
+    ldrh r0, [r5, #22]
+    ldrh r1, [r12, #6]
+    cmp r0, r1
+    ldrheq r0, [r5, #24]
+    ldrheq r1, [r12, #4]
+    cmpeq r0, r1
+    bne menu_list_entry_path
+    ldr r12, =HOOK_CARD
+    add r12, r12, #CARD_FIL
+    ldr r0, [r5, #28]
+    str r0, [r12, #FF_FSIZE]
+    mov r0, #0
+    str r0, [r12, #FF_FPTR]
+    str r2, [r12, #FF_DIR_SECT]
+    str r5, [r12, #FF_DIR_PTR]
+    ldrh r0, [r5, #26]          ; the start cluster, its high half only on FAT32 (type 3)
+    ldrb r1, [r4]
+    cmp r1, #3
+    ldrheq r1, [r5, #20]
+    orreq r0, r0, r1, lsl #16
+    str r0, [r12, #FF_SCLUST]
+    bl menu_list_fil
+    add sp, sp, #4
+    ldr r5, =HOOK_CARD
+    b menu_list_title_read
+menu_list_entry_path:
+    pop {r1, r4, r5, lr}
+    b menu_list_title
+
+; r4 = the volume, r12 = the FIL -> the rest of the FIL as f_open sets it for reading: volume, its id, flag read, no error, no sector
+; in the buffer yet. Clobbers r0.
+menu_list_fil:
+    str r4, [r12]
+    ldrh r0, [r4, #FV_ID]
+    strh r0, [r12, #4]
+    mov r0, #1
+    strh r0, [r12, #FF_FLAG]
+    mov r0, #0
+    str r0, [r12, #FF_DSECT]
+    bx lr
+
 ; r1 = the name of a file in KORG/blechtribe/Plugin -> r0 = 1 when it starts with a plugin header, which is then at LIST_DESC.
 ; Clobbers r1 to r3 and r12.
 menu_list_title:
@@ -6790,6 +6926,7 @@ menu_list_title:
     bl menu_open_listed
     cmp r0, #0
     bne menu_list_title_no
+menu_list_title_read:
     add r0, r5, #LIST_DESC
     mov r1, #HDR_SIZE
     bl menu_read_listed
