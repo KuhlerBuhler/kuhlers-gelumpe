@@ -381,7 +381,10 @@ def runtime_profile(build):
                                               # SAMPLE EDIT's pages (screen 38) and their counter "n/10"; CATEGORY is one more (script_menu.s)
                                               SE_SCREEN=38, SE_PAGES=10,
                                               # DEV MODE: the word BLECH's SysEx code reads (tools/patch/blech_sysex.py DEV_FLAG); 0 where the build has no page
-                                              DEV_FLAG=0xC01910FC, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
+                                              DEV_FLAG=0xC01910FC,
+                                              # Korg's "Working..." window (script_menu.s, menu_working): the screen manager's window open
+                                              # (object + 0x10, index, argument) and close (object + 0x10), the window's index in the screen factory
+                                              WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
         if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample'):
@@ -423,6 +426,8 @@ def runtime_profile(build):
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
         MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
         HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6,
+        # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
+        WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)
         FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
 

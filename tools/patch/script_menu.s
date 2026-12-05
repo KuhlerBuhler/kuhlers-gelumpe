@@ -65,6 +65,7 @@
 .equ US_MAX, 64               ; the [User] group's records (tools/patch/user_samples.py USER_MAX)
 .equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
 .equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe
+.equ M_SPLASH_OPEN, 0x10E     ; byte: 1 while SPLASH IMPORT shows the browser of the .bmp files (ENTER opened it), 0 "press [ Enter ]"
 .equ M_TM, 0x15C              ; the other word of that gap: the page TAP MOTION, 1 on (the default), 0 off, 2 once
 .equ TM_SETTING, 0xC0188F00   ; the setting word of the patch tap-motion: never written (FFFFFFFF) or 1 is on, 0 is off, 2 is once
 .equ M_NA, 0xFC               ; the page NOTE ASSIST, 1 on (the default), 0 off
@@ -418,6 +419,7 @@ card_watch_settled:
     str r1, [r0]
     mov r0, #CARD_DONE
     str r0, [r4, #M_CARD]
+    bl menu_working             ; the card is mounted and its settings read: Working... while it takes
     mov r7, #0
     ldr r0, [r4, #M_FL]
     bic r0, r0, #FL_SAVE        ; the settings of the card before are not written any more
@@ -432,6 +434,9 @@ card_watch_read:
     bl menu_settings_load
     str r5, [r4, #M_EFF_RUN]
     str r6, [r4, #M_EFF_MFX]
+    mov r5, r0
+    bl menu_working_end
+    mov r0, r5
     cmp r8, #0
     beq card_watch_loaded
     ldr r1, =SD_INIT_LOCK
@@ -2990,8 +2995,13 @@ menu_brw_fill:
     beq menu_brw_plugins
     ldr r0, [r5, #M_PAGE]
     bl menu_kind
-    cmp r0, #22
-    beq menu_brw_splash
+    cmp r0, #22                 ; SPLASH IMPORT once ENTER opened its browser
+    bne menu_brw_not_splash
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    bne menu_brw_splash
+    b menu_brw_off
+menu_brw_not_splash:
     cmp r0, #68                 ; IMPORT SAMPLE while it lists the .wav files
     bne menu_brw_off
     ldrb r0, [r5, #M_IS_STEP]
@@ -3001,6 +3011,7 @@ menu_brw_off:
     mov r0, #0
     strb r0, [r5, #M_SPLASH_CACHE]
     strb r0, [r5, #M_BRW_ON]
+    strb r0, [r5, #M_SPLASH_OPEN]   ; any other page closes SPLASH IMPORT's browser
     cmp r9, #0
     ldrne r1, =SCREEN_MANAGER
     ldrne r1, [r1]
@@ -4052,8 +4063,9 @@ menu_text_colour:
     bl menu_copy
     b menu_text_look_line3
 
-; SPLASH IMPORT (22): the dial picks a .bmp file in KORG/blechtribe, ENTER reads it into the start image; SPLASH DRAW (23): ENTER
-; opens the editor; SPLASH RESET (35): ENTER drops the stored image, the start image of the firmware comes back
+; SPLASH IMPORT (22): "press [ Enter ]" first, ENTER opens the browser of the .bmp files in KORG/blechtribe (M_SPLASH_OPEN), the dial
+; picks one, ENTER reads it into the start image; SPLASH DRAW (23): ENTER opens the editor; SPLASH RESET (35): ENTER drops the stored
+; image, the start image of the firmware comes back
 menu_text_splash:
     mov r6, r0
     mov r0, #3
@@ -4067,6 +4079,9 @@ menu_text_splash:
     bl menu_copy
     cmp r6, #22
     bne menu_text_splash_status
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    beq menu_text_splash_status
     mov r0, #0                  ; the browser lists the .bmp files
     bl menu_brw_mode
     b menu_text_splash_pick
@@ -5497,6 +5512,7 @@ menu_enter_page:
     str r0, [r3, #M_LISTED]
     str r0, [r3, #M_STATUS]
     strb r0, [r3, #M_IS_STEP]
+    strb r0, [r3, #M_SPLASH_OPEN]
     bl menu_page_count
     ldr r3, =MENU_STATE
     ldr r1, [r3, #M_ENTER]
@@ -5951,6 +5967,56 @@ export_path:
 .align 4
 .pool
 menu_export_end:
+
+; ---- Korg's "Working..." window over the screen while work of a key or of the card watch holds the UI task (card reads and writes,
+; flash writes). The firmware opens this window (WK_INDEX in the screen factory) from a message of its command task, whose work then
+; runs beside the UI task; ours runs in the UI task itself, so nothing would be drawn until it ends. menu_working opens the window
+; with the firmware's own call (WK_OPEN), draws the screen once with the screen manager's tick and hands the frame to the display
+; flush the way every frame ends (through its call site 0xC008370C, so the look of DISPLAY INVERT applies); the 40 ms display send
+; then shows it while the work waits on the card or the flash. menu_working_end closes it with the firmware's close (WK_CLOSE), only
+; when it is still the window open (an error box the work opened stays). UI task only. Clobbers r0 to r3 and r12.
+menu_working:
+    push {r4, lr}
+    ldr r4, =SCREEN_MANAGER
+    ldr r4, [r4]
+    cmp r4, #0
+    cmnne r4, #1
+    popeq {r4, pc}
+    add r0, r4, #0x10
+    mov r1, #WK_INDEX
+    mov r2, #0
+    ldr r12, =WK_OPEN
+    blx r12
+    mov r0, #1
+    strb r0, [r4, #UI_REDRAW_AT]
+    add r0, r4, #0x10
+    ldr r12, =0xC006F178        ; the screen manager's tick: the screen and the window into the frame buffer
+    blx r12
+    ldr r0, =0xC031BB2C
+    mov r1, #2
+    mov r2, #0
+    ldr r12, =0xC008370C        ; the frame function's tail call into the display flush
+    blx r12
+    pop {r4, pc}
+
+menu_working_end:
+    push {r4, lr}
+    ldr r4, =SCREEN_MANAGER
+    ldr r4, [r4]
+    cmp r4, #0
+    cmnne r4, #1
+    popeq {r4, pc}
+    ldr r0, [r4, #0x24]         ; the window open, and which one
+    cmp r0, #0
+    popeq {r4, pc}
+    ldr r0, [r4, #0x30]
+    cmp r0, #WK_INDEX
+    popne {r4, pc}
+    add r0, r4, #0x10
+    ldr r12, =WK_CLOSE
+    blx r12
+    pop {r4, pc}
+.pool
 
 ; Lists the *.blech files of KORG/blechtribe/Plugin that start with a plugin header: their plugin names go to LIST_TITLES and their
 ; places among the names menu_dir_next passes to LIST_ORD, up to LIST_MAX files. The file names are not kept: menu_find_listed reads
@@ -7384,7 +7450,7 @@ menu_value_not_dug:
     cmp r0, #52
     beq menu_value_script
     cmp r0, #22
-    beq menu_value_splash
+    beq menu_value_splash_page
     cmp r0, #68
     beq menu_value_is
     cmp r0, #70
@@ -7600,7 +7666,13 @@ menu_value_pc:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
-; SPLASH IMPORT: the dial walks the .bmp files, the text stops it at the last one
+; SPLASH IMPORT: the dial walks the .bmp files once the browser is open, the text stops it at the last one
+menu_value_splash_page:
+    ldrb r1, [r6, #M_SPLASH_OPEN]
+    cmp r1, #0
+    bne menu_value_splash
+    str r1, [r6, #M_STATUS]
+    b menu_value_done
 menu_value_splash:
     ldr r1, [r6, #M_SPLASH_SEL]
     adds r1, r1, r5
@@ -8002,7 +8074,10 @@ menu_value_script:
     beq menu_value_script_on
     b menu_value_done
 menu_value_script_off:
+    bl menu_working             ; e2sPlugin.all is written again without it
+    mov r0, r6
     bl menu_poff
+    bl menu_working_end
 menu_value_done:
     mov r0, r4
     bl menu_show
@@ -8010,7 +8085,9 @@ menu_value_done:
 menu_value_unloaded:            ; not loaded: the dial up loads and starts it (M_PSEL follows it to its new place), down does nothing
     cmp r5, #0
     ble menu_value_done
+    bl menu_working             ; its file is read and started, e2sPlugin.all written with it
     bl menu_pon
+    bl menu_working_end
     b menu_value_done
 ; the list of the plugins: the dial moves the cursor as in the firmware's file browser and stops at the ends
 menu_value_list:
@@ -8218,7 +8295,9 @@ menu_keys_pedit:
     cmp r6, #0x09
     bne menu_keys_save
 menu_keys_pedit_go:
+    bl menu_working             ; every plugin file's header is read: Working... while it takes
     bl menu_list
+    bl menu_working_end
     ldr r2, =MENU_STATE
     mov r0, #0
     str r0, [r2, #M_LISTED]
@@ -8250,37 +8329,58 @@ menu_keys_pdel:
     movne r0, #0x50
     strne r0, [r2, #M_STATUS]
     bne menu_keys_done
+    bl menu_working
     bl menu_remove
+    bl menu_working_end
     b menu_keys_done
 menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), with ENTER or WRITE
-    cmp r0, #42
+    mov r5, r0
+    bl menu_working             ; the file is written on the card
+    cmp r5, #42
     beq menu_keys_export_custom
-    cmp r0, #43
+    cmp r5, #43
     beq menu_keys_export_fx
     mov r0, #0
     bl menu_export
-    b menu_keys_done
+    b menu_keys_exported
 menu_keys_export_custom:
     bl menu_export_custom
-    b menu_keys_done
+    b menu_keys_exported
 menu_keys_export_fx:
     bl menu_export_fx
+menu_keys_exported:
+    bl menu_working_end
     b menu_keys_done
 menu_keys_splash_import:
     cmp r6, #0x09
     bne menu_keys_done
-    ldr r0, =MENU_STATE
-    ldr r0, [r0, #M_SPLASH_SEL]
+    ldr r1, =MENU_STATE
+    ldrb r0, [r1, #M_SPLASH_OPEN]
+    cmp r0, #0
+    bne menu_keys_splash_pick
+    mov r0, #1                  ; the first ENTER opens the browser, the file it shows is the one picked last
+    strb r0, [r1, #M_SPLASH_OPEN]
+    mov r0, #0
+    str r0, [r1, #M_STATUS]
+    b menu_keys_done
+menu_keys_splash_pick:
+    ldr r0, [r1, #M_SPLASH_SEL]
     bl splash_pick
     cmp r0, #0
     moveq r0, #1                ; no .bmp file there: said as the editor's no file
     beq menu_keys_splash_said
+    bl menu_working
     ldr r0, =LIST_PATH
     ldr r12, =SPLASH_IMPORT
     blx r12
+    mov r5, r0
+    bl menu_working_end
+    mov r0, r5
 menu_keys_splash_said:
-    add r0, r0, #0x40           ; 0x40 stored, 0x41 no file, 0x42 not such a BMP, 0x43 the flash write failed
     ldr r1, =MENU_STATE
+    cmp r0, #0                  ; stored: back on "SPLASH IMPORT" with what ENTER did; else the browser stays for another file
+    strbeq r0, [r1, #M_SPLASH_OPEN]
+    add r0, r0, #0x40           ; 0x40 stored, 0x41 no file, 0x42 not such a BMP, 0x43 the flash write failed
     str r0, [r1, #M_STATUS]
     b menu_keys_done
 ; IMPORT SAMPLE: ENTER on a file asks for the number (the next free one first), ENTER on the number imports the file there (it waits
@@ -8323,10 +8423,15 @@ menu_keys_is_go:
     movs r12, r0
     moveq r0, #1                ; E_OFF
     beq menu_keys_is_said
-    ldr r0, [r12, #20]
+    mov r6, r12
+    bl menu_working             ; the file is read into the sample memory and written into the [User] group
+    ldr r0, [r6, #20]
     add r0, r0, #WAV_FILE
     ldrb r1, [r5, #M_IS_K]
-    blx r12
+    blx r6
+    mov r6, r0
+    bl menu_working_end
+    mov r0, r6
 menu_keys_is_said:
     add r0, r0, #0x60
     str r0, [r5, #M_STATUS]
@@ -8363,9 +8468,12 @@ menu_keys_ue:
 menu_keys_splash_reset:
     cmp r6, #0x09
     bne menu_keys_done
+    bl menu_working
     ldr r12, =SPLASH_RESET
     blx r12
-    cmp r0, #0
+    mov r5, r0
+    bl menu_working_end
+    cmp r5, #0
     moveq r0, #0x44             ; 0x44 the firmware's image is back
     movne r0, #0x43             ; else the flash write failed (or the editor is off), said as the write error
     ldr r1, =MENU_STATE
@@ -8377,7 +8485,9 @@ menu_keys_splash_draw:
     pop {r4, r5, r6, lr}        ; the switch destroys this screen: jump, do not come back
     ldr pc, =SPLASH_DRAW
 menu_keys_save:
+    bl menu_working             ; the settings go to the card and the flash
     bl menu_settings_save
+    bl menu_working_end
 menu_keys_done:
     mov r0, r4
     bl menu_show
@@ -8399,6 +8509,9 @@ menu_slot_exit:
     beq egg_exit
     push {r1, r2, r4, lr}
     ldr r2, =MENU_STATE
+    ldrb r3, [r2, #M_SPLASH_OPEN]   ; SPLASH IMPORT's browser: EXIT closes it, the page stays on "press [ Enter ]"
+    cmp r3, #0
+    bne menu_exit_splash
     ldr r3, [r2, #M_LEVEL]
     cmp r3, #0
     cmpne r3, #M_LEVEL_BLECHY
@@ -8429,6 +8542,12 @@ menu_slot_exit:
 menu_exit_import_step:
     mov r12, #0
     strb r12, [r2, #M_IS_STEP]
+    str r12, [r2, #M_STATUS]
+    b menu_exit_show
+menu_exit_splash:
+    mov r4, r0
+    mov r12, #0
+    strb r12, [r2, #M_SPLASH_OPEN]
     str r12, [r2, #M_STATUS]
     b menu_exit_show
 menu_exit_se:
