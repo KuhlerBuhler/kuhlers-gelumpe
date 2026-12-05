@@ -6,7 +6,8 @@ check.py runs `cases` on every patched copy of the sampler that carries the BLEC
 loads the file into RAM and starts it from the reset path. A start without MENU, with EXIT held too, with no folder, and every
 file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
 sees no erase and no program command on the way, and a panel turned during the start does not stop it. With e2sSample.all on the
-card the loading bar holds the start image on the display before the menu opens; the menu still draws.
+card the loading bar holds the start image on the display before the menu opens; the menu still draws. With nine files every
+step moves the choice by one and stops at both ends, and WRITE starts each of the nine.
 
     tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
 """
@@ -32,6 +33,7 @@ from splash_cases import Dev
 STATE = 0xC0190100 + 0xE00      # MG_WORK + BM_AT of the sampler builds
 MAGIC = 0x544F4F42
 MENU, EXIT, WRITE = 0x09, 0x0D, 0x0E
+PART_PREV, PART_NEXT = 0x0B, 0x0F
 KILL = menu_cases.KILL
 FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
@@ -52,10 +54,10 @@ def vsb(payload, header=HEADER):
     return header + payload
 
 
-def marked(payload):
+def marked(payload, letter=b"X"):
     """The image with one letter of the menu's title changed: shows in RAM which image runs."""
     at = payload.index(TITLE)
-    return payload[:at] + b"START FROM CARX" + payload[at + 15:]
+    return payload[:at] + b"START FROM CAR" + letter + payload[at + 15:]
 
 
 def card(files):
@@ -312,8 +314,90 @@ def case_start_between_messages(payload, flash=None):
     return [entry("jump_between_panel_messages", cut == [0, 0, 0], f"bytes of a cut message at the jump after waits 0.03/0.07/0.15 s: {cut}")]
 
 
+NINE = 9
+
+
+def files_nine(payload):
+    """NINE files, each image marked with its number: more than the four rows and more than five (choice 5 once read as the key
+    "previous")."""
+    return {f"{FOLDER}/File{n}.VSB": vsb(marked(payload, str(n).encode())) for n in range(1, NINE + 1)}
+
+
+def case_choose_limits(payload, flash=None):
+    """Every step of the wheel and the keys moves the choice by one, both ways, and stops at the first and the last file."""
+    dev = boot(payload, files_nine(payload))
+    up(dev, MENU)
+    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(state(dev)[3])]
+    steps = (lambda: dev.turn(1), lambda: dev.press("edit_next"), lambda: dev.press(PART_NEXT))
+    back = (lambda: dev.turn(-1), lambda: dev.press("edit_prev"), lambda: dev.press(PART_PREV))
+    up_seq, down_seq = [], []
+    for i in range(NINE + 2):
+        steps[i % 3]()
+        up_seq.append(state(dev)[2])
+    for i in range(NINE + 2):
+        back[i % 3]()
+        down_seq.append(state(dev)[2])
+    want_up = list(range(1, NINE)) + [NINE - 1] * 3
+    want_down = list(range(NINE - 2, -1, -1)) + [0] * 3
+    out = [entry("choice_steps_one_and_stops", names == [f"File{n}.VSB".encode() for n in range(1, NINE + 1)]
+                 and up_seq == want_up and down_seq == want_down and not dev.m.asserts,
+                 f"names {len(names)}, choices next {up_seq} (want {want_up}), previous {down_seq} (want {want_down})")]
+    five = {k: v for k, v in files_nine(payload).items() if int(k[-5]) <= 5}
+    dev = boot(payload, five)
+    up(dev, MENU)
+    seq = []
+    for i in range(7):
+        steps[i % 3]()
+        seq.append(state(dev)[2])
+    out.append(entry("next_on_the_last_of_five_stays", state(dev)[3] == 5 and seq == [1, 2, 3, 4, 4, 4, 4] and not dev.m.asserts,
+                     f"count {state(dev)[3]}, choices next {seq} (want [1, 2, 3, 4, 4, 4, 4])"))
+    return out
+
+
+def start_nth(payload, k):
+    """Choose file k (0 based) and WRITE: even k by stepping forward, odd k from the last file back. True when file k+1 runs."""
+    dev = boot(payload, files_nine(payload))
+    up(dev, MENU)
+    if k % 2 == 0:
+        for i in range(k):
+            dev.turn(1) if i % 2 else dev.press("edit_next")
+    else:
+        for i in range(NINE - 1):
+            dev.press(PART_NEXT)
+        for i in range(NINE - 1 - k):
+            dev.turn(-1) if i % 2 else dev.press("edit_prev")
+    sel = state(dev)[2]
+    dev.press(MENU)
+    hits = resets(dev)
+    dev.press(WRITE, 0.05)
+    t = 0.0
+    while not hits and t < 20.0:
+        dev.run(0.25)
+        t += 0.25
+    dev.run(1.0)
+    ran = [n for n in range(1, NINE + 1) if dev.read(0xC0000000 + payload.index(TITLE), 15) == b"START FROM CAR" + str(n).encode()]
+    return sel, ran, len(hits)
+
+
+def start_each(payload, ks):
+    out = []
+    for k in ks:
+        sel, ran, hits = start_nth(payload, k)
+        out.append(entry(f"write_starts_file_{k + 1}_of_{NINE}", sel == k and ran == [k + 1] and hits == 1,
+                         f"choice {sel} (want {k}), running image {ran} (want [{k + 1}]), reset path entries {hits}"))
+    return out
+
+
+def case_start_each_low(payload, flash=None):
+    return start_each(payload, range(0, 5))
+
+
+def case_start_each_high(payload, flash=None):
+    return start_each(payload, range(5, NINE))
+
+
 GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
-          case_with_samples, case_start_between_messages)
+          case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high)
 
 
 def group_entries(payload, flash, i):

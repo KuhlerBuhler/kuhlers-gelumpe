@@ -156,27 +156,29 @@ bm_off:
 bm_out:
     pop {r4-r11, pc}
 
+; bm_next and bm_prev keep r0, the key bm_wait tests next: a new choice in r0 would read as a key (choice 5 as "previous").
+; Clobber r1 and r2.
 bm_next:
-    ldr r0, [r4, #BM_SEL]
+    ldr r2, [r4, #BM_SEL]
     ldr r1, [r4, #BM_COUNT]
-    add r0, r0, #1
-    cmp r0, r1
+    add r2, r2, #1
+    cmp r2, r1
     bxhs lr
-    str r0, [r4, #BM_SEL]
+    str r2, [r4, #BM_SEL]
     ldr r1, [r4, #BM_TOP]
     add r1, r1, #BM_ROWS-1
-    cmp r0, r1
-    subhi r1, r0, #BM_ROWS-1
+    cmp r2, r1
+    subhi r1, r2, #BM_ROWS-1
     strhi r1, [r4, #BM_TOP]
     bx lr
 bm_prev:
-    ldr r0, [r4, #BM_SEL]
-    subs r0, r0, #1
+    ldr r2, [r4, #BM_SEL]
+    subs r2, r2, #1
     bxmi lr
-    str r0, [r4, #BM_SEL]
+    str r2, [r4, #BM_SEL]
     ldr r1, [r4, #BM_TOP]
-    cmp r0, r1
-    strlo r0, [r4, #BM_TOP]
+    cmp r2, r1
+    strlo r2, [r4, #BM_TOP]
     bx lr
 
 ; The *.VSB files of the folder (not folders, not names that start with a dot), up to BM_MAX in folder order, into BM_NAMES;
