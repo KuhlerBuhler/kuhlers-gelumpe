@@ -1,53 +1,44 @@
 #!/bin/bash
-# One-stop debrick on a Raspberry Pi 4: find the wire order, load a firmware into RAM, show the display,
-# then walk to SOFTWARE UPDATE with the panel keys.
-# Usage: ./debrick.sh [image.bin | SYSTEM.VSB]     without an argument it offers the files in ./firmware/
+# One-stop debrick on a Raspberry Pi 4 with Korg's original firmware: check the file, find the wire order, load the
+# image into RAM, verify it, start it. SOFTWARE UPDATE is then done with the keys on the device.
+# Usage: ./debrick.sh [SYSTEM.VSB]     without an argument it offers the files in ./firmware/
 # Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
 set -u
 cd "$(dirname "$0")" || exit 1
 
 pick_firmware() {
   local files=() f i
-  for f in firmware/*.bin firmware/*.VSB firmware/*.vsb *.bin; do [ -f "$f" ] && files+=("$f"); done
-  [ ${#files[@]} -gt 0 ] || { echo "no firmware: put a .bin or SYSTEM.VSB into $(pwd)/firmware/" >&2; exit 1; }
-  echo "Firmware:" >&2
+  for f in firmware/*.VSB firmware/*.vsb; do [ -f "$f" ] && files+=("$f"); done
+  [ ${#files[@]} -gt 0 ] || { echo "Keine Firmware gefunden: lege Korgs SYSTEM.VSB in $(pwd)/firmware/" >&2; exit 1; }
+  echo "Welche Firmware?" >&2
   for i in "${!files[@]}"; do echo "  $((i + 1))) ${files[$i]}" >&2; done
-  read -rp "number: " i
-  echo "${files[$((i - 1))]:?invalid choice}"
+  read -rp "Nummer: " i
+  echo "${files[$((i - 1))]:?Ungültige Wahl}"
 }
 
 FW=${1:-$(pick_firmware)}
-[ -f "$FW" ] || { echo "not found: $FW"; exit 1; }
-size=$(stat -c %s "$FW")
-if [ "$size" = 2097408 ]; then  # SYSTEM.VSB: 0x100 byte header in front of the 0x200000 byte image
-  tail -c +257 "$FW" > /tmp/debrick-image.bin; FW=/tmp/debrick-image.bin; size=2097152
-fi
-[ "$size" = 2097152 ] || { echo "image must be 0x200000 bytes, $FW has $size"; exit 1; }
+[ -f "$FW" ] || { echo "Datei nicht gefunden: $FW"; exit 1; }
+read -rp "Welche Electribe liegt vor dir? rot (Sampler) oder blau (Electribe 2)? [rot/blau] " color
+case "$color" in b*|B*) model=blue ;; *) model=red ;; esac
+python3 check-vsb.py "$FW" "$model" || exit 1
+tail -c +257 "$FW" > /tmp/debrick-image.bin  # the image without the 0x100 byte VSB head
 
-echo "1/4 Switch the electribe ON now. Looking for the wire order..."
+echo
+echo "1/3 Schalte die Electribe jetzt EIN. Ich suche die Kabelreihenfolge..."
 sudo python3 find-pins.py --out found.cfg --wait 120 || exit 1
 export CFG=found.cfg
 
-echo "2/4 Now switch the electribe OFF and ON again. The firmware loads 45 s after power on."
-./late.sh "$FW" || exit 1
+echo
+echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einschalten lade ich die Firmware."
+./late.sh /tmp/debrick-image.bin || exit 1
 
-echo "3/4 Display:"
-sleep 8
-python3 jt.py disp
+cat <<'MSG'
 
-cat <<'EOF'
-4/4 SOFTWARE UPDATE. The SD card needs a good SYSTEM.VSB in the right folder.
-Path on the device: MENU, LEFT until DATA UTILITY, MENU, RIGHT until SOFTWARE UPDATE
-(FACTORY RESET comes just before it), then MENU, MENU, MENU.
-Type keys one by one (menu, left, right, exit, write), Enter shows the display, q quits.
-The last MENU on "Are You Sure ?" starts the flash write; that is your call.
-EOF
-python3 press2.py install show
-while read -rp "key: " k; do
-  case "$k" in
-    q) break ;;
-    "") python3 press2.py show ;;
-    menu|left|right|exit|write) python3 press2.py "$k" ;;
-    *) echo "unknown key" ;;
-  esac
-done
+3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Steht etwas auf dem Display, mach am Gerät weiter:
+  MENU drücken
+  mit EDIT bis DATA UTILITY drehen, MENU drücken
+  mit EDIT bis SOFTWARE UPDATE drehen (FACTORY RESET kommt kurz davor)
+  dreimal MENU drücken, beim letzten fragt das Gerät "Are You Sure ?"
+Erst dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. Danach startet es von selbst normal.
+Zeigt das Display "00": das Kabel C272 zum Bedienfeld prüfen, dann nochmal starten.
+MSG

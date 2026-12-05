@@ -130,7 +130,7 @@ def main():
     ap.add_argument("--wait", type=float, default=0, help="keep scanning this many seconds until the device is on")
     a = ap.parse_args()
     if subprocess.run(["pgrep", "-x", "openocd"], capture_output=True).returncode == 0:
-        sys.exit("openocd is running, stop it first (sudo pkill openocd)")
+        sys.exit("OpenOCD läuft noch. Erst beenden: sudo pkill openocd")
     subprocess.run(["pinctrl", "set", ",".join(map(str, PINS)), "ip", "pd"], check=False)
     g = Gpio()
     end = time.time() + a.wait
@@ -139,20 +139,20 @@ def main():
             m, idc = scan(g)
             if m or time.time() >= end:
                 break
-            print("no IDCODE yet, is the device on? scanning again")
+            print("Noch keine Antwort. Ist das Gerät eingeschaltet? Ich suche weiter...")
             time.sleep(1)
     finally:
         g.all_input()
         subprocess.run(["pinctrl", "set", ",".join(map(str, PINS)), "ip", "pn"], check=False)
     if not m:
-        print("no valid IDCODE on any wire order: check GND, power, J9 (not J10)")
+        print("Keine Verbindung zur CPU: sitzt das GND-Kabel auf J9? Ist das Gerät eingeschaltet? J9, nicht J10.")
         return 1
-    print(f"IDCODE {idc:#010x}")
+    print(f"CPU gefunden (IDCODE {idc:#010x}). Kabelreihenfolge:")
     for name in ("tck", "tms", "tdi", "tdo", "trst"):
         p = m[name]
-        print(f"  {name.upper():5} " + (f"GPIO{p} (pin {HEADER[p]})" if p is not None else "not used"))
+        print(f"  {name.upper():5} " + (f"GPIO{p} (pin {HEADER[p]})" if p is not None else "nicht gesteckt"))
     write_cfg(a.out, m)
-    print("wrote", a.out)
+    print("Gespeichert in", a.out)
     return 0
 
 

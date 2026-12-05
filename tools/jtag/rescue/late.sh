@@ -8,8 +8,10 @@ pin() { awk -v n="$1" '$1=="adapter" && $2=="gpio" && $3==n {print $4}' "$CFG"; 
 TMS=$(pin tms); TRST=$(pin trst)
 sudo pkill openocd; sleep 0.3
 sudo pinctrl set "$(pin tms),$(pin tdi),$(pin tck)" ip pn; [ -n "$TRST" ] && sudo pinctrl set "$TRST" op dl
-echo "waiting for power off"; while pinctrl lev "$TMS" | grep -q 1; do sleep 0.05; done
-echo "OFF, waiting for power on"; while ! pinctrl lev "$TMS" | grep -q 1; do sleep 0.01; done
-echo "ON $(date +%T)"; sleep 45
+echo "Warte, bis das Gerät aus ist..."; while pinctrl lev "$TMS" | grep -q 1; do sleep 0.05; done
+echo "Aus. Jetzt wieder einschalten."; while ! pinctrl lev "$TMS" | grep -q 1; do sleep 0.01; done
+echo "Ein ($(date +%T)). Bitte 45 Sekunden warten..."; sleep 45
 ./rescue.sh "$IMAGE" 500
-echo "rescue rc=$?"
+rc=$?
+[ $rc = 0 ] || echo "Rettung abgebrochen (Code $rc)."
+exit $rc

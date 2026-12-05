@@ -15,9 +15,9 @@ ask() {  # reads the terminal even when the script itself came through a pipe
 }
 
 run_on_pi() {
-  echo "Setting up this Pi..."
+  echo "Richte diesen Pi ein..."
   curl -fsSL "$RAW/setup-pi.sh" | GELUMPE_BRANCH=$BRANCH bash
-  [ $DRY = 1 ] && { echo "Dry run: stopping before debrick.sh."; exit 0; }
+  [ $DRY = 1 ] && { echo "Probelauf: Ich höre vor debrick.sh auf."; exit 0; }
   cd ~/kuhlers-gelumpe/tools/jtag/rescue && exec ./debrick.sh
 }
 
@@ -38,7 +38,7 @@ find_pis() {  # raspberrypi.local plus every host with SSH open and a Raspberry 
          || ipconfig getifaddr en0 2>/dev/null || true)
   [ -n "$net" ] || return 0
   net=${net%.*}
-  echo "Searching the network $net.0/24 for a Raspberry Pi (a few seconds)..." >&2
+  echo "Suche den Raspberry Pi im Netz $net.0/24 (ein paar Sekunden)..." >&2
   for i in $(seq 1 254); do (open22 "$net.$i" && echo "$net.$i") & done > /tmp/gelumpe-ssh-hosts
   wait
   arp -an 2>/dev/null | while read -r _ ipp _ mac _; do
@@ -51,40 +51,42 @@ find_pis() {  # raspberrypi.local plus every host with SSH open and a Raspberry 
 pick_pi() {
   local hits=() h
   while read -r h; do [ -n "$h" ] && hits+=("$h"); done < <(find_pis | sort -u)  # no mapfile: macOS ships bash 3.2
-  if [ ${#hits[@]} -eq 1 ]; then echo "Found a Raspberry Pi at ${hits[0]}" >&2; echo "${hits[0]}"; return; fi
+  if [ ${#hits[@]} -eq 1 ]; then echo "Raspberry Pi gefunden: ${hits[0]}" >&2; echo "${hits[0]}"; return; fi
   if [ ${#hits[@]} -gt 1 ]; then
-    echo "Found several Raspberry Pis:" >&2
+    echo "Mehrere Raspberry Pis gefunden:" >&2
     for i in "${!hits[@]}"; do echo "  $((i + 1))) ${hits[$i]}" >&2; done
-    echo "${hits[$(( $(ask "Which one? (number)" 1) - 1 ))]}"; return
+    echo "${hits[$(( $(ask "Welcher? (Nummer)" 1) - 1 ))]}"; return
   fi
-  ask "No Raspberry Pi found. Type its address (for example 192.168.1.50):" ""
+  ask "Kein Raspberry Pi gefunden. Gib seine Adresse ein (steht im Router, z. B. 192.168.1.50):" ""
 }
 
 run_remote() {
   local host user vsb ctl
-  host=$(pick_pi); [ -n "$host" ] || { echo "No address, stopping."; exit 1; }
-  user=$(ask "User name on the Pi [pi]:" pi)
-  vsb=$(ask "Path to your SYSTEM.VSB (drag the file into this window):" "")
+  host=$(pick_pi); [ -n "$host" ] || { echo "Keine Adresse, ich höre auf."; exit 1; }
+  user=$(ask "Benutzername auf dem Pi [pi]:" pi)
+  vsb=$(ask "Korgs Original-SYSTEM.VSB für dein Modell (Datei einfach ins Fenster ziehen):" "")
   vsb=${vsb//\'/}; vsb=${vsb%"${vsb##*[![:space:]]}"}
-  [ -f "$vsb" ] || { echo "File not found: $vsb"; exit 1; }
+  [ -f "$vsb" ] || { echo "Datei nicht gefunden: $vsb"; exit 1; }
+  [ "$(wc -c < "$vsb" | tr -d ' ')" = 2097408 ] || {
+    echo "Das ist keine SYSTEM.VSB (falsche Größe). Lade Korgs Original-Firmware für dein Modell herunter."; exit 1; }
   ctl=$(mktemp -u /tmp/gelumpe-ssh-XXXX)
   local opts=(-o ControlMaster=auto -o ControlPath="$ctl" -o ControlPersist=10m)
   # GELUMPE_SSH_KEY: optional key file instead of the password
   [ -n "${GELUMPE_SSH_KEY:-}" ] && opts+=(-i "$GELUMPE_SSH_KEY")
   trap 'ssh "${opts[@]}" -O exit "$user@$host" 2>/dev/null || true' EXIT
-  echo "Connecting to $user@$host (it may ask for the Pi password once)..."
+  echo "Verbinde mit $user@$host (fragt einmal nach dem Pi-Passwort)..."
   ssh "${opts[@]}" "$user@$host" "mkdir -p ~/gelumpe-upload"
   scp "${opts[@]}" "$vsb" "$user@$host:gelumpe-upload/SYSTEM.VSB"
   ssh "${opts[@]}" "$user@$host" "curl -fsSL $RAW/setup-pi.sh | GELUMPE_BRANCH=$BRANCH bash \
     && mv ~/gelumpe-upload/SYSTEM.VSB ~/kuhlers-gelumpe/tools/jtag/rescue/firmware/SYSTEM.VSB"
-  [ $DRY = 1 ] && { echo "Dry run: stopping before debrick.sh."; exit 0; }
-  ssh -t "${opts[@]}" "$user@$host" "cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh firmware/SYSTEM.VSB"
+  [ $DRY = 1 ] && { echo "Probelauf: Ich höre vor debrick.sh auf."; exit 0; }
+  ssh -t "${opts[@]}" "$user@$host" "cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh firmware/SYSTEM.VSB"  # debrick.sh checks Korg 2.02 and the model
 }
 
 if grep -qs "Raspberry Pi" /proc/device-tree/model; then
-  answer=$(ask "Is this the Raspberry Pi the electribe is connected to? [Y/n]" y)
+  answer=$(ask "Ist das der Raspberry Pi, an dem die Electribe hängt? [J/n]" y)
 else
-  answer=$(ask "Are you on the Raspberry Pi right now (y), or on another computer (n)? [y/N]" n)
+  answer=$(ask "Bist du gerade auf dem Raspberry Pi (j) oder auf einem anderen Computer (n)? [j/N]" n)
 fi
 case "$answer" in
   [yYjJ]*) run_on_pi ;;
