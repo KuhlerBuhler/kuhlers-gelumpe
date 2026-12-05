@@ -40,6 +40,32 @@ device asks first.
    script says: switch the device on (it looks for the wire order), off and on again, wait 45 s. Then it shows the
    display and asks for keys up to SOFTWARE UPDATE. The last MENU writes flash.
 
+## Easier: from your own computer
+
+Instead of steps 2, 3 and 5 on the Pi, everything works from your own computer on the same network. Do steps 1 and
+4 first, then run a start script. It asks whether you are on the Pi or on another computer, finds the Pi on the
+network, asks for the user name and the `SYSTEM.VSB`, copies it over, sets up the Pi and starts the rescue. You see
+everything the Pi prints right away.
+
+- **Windows 10/11**: open PowerShell and type:
+
+  ```powershell
+  irm https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.ps1 | iex
+  ```
+
+  Or download `start.bat` and double-click it. You pick the firmware in a file window. The Pi password is asked
+  twice.
+- **Mac and Linux**: open Terminal and type:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.sh -o start.sh && bash start.sh
+  ```
+
+  Drag the `SYSTEM.VSB` into the window when it asks for the path. The Pi password is asked once.
+
+If the script finds no Pi, it asks for its address (your router shows it). `--dry-run` (Mac/Linux) or
+`$env:GELUMPE_DRY = "1"` (Windows) only sets up and stops before the device.
+
 ## Pitfalls
 
 - Display shows "00": the firmware waits for the panel. Check cable C272 to the panel board (it sat crooked on 13.11.).

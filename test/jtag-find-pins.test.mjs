@@ -17,8 +17,17 @@ test("JTAG rescue shell scripts parse and pass shellcheck", () => {
     assert.equal(r.status, 0, f + r.stderr);
   }
   // the scripts debrick.sh runs; catch.sh is a kept record of a way that did not work
-  const used = ["setup-pi.sh", "debrick.sh", "late.sh", "rescue.sh"].map((f) => join(dir, f));
+  const used = ["setup-pi.sh", "start.sh", "debrick.sh", "late.sh", "rescue.sh"].map((f) => join(dir, f));
   const sc = spawnSync("shellcheck", ["-S", "warning", ...used], { encoding: "utf8" });
   if (sc.error) return; // no shellcheck on this machine; CI runners have it
   assert.equal(sc.status, 0, sc.stdout);
+});
+
+test("Windows launcher start.ps1 parses", () => {
+  const script =
+    '$e=$null; [System.Management.Automation.Language.Parser]::ParseFile("tools/jtag/rescue/start.ps1",[ref]$null,[ref]$e) | Out-Null; ' +
+    "if ($e.Count) { $e | ForEach-Object { $_.ToString() }; exit 1 }";
+  const r = spawnSync("pwsh", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+  if (r.error) return; // no PowerShell here; GitHub's Linux runners ship pwsh
+  assert.equal(r.status, 0, r.stdout + r.stderr);
 });

@@ -40,6 +40,32 @@ schreibt, und das fragt das Gerät selbst nach.
    Skript sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Danach
    zeigt es den Bildschirm und fragt nach Tasten bis SOFTWARE UPDATE. Das letzte MENU schreibt den Flash.
 
+## Einfacher: vom eigenen Computer aus
+
+Statt Schritt 2, 3 und 5 auf dem Pi geht alles vom eigenen Computer im selben Netz. Erst Schritt 1 und 4 erledigen,
+dann ein Startskript aufrufen. Es fragt, ob du gerade auf dem Pi oder auf einem anderen Computer bist, sucht den Pi
+im Netz, fragt nach Benutzername und `SYSTEM.VSB`, kopiert sie hin, richtet den Pi ein und startet die Rettung.
+Alles, was der Pi ausgibt, siehst du direkt.
+
+- **Windows 10/11**: PowerShell öffnen und eingeben:
+
+  ```powershell
+  irm https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.ps1 | iex
+  ```
+
+  Oder `start.bat` herunterladen und doppelt anklicken. Die Firmware wählst du in einem Dateifenster. Das
+  Pi-Passwort wird zweimal gefragt.
+- **Mac und Linux**: Terminal öffnen und eingeben:
+
+  ```bash
+  curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.sh -o start.sh && bash start.sh
+  ```
+
+  Die `SYSTEM.VSB` einfach ins Fenster ziehen, wenn nach dem Pfad gefragt wird. Das Pi-Passwort wird einmal gefragt.
+
+Findet das Skript keinen Pi, fragt es nach seiner Adresse (steht im Router). `--dry-run` (Mac/Linux) bzw.
+`$env:GELUMPE_DRY = "1"` (Windows) richtet nur ein und hört vor dem Gerät auf.
+
 ## Fallstricke
 
 - Bildschirm zeigt "00": die Firmware wartet auf das Bedienfeld. Kabel C272 zum Bedienfeld prüfen (saß am 13.11.
