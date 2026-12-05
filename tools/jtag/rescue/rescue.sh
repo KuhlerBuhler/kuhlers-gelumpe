@@ -5,7 +5,7 @@
 cd "$(dirname "$0")"
 IMAGE=$(realpath "${1:?usage: rescue.sh <image.bin> [kHz]}")
 sudo pkill openocd; sleep 1
-(sudo nohup openocd -s .. -f pi4.cfg -c "adapter speed ${2:-1000}; init" > oocd.log 2>&1 &); sleep 3
+(sudo nohup openocd -s .. -f "${CFG:-pi4.cfg}" -c "adapter speed ${2:-1000}; init" > oocd.log 2>&1 &); sleep 3
 grep -q "Examination succeed" oocd.log || { echo "NO CPU"; tail -3 oocd.log; exit 1; }
 python3 oc.py "capture halt" > h.txt
 ttb=$(python3 oc.py "capture {arm mrc 15 0 2 0 0}" | grep -o "0x[0-9a-f]*"); echo TTB $ttb
