@@ -11,8 +11,12 @@ when you run SOFTWARE UPDATE on the device.
 
 | File | What |
 |---|---|
+| `debrick.sh [image]` | Does it all: `find-pins.py`, `late.sh` with `found.cfg`, display, keys to SOFTWARE UPDATE. Guide: [docs/jtag-debrick.en.md](../../../docs/jtag-debrick.en.md) |
+| `start.sh`, `start.ps1`, `start.bat` | Launcher for Mac/Linux and Windows: finds the Pi on the network (raspberrypi.local, then port 22 plus Raspberry Pi MAC prefixes), copies the SYSTEM.VSB, runs setup and `debrick.sh` over ssh. `--dry-run` / `GELUMPE_DRY=1` stops before the device |
+| `setup-pi.sh` | One-time Pi setup: OpenOCD, clone to `~/kuhlers-gelumpe`, wiring. Runs as a curl one-liner, see the guide |
+| `find-pins.py` | Finds the wire order on Pi pins 23/29/31/33/37 by reading the ICEPick IDCODE for all 120 orders (plus a pass without TRST); a pattern sent through TDI must come back, and TRST held low must silence the TAP. Writes `found.cfg`. Read only. Tested against a software TAP in `test_find_pins.py` |
 | `pi4.cfg` | Adapter: Pi 4, pins TCK 11, TMS 5, TDI 6, TDO 13, TRST 26 (jumper wires plugged onto J9, not soldered) |
-| `late.sh <image.bin>` | Holds TRST low, waits for a power cycle, gives ROM and boot loader 45 s, then runs `rescue.sh` at 500 kHz. This is what worked |
+| `late.sh <image.bin>` | `CFG=found.cfg` picks another adapter file. Holds TRST low, waits for a power cycle, gives ROM and boot loader 45 s, then runs `rescue.sh` at 500 kHz. This is what worked |
 | `rescue.sh <image.bin> [kHz]` | Halts the running firmware, checks the boot loader set up the MMU (TTB `0x8001C000`), loads the image to `0xC0000000` and jumps in with the MMU state the boot loader leaves |
 | `catch.sh <image.bin>` + `catch.tcl` | Tries to catch the CPU in the boot loader at power on and start the image at the entry. Did not work on 13.11. |
 | `oc.py` | Sends commands to OpenOCD's TCL port 6666 |

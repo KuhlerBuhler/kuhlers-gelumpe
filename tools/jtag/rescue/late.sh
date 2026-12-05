@@ -1,12 +1,15 @@
 #!/bin/bash
 # Hold TRST low, wait for a power cycle, let ROM and boot loader finish (45 s), then run rescue.sh.
-# Usage: ./late.sh <image.bin>   (PATCH is passed on)
-cd "$(dirname "$0")"
+# Usage: ./late.sh <image.bin>   (PATCH and CFG are passed on; CFG defaults to pi4.cfg)
+cd "$(dirname "$0")" || exit 1
 IMAGE=$(realpath "${1:?usage: late.sh <image.bin>}")
+export CFG=${CFG:-pi4.cfg}
+pin() { awk -v n="$1" '$1=="adapter" && $2=="gpio" && $3==n {print $4}' "$CFG"; }
+TMS=$(pin tms); TRST=$(pin trst)
 sudo pkill openocd; sleep 0.3
-sudo pinctrl set 5,6,11 ip pn; sudo pinctrl set 26 op dl
-echo "waiting for power off"; while pinctrl lev 5 | grep -q 1; do sleep 0.05; done
-echo "OFF, waiting for power on"; while ! pinctrl lev 5 | grep -q 1; do sleep 0.01; done
+sudo pinctrl set "$(pin tms),$(pin tdi),$(pin tck)" ip pn; [ -n "$TRST" ] && sudo pinctrl set "$TRST" op dl
+echo "waiting for power off"; while pinctrl lev "$TMS" | grep -q 1; do sleep 0.05; done
+echo "OFF, waiting for power on"; while ! pinctrl lev "$TMS" | grep -q 1; do sleep 0.01; done
 echo "ON $(date +%T)"; sleep 45
 ./rescue.sh "$IMAGE" 500
 echo "rescue rc=$?"
