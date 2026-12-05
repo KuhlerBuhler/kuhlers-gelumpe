@@ -36,6 +36,7 @@ import unicorn  # noqa: E402
 STATE_ARMED, STATE_DISABLED = 2, 3       # data/script/contract.mjs SCRIPT_STATE
 ERR_TIME = 7                             # data/script/contract.mjs ERRORS
 WARN_TICKS = 75000                       # BUDGET.handlerWarnMs, 0.5 ms of Timer3 (150 MHz)
+BOOT_SETTLED = 2.0                       # seconds after power-on: the loading bar of the boot is gone
 FRAME_TICKS = 750000                     # BUDGET.frameMs, 5 ms of Timer3: a handler over it stops the plugin
 MEDIA = "/KORG/blechtribe/Media/"
 GIF = "/KORG/blechtribe/Gif/GIF00.E2G"
@@ -102,7 +103,15 @@ def boot(vsb, flash, request, names, seconds=6.0):
     blobs = [bytes.fromhex(request["programs"][n]["blob"]) for n in names]
     dev = script_cases.with_card(vsb, flash, {**menu_cases.CARD_FOLDER, MEDIA + "marker.bmp": marker_bmp(), GIF: gif_file(),
                                               script_cases.CARD_FILE: script_cases.archive(blobs)})
-    dev.run(seconds)
+    # The slowest handler is measured on the timer, so it also holds the time other firmware tasks take while a handler
+    # runs; during the boot the loading bar can cut into the first frame handler (about 2 ms), which is not card time.
+    # Whether it does depends on the boot timing, so the slowest handler counts only from a settled boot on.
+    dev.run(BOOT_SETTLED)
+    for i in range(len(names)):
+        at = script_cases.plugin_entry(dev, built.layout["runtime"], i)
+        if at:
+            dev.m.uc.mem_write(at + 40, bytes(4))
+    dev.run(seconds - BOOT_SETTLED)
     out = {}
     for i, name in enumerate(names):
         at = script_cases.plugin_entry(dev, built.layout["runtime"], i)

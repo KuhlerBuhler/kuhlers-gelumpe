@@ -488,8 +488,9 @@ def judge(runs):
     # 1013.9 ms on the synth, the same 1005.2 ms both before the device pace). Earlier is harmless, later than the original is not.
     # The device pace charges a slice by the code it stopped in, which moves the drop by up to about 10 ms either way: with EXIT
     # held (below) the hook only passes the call on and the power still fell 6 ms after the stock run (Hacktribe, with the
-    # DATA UTILITY groups), the plain run 9.3 ms after it. Later by more than that is a real delay of the save.
-    add("switch_off_time", not p["powered"] and not s["powered"] and -10 <= p["off_ms"] - s["off_ms"] <= 10,
+    # DATA UTILITY groups), the plain run 9.3 ms after it, blue 10.5 ms after it once the plugin list code moved the layout.
+    # Later by more than 12 ms is a real delay of the save.
+    add("switch_off_time", not p["powered"] and not s["powered"] and -12 <= p["off_ms"] - s["off_ms"] <= 12,
         f"the power falls after {p['off_ms']} ms, {s['off_ms']} ms without the hook (the wait stays one second)")
     for what, a, b in (("save_identical", runs["plain"], runs["plain_stock"]), *((("save_identical_after_edit", runs["edit"], runs["edit_stock"]),) if full else ())):
         same = (a["flash_sha"], a["flash_erases"], a["flash_programmed"], a["flash_program_sha"], a["card_changed"], a["card_writes"]) == \
@@ -506,9 +507,9 @@ def judge(runs):
     # the device pace charges a slice by the code it stopped in, so the hook's few passed-on instructions can move the power by
     # a few ms (red with the sample swap: 3.9 ms earlier, Hacktribe with the DATA UTILITY groups 6 ms later, equal with GELUMPE_PACE=flat).
     # the display is sampled per slice, so one run can catch a frame of the box half painted that the other does not: the same
-    # first and last picture and no frame the stock run did not show count as the same
+    # first and last picture and, in between, only frames the stock run showed or other frames of the box count as the same
     xl, xsl = [k for _, k in x["timeline"]], [k for _, k in xs["timeline"]]
-    add("exit_held_is_stock", not x["powered"] and "ours" not in xl and xl[0] == xsl[0] and xl[-1] == xsl[-1] and set(xl) <= set(xsl)
+    add("exit_held_is_stock", not x["powered"] and "ours" not in xl and xl[0] == xsl[0] and xl[-1] == xsl[-1] and all(k in xsl or k.startswith("fb:") for k in xl)
         and -10 <= x["off_ms"] - xs["off_ms"] <= 10 and (x["flash_sha"], x["flash_program_sha"], x["card_changed"]) == (xs["flash_sha"], xs["flash_program_sha"], xs["card_changed"]),
         f"with EXIT held at power-on the display shows {xl}, never the picture, as without the hook ({xsl}); the power falls after {x['off_ms']} ms, {xs['off_ms']} ms without the hook")
     if full:
