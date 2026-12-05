@@ -302,6 +302,24 @@ class Link:
         s, a, length, crc2 = struct.unpack_from("<4I", r["words"])
         return begin, {"status": s, "offset": a, "length": length, "crc": crc2}
 
+    def boot_delete(self, name, wait=120.0):
+        """PLUGIN BEGIN with bit 31 and length 0: deletes KORG/blechtribe/System/<name>.VSB, answered as FILE BEGIN is."""
+        raw = name if isinstance(name, bytes) else name.encode("latin1")
+        r, _ = self.ask(spec.FUNC_PBEGIN, struct.pack("<III", spec.FILE_OTHER, 0, 0) + raw.ljust(spec.NAME_MAX, b"\0")[:spec.NAME_MAX], reply=spec.REPLY_FBEGIN, wait=wait)
+        if not r:
+            return None
+        s, a, length = struct.unpack_from("<3I", r["words"])
+        return {"status": s, "offset": a, "length": length}
+
+    def folder_list(self, index, wait=120.0):
+        """FOLDER LIST: entry `index` of KORG/blechtribe/System: status, index, size, attribute (the FatFs result with status 6), name."""
+        r, _ = self.ask(spec.FUNC_LIST, struct.pack("<II", index, 0), reply=spec.REPLY_LIST, wait=wait)
+        if not r:
+            return None
+        s, i, size, attr = struct.unpack_from("<4I", r["words"])
+        name = r["words"][16:16 + spec.LIST_NAME].split(b"\0")[0].decode("latin1")
+        return {"status": s, "index": i, "size": size, "attr": attr, "name": name, "length": len(r["words"])}
+
     def file_copy(self, source, target, n, wait=120.0):
         """FILE COPY between the two sample files: status, the bytes copied and their CRC-32."""
         r, _ = self.ask(spec.FUNC_COPY, struct.pack("<III", source, target, n), reply=spec.REPLY_COPY, wait=wait)
@@ -739,6 +757,97 @@ def file_cases(payload, flash):
     held, lk3 = device(held=KILL)
     r = lk3.file_read(0, 0)
     out.append(entry("file_kill_switch_silent", r is None, "with EXIT held at power-on FILE READ gets no answer"))
+    return out
+
+
+def boot_file_cases(payload, flash):
+    """The firmware files of the boot menu: PLUGIN BEGIN with bit 31 of the offset writes KORG/blechtribe/System/<name>.VSB in blocks read
+    back from the card, refuses the name SYSTEM in any case and a write past the size of a VSB, deletes the file with length 0; FOLDER
+    LIST answers the folder's entries one by one. SYSTEM.VSB and ORIGINAL.BIN are compared byte for byte after every step."""
+    folder = cardstore.card_folder(bytes(payload))
+    vsb, orig = f"KORG/{folder}/System/SYSTEM.VSB", f"KORG/{folder}/System/ORIGINAL.BIN"
+    boot_dir = "KORG/blechtribe/System"
+    out = []
+
+    def device(files=None, held=0):
+        dev = Dev(payload, flash, held)
+        img = fat32.format_image(64 * 1024 * 1024)
+        vol = fat32.Volume(img)
+        for name, data in (files or {}).items():
+            vol.write(name, data)
+        vol.close()
+        dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+        dev.run(1.0)
+        lk = Link(dev)
+        lk.find_channel()
+        return dev, lk
+
+    def on_card(dev, name):
+        try:
+            return fat32.Volume(dev.m.mmc.card.medium.data).read(name)
+        except Exception:
+            return None
+
+    def listing(lk):
+        rows = []
+        for i in range(40):
+            r = lk.folder_list(i)
+            if not r or r["status"] != OK:
+                return rows, r
+            rows.append(r)
+        return rows, None
+
+    rng = random.Random(20261205)
+    system, original = bytes(rng.getrandbits(8) for _ in range(3000)), bytes(rng.getrandbits(8) for _ in range(2000))
+    dev, lk = device({vsb: system, orig: original})
+    untouched = lambda: on_card(dev, vsb) == system and on_card(dev, orig) == original
+    info = lk.info()
+    out.append(entry("boot_files_flag", info and info["flags"] & spec.FLAG_BOOT_FILES, f"INFO flags {info and hex(info['flags'])}"))
+    data = bytes(rng.getrandbits(8) for _ in range(70000))
+    results = [lk.plugin_write("Test-A", data[at:at + spec.MAX_BLOCK], offset=spec.FILE_OTHER | at) for at in range(0, len(data), spec.MAX_BLOCK)]
+    ok = all(b and b["status"] == OK and d and d["status"] == OK and d["crc"] == zlib.crc32(data[i * spec.MAX_BLOCK:(i + 1) * spec.MAX_BLOCK]) for i, (b, d) in enumerate(results))
+    out.append(entry("boot_file_write", ok and on_card(dev, f"{boot_dir}/Test-A.VSB") == data and untouched() and not dev.m.asserts,
+                     f"{len(data)} bytes in {len(results)} blocks, each read back with its CRC: {ok}; {boot_dir}/Test-A.VSB equal: "
+                     f"{on_card(dev, f'{boot_dir}/Test-A.VSB') == data}; SYSTEM.VSB and ORIGINAL.BIN untouched: {untouched()}"))
+    refused = [lk.plugin_write(n, b"x" * 16, offset=spec.FILE_OTHER)[0] for n in ("SYSTEM", "system", "SyStEm")]
+    gone = [lk.boot_delete(n) for n in ("SYSTEM", "system")]
+    sb, sd = lk.plugin_write("SYSTEM2", b"y" * 16, offset=spec.FILE_OTHER)
+    out.append(entry("boot_file_not_system", all(r and r["status"] == RANGE for r in refused + gone) and untouched()
+                     and sb and sb["status"] == OK and sd and sd["status"] == OK and on_card(dev, f"{boot_dir}/SYSTEM2.VSB") == b"y" * 16,
+                     f"the name SYSTEM in any case is refused for a write {[r and r['status'] for r in refused]} and a delete {[r and r['status'] for r in gone]}, "
+                     f"SYSTEM.VSB untouched {untouched()}; SYSTEM2 is another file: {sb and sb['status']}"))
+    bad = [lk.plugin_write(n, b"x", offset=spec.FILE_OTHER)[0] for n in (b"../x", b"a.b", b"", b"a/b")]
+    out.append(entry("boot_file_names", all(r and r["status"] == RANGE for r in bad) and untouched(),
+                     f"a name with a slash, a dot or nothing is refused: {[r and r['status'] for r in bad]}"))
+    lb, ld = lk.plugin_write("Test-A", bytes(0x100), offset=spec.FILE_OTHER | (spec.FILE_LIMIT - 0x100))
+    far, _ = lk.plugin_write("Test-A", bytes(0x100), offset=spec.FILE_OTHER | (spec.FILE_LIMIT - 0x80))
+    wrap, _ = lk.plugin_write("Test-A", bytes(0x100), offset=0xFFFFFFF0)
+    size = len(on_card(dev, f"{boot_dir}/Test-A.VSB") or b"")
+    out.append(entry("boot_file_limit", lb and lb["status"] == OK and ld and ld["status"] == OK and far and far["status"] == RANGE and wrap and wrap["status"] == RANGE
+                     and size == spec.FILE_LIMIT and untouched(),
+                     f"a block that ends at the size of a VSB {lb and lb['status']}, one past it {far and far['status']}, one that wraps {wrap and wrap['status']}; file now {size:#x} bytes"))
+    rows, end = listing(lk)
+    names = {r["name"].upper(): r for r in rows}
+    out.append(entry("boot_folder_list", end and end["status"] == RANGE and end["length"] == spec.LIST_SIZE
+                     and names.get("TEST-A.VSB", {}).get("size") == spec.FILE_LIMIT and names.get("SYSTEM.VSB", {}).get("size") == len(system)
+                     and names.get("ORIGINAL.BIN", {}).get("size") == len(original) and names.get("SYSTEM2.VSB", {}).get("size") == 16,
+                     f"FOLDER LIST: {[(r['name'], r['size'], r['attr']) for r in rows]}, then status {end and end['status']}"))
+    far_list = lk.folder_list(0x10000)
+    out.append(entry("boot_folder_list_range", far_list and far_list["status"] == RANGE, f"index 0x10000: status {far_list and far_list['status']}"))
+    d1, d2 = lk.boot_delete("Test-A"), lk.boot_delete("Test-A")
+    rows, _ = listing(lk)
+    out.append(entry("boot_file_delete", d1 and d1["status"] == OK and on_card(dev, f"{boot_dir}/Test-A.VSB") is None and d2 and d2["status"] == spec.STATUS_FILE
+                     and "TEST-A.VSB" not in {r["name"].upper() for r in rows} and untouched() and not dev.m.asserts,
+                     f"length 0 deletes the file ({d1 and d1['status']}), a second time the card says no ({d2 and d2['status']}); SYSTEM.VSB untouched {untouched()}"))
+    bare, lk2 = device({"KORG/blechtribe/Plugin/keep.txt": b"x"})
+    before, _ = listing(lk2)
+    mb, md = lk2.plugin_write("New", data[:300], offset=spec.FILE_OTHER)
+    after, _ = listing(lk2)
+    out.append(entry("boot_file_fresh_card", not any(r["name"].upper().endswith(".VSB") for r in before) and mb and mb["status"] == OK and md and md["status"] == OK
+                     and on_card(bare, f"{boot_dir}/New.VSB") == data[:300] and [r["name"] for r in after if r["name"].upper().endswith(".VSB")] == ["New.VSB"] and not bare.m.asserts,
+                     f"a card without firmware files: FOLDER LIST {[r['name'] for r in before]} (the start makes the folder), then New.VSB written and listed: {[r['name'] for r in after]}"))
+    held, lk3 = device(held=KILL)
+    out.append(entry("boot_files_kill_switch_silent", lk3.folder_list(0, wait=5.0) is None, "with EXIT held at power-on FOLDER LIST gets no answer"))
     return out
 
 
@@ -1308,7 +1417,7 @@ def case_dev_mode(payload, flash, vectors=None):
 
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
-          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline)   # each its own task in check.py
+          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
@@ -1352,9 +1461,9 @@ def synth_cases(payload, flash):
         out.append(entry("synth_main_screen", dev.m.screen() == 1 and not dev.m.asserts, f"the patched synth firmware is on screen {dev.m.screen()} (1 is the main screen)"))
         info = lk.info()
         table = table_of(payload)
-        out.append(entry("synth_info", info and info["status"] == OK and info["version"] == spec.PROTOCOL_VERSION and info["flags"] == spec.FLAGS & ~spec.FLAG_DOOM & ~spec.FLAG_DEV
+        out.append(entry("synth_info", info and info["status"] == OK and info["version"] == spec.PROTOCOL_VERSION and info["flags"] == spec.FLAGS & ~spec.FLAG_DOOM & ~spec.FLAG_DEV & ~spec.FLAG_BOOT_FILES
                          and info["max_block"] == spec.MAX_BLOCK and info["max_flash"] == spec.FLASH_MAX and info["table_crc"] == zlib.crc32(table),
-                         f"INFO answered with model byte 0x23: flags {info and hex(info['flags'])} (no Doom), flash block {info and info['max_flash']}, table {len(table)} bytes, CRC equal to the image's: {bool(info) and info['table_crc'] == zlib.crc32(table)}"))
+                         f"INFO answered with model byte 0x23: flags {info and hex(info['flags'])} (no Doom, no boot menu files), flash block {info and info['max_flash']}, table {len(table)} bytes, CRC equal to the image's: {bool(info) and info['table_crc'] == zlib.crc32(table)}"))
         bad = []
         for size in (1, 7, 524, 4096):
             r = lk.read(IMAGE + 0x40, size)
