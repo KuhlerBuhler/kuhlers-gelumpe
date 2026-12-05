@@ -4,6 +4,21 @@ Korg's blue Electribe 2 (Synth 2.02) has no RESAMPLING: its DSP does not know th
 its own recording into the DSP's sample memory for it, operated as on the red. This page holds the numbers the way rests
 on. German: [blau-resampling.md](blau-resampling.md).
 
+## How to use it
+
+Built for 1.5, checked in the emulator, not yet on a blue Electribe:
+
+1. SHIFT + REC opens RESAMPLING in the BLECH menu. The line shows "press PLAY" and the free time.
+2. PLAY starts the pattern and the recording, the display shows "Now Sampling!" and the length.
+3. STOP ends the recording and the pattern, REC only the recording. When the memory is full, the recording stops there
+   by itself.
+4. The dial picks the slot `[User] n`: the next free number, or a used one, which is then replaced.
+5. WRITE saves the recording as `RESnnnn` in `Sample/e2sSample.all`, and it is back after a restart. EXIT throws it away
+   and frees the memory.
+
+It records the master output in mono, without the metronome. Without the patches `user-samples` and
+`blue-resampling-dsp`, SHIFT + REC does what Korg's firmware does.
+
 ## Model: resampling on the red
 
 Measured in the emulator (Hacktribe 2.02 with BLECH), source: measurement (emulator):

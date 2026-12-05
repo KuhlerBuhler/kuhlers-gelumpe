@@ -4,6 +4,20 @@ Korgs blaue Electribe 2 (Synth 2.02) hat kein RESAMPLING: ihr DSP kennt die Befe
 bekommt dafür eine eigene Aufnahme in den Sample-Speicher des DSP, bedient wie auf der roten. Hier stehen die Zahlen, auf
 denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
+## Bedienung
+
+Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
+
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY" und die freie Zeit.
+2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!" und die Länge.
+3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Ist der Speicher voll, hält die Aufnahme dort selbst an.
+4. Das Drehrad wählt den Platz `[User] n`: die nächste freie Nummer oder eine belegte, die dann ersetzt wird.
+5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
+   verwirft sie und gibt den Speicher frei.
+
+Aufgenommen wird der Master-Ausgang mono, ohne Metronom. Ohne die Patches `user-samples` und `blue-resampling-dsp` macht
+SHIFT + REC, was Korgs Firmware macht.
+
 ## Vorbild: Resampling der roten
 
 Gemessen im Emulator (Hacktribe 2.02 mit BLECH), Quelle: Messung (Emulator):

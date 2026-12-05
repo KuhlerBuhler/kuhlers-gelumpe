@@ -119,6 +119,7 @@ const PATCH_LABELS = {
   "doom-loader": "features.doom.title",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",
+  "blue-resampling-dsp": "patcher.patch.blueResampling",
   "usb-name": "patcher.usbName",
   "lang-de": "patcher.langDe",
 };
