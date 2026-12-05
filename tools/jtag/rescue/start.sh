@@ -10,6 +10,16 @@ RAW=https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/$BRANCH/tools
 DRY=0; [ "${1:-}" = --dry-run ] && DRY=1
 PI_MACS='^(b8:27:eb|dc:a6:32|e4:5f:01|28:cd:c1|d8:3a:dd|2c:cf:67)'
 
+clean_path() {  # a dragged or pasted path: spaces, quotes, backslash escapes, stray chars before a quote
+  local p=$1 q
+  p=${p#"${p%%[![:space:]]*}"}; p=${p%"${p##*[![:space:]]}"}
+  for q in '"' "'"; do
+    case $p in *"$q"*"$q"*) p=${p#*"$q"}; p=${p%"$q"*} ;; esac
+  done
+  case $p in *'\'*) p=$(printf '%s' "$p" | sed 's/\\\(.\)/\1/g') ;; esac
+  case $p in "~/"*) p=$HOME/${p#"~/"} ;; esac
+  printf '%s\n' "$p"
+}
 ask() {  # reads the terminal even when the script itself came through a pipe
   local a=""
   if [ ! -t 0 ] && { : < /dev/tty; } 2>/dev/null; then read -rp "$1 " a < /dev/tty; else read -rp "$1 " a || true; fi
@@ -67,7 +77,7 @@ run_remote() {
   host=$(pick_pi); [ -n "$host" ] || { echo "Keine Adresse, ich höre auf."; exit 1; }
   user=$(ask "Benutzername auf dem Pi [pi]:" pi)
   vsb=$(ask "Korgs Original-SYSTEM.VSB für dein Modell (Datei einfach ins Fenster ziehen):" "")
-  vsb=${vsb//\'/}; vsb=${vsb%"${vsb##*[![:space:]]}"}
+  vsb=$(clean_path "$vsb")
   [ -f "$vsb" ] || { echo "Datei nicht gefunden: $vsb"; exit 1; }
   [ "$(wc -c < "$vsb" | tr -d ' ')" = 2097408 ] || {
     echo "Das ist keine SYSTEM.VSB (falsche Größe). Lade Korgs Original-Firmware für dein Modell herunter."; exit 1; }
