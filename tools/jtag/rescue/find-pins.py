@@ -4,7 +4,7 @@
 GND must sit right. The five signal wires may sit in any order on the Pi pins 23, 29, 31, 33 and 37
 (GPIO 11, 5, 6, 13, 26). The script tries every assignment of TCK/TMS/TDI/TDO/TRST to these GPIOs,
 resets the TAP and reads the IDCODE. A valid ICEPick IDCODE of the AM1802 (0x?b7d102f, see ../am1802.cfg)
-is a hit. A second pass leaves TRST out, for boards where that wire is missing.
+is a hit when a pattern sent on TDI also comes back on TDO. A second pass leaves TRST out, for boards where that wire is missing.
 
 Only reads: the target is never written. Each try drives the pins for well under a millisecond and puts every
 pin back to input afterwards, so a wrongly driven pin fights the target's TDO only briefly. A 330 ohm resistor in
@@ -19,6 +19,7 @@ import argparse, itertools, mmap, os, struct, subprocess, sys, time
 PINS = (11, 5, 6, 13, 26)
 HEADER = {11: 23, 5: 29, 6: 31, 13: 33, 26: 37}
 ICEPICK_ID, ID_MASK = 0x0B7D102F, 0x0FFFFFFF
+PATTERN = 0x5AC3_0F96  # zeros and ones on TDI, so a TRST wire taken for TDI resets the TAP and fails
 GPFSEL, GPSET0, GPCLR0, GPLEV0 = 0x00, 0x1C, 0x28, 0x34
 
 
@@ -49,8 +50,11 @@ class Gpio:
             self.mode(p, False)
 
 
-def read_idcode(g, tck, tms, tdi, tdo, trst):
-    """Drive the TAP to Shift-DR after a reset and return the first 32 bits shifted out."""
+def read_idcode(g, tck, tms, tdi, tdo, trst, hold_reset=False):
+    """Reset the TAP, shift 64 bits through the 32 bit IDCODE register with PATTERN on TDI.
+
+    Returns (idcode, echo): the first 32 bits out, then PATTERN again if TDI is the right wire. The IDCODE alone
+    does not depend on TDI, so without the echo TDI and TRST could be swapped unnoticed."""
     outs = [tck, tms, tdi] + ([trst] if trst is not None else [])
     try:
         for p in outs:
@@ -60,7 +64,7 @@ def read_idcode(g, tck, tms, tdi, tdo, trst):
         if trst is not None:
             g.set(trst, 0)
             time.sleep(0.0002)
-            g.set(trst, 1)
+            g.set(trst, 0 if hold_reset else 1)
 
         def clock(tms_val):
             g.set(tms, tms_val)
@@ -72,14 +76,19 @@ def read_idcode(g, tck, tms, tdi, tdo, trst):
         for v in (0, 1, 0, 0):
             clock(v)  # Run-Test/Idle, Select-DR, Capture-DR, Shift-DR
         val = 0
-        for i in range(32):
+        for i in range(64):
             val |= g.get(tdo) << i
+            g.set(tdi, (PATTERN >> i) & 1 if i < 32 else 1)
             clock(0)
         for _ in range(6):
             clock(1)
-        return val
+        return val & 0xFFFFFFFF, val >> 32
     finally:
         g.all_input()
+
+
+def valid(res):
+    return res[0] & ID_MASK == ICEPICK_ID and res[1] == PATTERN
 
 
 def scan(g):
@@ -89,8 +98,10 @@ def scan(g):
             tck, tms, tdi, tdo = perm[:4]
             trst = perm[4] if with_trst else None
             ids = [read_idcode(g, tck, tms, tdi, tdo, trst) for _ in range(2)]
-            if ids[0] == ids[1] and ids[0] & ID_MASK == ICEPICK_ID:
-                return dict(tck=tck, tms=tms, tdi=tdi, tdo=tdo, trst=trst), ids[0]
+            if ids[0] == ids[1] and valid(ids[0]):
+                if trst is not None and valid(read_idcode(g, tck, tms, tdi, tdo, trst, hold_reset=True)):
+                    trst = None  # the TAP answers with that wire held low: it is not TRST, leave it out
+                return dict(tck=tck, tms=tms, tdi=tdi, tdo=tdo, trst=trst), ids[0][0]
     return None, None
 
 
