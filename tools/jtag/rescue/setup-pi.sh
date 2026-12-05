@@ -8,40 +8,41 @@ BRANCH=${GELUMPE_BRANCH:-main}
 
 model=$(tr -d '\0' < /proc/device-tree/model 2>/dev/null || true)
 case "$model" in
-  *"Raspberry Pi 4"*) echo "Found: $model" ;;
-  *"Raspberry Pi"*) echo "Warning: $model. The scripts are made for a Raspberry Pi 4 and may not work here." ;;
-  *) echo "This is not a Raspberry Pi. Run this script on the Pi." >&2; exit 1 ;;
+  *"Raspberry Pi 4"*) echo "Gefunden: $model" ;;
+  *"Raspberry Pi"*) echo "Achtung: $model. Die Skripte sind für einen Raspberry Pi 4 gemacht, hier gehen sie vielleicht nicht." ;;
+  *) echo "Das ist kein Raspberry Pi. Starte dieses Skript auf dem Pi." >&2; exit 1 ;;
 esac
 
-echo "Installing OpenOCD, git and Python (needs your password once)..."
+echo "Installiere OpenOCD, git und Python (fragt einmal nach deinem Passwort)..."
 sudo apt-get update -qq
 sudo apt-get install -y -qq openocd git python3
 command -v pinctrl >/dev/null || sudo apt-get install -y -qq raspi-utils || true
-command -v pinctrl >/dev/null || { echo "pinctrl is missing. Update Raspberry Pi OS (Bookworm or newer)." >&2; exit 1; }
+command -v pinctrl >/dev/null || { echo "pinctrl fehlt. Raspberry Pi OS aktualisieren (Bookworm oder neuer)." >&2; exit 1; }
 
 if [ -d "$DIR/.git" ]; then
-  echo "Updating $DIR"
+  echo "Aktualisiere $DIR"
   git -C "$DIR" pull --ff-only -q
 else
-  echo "Downloading the scripts to $DIR"
+  echo "Lade die Skripte nach $DIR"
   git clone -q --depth 1 --branch "$BRANCH" "$REPO" "$DIR"
 fi
 
 adapters=$(openocd -c "adapter list" -c shutdown 2>&1 || true)  # no grep -q in a pipe: pipefail would see SIGPIPE
 if [[ $adapters != *bcm2835gpio* ]]; then
-  echo "This OpenOCD has no bcm2835gpio driver, it cannot use the Pi pins." >&2; exit 1
+  echo "Dieses OpenOCD hat keinen bcm2835gpio-Treiber und kann die Pi-Pins nicht nutzen." >&2; exit 1
 fi
 mkdir -p "$DIR/tools/jtag/rescue/firmware"
 
 cat <<MSG
 
-Ready. Next:
-  1. Copy the SYSTEM.VSB into $DIR/tools/jtag/rescue/firmware/
-  2. Wires, device switched off:
-       J9 GND  ->  Pi pin 39 (ground)          this one must be right
-       the other 5 J9 wires (TMS TCK TRST TDI TDO)
-               ->  Pi pins 23, 29, 31, 33, 37  in any order
-     Use J9 only. J10 is the DSP, never connect it.
-  3. Start:
+Fertig. Weiter:
+  1. Korgs Original-SYSTEM.VSB für dein Modell nach $DIR/tools/jtag/rescue/firmware/ kopieren
+     (dieselbe Datei muss auch auf der SD-Karte der Electribe liegen)
+  2. Kabel, Gerät aus:
+       J9 GND  ->  Pi-Pin 39 (Masse)           dieses Kabel muss stimmen
+       die anderen 5 Kabel von J9 (TMS TCK TRST TDI TDO)
+               ->  Pi-Pins 23, 29, 31, 33, 37  in beliebiger Reihenfolge
+     Nur J9 nehmen. J10 ist der DSP, nie anschließen.
+  3. Starten:
        cd $DIR/tools/jtag/rescue && ./debrick.sh
 MSG

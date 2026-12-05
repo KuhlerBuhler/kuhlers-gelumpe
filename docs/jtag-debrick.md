@@ -6,6 +6,10 @@ Bildschirm oder "00" zeigt und keine Update-Abfrage mehr kommt. Ein Raspberry Pi
 den [Flash](glossary.md#flash). So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
 `tools/jtag/rescue/`, Einzelheiten in deren [README](../tools/jtag/rescue/README.md).
 
+Die Rettung nimmt immer **Korgs Original-Firmware 2.02** für dein Modell, auch wenn vorher Hacktribe oder
+BLECHTRIBE drauf war: danach läuft das Gerät wieder normal und du kannst neu patchen. Am 13.11. lief die Rettung mit
+einem Hacktribe-Build; der Weg mit Korgs Original ist am Gerät noch nicht gegangen (**offen**).
+
 Die Skripte schreiben nie in den Flash. Aus- und Einschalten macht alles rückgängig. Nur SOFTWARE UPDATE am Ende
 schreibt, und das fragt das Gerät selbst nach.
 
@@ -13,8 +17,9 @@ schreibt, und das fragt das Gerät selbst nach.
 
 - Raspberry Pi 4 mit Netzteil und SD-Karte
 - 6 Jumperkabel (Buchse), besser mit je einem 330-Ohm-Widerstand in den 5 Signalkabeln
-- eine Firmware: die `SYSTEM.VSB`, die vor dem Fehler lief, oder ein neuer Build auf der `ORIGINAL.BIN` des
-  Geräts; dazu eine SD-Karte mit einer guten `SYSTEM.VSB` im richtigen Ordner ([Rettung](rettung.md))
+- Korgs Original-`SYSTEM.VSB` 2.02 für **dein** Modell, von Korgs Download-Seite: rot = Electribe Sampler (e2s),
+  blau = Electribe 2 (e2). Die beiden Dateien sind verschieden, die Skripte prüfen das.
+- einen Kartenleser für die SD-Karte der Electribe
 - statt des Pi geht ein CH347-Adapter mit `tools/jtag/e2-xpack.cfg` (ohne die Automatik unten)
 
 ## Schritte
@@ -29,20 +34,29 @@ schreibt, und das fragt das Gerät selbst nach.
    ```
 
    Sie installiert OpenOCD und legt die Skripte nach `~/kuhlers-gelumpe`. Man kann sie beliebig oft starten.
-   Solange dieser Stand noch nicht auf `main` ist: `curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/feat/jtag-auto-pins/tools/jtag/rescue/setup-pi.sh | GELUMPE_BRANCH=feat/jtag-auto-pins bash`.
-3. **Firmware kopieren.** Die `SYSTEM.VSB` nach `~/kuhlers-gelumpe/tools/jtag/rescue/firmware/` auf dem Pi
-   kopieren, zum Beispiel vom Computer aus mit `scp SYSTEM.VSB <name>@raspberrypi.local:kuhlers-gelumpe/tools/jtag/rescue/firmware/`.
+   Solange dieser Stand noch nicht auf `main` ist: `curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/tools/jtag/rescue/setup-pi.sh | GELUMPE_BRANCH=develop bash`.
+3. **Firmware auf Karte und Pi.** Noch vor dem Aufschrauben die SD-Karte der Electribe in den Kartenleser stecken
+   und Korgs `SYSTEM.VSB` in den Ordner legen, aus dem SOFTWARE UPDATE liest: rot
+   `KORG/electribe sampler/System/SYSTEM.VSB`, blau `KORG/electribe/System/SYSTEM.VSB` (Pfade laut
+   Hacktribe-Doku, siehe [Rettung](rettung.md)). Karte zurück ins Gerät. Dieselbe Datei auch nach
+   `~/kuhlers-gelumpe/tools/jtag/rescue/firmware/` auf dem Pi kopieren, zum Beispiel vom Computer aus mit
+   `scp SYSTEM.VSB <name>@raspberrypi.local:kuhlers-gelumpe/tools/jtag/rescue/firmware/`.
 4. **Kabel stecken.** Gerät aus, Netzteil ab, Gehäuse aufschrauben. J9 suchen: Fotos in `tools/jtag/photos/`
    (`j9-markiert.jpg`), Aufdruck GND TMS TCK TRST TDI TDO. **J10 ist der DSP, nie anschließen.**
    GND von J9 an Pin 39 des Pi, das ist das einzige Kabel, das stimmen muss. Die 5 anderen Kabel in
    **beliebiger Reihenfolge** auf die Pi-Pins 23, 29, 31, 33 und 37. Stecken reicht, löten hält besser.
-5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen, dann tun, was das
-   Skript sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Danach
-   zeigt es den Bildschirm und fragt nach Tasten bis SOFTWARE UPDATE. Das letzte MENU schreibt den Flash.
+5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen und sagen, ob die
+   Electribe rot oder blau ist. Das Skript prüft, ob die Datei Korgs Original für dieses Modell ist. Dann tun, was
+   es sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Es lädt die
+   Firmware in den RAM, liest sie zurück und vergleicht. Stimmt etwas nicht, steht da "Kabel prüfen
+   (Wackelkontakt?)" und es startet nichts.
+6. **SOFTWARE UPDATE am Gerät.** Läuft die Firmware, die Tasten selbst drücken: MENU, mit EDIT bis DATA UTILITY,
+   MENU, mit EDIT bis SOFTWARE UPDATE (FACTORY RESET kommt kurz davor), dreimal MENU. Beim letzten fragt das Gerät
+   "Are You Sure ?". Erst dann schreibt es in den Flash.
 
 ## Einfacher: vom eigenen Computer aus
 
-Statt Schritt 2, 3 und 5 auf dem Pi geht alles vom eigenen Computer im selben Netz. Erst Schritt 1 und 4 erledigen,
+Statt Schritt 2, 5 und dem Kopieren auf den Pi geht alles vom eigenen Computer im selben Netz. Erst Schritt 1, die Karte aus Schritt 3 und Schritt 4 erledigen,
 dann ein Startskript aufrufen. Es fragt, ob du gerade auf dem Pi oder auf einem anderen Computer bist, sucht den Pi
 im Netz, fragt nach Benutzername und `SYSTEM.VSB`, kopiert sie hin, richtet den Pi ein und startet die Rettung.
 Alles, was der Pi ausgibt, siehst du direkt.
@@ -72,8 +86,8 @@ Findet das Skript keinen Pi, fragt es nach seiner Adresse (steht im Router). `--
   schief).
 - BLECH 1.4.6 schaltet aus, wenn beim Start 5 s lang die Taste gehalten wird. Dafür braucht es einen RAM-Patch über
   `PATCH=...` (README). Andere Builds haben das woanders oder gar nicht.
-- Nie Firmware-Funktionen aus dem Debugger mit IRQs an aufrufen, das hat das Gerät abstürzen lassen. `press2.py`
-  geht deshalb über einen Stub.
-- Adressen in `jt.py` und `press2.py` stammen vom Hacktribe-Build. Auf Korgs Original erst prüfen.
+- Nie Firmware-Funktionen aus dem Debugger mit IRQs an aufrufen, das hat das Gerät abstürzen lassen.
+- `jt.py disp` und `press2.py` (Display lesen, Tasten per JTAG) kennen nur Adressen aus dem Hacktribe-Build.
+  `debrick.sh` ruft sie deshalb nicht auf; mit Korgs Original die Tasten am Gerät drücken.
 - Findet `find-pins.py` nichts: GND, Strom, J9 statt J10 prüfen. Läuft noch OpenOCD, bricht es ab.
 - Etwa zehn schnelle SSH-Verbindungen zum Pi sperren Port 22 einige Minuten. Eine Sitzung offen lassen.

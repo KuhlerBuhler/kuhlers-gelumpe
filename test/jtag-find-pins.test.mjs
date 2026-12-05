@@ -10,6 +10,11 @@ test("find-pins.py finds the J9 wire order on a fake TAP", () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test("check-vsb.py and the RAM read-back gate in rescue.sh", () => {
+  const r = spawnSync("python3", ["-I", "tools/jtag/rescue/test_rescue.py"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
 test("JTAG rescue shell scripts parse and pass shellcheck", () => {
   const dir = "tools/jtag/rescue";
   for (const f of readdirSync(dir).filter((n) => n.endsWith(".sh"))) {
