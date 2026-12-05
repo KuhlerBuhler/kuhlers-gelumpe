@@ -2,6 +2,8 @@
 # Start the electribe JTAG rescue from the Pi itself or from a Mac or Linux computer on the same network.
 #   curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/start.sh -o start.sh && bash start.sh
 # --dry-run: find the Pi, copy and set up, but stop before debrick.sh touches the device.
+# started with sh (dash, or bash in POSIX mode on macOS): rerun under bash
+if [ -z "${BASH_VERSION:-}" ] || shopt -oq posix 2>/dev/null; then exec bash "$0" "$@"; fi
 set -euo pipefail
 BRANCH=${GELUMPE_BRANCH:-main}
 RAW=https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/$BRANCH/tools/jtag/rescue
