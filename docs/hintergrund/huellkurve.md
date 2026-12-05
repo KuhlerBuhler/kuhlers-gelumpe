@@ -65,7 +65,8 @@ hergeleitet. Im Attack steigt der Pegel erst langsam und erreicht 90 % nach drei
 
 Die frühere Messung (2026-09-17, [Hüllkurve](../messungen/2026-09-17-envelope-time.md)) fand für Attack und Decay
 dieselbe Kurve und 5,3 s bei 127. Das passt nicht zum Code; wahrscheinlich war das Sample kürzer als die Hüllkurve.
-`envTime` in `src/map/convert.mjs` beruht noch auf ihr.
+Die App nutzt sie nicht mehr: `envAttack` und `envDecay` in `src/map/convert.mjs` rechnen die Zeiten aus der
+Raten-Tabelle oben (ganze Stufe), der lokale Factory-Check `env-rate-table` vergleicht die Tabelle mit der Firmware.
 
 ## Decay und Release trennen
 

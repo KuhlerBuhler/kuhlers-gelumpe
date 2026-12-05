@@ -149,7 +149,7 @@ Formeln in der Karte. Die Tabelle zeigt die wichtigsten, alle stehen in der Date
 |---|---|---|
 | `cutoffHz` | `654 Hz * 2 ** ((byte - 64) / 12.09)`, ein Halbton je Schritt | gemessen |
 | `oscPitchCents` | Korgs Tabelle -63 bis +63 in 1/256 Halbton, neun Abschnitte, ±2 Oktaven | gemessen, Firmware-Tabelle `0xC00E8F9A` |
-| `envTime` | Attack und Decay teilen eine Kurve, 30 ms bis 5,3 s | gemessen |
+| `envAttack`, `envDecay` | Stufenlänge aus Korgs Raten-Tabelle: Attack 1 ms bis 30 s, Decay/Release doppelt so lang (bis 60 s) | Firmware-Tabelle `0xC00E8370`, im Emulator nachgemessen |
 | `resonanceDb` | 0 bis +24 dB, bei 127 Selbstoszillation | gemessen |
 | `modSpeed` | Stufen zu je 8 Byte: 12 gemessene Notenwerte von 1/2 bis 1/64, darunter nicht aufgelöst | gemessen |
 | `modType` | die offizielle Liste mit 72 Namen | Korg-Liste, 4 von 4 gegengeprüft |
