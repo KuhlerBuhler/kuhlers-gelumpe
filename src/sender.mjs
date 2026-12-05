@@ -72,6 +72,8 @@ export class Sender {
     this.unsynced = false;
     this.lastHeard = 0;
     this.stray = 0;
+    /** While a request has several answers or several requests are on the line (pipeOpen): the answers in the order they came. */
+    this.pipe = null;
     /** Set by the session when the device answers BLECH's commands: { maxBlock, flash, exec }. Reads and writes then go as BLECH blocks. */
     this.blech = null;
     this.build = null;
@@ -91,6 +93,14 @@ export class Sender {
   receive(data) {
     if (P.isRealtime(data) || data[0] !== 0xf0) return;
     this.lastHeard = Date.now();
+    if (this.pipe) {
+      const kind = P.classify(data, this.channel);
+      if (this.pipe.open && kind !== "search" && kind !== "other") {
+        this.pipe.queue.push({ kind, data: Array.from(data) });
+        this.pipe.wake?.();
+      } else this.stray++;
+      return;
+    }
     const w = this.waiting;
     if (!w || w.phase === "quiet" || w.reply || !this.accepts(w.step, data)) { this.stray++; return; }
     w.reply = Array.from(data);
@@ -101,6 +111,7 @@ export class Sender {
   disconnect() {
     this.disconnected = true;
     this.waiting?.finish(new SendError("disconnected", text("sender.unplugged")));
+    this.pipe?.wake?.();
   }
 
   async exchange(step) {
@@ -179,6 +190,84 @@ export class Sender {
     return this.exchange({ msg, expect: { kind, timeout: kind === "blech-info" ? "info" : this.timeouts.ack + Math.ceil(bytes * LINE_MS_PER_BYTE) } });
   }
 
+  /**
+   * Opens the line for a request with several answers (FILE READ STREAM) or for requests sent one right behind the other (the BEGIN of the
+   * next block behind the DATA of this one), which the firmware allows where INFO has FLAG_PIPELINE. Until pipeClose nothing else is sent
+   * and every BLECH answer is kept in order for pipeReply. After a timeout the line is let quiet first, as exchange does.
+   */
+  async pipeOpen() {
+    if (this.disconnected) throw new SendError("disconnected", text("sender.noDevice"));
+    if (this.waiting || this.pipe) throw new SendError("busy", text("sender.busy"));
+    const pipe = { queue: [], wake: null, open: false };
+    this.pipe = pipe;
+    while (this.unsynced) {
+      const left = this.timeouts.quiet - (Date.now() - this.lastHeard);
+      if (left <= 0) { this.unsynced = false; break; }
+      await new Promise(resolve => setTimeout(resolve, left));
+    }
+    pipe.open = true;
+  }
+
+  pipeClose() { this.pipe = null; }
+
+  /** One message onto the line, without waiting for an answer. */
+  async pipeSend(msg) {
+    const ms = this.timeouts.transport + Math.ceil(msg.length * LINE_MS_PER_BYTE);
+    let timer;
+    try {
+      await Promise.race([Promise.resolve(this.send(msg)), new Promise((_, reject) => { timer = setTimeout(() => reject(new SendError("send-timeout", text("sender.sendTimeout", { ms }))), ms); })]);
+    } catch (e) {
+      this.unsynced = true;
+      if (e instanceof SendError) { this.disconnected = true; throw e; }
+      throw new SendError("send", textOf(e));
+    } finally { clearTimeout(timer); }
+  }
+
+  /** The next answer of `kind` that came or comes within `ms`; a timeout is thrown as exchange throws it and is not repeated. */
+  async pipeReply(kind, ms) {
+    const pipe = this.pipe;
+    const deadline = Date.now() + ms;
+    for (;;) {
+      if (this.disconnected) throw new SendError("disconnected", text("sender.unplugged"));
+      const at = pipe.queue.findIndex(r => r.kind === kind);
+      if (at >= 0) return pipe.queue.splice(at, 1)[0].data;
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        this.unsynced = true;
+        throw new SendError("timeout", text("sender.timeout", { ms }));
+      }
+      await new Promise(resolve => {
+        const timer = setTimeout(resolve, left);
+        pipe.wake = () => { clearTimeout(timer); resolve(); };
+      });
+    }
+  }
+
+  /**
+   * One FILE READ STREAM request and its answers: `count` blocks of `length` bytes, or fewer where one says no or comes up short (the
+   * end of the file) or where the line goes quiet after the first. The first answer is waited for as any other; a request that gets
+   * none is the usual timeout.
+   */
+  async streamRead(msg, count, length, model) {
+    await this.pipeOpen();
+    const replies = [];
+    try {
+      await this.pipeSend(msg);
+      const ms = this.timeouts.ack + Math.ceil(length * LINE_MS_PER_BYTE);
+      while (replies.length < count) {
+        let reply;
+        try { reply = await this.pipeReply("blech-file-read", ms); }
+        catch (e) {
+          if (replies.length && e.kind === "timeout") break;
+          throw e;
+        }
+        replies.push(reply);
+        if (P.fileReadEnds(reply, this.channel, length, model)) break;
+      }
+    } finally { this.pipeClose(); }
+    return replies;
+  }
+
   /** What the device says about its BLECH commands, or null when it does not answer them (a timeout is the answer of a device without them). */
   async blechInfo(model) {
     try { return P.parseBlechInfo(await this.blechExchange(P.blechInfo(this.channel, model), "blech-info"), this.channel, model); }
@@ -217,7 +306,7 @@ export class Sender {
     for (let at = 0; at < length; at += max) {
       const n = Math.min(max, length - at);
       out.set(await this.blechAttempts("read", async () =>
-        P.parseBlechRead(await this.blechExchange(P.blechRead(this.channel, addr + at, n), "blech-read", n), this.channel, n)), at);
+        P.parseBlechRead(await this.blechExchange(P.blechRead(this.channel, addr + at, n, this.blech.model), "blech-read", n), this.channel, n, this.blech.model)), at);
     }
     return out;
   }
@@ -229,8 +318,8 @@ export class Sender {
       const part = bytes.subarray(at, Math.min(at + max, bytes.length));
       const crc = P.crc32(part);
       await this.blechAttempts("write", async () => {
-        P.parseBlechBegin(await this.blechExchange(P.blechBegin(this.channel, addr + at, part.length, crc), "blech-begin"), this.channel);
-        P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part), "blech-data", part.length), this.channel, crc);
+        P.parseBlechBegin(await this.blechExchange(P.blechBegin(this.channel, addr + at, part.length, crc, this.blech.model), "blech-begin"), this.channel, this.blech.model);
+        P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, this.blech.model), "blech-data", part.length), this.channel, crc, this.blech.model);
       });
     }
     return P.ackFor(this.channel);
@@ -242,7 +331,7 @@ export class Sender {
     for (let at = 0; at < length; at += P.BLECH.FLASH_MAX) {
       const n = Math.min(P.BLECH.FLASH_MAX, length - at);
       out.set(await this.blechAttempts("read", async () =>
-        P.parseBlechFlash(await this.blechExchange(P.blechFlash(this.channel, addr + at, n), "blech-flash", n), this.channel, n)), at);
+        P.parseBlechFlash(await this.blechExchange(P.blechFlash(this.channel, addr + at, n, this.blech.model), "blech-flash", n), this.channel, n, this.blech.model)), at);
     }
     return out;
   }
@@ -253,7 +342,7 @@ export class Sender {
    */
   async blechExecute(addr) {
     if (addr === EXEC.icache.addr) return P.ackFor(this.channel);
-    const { result } = await this.blechAttempts("execute", async () => P.parseBlechExec(await this.blechExchange(P.blechExec(this.channel, addr), "blech-exec"), this.channel));
+    const { result } = await this.blechAttempts("execute", async () => P.parseBlechExec(await this.blechExchange(P.blechExec(this.channel, addr, 0, this.blech.model), "blech-exec"), this.channel, this.blech.model));
     if (result !== 1) throw new SendError("reply", text("sender.execResult", { addr: addr.toString(16), result }));
     return P.ackFor(this.channel);
   }
@@ -281,47 +370,143 @@ export class Sender {
     }
   }
 
+  /**
+   * `length` bytes of a file from `at`, in blocks of the device's largest size, each checked against its CRC; `select(offset)` is the FILE
+   * offset word of the file (its selector bits and the offset). Where INFO has FLAG_PIPELINE, whole blocks come several to a request
+   * (FILE READ STREAM), without a wait for the host between them; a block whose CRC is wrong is asked for again on its own, and a stream
+   * that goes quiet is given up for the rest of the run. Fewer bytes come back at the end of the file where `endOk`, else it is an error.
+   * `onProgress(done, total)`.
+   */
+  async readBlocks(select, at, length, model, onProgress, endOk = false) {
+    const out = new Uint8Array(length);
+    const max = this.blech.maxBlock;
+    let got = 0;
+    const single = n => this.blechAttempts("read", async () =>
+      P.parseBlechFileRead(await this.blechExchange(P.blechFileRead(this.channel, select(at + got), n, model), "blech-file-read", n), this.channel, n, model));
+    // takes a block in; true when the file ended in it
+    const take = (r, n) => {
+      if (r.offset !== at + got || (r.bytes.length !== n && !(endOk && r.bytes.length < n))) throw new SendError("reply", text("sender.fileRead", { got: r.bytes.length, offset: r.offset, want: n, at: at + got }));
+      out.set(r.bytes, got);
+      got += r.bytes.length;
+      onProgress?.(got, length);
+      return r.bytes.length < n;
+    };
+    for (let ended = false; got < length && !ended;) {
+      const whole = Math.floor((length - got) / max);
+      if (this.blech.pipeline && whole >= 2) {
+        const count = Math.min(P.BLECH.STREAM_MAX, whole);
+        const replies = await this.streamRead(P.blechFileReadStream(this.channel, select(at + got), max, count, model), count, max, model);
+        let gap = false;
+        for (const reply of replies) {
+          let r;
+          try { r = P.parseBlechFileRead(reply, this.channel, max, model); }
+          catch (e) {
+            if (!(e instanceof P.BlechError) || !e.retry) throw this.blechFailure(e, "read");
+            r = await single(max);
+          }
+          if (r.offset !== at + got) { gap = true; break; }
+          if (take(r, max)) { ended = true; break; }
+        }
+        // an answer missing in the middle or at the end: the rest of the stream may still be on its way, so the line is let quiet before the next request
+        if (!ended && (gap || replies.length < count)) {
+          this.blech.pipeline = false;
+          this.unsynced = true;
+        }
+        continue;
+      }
+      const n = Math.min(max, length - got);
+      ended = take(await single(n), n);
+    }
+    return out.subarray(0, got);
+  }
+
   /** The whole file, in blocks of the device's largest size, each checked against its CRC. `onProgress(done, total)`. */
   async fileRead(size, model, onProgress, other = false) {
-    const out = new Uint8Array(size);
+    return this.readBlocks(at => (other ? P.BLECH.FILE_OTHER : 0) | at, 0, size, model, onProgress);
+  }
+
+  /**
+   * `bytes` in blocks of the device's largest size, each announced by the message `begin(at, part, crc)` makes and answered with the CRC the
+   * device read back from the card. Where INFO has FLAG_PIPELINE the BEGIN of the next block goes out right behind the DATA of this one, so
+   * the device has it queued when it is done with the block; the answer to it is kept for the next round. A block with a wrong CRC is
+   * sent again from its own BEGIN, which replaces the one that was sent ahead. `signal` (an AbortSignal) stops it between two blocks.
+   */
+  async writeBlocks(begin, bytes, model, onProgress, signal) {
     const max = this.blech.maxBlock;
-    for (let at = 0; at < size; at += max) {
-      const n = Math.min(max, size - at);
-      const r = await this.blechAttempts("read", async () =>
-        P.parseBlechFileRead(await this.blechExchange(P.blechFileRead(this.channel, (other ? P.BLECH.FILE_OTHER : 0) | at, n, model), "blech-file-read", n), this.channel, n, model));
-      if (r.offset !== at || r.bytes.length !== n) throw new SendError("reply", text("sender.fileRead", { got: r.bytes.length, offset: r.offset, want: n, at }));
-      out.set(r.bytes, at);
-      onProgress?.(at + n, size);
+    const blocks = [];
+    for (let at = 0; at < bytes.length; at += max) {
+      const part = bytes.subarray(at, Math.min(at + max, bytes.length));
+      blocks.push({ at, part, crc: P.crc32(part) });
     }
-    return out;
+    let declared = -1;
+    for (let k = 0; k < blocks.length; k++) {
+      signal?.throwIfAborted();
+      const { at, part, crc } = blocks[k];
+      const next = blocks[k + 1];
+      await this.blechAttempts("write", async () => {
+        if (declared !== k) P.parseBlechFileBegin(await this.blechExchange(begin(at, part, crc), "blech-file-begin"), this.channel, model);
+        declared = -1;
+        if (!next || !this.blech.pipeline) {
+          P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, model), "blech-data", part.length), this.channel, crc, model);
+          return;
+        }
+        let data, ahead = null;
+        await this.pipeOpen();
+        try {
+          await this.pipeSend(P.blechData(this.channel, part, model));
+          await this.pipeSend(begin(next.at, next.part, next.crc));
+          data = await this.pipeReply("blech-data", this.timeouts.ack + Math.ceil(part.length * LINE_MS_PER_BYTE));
+          try { ahead = await this.pipeReply("blech-file-begin", this.timeouts.ack); }
+          catch (e) { if (e.kind !== "timeout") throw e; }
+        } finally { this.pipeClose(); }
+        P.parseBlechData(data, this.channel, crc, model);
+        if (ahead) {
+          P.parseBlechFileBegin(ahead, this.channel, model);
+          declared = k + 1;
+        }
+      });
+      onProgress?.(at + part.length, bytes.length);
+    }
   }
 
   /** The bytes as the new file: the first block makes it anew, the others follow; the device reads every block back from the card. */
   async fileWrite(bytes, model, onProgress, other = false) {
-    const max = this.blech.maxBlock;
-    for (let at = 0; at < bytes.length; at += max) {
-      const part = bytes.subarray(at, Math.min(at + max, bytes.length));
-      const crc = P.crc32(part);
-      await this.blechAttempts("write", async () => {
-        P.parseBlechFileBegin(await this.blechExchange(P.blechFileBegin(this.channel, (other ? P.BLECH.FILE_OTHER : 0) | at, part.length, crc, model), "blech-file-begin"), this.channel, model);
-        P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, model), "blech-data", part.length), this.channel, crc, model);
-      });
-      onProgress?.(at + part.length, bytes.length);
-    }
+    return this.writeBlocks((at, part, crc) => P.blechFileBegin(this.channel, (other ? P.BLECH.FILE_OTHER : 0) | at, part.length, crc, model), bytes, model, onProgress);
   }
 
   /** The bytes as the plugin file `name` on the card (KORG/blechtribe/Plugin/<name>.blech), in blocks, each read back from the card. */
   async pluginWrite(bytes, name, model, onProgress) {
-    const max = this.blech.maxBlock;
-    for (let at = 0; at < bytes.length; at += max) {
-      const part = bytes.subarray(at, Math.min(at + max, bytes.length));
-      const crc = P.crc32(part);
-      await this.blechAttempts("write", async () => {
-        P.parseBlechFileBegin(await this.blechExchange(P.blechPluginBegin(this.channel, at, part.length, crc, name, model), "blech-file-begin"), this.channel, model);
-        P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, model), "blech-data", part.length), this.channel, crc, model);
-      });
-      onProgress?.(at + part.length, bytes.length);
+    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, at, part.length, crc, name, model), bytes, model, onProgress);
+  }
+
+  /**
+   * The bytes as KORG/blechtribe/System/<name>.VSB, a firmware file of the boot menu (FLAG_BOOT_FILES): PLUGIN BEGIN with FILE_OTHER, the first
+   * block makes the file anew (and the folder when it is missing), every block is read back from the card with its CRC. `signal` stops it between two blocks.
+   */
+  async bootFileWrite(bytes, name, model, onProgress, signal) {
+    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, (P.BLECH.FILE_OTHER | at) >>> 0, part.length, crc, name, model), bytes, model, onProgress, signal);
+  }
+
+  /** Deletes KORG/blechtribe/System/<name>.VSB: PLUGIN BEGIN with FILE_OTHER and length 0. A file that is not there is a card error. */
+  async bootFileDelete(name, model) {
+    await this.blechAttempts("write", async () => P.parseBlechFileBegin(await this.blechExchange(P.blechPluginBegin(this.channel, P.BLECH.FILE_OTHER, 0, 0, name, model), "blech-file-begin"), this.channel, model));
+  }
+
+  /** The entries of KORG/blechtribe/System, `{ name, size, folder }` in folder order; empty when there is no such folder. */
+  async folderList(model, max = 256) {
+    const rows = [];
+    for (let i = 0; i < max; i++) {
+      let row;
+      try {
+        row = await this.blechAttempts("read", async () => P.parseBlechFolderList(await this.blechExchange(P.blechFolderList(this.channel, i, model), "blech-folder-list"), this.channel, model));
+      } catch (e) {
+        if (i === 0 && e instanceof SendError && e.status === P.BLECH.STATUS.FILE && (e.code === FR_NO_FILE || e.code === FR_NO_PATH)) return rows;
+        throw e;
+      }
+      if (!row) break;
+      rows.push(row);
     }
+    return rows;
   }
 
   /** A FILE offset of the Doom files (`wad`: doom.wad, else doom.bin) at `at`. */
@@ -344,17 +529,31 @@ export class Sender {
    * missing), every block is read back from the card with its CRC. `signal` (an AbortSignal) stops it between two blocks.
    */
   async doomFileWrite(bytes, model, onProgress, wad = false, signal) {
-    const max = this.blech.maxBlock;
-    for (let at = 0; at < bytes.length; at += max) {
-      signal?.throwIfAborted();
-      const part = bytes.subarray(at, Math.min(at + max, bytes.length));
-      const crc = P.crc32(part);
-      await this.blechAttempts("write", async () => {
-        P.parseBlechFileBegin(await this.blechExchange(P.blechFileBegin(this.channel, this.doomSelector(wad, at), part.length, crc, model), "blech-file-begin"), this.channel, model);
-        P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, model), "blech-data", part.length), this.channel, crc, model);
-      });
-      onProgress?.(at + part.length, bytes.length);
+    return this.writeBlocks((at, part, crc) => P.blechFileBegin(this.channel, this.doomSelector(wad, at), part.length, crc, model), bytes, model, onProgress, signal);
+  }
+
+  /** The size of e2sFx.all on the card (FILE_FX); 0 when there is none, null when the firmware answers out of range (it is from before the read). */
+  async fxFileSize(model) {
+    try {
+      return (await this.blechAttempts("read", async () => P.parseBlechFileRead(await this.blechExchange(P.blechFileRead(this.channel, P.BLECH.FILE_FX, 0, model), "blech-file-read"), this.channel, 0, model))).size;
+    } catch (e) {
+      if (e instanceof SendError && e.status === P.BLECH.STATUS.FILE) return 0;
+      if (e instanceof SendError && e.status === P.BLECH.STATUS.RANGE) return null;
+      throw e;
     }
+  }
+
+  /**
+   * The bytes as the new e2sFx.all (needs FLAG_FX_WRITE): the first block makes the file anew (and KORG/blechtribe/Presets when it is
+   * missing), every block is read back from the card with its CRC. The loader reads it at the next power-on.
+   */
+  async fxFileWrite(bytes, model, onProgress) {
+    return this.writeBlocks((at, part, crc) => P.blechFileBegin(this.channel, (P.BLECH.FILE_FX | at) >>> 0, part.length, crc, model), bytes, model, onProgress);
+  }
+
+  /** `length` bytes of e2sFx.all from `at`, in blocks of the device's largest size, each checked against its CRC. */
+  async fxFileRead(at, length, model) {
+    return this.readBlocks(offset => (P.BLECH.FILE_FX | offset) >>> 0, at, length, model);
   }
 
   /** A FILE offset of the sample file (`temp`: its temp file) at `at`. */
@@ -377,19 +576,7 @@ export class Sender {
 
   /** `length` bytes of the sample file from `at`, in blocks of the device's largest size, each checked against its CRC; fewer come back at the end of the file. */
   async sampleFileRead(at, length, model, onProgress, temp = false) {
-    const out = new Uint8Array(length);
-    const max = this.blech.maxBlock;
-    let got = 0;
-    for (; got < length; ) {
-      const n = Math.min(max, length - got);
-      const r = await this.blechAttempts("read", async () =>
-        P.parseBlechFileRead(await this.blechExchange(P.blechFileRead(this.channel, this.sampleSelector(temp, at + got), n, model), "blech-file-read", n), this.channel, n, model));
-      out.set(r.bytes, got);
-      got += r.bytes.length;
-      onProgress?.(got, length);
-      if (r.bytes.length < n) break;
-    }
-    return out.subarray(0, got);
+    return this.readBlocks(offset => this.sampleSelector(temp, offset), at, length, model, onProgress, true);
   }
 
   /**
@@ -397,16 +584,7 @@ export class Sender {
    * in place), in blocks of the largest size, each read back from the card with its CRC. In the temp file a block at 0 makes it anew.
    */
   async sampleFileWrite(at, bytes, model, onProgress, temp = false) {
-    const max = this.blech.maxBlock;
-    for (let done = 0; done < bytes.length; done += max) {
-      const part = bytes.subarray(done, Math.min(done + max, bytes.length));
-      const crc = P.crc32(part);
-      await this.blechAttempts("write", async () => {
-        P.parseBlechFileBegin(await this.blechExchange(P.blechFileBegin(this.channel, this.sampleSelector(temp, at + done), part.length, crc, model), "blech-file-begin"), this.channel, model);
-        P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, model), "blech-data", part.length), this.channel, crc, model);
-      });
-      onProgress?.(done + part.length, bytes.length);
-    }
+    return this.writeBlocks((done, part, crc) => P.blechFileBegin(this.channel, this.sampleSelector(temp, at + done), part.length, crc, model), bytes, model, onProgress);
   }
 
   /** `length` bytes (at most COPY_MAX) from one sample file to the other, on the card; the CRC-32 of the bytes copied comes back. */

@@ -1,0 +1,72 @@
+# Resampling auf der blauen
+
+Korgs blaue Electribe 2 (Synth 2.02) hat kein RESAMPLING: ihr DSP kennt die Befehle `0x3A`/`0x3B` der roten nicht. BLECH
+bekommt dafür eine eigene Aufnahme in den Sample-Speicher des DSP, bedient wie auf der roten. Hier stehen die Zahlen, auf
+denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
+
+## Bedienung
+
+Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
+
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY" und die freie Zeit.
+2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!" und die Länge.
+3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Ist der Speicher voll, hält die Aufnahme dort selbst an.
+4. Das Drehrad wählt den Platz `[User] n`: die nächste freie Nummer oder eine belegte, die dann ersetzt wird.
+5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
+   verwirft sie und gibt den Speicher frei.
+
+Aufgenommen wird der Master-Ausgang mono, ohne Metronom. Ohne die Patches `user-samples` und `blue-resampling-dsp` macht
+SHIFT + REC, was Korgs Firmware macht.
+
+## Vorbild: Resampling der roten
+
+Gemessen im Emulator (Hacktribe 2.02 mit BLECH), Quelle: Messung (Emulator):
+
+- SHIFT+REC öffnet das Sampling-Fenster. Seiten: "Sampling Mode" (Mono/Stereo), "Sampling Source" (Audio In/Resampling),
+  "Memory" (freier Speicher). Das Drehrad ändert den Wert.
+- Mit Quelle Resampling startet PLAY Pattern und Aufnahme zugleich, die Anzeige zeigt "Now Sampling!".
+- REC vor dem Start schließt das Fenster. STOP beendet die Aufnahme und zeigt "New Sample" mit dem nächsten freien Platz.
+- WRITE speichert, EXIT verwirft ("Working...") und gibt den Speicher wieder frei.
+- Der DSP schreibt jedes Sample selbst linear an ein Ziel bis zu einem Ende, das die CPU setzt (gelesen, Befehl `0x3B`).
+
+## Weg: der DSP schreibt selbst
+
+Zwei Wege wurden gemessen, Quelle: Messung (Emulator mit Gerätekosten, Blackfin-Worker):
+
+| Weg | DSP je Sample | ARM |
+|---|---:|---:|
+| Abgriff wie gebaut (Mono-Summe ins Erfassungswort) | 18 Zyklen | 0 |
+| Abgriff plus 32-Bit-Ring (was `0x37` je Sample tut) | 23 Zyklen | Ring lesen und zurückschreiben: 5,1 + 1,1 ms je 100 ms, rund 6 % |
+| Abgriff plus lineares 16-Bit-Schreiben bis zum Ende | 28 Zyklen | nur Position abfragen |
+
+Budget sind 10 752 Zyklen je Sample (516 MHz, 48 kHz, hergeleitet). Lineares Schreiben kostet also 0,26 % davon. Der
+Simulator rechnet nur den Kern; der Schreibzugriff ins SDRAM kommt am Gerät dazu (ein Wort je Sample über den
+Schreibpuffer, nicht gemessen). Der Weg über den Ring braucht zusätzlich einen Leser, der alle 100 ms drankommt; auf der
+roten riss genau diese Frist am Gerät. Darum schreibt der DSP selbst. Damit der DSP Werte sieht, die die CPU über den
+Host-Port schreibt, macht der Abgriff die Zeile vorher ungültig (`FLUSHINV`), weil `0x01F00000` im DSP cachebar ist.
+
+Werkzeug: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
+
+## Wie lang eine Aufnahme sein kann
+
+Der Platz für eigene Samples auf der blauen liegt zwischen dem Ende der Werkswellen und `0x1365AE0`. Mit der aus den WAVs
+nachgebauten Werksbank enden die Werkswellen bei `0xE03E60`, frei sind 5 643 392 Byte, Quelle: Messung (Emulator). Das sind
+58,8 s mono mit 48 kHz und 16 Bit. Die echte Werksbank ist etwa 100 KB größer (geschätzt), also rund 57,7 s. Jedes
+importierte eigene Sample verkürzt das.
+
+## Vorhören mit den Pads
+
+Nach STOP wartet die Aufnahme auf WRITE oder EXIT. Solange der Sequencer steht, spielen in dieser Zeit alle 16 Parts die
+Aufnahme: jedes Pad klingt mit ihr, durch die übrigen Einstellungen seines Parts. Vorher spielten die Pads in der Ansicht
+den Oszillator ihres Parts, Quelle: Messung (Emulator).
+
+So geht es (gelesen in Korgs Synth 2.02): Eine Note nimmt den Oszillator aus dem Part-Objekt der Klangerzeugung (`+0x34`,
+Notenstart `0xC00858D4`), nicht aus dem Pattern. BLECH setzt dort die Nummer der Aufnahme so, wie Korgs Setter `0xC0086EF8`
+den Oszillator des Patterns setzt (dazu der Oszillator-Block an den DSP über `0xC00828C4` und die One-Shot-Marke über
+`0xC0086F20`). Das Pattern bleibt unverändert. WRITE, EXIT, das Verlassen der Ansicht und PLAY geben jedem Part seinen
+Oszillator über `0xC0086EF8` zurück, der ihn aus dem Pattern liest; PLAY geht erst danach an die Firmware.
+
+Im Emulator mit dem echten DSP-Code (QEMU-Worker) bleibt jede PCM-Stimme der blauen stumm, auch Korgs Werkswellen mit
+unveränderter Firmware: Der DMA-Deskriptor der Stimme behält als Start den Anfang des Samples und liest nur dessen erstes
+Wort, Quelle: Messung (Emulator). Das ist eine Grenze des Emulators, kein Fehler der Firmware. Darum prüfen die Fälle, was
+die Stimme vom ARM bekommt (Start, Ende, Tonhöhe); ob die Aufnahme am Gerät hörbar ist, ist offen.

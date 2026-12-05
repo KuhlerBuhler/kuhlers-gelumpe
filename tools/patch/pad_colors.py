@@ -29,8 +29,8 @@ changes, the other may have to change too (it takes the overlap colour or gives 
 With the default colours (red, blue) or no setting written only the chords change; with EXIT held at power-on nothing does. Nothing goes to flash.
 
 Power save: while the firmware dims the backlight (its flag 0xC00F9310, set by 0xC0028AB4), every LED goes out dimmed by the
-BLECH page POWER SAVE, LED DIMMING (0 to 100 percent, a quarter of its brightness when never set; the panel takes levels: the
-plugin Pulsieren pulses smoothly on the device, 18.10.); the knob LEDs too, unless KNOB LEDS is OFF (then dark, as without power
+BLECH page POWER SAVE, LED DIMMING (steps 0 to 5, 3 when never set, on a curve the eye sees in even steps, LED_DIM_KEEP; the
+panel takes levels: the plugin Pulsieren pulses smoothly on the device, 18.10.); the knob LEDs too, unless KNOB LEDS is OFF (then dark, as without power
 save; device test 15.11.: they went dark in power save whatever KNOB LEDS said, and ON did not bring them back). The hook at the start
 of 0xC0028AB4 runs the firmware's function and sends every LED again when the state changed, so the pads dim and come back
 at once. With EXIT held at power-on nothing of this happens.
@@ -50,6 +50,7 @@ The blue Electribe 2 (the synth) has the same LED manager and the same power sav
 import argparse
 import hashlib
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -64,12 +65,45 @@ HEADER = 0x100
 RAM = 0xC0000000
 
 CODE_AT = 0xC018B000            # free (FF) in the image, behind the dice (0xC018A000 to 0xC018B000)
-CODE_END = 0xC018BE00
+CODE_END = 0xC018BF00            # up to the state (0xC018BE00 until the tie cache, 14.11.)
 STATE = 0xC018BF00              # run time state, in RAM only; FF there means "nothing"
-STATE_END = 0xC018BF40
+STATE_END = 0xC018BF90
 S_SETTING, S_SENT = 0, 0x10     # the setting word; 32 bytes: the brightness last sent for each pad LED
 PC_SETTING = STATE + S_SETTING  # the BLECH menu writes PART | SELECT << 4 (0 red, 1 blue, 2 pink); FFFFFFFF never written
 RED, BLUE, PINK = 0, 1, 2
+
+S_CPASS = 0x40                  # byte: 1 inside pc_tail with the tie cache's key not yet checked, 2 checked, else the cache is not used
+S_CKEY = 0x44                   # the key the cached results belong to (even; FFFFFFFF never written)
+S_CVALID = 0x48                 # bit n: the result for pad n is in S_CACHE
+S_CACHE = 0x4C                  # 16 words: pc_chord's result for each pad
+S_IDLE = 0x8C                   # byte: the percent IDLE POWER SAVE keeps (script_idle.s:PC_IDLE writes it), FF never written
+_PC_IDLE = re.search(r"\.equ PC_IDLE, PC_CODE \+ (0x[0-9A-Fa-f]+)", Path(__file__).with_name("script_idle.s").read_text())
+assert _PC_IDLE and CODE_AT + int(_PC_IDLE[1], 16) == STATE + S_IDLE < STATE_END, "script_idle.s:PC_IDLE must be STATE + S_IDLE"
+# LED DIMMING: the page shows steps 0 to 5 (device wish 03.12., before it showed percent). The patch keeps a code 0 to 11 in
+# bits 12 to 15 of the setting word, the percent a BLECH up to 1.4.x dimmed by (LED_DIM_PERCENT; 0, a setting never written,
+# was 75). Each code goes out as the step nearest to it (LED_DIM_STEP, a tie takes the lighter step, 75 and never written
+# the default step 3), so a file from before shows the nearest step at once and keeps its bytes until the next WRITE stores
+# the step's own code (LED_DIM_CODE). The part of the brightness a step keeps, in 256ths, (brightness * keep + 255) >> 8: the
+# panel shows 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed), so the curve starts at 96
+# for 10 percent and every further 10 percent keeps 0.7 of the one before (perceptual, not linear). The steps take every
+# second point of it, 0, 10, 30, 50, 70, 90 percent, so each step keeps about half of the one before; 3 is the 50 percent of
+# 1.5 test builds (23 of 255), 5 the darkest point of the curve that still lights a LED.
+LED_DIM_PERCENT = (75, 80, 90, 100, 0, 10, 20, 30, 40, 50, 60, 70)
+LED_DIM_STEPS = (0, 10, 30, 50, 70, 90)
+LED_DIM_DEFAULT = 3
+LED_DIM_STEP = tuple(LED_DIM_DEFAULT if p == 75 else min(range(len(LED_DIM_STEPS)), key=lambda k: (abs(LED_DIM_STEPS[k] - p), k))
+                     for p in LED_DIM_PERCENT)
+LED_DIM_CODE = tuple(LED_DIM_PERCENT.index(75 if k == LED_DIM_DEFAULT else p) for k, p in enumerate(LED_DIM_STEPS))
+_STEP_KEEP = tuple(255 if p == 0 else round(96 * 0.7 ** ((p - 10) / 10)) for p in LED_DIM_STEPS)
+LED_DIM_KEEP = tuple(_STEP_KEEP[k] for k in LED_DIM_STEP)
+assert all(LED_DIM_STEP[c] == k for k, c in enumerate(LED_DIM_CODE)), "a step's own code must read back as that step"
+
+
+def led_dim(value, step, idle=100):
+    """The brightness a LED goes out with while dimmed: LED DIMMING step `step` 0 to 5 (rounded up, so a lit LED stays lit),
+    with IDLE POWER SAVE keeping `idle` percent the darker of the two."""
+    return (value * min(LED_DIM_KEEP[LED_DIM_CODE[step]], idle * 41 >> 4) + 255) >> 8
+
 
 KILL_SWITCH = 0x2000            # EXIT held at power-on (bit 13, measured on the device 10.10.)
 
@@ -114,6 +148,11 @@ SOURCE = """
 .equ S_DIM, @S_DIM@             ; the power save state the LEDs were last sent for (FF at start)
 .equ S_PEND, @S_PEND@           ; 1 while every LED is due to go out again (set at start, done by the next pass through pc_tail)
 .equ S_KNOB, @S_KNOB@           ; KNOB LEDS: 0 OFF, anything else ON
+.equ S_CPASS, @S_CPASS@         ; the tie cache (pch_cache): pass state, key, valid bits, 16 results
+.equ S_CKEY, @S_CKEY@
+.equ S_CVALID, @S_CVALID@
+.equ S_CACHE, @S_CACHE@
+.equ S_IDLE, @S_IDLE@           ; the percent of IDLE POWER SAVE (script_idle.s), 100 and FF keep all
 .equ MGR, 0xC03404C0            ; pointer to the screen manager, +0x2C the screen that is up (1 the main screen)
 .equ LED_MODE_AT, 0x4F          ; manager + 0x4F + 8 * led: the second byte of the message
 .equ METER_FIRST, 0x4C          ; the bottom RGB LEDs 0x4C to 0x57: the meter's own, not sent again here
@@ -129,6 +168,7 @@ SOURCE = """
 .equ MODE_AT, 0xB58             ; manager + 0xB58: the pad mode (4 SEQUENCER), + 0xB60 the selected part
 .equ PART_AT, 0xB60
 .equ PCH_UNIFORM, 0            ; local word in pc_chord's stack frame
+.equ PCH_SLOT, 4               ; local word: pad + 1 whose result pch_out puts in the tie cache, 0 none
 .equ LED_SEND, 0xC00875F4       ; (manager, led, force)
 
 .org @CODE_AT@
@@ -139,8 +179,8 @@ SOURCE = """
     b pc_texts                  ; +12 (kind) -> r0 = title, r1 = the colour's name
     b pc_over_set               ; +16 (OVERLAP 0 the colour left, 1 red, 2 blue, 3 pink): stored, the pads sent again later
     b pc_over_get               ; +20 -> r0 = OVERLAP
-    b pc_keep_set               ; +24 (LED DIMMING step 0 to 11, 0 the 75 percent of before): stored, the LEDs sent again later
-    b pc_keep_get               ; +28 -> r0 = the LED DIMMING step
+    b pc_keep_set               ; +24 (LED DIMMING code 0 to 11, LED_DIM_CODE; 0 the default step 3): stored, the LEDs sent again later
+    b pc_keep_get               ; +28 -> r0 = the LED DIMMING code (script_menu.s:led_dim_step turns it into the step)
 b pc_colour_get             ; +32 (kind 24 PAD COLOR or 25 SELECT COLOR) -> r0 = its colour, 0 red, 1 blue, 2 pink
 b pc_colour_set             ; +36 (kind, colour): stored, the pads sent again later; a colour the other kind has swaps the two
 b pc_knob_set               ; +40 (KNOB LEDS 1 OFF or 0 ON, r1 = 1 send them now): stored
@@ -246,7 +286,7 @@ pc_set:
     ldr r1, [r12, #S_SETTING]   ; OVERLAP (bits 8 to 9) stays; never written is none
     cmn r1, #1
     moveq r1, #0
-    and r1, r1, #0xF300         ; and the LED DIMMING step (bits 12 to 15)
+    and r1, r1, #0xF300         ; and the LED DIMMING code (bits 12 to 15)
     orr r0, r0, r1
     str r0, [r12, #S_SETTING]
     mov r0, #1
@@ -305,7 +345,7 @@ pc_over_get:
     and r0, r0, #3
     bx lr
 
-; r0 = the LED DIMMING step 0 to 11 (pc_dim): into bits 12 to 15 of the setting word; the LEDs go out again with the next LED
+; r0 = the LED DIMMING code 0 to 11 (LED_DIM_CODE): into bits 12 to 15 of the setting word; the LEDs go out again with the next LED
 ; message (S_PEND). Keeps r1 to r11.
 pc_keep_set:
     ldr r12, =STATE
@@ -573,7 +613,8 @@ pm_lit:
 ; While another pattern is viewed (tools/patch/pattern_switch.py: the display's accessor is not the one of the pattern in RAM)
 ; every pad of PART MUTE and SEQUENCER shows that pattern: r0 = 2, the chord's colour, so its pads differ from the playing
 ; pattern's (Pascal's decision 29.10.).
-; Clobbers r0 to r3 and r12. Reads memory only.
+; Inside pc_tail the results of the steps' pass are kept per pad (pch_cache) until the part's bytes, the part, the pattern or the bar
+; section change. Clobbers r0 to r3 and r12. Writes only its stack frame and the tie cache.
 pc_chord:
     mov r0, #CHORD
     cmp r0, #0
@@ -626,6 +667,10 @@ pch_live:
     beq pch_no
     ldr r0, [r0, #0x344]
     and r0, r0, #3
+    bl pch_cache                        ; the result kept from an earlier pass over the same steps
+    cmn r1, #1
+    movne r0, r1
+    bne pch_out
     sub r1, r8, #LED_PAD_FIRST
     mov r1, r1, lsr #1
     add r1, r1, r0, lsl #4              ; the step of the pad
@@ -713,6 +758,9 @@ pch_starts:
 pch_no:
     mov r0, #0
 pch_out:
+    ldr r1, [sp, #PCH_SLOT]
+    cmp r1, #0
+    blne pch_store
 @CHORD_UNSTACK@
     pop {r4-r11, pc}
 
@@ -751,6 +799,70 @@ pch_tied:
     ldrbne r4, [r0, #7]
     cmpne r4, r8
     moveq r12, #1
+    bx lr
+
+; The tie cache. pc_chord's result for a pad depends on the part's 0x330 bytes (voice assign, the 64 steps), on which part of which
+; pattern they are (their address) and on the bar section; the first lookup in a pass through pc_tail sums all of that into a key
+; and forgets every result when it differs. Outside pc_tail (S_CPASS not 1 or 2, FF at start) nothing is kept.
+; r0 = bar section, r2 = the part, r8 = the pad's red LED -> r1 = the kept result, or -1 (then [caller's sp, #PCH_SLOT] = pad + 1
+; while a pass is on). Keeps r0, r2, r5, r7, r8; clobbers r3, r4, r6, r12.
+pch_cache:
+    push {r0, r2, lr}
+    ldr r12, =STATE
+    ldrb r1, [r12, #S_CPASS]
+    cmp r1, #1
+    beq pcc_key
+    cmp r1, #2
+    bne pcc_none
+pcc_look:
+    sub r3, r8, #LED_PAD_FIRST
+    mov r3, r3, lsr #1                  ; the pad, 0 to 15
+    ldr r1, [r12, #S_CVALID]
+    mov r4, #1
+    tst r1, r4, lsl r3
+    beq pcc_miss
+    add r1, r12, #S_CACHE
+    ldr r1, [r1, r3, lsl #2]
+    pop {r0, r2, pc}
+pcc_miss:
+    add r3, r3, #1
+    str r3, [sp, #12 + PCH_SLOT]
+pcc_none:
+    mvn r1, #0
+    pop {r0, r2, pc}
+pcc_key:
+    mov r1, #2
+    strb r1, [r12, #S_CPASS]
+    eor r1, r0, r2                      ; the section and the part's address
+    bic r3, r2, #3
+    add r4, r3, #0x334                  ; the part's bytes, a word more for an unaligned start
+pcc_sum:
+    ldr r6, [r3], #4
+    add r1, r6, r1, ror #27             ; add, not eor: with eor the same bit changed in two words 32 apart would cancel
+    cmp r3, r4
+    blo pcc_sum
+    bic r1, r1, #1                      ; even, so never the FFFFFFFF of the start
+    ldr r6, [r12, #S_CKEY]
+    cmp r6, r1
+    beq pcc_look
+    str r1, [r12, #S_CKEY]
+    mov r6, #0
+    str r6, [r12, #S_CVALID]
+    b pcc_look
+
+; r0 = pc_chord's result, r1 = pad + 1 -> kept in the tie cache while the pass is on. Keeps r0; clobbers r1 to r3 and r12.
+pch_store:
+    ldr r12, =STATE
+    ldrb r3, [r12, #S_CPASS]
+    cmp r3, #2
+    bxne lr
+    sub r1, r1, #1
+    add r3, r12, #S_CACHE
+    str r0, [r3, r1, lsl #2]
+    ldr r3, [r12, #S_CVALID]
+    mov r2, #1
+    orr r3, r3, r2, lsl r1
+    str r3, [r12, #S_CVALID]
     bx lr
 @CHORD_RATIOS@
 
@@ -809,8 +921,16 @@ pf_send:
     bl SENDER
     pop {pc}
 
-; -> r0 = 1 while the firmware dims for power save and EXIT was not held at power-on. Clobbers r12.
+; -> r0 = 1 while the LEDs go out dimmed: the firmware dims for power save, or IDLE POWER SAVE keeps less than all (S_IDLE, the
+; runtime's script_idle.s writes it). Clobbers r12.
 pc_dimming:
+    ldr r12, =STATE
+    ldrb r0, [r12, #S_IDLE]
+    cmp r0, #100
+    movlo r0, #1
+    bxlo lr
+; -> r0 = 1 while the firmware dims for power save and EXIT was not held at power-on. Clobbers r12.
+pc_fw_dimming:
     ldr r12, =PANEL
     ldr r12, [r12]
     cmp r12, #0
@@ -827,27 +947,42 @@ pd_no:
     mov r0, #0
     bx lr
 
-; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit unless the step is 100 percent).
-; The step (bits 12 to 15 of the setting word, device wish 19.10.) picks the percent kept from pc_keep; step 0, also a setting
-; never written, keeps 25 percent, the quarter of before. Keeps every other register.
+; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit).
+; The code (bits 12 to 15 of the setting word, device wish 19.10.) picks the 256ths kept from pc_keep, the keep of the step
+; nearest to it on a curve the eye sees in even steps (LED_DIM_KEEP in pad_colors.py); code 0, also a setting never written, is
+; the default step 3. That is in the firmware's
+; power save; IDLE POWER SAVE keeps S_IDLE percent, and with both the darker of the two goes out. Keeps every other register.
 pc_quarter:
     push {r0, r1, r12, lr}
+    mov r1, #256                ; not in the firmware's power save: 256 keeps every value
+    bl pc_fw_dimming
+    cmp r0, #0
+    beq pq_idle
     bl pc_keep_get
     ldr r1, =pc_keep
     ldrb r1, [r1, r0]
+pq_idle:
+    ldr r12, =STATE
+    ldrb r0, [r12, #S_IDLE]
+    mov r12, #41                ; percent -> 256ths: * 41 >> 4, exact for the 100, 75, 50, 25 and 0 of IDLE POWER SAVE
+    mul r0, r12, r0
+    mov r0, r0, lsr #4
+    cmp r0, r1
+    movlo r1, r0
     mul r0, r2, r1
-    add r0, r0, #99
-    ldr r1, =5243               ; / 100: * 5243 >> 19, exact up to 255 * 100 + 99
-    mul r2, r0, r1
-    mov r2, r2, lsr #19
+    add r0, r0, #255
+    mov r2, r0, lsr #8
     pop {r0, r1, r12, pc}
-pc_keep:                        ; percent kept for the steps 0 to 11: dimmed by 75, 80, 90, 100, then 0 to 70 percent
-    .byte 25, 20, 10, 0, 100, 90, 80, 70, 60, 50, 40, 30
+pc_keep:                        ; 256ths kept for the codes 0 to 11 (LED_DIM_KEEP): each the keep of its step
+    .byte @PC_KEEP@
 .align 2
 
 ; Entered by the branch at the end of the send function: r0 = sender object, r1 = message (manager + 0xB4C), lr = its caller.
 pc_tail:
     push {r0, r1, r4, r5, r6, r7, r8, r9, lr}
+    ldr r12, =STATE                     ; a pass: the tie cache checks its key once, at the first lookup
+    mov r0, #1
+    strb r0, [r12, #S_CPASS]
     ldr r5, [sp, #4]
     bl pc_dimming
     mov r9, r0
@@ -975,6 +1110,9 @@ pt_mapped:
 pt_send:
     bl pc_follow
 pt_stock:
+    ldr r12, =STATE                     ; the pass is over: no lookup outside it trusts the cache
+    mov r0, #0
+    strb r0, [r12, #S_CPASS]
     pop {r0, r1, r4, r5, r6, r7, r8, r9, lr}
     b SENDER
 
@@ -1029,7 +1167,7 @@ pc_dim_switch:
     push {r4, r5, lr}
     ldr r3, =DIM_FLAG                   ; the replaced instruction loads this literal
     bl DIM_BODY
-    bl pc_dimming
+    bl pc_fw_dimming
     ldr r12, =STATE
     ldr r1, [r12, #S_DIM]
     cmp r0, r1
@@ -1066,11 +1204,13 @@ def source():
     sampler = globals().get("_SAMPLER_ADDRESSES", {})
     place = lambda name: sampler.get(name, globals()[name])
     text = SOURCE
-    for key, value in chord_source(BUILD != "synth").items():
+    for key, value in chord_source().items():
         text = text.replace(f"@{key}@", value)
     for key, value in {"KILL": f"{KILL_SWITCH:#x}", "STATE": f"{STATE:#x}", "CODE_AT": f"{CODE_AT:#x}", "S_SETTING": S_SETTING,
                        "S_SENT": S_SENT, "SENDER": f"{place('SENDER'):#x}", "S_DIM": f"{S_DIM:#x}", "DIM_BODY": f"{place('DIM_BODY'):#x}",
-                       "S_PEND": f"{S_PEND:#x}", "S_KNOB": f"{S_KNOB:#x}"}.items():
+                       "S_PEND": f"{S_PEND:#x}", "S_KNOB": f"{S_KNOB:#x}",
+                       "S_CPASS": f"{S_CPASS:#x}", "S_CKEY": f"{S_CKEY:#x}", "S_CVALID": f"{S_CVALID:#x}", "S_CACHE": f"{S_CACHE:#x}",
+                       "S_IDLE": f"{S_IDLE:#x}", "PC_KEEP": ", ".join(map(str, LED_DIM_KEEP))}.items():
         text = text.replace(f"@{key}@", str(value))
     if BUILD == "synth":
         text = synthaddr.source(text, own=[(CODE_AT, CODE_END), (STATE, STATE_END)])
@@ -1083,25 +1223,12 @@ def source():
     return text
 
 
-def chord_source(local):
-    """One bounded calculation; no result survives a sender call."""
+def chord_source():
+    """One bounded calculation per pad; inside pc_tail its result is kept in the tie cache (pch_cache) until its inputs change."""
     parts = dict.fromkeys(("CHORD_STACK", "CHORD_LOCAL", "CHORD_SHARE", "CHORD_UNSTACK",
                            "CHORD_EQUAL", "CHORD_RATIOS"), "")
-    parts["CHORD_START"] = "    moveq r10, #1\n    beq pch_note_next"
-    parts["CHORD_FRACTION"] = """    add r12, r3, r5
-    add r12, r12, #1
-    add r0, r5, #1
-    mov r0, r0, lsl #8
-    mov r4, #0
-pch_div:
-    cmp r0, r12
-    subhs r0, r0, r12
-    addhs r4, r4, #1
-    bhs pch_div"""
-    if not local:
-        return parts
-    parts.update(CHORD_STACK="    sub sp, sp, #4",
-                 CHORD_UNSTACK="    add sp, sp, #4",
+    parts.update(CHORD_STACK="    sub sp, sp, #8\n    mov r0, #0\n    str r0, [sp, #PCH_SLOT]",
+                 CHORD_UNSTACK="    add sp, sp, #8",
                  CHORD_LOCAL="    mov r0, #1\n    str r0, [sp, #PCH_UNIFORM]")
     parts["CHORD_START"] = """    bne pch_has_tail
     mov r10, #1
@@ -1202,7 +1329,7 @@ def build_patch(vsb, build="hacktribe"):
             {"file": file_offset(DIM_SWITCH), "length": 4, "why": "the firmware sets power save at start too; the hook runs its function and sends the LEDs again when the dimming changed"},
         ],
         "ram": [
-            ramdecl.area(STATE, STATE_END - STATE, "run time state: PC_SETTING at +0 and KNOB LEDS at +4 for the BLECH menu, the brightness sent for each pad LED, a message, the power save state last sent", "tools/patch/pad_colors.py:STATE"),
+            ramdecl.area(STATE, STATE_END - STATE, "run time state: PC_SETTING at +0 and KNOB LEDS at +4 for the BLECH menu, the brightness sent for each pad LED, a message, the power save state last sent, the tie cache (pass, key, valid bits, 16 results), the percent IDLE POWER SAVE keeps", "tools/patch/pad_colors.py:STATE"),
         ],
     }
 

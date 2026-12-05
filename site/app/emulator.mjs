@@ -6,7 +6,7 @@
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
-import { identify, buildOf, lackOf, hasBlechSysex, firmwareName } from "../../src/firmware.mjs";
+import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { devicePanel } from "./panel.mjs";
 import { LedPlayer } from "./led-trace.mjs";
 import { emuBase, parseEmuLink } from "./emu-link.mjs";
@@ -107,9 +107,11 @@ function glass(style, light) {
   const on = parseColor(style.getPropertyValue("--cee-lcd-on"));
   const off = parseColor(style.getPropertyValue("--cee-lcd-off"));
   const sum = c => c[0] + c[1] + c[2];
-  const back = sum(on) > sum(off) ? on : off;
+  // Light pixels on dark (the catalog, DISPLAY INVERT): the dark colour is the ground, nothing is dimmed towards a light.
+  if (sum(on) > sum(off)) return [lit(on, light), lit(off, light), lit(off, light), true];
+  const back = off;
   const dim = c => (c === back ? c : c.map((v, i) => Math.round(back[i] + (v - back[i]) * DIM)));
-  return [lit(dim(on), light), lit(dim(off), light), lit(back, light)];
+  return [lit(dim(on), light), lit(dim(off), light), lit(back, light), false];
 }
 
 /** How far a cell switched on darkens the backlight towards the theme's dark colour. */
@@ -120,15 +122,20 @@ const DIM = 0.6;
  * drawn; a clear pixel stays transparent and the canvas's background, the off colour, shows through it, as the light
  * shows through a clear cell of the glass.
  */
-export function drawDisplay(canvas, bytes, light = null) {
+export function drawDisplay(canvas, bytes, light = null, { ground = false } = {}) {
   const ctx = canvas.getContext("2d");
   const style = getComputedStyle(canvas);
   const img = ctx.createImageData(128, 64);
-  const [on, off, back] = glass(style, light);
+  const [on, off, back, dark] = glass(style, light);
+  const bit = (x, y) => (bytes[(y >> 3) * 128 + x] >> (y & 7)) & 1;
+  // `ground` (catalog, Features): on dark ground every picture gets the black ground, when most pixels are set they are
+  // the ground. Not for previews that show the picture as it is (the invert switch must still turn it).
+  let set = 0;
+  if (dark && ground) for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) set += bit(x, y);
+  const flip = set * 2 > 128 * 64 ? 1 : 0;
   for (let y = 0; y < 64; y++) {
     for (let x = 0; x < 128; x++) {
-      const lit = (bytes[(y >> 3) * 128 + x] >> (y & 7)) & 1;
-      if (lit) img.data.set([...on, 255], (y * 128 + x) * 4);
+      if (bit(x, y) ^ flip) img.data.set([...on, 255], (y * 128 + x) * 4);
     }
   }
   backdrop(canvas, off);
@@ -358,15 +365,13 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (!quiet && (tone === "error" || tone === "warn")) toast(text, keep ? "error" : "info");
   };
   // In the desktop app the app starts the emulator itself (src-tauri); the page started by `npm start` finds it through
-  // /emu.json. Nobody is asked to run a command: the start button looks for it, and what fails is said in a toast.
+  // /emu.json. Nobody is asked to run a command: the power key looks for it, and what fails is said in a toast.
   const inApp = !!window.__GELUMPE_APP;
   const START_HINT = inApp
     ? t("emu.start.app")
-    : t("emu.start.page");
-  const startButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-emu-start", textContent: t("emu.start"), hidden: true });
+    : window.__GELUMPE_MOBILE ? t("emu.start.mobile") : t("emu.start.page");
   /** Looks for the emulator service; false and a toast when there is none. */
   async function start() {
-    startButton.disabled = true;
     try {
       const found = await findLink({ link: null, fresh: false });
       if (!found.link) throw new Error(START_HINT);
@@ -377,11 +382,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     } catch (e) {
       toast(e.message, "error");
       return false;
-    } finally {
-      startButton.disabled = false;
     }
   }
-  startButton.addEventListener("click", () => start());
 
   const vsbInput = el("input", { type: "file", className: "ui-sr-only", id: "cee-emu-vsb", accept: ".VSB,.vsb", tabIndex: -1 });
   vsbInput.setAttribute("aria-hidden", "true");
@@ -392,7 +394,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   let blech = false;
   function setBuild(bytes) {
     build = bytes ? buildOf(bytes) : null;
-    blech = !!bytes && hasBlechSysex(bytes);
+    blech = !!bytes && (build === "synth" ? hasBlechSysex(bytes, BLECH_SYSEX_HOOKS_SYNTH) : hasBlechSysex(bytes));
   }
   /** The line for the file chooser; Korg's own build is a recognised file, it only is not the measured one. */
   /** A recognised file is said by the display; the line is for screen readers, what went wrong goes to the toast. */
@@ -483,7 +485,6 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
 
   function listen() {
     events?.close();
-    startButton.hidden = !!link;
     if (!link) {
       say("muted", t("emu.state.off"), t("emu.notStarted"), true);
       return;
@@ -600,7 +601,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     }
   }
 
-  const bar = el("div", { className: "cee-emu-bar" }, [status, startButton, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
+  const bar = el("div", { className: "cee-emu-bar" }, [status, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
   root.replaceChildren(bar, deviceBox, where);
   const frame = el("div", { className: "cee-lcd-frame" }, [canvas, pixelGrid(canvas).node, offer]);
   frame.addEventListener("dragover", e => { if (!offer.hidden) { e.preventDefault(); frame.dataset.drag = ""; } });

@@ -10,15 +10,13 @@ import { saveAs, saveWay, findCards, saveToCard, sameCards } from "./save-target
 import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
-import { fetchUpdateFile, storeUpdateFile } from "../../src/usb-update.mjs";
+import { fetchUpdateFile, storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
 import { isZip, unzipEntry } from "../../src/zip.mjs";
-import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, DOOM_FOLDER, DOOM_FILES, hasDoom, VSB_SIZE, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, optionFor, patchLabel, withLoadingAnim, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
-import { LOADING_ANIM_ID } from "../../src/loading-anim.mjs";
-import { storedAnimation } from "./loading-anim.mjs";
+import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, DOOM_FOLDER, DOOM_FILES, hasDoom, VSB_SIZE, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
 import { testFailure } from "../../data/rescue.mjs";
 import { RESCUE_EVENT } from "./rescue.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -86,6 +84,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let input = null;             // the bytes the patches go on: the dropped file, or Korg's original turned into Hacktribe's
   let stockFile = null;         // Korg's original as dropped, and what classify made of it, to go back to on the other route
   let passed = null;            // the patched copy that passed the check
+  let bootBusy = false;         // a write, delete or list of the boot menu's firmware files is under way
   let failure = null;           // what the last run that did not pass is about (testFailure), for Blechy
   // An error of the patcher leads to the Rettung page by name, at the node of what failed (FLOW in data/rescue.mjs).
   const testHelp = () => (failure ? (failure.group ? `test:${failure.group}` : "test") : null);
@@ -97,6 +96,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let taking = 0;               // files being read and classified: Weiter must not load Korg's over the one that is on its way
   let downloadStarted = false;  // the browser started Korg's zip: the field for it opens
   let usbNames = null;          // the variants of the optional patch usb-name, once loaded
+  let langDes = null;           // the variants of the optional patch lang-de, once loaded
   let hint = null;
   let updating = null;          // the file already carries BLECH of a known release: { present, options }, the set goes over it (src/blech-update.mjs)
   let knownReleases;            // data/known-releases.json, loaded when a file with BLECH is taken; null when it cannot be had
@@ -220,10 +220,29 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const usbName = el("input", { type: "checkbox", id: "cee-patch-usb-name" });
   usbName.addEventListener("change", () => { passed = null; dispatch({ type: "options" }); });
   const usbNameNote = el("p", { className: "muted", id: "cee-patch-usb-name-note", textContent: t("patcher.usbName.note") });
+  // The language of the device menus (docs/firmware-sprache.md): English as Korg ships it, or German with the patch lang-de.
+  // A choice of two, not a box to tick, so English is a choice the user sees and keeps.
+  const LANGS = [["en", "patcher.lang.en", "patcher.lang.en.note"], ["de", "patcher.lang.de", "patcher.lang.de.note"]];
+  const langInputs = LANGS.map(([value, text, sub]) => {
+    const radio = el("input", { type: "radio", name: "cee-patch-lang", id: `cee-patch-lang-${value}`, value, checked: value === "en", className: "ui-sr-only" });
+    radio.addEventListener("change", () => { if (radio.checked) { passed = null; dispatch({ type: "options" }); } });
+    const li = el("li", {}, [el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]);
+    li.setAttribute("role", "none");
+    return { value, radio, label: li };
+  });
+  const [langEn, langDe] = langInputs.map(input => input.radio);
+  const langGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-lang" }, langInputs.map(input => input.label));
+  langGroup.setAttribute("role", "radiogroup");
+  langGroup.setAttribute("aria-label", t("patcher.lang.title"));
+  const langNote = el("p", { className: "muted", id: "cee-patch-lang-note", textContent: t("patcher.lang.note") });
+  const langBox = el("div", { className: "cee-patch-lang-box", id: "cee-patch-lang-box" }, [
+    el("p", { className: "cee-patch-lang-title", textContent: t("patcher.lang.title") }), langGroup, langNote,
+  ]);
   const blechBox = el("section", { className: "cee-patch-choice", id: "cee-patch-blech" }, [
     blechDrop,
     el("label", { className: "cee-check", id: "cee-patch-usb-name-box" }, [usbName, el("span", { textContent: t("patcher.usbName") })]),
     usbNameNote,
+    langBox,
   ]);
   const withHacktribe = el("input", { type: "checkbox", id: "cee-patch-hacktribe-use" });
   withHacktribe.addEventListener("change", () => chooseRoute(withHacktribe.checked ? "hacktribe" : "direct"));
@@ -327,6 +346,23 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const saveNote = el("p", { className: "muted", id: "cee-patch-save-note", role: "status", hidden: true });
   const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-result", hidden: true }, [cardSave, download, usbPut, afraid]);
   const done = el("section", { className: "cee-patch-done", id: "cee-patch-done", hidden: true });
+  // A second firmware for the boot menu (MENU held at power-on): the checked copy goes beside SYSTEM.VSB under a name of its own, nothing
+  // is flashed; the list shows what the card holds there and deletes what is not SYSTEM.VSB.
+  const bootName = el("input", { className: "input", id: "cee-patch-boot-name", type: "text", maxLength: 16, spellcheck: false, autocomplete: "off", placeholder: t("patcher.boot.placeholder") });
+  bootName.setAttribute("aria-describedby", "cee-patch-boot-rule");
+  const bootPut = el("button", { type: "button", className: "btn", id: "cee-patch-boot-put", textContent: t("patcher.boot.put") });
+  const bootLoad = el("button", { type: "button", className: "btn", id: "cee-patch-boot-load", textContent: t("patcher.boot.load") });
+  const bootNote = el("p", { className: "muted", id: "cee-patch-boot-note", role: "status", hidden: true });
+  const bootList = el("ul", { className: "cee-patch-boot-list", id: "cee-patch-boot-list", hidden: true });
+  const bootBox = el("section", { className: "cee-patch-usb cee-patch-boot", id: "cee-patch-boot", hidden: true }, [
+    el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.boot.title") }),
+    el("p", { className: "cee-patch-lead", textContent: t("patcher.boot.lead") }),
+    el("label", { className: "cee-patch-boot-field", htmlFor: "cee-patch-boot-name" }, [el("span", { textContent: t("patcher.boot.name") }), bootName]),
+    el("p", { className: "muted", id: "cee-patch-boot-rule", textContent: t("patcher.boot.rule") }),
+    el("div", { className: "actions" }, [bootPut, bootLoad]),
+    bootNote,
+    bootList,
+  ]);
 
   // The wizard in front of the way: which Electribe, which firmware runs on it, then what to do. A card only chooses,
   // Weiter goes on. The answers pick what step 1 shows, set the route and the device the flow needs, and take out of
@@ -449,7 +485,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     [usbBox, orLine, updateLead, sourceBox, korg, fetchHtBox, drop, ownHint, goalHint, verdictBox],
     [htWarn, blechBox, routeBox, deviceBox, plan, synthSet, blueHacktribe],
     [testBox, bar, note, groupList, failHelp, checksBox],
-    [target, cardBox, result, saveNote, done],
+    [target, cardBox, result, saveNote, bootBox, done],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-step-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   const back = el("button", { type: "button", className: "btn", id: "cee-patch-back", textContent: t("patcher.back"), hidden: true });
   const next = el("button", { type: "button", className: "btn cee-primary", id: "cee-patch-next", textContent: t("patcher.next"), disabled: true });
@@ -597,21 +633,24 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     return blech;
   }
 
-  /** The variants of the optional patch usb-name, one per hardware. */
-  async function loadUsbNames() {
-    usbNames ??= await Promise.all(USB_NAME_URLS.map(async url => {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(t("patcher.loadFailed", { url }));
-      return res.json();
-    }));
-    return usbNames;
-  }
+  /** The variants of an optional patch, parsed. */
+  const loadVariants = urls => Promise.all(urls.map(async url => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(t("patcher.loadFailed", { url }));
+    return res.json();
+  }));
 
   /** The optional patches the user picked, in the variant for the input's build. */
   async function options() {
-    if (!usbName.checked || !input) return [];
-    const patch = optionFor(await loadUsbNames(), buildOf(input));
-    return patch ? [patch] : [];
+    if (!input) return [];
+    const picked = [];
+    if (usbName.checked) picked.push(optionFor(usbNames ??= await loadVariants(USB_NAME_URLS), buildOf(input)));
+    if (langDe.checked) {
+      const patch = optionFor(langDes ??= await loadVariants(LANG_DE_URLS), buildOf(input));
+      if (!patch) throw new Error(t("patcher.langDe.failed"));
+      picked.push(patch);
+    }
+    return picked.filter(Boolean);
   }
 
   /** The list of copies that passed already; without it every copy is checked. */
@@ -732,6 +771,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     dropHint.textContent = korgOnly ? t("patcher.drop.hint.korg", { device: t(`patcher.device.${korgDevice()}`) })
       : isUpdate() && !pending ? t("patcher.drop.hint.update") : t("patcher.drop.hint");
     for (const c of korgCards) c.li.hidden = (patching() || isOriginal()) && c.device !== korgDevice();
+    // the licence is that of the Korg file Weiter loads: the blue's for the blue synth, the red's for the red and for Hacktribe
+    for (const a of korg.querySelectorAll("#cee-patch-korg-licence-note-link, #cee-patch-korg-licence-link")) a.href = KORG_DOWNLOADS[korgDevice()]?.page ?? KORG_DOWNLOADS.red.page;
     fetchHtBox.hidden = !wantsHt() || isUpdate();
     korgLead.hidden = ask && patching();
     korgLead.replaceChildren(...(isOriginal()
@@ -755,6 +796,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     const locked = !!updating?.present.includes("usb-name");
     usbName.disabled = can.busy || locked;
     usbNameNote.textContent = t(locked ? "patcher.update.locked" : "patcher.usbName.note");
+    const langLocked = !!updating?.present.includes("lang-de");
+    for (const radio of [langEn, langDe]) radio.disabled = can.busy || langLocked;
+    langNote.textContent = t(langLocked ? "patcher.update.locked" : "patcher.lang.note");
     blechInfo.textContent = ownPatch ? t(ownPatch.label) : "";
     blechDrop.toggleAttribute("data-filled", !!ownPatch);
     // The field says which file it holds and what it is; pick() empties the input, so ui.js cannot show the name.
@@ -825,6 +869,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     // the way to the device is the goal's: over USB the app writes it, otherwise it is downloaded for the card
     usbPut.hidden = goal ? !usbWay : !session();
     usbPut.disabled = !can.download || !htReady();
+    // the boot menu is the red's (and Hacktribe's): the blue one starts no file from the card
+    bootBox.hidden = !can.download || !session() || hwOf() === "blue";
+    bootPut.disabled = !can.download || !htReady() || bootBusy;
     usbGet.disabled = can.busy;
     download.hidden = usbWay;
     download.disabled = !can.download || !htReady() || saving;
@@ -842,11 +889,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** What goes on the file: the set of this version for its build, or the patches of the BLECH.patch the user brought. */
   function planItems() {
     // one line per patch: the variant for this firmware (a BLECH.patch carries one per build)
-    const extra = usbName.checked && input ? [{ id: "usb-name", label: t("patcher.usbName") }] : [];
-    // the own loading animation from the Design page goes on only where load-bar does, which reads it
-    const withAnim = items => (storedAnimation() && items.some(p => p.id === "load-bar") ? [...items, { id: LOADING_ANIM_ID, label: t("patcher.patch.loadingAnim") }] : items);
-    if (ownPatch) return input ? [...withAnim(itemsOf(ownPatch, base(), patchLabel)), ...extra] : [];
-    return blech && input ? [...withAnim(itemsFor(blech, buildOf(input))), ...extra] : [];
+    const extra = !input ? [] : [
+      ...(usbName.checked ? [{ id: "usb-name", label: t("patcher.usbName") }] : []),
+      ...(langDe.checked ? [{ id: "lang-de", label: t("patcher.langDe") }] : []),
+    ];
+    if (ownPatch) return input ? [...itemsOf(ownPatch, base(), patchLabel), ...extra] : [];
+    return blech && input ? [...itemsFor(blech, buildOf(input)), ...extra] : [];
   }
 
   blechInput.addEventListener("change", async () => {
@@ -984,6 +1032,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         kind = { kind: buildOf(bytes), size: bytes.length, sha256: kind.sha256, reasons: [], present: [], hardware: hardwareOf(bytes) };
         if (usb) usb = { fromOriginal: true };
         usbName.checked = usbName.checked || known.present.includes("usb-name");
+        // an update keeps the language the file has: German stays German
+        if (known.present.includes("lang-de")) langDe.checked = true;
         toast(t("patcher.update.found"), "info");
       } else if (canRestore(bytes)) {
         restored = await restoreFromKorg(bytes);
@@ -1138,11 +1188,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         const more = await applyPatches(res.bytes, extra);
         res = more.ok ? { ...more, spans: [...res.spans, ...more.spans], allow: [...res.allow, ...more.allow], allowCode: [...res.allowCode, ...more.allowCode] } : more;
       }
-      res = await withLoadingAnim(res, items.some(p => p.id === LOADING_ANIM_ID) ? storedAnimation() : null);
       if (!res.ok) {
         for (const p of items) {
           const own = res.reasons.filter(r => r.startsWith(`${p.id}:`)).map(r => r.slice(p.id.length + 2));
-          dispatch({ type: "patch", id: p.id, ok: false, detail: own.length ? own.join(" ") : t("patcher.patch.waiting") });
+          // lang-de's reasons are hashes of Korg's bytes; the user needs to hear that it fits only BLECH's own files
+          const detail = own.length && p.id === "lang-de" ? t("patcher.langDe.failed") : own.length ? own.join(" ") : t("patcher.patch.waiting");
+          dispatch({ type: "patch", id: p.id, ok: false, detail });
         }
         failure = { group: "patch" };
         throw new Error(t("patcher.patch.failed", { reasons: res.reasons.join(" ") }));
@@ -1283,6 +1334,66 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     } finally {
       usbGet.disabled = allowed(flow).busy;
     }
+  });
+
+  const megabytes = bytes => number(bytes / 0x100000, { maximumFractionDigits: 1 });
+
+  /** The firmware files of the card in the list, each but SYSTEM.VSB with a button that deletes it. */
+  function drawBootFiles(files) {
+    bootList.hidden = false;
+    if (!files.length) { bootList.replaceChildren(el("li", { className: "muted", textContent: t("patcher.boot.none") })); return; }
+    bootList.replaceChildren(...files.map(f => {
+      const remove = el("button", { type: "button", className: "btn sm", textContent: t("patcher.boot.delete"), disabled: !f.name });
+      if (!f.name) remove.title = t(f.system ? "patcher.boot.system" : "patcher.boot.foreign");
+      remove.hidden = f.system;
+      remove.addEventListener("click", async () => {
+        const yes = window.ui?.confirm ? await window.ui.confirm({ title: t("patcher.boot.delete.title", { file: f.file }), text: t("patcher.boot.delete.text"), confirmLabel: t("patcher.boot.delete"), danger: true }) : true;
+        if (!yes) return;
+        await bootRun(async s => { await deleteBootFile(s, f.name); toast(t("patcher.boot.deleted", { file: f.file }), "ok"); });
+      });
+      return el("li", { className: "ui-row cee-patch-boot-row" }, [
+        el("strong", { textContent: f.file }),
+        el("span", { className: "muted", textContent: f.system ? t("patcher.boot.system") : t("patcher.boot.size", { mb: megabytes(f.size) }) }),
+        remove,
+      ]);
+    }));
+  }
+
+  /** One USB job of the boot box, then the list again; errors as a toast. */
+  async function bootRun(job) {
+    const s = session();
+    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
+    bootBusy = true;
+    bootPut.disabled = bootLoad.disabled = true;
+    try {
+      await job(s);
+      bootNote.textContent = t("patcher.boot.reading");
+      bootNote.hidden = false;
+      drawBootFiles(await listBootFiles(s));
+    } catch (e) {
+      toast(e.message, "error");
+    } finally {
+      bootNote.hidden = true;
+      bootBusy = false;
+      bootLoad.disabled = false;
+      bootPut.disabled = !passed || !allowed(flow).download || !htReady();
+    }
+  }
+
+  bootLoad.addEventListener("click", () => bootRun(async () => {}));
+
+  bootPut.addEventListener("click", async () => {
+    if (!passed || !allowed(flow).download || !htReady()) return;
+    const name = bootFileName(bootName.value);
+    if (!name) { toast(t("usbboot.badName"), "error"); bootName.focus(); return; }
+    bootName.value = name;
+    await bootRun(async s => {
+      const there = (await listBootFiles(s)).some(f => f.file.toUpperCase() === `${name}.VSB`.toUpperCase());
+      if (there && window.ui?.confirm && !await window.ui.confirm({ title: t("patcher.boot.replace.title", { file: `${name}.VSB` }), text: t("patcher.boot.replace.text"), confirmLabel: t("patcher.boot.replace") })) return;
+      bootNote.hidden = false;
+      const file = await storeBootFile(s, name, passed, (done, total) => { bootNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
+      toast(t("patcher.boot.done", { file }), "ok", { stay: true });
+    });
   });
 
   usbPut.addEventListener("click", async () => {

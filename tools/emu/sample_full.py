@@ -30,7 +30,10 @@ import sampleset  # noqa: E402
 from machine import DSP_DATA, load_flash  # noqa: E402
 from script_cases import CARD_FILE, archive  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import SWITCH_SCREEN, Dev  # noqa: E402
+from splash_cases import Dev  # noqa: E402
+import menu_cases  # noqa: E402
+from script_cases import open_app  # noqa: E402
+import unicorn  # noqa: E402
 
 HEADER = 0x100
 SAMPLE_FILE = "/KORG/blechtribe/Sample/e2sSample.all"
@@ -234,8 +237,6 @@ def load_checks(s, loaded, total, slots_expected=499):
 
 def open_klicker(s):
     """The Klicker is an app under TOOLS: opened the way a user does, from the BLECH menu with ENTER."""
-    import menu_cases
-    from script_cases import open_app
     open_app(s.dev, menu_cases.GROUP_TOOLS)
 
 
@@ -266,9 +267,6 @@ def plugin_checks(s):
 
 def snake_checks(s):
     """Snake for 150 frames with the same inputs the browser model got; the display must be the model's."""
-    import unicorn
-    import menu_cases
-    from script_cases import open_app
     frames = lambda: s.word("FRAMES")
     s.until(lambda: s.word("READY") == 1, 30, 0.002)
     opened = []
@@ -318,11 +316,7 @@ def play_pattern(s, seconds=8.0):
 
 def import_sample(s, entry_turns, wait=6.0):
     """DATA UTILITY, IMPORT SAMPLE: the file browser on the card root, the entry `entry_turns` below KORG, destination as offered."""
-    s.dev.call(SWITCH_SCREEN, 14, 0)         # the DATA UTILITY page, whatever was open before
-    s.dev.run(0.4)
-    s.tap("menu")
-    for _ in range(8):
-        s.tap("right", 0.25)
+    menu_cases.goto_du_function(s.dev, 8)               # the DATA UTILITY list at IMPORT SAMPLE, whatever was open before
     s.tap("menu", 1.0)
     s.dev.turn(entry_turns, 0.5)
     s.tap("menu", 0.5)
@@ -476,11 +470,7 @@ def scenario_export(base, patched, flash, request):
     """EXPORT ALL SAMPLE with the memory full: the DSP read path stages the whole memory through the work buffer."""
     s, loaded = boot_plain(base, patched, flash, request, CAPACITY)
     load_checks(s, loaded, CAPACITY)
-    s.dev.call(SWITCH_SCREEN, 14, 0)
-    s.dev.run(0.4)
-    s.tap("menu")
-    for _ in range(10):
-        s.tap("right", 0.25)
+    menu_cases.goto_du_function(s.dev, 10)
     s.tap("menu", 1.0)
     s.tap("menu", 1.0)
     s.until(lambda: False, 240.0, 1.0)          # a fixed 240 s of device time, the export is ~45 s

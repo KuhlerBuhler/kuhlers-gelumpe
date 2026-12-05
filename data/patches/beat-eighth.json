@@ -21,6 +21,18 @@
    "note": "the text of BEAT 4, \\\\8 as \\\\8 Tri; from its third byte the list text 8"
   },
   {
+   "file": 1375504,
+   "bytes": "040050e30010a00301108012051081e0040051e30410a0c3c11fc1e1011051e20410a0431eff2fe1",
+   "expect": "6ecd0f0bd7cf53c56d2129820911a26f815949eee418ca46b4f3d7a80cd969a7",
+   "note": "the page BEAT's step: the value one turn away in the order 8, 16, 32, 8 Tri, 16 Tri, stopping at both ends"
+  },
+  {
+   "file": 512568,
+   "bytes": "b44a03eb",
+   "expect": "4fb9a5d12412df5f456497a0e26378313e5f4080ca3c8359773c66c456b9aaa5",
+   "note": "the page BEAT steps through WHEEL instead of adding the turn"
+  },
+  {
    "file": 512572,
    "bytes": "040051e3",
    "expect": "553b7da020d98e6a75bdaf48e6c92099226b9ebdb2370b09ae73bb6ff86fd8d1",
