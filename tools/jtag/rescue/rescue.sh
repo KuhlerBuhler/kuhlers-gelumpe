@@ -2,9 +2,10 @@
 # Halt the running (broken) firmware after the factory boot loader is done, load <image.bin> into RAM and start it
 # with the boot loader's MMU state. Usage: ./rescue.sh <image.bin> [kHz]
 # PATCH="addr=word addr=word" writes words into the loaded image before the start (see README).
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 IMAGE=$(realpath "${1:?usage: rescue.sh <image.bin> [kHz]}")
 sudo pkill openocd; sleep 1
+# shellcheck disable=SC2024 # the log belongs to the user on purpose
 (sudo nohup openocd -s .. -f "${CFG:-pi4.cfg}" -c "adapter speed ${2:-1000}; init" > oocd.log 2>&1 &); sleep 3
 grep -q "Examination succeed" oocd.log || { echo "NO CPU"; tail -3 oocd.log; exit 1; }
 python3 oc.py "capture halt" > h.txt

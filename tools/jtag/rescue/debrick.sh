@@ -4,7 +4,7 @@
 # Usage: ./debrick.sh [image.bin | SYSTEM.VSB]     without an argument it offers the files in ./firmware/
 # Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
 set -u
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 
 pick_firmware() {
   local files=() f i
@@ -18,11 +18,10 @@ pick_firmware() {
 
 FW=${1:-$(pick_firmware)}
 [ -f "$FW" ] || { echo "not found: $FW"; exit 1; }
-case "$FW" in
-  *.VSB|*.vsb)  # SYSTEM.VSB carries a 0x100 byte header in front of the image
-    tail -c +257 "$FW" > /tmp/debrick-image.bin; FW=/tmp/debrick-image.bin ;;
-esac
 size=$(stat -c %s "$FW")
+if [ "$size" = 2097408 ]; then  # SYSTEM.VSB: 0x100 byte header in front of the 0x200000 byte image
+  tail -c +257 "$FW" > /tmp/debrick-image.bin; FW=/tmp/debrick-image.bin; size=2097152
+fi
 [ "$size" = 2097152 ] || { echo "image must be 0x200000 bytes, $FW has $size"; exit 1; }
 
 echo "1/4 Switch the electribe ON now. Looking for the wire order..."

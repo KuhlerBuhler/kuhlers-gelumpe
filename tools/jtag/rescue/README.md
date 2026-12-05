@@ -12,6 +12,7 @@ when you run SOFTWARE UPDATE on the device.
 | File | What |
 |---|---|
 | `debrick.sh [image]` | Does it all: `find-pins.py`, `late.sh` with `found.cfg`, display, keys to SOFTWARE UPDATE. Guide: [docs/jtag-debrick.en.md](../../../docs/jtag-debrick.en.md) |
+| `setup-pi.sh` | One-time Pi setup: OpenOCD, clone to `~/kuhlers-gelumpe`, wiring. Runs as a curl one-liner, see the guide |
 | `find-pins.py` | Finds the wire order on Pi pins 23/29/31/33/37 by reading the ICEPick IDCODE for all 120 orders (plus a pass without TRST); a pattern sent through TDI must come back, and TRST held low must silence the TAP. Writes `found.cfg`. Read only. Tested against a software TAP in `test_find_pins.py` |
 | `pi4.cfg` | Adapter: Pi 4, pins TCK 11, TMS 5, TDI 6, TDO 13, TRST 26 (jumper wires plugged onto J9, not soldered) |
 | `late.sh <image.bin>` | `CFG=found.cfg` picks another adapter file. Holds TRST low, waits for a power cycle, gives ROM and boot loader 45 s, then runs `rescue.sh` at 500 kHz. This is what worked |

@@ -11,7 +11,7 @@ device asks first.
 
 ## What you need
 
-- Raspberry Pi 4 with Raspberry Pi OS, OpenOCD 0.12 (`sudo apt install openocd`), `pinctrl`
+- Raspberry Pi 4 with power supply and SD card
 - 6 jumper wires (female), better with a 330 ohm resistor in each of the 5 signal wires
 - a firmware: the `SYSTEM.VSB` that ran before the fault, or a fresh build on the device's `ORIGINAL.BIN`; plus an
   SD card with a good `SYSTEM.VSB` in the right folder ([rescue](rettung.md))
@@ -19,17 +19,26 @@ device asks first.
 
 ## Steps
 
-1. Device off, power supply out, open the case.
-2. Find J9: photos in `tools/jtag/photos/` (`j9-markiert.jpg`). Silk print GND TMS TCK TRST TDI TDO.
-   **J10 is the DSP, do not use it.**
-3. GND of J9 to a ground pin of the Pi (pin 39). This is the only wire that has to be right.
-4. The other 5 wires onto Pi pins 23, 29, 31, 33 and 37 in **any order**. Plugged is enough, soldered holds better.
-5. Put the firmware into `~/debrick/firmware/` on the Pi (`.bin` or `SYSTEM.VSB`), the scripts into `~/debrick`.
-6. Run `./debrick.sh`, pick the firmware.
-7. Switch the device on when the script says so. It tries all 120 wire orders until the chip answers and writes
-   `found.cfg`.
-8. Switch the device off and on again when the script says so. Wait 45 s, then the firmware loads.
-9. The script shows the display. Type the keys it names until SOFTWARE UPDATE asks. The last MENU writes flash.
+1. **Prepare the Pi.** Write Raspberry Pi OS to an SD card with Raspberry Pi Imager. In the Imager settings switch
+   on SSH and set a user name and password. Start the Pi and connect from your computer:
+   `ssh <name>@raspberrypi.local`.
+2. **Get the scripts.** On the Pi, type this one line:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/setup-pi.sh | bash
+   ```
+
+   It installs OpenOCD and puts the scripts into `~/kuhlers-gelumpe`. Running it again does no harm.
+   Until this is on `main`: `curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/feat/jtag-auto-pins/tools/jtag/rescue/setup-pi.sh | GELUMPE_BRANCH=feat/jtag-auto-pins bash`.
+3. **Copy the firmware.** Copy the `SYSTEM.VSB` into `~/kuhlers-gelumpe/tools/jtag/rescue/firmware/` on the Pi,
+   for example from your computer with `scp SYSTEM.VSB <name>@raspberrypi.local:kuhlers-gelumpe/tools/jtag/rescue/firmware/`.
+4. **Connect the wires.** Device off, power supply out, open the case. Find J9: photos in `tools/jtag/photos/`
+   (`j9-markiert.jpg`), silk print GND TMS TCK TRST TDI TDO. **J10 is the DSP, never connect it.**
+   GND of J9 to pin 39 of the Pi, the only wire that has to be right. The other 5 wires onto Pi pins 23, 29, 31,
+   33 and 37 in **any order**. Plugged is enough, soldered holds better.
+5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware, then do what the
+   script says: switch the device on (it looks for the wire order), off and on again, wait 45 s. Then it shows the
+   display and asks for keys up to SOFTWARE UPDATE. The last MENU writes flash.
 
 ## Pitfalls
 

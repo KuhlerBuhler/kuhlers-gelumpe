@@ -11,7 +11,7 @@ schreibt, und das fragt das Gerät selbst nach.
 
 ## Was du brauchst
 
-- Raspberry Pi 4 mit Raspberry Pi OS, OpenOCD 0.12 (`sudo apt install openocd`), `pinctrl`
+- Raspberry Pi 4 mit Netzteil und SD-Karte
 - 6 Jumperkabel (Buchse), besser mit je einem 330-Ohm-Widerstand in den 5 Signalkabeln
 - eine Firmware: die `SYSTEM.VSB`, die vor dem Fehler lief, oder ein neuer Build auf der `ORIGINAL.BIN` des
   Geräts; dazu eine SD-Karte mit einer guten `SYSTEM.VSB` im richtigen Ordner ([Rettung](rettung.md))
@@ -19,19 +19,26 @@ schreibt, und das fragt das Gerät selbst nach.
 
 ## Schritte
 
-1. Gerät aus, Netzteil ab, Gehäuse aufschrauben.
-2. J9 suchen: Fotos in `tools/jtag/photos/` (`j9-markiert.jpg`). Aufdruck GND TMS TCK TRST TDI TDO.
-   **J10 ist der DSP, nicht nehmen.**
-3. GND von J9 an einen Masse-Pin des Pi (Pin 39). Das ist das einzige Kabel, das stimmen muss.
-4. Die 5 anderen Kabel in **beliebiger Reihenfolge** auf die Pi-Pins 23, 29, 31, 33 und 37. Stecken reicht,
-   löten hält besser.
-5. Firmware nach `~/debrick/firmware/` auf dem Pi legen (`.bin` oder `SYSTEM.VSB`), die Skripte nach `~/debrick`.
-6. `./debrick.sh` starten, Firmware wählen.
-7. Gerät einschalten, wenn das Skript es sagt. Es probiert alle 120 Kabelreihenfolgen durch, bis der Chip antwortet,
-   und schreibt `found.cfg`.
-8. Gerät aus- und wieder einschalten, wenn das Skript es sagt. 45 s warten, dann lädt die Firmware.
-9. Das Skript zeigt den Bildschirm. Dann die Tasten eingeben, die es nennt, bis SOFTWARE UPDATE fragt. Das
-   letzte MENU schreibt den Flash.
+1. **Pi vorbereiten.** Mit dem Raspberry Pi Imager Raspberry Pi OS auf eine SD-Karte schreiben. In den
+   Einstellungen des Imagers SSH einschalten, Benutzername und Passwort setzen. Pi starten und vom Computer aus
+   verbinden: `ssh <name>@raspberrypi.local`.
+2. **Skripte holen.** Auf dem Pi diese eine Zeile eingeben:
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/main/tools/jtag/rescue/setup-pi.sh | bash
+   ```
+
+   Sie installiert OpenOCD und legt die Skripte nach `~/kuhlers-gelumpe`. Man kann sie beliebig oft starten.
+   Solange dieser Stand noch nicht auf `main` ist: `curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/feat/jtag-auto-pins/tools/jtag/rescue/setup-pi.sh | GELUMPE_BRANCH=feat/jtag-auto-pins bash`.
+3. **Firmware kopieren.** Die `SYSTEM.VSB` nach `~/kuhlers-gelumpe/tools/jtag/rescue/firmware/` auf dem Pi
+   kopieren, zum Beispiel vom Computer aus mit `scp SYSTEM.VSB <name>@raspberrypi.local:kuhlers-gelumpe/tools/jtag/rescue/firmware/`.
+4. **Kabel stecken.** Gerät aus, Netzteil ab, Gehäuse aufschrauben. J9 suchen: Fotos in `tools/jtag/photos/`
+   (`j9-markiert.jpg`), Aufdruck GND TMS TCK TRST TDI TDO. **J10 ist der DSP, nie anschließen.**
+   GND von J9 an Pin 39 des Pi, das ist das einzige Kabel, das stimmen muss. Die 5 anderen Kabel in
+   **beliebiger Reihenfolge** auf die Pi-Pins 23, 29, 31, 33 und 37. Stecken reicht, löten hält besser.
+5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen, dann tun, was das
+   Skript sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Danach
+   zeigt es den Bildschirm und fragt nach Tasten bis SOFTWARE UPDATE. Das letzte MENU schreibt den Flash.
 
 ## Fallstricke
 

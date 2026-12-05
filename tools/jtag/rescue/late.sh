@@ -1,7 +1,7 @@
 #!/bin/bash
 # Hold TRST low, wait for a power cycle, let ROM and boot loader finish (45 s), then run rescue.sh.
 # Usage: ./late.sh <image.bin>   (PATCH and CFG are passed on; CFG defaults to pi4.cfg)
-cd "$(dirname "$0")"
+cd "$(dirname "$0")" || exit 1
 IMAGE=$(realpath "${1:?usage: late.sh <image.bin>}")
 export CFG=${CFG:-pi4.cfg}
 pin() { awk -v n="$1" '$1=="adapter" && $2=="gpio" && $3==n {print $4}' "$CFG"; }
