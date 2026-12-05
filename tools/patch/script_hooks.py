@@ -697,8 +697,9 @@ def object_rows(constants, build='hacktribe'):
     row=lambda i: f'    .word OBJ_{i}_OFFSET, OBJ_{i}_MIN, OBJ_{i}_MAX, OBJ_{i}_FACTORY\n    .byte OBJ_{i}_BASE, OBJ_{i}_TYPE, OBJ_{i}_APPLY, OBJ_{i}_FLAGS\n    .word OBJ_{i}_MIRROR, {setter(i):#x}'
     return '\n'.join(row(i) for i in range(count))
 
-# RESAMPLING (script_resample.s) names two addresses of the synth itself: its HW_DSP_READ and user-samples' S_NEXT
-RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008]
+# RESAMPLING (script_resample.s) names addresses of the synth itself: its HW_DSP_READ, user-samples' S_NEXT, and for the pads on a
+# kept take the part objects (0xC0087B60), the part's oscillator setter and one-shot flag, the wave id and the DSP's oscillator block
+RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008, 0xC0087B60, 0xC0086EF8, 0xC0086F20, 0xC0086BD0, 0xC00828C4]
 
 def build(include, glue=None, blechy=None, build='hacktribe'):
     profile = runtime_profile(build)

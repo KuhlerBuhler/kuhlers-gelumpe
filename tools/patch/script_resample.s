@@ -4,14 +4,19 @@
 ; (tools/patch/blue_resampling_dsp.py); user-samples' run time code starts, stops, writes and drops it (US_API +0x18 to +0x24).
 ; Without that code, or without the DSP's marker, SHIFT + REC stays the firmware's.
 ; The input task only posts requests (RS_REQ); the frame (UI task) acts on them, as only it may switch screens.
+; While a take is kept and the sequencer stands, the 16 parts of the sound engine play it: each part's oscillator (+0x34 of the
+; part object, which a note takes, 0xC00858D4) is the take's, set the way the firmware's own setter 0xC0086EF8 sets it, so the
+; pads let the user listen before WRITE. The pattern is not touched; WRITE, EXIT, leaving the view and PLAY give every part its
+; oscillator back through that setter, which reads it from the pattern. PLAY waits for that (RS_REQ 4), then goes to the firmware.
 .equ RS_STATE, PREVIEW          ; the synth's IMPORT SAMPLE preview slot (script_hooks.py:PREVIEW), FF at power-on
 .equ RS_ON, 0                   ; byte: FF not yet looked, 1 the run time code and the DSP's marker are there, 2 not
-.equ RS_REQ, 1                  ; byte: 1 open the view, 2 start, 3 stop (posted by rs_input)
+.equ RS_REQ, 1                  ; byte: 1 open the view, 2 start, 3 stop, 4 PLAY on a take the pads play (posted by rs_input)
 .equ RS_STEP, 2                 ; byte: 0 ready, 1 a take runs, 2 a take is kept and waits for WRITE or EXIT
 .equ RS_K, 3                    ; byte: the [User] number WRITE takes
 .equ RS_HELD, 4                 ; byte: key + 1 of a press swallowed, so its release is swallowed too
 .equ RS_OPEN, 5                 ; byte: 0 the view is not up, 1 it is, 2 asked for and not seen yet
 .equ RS_TICK, 6                 ; byte: frames since the view was drawn while a take runs
+.equ RS_PV, 7                   ; byte: 1 while the 16 parts play the kept take (rs_pv_on), else 0
 .equ RS_BYTES, 8                ; word: the bytes of the running take as last read
 .equ RS_LINE, 0x20              ; 32 bytes: the DSP's control line, read once to look for the marker
 .equ RS_DSP_LINE, 0x01F12100    ; the DSP's control line (user_samples.py:REC_LINE), +16 the marker "BRES"
@@ -20,6 +25,12 @@
 .equ RS_REC_END, 0x01365A60     ; where a take stops (user_samples.py:REC_END)
 .equ RS_DSP_BASE, 0x00365AE0    ; the first PCM byte in the DSP (user_samples.py:DSP_BASE)
 .equ RS_HW_DSP_READ, 0xC000FAB4
+.equ RS_PART, 0xC0087B60        ; (part 0 to 15) -> the sound engine's part object
+.equ RS_PART_OSC, 0xC0086EF8    ; (part object): its oscillator from the pattern, and the DSP's oscillator block for it
+.equ RS_PART_SHOT, 0xC0086F20   ; (part object): +0x36, whether its oscillator's sample plays once
+.equ RS_OSC_WAVE, 0xC0086BD0    ; (oscillator) -> its wave id
+.equ RS_OSC_MODE, 0xC00828C4    ; (part object +0x30, wave id): the DSP's oscillator block for the part
+.equ RS_OSC_FIRST, 0x198        ; user_samples.py:OSC_LAST: [User] n is oscillator 0x198 + n
 .equ RS_BYTES_S, 96000          ; 48 kHz, 16-bit mono
 .equ RS_KEY_REC, 0
 .equ RS_KEY_STOP, 1
@@ -50,6 +61,14 @@ rs_in_press:
     ldrb r0, [r6, #RS_ON]
     cmp r0, #1
     bne rs_in_pass
+    cmp r5, #RS_KEY_PLAY        ; the parts play the kept take: PLAY waits until the frame gave them their own back
+    bne rs_in_step
+    ldrb r0, [r6, #RS_PV]
+    cmp r0, #1
+    moveq r0, #4
+    strbeq r0, [r6, #RS_REQ]
+    beq rs_in_take
+rs_in_step:
     ldrb r0, [r6, #RS_STEP]
     cmp r0, #1
     bne rs_in_idle
@@ -149,9 +168,16 @@ rs_fr_start:
     b rs_fr_run
 rs_fr_stop:
     cmp r5, #3
-    bne rs_fr_run
+    bne rs_fr_play
     cmp r6, #1
     bleq rs_stop
+    b rs_fr_run
+rs_fr_play:
+    cmp r5, #4                  ; PLAY held back: the parts get their own oscillators, then the firmware gets PLAY (marked)
+    bne rs_fr_run
+    bl rs_pv_off
+    mov r0, #RS_KEY_PLAY
+    bl script_press_key_glue
 rs_fr_run:
     ldrb r6, [r4, #RS_STEP]
     cmp r6, #1
@@ -181,6 +207,7 @@ rs_fr_view:
     cmp r1, #2
     moveq r1, #1
     strbeq r1, [r4, #RS_OPEN]
+    bl rs_pv_sync
     b rs_fr_out
 rs_fr_gone:
     cmp r1, #1
@@ -300,6 +327,7 @@ rs_stop_said:
 rs_leave:
     push {r4, r5, lr}
     ldr r4, =RS_STATE
+    bl rs_pv_off
     bl rs_api
     movs r5, r0
     beq rs_leave_done
@@ -318,6 +346,81 @@ rs_leave_done:
     strb r0, [r4, #RS_STEP]
     strb r0, [r4, #RS_OPEN]
     pop {r4, r5, pc}
+
+; the frame: the parts play the kept take while the view is up and the sequencer stands, else their own oscillators
+rs_pv_sync:
+    ldr r2, =RS_STATE
+    ldrb r0, [r2, #RS_STEP]
+    cmp r0, #2
+    ldrbeq r0, [r2, #RS_OPEN]
+    cmpeq r0, #1
+    ldreq r0, =HW_TRANSPORT
+    ldreq r0, [r0]
+    cmpeq r0, #0
+    bne rs_pv_off
+    ldrb r0, [r2, #RS_PV]
+    cmp r0, #0
+    bxne lr
+
+; every part's oscillator is the kept take's (the last [User] number), as 0xC0086EF8 sets the pattern's
+rs_pv_on:
+    push {r4, r5, r6, r7, r8, lr}
+    mov r0, #0
+    bl menu_us_info             ; r1 = how many [User] samples
+    cmp r1, #0
+    popeq {r4, r5, r6, r7, r8, pc}
+    add r7, r1, #RS_OSC_FIRST
+    mov r0, r7
+    ldr r12, =RS_OSC_WAVE
+    blx r12
+    mov r8, r0
+    mov r5, #0
+rs_pv_on_part:
+    mov r0, r5
+    ldr r12, =RS_PART
+    blx r12
+    mov r6, r0
+    strh r7, [r6, #0x34]
+    ldrb r0, [r6, #0x30]
+    mov r1, r8
+    ldr r12, =RS_OSC_MODE
+    blx r12
+    mov r0, r6
+    ldr r12, =RS_PART_SHOT
+    blx r12
+    add r5, r5, #1
+    cmp r5, #16
+    blo rs_pv_on_part
+    ldr r4, =RS_STATE
+    mov r0, #1
+    strb r0, [r4, #RS_PV]
+    pop {r4, r5, r6, r7, r8, pc}
+
+; every part gets its own oscillator back from the pattern, through the firmware's setter; nothing when the take is not played.
+; Keeps r4 to r6.
+rs_pv_off:
+    push {r4, r5, r6, lr}
+    ldr r4, =RS_STATE
+    ldrb r0, [r4, #RS_PV]
+    cmp r0, #0
+    popeq {r4, r5, r6, pc}
+    mov r0, #0
+    strb r0, [r4, #RS_PV]
+    mov r5, #0
+rs_pv_off_part:
+    mov r0, r5
+    ldr r12, =RS_PART
+    blx r12
+    mov r6, r0
+    ldr r12, =RS_PART_OSC
+    blx r12
+    mov r0, r6
+    ldr r12, =RS_PART_SHOT
+    blx r12
+    add r5, r5, #1
+    cmp r5, #16
+    blo rs_pv_off_part
+    pop {r4, r5, r6, pc}
 
 ; EXIT on the view (menu_exit, r4 = the menu, r1, r2, r4 and lr pushed): throw away, back to the main screen
 menu_exit_rs:
@@ -441,6 +544,7 @@ menu_keys_rs:
     ldrb r0, [r5, #RS_STEP]
     cmp r0, #2
     bne menu_keys_done
+    bl rs_pv_off                ; the parts their own oscillators back before the [User] numbers change
     bl rs_api
     movs r12, r0
     beq menu_keys_done
