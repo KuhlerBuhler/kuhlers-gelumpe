@@ -171,6 +171,12 @@ The software running on the Electribe 2's ARM CPU (SYSTEM.VSB 2.02: Korg's origi
 
 See: `AGENTS.md`
 
+## Flash
+
+The fixed memory in the device that holds the [firmware](#firmware). It keeps its content without power; SOFTWARE UPDATE rewrites it.
+
+See: [jtag-debrick.en.md](jtag-debrick.en.md)
+
 ## Frame hook
 
 The hook at 0xC00836FC in the UiTask that runs every 40 ms (25 Hz) after the firmware drew its widgets; plugin code drains the input ring and draws into the display buffer there.
@@ -326,6 +332,12 @@ See: [architektur.md](architektur.md)
 The routine hooked into the firmware's UI task that runs once per frame (every 40 ms, 25 times a second). It compares the firmware's state to create sequencer events, delivers the event ring, timers and frame events to the plugins, sends LED packets and copies the plugin display.
 
 See: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
+
+## RAM
+
+The device's working memory. Its content is gone after power off; the JTAG rescue starts a firmware only from there.
+
+See: [jtag-debrick.en.md](jtag-debrick.en.md)
 
 ## Sample-Swap
 

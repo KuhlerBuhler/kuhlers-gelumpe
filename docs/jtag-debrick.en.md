@@ -1,8 +1,8 @@
 # Rescue a device over JTAG
 
 [Deutsch](jtag-debrick.md). The last way back when the electribe shows only a white screen or "00" after a broken
-update and no update prompt comes. A Raspberry Pi 4 loads a firmware into RAM through the JTAG header J9 and starts
-it; then SOFTWARE UPDATE on the device copies the firmware from the card back into flash. Done this way on a red
+update and no update prompt comes. A Raspberry Pi 4 loads a [firmware](glossary.en.md#firmware) into [RAM](glossary.en.md#ram) through the [JTAG](glossary.en.md#jtag) header J9 and starts
+it; then SOFTWARE UPDATE on the device copies the firmware from the card back into [flash](glossary.en.md#flash). Done this way on a red
 electribe on 13.11.2026 (**measured**). The scripts are in `tools/jtag/rescue/`, details in their
 [README](../tools/jtag/rescue/README.md).
 

@@ -223,6 +223,14 @@ Die Software auf der ARM-CPU des Electribe 2 (SYSTEM.VSB 2.02: Korgs Original od
 
 Siehe: `AGENTS.md`
 
+<a id="flash"></a>
+
+## Flash
+
+Der feste Speicher im Gerät, in dem die [Firmware](#firmware) liegt. Er behält seinen Inhalt ohne Strom; SOFTWARE UPDATE schreibt ihn neu.
+
+Siehe: [jtag-debrick.md](jtag-debrick.md)
+
 <a id="frame-hook"></a>
 
 ## Frame-Hook
@@ -430,6 +438,14 @@ Siehe: [architektur.md](architektur.md)
 Die Routine, die in den UI-Task der Firmware eingehakt ist und einmal pro Frame läuft (alle 40 ms, 25 mal pro Sekunde). Sie vergleicht den Zustand der Firmware, um Sequencer-Ereignisse zu erzeugen, liefert Ereignisring, Timer und Frame-Ereignisse an die Plugins, schickt LED-Pakete und kopiert das Plugin-Display.
 
 Siehe: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
+
+<a id="ram"></a>
+
+## RAM
+
+Der Arbeitsspeicher des Geräts. Was dort liegt, ist nach dem Ausschalten weg; die JTAG-Rettung startet eine Firmware nur von dort.
+
+Siehe: [jtag-debrick.md](jtag-debrick.md)
 
 <a id="sample-swap"></a>
 

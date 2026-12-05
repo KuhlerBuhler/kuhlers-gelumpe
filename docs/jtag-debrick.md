@@ -1,9 +1,9 @@
 # Gerät per JTAG retten
 
 [English](jtag-debrick.en.md). Der letzte Weg, wenn die Electribe nach einem kaputten Update nur noch einen weißen
-Bildschirm oder "00" zeigt und keine Update-Abfrage mehr kommt. Ein Raspberry Pi 4 lädt eine Firmware über den
-JTAG-Stecker J9 in den RAM und startet sie; danach holt SOFTWARE UPDATE am Gerät die Firmware von der Karte zurück in
-den Flash. So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
+Bildschirm oder "00" zeigt und keine Update-Abfrage mehr kommt. Ein Raspberry Pi 4 lädt eine [Firmware](glossary.md#firmware) über den
+[JTAG](glossary.md#jtag)-Stecker J9 in den [RAM](glossary.md#ram) und startet sie; danach holt SOFTWARE UPDATE am Gerät die Firmware von der Karte zurück in
+den [Flash](glossary.md#flash). So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
 `tools/jtag/rescue/`, Einzelheiten in deren [README](../tools/jtag/rescue/README.md).
 
 Die Skripte schreiben nie in den Flash. Aus- und Einschalten macht alles rückgängig. Nur SOFTWARE UPDATE am Ende
