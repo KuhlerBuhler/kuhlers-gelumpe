@@ -38,25 +38,27 @@ norm_mac() {  # 2c:cf:67:a:b:c -> 2c:cf:67:0a:0b:0c (macOS drops leading zeros)
 }
 
 open22() {
-  if [ "$(uname)" = Darwin ]; then nc -z -G 1 "$1" 22; else nc -z -w 1 "$1" 22; fi >/dev/null 2>&1
+  if [ "$(uname)" = Darwin ]; then nc -z -G 3 "$1" 22; else nc -z -w 3 "$1" 22; fi >/dev/null 2>&1
 }
 
-find_pis() {  # raspberrypi.local plus every host with SSH open and a Raspberry Pi MAC prefix
-  local ip net
-  ip=$( (getent hosts raspberrypi.local 2>/dev/null || dscacheutil -q host -a name raspberrypi.local 2>/dev/null) \
+find_pis() {  # raspberrypi.local, else every host with a Raspberry Pi MAC prefix; port 22 checked once per candidate
+  # least-code: the Pi blocks port 22 for minutes after ~10 quick connects, so the sweep pings instead of probing SSH
+  local ip net cand
+  ip=$(ping -c 1 -t 2 raspberrypi.local 2>/dev/null | grep -Eo '\(([0-9]+\.){3}[0-9]+\)' | tr -d '()' | head -1 || true)
+  [ -z "$ip" ] && ip=$( (getent ahostsv4 raspberrypi.local 2>/dev/null || dscacheutil -q host -a name raspberrypi.local 2>/dev/null) \
         | grep -Eo '([0-9]+\.){3}[0-9]+' | head -1 || true)
-  [ -n "$ip" ] && open22 "$ip" && echo "$ip"
+  [ -n "$ip" ] && open22 "$ip" && echo "$ip"  # no early return: two Pis can both be called raspberrypi
   net=$( (ip route get 1.1.1.1 2>/dev/null | grep -Eo 'src [0-9.]+' | cut -d' ' -f2) \
-         || ipconfig getifaddr en0 2>/dev/null || true)
+         || ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || true)
   [ -n "$net" ] || return 0
   net=${net%.*}
   echo "Suche den Raspberry Pi im Netz $net.0/24 (ein paar Sekunden)..." >&2
-  for i in $(seq 1 254); do (open22 "$net.$i" && echo "$net.$i") & done > /tmp/gelumpe-ssh-hosts
+  for i in $(seq 1 254); do ping -c 1 -W 1 "$net.$i" >/dev/null 2>&1 & done
   wait
-  arp -an 2>/dev/null | while read -r _ ipp _ mac _; do
-    ipp=${ipp//[()]/}
-    grep -qx "$ipp" /tmp/gelumpe-ssh-hosts && norm_mac "$mac" | grep -Eqi "$PI_MACS" && echo "$ipp"
-  done
+  cand=$( { arp -an 2>/dev/null | awk '{gsub(/[()]/, "", $2); print $2, $4}'
+            ip neigh 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "lladdr") print $1, $(i + 1)}'; } \
+    | while read -r ipp mac; do norm_mac "$mac" | grep -Eqi "$PI_MACS" && echo "$ipp"; done | sort -u || true)
+  for ip in $cand; do if open22 "$ip"; then echo "$ip"; fi; done
   return 0
 }
 
