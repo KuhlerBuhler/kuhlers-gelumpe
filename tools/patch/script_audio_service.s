@@ -23,6 +23,7 @@ audio_command_hook:
     push {r12, lr}
     bl audio_service
     bl preview_command           ; IMPORT SAMPLE: loads or deletes the preview's WAV (script_preview.s)
+    bl migrate_command           ; the red: KORG/blechtribe's folders once after the start (script_migrate.s)
     pop {r12, lr}
     .word 0xE128F00C                 ; msr cpsr_f, r12
     pop {r0-r12, lr}
