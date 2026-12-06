@@ -3,8 +3,9 @@
 
 The start phase is all code of the OS image that runs, and all of its bytes that are read, before the OS's main loop
 begins (the profile's main_loop, where machine.py calls the start done), on every way the device can start: normal,
-from a new NAND, and with each start mode the bootloader takes from keys held at power on (startmodes.WAYS). A patch
-of the OS (.BSS) that changes a byte in there changes how the device starts, including its ways back. Facts:
+from a new NAND, with each start mode the bootloader takes from keys held at power on (startmodes.WAYS), and with the
+kill switch's key held through the OS's key init (`kill_switch`, tools/esx/patch/kill_switch.py). A patch of the OS
+(.BSS) that changes a byte in there changes how the device starts, including its ways back. Facts:
 docs/messungen/2026-12-02-esx-startphase.md.
 
     tools/emu/.venv/bin/python tools/esx/emu/bootmap.py --fw-dir /path/to/firmware [--nand own.nand] [--out map.json]
@@ -20,8 +21,10 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py and parallel.py, shared with the E2
+sys.path.append(str(Path(__file__).resolve().parents[1] / "patch"))  # kill_switch.py, the kill switch's key and word
 
 import firmware  # noqa: E402
+import kill_switch  # noqa: E402
 import lifetime  # noqa: E402
 import parallel  # noqa: E402
 import sh3  # noqa: E402
@@ -37,6 +40,9 @@ SLICE_S = 0.002
 # Device time a way gets to reach the main loop: from a new NAND the Recovery runs first and the main loop begins at
 # 2.24 s (docs/esx-emulator.md, "Die Maschine").
 SECONDS = 2.5
+# The kill switch: STOP/CANCEL, no start mode of its own, held from power on until the OS's key init has looked
+# (docs/messungen/2026-12-06-esx-notschalter.md). With the provider in the copy its kill word holds 0 then.
+KILL_SWITCH = kill_switch.KILL_KEY
 
 
 class Probe(Machine):
@@ -48,7 +54,7 @@ class Probe(Machine):
         p = self.profile
         if p.os_base != IMAGE:
             raise firmware.ProfileError(f"Der Bootloader lädt das OS nach 0x{p.os_base:08x}, nicht nach 0x{IMAGE:08x}.")
-        self.events, self.mode, self.main = {}, None, False
+        self.events, self.mode, self.main, self.kill = {}, None, False, None
         self.held_keys = sorted(keys)
         self.ran, self.read = self.core.watch(IMAGE, IMAGE_SIZE)
         DspModel.attach(self)
@@ -83,6 +89,7 @@ class Probe(Machine):
             elif self.booted:              # the main loop's code is the profile's (Machine._mark): the start is done
                 self.note(name)
                 self.main = True
+                self.kill = kill_switch.word_state(self.core.read32(kill_switch.KILL_WORD))
                 self.core.watch()
                 return stop
 
@@ -95,21 +102,23 @@ class Probe(Machine):
         return dict(sorted(events.items(), key=lambda item: item[1]))
 
     def panel_state(self):
-        """The start mode the bootloader chose (r0 after it, None when it did not get there) and the keys held."""
-        return {"mode": self.mode, "keys": [f"{r},{c}" for r, c in self.held_keys]}
+        """The start mode the bootloader chose (r0 after it, None when it did not get there), the keys held and what the
+        kill switch's word said as the main loop began (kill_switch.word_state, never its value; None without the main
+        loop)."""
+        return {"mode": self.mode, "keys": [f"{r},{c}" for r, c in self.held_keys], "kill": self.kill}
 
 
-def run(fw, nand=None, keys=(), seconds=SECONDS, straps=STRAPS):
+def run(fw, nand=None, keys=(), seconds=SECONDS, straps=STRAPS, hold_s=HOLD_S):
     """Start once; stop where the main loop begins, else after `seconds` of device time. Held keys are let go of at
-    startmodes.HOLD_S, as startmodes.py does. `nand` is an ssfdc.Image (it becomes the machine's) or None for a new
-    one made from the firmware."""
+    `hold_s`, startmodes.HOLD_S as startmodes.py does. `nand` is an ssfdc.Image (it becomes the machine's) or None for a
+    new one made from the firmware."""
     m = Probe(fw, nand, keys, straps)
     while m.time_ns < seconds * 1e9 and not m.asserts and not m.main:
-        if m.keys and m.time() >= HOLD_S:
+        if m.keys and m.time() >= hold_s:
             hold(m, ())
         until = min(m.time_ns / 1e9 + SLICE_S, seconds)
         if m.keys:
-            until = min(until, HOLD_S)
+            until = min(until, hold_s)
         m.run_until(until)
     return m
 
@@ -121,6 +130,7 @@ def scenarios():
     yield "normal_blank", dict(nand="new")
     for name, keys, _, *straps in WAYS:
         yield f"start_mode:{name}", dict(nand="own", keys=tuple(keys), straps=frozenset(straps[0] if straps else STRAPS))
+    yield "kill_switch", dict(nand="own", keys=(KILL_SWITCH,), hold_s=SECONDS)
 
 
 def scenario_names(nand):

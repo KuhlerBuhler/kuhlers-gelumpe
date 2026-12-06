@@ -13,19 +13,21 @@ not used, so the copy may lie beside the original. Every start puts the copy int
 with a NAND file (Machine.put_firmware). --boot-nand is a user's own internal NAND for the start scenarios only; the DSP cases run on the --nand one (a new NAND
 made from the firmware without), as on the Electribe 2.
 
---quick runs only the start scenarios and the DSP interface; --cases runs them and the cases of the named modules
-(CASE_MODULES), an empty --cases is --quick. A quick or partial result is never a full check.
+--quick runs only the start scenarios (the kill switch among them) and the DSP interface; --cases runs them and the cases
+of the named modules (CASE_MODULES), an empty --cases is --quick. A quick or partial result is never a full check.
 
 --allow is data of the copy that may be read at start (file offset and length). --allow-code is an explicit exception
 to the start phase rule: start-phase code a patch replaces on purpose. Every exception is listed in the result. Every
 copy, also with --quick, has to pass the DSP interface cases (dsp_cases.py). While it runs, check.py writes one JSON line
 {"progress": ...} per finished task to stderr (tools/emu/progress.py); stdout is only the result.
 
-What the Electribe 2's check has and this one has not: --foreign (a patch that is not ours: the ESX-1 has no patch of
-ours yet to tell it from, nor a known one of others), --flash and --hardware (one ESX-1, its NAND is --nand),
+The kill switch is STOP/CANCEL held from power on (tools/esx/patch/kill_switch.py): every copy has to start with it as
+without it, and with the provider in the copy its kill word must hold 0 (`kill_switch`, a scenario of bootmap.py).
+
+What the Electribe 2's check has and this one has not: --foreign (a patch that is not ours, checked without the start
+phase; it comes with the check in the service), --flash and --hardware (one ESX-1, its NAND is --nand),
 "dsp_stream" (the DSP program is a file of its own, the .BDS; a .BSS holds none), the update offer and the panel update
-(the bootloader's start modes ND VerUp and Pannel here), the kill switch and the cases of the patches (they come with the
-ESX-1's patches).
+(the bootloader's start modes ND VerUp and Pannel here).
 """
 
 import argparse
@@ -48,14 +50,15 @@ import shard_weights  # noqa: E402
 import taskcache  # noqa: E402
 from bootmap import IMAGE, IMAGE_SIZE, combine, expected_modes, scenario_names  # noqa: E402
 from dsp_cases import GROUPS as DSP_GROUPS  # noqa: E402
+from kill_switch_cases import GROUPS as KILLSWITCH_GROUPS, has_hooks as has_killswitch, word_text  # noqa: E402
 
 HEADER = firmware.HEADER
 PAYLOAD = IMAGE_SIZE - HEADER          # the OS with its header is 0x1000 sectors (Firmware.os_sectors)
 ROOT = Path(__file__).resolve().parents[3]
 WEIGHTS = Path(__file__).with_name("shard-weights.json")     # shard_weights.py's profile of the ESX-1's tasks
-# The ids every full report has: what CORE in tools/patch/check_sets.mjs is for the Electribe 2, whose "dsp_stream" and
-# "kill_switch" have no counterpart here.
-CORE = ("header", "boot:normal", "dsp_boot_once", "start_phase")
+# The ids every full report has: what CORE in tools/patch/check_sets.mjs is for the Electribe 2, whose "dsp_stream" has no
+# counterpart here.
+CORE = ("header", "boot:normal", "kill_switch", "dsp_boot_once", "start_phase")
 # The start with SHIFT held takes the DSP program from the card (start mode 0 with the flag 0x0C01FBC4); the scenarios
 # have no card in the slot, and the OS then gets to its main loop without booting the DSP (gemessen im Emulator).
 DSP_FROM_CARD = ("start_mode:SHIFT",)
@@ -174,9 +177,9 @@ def start_phase_checks(runs, ranges, allow, allow_code):
 def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None, quick=False, boot_nand=None, cases=None,
            shard=None, reports=None, metrics=None):
     """base and patched are whole .BSS files. Returns {ok, checks, changed}. `quick` runs only what keeps the device
-    safe: the start scenarios (normal start, start from a new NAND, every start mode, DSP once, start phase) and the DSP
-    interface (dsp_cases.py), not the cases of the patches. `cases` limits the cases to these modules (CASE_MODULES); an
-    empty list is `quick`."""
+    safe: the start scenarios (normal start, start from a new NAND, every start mode, the kill switch, DSP once, start
+    phase) and the DSP interface (dsp_cases.py), not the cases of the patches. `cases` limits the cases to these modules
+    (CASE_MODULES); an empty list is `quick`."""
     if cases is not None and not cases:
         quick = True
     checks = []
@@ -191,8 +194,12 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
         # A copy the emulator cannot load does not start: the boots would not tell more.
         add("boot:normal", False, f"die Kopie lässt sich nicht laden, also nicht starten: {error}")
         return {"ok": False, "checks": checks, "changed": [[f"0x{a:x}", n] for a, n in runs]}
-    # The Electribe 2 puts the cases of its patches first here (CASE_MODULES, longest first); the ESX-1 has none yet.
-    tasks = [("dsp_cases", "cases_task", (i,)) for i in range(len(DSP_GROUPS))]
+    want = lambda has: not quick and (cases is None or has.__module__ in cases) and has(patched)
+    # longest first: the cases of the patches (CASE_MODULES), then the DSP interface and the start scenarios
+    tasks = []
+    if want(has_killswitch):
+        tasks += [("kill_switch_cases", "cases_task", (i,)) for i in range(len(KILLSWITCH_GROUPS))]
+    tasks += [("dsp_cases", "cases_task", (i,)) for i in range(len(DSP_GROUPS))]
     boot = nand if boot_nand is None else boot_nand
     names = scenario_names(boot)
     tasks += [("bootmap", "scenario_task", (name,)) for name in names]
@@ -231,6 +238,7 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
         done = parallel.run_tasks(tasks, data, jobs, tracker.done if tracker else None,
                                   cache="check", on_queue=tracker.queued if tracker else None,
                                   **({"on_metrics": metrics} if metrics else {}))
+    killswitch = [c for _ in range(len(KILLSWITCH_GROUPS) if want(has_killswitch) else 0) for c in done.pop(0)]
     dsp = [c for _ in range(len(DSP_GROUPS)) for c in done.pop(0)]
     ranges, report = combine(dict(zip(names, done)))
 
@@ -247,14 +255,22 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
         add(name, not r["asserts"] and (r["panel"] or {}).get("mode") == mode and way,
             f"Startmodus {mode} ({name.split(':', 1)[1]}) erreichbar, "
             + ("bootet bis zur Hauptschleife" if into_os(name) else "bleibt im Bootloader"))
-    # The Electribe 2 checks its kill switch here (EXIT held at power on); the ESX-1 gets one with its patches.
-    want = {name: 1 if into_os(name) and name not in DSP_FROM_CARD else 0 for name in report}
-    wrong = {name: r["dsp_uploads_ms"] for name, r in report.items() if len(r["dsp_uploads_ms"]) != want[name]}
+    # The kill switch: STOP/CANCEL held from power on is a normal start; with the provider its word holds 0, the value
+    # the provider writes for the key (as the Electribe 2 wants EXIT's bit in RAM). The report never holds the word itself.
+    r = report["kill_switch"]
+    provider = has_killswitch(patched)
+    kill = (r["panel"] or {}).get("kill")
+    add("kill_switch", not r["asserts"] and (r["panel"] or {}).get("mode") == 0 and "main_screen" in r["events_ms"]
+        and (not provider or kill == "held"),
+        "mit STOP/CANCEL gehalten normaler Start bis zur Hauptschleife"
+        + (f", das Wort des Notschalters ist {word_text(kill)}" if provider else ", ohne Notschalter in der Kopie"))
+    once = {name: 1 if into_os(name) and name not in DSP_FROM_CARD else 0 for name in report}
+    wrong = {name: r["dsp_uploads_ms"] for name, r in report.items() if len(r["dsp_uploads_ms"]) != once[name]}
     add("dsp_boot_once", not wrong,
         "das DSP-Programm wird auf jedem Startweg ins OS genau einmal geladen (mit SHIFT von der Karte, ohne Karte "
         "nicht), auf den Wegen, die im Bootloader bleiben, nie" if not wrong else wrong)
     checks.extend(start_phase_checks(runs, ranges, allow, allow_code))
-    # The Electribe 2 adds the entries of its patches' cases here.
+    checks.extend(killswitch)
     checks.extend(dsp)
     if cases and not quick:
         add("partial", True, "Teilprüfung: Start und Rettungswege, Tests nur aus " + ", ".join(sorted(cases)))
@@ -264,9 +280,8 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
             "changed": [[f"0x{a:x}", n] for a, n in runs]}
 
 
-# The modules whose cases _check runs, one has_* test each; its __module__ is the name --cases takes. The ESX-1 has no
-# patches yet, so none.
-CASE_MODULES = ()
+# The modules whose cases _check runs, one has_* test each; its __module__ is the name --cases takes.
+CASE_MODULES = ("kill_switch_cases",)
 
 
 def case_list(text):
@@ -304,7 +319,7 @@ def main():
                    help="data that may be read at start, by file offset in the .BSS")
     p.add_argument("--quick", action="store_true", help="only the start scenarios and the DSP interface, not the cases of the patches")
     p.add_argument("--cases", type=case_list, metavar="MODULE,...",
-                   help="the start scenarios and only the cases of these modules (none yet); empty = --quick")
+                   help="the start scenarios and only the cases of these modules, e.g. kill_switch_cases; empty = --quick")
     p.add_argument("--allow-code", action="append", default=[], type=span, metavar="FILE:LEN",
                    help="start-phase code a patch replaces on purpose, by file offset in the .BSS")
     mode = p.add_mutually_exclusive_group()

@@ -5,7 +5,7 @@ import { applyPatches, PATCH_FORMAT } from "../src/patch.mjs";
 import { sha256 } from "../src/firmware.mjs";
 import { checkHooks, HOOK_KINDS, HOOK_POSITIONS } from "../src/hooks.mjs";
 import { CHAINS, INCOMPATIBLE } from "../data/hooks.mjs";
-import { CHAINS as ESX_CHAINS, INCOMPATIBLE as ESX_INCOMPATIBLE } from "../data/hooks-esx.mjs";
+import { CHAINS as ESX_CHAINS, INCOMPATIBLE as ESX_INCOMPATIBLE, KILL_SWITCH } from "../data/hooks-esx.mjs";
 import { CONTENT as ESX_CODE } from "../data/patch-ram-esx.mjs";
 import { makeEsxPart, makeFirmware } from "./helpers.mjs";
 
@@ -171,7 +171,9 @@ test("the built splash editor and MFX 2 patch the own firmware together", { skip
 // ---- the ESX-1's OS: the device follows from builds, its chains are data/hooks-esx.mjs -----------------------------------
 const KEY_INIT = "0x0C0CB69C";
 const esxHook = (site = KEY_INIT, chain = "start") => ({ site, kind: "literal", chain, position: "after", swallow: false });
-const esx = (id, ...hooks) => ({ id, builds: ["esx"], hooks });
+// every patch of the ESX-1 that hooks asks the kill switch's word first (data/hooks-esx.mjs, KILL_SWITCH)
+const KILL_SHARE = { at: "0x0C1AA43C", length: 4, with: "kill-switch", what: "the kill word", source: "tools/esx/patch/kill_switch.py:KILL_WORD" };
+const esx = (id, ...hooks) => ({ id, builds: ["esx"], hooks, shares: [KILL_SHARE] });
 
 test("the ESX-1's table: one start stage at the key init's pool word, in the OS's code, with evidence, no pairs", () => {
   assert.deepEqual(Object.keys(ESX_CHAINS), ["start"]);
@@ -206,6 +208,18 @@ test("a site of the ESX-1 outside its OS's code, an Electribe 2 site, or an unkn
   bad({ id: "x", builds: ["stock"], hooks: [esxHook()] }, /site ist eine Adresse im Abbild/);
 });
 
+test("a patch of the ESX-1 that hooks has to share the kill switch's word; the kill switch itself and the Electribe 2's do not", () => {
+  assert.equal(KILL_SWITCH.word, Number(KILL_SHARE.at));
+  const without = checkHooks([{ id: "x", builds: ["esx"], hooks: [esxHook()] }]);
+  assert.deepEqual(without.reasons, ["x: hakt in das OS der ESX-1 ein, ohne das Wort des Notschalters zu teilen (shares mit kill-switch an 0x0C1AA43C, Länge 4; tools/esx/patch/kill_switch.py, kill_share)"]);
+  for (const share of [{ ...KILL_SHARE, at: "0x0C1AA440" }, { ...KILL_SHARE, with: "other" }, { ...KILL_SHARE, length: 8 }]) {
+    assert.equal(checkHooks([{ id: "x", builds: ["esx"], hooks: [esxHook()], shares: [share] }]).ok, false, JSON.stringify(share));
+  }
+  assert.equal(checkHooks([{ id: "kill-switch", builds: ["esx"], hooks: [esxHook()] }]).ok, true, "the provider asks nobody");
+  assert.equal(checkHooks([{ id: "x", builds: ["esx"], hooks: [], changes: [] }]).ok, true, "a patch that does not hook asks nothing");
+  assert.equal(checkHooks([patch("b", hook("0xC00700D8", "key-dispatch"))]).ok, true, "the Electribe 2's firmware keeps EXIT itself");
+});
+
 test("builds that name the ESX-1 and an Electribe 2 build are refused: a site means one device or the other", () => {
   for (const builds of [["esx", "stock"], ["hacktribe", "esx"], ["esx", "synth"]]) {
     const res = checkHooks([{ id: "both", builds, hooks: [esxHook()] }]);
@@ -227,7 +241,7 @@ test("applyPatches refuses colliding hooks of the ESX-1 before it touches the .B
   const bss = makeEsxPart("BSS", { size: 0x200000 });
   const file = 0x0C0CB69C - 0x0C080000 + 0x20;
   const change = async (id, at) => ({
-    format: PATCH_FORMAT, version: 1, id, builds: ["esx"], hooks: [esxHook()],
+    format: PATCH_FORMAT, version: 1, id, builds: ["esx"], hooks: [esxHook()], shares: [KILL_SHARE],
     changes: [{ file: at, bytes: "0c1d0000", expect: await sha256(bss.subarray(at, at + 4)) }],
   });
   const alone = await applyPatches(bss, [await change("a", file)]);

@@ -3,12 +3,21 @@
  * in JSON, an IPS patch (PATCH and IPS32) and a bsdiff patch (BSDIFF40). Reading says which one a file is, or why it is none;
  * applying gives the same result shape as applyPatches, so the page checks and saves it like a BLECH patch.
  * Formats this file knows by their magic but does not apply (BPS, UPS, xdelta) are named in the error.
+ *
+ * Over the ESX-1's OS (.BSS, docs/esx-patcher.md) an IPS or bsdiff patch has to leave a .BSS of its size, with its head
+ * unchanged (the kind, model and version the bootloader reads, as tools/esx/emu/check.py's `header` wants it), whose 32-bit
+ * words still add up to 0: a patch that is not ours does not know the compensation word, and the bootloader's update would
+ * refuse the file. A gelumpe-patch gets the word from applyPatches.
  */
 import { applyPatchFile, parsePatchFile, patchesFor } from "./patchfile.mjs";
-import { applyPatches, PATCH_FORMAT } from "./patch.mjs";
+import { IMAGES, applyPatches, imageOf, PATCH_FORMAT } from "./patch.mjs";
 import { applyBsdiff, parseBsdiff } from "./bsdiff.mjs";
 import { VSB_SIZE } from "./patcher.mjs";
+import { esxPart } from "./firmware.mjs";
 import { text, TextError } from "./text.mjs";
+
+/** The head of a .BSS: KORG, model, kind and version, the bytes a patch of the ESX-1 never changes. */
+const BSS_HEAD = 0x20;
 
 /** The id of the one item a patch that is no patch file lists. */
 export const OWN_ID = "own-patch";
@@ -127,6 +136,10 @@ export async function applyAnyPatch(vsb, own) {
   } catch (e) {
     return none([e.message]);
   }
-  if (out.length !== VSB_SIZE) return none([new TextError("patcher.any.size", { size: out.length, expected: VSB_SIZE }).message]);
+  if (imageOf(vsb) === IMAGES.bss) {
+    if (out.length !== IMAGES.bss.size) return none([new TextError("patcher.any.size.bss", { size: out.length, expected: IMAGES.bss.size }).message]);
+    if (out.subarray(0, BSS_HEAD).some((b, i) => b !== vsb[i])) return none([new TextError("patcher.any.head.bss").message]);
+    if (!esxPart(out)?.sumOk) return none([new TextError("patcher.any.sum").message]);
+  } else if (out.length !== VSB_SIZE) return none([new TextError("patcher.any.size", { size: out.length, expected: VSB_SIZE }).message]);
   return { ok: true, bytes: out, reasons: [], dependencies: [], spans: changed(vsb, out), allow: [], allowCode: [] };
 }

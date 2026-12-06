@@ -8,12 +8,14 @@ of the files is copied or kept.
 
 The emulator hooks a few places of the firmware (the bootloader right after it chose the start mode, the OS's
 main loop once the start is done, the DSP loader's halt), runs two bootloader routines on their own (runner.py:
-the ECC page read, the word sum) and reads two OS tables (the global defaults, the Effect switch's codes). Their
-addresses are facts of a build, not of the emulator. `identify` looks them up as tools/emu/firmware.py does for
-the Electribe 2: by their code, compared as 32 instruction halfwords with everything that depends on where they
-sit masked out (branch targets, pc-relative load offsets), so a build that moved a place is found where it is and
-one that lacks it is refused with the name of what is missing. The repository keeps only a hash of those masked
-halfwords per place, nothing of the firmware itself (no Korg data in the repository).
+the ECC page read, the word sum) and reads two OS tables (the global defaults, the Effect switch's codes). The patch
+system reads three more places of the OS (`os_ram`): the clear of the OS's RAM at its first call, where its kernel's
+pool starts and how big it is, and the call of the key init through its literal pool word (data/patch-ram-esx.mjs,
+data/hooks-esx.mjs). Their addresses are facts of a build, not of the emulator. `identify` looks them up as
+tools/emu/firmware.py does for the Electribe 2: by their code, compared as 32 instruction halfwords with everything
+that depends on where they sit masked out (branch targets, pc-relative load offsets), so a build that moved a place is
+found where it is and one that lacks it is refused with the name of what is missing. The repository keeps only a hash
+of those masked halfwords per place, nothing of the firmware itself (no Korg data in the repository).
 
 Bootloader routines run from SDRAM: its start copies them there (0xA0002008). Their places are RAM addresses,
 found in the .BFS through that copy table, which `identify` reads out of the copy routine's code. The OS runs
@@ -156,7 +158,8 @@ class Site:
     measured so far (tried first: a flash address, a RAM address of the bootloader's copies or of the OS), `sig`
     the hash of the masked window that starts there. `entry` is the byte offset of the place inside the window.
     `reads` take a value out of the code: (name, byte offset, kind). "literal" is the word a `mov.l @(disp,PC),Rn`
-    at that offset loads, which is how the address of a table is found; "copies" is the copy table of the
+    at that offset loads, which is how the address of a table is found; "pool" is the address of that word itself
+    (where a patch's literal hook sits); "imm" the number a `mov #imm,Rn` there sets; "copies" is the copy table of the
     bootloader, read out of its copy routine."""
     name: str
     part: str
@@ -180,6 +183,17 @@ SITES = (
     Site("dsp_halt", "bss", 0x0C08819A, "5d45bc35312531a8", entry=0x2A),    # the DSP loader stops here for good
     Site("recovery", "bss", 0x0C0C719E, "a60ed82ad0515144"),                 # the start check found no user area
     Site("main_loop", "bss", 0x0C0CBCE4, "6e4c7d2fff926b54", entry=0x6),    # the start is done, the main loop begins
+    # The OS's first call (from 0x0C081004) clears its RAM byte by byte, two ranges [start, end).
+    Site("bss_clear", "bss", 0x0C0CC4EC, "2f58056d69fe9425",
+         reads=(("bss_start", 0x0, "literal"), ("bss_split", 0x2, "literal"), ("bss_resume", 0x10, "literal"),
+                ("bss_end", 0x12, "literal"))),
+    # The kernel takes its pool's start from a word and its size from a field of a block (the load at 0x0C0CC902).
+    Site("kernel_pool", "bss", 0x0C0CC8EC, "172b1e8c67c5cb0b", entry=0x16,
+         reads=(("pool_start_word", 0x16, "literal"), ("pool_block", 0x22, "literal"),
+                ("pool_size_field", 0x24, "imm"))),
+    # The OS's init calls the key init through a literal pool word, loaded here; the jsr follows (data/hooks-esx.mjs).
+    Site("key_init", "bss", 0x0C0CB600, "746b757145216e51", entry=0xE,
+         reads=(("key_init_word", 0xE, "pool"), ("key_init", 0xE, "literal"))),
 )
 REQUIRED = ("copies", "os_start", "after_mode", "ecc_page", "word_sum", "global_defaults", "rotary", "dsp_halt",
             "main_loop")
@@ -230,13 +244,25 @@ def search(payload, wanted):
     return found
 
 
-def literal(payload, offset, address):
-    """The word the `mov.l @(disp,PC),Rn` at byte `offset` (running at `address`) loads."""
+def pool_word(payload, offset, address):
+    """Where the word lies that the `mov.l @(disp,PC),Rn` at byte `offset` (running at `address`) loads."""
     (w,) = struct.unpack_from(">H", payload, offset)
     if w & 0xF000 != 0xD000:
         raise ProfileError(f"0x{address:08x} ist kein pc-relativer Ladebefehl.")
-    target = ((address + 4) & ~3) + 4 * (w & 0xFF)
-    return struct.unpack_from(">I", payload, offset + target - address)[0]
+    return ((address + 4) & ~3) + 4 * (w & 0xFF)
+
+
+def literal(payload, offset, address):
+    """The word the `mov.l @(disp,PC),Rn` at byte `offset` (running at `address`) loads."""
+    return struct.unpack_from(">I", payload, offset + pool_word(payload, offset, address) - address)[0]
+
+
+def immediate(payload, offset, address):
+    """The number the `mov #imm,Rn` at byte `offset` sets (sign extended, as the CPU does)."""
+    (w,) = struct.unpack_from(">H", payload, offset)
+    if w & 0xF000 != 0xE000:
+        raise ProfileError(f"0x{address:08x} setzt keine Zahl (mov #imm,Rn).")
+    return (w & 0xFF) - 0x100 if w & 0x80 else w & 0xFF
 
 
 # The bootloader's copy routine is a row of two kinds of block: a copy (destination, end and source as literals
@@ -271,6 +297,10 @@ def read_value(payload, offset, address, kind):
     """What a read takes out of the code at byte `offset` of a part (the code runs at `address`)."""
     if kind == "literal":
         return literal(payload, offset, address)
+    if kind == "pool":
+        return pool_word(payload, offset, address)
+    if kind == "imm":
+        return immediate(payload, offset, address)
     if kind == "copies":
         return read_copies(payload, offset, address)
     raise ValueError(kind)
@@ -344,6 +374,27 @@ def address_of(part, offset, copies=(), os_base=None):
 
 def build_of(fw):
     return "/".join(p.version_text if p else "-" for p in (fw.bfs, fw.bss, fw.bds))
+
+
+def os_word(fw, profile, address):
+    """The 32-bit word of the OS file at a RAM address of its content (big endian, as loaded)."""
+    at = address - profile.os_base
+    if not 0 <= at <= len(fw.bss.payload) - 4:
+        raise ProfileError(f"0x{address:08x} liegt nicht im Inhalt des OS.")
+    return struct.unpack_from(">I", fw.bss.payload, at)[0]
+
+
+def os_ram(fw, profile):
+    """The RAM the OS keeps inside its image, as the code says ([start, end), RAM addresses): `bss` the two ranges its
+    first call clears, `pool` its kernel's pool (start from the word the kernel loads, size from the field of the
+    block), and `key_init`, the key init and the literal pool word the OS's init calls it through. ProfileError when a
+    place is missing."""
+    v = profile.value
+    bss = ((v("bss_start"), v("bss_split")), (v("bss_resume"), v("bss_end")))
+    start = os_word(fw, profile, v("pool_start_word"))
+    size = os_word(fw, profile, v("pool_block") + v("pool_size_field"))
+    return {"bss": bss, "pool": (start, start + size),
+            "key_init": {"word": v("key_init_word"), "target": v("key_init")}}
 
 
 def identify(fw, sites=SITES, required=REQUIRED):
@@ -428,8 +479,16 @@ def main():
         print(error, file=sys.stderr)
         return 1
     copies = [f"0x{ram:08x}-0x{end:08x} <- 0x{src:08x}" for ram, end, src in prof.copies]
+    try:
+        ram = os_ram(fw, prof)
+        kept = {"bss": [[f"0x{s:08x}", f"0x{e:08x}"] for s, e in ram["bss"]],
+                "pool": [f"0x{x:08x}" for x in ram["pool"]],
+                "key_init": {k: f"0x{x:08x}" for k, x in ram["key_init"].items()}}
+    except ProfileError:
+        kept = None                                   # a build without the places of the patch system still runs
     print(json.dumps({**prof.summary(), "sites": {k: f"0x{v:08x}" for k, v in prof.sites.items()},
-                      "values": {**{k: f"0x{v:x}" for k, v in prof.values.items()}, "copies": copies}}, indent=1))
+                      "values": {**{k: f"0x{v:x}" for k, v in prof.values.items()}, "copies": copies}, "os_ram": kept},
+                     indent=1))
     return 0
 
 

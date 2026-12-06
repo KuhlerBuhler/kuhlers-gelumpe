@@ -120,17 +120,20 @@ def made_up(main_loop=MAIN):
 
 
 class Board(bootmap.Probe):
-    """The Probe with the made-up OS in the image window, as the bootloader would have loaded it."""
+    """The Probe with the made-up OS in the image window, as the bootloader would have loaded it, and `kill_word` (made
+    up) in the kill switch's word."""
+    kill_word = 0
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.core.write(ENTRY, OS.bytes)
         self.core.write(MAIN, LOOP.bytes)
+        self.core.write(bootmap.kill_switch.KILL_WORD, self.kill_word.to_bytes(4, "big"))
 
 
-def start(main_loop=MAIN, seconds=0.01):
+def start(main_loop=MAIN, seconds=0.01, kill_word=0):
     fw, profile = made_up(main_loop)
-    with mock.patch.object(bootmap, "Probe", Board), mock.patch.object(firmware, "identify", return_value=profile):
+    with mock.patch.object(bootmap, "Probe", Board), mock.patch.object(firmware, "identify", return_value=profile),             mock.patch.object(Board, "kill_word", kill_word):
         return bootmap.run(fw, ssfdc.Image(0xE6), seconds=seconds)
 
 
@@ -174,11 +177,20 @@ class MadeUpStart(unittest.TestCase):
         self.assertIn(LATE, marked(m.read))
         self.assertNotIn("main_screen", m.events)
 
+    def test_the_kill_word_is_reported_as_what_it_says_never_as_its_value(self):
+        ks = bootmap.kill_switch
+        for word, said in ((ks.ARMED, "armed"), (0, "held"), (0x12345678, "other")):
+            with self.subTest(word=hex(word)):
+                panel = start(kill_word=word).panel_state()
+                self.assertEqual(panel["kill"], said)
+                self.assertNotIn(str(word) if word else "0x", repr(panel), "without the provider the word is Korg's")
+
     def test_the_task_result_carries_masks_ranges_names_and_times_only(self):
         m = start()
         result = {"blocks": bootmap.runs(bytes(m.ran)), "image_read": bytes(m.read), "events_ms": m.events_ms(),
                   "panel": m.panel_state(), "asserts": m.asserts, "dsp_uploads_ms": m.dsp_model.uploads_ms()}
-        self.assertEqual(result["panel"], {"mode": 3, "keys": []})
+        self.assertEqual(result["panel"], {"mode": 3, "keys": [], "kill": "held"}, "the kill switch's word as the main loop began")
+        self.assertIsNone(start(main_loop=MAIN + 0x100, seconds=0.001).panel_state()["kill"], "no main loop, no word")
         self.assertEqual(result["dsp_uploads_ms"], [])
         self.assertEqual(len(result["image_read"]), bootmap.IMAGE_SIZE)
         self.assertLessEqual(set(result["image_read"]), {0, 1})
@@ -204,11 +216,14 @@ class Ranges(unittest.TestCase):
 class Scenarios(unittest.TestCase):
     def test_every_way_of_startmodes_is_a_scenario_with_its_keys_and_straps(self):
         names = [name for name, _ in bootmap.scenarios()]
-        self.assertEqual(names, ["normal", "normal_blank"] + [f"start_mode:{w[0]}" for w in startmodes.WAYS])
+        self.assertEqual(names, ["normal", "normal_blank"] + [f"start_mode:{w[0]}" for w in startmodes.WAYS] + ["kill_switch"])
         opts = dict(bootmap.scenarios())
         self.assertEqual(opts["start_mode:ND VerUp"], dict(nand="own", keys=((9, 5), (10, 5)), straps=frozenset(machine.STRAPS)))
         self.assertEqual(opts["start_mode:factory 18"]["straps"], frozenset(), "the factory modes open the fixed contact")
         self.assertEqual(bootmap.expected_modes()["start_mode:TubeGain"], 20)
+        self.assertEqual(opts["kill_switch"], dict(nand="own", keys=((9, 3),), hold_s=bootmap.SECONDS),
+                         "STOP/CANCEL held until the main loop, past the OS's key init")
+        self.assertNotIn("kill_switch", bootmap.expected_modes(), "no start mode of its own")
 
     def test_without_an_own_nand_the_normal_start_is_already_the_one_from_a_new_nand(self):
         self.assertNotIn("normal_blank", bootmap.scenario_names(None))

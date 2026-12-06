@@ -208,6 +208,119 @@ class Lookup(unittest.TestCase):
         self.assertFalse(p.intact("ram", read))
 
 
+# The three places of the patch system, made up here: nothing but the loads and the number sit where the reads of
+# firmware.SITES look (bss_clear: four literals at 0x0, 0x2, 0x10 and 0x12; kernel_pool: literals at 0x16 and 0x22, a
+# number at 0x24; key_init: a literal at 0xE with a call behind it), among other code. OS_DATA holds the two words the
+# pool's place reads.
+CLEAR, POOL, KEYS, OS_DATA = 0x0C081000, 0x0C081100, 0x0C081200, 0x0C081400
+CLEAR_CODE = """
+        mov.l   =0x0C0E2000,r1
+        mov.l   =0x0C140000,r3
+        mov     #0,r0
+        mov     #9,r7
+        add     #2,r7
+        nop
+        mov     r7,r8
+        nop
+        mov.l   =0x0C140400,r4
+        mov.l   =0x0C150000,r5
+        rts
+        nop
+        .pool
+"""
+POOL_CODE = f"""
+        sts.l   pr,@-r15
+        mov     #3,r1
+        mov     #5,r2
+        add     r1,r2
+        nop
+        nop
+        mov.l   =0x0C0B5678,r3
+        jsr     @r3
+        nop
+        mov     #7,r4
+        nop
+        mov.l   =0x{OS_DATA:08X},r8
+        mov.l   @r8,r9
+        nop
+        nop
+        nop
+        nop
+        mov.l   =0x{OS_DATA + 0x10:08X},r11
+        mov     #40,r0
+        mov.l   @(r0,r11),r12
+        lds.l   @r15+,pr
+        rts
+        nop
+        .pool
+"""
+KEYS_CODE = """
+        sts.l   pr,@-r15
+        mov     #1,r4
+        mov.l   =0x0C0B1000,r1
+        jsr     @r1
+        nop
+        mov     #2,r4
+        nop
+        mov.l   =0x0C0B2000,r6
+        jsr     @r6
+        nop
+        lds.l   @r15+,pr
+        rts
+        nop
+        .pool
+"""
+
+
+def made_up_os():
+    """(Firmware, sites) of a made-up build whose OS has the three places of the patch system, found through the
+    bootloader's start as made_up's are."""
+    bfs, bss = bytearray(0x10000), bytearray(0x2000)
+    place(bfs, COPY - F.FLASH, sh.assemble(COPY_CODE, COPY).bytes)
+    place(bfs, START - F.FLASH, sh.assemble(START_CODE, START).bytes)
+    for at, code in ((CLEAR, CLEAR_CODE), (POOL, POOL_CODE), (KEYS, KEYS_CODE)):
+        place(bss, at - OS_BASE, sh.assemble(code, at).bytes)
+    struct.pack_into(">I", bss, OS_DATA - OS_BASE, 0x0C150000)
+    struct.pack_into(">I", bss, OS_DATA + 0x10 + 40 - OS_BASE, 0x24000)
+    fw = F.Firmware.from_bytes(korg("BFS", bytes(bfs), "01010000"), korg("BSS", bytes(bss)))
+    sites = (F.Site("copies", "bfs", COPY, F.sign(fw.bfs.payload, COPY - F.FLASH), reads=(("copies", 0, "copies"),)),
+             F.Site("os_start", "bfs", START, F.sign(fw.bfs.payload, START - F.FLASH),
+                    reads=(("os_base", 0, "literal"), ("os_entry", 0xC, "literal"))))
+    sites += tuple(F.Site(s.name, "bss", at, F.sign(fw.bss.payload, at - OS_BASE), s.entry, s.reads)
+                   for s, at in zip(F.SITES[-3:], (CLEAR, POOL, KEYS)))
+    return fw, sites
+
+
+class PatchPlaces(unittest.TestCase):
+    def test_the_os_ram_and_the_key_init_come_out_of_the_code(self):
+        fw, sites = made_up_os()
+        self.assertEqual([s.name for s in sites[2:]], ["bss_clear", "kernel_pool", "key_init"])
+        p = F.identify(fw, sites, ("copies", "os_start", "bss_clear", "kernel_pool", "key_init"))
+        self.assertEqual((p.site("bss_clear"), p.site("kernel_pool"), p.site("key_init")), (CLEAR, POOL + 0x16, KEYS + 0xE))
+        word = p.value("key_init_word")
+        self.assertEqual(F.os_ram(fw, p), {"bss": ((0x0C0E2000, 0x0C140000), (0x0C140400, 0x0C150000)),
+                                           "pool": (0x0C150000, 0x0C174000),
+                                           "key_init": {"word": word, "target": 0x0C0B2000}})
+        self.assertTrue(KEYS < word < KEYS + 0x40 and word % 4 == 0, "the pool word behind the code")
+        self.assertEqual(F.os_word(fw, p, word), 0x0C0B2000, "the pool word holds the key init")
+        self.assertEqual(p.value("pool_size_field"), 40)
+
+    def test_a_read_of_the_wrong_kind_of_instruction_is_refused(self):
+        code = sh.assemble("nop\nmov #-3,r1\nmov.l =0x0C0B2000,r2\nrts\nnop\n.pool", 0x0C080000).bytes
+        self.assertEqual(F.read_value(code, 2, 0x0C080002, "imm"), -3)
+        with self.assertRaisesRegex(F.ProfileError, "setzt keine Zahl"):
+            F.read_value(code, 0, 0x0C080000, "imm")
+        with self.assertRaisesRegex(F.ProfileError, "kein pc-relativer Ladebefehl"):
+            F.read_value(code, 0, 0x0C080000, "pool")
+        self.assertEqual(F.read_value(code, 4, 0x0C080004, "literal"), 0x0C0B2000)
+
+    def test_a_build_without_the_places_still_has_a_profile_and_says_what_is_missing(self):
+        fw, sites = made_up()
+        p = F.identify(fw, sites, ())
+        with self.assertRaisesRegex(F.ProfileError, "bss_start fehlt in dieser Firmware"):
+            F.os_ram(fw, p)
+
+
 class Files(unittest.TestCase):
     def test_a_file_that_is_not_korgs_or_not_whole_is_refused_in_german(self):
         good = korg("BSS", bytes(64))
@@ -257,6 +370,14 @@ class OwnFiles(unittest.TestCase):
         self.assertEqual((p.os_base, p.value("os_entry"), p.global_defaults, p.rotary_table),
                          (0x0C080000, 0x0C081000, 0x0C0DADAC, 0x0C0E046A))
         self.assertIn((0x0C000004, 0x0C009E38, 0xA0002684), p.copies, "the bootloader's code in RAM")
+
+    def test_the_os_ram_and_the_start_hook_are_read_out_of_the_os(self):
+        fw = self.firmware()
+        p = F.identify(fw)
+        self.assertEqual((p.site("bss_clear"), p.site("kernel_pool"), p.site("key_init")), (0x0C0CC4EC, 0x0C0CC902, 0x0C0CB60E))
+        self.assertEqual(F.os_ram(fw, p), {"bss": ((0x0C0ED9F0, 0x0C179B74), (0x0C179B74, 0x0C17A3AF)),
+                                           "pool": (0x0C17A3B0, 0x0C1AA3B0),
+                                           "key_init": {"word": 0x0C0CB69C, "target": 0x0C0CA89A}})
 
     def test_a_build_with_one_place_changed_is_refused_with_its_name(self):
         fw = self.firmware()

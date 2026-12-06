@@ -24,9 +24,11 @@
  * The device a patch is for follows from its `builds`, as the synth build does: a patch of the ESX-1's
  * OS ("esx") hooks into the OS's code and its chains are those of data/hooks-esx.mjs. A patch whose
  * builds name the ESX-1 and an Electribe 2 build is refused. Hooks and pairs of the two devices are never compared.
+ * A patch of the ESX-1 that hooks, other than the kill switch itself, has to share the kill switch's word
+ * (KILL_SWITCH in data/hooks-esx.mjs): its hooks ask it first, as the Electribe 2's ask EXIT.
  */
 import { CHAINS, INCOMPATIBLE } from "../data/hooks.mjs";
-import { CHAINS as ESX_CHAINS, INCOMPATIBLE as ESX_INCOMPATIBLE } from "../data/hooks-esx.mjs";
+import { CHAINS as ESX_CHAINS, INCOMPATIBLE as ESX_INCOMPATIBLE, KILL_SWITCH } from "../data/hooks-esx.mjs";
 import { CONTENT as ESX_CODE } from "../data/patch-ram-esx.mjs";
 import { SAMPLER_OF_SYNTH } from "../data/synth-sites.mjs";
 
@@ -86,6 +88,11 @@ export function checkHooks(patches) {
       continue;
     }
     ids.set(id, esx ? "esx" : "e2");
+    // the ESX-1's kill switch: a patch that hooks asks its word first (data/hooks-esx.mjs, KILL_SWITCH)
+    const asks = s => s?.with === KILL_SWITCH.provider && Number(s.at) === KILL_SWITCH.word && s.length === 4;
+    if (esx && patch.hooks.length && id !== KILL_SWITCH.provider && !(Array.isArray(patch.shares) && patch.shares.some(asks))) {
+      reasons.push(`${id}: hakt in das OS der ESX-1 ein, ohne das Wort des Notschalters zu teilen (shares mit ${KILL_SWITCH.provider} an ${hex(KILL_SWITCH.word)}, Länge 4; tools/esx/patch/kill_switch.py, kill_share)`);
+    }
     patch.hooks.forEach((raw, i) => {
       const parsed = parseHook(id, raw, i, builds(patch).includes("synth"), ids.get(id));
       if (parsed.error) { reasons.push(parsed.error); return; }

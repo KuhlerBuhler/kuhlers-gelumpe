@@ -8,6 +8,17 @@
         "bootmap",
         "scenario_task",
         [
+          "kill_switch"
+        ]
+      ],
+      "milliseconds": 4049,
+      "samples": 0
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
           "normal"
         ]
       ],
@@ -277,6 +288,28 @@
       ],
       "milliseconds": 4470,
       "samples": 2
+    },
+    {
+      "task": [
+        "kill_switch_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 4470,
+      "samples": 0
+    },
+    {
+      "task": [
+        "kill_switch_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 4470,
+      "samples": 0
     }
   ]
 }

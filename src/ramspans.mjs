@@ -14,9 +14,11 @@
  *
  * Nothing in here reads firmware. A change lands at RAM `file - 0x100 + 0xC0000000`; a change of a patch of the ESX-1's
  * OS (`builds: ["esx"]`) at `file - 0x20 + 0x0C080000`, where the bootloader loads the .BSS (data/patch-ram-esx.mjs).
+ * A share of a patch of the ESX-1 with its kill switch is the kill word itself (KILL_SWITCH in data/hooks-esx.mjs).
  */
 import { field, typeOf } from "./map/index.mjs";
 import { HEAD as ESX_HEAD, IMAGE as ESX_IMAGE } from "../data/patch-ram-esx.mjs";
+import { KILL_SWITCH } from "../data/hooks-esx.mjs";
 
 const IMAGE_BASE = 0xC0000000;
 const HEADER = 0x100;
@@ -93,6 +95,9 @@ export function checkRam(patches, { written = true } = {}) {
     writes.push(...writtenAreas(patch));
     own.push(...declared.own);
     shares.push(...declared.shares);
+    for (const s of isEsx(patch) ? declared.shares.filter(s => s.with === KILL_SWITCH.provider) : []) {
+      if (s.start !== KILL_SWITCH.word || s.end !== KILL_SWITCH.word + 4) reasons.push(`${label(s)} shares with ${s.with}, whose word is ${hex(KILL_SWITCH.word)}, 4 bytes`);
+    }
   }
   const pairs = (xs, ys, same) => {
     for (let i = 0; i < xs.length; i++) {

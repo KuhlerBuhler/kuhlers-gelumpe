@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The check of a patched OS of the ESX-1 (check.py), as the Electribe 2's test_check_overlaps, test_check_foreign and
 the check part of test_check_shards: the header and its word sum, the start phase and its exceptions, the start
-scenarios and the DSP once, shards that join to the unsharded result. Without firmware on stand-in task results; with
+scenarios, the kill switch and the DSP once, the cases of the kill switch in task order, shards that join to the
+unsharded result. Without firmware on stand-in task results; with
 the own firmware (ESX_FW_DIR) a copy equal to the base, one with a changed byte of start code, one with a broken word
 sum and one with an allowed change of start data. Without ESX_FW_DIR those cases are skipped, with ESX_EMU_REQUIRED=1
 that is a failure. The firmware cases keep their task results in a temporary folder."""
 
+import importlib
 import json
 import os
 import struct
@@ -17,6 +19,7 @@ import bootmap
 import check
 import check_shards
 import firmware
+import kill_switch_cases
 import startmodes
 from test_timer import korg
 
@@ -27,7 +30,8 @@ I, H = bootmap.IMAGE, check.HEADER
 EVERYWHERE = [(0, 1 << 40)]
 # The ways that start the OS in Korg's OS 1.02 (measured: docs/messungen/2026-12-02-esx-startphase.md).
 OS_WAYS = {"normal", "normal_blank", "start_mode:normal", "start_mode:SHIFT", "start_mode:PATTERN+SAMPLE",
-           "start_mode:REC+PartEdit", "start_mode:SysVerUp"}
+           "start_mode:REC+PartEdit", "start_mode:SysVerUp", "kill_switch"}
+KS = kill_switch_cases.spec
 
 
 def bss(payload=None):
@@ -90,7 +94,15 @@ class StartPhase(unittest.TestCase):
         self.assertTrue(check.start_phase_checks([(0x200, 2)], ranges, [], [(0x200, 2)])[0]["ok"])
 
 
-def scenario(name, uploads=None, mode=None, asserts=(), events=None):
+def with_kill_switch():
+    """A made-up copy whose init calls the kill switch's code: the provider in it, as check.py sees it."""
+    payload = bytearray(check.PAYLOAD)
+    at = KS.KEY_INIT_WORD - I
+    payload[at:at + 4] = KS.CODE_AT.to_bytes(4, "big")
+    return with_sum(bss(bytes(payload)))
+
+
+def scenario(name, uploads=None, mode=None, asserts=(), events=None, kill=None):
     """A stand-in scenario_task result as Korg's OS 1.02 gives it."""
     os_way = name in OS_WAYS
     if events is None:
@@ -98,11 +110,12 @@ def scenario(name, uploads=None, mode=None, asserts=(), events=None):
     if uploads is None:
         uploads = [2123.4] if os_way and name != "start_mode:SHIFT" else []
     return {"blocks": {I + 0x600: 4}, "image_read": bytes(bootmap.IMAGE_SIZE), "events_ms": events,
-            "panel": {"mode": bootmap.expected_modes().get(name, 0) if mode is None else mode, "keys": []},
+            "panel": {"mode": bootmap.expected_modes().get(name, 0) if mode is None else mode, "keys": [], "kill": kill},
             "asserts": list(asserts), "dsp_uploads_ms": uploads}
 
 
 DSP = [{"id": "dsp:start_reaches_the_dsp", "ok": True, "detail": ""}, {"id": "dsp:transfers_are_well_formed", "ok": True, "detail": ""}]
+KILL_CASES = [[{"id": "killswitch:armed", "ok": True, "detail": ""}], [{"id": "killswitch:next_start", "ok": True, "detail": ""}]]
 
 
 class Checks(unittest.TestCase):
@@ -116,7 +129,9 @@ class Checks(unittest.TestCase):
         self.changes = {}
 
     def fake_run(self, tasks, *args, **kwargs):
-        return [DSP if t[0] == "dsp_cases" else self.changes.get(t[2][0], scenario(t[2][0])) for t in tasks]
+        self.tasks = tasks
+        return [DSP if t[0] == "dsp_cases" else KILL_CASES[t[2][0]] if t[0] == "kill_switch_cases"
+                else self.changes.get(t[2][0], scenario(t[2][0])) for t in tasks]
 
     def run_check(self, **options):
         image = bss()
@@ -128,7 +143,7 @@ class Checks(unittest.TestCase):
         ids = [c["id"] for c in result["checks"]]
         self.assertTrue(result["ok"], [c for c in result["checks"] if not c["ok"]])
         self.assertEqual(ids, ["header", "boot:normal"] + [f"start_mode:{w[0]}" for w in startmodes.WAYS]
-                         + ["dsp_boot_once", "start_phase", "dsp:start_reaches_the_dsp", "dsp:transfers_are_well_formed"])
+                         + ["kill_switch", "dsp_boot_once", "start_phase", "dsp:start_reaches_the_dsp", "dsp:transfers_are_well_formed"])
         self.assertLessEqual(set(check.CORE), set(ids))
         self.assertEqual(result["changed"], [])
 
@@ -167,6 +182,50 @@ class Checks(unittest.TestCase):
                         "normal": scenario("normal", asserts=[{"kind": "fault"}])}
         failed = [c["id"] for c in self.run_check()["checks"] if not c["ok"]]
         self.assertEqual(failed, ["boot:normal", "start_mode:ND VerUp"])
+
+    def test_the_kill_switch_is_a_normal_start_and_with_the_provider_its_word_holds_0(self):
+        self.changes = {"kill_switch": scenario("kill_switch", kill="other")}
+        result = self.run_check()
+        entry = next(c for c in result["checks"] if c["id"] == "kill_switch")
+        self.assertEqual((entry["ok"], entry["detail"]), (True, "mit STOP/CANCEL gehalten normaler Start bis zur Hauptschleife, ohne Notschalter in der Kopie"))
+        self.changes = {"kill_switch": scenario("kill_switch", kill="held")}
+        entry = next(c for c in self.run_check(patched=with_kill_switch())["checks"] if c["id"] == "kill_switch")
+        self.assertEqual((entry["ok"], entry["detail"]), (True, "mit STOP/CANCEL gehalten normaler Start bis zur Hauptschleife, das Wort des Notschalters ist 0"))
+        for bad in (scenario("kill_switch", kill="armed"), scenario("kill_switch", kill="other"), scenario("kill_switch", kill=None),
+                    scenario("kill_switch", mode=2, kill="held"),
+                    scenario("kill_switch", kill="held", events={"start_mode": 37.9, "os_entry": 250.2})):
+            with self.subTest(panel=bad["panel"], events=bad["events_ms"]):
+                self.changes = {"kill_switch": bad}
+                entry = next(c for c in self.run_check(patched=with_kill_switch())["checks"] if c["id"] == "kill_switch")
+                self.assertFalse(entry["ok"])
+                self.assertNotRegex(entry["detail"], "0x", "the word itself is never in the report")
+        self.changes = {"kill_switch": scenario("kill_switch", kill="other")}
+        entry = next(c for c in self.run_check(patched=with_kill_switch())["checks"] if c["id"] == "kill_switch")
+        self.assertEqual(entry["detail"], "mit STOP/CANCEL gehalten normaler Start bis zur Hauptschleife, das Wort des "
+                                          "Notschalters ist weder 0 noch scharf", "the provider's code did not write it")
+
+    def test_the_kill_word_is_reported_as_what_it_says_never_as_its_value(self):
+        self.assertEqual([KS.word_state(w) for w in (KS.ARMED, 0, 0x12345678, None)], ["armed", "held", "other", None])
+        self.assertEqual([kill_switch_cases.word_text(s) for s in ("armed", "held", "other", None)],
+                         ["scharf", "0", "weder 0 noch scharf", "keine Hauptschleife"])
+
+    def test_a_copy_with_the_provider_runs_its_cases_first_and_they_come_back_in_task_order(self):
+        result = self.run_check(patched=with_kill_switch())
+        self.assertEqual([t[0] for t in self.tasks[:3]], ["kill_switch_cases", "kill_switch_cases", "dsp_cases"])
+        ids = [c["id"] for c in result["checks"]]
+        self.assertEqual(ids[ids.index("start_phase") + 1:], ["killswitch:armed", "killswitch:next_start",
+                                                              "dsp:start_reaches_the_dsp", "dsp:transfers_are_well_formed"])
+        for options in ({"quick": True}, {"cases": []}):
+            with self.subTest(options=options):
+                self.run_check(patched=with_kill_switch(), **options)
+                self.assertNotIn("kill_switch_cases", [t[0] for t in self.tasks], "--quick runs no cases")
+        partial = self.run_check(patched=with_kill_switch(), cases=["kill_switch_cases"])
+        self.assertEqual(partial["checks"][-1]["id"], "partial")
+        self.run_check()
+        self.assertNotIn("kill_switch_cases", [t[0] for t in self.tasks], "no provider, no cases")
+        self.assertEqual(check.CASE_MODULES, ("kill_switch_cases",))
+        self.assertTrue(kill_switch_cases.has_hooks(with_kill_switch()))
+        self.assertFalse(kill_switch_cases.has_hooks(bss()))
 
     def test_quick_and_an_empty_case_list_say_so(self):
         for options in ({"quick": True}, {"cases": []}):
@@ -214,12 +273,18 @@ class Checks(unittest.TestCase):
                          [result])
 
     def test_the_weights_cover_every_task(self):
-        # weights_for gives a task the profile does not know the largest known weight; so every task has to be in it.
+        # weights_for gives a task the profile does not know the largest known weight; so every task has to be in it, the
+        # cases of every CASE_MODULES module as check.py queues them for a copy with its patch included. A row with
+        # "samples": 0 is a stand-in until the next profile (tools/emu/shard_weights.py), which drops any task it did not
+        # measure, so this test fails then until the task ran.
         key = check.shard_weights.task_key
         known = {key(row["task"]) for row in json.loads(check.WEIGHTS.read_text())["tasks"]}
+        cases = [(name, "cases_task", (i,)) for name in check.CASE_MODULES
+                 for i in range(len(importlib.import_module(name).GROUPS))]
+        self.assertTrue(cases)
         for nand in (None, b"own"):
             with self.subTest(nand=nand):
-                tasks = [("dsp_cases", "cases_task", (i,)) for i in range(len(check.DSP_GROUPS))]
+                tasks = cases + [("dsp_cases", "cases_task", (i,)) for i in range(len(check.DSP_GROUPS))]
                 tasks += [("bootmap", "scenario_task", (n,)) for n in bootmap.scenario_names(nand)]
                 self.assertEqual({key(t) for t in tasks} - known, set())
                 weights = check.shard_weights.weights_for(tasks, check.WEIGHTS)

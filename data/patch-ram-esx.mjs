@@ -7,12 +7,13 @@
  * The bootloader loads the .BSS to 0x0C080000: its content first, its 32-byte head last, so file offset f lies at RAM
  * f - 0x20 + 0x0C080000 and the head at 0x0C27FFE0. Behind the OS's code and data the OS keeps RAM of its own in the image
  * (OS_RAM): its first call clears the one part, its kernel hands out the other at run time, so a patch can rely on no
- * byte there. No run of the image is free yet: free runs are measured, not taken from the bytes (behind the pool the
- * .BSS has no erased runs like the Electribe 2's image), and until that measurement every `ram` of an ESX patch is
- * refused. Intervals are half open, RAM addresses.
+ * byte there. Free runs are measured, not taken from the bytes (behind the pool the .BSS has no erased runs like the
+ * Electribe 2's image): tools/esx/emu/ramwatch.py over every start way and the phases of a run. Intervals are half open,
+ * RAM addresses.
  */
 const WORD = "docs/messungen/2026-12-06-esx-ausgleichswort.md";
 const START = "docs/messungen/2026-11-29-esx-start.md";
+const FREE = "docs/messungen/2026-12-06-esx-ram-frei.md";
 
 /** Where the bootloader loads the OS: the 0x200000 bytes of the .BSS, as the start phase is watched. */
 export const IMAGE = {
@@ -65,11 +66,26 @@ export const SUM_WORD = {
 /** RAM no patch may use: the compensation word, which only applyPatches writes (src/patch.mjs refuses a change there). */
 export const RESERVED = [SUM_WORD];
 
-/** Runs of the image where a patch may keep RAM of its own. None is measured yet. */
-export const FREE_RUNS = [];
+/**
+ * Runs of the image where a patch may keep code and RAM of its own: Korg's bytes behind the kernel's pool up to the
+ * compensation word, which the bootloader loads as the file holds them and which no start way and no measured phase of
+ * a run reads, runs or writes, with the same behaviour when they are poisoned.
+ */
+export const FREE_RUNS = [{
+  start: 0x0c1aa3b0, end: 0x0c27ffdc,
+  what: "das Abbild hinter dem Speicherpool des Kernels bis zum Ausgleichswort",
+  evidence: `${FREE}, Das Abbild hinter dem Pool`,
+}];
 
-/** RAM behind the image where a patch may keep buffers of its own. None is measured yet. */
-export const HIGH_RUNS = [];
+/**
+ * RAM behind the image where a patch may keep buffers of its own: from the image's end up to the head of the file the
+ * bootloader's update loads from the card; no start way and no measured phase of a run touches it.
+ */
+export const HIGH_RUNS = [{
+  start: 0x0c280000, end: 0x0c2cffe0,
+  what: "SDRAM hinter dem Abbild bis zum Puffer des Updates im Bootloader",
+  evidence: `${FREE}, Hinter dem Abbild`,
+}];
 
 /** The SDRAM of the ESX-1: nothing outside it is RAM. */
 export const WINDOW = {
@@ -80,8 +96,7 @@ export const WINDOW = {
 
 /**
  * What the placement check names when an area misses every free run, in the shape of data/protected.mjs's regions.
- * Behind the image only the global block is a region yet: which other parts the bootloader and the OS use there comes
- * with the measurement of the free room (docs/esx-patcher.md, Offen).
+ * Behind the image: the bootloader's update buffer, the global block and the rest of the SDRAM, which the OS uses.
  */
 export const REGIONS = [
   IMAGE,
@@ -95,8 +110,18 @@ export const REGIONS = [
   { ...SUM_WORD, space: "ram", deny: "write" },
   { id: "os-head", space: "ram", start: HEAD.start, end: HEAD.end, deny: "write", what: HEAD.what, evidence: HEAD.evidence },
   {
+    id: "update-buffer", space: "ram", start: 0x0c2cffe0, end: 0x0c2d0000, deny: "write",
+    what: "Kopf der Datei, die ein Update des Bootloaders von der Karte hierher lädt; ihr Inhalt folgt ab 0x0C2D0000",
+    evidence: `${FREE}, Hinter dem Abbild`,
+  },
+  {
     id: "global-block", space: "ram", start: 0x0c2d0000, end: 0x0c2d0200, deny: "write",
     what: "Globalblock: der Sektor ab NAND-Sektor 0x17E0, den die Init-Folge bei jedem Start lädt",
     evidence: `${START}, Globalblock und MIDI-Empfang`,
+  },
+  {
+    id: "os-sdram", space: "ram", start: 0x0c2d0200, end: 0x0e000000, deny: "write",
+    what: "SDRAM des OS hinter dem Globalblock: seine Puffer; der Start von einem neuen NAND und All Init lesen es bis zum Ende",
+    evidence: `${FREE}, Hinter dem Abbild`,
   },
 ];

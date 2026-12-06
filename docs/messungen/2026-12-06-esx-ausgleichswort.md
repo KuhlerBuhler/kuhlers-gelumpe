@@ -61,7 +61,7 @@ Vergabe des Kernels überschreiben (hergeleitet).
 
 ## Kein Startweg liest oder schreibt das Wort
 
-Alle Wege von `bootmap.scenarios()`: 23 Starts von einem neuen NAND, 24 vom NAND nach "All Init" (mit dem Start von
+Alle Wege von `bootmap.scenarios()` außer `kill_switch`: 23 Starts von einem neuen NAND, 24 vom NAND nach "All Init" (mit dem Start von
 einem neuen NAND dazu), je bis zur Hauptschleife oder 2,5 s; die Tasten 0,3 s gehalten. Dazu "All Init" mit seiner
 Bestätigung (WRITE und SOLO beim Einschalten, PLAY bei 0,5 s) und SHIFT beim Einschalten mit einer Karte, auf der die
 `.BDS` als `DSP.BDS` liegt (die Karte nur im Speicher).
@@ -98,6 +98,10 @@ zweimal WRITE, danach MIDI hinein (Program Change, Controller, Start, Clock, Sto
 | Wechsel des Displays | 560 | 560, dasselbe Protokoll | gemessen im Emulator |
 | Programmier- und Löschbefehle an NAND / Karte | 33 / 4867 | 33 / 4867 | gemessen im Emulator |
 | MIDI-Nachrichten hinaus | 2152 | 2152 | gemessen im Emulator |
+
+Auch beim Laden von der Karte, bei den Dumps in `MIDIUtil`, beim Sampling und auf den Startwegen mit einer Karte, die
+Updates des Bootloaders eingeschlossen, liest und schreibt das OS das Wort nicht
+([Freier Platz für Patches](2026-12-06-esx-ram-frei.md#das-abbild-hinter-dem-pool), gemessen im Emulator).
 
 ## ND VerUp nimmt eine Kopie, die im letzten Wort ausgeglichen ist
 
@@ -152,5 +156,5 @@ dieses Wort, hakt er sich dort in den Start ein (Kette `start`, Stufe `key-init`
 ## Offen
 
 - Am Gerät ist nichts davon geprüft.
-- Sampling und Resampling, die Dumps in `MIDIUtil` und weitere Wege mit Dateien von der Karte liefen nicht; ob das OS
-  das Wort dabei liest, ist **offen**.
+- Resampling und weitere Wege mit Dateien von der Karte sind **offen**
+  ([Offen](2026-12-06-esx-ram-frei.md#offen)).

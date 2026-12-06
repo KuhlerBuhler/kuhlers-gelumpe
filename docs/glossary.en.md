@@ -170,9 +170,9 @@ See: [patcher.md](patcher.md) ("Schreibregel für die Karte")
 
 ## Fingerabdruck
 
-Fingerprint: the sha256 over all bytes of a VSB except the `userData` areas (FX tables, groove and modulation tables, start image, menu lengths). `BLECH.patch` checks it for input and output instead of the whole file.
+Fingerprint: the sha256 over all bytes of a VSB except the `userData` areas (FX tables, groove and modulation tables, start image, menu lengths). `BLECH.patch` checks it for input and output instead of the whole file. For the ESX-1 it is the sha256 of the whole `.BSS`.
 
-See: [patcher.md](patcher.md) ("Patch-Datei und bsdiff")
+See: [patcher.md](patcher.md) ("Patch-Datei und bsdiff"), [esx-patcher.md](esx-patcher.md) ("Patch-Datei und bsdiff")
 
 ## Firmware
 
@@ -284,9 +284,9 @@ See: `data/script/contract.mjs` (PATTERN_MOTION, PART_FIELDS motionMode)
 
 ## Notschalter
 
-Emergency switch: holding EXIT while powering on makes every hooked-in patch skip its code, so the device runs like the unpatched firmware for this start only. Nothing is stored.
+Emergency switch: holding EXIT while powering on makes every hooked-in patch skip its code, so the device runs like the unpatched firmware for this start only. Nothing is stored. On the ESX-1 it is STOP/CANCEL, and a patch of the patch system, `kill-switch`, writes the flag.
 
-See: [patcher.md](patcher.md) ("Notschalter")
+See: [patcher.md](patcher.md) ("Notschalter"), [esx-patcher.md](esx-patcher.md#notschalter)
 
 ## Panel controller
 

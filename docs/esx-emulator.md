@@ -162,8 +162,13 @@ Ergebnis `Profile`), wie es der [Emulator der Electribe 2](emulator.md#profil-wo
 | `dsp_halt` | `.BSS` | `0x0C0881C4` | die Endlosschleife des DSP-Laders: ein Assert, der Lauf endet |
 | `main_loop` | `.BSS` | `0x0C0CBCEA` | die Init-Folge kehrt in die Hauptschleife zurück: der Start ist fertig (`booted`) |
 | `recovery` | `.BSS` | `0x0C0C719E` | die Recovery, wenn der Nutzerbereich ungültig ist (nur in den Tests) |
+| `bss_clear` | `.BSS` | `0x0C0CC4EC` | der erste Aufruf des OS löscht sein RAM; das Profil liest daraus die zwei Bereiche (`0x0C0ED9F0` bis `0x0C17A3AF`) |
+| `kernel_pool` | `.BSS` | `0x0C0CC902` | der Kernel lädt hier, wo sein Speicherpool beginnt und wie groß er ist (`0x0C17A3B0` bis `0x0C1AA3B0`) |
+| `key_init` | `.BSS` | `0x0C0CB60E` | die Init-Folge lädt die Tasteninitialisierung `0x0C0CA89A` aus dem Wort `0x0C0CB69C` und ruft sie |
 
-Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md). Gefunden wird eine Stelle an ihrem Code,
+Belege in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md); die letzten drei braucht der Emulator nicht,
+sondern das Patch-System (`os_ram`; [Das Abbild im RAM](messungen/2026-12-06-esx-ausgleichswort.md#das-abbild-im-ram),
+[Patcher der ESX-1](esx-patcher.md#speicherorte)), und eine Fassung ohne sie läuft. Gefunden wird eine Stelle an ihrem Code,
 nicht an einer Tabelle von Dateihashes. Verglichen werden 32 Befehle (64 Byte), ausgeblendet ist, was vom Ort
 abhängt: die Sprungweite von `bra`, `bsr`, `bt`, `bf`, `bt/s` und `bf/s` und der Abstand von `mov.w @(disp,PC)`,
 `mov.l @(disp,PC)` und `mova`. Im Repository steht je Stelle nur ein Hash dieser Befehle, ebenso für die zwei
@@ -185,8 +190,9 @@ tools/emu/.venv/bin/python tools/esx/emu/firmware.py /pfad/zur/firmware --sign b
 ```
 
 Das JSON hat die Schlüssel der Electribe 2: `build` (die Versionen von Bootloader, OS und DSP-Programm, `1.01/1.02/1.02`),
-`moved`, `missing`, `sites` und `values` (darin auch die Kopiertabelle). Den SHA-256 der Dateien nennen die
-Berichte von Maschine und Prüflauf.
+`moved`, `missing`, `sites` und `values` (darin auch die Kopiertabelle), dazu `os_ram`: die zwei Bereiche, die das OS
+löscht, sein Pool und das Wort der Tasteninitialisierung. Den SHA-256 der Dateien nennen die Berichte von Maschine und
+Prüflauf.
 
 ## Die Maschine
 
@@ -451,7 +457,7 @@ Dienst der Electribe 2 ein anderes fehlendes Modul nennt. Was der Compiler sagte
   [SysEx](glossary.md#sysex) der Electribe 2. Was das OS am MIDI-Ausgang sendet, holt der Dienst nach jedem Schritt ab
   (`Machine.midi_out`), damit `chip.tx` klein bleibt, und verwirft es. MIDI hinein bleibt bei `machine.py --midi`.
 - `POST /check` und `GET /check/progress`: Bei der Electribe 2 prüfen sie eine gepatchte VSB vor dem Export
-  (`check.py`). Für die ESX-1 gibt es noch keinen Patch und im Dienst diese Prüfung nicht
+  (`check.py`). Für die ESX-1 läuft `check.py` bisher nur auf der Kommandozeile, im Dienst gibt es die Prüfung nicht
   ([Patcher der ESX-1](esx-patcher.md#offen)).
 - `POST /sd/card`: Bei der Electribe 2 stellt die Route Schreibschutz und Fehlerfälle der Karte im Schacht; der
   Emulator der ESX-1 bildet beides nicht nach.
@@ -946,16 +952,19 @@ erzeugte Seite liest, Byte für Byte, bis sie ganz gelesen ist. Diese Grenzen pr
 ### Startphase und Prüfung vor dem Export
 
 `bootmap.py` startet die eigene Firmware auf allen Startwegen: normal, von einem neuen NAND (`normal_blank`, nur mit
-einem eigenen NAND; ohne ist der normale Start schon einer von einem neuen) und auf jedem der 22 Wege von
-`startmodes.py` (`start_mode:<Weg>`, die Tasten 0,3 s gehalten). Dabei markiert der Kern im Fenster des OS-Abbilds
+einem eigenen NAND; ohne ist der normale Start schon einer von einem neuen), auf jedem der 22 Wege von
+`startmodes.py` (`start_mode:<Weg>`, die Tasten 0,3 s gehalten) und mit dem [Notschalter](glossary.md#notschalter)
+(`kill_switch`: STOP/CANCEL gehalten bis zur Hauptschleife, [Die Taste des Notschalters](messungen/2026-12-06-esx-notschalter.md)). Dabei markiert der Kern im Fenster des OS-Abbilds
 (`Core.watch`, `0x0C080000` bis `0x0C280000`, wohin der Bootloader die 2 MiB des OS lädt; der Bootloader selbst läuft
 aus seinen Kopien darunter), welcher Code läuft und welche Byte gelesen werden, bis die Hauptschleife beginnt (die
 Stelle `main_loop` des Profils). Dort endet die [Startphase](glossary.md#startphase), auf den Takt genau, weil die
 Hauptschleife ein Ausstieg des Kerns ist: Wie lang die Zeitscheibe ist, nach der `bootmap.py` nachsieht (`SLICE_S`,
 2 ms), ändert nichts. Ein Weg, der die Hauptschleife nicht erreicht, zählt bis 2,5 s Gerätezeit ganz; mit neuem NAND
 beginnt sie nach der Recovery bei 2,24 s. Je Weg hält er die Zeitpunkte fest (`events_ms`: `start_mode`, `os_entry`,
-`first_display_data`, `recovery`, `dsp_upload`, `main_screen`), den Startmodus und die Starts des DSP. Das Ergebnis
-enthält nur Masken, Bereiche, Namen und Zeiten, kein SDRAM und keinen Inhalt des NAND.
+`first_display_data`, `recovery`, `dsp_upload`, `main_screen`), den Startmodus, die Starts des DSP und, wo die
+Hauptschleife beginnt, was das Wort des Notschalters sagt (`panel.kill`: `armed`, `held` für 0 oder `other`), nie seinen
+Wert: Ohne den Notschalter in der Kopie hält es Korgs Bytes. Das Ergebnis enthält nur Masken, Bereiche, Namen und Zeiten,
+kein SDRAM und keinen Inhalt des NAND.
 
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/bootmap.py --fw-dir /pfad/zur/firmware [--nand eigenes.nand] [--out map.json]
@@ -982,16 +991,19 @@ tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched 
 | `header` | der 32-Byte-Kopf der Kopie der des Originals ist und ihre 32-Bit-Wörter 0 ergeben. Lässt sich die Kopie so nicht laden (die Wortsumme, ein Profil ohne nötige Stelle), scheitert dazu `boot:normal` mit dem Grund, und es läuft kein Start |
 | `boot:normal`, `boot:normal_blank` | der normale Start und der von einem neuen NAND die Hauptschleife erreichen, ohne Assert |
 | `start_mode:<Weg>` | jeder Weg von `startmodes.py` seinen Startmodus wählt, ohne Assert; die Wege mit den Modi 0, 4, 9 und 17 erreichen die Hauptschleife, die übrigen springen nicht ins OS (`check.OS_MODES`, gemessen im Emulator) |
+| `kill_switch` | der Start mit STOP/CANCEL gehalten Modus 0 wählt und ohne Assert die Hauptschleife erreicht; mit dem Notschalter in der Kopie (`kill_switch_cases.has_hooks`) hält sein Wort dann 0, den Wert, den er für die gehaltene Taste schreibt |
 | `dsp_boot_once` | jeder Weg ins OS den DSP genau einmal startet und keiner, der im Bootloader bleibt. Mit SHIFT beim Einschalten will das OS das DSP-Programm von der Karte; ohne Karte startet es keinen DSP (gemessen im Emulator), so wird es erwartet |
 | `start_phase`, `start_phase_exceptions` | kein geändertes Byte in Code oder Daten der Startphase liegt: im Code außer dem, was `--allow-code` erlaubt, in den Daten außer dem, was `--allow` oder `--allow-code` erlaubt (Dateioffset und Länge in der `.BSS`). Jede Ausnahme steht im Ergebnis |
+| `killswitch:armed`, `killswitch:held`, `killswitch:release`, `killswitch:next_start` | nur mit dem Notschalter in der Kopie und nicht mit `--quick`: ohne Taste ist sein Wort scharf, mit STOP/CANCEL 0 und die Hauptschleife gleich, Loslassen ändert nichts, der nächste Start ist wieder scharf (`kill_switch_cases.py`) |
 | `dsp:start_reaches_the_dsp`, `dsp:transfers_are_well_formed` | der DSP einmal ganz startet, der Start die Hauptschleife erreicht und jeder Rahmen 402 Wörter hinein, `0xAAAA` und 1000 Wörter hinaus bekommt, ohne dass der Zähler des OS für zu späte Übertragungen wächst (`dsp_cases.py`) |
 | `quick`, `partial` | Hinweise: `--quick` (oder ein leeres `--cases`) lief, oder nur ein Teil der Fälle |
 
 Das Ergebnis ist JSON auf stdout, `{ok, checks: [{id, ok, detail}], changed}` mit deutschen Angaben, Exitcode 0 nur
-bei `ok`. Jeder volle Bericht hat `header`, `boot:normal`, `dsp_boot_once` und `start_phase` (`check.CORE`, das
-Gegenstück zu `CORE` in `tools/patch/check_sets.mjs`). Während es läuft, schreibt `check.py` wie das der Electribe 2 je
-fertigem Task eine Zeile `{"progress": ...}` nach stderr (`tools/emu/progress.py`, die Gruppen "Start" und
-"DSP-Schnittstelle") und Zeilen mit `metrics`. `--shard I/N` rechnet einen Teil, `--join` führt alle Teile zusammen und
+bei `ok`. Jeder volle Bericht hat `header`, `boot:normal`, `kill_switch`, `dsp_boot_once` und `start_phase` (`check.CORE`,
+das Gegenstück zu `CORE` in `tools/patch/check_sets.mjs`). `--cases` nimmt die Fall-Module von `check.CASE_MODULES`
+(bisher `kill_switch_cases`); ihre Fälle laufen zuerst und kommen in der Reihenfolge der Tasks zurück. Während es läuft,
+schreibt `check.py` wie das der Electribe 2 je fertigem Task eine Zeile `{"progress": ...}` nach stderr
+(`tools/emu/progress.py`, die Gruppen "Start", "Notschalter" und "DSP-Schnittstelle") und Zeilen mit `metrics`. `--shard I/N` rechnet einen Teil, `--join` führt alle Teile zusammen und
 prüft, dass sie zu denselben Dateien, derselben Konfiguration und demselben Quellstand gehören; verteilt werden die
 Tasks nach dem Profil `tools/esx/emu/shard-weights.json` ([Entwicklung](development.md)). Das Ergebnis jedes Tasks
 merkt sich `tools/emu/taskcache.py` mit den Dateien, die er benutzt hat, unter `GELUMPE_CACHE_DIR` neben denen der
@@ -1003,11 +1015,11 @@ Befehl, die Wörter für das gestartete Programm und die Rahmen. Was der DSP so 
 Reset mitten im Start, ein Rahmen ohne `0xAAAA`), notiert es als Fehler. Es beantwortet nichts, das bleibt der
 Briefkasten der Maschine, und neben einer Nachbildung des DSP selbst arbeitet es nicht.
 
-Anders als bei der Electribe 2 fehlen: `--foreign` (es gibt noch keinen Patch der ESX-1, von dem ein fremder zu
-unterscheiden wäre), `--flash` und `--hardware` (eine ESX-1; ihr NAND ist `--nand`), `dsp_stream` (das DSP-Programm ist
+Anders als bei der Electribe 2 fehlen: `--foreign` (die Prüfung eines fremden Patches ohne Startphase, die mit der
+Prüfung im Dienst kommt), `--flash` und `--hardware` (eine ESX-1; ihr NAND ist `--nand`), `dsp_stream` (das DSP-Programm ist
 eine eigene Datei, die `.BDS`, eine `.BSS` enthält keines), die Update-Abfrage und das Panel-Update (das sind hier die
-Startmodi ND VerUp und Pannel), der [Notschalter](glossary.md#notschalter) und die Fälle der Patches. Die kommen mit
-den Patches der ESX-1.
+Startmodi ND VerUp und Pannel). Den Notschalter hat die Firmware der ESX-1 nicht von sich aus; ihn bringt ein Patch des
+Patch-Systems, `kill-switch` ([Patcher der ESX-1](esx-patcher.md#notschalter)).
 Geprüft ist das an Bootloader 1.01, OS 1.02 und DSP-Programm 1.02.
 
 ### Fälle von Hand starten
@@ -1030,15 +1042,33 @@ alle bestehen. Was dabei wie ein Fehler aussieht:
 - **Gemerkte Ergebnisse.** Mit denselben Dateien nimmt `check.py` die Ergebnisse des letzten Laufs;
   `GELUMPE_CACHE=off` rechnet alles neu.
 
+Die Fälle des Notschalters laufen auf einer Kopie mit ihm:
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/kill_switch_cases.py --fw-dir /pfad/zur/firmware --bss NEU.BSS [--nand eigenes.nand]
+```
+
+Welche Teile des RAM das OS liest, ausführt und schreibt, auf allen Startwegen (ohne und mit einer Karte, die Updates des
+Bootloaders eingeschlossen) und in den Phasen eines Laufs (Spielen, Menüs, Karte, MIDI-Dumps, Sampling), zeigt
+`ramwatch.py`, das Gegenstück zu `tools/emu/ramwatch.py` und `tools/emu/highram_watch.py` der Electribe 2
+([Freier Platz für Patches](messungen/2026-12-06-esx-ram-frei.md)). Die Karte der Startwege entsteht beim Lauf und bleibt
+im Speicher: `USER.ESX`, wie das OS es schreibt, und die eigene `.BFS`, `.BSS` und `.BDS`. `--canary` legt statt Nullen
+das Muster der Electribe 2 hinter das Abbild (Adresse XOR `0x5A5AA5A5`, wie `tools/device/canary.py`).
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/ramwatch.py --fw-dir /pfad/zur/firmware [--only starts|run] [--canary] [--report ohne.json]
+tools/emu/.venv/bin/python tools/esx/emu/ramwatch.py --fw-dir /pfad/zur/firmware --poison [START:ENDE ...] --against ohne.json
+```
+
 ### Tests
 
 ```sh
 npm test                                          # auch tools/esx, über test/esx-emu.test.mjs
 ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs   # dazu die eigene Firmware
 cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
-cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_cardstore test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer test_media test_snapshot test_bootcache test_server test_bootmap test_dsp_model test_check   # Modelle, Prüflauf, Bau, Snapshots, Dienst, Startphase, Prüfung
+cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_cardstore test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer test_media test_snapshot test_bootcache test_server test_bootmap test_dsp_model test_check test_ramwatch   # Modelle, Prüflauf, Bau, Snapshots, Dienst, Startphase, Prüfung, RAM-Wache
 ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware test_snapshot test_check test_start_phase_end   # mit der eigenen Firmware
-cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh test_ramdecl  # der Assembler und die RAM-Einträge; mit ESX_FW_DIR und Capstone auch gegen das OS
+cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh test_ramdecl test_kill_switch  # Assembler, RAM-Einträge, Notschalter; mit ESX_FW_DIR auch gegen das OS (test_sh dazu mit Capstone)
 ```
 
 Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
@@ -1052,12 +1082,18 @@ Update von der Karte, das Tempo, ein fehlender Compiler und ein gescheiterter Ba
 darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss), `test_bootmap` (die Startphase: Sie endet an der
 Hauptschleife, nicht am Ende einer Zeitscheibe, gehaltene Tasten gehen genau nach 0,3 s los, auf einem erfundenen
 Bootloader und OS aus dem Assembler der Code, der lief, und die Byte, die gelesen wurden, nichts mehr nach der
-Hauptschleife, und die Startwege aus `startmodes.py`), `test_dsp_model` (der Zuhörer am Host-Port des DSP auf einer
+Hauptschleife, und die Startwege aus `startmodes.py` mit dem Notschalter), `test_dsp_model` (der Zuhörer am Host-Port des DSP auf einer
 erfundenen Platine: Start, Wörter für das Programm, Rahmen und was der DSP nicht nähme, ohne einen geschriebenen Wert im
 Ergebnis) und `test_check` (Kopf und Wortsumme, die Startphase mit ihren Ausnahmen, die Startwege bis zur Hauptschleife
-oder im Bootloader, der DSP genau einmal, eine Kopie, die sich nicht laden lässt, Teile, die zum ganzen Lauf
+oder im Bootloader, der Notschalter mit und ohne seinen Patch in der Kopie, seine Fälle zuerst und in der Reihenfolge
+der Tasks zurück, der DSP genau einmal, eine Kopie, die sich nicht laden lässt, Teile, die zum ganzen Lauf
 zusammenkommen, ein Profil der Gewichte mit jedem Task, auf erfundenen Ergebnissen der Tasks, und `--fw-dir` mit zwei
-`.BSS` oder ohne `.BFS`). Die Platine aus `machine.py` wird nach Thema
+`.BSS` oder ohne `.BFS`), `test_ramwatch` (die RAM-Wache auf einem Kern mit Code aus dem Assembler: gelesene,
+ausgeführte und geschriebene Byte je Seite und je benanntem Bereich, das erste Byte ab einer Grenze, die geschriebenen
+Adressen eines Bereichs, Phasen, DMA, Gift, das Muster, ein Vergleich zweier Läufe, der auch die Seiten der
+Schreibbefehle unterscheidet, Wörter mit einer Adresse) und in
+`tools/esx/patch` `test_kill_switch` (der Builder des Notschalters auf einer erfundenen `.BSS` mit seinen Ablehnungen, sein
+Code auf dem Kern, mit `ESX_FW_DIR` ein neuer Bau gleich `data/patches/kill-switch-esx.json`). Die Platine aus `machine.py` wird nach Thema
 geprüft: `test_panel` ist das Bedienfeld, also die Zeitpläne der Optionen, die Eingaben zwischen zwei Läufen, MIDI
 hinein und hinaus und Tasten, Regler, Ribbon, Effect-Schalter, Drehgeber und LEDs an den Pins; `test_timer` ist die
 Zeit: wo ein Lauf endet, der Start auf den Takt, Halt und Fehler als Assert, eine Stelle im SDRAM, deren Code
@@ -1150,7 +1186,8 @@ Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlend
 - **Startphase ohne Schreibmaske.** Das OS hält seinen RAM im Fenster des Abbilds. Was es dort erst schreibt und dann
   liest, zählt die [Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) als gelesene Daten der Startphase
   mit, beim normalen Start mit neuem NAND 41 074 der 53 232 gelesenen Byte (gemessen im Emulator). Sie meldet darum eher
-  zu viel als zu wenig; ob sie Schreibzugriffe kennen soll, ist **offen**. Fälle der Patches hat sie noch keine.
+  zu viel als zu wenig; ob sie Schreibzugriffe kennen soll, ist **offen**. Fälle eines Patches hat sie bisher nur die
+  des Notschalters.
 - **Keine MMU und kein Cache.** Schreibt die Firmware die MMU an, merkt der Kern das nicht; der Cache ist für ihn
   immer kohärent.
 - **Keine Taktzyklen je Befehl.** Der Kern zählt Befehle, die Maschine rechnet einen Befehl als einen CPU-Takt;

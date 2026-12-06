@@ -1,11 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { applyPatches, selectFor } from "../src/patch.mjs";
 import { checkRam, checkRamPlacement, declaredAreas, writtenAreas } from "../src/ramspans.mjs";
 import PROTECTED from "../data/protected.mjs";
 import { FREE_RUNS, HIGH_RUNS, STOCK_FREE_RUNS, SYNTH_FREE_RUNS, RESERVED, freeRunsOf } from "../data/patch-ram.mjs";
 import * as ESX from "../data/patch-ram-esx.mjs";
+import { CHAINS as ESX_CHAINS, KILL_SWITCH } from "../data/hooks-esx.mjs";
+import { emuPython } from "./support/emu.mjs";
 
 import "./support/runtime.mjs";
 
@@ -227,18 +231,26 @@ test("a change of a patch of the ESX-1 lands where the bootloader loads the .BSS
     "the same change of an Electribe 2 patch is the VSB's offset");
 });
 
-test("placement on the ESX-1: no run is free until one is measured, and the message names the region an area hits", () => {
+test("placement on the ESX-1: the measured runs take an area, and the message names the region an area hits", () => {
   const reasons = (at, length) => checkRamPlacement([esxArea(at, length)], esxWhere).join("\n");
-  assert.deepEqual(ESX.FREE_RUNS, [], "free runs come from a measurement, not from the bytes");
+  assert.deepEqual(ESX.FREE_RUNS.map(r => [r.start, r.end]), [[0x0C1AA3B0, 0x0C27FFDC]], "measured: docs/messungen/2026-12-06-esx-ram-frei.md");
+  assert.deepEqual(ESX.HIGH_RUNS.map(r => [r.start, r.end]), [[0x0C280000, 0x0C2CFFE0]]);
   assert.equal(freeRunsOf("esx"), ESX.FREE_RUNS);
+  assert.equal(reasons(0x0C1AA3B0, 16), "", "the first bytes behind the pool");
+  assert.equal(reasons(0x0C27FFD8, 4), "", "the last word before the compensation word");
+  assert.equal(reasons(0x0C280000, 0x4FFE0), "", "all of the high run");
+  assert.match(reasons(0x0C27FFD8, 8), /protected region sum-word/, "one word too far");
+  assert.match(reasons(0x0C2CFFE0, 4), /p: area 0x0C2CFFE0\.\.0x0C2CFFE4 is in no free run/);
+  assert.match(reasons(0x0C2CFFE0, 4), /protected region update-buffer/);
+  assert.match(reasons(0x0C300000, 16), /protected region os-sdram 0x0C2D0200\.\.0x0E000000/);
   assert.match(reasons(0x0C0EDA00, 16), /p: area 0x0C0EDA00\.\.0x0C0EDA10 is in the firmware image but not in one free run of it/);
   assert.match(reasons(0x0C0EDA00, 16), /overlaps the protected region os-bss 0x0C0ED9F0\.\.0x0C17A3AF/);
   assert.match(reasons(0x0C180000, 16), /protected region kernel-pool/);
   assert.match(reasons(0x0C0CB69C, 4), /protected region os-content/);
   assert.match(reasons(0x0C27FFDC, 4), /protected region sum-word 0x0C27FFDC\.\.0x0C27FFE0/);
   assert.match(reasons(0x0C27FFF0, 4), /protected region os-head/);
-  assert.match(reasons(0x0C1AA400, 8), /in the firmware image but not in one free run/, "behind the pool, still blocked");
-  assert.doesNotMatch(reasons(0x0C1AA400, 8), /protected region os-image/, "the image itself is not named as a region");
+  assert.match(reasons(0x0C1AA3A0, 0x20), /in the firmware image but not in one free run/, "across the pool's end");
+  assert.doesNotMatch(reasons(0x0C1AA3A0, 0x20), /protected region os-image/, "the image itself is not named as a region");
   assert.match(reasons(0x0C2D0000, 16), /p: area 0x0C2D0000\.\.0x0C2D0010 is in no free run, RAM nobody has explained stays blocked/);
   assert.match(reasons(0x0C2D0000, 16), /protected region global-block/);
   assert.match(reasons(0x0C01FC20, 4), /protected region bootloader-ram/);
@@ -287,4 +299,56 @@ test("nothing of a patch of the ESX-1 may use the compensation word, as RAM or w
   assert.match(checkRam([esxArea(0x0C27FFD8, 8), ...word]).join(), /p: area .* overlaps reserved:sum-word/);
   const writes = { format: "gelumpe-patch", version: 1, id: "w", builds: ["esx"], changes: [{ file: 0x1FFFFC, bytes: "00000000" }] };
   assert.match(checkRam([writes, ...word]).join(), /reserved:sum-word: .* overlaps w: change/);
+});
+
+test("the ESX-1's patches keep their RAM in its measured runs, and none on the compensation word", () => {
+  const esx = readdirSync(new URL("../data/patches/", import.meta.url)).filter(f => f.endsWith("-esx.json")).map(f => read(`data/patches/${f}`));
+  for (const patch of esx) assert.deepEqual(patch.builds, ["esx"], patch.id);
+  assert.deepEqual(checkRamPlacement(esx, esxWhere), []);
+  assert.deepEqual(checkRam([...esx, ...ESX.RESERVED.map(r => reservedPatch(r, "data/patch-ram-esx.mjs:RESERVED"))]), []);
+});
+
+test("with your own ESX-1 firmware the free runs lie behind the OS's RAM as its code says, and off the compensation word", { skip: process.env.ESX_FW_DIR ? false : "set ESX_FW_DIR" }, () => {
+  const run = spawnSync(emuPython(), [fileURLToPath(new URL("../tools/esx/emu/firmware.py", import.meta.url)), process.env.ESX_FW_DIR], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const { os_ram: ram } = JSON.parse(run.stdout);
+  const n = Number;
+  assert.deepEqual(ESX.OS_RAM.map(r => [r.start, r.end]), [[n(ram.bss[0][0]), n(ram.bss[1][1])], ram.pool.map(n)], "data/patch-ram-esx.mjs is what your OS clears and hands out");
+  assert.equal(n(ram.bss[0][1]), n(ram.bss[1][0]), "the two cleared ranges meet");
+  assert.deepEqual(ESX_CHAINS.start.find(s => s.id === "key-init").sites, [n(ram.key_init.word)], "the start hook is your OS's pool word of the key init");
+  for (const r of ESX.FREE_RUNS) {
+    assert.ok(r.start >= n(ram.pool[1]) && r.end <= ESX.SUM_WORD.start, `${hex(r.start)}..${hex(r.end)} lies behind your OS's RAM and off the sum word`);
+  }
+  for (const r of ESX.HIGH_RUNS) assert.ok(r.start >= ESX.IMAGE.end, `${hex(r.start)} lies behind the image`);
+});
+
+test("with your own ESX-1 firmware every declared area lies in a free run, and the kill word in your .BSS is not armed", { skip: process.env.ESX_FW_DIR ? false : "set ESX_FW_DIR" }, () => {
+  // The ESX-1's form of the Electribe 2's "erased in your base": its free runs hold Korg's bytes, not FF, so what has to
+  // hold in your .BSS is that the kill word there is not ARMED: a set without the kill switch then runs no hook.
+  const dir = process.env.ESX_FW_DIR;
+  const bss = new Uint8Array(readFileSync(`${dir}/${readdirSync(dir).find(f => /\.bss$/i.test(f))}`));
+  const fileOf = ramAt => ramAt - ESX.IMAGE.start + 0x20;
+  const free = [...ESX.FREE_RUNS, ...ESX.HIGH_RUNS];
+  const esx = readdirSync(new URL("../data/patches/", import.meta.url)).filter(f => f.endsWith("-esx.json")).map(f => read(`data/patches/${f}`));
+  assert.ok(esx.length);
+  for (const patch of esx) {
+    const { own, shares } = declaredAreas(patch);
+    for (const area of [...own, ...shares]) {
+      assert.ok(free.some(r => r.start <= area.start && area.end <= r.end), `${patch.id}: ${area.what} ${hex(area.start)} lies in no free run`);
+      if (area.start < ESX.IMAGE.end) assert.ok(fileOf(area.end) <= bss.length, `${patch.id}: ${area.what} ${hex(area.start)} lies in your .BSS`);
+    }
+  }
+  const at = fileOf(KILL_SWITCH.word);
+  assert.notEqual(new DataView(bss.buffer, bss.byteOffset).getUint32(at), KILL_SWITCH.armed,
+    `your .BSS holds ARMED at ${hex(KILL_SWITCH.word)} (file ${hex(at)}): without the kill switch the hooks would act`);
+});
+
+test("a share of a patch of the ESX-1 with the kill switch is its kill word and nothing else", () => {
+  const asker = (at, length = 4) => ({ id: "h", builds: ["esx"], changes: [], ram: [],
+    shares: [{ at, length, with: "kill-switch", what: "kill word", source: "tools/esx/patch/kill_switch.py:KILL_WORD" }] });
+  assert.deepEqual(checkRam([asker("0x0C1AA43C")]), []);
+  assert.match(checkRam([asker("0x0C1AA440")]).join(), /h: kill word 0x0C1AA440\.\.0x0C1AA444 shares with kill-switch, whose word is 0x0C1AA43C, 4 bytes/);
+  assert.match(checkRam([asker("0x0C1AA43C", 8)]).join(), /whose word is 0x0C1AA43C, 4 bytes/);
+  assert.deepEqual(checkRam([read("data/patches/kill-switch-esx.json"), asker("0x0C1AA43C")]), [], "with the provider: in its declared word");
+  assert.deepEqual(checkRam([{ ...asker("0xC0182010"), builds: ["stock"] }]), [], "an Electribe 2 patch's share is not the ESX-1's");
 });

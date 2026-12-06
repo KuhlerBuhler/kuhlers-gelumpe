@@ -115,12 +115,15 @@ def closed_regions(build):
 
 
 def declared_ram():
-    """The RAM every patch declares (`ram` and `shares` of data/patches/*.json): data, never code."""
+    """The RAM every patch declares (`ram` and `shares` of data/patches/*.json): data, never code. A patch of the
+    ESX-1's OS (`builds` naming "esx", docs/esx-patcher.md) is left out: its addresses are another device's."""
     out = []
     for path in sorted((ROOT / "data" / "patches").glob("*.json")):
         try:
             doc = json.loads(path.read_text())
         except ValueError:
+            continue
+        if isinstance(doc, dict) and "esx" in (doc.get("builds") or []):
             continue
         for r in (doc.get("ram") or []) + (doc.get("shares") or []) if isinstance(doc, dict) else []:
             a = int(r["at"], 16)
