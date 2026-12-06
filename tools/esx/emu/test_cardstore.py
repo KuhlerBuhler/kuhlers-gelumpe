@@ -98,6 +98,94 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.card.iterdir()),
                          [".DS_Store", "PAT.ESX", "Thumbs.db", "readme.txt", "song one.esx", "sub"], "nothing was lost")
 
+    def test_the_os_update_goes_into_the_root_as_system_bss_only_with_the_card_out(self):
+        s = self.store(flusher=False)
+        s.put_system(b"update")
+        self.assertEqual([p.name for p in self.card.iterdir()], ["SYSTEM.BSS"])
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), b"update")
+        s.insert()
+        self.assertEqual(fat12.open_card(s.image).read("SYSTEM.BSS"), b"update")
+        with self.assertRaises(CardError):
+            s.put_system(b"other")
+        s.eject()
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), b"update")
+
+    def test_an_update_file_that_is_already_there_is_kept_in_a_subfolder_not_overwritten(self):
+        s = self.store(flusher=False)
+        s.put_system(b"mine")
+        s.put_system(b"mine")
+        self.assertEqual([p.name for p in self.card.iterdir()], ["SYSTEM.BSS"], "the same file again leaves nothing behind")
+        s.put_system(b"second")
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), b"second")
+        kept = self.card / "vorher"
+        self.assertEqual((kept / "SYSTEM-vorher.BSS").read_bytes(), b"mine")
+        s.put_system(b"third")
+        self.assertEqual((kept / "SYSTEM-vorher.BSS").read_bytes(), b"mine", "an earlier copy is never replaced")
+        self.assertEqual((kept / "SYSTEM-vorher-2.BSS").read_bytes(), b"second")
+        s.put_system(b"mine")
+        self.assertEqual(sorted(p.name for p in kept.iterdir()), ["SYSTEM-vorher-2.BSS", "SYSTEM-vorher-3.BSS", "SYSTEM-vorher.BSS"])
+        self.assertEqual((kept / "SYSTEM-vorher-3.BSS").read_bytes(), b"third")
+        report = s.insert()
+        self.assertEqual(fat12.open_card(s.image).files(), [("SYSTEM.BSS", 4)], "the subfolder never reaches the card")
+        self.assertEqual([Path(x["path"]).name for x in report["skipped"]], ["vorher"])
+
+    def test_another_bss_in_the_root_is_refused_and_named_and_never_moved(self):
+        self.make_folder()
+        (self.card / "ESX0102N.BSS").write_bytes(b"korg")
+        (self.card / "my update.bss").write_bytes(b"mine")
+        (self.card / ".hidden.BSS").write_bytes(b"not on the card")
+        (self.card / "OLD.BSS").mkdir()
+        (self.card / "OLD.BSS" / "x.esx").write_bytes(b"x")
+        s = self.store(flusher=False)
+        before = sorted(str(p.relative_to(self.card)) for p in self.card.rglob("*"))
+        with self.assertRaises(CardError) as refused:
+            s.put_system(b"update")
+        self.assertIn("ESX0102N.BSS, my update.bss", str(refused.exception))
+        self.assertNotIn("hidden", str(refused.exception), "a hidden file does not go on the card")
+        self.assertNotIn("OLD", str(refused.exception), "nor does a folder")
+        self.assertEqual(sorted(str(p.relative_to(self.card)) for p in self.card.rglob("*")), before, "nothing moved, nothing new")
+        self.assertEqual((self.card / "ESX0102N.BSS").read_bytes(), b"korg")
+        for name in ("ESX0102N.BSS", "my update.bss"):
+            (self.card / name).unlink()
+        s.put_system(b"update")
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), b"update")
+
+    def test_a_file_that_becomes_a_bss_on_the_card_counts_as_one(self):
+        """The card takes the 8.3 name (_fat_name), which cuts the extension to three characters."""
+        s = self.store(flusher=False)
+        for name in ("ESX0102N.BSS_old", "update.bssx", "OLD.BSS~", "SYSTEM.BSS1"):
+            with self.subTest(name=name):
+                (self.card / name).write_bytes(b"mine")
+                with self.assertRaises(CardError) as refused:
+                    s.put_system(b"update")
+                self.assertTrue(str(refused.exception).endswith(f"Weitere Dateien: {name}"), refused.exception)
+                self.assertEqual(sorted(p.name for p in self.card.iterdir()), [name], "nothing moved, nothing new")
+                (self.card / name).unlink()
+        (self.card / "notes.bs").write_bytes(b"not a .BSS")
+        s.put_system(b"update")
+        s.insert()
+        self.assertEqual(sorted(name for name, _ in fat12.open_card(s.image).files()), ["NOTES.BS", "SYSTEM.BSS"])
+
+    def test_an_update_that_cannot_be_written_leaves_no_temporary_file(self):
+        s = self.store(flusher=False)
+        s.put_system(b"first")
+        with patch("cardstore.os.replace", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(CardError) as refused:
+                s.put_system(b"second")
+        self.assertEqual(str(refused.exception), "SYSTEM.BSS: No space left on device")
+        self.assertEqual(sorted(p.name for p in self.card.iterdir()), ["SYSTEM.BSS", "vorher"], "no .gelumpe-tmp left")
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), b"first")
+
+    def test_an_update_that_cannot_be_written_says_why(self):
+        s = self.store(flusher=False)
+        (self.card / "vorher").write_bytes(b"a file where the subfolder goes")
+        s.put_system(b"first")
+        with self.assertRaises(CardError) as refused:
+            s.put_system(b"second")
+        self.assertTrue(str(refused.exception).startswith("SYSTEM.BSS: "), refused.exception)
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), b"first", "the one there stays when it cannot be kept")
+        self.assertEqual((self.card / "vorher").read_bytes(), b"a file where the subfolder goes")
+
     def test_what_the_firmware_writes_is_mirrored_and_the_rest_is_left_alone(self):
         self.make_folder()
         s = self.store(flusher=False)

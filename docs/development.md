@@ -135,7 +135,7 @@ damit unberührte Bytes auffallen, dazu Backup-Datei und Pattern-Puffer.
 | Einheit, Karte, Umrechnungen, Regeln, Patcher, Plugin-Compiler | gebaute Testdaten | `npm test` |
 | Oberfläche bis zum Senden | statische Seite mit Web-MIDI-Ersatz, Playwright | `npm run test:e2e` |
 | Emulator, Patches, virtuelle Karte | eigene Firmware, eine [VSB](glossary.md#vsb) (`E2_VSB`) | `npm run test:emu` |
-| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs` |
+| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs test/esx-emulator-update.test.mjs` |
 | Werksprüfungen | eigene Dateien (`E2_VSB`, `E2_PATTERNS`) | `npm run test:local` |
 | am Gerät | Anleitungen in [geraetetests/](geraetetests/README.md) | von Hand |
 
@@ -695,7 +695,8 @@ Startbild. `BLECH-for-7cb4825c.bsdiff` (`bspatch SYSTEM.VSB BLECH.VSB BLECH-for-
 App) passt nur auf genau die Hacktribe-Datei mit diesem sha256-Anfang. Liegen sie im Ordner, lädt
 `npm run release` sie mit hoch, `BLECH.patch` muss für die fällige Version gebaut sein
 (`-- --version X.Y.Z`). Beide enthalten keine Firmware, nur eigenen Code und Prüfsummen. Format, Beleg
-und Grenzen: [patcher.md](patcher.md), "Patch-Datei und bsdiff".
+und Grenzen: [patcher.md](patcher.md), "Patch-Datei und bsdiff". Die der ESX-1 (`--esx`, Arbeitsname `BLECH-ESX`)
+gehen ebenso mit hoch: [esx-patcher.md](esx-patcher.md#release-dateien).
 
 **Geprüfte Kopien** (vor jedem Release mit geändertem Patch-Satz): `data/patches/verified.json` hält die SHA-256 von
 Eingabe und Ergebnis jeder Kopie, die den ganzen Check im Emulator (`tools/emu/check.py`) bestanden hat. Der Patcher
@@ -706,7 +707,8 @@ wird weiter ganz geprüft; eine Liste von einem alten Patch-Satz trifft nichts m
 Neu geschrieben wird sie in GitHub vom Workflow "Verify patches" (`.github/workflows/verify-patches.yml`). Er prüft den
 Patch-Satz eines Branches auf Korgs drei 2.02 und auf Hacktribe mit blauem Kopf (dieselben Secrets wie das Release),
 jede Datei in einem eigenen Job nebeneinander, und schreibt die Einträge in eine `verified.json` (`verify-patches.mjs
---results`). Stehen alle Paare schon drin, bleibt alles, wie es war.
+--results`). Stehen alle Paare schon drin, bleibt alles, wie es war. Ersetzt werden dabei nur die Einträge der
+Electribe 2; die der ESX-1 bleiben ([esx-patcher.md](esx-patcher.md#geprüfte-kopien)).
 
 Er startet bei jedem Pull Request, damit der Check `patches` immer erscheint und "Automerge" auf ihn warten kann.
 Geprüft wird nur, wenn der PR den Patch-Satz (`data/patches/`), etwas, das `verify-patches.mjs` lädt, `tools/patch/`

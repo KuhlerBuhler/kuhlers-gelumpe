@@ -24,7 +24,8 @@
  *       files that go up) at the top of each language; that body is what Discord gets.
  *
  * BLECH.patch and BLECH-for-<sha8>.bsdiff in the folder (npm run build:blech-patch) go up
- * as well; BLECH.patch has to be built for the version that is due.
+ * as well, and the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff; each patch file has to be built for the
+ * version that is due.
  *
  * The next version is the highest vX.Y.Z tag (local and on origin) with the
  * patch number raised by one, 1.0.0 when there is none.
@@ -34,8 +35,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parsePatchFile } from "../src/patchfile.mjs";
-import { BASE_BRANCH, RELEASE_COMMIT, checkFiles, checkNotes, compareVersions, latestVersion, nextVersion, planRelease, releaseBody } from "./release-lib.mjs";
+import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, checkFiles, checkNotes, compareVersions, latestVersion, nextVersion, patchFileProblems, planRelease, releaseBody } from "./release-lib.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const fail = message => {
@@ -121,14 +121,8 @@ try {
 const { files, optional, ignored, problems } = checkFiles(names, version);
 for (const f of files) console.log(`  ok  ${f.name}  (${f.target.label})`);
 for (const f of optional) console.log(`  ok  ${f.name}  (${f.label})`);
-if (optional.some(f => f.name === "BLECH.patch")) {
-  try {
-    const built = (await parsePatchFile(new Uint8Array(readFileSync(resolve(dir, "BLECH.patch"))))).version;
-    if (built !== version) problems.push(`BLECH.patch ist für ${built} gebaut, fällig ist ${version}: npm run build:blech-patch -- --version ${version}`);
-  } catch (error) {
-    problems.push(`BLECH.patch: ${error.message}`);
-  }
-}
+problems.push(...await patchFileProblems(PATCH_FILES.filter(name => optional.some(f => f.name === name))
+  .map(name => ({ name, bytes: new Uint8Array(readFileSync(resolve(dir, name))) })), version));
 for (const name of ignored) console.log(`  --  ${name}  (wird nicht hochgeladen)`);
 const notesFile = notesFlag ? resolve(notesFlag.slice("--notes=".length)) : null;
 let notes = null;

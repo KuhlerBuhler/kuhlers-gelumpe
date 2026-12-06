@@ -107,7 +107,7 @@ Updates des Bootloaders eingeschlossen, liest und schreibt das OS das Wort nicht
 
 Eine Kopie der eigenen `.BSS`, nur im Speicher: ein Byte geändert bei Datei `0x150000` (RAM `0x0C1CFFE0`), die
 Wortsumme im letzten Wort ausgeglichen oder nicht. Sie liegt als einzige `.BSS` (`SYSTEM.BSS`) auf einer Karte;
-PATTERN und StepEdit beim Einschalten, 6 s.
+PATTERN und StepEdit beim Einschalten, 6 s. Die fünf letzten Zeilen ändern die Karte, wie sie sagen.
 
 | Kopie | Display am Ende | Programmier- und Löschbefehle ans NAND | nächster Start von diesem NAND | Marker |
 |---|---|---|---|---|
@@ -124,6 +124,15 @@ Der Bootloader prüft die Wortsumme der Datei also, bevor er etwas schreibt: Ein
 NAND. **Offline:** Sein Lader für die Datei von der Karte (`0x0C00835E`) ruft bei `0x0C0083B6` die Prüfung der
 Wortsumme `0x0C00808A` ([Start von Bootloader und OS](2026-11-29-esx-start.md#das-interne-nand-und-die-karte)), wenn sein
 Merker auf dem Stack (`@(36,r15)`) gesetzt ist; dass ND VerUp ihn so ruft, ist aus der Messung oben hergeleitet.
+Zwei ganze Kopien im Hauptordner nimmt er nicht, wie zwei `.BUS` bei "USRVerUp"
+([Start von Bootloader und OS](2026-11-29-esx-start.md#tasten-und-startmodi)); eine zweite `.BSS` von 4 KiB stört ihn
+nicht (unten). Der [Dienst](../esx-emulator.md#der-dienst) legt die Kopie darum nur in einen Kartenordner ohne andere
+`.BSS`, gleich welcher Größe (`POST /sd/system`). Die Zeile mit `OTHER.BSS`, mit den beiden Dateien in
+`<sm-dir>/card/`:
+
+```sh
+tools/emu/.venv/bin/python tools/esx/emu/machine.py --fw-dir /pfad/zur/firmware --sm-dir /pfad/zum/sm-ordner --seconds 6 --keys 9,5+10,5@0 --keys @0.3
+```
 
 Die fünf letzten Zeilen für die Anleitung der Seite Patcher ([Das OS auf die ESX-1](../esx-patcher.md#das-os-auf-die-esx-1)):
 `startmodes.py --card` mit einer Karte von `fat12.py new` (32 MiB), nur der Weg ND VerUp, 6 s, vom NAND aus der

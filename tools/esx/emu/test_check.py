@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The check of a patched OS of the ESX-1 (check.py), as the Electribe 2's test_check_overlaps, test_check_foreign and
-the check part of test_check_shards: the header and its word sum, the start phase and its exceptions, the start
-scenarios, the kill switch and the DSP once, the cases of the kill switch in task order, shards that join to the
-unsharded result. Without firmware on stand-in task results; with
+the check part of test_check_shards: the header and its word sum, the start phase and its exceptions, a foreign patch
+without it, the start scenarios, the kill switch and the DSP once, the cases of the kill switch in task order, shards that join to the
+unsharded result, the whole result kept where the task cache is off. Without firmware on stand-in task results; with
 the own firmware (ESX_FW_DIR) a copy equal to the base, one with a changed byte of start code, one with a broken word
 sum and one with an allowed change of start data. Without ESX_FW_DIR those cases are skipped, with ESX_EMU_REQUIRED=1
 that is a failure. The firmware cases keep their task results in a temporary folder."""
@@ -92,6 +92,10 @@ class StartPhase(unittest.TestCase):
         ranges = {"code": [], "data": EVERYWHERE}
         self.assertTrue(check.start_phase_checks([(0x200, 2)], ranges, [(0x200, 2)], [])[0]["ok"])
         self.assertTrue(check.start_phase_checks([(0x200, 2)], ranges, [], [(0x200, 2)])[0]["ok"])
+
+    def test_a_foreign_patch_has_no_start_phase_check(self):
+        ranges = {"code": EVERYWHERE, "data": EVERYWHERE}
+        self.assertEqual(check.start_phase_checks([(0x1100, 4)], ranges, [], [], foreign=True), [])
 
 
 def with_kill_switch():
@@ -256,6 +260,45 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.check(bss(), bss(), b"BFS", allow=[(0x100, 2)], reports=parts)
 
+    def test_a_foreign_patch_keeps_every_check_but_the_start_phase_and_joins_only_with_foreign_shards(self):
+        own = [c["id"] for c in self.run_check()["checks"]]
+        foreign = self.run_check(foreign=True)
+        self.assertEqual([c["id"] for c in foreign["checks"]], [i for i in own if i != "start_phase"])
+        self.assertTrue(foreign["ok"])
+        parts = {flag: [self.run_check(foreign=flag, shard=(i, 2)) for i in range(1, 3)] for flag in (False, True)}
+        with mock.patch.object(check.parallel, "run_tasks", side_effect=AssertionError("join ran a task")):
+            self.assertEqual(check.check(bss(), bss(), b"BFS", foreign=True, reports=parts[True]), foreign)
+            with self.assertRaises(ValueError):
+                check.check(bss(), bss(), b"BFS", foreign=True, reports=parts[False])
+            with self.assertRaises(ValueError):
+                check.check(bss(), bss(), b"BFS", reports=parts[True])
+
+    def test_without_the_task_cache_the_whole_result_is_kept_for_the_same_files(self):
+        """The app's frozen service has no task cache (taskcache.enabled): as on the Electribe 2, the result of a check is
+        kept whole (bootcache.cached_result), per files, NAND and kind of check, in a temporary folder here."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        runs = []
+
+        def run(*args, **kwargs):
+            runs.append(args)
+            return {"ok": True, "checks": [{"id": "header", "ok": True, "detail": "Kopf gleich"}], "changed": []}
+
+        with mock.patch.dict(os.environ, {"GELUMPE_CACHE_DIR": folder.name, "GELUMPE_CACHE": ""}), \
+                mock.patch.object(check.bootcache.cachefiles, "_memory", {}), \
+                mock.patch.object(check.taskcache, "enabled", return_value=False), mock.patch.object(check, "_check", run):
+            first = check.check(bss(), bss(), b"BFS", boot_nand=b"own")
+            self.assertEqual(check.check(bss(), bss(), b"BFS", boot_nand=b"own"), first)
+            self.assertEqual(len(runs), 1, "the same files ask once")
+            for options in ({"quick": True}, {"foreign": True}, {"boot_nand": b"other"}, {"allow": [(0x100, 2)]},
+                            {"bds": b"BDS"}):
+                with self.subTest(options=options):
+                    check.check(bss(), bss(), b"BFS", **{"boot_nand": b"own", **options})
+            self.assertEqual(len(runs), 6, "each kind of check and each input has its own result")
+            with mock.patch.object(check.taskcache, "enabled", return_value=True):
+                check.check(bss(), bss(), b"BFS", boot_nand=b"own")
+            self.assertEqual(len(runs), 7, "with the task cache the tasks are kept, not the result")
+
     def test_a_shard_measures_its_partition(self):
         part = self.run_check(shard=(1, 4))
         partition = part["metrics"][0]
@@ -304,10 +347,10 @@ class FirmwareFolder(unittest.TestCase):
                 f.write(korg(kind, name.encode().ljust(16, b"\0")))
         return d.name
 
-    def main(self, folder):
+    def main(self, folder, *more):
         """check.main as the documented call, with the copy beside the original; check.check itself does not run."""
         argv = ["check.py", "--base", os.path.join(folder, "ESX0102N.BSS"), "--patched", os.path.join(folder, "NEU.BSS"),
-                "--fw-dir", folder]
+                "--fw-dir", folder, *more]
         with mock.patch.object(check.sys, "argv", argv), mock.patch.object(check.lifetime, "load_gate"), \
                 mock.patch.object(check.lifetime, "exit_with_parent"), mock.patch.object(check.bootcache, "prune"), \
                 mock.patch.object(check, "check", return_value={"ok": True, "checks": [], "changed": []}) as run, \
@@ -321,6 +364,8 @@ class FirmwareFolder(unittest.TestCase):
         self.assertEqual(code, 0)
         bfs, bds = run.call_args.args[2:4]
         self.assertEqual((bfs[32:44], bds[32:44]), (b"ESX0101F.BFS", b"ESX0102D.BDS"))
+        self.assertFalse(run.call_args.kwargs["foreign"])
+        self.assertTrue(self.main(folder, "--foreign")[1].call_args.kwargs["foreign"], "--foreign reaches the check")
 
     def test_a_folder_without_a_bootloader_is_a_message_not_a_traceback(self):
         code, run, err = self.main(self.folder("ESX0102N.BSS", "ESX0102D.BDS"))
@@ -349,9 +394,9 @@ class OwnFirmware(unittest.TestCase):
         spy.start()
         self.addCleanup(spy.stop)
 
-    def spy(self, runs, ranges, allow, allow_code):
+    def spy(self, runs, ranges, allow, allow_code, foreign=False):
         self.seen.append(ranges)
-        return START_PHASE_CHECKS(runs, ranges, allow, allow_code)
+        return START_PHASE_CHECKS(runs, ranges, allow, allow_code, foreign)
 
     def check(self, patched, **options):
         return check.check(self.base, patched, self.bfs, self.bds, **options)

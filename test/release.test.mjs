@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_BRANCH, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, releaseBody, compareVersions, latestVersion, nextVersion, planRelease } from "../tools/release-lib.mjs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, patchFileProblems, releaseBody, compareVersions, latestVersion, nextVersion, planRelease } from "../tools/release-lib.mjs";
+import { applyPatches } from "../src/patch.mjs";
+import { applyPatchFile, buildPatchFile, parsePatchFile } from "../src/patchfile.mjs";
+import { applyBsdiff } from "../tools/patch/bsdiff.mjs";
+import { makeEsxPart } from "./helpers.mjs";
 
 const set = v => [
   `Kuhlers GELUMPE_${v}_aarch64.dmg`,
@@ -63,6 +73,14 @@ test("BLECH.patch and BLECH.bsdiff are optional assets: listed when present, no 
   assert.deepEqual(both.optional.map(a => a.name), ["BLECH-for-7cb4825c.bsdiff", "BLECH.patch"]);
   assert.deepEqual(both.ignored, ["BLECH.bsdiff", "BLECH.txt"], "a bsdiff without the hash of its input in the name does not go up");
   assert.equal(both.files.length, 5);
+});
+
+test("the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff are optional assets beside the Electribe 2's", () => {
+  const all = checkFiles([...set("1.0.0"), "BLECH.patch", "BLECH-ESX.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff", "BLECH-ESX.bsdiff", "BLECH-ESX-for-0A1B2C3D.bsdiff"], "1.0.0");
+  assert.deepEqual(all.problems, []);
+  assert.deepEqual(all.optional.map(a => a.name), ["BLECH.patch", "BLECH-ESX.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff"]);
+  assert.deepEqual(all.ignored, ["BLECH-ESX.bsdiff", "BLECH-ESX-for-0A1B2C3D.bsdiff"], "a bsdiff without the hash of its input in the name does not go up");
+  assert.equal(all.files.length, 5);
 });
 
 test("a stale version is reported against the due one and against its neighbours", () => {
@@ -158,6 +176,77 @@ test("the patch line names the bsdiff only when it goes up, and the version come
   assert.ok(both.includes(".bsdiff") && both.includes("/download/v2.0.0/Kuhlers.GELUMPE_2.0.0_x64.dmg"));
   assert.ok(!downloadBlock("2.0.0", ["BLECH.patch"], "de").includes("bsdiff"));
   assert.throws(() => downloadBlock("1.0.0", [], "fr"));
+});
+
+test("the ESX-1's patch file gets a line of its own under the same heading, with its bsdiff only when that goes up", () => {
+  const de = downloadBlock("1.3.5", [...set("1.3.5"), "BLECH.patch", "BLECH-ESX.patch"], "de");
+  assert.match(de, /\*\*Ohne App patchen\*\*\n- `BLECH\.patch`\n- `BLECH-ESX\.patch` für die ESX-1$/);
+  const en = downloadBlock("1.3.5", ["BLECH-ESX.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff"], "en");
+  assert.equal(en, "**Patch without the app**\n- `BLECH-ESX.patch` for the ESX-1, or the `.bsdiff` that matches the checksum of your `.BSS` (below under Assets)");
+  assert.ok(!downloadBlock("1.3.5", [...set("1.3.5"), "BLECH.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff"], "de").includes("ESX"), "no ESX line without its patch file");
+  assert.ok(!downloadBlock("1.3.5", ["BLECH-ESX.patch", "BLECH-for-7cb4825c.bsdiff"], "de").includes("bsdiff"), "the Electribe 2's bsdiff is not the ESX-1's");
+  assert.ok(!downloadBlock("1.3.5", ["BLECH.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff"], "en").includes("bsdiff"), "nor the other way round");
+});
+
+const sha = bytes => createHash("sha256").update(bytes).digest("hex");
+/** One change in a made-up .BSS of the ESX-1, as test/patch-file.test.mjs makes it. */
+const esxPatch = base => ({
+  format: "gelumpe-patch", version: 1, id: "esx-code", name: "ESX code", builds: ["esx"],
+  changes: [{ file: 0x150000, bytes: "0009000b", expect: sha(base.subarray(0x150000, 0x150004)) }],
+});
+
+test("each patch file that goes up has to be built for the version that is due, the ESX-1's as the Electribe 2's", async () => {
+  assert.deepEqual(PATCH_FILES, ["BLECH.patch", "BLECH-ESX.patch"]);
+  const base = makeEsxPart("BSS", { size: 0x200000 });
+  const bytes = await buildPatchFile(base, [esxPatch(base)], { version: "1.0.0", id: "blech-esx", name: "BLECH-ESX" });
+  assert.deepEqual(await patchFileProblems([{ name: "BLECH-ESX.patch", bytes }], "1.0.0"), []);
+  assert.deepEqual(await patchFileProblems([{ name: "BLECH-ESX.patch", bytes }], "1.0.1"),
+    ["BLECH-ESX.patch ist für 1.0.0 gebaut, fällig ist 1.0.1: npm run build:blech-patch -- --esx ESX0102N.BSS --version 1.0.1"],
+    "the hint builds the ESX-1's file, not only the Electribe 2's");
+  assert.match((await patchFileProblems([{ name: "BLECH.patch", bytes: new Uint8Array(8) }], "1.0.0"))[0], /^BLECH\.patch: keine Patch-Datei/);
+  assert.deepEqual(await patchFileProblems([{ name: "BLECH-ESX-for-0a1b2c3d.bsdiff", bytes: new Uint8Array(8) }], "1.0.0"), [], "a bsdiff carries no version");
+});
+
+const has = program => !spawnSync(program, ["--help"]).error;
+
+test("build-blech-patch --esx writes BLECH-ESX.patch and the bsdiff for the .BSS, each giving the set's copy again; without a set it only says so", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "gelumpe-blech-esx-"));
+  try {
+    const base = makeEsxPart("BSS", { size: 0x200000 });
+    writeFileSync(join(dir, "OS.BSS"), base);
+    const tool = fileURLToPath(new URL("../tools/build-blech-patch.mjs", import.meta.url));
+    // Without the Electribe 2's inputs, which npm run test:local and test:emu set: only the ESX-1's files are built.
+    const env = { ...process.env, E2_VSB: "", E2_STOCK_VSB: "", E2_BLUE_VSB: "" };
+    const run = (...args) => spawnSync(process.execPath, [tool, "--esx", join(dir, "OS.BSS"), "--out", join(dir, "out"), ...args], { encoding: "utf8", env });
+    if (!existsSync(fileURLToPath(new URL("../data/patches/blech-esx.json", import.meta.url)))) {
+      const none = run();
+      assert.equal(none.status, 0, none.stderr);
+      assert.match(none.stdout, /No set for the ESX-1 .*blech-esx\.json\): BLECH-ESX\.patch and its bsdiff are not built\./);
+      assert.equal(existsSync(join(dir, "out")), false, "nothing is written");
+    }
+    const named = run("--esx-set", join(dir, "none.json"));
+    assert.notEqual(named.status, 0, "a set named with --esx-set has to be there");
+    assert.match(named.stderr, /none\.json/);
+    assert.equal(existsSync(join(dir, "out")), false, "nothing is written");
+    if (!has("bzip2")) return t.skip("no bzip2 program");
+    const patch = esxPatch(base);
+    writeFileSync(join(dir, "esx-code.json"), JSON.stringify(patch));
+    writeFileSync(join(dir, "set.json"), JSON.stringify({ format: "gelumpe-patch-set", version: 1, id: "blech-esx", name: "BLECH-ESX", patches: [join(dir, "esx-code.json")] }));
+    const built = run("--esx-set", join(dir, "set.json"), "--version", "1.2.3");
+    assert.equal(built.status, 0, built.stderr);
+    const direct = await applyPatches(base, [patch]);
+    assert.equal(direct.ok, true, direct.reasons.join(" "));
+    const bsdiff = `BLECH-ESX-for-${sha(base).slice(0, 8)}.bsdiff`;
+    const out = readdirSync(join(dir, "out")).sort();
+    assert.deepEqual(out, [bsdiff, "BLECH-ESX.patch"].sort());
+    assert.deepEqual(checkFiles(out, "1.2.3").optional.map(a => a.name), out, "both go up");
+    const file = new Uint8Array(readFileSync(join(dir, "out", "BLECH-ESX.patch")));
+    assert.deepEqual([(await parsePatchFile(file)).version, (await parsePatchFile(file)).head], ["1.2.3", "esx"]);
+    assert.deepEqual((await applyPatchFile(base, file)).bytes, direct.bytes);
+    assert.deepEqual(applyBsdiff(base, new Uint8Array(readFileSync(join(dir, "out", bsdiff)))), direct.bytes);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 const notes = "BLECH 1.3.5.\n\n**Neu**\n- Eins\n\n## English\n\nBLECH 1.3.5.\n\n**New**\n- One\n";

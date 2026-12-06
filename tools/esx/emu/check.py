@@ -6,7 +6,7 @@ Only the patched copy is booted. A changed byte that affects the start is itself
 shows up in the start phase of the patched copy; one that is never reached cannot change the start.
 
     tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEW.BSS --fw-dir /path/to/firmware
-        [--nand own.nand] [--boot-nand own.nand] [--allow 0x2F4:8] [--allow-code 0x1A2C:4]
+        [--nand own.nand] [--boot-nand own.nand] [--allow 0x2F4:8] [--allow-code 0x1A2C:4] [--foreign]
 
 --fw-dir is the folder with the bootloader (.BFS) and the DSP program (.BDS) the copy starts with; a .BSS there is
 not used, so the copy may lie beside the original. Every start puts the copy into its NAND first, as the emulator does
@@ -17,15 +17,16 @@ made from the firmware without), as on the Electribe 2.
 of the named modules (CASE_MODULES), an empty --cases is --quick. A quick or partial result is never a full check.
 
 --allow is data of the copy that may be read at start (file offset and length). --allow-code is an explicit exception
-to the start phase rule: start-phase code a patch replaces on purpose. Every exception is listed in the result. Every
+to the start phase rule: start-phase code a patch replaces on purpose. Every exception is listed in the result.
+--foreign is for a patch that is not ours (IPS, bsdiff), as on the Electribe 2: it changes start code by nature and says
+nothing about it, so the start phase is not checked at all; every other check, the boots included, stays. Every
 copy, also with --quick, has to pass the DSP interface cases (dsp_cases.py). While it runs, check.py writes one JSON line
 {"progress": ...} per finished task to stderr (tools/emu/progress.py); stdout is only the result.
 
 The kill switch is STOP/CANCEL held from power on (tools/esx/patch/kill_switch.py): every copy has to start with it as
 without it, and with the provider in the copy its kill word must hold 0 (`kill_switch`, a scenario of bootmap.py).
 
-What the Electribe 2's check has and this one has not: --foreign (a patch that is not ours, checked without the start
-phase; it comes with the check in the service), --flash and --hardware (one ESX-1, its NAND is --nand),
+What the Electribe 2's check has and this one has not: --flash and --hardware (one ESX-1, its NAND is --nand),
 "dsp_stream" (the DSP program is a file of its own, the .BDS; a .BSS holds none), the update offer and the panel update
 (the bootloader's start modes ND VerUp and Pannel here).
 """
@@ -144,25 +145,39 @@ def overlaps(runs, ranges, allow=()):
 
 
 def check(base, patched, bfs, bds=None, nand=None, allow=(), allow_code=(), jobs=None, progress=None, quick=False,
-          boot_nand=None, cases=None, shard=None, reports=None, metrics=None):
+          boot_nand=None, cases=None, shard=None, reports=None, metrics=None, foreign=False):
     """base and patched are whole .BSS files, bfs and bds the files of the bootloader and the DSP program the copy starts
     with, nand and boot_nand raw images of the internal NAND or None. Returns {ok, checks, changed}. `boot_nand` is the
     NAND the start scenarios boot from (default `nand`); the DSP cases run on `nand`. `cases` (names of case modules)
-    runs only the cases of these modules; an empty list is the same as `quick`.
+    runs only the cases of these modules; an empty list is the same as `quick`. `foreign` (a patch that is not ours)
+    leaves out the start phase check.
 
     The boots it needs do not depend on each other and run side by side (parallel.py). Each task's result is kept with
     the files it used (taskcache.py), so an unchanged copy is not checked twice and a change runs only the tasks it
-    touches. `progress(snapshot)` is called when the run starts and after every finished task (progress.py)."""
+    touches; where that cache is off (the app's frozen service) the whole result is kept for the same files and the same
+    emulator source (bootcache.py), and then `progress` hears nothing, as on the Electribe 2. `progress(snapshot)` is
+    called when the run starts and after every finished task (progress.py)."""
     if len(base) != HEADER + PAYLOAD or len(patched) != HEADER + PAYLOAD:
         raise ValueError("a .BSS has a 32-byte header and 0x1FFFE0 bytes of content")
-    # The Electribe 2 keeps the whole result here when the task cache is off (its app's frozen service,
-    # bootcache.cached_result); the ESX-1 has no such service yet: its tasks are kept one by one, or not at all.
-    return _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress, quick, boot_nand, cases, shard, reports,
-                  metrics)
+    if shard is not None or reports is not None or metrics is not None or taskcache.enabled():
+        # each task is kept with the files it used (taskcache.py); the rest of the check is quick
+        return _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress, quick, boot_nand, cases, shard,
+                      reports, metrics, foreign)
+    kind = "check-quick" if quick or cases == [] else "check" if cases is None else "check-cases:" + ",".join(sorted(cases))
+    kind += ":foreign" if foreign else ""
+    return bootcache.cached_result(
+        kind, (bytes(base), bytes(patched), bytes(bfs), bytes(bds) if bds else b"", bytes(nand) if nand else b"",
+               sorted(map(tuple, allow)), sorted(map(tuple, allow_code)))
+        + ((bytes(boot_nand),) if boot_nand is not None else ()),
+        lambda: _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress, quick, boot_nand, cases,
+                       foreign=foreign))
 
 
-def start_phase_checks(runs, ranges, allow, allow_code):
-    """The start phase check and its listed exceptions."""
+def start_phase_checks(runs, ranges, allow, allow_code, foreign=False):
+    """The start phase check and its listed exceptions. A foreign patch (not ours) gets none: it changes start code by
+    nature, and whether that copy starts the boots above already say."""
+    if foreign:
+        return []
     code = overlaps(runs, ranges["code"], allow_code)
     data = overlaps(runs, ranges["data"], [*allow, *allow_code])
     checks = [{"id": "start_phase", "ok": not code and not data,
@@ -175,7 +190,7 @@ def start_phase_checks(runs, ranges, allow, allow_code):
 
 
 def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None, quick=False, boot_nand=None, cases=None,
-           shard=None, reports=None, metrics=None):
+           shard=None, reports=None, metrics=None, foreign=False):
     """base and patched are whole .BSS files. Returns {ok, checks, changed}. `quick` runs only what keeps the device
     safe: the start scenarios (normal start, start from a new NAND, every start mode, the kill switch, DSP once, start
     phase) and the DSP interface (dsp_cases.py), not the cases of the patches. `cases` limits the cases to these modules
@@ -207,6 +222,7 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
     if shard is not None or reports is not None:
         weights = shard_weights.weights_for(tasks, WEIGHTS)
         config = {"allow": sorted(map(tuple, allow)), "allow_code": sorted(map(tuple, allow_code)), "quick": quick, "cases": cases,
+                  **({"foreign": True} if foreign else {}),
                   "partition": {"algorithm": "lpt-v1", "weights": weights},
                   "runtime": taskcache.inputs("check-shard", {}), "header": base[:HEADER].hex(), "patched_header": patched[:HEADER].hex()}
         fingerprint = check_shards.identity(data, tasks, config, check_shards.source_identity(ROOT))
@@ -269,7 +285,7 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
     add("dsp_boot_once", not wrong,
         "das DSP-Programm wird auf jedem Startweg ins OS genau einmal geladen (mit SHIFT von der Karte, ohne Karte "
         "nicht), auf den Wegen, die im Bootloader bleiben, nie" if not wrong else wrong)
-    checks.extend(start_phase_checks(runs, ranges, allow, allow_code))
+    checks.extend(start_phase_checks(runs, ranges, allow, allow_code, foreign))
     checks.extend(killswitch)
     checks.extend(dsp)
     if cases and not quick:
@@ -322,6 +338,8 @@ def main():
                    help="the start scenarios and only the cases of these modules, e.g. kill_switch_cases; empty = --quick")
     p.add_argument("--allow-code", action="append", default=[], type=span, metavar="FILE:LEN",
                    help="start-phase code a patch replaces on purpose, by file offset in the .BSS")
+    p.add_argument("--foreign", action="store_true",
+                   help="a patch that is not ours (IPS, bsdiff): the start phase is not checked, everything else is")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--shard", type=shard_number, metavar="I/N", help="run one deterministic partition, without a complete verdict")
     mode.add_argument("--join", nargs="+", type=Path, metavar="RESULT", help="validate and combine every partition with these firmware inputs")
@@ -337,7 +355,7 @@ def main():
     result = check(a.base.read_bytes(), patched, bfs, bds, a.nand.read_bytes() if a.nand else None, a.allow, a.allow_code,
                    progress=progress_lib.to_stderr, quick=a.quick, boot_nand=a.boot_nand.read_bytes() if a.boot_nand else None,
                    cases=a.cases, shard=a.shard, reports=[json.loads(path.read_text()) for path in a.join] if a.join else None,
-                   metrics=lambda event: print(json.dumps({"metrics": event}), file=sys.stderr, flush=True))
+                   metrics=lambda event: print(json.dumps({"metrics": event}), file=sys.stderr, flush=True), foreign=a.foreign)
     print(json.dumps(result, indent=1, ensure_ascii=False))
     if a.report:
         a.report.write_text(json.dumps({"bss_sha256": hashlib.sha256(patched).hexdigest(), "ok": bool(result.get("ok")),

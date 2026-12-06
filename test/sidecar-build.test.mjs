@@ -99,6 +99,19 @@ test("the ESX-1's binary names every module its service loads from tools/esx/emu
   assert.deepEqual(own.filter(name => !hidden.includes(name)), [], "add them as --hidden-import of gelumpe-esx-emu");
 });
 
+test("the ESX-1's binary carries its export check: check.py, the modules its workers import by name, and the workers start", () => {
+  const { call, hidden } = freezeOf("gelumpe-esx-emu");
+  // The case modules come as the Electribe 2's do, every *_cases.py of the folder.
+  const cases = /readdirSync\(esx\)\.filter\(f => \/_cases\\\.py\$\/\.test\(f\)\)/.test(call)
+    ? readdirSync(`${root}${esx}`).filter(f => /_cases\.py$/.test(f)).map(f => f.slice(0, -3)) : [];
+  const tasks = [...read(`${esx}/check.py`).matchAll(/\("(\w+)", "\w+_task"/g)].map(m => m[1]);
+  assert.ok(tasks.includes("bootmap") && tasks.includes("dsp_cases"), tasks.join(" "));
+  assert.deepEqual(["check", ...new Set(tasks)].filter(name => ![...hidden, ...cases].includes(name)), [],
+    "add them as --hidden-import of gelumpe-esx-emu");
+  // Frozen, a spawned worker starts this same binary: without freeze_support it runs the service's main instead.
+  assert.match(read(`${esx}/server.py`), /if __name__ == "__main__":\r?\n\s+import multiprocessing\r?\n\s+multiprocessing\.freeze_support\(\)/);
+});
+
 test("the ESX-1's binary carries its core built ahead, the core's source and the stamp of its own source", () => {
   const { call } = freezeOf("gelumpe-esx-emu");
   const build = read(`${emu}/build-sidecar.mjs`);

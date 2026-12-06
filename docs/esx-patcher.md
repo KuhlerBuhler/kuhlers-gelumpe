@@ -10,7 +10,8 @@ dort. Belege stehen in `docs/messungen/`; was nur hergeleitet ist, steht hier al
 - [Patch-Format](#patch-format) und [Welche Patches passen](#welche-patches-passen)
 - [Wortsumme und Ausgleichswort](#wortsumme-und-ausgleichswort)
 - [Haken-Register](#haken-register)
-- [Patch-Datei und bsdiff](#patch-datei-und-bsdiff)
+- [Patch-Datei und bsdiff](#patch-datei-und-bsdiff), [Release-Dateien](#release-dateien) und
+  [Geprüfte Kopien](#geprüfte-kopien)
 - [Speicherorte](#speicherorte) und [RAM der Patches](#ram-der-patches)
 - [Notschalter](#notschalter)
 - [Die Seite Patcher](#die-seite-patcher)
@@ -27,8 +28,9 @@ Gebaut ist der Kern: das Patch-Format mit dem [Build](glossary.md#build) `esx`, 
 [Ausgleichswort](glossary.md#compensation-word), das [Haken](glossary.md#haken)-Register und der RAM der Patches
 (`src/patch.mjs`, `src/hooks.mjs`, `src/ramspans.mjs`, `data/hooks-esx.mjs`, `data/patch-ram-esx.mjs`), dazu die
 Werkzeuge der Builder in `tools/esx/patch/`, der gemessene freie Platz, die Patch-Datei, fremde Patches,
-`tools/patch/apply.mjs` für die `.BSS`, der [Notschalter](glossary.md#notschalter) mit seiner Prüfung und
-[die Seite Patcher](#die-seite-patcher). Was fehlt, steht unter [Offen](#offen).
+`tools/patch/apply.mjs` für die `.BSS`, der [Notschalter](glossary.md#notschalter) mit seiner Prüfung,
+[die Seite Patcher](#die-seite-patcher) und die Werkzeuge für die Release-Dateien und die Liste geprüfter Kopien. Was
+fehlt, steht unter [Offen](#offen).
 
 ## Patch-Format
 
@@ -152,6 +154,71 @@ node tools/patch/apply.mjs --bss ESX0102N.BSS --patch data/patches/kill-switch-e
 tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEU.BSS --fw-dir <Ordner der .BSS> \
     --allow-code 0x4b6bc:4 --allow-code 0x12a420:48 [--nand eigenes.nand]
 ```
+
+## Release-Dateien
+
+Wie bei der Electribe 2 ([Patch-Datei und bsdiff (Release-Dateien)](patcher.md#patch-datei-und-bsdiff-release-dateien))
+baut `tools/build-blech-patch.mjs` die Dateien nach `dist-release/`, eingecheckt werden sie nie. Die Unterschiede:
+
+```sh
+npm run build:blech-patch -- --esx ESX0102N.BSS [--esx-set data/patches/blech-esx.json] [--version 1.0.1]
+```
+
+- Die Eingabe ist die eigene `.BSS` von Korgs OS 1.02. `--esx` geht allein oder zusammen mit `--vsb`; eine andere Datei
+  lehnt das Werkzeug mit dem Grund aus `identifyBase` (`src/firmware.mjs`) ab.
+- Der Satz ist `data/patches/blech-esx.json` oder der aus `--esx-set`. Den Satz gibt es noch nicht ([Offen](#offen)):
+  Ohne ihn sagt das Werkzeug `No set for the ESX-1 (...)`, baut für die ESX-1 nichts und endet mit 0; die Dateien der
+  Electribe 2 baut es trotzdem. Einen mit `--esx-set` genannten Satz, den es nicht gibt, überspringt es nicht: Es bricht
+  ab, wie bei `--set` der Electribe 2.
+- Es entstehen `BLECH-ESX.patch` (mit `head: "esx"`, [Patch-Datei und bsdiff](#patch-datei-und-bsdiff)) und
+  `BLECH-ESX-for-<sha8>.bsdiff`; `<sha8>` ist der Anfang des sha256 der eingegebenen `.BSS`. Vor dem Schreiben wendet das
+  Werkzeug beide wieder an (`applyPatchFile`, `applyBsdiff`); geben sie nicht dieselbe `.BSS` wie der Satz, schreibt es
+  nichts (`test/release.test.mjs`, mit einem erfundenen Satz und einer erfundenen `.BSS`).
+- `BLECH-ESX` ist ein Arbeitsname, bis die eigene Firmware der ESX-1 einen Namen hat. Ein Name ist hier nicht erfunden.
+- `npm run release` lädt beide mit hoch, wenn sie im Ordner liegen (`OPTIONAL_ASSETS` in `tools/release-lib.mjs`), und
+  prüft wie bei `BLECH.patch`, dass `BLECH-ESX.patch` für die fällige Version gebaut ist (`patchFileProblems`; der
+  Hinweis nennt den Befehl mit `--esx ESX0102N.BSS`). Im Download-Block der Release-Notizen bekommt die ESX-1 unter
+  "Ohne App patchen" eine eigene Zeile, die `.bsdiff` nennt sie nur, wenn die mit hochgeht. Ohne `BLECH-ESX.patch`
+  bleibt der Block, wie er war.
+
+| Datei | Anwenden |
+|---|---|
+| `BLECH-ESX.patch` | `node tools/patch/apply.mjs --bss ESX0102N.BSS --patch BLECH-ESX.patch --out NEU.BSS`, oder `applyPatchFile` in `src/patchfile.mjs` |
+| `BLECH-ESX-for-<sha8>.bsdiff` | `bspatch ESX0102N.BSS NEU.BSS BLECH-ESX-for-<sha8>.bsdiff`, ohne die App, nur mit der `.BSS` mit diesem Hash |
+
+Dass `bspatch` dieselben Bytes liefert wie der Satz, ist hergeleitet: Das Format ist das der Electribe 2, dort an der
+Paket-VSB gemessen. Mit einer `.BSS` lief `bspatch` noch nicht, nur unser Leser `applyBsdiff`.
+
+## Geprüfte Kopien
+
+Wie bei der Electribe 2 ([Prüfumfang](patcher.md#prüfumfang), [Release](development.md#release)) schreibt
+`tools/verify-patches.mjs` die Paare geprüfter Kopien nach `data/patches/verified.json`. Die Unterschiede:
+
+```sh
+npm run verify:patches -- <Ordner mit .BFS, .BSS und .BDS> [--esx-set data/patches/blech-esx.json] [--merge]
+```
+
+- Ein Ordner statt einer Datei ist der der ESX-1. In ihm liegt genau eine `.BFS`, eine `.BSS` und eine `.BDS`
+  (Groß- und Kleinschreibung egal), sonst bricht der Lauf ab und nennt, was er fand. Ein Lauf kann Ordner und VSB-Dateien
+  mischen.
+- Gepatcht wird die `.BSS` mit dem Satz `data/patches/blech-esx.json` (oder `--esx-set`) über `applyPatches`, geprüft mit
+  `tools/esx/emu/check.py --fw-dir <Ordner>` und den Spans des Satzes (`--allow`, `--allow-code`). `--cases`, `--shard`,
+  `--join-shards`, `--results` und `--merge` wirken wie bei der Electribe 2; am eigenen Ordner lief davon bisher nur
+  `--cases` (offen).
+- Ohne `--merge` ersetzt ein Lauf nur die Einträge des Geräts, für das er Ergebnisse hat, und behält die des anderen
+  (`joinResults`): Die Läufe des Workflows, ihr Zusammenführen mit `--results` eingeschlossen, behalten die Einträge der
+  ESX-1, ein Lauf auf einem Ordner behält die der Electribe 2 (`test/verify-patches.test.mjs`). Ein Eintrag gehört der
+  ESX-1, wenn die id seines Satzes auf `-esx` endet wie die Namen ihrer Dateien in `data/patches/`; einen Satz mit einer
+  anderen id nimmt `verify-patches.mjs` für die ESX-1 nicht.
+- Ein Eintrag ist `{ input, output, set: "blech-esx", checks, date }`. `input` und `output` sind die SHA-256 des ganzen
+  Uploads, `.BFS`, `.BSS` und `.BDS` hintereinander, wie der [Dienst](esx-emulator.md#der-dienst) ihn nimmt, vor und nach
+  dem Patch. Denn `check.py` startet die Kopie mit dem Bootloader und dem DSP-Programm aus dem Ordner; mit anderen wäre es
+  ein anderer Lauf (hergeleitet). `hardware` gibt es nicht.
+- Ohne Satz bekommt der Ordner einen Hinweis und keinen Eintrag. Hat der Lauf nichts geprüft, sagt er
+  `nothing checked`, auch mit `--cases`, und `verified.json` bleibt, wie sie war (`test/verify-patches.test.mjs`). Ein
+  mit `--esx-set` genannter Satz, den es nicht gibt, bricht den Lauf ab. Bis es den Satz gibt, steht keine Kopie der
+  ESX-1 in der Liste.
+- Der Workflow "Verify patches" prüft nur die Dateien der Electribe 2; Einträge der ESX-1 entstehen lokal.
 
 ## Speicherorte
 
@@ -351,10 +418,8 @@ im Browser braucht der Patcher der ESX-1 ihren Link (`esx=`).
   ([Offen](messungen/2026-12-06-esx-ram-frei.md#offen)).
 - Der Notschalter am Gerät: ob STOP/CANCEL dort dieselbe Taste der Matrix ist, wie lange sie gehalten werden muss
   ([Offen](messungen/2026-12-06-esx-notschalter.md#offen)).
-- Ein Patch-Satz, die Prüfung im Dienst der ESX-1, die Release-Dateien mit bsdiff und die Liste geprüfter Kopien.
-  Die Seite Patcher geht von der Form der Routen `/check`, `/check/progress`, `/sd/system` und `/start` mit `held`
-  aus, wie sie oben steht, und davon, dass `/sd/system` die Karte einlegt wie bei der Electribe 2.
 - Der Weg über ND VerUp am Gerät, mit einer `SYSTEM.BSS` von der Seite.
-- Der Name der eigenen Firmware für die ESX-1; bis dahin gibt es keinen Patch-Satz und keine Release-Dateien, und die
-  Seite nennt das Ziel "BLECH-ESX" als Arbeitsnamen.
+- Der Name der eigenen Firmware für die ESX-1. Bis dahin gibt es keinen Patch-Satz, `BLECH-ESX` ist nur ein
+  Arbeitsname (auch auf der Seite, die darum nur einen eigenen Patch anbietet), und die Werkzeuge bauen keine
+  [Release-Dateien](#release-dateien) und schreiben keine [geprüfte Kopie](#geprüfte-kopien); sie sagen es.
 - Am Gerät ist nichts davon geprüft.

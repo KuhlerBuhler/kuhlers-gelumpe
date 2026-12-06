@@ -24,6 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as server_module  # noqa: E402
 from server import Emulator, FIRMWARE_SIZE, KEY_HOLD_NS, MISSING_COMPILER, serve  # noqa: E402
+import check as check_module  # noqa: E402
 import fat12  # noqa: E402
 import firmware  # noqa: E402
 from firmware import ProfileError  # noqa: E402
@@ -33,17 +34,22 @@ import native  # noqa: E402
 import sh3  # noqa: E402
 import ssfdc  # noqa: E402
 from cardstore import CardStore  # noqa: E402
+from http_service import Conflict  # noqa: E402
+from startmodes import HOLD_S  # noqa: E402
 
 ORIGIN = "http://127.0.0.1:8737"
 TOKEN = "test-token"
 SMALL = 0xE6                          # an 8 MiB NAND: room for the OS and the DSP program, quick to write
+BFS, BSS = slice(0, 0x80000), slice(0x80000, 0x280000)     # the parts of an upload
+BDS = slice(0x280000, FIRMWARE_SIZE)
+ND_VERUP = [[9, 5], [10, 5]]          # PATTERN + StepEdit held at power on (startmodes.WAYS)
 POLL_S = 0.05                         # how often a test's server looks for its shutdown (serve_forever: 0.5 s)
 
 
-def korg(kind, size, version="0102", fill=0):
-    """A file of `size` bytes in Korg's form: the head with the ESX-1's model, its type and version, then made-up
+def korg(kind, size, version="0102", fill=0, model=firmware.MODEL_ESX1):
+    """A file of `size` bytes in Korg's form: the head with the model (the ESX-1's), its type and version, then made-up
     content; the 32-bit words add up to 0. Nothing of Korg's."""
-    data = bytearray(b"KORG" + firmware.MODEL_ESX1.to_bytes(4, "big") + kind + version.encode() + bytes(16))
+    data = bytearray(b"KORG" + model.to_bytes(4, "big") + kind + version.encode() + bytes(16))
     data += bytes([fill]) * (size - len(data))
     data[28:32] = (-sum(struct.unpack(f">{len(data) // 4}I", data)) & 0xFFFFFFFF).to_bytes(4, "big")
     return bytes(data)
@@ -57,6 +63,9 @@ def files(os_version="0102", dsp_version="0102"):
 
 def parts(data):
     return firmware.Firmware.from_bytes(data[:0x80000], data[0x80000:0x280000], data[0x280000:])
+
+
+UPDATE = korg(b"BSS ", 0x200000, "0103", 3)     # a made-up OS update, SYSTEM.BSS on the card
 
 
 class FakeLcd:
@@ -222,7 +231,8 @@ class ServiceTest(Service):
         self.assertEqual(self.request("GET", "/events", token=None)[0].status, 401)
         self.assertEqual(self.request("GET", "/nowhere")[0].status, 404)
         self.assertEqual(self.request("POST", "/midi")[0].status, 404, "no MIDI route: no page takes it")
-        self.assertEqual(self.request("POST", "/check")[0].status, 404, "no export check yet")
+        self.assertEqual(self.request("POST", "/check", token=None)[0].status, 401)
+        self.assertEqual(self.request("GET", "/check/progress", origin="https://example.com")[0].status, 403)
 
     def test_preflight_names_the_page_and_allows_the_token_header(self):
         r, _ = self.request("OPTIONS", "/firmware", token=None)
@@ -254,11 +264,141 @@ class ServiceTest(Service):
 
     def test_bodies_over_their_limit_are_refused_and_the_connection_closed(self):
         # The length the page announces decides; the service answers before it reads a byte of the body.
-        for path, limit in (("/firmware", FIRMWARE_SIZE), ("/nand", machine.NAND_BYTES), ("/input", 1024), ("/start", 1024)):
+        for path, limit in (("/firmware", FIRMWARE_SIZE), ("/nand", machine.NAND_BYTES), ("/input", 1024), ("/start", 1024),
+                            ("/check", 2 * FIRMWARE_SIZE)):
             r, body = self.request("POST", path, body=b"\0", headers={"Content-Length": str(limit + 1)})
             self.assertEqual((r.status, body["error"]), (413, "Die Datei ist zu groß."), path)
         self.assertEqual(self.request("POST", "/input", body=b" " * 1025)[0].status, 413)
         self.assertEqual(self.request("GET", "/status")[0].status, 200, "and the service answers the next request")
+
+    def test_the_export_check_gets_both_os_files_the_files_they_start_with_and_the_allowed_spans(self):
+        calls = []
+        self.emu.checker = lambda base, patched, bfs, bds, allow, allow_code, boot_nand=None, progress=None: calls.append(
+            (base, patched, bfs, bds, allow, allow_code, boot_nand)) or {"ok": True, "checks": [], "changed": []}
+        original = files()
+        r, body = self.request("POST", "/check", body=original)
+        self.assertEqual(r.status, 400)
+        self.assertIn("Original und Kopie", body["error"])
+        copy = bytearray(original)
+        copy[BSS.start + 0x1000] ^= 1                       # its word sum is check.py's to judge (header)
+        copy = bytes(copy)
+        r, body = self.request("POST", "/check?allow=0x2F4:8", body=original + copy)
+        self.assertEqual((r.status, body), (200, {"ok": True, "checks": [], "changed": []}))
+        self.assertEqual(calls, [(original[BSS], copy[BSS], original[BFS], original[BDS], [(0x2F4, 8)], [], None)],
+                         "no NAND kept: the start scenarios boot from a new one")
+        calls.clear()
+        self.request("POST", "/check?allow=0x2F4:8&allowCode=0x1A2C:4,0x1B00:44", body=original + copy)
+        self.assertEqual(calls[0][4:6], ([(0x2F4, 8)], [(0x1A2C, 4), (0x1B00, 44)]), "start-phase code a patch asked for reaches check.py")
+        self.assertEqual(self.request("POST", "/check?allowCode=1", body=original + copy)[0].status, 400)
+        self.assertEqual(self.request("POST", "/check?allow=1:2:3", body=original + copy)[0].status, 400)
+        for at in (BFS.start + 0x40, BDS.start + 0x40):
+            other = bytearray(copy)
+            other[at] ^= 1
+            r, body = self.request("POST", "/check", body=original + bytes(other))
+            self.assertEqual(r.status, 400, at)
+            self.assertIn("nur in der .BSS", body["error"])
+        broken = bytearray(original)
+        broken[BSS.start + 0x100] ^= 1
+        r, body = self.request("POST", "/check", body=bytes(broken) * 2)
+        self.assertEqual(r.status, 400)
+        self.assertIn("beschädigt", body["error"], "the original is read as the firmware it is")
+        self.assertEqual(len(calls), 1)
+
+    def test_a_foreign_patch_and_a_quick_check_reach_check_py_only_when_asked(self):
+        calls = []
+        self.emu.checker = lambda base, patched, bfs, bds, allow, allow_code, boot_nand=None, progress=None, **flags: calls.append(flags) or {"ok": True, "checks": []}
+        pair = files() * 2
+        for query in ("", "?foreign=1", "?foreign=0", "?quick=1"):
+            self.request("POST", "/check" + query, body=pair)
+        self.assertEqual(calls, [{}, {"foreign": True}, {}, {"quick": True}], "without the flag the start phase stays checked")
+
+    def test_check_progress_follows_the_run_and_ends_done_or_failed(self):
+        self.assertEqual(self.request("GET", "/check/progress")[1], {"state": "idle"})
+        self.assertEqual(self.request("GET", "/check/progress", token=None)[0].status, 401)
+        seen = []
+        snapshot = {"total": 2, "done": 1, "ok": 1, "fail": 0, "groups": [{"id": "bootmap", "name": "Start", "total": 2, "done": 1, "state": "running", "ok": 1, "fail": 0}]}
+
+        def checker(base, patched, bfs, bds, allow, allow_code, boot_nand=None, progress=None):
+            progress(snapshot)
+            seen.append(self.request("GET", "/check/progress")[1])
+            return {"ok": True, "checks": [], "changed": []}
+
+        self.emu.checker = checker
+        self.assertEqual(self.request("POST", "/check", body=files() * 2)[0].status, 200)
+        self.assertEqual(seen, [{"state": "running", **snapshot}], "a client polling during the run gets the latest snapshot")
+        self.assertEqual(self.request("GET", "/check/progress")[1], {"state": "done", **snapshot})
+
+        def broken(*args, boot_nand=None, progress=None):
+            raise RuntimeError("boom")
+
+        self.emu.checker = broken
+        self.assertEqual(self.request("POST", "/check", body=files() * 2)[0].status, 500)
+        self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "failed")
+
+    def test_one_check_at_a_time(self):
+        running, go = threading.Event(), threading.Event()
+
+        def checker(*args, boot_nand=None, progress=None):
+            running.set()
+            go.wait(5)
+            return {"ok": True, "checks": [], "changed": []}
+
+        self.emu.checker = checker
+        first = threading.Thread(target=lambda: self.request("POST", "/check", body=files() * 2))
+        first.start()
+        self.assertTrue(running.wait(5))
+        r, body = self.request("POST", "/check", body=files() * 2)
+        go.set()
+        first.join(10)
+        self.assertEqual((r.status, body["error"]), (400, "Es läuft schon eine Prüfung."))
+        self.assertEqual(self.request("POST", "/check", body=files() * 2)[0].status, 200, "and the next one runs once it is done")
+
+    def test_the_real_check_runs_the_cases_on_a_new_nand_and_the_starts_on_the_given_one(self):
+        with unittest.mock.patch.object(check_module, "check", return_value={"ok": True}) as run:
+            server_module.real_check(b"base", b"copy", b"bfs", b"bds", [(1, 2)], [(3, 4)], boot_nand=b"own", foreign=True)
+        self.assertEqual(run.call_args.args, (b"base", b"copy", b"bfs", b"bds", None, [(1, 2)], [(3, 4)]))
+        self.assertEqual({k: run.call_args.kwargs[k] for k in ("boot_nand", "quick", "foreign")},
+                         {"boot_nand": b"own", "quick": False, "foreign": True})
+
+    def test_keys_held_at_power_on_go_after_the_hold_time_as_startmodes_lets_go(self):
+        self.request("POST", "/firmware", body=files())
+        r, status = self.request("POST", "/start", body=json.dumps({"held": ND_VERUP}).encode())
+        self.assertEqual((r.status, status["state"]), (200, "running"))
+        m = self.machines[0]
+        self.wait_for(lambda: len(m.pressed) == 4)
+        self.assertEqual(m.pressed[:2], [(0, (9, 5), True), (0, (10, 5), True)], "down before the first instruction")
+        self.assertEqual(sorted(m.pressed[2:]), [(round(HOLD_S * 1e9), (9, 5), False), (round(HOLD_S * 1e9), (10, 5), False)])
+        for body in (b"", b"{}", b'{"held": []}'):
+            self.assertEqual(self.request("POST", "/start", body=body)[0].status, 200, body)
+            m = self.machines[-1]
+            self.wait_for(lambda: m.time_ns > HOLD_S * 1e9)
+            self.assertEqual(m.pressed, [], "without held keys the start is the one it was")
+
+    def test_a_held_key_the_page_lets_go_of_is_the_pages_from_then_on(self):
+        self.request("POST", "/firmware", body=files())
+        self.request("POST", "/start", body=b'{"held": [[9, 5]]}')
+        self.request("POST", "/input", body=b'{"kind": "button", "row": 9, "column": 5, "down": false}')
+        m = self.machines[0]
+        self.wait_for(lambda: m.time_ns > HOLD_S * 1e9)
+        self.assertEqual([(key, down) for _, key, down in m.pressed], [((9, 5), True), ((9, 5), False)], "let go once")
+        self.assertGreaterEqual(m.pressed[1][0], KEY_HOLD_NS, "a key held from power on keeps its state as long as a click")
+
+    def test_held_keys_are_checked_as_controls_are(self):
+        self.request("POST", "/firmware", body=files())
+        refused = {
+            b'{"held": [[16, 0]]}': "button: row muss zwischen 0 und 15 liegen.",
+            b'{"held": [[9, 6]]}': "button: column muss zwischen 0 und 5 liegen.",
+            b'{"held": [[9, true]]}': "button: column muss zwischen 0 und 5 liegen.",
+            b'{"held": [9, 5]}': "Eine gehaltene Taste ist [Zeile, Spalte].",
+            b'{"held": [[9, 5, 1]]}': "Eine gehaltene Taste ist [Zeile, Spalte].",
+            b'{"held": {"9": 5}}': 'Der Start nimmt {"held": [[Zeile, Spalte], ...]}, die Tasten, die beim Einschalten gehalten sind.',
+            b'[]': 'Der Start nimmt {"held": [[Zeile, Spalte], ...]}, die Tasten, die beim Einschalten gehalten sind.',
+        }
+        for body, text in refused.items():
+            r, answer = self.request("POST", "/start", body=body)
+            self.assertEqual((r.status, answer["error"]), (400, text), body)
+        self.assertEqual(self.request("POST", "/start", body=b"{not json")[0].status, 400)
+        self.assertEqual(self.machines, [], "nothing started")
 
     def test_the_status_names_the_firmware_by_its_versions_and_files(self):
         data = files(os_version="0102")
@@ -361,6 +501,20 @@ class ServiceTest(Service):
         self.assertEqual((r.status, body["error"]), (500, text))
         self.assertEqual(self.request("GET", "/status")[1]["error"], text)
         self.assertIn("error C2143", log.getvalue(), "what the compiler said goes to the log")
+
+    def test_a_check_whose_core_cannot_be_built_says_so_before_any_start(self):
+        for error, text in ((native.NoCompiler("no C compiler found (tried /nowhere/cc); set CC"), MISSING_COMPILER),
+                            (native.BuildError("cl failed for sh3.c:\nsh3.c(1): error C2143: syntax error"),
+                             "Der SH-3-Kern ließ sich nicht bauen: cl failed for sh3.c.")):
+            def checker(*args, boot_nand=None, progress=None):
+                raise error
+
+            self.emu.checker = checker
+            with self.subTest(error=type(error).__name__), contextlib.redirect_stderr(io.StringIO()) as log:
+                r, body = self.request("POST", "/check", body=files() * 2)
+                self.assertEqual((r.status, body["error"]), (500, text))
+                self.assertIn(str(error).splitlines()[-1], log.getvalue(), "what the build said goes to the log")
+        self.assertEqual(self.request("GET", "/status")[1]["state"], "empty", "nothing started")
 
     def test_another_failure_to_start_is_a_500_with_its_text(self):
         def broken(fw, internal):
@@ -537,6 +691,15 @@ class NandTest(Service):
         self.assertEqual(self.emu.status["error"], "Das NAND konnte nicht gespeichert werden: Zugriff verweigert")
         self.assertTrue(m.internal.dirty, "tried again later")
 
+    def test_the_export_check_boots_its_start_scenarios_from_the_nand_file(self):
+        kept = machine.Machine.internal_image(parts(files()), SMALL, global_defaults=False).raw
+        self.store.save(kept)
+        calls = []
+        self.emu.checker = lambda *args, boot_nand=None, progress=None: calls.append(boot_nand) or {"ok": True, "checks": []}
+        self.assertEqual(self.request("POST", "/check", body=files() * 2)[0].status, 200)
+        self.assertEqual(calls, [bytes(kept)], "the user's own NAND, as the device has it")
+        self.assertEqual(self.store.path.read_bytes(), bytes(kept), "and the file stays as it is")
+
     def test_an_update_in_the_last_run_stays_in_the_nand_file(self):
         """The start does not put the loaded OS back over what ND VerUp wrote (RestartAfterUpdateTest)."""
         self.boot(files())
@@ -603,14 +766,13 @@ class CardServiceTest(Http, unittest.TestCase):
         return self.root / "card"
 
     def test_every_route_needs_the_token_the_page_origin_and_the_host(self):
-        for method, path in [("GET", "/sd"), ("POST", "/sd/insert"), ("POST", "/sd/eject"), ("POST", "/sd/open")]:
+        for method, path in [("GET", "/sd"), ("POST", "/sd/insert"), ("POST", "/sd/eject"), ("POST", "/sd/open"), ("POST", "/sd/system")]:
             self.assertEqual(self.request(method, path, token=None)[0].status, 401, (method, path))
             self.assertEqual(self.request(method, path, origin="https://example.com")[0].status, 403, (method, path))
             self.assertEqual(self.request(method, path, host="evil.example:80")[0].status, 403, (method, path))
         self.assertEqual(self.request("GET", "/sd")[0].status, 200)
         self.assertEqual(self.request("GET", "/sd/files")[0].status, 404, "the folder is browsed in the file manager")
         self.assertEqual(self.request("POST", "/sd/card")[0].status, 404, "no lock switch and no faults")
-        self.assertEqual(self.request("POST", "/sd/system")[0].status, 404, "no update rehearsal yet")
 
     def test_without_a_card_folder_the_routes_say_so(self):
         server, _, _ = serve(0, token=TOKEN, origins={ORIGIN}, emulator=Emulator(lambda fw, internal: FakeMachine(fw, internal)))
@@ -621,10 +783,14 @@ class CardServiceTest(Http, unittest.TestCase):
             self.assertEqual(r.status, 404)
             self.assertIn("Kartenordner", body["error"])
             self.assertEqual(self.request("POST", "/sd/insert")[0].status, 404)
+            # no body: the answer comes before it is read, and 2 MiB unread would break the connection under Windows
+            self.assertEqual(self.request("POST", "/sd/system")[0].status, 404)
         finally:
             server.shutdown()
             server.server_close()
             self.port = kept
+        with self.assertRaises(Conflict):
+            Emulator().put_system(UPDATE)
 
     def test_the_card_starts_out_of_the_slot_with_an_empty_folder(self):
         r, state = self.request("GET", "/sd")
@@ -695,6 +861,65 @@ class CardServiceTest(Http, unittest.TestCase):
         image.touch()
         self.request("POST", "/stop")
         self.assertEqual((self.card / "USER.ESX").read_bytes(), b"on stop")
+
+    def test_the_os_update_goes_into_the_card_root_and_the_card_goes_in(self):
+        self.assertEqual(self.request("POST", "/sd/system", body=b"\0" * 10)[0].status, 400, "only a whole .BSS")
+        r, body = self.request("POST", "/sd/system", body=korg(b"BDS\0", 0x200000))
+        self.assertEqual((r.status, body["error"]), (400, "Die .BSS-Datei ist eine BDS-Datei, keine BSS-Datei."))
+        broken = bytearray(UPDATE)
+        broken[0x100] ^= 1
+        r, body = self.request("POST", "/sd/system", body=bytes(broken))
+        self.assertEqual(r.status, 400)
+        self.assertIn("beschädigt", body["error"])
+        r, body = self.request("POST", "/sd/system", body=korg(b"BSS ", 0x200000, "0103", 3, model=0x72))
+        self.assertEqual((r.status, body["error"]), (400, "Das ist keine Firmware der ESX-1 (Modell 0x72)."),
+                         "the OS of another Korg model, as POST /firmware refuses it")
+        self.assertEqual(self.request("POST", "/sd/system", body=b"\0", headers={"Content-Length": str(0x200001)})[0].status, 413)
+        self.assertEqual(list(self.card.iterdir()), [])
+        r, state = self.request("POST", "/sd/system", body=UPDATE)
+        self.assertEqual((r.status, state["inserted"], state["system"]), (200, True, "SYSTEM.BSS"))
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), UPDATE)
+        self.assertEqual(fat12.open_card(self.store.image).read("SYSTEM.BSS"), UPDATE, "on the card the update reads")
+        self.assertEqual(self.request("GET", "/status")[1]["card"], {"name": "SmartMedia-Karte"})
+
+    def test_a_new_update_reaches_the_running_device_and_the_one_before_is_kept(self):
+        (self.card / "USER.ESX").write_bytes(b"song")
+        newer = korg(b"BSS ", 0x200000, "0104", 4)
+        self.request("POST", "/sd/insert")
+        self.boot()
+        m = self.machines[0]
+        r, state = self.request("POST", "/sd/system", body=UPDATE)
+        self.assertEqual((r.status, state["inserted"], state["running"]), (200, True, True))
+        r, state = self.request("POST", "/sd/system", body=newer)
+        self.assertEqual(r.status, 200)
+        self.assertEqual(fat12.open_card(m.card.image).read("SYSTEM.BSS"), newer, "the running machine got the card again")
+        self.assertEqual((self.card / "SYSTEM.BSS").read_bytes(), newer)
+        self.assertEqual((self.card / "vorher" / "SYSTEM-vorher.BSS").read_bytes(), UPDATE)
+        self.assertEqual((self.card / "USER.ESX").read_bytes(), b"song")
+        self.assertEqual(sorted(name for name, _ in fat12.open_card(m.card.image).files()), ["SYSTEM.BSS", "USER.ESX"],
+                         "the kept one is in a subfolder, which never reaches the card")
+
+    def test_another_bss_in_the_folder_is_named_and_left_where_it_is(self):
+        (self.card / "esx0102n.bss").write_bytes(b"mine")
+        r, body = self.request("POST", "/sd/system", body=UPDATE)
+        self.assertEqual(r.status, 400)
+        self.assertIn("esx0102n.bss", body["error"])
+        self.assertEqual([p.name for p in self.card.iterdir()], ["esx0102n.bss"])
+        self.assertEqual((self.card / "esx0102n.bss").read_bytes(), b"mine")
+
+    def test_a_refused_update_leaves_the_card_in_the_running_device(self):
+        (self.card / "ESX0102N.BSS").write_bytes(b"mine")
+        self.request("POST", "/sd/insert")
+        self.boot()
+        m = self.machines[0]
+        image = m.card.image
+        r, body = self.request("POST", "/sd/system", body=UPDATE)
+        self.assertEqual((r.status, body["error"]), (400, "Im Kartenordner darf nur SYSTEM.BSS als .BSS liegen. Weitere "
+                                                           "Dateien: ESX0102N.BSS"))
+        state = self.request("GET", "/sd")[1]
+        self.assertEqual((state["inserted"], state["running"]), (True, True))
+        self.assertIs(m.card.image, image, "the card was never taken out")
+        self.assertEqual([p.name for p in self.card.iterdir()], ["ESX0102N.BSS"])
 
     def test_a_folder_too_big_for_the_card_is_refused(self):
         with open(self.card / "big.bin", "wb") as f:

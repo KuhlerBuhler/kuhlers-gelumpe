@@ -8,7 +8,8 @@ chip reads and writes (nand.py). Only the root folder: the ESX-1's card has no s
 name that is no 8.3 name goes on the card in its 8.3 form and comes back under the name it had. While the card is
 inserted the folder is write-protected, and whatever the firmware changes on the card is mirrored into it: a second
 after the last write, and when the card is taken out. Nothing here deletes or overwrites a file the card did not
-contain when it went in. The scheme is the Electribe 2's virtual SD card (tools/emu/cardstore.py).
+contain when it went in; only put_system replaces SYSTEM.BSS, and keeps one that differs in a subfolder. The scheme is
+the Electribe 2's virtual SD card (tools/emu/cardstore.py).
 """
 
 import hashlib
@@ -31,6 +32,8 @@ IDLE_S = 1.0                  # mirror the card once the firmware has been quiet
 STALE_S = 60.0                # ... or at the latest this long after the first unmirrored change
 BUSY_S = 2.0                  # a write this recent counts as "the firmware is working on the card"
 SKIP_LIMIT = 50               # how many skipped files a clone report lists
+SYSTEM = "SYSTEM.BSS"         # the OS update ND VerUp takes from the card root (docs/esx-emulator.md, "SmartMedia-Karte")
+KEPT = "vorher"               # the subfolder that keeps an earlier SYSTEM.BSS; a subfolder never reaches the card
 
 
 def default_dir():
@@ -116,6 +119,12 @@ def _fat_name(name):
     return f"{stem}.{ext}" if ext else stem
 
 
+def _on_card(path):
+    """Whether clone_folder puts this entry of the folder's root on the card."""
+    return (not path.name.startswith(".") and path.name not in ("Thumbs.db", "desktop.ini")
+            and not path.is_symlink() and path.is_file())
+
+
 def _signature(data):
     return len(data), hashlib.sha256(data).digest()
 
@@ -137,7 +146,7 @@ def clone_folder(card, folder, origins=None):
     for raw in names:
         child = Path(folder) / raw
         if raw.startswith(".") or raw in ("Thumbs.db", "desktop.ini"):
-            continue                                       # hidden files and what file managers leave behind
+            continue                                       # hidden files and what file managers leave behind (_on_card)
         if child.is_symlink():
             skip(child, "Verknüpfung, wird nicht verfolgt")
             continue
@@ -249,6 +258,60 @@ class CardStore:
                     os.chmod(p, mode)
             except OSError:
                 pass
+
+    def refuse_other_systems(self):
+        """CardError naming every other file of the root that goes on the card as a .BSS, judged by the name it gets
+        there (_fat_name: also OLD.BSS1 or x.bssx, any case), whatever its size: ND VerUp wants the one .BSS of the root,
+        two whole copies give FileLdEr. They are the user's, so they are neither moved nor deleted."""
+        try:
+            other = [p.name for p in self.dir.iterdir()
+                     if _on_card(p) and p.name != SYSTEM and _fat_name(p.name).endswith(".BSS")]
+        except OSError as error:
+            raise CardError(f"{self.dir}: {error.strerror or error}") from None
+        if other:
+            raise CardError(f"Im Kartenordner darf nur {SYSTEM} als .BSS liegen. Weitere Dateien: "
+                            + ", ".join(sorted(other, key=str.casefold)))
+
+    def put_system(self, data):
+        """SYSTEM.BSS into the card root, where ND VerUp looks for the OS update. Only with the card out, and only as the
+        one .BSS there (refuse_other_systems)."""
+        if self.inserted:
+            raise CardError("Die Karte muss ausgelegt sein, damit eine Datei in den Ordner kommt.")
+        target = self.dir / SYSTEM
+        tmp = target.with_name(f".{SYSTEM}.gelumpe-tmp")
+        with self.lock:
+            self.refuse_other_systems()
+            try:
+                self._keep_previous(target, data)
+                tmp.write_bytes(data)
+                os.replace(tmp, target)
+            except OSError as error:
+                try:
+                    tmp.unlink(missing_ok=True)         # nothing of ours stays behind in the user's folder
+                except OSError:
+                    pass
+                raise CardError(f"{SYSTEM}: {error.strerror or error}") from None
+
+    @staticmethod
+    def _keep_previous(target, data):
+        """A SYSTEM.BSS that is already there and differs stays as vorher/SYSTEM-vorher.BSS (a subfolder, which never
+        reaches the card); an earlier SYSTEM-vorher.BSS is never overwritten, the next gets a number."""
+        try:
+            old = target.read_bytes()
+        except FileNotFoundError:
+            return
+        if old == data:
+            return
+        folder = target.parent / KEPT
+        folder.mkdir(exist_ok=True)
+        for n in range(1, 1000):
+            keep = folder / ("SYSTEM-vorher.BSS" if n == 1 else f"SYSTEM-vorher-{n}.BSS")
+            try:
+                if keep.read_bytes() == old:
+                    return
+            except FileNotFoundError:
+                keep.write_bytes(old)
+                return
 
     def open_folder(self):
         self.opener(self.dir)

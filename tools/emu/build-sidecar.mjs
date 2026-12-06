@@ -110,7 +110,7 @@ console.log(`Sidecar: ${target}`);
 const esx = path("../esx/emu");
 mkdirSync(`${work}/esx`, { recursive: true });
 // Frozen, its bootcache.py takes the stamp of its own source, tools/esx/emu (.py and sh3.c) and tools/esx/patch, for the
-// source it cannot read (source_hash); the service itself keeps no starts.
+// source it cannot read (source_hash); the service keeps no starts, only the results of its checks (check.py).
 writeFileSync(`${work}/esx/source-hash.txt`, ask("Quellhash der ESX-1", STAMP, esx, sha256));
 // The SH-3 core, built here for the target with its C compiler under the name native.py looks for next to sh3.c; frozen,
 // that is the bundle's root, where the core and its source go. The app's users need no compiler.
@@ -123,7 +123,11 @@ run(...command(python, [
   "--paths", path("../esx/emu"), "--paths", path("../esx/patch"), "--paths", path("."),
   // What the service loads from its own folder, by name: found on --paths, tools/esx/emu before tools/emu.
   "--hidden-import", "machine", "--hidden-import", "firmware", "--hidden-import", "cardstore", "--hidden-import", "ssfdc",
-  "--hidden-import", "native", "--hidden-import", "sh3",
+  "--hidden-import", "native", "--hidden-import", "sh3", "--hidden-import", "startmodes",
+  // The export check (POST /check) loads check.py when it runs, and its workers import the start scenarios and the case
+  // modules by name (parallel.py), where PyInstaller sees no import, as for the Electribe 2.
+  "--hidden-import", "check", "--hidden-import", "bootmap",
+  ...readdirSync(esx).filter(f => /_cases\.py$/.test(f)).flatMap(f => ["--hidden-import", f.slice(0, -3)]),
   "--add-binary", `${core}${sep}.`,
   "--add-data", `${path("../esx/emu/sh3.c")}${sep}.`,
   "--add-data", `${work}/esx/source-hash.txt${sep}.`,

@@ -9,20 +9,22 @@ in memory for this process and in a file for the next one. A machine made from a
 one that was started (test_snapshot.py compares the SDRAM, the CPU, the NAND, the card and the model's state).
 
 `power_on` does the same for any machine that has not run yet, a card in the slot included: the first such run of one
-kind is kept, every later one starts from it.
+kind is kept, every later one starts from it. `cached_result` keeps the whole result of a check (check.py) where the
+task cache is off, in the app's frozen service, as on the Electribe 2.
 
-The files live in $GELUMPE_CACHE_DIR/boot and /power-on (default ~/.cache/gelumpe), next to the Electribe 2's, and are
-read, written and pruned by the same code (cachefiles.py). The kinds are the same: a key hashes the ESX-1's model (this
-module, its machine.py and what they import, the SH-3 core by its source, `model_hash`; frozen, where no source is there
-to read, the stamp of the build, `source_hash`; the service, frozen in the app or not, keeps no starts and does not load
-this module), which no key of the Electribe 2
-holds, so the keys of the two never meet, and `prune` goes by age alone, whatever the kind. The files hold
-the firmware's RAM and pages of the NAND with the OS on it, so they belong to the user's machine like the firmware
-itself: never in the repository, never shared. GELUMPE_CACHE=off turns the files and the memory off. check.py prunes
-the folder at most once a day (GELUMPE_CACHE_DAYS), as the Electribe 2's does.
+The files live in $GELUMPE_CACHE_DIR/boot, /power-on and /result (default ~/.cache/gelumpe), next to the Electribe
+2's, and are read, written and pruned by the same code (cachefiles.py). The kinds are the same: a key hashes the ESX-1's
+model (this module, its machine.py and what they import, the SH-3 core by its source, `model_hash`; frozen, where no
+source is there to read, the stamp of the build, `source_hash`; the service, frozen in the app or not, keeps no starts,
+only the results of its checks), which no key of the Electribe 2 holds, so the keys of the two never meet, and `prune`
+goes by age alone, whatever the kind. The files hold the firmware's RAM and pages of the NAND with the OS on it, so
+they belong to the user's machine like the firmware itself: never in the repository, never shared. GELUMPE_CACHE=off
+turns the files and the memory off. check.py prunes the folder at most once a day (GELUMPE_CACHE_DAYS), as the
+Electribe 2's does.
 """
 
 import hashlib
+import json
 import pickle
 import sys
 import types
@@ -47,7 +49,7 @@ def source_hash(*folders):
     """Hash of the source of the ESX-1's emulator, its Python modules and the SH-3 core's sh3.c (and of the Python
     modules of the given sibling folders of tools/esx, "patch" for the assembler), as the Electribe 2's
     tools/emu/bootcache.py source_hash: build-sidecar.mjs stamps it into the app's frozen service's bundle, where no
-    source is there to read (the service itself does not load this module)."""
+    source is there to read (the service loads this module with check.py, for cached_result)."""
     global _source
     if getattr(sys, "frozen", False):
         # Frozen (the app's sidecar), the modules sit in PyInstaller's archive and HERE holds no .py file:
@@ -212,3 +214,17 @@ def power_on(m, seconds):
                     write("power-on", key, m.snapshot(card_base=base))
                 return
     m.restore(blob)
+
+
+def cached_result(kind, parts, compute):
+    """compute() -> a JSON-able result (a check that came to its end, whether it passed or not), for the inputs `parts`
+    (bytes or reprs), as the Electribe 2's tools/emu/bootcache.py cached_result. It is kept per inputs and the ESX-1's
+    emulator source (source_hash), so the same files give the same answer without starting again; a run that raises is
+    not kept. GELUMPE_CACHE=off runs everything."""
+    key = digest("result-v1", kind, source_hash("patch"), *parts)
+    hit = read("result", key)
+    if hit is not None:
+        return json.loads(hit)
+    result = compute()
+    write("result", key, json.dumps(result, ensure_ascii=False).encode())
+    return result

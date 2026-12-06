@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { startService } from "./support/emu.mjs";
+import { startEsx as esx } from "./support/esx-service.mjs";
 import { tempDir } from "./support/lifetime.mjs";
 import { slots } from "./support/spawn.mjs";
 
@@ -18,86 +18,11 @@ const skip = !local ? "emulation only runs in test:local or test:emu" : !folder 
 // With ESX_EMU_REQUIRED a missing folder is a failure, not a pass with nothing run.
 if (process.env.ESX_EMU_REQUIRED === "1" && !folder) test("ESX_FW_DIR is set", () => assert.fail("ESX_FW_DIR is not set"));
 
-const ORIGIN = "http://127.0.0.1:8737";
 const NAND_BYTES = 69_206_016;
 const sha256 = data => createHash("sha256").update(data).digest("hex");
 const file = ext => join(folder, readdirSync(folder).find(name => name.toUpperCase().endsWith(ext)));
 /** The upload of POST /firmware: the three files one after the other, read from the user's folder and kept nowhere. */
 const firmware = () => Buffer.concat([".BFS", ".BSS", ".BDS"].map(ext => readFileSync(file(ext))));
-const poll = ms => new Promise(r => setTimeout(r, ms));
-
-/** The service of the ESX-1 in temporary folders (its SmartMedia folder, its NAND in there, the boot cache), with a client. */
-async function esx(env = {}) {
-  const service = await startService({ device: "esx", env: { GELUMPE_CACHE_DIR: tempDir("esx-cache-"), ...env } });
-  const base = `http://127.0.0.1:${service.port}`;
-  const headers = { "X-Emu-Token": service.token, Origin: ORIGIN };
-  const request = async (method, path, body) => {
-    const res = await fetch(base + path, { method, body, headers, signal: AbortSignal.timeout(60_000) });
-    return { status: res.status, body: await res.json() };
-  };
-  const status = { device_ms: 0, state: "empty", booted: false };
-  const seen = { displays: [], leds: [], booted_ms: null, starting: false };
-  const events = new AbortController();
-  const stream = await fetch(`${base}/events?token=${service.token}`, { headers: { Origin: ORIGIN }, signal: events.signal });
-  (async () => {
-    const decoder = new TextDecoder();
-    let buffer = "";
-    try {
-      for await (const chunk of stream.body) {
-        buffer += decoder.decode(chunk, { stream: true });
-        let end;
-        while ((end = buffer.indexOf("\n\n")) >= 0) {
-          const block = buffer.slice(0, end);
-          buffer = buffer.slice(end + 2);
-          const kind = block.match(/^event: (.*)$/m)?.[1];
-          const data = block.match(/^data: (.*)$/m)?.[1];
-          if (kind === "status") {
-            Object.assign(status, JSON.parse(data));
-            // A start is running and not booted, then booted: the device time of that, from this start and no earlier one.
-            if (status.state === "running" && !status.booted) seen.starting = true;
-            if (status.state === "running" && status.booted && seen.starting) [seen.booted_ms, seen.starting] = [status.device_ms, false];
-          }
-          if (kind === "display") seen.displays.push(Buffer.from(JSON.parse(data), "base64"));
-          if (kind === "leds") seen.leds.push(JSON.parse(data));
-        }
-      }
-    } catch {}
-  })();
-  /** The two lines of the last display event, as text. */
-  const lines = () => {
-    const d = seen.displays.at(-1);
-    return d ? [d.subarray(0, 8).toString("latin1"), d.subarray(8, 14).toString("latin1")] : null;
-  };
-  return {
-    ...service, request, status, seen, lines,
-    async until(what, check, ms = 120_000) {
-      for (const end = Date.now() + ms; !check(); await poll(5)) {
-        if (status.state === "crashed") throw new Error(status.error);
-        if (Date.now() > end) assert.fail(`timed out waiting for ${what}; the display shows ${JSON.stringify(lines())}`);
-      }
-    },
-    /** `ms` of device time, as long as the ESX-1 runs. */
-    async settle(ms) {
-      const until = status.device_ms + ms;
-      await this.until(`${ms} ms of device time`, () => status.device_ms >= until);
-    },
-    async press(row, column) {
-      assert.equal((await request("POST", "/input", JSON.stringify({ kind: "button", row, column, down: true }))).status, 200);
-      await this.settle(100);
-      assert.equal((await request("POST", "/input", JSON.stringify({ kind: "button", row, column, down: false }))).status, 200);
-      await this.settle(300);
-    },
-    async boot() {
-      [seen.booted_ms, seen.starting] = [null, false];
-      assert.equal((await request("POST", "/start", "{}")).status, 200);
-      await this.until("the main loop", () => seen.booted_ms !== null);
-    },
-    async close() {
-      events.abort();
-      await service.stop();
-    },
-  };
-}
 
 describe("the ESX-1 service with the own firmware", { concurrency: slots }, () => {
   test("esx service: the three files boot to the main screen, and the controls go in", { skip }, async () => {

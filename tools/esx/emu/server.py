@@ -20,13 +20,14 @@ import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # http_service.py, lifetime.py and flashstore.py, shared with the Electribe 2
 sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))
 
-from cardstore import CARD_MB, CardError, CardStore, default_dir  # noqa: E402
-from firmware import Firmware, ProfileError, identify, read_part  # noqa: E402
+from cardstore import CARD_MB, SYSTEM, CardError, CardStore, default_dir  # noqa: E402
+from firmware import MODEL_ESX1, Firmware, ProfileError, identify, read_part  # noqa: E402
 from flashstore import FlashError  # noqa: E402
 import http_service  # noqa: E402
 from http_service import Conflict  # noqa: E402
@@ -34,6 +35,7 @@ from machine import Machine, NAND_BYTES, firmware_shas, load_nand, nand_store  #
 import native  # noqa: E402
 import sh3  # noqa: E402
 import ssfdc  # noqa: E402
+from startmodes import HOLD_S  # noqa: E402
 
 MISSING_COMPILER = ("Der SH-3-Kern lässt sich nicht bauen: einen C-Compiler installieren oder CC setzen "
                     "(docs/esx-emulator.md, \"Bauen\").")
@@ -41,6 +43,7 @@ MISSING_COMPILER = ("Der SH-3-Kern lässt sich nicht bauen: einen C-Compiler ins
 # DSP program their areas of the internal NAND (firmware.Firmware.os_sectors and dsp_sectors).
 FIRMWARE_PARTS = (("BFS", 0x80000), ("BSS", 0x200000), ("BDS", 0xF0000))
 FIRMWARE_SIZE = sum(size for _, size in FIRMWARE_PARTS)
+BSS_AT, BSS_SIZE = FIRMWARE_PARTS[0][1], FIRMWARE_PARTS[1][1]   # where the OS lies in an upload, and its size
 STEP_S = 0.02               # device time run between display checks
 UNPACED_STATUS_NS = 20_000_000   # without pacing the status carries the device time this often
 KNOBS = 14                  # knob index = group * 4 + channel; (3,2) and (3,3) are not used on the ESX-1 (machine.KNOBS)
@@ -137,6 +140,21 @@ def panel_input(cmd):
     raise ValueError("Unbekanntes Bedienelement.")
 
 
+def held_keys(body):
+    """The keys POST /start holds from power on, {"held": [[row, column], ...]}, each checked as /input checks a key;
+    an empty body or one without "held" holds none."""
+    request = json.loads(body or b"{}")
+    held = request.get("held", []) if isinstance(request, dict) else None
+    if not isinstance(held, list):
+        raise ValueError("Der Start nimmt {\"held\": [[Zeile, Spalte], ...]}, die Tasten, die beim Einschalten gehalten sind.")
+    keys = []
+    for key in held:
+        if not isinstance(key, list) or len(key) != 2:
+            raise ValueError("Eine gehaltene Taste ist [Zeile, Spalte].")
+        keys.append(panel_input({"kind": "button", "row": key[0], "column": key[1], "down": True})[1][0])
+    return tuple(dict.fromkeys(keys))
+
+
 def assert_text(a):
     """What stopped the firmware (machine.Machine.asserts), as the page shows it."""
     if a["kind"] == "halt":
@@ -149,12 +167,21 @@ def real_machine(fw, internal):
     return Machine(fw, internal=internal)
 
 
+def real_check(base, patched, bfs, bds, allow, allow_code=(), boot_nand=None, progress=None, quick=False, foreign=False):
+    from check import check   # lazy: loads every case module
+    return check(base, patched, bfs, bds, None, allow, allow_code, progress=progress, quick=quick, boot_nand=boot_nand,
+                 foreign=foreign)
+
+
 class Emulator(http_service.Events):
     """One emulated ESX-1, run on its own thread, paced to device time."""
 
-    def __init__(self, factory=real_machine, hang_s=HANG_S, cards=None, nand_store=None, pace=True):
+    def __init__(self, factory=real_machine, checker=real_check, hang_s=HANG_S, cards=None, nand_store=None, pace=True):
         super().__init__()
         self.factory = factory
+        self.checker = checker
+        self.checking = threading.Lock()
+        self.check_progress = {"state": "idle"}     # GET /check/progress: the last snapshot of check.py's progress, see progress.py
         self.pace = pace                    # False: as fast as the CPU goes (tests), device time is then what a client waits on
         self.cards = cards                  # the SmartMedia folder (cardstore.CardStore)
         self.nand_store = nand_store        # the NAND file the device boots from and writes back to (machine.nand_store)
@@ -237,6 +264,25 @@ class Emulator(http_service.Events):
         self.card_ops.put((change, done))
         if not done.wait(timeout=5) and self.running:
             raise Conflict("Die ESX-1 hat die Karte nicht übernommen. Gleich noch einmal.")
+
+    def put_system(self, data):
+        """The OS update onto the card as SYSTEM.BSS in its root, where ND VerUp (PATTERN + StepEdit held at power on)
+        takes it, and the card in: the way an update is tested. Only a whole .BSS of the ESX-1 that reads as one
+        (firmware.read_part: Korg's head, the type, the word sum; the model as Firmware checks it); what else lies in the
+        folder stays where it is, and another .BSS there is refused before the card comes out (cardstore.put_system)."""
+        if self.cards is None:
+            raise Conflict("Dieser Dienst hat keinen Kartenordner.")
+        if len(data) != BSS_SIZE:
+            raise ValueError(f"Eine .BSS hat genau {BSS_SIZE} Byte, diese hat {len(data)}.")
+        model = read_part(data, "BSS").model
+        if model != MODEL_ESX1:
+            raise ValueError(f"Das ist keine Firmware der ESX-1 (Modell {hex(model)}).")
+        with self.card_lock:
+            self.cards.refuse_other_systems()       # a refusal leaves the card where it is
+            if self.cards.inserted:
+                self.insert_card(False)
+            self.cards.put_system(bytes(data))
+            self.insert_card(True)
 
     def sd_state(self):
         c = self.cards
@@ -349,7 +395,39 @@ class Emulator(http_service.Events):
         self._identify()
         self.set_status(firmware=self.firmware_summary())
 
-    def start(self):
+    def check(self, pair, allow, allow_code=(), quick=False, foreign=False):
+        """Export check (check.py) of the original upload and its patched copy, sent one after the other, each .BFS, .BSS
+        and .BDS as POST /firmware takes them; only the .BSS may differ. The start scenarios boot from the NAND the device
+        boots from (current_nand), the user's own; the cases run on a new NAND made from the copy, as in CI: they expect
+        what All Init leaves, not the user's patterns. One check at a time; `quick` only the start scenarios and the DSP
+        interface; `foreign` (a patch that is not ours) without the start phase check."""
+        if len(pair) != 2 * FIRMWARE_SIZE:
+            raise ValueError(f"Die Prüfung braucht Original und Kopie, je {FIRMWARE_SIZE} Byte (.BFS, .BSS und .BDS).")
+        base, patched = bytes(pair[:FIRMWARE_SIZE]), bytes(pair[FIRMWARE_SIZE:])
+        firmware_of(base)
+        bss = slice(BSS_AT, BSS_AT + BSS_SIZE)
+        if base[:BSS_AT] != patched[:BSS_AT] or base[bss.stop:] != patched[bss.stop:]:
+            raise ValueError("Original und Kopie dürfen sich nur in der .BSS unterscheiden; .BFS und .BDS sind dieselben.")
+        if not self.checking.acquire(blocking=False):
+            raise ValueError("Es läuft schon eine Prüfung.")
+        self.check_progress = {"state": "running"}
+        try:
+            boot = self.current_nand()
+            result = self.checker(base[bss], patched[bss], base[:BSS_AT], base[bss.stop:], allow, allow_code,
+                                  boot_nand=bytes(boot.raw) if boot is not None else None,
+                                  progress=lambda snapshot: setattr(self, "check_progress", {"state": "running", **snapshot}),
+                                  **({"quick": True} if quick else {}), **({"foreign": True} if foreign else {}))
+            self.check_progress = {**self.check_progress, "state": "done"}
+            return result
+        except BaseException:
+            self.check_progress = {**self.check_progress, "state": "failed"}
+            raise
+        finally:
+            self.checking.release()
+
+    def start(self, held=()):
+        """Start the loaded firmware. `held` are keys (scan row, column) held from power on, let go after HOLD_S as
+        startmodes.py lets go of them, or before by /input: so the page reaches the bootloader's start modes."""
         if self.firmware is None:
             raise ValueError("Erst die Firmware laden.")
         self.stop()
@@ -367,11 +445,13 @@ class Emulator(http_service.Events):
             self.ran = (self.machine, self.firmware)
             if self.cards is not None and self.cards.inserted:
                 self.machine.insert_card(self.cards.image)
+            for key in held:
+                self.machine.press(key, True)
             self.inputs = queue.Queue()
             self.card_ops = queue.Queue()
             self.leds = {}
             self.running = True
-            self.thread = threading.Thread(target=self._run, args=(self.machine,), daemon=True)
+            self.thread = threading.Thread(target=self._run, args=(self.machine, held), daemon=True)
             self.thread.start()
             # booted: the OS's main loop began (machine.py); the page reads it from the status.
             self.set_status(state="running", booted=self.machine.booted, error=None, device_ms=0, speed=None)
@@ -397,14 +477,15 @@ class Emulator(http_service.Events):
             raise ValueError("Die ESX-1 läuft nicht.")
         self.inputs.put((name, args))
 
-    def _run(self, m):
+    def _run(self, m, held=()):
         wall0, dev0 = time.monotonic(), m.time_ns
         last_display, last_report, report_ns = None, wall0, dev0
         status_ns = dev0
         alive_count, alive_ns = self.alive(m), dev0
         last_sd = None
         waiting = collections.deque()           # inputs taken from the page, in their order, not yet given to the machine
-        changed = {}                            # key -> device time (ns) its state last changed
+        changed = {key: m.time_ns for key in held}     # key -> device time (ns) its state last changed
+        held = set(held)                        # held from power on until HOLD_S, unless the page changed them before
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
@@ -416,6 +497,7 @@ class Emulator(http_service.Events):
                     waiting.popleft()
                     if name == "press":
                         changed[args[0]] = m.time_ns
+                        held.discard(args[0])   # the page took the key over
                     if name == "power":
                         # The power switch: no firmware holds the power on the ESX-1, it is off at once (Modellannahme):
                         # the display blank, the LEDs dark.
@@ -430,7 +512,15 @@ class Emulator(http_service.Events):
                     change, done = self.card_ops.get_nowait()
                     change(m)
                     done.set()
-                m.run_until(m.time_ns / 1e9 + STEP_S)
+                end = m.time_ns / 1e9 + STEP_S
+                if held and end >= HOLD_S:
+                    m.run_until(HOLD_S)         # the keys held from power on go at HOLD_S, as in startmodes.py
+                    for key in held:
+                        m.press(key, False)
+                        changed[key] = m.time_ns
+                    held = set()
+                else:
+                    m.run_until(end)
                 m.midi_out()                    # no page takes the ESX-1's MIDI out yet; taken so chip.tx stays small
                 if not self.status["booted"] and m.booted:
                     self.set_status(booted=True)
@@ -508,6 +598,12 @@ def make_handler(emu):
                     return
                 emu.insert_card(path == "/sd/insert", json.loads(body or b"{}") if path == "/sd/insert" else None)
                 return self._send(200, emu.sd_state())
+            if method == "POST" and path == "/sd/system":
+                body = self._body(BSS_SIZE)
+                if body is None:
+                    return
+                emu.put_system(body)
+                return self._send(200, {**emu.sd_state(), "system": SYSTEM})
             if method == "POST" and path == "/sd/open":
                 if self._body(1024) is None:
                     return
@@ -517,6 +613,8 @@ def make_handler(emu):
         def get(self, path):
             if path == "/sd" or path.startswith("/sd/"):
                 return self._sd("GET", path)
+            if path == "/check/progress":
+                return self._send(200, emu.check_progress)
             self._fail(404, "Unbekannter Pfad.")
 
         def post(self, path):
@@ -532,11 +630,22 @@ def make_handler(emu):
                     if body is None: return
                     emu.load_nand(body)
                 elif path == "/start":
-                    if self._body(1024) is None: return
-                    emu.start()
+                    body = self._body(1024)
+                    if body is None: return
+                    emu.start(held_keys(body))
                 elif path == "/stop":
                     if self._body(1024) is None: return
                     emu.stop()
+                elif path == "/check":
+                    body = self._body(2 * FIRMWARE_SIZE)
+                    if body is None: return
+                    query = parse_qs(urlparse(self.path).query)
+                    spans = {key: [tuple(int(x, 0) for x in s.split(":")) for s in query.get(key, [""])[0].split(",") if s]
+                             for key in ("allow", "allowCode")}
+                    if any(len(a) != 2 for lst in spans.values() for a in lst):
+                        raise ValueError("allow und allowCode sind Listen aus Stelle:Länge.")
+                    return self._send(200, emu.check(body, spans["allow"], spans["allowCode"], quick=query.get("quick", [""])[0] == "1",
+                                                     foreign=query.get("foreign", [""])[0] == "1"))
                 elif path == "/input":
                     body = self._body(1024)
                     if body is None: return
@@ -548,8 +657,9 @@ def make_handler(emu):
                     return self._fail(404, "Unbekannter Pfad.")
             except (ValueError, json.JSONDecodeError) as error:
                 return self._fail(400, str(error))
-            except native.BuildError:
-                return self._fail(500, emu.status["error"])     # start() put build_failure's text there
+            except native.BuildError as error:
+                # start() put build_failure's text into the status; a check that needs the core says it here
+                return self._fail(500, emu.status["error"] if path == "/start" else build_failure(error))
             except Exception as error:
                 return self._fail(500, f"Emulator konnte nicht starten: {error}")
             self._send(200, emu.status)
@@ -630,4 +740,6 @@ def main():
 
 
 if __name__ == "__main__":
+    import multiprocessing
+    multiprocessing.freeze_support()       # the frozen service's check workers start from this same binary (parallel.py)
     sys.exit(main())
