@@ -202,7 +202,11 @@ npm run verify:patches -- <Ordner mit .BFS, .BSS und .BDS> [--esx-set data/patch
   (Groß- und Kleinschreibung egal), sonst bricht der Lauf ab und nennt, was er fand. Ein Lauf kann Ordner und VSB-Dateien
   mischen.
 - Gepatcht wird die `.BSS` mit dem Satz `data/patches/blech-esx.json` (oder `--esx-set`) über `applyPatches`, geprüft mit
-  `tools/esx/emu/check.py --fw-dir <Ordner>` und den Spans des Satzes (`--allow`, `--allow-code`). `--cases`, `--shard`,
+  `tools/esx/emu/check.py --fw-dir <Ordner>` und den Spans des Satzes (`--allow`, `--allow-code`). Ein Ordner braucht
+  damit so lange wie ein voller `check.py`, mit dem Notschalter als einzigem Patch auf einem Ryzen 7 3800X rund 15 s
+  mit allen Kernen bis auf einen und rund 27 s mit vier Arbeitsprozessen (hergeleitet aus [Tempo der
+  Prüfungen](esx-emulator.md#tempo-der-prüfungen); `verify:patches` selbst ist nicht gemessen, den Satz
+  `blech-esx.json` gibt es noch nicht). `--cases`, `--shard`,
   `--join-shards`, `--results` und `--merge` wirken wie bei der Electribe 2; am eigenen Ordner lief davon bisher nur
   `--cases` (offen).
 - Ohne `--merge` ersetzt ein Lauf nur die Einträge des Geräts, für das er Ergebnisse hat, und behält die des anderen
@@ -334,8 +338,11 @@ Dateien ab; ausgeliefert wird nie eine Firmware. Gepatcht und gespeichert wird n
   wie `--allow` und `--allow-code` von `check.py` ([Patch-Datei und bsdiff](#patch-datei-und-bsdiff)); `allow` ist leer,
   weil eine `.BSS` keine Felder hat, `allowCode` sind die `startPhase`-Einträge der Patches; ein IPS- oder bsdiff-Patch
   geht mit `foreign` und ohne sie, wie bei der Electribe 2. Mit der Kurzprüfung fragt die Seite den Dienst nach
-  `check.py --quick`; steht das Paar der zwei Uploads in `data/patches/verified.json`, entfällt der Lauf
-  (`verifiedReport`). Eine Kopie, die bestanden hat, prüft die Seite wie die der Electribe 2 nicht noch einmal
+  `check.py --quick`, mit dem Dienst aus dem Quelltext (15 Arbeitsprozesse) auf einem Ryzen 7 3800X mit dem
+  Notschalter in der Kopie 12 s, der volle Test 15 s ([Tempo der Prüfungen](esx-emulator.md#tempo-der-prüfungen)); im
+  Sidecar der App ist das **offen** (dort lief die Prüfung noch nicht, ohne PyInstaller nicht gebaut); steht das Paar
+  der zwei Uploads in `data/patches/verified.json`, entfällt der Lauf (`verifiedReport`). Eine Kopie,
+  die bestanden hat, prüft die Seite wie die der Electribe 2 nicht noch einmal
   (`allowed` in `src/patcher.mjs`): Den vollen Test gibt es erst wieder, wenn die Dateien oder der Patch neu gewählt
   sind.
 - **Schritt 4, Speichern:** Die Datei heißt `SYSTEM.BSS` (`ESX_SYSTEM`) und hat `0x200000` Byte. Sie gehört in den

@@ -1,7 +1,7 @@
 {
   "format": "gelumpe-shard-weights",
   "version": 1,
-  "source": "922c7a11af18f2de94026aab036413487b4e9c9b",
+  "source": "79e3423e743f210ec750f49dcab5f18bf09c86cc",
   "tasks": [
     {
       "task": [
@@ -11,8 +11,8 @@
           "kill_switch"
         ]
       ],
-      "milliseconds": 4049,
-      "samples": 0
+      "milliseconds": 3841,
+      "samples": 12
     },
     {
       "task": [
@@ -22,8 +22,8 @@
           "normal"
         ]
       ],
-      "milliseconds": 3970,
-      "samples": 2
+      "milliseconds": 3992,
+      "samples": 12
     },
     {
       "task": [
@@ -33,8 +33,8 @@
           "normal_blank"
         ]
       ],
-      "milliseconds": 4154,
-      "samples": 1
+      "milliseconds": 4068,
+      "samples": 6
     },
     {
       "task": [
@@ -44,8 +44,8 @@
           "start_mode:All Init"
         ]
       ],
-      "milliseconds": 2309,
-      "samples": 2
+      "milliseconds": 2282,
+      "samples": 12
     },
     {
       "task": [
@@ -55,8 +55,8 @@
           "start_mode:DSP Ver."
         ]
       ],
-      "milliseconds": 1855,
-      "samples": 2
+      "milliseconds": 1859,
+      "samples": 12
     },
     {
       "task": [
@@ -66,8 +66,8 @@
           "start_mode:DSPVerUp"
         ]
       ],
-      "milliseconds": 1884,
-      "samples": 2
+      "milliseconds": 1852,
+      "samples": 12
     },
     {
       "task": [
@@ -77,8 +77,8 @@
           "start_mode:ESX->EMX"
         ]
       ],
-      "milliseconds": 1858,
-      "samples": 2
+      "milliseconds": 1836,
+      "samples": 12
     },
     {
       "task": [
@@ -88,8 +88,8 @@
           "start_mode:Fls Ver."
         ]
       ],
-      "milliseconds": 1905,
-      "samples": 2
+      "milliseconds": 1830,
+      "samples": 12
     },
     {
       "task": [
@@ -99,8 +99,8 @@
           "start_mode:FlsVerUp"
         ]
       ],
-      "milliseconds": 1882,
-      "samples": 2
+      "milliseconds": 1856,
+      "samples": 12
     },
     {
       "task": [
@@ -110,8 +110,8 @@
           "start_mode:NAND Fmt"
         ]
       ],
-      "milliseconds": 1893,
-      "samples": 2
+      "milliseconds": 1844,
+      "samples": 12
     },
     {
       "task": [
@@ -121,8 +121,8 @@
           "start_mode:NANDVer."
         ]
       ],
-      "milliseconds": 1887,
-      "samples": 2
+      "milliseconds": 1826,
+      "samples": 12
     },
     {
       "task": [
@@ -132,8 +132,8 @@
           "start_mode:ND VerUp"
         ]
       ],
-      "milliseconds": 1908,
-      "samples": 2
+      "milliseconds": 1838,
+      "samples": 12
     },
     {
       "task": [
@@ -143,8 +143,8 @@
           "start_mode:PATTERN+SAMPLE"
         ]
       ],
-      "milliseconds": 4007,
-      "samples": 2
+      "milliseconds": 3994,
+      "samples": 12
     },
     {
       "task": [
@@ -154,8 +154,8 @@
           "start_mode:PCM Ver."
         ]
       ],
-      "milliseconds": 1829,
-      "samples": 2
+      "milliseconds": 1872,
+      "samples": 12
     },
     {
       "task": [
@@ -165,8 +165,8 @@
           "start_mode:Pannel"
         ]
       ],
-      "milliseconds": 2313,
-      "samples": 2
+      "milliseconds": 2295,
+      "samples": 12
     },
     {
       "task": [
@@ -176,8 +176,8 @@
           "start_mode:REC+PartEdit"
         ]
       ],
-      "milliseconds": 4031,
-      "samples": 2
+      "milliseconds": 3936,
+      "samples": 12
     },
     {
       "task": [
@@ -187,8 +187,8 @@
           "start_mode:SHIFT"
         ]
       ],
-      "milliseconds": 3824,
-      "samples": 2
+      "milliseconds": 3791,
+      "samples": 12
     },
     {
       "task": [
@@ -198,8 +198,8 @@
           "start_mode:SysVerUp"
         ]
       ],
-      "milliseconds": 3944,
-      "samples": 2
+      "milliseconds": 3965,
+      "samples": 12
     },
     {
       "task": [
@@ -209,8 +209,8 @@
           "start_mode:TubeGain"
         ]
       ],
-      "milliseconds": 1856,
-      "samples": 2
+      "milliseconds": 1854,
+      "samples": 12
     },
     {
       "task": [
@@ -220,8 +220,8 @@
           "start_mode:USERVer."
         ]
       ],
-      "milliseconds": 1833,
-      "samples": 2
+      "milliseconds": 1844,
+      "samples": 12
     },
     {
       "task": [
@@ -231,8 +231,8 @@
           "start_mode:USRVerUp"
         ]
       ],
-      "milliseconds": 1909,
-      "samples": 2
+      "milliseconds": 1847,
+      "samples": 12
     },
     {
       "task": [
@@ -242,8 +242,8 @@
           "start_mode:factory 18"
         ]
       ],
-      "milliseconds": 2624,
-      "samples": 2
+      "milliseconds": 2655,
+      "samples": 12
     },
     {
       "task": [
@@ -253,8 +253,8 @@
           "start_mode:factory 19"
         ]
       ],
-      "milliseconds": 1847,
-      "samples": 2
+      "milliseconds": 1829,
+      "samples": 12
     },
     {
       "task": [
@@ -264,8 +264,8 @@
           "start_mode:mode 7"
         ]
       ],
-      "milliseconds": 2394,
-      "samples": 2
+      "milliseconds": 2382,
+      "samples": 12
     },
     {
       "task": [
@@ -275,8 +275,8 @@
           "start_mode:normal"
         ]
       ],
-      "milliseconds": 4049,
-      "samples": 2
+      "milliseconds": 3973,
+      "samples": 12
     },
     {
       "task": [
@@ -286,8 +286,8 @@
           0
         ]
       ],
-      "milliseconds": 4470,
-      "samples": 2
+      "milliseconds": 4305,
+      "samples": 12
     },
     {
       "task": [
@@ -297,8 +297,8 @@
           0
         ]
       ],
-      "milliseconds": 4470,
-      "samples": 0
+      "milliseconds": 11151,
+      "samples": 6
     },
     {
       "task": [
@@ -308,8 +308,8 @@
           1
         ]
       ],
-      "milliseconds": 4470,
-      "samples": 0
+      "milliseconds": 11133,
+      "samples": 6
     }
   ]
 }

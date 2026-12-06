@@ -88,8 +88,11 @@ den Prozessor und nichts von der ESX-1:
 - In einem Fenster des Speichers markiert der Kern auf Wunsch, welche Byte laufen und welche gelesen werden
   (`Core.watch`, je Byte des Fensters ein Byte 0 oder 1, nach physischer Adresse): beide Byte jedes Befehls, den er
   holt, auch im Verzögerungsslot, und jedes Byte eines Lesezugriffs auf den Speicher, ein PC-relatives Literal mit;
-  ein Befehlsabruf, `mova` und Zugriffe über den Rückruf zählen nicht. Ohne Fenster ist es ein Vergleich je Befehl und
-  je Lesezugriff, Befehle und Takte bleiben dieselben. Das braucht die [Startphase](#startphase-und-prüfung-vor-dem-export).
+  ein Befehlsabruf, `mova` und Zugriffe über den Rückruf zählen nicht. Die Marken setzt eine eigene Kopie der Handler,
+  des Verzögerungsslots und des Lesezugriffs; `sh3_run` nimmt sie, wenn beim Beginn des Laufs ein Fenster gesetzt ist,
+  sonst die Kopie ohne Marken, die dafür nichts prüft. Ein Fenster, das der Rückruf in einem Lauf ohne Fenster setzt,
+  gilt darum erst ab dem nächsten Lauf. Befehle und Takte sind mit und ohne Fenster dieselben ([Tempo des
+  Emulators](#tempo-des-emulators)). Das braucht die [Startphase](#startphase-und-prüfung-vor-dem-export).
 
 Eine Regel nimmt der Kern aus der Firmware: Ein PC-relativer Ladebefehl in einem
 [Verzögerungsslot](glossary.md#delay-slot) rechnet von der Adresse des Slot-Befehls aus, wie außerhalb eines
@@ -347,7 +350,7 @@ der Gerätezeit je Weg in ms, je Weg mit dem Startmodus, den Bildschirmen, die m
 Bild, dem Ende des Laufs (`device_ms`, `asserts`, `booted_ms`) und der Zahl der NAND-Schreibzugriffe. Er enthält keine
 Firmwarebytes. Exitcode 0 nur, wenn jeder Weg seinen Modus gewählt hat und keiner mit einem Assert (Fehler oder
 Halt) endete. Mit vier
-Arbeitsprozessen brauchen alle 22 Wege zu 2 s rund 13 s ([Tempo der Prüfungen](#tempo-der-prüfungen)).
+Arbeitsprozessen brauchen alle 22 Wege zu 2 s rund 11 s ([Tempo der Prüfungen](#tempo-der-prüfungen)).
 
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/startmodes.py --fw-dir /pfad/zur/firmware --seconds 2
@@ -491,13 +494,14 @@ er nicht, jeder Start läuft vom Einschalten, wie im Dienst der Electribe 2.
 
 **Gemessen** auf einem AMD Ryzen 7 3800X unter Windows 11 mit `cl` ([ESX-1-Emulator:
 Tempo](messungen/2026-11-30-esx-tempo.md#der-dienst)): Der erste Start mit neuem NAND (Recovery, Hauptschleife bei
-2,24 s Gerätezeit) meldet `booted` nach 4,36 s Wanduhr, mit `--unthrottled` nach 3,70 s, gezählt ab `POST /start`
-(Median aus drei, auf sonst ruhiger Maschine). Im Hauptbild meldet der Status dann `speed` 0,98 bis 1,03, also
-Echtzeit. Rechnen daneben andere Programme, sinkt es (gemessen 0,51 bis 1,02), weil der Kern auf diesem Rechner im
-Hauptbild nur rund 12 % schneller als das Gerät ist ([Tempo des Emulators](#tempo-des-emulators)). Beim Start mit
-neuem NAND ist es kleiner, wie die Fenster dort: 0,16 in der ersten Sekunde (der Bootloader liest das OS Byte für
-Byte), 0,57 in der zweiten, 1,0 in der Recovery und 0,47, während das OS den Nutzerbereich schreibt und das
-DSP-Programm lädt.
+2,24 s Gerätezeit) meldet `booted` nach 4,35 s Wanduhr, mit `--unthrottled` nach 3,55 s, gezählt ab `POST /start`
+(Median aus drei, auf sonst ruhiger Maschine). Im Hauptbild meldet der Status dann `speed` 1,00, also Echtzeit. Rechnen
+daneben andere Programme, sinkt es, weil der Kern auf diesem Rechner im Hauptbild nur rund 12 % schneller als das Gerät
+ist ([Tempo des Emulators](#tempo-des-emulators)): gemessen 0,51 bis 1,02 mit dem Kern vom 2026-11-30, der im Hauptbild
+bis auf rund 1 % so schnell war ([Mit anderer Last](messungen/2026-11-30-esx-tempo.md#der-dienst)); dass es mit dem
+Kern im Code ebenso sinkt, ist **hergeleitet**. Beim Start mit neuem NAND ist es kleiner, wie die Fenster dort: 0,17
+in der ersten Sekunde (der Bootloader liest das OS Byte für Byte), 0,53 in der zweiten, 1,0 in der Recovery und 0,5,
+während das OS den Nutzerbereich schreibt und das DSP-Programm lädt.
 
 Ohne C-Compiler startet der Dienst trotzdem; fehlen Compiler und gebauter Kern, sagt er es beim Start auf stderr (ein
 `CC`, das kein Programm nennt, zählt als fehlender Compiler). Einen vorab gebauten Kern, wie ihn App und Container
@@ -827,7 +831,7 @@ an und aus, und die Seite folgt dem Ereignis. Welche LED was ist, steht in `data
 
 ## Boot-Snapshots
 
-Ein Start kostet mit neuem NAND 3,7 s Rechenzeit bis 2,5 s Gerätezeit (mit der Recovery, Hauptbild bei 2,24 s), mit dem
+Ein Start kostet mit neuem NAND 3,6 s Rechenzeit bis 2,5 s Gerätezeit (mit der Recovery, Hauptbild bei 2,24 s), mit dem
 NAND nach "All Init" 3,4 s bis 0,8 s, und die Tests und `machine.py` starten dieselbe Firmware mit demselben NAND immer
 wieder. Darum merkt sich der Emulator solche Starts, wie der Emulator der Electribe 2 seine Boots
 ([development.md](development.md#laufzeit-der-tests)), in `tools/esx/emu/bootcache.py`:
@@ -872,10 +876,11 @@ wieder. Darum merkt sich der Emulator solche Starts, wie der Emulator der Electr
 
 **Tempo** (**gemessen**, Ryzen 7 3800X): `restore` braucht 0,06 s, `from_snapshot` mit dem Bau der Maschine 0,22 s
 (Median aus fünf). `booted` aus der Datei braucht mit neuem NAND bei 2,5 s 0,23 s, mit dem NAND nach All Init bei 0,8 s
-0,12 s (Median aus fünf); von Grund auf braucht der Start 3,7 s und 3,4 s (je ein Lauf). Ein Snapshot nach 2,5 s mit
+0,12 s (Median aus fünf); von Grund auf braucht der Start 3,6 s und 3,4 s (Median aus drei). Ein Snapshot nach 2,5 s mit
 neuem NAND hat 1,8 MB, nach 0,8 s vom NAND nach All Init 1,5 MB. `machine.py --seconds 3` mit neuem NAND braucht beim
-ersten Mal 4,6 s, aus der Datei 1,1 s (Median aus drei). Quelle: Messung 2026-11-30/esx-tempo,
-[ESX-1-Emulator: Tempo](messungen/2026-11-30-esx-tempo.md#boot-snapshots).
+ersten Mal 4,5 s, aus der Datei 1,0 s (Median aus drei). Quelle: Messung 2026-11-30/esx-tempo,
+[ESX-1-Emulator: Tempo](messungen/2026-11-30-esx-tempo.md#boot-snapshots) und
+[Stand vom 2026-12-06](messungen/2026-11-30-esx-tempo.md#stand-vom-2026-12-06).
 
 | Pfad | Inhalt | Anderer Ort |
 |---|---|---|
@@ -926,36 +931,43 @@ Zeichen weiterrückt, wie im Emulator.
 
 ### Tempo der Prüfungen
 
-Die Tests der ESX-1 haben [Boot-Snapshots](#boot-snapshots), aber keine gemerkten Ergebnisse wie die der
-Electribe 2 ([development.md](development.md#laufzeit-der-tests)); nur die
-[Prüfung vor dem Export](#startphase-und-prüfung-vor-dem-export) merkt sich wie dort das Ergebnis jedes Tasks. Fälle,
-die gleich starten, nehmen den Start aus dem Cache (neues NAND bis 2,5 s, das NAND nach All Init bis 0,8 s), alle
-anderen starten die Firmware vom Reset, "All Init" über 5,2 s. Darum laufen sie nebeneinander: `test/esx-emu.test.mjs`
-startet jeden Fall von `test_esx_firmware`, `test_snapshot`, `test_check` und `test_start_phase_end` in einem eigenen
-Prozess, `startmodes.py`, `bootmap.py` und `check.py` verteilen ihre Wege über `parallel.py` (`GELUMPE_JOBS`).
-Gemessen auf einem Ryzen 7 3800X, bevor die Startphase und die Prüfung vor dem Export mit ihren Tests dazukamen, kalt
-mit leerem Cache und warm mit dem des Laufs davor: `node --test
-test/esx-emu.test.mjs test/esx-emulator.test.mjs` mit `ESX_FW_DIR` kalt und warm je 59 s, mit
-`test/esx-emulator-service.test.mjs` als dritter Datei kalt 61 s, warm 59 s; die 14 Fälle von
-`test_esx_firmware` zusammen kalt 168 s, warm 150 s (Summe der Wanduhr, nebeneinander), jeder allein nacheinander kalt
-126 s, warm 115 s; der längste ("All Init" mit dem Start danach) kalt 38 s, warm 34 s. Die fünf Fälle von
-`test_snapshot` mit der eigenen Firmware brauchen zusammen 75 s und lassen sich nicht merken, sie prüfen das Merken. Die
-22 Startwege zu 2 s brauchen mit vier Arbeitsprozessen 11 s. Ohne Firmware braucht `node --test test/esx-emu.test.mjs`
-10,5 s, seine Prozesse zusammen 76 s; am längsten braucht dort `test_bootcache` mit 7,6 s (vier Prozesse müssen
-denselben Schlüssel finden), dann `test_server` mit seiner längsten Klasse (`ServiceTest`, 6,9 s; die Klassen laufen je
-in einem Prozess, weil ihre Fälle in Echtzeit warten, zusammen 26 s) und `test_cardstore` mit 6,3 s, weil jede seiner
-Karten 64 MiB hat. Quelle: Messung
-2026-11-30/esx-tempo, [Boot-Snapshots](messungen/2026-11-30-esx-tempo.md#boot-snapshots) und
-[Der Dienst](messungen/2026-11-30-esx-tempo.md#der-dienst).
+Die Tests der ESX-1 haben [Boot-Snapshots](#boot-snapshots), aber keine gemerkten Ergebnisse wie die der Electribe 2
+([development.md](development.md#laufzeit-der-tests)); nur die [Prüfung vor dem
+Export](#startphase-und-prüfung-vor-dem-export) merkt sich wie dort das Ergebnis jedes Tasks. Fälle, die gleich starten,
+nehmen den Start aus dem Cache (neues NAND bis 2,5 s, das NAND nach All Init bis 0,8 s), alle anderen starten die
+Firmware vom Reset, "All Init" über 5,2 s. Darum laufen sie nebeneinander: `test/esx-emu.test.mjs` startet jeden Fall
+von `test_esx_firmware`, `test_snapshot`, `test_check` und `test_start_phase_end` in einem eigenen Prozess,
+`startmodes.py`, `bootmap.py` und `check.py` verteilen ihre Wege über `parallel.py` (`GELUMPE_JOBS`). Gemessen auf einem
+Ryzen 7 3800X, Median aus drei, kalt mit leerem Cache und warm mit dem des Laufs davor, `GELUMPE_JOBS` nicht gesetzt
+(bis zu acht Python-Läufe je Testdatei nebeneinander, `slots` in `test/support/spawn.mjs`, dazu die Arbeitsprozesse von
+`check.py`, alle Kerne bis auf einen): `node --test` mit den vier Dateien des zweiten Befehls unter [Tests](#tests) und
+`ESX_FW_DIR` kalt 97 s, warm 96 s (die drei Läufe kalt 97 s bis 98 s, warm 96 s bis 97 s). Den Lauf bestimmt
+`test/esx-emu.test.mjs` mit 85 Prozessen (zusammen kalt 631 s, warm 624 s). Die 14 Fälle von `test_esx_firmware`
+brauchen darin kalt 254 s, warm 246 s (Summe der Wanduhr, nebeneinander), jeder allein nacheinander zusammen kalt 124 s,
+warm 114 s; der längste ("All Init" mit dem Start danach) nebeneinander kalt 51 s, warm 52 s. Die vier Fälle von
+`test_check` mit der eigenen Firmware brauchen zusammen kalt 143 s, warm 142 s, der längste (das OS als eigene Kopie und
+seine zwei Teile, die er aus dem Cache der Tasks nimmt) 51 s; die fünf Fälle von `test_snapshot` mit der eigenen
+Firmware kalt und warm 75 s, und sie lassen sich nicht merken, sie prüfen das Merken; `test_start_phase_end` 13 s.
+Allein braucht `test/esx-emulator-update.test.mjs` 19 s, `test/esx-emulator-service.test.mjs` 12 s. Die 22 Startwege zu
+2 s brauchen mit vier Arbeitsprozessen 11 s, `bootmap.py` 18 s und `check.py` 21 s bis 28 s, mit denselben Dateien ein
+zweites Mal unter 1 s, ohne die Stichprobe der Auslastung von 2 s, die `check.py` vor jedem Lauf nimmt
+([Startphase](#startphase-und-prüfung-vor-dem-export)); `POST /check` des Dienstes aus dem Quelltext (alle Kerne bis
+auf einen, hier 15 Arbeitsprozesse) auf der Kopie mit dem Notschalter kurz 12 s, voll 15 s, ein zweites Mal rund 0,5 s. Im Sidecar der App ist das **offen** (dort lief die Prüfung noch nicht, ohne PyInstaller
+nicht gebaut). Ohne Firmware braucht `node --test test/esx-emu.test.mjs` 17,9 s, seine Prozesse zusammen 118 s; am
+längsten braucht dort `test_server` mit seiner längsten Klasse (`ServiceTest`, 10,3 s; die Klassen laufen je in einem
+Prozess, weil ihre Fälle in Echtzeit warten, zusammen 31 s), dann `test_bootcache` mit 7,3 s (vier Prozesse müssen
+denselben Schlüssel finden) und `test_cardstore` mit 6,5 s, weil jede seiner Karten 64 MiB hat. Quelle: Messung
+2026-11-30/esx-tempo, [Stand vom 2026-12-06](messungen/2026-11-30-esx-tempo.md#stand-vom-2026-12-06) und [Der
+Dienst](messungen/2026-11-30-esx-tempo.md#der-dienst).
 
 ### Tempo des Emulators
 
-Auf einem Ryzen 7 3800X mit `cl` läuft das Hauptbild schneller als das Gerät: 0,89 s Wanduhr je Sekunde Gerätezeit,
-die Recovery 0,49 s. `machine.py --seconds 3` mit neuem NAND braucht 4,52 s vom Einschalten (`GELUMPE_CACHE=off`), aus
-dem gemerkten Start 1,07 s ([Boot-Snapshots](#boot-snapshots)). Der Aufbau der Maschine braucht 0,15 s, davon 0,12 s
+Auf einem Ryzen 7 3800X mit `cl` läuft das Hauptbild schneller als das Gerät: 0,88 s Wanduhr je Sekunde Gerätezeit,
+die Recovery 0,48 s. `machine.py --seconds 3` mit neuem NAND braucht 4,43 s vom Einschalten (`GELUMPE_CACHE=off`), aus
+dem gemerkten Start 1,02 s ([Boot-Snapshots](#boot-snapshots)). Der Aufbau der Maschine braucht 0,15 s, davon 0,12 s
 das Formatieren des internen NAND mit ECC; `ssfdc.ecc` rechnet dafür mit Tabellen und Bitzählung über die ganze halbe
 Seite, gleiche Bytes wie die Schleife über jedes Byte. Am langsamsten ist der Anfang: In den ersten 0,25 s liest der
-Bootloader das OS Byte für Byte aus dem NAND, 6,05 s je Gerätesekunde.
+Bootloader das OS Byte für Byte aus dem NAND, 6,07 s je Gerätesekunde.
 
 **Warum der Emulator langsam war (gemessen).**
 
@@ -980,8 +992,16 @@ gcc und clang bleiben bei `-O2`. Anzeige, Bericht, NAND, MIDI, DSP-Wörter und G
 für Takt: verglichen über 3 s mit neuem NAND und über "All Init" mit einem Zeitplan aus Tasten, Reglern, Drehgeber,
 Effect-Schalter und MIDI danach. Nicht übernommen: die Befehlsschleife außerhalb der Funktion mit `setjmp` (kein
 Gewinn). Was bleibt, ist im ersten Viertel der Rückruf über ctypes und die Python-Frames darunter (rund 0,6 µs je
-Zugriff), auf dem Hauptbild der Kern (rund 0,79 der 0,89 s); die Zahlen unter Linux und macOS mit gcc und clang sind
-**offen**. Quelle: Messung 2026-11-30/esx-tempo, [ESX-1-Emulator: Tempo](messungen/2026-11-30-esx-tempo.md).
+Zugriff), auf dem Hauptbild der Kern: rund 0,80 s je Gerätesekunde mit seinen 47000 Rückrufen, 0,08 s in den Handlern,
+0,04 s im Planen der Scheiben (mit einer Uhr um jeden Handler, die den Lauf auf 0,91 s bremst). Für `Core.watch`
+([Startphase](#startphase-und-prüfung-vor-dem-export)) hat der Kern die Handler, den Verzögerungsslot und den
+Lesezugriff zweimal, ohne und mit den Marken; `sh3_run` nimmt die Kopie mit den Marken nur, wenn beim Beginn des Laufs
+ein Fenster gesetzt ist ([SH-3-Kern](#der-sh-3-kern)). Ohne Marken ist er so schnell wie ein Kern ohne `Core.watch`,
+bis auf rund 1 % (im Wechsel gemessen, eigene Läufe: das Hauptbild 0,89 s gegen 0,88 s je Gerätesekunde, die Recovery
+gleich). Ein Lauf mit Marken läuft in der Kopie mit den Marken: Der Start mit neuem NAND bis zur Hauptschleife braucht mit Marken (`bootmap.run`) 3,7 s, ohne
+3,4 s. Die Zahlen unter Linux und macOS mit gcc und clang sind **offen**. Quelle: Messung 2026-11-30/esx-tempo,
+[ESX-1-Emulator: Tempo](messungen/2026-11-30-esx-tempo.md) und [Stand vom
+2026-12-06](messungen/2026-11-30-esx-tempo.md#stand-vom-2026-12-06).
 
 ## Check und Tests
 
@@ -1066,7 +1086,8 @@ tools/emu/.venv/bin/python tools/esx/emu/bootmap.py --fw-dir /pfad/zur/firmware 
 
 `--out` schreibt JSON mit `schema` 1, dem SHA-256 der `.BSS`, `nand` (ob ein eigenes NAND dabei war), den Bereichen
 (`code` und `data`, je `[Anfang, Ende)` als RAM-Adressen) und dem Bericht je Weg. Exitcode 1, wenn ein Weg mit einem
-Assert endete. Zeitachse, Startwege und Zahlen: [Startphase der ESX-1](messungen/2026-12-02-esx-startphase.md).
+Assert endete. Ein Lauf dauert auf einem Ryzen 7 3800X mit vier Arbeitsprozessen (`GELUMPE_JOBS=4`) rund 18 s, mit
+und ohne `--nand`. Zeitachse, Startwege und Zahlen: [Startphase der ESX-1](messungen/2026-12-02-esx-startphase.md).
 
 `check.py` macht daraus die Prüfung für ein geändertes OS, in der Form der Electribe 2
 ([Startphase und Prüfung vor dem Export](emulator.md#startphase-und-prüfung-vor-dem-export)). Gebootet wird nur die
@@ -1074,7 +1095,11 @@ Kopie, mit dem Bootloader und dem DSP-Programm aus `--fw-dir` (eine `.BSS` dort 
 neben dem Original liegen); ein geändertes Byte, das den Start ändert, läuft oder
 wird gelesen und liegt so in ihrer Startphase. Ein eigenes NAND (`--nand`, nur für die Startwege `--boot-nand`) bekommt
 vorher OS und DSP-Programm der Kopie, wie eine [NAND-Datei](#nand-als-datei) beim Start (`Machine.put_firmware`); die
-Datei selbst bleibt, wie sie ist.
+Datei selbst bleibt, wie sie ist. Ein Lauf dauert auf einem Ryzen 7 3800X mit vier Arbeitsprozessen rund 21 s, mit dem
+Notschalter in der Kopie und seinen Fällen rund 27 s, mit `--quick` beide Male rund 21 s. Mit denselben Dateien braucht
+ein zweiter Lauf unter 1 s, er nimmt jeden Task aus dem Cache ([Prüfung vor dem
+Export](messungen/2026-12-02-esx-startphase.md#prüfung-vor-dem-export)). Dazu kommt vor jedem Lauf die Stichprobe der
+Auslastung von 2 s ([Tests](development.md#tests), `GELUMPE_LOAD_GATE=off` lässt sie aus).
 
 ```sh
 tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEU.BSS --fw-dir /pfad/zur/firmware
@@ -1231,10 +1256,10 @@ müssen genau das Layout schreiben, das der Emulator selbst anlegt), dass ein ge
 ein ganzer, auch mit Regler, Drehgeber und Effect-Schalter unterwegs und Schnitten zwischen den Zuständen des
 Drehgebers, das NAND als Datei mit der Recovery und dem zweiten Start daraus und den Kartenordner, im Betrieb
 eingelegt, mit Kartenmenü, `Load` und `Save`. Jeder Fall dieser vier Dateien läuft in einem eigenen Prozess,
-nebeneinander. Gemessen, bevor `test_check` und `test_start_phase_end` dazukamen: die Fälle von `test_esx_firmware`
-zusammen rund 168 s nach der Wanduhr mit leerem Cache, 150 s mit dem des Laufs davor, der längste ("All Init") rund
-38 s, der ganze Lauf mit `test_snapshot` und `test/esx-emulator.test.mjs` rund 59 s, mit
-`test/esx-emulator-service.test.mjs` rund 61 s ([Tempo der Prüfungen](#tempo-der-prüfungen)).
+nebeneinander. Gemessen auf einem Ryzen 7 3800X, kalt mit leerem Cache (warm ähnlich, siehe [Tempo der
+Prüfungen](#tempo-der-prüfungen)): die Fälle von `test_esx_firmware` zusammen rund 254 s nach der Wanduhr, der längste
+("All Init") rund 51 s, die vier Fälle von `test_check` mit der eigenen Firmware rund 143 s, der ganze Lauf der vier
+Dateien des zweiten Befehls oben rund 97 s.
 
 `test/esx-emulator.test.mjs` läuft in `npm run test:emu` und `test:local` mit gesetztem `ESX_FW_DIR` und mit
 `ESX_EMU_REQUIRED=1`: der Prüflauf mit seinen Ergebnissen, der Start aus `machine.py --seconds 3` mit dem Vertrag

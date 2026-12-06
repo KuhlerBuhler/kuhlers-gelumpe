@@ -1,13 +1,14 @@
 # ESX-1: Startphase, Startwege und der Start des DSP im Emulator
 
-**gemessen im Emulator, hergeleitet.** Stand 2026-12-02. Gemessen mit `tools/esx/emu/bootmap.py`, `check.py` und
-`dsp_cases.py` des [ESX-1-Emulators](../esx-emulator.md) an eigenen Kopien von Korgs [Firmware](../glossary.md#firmware)
-der [ESX-1](../glossary.md#esx-1) ([Bootloader](../glossary.md#bootloader) 1.01, OS 1.02,
-[DSP](../glossary.md#dsp)-Programm 1.02), einmal mit neuem NAND aus der Firmware,
-einmal mit dem NAND nach "All Init". Kein Gerät. Zeiten sind Gerätezeit des Emulators, ein Befehl je CPU-Takt
-([Gerätetakt](../esx-emulator.md#gerätetakt)): Die Reihenfolge gilt, die Millisekunden sind untere Grenzen. Das
-Gegenstück der Electribe 2 ist [Startphase, Startmodi und Notschalter-Taste](2026-10-10-startphase.md); was die
-[Startphase](../glossary.md#startphase) bei der ESX-1 ist, steht unten.
+**gemessen im Emulator, hergeleitet.** Stand 2026-12-02, die Prüfung vor dem Export und die Laufzeiten 2026-12-06.
+Gemessen mit `tools/esx/emu/bootmap.py`, `check.py` und `dsp_cases.py` des [ESX-1-Emulators](../esx-emulator.md) an
+eigenen Kopien von Korgs [Firmware](../glossary.md#firmware) der [ESX-1](../glossary.md#esx-1)
+([Bootloader](../glossary.md#bootloader) 1.01, OS 1.02, [DSP](../glossary.md#dsp)-Programm 1.02), einmal mit neuem NAND
+aus der Firmware, einmal mit dem NAND nach "All Init". Kein Gerät. Zeiten sind Gerätezeit des Emulators, wo nicht
+Wanduhr dabeisteht, ein Befehl je CPU-Takt ([Gerätetakt](../esx-emulator.md#gerätetakt)): Die Reihenfolge gilt, die
+Millisekunden sind untere Grenzen. Das Gegenstück der Electribe 2 ist [Startphase, Startmodi und
+Notschalter-Taste](2026-10-10-startphase.md); was die [Startphase](../glossary.md#startphase) bei der ESX-1 ist, steht
+unten.
 
 ## Zeitachse beim Einschalten
 
@@ -88,6 +89,11 @@ der Kern nicht mehr (`test_start_phase_end`).
   mit neuem NAND liest, stehen 41 074 bei Beginn der Hauptschleife nicht mehr so da wie in der Datei, von seinem Code 37
   Byte. Die Prüfung zählt sie trotzdem mit: Sie kennt keine Schreibzugriffe. Ob sie eine Schreibmaske bekommen soll, ist
   **offen**; ohne sie meldet sie eher zu viel als zu wenig.
+- **Gemessen** (Wanduhr, am 2026-12-06 auf Stand `79e3423e`, Rechner wie unter [Prüfung vor dem
+  Export](#prüfung-vor-dem-export), Median aus drei): `bootmap.py` braucht mit `GELUMPE_JOBS=4` für die 24 Wege 18,0 s,
+  mit `--nand` für 25 ebenso 18,0 s. Ein Start mit Marken (`bootmap.run`, neues NAND bis zur Hauptschleife) braucht
+  3,7 s, derselbe ohne (`Machine(fw).run_until(2.24)`) 3,4 s: Mit Marken nimmt der Kern seine Kopie der Handler mit
+  den Marken ([Tempo des Emulators](../esx-emulator.md#tempo-des-emulators)).
 
 ## Der Start des DSP
 
@@ -122,9 +128,26 @@ sind der letzte Eintrag von `sh3.Core.trace()` bei jedem Zugriff auf den Port un
 
 ## Prüfung vor dem Export
 
-`check.py` mit der `.BSS` als Original und als Kopie, ohne eigenes NAND: alle 28 Prüfungen bestehen (Kopf, Start bis
-zur Hauptschleife, 22 Startmodi, `dsp_boot_once`, Startphase, zwei Fälle der DSP-Schnittstelle); mit dem NAND nach "All
-Init" als `--nand` 29, mit dem Start vom neuen NAND (**gemessen im Emulator**). In `test_check` (mit `ESX_FW_DIR`):
+`check.py` mit der `.BSS` als Original und als Kopie, ohne eigenes NAND: alle 29 Prüfungen bestehen (Kopf, Start bis zur
+Hauptschleife, 22 Startmodi, [Notschalter](../glossary.md#notschalter), `dsp_boot_once`, Startphase, zwei Fälle der
+DSP-Schnittstelle); mit dem NAND nach "All Init" als `--nand` 30, mit dem Start vom neuen NAND (**gemessen im
+Emulator**).
+
+**Gemessen** am 2026-12-06 auf Stand `79e3423e`, auf einem AMD Ryzen 7 3800X (8 Kerne, 16 Threads) unter Windows 11
+mit Python 3.15.0 und `cl` 19.51, mit `GELUMPE_JOBS=4` und `GELUMPE_LOAD_GATE=off` (ohne die Stichprobe der Auslastung
+von 2 s, die `check.py` sonst vor dem Lauf nimmt), je der Median aus drei Läufen mit einem neuen, leeren
+`GELUMPE_CACHE_DIR` (kalt): Ein Lauf dauert 20,9 s, mit `--quick` 21,0 s, mit `--nand` (das NAND nach "All Init", 25
+Startwege statt 24) 21,9 s und 21,9 s. Mit dem Notschalter in der Kopie (`node tools/patch/apply.mjs --bss` mit
+`data/patches/kill-switch-esx.json`, dazu `--allow-code 0x4b6bc:4 --allow-code 0x12a420:48` aus seinen
+`startPhase`-Einträgen) kommen seine vier Fälle in zwei Tasks zu je rund 11 s und `start_phase_exceptions` (die
+erlaubten Stellen der Startphase) dazu: 27,3 s, mit `--quick` 20,9 s, mit `--nand` 27,7 s und 22,3 s; alle 34
+Prüfungen bestehen, mit `--nand` 35. Zusammengezählt brauchen die Tasks in ihren Arbeitsprozessen 67 s, mit den Fällen
+des Notschalters 89 s bis 91 s. Die Startwege laufen mit den Marken von `Core.watch` bis zur Hauptschleife, darum hängt
+ein Lauf kaum daran, wie schnell der Kern ohne Marken ist (**hergeleitet**). Ein zweiter Lauf mit denselben Dateien und
+demselben Cache (warm) nimmt jeden Task aus dem Cache (`cache_hits` gleich der Zahl der Tasks) und gibt denselben
+Bericht in 0,85 s bis 0,99 s.
+
+In `test_check` (mit `ESX_FW_DIR`):
 
 - Ein geändertes Byte im ersten Befehl des OS (`0x0C081000`, Dateioffset `0x1020`), die Wortsumme im letzten Wort der
   Datei ausgeglichen: `start_phase` scheitert und nennt `0x1020` mit Länge 1.
