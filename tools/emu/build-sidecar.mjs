@@ -120,7 +120,7 @@ run(...command(python, [
   "--name", "gelumpe-esx-emu",
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
   // Every folder a module of tools/esx/emu puts on sys.path, in that order (test/sidecar-build.test.mjs holds that).
-  "--paths", path("../esx/emu"), "--paths", path("."),
+  "--paths", path("../esx/emu"), "--paths", path("../esx/patch"), "--paths", path("."),
   // What the service loads from its own folder, by name: found on --paths, tools/esx/emu before tools/emu.
   "--hidden-import", "machine", "--hidden-import", "firmware", "--hidden-import", "cardstore", "--hidden-import", "ssfdc",
   "--hidden-import", "native", "--hidden-import", "sh3",
