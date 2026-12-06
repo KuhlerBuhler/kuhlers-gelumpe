@@ -189,7 +189,7 @@ class Core:
         too, `read` every byte a data read of mapped memory takes (a PC-relative literal is one; a fetch and MOVA
         are not, nor is an access that goes to a handler). Returns (ran, read): ctypes buffers of `size` bytes, 0 or
         1, that fill while the core runs, None for one not asked for. watch() without a base switches it off; a
-        new call starts new masks."""
+        new call starts new masks. Called from a handler during a run, it marks from the next run (sh3_watch)."""
         if base is None or not (ran or read):
             self.lib.sh3_watch(self.c, 0, 0, None, None)
             self.watched = (None, None)

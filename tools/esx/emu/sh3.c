@@ -139,11 +139,12 @@ static void check(sh3 *c, uint32_t a, uint32_t n, int write) {
     if ((a & (n - 1)) || (!(c->s.sr & SR_MD) && (a & 0x80000000u))) raise_exc(c, write ? EXC_ADDR_WRITE : EXC_ADDR_READ, a);
 }
 
-static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) {
+/* A data read. `watched` is a constant where it is called: only the watched copy (rd_watched) marks for sh3_watch. */
+static FORCEINLINE uint32_t read_at(sh3 *c, uint32_t a, uint32_t n, int watched) {
     check(c, a, n, 0);
     if (a < 0xE0000000u) {                        /* P0 to P3: the MMU is off, so 29-bit physical */
         uint8_t *m = find(c, a & 0x1FFFFFFFu, n, READ);
-        if (m && c->watch_read) mark(c, c->watch_read, a & 0x1FFFFFFFu, n);
+        if (watched && m && c->watch_read) mark(c, c->watch_read, a & 0x1FFFFFFFu, n);
         if (m) return n == 1 ? m[0] : n == 2 ? (uint32_t)(m[0] << 8 | m[1])
                                              : (uint32_t)m[0] << 24 | (uint32_t)m[1] << 16 | (uint32_t)m[2] << 8 | m[3];
     } else if (n == 4 && (a == 0xFFFFFFD0u || a == 0xFFFFFFD4u || a == 0xFFFFFFD8u)) {
@@ -151,6 +152,9 @@ static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) {
     }
     return c->mmio ? c->mmio(c->ctx, a, 0, n, 0) : 0;
 }
+
+static uint32_t rd(sh3 *c, uint32_t a, uint32_t n) { return read_at(c, a, n, 0); }
+static uint32_t rd_watched(sh3 *c, uint32_t a, uint32_t n) { return read_at(c, a, n, 1); }
 
 static void wr(sh3 *c, uint32_t a, uint32_t v, uint32_t n) {
     check(c, a, n, 1);
@@ -169,9 +173,10 @@ static void wr(sh3 *c, uint32_t a, uint32_t v, uint32_t n) {
     if (c->mmio) c->mmio(c->ctx, a, v & (n == 4 ? 0xFFFFFFFFu : (1u << 8 * n) - 1), n, 1);
 }
 
-#define RB_(a) rd(c, (a), 1)
-#define RW_(a) rd(c, (a), 2)
-#define RL_(a) rd(c, (a), 4)
+/* w is a parameter of the function they are used in (exec, mac_l, mac_w): 1 in the watched copy (sh3_watch) */
+#define RB_(a) (w ? rd_watched(c, (a), 1) : rd(c, (a), 1))
+#define RW_(a) (w ? rd_watched(c, (a), 2) : rd(c, (a), 2))
+#define RL_(a) (w ? rd_watched(c, (a), 4) : rd(c, (a), 4))
 #define WB_(a, v) wr(c, (a), (v), 1)
 #define WW_(a, v) wr(c, (a), (v), 2)
 #define WL_(a, v) wr(c, (a), (v), 4)
@@ -230,6 +235,7 @@ static void privileged(sh3 *c) { if (!(c->s.sr & SR_MD)) illegal(c); }
 /* ---- instructions ------------------------------------------------------------------------ */
 
 static void step(sh3 *c, uint32_t op);
+static void step_watched(sh3 *c, uint32_t op);
 
 static int is_branch(uint32_t op) {
     switch (op >> 12) {
@@ -242,18 +248,27 @@ static int is_branch(uint32_t op) {
     }
 }
 
-/* The delay slot of a branch at `at`, then the jump. The target is taken before the slot runs. */
-static void delayed(sh3 *c, uint32_t at, uint32_t target) {
+/* The delay slot of a branch at `at`, then the jump. The target is taken before the slot runs. `watched` is a constant
+   where it is called: only the watched copy (slot_watched) marks for sh3_watch and runs the slot with its handlers. */
+static FORCEINLINE void slot_then_jump(sh3 *c, uint32_t at, uint32_t target, int watched) {
     uint32_t slot = fetch(c, at + 2);
-    if (c->watch_exec) mark(c, c->watch_exec, (at + 2) & 0x1FFFFFFFu, 2);
+    if (watched && c->watch_exec) mark(c, c->watch_exec, (at + 2) & 0x1FFFFFFFu, 2);
     c->s.trace[c->s.trace_pos++ & (TRACE - 1)] = at + 2;
     c->cur = at + 2;
     c->in_slot = 1;
     if (is_branch(slot)) illegal(c);
-    step(c, slot);
+    if (watched) step_watched(c, slot); else step(c, slot);
     c->in_slot = 0;
     c->s.icount++;
     c->s.pc = target;
+}
+
+static void slot_plain(sh3 *c, uint32_t at, uint32_t target) { slot_then_jump(c, at, target, 0); }
+static void slot_watched(sh3 *c, uint32_t at, uint32_t target) { slot_then_jump(c, at, target, 1); }
+
+/* w is a constant in each handler (exec): its copy of the slot */
+static FORCEINLINE void delayed(sh3 *c, uint32_t at, uint32_t target, int w) {
+    if (w) slot_watched(c, at, target); else slot_plain(c, at, target);
 }
 
 static int32_t s8(uint32_t v) { return (int32_t)(int8_t)(v & 0xFF); }
@@ -274,7 +289,7 @@ static void div1(sh3 *c, uint32_t m, uint32_t n) {
     SETT(q == mm);
 }
 
-static void mac_l(sh3 *c, uint32_t m, uint32_t n) {
+static void mac_l(sh3 *c, uint32_t m, uint32_t n, int w) {
     uint32_t *r = c->s.r;
     int32_t tn = (int32_t)RL_(r[n]);
     r[n] += 4;
@@ -295,7 +310,7 @@ static void mac_l(sh3 *c, uint32_t m, uint32_t n) {
     }
 }
 
-static void mac_w(sh3 *c, uint32_t m, uint32_t n) {
+static void mac_w(sh3 *c, uint32_t m, uint32_t n, int w) {
     uint32_t *r = c->s.r;
     int32_t tn = s16(RW_(r[n]));
     r[n] += 2;
@@ -316,7 +331,7 @@ static void mac_w(sh3 *c, uint32_t m, uint32_t n) {
 
 /* One instruction. The decoder's selectors come as parameters: op >> 12, op & 0xF, op & 0xFF and bits 11-8. The
    handlers below pass them as constants, so the compiler folds the nested switches away (step). */
-static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uint32_t lo8, uint32_t nn) {
+static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uint32_t lo8, uint32_t nn, int w) {
     uint32_t *r = c->s.r, pc = c->cur, n = NN, m = MM, a, v, t;
     switch (hi) {
     case 0x0:
@@ -333,9 +348,9 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
                 illegal(c); return;
             }
         case 0x3:
-            if (m == 0) { t = r[n]; c->s.pr = pc + 4; delayed(c, pc, pc + 4 + t); return; }  /* bsrf */
-            if (m == 2) { delayed(c, pc, pc + 4 + r[n]); return; }                           /* braf */
-            if (m == 8) return;                                                              /* pref */
+            if (m == 0) { t = r[n]; c->s.pr = pc + 4; delayed(c, pc, pc + 4 + t, w); return; }  /* bsrf */
+            if (m == 2) { delayed(c, pc, pc + 4 + r[n], w); return; }                           /* braf */
+            if (m == 8) return;                                                                 /* pref */
             illegal(c); return;
         case 0x4: WB_(r[n] + r[0], r[m]); return;
         case 0x5: WW_(r[n] + r[0], r[m]); return;
@@ -364,20 +379,20 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
             break;
         case 0xB:
             if (n) break;
-            if (m == 0) { delayed(c, pc, c->s.pr); return; }                                 /* rts */
+            if (m == 0) { delayed(c, pc, c->s.pr, w); return; }                              /* rts */
             if (m == 1) { privileged(c); c->s.sleeping = 1; c->s.pc = pc + 2; return; }     /* sleep */
             if (m == 2) {                                                                    /* rte */
                 privileged(c);
                 t = c->s.spc;
                 set_sr(c, c->s.ssr);
-                delayed(c, pc, t);
+                delayed(c, pc, t, w);
                 return;
             }
             break;
         case 0xC: r[n] = (uint32_t)s8(RB_(r[m] + r[0])); return;
         case 0xD: r[n] = (uint32_t)s16(RW_(r[m] + r[0])); return;
         case 0xE: r[n] = RL_(r[m] + r[0]); return;
-        case 0xF: mac_l(c, m, n); return;
+        case 0xF: mac_l(c, m, n, w); return;
         }
         illegal(c); return;
     case 0x1: WL_(r[n] + (op & 0xF) * 4, r[m]); return;
@@ -448,7 +463,7 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
             else if ((t & 0x1F) == 0) r[n] = 0;
             else r[n] >>= (~t & 0x1F) + 1;
             return;
-        case 0xF: mac_w(c, m, n); return;
+        case 0xF: mac_w(c, m, n, w); return;
         }
         if (lo4 == 0x3 && (m & 8)) { privileged(c); a = r[n] - 4; WL_(a, c->s.bank[m & 7]); r[n] = a; return; }  /* stc.l Rm_BANK,@-Rn */
         if (lo4 == 0x7 && (m & 8)) { privileged(c); v = RL_(r[n]); r[n] += 4; c->s.bank[m & 7] = v; return; }  /* ldc.l @Rm+,Rn_BANK */
@@ -465,7 +480,7 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
         case 0x08: r[n] <<= 2; return;
         case 0x09: r[n] >>= 2; return;
         case 0x0A: c->s.mach = r[n]; return;
-        case 0x0B: t = r[n]; c->s.pr = pc + 4; delayed(c, pc, t); return;       /* jsr */
+        case 0x0B: t = r[n]; c->s.pr = pc + 4; delayed(c, pc, t, w); return;    /* jsr */
         case 0x0E: privileged(c); set_sr(c, r[n]); return;
         case 0x10: r[n] -= 1; SETT(r[n] == 0); return;                           /* dt */
         case 0x11: SETT((int32_t)r[n] >= 0); return;                             /* cmp/pz */
@@ -490,7 +505,7 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
         case 0x28: r[n] <<= 16; return;
         case 0x29: r[n] >>= 16; return;
         case 0x2A: c->s.pr = r[n]; return;
-        case 0x2B: delayed(c, pc, r[n]); return;                                 /* jmp */
+        case 0x2B: delayed(c, pc, r[n], w); return;                              /* jmp */
         case 0x2E: privileged(c); c->s.vbr = r[n]; return;
         case 0x33: privileged(c); a = r[n] - 4; WL_(a, c->s.ssr); r[n] = a; return;
         case 0x37: privileged(c); v = RL_(r[n]); r[n] += 4; c->s.ssr = v; return;
@@ -531,13 +546,13 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
         case 0x8: SETT(r[0] == (uint32_t)s8(op)); return;
         case 0x9: if (T) c->s.pc = pc + 4 + 2 * s8(op); return;                         /* bt */
         case 0xB: if (!T) c->s.pc = pc + 4 + 2 * s8(op); return;                        /* bf */
-        case 0xD: t = T; delayed(c, pc, t ? pc + 4 + 2 * s8(op) : pc + 4); return;     /* bt/s */
-        case 0xF: t = T; delayed(c, pc, t ? pc + 4 : pc + 4 + 2 * s8(op)); return;     /* bf/s */
+        case 0xD: t = T; delayed(c, pc, t ? pc + 4 + 2 * s8(op) : pc + 4, w); return;  /* bt/s */
+        case 0xF: t = T; delayed(c, pc, t ? pc + 4 : pc + 4 + 2 * s8(op), w); return;  /* bf/s */
         }
         illegal(c); return;
     case 0x9: r[n] = (uint32_t)s16(RW_(pc + 4 + (op & 0xFF) * 2)); return;
-    case 0xA: delayed(c, pc, pc + 4 + 2 * s12(op)); return;
-    case 0xB: c->s.pr = pc + 4; delayed(c, pc, pc + 4 + 2 * s12(op)); return;
+    case 0xA: delayed(c, pc, pc + 4 + 2 * s12(op), w); return;
+    case 0xB: c->s.pr = pc + 4; delayed(c, pc, pc + 4 + 2 * s12(op), w); return;
     case 0xC: {
         uint32_t i = op & 0xFF, g = c->s.gbr;
         switch (nn) {
@@ -574,24 +589,34 @@ static FORCEINLINE void exec(sh3 *c, uint32_t op, uint32_t hi, uint32_t lo4, uin
 /* One handler per group (op >> 12) and the case its nested switch takes: op & 0xF in groups 0, 2, 3 and 6, op & 0xFF
    in group 4, bits 11-8 in groups 8 and C, the group alone in the others. Each runs exec() with those as constants.
    step() finds the handler of an opcode in a table made once (sh3_new), so an instruction costs one indirect call
-   instead of two or three switches; the decoder stays the one above, for the run loop and for delay slots alike. */
+   instead of two or three switches; the decoder stays the one above, for the run loop and for delay slots alike.
+   There are two sets: h* runs the instructions, hw* also marks for sh3_watch, so a run without the watch tests
+   nothing for it (sh3_run). */
 typedef void (*handler)(sh3 *c, uint32_t op);
-#define HEX16(m, a) m(a, 0) m(a, 1) m(a, 2) m(a, 3) m(a, 4) m(a, 5) m(a, 6) m(a, 7) \
-                    m(a, 8) m(a, 9) m(a, A) m(a, B) m(a, C) m(a, D) m(a, E) m(a, F)
-#define ROWS16(m) HEX16(m, 0) HEX16(m, 1) HEX16(m, 2) HEX16(m, 3) HEX16(m, 4) HEX16(m, 5) HEX16(m, 6) HEX16(m, 7) \
-                  HEX16(m, 8) HEX16(m, 9) HEX16(m, A) HEX16(m, B) HEX16(m, C) HEX16(m, D) HEX16(m, E) HEX16(m, F)
-#define LOW(g, k) static void h##g##k(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0x##k, 0, 0); }
-#define NIB(g, k) static void h##g##k(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0, 0, 0x##k); }
-#define G4(j, k) static void h4##j##k(sh3 *c, uint32_t op) { exec(c, op, 0x4, 0x##k, 0x##j##k, 0); }
-#define ONE(g) static void h##g(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0, 0, 0); }
-#define REF(g, k) h##g##k,
-#define REF4(j, k) h4##j##k,
-HEX16(LOW, 0) ONE(1) HEX16(LOW, 2) HEX16(LOW, 3) ROWS16(G4) ONE(5) HEX16(LOW, 6) ONE(7)
-HEX16(NIB, 8) ONE(9) ONE(A) ONE(B) HEX16(NIB, C) ONE(D) ONE(E) ONE(F)
-static const handler handlers[] = {
-    HEX16(REF, 0) h1, HEX16(REF, 2) HEX16(REF, 3) ROWS16(REF4) h5, HEX16(REF, 6) h7,
-    HEX16(REF, 8) h9, hA, hB, HEX16(REF, C) hD, hE, hF
-};
+#define HEX16(m, p, w, a) m(p, w, a, 0) m(p, w, a, 1) m(p, w, a, 2) m(p, w, a, 3) m(p, w, a, 4) m(p, w, a, 5) \
+                          m(p, w, a, 6) m(p, w, a, 7) m(p, w, a, 8) m(p, w, a, 9) m(p, w, a, A) m(p, w, a, B) \
+                          m(p, w, a, C) m(p, w, a, D) m(p, w, a, E) m(p, w, a, F)
+#define ROWS16(m, p, w) HEX16(m, p, w, 0) HEX16(m, p, w, 1) HEX16(m, p, w, 2) HEX16(m, p, w, 3) HEX16(m, p, w, 4) \
+                        HEX16(m, p, w, 5) HEX16(m, p, w, 6) HEX16(m, p, w, 7) HEX16(m, p, w, 8) HEX16(m, p, w, 9) \
+                        HEX16(m, p, w, A) HEX16(m, p, w, B) HEX16(m, p, w, C) HEX16(m, p, w, D) HEX16(m, p, w, E) \
+                        HEX16(m, p, w, F)
+#define LOW(p, w, g, k) static void p##g##k(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0x##k, 0, 0, w); }
+#define NIB(p, w, g, k) static void p##g##k(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0, 0, 0x##k, w); }
+#define G4(p, w, j, k) static void p##4##j##k(sh3 *c, uint32_t op) { exec(c, op, 0x4, 0x##k, 0x##j##k, 0, w); }
+#define ONE(p, w, g) static void p##g(sh3 *c, uint32_t op) { exec(c, op, 0x##g, 0, 0, 0, w); }
+#define REF(p, w, g, k) p##g##k,
+#define REF4(p, w, j, k) p##4##j##k,
+#define HANDLERS(p, w) \
+    HEX16(LOW, p, w, 0) ONE(p, w, 1) HEX16(LOW, p, w, 2) HEX16(LOW, p, w, 3) ROWS16(G4, p, w) ONE(p, w, 5) \
+    HEX16(LOW, p, w, 6) ONE(p, w, 7) HEX16(NIB, p, w, 8) ONE(p, w, 9) ONE(p, w, A) ONE(p, w, B) HEX16(NIB, p, w, C) \
+    ONE(p, w, D) ONE(p, w, E) ONE(p, w, F)
+#define TABLE(p) { \
+    HEX16(REF, p, 0, 0) p##1, HEX16(REF, p, 0, 2) HEX16(REF, p, 0, 3) ROWS16(REF4, p, 0) p##5, \
+    HEX16(REF, p, 0, 6) p##7, HEX16(REF, p, 0, 8) p##9, p##A, p##B, HEX16(REF, p, 0, C) p##D, p##E, p##F }
+HANDLERS(h, 0)
+HANDLERS(hw, 1)
+static const handler handlers[] = TABLE(h);
+static const handler watched_handlers[] = TABLE(hw);
 static const uint16_t cases[16] = { 16, 1, 16, 16, 256, 1, 16, 1, 16, 1, 1, 1, 16, 1, 1, 1 };   /* handlers per group */
 static uint16_t decoded[65536];  /* opcode -> index in handlers; the same for every core, made by the first sh3_new */
 static volatile int decoded_ready;
@@ -608,6 +633,7 @@ static void decode_all(void) {
 }
 
 static void step(sh3 *c, uint32_t op) { handlers[decoded[op]](c, op); }
+static void step_watched(sh3 *c, uint32_t op) { watched_handlers[decoded[op]](c, op); }
 
 /* ---- the run loop ------------------------------------------------------------------------ */
 
@@ -620,6 +646,30 @@ static int is_exit(sh3 *c, uint32_t pc) {
 
 static int irq_ready(sh3 *c) {
     return c->s.irq_level > ((c->s.sr & SR_IMASK) >> 4) && !(c->s.sr & SR_BL);
+}
+
+/* Instructions until the limit or a stop. `w` is a constant at both calls: the copy for sh3_watch marks what runs and
+   takes the watched handlers. */
+static FORCEINLINE void run(sh3 *c, uint64_t limit, int w) {
+    sh3_state *s = S;
+    while (s->icount < limit) {
+        if (s->irq_level && irq_ready(c)) {
+            s->sleeping = 0;
+            s->intevt = s->irq_intevt;
+            enter(c, s->pc, 0x600);
+            if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; return; }
+        }
+        if (s->sleeping) { s->stop = STOP_SLEEP; return; }
+        uint32_t pc = s->pc, op = fetch(c, pc);
+        if (w && c->watch_exec) mark(c, c->watch_exec, pc & 0x1FFFFFFFu, 2);
+        s->trace[s->trace_pos++ & (TRACE - 1)] = pc;
+        c->cur = pc;
+        s->pc = pc + 2;
+        if (w) step_watched(c, op); else step(c, op);
+        s->icount++;
+        if (s->stop) return;                                                     /* the host asked, from a callback */
+        if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; return; }
+    }
 }
 
 API uint32_t sh3_run(sh3 *c, uint64_t count) {
@@ -644,24 +694,8 @@ API uint32_t sh3_run(sh3 *c, uint64_t count) {
         break;
     }
     }
-    while (s->icount < limit) {
-        if (s->irq_level && irq_ready(c)) {
-            s->sleeping = 0;
-            s->intevt = s->irq_intevt;
-            enter(c, s->pc, 0x600);
-            if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; break; }
-        }
-        if (s->sleeping) { s->stop = STOP_SLEEP; break; }
-        uint32_t pc = s->pc, op = fetch(c, pc);
-        if (c->watch_exec) mark(c, c->watch_exec, pc & 0x1FFFFFFFu, 2);
-        s->trace[s->trace_pos++ & (TRACE - 1)] = pc;
-        c->cur = pc;
-        s->pc = pc + 2;
-        step(c, op);
-        s->icount++;
-        if (s->stop) break;                                                      /* the host asked, from a callback */
-        if (is_exit(c, s->pc)) { s->stop = STOP_EXIT; break; }
-    }
+    if (c->watch_exec || c->watch_read) run(c, limit, 1);
+    else run(c, limit, 0);
     return s->stop;
 }
 
@@ -719,8 +753,8 @@ API void sh3_clear_exits(sh3 *c) { c->nexit = 0; memset(c->exitmap, 0, sizeof c-
 /* Marks from now on which bytes of the physical window [base, base + size) the CPU runs and reads, one byte per byte
    of it set to 1: in `exec` both bytes of every instruction it fetches, a delay slot's too, in `read` every byte a data
    read of mapped memory takes (a PC-relative literal is one; a fetch and MOVA are not). Accesses through the callback
-   are not marked. A mask that is NULL is not kept; both NULL switch the watch off, then it is one test per instruction
-   and per read. */
+   are not marked. A mask that is NULL is not kept; both NULL switch the watch off. sh3_run takes the watched copy of
+   the handlers only while a mask is set, chosen when it starts: a watch set from a callback marks from the next run. */
 API void sh3_watch(sh3 *c, uint32_t base, uint32_t size, uint8_t *exec, uint8_t *read) {
     c->watch_base = base;
     c->watch_size = size;
