@@ -1,0 +1,106 @@
+# The ESX-1's firmware check (docs/esx-emulator.md, "Check und Tests"), in the form of firmware-check.yml for the
+# Electribe 2; Verify patches, the fork check and the release call it. Korg's three files of the ESX-1 never enter the
+# repository: each job loads them from the links in the secrets ESX_BFS_URL, ESX_BSS_URL and ESX_BDS_URL and stops when
+# a file is not the expected one (ESX_FIRMWARE in tools/ci/firmware-matrix.mjs names the secret and the SHA-256 of each
+# file, as the matrix of firmware-check.yml does for the Electribe 2's). No job uploads an artifact or saves a
+# cache of its own. Of firmware-check.yml's inputs only ref and save-cache apply: the ESX-1 has one set of files, no
+# patch yet, so no case module and no shards.
+name: ESX-1 firmware check
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      # false for code that is not merged yet (fork-check.yml): no npm cache is written.
+      save-cache:
+        type: boolean
+        default: true
+    # Callers with `secrets: inherit` pass these too; fork-check.yml passes only these, so its jobs hold no other secret.
+    secrets:
+      ESX_BFS_URL:
+        required: false
+      ESX_BSS_URL:
+        required: false
+      ESX_BDS_URL:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  GELUMPE_JOBS: "4"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      firmware: ${{ steps.matrix.outputs.firmware }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - id: matrix
+        run: node tools/ci/firmware-matrix.mjs esx >> "$GITHUB_OUTPUT"
+
+  # The check before the export (tools/esx/emu/check.py) with Korg's OS as its own copy: every start way, the start
+  # phase and the DSP interface.
+  check:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/esx-firmware-input
+        with:
+          bfs-url: ${{ secrets[fromJSON(needs.plan.outputs.firmware).bfs.secret] }}
+          bfs-sha256: ${{ fromJSON(needs.plan.outputs.firmware).bfs.sha256 }}
+          bss-url: ${{ secrets[fromJSON(needs.plan.outputs.firmware).bss.secret] }}
+          bss-sha256: ${{ fromJSON(needs.plan.outputs.firmware).bss.sha256 }}
+          bds-url: ${{ secrets[fromJSON(needs.plan.outputs.firmware).bds.secret] }}
+          bds-sha256: ${{ fromJSON(needs.plan.outputs.firmware).bds.sha256 }}
+          save-cache: ${{ inputs.save-cache }}
+      - name: Check the OS as its own copy
+        run: tools/emu/.venv/bin/python tools/esx/emu/check.py --base "$RUNNER_TEMP/esx/ESX.BSS" --patched "$RUNNER_TEMP/esx/ESX.BSS" --fw-dir "$RUNNER_TEMP/esx"
+
+  # The tests with the ESX-1's firmware (docs/esx-emulator.md, "Tests"): its Python tests, the bootloader routines
+  # (runner.py), the start, the check of a copy and the service.
+  smoke:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/esx-firmware-input
+        with:
+          bfs-url: ${{ secrets[fromJSON(needs.plan.outputs.firmware).bfs.secret] }}
+          bfs-sha256: ${{ fromJSON(needs.plan.outputs.firmware).bfs.sha256 }}
+          bss-url: ${{ secrets[fromJSON(needs.plan.outputs.firmware).bss.secret] }}
+          bss-sha256: ${{ fromJSON(needs.plan.outputs.firmware).bss.sha256 }}
+          bds-url: ${{ secrets[fromJSON(needs.plan.outputs.firmware).bds.secret] }}
+          bds-sha256: ${{ fromJSON(needs.plan.outputs.firmware).bds.sha256 }}
+          save-cache: ${{ inputs.save-cache }}
+      - name: The ESX-1's firmware in the emulator
+        env:
+          ESX_EMU_REQUIRED: "1"
+          ESX_FW_DIR: ${{ runner.temp }}/esx
+        run: node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs
+
+  complete:
+    needs: [check, smoke]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          CHECK: ${{ needs.check.result }}
+          SMOKE: ${{ needs.smoke.result }}
+        run: '[ "$CHECK" = success ] && [ "$SMOKE" = success ]'

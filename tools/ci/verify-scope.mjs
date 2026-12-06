@@ -9,6 +9,10 @@
  * A file the workflow's `paths:` filter does not take changes no patched copy and no check, so it adds nothing. Every
  * other file has to be in TABLE; a file that is not, or that the table maps to ALL (the shared core), means every case
  * module. Unknown means all, never less.
+ *
+ * The ESX-1 has a check of its own in the same workflow (job verify-esx, .github/workflows/esx-firmware-check.yml).
+ * ESX_PATHS lists what it is made of; the files that only it is made of start no case and, on their own, not the
+ * Electribe 2's check (e2Paths).
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,6 +20,24 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 export const ALL = "all";
+
+/** A glob of the workflow's `paths:` as a RegExp: `**` is any path, `*` stays inside one folder. */
+const glob = g => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*")}$`);
+
+/** What only the ESX-1's check is made of: its tools, its tests, its action and its workflow. */
+const ESX_OWN = ["tools/esx/**", "test/esx-*.test.mjs", ".github/workflows/esx-firmware-check.yml", ".github/actions/esx-firmware-input/**"];
+
+/**
+ * What the ESX-1's check is made of, as globs like the workflow's `paths:`: its own files, the modules of tools/emu its
+ * tools load (test/verify-scope.test.mjs follows their imports), the environment its action installs, the
+ * fingerprints of its three files and the workflow that calls it. The workflow's `paths:` lists them too, so a push
+ * starts it; workflowPaths() reads that one list, which holds the Electribe 2's as well, so the ESX-1's own list is here.
+ */
+export const ESX_PATHS = [...ESX_OWN,
+  "tools/emu/cachefiles.py", "tools/emu/check_shards.py", "tools/emu/fat32.py", "tools/emu/flashstore.py",
+  "tools/emu/http_service.py", "tools/emu/lifetime.py", "tools/emu/parallel.py", "tools/emu/progress.py",
+  "tools/emu/shard_weights.py", "tools/emu/taskcache.py", "tools/emu/requirements.txt", "tools/ci/firmware-matrix.mjs",
+  ".github/workflows/verify-patches.yml"];
 
 /** The case modules check.py runs (CASE_MODULES there; test/verify-scope.test.mjs keeps both the same). */
 export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases",
@@ -38,6 +60,11 @@ export const TABLE = [
   // tests of the tools themselves change no patched copy and no check
   [/^tools\/(emu|patch)\/test_[^/]*\.py$/, []],
   [/^tools\/emu\/(README\.md|LICENSE)$/, []],
+  // the ESX-1's own files: its own check (esxPaths), no case of the Electribe 2
+  [new RegExp(ESX_OWN.map(g => glob(g).source).join("|")), []],
+  // the ESX-1's patch core and its patches: src/hooks.mjs and src/patch.mjs load them, but use them only for a patch
+  // with builds ["esx"]; the Electribe 2's start scenarios run, no case module
+  [/^data\/(hooks|patch-ram)-esx\.mjs$|^data\/patches\/[^/]*-esx\.json$/, []],
 
   // case modules: the module itself, and the ones that import from it
   [/^tools\/emu\/splash_cases\.py$/, ALL],
@@ -158,10 +185,22 @@ export const TABLE = [
 export function workflowPaths(text = readFileSync(`${root}.github/workflows/verify-patches.yml`, "utf8")) {
   const block = text.match(/^ {4}paths:\r?\n((?: {6}- .*\r?\n)+)/m)[1];
   const globs = [...block.matchAll(/- "([^"]+)"/g)].map(m => m[1]);
-  const re = g => new RegExp(`^${g.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "\0").replace(/\*/g, "[^/]*").replace(/\0/g, ".*")}$`);
-  const take = globs.filter(g => !g.startsWith("!")).map(re);
-  const drop = globs.filter(g => g.startsWith("!")).map(g => re(g.slice(1)));
+  const take = globs.filter(g => !g.startsWith("!")).map(glob);
+  const drop = globs.filter(g => g.startsWith("!")).map(g => glob(g.slice(1)));
   return f => take.some(r => r.test(f)) && !drop.some(r => r.test(f));
+}
+
+/** True for a file whose change needs the Electribe 2's check: the workflow's paths without the ESX-1's own files. */
+export function e2Paths(text) {
+  const runs = workflowPaths(text);
+  const own = ESX_OWN.map(glob);
+  return f => runs(f) && !own.some(r => r.test(f));
+}
+
+/** True for a file whose change needs the ESX-1's check (ESX_PATHS). */
+export function esxPaths() {
+  const runs = ESX_PATHS.map(glob);
+  return f => runs.some(r => r.test(f));
 }
 
 /** The case modules for one changed file: an array, or ALL. */

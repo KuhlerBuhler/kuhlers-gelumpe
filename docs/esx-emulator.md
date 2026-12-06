@@ -42,6 +42,7 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 | `site/app/esx-art.mjs` | die ESX-1 in Linien für die Karte des Emulators auf der Startseite | `site/app/e2-art.mjs` |
 | `data/panel-esx.mjs` | Tasten, LEDs, Regler und Symbole des Displays mit ihren Belegen | `data/panel.mjs` |
 | `test/panel-esx.test.mjs`, `test/e2e/emulator-esx.e2e.mjs` | die Tabelle der Front, die Seite gegen einen nachgestellten Dienst | `test/panel.test.mjs`, `test/e2e/support/emulator-suite.mjs` |
+| `.github/workflows/esx-firmware-check.yml`, `.github/actions/esx-firmware-input/` | die Prüfung in der CI, Job `verify-esx` im Workflow "Verify patches": die drei Dateien aus Secrets, `check.py` und die Tests mit Firmware ([Tests](#tests)) | `.github/workflows/firmware-check.yml`, `.github/actions/firmware-input/` |
 
 Neun Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
 `lifetime.py` (ein Werkzeug endet mit dem Prozess, der es gestartet hat), `parallel.py` (Läufe nebeneinander in
@@ -1189,6 +1190,18 @@ weiterer Test jede Befehlsform des Assemblers mit Capstone ab, mit `ESX_FW_DIR` 
 
 Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner, nicht aber `test_server`, der keinen
 Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.
+
+In GitHub laufen die drei Testdateien mit Firmware (der zweite Befehl oben) und `check.py` mit Korgs OS als eigener
+Kopie im Workflow "Verify patches", Job `verify-esx` (`.github/workflows/esx-firmware-check.yml`), wie die Prüfung der
+Electribe 2 in `firmware-check.yml`: bei jedem Pull Request, der etwas ändert, woraus diese Prüfung besteht
+(`ESX_PATHS` in `tools/ci/verify-scope.mjs`, mit den Bausteinen aus `tools/emu`, die ihre Werkzeuge laden), bei jedem
+Push nach `develop`, der den Workflow startet, und vor jedem Release ([Entwicklung](development.md#release)). Die drei
+Dateien lädt er über die Secrets `ESX_BFS_URL`, `ESX_BSS_URL` und `ESX_BDS_URL` und prüft sie gegen ihre SHA-256 in
+`tools/ci/firmware-matrix.mjs` (Bootloader 1.01, OS 1.02, DSP-Programm 1.02); in ein Artefakt oder einen Cache geht
+keine. Solange der Maintainer die drei Secrets nicht angelegt hat, scheitert der Job mit "firmware download secret is
+not set" und mit ihm der Check `patches` jedes solchen Pull Requests und Pushes, und jedes Release scheitert, auch
+eines nur für die Electribe 2. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS` ändert,
+braucht sie nicht.
 
 <a id="grenzen"></a>
 

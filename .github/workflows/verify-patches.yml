@@ -1,13 +1,16 @@
 # Patch verification runs the selected cases on develop and every case for full checks.
 # All four hardware variants use the shared sharded emulator workflow. Only full checks
 # write verified.json; unchanged UI pull requests still report the patches gate immediately.
+# The ESX-1's check (esx-firmware-check.yml) runs beside it on a pull request that touches what it is made of and on
+# every push.
 name: Verify patches
 
 on:
   pull_request:
   push:
     branches: [develop]
-    # tools/ci/verify-scope.mjs reads this list too (workflowPaths): a pull request outside it skips the check
+    # tools/ci/verify-scope.mjs reads this list too (workflowPaths): a pull request outside it skips the check. The
+    # ESX-1's part of it is ESX_PATHS there.
     paths:
       - "data/patches/**"
       - "!data/patches/verified.json"
@@ -43,18 +46,22 @@ on:
       - "src/record.mjs"
       - "src/script/**"
       - "src/units.mjs"
+      - "test/esx-*.test.mjs"
       - "tools/ci/verify-scope.mjs"
       - "tools/device/**"
       - "tools/dsp/**"
       - "tools/ci/firmware-matrix.mjs"
       - "tools/emu/**"
+      - "tools/esx/**"
       - "tools/lang/**"
       - "tools/load-gate.mjs"
       - "tools/patch/**"
       - "tools/verify-patches.mjs"
       - ".github/workflows/verify-patches.yml"
       - ".github/workflows/firmware-check.yml"
+      - ".github/workflows/esx-firmware-check.yml"
       - ".github/actions/firmware-input/**"
+      - ".github/actions/esx-firmware-input/**"
       - ".github/actions/dsp-worker/**"
   workflow_dispatch:
     inputs:
@@ -83,6 +90,8 @@ jobs:
       sha: ${{ steps.sha.outputs.sha }}
       branch: ${{ steps.sha.outputs.branch }}
       run: ${{ steps.own.outputs.run || steps.paths.outputs.run || 'true' }}
+      # a run by hand is there for the Electribe 2's verified.json, which the ESX-1 has no part in: only the Electribe 2's
+      run_esx: ${{ steps.own.outputs.run || steps.paths.outputs.run_esx || (github.event_name == 'workflow_dispatch' && 'false') || 'true' }}
       full: ${{ steps.scope.outputs.full || steps.push.outputs.full || 'true' }}
       cases: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
     permissions:
@@ -114,6 +123,10 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
       # A pull request that changes none of the paths above has nothing to check; "patches" passes without a check.
+      # Each device has its own check: the ESX-1's runs for ESX_PATHS (esxPaths), the Electribe 2's for the list without
+      # the files only the ESX-1's is made of (e2Paths), so a pull request of one device never waits for the other. When
+      # the files are not known (too many), both run, and so they do on every push: a newer push cancels the run of an
+      # older one, and its own run checks all of it again.
       - id: paths
         if: github.event_name == 'pull_request'
         env:
@@ -123,10 +136,15 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename' > "$RUNNER_TEMP/changed.txt"
           # the API lists at most 3000 files
           [ "$(wc -l < "$RUNNER_TEMP/changed.txt")" -ge 3000 ] && exit 0
-          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { workflowPaths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(workflowPaths()).length)' < "$RUNNER_TEMP/changed.txt")
+          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { e2Paths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(e2Paths()).length)' < "$RUNNER_TEMP/changed.txt")
           if [ "$n" = 0 ]; then
-            echo "::notice::the pull request changes nothing the check is made of, nothing to check."
+            echo "::notice::the pull request changes nothing the check of the Electribe 2 is made of, nothing to check there."
             echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { esxPaths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(esxPaths()).length)' < "$RUNNER_TEMP/changed.txt")
+          if [ "$n" = 0 ]; then
+            echo "::notice::the pull request changes nothing the check of the ESX-1 is made of, nothing to check there."
+            echo "run_esx=false" >> "$GITHUB_OUTPUT"
           fi
       # Feature PRs run start scenarios and cases for their changed files, and write nothing.
       - id: scope
@@ -158,23 +176,42 @@ jobs:
       shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
     secrets: inherit
 
-  # One check for the four firmware jobs, which automerge.yml waits for: the check passed, or there was nothing to
-  # check. A fork's pull request that needs the check (no secrets to run it) fails it; after a review the label
-  # safe-to-test runs it in fork-check.yml, which writes its own check `patches` on the head commit.
+  # The ESX-1's check on its three files (tools/esx/emu/check.py and the tests with its firmware). It needs the secrets
+  # ESX_BFS_URL, ESX_BSS_URL and ESX_BDS_URL; without them its download fails, and with it "patches".
+  verify-esx:
+    needs: ref
+    if: >-
+      needs.ref.outputs.run_esx == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/esx-firmware-check.yml
+    with:
+      ref: ${{ needs.ref.outputs.sha }}
+    secrets: inherit
+
+  # One check for the firmware jobs of both devices, which automerge.yml waits for: each check the change needs passed,
+  # or there was nothing to check. A check the change does not need is skipped and counts for nothing, so a pull request
+  # of fewer than 3000 files that touches nothing of ESX_PATHS never fails on the ESX-1's. A fork's pull request that
+  # needs a check (no secrets to run it) fails it; after a review the label safe-to-test runs it in fork-check.yml,
+  # which writes its own check `patches` on the head commit.
   patches:
-    needs: [ref, verify]
+    needs: [ref, verify, verify-esx]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - env:
           REF: ${{ needs.ref.result }}
           RUN: ${{ needs.ref.outputs.run }}
+          RUN_ESX: ${{ needs.ref.outputs.run_esx }}
           VERIFY: ${{ needs.verify.result }}
+          VERIFY_ESX: ${{ needs.verify-esx.result }}
         run: |
           [ "$REF" = success ] || { echo "::error::the first job did not pass"; exit 1; }
-          if [ "$RUN" = false ]; then echo "nothing to check"; exit 0; fi
-          [ "$VERIFY" != skipped ] || { echo "::error::no check ran (a pull request from a fork has no secrets): a maintainer reads the diff and adds the label safe-to-test (workflow Fork firmware check)."; exit 1; }
-          [ "$VERIFY" = success ]
+          if [ "$RUN" = false ] && [ "$RUN_ESX" = false ]; then echo "nothing to check"; exit 0; fi
+          if { [ "$RUN" != false ] && [ "$VERIFY" = skipped ]; } || { [ "$RUN_ESX" != false ] && [ "$VERIFY_ESX" = skipped ]; }; then
+            echo "::error::no check ran (a pull request from a fork has no secrets): a maintainer reads the diff and adds the label safe-to-test (workflow Fork firmware check)."; exit 1
+          fi
+          [ "$RUN" = false ] || [ "$VERIFY" = success ]
+          [ "$RUN_ESX" = false ] || [ "$VERIFY_ESX" = success ]
 
   join:
     needs: [ref, verify]

@@ -144,6 +144,9 @@ in zwei, die Browsertests in vier Teilen nebeneinander (`--test-shard`), die Pr�
 `browser` fassen die Teile zusammen. Ändert ein Pull Request nur Markdown oder andere
 Workflows, laufen nur die Einheitstests, die Dokumente lesen, und keine Browsertests (ausgenommen
 `DESIGN.md`, `docs/plugins*.md` und `third_party/`, die die Seite und die Tests lesen).
+Die Zeile "ESX-1-Emulator mit Firmware" läuft dazu im Workflow "Verify patches" (Job `verify-esx`), mit Korgs drei
+Dateien der ESX-1 aus Secrets: bei einem Pull Request, der etwas ändert, woraus diese Prüfung besteht, bei jedem Push
+nach `develop`, der den Workflow startet, und vor jedem Release (unter [Release](#release), "Geprüfte Kopien").
 
 `npm run test:e2e` startet die Testdateien nacheinander, damit nicht
 für jeden CPU-Kern eine eigene Chrome-Instanz um denselben Rechner konkurriert.
@@ -201,7 +204,8 @@ sie werden diese übersprungen; ebenso `E2_BLUE_VSB` (die blaue Electribe 2) fü
 [ESX-1-Emulators](esx-emulator.md#tests); `ESX_EMU_REQUIRED=1` macht sie zur Pflicht, `test:all` setzt es mit
 `ESX_FW_DIR`. Für
 Tests, die auf einem echten Flash-Abbild aufsetzen, gibt es `E2_FLASH`. In CI stellt
-`E2_ARM_REQUIRED` sicher, dass die ARM-Prüfungen laufen.
+`E2_ARM_REQUIRED` sicher, dass die ARM-Prüfungen laufen, und `.github/workflows/esx-firmware-check.yml` setzt
+`ESX_FW_DIR` (der Ordner `$RUNNER_TEMP/esx` mit den drei Dateien aus den Secrets) und `ESX_EMU_REQUIRED=1`.
 
 `test/script-runtime.test.mjs` wendet die Laufzeit der Hacktribe auf `E2_VSB` an. Zeigt `E2_VSB` auf die rote oder
 blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VSB` auf die Hacktribe-Datei stellen und
@@ -502,7 +506,8 @@ noch nicht eingebaut.
    merge" selbst, sobald jemand mit Schreibrecht ihn freigegeben hat und alle Checks grün sind (siehe unten).
 3. Der Merge startet den Workflow. Steht in `package.json` eine Version ohne Tag und gibt es ihre Notizen, baut er die
    Apps auf allen Systemen (`build-apps.yml`), prüft den BLECHTRIBE-Satz im Emulator auf Hacktribes, Korgs roter und blauer
-   2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
+   2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), daneben die ESX-1 auf ihren drei Dateien
+   (`esx-firmware-check.yml`), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
    `main` endet nach dem ersten Schritt.
 
@@ -560,6 +565,19 @@ Korgs drei 2.02 kommen nie ins Repo. Der Workflow lädt sie über die Links in d
 Hacktribe für die blaue macht er selbst aus der Hacktribe-Datei: Byte `0x12` auf `0x00`, `0x2E` auf `0x23`, danach
 SHA-256 `2b2e1c2f…`. Fehlt in `data/patches/verified.json` das Paar einer der vier, warnt der Lauf: die App prüft diese Datei dann vor dem
 Patchen selbst im Emulator.
+
+Ebenso kommen die drei Dateien der [ESX-1](glossary.md#esx-1) (Bootloader 1.01, OS 1.02, DSP-Programm 1.02) nie ins
+Repo. Ihre Prüfung (`.github/workflows/esx-firmware-check.yml`) lädt sie über die Secrets `ESX_BFS_URL`, `ESX_BSS_URL`
+und `ESX_BDS_URL` in einen leeren Ordner `$RUNNER_TEMP/esx` und bricht ab, wenn eine Datei nicht die SHA-256 aus
+`ESX_FIRMWARE` in `tools/ci/firmware-matrix.mjs` hat; in ein Artefakt oder einen Cache geht keine. **Die drei Secrets
+legt der Maintainer an, bevor dieser Stand nach `develop` kommt.** Ohne sie scheitert der Job `verify-esx` mit
+"firmware download secret is not set (ESX_BFS_URL)" (oder dem Namen des fehlenden) und mit ihm der Check `patches`:
+bei jedem Pull Request, der eine Datei aus `ESX_PATHS` (`tools/ci/verify-scope.mjs`) ändert, auch nur einen der
+Bausteine aus `tools/emu`, die beide Geräte laden (etwa `progress.py`, `parallel.py`, `taskcache.py`),
+`tools/emu/requirements.txt`, `tools/ci/firmware-matrix.mjs` oder `verify-patches.yml`; bei einem Pull Request, dessen
+Dateien GitHub nicht alle nennt (3000 und mehr); bei jedem Push nach `develop`, der den Workflow startet; und bei jedem
+Release, auch einem nur für die Electribe 2. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS`
+ändert, braucht sie nicht.
 
 **Von Hand** geht es weiter so, etwa wenn GitHubs Runner ausfallen:
 
@@ -692,8 +710,8 @@ jede Datei in einem eigenen Job nebeneinander, und schreibt die Einträge in ein
 
 Er startet bei jedem Pull Request, damit der Check `patches` immer erscheint und "Automerge" auf ihn warten kann.
 Geprüft wird nur, wenn der PR den Patch-Satz (`data/patches/`), etwas, das `verify-patches.mjs` lädt, `tools/patch/`
-oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow); sonst ist `patches` nach dem ersten Job grün. Was
-dann läuft, hängt von der Basis ab:
+oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow, ohne die, aus denen nur die Prüfung der ESX-1 besteht,
+siehe unten); sonst ist `patches` nach dem ersten Job grün. Was dann läuft, hängt von der Basis ab:
 
 - **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien nur die Startszenarien (`check.py --quick`)
   und die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
@@ -714,23 +732,50 @@ dann läuft, hängt von der Basis ab:
   werden nur die Tasks, deren Eingaben oder benutzte Dateien sich geändert haben. Ein neuer develop-Stand
   ersetzt die noch laufenden Teilläufe des alten; der neueste Stand prüft wieder alle Fallmodule.
 
+Daneben prüft derselbe Workflow die [ESX-1](esx-emulator.md#check-und-tests) (Job `verify-esx`,
+`.github/workflows/esx-firmware-check.yml` mit der Action `.github/actions/esx-firmware-input`, in der Form von
+`firmware-check.yml`): `tools/esx/emu/check.py` mit Korgs OS als eigener Kopie und die drei Testdateien mit ihrer
+Firmware (`test/esx-emu.test.mjs`, `test/esx-emulator.test.mjs`, `test/esx-emulator-service.test.mjs` mit `ESX_FW_DIR`
+und `ESX_EMU_REQUIRED=1`), je in einem Job, ohne Teile und ohne Case-Module, denn für die ESX-1 gibt es noch keinen
+Patch. Bei einem Pull Request läuft sie, wenn er etwas ändert, woraus sie besteht (`ESX_PATHS` in
+`tools/ci/verify-scope.mjs`): `tools/esx/`, `test/esx-*.test.mjs`, ihre Action und ihr Workflow, die Bausteine aus
+`tools/emu`, die ihre Werkzeuge laden, die Python-Umgebung (`tools/emu/requirements.txt`), die SHA-256 ihrer Dateien
+in `tools/ci/firmware-matrix.mjs` und `verify-patches.yml`, das sie aufruft. Diese Pfade stehen auch unter `push:`.
+Eine Datei, aus der nur die Prüfung der ESX-1 besteht, startet weder ein Case-Modul noch allein die Prüfung der
+Electribe 2; was beide laden (etwa `tools/emu/parallel.py`), startet beide. Der Patch-Kern der ESX-1
+(`data/hooks-esx.mjs`, `data/patch-ram-esx.mjs`) und ihre Patches (`data/patches/*-esx.json`) starten bei der
+Electribe 2 nur die Startszenarien: `src/hooks.mjs` und `src/patch.mjs` laden sie, kein Case-Modul prüft sie. Kennt
+der erste Job die Dateien nicht (3000 und mehr), laufen beide. Bei einem Push nach `develop` laufen beide immer, wie
+die Prüfung der Electribe 2 schon zuvor: ein neuer Push bricht den Lauf des alten ab, und sein eigener prüft alles
+wieder. `patches` ist grün, wenn jede Prüfung, die die Änderung braucht, bestanden hat; eine, die sie nicht braucht,
+wird übersprungen und zählt nicht. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS` ändert,
+wird also nie wegen der ESX-1 rot; jeder andere braucht ihre drei Secrets (oben unter [Release](#release)): ohne sie
+scheitert `verify-esx` beim Herunterladen.
+
 Gepusht wird mit dem Token von Blechy, damit der neue Commit seine Tests bekommt; ein Lauf auf diesem Commit endet nach dem
 ersten Schritt. Ein neuer Push bricht den laufenden Check eines PRs ab. Die Liste der Pfade hält `test/verify-patches.test.mjs` vollständig.
 
 **Pull Requests aus Forks** haben keine Secrets, ihr eigener Check `patches` wird rot. Nach dem Lesen des ganzen Diffs
 setzt ein Maintainer das Label `safe-to-test`. Der Workflow "Fork firmware check" (`.github/workflows/fork-check.yml`,
 `pull_request_target` in der Fassung der Basis) prüft dann genau den Head-Commit, auf dem das Label gesetzt wurde: wie ein
-PR nach `develop` (Startszenarien und die Case-Module aus `verify-scope.mjs`), mit nur den drei Firmware-Downloads als
-Secrets und ohne Cache zu schreiben. Das Ergebnis steht als neuer Check `patches` auf diesem Commit. Ein neuer Push
+PR nach `develop` (Startszenarien und die Case-Module aus `verify-scope.mjs`, die Prüfung der ESX-1, wenn er ihre Pfade
+ändert), mit nur den Firmware-Downloads als Secrets (drei für die Electribe 2, drei für die ESX-1; jede Prüfung bekommt
+nur ihre) und ohne Cache zu schreiben. Das Ergebnis steht als neuer Check `patches` auf diesem Commit, grün, wenn jede
+Prüfung, die er braucht, bestanden hat. Ein neuer Push
 entfernt das Label und bricht den laufenden Check ab; für den neuen Stand braucht es das Label wieder. Nicht gestartet
 wird bei einem Label von jemandem ohne Schreibrecht und bei einem PR, der `.github/` ändert (dessen Actions bekämen die
 Downloads): der wird von Hand geprüft. Der Code des Forks läuft dabei neben Korgs Firmware und hat Netz: das Label
 setzt nur, wer den Code auch so laufen lassen würde. Gemergt werden Fork-PRs weiter von Hand, "Automerge" nimmt keine.
 
 *English:* a fork pull request gets the firmware check when a maintainer, after reading the whole diff, adds the label
-`safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the three firmware
-downloads, writes no cache and reports the check `patches` on that commit. A new push removes the label. Pull requests
-that change `.github/` are not run; they are checked by hand.
+`safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the firmware downloads
+(three for the Electribe 2; three for the ESX-1, whose check runs when the pull request touches its paths; each check
+gets only its own), writes no cache and reports the check `patches` on that commit, passed when every check it needs
+passed. A new push removes the label. Pull requests that change `.github/` are not run; they are checked by hand. The
+ESX-1's check needs the secrets `ESX_BFS_URL`, `ESX_BSS_URL` and `ESX_BDS_URL`, which the maintainer adds first. Until
+they exist, `patches` fails on every pull request that touches `ESX_PATHS` in `tools/ci/verify-scope.mjs` (the
+modules of `tools/emu` both devices load included) and on every push to `develop` that starts Verify patches, and
+every release fails, also one for the Electribe 2 alone.
 
 Von Hand, für einen beliebigen Branch:
 
@@ -740,7 +785,8 @@ gh workflow run verify-patches.yml --ref release/X.Y.Z -f branch=release/X.Y.Z
 
 `--ref` wählt die [Fassung des Workflows](https://cli.github.com/manual/gh_workflow_run),
 `branch` den zu prüfenden Branch. Für einen vollständigen Lauf auf develop also beide auf
-`develop` setzen. Ohne `--ref` stammt die Workflowfassung vom Standardbranch main,
+`develop` setzen. Die Prüfung der ESX-1 läuft dabei nicht: der Lauf ist für den Patch-Satz und die `verified.json` der
+Electribe 2 da, und die ESX-1 hat keine. Ohne `--ref` stammt die Workflowfassung vom Standardbranch main,
 auch wenn `branch` einen anderen Quellstand nennt. Die lokal eingebundene gemeinsame
 [Firmwareprüfung](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow)
 kommt aus derselben Workflowrevision.
@@ -847,6 +893,8 @@ neuem NAND und mit einem eigenen (`--nand`), damit auch der Start von einem neue
 tools/emu/.venv/bin/python tools/emu/shard_weights.py --source "$QUELLSTAND" \
   --output tools/esx/emu/shard-weights.json messung/esx-neu.stderr.log messung/esx-eigen.stderr.log
 ```
+
+In der CI läuft sie ungeteilt, in einem Job (`esx-firmware-check.yml`, Job `check`, [oben](#release)).
 
 ## Keine öffentliche Seite
 

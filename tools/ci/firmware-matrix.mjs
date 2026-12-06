@@ -8,6 +8,17 @@ const FIRMWARES = [
   { name: "hacktribe-blue", secret: "E2_VSB_URL", sha256: HACKTRIBE_SHA256, blue_head: HACKTRIBE_BLUE_SHA256 },
 ];
 
+/**
+ * The ESX-1's three files, the one set its emulator is checked on (docs/esx-emulator.md): bootloader 1.01
+ * (ESX0101F.BFS), OS 1.02 (ESX0102N.BSS) and DSP program 1.02 (ESX0102D.BDS), each with the secret of its download and
+ * the SHA-256 of Korg's file (.github/workflows/esx-firmware-check.yml, `firmware-matrix.mjs esx`).
+ */
+export const ESX_FIRMWARE = {
+  bfs: { secret: "ESX_BFS_URL", sha256: "cf6ac4f31f6720f1cb3b87eed9465bd491c0e6dd7cdbb052c8767c44e0f81e91" },
+  bss: { secret: "ESX_BSS_URL", sha256: "68fab1b99c27bfdcf10edca3c3d6511032ab9025bd209ab4b34d1e56424b5326" },
+  bds: { secret: "ESX_BDS_URL", sha256: "16976c73a8e0fe3b9f5bbf9591297355184751d7928d09c0c7487f6e92f6ab86" },
+};
+
 export function firmwareMatrix(count, { full = true, cases = "all" } = {}) {
   if (!Number.isSafeInteger(count) || count < 1 || count > 64) throw new Error("firmware shards must be an integer from 1 to 64");
   if (typeof full !== "boolean" || typeof cases !== "string") throw new Error("full must be boolean and cases must be a string");
@@ -19,7 +30,11 @@ export function firmwareMatrix(count, { full = true, cases = "all" } = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  if (process.argv[3] !== undefined && !["true", "false"].includes(process.argv[3])) throw new Error("full must be true or false");
-  const matrix = firmwareMatrix(Number(process.argv[2]), { full: process.argv[3] !== "false", cases: process.argv[4] ?? "all" });
-  for (const [key, value] of Object.entries(matrix)) console.log(`${key}=${JSON.stringify(value)}`);
+  if (process.argv[2] === "esx") {
+    console.log(`firmware=${JSON.stringify(ESX_FIRMWARE)}`);
+  } else {
+    if (process.argv[3] !== undefined && !["true", "false"].includes(process.argv[3])) throw new Error("full must be true or false");
+    const matrix = firmwareMatrix(Number(process.argv[2]), { full: process.argv[3] !== "false", cases: process.argv[4] ?? "all" });
+    for (const [key, value] of Object.entries(matrix)) console.log(`${key}=${JSON.stringify(value)}`);
+  }
 }
