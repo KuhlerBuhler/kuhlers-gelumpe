@@ -609,7 +609,7 @@ class ServiceTest(Service):
         self.assertEqual(self.emu.status["state"], "running", "no sign of life is known for the ESX-1, so none is missed")
 
     def test_a_sign_of_life_that_stops_would_report_a_hang(self):
-        """The check is there for a counter that is proved one day: alive() is all that changes then."""
+        """A sign of life (alive) that stops counting turns the state to "hung" after hang_s, with the message."""
         self.emu.hang_s = 0.1
         with unittest.mock.patch.object(Emulator, "alive", staticmethod(lambda m: min(m.steps, 3))):
             self.boot()
@@ -633,7 +633,7 @@ class ServiceTest(Service):
 
 class NandTest(Service):
     """The internal NAND as a file (machine.nand_store), here an 8 MiB one: what the start and the firmware change is
-    written back every second while it runs and when it stops, as the Electribe 2's service keeps its flash."""
+    written back every second while it runs and when it stops."""
 
     def emulator(self, factory):
         self.tmp = tempfile.TemporaryDirectory()
@@ -1084,9 +1084,9 @@ class ProcessTest(unittest.TestCase):
                 self.assertTrue(server_module.core_missing(), "without it")
 
     def test_a_core_built_ahead_is_loaded_at_the_start_and_one_that_does_not_load_is_named(self):
-        """core_warning loads the core the app and the container bring, as the Electribe 2's service imports Unicorn:
-        a file under its name that is no library for this system is named with what the system said; one that loads
-        says nothing; neither a core nor a compiler is MISSING_COMPILER."""
+        """core_warning loads the core the app and the container bring: a file under its name that is no library for
+        this system is named with what the system said; one that loads says nothing; neither a core nor a compiler is
+        MISSING_COMPILER."""
         with tempfile.TemporaryDirectory() as tmp:
             ready = Path(tmp) / native.prebuilt_name(sh3.SOURCE)
             ready.write_bytes(b"no library")

@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The start phase of the ESX-1 ends where the OS's main loop begins, not at the end of bootmap's poll slice, as
-tools/emu/test_start_phase_end.py checks for the Electribe 2: a slice of 0.1 s measures the same code and the same reads
-as one of 0.002 s, a run on past the main loop marks nothing more, and the start with the core marking what runs and
-what is read is the start without it, cycle for cycle. Needs ESX_FW_DIR; skipped without it, a failure when
-ESX_EMU_REQUIRED=1."""
+"""The start phase of the ESX-1 ends where the OS's main loop begins, not at the end of bootmap's poll slice: a slice of
+0.1 s measures the same code and the same reads as one of 0.002 s, a run on past the main loop marks nothing more, and
+the start with the core marking what runs and what is read is the start without it, cycle for cycle. Needs ESX_FW_DIR;
+skipped without it, a failure when ESX_EMU_REQUIRED=1."""
 
 import os
 import unittest

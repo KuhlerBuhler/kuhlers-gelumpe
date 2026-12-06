@@ -1,11 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The check of a patched OS of the ESX-1 (check.py), as the Electribe 2's test_check_overlaps, test_check_foreign and
-the check part of test_check_shards: the header and its word sum, the start phase and its exceptions, a foreign patch
-without it, the start scenarios, the kill switch and the DSP once, the cases of the kill switch in task order, shards that join to the
-unsharded result, the whole result kept where the task cache is off. Without firmware on stand-in task results; with
-the own firmware (ESX_FW_DIR) a copy equal to the base, one with a changed byte of start code, one with a broken word
-sum and one with an allowed change of start data. Without ESX_FW_DIR those cases are skipped, with ESX_EMU_REQUIRED=1
-that is a failure. The firmware cases keep their task results in a temporary folder."""
+"""The check of a patched OS of the ESX-1 (check.py): the header and its word sum, the start phase and its exceptions, a
+foreign patch without it, the start scenarios, the kill switch and the DSP once, the cases of the kill switch in task
+order, shards that join to the unsharded result, the whole result kept where the task cache is off. Without firmware on
+stand-in task results; with the own firmware (ESX_FW_DIR) a copy equal to the base, one with a changed byte of start
+code, one with a broken word sum and one with an allowed change of start data. Without ESX_FW_DIR those cases are
+skipped, with ESX_EMU_REQUIRED=1 that is a failure. The firmware cases keep their task results in a temporary folder."""
 
 import importlib
 import json
@@ -274,8 +273,8 @@ class Checks(unittest.TestCase):
                 check.check(bss(), bss(), b"BFS", reports=parts[True])
 
     def test_without_the_task_cache_the_whole_result_is_kept_for_the_same_files(self):
-        """The app's frozen service has no task cache (taskcache.enabled): as on the Electribe 2, the result of a check is
-        kept whole (bootcache.cached_result), per files, NAND and kind of check, in a temporary folder here."""
+        """The app's frozen service has no task cache (taskcache.enabled): the result of a check is kept whole
+        (bootcache.cached_result), per files, NAND and kind of check, in a temporary folder here."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         runs = []

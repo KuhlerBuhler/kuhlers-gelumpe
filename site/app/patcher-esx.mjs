@@ -2,7 +2,7 @@
  * The Patcher's way for the ESX-1 (docs/esx-patcher.md, "Die Seite Patcher"), behind the wizard's card ESX-1 of the
  * Patcher page (patcher.mjs): the three files of its firmware, a patch on its OS (.BSS) in the browser, the check in the
  * ESX-1's own emulator service, then SYSTEM.BSS for the root of the SmartMedia card, which ND VerUp (PATTERN and STEP
- * EDIT at power on) puts into the device. The same steps and cards as the Electribe 2's way; logic: src/patcher.mjs.
+ * EDIT at power on) puts into the device. Logic: src/patcher.mjs.
  */
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
@@ -27,7 +27,7 @@ const GOALS = {
   blech: ["patcher.esx.goal.blech", "patcher.esx.goal.blech.note"],
   original: ["patcher.wiz.original", "patcher.esx.goal.original.note"],
 };
-/** How much of the check runs, as on the Electribe 2's way; the lines say what the ESX-1's check (tools/esx/emu/check.py) runs. */
+/** How much of the check runs; the lines say what the ESX-1's check (tools/esx/emu/check.py) runs. */
 const TESTS = [
   ["none", "patcher.test.none", "patcher.test.none.note"],
   ["quick", "patcher.test.quick", "patcher.esx.test.quick.note"],
@@ -320,7 +320,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     return hasSet() ? itemsFor(set, "esx") : [];
   }
 
-  // The service reports how far the check is (GET /check/progress, the Electribe 2's form); polled while the check runs.
+  // The service reports how far the check is (GET /check/progress); polled while the check runs.
   let toasted = null;
   let startedAt = 0;
   let latest = null;

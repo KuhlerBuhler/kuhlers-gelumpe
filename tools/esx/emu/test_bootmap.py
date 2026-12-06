@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The start phase of the ESX-1 (bootmap.py), as tools/emu/test_bootmap.py for the Electribe 2: it ends where the main
-loop begins, not at the end of a poll slice; held keys are let go of at startmodes.HOLD_S; the core marks the OS code
-that ran and the image bytes read before the main loop; the scenarios are the ways of startmodes.py. On stand-in
+"""The start phase of the ESX-1 (bootmap.py): it ends where the main loop begins, not at the end of a poll slice;
+held keys are let go of at startmodes.HOLD_S; the core marks the OS code that ran and the image bytes read before the
+main loop; the scenarios are the ways of startmodes.py. On stand-in
 machines and on a board with a made-up bootloader and OS assembled here; no firmware needed."""
 
 import sys

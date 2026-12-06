@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The limits of the Prüflauf (runner.py): a routine writes only its case's result and the stack, reads the NAND port
-no further than the page it was given, and must return. On routines assembled here; no firmware needed."""
+"""The limits of the routine runs (runner.py): a routine writes only its case's result and the stack, reads the NAND
+port no further than the page it was given, and must return. On routines assembled here; no firmware needed."""
 
 import sys
 import unittest

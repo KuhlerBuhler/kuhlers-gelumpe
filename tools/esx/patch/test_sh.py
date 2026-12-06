@@ -4,8 +4,7 @@
     python -m unittest test_sh          (from tools/esx/patch)
 
 AgainstCapstone checks every instruction form against Capstone when it is installed (pip install capstone). With
-ESX_FW_DIR set as well, AgainstTheFirmware reassembles every instruction of the user's own OS (.BSS), as test_arm.py
-does with the Electribe 2's firmware.
+ESX_FW_DIR set as well, AgainstTheFirmware reassembles every instruction of the user's own OS (.BSS).
 """
 import os
 import re

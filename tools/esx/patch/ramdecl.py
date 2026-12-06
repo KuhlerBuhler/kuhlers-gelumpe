@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """The RAM entries of a patch of the ESX-1 (`ram`, `shares`; src/ramspans.mjs), written the same way by every builder.
 
-The same shape as tools/patch/ramdecl.py of the Electribe 2's builders, written for this program: the ESX-1's
-builders import nothing from tools/patch."""
+The same shape as tools/patch/ramdecl.py; the ESX-1's builders import nothing from tools/patch."""
 
 
 def area(at, length, what, source):

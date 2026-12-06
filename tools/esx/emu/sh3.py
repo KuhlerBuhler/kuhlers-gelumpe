@@ -102,9 +102,9 @@ class Core:
         self.lib.sh3_set_mmio(self.c, self._callback, None)
 
     def _dispatch(self):
-        """The callback the core calls for an access outside its memory: it calls the handler of the address's
-        area itself, so the model's handler is the only Python frame below it, as with the E2's own mmio_map
-        (tools/emu/machine.py). An exception is carried out of the C frame and raised in run()."""
+        """The callback the core calls for an access outside its memory: it calls the handler of the address's area
+        itself, so the model's handler is the only Python frame below it. An exception is carried out of the C frame and
+        raised in run()."""
         handlers = self.handlers
 
         def mmio(_ctx, addr, value, size, write):
@@ -185,9 +185,9 @@ class Core:
 
     def watch(self, base=None, size=0, ran=True, read=True):
         """Marks from now on which bytes of [base, base + size) the CPU runs and reads, by physical address (any
-        address of P0 to P3 that maps there): `ran` gets both bytes of every instruction it fetches, a delay slot's
-        too, `read` every byte a data read of mapped memory takes (a PC-relative literal is one; a fetch and MOVA
-        are not, nor is an access that goes to a handler). Returns (ran, read): ctypes buffers of `size` bytes, 0 or
+        address of P0 to P3 that maps there). `ran` gets both bytes of every instruction it fetches, a delay slot's
+        too. `read` gets every byte a data read of mapped memory takes: a PC-relative literal is one; a fetch, MOVA
+        and an access that goes to a handler are not. Returns (ran, read): ctypes buffers of `size` bytes, 0 or
         1, that fill while the core runs, None for one not asked for. watch() without a base switches it off; a
         new call starts new masks. Called from a handler during a run, it marks from the next run (sh3_watch)."""
         if base is None or not (ran or read):

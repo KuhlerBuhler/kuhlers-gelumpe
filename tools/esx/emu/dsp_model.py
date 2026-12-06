@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""A model of the ESX-1's DSP for checks, not for sound, as tools/emu/dsp_model.py is for the Electribe 2.
+"""A model of the ESX-1's DSP for checks, not for sound.
 
-The emulator does not run the DSP's own program (the .BDS, for a DSP of NEC's uPD7721x family, hergeleitet in
+The emulator does not run the DSP's own program (the .BDS, for a DSP of NEC's uPD7721x family, derived in
 docs/messungen/2026-12-02-esx-startphase.md). The machine answers the host port as a mailbox (machine.py, Machine.dsp)
 and stays the answer to every read. This model only listens: to what the CPU writes to the host port, to the DSP's
 reset and to the DMA that feeds the DSP every frame, so a check can ask the DSP's side of a question (dsp_cases.py,
@@ -9,7 +9,7 @@ bootmap.py) instead of hooking one firmware routine.
 
 Host port (machine.py): HDT, the data, at 0xA8000000, HST, the status, at 0xA8000002; in 8-bit mode +1 is the high
 byte. PH7 is the DSP's reset, low = reset: the bootloader pulls it low at power-on, the OS's DSP loader lets go of it
-(0x0C087C44, 0x0C087C6E). What the OS then sends, as the uPD7721x takes it in its host boot (hergeleitet):
+(0x0C087C44, 0x0C087C6E). What the OS then sends, as the uPD7721x takes it in its host boot (derived):
 
     boot     in 8-bit mode the number of instructions, low byte then high byte, then the word for HST, low byte then
              high byte, all to HDT (0x0C088A8C, 0x0C088A96); then the instructions in 16-bit mode, each as two words,

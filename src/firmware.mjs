@@ -232,7 +232,7 @@ const recordAt = (bytes, kind, slot) => {
 export async function identify(bytes) {
   const reasons = [];
   const size = BLOCKS.get("firmware").size;
-  // A file of the ESX-1 gets its own reason, as the blue Electribe 2's does: its own emulator runs it, the editor does not.
+  // A file of the ESX-1 gets its own reason: its own emulator runs it, the editor does not.
   if (esxPart(bytes)) return { known: false, build: "esx", reasons: [esxReason()], release: null, original: false, changedSlots: null, menus: null };
   if (bytes.length !== size) {
     return { known: false, build: null, reasons: [say("vsb.size", { got: bytes.length, size })], release: null, original: false, changedSlots: null, menus: null };

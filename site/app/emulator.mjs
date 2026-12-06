@@ -271,7 +271,7 @@ export function esxText(bytes) {
 
 /**
  * The ESX-1's display from the service's `display` event: the codes of line 1 (8) and line 2 (6), then the 64 bytes of
- * the controller's own characters. In the colours of the page's LCD tokens, as drawDisplay draws the Electribe 2's.
+ * the controller's own characters. In the colours of the page's LCD tokens.
  */
 export function drawCharacters(canvas, bytes) {
   const ctx = canvas.getContext("2d");

@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Local service that runs the emulated ESX-1 for the editor page, as tools/emu/server.py does for the Electribe 2.
+"""Local service that runs the emulated ESX-1 for the editor page.
 
 The page uploads the user's own three firmware files, starts them and receives the display as a stream of
 server-sent events. The service listens on 127.0.0.1 (GELUMPE_HOST or --host) and answers only requests that carry
-the token printed at start and come from an allowed origin; that guard, the answers and the way out are
-tools/emu/http_service.py, the Electribe 2's. Only the Python standard library is used, and the SH-3 core (sh3.c),
+the token printed at start and come from an allowed origin; that guard, the answers and the way out
+come from tools/emu/http_service.py. Only the Python standard library is used, and the SH-3 core (sh3.c),
 which is built on first use (native.py): the service starts without a C compiler, and starting the device then says
 that one is missing.
 """
@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# http_service.py, lifetime.py and flashstore.py, shared with the Electribe 2
+# http_service.py, lifetime.py and flashstore.py from tools/emu
 sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))
 
 from cardstore import CARD_MB, SYSTEM, CardError, CardStore, default_dir  # noqa: E402
@@ -56,9 +56,9 @@ KEY_HOLD_NS = 100_000_000
 
 
 def build_failure(error):
-    """The answer to a core that cannot be built (native.BuildError), as the Electribe 2's service answers an
-    ImportError: the setup hint only when there is no compiler (native.NoCompiler); a build that failed is named, so it
-    is not taken for a missing compiler. What the compiler said goes to stderr (the log)."""
+    """The answer to a core that cannot be built (native.BuildError): the setup hint only when there is no compiler
+    (native.NoCompiler); a build that failed is named, so it is not taken for a missing compiler. What the compiler said
+    goes to stderr (the log)."""
     print(error, file=sys.stderr, flush=True)
     if isinstance(error, native.NoCompiler):
         return MISSING_COMPILER
@@ -76,10 +76,10 @@ def core_missing():
 
 def core_warning():
     """What the service says about the SH-3 core at its start, or None. Neither a core nor a compiler is
-    MISSING_COMPILER. A core built ahead, as the app and the container bring it, is loaded now, as the Electribe 2's
-    service imports Unicorn at its start: one that does not load (built for another processor, without a function of
+    MISSING_COMPILER. A core built ahead, as the app and the container bring it, is loaded here: one that does
+    not load (built for another processor, without a function of
     sh3.c) says so in the log, and sidecar-smoke.mjs and the container's test fail on it. Any other core is loaded or
-    built at the first start, as before."""
+    built at the first start."""
     if core_missing():
         return MISSING_COMPILER
     ready = native.prebuilt_path(sh3.SOURCE)
@@ -219,9 +219,8 @@ class Emulator(http_service.Events):
 
     @staticmethod
     def alive(m):
-        """What shows the firmware still runs, as on the Electribe 2: None, because no counter of the ESX-1 is known
-        to stop when its OS hangs (its CPU never sleeps, docs/esx-emulator.md); so its state never becomes "hung", as
-        on the Electribe 2 for a machine that does not count."""
+        """What shows the firmware still runs: None, because no counter of the ESX-1 is known to stop when its OS
+        hangs (its CPU never sleeps, docs/esx-emulator.md); so its state never becomes "hung"."""
         return None
 
     # ---- card ----------------------------------------------------------------

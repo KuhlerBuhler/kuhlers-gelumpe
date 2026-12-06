@@ -67,7 +67,7 @@ import types
 import zlib
 from pathlib import Path
 
-# lifetime.py and flashstore.py, shared with the Electribe 2
+# lifetime.py and flashstore.py from tools/emu
 sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))
 
 import cardstore  # noqa: E402
@@ -93,8 +93,8 @@ SDRAM_SIZE = 32 << 20
 FLASH_SIZE = 512 << 10
 FLASH_CODE = 0x7C000                         # content and header; the bootloader reads its header at 0x7BFE0
 INTERNAL_DEVICE = 0x76                       # the internal NAND: 64 MiB (Modellannahme, its size is not known)
-# The internal NAND as a file that outlives a run, like the Electribe 2's flash (flashstore.py): esx.nand in the NAND
-# folder, the raw image with 528 bytes a page. It holds the OS and the DSP program: never in the repo.
+# The internal NAND as a file that outlives a run (flashstore.py): esx.nand in the NAND folder, the raw image with 528
+# bytes a page. It holds the OS and the DSP program: never in the repo.
 NAND_FILE = "esx.nand"
 NAND_BYTES = ssfdc.DEVICES[INTERNAL_DEVICE][0] // ssfdc.PAGE * ssfdc.RAW
 NAND_ENV = "GELUMPE_NAND_DIR"
@@ -103,13 +103,13 @@ ROW_CODE = [((int(f"{r:04b}"[::-1], 2)) ^ 1) for r in range(16)]   # scan row ->
 CODE_ROW = {code: row for row, code in enumerate(ROW_CODE)}
 COLUMN_MASK = {0: 0x01, 1: 0x02, 2: 0x04, 3: 0x08, 4: 0x10, 5: 0x80}
 # Row 6, column 0 has no key, and the bootloader starts its factory modes 18 and 19 unless it reads closed
-# (0xA00024D6): a fixed contact on a sold unit (hergeleitet). The OS scan ignores that point (0x0C0E0416).
+# (0xA00024D6): a fixed contact on a sold unit (derived). The OS scan ignores that point (0x0C0E0416).
 STRAPS = {(6, 0)}
 LED_ROWS = 13
 LED_FIRST_CODE = 3                          # PD3-PD0 of LED row 0 (table 0x0C00A008: 3 to 15)
 LED_DUTY = 0.25                             # lit: on for at least this part of its row's share of the time
 LED_WINDOW_S = 0.1                          # the report's leds_on: what was lit in the last 0.1 s of the run
-SCREEN_SAMPLE_S = 0.1                       # the report's screens: display changes seen every 0.1 s, as on the E2
+SCREEN_SAMPLE_S = 0.1                       # the report's screens: display changes seen every 0.1 s
 KNOB_MID = 0x200                            # a knob nobody set: mid-scale of the 10-bit converter (Modellannahme)
 # The ribbon at (1,2): the OS takes more than 52 of 63 as released (0x0C0813CC); at mid-scale it would be
 # touched and the arpeggiator would play on (Modellannahme: released reads full scale).
@@ -120,9 +120,9 @@ KNOBS = {(0, 0): "EG Time", (0, 1): "Depth", (0, 2): "Slider", (0, 3): "Cutoff",
          (2, 2): "Start Point", (2, 3): "Resonance", (3, 0): "Level", (3, 1): "FX Edit 2"}
 # The global block: MIDI channels, controller numbers, clock, filters, from logical sector 0x17E0, which the OS
 # loads unchecked at every start (0x0C0B91D4). The OS has defaults for its bytes 0x20-0xDF (the profile's
-# global_defaults, 0x0C0DADAC in OS 1.02) but never copies them (0x0C0B1354, the copy of 0xC0 bytes, has no caller;
-# its count is part of the profile's signature); they are read from the user's own OS file at run time, nothing of
-# them is in this repository (an image kept with --nand holds them like the OS).
+# global_defaults, 0x0C0DADAC in OS 1.02) but never copies them: the copy of 0xC0 bytes at 0x0C0B1354 has no caller,
+# and its count is part of the profile's signature. The defaults are read from the user's own OS file at run time;
+# nothing of them is in this repository (an image kept with --nand holds them like the OS).
 GLOBAL_SECTOR = 0x17E0
 GLOBAL_DEFAULTS_SIZE = 0xC0
 # The Effect switch: the OS reads a 4-bit code on columns 0, 1, 4 and 5 of scan row 14 and turns it into a
@@ -147,7 +147,7 @@ PORT_C, PORT_D, PORT_E, PORT_H, PORT_J, PORT_SC = (sh7709s.Ports.NAMES.index(p) 
 BUS = ((0x04000000, sh3.AREA, "_chip_io"), (0x08000000, sh3.AREA, "_dsp_port"), (0x14000000, sh3.AREA, "_nand_port"),
        (0xE0000000, 0x10000000, "_chip_io"), (0xF0000000, 0x08000000, "_arrays"), (0xF8000000, 0x08000000, "_chip_io"))
 
-# What a snapshot keeps (Machine.snapshot): the SDRAM, read in chunks, kept per non-zero page, as on the Electribe 2.
+# What a snapshot keeps (Machine.snapshot): the SDRAM, read in chunks, kept per non-zero page.
 SNAP_CHUNK = 0x100000
 PAGE = 0x1000
 ZERO_PAGE = bytes(PAGE)
@@ -329,10 +329,10 @@ class Machine:
 
     @staticmethod
     def put_firmware(image, fw):
-        """Makes the OS and the DSP program in a kept NAND (the NAND file) those of the loaded files, as the
-        Electribe 2's machine puts its VSB into its flash: each part is written only where its sectors differ, so
-        an ordinary start moves no block and leaves the image as it was. An ND VerUp done in the emulator with
-        another file is undone by that at the next start. Returns the parts it wrote ("os", "dsp")."""
+        """Makes the OS and the DSP program in a kept NAND (the NAND file) those of the loaded files: each part is
+        written only where its sectors differ, so an ordinary start moves no block and leaves the image as it was. An ND
+        VerUp done in the emulator with another file is undone by that at the next start. Returns the parts it wrote
+        ("os", "dsp")."""
         parts = [("os", fw.OS_SECTOR, fw.os_sectors())]
         if fw.bds is not None:
             parts.append(("dsp", fw.DSP_SECTOR, fw.dsp_sectors()))
@@ -504,8 +504,8 @@ class Machine:
 
     def midi(self, data):
         """MIDI bytes into the DIN input (SCIF channel 2). Returns False when they were dropped: before the start
-        is done (`booted`) nothing reaches the firmware (Modellannahme, as on the Electribe 2, where a message
-        that early ends in an assertion; on the ESX-1 not measured)."""
+        is done (`booted`) nothing reaches the firmware (Modellannahme: on the Electribe 2 a message that
+        early ends in an assertion; on the ESX-1 it is not measured)."""
         if not self.booted:
             self.midi_dropped += 1
             return False
@@ -605,8 +605,8 @@ class Machine:
     @classmethod
     def from_snapshot(cls, snap, fw, internal=None, **made):
         """A machine in the state `snapshot` was taken in. `fw`, `internal` and `made` (the constructor's other
-        arguments: card, global_defaults, profile) are what the original was made with (the snapshot holds only what
-        changed since); a kept card comes into the slot as well, from an erased card when `made` has none (a snapshot
+        arguments: card, global_defaults, profile) are what the original was made with; the snapshot holds only what
+        changed since. A kept card comes into the slot as well, from an erased card when `made` has none (a snapshot
         with `card_base` needs that card)."""
         m = cls(fw, internal=internal, **made)
         card = pickle.loads(snap).get("card")
@@ -858,7 +858,7 @@ class Machine:
         return stop
 
     def _look(self, now):
-        """Counts `screens` as the Electribe 2 does: every SCREEN_SAMPLE_S of device time the text is looked at,
+        """Counts `screens`: every SCREEN_SAMPLE_S of device time the text is looked at,
         and one that differs from the last look counts (the first look too). The run plans a slice to end there."""
         while now >= self._next_look:
             shot = self.lcd.lines()
@@ -885,9 +885,8 @@ class Machine:
             "lines": list(self.lcd.lines()),
             "leds_on": sorted(row * 8 + bit for row, bit in self.leds(reset=False)),
             "nand_writes": len(self.internal.log),
-            # As the E2's enabled AINTC channels: the INTEVT2 codes the interrupt controller lets through, the
-            # sources with a priority above 0. Sources that share a priority field (DEI0-DEI3; ERI2, RXI2, BRI2, TXI2)
-            # come together.
+            # The INTEVT2 codes the interrupt controller lets through, the sources with a priority above 0. Sources that
+            # share a priority field (DEI0-DEI3; ERI2, RXI2, BRI2, TXI2) come together.
             "interrupts": sorted(code for name, (code, _, _) in sh7709s.SOURCES.items() if self.chip.priority(name)),
             "midi_out": [m.hex() for m in midi_out], "midi_dropped": self.midi_dropped,
             "booted_ms": self.boot_ms, "dsp_words": self.dsp_words,
@@ -898,8 +897,8 @@ class Machine:
 
 def nand_store(folder=None, sm_root=None):
     """The NAND file: esx.nand in `folder`, else in GELUMPE_NAND_DIR, else in nand/ next to the SmartMedia folder
-    `sm_root` (cardstore.default_dir() when not given), as the Electribe 2's flash folder sits next to its card
-    folder; kept as the Electribe 2 keeps its flash (flashstore.py). load_nand reads it."""
+    `sm_root` (cardstore.default_dir() when not given), kept by flashstore.py. load_nand
+    reads it."""
     folder = folder or os.environ.get(NAND_ENV) or Path(sm_root or cardstore.default_dir()).parent / "nand"
     return flashstore.FlashStore(folder, NAND_FILE, NAND_BYTES)
 

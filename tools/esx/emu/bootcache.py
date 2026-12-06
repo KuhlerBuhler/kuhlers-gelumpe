@@ -1,26 +1,24 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Start the ESX-1 firmware once, start from the snapshot every time after, as the Electribe 2's tools/emu/bootcache.py.
+"""Start the ESX-1 firmware once, start from the snapshot every time after.
 
 A start costs 3.7 s of CPU to 2.5 s of device time with a new NAND (the Recovery and the main screen) and 3.4 s to 0.8 s
 from the NAND All Init left, a restore 0.2 s, and the tests and machine.py start the same firmware with the same NAND
-and the same held keys again and again. `booted`
-runs the start once per (firmware, internal NAND, card, held keys, device time) and keeps `Machine.snapshot()` of it,
-in memory for this process and in a file for the next one. A machine made from a snapshot goes on bit for bit as the
-one that was started (test_snapshot.py compares the SDRAM, the CPU, the NAND, the card and the model's state).
+and the same held keys again and again. `booted` runs the start once per (firmware, internal NAND, card, held keys,
+device time) and keeps `Machine.snapshot()` of it, in memory for this process and in a file for the next one. A machine
+made from a snapshot goes on bit for bit as the one that was started (test_snapshot.py compares the SDRAM, the CPU, the
+NAND, the card and the model's state).
 
 `power_on` does the same for any machine that has not run yet, a card in the slot included: the first such run of one
 kind is kept, every later one starts from it. `cached_result` keeps the whole result of a check (check.py) where the
-task cache is off, in the app's frozen service, as on the Electribe 2.
+task cache is off, in the app's frozen service. The service keeps no starts, only the results of its checks.
 
-The files live in $GELUMPE_CACHE_DIR/boot, /power-on and /result (default ~/.cache/gelumpe), next to the Electribe
-2's, and are read, written and pruned by the same code (cachefiles.py). The kinds are the same: a key hashes the ESX-1's
-model (this module, its machine.py and what they import, the SH-3 core by its source, `model_hash`; frozen, where no
-source is there to read, the stamp of the build, `source_hash`; the service, frozen in the app or not, keeps no starts,
-only the results of its checks), which no key of the Electribe 2 holds, so the keys of the two never meet, and `prune`
-goes by age alone, whatever the kind. The files hold the firmware's RAM and pages of the NAND with the OS on it, so
-they belong to the user's machine like the firmware itself: never in the repository, never shared. GELUMPE_CACHE=off
-turns the files and the memory off. check.py prunes the folder at most once a day (GELUMPE_CACHE_DAYS), as the
-Electribe 2's does.
+The files live in $GELUMPE_CACHE_DIR/boot, /power-on and /result (default ~/.cache/gelumpe) and are read, written and
+pruned by tools/emu/cachefiles.py. A file is named by a hash of everything it depends on, including the source of the
+model (this module, machine.py and what they import, the SH-3 core, `model_hash`); a frozen build has no source to read
+and takes the stamp of its build instead (`source_hash`). The files hold the firmware's RAM and pages of the NAND with
+the OS on it, so they belong to the user's machine like the firmware itself: never in the repository, never shared.
+GELUMPE_CACHE=off turns the files and the memory off. check.py prunes the folder at most once a day
+(GELUMPE_CACHE_DAYS).
 """
 
 import hashlib
@@ -30,7 +28,7 @@ import sys
 import types
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # cachefiles.py, shared with the Electribe 2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # cachefiles.py from tools/emu
 
 import cachefiles  # noqa: E402
 from cachefiles import _memory, _once, cache_dir, digest, enabled, prune, read, write  # noqa: E402,F401
@@ -46,10 +44,9 @@ _source = None
 
 
 def source_hash(*folders):
-    """Hash of the source of the ESX-1's emulator, its Python modules and the SH-3 core's sh3.c (and of the Python
-    modules of the given sibling folders of tools/esx, "patch" for the assembler), as the Electribe 2's
-    tools/emu/bootcache.py source_hash: build-sidecar.mjs stamps it into the app's frozen service's bundle, where no
-    source is there to read (the service loads this module with check.py, for cached_result)."""
+    """Hash of the source of the ESX-1's emulator: its Python modules and sh3.c, and the Python modules of the given
+    sibling folders of tools/esx ("patch" for the assembler). build-sidecar.mjs stamps it into the bundle of the app's
+    frozen service, which has no source to read; the service loads this module with check.py, for cached_result."""
     global _source
     if getattr(sys, "frozen", False):
         # Frozen (the app's sidecar), the modules sit in PyInstaller's archive and HERE holds no .py file:
@@ -218,7 +215,7 @@ def power_on(m, seconds):
 
 def cached_result(kind, parts, compute):
     """compute() -> a JSON-able result (a check that came to its end, whether it passed or not), for the inputs `parts`
-    (bytes or reprs), as the Electribe 2's tools/emu/bootcache.py cached_result. It is kept per inputs and the ESX-1's
+    (bytes or reprs). It is kept per inputs and the ESX-1's
     emulator source (source_hash), so the same files give the same answer without starting again; a run that raises is
     not kept. GELUMPE_CACHE=off runs everything."""
     key = digest("result-v1", kind, source_hash("patch"), *parts)

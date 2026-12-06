@@ -8,8 +8,7 @@ chip reads and writes (nand.py). Only the root folder: the ESX-1's card has no s
 name that is no 8.3 name goes on the card in its 8.3 form and comes back under the name it had. While the card is
 inserted the folder is write-protected, and whatever the firmware changes on the card is mirrored into it: a second
 after the last write, and when the card is taken out. Nothing here deletes or overwrites a file the card did not
-contain when it went in; only put_system replaces SYSTEM.BSS, and keeps one that differs in a subfolder. The scheme is
-the Electribe 2's virtual SD card (tools/emu/cardstore.py).
+contain when it went in; only put_system replaces SYSTEM.BSS, and keeps one that differs in a subfolder.
 """
 
 import hashlib
@@ -45,7 +44,7 @@ class CardError(Exception):
 
 
 def open_in_file_manager(path):
-    """Show a folder in the file manager of this computer, as the Electribe 2's card folder (tools/emu/cardstore.py)."""
+    """Show a folder in the file manager of this computer."""
     if sys.platform == "win32":
         os.startfile(str(path))                       # noqa: S606 - a fixed folder of ours
         return

@@ -11,8 +11,8 @@ main loop once the start is done, the DSP loader's halt), runs two bootloader ro
 the ECC page read, the word sum) and reads two OS tables (the global defaults, the Effect switch's codes). The patch
 system reads three more places of the OS (`os_ram`): the clear of the OS's RAM at its first call, where its kernel's
 pool starts and how big it is, and the call of the key init through its literal pool word (data/patch-ram-esx.mjs,
-data/hooks-esx.mjs). Their addresses are facts of a build, not of the emulator. `identify` looks them up as
-tools/emu/firmware.py does for the Electribe 2: by their code, compared as 32 instruction halfwords with everything
+data/hooks-esx.mjs). Their addresses are facts of a build, not of the emulator. `identify` looks them up by
+their code, compared as 32 instruction halfwords with everything
 that depends on where they sit masked out (branch targets, pc-relative load offsets), so a build that moved a place is
 found where it is and one that lacks it is refused with the name of what is missing. The repository keeps only a hash
 of those masked halfwords per place, nothing of the firmware itself (no Korg data in the repository).
@@ -36,7 +36,7 @@ from pathlib import Path
 HEADER = 32
 MODEL_ESX1 = 0x71
 FLASH = 0xA0000000           # the content of the .BFS as the CPU reads it from flash (P2)
-WINDOW = 32                  # instruction halfwords a signature covers (64 bytes, as the 16 words on the Electribe 2)
+WINDOW = 32                  # instruction halfwords a signature covers (64 bytes)
 
 
 class FirmwareError(ValueError):
@@ -132,7 +132,7 @@ class Firmware:
 
     def os_sectors(self):
         """The OS as the internal NAND holds it from logical sector 0: the content, then the header,
-        together 2 MiB (hergeleitet). The bootloader loads 0x1000 sectors to 0x0C080000, finds "BSS" at 0x1E8
+        together 2 MiB (derived). The bootloader loads 0x1000 sectors to 0x0C080000, finds "BSS" at 0x1E8
         of the last one (0x0C008656) and, after an update, checks that their 32-bit words add up to 0
         (0x0C00808A); both hold only with the header at the end."""
         data = self.bss.payload + self.bss.header
@@ -142,7 +142,7 @@ class Firmware:
 
     def dsp_sectors(self):
         """The DSP program as the internal NAND holds it from logical sector 0x1000: the .BDS file as it
-        is, header first (hergeleitet: the bootloader reads 0x780 sectors there, finds "BDS" at byte 8 and
+        is, header first (derived: the bootloader reads 0x780 sectors there, finds "BDS" at byte 8 and
         checks the word sum of the whole file, 0x0C0025DC, 0x0C00240A, 0x0C002560)."""
         if self.bds is None:
             raise FirmwareError("Keine .BDS-Datei.")

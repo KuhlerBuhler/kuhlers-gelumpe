@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Who reads and writes the RAM a patch of the ESX-1's OS could keep, by range and phase, as tools/emu/ramwatch.py and
-tools/emu/highram_watch.py do for the Electribe 2.
+"""Who reads and writes the RAM a patch of the ESX-1's OS could keep, by range and phase.
 
 A patch of the .BSS keeps its code and its state in RAM the OS never touches (docs/esx-patcher.md, "Speicherorte").
-Unlike the Electribe 2's image the .BSS has no erased runs: what is free there is measured, here. The core marks every
+The .BSS has no erased runs: what is free there is measured, here. The core marks every
 byte of the watched window (WATCH: the OS image and all SDRAM behind it) that a data read takes and every instruction it
 runs (sh3.Core.watch). Writes it does not mark: a write shows as a byte that changed between two looks, once with the
 window as the bootloader left it and once poisoned (`--poison`: at the jump into the OS every byte of the ranges is
 flipped), so a byte the OS writes differs in one run or the other. The SDRAM behind the image starts with zeros, as the
-emulator makes it; `--canary` puts the Electribe 2's canary there instead (address XOR CANARY, as tools/device/canary.py
+emulator makes it; `--canary` puts a canary there instead (address XOR CANARY, as tools/device/canary.py
 fills its RAM). DMA transfers are noted where the board moves them (Machine.dma_transfer). Every access counts for the
 phase the run is in: the bootloader (power on to the jump into the OS), the OS's start (to its main loop) and the phases
 of the run after it. Per phase the report also names the first byte behind the image that was read, run or written, and
@@ -39,7 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py and parallel.py, shared with the E2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py and parallel.py from tools/emu
 
 import bootmap  # noqa: E402
 import fat12  # noqa: E402
@@ -135,8 +134,8 @@ def canary(m, lo, hi):
 class Watch:
     """Marks reads and runs in [lo, hi) and notes the DMA transfers through it. take() says what happened since the last
     take: per page (PAGE bytes) and per named range ([(name, start, end)]) the bytes read, the bytes run and the bytes
-    whose content changed (written), from `floor` on the first byte of each kind, and for the named ranges in `spots`
-    the address of every byte written; set_phase() files that under the phase the run was in."""
+    whose content changed (written). It also names the first byte of each kind at or above `floor`, and for the named
+    ranges in `spots` the address of every byte written. set_phase() files that under the phase the run was in."""
 
     def __init__(self, m, named=(), lo=WATCH[0], hi=WATCH[1], floor=None, spots=()):
         self.m, self.lo, self.hi, self.named = m, lo, hi, list(named)

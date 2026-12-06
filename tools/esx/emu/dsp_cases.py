@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The interface between CPU and DSP of the ESX-1, checked on every patched copy (check.py, also --quick), as
-tools/emu/dsp_cases.py does for the Electribe 2: the DSP model (dsp_model.py) listens from power-on while the copy
-starts and runs on past the main loop.
+"""The interface between CPU and DSP of the ESX-1, checked on every patched copy (check.py, also --quick): the
+DSP model (dsp_model.py) listens from power-on while the copy starts and runs on past the main loop.
 
 Asked on the DSP's side of the host port, since it holds for Korg's OS 1.02 (docs/messungen/2026-12-02-esx-startphase.md,
 "Der Start des DSP"):
@@ -19,7 +18,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # parallel.py, shared with the Electribe 2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # parallel.py from tools/emu
 
 import firmware  # noqa: E402
 import parallel  # noqa: E402
@@ -28,9 +27,9 @@ from dsp_model import MARK, DspModel  # noqa: E402
 from machine import Machine  # noqa: E402
 
 WORDS_IN, WORDS_OUT = 402, 1000     # per frame (the audio task 0x0C088478, the DEI0 handler 0x0C08858C)
-# The OS counts a frame whose transfer to the DSP had not ended when the next one came (0x0C0E0998, OS 1.02): the
-# audio task 0x0C088478 reads CHCR1 of DMA channel 1 at 0x0C088486 and adds 1 at 0x0C088492 to 0x0C088498 when its TE
-# bit is still 0 (offline). It holds 1 from the first frame on, when no transfer ran before it (gemessen im Emulator).
+# The OS counts a frame whose transfer to the DSP had not ended when the next one came (0x0C0E0998, OS 1.02): the audio
+# task 0x0C088478 reads CHCR1 of DMA channel 1 at 0x0C088486 and adds 1 at 0x0C088492 to 0x0C088498 when its TE bit is
+# still 0 (offline). It holds 1 from the first frame on, when no transfer ran before it (measured in the emulator).
 OVERRUNS = 0x0C0E0998
 START_S = 3.0                       # device time to get to the main loop (from a new NAND at 2.24 s)
 AFTER_S = 0.5                       # and the frames after it

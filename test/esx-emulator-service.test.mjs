@@ -8,9 +8,8 @@ import { tempDir } from "./support/lifetime.mjs";
 import { slots } from "./support/spawn.mjs";
 
 // The ESX-1's service (tools/esx/emu/server.py) with the user's own firmware (ESX_FW_DIR, the folder with the .BFS,
-// .BSS and .BDS), as test/emulator-session.test.mjs and emulator-flash.test.mjs drive the Electribe 2's: the three
-// files and a start over HTTP, the display and the controls, the NAND file over a stop and a start. The service runs
-// unthrottled, so the cases wait in device time (status.device_ms).
+// .BSS and .BDS): the three files and a start over HTTP, the display and the controls, the NAND file over a stop and a
+// start. The service runs unthrottled, so the cases wait in device time (status.device_ms).
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1" || process.env.ESX_EMU_REQUIRED === "1";
 const folder = process.env.ESX_FW_DIR;
 const skip = !local ? "emulation only runs in test:local or test:emu" : !folder ? "ESX_FW_DIR not set" : false;

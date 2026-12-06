@@ -10,7 +10,7 @@ import { run, slots } from "./support/spawn.mjs";
 // per module, side by side; the modules that boot the firmware (FIRMWARE) one per case. The core is C and
 // is built on first use; without a C compiler its tests are skipped on a local machine, never in CI
 // (CI=true) or with ESX_EMU_REQUIRED=1, where a missing compiler is a failure. The service's tests (NO_CORE)
-// drive it with a stand-in machine and run everywhere Python does, as the Electribe 2's (emu-service.test.mjs); their
+// drive it with a stand-in machine and run everywhere Python does; their
 // cases wait in real time (a paced run, the NAND saved each second), so they run one process per class.
 const python = emuPython();
 const probe = spawnSync(python, ["--version"], { encoding: "utf8" });

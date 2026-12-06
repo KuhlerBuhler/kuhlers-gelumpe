@@ -1,18 +1,16 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
-/*
- * SH-3 interpreter for the ESX-1 emulator (Hitachi SH7709S, big endian, no FPU, MMU off).
- *
- * The core knows the CPU and nothing of the ESX: memory regions it owns are handed in by the
- * caller (flash, SDRAM), every other access, on-chip registers included, goes to one callback.
- * TRA, EXPEVT and INTEVT (0xFFFFFFD0, D4, D8) live in the core, because exceptions write them.
- *
- * Semantics follow Hitachi's SH-3 programming manual. One rule the manual leaves open was taken
- * from the firmware: a PC-relative load in a delay slot (MOV.W/MOV.L @(disp,PC), MOVA) counts
- * from the address of the slot instruction, as anywhere else (docs/esx-emulator.md).
- *
- * Faults (address error, illegal instruction) are taken as the CPU takes them, unless the caller
- * asks to stop on them (stop_on): then sh3_run returns with the state of the faulting instruction.
- */
+/* SH-3 interpreter for the ESX-1 emulator (Hitachi SH7709S, big endian, no FPU, MMU off).
+
+   The core knows the CPU and nothing of the ESX: memory regions it owns are handed in by the
+   caller (flash, SDRAM), every other access, on-chip registers included, goes to one callback.
+   TRA, EXPEVT and INTEVT (0xFFFFFFD0, D4, D8) live in the core, because exceptions write them.
+
+   Semantics follow Hitachi's SH-3 programming manual. One rule the manual leaves open was taken
+   from the firmware: a PC-relative load in a delay slot (MOV.W/MOV.L @(disp,PC), MOVA) counts
+   from the address of the slot instruction, as anywhere else (docs/esx-emulator.md).
+
+   Faults (address error, illegal instruction) are taken as the CPU takes them, unless the caller
+   asks to stop on them (stop_on): then sh3_run returns with the state of the faulting instruction. */
 #include <setjmp.h>
 #include <stdint.h>
 #include <stdlib.h>

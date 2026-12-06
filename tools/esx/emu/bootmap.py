@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Measure the start phase of the ESX-1's OS in the emulator, as tools/emu/bootmap.py does for the Electribe 2.
+"""Measure the start phase of the ESX-1's OS in the emulator.
 
 The start phase is all code of the OS image that runs, and all of its bytes that are read, before the OS's main loop
 begins (the profile's main_loop, where machine.py calls the start done), on every way the device can start: normal,
@@ -20,7 +20,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py and parallel.py, shared with the E2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py and parallel.py from tools/emu
 sys.path.append(str(Path(__file__).resolve().parents[1] / "patch"))  # kill_switch.py, the kill switch's key and word
 
 import firmware  # noqa: E402

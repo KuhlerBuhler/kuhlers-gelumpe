@@ -107,7 +107,7 @@ class Firmware(unittest.TestCase):
 class Ecc(unittest.TestCase):
     def test_korgs_page_routine_agrees_with_ssfdc_ecc(self):
         """Korg's routine computes the two line parity bytes the other way round than they are stored. It runs
-        as the Prüflauf runs it (runner.py), from the RAM parts the bootloader's own copy routine leaves."""
+        as runner.py runs it, from the RAM parts the bootloader's own copy routine leaves."""
         fw = fw_or_skip(self)
         m = machine.Machine(fw)
         p = m.profile

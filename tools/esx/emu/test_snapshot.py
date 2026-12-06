@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""A machine made from a snapshot goes on exactly as the one that was snapshotted (machine.py, bootcache.py), as on the
-Electribe 2 (tools/emu/test_snapshot.py). On a board with a made-up bootloader assembled here that programs pages of
-the internal NAND and of the card, runs a timer and sends on MIDI, without firmware; with the own firmware (ESX_FW_DIR)
-a new NAND, the NAND after All Init and a card in the slot. Without ESX_FW_DIR those cases are skipped, with
-ESX_EMU_REQUIRED=1 that is a failure. The cache cases keep their files in a temporary folder."""
+"""A machine made from a snapshot goes on exactly as the one that was snapshotted (machine.py, bootcache.py). On a board
+with a made-up bootloader assembled here that programs pages of the internal NAND and of the card, runs a timer and
+sends on MIDI, without firmware; with the own firmware (ESX_FW_DIR) a new NAND, the NAND after All Init and a card in
+the slot. Without ESX_FW_DIR those cases are skipped, with ESX_EMU_REQUIRED=1 that is a failure. The cache cases keep
+their files in a temporary folder."""
 
 import collections
 import hashlib

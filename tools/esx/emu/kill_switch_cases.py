@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Emulator cases of the kill switch of the ESX-1 (tools/esx/patch/kill_switch.py), as the Electribe 2's case modules:
+"""Emulator cases of the kill switch of the ESX-1 (tools/esx/patch/kill_switch.py):
 a start without a key arms the kill word, STOP/CANCEL held from power on through the key init leaves it at 0 and the
 start goes on as Korg's, letting go of the key changes nothing, and the next start without it is armed again (nothing
 is kept). The start with the key held as such is the core check `kill_switch` of check.py; these cases look at the
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # parallel.py, shared with the Electribe 2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # parallel.py from tools/emu
 sys.path.append(str(Path(__file__).resolve().parents[1] / "patch"))
 
 import firmware  # noqa: E402

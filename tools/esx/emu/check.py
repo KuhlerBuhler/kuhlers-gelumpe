@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Checks a patched OS of the ESX-1 has to pass in the emulator before it is handed out, as tools/emu/check.py does for
-the Electribe 2 (docs/esx-emulator.md, "Startphase und Prüfung vor dem Export").
+"""Checks a patched OS of the ESX-1 has to pass in the emulator before it is handed out
+(docs/esx-emulator.md, "Startphase und Prüfung vor dem Export").
 
 Only the patched copy is booted. A changed byte that affects the start is itself executed or read on the way, so it
 shows up in the start phase of the patched copy; one that is never reached cannot change the start.
@@ -10,25 +10,21 @@ shows up in the start phase of the patched copy; one that is never reached canno
 
 --fw-dir is the folder with the bootloader (.BFS) and the DSP program (.BDS) the copy starts with; a .BSS there is
 not used, so the copy may lie beside the original. Every start puts the copy into its NAND first, as the emulator does
-with a NAND file (Machine.put_firmware). --boot-nand is a user's own internal NAND for the start scenarios only; the DSP cases run on the --nand one (a new NAND
-made from the firmware without), as on the Electribe 2.
+with a NAND file (Machine.put_firmware). --boot-nand is a user's own internal NAND for the start scenarios only; the
+DSP cases run on the --nand one (without it a new NAND made from the firmware).
 
 --quick runs only the start scenarios (the kill switch among them) and the DSP interface; --cases runs them and the cases
 of the named modules (CASE_MODULES), an empty --cases is --quick. A quick or partial result is never a full check.
 
 --allow is data of the copy that may be read at start (file offset and length). --allow-code is an explicit exception
 to the start phase rule: start-phase code a patch replaces on purpose. Every exception is listed in the result.
---foreign is for a patch that is not ours (IPS, bsdiff), as on the Electribe 2: it changes start code by nature and says
+--foreign is for a patch that is not ours (IPS, bsdiff): it changes start code by nature and says
 nothing about it, so the start phase is not checked at all; every other check, the boots included, stays. Every
 copy, also with --quick, has to pass the DSP interface cases (dsp_cases.py). While it runs, check.py writes one JSON line
 {"progress": ...} per finished task to stderr (tools/emu/progress.py); stdout is only the result.
 
 The kill switch is STOP/CANCEL held from power on (tools/esx/patch/kill_switch.py): every copy has to start with it as
 without it, and with the provider in the copy its kill word must hold 0 (`kill_switch`, a scenario of bootmap.py).
-
-What the Electribe 2's check has and this one has not: --flash and --hardware (one ESX-1, its NAND is --nand),
-"dsp_stream" (the DSP program is a file of its own, the .BDS; a .BSS holds none), the update offer and the panel update
-(the bootloader's start modes ND VerUp and Pannel here).
 """
 
 import argparse
@@ -39,7 +35,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # what the check shares with the Electribe 2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # the modules both checks share (tools/emu)
 
 import bootcache  # noqa: E402
 import check_shards  # noqa: E402
@@ -57,16 +53,14 @@ HEADER = firmware.HEADER
 PAYLOAD = IMAGE_SIZE - HEADER          # the OS with its header is 0x1000 sectors (Firmware.os_sectors)
 ROOT = Path(__file__).resolve().parents[3]
 WEIGHTS = Path(__file__).with_name("shard-weights.json")     # shard_weights.py's profile of the ESX-1's tasks
-# The ids every full report has: what CORE in tools/patch/check_sets.mjs is for the Electribe 2, whose "dsp_stream" has no
-# counterpart here.
+# The ids every full report has.
 CORE = ("header", "boot:normal", "kill_switch", "dsp_boot_once", "start_phase")
 # The start with SHIFT held takes the DSP program from the card (start mode 0 with the flag 0x0C01FBC4); the scenarios
-# have no card in the slot, and the OS then gets to its main loop without booting the DSP (gemessen im Emulator).
+# have no card in the slot, and the OS then gets to its main loop without booting the DSP (measured in the emulator).
 DSP_FROM_CARD = ("start_mode:SHIFT",)
 # The start modes that start the OS: 0 (normal, also with SHIFT), 4 (PATTERN+SAMPLE), 9 (REC+PartEdit) and 17
-# (SysVerUp); every other way stays in the bootloader (gemessen im Emulator,
-# docs/messungen/2026-12-02-esx-startphase.md, "Startwege"). The Electribe 2 needs no such list: every way of it starts
-# its app and boots the DSP.
+# (SysVerUp); every other way stays in the bootloader (measured in the emulator,
+# docs/messungen/2026-12-02-esx-startphase.md, "Startwege").
 OS_MODES = (0, 4, 9, 17)
 
 
@@ -155,7 +149,7 @@ def check(base, patched, bfs, bds=None, nand=None, allow=(), allow_code=(), jobs
     The boots it needs do not depend on each other and run side by side (parallel.py). Each task's result is kept with
     the files it used (taskcache.py), so an unchanged copy is not checked twice and a change runs only the tasks it
     touches; where that cache is off (the app's frozen service) the whole result is kept for the same files and the same
-    emulator source (bootcache.py), and then `progress` hears nothing, as on the Electribe 2. `progress(snapshot)` is
+    emulator source (bootcache.py), and then `progress` hears nothing. `progress(snapshot)` is
     called when the run starts and after every finished task (progress.py)."""
     if len(base) != HEADER + PAYLOAD or len(patched) != HEADER + PAYLOAD:
         raise ValueError("a .BSS has a 32-byte header and 0x1FFFE0 bytes of content")
@@ -272,7 +266,7 @@ def _check(base, patched, bfs, bds, nand, allow, allow_code, jobs, progress=None
             f"Startmodus {mode} ({name.split(':', 1)[1]}) erreichbar, "
             + ("bootet bis zur Hauptschleife" if into_os(name) else "bleibt im Bootloader"))
     # The kill switch: STOP/CANCEL held from power on is a normal start; with the provider its word holds 0, the value
-    # the provider writes for the key (as the Electribe 2 wants EXIT's bit in RAM). The report never holds the word itself.
+    # the provider writes for the key. The report never holds the word itself.
     r = report["kill_switch"]
     provider = has_killswitch(patched)
     kill = (r["panel"] or {}).get("kill")

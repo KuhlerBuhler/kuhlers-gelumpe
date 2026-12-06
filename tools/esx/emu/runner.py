@@ -11,7 +11,7 @@ import struct
 import sys
 from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py, shared with the Electribe 2
+sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))   # lifetime.py from tools/emu
 
 import firmware  # noqa: E402
 import lifetime  # noqa: E402

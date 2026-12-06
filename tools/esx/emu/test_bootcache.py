@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The ESX-1's boot cache (bootcache.py): its files are those of cachefiles.py, shared with the Electribe 2, a key
-changes with every input of a start and with the model's source (the .py files of the ESX-1's machine and what they
-import, the SH-3 core's sh3.c), GELUMPE_CACHE=off keeps nothing, and prune goes by age as on the Electribe 2
-(tools/emu/test_bootcache.py). On the made-up board of test_snapshot; no firmware. The files go into a temporary folder."""
+"""The ESX-1's boot cache (bootcache.py): its files are those of tools/emu/cachefiles.py, a key changes with every input
+of a start and with the model's source (the .py files of the ESX-1's machine and what they import, the SH-3 core's
+sh3.c), GELUMPE_CACHE=off keeps nothing, and prune goes by age. On the made-up board of test_snapshot; no firmware. The
+files go into a temporary folder."""
 
 import os
 import shutil
@@ -64,8 +64,8 @@ class Shared(unittest.TestCase):
 
 class SourceHash(unittest.TestCase):
     """The app's frozen service has no source to read: build-sidecar.mjs stamps the hash of tools/esx/emu (its .py
-    files and sh3.c) and tools/esx/patch into the bundle, and the keys take that, as the Electribe 2's
-    (tools/emu/test_bootcache.py). In a made-up folder."""
+    files and sh3.c) and tools/esx/patch into the bundle, and the keys take that. In a made-up
+    folder."""
 
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()

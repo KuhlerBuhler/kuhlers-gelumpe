@@ -10,11 +10,10 @@ import { emuPython } from "./support/emu.mjs";
 import { startEsx } from "./support/esx-service.mjs";
 import { run as exec } from "./support/spawn.mjs";
 
-// The update trial of the ESX-1, end to end in its service, as test/emulator-update.test.mjs is the Electribe 2's: the
-// user's own files run, a patched copy of the .BSS lies in the card root as SYSTEM.BSS, ND VerUp (PATTERN + StepEdit
-// held at power on) writes it into the internal NAND, and the restart runs it. Then the original the same way back.
-// Needs the user's own firmware (ESX_FW_DIR); the copy is made here, in memory, and the service keeps its card and its
-// NAND in a temporary folder it takes along.
+// The update trial of the ESX-1, end to end in its service: the user's own files run, a patched copy of the .BSS lies
+// in the card root as SYSTEM.BSS, ND VerUp (PATTERN + StepEdit held at power on) writes it into the internal NAND, and
+// the restart runs it. Then the original the same way back. Needs the user's own firmware (ESX_FW_DIR); the copy is
+// made here, in memory, and the service keeps its card and its NAND in a temporary folder it takes along.
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1" || process.env.ESX_EMU_REQUIRED === "1";
 const folder = process.env.ESX_FW_DIR;
 const skip = !local ? "emulation only runs in test:local or test:emu" : !folder ? "ESX_FW_DIR not set" : false;

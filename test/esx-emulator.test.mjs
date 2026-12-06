@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { emuPython } from "./support/emu.mjs";
 import { run as exec, slots } from "./support/spawn.mjs";
 
-// The ESX-1 firmware in its emulator (tools/esx/emu): the Prüflauf on isolated bootloader routines and a start
+// The ESX-1 firmware in its emulator (tools/esx/emu): runs of isolated bootloader routines (runner.py) and a start
 // from reset, with the user's own files (ESX_FW_DIR, the folder with the .BFS, .BSS and .BDS).
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1" || process.env.ESX_EMU_REQUIRED === "1";
 const folder = process.env.ESX_FW_DIR;

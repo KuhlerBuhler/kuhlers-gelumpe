@@ -10,10 +10,10 @@ import { applyPatches } from "../../src/patch.mjs";
 import { ESX_SHA256 } from "../../src/patcher.mjs";
 
 // The Patcher's way for the ESX-1 (site/app/patcher-esx.mjs), against stand-ins of both services (fake-emu.mjs). The
-// files are made up (test/helpers.mjs): the page is told the made-up .BSS is Korg's OS 1.02, as the Electribe 2's tests
-// swap STOCK_SHA256. BLECH-ESX (data/patches/blech-esx.json) is not there before its first patches: the page gets a 404
-// for it, whatever the repository holds, or a set of the made-up patches here.
-// The folders the services would use are throwaway ones: nothing here may touch ~/.gelumpe.
+// files are made up (test/helpers.mjs): the page is told the made-up .BSS is Korg's OS 1.02 (the page's ESX_SHA256 is
+// swapped). BLECH-ESX (data/patches/blech-esx.json) is not there before its first patches: the page gets a 404 for it,
+// whatever the repository holds, or a set of the made-up patches here. The folders the services would use are throwaway
+// ones: nothing here may touch ~/.gelumpe.
 const SD_DIR = tempDir("cee-e2e-sd-");
 const SM_DIR = tempDir("cee-e2e-sm-");
 process.env.GELUMPE_SD_DIR = SD_DIR;

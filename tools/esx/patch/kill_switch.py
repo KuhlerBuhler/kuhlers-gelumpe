@@ -2,13 +2,13 @@
 """Builds the kill switch of the ESX-1's OS 1.02 (docs/esx-patcher.md, "Notschalter"): the patch that provides the kill
 word every hook of a patch of the .BSS asks first.
 
-The Electribe 2's firmware keeps EXIT held at power-on where every patch can read it. The ESX-1 has no EXIT key, and its
-OS keeps no key of the power-on (docs/messungen/2026-12-06-esx-notschalter.md): its key init takes the keys held then as
-the rest state of the key matrix, one byte per scan row at KEY_REST. So the system provides the flag. The OS's init calls
-the key init through the literal pool word KEY_INIT_WORD, loaded only at KEY_INIT_LOAD, with `jsr @r2` behind it
-(data/hooks-esx.mjs, chain start, stage key-init). This patch puts the address of its own code there: the code calls the
-key init, then writes the kill word KILL_WORD, ARMED when KILL_KEY (STOP/CANCEL) was not held as the key init looked,
-0 when it was. Nothing is kept: the next start without the key is armed again.
+The OS keeps no key of the power-on (docs/messungen/2026-12-06-esx-notschalter.md): its key init takes the keys held
+then as the rest state of the key matrix, one byte per scan row at KEY_REST. So no patch can ask the OS whether a key
+was held, and this patch keeps it in the kill word. The OS's init calls the key init through the literal pool word
+KEY_INIT_WORD, loaded only at KEY_INIT_LOAD, with `jsr @r2` behind it (data/hooks-esx.mjs, chain start, stage key-init).
+This patch puts the address of its own code there: the code calls the key init, then writes the kill word KILL_WORD,
+ARMED when KILL_KEY (STOP/CANCEL) was not held as the key init looked, 0 when it was. Nothing is kept: the next start
+without the key is armed again.
 
 The polarity is fail-safe: a hook acts only when the kill word holds ARMED (kill_test). Without this patch the word keeps
 the bytes of the .BSS, which are not ARMED (build_patch checks), so a set without the provider runs no hook. The word holds

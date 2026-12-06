@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The ESX-1's DSP model (dsp_model.py) takes the host port as the DSP would, as tools/emu/test_dsp_model.py for the
-Electribe 2: boots, the words for the booted program, the frames and what it would not take. With a stand-in machine:
-no firmware, no core."""
+"""The ESX-1's DSP model (dsp_model.py) takes the host port as the DSP would: boots, the words for the booted
+program, the frames and what it would not take. With a stand-in machine: no firmware, no core."""
 
 import unittest
 from types import SimpleNamespace

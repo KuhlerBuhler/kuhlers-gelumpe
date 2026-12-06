@@ -139,7 +139,7 @@ class NandFile(unittest.TestCase):
                 self.assertEqual(machine.nand_store().dir, Path(tmp) / "own")
             with patch.dict(os.environ, {"GELUMPE_NAND_DIR": ""}):
                 self.assertEqual(machine.nand_store(sm_root=Path(tmp) / "sm").dir, Path(tmp) / "nand",
-                                 "next to the SmartMedia folder, as the Electribe 2's flash next to its card folder")
+                                 "next to the SmartMedia folder")
                 with patch.dict(os.environ, {"GELUMPE_SM_DIR": str(Path(tmp) / "x" / "sm")}):
                     self.assertEqual(machine.nand_store().dir, Path(tmp) / "x" / "nand")
 
