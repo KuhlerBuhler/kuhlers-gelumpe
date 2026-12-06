@@ -195,6 +195,11 @@ class TemporaryCache:
         self.folder.cleanup()
 
 
+def kept(folder, kind):
+    """The files the cache kept for `kind`; not the lock file _once leaves where there is fcntl (Linux, macOS)."""
+    return [p for p in (folder / kind).iterdir() if p.suffix != ".lock"]
+
+
 class Snapshot(unittest.TestCase):
     """On the made-up board."""
 
@@ -312,7 +317,7 @@ class Snapshot(unittest.TestCase):
         with TemporaryCache() as folder:
             first = board()
             bootcache.power_on(first, BOOT)
-            self.assertTrue(list((folder / "power-on").iterdir()), "the run was kept in a file")
+            self.assertTrue(kept(folder, "power-on"), "the run was kept in a file")
             bootcache._memory.clear()
             second = board()
             held = (second.internal.image, second.card.image)
@@ -401,7 +406,7 @@ class FirmwareSnapshot(unittest.TestCase):
         straight.run_until(2.0)
         with TemporaryCache() as folder:
             first, _ = bootcache.booted(self.fw, seconds=1.0)
-            self.assertTrue(list((folder / "boot").iterdir()), "the start was kept in a file")
+            self.assertTrue(kept(folder, "boot"), "the start was kept in a file")
             bootcache._memory.clear()
             second, _ = bootcache.booted(self.fw, seconds=1.0)      # from the file
             third, _ = bootcache.booted(self.fw, seconds=1.0)       # from memory
@@ -429,7 +434,7 @@ class FirmwareSnapshot(unittest.TestCase):
         with TemporaryCache() as folder:
             first = made()
             bootcache.power_on(first, 1.0)
-            self.assertTrue(list((folder / "power-on").iterdir()), "the run was kept in a file")
+            self.assertTrue(kept(folder, "power-on"), "the run was kept in a file")
             bootcache._memory.clear()
             second = made()
             bootcache.power_on(second, 1.0)          # from the file

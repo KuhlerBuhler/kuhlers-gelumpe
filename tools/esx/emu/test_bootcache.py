@@ -43,8 +43,9 @@ class Cache(unittest.TestCase):
         self.addCleanup(memory.stop)
 
     def files(self, kind):
+        """The files kept for `kind`; not the lock file _once leaves where there is fcntl (Linux, macOS)."""
         folder = self.folder / kind
-        return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
+        return sorted(p.name for p in folder.iterdir() if p.suffix != ".lock") if folder.is_dir() else []
 
 
 class Shared(unittest.TestCase):
