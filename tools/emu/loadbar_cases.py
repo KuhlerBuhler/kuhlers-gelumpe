@@ -35,6 +35,7 @@ from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import SPLASH, Dev, display_of  # noqa: E402
 from frame_match import matches_pages  # noqa: E402
 import lifetime  # noqa: E402
+import livepattern  # noqa: E402
 import parallel  # noqa: E402
 import power_off  # noqa: E402
 import synthaddr  # noqa: E402
@@ -61,7 +62,7 @@ def has_hooks(payload):
     return spec.CODE_AT <= spec.FLUSH + 8 + (off << 2) < spec.CODE_END
 
 
-def card_with(folder, samples=20, seconds=4, table=None, media=None):
+def card_with(folder, samples=16, seconds=4, table=None, media=None):
     """A formatted card with an e2sSample.all of `samples` samples, together `seconds` of audio, or of `table` (slot: (name,
     frames)) when given, and `media` as Media/loading.blla when given (made once per process)."""
     key = (folder, samples, seconds, repr(table), media and hashlib.sha1(media).hexdigest())
@@ -79,7 +80,7 @@ def card_with(folder, samples=20, seconds=4, table=None, media=None):
     return SDCard(MemoryMedium(bytearray(_card[key])))
 
 
-def file_size(folder, samples=20, seconds=4, table=None):
+def file_size(folder, samples=16, seconds=4, table=None):
     """The size of the e2sSample.all card_with made."""
     return _card.get(("size", folder, samples, seconds, repr(table)))
 
@@ -107,9 +108,11 @@ def without_overlay(payload):
 
 
 class Run:
-    """A device booted with a card (or none), watched every 10 ms of device time until the main screen has been up for a while."""
+    """A device booted with a card (or none), watched every 10 ms of device time until the main screen has been up for a while.
+    The live pattern uses the card's first 16 samples: the sample swap starts with the live pattern's samples only, so with
+    16 samples or fewer the start loads the whole file, as the progress cases need."""
 
-    def __init__(self, payload, flash=None, held=0, card=True, samples=20, seconds=4, panel_version=None, limit=9.0, table=None, fail_at=None, media=None):
+    def __init__(self, payload, flash=None, held=0, card=True, samples=16, seconds=4, panel_version=None, limit=9.0, table=None, fail_at=None, media=None):
         self.payload = bytes(payload)
         self.dev = WatchedDev(self.payload, flash, held)
         self.m = self.dev.m
@@ -119,6 +122,7 @@ class Run:
         if card:
             folder = cardstore.card_folder(self.payload)
             sd = card_with(folder, samples, seconds, table, media)
+            livepattern.name(self.m, sorted(table or (sampleset.sized(samples, int(seconds * 48000)) if samples else {}))[:livepattern.PARTS])
             self.size = file_size(folder, samples, seconds, table)
             if fail_at is not None:
                 FailingCard(sd, self.dev).after = fail_at
@@ -128,6 +132,7 @@ class Run:
         self.frames = []            # (ms, display bytes, state words, screen number)
         self.lcd_positions = {}
         self.main_at = None
+        self.over_at = None         # when the overlay was over after the main screen had come (it may stay for the animation's end)
         t = 0.0
         while t < limit and not self.m.asserts:
             self.dev.run(SAMPLE)
@@ -135,9 +140,12 @@ class Run:
             screen = self.dev.screen()["number"]
             self.lcd_positions[self.m.time_ns / 1e6] = (self.m.lcd_page, self.m.lcd_col)
             self.frames.append((self.m.time_ns / 1e6, self.dev.fb(), self.state(), screen, self.m.shown()))
+            now = self.m.time_ns / 1e6
             if screen == 1 and self.main_at is None:
-                self.main_at = self.m.time_ns / 1e6
-            if self.main_at is not None and self.m.time_ns / 1e6 > self.main_at + 300:
+                self.main_at = now
+            if self.main_at is not None and self.over_at is None and self.frames[-1][2][0] != 1:
+                self.over_at = now
+            if self.over_at is not None and now > max(self.main_at, self.over_at) + 300:
                 break
 
     def hook_loader(self):
@@ -202,19 +210,20 @@ def entry(name, ok, detail):
     return {"id": f"loadbar:{name}", "ok": bool(ok), "detail": str(detail)}
 
 
-def overlay_frames(run):
-    """The frames in which the overlay was on and had drawn."""
-    return [f for f in run.frames if f[2][0] == 1 and f[2][6] == 1 and f[3] != 1]
+def overlay_frames(run, held=False):
+    """The frames in which the overlay was on and had drawn; with `held` also those over the main screen (the overlay stays
+    there until the animation has played to its end)."""
+    return [f for f in run.frames if f[2][0] == 1 and f[2][6] == 1 and (held or f[3] != 1)]
 
 
-def mismatches(run):
+def mismatches(run, held=False):
     """(frames looked at, first frame that showed the animation in ms, ms of the frames that are not one of its pictures).
 
     The display follows the state by a few frames (the pages of a new picture go out one after the other), so a frame may show
     any of the last three keys, page by page. The page currently being sent can have its prefix and suffix from different
     keys at the recorded LCD column. Before the first frame that equals one, the display shows the start image the
     firmware drew early; and the one frame in which the firmware closes its window (just before the main screen) is its own."""
-    frames, recent, bad, first = overlay_frames(run), [], [], None
+    frames, recent, bad, first = overlay_frames(run, held), [], [], None
     blob = run.anim()
     for t, fb, st, _, _ in frames:
         if not recent or recent[-1][0] != st[7]:
@@ -222,7 +231,7 @@ def mismatches(run):
         candidates = [p for _, pair in recent for p in pair]
         if matches_pages(fb, candidates, run.lcd_positions[t]):
             first = first if first is not None else t
-        elif first is not None and not (run.main_at and t >= run.main_at - 60):
+        elif first is not None and not (run.main_at and t >= run.main_at - 60 and (not held or t <= run.main_at + 150 or run.over_at is None or t >= run.over_at - 60)):
             bad.append(round(t, 1))
     return frames, first, bad
 
@@ -310,14 +319,14 @@ def case_bar(payload, flash):
     mine, theirs = (sum(m for m, _ in pairs), sum(t for _, t in pairs)) if ok else (None, None)
     out.append(entry("loader_is_no_slower", ok and mine <= theirs * 1.01,
                      f"the loader ran {mine and round(mine, 1)} ms with the overlay, {theirs and round(theirs, 1)} ms in the same copy without the overlay's four calls, "
-                     f"summed over cards of 20, 18 and 22 samples ({[(m and round(m, 1), t and round(t, 1)) for m, t in pairs]}); "
-                     f"with EXIT held, every patch of the set off, the card of 20 took {ref.loader_ms() and round(ref.loader_ms(), 1)} ms"))
+                     f"summed over cards of 16, 18 and 22 samples ({[(m and round(m, 1), t and round(t, 1)) for m, t in pairs]}); "
+                     f"with EXIT held, every patch of the set off, the card of 16 took {ref.loader_ms() and round(ref.loader_ms(), 1)} ms"))
     out.append(entry("main_screen_is_no_later", run.main_at is not None and off.main_at is not None and run.main_at <= off.main_at + 20,
                      f"the main screen came at {run.main_at and round(run.main_at, 1)} ms with the overlay and at {off.main_at and round(off.main_at, 1)} ms in the same copy without it; "
                      f"with EXIT held, every patch of the set off, at {ref.main_at and round(ref.main_at, 1)} ms: the rest of the set starts later, the overlay does not"))
     after = [f for f in run.frames if f[3] == 1][-1][1]
     out.append(entry("main_screen_is_clean", after == [f for f in off.frames if f[3] == 1][-1][1] and run.state()[0] == 2,
-                     "300 ms after the main screen the display equals the one of the same copy without the overlay's calls, the overlay is over (state 2)"))
+                     "300 ms after the main screen and the overlay's end the display equals the one of the same copy without the overlay's calls, the overlay is over (state 2)"))
     stock_window = [f for f in ref.frames if f[3] == 0 and f[0] > 400]
     shown = any(fb != stock_window[0][1] for _, fb, _, _, _ in stock_window) if stock_window else False
     out.append(entry("reference_shows_the_window", shown, "with EXIT held the firmware's own window changes on the display while the samples load, so the overlay is what covers it"))
@@ -559,9 +568,12 @@ def case_power_while_loading(payload, flash):
     def run(release):
         at_release = None
         dev = WatchedDev(bytes(payload), flash, 0)
-        # 30 s of audio: the load still runs at 7 s at the device's pace too. With 6 s it was over at about 5.5 s and the
-        # firmware's own power path switched off, about 2.5 s after the main screen, not the overlay.
-        dev.m.insert_card(card_with(cardstore.card_folder(payload), 400, 30))
+        # 40 s of audio: the load still runs at 7 s at the device's pace too. With 6 s it was over at about 5.5 s and the
+        # firmware's own power path switched off, about 2.5 s after the main screen, not the overlay. 16 samples, all of them
+        # in the live pattern (the sample swap starts with the live pattern's samples only); 400 smaller ones with 30 s read
+        # longer for their headers, 16 need 40 s to still load at 7 s.
+        dev.m.insert_card(card_with(cardstore.card_folder(payload), 16, 40))
+        livepattern.name(dev.m, sorted(sampleset.sized(16, 40 * 48000)))
         dev.run(0.8)
         t0 = dev.m.time_ns / 1e9
         dev.m.inputs[pin(7, 15)] = 0
@@ -595,12 +607,64 @@ def case_smooth(payload, flash):
     run = Run(payload, flash, table=SMOOTH_TABLE, limit=15.0)
     frames, first, bad = mismatches(run)
     out, steps = progress_checks(run, frames, "smooth")
-    out.append(finale_check(run, [st[7] for _, _, st, _, _ in frames], need=True))
+    out.append(finale_check(run, [st[7] for _, _, st, _, _ in overlay_frames(run, held=True)], need=not held_over(run)))   # the finale may play over the main screen; the hold limit may end it before 95 percent
     out[-1]["id"] = "loadbar:smooth_finale_from_95"
     share = round(1000 * 480000 / sum(f for _, f in SMOOTH_TABLE.values()))
     out.append(entry("smooth_no_jump", steps and max(steps) <= SMOOTH_STEP and first is not None and not bad and not run.m.asserts,
                      f"the largest step between two looks is {max(steps) if steps else None} permille (limit {SMOOTH_STEP}); the large sample is about {share} permille "
                      f"of the audio, which was one step before; {len(frames)} looks, each the picture of its key" + (f"; frames that differ at {bad[:5]} ms" if bad else "")))
+    return out
+
+
+def held_over(run):
+    """True when the overlay ended because it stood HOLD_MS over the main screen, not because the pictures were through."""
+    return run.main_at is not None and run.over_at is not None and run.over_at - run.main_at >= spec.HOLD_MS - 100
+
+
+def paced(run, name, cut=False):
+    """The pictures run behind the progress: in order, never more than one further at once, never ahead of the progress, every
+    progress picture and every picture of the finale's loop shown; with `cut` the hold limit may end them early, then every
+    picture up to the last one seen. (entries, the looks, the pictures behind the progress)."""
+    frames, first, bad = mismatches(run, held=True)
+    blob = run.anim()
+    n, m = struct.unpack_from("<HH", blob, 6)
+    idx = [index(st[7]) for _, _, st, _, _ in frames]
+    jumps = [b - a for a, b in zip(idx, idx[1:])]
+    ahead = [round(t) for t, _, st, _, _ in frames if index(st[7]) > loading_anim.progress_index(n, st[P_SHOWN])]
+    loops = sorted({loop_of(st[7]) - 1 for _, _, st, _, _ in frames if loop_of(st[7])})
+    behind = [loading_anim.progress_index(n, st[P_SHOWN]) - index(st[7]) for _, _, st, _, _ in frames]
+    out = [entry(f"{name}_every_picture_in_order", frames and first is not None and not bad and not run.m.asserts and idx == sorted(idx)
+                 and max(jumps, default=0) <= 1 and not ahead
+                 and sorted(set(idx)) == list(range(n if not (cut and held_over(run)) else (idx[-1] + 1 if idx else n))),
+                 f"{len(frames)} looks, pictures {idx[:1]} to {idx[-1:]}, {len(set(idx))} of {n} seen, at most {max(jumps, default=0)} further at once"
+                 + (f"; ahead of the progress at {ahead[:3]} ms" if ahead else "") + (f"; frames that differ at {bad[:5]} ms" if bad else "")),
+           entry(f"{name}_finale_played", loops == list(range(m)) or (cut and held_over(run)),
+                 f"loop pictures {loops} of {m}" + ("; cut by the hold limit" if cut and held_over(run) else ""))]
+    return out, frames, behind
+
+
+def case_paced(payload, flash):
+    """A fast start (the sample swap loads only the live pattern's 16 of 200 samples, the progress jumps to the end): every
+    picture is shown in turn, the overlay stays over the main screen until the finale has played (at most HOLD_MS), then the main screen as it
+    is. A slow start (16 samples of 40 s): the pictures keep up with the progress and the main screen comes as before."""
+    out = []
+    fast = Run(payload, flash, samples=200, seconds=4, limit=20.0)
+    off = Run(without_overlay(payload), flash, samples=200, seconds=4, limit=20.0)
+    checks, frames, behind = paced(fast, "fast", cut=True)
+    out += checks
+    at_done = [index(st[7]) for _, _, st, _, _ in frames if st[S_DONE // 4] == 1][:1]
+    n = struct.unpack_from("<H", fast.anim(), 6)[0]
+    clean = [f for f in fast.frames if f[3] == 1][-1][1] == [f for f in off.frames if f[3] == 1][-1][1]
+    out.append(entry("fast_main_screen_waits", at_done and at_done[0] < n - 10 and fast.main_at is not None and fast.over_at is not None
+                     and fast.main_at + 500 < fast.over_at <= fast.main_at + spec.HOLD_MS + 200 and clean and fast.state()[0] == 2,
+                     f"the load was done at picture {at_done} of {n}; the main screen came at {fast.main_at and round(fast.main_at)} ms, the overlay stayed until "
+                     f"{fast.over_at and round(fast.over_at)} ms, then the display equals the copy without the overlay: {clean}"))
+    slow = Run(payload, flash, samples=16, seconds=40, limit=30.0)
+    checks, frames, behind = paced(slow, "slow")
+    out += checks
+    late = slow.over_at - slow.main_at if slow.over_at is not None and slow.main_at is not None else None
+    out.append(entry("slow_keeps_up", frames and max(behind) <= 3 and late is not None and late <= 500,
+                     f"at most {max(behind, default=None)} pictures behind the progress; the overlay was over {late and round(late)} ms after the main screen"))
     return out
 
 
@@ -683,14 +747,16 @@ def case_custom(payload, flash):
     big = big_file()
     if loading_anim.validate(big) is not None or len(big) != loading_anim.MAX_BYTES:
         raise SystemExit(f"the file at the limit is wrong: {loading_anim.validate(big)}, {len(big)} bytes")
-    run, counts = counted_run(payload, flash, media=big)
-    frames, first, bad = mismatches(run)
+    run, counts = counted_run(payload, flash, media=big, limit=25.0)
+    frames, first, bad = mismatches(run, held=True)
     idx = [index(st[7]) for _, _, st, _, _ in frames]
     jumps = [b - a for a, b in zip(idx, idx[1:])]
     out.append(entry("custom_at_the_limit", run.state()[A_FILE] == spec.ANIM_SLOT and len(frames) >= 30 and first is not None and not bad and not run.m.asserts
-                     and idx == sorted(idx) and idx[-1] >= loading_anim.progress_index(301, 950) and jumps and max(jumps) >= 10,
+                     and idx == sorted(idx) and idx[0] <= 1 and sorted(set(idx)) == list(range(idx[0], (301 if not held_over(run) else idx[-1] + 1)))
+                     and max(jumps) == 1 and run.over_at is not None and run.over_at - run.main_at <= spec.HOLD_MS + 200,
                      f"a file of {len(big)} bytes with 301 pictures on the card is played (animation at {run.state()[A_FILE]:#x}): {len(frames)} looks, each its picture, "
-                     f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, the largest jump {max(jumps) if jumps else None} pictures at once"
+                     f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, {len(set(idx))} of them seen, at most {max(jumps) if jumps else None} further at once; "
+                     f"main screen at {run.main_at and round(run.main_at)} ms, overlay over at {run.over_at and round(run.over_at)} ms"
                      + (f"; frames that differ at {bad[:5]} ms" if bad else "")))
     out.append(entry("custom_frame_cost", counts and max(counts) < 200000,
                      f"the animation's own code ran at most {max(counts) if counts else None} instructions from one frame to the next "
@@ -796,7 +862,7 @@ def app_file(payload, flash, expect):
     return out
 
 
-GROUPS = (case_bar, case_off, case_rescue, case_custom_image, case_card_error, case_look, case_power_while_loading, case_smooth, case_custom, case_media)
+GROUPS = (case_bar, case_off, case_rescue, case_custom_image, case_card_error, case_look, case_power_while_loading, case_smooth, case_custom, case_media, case_paced)
 
 
 def group_entries(payload, flash, i):

@@ -41,15 +41,15 @@ export const ESX_PATHS = [...ESX_OWN,
 
 /** The case modules check.py runs (CASE_MODULES there; test/verify-scope.test.mjs keeps both the same). */
 export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases",
-  "note_assist_cases", "dice_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "fx_card_cases",
+  "note_assist_cases", "dice_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases",
   "remote_cases", "loadbar_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "import_slots_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "dev_mode_cases", "lang_cases"];
+  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "voice_refresh_cases", "import_slots_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases"];
 
 // The case modules other case modules import helpers from: a change there runs the importers too
 // (test/verify-scope.test.mjs reads the imports and fails when one is missing).
-const MENU_USERS = ["menu_cases", "update_guard_cases", "shortcut_cases", "migrate_cases", "fx_card_cases", "remote_cases",
+const MENU_USERS = ["menu_cases", "update_guard_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
   "last_pattern_cases", "init_pattern_cases", "power_off_cases", "doom_loader_cases", "stereo_pad_cases", "tube_cases", "beat_eighth_cases", "ht_osc_cases", "grooves_scales_cases", "card_error_cases", "dev_mode_cases", "import_slots_cases", "lang_cases", "sample_category_cases", "sysex_cases", "ifx_idle_cases", "synth_filter_cases",
-  "tap_motion_cases", "user_samples_cases"];
+  "tap_motion_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases"];
 const PSWITCH_USERS = ["pswitch_cases", "tap_motion_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases",
   "synth_filter_cases", "beat_eighth_cases", "menu_cases", "remote_cases", "value_popup_cases"];
 const MFX_USERS = [...new Set(["mfx_cases", "preset_cases", "stereo_pad_cases", "tube_cases", "touch_scale_zero_cases", "ht_osc_cases", "grooves_scales_cases", "sample_category_cases",
@@ -68,10 +68,10 @@ export const TABLE = [
 
   // case modules: the module itself, and the ones that import from it
   [/^tools\/emu\/splash_cases\.py$/, ALL],
-  [/^tools\/emu\/menu_cases\.py$/, MENU_USERS],
+  [/^tools\/emu\/(menu_cases|du_groups_cases)\.py$/, MENU_USERS],
   [/^tools\/emu\/pswitch_cases\.py$/, PSWITCH_USERS],
   [/^tools\/emu\/mfx_cases\.py$/, MFX_USERS],
-  [/^tools\/emu\/swap_cases\.py$/, ["swap_cases", "sysex_cases", "blackfin_swap_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
+  [/^tools\/emu\/swap_cases\.py$/, ["swap_cases", "import_preview_cases", "sysex_cases", "blackfin_swap_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/sysex_cases\.py$/, ["sysex_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],   // update_guard_cases: through synth_update_probe
   [/^tools\/emu\/shortcut_cases\.py$/, ["shortcut_cases", "ifx_idle_cases", "remote_cases"]],   // remote_cases: plugin_api33_cases imports it
   [/^tools\/emu\/preset_cases\.py$/, ["preset_cases", "fx_card_cases"]],
@@ -84,6 +84,7 @@ export const TABLE = [
   [/^tools\/emu\/sample_error_cases\.py$/, ["sample_error_cases", "import_slots_cases"]],
   [/^tools\/emu\/ht_osc_cases\.py$/, ["ht_osc_cases", "sample_category_cases", "shortcut_cases", "ifx_idle_cases", "remote_cases"]],
   [/^tools\/emu\/tube_cases\.py$/, ["tube_cases", "remote_cases"]],   // remote_cases: plugin_api41_cases imports it
+  [/^tools\/emu\/user_samples_cases\.py$/, ["user_samples_cases", "blue_resampling_cases"]],
   [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/card_error_cases\.py$/, ["card_error_cases", "power_off_cases"]],
   ...CASE_MODULES.map(m => [new RegExp(`^tools/emu/${m}\\.py$`), [m]]),
@@ -127,7 +128,7 @@ export const TABLE = [
   [/^tools\/emu\/node_json\.py$|^data\/emu\/node-results\.json$/, ["remote_cases", "shortcut_cases", "ifx_idle_cases", "sysex_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/node_results\.py$/, []],
   // the DSP model (dsp_model.py): the case modules that ask it
-  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "ifx_idle_cases", "user_samples_cases", "swap_cases"])]],
+  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases"])]],
   // the device tools sysex_cases imports for its hot patch groups
   [/^tools\/device\/(hot_patch|make_hot_fixtures|remote_press|flash_dump|screen_check)\.py$/, ["sysex_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   // the DSP interface cases run with the start scenarios on every copy
@@ -136,11 +137,14 @@ export const TABLE = [
   // the patches and the code they build, to the cases that test them (check.py's docstring, each has_hooks)
   [/^tools\/patch\/mfx_switch\.py$|^data\/patches\/mfx-switch[^/]*\.json$/, MFX_USERS],
   [/^tools\/patch\/(splash_editor\.py|splash_synth\.mjs)$|^data\/patches\/splash-(editor|synth)[^/]*\.json$/, ["splash_cases"]],
-  [/^tools\/patch\/script_menu\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases"]],
-  [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases"]],
+  [/^tools\/patch\/script_(menu|du_groups)\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases"]],
+  [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases", "swap_cases"]],
+  [/^tools\/patch\/script_preview(_none)?\.s$/, ["import_preview_cases"]],
+  [/^tools\/patch\/script_resample(_none)?\.s$/, ["blue_resampling_cases"]],
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],
+  [/^tools\/patch\/script_bootmenu\.s$/, ["boot_menu_cases"]],
   [/^tools\/patch\/script_patterns\.s$|^tools\/emu\/patterns_cases\.py$/, ["migrate_cases"]],
   [/^tools\/patch\/script_remote\.s$|^tools\/patch\/script_objects\.s$/, ["remote_cases"]],
   [/^tools\/patch\/fx_card\.s$|^src\/fx-collection\.mjs$/, ["fx_card_cases"]],
@@ -162,6 +166,7 @@ export const TABLE = [
   [/^tools\/patch\/beat_eighth\.py$|^data\/patches\/beat-eighth[^/]*\.json$/, ["beat_eighth_cases"]],
   [/^tools\/patch\/touch_scale_zero\.py$|^data\/patches\/touch-scale-zero[^/]*\.json$/, ["touch_scale_zero_cases"]],
   [/^tools\/patch\/value_popup\.py$|^data\/patches\/value-popup[^/]*\.json$|^data\/synth-map\/value-popup\.json$/, ["value_popup_cases"]],
+  [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],
   // the egg's sample: menu_cases runs egg_cases.py, whose sample cases load it
   [/^tools\/patch\/egg_sample\.py$|^tools\/patch\/script_egg_sample(_none)?\.s$|^data\/patches\/egg-sample[^/]*\.json$|^data\/egg\//, ["menu_cases"]],
@@ -170,7 +175,8 @@ export const TABLE = [
   [/^tools\/patch\/update_guard\.py$|^data\/patches\/update-guard[^/]*\.json$|^data\/synth-map\/update-guard\.json$/, ["update_guard_cases"]],
   [/^tools\/patch\/doom_loader\.py$|^data\/patches\/doom-loader\.json$/, ["doom_loader_cases"]],
   [/^tools\/patch\/power_off\.py$|^data\/patches\/power-off[^/]*\.json$|^data\/synth-map\/power-off\.json$/, ["power_off_cases"]],
-  [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases"]],
+  [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases", "blue_resampling_cases"]],
+  [/^tools\/patch\/blue_resampling_dsp\.(py|s)$|^data\/patches\/blue-resampling[^/]*\.json$|^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],
   [/^tools\/patch\/preset_tables\.py$|^data\/patches\/preset-tables[^/]*\.json$/, ["preset_cases"]],
   [/^data\/patches\/fx-catalog\.json$/, ["preset_cases", "fx_card_cases"]],   // the catalog's effects behind the presets, and the card loader that reads the same records
 

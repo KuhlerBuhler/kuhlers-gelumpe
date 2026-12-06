@@ -117,9 +117,6 @@ rg_attempt:
     str r0, [r6]
     mov r11, #1
 native_resource_acquired:
-    bl resource_current
-    cmp r0, #0
-    beq rg_stale
     mov r0, #0
     mov r1, r9
     .word 0xE128F004

@@ -130,7 +130,9 @@ Insert- und Master-Effekte, zweite Stufe, Pegel und der DSP selbst.
 - [DSP-SDRAM: Belegung, Grenzprüfung und geprüfte Kandidaten](2026-11-20-dsp-sdram-freiraum.md)
 - [Röhrenkurve statt Soft-Clipper am Ausgang, im QEMU-DSP-Kern und im Emulator](2026-11-20-roehrenkurve.md)
 - [DSP-SDRAM am roten Gerät: zwei vollständige Lesevergleiche](2026-11-22-dsp-sdram-am-geraet.md)
+- [IFX-Last im DSP: Zyklen je Part-Zustand, Schalter 0 spart den IFX, IFX ON = 0 nicht, im Simulator](2026-11-24-ifx-dsp-last.md)
 - [Looper: erster Griff nach dem MFX-Wechsel macht stumm, im Emulator nicht nachgestellt](2026-11-27-looper-erster-griff.md)
+- [Ruhe-Takt: ein Part, dessen Werte stehen, wird nur bei jedem 8. Besuch aufgefrischt, Last und DSP-Nachrichten im Emulator](2026-12-03-voice-refresh.md)
 
 ## SysEx, USB und Transport
 
@@ -145,6 +147,7 @@ Wie das Gerät auf Nachrichten antwortet, Größen, Zeiten und Schutzgrenzen.
 - [Tasten vom Rechner (KORG.press und KORG.turn)](2026-10-22-tasten-vom-rechner.md)
 - [Hacktribes Flash-Schreibbefehl und die Pattern-Schreibvorgänge (24.10.)](2026-10-24-hacktribe-flash.md)
 - [Die Sample-Datei über SysEx, 2026-10-26](2026-10-26-sample-datei-sysex.md)
+- [USB schneller: wo die Zeit eines FILE READ hingeht, 2026-11-30](2026-11-30-usb-schneller.md)
 - [Test-Modus und Fernbedienung aller Bedienelemente](2026-10-29-test-modus-fernsteuerung.md)
 - [DEV MODE am Gerät: Schritte und Ergebnisse](2026-11-14-dev-mode-geraet.md)
 - [DEV MODE: was im Firmware-Abbild gesperrt bleibt](2026-11-14-dev-mode-sperrbereiche.md)
@@ -255,6 +258,8 @@ Boot, Bedienfeld, LEDs, Takt und Tempo des Emulators, Korgs Original und die bla
 ## BLECH-Menü und Funktionen
 
 Das BLECH-Menü und die eingebauten Funktionen der Firmware.
+
+- [DATA UTILITY: Gruppen, eingeschränkte Liste und Korgs Rückwege (01.12.)](2026-12-01-data-utility-gruppen.md)
 
 - [BLECH Anpassung: untere LEDs und Display-Licht](2026-10-14-blech-anpassung.md)
 - [BLECH Menü: eigener Bildschirm 0x2D im Edit Ring](2026-10-14-blech-menue.md)

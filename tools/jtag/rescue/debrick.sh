@@ -1,0 +1,44 @@
+#!/bin/bash
+# One-stop debrick on a Raspberry Pi 4 with Korg's original firmware: check the file, find the wire order, load the
+# image into RAM, verify it, start it. SOFTWARE UPDATE is then done with the keys on the device.
+# Usage: ./debrick.sh [SYSTEM.VSB]     without an argument it offers the files in ./firmware/
+# Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
+set -u
+cd "$(dirname "$0")" || exit 1
+
+pick_firmware() {
+  local files=() f i
+  for f in firmware/*.VSB firmware/*.vsb; do [ -f "$f" ] && files+=("$f"); done
+  [ ${#files[@]} -gt 0 ] || { echo "Keine Firmware gefunden: lege Korgs SYSTEM.VSB in $(pwd)/firmware/" >&2; exit 1; }
+  echo "Welche Firmware?" >&2
+  for i in "${!files[@]}"; do echo "  $((i + 1))) ${files[$i]}" >&2; done
+  read -rp "Nummer: " i
+  echo "${files[$((i - 1))]:?Ungültige Wahl}"
+}
+
+FW=${1:-$(pick_firmware)}
+[ -f "$FW" ] || { echo "Datei nicht gefunden: $FW"; exit 1; }
+read -rp "Welche Electribe liegt vor dir? rot (Sampler) oder blau (Electribe 2)? [rot/blau] " color
+case "$color" in b*|B*) model=blue ;; *) model=red ;; esac
+python3 check-vsb.py "$FW" "$model" || exit 1
+tail -c +257 "$FW" > /tmp/debrick-image.bin  # the image without the 0x100 byte VSB head
+
+echo
+echo "1/3 Schalte die Electribe jetzt EIN. Ich suche die Kabelreihenfolge..."
+sudo python3 find-pins.py --out found.cfg --wait 120 || exit 1
+export CFG=found.cfg
+
+echo
+echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einschalten lade ich die Firmware."
+./late.sh /tmp/debrick-image.bin || exit 1
+
+cat <<'MSG'
+
+3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Steht etwas auf dem Display, mach am Gerät weiter:
+  MENU drücken
+  mit EDIT bis DATA UTILITY drehen, MENU drücken
+  mit EDIT bis SOFTWARE UPDATE drehen (FACTORY RESET kommt kurz davor)
+  dreimal MENU drücken, beim letzten fragt das Gerät "Are You Sure ?"
+Erst dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. Danach startet es von selbst normal.
+Zeigt das Display "00": das Kabel C272 zum Bedienfeld prüfen, dann nochmal starten.
+MSG

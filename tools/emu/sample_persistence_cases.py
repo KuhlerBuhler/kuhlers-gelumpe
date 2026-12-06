@@ -26,7 +26,7 @@ def cases(payload):
     results = []
     with patch.object(c, "card", card):
         for cap in (None, 1024):
-            box = c.Box(payload, None, samples, [500], cap=cap, record_dsp=True)
+            box = c.Box(payload, None, samples, [500] if cap else [500, 501], cap=cap, record_dsp=True)
             current = box.resident(500) and box.dsp_bytes(*box.extent(500)) == c.wav_pcm(500, 400)
             if cap is not None:
                 box.set_parts(box.u32(c.PATPTR) + 4, [500, 501])

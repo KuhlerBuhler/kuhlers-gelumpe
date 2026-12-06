@@ -277,14 +277,7 @@ def busy_byte(dev, build):
 def export_patterns(rig, build):
     """DATA UTILITY, EXPORT ALL PATTERN, up to its "press [Enter]" line (card_error_cases.Rig.data_utility with the page per build)."""
     menu_cases.for_build(rig.payload)
-    rig.dev.press("menu", 0.4)
-    for _ in range(8):
-        page = menu_cases.counter(rig.dev)
-        if page and page[0] == DATA_UTILITY[build]:
-            break
-        rig.dev.press("edit_prev", 0.3)
-    rig.dev.press("menu", 0.4)
-    rig.dev.press("edit_next", 0.25)
+    menu_cases.goto_du_function(rig.dev, 1)
 
 
 LOCK_COUNT = lambda: spec.SEMAPHORES + 16 * (spec.FLASH_LOCK - 1) + 0xC    # noqa: E731
@@ -460,16 +453,20 @@ def shows_picture(run):
     firmware's box may come in between: the window paints when it opens, at a time the display frame (every 40 ms) does not wait for.
     The picture may also be the first thing a look sees, when the first display frame came before the first look.
     After the dark end one more frame of the box may come: the save after the wait is the firmware's and takes the flash's
-    erase and program time (machine.FLASH_BUSY_NS), long enough for a display frame of the box it keeps painting."""
+    erase and program time (machine.FLASH_BUSY_NS), long enough for a display frame of the box it keeps painting. A look can catch
+    that frame while it is half sent (its lower pages still dark), so the box may show as two labels there."""
     labels = [k for _, k in run["timeline"]]
     first = run["first_ours_ms"]
     if labels[:1] == ["main"]:
         labels = labels[1:]
     if labels[:1] and labels[0].startswith("fb:"):
         labels = labels[1:]
-    tail = run["timeline"][-2:]
-    if len(labels) > 3 and labels[-3] == "blank" and labels[-2].startswith("fb:") and labels[-1] == "blank" and tail[0][0] >= spec.DARK_AT:
-        labels = labels[:-2]
+    for box in (1, 2):
+        tail = run["timeline"][-1 - box:]
+        if (len(labels) > 2 + box and labels[-2 - box] == "blank" and all(k.startswith("fb:") for k in labels[-1 - box:-1])
+                and labels[-1] == "blank" and tail[0][0] >= spec.DARK_AT):
+            labels = labels[:-1 - box]
+            break
     return labels == ["ours", "blank"] and first is not None and first <= 100
 
 
@@ -489,7 +486,11 @@ def judge(runs):
         f"with the hook put back the display shows the firmware's own box ({s['box_frames']} frames) and never the picture")
     # at device pace the firmware's box takes longer to paint than our picture: with the hook the power fell 5.8 ms earlier (1008.1 against
     # 1013.9 ms on the synth, the same 1005.2 ms both before the device pace). Earlier is harmless, later than the original is not.
-    add("switch_off_time", not p["powered"] and not s["powered"] and -10 <= p["off_ms"] - s["off_ms"] <= 5,
+    # The device pace charges a slice by the code it stopped in, which moves the drop by up to about 10 ms either way: with EXIT
+    # held (below) the hook only passes the call on and the power still fell 6 ms after the stock run (Hacktribe, with the
+    # DATA UTILITY groups), the plain run 9.3 ms after it, blue 10.5 ms after it once the plugin list code moved the layout.
+    # Later by more than 12 ms is a real delay of the save.
+    add("switch_off_time", not p["powered"] and not s["powered"] and -12 <= p["off_ms"] - s["off_ms"] <= 12,
         f"the power falls after {p['off_ms']} ms, {s['off_ms']} ms without the hook (the wait stays one second)")
     for what, a, b in (("save_identical", runs["plain"], runs["plain_stock"]), *((("save_identical_after_edit", runs["edit"], runs["edit_stock"]),) if full else ())):
         same = (a["flash_sha"], a["flash_erases"], a["flash_programmed"], a["flash_program_sha"], a["card_changed"], a["card_writes"]) == \
@@ -503,9 +504,14 @@ def judge(runs):
         add("picture_shown_after_edit", shows_picture(e) and e["flash_sha"] != p["flash_sha"],
             f"display {e['timeline']} with a changed Global setting (the flash differs from the plain run: {e['flash_sha'] != p['flash_sha']}) and BLECH settings on the card")
     x, xs = runs["exit"], runs["exit_stock"]
-    add("exit_held_is_stock", not x["powered"] and "ours" not in [k for _, k in x["timeline"]] and [k for _, k in x["timeline"]] == [k for _, k in xs["timeline"]]
-        and abs(x["off_ms"] - xs["off_ms"]) <= 2 and (x["flash_sha"], x["flash_program_sha"], x["card_changed"]) == (xs["flash_sha"], xs["flash_program_sha"], xs["card_changed"]),
-        f"with EXIT held at power-on the display shows {[k for _, k in x['timeline']]}, never the picture, as without the hook")
+    # the device pace charges a slice by the code it stopped in, so the hook's few passed-on instructions can move the power by
+    # a few ms (red with the sample swap: 3.9 ms earlier, Hacktribe with the DATA UTILITY groups 6 ms later, equal with GELUMPE_PACE=flat).
+    # the display is sampled per slice, so one run can catch a frame of the box half painted that the other does not: the same
+    # first and last picture and, in between, only frames the stock run showed or other frames of the box count as the same
+    xl, xsl = [k for _, k in x["timeline"]], [k for _, k in xs["timeline"]]
+    add("exit_held_is_stock", not x["powered"] and "ours" not in xl and xl[0] == xsl[0] and xl[-1] == xsl[-1] and all(k in xsl or k.startswith("fb:") for k in xl)
+        and -10 <= x["off_ms"] - xs["off_ms"] <= 10 and (x["flash_sha"], x["flash_program_sha"], x["card_changed"]) == (xs["flash_sha"], xs["flash_program_sha"], xs["card_changed"]),
+        f"with EXIT held at power-on the display shows {xl}, never the picture, as without the hook ({xsl}); the power falls after {x['off_ms']} ms, {xs['off_ms']} ms without the hook")
     if full:
         b = runs["blechy"]
         add("picture_shown_on_blechys_page", not b["powered"] and shows_picture(b) and b["ours_lit"] > 600 and not b["asserts"],

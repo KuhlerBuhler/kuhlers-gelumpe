@@ -128,6 +128,10 @@ Zeile zu kurz ist: die Grundlinie bleibt stehen. Nur ein Leerzeichen oder eine U
 Rechteck tief genug. Fast jeder englische Text hat eines davon; ein einzelnes deutsches Wort wie "Werkszustand" nach
 "Formatieren" ließe deren Grundlinie stehen, darum "Werkseinstellung". Die Layout-Prüfung findet solche Fälle.
 
+Hacktribe zeichnet die Skalennamen aus einer eigenen Tabelle (Zeigerwörter ab `0xC013E000`, 70 Ketten in 16-Byte-Feldern
+ab `0xC013E400`), nicht aus Korgs Vorlagen. Die 35 Korg-Namen darin haben in `korg-hacktribe.json` eigene Einträge mit
+denselben deutschen Texten; die Hacktribe-eigenen Skalennamen bleiben wie die international üblichen Namen Englisch.
+
 Einige Startbildschirme lesen Korg-Zeigerwörter und ihre Ketten schon beim Start (gemessen mit `check.py --quick`:
 zwei Wörter auf Hacktribe und rot, eins auf blau). `lang-de` nennt darum alle Korg-Zeigerwörter und den Block der
 deutschen Korg-Ketten als Spans der Startphase.
@@ -146,6 +150,8 @@ node tools/lang/glyphs.mjs --check
 node tools/lang/glyphs.mjs --facts hacktribe=HT.VSB stock=RED.VSB synth=BLUE.VSB
 node tools/patch/ensure-runtime.mjs --force
 tools/emu/.venv/bin/python tools/emu/lang_cases.py cases --patched NEW.VSB
+tools/emu/.venv/bin/python tools/emu/lang_dialogs.py cases --patched NEW.VSB
+tools/emu/.venv/bin/python tools/emu/lang_dialogs.py gallery --patched NEW.VSB --out DIR
 tools/emu/.venv/bin/python tools/lang/workbench.py --vsb ORIGINAL.BIN
 ```
 
@@ -163,10 +169,21 @@ englische Fassung derselben Datei genauso zeigt, ist Korgs eigene und zählt nic
 Puffer. Die Texte, die diese Bildschirme nicht erreichen (Dialoge, Meldungen, Fehler: Einträge ohne `fonts`), passen
 in Schrift 0 und 1 auf die 128 Pixel oder sind nicht breiter als die englische Kette, und ein Dialogtext (Puffer 64)
 behält ein Leerzeichen oder eine Unterlänge, wo die englische Kette eine hat; die Namensfelder der Effektparameter (`inPlace`) stehen deutsch und gleich lang im Datensatz. Ohne `lang-de` ist
-jedes Zeigerwort und jedes Namensfeld das alte. Die Texte ohne `fonts` prüft erst der Gerätedurchgang am Bildschirm. `check.py` führt die Fälle für jede Datei mit BLECH-Menü aus.
+jedes Zeigerwort und jedes Namensfeld das alte. `check.py` führt die Fälle für jede Datei mit BLECH-Menü aus.
 Auf einigen Bildschirmen stürzt der Emulator mit und ohne `lang-de` ab (rot 23 und 24, blau 23 und 37 bis 44,
 gemessen); die Fälle nennen diese Bildschirme im Ergebnis, statt zu scheitern. Stürzt er nur mit `lang-de` ab, ist
 das ein Fehler.
+
+`lang_dialogs.py` holt die Texte ohne `fonts` auf den Bildschirm, wie ein Spieler es tut: Skalen durchdrehen, Sample
+exportieren, kaputte WAV importieren, Karte mit Schreibschutz, FACTORY RESET, Import bei laufendem Sequencer, Event
+Recording mit interner und externer Clock, Touchpad-Kalibrierung, schwache Batterie (blau nur Skalen, Event Recording,
+Kalibrierung und Batterie). Jeder Fall verlangt seinen deutschen Text, keinen deutschen Text über dem Rand oder über
+einem anderen, und keine englische Vorlage eines übersetzten Texts. `gallery` legt dazu jedes Bild, auf dem ein solcher
+Text zuerst erscheint, als PNG ab. Nicht erreicht im Emulator: DATA UTILITY ohne Karte, FORMAT, Part-Kopie und die
+Texte des SOFTWARE UPDATE; die prüft der Gerätedurchgang. `check.py` führt `lang_dialogs.py` nicht aus (ein Gerätestart
+je Fall).
+Bleibt die Emulatoruhr in einem Fall stehen, bricht `lang_dialogs.py` den Fall mit dem Fehler `emulator clock stopped` ab, statt
+endlos zu warten (gelesen in `tools/emu/lang_dialogs.py`).
 
 Die Werkbank liest die eigene Firmware, zeigt im Emulator alle Bildschirme 0 bis 44, dreht auf jedem 32 Raststufen und
 blättert 32 Mal mit EDIT und notiert dabei jeden gezeichneten Text mit Schrift. Daraus sucht sie Korgs Vorlagen (Ketten,

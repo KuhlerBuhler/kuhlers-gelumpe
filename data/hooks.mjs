@@ -55,7 +55,10 @@ export const CHAINS = {
     { id: "part-bind", sites: [0xC0099D88] },
     { id: "osc-choice", sites: [0xC0040DB4] },
     { id: "sample-name", sites: [0xC00997CC] },
+    { id: "import-destination-name", sites: [0xC006A2A4, 0xC006A2C4] },
+    { id: "next-line", sites: [0xC0086DB4] },
     { id: "export-all-open", sites: [0xC0039FB0] },
+    { id: "export-all-code", sites: [0xC0039FBC] },
     { id: "metadata-read", sites: [0xC0035B3C, 0xC0035BA4, 0xC0035C08, 0xC0035CF8, 0xC0035DA8,
       0xC0035DE8, 0xC0035E18] },
     { id: "memory-line", sites: [0xC008C698, 0xC008C6AC, 0xC008C6C4] },
@@ -181,6 +184,7 @@ export const CHAINS = {
   "filter-type-store": [{ id: "setter", sites: [0xC00495DC] }],
   "midi-in": [{ id: "channel-message", sites: [0xC002B2D8, 0xC002843C] }],   // the second is the synth build's
   "pcm-loaded": [{ id: "end", sites: [0xC00473D0] }],                // the synth's PCM load returns its result (user-samples)
+  "user-sample-errors": [{ id: "window", sites: [0xC00595F8, 0xC005964C] }],   // the synth's error window: a skipped sample's two lines (user-samples)
   // DATA UTILITY > IMPORT SAMPLE: the destination selector's range test (import-slots, tools/patch/import_slots.py)
   "import-destination": [{ id: "range", sites: [0xC006A23C] }],
   "osc-next-group": [{ id: "scan", sites: [0xC003B93C] }],          // the synth's oscillator list: next group, previous group, the knob's step
@@ -201,7 +205,11 @@ export const CHAINS = {
     { id: "factory", sites: [0xC006E664, 0xC006E68C, 0xC0061B68, 0xC0061B90] },
     { id: "neighbours", sites: [0xC0064D84, 0xC0061880, 0xC0064430, 0xC0067754, 0xC0067720, 0xC0065B8C] },
   ],
-  "data-util-screen": [{ id: "edit-slots", sites: [0xC00623C0, 0xC0062448] }],
+  "data-util-screen": [
+    { id: "enter-list", sites: [0xC00624F4, 0xC0062518] },
+    { id: "edit-slots", sites: [0xC00623C0, 0xC0062448] },
+    { id: "list-exit", sites: [0xC0061F2C] },
+  ],
   "sample-edit-screen": [{ id: "edit-slots", sites: [0xC0069BB8, 0xC0069C88] }],
   "menu-top-level": [{ id: "screen-switch", sites: [0xC006E8D8, 0xC0061DDC] }],
   "menu-write": [{ id: "write-key", sites: [0xC006F094] }],
@@ -243,6 +251,12 @@ export const CHAINS = {
   ],
   "mode-key": [{ id: "mode-keys", sites: [0xC006FEDC] }],
   "led-timer": [{ id: "callback", sites: [0xC0089D90] }],
+  // voice-refresh (tools/patch/voice_refresh.py): the entry of the DSP mailbox wrapper, and the VoiceTask's visit of a sounding part
+  "dsp-mailbox": [{ id: "wrapper-entry", sites: [0xC0014CE8] }],
+  "voice-service": [
+    { id: "voice-end-poll", sites: [0xC0096F74] },
+    { id: "refresh", sites: [0xC0096F7C, 0xC009701C] },
+  ],
 };
 
 /** Patch id pairs that cannot be applied together, with the reason shown to the user. */

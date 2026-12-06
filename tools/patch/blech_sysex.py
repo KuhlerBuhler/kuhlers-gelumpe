@@ -18,6 +18,7 @@ then drain the write buffer before computing the readback CRC. Other destination
     0x66      FILE BEGIN: offset, length, CRC-32 of the bytes    0x6E  status, offset, length; WRITE DATA follows
     0x67      PLUGIN BEGIN: offset, length, CRC-32, 16 bytes name 0x6E  status, offset, length; WRITE DATA follows
     0x6F      EXEC: address, argument                            0x70  status, address, what the code returned in r0
+    0x75      FOLDER LIST: index, 0                              0x7D  status, index, size, attribute, 64 bytes name
 
 EXEC runs code the editor wrote before (KORG.exec, src/korg.mjs): only at a word in the stub buffer of data/exec.mjs
 (EXEC_START to EXEC_END), and only where the table lets the editor write, so it is refused on the synth, whose table
@@ -28,6 +29,10 @@ PLUGIN BEGIN writes a plugin file, SD:KORG/blechtribe/Plugin/<name>.blech, where
 (tools/patch/script_menu.s). The name is 1 to 16 letters, digits, "_" or "-", zero bytes after it; anything else is refused
 with status 3, so no path can be built from it. Otherwise it works like FILE BEGIN (offset 0 makes the file anew, the block is
 read back from the card for the CRC).
+
+With bit 31 of the offset set, PLUGIN BEGIN writes SD:KORG/blechtribe/System/<name>.VSB instead, a firmware file the boot
+menu (tools/patch/script_bootmenu.s) lists; the name SYSTEM is refused, offset plus length never passes 0x200100, and a
+length of 0 deletes the file. FOLDER LIST answers entry number index of that folder, status 3 past the last one.
 
 The two FILE commands reach exactly two files of the card, chosen by bit 31 of the offset: the update file
 KORG/<folder>/System/SYSTEM.VSB (bit clear) and beside it ORIGINAL.BIN (bit set), where the editor keeps the unpatched file the
@@ -100,8 +105,13 @@ CODE_AT = 0xC0172100            # free (FF) in the image, behind Hacktribe's cod
 CODE_END = 0xC0173000           # the Sync Group's buffer of the pattern switch begins here (data/patches/pattern-switch.json)
 SAMPLE_AT = 0xC017B950          # the sample file commands: free (FF) behind the second block of the preset tables
 SAMPLE_END = 0xC017C000         # the preset tables' IFX pointers begin here (tools/patch/preset_tables.py:ARRAY_IFX)
+BOOT_AT = 0xC01F5C00            # the firmware files of the boot menu: free (FF) at the end of the 128 KiB kept for code (docs/patcher.md),
+BOOT_END = 0xC01F6000           # right in front of the sample swap's SEEK_CODE, so that the middle of that run stays in one piece
 TABLE_AT = 0xC0173800           # the protection table, 412 bytes today (src/sysex-table.mjs)
 TABLE_END = 0xC0174000
+CODE3_AT = 0xC0173E90           # the third section, the tail of the table's room (0x170 bytes): the loops of the 7-bit packing and the CRC-32; the table ends below it
+CODE3_END = TABLE_END
+CRC_TABLE = 0xC019F800          # the 256 words of the CRC-32 of a byte, made at the first use in the file area (FILE_AREA_END is above it)
 STATE = 0xC0191000              # run time state, in RAM only (behind the synth filters' 0xC0190000 to 0xC0190100)
 STATE_END = 0xC0191100
 BUF = 0xC0191100                # the buffer a message is decoded into and a reply is packed in
@@ -125,23 +135,34 @@ FILE_FIL2 = FILE_AREA + 0x400   # the second FatFs file object, for FILE COPY
 FR_CARD_NEVER = 0x80            # not a FatFs code: older releases answered it for a card put in after a start without one
 FR_SHORT = 0x81                 # not a FatFs code: f_write wrote fewer bytes than asked (the card is full)
 NAME_MAX = 16                   # characters of a plugin file's name (PLUGIN BEGIN)
+BOOT_FILE = 7                   # which file of file_path: SD:KORG/blechtribe/System/<FILE_NAME>.VSB (PLUGIN BEGIN with bit 31); sel_file never makes 7
+LIST_SIZE = 80                  # the words of a FOLDER LIST answer: status, index, size, attribute, then 64 bytes of the name
+LIST_NAME = 64
+LIST_MAX = 0x10000              # FOLDER LIST answers out of range from this index on
+FL_DIR = FILE_FIL2              # FOLDER LIST: the FatFs folder object, the FILINFO and the long name it fills, in the second file object's room
+FL_INFO = FILE_FIL2 + 0x40      # (FILE COPY is the only other user; one command runs at a time)
+FL_LFN = FILE_FIL2 + 0x80
 
 # STATE: +0 pending (the magic below when a BEGIN waits for its DATA), +4 address, +8 length, +12 CRC,
 # +0x10 a request as decoded, +0x20 the words of a short reply, +0x40 where a short reply is packed
+S_STREAM, S_SOFF, S_SLEN = 0xA0, 0xA4, 0xA8        # FILE READ STREAM: blocks left, the FILE offset word of the next one, the length of a block
 S_PENDING, S_ADDR, S_LEN, S_CRC, S_REQ, S_MODE, S_RAW, S_OUT = 0, 4, 8, 12, 0x10, 0x1C, 0x20, 0x40   # S_MODE 1: the declared write goes to SYSTEM.VSB, 2 to ORIGINAL.BIN
 PENDING_MAGIC = 0x444E4550      # "PEND": the image is FF where it has not been written, so 0 and FF both mean nothing waits
 
 FUNC_INFO, FUNC_READ, FUNC_BEGIN, FUNC_DATA, FUNC_FLASH, FUNC_FREAD, FUNC_FBEGIN, FUNC_PBEGIN, FUNC_EXEC = 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x6F
-FUNC_COPY, FUNC_DELETE, FUNC_CRC = 0x71, 0x72, 0x73
+FUNC_COPY, FUNC_DELETE, FUNC_CRC, FUNC_STREAM, FUNC_LIST = 0x71, 0x72, 0x73, 0x74, 0x75
 REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY_FBEGIN, REPLY_EXEC = 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x70
-REPLY_COPY, REPLY_DELETE, REPLY_CRC = 0x79, 0x7A, 0x7B
+REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST = 0x79, 0x7A, 0x7B, 0x7D
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0xBFF                   # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written (bit 10 is FLAG_DEV_ON)
+FLAGS = 0x3BFF                  # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu (bit 10 is FLAG_DEV_ON)
 FLAG_DOOM = 0x100               # not on the blue Electribe 2: its set has no Doom loader (data/patches/blech-synth.json), so the files would do nothing there
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
 FLAG_FX_WRITE = 0x800           # FILE BEGIN takes e2sFx.all; a firmware without it answers out of range
+FLAG_PIPELINE = 0x1000          # FILE READ STREAM (0x74) is there, and a request that comes right behind the one being answered is queued, not lost
+FLAG_BOOT_FILES = 0x2000        # PLUGIN BEGIN with bit 31 writes and deletes KORG/blechtribe/System/<name>.VSB, FOLDER LIST (0x75) lists that folder; not on the blue Electribe 2, whose boot menu takes no file
+STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out
 DEV_FLAG = STATE + 0xFC         # DEV_MAGIC while DEV MODE is on; the image holds FF there, so every start begins with it off
 DEV_MAGIC = 0x4D564544          # "DEVM"
@@ -174,6 +195,7 @@ FLASH_READ = 0xC0029A74         # (object, destination, flash address, length): 
 FS_OPEN, FS_READ, FS_WRITE, FS_CLOSE, FS_LSEEK = 0xC009DB60, 0xC009DD74, 0xC009DFB8, 0xC009E3DC, 0xC009E404   # FatFs (docs/hintergrund/virtuelle-sd.md)
 FS_UNLINK = 0xC009E9B8          # f_unlink(path); the image has no f_truncate and no f_rename (docs/hintergrund/sample-datei.md)
 FS_MKDIR = 0xC009EB00           # FatFs f_mkdir: the blue's card has no KORG/blechtribe until something makes it
+FS_OPENDIR, FS_READDIR, FS_CLOSEDIR = 0xC009E660, 0xC009E740, 0xC009E728   # FatFs f_opendir, f_readdir, f_closedir (the boot menu's, tools/patch/script_menu.s)
 FOLDER = 0xC0035720             # (string object, id): the card folder the update reads from, "KORG/blechtribe/" with BLECH (measured)
 FOLDER_ID = 0x124               # the id the update passes (0x123 in the synth)
 STRING_FREE = 0xC00A21D4        # frees such a string object, as the update does after reading it
@@ -182,22 +204,71 @@ WINDOW = (0xC0000000, 0xC8000000)
 MIRROR = 0x4000000
 
 
-def crc_nibbles():
-    """The 16 words of the CRC-32 (polynomial 0xEDB88320) for a nibble at a time."""
-    out = []
-    for i in range(16):
-        c = i
-        for _ in range(4):
-            c = (c >> 1) ^ (0xEDB88320 if c & 1 else 0)
-        out.append(c)
-    return out
-
-
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-CRC_WORDS = ", ".join(f"{w:#010x}" for w in crc_nibbles())
+def fast_code():
+    """The third section. `pack` takes the whole groups of seven bytes, unrolled, and leaves the rest to `pack_group`. `crc_feed`
+    is the CRC-32 (polynomial 0xEDB88320, the one of zlib) a byte at a time from a table of 256 words, four bytes to a round; the
+    table is made on the first use, after every start (the file area holds FF there, and `crc_feed` looks at the second word)."""
+    group = "".join(f"""    ldrb r5, [r1, #{i}]
+    tst r5, #0x80
+    orrne r4, r4, #{1 << i}
+    bic r5, r5, #0x80
+    strb r5, [r0, #{i + 1}]
+""" for i in range(7))
+    step = """    ldrb r4, [r0], #1
+    eor r4, r4, r2
+    and r4, r4, #255
+    ldr r4, [r3, r4, lsl #2]
+    eor r2, r4, r2, lsr #8
+"""
+    return f"""
+.org {CODE3_AT:#x}
+; r0 = where to put it, r1 = the bytes, r2 = how many; returns r0 behind the packed bytes. Seven bytes become eight: the high bits
+; of the seven first, then the seven with bit 7 cleared. Reads a byte and writes the one behind it, as pack_group does, so that
+; packing in place works the same. Touches r3 to r6 and r12.
+pack:
+    cmp r2, #7
+    blo pack_group
+pack_fast:
+    mov r4, #0
+{group}    strb r4, [r0]
+    add r0, r0, #8
+    add r1, r1, #7
+    sub r2, r2, #7
+    cmp r2, #7
+    bhs pack_fast
+    b pack_group
+
+; r0 = the bytes, r1 = their count, r2 = the running CRC state (0xFFFFFFFF at the start, the CRC-32 is its complement); returns it in r2.
+; Touches r0, r1, r3 and r12.
+crc_feed:
+    push {{r4, r5, lr}}
+    ldr r3, =CRC_TABLE
+    ldr r4, [r3, #4]
+    ldr r5, =0x77073096
+    cmp r4, r5
+    blne crc_make
+    and r5, r1, #3
+crc_head:
+    cmp r5, #0
+    beq crc_groups
+{step}    sub r5, r5, #1
+    b crc_head
+crc_groups:
+    bic r1, r1, #3
+    cmp r1, #0
+    beq crc_end
+crc_group:
+{step * 4}    subs r1, r1, #4
+    bne crc_group
+crc_end:
+    pop {{r4, r5, pc}}
+.pool
+"""
+
 
 def unlink_body():
     if FS_UNLINK is None:
@@ -268,6 +339,159 @@ data_copied:
 """
 
 
+def boot_code():
+    """The fourth section: the firmware files of the boot menu (tools/patch/script_bootmenu.s), KORG/blechtribe/System/<name>.VSB.
+    PLUGIN BEGIN with bit 31 of the offset names one: `boot_name` makes it file 7, refuses the name SYSTEM (any case, so that
+    SYSTEM.VSB is never reached; ORIGINAL.BIN never is, the suffix is .VSB) and a write past FILE_LIMIT, and deletes the file
+    when the length is 0. FOLDER LIST (0x75) answers one entry of the folder at a time."""
+    return f"""
+.org {BOOT_AT:#x}
+; Called from pb_named, the name checked into FILE_NAME, r8 = the offset word with bit 31, r9 = the length. Returns r5 = {BOOT_FILE};
+; r8 = -1 for a name or a range it refuses (fbegin_checked answers out of range then). A length of 0 deletes the file with the
+; firmware's f_unlink and answers here, as FILE BEGIN answers: status 0, or 6 when the card says no (also a file that is not there).
+boot_name:
+    mov r5, #{BOOT_FILE}
+    ldr r0, =FILE_NAME
+    ldr r1, [r0]
+    ldr r2, =0xDFDFDFDF         ; letters to upper case; no other character of a name turns into a letter
+    and r1, r1, r2
+    ldr r3, =0x54535953         ; "SYST"
+    cmp r1, r3
+    ldrbeq r1, [r0, #4]
+    biceq r1, r1, #0x20
+    cmpeq r1, #0x45             ; "E"
+    ldrbeq r1, [r0, #5]
+    biceq r1, r1, #0x20
+    cmpeq r1, #0x4D             ; "M"
+    ldrbeq r1, [r0, #6]
+    cmpeq r1, #0
+    mvneq r8, #0
+    bxeq lr
+    bic r0, r8, #0x80000000
+    adds r0, r0, r9
+    mvncs r8, #0
+    bxcs lr
+    ldr r1, =FILE_LIMIT
+    cmp r0, r1
+    mvnhi r8, #0
+    bxhi lr
+    cmp r9, #0
+    bxne lr
+    bl boot_path
+    ldr r0, =FILE_PATH
+    bl fs_unlink
+    cmp r0, #0
+    moveq r0, #{STATUS_OK}
+    movne r0, #{STATUS_FILE}
+    bic r8, r8, #0x80000000
+    b fbegin_reply
+
+; file_path for {BOOT_FILE}: SD:KORG/blechtribe/System/<FILE_NAME>.VSB into FILE_PATH, the folder the boot menu lists. Touches r0, r1, r3.
+boot_path:
+    ldr r0, =FILE_PATH
+    ldr r1, =boot_prefix
+bp_prefix:
+    ldrb r3, [r1], #1
+    cmp r3, #0
+    strbne r3, [r0], #1
+    bne bp_prefix
+    ldr r1, =FILE_NAME
+bp_name:
+    ldrb r3, [r1], #1
+    cmp r3, #0
+    strbne r3, [r0], #1
+    bne bp_name
+    ldr r1, =boot_suffix
+bp_suffix:
+    ldrb r3, [r1], #1
+    strb r3, [r0], #1
+    cmp r3, #0
+    bne bp_suffix
+    bx lr
+
+; FOLDER LIST: an index n. Answers entry n of SD:KORG/blechtribe/System in folder order (0 the first; folders and every name
+; count, the editor picks the .VSB files): status, n, size, attribute, then {LIST_NAME} bytes of the name, the long one when there is one
+; and it fits, else the short one, zero bytes behind. Status 3 when the folder has no entry n, 6 when the card says no, the FatFs
+; result in the attribute word then (FR_NO_PATH: no folder).
+do_flist:
+    ldr r8, [r6, #S_REQ]
+    ldr r11, =BUF_END - {LIST_SIZE}
+    mov r1, #0
+    mov r2, #{LIST_SIZE}
+fl_zero:
+    subs r2, r2, #4
+    str r1, [r11, r2]
+    bne fl_zero
+    str r8, [r11, #4]
+    mov r4, #{STATUS_RANGE}
+    cmp r8, #{LIST_MAX:#x}
+    bhs fl_reply
+    mov r4, #{STATUS_FILE}
+    ldr r0, =FL_DIR
+    ldr r1, =boot_folder
+    bl FS_OPENDIR
+    cmp r0, #0
+    strne r0, [r11, #12]
+    bne fl_reply
+    mov r9, r8                  ; entries still to pass
+fl_next:
+    ldr r1, =FL_INFO
+    ldr r0, =FL_LFN
+    str r0, [r1, #0x18]         ; FILINFO: long name pointer +0x18, its size +0x1C
+    mov r2, #{LIST_NAME}
+    str r2, [r1, #0x1C]
+    mov r2, #0
+    strb r2, [r0]
+    ldr r0, =FL_DIR
+    bl FS_READDIR
+    cmp r0, #0
+    strne r0, [r11, #12]
+    bne fl_close
+    ldr r1, =FL_INFO
+    ldrb r0, [r1, #9]           ; the short name: empty at the end of the folder
+    cmp r0, #0
+    moveq r4, #{STATUS_RANGE}
+    beq fl_close
+    subs r9, r9, #1
+    bpl fl_next
+    ldr r0, [r1]                ; size +0, attribute +8
+    str r0, [r11, #8]
+    ldrb r0, [r1, #8]
+    str r0, [r11, #12]
+    ldr r2, =FL_LFN
+    ldrb r0, [r2]
+    cmp r0, #0
+    addeq r2, r1, #9
+    add r0, r11, #16
+    mov r3, #{LIST_NAME - 1}
+fl_copy:
+    ldrb r12, [r2], #1
+    cmp r12, #0
+    strbne r12, [r0], #1
+    subsne r3, r3, #1
+    bne fl_copy
+    mov r4, #{STATUS_OK}
+fl_close:
+    ldr r0, =FL_DIR
+    bl FS_CLOSEDIR
+fl_reply:
+    str r4, [r11]
+    mov r0, #{REPLY_LIST}
+    mov r1, r11
+    mov r2, #{LIST_SIZE}
+    ldr r3, =BUF
+    b reply_tail
+.pool
+boot_folder:
+    .asciz "SD:KORG/blechtribe/System"
+boot_prefix:
+    .asciz "SD:KORG/blechtribe/System/"
+boot_suffix:
+    .asciz ".VSB"
+.align 4
+"""
+
+
 def source():
     return f"""
 .equ PANEL, {PANEL:#x}
@@ -288,6 +512,12 @@ def source():
 .equ FS_CLOSE, {FS_CLOSE:#x}
 .equ FS_LSEEK, {FS_LSEEK:#x}
 .equ FS_MKDIR, {FS_MKDIR:#x}
+.equ FS_OPENDIR, {FS_OPENDIR:#x}
+.equ FS_READDIR, {FS_READDIR:#x}
+.equ FS_CLOSEDIR, {FS_CLOSEDIR:#x}
+.equ FL_DIR, {FL_DIR:#x}
+.equ FL_INFO, {FL_INFO:#x}
+.equ FL_LFN, {FL_LFN:#x}
 .equ FOLDER, {FOLDER:#x}
 .equ FOLDER_ID, {FOLDER_ID:#x}
 .equ STRING_FREE, {STRING_FREE:#x}
@@ -337,6 +567,11 @@ def source():
 .equ HT_FIRST, {HACKTRIBE_FIRST:#x}
 .equ HT_FLASH_WRITE, {HACKTRIBE_FLASH_WRITE:#x}
 .equ VERSION, {PROTOCOL_VERSION}
+.equ CRC_TABLE, {CRC_TABLE:#x}
+.equ S_STREAM, {S_STREAM}
+.equ S_SOFF, {S_SOFF}
+.equ S_SLEN, {S_SLEN}
+.equ STREAM_MAX, {STREAM_MAX}
 
 .org {CODE_AT:#x}
 
@@ -350,7 +585,7 @@ classify_hook:
     cmp r1, #{FUNC_EXEC}
     beq classify_ours
     sub r2, r1, #{FUNC_COPY}
-    cmp r2, #3
+    cmp r2, #5
     blo classify_ours
     sub r2, r1, #HT_FIRST
     cmp r2, #6
@@ -398,6 +633,8 @@ classify_ours:
     cmp r1, #0x67
     moveq r2, #12+NAME_MAX
     cmp r1, #{FUNC_COPY}
+    moveq r2, #12
+    cmp r1, #{FUNC_STREAM}
     moveq r2, #12
     cmp r1, #{FUNC_DELETE}
     moveq r2, #4
@@ -462,7 +699,7 @@ process_hook:
     cmp r12, #{FUNC_EXEC}
     beq process_ours
     sub r12, r12, #{FUNC_COPY}
-    cmp r12, #3
+    cmp r12, #5
     blo process_ours
     add r12, r12, #{FUNC_COPY - 0x60}
     cmp r12, #8
@@ -511,8 +748,12 @@ process_ours:
     beq do_fdelete
     cmp r5, #{FUNC_CRC}
     beq do_fcrc
+    cmp r5, #{FUNC_STREAM}
+    beq do_fstream
     cmp r5, #{FUNC_EXEC}
     beq do_exec
+    cmp r5, #{FUNC_LIST}
+    beq do_flist
     b do_data
 process_done:
     pop {{r3, r4, r5, r6, r7, r8, r9, r10, r11, pc}}
@@ -937,9 +1178,11 @@ pb_rest:                         ; zero bytes only behind the name
     add r3, r3, #1
     b pb_rest
 pb_named:
+    mov r5, #2
+    tst r8, #0x80000000          ; bit 31: a firmware file of the boot menu (boot_name, which may answer itself)
+    blne boot_name
     bic r8, r8, #0x80000000
     str r8, [r6, #S_REQ]
-    mov r5, #2
     b fbegin_checked
 
 ; FILE READ: offset, length (0 asks for the size only). The bytes go into the end of BUF behind five words, like READ;
@@ -947,6 +1190,11 @@ pb_named:
 do_fread:
     ldr r8, [r6, #S_REQ]
     ldr r9, [r6, #S_REQ + 4]
+    mov r0, #0
+    str r0, [r6, #S_STREAM]
+fread_go:
+    str r8, [r6, #S_SOFF]
+    str r9, [r6, #S_SLEN]
     bl sel_file                 ; which file, the offset into r8
     mov r11, r5
     mov r4, #{STATUS_RANGE}
@@ -964,6 +1212,7 @@ do_fread:
     mov r0, r8
     mov r1, r9
     mov r2, r11
+    mov r10, r9                 ; the length asked for: S_REQ may hold the next request by the time the card has answered
     bl file_read_back
     mov r4, r0
     ldr r5, =FILE_FIL
@@ -973,9 +1222,8 @@ do_fread:
     bne fread_failed
     ldr r9, =FILE_BR
     ldr r9, [r9]
-    ldr r10, =BUF_END
-    ldr r3, [r6, #S_REQ + 4]
-    sub r10, r10, r3
+    ldr r3, =BUF_END
+    sub r10, r3, r10
     bic r10, r10, #3
     mov r0, r10
     mov r1, r9
@@ -991,7 +1239,18 @@ do_fread:
     mov r1, r11
     add r2, r9, #20
     ldr r3, =BUF
-    b reply_tail
+    bl send_reply
+    ldr r0, [r6, #S_STREAM]     ; a stream goes on with the next block, unless this one was the last or came up short (end of the file)
+    subs r0, r0, #1
+    bls process_done
+    str r0, [r6, #S_STREAM]
+    ldr r1, [r6, #S_SLEN]
+    cmp r9, r1
+    bne process_done
+    ldr r8, [r6, #S_SOFF]
+    add r8, r8, r1
+    mov r9, r1
+    b fread_go
 fread_failed:
     add r11, r6, #S_RAW
     str r4, [r11]
@@ -1009,6 +1268,21 @@ fread_failed:
     add r3, r6, #S_OUT
     b reply_tail
 .pool
+
+; FILE READ STREAM: offset, length, count (1 to STREAM_MAX). The same answer as FILE READ for each of count blocks, one behind the other, from
+; this one request: the host sends nothing while they come, so no request of its can arrive while a reply holds the parser. It ends early
+; with the block that comes up short (end of the file) or with a failure, which is answered as FILE READ answers it.
+do_fstream:
+    ldr r8, [r6, #S_REQ]
+    ldr r9, [r6, #S_REQ + 4]
+    ldr r0, [r6, #S_REQ + 8]
+    str r0, [r6, #S_STREAM]
+    sub r1, r0, #1
+    cmp r1, #STREAM_MAX
+    blo fread_go
+    mov r4, #{STATUS_RANGE}
+    mov r5, #0
+    b fread_failed
 
 ; r0 = offset, r1 = length, r2 = which file: its bytes from there into the end of BUF (rounded down to a word, as READ does), the
 ; count in FILE_BR and the size in the file object; returns r0 = 0, or STATUS_FILE when the card says no, its FatFs result in
@@ -1101,9 +1375,8 @@ send_reply:
     pop {{r4, r5, r6, r8, r9, pc}}
 .pool
 
-; r0 = where to put it, r1 = the bytes, r2 = how many; returns r0 behind the packed bytes. Seven bytes become eight: the high bits
-; of the seven first, then the seven with bit 7 cleared. Touches r3 to r6 and r12.
-pack:
+; The packing of the last bytes, fewer than seven, and the general case; `pack` (third section) takes the whole groups first.
+; r0 = where to put it, r1 = the bytes, r2 = how many; returns r0 behind the packed bytes. Touches r3 to r6 and r12.
 pack_group:
     cmp r2, #0
     bxle lr
@@ -1129,30 +1402,6 @@ pack_byte:
     add r1, r1, r3
     sub r2, r2, r3
     b pack_group
-
-; r0 = the bytes, r1 = how many; returns r0 = CRC-32 (the one of zlib). Touches r1 to r3 and r12.
-crc32:
-    mvn r2, #0
-    ldr r3, =crc_table
-crc_loop:
-    cmp r1, #0
-    beq crc_done
-    ldrb r12, [r0], #1
-    eor r2, r2, r12
-    and r12, r2, #15
-    ldr r12, [r3, r12, lsl #2]
-    eor r2, r12, r2, lsr #4
-    and r12, r2, #15
-    ldr r12, [r3, r12, lsl #2]
-    eor r2, r12, r2, lsr #4
-    sub r1, r1, #1
-    b crc_loop
-crc_done:
-    mvn r0, r2
-    bx lr
-.pool
-crc_table:
-.word {CRC_WORDS}
 
 ; r0 = to, r1 = from, r2 = how many (not 0); whole words when all three allow it. Touches r0 to r3.
 memcpy:
@@ -1296,9 +1545,11 @@ window_no:
     mov r0, #0
     pop {{r3, r4, r5, r6, r7, r8, pc}}
 .pool
-; file_path for 5, 6 and 8: the fixed paths of the Doom files and of e2sFx.all into FILE_PATH. Here because the sample section
+; file_path for 5, 6 and 8 (7 goes on to boot_path): the fixed paths of the Doom files and of e2sFx.all into FILE_PATH. Here because the sample section
 ; below is full (on the synth to the last byte).
 doom_path:
+    cmp r0, #{BOOT_FILE}
+    beq boot_path
     ldr r1, =doom_bin_name
     cmp r0, #6
     ldreq r1, =doom_wad_name
@@ -1329,9 +1580,37 @@ fs_unlink:
 fs_open:
     b FS_OPEN
 
+
 ; The sample file commands sit apart from the rest, in the free run behind the preset tables' second block, so that the code above
 ; keeps its room (the Sync Group's buffer of the pattern switch starts at 0xC0173000).
 .org {SAMPLE_AT:#x}
+; r0 = the bytes, r1 = how many; returns r0 = CRC-32 (the one of zlib). Touches r0 to r3 and r12.
+crc32:
+    push {{lr}}
+    mvn r2, #0
+    bl crc_feed
+    mvn r0, r2
+    pop {{pc}}
+
+; r3 = CRC_TABLE: makes its 256 words, the CRC of each byte. Touches r4, r5 and r12; keeps r1.
+crc_make:
+    push {{r1, lr}}
+    ldr r12, =0xEDB88320
+    mov r4, #0
+crc_entry:
+    mov r5, r4
+    mov r1, #8
+crc_bit:
+    movs r5, r5, lsr #1
+    eorcs r5, r5, r12
+    subs r1, r1, #1
+    bne crc_bit
+    str r5, [r3, r4, lsl #2]
+    add r4, r4, #1
+    cmp r4, #256
+    blo crc_entry
+    pop {{r1, pc}}
+
 ; r8 = destination, r9 = length; returns the CRC in r0. Here for room: the code above is full.
 upload_crc:
     cmp r9, #0
@@ -1375,24 +1654,6 @@ sel_decode:
     movne r0, #4
     moveq r0, #3
     bx lr
-
-; r0 = the bytes, r1 = their count, r2 = the running CRC state (0xFFFFFFFF at the start, the CRC-32 is its complement); returns it in r2
-crc_feed:
-    ldr r3, =crc_table
-cf_loop:
-    cmp r1, #0
-    bxeq lr
-    ldrb r12, [r0], #1
-    eor r2, r2, r12
-    and r12, r2, #15
-    ldr r12, [r3, r12, lsl #2]
-    eor r2, r12, r2, lsr #4
-    and r12, r2, #15
-    ldr r12, [r3, r12, lsl #2]
-    eor r2, r12, r2, lsr #4
-    sub r1, r1, #1
-    b cf_loop
-.pool
 
 ; FILE COPY: source and target, each a FILE offset with its selector bits (one of the two sample files, not the same), and a length of
 ; 1 to COPY_MAX. The bytes go from the source to the target through BUF in pieces of COPY_CHUNK, both files open at once; the target is
@@ -1774,13 +2035,14 @@ sample_tmp_name:
     .asciz "Sample/e2sSample.tmp"
 .align 4
 .pool
-
+{fast_code()}
+{boot_code()}
 """
 
 
 FIRMWARE_PLACES = ["CLASSIFY_HOOK", "CLASSIFY_BACK", "PROCESS_HOOK", "PROCESS_BACK", "PANEL", "DESC", "FLAG", "CHANNEL", "PORT_OF",
                    "TX_BEGIN", "TX_SEND", "TX_END", "FLASH_OBJ", "FLASH_READ", "FS_OPEN", "FS_READ", "FS_WRITE", "FS_CLOSE", "FS_LSEEK",
-                   "FS_MKDIR", "FOLDER", "STRING_FREE"]
+                   "FS_MKDIR", "FOLDER", "STRING_FREE", "FS_OPENDIR", "FS_READDIR", "FS_CLOSEDIR"]
 CODE_PLACES = ["CLASSIFY_HOOK", "PROCESS_HOOK", "TX_BEGIN", "TX_SEND", "TX_END", "FLASH_READ"]   # their 16 words must equal the Sampler's
 
 
@@ -1794,7 +2056,7 @@ def use_build(build, ref=None, vsb=None):
         raise SystemExit("the synth build needs --ref, the Sampler's SYSTEM.VSB, to find the places")
     globals()["MODEL"] = 0x23
     globals()["FOLDER_ID"] = 0x123           # the id the synth's update passes to its folder function (0xC0035304 loads it)
-    globals()["FLAGS"] = FLAGS & ~FLAG_DOOM & ~FLAG_DEV
+    globals()["FLAGS"] = FLAGS & ~FLAG_DOOM & ~FLAG_DEV & ~FLAG_BOOT_FILES
     globals()["DEV"] = False                 # no DEV MODE page in the synth's menu
     mapped = fwmap.FirmwareMap(fwmap.load(ref), vsb[HEADER:])
     found = {}
@@ -1817,14 +2079,28 @@ def use_build(build, ref=None, vsb=None):
 
 def build_code():
     code = arm.assemble(source())
-    (at, data), _ = code.sections
+    (at, data), _, _, _ = code.sections
     return at, data, code.symbols
 
 
 def build_sample_code():
     """The second section: the sample file commands."""
     code = arm.assemble(source())
-    _, (at, data) = code.sections
+    _, (at, data), _, _ = code.sections
+    return at, data
+
+
+def build_fast_code():
+    """The third section: the 7-bit packing and the CRC-32."""
+    code = arm.assemble(source())
+    _, _, (at, data), _ = code.sections
+    return at, data
+
+
+def build_boot_code():
+    """The fourth section: the firmware files of the boot menu."""
+    code = arm.assemble(source())
+    _, _, _, (at, data) = code.sections
     return at, data
 
 
@@ -1844,8 +2120,14 @@ def build_patch(vsb, table, build):
     sample_at, sample_code = build_sample_code()
     if sample_at != SAMPLE_AT or sample_at + len(sample_code) > SAMPLE_END:
         raise SystemExit(f"the sample file commands are {len(sample_code):#x} bytes, room for {SAMPLE_END - SAMPLE_AT:#x}")
-    if len(table) % 4 or TABLE_AT + len(table) > TABLE_END:
-        raise SystemExit(f"the table is {len(table)} bytes, room for {TABLE_END - TABLE_AT}")
+    fast_at, fast_code_bytes = build_fast_code()
+    if fast_at != CODE3_AT or fast_at + len(fast_code_bytes) > CODE3_END:
+        raise SystemExit(f"the packing and the CRC-32 are {len(fast_code_bytes):#x} bytes, room for {CODE3_END - CODE3_AT:#x}")
+    boot_at, boot_bytes = build_boot_code()
+    if boot_at != BOOT_AT or boot_at + len(boot_bytes) > BOOT_END:
+        raise SystemExit(f"the firmware files of the boot menu are {len(boot_bytes):#x} bytes, room for {BOOT_END - BOOT_AT:#x}")
+    if len(table) % 4 or TABLE_AT + len(table) > CODE3_AT:
+        raise SystemExit(f"the table is {len(table)} bytes, room for {CODE3_AT - TABLE_AT}")
     if BUF_END - BUF < BUFFER_REQUIRED:
         raise SystemExit("the buffer is too small for the largest block packed in place")
 
@@ -1875,6 +2157,10 @@ def build_patch(vsb, table, build):
              "note": "BLECH SysEx: FILE COPY, FILE DELETE and FILE CRC on the sample file, the paths of the FILE commands with the Doom files, and their helpers"},
             {"file": file_offset(TABLE_AT), "bytes": bytes(table).hex(), "expect": free(TABLE_AT, len(table)),
              "note": "the protection table, cut from data/protected.mjs by src/sysex-table.mjs"},
+            {"file": file_offset(CODE3_AT), "bytes": fast_code_bytes.hex(), "expect": free(CODE3_AT, len(fast_code_bytes)),
+             "note": "BLECH SysEx: the 7-bit packing and the CRC-32, in the tail of the table's room"},
+            {"file": file_offset(BOOT_AT), "bytes": boot_bytes.hex(), "expect": free(BOOT_AT, len(boot_bytes)),
+             "note": "BLECH SysEx: the firmware files of the boot menu (KORG/blechtribe/System/<name>.VSB written, deleted and listed), at the end of the 128 KiB kept for code"},
             {"file": file_offset(CLASSIFY_HOOK), "bytes": classify.hex(), "expect": sha(was(CLASSIFY_HOOK, 4)),
              "note": "the first instruction of the function that sorts a SysEx function byte jumps to the hook"},
             {"file": file_offset(PROCESS_HOOK), "bytes": process.hex(), "expect": sha(was(PROCESS_HOOK, 4)),
@@ -1891,7 +2177,7 @@ def build_patch(vsb, table, build):
         "ram": [
             ramdecl.area(STATE, STATE_END - STATE, "run time state: the declared write, the request as decoded, the words and the packed bytes of a short reply", "tools/patch/blech_sysex.py:STATE"),
             ramdecl.area(BUF, BUF_END - BUF, "the buffer a message is decoded into and a reply is packed in, up to MAX_BLOCK bytes of data", "tools/patch/blech_sysex.py:BUF"),
-            ramdecl.area(FILE_AREA, FILE_AREA_END - FILE_AREA, "the FatFs file object, the byte count, the FatFs result and the path of the FILE commands", "tools/patch/blech_sysex.py:FILE_AREA"),
+            ramdecl.area(FILE_AREA, FILE_AREA_END - FILE_AREA, "the FatFs file object, the byte count, the FatFs result, the path of the FILE commands and the CRC-32 table", "tools/patch/blech_sysex.py:FILE_AREA"),
         ],
     }
 
@@ -1918,6 +2204,10 @@ def main():
         print(f"section {at:#x} + {len(code):#x} bytes, room for {CODE_END - CODE_AT:#x}")
         sample_at, sample_code = build_sample_code()
         print(f"section {sample_at:#x} + {len(sample_code):#x} bytes, room for {SAMPLE_END - SAMPLE_AT:#x}")
+        fast_at, fast_bytes = build_fast_code()
+        print(f"section {fast_at:#x} + {len(fast_bytes):#x} bytes, room for {CODE3_END - CODE3_AT:#x}")
+        boot_at, boot_bytes = build_boot_code()
+        print(f"section {boot_at:#x} + {len(boot_bytes):#x} bytes, room for {BOOT_END - BOOT_AT:#x}")
         for name, addr in sorted(symbols.items(), key=lambda kv: kv[1]):
             print(f"  {addr:#010x} {name}")
     text = json.dumps(patch, indent=1) + "\n"

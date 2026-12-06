@@ -68,6 +68,14 @@ Das Maskottchen von BLECHTRIBE. Als App in der Firmware ist es die letzte Seite 
 
 Siehe: [patcher.md](patcher.md) (Patches `power-off`, `load-bar`), [rettung.md](rettung.md)
 
+<a id="boot-menü"></a>
+
+## Boot-Menü
+
+MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/System`, WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot, ab 1.5.
+
+Siehe: [hintergrund/boot-menue.md](hintergrund/boot-menue.md), `tools/patch/script_bootmenu.s`
+
 <a id="bootloader"></a>
 
 ## Bootloader
@@ -105,6 +113,9 @@ Siehe: `data/script/contract.mjs` (FORMAT_VERSION, HEADER)
 ## DATA UTILITY
 
 Die Menüseite des Geräts für Karten- und Sample-Funktionen (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
+BLECHTRIBE 1.5 ordnet die vollständige Funktionsliste in PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. MENU öffnet die Gruppenliste,
+ENTER eine Gruppe, EXIT geht zurück. SOFTWARE UPDATE ist in SYSTEM auf Seite 3/3. Mit EXIT beim Einschalten
+bleibt Korgs flache Liste. Ohne Karte bleibt die eingeschränkte Liste mit drei Funktionen ebenfalls ohne Gruppen.
 
 Siehe: [emulator.md](emulator.md) (Abschnitt "Virtuelle SD-Karte")
 
@@ -228,6 +239,14 @@ Die Software auf der ARM-CPU des Electribe 2 (SYSTEM.VSB 2.02: Korgs Original od
 
 Siehe: `AGENTS.md`
 
+<a id="flash"></a>
+
+## Flash
+
+Der feste Speicher im Gerät, in dem die [Firmware](#firmware) liegt. Er behält seinen Inhalt ohne Strom; SOFTWARE UPDATE schreibt ihn neu.
+
+Siehe: [jtag-debrick.md](jtag-debrick.md)
+
 <a id="frame-hook"></a>
 
 ## Frame-Hook
@@ -336,7 +355,7 @@ Siehe: [linter.md](linter.md)
 
 ## Ladeanimation
 
-Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt. Ohne gültige Datei spielt Blechy.
+Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt. Ohne gültige Datei spielt Blechy. Sie zeigt jedes Bild, auch wenn das Laden schneller ist, und der Hauptbildschirm kommt erst nach ihrem Ende, höchstens 2 Sekunden nach dem Laden.
 
 Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
@@ -436,7 +455,7 @@ Siehe: [patcher.md](patcher.md), [plugins.md](plugins.md)
 
 ## Pool
 
-Der gemeinsame 128 KiB große Speicherbereich (0xC01D7000 bis 0xC01F7000), in dem die Plugin-Blöcke, ihre Variablen und ihre Plugin-Einträge liegen. Ein Block, der nicht passt, wird mit POOL_BUDGET abgelehnt.
+Der gemeinsame 128 KiB große Speicherbereich (0xC276F000 bis 0xC278F000, im RAM über dem Abbild), in dem die Plugin-Blöcke, ihre Variablen und ihre Plugin-Einträge liegen. Ein Block, der nicht passt, wird mit POOL_BUDGET abgelehnt.
 
 Siehe: `tools/patch/script_hooks.py` (POOL), `data/script/contract.mjs` (SCRIPT_POOL_BYTES, ERROR_LIST)
 
@@ -456,11 +475,19 @@ Die Routine, die in den UI-Task der Firmware eingehakt ist und einmal pro Frame 
 
 Siehe: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
 
+<a id="ram"></a>
+
+## RAM
+
+Der Arbeitsspeicher des Geräts. Was dort liegt, ist nach dem Ausschalten weg; die JTAG-Rettung startet eine Firmware nur von dort.
+
+Siehe: [jtag-debrick.md](jtag-debrick.md)
+
 <a id="sample-swap"></a>
 
 ## Sample-Swap
 
-Der Patch `sample-swap`: Bei einer großen `e2sSample.all` lädt der Start nur die Samples des ersten Patterns. Weitere Samples kommen von der Karte oder aus dem RAM-Cache, wenn ein Pattern sie braucht. Nur roter Sampler.
+Der Patch `sample-swap`: Bei jeder `e2sSample.all`, auch einer kleinen, lädt der Start nur die Samples des ersten Patterns. Weitere Samples kommen von der Karte oder aus dem RAM-Cache, wenn ein Pattern sie braucht. Nur roter Sampler.
 
 Siehe: [patcher.md](patcher.md) (Patch-Tabelle), `data/patches/sample-swap.json`
 

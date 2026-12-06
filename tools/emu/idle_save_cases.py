@@ -353,7 +353,7 @@ def korg_save_cases(r):
     back = r.light()
     out.append(entry("korg_power_save_plus_idle", ok and max(korg[0].values()) < 0.1 and near(back, 1.0) and not r.dev.m.asserts,
                      f"build {r.build}: {seen}, both off {back}"))
-    # LED DIMMING one step down from 75 percent
+    # LED DIMMING one step down from the default step 3
     mc.goto_group(r.dev, mc.GROUP_PSAVE, 1)
     r.dev.turn(-1, wait=0.4)
     step = mc.texts_of(r.dev)[1]
@@ -361,7 +361,7 @@ def korg_save_cases(r):
     r.age(0, wait=0.4)
     lit2 = r.steady()
     ok2, seen2, korg2 = korg_together(r, lit2)
-    out.append(entry("korg_power_save_plus_idle_led_dimming_step", step != "75%" and ok2 and korg2[1] != korg[1] and not r.dev.m.asserts,
+    out.append(entry("korg_power_save_plus_idle_led_dimming_step", step == "2" and ok2 and korg2[1] != korg[1] and not r.dev.m.asserts,
                      f"build {r.build}: LED DIMMING {step}, {seen2}"))
     # SAVE LIGHT 8: the power save light is white at a part of INTENSITY 15, idle scales it down from there
     r.dev.m.uc.mem_write(MX_SAVE, bytes([8]))

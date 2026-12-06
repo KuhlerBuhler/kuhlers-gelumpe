@@ -396,6 +396,15 @@ Firmware, denn das Profil erkennt die Stellen an Hashes von Korgs Code. Mit `too
 `tools/esx/emu/server.py` statt der Binärdateien läuft dieselbe Prüfung ungefroren mit dem Python der venv, ohne
 den Teil über den vorab gebauten Kern (der Dienst baut ihn dann wie sonst). CI macht das nach jedem Sidecar-Build.
 
+Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
+`Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
+geschehen in Issue #782 mit `fx-catalog.json`). Ein Modul, das der Dienst lädt, sucht seine Daten deshalb über
+`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht als `--add-data`
+in `tools/emu/build-sidecar.mjs`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
+`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft `--paths`, die
+Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut. Ausgenommen ist `tools/device/remote_press.py`, das nur die
+Kommandozeile am Gerät benutzt.
+
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
 Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und für den SH-3-Kern ein C-Compiler, wie ihn
 Rust ohnehin braucht (Xcode Command Line Tools, Visual Studio mit den C++-Werkzeugen, gcc).

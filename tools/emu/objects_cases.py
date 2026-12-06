@@ -40,7 +40,7 @@ SETS = [
     ("m_still", "customizations.led.meter.still", 9), ("m_low", "customizations.led.meter.low", 4),
     ("m_mid", "customizations.led.meter.mid", 7), ("m_loud", "customizations.led.meter.loud", 8),
     ("pad", "customizations.padColor.part", 0), ("select", "customizations.padColor.select", 2), ("overlap", "customizations.padColor.overlap", 3),
-    ("light", "customizations.powerSave.displayLight", 7), ("dim", "customizations.powerSave.ledDimming", 3),
+    ("light", "customizations.powerSave.displayLight", 7), ("dim", "customizations.powerSave.ledDimming", 4),
     ("mfx2", "features.mfx2", 0), ("confirm", "features.patternConfirm", 0), ("tap", "features.tapMotion", 2), ("assist", "features.noteAssist", 0),
     ("last", "features.lastPattern", 0), ("stereo", "features.stereo1Pad", 0), ("init", "features.initPattern", 5),
 ]
@@ -128,7 +128,7 @@ def page_values(feature_pages, du_pages):
         ("m_mid", (menu_cases.GROUP_LED, 6), METER[v["m_mid"]]), ("m_loud", (menu_cases.GROUP_LED, 7), METER[v["m_loud"]]),
         ("pad", (menu_cases.GROUP_PADS, 0), COLOUR[swapped_pad]), ("select", (menu_cases.GROUP_PADS, 1), COLOUR[swapped_select]),
         ("overlap", (menu_cases.GROUP_PADS, 2), OVERLAP[v["overlap"]]),
-        ("light", (menu_cases.GROUP_PSAVE, 0), str(v["light"])), ("dim", (menu_cases.GROUP_PSAVE, 1), f"{[0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90, 100][v['dim']]}%"),
+        ("light", (menu_cases.GROUP_PSAVE, 0), str(v["light"])), ("dim", (menu_cases.GROUP_PSAVE, 1), str(v['dim'])),
         ("mfx2", (menu_cases.GROUP_FEATURES, 0), "OFF, RESTART"), ("confirm", (menu_cases.GROUP_FEATURES, 1), "OFF"),
         ("tap", (menu_cases.GROUP_FEATURES, 2), ["OFF", "ON", "ONCE"][v["tap"]]), ("assist", (menu_cases.GROUP_FEATURES, 3), "OFF"),
     ]

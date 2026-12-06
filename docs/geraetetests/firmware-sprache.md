@@ -21,7 +21,7 @@ Meldungen, Fehler), passen auch, und ein Update behält die Sprache.
 |---|---|
 | BLECH-Menü, Korgs Bildschirme 0 bis 44 mit Reglern und EDIT | im Emulator gemessen (nichts über dem Rand, keine Überlappung) |
 | Umlaute Ä Ö Ü ä ö ü ß in Schrift 0, 1, 3 | im Emulator gemessen |
-| Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | nur hergeleitet: Breite gerechnet, nie gezeichnet |
+| Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | zehn davon im Emulator ausgelöst und gezeichnet (`tools/emu/lang_dialogs.py`, Liste in [Firmware-Sprache](../firmware-sprache.md) Abschnitt Werkzeuge); ohne Karte, FORMAT, Part-Kopie und SOFTWARE UPDATE nur hergeleitet |
 | Update behält Englisch oder Deutsch | gemessen an echten Dateien (`test/lang.test.mjs`) |
 | alles am Gerät | offen |
 
@@ -54,7 +54,7 @@ mit EXIT abbrechen.
 | 1 | App, Patcher, Schritt 1: `ORIGINAL.BIN` wählen | Hacktribe erkannt |
 | 2 | Schritt 2: BLECHTRIBE, Häkchen "Gerätemenüs auf Deutsch" an | Planzeile nennt "Gerätemenüs auf Deutsch" |
 | 3 | Prüfung laufen lassen, speichern auf die Karte | Prüfung grün, Datei in `KORG/hacktribe/System/` |
-| 4 | DATA UTILITY, SOFTWARE UPDATE | Update läuft durch |
+| 4 | DATA UTILITY, SYSTEM, SOFTWARE UPDATE (3/3); ohne Gruppen direkt SOFTWARE UPDATE | Update läuft durch |
 | 5 | Neustart | Ladeanimation wie gewohnt, Hauptbildschirm |
 
 Schritt 4 läuft noch mit der alten Firmware und zeigt deren Texte. Die deutschen Update-Texte kommen erst beim

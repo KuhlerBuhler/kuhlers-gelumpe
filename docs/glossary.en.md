@@ -48,6 +48,12 @@ The BLECHTRIBE mascot. As an app built into the firmware it is the last page of 
 
 See: [patcher.md](patcher.md) (patches `power-off`, `load-bar`), [rettung.md](rettung.md)
 
+## Boot menu
+
+Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System`, WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red, from 1.5.
+
+See: [hintergrund/boot-menue.md](hintergrund/boot-menue.md) (German), `tools/patch/script_bootmenu.s`
+
 ## Bootloader
 
 The boot program in flash `[0, 0x20000)`. It loads the firmware. The patcher and the editor never touch it.
@@ -81,6 +87,9 @@ See: [esx-patcher.md](esx-patcher.md), [word sum and compensation word](messunge
 ## DATA UTILITY
 
 The device menu page for card and sample functions (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
+BLECHTRIBE 1.5 groups the full function list into PATTERN, AUDIO, SAMPLE, BLECH and SYSTEM. MENU opens the group list,
+ENTER a group, EXIT goes back. SOFTWARE UPDATE is in SYSTEM on page 3/3. EXIT held at power-on keeps
+Korg’s flat list. Without a card, the restricted three-function list also stays flat.
 
 See: [emulator.md](emulator.md) (section "Virtuelle SD-Karte")
 
@@ -180,6 +189,12 @@ The software running on the Electribe 2's ARM CPU (SYSTEM.VSB 2.02: Korg's origi
 
 See: `AGENTS.md`
 
+## Flash
+
+The fixed memory in the device that holds the [firmware](#firmware). It keeps its content without power; SOFTWARE UPDATE rewrites it.
+
+See: [jtag-debrick.en.md](jtag-debrick.en.md)
+
 ## Frame hook
 
 The hook at 0xC00836FC in the UiTask that runs every 40 ms (25 Hz) after the firmware drew its widgets; plugin code drains the input ring and draws into the display buffer there.
@@ -260,7 +275,7 @@ See: [linter.md](linter.md)
 
 ## Loading animation
 
-The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays.
+The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays. It shows every picture even when the load is faster, and the main screen comes only after its end, at most 2 seconds after the load.
 
 See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
@@ -337,7 +352,7 @@ See: [patcher.en.md](patcher.en.md), [plugins.en.md](plugins.en.md)
 
 ## Pool
 
-The shared 128 KiB memory area (0xC01D7000 to 0xC01F7000) in which the plugin blocks, their variables and their plugin entries live. A block that does not fit is rejected with POOL_BUDGET.
+The shared 128 KiB memory area (0xC276F000 to 0xC278F000, in RAM above the image) in which the plugin blocks, their variables and their plugin entries live. A block that does not fit is rejected with POOL_BUDGET.
 
 See: `tools/patch/script_hooks.py` (POOL), `data/script/contract.mjs` (SCRIPT_POOL_BYTES, ERROR_LIST)
 
@@ -353,9 +368,15 @@ The routine hooked into the firmware's UI task that runs once per frame (every 4
 
 See: `tools/patch/script_hooks.s`, [plugins.md](plugins.md) ("Ereignisse")
 
+## RAM
+
+The device's working memory. Its content is gone after power off; the JTAG rescue starts a firmware only from there.
+
+See: [jtag-debrick.en.md](jtag-debrick.en.md)
+
 ## Sample-Swap
 
-Patch `sample-swap`: with a large `e2sSample.all`, start loads only the samples of the first pattern; further samples are loaded from the card or the RAM cache when a pattern needs them. Red Sampler only.
+Patch `sample-swap`: with any `e2sSample.all`, also a small one, start loads only the samples of the first pattern; further samples are loaded from the card or the RAM cache when a pattern needs them. Red Sampler only.
 
 See: [patcher.md](patcher.md) (patch table), `data/patches/sample-swap.json`
 

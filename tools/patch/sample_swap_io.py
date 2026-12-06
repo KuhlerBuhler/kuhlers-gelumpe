@@ -383,7 +383,10 @@ def file_offset(address):
 NATIVE_SPANS = (
     (RELEASE, 0xD8, '6881f74d45dcb2f1ae7092dddedb7bd15d6dd7a08319f95a66354b287a25b561'),
     (0xC0000D80, 0xC4, '0702b54d3f0e8b0ae907de7ddf65a470cfde090af570ab24e7c4e018d1af9c57'),
-    (0xC00141F8, 0xD10, 'ee4f027dbafd07bbcd0ca3d6ee3bcace06f74e81b9f9a810623938005393dd7a'),
+    # the host port code up to the mailbox wrapper, then the wrapper's body: its first word is a hook site of
+    # voice-refresh (tools/patch/voice_refresh.py:SEND), whose stub runs that instruction and returns to the body
+    (0xC00141F8, 0xAF0, '01fdd7cdd1aa0a071a99ad03c032a388883e8a31b469d9bb0475f6d16aed7a62'),
+    (0xC0014CEC, 0x21C, '18a5afa52714552284436e92f7dfb2f15ad4eae9e0db1b0366164ddb3aee4b1b'),
     (0xC004EDDC, 0x14, '426f600b1d005b62cf80b254add060252e6bb5c4096d5256043fa52e0cbb30af'),
     (0xC004EF28, 0x6C, '525aa75f66cd027e04964d6fdfcecc81c7fc2dde118d212bf0a6c92c978d711a'),
 )

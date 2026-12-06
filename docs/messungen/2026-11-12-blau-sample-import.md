@@ -63,6 +63,12 @@ der blauen. Er nutzt nur das belegte Fenster bis `0x1365AE0`; der Zusatzbereich 
 - Zähler im Menü: die Runtime liest den Zustand des Laders (`0xC0133000`: geladen, übersprungen, Ergebnis) und zeigt ihn als Zeile
   USER SAMPLES vor VERSION in der BLECH-Liste, nur wenn beim Start eine Datei da war. Fälle `usersamples:menu_*` (zwei geladen, eins
   übersprungen; alle geladen; kaputte Datei; dieselbe Adresse in Patch und Runtime), dazu ohne Datei vier Zeilen wie bisher. **gemessen (Emulator)**
+- Fehlerfenster beim Start wie auf der roten ([Sample-Fehler](2026-10-15-sample-fehler.md)): wurde ein Sample übersprungen, öffnet der
+  Lader am Ende das Fehlerfenster der Firmware (`0xC0074384(0x1A, 0x40)`, das Gegenstück zu `0xC0083DB0(0x1B, ...)` der roten; Klasse
+  `0xC0059578`). Zwei Haken an den Aufrufen, die Titel und Zeile anlegen (`0xC00595F8`, `0xC005964C`), geben dem Code `0x40` unsere zwei
+  Zeilen: "Sample <n>" (das erste übersprungene, Slot + 1) und der Grund: "8 bit, use 16", "not PCM, tag 3", "3 channels, max 2",
+  "500 Hz not usable", "too big for memory", "too many samples", "bad WAV file", "cannot be loaded". Das Fenster bleibt, bis EXIT es
+  schließt; die Zeile USER SAMPLES bleibt. Alles gut oder EXIT beim Einschalten: kein Fenster. Fälle `usersamples:window_*`. **gemessen (Emulator)**
 - Pattern: das Objekt hält den Oszillator von Part 1 als u16 an `+0x80C` (Pattern-Block ab `+4`). WRITE speichert `409` (erster
   `[User]`-Platz), nach einem Neustart mit derselben Karte steht dort wieder `409` und das Pad spielt dasselbe Sample. Ohne die Datei
   oder mit EXIT beim Einschalten bleibt die Nummer stehen, der Eintrag ist ein freier und spielt SAW; ein Schritt am Rad geht auf

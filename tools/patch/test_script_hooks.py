@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path: sys.path.insert(0,str(ROOT))
 
 from tools.patch.test_script_vm import BareMachine, contract_data, blob, UNICORN_AVAILABLE
 from tools.patch import load_bar, mfx_switch, script_hooks
-from tools.patch.script_hooks import BLECHY_BLOCK, KEY_HOLD, KEY_PASS, KNOB_HOLD, MENU_STATE, METER_SENT, PRESS_KEY, RAM_BASE, RUNTIME, SIM_INPUT, SIM_INPUT_END, SITES, TOUCH_LOCK, TOUCH_LOCK_Y, TOUCH_LOCK_Y_END, WORDS, build
+from tools.patch.script_hooks import BLECHY_BLOCK, DUG_STATE, KEY_HOLD, KEY_PASS, KNOB_HOLD, MENU_STATE, METER_SENT, PRESS_KEY, RAM_BASE, RUNTIME, SIM_INPUT, SIM_INPUT_END, SITES, TOUCH_LOCK, TOUCH_LOCK_Y, TOUCH_LOCK_Y_END, WORDS, build
 READY_SENT=next(f['offset'] for f in contract_data()['pool']['fields'] if f['name']=='readySent')
 try:
     from unicorn import UC_HOOK_CODE
@@ -58,14 +58,27 @@ def redraw(machine):
 
 @unittest.skipUnless(UNICORN_AVAILABLE,'Unicorn is required for native hook tests')
 class HookTests(unittest.TestCase):
+    def test_group_counter_constructor_only_uses_the_selected_entry_with_an_armed_active_group(self):
+        machine, _ = self.machine()
+        machine.write(DUG_STATE, 5)
+        machine.write(DUG_STATE + 4, 13)
+        for armed, active, index, total, expected in [(0, 5, 0, 14, 0), (1, 0, 0, 14, 0),
+                (1, 5, 0, 14, 13), (1, 5, 2, 14, 2), (1, 5, 0, 3, 0)]:
+            machine.write(MENU_STATE, armed)
+            machine.write(DUG_STATE, active)
+            self.assertEqual(machine.call('dug_constructor_index', 0, index, total)[1], expected)
+
     def machine(self):
         built = hook_runtime()
         machine = BareMachine(built.vm)
         machine.runtime = built.layout['runtime']
         machine.arena = built.layout['pool']
+        machine.uc.mem_map(built.layout['pool'],built.layout['poolEnd']-built.layout['pool'])    # the pool lies above the image
         # the code area (VM and all our code, from MORE3_START) is mapped with 1 MiB by BareMachine, which also holds
         # the block of Blechy (0xC0184000) and the folder copy's work area (MG_WORK), read by every input
         for address,data in built.sections[len(built.vm.sections):]:
+            if not any(begin<=address and address+len(data)-1<=last for begin,last,_ in machine.uc.mem_regions()):
+                machine.uc.mem_map(address&~0xFFF,(address+len(data)-(address&~0xFFF)+0xFFF)&~0xFFF)    # the second code area (MORE4_START) lies below the VM's page
             machine.uc.mem_write(address,data)
         machine.symbols.update(built.symbols)
         machine.call('script_runtime_init',machine.runtime,machine.arena,131072)
@@ -975,7 +988,7 @@ class HookTests(unittest.TestCase):
             self.assertEqual(change['file'],address-RAM_BASE+0x100)
             self.assertEqual(change['expect'],hashlib.sha256(struct.pack('<I',word)).hexdigest())
             self.assertEqual(int.from_bytes(bytes.fromhex(change['bytes']),'little')>>24,0xea)
-        self.assertEqual(len(patch['hooks']),33)
+        self.assertEqual(len(patch['hooks']),36)
         self.assertEqual((patch['hooks'][3]['site'],patch['hooks'][3]['chain']),('0xC004C1B4','save'))
         self.assertEqual(patch['hooks'][0]['chain'],['key-dispatch','pattern-set'])
         self.assertEqual(patch['hooks'][0]['swallow'],True)
@@ -983,12 +996,12 @@ class HookTests(unittest.TestCase):
         self.assertEqual(patch['hooks'][1]['position'],'after')
         self.assertEqual((patch['hooks'][2]['site'],patch['hooks'][2]['chain']),('0xC0038D68','start'))
         card=sum(built.symbols[end]-built.symbols[start] for start,end in [('script_early_hook','script_early_end'),('boot_light_hook','boot_light_end'),('script_card_hook','script_card_wrapper_end'),('script_card_load','script_card_load_end'),('script_save_hook','script_save_hook_end'),('script_write_hook','script_write_hook_end')])
-        self.assertEqual(len(patch['startPhase']),91)
+        self.assertEqual(len(patch['startPhase']),101)
         pairs=[('script_input_hook','script_input_pass_end'),('script_input_literals','script_input_literals_end'),
             ('script_frame_hook','script_frame_wrapper_end'),('script_frame_run','frame_gate_open'),('frame_return','script_frame_return_end'),
             ('script_ring_post','script_frame_hook'),('script_clock_update','script_play_glue'),('script_app_glue','script_display_take_glue')]
         pairs+=[('blechy_boot','blechy_boot_end'),('menu_arm','menu_arm_end'),('menu_arm_load','menu_arm_load_end'),('menu_settings_load','menu_settings_end'),('menu_needs_confirm','menu_confirm'),('menu_recount','menu_recount_end'),('menu_event_right','menu_hooks_end'),('card_widget','card_frame'),('battery_model','battery_put'),('batt_put_pool','card_widget'),('card_frame_out','batt_percent_glyph'),('led_meter_hook','look_hooks_end'),
-            ('shortcut_input','shortcut_tick'),('kp_input','kp_tick'),('shortcut_pool','shortcut_end'),('pat_boot_arm','pat_boot_end'),('egg_sample_load','egg_sample_boot_end'),('migrate_start','migrate_end'),('fx_card_load','fx_card_load_end'),('script_popup_input','script_popup_frame'),('remap_input','events_post'),('objects_row','objects_end'),('audio_command_hook','audio_columns'),('load_idle_hook','load_meter_frame'),('lang_arm','lang_end')]
+            ('shortcut_input','shortcut_tick'),('pv_where','preview_input_end'),('rs_input','rs_input_end'),('preview_command','pvc_idle_end'),('pvc_pool','pvc_pool_end'),('kp_input','kp_tick'),('shortcut_pool','shortcut_end'),('pat_boot_arm','pat_boot_end'),('egg_sample_load','egg_sample_boot_end'),('bootmenu_start','bootmenu_end'),('migrate_start','migrate_end'),('fx_card_load','fx_card_load_end'),('script_popup_input','script_popup_frame'),('remap_input','events_post'),('objects_row','objects_end'),('audio_command_hook','audio_columns'),('load_idle_hook','load_meter_frame'),('se_has_sample','se_has_end'),('lang_arm','lang_end')]
         spans=sum(built.symbols[end]-built.symbols[start] for start,end in pairs)
         self.assertEqual(sum(span['length'] for span in patch['startPhase']),spans+len(SITES)*4+2*4+184+card+len(built.sections[-1][1])+len(built.sections[0][1]))
         size=lambda change: len(change['bytes'])//2 if 'bytes' in change else change['copy']['length']
@@ -1011,10 +1024,17 @@ class HookTests(unittest.TestCase):
         for address,_,name in built.profile.sites:
             word=struct.unpack_from('<I',patched,address-RAM_BASE+0x100)[0]
             self.assertEqual(word>>24,0xea)
-        for address in [0xC0083710,built.layout['code'],built.layout['runtime'],built.layout['pool'],built.layout['card'],built.layout['input']]:
+        for address in [0xC0083710,built.layout['code'],built.layout['runtime'],built.layout['card'],built.layout['input']]:
             changed=bytearray(base)
             changed[address-RAM_BASE+0x100]^=1
             with self.subTest(address=address),self.assertRaises(ValueError): built.apply(changed)
+
+    def test_the_pool_lies_above_the_image_in_the_sample_swaps_gap(self):
+        built=build(contract_data()['include'])
+        self.assertGreaterEqual(built.layout['pool'],0xC0200000)
+        self.assertEqual(built.layout['poolEnd'],script_hooks.POOL_END)
+        swap=(ROOT/'tools/patch/sample_swap.py').read_text()
+        self.assertIn(f"PLUGIN_POOL, PLUGIN_POOL_END = {built.layout['pool']:#X}, {built.layout['poolEnd']:#X}".replace('0X','0x'),swap)
 
     # ---- Blechy, the app built into BLECH: his block lies in the image, outside the pool ----
 

@@ -51,6 +51,17 @@ ist nicht nachgewiesen. Entscheidung: so lassen, bis ein solcher Entwurf da ist.
 
 Quelle: Messung 2026-10-20/patch-performance, Messung 2026-10-20/patch-effizienz-ausgang
 
+## Insert-Effekte im DSP
+
+**Gemessen im GNU-Blackfin-Simulator, Hacktribe:** Ein abgeschalteter Part kostet mit geladenem Insert-Effekt so viel
+wie der Leerlauf. IFX ON = 0 spart dagegen keine Zyklen. Je aktivem Part braucht Punch 253, Ring Mod 451 zusätzliche
+Zyklen pro Sample. Das ist eine Messung ohne spielende Stimmen und ohne Master-Effekt, keine Gerätezeit.
+
+Die [Messnotiz](../messungen/2026-11-24-ifx-dsp-last.md) beschreibt den Aufbau und die Grenzen. Noch offen sind der
+Stille-Nachweis je Part und das Leeren des Effektzustands beim Wiedereinschalten. Daraus folgt noch kein neuer Patch.
+
+Quelle: Messung 2026-11-24/ifx-dsp-last
+
 ## Pad-Farben: der eine Engpass im Betrieb
 
 Im laufenden Betrieb war `pad-colors` der einzige echte Engpass. Beim Senden einer Pad-LED ruft der Patch `pc_follow`. Das

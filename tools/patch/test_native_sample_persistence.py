@@ -76,6 +76,21 @@ class NativePersistence(unittest.TestCase):
                 saved = bytes(s.uc.mem_read(0xC0345A2C, 1172))
                 self.assertEqual(saved, s.raw if status == 0 or commit else old)
 
+    def test_write_on_the_egg_slot_keeps_the_edit_without_card(self):
+        s = self.setup()
+        command = 0xC1003000
+        calls = []
+        s.stub(0xC004EBD4, "mov r0, #1\nbx lr", lambda uc, *_: calls.append(uc.reg_read(R.UC_ARM_REG_R0)))
+        s.stub(0xC0039748, f"ldr pc, ={TRAP}\n.pool")
+        s.uc.mem_write(command + 24, b"\x24")
+        s.uc.mem_write(0xC0345A20, b"\0")
+        s.call("native_save_command", regs={R.UC_ARM_REG_R4: command, R.UC_ARM_REG_R5: 499, R.UC_ARM_REG_R6: 499 << 16})
+        self.assertEqual(calls, [499])
+        self.assertEqual(s.operations, [])
+        self.assertEqual(bytes(s.uc.mem_read(command + 24, 1)), b"\0")
+        self.assertEqual(bytes(s.uc.mem_read(0xC0345A20, 1)), b"\1")
+        self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R6), 499)
+
     def test_capture_confirmation_refuses_a_slot_already_on_card(self):
         s = self.setup(transport=12)
         self.assertEqual(s.call("persist_save", 500), 4)
@@ -194,6 +209,23 @@ class NativePersistence(unittest.TestCase):
                 else:
                     self.assertEqual(s.u32(p.STATE + p.OFF["MODE"]), 2)
 
+    def test_initial_missing_library_enables_auto_save_without_the_native_loader(self):
+        s = self.setup()
+        s.set_state("MODE", 0xFFFFFFFF)
+        s.uc.mem_write(p.NATIVE_SCOPE, word(0xFFFFFFFF))
+        s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+        s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+        s.stub(0xC0035440, "mov r0, #0\nbx lr")
+        s.stub(F["F_OPEN"], "mov r0, #4\nbx lr")
+        self.assertEqual(s.call("persist_library_probe"), 0)
+        self.assertEqual(s.state("MODE"), 1)
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
+        self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+        self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+        self.assertEqual(s.u32(p.IMPORT_LOCK), 0)
+        self.assertEqual(s.owner()[0], 0)
+
     def test_capture_refuses_an_invalid_indexed_mapping(self):
         s = self.setup()
         s.set_state("MODE", 1)
@@ -233,3 +265,35 @@ class NativePersistence(unittest.TestCase):
         self.assertEqual(s.call("persist_save", 500), 4)
         self.assertEqual(s.operations, [])
         self.assertEqual(s.u32(p.IMPORT_LOCK), 0)
+
+    def mark(self, s, slot=500):
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], word(p.NO_SAVE_MAGIC))
+        s.uc.mem_write(p.NO_SAVE + 4 * (slot >> 5), word(1 << (slot & 31)))
+
+    def test_auto_save_drops_marked_requests_but_explicit_save_writes(self):
+        s = self.setup()
+        s.set_state("MODE", 1)
+        self.mark(s)
+        s.uc.mem_write(p.SAVE_REQUESTS + 4 * (500 >> 5), word(1 << (500 & 31)))
+        s.call("save_requested")
+        self.assertEqual(s.operations, [])
+        self.assertEqual(s.u32(p.SAVE_REQUESTS + 4 * (500 >> 5)), 0)
+        self.assertEqual(s.call("persist_save", 500), 0)
+        self.assertEqual(s.operations, ["save"])
+
+    def test_ff_ram_does_not_mark_a_slot(self):
+        s = self.setup()
+        s.set_state("MODE", 1)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+        s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+        s.uc.mem_write(p.SAVE_REQUESTS + 4 * (500 >> 5), word(1 << (500 & 31)))
+        s.call("save_requested")
+        self.assertEqual(s.operations, ["save"])
+
+    def test_only_confirmed_delete_clears_the_mark(self):
+        for status, commit in ((0, True), (1, False), (1, True)):
+            with self.subTest(status=status, commit=commit):
+                s = self.setup(status=status, commit=commit, deleting=True)
+                self.mark(s)
+                s.call("persist_delete", 500)
+                self.assertEqual(s.u32(p.NO_SAVE + 4 * (500 >> 5)), 0 if commit else 1 << (500 & 31))

@@ -36,6 +36,17 @@ Ja. Korgs unveränderte Datei kommt wie ein normales Update zurück, die blaue m
 (**gemessen**, Emulator); am echten blauen Gerät ist der Weg noch **offen**. Läuft [Hacktribe](glossary.md#hacktribe) auf der blauen, braucht die Datei zwei
 geänderte Kopf-Bytes, die Seite Blechy macht sie. Schritt für Schritt: [Zurück zu Korgs Original](original-zurueck.md).
 
+## Der Patcher sagt "Nicht erkannt"
+
+Der Patcher nimmt nur zwei Dateien an: Hacktribe 2.02 oder Korgs unverändertes Original 2.02 (**offline**, Texte
+im Patcher). Jede andere Datei meldet er als "Nicht erkannt" und nennt den Grund.
+
+- **Meist ist es die Datei von deiner SD-Karte oder deiner Electribe.** Die ist oft nicht mehr Korgs unveränderte
+  Datei. Lade Korgs System Updater 2.02 neu, der Patcher kann ihn selbst von Korg holen (**hergeleitet**, mehrere
+  Fälle im Discord im Oktober 2026, rot und blau).
+- **Für die blaue** sagt der Patcher das selbst: die Datei aus Korgs Zip nehmen, nicht die von der SD-Karte
+  (**offline**).
+
 ## Die Electribe sagt "Error, No File". Was ist falsch?
 
 Kurz: Name, Ordner oder der Ordner einer anderen Firmware. Die Seite Blechy im Editor ([Rettung](rettung.md)) geht es mit dir durch.

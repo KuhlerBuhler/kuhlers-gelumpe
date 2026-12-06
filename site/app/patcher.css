@@ -76,6 +76,36 @@
   margin: 0;
 }
 
+.cee-patch-boot-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  max-width: 24rem;
+}
+
+.cee-patch-boot-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cee-patch-boot-list[hidden] {
+  display: none;
+}
+
+.cee-patch-boot-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.cee-patch-boot-row .btn {
+  margin-left: auto;
+}
+
 .cee-patch-guide {
   display: flex;
   flex-direction: column;

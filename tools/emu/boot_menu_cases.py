@@ -1,0 +1,432 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Emulator checks for the boot menu (tools/patch/script_bootmenu.s, docs/hintergrund/boot-menue.md).
+
+check.py runs `cases` on every patched copy of the sampler that carries the BLECH menu. MENU held alone at power-on lists the
+*.VSB files of KORG/blechtribe/System; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
+loads the file into RAM and starts it from the reset path. A start without MENU, with EXIT held too, with no folder, and every
+file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
+sees no erase and no program command on the way, and a panel turned during the start does not stop it. With e2sSample.all on the
+card the loading bar holds the start image on the display before the menu opens; the menu still draws. With nine files every
+step moves the choice by one and stops at both ends, and WRITE starts each of the nine.
+
+    tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
+"""
+
+import argparse
+import json
+import struct
+import sys
+from pathlib import Path
+
+import unicorn
+
+import fat32
+import firmware
+import lifetime
+import machine
+import menu_cases
+import parallel
+import sampleset
+from sdcard import MemoryMedium, SDCard
+from splash_cases import Dev
+
+STATE = 0xC0190100 + 0xE00      # MG_WORK + BM_AT of the sampler builds
+MAGIC = 0x544F4F42
+MENU, EXIT, WRITE = 0x09, 0x0D, 0x0E
+PART_PREV, PART_NEXT = 0x0B, 0x0F
+KILL = menu_cases.KILL
+FOLDER = "KORG/blechtribe/System"
+RESET = 0xC0000070
+CODE = 0xF0000
+HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
+TITLE = b"START FROM CARD\0"
+
+
+def has_hooks(payload):
+    return menu_cases.has_menu(payload) and not firmware.is_synth(payload) and TITLE in payload
+
+
+def entry(name, ok, detail):
+    return {"id": f"bootmenu:{name}", "ok": bool(ok), "detail": str(detail)}
+
+
+def vsb(payload, header=HEADER):
+    return header + payload
+
+
+def marked(payload, letter=b"X"):
+    """The image with one letter of the menu's title changed: shows in RAM which image runs."""
+    at = payload.index(TITLE)
+    return payload[:at] + b"START FROM CAR" + letter + payload[at + 15:]
+
+
+def card(files):
+    image = fat32.format_image(64 * 1024 * 1024)
+    volume = fat32.Volume(image)
+    for path, data in files.items():
+        volume.write(path, data)
+    volume.close()
+    return SDCard(MemoryMedium(bytearray(image)))
+
+
+def boot(payload, files, held=0x200, seconds=1.0, from_power_on=False):
+    """`seconds` run after the loading screens of Korg's builds (Dev.run); with `from_power_on` they count from power-on, where the
+    menu's message of 1.5 s is still up (on Korg's red the loading screens end behind it)."""
+    dev = Dev(payload, None, held)
+    dev.card = card(files)
+    dev.m.insert_card(dev.card)
+    if from_power_on:
+        dev.m.run_until(seconds)
+    else:
+        dev.run(seconds)
+    dev.m.held = 0                  # the panel's answer to the next start: the keys are up by then
+    return dev
+
+
+def state(dev):
+    """(active, key, sel, count, phase, msg, top, down lo, down hi)"""
+    return struct.unpack("<9I", dev.read(STATE, 36))
+
+
+def up(dev, key, wait=0.3):
+    dev.m.press(key, False)
+    dev.run(wait)
+
+
+def msg(dev, text):
+    """The address of a message text in the running image (the English texts of the runtime)."""
+    at = dev.read(0xC0000000, 0x200000).find(text.encode() + b"\0")
+    return 0xC0000000 + at if at >= 0 else None
+
+
+def runs(dev, image):
+    """The code below the firmware's data (the start writes from 0xC00F8E64 on) and the menu's title are those of `image`."""
+    at = image.index(b"START FROM CAR")
+    return dev.read(0xC0000000, CODE) == image[:CODE] and dev.read(0xC0000000 + at, 16) == image[at:at + 16]
+
+
+def title_px(dev):
+    return sum(dev.px(x, y) for y in range(1, 8) for x in range(4, 94))
+
+
+def shown(dev):
+    """The LCD's top row is the one the menu drew into the firmware's display buffer (and not the start image's); the rows below
+    may be a frame behind (the marked name)."""
+    top = dev.fb()[:128]
+    return any(top) and top == dev.read(0xC031B310, 128)
+
+
+def until_off(dev, limit=8.0):
+    t = 0.0
+    while state(dev)[0] == MAGIC and t < limit:
+        dev.run(0.25)
+        t += 0.25
+    return t
+
+
+def resets(dev):
+    hits = []
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: hits.append(dev.m.time_ns), begin=RESET, end=RESET)
+    dev.m.uc.ctl_flush_tb()
+    return hits
+
+
+def flash_writes(dev):
+    c = dev.m.flash.commands
+    return sum(n for k, n in c.items() if k not in (0x03, 0x0B, 0x05, 0x9F, 0x06, 0x04))
+
+
+def files_two(payload):
+    return {f"{FOLDER}/Alpha.VSB": vsb(marked(payload)), f"{FOLDER}/beta.vsb": vsb(payload), f"{FOLDER}/notes.txt": b"x",
+            f"{FOLDER}/._Alpha.VSB": b"mac".ljust(4096, b"\0"), f"{FOLDER}/ORIGINAL.BIN": b"bin", f"{FOLDER}/Old.VSB/x.bin": b"folder"}
+
+
+# ---- groups --------------------------------------------------------------------------------------------------------------
+def case_without_key(payload, flash=None):
+    dev = boot(payload, files_two(payload), held=0, seconds=2.0)
+    s = state(dev)
+    return [entry("no_key_no_menu", s[0] != MAGIC and dev.screen()["number"] == 1 and not dev.m.asserts,
+                  f"state {s[:5]}, screen {dev.screen()['number']}")]
+
+
+def case_kill_switch(payload, flash=None):
+    dev = boot(payload, files_two(payload), held=0x200 | KILL, seconds=2.0)
+    s = state(dev)
+    return [entry("menu_and_exit_kill_switch_wins", s[0] != MAGIC and not dev.m.asserts, f"MENU + EXIT held: state {s[:5]}")]
+
+
+def case_list(payload, flash=None):
+    out = []
+    dev = boot(payload, files_two(payload))
+    s, px = state(dev), title_px(dev)
+    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(s[3])]
+    out.append(entry("menu_lists_vsb_files", s[0] == MAGIC and s[3] == 2 and set(names) == {b"Alpha.VSB", b"beta.vsb"} and px > 20
+                     and s[4] == 0, f"state {s[:5]}, names {names}, {px} title pixels"))
+    up(dev, MENU)
+    dev.turn(1)
+    a = state(dev)[2]
+    dev.turn(1)
+    b = state(dev)[2]
+    dev.turn(-1)
+    c = state(dev)[2]
+    dev.press("edit_next")
+    d = state(dev)[2]
+    out.append(entry("wheel_and_edit_choose", (a, b, c, d) == (1, 1, 0, 1), f"choice after +1, +1, -1, EDIT >: {(a, b, c, d)}"))
+    dev.press(MENU)
+    asked = state(dev)[4]
+    dev.press(EXIT)
+    back = state(dev)
+    out.append(entry("exit_on_question_back_to_list", asked == 1 and back[0] == MAGIC and back[4] == 0,
+                     f"phase after MENU {asked}, after EXIT {back[4]}, active {back[0] == MAGIC}"))
+    hits = resets(dev)
+    dev.press(EXIT)
+    took = until_off(dev)
+    dev.run(3.0)
+    out.append(entry("exit_in_list_starts_as_usual", state(dev)[0] != MAGIC and not hits and dev.screen()["number"] == 1
+                     and runs(dev, payload) and not dev.m.asserts,
+                     f"off after {took} s, resets {len(hits)}, screen {dev.screen()['number']}"))
+    return out
+
+
+def case_no_folder(payload, flash=None):
+    out = []
+    for name, files in (("no_folder", {}), ("empty_folder", {f"{FOLDER}/readme.txt": b"x"})):
+        dev = boot(payload, files, seconds=0.9, from_power_on=True)
+        s = state(dev)
+        up(dev, MENU, 0.1)
+        took = until_off(dev)
+        dev.run(3.0)
+        out.append(entry(f"{name}_starts_as_usual", s[0] == MAGIC and s[4] == 3 and s[5] == msg(dev, "NO FIRMWARE ON CARD")
+                         and state(dev)[0] != MAGIC and dev.screen()["number"] == 1 and not dev.m.asserts,
+                         f"state at start {s[:6]}, off after {took} s, screen {dev.screen()['number']}"))
+    return out
+
+
+def bad_file(payload, data, text, name):
+    dev = boot(payload, {f"{FOLDER}/Bad.VSB": data})
+    up(dev, MENU)
+    hits = resets(dev)
+    dev.press(MENU)
+    dev.press(WRITE, 0.1)
+    seen = None
+    for _ in range(150):
+        s = state(dev)
+        if s[4] == 3:
+            seen = s
+            break
+        dev.run(0.1)
+    took = until_off(dev)
+    dev.run(3.0)
+    return entry(f"{name}_starts_as_usual", seen is not None and seen[5] == msg(dev, text) and not hits
+                 and state(dev)[0] != MAGIC and dev.screen()["number"] == 1
+                 and runs(dev, payload) and not dev.m.asserts,
+                 f"message state {seen and seen[:6]} (want {text}), off after {took} s, resets {len(hits)}, screen {dev.screen()['number']}")
+
+
+def case_bad_files(payload, flash=None):
+    short = vsb(payload)[:0x100000]
+    longer = vsb(payload) + b"\0" * 16
+    blue = vsb(payload, HEADER[:18] + b"\0" + HEADER[19:])
+    vectors = vsb(payload[:0x10] + b"\0\0\0\0" + payload[0x14:])
+    return [bad_file(payload, short, "FILE HAS WRONG SIZE", "short_file"),
+            bad_file(payload, longer, "FILE HAS WRONG SIZE", "long_file"),
+            bad_file(payload, blue, "WRONG FIRMWARE FILE", "blue_header"),
+            bad_file(payload, vectors, "WRONG FIRMWARE FILE", "other_vectors")]
+
+
+def start_chosen(payload, turn=False):
+    chosen = marked(payload)
+    dev = boot(payload, {f"{FOLDER}/Alpha.VSB": vsb(chosen)})
+    up(dev, MENU)
+    dev.press(MENU)
+    hits = resets(dev)
+    writes = flash_writes(dev)
+    dev.press(WRITE, 0.05)
+    if turn:
+        for i in range(30):
+            dev.turn(1 if i % 2 else -1, wait=0.05)
+    t = 0.0
+    while not hits and t < 20.0:
+        dev.run(0.25)
+        t += 0.25
+    at = dev.m.time_ns
+    dev.run(6.0)
+    return dev, chosen, hits, writes, at, t
+
+
+def case_start(payload, flash=None):
+    dev, chosen, hits, writes, at, t = start_chosen(payload)
+    shown = dev.screen()["number"]
+    code = runs(dev, chosen)
+    return [entry("write_starts_the_file", len(hits) == 1 and code and shown == 1 and flash_writes(dev) == writes
+                  and state(dev)[0] != MAGIC and not dev.m.asserts,
+                  f"jump after {t} s ({len(hits)} reset path entries), the chosen image in RAM {code}, screen {shown} "
+                  f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}")]
+
+
+def case_start_turning(payload, flash=None):
+    dev, chosen, hits, writes, at, t = start_chosen(payload, turn=True)
+    shown = dev.screen()["number"]
+    code = runs(dev, chosen)
+    return [entry("start_with_the_wheel_turning", len(hits) == 1 and code and shown == 1 and not dev.m.asserts,
+                  f"jump after {t} s ({len(hits)} reset path entries), the chosen image in RAM {code}, screen {shown}")]
+
+
+def case_with_samples(payload, flash=None):
+    """A card with e2sSample.all: the loading bar expects a load before the menu opens and, while it does, sends no page."""
+    out = []
+    samples = {"KORG/blechtribe/Sample/e2sSample.all": sampleset.build(sampleset.sized(20, 4 * 48000))}
+    dev = boot(payload, {**files_two(payload), **samples})
+    s, px, lcd = state(dev), title_px(dev), shown(dev)
+    out.append(entry("menu_draws_with_samples_on_card", s[0] == MAGIC and s[4] == 0 and px > 20 and lcd,
+                     f"state {s[:5]}, {px} title pixels, LCD shows the menu {lcd}"))
+    up(dev, MENU)
+    dev.press(EXIT)
+    took = until_off(dev)
+    dev.run(4.0)
+    out.append(entry("exit_with_samples_starts_as_usual", state(dev)[0] != MAGIC and dev.screen()["number"] == 1 and not dev.m.asserts,
+                     f"off after {took} s, screen {dev.screen()['number']}"))
+    dev = boot(payload, samples, seconds=0.9, from_power_on=True)
+    s, lcd = state(dev), shown(dev)
+    out.append(entry("no_folder_message_draws_with_samples", s[0] == MAGIC and s[4] == 3 and lcd, f"state {s[:6]}, LCD shows the message {lcd}"))
+    return out
+
+
+def case_start_between_messages(payload, flash=None):
+    """WRITE at a few moments: the jump never cuts a 5-byte panel message (half a message made the new start's version question
+    read wrong and start the panel update; without the wait for a quiet line 3 of 6 moments hung)."""
+    cut = []
+    for wait in (0.03, 0.07, 0.15):
+        dev = boot(payload, {f"{FOLDER}/Alpha.VSB": vsb(marked(payload))})
+        up(dev, MENU)
+        dev.press(MENU)
+        dev.run(wait)
+        tx = dev.m.uart[machine.UART0]["tx"]
+        at = []
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: at.append(len(tx) % 5), begin=RESET, end=RESET)
+        dev.m.uc.ctl_flush_tb()
+        dev.press(WRITE, 0.05)
+        t = 0.0
+        while not at and t < 20.0:
+            dev.run(0.25)
+            t += 0.25
+        cut.append(at[0] if at else None)
+    return [entry("jump_between_panel_messages", cut == [0, 0, 0], f"bytes of a cut message at the jump after waits 0.03/0.07/0.15 s: {cut}")]
+
+
+NINE = 9
+
+
+def files_nine(payload):
+    """NINE files, each image marked with its number: more than the four rows and more than five (choice 5 once read as the key
+    "previous")."""
+    return {f"{FOLDER}/File{n}.VSB": vsb(marked(payload, str(n).encode())) for n in range(1, NINE + 1)}
+
+
+def case_choose_limits(payload, flash=None):
+    """Every step of the wheel and the keys moves the choice by one, both ways, and stops at the first and the last file."""
+    dev = boot(payload, files_nine(payload))
+    up(dev, MENU)
+    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(state(dev)[3])]
+    steps = (lambda: dev.turn(1), lambda: dev.press("edit_next"), lambda: dev.press(PART_NEXT))
+    back = (lambda: dev.turn(-1), lambda: dev.press("edit_prev"), lambda: dev.press(PART_PREV))
+    up_seq, down_seq = [], []
+    for i in range(NINE + 2):
+        steps[i % 3]()
+        up_seq.append(state(dev)[2])
+    for i in range(NINE + 2):
+        back[i % 3]()
+        down_seq.append(state(dev)[2])
+    want_up = list(range(1, NINE)) + [NINE - 1] * 3
+    want_down = list(range(NINE - 2, -1, -1)) + [0] * 3
+    out = [entry("choice_steps_one_and_stops", names == [f"File{n}.VSB".encode() for n in range(1, NINE + 1)]
+                 and up_seq == want_up and down_seq == want_down and not dev.m.asserts,
+                 f"names {len(names)}, choices next {up_seq} (want {want_up}), previous {down_seq} (want {want_down})")]
+    five = {k: v for k, v in files_nine(payload).items() if int(k[-5]) <= 5}
+    dev = boot(payload, five)
+    up(dev, MENU)
+    seq = []
+    for i in range(7):
+        steps[i % 3]()
+        seq.append(state(dev)[2])
+    out.append(entry("next_on_the_last_of_five_stays", state(dev)[3] == 5 and seq == [1, 2, 3, 4, 4, 4, 4] and not dev.m.asserts,
+                     f"count {state(dev)[3]}, choices next {seq} (want [1, 2, 3, 4, 4, 4, 4])"))
+    return out
+
+
+def start_nth(payload, k):
+    """Choose file k (0 based) and WRITE: even k by stepping forward, odd k from the last file back. True when file k+1 runs."""
+    dev = boot(payload, files_nine(payload))
+    up(dev, MENU)
+    if k % 2 == 0:
+        for i in range(k):
+            dev.turn(1) if i % 2 else dev.press("edit_next")
+    else:
+        for i in range(NINE - 1):
+            dev.press(PART_NEXT)
+        for i in range(NINE - 1 - k):
+            dev.turn(-1) if i % 2 else dev.press("edit_prev")
+    sel = state(dev)[2]
+    dev.press(MENU)
+    hits = resets(dev)
+    dev.press(WRITE, 0.05)
+    t = 0.0
+    while not hits and t < 20.0:
+        dev.run(0.25)
+        t += 0.25
+    dev.run(1.0)
+    ran = [n for n in range(1, NINE + 1) if dev.read(0xC0000000 + payload.index(TITLE), 15) == b"START FROM CAR" + str(n).encode()]
+    return sel, ran, len(hits)
+
+
+def start_each(payload, ks):
+    out = []
+    for k in ks:
+        sel, ran, hits = start_nth(payload, k)
+        out.append(entry(f"write_starts_file_{k + 1}_of_{NINE}", sel == k and ran == [k + 1] and hits == 1,
+                         f"choice {sel} (want {k}), running image {ran} (want [{k + 1}]), reset path entries {hits}"))
+    return out
+
+
+def case_start_each_low(payload, flash=None):
+    return start_each(payload, range(0, 5))
+
+
+def case_start_each_high(payload, flash=None):
+    return start_each(payload, range(5, NINE))
+
+
+GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
+          case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high)
+
+
+def group_entries(payload, flash, i):
+    """check.py entries of case group i; each boots its own device, so they can run side by side."""
+    return GROUPS[i](payload, flash)
+
+
+def cases_task(i):
+    """group_entries in a worker (parallel.py)."""
+    return group_entries(parallel.shared["payload"], parallel.shared["flash"], i)
+
+
+def cases(payload, flash=None):
+    return [e for i in range(len(GROUPS)) for e in group_entries(payload, flash, i)]
+
+
+def main():
+    lifetime.load_gate()
+    lifetime.exit_with_parent()
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("what", choices=("cases",))
+    p.add_argument("--patched", required=True, type=Path)
+    p.add_argument("--only", type=int, help="run one group")
+    a = p.parse_args()
+    payload = a.patched.read_bytes()[0x100:]
+    entries = group_entries(payload, None, a.only) if a.only is not None else cases(payload, None)
+    print(json.dumps(entries, indent=1))
+    return 0 if all(e["ok"] for e in entries) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

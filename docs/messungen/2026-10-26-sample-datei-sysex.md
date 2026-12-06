@@ -51,6 +51,30 @@ Rote Electribe 2 am Linux-Laptop, USB 2.0 High Speed, Python mit `mido`, nur gel
   25 MiB lädt die Electribe nicht; eine größere Datei auf der Karte bräuchte bei 100 MB rund 7 min. Die App liest in Blöcken der Größe, die INFO meldet
   (32 KiB); ob Web MIDI oder das native MIDI der App gleich schnell sind, ist **offen**.
 
+## Am Gerät: Schreibgeschwindigkeit
+
+Stand 2026-11-30. Rote Electribe 2 mit dem Test-Build `test-swap-3168e2c8` (develop auf Hacktribe, INFO-Flags `0x1bff`), Pascals
+Karte, Linux-Laptop, Python mit `mido`. Geschrieben wurde nur die Tauschdatei `Sample/e2sSample.tmp`. Vor dem Test gab es sie nicht,
+danach wurde sie mit FILE DELETE gelöscht. Größen von `SYSTEM.VSB`, `ORIGINAL.BIN` und `e2sSample.all` (26.641.158 Byte) vorher und
+nachher gleich, CRC der ersten 1 MiB der `e2sSample.all` gleich. Quelle: Messung (`cardcopy_probe.py`, `cardwrite_probe.py`, lagen
+nur auf dem Linux-Rechner).
+
+- **gemessen:** Karte ohne USB, mit FILE COPY von `e2sSample.all` nach `e2sSample.tmp`. 32 Stücke zu je 256 KiB, die Firmware kopiert
+  in 16-KiB-Stücken mit `f_read` und `f_write`. Kopieren (Lesen und Schreiben) **772 KiB/s**. FILE CRC über dieselben Stücke (nur Lesen,
+  ohne Senden) 2383 KiB/s. Je Stück dauerte das Kopieren 316 bis 374 ms, es gab keinen Ausreißer.
+- **hergeleitet:** Kopieren minus Lesen ergibt rund **1,1 MiB/s Schreiben** auf diese Karte über Korgs FatFs. Die geschätzten 3 MB/s
+  stimmen also nicht. Für die Aufnahme (0,19 MB/s) bleibt etwa das 6-Fache Luft.
+- **gemessen:** Schreiben über USB (FILE BEGIN und FILE DATA, 1 MiB): mit Blöcken von 1 KiB 20,8 KiB/s, mit 2 KiB 35,6 KiB/s. FILE
+  DATA braucht im Mittel 42 bzw. 50 ms, ganz gleich wie groß der Block ist. Ein Block öffnet die Datei, sucht die Stelle, schreibt,
+  schließt, öffnet sie wieder und liest den Block zum Prüfen zurück. Diese feste Arbeit kostet die Zeit, nicht die Bytes
+  (hergeleitet aus dem Code in `tools/patch/blech_sysex.py`, `data_file`). Längste Antwortzeit 0,6 s (1 KiB) und 1,3 s (2 KiB),
+  54 bzw. 58 Blöcke über 50 ms.
+- **gemessen:** Ein FILE-DATA-Block von 4 KiB kam am Linux-Laptop zweimal ohne Antwort zurück (6 s Wartezeit). Das Gerät lief danach
+  normal weiter, es wurde nichts geschrieben. Lesen schafft 32 KiB je Antwort, Schreiben über diesen Weg aber nur bis 2 KiB je
+  Nachricht. Ob es am Linux-MIDI-Treiber oder an der Eingangswarteschlange der Firmware liegt, ist **offen**.
+- **offen:** Schreibpausen beim dauernden Schreiben in eine offene Datei, so wie die Aufnahme schreibt. Die Antwortzeiten oben
+  enthalten jedes Mal das Öffnen und Schließen der Datei.
+
 ## Offen
 
 - Am Gerät (Karte, echter Kartenleser, Zeiten bei 20 MB) ist nichts gemessen. Die Zeit der Kopierschritte ist nur im Emulator gesehen.

@@ -97,10 +97,10 @@ class Watch:
     def var(self, name):
         entry = self.word(script_hooks.RUNTIME)
         for _ in range(16):
-            if not script_hooks.POOL <= entry < script_hooks.CARD:
+            if not script_hooks.POOL <= entry < script_hooks.POOL_END:
                 return None
             blob = self.word(entry + 4)
-            if script_hooks.POOL <= blob < script_hooks.CARD and bytes(self.dev.m.uc.mem_read(blob + 36, 16)).split(b"\0")[0] == self.name:
+            if script_hooks.POOL <= blob < script_hooks.POOL_END and bytes(self.dev.m.uc.mem_read(blob + 36, 16)).split(b"\0")[0] == self.name:
                 return signed(self.word(self.word(entry + 8) + 4 * self.symbols[name]["slot"]))
             entry = self.word(entry)
         return None

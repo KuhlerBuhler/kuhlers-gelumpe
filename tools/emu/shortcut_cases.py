@@ -41,7 +41,7 @@ from firmware import identify  # noqa: E402
 from mfx_cases import DspLog  # noqa: E402
 from plugin_api24_cases import CUTOFF_ENCODER, KNOBS, World  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import Dev, SWITCH_SCREEN  # noqa: E402
+from splash_cases import Dev  # noqa: E402
 
 PATPTR = 0xC033E6A4
 LEDMGR = 0xC0345A1C
@@ -710,6 +710,22 @@ def case_cutoff_dsp(payload, flash):
     return [entry("dsp_cutoff_follows_the_filter_type", seen == (34 if curve.sends_off else 32) and not bad and len(functions) == 7 and not w.dev.m.asserts,
                   f"34 settings, {seen} with a 0x30 at the DSP, {len(functions)} functions {functions}, off: {bad[:4]}")]
 
+def select_imported(dev, name, names=0xC047B080, part_at=0xC009AF20, part_update=0xC0099FFC, patptr=0xC033E6A4):
+    """A user slot import only goes to the card: part 1 of the live pattern selects the slot named `name`, so the sample
+    swap loads it."""
+    want = name.encode() + b"\0"
+    for slot in range(500, 999):
+        if bytes(dev.m.uc.mem_read(names + slot * 32 + 12, len(want))) == want:
+            live = struct.unpack("<I", bytes(dev.m.uc.mem_read(patptr, 4)))[0] + 4
+            dev.m.uc.mem_write(live + 0x808, struct.pack("<H", slot))
+            part = dev.call(part_at, 0)
+            record = struct.unpack("<I", bytes(dev.m.uc.mem_read(part + 8, 4)))[0]
+            dev.m.uc.mem_write(record + 8, struct.pack("<H", slot))
+            dev.call(part_update, part)
+            return slot
+    return None
+
+
 def import_wav(payload, flash, wav):
     """IMPORT SAMPLE (DATA UTILITY, the file browser on the card root, destination as offered) of `wav` as /a.wav, with the DSP
     model attached from the start -> (model, index into its uploads before the import, screen reached)."""
@@ -733,20 +749,20 @@ def import_wav(payload, flash, wav):
         dev.run(0.1)
         dev.m.press(hw.KEYS[k], False)
         dev.run(wait)
-    dev.call(SWITCH_SCREEN, 14, 0)
-    dev.run(0.4)
-    key("menu", 0.5)
-    for _ in range(8):
-        key("right", 0.25)
+    menu_cases.goto_du_function(dev, 8)
     key("menu", 1.5)
     screen = dev.m.screen()
     dev.turn(1, 0.8)
     since = len(dsp.uploads)
     key("menu", 5.0)            # the file, then the destination as offered
     key("menu", 1.0)
-    for _ in range(30):
+    for step in range(30):
         if dsp.uploaded(since):
             break
+        if step == 3:
+            for _ in range(4):
+                key("exit", 0.5)
+            select_imported(dev, "a")
         dev.run(1.0)
     dev.run(1.0)
     return dsp, since, screen, dev
@@ -765,7 +781,7 @@ def wav_file(channels, bits, frames):
 
 
 def case_sample_dsp(payload, flash):
-    """IMPORT SAMPLE writes the PCM into the DSP's sample memory (command 0xAB, byte addresses; dsp_model.py uploads): a mono file
+    """IMPORT SAMPLE, then part 1 selecting the slot, puts the PCM into the DSP's sample memory (command 0xAB, byte addresses; dsp_model.py uploads): a mono file
     of 24 bits lands as its upper 16 bits, a stereo file of 16 bits as it is, left and right interleaved, at the allocation
     cursor (on an empty card the first user slot). Both checked word for word in the model's image of the DSP memory. The synth
     has no IMPORT SAMPLE (DATA UTILITY stays on screen 15), so the case is for the Sampler builds."""
@@ -778,7 +794,8 @@ def case_sample_dsp(payload, flash):
         span = dsp.uploaded(since)
         got = dsp.samples(span[0], len(want)) if span else []
         seen.append((name, screen, span and tuple(hex(a) for a in span), len(want), sum(1 for a, b in zip(got, want) if a != b)))
-        out.append(span is not None and span[1] - span[0] == 2 * len(want) and got == want and not dev.m.asserts)
+        # the sample swap's upload ends in a short padding behind the PCM
+        out.append(span is not None and 0 <= span[1] - span[0] - 2 * len(want) <= 32 and got == want and not dev.m.asserts)
     return [entry("dsp_sample_import_lands_in_dsp_memory", all(out), f"(file, screen, span, words, differing): {seen}"),
             export_dsp(payload, flash)]
 
@@ -793,11 +810,7 @@ def export_dsp(payload, flash):
     dsp = DspModel.attach(dev.m)
     dev.m.insert_card(hc.card(payload, source))
     dev.run(10)
-    dev.call(SWITCH_SCREEN, 14, 0)
-    dev.run(0.4)
-    menu_cases.press(dev, "menu")
-    for _ in range(10):
-        menu_cases.press(dev, "edit_next")
+    menu_cases.goto_du_function(dev, 10)
     menu_cases.press(dev, "menu", wait=1.0)
     menu_cases.press(dev, "menu", wait=1.0)
     dev.run(30)

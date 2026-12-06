@@ -29,6 +29,8 @@ in the `korg` chunk for name, start, loop, end and one-shot (without it: the who
 written as 16-bit mono at its own rate (the pitch word carries the rate, root key C4), behind the factory waves, 64 bytes
 of zeros behind each, never beyond the window's end (0x1365AE0). One that does not fit or is not readable is left out
 and counted; the others go on. At most USER_MAX samples.
+At the end of a load that left one out, the firmware's error window opens as on the red (sample_errors.py): "Sample <n>" of
+the first one and why, until EXIT; 0xC00595F8 and 0xC005964C give its title and line our text for our code 0x40.
 
 With EXIT held at power-on, without a bank or without the file, nothing loads and the list is Korg's, 409 records.
 
@@ -122,6 +124,17 @@ S_MODE = 0xD0                   # 0: a sample's table records are appended; 1: t
 S_IX = 0xD4                     # u16 each: the SMPR, MSRL, MSPR and instrument record of the sample being loaded
 S_FLAGS = 0xDC                  # byte 0 bit 0 REVERSE (esli[54]), byte 1 PLAY LEVEL +12 dB (esli[66]), byte 2 TUNE (esli[77], i8)
 S_DECLICK = 0xE0                # byte: DECLICK (esli[53] bit 0)
+ERR = 0xC0133600                # the first sample left out and the two lines of the error window, 0x80
+E_SLOT, E_WHY, E_VAL, E_TITLE, E_TEXT = 0x00, 0x04, 0x08, 0x20, 0x40
+ERR_TITLE, ERR_TEXT = ERR + E_TITLE, ERR + E_TEXT
+R_READ, R_WAV, R_TAG, R_CHANNELS, R_BITS, R_RATE, R_BIG, R_FULL = 1, 2, 3, 4, 5, 6, 7, 8
+OPEN_WINDOW = 0xC0074384        # (window, value): opens a firmware window; the red's 0xC0083DB0
+ERROR_WINDOW = 0x1A             # the error window (the red's 0x1B); its class 0xC0059578 takes the code as value
+OUR_CODE = 0x40                 # the code we open it with; the class knows codes up to 30 and would say "Unknown Error."
+OUR_CODE_TEXT = OUR_CODE - 1     # what r7 holds at the line: the class steps it down by one first
+ALLOC = 0xC0026240
+WINDOW_TITLE = 0xC00595F8       # bl ALLOC for the title object, r7 = the code, r9 = the title
+WINDOW_TEXT = 0xC005964C        # bl ALLOC for the line, r7 = the code - 1, r8 = the line
 ST_NOBANK, ST_EXIT, ST_NOFILE, ST_NOTALL, ST_OK = 1, 2, 3, 4, 5
 
 # ---- IMPORT SAMPLE and SAMPLE EDIT at run time (the BLECH menu calls them through the vector at CODE2)
@@ -154,6 +167,14 @@ DC_BUF = 0xC013FB00             # DECLICK's window read from the DSP: the frame 
 DC_SPAN = 2 << 7                # DECLICK looks 128 frames (2 bytes each) before and after a point, as on the red
 RUN_END = 0xC013FE00
 E_OK, E_OFF, E_SRC, E_FMT, E_ROOM, E_FILE, E_CARD, E_FULL, E_K = range(9)
+# ---- RESAMPLING: the DSP writes the take itself (blue_resampling_dsp.py), the ARM sets where and reads how far
+REC_LINE = 0x01F12100           # the DSP's cache line of control words: +16 the marker, +20 POS, +24 END
+REC_MAGIC = 0x53455242          # "BRES", there when the DSP code is loaded
+REC_POS, REC_END_AT, REC_MARK = 20, 24, 16
+REC_END = PCM_END - 0x80        # a take stops here: its zeros and the next sample's 32-byte start still fit the window
+TAKE_SLOT = 0xFFFF              # U_SLOT of a take that is not in the sample file yet
+RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
+RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, [User] number (0: none)
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
 
 
@@ -205,6 +226,10 @@ load:
     str r0, [r11, #{S_REJECTED}]
     mov r0, #{OSC_LAST:#x}
     str r0, [r11, #{S_LAST}]
+    ldr r1, =RT                 ; no take runs or is kept (the image holds 0xFF there)
+    mov r0, #0
+    str r0, [r1, #{RT_REC}]
+    str r0, [r1, #{RT_TAKEK}]
     mov r0, #{ST_NOBANK}
     str r0, [r11, #{S_STATUS}]
     cmp r6, #0
@@ -276,10 +301,156 @@ ld_close:
     ldr r0, [r11, #{S_LOADED}]
     add r0, r0, #{OSC_LAST:#x}
     str r0, [r11, #{S_LAST}]
+    ldr r0, [r11, #{S_REJECTED}]
+    cmp r0, #0
+    blne err_window
 ld_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
     mov r0, r6
     bx lr
+
+; ===================================================== the error window: the first sample left out, as on the red (sample_errors.py)
+; Builds "Sample <n>" and the reason, then opens the firmware's error window with our code; the window stays until EXIT.
+err_window:
+    push {{r4, lr}}
+    ldr r4, =ERR
+    ldr r0, =t_title
+    add r1, r4, #{E_TITLE}
+    ldr r2, [r4, #{E_SLOT}]
+    add r2, r2, #1
+    bl fill
+    ldr r2, [r4, #{E_WHY}]
+    ldr r0, =t_other
+    cmp r2, #{R_WAV}
+    ldreq r0, =t_bad
+    cmp r2, #{R_TAG}
+    ldreq r0, =t_tag
+    cmp r2, #{R_CHANNELS}
+    ldreq r0, =t_channels
+    cmp r2, #{R_BITS}
+    ldreq r0, =t_bits
+    cmp r2, #{R_RATE}
+    ldreq r0, =t_rate
+    cmp r2, #{R_BIG}
+    ldreq r0, =t_big
+    cmp r2, #{R_FULL}
+    ldreq r0, =t_full
+    add r1, r4, #{E_TEXT}
+    ldr r2, [r4, #{E_VAL}]
+    bl fill
+    mov r0, #{ERROR_WINDOW:#x}
+    mov r1, #{OUR_CODE:#x}
+    bl {OPEN_WINDOW:#x}
+    pop {{r4, pc}}
+
+; r0 = a template, r1 = where to write it, r2 = a number: the template is copied, a # becomes the number
+fill:
+    push {{r4, lr}}
+    mov r4, r2
+fill_next:
+    ldrb r3, [r0], #1
+    cmp r3, #0x23
+    beq fill_number
+    strb r3, [r1], #1
+    cmp r3, #0
+    bne fill_next
+    pop {{r4, pc}}
+fill_number:
+    push {{r0}}
+    mov r0, r4
+    bl put_decimal
+    pop {{r0}}
+    b fill_next
+
+; r0 = a number (cut at 999999), r1 = where to write it; r1 moves behind the digits
+put_decimal:
+    ldr r2, =1000000
+    cmp r0, r2
+    subhs r0, r2, #1
+    mov r3, #0
+    mov r2, #0
+    ldr ip, =100000
+pd100000:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd100000
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =10000
+pd10000:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd10000
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =1000
+pd1000:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd1000
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =100
+pd100:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd100
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    mov r2, #0
+    ldr ip, =10
+pd10:
+    cmp r0, ip
+    subhs r0, r0, ip
+    addhs r2, r2, #1
+    bhs pd10
+    orrs r3, r3, r2
+    addne r2, r2, #0x30
+    strbne r2, [r1], #1
+    add r0, r0, #0x30
+    strb r0, [r1], #1
+    bx lr
+
+window_title:                   ; the call that makes the window's title object (r0 = its size), r7 = the code, r9 the title
+    cmp r7, #{OUR_CODE:#x}
+    ldreq r9, =ERR_TITLE
+    b {ALLOC:#x}
+window_text:                    ; the same for its line, r7 = the code - 1, r8 the line
+    cmp r7, #{OUR_CODE_TEXT:#x}
+    ldreq r8, =ERR_TEXT
+    b {ALLOC:#x}
+
+t_title:
+    .asciz "Sample #"
+t_tag:
+    .asciz "not PCM, tag #"
+t_channels:
+    .asciz "# channels, max 2"
+t_bits:
+    .asciz "# bit, use 16"
+t_rate:
+    .asciz "# Hz not usable"
+t_big:
+    .asciz "too big for memory"
+t_full:
+    .asciz "too many samples"
+t_bad:
+    .asciz "bad WAV file"
+t_other:
+    .asciz "cannot be loaded"
+.align 2
+.pool
 
 ; PATH = the update's folder (the firmware's own function) + "Sample/e2sSample.all"
 make_path:
@@ -366,7 +537,7 @@ load_one:
     mov r2, #44
     bl read_at
     cmp r0, #0
-    bne lo_reject
+    bne lo_rej_read
     add r5, r11, #{S_HEAD}
     ldr r0, [r5]
     ldr r1, =0x46464952         ; "RIFF"
@@ -382,31 +553,31 @@ load_one:
     ldreq r0, [r5, #36]
     ldreq r1, =0x61746164       ; "data"
     cmpeq r0, r1
-    bne lo_reject
+    bne lo_rej_wav
     ldr r0, [r5, #20]           ; format 1 (PCM), 1 or 2 channels
     mov r7, r0, lsr #16
     mov r0, r0, lsl #16
     cmp r0, #0x10000
-    bne lo_reject
+    bne lo_rej_tag
     cmp r7, #1
     cmpne r7, #2
-    bne lo_reject
+    bne lo_rej_channels
     ldr r0, [r5, #32]           ; block align, bits
     mov r0, r0, lsr #16
     cmp r0, #16
-    bne lo_reject
+    bne lo_rej_bits
     ldr r8, [r5, #24]           ; rate
     cmp r8, #1000
-    blo lo_reject
+    blo lo_rej_rate
     ldr r0, =192000
     cmp r8, r0
-    bhi lo_reject
+    bhi lo_rej_rate
     ldr r9, [r5, #40]           ; data bytes
     sub r0, r7, #1
     mov r6, r9, lsr r0          ; bytes as 16-bit mono: data / channels, whole values
     bic r6, r6, #1
     cmp r6, #4
-    blo lo_reject
+    blo lo_rej_wav
     str r6, [r11, #{S_BYTES}]
     ; the esli record behind the data: name, start, loop, end, one-shot
     sub r0, r6, #2
@@ -500,24 +671,24 @@ lo_stream:
     add r1, r0, r1
     ldr r2, ={PCM_END:#x}
     cmp r1, r2
-    bhi lo_reject
+    bhi lo_rej_big
     ; the tables have room
     ldr r0, =COUNT_INST
     ldr r0, [r0]
     cmp r0, #{LIMIT_INST:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ldr r0, =COUNT_MSPR
     ldr r0, [r0]
     cmp r0, #{LIMIT_INST:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ldr r0, =COUNT_MSRL
     ldr r0, [r0]
     cmp r0, #{LIMIT_MSRL:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ldr r0, =COUNT_SMPR
     ldr r0, [r0]
     cmp r0, #{LIMIT_MSRL:#x}
-    bhs lo_reject
+    bhs lo_rej_full
     ; the values, a block at a time; r9 = data bytes left (whole frames), r5 = where in the DSP
     mov r0, r7, lsl #1
     sub r0, r0, #1
@@ -528,7 +699,7 @@ lo_stream:
     mov r2, #0
     bl read_at                  ; only the seek: 0 bytes
     cmp r0, #0
-    bne lo_reject
+    bne lo_rej_read
 lo_block:
     mov r8, #{BLOCK:#x}
     cmp r9, r8
@@ -540,10 +711,10 @@ lo_block:
     add r3, r11, #{S_BR}
     bl {F_READ:#x}
     cmp r0, #0
-    bne lo_reject
+    bne lo_rej_read
     ldr r0, [r11, #{S_BR}]
     cmp r0, r8
-    bne lo_reject
+    bne lo_rej_read
     sub r9, r9, r8
     cmp r7, #2
     bne lo_mono
@@ -600,6 +771,47 @@ lo_write:
     add r0, r0, #1
     str r0, [r11, #{S_LOADED}]
     pop {{r10, pc}}
+lo_rej_read:                    ; a read of the card failed
+    mov r0, #{R_READ}
+    mov r1, #0
+    b lo_rej_why
+lo_rej_wav:                     ; not a RIFF/WAVE with fmt and data, or no values
+    mov r0, #{R_WAV}
+    mov r1, #0
+    b lo_rej_why
+lo_rej_tag:                     ; r0 = the format tag << 16
+    mov r1, r0, lsr #16
+    mov r0, #{R_TAG}
+    b lo_rej_why
+lo_rej_channels:
+    mov r0, #{R_CHANNELS}
+    mov r1, r7
+    b lo_rej_why
+lo_rej_bits:                    ; r0 = bits per sample
+    mov r1, r0
+    mov r0, #{R_BITS}
+    b lo_rej_why
+lo_rej_rate:
+    mov r0, #{R_RATE}
+    mov r1, r8
+    b lo_rej_why
+lo_rej_big:
+    mov r0, #{R_BIG}
+    mov r1, #0
+    b lo_rej_why
+lo_rej_full:                    ; the firmware's sample tables are full
+    mov r0, #{R_FULL}
+    mov r1, #0
+; r0 = the reason, r1 = its value: the first sample left out is remembered with its slot (pushed r10) for the error window
+lo_rej_why:
+    ldr r2, [r11, #{S_REJECTED}]
+    cmp r2, #0
+    bne lo_reject
+    ldr r3, =ERR
+    ldr r2, [sp]
+    str r2, [r3, #{E_SLOT}]
+    str r0, [r3, #{E_WHY}]
+    str r1, [r3, #{E_VAL}]
 lo_reject:
     ldr r0, [r11, #{S_REJECTED}]
     add r0, r0, #1
@@ -817,6 +1029,10 @@ us_api:
     .word 0x53554C42            ; "BLUS"
     b us_info
     .word {WAV_DIR:#x}
+    b us_rec_start
+    b us_rec_stop
+    b us_rec_pos
+    b us_rec_write
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -1353,6 +1569,9 @@ ui_slot:
     sub r0, r0, #1
     add r2, r2, r0, lsl #6
     ldrh r0, [r2, #{U_SLOT}]
+    ldr r1, ={TAKE_SLOT:#x}
+    cmp r0, r1                  ; a take is not in the file yet: it gets a new slot
+    beq us_new
     str r0, [r10, #{RT_SLOT}]
     mov r0, #0
     bx lr
@@ -1405,9 +1624,9 @@ un_copy:
     bne un_copy
     bx lr
 
-; the entry at RT_ENTRY: RIFF head, the values as 16-bit mono, the korg chunk -> r0 = 0, E_CARD or E_SRC
-ui_write:
-    push {{r4, r5, r8, r9, lr}}
+; the RIFF head of a mono sample of RT_M bytes at RT_RATE, written at RT_ENTRY -> r0 = 0 when written; r4 = RT_WAV, r5 = RT_M
+uw_head:
+    push {{lr}}
     add r4, r10, #{RT_WAV}
     ldr r5, [r10, #{RT_M}]
     ldr r0, =0x46464952         ; "RIFF"
@@ -1436,6 +1655,12 @@ ui_write:
     mov r1, r4
     mov r2, #44
     bl write_at
+    pop {{pc}}
+
+; the entry at RT_ENTRY: RIFF head, the values as 16-bit mono, the korg chunk -> r0 = 0, E_CARD or E_SRC
+ui_write:
+    push {{r4, r5, r8, r9, lr}}
+    bl uw_head
     cmp r0, #0
     bne uw_card
     ldr r0, [r10, #{RT_DATA}]   ; the source at its values (a read of 0 bytes)
@@ -1659,6 +1884,11 @@ us_set:
     str r0, [r10, #{RT_K}]
     ldr r4, =UT
     add r4, r4, r0, lsl #6
+    ldrh r3, [r4, #{U_SLOT}]
+    ldr ip, ={TAKE_SLOT:#x}
+    cmp r3, ip                  ; a take is edited after it is in the file
+    moveq r0, #{E_FILE}
+    beq ss_out
     cmp r1, #{F_TUNE}
     blo ss_point
     beq ss_tune
@@ -1969,6 +2199,11 @@ us_info:
 ; r4 = a UT record -> r0 = E_OK, E_FILE (no file, or no esli record where the load found one) or E_CARD
 store_one:
     push {{r5, lr}}
+    ldrh r0, [r4, #{U_SLOT}]
+    ldr r1, ={TAKE_SLOT:#x}
+    cmp r0, r1                  ; a take has no record in the file to change
+    moveq r0, #{E_FILE}
+    popeq {{r5, pc}}
     bl make_path
     ldr r0, =FIL
     bl fil_clear
@@ -2045,6 +2280,395 @@ so_close:
     mov r0, r5
     pop {{r5, pc}}
 
+; ----------------------------------------------------- RESAMPLING
+; The DSP writes the take (blue_resampling_dsp.py): one 16-bit mono value per frame at POS while POS < END. The ARM reads
+; and writes the DSP's control line as a whole (the host port moves 16-bit words in multiples of 16) and only ever moves
+; POS while END is 0, so the DSP never writes outside [S_NEXT, REC_END).
+
+; -> r0 = E_OK when the take runs from S_NEXT; E_OFF (the start's load left nothing to add to, or the DSP code is not
+; there), E_ROOM (no room left in the window), E_FULL ([User] or the tables are full) or E_SRC (a take is running)
+us_rec_start:
+    push {{r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    mov r0, #1
+    str r0, [r10, #{RT_RUN}]
+    ldr r0, [r10, #{RT_REC}]
+    cmp r0, #0
+    movne r0, #{E_SRC}
+    bne rs_out
+    bl ui_ready
+    cmp r0, #0
+    bne rs_out
+    bl rs_room
+    cmp r0, #0
+    bne rs_out
+    bl rs_read
+    add r1, r10, #{RT_LINE}
+    ldr r0, [r1, #{REC_MARK}]
+    ldr r2, ={REC_MAGIC:#x}
+    cmp r0, r2
+    movne r0, #{E_OFF}
+    bne rs_out
+    ldr r0, [r11, #{S_NEXT}]
+    ldr r2, ={REC_END:#x}
+    add r3, r0, #4              ; two values at least
+    cmp r3, r2
+    movhi r0, #{E_ROOM}
+    bhi rs_out
+    str r0, [r10, #{RT_REC}]
+    str r0, [r1, #{REC_POS}]    ; POS lies below END in the line: the DSP sees it before END
+    str r2, [r1, #{REC_END_AT}]
+    bl rs_write
+    mov r0, #{E_OK}
+rs_out:
+    pop {{r10, r11, pc}}
+
+; -> r0 = the bytes the running take has, r1 = 1 when it has stopped at the window's end (or none runs)
+us_rec_pos:
+    push {{r4, r10, lr}}
+    ldr r10, =RT
+    ldr r4, [r10, #{RT_REC}]
+    cmp r4, #0
+    moveq r0, #0
+    moveq r1, #1
+    popeq {{r4, r10, pc}}
+    bl rs_read
+    add r3, r10, #{RT_LINE}
+    ldr r0, [r3, #{REC_POS}]
+    ldr r2, [r3, #{REC_END_AT}]
+    cmp r0, r2
+    movhs r1, #1
+    movlo r1, #0
+    sub r0, r0, r4
+    pop {{r4, r10, pc}}
+
+; r0 = the [User] number the take goes to: 1 to the samples loaded + 1, at most USER_MAX; 0 throws it away. Stops the take,
+; writes 64 zeros or more behind it and fills the number's records (48 kHz, from its start to its end, one-shot), named
+; RESAMPLE; it plays from the next note. The take stays in the DSP only: U_SLOT TAKE_SLOT until the sample file has it.
+; -> r0 = E_OK, E_SRC (no take, or under two values), E_K or E_FULL, r1 = its bytes
+us_rec_stop:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    str r0, [r10, #{RT_K}]
+    mov r6, #0
+    ldr r4, [r10, #{RT_REC}]
+    cmp r4, #0
+    moveq r0, #{E_SRC}
+    beq rp_out
+    bl rs_read
+    add r1, r10, #{RT_LINE}
+    mov r0, #0
+    str r0, [r1, #{REC_END_AT}] ; END 0 stops the take; POS goes back as read, a value written since is cut off
+    ldr r5, [r1, #{REC_POS}]
+    bl rs_write
+    mov r0, #0
+    str r0, [r10, #{RT_REC}]
+    sub r6, r5, r4
+    ; zeros from POS on: its 32 bytes read back and cleared behind it, then 0x60 more; the next sample starts behind them
+    bic r7, r5, #0x1F
+    mov r0, r7
+    ldr r1, =BUF
+    mov r2, #16
+    mov r3, #2
+    bl {HW_DSP_READ:#x}
+    ldr r1, =BUF
+    and r0, r5, #0x1F
+    mov r2, #0
+rp_zero:
+    strb r2, [r1, r0]
+    add r0, r0, #1
+    cmp r0, #0x80
+    blo rp_zero
+    mov r0, r7
+    ldr r1, =BUF
+    mov r2, #0x40
+    bl {HW_DSP_WRITE:#x}
+    add r7, r7, #0x80
+    cmp r6, #4
+    movlo r0, #{E_SRC}
+    blo rp_out
+    ldr r0, [r10, #{RT_K}]
+    cmp r0, #0
+    moveq r0, #{E_OK}           ; thrown away: the room stays free
+    beq rp_out
+    ldr r2, [r11, #{S_LOADED}]
+    add r2, r2, #1
+    cmp r0, #1
+    blo rp_bad_k
+    cmp r0, #{USER_MAX}
+    bhi rp_bad_k
+    cmp r0, r2
+    bhi rp_bad_k
+    cmp r0, r2                  ; a new number needs room in the tables
+    bne rp_head
+    bl rs_room
+    cmp r0, #0
+    bne rp_out
+rp_head:
+    str r4, [r10, #{RT_TAKE}]
+    str r6, [r10, #{RT_TAKEB}]
+    str r6, [r11, #{S_BYTES}]
+    mov r0, #0
+    str r0, [r11, #{S_START}]
+    str r0, [r11, #{S_LOOP}]
+    str r0, [r11, #{S_FLAGS}]
+    strb r0, [r11, #{S_DECLICK}]
+    str r0, [r11, #{S_NAME} + 8]
+    str r0, [r11, #{S_NAME} + 12]
+    sub r0, r6, #2
+    str r0, [r11, #{S_END}]
+    mov r0, #1
+    str r0, [r11, #{S_ONESHOT}]
+    strh r0, [r11, #{S_HEAD} + 22]
+    ldr r0, =48000
+    str r0, [r11, #{S_HEAD} + 24]
+    str r6, [r11, #{S_HEAD} + 40]
+    ldr r0, =0x41534552         ; "RESA"
+    str r0, [r11, #{S_NAME}]
+    ldr r0, =0x454C504D         ; "MPLE"
+    str r0, [r11, #{S_NAME} + 4]
+    ; the records of [User] k: a new number appends them, an old one gets its own written over (as ui_live)
+    ldr r0, [r10, #{RT_K}]
+    sub r0, r0, #1
+    ldr r1, [r11, #{S_LOADED}]
+    str r1, [r10, #{RT_LOADED}]
+    cmp r0, r1
+    movlo r2, #1
+    movhs r2, #0
+    str r2, [r11, #{S_MODE}]
+    ldrlo r3, =UT
+    addlo r3, r3, r0, lsl #6
+    ldrlo r2, [r3, #{U_IX}]
+    strlo r2, [r11, #{S_IX}]
+    ldrlo r2, [r3, #{U_IX} + 4]
+    strlo r2, [r11, #{S_IX} + 4]
+    str r0, [r11, #{S_LOADED}]
+    str r4, [r11, #{S_NEXT}]    ; add_tables and note_user take the sample's start from S_NEXT
+    bl add_tables
+    mov r4, #0
+    ldr r10, ={TAKE_SLOT:#x}
+    bl note_user
+    ldr r10, =RT
+    str r7, [r11, #{S_NEXT}]
+    mov r0, #0
+    str r0, [r11, #{S_MODE}]
+    ldr r1, [r10, #{RT_K}]
+    ldr r2, [r10, #{RT_LOADED}]
+    cmp r1, r2
+    movlo r1, r2
+    str r1, [r11, #{S_LOADED}]
+    add r1, r1, #{OSC_LAST:#x}
+    str r1, [r11, #{S_LAST}]
+    ldr r1, [r10, #{RT_K}]
+    str r1, [r10, #{RT_TAKEK}]
+    mov r0, #{E_OK}
+    b rp_out
+rp_bad_k:
+    mov r0, #{E_K}
+rp_out:
+    mov r1, r6
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; -> r0 = 0 when [User] and the tables have room for one more sample, else E_FULL
+rs_room:
+    ldr r0, [r11, #{S_LOADED}]
+    cmp r0, #{USER_MAX}
+    bhs rr_full
+    ldr r0, =COUNT_INST
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_INST:#x}
+    bhs rr_full
+    ldr r0, =COUNT_MSPR
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_INST:#x}
+    bhs rr_full
+    ldr r0, =COUNT_MSRL
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_MSRL:#x}
+    bhs rr_full
+    ldr r0, =COUNT_SMPR
+    ldr r0, [r0]
+    cmp r0, #{LIMIT_MSRL:#x}
+    movlo r0, #0
+    bxlo lr
+rr_full:
+    mov r0, #{E_FULL}
+    bx lr
+
+; the DSP's control line to RT_LINE and back (r10 = RT); clobber r0 to r3 and ip
+rs_read:
+    push {{lr}}
+    ldr r0, ={REC_LINE:#x}
+    add r1, r10, #{RT_LINE}
+    mov r2, #16
+    mov r3, #2
+    bl {HW_DSP_READ:#x}
+    pop {{pc}}
+
+rs_write:
+    push {{lr}}
+    ldr r0, ={REC_LINE:#x}
+    add r1, r10, #{RT_LINE}
+    mov r2, #16
+    bl {HW_DSP_WRITE:#x}
+    pop {{pc}}
+
+.pool
+
+; r0 = where the kept take goes: a [User] number from 1 to the take's own (us_rec_stop's k), or 0 to throw it away. WRITE puts
+; it into the sample file as RESnnnn (nnnn its slot) and its records into the number: the take's own keeps them, an older
+; number gets them written over and the take's own number goes again (its table records stay unused until the next start).
+; Throwing away frees the take's room and its number. Both need the take to be the newest [User] number.
+; -> r0 = E_OK, E_SRC (no take kept), E_K, E_OFF, E_FILE, E_CARD or E_FULL
+us_rec_write:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    mov r1, #1
+    str r1, [r10, #{RT_RUN}]
+    str r0, [r10, #{RT_K}]
+    ldr r4, [r10, #{RT_TAKEK}]
+    cmp r4, #0
+    moveq r0, #{E_SRC}
+    beq rw_out
+    ldr r1, [r11, #{S_LOADED}]
+    cmp r1, r4
+    movne r0, #{E_K}
+    bne rw_out
+    cmp r0, #0
+    beq rw_drop
+    cmp r0, r4
+    movhi r0, #{E_K}
+    bhi rw_out
+    ldr r0, =FIL
+    bl fil_clear
+    bl ui_ready
+    cmp r0, #0
+    bne rw_close
+    ldr r0, [r10, #{RT_TAKEB}]
+    str r0, [r10, #{RT_M}]
+    ldr r0, =48000
+    str r0, [r10, #{RT_RATE}]
+    bl ui_open_all
+    cmp r0, #0
+    bne rw_close
+    bl ui_slot
+    cmp r0, #0
+    bne rw_close
+    bl rw_name
+    bl rw_body
+    cmp r0, #0
+    bne rw_close
+    ldr r0, [r10, #{RT_TAKE}]   ; the load writes the same values in the same place and the number's records
+    str r0, [r11, #{S_NEXT}]
+    bl ui_live
+    cmp r0, #0
+    bne rw_close
+    ldr r0, [r10, #{RT_K}]
+    ldr r1, [r10, #{RT_TAKEK}]
+    cmp r0, r1
+    sublo r1, r1, #1
+    strlo r1, [r11, #{S_LOADED}]
+    addlo r1, r1, #{OSC_LAST:#x}
+    strlo r1, [r11, #{S_LAST}]
+    mov r0, #0
+    str r0, [r10, #{RT_TAKEK}]
+    ldr r0, [r10, #{RT_SLOT}]   ; the head last: the slot's offset
+    mov r0, r0, lsl #2
+    add r0, r0, #16
+    ldr r1, =HDR
+    add r1, r1, r0
+    ldr r2, [r10, #{RT_ENTRY}]
+    str r2, [r1]
+    mov r2, #4
+    bl write_at
+    cmp r0, #0
+    movne r0, #{E_CARD}
+rw_close:
+    mov r4, r0
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    mov r0, r4
+rw_out:
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+rw_drop:
+    ldr r0, [r10, #{RT_TAKE}]
+    str r0, [r11, #{S_NEXT}]
+    sub r4, r4, #1
+    str r4, [r11, #{S_LOADED}]
+    add r4, r4, #{OSC_LAST:#x}
+    str r4, [r11, #{S_LAST}]
+    mov r0, #0
+    str r0, [r10, #{RT_TAKEK}]
+    b rw_out
+
+; S_NAME: "RES" and the sample number of RT_SLOT (slot + 1) in four digits
+rw_name:
+    push {{r4, r5, lr}}
+    add r4, r11, #{S_NAME}
+    mov r0, #0
+    str r0, [r4, #8]
+    str r0, [r4, #12]
+    ldr r0, =0x00534552         ; "RES"
+    str r0, [r4]
+    str r0, [r4, #4]            ; the digits go over the zeros
+    ldr r0, [r10, #{RT_SLOT}]
+    add r0, r0, #1
+    mov r5, #6
+rn_digit:
+    mov r1, #10
+    bl udiv
+    add r1, r1, #0x30
+    strb r1, [r4, r5]
+    sub r5, r5, #1
+    cmp r5, #3
+    bhs rn_digit
+    pop {{r4, r5, pc}}
+
+; the entry at RT_ENTRY from the take in the DSP: RIFF head, the values read back in blocks, the korg chunk -> r0 = 0 or E_CARD
+rw_body:
+    push {{r4, r5, r8, r9, lr}}
+    bl uw_head
+    cmp r0, #0
+    bne rb_card
+    ldr r9, [r10, #{RT_M}]
+    ldr r4, [r10, #{RT_TAKE}]
+rb_block:
+    cmp r9, #0
+    beq rb_esli
+    mov r8, #{BLOCK:#x}
+    cmp r9, r8
+    movlo r8, r9
+    mov r0, r4                  ; whole 32-byte lines: the take starts on one, BUF has room behind the block
+    ldr r1, =BUF
+    add r2, r8, #0x1F
+    bic r2, r2, #0x1F
+    mov r2, r2, lsr #1
+    mov r3, #2
+    bl {HW_DSP_READ:#x}
+    mvn r0, #0
+    ldr r1, =BUF
+    mov r2, r8
+    bl write_at
+    cmp r0, #0
+    bne rb_card
+    add r4, r4, r8
+    sub r9, r9, r8
+    b rb_block
+rb_esli:
+    bl ui_esli
+    mvn r0, #0
+    ldr r1, =ESLI_BUF
+    ldr r2, ={KORG_LEN} + 8
+    bl write_at
+    cmp r0, #0
+    popeq {{r4, r5, r8, r9, pc}}
+rb_card:
+    mov r0, #{E_CARD}
+    pop {{r4, r5, r8, r9, pc}}
+
 .pool
 .align 2
 head_magic:
@@ -2052,7 +2676,7 @@ head_magic:
 .byte 0x1A, 0
 """
 
-EQUS = ["STATE", "PATH", "FIL", "HDR", "BUF", "PANEL", "OSC_TABLE", "MSVS", "MSPR", "MSRL", "SMPR",
+EQUS = ["STATE", "ERR", "ERR_TITLE", "ERR_TEXT", "PATH", "FIL", "HDR", "BUF", "PANEL", "OSC_TABLE", "MSVS", "MSPR", "MSRL", "SMPR",
         "COUNT_INST", "COUNT_MSPR", "COUNT_MSRL", "COUNT_SMPR", "UT", "RT", "SRC_FIL", "ESLI_BUF", "DC_BUF"]
 
 
@@ -2157,6 +2781,10 @@ def build_patch(vsb):
     changes.append(raw(STEP, branch(STEP, symbols["step_wrap"], True) + branch(STEP + 4, STEP_DONE),
                        "the knob's step wraps at the list's end"))
     changes.append(raw(HOOK, branch(HOOK, symbols["load"], True), "the end of the PCM load calls the load of the sample file"))
+    for site, stub, note in ((WINDOW_TITLE, "window_title", "the title object of the error window: our code gets \"Sample <n>\""),
+                             (WINDOW_TEXT, "window_text", "the line of the error window: our code gets the reason")):
+        need(site, struct.unpack("<I", branch(site, ALLOC, True))[0], "the call that makes a text object of the error window")
+        changes.append(raw(site, branch(site, symbols[stub], True), note))
 
     return {
         "format": "gelumpe-patch", "version": 1, "id": "user-samples", "builds": ["synth"],
@@ -2169,6 +2797,8 @@ def build_patch(vsb):
              "note": "the list ends at the last sample"},
             {"site": hex_addr(PREV_GROUP), "kind": "instruction", "chain": "osc-prev-group", "position": "replace", "swallow": True,
              "note": "the list ends at the last sample"},
+            *({"site": hex_addr(site), "kind": "instruction", "chain": "user-sample-errors", "position": "before", "swallow": False,
+               "note": "the error window of a skipped sample gets our two lines"} for site in (WINDOW_TITLE, WINDOW_TEXT)),
             {"site": hex_addr(STEP), "kind": "instruction", "chain": "osc-step", "position": "replace", "swallow": True,
              "note": "the knob wraps at the last sample"},
         ],
@@ -2190,6 +2820,7 @@ def build_patch(vsb):
              "source": "tools/patch/user_samples.py:AB_ARRAY"},
             {"at": hex_addr(STATE), "length": 0x100, "what": "run time state: samples loaded and left out, the next DSP address, the list's end, the result, the WAV head and esli record of the sample being loaded",
              "source": "tools/patch/user_samples.py:STATE"},
+            {"at": hex_addr(ERR), "length": 0x80, "what": "the first sample left out at start, its reason, and the two lines of the error window", "source": "tools/patch/user_samples.py:ERR"},
             {"at": hex_addr(PATH), "length": 0x100, "what": "the path of the sample file", "source": "tools/patch/user_samples.py:PATH"},
             {"at": hex_addr(FIL), "length": 0x400, "what": "the FatFs file object", "source": "tools/patch/user_samples.py:FIL"},
             {"at": hex_addr(HDR), "length": 0x1000, "what": "the head of the sample file, an offset per slot", "source": "tools/patch/user_samples.py:HDR"},

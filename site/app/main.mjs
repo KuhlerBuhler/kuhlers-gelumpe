@@ -580,8 +580,6 @@ function boot() {
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
-  $("#cee-donate").addEventListener("click", () => drawer.close());
-  $("#cee-about-link").addEventListener("click", () => drawer.close());
   const emu = takeLink();
   let areas = null;
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
@@ -616,6 +614,14 @@ function boot() {
   usb.start();
   sidebarFold();
   const options = subnav();
+  // Über das Projekt and Unterstützen have no entry in the list: they are sub-items of Start.
+  const startPages = options.pages("start", {
+    id: "cee-start-pages",
+    label: t("nav.options", { area: t("nav.start") }),
+    items: [{ id: "about", title: t("nav.about"), icon: "info" }, { id: "support", title: t("nav.support"), icon: "heart" }],
+    pick: id => { areas?.select(id); drawer.close(); },
+    owns: ["about", "support"],
+  });
   let fx = null;
   let patterns = null;
   let ptools = null;
@@ -682,8 +688,8 @@ function boot() {
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
-      $("#cee-donate").toggleAttribute("aria-current", id === "support");
-      $("#cee-about-link").toggleAttribute("aria-current", id === "about");
+      startPages.select(id);
+      $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
@@ -698,6 +704,8 @@ function boot() {
   if (areas) {
     nav.page(areas.current);
     options.page(areas.current);
+    startPages.select(areas.current);
+    $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
     if (areas.current === "discord") discord.opened();
     $("#cee-tab-emu").toggleAttribute("data-active", areas.current === "device");
     $("#cee-device").hidden = areas.current !== "device";

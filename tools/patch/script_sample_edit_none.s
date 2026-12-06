@@ -20,4 +20,9 @@ se_tab:
     .word str_tab_du
 declick_frame:
 se_leave:
+se_pads:
+se_frame:
+    bx lr
+se_orig:
+    mov r0, #0
     bx lr

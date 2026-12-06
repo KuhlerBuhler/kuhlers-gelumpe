@@ -193,9 +193,9 @@ function putAsciiAt(bytes, at, text) { [...text].forEach((c, i) => { bytes[at + 
  * device's Web MIDI ports, with a log of every frame sent to it. `execute`
  * stands in for running code; `tamper(reply, message)` may change a reply.
  */
-export async function simPort({ bytes, channel = 9, name = "electribe2 sampler", emulator = false, execute = null, tamper = null, version, hacktribe = true, blech = false, card = null, model } = {}) {
+export async function simPort({ bytes, channel = 9, name = "electribe2 sampler", emulator = false, execute = null, tamper = null, version, hacktribe = true, blech = false, card = null, model, bootFiles } = {}) {
   const { SimDevice } = await import("../src/device.mjs");
-  const sim = new SimDevice({ image: new VsbImage(Uint8Array.from(bytes)), channel, version, hacktribe, blech, card, model, execute: execute ? addr => execute(addr, sim, port) : null });
+  const sim = new SimDevice({ image: new VsbImage(Uint8Array.from(bytes)), channel, version, hacktribe, blech, card, model, bootFiles, execute: execute ? addr => execute(addr, sim, port) : null });
   const sent = [];
   const port = {
     name, running: true, generation: 0,
@@ -205,8 +205,10 @@ export async function simPort({ bytes, channel = 9, name = "electribe2 sampler",
         sent.push(Array.from(data));
         queueMicrotask(() => {
           let reply = sim.handle(Array.from(data));
+          const more = sim.takeFollowUp();
           if (reply && tamper) reply = tamper(reply, Array.from(data)) ?? reply;
           if (reply) port.in.onmidimessage?.({ data: Uint8Array.from(reply) });
+          for (const next of more) port.in.onmidimessage?.({ data: Uint8Array.from(tamper ? tamper(next, Array.from(data)) ?? next : next) });
         });
       },
     },

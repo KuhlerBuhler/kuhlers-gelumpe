@@ -112,15 +112,7 @@ class Rig:
     def data_utility(self, n):
         """Function n of DATA UTILITY (page 28 of the pattern menu; BLECH adds pages behind it), up to its "press [Enter]" line."""
         menu_cases.for_build(self.payload)
-        self.dev.press("menu", 0.4)
-        for _ in range(8):
-            page = menu_cases.counter(self.dev)
-            if page and page[0] == DATA_UTILITY_PAGE:
-                break
-            self.dev.press("edit_prev", 0.3)
-        self.dev.press("menu", 0.4)
-        for _ in range(n - 1):
-            self.dev.press("edit_next", 0.25)
+        menu_cases.goto_du_function(self.dev, n - 1)
 
 
 def case_stops_answering(payload, flash):
@@ -195,7 +187,7 @@ def case_damaged_data(payload, flash):
     if blue(payload):
         return []
     out = []
-    rig = Rig(payload)
+    rig = Rig(payload, held=menu_cases.KILL)
     fault = rig.card.fail("read_crc", lbas=rig.sample_lbas)
     seen = rig.codes(30)
     out.append(entry("read_crc_is_not_a_card_error", fault.hits > 0 and all(c != CARD_ERROR for _, c in seen) and rig.screen() == MAIN_SCREEN

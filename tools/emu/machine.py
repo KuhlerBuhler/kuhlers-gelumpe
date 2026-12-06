@@ -31,14 +31,17 @@ import native_build
 from sdcard import MemoryMedium, SDCard
 # bootcache is imported inside main: it imports this module (import cycle).
 
-NS_PER_INSN = 5            # assumed: roughly 200 million instructions per second
+NS_PER_INSN = 5            # the flat rate (GELUMPE_PACE=flat), and Thumb code's at the device pace
 SLICE = 20_000             # upper bound of instructions between interrupt checks
 MMC_IRQ_NS = 100_000        # the card interrupt is looked at once per this much device time, as the 20000-instruction slices did
+POLL_NS = 200              # a timer read in a polling loop, flat (GELUMPE_PACE=flat)
 ISR_STEP = 256             # slice length while an interrupt handler runs, so the next pending one follows at once
-# Device pace (devicetime.Pace): a slice is charged by the cost of the code the slice before stopped in, with the multiplier and the
-# data cache as measured on the device (docs/messungen/2026-10-16-emulator-timing.md). GELUMPE_PACE=flat charges
-# NS_PER_INSN for every instruction, as before.
+# Device pace (devicetime.Pace): a slice is charged by the cost of the code the slice before stopped in: one 300 MHz cycle an
+# instruction, taken branches, the multiplier and the data cache as measured on the device (docs/emulator.md, Gerätetakt).
+# With a C compiler, devicetime.CacheSample follows taken branches and both caches instead (cache_sample.c); GELUMPE_PACE=static
+# keeps Pace alone. GELUMPE_PACE=flat charges NS_PER_INSN for every instruction.
 PACE = os.environ.get("GELUMPE_PACE", "device") != "flat"
+CACHE_SAMPLE = os.environ.get("GELUMPE_PACE", "device") == "device"
 
 AINTC = 0xFFFEE000
 GNLR = AINTC + 0x1C        # global nesting level: an IRQ whose channel (CMR) is this number or higher is not passed
@@ -88,7 +91,7 @@ PANEL_VERSION = 0x96       # what the panel reports; the panel is hardware, so t
 # What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page.
 SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000), (0, 0x1000))
 SNAP_SKIP = frozenset(("A", "uc", "_reg_read", "_uch", "_reg_buf", "_reg_ref", "_mem_read", "_word_buf",
-                       "_pace", "_reg_ids", "profile", "ENTRIES"))     # the library's handles and the build's places, made again by __init__
+                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache"))     # the library's handles and the build's places, made again by __init__
 SNAP_CHUNK = 0x100000
 PAGE = 0x1000
 ZERO_PAGE = bytes(PAGE)
@@ -318,6 +321,7 @@ class Machine:
         self._pace = devicetime.Pace()   # its decoded code is made again after a restore ...
         self.walks = self._pace.walks    # ... the loops that walk through memory are part of the state
         self.ns_per_insn = NS_PER_INSN   # the rate of the next slice (device_rate)
+        self._read_ns, self._write_ns = {}, {}   # device ns of a register access, by 4 KiB page
         self.asserts = []
         self.raw, self.enabled, self.cmr = set(), set(), {}
         self.nest_level = GNLR_NONE
@@ -382,12 +386,18 @@ class Machine:
         # An exit address costs nothing while the code runs; the run stops in front of it.
         uc.ctl_exits_enabled(True)
         uc.ctl_set_exits(list(self.ENTRIES))
+        self._cache = None
         if self._dsp_clocked:
             library = _arm_tick_library()
             if library is None:
                 uc.hook_add(unicorn.UC_HOOK_CODE, self._dsp_arm_tick)
             else:
                 self._native_clock(library)
+        elif self.pace and CACHE_SAMPLE:
+            library = devicetime.cache_library()
+            if library is not None:
+                self._cache = devicetime.CacheSample(_lib.uclib, self._uch, library)
+                self._cache.flush = uc.ctl_flush_tb
 
     def _native_clock(self, library):
         """Run _dsp_arm_tick in C (arm_tick.c): the clock fields move into the struct the C hook updates,
@@ -501,6 +511,7 @@ class Machine:
                      if k not in SNAP_SKIP and not isinstance(v, (types.FunctionType, types.MethodType))}
             flash = state.pop("flash")
             state["flash"] = {k: v for k, v in flash.__dict__.items() if k != "mem"}
+            state["cache"] = self._cache.state() if self._cache is not None else None
             pages = bytearray()
             index = []
             for base, size in SNAP_REGIONS:
@@ -564,8 +575,11 @@ class Machine:
         state = blob["state"]
         flash_state = state.pop("flash")
         mmc = state.pop("mmc")
+        cache = state.pop("cache", None)
         for k, v in state.items():
             _put(self.__dict__, k, v)
+        if self._cache is not None and cache is not None:
+            self._cache.restore(cache)
         self.flash.__dict__.update(flash_state)
         kept_card, mmc.card = mmc.card, held_card
         held_mmc = self.mmc
@@ -584,11 +598,13 @@ class Machine:
         self.recent.append(a)
         timer = TIMER_COUNTERS.get(a)
         if timer:                                    # the hottest read: firmware delay loops
-            self.time_ns += 200                      # poll_time()
+            self.time_ns += self.read_ns(a)          # poll_time(a)
             if self.time_ns >= self.deadline:
                 self.poll_stop = True
                 uc.emu_stop()
             return self.timer_count(*timer) & 0xFFFFFFFF
+        if self.pace and not self._dsp_clocked:
+            self.time_ns += self.read_ns(a)
         if MMC <= a < MMC + 0x100:
             return self.mmc.read(a - MMC, size) & 0xFFFFFFFF
         v = self.read(a)
@@ -597,6 +613,8 @@ class Machine:
     def _wr(self, uc, off, size, value, base):
         a = base + off
         self.recent.append(a)
+        if self.pace and not self._dsp_clocked:
+            self.time_ns += self.write_ns(a)
         if MMC <= a < MMC + 0x100:
             self.mmc.write(a - MMC, value, size)
         elif not self.write(a, value):
@@ -608,7 +626,7 @@ class Machine:
     def read(self, a):
         timer = TIMER_COUNTERS.get(a)
         if timer:
-            self.poll_time()
+            self.poll_time(a)
             return self.timer_count(*timer)
         if a == WDTCR:                               # WDKEY reads 0
             return WDEN if self.wd_state != "off" else 0
@@ -934,9 +952,25 @@ class Machine:
                 and (fiq or self.cmr.get(i, 0) < self.nest_level)]
         return min(live, key=lambda i: (self.cmr.get(i, 0), i)) if live else 0x80000000
 
-    def poll_time(self):
-        """A polling loop lets time pass, but not past the next timer edge, UART byte or card answer."""
-        self.time_ns += 200
+    def read_ns(self, a):
+        """Device ns a read of the register at `a` costs: devicetime.periph_read_ns, POLL_NS flat or in the DSP-coupled run
+        (its poll-ahead times the reads by the instructions alone)."""
+        if not self.pace or self._dsp_clocked:
+            return POLL_NS
+        ns = self._read_ns.get(a >> 12)
+        if ns is None:
+            ns = self._read_ns[a >> 12] = devicetime.periph_read_ns(a)
+        return ns
+
+    def write_ns(self, a):
+        ns = self._write_ns.get(a >> 12)
+        if ns is None:
+            ns = self._write_ns[a >> 12] = devicetime.periph_write_ns(a)
+        return ns
+
+    def poll_time(self, a):
+        """A polling loop reading the timer at `a` lets time pass, but not past the next timer edge, UART byte or card answer."""
+        self.time_ns += self.read_ns(a)
         if self.time_ns >= self.deadline:
             self.poll_stop = True
             self.uc.emu_stop()
@@ -1218,6 +1252,9 @@ class Machine:
             count = min(count, max(1, math.ceil((limit - self.time_ns) / self.ns_per_insn)))
         self._dsp_arm_count = 0
         start, self.poll_stop, self.tx_idle = self.time_ns, False, False
+        cache = self._cache
+        if cache is not None:
+            cache.begin(self.time_ns)
         ran = False
         if not (self.reg(A.UC_ARM_REG_PC) in self.ENTRIES and self.service()):
             pc = self.reg(A.UC_ARM_REG_PC)
@@ -1236,14 +1273,22 @@ class Machine:
         if wait and not self.tx_idle:
             self.idle_waits += 1
         asleep = not self._irq_line() if self._dsp_clocked else bool(self.highest() & 0x80000000)
+        extra = cache.extra if cache is not None else 0.0     # branches and caches, CacheSample
         if wait and asleep:
             if self._dsp_clocked:
                 self._dsp_arm_idle = True
-            self.time_ns = max(self.time_ns, min(self.next_event(), limit))
+            self.time_ns = max(self.time_ns + round(extra), min(self.next_event(), limit))
         elif self._dsp_clocked:
             if not self._dsp_arm_count and not self.poll_stop:
                 self.time_ns += max(1, round(self.ns_per_insn))
-        elif not self.poll_stop:        # a stopped poll loop has already spent its time on the reads
+        elif self.poll_stop:            # a stopped poll loop has already spent its time on the reads, not on its branches
+            self.time_ns += round(extra)
+        elif cache is not None:
+            charged = count * devicetime.CYCLE_NS + extra
+            self.time_ns += round(charged)
+            if ran and not wait:
+                self.ns_per_insn = charged / count      # plans the next slice's length (slice_length)
+        else:
             self.time_ns += round(count * self.ns_per_insn)
         self._dsp_sync()
         # Where a slice that ran its instructions stopped is a sample of the code that runs; it sets the rate of the next
@@ -1251,7 +1296,7 @@ class Machine:
         # interrupt vector, a register read or a routine's address more often than not. Nor in a handler: its slices
         # are ISR_STEP long from the vector, so they stop at the same few places every time; it runs at the rate of
         # the code it interrupted.
-        if ran and not in_handler and not wait and not self.poll_stop and pc not in self.ENTRIES:
+        if cache is None and ran and not in_handler and not wait and not self.poll_stop and pc not in self.ENTRIES:
             self.ns_per_insn = self.device_rate(self.reg(A.UC_ARM_REG_CPSR))
         return start
 

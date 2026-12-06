@@ -1,25 +1,31 @@
 """Builds BLECH's sample swap (docs/ideen/25-mehr-sample-speicher.md) for the red Sampler 2.02, Korg's build and Hacktribe.
 
 An e2sSample.all larger than the DSP's user bank (25 MiB) no longer stops the load at "Memory Full". At start the loader
-reads the file's header and only the samples the current pattern uses. While the device runs, the patch keeps the DSP
+reads the file's header and only the samples the current pattern uses, for every file size. While the device runs, the patch keeps the DSP
 holding what the playing pattern needs plus the pattern that comes next (the chosen one, else the chain target), and loads
 the rest from the card when a pattern needs it. A pattern switch whose samples are not all in the DSP yet does not happen:
-the playing pattern runs once more and the switch comes at a later sequence end.
+the playing pattern runs once more and the switch comes at a later sequence end; meanwhile the main screen's lower line
+shows the count, e.g. "NEXT:002 1/3".
 
-While a pattern plays on the main screen, the samples of the neighbouring patterns and of the chain target are read ahead
-into free ARM RAM, so a later switch copies RAM to DSP instead of reading the card. That RAM is a cache only during normal
-playback: every other screen (import, export, sampling, resampling, every menu) and every call of the firmware's work buffer
-giver drop it, and the next PLAY on the main screen starts filling it again. A sum over each cached sample is checked before
+While a pattern plays, the samples of the neighbouring patterns and of the chain target are read ahead into free ARM RAM,
+so a later switch copies RAM to DSP instead of reading the card. Menus keep the cache and the loading; the sample screens
+(SAMPLE EDIT, import, the BLECH menu opened from them), windows (sampling, every question) and the screen that took the
+firmware's work buffer drop it, and the next PLAY on a free screen starts filling it again. A sample the swap cannot load
+(missing from the file, failed) does not hold a switch: its part stays silent, as without the swap. A sum over each cached sample is checked before
 the sample is entered into its slot, so a cache written by someone else is never used.
 
     python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB [--out data/patches/sample-swap.json]
 
-Swapping is on when the file is larger than the user bank and EXIT did not select the native loader. Native DSP transaction
+The swap is on unless EXIT is held at power-on, also for a file that would fit into the user bank: the start loads the
+current pattern's samples, the rest comes when a pattern, a part or the OSC knob needs it. WRITE on SAMPLE EDIT's added pages
+(CATEGORY, ONE SHOT, REVERSE, DECLICK) and the confirmed TURN MONO write the sample into e2sSample.all, PCM included; EXIT
+without WRITE saves nothing. Korg's WRITE, recording, resampling, import and delete write it at once. A save the card refuses
+is tried again. Native DSP transaction
 guards initialize at library entry unless cold-start EXIT selects the native path. Resource acquisition yields with a one-second deadline. Native sample transfers and transactions in the swap's own
 task-bound step have protocol deadlines; unrelated native commands retain their original protocol waits.
 A DSP row the user changed since the start (sampling, resampling, a sample edit) is never evicted: the loader's and the
 swap's rows keep a signature (SIG), and only a row that still matches it may leave the DSP. EXPORT ALL SAMPLE is refused
-while the swap is on or failed, since the DSP then holds only part of the file.
+while the swap is on or failed ("Warning / Samples Auto-Saved"), since the DSP may hold only part of the file.
 The blue Synth is refused: its RAM places are not mapped.
 
 Hooks (the same addresses in both builds, checked byte for byte):
@@ -27,16 +33,18 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC0038DE0  the native WAV command: a user slot goes into the library, then Korg's import loads it into the DSP;
               a factory slot (below 500) goes to Korg's import alone
   0xC00364F4  after the library loader's prologue: a latched DSP fault refuses the load before clearing sample metadata
-  0xC0036510  the loader's f_open: the file's size decides whether the swap is on, the path is kept
+  0xC0036510  the loader's f_open: the swap goes on unless EXIT is held, the path is kept
   0xC00366D8  the loader's loop, before the seek of a slot: samples the current pattern does not use are skipped
   0xC003621C  the sample parser after the format checks: for the swap's own reads it returns with the slot's descriptor
   0xC00369F0  the work buffer giver: drops the cache
   0xC00836F4  the UI task's frame (25 Hz): drops the cache off the main screen or under a window on it (the sampling
               mode is one), starts a fill session at PLAY, posts a step
-  0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work
+  0xC002D684  the command task's dispatch: the posted step runs there, where the firmware does all its card work;
+              it works for 15 ms while the sequencer runs and for a frame (40 ms) while it is stopped
   0xC005F1D4  the sequence end's switch: a pattern whose samples are not ready is not switched to
   0xC0079A74  the chain's switch: the same for the chain target, with the repeat counter kept at its last round
-  0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused with FatFs' write protection while the DSP holds part of the file
+  0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused while the swap is on or failed
+  0xC0039FBC  EXPORT ALL SAMPLE's FatFs code mapper: the refusal shows "Warning / Samples Auto-Saved"
 Boot recovery precedes the collection's open. The slot writer appends verified records and commits their index through a
 recovery journal. Native WAV import into a user slot requires a stopped transport and an empty slot. Nothing is written to flash.
 """
@@ -68,6 +76,7 @@ import native_dsp_acquire  # noqa: E402
 import capture_fault  # noqa: E402
 import sample_export_fault  # noqa: E402
 import sample_free  # noqa: E402
+import sample_errors  # noqa: E402
 sys.path.append(str(Path(__file__).parent.parent / 'emu'))
 import firmware  # noqa: E402
 
@@ -79,26 +88,34 @@ CODE1, CODE1_END = 0xC019E000, 0xC019F000
 CODE2, CODE2_END = 0xC018A4E0, 0xC018AF00
 CODE3, CODE3_END = 0xC0187800, 0xC0188000
 TRANSPORT, TRANSPORT_END = 0xC01897D0, 0xC0189F00
+NO_SAVE_CODE = 0xC0189D00
 STORE_CODE, STORE_CODE_END = 0xC019A400, 0xC019C400
 PROTECTION_CODE, PROTECTION_CODE_END = 0xC019C400, 0xC019E000
 PERSISTENCE_CODE, PERSISTENCE_CODE_END = 0xC0186800, 0xC0187800
+SEEK_CODE, SEEK_CODE_END = 0xC01F6000, 0xC01F7000  # the end of the 128 KiB kept for code (docs/patcher.md), the slot seek anchors
 STATE, STATE_END = 0xC0188800, 0xC0188A00
 FILE_OWNER, BOOT_LEASE = STATE + 0x1E4, STATE + 0x1F4
 IMPORT_LOCK = BOOT_LEASE + 4
-PREVIEW = IMPORT_LOCK + 4         # the sample import's preview (native_sample_import.PREVIEW_SOURCE)
+PREVIEW = IMPORT_LOCK + 4      # the IMPORT SAMPLE preview (tools/patch/script_preview.s): 1 cut the WAV to 5 s, then 0x80000000 | its
+                                # DSP bytes; 2 while ss_preview_place may evict; 0 or FF otherwise. Bit 30: the cursor moved
+                                # off, sample_pcm.py stops the parser at its next chunk
 # RAM above the interrupt stack, never touched by the firmware in any measured phase (docs/messungen/2026-10-22-ram-frei.md).
 HIGH, HIGH_END = 0xC274F000, 0xC4000000
 STAGE = HIGH                    # 96 KiB of file bytes for one chunk, then 16-bit PCM
 FIL = 0xC2767100                # the swap's own FatFs file object
 DESC = 0xC2767400               # a slot's descriptor as the parser built it
 DESC2 = 0xC2767900              # the copy the firmware's slot entry may change
+AUX = 0xC2767E00                # screen words of the swap (LIVE_AUX, LIVE_SCREEN, LIVE_LINE), behind DESC2's 1172 bytes
 HDR = 0xC2768000                # the file's 4096-byte header: 16 bytes of name, then the slot offsets
 DIR = 0xC2769000                # per slot 16 bytes: cache entry, PCM bytes, sum, generation
 PROTECTION = DIR + 16000        # bitmap and scan cursor after the cache's 1000 records
 PROTECTION_REV = PROTECTION + sample_protection.REV
 LIST = 0xC276D000               # active DSP extents while a place is searched
 SIG = HIGH_END - 0x1000         # per slot one word: the signature of the row as the file loaded it, 0 for none
-ARENA_U, ARENA_U_END = 0xC276F000, SIG
+ANCHOR = SIG - 0x2000           # per slot the offset a seek went to and the file's cluster there, 0 0 for none
+ANCHOR_TAG = ANCHOR + 8000      # the file the table is for: first cluster, the mount's last cluster given out, mount number
+PLUGIN_POOL, PLUGIN_POOL_END = 0xC276F000, 0xC278F000   # the plugin runtime's pool (script_hooks.py:POOL), not the swap's
+ARENA_U, ARENA_U_END = PLUGIN_POOL_END, ANCHOR
 PERSIST_CONTEXT = ARENA_U
 PERSIST_RAW = PERSIST_CONTEXT + sample_snapshot.SIZE
 # The firmware's work buffer (giver 0xC00369F0): borrowed only while the cache is valid.
@@ -107,10 +124,31 @@ ARENA_L, ARENA_L_END = 0xC1010000, 0xC273AA40
 DSP_GUARD = 32
 CAP_DEFAULT = 0x1900000 - DSP_GUARD
 CHUNK = 0x10000                 # DSP bytes per chunk, the transport's largest call
+CHUNK_PLAY = 0x4000             # DSP bytes per chunk while the sequencer plays: a unit then holds the command task ~5 ms
+CMD_QUEUE = 0xC034057C          # the command post's object; its +8 is the ring (0xC002D5D8, 0xC002D4C8)
 BUDGET = 150_000_000 // 1000 * 15  # timer 3 ticks (150 MHz) one command task step may work for: 15 ms
+BUDGET_STOPPED = 150_000_000 // 1000 * 40  # the same with the sequencer stopped: one UI frame, so the frame's next post
+                                           # is waiting when the step ends and a load's steps follow without a pause
 MSG = 0x7E                      # the step's command number; the firmware's table ends at 44
 MAIN = 1                        # the main screen
+BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was opened from
+SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
+HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
+AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
+                 A_NOSAVE_MAGIC=164, A_RETRY=168, A_NOSAVE=192)
+SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
+NO_SAVE_MAGIC = 0x4E534156
+# 1024 bits, valid with NO_SAVE_MAGIC at A_NOSAVE_MAGIC; bit n blocks auto-save of slot n.
+NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
+assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
+        and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
+        and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= AUX + AUX_WORDS["A_RETRY"]
+        and AUX + AUX_WORDS["A_RETRY"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
+# A card seek or read the swap retries on a freshly opened file before the card counts as faulty: FatFs keeps a disk error
+# in the handle (FIL + 7), so every later call on it fails, though the card itself works again.
+CARD_RETRIES = 3
 KILL = 0x2000                   # EXIT held at power-on
+EXPORT_REFUSED = 0x7F           # export_refuse's result, beyond FatFs' codes
 
 # State words (STATE + offset). FF at power-on; the loader's f_open hook sets them when the swap goes on.
 FIELDS = """MODE GEN SESSION WASPLAY POSTED REQ FILE FILEGEN PREP P_LEN P_BITS P_FBYTES J_STATE J_SLOT J_SRC J_DST
@@ -134,6 +172,7 @@ FIRMWARE = dict(
     PLAYER=0xC002FAFC, PSEL=0xC00431F0, TRANSPORT=0xC0030D28, REPEATS=0xC004A3D8,
     PART=0xC009AF20, PART_UPDATE=0xC0099FFC, VOICE_USED=0xC009115C, VOICES=0xC06916A0,
     SAMPLE_LOADED=0xC004E3CC, NAME_LOADED=0xC0099634,
+    DEST_USED=0xC007DEAC, DEST_NAME=0xC007E2F0, DEST_NAME_BUF=0xC069133C, STRNCPY=0xC000ACF4,
     PATPTR=0xC033E6A4, BANK=0xC08B2940, PANEL=0xC033E6F8,
     NAMES=0xC047B080, META=0xC036AD88, PLAYBACK=0xC0362EE8,
     MAP_A=0xC035738C, MAP_B=0xC035F06C, MAP_C=0xC0350644,
@@ -154,7 +193,7 @@ SITES = [
     (0xC00364F4, 0xE24DDD21, None, "ss_library", False, True,
      "a latched DSP fault refuses a library load before the native metadata reset"),
     (0xC0036510, None, 0xC009DB60, "ss_fopen", True, True,
-     "the loader's f_open goes through the hook, which turns the swap on for a file larger than the user bank"),
+     "the loader's f_open goes through the hook, which turns the swap on unless EXIT is held at power-on"),
     (0xC0036748, None, 0xC009E3DC, "ss_library_close", True, True,
      "a failed native collection close leaves the catalogue uncertain"),
     (0xC0036760, 0xE1A00004, None, "ss_library_finish", False, True,
@@ -167,8 +206,8 @@ SITES = [
      "the sample parser returns with the descriptor when the swap reads a slot for itself"),
     (0xC00369F0, 0xE59F3008, None, "ss_giver", False, True,
      "the work buffer giver drops the swap's cache before it hands the buffer out"),
-    (0xC00836F4, 0xE1A00004, None, "preview_frame", True, True,
-     "the UI frame opens and ends an import's preview, drops the cache off the main screen and posts the swap's step"),
+    (0xC00836F4, 0xE1A00004, None, "ss_frame", True, True,
+     "the UI frame drops the cache off the main screen and posts the swap's step"),
     (0xC002D684, 0xE3A03001, None, "ss_cmd", False, True,
      "the command task's dispatch runs the swap's step for its own command number"),
     (0xC005F1D4, None, 0xC0079AA8, "ss_gate_seq", True, False,
@@ -185,8 +224,16 @@ SITES = [
      "the OSC iterator includes indexed user samples before their PCM is loaded"),
     (0xC00997CC, None, 0xC0099634, "ss_name", True, True,
      "the name getter includes indexed names without claiming PCM residency"),
+    (0xC006A2A4, None, 0xC007DEAC, "ss_dest_used", True, False,
+     "IMPORT SAMPLE's destination counts a slot the swap holds on the card as used"),
+    (0xC006A2C4, None, 0xC007E2F0, "ss_dest_name", True, False,
+     "IMPORT SAMPLE's destination shows the name of a slot the swap holds on the card"),
+    (0xC0086DB4, None, 0xC003F7D0, "ss_next_text", True, True,
+     "the main screen's lower line shows how many samples of the next pattern are loaded while they load"),
     (0xC0039FB0, None, 0xC009DB60, "ss_export_open", True, False,
      "EXPORT ALL SAMPLE does not rewrite e2sSample.all while the DSP holds only part of it"),
+    (0xC0039FBC, None, 0xC0035428, "ss_export_code", True, False,
+     "a refused EXPORT ALL SAMPLE shows that the samples are saved already"),
 ]
 SITES += [(site, None, FIRMWARE['F_READ'], 'names_parser_read', True, True,
            'metadata parser reads require the full requested length') for site in sample_names.READS]
@@ -223,6 +270,8 @@ CALLED = (
     (0xC004E2F0, 0x34, "physical sample lookup"),
     (0xC0099D88, 0x320, "part sample binding and update"),
     (0xC0081F50, 0x11C, "accepted pattern selection"),
+    (0xC00818D8, 0x08, "pattern selector's number"),
+    (0xC0086D30, 0x90, "main screen's lower line: dirty flag at +0x14, its text at +0x50"),
     (0xC0039FA0, 0x2C, "full sample export: default path, f_open and its error return"),
 ) + sample_free.CALLED
 
@@ -245,15 +294,19 @@ def halfword(source):
 def equs(screens):
     names = {**FIRMWARE, "SCREENS": screens, "ST": STATE, "CODE1": CODE1, "CODE2": CODE2, "CODE3": CODE3,
              "STORE_CODE": STORE_CODE, "STAGE": STAGE, "FIL": FIL, "DESC": DESC, "DESC2": DESC2,
-             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE,
+             "PROTECTION_CODE": PROTECTION_CODE, "PERSISTENCE_CODE": PERSISTENCE_CODE, "NO_SAVE_CODE": NO_SAVE_CODE, "SEEK_CODE": SEEK_CODE,
              "PROTECTION_REV": PROTECTION_REV,
-             "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
-             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "BUDGET": BUDGET, "MSG": MSG, "MAIN": MAIN, "KILL": KILL,
+             "HDR": HDR, "DIR": DIR, "LIST": LIST, "SIG": SIG, "ANCHOR": ANCHOR, "ANCHOR_TAG": ANCHOR_TAG, "ARENA_U": ARENA_U, "ARENA_U_END": ARENA_U_END, "ARENA_L": ARENA_L,
+             "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
-             "NATIVE_SCOPE": NATIVE_SCOPE, "PREVIEW": PREVIEW,
+             "NATIVE_SCOPE": NATIVE_SCOPE, "PV_WORD": PREVIEW - STATE,
+             "AUX": AUX, "BLECH_MENU": BLECH_MENU, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
+             "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
+             "ERR_TITLE": sample_errors.STATE + sample_errors.S_TITLE, "ERR_TEXT": sample_errors.STATE + sample_errors.S_TEXT,
+             "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_MAP": 0xC0035428,
              "FILE_READ": sample_owner.READ, "FILE_RECOVER": sample_owner.RECOVER, **OFF}
     return "".join(f".equ {k}, {v:#x}\n" for k, v in names.items())
 
@@ -262,6 +315,8 @@ SOURCE = r"""
 .org CODE1
 ss_cap:
     .word CAP_DEFAULT
+ss_preview_vector:                  ; read by the IMPORT SAMPLE preview of the runtime (script_preview.s:PV_SWAP_PLACE)
+    .word ss_preview_place
 
 ; ------------------------------------------------------------- the loader at start (command task)
 ss_library:
@@ -332,6 +387,9 @@ slf_done:
 
 swap_reset:
     push {r8-r10, lr}
+    ldr r0, =AUX
+    mov r1, #0
+    str r1, [r0, #A_RETRY]
     ldr r8, [r11, #MODE]
     cmp r8, #1
     cmpne r8, #2
@@ -360,6 +418,8 @@ fo_reset:
     str r0, [r11, #REQ]
     str r0, [r11, #LASTRUN]
     str r0, [r11, #FILEGEN]
+    ldr r1, =ANCHOR_TAG
+    str r0, [r1]                ; no file starts at this cluster: the table is nobody's
     bl clear_failed
     bl cache_reset
     bl protection_init
@@ -368,12 +428,13 @@ fo_reset:
     ldreq r0, [r11, #TSTATE]
     pop {r8-r10, pc}
 
-; Replaces the loader's bl f_open (r0 file object, r1 path, r2 mode). Off unless the file is larger than the user bank.
+; Replaces the loader's bl f_open (r0 file object, r1 path, r2 mode). On unless EXIT is held at power-on.
 ss_fopen:
     push {r3-r11, lr}
     mov r4, r0
     mov r5, r1
     mov r7, r2
+    bl aux_init_all
     ldr r11, =ST
     bl swap_reset
     cmp r0, #0
@@ -415,15 +476,16 @@ fo_open:
     mov r2, r7
     bl F_OPEN
     mov r6, r0
-    cmp r6, #0
-    bne fo_out
     cmp r8, #1
     mov r8, #0
     beq fo_mode
+    cmp r6, #0
+    bne fo_panel
     cmp r9, #0
     ldreq r0, [r4, #12]
     cmpeq r0, #4096
     blo fo_short
+fo_panel:
     ldr r0, =PANEL
     ldr r0, [r0]
     cmp r0, #0
@@ -431,15 +493,11 @@ fo_open:
     ldr r0, [r0, #0x18]
     tst r0, #KILL
     bne fo_mode
-    ldr r0, [r4, #0xc]
-    ldr r1, =ss_cap
-    ldr r1, [r1]
-    add r1, r1, #0x1000
-    cmp r0, r1
-    bls fo_mode
     mov r8, #1
 fo_mode:
     str r8, [r11, #MODE]
+    cmp r6, #0
+    bne fo_out
     cmp r8, #1
     bleq boot_pool
     b fo_out
@@ -462,8 +520,8 @@ fo_out:
     mov r0, r6
     pop {r3-r11, pc}
 
-; Replaces add r0, sp, #0x1c in the loader's loop (r5 the header, r8 behind the slot's offset): with the swap on, a slot
-; the current pattern does not use is skipped. The header is kept for the swap.
+; Replaces add r0, sp, #0x1c in the loader's loop (r5 the header, r8 behind the slot's offset): with the swap on, a slot the
+; current pattern does not use is skipped, whatever the file's size. The header is kept for the swap.
 ss_skip:
     push {r0-r3, r12, lr}
     ldr r12, =FILE_OWNER + 8
@@ -533,11 +591,47 @@ ss_parse:
     mov r3, #0x7e
     b PARSE_OUT
 pr_plain:
+    ldr r1, [r12, #PV_WORD]
+    cmp r1, #1
+    bne pr_native
+    push {r0, r2, r3}
+    ldr r0, [r8, #0x48]
+    add r0, r0, r0, lsl #2
+    ldrb r1, [r8, #0x41]
+    cmp r1, #0
+    movne r1, #4
+    moveq r1, #2
+    mul r2, r0, r1
+    cmp r6, r2
+    bls pr_cut_known
+    mov r6, r2
+    str r2, [r8, #0x3c]
+    sub r3, r2, r1
+    str r3, [r8, #0x2c]
+    ldr r0, [r8, #0x30]
+    cmp r0, r3
+    strhi r3, [r8, #0x30]
+    ldrb r0, [sp, #0x3e]
+    cmp r0, #24
+    addeq r2, r2, r2, lsr #1
+    str r2, [sp, #0x2c]
+pr_cut_known:
+    orr r1, r6, #0x80000000
+    str r1, [r12, #PV_WORD]
+    pop {r0, r2, r3}
+pr_native:
     ldr r1, [sp, #8]
     b 0xC0036220
 
 ; Replaces the work buffer giver's first instruction: every user of the buffer drops the cache before it gets it.
 ss_giver:
+    ldr r12, =SCREENS
+    ldr r12, [r12]
+    cmp r12, #0
+    ldrne r12, [r12, #0x2c]
+    mvneq r12, #0
+    ldr r3, =AUX
+    str r12, [r3, #A_BORROW]
     ldr r12, =ST
     ldr r3, [r12, #GEN]
     add r3, r3, #1
@@ -557,20 +651,28 @@ ss_frame:
     ldr r12, =ST
     ldr r0, [r12, #MODE]
     cmp r0, #1
-    bne fr_out
-    bl TRANSPORT
-    ldr r2, [r0, #0x308]
+    beq fr_on
+    cmp r0, #2
+    bne fr_init
+    bl aux_init
+    ldr r0, =AUX + A_SAVE
+    add r1, r0, #128
+fr_pending:
+    ldr r2, [r0], #4
+    cmp r2, #0
+    bne fr_failed
+    cmp r0, r1
+    blo fr_pending
+    b fr_out
+fr_failed:
     ldr r12, =ST
-    ldr r0, =SCREENS
-    ldr r0, [r0]
+    b fr_post
+fr_on:
+    bl aux_track
+    bl screen_free
     cmp r0, #0
-    beq fr_out
-    ldr r1, [r0, #0x2c]
-    ldr r3, [r0, #0x24]
-    cmp r3, #0
-    movne r1, #0
-    cmp r1, #MAIN
-    beq fr_main
+    bne fr_free
+    ldr r12, =ST
     ldr r0, [r12, #SESSION]
     ldr r3, [r12, #CFILL]
     orrs r0, r0, r3
@@ -582,7 +684,11 @@ ss_frame:
     str r0, [r12, #SESSION]
     str r0, [r12, #CFILL]
     b fr_post
-fr_main:
+fr_free:
+    bl next_count
+    bl TRANSPORT
+    ldr r2, [r0, #0x308]
+    ldr r12, =ST
     cmp r2, #1
     movne r2, #0
     ldr r3, [r12, #WASPLAY]
@@ -604,6 +710,9 @@ fr_post:
     mov r1, #0
     mov r2, #0
     bl POST
+    b fr_out
+fr_init:
+    bl aux_init
 fr_out:
     pop {r0-r3, r12, lr}
     mov r0, r4
@@ -666,12 +775,20 @@ ss_gate_chain:
     cmp r1, #1
     cmpne r1, #2
     bne gc_ok
+    ; A selection the sequence end refused waits in REQ; as in the firmware it wins over the chain.
+    ldr r1, [r12, #REQ]
+    cmp r1, #250
+    bhs gc_ready
+    cmp r1, r0
+    bne gc_hold
+gc_ready:
     bl ready
     cmp r0, #0
     bne gc_ok
     ldr r0, [sp]
     ldr r12, =ST
     str r0, [r12, #REQ]
+gc_hold:
     mov r0, r6
     bl REPEATS
     subs r0, r0, #1
@@ -684,7 +801,8 @@ gc_ok:
     str r0, [r4, #0x318]
     b 0xC0079A78
 
-; r0 = pattern: 1 when every user sample of its bank block is in the DSP. Reads only.
+; r0 = pattern: 1 when every sample of its bank block the swap can load is in the DSP. A sample the file lacks, one that
+; failed and every one after a card fault (MODE 2) does not hold the switch: its part stays empty, as without the swap. Reads only.
 ready:
     push {r4-r6, lr}
     cmp r0, #250
@@ -695,9 +813,11 @@ ready:
     cmp r1, #0
     movne r0, #0
     popne {r4-r6, pc}
-    ldr r1, =FILE_OWNER + 8
+    ldr r1, =FILE_OWNER
+    ldr r2, [r1, #8]
     ldr r1, [r1]
-    cmp r1, #0
+    cmp r2, #0
+    cmpne r1, #0
     movne r0, #0
     popne {r4-r6, pc}
     ldr r4, =BANK + 0x808
@@ -712,7 +832,21 @@ rd_part:
     mov r0, r6
     bl resident
     cmp r0, #0
-    popeq {r4-r6, pc}
+    bne rd_next
+    ldr r0, =ST + MODE
+    ldr r0, [r0]
+    cmp r0, #2
+    beq rd_next
+    ldr r0, =HDR
+    ldr r0, [r0]
+    ldr r1, =HDR_MAGIC
+    cmp r0, r1
+    bne rd_next
+    mov r0, r6
+    bl loadable
+    cmp r0, #0
+    movne r0, #0
+    popne {r4-r6, pc}
 rd_next:
     add r4, r4, #0x330
     subs r5, r5, #1
@@ -1043,7 +1177,7 @@ ss_choice:
     cmp r1, #1
     bne choice_out
     mov r0, r4
-    bl indexed
+    bl loadable
 choice_out:
     pop {r1-r3, r5, r12, pc}
 .pool
@@ -1068,7 +1202,8 @@ ss_part_bind:
     ldr r3, [r0, #8]
     b 0xC0099D8C
 
-; r0 part: indexed user samples may bind only after their PCM is resident.
+; r0 part: an indexed sample the swap can still load binds only after its PCM is resident; a failed one, or any after a
+; card fault, binds as the firmware binds a sample it lacks.
 part_ready:
     push {r4, lr}
     mov r4, r0
@@ -1089,6 +1224,14 @@ part_ready:
     bhi pr_no
     mov r0, r4
     bl resident
+    cmp r0, #0
+    popne {r4, pc}
+    ldr r0, [r11, #MODE]
+    cmp r0, #2
+    beq pr_yes
+    mov r0, r4
+    bl loadable
+    eor r0, r0, #1
     pop {r4, pc}
 pr_yes:
     mov r0, #1
@@ -1133,13 +1276,92 @@ arp_next:
     pop {r4-r6, pc}
 .pool
 
+; IMPORT SAMPLE preview (CommandTask, the runtime's script_preview.s through ss_preview_vector): r0 = DSP bytes, a multiple of 32
+; -> r0 = a free place for them after moving out samples the live pattern does not use, 0 for none. A sleeping swap (MODE 0)
+; wakes, unless EXIT was held at power-on.
+ss_preview_place:
+    push {r4, r11, lr}
+    mov r4, r0
+    ldr r11, =ST
+    ldr r0, [r11, #MODE]
+    cmp r0, #1
+    beq spp_on
+    cmp r0, #0                   ; off because the library fits: the preview wakes it, so what it moves out comes back
+    bne spp_none
+    ldr r0, =PANEL
+    ldr r0, [r0]
+    cmp r0, #0
+    beq spp_none
+    ldr r0, [r0, #0x18]
+    tst r0, #KILL                ; not when EXIT was held at power-on
+    bne spp_none
+    mov r0, #1
+    str r0, [r11, #MODE]
+    bl boot_pool
+spp_on:
+    ldr r0, =PATPTR
+    ldr r0, [r0]
+    cmp r0, #0
+    beq spp_none
+    add r0, r0, #0x800
+    add r0, r0, #0xc
+    add r1, r11, #PROT
+    bl parts16
+    add r1, r11, #PROT + 32
+    mvn r0, #0
+    mov r2, #16
+spp_target:
+    strh r0, [r1]
+    add r1, r1, #2
+    subs r2, r2, #1
+    bne spp_target
+    mov r0, #2
+    str r0, [r11, #PV_WORD]
+    mov r0, r4
+    bl place
+    mov r1, #0
+    str r1, [r11, #PV_WORD]
+    pop {r4, r11, pc}
+spp_none:
+    mov r0, #0
+    pop {r4, r11, pc}
+
+
+; Only a screen without a window that touches no sample, in a sequencer state, may use the swap buffers or DSP allocator.
+swap_ok:
+    push {r4, lr}
+    ldr r0, =ST
+    ldr r0, [r0, #PV_WORD]
+    cmp r0, #2
+    beq so_yes
+    bl screen_free
+    cmp r0, #0
+    beq so_no
+    bl TRANSPORT
+    cmp r0, #0
+    beq so_no
+    ldr r1, [r0, #0x308]
+    cmp r1, #5
+    bhi so_no
+    ldrb r0, [r0, #0x312]
+    cmp r0, #0
+    bne so_no
+so_yes:
+    mov r0, #1
+    pop {r4, pc}
+so_no:
+    mov r0, #0
+    pop {r4, pc}
+
+.pool
+
 .org CODE2
 ; ------------------------------------------------------------- command task: the step
 ; Replaces mov r3, #1 at the dispatch of the command runner (r0 the runner, r1 the event, +4 its command number).
 ss_cmd:
     ldrb r12, [r1, #4]
     cmp r12, #MSG
-    beq ss_msg
+    beq ss_save_step
     mov r3, #1
     b 0xC002D688
 
@@ -1193,6 +1415,9 @@ st_same:
     ldr r0, [r0, #0x10]
     str r0, [r11, #T0]
 st_loop:
+    bl cmd_waiting
+    cmp r0, #0
+    bne st_ret
     ldr r0, [r11, #MODE]
     cmp r0, #1
     bne st_ret
@@ -1214,11 +1439,9 @@ st_chunk:
     cmp r0, #2
     beq st_ret
 st_budget:
-    ldr r0, [r11, #T0]
-    bl since
-    ldr r1, =BUDGET
-    cmp r0, r1
-    blo st_loop
+    bl step_spent
+    cmp r0, #0
+    beq st_loop
 st_ret:
     cmp r10, #0
     beq st_leave
@@ -1380,7 +1603,7 @@ tg_none:
 tg_out:
     pop {r4, pc}
 
-; 1 when the cache may be filled: a PLAY session on the main screen that nothing dropped.
+; 1 when the cache may be filled: a PLAY session that nothing dropped.
 fill_ok:
     push {r4, lr}
     ldr r0, [r11, #SESSION]
@@ -1396,34 +1619,6 @@ fill_ok:
     mov r0, #1
     pop {r4, pc}
 fk_no:
-    mov r0, #0
-    pop {r4, pc}
-
-; Only the unobscured main screen in a sequencer state may use the swap buffers or DSP allocator.
-swap_ok:
-    push {r4, lr}
-    ldr r0, =SCREENS
-    ldr r0, [r0]
-    cmp r0, #0
-    beq so_no
-    ldr r1, [r0, #0x24]
-    cmp r1, #0
-    bne so_no
-    ldr r0, [r0, #0x2c]
-    cmp r0, #MAIN
-    bne so_no
-    bl TRANSPORT
-    cmp r0, #0
-    beq so_no
-    ldr r1, [r0, #0x308]
-    cmp r1, #5
-    bhi so_no
-    ldrb r0, [r0, #0x312]
-    cmp r0, #0
-    bne so_no
-    mov r0, #1
-    pop {r4, pc}
-so_no:
     mov r0, #0
     pop {r4, pc}
 
@@ -1567,6 +1762,8 @@ close_reader:
     ldr r0, =FIL
     bl F_CLOSE
     cmp r0, #0
+    ; 9 FR_INVALID_OBJECT: the card was pulled and put back, the handle can never close.
+    cmpne r0, #9
     movne r0, #1
     popne {r4, pc}
 cr_closed:
@@ -1605,6 +1802,8 @@ ef_open:
     bl F_OPEN
     cmp r0, #0
     bne ef_fail
+    ldr r0, =FIL
+    bl anchor_for
     mov r0, #1
     str r0, [r11, #FILE]
     ldr r0, =FIL
@@ -1701,16 +1900,15 @@ slot_clean:
     pop {r4, pc}
 
 ; Replaces the bl f_open of EXPORT ALL SAMPLE (mode create and write). While the swap is on or failed, the DSP holds only
-; part of the file: the export would cut the collection down to it. It returns FatFs' write protection instead, and the
-; firmware leaves with its own error before the file is touched.
+; part of the file: the export would cut the collection down to it. The firmware leaves before the file is touched, and its
+; error window says that the samples are saved already (export_refuse).
 ss_export_open:
     ldr r12, =ST
     ldr r12, [r12, #MODE]
     cmp r12, #1
     cmpne r12, #2
     bne F_OPEN
-    mov r0, #10
-    bx lr
+    b export_refuse
 .pool
 
 .org CODE3
@@ -1722,10 +1920,8 @@ parse:
     bl ensure_file
     cmp r0, #0
     bne pa_fail
-    ldr r1, =HDR + 16
-    ldr r1, [r1, r4, lsl #2]
-    ldr r0, =FIL
-    bl F_LSEEK
+    mov r0, r4
+    bl slot_seek
     cmp r0, #0
     bne pa_card_fail
     mov r0, #1
@@ -1742,9 +1938,17 @@ parse:
     ldr r0, [r11, #P_LEN]
     cmp r0, #0
     beq pa_fail
+    ldr r0, =DESC
+    ldrh r0, [r0]
+    cmp r0, r4
+    bne pa_fail
     mov r0, #0
     pop {r4, pc}
 pa_card_fail:
+    bl card_retry
+    cmp r0, #0
+    movne r0, #2
+    popne {r4, pc}
     mov r0, #2
     str r0, [r11, #MODE]
 pa_fail:
@@ -1780,6 +1984,9 @@ si_card:
     cmp r1, r2
     movne r0, #0
     popne {r4-r8, pc}
+    cmp r0, #2
+    moveq r0, #0
+    popeq {r4-r8, pc}
     cmp r0, #0
     bne si_fail
     ldr r7, [r11, #P_LEN]
@@ -1845,6 +2052,8 @@ start_prepare:
     ldr r2, [r11, #GEN]
     cmp r1, r2
     popne {r4-r8, pc}
+    cmp r0, #2
+    popeq {r4-r8, pc}
     cmp r0, #0
     bne sp_fail
     ldr r7, [r11, #P_LEN]
@@ -1948,11 +2157,14 @@ chunk:
     ldr r4, [r11, #J_LEN]
     ldr r5, [r11, #J_DONE]
     sub r6, r4, r5
-    cmp r6, #CHUNK
-    movhi r6, #CHUNK
+    bl unit_size
+    cmp r6, r0
+    movhi r6, r0
+    ldr r0, [r11, #J_STAGED]
+    cmp r0, #0
+    movne r6, r0
     add r7, r6, #31
     bic r7, r7, #31
-    ldr r0, [r11, #J_STAGED]
     cmp r0, #0
     bne ck_out
     ldr r0, [r11, #J_SRC]
@@ -2089,6 +2301,9 @@ ck_moved:
     str r1, [r11, #CPTR]
     mov r0, #1
     str r0, [r11, #CFILL]
+    ldr r0, =AUX
+    mov r1, #0
+    str r1, [r0, #A_RETRY]
     b ck_end
 ck_enter:
     ldr r0, [r11, #J_SRC]
@@ -2133,6 +2348,9 @@ ck_publish:
     bl resident
     cmp r0, #0
     beq ck_fail
+    ldr r0, =AUX
+    mov r1, #0
+    str r1, [r0, #A_RETRY]
     mov r0, r6
     mov r1, r7
     bl apply_ready_parts
@@ -2159,6 +2377,9 @@ ck_defer:
     mov r0, #2
     pop {r4-r10, pc}
 ck_card_fail:
+    bl card_retry
+    cmp r0, #0
+    bne ck_end
     mov r0, #2
     str r0, [r11, #MODE]
 ck_fail:
@@ -2281,12 +2502,7 @@ cat_end_read:
     bhi cat_mode
     cmn r8, #1
     bne cat_import_mode
-    ldr r0, =ss_cap
-    ldr r0, [r0]
-    add r0, r0, #4096
-    cmp r6, r0
-    movhi r0, #1
-    movls r0, #0
+    mov r0, #1
 cat_mode:
     str r0, [r11, #MODE]
     mov r0, r4
@@ -2571,6 +2787,556 @@ cat_update_mode:
 """
 
 
+AUTOSAVE = r"""
+; EXPORT ALL SAMPLE while the swap is on: the error window of the sample error patch (code ERR_OURS) gets two lines of
+; ours. Without that patch the window says "Unknown Error.".
+export_refuse:
+    push {lr}
+    ldr r0, =ERR_TITLE
+    ldr r1, =ex_title
+    bl ex_copy
+    ldr r0, =ERR_TEXT
+    ldr r1, =ex_text
+    bl ex_copy
+    mov r0, #EXPORT_REFUSED
+    pop {pc}
+ex_copy:
+    ldrb r2, [r1], #1
+    strb r2, [r0], #1
+    cmp r2, #0
+    bne ex_copy
+    bx lr
+ex_title:
+    .asciz "Warning"
+ex_text:
+    .asciz "Samples Auto-Saved"
+    .align 2
+
+; Replaces EXPORT ALL SAMPLE's bl of the FatFs code mapper: export_refuse's result goes to the window as it is.
+ss_export_code:
+    cmp r0, #EXPORT_REFUSED
+    moveq r0, #ERR_OURS
+    bxeq lr
+    b EXPORT_MAP
+
+"""
+
+NO_SAVE_ENTRY = r"""
+; Playback first: a pattern switch posts its load to the command task, which runs this step too. r0 = 1 while another
+; command waits in the task's ring (head and tail of 64), so the step ends and the load runs at once. Clobbers r1.
+cmd_waiting:
+    ldr r0, =CMD_QUEUE
+    ldr r0, [r0]
+    cmp r0, #0
+    ldrne r0, [r0, #8]
+    cmpne r0, #0
+    bxeq lr
+    ldr r1, [r0, #8]
+    ldr r0, [r0, #12]
+    sub r0, r1, r0
+    ands r0, r0, #63
+    movne r0, #1
+    bx lr
+
+; r0 = the DSP bytes of one unit: CHUNK_PLAY while the transport plays, so no unit holds the command task long, else CHUNK.
+unit_size:
+    push {r1-r3, r12, lr}
+    bl TRANSPORT
+    ldr r0, [r0, #0x308]
+    cmp r0, #1
+    moveq r0, #CHUNK_PLAY
+    movne r0, #CHUNK
+    pop {r1-r3, r12, pc}
+.pool
+no_save_clear_row:
+    push {r0-r8, lr}
+    mov r4, r0
+    ldr r0, =AUX + A_NOSAVE_MAGIC
+    ldr r0, [r0]
+    ldr r1, =NO_SAVE_MAGIC
+    cmp r0, r1
+    bne nsc_done
+    add r0, r4, #50
+    bl physical_import
+    mov r4, r0
+    cmn r4, #1
+    beq nsc_done
+    mov r5, #0
+    ldr r6, =AUX + A_NOSAVE
+    b nsc_word
+.pool
+"""
+
+NO_SAVE_SCAN = r"""
+nsc_word:
+    ldr r7, [r6, r5, lsl #2]
+nsc_bit:
+    rsbs r8, r7, #0
+    beq nsc_next
+    and r8, r7, r8
+    bic r7, r7, r8
+    .word 0xE16F1F18            ; clz r1, r8
+    rsb r1, r1, #31
+    add r0, r1, r5, lsl #5
+    ldr r1, =LAST_USER
+    cmp r0, r1
+    bhi nsc_bit
+    mov r8, r0
+    bl physical
+    cmp r0, r4
+    moveq r0, r8
+    bleq no_save_clear
+    b nsc_bit
+nsc_next:
+    add r5, r5, #1
+    cmp r5, #32
+    blo nsc_word
+nsc_done:
+    pop {r0-r8, pc}
+.pool
+"""
+
+STEP_BUDGET = r"""
+; r0 = 1 once the running step has used its time. While the sequencer runs that is BUDGET, so one chunk goes per frame.
+; Stopped, it is a whole frame: the frame's next post is then waiting when the step ends, and the steps of a load follow
+; each other without the frame's pause.
+step_spent:
+    push {r4, lr}
+    bl TRANSPORT
+    ldr r0, [r0, #0x308]
+    ldr r4, =BUDGET
+    cmp r0, #0
+    ldreq r4, =BUDGET_STOPPED
+    ldr r0, [r11, #T0]
+    bl since
+    cmp r0, r4
+    movlo r0, #0
+    movhs r0, #1
+    pop {r4, pc}
+.pool
+"""
+
+SLOT_SEEK = r"""
+; r0 = slot: seeks the file to the slot, r0 = f_lseek's result. FatFs walks the cluster chain to get there, from the file's
+; start when the slot lies before the current place. ANCHOR keeps per slot the offset and the cluster a seek ended on (the
+; start pass over the names fills it, names_read). While the slot still lies at that offset, the seek starts at that
+; cluster: no chain walk and no FAT sector from the card.
+slot_seek:
+    push {r4-r6, lr}
+    ldr r4, =FIL
+    ldr r5, =ANCHOR
+    add r5, r5, r0, lsl #3
+    ldr r6, =HDR + 16
+    ldr r6, [r6, r0, lsl #2]
+    ldmia r5, {r2, r3}
+    cmp r2, r6
+    streq r6, [r4, #8]
+    streq r3, [r4, #0x14]
+    mov r0, r4
+    mov r1, r6
+    bl F_LSEEK
+    cmp r0, #0
+    ldreq r12, [r4, #0x14]
+    stmiaeq r5, {r6, r12}
+    pop {r4-r6, pc}
+.pool
+"""
+
+ANCHOR_FOR = r"""
+; r0 = an open file object. The table in ANCHOR holds for one file as one mount of the card sees it: the file's first
+; cluster, the last cluster the mount gave out (a new or grown file moves it) and the mount's number, kept at ANCHOR_TAG.
+; With another of the three the chain may be another one, and the table starts empty.
+anchor_for:
+    ldr r12, =ANCHOR_TAG
+    ldr r1, [r0, #0x10]
+    ldr r2, [r0]
+    ldrh r3, [r0, #4]
+    ldr r2, [r2, #0xC]
+    ldr r0, [r12]
+    cmp r0, r1
+    ldreq r0, [r12, #4]
+    cmpeq r0, r2
+    ldreq r0, [r12, #8]
+    cmpeq r0, r3
+    bxeq lr
+    stmia r12, {r1-r3}
+    b anchor_empty
+.pool
+"""
+
+ANCHOR_NOTE = r"""
+; r12 = ANCHOR_TAG: empties the table below it.
+anchor_empty:
+    mov r0, #0
+    sub r1, r12, #ANCHOR_TAG - ANCHOR
+ae_word:
+    str r0, [r1], #4
+    cmp r1, r12
+    blo ae_word
+    bx lr
+
+; r0 = a file object a seek has just put at slot r1: keeps the slot's offset and the cluster.
+anchor_note:
+    ldr r2, =HDR + 16
+    ldr r2, [r2, r1, lsl #2]
+    ldr r3, [r0, #0x14]
+    ldr r12, =ANCHOR
+    add r12, r12, r1, lsl #3
+    stmia r12, {r2, r3}
+    bx lr
+.pool
+"""
+
+SAVE_STEP = r"""
+ss_save_step:
+    push {r0-r4, lr}
+    bl save_requested
+    pop {r0-r4, lr}
+    b ss_step
+
+"""
+
+AUTO_SAVE = r"""
+; Every step of the swap first saves a sample WRITE on SAMPLE EDIT's added pages asked for (CATEGORY, ONE SHOT, REVERSE, DECLICK,
+; TURN MONO; script_sample_edit.s:se_save_request): once SAMPLE EDIT's own snapshot is closed, and with the transport stopped.
+; A save the card refuses stays requested and is tried again at the next step, also after a card error failed the swap.
+save_requested:
+    push {r4-r6, r10, r11, lr}
+    ldr r11, =ST
+    ldr r0, [r11, #MODE]
+    sub r0, r0, #1
+    cmp r0, #1
+    bhi sr_out
+    ldr r0, =0xC0345A20
+    ldrb r0, [r0]
+    cmp r0, #0
+    bne sr_out
+    ldr r0, =NI_TRANSPORT
+    ldr r0, [r0]
+    cmp r0, #0
+    beq sr_out
+    ldr r0, [r0, #0x308]
+    cmp r0, #0
+    cmpne r0, #12
+    bne sr_out
+    ldr r5, =AUX + A_SAVE
+    mov r4, #0
+sr_word:
+    ldr r0, [r5, r4, lsl #2]
+    cmp r0, #0
+    bne sr_bit
+    add r4, r4, #1
+    cmp r4, #32
+    blo sr_word
+    b sr_out
+sr_bit:
+    rsb r1, r0, #0
+    and r1, r0, r1
+    .word 0xE16F1F11            ; clz r1, r1
+    rsb r6, r1, #31
+    add r0, r6, r4, lsl #5
+    ldr r1, =LAST_USER
+    cmp r0, r1
+    bhi sr_clear
+    ldr r1, =AUX + A_NOSAVE_MAGIC
+    ldr r1, [r1]
+    ldr r2, =NO_SAVE_MAGIC
+    cmp r1, r2
+    bne sr_resident
+    ldr r1, =AUX + A_NOSAVE
+    ldr r1, [r1, r4, lsl #2]
+    mov r2, #1
+    tst r1, r2, lsl r6
+    bne sr_clear
+sr_resident:
+    bl resident
+    cmp r0, #0
+    beq sr_clear
+    add r0, r6, r4, lsl #5
+    bl persist_save
+    cmp r0, #0
+    bne sr_out
+sr_clear:
+    .word 0xE10FA000            ; mrs r10, cpsr
+    orr r0, r10, #0x80
+    .word 0xE121F000            ; msr cpsr_c, r0
+    ldr r0, [r5, r4, lsl #2]
+    mov r1, #1
+    bic r0, r0, r1, lsl r6
+    str r0, [r5, r4, lsl #2]
+    .word 0xE121F00A            ; msr cpsr_c, r10
+sr_out:
+    pop {r4-r6, r10, r11, pc}
+
+no_save_clear:
+    push {r0-r3}
+    mov r1, r0, lsr #5
+    and r0, r0, #31
+    ldr r2, =AUX + A_NOSAVE
+    ldr r3, [r2, r1, lsl #2]
+    mov r12, #1
+    bic r3, r3, r12, lsl r0
+    str r3, [r2, r1, lsl #2]
+    pop {r0-r3}
+    bx lr
+
+
+.pool
+"""
+
+CARD_RETRY = r"""
+; After a card seek or read error: closes the reader so the next job opens the file again. r0 = 1 while retries are left,
+; 0 when the card counts as faulty. Clobbers r0-r3, r12.
+card_retry:
+    push {r4, lr}
+    ldr r4, =AUX
+    ldr r0, [r4, #A_RETRY]
+    cmp r0, #CARD_RETRIES
+    movhs r0, #0
+    pophs {r4, pc}
+    add r0, r0, #1
+    str r0, [r4, #A_RETRY]
+    bl close_reader
+    cmp r0, #0
+    moveq r0, #1
+    movne r0, #0
+    pop {r4, pc}
+.pool
+"""
+
+LIVE_AUX = r"""
+; ------------------------------------------------------------- screens: where the swap works, the lower line
+; At start also the save requests, which outlive a swap that failed later, and the no-save marks.
+aux_init_all:
+    ldr r0, =AUX + A_SAVE
+    add r1, r0, #128
+    mov r2, #0
+ai_save:
+    str r2, [r0], #4
+    cmp r0, r1
+    blo ai_save
+    ldr r0, =AUX + A_NOSAVE
+    add r1, r0, #128
+ai_nosave:
+    str r2, [r0], #4
+    cmp r0, r1
+    blo ai_nosave
+    ldr r0, =AUX + A_NOSAVE_MAGIC
+    ldr r1, =NO_SAVE_MAGIC
+    str r1, [r0]
+aux_init:
+    ldr r0, =AUX
+    mvn r1, #0
+    str r1, [r0, #A_BORROW]
+    str r1, [r0, #A_BASE]
+    mov r1, #0
+    str r1, [r0, #A_SHOWN]
+    str r1, [r0, #A_SCREEN]
+    bx lr
+
+; Per frame: the screen the BLECH menu was opened from, a work buffer borrow ends when its screen is left, the main
+; screen's object goes with the main screen.
+aux_track:
+    ldr r0, =SCREENS
+    ldr r0, [r0]
+    cmp r0, #0
+    bxeq lr
+    ldr r1, [r0, #0x2c]
+    ldr r3, =AUX
+    cmp r1, #BLECH_MENU
+    strne r1, [r3, #A_BASE]
+    ldr r2, [r3, #A_BORROW]
+    cmp r2, r1
+    mvnne r2, #0
+    strne r2, [r3, #A_BORROW]
+    cmp r1, #MAIN
+    movne r2, #0
+    strne r2, [r3, #A_SCREEN]
+    bx lr
+.pool
+"""
+
+LIVE_SCREEN = r"""
+; 1 when the current screen lets the swap load: no window (sampling and every question are windows), not a sample
+; screen nor the BLECH menu opened from one, not the screen that borrowed the work buffer.
+screen_free:
+    ldr r0, =SCREENS
+    ldr r0, [r0]
+    cmp r0, #0
+    beq sf_no
+    ldr r1, [r0, #0x24]
+    cmp r1, #0
+    bne sf_no
+    ldr r0, [r0, #0x2c]
+    ldr r3, =AUX
+    ldr r1, [r3, #A_BORROW]
+    cmp r0, r1
+    beq sf_no
+    cmp r0, #BLECH_MENU
+    ldreq r0, [r3, #A_BASE]
+    sub r1, r0, #SAMPLE_FIRST
+    cmp r1, #SAMPLE_SPAN
+    bls sf_no
+    mov r0, #1
+    bx lr
+sf_no:
+    mov r0, #0
+    bx lr
+.pool
+
+
+; r0 = pattern: r0 its distinct samples in the DSP, r1 those plus the ones the swap can still load.
+pending_count:
+    push {r4-r9, lr}
+    mov r7, #0
+    mov r8, #0
+    cmp r0, #250
+    bhs pc_done
+    ldr r4, =BANK + 0x808
+    add r4, r4, r0, lsl #14
+    mov r9, r4
+    mov r5, #16
+pc_part:
+    ldrh r6, [r4]
+    mov r0, r9
+pc_dup:
+    cmp r0, r4
+    beq pc_new
+    ldrh r1, [r0]
+    cmp r1, r6
+    beq pc_next
+    add r0, r0, #0x330
+    b pc_dup
+pc_new:
+    mov r0, r6
+    bl swap_slot
+    cmp r0, #0
+    beq pc_next
+    mov r0, r6
+    bl resident
+    cmp r0, #0
+    addne r7, r7, #1
+    addne r8, r8, #1
+    bne pc_next
+    mov r0, r6
+    bl loadable
+    add r8, r8, r0
+pc_next:
+    add r4, r4, #0x330
+    subs r5, r5, #1
+    bne pc_part
+pc_done:
+    mov r0, r7
+    mov r1, r8
+    pop {r4-r9, pc}
+.pool
+"""
+
+LIVE_LINE = r"""
+; Per frame on a free screen: while a chosen pattern's samples load, the count (loaded | needed << 16) for the lower
+; line, 0 otherwise. A change marks the line for drawing.
+next_count:
+    push {r4, lr}
+    mov r4, #0
+    ldr r0, =SCREENS
+    ldr r0, [r0]
+    ldr r0, [r0, #0x2c]
+    cmp r0, #MAIN
+    bne nc_set
+    bl PSEL
+    ldrb r1, [r0, #0x341]
+    cmp r1, #0
+    beq nc_set
+    ldr r0, [r0, #0x318]
+    bl pending_count
+    cmp r0, r1
+    orrlo r4, r0, r1, lsl #16
+nc_set:
+    ldr r3, =AUX
+    ldr r0, [r3, #A_SHOWN]
+    cmp r0, r4
+    popeq {r4, pc}
+    str r4, [r3, #A_SHOWN]
+    ldr r0, [r3, #A_SCREEN]
+    cmp r0, #0
+    movne r1, #1
+    strbne r1, [r0, #0x14]
+    pop {r4, pc}
+.pool
+
+; Replaces the call that draws the main screen's lower line (r0 its text, r5 the screen, the fifth argument on the
+; stack): "NEXT:nnn" plus the count instead of the pattern's name while the samples load.
+ss_next_text:
+    push {r1-r4, lr}
+    ldr r4, =AUX
+    str r5, [r4, #A_SCREEN]
+    ldr r1, =ST + MODE
+    ldr r1, [r1]
+    cmp r1, #1
+    bne nt_out
+    ldr r3, [r4, #A_SHOWN]
+    cmp r3, #0
+    beq nt_out
+    ldr r1, =nt_label
+    mov r2, #0
+nt_match:
+    ldrb r12, [r0, r2]
+    ldrb lr, [r1, r2]
+    cmp r12, lr
+    bne nt_out
+    add r2, r2, #1
+    cmp r2, #5
+    blo nt_match
+    add r1, r4, #A_TEXT
+    mov r2, #0
+nt_copy:
+    ldrb r12, [r0, r2]
+    cmp r12, #0
+    beq nt_count
+    strb r12, [r1, r2]
+    add r2, r2, #1
+    cmp r2, #8
+    blo nt_copy
+nt_count:
+    mov r12, #0x20
+    strb r12, [r1, r2]
+    add r0, r1, r2
+    add r0, r0, #1
+    mov r1, r3, lsl #16
+    mov r1, r1, lsr #16
+    bl nt_number
+    mov r12, #0x2F
+    strb r12, [r0], #1
+    mov r1, r3, lsr #16
+    bl nt_number
+    mov r12, #0
+    strb r12, [r0]
+    add r0, r4, #A_TEXT
+nt_out:
+    pop {r1-r4, lr}
+    b 0xC003F7D0
+
+; r0 destination, r1 a number below 100: its digits; r0 behind them. Keeps r3.
+nt_number:
+    mov r2, #0
+nn_tens:
+    cmp r1, #10
+    subhs r1, r1, #10
+    addhs r2, r2, #1
+    bhs nn_tens
+    cmp r2, #0
+    addne r2, r2, #0x30
+    strbne r2, [r0], #1
+    add r1, r1, #0x30
+    strb r1, [r0], #1
+    bx lr
+nt_label:
+    .ascii "NEXT:"
+.align 2
+.pool
+"""
+
+
 def source(screens):
     importer = sample_import.source(state=STATE, file=FIL, descriptor=DESC, normalizer=FIL + 0x240,
                                     prep=OFF["PREP"], bits=OFF["P_BITS"], file_bytes=OFF["P_FBYTES"])
@@ -2585,16 +3351,20 @@ def source(screens):
                                         gate=STATE + OFF['INSTEP'], session=STATE + OFF['SESSION'],
                                         owner=FILE_OWNER, gate_owner=STATE + OFF['INSTEP_TASK'])
     guards = capture_fault.source(STATE + OFF["TSTATE"], admit_import=True, protect_publication=True, card_slot=True) + sample_export_fault.source(STATE + OFF["TSTATE"])
-    main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + native_sample_import.PREVIEW_SOURCE + sample_free.source() + "\n.org CODE2")
-    main = main.replace(".org CODE3", sample_store.publication_source() + "\n.org CODE3")
-    body = main + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
-    body += "\n.pool\n" + FIRST_FIT
+    main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + sample_names.dest_source() + "\n.org CODE2")
+    main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + sample_names.dest_name_source() + "\n.org CODE3")
+    body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
+    body += "\n.pool\n" + FIRST_FIT + LIVE_LINE + sample_names.parser_read_source()
     body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + PLACEMENT + sample_pcm.source() + sample_names.source()
+    body += AUTOSAVE
     body += acquire + native_dsp_scope.source(**scope_args, part='helpers')
     body += native_sample_import.source(native_dsp_acquire.CURRENT_TASK, IMPORT_LOCK, prepare_missing=True) + capture_fault.PUBLICATION + sample_store.short_recovery_source()
+    body += AUTO_SAVE
     body += "\n.org PERSISTENCE_CODE\n" + PUBLISH + sample_store.unsealed_recovery_source()
-    body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW)
-    body += native_sample_persistence.source(PERSIST_RAW)
+    body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
+    body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
+    body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -2614,6 +3384,7 @@ AREAS = ((CODE1, CODE1_END, "CODE1_END"), (CODE2, CODE2_END, "CODE2_END"), (CODE
          (STORE_CODE, STORE_CODE_END, "STORE_CODE_END"),
          (PROTECTION_CODE, PROTECTION_CODE_END, "PROTECTION_CODE_END"),
          (PERSISTENCE_CODE, PERSISTENCE_CODE_END, "PERSISTENCE_CODE_END"),
+         (SEEK_CODE, SEEK_CODE_END, "SEEK_CODE_END"),
          (TRANSPORT, TRANSPORT_END, "TRANSPORT_END"))
 
 
@@ -2622,6 +3393,8 @@ def build_code(screens):
     code = arm.assemble(source(screens), origin=CODE1)
     io, _ = sample_swap_io.build_code(origin=TRANSPORT, state=STATE + OFF["TSTATE"],
                                      write_guard=code.symbols["transfer_job_ok"])
+    if TRANSPORT + len(io) > NO_SAVE_CODE:
+        raise SystemExit("sample transport overlaps the no-save helpers")
     sections = [*code.sections, (TRANSPORT, io)]
     for at, data in sections:
         hi = next(hi for lo, hi, _ in AREAS if lo <= at < hi)
@@ -2699,9 +3472,9 @@ def build_patch(vsb, build=None):
     start.append(dict(file=file_offset(FILE_OWNER), length=len(initial),
                       why='file ownership exists before the early collection loader begins recovery'))
     ram = [ramdecl.area(STATE, FILE_OWNER - STATE, "run time state of the sample swap: mode, cache generation, the running job, failed slots, the file's path", "tools/patch/sample_swap.py:STATE"),
-           ramdecl.area(HIGH, HIGH_END - HIGH, "staging buffer, file object, descriptors, header, cache index and the upper cache of the sample swap", "tools/patch/sample_swap.py:HIGH"),
-           ramdecl.area(PREVIEW, 4, "the sample import's preview: its slot, the SAMPLE EDIT slot before it, its phase", "tools/patch/sample_swap.py:PREVIEW")]
-    assert PREVIEW + 4 == STATE_END
+           ramdecl.area(HIGH, PLUGIN_POOL - HIGH, "staging buffer, file object, descriptors, header, cache index and the active extents of the sample swap", "tools/patch/sample_swap.py:HIGH"),
+           ramdecl.area(ARENA_U, HIGH_END - ARENA_U, "the upper cache of the sample swap, the slots' file clusters and the slot signatures", "tools/patch/sample_swap.py:ARENA_U"),
+           ramdecl.area(PREVIEW, STATE_END - PREVIEW, "the word of the IMPORT SAMPLE preview: cut to 5 s, its length, place allowed", "tools/patch/sample_swap.py:PREVIEW")]
     for lo, hi, name in AREAS:
         end = max(at + len(data) for at, data in sections if lo <= at < hi)
         if end < hi:
@@ -2718,6 +3491,8 @@ def build_patch(vsb, build=None):
 
 
 CALLED_SHA = {
+    0xC00818D8: "f49ed56a5db7270f58dbf77f874d11e5f5b0d86bf3f3b86f0b7f4e18e2b64fd4",
+    0xC0086D30: "93882c283c517082e7c51941a0de3d3b62b7040a6c38c6581baa387018b28c6c",
     0xC0040D50: "2d9a97a5b5b36c713d880df09fe4d93524d9c5b80ceec907ba993356c62c52f6",
     0xC004E3CC: "c10ad0c6f7f6a269e7e8957073a340981e9ef70097015ad7ff9e70cb2962af6b",
     0xC0099788: "3dc5f17a6b72b84f8a00583177f4b09116fcc7489f59811b459b482e65dae036",

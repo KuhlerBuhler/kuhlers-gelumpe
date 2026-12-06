@@ -17,7 +17,7 @@ gesperrt, bis ein Rückweg belegt ist.
 
 | Idee | Stand |
 |---|---|
-| **Sample Swap abschließen:** Der Sample Swap (Dateien größer als der DSP-Speicher, Nachladen von der Karte) ist im Patch-Satz BLECH auf develop, aber nicht veröffentlicht. Offen: den Gesamtexport (EXPORT ALL SAMPLE) durch das dauerhafte Speichern jedes geänderten Slots ersetzen und Gerätetests zu Klang, Stimmen und Aufnahme. | im Emulator geprüft, am Gerät offen ([Patcher](patcher.md), [Bau](messungen/2026-10-26-sample-swap-bau.md), [Speicherdienst](messungen/2026-10-27-sample-store.md)) |
+| **Sample Swap abschließen:** Der Sample Swap (Dateien größer als der DSP-Speicher, Nachladen von der Karte) ist im Patch-Satz BLECH auf develop, aber nicht veröffentlicht. Jeder neue oder geänderte Slot wird selbst gespeichert, EXPORT ALL SAMPLE ist bei laufendem Swap gesperrt. Offen: Gerätetests zu Klang, Stimmen und Aufnahme. | im Emulator geprüft, am Gerät offen ([Patcher](patcher.md), [Bau](messungen/2026-10-26-sample-swap-bau.md), [Speicherdienst](messungen/2026-10-27-sample-store.md)) |
 | **Samples über das Kabel rein und raus, ohne Karte umzustecken.** Hinzufügen und Entfernen geht über USB auf der Seite `Gerät -> Samples` (rot). Offen: einzelne Samples als WAV zurückholen, die übrigen Dateien der Karte lesen, Import ganz ohne SD-Karte aus einem RAM-Puffer. | teilweise gebaut ([Sample-Datei](hintergrund/sample-datei.md), [Virtuelle SD-Karte](hintergrund/virtuelle-sd.md), [Import ohne Karte](messungen/2026-10-08-usb-sample-import-offline.md)) |
 | **SD-Karte über USB lesen,** ohne sie aus dem Gerät zu nehmen. | Dateifunktionen der Firmware im Emulator aufgerufen, Host-Zugriff am Gerät ungeprüft ([Virtuelle SD-Karte](hintergrund/virtuelle-sd.md)) |
 | **Werks-Samples über das Kabel ersetzen:** die dauerhaft gespeicherte Samplebank überschreiben. Am Gerät geht es über das Import-Menü (Patch `import-slots`, Slots ab 19, mit Hacktribe ab 275); offen ist der Schreibweg über Kabel und ob die Bank die Slots ab 501 abdecken kann. | Menüweg im Emulator, Kabelweg offen ([Flash](messungen/2026-10-07-werks-sample-flash.md), [Import](messungen/2026-11-16-import-werks-slots.md)) |
@@ -34,6 +34,8 @@ gesperrt, bis ein Rückweg belegt ist.
 | **Noten aus einer MIDI-Datei auf einen Part schreiben.** | Wunsch ([Idee 111](ideen/111-midi-datei-auf-part.md)) |
 | **OSCs der EMX auf die E2 laden.** | Wunsch aus der Community, nicht untersucht |
 | **Schneller laden, weniger Strom:** Kartentakt, Zeichnen beim Laden, Energiesparen. | recherchiert, am Gerät nichts gemessen ([Idee 56](ideen/56-laden-und-strom.md)) |
+| **Freien Firmware-Sample-Slot belegen:** neben Ei (499) und malbarem Oszillator (498) bleibt ein Slot frei für einen eingebauten Sound. | Idee ([Idee 115](ideen/115-freier-firmware-sample-slot.md)) |
+| **WAV-Dateien der Karte in der App:** Liste aller WAVs auf der Karte, Play in der App, Import direkt in `e2sSample.all`. | Idee ([Idee 116](ideen/116-wav-browser-karte.md)) |
 
 ## Klang und DSP
 
@@ -88,6 +90,12 @@ teilweise gelesen ([DSP, erster Blick](hintergrund/dsp-erster-blick.md)).
 | **News nach dem Update aus den Release Notes erzeugen:** `data/news.mjs` wird von Hand gepflegt, der letzte Eintrag ist 1.3.7. | Idee ([Release](development.md)) |
 | **Ein gemeinsames Format für alle Anpassungen,** in einer Datei wie bei der ESX. | später neu zu planen |
 | **Video-Tutorial zur Installation:** ein Hinweis für den Wizard und die Startseite. | Wunsch aus der Community |
+| **Kamera-Hilfe in der Handy-App:** Kamera aufs Gerät halten, die App beschriftet Tasten und Regler und erklärt das offene BLECH-Menü. | Idee ([Idee 113](ideen/113-handy-kamera-hilfe.md)) |
+| **Zubehör-Tab in der App:** Kabel und Adapter, die man für die Electribe braucht (OTG-Kabel USB-C auf Micro-USB, Datenkabel, Audio, Sync, MIDI, Netzteil, SD-Karten), jeweils mit Erklärung wofür; optional Amazon-Affiliate-Links. | Idee ([Idee 114](ideen/114-zubehoer-tab.md)) |
+| **Beta-Releases in der App:** Vorabstände der Firmware zum Testen, mit passender Testliste. | Idee ([Idee 117](ideen/117-beta-releases-in-der-app.md)) |
+| **Gerätetest-Assistent:** die App führt Punkt für Punkt durch einen Gerätetest und macht einen Bericht. | Idee ([Idee 118](ideen/118-geraetetest-assistent.md)) |
+| **Diagnose über Blechy:** Blechy sammelt Firmware, Gerät, Karte und Fehler und schickt einen Fehlerbericht. | Idee ([Idee 119](ideen/119-blechy-diagnose.md)) |
+| **Community-Seite für Aufnahmen:** Aufnahmen und Videos hochladen, anhören, Like/Dislike und Aufrufzahl bei allem Öffentlichen. | Idee ([Idee 120](ideen/120-community-aufnahmen.md)) |
 
 ## Bewusst verworfen
 

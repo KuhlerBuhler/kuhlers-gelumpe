@@ -58,10 +58,22 @@ def files(dev):
         volume.close()
 
 
+def open_function(dev, keys):
+    """The keys of a walk start with MENU and EDIT right once per function before the one they open; the native list is opened
+    at that function (the ring's MENU opens BLECH's groups) -> the keys after it. "again" in them opens that function anew."""
+    assert keys[0] == "menu"
+    rest = keys[1:]
+    state = 0
+    while rest and rest[0] == "edit_next":
+        state += 1
+        rest = rest[1:]
+    menu_cases.goto_du_function(dev, state)
+    return [(state if key == "again" else key) for key in rest]
+
+
 def export(payload, flash, keys, seconds):
     dev = menu_cases.boot(payload, flash, files=menu_cases.CARD_FOLDER, adapter=True)
-    menu_cases.go(dev, DATA_UTIL)
-    for key in keys:
+    for key in open_function(dev, keys):
         menu_cases.press(dev, key, wait=0.8)
     dev.run(seconds)
     return dev
@@ -98,10 +110,11 @@ def case_import_browser(payload, flash):
         if read is not None:
             dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, a, s, d: read.append(name(uc)),
                               begin=menu_cases.FS_OPEN, end=menu_cases.FS_OPEN)
-        menu_cases.go(dev, DATA_UTIL)
-        for key in keys:
+        for key in open_function(dev, keys):
             if key == "turn":
                 dev.turn(1, 0.8)
+            elif isinstance(key, int):
+                menu_cases.goto_du_function(dev, key)
             else:
                 menu_cases.press(dev, key, wait=0.8)
         return dev, opened
@@ -109,7 +122,7 @@ def case_import_browser(payload, flash):
     patterns = "SD:/KORG/blechtribe/Patterns"
     with_folder = {**menu_cases.CARD_FOLDER, f"{FOLDER}/001_Init Pattern.e2spat": bytes(SINGLE_SIZE)}
     # IMPORT PATTERN (3/18): Patterns, Upper Folder, out of the import and into it again
-    dev, opened = walk(with_folder, ("menu", "edit_next", "edit_next", "menu", "menu", "menu", "exit", "exit", "menu", "menu", "menu"))
+    dev, opened = walk(with_folder, ("menu", "edit_next", "edit_next", "menu", "menu", "menu", "exit", "exit", "again", "menu", "menu"))
     out = [entry("import_opens_patterns_and_again_after_leaving", opened == [patterns, "SD:", patterns] and not dev.m.asserts, opened)]
     dev, opened = walk(with_folder, ("menu", "edit_next", "edit_next", "edit_next", "menu"))
     out.append(entry("import_all_opens_patterns", opened == [patterns] and not dev.m.asserts, opened))

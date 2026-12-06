@@ -2,6 +2,54 @@
  "format": "gelumpe-lang-blech",
  "version": 1,
  "texts": {
+  "bm_ext": {
+   "keep": "Dateiendung"
+  },
+  "bm_folder": {
+   "keep": "Dateipfad"
+  },
+  "bm_t_exit": {
+   "text": "EXIT: WIE IMMER"
+  },
+  "bm_t_kind": {
+   "text": "FALSCHE FIRMWARE"
+  },
+  "bm_t_loading": {
+   "text": "LADE..."
+  },
+  "bm_t_mark": {
+   "keep": "Zeichen"
+  },
+  "bm_t_menu": {
+   "text": "MENU: STARTEN"
+  },
+  "bm_t_no": {
+   "text": "EXIT: NEIN"
+  },
+  "bm_t_none": {
+   "text": "KEINE FIRMWARE"
+  },
+  "bm_t_read": {
+   "text": "KARTE LESEFEHLER"
+  },
+  "bm_t_size": {
+   "text": "FALSCHE GRÖSSE"
+  },
+  "bm_t_start": {
+   "text": "FIRMWARE STARTEN"
+  },
+  "bm_t_sure": {
+   "keep": "Wortlaut der Firmware"
+  },
+  "bm_t_title": {
+   "text": "START VON KARTE"
+  },
+  "bm_t_usual": {
+   "text": "START WIE IMMER"
+  },
+  "bm_t_write": {
+   "text": "WRITE: JA"
+  },
   "calibrate_contrast": {
    "text": "KONTRAST "
   },
@@ -22,6 +70,18 @@
   },
   "data_folder": {
    "keep": "Dateipfad"
+  },
+  "dug_audio_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_pattern_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_sample_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_system_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
   },
   "export_path": {
    "keep": "Dateipfad"
@@ -160,6 +220,12 @@
   },
   "pl_path": {
    "keep": "Dateipfad"
+  },
+  "pv_text_error": {
+   "text": "Fehler"
+  },
+  "pv_text_full": {
+   "keep": "Fachwort bleibt"
   },
   "sample_folder": {
    "keep": "Dateipfad"
@@ -572,9 +638,6 @@
   "str_pedit": {
    "text": "PLUGINS VERWALTEN"
   },
-  "str_percent": {
-   "keep": "Zeichen"
-  },
   "str_pool_full": {
    "text": "Speicher voll"
   },
@@ -592,6 +655,21 @@
   },
   "str_rejected": {
    "text": "abgelehnt"
+  },
+  "str_rs_free": {
+   "text": " frei"
+  },
+  "str_rs_now": {
+   "text": "Aufnahme läuft"
+  },
+  "str_rs_play": {
+   "text": "PLAY drücken"
+  },
+  "str_rs_short": {
+   "text": "zu kurz"
+  },
+  "str_rs_title": {
+   "keep": "Fachwort oder Name bleibt Englisch"
   },
   "str_runtime": {
    "text": "PLUGIN-LAUFZEIT"

@@ -8,7 +8,7 @@ davon bestätigt. Die Messnotizen, aus denen Abschnitte stammen, sind in der Git
 Weiter: [Emulator, blaue Electribe 2](../emulator.md#die-blaue-electribe-2-synth),
 [Die blaue Electribe 2 im Emulator](../messungen/2026-10-15-blaue-electribe.md),
 [BLECHTRIBE mit Hacktribe auf der blauen](../messungen/2026-10-26-blech-hacktribe-blau.md),
-[Rettung](../rettung.md), Gerätetest [Rote Electribe mit blauer Firmware](../geraetetests/offene-geraetetests.md#3-rote-electribe-mit-blauer-firmware).
+[Resampling auf der blauen](blau-resampling.md), [Rettung](../rettung.md), Gerätetest [Rote Electribe mit blauer Firmware](../geraetetests/offene-geraetetests.md#3-rote-electribe-mit-blauer-firmware).
 
 ## Was die blaue ist
 

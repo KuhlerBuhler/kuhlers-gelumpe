@@ -113,11 +113,13 @@ const PATCH_LABELS = {
   "import-slots": "features.importSlots.title",
   "egg-sample": "patcher.patch.eggSample",
   "stage2-memory": "patcher.patch.stage2Memory",
+  "voice-refresh": "patcher.patch.voiceRefresh",
   "update-guard": "patcher.patch.updateGuard",
   "blech-version": "patcher.patch.version",
   "doom-loader": "features.doom.title",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",
+  "blue-resampling-dsp": "patcher.patch.blueResampling",
   "usb-name": "patcher.usbName",
   "lang-de": "patcher.langDe",
 };

@@ -55,10 +55,7 @@ def slot(dev):
 def initialize(dev):
     """DATA UTILITY 5 INITIALIZE PATTERN on the pattern in RAM, confirmed, back on the main screen; returns the pattern's name.
     No wheel before it: with the pattern switch the wheel only browses, and MENU would confirm instead of opening the menu."""
-    menu_cases.go(dev, DATA_UTIL)                       # the ring differs with BLECH's pages in it, so the screen is called by number
-    dev.press("menu", 0.5)
-    for _ in range(4):
-        dev.press("edit_next", 0.3)
+    menu_cases.goto_du_function(dev, 4)                 # the ring differs with BLECH's pages in it, so the native list is opened by its state
     for key, wait in (("menu", 0.6), ("menu", 1.2), ("exit", 0.4), ("exit", 0.4), ("exit", 0.6)):
         dev.press(key, wait)
     name = dev.read(dev.u32(PATTERN_IN_RAM) + 4 + 16, 16)  # the name of the pattern in RAM (as script_menu.s reads its sync group)

@@ -1,6 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Generated cycle, sleep and external FIFO state counterexamples."""
+import os
+from pathlib import Path
+import re
 import struct
+import tempfile
 import unittest
 from unittest.mock import Mock, patch
 from types import SimpleNamespace
@@ -401,6 +405,118 @@ class ArmClock(unittest.TestCase):
             self.assertTrue(ahead[0] and not ahead[1])
         self.assertEqual(exits, {0xC0000078, 0xC000007C})
         self.assertTrue(replayed)             # some status changes came in the middle of a run
+
+
+@unittest.skipUnless(WORKER, 'build a Blackfin worker (tools/dsp/build_qemu.py) or set BFIN_WORKER')
+class IdleSkip(unittest.TestCase):
+    """The QEMU worker passes over the rounds of a loop that comes back to its start unchanged; the anchor it
+    stops at is Korg's idle round by default and moved onto a generated loop here (BLECH_IDLE_ANCHOR)."""
+    LOOP, WORD, COPY = 0x1000, 0x2000, 0x2004
+
+    def worker(self, anchor, statistics):
+        with patch.dict(os.environ, BLECH_IDLE_ANCHOR=f'{anchor:#x}', BLECH_HYBRID_STATS=statistics):
+            backend = BlackfinBackend(WORKER, operating=True)
+        self.addCleanup(backend.close)
+        backend.write(0x1000, bytes(0x10000))
+        # loop: R1 = [P0]; [P1] = R1; CC = R1 == 0; IF CC JUMP loop; JUMP.S 0
+        backend.write(self.LOOP, struct.pack('<5H', 0x9101, 0x9309, 0x0C01, 0x1BFD, 0x2000))
+        backend.set_register(8, self.WORD)
+        backend.set_register(9, self.COPY)
+        backend.set_register(53, self.LOOP)
+        return backend
+
+    def state(self, backend):
+        return ([backend.register(number) for number in (*range(16), 36, 44, 45, 53)], backend.read(self.WORD, 8),
+                backend.clock_status()['cycles'])
+
+    @staticmethod
+    def skipped(prefix):
+        """Cycles passed over, from the statistics of a QEMU worker; None for the GNU worker, which writes none."""
+        for file in Path(prefix).parent.glob(Path(prefix).name + '.*'):
+            found = re.search(r'(\d+) cycles skipped', file.read_text())
+            return int(found.group(1)) if found else None
+        return None
+
+    def test_skipped_rounds_leave_the_state_of_rounds_that_ran(self):
+        with tempfile.TemporaryDirectory() as work:
+            on, off = str(Path(work) / 'on'), str(Path(work) / 'off')
+            skipping, running = self.worker(self.LOOP, on), self.worker(0, off)
+
+            def both(cycles):
+                for count in cycles:
+                    self.assertEqual(skipping.advance(count), running.advance(count))
+                    self.assertEqual(self.state(skipping), self.state(running))
+
+            both((7, 1000, 99991, 3))
+            for backend in (skipping, running):         # the host changes the loaded word: the loop ends
+                backend.write(self.WORD, struct.pack('<I', 5))
+            both((1000, 50000))
+            self.assertEqual(skipping.register(53), self.LOOP + 8)
+            self.assertEqual(skipping.read(self.COPY, 4), struct.pack('<I', 5))
+            for backend in (skipping, running):         # back into the loop with another word to copy
+                backend.write(self.WORD, bytes(4))
+                backend.set_register(53, self.LOOP)
+            both((5000, 3))
+            self.assertEqual(skipping.read(self.COPY, 4), bytes(4))
+            passed = self.skipped(on)
+            if passed is not None:
+                self.assertGreater(passed, 100000)
+                self.assertEqual(self.skipped(off), 0)
+
+
+@unittest.skipUnless(WORKER, 'build a Blackfin worker (tools/dsp/build_qemu.py) or set BFIN_WORKER')
+class DeviceFastPath(unittest.TestCase):
+    """The QEMU worker makes memory DMA register accesses and CYCLES reads itself; BLECH_QEMU_MMR=0 hands them
+    to the GNU simulator. A loop that starts a memory DMA, polls it, stores CYCLES and CYCLES2 and acknowledges
+    it must leave the same state both ways."""
+    LOOP, SOURCE, DESTINATION, LOG = 0x1000, 0x4000, 0x5000, 0x6000
+    PROGRAM = (0x6190, 0x3E10,                  # R0 = 0x32; SYSCFG = R0 (cycle counter on)
+               0xB049, 0xB047,                  # [P1 + 4] = R1; [P0 + 4] = R7 (START_ADDR)
+               0xB60B, 0xB603, 0xB68C, 0xB684,  # X_COUNT = R3, X_MODIFY = R4 (source, destination)
+               0xB50E, 0xB505,                  # W[P1 + 8] = R6; W[P0 + 8] = R5 (CONFIG: start)
+               0x951A, 0x491A, 0x1BFE,          # R2 = W[P3] (Z); CC = BITTST (R2, 3); IF CC JUMP back
+               0x3196, 0x9212, 0x3197, 0x9212,  # [P2++] = CYCLES; [P2++] = CYCLES2
+               0x971C, 0x9724, 0x2FEF)          # W[P3] = R4; W[P4] = R4 (acknowledge); JUMP.S to START_ADDR
+
+    def worker(self, fast, statistics):
+        environment = dict(BLECH_HYBRID_STATS=statistics, **({} if fast else dict(BLECH_QEMU_MMR='0')))
+        with patch.dict(os.environ, environment):
+            backend = BlackfinBackend(WORKER, operating=True)
+        self.addCleanup(backend.close)
+        backend.write(0x1000, bytes(0x10000))
+        backend.write(self.LOOP, struct.pack(f'<{len(self.PROGRAM)}H', *self.PROGRAM))
+        backend.write(self.SOURCE, bytes(range(1, 17)))
+        for number, value in ((1, self.SOURCE), (3, 16), (4, 1), (5, 3), (6, 1), (7, self.DESTINATION),
+                              (8, 0xFFC00F00), (9, 0xFFC00F40), (10, self.LOG), (11, 0xFFC00F28),
+                              (12, 0xFFC00F68), (53, self.LOOP)):
+            backend.set_register(number, value)
+        return backend
+
+    def state(self, backend):
+        return ([backend.register(number) for number in (*range(16), 36, 44, 45, 53)],
+                backend.read(self.DESTINATION, 16), backend.read(self.LOG, 0xA000), backend.clock_status()['cycles'])
+
+    @staticmethod
+    def fast_accesses(prefix):
+        """Device accesses and CYCLES reads QEMU made, from a QEMU worker's statistics; None for the GNU worker."""
+        for file in Path(prefix).parent.glob(Path(prefix).name + '.*'):
+            found = re.search(r'(\d+) device accesses and (\d+) CYCLES reads', file.read_text())
+            return (int(found.group(1)), int(found.group(2))) if found else None
+        return None
+
+    def test_device_accesses_in_qemu_match_the_gnu_simulator(self):
+        with tempfile.TemporaryDirectory() as work:
+            on, off = str(Path(work) / 'on'), str(Path(work) / 'off')
+            fast, slow = self.worker(True, on), self.worker(False, off)
+            for count in (5, 333, 20000, 7, 41111, 2):
+                self.assertEqual(fast.advance(count), slow.advance(count))
+                self.assertEqual(self.state(fast), self.state(slow))
+            self.assertEqual(fast.read(self.DESTINATION, 16), bytes(range(1, 17)))
+            self.assertGreater(fast.register(10), self.LOG + 64)     # the loop went round many times
+            made = self.fast_accesses(on)
+            if made is not None:
+                self.assertGreater(min(made), 10)
+                self.assertEqual(self.fast_accesses(off), (0, 0))
 
 
 if __name__ == '__main__':

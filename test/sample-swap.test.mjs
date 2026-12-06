@@ -16,10 +16,11 @@ import { run } from "./support/spawn.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const PATCH = read("../data/patches/sample-swap.json");
-const SITES = [0xC0038D50, 0xC0038DE0, 0xC0039708, 0xC00395B8, 0xC00364F4, 0xC0036510, 0xC0036748, 0xC0036760, 0xC00366D8, 0xC00366FC, 0xC003621C, 0xC00369F0, 0xC00836F4, 0xC002D684, 0xC005F1D4, 0xC0079A74, 0xC0099FFC, 0xC0099D88, 0xC0040DB4, 0xC00997CC, 0xC0039FB0,
+const SITES = [0xC0038D50, 0xC0038DE0, 0xC0039708, 0xC00395B8, 0xC00364F4, 0xC0036510, 0xC0036748, 0xC0036760, 0xC00366D8, 0xC00366FC, 0xC003621C, 0xC00369F0, 0xC00836F4, 0xC002D684, 0xC005F1D4, 0xC0079A74, 0xC0099FFC, 0xC0099D88, 0xC0040DB4, 0xC00997CC, 0xC006A2A4, 0xC006A2C4, 0xC0086DB4, 0xC0039FB0, 0xC0039FBC,
   0xC0035B3C, 0xC0035BA4, 0xC0035C08, 0xC0035CF8, 0xC0035DA8, 0xC0035DE8, 0xC0035E18, 0xC008C698, 0xC008C6AC, 0xC008C6C4];
 const AREAS = [[0xC019E000, 0xC019F000], [0xC018A4E0, 0xC018AF00], [0xC0187800, 0xC0188000],
-  [0xC019A400, 0xC019C400], [0xC019C400, 0xC019E000], [0xC0186800, 0xC0187800], [0xC01897D0, 0xC0189F00]];
+  [0xC019A400, 0xC019C400], [0xC019C400, 0xC019E000], [0xC0186800, 0xC0187800],
+  [0xC0189D00, 0xC0189F00], [0xC01F6000, 0xC01F7000], [0xC01897D0, 0xC0189D00]];
 const file = address => address - 0xC0000000 + 0x100;
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
@@ -94,8 +95,9 @@ test("the swap code stays clear of the current splash editor payload", () => {
   }
 });
 
-test("its state is in a free run and its buffers and cache above the interrupt stack", () => {
-  assert.deepEqual(PATCH.ram.slice(0, 2).map(r => [r.at, r.length]), [["0xC0188800", 0x1E4], ["0xC274F000", 0xC4000000 - 0xC274F000]]);
+test("its state is in a free run and its buffers and cache above the interrupt stack, around the plugin pool", () => {
+  assert.deepEqual(PATCH.ram.slice(0, 3).map(r => [r.at, r.length]),
+    [["0xC0188800", 0x1E4], ["0xC274F000", 0xC276F000 - 0xC274F000], ["0xC278F000", 0xC4000000 - 0xC278F000]]);
 });
 
 test("it is part of the BLECH set and composes with every other patch of both red builds", async () => {

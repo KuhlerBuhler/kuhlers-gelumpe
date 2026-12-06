@@ -81,6 +81,9 @@ run(...command(python, [
   "--add-data", `${path("../../data/patches")}${sep}data/patches`,
   "--add-data", `${path("../../data/synth-map")}${sep}data/synth-map`,
   "--add-data", `${path("../../data/script/blechy-block.hex")}${sep}data/script`,
+  // The traced SysEx and flash paths DEV MODE keeps closed (sysex_trace.closed_regions) and the egg's sample (egg_sample.read_wav).
+  "--add-data", `${path("../../data/traces")}${sep}data/traces`,
+  "--add-data", `${path("../../data/egg/blech.wav")}${sep}data/egg`,
   // What the cases once asked Node for (node_json.py): the app's users have no Node.
   "--add-data", `${path("../../data/emu/node-results.json")}${sep}data/emu`,
   "--add-data", `${path("../../assets/blechy/splash.bin")}${sep}assets/blechy`,
