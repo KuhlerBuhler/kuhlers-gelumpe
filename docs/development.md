@@ -569,8 +569,8 @@ Patchen selbst im Emulator.
 Ebenso kommen die drei Dateien der [ESX-1](glossary.md#esx-1) (Bootloader 1.01, OS 1.02, DSP-Programm 1.02) nie ins
 Repo. Ihre Prüfung (`.github/workflows/esx-firmware-check.yml`) lädt sie über die Secrets `ESX_BFS_URL`, `ESX_BSS_URL`
 und `ESX_BDS_URL` in einen leeren Ordner `$RUNNER_TEMP/esx` und bricht ab, wenn eine Datei nicht die SHA-256 aus
-`ESX_FIRMWARE` in `tools/ci/firmware-matrix.mjs` hat; in ein Artefakt oder einen Cache geht keine. **Die drei Secrets
-legt der Maintainer an, bevor dieser Stand nach `develop` kommt.** Ohne sie scheitert der Job `verify-esx` mit
+`ESX_FIRMWARE` in `tools/ci/firmware-matrix.mjs` hat; in ein Artefakt oder einen Cache geht keine. Ohne die drei
+Secrets scheitert der Job `verify-esx` mit
 "firmware download secret is not set (ESX_BFS_URL)" (oder dem Namen des fehlenden) und mit ihm der Check `patches`:
 bei jedem Pull Request, der eine Datei aus `ESX_PATHS` (`tools/ci/verify-scope.mjs`) ändert, auch nur einen der
 Bausteine aus `tools/emu`, die beide Geräte laden (etwa `progress.py`, `parallel.py`, `taskcache.py`),
@@ -774,8 +774,8 @@ setzt nur, wer den Code auch so laufen lassen würde. Gemergt werden Fork-PRs we
 (three for the Electribe 2; three for the ESX-1, whose check runs when the pull request touches its paths; each check
 gets only its own), writes no cache and reports the check `patches` on that commit, passed when every check it needs
 passed. A new push removes the label. Pull requests that change `.github/` are not run; they are checked by hand. The
-ESX-1's check needs the secrets `ESX_BFS_URL`, `ESX_BSS_URL` and `ESX_BDS_URL`, which the maintainer adds first. Until
-they exist, `patches` fails on every pull request that touches `ESX_PATHS` in `tools/ci/verify-scope.mjs` (the
+ESX-1's check needs the secrets `ESX_BFS_URL`, `ESX_BSS_URL` and `ESX_BDS_URL`. Without
+them, `patches` fails on every pull request that touches `ESX_PATHS` in `tools/ci/verify-scope.mjs` (the
 modules of `tools/emu` both devices load included) and on every push to `develop` that starts Verify patches, and
 every release fails, also one for the Electribe 2 alone.
 

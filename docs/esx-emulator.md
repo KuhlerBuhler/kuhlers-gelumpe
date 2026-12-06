@@ -1294,7 +1294,7 @@ Electribe 2 in `firmware-check.yml`: bei jedem Pull Request, der etwas ändert, 
 Push nach `develop`, der den Workflow startet, und vor jedem Release ([Entwicklung](development.md#release)). Die drei
 Dateien lädt er über die Secrets `ESX_BFS_URL`, `ESX_BSS_URL` und `ESX_BDS_URL` und prüft sie gegen ihre SHA-256 in
 `tools/ci/firmware-matrix.mjs` (Bootloader 1.01, OS 1.02, DSP-Programm 1.02); in ein Artefakt oder einen Cache geht
-keine. Solange der Maintainer die drei Secrets nicht angelegt hat, scheitert der Job mit "firmware download secret is
+keine. Ohne die drei Secrets scheitert der Job mit "firmware download secret is
 not set" und mit ihm der Check `patches` jedes solchen Pull Requests und Pushes, und jedes Release scheitert, auch
 eines nur für die Electribe 2. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS` ändert,
 braucht sie nicht.
