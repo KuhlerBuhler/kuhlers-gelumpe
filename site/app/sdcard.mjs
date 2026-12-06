@@ -20,7 +20,7 @@
  */
 import { el } from "./fields.mjs";
 import { toast } from "./toast.mjs";
-import { emuBase } from "./emu-link.mjs";
+import { appLog, emuBase } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
 
@@ -62,14 +62,14 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
 
   const api = async (method, path) => {
     const l = link();
-    if (!l) throw new Error(window.__GELUMPE_APP ? t("sd.appEmuDown") : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
+    if (!l) throw new Error(window.__GELUMPE_APP ? t("sd.appEmuDown", { log: appLog(model()) }) : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
     let res;
     try {
       res = await fetch(`${emuBase(l)}${path}`, {
         method, body: method === "POST" ? "{}" : undefined, headers: { "X-Emu-Token": l.token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
       });
     } catch {
-      throw new Error(window.__GELUMPE_APP ? t("sd.appEmuSilent") : t("sd.emuSilent", { port: l.port }));
+      throw new Error(window.__GELUMPE_APP ? t("sd.appEmuSilent", { log: appLog(model()) }) : t("sd.emuSilent", { port: l.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || t("sd.emuStatus", { status: res.status })), { status: res.status });

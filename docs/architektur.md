@@ -7,7 +7,7 @@ Grundlagen der Patches in [patcher.md](patcher.md).
 ## Bauweise
 
 Eine statische Seite ohne Server, verteilt nur als App (Tauri). Die App lädt die Seite
-und startet den Emulator-Dienst selbst.
+und startet die Emulator-Dienste selbst, den der Electribe 2 und den der [ESX-1](glossary.md#esx-1).
 
 - Die Electribe hängt am Rechner. Auf macOS und Linux sendet und empfängt die Desktop-App
   MIDI nativ über den Rust-Teil von Tauri: CoreMIDI auf macOS und ALSA unter Linux.

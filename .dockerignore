@@ -17,8 +17,10 @@ tools/emu/.venv-x64
 **/e2sSample.all
 **/flash_*.bin
 **/*.img
-# The card folder of docker-compose.yaml (./SD) holds Korg samples: compose mounts it, the image never needs it.
+# The card folders of docker-compose.yaml (./SD, and ./SM for the ESX-1) hold Korg samples and files: compose mounts
+# them, the image never needs them.
 SD
+SM
 # ESX-1: bootloader, OS and DSP files, its user data, the NAND and card images of its emulator.
 **/*.BFS
 **/*.bfs

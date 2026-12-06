@@ -13,7 +13,9 @@ kind is kept, every later one starts from it.
 
 The files live in $GELUMPE_CACHE_DIR/boot and /power-on (default ~/.cache/gelumpe), next to the Electribe 2's, and are
 read, written and pruned by the same code (cachefiles.py). The kinds are the same: a key hashes the ESX-1's model (this
-module, its machine.py and what they import, the SH-3 core by its source, `model_hash`), which no key of the Electribe 2
+module, its machine.py and what they import, the SH-3 core by its source, `model_hash`; frozen, where no source is there
+to read, the stamp of the build, `source_hash`; the service, frozen in the app or not, keeps no starts and does not load
+this module), which no key of the Electribe 2
 holds, so the keys of the two never meet, and `prune` goes by age alone, whatever the kind. The files hold
 the firmware's RAM and pages of the NAND with the OS on it, so they belong to the user's machine like the firmware
 itself: never in the repository, never shared. GELUMPE_CACHE=off turns the files and the memory off. check.py prunes
@@ -35,8 +37,35 @@ import sh3  # noqa: E402
 import ssfdc  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
+STAMP = "source-hash.txt"
 # Modules that belong to the process, not to the model: lifetime.py keeps the pid of the process that started this one.
 PROCESS = frozenset(("lifetime",))
+_source = None
+
+
+def source_hash(*folders):
+    """Hash of the source of the ESX-1's emulator, its Python modules and the SH-3 core's sh3.c (and of the Python
+    modules of the given sibling folders of tools/esx, "patch" for the assembler), as the Electribe 2's
+    tools/emu/bootcache.py source_hash: build-sidecar.mjs stamps it into the app's frozen service's bundle, where no
+    source is there to read (the service itself does not load this module)."""
+    global _source
+    if getattr(sys, "frozen", False):
+        # Frozen (the app's sidecar), the modules sit in PyInstaller's archive and HERE holds no .py file:
+        # build-sidecar.mjs stamps the hash of the source of tools/esx/emu and tools/esx/patch into the bundle.
+        if _source is None:
+            _source = (None, (HERE / STAMP).read_text().strip())
+        return _source[1]
+    names = [HERE] + [HERE.parent / f for f in folders]
+    key = tuple(map(str, names))
+    if _source is None or _source[0] != key:
+        h = hashlib.sha256()
+        h.update(sys.version.split()[0].encode())
+        for folder in names:
+            for path in sorted([*folder.glob("*.py"), *folder.glob("*.c")]):
+                h.update(path.name.encode())
+                h.update(path.read_bytes())
+        _source = (key, h.hexdigest())
+    return _source[1]
 
 
 def _module_file(name):
@@ -58,10 +87,15 @@ _models = {}
 def model_hash(*modules):
     """Hash of the source of the given modules and of every module of this repository they import, directly or
     not, and of the SH-3 core (sh3.core_id, its C source): what a machine of a class from them does. A case module that
-    only drives the machine is not part of it, so a new case does not make the kept starts unreachable."""
+    only drives the machine is not part of it, so a new case does not make the kept starts unreachable. Frozen (the
+    app's sidecar) no source file is there to read: the stamp of the build (source_hash) stands for them."""
     if modules not in _models:
-        seen = cachefiles.model_files(("bootcache", "machine", *modules), _module_file)
-        _models[modules] = cachefiles.files_hash(seen, sh3.core_id()), seen
+        if getattr(sys, "frozen", False):
+            seen = frozenset()
+            _models[modules] = cachefiles.files_hash(seen, sh3.core_id(), source_hash("patch")), seen
+        else:
+            seen = cachefiles.model_files(("bootcache", "machine", *modules), _module_file)
+            _models[modules] = cachefiles.files_hash(seen, sh3.core_id()), seen
     return _models[modules][0]
 
 

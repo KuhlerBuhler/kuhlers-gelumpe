@@ -5,6 +5,10 @@ The compiler: `$CC` if set, else `cc` on Linux and macOS. On Windows `cl` from t
 newest Visual Studio with the C++ tools (found with vswhere), else `gcc`. The library goes to the
 temporary directory under a name made from the source, the host and the flags of both kinds of compiler,
 so a changed source or a changed flag is built anew.
+
+A library built ahead comes first: one next to the source (in the app's frozen service the bundle's root,
+sys._MEIPASS) named after the source's hash and the platform (`prebuilt_name`) is loaded without a compiler.
+build-sidecar.mjs and the Dockerfile build it with `prebuild`, so the app and the container bring their core.
 """
 
 import ctypes
@@ -14,6 +18,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 from pathlib import Path
 
@@ -123,10 +128,62 @@ def library_path(source):
     return Path(tempfile.gettempdir()) / 'gelumpe-esx' / f'{source.stem}-{digest(source.read_bytes())}{_suffix()}'
 
 
+def platform_tag():
+    """The system and processor of this Python, as the name of a library built ahead carries it: win32-amd64,
+    win32-arm64, linux-x86_64, linux-aarch64, darwin-arm64, darwin-x86_64. On Windows the processor comes from the
+    interpreter (sysconfig): platform.machine() names the PC's there, so an x64 Python on an ARM PC would look for an
+    arm64 library it cannot load. Elsewhere platform.machine() is the process's (an Intel Python under Rosetta says
+    x86_64)."""
+    if sys.platform == 'win32':
+        python = sysconfig.get_platform()
+        machine = 'x86' if python == 'win32' else python.removeprefix('win-')
+    else:
+        machine = platform.machine().lower()
+    return f'{sys.platform}-{machine}'
+
+
+def prebuilt_name(source):
+    """The name of a library built ahead for the C file `source`: its stem, the start of the SHA-256 of the source
+    with LF line ends (sh3.core_id, so a checkout with CRLF names the same one), the platform and the suffix, such as
+    sh3-0123456789ab-win32-amd64.dll. Another source or another platform is another name, which nothing loads."""
+    source = Path(source)
+    code = source.read_bytes().replace(b'\r\n', b'\n')
+    return f'{source.stem}-{hashlib.sha256(code).hexdigest()[:12]}-{platform_tag()}{_suffix()}'
+
+
+def prebuilt_path(source):
+    """Where a library built ahead for the C file `source` sits, there or not: next to the source, and in the app's
+    frozen service in the bundle's root (sys._MEIPASS), where build-sidecar.mjs puts it and sh3.c."""
+    source = Path(source).resolve()
+    return Path(getattr(sys, '_MEIPASS', '') or source.parent) / prebuilt_name(source)
+
+
+def prebuild(source, folder):
+    """Builds the library for the C file `source` into `folder` under its prebuilt name, for the app's frozen service
+    (build-sidecar.mjs) and the container (Dockerfile), and returns its path. Raises BuildError without a compiler."""
+    source = Path(source).resolve()
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / prebuilt_name(source)
+    work = Path(tempfile.mkdtemp(prefix=f'{source.stem}-', dir=folder))
+    try:
+        partial = work / f'{source.stem}{_suffix()}'
+        _build(source, partial, work)
+        os.replace(partial, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return target
+
+
 def library(source):
-    """The built and loaded library for the C file `source`. Raises BuildError without a compiler."""
+    """The loaded library for the C file `source`: the one built ahead (prebuilt_path) when it is there, else the one
+    built on this host, built now if need be. Raises BuildError without a compiler."""
     source = Path(source).resolve()
     if source not in _LOADED:
+        ready = prebuilt_path(source)
+        if ready.is_file():
+            _LOADED[source] = ctypes.CDLL(str(ready))
+            return _LOADED[source]
         target = library_path(source)
         home = target.parent
         home.mkdir(exist_ok=True)

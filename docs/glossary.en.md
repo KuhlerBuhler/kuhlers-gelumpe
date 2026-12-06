@@ -362,7 +362,8 @@ See: [esx-emulator.md](esx-emulator.md)
 
 ## Sidecar
 
-The frozen (PyInstaller) emulator service that the desktop app starts next to the page.
+A frozen (PyInstaller) emulator service that the desktop app starts next to the page: one for the Electribe 2, one for
+the [ESX-1](#esx-1).
 
 See: [development.md](development.md) (section "Die App"), `tools/emu/build-sidecar.mjs`
 

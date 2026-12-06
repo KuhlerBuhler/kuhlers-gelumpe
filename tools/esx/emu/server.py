@@ -63,11 +63,29 @@ def build_failure(error):
 
 
 def core_missing():
-    """Neither a built SH-3 core nor a compiler to build it (native.library): a CC that names no program is none."""
-    if native.library_path(sh3.SOURCE).exists():
+    """Neither a built SH-3 core (one built ahead, as the app and the container bring it, or one built here before)
+    nor a compiler to build it (native.library): a CC that names no program is none."""
+    if native.prebuilt_path(sh3.SOURCE).is_file() or native.library_path(sh3.SOURCE).exists():
         return False
     cc = os.environ.get("CC")
     return shutil.which(cc) is None if cc else native.compiler() is None
+
+
+def core_warning():
+    """What the service says about the SH-3 core at its start, or None. Neither a core nor a compiler is
+    MISSING_COMPILER. A core built ahead, as the app and the container bring it, is loaded now, as the Electribe 2's
+    service imports Unicorn at its start: one that does not load (built for another processor, without a function of
+    sh3.c) says so in the log, and sidecar-smoke.mjs and the container's test fail on it. Any other core is loaded or
+    built at the first start, as before."""
+    if core_missing():
+        return MISSING_COMPILER
+    ready = native.prebuilt_path(sh3.SOURCE)
+    if ready.is_file():
+        try:
+            sh3.load()
+        except (OSError, AttributeError, RuntimeError) as error:
+            return f"Der SH-3-Kern {ready.name} lässt sich nicht laden: {error}"
+    return None
 
 
 def firmware_of(data):
@@ -565,8 +583,9 @@ def main():
                         help="for tests: delete the card folder and the NAND folder when the service ends. "
                              "Needs --sm-dir inside the temporary folder; the NAND then lives in <sm-dir>/nand")
     args = parser.parse_args()
-    if core_missing():
-        print(f"Achtung: {MISSING_COMPILER}", file=sys.stderr, flush=True)
+    warning = core_warning()
+    if warning:
+        print(f"Achtung: {warning}", file=sys.stderr, flush=True)
     if args.ephemeral and not (args.sm_dir and http_service.inside_temp(args.sm_dir)
                                and (not args.nand_dir or http_service.inside_temp(args.nand_dir))):
         print("--ephemeral deletes folders, so --sm-dir (and --nand-dir) must be given and lie inside the temporary folder.", file=sys.stderr)

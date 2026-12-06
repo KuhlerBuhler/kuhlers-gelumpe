@@ -24,7 +24,7 @@ npm run setup:emu    # einmalig: Python-Umgebung mit Unicorn für den Emulator
 npm run build:site   # dist/ für die App erzeugen
 npm run build:codemirror   # site/vendor/codemirror.mjs neu bauen, nur nach einer Änderung an tools/codemirror-entry.mjs
 npm run build:blech-patch   # BLECH-Patchdateien für ein Release bauen (siehe unten)
-npm run build:sidecar   # den Emulator-Dienst für die App einfrieren (siehe "Die App")
+npm run build:sidecar   # beide Emulator-Dienste für die App einfrieren (siehe "Die App")
 npm run verify:patches -- VSB...   # die Kopien des Patchers einmal prüfen, ihre Prüfsummen nach data/patches/verified.json (siehe unten)
 
 npm test             # alle Tests, die ohne Hardware und ohne Korg-Daten laufen (Einheitstests)
@@ -43,24 +43,33 @@ In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:
 
 ## Im Container
 
-`docker compose up --build` baut die Seite und den Emulator in ein Abbild und
-veröffentlicht beide auf der Schleife. Danach liegt der Editor unter
-http://localhost:8737/ und verbindet sich selbst mit dem Emulator auf 8740. Die
-beiden Ports behalten ihre Zahlen, sonst findet die Seite den Emulator nicht.
+`docker compose up --build` baut die Seite und beide Emulatoren in ein Abbild und
+veröffentlicht sie auf der Schleife. Danach liegt der Editor unter
+http://localhost:8737/ und verbindet sich selbst mit den Emulatoren auf 8740 (Electribe 2)
+und 8741 ([ESX-1](glossary.md#esx-1)). Die drei Ports behalten ihre Zahlen, sonst findet die
+Seite die Emulatoren nicht.
 Das Abbild setzt `GELUMPE_HOST=0.0.0.0`, weil ein veröffentlichter Port den
 Container an seiner eigenen Adresse erreicht und nie an 127.0.0.1 darin; ohne
-die Variable lauscht der Dienst nur auf 127.0.0.1. Die Karte des Emulators liegt
+die Variable lauschen die Dienste nur auf 127.0.0.1. Die Karte des Emulators liegt
 im Ordner `SD` neben `docker-compose.yaml` (im Container `/SD`, die Dateien unter
 `SD/card/KORG/...`), der Flash im Volume `gelumpe`; ein neuer Container behält beide.
-Den Ordner vor dem ersten Start selbst anlegen (`mkdir SD`): legt ihn Docker an,
-gehört er root, und der Emulator im Container (Nutzer `node`, UID 1000) kann nicht
-hineinschreiben. Der Editor hat keine
-Anmeldung, deshalb bleiben beide Ports auf 127.0.0.1. Ohne Docker gilt `npm start`
+Ebenso liegt die [SmartMedia](glossary.md#smartmedia)-Karte der ESX-1 im Ordner `SM` (im Container
+`/SM`, die Dateien unter `SM/card/`) und ihr NAND im Volume `gelumpe`.
+Beide Ordner vor dem ersten Start selbst anlegen (`mkdir SD SM`): legt Docker sie an,
+gehören sie root, und die Emulatoren im Container (Nutzer `node`, UID 1000) können nicht
+hineinschreiben. Wer den Container schon ohne die ESX-1 betrieben hat, legt `SM` vor dem
+nächsten `docker compose up` an; hat Docker den Ordner schon angelegt, gibt `sudo chown 1000:1000 SM`
+ihn dem Nutzer des Containers. Sonst endet der Dienst der ESX-1 gleich nach dem Start
+("Kartenordner: ...") und wird immer wieder neu gestartet (`tools/start.mjs`). Den
+[SH-3](glossary.md#sh-3)-Kern der ESX-1 baut das `Dockerfile` in einer eigenen Stufe mit gcc und
+legt nur die Bibliothek neben `sh3.c` ([Bauen](esx-emulator.md#bauen)); das Abbild hat keinen
+Compiler und keine Firmware. Der Editor hat keine
+Anmeldung, deshalb bleiben alle drei Ports auf 127.0.0.1. Ohne Docker gilt `npm start`
 wie oben.
 
 Den Zustand zeigt `docker compose ps`: das Abbild hat einen Healthcheck auf die
 Seite (`Dockerfile`), gesund heißt also, dass die Seite unter Port 8737 antwortet.
-Der Emulator gehört nicht dazu, er läuft erst, wenn jemand am Editor das Gerät
+Die Emulatoren gehören nicht dazu, sie laufen erst, wenn jemand am Editor ein Gerät
 einschaltet.
 
 Ein Release legt dasselbe Abbild auch in GitHubs Paketregister ab, für linux/amd64
@@ -70,7 +79,7 @@ trägt `docker-compose.yaml` schon bei `image`, deshalb reichen
 `docker compose pull` und danach `docker compose up`, ohne dass du selbst baust.
 `docker compose up --build` baut auch dann aus diesem Ordner, wenn das Abbild
 schon liegt; ein selbst gebautes trägt denselben Namen, ein späteres `pull`
-ersetzt es. Der Ordner `SD` bleibt in beiden Fällen nötig, denn die Karte liegt in
+ersetzt es. Die Ordner `SD` und `SM` bleiben in beiden Fällen nötig, denn die Karten liegen in
 keinem Abbild.
 
 Eine bestimmte Version statt `:latest` nimmt `GELUMPE_IMAGE`, etwa
@@ -281,7 +290,8 @@ Der Emulator der ESX-1 mit eigenem [SH-3](glossary.md#sh-3)-Kern liegt in `tools
 Sein Dienst (`tools/esx/emu/server.py`) hört auf Port 8741 und nimmt seinen Schlüssel aus `ESX_EMU_TOKEN`, wie der der
 Electribe 2 auf 8740 mit `E2_EMU_TOKEN`; was bei beiden nicht vom Gerät abhängt, steht in `tools/emu/http_service.py`
 ([Der Dienst](esx-emulator.md#der-dienst)). In der Seite läuft er mit `npm start`, allein startet ihn `npm run emu:esx`
-([Start](esx-emulator.md#start)).
+([Start](esx-emulator.md#start)); die App und der Container starten ihn neben dem der Electribe 2 ([Die App](#die-app),
+[Im Container](#im-container)).
 
 Code in einem Haken verschiebt die Phase aller späteren Bilder. Ein zeitkritischer Fall kann deshalb auf nur einem Build
 rot werden. Erst den Build ohne die Änderung prüfen: ist der grün und reicht eine etwas längere Wartezeit, die Wartezeit
@@ -347,24 +357,44 @@ Gerät mit älterer, gleicher und neuerer Version).
 
 ## Die App
 
-Eine Desktop-App (Tauri v2) um dieselbe Seite. Sie startet den Emulator-Dienst selbst
-(freier Port, frischer Token) und beendet ihn beim Schließen. Karte und Flash bleiben in
-`~/.gelumpe`. Gebaut wird für macOS (Apple Silicon und Intel), Windows x64 und Linux x64.
+Eine Desktop-App (Tauri v2) um dieselbe Seite. Sie startet beide Emulator-Dienste selbst, den der
+Electribe 2 und den der [ESX-1](esx-emulator.md#der-dienst), jeden mit freiem Port, frischem Token und
+einem Wächter, der ihn nach einem Ende auf demselben Port neu startet, und beendet sie beim Schließen.
+Die Seite bekommt beide Links in der Adresse (`#emu=<Port>:<Schlüssel>&esx=<Port>:<Schlüssel>`).
+Karte und Flash, SmartMedia-Karte und NAND bleiben in `~/.gelumpe`; was ein Dienst ausgibt, steht in
+`~/.gelumpe/emu.log` und `~/.gelumpe/esx-emu.log`. Einen Dienst, der schon läuft und sich in der
+`service.json` neben seinem Kartenordner meldet (`~/.gelumpe/sd`, `~/.gelumpe/sm`), nimmt die App, wenn
+er ihre Version hat; einen einer anderen Version beendet sie und startet ihren eigenen. Kommt einer der
+beiden Dienste nicht hoch, öffnet die App nicht, auch nicht für das andere Gerät: Sie sagt, warum (hat sich der
+Dienst beendet, mit den letzten Zeilen seines Logs), und beendet den der Electribe 2 wieder, wenn sie ihn gerade
+gestartet hat. Gebaut wird für macOS (Apple Silicon und Intel), Windows x64 und Linux x64.
 
 Aus den Quellen: einmal `npm run setup:emu` und `cargo install tauri-cli --version "^2" --locked`,
-dann `npm run app:dev` (nimmt das Python der venv, kein gebautes Sidecar nötig). Läuft schon ein
-Emulator auf `~/.gelumpe/sd`, weigert sich der zweite.
+dann `npm run app:dev` (nimmt das Python der venv, kein gebautes [Sidecar](glossary.md#sidecar) nötig). Läuft schon ein
+Emulator auf `~/.gelumpe/sd` oder einer der ESX-1 auf `~/.gelumpe/sm`, weigert sich der zweite.
 
 **Bauen** auf dem eigenen Rechner: `npm run app:build -- --bundles <Format>`. Das baut die Seite,
-friert den Dienst per PyInstaller zu einem Sidecar ein (`npm run build:sidecar` allein geht auch)
-und packt die App nach `src-tauri/target/release/bundle/`. PyInstaller kann nicht quer bauen: jedes
+friert beide Dienste per PyInstaller zu je einem Sidecar ein, `Gelumpe Emulator` und
+`Gelumpe ESX Emulator` (`npm run build:sidecar` allein geht auch), und packt die App nach
+`src-tauri/target/release/bundle/`. Den SH-3-Kern der ESX-1 baut es dabei mit dem C-Compiler des Ziels
+vorab und legt ihn mit `sh3.c` ins Sidecar ([Bauen](esx-emulator.md#bauen)): Wer die App benutzt, braucht
+keinen Compiler. PyInstaller kann nicht quer bauen: jedes
 Ziel wird auf seinem eigenen System gebaut, mit der Version aus `npm run release -- prepare`.
-`node tools/emu/sidecar-smoke.mjs` startet das gebaute Sidecar und schickt ihm eine Kurzprüfung mit
-zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500 nennt das
-fehlende Modul. CI macht das nach jedem Sidecar-Build.
+`node tools/emu/sidecar-smoke.mjs` startet die gebauten Sidecars. Das der Electribe 2 bekommt eine
+Kurzprüfung mit zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500
+nennt das fehlende Modul. Das der ESX-1 läuft ohne Compiler (`CC` nennt kein Programm) und lädt beim Start
+den vorab gebauten Kern aus dem Bündel, wie der Dienst der Electribe 2 beim Start Unicorn lädt; eine Warnung
+über den Kern ("Achtung: Der SH-3-Kern ...") hieße, dass er im Sidecar fehlt oder sich dort nicht laden lässt.
+Dann bekommt es eine selbst gebaute Firmware ohne ein Byte von Korg: zwei eigene Befehle am Resetvektor unter
+den drei Köpfen, die `firmware.py` liest, Wortsumme 0. Der Dienst nimmt sie an (200, `loaded`), der Start
+scheitert am [Profil](esx-emulator.md#profil-wo-die-stellen-sitzen) mit 400. Weiter kommt keine selbst gebaute
+Firmware, denn das Profil erkennt die Stellen an Hashes von Korgs Code. Mit `tools/emu/server.py` und
+`tools/esx/emu/server.py` statt der Binärdateien läuft dieselbe Prüfung ungefroren mit dem Python der venv, ohne
+den Teil über den vorab gebauten Kern (der Dienst baut ihn dann wie sonst). CI macht das nach jedem Sidecar-Build.
 
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
-Python 3.10+ (die venv und PyInstaller legt der Build selbst an).
+Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und für den SH-3-Kern ein C-Compiler, wie ihn
+Rust ohnehin braucht (Xcode Command Line Tools, Visual Studio mit den C++-Werkzeugen, gcc).
 
 | System | Zusätzlich einmalig | Befehl | Datei |
 |---|---|---|---|
@@ -380,8 +410,8 @@ kommen alle in den Ordner `dist-release/` im Repo auf dem Rechner, der das Relea
 Auf GitHub baut der Workflow "Build apps" (von Hand starten, mit der Version) Windows, Linux und,
 wenn angehakt, macOS Apple Silicon und Intel (Runner `macos-15-intel`) gleichzeitig, daneben laufen `cargo test` und `cargo clippy` je
 System. Die Dateien liegen danach als Artefakte am Lauf; schlägt ein Build oder ein Test fehl, löscht der
-letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und das eingefrorene
-Sidecar kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
+letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und die eingefrorenen
+Sidecars kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
 sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
 
 Für MIDI braucht das Linux-Paket zur Laufzeit ALSA (`libasound.so.2`, auf Debian und Ubuntu
@@ -422,8 +452,10 @@ bleibt die native Windows-Anbindung ausgeschaltet.
 
 **macOS Intel** baut ein Apple-Silicon-Mac unter Rosetta: `rustup target add x86_64-apple-darwin`
 und ein x86_64-Python 3.10+ (zum Beispiel `uv python install cpython-3.12-macos-x86_64`, Pfad mit
-`uv python find cpython-3.12-macos-x86_64`). Das Sidecar wird mit diesem Python in einer eigenen
-venv (`tools/emu/.venv-x64`) eingefroren und unter Rosetta ausgeführt.
+`uv python find cpython-3.12-macos-x86_64`). Die Sidecars werden mit diesem Python in einer eigenen
+venv (`tools/emu/.venv-x64`) eingefroren und unter Rosetta ausgeführt; den SH-3-Kern baut dabei der Compiler,
+den dieses Python unter Rosetta aufruft. Dass der Kern so für x86_64 entsteht, ist offen (auf keinem Mac
+geprüft); die Intel-Dateien eines Release baut CI auf einem Intel-Runner.
 
 Die App prüft beim Start und alle paar Stunden das neueste Release und zeigt oben "Neue Version
 verfügbar". Ein Klick lädt die passende Datei in den Downloads-Ordner und startet die Installation
@@ -436,7 +468,7 @@ Dieselbe Seite als APK, noch ohne MIDI und ohne Emulator. Der Rust-Teil startet 
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI gilt als nicht vorhanden, Speichern geht
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
-liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt den Sidecar weg.
+liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,
 `rustup target add aarch64-linux-android`, dann mit `ANDROID_HOME`, `NDK_HOME` und `JAVA_HOME`:

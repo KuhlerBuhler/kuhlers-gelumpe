@@ -1,11 +1,12 @@
-// The app is a window around site/ and a child process, the emulator service
-// (tools/emu/server.py, frozen with PyInstaller into the binary `Gelumpe Emulator`).
-// On launch it picks a free port and a fresh token, starts the service, waits
-// until it answers, and opens the page with the link in the address
-// (`#emu=port:token`), the same link the service prints in the browser setup.
-// On quit it sends SIGTERM so the service writes the card and the flash back.
-// While the app runs, a watchdog starts the service again on the same port and
-// token when it ends, so the page reconnects by itself.
+// The app is a window around site/ and two child processes, the emulator services
+// of the Electribe 2 (tools/emu/server.py, frozen with PyInstaller into the binary
+// `Gelumpe Emulator`) and of the ESX-1 (tools/esx/emu/server.py, frozen into
+// `Gelumpe ESX Emulator`). On launch it picks a free port and a fresh token for
+// each, starts them, waits until they answer, and opens the page with both links
+// in the address (`#emu=port:token&esx=port:token`), the links the services print
+// in the browser setup. On quit it sends SIGTERM so the services write the card,
+// the flash and the NAND back. While the app runs, a watchdog per service starts
+// it again on the same port and token when it ends, so the page reconnects by itself.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -28,6 +29,52 @@ struct Service {
     quitting: Arc<AtomicBool>,
 }
 
+/// Both services of the app, the Electribe 2's and the ESX-1's.
+struct Services(Vec<Service>);
+
+/// What sets one emulator service apart from the other. The rest (port, token, watchdog, service.json, the version
+/// check) is the same for both.
+struct Kind {
+    /// The frozen service next to the app binary (`externalBin` in tauri.conf.json).
+    binary: &'static str,
+    /// The source the venv runs without it (cargo tauri dev).
+    script: &'static str,
+    /// The variable the service takes its token from.
+    token_env: &'static str,
+    /// The variable that names the card folder the service announces itself in, and that folder below ~/.gelumpe
+    /// without it.
+    root_env: &'static str,
+    root_dir: &'static str,
+    /// The service's log below ~/.gelumpe.
+    log: &'static str,
+    /// The part of the page's address that carries its link (site/app/emu-link.mjs).
+    link: &'static str,
+    /// How the messages name it.
+    service: &'static str,
+}
+
+static E2: Kind = Kind {
+    binary: "Gelumpe Emulator",
+    script: "tools/emu/server.py",
+    token_env: "E2_EMU_TOKEN",
+    root_env: "GELUMPE_SD_DIR",
+    root_dir: "sd",
+    log: "emu.log",
+    link: "emu",
+    service: "Emulator-Dienst",
+};
+
+static ESX: Kind = Kind {
+    binary: "Gelumpe ESX Emulator",
+    script: "tools/esx/emu/server.py",
+    token_env: "ESX_EMU_TOKEN",
+    root_env: "GELUMPE_SM_DIR",
+    root_dir: "sm",
+    log: "esx-emu.log",
+    link: "esx",
+    service: "ESX-1-Emulator-Dienst",
+};
+
 fn free_port() -> std::io::Result<u16> {
     Ok(TcpListener::bind("127.0.0.1:0")?.local_addr()?.port())
 }
@@ -44,14 +91,14 @@ fn token() -> Result<String, String> {
 
 /// The frozen service next to the app binary; without it (cargo tauri dev) the
 /// source tree's service run by the venv of `npm run setup:emu`.
-fn service_command() -> Result<Command, String> {
+fn service_command(kind: &Kind) -> Result<Command, String> {
     let exe =
         std::env::current_exe().map_err(|e| format!("Der Pfad der App ist unbekannt: {e}"))?;
     let dir = exe.parent().ok_or("Der Ordner der App ist unbekannt.")?;
     let name = if cfg!(windows) {
-        "Gelumpe Emulator.exe"
+        format!("{}.exe", kind.binary)
     } else {
-        "Gelumpe Emulator"
+        kind.binary.to_string()
     };
     let frozen = dir.join(name);
     if frozen.exists() {
@@ -68,12 +115,18 @@ fn service_command() -> Result<Command, String> {
     } else {
         PathBuf::from("python3")
     });
-    cmd.arg(root.join("tools/emu/server.py"));
+    cmd.arg(root.join(kind.script));
     Ok(cmd)
 }
 
-fn start_service(port: u16, token: &str, version: &str, again: bool) -> Result<Child, String> {
-    let mut cmd = service_command()?;
+fn start_service(
+    kind: &Kind,
+    port: u16,
+    token: &str,
+    version: &str,
+    again: bool,
+) -> Result<Child, String> {
+    let mut cmd = service_command(kind)?;
     // The frozen service is a console program: started from a window app, Windows opens a console window
     // for it, and closing that window ends the emulator. It gets none; its output goes to the log anyway.
     #[cfg(windows)]
@@ -92,38 +145,41 @@ fn start_service(port: u16, token: &str, version: &str, again: bool) -> Result<C
         .arg("https://tauri.localhost")
         .arg("--parent-pid")
         .arg(std::process::id().to_string())
-        .env("E2_EMU_TOKEN", token)
+        .env(kind.token_env, token)
         // Written into service.json: a later app reuses this service only when it is its own version.
         .env("GELUMPE_APP_VERSION", version);
-    // What the service prints goes to ~/.gelumpe/emu.log, so a failure on a user's machine can be read afterwards.
-    if let Some(log) = log_file(again) {
+    // What the service prints goes to its log, ~/.gelumpe/emu.log or esx-emu.log, so a failure on a user's machine
+    // can be read afterwards.
+    if let Some(log) = log_file(kind, again) {
         if let (Ok(out), Ok(err)) = (log.try_clone(), log.try_clone()) {
             cmd.stdout(Stdio::from(out)).stderr(Stdio::from(err));
         }
     }
+    let service = kind.service;
     cmd.spawn()
-        .map_err(|e| format!("Der Emulator-Dienst ließ sich nicht starten: {e}"))
+        .map_err(|e| format!("Der {service} ließ sich nicht starten: {e}"))
 }
 
-fn wait_for(port: u16, child: &mut Child) -> Result<(), String> {
+fn wait_for(kind: &Kind, port: u16, child: &mut Child) -> Result<(), String> {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
     let deadline = Instant::now() + Duration::from_secs(60);
+    let service = kind.service;
     while Instant::now() < deadline {
         if let Ok(Some(status)) = child.try_wait() {
-            let tail = log_tail()
-                .map(|t| format!("\n\nAus ~/.gelumpe/emu.log:\n{t}"))
+            let tail = log_tail(kind)
+                .map(|t| format!("\n\nAus ~/.gelumpe/{}:\n{t}", kind.log))
                 .unwrap_or_default();
-            return Err(format!("Der Emulator-Dienst ist beendet ({status}). Läuft schon eine andere Instanz auf demselben Kartenordner?{tail}"));
+            return Err(format!("Der {service} ist beendet ({status}). Läuft schon eine andere Instanz auf demselben Kartenordner?{tail}"));
         }
         if TcpStream::connect_timeout(&addr, Duration::from_millis(200)).is_ok() {
             return Ok(());
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err("Der Emulator-Dienst antwortet nicht.".into())
+    Err(format!("Der {service} antwortet nicht."))
 }
 
-fn log_path() -> Option<PathBuf> {
+fn log_path(kind: &Kind) -> Option<PathBuf> {
     Some(
         PathBuf::from(std::env::var_os(if cfg!(windows) {
             "USERPROFILE"
@@ -131,13 +187,13 @@ fn log_path() -> Option<PathBuf> {
             "HOME"
         })?)
         .join(".gelumpe")
-        .join("emu.log"),
+        .join(kind.log),
     )
 }
 
 /// The service's log, new at launch; a restart by the watchdog writes behind what the ended one said.
-fn log_file(again: bool) -> Option<std::fs::File> {
-    let path = log_path()?;
+fn log_file(kind: &Kind, again: bool) -> Option<std::fs::File> {
+    let path = log_path(kind)?;
     std::fs::create_dir_all(path.parent()?).ok()?;
     std::fs::OpenOptions::new()
         .create(true)
@@ -149,15 +205,16 @@ fn log_file(again: bool) -> Option<std::fs::File> {
 }
 
 /// The last lines of the log, for the dialog when the service does not come up.
-fn log_tail() -> Option<String> {
-    let text = std::fs::read_to_string(log_path()?).ok()?;
+fn log_tail(kind: &Kind) -> Option<String> {
+    let text = std::fs::read_to_string(log_path(kind)?).ok()?;
     let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
     (!lines.is_empty()).then(|| lines[lines.len().saturating_sub(6)..].join("\n"))
 }
 
-/// Where a running service announces itself: next to the card folder's lock.
-fn announce_file() -> Option<PathBuf> {
-    let root = match std::env::var_os("GELUMPE_SD_DIR") {
+/// Where a running service announces itself: next to the card folder's lock (~/.gelumpe/sd for the Electribe 2's,
+/// ~/.gelumpe/sm for the ESX-1's).
+fn announce_file(kind: &Kind) -> Option<PathBuf> {
+    let root = match std::env::var_os(kind.root_env) {
         Some(dir) if !dir.is_empty() => PathBuf::from(dir),
         _ => PathBuf::from(std::env::var_os(if cfg!(windows) {
             "USERPROFILE"
@@ -165,7 +222,7 @@ fn announce_file() -> Option<PathBuf> {
             "HOME"
         })?)
         .join(".gelumpe")
-        .join("sd"),
+        .join(kind.root_dir),
     };
     Some(root.join("service.json"))
 }
@@ -184,9 +241,9 @@ struct Running {
 /// still running or one that ended without taking its service along), only
 /// when it is alive: /status answers with the token of the file. A stale
 /// file (the service crashed) finds nothing.
-fn running_service() -> Option<Running> {
+fn running_service(kind: &Kind) -> Option<Running> {
     let info: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(announce_file()?).ok()?).ok()?;
+        serde_json::from_slice(&std::fs::read(announce_file(kind)?).ok()?).ok()?;
     let port = u16::try_from(info.get("port")?.as_u64()?).ok()?;
     let token = info.get("token")?.as_str()?.to_string();
     if !token
@@ -220,13 +277,14 @@ fn fits(found: Option<&str>, own: &str) -> bool {
 
 /// Ends a service of another version so this app can start its own on the same card folder. It answered
 /// /status for the token of service.json, so it is one of ours. Asked to leave first where the system can
-/// (it saves card and flash), killed when it is still there after 15 s.
-fn end_stale(found: &Running) -> Result<(), String> {
+/// (it saves card and flash, or card and NAND), killed when it is still there after 15 s.
+fn end_stale(kind: &Kind, found: &Running) -> Result<(), String> {
+    let service = kind.service;
     let Some(pid) = found.pid else {
-        return Err("Ein Emulator-Dienst einer anderen Version läuft noch und nennt keine Prozessnummer. Bitte beende ihn (Task-Manager / Aktivitätsanzeige) und starte die App neu.".into());
+        return Err(format!("Ein {service} einer anderen Version läuft noch und nennt keine Prozessnummer. Bitte beende ihn (Task-Manager / Aktivitätsanzeige) und starte die App neu."));
     };
     eprintln!(
-        "Emulator-Dienst der Version {} (pid {pid}) läuft noch, beende ihn.",
+        "{service} der Version {} (pid {pid}) läuft noch, beende ihn.",
         found.version.as_deref().unwrap_or("unbekannt")
     );
     #[cfg(unix)]
@@ -250,7 +308,7 @@ fn end_stale(found: &Running) -> Result<(), String> {
     kill_pid(pid);
     std::thread::sleep(Duration::from_millis(500));
     if alive(pid) {
-        return Err(format!("Der alte Emulator-Dienst (pid {pid}) lässt sich nicht beenden. Bitte beende ihn (Task-Manager / Aktivitätsanzeige) und starte die App neu."));
+        return Err(format!("Der alte {service} (pid {pid}) lässt sich nicht beenden. Bitte beende ihn (Task-Manager / Aktivitätsanzeige) und starte die App neu."));
     }
     Ok(())
 }
@@ -305,6 +363,7 @@ fn answers(port: u16, token: &str) -> bool {
 /// or the one somebody else started stops answering, it starts its own there again. Waits 1 s before the
 /// first try and doubles up to 30 s while starts keep failing; a service that ran for a minute resets that.
 fn watchdog(
+    kind: &'static Kind,
     port: u16,
     token: String,
     version: String,
@@ -325,7 +384,7 @@ fn watchdog(
                 match slot.as_mut() {
                     Some(own) => match own.try_wait() {
                         Ok(Some(status)) => {
-                            eprintln!("Emulator-Dienst beendet ({status}), starte neu.");
+                            eprintln!("{} beendet ({status}), starte neu.", kind.service);
                             *slot = None;
                             true
                         }
@@ -348,9 +407,9 @@ fn watchdog(
             if quitting.load(Ordering::SeqCst) {
                 return;
             }
-            match start_service(port, &token, &version, true) {
+            match start_service(kind, port, &token, &version, true) {
                 Ok(mut started) => {
-                    let up = wait_for(port, &mut started).is_ok();
+                    let up = wait_for(kind, port, &mut started).is_ok();
                     let Ok(mut slot) = child.lock() else { return };
                     *slot = Some(started);
                     if up {
@@ -368,13 +427,22 @@ fn watchdog(
 /// Ask the service to stop (it saves the card and the flash on SIGTERM), kill
 /// it only when it does not leave in time.
 fn stop_service(mut child: Child) {
+    ask_to_stop(&mut child);
+    wait_to_stop(child, Instant::now() + Duration::from_secs(15));
+}
+
+/// SIGTERM where the system has it: the service saves the card and the flash (or the NAND) and leaves.
+fn ask_to_stop(child: &mut Child) {
     #[cfg(unix)]
     unsafe {
         libc::kill(child.id() as i32, libc::SIGTERM);
     }
     #[cfg(not(unix))]
     let _ = child.kill();
-    let deadline = Instant::now() + Duration::from_secs(15);
+}
+
+/// Waits until `deadline` for a service asked to stop, and kills it when it is still there.
+fn wait_to_stop(mut child: Child, deadline: Instant) {
     while Instant::now() < deadline {
         if let Ok(Some(_)) = child.try_wait() {
             return;
@@ -554,40 +622,80 @@ fn on_a_screen(app: &AppHandle, p: &Placement) -> bool {
         })
 }
 
-/// Start (or find) the service and open the window. Any failure comes back
-/// as text for a dialog; nothing in here panics.
-fn open_app(app: &tauri::App) -> Result<(), String> {
-    let version = app.package_info().version.to_string();
-    let found = running_service();
+/// Find or start the service of `kind`: its port and token, and the child when this app started it.
+fn attach(kind: &Kind, version: &str) -> Result<(u16, String, Option<Child>), String> {
+    let found = running_service(kind);
     let (port, token, own) = match found {
         // Somebody else's service of this version: show it, and never stop it.
-        Some(found) if fits(found.version.as_deref(), &version) => (found.port, found.token, None),
+        Some(found) if fits(found.version.as_deref(), version) => (found.port, found.token, None),
         found => {
             if let Some(stale) = found {
-                end_stale(&stale)?;
+                end_stale(kind, &stale)?;
             }
             let port = free_port().map_err(|e| format!("Kein freier Port: {e}"))?;
             let token = token()?;
-            let mut child = start_service(port, &token, &version, false)?;
-            if let Err(message) = wait_for(port, &mut child) {
+            let mut child = start_service(kind, port, &token, version, false)?;
+            if let Err(message) = wait_for(kind, port, &mut child) {
                 stop_service(child);
                 return Err(message);
             }
             (port, token, Some(child))
         }
     };
+    Ok((port, token, own))
+}
+
+/// The service of `kind` as the app keeps it, with its watchdog running.
+fn keep(
+    kind: &'static Kind,
+    port: u16,
+    token: &str,
+    version: &str,
+    child: Option<Child>,
+) -> Service {
     let service = Service {
-        child: Arc::new(Mutex::new(own)),
+        child: Arc::new(Mutex::new(child)),
         quitting: Arc::new(AtomicBool::new(false)),
     };
     watchdog(
+        kind,
         port,
-        token.clone(),
-        version.clone(),
+        token.to_string(),
+        version.to_string(),
         service.child.clone(),
         service.quitting.clone(),
     );
-    app.manage(service);
+    service
+}
+
+/// The page with the links of both services in its address, `emu=` for the Electribe 2's and `esx=` for the
+/// ESX-1's (site/app/emu-link.mjs).
+fn page_url(port: u16, token: &str, esx_port: u16, esx_token: &str) -> String {
+    let (emu, esx) = (E2.link, ESX.link);
+    format!("index.html#{emu}={port}:{token}&{esx}={esx_port}:{esx_token}")
+}
+
+/// Start (or find) the services and open the window. Any failure comes back
+/// as text for a dialog; nothing in here panics.
+fn open_app(app: &tauri::App) -> Result<(), String> {
+    let version = app.package_info().version.to_string();
+    let (port, token, own) = attach(&E2, &version)?;
+    // Without the ESX-1's service the app does not open either, as without the Electribe 2's; the service this
+    // app has just started for the Electribe 2 goes again.
+    let (esx_port, esx_token, esx_own) = match attach(&ESX, &version) {
+        Ok(found) => found,
+        Err(message) => {
+            if let Some(child) = own {
+                stop_service(child);
+            }
+            return Err(message);
+        }
+    };
+    let services = vec![
+        keep(&E2, port, &token, &version, own),
+        keep(&ESX, esx_port, &esx_token, &version, esx_own),
+    ];
+    app.manage(Services(services));
     let native_midi = cfg!(any(target_os = "macos", target_os = "linux"));
     let saved = load_placement(app.handle());
     app.manage(Placed(Mutex::new(saved)));
@@ -595,7 +703,7 @@ fn open_app(app: &tauri::App) -> Result<(), String> {
     let mut builder = WebviewWindowBuilder::new(
         app,
         "main",
-        WebviewUrl::App(format!("index.html#emu={port}:{token}").into()),
+        WebviewUrl::App(page_url(port, &token, esx_port, &esx_token).into()),
     )
     // The page shows "Neue Version verfügbar" only when it knows its version.
     .initialization_script(format!(
@@ -764,18 +872,29 @@ pub fn main() {
             if let Some(midi) = handle.try_state::<MidiService>() {
                 midi.shutdown();
             }
-            if let Some(service) = handle.try_state::<Service>() {
-                service.quitting.store(true, Ordering::SeqCst);
+            if let Some(services) = handle.try_state::<Services>() {
+                for service in &services.0 {
+                    service.quitting.store(true, Ordering::SeqCst);
+                }
             }
         }
         if let RunEvent::Exit = event {
             // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
             save_placement(handle);
-            // Only a service this app started itself is stopped.
-            if let Some(service) = handle.try_state::<Service>() {
-                let child = service.child.lock().ok().and_then(|mut slot| slot.take());
-                if let Some(child) = child {
-                    stop_service(child);
+            // Only a service this app started itself is stopped. Both are asked at once and
+            // get the same 15 s, as tools/start.mjs ends its services.
+            if let Some(services) = handle.try_state::<Services>() {
+                let mut children = Vec::new();
+                for service in &services.0 {
+                    let child = service.child.lock().ok().and_then(|mut slot| slot.take());
+                    if let Some(mut child) = child {
+                        ask_to_stop(&mut child);
+                        children.push(child);
+                    }
+                }
+                let deadline = Instant::now() + Duration::from_secs(15);
+                for child in children {
+                    wait_to_stop(child, deadline);
                 }
             }
         }
@@ -811,5 +930,39 @@ mod tests {
         assert!(text.contains("WebView2 Runtime fehlt"));
         assert!(text.contains("WebView2 Runtime is missing"));
         assert!(text.ends_with("raw error"));
+    }
+
+    #[test]
+    fn the_bundle_carries_both_services() {
+        let config = include_str!("../tauri.conf.json");
+        let config: serde_json::Value = serde_json::from_str(config).unwrap();
+        let bundled = config["bundle"]["externalBin"].to_string();
+        for kind in [&E2, &ESX] {
+            assert!(bundled.contains(&format!("\"binaries/{}\"", kind.binary)));
+        }
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+        for kind in [&E2, &ESX] {
+            assert!(root.join(kind.script).is_file(), "{}", kind.script);
+        }
+    }
+
+    #[test]
+    fn each_service_has_its_own_token_folder_and_log() {
+        assert_eq!(
+            (E2.token_env, E2.root_env, E2.root_dir, E2.log),
+            ("E2_EMU_TOKEN", "GELUMPE_SD_DIR", "sd", "emu.log")
+        );
+        assert_eq!(
+            (ESX.token_env, ESX.root_env, ESX.root_dir, ESX.log),
+            ("ESX_EMU_TOKEN", "GELUMPE_SM_DIR", "sm", "esx-emu.log")
+        );
+    }
+
+    #[test]
+    fn the_window_carries_both_links() {
+        assert_eq!(
+            page_url(8740, "a-1", 8741, "b_2"),
+            "index.html#emu=8740:a-1&esx=8741:b_2"
+        );
     }
 }

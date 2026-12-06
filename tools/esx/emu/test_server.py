@@ -30,6 +30,7 @@ from firmware import ProfileError  # noqa: E402
 from flashstore import FlashStore  # noqa: E402
 import machine  # noqa: E402
 import native  # noqa: E402
+import sh3  # noqa: E402
 import ssfdc  # noqa: E402
 from cardstore import CardStore  # noqa: E402
 
@@ -845,6 +846,37 @@ class ProcessTest(unittest.TestCase):
                 self.assertTrue(server_module.core_missing())
             with unittest.mock.patch.dict(os.environ, {"CC": sys.executable}):
                 self.assertFalse(server_module.core_missing(), "a program that is there counts, built or not")
+
+    def test_a_core_built_ahead_counts_without_a_compiler(self):
+        """The app and the container bring their core (native.prebuilt_path): then no compiler is missing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ready = Path(tmp) / "sh3-ready.dll"
+            ready.write_bytes(b"")
+            with unittest.mock.patch.object(native, "library_path", lambda source: Path("/nowhere/sh3.dll")), \
+                    unittest.mock.patch.dict(os.environ, {"CC": "/nowhere/cc"}):
+                with unittest.mock.patch.object(native, "prebuilt_path", lambda source: ready):
+                    self.assertFalse(server_module.core_missing())
+                self.assertTrue(server_module.core_missing(), "without it")
+
+    def test_a_core_built_ahead_is_loaded_at_the_start_and_one_that_does_not_load_is_named(self):
+        """core_warning loads the core the app and the container bring, as the Electribe 2's service imports Unicorn:
+        a file under its name that is no library for this system is named with what the system said; one that loads
+        says nothing; neither a core nor a compiler is MISSING_COMPILER."""
+        with tempfile.TemporaryDirectory() as tmp:
+            ready = Path(tmp) / native.prebuilt_name(sh3.SOURCE)
+            ready.write_bytes(b"no library")
+            with unittest.mock.patch.object(native, "prebuilt_path", lambda source: ready):
+                with unittest.mock.patch.object(sh3, "_lib", None), \
+                        unittest.mock.patch.dict(native._LOADED, clear=True):
+                    warning = server_module.core_warning()
+                said = f"Der SH-3-Kern {ready.name} lässt sich nicht laden: "
+                self.assertTrue((warning or "").startswith(said), warning)
+                with unittest.mock.patch.object(sh3, "load", lambda: None):
+                    self.assertIsNone(server_module.core_warning())
+            with unittest.mock.patch.object(native, "prebuilt_path", lambda source: Path(tmp) / "none.dll"), \
+                    unittest.mock.patch.object(native, "library_path", lambda source: Path("/nowhere/sh3.dll")), \
+                    unittest.mock.patch.dict(os.environ, {"CC": "/nowhere/cc"}):
+                self.assertEqual(server_module.core_warning(), MISSING_COMPILER)
 
     def test_ephemeral_refuses_a_folder_outside_the_temporary_folder_and_leaves_it_alone(self):
         folder = Path.home() / ".gelumpe-test-ephemeral-esx-must-not-exist"

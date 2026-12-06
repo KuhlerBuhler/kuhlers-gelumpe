@@ -61,6 +61,72 @@ class Shared(unittest.TestCase):
         self.assertEqual(Path(sys.modules["bootcache"].__file__).resolve().parent, HERE)
 
 
+class SourceHash(unittest.TestCase):
+    """The app's frozen service has no source to read: build-sidecar.mjs stamps the hash of tools/esx/emu (its .py
+    files and sh3.c) and tools/esx/patch into the bundle, and the keys take that, as the Electribe 2's
+    (tools/emu/test_bootcache.py). In a made-up folder."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.here = Path(self.folder.name) / "emu"
+        self.here.mkdir()
+        (Path(self.folder.name) / "patch").mkdir()
+        for p in (mock.patch.object(bootcache, "HERE", self.here), mock.patch.object(bootcache, "_source", None),
+                  mock.patch.dict(bootcache._models, clear=True)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def hash(self, *folders):
+        bootcache._source = None
+        return bootcache.source_hash(*folders)
+
+    def test_a_change_to_a_module_to_the_core_or_to_the_assembler_changes_the_hash(self):
+        files = {self.here / "machine.py": "a = 1\n", self.here / "sh3.c": "int a;\n",
+                 self.here.parent / "patch" / "sh.py": "b = 1\n"}
+        for path, text in files.items():
+            path.write_text(text)
+        before = self.hash("patch")
+        for path in files:
+            path.write_text(files[path] + "\n")
+            self.assertNotEqual(self.hash("patch"), before, path.name)
+            before = self.hash("patch")
+        (self.here / "notes.txt").write_text("x")
+        self.assertEqual(self.hash("patch"), before, "only the source counts")
+
+    def test_frozen_the_hash_is_the_stamp_of_the_build(self):
+        (self.here / bootcache.STAMP).write_text("ab" * 32 + "\n")
+        with mock.patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(self.hash(), "ab" * 32)
+            self.assertEqual(self.hash("patch"), "ab" * 32)
+        (self.here / bootcache.STAMP).write_text("cd" * 32)
+        with mock.patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(self.hash(), "cd" * 32, "a new build gives new keys")
+
+    def test_frozen_without_a_stamp_is_an_error_not_a_hash_of_nothing(self):
+        with mock.patch.object(sys, "frozen", True, create=True):
+            with self.assertRaises(FileNotFoundError):
+                self.hash()
+
+    def test_frozen_the_model_is_the_stamp_and_the_core(self):
+        """No source file is looked for (none is there); another stamp or another core is another model."""
+        def model():
+            bootcache._models.clear()
+            bootcache._source = None
+            return bootcache.model_hash("machine")
+
+        (self.here / bootcache.STAMP).write_text("ab" * 32)
+        with mock.patch.object(sys, "frozen", True, create=True):
+            first = model()
+            self.assertEqual(model(), first)
+            self.assertEqual(bootcache._models[("machine",)][1], frozenset())
+            (self.here / bootcache.STAMP).write_text("cd" * 32)
+            self.assertNotEqual(model(), first, "a new build")
+            second = model()
+            with mock.patch.object(bootcache.sh3, "core_id", lambda: "sh3-000000000000"):
+                self.assertNotEqual(model(), second, "another sh3.c")
+
+
 class Keys(unittest.TestCase):
     def key(self, **change):
         return boot_key(**change)

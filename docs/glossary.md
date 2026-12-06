@@ -472,7 +472,8 @@ Siehe: [esx-emulator.md](esx-emulator.md)
 
 ## Sidecar
 
-Der eingefrorene (PyInstaller) Emulator-Dienst, den die Desktop-App neben der Seite startet.
+Ein eingefrorener (PyInstaller) Emulator-Dienst, den die Desktop-App neben der Seite startet: einer für die Electribe 2,
+einer für die [ESX-1](#esx-1).
 
 Siehe: [development.md](development.md) (Abschnitt "Die App"), `tools/emu/build-sidecar.mjs`
 

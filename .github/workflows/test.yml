@@ -181,6 +181,7 @@ jobs:
             native:
               - 'src-tauri/**'
               - 'tools/emu/**'
+              - 'tools/esx/**'
               - 'tools/patch/**'
               - 'tools/build-site.mjs'
               - 'tools/site-routes.mjs'
@@ -203,7 +204,7 @@ jobs:
               - '.github/workflows/test.yml'
 
   # native-midi is not a required check; a pull request that touches nothing it builds or runs skips it.
-  # The container of docker-compose.yaml starts, serves the page and its emulator, and keeps the card in ./SD.
+  # The container of docker-compose.yaml starts, serves the page and its emulators, and keeps the cards in ./SD and ./SM.
   docker:
     needs: changes
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.suites == 'true') }}
@@ -211,10 +212,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      # The runner's user is not UID 1000, the container's node user is: the folder has to let it write.
-      - run: mkdir SD && chmod 777 SD
+      # The runner's user is not UID 1000, the container's node user is: the folders have to let it write.
+      - run: mkdir SD SM && chmod 777 SD SM
       - run: docker compose up --build --detach
-      - name: page, emulator and card answer
+      - name: page, emulators and cards answer
         run: |
           for _ in $(seq 1 90); do curl -fsS http://127.0.0.1:8737/ >/dev/null && break; sleep 2; done
           curl -fsS http://127.0.0.1:8737/ | grep -qi "<html"
@@ -228,6 +229,21 @@ jobs:
           for _ in $(seq 1 60); do [ -d SD/card ] && break; sleep 2; done
           ls -la SD
           [ -d SD/card ]
+          # The ESX-1's service: named in /emu.json as esx, answering on 8741, its card in ./SM.
+          esx=$(curl -fsS http://127.0.0.1:8737/emu.json | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s)?.esx?.port ?? ""))')
+          [ "$esx" = 8741 ]
+          for _ in $(seq 1 60); do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" http://127.0.0.1:8741/ || true)
+            [ "$code" != 000 ] && break; sleep 2
+          done
+          [ "$code" != 000 ]
+          for _ in $(seq 1 60); do [ -d SM/card ] && break; sleep 2; done
+          ls -la SM
+          [ -d SM/card ]
+          # The image carries the SH-3 core built ahead and no compiler: the service loads it at its start and says so
+          # when it is missing or does not load (tools/esx/emu/server.py core_warning).
+          logs=$(docker compose logs gelumpe)
+          if grep -qF "Achtung: Der SH-3-Kern " <<<"$logs"; then echo "The image's SH-3 core built ahead is missing or does not load."; exit 1; fi
       - if: failure()
         run: docker compose logs
       # A stop has to end the emulator inside the grace period, not by a kill.

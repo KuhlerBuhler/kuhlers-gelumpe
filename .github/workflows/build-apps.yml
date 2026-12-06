@@ -91,13 +91,14 @@ jobs:
       - run: node tools/set-version.mjs "$VERSION"
         env:
           VERSION: ${{ inputs.version }}
-      # The frozen emulator depends only on these files, the Python version and the pinned packages. Same inputs, same
-      # sidecar: it comes from the cache and the build skips PyInstaller.
+      # The frozen emulators depend only on these files, the Python version and the pinned packages (the ESX-1's on
+      # tools/esx, its SH-3 core built with the runner's compiler). Same inputs, same sidecars: they come from the cache
+      # and the build skips PyInstaller.
       - uses: actions/cache@v6
         id: sidecar
         with:
           path: src-tauri/binaries
-          key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/patch/**', 'tools/doom/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
+          key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/esx/**', 'tools/patch/**', 'tools/doom/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
       - run: npm run setup:emu
         if: steps.sidecar.outputs.cache-hit != 'true'
       - name: Build the app
@@ -120,7 +121,7 @@ jobs:
             dpkg-deb --field "$package" Depends | grep -E 'libasound2(t64)?'
           done
       # Answering on its port is not enough: the 1.3.8 sidecar did that and lacked a case module, so every export check failed.
-      - name: Start the frozen emulator service as the app does and run a quick check
+      - name: Start the frozen emulator services as the app does and run a quick check on each
         run: node tools/emu/sidecar-smoke.mjs
       - name: Collect the files
         run: |
@@ -139,8 +140,8 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  # The native tests and clippy, next to the build instead of after it. They need the page and a file under the sidecar's
-  # name for tauri-build, not the frozen service itself: no test starts it.
+  # The native tests and clippy, next to the build instead of after it. They need the page and a file under each sidecar's
+  # name for tauri-build, not the frozen services themselves: no test starts them.
   check:
     strategy:
       fail-fast: false
@@ -171,11 +172,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
       - run: node tools/build-site.mjs
-      - name: Stand-in for the sidecar
+      - name: Stand-in for the sidecars
         run: |
           triple=$(rustc -vV | sed -n 's/^host: //p')
           mkdir -p src-tauri/binaries
           touch "src-tauri/binaries/Gelumpe Emulator-$triple$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+          touch "src-tauri/binaries/Gelumpe ESX Emulator-$triple$([ "$RUNNER_OS" = Windows ] && echo .exe)"
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 

@@ -3,14 +3,15 @@
 #   docker compose up --build
 #
 # Then open http://localhost:8737/ in Chrome or Edge. The page finds the
-# emulator through port 8740, so both ports belong together and keep their
-# numbers. Both stay on 127.0.0.1: the editor has no login, and whoever reaches
-# it gets the emulator's key through /emu.json.
+# emulators through port 8740 (Electribe 2) and 8741 (ESX-1), so the three
+# ports belong together and keep their numbers. All stay on 127.0.0.1: the
+# editor has no login, and whoever reaches it gets the emulators' keys through
+# /emu.json.
 #
 # Behind a reverse proxy on this host, set GELUMPE_PUBLIC_ORIGIN to the public
 # address (for example https://blech.example). The proxy then reaches
-# 127.0.0.1:8737 only, the emulator comes through the page's own path, and the
-# browser never needs 8740. Give the page a TLS certificate in the proxy:
+# 127.0.0.1:8737 only, the emulators come through the page's own paths, and the
+# browser never needs 8740 or 8741. Give the page a TLS certificate in the proxy:
 # without a secure origin the browser withholds crypto.subtle, and the patcher
 # cannot hash. Put an access rule in the proxy before the page is reachable
 # from outside: neither the editor nor the emulator asks for a password.
@@ -32,20 +33,23 @@ services:
     init: true
     environment:
       # The address a reverse proxy serves the page at, for example
-      # https://blech.example. Set, the emulator is reached through the page's
-      # own path and the browser needs only port 8737. Empty, everything stays
-      # local and the page uses the emulator's port 8740.
+      # https://blech.example. Set, the emulators are reached through the page's
+      # own paths and the browser needs only port 8737. Empty, everything stays
+      # local and the page uses the emulators' ports 8740 and 8741.
       GELUMPE_PUBLIC_ORIGIN: ${GELUMPE_PUBLIC_ORIGIN:-}
     ports:
       - "127.0.0.1:8737:8737"
       - "127.0.0.1:8740:8740"
+      - "127.0.0.1:8741:8741"
     volumes:
       # The virtual SD card, in ./SD next to this file (its files under SD/card/KORG/...).
       - ./SD:/SD
-      # The flash, so a new container keeps it.
+      # The ESX-1's SmartMedia card, in ./SM next to this file (its files under SM/card/).
+      - ./SM:/SM
+      # The flash and the ESX-1's NAND, so a new container keeps them.
       - gelumpe:/home/node/.gelumpe
-    # A stop signal reaches the page server, which ends the emulator with it (tools/start.mjs). The
-    # emulator saves the card and the flash first and gives up on its own after 10 s, so the
+    # A stop signal reaches the page server, which ends the emulators with it (tools/start.mjs). The
+    # emulators save the cards, the flash and the NAND first and give up on their own after 10 s, so the
     # container waits past that instead of killing what is left: a stop leaves no emulator running.
     stop_grace_period: 20s
     restart: unless-stopped

@@ -58,6 +58,9 @@ export function emuHash(link) {
   return `${link.path || link.port}:${link.token}`;
 }
 
+/** The log in ~/.gelumpe where the desktop app keeps what its service of `which` device says (src-tauri/src/desktop.rs). */
+export const appLog = which => `${which === "esx" ? "esx-" : ""}emu.log`;
+
 /** The whole link as a hash for the emulator's own window: `emu=…`, and `esx=…` for the ESX-1's service. */
 export function emuFragment(link) {
   if (!link) return "";

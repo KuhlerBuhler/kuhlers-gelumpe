@@ -127,7 +127,13 @@ Its tools also load `lifetime.py`, `parallel.py`, `flashstore.py`, `cachefiles.p
 are GPL-2.0-only as well. `test/esx-emu.test.mjs`, `test/esx-emulator.test.mjs` and
 `test/esx-emulator-service.test.mjs` (AGPL-3.0) run it by command line only and talk
 to its service over HTTP; `tools/emu/start.mjs` (`npm run emu:esx`, `npm start`) starts
-the service by command line as well, and the editor page talks to it over HTTP. The core
+the service by command line as well, and the editor page talks to it over HTTP. The
+desktop app ships the service frozen by PyInstaller (`tools/emu/build-sidecar.mjs`) as
+the binary `Gelumpe ESX Emulator`: this GPL-2.0-only program with the core built for its
+system, the core's source `sh3.c` and the `tools/emu` modules above, and nothing else of
+the repository. The app (`src-tauri/src/desktop.rs`, AGPL-3.0) starts it by command line
+and talks to it over HTTP. The container image carries the same core, built in its own
+stage, next to its source. The core
 was written from Hitachi's SH-3 programming manual; no code of another
 emulator was copied. It needs no third-party library, only a C compiler.
 Capstone, when installed, is used by one optional test to cross-check the

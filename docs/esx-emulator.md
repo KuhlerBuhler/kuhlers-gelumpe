@@ -21,8 +21,9 @@ starten den Sequencer, sobald Clock im Global-Menü auf Ext oder Auto steht (die
 globalen Einstellungen kommen aus den eigenen Vorgaben des OS, weil Korgs Werksdaten in keiner der drei Dateien
 stehen. Ein [Dienst](#start) führt die Firmware in Gerätezeit aus und nimmt Firmware, Tasten, Regler, Drehgeber,
 Effect-Schalter und Karte über HTTP an, wie der der Electribe 2. In der Seite des Editors läuft sie wie die Electribe
-2: die drei Dateien auf das Display ziehen, einschalten, und die Front der ESX-1 lässt sich bedienen, mit Display,
-Symbolen und LEDs ([Bedienung](#bedienung)). Klang fehlt noch (siehe [Grenzen](#grenzen)). Was der Emulator dabei
+2, mit `npm start`, in der App und im Container ([Installation](#installation)): die drei Dateien auf das Display
+ziehen, einschalten, und die Front der ESX-1 lässt sich bedienen, mit Display, Symbolen und LEDs
+([Bedienung](#bedienung)). Klang fehlt noch (siehe [Grenzen](#grenzen)). Was der Emulator dabei
 über die Firmware gelernt hat, steht in [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md), welche
 Taste, LED und welcher Punkt des Displays was ist, in [Bedienfeld](messungen/2026-12-02-esx-front.md).
 
@@ -99,6 +100,15 @@ wird neu gebaut, nie eine alte Bibliothek geladen. Der Compiler ist `CC`, wenn g
 Linux und macOS. Unter Windows ist es `cl` aus dem PATH, sonst das neueste Visual Studio mit den C++-Werkzeugen
 (gefunden über `vswhere`), sonst `gcc`. `cl` baut mit `/O2 /GS- /Ob3 /Oi`, gcc und clang mit `-O2` (warum, steht
 in [Tempo des Emulators](#tempo-des-emulators)). Weitere Abhängigkeiten gibt es nicht, Python 3.10 oder neuer genügt.
+
+Eine vorab gebaute Bibliothek geht vor: Liegt neben `sh3.c` eine Datei
+`sh3-<Hash>-<System>-<Prozessor>.<Endung>` (`native.prebuilt_name`; der Hash ist der Anfang des SHA-256 der Quelle mit
+LF-Zeilenenden wie bei `sh3.core_id`, dahinter etwa `win32-amd64`, `linux-x86_64` oder `darwin-arm64`), lädt
+`native.py` sie und baut nichts, auch ohne Compiler. Im eingefrorenen Dienst der App sucht er sie im Wurzelordner des
+Bündels, wo auch `sh3.c` liegt. Eine geänderte Quelle oder ein anderes System hat einen anderen Namen, den nichts lädt.
+So bringen die [App](development.md#die-app) und der [Container](development.md#im-container) ihren Kern mit:
+`tools/emu/build-sidecar.mjs` und das `Dockerfile` bauen ihn mit `native.prebuild`. Eine solche Datei gehört nie ins
+Repository (`.gitignore`).
 
 ```python
 import sh3
@@ -354,6 +364,16 @@ Der Emulator der ESX-1 nimmt dieselbe Python-Umgebung wie der der [Electribe 2](
 npm run setup:emu   # einmalig: tools/emu/.venv
 ```
 
+In der [Desktop-App](development.md#die-app) läuft der Dienst als eigenes [Sidecar](glossary.md#sidecar)
+(`Gelumpe ESX Emulator`) neben dem der Electribe 2: Die App startet beide, gibt der Seite beide Links und schreibt
+seine Ausgabe nach `~/.gelumpe/esx-emu.log`. Den Kern bringt das Sidecar vorab gebaut mit und lädt ihn beim Start, ein
+Compiler ist dort nicht nötig.
+
+Im [Container](development.md#im-container) (`mkdir SD SM`, dann `docker compose up --build`) hört er auf Port 8741,
+die Karte ist der Ordner `SM` neben `docker-compose.yaml` (die Dateien unter `SM/card/`), das NAND liegt im Volume
+`gelumpe`. Das `Dockerfile` baut den Kern in einer eigenen Stufe mit gcc; das Abbild hat ihn, aber keinen Compiler und
+keine Firmware.
+
 ## Start
 
 ```sh
@@ -444,12 +464,16 @@ Byte), 0,57 in der zweiten, 1,0 in der Recovery und 0,47, während das OS den Nu
 DSP-Programm lädt.
 
 Ohne C-Compiler startet der Dienst trotzdem; fehlen Compiler und gebauter Kern, sagt er es beim Start auf stderr (ein
-`CC`, das kein Programm nennt, zählt als fehlender Compiler). Erst `POST /start` baut den Kern (`native.py`,
-[Bauen](#bauen)). Fehlt der Compiler, antwortet der Dienst mit 500 und dem Satz, den auch `machine.py` dann sagt ("Der
-SH-3-Kern lässt sich nicht bauen: einen C-Compiler installieren oder CC setzen", mit dem Verweis auf den Abschnitt
-"Bauen"), und der Status trägt ihn als `error`, wie der Dienst der Electribe 2 ein fehlendes Unicorn meldet. Scheitert
-der Bau selbst, nennt der Satz den Compiler ("Der SH-3-Kern ließ sich nicht bauen: cl failed for sh3.c."), wie der
-Dienst der Electribe 2 ein anderes fehlendes Modul nennt. Was der Compiler sagte, steht auf stderr.
+`CC`, das kein Programm nennt, zählt als fehlender Compiler). Einen vorab gebauten Kern, wie ihn App und Container
+mitbringen ([Bauen](#bauen)), lädt er beim Start, so wie der Dienst der Electribe 2 beim Start Unicorn lädt; lässt er
+sich nicht laden (für einen anderen Prozessor gebaut, eine Funktion von `sh3.c` fehlt), steht das ebenso auf stderr
+("Der SH-3-Kern `sh3-<Hash>-<System>-<Prozessor>.<Endung>` lässt sich nicht laden:" und was das System sagt). Sonst
+baut erst `POST /start` den Kern (`native.py`, [Bauen](#bauen)). Fehlt der Compiler, antwortet der Dienst mit 500
+und dem Satz, den auch `machine.py` dann sagt ("Der SH-3-Kern lässt sich nicht bauen: einen C-Compiler installieren
+oder CC setzen", mit dem Verweis auf den Abschnitt "Bauen"), und der Status trägt ihn als `error`, wie der Dienst der
+Electribe 2 ein fehlendes Unicorn meldet. Scheitert der Bau selbst, nennt der Satz den Compiler ("Der SH-3-Kern ließ
+sich nicht bauen: cl failed for sh3.c."), wie der Dienst der Electribe 2 ein anderes fehlendes Modul nennt. Was der
+Compiler sagte, steht auf stderr.
 
 **Was der Dienst nicht hat, und warum:**
 
@@ -484,7 +508,8 @@ Seine Tests laufen ohne Firmware und ohne C-Compiler (`test_server`, auch in `np
 
 Beide enthalten Firmware oder Nutzerdaten und gehören nie ins Repository. Neben dem Kartenordner liegen `service.json`
 (Port, Schlüssel, Prozessnummer und App-Version; unter Linux und macOS nur für den Besitzer lesbar; weg, wenn der Dienst
-endet) und `.lock`, wie bei der Electribe 2. Die App liest nur die `service.json` der Electribe 2.
+endet) und `.lock`, wie bei der Electribe 2. Die App liest diese `service.json` wie die der Electribe 2 und nimmt einen
+laufenden Dienst ihrer Version, statt einen zweiten zu starten ([Die App](development.md#die-app)).
 
 ### Bedienung
 
@@ -766,7 +791,11 @@ wieder. Darum merkt sich der Emulator solche Starts, wie der Emulator der Electr
 - **Schlüssel.** Dazu gehört der Quelltext des Modells: `bootcache.py`, `machine.py` und alles, was sie aus dem
   Repository laden, auch aus `tools/emu`, außer `lifetime.py`, das zum Prozess gehört (es hält die Prozessnummer dessen,
   der ihn gestartet hat), und der Kern über seinen Quelltext (`sh3.core_id`). Eine Änderung daran macht die alten Dateien
-  unerreichbar. Dazu kommen die Werte dieser Module, wie sie im Prozess stehen (ein Test kann eine Konstante setzen), in
+  unerreichbar. Der [Dienst](#der-dienst) lädt `bootcache.py` nicht, auch der eingefrorene der App nicht, und merkt sich
+  keine Starts. Eingefroren gibt es keinen Quelltext zu lesen: Dort nimmt `bootcache.source_hash` den Stempel des Builds
+  (`source-hash.txt`, über die Module und `sh3.c` in `tools/esx/emu` und über `tools/esx/patch`, gemacht von
+  `tools/emu/build-sidecar.mjs` wie der Stempel der Electribe 2), und `model_hash` nimmt ihn mit dem Kern statt der
+  Module. Dazu kommen die Werte dieser Module, wie sie im Prozess stehen (ein Test kann eine Konstante setzen), in
   einer Form, die in jedem Prozess gleich ist: die Module nach ihrem Namen, eine `frozenset` nach ihren Elementen
   geordnet, ohne die Namen, die nur sagen, woher ein Modul geladen wurde (`__file__` und die anderen `__x__`), ohne
   `__main__` (`machine.py` auf der Kommandozeile ist dort ein zweites Mal geladen) und ohne den Vermerk, den `pickle` an
@@ -801,7 +830,8 @@ Die Tests nehmen den Cache des Nutzers wie die Emulator-Tests der Electribe 2: `
 mit neuem NAND bei 2,5 s, auch ohne Globalblock, und den vom NAND nach All Init bei 0,8 s, und `machine.py` in
 `test/esx-emulator.test.mjs` dieselben. Die Fälle über den Cache selbst nehmen einen temporären Ordner: `test_bootcache`
 (ohne Firmware: die geteilten Dateien, jeder Teil des Schlüssels, derselbe Schlüssel in anderen Prozessen, auch wie
-`machine.py` auf der Kommandozeile ihn bildet, `GELUMPE_CACHE=off`, das Aufräumen, ein Schreiben, das scheitert und
+`machine.py` auf der Kommandozeile ihn bildet, eingefroren der Stempel des Builds statt der Quelle,
+`GELUMPE_CACHE=off`, das Aufräumen, ein Schreiben, das scheitert und
 nichts liegen lässt), `test_snapshot` (auf einer erfundenen Platine, die Seiten beider NAND-Chips
 programmiert, einen Zeitgeber laufen lässt und MIDI sendet: Snapshot und Wiederherstellen, auch mit Karte und mit
 `power_on`, was der Aufrufer behält, was abgewiesen wird; mit der eigenen Firmware ein Lauf, der bei T wiederhergestellt
@@ -1074,12 +1104,16 @@ cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh test_ramdec
 Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
 `test_lcd` (Display), `test_fat12` (Karten-Abbilder), `test_cardstore` (der Kartenordner), `test_firmware` (Dateien, Signaturen und Profil, auf
 erfundenem Code aus dem Assembler), `test_sh7709s` (Peripherie des Chips), `test_startmodes` (der Bericht der
-Startwege), `test_bootcache` (der Cache der Starts, [Boot-Snapshots](#boot-snapshots)), `test_native` (Name, Ort und Compile-Zeile der Bibliothek des Kerns, ein `CC` ohne Programm, ohne Compiler), `test_server` (der Dienst mit
+Startwege), `test_bootcache` (der Cache der Starts, [Boot-Snapshots](#boot-snapshots)), `test_native` (Name, Ort
+und Compile-Zeile der Bibliothek des Kerns, ein `CC` ohne Programm, ohne Compiler; die vorab gebaute Bibliothek,
+eingefroren aus dem Bündel, und dass ein Name einer anderen Quelle oder eines anderen Systems nicht zählt, mit einer
+Kopie des echten Kerns; unter Windows der Prozessor des Pythons, nicht der des PCs), `test_server` (der Dienst mit
 einer erfundenen Maschine, ohne Firmware und ohne Kern: Routen, Schlüssel, Herkunft und Host, Grenzen der Körper,
 der Ereignisstrom, die Eingaben mit ihren Bereichen und deutschen Sätzen, Ein/Aus, die Karte, das NAND als Datei, ein
-Update von der Karte, das Tempo, ein fehlender Compiler und ein gescheiterter Bau, der Dienst als eigener Prozess mit
-`service.json` und der Warnung beim Start) und `test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben
-darf, wie weit sie den NAND-Port liest, dass sie zurückkehren muss), `test_bootmap` (die Startphase: Sie endet an der
+Update von der Karte, das Tempo, ein fehlender Compiler und ein gescheiterter Bau, ein vorab gebauter Kern, der sich
+nicht laden lässt, der Dienst als eigener Prozess mit `service.json` und der Warnung beim Start) und
+`test_runner` (die Grenzen des Prüflaufs, auf Routinen aus dem Assembler: wohin eine Routine schreiben darf,
+wie weit sie den NAND-Port liest, dass sie zurückkehren muss), `test_bootmap` (die Startphase: Sie endet an der
 Hauptschleife, nicht am Ende einer Zeitscheibe, gehaltene Tasten gehen genau nach 0,3 s los, auf einem erfundenen
 Bootloader und OS aus dem Assembler der Code, der lief, und die Byte, die gelesen wurden, nichts mehr nach der
 Hauptschleife, und die Startwege aus `startmodes.py` mit dem Notschalter), `test_dsp_model` (der Zuhörer am Host-Port des DSP auf einer
@@ -1201,4 +1235,5 @@ Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlend
 ## Lizenz
 
 `tools/esx/` steht als Ganzes unter GPL-2.0-only, siehe [tools/esx/LICENSE](../tools/esx/LICENSE) und
-[NOTICE](../NOTICE). Der Assembler gehört dazu, weil die Tests des Emulators ihn laden.
+[NOTICE](../NOTICE). Der Assembler gehört dazu, weil die Tests des Emulators ihn laden. Das Sidecar der App und das
+Abbild des Containers tragen dieses Programm mit dem vorab gebauten Kern.

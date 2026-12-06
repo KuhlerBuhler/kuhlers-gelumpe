@@ -14,7 +14,7 @@ import { esxPanel } from "./panel-esx.mjs";
 import { LCD_WIDTH } from "../../data/panel-esx.mjs";
 import { FONT, FONT_FIRST } from "../../data/script/font.mjs";
 import { LedPlayer } from "./led-trace.mjs";
-import { emuBase, parseEmuLink } from "./emu-link.mjs";
+import { appLog, emuBase, parseEmuLink } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
@@ -442,8 +442,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // In the desktop app the app starts the emulator itself (src-tauri); the page started by `npm start` finds it through
   // /emu.json. Nobody is asked to run a command: the start button looks for it, and what fails is said in a toast.
   const inApp = !!window.__GELUMPE_APP;
-  const START_HINT = inApp
-    ? t("emu.start.app")
+  // In the app each device's service writes its own log (appLog).
+  const startHint = (which = model) => inApp
+    ? t("emu.start.app", { log: appLog(which) })
     : window.__GELUMPE_MOBILE ? t("emu.start.mobile") : t("emu.start.page");
   const startButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-emu-start", textContent: t("emu.start"), hidden: true });
   /** Looks for the emulator service; false and a toast when there is none. */
@@ -451,7 +452,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     startButton.disabled = true;
     try {
       const found = await findLink({ link: null, fresh: false });
-      if (!found.link) throw new Error(START_HINT);
+      if (!found.link) throw new Error(startHint());
       link = { ...link, ...found.link };
       listen();
       onConnect(link);
@@ -526,14 +527,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   };
   const api = async (path, body, type = "application/octet-stream", which = model) => {
     const to = linkOf(which);
-    if (!to) throw new Error(START_HINT);
+    if (!to) throw new Error(startHint(which));
     let res;
     try {
       res = await fetch(`${emuBase(to)}${path}`, {
         method: "POST", body, headers: { "Content-Type": type, "X-Emu-Token": to.token },
       });
     } catch {
-      throw new Error(inApp ? t("emu.api.app") : t("emu.api.page", { port: to.port }));
+      throw new Error(inApp ? t("emu.api.app", { log: appLog(which) }) : t("emu.api.page", { port: to.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || t("emu.api.status", { status: res.status }));
