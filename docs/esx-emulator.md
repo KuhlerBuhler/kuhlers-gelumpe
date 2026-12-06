@@ -1307,6 +1307,10 @@ braucht sie nicht.
   (hergeleitet). "USRVerUp" schreibt dort `0x1420` Sektoren aus einer `.BUS`-Datei (offline); ob das Werk diesen
   Weg nimmt, ist **offen**. Der Emulator hat nur die Vorgaben des OS im Globalblock, keine Werkspatterns und keine
   Samples. Zeile 1 des Hauptbilds zeigt keinen Patternnamen (nach der Recovery `--------`, nach All Init leer).
+  Ohne All Init liest das OS die Patterns aus dem gelöschten Nutzerbereich: Tempo 300,0, Length 8, Beat 16Tri. Bei
+  einem Beat mit Triolen ist der letzte Step 12, und die Step-Tasten 13 bis 16 tun nichts, wie es das Owner's Manual
+  der ESX-1 für das Gerät beschreibt. Nach All Init haben alle Patterns Tempo 120,0, Length 1, Beat 16 und Last Step
+  16 (**gemessen im Emulator**).
 - **Der Lauftext ist kurz.** Den Lauftext "ELECTRIBE SX" unter dem Logo zeigt das OS, solange es beim Start lädt.
   Im Emulator dauert das nach All Init 0,35 s, das reicht nur für das leere erste Bild; mit neuem NAND hält die
   Startprüfung ihn schon nach 0,2 s an. Erst eine längere Ladephase zeigt ihn (`test_esx_firmware`, mit einer
