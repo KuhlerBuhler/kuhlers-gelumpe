@@ -364,6 +364,18 @@ Die aufgezeichnete Reglerbewegung des Electribe pro Part. Der Modus eines Parts 
 
 Siehe: `data/script/contract.mjs` (PATTERN_MOTION, PART_FIELDS motionMode)
 
+<a id="nd-verup"></a>
+
+## ND VerUp
+
+Der Startweg des [Bootloaders](#bootloader) der [ESX-1](#esx-1), der ihr OS von der [SmartMedia](#smartmedia)-Karte ins
+interne NAND schreibt: PATTERN und STEP EDIT beim Einschalten halten. Er nimmt die `.BSS` im Hauptordner der Karte,
+gleich unter welchem Namen, wenn ihre 32-Bit-Wörter 0 ergeben, zeigt "ND VerUp" mit 1/3, 2/3 und 3/3 und dann im
+Wechsel "Complete UpDate" und "Turn OFF Please"; ohne `.BSS` oder mit einer zweiten Kopie des OS daneben "FileLdEr
+IPLMod", ohne Karte "SMInitEr IPLMod" (gemessen im Emulator). So kommt eine Kopie aus dem Patcher auf die ESX-1.
+
+Siehe: [esx-patcher.md](esx-patcher.md#das-os-auf-die-esx-1), [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)
+
 <a id="notschalter"></a>
 
 ## Notschalter

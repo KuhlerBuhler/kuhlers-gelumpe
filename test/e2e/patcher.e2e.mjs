@@ -1033,7 +1033,8 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.equal(await page.locator("#cee-patch-wiz-1 h2").textContent(), "Welche Electribe hast du?");
   assert.deepEqual(await page.locator("#cee-patch-wiz-devices .cee-patch-pick").evaluateAll(l => l.map(b => [b.id, b.dataset.device, b.getAttribute("role")])), [
     ["cee-patch-wiz-blue", "blue", "radio"], ["cee-patch-wiz-red", "red", "radio"], ["cee-patch-wiz-grey", "grey", "radio"], ["cee-patch-wiz-black", "black", "radio"],
-  ], "four Electribes, each drawn in the colour of its case, one to choose");
+    ["cee-patch-wiz-esx", "esx", "radio"],
+  ], "four Electribes and the ESX-1 (its own way, test/e2e/patcher-esx.e2e.mjs), each drawn in the colour of its case, one to choose");
   assert.equal(await page.getAttribute("#cee-patch-wiz-devices", "role"), "radiogroup");
   assert.match(await page.locator("#cee-patch-wiz-grey").textContent(), /^Electribe \(grau\)Synth$/, "the first ones carry no extra line");
   assert.match(await page.locator("#cee-patch-wiz-black").textContent(), /^Electribe Sampler \(schwarz\)Sampler$/);

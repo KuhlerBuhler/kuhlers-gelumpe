@@ -987,7 +987,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   border-color: var(--color-accent-primary);
 }
 
-.cee-esx-btn[data-latched="true"] {
+/* A latched key, and one held for the start while the ESX-1 is off (panel-esx.mjs). */
+.cee-esx-btn:is([data-latched="true"], [data-held="true"]) {
   outline: 2px solid var(--color-accent-primary);
   outline-offset: -3px;
 }

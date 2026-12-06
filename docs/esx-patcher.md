@@ -13,6 +13,7 @@ dort. Belege stehen in `docs/messungen/`; was nur hergeleitet ist, steht hier al
 - [Patch-Datei und bsdiff](#patch-datei-und-bsdiff)
 - [Speicherorte](#speicherorte) und [RAM der Patches](#ram-der-patches)
 - [Notschalter](#notschalter)
+- [Die Seite Patcher](#die-seite-patcher)
 - [Offen](#offen)
 
 ## Ziel
@@ -26,8 +27,8 @@ Gebaut ist der Kern: das Patch-Format mit dem [Build](glossary.md#build) `esx`, 
 [Ausgleichswort](glossary.md#compensation-word), das [Haken](glossary.md#haken)-Register und der RAM der Patches
 (`src/patch.mjs`, `src/hooks.mjs`, `src/ramspans.mjs`, `data/hooks-esx.mjs`, `data/patch-ram-esx.mjs`), dazu die
 Werkzeuge der Builder in `tools/esx/patch/`, der gemessene freie Platz, die Patch-Datei, fremde Patches,
-`tools/patch/apply.mjs` für die `.BSS` und der [Notschalter](glossary.md#notschalter) mit seiner Prüfung. Was fehlt,
-steht unter [Offen](#offen).
+`tools/patch/apply.mjs` für die `.BSS`, der [Notschalter](glossary.md#notschalter) mit seiner Prüfung und
+[die Seite Patcher](#die-seite-patcher). Was fehlt, steht unter [Offen](#offen).
 
 ## Patch-Format
 
@@ -70,9 +71,10 @@ Ein Patch der Electribe 2 ist nicht für die `.BSS` gemacht, einer der ESX-1 nic
 ## Wortsumme und Ausgleichswort
 
 Die 32-Bit-Wörter (Big Endian) jeder Firmware-Datei der ESX-1 ergeben zusammen 0 (`esxPart` in `src/firmware.mjs`).
-"ND VerUp", das Update des OS von der [SmartMedia](glossary.md#smartmedia)-Karte (PATTERN und StepEdit beim
-Einschalten), prüft das, bevor es ins NAND schreibt: Eine Kopie mit einer anderen Summe meldet `FileLdEr`, und nichts
-wird geschrieben (gemessen im Emulator). Die Werkzeuge des Emulators laden eine solche Datei ebenfalls nicht.
+[ND VerUp](glossary.md#nd-verup), das Update des OS von der [SmartMedia](glossary.md#smartmedia)-Karte (PATTERN und
+STEP EDIT beim Einschalten), prüft das, bevor es ins NAND schreibt: Eine Kopie mit einer anderen Summe meldet
+`FileLdEr`, und nichts wird geschrieben (gemessen im Emulator). Die Werkzeuge des Emulators laden eine solche Datei
+ebenfalls nicht.
 
 Darum schreibt `applyPatches` nach allen Änderungen das Ausgleichswort: das letzte Wort der Datei, `0x1FFFFC` (RAM
 `0x0C27FFDC`), so dass die Summe wieder 0 ist. Es meldet das Wort als letzten Span,
@@ -222,9 +224,124 @@ Patch `kill-switch` (`tools/esx/patch/kill_switch.py`, `data/patches/kill-switch
   `--quick`), mit dem Notschalter in der Kopie muss sein Wort dann 0 sein; der Bericht nennt nur, was das Wort sagt, nie
   seinen Wert (ohne den Notschalter sind es Korgs Bytes). Seine Fälle (`kill_switch_cases.py`)
   prüfen dazu: ohne Taste scharf, Loslassen ändert nichts, der nächste Start ist wieder scharf
-  ([Startphase und Prüfung vor dem Export](esx-emulator.md#startphase-und-prüfung-vor-dem-export)).
+  ([Startphase und Prüfung vor dem Export](esx-emulator.md#startphase-und-prüfung-vor-dem-export)). Die Seite Patcher
+  nennt die Prüfung "Notschalter (STOP/CANCEL beim Einschalten)" und die Fälle "Notschalter ohne Taste scharf",
+  "Notschalter mit STOP/CANCEL ausgelöst", "STOP/CANCEL loslassen ändert nichts" und "Nächster Start wieder scharf"
+  ([Die Seite Patcher](#die-seite-patcher)).
 - **Grenzen:** wie bei der Electribe 2; dazu hilft er nicht gegen einen Patch, der vor der Stufe `key-init` etwas ändert
   (die [Startphase](glossary.md#startphase) prüft `check.py`).
+
+## Die Seite Patcher
+
+Gebaut in `site/app/patcher-esx.mjs`, die Logik ohne Seite in `src/patcher.mjs`, in der Form der Seite der Electribe 2
+([Die Seite Patcher](patcher.md#die-seite-patcher)); hier steht, was anders ist. Wer sie benutzt, legt seine eigenen drei
+Dateien ab; ausgeliefert wird nie eine Firmware. Gepatcht und gespeichert wird nur das OS, die `.BSS`.
+
+### Ablauf
+
+- **Start:** Die Frage "Welche Electribe hast du?" hat unter den vier Karten der Electribe 2 eine fünfte, die ESX-1, in
+  einer Zeile für sich und im Ton ihres Gehäuses. Sie führt auf den Weg der ESX-1 mit zwei Zielen: "BLECH-ESX" (ein
+  Arbeitsname, [Offen](#offen)) und "Zurück zum Original". Zurück auf der Zielseite führt wieder zu den Karten. Eine
+  Datei der ESX-1 auf dem Weg der Electribe 2 lehnt die Seite ab und sagt, dass die ESX-1 ihren eigenen Weg hat.
+- **Schritt 1, die Dateien:** Das Feld nimmt `.BFS`, `.BSS` und `.BDS` zusammen, in jeder Reihenfolge, mit den Prüfungen
+  der Seite Emulator: jede Datei an ihrem Kopf, das Modell der ESX-1, die Wortsumme von `.BFS` und `.BDS`, jede Art
+  einmal; fehlt eine, nennt die Meldung sie. Korgs unverändertes OS 1.02 erkennt `classify` an der SHA-256 der `.BSS`
+  (`68fab1b9...`, `ESX_SHA256`). Eine andere `.BSS` von OS 1.02 trägt entweder alle Patches des Satzes ("Schon
+  gepatcht"), einige ("Teils gepatcht", das Wort der Electribe 2; beides wird nicht noch einmal gepatcht) oder keinen:
+  Dann ist sie eine geänderte Datei und wird abgelehnt, mit der SHA-256, die Korgs Datei hat. Ohne Satz für die ESX-1
+  ist jede andere `.BSS` eine geänderte. Eine `.BSS`, die nicht `0x200000` Byte hat, lehnt die Seite mit beiden Größen
+  ab (`test/patcher.test.mjs`).
+- **Schritt 2, der Patch:** "Neuste Version" ist der Satz `data/patches/blech-esx.json` (`ESX_SET_URL`, gelesen mit
+  `loadBlechSet` wie `blech.json`). Den Satz gibt es noch nicht ([Offen](#offen)): Die Seite fragt einmal danach, zeigt
+  die Karte "Neuste Version" dann nicht und sagt, dass es noch keinen Satz gibt. "Eigener Patch" nimmt einen
+  `gelumpe-patch` in JSON mit dem Build `esx`, IPS oder bsdiff (`src/anypatch.mjs`, [Patch-Datei und
+  bsdiff](#patch-datei-und-bsdiff)). Ein Patch in JSON bekommt das Ausgleichswort von `applyPatches`; ein IPS- oder
+  bsdiff-Patch, nach dem die Wortsumme nicht 0 ist, wird vor der Prüfung abgelehnt (`patcher.any.sum`), es läuft
+  nichts im Emulator. Die Liste unter dem Feld nennt die Patches der Datei.
+- **Schritt 3, die Prüfung:** Die drei Stufen der Electribe 2 ([Prüfumfang](patcher.md#prüfumfang)):
+  [Kurzprüfung](glossary.md#kurzpruefung) (Vorgabe), Voller Test und Kein Test (nur mit dem Häkchen). Die Prüfung läuft
+  im Dienst der ESX-1 (`POST /check`, der Fortschritt über `GET /check/progress`,
+  [Der Dienst](esx-emulator.md#der-dienst)), nie in dem der Electribe 2. Der Dienst bekommt zwei Uploads hintereinander,
+  beide in der Form von `POST /firmware` (`.BFS`, `.BSS`, `.BDS`, `esxUpload` in `src/firmware.mjs`): die eigenen
+  Dateien und dieselben mit der Kopie als `.BSS`. `allow` und `allowCode` sind Spans der `.BSS` als Offsets der Datei,
+  wie `--allow` und `--allow-code` von `check.py` ([Patch-Datei und bsdiff](#patch-datei-und-bsdiff)); `allow` ist leer,
+  weil eine `.BSS` keine Felder hat, `allowCode` sind die `startPhase`-Einträge der Patches; ein IPS- oder bsdiff-Patch
+  geht mit `foreign` und ohne sie, wie bei der Electribe 2. Mit der Kurzprüfung fragt die Seite den Dienst nach
+  `check.py --quick`; steht das Paar der zwei Uploads in `data/patches/verified.json`, entfällt der Lauf
+  (`verifiedReport`). Eine Kopie, die bestanden hat, prüft die Seite wie die der Electribe 2 nicht noch einmal
+  (`allowed` in `src/patcher.mjs`): Den vollen Test gibt es erst wieder, wenn die Dateien oder der Patch neu gewählt
+  sind.
+- **Schritt 4, Speichern:** Die Datei heißt `SYSTEM.BSS` (`ESX_SYSTEM`) und hat `0x200000` Byte. Sie gehört in den
+  Hauptordner der [SmartMedia](glossary.md#smartmedia)-Karte, als einzige `.BSS` dort. In der App der Speichern-Dialog,
+  im Browser der Speichern-Dialog, wo es ihn gibt, sonst der Download. Eine Suche nach der Karte wie bei der Electribe 2
+  hat die Seite nicht: Eine Karte der ESX-1 hat keinen Ordner, an dem sie zu erkennen wäre wie `KORG/` auf der SD-Karte
+  der Electribe 2 (das OS schreibt `USER.ESX` in den Hauptordner, gemessen im Emulator,
+  [SmartMedia-Karte](esx-emulator.md#smartmedia-karte)); wer sie in einen Kartenleser steckt, wählt den Ort im Dialog.
+
+### Das OS auf die ESX-1
+
+Nach dem Speichern sagt die Anleitung den Weg über ND VerUp, das Update des internen NAND vom Bootloader aus:
+
+1. Die Karte sichern.
+2. Die gespeicherte `SYSTEM.BSS` in den Hauptordner der Karte kopieren, in keinen Unterordner; dort liegt keine andere
+   `.BSS`. Den Namen `SYSTEM.BSS` lassen.
+3. Die Karte in die ESX-1 stecken, PATTERN und STEP EDIT halten und einschalten.
+4. Das Display zeigt "ND VerUp" mit 1/3, 2/3 und 3/3, dann im Wechsel "Complete UpDate" und "Turn OFF Please". Erst
+   dann aus- und wieder einschalten.
+
+Die Texte des Displays und die Fehler sind im Emulator gemessen
+([ND VerUp](messungen/2026-12-06-esx-ausgleichswort.md#nd-verup-nimmt-eine-kopie-die-im-letzten-wort-ausgeglichen-ist),
+[Tasten und Startmodi](messungen/2026-11-29-esx-start.md#tasten-und-startmodi)): Mit Korgs Datei als einziger `.BSS`
+schreibt ND VerUp das NAND (4224 Programmier- und Löschbefehle), unter dem Namen `SYSTEM.BSS` wie unter `FOO.BSS`. Mit
+einer zweiten Kopie von Korgs Datei oder ohne `.BSS` auf der Karte steht "FileLdEr IPLMod" da und es schreibt nichts,
+ohne Karte "SMInitEr IPLMod"; das nennt die Anleitung. Eine zweite `.BSS` von 4 KiB stört nicht, auch nicht das
+`._SYSTEM.BSS`, das macOS neben eine Datei legt; andere Größen sind nicht gemessen, darum bleibt die Anleitung bei
+"keine andere `.BSS`" und beim Namen `SYSTEM.BSS`, den die Seite speichert. Weil ND VerUp im Bootloader liegt, geht es
+auch, wenn das OS im NAND nicht startet (hergeleitet). Am Gerät ist der Weg **offen**.
+
+Trägt die Kopie den Notschalter, nennt die Anleitung zuletzt STOP/CANCEL beim Einschalten ([Notschalter](#notschalter)).
+Die Seite sieht das an den Bytes der Kopie, wie `check.py` auch: Sie sucht dort die Bytes von
+`data/patches/kill-switch-esx.json` (`patchesPresent`), gleich welche Patch-Datei sie geschrieben hat, auch eine IPS-
+oder bsdiff-Datei.
+
+### Probe im Emulator
+
+"Ich hab Angst, dass mein Gerät kaputt geht" probt das Update im Emulator der ESX-1
+(`rehearseEsxUpdate` in `site/app/emulator.mjs`): Die Seite hält die ESX-1 an (`POST /stop`), lädt die eigenen
+Dateien (`POST /firmware`) und legt die Kopie als `SYSTEM.BSS` auf ihre Karte (`POST /sd/system`), dann zeigt sie
+den Emulator mit dem Hinweis. Die ESX-1 bleibt aus: Auf der Zeichnung PATTERN und STEP EDIT anklicken, sie bleiben für
+den nächsten Start gedrückt, und Ein/Aus schickt sie mit `POST /start` (`held`, die Tasten als Zeile und Spalte)
+mit; dann zeigt das Display ND VerUp wie oben. Für "Zurück zum Original" gibt es die Probe nicht.
+
+### Zurück zum Original
+
+Das Ziel nimmt Korgs `.BSS` von OS 1.02, an der SHA-256 erkannt, und speichert sie unverändert als `SYSTEM.BSS`; ohne
+Patch und Prüfung, wie der Weg der Electribe 2 ([Zurück zu Korgs Original](original-zurueck.md#esx-1)). Eine geänderte
+`.BSS` lehnt es ab. Der Weg auf die ESX-1 ist derselbe ND VerUp.
+
+### Namen der Prüfungen
+
+Die Seite nennt die Prüfungen der ESX-1 mit eigenen Namen (`checkName(id, "esx")`), wo sie andere sind als die der
+Electribe 2: `header` "Kopf und Wortsumme der .BSS", `boot:normal` "Start bis zur Hauptschleife",
+`boot:normal_blank` "Start mit neuem NAND", `kill_switch` "Notschalter (STOP/CANCEL beim Einschalten)",
+`dsp:start_reaches_the_dsp` und die Fälle `killswitch:*` des Notschalters ([Notschalter](#notschalter)). Die übrigen
+(`start_mode:*`, `start_phase`, `start_phase_exceptions`, `dsp_boot_once`, `dsp:transfers_are_well_formed`, `quick`
+und `verified` aus `data/patches/verified.json`) heißen wie bei der Electribe 2. `partial` nennt keine der beiden
+Seiten: Sie fragen den Dienst nie nach einzelnen Modulen von Fällen (`--cases`), also kommt es dort nicht vor.
+
+### Tests
+
+`test/patcher.test.mjs` (Erkennung, Ziele, Ablauf, Namen, `verifiedReport` mit erfundenen Dateien),
+`test/e2e/patcher-esx.e2e.mjs` gegen die nachgestellten Dienste (`test/e2e/support/fake-emu.mjs`): die Karte, Zurück
+links in der Leiste, die drei Dateien, ein eigener Patch mit der Wortsumme 0 (die Pfeiltasten wählen ohne Satz nur ihn),
+die zwei Uploads mit `allowCode` und dem Fortschritt, die drei Stufen, eine Prüfung, die nicht besteht, ein Satz mit
+"Neuste Version" und eine `.BSS`, die ihn ganz oder teils trägt, eine Kopie aus `verified.json`, ein IPS-Patch, der die
+Wortsumme hält (`foreign`), und einer, der sie bricht, `SYSTEM.BSS`, die Anleitung mit STOP/CANCEL, die Probe mit den
+gehaltenen Tasten und mit einer anderen `.BSS` auf der Karte des Emulators, ein Satz, der spät antwortet und doch nur
+einmal geholt wird, und der Weg zurück. Ohne Satz bekommt die Seite dort für `blech-esx.json` immer ein 404, was auch
+im Repository liegt. Die Dateien dort sind erfunden (`test/helpers.mjs`); die Seite hält sie für Korgs, wie die Tests
+der Electribe 2 `STOCK_SHA256` tauschen. In der App starten beide Dienste ([Installation](esx-emulator.md#installation));
+im Browser braucht der Patcher der ESX-1 ihren Link (`esx=`).
 
 ## Offen
 
@@ -234,9 +351,10 @@ Patch `kill-switch` (`tools/esx/patch/kill_switch.py`, `data/patches/kill-switch
   ([Offen](messungen/2026-12-06-esx-ram-frei.md#offen)).
 - Der Notschalter am Gerät: ob STOP/CANCEL dort dieselbe Taste der Matrix ist, wie lange sie gehalten werden muss
   ([Offen](messungen/2026-12-06-esx-notschalter.md#offen)).
-- Ein Patch-Satz, die Prüfung im Dienst der ESX-1, die Seite Patcher, die Release-Dateien mit bsdiff und die Liste
-  geprüfter Kopien. Mit der Prüfung im Dienst kommen die Namen ihrer Prüfungen auf die Seite: `kill_switch` heißt dort
-  bisher "Notschalter (EXIT beim Einschalten)" wie bei der Electribe 2 (`src/patcher.mjs`), die Fälle `killswitch:*`
-  haben noch keinen Namen.
-- Der Name der eigenen Firmware für die ESX-1; bis dahin gibt es keinen Patch-Satz und keine Release-Dateien.
+- Ein Patch-Satz, die Prüfung im Dienst der ESX-1, die Release-Dateien mit bsdiff und die Liste geprüfter Kopien.
+  Die Seite Patcher geht von der Form der Routen `/check`, `/check/progress`, `/sd/system` und `/start` mit `held`
+  aus, wie sie oben steht, und davon, dass `/sd/system` die Karte einlegt wie bei der Electribe 2.
+- Der Weg über ND VerUp am Gerät, mit einer `SYSTEM.BSS` von der Seite.
+- Der Name der eigenen Firmware für die ESX-1; bis dahin gibt es keinen Patch-Satz und keine Release-Dateien, und die
+  Seite nennt das Ziel "BLECH-ESX" als Arbeitsnamen.
 - Am Gerät ist nichts davon geprüft.

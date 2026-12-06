@@ -76,14 +76,22 @@ export const FEATURES = {
   hacktribe: { sysex: true, presets: true, patches: true },
   stock: { sysex: false, presets: false, patches: true },
   synth: { sysex: false, presets: false, patches: true },
-  // The ESX-1 runs in its own emulator; nothing of the editor is for it.
-  esx: { sysex: false, presets: false, patches: false },
+  // The ESX-1 runs in its own emulator; nothing of the editor is for it, the Patcher patches its OS (docs/esx-patcher.md).
+  esx: { sysex: false, presets: false, patches: true },
 };
 
 /** The model id in the head of the ESX-1's files (tools/esx/emu/firmware.py, MODEL_ESX1). */
 export const ESX_MODEL = 0x71;
 /** The three files of the ESX-1's firmware in the order its emulator takes them (POST /firmware). */
 export const ESX_KINDS = ["BFS", "BSS", "BDS"];
+
+/** The ESX-1's three files ({BFS, BSS, BDS}, each with its `bytes`) as its emulator service takes them: one after the other, in ESX_KINDS order. */
+export function esxUpload(files) {
+  const body = new Uint8Array(ESX_KINDS.reduce((n, kind) => n + files[kind].bytes.length, 0));
+  let at = 0;
+  for (const kind of ESX_KINDS) { body.set(files[kind].bytes, at); at += files[kind].bytes.length; }
+  return body;
+}
 
 /**
  * One file of the ESX-1's firmware by its head, or null when it is none: bootloader (.BFS), OS (.BSS) or DSP program

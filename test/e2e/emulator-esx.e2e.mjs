@@ -294,6 +294,25 @@ test("esx: PART MUTE, SOLO and PATTERN SET latch with a short click, so a part o
   assert.deepEqual(page.errors, []);
 });
 
+test("esx: keys held while it is off go with the power key, and SHIFT and the latching keys stay toggles", async () => {
+  const page = await esxPage();
+  for (const id of ["shift", "partMute", "pattern"]) {
+    await page.click(`#cee-esx-${id}`);
+    assert.equal(await page.getAttribute(`#cee-esx-${id}`, "aria-pressed"), "true", `${id} held for the start`);
+  }
+  await page.click("#cee-esx-shift");
+  await page.click("#cee-esx-pattern");
+  assert.equal(await page.getAttribute("#cee-esx-shift", "aria-pressed"), "false", "let go, SHIFT is a toggle still");
+  assert.equal(await page.getAttribute("#cee-esx-pattern", "aria-pressed"), null, "a key that is no toggle says nothing");
+  assert.deepEqual(esx.seen.inputs, [], "nothing goes to the service while it is off");
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  assert.deepEqual(esx.seen.start, { held: [[10, 2]] }, "PART MUTE held from power on");
+  assert.equal(await page.getAttribute("#cee-esx-partMute", "data-held"), "false", "let go once it runs");
+  assert.equal(await page.getAttribute("#cee-esx-partMute", "aria-pressed"), "false", "and a toggle again");
+  assert.deepEqual(page.errors, []);
+});
+
 test("esx: a file that is no firmware, chosen while the ESX-1 is shown, changes nothing: both devices keep their files", async () => {
   for (const context of h.browser.contexts()) await context.close();
   esx.reset();

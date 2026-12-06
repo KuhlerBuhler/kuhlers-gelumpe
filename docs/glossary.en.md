@@ -282,6 +282,17 @@ The Electribe's recorded knob movement per part. A part's mode is off (0), smoot
 
 See: `data/script/contract.mjs` (PATTERN_MOTION, PART_FIELDS motionMode)
 
+## ND VerUp
+
+The start path of the [bootloader](#bootloader) of the [ESX-1](#esx-1) that writes its OS from the
+[SmartMedia](#smartmedia) card into the internal NAND: hold PATTERN and STEP EDIT while powering on. It takes the
+`.BSS` in the root folder of the card, whatever its name, if its 32-bit words add up to 0, shows "ND VerUp" with 1/3, 2/3
+and 3/3 and then "Complete UpDate" and "Turn OFF Please" in turn; with no `.BSS` or a second copy of the OS beside it it
+shows "FileLdEr IPLMod", without a card "SMInitEr IPLMod" (measured in the emulator). This is how a copy from the
+patcher gets onto the ESX-1.
+
+See: [esx-patcher.md](esx-patcher.md#das-os-auf-die-esx-1) ("Das OS auf die ESX-1"), [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)
+
 ## Notschalter
 
 Emergency switch: holding EXIT while powering on makes every hooked-in patch skip its code, so the device runs like the unpatched firmware for this start only. Nothing is stored. On the ESX-1 it is STOP/CANCEL, and a patch of the patch system, `kill-switch`, writes the flag.

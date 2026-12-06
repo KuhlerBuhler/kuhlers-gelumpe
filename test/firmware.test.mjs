@@ -105,13 +105,14 @@ describe("the ESX-1's files", () => {
     assert.equal(esxPart(other), null);
   });
 
-  test("ESX-1 files never reach the editor: lack() refuses them for every function, whatever lies in them", async () => {
+  test("ESX-1 files never reach the editor: lack() refuses them for every function but the patches, whatever lies in them", async () => {
     const bss = makeEsxPart("BSS", { size: 0x200000 });
     assert.equal(buildOf(bss), "esx", "no Electribe 2 build, even with bytes at the Hacktribe run's offset");
-    assert.deepEqual(FEATURES.esx, { sysex: false, presets: false, patches: false });
+    assert.deepEqual(FEATURES.esx, { sysex: false, presets: false, patches: true });
     for (const what of Object.keys(FEATURES.hacktribe)) {
-      assert.equal(lackOf("esx", what), ESX_REASON, what);
-      assert.equal(lackOf("esx", what, { blech: true }), ESX_REASON, `${what} with BLECH's hooks`);
+      const lack = what === "patches" ? null : ESX_REASON;  // the Patcher patches its OS (site/app/patcher-esx.mjs)
+      assert.equal(lackOf("esx", what), lack, what);
+      assert.equal(lackOf("esx", what, { blech: true }), lack, `${what} with BLECH's hooks`);
     }
     assert.match(ESX_REASON, /ESX-1/);
     assert.equal((await identify(bss)).known, false, "not a firmware the map was measured on");
@@ -142,8 +143,11 @@ describe("the ESX-1's files", () => {
     assert.deepEqual([blank.build, blank.ok], [null, false], "2 MiB without the head of the ESX-1 is nobody's file");
   });
 
-  test("the patcher still calls a .BSS a file of the wrong size: the ESX-1 has no Patcher page yet", async () => {
-    assert.equal((await classify(makeEsxPart("BSS", { size: 0x200000 }), [])).kind, "wrong-size");
+  test("the patcher takes a .BSS of the ESX-1 as its OS: Korg's 1.02 by its hash, any other one is changed (test/patcher.test.mjs)", async () => {
+    const bss = makeEsxPart("BSS", { size: 0x200000 });
+    const res = await classify(bss, []);
+    assert.deepEqual([res.kind, res.changed], ["unknown", "esx"], "a fabricated head is not Korg's file");
+    assert.equal((await classify(makeEsxPart("BSS"), [])).kind, "wrong-size");
   });
 });
 

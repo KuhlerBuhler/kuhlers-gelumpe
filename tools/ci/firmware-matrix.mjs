@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { HACKTRIBE_SHA256, STOCK_SHA256, SYNTH_SHA256, HACKTRIBE_BLUE_SHA256 } from "../../src/patcher.mjs";
+import { HACKTRIBE_SHA256, STOCK_SHA256, SYNTH_SHA256, HACKTRIBE_BLUE_SHA256, ESX_SHA256 } from "../../src/patcher.mjs";
 
 const FIRMWARES = [
   { name: "hacktribe", secret: "E2_VSB_URL", sha256: HACKTRIBE_SHA256 },
@@ -11,11 +11,12 @@ const FIRMWARES = [
 /**
  * The ESX-1's three files, the one set its emulator is checked on (docs/esx-emulator.md): bootloader 1.01
  * (ESX0101F.BFS), OS 1.02 (ESX0102N.BSS) and DSP program 1.02 (ESX0102D.BDS), each with the secret of its download and
- * the SHA-256 of Korg's file (.github/workflows/esx-firmware-check.yml, `firmware-matrix.mjs esx`).
+ * the SHA-256 of Korg's file (.github/workflows/esx-firmware-check.yml, `firmware-matrix.mjs esx`); the OS's is the one the
+ * Patcher takes as Korg's (src/patcher.mjs, ESX_SHA256).
  */
 export const ESX_FIRMWARE = {
   bfs: { secret: "ESX_BFS_URL", sha256: "cf6ac4f31f6720f1cb3b87eed9465bd491c0e6dd7cdbb052c8767c44e0f81e91" },
-  bss: { secret: "ESX_BSS_URL", sha256: "68fab1b99c27bfdcf10edca3c3d6511032ab9025bd209ab4b34d1e56424b5326" },
+  bss: { secret: "ESX_BSS_URL", sha256: ESX_SHA256 },
   bds: { secret: "ESX_BDS_URL", sha256: "16976c73a8e0fe3b9f5bbf9591297355184751d7928d09c0c7487f6e92f6ab86" },
 };
 

@@ -114,11 +114,26 @@ PATTERN und StepEdit beim Einschalten, 6 s.
 | Korgs Datei unverändert | `Turn OFF` `Please` | 4224 | Hauptschleife bei 2236,2 ms, im OS-Abbild steht die Datei | gemessen im Emulator |
 | ein Byte geändert, im letzten Wort ausgeglichen | `Turn OFF` `Please` | 4224 | Hauptschleife bei 2236,2 ms, im OS-Abbild steht genau die Kopie | gemessen im Emulator |
 | ein Byte geändert, nicht ausgeglichen | `FileLdEr` `IPLMod` | 0 | | gemessen im Emulator |
+| Korgs Datei als `SYSTEM.BSS` und noch einmal als `OTHER.BSS` | `FileLdEr` `IPLMod` | 0 | | gemessen im Emulator |
+| keine `.BSS` auf der Karte, nur eine Textdatei | `FileLdEr` `IPLMod` | 0 | | gemessen im Emulator |
+| Korgs Datei allein unter einem anderen Namen, `FOO.BSS` | `Turn OFF` `Please` | 4224 | | gemessen im Emulator |
+| Korgs Datei als `SYSTEM.BSS` und ein `OTHER.BSS` von 4 KiB (Nullen), in beiden Reihenfolgen im Ordner | `Turn OFF` `Please` | 4224 | | gemessen im Emulator |
+| Korgs Datei als `SYSTEM.BSS` und ein `._SYSTEM.BSS` von 4 KiB, wie macOS es neben eine Datei legt (Kopf `00 05 16 07`, langer Name, kurzer Name `_SYSTE~1.BSS`, nicht versteckt) | `Turn OFF` `Please` | 4224 | | gemessen im Emulator |
 
 Der Bootloader prüft die Wortsumme der Datei also, bevor er etwas schreibt: Eine Kopie ohne Ausgleich kommt nicht ins
 NAND. **Offline:** Sein Lader für die Datei von der Karte (`0x0C00835E`) ruft bei `0x0C0083B6` die Prüfung der
 Wortsumme `0x0C00808A` ([Start von Bootloader und OS](2026-11-29-esx-start.md#das-interne-nand-und-die-karte)), wenn sein
 Merker auf dem Stack (`@(36,r15)`) gesetzt ist; dass ND VerUp ihn so ruft, ist aus der Messung oben hergeleitet.
+
+Die fünf letzten Zeilen für die Anleitung der Seite Patcher ([Das OS auf die ESX-1](../esx-patcher.md#das-os-auf-die-esx-1)):
+`startmodes.py --card` mit einer Karte von `fat12.py new` (32 MiB), nur der Weg ND VerUp, 6 s, vom NAND aus der
+Firmware. Mit Korgs Datei allein zeigt derselbe Lauf (10 s) erst `ND VerUp` mit `1/3`, `2/3` und `3/3`, dann
+`Complete` `UpDate` und `Turn OFF` `Please` im Wechsel, 4224 Befehle wie oben; mit `FOO.BSS` und mit einer zweiten
+`.BSS` von 4 KiB zeigt das Display dieselbe Folge. Eine zweite `.BSS` von 4 KiB stört ND VerUp also nicht, eine zweite
+Kopie von Korgs Datei schon; andere Größen und Inhalte sind nicht gemessen. Der lange Name `._SYSTEM.BSS` ist ein
+Eintrag mit den Attributen `0x0F` vor dem kurzen, von Hand in den Hauptordner geschrieben, in der Form, die FAT für
+lange Namen hat; ob macOS auf einer echten Karte genau so schreibt, ist **offen**. Ohne Karte steht `SMInitEr` `IPLMod` da
+([Tasten und Startmodi](2026-11-29-esx-start.md#tasten-und-startmodi)).
 
 ## Kein Wort des OS zeigt darauf
 

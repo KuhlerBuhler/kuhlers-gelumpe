@@ -33,6 +33,17 @@ const EFFECT_DEG = 360 / EFFECTS.length;
  */
 const LATCH = new Set(["partMute", "solo", "patternSet"]);
 
+/**
+ * A key held for the start shows it, and says so to a screen reader; let go, it says again what it said before (`was`, its
+ * aria-pressed before the hold): SHIFT and the latching keys stay toggles, a key that is none says nothing.
+ */
+function showHeld(node, on, was = null) {
+  node.dataset.held = String(on);
+  if (on) node.setAttribute("aria-pressed", "true");
+  else if (was === null) node.removeAttribute("aria-pressed");
+  else node.setAttribute("aria-pressed", was);
+}
+
 function set(node, attrs) {
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
   return node;
@@ -48,6 +59,12 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   const dots = [];
   const restings = [];
   let powered = false;
+  /**
+   * Keys held from power on, chosen while the ESX-1 is off: a click (or Enter, Space) holds a key or lets go of it, and
+   * the power key starts with them held, as a hand does for a start mode of the bootloader (PATTERN and STEP EDIT: ND
+   * VerUp). Gone once it runs.
+   */
+  const held = new Map();
   const onLed = (n, apply) => {
     if (!leds.has(n)) leds.set(n, []);
     leds.get(n).push(apply);
@@ -87,6 +104,21 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     const parts = c.leds.map(() => 0);
     c.leds.forEach((n, i) => onLed(n, v => { parts[i] = v; light(Math.max(...parts)); }));
     const press = down => send({ kind: "button", row: c.row, column: c.column, down });
+    // first in line: while the ESX-1 is off a key is held for the start, the key's own handlers never hear it
+    const hold = e => {
+      if (powered) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (held.has(c.id)) {
+        showHeld(b, false, held.get(c.id).was);
+        held.delete(c.id);
+      } else {
+        held.set(c.id, { c, node: b, was: b.getAttribute("aria-pressed") });
+        showHeld(b, true);
+      }
+    };
+    b.addEventListener("pointerdown", e => { if (e.button === 0) hold(e); });
+    b.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && !e.repeat) hold(e); });
     if (c.id === "shift") {
       b.classList.add("cee-esx-btn-round");
       b.title = t("panel.shift");
@@ -358,8 +390,16 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     showSymbols(cgram) {
       for (const { row, bit, node } of dots) node.dataset.lit = cgram && (cgram[row] >> bit) & 1 ? "on" : "off";
     },
+    /** The keys held for the next start, as the service's POST /start takes them: [[row, column], ...]. */
+    held() {
+      return [...held.values()].map(({ c }) => [c.row, c.column]);
+    },
     /** The display and the controls only mean something while the firmware runs. */
     setPower(on) {
+      if (on) {
+        for (const { node, was } of held.values()) showHeld(node, false, was);
+        held.clear();
+      }
       const root = frontNode;
       if (root) {
         root.dataset.power = on ? "on" : "off";

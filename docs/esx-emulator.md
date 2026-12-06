@@ -42,6 +42,7 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 | `site/app/esx-art.mjs` | die ESX-1 in Linien für die Karte des Emulators auf der Startseite | `site/app/e2-art.mjs` |
 | `data/panel-esx.mjs` | Tasten, LEDs, Regler und Symbole des Displays mit ihren Belegen | `data/panel.mjs` |
 | `test/panel-esx.test.mjs`, `test/e2e/emulator-esx.e2e.mjs` | die Tabelle der Front, die Seite gegen einen nachgestellten Dienst | `test/panel.test.mjs`, `test/e2e/support/emulator-suite.mjs` |
+| `site/app/patcher-esx.mjs`, `test/e2e/patcher-esx.e2e.mjs` | der Weg der ESX-1 auf der Seite Patcher ([Die Seite Patcher](esx-patcher.md#die-seite-patcher)) und sein Test gegen die nachgestellten Dienste | `site/app/patcher.mjs`, `test/e2e/patcher.e2e.mjs` |
 | `.github/workflows/esx-firmware-check.yml`, `.github/actions/esx-firmware-input/` | die Prüfung in der CI, Job `verify-esx` im Workflow "Verify patches": die drei Dateien aus Secrets, `check.py` und die Tests mit Firmware ([Tests](#tests)) | `.github/workflows/firmware-check.yml`, `.github/actions/firmware-input/` |
 
 Neun Bausteine nehmen die Werkzeuge aus `tools/emu`, das sie hinter ihren eigenen Ordner in den Suchpfad hängen:
@@ -538,9 +539,14 @@ stapelt sich also.
 **In der Seite** liegt unter dem Display die Front der ESX-1 (`site/app/panel-esx.mjs`), eine eigene schematische
 Zeichnung in den Farben der Seite, kein Bild des Geräts; Tasten, Abschnitte und Lage folgen der Abbildung der Front
 im Handbuch ([Lage auf der Front](messungen/2026-12-02-esx-front.md#lage-auf-der-front)). Tasten und Ein/Aus mit Maus
-oder Enter/Leertaste halten, ein Klick ist ein kurzer Druck. SHIFT rastet mit einem kurzen Klick ein wie bei der
-Electribe 2, ebenso PART MUTE, SOLO und PATTERN SET, die am Gerät gehalten werden, während ein Part oder ein Step
-dazukommt (eine Maus hält nur eine Taste); ein zweiter Klick löst sie, länger gehalten wirken sie wie am Gerät. Die
+oder Enter/Leertaste halten, ein Klick ist ein kurzer Druck. Solange die ESX-1 aus ist, geht keine Taste an den Dienst:
+Ein Klick (oder Enter, Leertaste) hält sie für den nächsten Start, gezeichnet mit einem Rahmen in der Akzentfarbe und
+mit `aria-pressed`, ein zweiter Klick lässt sie los. Ein/Aus startet dann mit ihnen gehalten (`POST /start` mit `held`,
+die Tasten als Zeile und Spalte wie in `data/panel-esx.mjs`); so wählt die Seite einen Startmodus des Bootloaders, etwa
+ND VerUp mit PATTERN und STEP EDIT ([Alle Startwege](#alle-startwege)). Läuft die ESX-1, sind sie wieder los. SHIFT
+rastet mit einem kurzen Klick ein wie bei der Electribe 2, ebenso PART MUTE, SOLO und PATTERN SET, die am Gerät gehalten
+werden, während ein Part oder ein Step dazukommt (eine Maus hält nur eine Taste); ein zweiter Klick löst sie, länger
+gehalten wirken sie wie am Gerät. Die
 zwölf Drehregler mit Mausrad, Ziehen oder Pfeiltasten (die Seite zeigt 0 bis 127 und schickt 0 bis 1023), ein Klick öffnet das Feld für den Wert; der Slider
 genauso, als Schieber gezeichnet; das Ribbon mit Ziehen oder Leertaste plus Pfeiltasten (berührt unten 0 bis oben
 832, losgelassen 1023); der Effect-Schalter in 16 Stellungen, sein Name steht darunter; der Drehgeber endlos, ein
@@ -562,17 +568,18 @@ sie gleich nach `POST /start` kommen: Eingaben nimmt der Dienst erst bei laufend
 nächsten Schritt von 20 ms, und der Bootloader liest die Tasten, bevor er seinen Modus zeigt, im Schritt von 20 bis
 40 ms Gerätezeit (**gemessen im Emulator**: WRITE und SOLO direkt nach der Antwort auf `POST /start` geben "All
 Init", im Takt 0,05 s später nicht mehr, mit `--unthrottled` 0,1 s später nicht mehr; der Start läuft dann wie ohne
-Tasten; [Der Dienst](messungen/2026-11-30-esx-tempo.md#der-dienst)). Verlässlich bleiben dafür `machine.py` und
-`startmodes.py`.
+Tasten; [Der Dienst](messungen/2026-11-30-esx-tempo.md#der-dienst)). Statt `POST /input` bleiben dafür `machine.py` und
+`startmodes.py` verlässlich; die Seite schickt gehaltene Tasten darum gleich mit `POST /start` (`held`, oben).
 
 ### Editor und MIDI
 
 Der Editor ist für die Electribe 2: Keine seiner Seiten nimmt die Dateien der ESX-1. Solange die Seite die ESX-1 zeigt,
 gibt der Emulator keine Firmware heraus (`emulator.firmware` ist nur die VSB), sein MIDI-Port gilt nicht als laufend
 und schickt nichts, und `lack()` nennt für jede Funktion den Grund aus `src/firmware.mjs` (`lackOf("esx")`, Build
-`esx` in `FEATURES`, jede Funktion aus): Presets, Modulationen, Samples, das Terminal und die Probe des Effekt-Editors
+`esx` in `FEATURES`, jede Funktion bis auf `patches` aus): Presets, Modulationen, Samples, das Terminal und die Probe des Effekt-Editors
 bekommen die Dateien nie, die Seiten Presets und Modulationen sind zu, mit "Nicht mit der ESX-1" als Hinweis
-(`test/firmware.test.mjs`, `test/e2e/emulator-esx.e2e.mjs`). Auch die Patches des Patchers sind nur für die Electribe 2.
+(`test/firmware.test.mjs`, `test/e2e/emulator-esx.e2e.mjs`). Die Patches gehen auf die ESX-1 nur über ihren eigenen
+Weg auf der Seite Patcher ([Die Seite Patcher](esx-patcher.md#die-seite-patcher)).
 MIDI der ESX-1 nimmt die Seite nicht, der Dienst hat dafür keine Route ([Der Dienst](#der-dienst)).
 
 Die Karte im Zahnrad-Menü ist die des gezeigten Geräts: bei der ESX-1 ihre SmartMedia-Karte, über die Routen `/sd`
@@ -927,15 +934,17 @@ Zugriff), auf dem Hauptbild der Kern (rund 0,79 der 0,89 s); die Zahlen unter Li
 Die Seite prüfen Tests ohne Firmware: `test/panel-esx.test.mjs` (jede Taste, LED, jeder Regler und jedes Symbol hat
 einen Beleg mit Datei in `docs/messungen/`, jede der 69 Tasten und der 97 LEDs, die das OS benutzt, steht genau einmal
 in der Tabelle, die Zeichnung setzt jede), `test/firmware.test.mjs` (die drei Dateien an ihrem Kopf, `lack()` weist
-sie für jede Funktion ab, mit erfundenen Dateien aus `test/helpers.mjs`), `test/emu-link.test.mjs` (`esx=`),
+sie für jede Funktion bis auf die Patches ab, mit erfundenen Dateien aus `test/helpers.mjs`), `test/emu-link.test.mjs` (`esx=`),
 `test/serve-emu.test.mjs` (`/emu.json` mit `esx` und der Weg hinter einem Reverse Proxy) und im Browser
 `test/e2e/emulator-esx.e2e.mjs` gegen einen nachgestellten Dienst (`test/e2e/support/fake-emu.mjs`): der Link, die
 drei Dateien in beliebiger Reihenfolge und als `.BFS`, `.BSS`, `.BDS` an den Dienst, das Display aus Codes und CGRAM
 mit seinen Symbolen, Tasten, Regler, Drehgeber, Effect-Schalter und Ribbon, LEDs und Ein/Aus (die Antwort auf das
 Ausschalten kommt dort wie beim Dienst nach dem Ereignis `status`), PART MUTE, SOLO und PATTERN SET eingerastet mit
-einem Part oder Step, eine fehlende, beschädigte oder falsche Datei, die geschlossenen Seiten des Editors, die
+einem Part oder Step, Tasten, die bei ausgeschalteter ESX-1 für den Start gehalten werden (`held`, SHIFT und die
+einrastenden Tasten bleiben danach Schalter mit `aria-pressed`), eine fehlende, beschädigte oder falsche Datei, die geschlossenen Seiten des Editors, die
 SmartMedia-Karte im Zahnrad-Menü, das Neuladen, ein Link mit nur einem der beiden Dienste, eine angeschlossene
-Electribe 2 und die Karte des Emulators auf der Startseite. Dass ein Klick das OS erreicht und das Loslassen von
+Electribe 2 und die Karte des Emulators auf der Startseite; dazu `test/e2e/patcher-esx.e2e.mjs`, die ESX-1 auf der Seite
+Patcher ([Die Seite Patcher](esx-patcher.md#die-seite-patcher)). Dass ein Klick das OS erreicht und das Loslassen von
 Ein/Aus nie scheitert, prüft `tools/esx/emu/test_server.py`.
 
 ### Prüflauf

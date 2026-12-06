@@ -8,7 +8,7 @@
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
-import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, esxPart, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
+import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, esxPart, esxUpload, BLECH_SYSEX_HOOKS_SYNTH, ESX_MODEL, ESX_KINDS } from "../../src/firmware.mjs";
 import { devicePanel } from "./panel.mjs";
 import { esxPanel } from "./panel-esx.mjs";
 import { LCD_WIDTH } from "../../data/panel-esx.mjs";
@@ -751,14 +751,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     device.setPower(false);
     renderOffer();
   }
-  /** The ESX-1's files as its service takes them: .BFS, .BSS and .BDS one after the other. */
-  const esxUpload = files => {
-    const body = new Uint8Array(ESX_KINDS.reduce((n, kind) => n + files[kind].bytes.length, 0));
-    let at = 0;
-    for (const kind of ESX_KINDS) { body.set(files[kind].bytes, at); at += files[kind].bytes.length; }
-    return body;
-  };
-  /** The power key of a switched-off device: the firmware goes to the service, then it starts. */
+  /** The power key of a switched-off device: the firmware goes to the service, then it starts; on the ESX-1 with the keys held on the drawing while it was off. */
   async function boot() {
     if (booting) return;
     if (model === "esx" ? !esx : !vsb) { startFake(); return; }
@@ -768,7 +761,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (model === "esx") {
         if (esxPushed !== esx) { await api("/firmware", esxUpload(esx)); esxPushed = esx; }
       } else if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
-      showStatus(await api("/start", "{}", "application/json"));
+      // keys held from power on choose the bootloader's start mode (PATTERN and STEP EDIT: ND VerUp)
+      const held = model === "esx" ? esxFront.held() : [];
+      showStatus(await api("/start", held.length ? JSON.stringify({ held }) : "{}", "application/json"));
     } catch (e) {
       say("error", t("common.error"), e.message);
       toast(e.message, "error");
@@ -844,15 +839,18 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** The VSB the user loaded; an export booted with bootWith() does not replace it. */
     get baseFirmware() { return base ?? vsb; },
-    /** Export check of the original and its patched copy (tools/emu/check.py), minutes. `hardware` "blue" for Sampler code on the blue (Hacktribe for the blue). `onProgress(snapshot)` hears the service's progress about once a second while it runs (GET /check/progress). `foreign` for a patch that is not ours: no start phase check. */
-    check(original, patched, allow = [], allowCode = [], onProgress = null, { quick = false, hardware = null, foreign = false } = {}) {
+    /**
+     * Export check of the original and its patched copy (tools/emu/check.py), minutes. `hardware` "blue" for Sampler code on the blue (Hacktribe for the blue). `onProgress(snapshot)` hears the service's progress about once a second while it runs (GET /check/progress). `foreign` for a patch that is not ours: no start phase check.
+     * `device` "esx" checks on the ESX-1's service (tools/esx/emu/check.py): the original and the copy are then each its three files as one upload (esxUpload).
+     */
+    check(original, patched, allow = [], allowCode = [], onProgress = null, { quick = false, hardware = null, foreign = false, device = "e2" } = {}) {
       const body = new Uint8Array(original.length + patched.length);
       body.set(original);
       body.set(patched, original.length);
       const spans = list => list.map(([at, n]) => `0x${at.toString(16)}:${n}`).join(",");
       const query = [["allow", spans(allow)], ["allowCode", spans(allowCode)], ["quick", quick ? "1" : ""], ["hardware", hardware ?? ""], ["foreign", foreign ? "1" : ""]].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&");
-      const run = api(`/check${query ? `?${query}` : ""}`, body, undefined, "e2");
-      const to = linkOf("e2");
+      const run = api(`/check${query ? `?${query}` : ""}`, body, undefined, device);
+      const to = linkOf(device);
       if (!onProgress || !to) return run;
       let over = false;
       (async () => {
@@ -887,6 +885,24 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       showInfo(t("emu.rehearse"));
       showStatus(await api("/start", "{}", "application/json"));
       return sd.korg;
+    },
+    /**
+     * The ESX-1's update test: its own files (`files`, {BFS, BSS, BDS}) in the emulator and `bss` alone as SYSTEM.BSS in
+     * the root of the SmartMedia card, the ESX-1 left off. The person holds PATTERN and STEP EDIT on the drawing and
+     * switches it on, as for ND VerUp on the device. Returns what the service says of the card.
+     */
+    async rehearseEsxUpdate(files, bss) {
+      useModel("esx");
+      showStatus(await api("/stop", "{}", "application/json"));
+      await api("/firmware", esxUpload(files));
+      esx = files;
+      esxPushed = files;
+      keep.put("esx", files);
+      const sd = await api("/sd/system", bss);
+      showInfo(t("emu.rehearseEsx"));
+      renderOffer();
+      onFirmware();
+      return sd;
     },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {

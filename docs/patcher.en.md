@@ -93,7 +93,8 @@ All of them apply together. The page applies them in the browser, and the result
 ### Which firmware you can start from
 
 The page starts with two questions before the four steps: "Which Electribe do you have?" (blue, red, blue with
-Hacktribe, red with Hacktribe) and "What do you want?" (BLECHTRIBE, BLECHTRIBE + Hacktribe, or Update only; with Hacktribe
+Hacktribe, red with Hacktribe; a fifth card below, the ESX-1, leads to its own way, see
+[esx-patcher.md](esx-patcher.md#die-seite-patcher), German) and "What do you want?" (BLECHTRIBE, BLECHTRIBE + Hacktribe, or Update only; with Hacktribe
 already on it only BLECHTRIBE and update). Step 1 then shows only what that path needs: for an update the USB read and the
 field for the file from the card, otherwise Korg's file for the right Electribe (always the red one for Hacktribe) and
 the field. The choice sets the route on Korg's original and the Electribe for the head; an Electribe on the cable wins.

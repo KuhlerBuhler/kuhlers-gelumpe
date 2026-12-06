@@ -31,7 +31,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [patcher.md](patcher.md) | Die Firmware patchen: Patch-Format, Haken, Regeln, Notschalter, Patch-Tabelle ([English](patcher.en.md)) |
 | [emulator.md](emulator.md) | Der Emulator: Installation, Dienst, Karte und Flash, Start, Prüfläufe |
 | [esx-emulator.md](esx-emulator.md) | Der Emulator für die ESX-1: Stand, SH-3-Kern, Assembler, Firmware und ihr Profil, Maschine, Installation, Start, Dienst und Seite, Editor und MIDI, Karte und NAND als Datei, Display, LEDs, Tests und Prüflauf, Grenzen |
-| [esx-patcher.md](esx-patcher.md) | Patches für das OS der ESX-1: Patch-Format, Wortsumme und Ausgleichswort, Haken-Register, RAM der Patches |
+| [esx-patcher.md](esx-patcher.md) | Patches für das OS der ESX-1: Patch-Format, Wortsumme und Ausgleichswort, Haken-Register, RAM der Patches, Notschalter, die Seite Patcher und ND VerUp |
 | [geraetekarte.md](geraetekarte.md) | Die Gerätekarte: Format, Belege, Umrechnungen, Expertenmodus |
 | [linter.md](linter.md) | Der Linter, sein Wissen über Effekte, das simulierte Gerät, offene Punkte |
 | [speicherbereiche.md](speicherbereiche.md) | Gemessene Speicherbereiche, Schreibgrenzen, noch offene Bereiche |

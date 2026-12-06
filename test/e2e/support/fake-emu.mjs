@@ -121,12 +121,17 @@ export function fakeService(origin, { sdDir = "" } = {}) {
 // Its answers time like the service's: an input is taken by the run thread, so the answer to POST /input carries the state
 // from before it, and the switch-off reaches the page as a status event before that answer. Letting go of the power switch
 // never fails; any other input while the ESX-1 is not running is a 400. How long a key is held for the OS (KEY_HOLD_NS)
-// is the service's, tested in tools/esx/emu/test_server.py with the rest of the Python service.
+// is the service's, tested in tools/esx/emu/test_server.py with the rest of the Python service. The Patcher's routes are
+// there as on the Electribe 2's: POST /check (the original upload and the copy, one after the other; `hooks` decides the
+// result, as `checkOk`, `checkDelayMs` and `checkProgress` do there) and POST /sd/system (the .BSS alone, into the root of
+// the card, and the card in; `hooks.otherBss` names a .BSS that lies there already, which is a 400). `seen.posts` keeps
+// the order of the POSTs.
 export const ESX_TOKEN = "e2e-esx-token";
 
 /** @param {string} origin the page origin allowed by CORS; @param {{smDir: string}} opts the folder reported for the card */
 export function fakeEsxService(origin, { smDir = "" } = {}) {
-  const seen = { firmware: 0, firmwareBody: null, start: null, inputs: [], sd: 0, sdCalls: [] };
+  const seen = { firmware: 0, firmwareBody: null, start: null, inputs: [], sd: 0, sdCalls: [], check: null, system: null, posts: [] };
+  const hooks = { checkOk: true, checkDelayMs: 0, checkProgress: { state: "idle" }, otherBss: null };
   const card = { inserted: false };
   const streams = new Set();
   // Line 1 "ESX TEST" with an own character (code 2, a full block) in its last cell; line 2 "A.01"; character 0 and 1
@@ -153,6 +158,11 @@ export function fakeEsxService(origin, { smDir = "" } = {}) {
       send(res, "status", state);
       return;
     }
+    if (req.method === "GET" && url.pathname === "/check/progress") {
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      res.end(JSON.stringify(hooks.checkProgress));
+      return;
+    }
     const chunks = [];
     req.on("data", c => chunks.push(c));
     req.on("end", () => {
@@ -160,6 +170,26 @@ export function fakeEsxService(origin, { smDir = "" } = {}) {
       let answer = state;
       let code = 200;
       let delayMs = 0;
+      if (req.method === "POST") seen.posts.push(url.pathname);
+      if (url.pathname === "/stop") {
+        state = { state: state.state === "empty" ? "empty" : "stopped", booted: false };
+        answer = state;
+        broadcast("status", state);
+      }
+      if (url.pathname === "/check") {
+        const quick = url.searchParams.get("quick");
+        seen.check = { length: body.length, allow: url.searchParams.get("allow"), allowCode: url.searchParams.get("allowCode"), quick, foreign: url.searchParams.get("foreign"), pair: body };
+        answer = {
+          ok: hooks.checkOk, changed: [],
+          checks: [
+            { id: "header", ok: true, detail: "der 32-Byte-Kopf der .BSS ist unverändert, ihre 32-Bit-Wörter ergeben 0" },
+            { id: "boot:normal", ok: true, detail: "bootet bis zur Hauptschleife" },
+            { id: "kill_switch", ok: hooks.checkOk, detail: "mit STOP/CANCEL gehalten normaler Start bis zur Hauptschleife" },
+            ...(quick ? [{ id: "quick", ok: true, detail: "Kurzprüfung: Start und Rettungswege; die Tests der einzelnen Funktionen liefen nicht" }] : []),
+          ],
+        };
+        delayMs = hooks.checkDelayMs;
+      }
       if (url.pathname === "/firmware") {
         seen.firmware = body.length;
         seen.firmwareBody = body;
@@ -193,7 +223,10 @@ export function fakeEsxService(origin, { smDir = "" } = {}) {
         else seen.sdCalls.push(url.pathname);
         if (url.pathname === "/sd/insert") card.inserted = true;
         if (url.pathname === "/sd/eject") card.inserted = false;
+        if (url.pathname === "/sd/system" && !hooks.otherBss) { seen.system = body; card.inserted = true; }
         answer = { available: true, inserted: card.inserted, folder: join(smDir, "card"), busy: false, running: state.state === "running", card: card.inserted ? { mib: 64 } : null };
+        if (url.pathname === "/sd/system" && !hooks.otherBss) answer = { ...answer, file: "SYSTEM.BSS" };
+        if (url.pathname === "/sd/system" && hooks.otherBss) { code = 400; answer = { error: `Im Hauptordner der Karte liegt schon ${hooks.otherBss}.` }; }
       }
       const finish = () => {
         res.writeHead(code, { ...cors, "Content-Type": "application/json" });
@@ -204,8 +237,8 @@ export function fakeEsxService(origin, { smDir = "" } = {}) {
     });
   });
   return new Promise(ok => server.listen(0, "127.0.0.1", () => ok({
-    server, seen, port: server.address().port, broadcast, codes, cgram,
+    server, seen, hooks, port: server.address().port, broadcast, codes, cgram,
     /** Switched off and without firmware, as a service that has just started. */
-    reset() { state = { state: "empty", booted: false }; seen.inputs.length = 0; },
+    reset() { state = { state: "empty", booted: false }; seen.inputs.length = 0; seen.posts.length = 0; },
   })));
 }
