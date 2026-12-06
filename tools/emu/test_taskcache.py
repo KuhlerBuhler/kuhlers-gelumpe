@@ -49,6 +49,14 @@ class Stubborn(Exception):
 def raise_task():
     raise Stubborn(7)
 '''
+TOY_D = '''
+import tempfile
+import uuid
+
+def cases_task():
+    tempfile.gettempdir()                   # as the ESX-1's core finds its library (native.library_path)
+    return [{"id": "d", "ok": True, "nonce": uuid.uuid4().hex}]
+'''
 
 
 class TaskCacheTest(unittest.TestCase):
@@ -56,7 +64,7 @@ class TaskCacheTest(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp())
         self.code = self.folder / "code"
         self.code.mkdir()
-        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C)):
+        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C), ("toy_d", TOY_D)):
             (self.code / f"{name}.py").write_text(textwrap.dedent(text))
         (self.code / "toy_data.txt").write_text("one")
         sys.path.insert(0, str(self.code))
@@ -69,7 +77,7 @@ class TaskCacheTest(unittest.TestCase):
 
     def tearDown(self):
         sys.path.remove(str(self.code))
-        for name in ("toy_a", "toy_b", "toy_c"):
+        for name in ("toy_a", "toy_b", "toy_c", "toy_d"):
             sys.modules.pop(name, None)
         for k, v in self.env.items():
             if v is None:
@@ -87,6 +95,13 @@ class TaskCacheTest(unittest.TestCase):
         self.assertEqual(out[0][0]["text"], "one")
         self.assertEqual(self.nonces()[0], first)
         self.assertEqual(self.nonces(jobs=1)[0], first, "the same with the tasks in this process")
+
+    def test_a_task_that_asks_for_the_temp_folder_is_kept(self):
+        # The first tempfile.gettempdir() of a worker tries the folder with a file it deletes at once; that file is
+        # no file the task used
+        tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
+        first, _ = self.nonces(tasks=tasks)
+        self.assertEqual(self.nonces(tasks=tasks)[0], first)
 
     def test_a_changed_file_runs_only_the_task_that_used_it(self):
         first, _ = self.nonces()

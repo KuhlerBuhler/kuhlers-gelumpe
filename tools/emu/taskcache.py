@@ -29,6 +29,7 @@ import os
 import pickle
 import sys
 import sysconfig
+import tempfile
 from importlib.metadata import version
 from pathlib import Path
 
@@ -54,6 +55,9 @@ def watch():
     global _watching
     if not _watching:
         _watching = True
+        # The first gettempdir() of a process tries the folder with a file it deletes at once (the ESX-1's core finds
+        # its library there, native.library_path); listed, that file would be gone and no result kept
+        tempfile.gettempdir()
         sys.addaudithook(_audit)
 
 
