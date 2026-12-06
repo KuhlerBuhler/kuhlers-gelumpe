@@ -33,7 +33,7 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 | Pfad | Inhalt | Gegenstück bei der Electribe 2 |
 |---|---|---|
 | `tools/esx/emu/` | der SH-3-Kern (`sh3.c`), seine Python-Anbindung (`sh3.py`), der Bauhelfer (`native.py`), die Maschine (`machine.py`) mit Chip (`sh7709s.py`), Display (`lcd.py`), NAND (`nand.py`, `ssfdc.py`) und Firmware mit ihrem Profil (`firmware.py`), der Lauf über alle Startwege (`startmodes.py`), der Prüflauf (`runner.py`), die Startphase (`bootmap.py`), die Prüfung vor dem Export (`check.py`) mit dem Zuhörer am DSP (`dsp_model.py`, `dsp_cases.py`), Karten-Abbilder mit FAT12 (`fat12.py`), der Kartenordner (`cardstore.py`), die Boot-Snapshots (`bootcache.py`), der Dienst (`server.py`), Tests | `tools/emu/`, dort `bootmap.py` für Startwege und Startphase, `check.py`, `dsp_model.py` und `dsp_cases.py` für die Prüfung vor dem Export, `fat32.py` und `cardstore.py` für die SD-Karte, `bootcache.py` für ihre Boot-Snapshots, `server.py` für den Dienst |
-| `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, Tests | `tools/patch/` mit `arm.py` |
+| `tools/esx/patch/` | der Assembler `sh.py` für Firmware-Patches, `ramdecl.py` für die RAM-Einträge der Patches ([Patcher der ESX-1](esx-patcher.md)), Tests | `tools/patch/` mit `arm.py` und `ramdecl.py` |
 | `test/esx-emu.test.mjs` | bindet die Python-Tests an `npm test` an | `test/emu-service.test.mjs` |
 | `test/esx-emulator.test.mjs` | Prüflauf, Start und die Prüfung einer Kopie mit der eigenen Firmware, in `npm run test:emu` | `test/emulator.test.mjs` |
 | `test/esx-emulator-service.test.mjs` | der Dienst mit der eigenen Firmware, in `npm run test:emu` | `test/emulator-session.test.mjs`, `test/emulator-flash.test.mjs` |
@@ -117,6 +117,17 @@ das Gegenstück zu `arm.py`, kennt dieselben Direktiven (`.org`, `.equ`, `.long`
 `.space`, `.align n` auf n Byte, `.pool`) und `mov.l =wert,rn` mit Literal-Pool. `.word` ist wie bei GNU as
 für SH 16 Bit breit. Kommentare beginnen mit `!` oder `;`. Was der SH-3 nicht kann, etwa `mov.l r2,@(4,gbr)`
 (mit GBR bewegt nur R0), lehnt er mit Zeilennummer ab.
+
+Im [Verzögerungsslot](glossary.md#delay-slot) eines Sprungs lehnt er mit Zeilennummer ab, was den PC ändert (`bra`,
+`bsr`, `braf`, `bsrf`, `jmp`, `jsr`, `rts`, `rte`, `bt`, `bf`, `bt/s`, `bf/s`, `trapa`): Die CPU nimmt das als Slot
+Illegal Instruction, eine Ausnahme statt des Befehls. Ebenso einen Ladebefehl relativ zum PC (`mov.w` und `mov.l` von
+einer Marke, mit `@(disp,PC)` oder `=wert`, `mova`): Von welcher Adresse er im Slot rechnet, ist für den SH-3 nur
+hergeleitet ([SH-3-Kern der ESX-1](messungen/2026-11-29-esx-sh3-kern.md)), und ein Patch kann immer vor dem Sprung
+laden. Jeder andere Befehl steht im Slot wie überall. Mit der eigenen `.BSS` (`ESX_FW_DIR`) und Capstone übersetzt ein
+Test jeden Befehl des OS, den Capstone liest, an seiner Adresse neu und vergleicht ihn mit dem Original, wie
+`test_arm.py` es mit der Firmware der Electribe 2 tut: 198 841 Befehle der Datei von `0x20` bis `0x6DA10`, keiner weicht
+ab (offline). 261 Stellen liest Capstone als Formen, die der SH-3 nicht hat; dort stehen Daten, die wie Code aussehen
+(hergeleitet).
 
 ```python
 from sh import assemble
@@ -440,12 +451,13 @@ Dienst der Electribe 2 ein anderes fehlendes Modul nennt. Was der Compiler sagte
   [SysEx](glossary.md#sysex) der Electribe 2. Was das OS am MIDI-Ausgang sendet, holt der Dienst nach jedem Schritt ab
   (`Machine.midi_out`), damit `chip.tx` klein bleibt, und verwirft es. MIDI hinein bleibt bei `machine.py --midi`.
 - `POST /check` und `GET /check/progress`: Bei der Electribe 2 prüfen sie eine gepatchte VSB vor dem Export
-  (`check.py`). Für die ESX-1 gibt es weder Patches noch diese Prüfung.
+  (`check.py`). Für die ESX-1 gibt es noch keinen Patch und im Dienst diese Prüfung nicht
+  ([Patcher der ESX-1](esx-patcher.md#offen)).
 - `POST /sd/card`: Bei der Electribe 2 stellt die Route Schreibschutz und Fehlerfälle der Karte im Schacht; der
   Emulator der ESX-1 bildet beides nicht nach.
 - `POST /sd/system`: Bei der Electribe 2 legt die Route eine Update-Datei auf die Karte, damit die Seite ein Update aus
-  dem Patcher probt. Einen Patcher für die ESX-1 gibt es nicht; eine Datei für ND VerUp legt man selbst in den
-  Kartenordner, der die Karte ist.
+  dem Patcher probt. Die Seite Patcher hat die ESX-1 noch nicht ([Patcher der ESX-1](esx-patcher.md#offen)); eine Datei
+  für ND VerUp legt man selbst in den Kartenordner, der die Karte ist.
 - `shade`, `backlight` und `ledtrace`: Das Display hat Zeichen statt Pixel, sein Licht ist nicht nachgebildet, und die
   LEDs misst die Maschine als Anteil an der Zeit, nicht als einzelne Wechsel.
 - Den Zustand `hung`: Kein Zähler der ESX-1 ist als Lebenszeichen belegt (ihre CPU schläft nie), darum meldet der
@@ -1012,7 +1024,9 @@ alle bestehen. Was dabei wie ein Fehler aussieht:
 - **SHIFT ohne Karte startet keinen DSP.** Ein eigener Lauf, der die Starts des DSP zählt, findet auf diesem Weg keinen;
   `dsp_boot_once` erwartet es so.
 - **Die Wortsumme gehört in die Kopie.** Eine `.BSS`, deren 32-Bit-Wörter nicht 0 ergeben, lädt der Emulator nicht. Ein
-  Patch gleicht die Summe in einem Wort außerhalb der Startphase aus (`test_check` nimmt das letzte Wort der Datei).
+  Patch gleicht die Summe in einem Wort außerhalb der Startphase aus: dem letzten Wort der Datei, dem
+  [Ausgleichswort](glossary.md#compensation-word), das `applyPatches` schreibt ([Patcher der ESX-1](esx-patcher.md);
+  `test_check` nimmt dasselbe Wort).
 - **Gemerkte Ergebnisse.** Mit denselben Dateien nimmt `check.py` die Ergebnisse des letzten Laufs;
   `GELUMPE_CACHE=off` rechnet alles neu.
 
@@ -1024,7 +1038,7 @@ ESX_FW_DIR=/pfad ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-e
 cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_sh3   # der Kern
 cd tools/esx/emu && ../../emu/.venv/bin/python -m unittest test_ssfdc test_nand test_lcd test_fat12 test_cardstore test_firmware test_sh7709s test_startmodes test_runner test_native test_panel test_timer test_media test_snapshot test_bootcache test_server test_bootmap test_dsp_model test_check   # Modelle, Prüflauf, Bau, Snapshots, Dienst, Startphase, Prüfung
 ESX_FW_DIR=/pfad ../../emu/.venv/bin/python -m unittest test_esx_firmware test_firmware test_snapshot test_check test_start_phase_end   # mit der eigenen Firmware
-cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh  # der Assembler
+cd tools/esx/patch && ../../emu/.venv/bin/python -m unittest test_sh test_ramdecl  # der Assembler und die RAM-Einträge; mit ESX_FW_DIR und Capstone auch gegen das OS
 ```
 
 Jedes eigenständige Modul hat seine Testdatei: `test_ssfdc` (Format und ECC), `test_nand` (der Chip),
@@ -1092,13 +1106,16 @@ Hauptbild mit `booted` bei rund 2,24 s Gerätezeit, das Display als Ereignis, Ta
 Effect-Schalter mit dem, was das Display danach zeigt, Werte außerhalb ihres Bereichs mit 400, das NAND über ein
 Anhalten und einen Start hinweg und ein Start ohne C-Compiler (`CC` zeigt ins Leere).
 
-Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler. Sie prüfen jede Befehlsgruppe gegen
+Die Tests des Kerns (`test_sh3`) brauchen keine Firmware, ihre Programme übersetzt der Assembler; den Sprung und den
+PC-relativen Ladebefehl im Verzögerungsslot, die der Assembler dort ablehnt, schreiben ihre zwei Tests als Wort. Sie
+prüfen jede Befehlsgruppe gegen
 das Handbuch: Flags, Division mit `div1`, MAC mit Sättigung, Bänke, Ausnahmen, Interrupts, Verzögerungsslots
 und den Weg zum Rückruf mit den Handlern der Bereiche, dazu die Marken von `Core.watch` (welche Byte laufen und
 gelesen werden, ein Fenster nach physischer Adresse, mit und ohne Marken derselbe Lauf). Ein Test vergleicht über alle 65536 Opcodes, welche Befehle
 der Kern über seine Tabelle der Handler ausführt und welche der Assembler erzeugen kann; die beiden Dekoder sind
 getrennt geschrieben. Ist Capstone installiert, gleicht ein
-weiterer Test jede Befehlsform des Assemblers mit Capstone ab.
+weiterer Test jede Befehlsform des Assemblers mit Capstone ab, mit `ESX_FW_DIR` dazu jeden Befehl des eigenen OS
+([Der Assembler](#der-assembler)). `test_ramdecl` hält die Form der RAM-Einträge der Patches fest.
 
 Ohne C-Compiler überspringt `npm test` die Kern-Tests auf dem eigenen Rechner, nicht aber `test_server`, der keinen
 Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlender Compiler ein Fehler.

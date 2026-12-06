@@ -1,0 +1,153 @@
+# Patcher der ESX-1: Aufbau und Regeln
+
+Wie [Patches](glossary.md#patch) auf das OS der [ESX-1](glossary.md#esx-1) gehen, in der Form des
+[Patchers](patcher.md) der Electribe 2. Hier steht, was bei der ESX-1 anders ist; wo nichts steht, gilt die Regel
+dort. Belege stehen in `docs/messungen/`; was nur hergeleitet ist, steht hier als solches da.
+
+## Inhalt
+
+- [Ziel](#ziel)
+- [Patch-Format](#patch-format) und [Welche Patches passen](#welche-patches-passen)
+- [Wortsumme und Ausgleichswort](#wortsumme-und-ausgleichswort)
+- [Haken-Register](#haken-register)
+- [RAM der Patches](#ram-der-patches)
+- [Offen](#offen)
+
+## Ziel
+
+Dasselbe wie bei der Electribe 2: Änderungen an der eigenen [Firmware](glossary.md#firmware) als Patch auf eine Kopie
+legen, im [ESX-1-Emulator](esx-emulator.md) prüfen und als Datei ausgeben. Verteilt wird nur der Patch, nie Firmware.
+Ein Patch der ESX-1 geht auf ihr OS, die `.BSS`-Datei; der [Bootloader](glossary.md#bootloader) (`.BFS`) und das
+[DSP](glossary.md#dsp)-Programm (`.BDS`) bleiben, wie sie sind.
+
+Gebaut ist der Kern: das Patch-Format mit dem [Build](glossary.md#build) `esx`, die Wortsumme mit ihrem
+[Ausgleichswort](glossary.md#compensation-word), das [Haken](glossary.md#haken)-Register und der RAM der Patches
+(`src/patch.mjs`, `src/hooks.mjs`, `src/ramspans.mjs`, `data/hooks-esx.mjs`, `data/patch-ram-esx.mjs`), dazu die
+Werkzeuge der Builder in `tools/esx/patch/`. Was fehlt, steht unter [Offen](#offen).
+
+## Patch-Format
+
+Das Format der Electribe 2 (`gelumpe-patch`, Version 1, [Patch-Format](patcher.md#patch-format)), mit diesen
+Unterschieden:
+
+- `builds: ["esx"]`: Korgs OS 1.02 der ESX-1, das einzige Build. Ein Patch, dessen `builds` die ESX-1 und ein Build
+  der Electribe 2 nennt, wird abgelehnt: Offsets und Adressen gehören zu einem Gerät.
+- `file` ist der Offset in der `.BSS`. Ihr 32-Byte-Kopf steht vorn in der Datei, im RAM hinter dem Inhalt: Die Adresse a
+  liegt bei Datei `a - 0x0C080000 + 0x20`, der Kopf bei `0x0C27FFE0`
+  ([Das Abbild im RAM](messungen/2026-12-06-esx-ausgleichswort.md#das-abbild-im-ram)).
+- Rohe Änderungen und Kopier-Änderungen wie bei der Electribe 2, die Quelle einer Kopie im Inhalt, nicht im Kopf.
+  Feld-Änderungen gibt es nicht: Für die ESX-1 gibt es keine [Gerätekarte](geraetekarte.md).
+- Abgelehnt wird außerdem eine Änderung im Kopf (Datei `0x0` bis `0x20`) oder hinter `0x200000`, eine am
+  Ausgleichswort (Datei `0x1FFFFC` bis `0x200000`) und eine im RAM des OS (Datei `0x6DA10` bis `0x12A3D0`, RAM
+  `0x0C0ED9F0` bis `0x0C1AA3B0`). Auf kein Byte dort kann sich ein Patch verlassen: Den ersten Teil löscht der erste
+  Aufruf des OS, den Speicherpool des Kernels dahinter vergibt das OS im Betrieb (offline). Im ersten Teil steht bei der
+  Hauptschleife kein Wort mehr wie in der Datei; vom Pool sind dann noch 164 180 der 196 608 Byte wie in der Datei, 5 s
+  später 162 356 (gemessen im Emulator,
+  [Das Abbild im RAM](messungen/2026-12-06-esx-ausgleichswort.md#das-abbild-im-ram)). Die Prüfung vor dem Export sähe
+  das nur, wenn das OS die Stelle schon in der [Startphase](glossary.md#startphase) liest; ein Patch, der sie erst im
+  Betrieb braucht, bestünde sie und ginge danach schief. Die Electribe 2 braucht diese Regel nicht: Ihr Abbild hält
+  kein RAM der Firmware.
+- Ohne Patch bleibt die Datei Byte für Byte, wie sie ist. `patchesPresent` findet einen angewandten Patch der ESX-1
+  wieder wie einen der Electribe 2.
+
+Ein Builder für die ESX-1 gehört nach `tools/esx/patch/`, unter GPL-2.0-only wie alle Werkzeuge der ESX-1, und nimmt
+nichts aus `tools/patch/`. Dort sind der Assembler `sh.py` ([Der Assembler](esx-emulator.md#der-assembler)) und
+`ramdecl.py`, das die Einträge für `ram` und `shares` in derselben Form schreibt wie `tools/patch/ramdecl.py`. Ein
+Builder rechnet nie das Ausgleichswort.
+
+### Welche Patches passen
+
+`identifyBase` in `src/firmware.mjs` nimmt eine `.BSS` als Basis (Build `esx`), wenn sie Korgs OS 1.02 der ESX-1 ist:
+Typ `BSS`, Modell `0x71`, `0x200000` Byte (die 2 MiB, die der Bootloader lädt), Wortsumme 0 und Version 1.02. Jede
+Abweichung hat ihren eigenen Grund. Eine `.BFS` oder `.BDS` lehnt sie mit dem Hinweis ab, dass die Patches auf die
+`.BSS` gehen. Die Fassung wählt `selectFor` wie bei der Electribe 2 ([Welche Patches passen](patcher.md#welche-patches-passen)):
+Ein Patch der Electribe 2 ist nicht für die `.BSS` gemacht, einer der ESX-1 nicht für eine [VSB](glossary.md#vsb).
+
+## Wortsumme und Ausgleichswort
+
+Die 32-Bit-Wörter (Big Endian) jeder Firmware-Datei der ESX-1 ergeben zusammen 0 (`esxPart` in `src/firmware.mjs`).
+"ND VerUp", das Update des OS von der [SmartMedia](glossary.md#smartmedia)-Karte (PATTERN und StepEdit beim
+Einschalten), prüft das, bevor es ins NAND schreibt: Eine Kopie mit einer anderen Summe meldet `FileLdEr`, und nichts
+wird geschrieben (gemessen im Emulator). Die Werkzeuge des Emulators laden eine solche Datei ebenfalls nicht.
+
+Darum schreibt `applyPatches` nach allen Änderungen das Ausgleichswort: das letzte Wort der Datei, `0x1FFFFC` (RAM
+`0x0C27FFDC`), so dass die Summe wieder 0 ist. Es meldet das Wort als letzten Span,
+`{patch: "word-sum", file: 0x1FFFFC, length: 4}`, und nur, wenn ein Patch etwas geschrieben hat. `identifyBase` prüft
+die Summe am Ergebnis noch einmal. Eine Änderung am Wort lehnt `applyPatches` ab (`src/patch.mjs`); als RAM eines
+Patches sperrt es `RESERVED` in `data/patch-ram-esx.mjs`, wie bei der Electribe 2. Kein Builder rechnet es.
+
+Warum das letzte Wort ([Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)):
+
+- **Gemessen im Emulator:** Kein Startweg und kein Lauf durch die Menüs liest es oder schreibt es; mit einem anderen
+  Wert dort startet und läuft das OS genau gleich. ND VerUp nimmt eine Kopie, die dort ausgeglichen ist, und der
+  nächste Start lädt genau sie.
+- **Offline:** Kein Wort des OS zeigt auf die letzten 64 KiB des Abbilds (`0x0C270000` bis `0x0C280000`).
+- Das erste Wort des RAM des OS (`0x0C0ED9F0`), die andere Wahl, liest jeder Start ins OS; die Prüfung vor dem Export
+  bräuchte dafür bei jeder Kopie eine Ausnahme. Das letzte Wort liegt in keiner Startphase und braucht keine.
+
+## Haken-Register
+
+Gebaut in `src/hooks.mjs` wie bei der Electribe 2 ([Haken-Register](patcher.md#haken-register)). Für einen Patch
+mit `builds: ["esx"]` gelten die Ketten aus `data/hooks-esx.mjs`, und seine Einhängestellen müssen im Code des OS
+liegen (`0x0C080000` bis `0x0C0ED9F0`). Eine Stelle der Electribe 2, eine Stelle außerhalb dieses Codes und eine
+Kette, die die Tabelle nicht kennt, werden abgelehnt; die Meldung zu Kette und Stufe nennt `data/hooks-esx.mjs`. Haken
+der beiden Geräte vergleicht das Register nie miteinander, auch nicht in Ketten gleichen Namens: Beide Tabellen haben
+eine Kette `start`.
+
+Die Arten heißen wie bei der Electribe 2 und meinen [SH-3](glossary.md#sh-3)-Code (hergeleitet): Das OS ruft seine
+Funktionen fast immer über ein Wort im Literal-Pool (`mov.l @(disp,PC),Rn`, dann `jsr @Rn`), ein Haken der Art
+`literal` ersetzt dieses Wort. Ein Wort kann mehrere Ladebefehle speisen; der Builder nennt sie alle. Ein `bsr` reicht
+nur 4 KiB weit, ein weiter Sprung (`instruction`) braucht `mov.l`, `jmp @Rn`, den
+[Verzögerungsslot](glossary.md#delay-slot) und ein Literal und steht nie selbst in einem Slot.
+
+| Kette | Stufe | Stelle | Was |
+|---|---|---|---|
+| `start` | `key-init` | `0x0C0CB69C` | das Wort im Literal-Pool, über das die Init-Folge des OS die Tasteninitialisierung `0x0C0CA89A` ruft |
+
+**Offline:** Das Wort `0x0C0CB69C` (Datei `0x4B6BC`) enthält `0x0C0CA89A`, es wird nur bei `0x0C0CB60E` geladen,
+der Befehl danach ist `jsr @r2`, und kein Wort des OS nennt seine Adresse. **Gemessen im Emulator:** Der Ladebefehl
+läuft einmal je Start, kurz vor der Hauptschleife, also in der Startphase; ein Patch nennt den Haken unter `startPhase`
+([Die Stelle des Start-Hakens](messungen/2026-12-06-esx-ausgleichswort.md#die-stelle-des-start-hakens)). Weitere
+Ketten kommen mit dem Patch, der sie braucht; `INCOMPATIBLE` ist leer.
+
+## RAM der Patches
+
+`ram` und `shares` wie bei der Electribe 2 ([RAM der Patches](patcher.md#ram-der-patches)), geprüft von
+`src/ramspans.mjs`. `writtenAreas` legt die Änderungen eines Patches der ESX-1 an ihre RAM-Adressen
+(`Datei - 0x20 + 0x0C080000`). Die Daten der ESX-1 stehen in `data/patch-ram-esx.mjs`, je Eintrag mit `what` und
+`evidence`: das Abbild, Code und Daten des OS, das RAM des OS im Abbild, das Ausgleichswort, das SDRAM als Fenster und
+die Regionen, die `checkRamPlacement` in seiner Meldung nennt:
+
+| RAM, Ende exklusiv | Region | Beleg |
+|---|---|---|
+| `0x0C000000` bis `0x0C02EEB4` | `bootloader-ram`: die Kopien des Bootloaders, die auch das OS ruft | [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#der-bootloader) |
+| `0x0C080000` bis `0x0C0ED9F0` | `os-content`: Code und Daten des OS | [Das Abbild im RAM](messungen/2026-12-06-esx-ausgleichswort.md#das-abbild-im-ram) |
+| `0x0C0ED9F0` bis `0x0C17A3AF` | `os-bss`: das RAM, das der erste Aufruf des OS löscht | ebenda |
+| `0x0C17A3B0` bis `0x0C1AA3B0` | `kernel-pool`: der Speicherpool des Kernels, den das OS im Betrieb vergibt | ebenda |
+| `0x0C27FFDC` bis `0x0C27FFE0` | `sum-word`: das Ausgleichswort | [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md) |
+| `0x0C27FFE0` bis `0x0C280000` | `os-head`: der Kopf der `.BSS` | [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#das-interne-nand-und-die-karte) |
+| `0x0C2D0000` bis `0x0C2D0200` | `global-block`: der Sektor, den das OS bei jedem Start aus dem NAND lädt | [Start von Bootloader und OS](messungen/2026-11-29-esx-start.md#globalblock-und-midi-empfang) |
+
+Hinter dem Abbild ist bisher nur der Globalblock eine Region; welche Teile dort Bootloader und OS sonst benutzen, ist
+offen ([Offen](#offen)).
+
+Freie Läufe gibt es noch keine. Anders als im Abbild der Electribe 2 gibt es hinter dem Pool keine gelöschten Läufe
+(`FF`): Dort kommen in Korgs Bytes alle 256 Werte vor, keiner mehr als dreimal hintereinander. Frei ist
+dort nur, was eine Messung im Emulator als nie gelesen und nie geschrieben zeigt; bis dahin sind `FREE_RUNS` und
+`HIGH_RUNS` leer (`freeRunsOf("esx")`), und `checkRamPlacement` lehnt jedes `ram` eines Patches der ESX-1 ab
+(`test/patch-ram.test.mjs`). Builder schreiben die Einträge mit `tools/esx/patch/ramdecl.py`.
+
+## Offen
+
+- Der freie Platz: welche Läufe im Abbild hinter dem Pool und welche hinter dem Abbild das OS beim Start, beim
+  Spielen, mit der Karte, bei "All Init" und beim Ausschalten nie liest und nie schreibt, und welche Teile hinter dem
+  Abbild außer dem Globalblock Bootloader und OS benutzen; sie kommen dann als Regionen nach `data/patch-ram-esx.mjs`.
+- Das Ausgleichswort bei Sampling und Resampling, bei den Dumps in `MIDIUtil` und auf weiteren Wegen mit Dateien von
+  der Karte: Diese Wege liefen bei der Messung nicht
+  ([Offen](messungen/2026-12-06-esx-ausgleichswort.md#offen)).
+- Der [Notschalter](glossary.md#notschalter): Die ESX-1 hat keine EXIT-Taste. Ob das OS Tasten vom Einschalten
+  behält, welche Taste und welcher Merker dafür taugen, ist offen.
+- Patch-Datei und [bsdiff](glossary.md#bsdiff), `tools/patch/apply.mjs` für die `.BSS`, ein Patch-Satz, die Prüfung
+  im Dienst der ESX-1, die Seite Patcher und die Release-Dateien.
+- Der Name der eigenen Firmware für die ESX-1; bis dahin gibt es keinen Patch-Satz und keine Release-Dateien.
+- Am Gerät ist nichts davon geprüft.

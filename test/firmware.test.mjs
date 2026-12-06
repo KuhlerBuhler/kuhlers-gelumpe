@@ -2,6 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { identify, identifyBase, firmwareAdvice, buildOf, hardwareOf, lackOf, firmwareName, esxPart, FEATURES, STOCK_REASON, SYNTH_REASON, ESX_REASON, ESX_MODEL } from "../src/firmware.mjs";
+import { classify } from "../src/patcher.mjs";
 import { withHacktribeRun, makeFirmware, makeEsxPart } from "./helpers.mjs";
 
 // Korg's own build leaves the run Hacktribe puts its code in erased; the stand-in image has it zeroed.
@@ -120,9 +121,29 @@ describe("the ESX-1's files", () => {
       const id = await identify(part);
       assert.deepEqual([id.build, id.reasons], ["esx", [ESX_REASON]], kind);
       assert.equal(firmwareAdvice(id), ESX_REASON, kind);
-      assert.deepEqual(await identifyBase(part), { ok: false, build: "esx", reasons: [ESX_REASON] }, kind);
     }
     assert.equal(firmwareName(bss), "ESX-1");
+  });
+
+  test("Korg's OS 1.02 of the ESX-1 (.BSS) is a base of the patches made for it, build esx", async () => {
+    assert.deepEqual(await identifyBase(makeEsxPart("BSS", { size: 0x200000 })), { ok: true, build: "esx", reasons: [] });
+  });
+
+  test("any other file of the ESX-1 is no base, each with its own reason", async () => {
+    const no = async (part, reason) => assert.deepEqual(await identifyBase(part), { ok: false, build: "esx", reasons: [reason] });
+    await no(makeEsxPart("BFS", { size: 0x200000 }), "Das ist die .BFS-Datei der ESX-1. Die Patches gehen auf ihr OS, die .BSS-Datei.");
+    await no(makeEsxPart("BDS"), "Das ist die .BDS-Datei der ESX-1. Die Patches gehen auf ihr OS, die .BSS-Datei.");
+    await no(makeEsxPart("BSS"), "Die .BSS ist 1024 Byte groß; das OS der ESX-1 hat 2097152.");
+    await no(makeEsxPart("BSS", { size: 0x200100 }), "Die .BSS ist 2097408 Byte groß; das OS der ESX-1 hat 2097152.");
+    await no(makeEsxPart("BSS", { size: 0x200000, sum: false }), "Die 32-Bit-Wörter der .BSS ergeben nicht 0: Die Datei ist beschädigt.");
+    await no(makeEsxPart("BSS", { size: 0x200000, model: 0x70 }), "Diese .BSS ist nicht für die ESX-1 (Modell 0x70 statt 0x71).");
+    await no(makeEsxPart("BSS", { size: 0x200000, version: "01010000" }), "Diese .BSS ist das OS 1.01; die Patches sind für Korgs OS 1.02 der ESX-1.");
+    const blank = await identifyBase(new Uint8Array(0x200000));
+    assert.deepEqual([blank.build, blank.ok], [null, false], "2 MiB without the head of the ESX-1 is nobody's file");
+  });
+
+  test("the patcher still calls a .BSS a file of the wrong size: the ESX-1 has no Patcher page yet", async () => {
+    assert.equal((await classify(makeEsxPart("BSS", { size: 0x200000 }), [])).kind, "wrong-size");
   });
 });
 

@@ -12,29 +12,34 @@
  * A patch without RAM of its own says `ram: []`. What a patch writes into firmware objects it
  * does not own (the display buffer, panel ring) is not declared here.
  *
- * Nothing in here reads firmware. A change lands at RAM `file - 0x100 + 0xC0000000`.
+ * Nothing in here reads firmware. A change lands at RAM `file - 0x100 + 0xC0000000`; a change of a patch of the ESX-1's
+ * OS (`builds: ["esx"]`) at `file - 0x20 + 0x0C080000`, where the bootloader loads the .BSS (data/patch-ram-esx.mjs).
  */
 import { field, typeOf } from "./map/index.mjs";
+import { HEAD as ESX_HEAD, IMAGE as ESX_IMAGE } from "../data/patch-ram-esx.mjs";
 
 const IMAGE_BASE = 0xC0000000;
 const HEADER = 0x100;
-const hex = n => `0x${n.toString(16).toUpperCase()}`;
+const hex = n => `0x${n.toString(16).toUpperCase().padStart(8, "0")}`;
 const span = a => `${hex(a.start)}..${hex(a.end)}`;
+const isEsx = patch => Array.isArray(patch.builds) && patch.builds.includes("esx");
 
 /** The bytes of the image a patch writes, as { patch, start, end, what } in RAM addresses. */
 export function writtenAreas(patch) {
   const out = [];
+  const esx = isEsx(patch);
   for (const change of patch.changes ?? []) {
     try {
       let file = change.file;
       let length = change.copy !== undefined ? change.copy.length : change.bytes.length / 2;
       if (change.field !== undefined) {
+        if (esx) continue;   // the ESX-1 has no device map: applyPatches refuses the change
         const f = field(change.field);
         file = f.where.offset;
         length = typeOf(f).width;
       }
       if (!Number.isInteger(file) || !Number.isInteger(length)) continue;
-      const start = file - HEADER + IMAGE_BASE;
+      const start = esx ? file - (ESX_HEAD.end - ESX_HEAD.start) + ESX_IMAGE.start : file - HEADER + IMAGE_BASE;
       out.push({ patch: patch.id, start, end: start + length, what: change.note ?? change.field ?? "change" });
     } catch {
       continue; // applyPatches reports a change it cannot place
@@ -118,6 +123,7 @@ export function checkRam(patches, { written = true } = {}) {
  * Reasons why a declared area sits where it must not. It has to lie wholly in one free run
  * (data/patch-ram.mjs): RAM nobody has explained stays blocked, as in docs/speicherbereiche.md. Where it
  * misses, the reason says which protected region it hits (data/protected.mjs), and whether it is the image.
+ * For the ESX-1 the same four come from data/patch-ram-esx.mjs.
  * @param {object[]} patches
  * @param {{ free: {start: number, end: number}[], regions: object[], window: {start: number, end: number}, image: {start: number, end: number} }} where
  * @returns {string[]}

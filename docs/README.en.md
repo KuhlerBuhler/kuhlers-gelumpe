@@ -38,6 +38,7 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [patcher.en.md](patcher.en.md) | Patching the firmware: patch format, hooks, rules, emergency switch, patch table ([German](patcher.md)) |
 | [emulator.md](emulator.md) | The emulator: installation, service, card and flash, boot, check runs |
 | [esx-emulator.md](esx-emulator.md) | The emulator for the ESX-1: status, SH-3 core, assembler, firmware and its profile, machine, installation, start, service and page, editor and MIDI, card and NAND as a file, display, LEDs, tests and the isolated routine run, limits |
+| [esx-patcher.md](esx-patcher.md) | Patches for the OS of the ESX-1: patch format, word sum and compensation word, hook registry, RAM of the patches |
 | [geraetekarte.md](geraetekarte.md) | The device map: format, evidence, conversions, expert mode |
 | [linter.md](linter.md) | The linter, its knowledge about effects, the simulated device, open points |
 | [speicherbereiche.md](speicherbereiche.md) | Measured memory areas, write limits, areas still open |

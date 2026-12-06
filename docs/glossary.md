@@ -20,6 +20,14 @@ Der Hauptprozessor des Electribe (TI AM180x). Er betreibt die Verbindung zum Pan
 
 Siehe: [patcher.md](patcher.md) ("Was in der VSB steckt")
 
+<a id="compensation-word"></a>
+
+## Ausgleichswort
+
+Das Wort einer gepatchten `.BSS` der [ESX-1](#esx-1), das die 32-Bit-Wörter der ganzen Datei wieder auf die Summe 0 bringt; ohne sie nimmt der [Bootloader](#bootloader) die Datei beim Update von der Karte (ND VerUp) nicht. Es ist das letzte Wort der Datei (`0x1FFFFC`), das kein gemessener Startweg und kein gemessener Lauf des OS liest (gemessen im Emulator). Der Patcher schreibt es nach allen Änderungen, kein Patch darf es schreiben.
+
+Siehe: [esx-patcher.md](esx-patcher.md), [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)
+
 <a id="baukasten"></a>
 
 ## Baukasten

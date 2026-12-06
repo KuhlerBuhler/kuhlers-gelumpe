@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { applyPatches, selectFor } from "../src/patch.mjs";
 import { checkRam, checkRamPlacement, declaredAreas, writtenAreas } from "../src/ramspans.mjs";
 import PROTECTED from "../data/protected.mjs";
 import { FREE_RUNS, HIGH_RUNS, STOCK_FREE_RUNS, SYNTH_FREE_RUNS, RESERVED, freeRunsOf } from "../data/patch-ram.mjs";
+import * as ESX from "../data/patch-ram-esx.mjs";
 
 import "./support/runtime.mjs";
 
@@ -52,7 +53,7 @@ const OLD_START_EDITOR = [
 ];
 
 /** A reserved area as a patch of its own, so the set's overlap check also guards it. */
-const reservedPatch = r => ({ id: `reserved:${r.id}`, ram: [{ at: hex(r.start), length: r.end - r.start, what: r.what, source: "data/patch-ram.mjs:RESERVED" }] });
+const reservedPatch = (r, source = "data/patch-ram.mjs:RESERVED") => ({ id: `reserved:${r.id}`, ram: [{ at: hex(r.start), length: r.end - r.start, what: r.what, source }] });
 
 test("a patch that takes RAM of Doom's loader is refused, in every part of its area", () => {
   const loader = byId(patches, "doom-loader");
@@ -203,4 +204,87 @@ test("with your own firmware every declared area in the image is erased in the b
       }
     }
   }
+});
+
+// ---- the ESX-1's OS (builds ["esx"]): its image, its RAM and its regions in data/patch-ram-esx.mjs --------------------------
+const esxWhere = { free: [...ESX.FREE_RUNS, ...ESX.HIGH_RUNS], regions: ESX.REGIONS, window: ESX.WINDOW, image: ESX.IMAGE };
+const esxArea = (at, length, what = "area") => ({ format: "gelumpe-patch", version: 1, id: "p", builds: ["esx"], changes: [],
+  ram: [{ at: hex(at), length, what, source: "x:Y" }] });
+
+test("a change of a patch of the ESX-1 lands where the bootloader loads the .BSS, its head first in the file", () => {
+  const P = { format: "gelumpe-patch", version: 1, id: "e", builds: ["esx"], changes: [
+    { file: 0x20, bytes: "0009", note: "first" }, { file: 0x1FFFF8, bytes: "00000000" },
+    { file: 0x150000, copy: { file: 0x1000, length: 8, expect: "00" }, expect: "00" }, { field: "splash", bytes: "00" }] };
+  assert.deepEqual(writtenAreas(P), [
+    { patch: "e", start: 0x0C080000, end: 0x0C080002, what: "first" },
+    { patch: "e", start: 0x0C27FFD8, end: 0x0C27FFDC, what: "change" },
+    { patch: "e", start: 0x0C1CFFE0, end: 0x0C1CFFE8, what: "change" },
+  ], "a field change has no place on the ESX-1: applyPatches refuses it");
+  const own = { ...esxArea(0x0C1CFFE4, 4, "buffer"), id: "q" };
+  assert.match(checkRam([P, own]).join(), /q: buffer 0x0C1CFFE4\.\.0x0C1CFFE8 overlaps e: change/, "overlaps as on the Electribe 2");
+  assert.deepEqual(checkRam([P, { ...esxArea(0x0C1CFFE8, 4), id: "q" }]), [], "next to it is fine");
+  assert.deepEqual(writtenAreas({ ...P, builds: ["stock"] })[0], { patch: "e", start: 0xBFFFFF20, end: 0xBFFFFF22, what: "first" },
+    "the same change of an Electribe 2 patch is the VSB's offset");
+});
+
+test("placement on the ESX-1: no run is free until one is measured, and the message names the region an area hits", () => {
+  const reasons = (at, length) => checkRamPlacement([esxArea(at, length)], esxWhere).join("\n");
+  assert.deepEqual(ESX.FREE_RUNS, [], "free runs come from a measurement, not from the bytes");
+  assert.equal(freeRunsOf("esx"), ESX.FREE_RUNS);
+  assert.match(reasons(0x0C0EDA00, 16), /p: area 0x0C0EDA00\.\.0x0C0EDA10 is in the firmware image but not in one free run of it/);
+  assert.match(reasons(0x0C0EDA00, 16), /overlaps the protected region os-bss 0x0C0ED9F0\.\.0x0C17A3AF/);
+  assert.match(reasons(0x0C180000, 16), /protected region kernel-pool/);
+  assert.match(reasons(0x0C0CB69C, 4), /protected region os-content/);
+  assert.match(reasons(0x0C27FFDC, 4), /protected region sum-word 0x0C27FFDC\.\.0x0C27FFE0/);
+  assert.match(reasons(0x0C27FFF0, 4), /protected region os-head/);
+  assert.match(reasons(0x0C1AA400, 8), /in the firmware image but not in one free run/, "behind the pool, still blocked");
+  assert.doesNotMatch(reasons(0x0C1AA400, 8), /protected region os-image/, "the image itself is not named as a region");
+  assert.match(reasons(0x0C2D0000, 16), /p: area 0x0C2D0000\.\.0x0C2D0010 is in no free run, RAM nobody has explained stays blocked/);
+  assert.match(reasons(0x0C2D0000, 16), /protected region global-block/);
+  assert.match(reasons(0x0C01FC20, 4), /protected region bootloader-ram/);
+  assert.match(reasons(0x0E000000, 16), /outside the RAM window/);
+});
+
+test("the ESX-1's RAM data: every entry has what and evidence, the parts of the image line up and keep apart", () => {
+  const entries = [ESX.IMAGE, ESX.HEAD, ESX.CONTENT, ...ESX.OS_RAM, ESX.SUM_WORD, ...ESX.RESERVED, ...ESX.FREE_RUNS, ...ESX.HIGH_RUNS,
+    ESX.WINDOW, ...ESX.REGIONS];
+  for (const e of entries) {
+    assert.ok(Number.isInteger(e.start) && Number.isInteger(e.end) && e.start < e.end, `${e.what}: half open, start before end`);
+    assert.match(e.what ?? "", /\S/);
+    assert.match(e.evidence ?? "", /\S/, `${e.what}: no evidence`);
+    const [file] = e.evidence.split(",");
+    assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), `${e.what}: ${file} does not exist`);
+    assert.ok(ESX.WINDOW.start <= e.start && e.end <= ESX.WINDOW.end, `${e.what} lies in the SDRAM`);
+  }
+  for (const r of ESX.REGIONS) {
+    assert.deepEqual(Object.keys(r).filter(k => ["id", "space", "deny", "start", "end"].includes(k)).sort(), ["deny", "end", "id", "space", "start"]);
+    assert.equal(r.space, "ram");
+    assert.ok(["write", "any"].includes(r.deny));
+  }
+  assert.equal(new Set(ESX.REGIONS.map(r => r.id)).size, ESX.REGIONS.length, "region ids are unique");
+  assert.deepEqual([ESX.IMAGE.start, ESX.IMAGE.end - ESX.IMAGE.start], [0x0C080000, 0x200000]);
+  assert.deepEqual([ESX.CONTENT.start, ESX.CONTENT.end, ESX.OS_RAM[0].start], [ESX.IMAGE.start, 0x0C0ED9F0, ESX.CONTENT.end]);
+  assert.deepEqual([ESX.SUM_WORD.end, ESX.HEAD.start, ESX.HEAD.end, ESX.HEAD.end - ESX.HEAD.start], [ESX.HEAD.start, 0x0C27FFE0, ESX.IMAGE.end, 0x20]);
+  assert.deepEqual(ESX.RESERVED, [ESX.SUM_WORD]);
+  const clash = (a, b) => a.start < b.end && b.start < a.end;
+  const parts = [...ESX.OS_RAM, ...ESX.FREE_RUNS, ...ESX.HIGH_RUNS, ...ESX.RESERVED];
+  for (const [i, a] of parts.entries()) for (const b of parts.slice(i + 1)) assert.ok(!clash(a, b), `${a.what} and ${b.what} overlap`);
+  for (const run of ESX.FREE_RUNS) assert.ok(ESX.OS_RAM.every(r => !clash(r, run)) && !clash(run, ESX.CONTENT));
+});
+
+test("the ESX-1's free runs lie in its image, its high runs behind it in the SDRAM, and they touch no region but the image", () => {
+  for (const run of ESX.FREE_RUNS) assert.ok(ESX.IMAGE.start <= run.start && run.end <= ESX.IMAGE.end, `${hex(run.start)} lies in the image`);
+  for (const run of ESX.HIGH_RUNS) assert.ok(run.start >= ESX.IMAGE.end && run.end <= ESX.WINDOW.end, `${hex(run.start)}..${hex(run.end)}`);
+  for (const run of [...ESX.FREE_RUNS, ...ESX.HIGH_RUNS]) {
+    for (const region of ESX.REGIONS.filter(r => r.id !== ESX.IMAGE.id)) {
+      assert.ok(run.end <= region.start || region.end <= run.start, `${hex(run.start)}..${hex(run.end)} overlaps ${region.id}`);
+    }
+  }
+});
+
+test("nothing of a patch of the ESX-1 may use the compensation word, as RAM or written", () => {
+  const word = ESX.RESERVED.map(r => reservedPatch(r, "data/patch-ram-esx.mjs:RESERVED"));
+  assert.match(checkRam([esxArea(0x0C27FFD8, 8), ...word]).join(), /p: area .* overlaps reserved:sum-word/);
+  const writes = { format: "gelumpe-patch", version: 1, id: "w", builds: ["esx"], changes: [{ file: 0x1FFFFC, bytes: "00000000" }] };
+  assert.match(checkRam([writes, ...word]).join(), /reserved:sum-word: .* overlaps w: change/);
 });

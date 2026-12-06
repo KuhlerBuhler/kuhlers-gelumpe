@@ -574,10 +574,11 @@ class Branches(unittest.TestCase):
         self.assertEqual(m.r[5], 7)
 
     def test_pc_relative_load_in_a_delay_slot_counts_from_the_slot(self):
+        # sh.py refuses a PC-relative load in a slot, so the slot is written as its word: mov.l lit,r1 counted from the slot
         m = Machine()
         m.run("""
             bra far
-            mov.l lit,r1
+            .word 0xD100 | ((lit - ((. + 4) & ~3)) // 4)
             nop
             .align 4
         lit: .long 0xCAFEF00D
@@ -594,9 +595,9 @@ class Branches(unittest.TestCase):
             nop
         branch:
             bra done
-            bra done
+            .word 0xA000 | (((done - (. + 4)) // 2) & 0xFFF)
         done: nop
-        """)
+        """)                                     # the slot's bra done as a word: sh.py refuses a branch in a slot
         self.assertEqual(m.core.run(100), sh3.STOP_FAULT)
         self.assertEqual(m.regs.fault_code, sh3.EXC_SLOT)
         self.assertEqual(m.regs.pc, code.symbols['branch'], 'the fault reports the branch')

@@ -15,6 +15,7 @@ import { checkInstruction } from "./guards.mjs";
 import { BLOCKS, field, readRaw, offsetOf, TABLES } from "./map/index.mjs";
 import { tableEntry } from "./map/address.mjs";
 import ORIGINALS from "../data/originals.mjs";
+import { IMAGE as ESX_IMAGE } from "../data/patch-ram-esx.mjs";
 import { FACTORY_SLOTS } from "./profile.mjs";
 import { locateModTable } from "./modtable.mjs";
 import { render, text as textOf } from "./text.mjs";
@@ -161,6 +162,23 @@ export function lackOf(build, what = "sysex", { blech = false } = {}) {
   return FEATURES[build]?.[what] ? null : say("vsb.unknown");
 }
 
+/** The size of the ESX-1's OS (.BSS): the 2 MiB the bootloader loads to 0x0C080000 (data/patch-ram-esx.mjs). */
+const ESX_OS_SIZE = ESX_IMAGE.end - ESX_IMAGE.start;
+
+/**
+ * The ESX-1's OS as a base of the patches made for it (`builds: ["esx"]`), or why a file of the ESX-1 is none: the
+ * patches go onto the .BSS, Korg's OS 1.02 of the ESX-1, whole and with its word sum 0.
+ */
+function esxBase(bytes, part) {
+  const no = (key, vars) => ({ ok: false, build: "esx", reasons: [say(key, vars)] });
+  if (part.kind !== "BSS") return no("vsb.esxPart", { kind: part.kind });
+  if (part.model !== ESX_MODEL) return no("vsb.esxModel", { model: `0x${part.model.toString(16)}` });
+  if (bytes.length !== ESX_OS_SIZE) return no("vsb.esxSize", { got: bytes.length, size: ESX_OS_SIZE });
+  if (!part.sumOk) return no("vsb.esxSum");
+  if (part.version !== "1.02") return no("vsb.esxVersion", { version: part.version });
+  return { ok: true, build: "esx", reasons: [] };
+}
+
 /**
  * Whether a file is a base the patches can be built on, and which build it is. Korg's own has none of the tables
  * `identify` looks for; the bytes each patch replaces are its real test (patch.mjs).
@@ -168,8 +186,9 @@ export function lackOf(build, what = "sysex", { blech = false } = {}) {
  */
 export async function identifyBase(bytes) {
   const size = BLOCKS.get("firmware").size;
-  // A file of the ESX-1 is told as one, whatever its size: no patch is for it.
-  if (esxPart(bytes)) return { ok: false, build: "esx", reasons: [esxReason()] };
+  // A file of the ESX-1 is told as one, whatever its size: only its OS takes patches, those made for it.
+  const esx = esxPart(bytes);
+  if (esx) return esxBase(bytes, esx);
   if (bytes.length !== size) return { ok: false, build: null, reasons: [say("vsb.size", { got: bytes.length, size })] };
   // The synth is a base for the patches made for it (builds: ["synth"]); each patch still checks the bytes it replaces.
   if (buildOf(bytes) === "synth") return { ok: true, build: "synth", reasons: [] };

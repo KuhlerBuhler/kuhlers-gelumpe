@@ -11,7 +11,8 @@ Beyond the instruction set: labels (`name:`), `.equ NAME, value`, `.org addr` (a
 `.word` (16 bits, as in GNU as for SH), `.long` (32 bits), `.byte`, `.ascii`, `.asciz`, `.space n`,
 `.align n` (to n bytes, as in arm.py), `.pool` (place the literals of `mov.l =value,rn` here; otherwise
 they end up at the end of their section) and `!` or `;` comments. Expressions are Python arithmetic over
-numbers and symbols; `.` is the address of the line.
+numbers and symbols; `.` is the address of the line. In the delay slot of a branch it refuses, with the line, an
+instruction that changes the PC and a load relative to the PC (CHANGES_PC, PC_RELATIVE).
 
     code = assemble(text, origin=0x0C0B0000)   # -> Assembled(sections, symbols)
 """
@@ -135,6 +136,12 @@ for _reg, (_lds, _ldsl, _sts, _stsl) in {"mach": (0x400A, 0x4006, 0x000A, 0x4002
 ALIASES = {"muls": "muls.w", "mulu": "mulu.w", "mac": "mac.w", "bt.s": "bt/s", "bf.s": "bf/s"}
 MNEMONICS = {f[0] for f in FORMS}
 DELAYED = {"bra", "bsr", "braf", "bsrf", "jmp", "jsr", "rts", "rte", "bt/s", "bf/s"}
+# What may not stand in the delay slot of a DELAYED instruction. One that changes the PC is a slot illegal instruction,
+# the CPU takes an exception instead of running it. A load relative to the PC (mov.w and mov.l from a label, @(disp,PC)
+# or =value, and mova) is refused there too: from which address it counts in a slot is only derived for the SH-3
+# (docs/messungen/2026-11-29-esx-sh3-kern.md), and a patch can always load before the branch.
+CHANGES_PC = DELAYED | {"bt", "bf", "trapa"}
+PC_RELATIVE = ("expr", "@(d,pc)", "lit")            # first operands of mov.w, mov.l and mova that read relative to the PC
 
 
 def _split(text):
@@ -315,8 +322,16 @@ class _Assembler:
         out = []
         for first, last, address in self.sections:
             blob = bytearray()
+            branch = None               # (line, mnemonic) of a delayed instruction whose slot is the next instruction
             for idx in range(first, last):
                 kind, data, n, pc = self.items[idx]
+                if kind == "insn":
+                    if branch:
+                        self.slot(data, n, *branch)
+                    mnemonic = ALIASES.get(data[0], data[0])
+                    branch = (n, mnemonic) if mnemonic in DELAYED else None
+                elif kind != "space" or data:
+                    branch = None       # data after a branch: its slot is no instruction of the source
                 if kind == "space":
                     blob += bytes(data)
                 elif kind == "bytes":
@@ -332,6 +347,20 @@ class _Assembler:
                     blob += struct.pack(">H", self.instruction(idx, data, n, pc))
             out.append((address, bytes(blob)))
         return out
+
+    @staticmethod
+    def slot(data, n, branch_line, branch):
+        """Refuses what may not stand in the delay slot of `branch` (CHANGES_PC, PC_RELATIVE)."""
+        head, rest = data
+        mnemonic = ALIASES.get(head, head)
+        where = f"in the delay slot of {branch} (line {branch_line})"
+        if mnemonic in CHANGES_PC:
+            raise AsmError(f"line {n}: {head} changes the PC and stands {where}; the CPU takes it as a slot illegal "
+                           "instruction")
+        operands = _split(rest)
+        if mnemonic in ("mov.w", "mov.l", "mova") and operands and classify(operands[0])[0] in PC_RELATIVE:
+            raise AsmError(f"line {n}: {head} {rest} reads relative to the PC and stands {where}; load it before "
+                           "the branch")
 
     def instruction(self, idx, data, n, pc):
         head, rest = data

@@ -2,7 +2,8 @@
 
 Deutsche Version | [English version](patcher.en.md)
 
-Belege stehen in `docs/messungen/`; was nur hergeleitet ist, steht hier als solches da.
+Belege stehen in `docs/messungen/`; was nur hergeleitet ist, steht hier als solches da. Patches für das OS der
+[ESX-1](glossary.md#esx-1) stehen in [Patcher der ESX-1](esx-patcher.md).
 
 ## Inhalt
 

@@ -1,14 +1,26 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""The SH-3 assembler: encodings, layout and errors. No firmware needed.
+"""The SH-3 assembler: encodings, layout and errors. No firmware needed but for the last class.
 
     python -m unittest test_sh          (from tools/esx/patch)
 
-The last test checks every instruction form against Capstone when it is installed (pip install capstone).
+AgainstCapstone checks every instruction form against Capstone when it is installed (pip install capstone). With
+ESX_FW_DIR set as well, AgainstTheFirmware reassembles every instruction of the user's own OS (.BSS), as test_arm.py
+does with the Electribe 2's firmware.
 """
+import os
 import re
+import sys
 import unittest
+from pathlib import Path
 
 import sh
+
+sys.path.append(str(Path(__file__).resolve().parents[1] / "emu"))   # firmware.py reads the user's .BSS
+
+try:
+    import capstone
+except ImportError:  # the byte checks still run
+    capstone = None
 
 
 def word(text, origin=0x0C001000):
@@ -144,6 +156,44 @@ class Errors(unittest.TestCase):
         self.fails(".word 70000", "does not fit")
 
 
+class DelaySlots(unittest.TestCase):
+    """The SH-3's rule for the instruction after a delayed branch (sh.DELAYED), with the line it stands on."""
+
+    def test_an_instruction_that_changes_the_pc_is_refused_in_a_slot(self):
+        for branch in ("bra x", "bsr x", "braf r1", "bsrf r1", "jmp @r2", "jsr @r2", "rts", "rte", "bt/s x", "bf.s x"):
+            name = sh.ALIASES.get(branch.split()[0], branch.split()[0])
+            for slot in ("bra x", "bsr x", "braf r3", "bsrf r3", "jmp @r4", "jsr @r4", "rts", "rte", "bt x", "bf x",
+                         "bt/s x", "bf.s x", "trapa #1"):
+                pattern = (rf"^line 3: {re.escape(slot.split()[0])} changes the PC and stands in the delay slot of "
+                           rf"{re.escape(name)} \(line 2\)")
+                with self.subTest(branch=branch, slot=slot), self.assertRaisesRegex(sh.AsmError, pattern):
+                    sh.assemble(f"x: nop\n{branch}\n{slot}", 0x0C001000)
+
+    def test_a_load_relative_to_the_pc_is_refused_in_a_slot(self):
+        for slot in ("mov.l lit,r1", "mov.w half,r1", "mov.l @(4,pc),r1", "mov.w @(2,pc),r1", "mov.l =0x12345678,r1",
+                     "mova lit,r0", "mova @(4,pc),r0"):
+            pattern = r"^line 2: .* reads relative to the PC and stands in the delay slot of jsr \(line 1\)"
+            with self.subTest(slot=slot), self.assertRaisesRegex(sh.AsmError, pattern):
+                sh.assemble(f"jsr @r2\n{slot}\nnop\n.align 4\nlit: .long 1\nhalf: .word 2", 0x0C001000)
+
+    def test_a_plain_instruction_in_a_slot_assembles_as_before(self):
+        cases = {"jsr @r2\nnop": 0x420B0009, "rts\nmov r1,r0": 0x000B6013, "bra .\nmov.l @(8,r15),r4": 0xAFFE54F2,
+                 "bt/s .\nadd #-1,r0": 0x8DFE70FF, "jmp @r0\nmov.l r14,@-r15": 0x402B2FE6,
+                 "rte\nldc r1,r7_bank": 0x002B41FE}
+        for text, expected in cases.items():
+            self.assertEqual(int.from_bytes(sh.assemble(text, 0x0C001000).bytes, "big"), expected, text)
+
+    def test_only_the_next_instruction_is_the_slot(self):
+        """The instruction behind the slot, the instruction after a branch that is not delayed (bt, bf), and data or a
+        pool after a branch are no slot of the source."""
+        sh.assemble("jsr @r2\nnop\nmov.l =1,r1\nbt x\nmov.l lit,r0\nx: nop\n.align 4\nlit: .long 1", 0x0C001000)
+        sh.assemble("mov.l =1,r0\nbra over\nnop\n.pool\nover: nop", 0)
+        sh.assemble("bra over\n.word 0x0009\nover: mova lit,r0\nnop\n.align 4\nlit: .long 1", 0)
+        sh.assemble(".align 4\nbra x\n.align 2\nx: nop", 0x0C001000)
+        with self.assertRaisesRegex(sh.AsmError, "line 3: rts changes the PC"):
+            sh.assemble("bra x\n.align 2\nrts\nx: nop", 0x0C001000)   # an alignment of no bytes leaves the slot as it is
+
+
 class AgainstCapstone(unittest.TestCase):
     """Every form, assembled and disassembled again, reads the same."""
 
@@ -186,6 +236,42 @@ class AgainstCapstone(unittest.TestCase):
             self.assertEqual(norm(f"{got[0].mnemonic} {got[0].op_str}"), norm(src))
             checked += 1
         self.assertGreater(checked, 150)
+
+
+@unittest.skipUnless(os.environ.get("ESX_FW_DIR") and capstone, "needs ESX_FW_DIR and capstone")
+class AgainstTheFirmware(unittest.TestCase):
+    """Every instruction of the OS's code that the assembler claims to support must come out as the same halfword.
+    Reads the user's own .BSS (firmware.py); nothing of it is kept, only counts are printed."""
+
+    def test_roundtrip(self):
+        import firmware
+        found = firmware.find_files(os.environ["ESX_FW_DIR"], ("BSS",))["BSS"]
+        if found is None:
+            self.skipTest("no .BSS in ESX_FW_DIR")
+        part = firmware.read_part(found.read_bytes(), "BSS", found.name)
+        md = capstone.Cs(capstone.CS_ARCH_SH, capstone.CS_MODE_SH3 | capstone.CS_MODE_BIG_ENDIAN)
+        # The OS's code: the file from its 32-byte head to 0x6DA10, at 0x0C080000 in RAM. Behind it the RAM the OS
+        # clears and its kernel pool start (docs/messungen/2026-12-06-esx-ausgleichswort.md).
+        code = part.payload[:0x6DA10 - firmware.HEADER]
+        done = skipped = 0
+        bad = []
+        for off in range(0, len(code), 2):
+            address = 0x0C080000 + off
+            ins = next(md.disasm(code[off:off + 2], address), None)
+            if ins is None:
+                continue
+            text = f"{ins.mnemonic} {ins.op_str}"
+            try:
+                got = sh.assemble(text, address).bytes
+            except sh.AsmError:
+                skipped += 1           # what Capstone decodes for later SuperH cores, in data that looks like code
+                continue
+            done += 1
+            if got != code[off:off + 2]:
+                bad.append((hex(address), ins.mnemonic))
+        print(f"\n{done} instructions of the OS reassembled, {len(bad)} differ, {skipped} not SH-3", file=sys.stderr)
+        self.assertGreater(done, 150_000, "the assembler covers the code of the OS")
+        self.assertEqual(bad, [], f"{len(bad)} mismatches out of {done}: {bad[:5]}")
 
 
 if __name__ == "__main__":

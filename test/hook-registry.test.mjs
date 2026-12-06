@@ -5,7 +5,9 @@ import { applyPatches, PATCH_FORMAT } from "../src/patch.mjs";
 import { sha256 } from "../src/firmware.mjs";
 import { checkHooks, HOOK_KINDS, HOOK_POSITIONS } from "../src/hooks.mjs";
 import { CHAINS, INCOMPATIBLE } from "../data/hooks.mjs";
-import { makeFirmware } from "./helpers.mjs";
+import { CHAINS as ESX_CHAINS, INCOMPATIBLE as ESX_INCOMPATIBLE } from "../data/hooks-esx.mjs";
+import { CONTENT as ESX_CODE } from "../data/patch-ram-esx.mjs";
+import { makeEsxPart, makeFirmware } from "./helpers.mjs";
 
 const read = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const SPLASH = read("../data/patches/splash-editor.json");
@@ -164,4 +166,74 @@ test("the built splash editor and MFX 2 patch the own firmware together", { skip
   const res = await applyPatches(vsb, [SPLASH, MFX]);
   assert.equal(res.ok, true, res.reasons.join(" "));
   assert.deepEqual(res.dependencies, []);
+});
+
+// ---- the ESX-1's OS: the device follows from builds, its chains are data/hooks-esx.mjs -----------------------------------
+const KEY_INIT = "0x0C0CB69C";
+const esxHook = (site = KEY_INIT, chain = "start") => ({ site, kind: "literal", chain, position: "after", swallow: false });
+const esx = (id, ...hooks) => ({ id, builds: ["esx"], hooks });
+
+test("the ESX-1's table: one start stage at the key init's pool word, in the OS's code, with evidence, no pairs", () => {
+  assert.deepEqual(Object.keys(ESX_CHAINS), ["start"]);
+  assert.deepEqual(ESX_CHAINS.start.map(s => [s.id, s.sites]), [["key-init", [0x0C0CB69C]]]);
+  for (const [name, stages] of Object.entries(ESX_CHAINS)) {
+    const sites = stages.flatMap(s => s.sites);
+    assert.equal(new Set(sites).size, sites.length, `${name}: a site twice`);
+    for (const stage of stages) {
+      assert.match(stage.evidence ?? "", /\S/, `${name}/${stage.id} has no evidence`);
+      for (const site of stage.sites) assert.ok(site >= ESX_CODE.start && site < ESX_CODE.end && site % 4 === 0, `${name}: 0x${site.toString(16)}`);
+    }
+  }
+  assert.deepEqual(ESX_INCOMPATIBLE, []);
+});
+
+test("a patch of the ESX-1 hooks into the start at the key init, alone; a second one on that site is refused", () => {
+  const one = checkHooks([esx("a", esxHook())]);
+  assert.equal(one.ok, true, one.reasons.join(" "));
+  assert.deepEqual(one.hooks.map(h => [h.patch, h.site, h.chains[0].stageId]), [["a", 0x0C0CB69C, "key-init"]]);
+  const two = checkHooks([esx("a", esxHook()), esx("b", esxHook())]);
+  assert.equal(two.ok, false);
+  assert.deepEqual(two.reasons, ["b: Einhängestelle 0x0C0CB69C ist schon von a besetzt."]);
+});
+
+test("a site of the ESX-1 outside its OS's code, an Electribe 2 site, or an unknown chain is refused, naming the ESX-1's table", () => {
+  const bad = (patch, text) => assert.match(checkHooks([patch]).reasons.join(" "), text);
+  bad(esx("x", esxHook("0x0C1AA400")), /^x: Haken 1: site ist eine Adresse im Code des OS der ESX-1 wie "0x0C0CB69C"/);
+  bad(esx("x", esxHook("0xC00700D8", "key-dispatch")), /site ist eine Adresse im Code des OS der ESX-1/);
+  bad(esx("x", esxHook(KEY_INIT, "key-dispatch")), /die Kette "key-dispatch" ist nicht bekannt \(data\/hooks-esx\.mjs\)/);
+  bad(esx("x", esxHook("0x0C0CB6A0")), /die Stelle gehört nicht zur Kette "start" \(data\/hooks-esx\.mjs\)/);
+  bad(patch("x", esxHook()), /^x: Haken 1: site ist eine Adresse im Abbild wie "0xC00700D8"/);
+  bad({ id: "x", builds: ["stock"], hooks: [esxHook()] }, /site ist eine Adresse im Abbild/);
+});
+
+test("builds that name the ESX-1 and an Electribe 2 build are refused: a site means one device or the other", () => {
+  for (const builds of [["esx", "stock"], ["hacktribe", "esx"], ["esx", "synth"]]) {
+    const res = checkHooks([{ id: "both", builds, hooks: [esxHook()] }]);
+    assert.deepEqual(res.reasons, ["both: builds nennt die ESX-1 und die Electribe 2 zugleich, ein Patch ist für ein Gerät gemacht"], builds.join());
+  }
+  assert.equal(checkHooks([esx("a", esxHook()), patch("b", hook("0xC00700D8", "key-dispatch"))]).ok, true,
+    "a patch of each device in one list: each against its own table");
+});
+
+test("hooks of the two devices never meet, though both tables have a chain called start", () => {
+  const e2Replace = checkHooks([esx("a", { ...esxHook(), position: "replace" }), patch("b", hook("0xC00289D8", "start", "replace"))]);
+  assert.deepEqual([e2Replace.ok, e2Replace.reasons], [true, []], "the first stage of each start chain, both replacing");
+  const swallow = checkHooks([esx("s", { ...esxHook(), swallow: true }), patch("c", hook("0xC002ADAC", "start", "before", true))]);
+  assert.deepEqual([swallow.ok, swallow.dependencies], [true, []], "an ESX-1 hook that can swallow is upstream of no Electribe 2 hook");
+  assert.deepEqual(swallow.hooks.map(h => [h.patch, h.device]), [["s", "esx"], ["c", "e2"]]);
+});
+
+test("applyPatches refuses colliding hooks of the ESX-1 before it touches the .BSS", async () => {
+  const bss = makeEsxPart("BSS", { size: 0x200000 });
+  const file = 0x0C0CB69C - 0x0C080000 + 0x20;
+  const change = async (id, at) => ({
+    format: PATCH_FORMAT, version: 1, id, builds: ["esx"], hooks: [esxHook()],
+    changes: [{ file: at, bytes: "0c1d0000", expect: await sha256(bss.subarray(at, at + 4)) }],
+  });
+  const alone = await applyPatches(bss, [await change("a", file)]);
+  assert.equal(alone.ok, true, alone.reasons.join(" "));
+  const clash = await applyPatches(bss, [await change("a", file), await change("b", 0x150000)]);
+  assert.equal(clash.ok, false);
+  assert.equal(clash.bytes, undefined);
+  assert.match(clash.reasons[0], /schon von a besetzt/);
 });

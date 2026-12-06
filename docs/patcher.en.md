@@ -6,7 +6,8 @@ This page is the English edition of [patcher.md](patcher.md). The German page is
 reference and carries the developer detail: the full patch table, the hook registry, the start sequence and
 the measurements. This page covers what a user needs and links to the German page for the rest. The
 editor is in German, so button labels appear here in German with a translation. Evidence lives in
-[`docs/messungen/`](messungen/README.md) (German); what is only derived is marked as such.
+[`docs/messungen/`](messungen/README.md) (German); what is only derived is marked as such. Patches for the OS of the
+[ESX-1](glossary.en.md#esx-1) are in [esx-patcher.md](esx-patcher.md) (German).
 
 ## What the patcher does
 

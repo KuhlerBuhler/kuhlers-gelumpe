@@ -320,3 +320,4 @@ in eigenen Kopien von Korgs Firmware, ohne Gerät.
 - [ESX-1-Emulator: Tempo von Python-Pfad, SH-3-Kern, Boot-Snapshots und Dienst](2026-11-30-esx-tempo.md)
 - [ESX-1: Bedienfeld, Tasten, LEDs, Regler und Display-Symbole](2026-12-02-esx-front.md)
 - [ESX-1: Startphase, Startwege und der Start des DSP im Emulator](2026-12-02-esx-startphase.md)
+- [ESX-1: Wortsumme, Ausgleichswort und Start-Haken der .BSS](2026-12-06-esx-ausgleichswort.md)

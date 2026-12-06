@@ -72,6 +72,12 @@ The compact block the editor compiles a plugin into: block format 2 with a 52 by
 
 See: `data/script/contract.mjs` (FORMAT_VERSION, HEADER)
 
+## Compensation word
+
+The word of a patched `.BSS` of the [ESX-1](#esx-1) that brings the 32-bit words of the whole file back to a sum of 0; without it the [bootloader](#bootloader) refuses the file in its update from the card (ND VerUp). It is the last word of the file (`0x1FFFFC`), which no measured start way and no measured run of the OS reads (measured in the emulator). The patcher writes it after all changes, no patch may write it.
+
+See: [esx-patcher.md](esx-patcher.md), [word sum and compensation word](messungen/2026-12-06-esx-ausgleichswort.md)
+
 ## DATA UTILITY
 
 The device menu page for card and sample functions (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
