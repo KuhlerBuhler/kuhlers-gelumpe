@@ -19,7 +19,7 @@ except ImportError:
 def geometry(steps, voice, index):
     if not steps[index][0]:
         return 0
-    tails, starts = 0, False
+    tails, starts = 0, 0
     def tied(i, note):
         return (0 < i < 64 and steps[i][0] and steps[i-1][0]
                 and steps[i-1][1] == 127
@@ -31,14 +31,14 @@ def geometry(steps, voice, index):
         while back < 16 and tied(index-back, note):
             back += 1
         if not back:
-            starts = True
+            starts += 1             # only notes that start here count for the chord pink, a tied note does not
             continue
         forward = 0
         while forward < 16 and tied(index+forward+1, note):
             forward += 1
         tails += 256 * (forward+1) // (back+forward+1)
     if starts:
-        return int(voice >= 2 and sum(bool(n) for n in steps[index][4:8]) >= 2)
+        return int(voice >= 2 and starts >= 2)
     return min(tails, 256)+2 if tails else 0
 
 
