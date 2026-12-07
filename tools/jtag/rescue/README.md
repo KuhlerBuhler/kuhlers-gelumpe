@@ -29,7 +29,9 @@ before it broke, or a fresh build on the owner's ORIGINAL.BIN.
 
 ## Steps
 
-1. Wires onto J9 (silk print GND TMS TCK TRST TDI TDO, see `../photos/`), device off.
+1. Wires onto J9 (silk print GND TMS TCK TRST TDI TDO, see `../photos/`), device off. Wiring plan:
+   [verkabelung-j9-pi4.png](../photos/verkabelung-j9-pi4.png): GND to Pi pin 39, the other five to pins 23, 29, 31,
+   33, 37 in any order.
 2. `./late.sh image.bin`, then switch the device on. Expect `TTB 0x8001c000` and the image's first words.
 3. Read the display: `python3 jt.py disp`. If it shows "00", the firmware waits for the panel MCU: check the
    C272 cable to the panel board (on 13.11. it sat crooked).

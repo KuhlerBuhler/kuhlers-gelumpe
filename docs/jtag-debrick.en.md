@@ -46,6 +46,8 @@ device asks first.
    (`j9-markiert.jpg`), silk print GND TMS TCK TRST TDI TDO. **J10 is the DSP, never connect it.**
    GND of J9 to pin 39 of the Pi, the only wire that has to be right. The other 5 wires onto Pi pins 23, 29, 31,
    33 and 37 in **any order**. Plugged is enough, soldered holds better.
+   Wiring as a picture: [verkabelung-j9-pi4.png](../tools/jtag/photos/verkabelung-j9-pi4.png). Pin numbers count the
+   header from pin 1 (square pad), not GPIO numbers.
 5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware and say whether the
    electribe is red or blue. The script checks the file is Korg's original for that model. Then do what it says:
    switch the device on (it looks for the wire order), off and on again, wait 45 s. It loads the firmware into RAM,

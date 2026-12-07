@@ -45,6 +45,8 @@ schreibt, und das fragt das Gerät selbst nach.
    (`j9-markiert.jpg`), Aufdruck GND TMS TCK TRST TDI TDO. **J10 ist der DSP, nie anschließen.**
    GND von J9 an Pin 39 des Pi, das ist das einzige Kabel, das stimmen muss. Die 5 anderen Kabel in
    **beliebiger Reihenfolge** auf die Pi-Pins 23, 29, 31, 33 und 37. Stecken reicht, löten hält besser.
+   Plan als Bild: [verkabelung-j9-pi4.png](../tools/jtag/photos/verkabelung-j9-pi4.png). Die Pin-Nummern zählen die
+   Stiftleiste ab Pin 1 (eckiges Lötauge), nicht die GPIO-Nummern.
 5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen und sagen, ob die
    Electribe rot oder blau ist. Das Skript prüft, ob die Datei Korgs Original für dieses Modell ist. Dann tun, was
    es sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Es lädt die
