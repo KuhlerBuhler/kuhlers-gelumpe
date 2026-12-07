@@ -2147,7 +2147,30 @@ def chord_cases(payload, flash, add, pad, wait):
     held, lit = chords(KILL, 2)
     add("chord_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == [2, 4, 6, 8, 10, 12, 14] and not held.m.asserts,
         f"EXIT held at power-on, Poly 1: {lit}")
+    chord_start_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
+    return []
+
+
+def chord_start_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1: only notes that start on a step count for the chord's pink, a note tied over from the step
+    before does not (user report on 1.4.10: legato played on a Poly part lit steps pink that start one note). Step 3 ties 61 into
+    step 4, which starts 65: red. Step 6 ties 61 into step 7, which starts 65 and 68: pink. Step 11 starts 61 and 65: pink."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    plan = {2: (127, [61]), 3: (60, [61, 65]), 5: (127, [61]), 6: (60, [61, 65, 68]), 10: (60, [61, 65])}
+    for step in range(16):
+        gate, notes = plan.get(step, (0, []))
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    lit = [pad(dev, n) for n in range(16)]
+    want = {2: (255, 0), 3: (255, 0), 5: (255, 0), 6: (255, 255), 10: (255, 255)}
+    add("chord_counts_only_started_notes", {n: lit[n] for n in want} == want and not dev.m.asserts,
+        f"Poly 1, legato 3 into 4, 6 into 7 with two new notes, 11 a chord: {lit}, want {want}")
+
+
+def tie_cases(payload, flash, add, pad, wait):
     return []
 
 
@@ -2183,9 +2206,9 @@ def tie_cases(payload, flash, add, pad, wait):
     add("tie_tail_follows_an_edit", pad(dev, 12) == (127, 127) and pad(dev, 11) == (255, 0) and not dev.m.asserts,
         f"step 12 tied, pad 12 sent again: pad 12 {pad(dev, 11)}, pad 13 {pad(dev, 12)}")
     poly, _, lit = steps(0, 2, {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])})
-    added = [(255, 255), (191, 191), (255, 255), (255, 255), (127, 127), (63, 63)]
+    added = [(255, 255), (191, 191), (255, 0), (255, 255), (127, 127), (63, 63)]
     add("tie_tails_add_up", lit[:6] == added and not poly.m.asserts,
-        f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger, step 4 a quarter and three quarters)")
+        f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger of one note, red; step 4 a quarter and three quarters)")
     held, _, lit = steps(KILL)
     add("tie_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == sorted(want)[1:] and lit[0] == (255, 255) and not held.m.asserts,
         f"EXIT held at power-on: {lit}")

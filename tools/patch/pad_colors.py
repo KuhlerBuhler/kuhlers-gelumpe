@@ -8,7 +8,7 @@ pad is held, a step), blue the selected part; both together are pink. The patch 
     both at once     the colour that is left (pink pads and a blue cursor overlap in red), or the OVERLAP colour chosen in the
                      BLECH menu (device 18.10.)
 
-Chords (device 18.10.): in SEQUENCER mode a step of a Poly part that holds 2 or more notes takes pink as its PART colour (the
+Chords (device 18.10.): in SEQUENCER mode a step of a Poly part that starts 2 or more notes takes pink as its PART colour (the
 colour that is left when PART or SELECT is pink), so the pads show where chords play. For that the pads go through the colours
 also with the firmware's red and blue; every other pad then gets exactly the firmware's values. On the synth too, measured in the
 emulator on 24.10. (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md).
@@ -122,7 +122,7 @@ SOURCE = """
 .equ LED_COUNT, 0x58            ; LEDs 0 to 87
 
 .equ LEDMGR_PTR, 0xC0345A1C
-.equ CHORD, @CHORD@             ; 1: the steps of a poly part that hold 2 or more notes show pink in SEQUENCER mode (device 18.10.)
+.equ CHORD, @CHORD@             ; 1: the steps of a poly part that start 2 or more notes show pink in SEQUENCER mode (device 18.10.)
 .equ CHORD_PATTERN, @CHORD_PATTERN@ ; pointer to the pattern in RAM, its file at + 4
 .equ VIEW_CELL, @VIEW_CELL@     ; pointer to the pattern's accessor the display reads (tools/patch/pattern_switch.py), +4 the pattern it shows
 .equ CHORD_MODEL, @CHORD_MODEL@ ; pointer to the sequencer model, + 0x344 the bar section the pads show (0 to 3)
@@ -565,7 +565,7 @@ pm_lit:
     pop {r6, r7, pc}
 
 ; r4 = manager, r8 = the red LED of a pad -> in SEQUENCER mode, for the pad's step of the selected part (in the bar section the
-; pads show): r0 = 1 when a note starts on the step and the part is Poly 1 or 2 with 2 or more notes there; r0 = 3 to 258 when no
+; pads show): r0 = 1 when the part is Poly 1 or 2 and 2 or more notes start on the step; r0 = 3 to 258 when no
 ; note starts there but notes tied over from the steps before still sound (device wish 17.10. and 19.10.): the brightness is
 ; (r0 - 2) / 256 of the firmware's, the sum over those notes of how much of each one is still to come (a note held over L steps
 ; gives its k-th step behind the trigger (L - k) / L), so a tail fades out over its length and two notes that overlap add up;
@@ -691,23 +691,25 @@ pch_tails:
     movhi r9, #256
     add r0, r9, #2
     b pch_out
-pch_starts:
-    cmp r7, #2
+pch_starts:                             ; a chord: 2 or more notes start here, a note tied over from the step before does not
+    cmp r7, #2                          ; count (user report on 1.4.10: legato on a Poly part lit one new note pink)
     blo pch_no
-    mov r0, #0
-    ldrb r1, [r2, #4]
-    cmp r1, #0
-    addne r0, r0, #1
-    ldrb r1, [r2, #5]
-    cmp r1, #0
-    addne r0, r0, #1
-    ldrb r1, [r2, #6]
-    cmp r1, #0
-    addne r0, r0, #1
-    ldrb r1, [r2, #7]
-    cmp r1, #0
-    addne r0, r0, #1
-    cmp r0, #2
+    mov r9, #0
+    mov r6, #4
+pchs_note:
+    ldrb r8, [r2, r6]
+    cmp r8, #0
+    beq pchs_next
+    mov r0, r2
+    mov r11, r1
+    bl pch_tied
+    cmp r12, #0
+    addeq r9, r9, #1
+pchs_next:
+    add r6, r6, #1
+    cmp r6, #8
+    blo pchs_note
+    cmp r9, #2
     movhs r0, #1
     bhs pch_out
 pch_no:
