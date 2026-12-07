@@ -1,8 +1,9 @@
 """check-vsb.py against synthetic files, and rescue.sh's read-back gate against a fake OpenOCD (no Pi, no device)."""
-import hashlib, importlib.util, os, re, shutil, stat, subprocess, tempfile, unittest
+import hashlib, importlib.util, os, re, shutil, stat, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, HERE)  # press2.py imports jt from its own folder
 _spec = importlib.util.spec_from_file_location("check_vsb", os.path.join(HERE, "check-vsb.py"))
 cv = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cv)
