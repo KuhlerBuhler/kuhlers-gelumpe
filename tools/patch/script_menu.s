@@ -1043,7 +1043,7 @@ menu_file_read:
     mov r0, r6
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_read_fail
     mov r0, r6
@@ -1051,11 +1051,11 @@ menu_file_read:
     mov r2, #SETTINGS_MAX
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r4, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r4, #0
     bne menu_read_fail
     ldr r4, [r5, #CARD_BR]
@@ -1372,11 +1372,11 @@ menu_save_trust_done:
     mov r2, r10
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     mov r9, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r9, #0
     bne menu_save_fail_r9
     ldr r0, [r5, #CARD_BR]
@@ -5855,7 +5855,8 @@ menu_remove_unlink:
     moveq r0, #0x57
     beq menu_remove_status
     ldr r0, =LIST_PATH
-    blx r6
+    mov r12, r6
+    bl card_call
     cmp r0, #0
     addne r0, r0, #0x20
     moveq r0, #0x51
@@ -5962,7 +5963,7 @@ menu_export_scanned:
     mov r2, #ARCHIVE_HEADER_SIZE
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_close
     ldr r0, [r5, #CARD_BR]
@@ -5984,7 +5985,7 @@ menu_export_write:
     mov r0, r6
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_close
     ldr r1, [r10, #SCRIPT_ENTRY_BLOB]
@@ -5999,7 +6000,7 @@ menu_export_write_next:
 menu_export_done:
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_fail
     str r8, [r4, #M_NSCRIPTS]
@@ -6010,7 +6011,7 @@ menu_export_close:
     mov r9, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, r9
 menu_export_fail:
     add r0, r0, #0x20
@@ -6125,7 +6126,7 @@ menu_list_full:
 menu_list_done:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 menu_list_out:
     pop {r4-r6, pc}
 str_suffix:
@@ -6166,7 +6167,7 @@ menu_dir_open:
     mov r1, r0
     ldr r0, =LIST_DIR
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     pop {pc}
 
 ; r0 = a suffix in lower case (".blech", ".bmp") -> r0 = the next entry of the folder open at LIST_DIR that may be such a file: no folder,
@@ -6189,7 +6190,7 @@ menu_dir_next_entry:
     strh r2, [r3, #4]
     mov r1, r4
     ldr r12, =FS_READDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_dir_next_end
     ldrb r0, [r4, #9]
@@ -6304,7 +6305,7 @@ splash_pick_next:
 splash_pick_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 splash_pick_out:
     mov r0, r5
     subs r1, r5, #1
@@ -6365,7 +6366,7 @@ splash_cache_count:
 splash_cache_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 splash_cache_done:
     str r5, [r4, #M_BRW_N]
     mov r0, #1
@@ -6490,7 +6491,7 @@ wav_walk_next:
 wav_walk_pass:                  ; the folders, then the folder once more for the files
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     cmp r6, #0
     bne wav_walk_out
     mov r6, #1
@@ -6631,7 +6632,7 @@ menu_find_listed_next:
 menu_find_listed_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     cmp r6, #0
     beq menu_find_listed_out
     mov r1, r6
@@ -6692,11 +6693,11 @@ menu_import:
     ldr r2, =ARCHIVE_MAX_BLOCK
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r10, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r10, #0
     movne r0, r10
     bne menu_import_fail
@@ -6815,7 +6816,7 @@ menu_open_listed:
     add r0, r0, #CARD_FIL
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     pop {r4, pc}
 
 ; r0 = destination, r1 = bytes -> r0 = 0 when exactly that many came from the file at CARD_FIL. Clobbers r0 to r3 and r12.
@@ -6828,7 +6829,7 @@ menu_read_listed:
     add r3, r0, #CARD_BR
     add r0, r0, #CARD_FIL
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     popne {r4, pc}
     ldr r0, =HOOK_CARD
@@ -6840,7 +6841,7 @@ menu_close_listed:
     ldr r0, =HOOK_CARD
     add r0, r0, #CARD_FIL
     ldr r12, =FS_CLOSE
-    bx r12
+    b card_call
 
 ; r1 = the name menu_dir_next just returned from LIST_DIR -> as menu_list_title, but the file is opened at the folder entry f_readdir
 ; has just read, not by its path: f_open by path walks KORG, blechtribe and the Plugin folder up to the file once more, which made the
@@ -6897,7 +6898,7 @@ menu_list_entry:
     add r1, r1, #LIST_DESC
     mov r2, #1                  ; one byte: the whole sector comes into the FIL's buffer
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_list_entry_path
     ldr r12, =HOOK_CARD

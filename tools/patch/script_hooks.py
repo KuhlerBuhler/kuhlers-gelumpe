@@ -545,6 +545,7 @@ class BuiltHooks:
             ('se_has_sample','se_has_end','Der Test "liegt ein Sample im Platz" (0xC007DEAC) läuft schon beim Laden der Samples: für 499 prüft er, ob dort das Sample des Eies liegt, sonst führt er den verdrängten Befehl aus.'),
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
+            ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),
         ]:
             if start in self.symbols and end in self.symbols:
                 spans.append((self.symbols[start],self.symbols[end],why))
@@ -741,6 +742,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
     code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
+    code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n'+spectrum.source()

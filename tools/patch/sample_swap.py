@@ -135,7 +135,11 @@ BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
 AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
-                 A_NOSAVE_MAGIC=164, A_RETRY=168, A_NOSAVE=192)
+                 A_NOSAVE_MAGIC=164, A_RETRY=168, A_CMDCARD=172, A_UICARD=176, A_NOSAVE=192)
+# The card between the swap and the runtime's tasks (tools/patch/script_card_gate.s): FatFs and Korg's card driver have no lock.
+# A_CMDCARD holds CMDCARD_ON while a swap round in the command task may use the card (save step, step), A_UICARD holds
+# UICARD_ON while another task is inside one FatFs call of the runtime. Any other value means free (high RAM is not cleared).
+CMDCARD_ON, UICARD_ON = 0x43505753, 0x44524143   # "SWPC", "CARD"
 SAVE_REQUESTS = AUX + AUX_WORDS["A_SAVE"]   # 1024 bits, a slot to save; set by tools/patch/script_sample_edit.s (SE_SAVE)
 NO_SAVE_MAGIC = 0x4E534156
 # 1024 bits, valid with NO_SAVE_MAGIC at A_NOSAVE_MAGIC; bit n blocks auto-save of slot n.
@@ -143,7 +147,8 @@ NO_SAVE = AUX + AUX_WORDS["A_NOSAVE"]
 assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
         and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
         and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= AUX + AUX_WORDS["A_RETRY"]
-        and AUX + AUX_WORDS["A_RETRY"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
+        and AUX + AUX_WORDS["A_RETRY"] + 4 <= AUX + AUX_WORDS["A_CMDCARD"]
+        and AUX + AUX_WORDS["A_UICARD"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
 # A card seek or read the swap retries on a freshly opened file before the card counts as faulty: FatFs keeps a disk error
 # in the handle (FIL + 7), so every later call on it fails, though the card itself works again.
 CARD_RETRIES = 3
@@ -302,6 +307,7 @@ def equs(screens):
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
              "DSP_GUARD": DSP_GUARD,
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
+             "CMDCARD_ON": CMDCARD_ON, "UICARD_ON": UICARD_ON,
              "NATIVE_SCOPE": NATIVE_SCOPE, "PV_WORD": PREVIEW - STATE,
              "AUX": AUX, "BLECH_MENU": BLECH_MENU, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
              "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
@@ -2987,46 +2993,39 @@ anchor_note:
 .pool
 """
 
-# The red's folder step after the start (tools/patch/script_migrate.s:mg_frame_later) uses the card in the UI task. FatFs and
-# Korg's card driver have no lock, so it and the step hold the card in turn through two words of its work area.
-MG_WORK = 0xC0190100            # script_hooks.py MG_WORK of the sampler builds
-MG_CARD_UI, MG_CARD_SWAP, MG_CARD_HELD = MG_WORK + 0xC30, MG_WORK + 0xC34, 0x44524143
+SAVE_STEP = r"""
+ss_save_step:                   ; CODE2 is full: the round is in SEEK_CODE (ROUND)
+    b ss_round
 
-CARD_STEP = f"""
-; The step's command: with IRQs off, the step takes the card (MG_CARD_SWAP) unless the folder step has it (MG_CARD_UI); then it
-; leaves at once and the next frame posts it again. Saves first, as every step.
-ss_card_step:
-    push {{r0-r5, lr}}
-    .word 0xE10F4000            ; mrs r4, cpsr
-    orr r5, r4, #0x80
-    .word 0xE121F005            ; msr cpsr_c, r5
-    ldr r5, ={MG_CARD_UI:#x}
-    ldr r0, [r5]
-    ldr r1, ={MG_CARD_HELD:#x}
-    cmp r0, r1
-    strne r1, [r5, #{MG_CARD_SWAP - MG_CARD_UI}]
-    .word 0xE121F004            ; msr cpsr_c, r4
-    beq csx_busy
-    bl save_requested
-    ldmia sp, {{r0-r3}}
-    bl ss_step
-    ldr r5, ={MG_CARD_UI:#x}
-    mov r1, #0
-    str r1, [r5, #{MG_CARD_SWAP - MG_CARD_UI}]
-    add sp, sp, #16
-    pop {{r4, r5, pc}}
-csx_busy:
-    ldr r5, =ST
-    mov r0, #0
-    str r0, [r5, #POSTED]
-    pop {{r0-r5, pc}}
-.pool
 """
 
-SAVE_STEP = r"""
-ss_save_step:
-    b ss_card_step
+ROUND = r"""
+; A round of the swap (save step, then the step) marks the card as the command task's first. When the runtime is inside a FatFs
+; call from another task (script_card_gate.s), which the command task preempted, the round is skipped: its next post comes with
+; the next frame. Otherwise that call waits for the round to end. Keeps r3 to r11 like ss_step.
+ss_round:
+    push {r3, lr}
+    ldr r12, =AUX
+    ldr r3, =CMDCARD_ON
+    str r3, [r12, #A_CMDCARD]
+    ldr r3, [r12, #A_UICARD]
+    ldr r12, =UICARD_ON
+    cmp r3, r12
+    beq sv_skip
+    bl save_requested
+    bl ss_step
+sv_free:
+    ldr r12, =AUX
+    mov r3, #0
+    str r3, [r12, #A_CMDCARD]
+    pop {r3, pc}
+sv_skip:
+    ldr r12, =ST
+    mov r3, #0
+    str r3, [r12, #POSTED]
+    b sv_free
 
+.pool
 """
 
 AUTO_SAVE = r"""
@@ -3397,7 +3396,7 @@ def source(screens):
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
-    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + CARD_STEP
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
