@@ -2,7 +2,8 @@
 
 [Deutsch](jtag-debrick.md). The last way back when the electribe shows only a white screen or "00" after a broken
 update and no update prompt comes. A Raspberry Pi 4 loads a [firmware](glossary.en.md#firmware) into [RAM](glossary.en.md#ram) through the [JTAG](glossary.en.md#jtag) header J9 and starts
-it; then SOFTWARE UPDATE on the device copies the firmware from the card back into [flash](glossary.en.md#flash). Done this way on a red
+it; then SOFTWARE UPDATE copies the firmware from the card back into [flash](glossary.en.md#flash). The Pi presses the keys for it over JTAG, so the
+device may lie upside down. Done this way on a red
 electribe on 13.11.2026 (**measured**). The scripts are in `tools/jtag/rescue/`, details in their
 [README](../tools/jtag/rescue/README.md).
 
@@ -50,9 +51,15 @@ device asks first.
    switch the device on (it looks for the wire order), off and on again, wait 45 s. It loads the firmware into RAM,
    reads it back and compares. If anything differs it says "Kabel prüfen (Wackelkontakt?)" (check the wires, loose
    contact?) and starts nothing.
-6. **SOFTWARE UPDATE on the device.** Once the firmware runs, press the keys yourself: MENU, EDIT to DATA UTILITY,
-   MENU, EDIT to SOFTWARE UPDATE (FACTORY RESET comes just before it), MENU three times. On the last one the device
-   asks "Are You Sure ?". Only then does it write flash.
+6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` presses the keys over JTAG (`press2.py`): MENU, EDIT <
+   to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET comes before it), MENU (the
+   versions), MENU ("Are You Sure ?"). After each step it reads the screen from RAM and shows you the display in the
+   window. Then it asks you: only when you type `JA` does it press the last MENU, and the device writes the firmware
+   from the card into flash. Do not switch off until the display shows "Please Reboot", then off and on. If the keys
+   over JTAG fail, the script tells you how to do it on the device (the same sequence by hand).
+   Checked in the [emulator](glossary.en.md#emulator) with Korg's 2.02 red and blue (`tools/emu/jtag_keys_probe.py`,
+   **measured**); on a device the JTAG way with Korg's original has not been walked yet (**open**), the blue only at
+   the tester's.
 
 ## Easier: from your own computer
 
@@ -86,7 +93,8 @@ If the script finds no Pi, it asks for its address (your router shows it). `--dr
 - BLECH 1.4.6 switches off when the key is held 5 s at start. That needs a RAM patch through `PATCH=...` (README).
   Other builds have it elsewhere or not at all.
 - Never call firmware functions from the debugger with IRQs on, that crashed the device.
-- `jt.py disp` and `press2.py` (read the display, keys over JTAG) only know addresses from the Hacktribe build.
-  `debrick.sh` therefore does not run them; with Korg's original press the keys on the device.
+- `press2.py --model red|blue` knows the addresses of Korg's 2.02 for both colours (the red ones equal Hacktribe's).
+  Another firmware in RAM needs its own addresses. `jt.py disp` reads the display only on the red, `press2.py show`
+  on both.
 - If `find-pins.py` finds nothing: check GND, power, J9 not J10. It stops if OpenOCD still runs.
 - About ten quick SSH connections to the Pi block port 22 for some minutes. Keep one session open.
