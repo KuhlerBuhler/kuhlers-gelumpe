@@ -274,15 +274,15 @@ mg_folders:
     add r0, r4, #MG_DIRS
     ldr r1, =mg_new_folder
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     beq mg_folders_read
     ldr r0, =mg_korg
     ldr r12, =MG_MKDIR
-    blx r12
+    bl card_call
     ldr r0, =mg_new_folder
     ldr r12, =MG_MKDIR
-    blx r12
+    bl card_call
     b mg_folders_make
 mg_folders_read:
     bl mg_entry
@@ -319,7 +319,7 @@ mg_folders_cmp_skip:
 mg_folders_close:
     add r0, r4, #MG_DIRS
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 mg_folders_make:
     mov r7, #0
     mov r9, r8
@@ -344,7 +344,7 @@ mg_folders_next:
     bl mg_append
     add r0, r4, #MG_DST
     ldr r12, =MG_MKDIR
-    blx r12
+    bl card_call
 mg_folders_skip:
     ldrb r0, [r9], #1
     cmp r0, #0
@@ -369,7 +369,7 @@ mg_entry_next:
     add r0, r4, #MG_DIRS
     mov r1, r5
     ldr r12, =FS_READDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_entry_end
     ldrb r0, [r5, #9]
@@ -393,7 +393,7 @@ mg_allpat:
     push {r5, lr}
     add r0, r4, #MG_DIRS
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     movne r0, #0
     popne {r5, pc}
@@ -411,7 +411,7 @@ mg_allpat_next:
 mg_allpat_done:
     add r0, r4, #MG_DIRS
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     mov r0, r5
     pop {r5, pc}
 
@@ -472,13 +472,13 @@ mg_exists:
     add r0, r4, #MG_SRCF
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     movne r0, #0
     popne {pc}
     add r0, r4, #MG_SRCF
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, #1
     pop {pc}
 
@@ -535,7 +535,7 @@ mg_copy_paths:
     bne mg_copy_root
     add r0, r4, #MG_DST
     ldr r12, =MG_MKDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     cmpne r0, #MG_FR_EXIST      ; the folder is there already: copy into it
     bne mg_copy_fail
@@ -544,7 +544,7 @@ mg_copy_root:
     add r0, r4, #MG_DIRS
     add r1, r4, #MG_SRC
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_copy_fail
 mg_copy_next:
@@ -560,7 +560,7 @@ mg_copy_next:
     mov r0, r6
     mov r1, r7
     ldr r12, =FS_READDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_copy_fail_open
     ldrb r0, [r7, #9]
@@ -631,7 +631,7 @@ mg_copy_folder:
     bne mg_copy_down
     add r0, r4, #MG_DST
     ldr r12, =MG_MKDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     cmpne r0, #MG_FR_EXIST
     bne mg_copy_fail_open
@@ -645,7 +645,7 @@ mg_copy_down:
     add r0, r0, r5, lsl #6
     add r1, r4, #MG_SRC
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     subne r5, r5, #1
     bne mg_copy_fail_open
@@ -653,7 +653,7 @@ mg_copy_down:
 mg_copy_level_done:
     mov r0, r6
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     cmp r5, #0
     beq mg_copy_ok
     sub r5, r5, #1
@@ -666,7 +666,7 @@ mg_copy_fail_open:              ; close every level still open
     add r0, r4, #MG_DIRS
     add r0, r0, r5, lsl #6
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     subs r5, r5, #1
     bpl mg_copy_fail_open
 mg_copy_fail:
@@ -682,7 +682,7 @@ mg_room:
     add r1, r4, #MG_FREE_CL
     add r2, r4, #MG_FS
     ldr r12, =MG_GETFREE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_room_no
     ldr r0, [r4, #MG_FS]
@@ -742,14 +742,14 @@ mg_copy_file:
     add r1, r4, #MG_SRC
     mov r2, #1                  ; read
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_file_out
     add r0, r4, #MG_DSTF
     add r1, r4, #MG_DST
     mov r2, #0x06               ; create new, write: never over a file of the user
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #MG_FR_EXIST        ; already there: left as it is, nothing open on the destination
     moveq r0, #0
     beq mg_file_close_src
@@ -761,7 +761,7 @@ mg_file_loop:
     mov r2, #MG_BUFSIZE
     add r3, r4, #MG_COUNT
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_file_close_both
     ldr r5, [r4, #MG_COUNT]
@@ -772,7 +772,7 @@ mg_file_loop:
     mov r2, r5
     add r3, r4, #MG_COUNT
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne mg_file_close_both
     ldr r0, [r4, #MG_COUNT]
@@ -789,18 +789,18 @@ mg_file_close_both:
     mov r6, r0
     add r0, r4, #MG_DSTF
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     orr r6, r6, r0
     add r0, r4, #MG_SRCF
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, r6
     pop {r5, r6, pc}
 mg_file_close_src:
     mov r6, r0
     add r0, r4, #MG_SRCF
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, r6
 mg_file_out:
     pop {r5, r6, pc}

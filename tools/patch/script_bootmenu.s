@@ -189,7 +189,7 @@ bm_list:
     add r0, r5, #BM_DIR
     ldr r1, =bm_folder
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne bm_list_out
 bm_list_next:
@@ -205,7 +205,7 @@ bm_list_next:
     add r0, r5, #BM_DIR
     add r1, r5, #BM_INFO
     ldr r12, =FS_READDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne bm_list_close
     add r1, r5, #BM_INFO
@@ -247,7 +247,7 @@ bm_list_kept:
 bm_list_close:
     add r0, r5, #BM_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 bm_list_out:
     str r7, [r4, #BM_COUNT]
     pop {r6, r7, pc}
@@ -284,7 +284,7 @@ bm_path_name:
     add r1, r5, #BM_PATH
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     ldrne r0, =bm_t_read
     bne bm_load_out
@@ -295,11 +295,11 @@ bm_path_name:
     ldr r2, =BM_FILE+1          ; one more than the size: a longer file reads more
     add r3, r5, #BM_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r6, r0
     add r0, r5, #BM_FIL
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r6, #0
     ldrne r0, =bm_t_read
     bne bm_load_out

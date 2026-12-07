@@ -137,7 +137,7 @@ media_count_named:
 media_count_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     add r0, r8, #MS_COUNT
     strb r5, [r0, r4]
     mov r9, r5
@@ -256,7 +256,7 @@ media_picture_short:
     mov r1, sp
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne media_picture_out
     cmp r5, #0
@@ -317,7 +317,7 @@ media_blla_broken:
 media_picture_close:
     ldr r0, =HOOK_CARD+CARD_FIL
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
 media_picture_out:
     mov r0, r9
     mov r1, #ERR_OK
@@ -352,7 +352,7 @@ media_get_fill:
     ldr r0, =HOOK_CARD+CARD_FIL
     mov r1, r4
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne media_get_fail
     ldr r0, =HOOK_CARD+CARD_FIL
@@ -360,7 +360,7 @@ media_get_fill:
     ldr r2, [r6, #MD_CAP]
     ldr r3, =HOOK_CARD+CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne media_get_fail
     ldr r1, =HOOK_CARD+CARD_BR
@@ -481,7 +481,7 @@ media_bmp_height:
     ldr r0, =HOOK_CARD+CARD_FIL
     mov r1, r6
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne media_bmp_out
     ldr r0, =HOOK_CARD+CARD_FIL
@@ -489,7 +489,7 @@ media_bmp_height:
     mov r2, #SCRIPT_MEDIA_PICTURE_BYTES
     ldr r3, =HOOK_CARD+CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne media_bmp_out
     ldr r0, =HOOK_CARD+CARD_BR
@@ -658,7 +658,7 @@ blla_progress:
     ldr r0, =HOOK_CARD+CARD_FIL
     mov r1, #BLLA_HEADER
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne blla_progress_fail
     ldr r0, =HOOK_CARD+CARD_FIL
@@ -666,7 +666,7 @@ blla_progress:
     mov r2, #SCRIPT_MEDIA_PICTURE_BYTES
     ldr r3, =HOOK_CARD+CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne blla_progress_fail
     ldr r0, =HOOK_CARD+CARD_BR

@@ -2432,5 +2432,19 @@ class FreeMemory(unittest.TestCase):
             self.assertEqual(sites[site], (calls, stub, True, False))
 
 
+class CardGate(unittest.TestCase):
+    def test_the_runtime_gate_names_the_swap_words(self):
+        """script_card_gate.s hard-codes the swap's card words; both sides must name the same RAM and values."""
+        import re
+        from pathlib import Path
+        text = Path(__file__).with_name("script_card_gate.s").read_text()
+        equ = {k: int(v, 0) for k, v in re.findall(r"^\.equ (CG_\w+), (0x[0-9A-Fa-f]+|\d+)", text, re.M)}
+        self.assertEqual(equ["CG_AUX"], p.AUX)
+        self.assertEqual(equ["CG_CMDCARD"], p.AUX_WORDS["A_CMDCARD"])
+        self.assertEqual(equ["CG_UICARD"], p.AUX_WORDS["A_UICARD"])
+        self.assertEqual(equ["CG_CMDCARD_ON"], p.CMDCARD_ON)
+        self.assertEqual(equ["CG_UICARD_ON"], p.UICARD_ON)
+
+
 if __name__ == "__main__":
     unittest.main()
