@@ -2987,12 +2987,45 @@ anchor_note:
 .pool
 """
 
+# The red's folder step after the start (tools/patch/script_migrate.s:mg_frame_later) uses the card in the UI task. FatFs and
+# Korg's card driver have no lock, so it and the step hold the card in turn through two words of its work area.
+MG_WORK = 0xC0190100            # script_hooks.py MG_WORK of the sampler builds
+MG_CARD_UI, MG_CARD_SWAP, MG_CARD_HELD = MG_WORK + 0xC30, MG_WORK + 0xC34, 0x44524143
+
+CARD_STEP = f"""
+; The step's command: with IRQs off, the step takes the card (MG_CARD_SWAP) unless the folder step has it (MG_CARD_UI); then it
+; leaves at once and the next frame posts it again. Saves first, as every step.
+ss_card_step:
+    push {{r0-r5, lr}}
+    .word 0xE10F4000            ; mrs r4, cpsr
+    orr r5, r4, #0x80
+    .word 0xE121F005            ; msr cpsr_c, r5
+    ldr r5, ={MG_CARD_UI:#x}
+    ldr r0, [r5]
+    ldr r1, ={MG_CARD_HELD:#x}
+    cmp r0, r1
+    strne r1, [r5, #{MG_CARD_SWAP - MG_CARD_UI}]
+    .word 0xE121F004            ; msr cpsr_c, r4
+    beq csx_busy
+    bl save_requested
+    ldmia sp, {{r0-r3}}
+    bl ss_step
+    ldr r5, ={MG_CARD_UI:#x}
+    mov r1, #0
+    str r1, [r5, #{MG_CARD_SWAP - MG_CARD_UI}]
+    add sp, sp, #16
+    pop {{r4, r5, pc}}
+csx_busy:
+    ldr r5, =ST
+    mov r0, #0
+    str r0, [r5, #POSTED]
+    pop {{r0-r5, pc}}
+.pool
+"""
+
 SAVE_STEP = r"""
 ss_save_step:
-    push {r0-r4, lr}
-    bl save_requested
-    pop {r0-r4, lr}
-    b ss_step
+    b ss_card_step
 
 """
 
@@ -3364,7 +3397,7 @@ def source(screens):
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
-    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + CARD_STEP
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 

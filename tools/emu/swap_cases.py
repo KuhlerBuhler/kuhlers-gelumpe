@@ -527,6 +527,33 @@ def case_part_change(payload, flash):
                   f"vorher geladen {before}, alter Part gehalten {held}, danach geladen {loaded}, Part veröffentlicht {published}")]
 
 
+MG_LATER = 0xC0190100 + 0xC28   # script_migrate.s: MG_WORK + MG_LATER, the red's folder step after the start
+MG_LATER_ON = 0x444C4F46         # MG_LATER_ON: the next frame on the main screen asks for the folders
+SLOW_CARD_NS = 400_000           # a 64-byte chunk every 0.4 ms: one swap read waits on the card for several UI frames
+
+
+def case_folder_race(payload, flash):
+    """KORG/blechtribe's folders after the start (script_migrate.s) never use the card alongside a swap step: FatFs and Korg's card
+    driver have no lock, and a f_stat or f_mkdir from the UI task while a swap read waited on the card took the driver's request
+    away (assertion SDCardDriver.cpp line 465, seen when the pattern load at power-on was taken out). Forced: a slow card, a part
+    on a sample the DSP does not hold, and the folder step asked for again the moment the swap's step starts, so the next frame on
+    the main screen comes while the step's read waits. The folders then wait for the step's end (MG_CARD_SWAP)."""
+    box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
+    started = box.u32(MG_LATER) == 0
+    box.m.mmc_irq_ns = SLOW_CARD_NS
+    part = box.dev.call(spec.FIRMWARE["PART"], 0)
+    box.set_parts(box.u32(PATPTR) + 4, [505])
+    box.m.uc.mem_write(box.u32(part + 8) + 8, struct.pack("<H", 505))
+    box.dev.call(0xC0099FFC, part)
+    caught = box.until(lambda: box.state("INSTEP") == 1, 5.0, 0.001)
+    if caught:
+        box.m.uc.mem_write(MG_LATER, struct.pack("<I", MG_LATER_ON))
+    loaded = box.until(lambda: box.resident(505) and box.u32(MG_LATER) == 0, 20.0)
+    return [entry("folder_step_not_alongside_a_swap_read", started and caught and loaded and not box.m.asserts,
+                  f"Ordner nach dem Start {started}, Swap-Schritt erwischt {caught}, 505 geladen und Ordner erneut angesehen "
+                  f"{loaded}, Assertions {box.m.asserts}")]
+
+
 def case_osc_choice(payload, flash):
     samples = small([500, 501, 503, 504, 505])
     box = Box(payload, flash, samples, [500], cap=0x40000, record_dsp=True)
@@ -1436,7 +1463,7 @@ def case_slot_anchor(payload, flash):
     return [entry("a_slot_is_reached_without_walking_the_cluster_chain", ok, rows)]
 
 
-GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
+GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
           case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice, case_osc_after_card_error,

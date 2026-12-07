@@ -20,8 +20,8 @@
 ; Every start reads KORG/blechtribe once (mg_folders): a card without it gets it with the folders BLECH reads and writes in it, a
 ; card with it gets the folders of that list it lacks (a folder that is there is never made again), and the same pass notes the
 ; blue's pattern backup in it. On the blue mg_folders runs in migrate_start, before the question. On the red it runs in the first
-; frame hook on the main screen (mg_frame_later): the start has no time for a f_readdir of every entry, nor for the f_mkdir
-; (about 16 ms each in the emulator, once). The red's pattern backup is looked for by the name the firmware gives it, in the card
+; frame hook on the main screen (mg_frame_later), never while a step of the sample swap has the card: the start has no time for a
+; f_readdir of every entry, nor for the f_mkdir (about 16 ms each in the emulator, once). The red's pattern backup is looked for by the name the firmware gives it, in the card
 ; hook after the sample loader (migrate_folders): in front of the loader each f_open costs 3 to 5 ms the start does not have.
 ; The blue's card hook runs in the start before the scheduler, where the OS sleep never returns: it only sets the question up and
 ; goes on. The frame hook (UI task) then draws it and takes EXIT or MENU (mg_blue_key); the copy runs there.
@@ -56,6 +56,9 @@
 .equ MG_LATER, 0xC28            ; the red: MG_LATER_WAIT, then MG_LATER_ON (card hook, or a question), 0 once the frame hook looked
 .equ MG_LATER_WAIT, 0x574C4F46  ; "FOLW" and "FOLD", so that RAM after power-on is not taken for either
 .equ MG_LATER_ON, 0x444C4F46
+.equ MG_CARD_UI, 0xC30          ; MG_CARD_HELD while mg_frame_later has the card (the sample swap's step waits, sample_swap.py)
+.equ MG_CARD_SWAP, 0xC34        ; MG_CARD_HELD while the sample swap's step has the card (mg_frame_later waits a frame)
+.equ MG_CARD_HELD, 0x44524143   ; "CARD": any other value is free, so that RAM after power-on holds nothing
 .equ MG_FR_EXIST, 8            ; FatFs: the name is taken (f_mkdir, f_open with create new)
 
 ; Called from the early hook. Keeps r4 to r11.
@@ -952,7 +955,14 @@ mg_frame_copy_fb:
     blx r12
 mg_frame_out:
     pop {r4-r8, pc}
-mg_frame_later:                 ; the red, once on the main screen, in the UI task like the writes of the settings file: the folders
+; The red, once on the main screen, in the UI task like the writes of the settings file and the plugins' card calls: the folders.
+; FatFs and Korg's card driver have no lock, and the sample swap reads e2sSample.all in the command task after the start; a f_stat
+; or f_mkdir from this task while a swap read waits on the card takes the driver's request away (assertion SDCardDriver.cpp line
+; 465). So the two hold the card in turn: with IRQs off, the folders take it (MG_CARD_UI) only when no swap step has it
+; (MG_CARD_SWAP), else the next frame tries again; a swap step that finds MG_CARD_UI set leaves at once (sample_swap.py,
+; ss_card_step). The folders stay in this task: in the command task they would meet the plugins' card calls of this one. r1 = the
+; work area. Clobbers r0 to r3.
+mg_frame_later:
     ldr r2, [r1, #MG_LATER]
     ldr r3, =MG_LATER_ON
     cmp r2, r3
@@ -967,9 +977,20 @@ mg_frame_later:                 ; the red, once on the main screen, in the UI ta
     bxne lr
     push {r4, lr}
     mov r4, r1
+    .word 0xE10F3000            ; mrs r3, cpsr
+    orr r2, r3, #0x80
+    .word 0xE121F002            ; msr cpsr_c, r2
+    ldr r0, =MG_CARD_HELD
+    ldr r2, [r4, #MG_CARD_SWAP]
+    cmp r2, r0
+    strne r0, [r4, #MG_CARD_UI]
+    .word 0xE121F003            ; msr cpsr_c, r3
+    popeq {r4, pc}              ; a swap step has the card: the next frame
     mov r0, #0
     str r0, [r4, #MG_LATER]
     bl mg_folders
+    mov r0, #0
+    str r0, [r4, #MG_CARD_UI]
     pop {r4, pc}
 .align 4
 .pool
