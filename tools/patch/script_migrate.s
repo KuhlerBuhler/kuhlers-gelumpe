@@ -20,9 +20,8 @@
 ; Every start reads KORG/blechtribe once (mg_folders): a card without it gets it with the folders BLECH reads and writes in it, a
 ; card with it gets the folders of that list it lacks (a folder that is there is never made again), and the same pass notes the
 ; blue's pattern backup in it. On the blue mg_folders runs in migrate_start, before the question. On the red it runs in the first
-; frame hook on the main screen (mg_frame_later), which hands them to the command task (migrate_command), where the firmware and
-; the sample swap do their card work one after the other: the start has no time for a f_readdir of every entry, nor for the
-; f_mkdir (about 16 ms each in the emulator, once). The red's pattern backup is looked for by the name the firmware gives it, in the card
+; frame hook on the main screen (mg_frame_later), each card call never alongside a round of the sample swap: the start has no time for a
+; f_readdir of every entry, nor for the f_mkdir (about 16 ms each in the emulator, once). The red's pattern backup is looked for by the name the firmware gives it, in the card
 ; hook after the sample loader (migrate_folders): in front of the loader each f_open costs 3 to 5 ms the start does not have.
 ; The blue's card hook runs in the start before the scheduler, where the OS sleep never returns: it only sets the question up and
 ; goes on. The frame hook (UI task) then draws it and takes EXIT or MENU (mg_blue_key); the copy runs there.
@@ -54,11 +53,9 @@
 .equ MG_FREE_CL, 0xC10          ; free clusters on the card (f_getfree)
 .equ MG_FS, 0xC20               ; the volume f_getfree names
 .equ MG_NEWPAT, 0xC24           ; 1: a pattern backup of the build lies directly in KORG/blechtribe (mg_folders)
-.equ MG_LATER, 0xC28            ; the red: MG_LATER_WAIT, then MG_LATER_ON (card hook, or a question), MG_LATER_RUN on the main
-                                ; screen, 0 once the command task looked
+.equ MG_LATER, 0xC28            ; the red: MG_LATER_WAIT, then MG_LATER_ON (card hook, or a question), 0 once the frame hook looked
 .equ MG_LATER_WAIT, 0x574C4F46  ; "FOLW" and "FOLD", so that RAM after power-on is not taken for either
 .equ MG_LATER_ON, 0x444C4F46
-.equ MG_LATER_RUN, 0x524C4F46   ; "FOLR": the main screen came, the command task makes the folders (migrate_command)
 .equ MG_FR_EXIST, 8            ; FatFs: the name is taken (f_mkdir, f_open with create new)
 
 ; Called from the early hook. Keeps r4 to r11.
@@ -955,10 +952,12 @@ mg_frame_copy_fb:
     blx r12
 mg_frame_out:
     pop {r4-r8, pc}
-; The red, once on the main screen (UI task): asks the command task for the folders (migrate_command). Not here: FatFs and Korg's
-; card driver have no lock, and the sample swap reads e2sSample.all in the command task after the start; a f_stat or f_mkdir
-; from this task while a swap read waits on the card takes the driver's request away (assertion SDCardDriver.cpp line 465). The
-; command task runs one thing at a time, so the folders come between two swap steps. r1 = the work area. Clobbers r2 and r3.
+; The red, once on the main screen, in the UI task like the writes of the settings file and the plugins' card calls: the folders.
+; FatFs and Korg's card driver have no lock, and the sample swap reads e2sSample.all in the command task after the start; a f_stat
+; or f_mkdir from this task while a swap read waits on the card takes the driver's request away (assertion SDCardDriver.cpp line
+; 465). Each FatFs call of mg_folders goes through card_call (script_card_gate.s), which waits while a swap round has the card.
+; The folders stay in this task: in the command task they would meet the plugins' card calls of this one. r1 = the work area.
+; Clobbers r0 to r3.
 mg_frame_later:
     ldr r2, [r1, #MG_LATER]
     ldr r3, =MG_LATER_ON
@@ -972,22 +971,8 @@ mg_frame_later:
     ldr r2, [r2, #0x2c]
     cmp r2, #1
     bxne lr
-    ldr r2, =MG_LATER_RUN
-    str r2, [r1, #MG_LATER]
-    bx lr
-
-; The red: the command task, behind each round of its command handler (script_audio_service.s): the folders mg_frame_later asked
-; for, once. Keeps r4 to r11.
-migrate_command:
-    ldr r0, =MG_WORK
-    cmp r0, #0
-    bxeq lr
-    ldr r1, [r0, #MG_LATER]
-    ldr r2, =MG_LATER_RUN
-    cmp r1, r2
-    bxne lr
     push {r4, lr}
-    mov r4, r0
+    mov r4, r1
     mov r0, #0
     str r0, [r4, #MG_LATER]
     bl mg_folders
