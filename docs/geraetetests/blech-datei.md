@@ -221,11 +221,11 @@ Hauptbildschirm zurück, auch wenn das Plugin die Taste nicht abfragt. Melden: o
 
 ### 7.7 Das Menü ansehen
 
-Hauptbildschirm, MENU, mit EDIT rechts bis Event ("30/32"), EDIT rechts:
-eine einzige Seite "BLECH 31/32" mit dem Titel BLECH und der Zeile "press  [ Enter ]", so wie Data Util,
-EDIT rechts: Blechy (32/32), EDIT rechts: die erste Seite des Pattern Menüs. Im Pattern Menü bis CHAIN REPEAT ("15/32"),
-EDIT rechts: SYNC GROUP ("Pattern 16/32"), EDIT rechts: die erste Seite des Part Menüs ("17/32"), und zurück.
-Auf der blauen: SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31.
+Hauptbildschirm, MENU, mit EDIT rechts bis Event ("32/34"), EDIT rechts:
+eine einzige Seite "BLECH 33/34" mit dem Titel BLECH und der Zeile "press  [ Enter ]", so wie Data Util,
+EDIT rechts: Blechy (34/34), EDIT rechts: die erste Seite des Pattern Menüs. Im Pattern Menü bis CHAIN REPEAT ("15/34"),
+EDIT rechts: SYNC GROUP ("Pattern 16/34"), EDIT rechts: die erste Seite des Part Menüs ("17/34"), und zurück.
+Auf der blauen: SYNC GROUP 16/33, BLECH 32/33, Blechy 33/33.
 In Global (MENU auf "Global") auf der ersten Seite EDIT links: PLUGIN RUNTIME ("Global 21/21"), EDIT rechts wieder die
 erste Seite (TRIGGER MODE, "1/21"). MENU auf Data Util öffnet die Gruppen PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM
 ("Data Util 1/5" bis "5/5"). ENTER auf PATTERN zeigt sechs Einträge einschließlich SET INIT PATTERN (6/6).
@@ -364,7 +364,7 @@ Melden: ok je Fall, sonst Anzeige oder Verhalten.
 ### 7.19 Blechy, die letzte Seite des Rings
 
 Mit der Karte aus 7.12 und ohne Karte (der Schritt gilt für beide).
-Hauptbildschirm, MENU, EDIT bis Event (30/31), EDIT rechts: Blechy steht da, ohne Titel, ohne "press  [ Enter ]", der Seitenzähler
+Hauptbildschirm, MENU, EDIT bis Event (32/33), EDIT rechts: Blechy steht da, ohne Titel, ohne "press  [ Enter ]", der Seitenzähler
 ist nicht zu sehen. Etwa eine Sekunde nach der Landung winkt er einmal (die Hand schwingt hin und her, gut anderthalb Sekunden),
 dann steht er und zuckt ab und zu. EDIT rechts: das Pattern Menü (erste Seite); dort EDIT links: wieder Blechy, er winkt wieder.
 EDIT links: Event. Wieder auf seine Seite, EXIT: der Hauptbildschirm. Auf der Seite: das Touchpad nahe an ihm antippen (wütend),

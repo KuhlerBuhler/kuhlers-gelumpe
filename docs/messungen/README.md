@@ -89,6 +89,7 @@ Felder des Pattern-Blocks, der Parts und der Global-Einstellungen, wie sie die G
 - [Plugin API 20: die Globals als Blätter von `korg.global`](2026-11-05-plugin-api20-globals.md)
 - [Step-Trigger (Byte 3): wann er zählt, mit Voice Assign, im Emulator](2026-11-06-step-trigger.md)
 - [Patterns-Ordner: Export, Import-Browser, Laden beim Start (14.11.)](2026-11-14-patterns-ordner.md)
+- [CUT und CUT BY: eine Part beendet andere (Part-Bytes 46 und 47), im Emulator (07.12.)](2026-12-07-cut-gruppen.md)
 
 ## Effekte und DSP
 
