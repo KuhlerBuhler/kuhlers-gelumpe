@@ -1,6 +1,9 @@
 import socket, sys, struct
-s = socket.create_connection(("127.0.0.1", 6666))
+_s = None
 def cmd(c):
+    global _s
+    if _s is None: _s = socket.create_connection(("127.0.0.1", 6666))  # on first use: press2.py imports this without OpenOCD
+    s = _s
     s.sendall(c.encode() + b"\x1a"); out = b""
     while not out.endswith(b"\x1a"): out += s.recv(65536)
     return out[:-1].decode()

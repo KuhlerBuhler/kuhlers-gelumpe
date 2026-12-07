@@ -1,8 +1,9 @@
 """check-vsb.py against synthetic files, and rescue.sh's read-back gate against a fake OpenOCD (no Pi, no device)."""
-import hashlib, importlib.util, os, re, shutil, stat, subprocess, tempfile, unittest
+import hashlib, importlib.util, os, re, shutil, stat, subprocess, sys, tempfile, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, HERE)  # press2.py imports jt from its own folder
 _spec = importlib.util.spec_from_file_location("check_vsb", os.path.join(HERE, "check-vsb.py"))
 cv = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cv)
@@ -104,6 +105,49 @@ class RescueReadback(unittest.TestCase):
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
         self.assertIn("Kabel prüfen (Wackelkontakt?)", r.stdout)
         self.assertNotIn("reg pc", log)
+
+
+_spec2 = importlib.util.spec_from_file_location("press2", os.path.join(HERE, "press2.py"))
+p2 = importlib.util.module_from_spec(_spec2)
+_spec2.loader.exec_module(p2)
+
+
+class Press2Way(unittest.TestCase):
+    """press2.to_question against a fake screen manager: the screens Korg's 2.02 shows (emulator, jtag_keys_probe.py)."""
+
+    def walk(self, model, card=True):
+        p2.model = model
+        state = {"screen": 1, "page": 0, "keys": []}
+        menu_pages = [3, 10, 14]
+
+        def press(k):
+            state["keys"].append(k)
+            s = state["screen"]
+            if k == "menu":
+                if s == 1: state["screen"] = 3
+                elif s == 14: state["screen"] = 15
+                elif s == 15 and card: state["screen"], state["page"] = p2.MODELS[model]["UPDATE_SCREEN"], 0x10000
+                elif s == p2.MODELS[model]["UPDATE_SCREEN"]: state["page"] = p2.ASKING
+            elif k == "left" and s in menu_pages[:-1]:
+                state["screen"] = menu_pages[menu_pages.index(s) + 1]
+
+        return p2.to_question(press, lambda: (state["screen"], state["page"]), say=lambda *_: None), state["keys"]
+
+    def test_both_colours_reach_the_question_without_the_yes(self):
+        for model in ("red", "blue"):
+            err, keys = self.walk(model)
+            self.assertIsNone(err)
+            self.assertEqual(keys, ["menu", "left", "left", "menu", "left", "menu", "menu"])
+
+    def test_no_card_stops_before_anything_is_asked(self):
+        err, keys = self.walk("red", card=False)
+        self.assertIn("SD-Karte", err)
+        self.assertEqual(keys.count("menu"), 3)
+
+    def test_stub_fits_and_differs_per_colour(self):
+        red, blue = p2.build("red"), p2.build("blue")
+        self.assertNotEqual(red, blue)
+        self.assertLessEqual(p2.STUB + 4 * len(red), p2.RETPC)
 
 
 if __name__ == "__main__":

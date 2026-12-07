@@ -5,13 +5,13 @@ power on, later "00". They run on the Pi from this folder (`sudo`, OpenOCD 0.12 
 `../am1802.cfg` found through `openocd -s ..`. No firmware image is included.
 
 Like the scripts one level up, nothing here writes to flash. Power off and on undoes everything; the flash only changes
-when you run SOFTWARE UPDATE on the device.
+when SOFTWARE UPDATE runs, and `debrick.sh` presses its last key only after you typed `JA`.
 
 ## Files
 
 | File | What |
 |---|---|
-| `debrick.sh [SYSTEM.VSB]` | Does it all with Korg's original 2.02: `check-vsb.py`, `find-pins.py`, `late.sh` with `found.cfg`; SOFTWARE UPDATE is then pressed on the device (no `jt.py`/`press2.py`: their addresses are from the Hacktribe build). Guide: [docs/jtag-debrick.en.md](../../../docs/jtag-debrick.en.md) |
+| `debrick.sh [SYSTEM.VSB]` | Does it all with Korg's original 2.02: `check-vsb.py`, `find-pins.py`, `late.sh` with `found.cfg`; then `press2.py` presses the keys to SOFTWARE UPDATE "Are You Sure ?" and, after `JA`, the yes. Guide: [docs/jtag-debrick.en.md](../../../docs/jtag-debrick.en.md) |
 | `start.sh`, `start.ps1`, `start.bat` | Launcher for Mac/Linux and Windows: finds the Pi on the network (raspberrypi.local, then port 22 plus Raspberry Pi MAC prefixes), copies the SYSTEM.VSB, runs setup and `debrick.sh` over ssh. `--dry-run` / `GELUMPE_DRY=1` stops before the device |
 | `setup-pi.sh` | One-time Pi setup: OpenOCD, clone to `~/kuhlers-gelumpe`, wiring. Runs as a curl one-liner, see the guide |
 | `check-vsb.py <SYSTEM.VSB> [red\|blue]` | Accepts only Korg's original 2.02 (SHA-256 as `src/patcher.mjs`) and warns when it is for the other model |
@@ -22,19 +22,22 @@ when you run SOFTWARE UPDATE on the device.
 | `catch.sh <image.bin>` + `catch.tcl` | Tries to catch the CPU in the boot loader at power on and start the image at the entry. Did not work on 13.11. |
 | `oc.py` | Sends commands to OpenOCD's TCL port 6666 |
 | `jt.py` | Memory read/write over that port; `python3 jt.py disp` prints the LCD buffer as text |
-| `press2.py` | Presses panel keys from JTAG: `python3 press2.py install menu left show`. Writes a stub at `0xC1000100` that queues a key message in a task context and returns to the interrupted PC |
+| `press2.py` | Presses panel keys from JTAG: `python3 press2.py [--model red\|blue] install menu left show`; `update` walks to SOFTWARE UPDATE "Are You Sure ?" checking the screen number after each step, `confirm` is the yes. Writes a stub at `0xC1000100` that queues a key message in a task context and returns to the interrupted PC. Checked in the emulator by `tools/emu/jtag_keys_probe.py` |
 
 `image.bin` is SYSTEM.VSB without its first 0x100 bytes (exactly 0x200000 bytes). Take the firmware the device had
 before it broke, or a fresh build on the owner's ORIGINAL.BIN.
 
 ## Steps
 
-1. Wires onto J9 (silk print GND TMS TCK TRST TDI TDO, see `../photos/`), device off.
+1. Wires onto J9 (silk print GND TMS TCK TRST TDI TDO, see `../photos/`), device off. Wiring plan:
+   [verkabelung-j9-pi4.png](../photos/verkabelung-j9-pi4.png): GND to Pi pin 39, the other five to pins 23, 29, 31,
+   33, 37 in any order.
 2. `./late.sh image.bin`, then switch the device on. Expect `TTB 0x8001c000` and the image's first words.
 3. Read the display: `python3 jt.py disp`. If it shows "00", the firmware waits for the panel MCU: check the
    C272 cable to the panel board (on 13.11. it sat crooked).
-4. On the device, or with `press2.py`: MENU, EDIT left to DATA UTILITY, MENU, EDIT right to SOFTWARE UPDATE
-   (FACTORY RESET comes just before it), then MENU three times. The SD card needs a good SYSTEM.VSB.
+4. `python3 press2.py --model red update`, then `python3 press2.py --model red confirm` (or on the device: MENU, EDIT <
+   to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE, the last entry, then MENU three times). The SD card needs a
+   good SYSTEM.VSB; without a card the list has no SOFTWARE UPDATE.
 
 ## Pitfalls
 
@@ -43,6 +46,7 @@ before it broke, or a fresh build on the owner's ORIGINAL.BIN.
   places elsewhere or not at all; leave `PATCH` empty for a firmware without BLECH.
 - Never call firmware functions from the debugger with IRQs on (that crashed the device). `press2.py` goes through the
   stub for this reason.
-- The addresses in `jt.py` and `press2.py` (LCD buffer `0xC031B310`, panel queue, queue and event functions) were
-  read on the Hacktribe-based build of 13.11. A build on Korg's stock firmware needs them checked first.
+- The addresses in `press2.py` are those of Korg's 2.02, red and blue (found by matching the code; the red's equal the
+  Hacktribe build of 13.11.). LCD buffer `0xC031B310` and panel queue `0xC033E57C` are the same on both; the queue and
+  event functions, the in-interrupt flag and the screen manager differ. `jt.py` knows only the red.
 - About ten quick SSH connections to the Pi block port 22 for some minutes; keep one session open.
