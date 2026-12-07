@@ -2,8 +2,8 @@
 
 [English](jtag-debrick.en.md). Der letzte Weg, wenn die Electribe nach einem kaputten Update nur noch einen weißen
 Bildschirm oder "00" zeigt und keine Update-Abfrage mehr kommt. Ein Raspberry Pi 4 lädt eine [Firmware](glossary.md#firmware) über den
-[JTAG](glossary.md#jtag)-Stecker J9 in den [RAM](glossary.md#ram) und startet sie; danach holt SOFTWARE UPDATE am Gerät die Firmware von der Karte zurück in
-den [Flash](glossary.md#flash). So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
+[JTAG](glossary.md#jtag)-Stecker J9 in den [RAM](glossary.md#ram) und startet sie; danach holt SOFTWARE UPDATE die Firmware von der Karte zurück in
+den [Flash](glossary.md#flash). Die Tasten dafür drückt der Pi über JTAG, das Gerät darf auf dem Kopf liegen. So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
 `tools/jtag/rescue/`, Einzelheiten in deren [README](../tools/jtag/rescue/README.md).
 
 Die Rettung nimmt immer **Korgs Original-Firmware 2.02** für dein Modell, auch wenn vorher Hacktribe oder
@@ -45,14 +45,22 @@ schreibt, und das fragt das Gerät selbst nach.
    (`j9-markiert.jpg`), Aufdruck GND TMS TCK TRST TDI TDO. **J10 ist der DSP, nie anschließen.**
    GND von J9 an Pin 39 des Pi, das ist das einzige Kabel, das stimmen muss. Die 5 anderen Kabel in
    **beliebiger Reihenfolge** auf die Pi-Pins 23, 29, 31, 33 und 37. Stecken reicht, löten hält besser.
+   Plan als Bild: [verkabelung-j9-pi4.png](../tools/jtag/photos/verkabelung-j9-pi4.png). Die Pin-Nummern zählen die
+   Stiftleiste ab Pin 1 (eckiges Lötauge), nicht die GPIO-Nummern.
 5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen und sagen, ob die
    Electribe rot oder blau ist. Das Skript prüft, ob die Datei Korgs Original für dieses Modell ist. Dann tun, was
    es sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Es lädt die
    Firmware in den RAM, liest sie zurück und vergleicht. Stimmt etwas nicht, steht da "Kabel prüfen
    (Wackelkontakt?)" und es startet nichts.
-6. **SOFTWARE UPDATE am Gerät.** Läuft die Firmware, die Tasten selbst drücken: MENU, mit EDIT bis DATA UTILITY,
-   MENU, mit EDIT bis SOFTWARE UPDATE (FACTORY RESET kommt kurz davor), dreimal MENU. Beim letzten fragt das Gerät
-   "Are You Sure ?". Erst dann schreibt es in den Flash.
+6. **SOFTWARE UPDATE.** Läuft die Firmware, drückt `debrick.sh` die Tasten über JTAG (`press2.py`): MENU, EDIT <
+   bis DATA UTILITY, MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY RESET), MENU
+   (Versionsanzeige), MENU ("Are You Sure ?"). Jeden Schritt meldet es im Fenster und prüft am
+   Bildschirm im RAM, dass er geklappt hat; am Ende zeigt es das Display. Dann fragt es dich: erst wenn du `JA` tippst, drückt es das letzte MENU, und das Gerät schreibt
+   die Firmware von der Karte in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display "Please Reboot" zeigt, dann aus und
+   ein. Klappen die Tasten über JTAG nicht, sagt das Skript, wie es am Gerät geht (dieselbe Folge von Hand).
+   Im [Emulator](glossary.md#emulator) mit Korgs 2.02 rot und blau geprüft (`tools/emu/jtag_keys_probe.py`,
+   **gemessen**); am Gerät ist der Weg über JTAG mit Korgs Original noch nicht gegangen (**offen**), die blaue nur
+   beim Tester.
 
 ## Einfacher: vom eigenen Computer aus
 
@@ -87,7 +95,8 @@ Findet das Skript keinen Pi, fragt es nach seiner Adresse (steht im Router). `--
 - BLECH 1.4.6 schaltet aus, wenn beim Start 5 s lang die Taste gehalten wird. Dafür braucht es einen RAM-Patch über
   `PATCH=...` (README). Andere Builds haben das woanders oder gar nicht.
 - Nie Firmware-Funktionen aus dem Debugger mit IRQs an aufrufen, das hat das Gerät abstürzen lassen.
-- `jt.py disp` und `press2.py` (Display lesen, Tasten per JTAG) kennen nur Adressen aus dem Hacktribe-Build.
-  `debrick.sh` ruft sie deshalb nicht auf; mit Korgs Original die Tasten am Gerät drücken.
+- `press2.py --model red|blue` kennt die Adressen von Korgs 2.02 für beide Farben (die roten gleichen denen von
+  Hacktribe). Eine andere Firmware im RAM braucht eigene Adressen. `jt.py disp` liest das Display nur für die rote,
+  `press2.py show` für beide.
 - Findet `find-pins.py` nichts: GND, Strom, J9 statt J10 prüfen. Läuft noch OpenOCD, bricht es ab.
 - Etwa zehn schnelle SSH-Verbindungen zum Pi sperren Port 22 einige Minuten. Eine Sitzung offen lassen.

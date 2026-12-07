@@ -1,6 +1,7 @@
 #!/bin/bash
 # One-stop debrick on a Raspberry Pi 4 with Korg's original firmware: check the file, find the wire order, load the
-# image into RAM, verify it, start it. SOFTWARE UPDATE is then done with the keys on the device.
+# image into RAM, verify it, start it, then press the keys to SOFTWARE UPDATE over JTAG (press2.py) and show the display
+# here, so the device may lie upside down. The yes that writes the flash is only pressed after you typed JA.
 # Usage: ./debrick.sh [SYSTEM.VSB]     without an argument it offers the files in ./firmware/
 # Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
 set -u
@@ -32,13 +33,33 @@ echo
 echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einschalten lade ich die Firmware."
 ./late.sh /tmp/debrick-image.bin || exit 1
 
+echo
+echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Ich drücke die Tasten bis SOFTWARE UPDATE."
+echo "    Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken."
+if python3 press2.py --model "$model" update; then
+  echo
+  echo "Oben siehst du das Display: \"SOFTWARE UPDATE / Are You Sure ?\"."
+  echo "Jetzt schreibt das Gerät die Firmware von der SD-Karte in den Flash. Volle Batterien oder Netzteil."
+  read -rp "Tippe JA und Enter, um zu schreiben (alles andere bricht ab): " yes
+  if [ "$yes" = JA ]; then
+    python3 press2.py --model "$model" confirm
+    cat <<'MSG'
+Das Gerät schreibt jetzt. NICHT ausschalten, bis das Display "Please Reboot" zeigt (etwa eine Minute).
+Mit "python3 press2.py show" siehst du das Display. Danach aus- und einschalten: es startet normal.
+MSG
+    exit 0
+  fi
+  echo "Abgebrochen. Nichts geschrieben. Das Gerät kannst du einfach ausschalten."
+  exit 1
+fi
 cat <<'MSG'
 
-3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Steht etwas auf dem Display, mach am Gerät weiter:
+Die Tasten über JTAG haben nicht geklappt. Du kannst es am Gerät selbst machen:
   MENU drücken
-  mit EDIT bis DATA UTILITY drehen, MENU drücken
-  mit EDIT bis SOFTWARE UPDATE drehen (FACTORY RESET kommt kurz davor)
-  dreimal MENU drücken, beim letzten fragt das Gerät "Are You Sure ?"
+  mit EDIT < (links) bis DATA UTILITY blättern, MENU drücken
+  einmal EDIT < : SOFTWARE UPDATE (der letzte Eintrag, davor kommt FACTORY RESET)
+  dreimal MENU drücken: Versionsanzeige, "Are You Sure ?", Ja
 Erst dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. Danach startet es von selbst normal.
 Zeigt das Display "00": das Kabel C272 zum Bedienfeld prüfen, dann nochmal starten.
 MSG
+exit 1
