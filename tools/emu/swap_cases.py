@@ -537,7 +537,7 @@ def case_folder_race(payload, flash):
     driver have no lock, and a f_stat or f_mkdir from the UI task while a swap read waited on the card took the driver's request
     away (assertion SDCardDriver.cpp line 465, seen when the pattern load at power-on was taken out). Forced: a slow card, a part
     on a sample the DSP does not hold, and the folder step asked for again the moment the swap's step starts, so the next frame on
-    the main screen comes while the step's read waits. The folders then come from the command task, after the step."""
+    the main screen comes while the step's read waits. The folders then wait for the step's end (MG_CARD_SWAP)."""
     box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
     started = box.u32(MG_LATER) == 0
     box.m.mmc_irq_ns = SLOW_CARD_NS

@@ -29,11 +29,15 @@ blaue auch fragen, wenn im alten Ordner nur eine Pattern-Sicherung liegt, und di
 - **Wann:** auf der blauen wie bisher in `migrate_start` im Kartenhaken. Auf rot und Hacktribe nach dem ersten Rahmen auf dem
   Hauptbildschirm: vor dem Lader ist für das Lesen aller Einträge und für die `f_mkdir` keine Zeit. `migrate_start` setzt
   dafür `MG_LATER`, der Kartenhaken schaltet es scharf, der Rahmenhaken wartet auf den Hauptbildschirm (`SCREEN_MANAGER` +
-  `0x2c` = 1, wie `sc_held`) und setzt dann `MG_LATER_RUN` (`mg_frame_later`, UI-Task). Die Kartenarbeit (`mg_folders`) macht
-  der CommandTask hinter seiner Befehlsrunde (`migrate_command`, gerufen von `audio_command_hook`), also nie gleichzeitig mit
-  einem Lese-Schritt des Sample Swap: FatFs und Korgs Kartentreiber haben keine Sperre, ein `f_stat` aus dem UI-Task, während
-  ein Swap-Lesen auf die Karte wartet, nimmt dem Treiber die Anfrage weg (Assertion `SDCardDriver.cpp` Zeile 465). Quelle:
-  Messung im Emulator, `swap_cases.py` Fall `folder_step_not_alongside_a_swap_read`.
+  `0x2c` = 1, wie `sc_held`; `mg_frame_later`, UI-Task, wie das Schreiben der Einstellungsdatei und die Kartenaufrufe der
+  Plugins). FatFs und Korgs Kartentreiber haben keine Sperre: ein `f_stat` aus dem UI-Task, während ein Lese-Schritt des
+  Sample Swap (CommandTask) auf die Karte wartet, nimmt dem Treiber die Anfrage weg (Assertion `SDCardDriver.cpp` Zeile 465).
+  Darum halten Ordner und Swap-Schritt die Karte abwechselnd, über zwei Wörter in `MG_WORK`, mit IRQs aus geprüft und gesetzt:
+  `MG_CARD_UI` (`+0xC30`) hält `mg_frame_later` nur, wenn kein Swap-Schritt `MG_CARD_SWAP` (`+0xC34`) hält, sonst versucht es
+  der nächste Rahmen; ein Swap-Schritt, der `MG_CARD_UI` gesetzt findet, geht sofort wieder (`ss_card_step` in
+  `sample_swap.py`). Beide gelten nur mit dem Wert `CARD`, so hält RAM nach dem Einschalten nichts. Im CommandTask träfen die
+  Ordner auf die Kartenaufrufe der Plugins im UI-Task (`plugin_api38_cases.py`, gleiche Assertion). Quelle: Messung im
+  Emulator, `swap_cases.py` Fall `folder_step_not_alongside_a_swap_read`.
 - **Pattern-Sicherung auf der roten:** im Kartenhaken nach dem Sample-Lader, vor den Plugins (`migrate_folders`). Fragt
   der Start vor dem Lader schon (Samples), fragt er nicht ein zweites Mal. Gesucht wird der Name, den die Firmware der
   Sicherung gibt, ein `f_open` je Ordner: erst `KORG/hacktribe` und `KORG/electribe sampler`, `KORG/blechtribe` nur, wenn
