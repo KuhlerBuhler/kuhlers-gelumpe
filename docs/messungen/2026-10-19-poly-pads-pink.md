@@ -15,7 +15,9 @@ Hat ein Part Voice Assign Poly und spielt ein Step mehr als eine Note, leuchtet 
 ## Der [Patch](../glossary.md#patch) (`tools/patch/pad_colors.py`)
 
 Am Sender der LED-Nachrichten, wo die Pad-Farben schon umgerechnet werden: im SEQUENCER-Modus, bei einem Poly-Part und einem
-Step mit 2 oder mehr Noten nimmt das Pad Pink als Part-Farbe. Ist Part- oder Select-Farbe selbst Pink, die übrige Farbe. Fällt
+Step, auf dem 2 oder mehr Noten anfangen, nimmt das Pad Pink als Part-Farbe. Eine Note, die per TIE vom Step davor
+weiterklingt, zählt nicht mit: legato auf einem Poly-Part gespielt steht sie mit der neuen Note im selben Step, das Pad blieb
+bis 1.4.10 trotzdem pink (Nutzer-Meldung zu 1.4.10, Emulator-Fall `chord_counts_only_started_notes`). Ist Part- oder Select-Farbe selbst Pink, die übrige Farbe. Fällt
 der Cursor auf so einen Step, gilt die Überlappung wie sonst (mit Rot und Blau: Rot). Mit den Farben der Firmware gehen die
 Pads auch durch die Umrechnung, alle anderen Pads bekommen dabei genau die Werte der Firmware. Nicht mit EXIT beim
 Einschalten, nicht auf der blauen (dort nicht gemessen).
@@ -27,6 +29,7 @@ Einschalten, nicht auf der blauen (dort nicht gemessen).
 | Poly 1, Akkorde auf Step 5, 9, 13, eine Note auf 3, 7, 11, 15 | Pad 5, 9, 13 pink, 3, 7, 11, 15 rot |
 | dasselbe mit Mono 1 | alle sieben rot |
 | Poly 1 mit EXIT beim Einschalten | alle sieben rot |
+| Poly 1, Note per TIE in den nächsten Step, dort eine neue Note dazu | rot (bis 1.4.10 pink); mit zwei neuen Noten pink |
 | die übrigen Pad-Farben-Fälle (Seiten, Überlappung, Datei, Power Save) | unverändert bestanden |
 
 ## Offen
