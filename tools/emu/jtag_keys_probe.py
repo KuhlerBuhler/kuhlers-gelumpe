@@ -7,7 +7,7 @@ For each colour: boot Korg's firmware with a card that holds the same file as SY
 feed every key through it (the stub's own code calls the firmware's queue and event functions, as on the device), walk
 press2.to_question() to "SOFTWARE UPDATE / Are You Sure ?", then press2.confirm() and check that the update erases the
 firmware block of the flash. Also checks that press2's LCD address holds the picture the display shows. --card puts
-another file on the card (default: the same one).
+another file on the card (default: the same one), --battery runs on full batteries instead of the adapter.
 
 The firmware files are the user's own and stay outside the repository.
 """
@@ -28,15 +28,18 @@ from splash_cases import Dev, TRAP
 CARD_FOLDER = {"red": "electribe sampler", "blue": "electribe"}
 
 
-def run(model, vsb, card=None):
+def run(model, vsb, card=None, battery=False):
     press2.model = model
-    dev = Dev(vsb[0x100:], adapter=True)
+    dev = Dev(vsb[0x100:], adapter=not battery)
     img = fat32.format_image(128 * 1024 * 1024)
     volume = fat32.Volume(img)
     volume.write(f"KORG/{CARD_FOLDER[model]}/System/SYSTEM.VSB", card or vsb)
     volume.close()
     dev.m.insert_card(SDCard(MemoryMedium(img)))
     dev.run(8)
+    if battery:
+        dev.m.battery(200)              # full batteries (raw 160 counts as 100 %); without a reading the update does not write
+        dev.run(1)
     uc = dev.m.uc
     for i, word in enumerate(press2.build()):
         uc.mem_write(press2.STUB + 4 * i, struct.pack("<I", word))
@@ -79,12 +82,13 @@ def main():
     ap.add_argument("--red", type=Path)
     ap.add_argument("--blue", type=Path)
     ap.add_argument("--card", type=Path)
+    ap.add_argument("--battery", action="store_true", help="on full batteries instead of the adapter")
     a = ap.parse_args()
     failed = 0
     for model, path in (("red", a.red), ("blue", a.blue)):
         if not path:
             continue
-        for name, (ok, detail) in run(model, path.read_bytes(), a.card and a.card.read_bytes()).items():
+        for name, (ok, detail) in run(model, path.read_bytes(), a.card and a.card.read_bytes(), a.battery).items():
             print(f"{'ok  ' if ok else 'FAIL'} {model} {name}: {detail}")
             failed += not ok
     sys.exit(1 if failed else 0)

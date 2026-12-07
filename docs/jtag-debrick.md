@@ -54,7 +54,7 @@ schreibt, und das fragt das Gerät selbst nach.
    bis DATA UTILITY, MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY RESET), MENU
    (Versionsanzeige), MENU ("Are You Sure ?"). Nach jedem Schritt liest es den Bildschirm aus dem RAM und zeigt dir das
    Display im Fenster. Dann fragt es dich: erst wenn du `JA` tippst, drückt es das letzte MENU, und das Gerät schreibt
-   die Firmware von der Karte in den Flash. Nicht ausschalten, bis das Display "Please Reboot" zeigt, dann aus und
+   die Firmware von der Karte in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display "Please Reboot" zeigt, dann aus und
    ein. Klappen die Tasten über JTAG nicht, sagt das Skript, wie es am Gerät geht (dieselbe Folge von Hand).
    Im [Emulator](glossary.md#emulator) mit Korgs 2.02 rot und blau geprüft (`tools/emu/jtag_keys_probe.py`,
    **gemessen**); am Gerät ist der Weg über JTAG mit Korgs Original noch nicht gegangen (**offen**), die blaue nur

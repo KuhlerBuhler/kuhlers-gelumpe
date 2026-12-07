@@ -39,7 +39,7 @@ echo "    Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken."
 if python3 press2.py --model "$model" update; then
   echo
   echo "Oben siehst du das Display: \"SOFTWARE UPDATE / Are You Sure ?\"."
-  echo "Jetzt schreibt das Gerät die Firmware von der SD-Karte in den Flash. Das Netzteil muss stecken."
+  echo "Jetzt schreibt das Gerät die Firmware von der SD-Karte in den Flash. Volle Batterien oder Netzteil."
   read -rp "Tippe JA und Enter, um zu schreiben (alles andere bricht ab): " yes
   if [ "$yes" = JA ]; then
     python3 press2.py --model "$model" confirm
