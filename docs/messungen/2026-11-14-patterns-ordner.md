@@ -1,6 +1,6 @@
-# Patterns-Ordner: Export, Import-Browser, Laden beim Start (14.11.)
+# Patterns-Ordner: Export, Import-Browser (14.11.)
 
-Zu `tools/patch/script_patterns.s` und `tools/patch/load_bar.py` (Release 1.5, rot und [Hacktribe](../glossary.md#hacktribe)). Alles hier ist
+Zu `tools/patch/script_patterns.s` (Release 1.5, rot und [Hacktribe](../glossary.md#hacktribe)). Alles hier ist
 **gemessen im [Emulator](../glossary.md#emulator)** (eigene Dateien Hacktribe und Korg rot 2.02), nicht am Gerät, wo nicht anders gesagt.
 
 ## Datei
@@ -15,27 +15,21 @@ Ganze Datei 0x3F8100 Byte (4 161 792). Eine `.e2spat` ist 0x4100 Byte, Kopf und 
 
 ## Start
 
+Der Start lädt keine Pattern-Datei von der Karte. Ein Laden der Sicherung `Patterns/electribe_sampler_allpattern.e2sallpat`
+beim Start war gebaut und ist wieder entfernt: eine alte Sicherung auf der Karte überschrieb nach einem Update neuere
+Patterns im Flash. Zurück kommt eine Sicherung nur über DATA UTILITY > IMPORT ALL PATTERN. Gemessen aus der Zeit des
+Ladens:
+
 - Die Firmware liest alle 250 Patterns bei etwa 80 ms aus dem Flash in den RAM (`0xC08B2940`, je 0x4000).
-- Der Card-Haken läuft nach dem Sample-Lader und vor der ersten Patternwahl (Card-Haken 576 ms, Patternwahl 597 ms ohne
-  Datei). Das Pattern, das das Gerät öffnet, ist also das der Datei.
-- Jedes Pattern der Datei wird mit seinem Platz im RAM verglichen, nur ein anderes geht durch Korgs Pattern-Schreiben
-  `0xC004C28C` (Platz im RAM und 16 KiB im Flash). Gleiche Datei noch einmal: kein Schreiben.
-- Die Benutzeroberfläche zeichnet weiter, während der Card-Haken schreibt; der Hauptbildschirm kommt erst danach.
-- Dauer im Emulator: 4 MiB lesen rund 9 s Emulatorzeit, je geändertes Pattern etwa 0,4 s dazu. Der Emulator-Flash hat
-  keine Busy-Zeiten, die Dauer am Gerät ist **offen** (Datenblatt-Schätzung 30 bis 90 s für 250 geänderte Patterns).
+- Korgs Pattern-Schreiben `0xC004C28C` schreibt den Platz im RAM und 16 KiB im Flash.
+- 4 MiB lesen dauerten im Emulator rund 9 s Emulatorzeit, je geändertes Pattern etwa 0,4 s dazu.
 
 ## Globals
 
 Korgs IMPORT ALL PATTERN übernimmt die Globals der Datei: im Emulator nahmen der Globals-Bereich (`0xC08A2940`) und die
 laufenden Globals (Zeiger `0xC0691324`, Block um 4 verschoben) die 5 geänderten Bytes, dazu wechselte das laufende Byte
 `+0xF8` von 1 auf 0. Geschrieben wird nur einmal, `0xC002A0C4` mit der Pattern-Bank. Der Gegenlauf ohne Import änderte
-nichts. Entschieden 14.11.: der Start lädt die Globals nicht, nur die Patterns.
-
-## Datei bleibt, jeder Start vergleicht
-
-Ein Merker "schon geladen" auf der Karte ginge nur über das Archiv-Bit: Anlegen und Überschreiben setzen es auf Linux,
-macOS und Windows, Kopieren ist **nicht geprüft** (Windows CopyFile/Explorer, macOS copyfile). Die FatFs der Firmware hat
-kein `f_chmod`, kein `f_truncate`, kein `f_rename`. Deshalb vergleicht jeder Start die ganze Datei.
+nichts.
 
 ## Import-Browser
 
@@ -56,14 +50,6 @@ kein `f_chmod`, kein `f_truncate`, kein `f_rename`. Deshalb vergleicht jeder Sta
   und kopiert danach den Browser-Ordner in beide Strings, also `Patterns` oder das `SD:` einer Karte ohne den Ordner.
   Gleiche Adressen auf rot und Hacktribe. Gemessen im Emulator: Datei in `Patterns` und Datei in `SD:` ohne den Ordner
   werden beide mit dem richtigen Pfad geöffnet (`patterns_cases.py`, `import_*_reads_*`).
-
-## Ladeanimation
-
-`lb_stat` fragt nach `e2sSample.all` auch nach der Sicherung (`f_stat`, die Karte ist dann gemountet). Liegt sie da, zählt
-der Fortschritt die Bytes beider Dateien: Samples zuerst, dann die Sicherung (`S_PAT`, `S_PPOS`, `S_PSIZE` in STATE+40
-bis +48). Ohne `e2sSample.all` startet `pat_boot_load` das Overlay über `lb_patterns` (bei `0xC0181000` hinter dem Wort
-`PABL`). Gemessen: mit 20 Samples steigt die Anzeige über die Samples bis rund 10 % und dann mit der Sicherung, ohne
-Samples von 0 bis 100; beide enden mit dem Hauptbildschirm.
 
 ## Datum
 
