@@ -17,6 +17,7 @@ clean_path() {  # a dragged or pasted path: spaces, quotes, backslash escapes, s
     case $p in *"$q"*"$q"*) p=${p#*"$q"}; p=${p%"$q"*} ;; esac
   done
   case $p in *'\'*) p=$(printf '%s' "$p" | sed 's/\\\(.\)/\1/g') ;; esac
+  # shellcheck disable=SC2088  # matches a typed literal ~/ on purpose
   case $p in "~/"*) p=$HOME/${p#"~/"} ;; esac
   printf '%s\n' "$p"
 }
