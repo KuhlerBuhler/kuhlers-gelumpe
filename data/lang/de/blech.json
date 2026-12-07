@@ -368,6 +368,12 @@
   "str_custom": {
    "text": "ANPASSUNG"
   },
+  "str_cut": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_cut_by": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_dev": {
    "text": "ENTWICKLERMODUS"
   },
@@ -759,6 +765,9 @@
    "keep": "Fachwort oder Name bleibt Englisch"
   },
   "str_tab_pads": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_tab_part": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
   "str_tab_pattern": {

@@ -75,7 +75,7 @@ def for_build(payload):
     SYNC_GROUP = True                  # the page SYNC GROUP is in the ring on both (the synth since 24.10.)
     MENU = 37 if synth else 45
     BASE_RING = 28 if synth else 29
-    RING = BASE_RING + 2 + (1 if SYNC_GROUP else 0)
+    RING = BASE_RING + 2 + (1 if SYNC_GROUP else 0) + CUT_PAGES
 
 
 def card_image(files=None):
@@ -237,9 +237,10 @@ def du_pages():
     return ["EXPORT ALL CUSTOM", "EXPORT ALL PLUGINS"] + ["EXPORT ALL EFFECTS"] * FX_EXPORT + ["SET INIT PATTERN"] * INIT_PAGE + ["IMPORT SAMPLE", "SAMPLE EDIT"] * US_PAGE
 TAB_LABELS = ["BLECH", "Plugins", "Games", "Tools", "Custom", "Feature", "Display", "LED", "Pads", "Power", "Splash", "Pattern", "Global"]
 FIRMWARE_TAB = "Data Util"                                            # the firmware's own label, already at the edge of its box: ours has to look the same, not have room to spare
-RING = 32                                                             # the total of the page counter with the page BLECH, the page of Blechy and SYNC GROUP in the ring
+RING = 34                                                             # the total of the page counter with the page BLECH, the page of Blechy, SYNC GROUP, CUT and CUT BY in the ring
 BASE_RING = 29
-SYNC_AT = 15                                                          # the counter's index of SYNC GROUP (16/32): behind CHAIN REPEAT, the Part menu moves up by one
+CUT_PAGES = 2                                                         # CUT and CUT BY behind the Part menu's last page (cut_groups_cases.py): every page from STEP EDIT on moves up by two
+SYNC_AT = 15                                                          # the counter's index of SYNC GROUP (16/34): behind CHAIN REPEAT, the Part menu moves up by one
 LEVEL_BLECHY = 3                                                      # level 3 of the screen: the page of Blechy, the last of the ring
 LEVEL_SYNC = 4                                                        # level 4: the page SYNC GROUP between the Pattern menu and the Part menu
 LEVEL_PLUGIN = 5                                                      # level 5: MANAGE PLUGINS, one page a plugin
@@ -551,7 +552,7 @@ def blechy_ring_cases(dev):
     press(dev, "edit_next", wait=0.8)
     landed = here()
     picture = dev.fb()
-    add("blechy_follows_blech", landed == (MENU, LEVEL_BLECHY, (BASE_RING + 2, RING), True) and any(picture) and not dev.m.asserts, f"{landed}")
+    add("blechy_follows_blech", landed == (MENU, LEVEL_BLECHY, (BASE_RING + 2 + CUT_PAGES, RING), True) and any(picture) and not dev.m.asserts, f"{landed}")
     add("blechy_page_shows_him_alone", len(lit(picture, range(64))) > 300 and not lit(picture, range(64)) & {(x, y) for y in range(64) for x in range(70, 128)}, f"{len(lit(picture, range(64)))} pixels")
     dark = blechy_dark(dev)
     add("blechy_page_dark_either_way", dark["on"] == ("plain", True) and dark["off"] == ("complement", False) and not dev.m.asserts, f"{dark}")
@@ -600,7 +601,7 @@ def blechy_ring_cases(dev):
     add("blechy_pattern_left_comes_back", back == landed, f"{back}")
     press(dev, "edit_prev", wait=0.8)
     blech = (dev.screen()["number"], state(dev, S_LEVEL), counter(dev), open_app_entry(dev))
-    add("blechy_left_goes_to_blech", blech == (MENU, 0, (BASE_RING + 1, RING), 0), f"{blech}")
+    add("blechy_left_goes_to_blech", blech == (MENU, 0, (BASE_RING + 1 + CUT_PAGES, RING), 0), f"{blech}")
     goto_blechy(dev)
     dev.run(0.5)
     before = bytes(dev.m.mmc.card.medium.data) if dev.m.mmc.card else b""
@@ -704,7 +705,7 @@ def ring_cases(payload, flash=None):
     press(dev, "edit_prev")
     again = here()
     press(dev, "edit_prev")
-    add("ring_forward", page == (MENU, 0, 0, (BASE_RING + 1, RING), ("BLECH", "", PRESS), "BLECH") and after == (MENU, LEVEL_BLECHY), f"{page}, then {after}")
+    add("ring_forward", page == (MENU, 0, 0, (BASE_RING + 1 + CUT_PAGES, RING), ("BLECH", "", PRESS), "BLECH") and after == (MENU, LEVEL_BLECHY), f"{page}, then {after}")
     add("ring_backward", again == page and dev.screen()["number"] == 10, f"{again}, then screen {dev.screen()['number']}")
     go(dev, 8)
     press(dev, "edit_next")
@@ -713,11 +714,11 @@ def ring_cases(payload, flash=None):
     add("global_and_data_util_are_neighbours", right == 14 and dev.screen()["number"] == 8, f"Global right {right}, then left {dev.screen()['number']}")
 
     go(dev, 14)
-    add("neighbour_counters", counter(dev) == (BASE_RING - 1, RING), f"Data Util {counter(dev)}")
+    add("neighbour_counters", counter(dev) == (BASE_RING - 1 + CUT_PAGES, RING), f"Data Util {counter(dev)}")
     go(dev, 8)
-    add("global_counter", counter(dev) == (BASE_RING - 2, RING), f"Global {counter(dev)}")
+    add("global_counter", counter(dev) == (BASE_RING - 2 + CUT_PAGES, RING), f"Global {counter(dev)}")
     go(dev, 10)
-    add("event_counter", counter(dev) == (BASE_RING, RING), f"Event {counter(dev)}")
+    add("event_counter", counter(dev) == (BASE_RING + CUT_PAGES, RING), f"Event {counter(dev)}")
     out.extend(firmware_menu_cases(dev))
 
     # the list opens on the group it was last left from, also after a trip through the other menus (device 18.10.)
