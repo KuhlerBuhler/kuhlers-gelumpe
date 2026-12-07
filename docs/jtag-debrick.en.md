@@ -53,8 +53,8 @@ device asks first.
    contact?) and starts nothing.
 6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` presses the keys over JTAG (`press2.py`): MENU, EDIT <
    to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET comes before it), MENU (the
-   versions), MENU ("Are You Sure ?"). After each step it reads the screen from RAM and shows you the display in the
-   window. Then it asks you: only when you type `JA` does it press the last MENU, and the device writes the firmware
+   versions), MENU ("Are You Sure ?"). It reports each step in the window and checks the
+   screen in RAM that it worked; at the end it shows the display. Then it asks you: only when you type `JA` does it press the last MENU, and the device writes the firmware
    from the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows "Please Reboot", then off and on. If the keys
    over JTAG fail, the script tells you how to do it on the device (the same sequence by hand).
    Checked in the [emulator](glossary.en.md#emulator) with Korg's 2.02 red and blue (`tools/emu/jtag_keys_probe.py`,

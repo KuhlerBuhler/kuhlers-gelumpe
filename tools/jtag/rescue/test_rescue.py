@@ -130,7 +130,7 @@ class Press2Way(unittest.TestCase):
             elif k == "left" and s in menu_pages[:-1]:
                 state["screen"] = menu_pages[menu_pages.index(s) + 1]
 
-        return p2.to_question(press, lambda: (state["screen"], state["page"])), state["keys"]
+        return p2.to_question(press, lambda: (state["screen"], state["page"]), say=lambda *_: None), state["keys"]
 
     def test_both_colours_reach_the_question_without_the_yes(self):
         for model in ("red", "blue"):

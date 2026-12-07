@@ -100,23 +100,29 @@ def screen():
         cmd("resume")
 
 
-def to_question(press=press, screen=screen):
+def to_question(press=press, screen=screen, say=print):
     """From the main screen to "SOFTWARE UPDATE / Are You Sure ?", checking the screen after each step (emulator, Korg's
     2.02 red and blue with a card: the DATA UTILITY list ends with SOFTWARE UPDATE, one step back from the first entry;
     without a card the list has no SOFTWARE UPDATE). Writes nothing: the next MENU (confirm()) starts the update.
-    Returns None, or what went wrong."""
+    `say` gets one line per step. Returns None, or what went wrong."""
+    say("  MENU: Menü öffnen")
     press("menu")
     for _ in range(40):
         if screen()[0] == DU_PAGE: break
+        say("  EDIT <: eine Menüseite zurück")
         press("left")
     else:
         return "DATA UTILITY nicht gefunden."
+    say("  DATA UTILITY erreicht. MENU: Liste öffnen")
     press("menu")
     if screen()[0] != DU_LIST: return "Die Liste von DATA UTILITY ging nicht auf."
+    say("  EDIT <: auf SOFTWARE UPDATE (letzter Eintrag), MENU")
     press("left"); press("menu")
     if screen()[0] != MODELS[model]["UPDATE_SCREEN"]: return "SOFTWARE UPDATE ging nicht auf. Steckt die SD-Karte?"
+    say("  SOFTWARE UPDATE zeigt die Versionen. MENU")
     press("menu")
     if screen() != (MODELS[model]["UPDATE_SCREEN"], ASKING): return "Die Frage \"Are You Sure ?\" kam nicht."
+    say("  Frage \"Are You Sure ?\" ist da. Noch nichts geschrieben.")
     return None
 
 
@@ -151,8 +157,10 @@ if __name__ == "__main__":
     for k in args:
         if k == "install": install()
         elif k == "update":
+            print("Warte auf den Hauptbildschirm der Firmware...")
             if not wait_main(): show(); raise SystemExit("Die Firmware kam nicht bis zum Hauptbildschirm.")
             install()
+            print("Hauptbildschirm da. Ich drücke die Tasten:")
             err = to_question()
             if err: show(); raise SystemExit(err)
         elif k == "confirm": confirm()
