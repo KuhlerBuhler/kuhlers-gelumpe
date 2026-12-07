@@ -1036,9 +1036,8 @@ pt_message:
     sub r0, r0, #LED_PAD_FIRST
     ldr r12, =STATE + S_SENT
     ldrb r1, [r12, r0]
-    cmp r1, #0xFF                       ; FF: nothing noted yet
-    cmpne r1, r2
-    beq pt_dim_only
+    cmp r1, r2                          ; FF (nothing noted yet) is no exception: it is also full brightness, the blue of a pink pad
+    beq pt_dim_only                     ; whose step went off or stopped being a chord stayed lit (user report on 1.4.10)
 pt_chord:
     mov r6, #0x10
     b pt_colours
