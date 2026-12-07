@@ -537,7 +537,7 @@ def case_folder_race(payload, flash):
     driver have no lock, and a f_stat or f_mkdir from the UI task while a swap read waited on the card took the driver's request
     away (assertion SDCardDriver.cpp line 465, seen when the pattern load at power-on was taken out). Forced: a slow card, a part
     on a sample the DSP does not hold, and the folder step asked for again the moment the swap's step starts, so the next frame on
-    the main screen comes while the step's read waits. The folders then wait for the step's end (MG_CARD_SWAP)."""
+    the main screen comes while the step's read waits. The folders' card calls then wait for the round's end (script_card_gate.s)."""
     box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
     started = box.u32(MG_LATER) == 0
     box.m.mmc_irq_ns = SLOW_CARD_NS
@@ -552,6 +552,47 @@ def case_folder_race(payload, flash):
     return [entry("folder_step_not_alongside_a_swap_read", started and caught and loaded and not box.m.asserts,
                   f"Ordner nach dem Start {started}, Swap-Schritt erwischt {caught}, 505 geladen und Ordner erneut angesehen "
                   f"{loaded}, Assertions {box.m.asserts}")]
+
+
+DATA_FILE_NAME, DATA_FILE_BYTES = b"cardrace", bytes(range(64))
+
+
+def case_ui_card_race(payload, flash):
+    """The runtime's card users in the UI task (here korg.file.write's flush, script_data.s; the store, korg.file reads, the
+    media viewer, the BLECH menu and the FX collection go the same way, script_card_gate.s) never use the card alongside a swap
+    round: FatFs and Korg's card driver have no lock, and a FatFs call from the UI task while a swap read waited on the card took
+    the driver's request away (assertion SDCardDriver.cpp line 465). Forced: a slow card, a part on a sample the DSP does not
+    hold, a runtime armed without plugins and a data file asked onto the card the moment the swap's step starts, so the next
+    frame on the main screen writes it while the step's read waits. The write then waits for the round."""
+    import plugin_api28_cases
+    from tools.patch import script_hooks
+    box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
+    symbols = plugin_api28_cases.runtime_symbols(firmware.identify(payload).build)
+    runtime, block = script_hooks.RUNTIME, script_hooks.POOL + 0x10000
+    box.dev.call(symbols["script_runtime_init"], runtime, script_hooks.POOL, 0x10000)
+    box.m.uc.mem_write(runtime + symbols["SCRIPT_CONTROL_ARMED"], struct.pack("<I", 1))
+    box.m.uc.mem_write(block, DATA_FILE_NAME.ljust(16, b"\0") + struct.pack("<I", 0) + DATA_FILE_BYTES)
+    box.m.uc.mem_write(script_hooks.DATA_FILE, struct.pack("<4I", block, len(DATA_FILE_BYTES), 0, 0))
+    box.m.mmc_irq_ns = SLOW_CARD_NS
+    part = box.dev.call(spec.FIRMWARE["PART"], 0)
+    box.set_parts(box.u32(PATPTR) + 4, [505])
+    box.m.uc.mem_write(box.u32(part + 8) + 8, struct.pack("<H", 505))
+    box.dev.call(0xC0099FFC, part)
+    caught = box.until(lambda: box.state("INSTEP") == 1, 5.0, 0.001)
+    if caught:
+        frames = box.u32(runtime + symbols["SCRIPT_CONTROL_FRAMES"])
+        box.m.uc.mem_write(script_hooks.DATA_FILE + 8, struct.pack("<2I", 1, (frames + 0x80000000) & 0xFFFFFFFF))
+    done = box.until(lambda: box.resident(505) and box.u32(script_hooks.DATA_FILE + 8) == 0, 20.0)
+    volume = fat32.Volume(bytes(box.m.mmc.card.medium.data))
+    try:
+        stored = volume.read("KORG/blechtribe/Plugin/Data/" + DATA_FILE_NAME.decode() + "/00.bin")
+    except Exception as missing:
+        stored = repr(missing)
+    finally:
+        volume.close()
+    return [entry("ui_card_call_not_alongside_a_swap_read", caught and done and stored == DATA_FILE_BYTES and not box.m.asserts,
+                  f"Swap-Schritt erwischt {caught}, 505 geladen und Datei geschrieben {done}, Datei auf der Karte "
+                  f"{stored == DATA_FILE_BYTES}, Assertions {box.m.asserts}")]
 
 
 def case_osc_choice(payload, flash):
@@ -1463,7 +1504,7 @@ def case_slot_anchor(payload, flash):
     return [entry("a_slot_is_reached_without_walking_the_cluster_chain", ok, rows)]
 
 
-GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_memory_line, case_cache, case_checksum,
+GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
           case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice, case_osc_after_card_error,

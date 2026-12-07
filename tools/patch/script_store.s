@@ -65,7 +65,7 @@ store_read_file:
     mov r0, r6
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne store_read_fail
     mov r0, r6
@@ -73,11 +73,11 @@ store_read_file:
     ldr r2, =STORE_CAPACITY
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r4, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r4, #0
     bne store_read_fail
     ldr r4, [r5, #CARD_BR]
@@ -362,11 +362,11 @@ store_flush_write:
     mov r2, r9
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     mov r8, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r8, #0
     bne store_flush_error
     ldr r0, [r5, #CARD_BR]

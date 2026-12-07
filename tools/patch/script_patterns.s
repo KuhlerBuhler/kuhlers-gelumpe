@@ -19,7 +19,7 @@ pat_folder:
     mov r4, r0
     ldr r0, =pf_dir
     ldr r12, =FS_MKDIR
-    blx r12
+    bl card_call
     mov r0, r4
     ldr r1, =pf_path
     add r2, sp, #4
@@ -168,7 +168,7 @@ pat_boot_load:
     ldr r1, =pl_path
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne pl_out
     bl pl_tell
@@ -246,7 +246,7 @@ pl_close:
     bl pl_bar
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
 pl_out:
     pop {r4-r11, pc}
 

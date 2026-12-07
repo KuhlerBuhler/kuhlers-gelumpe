@@ -32,10 +32,8 @@ blaue auch fragen, wenn im alten Ordner nur eine Pattern-Sicherung liegt, und di
   `0x2c` = 1, wie `sc_held`; `mg_frame_later`, UI-Task, wie das Schreiben der Einstellungsdatei und die Kartenaufrufe der
   Plugins). FatFs und Korgs Kartentreiber haben keine Sperre: ein `f_stat` aus dem UI-Task, während ein Lese-Schritt des
   Sample Swap (CommandTask) auf die Karte wartet, nimmt dem Treiber die Anfrage weg (Assertion `SDCardDriver.cpp` Zeile 465).
-  Darum halten Ordner und Swap-Schritt die Karte abwechselnd, über zwei Wörter in `MG_WORK`, mit IRQs aus geprüft und gesetzt:
-  `MG_CARD_UI` (`+0xC30`) hält `mg_frame_later` nur, wenn kein Swap-Schritt `MG_CARD_SWAP` (`+0xC34`) hält, sonst versucht es
-  der nächste Rahmen; ein Swap-Schritt, der `MG_CARD_UI` gesetzt findet, geht sofort wieder (`ss_card_step` in
-  `sample_swap.py`). Beide gelten nur mit dem Wert `CARD`, so hält RAM nach dem Einschalten nichts. Im CommandTask träfen die
+  Darum geht jeder FatFs-Aufruf der Ordner (wie jeder der Runtime) über `card_call`, das wartet, solange eine Runde des
+  Swaps die Karte hat (siehe [Karte zwischen Swap und Runtime](../hintergrund/sample-swap.md#karte-zwischen-swap-und-runtime)). Im CommandTask träfen die
   Ordner auf die Kartenaufrufe der Plugins im UI-Task (`plugin_api38_cases.py`, gleiche Assertion). Quelle: Messung im
   Emulator, `swap_cases.py` Fall `folder_step_not_alongside_a_swap_read`.
 - **Pattern-Sicherung auf der roten:** im Kartenhaken nach dem Sample-Lader, vor den Plugins (`migrate_folders`). Fragt
