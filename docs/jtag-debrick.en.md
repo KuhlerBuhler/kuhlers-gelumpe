@@ -2,9 +2,14 @@
 
 [Deutsch](jtag-debrick.md). The last way back when the electribe shows only a white screen or "00" after a broken
 update and no update prompt comes. A Raspberry Pi 4 loads a [firmware](glossary.en.md#firmware) into [RAM](glossary.en.md#ram) through the [JTAG](glossary.en.md#jtag) header J9 and starts
-it; then SOFTWARE UPDATE on the device copies the firmware from the card back into [flash](glossary.en.md#flash). Done this way on a red
+it; then SOFTWARE UPDATE copies the firmware from the card back into [flash](glossary.en.md#flash). The Pi presses the keys for it over JTAG, so the
+device may lie upside down. Done this way on a red
 electribe on 13.11.2026 (**measured**). The scripts are in `tools/jtag/rescue/`, details in their
 [README](../tools/jtag/rescue/README.md).
+
+The rescue always uses **Korg's original firmware 2.02** for your model, even if Hacktribe or BLECHTRIBE ran
+before: afterwards the device runs normally again and you can patch anew. On 13.11. the rescue ran with a Hacktribe
+build; the way with Korg's original has not been walked on a device yet (**open**).
 
 The scripts never write flash. Power off and on undoes everything. Only SOFTWARE UPDATE at the end writes, and the
 device asks first.
@@ -13,8 +18,9 @@ device asks first.
 
 - Raspberry Pi 4 with power supply and SD card
 - 6 jumper wires (female), better with a 330 ohm resistor in each of the 5 signal wires
-- a firmware: the `SYSTEM.VSB` that ran before the fault, or a fresh build on the device's `ORIGINAL.BIN`; plus an
-  SD card with a good `SYSTEM.VSB` in the right folder ([rescue](rettung.md))
+- Korg's original `SYSTEM.VSB` 2.02 for **your** model, from Korg's download page: red = Electribe Sampler (e2s),
+  blue = Electribe 2 (e2). The two files differ, the scripts check it.
+- a card reader for the electribe's SD card
 - instead of the Pi, a CH347 adapter works with `tools/jtag/e2-xpack.cfg` (without the automatic part below)
 
 ## Steps
@@ -29,21 +35,38 @@ device asks first.
    ```
 
    It installs OpenOCD and puts the scripts into `~/kuhlers-gelumpe`. Running it again does no harm.
-   Until this is on `main`: `curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/feat/jtag-auto-pins/tools/jtag/rescue/setup-pi.sh | GELUMPE_BRANCH=feat/jtag-auto-pins bash`.
-3. **Copy the firmware.** Copy the `SYSTEM.VSB` into `~/kuhlers-gelumpe/tools/jtag/rescue/firmware/` on the Pi,
-   for example from your computer with `scp SYSTEM.VSB <name>@raspberrypi.local:kuhlers-gelumpe/tools/jtag/rescue/firmware/`.
+   Until this is on `main`: `curl -fsSL https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/tools/jtag/rescue/setup-pi.sh | GELUMPE_BRANCH=develop bash`.
+3. **Firmware onto the card and the Pi.** Before opening the case, put the electribe's SD card into the card
+   reader and copy Korg's `SYSTEM.VSB` into the folder SOFTWARE UPDATE reads from: red
+   `KORG/electribe sampler/System/SYSTEM.VSB`, blue `KORG/electribe/System/SYSTEM.VSB` (paths from the Hacktribe
+   docs, see [rescue](rettung.md)). Card back into the device. Copy the same file into
+   `~/kuhlers-gelumpe/tools/jtag/rescue/firmware/` on the Pi, for example from your computer with
+   `scp SYSTEM.VSB <name>@raspberrypi.local:kuhlers-gelumpe/tools/jtag/rescue/firmware/`.
 4. **Connect the wires.** Device off, power supply out, open the case. Find J9: photos in `tools/jtag/photos/`
    (`j9-markiert.jpg`), silk print GND TMS TCK TRST TDI TDO. **J10 is the DSP, never connect it.**
    GND of J9 to pin 39 of the Pi, the only wire that has to be right. The other 5 wires onto Pi pins 23, 29, 31,
    33 and 37 in **any order**. Plugged is enough, soldered holds better.
-5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware, then do what the
-   script says: switch the device on (it looks for the wire order), off and on again, wait 45 s. Then it shows the
-   display and asks for keys up to SOFTWARE UPDATE. The last MENU writes flash.
+   Wiring as a picture: [verkabelung-j9-pi4.png](../tools/jtag/photos/verkabelung-j9-pi4.png). Pin numbers count the
+   header from pin 1 (square pad), not GPIO numbers.
+5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware and say whether the
+   electribe is red or blue. The script checks the file is Korg's original for that model. Then do what it says:
+   switch the device on (it looks for the wire order), off and on again, wait 45 s. It loads the firmware into RAM,
+   reads it back and compares. If anything differs it says "Kabel prüfen (Wackelkontakt?)" (check the wires, loose
+   contact?) and starts nothing.
+6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` presses the keys over JTAG (`press2.py`): MENU, EDIT <
+   to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET comes before it), MENU (the
+   versions), MENU ("Are You Sure ?"). It reports each step in the window and checks the
+   screen in RAM that it worked; at the end it shows the display. Then it asks you: only when you type `JA` does it press the last MENU, and the device writes the firmware
+   from the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows "Please Reboot", then off and on. If the keys
+   over JTAG fail, the script tells you how to do it on the device (the same sequence by hand).
+   Checked in the [emulator](glossary.en.md#emulator) with Korg's 2.02 red and blue (`tools/emu/jtag_keys_probe.py`,
+   **measured**); on a device the JTAG way with Korg's original has not been walked yet (**open**), the blue only at
+   the tester's.
 
 ## Easier: from your own computer
 
-Instead of steps 2, 3 and 5 on the Pi, everything works from your own computer on the same network. Do steps 1 and
-4 first, then run a start script. It asks whether you are on the Pi or on another computer, finds the Pi on the
+Instead of steps 2, 5 and copying to the Pi, everything works from your own computer on the same network. Do step 1,
+the card part of step 3 and step 4 first, then run a start script. It asks whether you are on the Pi or on another computer, finds the Pi on the
 network, asks for the user name and the `SYSTEM.VSB`, copies it over, sets up the Pi and starts the rescue. You see
 everything the Pi prints right away.
 
@@ -71,8 +94,9 @@ If the script finds no Pi, it asks for its address (your router shows it). `--dr
 - Display shows "00": the firmware waits for the panel. Check cable C272 to the panel board (it sat crooked on 13.11.).
 - BLECH 1.4.6 switches off when the key is held 5 s at start. That needs a RAM patch through `PATCH=...` (README).
   Other builds have it elsewhere or not at all.
-- Never call firmware functions from the debugger with IRQs on, that crashed the device. `press2.py` goes through a
-  stub for this reason.
-- Addresses in `jt.py` and `press2.py` come from the Hacktribe build. Check them first on Korg's original.
+- Never call firmware functions from the debugger with IRQs on, that crashed the device.
+- `press2.py --model red|blue` knows the addresses of Korg's 2.02 for both colours (the red ones equal Hacktribe's).
+  Another firmware in RAM needs its own addresses. `jt.py disp` reads the display only on the red, `press2.py show`
+  on both.
 - If `find-pins.py` finds nothing: check GND, power, J9 not J10. It stops if OpenOCD still runs.
 - About ten quick SSH connections to the Pi block port 22 for some minutes. Keep one session open.

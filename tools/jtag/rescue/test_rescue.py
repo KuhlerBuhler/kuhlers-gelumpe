@@ -1,0 +1,154 @@
+"""check-vsb.py against synthetic files, and rescue.sh's read-back gate against a fake OpenOCD (no Pi, no device)."""
+import hashlib, importlib.util, os, re, shutil, stat, subprocess, sys, tempfile, unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+sys.path.insert(0, HERE)  # press2.py imports jt from its own folder
+_spec = importlib.util.spec_from_file_location("check_vsb", os.path.join(HERE, "check-vsb.py"))
+cv = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cv)
+
+
+def vsb(model="red", fill=0):
+    data = bytearray([fill]) * cv.VSB_SIZE
+    data[0x10:0x13] = b"E2S" if model == "red" else b"E2\0"
+    return bytes(data)
+
+
+class CheckVsb(unittest.TestCase):
+    def test_hashes_match_the_patcher(self):
+        src = open(os.path.join(ROOT, "src", "patcher.mjs")).read()
+        stock = re.search(r'STOCK_SHA256 = "([0-9a-f]{64})"', src).group(1)
+        synth = re.search(r'SYNTH_SHA256 = "([0-9a-f]{64})"', src).group(1)
+        self.assertEqual(cv.KORG_202, {stock: "red", synth: "blue"})
+
+    def test_wrong_size(self):
+        ok, msg = cv.check(b"\0" * 0x200000)
+        self.assertFalse(ok)
+        self.assertIn("keine SYSTEM.VSB", msg)
+
+    def test_not_electribe(self):
+        ok, msg = cv.check(b"\0" * cv.VSB_SIZE)
+        self.assertFalse(ok)
+        self.assertIn("nicht nach einer Electribe", msg)
+
+    def test_changed_file_is_not_korg(self):
+        ok, msg = cv.check(vsb("red", 0x11))
+        self.assertFalse(ok)
+        self.assertIn("nicht Korgs Original", msg)
+
+    def test_korg_file_and_model(self):
+        red, blue = vsb("red"), vsb("blue")
+        saved = dict(cv.KORG_202)
+        try:
+            cv.KORG_202.clear()
+            cv.KORG_202.update({hashlib.sha256(red).hexdigest(): "red", hashlib.sha256(blue).hexdigest(): "blue"})
+            self.assertTrue(cv.check(red, "red")[0])
+            self.assertTrue(cv.check(blue)[0])
+            ok, msg = cv.check(red, "blue")
+            self.assertFalse(ok)
+            self.assertIn("für die rote", msg)
+        finally:
+            cv.KORG_202.clear()
+            cv.KORG_202.update(saved)
+
+
+FAKE_OC = r'''
+import os, re, shutil, sys
+log = open("oc.log", "a")
+for c in sys.argv[1:]:
+    log.write(c + "\n")
+    print(">", c)
+    if "arm mrc 15 0 2 0 0" in c:
+        print("0x8001c000")
+    m = re.search(r"dump_image (\S+) 0xc0000000 (\d+)", c)
+    if m:
+        data = bytearray(open(os.environ["FAKE_SRC"], "rb").read()[:int(m.group(2))])
+        if os.environ.get("FAKE_CORRUPT"):
+            data[12345] ^= 0x04
+        open(m.group(1), "wb").write(data)
+'''
+FAKE_SUDO = '''#!/bin/sh
+case "$*" in
+  *openocd*) echo "Info : [omapl138.arm] Examination succeed" ;;
+esac
+exit 0
+'''
+
+
+class RescueReadback(unittest.TestCase):
+    def run_rescue(self, corrupt):
+        with tempfile.TemporaryDirectory() as d:
+            shutil.copy(os.path.join(HERE, "rescue.sh"), d)
+            open(os.path.join(d, "oc.py"), "w").write(FAKE_OC)
+            bindir = os.path.join(d, "bin")
+            os.mkdir(bindir)
+            sudo = os.path.join(bindir, "sudo")
+            open(sudo, "w").write(FAKE_SUDO)
+            os.chmod(sudo, os.stat(sudo).st_mode | stat.S_IEXEC)
+            image = os.path.join(d, "image.bin")
+            open(image, "wb").write(os.urandom(64 * 1024))
+            env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], FAKE_SRC=image)
+            if corrupt:
+                env["FAKE_CORRUPT"] = "1"
+            r = subprocess.run(["bash", os.path.join(d, "rescue.sh"), image], env=env, capture_output=True, text=True)
+            return r, open(os.path.join(d, "oc.log")).read()
+
+    def test_good_readback_starts_the_image(self):
+        r, log = self.run_rescue(corrupt=False)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("fehlerfrei", r.stdout)
+        self.assertIn("reg pc 0xc0000000", log)
+
+    def test_bad_readback_stops_before_start(self):
+        r, log = self.run_rescue(corrupt=True)
+        self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
+        self.assertIn("Kabel prüfen (Wackelkontakt?)", r.stdout)
+        self.assertNotIn("reg pc", log)
+
+
+_spec2 = importlib.util.spec_from_file_location("press2", os.path.join(HERE, "press2.py"))
+p2 = importlib.util.module_from_spec(_spec2)
+_spec2.loader.exec_module(p2)
+
+
+class Press2Way(unittest.TestCase):
+    """press2.to_question against a fake screen manager: the screens Korg's 2.02 shows (emulator, jtag_keys_probe.py)."""
+
+    def walk(self, model, card=True):
+        p2.model = model
+        state = {"screen": 1, "page": 0, "keys": []}
+        menu_pages = [3, 10, 14]
+
+        def press(k):
+            state["keys"].append(k)
+            s = state["screen"]
+            if k == "menu":
+                if s == 1: state["screen"] = 3
+                elif s == 14: state["screen"] = 15
+                elif s == 15 and card: state["screen"], state["page"] = p2.MODELS[model]["UPDATE_SCREEN"], 0x10000
+                elif s == p2.MODELS[model]["UPDATE_SCREEN"]: state["page"] = p2.ASKING
+            elif k == "left" and s in menu_pages[:-1]:
+                state["screen"] = menu_pages[menu_pages.index(s) + 1]
+
+        return p2.to_question(press, lambda: (state["screen"], state["page"]), say=lambda *_: None), state["keys"]
+
+    def test_both_colours_reach_the_question_without_the_yes(self):
+        for model in ("red", "blue"):
+            err, keys = self.walk(model)
+            self.assertIsNone(err)
+            self.assertEqual(keys, ["menu", "left", "left", "menu", "left", "menu", "menu"])
+
+    def test_no_card_stops_before_anything_is_asked(self):
+        err, keys = self.walk("red", card=False)
+        self.assertIn("SD-Karte", err)
+        self.assertEqual(keys.count("menu"), 3)
+
+    def test_stub_fits_and_differs_per_colour(self):
+        red, blue = p2.build("red"), p2.build("blue")
+        self.assertNotEqual(red, blue)
+        self.assertLessEqual(p2.STUB + 4 * len(red), p2.RETPC)
+
+
+if __name__ == "__main__":
+    unittest.main()

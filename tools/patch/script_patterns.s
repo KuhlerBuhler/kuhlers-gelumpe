@@ -19,7 +19,7 @@ pat_folder:
     mov r4, r0
     ldr r0, =pf_dir
     ldr r12, =FS_MKDIR
-    blx r12
+    bl card_call
     mov r0, r4
     ldr r1, =pf_path
     add r2, sp, #4

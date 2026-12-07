@@ -14,6 +14,7 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 - [Platz im DSP: der Allocator der Firmware](#platz-im-dsp-der-allocator-der-firmware)
 - [Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)
 - [Wann geladen wird: Bereitschaft, Pausen, Rennen](#wann-geladen-wird-bereitschaft-pausen-rennen)
+- [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)
 - [Verlorene Benachrichtigung und neue Zielwahl](#verlorene-benachrichtigung-und-neue-zielwahl)
 - [Start: EXIT, Journal, Kartenfehler](#start-exit-journal-kartenfehler)
 - [Part-Auswahl und OSC-Drehgeber](#part-auswahl-und-osc-drehgeber)
@@ -239,7 +240,7 @@ Sprung zum Slot (im Code gelesen, im ARM-Modell und im Emulator gemessen):
 - Gemessen im Emulator: Beim ersten Start auf einer frischen Karte legt die Firmware Ordner an (5 Cluster-Vergaben nach dem Namensdurchgang). Die Tabelle ist danach leer, die ersten Ladevorgänge laufen wie ohne sie. Ab dem zweiten Start derselben Karte gilt sie.
 - Hergeleitet, nicht ausgeschlossen: Alle drei Werte bleiben gleich, obwohl die Kette anders ist. Dafür muss die Datei im selben Mount neu angelegt werden, wieder am selben ersten Cluster beginnen, und die letzte Vergabe muss am selben Cluster enden wie vorher. Der Sprung läse dann an falscher Stelle; `parse` lädt nur einen Datensatz, der die Nummer des Slots trägt.
 - Nicht am Gerät gemessen: die gesparte Zeit je Ladevorgang, und ob auf einer eingerichteten Karte nach dem Start noch etwas Cluster vergibt. Die Ladezeit wurde auch im Emulator nicht neu gemessen (die Messläufe starten auf einer frischen Karte).
-- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind 3896 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
+- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind nach der Kartensperre (siehe [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)) noch 3808 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
 
 Quelle: Messung (Emulator) 2026-12-03, `case_slot_anchor`; ARM-Modell: `test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on`, `test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out` und `test_the_pass_over_the_names_keeps_each_slots_cluster` in `tools/patch/test_sample_swap.py`
 
@@ -252,6 +253,21 @@ Rennen beim Start (gemessen im ARM-Modell, alle Fälle schlugen vor der Korrektu
 - Generationsprüfungen vor dem Schreiben aus dem Zwischenpuffer, nach einem Block und nach der Deskriptorkopie. Das erlaubt keine Aussage über DMA oder beliebige Unterbrechungen im Block.
 
 Quelle: Messung 2026-10-27/sample-swap-1-4
+
+## Karte zwischen Swap und Runtime
+
+FatFs und Korgs Kartentreiber haben keine Sperre. Der Swap liest und schreibt `e2sSample.all` im CommandTask (Priorität 6), die Kartennutzer der Runtime laufen im UI-Task (Priorität 4): Speicher der Plugins (`script_store.s`), `korg.file` (`script_data.s`, `script_file.s`), Bildbetrachter (`script_media.s`), BLECH-Menü (`script_menu.s`, Einstellungsdatei, Plugin-Liste, Export, Startbild) und die FX-Sammlung (`fx_card.s`). Ruft der UI-Task FatFs, während ein Swap-Lesen auf die Karte wartet, setzt die Plattenfunktion `0xC003FC64` den Anfragezeiger des Treibers (`0xC031BEC0` +8) neu, und der `SDCardDriverTask` hält mit der Assertion `SDCardDriver.cpp` Zeile 465 an.
+
+- Jeder FatFs-Aufruf der Runtime geht über `card_call` (`tools/patch/script_card_gate.s`). Zwei Marken in den Bildschirmwörtern des Swaps erlauben einen Aufruf zur Zeit, wie FatFs in seiner reentranten Fassung je Aufruf sperrt: `AUX + 172` hält `"SWPC"`, solange der CommandTask die Karte hat, `AUX + 176` hält `"CARD"`, solange ein anderer Task in einem Aufruf ist.
+- Ein anderer Task setzt `"CARD"` und sieht dann `AUX + 172` an. Hält der CommandTask die Karte, nimmt er die Marke zurück, schläft 1 ms (Schlafroutine des Systems) und versucht es neu. Beim Warten hält er also nie seine Marke.
+- Eine Swap-Runde (`ss_round` in `SEEK_CODE`: erst das Speichern aus SAMPLE EDIT, dann der Schritt) setzt `"SWPC"` für die ganze Runde und sieht dann `AUX + 176` an. Hat sie den UI-Task mitten in einem Aufruf unterbrochen, lässt sie die Runde aus und löscht `POSTED`, der nächste Rahmen schickt sie wieder. Die Runden schickt der Rahmenhaken des UI-Tasks (`ss_frame`); wartet der UI-Task in `card_call`, kommt nach der laufenden Runde keine neue.
+- Ruft die Runtime FatFs aus dem CommandTask außerhalb einer Swap-Runde, setzt der Aufruf `"SWPC"` nur für sich und wartet, solange `"CARD"` steht. Innerhalb einer Swap-Runde laufen sie durch. Vor dem Start des Schedulers (`0xC06A2928` = 0) läuft jeder Aufruf durch: dort kehrt die Schlafroutine nie zurück.
+- Hält `"SWPC"` länger als 2 s (Rest eines Neustarts mitten in einer Runde), gilt es als übrig, wird gelöscht und der Aufruf läuft.
+- Die blaue hat keinen Swap: dort springt `card_call` direkt in die Funktion (`script_card_gate_none.s`).
+- Die Ordner von `KORG/blechtribe` nach dem Start (`mg_frame_later`, UI-Task) gehen ebenso über `card_call`, siehe [Unterordner und rote Sicherung](../messungen/2026-11-09-unterordner-rote-sicherung.md).
+- Nicht gesperrt: Kartenzugriffe von Korgs eigenem Code, etwa der Dateibrowser von IMPORT SAMPLE im UI-Task (dort wartet der Swap ohnehin, Bildschirme 37 und 39) und Korgs Import, den das Vorhören im CommandTask ruft (`preview_command`).
+
+Quelle: Messung im Emulator, `swap_cases.py` Fall `ui_card_call_not_alongside_a_swap_read` (langsame Karte, ein Part auf einem Sample, das der DSP nicht hat, das Schreiben einer `korg.file`-Datei genau dann, wenn der Schritt beginnt). Ohne die Sperre auf rot und Hacktribe die Assertion `SDCardDriver.cpp` Zeile 465, mit ihr steht die Datei auf der Karte und das Sample ist geladen. Am Gerät nicht gemessen.
 
 ## Verlorene Benachrichtigung und neue Zielwahl
 
