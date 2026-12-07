@@ -99,14 +99,9 @@ Kein Fehler in BLECHTRIBE ([Messung](messungen/2026-10-28-pattern-export.md), **
 - **Das Datum ist immer der 01.01.2014**, die Electribe hat keine Uhr. Ein Export mit demselben Namen ersetzt die Datei,
   am Rechner sieht der Ordner gleich aus.
 
-## Die Sicherung in `Patterns/` überschreibt beim Start meine Patterns
+## Lädt der Start die Sicherung in `Patterns/`?
 
-So gewollt (ab 1.5, rot und Hacktribe). Liegt `KORG/blechtribe/Patterns/electribe_sampler_allpattern.e2sallpat` auf der
-Karte, lädt jeder Start sie: jedes Pattern der Datei, das anders ist als im Gerät, wird in den Flash geschrieben, gleiche
-bleiben unberührt. Die Ladeanimation zählt das mit. Nur diese eine Datei, andere Namen lädt der Start nicht, auch keine
-Globals (das macht nur IMPORT ALL PATTERN von Hand).
-
-- **Was du am Gerät mit WRITE speicherst, ohne danach EXPORT ALL PATTERN, ist beim nächsten Start wieder der Stand der
-  Datei.** Also nach dem Speichern exportieren, oder die Datei umbenennen oder löschen.
-- **Start ohne die Datei**: EXIT beim Einschalten halten lädt nichts, oder Karte ohne die Datei stecken.
-- Eine Datei mit weniger Patterns ändert nur ihre eigenen, kaputte Patterns (ohne Anfangs- oder Endmarke) lässt der Start aus.
+Nein. Der Start lädt keine Pattern-Datei von der Karte, auch nicht
+`KORG/blechtribe/Patterns/electribe_sampler_allpattern.e2sallpat`. Was du am Gerät mit WRITE speicherst, bleibt im
+Flash. Eine Sicherung spielst du nur von Hand zurück: DATA UTILITY > IMPORT ALL PATTERN, der Browser öffnet dafür den
+Ordner `Patterns/`.

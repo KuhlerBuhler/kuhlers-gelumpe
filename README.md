@@ -143,7 +143,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 
 - **Sync-Gruppen:** Mehrere Patterns mit derselben Gruppennummer spielen als eins, für mehr als 128 Steps. Lange Samples klingen beim Wechsel weiter, und Live-Änderungen wie Tonhöhe oder Modulation gehen ins nächste Pattern mit.
 - **Pattern ansehen, während eins läuft:** Drehst du beim Spielen am Rad, siehst du das nächste Pattern samt Tempo. Du kannst es anspielen und einzelne Parts ins laufende Pattern holen, bevor du mit MENU wechselst.
-- **Patterns-Ordner (neu in 1.5, rot):** Patterns exportierst und importierst du im Ordner `KORG/blechtribe/Patterns/`. Liegt dort die Sicherung `electribe_sampler_allpattern.e2sallpat`, lädt die Electribe sie bei jedem Start. Speicherst du am Gerät, exportiere danach wieder, sonst gilt beim nächsten Start der Stand der Datei. Nur im Emulator geprüft.
+- **Patterns-Ordner (neu in 1.5, rot):** Patterns exportierst und importierst du im Ordner `KORG/blechtribe/Patterns/`. Der Start lädt keine Pattern-Datei; eine Sicherung spielst du mit DATA UTILITY > IMPORT ALL PATTERN zurück. Nur im Emulator geprüft.
 - **MFX 2:** Jeder der beiden Master-Effekte merkt sich sein eigenes MFX HOLD und seine Pad-Position (neu in 1.5, rot).
 
 **Effekte**
