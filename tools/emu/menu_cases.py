@@ -2148,6 +2148,7 @@ def chord_cases(payload, flash, add, pad, wait):
     add("chord_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == [2, 4, 6, 8, 10, 12, 14] and not held.m.asserts,
         f"EXIT held at power-on, Poly 1: {lit}")
     chord_start_cases(payload, flash, add, pad, wait)
+    chord_off_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
     return []
 
@@ -2170,8 +2171,26 @@ def chord_start_cases(payload, flash, add, pad, wait):
         f"Poly 1, legato 3 into 4, 6 into 7 with two new notes, 11 a chord: {lit}, want {want}")
 
 
-def tie_cases(payload, flash, add, pad, wait):
-    return []
+def chord_off_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1, a chord on steps 1 to 8: a step turned off goes dark on both LEDs, its chord's blue does not
+    stay lit (user report on 1.4.10: the blue of the last step turned off stayed on until the next one went off). Full blue was
+    taken for "nothing sent yet" and the blue was never cleared."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    for step in range(16):
+        notes = [60, 64, 67] if step < 8 else []
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, 60, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    looks = []
+    for step in (7, 6):
+        dev.m.send([4, step, 0, 100, 1])
+        dev.run(0.15)
+        dev.m.send([4, step, 0, 0, 0])
+        dev.run(0.3)
+        looks.append([pad(dev, n) for n in range(8)])
+    ok = looks[0][6:] == [(255, 255), (0, 0)] and looks[1][6:] == [(0, 0), (0, 0)]
+    add("chord_step_off_goes_dark", ok and not dev.m.asserts, f"Poly 1, chords on 1 to 8, step 8 then 7 off: {looks}")
 
 
 def tie_cases(payload, flash, add, pad, wait):

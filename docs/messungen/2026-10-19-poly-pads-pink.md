@@ -30,6 +30,7 @@ Einschalten, nicht auf der blauen (dort nicht gemessen).
 | dasselbe mit Mono 1 | alle sieben rot |
 | Poly 1 mit EXIT beim Einschalten | alle sieben rot |
 | Poly 1, Note per TIE in den nächsten Step, dort eine neue Note dazu | rot (bis 1.4.10 pink); mit zwei neuen Noten pink |
+| Poly 1, Akkorde auf Step 1 bis 8, Step 8, dann 7 aus | beide Pads dunkel (bis 1.4.10 blieb das Blau des zuletzt ausgeschalteten Steps an: volles Blau galt als "noch nichts geschickt") |
 | die übrigen Pad-Farben-Fälle (Seiten, Überlappung, Datei, Power Save) | unverändert bestanden |
 
 ## Offen
