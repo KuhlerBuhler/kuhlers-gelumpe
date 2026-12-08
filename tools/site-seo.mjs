@@ -35,32 +35,19 @@ export function notesHtml(md) {
   return out.join("\n");
 }
 
-const TEXT = {
-  de: {
-    features: { title: "Features von blechtribe, der Firmware für die Korg Electribe 2", heading: "Was blechtribe kann",
-      description: "Alle Funktionen von blechtribe, der kostenlosen Firmware für die Korg Electribe 2 und den Electribe 2 Sampler: was sie tun und wie du sie am Gerät erreichst." },
-    changelog: { title: "Changelogs von blechtribe und Kuhler's GELUMPE", heading: "Changelogs",
-      description: "Was sich in jeder Version von blechtribe, der Firmware für die Korg Electribe 2, und der App Kuhler's GELUMPE geändert hat." },
-    how: "So geht's", where: "Gerät", open: "App öffnen", download: "App herunterladen", source: "Quellcode auf GitHub",
-    other: "English", noNotes: "Für diese Version gibt es keine Notizen.",
-    intro: "blechtribe ist eine kostenlose Firmware für die Korg Electribe 2 (Sampler, rot) und die Electribe 2 (Synth, blau). Sie läuft auf Korgs Original-Firmware 2.02. Kuhler's GELUMPE ist die App dazu: Firmware-Patcher, Editor und Emulator.",
-  },
-  en: {
-    features: { title: "Features of blechtribe, the firmware for the Korg Electribe 2", heading: "What blechtribe can do",
-      description: "Every function of blechtribe, the free firmware for the Korg Electribe 2 and Electribe 2 Sampler: what it does and how to reach it on the device." },
-    changelog: { title: "Changelogs of blechtribe and Kuhler's GELUMPE", heading: "Changelogs",
-      description: "What changed in each version of blechtribe, the firmware for the Korg Electribe 2, and the app Kuhler's GELUMPE." },
-    how: "How", where: "Device", open: "Open the app", download: "Download the app", source: "Source code on GitHub",
-    other: "Deutsch", noNotes: "There are no notes for this version.",
-    intro: "blechtribe is a free firmware for the Korg Electribe 2 Sampler (red) and the Electribe 2 synth (blue). It runs on Korg's original firmware 2.02. Kuhler's GELUMPE is its app: firmware patcher, editor and emulator.",
-  },
-};
+const TABLES = { de, en };
+/** The text of `key` in `lang`, German where that table has none, as the app's t() does. */
+const tr = (lang, key) => TABLES[lang][key] ?? de[key];
 
+const KEYS = {
+  features: { title: "seo.features.title", description: "seo.features.description", heading: "nav.features" },
+  changelog: { title: "seo.changelog.title", description: "seo.changelog.description", heading: "nav.changelog" },
+};
 const PATH = { de: "", en: "en/" };
 const url = (lang, page) => `${SITE}${PATH[lang]}${page}/`;
 
 function page(lang, name, body) {
-  const t = TEXT[lang];
+  const t = key => esc(tr(lang, key));
   const other = lang === "de" ? "en" : "de";
   const root = lang === "de" ? "../" : "../../";
   return `<!doctype html>
@@ -68,46 +55,48 @@ function page(lang, name, body) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${esc(t[name].title)}</title>
-  <meta name="description" content="${esc(t[name].description)}" />
+  <title>${t(KEYS[name].title)}</title>
+  <meta name="description" content="${t(KEYS[name].description)}" />
   <link rel="canonical" href="${url(lang, name)}" />
   <link rel="alternate" hreflang="de" href="${url("de", name)}" />
   <link rel="alternate" hreflang="en" href="${url("en", name)}" />
   <link rel="alternate" hreflang="x-default" href="${url("en", name)}" />
   <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="Kuhler's GELUMPE" />
-  <meta property="og:title" content="${esc(t[name].title)}" />
-  <meta property="og:description" content="${esc(t[name].description)}" />
+  <meta property="og:site_name" content="${t("nav.brand")}" />
+  <meta property="og:title" content="${t(KEYS[name].title)}" />
+  <meta property="og:description" content="${t(KEYS[name].description)}" />
   <meta property="og:url" content="${url(lang, name)}" />
   <meta property="og:image" content="${SITE}img/og.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/png" sizes="32x32" href="${root}img/favicon-32.png" />
-  <style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#222}h2{margin-top:2rem}img{max-width:100%;height:auto}code{font-size:.95em}</style>
+  <link rel="stylesheet" href="${root}design/colors.min.css" />
+  <link rel="stylesheet" href="${root}design/root.min.css" />
+  <style>.cee-seo-page{max-width:var(--page-max);margin:0 auto;padding:var(--space-12) var(--page-gutter);display:flex;flex-direction:column;gap:var(--space-3)}.cee-seo-page h2{margin-top:var(--space-8)}.cee-seo-nav{display:flex;flex-wrap:wrap;gap:var(--space-4)}</style>
 </head>
 <body>
-  <p><a href="${root}#${name}">${esc(t.open)}</a> · <a href="${REPO}/releases/latest">${esc(t.download)}</a> · <a href="${url(other, name)}" hreflang="${other}">${esc(t.other)}</a></p>
-  <h1>${esc(t[name].heading)}</h1>
-  <p>${esc(t.intro)}</p>
+  <main class="cee-seo-page">
+  <nav class="cee-seo-nav"><a href="${root}#${name}">${t("seo.open")}</a><a href="${REPO}/releases/latest">${t("seo.download")}</a><a href="${url(other, name)}" hreflang="${other}">${esc(TABLES[other]["language.name"])}</a></nav>
+  <h1>${t(KEYS[name].heading)}</h1>
+  <p>${t("seo.intro")}</p>
 ${body}
-  <p><a href="${REPO}">${esc(t.source)}</a></p>
+  <p><a href="${REPO}">${t("seo.source")}</a></p>
+  </main>
 </body>
 </html>
 `;
 }
 
 function featuresBody(lang) {
-  const table = lang === "de" ? de : en;
-  const tr = key => table[key] ?? de[key];
-  const t = TEXT[lang];
+  const t = key => esc(tr(lang, key));
   const out = [];
   let group = "";
   for (const f of FEATURES) {
-    if (f.group !== group) out.push(`  <h2>${esc(tr(f.group))}</h2>`);
+    if (f.group !== group) out.push(`  <h2>${t(f.group)}</h2>`);
     group = f.group;
-    out.push(`  <h3 id="${esc(f.id)}">${esc(tr(f.title))}</h3>`);
-    if (f.text) out.push(`  <p>${esc(tr(f.text))}</p>`);
-    if (f.how) out.push(`  <p><strong>${esc(t.how)}:</strong> ${esc(tr(f.how))}</p>`);
-    if (f.where?.length) out.push(`  <p><strong>${esc(t.where)}:</strong> ${f.where.map(w => esc(tr(`device.${w}`))).join(", ")}</p>`);
+    out.push(`  <h3 id="${esc(f.id)}">${t(f.title)}</h3>`);
+    if (f.text) out.push(`  <p>${t(f.text)}</p>`);
+    if (f.how) out.push(`  <p><strong>${t("seo.how")}:</strong> ${t(f.how)}</p>`);
+    if (f.where?.length) out.push(`  <p><strong>${t("seo.where")}:</strong> ${f.where.map(w => t(`device.${w}`)).join(", ")}</p>`);
   }
   return out.join("\n");
 }
@@ -115,7 +104,7 @@ function featuresBody(lang) {
 function changelogBody(lang) {
   return RELEASE_NOTES.map(r => {
     const notes = r[lang] ?? r.de;
-    return `  <h2 id="v${esc(r.version)}">${esc(r.version)}</h2>\n${notes ? notesHtml(notes) : `<p>${esc(TEXT[lang].noNotes)}</p>`}`;
+    return `  <h2 id="v${esc(r.version)}">${esc(r.version)}</h2>\n${notes ? notesHtml(notes) : `<p>${esc(tr(lang, "seo.noNotes"))}</p>`}`;
   }).join("\n");
 }
 
@@ -136,22 +125,17 @@ export function writeSeoFiles(dist) {
 ${urls.map(u => `  <url><loc>${u}</loc></url>`).join("\n")}
 </urlset>
 `);
-  writeFileSync(join(dist, "llms.txt"), `# Kuhler's GELUMPE
-
-> ${TEXT.en.intro} It is free and open source (AGPL-3.0). The app runs in the browser on this site or as a download for macOS, Windows and Linux.
-
-## Pages
-
-- [Features](${url("en", "features")}): every blechtribe function and how to reach it on the device
-- [Changelogs](${url("en", "changelog")}): what changed in each version
-- [Plugin API](${SITE}docs/plugins.en.md): how to write plugins for blechtribe
-- [Features (Deutsch)](${url("de", "features")})
-- [Changelogs (Deutsch)](${url("de", "changelog")})
-
-## Links
-
-- [Download the app](${REPO}/releases/latest)
-- [Source code and README](${REPO})
-`);
+  const link = (lang, label, href, text) => `- [${tr(lang, label)}${lang === "en" ? "" : ` (${tr(lang, "language.name")})`}](${href})${text ? `: ${tr(lang, text)}` : ""}`;
+  writeFileSync(join(dist, "llms.txt"), [
+    `# ${en["nav.brand"]}`, "", `> ${en["seo.intro"]}`, "",
+    link("en", "nav.features", url("en", "features"), "seo.features.description"),
+    link("en", "nav.changelog", url("en", "changelog"), "seo.changelog.description"),
+    link("en", "nav.scripts", `${SITE}docs/plugins.en.md`),
+    link("de", "nav.features", url("de", "features"), "seo.features.description"),
+    link("de", "nav.changelog", url("de", "changelog"), "seo.changelog.description"),
+    link("en", "seo.download", `${REPO}/releases/latest`),
+    link("en", "seo.source", REPO),
+    "",
+  ].join("\n"));
   return urls;
 }
