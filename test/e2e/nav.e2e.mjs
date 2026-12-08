@@ -105,6 +105,31 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
   assert.equal(await page.locator("#cee-sub-scripts").isVisible(), false, "the options of Plugins go with its page");
 });
 
+test("on a static host (the website) the emulator page points to the app instead of showing the device", async () => {
+  const page = await h.page();
+  // GitHub Pages has no page server behind it: /emu.json is a 404 there.
+  await page.route("**/emu.json", route => route.fulfill({ status: 404, contentType: "text/html", body: "Not found" }));
+  await page.goto(`${h.url}#emu`);
+  const note = page.locator("#cee-emu-web");
+  await note.waitFor();
+  assert.match(await note.textContent(), /läuft in der App GELUMPE/);
+  const link = note.locator("a");
+  assert.equal(await link.textContent(), "GELUMPE herunterladen");
+  assert.equal(await link.getAttribute("href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest");
+  assert.equal(await page.locator("#cee-emu-device").isVisible(), false, "no device drawing and no power key");
+  assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), false);
+  assert.equal(page.errors.length, 0, page.errors.join("\n"));
+});
+
+test("the page started by npm start keeps the device: its server answers /emu.json, even with no emulator", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#emu`);
+  await page.locator(".cee-main #cee-e2-power").waitFor();
+  await page.waitForLoadState("networkidle");
+  assert.equal(await page.locator("#cee-emu-web").isVisible(), false);
+  assert.equal(await page.locator("#cee-emu-device").isVisible(), true);
+});
+
 test("the sidebar stays put while the page scrolls", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 500 });

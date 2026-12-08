@@ -1474,6 +1474,8 @@ export default {
   "emu.start.app": "Der Emulator der App startet gerade nicht. Die App versucht es weiter; hilft das nicht, schließ sie und öffne sie neu. Was er meldet, steht in ~/.gelumpe/emu.log.",
   "emu.start.page": "Der Emulator läuft nicht. In der App GELUMPE startet er von selbst; wer die Seite aus dem Quelltext startet, nimmt npm start.",
   "emu.start.mobile": "Die Android-App hat keinen Emulator. Der läuft in der App am Rechner.",
+  "emu.web.text": "Der Emulator läuft in der App GELUMPE auf deinem Rechner, hier im Browser geht er nicht.",
+  "emu.web.link": "GELUMPE herunterladen",
   "emu.file.saved": " (vom letzten Mal)",
   "emu.file.synth": "{name}: Firmware der blauen Electribe 2 (Synth), erkannt{when}. Presets und Modulationen gibt es für sie nicht.",
   "emu.file.stock": "{name}: Korgs Original-Firmware 2.02, erkannt{when}.",
