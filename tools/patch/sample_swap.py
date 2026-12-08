@@ -3396,7 +3396,7 @@ def source(screens):
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
-    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source()
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 

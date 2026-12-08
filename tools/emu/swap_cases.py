@@ -1460,6 +1460,40 @@ def case_header_points_at_another_slot(payload, flash):
                   dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
 
 
+def case_a_broken_entry_costs_only_its_slot(payload, flash):
+    """A record cut off by the end of the file, or an index entry behind the end, fails only its own slot. The other samples keep
+    their names and load when a pattern needs them, as the firmware's own load goes on past such an entry. Before, the start's
+    pass over the names gave up on the whole file and the swap stopped (mode 2): no sample outside the first pattern ever loaded."""
+    samples = small(range(500, 506))
+    whole = sampleset.build({int(k): tuple(v) for k, v in samples.items()})
+    cut = whole[:-3000]                                     # the record of 505, the last one, ends 3000 bytes early
+    behind = bytearray(whole)
+    struct.pack_into('<I', behind, 16 + 504 * 4, len(whole) + 0x1000)
+    struct.pack_into('<I', behind, 16 + 1010 * 4, 0x12345678)   # a word behind the last slot, no slot of the device
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+    out = []
+    for name, library, bad in (("cut", cut, 505), ("behind", bytes(behind), 504)):
+        def rewrite(box, library=library):
+            volume = fat32.Volume(box.m.mmc.card.medium.data)
+            try:
+                volume.delete(path)
+                volume.write(path, library)
+            finally:
+                volume.close()
+        box = Box(payload, flash, samples, [500], bank={1: [503]}, cap=0x40000, before_boot=rewrite)
+        mode = box.state("MODE")
+        names = {s: bytes(box.m.uc.mem_read(NAMES + s * 32 + 12, 16)).split(b"\0")[0].decode("latin1")
+                 for s in range(501, 506) if s != bad}
+        box.key("play", 0.2)
+        box.choose(1)
+        box.until(lambda: box.resident(503), 6.0)
+        out.append(entry(f"a_{name}_entry_fails_only_its_slot",
+                         mode == 1 and all(n == f"s{s}" for s, n in names.items()) and box.residents() == [500, 503]
+                         and box.state("MODE") == 1 and not box.m.asserts,
+                         dict(mode=mode, names=names, loaded=box.residents(), mode_after=box.state("MODE"))))
+    return out
+
+
 def case_slot_anchor(payload, flash):
     """A slot's first load starts at the cluster the start pass over the names kept, also in a file that lies in pieces.
 
@@ -1515,7 +1549,7 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
           case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
-          case_switch_beats_loading, case_slot_anchor)
+          case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot)
 
 
 def group_entries(payload, flash, i):
