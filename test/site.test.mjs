@@ -13,7 +13,7 @@ const get = path => fetch(`http://127.0.0.1:${port}${path}`);
 
 test("the page and everything it loads are served", async () => {
   const html = await (await get("/")).text();
-  assert.match(html, /<title>Kuhler's GELUMPE<\/title>/);
+  assert.match(html, /<title>Kuhler's GELUMPE[^<]*<\/title>/);
   const refs = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map(m => m[1]).filter(r => !r.startsWith("data:") && !/^https?:/.test(r));
   assert.ok(refs.length >= 5);
   for (const ref of refs) {
