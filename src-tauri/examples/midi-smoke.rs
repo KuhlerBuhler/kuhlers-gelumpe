@@ -6,7 +6,13 @@ mod smoke {
         Ignore, MidiInput, MidiOutput,
     };
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
     use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+
+    /// The macOS runner takes about 12 s for the whole smoke even when it passes, and some runs take twice that.
+    /// The smoke checks that the bridge works, not how fast a shared runner is, so it gets its own generous limits;
+    /// the app's real limits stay in Config::default and createMidiTransport.
+    const LIMIT: Duration = Duration::from_secs(90);
 
     #[tauri::command]
     fn smoke_result(app: AppHandle, window: tauri::WebviewWindow, ok: bool, detail: String) {
@@ -51,32 +57,54 @@ mod smoke {
             window.__GELUMPE_APP = {{ version: "smoke", nativeMidi: true }};
             addEventListener("DOMContentLoaded", async () => {{
                 const report = (ok, detail) => window.__TAURI__.core.invoke("smoke_result", {{ ok, detail }});
+                const start = performance.now();
+                let step = "load";
+                const times = [];
+                const at = next => {{ times.push(`${{step}} ${{Math.round(performance.now() - start)}} ms`); step = next; }};
                 try {{
                     const {{ createMidiTransport }} = await import(new URL("./app/midi.mjs", location.href).href);
-                    const midi = createMidiTransport();
+                    const midi = createMidiTransport(globalThis, {{ sendTimeout: () => 20000 }});
+                    at("list");
                     const access = await midi.requestAccess();
                     const name = {name};
                     const out = [...access.outputs.values()].find(p => p.name.includes(name));
                     const input = [...access.inputs.values()].find(p => p.name === out?.name);
                     if (!out || !input) throw new Error("Own virtual pair missing");
                     const port = {{ out, in: input, name: out.name }};
+                    at("open");
                     await midi.openPort(port);
+                    at("send");
                     const reply = new Promise((resolve, reject) => {{
-                        const timer = setTimeout(() => reject(new Error("Channel reply timeout")), 5000);
+                        const timer = setTimeout(() => reject(new Error("Channel reply timeout")), 20000);
                         input.onmidimessage = event => {{ clearTimeout(timer); resolve([...event.data]); }};
                     }});
                     await out.send([0xf0, 0x7d, 1, 0xf7]);
+                    at("reply");
                     if ((await reply).join() !== "240,125,2,247") throw new Error("Reply bytes differ");
+                    at("close");
                     const closed = await midi.closePort(port);
                     if (closed.state !== "closed") throw new Error("Port not released");
-                    await report(true, "Actual WebKit adapter, invoke, OS virtual ports and Channel passed");
-                }} catch (error) {{ await report(false, `${{location.href}}: ${{error.message ?? String(error)}}`); }}
+                    at("done");
+                    await report(true, `Actual WebKit adapter, invoke, OS virtual ports and Channel passed (${{times.join(", ")}})`);
+                }} catch (error) {{
+                    const elapsed = Math.round(performance.now() - start);
+                    await report(false, `${{location.href}}: step ${{step}} after ${{elapsed}} ms (${{times.join(", ")}}): ${{error.message ?? String(error)}}`);
+                }}
             }});
         "#,
             name = serde_json::to_string(&name).unwrap()
         );
         tauri::Builder::default()
-            .manage(MidiService::new(Arc::new(NativeDriver), Config::default()))
+            .manage(MidiService::new(
+                Arc::new(NativeDriver),
+                Config {
+                    open_timeout: LIMIT / 4,
+                    list_timeout: LIMIT / 4,
+                    close_timeout: LIMIT / 4,
+                    send_base: LIMIT / 6,
+                    ..Config::default()
+                },
+            ))
             .manage(Mutex::new(sink))
             .manage(source)
             .invoke_handler(tauri::generate_handler![
@@ -95,8 +123,8 @@ mod smoke {
                     .build()?;
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(30));
-                    eprintln!("WebKit MIDI smoke exceeded 30 seconds");
+                    std::thread::sleep(LIMIT);
+                    eprintln!("WebKit MIDI smoke exceeded {} seconds", LIMIT.as_secs());
                     handle.exit(1);
                 });
                 Ok(())
