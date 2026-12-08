@@ -11,15 +11,44 @@ grep -q "Examination succeed" oocd.log || { echo "Keine Verbindung zur CPU: sitz
 python3 oc.py "capture halt" > h.txt
 ttb=$(python3 oc.py "capture {arm mrc 15 0 2 0 0}" | grep -o "0x[0-9a-f]*"); echo TTB $ttb
 [ "$ttb" = 0x8001c000 ] || { echo "Der Bootloader war noch nicht fertig. Gerät aus- und einschalten, dann nochmal starten."; python3 oc.py "capture resume"; exit 2; }
-python3 oc.py "capture {arm mcr 15 0 1 0 0 0x50078}" "capture {load_image $IMAGE 0xc0000000 bin}" | grep -v "^$"
+python3 oc.py "capture {arm mcr 15 0 1 0 0 0x50078}" | grep -v "^$"
+# Load and read back in 64 KiB pieces, so the user sees how far it is: 2 MiB take minutes at 500 kHz.
+size=$(wc -c < "$IMAGE" | tr -d " ")
+CHUNK=65536
+steps=$(( (size + CHUNK - 1) / CHUNK ))
+progress() {  # <label> <done>: one line, rewritten in place, with the time left
+  local el=$((SECONDS - t0)) left=""
+  [ "$2" -gt 0 ] && left=", noch ca. $(( (el * (steps - $2) / $2 + 59) / 60 )) min"
+  printf '\r%s: %d von %d (%d %%)%s   ' "$1" "$2" "$steps" $((100 * $2 / steps)) "$left"
+}
+t0=$SECONDS
+progress "Lade Firmware" 0
+for ((i = 0; i < steps; i++)); do
+  addr=$(printf '0x%x' $((0xc0000000 + i * CHUNK)))
+  out=$(python3 oc.py "capture {load_image $IMAGE 0xc0000000 bin $addr $CHUNK}")
+  if grep -qi "error" <<< "$out" || ! grep -q "downloaded" <<< "$out"; then
+    echo; echo "$out" | grep -v "^$" | tail -3
+    echo "Verbindung beim Laden verloren. Gerät aus? Kabel? Gerät aus und nochmal starten."
+    exit 4
+  fi
+  progress "Lade Firmware" $((i + 1))
+done
+echo
 # Read the image back before starting it: a loose wire corrupts bits without any other error. dump_image only reads
 # memory; verify_image would run a checksum routine on the CPU.
-rm -f readback.bin
-python3 oc.py "capture {dump_image $(pwd)/readback.bin 0xc0000000 $(wc -c < "$IMAGE" | tr -d " ")}" > /dev/null
-if ! cmp -s "$IMAGE" readback.bin; then
-  echo "Die Firmware kam nicht fehlerfrei im Speicher an. Kabel prüfen (Wackelkontakt?), Gerät aus und nochmal starten."
-  exit 3
-fi
+t0=$SECONDS
+progress "Prüfe Firmware" 0
+for ((i = 0; i < steps; i++)); do
+  off=$((i * CHUNK)); len=$((size - off < CHUNK ? size - off : CHUNK))
+  rm -f readback.bin
+  python3 oc.py "capture {dump_image $(pwd)/readback.bin $(printf '0x%x' $((0xc0000000 + off))) $len}" > /dev/null
+  if ! cmp -s readback.bin <(tail -c +$((off + 1)) "$IMAGE" | head -c "$len"); then
+    echo; echo "Die Firmware kam nicht fehlerfrei im Speicher an. Kabel prüfen (Wackelkontakt?), Gerät aus und nochmal starten."
+    exit 3
+  fi
+  progress "Prüfe Firmware" $((i + 1))
+done
+echo
 echo "Firmware im Speicher geprüft: fehlerfrei."
 cmds=()
 for p in $PATCH; do cmds+=("capture {mww ${p%=*} ${p#*=}}" "capture {mdw ${p%=*} 1}"); done

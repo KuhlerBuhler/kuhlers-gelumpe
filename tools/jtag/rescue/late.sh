@@ -10,7 +10,8 @@ sudo pkill openocd; sleep 0.3
 sudo pinctrl set "$(pin tms),$(pin tdi),$(pin tck)" ip pn; [ -n "$TRST" ] && sudo pinctrl set "$TRST" op dl
 echo "Warte, bis das Gerät aus ist..."; while pinctrl lev "$TMS" | grep -q 1; do sleep 0.05; done
 echo "Aus. Jetzt wieder einschalten."; while ! pinctrl lev "$TMS" | grep -q 1; do sleep 0.01; done
-echo "Ein ($(date +%T)). Bitte 45 Sekunden warten..."; sleep 45
+echo "Ein ($(date +%T)). Bitte 45 Sekunden warten, Gerät an lassen..."
+for s in 45 40 35 30 25 20 15 10 5; do printf '\r  noch %2d s ' "$s"; sleep 5; done; echo
 ./rescue.sh "$IMAGE" 500
 rc=$?
 [ $rc = 0 ] || echo "Rettung abgebrochen (Code $rc)."

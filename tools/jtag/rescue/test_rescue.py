@@ -61,11 +61,17 @@ for c in sys.argv[1:]:
     print(">", c)
     if "arm mrc 15 0 2 0 0" in c:
         print("0x8001c000")
-    m = re.search(r"dump_image (\S+) 0xc0000000 (\d+)", c)
+    if "load_image" in c and os.environ.get("FAKE_LOADERR") and "0xc0010000" in c:
+        print("Error: JTAG error while reading cpsr")
+    elif "load_image" in c:
+        print("downloaded 65536 bytes in 9.5s (6.7 KiB/s)")
+    m = re.search(r"dump_image (\S+) (0x[0-9a-f]+) (\d+)", c)
     if m:
-        data = bytearray(open(os.environ["FAKE_SRC"], "rb").read()[:int(m.group(2))])
-        if os.environ.get("FAKE_CORRUPT"):
-            data[12345] ^= 0x04
+        off, n = int(m.group(2), 16) - 0xC0000000, int(m.group(3))
+        data = bytearray(open(os.environ["FAKE_SRC"], "rb").read()[off:off + n])
+        bad = 70000 - off  # a flipped bit in the second piece
+        if os.environ.get("FAKE_CORRUPT") and 0 <= bad < n:
+            data[bad] ^= 0x04
         open(m.group(1), "wb").write(data)
 '''
 FAKE_SUDO = '''#!/bin/sh
@@ -77,7 +83,7 @@ exit 0
 
 
 class RescueReadback(unittest.TestCase):
-    def run_rescue(self, corrupt):
+    def run_rescue(self, corrupt=False, loaderr=False):
         with tempfile.TemporaryDirectory() as d:
             shutil.copy(os.path.join(HERE, "rescue.sh"), d)
             open(os.path.join(d, "oc.py"), "w").write(FAKE_OC)
@@ -87,10 +93,12 @@ class RescueReadback(unittest.TestCase):
             open(sudo, "w").write(FAKE_SUDO)
             os.chmod(sudo, os.stat(sudo).st_mode | stat.S_IEXEC)
             image = os.path.join(d, "image.bin")
-            open(image, "wb").write(os.urandom(64 * 1024))
+            open(image, "wb").write(os.urandom(200 * 1024))  # four 64 KiB pieces, the last one short
             env = dict(os.environ, PATH=bindir + os.pathsep + os.environ["PATH"], FAKE_SRC=image)
             if corrupt:
                 env["FAKE_CORRUPT"] = "1"
+            if loaderr:
+                env["FAKE_LOADERR"] = "1"
             r = subprocess.run(["bash", os.path.join(d, "rescue.sh"), image], env=env, capture_output=True, text=True)
             return r, open(os.path.join(d, "oc.log")).read()
 
@@ -99,12 +107,22 @@ class RescueReadback(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("fehlerfrei", r.stdout)
         self.assertIn("reg pc 0xc0000000", log)
+        self.assertEqual(log.count("load_image"), 4)
+        self.assertIn("Lade Firmware: 4 von 4 (100 %)", r.stdout)
+        self.assertIn("Prüfe Firmware: 4 von 4 (100 %)", r.stdout)
 
     def test_bad_readback_stops_before_start(self):
         r, log = self.run_rescue(corrupt=True)
         self.assertEqual(r.returncode, 3, r.stdout + r.stderr)
         self.assertIn("Kabel prüfen (Wackelkontakt?)", r.stdout)
         self.assertNotIn("reg pc", log)
+
+    def test_lost_connection_while_loading_stops(self):
+        r, log = self.run_rescue(loaderr=True)
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("Verbindung beim Laden verloren", r.stdout)
+        self.assertEqual(log.count("load_image"), 2)
+        self.assertNotIn("dump_image", log)
 
 
 _spec2 = importlib.util.spec_from_file_location("press2", os.path.join(HERE, "press2.py"))
