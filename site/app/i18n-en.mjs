@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "The file on the card is shorter than a header.",
   "samplefile.layout": "Layout not recognized",
   "samplefile.noAudio": "The file contains no audio.",
+  "samplefile.tooBig": "The sample has {size} MB, the Electribe can load at most {max} MB per sample.",
   "samplefile.notPcm": "This is not PCM (format number {format}). The Electribe only takes PCM.",
   "samplefile.bits": "{bits} bit doesn't work, the Electribe takes 16 or 24 bit.",
   "samplefile.channels": "{channels} channels don't work, the Electribe takes 1 or 2.",

@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "Het bestand op de kaart is korter dan een kop.",
   "samplefile.layout": "Opbouw niet herkend",
   "samplefile.noAudio": "Het bestand bevat geen audio.",
+  "samplefile.tooBig": "Het sample is {size} MB, de Electribe laadt hoogstens {max} MB per sample.",
   "samplefile.notPcm": "Dit is geen PCM (formaatnummer {format}). De Electribe neemt alleen PCM.",
   "samplefile.bits": "{bits} bit kan niet, de Electribe neemt 16 of 24 bit.",
   "samplefile.channels": "{channels} kanalen kan niet, de Electribe neemt 1 of 2.",
