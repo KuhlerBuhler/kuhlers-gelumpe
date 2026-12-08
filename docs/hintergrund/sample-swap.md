@@ -308,6 +308,8 @@ Karte gezogen und wieder gesteckt: FatFs' `f_close` auf ein Handle von vor dem Z
 
 `parse` verlangt, dass der Deskriptor des Datensatzes den angefragten Slot nennt. Zeigt der Index von 501 auf den Datensatz von 503, wird 501 als gescheitert markiert und nicht geladen (gemessen im Emulator, Fall `swap:a_record_of_another_slot_is_not_loaded`).
 
+Ein kaputter Eintrag kostet nur seinen eigenen Slot. Der Start prüft vom Index nur den Dateinamen am Anfang; ein Datensatz, den das Dateiende abschneidet, oder ein Indexeintrag hinter dem Dateiende lässt beim Namensdurchlauf nur diesen Slot aus, die übrigen bekommen ihre Namen und laden bei Bedarf, so wie Korgs eigener Lader an so einem Eintrag vorbei weiterlädt. Vorher brach der Durchlauf die ganze Datei ab und der Swap ging in Modus 2: außer den Samples des ersten Patterns lud keines mehr, der OSC-Drehgeber übersprang sie alle. Ein Lesefehler mitten in der Datei bricht weiter ab. Gemessen im Emulator, Fälle `swap:a_cut_entry_fails_only_its_slot` und `swap:a_behind_entry_fails_only_its_slot`.
+
 ## Part-Auswahl und OSC-Drehgeber
 
 Mit Swap (Modus 1) zeigt der OSC-Drehgeber jedes Sample, das einen Indexeintrag in der Datei hat, ob es im DSP liegt oder nicht. Ausgenommen sind nur Slots, deren Laden gescheitert ist (`FAILED`). Wählt der Regler ein ungeladenes Sample, lädt der Swap es nach, und der Part spielt das alte Sample weiter, bis die PCM vollständig übertragen und veröffentlicht ist (siehe unten, "Part-Auswahl wartet auf PCM"). Gemessen im Emulator:

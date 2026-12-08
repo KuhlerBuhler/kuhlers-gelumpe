@@ -853,10 +853,11 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(s.state('MODE'), 2)
                 self.assertEqual(s.owner()[2], 1)
 
-    def setup_names(self, *, seek=0, parsed=0x7E, record_slot=501, change_generation=False):
+    def setup_names(self, *, seek=0, parsed=0x7E, record_slot=501, change_generation=False, at_end=False):
         s = Swap()
         s.slot(501, active=False)
         s.slot(503, active=True)
+        s.uc.mem_write(p.FIL + 8, word(0x2000000 if at_end else 0x1000) + word(0x2000000))   # FatFs pointer, size
         s.events = []
         s.preview = b'Preview Name'.ljust(16, b'\0')
         for at, result in ((F['F_LSEEK'], seek), (F['PARSER'], parsed)):
@@ -914,6 +915,13 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(s.call('names_read', p.FIL), status)
                 self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
                 self.assertEqual(s.state('PREP'), 0)
+
+    def test_a_record_cut_by_the_end_of_the_file_fails_only_its_slot(self):
+        s = self.setup_names(parsed=4, at_end=True)
+        before = bytes(s.uc.mem_read(F['NAMES'], 1000 * 32))
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
+        self.assertEqual(s.call('loadable', 501), 0)
 
     def test_an_unloaded_factory_sample_of_the_file_gets_its_name(self):
         s = self.setup_names(record_slot=330)
