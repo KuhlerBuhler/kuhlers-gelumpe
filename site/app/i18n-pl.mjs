@@ -1432,6 +1432,8 @@ export default {
   "emu.start.app": "Emulator aplikacji teraz nie startuje. Aplikacja próbuje dalej; jeśli to nie pomaga, zamknij ją i otwórz ponownie. Co zgłasza, jest w ~/.gelumpe/emu.log.",
   "emu.start.page": "Emulator nie działa. W aplikacji GELUMPE startuje sam; kto uruchamia stronę ze źródeł, używa npm start.",
   "emu.start.mobile": "Aplikacja na Androida nie ma emulatora. Działa on w aplikacji na komputerze.",
+  "emu.web.text": "Emulator działa w aplikacji GELUMPE na twoim komputerze, tutaj w przeglądarce nie działa.",
+  "emu.web.link": "Pobierz GELUMPE",
   "emu.file.saved": " (z ostatniego razu)",
   "emu.file.synth": "{name}: firmware niebieskiej Electribe 2 (synth), rozpoznany{when}. Presetów i modulacji dla niej nie ma.",
   "emu.file.stock": "{name}: oryginalny firmware Korga 2.02, rozpoznany{when}.",

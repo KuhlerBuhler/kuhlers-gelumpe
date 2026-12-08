@@ -89,6 +89,22 @@ export async function findLink(taken) {
   return taken;
 }
 
+/** Where the app is downloaded: the newest release on GitHub. */
+const DOWNLOAD = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
+
+/**
+ * Whether this page has an emulator service behind it: the page server of `npm start` (and docker-compose) answers
+ * /emu.json, even with no emulator running. A static host such as GitHub Pages answers 404, and no emulator can run there.
+ */
+export async function served(fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl("./emu.json", { cache: "no-store" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A colour of the display seen through the display light: `light` is [red, green, blue], each 0 to 255, the share of the
  * time each light pin is on (tools/emu/backlight.py). White, the stock light, keeps the colour; dark makes it black.
@@ -281,6 +297,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   let resume = false;         // the service went away while the firmware ran: once it answers again, the page boots it again
 
   const deviceBox = el("div", { className: "cee-emu-device", id: "cee-emu-device" });
+  // On a static host (the website) no emulator can run: instead of the device a sentence says where it runs.
+  const webNote = el("p", { className: "cee-note cee-emu-web", id: "cee-emu-web", hidden: true }, [
+    t("emu.web.text"), " ",
+    el("a", { className: "cee-text-link", href: DOWNLOAD, target: "_blank", rel: "noopener noreferrer", textContent: t("emu.web.link") }),
+  ]);
+  let web = false;
   const status = el("p", { className: "cee-emu-status ui-sr-only", id: "cee-emu-status", role: "status" });
   const canvas = el("canvas", { className: "cee-lcd", id: "cee-emu-lcd", width: 128, height: 64 });
   canvas.setAttribute("role", "img");
@@ -602,7 +624,17 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   }
 
   const bar = el("div", { className: "cee-emu-bar" }, [status, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
-  root.replaceChildren(bar, deviceBox, where);
+  root.replaceChildren(bar, deviceBox, webNote, where);
+  // A real device on the cable still shows on the drawing ("Echtes Gerät"), also on the website.
+  const renderWeb = () => {
+    const note = web && !external;
+    webNote.hidden = !note;
+    if (note) root.dataset.web = ""; else delete root.dataset.web;
+  };
+  // The desktop app starts the emulator itself, the Android app says why it has none, a link names the service.
+  if (!window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !link) {
+    served().then(ok => { if (!ok && !link) { web = true; renderWeb(); } });
+  }
   const frame = el("div", { className: "cee-lcd-frame" }, [canvas, pixelGrid(canvas).node, offer]);
   frame.addEventListener("dragover", e => { if (!offer.hidden) { e.preventDefault(); frame.dataset.drag = ""; } });
   frame.addEventListener("dragleave", () => delete frame.dataset.drag);
@@ -719,6 +751,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       external = on;
       mirrored = mirrors;
       renderOffer();
+      renderWeb();
       if (!fake) device.setPower(on || lastState === "running" || lastState === "hung");
       if (on || was) { ledPlayer.table({}); device.showLeds({}, true); }
       if (!on && lastShade) drawShade(canvas, lastShade, light);
