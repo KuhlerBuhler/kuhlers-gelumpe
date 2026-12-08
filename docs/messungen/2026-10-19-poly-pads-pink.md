@@ -33,8 +33,16 @@ Einschalten, nicht auf der blauen (dort nicht gemessen).
 | Poly 1, Akkorde auf Step 1 bis 8, Step 8, dann 7 aus | beide Pads dunkel (bis 1.4.10 blieb das Blau des zuletzt ausgeschalteten Steps an: volles Blau galt als "noch nichts geschickt") |
 | die übrigen Pad-Farben-Fälle (Seiten, Überlappung, Datei, Power Save) | unverändert bestanden |
 
+Der Fix für das stehengebliebene Blau nimmt die Ausnahme für `0xFF` ("noch nichts geschickt") heraus. Dafür schickt jedes Pad
+beim Start einmal seine zweite LED mit: 658 statt 642 LED-Nachrichten in den ersten 6 s, Quelle: Messung (Emulator, PR #897).
+
+Der blasse Schweif einer per TIE gehaltenen Note leuchtet auf Mono- und Poly-Parts gleich; nur das Akkord-Pink gilt allein
+für Poly (gelesen in `pad_colors.py`: die Prüfung auf Voice Assign steht nur vor dem Zählen der Akkordnoten).
+
 ## Offen
 
 - Am Gerät nicht geprüft.
 - Im Stand schickt die Firmware ein Pad nur bei einer Änderung neu. Kommt die zweite Note eines Steps über STEP EDIT dazu,
   ohne dass das Pad neu geschickt wird, wird es erst beim nächsten Neuschicken pink.
+- Dieselbe Note zweimal in einem Step zählt als Akkord und zeigt Pink: `pch_starts` zählt jede belegte Notenstelle, die
+  nicht per TIE weiterklingt, gleiche Notennummern werden nicht zusammengefasst (gelesen).

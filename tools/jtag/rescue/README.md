@@ -50,3 +50,9 @@ before it broke, or a fresh build on the owner's ORIGINAL.BIN.
   Hacktribe build of 13.11.). LCD buffer `0xC031B310` and panel queue `0xC033E57C` are the same on both; the queue and
   event functions, the in-interrupt flag and the screen manager differ. `jt.py` knows only the red.
 - About ten quick SSH connections to the Pi block port 22 for some minutes; keep one session open.
+- The read-back uses `dump_image` and a compare, not `verify_image`: `verify_image` would run a checksum routine on the
+  device CPU.
+- `start.sh` keeps only hosts with port 22 open; a Pi that answers `raspberrypi.local` without SSH is skipped.
+  `GELUMPE_SSH_KEY` makes `start.sh` use a key file instead of the password.
+- Windows ssh has no connection sharing, so `start.ps1` asks for the Pi password twice (copy, then setup and rescue).
+- Keep `start.ps1` UTF-8 without BOM: a BOM breaks `irm | iex`. `start.bat` reads the local copy with `-Encoding UTF8`.

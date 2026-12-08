@@ -211,6 +211,8 @@ Abspielen vor Laden (gemessen im Emulator, Hacktribe rot, develop `bd6819e5`):
 - Vorher lief ein Schritt bis zum Budget von 15 ms weiter und ein Stück war 64 KiB groß; beim Vorauslesen der Nachbar-Patterns dauerten einzelne Schritte bis 175 ms. Gemessen: "Pattern laden" kam 117 und 178 ms nach dem Wechsel, ohne laufenden Schritt nach 0,2 bis 3,6 ms. Das ist der Hänger beim Wechsel, auch wenn alle Samples der Kette schon im DSP liegen.
 - Jetzt prüft der Schritt vor jedem Arbeitsteil, ob im Ring des CommandTask (`[[0xC034057C] + 8]`, Kopf `+8`, Ende `+0xC`, 64 Einträge) eine andere Nachricht wartet, und hört dann sofort auf. Der Rahmen schickt den nächsten Schritt wie bisher. Während der Sequencer spielt (Transport 1), ist ein Stück 16 KiB statt 64 KiB groß, ein Arbeitsteil hält den Task also nur kurz. Im Stand bleibt alles wie vorher.
 - Prioritäten der Tasks (`docs/hintergrund/skript-laufzeit.md`): CommandTask 6, Kartentreiber 5, VoiceTask 7. Der Ladeschritt verdrängt also weiter die VoiceTask, solange er rechnet. Ein Absenken unter die VoiceTask ist nicht gebaut.
+- Preis: das Vorauslesen beim Abspielen wird langsamer, im Fall unten 5,6 MB statt 8,9 MB in derselben Zeit. Für ein
+  Absenken unter die VoiceTask fehlt Code-Platz: die Bereiche des Swaps sind fast voll (siehe "Code-Platz danach").
 
 Fall: `swap:a_switch_load_does_not_wait_behind_the_read_ahead` (Kette 0 und 1, Nachbarn 2 und 249 mit zwölf Samples zu 1 MB, Kartenmodell nahe dem Gerät).
 
@@ -265,6 +267,9 @@ FatFs und Korgs Kartentreiber haben keine Sperre. Der Swap liest und schreibt `e
 - Hält `"SWPC"` länger als 2 s (Rest eines Neustarts mitten in einer Runde), gilt es als übrig, wird gelöscht und der Aufruf läuft.
 - Die blaue hat keinen Swap: dort springt `card_call` direkt in die Funktion (`script_card_gate_none.s`).
 - Die Ordner von `KORG/blechtribe` nach dem Start (`mg_frame_later`, UI-Task) gehen ebenso über `card_call`, siehe [Unterordner und rote Sicherung](../messungen/2026-11-09-unterordner-rote-sicherung.md).
+- Verworfen: die Ordner in den CommandTask verlegen. Das verschiebt das Rennen nur: Plugins rufen FatFs aus dem UI-Task,
+  und `plugin_api38_cases` stand dann auf rot, Hacktribe und Hacktribe blau an `SDCardDriver.cpp` Zeile 465 (CI und
+  lokal, PR #892). Darum bleiben alle Aufrufer in ihrem Task, und die Sperre sitzt an jedem FatFs-Aufruf.
 - Nicht gesperrt: Kartenzugriffe von Korgs eigenem Code, etwa der Dateibrowser von IMPORT SAMPLE im UI-Task (dort wartet der Swap ohnehin, Bildschirme 37 und 39) und Korgs Import, den das Vorhören im CommandTask ruft (`preview_command`).
 
 Quelle: Messung im Emulator, `swap_cases.py` Fall `ui_card_call_not_alongside_a_swap_read` (langsame Karte, ein Part auf einem Sample, das der DSP nicht hat, das Schreiben einer `korg.file`-Datei genau dann, wenn der Schritt beginnt). Ohne die Sperre auf rot und Hacktribe die Assertion `SDCardDriver.cpp` Zeile 465, mit ihr steht die Datei auf der Karte und das Sample ist geladen. Am Gerät nicht gemessen.

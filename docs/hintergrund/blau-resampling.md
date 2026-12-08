@@ -47,6 +47,21 @@ Host-Port schreibt, macht der Abgriff die Zeile vorher ungültig (`FLUSHINV`), w
 
 Werkzeug: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
 
+## Abgriff und Steuerzeile
+
+Gelesen in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` und `tools/patch/user_samples.py`:
+
+- Zwei Umleitungen in der Audioschleife, je 10 Byte (`P1.H`, `P1.L`, `JUMP (P1)`): `0xFFA0185A` nach dem Eingang (der eigene
+  Code führt `R1 = (A0 += A1)` und das Laden über `[P0++]` selbst aus) und `0xFFA018BA` nach der Ausgangsverstärkung (danach
+  `R4 = 1; R5 = R0 | R4`). Der Code liegt ab `0x01F12000`, als eigener DSP-Bootblock hinter dem letzten des Stroms.
+- Die Steuerzeile ist eine Cache-Zeile bei `0x01F12100`: `+8` der Monowert, `+16` die Marke `BRES` (der DSP-Code ist
+  geladen), `+20` die Position, `+24` das Ende. Der DSP schreibt, solange die Position unter dem Ende liegt; Ende 0 hält
+  die Aufnahme sofort an.
+- Laut CPLB-Tabelle des DSP ist die Steuerzeile write-through gecacht, darum `FLUSHINV` vor dem Lesen. Die Aufnahme
+  selbst liegt unter `0x01E00000`, dort cacht der DSP keine Daten: Stimmen und ARM sehen jeden Wert sofort.
+- Eine Aufnahme endet spätestens bei `0x1365A60`, dem Fensterende minus `0x80`: so passen ihre Nullen und der 32-Byte-Anfang
+  des nächsten Samples noch ins Fenster.
+
 ## Wie lang eine Aufnahme sein kann
 
 Der Platz für eigene Samples auf der blauen liegt zwischen dem Ende der Werkswellen und `0x1365AE0`. Mit der aus den WAVs

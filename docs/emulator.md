@@ -112,6 +112,13 @@ und vorne. Der Seitenserver gibt Port und Schlüssel dafür unter `/emu.json`
 aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 `PORT=9000 EMU_PORT=9001 npm start`.
 
+Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
+Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
+`#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
+laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"). Code: `served()` in
+`site/app/emulator.mjs`, Tests in `test/e2e/nav.e2e.mjs`. Ein e2e-Test, der `/emu.json` auf 404 lenkt, muss den
+404-Fehler des Browsers in der Konsole ausnehmen und auf die Antwort von `/emu.json` warten.
+
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
 
@@ -607,6 +614,11 @@ als diese 44 s wird es nur, wenn die Firmware weniger rechnet.
 Zeitgeber-Zähler aus einer Tabelle, Prozessorregister direkt über `reg_read` (1,7 µs), Zeitgeber-Konfiguration zwischengespeichert.
 Anzeige-Hash, Panel-Nachrichten, Flash-Befehle, DSP-Ladungen und Gerätezeit bleiben dabei gleich. Ein neuer Code-Hook (`Dev.call`)
 braucht `ctl_flush_tb`, sonst feuert er nicht; mit gesetzten Exit-Adressen gilt `until` bei `uc.emu_start` nicht.
+Ein Aufruf über `dev.call` lässt die Firmware erst bis zum nächsten Bildschirm-Tick laufen und ruft dann die Probe. In
+dieser Zeit laufen die echten Tasks weiter, etwa der Swap. Darum Aufträge (etwa `J_STATE`) erst setzen, wenn die Probe
+beginnt, nicht vor `dev.call`, und in Code-Hooks nur zählen, was die Probe selbst tut (eigener Task oder eigener Stack):
+ein Firmware-Task, der gleichzeitig in `native_resource_take` wartet, zählt sonst mit (`swap_integrity_cases.py`,
+`native_dsp_owner_cases.py`, PR #857).
 Quelle: Messung 2026-10-13/emulator-tempo.
 
 **Poll-Vorlauf für den DSP-Worker.** Die Firmware wartet in `0xC001462C` auf den DSP und liest `DSP_CTRL` zweimal je Durchlauf.
