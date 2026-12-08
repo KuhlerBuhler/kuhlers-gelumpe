@@ -2454,7 +2454,60 @@ def chord_cases(payload, flash, add, pad, wait):
     chord_start_cases(payload, flash, add, pad, wait)
     chord_off_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
+    selected_pad_cases(payload, flash, add, pad, wait)
     return []
+
+
+def selected_pad_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode: the firmware lights the pad of the selected part in blue (Part < and Part > move it, a pad pressed in TRIGGER
+    mode selects its part), and the pads show that part's steps. On that pad the colours of a step swap (Pascal's wish 08.12.): an
+    empty step stays blue, one note and the tail of a tied note go purple (red and blue, full brightness), a chord red. Parts 1 to
+    6 Poly 1, each with its step on the pad of its own part: 1 empty, 2 one note, 3 a chord, 4 empty, 5 a tail (tied from step
+    4), 6 a tail in the middle of a tie over steps 5 to 7."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    first = dev.u32(0xC033E6A4) + 4 + 0x800
+    plans = ({}, {1: (60, [63])}, {2: (60, [61, 65])}, {}, {3: (127, [61]), 4: (60, [61])},
+             {4: (127, [61]), 5: (127, [61]), 6: (60, [61])})
+    for part, plan in enumerate(plans):
+        live = first + 0x330 * part
+        dev.m.uc.mem_write(live + 2, bytes([2]))
+        for step in range(64):
+            gate, notes = plan.get(step, (0, []))
+            dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    blue, purple, red = (0, 255), (255, 255), (255, 0)
+    walk = [pad(dev, 0)]
+    for part in range(1, 6):
+        press(dev, 0x0F, wait=0.4)                       # Part >
+        walk.append(pad(dev, part))
+    want = [blue, purple, red, blue, purple, purple]
+    add("selected_pad_swaps_colours", walk == want and not dev.m.asserts,
+        f"selected pad of parts 1 to 6 (empty, one note, chord, empty, tail, tail): {walk}, want {want}")
+    for _ in range(3):
+        press(dev, 0x0B, wait=0.4)                       # Part <
+    back = [pad(dev, n) for n in range(16)]
+    add("selected_pad_follows_part_keys", back[2] == red and all(back[n] == (0, 0) for n in range(16) if n != 2) and not dev.m.asserts,
+        f"Part < three times from part 6 to part 3 (its chord on the selected pad): {back}")
+    press(dev, 0x13, wait=0.4)                           # TRIGGER mode, pad 6 selects part 6
+    dev.m.send([4, 5, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 5, 0, 0, 0])
+    dev.run(0.3)
+    press(dev, 0x15, wait=0.5)
+    picked = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_trigger", picked[5] == purple and picked[4] == red and picked[6][0] == picked[6][1] < 255 and not dev.m.asserts,
+        f"pad 6 pressed in TRIGGER mode, then SEQUENCER: {picked}")
+    dev.m.send([0, 0x15, 1, 0, 0])                       # SEQUENCER held + pad 3 selects part 3 quietly (TRIGGER held would switch modes)
+    dev.run(0.2)
+    dev.m.send([4, 2, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 2, 0, 0, 0])
+    dev.run(0.2)
+    dev.m.send([0, 0x15, 0, 0, 0])
+    dev.run(0.4)
+    held = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_sequencer_held", held[2] == red and all(held[n] == (0, 0) for n in range(8) if n != 2) and not dev.m.asserts,
+        f"SEQUENCER held + pad 3 (part 3, its chord on pad 3): {held}")
 
 
 def chord_start_cases(payload, flash, add, pad, wait):

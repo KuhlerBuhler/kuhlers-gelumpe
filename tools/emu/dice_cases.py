@@ -383,7 +383,7 @@ def case_leds(payload, flash):
     box.combo()
     recs = box.records(0)
     # A step that continues the note of the step before it (that one on with gate TIE, the same note) is a tail: pad_colors.py
-    # draws it dimmer, and under the cursor in the cursor's colour alone, without red. The roll is random, so tails are left
+    # draws it dimmer, and on the selected part's pad at full brightness in the overlap colour. The roll is random, so tails are left
     # out on both sides; pad_colors' own cases check them.
     tail = {s for s in range(32) if recs[s][0] == 1 and recs[s - 1][0] == 1 and recs[s - 1][1] == 127 and recs[s - 1][4] == recs[s][4]}
     lit = sorted(n for n, v in box.leds().items() if v[0] > 0 and n not in tail)

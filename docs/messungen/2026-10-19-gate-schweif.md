@@ -22,7 +22,8 @@ zusammen mit den Akkorden in Pink ([Poly-Pads](2026-10-19-poly-pads-pink.md)).
   Helligkeitsstufe von LED DIMMING raus (255, 96, 47, 23, 11 von 255; die Grenze zwischen zwei Stufen ist ihr geometrisches Mittel),
   nie unter Stufe 1: bei langen Bindungen fielen die letzten Pads sonst auf 31 oder 15 und sahen am Gerät aus wie aus (Meldung
   eines Testers, 08.12.). Der Trigger bleibt, wie die Firmware ihn zeigt. Gezählt werden höchstens 16 Steps vor und hinter dem Step.
-- Läuft der Cursor über einen Schweif-Step, zeigt das Pad die Überlagerung wie sonst auch.
+- Liegt das Pad des gewählten Parts (Blau) auf einem Schweif-Step, zeigt es die Überlagerung wie bei einer Note (mit Rot und Blau:
+  Pink) bei voller Helligkeit; vor dem 08.12. war es dort nur blau.
 - Die Firmware schickt beim Ändern eines Steps nur dessen Pad. Deshalb gehen bei jedem Pad, das sie schickt, die anderen Pads
   noch einmal raus, wenn sich ihr Schweif geändert hat, auch die davor: ein Step mitten in einer Bindung ändert die Länge der
   ganzen Note.

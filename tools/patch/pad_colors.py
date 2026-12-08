@@ -19,6 +19,10 @@ eighth of the brightness, so the trigger stands out and the tail shows how far t
 the pads behind it go out again where their tail changed (a tie set on one step changes the next pad, which the firmware does not
 send). Sampler only, with the chords.
 
+The selected pad (Pascal's wish 08.12.): in SEQUENCER mode the firmware lights the pad of the selected part in blue (manager +
+0xB60; Part < and Part > move it, a pad in TRIGGER mode selects its part). On it the colours of a step swap: one note and a tail
+take the overlap (the colour left, pink, at full brightness), a chord the PART colour (red), an empty step stays in SELECT.
+
 The viewed pattern (decision 29.10., docs/messungen/2026-10-29-vorschau-pads.md): while the pattern switch shows another pattern
 on the pads (its display cell is not the pattern in RAM's accessor), every pad of PART MUTE and SEQUENCER takes the chords' colour,
 the cursor over a lit pad the colour that is left, so the pads of the viewed pattern differ from the playing one's.
@@ -529,15 +533,16 @@ pc_map:
 pm_chord:                               ; a chord: pink as the PART colour, or the colour left when PART or SELECT is pink
     cmp r7, #2                          ; a pad of the viewed pattern: the same colour, the cursor over a lit pad in the
     beq pm_chord_part                   ; overlap colour, so the selected part still shows whether it is lit
-    add r12, r4, r8, lsl #3             ; the cursor on a chord shows in the SELECT colour: the overlap of the chord's PART
-    ldrb r3, [r12, #LED_VALUE + 8]      ; colour is the usual PART colour, the cursor vanished there (device 20.10.)
-    cmp r3, #0
+    add r12, r4, r8, lsl #3             ; the selected pad swaps the colours of a step (Pascal's wish 08.12.): on a tail as on
+    ldrb r3, [r12, #LED_VALUE + 8]      ; one note, the firmware's red and blue (the colour left, full brightness), on a chord
+    cmp r3, #0                          ; the PART colour (the chord's own colour left would hide the cursor, device 20.10.)
     beq pm_chord_part
+    cmp r7, #1
+    bne pm_go
     ldrb r2, [r12, #LED_VALUE]
     cmp r3, r2
     movhi r2, r3
-    mov r0, r6, lsr #4
-    and r0, r0, #15
+    and r0, r6, #15
     b pm_colour
 pm_chord_part:
     and r0, r6, #15
