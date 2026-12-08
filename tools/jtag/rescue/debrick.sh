@@ -1,7 +1,7 @@
 #!/bin/bash
 # One-stop debrick on a Raspberry Pi 4 with Korg's original firmware: check the file, find the wire order, load the
 # image into RAM, verify it, start it, then press the keys to SOFTWARE UPDATE over JTAG (press2.py) and show the display
-# here, so the device may lie upside down. The yes that writes the flash is only pressed after you typed JA.
+# here, so the device may lie upside down. Then it presses the yes on its own: the device writes the flash.
 # Usage: ./debrick.sh [SYSTEM.VSB]     without an argument it offers the files in ./firmware/
 # Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
 set -u
@@ -37,20 +37,17 @@ echo
 echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Ich drücke die Tasten bis SOFTWARE UPDATE."
 echo "    Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken."
 if python3 press2.py --model "$model" update; then
+  # No question here: the person may stand at the device, far from the keyboard, and wants the rescue anyway.
+  # check-vsb.py allowed only Korg's original for this model, and rescue.sh read the RAM image back.
   echo
-  echo "Oben siehst du das Display: \"SOFTWARE UPDATE / Are You Sure ?\"."
-  echo "Jetzt schreibt das Gerät die Firmware von der SD-Karte in den Flash. Volle Batterien oder Netzteil."
-  read -rp "Tippe JA und Enter, um zu schreiben (alles andere bricht ab): " yes
-  if [ "$yes" = JA ]; then
-    python3 press2.py --model "$model" confirm
-    cat <<'MSG'
-Das Gerät schreibt jetzt. NICHT ausschalten, bis das Display "Please Reboot" zeigt (etwa eine Minute).
-Mit "python3 press2.py show" siehst du das Display. Danach aus- und einschalten: es startet normal.
+  echo "Das Display zeigt \"SOFTWARE UPDATE / Are You Sure ?\". Ich drücke jetzt Ja."
+  python3 press2.py --model "$model" confirm
+  cat <<'MSG'
+Das Gerät schreibt jetzt die Firmware von der SD-Karte in den Flash. NICHT ausschalten, bis das Display
+"Please Reboot" zeigt (etwa eine Minute). Mit "python3 press2.py show" siehst du das Display.
+Danach aus- und einschalten: es startet normal.
 MSG
-    exit 0
-  fi
-  echo "Abgebrochen. Nichts geschrieben. Das Gerät kannst du einfach ausschalten."
-  exit 1
+  exit 0
 fi
 cat <<'MSG'
 

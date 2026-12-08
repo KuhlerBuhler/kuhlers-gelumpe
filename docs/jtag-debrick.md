@@ -55,7 +55,7 @@ schreibt, und das fragt das Gerät selbst nach.
 6. **SOFTWARE UPDATE.** Läuft die Firmware, drückt `debrick.sh` die Tasten über JTAG (`press2.py`): MENU, EDIT <
    bis DATA UTILITY, MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY RESET), MENU
    (Versionsanzeige), MENU ("Are You Sure ?"). Jeden Schritt meldet es im Fenster und prüft am
-   Bildschirm im RAM, dass er geklappt hat; am Ende zeigt es das Display. Dann fragt es dich: erst wenn du `JA` tippst, drückt es das letzte MENU, und das Gerät schreibt
+   Bildschirm im RAM, dass er geklappt hat; am Ende zeigt es das Display. Dann drückt es ohne Rückfrage das letzte MENU, und das Gerät schreibt
    die Firmware von der Karte in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display "Please Reboot" zeigt, dann aus und
    ein. Klappen die Tasten über JTAG nicht, sagt das Skript, wie es am Gerät geht (dieselbe Folge von Hand).
    Im [Emulator](glossary.md#emulator) mit Korgs 2.02 rot und blau geprüft (`tools/emu/jtag_keys_probe.py`,
