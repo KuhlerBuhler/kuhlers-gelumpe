@@ -2419,7 +2419,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, колір вибраного пада: 0 червоний, 1 синій, 2 рожевий. Ніколи не збігається з PAD COLOR: запис, який зробив би їх однаковими, міняє їх місцями.",
   "api.object.padColor.overlap": "OVERLAP, колір пада, який світиться і вибраний: 0 колір, що залишився, 1 червоний, 2 синій, 3 рожевий.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT в економії енергії: 0 власне затемнення прошивки, від 1 до 15 світло з цією яскравістю.",
-  "api.object.powerSave.ledDimming": "LED DIMMING в економії енергії як ступінь, від 0 до 5: 0 без затемнення, 5 найтемніше.",
+  "api.object.powerSave.ledDimming": "LED DIMMING в економії енергії як ступінь яскравості, від 0 до 5: 5 без затемнення, 1 найтемніше, 0 вимкнено.",
   "api.object.features.mfx2": "MFX 2 увімк. (1) або вимк. (0). Діє з наступного запуску, сторінка про це каже.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: чи чекає зміна патерна другого натискання (1) чи ні (0). Діє одразу.",
   "api.object.features.tapMotion": "TAP MOTION: 0 вимк., 1 увімк., 2 один раз. Діє одразу.",

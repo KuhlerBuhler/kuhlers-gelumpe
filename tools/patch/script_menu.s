@@ -144,7 +144,7 @@
 ; P0.L in the DSP boot stream in RAM (TUBE_MARK) holds the routine's address (TUBE_MARK_ON); both are per build (script_hooks.py)
 .equ M_TUBE_DRIVE, 0x1C5      ; byte: TUBE DRIVE 1 to 7, also while TUBE is OFF; 0 before a file with TUBE ON was read: TUBE_DEFAULT
 .equ M_TUBE_SENT, 0x1C6       ; byte: the TUBE field the DSP holds plus TUBE ASYM times 8 (0 OFF: the boot stream leaves the block zero)
-.equ LED_DIM_TOP, 5            ; LED DIMMING: the darkest step of the page (led_dim_code has one byte per step 0 to 5)
+.equ LED_DIM_TOP, 5            ; LED DIMMING: the brightest stage of the page (led_dim_code has one byte per stage 0 to 5)
 .equ M_TUBE_ASYM, 0x1C7       ; byte: TUBE ASYM 0 to 7 xor TUBE_ASYM_DEFAULT, as bits 5 to 7 of byte 4 of a version 5 settings file hold it (0 without one: the default)
 .equ TUBE_DEFAULT, 5
 .equ TUBE_ASYM_DEFAULT, 4    ; the TUBE ASYM a file without the field has; the field holds TUBE ASYM xor this, so the default writes no version 5
@@ -4037,7 +4037,7 @@ menu_text_save:
     bleq menu_copy
     blne menu_dec
     b menu_text_look_line3
-; LED DIMMING (34): how much power save dims the LEDs, step 0 (not at all) to 5 (darkest), from the patch pad-colors
+; LED DIMMING (34): how bright the LEDs stay in power save, stage 5 (not dimmed) to 1 (dimmest), 0 off, from the patch pad-colors
 menu_text_ledsave:
     add r0, r5, #M_TITLE
     ldr r1, =str_led_dim
@@ -4049,7 +4049,7 @@ menu_text_ledsave:
     add r0, r5, #M_VALUE
     bl menu_dec
     b menu_text_look_line3
-; r0 = the code pad_colors.py keeps (the percent of a BLECH up to 1.4.x, 0 never written) -> r0 = the step 0 to 5 nearest to
+; r0 = the code pad_colors.py keeps (the percent of a BLECH up to 1.4.x, 0 never written) -> r0 = the stage 0 to 5 nearest to
 ; it (led_dim_step). Clobbers nothing else.
 led_dim_index:
     cmp r0, #12
@@ -7780,7 +7780,7 @@ menu_value_over:
     mov r1, #48                 ; the pads show it at once, not only after the menu
     bl menu_pc_call
     b menu_value_look_done
-; LED DIMMING: the dial goes through the steps 0 to 5, the patch pad-colors keeps the step's code and sends the LEDs; WRITE keeps it
+; LED DIMMING: the dial goes through the stages 0 to 5, the patch pad-colors keeps the stage's code and sends the LEDs; WRITE keeps it
 menu_value_ledsave:
     mov r1, #28
     bl menu_pc_call
@@ -9194,10 +9194,10 @@ sub_kinds:                      ; the kinds of the pages of DISPLAY, LED, PAD CO
     .byte 22, 23, 35, 57, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0       ; SPLASH: IMPORT, DRAW, RESET (device 22.10.: three rows of their own in CUSTOMIZATION were too many), LOADING ANIM, ANIM LOOP
 sub_counts:                     ; LED: KNOB LEDS, the last, only where the set has the pad colours (menu_count_features)
     .byte 7, 9, 3, 3, 3
-led_dim_step:                   ; LED DIMMING: the step 0 to 5 of each code 0 to 11 the patch keeps (pad_colors.py:LED_DIM_STEP)
-    .byte 3, 4, 5, 5, 0, 1, 1, 2, 2, 3, 3, 4
-led_dim_code:                   ; and the code each step 0 to 5 stores (pad_colors.py:LED_DIM_CODE)
-    .byte 4, 5, 7, 0, 11, 2
+led_dim_step:                   ; LED DIMMING: the stage 0 to 5 of each code 0 to 11 the patch keeps (pad_colors.py:LED_DIM_STEP)
+    .byte 2, 1, 1, 0, 5, 4, 4, 3, 3, 2, 2, 1
+led_dim_code:                   ; and the code each stage 0 to 5 stores (pad_colors.py:LED_DIM_CODE)
+    .byte 3, 11, 0, 7, 5, 4
 meter_palette:                  ; red, green, blue of the colours 1 to 7, then the firmware's colours of the four zones
     .byte 0, 0, 0,  160, 160, 160,  255, 0, 0,  0, 255, 0,  0, 0, 255,  255, 160, 0,  0, 200, 255,  255, 0, 160
     .byte 120, 120, 120,  0, 0, 255,  0, 255, 0,  255, 0, 0

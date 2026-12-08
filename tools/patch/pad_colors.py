@@ -29,7 +29,8 @@ changes, the other may have to change too (it takes the overlap colour or gives 
 With the default colours (red, blue) or no setting written only the chords change; with EXIT held at power-on nothing does. Nothing goes to flash.
 
 Power save: while the firmware dims the backlight (its flag 0xC00F9310, set by 0xC0028AB4), every LED goes out dimmed by the
-BLECH page POWER SAVE, LED DIMMING (steps 0 to 5, 3 when never set, on a curve the eye sees in even steps, LED_DIM_KEEP; the
+BLECH page POWER SAVE, LED DIMMING (stages 5 brightest to 1 dimmest, 0 off, 2 when never set, on a curve the eye sees in even
+steps, LED_DIM_KEEP; the
 panel takes levels: the plugin Pulsieren pulses smoothly on the device, 18.10.); the knob LEDs too, unless KNOB LEDS is OFF (then dark, as without power
 save; device test 15.11.: they went dark in power save whatever KNOB LEDS said, and ON did not bring them back). The hook at the start
 of 0xC0028AB4 runs the firmware's function and sends every LED again when the state changed, so the pads dim and come back
@@ -79,29 +80,42 @@ S_CACHE = 0x4C                  # 16 words: pc_chord's result for each pad
 S_IDLE = 0x8C                   # byte: the percent IDLE POWER SAVE keeps (script_idle.s:PC_IDLE writes it), FF never written
 _PC_IDLE = re.search(r"\.equ PC_IDLE, PC_CODE \+ (0x[0-9A-Fa-f]+)", Path(__file__).with_name("script_idle.s").read_text())
 assert _PC_IDLE and CODE_AT + int(_PC_IDLE[1], 16) == STATE + S_IDLE < STATE_END, "script_idle.s:PC_IDLE must be STATE + S_IDLE"
-# LED DIMMING: the page shows steps 0 to 5 (device wish 03.12., before it showed percent). The patch keeps a code 0 to 11 in
-# bits 12 to 15 of the setting word, the percent a BLECH up to 1.4.x dimmed by (LED_DIM_PERCENT; 0, a setting never written,
-# was 75). Each code goes out as the step nearest to it (LED_DIM_STEP, a tie takes the lighter step, 75 and never written
-# the default step 3), so a file from before shows the nearest step at once and keeps its bytes until the next WRITE stores
-# the step's own code (LED_DIM_CODE). The part of the brightness a step keeps, in 256ths, (brightness * keep + 255) >> 8: the
-# panel shows 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed), so the curve starts at 96
-# for 10 percent and every further 10 percent keeps 0.7 of the one before (perceptual, not linear). The steps take every
-# second point of it, 0, 10, 30, 50, 70, 90 percent, so each step keeps about half of the one before; 3 is the 50 percent of
-# 1.5 test builds (23 of 255), 5 the darkest point of the curve that still lights a LED.
+# LED DIMMING: the page shows the brightness the LEDs keep in power save as a stage 0 to 5 (Pascal's decision 08.12.: 5 the brightest,
+# 1 the dimmest that still lights, 0 off; until then the page counted the other way, 0 not dimmed to 5 darkest, and before 03.12.
+# it showed percent). The patch keeps a code 0 to 11 in bits 12 to 15 of the setting word, the percent a BLECH up to 1.4.x dimmed
+# by (LED_DIM_PERCENT; 0, a setting never written, was 75). Each code goes out as the stage nearest to it (LED_DIM_STEP, a tie takes
+# the lighter stage, 75 and never written the default stage 2, only 100 is off, as it was in 1.4.x), so a file from before shows its
+# stage at once and keeps its bytes until the next WRITE stores the stage's own code (LED_DIM_CODE). The part of the brightness a
+# stage keeps, in 256ths, (brightness * keep + 255) >> 8 (LED_DIM_LEVEL, also the levels of a tie's tail, pc_stages): the panel shows
+# 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed), so the curve starts at 96 for 10 percent and
+# every further 10 percent keeps 0.7 of the one before (perceptual, not linear). The stages take every second point of it, 0, 10,
+# 30, 50, 70 percent, so each keeps about half of the one above; 2 is the 50 percent of 1.5 test builds (23 of 255).
 LED_DIM_PERCENT = (75, 80, 90, 100, 0, 10, 20, 30, 40, 50, 60, 70)
-LED_DIM_STEPS = (0, 10, 30, 50, 70, 90)
-LED_DIM_DEFAULT = 3
-LED_DIM_STEP = tuple(LED_DIM_DEFAULT if p == 75 else min(range(len(LED_DIM_STEPS)), key=lambda k: (abs(LED_DIM_STEPS[k] - p), k))
-                     for p in LED_DIM_PERCENT)
+LED_DIM_STEPS = (100, 70, 50, 30, 10, 0)        # the percent each stage 0 to 5 dims by
+LED_DIM_DEFAULT = 2
+LED_DIM_STEP = tuple(LED_DIM_DEFAULT if p == 75 else 0 if p == 100 else
+                     min(range(1, len(LED_DIM_STEPS)), key=lambda k: (abs(LED_DIM_STEPS[k] - p), -k)) for p in LED_DIM_PERCENT)
 LED_DIM_CODE = tuple(LED_DIM_PERCENT.index(75 if k == LED_DIM_DEFAULT else p) for k, p in enumerate(LED_DIM_STEPS))
-_STEP_KEEP = tuple(255 if p == 0 else round(96 * 0.7 ** ((p - 10) / 10)) for p in LED_DIM_STEPS)
-LED_DIM_KEEP = tuple(_STEP_KEEP[k] for k in LED_DIM_STEP)
-assert all(LED_DIM_STEP[c] == k for k, c in enumerate(LED_DIM_CODE)), "a step's own code must read back as that step"
+LED_DIM_LEVEL = tuple(0 if p == 100 else 255 if p == 0 else round(96 * 0.7 ** ((p - 10) / 10)) for p in LED_DIM_STEPS)
+LED_DIM_KEEP = tuple(LED_DIM_LEVEL[k] for k in LED_DIM_STEP)
+assert all(LED_DIM_STEP[c] == k for k, c in enumerate(LED_DIM_CODE)), "a stage's own code must read back as that stage"
+assert LED_DIM_LEVEL == (0, 11, 23, 47, 96, 255), LED_DIM_LEVEL
+# A tie's tail (pc_chord, pm_colour): its share of the brightness goes out as the stage nearest to it on the same curve (the
+# geometric middle between two stages splits them), never below stage 1, so a pad whose note still sounds never looks dark
+# (tester report 08.12.: on long ties the last pads of a tail fell to 31 and 15 of 255 and looked dark).
+TAIL_SPLITS = tuple(round((LED_DIM_LEVEL[k] * LED_DIM_LEVEL[k + 1]) ** 0.5) for k in range(len(LED_DIM_LEVEL) - 2, 0, -1))
+
+
+def tail_level(value):
+    """The brightness a tail with share `value` of the firmware's brightness (0 to 255) goes out with: the nearest lit stage."""
+    for split, level in zip(TAIL_SPLITS + (0,), LED_DIM_LEVEL[:0:-1]):
+        if value >= split:
+            return level
 
 
 def led_dim(value, step, idle=100):
-    """The brightness a LED goes out with while dimmed: LED DIMMING step `step` 0 to 5 (rounded up, so a lit LED stays lit),
-    with IDLE POWER SAVE keeping `idle` percent the darker of the two."""
+    """The brightness a LED goes out with while dimmed: LED DIMMING stage `step` 0 to 5 (rounded up, so a lit LED stays lit unless
+    the stage is 0), with IDLE POWER SAVE keeping `idle` percent the darker of the two."""
     return (value * min(LED_DIM_KEEP[LED_DIM_CODE[step]], idle * 41 >> 4) + 255) >> 8
 
 
@@ -179,8 +193,8 @@ SOURCE = """
     b pc_texts                  ; +12 (kind) -> r0 = title, r1 = the colour's name
     b pc_over_set               ; +16 (OVERLAP 0 the colour left, 1 red, 2 blue, 3 pink): stored, the pads sent again later
     b pc_over_get               ; +20 -> r0 = OVERLAP
-    b pc_keep_set               ; +24 (LED DIMMING code 0 to 11, LED_DIM_CODE; 0 the default step 3): stored, the LEDs sent again later
-    b pc_keep_get               ; +28 -> r0 = the LED DIMMING code (script_menu.s:led_dim_step turns it into the step)
+    b pc_keep_set               ; +24 (LED DIMMING code 0 to 11, LED_DIM_CODE; 0 the default stage 2): stored, the LEDs sent again later
+    b pc_keep_get               ; +28 -> r0 = the LED DIMMING code (script_menu.s:led_dim_step turns it into the stage)
 b pc_colour_get             ; +32 (kind 24 PAD COLOR or 25 SELECT COLOR) -> r0 = its colour, 0 red, 1 blue, 2 pink
 b pc_colour_set             ; +36 (kind, colour): stored, the pads sent again later; a colour the other kind has swaps the two
 b pc_knob_set               ; +40 (KNOB LEDS 1 OFF or 0 ON, r1 = 1 send them now): stored
@@ -199,46 +213,40 @@ pc_knob_set:
     moveq r0, #1
     streq r0, [r12, #S_PEND]
     bxeq lr
-    push {r4, r5, lr}
+    mov r0, #0
+    mov r1, #KNOB_LAST + 1
+    b pc_send_leds
+
+; r0 = the first LED, r1 = the one behind the last: each goes out again through the firmware's send function (and so through
+; pc_tail). Keeps r4 to r11.
+pc_send_leds:
+    push {r4, r5, r6, lr}
+    mov r5, r0
+    mov r6, r1
     ldr r4, =LEDMGR_PTR
     ldr r4, [r4]
+psl_led:
     cmp r4, #0
-    beq pks_out
-    mov r5, #0
-pks_led:
+    cmpne r5, r6
+    beq psl_out
     mov r0, r4
     mov r1, r5
     mov r2, #1
     bl LED_SEND
     add r5, r5, #1
-    cmp r5, #KNOB_LAST
-    bls pks_led
-pks_out:
-    pop {r4, r5, pc}
+    b psl_led
+psl_out:
+    pop {r4, r5, r6, pc}
 
 ; From a page of the menu (OVERLAP, LED DIMMING): every LED goes out again at once through the firmware's send function and so
 ; through pc_tail, in the new setting. The resend S_PEND leaves for later waits for the main screen, so in the menu the LEDs kept
 ; the old setting until the menu was left (device test 15.11.). Keeps r4 to r11.
 pc_send_all:
-    push {r4, r5, lr}
     ldr r12, =STATE
     mov r0, #0
     str r0, [r12, #S_PEND]
-    ldr r4, =LEDMGR_PTR
-    ldr r4, [r4]
-    cmp r4, #0
-    beq psa_out
-    mov r5, #0
-psa_led:
-    mov r0, r4
-    mov r1, r5
-    mov r2, #1
-    bl LED_SEND
-    add r5, r5, #1
-    cmp r5, #LED_COUNT
-    blo psa_led
-psa_out:
-    pop {r4, r5, pc}
+    mov r1, #LED_COUNT
+    b pc_send_leds
 
 pc_knob_get:
     ldr r12, =STATE
@@ -295,7 +303,6 @@ pc_set:
 
 ; r0 = PART, r1 = SELECT: stored, and every pad LED sent again (a page of the menu changed them). Keeps r4 to r11.
 pc_store:
-    push {r4, r5, lr}
     orr r0, r0, r1, lsl #4
     ldr r12, =STATE
     ldr r1, [r12, #S_SETTING]
@@ -304,21 +311,9 @@ pc_store:
     and r1, r1, #0xF300
     orr r0, r0, r1
     str r0, [r12, #S_SETTING]
-    ldr r4, =LEDMGR_PTR
-    ldr r4, [r4]
-    cmp r4, #0
-    beq pcs_out
-    mov r5, #LED_PAD_FIRST
-pcs_led:
-    mov r0, r4
-    mov r1, r5
-    mov r2, #1
-    bl LED_SEND
-    add r5, r5, #1
-    cmp r5, #LED_PAD_FIRST + 32
-    blo pcs_led
-pcs_out:
-    pop {r4, r5, pc}
+    mov r0, #LED_PAD_FIRST
+    mov r1, #LED_PAD_FIRST + 32
+    b pc_send_leds
 
 ; SELECT in the file is 0 blue, 1 red, 2 pink, so that a file without it (0) is the firmware's blue
 ; r0 = OVERLAP 0 to 3: into bits 8 to 9 of the setting word, the colours as they are; the pads go out again with the next
@@ -592,9 +587,17 @@ pm_colour:                              ; r0 = colour, r2 = brightness
     blo pm_lit
     cmp r3, #0
     bne pm_lit
+    cmp r2, #0
+    beq pm_lit
     sub r12, r7, #2
     mul r2, r12, r2
     mov r2, r2, lsr #8
+    ldr r12, =pc_stages                 ; on the nearest stage of LED DIMMING's curve, at least stage 1 (TAIL_SPLITS)
+pm_stage:
+    ldrb r1, [r12], #2
+    cmp r2, r1
+    blo pm_stage
+    ldrb r2, [r12, #-1]
 pm_lit:
     mov r1, #0
     cmp r0, #1                          ; blue or pink: the blue LED
@@ -608,7 +611,8 @@ pm_lit:
 ; pads show): r0 = 1 when the part is Poly 1 or 2 and 2 or more notes start on the step; r0 = 3 to 258 when no
 ; note starts there but notes tied over from the steps before still sound (device wish 17.10. and 19.10.): the brightness is
 ; (r0 - 2) / 256 of the firmware's, the sum over those notes of how much of each one is still to come (a note held over L steps
-; gives its k-th step behind the trigger (L - k) / L), so a tail fades out over its length and two notes that overlap add up;
+; gives its k-th step behind the trigger (L - k) / L), so a tail fades out over its length (pm_colour puts it on the lit stages of
+; LED DIMMING, at least stage 1) and two notes that overlap add up;
 ; else 0. A note is tied from the step before when both steps are on, that one's gate is TIE (127) and both hold the note.
 ; While another pattern is viewed (tools/patch/pattern_switch.py: the display's accessor is not the one of the pattern in RAM)
 ; every pad of PART MUTE and SEQUENCER shows that pattern: r0 = 2, the chord's colour, so its pads differ from the playing
@@ -869,8 +873,9 @@ pch_store:
 @CHORD_RATIOS@
 
 ; r4 = manager, r8 = the red LED of a pad that the firmware just sent, r6 = setting or -1, r9 = dimming. In SEQUENCER mode the
-; pads behind it go out again where they changed: a tie set or taken away on a step changes the tail behind it, and the firmware
-; sends only the pad it touched. Keeps r4 to r11.
+; other pads go out again where they changed: a tie set or taken away on a step changes the length of the note, so the tail
+; before the step as well as behind it (tester report 08.12.: a step turned off in the middle of a tie left the pads before it
+; in the old brightness), and the firmware sends only the pad it touched. Keeps r4 to r11.
 pc_follow:
     mov r0, #CHORD
     cmp r0, #0
@@ -878,13 +883,17 @@ pc_follow:
     ldr r0, [r4, #MODE_AT]
     cmp r0, #4
     bxne lr
-    push {r6, r7, r8, lr}
+    push {r5, r6, r7, r8, lr}
     cmn r6, #1
     moveq r6, #0x10                     ; the firmware's own colours: red and blue
+    mov r5, r8                          ; the pad the firmware sends: pc_tail does that one
+    mov r8, #LED_PAD_FIRST - 2
 pf_next:
     add r8, r8, #2
     cmp r8, #LED_PAD_FIRST + 32
     bhs pf_out
+    cmp r8, r5
+    beq pf_next
     bl pc_map
     cmp r9, #0
     beq pf_mapped
@@ -904,7 +913,7 @@ pf_mapped:
     bl pf_send
     b pf_next
 pf_out:
-    pop {r6, r7, r8, pc}
+    pop {r5, r6, r7, r8, pc}
 
 ; r0 = a pad LED, r1 = brightness, r4 = manager: sent when it is not what went out last. Clobbers r0 to r3 and r12.
 pf_send:
@@ -949,10 +958,10 @@ pd_no:
     mov r0, #0
     bx lr
 
-; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit).
-; The code (bits 12 to 15 of the setting word, device wish 19.10.) picks the 256ths kept from pc_keep, the keep of the step
+; r2 = brightness -> r2 = the part LED DIMMING keeps of it (rounded up, so a lit LED stays lit unless the stage is 0, off).
+; The code (bits 12 to 15 of the setting word, device wish 19.10.) picks the 256ths kept from pc_keep, the keep of the stage
 ; nearest to it on a curve the eye sees in even steps (LED_DIM_KEEP in pad_colors.py); code 0, also a setting never written, is
-; the default step 3. That is in the firmware's
+; the default stage 2. That is in the firmware's
 ; power save; IDLE POWER SAVE keeps S_IDLE percent, and with both the darker of the two goes out. Keeps every other register.
 pc_quarter:
     push {r0, r1, r12, lr}
@@ -975,9 +984,11 @@ pq_idle:
     add r0, r0, #255
     mov r2, r0, lsr #8
     pop {r0, r1, r12, pc}
-pc_keep:                        ; 256ths kept for the codes 0 to 11 (LED_DIM_KEEP): each the keep of its step
+pc_keep:                        ; 256ths kept for the codes 0 to 11 (LED_DIM_KEEP): each the keep of its stage
     .byte @PC_KEEP@
-.align 2
+pc_stages:                      ; a tail's share -> its stage: pairs of the lowest share and the level, brightest first (TAIL_SPLITS)
+    .byte @PC_STAGES@
+.align 4
 
 ; Entered by the branch at the end of the send function: r0 = sender object, r1 = message (manager + 0xB4C), lr = its caller.
 pc_tail:
@@ -1178,19 +1189,9 @@ pc_dim_switch:
     moveq r1, #1                        ; from there never came back, 18.10.); the next LED message of the firmware sends them all again
     streq r1, [r12, #S_PEND]
     beq pds_out
-    ldr r4, =LEDMGR_PTR
-    ldr r4, [r4]
-    cmp r4, #0
-    beq pds_out
-    mov r5, #0
-pds_led:
-    mov r0, r4
-    mov r1, r5
-    mov r2, #1
-    bl LED_SEND
-    add r5, r5, #1
-    cmp r5, #LED_COUNT
-    blo pds_led
+    mov r0, #0
+    mov r1, #LED_COUNT
+    bl pc_send_leds
 pds_out:
     pop {r4, r5, pc}
 
@@ -1211,7 +1212,8 @@ def source():
                        "S_SENT": S_SENT, "SENDER": f"{place('SENDER'):#x}", "S_DIM": f"{S_DIM:#x}", "DIM_BODY": f"{place('DIM_BODY'):#x}",
                        "S_PEND": f"{S_PEND:#x}", "S_KNOB": f"{S_KNOB:#x}",
                        "S_CPASS": f"{S_CPASS:#x}", "S_CKEY": f"{S_CKEY:#x}", "S_CVALID": f"{S_CVALID:#x}", "S_CACHE": f"{S_CACHE:#x}",
-                       "S_IDLE": f"{S_IDLE:#x}", "PC_KEEP": ", ".join(map(str, LED_DIM_KEEP))}.items():
+                       "S_IDLE": f"{S_IDLE:#x}", "PC_KEEP": ", ".join(map(str, LED_DIM_KEEP)),
+                       "PC_STAGES": ", ".join(f"{split}, {level}" for split, level in zip(TAIL_SPLITS + (0,), LED_DIM_LEVEL[:0:-1]))}.items():
         text = text.replace(f"@{key}@", str(value))
     if BUILD == "synth":
         text = synthaddr.source(text, own=[(CODE_AT, CODE_END), (STATE, STATE_END)])

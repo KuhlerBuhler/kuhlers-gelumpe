@@ -2467,7 +2467,7 @@ export default {
   "api.object.padColor.select": "SELECT COLOR, die Farbe des gewählten Pads: 0 rot, 1 blau, 2 rosa. Sie ist nie gleich PAD COLOR: ein Schreiben, das beide gleich machen würde, vertauscht sie.",
   "api.object.padColor.overlap": "OVERLAP, die Farbe eines Pads, das leuchtet und gewählt ist: 0 die Farbe, die bleibt, 1 rot, 2 blau, 3 rosa.",
   "api.object.powerSave.displayLight": "DISPLAY LIGHT im Power Save: 0 das eigene Dimmen der Firmware, 1 bis 15 das Licht in dieser Stärke.",
-  "api.object.powerSave.ledDimming": "LED DIMMING im Power Save als Stufe, 0 bis 5: 0 nicht gedimmt, 5 am dunkelsten.",
+  "api.object.powerSave.ledDimming": "LED DIMMING im Power Save als Helligkeitsstufe, 0 bis 5: 5 nicht gedimmt, 1 am dunkelsten, 0 aus.",
   "api.object.features.mfx2": "MFX 2 an (1) oder aus (0). Es gilt ab dem nächsten Start, die Seite sagt das.",
   "api.object.features.patternConfirm": "PATTERN CONFIRM: ob ein Patternwechsel auf einen zweiten Druck wartet (1) oder nicht (0). Wirkt sofort.",
   "api.object.features.tapMotion": "TAP MOTION: 0 aus, 1 an, 2 einmal. Wirkt sofort.",
