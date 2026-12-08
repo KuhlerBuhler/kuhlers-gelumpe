@@ -48,6 +48,21 @@ device. So the DSP writes itself. To see words the CPU writes over the host port
 
 Tool: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
 
+## Tap and control line
+
+Read in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` and `tools/patch/user_samples.py`:
+
+- Two redirects in the audio loop, 10 bytes each (`P1.H`, `P1.L`, `JUMP (P1)`): `0xFFA0185A` after the input (the own code
+  runs `R1 = (A0 += A1)` and the loads through `[P0++]` itself) and `0xFFA018BA` after the output gain (then
+  `R4 = 1; R5 = R0 | R4`). The code sits from `0x01F12000`, as an own DSP boot block behind the last one of the stream.
+- The control line is one cache line at `0x01F12100`: `+8` the mono value, `+16` the marker `BRES` (the DSP code is
+  loaded), `+20` the position, `+24` the end. The DSP writes while the position is below the end; an end of 0 stops the
+  take at once.
+- The DSP's CPLB table makes the control line write-through cacheable, hence `FLUSHINV` before the read. The take itself
+  goes below `0x01E00000`, where the DSP caches no data: the voices and the ARM see each value at once.
+- A take ends at `0x1365A60` at the latest, the window's end minus `0x80`: its zeros and the next sample's 32-byte start
+  still fit the window.
+
 ## How long a recording can be
 
 The room for own samples on the blue lies between the end of the factory waves and `0x1365AE0`. With the factory bank

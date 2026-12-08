@@ -209,6 +209,17 @@ Hakenstelle ändert beide Zahlen; sie gehören in denselben PR, sonst wird die U
 Liest BLECH-Code ein neues Hardware-Register, braucht `tools/patch/test_script_vm.py`
 dessen Seite in der Speicherliste (so wie `0x01C40000` für die MMC), sonst stürzen die
 nativen VM-Tests beim Lesen ab.
+Läuft eine neue Routine schon in der Startphase (wie `card_call`), braucht sie dazu ein Paar
+in der Liste der Spannen in `test_public_patch_manifest`. Der Plugin-Pool liegt über dem
+Abbild (`0xC276F000`); Testmaschinen, die die Laufzeit ausführen, mappen ihn selbst (etwa
+`tools/patch/test_script_hooks.py`). Zieht der Pool um, zieht die Abbildung mit.
+
+Kommt ein BLECH-SysEx-Befehl oder ein INFO-Flag dazu, gehören die Zahl der belegten Bytes
+und die Liste der Konstanten in `test/blech-sysex.test.mjs` in denselben PR, sonst wird die
+Unit-CI rot. `data/patches/sample-swap.json` ist aus `tools/patch/sample_swap.py` gebaut und
+eingecheckt: nach jeder Änderung dort neu bauen
+(`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
+`test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
 
 ### Prozesse und Ordner eines Testlaufs
 
@@ -799,7 +810,16 @@ Das Werkzeug ignoriert Cachetreffer, verwendet den Median je Modul, Funktion und
 und schreibt die Einträge in fester Reihenfolge. Eine Profiländerung gehört wie eine Änderung
 der Verteilung in die Prüfung. Sie ändert keine Testauswahl und keine bestehenden Task-Ergebnisse.
 
-## Keine öffentliche Seite
+## Öffentliche Seite
 
-Der Editor wird nur als App verteilt. Es gibt bewusst keinen Workflow, der die Seite auf GitHub Pages
-veröffentlicht, und es soll auch keinen geben.
+`.github/workflows/pages.yml` baut die Seite mit `npm run build:site` und veröffentlicht sie auf GitHub Pages unter
+`gelumpe.morgenschiss.de` (die `CNAME` setzt der Workflow, sie liegt nicht in `site/` und geht nicht mit der App). Er läuft
+nur bei einem Push auf `main` (oder von Hand): Änderungen an der Seite, etwa Texte für Suchmaschinen oder den
+Emulator-Bereich, gehen erst mit dem nächsten Release auf `main` live, nicht beim Merge nach `develop`.
+
+`npm run build:site` schreibt dabei auch `robots.txt`, `sitemap.xml`, `llms.txt` und statische Seiten ohne Skript für
+Features und Changelog, Deutsch unter `/features/` und `/changelog/`, Englisch unter `/en/...` (`tools/site-seo.mjs`, aus
+`FEATURES`, den Übersetzungstabellen und `data/release-notes.mjs`). Ihre Texte sind Schlüssel `seo.*` in allen
+Übersetzungstabellen; `tools/site-seo.mjs` steht in der Liste `KEYED` von `test/i18n.test.mjs`, fest geschriebener Text
+dort lässt den Test fehlschlagen. Die Seiten binden `design/colors.min.css` und `design/root.min.css` ein und nutzen nur
+Tokens, mit Klassen `cee-seo-*`. Die Bereiche der App bleiben im URL-Hash, Suchmaschinen sehen davon nur die Startseite.
