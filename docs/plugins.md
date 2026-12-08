@@ -1525,7 +1525,7 @@ Flash geschrieben. Aufbau, 24 bis 280 Byte:
   es gesetzt ist).
 - Version 3 ist die Grundform. Version 4 wird geschrieben, wenn LOAD METER ON, IDLE SAVE OFF oder BATTERY % OFF gesetzt ist
   (Byte 7 ist dann ein zweites Byte mit Schaltern, die Anzahl steht allein in Byte 6), Version 5, wenn TUBE ASYM von seiner Vorgabe
-  abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE bis 1.4.8 liest sie nicht). Ein BLECHTRIBE, das die Version nicht kennt, nimmt die andere Kopie oder die Standardwerte.
+  abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE vor 1.5 liest sie nicht, 1.4.10 liest bis Version 5). Ein BLECHTRIBE, das die Version nicht kennt, nimmt die andere Kopie oder die Standardwerte.
 - Die Liste der Prüfsummen hat höchstens 64 Einträge. Für jedes ausgeschaltete Plugin steht seine Prüfsumme invertiert darin, ein
   älteres BLECHTRIBE liest sie als Prüfsumme, die nie passt ([Messung](messungen/2026-10-18-plugin-bleibt-aus.md)). Ist die Liste
   voll, fliegt zuerst der älteste Eintrag raus, der zu keinem geladenen Plugin gehört (ein Plugin, das nicht mehr auf der Karte
