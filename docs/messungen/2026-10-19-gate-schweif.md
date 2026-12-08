@@ -1,5 +1,9 @@
 # Gate-Schweif: gehaltene Noten auf den Step-Pads (19.10.)
 
+**In 1.5 ausgebaut** (Entscheidung 08.12.: der Schweif verwirrt mehr, als er bringt). Ein gebundener Step leuchtet wieder wie in der
+Firmware: rot wie jeder eingeschaltete Step, auf dem Pad des gewählten Parts rot und blau (Emulator, Hacktribe und rotes Korg-Original,
+Fälle `tie_no_tail_mono` und `tie_no_tail_poly`). Die Seite bleibt als Messung stehen.
+
 Wunsch vom 17.10.: wo eine Note wirklich anfängt, leuchtet der Step voll; dahinter zeigt ein Schweif in anderer Farbe, der
 dunkler wird, wie weit die Note spielt. Gebaut und im Emulator geprüft ([Hacktribe](../glossary.md#hacktribe)), am Gerät nicht. Nur auf den Sampler-Builds,
 zusammen mit den Akkorden in Pink ([Poly-Pads](2026-10-19-poly-pads-pink.md)).

@@ -13,11 +13,11 @@ colour that is left when PART or SELECT is pink), so the pads show where chords 
 also with the firmware's red and blue; every other pad then gets exactly the firmware's values. On the synth too, measured in the
 emulator on 24.10. (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md).
 
-Tied notes (device wish 17.10.): in SEQUENCER mode a step that continues the note of the step before it (both on, that one's gate
-TIE, the same first note) is the tail of a tied note: it takes the same pink at a half, a quarter and from the third step on an
-eighth of the brightness, so the trigger stands out and the tail shows how far the note is held. When the firmware sends a pad,
-the pads behind it go out again where their tail changed (a tie set on one step changes the next pad, which the firmware does not
-send). Sampler only, with the chords.
+The selected pad (Pascal's wish 08.12.): in SEQUENCER mode the firmware lights the pad of the selected part in blue (manager +
+0xB60; Part < and Part > move it, a pad in TRIGGER mode selects its part). On it the colours of a step swap: one note takes the
+overlap (the colour left, pink), a chord the PART colour (red), an empty step stays in SELECT. A step that only holds a note tied
+over from the step before shows as the firmware shows it (red, on the selected pad pink): the dimmed tail of tied notes of 1.5
+test builds is gone (Pascal's decision 08.12.).
 
 The viewed pattern (decision 29.10., docs/messungen/2026-10-29-vorschau-pads.md): while the pattern switch shows another pattern
 on the pads (its display cell is not the pattern in RAM's accessor), every pad of PART MUTE and SEQUENCER takes the chords' colour,
@@ -73,10 +73,7 @@ S_SETTING, S_SENT = 0, 0x10     # the setting word; 32 bytes: the brightness las
 PC_SETTING = STATE + S_SETTING  # the BLECH menu writes PART | SELECT << 4 (0 red, 1 blue, 2 pink); FFFFFFFF never written
 RED, BLUE, PINK = 0, 1, 2
 
-S_CPASS = 0x40                  # byte: 1 inside pc_tail with the tie cache's key not yet checked, 2 checked, else the cache is not used
-S_CKEY = 0x44                   # the key the cached results belong to (even; FFFFFFFF never written)
-S_CVALID = 0x48                 # bit n: the result for pad n is in S_CACHE
-S_CACHE = 0x4C                  # 16 words: pc_chord's result for each pad
+# 0x40 to 0x8B: unused (the tie cache of the tail of tied notes, dropped in 1.5)
 S_IDLE = 0x8C                   # byte: the percent IDLE POWER SAVE keeps (script_idle.s:PC_IDLE writes it), FF never written
 _PC_IDLE = re.search(r"\.equ PC_IDLE, PC_CODE \+ (0x[0-9A-Fa-f]+)", Path(__file__).with_name("script_idle.s").read_text())
 assert _PC_IDLE and CODE_AT + int(_PC_IDLE[1], 16) == STATE + S_IDLE < STATE_END, "script_idle.s:PC_IDLE must be STATE + S_IDLE"
@@ -86,7 +83,7 @@ assert _PC_IDLE and CODE_AT + int(_PC_IDLE[1], 16) == STATE + S_IDLE < STATE_END
 # by (LED_DIM_PERCENT; 0, a setting never written, was 75). Each code goes out as the stage nearest to it (LED_DIM_STEP, a tie takes
 # the lighter stage, 75 and never written the default stage 2, only 100 is off, as it was in 1.4.x), so a file from before shows its
 # stage at once and keeps its bytes until the next WRITE stores the stage's own code (LED_DIM_CODE). The part of the brightness a
-# stage keeps, in 256ths, (brightness * keep + 255) >> 8 (LED_DIM_LEVEL, also the levels of a tie's tail, pc_stages): the panel shows
+# stage keeps, in 256ths, (brightness * keep + 255) >> 8 (LED_DIM_LEVEL): the panel shows
 # 128 to 255 alike (device 01.12.: 0 to 50 percent of a linear scale looked undimmed), so the curve starts at 96 for 10 percent and
 # every further 10 percent keeps 0.7 of the one before (perceptual, not linear). The stages take every second point of it, 0, 10,
 # 30, 50, 70 percent, so each keeps about half of the one above; 2 is the 50 percent of 1.5 test builds (23 of 255).
@@ -100,17 +97,6 @@ LED_DIM_LEVEL = tuple(0 if p == 100 else 255 if p == 0 else round(96 * 0.7 ** ((
 LED_DIM_KEEP = tuple(LED_DIM_LEVEL[k] for k in LED_DIM_STEP)
 assert all(LED_DIM_STEP[c] == k for k, c in enumerate(LED_DIM_CODE)), "a stage's own code must read back as that stage"
 assert LED_DIM_LEVEL == (0, 11, 23, 47, 96, 255), LED_DIM_LEVEL
-# A tie's tail (pc_chord, pm_colour): its share of the brightness goes out as the stage nearest to it on the same curve (the
-# geometric middle between two stages splits them), never below stage 1, so a pad whose note still sounds never looks dark
-# (tester report 08.12.: on long ties the last pads of a tail fell to 31 and 15 of 255 and looked dark).
-TAIL_SPLITS = tuple(round((LED_DIM_LEVEL[k] * LED_DIM_LEVEL[k + 1]) ** 0.5) for k in range(len(LED_DIM_LEVEL) - 2, 0, -1))
-
-
-def tail_level(value):
-    """The brightness a tail with share `value` of the firmware's brightness (0 to 255) goes out with: the nearest lit stage."""
-    for split, level in zip(TAIL_SPLITS + (0,), LED_DIM_LEVEL[:0:-1]):
-        if value >= split:
-            return level
 
 
 def led_dim(value, step, idle=100):
@@ -162,10 +148,6 @@ SOURCE = """
 .equ S_DIM, @S_DIM@             ; the power save state the LEDs were last sent for (FF at start)
 .equ S_PEND, @S_PEND@           ; 1 while every LED is due to go out again (set at start, done by the next pass through pc_tail)
 .equ S_KNOB, @S_KNOB@           ; KNOB LEDS: 0 OFF, anything else ON
-.equ S_CPASS, @S_CPASS@         ; the tie cache (pch_cache): pass state, key, valid bits, 16 results
-.equ S_CKEY, @S_CKEY@
-.equ S_CVALID, @S_CVALID@
-.equ S_CACHE, @S_CACHE@
 .equ S_IDLE, @S_IDLE@           ; the percent of IDLE POWER SAVE (script_idle.s), 100 and FF keep all
 .equ MGR, 0xC03404C0            ; pointer to the screen manager, +0x2C the screen that is up (1 the main screen)
 .equ LED_MODE_AT, 0x4F          ; manager + 0x4F + 8 * led: the second byte of the message
@@ -181,8 +163,6 @@ SOURCE = """
 .equ CHORD_MODEL, @CHORD_MODEL@ ; pointer to the sequencer model, + 0x344 the bar section the pads show (0 to 3)
 .equ MODE_AT, 0xB58             ; manager + 0xB58: the pad mode (4 SEQUENCER), + 0xB60 the selected part
 .equ PART_AT, 0xB60
-.equ PCH_UNIFORM, 0            ; local word in pc_chord's stack frame
-.equ PCH_SLOT, 4               ; local word: pad + 1 whose result pch_out puts in the tie cache, 0 none
 .equ LED_SEND, 0xC00875F4       ; (manager, led, force)
 
 .org @CODE_AT@
@@ -513,9 +493,8 @@ pa_no:
 
 ; r4 = manager, r8 = the red LED of a pad, r6 = setting -> r0 = red to send, r1 = blue to send. Clobbers r2, r3, r12.
 pc_map:
-    push {r6, r7, lr}
+    push {r6, lr}
     bl pc_chord
-    mov r7, r0                          ; 3 to 258: a tail step
     cmp r0, #0
     bne pm_chord
     mov r12, r6, lsl #22                ; the firmware's red and blue without OVERLAP: its own values, as they are
@@ -525,19 +504,18 @@ pc_map:
     add r12, r4, r8, lsl #3
     ldrb r0, [r12, #LED_VALUE]
     ldrb r1, [r12, #LED_VALUE + 8]
-    pop {r6, r7, pc}
+    pop {r6, pc}
 pm_chord:                               ; a chord: pink as the PART colour, or the colour left when PART or SELECT is pink
-    cmp r7, #2                          ; a pad of the viewed pattern: the same colour, the cursor over a lit pad in the
+    cmp r0, #2                          ; a pad of the viewed pattern: the same colour, the cursor over a lit pad in the
     beq pm_chord_part                   ; overlap colour, so the selected part still shows whether it is lit
-    add r12, r4, r8, lsl #3             ; the cursor on a chord shows in the SELECT colour: the overlap of the chord's PART
-    ldrb r3, [r12, #LED_VALUE + 8]      ; colour is the usual PART colour, the cursor vanished there (device 20.10.)
-    cmp r3, #0
+    add r12, r4, r8, lsl #3             ; the selected pad on a chord swaps the colours (Pascal's wish 08.12.): the PART colour,
+    ldrb r3, [r12, #LED_VALUE + 8]      ; one note there shows the overlap (the chord's own colour left would hide the cursor,
+    cmp r3, #0                          ; device 20.10.)
     beq pm_chord_part
     ldrb r2, [r12, #LED_VALUE]
     cmp r3, r2
     movhi r2, r3
-    mov r0, r6, lsr #4
-    and r0, r0, #15
+    and r0, r6, #15
     b pm_colour
 pm_chord_part:
     and r0, r6, #15
@@ -583,48 +561,25 @@ pm_blue:
     mov r0, r1
     mov r2, r3
 pm_colour:                              ; r0 = colour, r2 = brightness
-    cmp r7, #3                          ; a tail step without the cursor on it: its share of the brightness
-    blo pm_lit
-    cmp r3, #0
-    bne pm_lit
-    cmp r2, #0
-    beq pm_lit
-    sub r12, r7, #2
-    mul r2, r12, r2
-    mov r2, r2, lsr #8
-    ldr r12, =pc_stages                 ; on the nearest stage of LED DIMMING's curve, at least stage 1 (TAIL_SPLITS)
-pm_stage:
-    ldrb r1, [r12], #2
-    cmp r2, r1
-    blo pm_stage
-    ldrb r2, [r12, #-1]
-pm_lit:
     mov r1, #0
     cmp r0, #1                          ; blue or pink: the blue LED
     movhs r1, r2
     cmp r0, #1                          ; red or pink: the red LED
     moveq r0, #0
     movne r0, r2
-    pop {r6, r7, pc}
+    pop {r6, pc}
 
 ; r4 = manager, r8 = the red LED of a pad -> in SEQUENCER mode, for the pad's step of the selected part (in the bar section the
-; pads show): r0 = 1 when the part is Poly 1 or 2 and 2 or more notes start on the step; r0 = 3 to 258 when no
-; note starts there but notes tied over from the steps before still sound (device wish 17.10. and 19.10.): the brightness is
-; (r0 - 2) / 256 of the firmware's, the sum over those notes of how much of each one is still to come (a note held over L steps
-; gives its k-th step behind the trigger (L - k) / L), so a tail fades out over its length (pm_colour puts it on the lit stages of
-; LED DIMMING, at least stage 1) and two notes that overlap add up;
-; else 0. A note is tied from the step before when both steps are on, that one's gate is TIE (127) and both hold the note.
+; pads show): r0 = 1 when the part is Poly 1 or 2 and 2 or more notes start on the step, else 0. A note tied over from the step
+; before does not start there (user report on 1.4.10): both steps on, that one's gate TIE (127), both hold the note.
 ; While another pattern is viewed (tools/patch/pattern_switch.py: the display's accessor is not the one of the pattern in RAM)
 ; every pad of PART MUTE and SEQUENCER shows that pattern: r0 = 2, the chord's colour, so its pads differ from the playing
-; pattern's (Pascal's decision 29.10.).
-; Inside pc_tail the results of the steps' pass are kept per pad (pch_cache) until the part's bytes, the part, the pattern or the bar
-; section change. Clobbers r0 to r3 and r12. Writes only its stack frame and the tie cache.
+; pattern's (Pascal's decision 29.10.). Clobbers r0 to r3 and r12. Writes nothing but its saved registers.
 pc_chord:
     mov r0, #CHORD
     cmp r0, #0
     bxeq lr
     push {r4-r11, lr}
-@CHORD_STACK@
     ldr r0, [r4, #MODE_AT]
     cmp r0, #0
     cmpne r0, #4
@@ -664,6 +619,8 @@ pch_live:
     add r2, r2, #0x800
     add r2, r2, #4                      ; the part in the pattern file
     ldrb r7, [r2, #2]                   ; voice assign: 0 Mono 1, 1 Mono 2, 2 Poly 1, 3 Poly 2
+    cmp r7, #2
+    blo pch_no
     add r5, r2, #0x30                   ; its first step: on, gate, velocity, trigger, 4 notes (0 empty), 12 bytes each
     ldr r0, =CHORD_MODEL
     ldr r0, [r0]
@@ -671,10 +628,6 @@ pch_live:
     beq pch_no
     ldr r0, [r0, #0x344]
     and r0, r0, #3
-    bl pch_cache                        ; the result kept from an earlier pass over the same steps
-    cmn r1, #1
-    movne r0, r1
-    bne pch_out
     sub r1, r8, #LED_PAD_FIRST
     mov r1, r1, lsr #1
     add r1, r1, r0, lsl #4              ; the step of the pad
@@ -684,66 +637,7 @@ pch_live:
     ldrb r0, [r2]
     cmp r0, #0
     beq pch_no
-    mov r9, #0                          ; the tails, 256 = the firmware's brightness
-    mov r10, #0                         ; 1 when a note starts here
-@CHORD_LOCAL@
-    mov r6, #4
-pch_note:
-    ldrb r8, [r2, r6]
-    cmp r8, #0
-    beq pch_note_next
-    mov r0, r2
-    mov r11, r1
-    mov r3, #0                          ; how many steps back the note was triggered (at most 16 looked at)
-pch_back:
-    cmp r3, #16
-    bhs pch_back_done
-    bl pch_tied
-    cmp r12, #0
-    beq pch_back_done
-    add r3, r3, #1
-    sub r0, r0, #12
-    sub r11, r11, #1
-    b pch_back
-pch_back_done:
-    cmp r3, #0
-@CHORD_START@
-    add r0, r2, #12
-    add r11, r1, #1
-    mov r5, #0                          ; how many steps it is held beyond this one
-pch_fwd:
-    cmp r11, #64
-    bhs pch_fwd_done
-    cmp r5, #16
-    bhs pch_fwd_done
-    bl pch_tied
-    cmp r12, #0
-    beq pch_fwd_done
-    add r5, r5, #1
-    add r0, r0, #12
-    add r11, r11, #1
-    b pch_fwd
-pch_fwd_done:
-@CHORD_FRACTION@
-@CHORD_SHARE@
-    add r9, r9, r4
-pch_note_next:
-    add r6, r6, #1
-    cmp r6, #8
-    blo pch_note
-    cmp r10, #0
-    bne pch_starts
-pch_tails:
-    cmp r9, #0
-    beq pch_no
-    cmp r9, #256
-    movhi r9, #256
-    add r0, r9, #2
-    b pch_out
-pch_starts:                             ; a chord: 2 or more notes start here, a note tied over from the step before does not
-    cmp r7, #2                          ; count (user report on 1.4.10: legato on a Poly part lit one new note pink)
-    blo pch_no
-    mov r9, #0
+    mov r9, #0                          ; the notes that start here
     mov r6, #4
 pchs_note:
     ldrb r8, [r2, r6]
@@ -764,21 +658,12 @@ pchs_next:
 pch_no:
     mov r0, #0
 pch_out:
-    ldr r1, [sp, #PCH_SLOT]
-    cmp r1, #0
-    blne pch_store
-@CHORD_UNSTACK@
     pop {r4-r11, pc}
 
 ; r0 = a step, r11 = its number, r8 = a note -> r12 = 1 when the step holds the note tied over from the step before. Clobbers r4.
-; The note is present in the current step going backward, or in the preceding step going forward.
-; On the sampler, unequal note words clear the caller-owned [sp, #PCH_UNIFORM].
 pch_tied:
     mov r12, #0
     cmp r11, #0
-    bxeq lr
-    ldrb r4, [r0]
-    cmp r4, #0
     bxeq lr
     ldrb r4, [r0, #-12]
     cmp r4, #0
@@ -786,7 +671,6 @@ pch_tied:
     ldrb r4, [r0, #-11]
     cmp r4, #127
     bxne lr
-@CHORD_EQUAL@
     ldrb r4, [r0, #-8]
     cmp r4, r8
     ldrbne r4, [r0, #-7]
@@ -795,142 +679,8 @@ pch_tied:
     cmpne r4, r8
     ldrbne r4, [r0, #-5]
     cmpne r4, r8
-    bxne lr
-    ldrb r4, [r0, #4]
-    cmp r4, r8
-    ldrbne r4, [r0, #5]
-    cmpne r4, r8
-    ldrbne r4, [r0, #6]
-    cmpne r4, r8
-    ldrbne r4, [r0, #7]
-    cmpne r4, r8
     moveq r12, #1
     bx lr
-
-; The tie cache. pc_chord's result for a pad depends on the part's 0x330 bytes (voice assign, the 64 steps), on which part of which
-; pattern they are (their address) and on the bar section; the first lookup in a pass through pc_tail sums all of that into a key
-; and forgets every result when it differs. Outside pc_tail (S_CPASS not 1 or 2, FF at start) nothing is kept.
-; r0 = bar section, r2 = the part, r8 = the pad's red LED -> r1 = the kept result, or -1 (then [caller's sp, #PCH_SLOT] = pad + 1
-; while a pass is on). Keeps r0, r2, r5, r7, r8; clobbers r3, r4, r6, r12.
-pch_cache:
-    push {r0, r2, lr}
-    ldr r12, =STATE
-    ldrb r1, [r12, #S_CPASS]
-    cmp r1, #1
-    beq pcc_key
-    cmp r1, #2
-    bne pcc_none
-pcc_look:
-    sub r3, r8, #LED_PAD_FIRST
-    mov r3, r3, lsr #1                  ; the pad, 0 to 15
-    ldr r1, [r12, #S_CVALID]
-    mov r4, #1
-    tst r1, r4, lsl r3
-    beq pcc_miss
-    add r1, r12, #S_CACHE
-    ldr r1, [r1, r3, lsl #2]
-    pop {r0, r2, pc}
-pcc_miss:
-    add r3, r3, #1
-    str r3, [sp, #12 + PCH_SLOT]
-pcc_none:
-    mvn r1, #0
-    pop {r0, r2, pc}
-pcc_key:
-    mov r1, #2
-    strb r1, [r12, #S_CPASS]
-    eor r1, r0, r2                      ; the section and the part's address
-    bic r3, r2, #3
-    add r4, r3, #0x334                  ; the part's bytes, a word more for an unaligned start
-pcc_sum:
-    ldr r6, [r3], #4
-    add r1, r6, r1, ror #27             ; add, not eor: with eor the same bit changed in two words 32 apart would cancel
-    cmp r3, r4
-    blo pcc_sum
-    bic r1, r1, #1                      ; even, so never the FFFFFFFF of the start
-    ldr r6, [r12, #S_CKEY]
-    cmp r6, r1
-    beq pcc_look
-    str r1, [r12, #S_CKEY]
-    mov r6, #0
-    str r6, [r12, #S_CVALID]
-    b pcc_look
-
-; r0 = pc_chord's result, r1 = pad + 1 -> kept in the tie cache while the pass is on. Keeps r0; clobbers r1 to r3 and r12.
-pch_store:
-    ldr r12, =STATE
-    ldrb r3, [r12, #S_CPASS]
-    cmp r3, #2
-    bxne lr
-    sub r1, r1, #1
-    add r3, r12, #S_CACHE
-    str r0, [r3, r1, lsl #2]
-    ldr r3, [r12, #S_CVALID]
-    mov r2, #1
-    orr r3, r3, r2, lsl r1
-    str r3, [r12, #S_CVALID]
-    bx lr
-@CHORD_RATIOS@
-
-; r4 = manager, r8 = the red LED of a pad that the firmware just sent, r6 = setting or -1, r9 = dimming. In SEQUENCER mode the
-; other pads go out again where they changed: a tie set or taken away on a step changes the length of the note, so the tail
-; before the step as well as behind it (tester report 08.12.: a step turned off in the middle of a tie left the pads before it
-; in the old brightness), and the firmware sends only the pad it touched. Keeps r4 to r11.
-pc_follow:
-    mov r0, #CHORD
-    cmp r0, #0
-    bxeq lr
-    ldr r0, [r4, #MODE_AT]
-    cmp r0, #4
-    bxne lr
-    push {r5, r6, r7, r8, lr}
-    cmn r6, #1
-    moveq r6, #0x10                     ; the firmware's own colours: red and blue
-    mov r5, r8                          ; the pad the firmware sends: pc_tail does that one
-    mov r8, #LED_PAD_FIRST - 2
-pf_next:
-    add r8, r8, #2
-    cmp r8, #LED_PAD_FIRST + 32
-    bhs pf_out
-    cmp r8, r5
-    beq pf_next
-    bl pc_map
-    cmp r9, #0
-    beq pf_mapped
-    mov r2, r0
-    bl pc_quarter
-    mov r0, r2
-    mov r2, r1
-    bl pc_quarter
-    mov r1, r2
-pf_mapped:
-    mov r7, r1
-    mov r1, r0
-    mov r0, r8
-    bl pf_send
-    mov r1, r7
-    add r0, r8, #1
-    bl pf_send
-    b pf_next
-pf_out:
-    pop {r5, r6, r7, r8, pc}
-
-; r0 = a pad LED, r1 = brightness, r4 = manager: sent when it is not what went out last. Clobbers r0 to r3 and r12.
-pf_send:
-    ldr r12, =STATE + S_SENT
-    sub r2, r0, #LED_PAD_FIRST
-    ldrb r3, [r12, r2]
-    cmp r3, r1
-    bxeq lr
-    strb r1, [r12, r2]
-    ldr r2, =STATE + S_MSG
-    strb r0, [r2]
-    strb r1, [r2, #2]
-    push {lr}
-    ldr r0, [r4, #SENDOBJ_AT]
-    mov r1, r2
-    bl SENDER
-    pop {pc}
 
 ; -> r0 = 1 while the LEDs go out dimmed: the firmware dims for power save, or IDLE POWER SAVE keeps less than all (S_IDLE, the
 ; runtime's script_idle.s writes it). Clobbers r12.
@@ -986,16 +736,11 @@ pq_idle:
     pop {r0, r1, r12, pc}
 pc_keep:                        ; 256ths kept for the codes 0 to 11 (LED_DIM_KEEP): each the keep of its stage
     .byte @PC_KEEP@
-pc_stages:                      ; a tail's share -> its stage: pairs of the lowest share and the level, brightest first (TAIL_SPLITS)
-    .byte @PC_STAGES@
 .align 4
 
 ; Entered by the branch at the end of the send function: r0 = sender object, r1 = message (manager + 0xB4C), lr = its caller.
 pc_tail:
     push {r0, r1, r4, r5, r6, r7, r8, r9, lr}
-    ldr r12, =STATE                     ; a pass: the tie cache checks its key once, at the first lookup
-    mov r0, #1
-    strb r0, [r12, #S_CPASS]
     ldr r5, [sp, #4]
     bl pc_dimming
     mov r9, r0
@@ -1067,18 +812,6 @@ pt_record:
     bhi pt_stock
     ldr r12, =STATE + S_SENT
     strb r2, [r12, r0]
-    ldr r12, =PANEL             ; and the tails behind it follow (not with EXIT held at power-on)
-    ldr r12, [r12]
-    cmp r12, #0
-    beq pt_stock
-    ldr r12, [r12, #0x18]
-    tst r12, #KILL
-    bne pt_stock
-    sub r4, r5, #0xB40
-    sub r4, r4, #0xC
-    bic r8, r0, #1
-    add r8, r8, #LED_PAD_FIRST
-    bl pc_follow
     b pt_stock
 pt_colours:
     sub r4, r5, #0xB40
@@ -1120,11 +853,7 @@ pt_mapped:
     ldr r0, [r4, #SENDOBJ_AT]
     bl SENDER
 pt_send:
-    bl pc_follow
 pt_stock:
-    ldr r12, =STATE                     ; the pass is over: no lookup outside it trusts the cache
-    mov r0, #0
-    strb r0, [r12, #S_CPASS]
     pop {r0, r1, r4, r5, r6, r7, r8, r9, lr}
     b SENDER
 
@@ -1206,14 +935,10 @@ def source():
     sampler = globals().get("_SAMPLER_ADDRESSES", {})
     place = lambda name: sampler.get(name, globals()[name])
     text = SOURCE
-    for key, value in chord_source().items():
-        text = text.replace(f"@{key}@", value)
     for key, value in {"KILL": f"{KILL_SWITCH:#x}", "STATE": f"{STATE:#x}", "CODE_AT": f"{CODE_AT:#x}", "S_SETTING": S_SETTING,
                        "S_SENT": S_SENT, "SENDER": f"{place('SENDER'):#x}", "S_DIM": f"{S_DIM:#x}", "DIM_BODY": f"{place('DIM_BODY'):#x}",
                        "S_PEND": f"{S_PEND:#x}", "S_KNOB": f"{S_KNOB:#x}",
-                       "S_CPASS": f"{S_CPASS:#x}", "S_CKEY": f"{S_CKEY:#x}", "S_CVALID": f"{S_CVALID:#x}", "S_CACHE": f"{S_CACHE:#x}",
-                       "S_IDLE": f"{S_IDLE:#x}", "PC_KEEP": ", ".join(map(str, LED_DIM_KEEP)),
-                       "PC_STAGES": ", ".join(f"{split}, {level}" for split, level in zip(TAIL_SPLITS + (0,), LED_DIM_LEVEL[:0:-1]))}.items():
+                       "S_IDLE": f"{S_IDLE:#x}", "PC_KEEP": ", ".join(map(str, LED_DIM_KEEP))}.items():
         text = text.replace(f"@{key}@", str(value))
     if BUILD == "synth":
         text = synthaddr.source(text, own=[(CODE_AT, CODE_END), (STATE, STATE_END)])
@@ -1224,56 +949,6 @@ def source():
     for key, value in chord.items():
         text = text.replace(f"@{key}@", str(value))
     return text
-
-
-def chord_source():
-    """One bounded calculation per pad; inside pc_tail its result is kept in the tie cache (pch_cache) until its inputs change."""
-    parts = dict.fromkeys(("CHORD_STACK", "CHORD_LOCAL", "CHORD_SHARE", "CHORD_UNSTACK",
-                           "CHORD_EQUAL", "CHORD_RATIOS"), "")
-    parts.update(CHORD_STACK="    sub sp, sp, #8\n    mov r0, #0\n    str r0, [sp, #PCH_SLOT]",
-                 CHORD_UNSTACK="    add sp, sp, #8",
-                 CHORD_LOCAL="    mov r0, #1\n    str r0, [sp, #PCH_UNIFORM]")
-    parts["CHORD_START"] = """    bne pch_has_tail
-    mov r10, #1
-    ldr r0, [sp, #PCH_UNIFORM]
-    cmp r0, #0
-    bne pch_starts
-    b pch_note_next
-pch_has_tail:"""
-    parts["CHORD_FRACTION"] = """    sub r12, r3, #1
-    add r12, r12, r12, lsl #4
-    add r12, r12, r5
-    ldr r0, =pc_ratios
-    ldrb r4, [r0, r12]"""
-    parts["CHORD_SHARE"] = """    ldr r0, [sp, #PCH_UNIFORM]
-    cmp r0, #0
-    beq pch_separate
-    mov r0, #0
-    ldrb r12, [r2, #4]
-    cmp r12, #0
-    addne r0, r0, #1
-    ldrb r12, [r2, #5]
-    cmp r12, #0
-    addne r0, r0, #1
-    ldrb r12, [r2, #6]
-    cmp r12, #0
-    addne r0, r0, #1
-    ldrb r12, [r2, #7]
-    cmp r12, #0
-    addne r0, r0, #1
-    mul r9, r0, r4
-    b pch_tails
-pch_separate:"""
-    parts["CHORD_EQUAL"] = """    ldr r4, [r0, #4]
-    ldr r12, [r0, #-8]
-    cmp r4, r12
-    moveq r12, #1
-    bxeq lr
-    mov r12, #0
-    str r12, [sp, #PCH_UNIFORM]"""
-    ratios = [256*(forward+1)//(back+forward+1) for back in range(1,17) for forward in range(17)]
-    parts["CHORD_RATIOS"] = "\npc_ratios:\n    .byte " + ", ".join(map(str, ratios)) + "\n.align 2"
-    return parts
 
 
 def build_code():
@@ -1332,7 +1007,7 @@ def build_patch(vsb, build="hacktribe"):
             {"file": file_offset(DIM_SWITCH), "length": 4, "why": "the firmware sets power save at start too; the hook runs its function and sends the LEDs again when the dimming changed"},
         ],
         "ram": [
-            ramdecl.area(STATE, STATE_END - STATE, "run time state: PC_SETTING at +0 and KNOB LEDS at +4 for the BLECH menu, the brightness sent for each pad LED, a message, the power save state last sent, the tie cache (pass, key, valid bits, 16 results), the percent IDLE POWER SAVE keeps", "tools/patch/pad_colors.py:STATE"),
+            ramdecl.area(STATE, STATE_END - STATE, "run time state: PC_SETTING at +0 and KNOB LEDS at +4 for the BLECH menu, the brightness sent for each pad LED, a message, the power save state last sent, the percent IDLE POWER SAVE keeps", "tools/patch/pad_colors.py:STATE"),
         ],
     }
 

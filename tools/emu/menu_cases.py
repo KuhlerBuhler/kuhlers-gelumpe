@@ -32,7 +32,6 @@ import lifetime
 import parallel
 import sampleset
 import splash_editor
-from machine import UART0
 from splash_cases import DESC13, bmp, display_of, image_of
 from tools.patch import arm
 import unicorn
@@ -2453,7 +2452,60 @@ def chord_cases(payload, flash, add, pad, wait):
     chord_start_cases(payload, flash, add, pad, wait)
     chord_off_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
+    selected_pad_cases(payload, flash, add, pad, wait)
     return []
+
+
+def selected_pad_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode: the firmware lights the pad of the selected part in blue (Part < and Part > move it, a pad pressed in TRIGGER
+    mode selects its part), and the pads show that part's steps. On that pad the colours of a step swap (Pascal's wish 08.12.): an
+    empty step stays blue, one note goes purple (red and blue), a chord red; a step that holds a note tied from the step before
+    is one note, as in the firmware. Parts 1 to 6 Poly 1, each with its step on the pad of its own part: 1 empty, 2 one note, 3 a
+    chord, 4 empty, 5 tied from step 4, 6 in the middle of a tie over steps 5 to 7."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    first = dev.u32(0xC033E6A4) + 4 + 0x800
+    plans = ({}, {1: (60, [63])}, {2: (60, [61, 65])}, {}, {3: (127, [61]), 4: (60, [61])},
+             {4: (127, [61]), 5: (127, [61]), 6: (60, [61])})
+    for part, plan in enumerate(plans):
+        live = first + 0x330 * part
+        dev.m.uc.mem_write(live + 2, bytes([2]))
+        for step in range(64):
+            gate, notes = plan.get(step, (0, []))
+            dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    blue, purple, red = (0, 255), (255, 255), (255, 0)
+    walk = [pad(dev, 0)]
+    for part in range(1, 6):
+        press(dev, 0x0F, wait=0.4)                       # Part >
+        walk.append(pad(dev, part))
+    want = [blue, purple, red, blue, purple, purple]
+    add("selected_pad_swaps_colours", walk == want and not dev.m.asserts,
+        f"selected pad of parts 1 to 6 (empty, one note, chord, empty, tied, tied): {walk}, want {want}")
+    for _ in range(3):
+        press(dev, 0x0B, wait=0.4)                       # Part <
+    back = [pad(dev, n) for n in range(16)]
+    add("selected_pad_follows_part_keys", back[2] == red and all(back[n] == (0, 0) for n in range(16) if n != 2) and not dev.m.asserts,
+        f"Part < three times from part 6 to part 3 (its chord on the selected pad): {back}")
+    press(dev, 0x13, wait=0.4)                           # TRIGGER mode, pad 6 selects part 6
+    dev.m.send([4, 5, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 5, 0, 0, 0])
+    dev.run(0.3)
+    press(dev, 0x15, wait=0.5)
+    picked = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_trigger", picked[5] == purple and picked[4] == red and picked[6] == red and not dev.m.asserts,
+        f"pad 6 pressed in TRIGGER mode, then SEQUENCER: {picked}")
+    dev.m.send([0, 0x15, 1, 0, 0])                       # SEQUENCER held + pad 3 selects part 3 quietly (TRIGGER held would switch modes)
+    dev.run(0.2)
+    dev.m.send([4, 2, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 2, 0, 0, 0])
+    dev.run(0.2)
+    dev.m.send([0, 0x15, 0, 0, 0])
+    dev.run(0.4)
+    held = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_sequencer_held", held[2] == red and all(held[n] == (0, 0) for n in range(8) if n != 2) and not dev.m.asserts,
+        f"SEQUENCER held + pad 3 (part 3, its chord on pad 3): {held}")
 
 
 def chord_start_cases(payload, flash, add, pad, wait):
@@ -2497,127 +2549,29 @@ def chord_off_cases(payload, flash, add, pad, wait):
 
 
 def tie_cases(payload, flash, add, pad, wait):
-    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) shows its trigger as the firmware does
-    and the steps it is held through as a tail in pink that fades over the note's length, tails of notes that overlap add up (device
-    wishes 17.10. and 19.10.). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note (two triggers),
-    step 10 tied into nothing. Setting a tie on step 12 shows the tail on step 13 once the firmware sends pad 12 again (a press on it
-    twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6. A tail goes out on the lit stages of LED DIMMING
-    (pad_colors.tail_level), never below stage 1 (tester report 08.12.: on ties over 8 to 16 steps the last pads looked dark), and
-    a step turned off in the middle of a tie sends the pads before it again too."""
-    import pad_colors   # lazy like pad_colour_cases: it reads script_idle.s next to itself, which the frozen sidecar keeps elsewhere
-    def tail(back, forward, base=255):
-        """A Mono tail pad k = `back` steps behind its trigger with `forward` steps still to come: share (L - k) / L, on a stage."""
-        return pad_colors.tail_level((256 * (forward + 1) // (back + forward + 1)) * base >> 8)
-    def steps(held, voice=0, plan=None):
+    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) lights every step it holds as the
+    firmware does, red, on the selected pad red and blue (Pascal's decision 08.12.: the dimmed tail of 1.5 test builds is gone,
+    it confused more than it helped). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note, step
+    10 tied into nothing; Poly 1: one note held over steps 1 to 4, a second from step 3 to 6, which starts no chord. Each against
+    the same steps with EXIT held at power-on (the firmware's own LEDs)."""
+    def steps(held, voice, plan):
         dev = boot(payload, flash, held=held, files=CARD_FOLDER, adapter=True, seconds=wait)
         live = dev.u32(0xC033E6A4) + 4 + 0x800
         dev.m.uc.mem_write(live + 2, bytes([voice]))
-        plan = plan or {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
-                        9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
         for step in range(64):
             gate, notes = plan.get(step, (0, []))
             dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
         press(dev, 0x15, wait=0.5)
-        return dev, live, [pad(dev, n) for n in range(16)]
-    dev, live, lit = steps(0)
-    want = {0: (255, 255), **{k: (tail(k, 4 - k),) * 2 for k in range(1, 5)}, 6: (255, 0), 7: (255, 0), 9: (255, 0), 11: (255, 0), 12: (255, 0)}
-    # pad 1 is blue as well: the firmware's cursor on the first step while it stands
-    got = {n: lit[n] for n in want}
-    add("tie_tail_gets_darker", got == want and all(lit[n] == (0, 0) for n in range(16) if n not in want) and not dev.m.asserts,
-        f"Mono 1, tied 1 to 5, 7 into 8 on another note, 10 into nothing: {lit}")
-    dev.m.uc.mem_write(live + 0x30 + 12 * 11 + 1, bytes([127]))
-    for _ in range(2):
-        dev.m.send([4, 11, 0, 100, 1])
-        dev.run(0.1)
-        dev.m.send([4, 11, 0, 0, 0])
-        dev.run(0.3)
-    add("tie_tail_follows_an_edit", pad(dev, 12) == (tail(1, 0),) * 2 and pad(dev, 11) == (255, 0) and not dev.m.asserts,
-        f"step 12 tied, pad 12 sent again: pad 12 {pad(dev, 11)}, pad 13 {pad(dev, 12)}")
-    poly, _, lit = steps(0, 2, {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])})
-    share = lambda *parts: pad_colors.tail_level(min(256, sum(parts)) * 255 >> 8)
-    added = [(255, 255), (share(192),) * 2, (255, 0), (share(64, 192),) * 2, (share(128),) * 2, (share(64),) * 2]
-    add("tie_tails_add_up", lit[:6] == added and not poly.m.asserts,
-        f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger of one note, red; step 4 a quarter and three quarters)")
-    long = {}
-    for length in (8, 12, 16):
-        one, _, lit = steps(0, 0, {**{i: (127, [61]) for i in range(length - 1)}, length - 1: (60, [61])})
-        long[length] = lit[:length], [(tail(k, length - 1 - k),) * 2 for k in range(1, length)], one.m.asserts
-    add("tie_tail_never_below_stage_1", all(lit[1:] == want and min(v for pad_ in lit[1:] for v in pad_) >= pad_colors.LED_DIM_LEVEL[1]
-                                            and not asserts for lit, want, asserts in long.values())
-        and long[16][0][-1] == (pad_colors.LED_DIM_LEVEL[1],) * 2,
-        "Mono 1, one note tied over 8, 12, 16 steps: " + "; ".join(f"{n}: {lit[1:]} (want {want})" for n, (lit, want, _) in long.items()))
-    # a step turned off in the middle of a tie over 8 steps: the note before it now lasts 3 steps, the one behind it starts there
-    mid, _, _ = steps(0, 0, {**{i: (127, [61]) for i in range(7)}, 7: (60, [61])})
-    mid.m.send([4, 3, 0, 100, 1])
-    mid.run(0.15)
-    mid.m.send([4, 3, 0, 0, 0])
-    mid.run(0.3)
-    lit = [pad(mid, n) for n in range(8)]
-    split = [(255, 255), (tail(1, 1),) * 2, (tail(2, 0),) * 2, (0, 0), (255, 0), (tail(1, 2),) * 2, (tail(2, 1),) * 2, (tail(3, 0),) * 2]
-    add("tie_step_off_mid_chain_updates_earlier_pads", lit == split and not mid.m.asserts,
-        f"Mono 1, tied over 8 steps, step 4 off: {lit}, want {split}")
-    held, _, lit = steps(KILL)
-    add("tie_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == sorted(want)[1:] and lit[0] == (255, 255) and not held.m.asserts,
-        f"EXIT held at power-on: {lit}")
-    if synthaddr.is_synth(payload):
-        return      # the race below drives the Sampler's UART queue directly; the colour code it checks is the same on the synth
-    changing, live, _ = steps(0, 0, {i: (127, [61]) for i in range(64)})
-    manager = changing.u32(0xC0345A1C)
-    sent, full = [], []
-    producer = arm.assemble(f""".org 0x10000
-    push {{r4-r8, lr}}
-    mov r4, r0
-    mov r5, r1
-    mov r6, #4096
-    ldr r7, ={changing.a(0xC0087578):#x}
-    ldr r8, =0x10FF0
-produce:
-    mov r0, r4
-    mov r1, r5
-    mov lr, pc
-    bx r7
-    ldr r0, [r8]
-    cmp r0, #0
-    bne produced
-    subs r6, r6, #1
-    bne produce
-produced:
-    pop {{r4-r8, pc}}
-    .pool
-""").sections[0][1]
-    changing.m.uc.mem_map(0x10000, 0x1000)
-    changing.m.uc.mem_write(0x10000, producer)
-
-    def sending(uc, address, size, data):
-        if not sent:
-            uart = changing.m.uart[UART0]
-            uart["thre"], uart["busy"] = False, changing.m.time_ns + 2_000_000
-            sent.append("stalled")
-        message = changing.read(uc.reg_read(arm_const.UC_ARM_REG_R1), 3)
-        if message[0] == 0x2C and "edited" not in sent:
-            uc.mem_write(live + 0x30 + 16*12 + 1, bytes([126]))
-            sent.append("edited")
-
-    sender = changing.a(0xC0087578)        # the LED sender, the synth's from data/synth-map/
-    sender_hook = changing.m.uc.hook_add(UC_HOOK_CODE, sending, begin=sender, end=sender)
-    def queue_full(*args):
-        full.append(1)
-        changing.m.uc.mem_write(0x10FF0, struct.pack("<I", 1))
-
-    full_hook = changing.m.uc.hook_add(UC_HOOK_CODE, queue_full,
-                                      begin=changing.m.profile.tx_full, end=changing.m.profile.tx_full)
-    try:
-        changing.call(0x10000, changing.u32(manager+0xB54), 0x10FF4)
-        changing.m.uc.mem_write(0xC018BF3C, struct.pack("<I", 1))
-        changing.call(changing.a(0xC00875F4), manager, 0x2C, 1)
-        changing.run(0.3)
-    finally:
-        changing.m.uc.hook_del(sender_hook)
-        changing.m.uc.hook_del(full_hook)
-        changing.m.uc.ctl_flush_tb()
-    add("tie_unseen_edit_during_full_queue", sent == ["stalled", "edited"] and bool(full)
-        and pad(changing, 15) == (tail(15, 1),) * 2 and not changing.m.asserts,
-        f"edit outside the visible bar while sending: {sent}, full queue {len(full)}, pad 16 {pad(changing,15)}")
+        return dev, [pad(dev, n) for n in range(16)]
+    mono = {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
+            9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
+    poly = {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])}
+    for name, voice, plan in (("mono", 0, mono), ("poly", 2, poly)):
+        dev, lit = steps(0, voice, plan)
+        _, stock = steps(KILL, voice, plan)
+        want = [((255, 255) if n == 0 else (255, 0)) if n in plan else (0, 0) for n in range(16)]
+        add(f"tie_no_tail_{name}", lit == stock == want and not dev.m.asserts,
+            f"{name}, tied steps: {lit}, EXIT held at power-on {stock}, want {want}")
 
 
 def invert_cases(payload, flash=None):
