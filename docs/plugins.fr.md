@@ -1270,10 +1270,10 @@ carte est perdu à l’extinction.
 Le patch ajoute BLECH, écran `0x2D`, vers la fin de l’anneau EDIT après Event. Trois niveaux
 reprennent le style de Data Util : police, positions et indication `press  [ Enter ]`.
 
-- Dans l’anneau rouge, BLECH est la page 31/32, suivie de Blechy 32/32, puis du menu Pattern.
-  SYNC GROUP est la page 16/32, après CHAIN REPEAT et avant Part, dont la première page devient 17.
-  Sur bleu, sans menu Sample : SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31 ; l’anneau passe
-  de 28 à 31 pages, contre 29 à 32 sur rouge. EDIT gauche/droite le parcourt.
+- Dans l’anneau rouge, BLECH est la page 33/34, suivie de Blechy 34/34, puis du menu Pattern.
+  SYNC GROUP est la page 16/34, après CHAIN REPEAT et avant Part, dont la première page devient 17.
+  Sur bleu, sans menu Sample : SYNC GROUP 16/33, BLECH 32/33, Blechy 33/33 ; l’anneau passe
+  de 28 à 33 pages, contre 29 à 34 sur rouge. CUT (25) et CUT BY (26) suivent la dernière page Part (24), avant STEP EDIT. EDIT gauche/droite le parcourt.
   EXIT maintenu à l’allumage supprime ces pages et laisse l’anneau d’origine.
 - Dans GLOBAL PARAMETERS, PLUGIN RUNTIME suit XY CALIBRATION (Global 21/21).
 - DATA UTILITY ouvre avec MENU les groupes PATTERN, AUDIO, SAMPLE, BLECH et SYSTEM. EDIT et la molette choisissent
@@ -1351,7 +1351,7 @@ pages sont détaillées ci-dessous.
 | SPLASH, SPLASH DRAW | ENTER ouvre l’éditeur, page Global accessible ici seulement. Molette horizontalement, SHIFT maintenu verticalement ; MENU inverse le pixel, maintenu peint sa nouvelle couleur au passage du curseur ; WRITE enregistre, EXIT quitte |
 | SPLASH, SPLASH RESET | ENTER abandonne l’image importée ou dessinée ; le firmware retrouve immédiatement et aux démarrages suivants son image d’origine. Résultat original back |
 | FEATURES, PATTERN CONFIRM | ON : pendant la lecture, le pattern consulté attend MENU puis démarre à la fin de la séquence. OFF : comportement du firmware sans patch de confirmation. Immédiat, ON par défaut même sans fichier ; OFF est le bit 2 des flags. MENU clignote pour VIEW:, même à l’arrêt avec modifications non enregistrées, puis reste allumé pour NEXT: jusqu’au changement. Les pads et informations OSC/Pitch montrent le pattern consulté. Les pads ont leur propre couleur ; PART MUTE règle ses états muets, emportés au changement. Le premier appui copie la partie dans le pattern en lecture par Copy Part, non muette et sans changement de pattern ; les suivants la rendent muette ou audible dans ce pattern. [Vue](messungen/2026-10-25-pattern-ansicht.md), [pads](messungen/2026-10-29-vorschau-pads.md), [copie](messungen/2026-10-30-vorschau-part-reinholen.md) |
-| Anneau, SYNC GROUP | OFF, 1 à 999, page 16/32 après CHAIN REPEAT et avant Part, étiquette Pattern ; sur les deux modèles ([bleu](messungen/2026-10-24-blau-sync-group.md)). La molette modifie le groupe du pattern en RAM ; WRITE ouvre la sauvegarde du pattern. En lecture, un autre pattern du même groupe démarre en fin de séquence sans MENU, NEXT: ; hors groupe, MENU reste nécessaire. À l’arrêt, chargement immédiat dans le groupe, même avec modifications non enregistrées. Un changement dans le groupe transporte états muets, son des parties, tempo, swing, niveau, pavé MFX et HOLD, y compris au retour ; types MFX 1/MFX 2, pas, motion, longueur, beat, tonalité, gamme et accords restent ceux du nouveau pattern. Transfert en RAM seulement. OFF, groupe 0, ne transporte rien. [Modifications](messungen/2026-10-25-sync-ungespeichert.md) |
+| Anneau, SYNC GROUP | OFF, 1 à 999, page 16/34 après CHAIN REPEAT et avant Part, étiquette Pattern ; sur les deux modèles ([bleu](messungen/2026-10-24-blau-sync-group.md)). La molette modifie le groupe du pattern en RAM ; WRITE ouvre la sauvegarde du pattern. En lecture, un autre pattern du même groupe démarre en fin de séquence sans MENU, NEXT: ; hors groupe, MENU reste nécessaire. À l’arrêt, chargement immédiat dans le groupe, même avec modifications non enregistrées. Un changement dans le groupe transporte états muets, son des parties, tempo, swing, niveau, pavé MFX et HOLD, y compris au retour ; types MFX 1/MFX 2, pas, motion, longueur, beat, tonalité, gamme et accords restent ceux du nouveau pattern. Transfert en RAM seulement. OFF, groupe 0, ne transporte rien. [Modifications](messungen/2026-10-25-sync-ungespeichert.md) |
 | Menu Pattern, BEAT | 8, 16, 32, 8 Tri, 16 Tri. La molette suit cet ordre, le pattern garde les numéros de Korg (0 16, 1 32, 2 8 Tri, 3 16 Tri) et 4 pour 8, les anciens patterns gardent leur valeur. Le nouveau choix 8 donne une croche par pas : durée doublée, BEAT 8 à 160 BPM correspond à BEAT 16 à 80 BPM. Horloge MIDI et LED TAP restent au tempo réel, 12 impulsions par pas avec horloge externe. Stocké dans le pattern ; Gate Arp, export et tranches suivent le pas. Sans BLECHTRIBE, Korg joue ce réglage à un pas toutes les 2 ms. Rouge et bleu. [Mesure](messungen/2026-10-29-beat-achtel.md) |
 | FEATURES, TAP MOTION | OFF/ON/ONCE. ON : TAP bascule la motion enregistrée de la partie sélectionnée ; appui de plus de 0,3 s seulement pendant le maintien, puis retour à l’état initial. ONCE : une motion activée par TAP joue jusqu’à la fin du pattern et s’éteint. OFF rend TAP au tap tempo du firmware. Immédiat, ON par défaut même sans fichier. OFF bit 3, ONCE bit 5 des flags ; bit 3 prioritaire |
 | FEATURES, NOTE ASSIST | ON : en KEYBOARD, après une note, les notes adaptées brillent légèrement en rose selon leur compatibilité : unisson/quinte, puis tierces/quarte/degré de gamme, puis sixtes. Restent à l’arrêt/pause, s’estompent en lecture, les plus faibles d’abord. En CHORD, avec gammes de sept notes, indique les accords qui s’enchaînent bien. OFF rend le comportement du firmware. Immédiat, ON par défaut ; OFF bit 4 des flags |
@@ -1397,7 +1397,7 @@ L’absence de commutateur d’image de démarrage est volontaire : elle est aff
 ## Blechy, dernière page de l’anneau
 
 Blechy est intégré à BLECHTRIBE, pas chargé comme plugin de carte. Sa page est la dernière de
-l’anneau EDIT, après Event et BLECH, avant Pattern : 32/32 sur rouge, 31/31 sur bleu.
+l’anneau EDIT, après Event et BLECH, avant Pattern : 34/34 sur rouge, 33/33 sur bleu.
 Depuis la première page Pattern, EDIT gauche y mène. Il apparaît immédiatement, sans sous-menu
 ni press Enter, sur tout l’écran ; le numéro de page est masqué.
 

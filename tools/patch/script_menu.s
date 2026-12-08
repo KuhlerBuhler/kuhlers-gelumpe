@@ -262,13 +262,17 @@
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
 .equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
+.equ M_LEVEL_CUT, 13          ; level 13: the pages CUT and CUT BY of the selected part, behind the Part menu's last page (script_cut.s)
 .equ UE_PAGES, 9              ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK
 .equ SE_ENTRY, 37             ; SAMPLE EDIT's screen with "press [Enter]", where its EXIT goes
 .equ SE_ASK, 0x58             ; M_STATUS on TURN MONO (level 9, script_sample_edit.s): "Are You Sure ?", the next ENTER or WRITE converts
 .equ SE_DONE, 0x59            ; M_STATUS on TURN MONO: converted, the page stays until EDIT or EXIT leaves it
 .equ SE_PLAYING, 0x5A         ; M_STATUS on TURN MONO: refused while the sequencer runs
-.equ MENU_RING_TAIL, 1 + HAS_SYNC   ; the page of Blechy and SYNC GROUP are pages the firmware's ring does not have (BLECH is M_COUNT)
+.equ CUT_PAGES, 2             ; CUT and CUT BY (level 13)
+.equ MENU_RING_TAIL, 1 + HAS_SYNC + CUT_PAGES   ; the page of Blechy, SYNC GROUP, CUT and CUT BY are pages the firmware's ring does not have (BLECH is M_COUNT)
 .equ MENU_SYNC_AT, 15         ; the counter's index of SYNC GROUP: behind the 15 pages of the Pattern menu, the Part menu's pages move up by one
+.equ MENU_CUT_AT, 23          ; the firmware's index of STEP EDIT, behind the 8 pages of the Part menu: CUT and CUT BY take it and the next, all behind move up by two
+.equ MX_CUT_PART, -0x10       ; byte in front of MENU_STATE: the part the page CUT or CUT BY shows (cut_frame redraws when the selected part changes)
 .equ GLOBAL_PAGES, 20         ; the pages of GLOBAL PARAMETERS (screen 9) and its counter "n/20"; PLUGIN RUNTIME is one more
 .equ GLOBAL_PARAM, 0xC0691240 ; -> the Global parameter object; 0xC007B084(object, page) sets the page screen 9 opens on
 .equ DU_LAST_AT, 0xC0691228   ; the function DATA UTILITY's list (screen 15) opens on
@@ -1965,7 +1969,7 @@ menu_du_edge:
 ; BLECH stays a top-level screen for MENU navigation.
 @MENU_TOPLEVEL@
 ; 0xC006F094, WRITE on every screen: `push {r3, r4, r5, lr}`. Ours does not open
-; the pattern write window, except on the page SYNC GROUP: it is a setting of the pattern, WRITE saves the pattern as on its other pages.
+; the pattern write window, except on the pages SYNC GROUP, CUT and CUT BY: they are settings of the pattern, WRITE saves the pattern as on its other pages.
 menu_write:
     ldr r3, [r0, #0x1c]
     cmp r3, #MENU_SCREEN
@@ -1973,6 +1977,7 @@ menu_write:
     ldr r3, =MENU_STATE
     ldr r3, [r3, #M_LEVEL]
     cmp r3, #M_LEVEL_SYNC
+    cmpne r3, #M_LEVEL_CUT
     bxne lr
 menu_write_go:
     push {r3, r4, r5, lr}
@@ -1980,7 +1985,8 @@ menu_write_go:
 .pool
 ; 0xC008A83C and 0xC008A8A8, the page counters, r1 = index, r2 = total. While the menu is armed:
 ; - the ring's "n/29": the total grows by the page BLECH, the page of Blechy and SYNC GROUP; SYNC GROUP sits at 16 behind CHAIN
-;   REPEAT, so every page from the Part menu on moves up by one (BLECH is 31/32, Blechy 32/32);
+;   REPEAT, so every page from the Part menu on moves up by one; CUT and CUT BY sit behind the Part menu's last page, every page
+;   from STEP EDIT on moves up by two more (BLECH is 33/34, Blechy 34/34);
 ; - GLOBAL PARAMETERS' "n/20" grows by PLUGIN RUNTIME, DATA UTILITY's "n/14" (the blue: "n/11") by our pages there. Only those two
 ;   screens and the windows of their functions count to 20 and 14 (11 on the blue).
 menu_counter_new:
@@ -2023,6 +2029,8 @@ menu_counter_fix:
     ldr r0, [r3, #M_COUNT]
     add r2, r2, r0
     add r2, r2, #MENU_RING_TAIL
+    cmp r1, #MENU_CUT_AT
+    addge r1, r1, #CUT_PAGES
     cmp r1, #MENU_SYNC_AT
     addge r1, r1, #HAS_SYNC
     bx lr
@@ -2757,6 +2765,19 @@ menu_construct:
     str r7, [r4, #0x28]
     str r7, [sp, #0x4]
     bl 0xC00614FC
+    ldr r3, =MENU_STATE         ; CUT and CUT BY: the firmware's part number widget ("Part:01"), as on the Part menu's pages
+    ldr r3, [r3, #M_LEVEL]
+    cmp r3, #M_LEVEL_CUT
+    bne menu_construct_browser
+    mov r0, #0x5C
+    bl 0xC0028DCC
+    mov r7, r0
+    bl CUT_PART_WIDGET
+    mov r0, r6
+    mov r1, r5
+    str r7, [sp, #0x4]
+    bl 0xC00614FC
+menu_construct_browser:
     mov r0, #56                 ; the browser's widget, last so it draws over the text lines (menu_brw_draw)
     bl 0xC0028DCC
     mov r7, r0
@@ -3493,6 +3514,8 @@ menu_tab_go:
     ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
+    cmp r2, #M_LEVEL_CUT        ; CUT and CUT BY are pages of the Part menu
+    ldreq r1, =str_tab_part
     ldr r0, [r5, #M_TABW]
     str r1, [r0, #0x38]
     pop {pc}
@@ -3561,6 +3584,9 @@ menu_texts_clear:
     beq menu_text_over
     cmp r0, #33
     beq menu_text_mg
+    cmp r0, #73
+    cmpne r0, #74
+    beq cut_text
     cmp r0, #34
     beq menu_text_ledsave
     cmp r0, #35
@@ -5038,7 +5064,7 @@ menu_confirm_add:
 ; page 3 of SAMPLE EDIT, behind RENAME (script_sample_edit.s): EDIT goes back to the firmware's pages, EXIT to its entry screen.
 ; r0 = page -> r0 = kind (0 plugins runtime setting, 1 MFX 2 setting, 3 EXPORT ALL PLUGINS, 2, 4 and 5 unused, 6 a page a plugin
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
-; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4,
+; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
 ; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
@@ -5052,6 +5078,9 @@ menu_kind:
     beq menu_kind_done
     cmp r2, #M_LEVEL_SYNC
     moveq r0, #33
+    beq menu_kind_done
+    cmp r2, #M_LEVEL_CUT
+    addeq r0, r5, #73
     beq menu_kind_done
     cmp r2, #M_LEVEL_GLOBAL
     moveq r0, #0
@@ -5410,6 +5439,9 @@ menu_page_count:
     beq menu_count_du
     cmp r1, #M_LEVEL_SE
     beq menu_count_se
+    cmp r1, #M_LEVEL_CUT
+    moveq r0, #CUT_PAGES
+    popeq {r4, pc}
     cmp r1, #M_LEVEL_BLECHY
     cmpne r1, #M_LEVEL_SYNC
     cmpne r1, #M_LEVEL_GLOBAL
@@ -5558,6 +5590,10 @@ menu_counter_args:
     add r2, r2, #MENU_RING_TOTAL+MENU_RING_TAIL
     cmp r1, #M_LEVEL_SYNC
     moveq r1, #MENU_SYNC_AT
+    popeq {pc}
+    cmp r1, #M_LEVEL_CUT
+    ldreq r1, [r3, #M_PAGE]
+    addeq r1, r1, #MENU_CUT_AT+HAS_SYNC
     popeq {pc}
     cmp r1, #M_LEVEL_BLECHY
     subeq r1, r2, #1
@@ -7405,6 +7441,8 @@ menu_prev_native:
     beq menu_prev_blechy
     cmp r3, #M_LEVEL_SYNC
     beq menu_prev_sync
+    cmp r3, #M_LEVEL_CUT
+    beq cut_prev
     cmp r3, #M_LEVEL_GLOBAL
     beq menu_prev_global
     cmp r3, #M_LEVEL_DU
@@ -7501,6 +7539,8 @@ menu_next_native:
     ldr r3, [r2, #M_LEVEL]
     cmp r3, #M_LEVEL_SYNC
     beq menu_next_sync
+    cmp r3, #M_LEVEL_CUT
+    beq cut_next
     cmp r3, #M_LEVEL_BLECHY
     beq menu_next_blechy
     cmp r3, #M_LEVEL_GLOBAL
@@ -7658,6 +7698,9 @@ menu_value_not_dug:
     beq menu_value_over
     cmp r0, #33
     beq menu_value_mg
+    cmp r0, #73
+    cmpne r0, #74
+    beq cut_value
     cmp r0, #34
     beq menu_value_ledsave
     cmp r0, #39
@@ -8337,6 +8380,8 @@ menu_slot_keys:
     beq menu_keys_export
     cmp r0, #19
     cmpne r0, #33
+    cmpne r0, #73
+    cmpne r0, #74
     beq menu_keys_done
     cmp r0, #22
     beq menu_keys_splash_import
@@ -8654,6 +8699,7 @@ menu_slot_exit:
     cmp r3, #0
     cmpne r3, #M_LEVEL_BLECHY
     cmpne r3, #M_LEVEL_SYNC
+    cmpne r3, #M_LEVEL_CUT
     beq menu_exit_stock_pop
     mov r4, r0
     cmp r3, #M_LEVEL_DUG
@@ -8807,6 +8853,8 @@ str_tab_features:
     .asciz "Feature"
 str_tab_pattern:
     .asciz "Pattern"
+str_tab_part:
+    .asciz "Part"
 str_pedit:
     .asciz "MANAGE PLUGINS"
 str_pdel:

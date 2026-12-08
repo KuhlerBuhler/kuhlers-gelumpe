@@ -619,6 +619,7 @@ frame_gate_open:
     bl battery_frame             ; BATTERY %: the percent next to the load meter (script_battery.s)
     bl declick_frame             ; DECLICK: the moved points of a sample (script_sample_edit.s)
     bl se_frame                  ; SAMPLE EDIT's pages of the BLECH menu: "saved" goes after 2 s (script_sample_edit.s)
+    bl cut_frame                 ; CUT and CUT BY: a part chosen on the panel redraws the page (script_cut.s)
     bl preview_frame             ; IMPORT SAMPLE: the preview's slot, binding and pad colours (script_preview.s)
     ldr r1, =APP_STATE
     ldr r1, [r1]

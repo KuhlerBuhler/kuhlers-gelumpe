@@ -203,8 +203,10 @@ export const CHAINS = {
   "rec": [{ id: "rec-ready", sites: [0xC0082944] }],
   "menu-ring": [
     { id: "factory", sites: [0xC006E664, 0xC006E68C, 0xC0061B68, 0xC0061B90] },
-    { id: "neighbours", sites: [0xC0064D84, 0xC0061880, 0xC0064430, 0xC0067754, 0xC0067720, 0xC0065B8C] },
+    { id: "neighbours", sites: [0xC0064D84, 0xC0061880, 0xC0064430, 0xC0067754, 0xC0067720, 0xC0065B8C, 0xC0065B20, 0xC006BCAC] },
   ],
+  // CUT GROUPS (tools/patch/script_cut.s): the start of every note of a part, steps, pads, Gate Arp and MIDI in
+  "note-on": [{ id: "part-note-on", sites: [0xC005AD44] }],
   "data-util-screen": [
     { id: "enter-list", sites: [0xC00624F4, 0xC0062518] },
     { id: "edit-slots", sites: [0xC00623C0, 0xC0062448] },

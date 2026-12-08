@@ -88,6 +88,7 @@ Diese Funktionen haben keinen eigenen Patch, sie sind Code der `script-runtime` 
 | FILTER TOGGLE | SHIFT + LPF, HPF oder BPF schaltet das Filter des Parts aus und mit dem letzten Typ wieder an | [Messung](messungen/2026-11-08-filter-toggle-eingebaut.md) |
 | AUTO SAVE | speichert die Global-Werte und die BLECH-Einstellungen beim Verlassen der Seite bzw. des Menüs | [Messung](messungen/2026-11-09-auto-save.md) |
 | BPM GLIDE | zwei Seiten (GLIDE CHAIN, GLIDE SWITCH): das Tempo gleitet zum nächsten Pattern; 1.5 | [Messung](messungen/2026-11-15-bpm-glide.md) |
+| CUT, CUT BY | zwei Seiten hinter dem Part Menü, je Part OFF oder 1 bis 16 (Bytes 46 und 47 des Part-Blocks im Pattern): eine Note einer Part mit CUT n beendet jede andere Part mit CUT BY n; Haken auf NOTE_ON, rot und blau, 1.5 | `tools/emu/cut_groups_cases.py`, [Messung](messungen/2026-12-07-cut-gruppen.md) |
 | IDLE SAVE | CUSTOMIZATION > POWER SAVE > IDLE SAVE: ohne Bedienung dimmen Display-Licht und LEDs nach 2, 3 und 4 Minuten, nach 5 gehen sie aus. OFF, ON oder BATTERY ONLY (Vorgabe): mit BATTERY ONLY bleibt das Gerät am Netzteil wach, Einstecken weckt sofort. BATTERY ONLY schreibt die Einstellungen als Version 6, die BLECHTRIBE bis 1.4.8 ablehnt; 1.5 | `tools/emu/idle_save_cases.py`, [Messung](messungen/2026-11-14-energie-befunde.md) |
 | ORIG | Schildchen ORIG auf jeder Seite, deren Einstellung vom gespeicherten Stand abweicht | [Messung](messungen/2026-11-11-orig-und-karte-spaeter.md) |
 | Anpassung | untere LEDs (METER, COLOR, OFF), Display-Licht, Farbe schon vor dem Startbild | [Messung](messungen/2026-10-14-blech-anpassung.md) |
@@ -263,12 +264,12 @@ Code aus dem Flash oder von der SD muss die Firmware laden und anspringen. Für 
 
 ### Codeflächen der Plugin-Laufzeit
 
-Der Code der Laufzeit liegt in zwei Abschnitten, die `tools/patch/script_hooks.py` aus einer Quelle zusammenbaut (`.org`, Aufrufe zwischen den Abschnitten sind gewöhnliche Sprünge). Stand 2026-12-02, gemessen am gebauten Satz (Hacktribe, Korgs rotes und blaues Original 2.02):
+Der Code der Laufzeit liegt in zwei Abschnitten, die `tools/patch/script_hooks.py` aus einer Quelle zusammenbaut (`.org`, Aufrufe zwischen den Abschnitten sind gewöhnliche Sprünge). Stand 2026-12-07, gemessen am gebauten Satz (Hacktribe, Korgs rotes und blaues Original 2.02):
 
 | Fläche | Adressen | Inhalt | frei (Hacktribe, rot) | frei (blau) |
 |---|---|---|---:|---:|
-| MORE3, Abschnitt 1 | `0xC0150300` bis `LANG` (`0xC016C000`) | VM, Hooks, Karte, Menü, Anzeige, Speicher, Hardware, Sample-Bearbeitung und alles, was nicht in Abschnitt 2 steht | 16.584 Byte | 23.424 Byte |
-| MORE4, Abschnitt 2 | `0xC014B400` bis `0xC014EE00` | die selten laufenden Dateien: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` und der Spektrum-Code (`code2_files` in `build()`) | 476 Byte | 5.112 Byte |
+| MORE3, Abschnitt 1 | `0xC0150300` bis `LANG` (`0xC016C000`) | VM, Hooks, Karte, Menü, Anzeige, Speicher, Hardware, Sample-Bearbeitung und alles, was nicht in Abschnitt 2 steht | 8.140 Byte | 14.896 Byte |
+| MORE4, Abschnitt 2 | `0xC014B400` bis `0xC014EE00` | die selten laufenden Dateien: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` und der Spektrum-Code (`code2_files` in `build()`) | 420 Byte | 5.048 Byte |
 | Sprachfenster `LANG` | `0xC016C000` bis `0xC0170000` | `lang-de`, unverändert 16 KiB | | |
 
 Neuer Code kommt in die Quelle, die ihn braucht; die Dateiliste `files` in `build()` füllt Abschnitt 1, `code2_files` Abschnitt 2. Läuft einer über, bricht der Bau mit "the code area runs over" beziehungsweise "the second code area runs over" ab. `0xC0148880` bis `0xC014EE00` ist in allen drei Originalen `FF` (Läufe in `data/patch-ram.mjs`); der Code von update-guard beginnt bei `0xC014EE00`. Der Anfang des Laufs ist aber nicht frei: bei Hacktribe ist dort die Groove-Tabelle (Datei `0x143C00`, 96 Plätze zu `0x140`, bis `0xC014B300`), deren leere Plätze nur `FF` sind und die Nutzer füllen (`userDataRanges()`), und auf rot belegen `grooves-scales` und `egg-sample` den Lauf bis `0xC0149398`. Deshalb beginnt Abschnitt 2 erst bei `0xC014B400`; `test/patch-file.test.mjs` prüft, dass kein Patch in Nutzerdaten schreibt. Dieselbe Gegend führt am Gerät schon Code aus (`ht-osc`, `beat-eighth`, `last-pattern` ab `0xC014F000`). Nicht angefasst: `CODE_START` (`0xC01A6000`, gehört der Ladeanimation) und die 19 KiB `0xC019A400` bis `0xC019F000` (Sample-Swap und SysEx).

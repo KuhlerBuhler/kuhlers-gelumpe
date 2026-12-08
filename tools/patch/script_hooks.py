@@ -174,7 +174,11 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC0099BC8,0xE2400001,'dc_note_hook'),
          # SAMPLE EDIT (script_sample_edit.s): the firmware's test whether a slot holds a sample, mov r1, r1, lsl #16; the egg's
          # sample on 500 counts as empty there; the synth has none
-         (0xC007DEAC,0xE1A01801,'se_has_sample'))
+         (0xC007DEAC,0xE1A01801,'se_has_sample'),
+         # CUT GROUPS (script_cut.s): NOTE_ON's push, the Part menu's way to STEP EDIT from its last page, STEP EDIT's EDIT left
+         (0xC005AD44,0xE92D4FF0,'cut_note_on'),
+         (0xC0065B20,0xE3A00013,'cut_part_right'),
+         (0xC006BCAC,0xE92D4038,'cut_step_left'))
 FILTER_TOGGLE_HACKTRIBE = 0xC01501F0
 # The parameter window per build: the three calls above and the functions they call, and the observers of the window that a
 # message {code, value} opens with (docs/messungen/2026-11-07-key-pads-eingebaut.md). Red has the Sampler's addresses.
@@ -548,6 +552,7 @@ class BuiltHooks:
             for address,chain,swallow in [
             (0xC006E8D8,'menu-top-level',False),(0xC006F094,'menu-write',True),(0xC008A83C,'menu-counter',False),(0xC008A8A8,'menu-counter',False),
             (0xC0064430,'menu-ring',False),(0xC0067754,'menu-ring',False),(0xC0067720,'menu-ring',False),(0xC0065B8C,'menu-ring',False),
+            (0xC0065B20,'menu-ring',False),(0xC006BCAC,'menu-ring',False),(0xC005AD44,'note-on',False),
             (0xC0064C20,'global-screen',False),(0xC0064C28,'global-screen',False),(0xC00623C0,'data-util-screen',False),(0xC0062448,'data-util-screen',False),
             (0xC0061F2C,'data-util-screen',False),(0xC00624F4,'data-util-screen',False),(0xC0062518,'data-util-screen',False),
             (0xC0069BB8,'sample-edit-screen',False),(0xC0069C88,'sample-edit-screen',False)]]
@@ -726,7 +731,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s']
     files.append('fx_card.s')
     if build != 'synth':
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s']

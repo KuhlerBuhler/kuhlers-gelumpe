@@ -202,7 +202,7 @@ SAMPLE die `e2sSample.all` in denselben Ordner, EXPORT ALL PATTERN die Datei
 Firmware nur die `e2sSample.all`, keine einzelnen WAVs. Gemessen in
 [virtuelle SD-Karte](hintergrund/virtuelle-sd.md).
 
-Mit BLECH ([BLECHTRIBE](glossary.md#blechtribe), die Firmware-Erweiterung) öffnet MENU die Seite Pattern (1/32); DATA UTILITY (29/32) liegt vier Seiten links davon, dahinter Event, BLECH
+Mit BLECH ([BLECHTRIBE](glossary.md#blechtribe), die Firmware-Erweiterung) öffnet MENU die Seite Pattern (1/34); DATA UTILITY (31/34) liegt vier Seiten links davon, dahinter Event, BLECH
 und Blechys Seite. Korgs ungepatchte Firmware braucht zwei. Tests, die den Weg fest drücken, brechen, sobald eine Menüseite
 dazukommt (`toDataUtility` in `test/emulator-card.test.mjs`).
 
