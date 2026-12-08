@@ -106,6 +106,8 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   Interface. The one exception is `site/design/bg.js`, the page background.
 - Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A
   progress line of a running step may stay in the page.
+  Fixed content that stands in for a view that cannot work here (the emulator tab on the website,
+  a help text that belongs to the page) is not a message and stays in the page as `cee-note`.
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
   its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
