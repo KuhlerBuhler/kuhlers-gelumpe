@@ -106,6 +106,36 @@ test("the emulator page has no options in the sidebar: the firmware goes on its 
   assert.equal(await page.locator("#cee-sub-scripts").isVisible(), false, "the options of Plugins go with its page");
 });
 
+test("on a static host (the website) the emulator page points to the app instead of showing the device", async () => {
+  const page = await h.page();
+  // GitHub Pages has no page server behind it: /emu.json is a 404 there.
+  await page.route("**/emu.json", route => route.fulfill({ status: 404, contentType: "text/html", body: "Not found" }));
+  await page.goto(`${h.url}#emu`);
+  const note = page.locator("#cee-emu-web");
+  await note.waitFor();
+  assert.match(await note.textContent(), /läuft in der App GELUMPE/);
+  const link = note.locator("a");
+  assert.equal(await link.textContent(), "GELUMPE herunterladen");
+  assert.equal(await link.getAttribute("href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest");
+  assert.equal(await page.locator("#cee-emu-device").isVisible(), false, "no device drawing and no power key");
+  assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), false);
+  // The browser itself logs the 404 of /emu.json, as it does on the website; nothing else may fail.
+  const errors = page.errors.filter(e => !/status of 404/.test(e));
+  assert.equal(errors.length, 0, errors.join("\n"));
+});
+
+test("the page started by npm start keeps the device: its server answers /emu.json, even with no emulator", async () => {
+  const page = await h.page();
+  const asked = page.waitForResponse(res => res.url().endsWith("/emu.json"));
+  await page.goto(`${h.url}#emu`);
+  assert.equal((await asked).ok(), true);
+  await page.locator(".cee-main #cee-e2-power").waitFor();
+  // The answer has been read once the page had a turn to act on it.
+  await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
+  assert.equal(await page.locator("#cee-emu-web").isVisible(), false);
+  assert.equal(await page.locator("#cee-emu-device").isVisible(), true);
+});
+
 test("the sidebar stays put while the page scrolls", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 500 });

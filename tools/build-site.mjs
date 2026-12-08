@@ -10,6 +10,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROUTES } from "./site-routes.mjs";
 import { ensureRuntimePatches } from "./patch/ensure-runtime.mjs";
+import { writeSeoFiles } from "./site-seo.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = join(ROOT, "dist");
@@ -38,6 +39,8 @@ for (const [prefix, dir] of ROUTES) {
     },
   });
 }
+
+writeSeoFiles(DIST);
 
 let count = 0;
 const walk = d => readdirSync(d).forEach(n => {
