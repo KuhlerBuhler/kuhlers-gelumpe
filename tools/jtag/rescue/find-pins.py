@@ -118,7 +118,7 @@ def write_cfg(path, m):
     lines += [f"adapter gpio {n} {m[n]}" for n in ("tck", "tms", "tdi", "tdo")]
     if m["trst"] is not None:
         lines.append(f"adapter gpio trst {m['trst']}")
-    lines += ["transport select jtag", "set CHIPNAME omapl138", "source am1802.cfg"]
+    lines += ["transport select jtag", "set CHIPNAME omapl138", "source [find am1802.cfg]"]
     lines.append("reset_config trst_only trst_push_pull" if m["trst"] is not None else "reset_config none")
     with open(path, "w") as f:
         f.write("\n".join(lines) + "\n")
