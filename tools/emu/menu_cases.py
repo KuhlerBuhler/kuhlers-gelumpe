@@ -22,7 +22,6 @@ from tools.patch import load_bar, script_hooks
 from machine import load_flash
 from sdcard import MemoryMedium, SDCard
 import fat32
-import pad_colors
 import synthaddr
 import firmware
 from splash_cases import Dev, SWITCH_SCREEN, TICK, has_start_hook
@@ -2505,6 +2504,7 @@ def tie_cases(payload, flash, add, pad, wait):
     twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6. A tail goes out on the lit stages of LED DIMMING
     (pad_colors.tail_level), never below stage 1 (tester report 08.12.: on ties over 8 to 16 steps the last pads looked dark), and
     a step turned off in the middle of a tie sends the pads before it again too."""
+    import pad_colors   # lazy like pad_colour_cases: it reads script_idle.s next to itself, which the frozen sidecar keeps elsewhere
     def tail(back, forward, base=255):
         """A Mono tail pad k = `back` steps behind its trigger with `forward` steps still to come: share (L - k) / L, on a stage."""
         return pad_colors.tail_level((256 * (forward + 1) // (back + forward + 1)) * base >> 8)
