@@ -118,14 +118,19 @@ test("on a static host (the website) the emulator page points to the app instead
   assert.equal(await link.getAttribute("href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest");
   assert.equal(await page.locator("#cee-emu-device").isVisible(), false, "no device drawing and no power key");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), false);
-  assert.equal(page.errors.length, 0, page.errors.join("\n"));
+  // The browser itself logs the 404 of /emu.json, as it does on the website; nothing else may fail.
+  const errors = page.errors.filter(e => !/status of 404/.test(e));
+  assert.equal(errors.length, 0, errors.join("\n"));
 });
 
 test("the page started by npm start keeps the device: its server answers /emu.json, even with no emulator", async () => {
   const page = await h.page();
+  const asked = page.waitForResponse(res => res.url().endsWith("/emu.json"));
   await page.goto(`${h.url}#emu`);
+  assert.equal((await asked).ok(), true);
   await page.locator(".cee-main #cee-e2-power").waitFor();
-  await page.waitForLoadState("networkidle");
+  // The answer has been read once the page had a turn to act on it.
+  await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
   assert.equal(await page.locator("#cee-emu-web").isVisible(), false);
   assert.equal(await page.locator("#cee-emu-device").isVisible(), true);
 });
