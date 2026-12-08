@@ -30,7 +30,7 @@ Eingebaute Funktionen der Firmware: Pads, Tasten, Vorschau, Sync Group, Energie.
 - [Energiesparmodus: LEDs gedimmt](2026-10-18-energiesparen-leds.md)
 - [Ruhender Insert-Effekt (2026-10-18)](2026-10-18-ifx-ruht.md)
 - [EXIT-Shortcuts: speichern und Part zurücksetzen (19.10.)](2026-10-19-exit-shortcuts.md)
-- [Gate-Schweif: gehaltene Noten auf den Step-Pads (19.10.)](2026-10-19-gate-schweif.md)
+- [Gate-Schweif: gehaltene Noten auf den Step-Pads (19.10.), in 1.5 ausgebaut](2026-10-19-gate-schweif.md)
 - [Notenassistent: Helligkeit nach Passung, stehen lassen und ausblenden (19.10.)](2026-10-19-notenassistent-helligkeit.md)
 - [Poly-Steps mit mehreren Noten in Pink](2026-10-19-poly-pads-pink.md)
 - [Sync Groups: Patterns verketten, Live-Änderungen mitnehmen (19.10.)](2026-10-19-sync-groups.md)

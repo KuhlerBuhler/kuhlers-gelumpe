@@ -35,17 +35,17 @@ Einschalten, nicht auf der blauen (dort nicht gemessen).
 | Poly 1 mit EXIT beim Einschalten | alle sieben rot |
 | Poly 1, Note per TIE in den nächsten Step, dort eine neue Note dazu | rot (bis 1.4.10 pink); mit zwei neuen Noten pink |
 | Poly 1, Akkorde auf Step 1 bis 8, Step 8, dann 7 aus | beide Pads dunkel (bis 1.4.10 blieb das Blau des zuletzt ausgeschalteten Steps an: volles Blau galt als "noch nichts geschickt") |
-| gewähltes Pad (Parts 1 bis 6, Step auf dem eigenen Pad): leer, eine Note, Akkord, leer, Schweif, Schweif | blau, pink, rot, blau, pink, pink; vorher blau, pink, blau, blau, blau, blau (`selected_pad_swaps_colours`) |
+| gewähltes Pad (Parts 1 bis 6, Step auf dem eigenen Pad): leer, eine Note, Akkord, leer, gebunden, gebunden | blau, pink, rot, blau, pink, pink; vorher blau, pink, blau, blau, blau, blau (`selected_pad_swaps_colours`) |
 | Part ◄ dreimal von Part 6 auf Part 3 (Akkord) | nur Pad 3, rot (`selected_pad_follows_part_keys`) |
-| TRIGGER-Modus, Pad 6, dann SEQUENCER (Schweif auf Pad 6) | Pad 6 pink, voll hell; Pad 5 rot, Pad 7 Schweif (`selected_pad_by_trigger`) |
+| TRIGGER-Modus, Pad 6, dann SEQUENCER (gebunden auf Pad 6) | Pad 6 pink, Pad 5 und 7 rot (`selected_pad_by_trigger`) |
 | SEQUENCER halten + Pad 3 (Part 3, Akkord) | nur Pad 3, rot (`selected_pad_by_sequencer_held`) |
 | die übrigen Pad-Farben-Fälle (Seiten, Überlappung, Datei, Power Save) | unverändert bestanden |
 
 Der Fix für das stehengebliebene Blau nimmt die Ausnahme für `0xFF` ("noch nichts geschickt") heraus. Dafür schickt jedes Pad
 beim Start einmal seine zweite LED mit: 658 statt 642 LED-Nachrichten in den ersten 6 s, Quelle: Messung (Emulator, PR #897).
 
-Der blasse Schweif einer per TIE gehaltenen Note leuchtet auf Mono- und Poly-Parts gleich; nur das Akkord-Pink gilt allein
-für Poly (gelesen in `pad_colors.py`: die Prüfung auf Voice Assign steht nur vor dem Zählen der Akkordnoten).
+Ein Step, der eine Note per TIE weiterspielt, leuchtet wie in der Firmware (rot); der blasse Schweif der 1.5-Testbuilds ist
+ausgebaut ([Gate-Schweif](2026-10-19-gate-schweif.md)). Das Akkord-Pink gilt nur für Poly.
 
 ## Offen
 

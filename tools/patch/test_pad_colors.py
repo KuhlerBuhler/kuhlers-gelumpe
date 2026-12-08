@@ -1,4 +1,4 @@
-"""Native pad geometry on synthetic steps; no firmware required."""
+"""Native chord check of the pads on synthetic steps; no firmware required."""
 import pathlib
 import json
 import random
@@ -17,29 +17,16 @@ except ImportError:
 
 
 def geometry(steps, voice, index):
+    """1 when a Poly step starts 2 or more notes: a note tied over from the step before does not start (user report on 1.4.10).
+    Tied steps have no tail of their own (Pascal's decision 08.12.), they show as the firmware shows them."""
     if not steps[index][0]:
         return 0
-    tails, starts = 0, 0
     def tied(i, note):
         return (0 < i < 64 and steps[i][0] and steps[i-1][0]
                 and steps[i-1][1] == 127
                 and note in steps[i-1][4:8] and note in steps[i][4:8])
-    for note in steps[index][4:8]:
-        if not note:
-            continue
-        back = 0
-        while back < 16 and tied(index-back, note):
-            back += 1
-        if not back:
-            starts += 1             # only notes that start here count for the chord pink, a tied note does not
-            continue
-        forward = 0
-        while forward < 16 and tied(index+forward+1, note):
-            forward += 1
-        tails += 256 * (forward+1) // (back+forward+1)
-    if starts:
-        return int(voice >= 2 and starts >= 2)
-    return min(tails, 256)+2 if tails else 0
+    starts = sum(1 for note in steps[index][4:8] if note and not tied(index, note))
+    return int(voice >= 2 and starts >= 2)
 
 
 class PadMachine:
@@ -96,15 +83,15 @@ class PadMachine:
 
 @unittest.skipUnless(unicorn, 'Unicorn is required for native ARM tests')
 class PadGeometryTests(unittest.TestCase):
-    def test_uniform_four_note_ties_have_a_bounded_local_cost(self):
+    def test_four_note_ties_have_a_bounded_local_cost(self):
         m = PadMachine()
         steps = [[1, 127, 100, 1, 61, 65, 68, 73, 0, 0, 0, 0] for _ in range(64)]
         m.steps(steps)
         got, cost = m.run(16)
         self.assertEqual(got, geometry(steps, 2, 16))
-        self.assertLessEqual(cost, 1500)
+        self.assertLessEqual(cost, 200)
 
-    def test_all_tail_fractions_and_nonuniform_note_chains(self):
+    def test_tie_chains_and_nonuniform_note_chains(self):
         m = PadMachine()
         for notes in ([61,0,0,0],[61,65,0,0],[61,65,68,0],[61,65,68,73],[0,65,0,73],[61,61,61,61]):
             for back in range(1,17):
@@ -160,7 +147,7 @@ class PadGeometryTests(unittest.TestCase):
                       lambda u,access,at,size,value,data: writes.append((at,size)))
         m.run(16)
         self.assertTrue(writes)
-        self.assertTrue(all(0xC03FF000-56 <= at and at+size <= 0xC03FF000 for at,size in writes),writes)   # 36 saved, 8 local, 12 in pch_cache
+        self.assertTrue(all(0xC03FF000-36 <= at and at+size <= 0xC03FF000 for at,size in writes),writes)   # the 9 saved registers
 
     def test_committed_code_is_current_and_both_builds_fit_their_budget(self):
         try:
@@ -171,64 +158,10 @@ class PadGeometryTests(unittest.TestCase):
                 at,code,_ = pad_colors.build_code()
                 self.assertEqual(at,pad_colors.CODE_AT)
                 self.assertEqual(code,old_code,build)
-                self.assertLessEqual(len(code),2684+808+256+68+24)    # + 40 for KNOB LEDS (12.11.), + 256 for the tie cache (14.11.), + 68 for IDLE POWER SAVE (15.11.), + 24 for KNOB LEDS in power save and pc_send_all (release 1.4.6, 15.11., nothing left before CODE_END)
+                self.assertLessEqual(len(code),0xA00)    # 0x9EC after the tail of tied notes went (1.5, 08.12.)
                 self.assertLessEqual(at+len(code),pad_colors.CODE_END)
         finally:
             pad_colors.use_build('hacktribe')
-
-    def cache_pass(self, m):
-        m.uc.mem_write(pad_colors.STATE + pad_colors.S_CPASS, b'\x01')      # what pc_tail does on entry
-
-    def test_tie_cache_keeps_results_within_a_pass_and_forgets_them_on_every_input(self):
-        m = PadMachine()
-        m.uc.mem_write(pad_colors.STATE, b'\xff'*(pad_colors.STATE_END-pad_colors.STATE))
-        steps = [[1,127,100,1,61,65,68,73,0,0,0,0] for _ in range(64)]
-        m.steps(steps)
-
-        def check(steps, voice=2, label=None):
-            for section in range(4):
-                for again in range(2):
-                    self.cache_pass(m)
-                    for pad in range(16):
-                        got, cost = m.run(section*16+pad)
-                        self.assertEqual(got, geometry(steps, voice, section*16+pad), (label, section, again, pad))
-                        if again and pad:
-                            self.assertLessEqual(cost, 100, (label, section, pad))    # a kept result, no tie walk (a miss costs 600 and more)
-        check(steps, label='first')
-        for i, byte, value in ((20, 1, 126), (21, 0, 0), (40, 4, 0), (40, 5, 72), (63, 3, 0)):
-            steps[i][byte] = value
-            m.steps(steps)
-            check(steps, label=(i, byte, value))
-        m.steps(steps, 1)
-        check(steps, 1, 'voice assign')
-        other = [[1,127,100,1,61,0,0,0,0,0,0,0] for _ in range(64)]
-        m.steps(other, 2, 5)
-        check(other, label='part')
-        viewed, accessor = 0xC0330000, 0xC0340000
-        m.uc.mem_write(viewed + 0x804 + 5*0x330 + 2, bytes([2]))
-        m.uc.mem_write(viewed + 0x804 + 5*0x330 + 0x30, b''.join(bytes(s) for s in steps))
-        m.write(accessor + 4, viewed)
-        m.write(accessor, 0)
-        m.write(0xC0691388, accessor)
-        m.write(m.PATTERN + 0x4000 + 0xC, 0)
-        self.cache_pass(m)
-        self.assertEqual(m.run(16)[0], 2)          # the viewed pattern's own colour comes before any kept result
-
-    def test_tie_cache_is_not_used_outside_a_pass(self):
-        m = PadMachine()
-        m.uc.mem_write(pad_colors.STATE, b'\xff'*(pad_colors.STATE_END-pad_colors.STATE))
-        steps = [[1,127,100,1,61,65,68,73,0,0,0,0] for _ in range(64)]
-        m.steps(steps)
-        self.cache_pass(m)
-        m.run(16)
-        m.uc.mem_write(pad_colors.STATE + pad_colors.S_CPASS, b'\x00')    # pc_tail left
-        steps[16][4:8] = [61, 0, 0, 0]
-        m.steps(steps)
-        self.assertEqual(m.run(16)[0], geometry(steps, 2, 16))
-        state = bytes(m.uc.mem_read(pad_colors.STATE, pad_colors.STATE_END-pad_colors.STATE))
-        for i in range(64):
-            m.run(i)
-        self.assertEqual(state, bytes(m.uc.mem_read(pad_colors.STATE, pad_colors.STATE_END-pad_colors.STATE)))
 
     def test_geometry_matches_independent_reference_at_boundaries_and_edits(self):
         m = PadMachine()
