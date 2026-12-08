@@ -68,6 +68,7 @@ from ht_osc_cases import GROUPS as HTOSC_GROUPS, has_hooks as has_htosc
 from beat_eighth_cases import GROUPS as BEATEIGHTH_GROUPS, has_hooks as has_beateighth
 from touch_scale_zero_cases import GROUPS as TOUCHZERO_GROUPS, has_hooks as has_touchzero
 from value_popup_cases import GROUPS as VALUEPOPUP_GROUPS, has_hooks as has_valuepopup
+from stage2_memory_check import dsp_stream as stage2_dsp_stream
 from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, has_hooks as has_updateguard
 from doom_loader_cases import GROUPS as DOOM_GROUPS, has_hooks as has_doom
 
@@ -78,7 +79,7 @@ SYNTH_DSP_STREAM = slice(0xDFC80, 0x1218F4)
 
 
 # DSP patches whose stream change is checked in the QEMU DSP core (tools/dsp/tube_qemu.py, docs/messungen/2026-11-20-roehrenkurve.md).
-DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json")
+DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json", "blue-resampling-dsp-synth.json")
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 
 
@@ -93,14 +94,13 @@ def known_dsp_changes(base, patched):
 
 
 def same_dsp_program(base, patched):
-    """The complete DSP upload measured for this firmware build is unchanged, apart from a whole DSP_PATCHES patch."""
+    """(ok, detail): the DSP upload measured for this firmware build is unchanged but for the stage 2 memory patch and a whole
+    DSP_PATCHES patch. 1.4.x builds never carry the stage 2 memory patch; firmware from 1.5 on does."""
     span = SYNTH_DSP_STREAM if is_synth(base[HEADER:]) else DSP_STREAM
-    if base[span] == patched[span]:
-        return True
     undone = bytearray(patched)
     for at, n in known_dsp_changes(base, patched):
         undone[at:at + n] = base[at:at + n]
-    return base[span] == undone[span]
+    return stage2_dsp_stream(base, bytes(undone), span)
 
 
 def changed_runs(base, patched):
@@ -195,7 +195,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     add("header", base[:HEADER] == patched[:HEADER], "der Kopf der VSB ist unverändert")
     # The emulator stubs the DSP upload, so a changed DSP stream never shows up in a boot;
     # a broken block can hang the device before the rescue paths.
-    add("dsp_stream", same_dsp_program(base, patched), "der DSP-Strom des Firmware-Builds ist unverändert, bis auf einen geprüften DSP-Patch")
+    add("dsp_stream", *same_dsp_program(base, patched))
     runs = changed_runs(base[HEADER:], patched[HEADER:])
     payload = patched[HEADER:]
     want = lambda has: not quick and (cases is None or has.__module__ in cases) and has(payload)
