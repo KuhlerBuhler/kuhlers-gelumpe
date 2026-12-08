@@ -1328,6 +1328,8 @@ export default {
   "emu.start": "Iniciar emulador",
   "emu.start.app": "O emulador da app não está a arrancar agora. A app continua a tentar; se não ajudar, fecha-a e abre-a de novo. O que ele reporta está em ~/.gelumpe/emu.log.",
   "emu.start.page": "O emulador não está a correr. Na app GELUMPE arranca sozinho; quem inicia a página a partir do código-fonte usa npm start.",
+  "emu.web.text": "O emulador corre na app GELUMPE do teu computador, aqui no navegador não funciona.",
+  "emu.web.link": "Descarregar GELUMPE",
   "emu.file.saved": " (da última vez)",
   "emu.file.synth": "{name}: firmware da Electribe 2 azul (synth), reconhecida{when}. Não há presets nem modulações para ela.",
   "emu.file.stock": "{name}: firmware original 2.02 da Korg, reconhecida{when}.",

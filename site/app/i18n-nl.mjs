@@ -1328,6 +1328,8 @@ export default {
   "emu.start": "Emulator starten",
   "emu.start.app": "De emulator van de app start nu niet. De app blijft het proberen; helpt dat niet, sluit hem dan af en open hem opnieuw. Wat hij meldt staat in ~/.gelumpe/emu.log.",
   "emu.start.page": "De emulator draait niet. In de GELUMPE-app start hij vanzelf; wie de pagina uit de broncode start, gebruikt npm start.",
+  "emu.web.text": "De emulator draait in de app GELUMPE op je computer, hier in de browser werkt hij niet.",
+  "emu.web.link": "GELUMPE downloaden",
   "emu.file.saved": " (van de vorige keer)",
   "emu.file.synth": "{name}: firmware van de blauwe Electribe 2 (synth), herkend{when}. Presets en modulaties zijn er niet voor.",
   "emu.file.stock": "{name}: Korgs originele firmware 2.02, herkend{when}.",

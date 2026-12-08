@@ -1328,6 +1328,8 @@ export default {
   "emu.start": "Spustit emulátor",
   "emu.start.app": "Emulátor aplikace právě nestartuje. Aplikace to zkouší dál; když to nepomůže, zavři ji a otevři znovu. Co hlásí, je v ~/.gelumpe/emu.log.",
   "emu.start.page": "Emulátor neběží. V aplikaci GELUMPE startuje sám; kdo stránku spouští ze zdrojáků, použije npm start.",
+  "emu.web.text": "Emulátor běží v aplikaci GELUMPE na tvém počítači, tady v prohlížeči nefunguje.",
+  "emu.web.link": "Stáhnout GELUMPE",
   "emu.file.saved": " (z minula)",
   "emu.file.synth": "{name}: firmware modré Electribe 2 (synth), rozpoznáno{when}. Presety a modulace pro ni nejsou.",
   "emu.file.stock": "{name}: originální firmware od Korgu 2.02, rozpoznáno{when}.",
