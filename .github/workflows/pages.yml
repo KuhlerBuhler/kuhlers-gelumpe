@@ -34,7 +34,7 @@ jobs:
       - run: npm run build:site
       # The custom domain, set on the artifact so it survives every deploy. Not
       # committed to site/, so it never ships inside the downloadable app.
-      - run: echo 'gelumpe.morgenschiss.de' > dist/CNAME
+      - run: echo 'morgenschiss.de' > dist/CNAME
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
