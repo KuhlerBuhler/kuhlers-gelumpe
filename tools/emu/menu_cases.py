@@ -22,6 +22,7 @@ from tools.patch import load_bar, script_hooks
 from machine import load_flash
 from sdcard import MemoryMedium, SDCard
 import fat32
+import pad_colors
 import synthaddr
 import firmware
 from splash_cases import Dev, SWITCH_SCREEN, TICK, has_start_hook
@@ -2316,7 +2317,7 @@ def pad_colour_cases(payload, flash=None):
     held.run(wait + 0.8)
     add("exit_held_is_stock", pad(held, 0) == (0, 255) and not held.m.asserts, f"pad 1 {pad(held, 0)}")
 
-    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (step 3 when
+    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (stage 2 when
     # never set, pad_colors.led_dim), at once; back with 0
     def dimmed(d):
         before = dict(d.m.leds)
@@ -2330,7 +2331,7 @@ def pad_colour_cases(payload, flash=None):
     before, during, after = dimmed(plain)
     lit = {led: v for led, v in before.items() if v and not 0x4C <= led <= 0x57}   # the bottom RGB LEDs: power save switches them off itself
     quarter = {led: during.get(led, 0) for led in lit}
-    # every LED is dimmed by the default step, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
+    # every LED is dimmed by the default stage, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
     add("power_save_dims_every_led", lit and any(led <= 4 for led in lit) and all(quarter[led] == pad_colors.led_dim(v, pad_colors.LED_DIM_DEFAULT) for led, v in lit.items())
         and {led: after.get(led, 0) for led in lit} == lit
         and not plain.m.asserts, f"lit before {lit}, while dimmed {quarter}, after {({led: after.get(led, 0) for led in lit})}")
@@ -2344,8 +2345,8 @@ def pad_colour_cases(payload, flash=None):
         f"on battery the firmware {'dims' if dims else 'does not dim (POWER SAVE of this flash)'} from power-on: pad 1 {pad(battery, 0)}, TAP LED {battery.m.leds.get(0x14, 0)}")
     before, during, after = dimmed(held)
     add("power_save_exit_held_is_stock", during.get(0x2D, 0) == 255 and not held.m.asserts, f"EXIT held: pad 1 blue while dimmed {during.get(0x2D, 0)}")
-    # POWER SAVE, LED DIMMING: steps 0 to 5, 3 when never set (device wish 03.12., before percent); 0 leaves every LED (the knobs
-    # too), 5 is the darkest step that still lights them
+    # POWER SAVE, LED DIMMING: stages 0 to 5, 2 when never set (Pascal's decision 08.12.: 5 the brightest, 1 the dimmest, 0 off);
+    # 5 leaves every LED (the knobs too), 1 is the dimmest stage that still lights them, 0 sends them dark
     goto_group(plain, GROUP_PSAVE, 1)
     first = texts_of(plain)
     # the base is what the firmware wants while dimmed (LED manager + 0x4E + 8 * LED): knob LED 1 follows the turned value
@@ -2361,14 +2362,15 @@ def pad_colour_cases(payload, flash=None):
         shown = {led: v for led, v in want.items() if v}
         return texts_of(plain)[1], shown, {led: d.get(led, 0) for led in shown}
     none, full, part = at(-8), at(11), at(-3)
-    # at step 0 BLECH leaves every LED as the firmware sends it, the knob LEDs too
-    add("power_save_led_dimming", first == ("LED DIMMING", str(pad_colors.LED_DIM_DEFAULT), "") and none[0] == "0" and none[1] and none[2] == none[1]
-        and full[0] == "5" and all(full[2][led] == pad_colors.led_dim(v, 5) > 0 for led, v in full[1].items())
+    # at stage 5 BLECH leaves every LED as the firmware sends it, the knob LEDs too; at 0 every LED is dark
+    add("power_save_led_dimming", first == ("LED DIMMING", str(pad_colors.LED_DIM_DEFAULT), "") and none[0] == "0" and none[1]
+        and all(v == 0 for v in none[2].values())
+        and full[0] == "5" and full[1] and full[2] == full[1]
         and part[0] == "2" and all(part[2][led] == pad_colors.led_dim(v, 2) for led, v in part[1].items())
         and not plain.m.asserts,
         f"page {first}; at {none[0]} {none[1]} -> {none[2]}; at {full[0]} {full[1]} -> {full[2]}; at {part[0]} {part[1]} -> {part[2]}")
-    # live (device test 15.11.: the LEDs took a new step only after the menu was left): while dimmed, each turn of the page sends
-    # every LED at once in the new step, without a change of the power save switch
+    # live (device test 15.11.: the LEDs took a new stage only after the menu was left): while dimmed, each turn of the page sends
+    # every LED at once in the new stage, without a change of the power save switch
     plain.call(pad_colors.DIM_SWITCH, 0)                # the page stands at step 2; first what the firmware wants
     plain.run(0.3)
     full_now = {led: v for led, v in plain.m.leds.items() if v and not 0x4C <= led <= 0x57}
@@ -2378,8 +2380,8 @@ def pad_colour_cases(payload, flash=None):
     for turn, step in ((-1, 1), (-3, 0), (11, 5), (-1, 4)):
         plain.turn(turn, wait=0.4)
         live.append((texts_of(plain)[1], step, {led: plain.m.leds.get(led, 0) for led in full_now}))
-    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from step 0 to 5 every step of the dial sends
-    # each lit LED darker than the one before, 0 leaves it, 5 still lights it
+    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from stage 0 to 5 every step of the dial sends
+    # each lit LED brighter than the one before, 0 sends it dark, 1 still lights it, 5 leaves it
     plain.turn(-7, wait=0.4)                            # 4 -> 0
     curve = [(texts_of(plain)[1], {led: plain.m.leds.get(led, 0) for led in full_now})]
     for _ in range(5):
@@ -2393,7 +2395,7 @@ def pad_colour_cases(payload, flash=None):
         for led, v in full_now.items()) for shown, step, leds in live) and not plain.m.asserts, f"lit {full_now}; while dimmed, at once after each turn: {live}")
     shown_steps = [s for s, _ in curve]
     add("power_save_led_dimming_curve", full_now and shown_steps == [str(k) for k in range(6)] and back_at == "2"
-        and all(curve[0][1][led] == v and curve[-1][1][led] > 0 and all(a[1][led] > b[1][led] for a, b in zip(curve, curve[1:]))
+        and all(curve[0][1][led] == 0 and curve[1][1][led] > 0 and curve[-1][1][led] == v and all(a[1][led] < b[1][led] for a, b in zip(curve, curve[1:]))
                 for led, v in full_now.items())
         and not plain.m.asserts, f"lit {full_now}; per step of the dial {[(s, sorted(set(leds.values()))) for s, leds in curve]}")
     press(plain, "write", wait=0.6)
@@ -2405,8 +2407,9 @@ def pad_colour_cases(payload, flash=None):
     goto_group(keep, GROUP_PSAVE, 1)
     add("power_save_led_dimming_kept", texts_of(keep)[1] == "2" and not keep.m.asserts, f"after WRITE and a new start: {texts_of(keep)}, file {look}")
     # a file of BLECH up to 1.4.x holds the percent it dimmed by (code: bits 6 and 7 and 31 of the flags, bit 31 of the look
-    # word): it shows the nearest step and dims by it at once, and the file stays as it is until WRITE
-    for code, percent in ((3, 100), (6, 20)):
+    # word): it shows the nearest stage and dims by it at once, and the file stays as it is until WRITE; 100 percent was dark in
+    # 1.4.x and is stage 0, 90 (the darkest step of 1.5 test builds, which still lit) is stage 1
+    for code, percent in ((3, 100), (6, 20), (2, 90)):
         step = pad_colors.LED_DIM_STEP[code]
         flags = 3 | (code & 3) << 6 | (code >> 2 & 1) << 31
         file = settings_file_v3(2, flags, look_word() | (code >> 3 & 1) << 31)
@@ -2499,7 +2502,12 @@ def tie_cases(payload, flash, add, pad, wait):
     and the steps it is held through as a tail in pink that fades over the note's length, tails of notes that overlap add up (device
     wishes 17.10. and 19.10.). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note (two triggers),
     step 10 tied into nothing. Setting a tie on step 12 shows the tail on step 13 once the firmware sends pad 12 again (a press on it
-    twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6."""
+    twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6. A tail goes out on the lit stages of LED DIMMING
+    (pad_colors.tail_level), never below stage 1 (tester report 08.12.: on ties over 8 to 16 steps the last pads looked dark), and
+    a step turned off in the middle of a tie sends the pads before it again too."""
+    def tail(back, forward, base=255):
+        """A Mono tail pad k = `back` steps behind its trigger with `forward` steps still to come: share (L - k) / L, on a stage."""
+        return pad_colors.tail_level((256 * (forward + 1) // (back + forward + 1)) * base >> 8)
     def steps(held, voice=0, plan=None):
         dev = boot(payload, flash, held=held, files=CARD_FOLDER, adapter=True, seconds=wait)
         live = dev.u32(0xC033E6A4) + 4 + 0x800
@@ -2512,7 +2520,7 @@ def tie_cases(payload, flash, add, pad, wait):
         press(dev, 0x15, wait=0.5)
         return dev, live, [pad(dev, n) for n in range(16)]
     dev, live, lit = steps(0)
-    want = {0: (255, 255), 1: (203, 203), 2: (152, 152), 3: (101, 101), 4: (50, 50), 6: (255, 0), 7: (255, 0), 9: (255, 0), 11: (255, 0), 12: (255, 0)}
+    want = {0: (255, 255), **{k: (tail(k, 4 - k),) * 2 for k in range(1, 5)}, 6: (255, 0), 7: (255, 0), 9: (255, 0), 11: (255, 0), 12: (255, 0)}
     # pad 1 is blue as well: the firmware's cursor on the first step while it stands
     got = {n: lit[n] for n in want}
     add("tie_tail_gets_darker", got == want and all(lit[n] == (0, 0) for n in range(16) if n not in want) and not dev.m.asserts,
@@ -2523,12 +2531,31 @@ def tie_cases(payload, flash, add, pad, wait):
         dev.run(0.1)
         dev.m.send([4, 11, 0, 0, 0])
         dev.run(0.3)
-    add("tie_tail_follows_an_edit", pad(dev, 12) == (127, 127) and pad(dev, 11) == (255, 0) and not dev.m.asserts,
+    add("tie_tail_follows_an_edit", pad(dev, 12) == (tail(1, 0),) * 2 and pad(dev, 11) == (255, 0) and not dev.m.asserts,
         f"step 12 tied, pad 12 sent again: pad 12 {pad(dev, 11)}, pad 13 {pad(dev, 12)}")
     poly, _, lit = steps(0, 2, {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])})
-    added = [(255, 255), (191, 191), (255, 0), (255, 255), (127, 127), (63, 63)]
+    share = lambda *parts: pad_colors.tail_level(min(256, sum(parts)) * 255 >> 8)
+    added = [(255, 255), (share(192),) * 2, (255, 0), (share(64, 192),) * 2, (share(128),) * 2, (share(64),) * 2]
     add("tie_tails_add_up", lit[:6] == added and not poly.m.asserts,
         f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger of one note, red; step 4 a quarter and three quarters)")
+    long = {}
+    for length in (8, 12, 16):
+        one, _, lit = steps(0, 0, {**{i: (127, [61]) for i in range(length - 1)}, length - 1: (60, [61])})
+        long[length] = lit[:length], [(tail(k, length - 1 - k),) * 2 for k in range(1, length)], one.m.asserts
+    add("tie_tail_never_below_stage_1", all(lit[1:] == want and min(v for pad_ in lit[1:] for v in pad_) >= pad_colors.LED_DIM_LEVEL[1]
+                                            and not asserts for lit, want, asserts in long.values())
+        and long[16][0][-1] == (pad_colors.LED_DIM_LEVEL[1],) * 2,
+        "Mono 1, one note tied over 8, 12, 16 steps: " + "; ".join(f"{n}: {lit[1:]} (want {want})" for n, (lit, want, _) in long.items()))
+    # a step turned off in the middle of a tie over 8 steps: the note before it now lasts 3 steps, the one behind it starts there
+    mid, _, _ = steps(0, 0, {**{i: (127, [61]) for i in range(7)}, 7: (60, [61])})
+    mid.m.send([4, 3, 0, 100, 1])
+    mid.run(0.15)
+    mid.m.send([4, 3, 0, 0, 0])
+    mid.run(0.3)
+    lit = [pad(mid, n) for n in range(8)]
+    split = [(255, 255), (tail(1, 1),) * 2, (tail(2, 0),) * 2, (0, 0), (255, 0), (tail(1, 2),) * 2, (tail(2, 1),) * 2, (tail(3, 0),) * 2]
+    add("tie_step_off_mid_chain_updates_earlier_pads", lit == split and not mid.m.asserts,
+        f"Mono 1, tied over 8 steps, step 4 off: {lit}, want {split}")
     held, _, lit = steps(KILL)
     add("tie_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == sorted(want)[1:] and lit[0] == (255, 255) and not held.m.asserts,
         f"EXIT held at power-on: {lit}")
@@ -2589,7 +2616,7 @@ produced:
         changing.m.uc.hook_del(full_hook)
         changing.m.uc.ctl_flush_tb()
     add("tie_unseen_edit_during_full_queue", sent == ["stalled", "edited"] and bool(full)
-        and pad(changing, 15) == (29, 29) and not changing.m.asserts,
+        and pad(changing, 15) == (tail(15, 1),) * 2 and not changing.m.asserts,
         f"edit outside the visible bar while sending: {sent}, full queue {len(full)}, pad 16 {pad(changing,15)}")
 
 

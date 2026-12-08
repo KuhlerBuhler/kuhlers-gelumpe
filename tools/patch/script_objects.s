@@ -85,7 +85,7 @@ objects_pad_get:
     moveq r1, #44
     bl menu_pc_call
     cmp r5, #3
-    bleq led_dim_index              ; the patch's code -> the step 0 to 5 the page counts by
+    bleq led_dim_index              ; the patch's code -> the stage 0 to 5 the page counts by
     cmp r5, #4
     eoreq r0, r0, #1                ; KNOB LEDS: the entry says 1 for OFF, the leaf 1 for ON
     b objects_get_done
@@ -313,7 +313,7 @@ objects_pad_set:
     beq objects_pad_over
     cmp r1, #4
     beq objects_pad_knob
-    ldr r1, =led_dim_code           ; LED DIMMING: the page's step 0 to 5 (clamped by the range) -> the patch's code
+    ldr r1, =led_dim_code           ; LED DIMMING: the page's stage 0 to 5 (clamped by the range) -> the patch's code
     ldrb r0, [r1, r0]
     mov r1, #24
     b objects_pad_call
