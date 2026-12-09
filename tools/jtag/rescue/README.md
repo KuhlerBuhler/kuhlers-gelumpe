@@ -11,7 +11,7 @@ when SOFTWARE UPDATE runs, and `debrick.sh` presses that yes on its own once the
 
 | File | What |
 |---|---|
-| `debrick.sh [SYSTEM.VSB]` | Does it all with Korg's original 2.02: `check-vsb.py`, `find-pins.py`, `late.sh` with `found.cfg`; then `press2.py` presses the keys to SOFTWARE UPDATE "Are You Sure ?" and then the yes, without asking. Guide: [docs/jtag-debrick.en.md](../../../docs/jtag-debrick.en.md) |
+| `debrick.sh [SYSTEM.VSB]` | Does it all with Korg's original 2.02: `check-vsb.py`, `find-pins.py`, `late.sh` with `found.cfg`; then it tells you the keys to SOFTWARE UPDATE on the device (the JTAG key walk missed DATA UTILITY on the red). Guide: [docs/jtag-debrick.en.md](../../../docs/jtag-debrick.en.md) |
 | `start.sh`, `start.ps1`, `start.bat` | Launcher for Mac/Linux and Windows: finds the Pi on the network (raspberrypi.local, then port 22 plus Raspberry Pi MAC prefixes), copies the SYSTEM.VSB, runs setup and `debrick.sh` over ssh. `--dry-run` / `GELUMPE_DRY=1` stops before the device |
 | `setup-pi.sh` | One-time Pi setup: OpenOCD, clone to `~/kuhlers-gelumpe`, wiring. Runs as a curl one-liner, see the guide |
 | `check-vsb.py <SYSTEM.VSB> [red\|blue]` | Accepts only Korg's original 2.02 (SHA-256 as `src/patcher.mjs`) and warns when it is for the other model |

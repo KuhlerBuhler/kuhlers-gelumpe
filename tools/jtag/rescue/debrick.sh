@@ -1,7 +1,6 @@
 #!/bin/bash
 # One-stop debrick on a Raspberry Pi 4 with Korg's original firmware: check the file, find the wire order, load the
-# image into RAM, verify it, start it, then press the keys to SOFTWARE UPDATE over JTAG (press2.py) and show the display
-# here, so the device may lie upside down. Then it presses the yes on its own: the device writes the flash.
+# image into RAM, verify it, start it, then tell the person the keys to SOFTWARE UPDATE: the device writes the flash.
 # Usage: ./debrick.sh [SYSTEM.VSB]     without an argument it offers the files in ./firmware/
 # Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
 set -u
@@ -40,32 +39,19 @@ echo "    Halte den Einschaltknopf gedrückt, bis unten am Gerät die LEDs leuch
 ./late.sh /tmp/debrick-image.bin || exit 1
 
 echo
-echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Ich drücke die Tasten bis SOFTWARE UPDATE."
-echo "    Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken."
-python3 press2.py --model "$model" update; rc=$?
-[ $rc = 3 ] && exit 1  # stuck on the start screen: press2.py said to check the panel cable, keys would not help
-if [ $rc = 0 ]; then
-  # No question here: the person may stand at the device, far from the keyboard, and wants the rescue anyway.
-  # check-vsb.py allowed only Korg's original for this model, and rescue.sh read the RAM image back.
-  echo
-  echo "Das Display zeigt \"SOFTWARE UPDATE / Are You Sure ?\". Ich drücke jetzt Ja."
-  python3 press2.py --model "$model" confirm
-  cat <<'MSG'
-Das Gerät schreibt jetzt die Firmware von der SD-Karte in den Flash. NICHT ausschalten, bis das Display
-"Please Reboot" zeigt (etwa eine Minute). Mit "python3 press2.py show" siehst du das Display.
-Danach Netzteil und Batterien kurz ziehen (der Einschaltknopf schaltet bis dahin nicht aus) und wieder einschalten:
-es startet normal.
-MSG
-  exit 0
-fi
-cat <<'MSG'
-
-Die Tasten über JTAG haben nicht geklappt. Du kannst es am Gerät selbst machen:
+echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Jetzt bist du dran, am Gerät:"
+case $model in blue) du_page=27/28 ;; *) du_page=28/29 ;; esac  # page counter of DATA UTILITY, Korg's 2.02 (emulator)
+# The key walk over JTAG (press2.py update) found DATA UTILITY in the emulator but not on the red on 09.12.: it paged
+# past it. By hand it worked, and the RAM firmware runs stable, so the person presses the keys.
+cat <<MSG
+  Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken.
   MENU drücken
-  mit EDIT < (links) bis DATA UTILITY blättern, MENU drücken
+  mit EDIT < (links) bis DATA UTILITY blättern (Seite $du_page), MENU drücken
   einmal EDIT < : SOFTWARE UPDATE (der letzte Eintrag, davor kommt FACTORY RESET)
   dreimal MENU drücken: Versionsanzeige, "Are You Sure ?", Ja
-Erst dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. Danach startet es von selbst normal.
+Dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. NICHT ausschalten, bis das Display
+"Please Reboot" zeigt (etwa eine Minute). Mit "python3 press2.py show" siehst du das Display hier.
+Danach Netzteil und Batterien kurz ziehen (der Einschaltknopf schaltet bis dahin nicht aus) und wieder einschalten:
+es startet normal.
 Zeigt das Display "00": das Kabel C272 zum Bedienfeld prüfen, dann nochmal starten.
 MSG
-exit 1
