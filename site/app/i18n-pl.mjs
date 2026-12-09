@@ -66,6 +66,8 @@ export default {
   "settings.midi.none": "brak",
   "settings.autoConnect": "Łącz automatycznie",
   "settings.autoConnect.hint": "W trybie „Prawdziwe urządzenie” aplikacja łączy się z Electribe, gdy tylko jest podłączony i włączony, także po odłączeniu. Rozłączenie wyłącza je, dopóki znów się nie połączysz.",
+  "settings.beta": "Instaluj wersje beta",
+  "settings.beta.hint": "Beta to najnowsza wersja testowa, zanim będzie gotowa, i może jeszcze mieć błędy. Aplikacja sama pobiera wtedy każdą nową betę, a patcher buduje BLECHTRIBE jako betę. Gdy znowu to wyłączysz, beta zostaje, aż wyjdzie gotowa wersja, która jest nowsza. Ta przyjdzie wtedy sama.",
   "device.auto.retry": "Nie udało się połączyć, próbuję ponownie.",
   "device.auto.still": "Nadal brak połączenia.",
   "device.auto.gaveUp": "Połączenie się nie udało. Zajrzyj do diagnostyki MIDI w ustawieniach.",
