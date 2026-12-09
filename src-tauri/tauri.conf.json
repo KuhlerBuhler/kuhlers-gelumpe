@@ -16,6 +16,7 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
+    "createUpdaterArtifacts": true,
     "category": "Music",
     "externalBin": ["binaries/Gelumpe Emulator"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
@@ -34,6 +35,13 @@
         "appPosition": { "x": 180, "y": 215 },
         "applicationFolderPosition": { "x": 480, "y": 215 }
       }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ5NTBCMDRCRjZBRUFDNDgKUldSSXJLNzJTN0JRU2NQczliNHRiTDJXc21uM3VIS0c4dUtCUEdCYm5KWDBvVWEvNDZLUEFNSjQK",
+      "endpoints": ["https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
     }
   }
 }
