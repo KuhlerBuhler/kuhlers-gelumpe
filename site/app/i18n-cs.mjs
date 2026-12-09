@@ -66,6 +66,8 @@ export default {
   "settings.midi.none": "žádné",
   "settings.autoConnect": "Připojit automaticky",
   "settings.autoConnect.hint": "V režimu „Skutečné zařízení“ se aplikace připojí k Electribe, jakmile je zapojený a zapnutý, i po odpojení. Odpojení ho vypne, dokud se znovu nepřipojíš.",
+  "settings.beta": "Instalovat beta verze",
+  "settings.beta.hint": "Beta je nejnovější testovací verze, než je hotová, a může ještě mít chyby. Aplikace si pak každou novou betu stáhne sama a patcher sestaví BLECHTRIBE jako betu. Když to znovu vypneš, beta zůstane, dokud nevyjde hotová verze, která je novější. Ta pak přijde sama.",
   "device.auto.retry": "Nepodařilo se připojit, zkouším znovu.",
   "device.auto.still": "Stále žádné spojení.",
   "device.auto.gaveUp": "Připojení se nepovedlo. Podívej se do diagnostiky MIDI v nastavení.",
