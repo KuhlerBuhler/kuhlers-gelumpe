@@ -1,0 +1,114 @@
+import { el } from "./fields.mjs";
+import { language, t } from "./i18n.mjs";
+import { toast } from "./toast.mjs";
+import { analyticsAvailable, analyticsIdentity, COUNTRY_CODES, getConsent, getCountry, privacyUrl, setConsent, subscribeConsent } from "./analytics.mjs";
+
+const panels = new Set();
+let offered = false;
+
+subscribeConsent(() => {
+  for (const panel of panels) {
+    if (!panel.node.isConnected) { panels.delete(panel); continue; }
+    panel.update();
+  }
+});
+
+function preferences(prefix, withIdentity = false) {
+  const available = analyticsAvailable();
+  const app = el("input", { type: "checkbox", id: `${prefix}-app`, checked: getConsent().app, disabled: !available });
+  app.setAttribute("role", "switch");
+  app.setAttribute("aria-describedby", `${prefix}-app-help`);
+  const device = el("input", { type: "checkbox", id: `${prefix}-device`, checked: false, disabled: true });
+  device.setAttribute("role", "switch");
+  device.setAttribute("aria-describedby", `${prefix}-device-help`);
+  let countries;
+  try { countries = new Intl.DisplayNames([language()], { type: "region" }); } catch { /* the code stays readable */ }
+  const country = el("select", { className: "select", id: `${prefix}-country`, disabled: !available || !getConsent().app }, [
+    el("option", { value: "", textContent: t("analytics.country.auto") }),
+    ...COUNTRY_CODES.map(code => el("option", { value: code, textContent: countries?.of(code) ?? code })).sort((a, b) => a.textContent.localeCompare(b.textContent, language())),
+  ]);
+  country.value = getCountry();
+  app.addEventListener("change", () => { country.disabled = !available || !app.checked; });
+  const identity = el("input", { className: "input", type: "text", id: `${prefix}-identity`, readOnly: true });
+  const identityRow = el("div", { className: "cee-settings" }, [
+    el("label", { htmlFor: identity.id, textContent: t("analytics.identity") }),
+    identity,
+    el("p", { className: "ui-field-help", textContent: t("analytics.identity.hint") }),
+  ]);
+  const choice = (input, label, hint, id) => el("label", { className: "ui-switch" }, [
+    input,
+    el("span", { className: "ui-switch-track", ariaHidden: "true" }),
+    el("span", { className: "ui-switch-text" }, [
+      t(label),
+      el("span", { className: "ui-switch-hint", id, textContent: t(hint) }),
+    ]),
+  ]);
+  const content = el("div", { className: "cee-settings" }, [
+    el("p", { textContent: t("analytics.intro") }),
+    choice(app, "analytics.app.label", "analytics.app.hint", `${prefix}-app-help`),
+    el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: country.id, textContent: t("analytics.country") }), country]),
+    el("p", { className: "muted", textContent: t("analytics.exclusions") }),
+    choice(device, "analytics.device.label", "analytics.device.hint", `${prefix}-device-help`),
+    ...(!available ? [el("p", { className: "muted", textContent: t("analytics.unavailable") })] : []),
+    ...(privacyUrl() ? [el("a", { href: privacyUrl(), target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") })] : []),
+    ...(withIdentity ? [identityRow] : []),
+  ]);
+  const save = el("button", { type: "button", className: "btn", id: `${prefix}-save`, disabled: !available, textContent: t("analytics.save") });
+  const reject = el("button", { type: "button", className: "btn", id: `${prefix}-reject`, disabled: !available, textContent: t("analytics.reject") });
+  const actions = el("div", { className: "actions" }, [reject, save]);
+  const update = () => {
+    app.checked = getConsent().app;
+    country.disabled = !available || !app.checked;
+    country.value = getCountry();
+    identity.value = analyticsIdentity() ?? "";
+    identityRow.hidden = !identity.value;
+  };
+  update();
+  const panel = { node: content, update };
+  panels.add(panel);
+  const persist = allowed => {
+    if (!analyticsAvailable()) return;
+    const selectedCountry = country.value;
+    const saved = setConsent({ app: allowed, device: false, country: selectedCountry });
+    update();
+    toast(t(saved.persisted ? "analytics.saved" : "analytics.notSaved"), saved.persisted ? "ok" : "warn");
+  };
+  return { content, actions, save, reject, persist, release: () => panels.delete(panel), app };
+}
+
+export function createAnalyticsSettings() {
+  const p = preferences("cee-analytics-settings", true);
+  p.save.addEventListener("click", () => p.persist(p.app.checked));
+  p.reject.addEventListener("click", () => p.persist(false));
+  return el("section", { className: "ui-section", id: "cee-analytics-settings" }, [
+    el("div", { className: "ui-section-head" }, el("h2", { className: "ui-section-title", textContent: t("analytics.title") })),
+    p.content,
+    p.actions,
+  ]);
+}
+
+/** Offers a choice once per page load; closing the dialog grants nothing. */
+export function offerAnalyticsConsent() {
+  if (offered || !analyticsAvailable() || getConsent().decided) return;
+  offered = true;
+  const p = preferences("cee-analytics-choice");
+  p.app.checked = false;
+  const dialog = el("dialog", { className: "ui-dialog ui-dialog-narrow", id: "cee-analytics-consent" });
+  dialog.setAttribute("aria-labelledby", "cee-analytics-consent-title");
+  const close = el("button", { type: "button", className: "btn", textContent: t("common.close") });
+  close.addEventListener("click", () => dialog.close());
+  dialog.append(el("div", { className: "ui-dialog-box" }, [
+    el("header", { className: "ui-dialog-head" }, [
+      el("h2", { className: "ui-dialog-title", id: "cee-analytics-consent-title", textContent: t("analytics.title") }),
+      close,
+    ]),
+    el("div", { className: "ui-dialog-body" }, p.content),
+    el("footer", { className: "ui-dialog-foot" }, p.actions),
+  ]));
+  p.save.addEventListener("click", () => { p.persist(p.app.checked); dialog.close(); });
+  p.reject.addEventListener("click", () => { p.persist(false); dialog.close(); });
+  dialog.addEventListener("close", () => { p.release(); dialog.remove(); }, { once: true });
+  document.body.append(dialog);
+  if (window.ui?.openDialog) window.ui.openDialog(dialog);
+  else dialog.showModal();
+}

@@ -1,5 +1,23 @@
 /** nl */
 export default {
+  "analytics.title": "Privacy en statistieken",
+  "analytics.intro": "Met jouw toestemming helpen gebruiksgegevens GELUMPE te verbeteren. Ze worden naar PostHog in de EU gestuurd. Delen is vrijwillig en je kunt je keuze altijd wijzigen in de instellingen.",
+  "analytics.app.label": "Appgebruik delen",
+  "analytics.app.hint": "Bezochte onderdelen, openbare catalogusitems, acties en overdrachtsmethoden met hun resultaten, plus appversie, taal, platform en het geschatte land worden aan een willekeurige identificatiecode gekoppeld.",
+  "analytics.exclusions": "Geen bestandsnamen of inhoud, MIDI- of audio-opnamen, Discord-profielgegevens of schermopnamen.",
+  "analytics.device.label": "Speelstatistieken delen",
+  "analytics.device.hint": "De bediening van de Electribe wordt momenteel niet vastgelegd. Toekomstige speelstatistieken vereisen een eigen, onafhankelijke toestemming.",
+  "analytics.unavailable": "De vrijwillige statistieken zijn momenteel niet beschikbaar.",
+  "analytics.privacy": "Privacyverklaring lezen",
+  "analytics.save": "Keuzes opslaan",
+  "analytics.reject": "Weigeren / intrekken",
+  "analytics.saved": "Privacykeuzes opgeslagen.",
+  "analytics.notSaved": "Je keuze geldt voor deze sessie, maar kon niet worden opgeslagen. Controleer de opslagrechten. Wis de lokale website- of appgegevens om je toestemming blijvend in te trekken.",
+  "analytics.country": "Land voor statistieken",
+  "analytics.country.auto": "Automatisch (IP-land)",
+  "analytics.identity": "Identificatiecode voor privacyverzoeken",
+  "analytics.identity.hint": "Je kunt deze code vermelden bij een inzage- of verwijderingsverzoek. Als je toestemming intrekt, wordt de code uit deze app verwijderd.",
+
   "language.name": "Nederlands",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Zijbalk in/uitklappen",

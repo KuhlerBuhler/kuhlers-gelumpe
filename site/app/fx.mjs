@@ -6,6 +6,7 @@
  * The file is never written; edits live on a copy of the preset. Writing a
  * firmware file comes in phase 4a.
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el, control } from "./fields.mjs";
 import { stateText, setStateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
@@ -458,10 +459,11 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
     sendButton.disabled = undoButton.disabled = true;
     const release = session.reserve();
     let p = null;
+    const tracked = beginTransfer({ feature: "effects", route: "usb", item_id: "custom", effect_kind: state.kind, slot: state.slot });
     try {
       await session.idle();
       const checked = await session.check(edit);
-      if (checked.verdict === "blocked") { showBlocked(checked.reasons); return; }
+      if (checked.verdict === "blocked") { tracked("unavailable"); showBlocked(checked.reasons); return; }
       if (checked.verdict === "confirm") {
         const text = checked.reasons.map(r => `${SEVERITY[r.severity] ? t(SEVERITY[r.severity][1]) : r.severity}: ${r.message}`).join("\n");
         const yes = await window.ui.confirm({ title: t("samples.confirm.title"), text, confirmLabel: t("backup.send.confirm"), danger: false });
@@ -470,13 +472,16 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
       p = progress(t("presets.job", { target: `${state.kind === "ifx" ? "IFX" : "MFX"} ${state.slot}` }));
       // The yes covers exactly what was shown; a different verdict asks again.
       const result = await whenIdle(session, () => session.apply(edit, { confirmed: checked.token, onStep: p.step }));
-      if (result.needsConfirmation) { p.done(false, t("backup.changed")); return; }
-      if (result.gate?.verdict === "blocked") { p.done(false, t("samples.blockedByGate")); showBlocked(result.gate.reasons); return; }
+      if (result.needsConfirmation) { tracked("unavailable"); p.done(false, t("backup.changed")); return; }
+      if (result.gate?.verdict === "blocked") { tracked("unavailable"); p.done(false, t("samples.blockedByGate")); showBlocked(result.gate.reasons); return; }
+      tracked(result.ok ? "success" : "error");
       finish(result, p);
     } catch (e) {
+      tracked("error", { error_code: "failed" });
       if (p) p.done(false, e.message);
       else verdict.prepend(el("p", { className: "cee-error", textContent: e.message }));
     } finally {
+      tracked("cancelled");
       release();
       sendButton.disabled = false;
       undoButton.disabled = !session.history.length;
@@ -581,7 +586,7 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
     if (!state.rec) return;
     commit();
     const rec = state.image.read(state.kind, state.slot);
-    saveFile(presetFile(state.kind, rec.bytes), presetFileName(state.kind, rec.name), { type: "application/json" });
+    saveFile(presetFile(state.kind, rec.bytes), presetFileName(state.kind, rec.name), { type: "application/json", analytics: { feature: "effects", item_id: "custom" } });
   }
 
   /** A .e2fx file as a new slot of its kind: a copy of slot 1 is made, then the file's record goes in, name and all. */
@@ -636,7 +641,7 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
 
   function downloadCopy() {
     if (!state.passed) return;
-    saveFile(state.passed, "SYSTEM.VSB");
+    saveFile(state.passed, "SYSTEM.VSB", { analytics: { feature: "effects" } });
     note(t("presets.copyNote"), "ok");
   }
 
@@ -699,7 +704,7 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
         if (checked.verdict === "blocked") return { ok: false, reason: t("backup.blocked", { reasons: checked.reasons[0]?.message ?? "" }) };
         if (checked.verdict === "confirm") {
           const text = checked.reasons.map(r => `${SEVERITY[r.severity] ? t(SEVERITY[r.severity][1]) : r.severity}: ${r.message}`).join("\n");
-          if (!(await window.ui.confirm({ title: t("samples.confirm.title"), text, confirmLabel: t("backup.send.confirm"), danger: false }))) return { ok: false, reason: "" };
+          if (!(await window.ui.confirm({ title: t("samples.confirm.title"), text, confirmLabel: t("backup.send.confirm"), danger: false }))) return { ok: false, reason: "", cancelled: true };
         }
         const result = await whenIdle(session, () => session.apply(edit, { confirmed: checked.token }));
         if (result.needsConfirmation) return { ok: false, reason: t("backup.changed") };

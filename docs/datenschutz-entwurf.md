@@ -1,0 +1,121 @@
+# Datenschutzhinweise für GELUMPE: Entwurf
+
+Stand: 9. Dezember 2026. **Nicht zur unveränderten Veröffentlichung bestimmt.** Alle Angaben in eckigen Klammern müssen vor Veröffentlichung ersetzt, die gewählten Rechtsgrundlagen und die tatsächlichen Dienste geprüft werden. Die Betriebsprüfung steht in [analytics.md](analytics.md), die Angaben zur Anbieterkennzeichnung in [impressum-entwurf.md](impressum-entwurf.md).
+
+## 1. Verantwortlicher und Kontakt
+
+Verantwortlich für das hier beschriebene Angebot ist:
+
+```text
+[VOLLSTÄNDIGER NAME ODER FIRMA MIT RECHTSFORM]
+[ANSCHRIFT]
+[POSTLEITZAHL, ORT, LAND]
+Datenschutzkontakt: [KONTAKT]
+[VERTRETUNGSBERECHTIGTE PERSON, FALLS ERFORDERLICH]
+[DATENSCHUTZBEAUFTRAGTER UND KONTAKT, NUR FALLS VORHANDEN ODER ERFORDERLICH]
+```
+
+Diese Hinweise gelten für [DOMAIN] und die Desktop-/Mobilfassungen [ERFASSTE APP-FASSUNGEN]. Für die Downloadplattformen und externe Angebote gelten ergänzend deren eigene Hinweise.
+
+## 2. Verwendung eigener Dateien und des Geräts
+
+GELUMPE verarbeitet die von Ihnen ausgewählten Firmware-, Pattern-, Sample-, Effekt- und Plugin-Dateien sowie bei einer Verbindung die für die gewählte Funktion benötigten Gerätedaten. Die Bearbeitung erfolgt in der App beziehungsweise dem Browser und gegebenenfalls im lokal gestarteten Emulator. Wenn Sie eine Übertragung anfordern, werden die betreffenden Daten an das angeschlossene Gerät oder den gewählten Speicherort geschrieben.
+
+Die optionale Nutzungsanalyse erhält keine Firmware-, Sample- oder Pattern-Inhalte, keinen Plugin-Quelltext, keine privaten Datei- und Ordnernamen und keine vollständigen lokalen Pfade. Aus der lokalen Verarbeitung folgt nicht, dass die App insgesamt keine Internetverbindungen aufbaut. Downloads, Aktualisierungen und einzelne externe Funktionen werden in Abschnitt 4 gesondert behandelt.
+
+Rechtsgrundlage für die Bereitstellung der angeforderten Funktionen: [TATSÄCHLICH PASSENDE RECHTSGRUNDLAGE UND ZWECK FESTLEGEN]. Lokale Dateien verbleiben an den von Ihnen gewählten Speicherorten. Für selbst gespeicherte Dateien und Sicherungen bestimmen Sie die Aufbewahrung.
+
+## 3. Websitebetrieb und technisch notwendige Speicherung
+
+Beim Abruf der Website verarbeitet [HOSTINGANBIETER MIT ANSCHRIFT] die für die Bereitstellung und den Schutz des Angebots notwendigen Verbindungsdaten. Dazu können IP-Adresse, Zeitpunkt, angeforderte Ressource, Status sowie vom Browser übermittelte technische Angaben gehören. Umfang und Löschung der Serverprotokolle: [TATSÄCHLICHE LOGFELDER, FRIST UND ZUGRIFF]. Zweck und Rechtsgrundlage: [BEREITSTELLUNG/SICHERHEIT UND ZUTREFFENDE RECHTSGRUNDLAGE; BEI ART. 6 ABS. 1 LIT. F DSGVO DAS BERECHTIGTE INTERESSE BENENNEN].
+
+Die App speichert lokale Einstellungen wie Sprache und Darstellung. Außerdem merkt sie sich Ihre Analyseentscheidung und deren Fassung, damit Ihre Wahl berücksichtigt werden kann. Für unbedingt erforderliche Speicherung beziehungsweise Zugriffe gilt die Ausnahme des § 25 Abs. 2 Nr. 2 TDDDG; eine gegebenenfalls anschließende Verarbeitung personenbezogener Daten braucht zusätzlich eine passende DSGVO-Rechtsgrundlage. [TATSÄCHLICHE SPEICHER UND ZWECKE VOR VERÖFFENTLICHUNG ABGLEICHEN.]
+
+Das Löschen des Browser- oder App-Speichers entfernt die dort gespeicherten Einstellungen und Analysekennungen. Es ist keine automatische Löschung bereits beim Analysedienst vorhandener Daten.
+
+## 4. Internetfunktionen außerhalb der Nutzungsanalyse
+
+Für die jeweils gewählte Funktion können Verbindungen zum Websitehost, zu Download- und Release-Anbietern oder anderen Diensten erforderlich sein. Hierbei erhält die jeweilige Gegenstelle zumindest die für die Verbindung erforderlichen Netzwerkdaten. Eine Ablehnung der Nutzungsanalyse schaltet diese eigenständigen Funktionen nicht pauschal ab.
+
+Vor Veröffentlichung ist diese Tabelle anhand der ausgelieferten Fassung und eines Netzwerkmitschnitts zu vervollständigen. Nicht verwendete Einträge sind zu entfernen:
+
+| Funktion | Tatsächlicher Dienst und Auslöser | Zu ergänzende Angaben |
+| --- | --- | --- |
+| Website und App-Ressourcen | [HOSTINGANBIETER]; bei Aufruf der Website | Empfänger, Protokolle, Zweck, Rechtsgrundlage, Frist |
+| App-/Firmwarehinweise, Downloads und Prüfnachweise | Release- und Quelldateien, unter anderem über GitHub; je nach Fassung automatisch oder bei Auswahl | Genaue Hosts, Auslöser, Betreiber, Rechtsgrundlage, Übermittlungsgrundlage |
+| Original-Firmware und gegebenenfalls Hacktribe-Ressourcen | Korg beziehungsweise Quell-/Downloadanbieter; bei entsprechender Auswahl | Direkter Abruf oder Link, Empfänger und Bedingungen |
+| Discord-Seite in der App | Die vorhandene Serveransicht ruft die Discord-Widget-API beim Öffnen ab | Empfänger, konkret übermittelte Daten, Aktualisierungsverhalten und Rechtsgrundlage prüfen |
+| Externe Links, etwa Projektseiten oder Spendenangebote | Beim Öffnen des Links die jeweilige Zielseite | Ziele und Verantwortlichkeiten zutreffend benennen |
+
+Ein späterer Discord-Login ist nicht Teil dieser Analysebeschreibung. Vor dessen Einführung werden Anmeldung, angeforderte Profildaten und die optionale Verknüpfung zur Analyse eigenständig beschrieben. Die Anmeldung wird nicht als Analysezustimmung behandelt.
+
+## 5. Freiwillige App-Analyse mit PostHog
+
+Wir möchten verstehen, welche App-Funktionen verwendet werden, an welchen Schritten Schwierigkeiten auftreten und welche Übertragungswege hilfreich sind. Dazu verwenden wir nach Ihrer Zustimmung PostHog Cloud EU. Empfänger und Auftragsverarbeiter ist [POSTHOG-VERTRAGSPARTNER UND ANSCHRIFT AUS DEM ABGESCHLOSSENEN AVV].
+
+Vor Ihrer Zustimmung und bei Ablehnung sendet die eingebaute Analyse keine Ereignisse an PostHog. Die App bleibt ohne Analyse nutzbar. Es werden für diese Analyse keine Sitzungsaufzeichnungen, Bildschirmaufnahmen, automatischen Klickaufzeichnungen oder Werbeprofile eingesetzt.
+
+### Welche Angaben wir auswerten
+
+- Geöffnete App-Bereiche und Detailansichten öffentlicher Katalogeinträge, beispielsweise eines Plugins oder Effekts.
+- Angeforderte Übertragungen und ihre technisch beobachtbaren Ergebnisse, unterschieden nach USB, direkter SD-Karte, Dateiauswahl und Download.
+- Vordefinierte Funktions-, Schritt- und Fehlerkategorien; keine ungefilterten Fehlermeldungen oder Freitexte.
+- Die für den Vergleich benötigten groben technischen Angaben, beispielsweise App-Fassung, Ausführungsplattform, Sprache und soweit bekannt das Gerätemodell. [MIT DEM TATSÄCHLICHEN EREIGNISSCHEMA ABGLEICHEN.]
+- Eine zufällige Analysekennung und Ereigniszeitpunkte, um zusammengehörige Vorgänge und wiederkehrende Nutzung zu erkennen. Die Kennung kann auch ohne Benutzerkonto genutzt werden. Sie ist eine pseudonyme Kennung, keine zugesicherte Anonymisierung.
+- Nach der unten beschriebenen Einschränkung ausschließlich das ungefähre Land der Internetverbindung. Das ist weder eine Nationalitätsangabe noch eine verlässliche Wohnsitzbestimmung.
+
+Das Auslösen eines Browserdownloads belegt nicht, dass die Datei fertig gespeichert wurde. Eine erfolgreiche Übertragung belegt nicht, dass ein Plugin anschließend auf dem Gerät verwendet wurde. Die Diagramme beziehen sich auf die zustimmenden Nutzer und die tatsächlich beobachtbaren Schritte.
+
+### Land und IP-Adresse
+
+Bei der Verbindung zu PostHog wird Ihre IP-Adresse technisch verarbeitet. Die Projektkonfiguration verwirft die IP-Adresse für die gespeicherten Analyseereignisse. Eine davor ausgeführte Länderzuordnung wird so begrenzt, dass nur das Land erhalten bleibt. Stadt, Koordinaten, Postleitzahl und vergleichbare genauere Ortsangaben werden nicht in den Auswertungsdaten gespeichert. [DIESEN ABSATZ ERST NACH ERFOLGREICHER PRÜFUNG DER SERVERSEITIGEN TRANSFORMATION UND DER ANBIETERPROTOKOLLE FREIGEBEN; DETAILS IN analytics.md.]
+
+Bei aktiver Analyse können Sie die automatische Länderzuordnung in den Analyse-Einstellungen durch eine freiwillige Länderangabe ersetzen. Für diese Ereignisse wird die automatische GeoIP-Anreicherung abgeschaltet und die gewählte Länderangabe verwendet. Die Auswahl wird lokal mit Ihrer Analyseentscheidung gespeichert und beim Widerruf entfernt.
+
+### Rechtsgrundlage, lokaler Speicher und Empfänger
+
+Grundlage der optionalen App-Analyse ist Ihre Einwilligung nach Art. 6 Abs. 1 lit. a DSGVO und, soweit das Speichern oder Auslesen von Informationen auf Ihrem Endgerät betroffen ist, § 25 Abs. 1 TDDDG. Die Analysekennung wird erst nach Zustimmung erzeugt und unter `cee.analytics.id` im lokalen App-/Browserspeicher gespeichert. Unter `cee.analytics.consent` liegen Ihre Auswahl, deren Fassung und Zeitpunkt sowie gegebenenfalls Ihre freiwillige Länderangabe. Die Kennung bleibt für die Wiedererkennung erhalten, bis sie beispielsweise durch Widerruf oder das Löschen des lokalen Speichers entfernt wird. Die zugehörigen Ereignisdaten unterliegen unabhängig davon der unten zu ergänzenden Aufbewahrungsfrist.
+
+Wir haben mit [VERTRAGSPARTNER] einen Vertrag zur Auftragsverarbeitung geschlossen. [ERST NACH ABSCHLUSS ALS TATSACHE STEHEN LASSEN.] Zugriff auf Auswertungen haben [BERECHTIGTE ROLLEN/PERSONENKREIS]. Die Auswertungen werden zunächst nicht öffentlich veröffentlicht.
+
+EU-Hosting allein schließt mögliche Zugriffe oder weitere Verarbeitungen außerhalb des Europäischen Wirtschaftsraums nicht aus. [TATSÄCHLICHE UNTERAUFTRAGSVERARBEITER, VERARBEITUNGSORTE UND ETWAIGE DRITTLANDZUGRIFFE AUS VERTRAG UND ANBIETERLISTE PRÜFEN.] Soweit eine Drittlandübermittlung stattfindet, gilt [KONKRETE GRUNDLAGE NACH ART. 44 FF. DSGVO UND INFORMATION ZUM ERHALT DER GARANTIEN]. Keine nicht geprüfte Aussage über einen ausschließlich europäischen Datenfluss ergänzen.
+
+### Aufbewahrung und Widerruf
+
+Falls die Auswahl nicht dauerhaft gespeichert werden kann, weist die App darauf hin und beachtet die neue Wahl für die laufende Sitzung. Blockiert Ihr Browser zugleich das Schreiben und Entfernen vorhandener Einstellungen, entfernen Sie für einen dauerhaften Widerruf die lokalen Website-/App-Daten über die Browser- oder Systemeinstellungen. Die App kann vollständig schreibgeschützte alte Einstellungen nicht selbst löschen.
+
+Wir speichern zuordenbare Analyseereignisse für [BEGRÜNDETE UND TECHNISCH UMGESETZTE FRIST]. Danach werden sie [TATSÄCHLICHER LÖSCHVORGANG]. Verdichtete Langzeitstatistiken werden nur dann unabhängig davon weiterverwendet, wenn eine tatsächliche Anonymisierung vorliegt; [UMFANG UND FRIST, FALLS VORGESEHEN]. Die Tarifgrenze eines Anbieters ist keine automatisch passende Datenschutzfrist.
+
+Sie können Ihre Zustimmung jederzeit in den App-Einstellungen im Bereich Datenschutz und Analyse widerrufen. Der Widerruf beendet die weitere Analyseerfassung und entfernt die lokale Analysekennung sowie Ihre Länderangabe. Laufende Analyseanfragen werden nach Möglichkeit abgebrochen; eine bereits beim Empfänger eingegangene Anfrage kann dadurch nicht zurückgeholt werden. Es gibt keine dauerhafte Warteschlange und keine automatische Wiederholung fehlgeschlagener oder offline nicht übermittelter Ereignisse. Die Rechtmäßigkeit der vorherigen Verarbeitung bleibt unberührt.
+
+Der Widerruf ist kein automatischer Löschauftrag für bereits übermittelte Daten. Für Auskunft oder Löschung wenden Sie sich an [KONTAKT]. Damit wir Daten einer zufälligen Kennung finden können, benötigen wir gegebenenfalls die zugehörige Analysekennung. Diese wird bei aktiver Analyse in den Analyse-Einstellungen angezeigt. Sichern Sie sie gegebenenfalls vor dem Widerruf oder dem Löschen des lokalen Speichers, wenn Sie anschließend eine Anfrage zu den bisherigen Daten stellen möchten. Wir erheben nicht vorsorglich weitere Identitätsdaten allein für solche Anfragen.
+
+## 6. Spiel- und Gerätestatistik
+
+Für die Einordnung von App-Aktionen können das grobe Gerätemodell, die Firmwareversion, die Unterscheidung zwischen verbundenem Gerät und Emulator sowie Effektart und numerischer Preset-Slot verarbeitet werden. Diese Merkmale enthalten keine Geräte-Seriennummer und keine individuellen Klangnamen.
+
+Die hier beschriebene Ausbaustufe übermittelt keine Spielstatistik über angeschlagene Pads, gespielte Samples, Notenfolgen oder die tatsächliche MFX-Nutzung am Gerät. App-Aktionen an Effekten oder Plugins sind davon zu unterscheiden.
+
+Eine spätere Spielstatistik über eine verbundene App erhält einen eigenen beschriebenen Zweck und eine unabhängig wählbare Einwilligung. Eine Zustimmung zur heutigen App-Analyse ist keine pauschale Zustimmung zu später hinzukommender Gerätebeobachtung. Vor ihrer Einführung werden diese Hinweise und die Einwilligungsoberfläche entsprechend ergänzt.
+
+## 7. Ihre Rechte
+
+Unter den gesetzlichen Voraussetzungen haben Sie das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit. Soweit eine Verarbeitung auf berechtigte Interessen gestützt wird, können Sie aus Gründen Ihrer besonderen Situation widersprechen. Eine Einwilligung können Sie jederzeit mit Wirkung für die Zukunft widerrufen.
+
+Sie können sich bei einer Datenschutzaufsichtsbehörde beschweren, insbesondere in dem Mitgliedstaat Ihres Aufenthaltsorts, Ihres Arbeitsplatzes oder des Orts eines vermuteten Verstoßes. Für uns zuständige Aufsicht: [AUFSICHT UND KONTAKT ODER LINK]. Für Rechteanfragen nutzen Sie [KONTAKT].
+
+Es findet im Rahmen der beschriebenen Analyse keine automatisierte Entscheidung mit rechtlicher oder vergleichbar erheblicher Wirkung nach Art. 22 DSGVO statt. [VOR VERÖFFENTLICHUNG MIT DEM TATSÄCHLICHEN EINSATZ ABGLEICHEN.]
+
+## 8. Änderungen
+
+Bei neuen Zwecken oder wesentlich geänderter Verarbeitung aktualisieren wir diese Hinweise. Soweit dafür eine neue Einwilligung erforderlich ist, fragen wir sie vor Beginn der betreffenden Analyse ab. Die veröffentlichte Fassung trägt eine eindeutige Versions- und Datumsangabe.
+
+## Quellen für die Fertigstellung
+
+Geprüft am 9. Dezember 2026:
+
+- [DSGVO, amtliche Veröffentlichung](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679), insbesondere Art. 5 bis 7, 12 bis 22, 25, 28, 30, 32 und 44 ff.
+- [§ 25 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html).
+- [DSK: Orientierungshilfe Digitale Dienste](https://www.datenschutzkonferenz-online.de/media/oh/OH_Digitale_Dienste.pdf).
+- [PostHog: Kontrolle der Datenerfassung und IP-Verarbeitung](https://posthog.com/docs/privacy/data-collection).
+- [PostHog: Datenverarbeitungsvertrag](https://posthog.com/dpa) und [Unterauftragsverarbeiter](https://posthog.com/sub-processors).
