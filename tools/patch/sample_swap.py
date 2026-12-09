@@ -3,9 +3,9 @@
 An e2sSample.all larger than the DSP's user bank (25 MiB) no longer stops the load at "Memory Full". At start the loader
 reads the file's header and only the samples the current pattern uses, for every file size. While the device runs, the patch keeps the DSP
 holding what the playing pattern needs plus the pattern that comes next (the chosen one, else the chain target), and loads
-the rest from the card when a pattern needs it. A pattern switch whose samples are not all in the DSP yet does not happen:
-the playing pattern runs once more and the switch comes at a later sequence end; meanwhile the main screen's lower line
-shows the count, e.g. "NEXT:002 1/3".
+the rest from the card when a pattern needs it. A pattern switch waits for missing samples while they can fit alongside
+the current pattern. If they cannot fit, the switch comes at the normal sequence end and the missing samples load after it;
+their parts stay silent until then. The main screen's lower line shows the count, e.g. "NEXT:002 1/3".
 
 While a pattern plays, the samples of the neighbouring patterns and of the chain target are read ahead into free ARM RAM,
 so a later switch copies RAM to DSP instead of reading the card. Menus keep the cache and the loading; the sample screens
@@ -138,10 +138,11 @@ SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPL
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
 AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
                  A_NOSAVE_MAGIC=164, A_RETRY=168, A_CMDCARD=172, A_UICARD=176, A_NOSAVE=192,
-                 A_ASKED=320, A_NOROOM=324, A_ROOM=328)
+                 A_ASKED=320, A_NOROOM=324, A_ROOM=328, A_BLOCKED=332)
 # A_ASKED: bit n while part n's sample was last set by a part update (the SAMPLE knob, a plugin), not by a pattern load, with
 # ASKED_MAGIC in the upper half. A_NOROOM: NOROOM_MAGIC in the upper half and a slot a selection asked for that no place
 # holds (command task to UI frame). A_ROOM: 1 when the last place found no room even with every evictable sample gone.
+# A_BLOCKED: target waiting behind a pattern allocation without room, FF when none.
 ASKED_MAGIC, NOROOM_MAGIC = 0xA500, 0x5A00
 ERROR_WINDOW = 0x1B             # the firmware's error window on the red (user_samples.py: the blue's 0x1A)
 # The card between the swap and the runtime's tasks (tools/patch/script_card_gate.s): FatFs and Korg's card driver have no lock.
@@ -157,7 +158,7 @@ assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
         and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= AUX + AUX_WORDS["A_RETRY"]
         and AUX + AUX_WORDS["A_RETRY"] + 4 <= AUX + AUX_WORDS["A_CMDCARD"]
         and AUX + AUX_WORDS["A_UICARD"] + 4 <= NO_SAVE and NO_SAVE + 128 <= AUX + AUX_WORDS["A_ASKED"]
-        and AUX + AUX_WORDS["A_ROOM"] + 4 <= HDR)
+        and AUX + AUX_WORDS["A_BLOCKED"] + 4 <= HDR)
 # A card seek or read the swap retries on a freshly opened file before the card counts as faulty: FatFs keeps a disk error
 # in the handle (FIL + 7), so every later call on it fails, though the card itself works again.
 CARD_RETRIES = 3
@@ -757,6 +758,7 @@ ss_selection:
     str r0, [r11, #REQ]
     bl clear_failed
 sel_out:
+    bl reset_room
     .word 0xE121F00A
     pop {r0-r3, r10-r12, lr}
     mov r1, sp
@@ -821,8 +823,8 @@ gc_ok:
     str r0, [r4, #0x318]
     b 0xC0079A78
 
-; r0 = pattern: 1 when every sample of its bank block the swap can load is in the DSP. A sample the file lacks, one that
-; failed and every one after a card fault (MODE 2) does not hold the switch: its part stays empty, as without the swap. Reads only.
+; r0 = pattern: 1 when its samples are resident or cannot fit before the switch. Missing, failed and card-faulted samples
+; do not hold the switch: their parts stay empty, as without the swap.
 ready:
     push {r4-r6, lr}
     cmp r0, #250
@@ -865,8 +867,7 @@ rd_part:
     mov r0, r6
     bl loadable
     cmp r0, #0
-    movne r0, #0
-    popne {r4-r6, pc}
+    bne ready_missing
 rd_next:
     add r4, r4, #0x330
     subs r5, r5, #1
@@ -1222,8 +1223,8 @@ ss_part_bind:
     ldr r3, [r0, #8]
     b 0xC0099D8C
 
-; r0 part: an indexed sample the swap can still load binds only after its PCM is resident; a failed one, or any after a
-; card fault, binds as the firmware binds a sample it lacks.
+; r0 part: a part update waits for indexed PCM; a failed sample, or any after a card fault, may bind as the firmware binds
+; a sample it lacks.
 part_ready:
     push {r4, lr}
     mov r4, r0
@@ -3176,6 +3177,7 @@ aux_init:
     mvn r1, #0
     str r1, [r0, #A_BORROW]
     str r1, [r0, #A_BASE]
+    str r1, [r0, #A_BLOCKED]
     mov r1, #0
     str r1, [r0, #A_SHOWN]
     str r1, [r0, #A_SCREEN]
@@ -3389,7 +3391,25 @@ NO_ROOM = r"""
 ; Before place moves anything out, room_fit asks whether the bytes fit with every evictable sample gone (first_fit over the
 ; rows that stay, so a gap counts only when it is in one piece). If not, nothing is moved out. A sample a selection asked for
 ; (the SAMPLE knob, a plugin's part write) goes back to the part's own sample and the firmware's error window says "Not Enough
-; Space"; any other (a pattern load) waits for the next try as before.
+; Space". A target pattern that cannot fit may switch before its missing samples load.
+
+reset_room:
+    ldr r1, =AUX
+    mvn r2, #0
+    str r2, [r1, #A_BLOCKED]
+    bx lr
+
+; ready's missing bank part (r4): the pending target may switch after a pattern allocation ran out of room.
+ready_missing:
+    ldr r1, =BANK
+    sub r1, r4, r1
+    mov r1, r1, lsr #14
+    ldr r2, =AUX
+    ldr r2, [r2, #A_BLOCKED]
+    cmp r1, r2
+    moveq r0, #1
+    movne r0, #0
+    pop {r4-r6, pc}
 
 ; -> r0 the A_ASKED bits, 0 without ASKED_MAGIC. Clobbers r1.
 asked_bits:
@@ -3454,8 +3474,25 @@ pb_ready:
     push {r0, lr}
     mov r1, #0
     bl asked_mark
+    bl reset_room
     pop {r0, lr}
-    b part_ready
+    b pattern_ready
+
+; A pattern bind replaces the old sample even when the new one is absent. The native binder marks that part silent;
+; refresh_ready_parts updates it after publication. An indexed sample cannot bind after a latched DSP fault.
+pattern_ready:
+    push {r4, lr}
+    mov r4, r0
+    bl part_ready
+    cmp r0, #0
+    popne {r4, pc}
+    ldr r1, [r4, #8]
+    cmp r1, #0
+    popeq {r4, pc}
+    ldr r1, [r11, #TSTATE]
+    cmp r1, #1
+    movls r0, #1
+    pop {r4, pc}
 
 ; place, instead of bl victim_prepared (its r4 the bytes, r5 499 before the first eviction).
 victim_room:
@@ -3559,7 +3596,7 @@ place_install:
     pop {r4, pc}
 
 ; r0 a slot no place holds (command task, r11 ST): a live part that asked for it by a part update gets it taken back by
-; frame_room; otherwise nothing changes.
+; frame_room; a target pattern is allowed to switch before loading the rest.
 no_room:
     push {r4-r6, lr}
     mov r4, r0
@@ -3584,6 +3621,11 @@ nr_next:
     add r3, r3, #1
     cmp r3, #16
     blo nr_part
+    bl target
+    cmp r0, #250
+    bhs nr_out
+    ldr r1, =AUX
+    str r0, [r1, #A_BLOCKED]
 nr_out:
     pop {r4-r6, pc}
 nr_asked:

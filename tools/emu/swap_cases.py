@@ -1033,14 +1033,15 @@ def case_failure_gates(payload, flash):
     box.choose(1)
     box.run(6.0)
     failed = bool(box.u32(spec.STATE + spec.FAILED + 4 * (501 >> 5)) & (1 << (501 & 31)))
-    out = [entry("a_temporarily_full_dsp_keeps_the_running_pattern",
-                 not failed and box.state("MODE") == 1 and box.state("REQ") == 1 and box.running() == 0 and box.resident(500) and not box.resident(501) and not box.m.asserts,
+    out = [entry("a_temporarily_full_dsp_switches_before_loading_the_target",
+                 not failed and box.state("MODE") == 1 and box.running() == 1
+                 and not box.resident(500) and box.resident(501) and not box.m.asserts,
                  f"Platz gescheitert {failed}, laufendes Pattern {box.running()}, Ziel geladen {box.resident(501)}")]
     box.m.uc.mem_write(spec.STATE + spec.OFF["TSTATE"], struct.pack("<I", spec.sample_swap_io.LATCHED))
     box.choose(2)
     box.run(6.0)
     out.append(entry("a_latched_transport_fault_keeps_the_running_pattern",
-                     box.state("MODE") == 2 and box.running() == 0 and box.state("REQ") == 2
+                     box.state("MODE") == 2 and box.running() == 1 and box.state("REQ") == 2
                      and not box.resident(502) and not box.m.asserts,
                      f"Modus {box.state('MODE')}, laufendes Pattern {box.running()}, angefordert {box.state('REQ')}"))
     return out
@@ -1600,6 +1601,106 @@ def case_slot_anchor(payload, flash):
     return [entry("a_slot_is_reached_without_walking_the_cluster_chain", ok, rows)]
 
 
+def case_full_dsp_switch(payload, flash):
+    out = []
+    for chain in (False, True):
+        box = Box(payload, flash, small(range(500, 504)), [500, 501], bank={1: [502, 503]},
+                  cap=0x30000, record_dsp=True)
+        box.m.uc.mem_write(box.u32(PATPTR) + 0x805 + 0x330, bytes([1]))
+        evictions, boundaries = [], []
+
+        def evicted(uc, *_):
+            evictions.append((box.running(), uc.reg_read(box.m.A.UC_ARM_REG_R4)))
+
+        def boundary(uc, *_):
+            if box.running() == 0:
+                boundaries.append(box.residents())
+
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, evicted,
+                          begin=box.sym['evict_deleted'], end=box.sym['evict_deleted'])
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, boundary,
+                          begin=box.sym['ss_gate_seq'], end=box.sym['ss_gate_seq'])
+        box.m.uc.ctl_flush_tb()
+        if chain:
+            box.chain(1, 1)
+        box.key('play', 0.2)
+        if not chain:
+            box.choose(1)
+        switched = box.until(lambda: box.running() == 1, 6.0)
+        loaded = box.until(lambda: all(box.resident(s) for s in (502, 503)), 6.0)
+        parts = [box.u16(box.dev.call(spec.FIRMWARE['PART'], i) + 0x34) for i in range(2)]
+        kinds = [box.m.uc.mem_read(box.dev.call(spec.FIRMWARE['PART'], i) + 0x39, 1)[0] for i in range(2)]
+        pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+        clean, _ = box.no_overlap()
+        ok = (switched and loaded and pcm and clean and parts == [502, 503] and 254 not in kinds
+              and len(boundaries) == 1 and boundaries[0] == [500, 501]
+              and evictions and all(number == 1 for number, _ in evictions) and not box.m.asserts)
+        out.append(entry('a_full_dsp_' + ('chain' if chain else 'selection') + '_switches_then_loads', ok,
+                         dict(switched=switched, loaded=loaded, pcm_equal=pcm, parts=parts, kinds=kinds,
+                              boundaries=boundaries, evictions=evictions, resident=box.residents(), asserts=box.m.asserts)))
+    return out
+
+
+def case_full_dsp_stopped(payload, flash):
+    box = Box(payload, flash, small(range(500, 504)), [500, 501], bank={1: [502, 503]},
+              cap=0x30000, record_dsp=True)
+    before = box.residents()
+    box.choose(1)
+    loaded = box.until(lambda: box.running() == 1 and all(box.resident(s) for s in (502, 503)), 6.0)
+    parts = [box.u16(box.dev.call(spec.FIRMWARE['PART'], i) + 0x34) for i in range(2)]
+    kinds = [box.m.uc.mem_read(box.dev.call(spec.FIRMWARE['PART'], i) + 0x39, 1)[0] for i in range(2)]
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+    clean, _ = box.no_overlap()
+    ok = (before == [500, 501] and loaded and parts == [502, 503] and 254 not in kinds and pcm and clean
+          and box.residents() == [502, 503] and error_window(box) is None and not box.m.asserts)
+    return [entry('a_full_dsp_loads_a_stopped_pattern', ok,
+                  dict(before=before, loaded=loaded, parts=parts, kinds=kinds, pcm_equal=pcm,
+                       resident=box.residents(), asserts=box.m.asserts))]
+
+
+def case_full_dsp_voice(payload, flash):
+    box = Box(payload, flash, small(range(500, 504)), [500, 501], cap=0x30000, record_dsp=True)
+    box.m.send([4, 0, 0, 100, 1])
+    box.run(0.1)
+    voices = [i for i in range(24) if box.dev.call(spec.FIRMWARE['VOICE_USED'], i)
+              and box.u16(spec.FIRMWARE['VOICES'] + i * 0x48 + 0x40) == 550]
+    old_pcm = box.dsp_bytes(*box.extent(500))
+    box.set_parts(box.u32(PATPTR) + 4, [502, 503])
+    for i in range(16):
+        part = box.dev.call(spec.FIRMWARE['PART'], i)
+        box.m.uc.mem_write(box.u32(part + 8) + 8, struct.pack('<H', 502 + i if i < 2 else 0xFFFF))
+        box.dev.call(0xC0099D88, part)
+    box.run(0.8)
+    pinned = (voices and all(box.dev.call(spec.FIRMWARE['VOICE_USED'], i) for i in voices)
+              and box.resident(500) and box.dsp_bytes(*box.extent(500)) == old_pcm)
+    for i in voices:
+        box.dev.call(0xC0091AD0, spec.FIRMWARE['VOICES'] + i * 0x48)
+    loaded = box.until(lambda: all(box.resident(s) for s in (502, 503)), 6.0)
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+    ok = pinned and loaded and pcm and not box.resident(500) and not box.m.asserts
+    return [entry('a_full_dsp_keeps_a_voice_sample_until_native_cleanup_then_loads', ok,
+                  dict(voices=voices, pinned=bool(pinned), loaded=loaded, pcm_equal=pcm,
+                       resident=box.residents(), asserts=box.m.asserts))]
+
+
+def case_full_dsp_incomplete(payload, flash):
+    box = Box(payload, flash, small(range(500, 507)), [500, 501],
+              bank={1: [502, 503], 2: [504, 505, 506]}, cap=0x30000, record_dsp=True)
+    box.choose(2)
+    prepared = box.until(lambda: box.running() == 2 and box.residents() == [504, 505], 6.0)
+    box.run(0.3)
+    incomplete = not box.resident(506)
+    box.key('play', 0.2)
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 6.0)
+    loaded = box.until(lambda: all(box.resident(s) for s in (502, 503)), 6.0)
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+    ok = prepared and incomplete and switched and loaded and pcm and not box.m.asserts
+    return [entry('an_incomplete_live_pattern_does_not_starve_a_full_dsp_switch', ok,
+                  dict(prepared=prepared, incomplete=incomplete, switched=switched, loaded=loaded,
+                       pcm_equal=pcm, resident=box.residents(), asserts=box.m.asserts))]
+
+
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1612,7 +1713,8 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_card_reinserted_then_delete, case_selection_beats_chain,
           case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
-          case_selection_without_room, case_selection_with_room)
+          case_selection_without_room, case_selection_with_room,
+          case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete)
 
 
 def group_entries(payload, flash, i):

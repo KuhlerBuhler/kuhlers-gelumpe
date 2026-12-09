@@ -197,7 +197,13 @@ Passt ein Sample auch dann nicht in den DSP, wenn jedes freigebbare Sample verdr
   Swap das Fehlerfenster der Firmware (Fenster `0x1B`, Fenster-Öffner `0xC0083DB0`) mit "Error" und "Not Enough Space". Die Zeilen
   kommen über den Code des Patches `sample-errors`, ohne ihn steht dort "Unknown Error.". Das Fenster bleibt wie jedes
   Fehlerfenster der Firmware bis EXIT. Das Sample wird nicht als gescheitert markiert, der Regler bietet es weiter an.
-- **Patternladen:** wie vorher, der Auftrag wartet auf den nächsten Versuch. Nur wird dafür nichts mehr umsonst verdrängt.
+- **Patternladen im Stand:** Die native Bindung ersetzt die alten Part-Samples sofort. Ein noch fehlendes Sample macht
+  seinen Part stumm. Damit dürfen die alten Samples weichen, sofern keine belegte Stimme sie liest. Nach dem Laden
+  aktualisiert der Swap die Parts erneut, damit sie das neue Sample spielen.
+- **Patternwechsel beim Spielen:** Die Samples aller aktuellen Parts bleiben bis zum Wechselpunkt geschützt, auch bei
+  stummgeschalteten Parts. Meldet der Allocator bei einem Pattern-Ladeauftrag unter diesem Schutz Platzmangel, kommt der Wechsel
+  trotzdem am normalen Sequenzende. Das gilt auch für die Chain. Die fehlenden Samples laden danach, ihre Parts bleiben
+  bis dahin kurz stumm. Ein Platzmangel hält den Wechsel nicht dauerhaft auf.
 
 Welcher Fall vorliegt, merkt sich der Swap je Part in `AUX + A_ASKED`: der Part-Aktualisierer (`0xC0099FFC`, SAMPLE-Regler) setzt
 das Bit, wenn er auf ein ungeladenes Sample warten muss, die direkte Bindung (`0xC0099D88`, jedes Patternladen) löscht es.
@@ -217,11 +223,38 @@ neues Sample, das nur an seiner Stelle passen würde, wird deshalb abgelehnt. Am
 
 Quelle: Messung (Emulator) 2026-12-09, Fälle oben
 
+Gemessen im Emulator auf Korg rot und Hacktribe, Budget für zwei Samples zu 80000 Byte, vier Samples in der Datei:
+
+- `swap:a_full_dsp_selection_switches_then_loads` und `swap:a_full_dsp_chain_switches_then_loads`: 500 und 501 bleiben bis
+  zum ersten Sequenzende geladen, auch wenn einer der Parts stummgeschaltet ist. Erst nach dem Wechsel auf Pattern 1
+  weichen sie für 502 und 503. Beide neuen Samples sind anschließend resident, die PCM stimmt und beide Parts sind spielbar.
+- `swap:a_full_dsp_loads_a_stopped_pattern`: Das neue Pattern lädt im Stand 502 und 503 und bindet beide Parts neu.
+- `swap:an_incomplete_live_pattern_does_not_starve_a_full_dsp_switch`: Dem laufenden Pattern fehlt bereits ein Sample,
+  das neben seinen beiden geladenen Samples nicht passt. Dieser offene Auftrag hält den Wechsel zu einem anderen
+  Pattern nicht auf. Nach dem Wechsel laden dessen zwei Samples mit richtiger PCM.
+- `swap:a_full_dsp_keeps_a_voice_sample_until_native_cleanup_then_loads`: Eine native Stimme liest weiter 500, obwohl die
+  Parts schon neue Samples anfordern. 500 bleibt mit unveränderter PCM geladen, bis die native Stimmenfreigabe gelaufen
+  ist. Danach laden beide neuen Samples. Der Fall prüft die Bindung einzeln, weil der vollständige native Patternlader
+  beim Wechsel selbst die Stimmen freigibt.
+
+Vor der Korrektur blieben im Stand die tatsächlichen Parts auf 500 und 501 gebunden, obwohl die Live-Liste in `PROT`
+bereits 502 und 503 enthielt. `ce_part` schützte damit die alten Samples unbegrenzt. Beim Spielen hielt schon
+`ce_pattern` die alten Samples fest; `REQ` blieb auf dem Ziel und der Wechsel kam nicht. Jeweils nach sechs Sekunden
+Emulatorzeit waren nur 500 und 501 resident. Die native Bindung eines fehlenden Samples setzt die Part-Art auf 254,
+also stumm; die Veröffentlichung und erneute Part-Aktualisierung machen es anschließend spielbar.
+
+`AUX + A_BLOCKED` merkt das Wechselziel, dessen Vorbereitung ein Platzmangel beim Patternladen blockiert. Das gilt auch,
+wenn schon ein Sample des laufenden Patterns fehlt: Der Lader versucht zuerst diesen Auftrag und käme sonst nie zum Ziel.
+Nur das gemerkte Ziel darf die Bereitschaftsprüfung
+mit fehlenden Samples verlassen. Eine neue bestätigte Auswahl und jede Patternbindung löschen den Merker. Die Prüfung
+auf belegte Stimmen in `can_evict_prepared` gilt unverändert. Ein DSP-Transportfehler und ein fremder Kartenbesitzer
+werden weiterhin vor der Prüfung dieses Merkers abgefangen. Am Gerät ist dieses Verhalten noch nicht geprüft.
+
 ## Wann geladen wird: Bereitschaft, Pausen, Rennen
 
 Bereitschaft gegen Planung (gemessen im ARM-Modell und im Emulator):
 
-- Ein Ziel ist bereit, wenn jeder benötigte Nutzerslot, den der Swap laden kann, als aktiv im DSP gefunden wird. Ein Slot, der in der Datei fehlt (gelöscht oder nie auf der Karte) oder dessen Ladeauftrag gescheitert ist, hält den Wechsel nicht auf: der Wechsel kommt, der Part behält die Nummer und bleibt stumm, wie bei der Firmware ohne Swap. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
+- Ein Ziel ist bereit, wenn jeder benötigte Nutzerslot, den der Swap laden kann, als aktiv im DSP gefunden wird oder der Allocator den Platzmangel vor dem Wechsel gemeldet hat. Ein Slot, der in der Datei fehlt (gelöscht oder nie auf der Karte) oder dessen Ladeauftrag gescheitert ist, hält den Wechsel nicht auf: der Wechsel kommt, der Part behält die Nummer und bleibt stumm, wie bei der Firmware ohne Swap. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
 - Ohne gültigen Dateikopf hält jeder nicht residente Nutzerslot den Wechsel auf, weil dann nicht feststeht, was fehlt.
 - Nach einem Kartenfehler (`MODE = 2`) lädt nichts mehr, Wechsel kommen sofort, nicht residente Slots bleiben stumm.
 - Ein Seek- oder Lesefehler auf der Swap-Datei schaltet nicht sofort auf `MODE = 2`. FatFs behält einen Plattenfehler im Handle (`FIL + 7`), danach scheitert jeder weitere Aufruf darauf, auch wenn die Karte wieder liest. Der Swap schließt das Handle deshalb, verwirft den Auftrag ohne `FAILED`-Marke und öffnet die Datei beim nächsten Auftrag neu. Erst nach drei Fehlern ohne einen fertigen Auftrag dazwischen (`CARD_RETRIES`, Zähler `AUX + A_RETRY`) oder wenn das Neuöffnen scheitert, gilt die Karte als fehlerhaft.
@@ -307,7 +340,7 @@ Quelle: Messung im Emulator, `swap_cases.py` Fall `ui_card_call_not_alongside_a_
 
 ## Verlorene Benachrichtigung und neue Zielwahl
 
-Gemessen im Emulator: Ging die Swap-Benachrichtigung absichtlich verloren, bleibt ein einfacher `POSTED`-Merker für immer stehen und der Ladeauftrag läuft nie wieder an. Deshalb zählt ein Ablaufzähler, der Bildschritt benachrichtigt nach 50 Aufrufen erneut (25 Hz, rund 2 s, gemessen 1,99 s Emulatorzeit). Bis zum Laden bleibt das alte Pattern. Erst der Beginn von `ss_step` bestätigt, dass eine Nachricht angenommen wurde, nicht der Rückgabewert des nativen Nachrichtenaufrufs.
+Gemessen im Emulator: Ging die Swap-Benachrichtigung absichtlich verloren, bleibt ein einfacher `POSTED`-Merker für immer stehen und der Ladeauftrag läuft nie wieder an. Deshalb zählt ein Ablaufzähler, der Bildschritt benachrichtigt nach 50 Aufrufen erneut (25 Hz, rund 2 s, gemessen 1,99 s Emulatorzeit). Solange kein Platzmangel vorliegt, bleibt bis zum Laden das alte Pattern. Erst der Beginn von `ss_step` bestätigt, dass eine Nachricht angenommen wurde, nicht der Rückgabewert des nativen Nachrichtenaufrufs.
 
 Ein gescheitertes Ziel blieb nach einer neuen, bestätigten Patternwahl als alter Auftrag eingetragen. Der Haken bei `0xC008205C` läuft, nachdem der native Wähler die Auswahl angenommen und seine Felder gesetzt hat. Nur im aktiven Swap-Modus löst er einen alten Auftrag samt Fehlermarker. Das Auswählen des laufenden Patterns verwirft damit das alte Ziel, eine neue Wahl geht wieder über den normalen Lade- und Bereitschaftsweg. Cache-Generation und vorhandene PCM bleiben. Abgelehnte native Auswahlen und der Karten- oder DSP-Fehlermodus benutzen den Haken nicht.
 
