@@ -4,8 +4,18 @@ def cmd(c):
     global _s
     if _s is None: _s = socket.create_connection(("127.0.0.1", 6666))  # on first use: press2.py imports this without OpenOCD
     s = _s
-    s.sendall(c.encode() + b"\x1a"); out = b""
-    while not out.endswith(b"\x1a"): out += s.recv(65536)
+    out = b""
+    try:
+        s.sendall(c.encode() + b"\x1a")
+        while not out.endswith(b"\x1a"):
+            part = s.recv(65536)
+            if not part: break  # OpenOCD closed the connection: it died, mostly because the device lost power
+            out += part
+    except OSError:
+        pass
+    if not out.endswith(b"\x1a"):
+        raise SystemExit("Keine Verbindung mehr zum Gerät. Ist die Electribe ausgegangen? Dann einschalten, den "
+                         "Einschaltknopf gedrückt halten und die Rettung noch einmal starten.")
     return out[:-1].decode()
 def rd(addr, n):
     words = []

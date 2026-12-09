@@ -36,7 +36,9 @@ echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einscha
 echo
 echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Ich drücke die Tasten bis SOFTWARE UPDATE."
 echo "    Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken."
-if python3 press2.py --model "$model" update; then
+python3 press2.py --model "$model" update; rc=$?
+[ $rc = 3 ] && exit 1  # stuck on the start screen: press2.py said to check the panel cable, keys would not help
+if [ $rc = 0 ]; then
   # No question here: the person may stand at the device, far from the keyboard, and wants the rescue anyway.
   # check-vsb.py allowed only Korg's original for this model, and rescue.sh read the RAM image back.
   echo
