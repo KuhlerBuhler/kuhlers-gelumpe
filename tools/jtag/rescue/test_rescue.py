@@ -168,5 +168,34 @@ class Press2Way(unittest.TestCase):
         self.assertLessEqual(p2.STUB + 4 * len(red), p2.RETPC)
 
 
+class StuckAndLost(unittest.TestCase):
+    """The two ways a started firmware went wrong on the red (09.12.): stuck on the "00" start screen, and OpenOCD dying."""
+
+    def test_stuck_on_start_screen_times_out(self):
+        clock = [0.0]
+        tick = lambda _s: clock.__setitem__(0, clock[0] + 1)
+        self.assertFalse(p2.wait_main(90, screen=lambda: (0, None), sleep=tick, now=lambda: clock[0]))
+        self.assertIn("C272", p2.STUCK)
+
+    def test_main_screen_ends_the_wait(self):
+        seen = iter([(None, None), (0, None), (1, 0)])
+        self.assertTrue(p2.wait_main(90, screen=lambda: next(seen), sleep=lambda _s: None))
+
+    def test_closed_openocd_stops_instead_of_hanging(self):
+        jt = sys.modules["jt"]
+
+        class Dead:
+            def sendall(self, _b): pass
+            def recv(self, _n): return b""
+
+        old, jt._s = jt._s, Dead()
+        try:
+            with self.assertRaises(SystemExit) as e:
+                jt.cmd("halt")
+            self.assertIn("ausgegangen", str(e.exception))
+        finally:
+            jt._s = old
+
+
 if __name__ == "__main__":
     unittest.main()
