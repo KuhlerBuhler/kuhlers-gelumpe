@@ -68,6 +68,7 @@ test("esx: the three files go to the ESX-1's service as BFS, BSS, BDS, the front
   assert.equal(new URL(page.url()).hash.includes(ESX_TOKEN), false, "the key leaves the address bar");
   assert.equal(await page.locator("#cee-esx").isVisible(), true, "the ESX-1's front");
   assert.equal(await page.locator("#cee-e2").isVisible(), false, "the Electribe 2's front is away");
+  assert.equal(await page.isChecked("#cee-emu-model-esx input"), true, "the switch follows the files");
   assert.equal(await page.locator("#cee-emu-offer").isVisible(), true, "the switched-off display offers the firmware");
   assert.match(await page.locator("#cee-emu-offer").textContent(), /ESX-1/);
   assert.equal(await page.locator("#cee-esx .cee-esx-power-label .lucide-power").count(), 1, "the power symbol over the switch");
@@ -151,6 +152,36 @@ test("esx: the LEDs show what the service lights, in the keys and beside them, a
   assert.deepEqual(page.errors, []);
 });
 
+test("esx: the switch over the device shows the Electribe 2 first and the ESX-1 before its files, which its power key asks for", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const page = await h.page();
+  await page.goto(link());
+  await page.locator("#cee-e2").waitFor();
+  assert.equal(await page.isChecked("#cee-emu-model-e2 input"), true, "the Electribe 2 first");
+  assert.equal(await page.getAttribute("#cee-emu-model", "aria-label"), "Emuliertes Gerät");
+  assert.equal(await page.locator("#cee-esx").isVisible(), false);
+
+  await page.click("#cee-emu-model-esx");
+  await page.locator("#cee-esx").waitFor();
+  assert.equal(await page.locator("#cee-e2").isVisible(), false, "the Electribe 2's front is away");
+  assert.equal(await page.locator("#cee-esx #cee-emu-offer strong").textContent(), ".BFS .BSS .BDS", "its display asks for the three files");
+  for (const id of ["fx", "mod"]) await page.waitForFunction(tab => document.querySelector(`#cee-tab-${tab}`).getAttribute("aria-disabled") === "true", id);
+  const firmware = esx.seen.firmware;
+  await page.click("#cee-esx-power");
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
+  // "NO" centred on line 1: N in cell 3, whose left column is set; cell 0 is a space
+  assert.notDeepEqual(await pixel(page, ...dot(0, 3, 0, 0)), await pixel(page, ...dot(0, 0, 0, 0)), "NO FILES on its display");
+  assert.equal(esx.seen.firmware, firmware, "nothing went to the service");
+
+  // Back to the Electribe 2: the ESX-1's display goes off with it, and the switch is the one way back as well.
+  await page.click("#cee-emu-model-e2");
+  await page.locator("#cee-e2").waitFor();
+  assert.equal(await page.getAttribute("#cee-esx", "data-power"), "off");
+  assert.equal(await page.locator("#cee-e2 #cee-emu-offer strong").textContent(), "SYSTEM.VSB");
+  assert.deepEqual(page.errors, []);
+});
+
 test("esx: a file missing or damaged is named and nothing is sent; with the ESX-1 the editor's pages stay shut", async () => {
   for (const context of h.browser.contexts()) await context.close();
   esx.reset();
@@ -190,6 +221,7 @@ test("esx: the card in the gear menu is the ESX-1's SmartMedia card, and a VSB b
   await page.setInputFiles("#cee-emu-vsb", h.file("system.vsb", new Uint8Array(0x200100)));
   await page.locator("#cee-e2").waitFor();
   assert.equal(await page.locator("#cee-esx").isVisible(), false);
+  assert.equal(await page.isChecked("#cee-emu-model-e2 input"), true, "the switch follows the VSB");
   await page.locator("#cee-sd-open", { hasText: "SD-Karte öffnen" }).waitFor({ state: "attached" });
   assert.deepEqual(page.errors, []);
 });
@@ -210,6 +242,7 @@ test("esx: after a reload the ESX-1 comes back with its files, from this browser
   await page.locator("#cee-esx").waitFor();
   await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "vom letzten Mal" }).waitFor();
   assert.equal(await page.locator("#cee-e2").isVisible(), false);
+  assert.equal(await page.isChecked("#cee-emu-model-esx input"), true);
   esx.seen.firmwareBody = null;
   await page.click("#cee-esx-power");
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");

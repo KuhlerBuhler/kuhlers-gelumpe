@@ -118,6 +118,7 @@ test("on a static host (the website) the emulator page points to the app instead
   assert.equal(await link.getAttribute("href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest");
   assert.equal(await page.locator("#cee-emu-device").isVisible(), false, "no device drawing and no power key");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), false);
+  assert.equal(await page.locator("#cee-emu-model").isVisible(), false, "no device to choose either");
   // The browser itself logs the 404 of /emu.json, as it does on the website; nothing else may fail.
   const errors = page.errors.filter(e => !/status of 404/.test(e));
   assert.equal(errors.length, 0, errors.join("\n"));
@@ -133,6 +134,7 @@ test("the page started by npm start keeps the device: its server answers /emu.js
   await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
   assert.equal(await page.locator("#cee-emu-web").isVisible(), false);
   assert.equal(await page.locator("#cee-emu-device").isVisible(), true);
+  assert.equal(await page.locator("#cee-emu-model").isVisible(), true, "the switch between the Electribe 2 and the ESX-1");
 });
 
 test("the sidebar stays put while the page scrolls", async () => {

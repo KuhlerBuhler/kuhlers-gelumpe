@@ -345,6 +345,17 @@ export function textScreen(lines, scale = 2) {
   return bytes;
 }
 
+/** The ESX-1's display bytes (the layout drawCharacters reads) with a centred text on each line, no own characters. */
+function characterScreen(lines) {
+  const bytes = new Uint8Array(LCD_WIDTH[0] + LCD_WIDTH[1] + 64).fill(0x20, 0, LCD_WIDTH[0] + LCD_WIDTH[1]);
+  LCD_WIDTH.forEach((cells, line) => {
+    const text = lines[line] ?? "";
+    const from = (line ? LCD_WIDTH[0] : 0) + Math.floor((cells - text.length) / 2);
+    [...text].forEach((ch, i) => { bytes[from + i] = ch.charCodeAt(0); });
+  });
+  return bytes;
+}
+
 /** States the device itself shows well enough: the status line says nothing, only a screen reader hears it. */
 const QUIET = new Set(["empty", "loaded", "running", "stopped", "off"]);
 
@@ -495,6 +506,16 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   vsbInput.setAttribute("aria-hidden", "true");
   const vsbInfo = el("span", { className: "ui-dropzone-files ui-sr-only", id: "cee-emu-vsb-info" });
 
+  // Which device the area shows: the Electribe 2 first; the ESX-1 also before its files are chosen. Choosing a device's
+  // files shows that device as well (useModel), and the switch follows.
+  const modelInputs = {};
+  const modelNames = { e2: "emu.model.e2", esx: "emu.model.esx" };
+  const modelSwitch = el("div", { className: "ui-segmented cee-emu-model", role: "radiogroup", id: "cee-emu-model" }, Object.entries(modelNames).map(([id, key]) => {
+    modelInputs[id] = el("input", { type: "radio", name: "cee-emu-model", value: id, checked: id === model, onchange: () => useModel(id) });
+    return el("label", { className: "ui-segmented-option", id: `cee-emu-model-${id}` }, [modelInputs[id], el("span", { textContent: t(key) })]);
+  }));
+  modelSwitch.setAttribute("aria-label", t("emu.model"));
+
   // Which build the loaded VSB is (src/firmware.mjs); the places that need Hacktribe's functions ask `lack()`.
   let build = null;
   let blech = false;
@@ -538,7 +559,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       return;
     }
     const loaded = model === "esx" ? esx?.BSS.bytes : vsb;
-    offerTitle.textContent = loaded ? t("emu.offer.loaded") : "SYSTEM.VSB";
+    offerTitle.textContent = loaded ? t("emu.offer.loaded") : model === "esx" ? ESX_KINDS.map(kind => `.${kind}`).join(" ") : "SYSTEM.VSB";
     offerText.textContent = loaded ? firmwareName(loaded) : t("emu.offer.drop");
     // Its name is what the display says; what a tap does is the title.
     offer.title = loaded ? t("emu.offer.other") : t("emu.offer.pick");
@@ -682,8 +703,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
    */
   function useModel(next) {
     if (next === model) return;
+    if (fake) endFake();   // on the front that showed it
     model = next;
-    if (fake) endFake();
+    modelInputs[model].checked = true;
     queue = Promise.resolve();
     latest.clear();
     device.showLeds({}, true);
@@ -761,17 +783,21 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
 
   let booting = false;
   let fake = null;
-  /** No firmware loaded: the device lights its display for a few seconds, says so and goes off again. */
+  /**
+   * No firmware loaded: the device lights its display for a few seconds, says so and goes off again. The ESX-1's display
+   * has 8 and 6 characters, so it names the files it lacks.
+   */
   function startFake() {
-    drawDisplay(canvas, textScreen(["NO", "FIRMWARE"]));
-    device.setPower(true);
+    if (model === "esx") drawCharacters(esxCanvas, characterScreen(["NO", "FILES"]));
+    else drawDisplay(canvas, textScreen(["NO", "FIRMWARE"]));
+    front().setPower(true);
     fake = setTimeout(endFake, FAKE_BOOT_MS);
     renderOffer();
   }
   function endFake() {
     clearTimeout(fake);
     fake = null;
-    device.setPower(false);
+    front().setPower(false);
     renderOffer();
   }
   /** The power key of a switched-off device: the firmware goes to the service, then it starts; on the ESX-1 with the keys held on the drawing while it was off. */
@@ -779,6 +805,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (booting) return;
     if (model === "esx" ? !esx : !vsb) { startFake(); return; }
     booting = true;
+    // the device that starts stays shown until its service answered: the switch waits
+    for (const input of Object.values(modelInputs)) input.disabled = true;
     try {
       if (!linkOf(model) && !await start()) return;
       if (model === "esx") {
@@ -792,10 +820,11 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       toast(e.message, "error");
     } finally {
       booting = false;
+      for (const input of Object.values(modelInputs)) input.disabled = false;
     }
   }
 
-  const bar = el("div", { className: "cee-emu-bar" }, [status, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
+  const bar = el("div", { className: "cee-emu-bar" }, [status, modelSwitch, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
   root.replaceChildren(bar, deviceBox, webNote, where, esxWhere);
   // A real device on the cable still shows on the drawing ("Echtes Gerät"), also on the website.
   const renderWeb = () => {

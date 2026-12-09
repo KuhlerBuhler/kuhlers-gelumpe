@@ -114,18 +114,19 @@ und vorne. Der Seitenserver gibt Port und Schlüssel dafür unter `/emu.json`
 aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 `PORT=9000 EMU_PORT=9001 npm start`.
 
-Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
-Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
-`#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
-laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"). Code: `served()` in
-`site/app/emulator.mjs`, Tests in `test/e2e/nav.e2e.mjs`. Ein e2e-Test, der `/emu.json` auf 404 lenkt, muss den
-404-Fehler des Browsers in der Konsole ausnehmen und auf die Antwort von `/emu.json` warten.
+Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung
+einen Satz und den Link zum App-Download (`releases/latest`), und der Umschalter zwischen Electribe 2 und ESX-1 fehlt.
+Das gilt nur ohne Desktop-App, ohne Android-App und ohne `#emu=`-Link; `npm start` und docker-compose antworten immer
+auf `/emu.json` und behalten die Zeichnung, auch ohne laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die
+Zeichnung ("Echtes Gerät"). Code: `served()` in `site/app/emulator.mjs`, Tests in `test/e2e/nav.e2e.mjs`. Ein e2e-Test,
+der `/emu.json` auf 404 lenkt, muss den 404-Fehler des Browsers in der Konsole ausnehmen und auf die Antwort von
+`/emu.json` warten.
 
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
 
-`npm start` startet daneben den Dienst der [ESX-1](esx-emulator.md#start) auf 8741 (`ESX_EMU_PORT`); ihre drei Dateien
-gehen auf dasselbe Display.
+`npm start` startet daneben den Dienst der [ESX-1](esx-emulator.md#start) auf 8741 (`ESX_EMU_PORT`). Der Umschalter
+über der Zeichnung wechselt zwischen Electribe 2 (zuerst) und ESX-1, und ihre drei Dateien gehen auf dasselbe Display.
 
 ### Der Dienst
 

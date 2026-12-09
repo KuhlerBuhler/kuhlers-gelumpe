@@ -421,13 +421,14 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin: var(--space-6) 0;
 }
 
-/* The website has no emulator: the note stands where the device would be. */
+/* The website has no emulator: the note stands where the device would be, and no device is chosen. */
 .cee-emu-web {
   margin: var(--space-6) 0;
 }
 
 .cee-emu-web[hidden],
-[data-web] > .cee-emu-device {
+[data-web] > .cee-emu-device,
+[data-web] .cee-emu-model {
   display: none;
 }
 
