@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PART, betaMessages, messages, split, splitBody } from "../tools/discord-release.mjs";
+import { readFileSync } from "node:fs";
+import { BETA_AUTHOR, PART, betaMessages, messages, split, splitBody } from "../tools/discord-release.mjs";
 
 test("the notes are cut at line ends into parts Discord takes", () => {
   const lines = Array.from({ length: 300 }, (_, i) => `- line ${i} ${"x".repeat(20)}`);
@@ -63,5 +64,11 @@ test("a beta is posted without any mention, with its version and the link", () =
     assert.equal(out[0].embeds[0].url, release.html_url);
     assert.ok(out.every(m => m.content === undefined && m.allowed_mentions.parse.length === 0));
     assert.ok(!JSON.stringify(out).includes("@everyone"));
+    assert.ok(out.every(m => m.username === "Blechy" && m.avatar_url === BETA_AUTHOR.avatar_url));
   }
+});
+
+test("the beta avatar is a file in the repository", () => {
+  const path = new URL("../" + BETA_AUTHOR.avatar_url.split("/develop/")[1], import.meta.url);
+  assert.equal(readFileSync(path).subarray(1, 4).toString(), "PNG");
 });
