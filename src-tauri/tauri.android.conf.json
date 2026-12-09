@@ -5,6 +5,7 @@
     "beforeBuildCommand": "node tools/build-site.mjs"
   },
   "bundle": {
-    "externalBin": []
+    "externalBin": [],
+    "createUpdaterArtifacts": false
   }
 }
