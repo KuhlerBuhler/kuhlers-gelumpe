@@ -81,7 +81,14 @@ den Oszillator des Patterns setzt (dazu der Oszillator-Block an den DSP über `0
 `0xC0086F20`). Das Pattern bleibt unverändert. WRITE, EXIT, das Verlassen der Ansicht und PLAY geben jedem Part seinen
 Oszillator über `0xC0086EF8` zurück, der ihn aus dem Pattern liest; PLAY geht erst danach an die Firmware.
 
-Im Emulator mit dem echten DSP-Code (QEMU-Worker) bleibt jede PCM-Stimme der blauen stumm, auch Korgs Werkswellen mit
-unveränderter Firmware: Der DMA-Deskriptor der Stimme behält als Start den Anfang des Samples und liest nur dessen erstes
-Wort, Quelle: Messung (Emulator). Das ist eine Grenze des Emulators, kein Fehler der Firmware. Darum prüfen die Fälle, was
-die Stimme vom ARM bekommt (Start, Ende, Tonhöhe); ob die Aufnahme am Gerät hörbar ist, ist offen.
+Eine PCM-Stimme der blauen klingt nur mit einer Schleife, die länger ist als ihr Schritt: Korgs DSP hält den Schritt unter
+der Länge der Schleife (`0xFFA071E8`), eine Schleife von 0 Bytes gibt den Schritt -1 und beendet die Stimme sofort, stumm.
+Eine One-Shot-Stimme (SMPR-Flag Bit 16) endet bei der ersten Runde der Schleife. Darum schleift ein One-Shot in [User]
+(Import ohne Schleife, ONE SHOT ON, jede Aufnahme) im SMPR-Satz seine letzten 64 Bytes und spielt so einmal bis zum Ende;
+die Datei behält Schleife = Ende. Mit Schleife = Ende blieben diese Samples stumm, Quelle: Messung (Emulator mit Korgs
+DSP-Code im QEMU-Worker; der Fall `blueresampling:pad_sounds` hört die Aufnahme). Die synthetische Werksbank des
+Emulators schreibt jede Welle mit Schleife = Ende, ihre Werkswellen bleiben dort stumm.
+
+Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mono): Der DSP rechnet die Adresse mit einem
+vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot
+endet nach 5,46 s). Längere Aufnahmen werden ganz gespeichert, klingen aber nur so weit.

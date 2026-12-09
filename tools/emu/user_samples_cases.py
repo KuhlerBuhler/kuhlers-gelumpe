@@ -156,8 +156,8 @@ def case_load(payload, flash):
         entry("pcm_stereo", pcm_b == averaged(LEFT, RIGHT), f"{len(LEFT)} averaged values at {b['smpr'][0]:#x}"),
         entry("behind_factory", a["smpr"][0] >= 0x365AE0 and a["smpr"][0] % 32 == 0 and b["smpr"][0] >= a["smpr"][0] + len(SINE) * 2 + 64
               and b["smpr"][0] % 32 == 0, f"starts {a['smpr'][0]:#x}, {b['smpr'][0]:#x}"),
-        entry("loop", a["smpr"][1:3] == [1000, 7998] and not a["smpr"][3] & 0x10000 and b["smpr"][1:3] == [5998, 5998] and b["smpr"][3] & 0x10000,
-              f"esli loop 1000, end 7998 looped: {a['smpr']}; no esli, one-shot over all: {b['smpr']}"),
+        entry("loop", a["smpr"][1:3] == [1000, 7998] and not a["smpr"][3] & 0x10000 and b["smpr"][1:3] == [5998 - spec.TAIL, 5998] and b["smpr"][3] & 0x10000,
+              f"esli loop 1000, end 7998 looped: {a['smpr']}; no esli, one-shot over all, its last {spec.TAIL} bytes looped: {b['smpr']}"),
         entry("pitch", abs(a["pitch_word"] - word(44100)) <= 1 and abs(b["pitch_word"] - word(22050)) <= 1,
               f"{a['pitch_word']} for 44.1 kHz (exact {word(44100)}), {b['pitch_word']} for 22.05 kHz (exact {word(22050)})"),
     ]
@@ -457,7 +457,7 @@ def case_import(payload, flash):
         entry("import_result", result == spec.E_OK and s["loaded"] == 2 and s["last"] == spec.OSC_LAST + 2,
               f"result {result}, state {s}"),
         entry("import_record", rec["name"] == "Stereo24" and rec["group"] == spec.USER_GROUP, rec),
-        entry("import_dsp", in_dsp == want and chain["smpr"][1:3] == [len(want) - 2] * 2 and chain["smpr"][3] & spec.ONE_SHOT,
+        entry("import_dsp", in_dsp == want and chain["smpr"][1:3] == [len(want) - 2 - spec.TAIL, len(want) - 2] and chain["smpr"][3] & spec.ONE_SHOT,
               f"{len(want)} bytes at {chain['smpr'][0]:#x}: {'equal' if in_dsp == want else in_dsp and in_dsp[:16].hex()}, smpr {chain['smpr']}"),
         entry("import_file", e is not None and e["off"] == old_size and e["fmt"] == (1, 1, 32000, 64000, 2, 16) and e["pcm"] == want
               and e["tag"] == b"korg" and e["esli"][2:10] == b"Stereo24" and struct.unpack_from("<I", e["esli"], 48)[0] == len(want) - 2
@@ -819,7 +819,7 @@ def case_edit_menu(payload, flash):
     dev.turn(1, wait=3.0)
     smpr = p.chain(rec["wave"])["smpr"]
     one_shot = (mc.texts_of(dev)[:2], user(p, 1)["flags"] >> 24, user(p, 1)["loop"] == loop_before,
-                entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 500)["esli"][52], smpr[1] == smpr[2], bool(smpr[3] & spec.ONE_SHOT))
+                entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 500)["esli"][52], smpr[1] == max(smpr[2] - spec.TAIL, 0), bool(smpr[3] & spec.ONE_SHOT))
     mc.press(dev, "edit_next", wait=0.4)
     dev.turn(1, wait=3.0)
     reverse = (mc.texts_of(dev)[1], user(p, 1)["flags"] & 0xFF)

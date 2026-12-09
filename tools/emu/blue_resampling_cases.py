@@ -4,12 +4,14 @@ DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
 
 A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and goes to [User] 1. Checked: the take
 equals the DSP's output (the DSP sends it negated), nothing in the sample window outside the take and its zeros changes, the
-[User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, end and a 1:1 pitch to the
-voice. A second take started close to the window's end stops there by itself and writes nothing behind it. In the view, a kept
-take is what the pads play (all 16 parts) until WRITE, EXIT or PLAY, and the pattern stays as it was.
+[User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, its last spec.TAIL bytes as
+the loop and a 1:1 pitch to the voice, and the take sounds. A second take started close to the window's end stops there by itself
+and writes nothing behind it. In the view, a kept take is what the pads play (all 16 parts) until WRITE, EXIT or PLAY, and the
+pattern stays as it was.
 
-No PCM voice of the blue sounds in this rig, Korg's factory waves on the unchanged firmware neither: the voice's DMA descriptor
-keeps the sample's first word as its start (measured 2026-12-05). What the voice gets is read from the ARM's call instead.
+A PCM voice of the blue sounds in this rig only with a loop longer than its step: Korg's DSP holds the step under the loop's
+length (0xFFA071E8), so a loop of 0 bytes ends the voice at once. The synthetic flash bank writes every wave as such a one-shot
+(loop = end), so its factory waves stay silent here; [User] samples loop their last spec.TAIL bytes and sound.
 
     PYTHONPATH=tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched NEW.VSB
 """
@@ -104,6 +106,10 @@ def correlation(x, y):
     sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
     sx, sy = math.sqrt(sum((a - mx) ** 2 for a in x)), math.sqrt(sum((b - my) ** 2 for b in y))
     return sxy / (sx * sy) if sx and sy else 0.0
+
+
+def rms(frames):
+    return math.sqrt(sum(a * a + b * b for a, b in frames) / max(1, len(frames)))
 
 
 def take(r, seconds=0.1):
@@ -232,7 +238,8 @@ def ui_cases(r):
     dev.press(KEY_STOP, 0.3)
     again = r.u32(TRANSPORT), engine_oscs(r)
     out += [
-        entry("ui_preview", listening == [osc] * 16 and all(h and h[2] == base and h[3] == size - 2 for h in heard)
+        entry("ui_preview", listening == [osc] * 16
+              and all(h and h[2] == base and h[3] == size - 2 - spec.TAIL and h[4] == spec.TAIL for h in heard)
               and heard[0] is not None and heard[0][5] == spec.ROOT_WORD,
               f"kept take as [User] {kept_as} at {base:#x}, {size} bytes: parts play oscillator {sorted(set(listening))} "
               f"(the take's {osc}); pad 1 voice start {heard[0] and hex(heard[0][2])}, end {heard[0] and hex(heard[0][3])}, "
@@ -340,13 +347,24 @@ def cases(payload, worker=None):
             wave = sp.FUNCS["wave_to_dsp"]
             hook = r.m.uc.hook_add(unicorn.UC_HOOK_CODE, on_wave, begin=wave, end=wave)
             r.m.uc.ctl_flush_tb()
+            quiet = r.frame()
+            r.run(0.3)
+            first = r.frame()
             r.pad(True)
+            last = r.frame()
             r.m.uc.hook_del(hook)
             r.pad(False)
             got = calls[0] if calls else None
-            out.append(entry("pad_plays_take", got and got[2] == base and got[3] == size - 2 and got[5] == spec.ROOT_WORD,
-                             f"voice start {got and hex(got[2])}, end {got and hex(got[3])}, pitch {got and hex(got[5])}; "
-                             f"take at {base:#x}, {size} bytes"))
+            level, silence = rms(r.frames(first, last)), rms(r.frames(quiet, first))
+            out += [
+                entry("pad_plays_take", got and got[2] == base and got[3] == size - 2 - spec.TAIL and got[4] == spec.TAIL
+                      and got[5] == spec.ROOT_WORD,
+                      f"voice start {got and hex(got[2])}, loop {got and hex(got[3])} + {got and hex(got[4])}, "
+                      f"pitch {got and hex(got[5])}; take at {base:#x}, {size} bytes"),
+                # a loop of 0 bytes makes Korg's DSP end the voice at once (its step is held under the loop's length)
+                entry("pad_sounds", level > 0.01 and level > 10 * silence,
+                      f"output rms {level:.4f} while the pad plays the take, {silence:.4f} before"),
+            ]
             out += write_cases(r, payload, base, size)
             # full: a take that starts 0x400 bytes before the end stops there
             kept_next = r.u32(spec.STATE + 8)

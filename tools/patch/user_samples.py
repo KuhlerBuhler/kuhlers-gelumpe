@@ -93,6 +93,7 @@ LIMIT_INST, LIMIT_MSRL = 0x200, 0x600   # what the arrays hold (MSVS and MSPR 51
 DSP_BASE = 0x365AE0             # the first PCM byte in the DSP
 PCM_END = 0x1365AE0             # end of the DSP's PCM window: its effect buffers follow
 ONE_SHOT = 0x10000
+TAIL = 64                       # bytes a one-shot loops at its end (oneshot_tail): the DSP needs a loop, the step stays under it
 SMPR_FLAGS = 0x34               # what the probe's appended instrument plays with (synth_probe.py demo)
 ROOT_KEY = 60
 ROOT_WORD = ROOT_KEY * 256
@@ -853,6 +854,7 @@ add_tables:
     cmp r1, r2
     ldr r3, ={SMPR_FLAGS:#x}
     orreq r3, r3, #{ONE_SHOT:#x}
+    bleq oneshot_tail
     ldr r4, =COUNT_SMPR
     mov ip, #{S_IX}
     bl tab_ix
@@ -971,6 +973,17 @@ os_copy:
     mov r0, r0, lsr #8
     strb r0, [ip, #0x13]
     pop {{r4, r5, r6, r7, r8, r9, pc}}
+
+; r1 = r2 = a one-shot's end, from its start -> r1 = the start of its last TAIL bytes (or of the sample, when shorter); r2 = the end,
+; 2 bytes on when the sample is a single value. The blue's DSP needs a loop longer than a voice's step: it holds the step under
+; the loop's length (Korg's DSP at 0xFFA071E8), so a loop of 0 bytes makes the step -1 and the voice ends at once, silent. A
+; one-shot voice (SMPR flag bit 16) ends at the loop's first turn, so the tail plays once. Keeps r0, r3 to r11.
+oneshot_tail:
+    subs r1, r2, #{TAIL}
+    movlo r1, #0
+    cmp r1, r2
+    addeq r2, r2, #2
+    bx lr
 
 ; r0 = rate -> r0 = 256 * (ROOT_KEY + 12 * log2(48000 / rate)), 1/256 semitone
 pitch_word:
@@ -1951,7 +1964,7 @@ ss_tune:
     bl msrl_put
     mov r0, #0
     b ss_out
-ss_oneshot:                     ; one-shot: the SMPR record's loop is its end (smpr_put), the file keeps the loop point
+ss_oneshot:                     ; one-shot: the SMPR record loops the last TAIL bytes (smpr_put), the file keeps the loop point
     cmp r2, #0
     movne r2, #1
     strb r2, [r4, #{U_FLAGS} + 3]
@@ -2003,6 +2016,7 @@ smpr_put:
     ldr r3, ={SMPR_FLAGS:#x}
     cmp r1, r2
     orreq r3, r3, #{ONE_SHOT:#x}
+    bleq oneshot_tail
     ldrh r5, [r4, #{U_IX}]
     ldr ip, =SMPR
     add ip, ip, r5, lsl #4

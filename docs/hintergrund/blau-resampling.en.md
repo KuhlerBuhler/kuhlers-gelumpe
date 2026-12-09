@@ -82,7 +82,13 @@ the pattern's oscillator (with the oscillator block to the DSP through `0xC00828
 `0xC0086F20`). The pattern stays unchanged. WRITE, EXIT, leaving the view and PLAY give every part its oscillator back
 through `0xC0086EF8`, which reads it from the pattern; only then does PLAY go to the firmware.
 
-In the emulator with the real DSP code (QEMU worker) every PCM voice of the blue stays silent, Korg's factory waves on the
-unchanged firmware too: the voice's DMA descriptor keeps the sample's beginning as its start and reads only its first word,
-source: measurement (emulator). That is a limit of the emulator, not a bug of the firmware. So the cases check what the
-voice gets from the ARM (start, end, pitch); whether the recording is audible on a device is open.
+A PCM voice of the blue sounds only with a loop longer than its step: Korg's DSP holds the step under the loop's length
+(`0xFFA071E8`), a loop of 0 bytes makes the step -1 and ends the voice at once, silent. A one-shot voice (SMPR flag bit 16)
+ends at the loop's first turn. So a one-shot in [User] (an import without a loop, ONE SHOT ON, every recording) loops its last
+64 bytes in the SMPR record and plays once to its end; the file keeps loop = end. With loop = end these samples stayed silent,
+source: measurement (emulator with Korg's DSP code in the QEMU worker; the case `blueresampling:pad_sounds` listens to the
+recording). The emulator's synthetic factory bank writes every wave with loop = end, so its factory waves stay silent there.
+
+A voice plays at most 0x80000 bytes of a sample (5.46 s at 48 kHz mono): the DSP works the address out of the phase with a
+signed shift, at 0x80000000 the voice ends, source: measurement (emulator, an 8 s one-shot ends after 5.46 s). Longer
+recordings are stored whole but sound only that far.
