@@ -774,6 +774,7 @@ export default {
   "device.red.short": "Червона",
   "device.blue.short": "Синя",
   "device.connect": "Підключити Electribe",
+  "device.allowUsb": "Дозволити USB",
   "device.connectEmu": "Підключити емулятор",
   "device.fact.channel": "Глобальний канал",
   "device.fact.version": "Пошук пристрою, байти 10 і 11",

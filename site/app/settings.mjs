@@ -69,6 +69,8 @@ export function set(id, value) {
   // Most pages build their texts once, so a new language takes a fresh start of the page.
   if (id === "language" && value !== language()) { location.reload(); return; }
   apply();
+  // Parts that show something by a setting (the navbar's connect button) follow it at once.
+  globalThis.document?.dispatchEvent(new CustomEvent("cee-setting", { detail: { id } }));
 }
 
 /**

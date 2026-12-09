@@ -774,6 +774,7 @@ export default {
   "device.red.short": "Rood",
   "device.blue.short": "Blauw",
   "device.connect": "Verbinden met Electribe",
+  "device.allowUsb": "USB toestaan",
   "device.connectEmu": "Verbinden met emulator",
   "device.fact.channel": "Globaal kanaal",
   "device.fact.version": "Apparaatzoektocht, byte 10 en 11",

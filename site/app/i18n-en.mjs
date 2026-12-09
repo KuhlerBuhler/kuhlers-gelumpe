@@ -774,6 +774,7 @@ export default {
   "device.red.short": "Red",
   "device.blue.short": "Blue",
   "device.connect": "Connect to Electribe",
+  "device.allowUsb": "Allow USB",
   "device.connectEmu": "Connect to emulator",
   "device.fact.channel": "Global channel",
   "device.fact.version": "Device inquiry, bytes 10 and 11",

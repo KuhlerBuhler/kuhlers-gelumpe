@@ -774,6 +774,7 @@ export default {
   "device.red.short": "Červená",
   "device.blue.short": "Modrá",
   "device.connect": "Připojit k Electribe",
+  "device.allowUsb": "Povolit USB",
   "device.connectEmu": "Připojit k emulátoru",
   "device.fact.channel": "Globální kanál",
   "device.fact.version": "Hledání zařízení, bajty 10 a 11",

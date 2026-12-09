@@ -27,8 +27,8 @@ async function nativePage() {
 }
 
 /** Web MIDI (Windows): one access object that tells `statechange`; the permission is granted. */
-async function webPage({ granted = true } = {}) {
-  const page = await h.page();
+async function webPage({ granted = true, autoConnect = false } = {}) {
+  const page = await h.page({ autoConnect });
   await page.addInitScript(granted => {
     const access = new EventTarget();
     access.inputs = new Map();
@@ -103,6 +103,16 @@ test("Web MIDI without the permission: the icon says it does not know, and MIDI 
   await waitState(page, "unknown");
   assert.match(await badge(page).getAttribute("title"), /unbekannt/);
   assert.equal(await page.evaluate(() => window.__requests), 0);
+});
+
+test("Web MIDI without the permission: on the device page the button asks for USB, also with Automatisch verbinden on", async () => {
+  const page = await webPage({ granted: false, autoConnect: true });
+  await waitState(page, "unknown");
+  await page.click("#cee-usb-button");
+  const button = page.locator("#cee-nav-state #cee-connect");
+  await button.waitFor();
+  assert.equal(await button.textContent(), "USB erlauben");
+  assert.deepEqual(page.errors, []);
 });
 
 test("an open connection shows as verbunden", async () => {

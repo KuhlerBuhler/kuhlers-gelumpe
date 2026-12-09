@@ -774,6 +774,7 @@ export default {
   "device.red.short": "Rouge",
   "device.blue.short": "Bleue",
   "device.connect": "Se connecter à l'Electribe",
+  "device.allowUsb": "Autoriser l'USB",
   "device.connectEmu": "Se connecter à l'émulateur",
   "device.fact.channel": "Canal global",
   "device.fact.version": "Recherche d'appareil, octets 10 et 11",
