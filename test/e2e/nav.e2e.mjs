@@ -340,11 +340,12 @@ test("the welcome: title and its two ways on in the first screen, cards to what 
   await page.goto(h.url);
   assert.equal(await page.locator("#cee-start-welcome").isVisible(), true, "nothing connected, no firmware, first visit: the welcome");
   await page.locator("#cee-start-welcome").evaluate(n => Promise.all(n.getAnimations({ subtree: true }).filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished)));
-  for (const id of ["#cee-start-what-go", "#cee-start-about-go"]) {
+  for (const id of ["#cee-start-what-go", "#cee-start-get"]) {
     const box = await page.locator(id).boundingBox();
     assert.ok(box.y + box.height <= 800, `${id} is in the first screen`);
   }
-  assert.deepEqual([await page.getAttribute("#cee-start-what-go", "href"), await page.getAttribute("#cee-start-about-go", "href")], ["#cee-start-what", "#about"]);
+  // The harness answers GitHub with no release, so a Linux browser gets the release page instead of a file.
+  assert.deepEqual([await page.getAttribute("#cee-start-what-go", "href"), await page.getAttribute("#cee-start-get", "href")], ["#cee-start-what", "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest"]);
   assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sampleset", "#emu", "#splash", "#baukasten", "#scripts", "#rescue"]);
   assert.equal(await page.locator("#cee-start-ideas a").count(), 0, "ideas still to come lead nowhere");
   assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");

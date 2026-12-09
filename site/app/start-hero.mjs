@@ -6,6 +6,56 @@
  * every animation and Blechy falls without spinning.
  */
 
+import { appFiles, systemOf } from "./changelog.mjs";
+import { t } from "./i18n.mjs";
+
+/** The newest release on GitHub, for a computer whose file could not be looked up. */
+export const RELEASE_PAGE = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
+const API_LATEST = "https://api.github.com/repos/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
+const FETCHED = ["windows", "linux", "android"];
+
+/**
+ * What the hero's second button offers, by where the page runs: in the app the way to install BLECHTRIBE; in a
+ * browser the app for this system. A Mac goes to the changelogs, which offer both Mac files, as a browser cannot tell
+ * the Apple chip from Intel. `assets` are the newest release's files, null when they could not be loaded. Android gets
+ * a button only once a release carries the APK; an iPhone gets none, as there is no app for it and Safari has no MIDI.
+ * Returns { href, key, file } or null for no button.
+ */
+export function getFor({ inApp, system, assets }) {
+  if (inApp) return { href: "#patcher", key: "start.get.install", file: false };
+  if (system === "mac") return { href: "#changelog", key: "start.get.mac", file: false };
+  if (!FETCHED.includes(system)) return null;
+  const [found] = appFiles(assets ?? [], system);
+  if (found) return { href: found.href, key: found.key, file: true };
+  return system === "android" ? null : { href: RELEASE_PAGE, key: "start.get.app", file: false };
+}
+
+/** Fills the hero's second button (`link`, its text in a span) and looks the newest release up where it needs it. */
+export function startGet(link, {
+  inApp = !!(globalThis.window?.__GELUMPE_APP || globalThis.window?.__GELUMPE_MOBILE),
+  system = systemOf(),
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const text = link?.querySelector("span");
+  if (!text) return Promise.resolve();
+  const show = assets => {
+    const get = getFor({ inApp, system, assets });
+    link.hidden = !get;
+    if (!get) return;
+    link.href = get.href;
+    text.dataset.i18n = get.key;
+    text.textContent = t(get.key);
+    const away = get.href.startsWith("https:") && !get.file;
+    if (away) { link.target = "_blank"; link.rel = "noopener noreferrer"; } else { link.removeAttribute("target"); link.removeAttribute("rel"); }
+  };
+  show(null);
+  if (inApp || !FETCHED.includes(system) || !fetchImpl) return Promise.resolve();
+  return fetchImpl(API_LATEST, { headers: { Accept: "application/vnd.github+json" } })
+    .then(res => (res.ok ? res.json() : null))
+    .then(release => { if (Array.isArray(release?.assets)) show(release.assets); })
+    .catch(() => {});
+}
+
 /** How strongly he speeds up while falling, per pixel scrolled. */
 export const GRAVITY = 0.0015;
 
@@ -71,6 +121,7 @@ export function startHero(welcome) {
   const hero = welcome?.querySelector(".cee-start-hero");
   const lead = welcome?.querySelector(".cee-start-lead");
   const source = welcome?.querySelector(".cee-start-blechy");
+  startGet(welcome?.querySelector("#cee-start-get"));
   if (!hero || !lead || !source) return { update() {} };
   welcome.classList.add("cee-start-anim");
   const narrow = matchMedia("(max-width: 820px)");

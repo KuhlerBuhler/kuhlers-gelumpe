@@ -1703,8 +1703,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   font-weight: 600;
 }
 
-.cee-start-about-go:hover svg {
-  transform: scale(1.12);
+.cee-start-get:hover svg {
+  transform: translateY(2px);
 }
 
 .cee-start-more:hover svg {

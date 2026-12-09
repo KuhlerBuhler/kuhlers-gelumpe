@@ -71,9 +71,14 @@ export function notes(md) {
 
 const date = iso => new Date(iso).toLocaleDateString(locale(), { day: "numeric", month: "long", year: "numeric" });
 
-/** The system the page runs on, as GitHub's release files name it: "mac", "windows" or "linux"; null when it is none of them. */
+/**
+ * The system the page runs on: "mac", "windows", "linux", "android" or "ios"; null when it is none of them. An iPhone
+ * says "like Mac OS X" and an iPad says "Macintosh", so both are told apart from a Mac before the Mac check.
+ */
 export function systemOf(nav = globalThis.navigator) {
   const name = `${nav?.userAgentData?.platform ?? ""} ${nav?.platform ?? ""} ${nav?.userAgent ?? ""}`;
+  if (/iphone|ipad|ipod/i.test(name) || (/mac/i.test(name) && nav?.maxTouchPoints > 1)) return "ios";
+  if (/android/i.test(name)) return "android";
   if (/mac/i.test(name)) return "mac";
   if (/win/i.test(name)) return "windows";
   if (/linux|x11/i.test(name) && !/android/i.test(name)) return "linux";
@@ -85,14 +90,20 @@ const APP_FILES = {
   mac: [[/_aarch64\.dmg$/i, "changelog.app.macArm"], [/_x64\.dmg$/i, "changelog.app.macIntel"]],
   windows: [[/(setup\.exe|\.msi)$/i, "changelog.app.windows"]],
   linux: [[/\.AppImage$/i, "changelog.app.linux"]],
+  android: [[/\.apk$/i, "changelog.app.android"]],
 };
+
+/** The app files of a release for this system (both on a Mac), as links with their text key; none without an app. */
+export function appFiles(assets = [], system = systemOf()) {
+  return (APP_FILES[system] ?? []).map(([file, key]) => [assets.find(a => file.test(a.name)), key]).filter(([a]) => a)
+    .map(([a, key]) => ({ href: a.browser_download_url, label: t(key), key }));
+}
 
 /** The downloads of a release: the app for this system (both on a Mac) and BLECH.patch; the rest stays on GitHub. */
 export function downloads(assets = [], system = systemOf()) {
-  const apps = (APP_FILES[system] ?? []).map(([file, label]) => [assets.find(a => file.test(a.name)), label]).filter(([a]) => a);
   const patch = assets.find(a => a.name === "BLECH.patch");
   return [
-    ...apps.map(([a, label]) => ({ href: a.browser_download_url, label: t(label) })),
+    ...appFiles(assets, system),
     patch ? { href: patch.browser_download_url, label: t("changelog.patch") } : null,
   ].filter(Boolean);
 }
