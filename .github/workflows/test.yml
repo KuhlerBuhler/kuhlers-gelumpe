@@ -138,6 +138,48 @@ jobs:
       - run: tools/dsp/qemu_worker_tests.sh alle
 
   # What a pull request touches. When this job fails, everything runs.
+  # data/release-notes.mjs is built from release-notes/ (tools/release-notes.mjs). A pull request that changes the notes
+  # gets the rebuilt file as one more commit from Blechy, like verified.json in verify-patches.yml; the push starts a new
+  # run, which cancels this one. Without the secrets (a fork) nothing is pushed and the unit test names the build command.
+  release-notes:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        continue-on-error: true
+        with:
+          app-id: ${{ secrets.BLECHY_APP_ID }}
+          private-key: ${{ secrets.BLECHY_APP_KEY }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ steps.app.outputs.token || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Rebuild and commit
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          node tools/release-notes.mjs build
+          if git diff --quiet -- data/release-notes.mjs; then
+            echo "::notice::data/release-notes.mjs is up to date."
+            exit 0
+          fi
+          git diff --stat -- data/release-notes.mjs
+          git config user.name "blechy[bot]"
+          git config user.email "356464826+blechy[bot]@users.noreply.github.com"
+          git commit -m "chore(release-notes): rebuild data/release-notes.mjs" -m "Built from release-notes/ by the workflow Test, run $GITHUB_RUN_ID." -- data/release-notes.mjs
+          if git push origin "HEAD:refs/heads/$BRANCH"; then
+            echo "::notice::pushed the rebuilt data/release-notes.mjs to $BRANCH."
+          else
+            echo "::warning::could not push to $BRANCH (moved on or no token); run: node tools/release-notes.mjs build"
+          fi
+
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -283,14 +325,7 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        run: |
-          # the runner's mirror list starts with azure.archive.ubuntu.com, which went down on 2026-11-11 together
-          # with archive.ubuntu.com; apt spreads requests over every mirror in the list, so list only kernel.org
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo http://mirrors.edge.kernel.org/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
       - run: npm ci
       - run: npm run setup:emu
       - run: npm run build:site
@@ -302,15 +337,17 @@ jobs:
       - name: Own virtual MIDI ports
         if: runner.os == 'macOS'
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib midi::backend::tests::virtual_ports -- --ignored --nocapture
-      # Exit 75: CoreMIDI refused the smoke's client (src-tauri/examples/midi-smoke.rs); a new process is tried, any other failure stops.
+      # Exit 75: CoreMIDI refused the smoke's client; exit 76: the webview's page script had not started after 30 s
+      # (a hang seen on the runner, the smoke prints the stage it stopped at). Both are tried again in a new process,
+      # any other failure stops. See src-tauri/examples/midi-smoke.rs.
       - name: WebKit MIDI bridge
         if: runner.os == 'macOS'
         run: |
           for attempt in 1 2 3; do
             cargo run --manifest-path src-tauri/Cargo.toml --example midi-smoke && exit 0
             code=$?
-            [ "$code" = 75 ] || exit "$code"
-            echo "CoreMIDI refused the client, attempt $attempt"
+            [ "$code" = 75 ] || [ "$code" = 76 ] || exit "$code"
+            echo "Smoke start failed with exit code $code (75 CoreMIDI refused the client, 76 webview hung), attempt $attempt"
             sleep 10
           done
-          exit 75
+          exit "$code"

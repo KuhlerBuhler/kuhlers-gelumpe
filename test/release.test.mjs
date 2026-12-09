@@ -6,7 +6,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, patchFileProblems, releaseBody, compareVersions, latestVersion, nextVersion, planRelease } from "../tools/release-lib.mjs";
+import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, patchFileProblems, releaseBody, compareVersions, latestVersion, nextVersion, planRelease, updaterFiles, updaterManifest, BETA_TAG, betaVersion } from "../tools/release-lib.mjs";
+import { betaBody, staleAssets } from "../tools/beta-release.mjs";
 import { applyPatches } from "../src/patch.mjs";
 import { applyPatchFile, buildPatchFile, parsePatchFile } from "../src/patchfile.mjs";
 import { applyBsdiff } from "../tools/patch/bsdiff.mjs";
@@ -281,4 +282,78 @@ test("the due check wants both languages", () => {
   assert.match(checkNotes("Deutsch\n\n## English\n\n  \n")[0], /leer/);
   assert.match(checkNotes("## English\n\nOnly English")[0], /deutsche Teil ist leer/);
   assert.equal(checkNotes("").length, 2);
+});
+
+const updaterSet = v => [
+  ...set(v),
+  `Kuhlers GELUMPE_${v}_aarch64.app.tar.gz`,
+  `Kuhlers GELUMPE_${v}_x64.app.tar.gz`,
+  ...[...set(v).filter(n => !n.endsWith(".dmg")), `Kuhlers GELUMPE_${v}_aarch64.app.tar.gz`, `Kuhlers GELUMPE_${v}_x64.app.tar.gz`].map(n => `${n}.sig`),
+];
+
+test("each updater platform takes its bundle of the due version with the signature beside it", () => {
+  const { found, missing } = updaterFiles(updaterSet("1.5.0"), "1.5.0");
+  assert.deepEqual(missing, []);
+  assert.deepEqual(Object.fromEntries(found.map(f => [f.platform, f.name])), {
+    "darwin-aarch64": "Kuhlers GELUMPE_1.5.0_aarch64.app.tar.gz",
+    "darwin-x86_64": "Kuhlers GELUMPE_1.5.0_x64.app.tar.gz",
+    "windows-x86_64": "Kuhlers GELUMPE_1.5.0_x64-setup.exe",
+    "linux-x86_64": "Kuhlers GELUMPE_1.5.0_amd64.AppImage",
+    "linux-x86_64-deb": "Kuhlers GELUMPE_1.5.0_amd64.deb",
+  });
+  for (const f of found) assert.equal(f.sig, `${f.name}.sig`);
+});
+
+test("a bundle without its signature, or of another version, gives no updater entry", () => {
+  const names = updaterSet("1.5.0").filter(n => n !== "Kuhlers GELUMPE_1.5.0_amd64.deb.sig");
+  assert.deepEqual(updaterFiles(names, "1.5.0").missing, ["linux-x86_64-deb"]);
+  assert.equal(updaterFiles(set("1.5.0"), "1.5.0").found.length, 0, "a build without the key has no .sig");
+  assert.equal(updaterFiles(updaterSet("1.4.9"), "1.5.0").found.length, 0);
+});
+
+test("latest.json names the version, the date and per platform the dotted download URL and the trimmed signature", () => {
+  const manifest = updaterManifest("1.5.0", [
+    { platform: "darwin-aarch64", name: "Kuhlers GELUMPE_1.5.0_aarch64.app.tar.gz", signature: "c2lnLW1hYw==\n" },
+    { platform: "linux-x86_64-deb", name: "Kuhlers GELUMPE_1.5.0_amd64.deb", signature: "c2lnLWRlYg==" },
+  ], "2026-12-09T10:00:00.000Z");
+  assert.deepEqual(manifest, {
+    version: "1.5.0",
+    pub_date: "2026-12-09T10:00:00.000Z",
+    platforms: {
+      "darwin-aarch64": { signature: "c2lnLW1hYw==", url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.5.0/Kuhlers.GELUMPE_1.5.0_aarch64.app.tar.gz" },
+      "linux-x86_64-deb": { signature: "c2lnLWRlYg==", url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.5.0/Kuhlers.GELUMPE_1.5.0_amd64.deb" },
+    },
+  });
+});
+
+test("the beta's latest.json points into the release beta", () => {
+  const manifest = updaterManifest("1.5.0-beta.12", [
+    { platform: "windows-x86_64", name: "Kuhlers GELUMPE_1.5.0-beta.12_x64-setup.exe", signature: "c2ln" },
+  ], "2026-12-09T10:00:00.000Z", BETA_TAG);
+  assert.equal(manifest.version, "1.5.0-beta.12");
+  assert.equal(manifest.platforms["windows-x86_64"].url, "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/beta/Kuhlers.GELUMPE_1.5.0-beta.12_x64-setup.exe");
+});
+
+test("a beta heads for the next minor version, or for a version with notes beyond it, and never goes down", () => {
+  const tags = ["v1.4.9", "v1.4.10", "beta", "tauri-x"];
+  assert.equal(betaVersion({ tags, run: 12 }), "1.5.0-beta.12");
+  assert.equal(betaVersion({ tags, notes: ["1.4.9", "1.4.11"], run: 13 }), "1.5.0-beta.13", "a hotfix with notes stays behind the beta");
+  assert.equal(betaVersion({ tags, notes: ["2.0.0"], run: 14 }), "2.0.0-beta.14");
+  assert.equal(betaVersion({ tags: [...tags, "v1.4.11"], run: 15 }), "1.5.0-beta.15");
+  assert.equal(betaVersion({ tags: [...tags, "v1.5.0"], run: 16 }), "1.6.0-beta.16");
+  assert.throws(() => betaVersion({ tags, run: "" }), /Laufnummer/);
+});
+
+test("a release deletes the releases before it but keeps the beta", () => {
+  const steps = planRelease({ tag: "v1.0.1", sha: "abcdef1234567", repo: "o/r", assets: [], older: ["v1.0.0", BETA_TAG] });
+  const deleted = steps.filter(s => s.args[1] === "delete").map(s => s.args[2]);
+  assert.deepEqual(deleted, ["v1.0.0"]);
+});
+
+test("the beta's text says both languages, and the files of the beta before go", () => {
+  const body = betaBody("1.5.0-beta.12", "0123456789abcdef0123456789abcdef01234567");
+  assert.match(body, /Testversion 1\.5\.0-beta\.12, gebaut aus `develop` \(0123456\)/);
+  assert.equal(checkNotes(body).length, 0);
+  const present = ["Kuhlers.GELUMPE_1.5.0-beta.11_aarch64.dmg", "Kuhlers.GELUMPE_1.5.0-beta.12_aarch64.dmg", "latest.json"];
+  assert.deepEqual(staleAssets(present, ["Kuhlers GELUMPE_1.5.0-beta.12_aarch64.dmg", "latest.json"]), ["Kuhlers.GELUMPE_1.5.0-beta.11_aarch64.dmg"]);
 });

@@ -2,7 +2,8 @@
 
 [Deutsch](jtag-debrick.md). The last way back when the electribe shows only a white screen or "00" after a broken
 update and no update prompt comes. A Raspberry Pi 4 loads a [firmware](glossary.en.md#firmware) into [RAM](glossary.en.md#ram) through the [JTAG](glossary.en.md#jtag) header J9 and starts
-it; then SOFTWARE UPDATE on the device copies the firmware from the card back into [flash](glossary.en.md#flash). Done this way on a red
+it; then SOFTWARE UPDATE copies the firmware from the card back into [flash](glossary.en.md#flash). You press the keys for it on the device, the Pi tells
+you which. Done this way on a red
 electribe on 13.11.2026 (**measured**). The scripts are in `tools/jtag/rescue/`, details in their
 [README](../tools/jtag/rescue/README.md).
 
@@ -45,14 +46,25 @@ device asks first.
    (`j9-markiert.jpg`), silk print GND TMS TCK TRST TDI TDO. **J10 is the DSP, never connect it.**
    GND of J9 to pin 39 of the Pi, the only wire that has to be right. The other 5 wires onto Pi pins 23, 29, 31,
    33 and 37 in **any order**. Plugged is enough, soldered holds better.
+   Wiring as a picture: [verkabelung-j9-pi4.png](../tools/jtag/photos/verkabelung-j9-pi4.png). Pin numbers count the
+   header from pin 1 (square pad), not GPIO numbers.
 5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware and say whether the
    electribe is red or blue. The script checks the file is Korg's original for that model. Then do what it says:
-   switch the device on (it looks for the wire order), off and on again, wait 45 s. It loads the firmware into RAM,
+   switch the device on (it looks for the wire order), off and on again, and hold the power key until the LEDs at the bottom light up (or it goes off
+   again). From 10 s on it checks whether the boot loader is done and tries up to six times; if the CPU hangs in the
+   boot ROM it restarts it. If another program on the Pi uses the same pins (a display script, say), it says so
+   first. It loads the firmware into RAM,
    reads it back and compares. If anything differs it says "Kabel prüfen (Wackelkontakt?)" (check the wires, loose
    contact?) and starts nothing.
-6. **SOFTWARE UPDATE on the device.** Once the firmware runs, press the keys yourself: MENU, EDIT to DATA UTILITY,
-   MENU, EDIT to SOFTWARE UPDATE (FACTORY RESET comes just before it), MENU three times. On the last one the device
-   asks "Are You Sure ?". Only then does it write flash.
+6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` tells you the keys and you press them on the device:
+   MENU, EDIT < to DATA UTILITY (page 28/29 on the red, 27/28 on the blue), MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET
+   comes before it), then MENU three times (the versions, "Are You Sure ?", yes). The device writes the firmware from
+   the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows
+   "Please Reboot", then pull mains and batteries briefly and switch on: the rescue disabled Korg's power-off by key in
+   RAM, so a long hold does not switch the device off (red `0xc0038a54`, blue `0xc0034b34`, checked in the emulator).
+   By hand this worked on the red device (**measured**). The keys over JTAG (`press2.py update`) find DATA UTILITY in
+   the [emulator](glossary.en.md#emulator) with Korg's 2.02 red and blue (`tools/emu/jtag_keys_probe.py`,
+   **measured**); on the red device they paged past it (**open**, cause unknown).
 
 ## Easier: from your own computer
 
@@ -86,7 +98,8 @@ If the script finds no Pi, it asks for its address (your router shows it). `--dr
 - BLECH 1.4.6 switches off when the key is held 5 s at start. That needs a RAM patch through `PATCH=...` (README).
   Other builds have it elsewhere or not at all.
 - Never call firmware functions from the debugger with IRQs on, that crashed the device.
-- `jt.py disp` and `press2.py` (read the display, keys over JTAG) only know addresses from the Hacktribe build.
-  `debrick.sh` therefore does not run them; with Korg's original press the keys on the device.
+- `press2.py --model red|blue` knows the addresses of Korg's 2.02 for both colours (the red ones equal Hacktribe's).
+  Another firmware in RAM needs its own addresses. `jt.py disp` reads the display only on the red, `press2.py show`
+  on both.
 - If `find-pins.py` finds nothing: check GND, power, J9 not J10. It stops if OpenOCD still runs.
 - About ten quick SSH connections to the Pi block port 22 for some minutes. Keep one session open.

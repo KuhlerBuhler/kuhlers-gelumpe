@@ -39,7 +39,7 @@
     "build:sidecar": "node tools/emu/build-sidecar.mjs",
     "release": "node tools/release.mjs",
     "app:dev": "cargo tauri dev",
-    "app:build": "cargo tauri build"
+    "app:build": "node tools/app-build.mjs"
   },
   "engines": {
     "node": ">=20"

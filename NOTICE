@@ -53,8 +53,8 @@ network. https://codemirror.net/
 `sha1.c` GPL-3.0-or-later, linked with our adapter, AGPL-3.0-or-later, and with newlib and libgcc),
 its complete source, and `doom.wad` (Freedoom 0.13.0, BSD). Each part keeps its own licence; the
 texts, credits and the build recipe are in that folder and the reasoning is in `docs/doom-lizenz.md`.
-The AGPL-3.0 of this repository covers our own code only. Not yet cleared for redistribution, see the
-review in that folder.
+The AGPL-3.0 of this repository covers our own code only. Cleared for redistribution on 2026-10-16,
+see `distribution-review.json` in that folder.
 
 ## From Korg
 

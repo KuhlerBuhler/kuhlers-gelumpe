@@ -27,6 +27,10 @@
  * as well, and the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff; each patch file has to be built for the
  * version that is due.
  *
+ * The signed updater files (.sig beside each bundle, the Mac .app.tar.gz) go up with a
+ * latest.json for the in-app updater. Without them the release goes out anyway and the
+ * apps of that release update through the downloaded installer, as before.
+ *
  * The next version is the highest vX.Y.Z tag (local and on origin) with the
  * patch number raised by one, 1.0.0 when there is none.
  */
@@ -35,7 +39,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, checkFiles, checkNotes, compareVersions, latestVersion, nextVersion, patchFileProblems, planRelease, releaseBody } from "./release-lib.mjs";
+import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, checkFiles, checkNotes, compareVersions, latestVersion, nextVersion, patchFileProblems, planRelease, releaseBody, updaterFiles, updaterManifest } from "./release-lib.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const fail = message => {
@@ -123,7 +127,22 @@ for (const f of files) console.log(`  ok  ${f.name}  (${f.target.label})`);
 for (const f of optional) console.log(`  ok  ${f.name}  (${f.label})`);
 problems.push(...await patchFileProblems(PATCH_FILES.filter(name => optional.some(f => f.name === name))
   .map(name => ({ name, bytes: new Uint8Array(readFileSync(resolve(dir, name))) })), version));
-for (const name of ignored) console.log(`  --  ${name}  (wird nicht hochgeladen)`);
+const updater = updaterFiles(names, version);
+const updaterAssets = [];
+for (const f of updater.found) {
+  if (!files.some(file => file.name === f.name)) updaterAssets.push(f.name);
+  updaterAssets.push(f.sig);
+  console.log(`  ok  ${f.sig}  (Update ${f.platform})`);
+}
+if (updater.found.length) {
+  const manifest = updaterManifest(version, updater.found.map(f => ({ ...f, signature: readFileSync(resolve(dir, f.sig), "utf8") })), new Date().toISOString());
+  const latest = join(mkdtempSync(join(tmpdir(), "release-updater-")), "latest.json");
+  writeFileSync(latest, `${JSON.stringify(manifest, null, 2)}\n`);
+  updaterAssets.push(latest);
+  console.log(`  ok  latest.json  (Update für ${updater.found.map(f => f.platform).join(", ")})`);
+}
+if (updater.missing.length) console.log(`Warnung: ohne Update in der App: ${updater.missing.join(", ")} (keine signierte Datei, TAURI_SIGNING_PRIVATE_KEY beim Bau gesetzt?). Diese Apps laden den Installer wie bisher.`);
+for (const name of ignored.filter(n => !updaterAssets.includes(n))) console.log(`  --  ${name}  (wird nicht hochgeladen)`);
 const notesFile = notesFlag ? resolve(notesFlag.slice("--notes=".length)) : null;
 let notes = null;
 if (notesFile) {
@@ -167,7 +186,7 @@ if (problems.length) {
   console.error("\nProbleme:");
   for (const p of problems) console.error(`  - ${p}`);
 }
-const steps = planRelease({ tag, sha, assets: [...files, ...optional].map(f => resolve(dir, f.name)), older, repo, bump: needsBump, notes });
+const steps = planRelease({ tag, sha, assets: [...[...files, ...optional].map(f => f.name), ...updaterAssets].map(name => resolve(dir, name)), older, repo, bump: needsBump, notes });
 console.log("\nSchritte:");
 steps.forEach((s, i) => console.log(`  ${i + 1}. ${s.what}\n     ${s.cmd} ${s.args.map(a => (/\s/.test(a) ? JSON.stringify(a) : a)).join(" ")}`));
 

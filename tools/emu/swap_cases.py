@@ -527,6 +527,74 @@ def case_part_change(payload, flash):
                   f"vorher geladen {before}, alter Part gehalten {held}, danach geladen {loaded}, Part veröffentlicht {published}")]
 
 
+MG_LATER = 0xC0190100 + 0xC28   # script_migrate.s: MG_WORK + MG_LATER, the red's folder step after the start
+MG_LATER_ON = 0x444C4F46         # MG_LATER_ON: the next frame on the main screen asks for the folders
+SLOW_CARD_NS = 400_000           # a 64-byte chunk every 0.4 ms: one swap read waits on the card for several UI frames
+
+
+def case_folder_race(payload, flash):
+    """KORG/blechtribe's folders after the start (script_migrate.s) never use the card alongside a swap step: FatFs and Korg's card
+    driver have no lock, and a f_stat or f_mkdir from the UI task while a swap read waited on the card took the driver's request
+    away (assertion SDCardDriver.cpp line 465, seen when the pattern load at power-on was taken out). Forced: a slow card, a part
+    on a sample the DSP does not hold, and the folder step asked for again the moment the swap's step starts, so the next frame on
+    the main screen comes while the step's read waits. The folders' card calls then wait for the round's end (script_card_gate.s)."""
+    box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
+    started = box.u32(MG_LATER) == 0
+    box.m.mmc_irq_ns = SLOW_CARD_NS
+    part = box.dev.call(spec.FIRMWARE["PART"], 0)
+    box.set_parts(box.u32(PATPTR) + 4, [505])
+    box.m.uc.mem_write(box.u32(part + 8) + 8, struct.pack("<H", 505))
+    box.dev.call(0xC0099FFC, part)
+    caught = box.until(lambda: box.state("INSTEP") == 1, 5.0, 0.001)
+    if caught:
+        box.m.uc.mem_write(MG_LATER, struct.pack("<I", MG_LATER_ON))
+    loaded = box.until(lambda: box.resident(505) and box.u32(MG_LATER) == 0, 20.0)
+    return [entry("folder_step_not_alongside_a_swap_read", started and caught and loaded and not box.m.asserts,
+                  f"Ordner nach dem Start {started}, Swap-Schritt erwischt {caught}, 505 geladen und Ordner erneut angesehen "
+                  f"{loaded}, Assertions {box.m.asserts}")]
+
+
+DATA_FILE_NAME, DATA_FILE_BYTES = b"cardrace", bytes(range(64))
+
+
+def case_ui_card_race(payload, flash):
+    """The runtime's card users in the UI task (here korg.file.write's flush, script_data.s; the store, korg.file reads, the
+    media viewer, the BLECH menu and the FX collection go the same way, script_card_gate.s) never use the card alongside a swap
+    round: FatFs and Korg's card driver have no lock, and a FatFs call from the UI task while a swap read waited on the card took
+    the driver's request away (assertion SDCardDriver.cpp line 465). Forced: a slow card, a part on a sample the DSP does not
+    hold, a runtime armed without plugins and a data file asked onto the card the moment the swap's step starts, so the next
+    frame on the main screen writes it while the step's read waits. The write then waits for the round."""
+    import plugin_api28_cases
+    from tools.patch import script_hooks
+    box = Box(payload, flash, small(range(500, 506)), [500], cap=0x40000)
+    symbols = plugin_api28_cases.runtime_symbols(firmware.identify(payload).build)
+    runtime, block = script_hooks.RUNTIME, script_hooks.POOL + 0x10000
+    box.dev.call(symbols["script_runtime_init"], runtime, script_hooks.POOL, 0x10000)
+    box.m.uc.mem_write(runtime + symbols["SCRIPT_CONTROL_ARMED"], struct.pack("<I", 1))
+    box.m.uc.mem_write(block, DATA_FILE_NAME.ljust(16, b"\0") + struct.pack("<I", 0) + DATA_FILE_BYTES)
+    box.m.uc.mem_write(script_hooks.DATA_FILE, struct.pack("<4I", block, len(DATA_FILE_BYTES), 0, 0))
+    box.m.mmc_irq_ns = SLOW_CARD_NS
+    part = box.dev.call(spec.FIRMWARE["PART"], 0)
+    box.set_parts(box.u32(PATPTR) + 4, [505])
+    box.m.uc.mem_write(box.u32(part + 8) + 8, struct.pack("<H", 505))
+    box.dev.call(0xC0099FFC, part)
+    caught = box.until(lambda: box.state("INSTEP") == 1, 5.0, 0.001)
+    if caught:
+        frames = box.u32(runtime + symbols["SCRIPT_CONTROL_FRAMES"])
+        box.m.uc.mem_write(script_hooks.DATA_FILE + 8, struct.pack("<2I", 1, (frames + 0x80000000) & 0xFFFFFFFF))
+    done = box.until(lambda: box.resident(505) and box.u32(script_hooks.DATA_FILE + 8) == 0, 20.0)
+    volume = fat32.Volume(bytes(box.m.mmc.card.medium.data))
+    try:
+        stored = volume.read("KORG/blechtribe/Plugin/Data/" + DATA_FILE_NAME.decode() + "/00.bin")
+    except Exception as missing:
+        stored = repr(missing)
+    finally:
+        volume.close()
+    return [entry("ui_card_call_not_alongside_a_swap_read", caught and done and stored == DATA_FILE_BYTES and not box.m.asserts,
+                  f"Swap-Schritt erwischt {caught}, 505 geladen und Datei geschrieben {done}, Datei auf der Karte "
+                  f"{stored == DATA_FILE_BYTES}, Assertions {box.m.asserts}")]
+
+
 def case_osc_choice(payload, flash):
     samples = small([500, 501, 503, 504, 505])
     box = Box(payload, flash, samples, [500], cap=0x40000, record_dsp=True)
@@ -965,14 +1033,15 @@ def case_failure_gates(payload, flash):
     box.choose(1)
     box.run(6.0)
     failed = bool(box.u32(spec.STATE + spec.FAILED + 4 * (501 >> 5)) & (1 << (501 & 31)))
-    out = [entry("a_temporarily_full_dsp_keeps_the_running_pattern",
-                 not failed and box.state("MODE") == 1 and box.state("REQ") == 1 and box.running() == 0 and box.resident(500) and not box.resident(501) and not box.m.asserts,
+    out = [entry("a_temporarily_full_dsp_switches_before_loading_the_target",
+                 not failed and box.state("MODE") == 1 and box.running() == 1
+                 and not box.resident(500) and box.resident(501) and not box.m.asserts,
                  f"Platz gescheitert {failed}, laufendes Pattern {box.running()}, Ziel geladen {box.resident(501)}")]
     box.m.uc.mem_write(spec.STATE + spec.OFF["TSTATE"], struct.pack("<I", spec.sample_swap_io.LATCHED))
     box.choose(2)
     box.run(6.0)
     out.append(entry("a_latched_transport_fault_keeps_the_running_pattern",
-                     box.state("MODE") == 2 and box.running() == 0 and box.state("REQ") == 2
+                     box.state("MODE") == 2 and box.running() == 1 and box.state("REQ") == 2
                      and not box.resident(502) and not box.m.asserts,
                      f"Modus {box.state('MODE')}, laufendes Pattern {box.running()}, angefordert {box.state('REQ')}"))
     return out
@@ -1368,6 +1437,68 @@ def case_osc_skips_failed(payload, flash):
                   dict(chosen=box.u16(record + 8), playing=box.u16(part + 0x34)))]
 
 
+# ------------------------------------------------------------------ no room (sample_swap.py NO_ROOM)
+def error_window(box):
+    """The firmware's error window the swap opens, with its text line, or None."""
+    manager = box.u32(box.m.profile.screens)
+    if not box.u32(manager + 0x24) or box.u32(manager + 0x30) != spec.ERROR_WINDOW:
+        return None
+    text = spec.sample_errors.STATE + spec.sample_errors.S_TEXT
+    return bytes(box.m.uc.mem_read(text, 32)).split(b"\0", 1)[0].decode()
+
+
+def selection_box(payload, flash, frames):
+    """A budget of three 80000-byte samples, laid out 500, 501, 502; pattern 1 (502, empty, 500) leaves 501 in the middle,
+    loaded but unused. Part 0 then turns from 502 to 503 (`frames` long) with the OSC knob."""
+    samples = {**small(range(500, 503)), 503: ("s503", frames)}
+    box = Box(payload, flash, samples, [500, 501, 502], bank={1: [502, 0xFFFF, 500]}, cap=0x40000, record_dsp=True)
+    box.choose(1)
+    box.until(lambda: box.running() == 1, 3.0)
+    box.run(0.5)
+    part = box.dev.call(spec.FIRMWARE["PART"], 0)
+    layout = [box.extent(s)[0] for s in (500, 501, 502)]
+    before = box.residents()
+    box.m.send([1, 1, 0, 1, 0])
+    box.run(0.2)
+    turned = box.u16(box.u32(part + 8) + 8) == 503
+    return box, part, dict(layout_in_order=layout == sorted(layout), before=before, turned=turned)
+
+
+def case_selection_without_room(payload, flash):
+    """503 needs 100000 bytes. With 501 gone the DSP would have 102144 free, but in two pieces (501's gap and the tail): no
+    place holds it. Nothing is moved out, the part keeps 502 and its value goes back to it, the error window says so.
+    Before: 501 was evicted for nothing and the part kept asking for 503 without a word."""
+    box, part, setup = selection_box(payload, flash, 50_000)
+    shown = box.until(lambda: error_window(box) is not None, 6.0)
+    text = error_window(box)
+    pattern = box.u16(box.u32(PATPTR) + 0x80C)
+    record = box.u16(box.u32(part + 8) + 8)
+    playing = box.u16(part + 0x34)
+    after = box.residents()
+    box.tap("exit", 0.5)
+    box.run(2.0)
+    quiet = error_window(box) is None and box.residents() == after and box.u16(part + 0x34) == 502
+    failed = box.u32(spec.STATE + spec.FAILED + 4 * (503 >> 5)) >> (503 & 31) & 1
+    ok = (setup["layout_in_order"] and setup["before"] == [500, 501, 502] and setup["turned"] and shown
+          and text == "Not Enough Space" and pattern == record == playing == 502 and after == [500, 501, 502]
+          and quiet and not failed and not box.m.asserts)
+    return [entry("a_selection_without_room_says_not_enough_space_and_keeps_the_old_sample", ok,
+                  dict(**setup, window=text, pattern=pattern, record=record, playing=playing, resident=after,
+                       quiet_after_exit=quiet, failed=failed, asserts=box.m.asserts))]
+
+
+def case_selection_with_room(payload, flash):
+    """The same turn to a 503 of 60000 bytes: 501 goes, 503 takes its gap and the part plays it, no window."""
+    box, part, setup = selection_box(payload, flash, 30_000)
+    loaded = box.until(lambda: box.u16(part + 0x34) == 503, 6.0)
+    pcm = loaded and box.dsp_bytes(*box.extent(503)) == wav_pcm(503, 30_000)
+    clean, _ = box.no_overlap()
+    ok = (setup["turned"] and loaded and pcm and clean and error_window(box) is None
+          and box.residents() == [500, 502, 503] and not box.m.asserts)
+    return [entry("a_selection_with_room_moves_out_an_unused_sample_and_loads", ok,
+                  dict(**setup, loaded=loaded, pcm_equal=pcm, resident=box.residents(), window=error_window(box)))]
+
+
 def case_header_points_at_another_slot(payload, flash):
     """An index entry that leads to another slot's record loads nothing: that record would land in the DSP unasked."""
     samples = small(range(500, 506))
@@ -1390,6 +1521,40 @@ def case_header_points_at_another_slot(payload, flash):
     return [entry('a_record_of_another_slot_is_not_loaded',
                   box.residents() == [500] and failed and box.state("MODE") == 1 and not box.m.asserts,
                   dict(loaded=box.residents(), failed=failed, mode=box.state("MODE")))]
+
+
+def case_a_broken_entry_costs_only_its_slot(payload, flash):
+    """A record cut off by the end of the file, or an index entry behind the end, fails only its own slot. The other samples keep
+    their names and load when a pattern needs them, as the firmware's own load goes on past such an entry. Before, the start's
+    pass over the names gave up on the whole file and the swap stopped (mode 2): no sample outside the first pattern ever loaded."""
+    samples = small(range(500, 506))
+    whole = sampleset.build({int(k): tuple(v) for k, v in samples.items()})
+    cut = whole[:-3000]                                     # the record of 505, the last one, ends 3000 bytes early
+    behind = bytearray(whole)
+    struct.pack_into('<I', behind, 16 + 504 * 4, len(whole) + 0x1000)
+    struct.pack_into('<I', behind, 16 + 1010 * 4, 0x12345678)   # a word behind the last slot, no slot of the device
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+    out = []
+    for name, library, bad in (("cut", cut, 505), ("behind", bytes(behind), 504)):
+        def rewrite(box, library=library):
+            volume = fat32.Volume(box.m.mmc.card.medium.data)
+            try:
+                volume.delete(path)
+                volume.write(path, library)
+            finally:
+                volume.close()
+        box = Box(payload, flash, samples, [500], bank={1: [503]}, cap=0x40000, before_boot=rewrite)
+        mode = box.state("MODE")
+        names = {s: bytes(box.m.uc.mem_read(NAMES + s * 32 + 12, 16)).split(b"\0")[0].decode("latin1")
+                 for s in range(501, 506) if s != bad}
+        box.key("play", 0.2)
+        box.choose(1)
+        box.until(lambda: box.resident(503), 6.0)
+        out.append(entry(f"a_{name}_entry_fails_only_its_slot",
+                         mode == 1 and all(n == f"s{s}" for s, n in names.items()) and box.residents() == [500, 503]
+                         and box.state("MODE") == 1 and not box.m.asserts,
+                         dict(mode=mode, names=names, loaded=box.residents(), mode_after=box.state("MODE"))))
+    return out
 
 
 def case_slot_anchor(payload, flash):
@@ -1436,7 +1601,107 @@ def case_slot_anchor(payload, flash):
     return [entry("a_slot_is_reached_without_walking_the_cluster_chain", ok, rows)]
 
 
-GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_memory_line, case_cache, case_checksum,
+def case_full_dsp_switch(payload, flash):
+    out = []
+    for chain in (False, True):
+        box = Box(payload, flash, small(range(500, 504)), [500, 501], bank={1: [502, 503]},
+                  cap=0x30000, record_dsp=True)
+        box.m.uc.mem_write(box.u32(PATPTR) + 0x805 + 0x330, bytes([1]))
+        evictions, boundaries = [], []
+
+        def evicted(uc, *_):
+            evictions.append((box.running(), uc.reg_read(box.m.A.UC_ARM_REG_R4)))
+
+        def boundary(uc, *_):
+            if box.running() == 0:
+                boundaries.append(box.residents())
+
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, evicted,
+                          begin=box.sym['evict_deleted'], end=box.sym['evict_deleted'])
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, boundary,
+                          begin=box.sym['ss_gate_seq'], end=box.sym['ss_gate_seq'])
+        box.m.uc.ctl_flush_tb()
+        if chain:
+            box.chain(1, 1)
+        box.key('play', 0.2)
+        if not chain:
+            box.choose(1)
+        switched = box.until(lambda: box.running() == 1, 6.0)
+        loaded = box.until(lambda: all(box.resident(s) for s in (502, 503)), 6.0)
+        parts = [box.u16(box.dev.call(spec.FIRMWARE['PART'], i) + 0x34) for i in range(2)]
+        kinds = [box.m.uc.mem_read(box.dev.call(spec.FIRMWARE['PART'], i) + 0x39, 1)[0] for i in range(2)]
+        pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+        clean, _ = box.no_overlap()
+        ok = (switched and loaded and pcm and clean and parts == [502, 503] and 254 not in kinds
+              and len(boundaries) == 1 and boundaries[0] == [500, 501]
+              and evictions and all(number == 1 for number, _ in evictions) and not box.m.asserts)
+        out.append(entry('a_full_dsp_' + ('chain' if chain else 'selection') + '_switches_then_loads', ok,
+                         dict(switched=switched, loaded=loaded, pcm_equal=pcm, parts=parts, kinds=kinds,
+                              boundaries=boundaries, evictions=evictions, resident=box.residents(), asserts=box.m.asserts)))
+    return out
+
+
+def case_full_dsp_stopped(payload, flash):
+    box = Box(payload, flash, small(range(500, 504)), [500, 501], bank={1: [502, 503]},
+              cap=0x30000, record_dsp=True)
+    before = box.residents()
+    box.choose(1)
+    loaded = box.until(lambda: box.running() == 1 and all(box.resident(s) for s in (502, 503)), 6.0)
+    parts = [box.u16(box.dev.call(spec.FIRMWARE['PART'], i) + 0x34) for i in range(2)]
+    kinds = [box.m.uc.mem_read(box.dev.call(spec.FIRMWARE['PART'], i) + 0x39, 1)[0] for i in range(2)]
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+    clean, _ = box.no_overlap()
+    ok = (before == [500, 501] and loaded and parts == [502, 503] and 254 not in kinds and pcm and clean
+          and box.residents() == [502, 503] and error_window(box) is None and not box.m.asserts)
+    return [entry('a_full_dsp_loads_a_stopped_pattern', ok,
+                  dict(before=before, loaded=loaded, parts=parts, kinds=kinds, pcm_equal=pcm,
+                       resident=box.residents(), asserts=box.m.asserts))]
+
+
+def case_full_dsp_voice(payload, flash):
+    box = Box(payload, flash, small(range(500, 504)), [500, 501], cap=0x30000, record_dsp=True)
+    box.m.send([4, 0, 0, 100, 1])
+    box.run(0.1)
+    voices = [i for i in range(24) if box.dev.call(spec.FIRMWARE['VOICE_USED'], i)
+              and box.u16(spec.FIRMWARE['VOICES'] + i * 0x48 + 0x40) == 550]
+    old_pcm = box.dsp_bytes(*box.extent(500))
+    box.set_parts(box.u32(PATPTR) + 4, [502, 503])
+    for i in range(16):
+        part = box.dev.call(spec.FIRMWARE['PART'], i)
+        box.m.uc.mem_write(box.u32(part + 8) + 8, struct.pack('<H', 502 + i if i < 2 else 0xFFFF))
+        box.dev.call(0xC0099D88, part)
+    box.run(0.8)
+    pinned = (voices and all(box.dev.call(spec.FIRMWARE['VOICE_USED'], i) for i in voices)
+              and box.resident(500) and box.dsp_bytes(*box.extent(500)) == old_pcm)
+    for i in voices:
+        box.dev.call(0xC0091AD0, spec.FIRMWARE['VOICES'] + i * 0x48)
+    loaded = box.until(lambda: all(box.resident(s) for s in (502, 503)), 6.0)
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+    ok = pinned and loaded and pcm and not box.resident(500) and not box.m.asserts
+    return [entry('a_full_dsp_keeps_a_voice_sample_until_native_cleanup_then_loads', ok,
+                  dict(voices=voices, pinned=bool(pinned), loaded=loaded, pcm_equal=pcm,
+                       resident=box.residents(), asserts=box.m.asserts))]
+
+
+def case_full_dsp_incomplete(payload, flash):
+    box = Box(payload, flash, small(range(500, 507)), [500, 501],
+              bank={1: [502, 503], 2: [504, 505, 506]}, cap=0x30000, record_dsp=True)
+    box.choose(2)
+    prepared = box.until(lambda: box.running() == 2 and box.residents() == [504, 505], 6.0)
+    box.run(0.3)
+    incomplete = not box.resident(506)
+    box.key('play', 0.2)
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 6.0)
+    loaded = box.until(lambda: all(box.resident(s) for s in (502, 503)), 6.0)
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES) for s in (502, 503))
+    ok = prepared and incomplete and switched and loaded and pcm and not box.m.asserts
+    return [entry('an_incomplete_live_pattern_does_not_starve_a_full_dsp_switch', ok,
+                  dict(prepared=prepared, incomplete=incomplete, switched=switched, loaded=loaded,
+                       pcm_equal=pcm, resident=box.residents(), asserts=box.m.asserts))]
+
+
+GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
           case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice, case_osc_after_card_error,
@@ -1447,7 +1712,9 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
           case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
-          case_switch_beats_loading, case_slot_anchor)
+          case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
+          case_selection_without_room, case_selection_with_room,
+          case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete)
 
 
 def group_entries(payload, flash, i):

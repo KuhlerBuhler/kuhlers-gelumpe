@@ -144,7 +144,7 @@
 ; P0.L in the DSP boot stream in RAM (TUBE_MARK) holds the routine's address (TUBE_MARK_ON); both are per build (script_hooks.py)
 .equ M_TUBE_DRIVE, 0x1C5      ; byte: TUBE DRIVE 1 to 7, also while TUBE is OFF; 0 before a file with TUBE ON was read: TUBE_DEFAULT
 .equ M_TUBE_SENT, 0x1C6       ; byte: the TUBE field the DSP holds plus TUBE ASYM times 8 (0 OFF: the boot stream leaves the block zero)
-.equ LED_DIM_TOP, 5            ; LED DIMMING: the darkest step of the page (led_dim_code has one byte per step 0 to 5)
+.equ LED_DIM_TOP, 5            ; LED DIMMING: the brightest stage of the page (led_dim_code has one byte per stage 0 to 5)
 .equ M_TUBE_ASYM, 0x1C7       ; byte: TUBE ASYM 0 to 7 xor TUBE_ASYM_DEFAULT, as bits 5 to 7 of byte 4 of a version 5 settings file hold it (0 without one: the default)
 .equ TUBE_DEFAULT, 5
 .equ TUBE_ASYM_DEFAULT, 4    ; the TUBE ASYM a file without the field has; the field holds TUBE ASYM xor this, so the default writes no version 5
@@ -262,13 +262,17 @@
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
 .equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
+.equ M_LEVEL_CUT, 13          ; level 13: the pages CUT and CUT BY of the selected part, behind the Part menu's last page (script_cut.s)
 .equ UE_PAGES, 9              ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK
 .equ SE_ENTRY, 37             ; SAMPLE EDIT's screen with "press [Enter]", where its EXIT goes
 .equ SE_ASK, 0x58             ; M_STATUS on TURN MONO (level 9, script_sample_edit.s): "Are You Sure ?", the next ENTER or WRITE converts
 .equ SE_DONE, 0x59            ; M_STATUS on TURN MONO: converted, the page stays until EDIT or EXIT leaves it
 .equ SE_PLAYING, 0x5A         ; M_STATUS on TURN MONO: refused while the sequencer runs
-.equ MENU_RING_TAIL, 1 + HAS_SYNC   ; the page of Blechy and SYNC GROUP are pages the firmware's ring does not have (BLECH is M_COUNT)
+.equ CUT_PAGES, 2             ; CUT and CUT BY (level 13)
+.equ MENU_RING_TAIL, 1 + HAS_SYNC + CUT_PAGES   ; the page of Blechy, SYNC GROUP, CUT and CUT BY are pages the firmware's ring does not have (BLECH is M_COUNT)
 .equ MENU_SYNC_AT, 15         ; the counter's index of SYNC GROUP: behind the 15 pages of the Pattern menu, the Part menu's pages move up by one
+.equ MENU_CUT_AT, 23          ; the firmware's index of STEP EDIT, behind the 8 pages of the Part menu: CUT and CUT BY take it and the next, all behind move up by two
+.equ MX_CUT_PART, -0x10       ; byte in front of MENU_STATE: the part the page CUT or CUT BY shows (cut_frame redraws when the selected part changes)
 .equ GLOBAL_PAGES, 20         ; the pages of GLOBAL PARAMETERS (screen 9) and its counter "n/20"; PLUGIN RUNTIME is one more
 .equ GLOBAL_PARAM, 0xC0691240 ; -> the Global parameter object; 0xC007B084(object, page) sets the page screen 9 opens on
 .equ DU_LAST_AT, 0xC0691228   ; the function DATA UTILITY's list (screen 15) opens on
@@ -1039,7 +1043,7 @@ menu_file_read:
     mov r0, r6
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_read_fail
     mov r0, r6
@@ -1047,11 +1051,11 @@ menu_file_read:
     mov r2, #SETTINGS_MAX
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r4, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r4, #0
     bne menu_read_fail
     ldr r4, [r5, #CARD_BR]
@@ -1368,11 +1372,11 @@ menu_save_trust_done:
     mov r2, r10
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     mov r9, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r9, #0
     bne menu_save_fail_r9
     ldr r0, [r5, #CARD_BR]
@@ -1965,7 +1969,7 @@ menu_du_edge:
 ; BLECH stays a top-level screen for MENU navigation.
 @MENU_TOPLEVEL@
 ; 0xC006F094, WRITE on every screen: `push {r3, r4, r5, lr}`. Ours does not open
-; the pattern write window, except on the page SYNC GROUP: it is a setting of the pattern, WRITE saves the pattern as on its other pages.
+; the pattern write window, except on the pages SYNC GROUP, CUT and CUT BY: they are settings of the pattern, WRITE saves the pattern as on its other pages.
 menu_write:
     ldr r3, [r0, #0x1c]
     cmp r3, #MENU_SCREEN
@@ -1973,6 +1977,7 @@ menu_write:
     ldr r3, =MENU_STATE
     ldr r3, [r3, #M_LEVEL]
     cmp r3, #M_LEVEL_SYNC
+    cmpne r3, #M_LEVEL_CUT
     bxne lr
 menu_write_go:
     push {r3, r4, r5, lr}
@@ -1980,7 +1985,8 @@ menu_write_go:
 .pool
 ; 0xC008A83C and 0xC008A8A8, the page counters, r1 = index, r2 = total. While the menu is armed:
 ; - the ring's "n/29": the total grows by the page BLECH, the page of Blechy and SYNC GROUP; SYNC GROUP sits at 16 behind CHAIN
-;   REPEAT, so every page from the Part menu on moves up by one (BLECH is 31/32, Blechy 32/32);
+;   REPEAT, so every page from the Part menu on moves up by one; CUT and CUT BY sit behind the Part menu's last page, every page
+;   from STEP EDIT on moves up by two more (BLECH is 33/34, Blechy 34/34);
 ; - GLOBAL PARAMETERS' "n/20" grows by PLUGIN RUNTIME, DATA UTILITY's "n/14" (the blue: "n/11") by our pages there. Only those two
 ;   screens and the windows of their functions count to 20 and 14 (11 on the blue).
 menu_counter_new:
@@ -2023,6 +2029,8 @@ menu_counter_fix:
     ldr r0, [r3, #M_COUNT]
     add r2, r2, r0
     add r2, r2, #MENU_RING_TAIL
+    cmp r1, #MENU_CUT_AT
+    addge r1, r1, #CUT_PAGES
     cmp r1, #MENU_SYNC_AT
     addge r1, r1, #HAS_SYNC
     bx lr
@@ -2757,6 +2765,19 @@ menu_construct:
     str r7, [r4, #0x28]
     str r7, [sp, #0x4]
     bl 0xC00614FC
+    ldr r3, =MENU_STATE         ; CUT and CUT BY: the firmware's part number widget ("Part:01"), as on the Part menu's pages
+    ldr r3, [r3, #M_LEVEL]
+    cmp r3, #M_LEVEL_CUT
+    bne menu_construct_browser
+    mov r0, #0x5C
+    bl 0xC0028DCC
+    mov r7, r0
+    bl CUT_PART_WIDGET
+    mov r0, r6
+    mov r1, r5
+    str r7, [sp, #0x4]
+    bl 0xC00614FC
+menu_construct_browser:
     mov r0, #56                 ; the browser's widget, last so it draws over the text lines (menu_brw_draw)
     bl 0xC0028DCC
     mov r7, r0
@@ -3493,6 +3514,8 @@ menu_tab_go:
     ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
+    cmp r2, #M_LEVEL_CUT        ; CUT and CUT BY are pages of the Part menu
+    ldreq r1, =str_tab_part
     ldr r0, [r5, #M_TABW]
     str r1, [r0, #0x38]
     pop {pc}
@@ -3561,6 +3584,9 @@ menu_texts_clear:
     beq menu_text_over
     cmp r0, #33
     beq menu_text_mg
+    cmp r0, #73
+    cmpne r0, #74
+    beq cut_text
     cmp r0, #34
     beq menu_text_ledsave
     cmp r0, #35
@@ -4011,7 +4037,7 @@ menu_text_save:
     bleq menu_copy
     blne menu_dec
     b menu_text_look_line3
-; LED DIMMING (34): how much power save dims the LEDs, step 0 (not at all) to 5 (darkest), from the patch pad-colors
+; LED DIMMING (34): how bright the LEDs stay in power save, stage 5 (not dimmed) to 1 (dimmest), 0 off, from the patch pad-colors
 menu_text_ledsave:
     add r0, r5, #M_TITLE
     ldr r1, =str_led_dim
@@ -4023,7 +4049,7 @@ menu_text_ledsave:
     add r0, r5, #M_VALUE
     bl menu_dec
     b menu_text_look_line3
-; r0 = the code pad_colors.py keeps (the percent of a BLECH up to 1.4.x, 0 never written) -> r0 = the step 0 to 5 nearest to
+; r0 = the code pad_colors.py keeps (the percent of a BLECH up to 1.4.x, 0 never written) -> r0 = the stage 0 to 5 nearest to
 ; it (led_dim_step). Clobbers nothing else.
 led_dim_index:
     cmp r0, #12
@@ -5038,7 +5064,7 @@ menu_confirm_add:
 ; page 3 of SAMPLE EDIT, behind RENAME (script_sample_edit.s): EDIT goes back to the firmware's pages, EXIT to its entry screen.
 ; r0 = page -> r0 = kind (0 plugins runtime setting, 1 MFX 2 setting, 3 EXPORT ALL PLUGINS, 2, 4 and 5 unused, 6 a page a plugin
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
-; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4,
+; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
 ; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
@@ -5052,6 +5078,9 @@ menu_kind:
     beq menu_kind_done
     cmp r2, #M_LEVEL_SYNC
     moveq r0, #33
+    beq menu_kind_done
+    cmp r2, #M_LEVEL_CUT
+    addeq r0, r5, #73
     beq menu_kind_done
     cmp r2, #M_LEVEL_GLOBAL
     moveq r0, #0
@@ -5410,6 +5439,9 @@ menu_page_count:
     beq menu_count_du
     cmp r1, #M_LEVEL_SE
     beq menu_count_se
+    cmp r1, #M_LEVEL_CUT
+    moveq r0, #CUT_PAGES
+    popeq {r4, pc}
     cmp r1, #M_LEVEL_BLECHY
     cmpne r1, #M_LEVEL_SYNC
     cmpne r1, #M_LEVEL_GLOBAL
@@ -5558,6 +5590,10 @@ menu_counter_args:
     add r2, r2, #MENU_RING_TOTAL+MENU_RING_TAIL
     cmp r1, #M_LEVEL_SYNC
     moveq r1, #MENU_SYNC_AT
+    popeq {pc}
+    cmp r1, #M_LEVEL_CUT
+    ldreq r1, [r3, #M_PAGE]
+    addeq r1, r1, #MENU_CUT_AT+HAS_SYNC
     popeq {pc}
     cmp r1, #M_LEVEL_BLECHY
     subeq r1, r2, #1
@@ -5819,7 +5855,8 @@ menu_remove_unlink:
     moveq r0, #0x57
     beq menu_remove_status
     ldr r0, =LIST_PATH
-    blx r6
+    mov r12, r6
+    bl card_call
     cmp r0, #0
     addne r0, r0, #0x20
     moveq r0, #0x51
@@ -5926,7 +5963,7 @@ menu_export_scanned:
     mov r2, #ARCHIVE_HEADER_SIZE
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_close
     ldr r0, [r5, #CARD_BR]
@@ -5948,7 +5985,7 @@ menu_export_write:
     mov r0, r6
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_close
     ldr r1, [r10, #SCRIPT_ENTRY_BLOB]
@@ -5963,7 +6000,7 @@ menu_export_write_next:
 menu_export_done:
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_fail
     str r8, [r4, #M_NSCRIPTS]
@@ -5974,7 +6011,7 @@ menu_export_close:
     mov r9, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, r9
 menu_export_fail:
     add r0, r0, #0x20
@@ -6089,7 +6126,7 @@ menu_list_full:
 menu_list_done:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 menu_list_out:
     pop {r4-r6, pc}
 str_suffix:
@@ -6130,7 +6167,7 @@ menu_dir_open:
     mov r1, r0
     ldr r0, =LIST_DIR
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     pop {pc}
 
 ; r0 = a suffix in lower case (".blech", ".bmp") -> r0 = the next entry of the folder open at LIST_DIR that may be such a file: no folder,
@@ -6153,7 +6190,7 @@ menu_dir_next_entry:
     strh r2, [r3, #4]
     mov r1, r4
     ldr r12, =FS_READDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_dir_next_end
     ldrb r0, [r4, #9]
@@ -6268,7 +6305,7 @@ splash_pick_next:
 splash_pick_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 splash_pick_out:
     mov r0, r5
     subs r1, r5, #1
@@ -6329,7 +6366,7 @@ splash_cache_count:
 splash_cache_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 splash_cache_done:
     str r5, [r4, #M_BRW_N]
     mov r0, #1
@@ -6454,7 +6491,7 @@ wav_walk_next:
 wav_walk_pass:                  ; the folders, then the folder once more for the files
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     cmp r6, #0
     bne wav_walk_out
     mov r6, #1
@@ -6595,7 +6632,7 @@ menu_find_listed_next:
 menu_find_listed_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     cmp r6, #0
     beq menu_find_listed_out
     mov r1, r6
@@ -6656,11 +6693,11 @@ menu_import:
     ldr r2, =ARCHIVE_MAX_BLOCK
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r10, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r10, #0
     movne r0, r10
     bne menu_import_fail
@@ -6779,7 +6816,7 @@ menu_open_listed:
     add r0, r0, #CARD_FIL
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     pop {r4, pc}
 
 ; r0 = destination, r1 = bytes -> r0 = 0 when exactly that many came from the file at CARD_FIL. Clobbers r0 to r3 and r12.
@@ -6792,7 +6829,7 @@ menu_read_listed:
     add r3, r0, #CARD_BR
     add r0, r0, #CARD_FIL
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     popne {r4, pc}
     ldr r0, =HOOK_CARD
@@ -6804,7 +6841,7 @@ menu_close_listed:
     ldr r0, =HOOK_CARD
     add r0, r0, #CARD_FIL
     ldr r12, =FS_CLOSE
-    bx r12
+    b card_call
 
 ; r1 = the name menu_dir_next just returned from LIST_DIR -> as menu_list_title, but the file is opened at the folder entry f_readdir
 ; has just read, not by its path: f_open by path walks KORG, blechtribe and the Plugin folder up to the file once more, which made the
@@ -6861,7 +6898,7 @@ menu_list_entry:
     add r1, r1, #LIST_DESC
     mov r2, #1                  ; one byte: the whole sector comes into the FIL's buffer
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_list_entry_path
     ldr r12, =HOOK_CARD
@@ -7404,6 +7441,8 @@ menu_prev_native:
     beq menu_prev_blechy
     cmp r3, #M_LEVEL_SYNC
     beq menu_prev_sync
+    cmp r3, #M_LEVEL_CUT
+    beq cut_prev
     cmp r3, #M_LEVEL_GLOBAL
     beq menu_prev_global
     cmp r3, #M_LEVEL_DU
@@ -7500,6 +7539,8 @@ menu_next_native:
     ldr r3, [r2, #M_LEVEL]
     cmp r3, #M_LEVEL_SYNC
     beq menu_next_sync
+    cmp r3, #M_LEVEL_CUT
+    beq cut_next
     cmp r3, #M_LEVEL_BLECHY
     beq menu_next_blechy
     cmp r3, #M_LEVEL_GLOBAL
@@ -7657,6 +7698,9 @@ menu_value_not_dug:
     beq menu_value_over
     cmp r0, #33
     beq menu_value_mg
+    cmp r0, #73
+    cmpne r0, #74
+    beq cut_value
     cmp r0, #34
     beq menu_value_ledsave
     cmp r0, #39
@@ -7736,7 +7780,7 @@ menu_value_over:
     mov r1, #48                 ; the pads show it at once, not only after the menu
     bl menu_pc_call
     b menu_value_look_done
-; LED DIMMING: the dial goes through the steps 0 to 5, the patch pad-colors keeps the step's code and sends the LEDs; WRITE keeps it
+; LED DIMMING: the dial goes through the stages 0 to 5, the patch pad-colors keeps the stage's code and sends the LEDs; WRITE keeps it
 menu_value_ledsave:
     mov r1, #28
     bl menu_pc_call
@@ -8336,6 +8380,8 @@ menu_slot_keys:
     beq menu_keys_export
     cmp r0, #19
     cmpne r0, #33
+    cmpne r0, #73
+    cmpne r0, #74
     beq menu_keys_done
     cmp r0, #22
     beq menu_keys_splash_import
@@ -8653,6 +8699,7 @@ menu_slot_exit:
     cmp r3, #0
     cmpne r3, #M_LEVEL_BLECHY
     cmpne r3, #M_LEVEL_SYNC
+    cmpne r3, #M_LEVEL_CUT
     beq menu_exit_stock_pop
     mov r4, r0
     cmp r3, #M_LEVEL_DUG
@@ -8806,6 +8853,8 @@ str_tab_features:
     .asciz "Feature"
 str_tab_pattern:
     .asciz "Pattern"
+str_tab_part:
+    .asciz "Part"
 str_pedit:
     .asciz "MANAGE PLUGINS"
 str_pdel:
@@ -9145,10 +9194,10 @@ sub_kinds:                      ; the kinds of the pages of DISPLAY, LED, PAD CO
     .byte 22, 23, 35, 57, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0       ; SPLASH: IMPORT, DRAW, RESET (device 22.10.: three rows of their own in CUSTOMIZATION were too many), LOADING ANIM, ANIM LOOP
 sub_counts:                     ; LED: KNOB LEDS, the last, only where the set has the pad colours (menu_count_features)
     .byte 7, 9, 3, 3, 3
-led_dim_step:                   ; LED DIMMING: the step 0 to 5 of each code 0 to 11 the patch keeps (pad_colors.py:LED_DIM_STEP)
-    .byte 3, 4, 5, 5, 0, 1, 1, 2, 2, 3, 3, 4
-led_dim_code:                   ; and the code each step 0 to 5 stores (pad_colors.py:LED_DIM_CODE)
-    .byte 4, 5, 7, 0, 11, 2
+led_dim_step:                   ; LED DIMMING: the stage 0 to 5 of each code 0 to 11 the patch keeps (pad_colors.py:LED_DIM_STEP)
+    .byte 2, 1, 1, 0, 5, 4, 4, 3, 3, 2, 2, 1
+led_dim_code:                   ; and the code each stage 0 to 5 stores (pad_colors.py:LED_DIM_CODE)
+    .byte 3, 11, 0, 7, 5, 4
 meter_palette:                  ; red, green, blue of the colours 1 to 7, then the firmware's colours of the four zones
     .byte 0, 0, 0,  160, 160, 160,  255, 0, 0,  0, 255, 0,  0, 0, 255,  255, 160, 0,  0, 200, 255,  255, 0, 160
     .byte 120, 120, 120,  0, 0, 255,  0, 255, 0,  255, 0, 0

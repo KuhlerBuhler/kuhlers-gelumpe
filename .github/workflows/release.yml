@@ -54,6 +54,7 @@ jobs:
     with:
       version: ${{ needs.due.outputs.version }}
       macos: true
+    secrets: inherit
     permissions:
       contents: read
       actions: write

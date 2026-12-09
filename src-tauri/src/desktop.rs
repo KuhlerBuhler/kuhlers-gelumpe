@@ -828,6 +828,8 @@ pub fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(kuhlers_gelumpe::update::BeforeUpdateExit(shut_down))
         .setup(|app| {
             #[cfg(target_os = "macos")]
             midi::watch_devices();
@@ -868,37 +870,47 @@ pub fn main() {
     };
 
     app.run(|handle, event| {
-        if let RunEvent::ExitRequested { .. } | RunEvent::Exit = event {
-            if let Some(midi) = handle.try_state::<MidiService>() {
-                midi.shutdown();
-            }
-            if let Some(services) = handle.try_state::<Services>() {
-                for service in &services.0 {
-                    service.quitting.store(true, Ordering::SeqCst);
-                }
-            }
+        if let RunEvent::ExitRequested { .. } = event {
+            stop_listening(handle);
         }
         if let RunEvent::Exit = event {
-            // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
-            save_placement(handle);
-            // Only a service this app started itself is stopped. Both are asked at once and
-            // get the same 15 s, as tools/start.mjs ends its services.
-            if let Some(services) = handle.try_state::<Services>() {
-                let mut children = Vec::new();
-                for service in &services.0 {
-                    let child = service.child.lock().ok().and_then(|mut slot| slot.take());
-                    if let Some(mut child) = child {
-                        ask_to_stop(&mut child);
-                        children.push(child);
-                    }
-                }
-                let deadline = Instant::now() + Duration::from_secs(15);
-                for child in children {
-                    wait_to_stop(child, deadline);
-                }
-            }
+            shut_down(handle);
         }
     });
+}
+
+fn stop_listening(handle: &AppHandle) {
+    if let Some(midi) = handle.try_state::<MidiService>() {
+        midi.shutdown();
+    }
+    if let Some(services) = handle.try_state::<Services>() {
+        for service in &services.0 {
+            service.quitting.store(true, Ordering::SeqCst);
+        }
+    }
+}
+
+/// The last work before the process ends: on `RunEvent::Exit`, and before the updater quits for the Windows installer.
+fn shut_down(handle: &AppHandle) {
+    stop_listening(handle);
+    // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
+    save_placement(handle);
+    // Only a service this app started itself is stopped. Both are asked at once and
+    // get the same 15 s, as tools/start.mjs ends its services.
+    if let Some(services) = handle.try_state::<Services>() {
+        let mut children = Vec::new();
+        for service in &services.0 {
+            let child = service.child.lock().ok().and_then(|mut slot| slot.take());
+            if let Some(mut child) = child {
+                ask_to_stop(&mut child);
+                children.push(child);
+            }
+        }
+        let deadline = Instant::now() + Duration::from_secs(15);
+        for child in children {
+            wait_to_stop(child, deadline);
+        }
+    }
 }
 
 #[cfg(test)]

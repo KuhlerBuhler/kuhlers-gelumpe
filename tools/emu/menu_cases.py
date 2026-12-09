@@ -32,7 +32,6 @@ import lifetime
 import parallel
 import sampleset
 import splash_editor
-from machine import UART0
 from splash_cases import DESC13, bmp, display_of, image_of
 from tools.patch import arm
 import unicorn
@@ -75,7 +74,7 @@ def for_build(payload):
     SYNC_GROUP = True                  # the page SYNC GROUP is in the ring on both (the synth since 24.10.)
     MENU = 37 if synth else 45
     BASE_RING = 28 if synth else 29
-    RING = BASE_RING + 2 + (1 if SYNC_GROUP else 0)
+    RING = BASE_RING + 2 + (1 if SYNC_GROUP else 0) + CUT_PAGES
 
 
 def card_image(files=None):
@@ -237,9 +236,10 @@ def du_pages():
     return ["EXPORT ALL CUSTOM", "EXPORT ALL PLUGINS"] + ["EXPORT ALL EFFECTS"] * FX_EXPORT + ["SET INIT PATTERN"] * INIT_PAGE + ["IMPORT SAMPLE", "SAMPLE EDIT"] * US_PAGE
 TAB_LABELS = ["BLECH", "Plugins", "Games", "Tools", "Custom", "Feature", "Display", "LED", "Pads", "Power", "Splash", "Pattern", "Global"]
 FIRMWARE_TAB = "Data Util"                                            # the firmware's own label, already at the edge of its box: ours has to look the same, not have room to spare
-RING = 32                                                             # the total of the page counter with the page BLECH, the page of Blechy and SYNC GROUP in the ring
+RING = 34                                                             # the total of the page counter with the page BLECH, the page of Blechy, SYNC GROUP, CUT and CUT BY in the ring
 BASE_RING = 29
-SYNC_AT = 15                                                          # the counter's index of SYNC GROUP (16/32): behind CHAIN REPEAT, the Part menu moves up by one
+CUT_PAGES = 2                                                         # CUT and CUT BY behind the Part menu's last page (cut_groups_cases.py): every page from STEP EDIT on moves up by two
+SYNC_AT = 15                                                          # the counter's index of SYNC GROUP (16/34): behind CHAIN REPEAT, the Part menu moves up by one
 LEVEL_BLECHY = 3                                                      # level 3 of the screen: the page of Blechy, the last of the ring
 LEVEL_SYNC = 4                                                        # level 4: the page SYNC GROUP between the Pattern menu and the Part menu
 LEVEL_PLUGIN = 5                                                      # level 5: MANAGE PLUGINS, one page a plugin
@@ -551,7 +551,7 @@ def blechy_ring_cases(dev):
     press(dev, "edit_next", wait=0.8)
     landed = here()
     picture = dev.fb()
-    add("blechy_follows_blech", landed == (MENU, LEVEL_BLECHY, (BASE_RING + 2, RING), True) and any(picture) and not dev.m.asserts, f"{landed}")
+    add("blechy_follows_blech", landed == (MENU, LEVEL_BLECHY, (BASE_RING + 2 + CUT_PAGES, RING), True) and any(picture) and not dev.m.asserts, f"{landed}")
     add("blechy_page_shows_him_alone", len(lit(picture, range(64))) > 300 and not lit(picture, range(64)) & {(x, y) for y in range(64) for x in range(70, 128)}, f"{len(lit(picture, range(64)))} pixels")
     dark = blechy_dark(dev)
     add("blechy_page_dark_either_way", dark["on"] == ("plain", True) and dark["off"] == ("complement", False) and not dev.m.asserts, f"{dark}")
@@ -600,7 +600,7 @@ def blechy_ring_cases(dev):
     add("blechy_pattern_left_comes_back", back == landed, f"{back}")
     press(dev, "edit_prev", wait=0.8)
     blech = (dev.screen()["number"], state(dev, S_LEVEL), counter(dev), open_app_entry(dev))
-    add("blechy_left_goes_to_blech", blech == (MENU, 0, (BASE_RING + 1, RING), 0), f"{blech}")
+    add("blechy_left_goes_to_blech", blech == (MENU, 0, (BASE_RING + 1 + CUT_PAGES, RING), 0), f"{blech}")
     goto_blechy(dev)
     dev.run(0.5)
     before = bytes(dev.m.mmc.card.medium.data) if dev.m.mmc.card else b""
@@ -704,7 +704,7 @@ def ring_cases(payload, flash=None):
     press(dev, "edit_prev")
     again = here()
     press(dev, "edit_prev")
-    add("ring_forward", page == (MENU, 0, 0, (BASE_RING + 1, RING), ("BLECH", "", PRESS), "BLECH") and after == (MENU, LEVEL_BLECHY), f"{page}, then {after}")
+    add("ring_forward", page == (MENU, 0, 0, (BASE_RING + 1 + CUT_PAGES, RING), ("BLECH", "", PRESS), "BLECH") and after == (MENU, LEVEL_BLECHY), f"{page}, then {after}")
     add("ring_backward", again == page and dev.screen()["number"] == 10, f"{again}, then screen {dev.screen()['number']}")
     go(dev, 8)
     press(dev, "edit_next")
@@ -713,11 +713,11 @@ def ring_cases(payload, flash=None):
     add("global_and_data_util_are_neighbours", right == 14 and dev.screen()["number"] == 8, f"Global right {right}, then left {dev.screen()['number']}")
 
     go(dev, 14)
-    add("neighbour_counters", counter(dev) == (BASE_RING - 1, RING), f"Data Util {counter(dev)}")
+    add("neighbour_counters", counter(dev) == (BASE_RING - 1 + CUT_PAGES, RING), f"Data Util {counter(dev)}")
     go(dev, 8)
-    add("global_counter", counter(dev) == (BASE_RING - 2, RING), f"Global {counter(dev)}")
+    add("global_counter", counter(dev) == (BASE_RING - 2 + CUT_PAGES, RING), f"Global {counter(dev)}")
     go(dev, 10)
-    add("event_counter", counter(dev) == (BASE_RING, RING), f"Event {counter(dev)}")
+    add("event_counter", counter(dev) == (BASE_RING + CUT_PAGES, RING), f"Event {counter(dev)}")
     out.extend(firmware_menu_cases(dev))
 
     # the list opens on the group it was last left from, also after a trip through the other menus (device 18.10.)
@@ -2315,7 +2315,7 @@ def pad_colour_cases(payload, flash=None):
     held.run(wait + 0.8)
     add("exit_held_is_stock", pad(held, 0) == (0, 255) and not held.m.asserts, f"pad 1 {pad(held, 0)}")
 
-    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (step 3 when
+    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (stage 2 when
     # never set, pad_colors.led_dim), at once; back with 0
     def dimmed(d):
         before = dict(d.m.leds)
@@ -2329,7 +2329,7 @@ def pad_colour_cases(payload, flash=None):
     before, during, after = dimmed(plain)
     lit = {led: v for led, v in before.items() if v and not 0x4C <= led <= 0x57}   # the bottom RGB LEDs: power save switches them off itself
     quarter = {led: during.get(led, 0) for led in lit}
-    # every LED is dimmed by the default step, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
+    # every LED is dimmed by the default stage, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
     add("power_save_dims_every_led", lit and any(led <= 4 for led in lit) and all(quarter[led] == pad_colors.led_dim(v, pad_colors.LED_DIM_DEFAULT) for led, v in lit.items())
         and {led: after.get(led, 0) for led in lit} == lit
         and not plain.m.asserts, f"lit before {lit}, while dimmed {quarter}, after {({led: after.get(led, 0) for led in lit})}")
@@ -2343,8 +2343,8 @@ def pad_colour_cases(payload, flash=None):
         f"on battery the firmware {'dims' if dims else 'does not dim (POWER SAVE of this flash)'} from power-on: pad 1 {pad(battery, 0)}, TAP LED {battery.m.leds.get(0x14, 0)}")
     before, during, after = dimmed(held)
     add("power_save_exit_held_is_stock", during.get(0x2D, 0) == 255 and not held.m.asserts, f"EXIT held: pad 1 blue while dimmed {during.get(0x2D, 0)}")
-    # POWER SAVE, LED DIMMING: steps 0 to 5, 3 when never set (device wish 03.12., before percent); 0 leaves every LED (the knobs
-    # too), 5 is the darkest step that still lights them
+    # POWER SAVE, LED DIMMING: stages 0 to 5, 2 when never set (Pascal's decision 08.12.: 5 the brightest, 1 the dimmest, 0 off);
+    # 5 leaves every LED (the knobs too), 1 is the dimmest stage that still lights them, 0 sends them dark
     goto_group(plain, GROUP_PSAVE, 1)
     first = texts_of(plain)
     # the base is what the firmware wants while dimmed (LED manager + 0x4E + 8 * LED): knob LED 1 follows the turned value
@@ -2360,14 +2360,15 @@ def pad_colour_cases(payload, flash=None):
         shown = {led: v for led, v in want.items() if v}
         return texts_of(plain)[1], shown, {led: d.get(led, 0) for led in shown}
     none, full, part = at(-8), at(11), at(-3)
-    # at step 0 BLECH leaves every LED as the firmware sends it, the knob LEDs too
-    add("power_save_led_dimming", first == ("LED DIMMING", str(pad_colors.LED_DIM_DEFAULT), "") and none[0] == "0" and none[1] and none[2] == none[1]
-        and full[0] == "5" and all(full[2][led] == pad_colors.led_dim(v, 5) > 0 for led, v in full[1].items())
+    # at stage 5 BLECH leaves every LED as the firmware sends it, the knob LEDs too; at 0 every LED is dark
+    add("power_save_led_dimming", first == ("LED DIMMING", str(pad_colors.LED_DIM_DEFAULT), "") and none[0] == "0" and none[1]
+        and all(v == 0 for v in none[2].values())
+        and full[0] == "5" and full[1] and full[2] == full[1]
         and part[0] == "2" and all(part[2][led] == pad_colors.led_dim(v, 2) for led, v in part[1].items())
         and not plain.m.asserts,
         f"page {first}; at {none[0]} {none[1]} -> {none[2]}; at {full[0]} {full[1]} -> {full[2]}; at {part[0]} {part[1]} -> {part[2]}")
-    # live (device test 15.11.: the LEDs took a new step only after the menu was left): while dimmed, each turn of the page sends
-    # every LED at once in the new step, without a change of the power save switch
+    # live (device test 15.11.: the LEDs took a new stage only after the menu was left): while dimmed, each turn of the page sends
+    # every LED at once in the new stage, without a change of the power save switch
     plain.call(pad_colors.DIM_SWITCH, 0)                # the page stands at step 2; first what the firmware wants
     plain.run(0.3)
     full_now = {led: v for led, v in plain.m.leds.items() if v and not 0x4C <= led <= 0x57}
@@ -2377,8 +2378,8 @@ def pad_colour_cases(payload, flash=None):
     for turn, step in ((-1, 1), (-3, 0), (11, 5), (-1, 4)):
         plain.turn(turn, wait=0.4)
         live.append((texts_of(plain)[1], step, {led: plain.m.leds.get(led, 0) for led in full_now}))
-    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from step 0 to 5 every step of the dial sends
-    # each lit LED darker than the one before, 0 leaves it, 5 still lights it
+    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from stage 0 to 5 every step of the dial sends
+    # each lit LED brighter than the one before, 0 sends it dark, 1 still lights it, 5 leaves it
     plain.turn(-7, wait=0.4)                            # 4 -> 0
     curve = [(texts_of(plain)[1], {led: plain.m.leds.get(led, 0) for led in full_now})]
     for _ in range(5):
@@ -2392,7 +2393,7 @@ def pad_colour_cases(payload, flash=None):
         for led, v in full_now.items()) for shown, step, leds in live) and not plain.m.asserts, f"lit {full_now}; while dimmed, at once after each turn: {live}")
     shown_steps = [s for s, _ in curve]
     add("power_save_led_dimming_curve", full_now and shown_steps == [str(k) for k in range(6)] and back_at == "2"
-        and all(curve[0][1][led] == v and curve[-1][1][led] > 0 and all(a[1][led] > b[1][led] for a, b in zip(curve, curve[1:]))
+        and all(curve[0][1][led] == 0 and curve[1][1][led] > 0 and curve[-1][1][led] == v and all(a[1][led] < b[1][led] for a, b in zip(curve, curve[1:]))
                 for led, v in full_now.items())
         and not plain.m.asserts, f"lit {full_now}; per step of the dial {[(s, sorted(set(leds.values()))) for s, leds in curve]}")
     press(plain, "write", wait=0.6)
@@ -2404,8 +2405,9 @@ def pad_colour_cases(payload, flash=None):
     goto_group(keep, GROUP_PSAVE, 1)
     add("power_save_led_dimming_kept", texts_of(keep)[1] == "2" and not keep.m.asserts, f"after WRITE and a new start: {texts_of(keep)}, file {look}")
     # a file of BLECH up to 1.4.x holds the percent it dimmed by (code: bits 6 and 7 and 31 of the flags, bit 31 of the look
-    # word): it shows the nearest step and dims by it at once, and the file stays as it is until WRITE
-    for code, percent in ((3, 100), (6, 20)):
+    # word): it shows the nearest stage and dims by it at once, and the file stays as it is until WRITE; 100 percent was dark in
+    # 1.4.x and is stage 0, 90 (the darkest step of 1.5 test builds, which still lit) is stage 1
+    for code, percent in ((3, 100), (6, 20), (2, 90)):
         step = pad_colors.LED_DIM_STEP[code]
         flags = 3 | (code & 3) << 6 | (code >> 2 & 1) << 31
         file = settings_file_v3(2, flags, look_word() | (code >> 3 & 1) << 31)
@@ -2447,107 +2449,129 @@ def chord_cases(payload, flash, add, pad, wait):
     held, lit = chords(KILL, 2)
     add("chord_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == [2, 4, 6, 8, 10, 12, 14] and not held.m.asserts,
         f"EXIT held at power-on, Poly 1: {lit}")
+    chord_start_cases(payload, flash, add, pad, wait)
+    chord_off_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
+    selected_pad_cases(payload, flash, add, pad, wait)
     return []
 
 
+def selected_pad_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode: the firmware lights the pad of the selected part in blue (Part < and Part > move it, a pad pressed in TRIGGER
+    mode selects its part), and the pads show that part's steps. On that pad the colours of a step swap (Pascal's wish 08.12.): an
+    empty step stays blue, one note goes purple (red and blue), a chord red; a step that holds a note tied from the step before
+    is one note, as in the firmware. Parts 1 to 6 Poly 1, each with its step on the pad of its own part: 1 empty, 2 one note, 3 a
+    chord, 4 empty, 5 tied from step 4, 6 in the middle of a tie over steps 5 to 7."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    first = dev.u32(0xC033E6A4) + 4 + 0x800
+    plans = ({}, {1: (60, [63])}, {2: (60, [61, 65])}, {}, {3: (127, [61]), 4: (60, [61])},
+             {4: (127, [61]), 5: (127, [61]), 6: (60, [61])})
+    for part, plan in enumerate(plans):
+        live = first + 0x330 * part
+        dev.m.uc.mem_write(live + 2, bytes([2]))
+        for step in range(64):
+            gate, notes = plan.get(step, (0, []))
+            dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    blue, purple, red = (0, 255), (255, 255), (255, 0)
+    walk = [pad(dev, 0)]
+    for part in range(1, 6):
+        press(dev, 0x0F, wait=0.4)                       # Part >
+        walk.append(pad(dev, part))
+    want = [blue, purple, red, blue, purple, purple]
+    add("selected_pad_swaps_colours", walk == want and not dev.m.asserts,
+        f"selected pad of parts 1 to 6 (empty, one note, chord, empty, tied, tied): {walk}, want {want}")
+    for _ in range(3):
+        press(dev, 0x0B, wait=0.4)                       # Part <
+    back = [pad(dev, n) for n in range(16)]
+    add("selected_pad_follows_part_keys", back[2] == red and all(back[n] == (0, 0) for n in range(16) if n != 2) and not dev.m.asserts,
+        f"Part < three times from part 6 to part 3 (its chord on the selected pad): {back}")
+    press(dev, 0x13, wait=0.4)                           # TRIGGER mode, pad 6 selects part 6
+    dev.m.send([4, 5, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 5, 0, 0, 0])
+    dev.run(0.3)
+    press(dev, 0x15, wait=0.5)
+    picked = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_trigger", picked[5] == purple and picked[4] == red and picked[6] == red and not dev.m.asserts,
+        f"pad 6 pressed in TRIGGER mode, then SEQUENCER: {picked}")
+    dev.m.send([0, 0x15, 1, 0, 0])                       # SEQUENCER held + pad 3 selects part 3 quietly (TRIGGER held would switch modes)
+    dev.run(0.2)
+    dev.m.send([4, 2, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 2, 0, 0, 0])
+    dev.run(0.2)
+    dev.m.send([0, 0x15, 0, 0, 0])
+    dev.run(0.4)
+    held = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_sequencer_held", held[2] == red and all(held[n] == (0, 0) for n in range(8) if n != 2) and not dev.m.asserts,
+        f"SEQUENCER held + pad 3 (part 3, its chord on pad 3): {held}")
+
+
+def chord_start_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1: only notes that start on a step count for the chord's pink, a note tied over from the step
+    before does not (user report on 1.4.10: legato played on a Poly part lit steps pink that start one note). Step 3 ties 61 into
+    step 4, which starts 65: red. Step 6 ties 61 into step 7, which starts 65 and 68: pink. Step 11 starts 61 and 65: pink."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    plan = {2: (127, [61]), 3: (60, [61, 65]), 5: (127, [61]), 6: (60, [61, 65, 68]), 10: (60, [61, 65])}
+    for step in range(16):
+        gate, notes = plan.get(step, (0, []))
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    lit = [pad(dev, n) for n in range(16)]
+    want = {2: (255, 0), 3: (255, 0), 5: (255, 0), 6: (255, 255), 10: (255, 255)}
+    add("chord_counts_only_started_notes", {n: lit[n] for n in want} == want and not dev.m.asserts,
+        f"Poly 1, legato 3 into 4, 6 into 7 with two new notes, 11 a chord: {lit}, want {want}")
+
+
+def chord_off_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1, a chord on steps 1 to 8: a step turned off goes dark on both LEDs, its chord's blue does not
+    stay lit (user report on 1.4.10: the blue of the last step turned off stayed on until the next one went off). Full blue was
+    taken for "nothing sent yet" and the blue was never cleared."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    for step in range(16):
+        notes = [60, 64, 67] if step < 8 else []
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, 60, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    looks = []
+    for step in (7, 6):
+        dev.m.send([4, step, 0, 100, 1])
+        dev.run(0.15)
+        dev.m.send([4, step, 0, 0, 0])
+        dev.run(0.3)
+        looks.append([pad(dev, n) for n in range(8)])
+    ok = looks[0][6:] == [(255, 255), (0, 0)] and looks[1][6:] == [(0, 0), (0, 0)]
+    add("chord_step_off_goes_dark", ok and not dev.m.asserts, f"Poly 1, chords on 1 to 8, step 8 then 7 off: {looks}")
+
+
 def tie_cases(payload, flash, add, pad, wait):
-    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) shows its trigger as the firmware does
-    and the steps it is held through as a tail in pink that fades over the note's length, tails of notes that overlap add up (device
-    wishes 17.10. and 19.10.). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note (two triggers),
-    step 10 tied into nothing. Setting a tie on step 12 shows the tail on step 13 once the firmware sends pad 12 again (a press on it
-    twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6."""
-    def steps(held, voice=0, plan=None):
+    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) lights every step it holds as the
+    firmware does, red, on the selected pad red and blue (Pascal's decision 08.12.: the dimmed tail of 1.5 test builds is gone,
+    it confused more than it helped). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note, step
+    10 tied into nothing; Poly 1: one note held over steps 1 to 4, a second from step 3 to 6, which starts no chord. Each against
+    the same steps with EXIT held at power-on (the firmware's own LEDs)."""
+    def steps(held, voice, plan):
         dev = boot(payload, flash, held=held, files=CARD_FOLDER, adapter=True, seconds=wait)
         live = dev.u32(0xC033E6A4) + 4 + 0x800
         dev.m.uc.mem_write(live + 2, bytes([voice]))
-        plan = plan or {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
-                        9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
         for step in range(64):
             gate, notes = plan.get(step, (0, []))
             dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
         press(dev, 0x15, wait=0.5)
-        return dev, live, [pad(dev, n) for n in range(16)]
-    dev, live, lit = steps(0)
-    want = {0: (255, 255), 1: (203, 203), 2: (152, 152), 3: (101, 101), 4: (50, 50), 6: (255, 0), 7: (255, 0), 9: (255, 0), 11: (255, 0), 12: (255, 0)}
-    # pad 1 is blue as well: the firmware's cursor on the first step while it stands
-    got = {n: lit[n] for n in want}
-    add("tie_tail_gets_darker", got == want and all(lit[n] == (0, 0) for n in range(16) if n not in want) and not dev.m.asserts,
-        f"Mono 1, tied 1 to 5, 7 into 8 on another note, 10 into nothing: {lit}")
-    dev.m.uc.mem_write(live + 0x30 + 12 * 11 + 1, bytes([127]))
-    for _ in range(2):
-        dev.m.send([4, 11, 0, 100, 1])
-        dev.run(0.1)
-        dev.m.send([4, 11, 0, 0, 0])
-        dev.run(0.3)
-    add("tie_tail_follows_an_edit", pad(dev, 12) == (127, 127) and pad(dev, 11) == (255, 0) and not dev.m.asserts,
-        f"step 12 tied, pad 12 sent again: pad 12 {pad(dev, 11)}, pad 13 {pad(dev, 12)}")
-    poly, _, lit = steps(0, 2, {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])})
-    added = [(255, 255), (191, 191), (255, 255), (255, 255), (127, 127), (63, 63)]
-    add("tie_tails_add_up", lit[:6] == added and not poly.m.asserts,
-        f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger, step 4 a quarter and three quarters)")
-    held, _, lit = steps(KILL)
-    add("tie_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == sorted(want)[1:] and lit[0] == (255, 255) and not held.m.asserts,
-        f"EXIT held at power-on: {lit}")
-    if synthaddr.is_synth(payload):
-        return      # the race below drives the Sampler's UART queue directly; the colour code it checks is the same on the synth
-    changing, live, _ = steps(0, 0, {i: (127, [61]) for i in range(64)})
-    manager = changing.u32(0xC0345A1C)
-    sent, full = [], []
-    producer = arm.assemble(f""".org 0x10000
-    push {{r4-r8, lr}}
-    mov r4, r0
-    mov r5, r1
-    mov r6, #4096
-    ldr r7, ={changing.a(0xC0087578):#x}
-    ldr r8, =0x10FF0
-produce:
-    mov r0, r4
-    mov r1, r5
-    mov lr, pc
-    bx r7
-    ldr r0, [r8]
-    cmp r0, #0
-    bne produced
-    subs r6, r6, #1
-    bne produce
-produced:
-    pop {{r4-r8, pc}}
-    .pool
-""").sections[0][1]
-    changing.m.uc.mem_map(0x10000, 0x1000)
-    changing.m.uc.mem_write(0x10000, producer)
-
-    def sending(uc, address, size, data):
-        if not sent:
-            uart = changing.m.uart[UART0]
-            uart["thre"], uart["busy"] = False, changing.m.time_ns + 2_000_000
-            sent.append("stalled")
-        message = changing.read(uc.reg_read(arm_const.UC_ARM_REG_R1), 3)
-        if message[0] == 0x2C and "edited" not in sent:
-            uc.mem_write(live + 0x30 + 16*12 + 1, bytes([126]))
-            sent.append("edited")
-
-    sender = changing.a(0xC0087578)        # the LED sender, the synth's from data/synth-map/
-    sender_hook = changing.m.uc.hook_add(UC_HOOK_CODE, sending, begin=sender, end=sender)
-    def queue_full(*args):
-        full.append(1)
-        changing.m.uc.mem_write(0x10FF0, struct.pack("<I", 1))
-
-    full_hook = changing.m.uc.hook_add(UC_HOOK_CODE, queue_full,
-                                      begin=changing.m.profile.tx_full, end=changing.m.profile.tx_full)
-    try:
-        changing.call(0x10000, changing.u32(manager+0xB54), 0x10FF4)
-        changing.m.uc.mem_write(0xC018BF3C, struct.pack("<I", 1))
-        changing.call(changing.a(0xC00875F4), manager, 0x2C, 1)
-        changing.run(0.3)
-    finally:
-        changing.m.uc.hook_del(sender_hook)
-        changing.m.uc.hook_del(full_hook)
-        changing.m.uc.ctl_flush_tb()
-    add("tie_unseen_edit_during_full_queue", sent == ["stalled", "edited"] and bool(full)
-        and pad(changing, 15) == (29, 29) and not changing.m.asserts,
-        f"edit outside the visible bar while sending: {sent}, full queue {len(full)}, pad 16 {pad(changing,15)}")
+        return dev, [pad(dev, n) for n in range(16)]
+    mono = {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
+            9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
+    poly = {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])}
+    for name, voice, plan in (("mono", 0, mono), ("poly", 2, poly)):
+        dev, lit = steps(0, voice, plan)
+        _, stock = steps(KILL, voice, plan)
+        want = [((255, 255) if n == 0 else (255, 0)) if n in plan else (0, 0) for n in range(16)]
+        add(f"tie_no_tail_{name}", lit == stock == want and not dev.m.asserts,
+            f"{name}, tied steps: {lit}, EXIT held at power-on {stock}, want {want}")
 
 
 def invert_cases(payload, flash=None):

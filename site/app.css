@@ -421,6 +421,16 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin: var(--space-6) 0;
 }
 
+/* The website has no emulator: the note stands where the device would be. */
+.cee-emu-web {
+  margin: var(--space-6) 0;
+}
+
+.cee-emu-web[hidden],
+[data-web] > .cee-emu-device {
+  display: none;
+}
+
 .cee-emu-pop[hidden],
 .cee-emu-away[hidden] {
   display: none;

@@ -131,7 +131,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 
 - **Sync groups:** several patterns with the same group number play as one, for more than 128 steps. Long samples keep ringing across the switch, and live changes such as pitch or modulation carry over to the next pattern.
 - **Look at a pattern while one plays:** while playing, turning the wheel shows the next pattern with its tempo. You can play it and pull single parts into the running pattern before you confirm the switch with MENU.
-- **Patterns folder (new in 1.5, red):** patterns are exported and imported in `KORG/blechtribe/Patterns/`. If the backup `electribe_sampler_allpattern.e2sallpat` is in there, the Electribe loads it at every start. After saving on the device, export again, otherwise the next start brings back the state of the file. Checked in the emulator only.
+- **Patterns folder (new in 1.5, red):** patterns are exported and imported in `KORG/blechtribe/Patterns/`. The start loads no pattern file; to restore a backup, use DATA UTILITY > IMPORT ALL PATTERN. Checked in the emulator only.
 - **MFX 2:** each of the two master effects remembers its own MFX HOLD state and pad position (new in 1.5, red).
 
 **Effects**
@@ -215,6 +215,17 @@ xattr -dr com.apple.quarantine "/Applications/Kuhlers GELUMPE.app"
 
 On Windows, SmartScreen shows a warning: "More info", then "Run anyway". The `-setup.exe` carries
 WebView2 and installs it when it is missing (e.g. on Windows 10), without needing the internet.
+
+### Test the beta
+
+To try new things before everyone else, switch on "Install beta versions" in the app's settings. A beta is the newest
+test version before it is finished, and it can still have bugs. With the switch on, the app gets every new beta by
+itself, and the firmware patcher builds BLECHTRIBE as a beta (BLECH > VERSION then shows, for example, "BLECH 1.5
+BETA"). You no longer need patch files from Discord for this.
+
+- Install app 1.5 by hand once. From that version on it updates itself, to the betas too.
+- If you switch it off again, the beta stays until a finished version newer than it comes out. That one then comes by
+  itself. Going back to an older version only works by installing it by hand.
 
 ## Quick start from source
 

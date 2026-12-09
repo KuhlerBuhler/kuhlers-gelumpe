@@ -18,6 +18,11 @@ def dest_name_source():
     return DEST_NAME_SOURCE
 
 
+def collection_checks_source():
+    """The two checks of the boot name pass, placed apart from SOURCE where code room is left."""
+    return COLLECTION_CHECKS_SOURCE
+
+
 def parser_read_source():
     """The parser's read for the name pass, placed apart from SOURCE where code room is left."""
     return PARSER_READ_SOURCE
@@ -77,9 +82,9 @@ names_close:
     ldr r0, [r11, #GOT]
     cmp r0, #4096
     bne names_close_bad_index
-    ldr r0, =HDR
-    ldr r1, [r4, #12]
-    bl store_header_valid
+    ; Only the name is checked here: an offset that points outside the file costs its own slot in names_read, not
+    ; the whole collection (the firmware's own loader goes on past such an entry as well).
+    bl names_header_name
     cmp r0, #0
     movne r5, #4
     bne names_close_file
@@ -146,7 +151,7 @@ names_slot:
     cmp r0, r6
     bne names_io_error
     cmp r7, #4
-    beq names_io_error
+    beq names_cut
     cmp r7, #0x7e
     bne names_bad_record
     ldr r1, =DESC
@@ -178,6 +183,13 @@ names_published:
 names_stale:
     .word 0xE121F008
     b names_io_error
+names_cut:
+    ; A read error with the file pointer at the end: the record runs past the end of the file (cut, or its offset points
+    ; behind the end). Only this slot fails; a read error inside the file stays an I/O error.
+    mov r0, r4
+    bl names_past_end
+    cmp r0, #0
+    beq names_io_error
 names_bad_record:
     mov r0, r5
     bl set_failed
@@ -271,4 +283,32 @@ names_read_return:
     pop {r4-r6, pc}
 .pool
 
+'''
+
+COLLECTION_CHECKS_SOURCE = r'''
+; r0 = 0 when HDR starts with the collection's name "e2s sample all", 0x1A, 0. Clobbers r1 to r3 and r12.
+names_header_name:
+    ldr r0, =HDR
+    ldmia r0, {r0-r3}
+    ldr r12, =0x20733265
+    cmp r0, r12
+    ldreq r12, =0x706D6173
+    cmpeq r1, r12
+    ldreq r12, =0x6120656C
+    cmpeq r2, r12
+    ldreq r12, =0x001A6C6C
+    cmpeq r3, r12
+    moveq r0, #0
+    movne r0, #1
+    bx lr
+
+; r0 FIL: 1 when its pointer stands at or behind the end of the file (FatFs: +8 pointer, +12 size), else 0. Clobbers r1.
+names_past_end:
+    ldr r1, [r0, #12]
+    ldr r0, [r0, #8]
+    cmp r0, r1
+    movhs r0, #1
+    movlo r0, #0
+    bx lr
+.pool
 '''

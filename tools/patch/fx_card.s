@@ -91,7 +91,7 @@ fx_pass:
     ldr r1, =fx_path
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_no_file
     mov r0, #1
@@ -497,7 +497,7 @@ menu_export_fx:
     ldr r1, =fx_path
     mov r2, #FX_OPEN_RW
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #4                  ; FR_NO_FILE
     cmpne r0, #FR_NO_PATH
     beq fx_export_new
@@ -513,7 +513,7 @@ fx_export_pass:
     mov r0, r6
     mov r1, #0
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_export_fail
     mov r0, r9
@@ -549,7 +549,7 @@ fx_export_entry:
     mov r0, r6
     mov r1, r11
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_export_fail
     mov r0, r9
@@ -619,7 +619,7 @@ fx_export_size:                 ; r0 = the record in RAM, r2 = text + data, r3 =
     mov r0, r6
     add r1, r11, #FX_HEAD
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     mov r12, r0
     pop {r0-r3}
     cmp r12, #0
@@ -631,7 +631,7 @@ fx_export_size:                 ; r0 = the record in RAM, r2 = text + data, r3 =
     mov r2, r3
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     pop {r2, r3}
     cmp r0, #0
     bne fx_export_fail
@@ -651,7 +651,7 @@ fx_export_entries_done:
     mov r0, r6                  ; the CRC-32 of everything behind the header, read back as it is now on the card
     mov r1, #FX_HEADER
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_export_fail
     mvn r0, #0
@@ -681,7 +681,7 @@ fx_export_crc_done:
     mov r0, r6
     mov r1, #12
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_export_fail
     mov r0, r6
@@ -689,12 +689,12 @@ fx_export_crc_done:
     mov r2, #4
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_export_fail
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r0, #0
     addne r0, r0, #0x20
     moveq r0, #0x53
@@ -705,7 +705,7 @@ fx_export_fail:
     mov r7, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     add r0, r7, #0x20
 fx_export_status:
     ldr r1, =MENU_STATE
@@ -811,7 +811,7 @@ fx_new_kind_done:
     mov r0, r6
     mov r1, #12
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_new_fail
     mov r0, r6
@@ -819,12 +819,12 @@ fx_new_kind_done:
     mov r2, #4
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_new_fail
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_new_unlink
     mov r0, #FX_OK
@@ -835,13 +835,13 @@ fx_new_fail:
     mov r7, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, r7
 fx_new_unlink:
     add r7, r0, #0x20
     ldr r0, =fx_path
     ldr r12, =FS_UNLINK
-    blx r12
+    bl card_call
     mov r0, r7
     b fx_export_status
 
@@ -856,7 +856,7 @@ fx_put:
     mov r2, r7
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne fx_put_done
     ldr r0, [r5, #CARD_BR]

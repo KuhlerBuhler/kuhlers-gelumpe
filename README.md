@@ -143,7 +143,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 
 - **Sync-Gruppen:** Mehrere Patterns mit derselben Gruppennummer spielen als eins, für mehr als 128 Steps. Lange Samples klingen beim Wechsel weiter, und Live-Änderungen wie Tonhöhe oder Modulation gehen ins nächste Pattern mit.
 - **Pattern ansehen, während eins läuft:** Drehst du beim Spielen am Rad, siehst du das nächste Pattern samt Tempo. Du kannst es anspielen und einzelne Parts ins laufende Pattern holen, bevor du mit MENU wechselst.
-- **Patterns-Ordner (neu in 1.5, rot):** Patterns exportierst und importierst du im Ordner `KORG/blechtribe/Patterns/`. Liegt dort die Sicherung `electribe_sampler_allpattern.e2sallpat`, lädt die Electribe sie bei jedem Start. Speicherst du am Gerät, exportiere danach wieder, sonst gilt beim nächsten Start der Stand der Datei. Nur im Emulator geprüft.
+- **Patterns-Ordner (neu in 1.5, rot):** Patterns exportierst und importierst du im Ordner `KORG/blechtribe/Patterns/`. Der Start lädt keine Pattern-Datei; eine Sicherung spielst du mit DATA UTILITY > IMPORT ALL PATTERN zurück. Nur im Emulator geprüft.
 - **MFX 2:** Jeder der beiden Master-Effekte merkt sich sein eigenes MFX HOLD und seine Pad-Position (neu in 1.5, rot).
 
 **Effekte**
@@ -273,6 +273,17 @@ xattr -dr com.apple.quarantine "/Applications/Kuhlers GELUMPE.app"
 Unter Windows zeigt SmartScreen eine Warnung: "Weitere Informationen", dann "Trotzdem
 ausführen". Die `-setup.exe` bringt WebView2 mit und installiert es, wenn es fehlt (etwa unter
 Windows 10), auch ohne Internet.
+
+### Beta testen
+
+Willst du neue Sachen vor allen anderen ausprobieren, schalte in der App unter Einstellungen "Beta-Versionen
+installieren" ein. Eine Beta ist die neueste Testversion, bevor sie fertig ist, und kann noch Fehler haben. Mit dem
+Schalter holt sich die App jede neue Beta von selbst, und der Firmware-Patcher baut BLECHTRIBE als Beta (unter BLECH >
+VERSION steht dann zum Beispiel "BLECH 1.5 BETA"). Patch-Dateien aus dem Discord brauchst du dafür nicht mehr.
+
+- Die App 1.5 musst du einmal von Hand installieren. Erst ab ihr aktualisiert sie sich selbst, auch auf die Betas.
+- Schaltest du den Schalter wieder aus, bleibt die Beta drauf, bis eine fertige Version erscheint, die neuer ist. Die
+  kommt dann von selbst. Zurück auf eine ältere Version geht es nur, wenn du sie von Hand installierst.
 
 ## Schnellstart aus den Quellen
 

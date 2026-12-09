@@ -853,10 +853,11 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(s.state('MODE'), 2)
                 self.assertEqual(s.owner()[2], 1)
 
-    def setup_names(self, *, seek=0, parsed=0x7E, record_slot=501, change_generation=False):
+    def setup_names(self, *, seek=0, parsed=0x7E, record_slot=501, change_generation=False, at_end=False):
         s = Swap()
         s.slot(501, active=False)
         s.slot(503, active=True)
+        s.uc.mem_write(p.FIL + 8, word(0x2000000 if at_end else 0x1000) + word(0x2000000))   # FatFs pointer, size
         s.events = []
         s.preview = b'Preview Name'.ljust(16, b'\0')
         for at, result in ((F['F_LSEEK'], seek), (F['PARSER'], parsed)):
@@ -914,6 +915,13 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(s.call('names_read', p.FIL), status)
                 self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
                 self.assertEqual(s.state('PREP'), 0)
+
+    def test_a_record_cut_by_the_end_of_the_file_fails_only_its_slot(self):
+        s = self.setup_names(parsed=4, at_end=True)
+        before = bytes(s.uc.mem_read(F['NAMES'], 1000 * 32))
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
+        self.assertEqual(s.call('loadable', 501), 0)
 
     def test_an_unloaded_factory_sample_of_the_file_gets_its_name(self):
         s = self.setup_names(record_slot=330)
@@ -980,17 +988,17 @@ class PartPublication(unittest.TestCase):
         s.uc.mem_write(PART_BASE + 0x34, struct.pack("<H", 600))
         return s, record
 
-    def test_an_indexed_unloaded_sample_cannot_replace_the_actual_part(self):
+    def test_an_unloaded_sample_waits_on_update_but_binds_on_pattern_load(self):
         s, record = self.setup_part()
         self.assertEqual(s.call("part_ready", PART_BASE), 0)
         for name, continuation in (("ss_part_update", 0xC009A000), ("ss_part_bind", 0xC0099D8C)):
             with self.subTest(entry=name):
-                body = "pop {r3, r4, r5, lr}\nbx lr" if name == "ss_part_update" else "mov r0, #0\nbx lr"
+                body = "pop {r3, r4, r5, lr}\nbx lr" if name == "ss_part_update" else "bx lr"
                 s.uc.mem_write(continuation, arm.assemble(body, origin=continuation).bytes)
                 entered = []
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *args: entered.append(True), begin=continuation, end=continuation)
                 self.assertEqual(s.call(name, PART_BASE), PART_BASE)
-                self.assertEqual(entered, [])
+                self.assertEqual(entered, [True] if name == "ss_part_bind" else [])
                 self.assertEqual(s.u32(PART_BASE + 0x34) & 0xFFFF, 600)
 
     def test_resident_empty_and_factory_selections_keep_native_behavior(self):
@@ -1030,10 +1038,10 @@ class PartPublication(unittest.TestCase):
                             s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: entered.append(True),
                                           begin=continuation, end=continuation)
                             s.call(name, PART_BASE)
-                            # a latched DSP fault holds back indexed user samples only: factory and empty choices still bind;
-                            # an unloaded one waits while the swap can load it, after a card fault it binds as the firmware does
+                            # Indexed samples cannot bind after a DSP fault; an unloaded part selection waits for PCM.
                             indexed = 500 <= target <= p.LAST_USER
-                            self.assertEqual(bool(entered), (fault == 0 or not indexed) and not (target == 601 and mode == 1))
+                            waiting = name == 'ss_part_update' and target == 601 and mode == 1
+                            self.assertEqual(bool(entered), (fault == 0 or not indexed) and not waiting)
 
     def test_successful_publication_refreshes_only_parts_requesting_that_slot(self):
         s, record = self.setup_part()
@@ -1343,6 +1351,7 @@ class SelectionCancellation(unittest.TestCase):
         s = Swap()
         s.set_state('MODE', mode)
         s.set_state('REQ', pending)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS['A_BLOCKED'], word(5))
         s.uc.mem_write(p.STATE + p.FAILED, bytes([0xA5]) * 128)
         s.uc.mem_write(self.SITE + 4, arm.assemble('bx lr', origin=self.SITE + 4).bytes)
         instruction = (p.redirect(0xEA000000, self.SITE, s.sym['ss_selection']) if 'ss_selection' in s.sym
@@ -1368,11 +1377,13 @@ class SelectionCancellation(unittest.TestCase):
                     self.assertEqual(s.state('REQ'), 0xFFFFFFFF)
                     self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.FAILED, 128)), bytes(128))
                     self.assertEqual(s.state('GEN'), 7)
+                    self.assertEqual(s.u32(p.AUX + p.AUX_WORDS['A_BLOCKED']), 0xFFFFFFFF)
 
     def test_a_selection_without_a_pending_request_keeps_failed_prefetches(self):
         s = self.run_selection(pending=0xFFFFFFFF)
         self.assertEqual(s.state('REQ'), 0xFFFFFFFF)
         self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.FAILED, 128)), bytes([0xA5]) * 128)
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS['A_BLOCKED']), 0xFFFFFFFF)
 
     def test_bypass_and_fault_modes_do_not_clear_a_deferred_target(self):
         for mode in (0, 2, 0xFFFFFFFF):
@@ -1439,6 +1450,21 @@ class FramePosting(unittest.TestCase):
 
 
 class Ready(unittest.TestCase):
+    def test_no_room_releases_only_its_target_and_preserves_fault_and_owner_guards(self):
+        s = Swap()
+        s.valid_header()
+        s.slot(601, active=False)
+        s.parts(5, [601])
+        s.parts(6, [601])
+        s.uc.mem_write(p.AUX + p.AUX_WORDS['A_BLOCKED'], word(5))
+        self.assertEqual(s.call('ready', 5), 1)
+        self.assertEqual(s.call('ready', 6), 0)
+        s.set_state('TSTATE', 2)
+        self.assertEqual(s.call('ready', 5), 0)
+        s.set_state('TSTATE', 0)
+        s.uc.mem_write(p.FILE_OWNER, struct.pack('<4I', 1, 0, 1, 0))
+        self.assertEqual(s.call('ready', 5), 0)
+
     def test_missing_and_failed_samples_do_not_hold_the_switch(self):
         s = Swap()
         s.valid_header()
@@ -2430,6 +2456,20 @@ class FreeMemory(unittest.TestCase):
         sites = {site: (calls, stub, link, boot) for site, _, calls, stub, link, boot, _ in p.SITES}
         for site, calls, stub, _ in sample_free.HOOKS:
             self.assertEqual(sites[site], (calls, stub, True, False))
+
+
+class CardGate(unittest.TestCase):
+    def test_the_runtime_gate_names_the_swap_words(self):
+        """script_card_gate.s hard-codes the swap's card words; both sides must name the same RAM and values."""
+        import re
+        from pathlib import Path
+        text = Path(__file__).with_name("script_card_gate.s").read_text()
+        equ = {k: int(v, 0) for k, v in re.findall(r"^\.equ (CG_\w+), (0x[0-9A-Fa-f]+|\d+)", text, re.M)}
+        self.assertEqual(equ["CG_AUX"], p.AUX)
+        self.assertEqual(equ["CG_CMDCARD"], p.AUX_WORDS["A_CMDCARD"])
+        self.assertEqual(equ["CG_UICARD"], p.AUX_WORDS["A_UICARD"])
+        self.assertEqual(equ["CG_CMDCARD_ON"], p.CMDCARD_ON)
+        self.assertEqual(equ["CG_UICARD_ON"], p.UICARD_ON)
 
 
 if __name__ == "__main__":

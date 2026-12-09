@@ -309,9 +309,8 @@ Kann die Seite nichts lesen (Web MIDI noch nicht erlaubt), fragt sie nach dem Mo
 **Export oder Import zeigt alte Patterns.** Kein Fehler in BLECHTRIBE ([Messung](messungen/2026-10-28-pattern-export.md)):
 EXPORT PATTERN schreibt das gespeicherte Pattern, also erst WRITE; Exporte liegen ab 1.5 in `KORG/blechtribe/Patterns/`
 (blau direkt in `KORG/blechtribe/`), der alte Ordner bleibt nach der Übernahme mit den alten Kopien stehen, auf der blauen
-bleibt `KORG/electribe/` unberührt; Gerätedateien tragen immer den 01.01.2014. Liegt
-`Patterns/electribe_sampler_allpattern.e2sallpat` auf der Karte, schreibt jeder Start deren geänderte Patterns in den
-Flash: was nur mit WRITE gespeichert und nicht exportiert wurde, ist danach wieder der Stand der Datei.
+bleibt `KORG/electribe/` unberührt; Gerätedateien tragen immer den 01.01.2014. Der Start lädt keine Pattern-Datei aus
+`Patterns/`; eine Sicherung spielst du mit DATA UTILITY > IMPORT ALL PATTERN zurück.
 
 **Der Test im Patcher wird rot oder läuft nicht.** Auf das Gerät kommt dann nichts. Blechy fragt, was der Patcher
 meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, die Kennungen aus `tools/emu/check.py`):

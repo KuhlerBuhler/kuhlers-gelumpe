@@ -13,7 +13,9 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 - [Stimmen und Belegung](#stimmen-und-belegung)
 - [Platz im DSP: der Allocator der Firmware](#platz-im-dsp-der-allocator-der-firmware)
 - [Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)
+- [Kein Platz: Not Enough Space](#kein-platz-not-enough-space)
 - [Wann geladen wird: Bereitschaft, Pausen, Rennen](#wann-geladen-wird-bereitschaft-pausen-rennen)
+- [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)
 - [Verlorene Benachrichtigung und neue Zielwahl](#verlorene-benachrichtigung-und-neue-zielwahl)
 - [Start: EXIT, Journal, Kartenfehler](#start-exit-journal-kartenfehler)
 - [Part-Auswahl und OSC-Drehgeber](#part-auswahl-und-osc-drehgeber)
@@ -158,11 +160,11 @@ Regeln (hergeleitet, im Emulator und im ARM-Modell geprüft):
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
 
-Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, nicht nachgestellt): `place` fragt `first_fit`
-nach einem Platz. Gibt es keinen, verdrängt es den ersten freigebbaren Slot in Slot-Reihenfolge und fragt erneut, höchstens 500 Mal.
-Ob das Ziel nach den Verdrängungen überhaupt passt, prüft es vorher nicht. Passt es auch dann nicht, etwa weil die Lücken verstreut
-liegen, sind die verdrängten Samples umsonst aus dem DSP, und der Auftrag wartet auf den nächsten Versuch. `first_fit` prüft die
-Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
+Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, im Emulator geprüft): `place` fragt `first_fit`
+nach einem Platz. Gibt es keinen, prüft `room_fit` vor der ersten Verdrängung, ob das Ziel passt, wenn jedes freigebbare Sample weg
+wäre: `first_fit` über die Zeilen, die bleiben. Eine Lücke zählt also nur am Stück. Passt es so nicht, wird nichts verdrängt
+(siehe [Kein Platz](#kein-platz-not-enough-space)). Sonst verdrängt `place` den ersten freigebbaren Slot in Slot-Reihenfolge und
+fragt erneut, höchstens 500 Mal. `first_fit` prüft die Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
 
 Der Swap hebt den DSP-Frei-Zeiger (`0xC00F9C80`) nur an: `start_install` setzt ihn auf das Ende der neuen Zeile, wenn das höher
 liegt, `boot_pool` beim Start mindestens auf den Anfang des Nutzerbereichs, und `publish` stellt nach der nativen Reservierung den
@@ -185,11 +187,74 @@ Codebereich: Der Splash-Editor belegt `0xC01A2500` bis `0xC01A2FD4`. Ein Swap-Co
 
 Quelle: Messung 2026-11-09/sample-swap-develop
 
+## Kein Platz: Not Enough Space
+
+Passt ein Sample auch dann nicht in den DSP, wenn jedes freigebbare Sample verdrängt wäre (`room_fit`, siehe
+[Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)), wird nichts verdrängt.
+
+- **Auswahl am Part** (OSC-Regler, ein Plugin, das den Part schreibt): Der Part behält sein altes Sample, auch der Wert im Pattern
+  geht darauf zurück, über dieselbe Part-Bearbeitung wie der SAMPLE-Regler (`0xC0048460`, Feld 8, Merker 1). Danach öffnet der
+  Swap das Fehlerfenster der Firmware (Fenster `0x1B`, Fenster-Öffner `0xC0083DB0`) mit "Error" und "Not Enough Space". Die Zeilen
+  kommen über den Code des Patches `sample-errors`, ohne ihn steht dort "Unknown Error.". Das Fenster bleibt wie jedes
+  Fehlerfenster der Firmware bis EXIT. Das Sample wird nicht als gescheitert markiert, der Regler bietet es weiter an.
+- **Patternladen im Stand:** Die native Bindung ersetzt die alten Part-Samples sofort. Ein noch fehlendes Sample macht
+  seinen Part stumm. Damit dürfen die alten Samples weichen, sofern keine belegte Stimme sie liest. Nach dem Laden
+  aktualisiert der Swap die Parts erneut, damit sie das neue Sample spielen.
+- **Patternwechsel beim Spielen:** Die Samples aller aktuellen Parts bleiben bis zum Wechselpunkt geschützt, auch bei
+  stummgeschalteten Parts. Meldet der Allocator bei einem Pattern-Ladeauftrag unter diesem Schutz Platzmangel, kommt der Wechsel
+  trotzdem am normalen Sequenzende. Das gilt auch für die Chain. Die fehlenden Samples laden danach, ihre Parts bleiben
+  bis dahin kurz stumm. Ein Platzmangel hält den Wechsel nicht dauerhaft auf.
+
+Welcher Fall vorliegt, merkt sich der Swap je Part in `AUX + A_ASKED`: der Part-Aktualisierer (`0xC0099FFC`, SAMPLE-Regler) setzt
+das Bit, wenn er auf ein ungeladenes Sample warten muss, die direkte Bindung (`0xC0099D88`, jedes Patternladen) löscht es.
+Gemessen im Emulator: der OSC-Regler ruft nur den Aktualisierer, ein Patternladen im Stand nur die Bindung, für alle 16 Parts.
+
+Gemessen im Emulator, Hacktribe rot, Budget für drei Samples zu 80000 Byte:
+
+- Fall `swap:a_selection_without_room_says_not_enough_space_and_keeps_the_old_sample`: 500, 501 und 502 liegen hintereinander, das
+  Pattern nutzt nur 500 und 502. OSC auf Part 1 von 502 nach 503 mit 100000 Byte: ohne 501 wären 102144 Byte frei, aber in zwei
+  Stücken. 501 bleibt, der Part spielt 502, Pattern und Part-Kopie stehen auf 502, das Fehlerfenster sagt "Not Enough Space". Vorher
+  wurde 501 umsonst verdrängt und der Part verlangte weiter 503, ohne Meldung.
+- Fall `swap:a_selection_with_room_moves_out_an_unused_sample_and_loads`: dasselbe mit 60000 Byte, 501 geht, 503 kommt in seine
+  Lücke, kein Fenster.
+
+Offen: Das alte Sample des Parts, an dem gerade gewählt wird, bleibt bis zum Ende des Ladens geschützt, er spielt es ja weiter. Ein
+neues Sample, das nur an seiner Stelle passen würde, wird deshalb abgelehnt. Am Gerät ist nichts davon geprüft.
+
+Quelle: Messung (Emulator) 2026-12-09, Fälle oben
+
+Gemessen im Emulator auf Korg rot und Hacktribe, Budget für zwei Samples zu 80000 Byte, vier Samples in der Datei:
+
+- `swap:a_full_dsp_selection_switches_then_loads` und `swap:a_full_dsp_chain_switches_then_loads`: 500 und 501 bleiben bis
+  zum ersten Sequenzende geladen, auch wenn einer der Parts stummgeschaltet ist. Erst nach dem Wechsel auf Pattern 1
+  weichen sie für 502 und 503. Beide neuen Samples sind anschließend resident, die PCM stimmt und beide Parts sind spielbar.
+- `swap:a_full_dsp_loads_a_stopped_pattern`: Das neue Pattern lädt im Stand 502 und 503 und bindet beide Parts neu.
+- `swap:an_incomplete_live_pattern_does_not_starve_a_full_dsp_switch`: Dem laufenden Pattern fehlt bereits ein Sample,
+  das neben seinen beiden geladenen Samples nicht passt. Dieser offene Auftrag hält den Wechsel zu einem anderen
+  Pattern nicht auf. Nach dem Wechsel laden dessen zwei Samples mit richtiger PCM.
+- `swap:a_full_dsp_keeps_a_voice_sample_until_native_cleanup_then_loads`: Eine native Stimme liest weiter 500, obwohl die
+  Parts schon neue Samples anfordern. 500 bleibt mit unveränderter PCM geladen, bis die native Stimmenfreigabe gelaufen
+  ist. Danach laden beide neuen Samples. Der Fall prüft die Bindung einzeln, weil der vollständige native Patternlader
+  beim Wechsel selbst die Stimmen freigibt.
+
+Vor der Korrektur blieben im Stand die tatsächlichen Parts auf 500 und 501 gebunden, obwohl die Live-Liste in `PROT`
+bereits 502 und 503 enthielt. `ce_part` schützte damit die alten Samples unbegrenzt. Beim Spielen hielt schon
+`ce_pattern` die alten Samples fest; `REQ` blieb auf dem Ziel und der Wechsel kam nicht. Jeweils nach sechs Sekunden
+Emulatorzeit waren nur 500 und 501 resident. Die native Bindung eines fehlenden Samples setzt die Part-Art auf 254,
+also stumm; die Veröffentlichung und erneute Part-Aktualisierung machen es anschließend spielbar.
+
+`AUX + A_BLOCKED` merkt das Wechselziel, dessen Vorbereitung ein Platzmangel beim Patternladen blockiert. Das gilt auch,
+wenn schon ein Sample des laufenden Patterns fehlt: Der Lader versucht zuerst diesen Auftrag und käme sonst nie zum Ziel.
+Nur das gemerkte Ziel darf die Bereitschaftsprüfung
+mit fehlenden Samples verlassen. Eine neue bestätigte Auswahl und jede Patternbindung löschen den Merker. Die Prüfung
+auf belegte Stimmen in `can_evict_prepared` gilt unverändert. Ein DSP-Transportfehler und ein fremder Kartenbesitzer
+werden weiterhin vor der Prüfung dieses Merkers abgefangen. Am Gerät ist dieses Verhalten noch nicht geprüft.
+
 ## Wann geladen wird: Bereitschaft, Pausen, Rennen
 
 Bereitschaft gegen Planung (gemessen im ARM-Modell und im Emulator):
 
-- Ein Ziel ist bereit, wenn jeder benötigte Nutzerslot, den der Swap laden kann, als aktiv im DSP gefunden wird. Ein Slot, der in der Datei fehlt (gelöscht oder nie auf der Karte) oder dessen Ladeauftrag gescheitert ist, hält den Wechsel nicht auf: der Wechsel kommt, der Part behält die Nummer und bleibt stumm, wie bei der Firmware ohne Swap. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
+- Ein Ziel ist bereit, wenn jeder benötigte Nutzerslot, den der Swap laden kann, als aktiv im DSP gefunden wird oder der Allocator den Platzmangel vor dem Wechsel gemeldet hat. Ein Slot, der in der Datei fehlt (gelöscht oder nie auf der Karte) oder dessen Ladeauftrag gescheitert ist, hält den Wechsel nicht auf: der Wechsel kommt, der Part behält die Nummer und bleibt stumm, wie bei der Firmware ohne Swap. Eingebaute Klänge und leere Part-Einträge sind keine Ladeaufträge.
 - Ohne gültigen Dateikopf hält jeder nicht residente Nutzerslot den Wechsel auf, weil dann nicht feststeht, was fehlt.
 - Nach einem Kartenfehler (`MODE = 2`) lädt nichts mehr, Wechsel kommen sofort, nicht residente Slots bleiben stumm.
 - Ein Seek- oder Lesefehler auf der Swap-Datei schaltet nicht sofort auf `MODE = 2`. FatFs behält einen Plattenfehler im Handle (`FIL + 7`), danach scheitert jeder weitere Aufruf darauf, auch wenn die Karte wieder liest. Der Swap schließt das Handle deshalb, verwirft den Auftrag ohne `FAILED`-Marke und öffnet die Datei beim nächsten Auftrag neu. Erst nach drei Fehlern ohne einen fertigen Auftrag dazwischen (`CARD_RETRIES`, Zähler `AUX + A_RETRY`) oder wenn das Neuöffnen scheitert, gilt die Karte als fehlerhaft.
@@ -210,6 +275,8 @@ Abspielen vor Laden (gemessen im Emulator, Hacktribe rot, develop `bd6819e5`):
 - Vorher lief ein Schritt bis zum Budget von 15 ms weiter und ein Stück war 64 KiB groß; beim Vorauslesen der Nachbar-Patterns dauerten einzelne Schritte bis 175 ms. Gemessen: "Pattern laden" kam 117 und 178 ms nach dem Wechsel, ohne laufenden Schritt nach 0,2 bis 3,6 ms. Das ist der Hänger beim Wechsel, auch wenn alle Samples der Kette schon im DSP liegen.
 - Jetzt prüft der Schritt vor jedem Arbeitsteil, ob im Ring des CommandTask (`[[0xC034057C] + 8]`, Kopf `+8`, Ende `+0xC`, 64 Einträge) eine andere Nachricht wartet, und hört dann sofort auf. Der Rahmen schickt den nächsten Schritt wie bisher. Während der Sequencer spielt (Transport 1), ist ein Stück 16 KiB statt 64 KiB groß, ein Arbeitsteil hält den Task also nur kurz. Im Stand bleibt alles wie vorher.
 - Prioritäten der Tasks (`docs/hintergrund/skript-laufzeit.md`): CommandTask 6, Kartentreiber 5, VoiceTask 7. Der Ladeschritt verdrängt also weiter die VoiceTask, solange er rechnet. Ein Absenken unter die VoiceTask ist nicht gebaut.
+- Preis: das Vorauslesen beim Abspielen wird langsamer, im Fall unten 5,6 MB statt 8,9 MB in derselben Zeit. Für ein
+  Absenken unter die VoiceTask fehlt Code-Platz: die Bereiche des Swaps sind fast voll (siehe "Code-Platz danach").
 
 Fall: `swap:a_switch_load_does_not_wait_behind_the_read_ahead` (Kette 0 und 1, Nachbarn 2 und 249 mit zwölf Samples zu 1 MB, Kartenmodell nahe dem Gerät).
 
@@ -239,7 +306,7 @@ Sprung zum Slot (im Code gelesen, im ARM-Modell und im Emulator gemessen):
 - Gemessen im Emulator: Beim ersten Start auf einer frischen Karte legt die Firmware Ordner an (5 Cluster-Vergaben nach dem Namensdurchgang). Die Tabelle ist danach leer, die ersten Ladevorgänge laufen wie ohne sie. Ab dem zweiten Start derselben Karte gilt sie.
 - Hergeleitet, nicht ausgeschlossen: Alle drei Werte bleiben gleich, obwohl die Kette anders ist. Dafür muss die Datei im selben Mount neu angelegt werden, wieder am selben ersten Cluster beginnen, und die letzte Vergabe muss am selben Cluster enden wie vorher. Der Sprung läse dann an falscher Stelle; `parse` lädt nur einen Datensatz, der die Nummer des Slots trägt.
 - Nicht am Gerät gemessen: die gesparte Zeit je Ladevorgang, und ob auf einer eingerichteten Karte nach dem Start noch etwas Cluster vergibt. Die Ladezeit wurde auch im Emulator nicht neu gemessen (die Messläufe starten auf einer frischen Karte).
-- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind 3896 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
+- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind nach der Kartensperre (siehe [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)) und der Platzprüfung (siehe [Kein Platz](#kein-platz-not-enough-space)) noch 2720 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
 
 Quelle: Messung (Emulator) 2026-12-03, `case_slot_anchor`; ARM-Modell: `test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on`, `test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out` und `test_the_pass_over_the_names_keeps_each_slots_cluster` in `tools/patch/test_sample_swap.py`
 
@@ -253,9 +320,27 @@ Rennen beim Start (gemessen im ARM-Modell, alle Fälle schlugen vor der Korrektu
 
 Quelle: Messung 2026-10-27/sample-swap-1-4
 
+## Karte zwischen Swap und Runtime
+
+FatFs und Korgs Kartentreiber haben keine Sperre. Der Swap liest und schreibt `e2sSample.all` im CommandTask (Priorität 6), die Kartennutzer der Runtime laufen im UI-Task (Priorität 4): Speicher der Plugins (`script_store.s`), `korg.file` (`script_data.s`, `script_file.s`), Bildbetrachter (`script_media.s`), BLECH-Menü (`script_menu.s`, Einstellungsdatei, Plugin-Liste, Export, Startbild) und die FX-Sammlung (`fx_card.s`). Ruft der UI-Task FatFs, während ein Swap-Lesen auf die Karte wartet, setzt die Plattenfunktion `0xC003FC64` den Anfragezeiger des Treibers (`0xC031BEC0` +8) neu, und der `SDCardDriverTask` hält mit der Assertion `SDCardDriver.cpp` Zeile 465 an.
+
+- Jeder FatFs-Aufruf der Runtime geht über `card_call` (`tools/patch/script_card_gate.s`). Zwei Marken in den Bildschirmwörtern des Swaps erlauben einen Aufruf zur Zeit, wie FatFs in seiner reentranten Fassung je Aufruf sperrt: `AUX + 172` hält `"SWPC"`, solange der CommandTask die Karte hat, `AUX + 176` hält `"CARD"`, solange ein anderer Task in einem Aufruf ist.
+- Ein anderer Task setzt `"CARD"` und sieht dann `AUX + 172` an. Hält der CommandTask die Karte, nimmt er die Marke zurück, schläft 1 ms (Schlafroutine des Systems) und versucht es neu. Beim Warten hält er also nie seine Marke.
+- Eine Swap-Runde (`ss_round` in `SEEK_CODE`: erst das Speichern aus SAMPLE EDIT, dann der Schritt) setzt `"SWPC"` für die ganze Runde und sieht dann `AUX + 176` an. Hat sie den UI-Task mitten in einem Aufruf unterbrochen, lässt sie die Runde aus und löscht `POSTED`, der nächste Rahmen schickt sie wieder. Die Runden schickt der Rahmenhaken des UI-Tasks (`ss_frame`); wartet der UI-Task in `card_call`, kommt nach der laufenden Runde keine neue.
+- Ruft die Runtime FatFs aus dem CommandTask außerhalb einer Swap-Runde, setzt der Aufruf `"SWPC"` nur für sich und wartet, solange `"CARD"` steht. Innerhalb einer Swap-Runde laufen sie durch. Vor dem Start des Schedulers (`0xC06A2928` = 0) läuft jeder Aufruf durch: dort kehrt die Schlafroutine nie zurück.
+- Hält `"SWPC"` länger als 2 s (Rest eines Neustarts mitten in einer Runde), gilt es als übrig, wird gelöscht und der Aufruf läuft.
+- Die blaue hat keinen Swap: dort springt `card_call` direkt in die Funktion (`script_card_gate_none.s`).
+- Die Ordner von `KORG/blechtribe` nach dem Start (`mg_frame_later`, UI-Task) gehen ebenso über `card_call`, siehe [Unterordner und rote Sicherung](../messungen/2026-11-09-unterordner-rote-sicherung.md).
+- Verworfen: die Ordner in den CommandTask verlegen. Das verschiebt das Rennen nur: Plugins rufen FatFs aus dem UI-Task,
+  und `plugin_api38_cases` stand dann auf rot, Hacktribe und Hacktribe blau an `SDCardDriver.cpp` Zeile 465 (CI und
+  lokal, PR #892). Darum bleiben alle Aufrufer in ihrem Task, und die Sperre sitzt an jedem FatFs-Aufruf.
+- Nicht gesperrt: Kartenzugriffe von Korgs eigenem Code, etwa der Dateibrowser von IMPORT SAMPLE im UI-Task (dort wartet der Swap ohnehin, Bildschirme 37 und 39) und Korgs Import, den das Vorhören im CommandTask ruft (`preview_command`).
+
+Quelle: Messung im Emulator, `swap_cases.py` Fall `ui_card_call_not_alongside_a_swap_read` (langsame Karte, ein Part auf einem Sample, das der DSP nicht hat, das Schreiben einer `korg.file`-Datei genau dann, wenn der Schritt beginnt). Ohne die Sperre auf rot und Hacktribe die Assertion `SDCardDriver.cpp` Zeile 465, mit ihr steht die Datei auf der Karte und das Sample ist geladen. Am Gerät nicht gemessen.
+
 ## Verlorene Benachrichtigung und neue Zielwahl
 
-Gemessen im Emulator: Ging die Swap-Benachrichtigung absichtlich verloren, bleibt ein einfacher `POSTED`-Merker für immer stehen und der Ladeauftrag läuft nie wieder an. Deshalb zählt ein Ablaufzähler, der Bildschritt benachrichtigt nach 50 Aufrufen erneut (25 Hz, rund 2 s, gemessen 1,99 s Emulatorzeit). Bis zum Laden bleibt das alte Pattern. Erst der Beginn von `ss_step` bestätigt, dass eine Nachricht angenommen wurde, nicht der Rückgabewert des nativen Nachrichtenaufrufs.
+Gemessen im Emulator: Ging die Swap-Benachrichtigung absichtlich verloren, bleibt ein einfacher `POSTED`-Merker für immer stehen und der Ladeauftrag läuft nie wieder an. Deshalb zählt ein Ablaufzähler, der Bildschritt benachrichtigt nach 50 Aufrufen erneut (25 Hz, rund 2 s, gemessen 1,99 s Emulatorzeit). Solange kein Platzmangel vorliegt, bleibt bis zum Laden das alte Pattern. Erst der Beginn von `ss_step` bestätigt, dass eine Nachricht angenommen wurde, nicht der Rückgabewert des nativen Nachrichtenaufrufs.
 
 Ein gescheitertes Ziel blieb nach einer neuen, bestätigten Patternwahl als alter Auftrag eingetragen. Der Haken bei `0xC008205C` läuft, nachdem der native Wähler die Auswahl angenommen und seine Felder gesetzt hat. Nur im aktiven Swap-Modus löst er einen alten Auftrag samt Fehlermarker. Das Auswählen des laufenden Patterns verwirft damit das alte Ziel, eine neue Wahl geht wieder über den normalen Lade- und Bereitschaftsweg. Cache-Generation und vorhandene PCM bleiben. Abgelehnte native Auswahlen und der Karten- oder DSP-Fehlermodus benutzen den Haken nicht.
 
@@ -286,6 +371,8 @@ Nach einem Kartenlesefehler bleibt das Merkmal "unsicher" im Dateibesitz (`FILE_
 Karte gezogen und wieder gesteckt: FatFs' `f_close` auf ein Handle von vor dem Ziehen liefert für immer 9 (`FR_INVALID_OBJECT`). `close_reader` nimmt 9 als geschlossen. Vorher scheiterten danach Speichern, Import und Löschen mit Fehler 4 bis zum Neustart (gemessen im Emulator, Fall `swap:a_card_put_back_still_saves`).
 
 `parse` verlangt, dass der Deskriptor des Datensatzes den angefragten Slot nennt. Zeigt der Index von 501 auf den Datensatz von 503, wird 501 als gescheitert markiert und nicht geladen (gemessen im Emulator, Fall `swap:a_record_of_another_slot_is_not_loaded`).
+
+Ein kaputter Eintrag kostet nur seinen eigenen Slot. Der Start prüft vom Index nur den Dateinamen am Anfang; ein Datensatz, den das Dateiende abschneidet, oder ein Indexeintrag hinter dem Dateiende lässt beim Namensdurchlauf nur diesen Slot aus, die übrigen bekommen ihre Namen und laden bei Bedarf, so wie Korgs eigener Lader an so einem Eintrag vorbei weiterlädt. Vorher brach der Durchlauf die ganze Datei ab und der Swap ging in Modus 2: außer den Samples des ersten Patterns lud keines mehr, der OSC-Drehgeber übersprang sie alle. Ein Lesefehler mitten in der Datei bricht weiter ab. Gemessen im Emulator, Fälle `swap:a_cut_entry_fails_only_its_slot` und `swap:a_behind_entry_fails_only_its_slot`.
 
 ## Part-Auswahl und OSC-Drehgeber
 
@@ -431,6 +518,7 @@ Gebaut auf beiden roten Builds, im Emulator geprüft (`tools/emu/sample_import_m
 - Ablauf: im Dateibrowser von IMPORT SAMPLE öffnet MENU Korgs Platzwahl, ein zweites MENU importiert. Auf einen Nutzerplatz (501 bis 999) schreibt `store_import_new` das Sample nur in die Bibliothek auf der Karte, Korgs Import `0xC003644C` läuft dafür nicht.
 - Laden: spielt das aktuelle Pattern den Platz, lädt der Swap ihn über seinen normalen Auftrag (`pick`, erst was das laufende Pattern braucht). Sonst bleibt das Sample nur auf der Karte und kommt, wenn ein Part es wählt. Für ein frisch importiertes Sample wird kein anderes aus dem DSP verdrängt (gemessen im Emulator: alle vorher geladenen Samples bleiben geladen).
 - Werks-Slots (unter 500) gehen wie bisher an Korgs Import allein, ohne Karte.
+- Größe: Hat die WAV mehr PCM-Bytes als die Nutzerbank des DSP fasst (25 MiB abzüglich 32 Byte Schutzrand, `PCM_MAX` in `tools/patch/sample_import.py`, derselbe Wert wie `SAMPLE_MAX` in `src/sample-file.mjs`), bricht `store_import_new` nach dem Lesen des Kopfes ab, bevor etwas auf die Karte oder in die Liste kommt, und gibt Korgs Code `0x21` zurück. Korgs Fensterklasse zeigt dazu "Memory Full" (Tabelle `0xC00E327C`, Eintrag Code minus 1), der Dateibrowser bleibt stehen. Vorher nahm der Import auch eine WAV mit 25 MiB plus 2 Byte PCM an (Status 0, 26,2 MB in der Bibliothek); ein Tester meldete eine 30-MB-WAV, die in der Liste stand und nach einigen Sekunden verschwand (am Gerät, nicht nachgestellt). Quelle: Messung im Emulator (`size_limit_case` in `tools/emu/sample_import_menu_cases.py`). Die blaue hat ihren eigenen Import mit der Grenze "too big for memory" und braucht es nicht.
 - Blau: das IMPORT SAMPLE der blauen (`tools/patch/user_samples.py`) ist ein eigener Weg und bleibt unverändert.
 
 Test am Gerät, noch nicht gelaufen:

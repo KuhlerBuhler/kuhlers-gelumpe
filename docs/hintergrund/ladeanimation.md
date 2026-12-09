@@ -78,6 +78,10 @@ nach dem Laden hält sie den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann komm
 einem Fehler (Kartenfehler), geht die Animation wie bisher, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
 das Boot-Menü bleiben, wie sie sind.
 
+Nach dem Wechsel auf den Hauptbildschirm zeigt der Emulator 40 bis 100 ms lang Mischbilder, Quelle: Messung (Emulator,
+PR #859), am Gerät nicht gemessen. `loadbar_cases.py` lässt dafür bis 150 ms nach dem Hauptbildschirm Bilder zu, die
+keines der Animation sind.
+
 ## Prüfung vor dem ersten Bild
 
 Was die Firmware prüft (`validateAnimation`, `loading_anim.validate`), jede Abweichung heißt Standard-Blechy:

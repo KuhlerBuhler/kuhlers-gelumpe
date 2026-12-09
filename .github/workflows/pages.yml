@@ -1,0 +1,50 @@
+# Build the browser editor and publish it to GitHub Pages, so it runs on the
+# web without downloading the app. Same static site the Tauri app ships
+# (tools/build-site.mjs); no firmware and no Korg data leave the build.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Only what deploy-pages needs; the build reads the repo and nothing else.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deploy at a time; a newer push to main supersedes an older run.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # build:site assembles dist/; it builds the runtime patches first (Python 3,
+      # preinstalled on the runner).
+      - run: npm run build:site
+      # The custom domain, set on the artifact so it survives every deploy. Not
+      # committed to site/, so it never ships inside the downloadable app.
+      - run: echo 'gelumpe.morgenschiss.de' > dist/CNAME
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

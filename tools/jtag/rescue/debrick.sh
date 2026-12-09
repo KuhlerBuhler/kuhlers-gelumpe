@@ -1,6 +1,6 @@
 #!/bin/bash
 # One-stop debrick on a Raspberry Pi 4 with Korg's original firmware: check the file, find the wire order, load the
-# image into RAM, verify it, start it. SOFTWARE UPDATE is then done with the keys on the device.
+# image into RAM, verify it, start it, then tell the person the keys to SOFTWARE UPDATE: the device writes the flash.
 # Usage: ./debrick.sh [SYSTEM.VSB]     without an argument it offers the files in ./firmware/
 # Nothing here writes flash. Only SOFTWARE UPDATE on the device does, and that step asks first.
 set -u
@@ -20,25 +20,38 @@ FW=${1:-$(pick_firmware)}
 [ -f "$FW" ] || { echo "Datei nicht gefunden: $FW"; exit 1; }
 read -rp "Welche Electribe liegt vor dir? rot (Sampler) oder blau (Electribe 2)? [rot/blau] " color
 case "$color" in b*|B*) model=blue ;; *) model=red ;; esac
+# Korg's 2.02 turns the device off when the power key is held about 2 s once it runs. The rescue needs the key held
+# until then, so it makes the power-off handler (message 0x18, CommandTask) return at once: "bx lr" at its first word.
+# Checked in the emulator on Korg's original red and blue: stock off after 1.07 s, patched still on after 5 s.
+case $model in blue) export PATCH=0xc0034b34=0xe12fff1e ;; *) export PATCH=0xc0038a54=0xe12fff1e ;; esac
 python3 check-vsb.py "$FW" "$model" || exit 1
 tail -c +257 "$FW" > /tmp/debrick-image.bin  # the image without the 0x100 byte VSB head
 
 echo
+./pins-free.sh 11 5 6 13 26 || exit 1  # find-pins.py PINS
 echo "1/3 Schalte die Electribe jetzt EIN. Ich suche die Kabelreihenfolge..."
 sudo python3 find-pins.py --out found.cfg --wait 120 || exit 1
 export CFG=found.cfg
 
 echo
-echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einschalten lade ich die Firmware."
+echo "2/3 Schalte die Electribe AUS und wieder EIN. Sobald der Bootloader fertig ist (ab 10 Sekunden), lade ich die Firmware."
+echo "    Halte den Einschaltknopf gedrückt, bis unten am Gerät die LEDs leuchten. Dann kannst du loslassen."
 ./late.sh /tmp/debrick-image.bin || exit 1
 
-cat <<'MSG'
-
-3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Steht etwas auf dem Display, mach am Gerät weiter:
+echo
+echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Jetzt bist du dran, am Gerät:"
+case $model in blue) du_page=27/28 ;; *) du_page=28/29 ;; esac  # page counter of DATA UTILITY, Korg's 2.02 (emulator)
+# The key walk over JTAG (press2.py update) found DATA UTILITY in the emulator but not on the red on 09.12.: it paged
+# past it. By hand it worked, and the RAM firmware runs stable, so the person presses the keys.
+cat <<MSG
+  Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken.
   MENU drücken
-  mit EDIT bis DATA UTILITY drehen, MENU drücken
-  mit EDIT bis SOFTWARE UPDATE drehen (FACTORY RESET kommt kurz davor)
-  dreimal MENU drücken, beim letzten fragt das Gerät "Are You Sure ?"
-Erst dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. Danach startet es von selbst normal.
+  mit EDIT < (links) bis DATA UTILITY blättern (Seite $du_page), MENU drücken
+  einmal EDIT < : SOFTWARE UPDATE (der letzte Eintrag, davor kommt FACTORY RESET)
+  dreimal MENU drücken: Versionsanzeige, "Are You Sure ?", Ja
+Dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. NICHT ausschalten, bis das Display
+"Please Reboot" zeigt (etwa eine Minute). Mit "python3 press2.py show" siehst du das Display hier.
+Danach Netzteil und Batterien kurz ziehen (der Einschaltknopf schaltet bis dahin nicht aus) und wieder einschalten:
+es startet normal.
 Zeigt das Display "00": das Kabel C272 zum Bedienfeld prüfen, dann nochmal starten.
 MSG

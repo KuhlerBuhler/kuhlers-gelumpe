@@ -229,6 +229,17 @@ Hakenstelle ändert beide Zahlen; sie gehören in denselben PR, sonst wird die U
 Liest BLECH-Code ein neues Hardware-Register, braucht `tools/patch/test_script_vm.py`
 dessen Seite in der Speicherliste (so wie `0x01C40000` für die MMC), sonst stürzen die
 nativen VM-Tests beim Lesen ab.
+Läuft eine neue Routine schon in der Startphase (wie `card_call`), braucht sie dazu ein Paar
+in der Liste der Spannen in `test_public_patch_manifest`. Der Plugin-Pool liegt über dem
+Abbild (`0xC276F000`); Testmaschinen, die die Laufzeit ausführen, mappen ihn selbst (etwa
+`tools/patch/test_script_hooks.py`). Zieht der Pool um, zieht die Abbildung mit.
+
+Kommt ein BLECH-SysEx-Befehl oder ein INFO-Flag dazu, gehören die Zahl der belegten Bytes
+und die Liste der Konstanten in `test/blech-sysex.test.mjs` in denselben PR, sonst wird die
+Unit-CI rot. `data/patches/sample-swap.json` ist aus `tools/patch/sample_swap.py` gebaut und
+eingecheckt: nach jeder Änderung dort neu bauen
+(`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
+`test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
 
 ### Prozesse und Ordner eines Testlaufs
 
@@ -471,9 +482,13 @@ den dieses Python unter Rosetta aufruft. Dass der Kern so für x86_64 entsteht, 
 geprüft); die Intel-Dateien eines Release baut CI auf einem Intel-Runner.
 
 Die App prüft beim Start und alle paar Stunden das neueste Release und zeigt oben "Neue Version
-verfügbar". Ein Klick lädt die passende Datei in den Downloads-Ordner und startet die Installation
-(`src-tauri/src/update.rs`); scheitert das, öffnet die Seite die Release-Seite. Die App ersetzt sich nicht selbst im
-Hintergrund, das bräuchte den Tauri-Updater mit eigenem Signaturschlüssel.
+verfügbar". Ein Klick aktualisiert die App an Ort und Stelle (`src-tauri/src/update.rs`, `tauri-plugin-updater`): sie
+lädt die signierte Datei aus `latest.json` des neuesten Releases, prüft die Signatur, ersetzt sich und startet neu.
+Das geht auf dem Mac (App-Bundle), unter Windows (NSIS-Setup, läuft passiv mit Fortschrittsbalken und startet die App
+neu) und unter Linux als AppImage und als `.deb` (dort über `pkexec` oder `sudo`, das System fragt nach dem Passwort).
+Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows auf ARM, eine von Hand gebaute App), lädt
+die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
+Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
@@ -508,7 +523,8 @@ noch nicht eingebaut.
    Notizen als `release-notes/X.Y.Z.md` (Format unten). Sie sind das, was im Release und im Discord steht. Danach
    `node tools/release-notes.mjs build`: es schreibt `data/release-notes.mjs`, daraus zeigt die App unter Changelogs
    auch die Versionen, deren Release auf GitHub schon gelöscht ist (ohne Downloads, nur Neu, Geändert, Behoben). Ein
-   Test schlägt fehl, wenn die Datei nicht zu `release-notes/` passt. Die Datei `release-notes/X.Y.Z.md` gehört erst in
+   Der Workflow "Test" baut die Datei in jedem Pull-Request neu und pusht sie als eigenen Commit von Blechy, der Test
+   schlägt nur fehl, wenn das nicht gelingt (Fork, Branch inzwischen weiter). Die Datei `release-notes/X.Y.Z.md` gehört erst in
    diesen Release-PR: `tools/release-notes.mjs build` nimmt jede Datei im Ordner, mit einer Datei in einem Feature-PR
    zeigt die App unter Changelogs eine Version, die es noch nicht gibt. Bis dahin steht der Notiztext im PR-Text.
 2. Pull Request `develop` -> `main` mergen. Den Release-PR `release/X.Y.Z` -> `main` merged der Workflow "Release
@@ -520,13 +536,53 @@ noch nicht eingebaut.
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
    `main` endet nach dem ersten Schritt.
 
+**Update in der App.** Der Build signiert die Update-Dateien mit einem eigenen Schlüssel (minisign, nicht Apple oder
+Microsoft): je eine `.sig` neben Setup `.exe`, `.AppImage` und `.deb`, und für beide Macs ein `.app.tar.gz` mit `.sig`
+(`build-apps.yml` gibt ihm Version und Architektur im Namen). `tools/release.mjs` lädt sie hoch und baut daraus
+`latest.json` (`darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64` = AppImage, `linux-x86_64-deb`). Die
+App liest `https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest/download/latest.json` und prüft jede Datei
+gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
+
+- Der private Schlüssel liegt außerhalb des Repos in `~/.tauri/gelumpe-updater.key`, sein Passwort in
+  `~/.tauri/gelumpe-updater.key.password`. In GitHub stehen beide als Secrets `TAURI_SIGNING_PRIVATE_KEY` (Inhalt der
+  Schlüsseldatei) und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Beides gehört in eine Sicherung (Passwortmanager): ohne den
+  Schlüssel nimmt keine installierte App mehr ein Update an, ein neuer Schlüssel heißt, dass alle einmal von Hand
+  installieren.
+- Ohne den Schlüssel (Pull Requests, Forks, eigener Rechner) baut `npm run app:build` (`tools/app-build.mjs`) ohne
+  Update-Dateien. Ein Release ohne sie geht trotzdem raus; die Apps nehmen dann den Installer wie früher.
+- Die erste Version mit dem Updater (1.5) muss jeder einmal von Hand installieren. Erst ab ihr aktualisiert sich die
+  App selbst.
+- Die Windows-Signatur (SignPath, geplant) muss die `.exe` im Build signieren (`bundle.windows.signCommand`), bevor die
+  `.sig` entsteht: die `.sig` gilt für genau die fertigen Bytes, eine spätere Signatur macht das Update kaputt.
+- Lokal signieren: `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/gelumpe-updater.key)"
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/gelumpe-updater.key.password)" npm run app:build -- --bundles ...`
+
+**Beta.** Jeder Push auf `develop` startet den Workflow "Beta" (`.github/workflows/beta.yml`): er baut die Apps auf allen
+Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prerelease mit dem Tag `beta` (neue Dateien
+hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
+neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
+Laufnummer, etwa `1.5.0-beta.12`. Damit ist jede Beta neuer als alle Releases davor und älter als das Release, auf das
+sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien und gibt BLECH > VERSION den Beta-Text
+(`blech_version.mjs`). Nichts davon wird committet.
+
+- Das Prerelease wird nie "latest": `releases/latest` (Updater ohne Beta, `site/app/update.mjs`, Download-Links der
+  Website) zeigt weiter auf das letzte Release, das Skript prüft das nach jeder Beta. Ein Release mit dem Token des
+  Workflows startet keinen anderen Workflow, Discord-Post und Container-Image laufen also nicht; beide überspringen
+  Prereleases zusätzlich. Changelogs in der App blendet die Beta aus, die SEO-Seiten kommen aus `release-notes/`.
+- In der App schaltet Einstellungen > "Beta-Versionen installieren" sie ein. Dann fragt `update.mjs` Release und Beta
+  (Name = Version) ab und nimmt die neuere; für die Beta setzt `src-tauri/src/update.rs` den Endpunkt des Updaters zur
+  Laufzeit auf `releases/download/beta/latest.json`.
+- Ein Pull Request, der `beta.yml` oder `tools/beta-release.mjs` ändert, baut als Trockenlauf und veröffentlicht nichts,
+  ebenso ein Start von Hand auf einem anderen Zweig als `develop`.
+- `tools/release.mjs` löscht beim Release die älteren Releases, die Beta nicht.
+
 **Checkliste je Release.** Was mit jeder Version mitgezogen wird. "Automatisch" heißt: ein Skript schreibt es oder
 ein Test schlägt fehl, wenn es fehlt.
 
 | Was | Wie | Automatisch |
 |-----|-----|-------------|
 | Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
-| Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand, dann `node tools/release-notes.mjs build` | Test, Prüfschritt "due" |
+| Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand; `data/release-notes.mjs` baut der Workflow "Test" im PR nach (lokal: `node tools/release-notes.mjs build`) | Test, Prüfschritt "due" |
 | "Neueste Version von BLECHTRIBE" im Patcher | kommt aus den neuesten Notizen | ja, Test `blech-version` |
 | `data/known-releases.json`: Dateien mit älteren Versionen lassen sich ohne Original updaten | `node tools/known-releases.mjs --hacktribe H.VSB --stock RED.VSB --synth BLUE.VSB` mit allen Tags ab `v1.3.3` und `worktree`, die drei unveränderten 2.02-Dateien vom eigenen Rechner, dazu `--catalog F` für jede weitere Hacktribe-Datei (49/32 und 64/50 Effekte haben verschiedene Katalog-Hashes) | Test `blech-version` meldet fehlende Versionen |
 | `data/patches/verified.json` | der Workflow "Verify patches" committet sie | ja |
@@ -689,7 +745,9 @@ Workflow merged also erst ab dem Release, das ihn nach `main` bringt.
 das Release veröffentlicht ist, postet der Workflow "Discord release" es über den Webhook im Secret
 `DISCORD_WEBHOOK` (`tools/discord-release.mjs`): Titel "BLECHTRIBE X.Y.Z ist da" mit Link und einem Ping an @everyone, darunter die
 Notizen, lange in mehreren Nachrichten, zum Schluss eine Nachricht nur mit dem Link zum Release. Notizen erst danach geändert: den Workflow von Hand mit dem Tag
-starten, er postet das Release noch einmal.
+starten, er postet das Release noch einmal. Jede Beta (`.github/workflows/beta.yml`, nach dem Veröffentlichen, nie im Trockenlauf)
+geht mit demselben Skript in den Beta-Kanal hinter dem Secret `DISCORD_BETA_WEBHOOK`: Titel "Beta X.Y.Z-beta.N" mit Link und den
+Notizen, ohne @everyone und ohne jede Erwähnung. Fehlt das Secret, wird nichts gepostet.
 
 Geprüft wird vorher: alle fünf Ziele da, genau eine Datei je Ziel, alle mit der fälligen Version, `gh`
 angemeldet, das Release gibt es noch nicht, `HEAD` ist `origin/develop`. Scheitert der Push, liegt der
@@ -907,7 +965,16 @@ tools/emu/.venv/bin/python tools/emu/shard_weights.py --source "$QUELLSTAND" \
 
 In der CI läuft sie ungeteilt, in einem Job (`esx-firmware-check.yml`, Job `check`, [oben](#release)).
 
-## Keine öffentliche Seite
+## Öffentliche Seite
 
-Der Editor wird nur als App verteilt. Es gibt bewusst keinen Workflow, der die Seite auf GitHub Pages
-veröffentlicht, und es soll auch keinen geben.
+`.github/workflows/pages.yml` baut die Seite mit `npm run build:site` und veröffentlicht sie auf GitHub Pages unter
+`gelumpe.morgenschiss.de` (die `CNAME` setzt der Workflow, sie liegt nicht in `site/` und geht nicht mit der App). Er läuft
+nur bei einem Push auf `main` (oder von Hand): Änderungen an der Seite, etwa Texte für Suchmaschinen oder den
+Emulator-Bereich, gehen erst mit dem nächsten Release auf `main` live, nicht beim Merge nach `develop`.
+
+`npm run build:site` schreibt dabei auch `robots.txt`, `sitemap.xml`, `llms.txt` und statische Seiten ohne Skript für
+Features und Changelog, Deutsch unter `/features/` und `/changelog/`, Englisch unter `/en/...` (`tools/site-seo.mjs`, aus
+`FEATURES`, den Übersetzungstabellen und `data/release-notes.mjs`). Ihre Texte sind Schlüssel `seo.*` in allen
+Übersetzungstabellen; `tools/site-seo.mjs` steht in der Liste `KEYED` von `test/i18n.test.mjs`, fest geschriebener Text
+dort lässt den Test fehlschlagen. Die Seiten binden `design/colors.min.css` und `design/root.min.css` ein und nutzen nur
+Tokens, mit Klassen `cee-seo-*`. Die Bereiche der App bleiben im URL-Hash, Suchmaschinen sehen davon nur die Startseite.

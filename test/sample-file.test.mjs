@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, toMono16, blueLoad, blueCost, BLUE_MAX, BLUE_ROOM, wavChunks } from "../src/sample-file.mjs";
+import { parseRemote, parseSampleFile, planChange, applyPlan, entryFromWav, freeSlot, cleanSampleName, SampleFileError, HEADER, ESLI, toMono16, blueLoad, blueCost, BLUE_MAX, BLUE_ROOM, SAMPLE_MAX, wavChunks } from "../src/sample-file.mjs";
 import { wav, file, put32 } from "./support/sample-file.mjs";
 
 test("a 48 MiB library accepts another WAV and reads names without reading its audio", async () => {
@@ -210,4 +210,9 @@ test("what the blue loads: slot order, 16 bit only, as many as fit, at most 64",
   assert.equal(blueCost(32), 96);
   assert.equal(blueCost(33), 128);
   assert.equal(BLUE_ROOM, 5643392);
+});
+
+test("a WAV with more PCM than the DSP's user bank is refused, one that fits is taken", () => {
+  assert.throws(() => entryFromWav(wav({ frames: (SAMPLE_MAX >> 1) + 1 }), 500, "Song"), /höchstens 25 MB/);
+  assert.ok(entryFromWav(wav({ frames: SAMPLE_MAX >> 1 }), 500, "Song").length > SAMPLE_MAX);
 });

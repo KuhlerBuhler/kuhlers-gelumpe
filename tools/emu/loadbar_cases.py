@@ -439,7 +439,7 @@ def case_card_error(payload, flash):
                      f"done {done:#x}; the picture stays at {sorted({index(k) for k in after})} over {len(after)} looks after it, not done"))
     # the firmware's box "Card Error" comes with the main screen a few seconds later; the overlay is over by then and the
     # display shows Blechy's card picture instead of the box, until EXIT. Each file the start opens on the dead card waits 4 s
-    # (plugins, effects, the Patterns backup), so the box comes at about 21 s
+    # (plugins, effects), so the box comes several seconds after the loader ended
     picture = spec.card_frame(4)
     while dev.u32(spec.ERR_CODE) != 4 and dev.m.time_ns / 1e9 < 30:
         dev.run(0.1)
