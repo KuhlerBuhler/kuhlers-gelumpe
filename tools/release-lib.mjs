@@ -208,6 +208,41 @@ export function downloadBlock(version, names, lang = "de") {
 }
 
 /**
+ * What the in-app updater (tauri-plugin-updater, src-tauri/src/update.rs) installs, by its platform key in
+ * latest.json. Each file goes up with its `.sig`; build-apps.yml names the Mac archives like the other bundles.
+ */
+export const UPDATER_TARGETS = [
+  { platform: "darwin-aarch64", ext: "app.tar.gz", arch: "aarch64", setup: false },
+  { platform: "darwin-x86_64", ext: "app.tar.gz", arch: "x64", setup: false },
+  { platform: "windows-x86_64", ext: "exe", arch: "x64", setup: true },
+  { platform: "linux-x86_64", ext: "AppImage", arch: "amd64", setup: false },
+  { platform: "linux-x86_64-deb", ext: "deb", arch: "amd64", setup: false },
+];
+
+/** The signed updater files of `version` in a folder listing, and the platform keys that have none. */
+export function updaterFiles(names, version) {
+  const found = [];
+  const missing = [];
+  for (const target of UPDATER_TARGETS) {
+    const end = `_${version}_${target.arch}${target.setup ? "-setup" : ""}.${target.ext}`;
+    const name = names.find(n => n.endsWith(end));
+    if (name && names.includes(`${name}.sig`)) found.push({ platform: target.platform, name, sig: `${name}.sig` });
+    else missing.push(target.platform);
+  }
+  return { found, missing };
+}
+
+/**
+ * latest.json for the updater: `files` are `{ platform, name, signature }` with the text of each `.sig`. The URLs use
+ * GitHub's dotted file names, as the download block does, under the release's tag (the beta's is "beta").
+ */
+export function updaterManifest(version, files, pubDate, tag = `v${version}`) {
+  const platforms = {};
+  for (const f of files) platforms[f.platform] = { signature: f.signature.trim(), url: `${DOWNLOAD_URL}/${tag}/${f.name.replaceAll(" ", ".")}` };
+  return { version, pub_date: pubDate, platforms };
+}
+
+/**
  * The body of the published release: the German block and notes, then "## English" with the English block and
  * notes. The notes file carries the notes only, no download section.
  */
@@ -230,13 +265,13 @@ export function releaseBody(notesText, version, names) {
  */
 export const BASE_BRANCH = "develop";
 export const RELEASE_COMMIT = "@release-commit";
-export const VERSION_FILES = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "data/patches/blech-version.json", "data/patches/blech-version-synth.json"];
+export const VERSION_FILES = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "data/app-version.mjs", "data/patches/blech-version.json", "data/patches/blech-version-synth.json"];
 
 export function planRelease({ tag, sha, assets, older, repo, bump = false, notes = null }) {
   const steps = [];
   if (bump) {
     steps.push({
-      what: `Version ${tag.slice(1)} in die Dateien schreiben (package.json, tauri.conf.json, Cargo.toml, Cargo.lock, blech-version.json)`,
+      what: `Version ${tag.slice(1)} in die Dateien schreiben (package.json, tauri.conf.json, Cargo.toml, Cargo.lock, app-version.mjs, blech-version.json)`,
       cmd: "node",
       args: ["tools/set-version.mjs", tag],
     }, {
@@ -254,7 +289,8 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
     cmd: "gh",
     args: ["release", "create", tag, ...assets, "--repo", repo, "--target", bump ? RELEASE_COMMIT : sha, "--title", tag, ...(notes ? ["--notes-file", notes] : ["--generate-notes"]), "--latest", "--discussion-category", "Announcements"],
   });
-  for (const old of older.filter(t => t !== tag)) {
+  // The beta (tools/beta-release.mjs) is a channel of its own, replaced by the next beta: it stays.
+  for (const old of older.filter(t => t !== tag && t !== BETA_TAG)) {
     steps.push({
       what: `Altes Release ${old} löschen (der Tag bleibt)`,
       cmd: "gh",
@@ -262,4 +298,21 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
     });
   }
   return steps;
+}
+
+/** The one prerelease .github/workflows/beta.yml replaces each time it runs on develop. */
+export const BETA_TAG = "beta";
+
+/**
+ * The version of a beta: the version develop is heading for, then "-beta." and the run number, e.g. "1.5.0-beta.12".
+ * That is the next minor version after the newest release tag, or a version with notes in release-notes/ beyond it.
+ * It is newer than every release so far and older than the release it leads to, so the updater moves a beta tester on
+ * to each newer beta and, with the beta switched off, to the next release. It never goes down: a beta never
+ * replaces a newer one.
+ */
+export function betaVersion({ tags, notes = [], run }) {
+  if (!/^\d+$/.test(String(run))) throw new Error(`Laufnummer fehlt: ${run}`);
+  let next = nextVersion(latestVersion(tags), "minor");
+  for (const version of notes) if (parseVersion(version) && compareVersions(version, next) > 0) next = version.replace(/^v/, "");
+  return `${next}-beta.${run}`;
 }

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RELEASE_NOTES } from "../data/release-notes.mjs";
+import { VERSION } from "../data/app-version.mjs";
 import { VERSION_FILE, VERSION_PATCHES, VERSION_WIDTH, versionPatch, versionText } from "../tools/patch/blech_version.mjs";
 
 const read = path => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
@@ -36,6 +37,10 @@ test("each set has the variant for its builds, and no other patch of it writes t
       }
     }
   }
+});
+
+test("data/app-version.mjs carries the version of package.json, so the page shows the version the build set", () => {
+  assert.equal(VERSION, version, "node tools/set-version.mjs writes both");
 });
 
 test("a version that does not fit is refused", () => {

@@ -107,12 +107,15 @@ def to_question(press=press, screen=screen, say=print):
     `say` gets one line per step. Returns None, or what went wrong."""
     say("  MENU: Menü öffnen")
     press("menu")
+    seen = []
     for _ in range(40):
-        if screen()[0] == DU_PAGE: break
-        say("  EDIT <: eine Menüseite zurück")
+        n = screen()[0]
+        if n == DU_PAGE: break
+        seen.append(n)
+        say(f"  EDIT <: eine Menüseite zurück (Bildschirm {n})")
         press("left")
     else:
-        return "DATA UTILITY nicht gefunden."
+        return f"DATA UTILITY nicht gefunden. Gesehene Bildschirme: {' '.join(map(str, seen))}"
     say("  DATA UTILITY erreicht. MENU: Liste öffnen")
     press("menu")
     if screen()[0] != DU_LIST: return "Die Liste von DATA UTILITY ging nicht auf."
@@ -126,12 +129,19 @@ def to_question(press=press, screen=screen, say=print):
     return None
 
 
-def wait_main(seconds=90):
-    """Wait until the firmware shows its main screen (number 1), True when it did."""
-    end = time.time() + seconds
-    while time.time() < end:
+STUCK = """Die Firmware läuft, kommt aber nicht über den Startbildschirm hinaus (das Display zeigt "00" oder nichts).
+Meist wartet sie auf das Bedienfeld: das Flachbandkabel C272 zwischen Hauptplatine und Bedienfeld steckt nicht richtig.
+Schalte das Gerät aus (geht es mit dem Knopf nicht aus: Netzteil und Batterien ziehen), stecke das Kabel gerade ein
+und starte die Rettung noch einmal."""
+
+
+def wait_main(seconds=90, screen=screen, sleep=time.sleep, now=time.time):
+    """Wait until the firmware shows its main screen (number 1), True when it did. Stuck on screen 0 (no screen yet, the
+    "00" frame) is what the red showed on the device with the panel cable C272 loose: the firmware waits for the panel."""
+    end = now() + seconds
+    while now() < end:
         if screen()[0] == 1: return True
-        time.sleep(1)
+        sleep(1)
     return False
 
 
@@ -158,7 +168,8 @@ if __name__ == "__main__":
         if k == "install": install()
         elif k == "update":
             print("Warte auf den Hauptbildschirm der Firmware...")
-            if not wait_main(): show(); raise SystemExit("Die Firmware kam nicht bis zum Hauptbildschirm.")
+            if not wait_main():
+                show(); print(STUCK, file=sys.stderr); sys.exit(3)  # 3: debrick.sh skips the hand-key help
             install()
             print("Hauptbildschirm da. Ich drücke die Tasten:")
             err = to_question()

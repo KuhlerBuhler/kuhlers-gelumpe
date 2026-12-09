@@ -9,7 +9,7 @@ import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toast } from "./toast.mjs";
 import { t, tNodes, locale, language } from "./i18n.mjs";
-import { isNewer } from "./update.mjs";
+import { BETA_TAG, isNewer } from "./update.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 
 const REPO = "KuhlerBuhler/kuhlers-gelumpe";
@@ -186,7 +186,8 @@ export function changelogPage(root, tab, fetchImpl = globalThis.fetch) {
     let releases = null;
     try {
       const res = await fetchImpl(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { Accept: "application/vnd.github+json" } });
-      if (res.ok) releases = (await res.json()).filter(r => !r.draft);
+      // The beta (update.mjs) is a test build that the next beta replaces, no version of its own.
+      if (res.ok) releases = (await res.json()).filter(r => !r.draft && r.tag_name !== BETA_TAG);
     } catch {}
     if (!releases?.length) {
       offline = true;

@@ -3,7 +3,7 @@
 [English](jtag-debrick.en.md). Der letzte Weg, wenn die Electribe nach einem kaputten Update nur noch einen weißen
 Bildschirm oder "00" zeigt und keine Update-Abfrage mehr kommt. Ein Raspberry Pi 4 lädt eine [Firmware](glossary.md#firmware) über den
 [JTAG](glossary.md#jtag)-Stecker J9 in den [RAM](glossary.md#ram) und startet sie; danach holt SOFTWARE UPDATE die Firmware von der Karte zurück in
-den [Flash](glossary.md#flash). Die Tasten dafür drückt der Pi über JTAG, das Gerät darf auf dem Kopf liegen. So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
+den [Flash](glossary.md#flash). Die Tasten dafür drückst du am Gerät, der Pi sagt dir, welche. So am 13.11.2026 an einer roten Electribe gemacht (**gemessen**). Die Skripte liegen in
 `tools/jtag/rescue/`, Einzelheiten in deren [README](../tools/jtag/rescue/README.md).
 
 Die Rettung nimmt immer **Korgs Original-Firmware 2.02** für dein Modell, auch wenn vorher Hacktribe oder
@@ -49,18 +49,22 @@ schreibt, und das fragt das Gerät selbst nach.
    Stiftleiste ab Pin 1 (eckiges Lötauge), nicht die GPIO-Nummern.
 5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen und sagen, ob die
    Electribe rot oder blau ist. Das Skript prüft, ob die Datei Korgs Original für dieses Modell ist. Dann tun, was
-   es sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten, 45 s warten. Es lädt die
+   es sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten und den Einschaltknopf gedrückt halten, bis unten am Gerät die LEDs leuchten (sonst
+   geht es wieder aus). Ab 10 s prüft es, ob der Bootloader fertig ist, und versucht es bis zu sechsmal; hängt die
+   CPU im Boot-ROM, startet es sie neu. Läuft auf dem Pi ein anderes Programm auf denselben Pins (etwa ein
+   Display-Skript), sagt es das vorher. Es lädt die
    Firmware in den RAM, liest sie zurück und vergleicht. Stimmt etwas nicht, steht da "Kabel prüfen
    (Wackelkontakt?)" und es startet nichts.
-6. **SOFTWARE UPDATE.** Läuft die Firmware, drückt `debrick.sh` die Tasten über JTAG (`press2.py`): MENU, EDIT <
-   bis DATA UTILITY, MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY RESET), MENU
-   (Versionsanzeige), MENU ("Are You Sure ?"). Jeden Schritt meldet es im Fenster und prüft am
-   Bildschirm im RAM, dass er geklappt hat; am Ende zeigt es das Display. Dann drückt es ohne Rückfrage das letzte MENU, und das Gerät schreibt
-   die Firmware von der Karte in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display "Please Reboot" zeigt, dann aus und
-   ein. Klappen die Tasten über JTAG nicht, sagt das Skript, wie es am Gerät geht (dieselbe Folge von Hand).
-   Im [Emulator](glossary.md#emulator) mit Korgs 2.02 rot und blau geprüft (`tools/emu/jtag_keys_probe.py`,
-   **gemessen**); am Gerät ist der Weg über JTAG mit Korgs Original noch nicht gegangen (**offen**), die blaue nur
-   beim Tester.
+6. **SOFTWARE UPDATE.** Läuft die Firmware, sagt `debrick.sh` die Tasten an, du drückst sie am Gerät: MENU, EDIT <
+   bis DATA UTILITY (Seite 28/29 an der roten, 27/28 an der blauen), MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY
+   RESET), dann dreimal MENU (Versionsanzeige, "Are You Sure ?", Ja). Das Gerät schreibt die Firmware von der Karte
+   in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display
+   "Please Reboot" zeigt, dann Netzteil und Batterien kurz ziehen und wieder einschalten: Die Rettung hat Korgs
+   Abschalten per Knopf im RAM abgeschaltet, damit langes Halten das Gerät nicht ausschaltet (rot `0xc0038a54`, blau
+   `0xc0034b34`, im Emulator geprüft). Von Hand klappte das am roten Gerät (**gemessen**). Die Tasten über JTAG
+   (`press2.py update`) finden DATA UTILITY im [Emulator](glossary.md#emulator) mit Korgs 2.02 rot und blau
+   (`tools/emu/jtag_keys_probe.py`, **gemessen**), am roten Gerät blätterten sie daran vorbei (**offen**, Grund
+   unbekannt).
 
 ## Einfacher: vom eigenen Computer aus
 

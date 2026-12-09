@@ -41,7 +41,9 @@ nichts.
   `SD:/KORG/blechtribe/Patterns`.
 - Fehlt der Ordner, gibt `f_opendir` `FR_NO_PATH` und Korgs Browser geht von selbst nach `SD:`.
 - Upper Folder geht von `Patterns` nach `SD:`, nicht eine Ebene hoch: Korgs Browser zählt seine Ebenen selbst mit.
-- IMPORT SAMPLE (Erzeuger `0xC0061104`) teilt das Objekt, nicht den Schritt: nach dessen Browser öffnet der Import dort.
+- IMPORT SAMPLE teilt auch den Schritt `0xC00313B8`. Die Umleitung gilt nur für IMPORT PATTERN (Bildschirm 17) und
+  IMPORT ALL PATTERN (43). IMPORT SAMPLE behält seinen eigenen Ordnerzustand
+  ([Pfadzustand des Sample-Browsers](2026-12-09-import-browser-pfad.md)).
 - Den Pfad der gewählten Datei baut der Import nicht aus dem Browser-Ordner (#590, 16.11.): er hat einen eigenen
   Ordner-String `0xC0691224` (`SD:` aus `0xC0060FE0`, je Ordner `/` und Name in `0xC0061110`) und kopiert ihn in den Ordner
   seiner Dateiliste (`0xC0345ECC+0x318` = `0xC03461E4`). Deren `0xC003CA08` setzt Ordner + `/` + Name zusammen, das geht über

@@ -7,12 +7,18 @@
  *                                                          build the fingerprint file from your own Korg files; windows that
  *                                                          also occur in FILE (our own binaries, which share the C library
  *                                                          with Korg's firmware) are left out
+ *   node tools/korg-guard.mjs --build OUT --merge SOURCE... [--except FILE...]
+ *                                                          the same, but keeps every fingerprint OUT already holds
  *
- * A hit is any of: a Korg file header (system file, pattern file, sample collection, a WAV with Korg's
- * sample chunk), a Korg file name, or enough fingerprints of Korg data inside the bytes, also when the
- * bytes sit in the file as hex or base64 text. The fingerprints are content defined: of every 64-byte window
- * whose rolling hash hits a fixed pattern, only a truncated SHA-256 is kept. Nothing of the data itself is
- * stored, and a slice cut out at any offset still carries the windows it had.
+ * data/korg-fingerprints.bin holds the fingerprints of Korg's Electribe 2 files and of the ESX-1's three system
+ * files (.BFS, .BSS, .BDS).
+ *
+ * A hit is any of: a Korg file header (system file, ESX-1 bootloader, OS or DSP file, pattern file, sample
+ * collection, a WAV with Korg's sample chunk), a raw SmartMedia image (the NAND file of the ESX-1 emulator
+ * holds the firmware), a Korg file name, or enough fingerprints of Korg data inside
+ * the bytes, also when the bytes sit in the file as hex or base64 text. The fingerprints are content defined:
+ * of every 64-byte window whose rolling hash hits a fixed pattern, only a truncated SHA-256 is kept. Nothing
+ * of the data itself is stored, and a slice cut out at any offset still carries the windows it had.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -28,11 +34,18 @@ const MOD = 1_000_000_007;
 
 const HEADERS = [
   { what: "Korg system file (firmware)", test: b => ascii(b, 0, 16) === "KORG SYSTEM FILE" },
+  // ESX-1 firmware (ESX0101F.BFS bootloader, ESX0102N.BSS OS, ESX0102D.BDS DSP): "KORG", a 32-bit model id,
+  // the type ("BFS ", "BSS ", "BDS" and a zero byte) and eight version digits. The user data file (*.BUS) has
+  // no known header yet; its name is refused (NAMES).
+  { what: "Korg ESX-1 system file (firmware)", test: b => ascii(b, 0, 4) === "KORG" && /^B[FSD]S[ \0]\d{8}$/.test(ascii(b, 8, 12)) },
+  // A raw SmartMedia image (528 bytes a page, the CIS first): the ESX-1 emulator's NAND file holds the OS and DSP
+  // program, a card image Korg's samples.
+  { what: "raw SmartMedia image (NAND, holds firmware)", test: b => b.length % (528 * 32) === 0 && b.subarray(0, 10).equals(Buffer.from("0103d901ff1802df0120", "hex")) },
   { what: "Korg pattern file", test: b => ascii(b, 0, 4) === "KORG" && ascii(b, 16, 9) === "e2sampler" },
   { what: "Korg sample collection (e2sSample.all)", test: b => ascii(b, 0, 14) === "e2s sample all" },
   { what: "WAV with Korg's sample chunk", test: b => ascii(b, 0, 4) === "RIFF" && ascii(b, 8, 4) === "WAVE" && indexOf(b, "esli") >= 0 && indexOf(b, "korg") >= 0 },
 ];
-const NAMES = [/\.vsb$/i, /\.e2sallpat$/i, /\.e2spat$/i, /e2ssample\.all$/i];
+const NAMES = [/\.vsb$/i, /\.bfs$/i, /\.bss$/i, /\.bds$/i, /\.bus$/i, /\.nand$/i, /\.e2sallpat$/i, /\.e2spat$/i, /e2ssample\.all$/i];
 
 function ascii(b, at, n) {
   return b.length >= at + n ? b.subarray(at, at + n).toString("latin1") : "";
@@ -71,12 +84,17 @@ function decodedRuns(bytes) {
   return runs;
 }
 
+/** The keys of a fingerprint file. */
+function readKeys(file) {
+  const raw = readFileSync(file);
+  const keys = new Set();
+  for (let i = 0; i + 8 <= raw.length; i += 8) keys.add(raw.subarray(i, i + 8).toString("hex"));
+  return keys;
+}
+
 function loadKnown() {
   try {
-    const raw = readFileSync(FINGERPRINTS);
-    const known = new Set();
-    for (let i = 0; i + 8 <= raw.length; i += 8) known.add(raw.subarray(i, i + 8).toString("hex"));
-    return known;
+    return readKeys(FINGERPRINTS);
   } catch {
     return new Set();
   }
@@ -104,12 +122,16 @@ function main(args) {
   if (args[0] === "--build") {
     const cut = args.indexOf("--except");
     const [, out, ...sources] = cut < 0 ? args : args.slice(0, cut);
+    const merge = sources[0] === "--merge";
+    if (merge) sources.shift();
     const own = cut < 0 ? [] : args.slice(cut + 1);
+    const kept = merge ? readKeys(out) : new Set();
     const all = new Set();
     for (const s of sources) for (const f of fingerprints(readFileSync(s))) all.add(f);
     for (const s of own) for (const f of fingerprints(readFileSync(s))) all.delete(f);
+    for (const f of kept) all.add(f);
     writeFileSync(out, Buffer.concat([...all].sort().map(f => Buffer.from(f, "hex"))));
-    console.log(`${all.size} fingerprints from ${sources.length} file(s) -> ${out}`);
+    console.log(`${all.size} fingerprints from ${sources.length} file(s)${merge ? ` and the ${kept.size} of ${out}` : ""} -> ${out}`);
     return 0;
   }
   const known = loadKnown();

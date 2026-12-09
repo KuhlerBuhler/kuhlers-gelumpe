@@ -81,9 +81,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 ## Hard rules
 
 - **No Korg data in the repository, ever.** No firmware image, no slice of one, no factory
-  pattern, no sample, not even as a test fixture. `*.VSB`, pattern backups and sample files are
-  gitignored. Tests build their own data (`test/helpers.mjs`). The Korg data guard closes a pull
-  request that carries any.
+  pattern, no sample, not even as a test fixture. `*.VSB`, the ESX-1 firmware files (`*.BFS`,
+  `*.BSS`, `*.BDS`), its user data (`*.BUS`) and NAND images of the ESX-1 emulator (`*.nand`), pattern backups and sample
+  files are gitignored. Tests build their own data
+  (`test/helpers.mjs`). The Korg data guard closes a pull request that carries any.
 - `.e2/factory-profile.json` is derived from the user's firmware and gitignored for the same reason.
 - `thoughts/` is local working state and gitignored: never add files from it.
 - **Never send anything to a real device without the owner's consent.** The emulator is the
@@ -240,5 +241,5 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
   after the other or in one pull request, not in parallel. App changes may run in parallel.
 - A release: `node tools/set-version.mjs X.Y.Z`, notes in `release-notes/X.Y.Z.md` (German, then
-  `## English`), `node tools/release-notes.mjs build`. Details in
+  `## English`), `node tools/release-notes.mjs build` (the Test workflow also commits the rebuilt file on PR branches). Details in
   [docs/development.md](docs/development.md), "Release".

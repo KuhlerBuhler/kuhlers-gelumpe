@@ -4,6 +4,11 @@
  *
  *   DISCORD_WEBHOOK=<url> node tools/discord-release.mjs <release.json>
  *
+ * A prerelease (the beta, tools/beta-release.mjs, posted by .github/workflows/beta.yml) goes to the webhook in
+ * DISCORD_BETA_WEBHOOK instead: "Beta <version>" with the notes and the link, no @everyone, no mention at all,
+ * as "Blechy" with assets/blechy/avatar.png (the head from head.png, scaled up without smoothing).
+ * Without the webhook of its kind nothing is posted.
+ *
  * release.json is the release as GitHub's API gives it (tag_name, html_url, body). The notes go
  * out as embeds of at most 4000 characters, one message each, cut at line ends; the English part
  * (under "## English") starts a message of its own, after the German one; a last message with
@@ -41,8 +46,31 @@ export function splitBody(body, max = PART) {
   return [...split(de, max), ...(en === null ? [] : split(`${ENGLISH_HEADING}\n\n${en}`, max))];
 }
 
+/** Name and picture every beta post shows, whatever the webhook in Discord is set to. */
+export const BETA_AUTHOR = {
+  username: "Blechy",
+  avatar_url: "https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/assets/blechy/avatar.png",
+};
+
+/** The messages for a beta: the title with the link and the notes, posted as Blechy, nothing pings. */
+export function betaMessages(release) {
+  const version = String(release.name || release.tag_name).replace(/^v/, "");
+  const parts = splitBody(release.body);
+  if (!parts.length) parts.push("");
+  return parts.map((description, i) => ({
+    ...BETA_AUTHOR,
+    allowed_mentions: { parse: [] },
+    embeds: [{
+      ...(i === 0 ? { title: `Beta ${version}`, url: release.html_url } : {}),
+      description,
+      color: 0xd8232a,
+    }],
+  }));
+}
+
 /** The messages for one release: the first pings @everyone and carries the title and the link, the last only the link. */
 export function messages(release) {
+  if (release.prerelease) return betaMessages(release);
   const version = String(release.tag_name).replace(/^v/, "");
   const parts = splitBody(release.body);
   if (!parts.length) parts.push("");
@@ -58,12 +86,13 @@ export function messages(release) {
 }
 
 async function main() {
-  const hook = process.env.DISCORD_WEBHOOK;
+  const release = JSON.parse(readFileSync(process.argv[2], "utf8"));
+  const name = release.prerelease ? "DISCORD_BETA_WEBHOOK" : "DISCORD_WEBHOOK";
+  const hook = process.env[name];
   if (!hook) {
-    console.log("DISCORD_WEBHOOK fehlt, nichts gepostet.");
+    console.log(`${name} fehlt, nichts gepostet.`);
     return;
   }
-  const release = JSON.parse(readFileSync(process.argv[2], "utf8"));
   for (const body of messages(release)) {
     const r = await fetch(`${hook}?wait=true`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error(`Discord antwortet ${r.status}: ${await r.text()}`);

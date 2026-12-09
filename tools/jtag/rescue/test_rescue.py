@@ -60,7 +60,9 @@ for c in sys.argv[1:]:
     log.write(c + "\n")
     print(">", c)
     if "arm mrc 15 0 2 0 0" in c:
-        print("0x8001c000")
+        print(os.environ.get("FAKE_TTB", "0x8001c000"))
+    if c == "capture {reg pc}":
+        print("pc (/32): " + os.environ.get("FAKE_PC", "0xc0001234"))
     if "load_image" in c and os.environ.get("FAKE_LOADERR") and "0xc0010000" in c:
         print("Error: JTAG error while reading cpsr")
     elif "load_image" in c:
@@ -75,6 +77,7 @@ for c in sys.argv[1:]:
         open(m.group(1), "wb").write(data)
 '''
 FAKE_SUDO = '''#!/bin/sh
+echo "$*" >> sudo.log
 case "$*" in
   *openocd*) echo "Info : [omapl138.arm] Examination succeed" ;;
 esac
@@ -83,7 +86,7 @@ exit 0
 
 
 class RescueReadback(unittest.TestCase):
-    def run_rescue(self, corrupt=False, loaderr=False):
+    def run_rescue(self, corrupt=False, loaderr=False, ttb=None, pc=None):
         with tempfile.TemporaryDirectory() as d:
             shutil.copy(os.path.join(HERE, "rescue.sh"), d)
             open(os.path.join(d, "oc.py"), "w").write(FAKE_OC)
@@ -99,7 +102,11 @@ class RescueReadback(unittest.TestCase):
                 env["FAKE_CORRUPT"] = "1"
             if loaderr:
                 env["FAKE_LOADERR"] = "1"
-            r = subprocess.run(["bash", os.path.join(d, "rescue.sh"), image], env=env, capture_output=True, text=True)
+            if ttb:
+                env.update(FAKE_TTB=ttb, FAKE_PC=pc)
+            r = subprocess.run(["bash", os.path.join(d, "rescue.sh"), image], env=env, capture_output=True, text=True,
+                               cwd=d)
+            self.kills = open(os.path.join(d, "sudo.log")).read().count("pkill openocd")
             return r, open(os.path.join(d, "oc.log")).read()
 
     def test_good_readback_starts_the_image(self):
@@ -110,6 +117,7 @@ class RescueReadback(unittest.TestCase):
         self.assertEqual(log.count("load_image"), 4)
         self.assertIn("Lade Firmware: 4 von 4 (100 %)", r.stdout)
         self.assertIn("Prüfe Firmware: 4 von 4 (100 %)", r.stdout)
+        self.assertEqual(self.kills, 1)  # OpenOCD stays for press2.py
 
     def test_bad_readback_stops_before_start(self):
         r, log = self.run_rescue(corrupt=True)
@@ -123,6 +131,22 @@ class RescueReadback(unittest.TestCase):
         self.assertIn("Verbindung beim Laden verloren", r.stdout)
         self.assertEqual(log.count("load_image"), 2)
         self.assertNotIn("dump_image", log)
+        self.assertEqual(self.kills, 2)  # a failed run frees the pins for find-pins.py
+
+    def test_boot_loader_not_done_resumes(self):
+        r, log = self.run_rescue(ttb="0x00000000", pc="0x80001000")
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("capture resume", log)
+        self.assertNotIn("mww 0x01c21028", log)
+        self.assertNotIn("load_image", log)
+
+    def test_rom_hang_resets_by_watchdog(self):
+        r, log = self.run_rescue(ttb="0x00000000", pc="0xfffd45e0")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("dump_image", log)  # the readings for a bug report
+        self.assertLess(log.index("mww 0x01c21028 0xa5c64000"), log.index("mww 0x01c21028 0xda7e4000"))
+        self.assertNotIn("load_image", log)
+        self.assertEqual(self.kills, 2)
 
 
 _spec2 = importlib.util.spec_from_file_location("press2", os.path.join(HERE, "press2.py"))
@@ -166,6 +190,35 @@ class Press2Way(unittest.TestCase):
         red, blue = p2.build("red"), p2.build("blue")
         self.assertNotEqual(red, blue)
         self.assertLessEqual(p2.STUB + 4 * len(red), p2.RETPC)
+
+
+class StuckAndLost(unittest.TestCase):
+    """The two ways a started firmware went wrong on the red (09.12.): stuck on the "00" start screen, and OpenOCD dying."""
+
+    def test_stuck_on_start_screen_times_out(self):
+        clock = [0.0]
+        tick = lambda _s: clock.__setitem__(0, clock[0] + 1)
+        self.assertFalse(p2.wait_main(90, screen=lambda: (0, None), sleep=tick, now=lambda: clock[0]))
+        self.assertIn("C272", p2.STUCK)
+
+    def test_main_screen_ends_the_wait(self):
+        seen = iter([(None, None), (0, None), (1, 0)])
+        self.assertTrue(p2.wait_main(90, screen=lambda: next(seen), sleep=lambda _s: None))
+
+    def test_closed_openocd_stops_instead_of_hanging(self):
+        jt = sys.modules["jt"]
+
+        class Dead:
+            def sendall(self, _b): pass
+            def recv(self, _n): return b""
+
+        old, jt._s = jt._s, Dead()
+        try:
+            with self.assertRaises(SystemExit) as e:
+                jt.cmd("halt")
+            self.assertIn("ausgegangen", str(e.exception))
+        finally:
+            jt._s = old
 
 
 if __name__ == "__main__":
