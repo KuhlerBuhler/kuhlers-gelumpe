@@ -519,6 +519,9 @@ export default {
 
   "update.cannot": "Die App kann sich hier nicht selbst aktualisieren.",
   "update.installing": "Installation startet …",
+  "update.installingInPlace": "Wird installiert, die App startet gleich neu …",
+  "update.restarts": "App startet neu",
+  "update.restartsToast": "Die neue Version ist installiert. Die App startet neu.",
   "update.loadingPercent": "Lade … {percent} %",
   "update.loading": "Lade …",
   "update.quits": "Installation läuft, die App schließt sich",
