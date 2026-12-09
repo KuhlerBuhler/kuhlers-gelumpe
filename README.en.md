@@ -167,6 +167,17 @@ xattr -dr com.apple.quarantine "/Applications/Kuhlers GELUMPE.app"
 On Windows, SmartScreen shows a warning: "More info", then "Run anyway". The `-setup.exe` carries
 WebView2 and installs it when it is missing (e.g. on Windows 10), without needing the internet.
 
+### Test the beta
+
+To try new things before everyone else, switch on "Install beta versions" in the app's settings. A beta is the newest
+test version before it is finished, and it can still have bugs. With the switch on, the app gets every new beta by
+itself, and the firmware patcher builds BLECHTRIBE as a beta (BLECH > VERSION then shows, for example, "BLECH 1.5
+BETA"). You no longer need patch files from Discord for this.
+
+- Install app 1.5 by hand once. From that version on it updates itself, to the betas too.
+- If you switch it off again, the beta stays until a finished version newer than it comes out. That one then comes by
+  itself. Going back to an older version only works by installing it by hand.
+
 ## Quick start from source
 
 **In the browser.** You need Node.js 20 or later, and for the emulator Python 3.10 or later.
