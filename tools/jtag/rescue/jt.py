@@ -15,7 +15,7 @@ def cmd(c):
         pass
     if not out.endswith(b"\x1a"):
         raise SystemExit("Keine Verbindung mehr zum Gerät. Ist die Electribe ausgegangen? Dann einschalten, den "
-                         "Einschaltknopf gedrückt halten und die Rettung noch einmal starten.")
+                         "Einschaltknopf gedrückt halten, bis unten die LEDs leuchten, und die Rettung noch einmal starten.")
     return out[:-1].decode()
 def rd(addr, n):
     words = []

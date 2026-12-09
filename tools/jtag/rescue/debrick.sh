@@ -21,6 +21,10 @@ FW=${1:-$(pick_firmware)}
 [ -f "$FW" ] || { echo "Datei nicht gefunden: $FW"; exit 1; }
 read -rp "Welche Electribe liegt vor dir? rot (Sampler) oder blau (Electribe 2)? [rot/blau] " color
 case "$color" in b*|B*) model=blue ;; *) model=red ;; esac
+# Korg's 2.02 turns the device off when the power key is held about 2 s once it runs. The rescue needs the key held
+# until then, so it makes the power-off handler (message 0x18, CommandTask) return at once: "bx lr" at its first word.
+# Checked in the emulator on Korg's original red and blue: stock off after 1.07 s, patched still on after 5 s.
+case $model in blue) export PATCH=0xc0034b34=0xe12fff1e ;; *) export PATCH=0xc0038a54=0xe12fff1e ;; esac
 python3 check-vsb.py "$FW" "$model" || exit 1
 tail -c +257 "$FW" > /tmp/debrick-image.bin  # the image without the 0x100 byte VSB head
 
@@ -31,6 +35,7 @@ export CFG=found.cfg
 
 echo
 echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einschalten lade ich die Firmware."
+echo "    Halte den Einschaltknopf gedrückt, bis unten am Gerät die LEDs leuchten. Dann kannst du loslassen."
 ./late.sh /tmp/debrick-image.bin || exit 1
 
 echo
@@ -47,7 +52,8 @@ if [ $rc = 0 ]; then
   cat <<'MSG'
 Das Gerät schreibt jetzt die Firmware von der SD-Karte in den Flash. NICHT ausschalten, bis das Display
 "Please Reboot" zeigt (etwa eine Minute). Mit "python3 press2.py show" siehst du das Display.
-Danach aus- und einschalten: es startet normal.
+Danach Netzteil und Batterien kurz ziehen (der Einschaltknopf schaltet bis dahin nicht aus) und wieder einschalten:
+es startet normal.
 MSG
   exit 0
 fi

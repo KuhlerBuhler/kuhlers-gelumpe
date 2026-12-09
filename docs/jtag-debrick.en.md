@@ -50,14 +50,17 @@ device asks first.
    header from pin 1 (square pad), not GPIO numbers.
 5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware and say whether the
    electribe is red or blue. The script checks the file is Korg's original for that model. Then do what it says:
-   switch the device on (it looks for the wire order), off and on again, wait 45 s. It loads the firmware into RAM,
+   switch the device on (it looks for the wire order), off and on again, and hold the power key until the LEDs at the bottom light up (or it goes off
+   again); first wait 45 s. It loads the firmware into RAM,
    reads it back and compares. If anything differs it says "Kabel prüfen (Wackelkontakt?)" (check the wires, loose
    contact?) and starts nothing.
 6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` presses the keys over JTAG (`press2.py`): MENU, EDIT <
    to DATA UTILITY, MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET comes before it), MENU (the
    versions), MENU ("Are You Sure ?"). It reports each step in the window and checks the
    screen in RAM that it worked; at the end it shows the display. Then it presses the last MENU without asking, and the device writes the firmware
-   from the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows "Please Reboot", then off and on. If the keys
+   from the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows "Please Reboot", then pull mains and batteries briefly and switch
+   on: the rescue disabled Korg's power-off by key in RAM, so a long hold does not switch the device off (red
+   `0xc0038a54`, blue `0xc0034b34`, checked in the emulator). If the keys
    over JTAG fail, the script tells you how to do it on the device (the same sequence by hand).
    Checked in the [emulator](glossary.en.md#emulator) with Korg's 2.02 red and blue (`tools/emu/jtag_keys_probe.py`,
    **measured**); on a device the JTAG way with Korg's original has not been walked yet (**open**), the blue only at

@@ -55,3 +55,4 @@ for p in $PATCH; do cmds+=("capture {mww ${p%=*} ${p#*=}}" "capture {mdw ${p%=*}
 cmds+=("capture {mdw 0xc0000000 2}" "capture {arm mcr 15 0 7 7 0 0}" "capture {arm mcr 15 0 8 7 0 0}"
   "capture {arm mcr 15 0 1 0 0 0x5107d}" "capture {reg cpsr 0x1d3}" "capture {reg pc 0xc0000000}" "capture resume")
 python3 oc.py "${cmds[@]}" | grep -v "^$"
+echo "Die Firmware startet. Sobald unten am Gerät die LEDs leuchten, kannst du den Einschaltknopf loslassen."
