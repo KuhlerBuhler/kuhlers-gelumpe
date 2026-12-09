@@ -23,7 +23,7 @@ test("past the hold line he falls, spinning, and never moves up on the screen", 
     const p = at(scroll);
     if (p.standing) break;
     assert.ok(p.y >= last, `y ${p.y} at ${scroll}`);
-    assert.ok(p.turn > 0 && p.turn < 720);
+    assert.ok(p.turn > 0 && p.turn < 360);
     last = p.y;
   }
 });
@@ -31,7 +31,7 @@ test("past the hold line he falls, spinning, and never moves up on the screen", 
 test("he lands on the card and stays there: his screen spot follows the card from then on", () => {
   const far = at(2000);
   assert.equal(far.standing, true);
-  assert.equal(far.turn, 720);
+  assert.equal(far.turn, 360);
   assert.equal(far.x, end.x);
   assert.equal(far.y, end.y - 2000);
   // where the fall ends, the falling path meets the card's spot

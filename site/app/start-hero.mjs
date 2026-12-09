@@ -26,7 +26,7 @@ export function fallAt({ start, end, hold, scroll, size }) {
   const tl = (-2 + Math.sqrt(4 + 4 * GRAVITY * distance)) / (2 * GRAVITY);
   const p = Math.min(1, t / tl);
   const y = scroll <= letGo ? start.y - scroll : p < 1 ? atLetGo + t + GRAVITY * t * t : end.y - scroll;
-  return { x: start.x + (end.x - start.x) * p, y, turn: 720 * p, standing: p <= 0 || p >= 1, size };
+  return { x: start.x + (end.x - start.x) * p, y, turn: 360 * p, standing: p <= 0 || p >= 1, size };
 }
 
 /** An element's box without the translate and transform of its intro or scroll-in animation. */

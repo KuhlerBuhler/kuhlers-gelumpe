@@ -345,21 +345,8 @@ test("the welcome: title and its two ways on in the first screen, cards to what 
     assert.ok(box.y + box.height <= 800, `${id} is in the first screen`);
   }
   assert.deepEqual([await page.getAttribute("#cee-start-what-go", "href"), await page.getAttribute("#cee-start-about-go", "href")], ["#cee-start-what", "#about"]);
-  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sampleset", "#emu", "#splash", "#baukasten", "#rescue"]);
+  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sampleset", "#emu", "#splash", "#baukasten", "#scripts", "#rescue"]);
   assert.equal(await page.locator("#cee-start-ideas a").count(), 0, "ideas still to come lead nowhere");
-  assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");
-  assert.equal(await page.locator("#cee-start-found").isVisible(), false, "no Electribe found, no line");
-  assert.equal(await page.locator("#cee-start-welcome .cee-device-card").count(), 0, "Korg's cards live on the patcher");
-  assert.deepEqual(page.errors, []);
-});
-  await page.goto(h.url);
-  assert.equal(await page.locator("#cee-start-welcome").isVisible(), true, "nothing connected, no firmware, first visit: the welcome");
-  for (const id of ["#cee-start-patch", "#cee-start-try"]) {
-    const box = await page.locator(id).boundingBox();
-    assert.ok(box.y + box.height <= 800, `${id} is in the first screen`);
-  }
-  assert.deepEqual([await page.getAttribute("#cee-start-patch", "href"), await page.getAttribute("#cee-start-try", "href")], ["#patcher", "#emu"]);
-  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#baukasten", "#scripts", "#splash", "#emu"]);
   assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");
   assert.equal(await page.locator("#cee-start-found").isVisible(), false, "no Electribe found, no line");
   assert.equal(await page.locator("#cee-start-welcome .cee-device-card").count(), 0, "Korg's cards live on the patcher");

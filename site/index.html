@@ -143,9 +143,14 @@
                 <a class="cee-start-feature-go" href="#splash"><span data-i18n="start.f.design.go">Zum Design</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
               </li>
               <li class="cee-start-feature" id="cee-start-card-fx">
-                <div class="cee-start-feature-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"></path></svg><h3 data-i18n="start.f.fx">Effekte und Plugins bauen</h3></div>
-                <p data-i18n="start.f.fx.text">Eigene Effekte aus Bausteinen und eigene Plugins, im Baukasten zusammengesteckt.</p>
+                <div class="cee-start-feature-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"></path></svg><h3 data-i18n="start.f.fx">Effekte bauen</h3></div>
+                <p data-i18n="start.f.fx.text">Eigene Insert/Master Effekte aus Bausteinen zusammenfügen. Für deinen ganz individuellen Klang.</p>
                 <a class="cee-start-feature-go" href="#baukasten"><span data-i18n="start.f.fx.go">Zum Baukasten</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
+              </li>
+              <li class="cee-start-feature" id="cee-start-card-plugins">
+                <div class="cee-start-feature-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M3 7l9-4 9 4-9 4Z"></path><path d="M3 7v10l9 4 9-4V7"></path><path d="M12 11v10"></path></svg><h3 data-i18n="start.f.plugins">Plugins bauen</h3></div>
+                <p data-i18n="start.f.plugins.text">Baue eigene Plugins, um die Funktionsweise der Electribe zu deinen Präferenzen anzupassen!</p>
+                <a class="cee-start-feature-go" href="#scripts"><span data-i18n="start.f.plugins.go">Zu den Plugins</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></a>
               </li>
               <li class="cee-start-feature" id="cee-start-card-blechy">
                 <div class="cee-start-feature-head"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01"></path></svg><h3 data-i18n="start.f.blechy">Blechy hilft</h3></div>
@@ -199,7 +204,7 @@
           <div class="cee-sec" id="cee-start-trouble">
             <h2 data-i18n="start.trouble.title">Geht was schief?</h2>
             <p data-i18n="start.trouble.exit">Halt beim Einschalten EXIT gedrückt. Dann startet die Electribe ohne die Patches von BLECHTRIBE, fast wie das Original. Hast du Hacktribe drunter, bleiben dessen Funktionen.</p>
-            <p data-i18n-html="start.trouble.rescue">Zeigt sie nur noch „00“ oder startet gar nicht mehr? <a class="cee-text-link" href="#rescue" id="cee-start-rescue">Blechy</a> fragt dich, was du siehst, und führt dich zurück.</p>
+            <p data-i18n-html="start.trouble.rescue">Zeigt sie Fehler oder startet gar nicht mehr? <a class="cee-text-link" href="#rescue" id="cee-start-rescue">Blechy</a> hilft dir und löst meist dein Problem!</p>
             <div class="actions">
               <a class="btn" href="#rescue" id="cee-start-rescue-more" data-i18n="start.toRescue">Frag Blechy</a>
             </div>
@@ -207,8 +212,8 @@
 
           <div class="cee-sec">
             <h2 data-i18n="start.donate.title">Spenden</h2>
-            <p data-i18n-html="start.donate.text">Kostet nix. Wenn dir das was bringt: <a class="cee-text-link" id="cee-donate-start" href="#support">So kannst du das Projekt unterstützen</a>, mit einer Spende, einem Bug-Report, einem Plugin oder einem Profilbild mit Blechy.</p>
-            <p data-i18n-html="start.about">Wer baut das und warum? Steht auf der Seite <a class="cee-text-link" id="cee-start-about" href="#about">Über das Projekt</a>.</p>
+            <p data-i18n-html="start.donate.text">Wenn dir das was bringt: <a class="cee-text-link" id="cee-donate-start" href="#support">So kannst du das Projekt unterstützen</a>, mit einer Spende, einem Bug-Report, einem Plugin oder einem Profilbild mit Blechy.</p>
+            <p data-i18n-html="start.about">Willst du <a class="cee-text-link" id="cee-start-about" href="#about">mehr erfahren über das Projekt</a>?</p>
           </div>
           <p class="cee-home-foot" data-i18n="start.foot">Viel Spaß beim Verkuhlen.</p>
         </section>
@@ -270,7 +275,7 @@
 
           <div class="cee-sec">
             <h2 data-i18n="nav.about">Über das Projekt</h2>
-            <p data-i18n-html="start.hub.more">Wer baut das und warum, steht unter <a class="cee-text-link" href="#about">Über das Projekt</a>. Kostet nix. Wenn dir das was bringt: <a class="cee-text-link" href="#support">So kannst du das Projekt unterstützen</a>.</p>
+            <p data-i18n-html="start.hub.more">Wer baut das und warum, steht unter <a class="cee-text-link" href="#about">Über das Projekt</a>. Wenn dir das was bringt: <a class="cee-text-link" href="#support">So kannst du das Projekt unterstützen</a>.</p>
           </div>
           <p class="cee-home-foot" data-i18n="start.foot">Viel Spaß beim Verkuhlen.</p>
         </section>

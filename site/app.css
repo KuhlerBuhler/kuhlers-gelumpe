@@ -1726,6 +1726,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   content: "";
   position: absolute;
   inset: -10%;
+  /* raw-ok: the glow behind the floating device, a drawing like the lit pad glow, not a surface gradient. */
   background: radial-gradient(closest-side, var(--color-accent-primary-ring-soft), transparent);
   filter: blur(30px);
 }
@@ -1744,18 +1745,25 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   border-radius: 2.2%;
 }
 
+/* Exactly over the round power key in the picture (66 to 126 px of 1400 x 778). */
 .cee-start-dev-power {
   position: absolute;
-  left: 2.6%;
-  top: 8%;
-  width: 6.5%;
-  height: 10%;
+  left: calc(66 / 1400 * 100%);
+  top: calc(66 / 778 * 100%);
+  width: calc(60 / 1400 * 100%);
+  height: calc(60 / 778 * 100%);
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
   pointer-events: auto;
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+
+.cee-start-dev-power:hover {
+  background: transparent;
+  box-shadow: 0 0 0 2px var(--color-border-accent-strong);
 }
 
 .cee-start-dev-display {
@@ -1820,6 +1828,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   opacity: 0.9;
   mix-blend-mode: screen;
   will-change: transform;
+  /* He is placed every frame; the reduce rule's short transition would keep him a frame behind. */
+  transition: none;
 }
 
 .cee-bly-fall .cee-bly-f {
@@ -1913,6 +1923,28 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   text-decoration: none;
 }
 
+/* The whole card is the link: the arrow link's hit area covers the card. */
+.cee-start-feature:has(.cee-start-feature-go) {
+  position: relative;
+  cursor: pointer;
+}
+
+.cee-start-feature-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+}
+
+.cee-start-feature:has(.cee-start-feature-go:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.cee-start-feature-go:focus-visible {
+  outline: none;
+}
+
 .cee-start-feature-go svg {
   flex: none;
   transition: transform var(--dur-base) var(--ease-out);
@@ -1969,7 +2001,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-bly-fall.is-intro { animation: cee-bly-in 600ms ease-out 1800ms both; }
 
 @supports (animation-timeline: view()) {
-  .cee-start-anim .cee-start-feature {
+  /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
+  html:not([data-motion="reduce"]) .cee-start-anim .cee-start-feature {
     animation: cee-start-card-in linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 45%;
@@ -1980,7 +2013,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   .cee-start-hero {
     display: block;
     min-height: 0;
-    padding-top: 290px;
+    padding-top: calc(var(--space-16) * 4.5);
     padding-bottom: var(--space-8);
   }
 
@@ -2991,6 +3024,8 @@ html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,
 html[data-motion="reduce"] *::after {
   animation-duration: 0.01ms !important;
+  /* A delayed intro would otherwise hold its first frame until the delay ends. */
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
