@@ -66,6 +66,8 @@ test("the welcome's Blechy stands by the lead, lands on a card below him, and le
   assert.equal(await page.evaluate(() => location.hash), hash, "the page stays, only the view moves");
   await page.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
   await page.waitForFunction(() => document.querySelector(".cee-bly-fall").classList.contains("is-landed") && scrollY > 0);
+  // The cards slide in when they scroll into view; Blechy aims at where they end up, so measure them once they are there.
+  await page.waitForFunction(() => [...document.querySelectorAll("#cee-start-cards .cee-start-feature")].every(c => c.getAnimations().every(a => a.playState !== "running")));
   const end = await bly.boundingBox();
   const cards = await page.locator("#cee-start-cards .cee-start-feature").evaluateAll(list => list.map(c => c.getBoundingClientRect().toJSON()));
   const feet = end.y + end.height;
