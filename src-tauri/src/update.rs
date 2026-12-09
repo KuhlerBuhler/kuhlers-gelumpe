@@ -1,6 +1,8 @@
 //! "Neue Version verfügbar", the second half: the page found a newer release and the user pressed the button.
-//! This command downloads the file that fits this system into the Downloads folder, reports the progress to the
-//! page and starts the installation. Any failure comes back as text; the page then opens the release page instead.
+//! Where tauri-plugin-updater can update this install (`route`), it downloads the signed update named in the release's
+//! latest.json, replaces the app where it is installed and the app starts again. Otherwise, or when the release has no
+//! latest.json for this system, the command downloads the installer that fits into the Downloads folder and starts it.
+//! Progress goes to the page; any failure comes back as text and the page opens the release page instead.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -9,6 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tauri::utils::config::BundleType;
 use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
 
 use crate::midi::trusted_origin;
@@ -20,12 +23,35 @@ const REPO: &str = "KuhlerBuhler/kuhlers-gelumpe";
 #[serde(tag = "stage", rename_all = "camelCase")]
 pub enum Progress {
     #[serde(rename_all = "camelCase")]
-    Download {
-        received: u64,
-        total: Option<u64>,
-    },
-    Install,
+    Download { received: u64, total: Option<u64> },
+    #[serde(rename_all = "camelCase")]
+    Install { in_place: bool },
 }
+
+/// How this install updates itself.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Route {
+    /// tauri-plugin-updater replaces the installed app and the app starts again.
+    InPlace,
+    /// The installer of the release is downloaded and opened.
+    Installer,
+}
+
+/// `os` as `std::env::consts` spells it, `bundle` as tauri's `bundle_type()` reports the install. The plugin
+/// installs only the formats the release signs for it: the macOS app, the NSIS setup, the AppImage and the .deb
+/// (through pkexec or sudo). A binary that names no bundle (built by hand) keeps the installer.
+pub fn route(os: &str, bundle: Option<BundleType>) -> Route {
+    match (os, bundle) {
+        ("macos", _)
+        | ("windows", Some(BundleType::Nsis))
+        | ("linux", Some(BundleType::AppImage | BundleType::Deb)) => Route::InPlace,
+        _ => Route::Installer,
+    }
+}
+
+/// What the desktop app does before the updater ends it on Windows (the plugin then quits with
+/// `std::process::exit`, which skips `RunEvent::Exit`): stop the emulator service, whose file the installer replaces.
+pub struct BeforeUpdateExit(pub fn(&AppHandle));
 
 /// The release file this system needs, as Tauri names it: `<productName>_<version>_<arch>[-setup].<ext>`
 /// (tools/release-lib.mjs, TARGETS). GitHub turns the spaces of the product name into dots, so only the end counts.
@@ -259,19 +285,67 @@ fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf
     download(&agent, url, &dest, |received, total| {
         report(Progress::Download { received, total })
     })?;
-    report(Progress::Install);
+    report(Progress::Install { in_place: false });
     let quit = install(&dest)?;
     Ok((dest, quit))
+}
+
+/// Replaces this install by the update the release's latest.json names for it. `Ok(false)`: the plugin has no update
+/// for this system (no latest.json, no entry for it, nothing newer), the installer route takes over.
+#[cfg(desktop)]
+async fn update_in_place(app: &AppHandle, report: &impl Fn(Progress)) -> Result<bool, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let exit_app = app.clone();
+    let updater = app
+        .updater_builder()
+        .on_before_exit(move || {
+            if let Some(hook) = exit_app.try_state::<BeforeUpdateExit>() {
+                (hook.0)(&exit_app);
+            }
+            exit_app.cleanup_before_exit();
+        })
+        .build()
+        .map_err(|e| format!("Das Update ließ sich nicht vorbereiten: {e}"))?;
+    let update = match updater.check().await {
+        Ok(Some(update)) => update,
+        Ok(None) => return Ok(false),
+        Err(e) => {
+            eprintln!("Update an Ort und Stelle nicht möglich, nehme den Installer: {e}");
+            return Ok(false);
+        }
+    };
+    let mut received = 0u64;
+    let mut told = Instant::now() - Duration::from_secs(1);
+    report(Progress::Download {
+        received: 0,
+        total: None,
+    });
+    update
+        .download_and_install(
+            |chunk, total| {
+                received += chunk as u64;
+                if told.elapsed() >= Duration::from_millis(100) {
+                    told = Instant::now();
+                    report(Progress::Download { received, total });
+                }
+            },
+            || report(Progress::Install { in_place: true }),
+        )
+        .await
+        .map_err(|e| format!("Die neue Version ließ sich nicht installieren: {e}"))?;
+    Ok(true)
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Installed {
-    file: String,
+    /// The downloaded installer; none for an update in place.
+    file: Option<String>,
     quits: bool,
+    restarts: bool,
 }
 
-/// Downloads release `tag` for this system and starts its installation. Only the local main window may ask.
+/// Updates to release `tag` in place or downloads its installer and starts it. Only the local main window may ask.
 #[tauri::command]
 pub async fn update_install(
     window: WebviewWindow,
@@ -283,14 +357,29 @@ pub async fn update_install(
     if !trusted_origin(window.label(), address.as_str()) {
         return Err("Updates lassen sich nur vom lokalen Hauptfenster starten.".into());
     }
+    let report = move |p| {
+        let _ = events.send(p);
+    };
+    #[cfg(desktop)]
+    if route(std::env::consts::OS, tauri::utils::platform::bundle_type()) == Route::InPlace
+        && update_in_place(&app, &report).await?
+    {
+        // Windows never gets here: the plugin quit for the installer, which starts the app again.
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            handle.request_restart();
+        });
+        return Ok(Installed {
+            file: None,
+            quits: true,
+            restarts: true,
+        });
+    }
     let handle = app.clone();
-    let (file, quits) = tauri::async_runtime::spawn_blocking(move || {
-        run(&handle, &tag, |p| {
-            let _ = events.send(p);
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let (file, quits) = tauri::async_runtime::spawn_blocking(move || run(&handle, &tag, report))
+        .await
+        .map_err(|e| e.to_string())??;
     if quits {
         // Let the page see the answer, then leave so the installer can replace the files.
         std::thread::spawn(move || {
@@ -299,8 +388,9 @@ pub async fn update_install(
         });
     }
     Ok(Installed {
-        file: file.display().to_string(),
+        file: Some(file.display().to_string()),
         quits,
+        restarts: false,
     })
 }
 
@@ -349,6 +439,40 @@ mod tests {
         assert_eq!(pick("linux", "x86_64", false, "1.3.1"), Some(NAMES[5]));
         assert_eq!(pick("linux", "x86_64", false, "1.3.3"), None);
         assert_eq!(pick("macos", "aarch64", false, "1.3"), None);
+    }
+
+    #[test]
+    fn the_plugin_updates_only_bundles_the_release_signs() {
+        assert_eq!(route("macos", Some(BundleType::App)), Route::InPlace);
+        assert_eq!(route("macos", None), Route::InPlace);
+        assert_eq!(route("windows", Some(BundleType::Nsis)), Route::InPlace);
+        assert_eq!(route("linux", Some(BundleType::AppImage)), Route::InPlace);
+        assert_eq!(route("linux", Some(BundleType::Deb)), Route::InPlace);
+    }
+
+    #[test]
+    fn other_installs_keep_the_installer() {
+        assert_eq!(route("windows", None), Route::Installer);
+        assert_eq!(route("windows", Some(BundleType::Msi)), Route::Installer);
+        assert_eq!(route("linux", None), Route::Installer);
+        assert_eq!(route("linux", Some(BundleType::Rpm)), Route::Installer);
+        assert_eq!(route("freebsd", Some(BundleType::Deb)), Route::Installer);
+    }
+
+    #[test]
+    fn the_page_hears_which_install_runs() {
+        let json = |p| serde_json::to_string(&p).unwrap();
+        assert_eq!(
+            json(Progress::Install { in_place: true }),
+            r#"{"stage":"install","inPlace":true}"#
+        );
+        assert_eq!(
+            json(Progress::Download {
+                received: 5,
+                total: None
+            }),
+            r#"{"stage":"download","received":5,"total":null}"#
+        );
     }
 
     #[test]
