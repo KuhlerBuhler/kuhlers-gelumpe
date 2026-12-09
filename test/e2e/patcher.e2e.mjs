@@ -184,7 +184,7 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   assert.ok(await page.locator("#cee-patch-plan li").count() > 0, "the patches that go on are listed");
   assert.equal(await page.locator("#cee-patch-blech h2").textContent(), "Welchen Patch willst du anwenden?");
   assert.deepEqual(await page.locator("#cee-patch-patch [role=radio]").evaluateAll(list => list.map(c => [c.querySelector("strong").textContent, c.getAttribute("aria-checked")])), [["Neuste Version", "true"], ["Eigene blech.patch", "false"]], "the newest version is the default");
-  assert.equal(await page.locator("#cee-patch-patch-latest span:not(.cee-patch-mark)").textContent(), `BLECHTRIBE ${RELEASE_NOTES[0].version}, in der App eingebaut`, "the full version, not only major.minor");
+  assert.equal(await page.locator("#cee-patch-patch-latest span:not(.cee-card-mark)").textContent(), `BLECHTRIBE ${RELEASE_NOTES[0].version}, in der App eingebaut`, "the full version, not only major.minor");
   assert.equal(await page.isVisible("#cee-patch-blech-drop"), false, "no field for an own patch while the newest is chosen");
   // a checked checkbox draws a tick that stands out from the box in both states of the page
   const tick = box => box.evaluate(b => {
@@ -1040,7 +1040,7 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   const firmwares = () => page.locator("#cee-patch-wiz-firmwares .cee-patch-pick").evaluateAll(l => l.map(b => b.id.replace("cee-patch-wiz-fw-", "")));
   const goals = () => page.locator("#cee-patch-wiz-goals .cee-patch-pick").evaluateAll(l => l.map(b => b.id.replace("cee-patch-wiz-", "")));
   const checked = group => page.locator(`#${group} [aria-checked=true]`).evaluateAll(l => l.map(b => b.id));
-  const mark = id => page.locator(`#${id} .cee-patch-mark`).isVisible();
+  const mark = id => page.locator(`#${id} .cee-card-mark`).isVisible();
 
   // a card only chooses: Weiter goes on, and waits until something is chosen
   assert.equal(await page.isDisabled("#cee-patch-next"), true, "nothing chosen yet");
@@ -1051,7 +1051,7 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.deepEqual(await checked("cee-patch-wiz-devices"), ["cee-patch-wiz-black"]);
   assert.equal(await mark("cee-patch-wiz-black"), true, "the chosen card carries the check mark");
   assert.equal(await mark("cee-patch-wiz-red"), false);
-  const border = await page.locator("#cee-patch-wiz-black").evaluate(b => [getComputedStyle(b).borderTopColor, getComputedStyle(b.querySelector(".cee-patch-mark")).backgroundColor]);
+  const border = await page.locator("#cee-patch-wiz-black").evaluate(b => [getComputedStyle(b).borderTopColor, getComputedStyle(b.querySelector(".cee-card-mark")).backgroundColor]);
   const accent = await page.evaluate(() => { const s = document.createElement("span"); s.style.color = "var(--color-accent-primary)"; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
   assert.deepEqual(border, [accent, accent], "border and mark in the accent");
   // the arrow keys move the choice inside the group

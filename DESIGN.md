@@ -121,11 +121,8 @@ components:
     typography: "{typography.section-title}"
     textColor: "{colors.on-surface}"
   card:
-    backgroundColor: "{colors.surface-panel-alt}"
-    rounded: "{rounded.lg}"
-    padding: "{spacing.card-padding}"
-  entry-card:
-    rounded: "{rounded.lg}"
+    backgroundColor: "{colors.surface-panel}"
+    rounded: "{rounded.sm}"
     padding: "{spacing.card-padding}"
   note:
     backgroundColor: "{colors.surface-item-muted}"
@@ -223,7 +220,11 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 
 - **Seite** (`.cee-main.ui-page`, Startseite `.cee-home`): Abschnitte im Abstand der Seiten-Ebene.
 - **Abschnitt** (`.ui-section`, `.cee-sec`, `.cee-patch-panel`): Blöcke im Abstand der Abschnitts-Ebene.
-- **Karte** (`.cee-card`, `.cee-entry-step`): Fläche mit Rahmen, nur im Raster `.cee-cards`.
+- **Karte** (`.cee-card`): Fläche ohne sichtbaren Rahmen, nur im Raster `.cee-cards`. Kopf `.cee-card-head`
+  (Symbol und `.cee-card-title`), Text `.cee-card-text`, Pfeil-Link `.cee-card-go`, der die ganze Karte klickbar
+  macht. Führt die Karte woandershin (ein `<a>` oder mit `.cee-card-go`), hebt sie sich beim Hover. Eine Auswahl
+  (`.cee-card-choice`, Radio-Label oder Knopf mit `role="radio"`) hebt sich nicht: sie bekommt einen Rahmen, die
+  gewählte den Akzent-Rahmen und den Haken `.cee-card-mark`. `.cee-device-card` zeichnet das Gerät links daneben.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 

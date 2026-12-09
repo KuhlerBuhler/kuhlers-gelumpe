@@ -1848,55 +1848,56 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 /* The cards of what GELUMPE holds, and the dashed ones of ideas still to come. */
-.cee-start-features {
+/* Karte (DESIGN.md): the one card of the app, in a grid .cee-cards. A card that leads somewhere (an <a>, or a card with
+   an arrow link .cee-card-go whose hit area covers it) lifts on hover. A card to choose from (.cee-card-choice, a
+   radio label or a button with role radio) does not move: it frames itself, and the chosen one carries a tick. */
+.cee-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  grid-auto-rows: 1fr;
-  gap: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.cee-start-feature {
+.cee-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-4) var(--space-4) var(--space-3);
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--space-4);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--color-surface-panel);
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  line-height: 1.5;
   transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out);
 }
 
-.cee-main .cee-start-feature > * {
+.cee-main .cee-card > * {
   margin-block: 0;
 }
 
-.cee-start-feature:hover {
-  transform: translateY(-4px);
-  background-color: var(--color-surface-item-muted);
-  box-shadow: var(--shadow);
+.cee-card strong {
+  color: var(--color-text-primary);
 }
 
-.cee-start-feature-head {
+.cee-card-head {
   display: flex;
   gap: var(--space-2);
   align-items: center;
 }
 
-.cee-start-feature-head svg {
+.cee-card-head svg {
   flex: none;
   color: var(--color-text-primary);
   transition: transform 350ms cubic-bezier(.3, 1.6, .5, 1);
 }
 
-.cee-start-feature:hover .cee-start-feature-head svg {
-  transform: rotate(-10deg) scale(1.15);
-}
-
-.cee-start-feature h3,
-.cee-start-feature h4 {
+.cee-card-title {
   margin: 0;
   font-family: var(--font-display);
   font-weight: 600;
@@ -1905,13 +1906,13 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-primary);
 }
 
-.cee-home .cee-start-feature p {
+.cee-card-text {
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   line-height: 1.5;
 }
 
-.cee-start-feature-go {
+.cee-card-go {
   margin-top: auto;
   display: inline-flex;
   align-items: center;
@@ -1924,35 +1925,116 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 /* The whole card is the link: the arrow link's hit area covers the card. */
-.cee-start-feature:has(.cee-start-feature-go) {
-  position: relative;
+.cee-card:has(.cee-card-go) {
   cursor: pointer;
 }
 
-.cee-start-feature-go::after {
+.cee-card-go::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: var(--radius-sm);
 }
 
-.cee-start-feature:has(.cee-start-feature-go:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.cee-start-feature-go:focus-visible {
-  outline: none;
-}
-
-.cee-start-feature-go svg {
+.cee-card-go svg {
   flex: none;
   transition: transform var(--dur-base) var(--ease-out);
 }
 
-.cee-start-feature:hover .cee-start-feature-go svg,
-.cee-start-feature-go:focus-visible svg {
+a.cee-card:hover,
+.cee-card:has(.cee-card-go):hover {
+  transform: translateY(-4px);
+  background-color: var(--color-surface-item-muted);
+  box-shadow: var(--shadow);
+}
+
+a.cee-card:hover .cee-card-head svg,
+.cee-card:has(.cee-card-go):hover .cee-card-head svg {
+  transform: rotate(-10deg) scale(1.15);
+}
+
+.cee-card:hover .cee-card-go svg,
+.cee-card-go:focus-visible svg {
   transform: translateX(3px);
+}
+
+a.cee-card:focus-visible,
+button.cee-card:focus-visible,
+.cee-card:has(.cee-card-go:focus-visible),
+.cee-card-choice:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.cee-card-go:focus-visible {
+  outline: none;
+}
+
+/* Choose one: a click chooses, the chosen card is framed in the accent with a tick half over its top right corner. The
+   tick is a decoration of the frame, not content in the flow: the grid gap and the panel gap leave it room. */
+.cee-card-choice {
+  cursor: pointer;
+  transition: none;
+}
+
+button.cee-card {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+
+.cee-card-choice:hover {
+  border-color: var(--color-border-accent-strong);
+}
+
+.cee-card-choice[aria-checked="true"],
+.cee-card-choice:has(input:checked) {
+  border-color: var(--color-accent-primary);
+}
+
+.cee-card-mark {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  translate: 50% -50%;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-primary);
+  color: var(--color-accent-primary-contrast);
+}
+
+.cee-card-mark svg {
+  width: var(--space-4);
+  height: var(--space-4);
+  stroke-width: 3;
+}
+
+.cee-card-choice[aria-checked="true"] .cee-card-mark,
+.cee-card-choice:has(input:checked) .cee-card-mark {
+  display: flex;
+}
+
+/* A choice the earlier answers rule out: shown with why, but it takes no click. */
+.cee-card-choice[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.cee-card-choice[aria-disabled="true"]:hover {
+  border-color: transparent;
+}
+
+/* The feature cards of the welcome: wider, one row height. */
+.cee-start-features {
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--space-4);
 }
 
 .cee-home .cee-start-ideas-title {
@@ -1973,7 +2055,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   box-shadow: none;
 }
 
-.cee-start-idea .cee-start-feature-head svg {
+.cee-start-idea .cee-card-head svg {
   color: var(--color-text-secondary);
 }
 
@@ -2002,7 +2084,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 @supports (animation-timeline: view()) {
   /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
-  html:not([data-motion="reduce"]) .cee-start-anim .cee-start-feature {
+  html:not([data-motion="reduce"]) .cee-start-anim .cee-start-features .cee-card {
     animation: cee-start-card-in linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 45%;
@@ -3101,38 +3183,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   line-height: 1.5;
 }
 
-.cee-entry-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-entry-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  line-height: 1.5;
-}
-
-.cee-entry-step strong {
-  color: var(--color-text-primary);
-}
-
-.cee-entry-step:hover {
-  border-color: var(--color-border-accent-strong);
-}
-
 /* The device's colour, as on its case, in the border. */
 .cee-device-card[data-device="red"] { --cee-device-tone: var(--color-status-error); }
 .cee-device-card[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
@@ -3147,7 +3197,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   align-items: center;
   column-gap: var(--space-4);
   padding-right: var(--space-12);
-  transition: background var(--speed);
 }
 
 .cee-e2-outline {
@@ -3171,12 +3220,8 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-text-secondary);
 }
 
-.cee-device-card:hover .cee-device-card-out {
+.cee-device-card:is(a, button, label):hover .cee-device-card-out {
   color: var(--cee-device-tone);
-}
-
-.cee-device-card:hover {
-  background: var(--color-surface-panel);
 }
 
 /* The install steps: numbered by their headings, one block each. */
@@ -3197,14 +3242,9 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   margin: 0 0 var(--space-3);
 }
 
-/* In a step the cards take their own height: the 100% of the entry grid reached past the step. */
-.cee-install .cee-entry-step {
+/* In a step the cards take their own height: the 100% of the card grid reached past the step. */
+.cee-install .cee-card {
   height: auto;
-}
-
-.cee-entry-step:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* Konsole: an entry of its own under Gerät. The terminal fills the window like the plugin pages. */
