@@ -465,7 +465,7 @@ noch nicht eingebaut.
 
 **Der normale Weg läuft in GitHub** (Workflow "Release", `.github/workflows/release.yml`):
 
-1. Auf `develop` per Pull Request: `node tools/set-version.mjs X.Y.Z` (schreibt die vier Versionsdateien und die
+1. Auf `develop` per Pull Request: `node tools/set-version.mjs X.Y.Z` (schreibt die vier Versionsdateien, `data/app-version.mjs`, aus dem die App ihre Version zeigt, und die
    zwei Dateien des Patches `blech-version`, aus denen das Gerät unter BLECH > VERSION die Version zeigt) und die
    Notizen als `release-notes/X.Y.Z.md` (Format unten). Sie sind das, was im Release und im Discord steht. Danach
    `node tools/release-notes.mjs build`: es schreibt `data/release-notes.mjs`, daraus zeigt die App unter Changelogs
@@ -508,7 +508,7 @@ Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prere
 hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
 neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
 Laufnummer, etwa `1.5.0-beta.12`. Damit ist jede Beta neuer als alle Releases davor und älter als das Release, auf das
-sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien und gibt BLECH > VERSION den Beta-Text
+sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien (auch `data/app-version.mjs`, daraus zeigt der Patcher die Version) und gibt BLECH > VERSION den Beta-Text
 (`blech_version.mjs`). Nichts davon wird committet.
 
 - Das Prerelease wird nie "latest": `releases/latest` (Updater ohne Beta, `site/app/update.mjs`, Download-Links der
@@ -527,7 +527,7 @@ ein Test schlägt fehl, wenn es fehlt.
 
 | Was | Wie | Automatisch |
 |-----|-----|-------------|
-| Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
+| Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `data/app-version.mjs`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
 | Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand; `data/release-notes.mjs` baut der Workflow "Test" im PR nach (lokal: `node tools/release-notes.mjs build`) | Test, Prüfschritt "due" |
 | "Neueste Version von BLECHTRIBE" im Patcher | kommt aus den neuesten Notizen | ja, Test `blech-version` |
 | `data/known-releases.json`: Dateien mit älteren Versionen lassen sich ohne Original updaten | `node tools/known-releases.mjs --hacktribe H.VSB --stock RED.VSB --synth BLUE.VSB` mit allen Tags ab `v1.3.3` und `worktree`, die drei unveränderten 2.02-Dateien vom eigenen Rechner, dazu `--catalog F` für jede weitere Hacktribe-Datei (49/32 und 64/50 Effekte haben verschiedene Katalog-Hashes) | Test `blech-version` meldet fehlende Versionen |

@@ -9,7 +9,7 @@ import { saveFile } from "./save-file.mjs";
 import { saveAs, saveWay, findCards, saveToCard, sameCards } from "./save-target.mjs";
 import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
-import { RELEASE_NOTES } from "../../data/release-notes.mjs";
+import { VERSION } from "../../data/app-version.mjs";
 import { fetchUpdateFile, storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
@@ -206,8 +206,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   ]);
   let cable = null;             // "red" or "blue": what the Electribe connected over USB said it is, null when none is or it cannot tell
   // Step 2 chooses what goes on the file: BLECHTRIBE of this version or any own .patch file, and on Korg's original Hacktribe as well.
-  // The newest release notes are the version of the BLECH set this app carries: a release needs them (docs/development.md).
-  const release = RELEASE_NOTES[0].version;
+  // The version of the BLECH set this app carries is the app's own (tools/set-version.mjs), a beta's included.
+  const release = VERSION;
   const blechInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-blech-file", disabled: true });
   const blechInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-blech-info" });
   const blechDrop = el("label", { className: "ui-dropzone", id: "cee-patch-blech-drop" }, [
