@@ -186,7 +186,7 @@ export function changelogPage(root, tab, fetchImpl = globalThis.fetch) {
     let releases = null;
     try {
       const res = await fetchImpl(`https://api.github.com/repos/${REPO}/releases?per_page=30`, { headers: { Accept: "application/vnd.github+json" } });
-      // The beta (update.mjs) is a test build that is replaced with every merge to develop, no version of its own.
+      // The beta (update.mjs) is a test build that the next beta replaces, no version of its own.
       if (res.ok) releases = (await res.json()).filter(r => !r.draft && r.tag_name !== BETA_TAG);
     } catch {}
     if (!releases?.length) {
