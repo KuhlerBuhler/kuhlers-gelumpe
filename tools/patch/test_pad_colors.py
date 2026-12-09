@@ -1,4 +1,4 @@
-"""Native pad geometry on synthetic steps; no firmware required."""
+"""Native chord check of the pads on synthetic steps; no firmware required."""
 import pathlib
 import json
 import random
@@ -17,29 +17,16 @@ except ImportError:
 
 
 def geometry(steps, voice, index):
+    """1 when a Poly step starts 2 or more notes: a note tied over from the step before does not start (user report on 1.4.10).
+    Tied steps have no tail of their own (Pascal's decision 08.12.), they show as the firmware shows them."""
     if not steps[index][0]:
         return 0
-    tails, starts = 0, 0
     def tied(i, note):
         return (0 < i < 64 and steps[i][0] and steps[i-1][0]
                 and steps[i-1][1] == 127
                 and note in steps[i-1][4:8] and note in steps[i][4:8])
-    for note in steps[index][4:8]:
-        if not note:
-            continue
-        back = 0
-        while back < 16 and tied(index-back, note):
-            back += 1
-        if not back:
-            starts += 1             # only notes that start here count for the chord pink, a tied note does not
-            continue
-        forward = 0
-        while forward < 16 and tied(index+forward+1, note):
-            forward += 1
-        tails += 256 * (forward+1) // (back+forward+1)
-    if starts:
-        return int(voice >= 2 and starts >= 2)
-    return min(tails, 256)+2 if tails else 0
+    starts = sum(1 for note in steps[index][4:8] if note and not tied(index, note))
+    return int(voice >= 2 and starts >= 2)
 
 
 class PadMachine:
@@ -96,15 +83,15 @@ class PadMachine:
 
 @unittest.skipUnless(unicorn, 'Unicorn is required for native ARM tests')
 class PadGeometryTests(unittest.TestCase):
-    def test_uniform_four_note_ties_have_a_bounded_local_cost(self):
+    def test_four_note_ties_have_a_bounded_local_cost(self):
         m = PadMachine()
         steps = [[1, 127, 100, 1, 61, 65, 68, 73, 0, 0, 0, 0] for _ in range(64)]
         m.steps(steps)
         got, cost = m.run(16)
         self.assertEqual(got, geometry(steps, 2, 16))
-        self.assertLessEqual(cost, 1500)
+        self.assertLessEqual(cost, 200)
 
-    def test_all_tail_fractions_and_nonuniform_note_chains(self):
+    def test_tie_chains_and_nonuniform_note_chains(self):
         m = PadMachine()
         for notes in ([61,0,0,0],[61,65,0,0],[61,65,68,0],[61,65,68,73],[0,65,0,73],[61,61,61,61]):
             for back in range(1,17):
@@ -160,9 +147,9 @@ class PadGeometryTests(unittest.TestCase):
                       lambda u,access,at,size,value,data: writes.append((at,size)))
         m.run(16)
         self.assertTrue(writes)
-        self.assertTrue(all(0xC03FF000-40 <= at and at+size <= 0xC03FF000 for at,size in writes),writes)
+        self.assertTrue(all(0xC03FF000-36 <= at and at+size <= 0xC03FF000 for at,size in writes),writes)   # the 9 saved registers
 
-    def test_synth_code_is_unchanged_and_sampler_fits_its_budget(self):
+    def test_committed_code_is_current_and_both_builds_fit_their_budget(self):
         try:
             for build,name in [('hacktribe','pad-colors'),('synth','pad-colors-synth')]:
                 old = json.loads((ROOT/f'data/patches/{name}.json').read_text())
@@ -170,10 +157,8 @@ class PadGeometryTests(unittest.TestCase):
                 pad_colors.use_build(build)
                 at,code,_ = pad_colors.build_code()
                 self.assertEqual(at,pad_colors.CODE_AT)
-                if build=='synth':
-                    self.assertEqual(code,old_code)
-                else:
-                    self.assertLessEqual(len(code),2684+848)    # + 40 for KNOB LEDS (12.11.), + 40 for KNOB LEDS in power save (#615)
+                self.assertEqual(code,old_code,build)
+                self.assertLessEqual(len(code),0xA40)    # 0xA28 after the tail of tied notes went (1.4.11, 08.12.)
                 self.assertLessEqual(at+len(code),pad_colors.CODE_END)
         finally:
             pad_colors.use_build('hacktribe')
