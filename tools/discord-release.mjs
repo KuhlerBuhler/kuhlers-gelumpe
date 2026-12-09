@@ -5,7 +5,8 @@
  *   DISCORD_WEBHOOK=<url> node tools/discord-release.mjs <release.json>
  *
  * A prerelease (the beta, tools/beta-release.mjs, posted by .github/workflows/beta.yml) goes to the webhook in
- * DISCORD_BETA_WEBHOOK instead: "Beta <version>" with the notes and the link, no @everyone, no mention at all.
+ * DISCORD_BETA_WEBHOOK instead: "Beta <version>" with the notes and the link, no @everyone, no mention at all,
+ * as "Blechy" with assets/blechy/avatar.png (the head from head.png, scaled up without smoothing).
  * Without the webhook of its kind nothing is posted.
  *
  * release.json is the release as GitHub's API gives it (tag_name, html_url, body). The notes go
@@ -45,12 +46,19 @@ export function splitBody(body, max = PART) {
   return [...split(de, max), ...(en === null ? [] : split(`${ENGLISH_HEADING}\n\n${en}`, max))];
 }
 
-/** The messages for a beta: the title with the link and the notes, nothing pings. */
+/** Name and picture every beta post shows, whatever the webhook in Discord is set to. */
+export const BETA_AUTHOR = {
+  username: "Blechy",
+  avatar_url: "https://raw.githubusercontent.com/KuhlerBuhler/kuhlers-gelumpe/develop/assets/blechy/avatar.png",
+};
+
+/** The messages for a beta: the title with the link and the notes, posted as Blechy, nothing pings. */
 export function betaMessages(release) {
   const version = String(release.name || release.tag_name).replace(/^v/, "");
   const parts = splitBody(release.body);
   if (!parts.length) parts.push("");
   return parts.map((description, i) => ({
+    ...BETA_AUTHOR,
     allowed_mentions: { parse: [] },
     embeds: [{
       ...(i === 0 ? { title: `Beta ${version}`, url: release.html_url } : {}),
