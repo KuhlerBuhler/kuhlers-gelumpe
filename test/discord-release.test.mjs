@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PART, messages, split, splitBody } from "../tools/discord-release.mjs";
+import { PART, betaMessages, messages, split, splitBody } from "../tools/discord-release.mjs";
 
 test("the notes are cut at line ends into parts Discord takes", () => {
   const lines = Array.from({ length: 300 }, (_, i) => `- line ${i} ${"x".repeat(20)}`);
@@ -53,4 +53,15 @@ test("with both languages only the first message pings and the last is still the
   assert.ok(out.slice(0, -1).every(m => m.embeds[0].description.length <= PART));
   assert.ok(out.some(m => m.embeds?.[0].description.startsWith("## English")));
   assert.equal(out.at(-1).content, "https://example.invalid/r");
+});
+
+test("a beta is posted without any mention, with its version and the link", () => {
+  const release = { prerelease: true, tag_name: "beta", name: "1.5.0-beta.7", html_url: "https://github.com/o/r/releases/tag/beta", body: "Testversion 1.5.0-beta.7\n\n## English\n\nTest version 1.5.0-beta.7\n" };
+  for (const out of [messages(release), betaMessages(release)]) {
+    assert.ok(out.length >= 1);
+    assert.equal(out[0].embeds[0].title, "Beta 1.5.0-beta.7");
+    assert.equal(out[0].embeds[0].url, release.html_url);
+    assert.ok(out.every(m => m.content === undefined && m.allowed_mentions.parse.length === 0));
+    assert.ok(!JSON.stringify(out).includes("@everyone"));
+  }
 });
