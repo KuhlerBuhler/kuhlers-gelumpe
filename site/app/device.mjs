@@ -395,7 +395,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   });
   autoConnect = usb ? createAutoConnect({ usb, attempt: connectQuietly, enabled: auto, toast, diagnose, onChange: () => syncButton() }) : null;
   usb?.subscribe(() => syncButton());
-  globalThis.document?.addEventListener("cee-setting", e => { if (e.detail?.id === "autoConnect") syncButton(); });
+  globalThis.window?.addEventListener("cee:setting", e => { if (e.detail?.id === "autoConnect") syncButton(); });
   clear();
   sync();
   root.replaceChildren(

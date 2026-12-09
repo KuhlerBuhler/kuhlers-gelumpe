@@ -1,0 +1,93 @@
+# The beta: every push to develop builds the app for all systems and replaces the prerelease "beta" with it
+# (tools/beta-release.mjs). Apps with "Beta-Versionen installieren" on update to it by themselves (site/app/update.mjs).
+# A pull request that changes this workflow or the script builds the same way and publishes nothing (dry run), and so
+# does a run started by hand on any branch but develop. A published beta is posted to the Discord channel behind the
+# secret DISCORD_BETA_WEBHOOK (tools/discord-release.mjs, no ping); without the secret nothing is posted.
+name: Beta
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    paths:
+      - .github/workflows/beta.yml
+      - tools/beta-release.mjs
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer merge makes the build before it pointless; only the newest beta goes out.
+concurrency:
+  group: beta-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - id: v
+        env:
+          PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/develop' }}
+        run: |
+          version=$(node tools/beta-release.mjs version "$GITHUB_RUN_NUMBER")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "publish=$PUBLISH" >> "$GITHUB_OUTPUT"
+          echo "Beta $version, publish: $PUBLISH"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build-apps.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      macos: true
+    secrets: inherit
+    permissions:
+      contents: read
+      actions: write
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PUBLISH: ${{ needs.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: app-*
+          path: dist-beta
+          merge-multiple: true
+      - run: ls -l dist-beta
+      - name: Publish the beta (a dry run prints what it would do)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$PUBLISH" = true ]; then
+            node tools/beta-release.mjs publish dist-beta "$VERSION" "$GITHUB_SHA" --yes
+          else
+            node tools/beta-release.mjs publish dist-beta "$VERSION" "$GITHUB_SHA"
+          fi
+      - name: Post the beta to Discord
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISCORD_BETA_WEBHOOK: ${{ secrets.DISCORD_BETA_WEBHOOK }}
+        run: |
+          gh api "repos/${{ github.repository }}/releases/tags/beta" > "$RUNNER_TEMP/release.json"
+          node tools/discord-release.mjs "$RUNNER_TEMP/release.json"

@@ -17,6 +17,9 @@ NATIVE_NAME = 0xC0099788
 TARGET = 502
 DEST = 0xC00F9CCC               # IMPORT SAMPLE's destination number (the slot plus one)
 DEST_NAMED = 0xC006A2C8
+ERROR_TEXT = 0xC0063144        # the error window has loaded the text for the code in r9
+PCM_MAX = 0x1900000 - 32        # the most PCM bytes one sample may have (the DSP's user bank less the swap's guard)
+MEMORY_FULL = 0x21
 DEST_USED = 0xC007DEAC          # the firmware's own test: 1 when the slot's sample is in the DSP         # the selector has the name of the slot it shows in r0
 
 
@@ -366,8 +369,64 @@ def destination_names_case(payload, flash=None):
                         imported_on_card=imported_on_card, shown_after_import=after_import, asserts=box.m.asserts))
 
 
+def size_limit_case(payload, flash=None, *, over, full=False):
+    """A WAV with more PCM than the DSP's user bank holds is refused with Korg's own "Memory Full" window before the
+    library is touched; one at the limit gets as far as the library write (store_put). Streaming 25 MiB takes 18 minutes
+    in the emulator under load, so the write is cut short there unless `full` (measured once, docs/hintergrund/sample-swap.md)."""
+    nbytes = PCM_MAX + 2 if over else PCM_MAX
+    pcm = bytearray(nbytes)
+    pcm[:4], pcm[-4:] = b"\x11\x22\x33\x44", b"\x55\x66\x77\x88"
+    wave = (b"RIFF" + struct.pack("<I", 36 + nbytes) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, 48000, 96000, 2, 16)
+            + b"data" + struct.pack("<I", nbytes) + bytes(pcm))
+    samples = {500: ("existing", 1000)}
+    original = c.sampleset.build(samples)
+    path = f"KORG/{c.cardstore.card_folder(payload)}/Sample/e2sSample.all"
+    box = c.Box(payload, flash, samples, [500], extra={"/imp.wav": wave.hex()}, record_dsp=True)
+    started = ready(box)
+    statuses, texts = [], []
+    box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, lambda uc, *_: statuses.append(uc.reg_read(box.m.A.UC_ARM_REG_R0)),
+                      begin=IMPORT_STATUS, end=IMPORT_STATUS)
+
+    def window(uc, *_):
+        texts.append(bytes(uc.mem_read(uc.reg_read(box.m.A.UC_ARM_REG_R9), 12)).split(b"\0")[0].decode("latin-1"))
+
+    box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, window, begin=ERROR_TEXT, end=ERROR_TEXT)
+    pcm_before = dict(box.dsp)
+    writes = []
+
+    def write_started(uc, *_):
+        writes.append(True)
+        if not over and not full:
+            uc.reg_write(box.m.A.UC_ARM_REG_R0, 4)
+            uc.reg_write(box.m.A.UC_ARM_REG_PC, uc.reg_read(box.m.A.UC_ARM_REG_LR))
+
+    box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, write_started, begin=box.sym["store_put"], end=box.sym["store_put"])
+    found = box.data_utility("import sample")
+    for key, wait in [("menu", 1), ("turn1", 1), ("menu", 1), ("turn2", 1), ("menu", 3)]:
+        box.dev.turn(int(key[4:]), wait) if key.startswith("turn") else box.tap(key, wait)
+    done = box.until(lambda: bool(statuses), 400.0)
+    box.run(2.0)
+    left_main = box.m.screen() != 1               # the window and the browser behind it, not the main screen
+    box.to_main()
+    box.until(lambda: box.u32(c.spec.IMPORT_LOCK) == 0 and box.u32(c.spec.FILE_OWNER) == 0, 30.0)
+    data = library(box, path)
+    entry_at = struct.unpack_from("<I", data, 16 + TARGET * 4)[0] if len(data) >= 4096 else 0
+    stored = (entry_at == len(original) and data[entry_at + 44:entry_at + 48] == b"\x11\x22\x33\x44"
+              and data[entry_at + 44 + nbytes - 4:entry_at + 44 + nbytes] == b"\x55\x66\x77\x88")
+    unchanged = data == original and pcm_before == box.dsp
+    released = box.u32(c.spec.IMPORT_LOCK) == 0 and box.u32(c.spec.FILE_OWNER) == 0
+    ok = (started and found and done and released and not box.m.asserts
+          and ((statuses == [MEMORY_FULL] and texts == ["Memory Full"] and left_main and unchanged and not writes) if over
+               else (writes == [True] and (statuses == [0] and stored and not texts if full else "Memory Full" not in texts))))
+    return c.entry("native_wav_import_" + ("refuses_a_wav_over_the_user_bank" if over else "takes_a_wav_at_the_user_bank_limit" if full else "reaches_the_library_write_at_the_user_bank_limit"), ok,
+                   dict(started=started, found=found, statuses=statuses, window_texts=texts, window_up=left_main,
+                        card_unchanged=unchanged, card_has_wav=stored, library_writes=len(writes), file_bytes=len(data), lock_released=released,
+                        asserts=box.m.asserts))
+
+
 def all_cases(payload, flash=None):
     return (cases(payload, flash=flash) + cases(payload, missing=True, flash=flash)
+            + [size_limit_case(payload, flash, over=True), size_limit_case(payload, flash, over=False)]
             + cases(payload, large=True, flash=flash) + cases(payload, close_failure=True, flash=flash)
             + cases(payload, live_target=True, flash=flash) + [occupied_case(payload, flash), admission_case(payload, flash),
                 destination_names_case(payload, flash)])
@@ -378,10 +437,12 @@ def main():
     lifetime.exit_with_parent()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--patched", required=True, type=Path)
-    parser.add_argument("--only", choices=("append", "missing", "large", "close_failure", "live", "occupied", "admission", "names"))
+    parser.add_argument("--only", choices=("limit_over", "limit_at", "limit_full", "append", "missing", "large", "close_failure", "live", "occupied", "admission", "names"))
     args = parser.parse_args()
     payload = args.patched.read_bytes()[c.HEADER:]
-    picks = dict(append=lambda: cases(payload), missing=lambda: cases(payload, missing=True),
+    picks = dict(limit_over=lambda: [size_limit_case(payload, over=True)], limit_at=lambda: [size_limit_case(payload, over=False)],
+                 limit_full=lambda: [size_limit_case(payload, over=False, full=True)],
+                 append=lambda: cases(payload), missing=lambda: cases(payload, missing=True),
                  large=lambda: cases(payload, large=True), close_failure=lambda: cases(payload, close_failure=True),
                  live=lambda: cases(payload, live_target=True), occupied=lambda: [occupied_case(payload)],
                  admission=lambda: [admission_case(payload)], names=lambda: [destination_names_case(payload)])

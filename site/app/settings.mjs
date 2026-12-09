@@ -24,6 +24,11 @@ const FIELDS = [
     id: "autoConnect", type: "switch", default: true,
     label: "settings.autoConnect", hint: "settings.autoConnect.hint",
   },
+  // Only in the desktop app, which updates itself (update.mjs): the beta that every merge to develop builds.
+  {
+    id: "beta", type: "switch", default: false, app: true,
+    label: "settings.beta", hint: "settings.beta.hint",
+  },
   {
     id: "motion", type: "choice", default: "system",
     label: "settings.motion", options: [["system", "settings.motion.system"], ["reduce", "settings.motion.reduce"], ["full", "settings.motion.full"]],
@@ -69,8 +74,8 @@ export function set(id, value) {
   // Most pages build their texts once, so a new language takes a fresh start of the page.
   if (id === "language" && value !== language()) { location.reload(); return; }
   apply();
-  // Parts that show something by a setting (the navbar's connect button) follow it at once.
-  globalThis.document?.dispatchEvent(new CustomEvent("cee-setting", { detail: { id } }));
+  // Parts that show something by a setting (the navbar's connect button, the updater's beta) follow it at once.
+  window.dispatchEvent(new CustomEvent("cee:setting", { detail: { id, value } }));
 }
 
 /**
@@ -103,7 +108,7 @@ export function settingsButton(button, open) {
 /** The installed app's version, from the desktop app (src-tauri); a browser has none, and the line stays away. */
 /** `midi`: the transport, the browser's permissions and the USB watch, for the MIDI report; without it the section stays away. */
 export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
-  const rows = FIELDS.filter(field => field.options?.length !== 1).map(field => {
+  const rows = FIELDS.filter(field => field.options?.length !== 1 && (!field.app || app?.version)).map(field => {
     if (field.type === "switch") {
       const input = el("input", { type: "checkbox", id: `cee-set-${field.id}`, checked: !!get(field.id) });
       input.setAttribute("role", "switch");
