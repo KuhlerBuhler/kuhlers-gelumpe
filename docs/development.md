@@ -321,8 +321,13 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 `site/app/start.mjs` entscheidet, welche der zwei Ansichten aus `index.html` die Startseite zeigt. Beide stehen
 fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet:
 
-- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: was BLECHTRIBE ist, Installieren und Ausprobieren,
-  die Installationsschritte, Hilfe. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
+- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: oben der Hero mit Titel, einem Satz und zwei
+  Knöpfen ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu ändern; "Über das Projekt"), daneben die
+  schräge Emulator-Electribe (`img/start/electribe.webp`). Darunter die Karten "Das steckt im GELUMPE" und
+  "Zukünftige Ideen", die Installationsschritte, Hilfe. `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende
+  des Satzes, fährt beim Scrollen mit, bis er die Bildschirmmitte erreicht, fällt dann drehend auf die Karte unter
+  ihm und bleibt dort stehen. Er hängt am `body` und verschwindet, sobald die Ansicht oder die Seite versteckt ist.
+  Mit wenig Bewegung (`html[data-motion="reduce"]`) laufen keine Animationen, Blechy fällt ohne Drehung. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
   Korg-Version).
 - **Schaltzentrale** (`#cee-start-hub`), sobald BLECHTRIBE auf dem Gerät ist, eine Firmware im Emulator liegt oder
   der Merker `cee.start.done` in `localStorage` steht. Der Patcher setzt ihn beim Speichern oder Senden. Beim ersten
@@ -337,7 +342,7 @@ Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im D
 in die eingeklappte "Installationsanleitung".
 
 Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/e2e/start.e2e.mjs` (beide Ansichten,
-Gerät mit älterer, gleicher und neuerer Version).
+Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
 ## Die App
 

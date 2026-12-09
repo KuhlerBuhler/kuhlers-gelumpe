@@ -6,6 +6,7 @@
 import { t, language } from "./i18n.mjs";
 import { setStateText } from "./state.mjs";
 import { e2Outline } from "./e2-art.mjs";
+import { startHero } from "./start-hero.mjs";
 import { firmwareName, hardwareOf } from "../../src/firmware.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 
@@ -267,6 +268,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
   const entryNext = entry?.nextElementSibling ?? null;
   const guide = root.querySelector("#cee-start-guide");
   paintNews(views.hub);
+  const hero = startHero(views.welcome);
   let painted = null;
   let current = null;
   const render = () => {
@@ -294,6 +296,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
       paintDevice(views.hub, current, () => current);
       paintEmulator(views.hub, fw);
     }
+    hero.update();
     paint(state, { session: device ? s : null, emulator: emulator() });
     return state;
   };

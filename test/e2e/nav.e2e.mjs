@@ -270,7 +270,7 @@ test("the drawing sits at the same height on the emulator page and on the real d
 test("the welcome has its sections in heading order and the donate link opens outside the app", async () => {
   const page = await h.page();
   await page.goto(h.url);
-  assert.deepEqual(await page.locator("#cee-start-welcome h2").allTextContents(), ["Was kann BLECHTRIBE?", "Wie installiere ich BLECHTRIBE?", "Geht was schief?", "Spenden"]);
+  assert.deepEqual(await page.locator("#cee-start-welcome h2").allTextContents(), ["Das steckt im GELUMPE", "Wie installiere ich BLECHTRIBE?", "Geht was schief?", "Spenden"]);
   assert.equal(await page.getAttribute("#cee-start-rescue-more", "href"), "#rescue", "Geht was schief? has its button to the rescue page");
   assert.equal(await page.getAttribute("#cee-start-more", "href"), "#features", "the button leads to the page of all functions");
   await page.click("#cee-start-more");
@@ -334,9 +334,24 @@ test("the settings page names the app's version in the app, and has no such line
   assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.2.0");
 });
 
-test("the welcome: install and try first in the first screen, four cards to what BLECHTRIBE does, Korg's firmware from the patcher", async () => {
+test("the welcome: title and its two ways on in the first screen, cards to what GELUMPE holds", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(h.url);
+  assert.equal(await page.locator("#cee-start-welcome").isVisible(), true, "nothing connected, no firmware, first visit: the welcome");
+  await page.locator("#cee-start-welcome").evaluate(n => Promise.all(n.getAnimations({ subtree: true }).filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished)));
+  for (const id of ["#cee-start-what-go", "#cee-start-about-go"]) {
+    const box = await page.locator(id).boundingBox();
+    assert.ok(box.y + box.height <= 800, `${id} is in the first screen`);
+  }
+  assert.deepEqual([await page.getAttribute("#cee-start-what-go", "href"), await page.getAttribute("#cee-start-about-go", "href")], ["#cee-start-what", "#about"]);
+  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sampleset", "#emu", "#splash", "#baukasten", "#rescue"]);
+  assert.equal(await page.locator("#cee-start-ideas a").count(), 0, "ideas still to come lead nowhere");
+  assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");
+  assert.equal(await page.locator("#cee-start-found").isVisible(), false, "no Electribe found, no line");
+  assert.equal(await page.locator("#cee-start-welcome .cee-device-card").count(), 0, "Korg's cards live on the patcher");
+  assert.deepEqual(page.errors, []);
+});
   await page.goto(h.url);
   assert.equal(await page.locator("#cee-start-welcome").isVisible(), true, "nothing connected, no firmware, first visit: the welcome");
   for (const id of ["#cee-start-patch", "#cee-start-try"]) {
