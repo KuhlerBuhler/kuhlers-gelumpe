@@ -1608,24 +1608,58 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin-bottom: var(--space-5);
 }
 
-/* Welcome: title, one sentence and the way to install beside Blechy, in the first screen. */
+/* Welcome: the hero (title, lead, two ways on) beside the tilted Electribe, then what GELUMPE holds. */
 .cee-start-hero {
+  position: relative;
+  min-height: min(37rem, 80vh);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-8);
+  overflow-x: clip;
+  container-type: inline-size;
+  margin-inline: calc(-1 * var(--page-gutter));
+  padding: var(--space-8) var(--page-gutter);
 }
 
 .cee-start-hero-text {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  max-width: 44rem;
+  gap: var(--space-8);
+  max-width: min(36rem, 54%);
+}
+
+.cee-main .cee-start-hero-text > * {
+  margin-block: 0;
+}
+
+.cee-start-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  /* The column beside the sidebar is narrow on small screens: the title follows its width up to the display size. */
+  font-size: clamp(var(--text-4xl), 6.4cqi, var(--text-display));
+  line-height: 1.04;
+  letter-spacing: -0.022em;
+  color: var(--color-text-primary);
+}
+
+.cee-start-title > span {
+  display: inline-block;
+}
+
+.cee-start-title-e3 {
+  color: var(--color-accent-primary);
+}
+
+.cee-start-title-soft {
+  color: var(--color-text-muted);
 }
 
 .cee-start-lead {
+  max-width: 35rem;
   color: var(--color-text-secondary);
   font-size: var(--text-lg);
+  line-height: 1.6;
 }
 
 .cee-start-found {
@@ -1636,22 +1670,381 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-.cee-start-blechy {
-  flex: none;
-  width: calc(43px * 4);
-  height: auto;
-  border-radius: var(--radius-md);
-  image-rendering: pixelated;
+.cee-start-hero .actions {
+  gap: var(--space-3);
 }
 
-@media (max-width: 720px) {
+.cee-start-hero .btn,
+.cee-start-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out);
+}
+
+.cee-start-hero .btn svg,
+.cee-start-more svg {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.cee-start-hero .btn:hover,
+.cee-start-more:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+  filter: brightness(1.1);
+}
+
+/* The hero's main way on is the one filled button of the app, as in the design. */
+.cee-start-hero .btn.cee-primary {
+  background: var(--color-button-accent-bg);
+  border-color: var(--color-button-accent-bg);
+  color: var(--color-button-accent-text);
+  font-weight: 600;
+}
+
+.cee-start-get:hover svg {
+  transform: translateY(2px);
+}
+
+.cee-start-more:hover svg {
+  transform: translateX(3px);
+}
+
+/* The Electribe of the emulator, tilted and floating, its display showing Blechy once the power key is pressed. */
+.cee-start-dev {
+  position: absolute;
+  z-index: 1;
+  left: 54%;
+  top: 50%;
+  width: 78%;
+  translate: 0 -58%;
+  pointer-events: none;
+}
+
+.cee-start-dev::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  /* raw-ok: the glow behind the floating device, a drawing like the lit pad glow, not a surface gradient. */
+  background: radial-gradient(closest-side, var(--color-accent-primary-ring-soft), transparent);
+  filter: blur(30px);
+}
+
+.cee-start-dev-float {
+  position: relative;
+  transform: perspective(2200px) rotateX(14deg) rotateZ(-20deg);
+  border-radius: 2.2%;
+  box-shadow: 0 60px 120px var(--color-shadow-strong), 0 0 0 1px var(--color-border-faint);
+}
+
+.cee-start-dev-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 2.2%;
+}
+
+/* Exactly over the round power key in the picture (66 to 126 px of 1400 x 778). */
+.cee-start-dev-power {
+  position: absolute;
+  left: calc(66 / 1400 * 100%);
+  top: calc(66 / 778 * 100%);
+  width: calc(60 / 1400 * 100%);
+  height: calc(60 / 778 * 100%);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: box-shadow var(--dur-base) var(--ease-out);
+}
+
+.cee-start-dev-power:hover {
+  background: transparent;
+  box-shadow: 0 0 0 2px var(--color-border-accent-strong);
+}
+
+.cee-start-dev-display {
+  position: absolute;
+  left: 4.68%;
+  top: 18.93%;
+  width: 20.53%;
+  height: 21.94%;
+  overflow: hidden;
+  background: var(--color-bg-page-deep);
+}
+
+.cee-start-dev-display .cee-bly-f {
+  position: absolute;
+  left: 50%;
+  top: 4%;
+  height: 92%;
+  width: auto;
+  translate: -50% 0;
+  visibility: hidden;
+}
+
+.cee-start-dev-display.is-on .cee-bly-f {
+  visibility: visible;
+}
+
+/* Blechy's four dance frames: one shows at a time, inverted to white, the black ground screened away. */
+.cee-bly-f {
+  image-rendering: pixelated;
+  filter: invert(1);
+  opacity: 0;
+}
+
+.cee-bly-f:first-child {
+  opacity: 1;
+}
+
+.cee-start-anim .cee-bly-f {
+  animation: cee-bly-frame 0.6s steps(1, end) infinite;
+}
+
+.cee-bly-f:nth-child(2) { animation-delay: -0.45s; }
+.cee-bly-f:nth-child(3) { animation-delay: -0.3s; }
+.cee-bly-f:nth-child(4) { animation-delay: -0.15s; }
+
+@keyframes cee-bly-frame {
+  0%, 24.9% { opacity: 1; }
+  25%, 100% { opacity: 0; }
+}
+
+/* The Blechy who stands at the end of the lead and falls onto the first card (start-hero.mjs moves a copy). */
+.cee-start-blechy {
+  display: none;
+}
+
+.cee-bly-fall {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.9;
+  mix-blend-mode: screen;
+  will-change: transform;
+  /* He is placed every frame; the reduce rule's short transition would keep him a frame behind. */
+  transition: none;
+}
+
+.cee-bly-fall .cee-bly-f {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cee-bly-fall.is-landed .cee-bly-f {
+  animation: none;
+}
+
+.cee-bly-fall[hidden] {
+  display: none;
+}
+
+/* The cards of what GELUMPE holds, and the dashed ones of ideas still to come. */
+.cee-start-features {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cee-start-feature {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out);
+}
+
+.cee-main .cee-start-feature > * {
+  margin-block: 0;
+}
+
+.cee-start-feature:hover {
+  transform: translateY(-4px);
+  background-color: var(--color-surface-item-muted);
+  box-shadow: var(--shadow);
+}
+
+.cee-start-feature-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.cee-start-feature-head svg {
+  flex: none;
+  color: var(--color-text-primary);
+  transition: transform 350ms cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.cee-start-feature:hover .cee-start-feature-head svg {
+  transform: rotate(-10deg) scale(1.15);
+}
+
+.cee-start-feature h3,
+.cee-start-feature h4 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  color: var(--color-text-primary);
+}
+
+.cee-home .cee-start-feature p {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: 1.5;
+}
+
+.cee-start-feature-go {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-accent-primary);
+  text-decoration: none;
+}
+
+/* The whole card is the link: the arrow link's hit area covers the card. */
+.cee-start-feature:has(.cee-start-feature-go) {
+  position: relative;
+  cursor: pointer;
+}
+
+.cee-start-feature-go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-sm);
+}
+
+.cee-start-feature:has(.cee-start-feature-go:focus-visible) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+.cee-start-feature-go:focus-visible {
+  outline: none;
+}
+
+.cee-start-feature-go svg {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.cee-start-feature:hover .cee-start-feature-go svg,
+.cee-start-feature-go:focus-visible svg {
+  transform: translateX(3px);
+}
+
+.cee-home .cee-start-ideas-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: var(--text-2xl);
+  color: var(--color-text-secondary);
+}
+
+.cee-start-idea {
+  background: none;
+  border: 1px dashed var(--color-border-dashed);
+}
+
+.cee-start-idea:hover {
+  background-color: var(--color-surface-faint);
+  border-color: var(--color-border-accent-strong);
+  box-shadow: none;
+}
+
+.cee-start-idea .cee-start-feature-head svg {
+  color: var(--color-text-secondary);
+}
+
+/* The intro plays once: title parts in turn, then lead, buttons and Blechy; cards rise as they scroll in. */
+@keyframes cee-start-up { from { opacity: 0; transform: translateY(18px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes cee-start-reveal {
+  0% { opacity: 0; filter: blur(16px); transform: scale(1.12); letter-spacing: 0.08em; }
+  55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
+  100% { opacity: 1; filter: blur(0); transform: none; letter-spacing: -0.022em; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
+}
+@keyframes cee-start-dev-in { from { opacity: 0; transform: translateX(80px); } to { opacity: 1; transform: none; } }
+@keyframes cee-start-float {
+  0%, 100% { transform: perspective(2200px) rotateX(14deg) rotateZ(-20deg) translateY(0); }
+  50% { transform: perspective(2200px) rotateX(12deg) rotateZ(-19deg) translateY(-10px); }
+}
+@keyframes cee-start-card-in { from { opacity: 0; translate: 0 28px; } to { opacity: 1; translate: 0 0; } }
+@keyframes cee-bly-in { from { opacity: 0; filter: blur(8px); } to { opacity: 0.9; filter: blur(0); } }
+
+.cee-start-anim .cee-start-in1 { animation: cee-start-up 700ms var(--ease-out) 100ms both; }
+.cee-start-anim .cee-start-in2 { animation: cee-start-reveal 900ms var(--ease-out) 600ms both; }
+.cee-start-anim .cee-start-in3 { animation: cee-start-up 700ms var(--ease-out) 1300ms both; }
+.cee-start-anim .cee-start-in4 { animation: cee-start-up 600ms ease-out 1800ms both; }
+.cee-start-anim .cee-start-dev { animation: cee-start-dev-in 1100ms var(--ease-out) 600ms both; }
+.cee-start-anim .cee-start-dev-float { animation: cee-start-float 9s ease-in-out infinite; }
+.cee-bly-fall.is-intro { animation: cee-bly-in 600ms ease-out 1800ms both; }
+
+@supports (animation-timeline: view()) {
+  /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
+  html:not([data-motion="reduce"]) .cee-start-anim .cee-start-feature {
+    animation: cee-start-card-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 45%;
+  }
+}
+
+@media (max-width: 820px) {
   .cee-start-hero {
-    flex-direction: column-reverse;
-    align-items: flex-start;
+    display: block;
+    min-height: 0;
+    padding-top: calc(var(--space-16) * 4.5);
+    padding-bottom: var(--space-8);
   }
 
-  .cee-start-blechy {
-    width: calc(43px * 2);
+  .cee-start-hero-text {
+    max-width: none;
+    gap: var(--space-6);
+  }
+
+  .cee-start-title {
+    font-size: var(--text-4xl);
+    letter-spacing: -1px;
+  }
+
+  .cee-start-lead {
+    font-size: var(--text-lg);
+  }
+
+  .cee-start-dev {
+    left: 18%;
+    top: -30px;
+    width: 150%;
+    translate: none;
+  }
+
+  .cee-start-features {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+  }
+
+  .cee-start-wide-only {
+    display: none;
   }
 }
 
@@ -2631,6 +3024,8 @@ html[data-motion="reduce"] *,
 html[data-motion="reduce"] *::before,
 html[data-motion="reduce"] *::after {
   animation-duration: 0.01ms !important;
+  /* A delayed intro would otherwise hold its first frame until the delay ends. */
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;

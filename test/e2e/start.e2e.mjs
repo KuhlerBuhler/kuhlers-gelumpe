@@ -49,6 +49,34 @@ test("first visit: the welcome, no hub, the install guide in place", async () =>
   assert.deepEqual(page.errors, []);
 });
 
+test("the welcome's Blechy stands by the lead, lands on a card below him, and leaves with the page; Was ist das hier? glides to the cards", async () => {
+  const page = await h.page();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(h.url);
+  const bly = page.locator(".cee-bly-fall");
+  await page.waitForFunction(() => /translate/.test(document.querySelector(".cee-bly-fall")?.style.transform ?? ""));
+  assert.equal(await bly.isVisible(), true);
+  const lead = await page.locator(".cee-start-lead").boundingBox();
+  const start = await bly.boundingBox();
+  assert.ok(Math.abs(start.y + start.height - (lead.y + lead.height + 28)) <= 2, "his feet a little below the lead's last line");
+  const hash = await page.evaluate(() => location.hash);
+  await page.click("#cee-start-what-go");
+  await page.waitForFunction(() => Math.abs(document.querySelector("#cee-start-what").getBoundingClientRect().top) < 200);
+  assert.equal(await page.evaluate(() => location.hash), hash, "the page stays, only the view moves");
+  await page.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
+  await page.waitForFunction(() => document.querySelector(".cee-bly-fall").classList.contains("is-landed") && scrollY > 0);
+  // The cards slide in when they scroll into view; Blechy aims at where they end up, so measure them once they are there.
+  await page.waitForFunction(() => [...document.querySelectorAll("#cee-start-cards .cee-start-feature")].every(c => c.getAnimations().every(a => a.playState !== "running")));
+  const end = await bly.boundingBox();
+  const cards = await page.locator("#cee-start-cards .cee-start-feature").evaluateAll(list => list.map(c => c.getBoundingClientRect().toJSON()));
+  const feet = end.y + end.height;
+  assert.ok(cards.some(c => Math.abs(feet - 4 - c.top) <= 2 && end.x >= c.left && end.x + end.width <= c.right), "he stands on a card, straight below where he started");
+  await page.click("#cee-tab-emu");
+  await page.waitForFunction(() => document.querySelector(".cee-bly-fall").hidden);
+  assert.deepEqual(page.errors, []);
+});
+
 test("a firmware in the emulator turns the start page into the hub, and it stays the hub after a reload", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);

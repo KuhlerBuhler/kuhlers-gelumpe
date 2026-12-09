@@ -25,11 +25,15 @@ test("French release notes replace GitHub's foreign-language body where a French
 const files = ["GELUMPE_1.3.0_aarch64.dmg", "GELUMPE_1.3.0_x64.dmg", "GELUMPE_1.3.0_x64-setup.exe", "gelumpe_1.3.0_amd64.AppImage", "gelumpe_1.3.0_amd64.deb", "BLECH.patch", "BLECH-for-0a1b2c3d.bsdiff"]
   .map(name => ({ name, browser_download_url: `https://example.invalid/${name}` }));
 
-test("the system comes from the browser's platform; a phone is none of the three", () => {
+test("the system comes from the browser's platform; an iPhone or iPad is no Mac, an Android phone no Linux", () => {
   assert.equal(systemOf({ platform: "MacIntel" }), "mac");
+  assert.equal(systemOf({ platform: "MacIntel", maxTouchPoints: 0 }), "mac");
   assert.equal(systemOf({ userAgentData: { platform: "Windows" } }), "windows");
   assert.equal(systemOf({ platform: "Linux x86_64" }), "linux");
-  assert.equal(systemOf({ platform: "Linux armv8l", userAgent: "Linux; Android 14" }), null);
+  assert.equal(systemOf({ platform: "Linux armv8l", userAgent: "Linux; Android 14" }), "android");
+  assert.equal(systemOf({ platform: "iPhone", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" }), "ios");
+  assert.equal(systemOf({ platform: "MacIntel", maxTouchPoints: 5, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" }), "ios", "an iPad asks for the desktop page");
+  assert.equal(systemOf({}), null);
 });
 
 test("a release offers the app for this system and the patch, nothing else; a Mac gets both of its apps", () => {
@@ -39,6 +43,9 @@ test("a release offers the app for this system and the patch, nothing else; a Ma
   assert.equal(downloads(files, "windows")[0].href, "https://example.invalid/GELUMPE_1.3.0_x64-setup.exe");
   assert.equal(downloads(files, "linux")[0].href, "https://example.invalid/gelumpe_1.3.0_amd64.AppImage");
   assert.deepEqual(downloads(files, null).map(d => d.label), ["Patch herunterladen"], "no app to guess on an unknown system");
+  assert.deepEqual(downloads(files, "ios").map(d => d.label), ["Patch herunterladen"], "an iPhone gets no Mac file");
+  assert.deepEqual(downloads(files, "android").map(d => d.label), ["Patch herunterladen"], "no APK in this release");
+  assert.deepEqual(downloads([...files, { name: "GELUMPE_1.5.0_universal.apk", browser_download_url: "https://example.invalid/a.apk" }], "android").map(d => d.label), ["App für Android", "Patch herunterladen"]);
   assert.deepEqual(downloads([], "mac"), []);
 });
 
