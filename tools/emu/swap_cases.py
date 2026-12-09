@@ -1436,6 +1436,68 @@ def case_osc_skips_failed(payload, flash):
                   dict(chosen=box.u16(record + 8), playing=box.u16(part + 0x34)))]
 
 
+# ------------------------------------------------------------------ no room (sample_swap.py NO_ROOM)
+def error_window(box):
+    """The firmware's error window the swap opens, with its text line, or None."""
+    manager = box.u32(box.m.profile.screens)
+    if not box.u32(manager + 0x24) or box.u32(manager + 0x30) != spec.ERROR_WINDOW:
+        return None
+    text = spec.sample_errors.STATE + spec.sample_errors.S_TEXT
+    return bytes(box.m.uc.mem_read(text, 32)).split(b"\0", 1)[0].decode()
+
+
+def selection_box(payload, flash, frames):
+    """A budget of three 80000-byte samples, laid out 500, 501, 502; pattern 1 (502, empty, 500) leaves 501 in the middle,
+    loaded but unused. Part 0 then turns from 502 to 503 (`frames` long) with the OSC knob."""
+    samples = {**small(range(500, 503)), 503: ("s503", frames)}
+    box = Box(payload, flash, samples, [500, 501, 502], bank={1: [502, 0xFFFF, 500]}, cap=0x40000, record_dsp=True)
+    box.choose(1)
+    box.until(lambda: box.running() == 1, 3.0)
+    box.run(0.5)
+    part = box.dev.call(spec.FIRMWARE["PART"], 0)
+    layout = [box.extent(s)[0] for s in (500, 501, 502)]
+    before = box.residents()
+    box.m.send([1, 1, 0, 1, 0])
+    box.run(0.2)
+    turned = box.u16(box.u32(part + 8) + 8) == 503
+    return box, part, dict(layout_in_order=layout == sorted(layout), before=before, turned=turned)
+
+
+def case_selection_without_room(payload, flash):
+    """503 needs 100000 bytes. With 501 gone the DSP would have 102144 free, but in two pieces (501's gap and the tail): no
+    place holds it. Nothing is moved out, the part keeps 502 and its value goes back to it, the error window says so.
+    Before: 501 was evicted for nothing and the part kept asking for 503 without a word."""
+    box, part, setup = selection_box(payload, flash, 50_000)
+    shown = box.until(lambda: error_window(box) is not None, 6.0)
+    text = error_window(box)
+    pattern = box.u16(box.u32(PATPTR) + 0x80C)
+    record = box.u16(box.u32(part + 8) + 8)
+    playing = box.u16(part + 0x34)
+    after = box.residents()
+    box.tap("exit", 0.5)
+    box.run(2.0)
+    quiet = error_window(box) is None and box.residents() == after and box.u16(part + 0x34) == 502
+    failed = box.u32(spec.STATE + spec.FAILED + 4 * (503 >> 5)) >> (503 & 31) & 1
+    ok = (setup["layout_in_order"] and setup["before"] == [500, 501, 502] and setup["turned"] and shown
+          and text == "Not Enough Space" and pattern == record == playing == 502 and after == [500, 501, 502]
+          and quiet and not failed and not box.m.asserts)
+    return [entry("a_selection_without_room_says_not_enough_space_and_keeps_the_old_sample", ok,
+                  dict(**setup, window=text, pattern=pattern, record=record, playing=playing, resident=after,
+                       quiet_after_exit=quiet, failed=failed, asserts=box.m.asserts))]
+
+
+def case_selection_with_room(payload, flash):
+    """The same turn to a 503 of 60000 bytes: 501 goes, 503 takes its gap and the part plays it, no window."""
+    box, part, setup = selection_box(payload, flash, 30_000)
+    loaded = box.until(lambda: box.u16(part + 0x34) == 503, 6.0)
+    pcm = loaded and box.dsp_bytes(*box.extent(503)) == wav_pcm(503, 30_000)
+    clean, _ = box.no_overlap()
+    ok = (setup["turned"] and loaded and pcm and clean and error_window(box) is None
+          and box.residents() == [500, 502, 503] and not box.m.asserts)
+    return [entry("a_selection_with_room_moves_out_an_unused_sample_and_loads", ok,
+                  dict(**setup, loaded=loaded, pcm_equal=pcm, resident=box.residents(), window=error_window(box)))]
+
+
 def case_header_points_at_another_slot(payload, flash):
     """An index entry that leads to another slot's record loads nothing: that record would land in the DSP unasked."""
     samples = small(range(500, 506))
@@ -1549,7 +1611,8 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_native_persist_capture_failures, case_factory_eviction, case_card_error_keeps_switching,
           case_card_reinserted_then_delete, case_selection_beats_chain,
           case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
-          case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot)
+          case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
+          case_selection_without_room, case_selection_with_room)
 
 
 def group_entries(payload, flash, i):

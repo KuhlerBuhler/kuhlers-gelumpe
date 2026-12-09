@@ -63,6 +63,10 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
     Start, Pattern 1 klingt. Auf einem Part den OSC-Regler drehen: alle fünf Namen erscheinen, ein gewähltes Sample
     klingt nach kurzer Zeit, bis dahin spielt der Part das alte. Dann Pattern 2 wählen, bei PLAY: der Wechsel kommt,
     504 und 505 klingen. Danach die gesicherte Karte zurückspielen.
+18. **Kein Platz.** Pattern 5 anlegen, dessen 16 Parts eigene Samples nutzen, die zusammen knapp 25 MB groß sind (zum Beispiel
+    16 WAVs zu je 1,5 MB), dazu ein WAV mit 5 MB, das kein Pattern nutzt. Pattern 5 spielen, auf Part 1 mit dem OSC-Regler das
+    5-MB-Sample wählen. **Erwartet:** kurz nach dem Wertefenster "Error / Not Enough Space", Part 1 spielt weiter sein altes
+    Sample. EXIT, dann den OSC-Regler einmal antippen: angezeigt wird das alte Sample, nicht das 5-MB-Sample.
 
 Im Emulator gemessen, am Gerät nicht machbar: ein einzelner Lesefehler der Karte sperrt danach keine Wechsel zu Patterns
 mehr, deren Samples schon geladen sind; ein Sample, dessen Datensatz auf einen anderen Platz zeigt, wird nicht geladen.

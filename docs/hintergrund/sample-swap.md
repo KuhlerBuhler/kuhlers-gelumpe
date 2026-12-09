@@ -13,6 +13,7 @@ Beleg-Wörter: **gemessen am Gerät**, **gemessen im Emulator** (ARM-Emulator mi
 - [Stimmen und Belegung](#stimmen-und-belegung)
 - [Platz im DSP: der Allocator der Firmware](#platz-im-dsp-der-allocator-der-firmware)
 - [Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)
+- [Kein Platz: Not Enough Space](#kein-platz-not-enough-space)
 - [Wann geladen wird: Bereitschaft, Pausen, Rennen](#wann-geladen-wird-bereitschaft-pausen-rennen)
 - [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)
 - [Verlorene Benachrichtigung und neue Zielwahl](#verlorene-benachrichtigung-und-neue-zielwahl)
@@ -159,11 +160,11 @@ Regeln (hergeleitet, im Emulator und im ARM-Modell geprüft):
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
 
-Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, nicht nachgestellt): `place` fragt `first_fit`
-nach einem Platz. Gibt es keinen, verdrängt es den ersten freigebbaren Slot in Slot-Reihenfolge und fragt erneut, höchstens 500 Mal.
-Ob das Ziel nach den Verdrängungen überhaupt passt, prüft es vorher nicht. Passt es auch dann nicht, etwa weil die Lücken verstreut
-liegen, sind die verdrängten Samples umsonst aus dem DSP, und der Auftrag wartet auf den nächsten Versuch. `first_fit` prüft die
-Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
+Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, im Emulator geprüft): `place` fragt `first_fit`
+nach einem Platz. Gibt es keinen, prüft `room_fit` vor der ersten Verdrängung, ob das Ziel passt, wenn jedes freigebbare Sample weg
+wäre: `first_fit` über die Zeilen, die bleiben. Eine Lücke zählt also nur am Stück. Passt es so nicht, wird nichts verdrängt
+(siehe [Kein Platz](#kein-platz-not-enough-space)). Sonst verdrängt `place` den ersten freigebbaren Slot in Slot-Reihenfolge und
+fragt erneut, höchstens 500 Mal. `first_fit` prüft die Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
 
 Der Swap hebt den DSP-Frei-Zeiger (`0xC00F9C80`) nur an: `start_install` setzt ihn auf das Ende der neuen Zeile, wenn das höher
 liegt, `boot_pool` beim Start mindestens auf den Anfang des Nutzerbereichs, und `publish` stellt nach der nativen Reservierung den
@@ -185,6 +186,36 @@ Quelle: Messung 2026-10-29/sample-swap-puffer
 Codebereich: Der Splash-Editor belegt `0xC01A2500` bis `0xC01A2FD4`. Ein Swap-Code ab `0xC01A2FD0` überlappt ihn um 4 Byte, der Patcher verweigert den Satz. Der Swap-Code beginnt deshalb ausgerichtet bei `0xC01A2FE0`, die Reservierung endet weiter bei `0xC01A3C00`, der Code ist 2.896 Byte groß, 208 Byte bleiben frei. Gemessen im Emulator.
 
 Quelle: Messung 2026-11-09/sample-swap-develop
+
+## Kein Platz: Not Enough Space
+
+Passt ein Sample auch dann nicht in den DSP, wenn jedes freigebbare Sample verdrängt wäre (`room_fit`, siehe
+[Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)), wird nichts verdrängt.
+
+- **Auswahl am Part** (OSC-Regler, ein Plugin, das den Part schreibt): Der Part behält sein altes Sample, auch der Wert im Pattern
+  geht darauf zurück, über dieselbe Part-Bearbeitung wie der SAMPLE-Regler (`0xC0048460`, Feld 8, Merker 1). Danach öffnet der
+  Swap das Fehlerfenster der Firmware (Fenster `0x1B`, Fenster-Öffner `0xC0083DB0`) mit "Error" und "Not Enough Space". Die Zeilen
+  kommen über den Code des Patches `sample-errors`, ohne ihn steht dort "Unknown Error.". Das Fenster bleibt wie jedes
+  Fehlerfenster der Firmware bis EXIT. Das Sample wird nicht als gescheitert markiert, der Regler bietet es weiter an.
+- **Patternladen:** wie vorher, der Auftrag wartet auf den nächsten Versuch. Nur wird dafür nichts mehr umsonst verdrängt.
+
+Welcher Fall vorliegt, merkt sich der Swap je Part in `AUX + A_ASKED`: der Part-Aktualisierer (`0xC0099FFC`, SAMPLE-Regler) setzt
+das Bit, wenn er auf ein ungeladenes Sample warten muss, die direkte Bindung (`0xC0099D88`, jedes Patternladen) löscht es.
+Gemessen im Emulator: der OSC-Regler ruft nur den Aktualisierer, ein Patternladen im Stand nur die Bindung, für alle 16 Parts.
+
+Gemessen im Emulator, Hacktribe rot, Budget für drei Samples zu 80000 Byte:
+
+- Fall `swap:a_selection_without_room_says_not_enough_space_and_keeps_the_old_sample`: 500, 501 und 502 liegen hintereinander, das
+  Pattern nutzt nur 500 und 502. OSC auf Part 1 von 502 nach 503 mit 100000 Byte: ohne 501 wären 102144 Byte frei, aber in zwei
+  Stücken. 501 bleibt, der Part spielt 502, Pattern und Part-Kopie stehen auf 502, das Fehlerfenster sagt "Not Enough Space". Vorher
+  wurde 501 umsonst verdrängt und der Part verlangte weiter 503, ohne Meldung.
+- Fall `swap:a_selection_with_room_moves_out_an_unused_sample_and_loads`: dasselbe mit 60000 Byte, 501 geht, 503 kommt in seine
+  Lücke, kein Fenster.
+
+Offen: Das alte Sample des Parts, an dem gerade gewählt wird, bleibt bis zum Ende des Ladens geschützt, er spielt es ja weiter. Ein
+neues Sample, das nur an seiner Stelle passen würde, wird deshalb abgelehnt. Am Gerät ist nichts davon geprüft.
+
+Quelle: Messung (Emulator) 2026-12-09, Fälle oben
 
 ## Wann geladen wird: Bereitschaft, Pausen, Rennen
 
@@ -242,7 +273,7 @@ Sprung zum Slot (im Code gelesen, im ARM-Modell und im Emulator gemessen):
 - Gemessen im Emulator: Beim ersten Start auf einer frischen Karte legt die Firmware Ordner an (5 Cluster-Vergaben nach dem Namensdurchgang). Die Tabelle ist danach leer, die ersten Ladevorgänge laufen wie ohne sie. Ab dem zweiten Start derselben Karte gilt sie.
 - Hergeleitet, nicht ausgeschlossen: Alle drei Werte bleiben gleich, obwohl die Kette anders ist. Dafür muss die Datei im selben Mount neu angelegt werden, wieder am selben ersten Cluster beginnen, und die letzte Vergabe muss am selben Cluster enden wie vorher. Der Sprung läse dann an falscher Stelle; `parse` lädt nur einen Datensatz, der die Nummer des Slots trägt.
 - Nicht am Gerät gemessen: die gesparte Zeit je Ladevorgang, und ob auf einer eingerichteten Karte nach dem Start noch etwas Cluster vergibt. Die Ladezeit wurde auch im Emulator nicht neu gemessen (die Messläufe starten auf einer frischen Karte).
-- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind nach der Kartensperre (siehe [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)) noch 3808 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
+- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind nach der Kartensperre (siehe [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)) und der Platzprüfung (siehe [Kein Platz](#kein-platz-not-enough-space)) noch 2720 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
 
 Quelle: Messung (Emulator) 2026-12-03, `case_slot_anchor`; ARM-Modell: `test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on`, `test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out` und `test_the_pass_over_the_names_keeps_each_slots_cluster` in `tools/patch/test_sample_swap.py`
 

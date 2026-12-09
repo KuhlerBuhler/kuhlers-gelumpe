@@ -111,10 +111,12 @@ DIR = 0xC2769000                # per slot 16 bytes: cache entry, PCM bytes, sum
 PROTECTION = DIR + 16000        # bitmap and scan cursor after the cache's 1000 records
 PROTECTION_REV = PROTECTION + sample_protection.REV
 LIST = 0xC276D000               # active DSP extents while a place is searched
+EVICT = LIST + 8 * 999          # per DSP row one bit while no_room's check runs: a sample the swap may move out
 SIG = HIGH_END - 0x1000         # per slot one word: the signature of the row as the file loaded it, 0 for none
 ANCHOR = SIG - 0x2000           # per slot the offset a seek went to and the file's cluster there, 0 0 for none
 ANCHOR_TAG = ANCHOR + 8000      # the file the table is for: first cluster, the mount's last cluster given out, mount number
 PLUGIN_POOL, PLUGIN_POOL_END = 0xC276F000, 0xC278F000   # the plugin runtime's pool (script_hooks.py:POOL), not the swap's
+assert EVICT + 128 <= PLUGIN_POOL
 ARENA_U, ARENA_U_END = PLUGIN_POOL_END, ANCHOR
 PERSIST_CONTEXT = ARENA_U
 PERSIST_RAW = PERSIST_CONTEXT + sample_snapshot.SIZE
@@ -135,7 +137,13 @@ BLECH_MENU = 45                 # the BLECH menu; it counts as the screen it was
 SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPLE's browser: the swap waits there
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
 AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
-                 A_NOSAVE_MAGIC=164, A_RETRY=168, A_CMDCARD=172, A_UICARD=176, A_NOSAVE=192)
+                 A_NOSAVE_MAGIC=164, A_RETRY=168, A_CMDCARD=172, A_UICARD=176, A_NOSAVE=192,
+                 A_ASKED=320, A_NOROOM=324, A_ROOM=328)
+# A_ASKED: bit n while part n's sample was last set by a part update (the SAMPLE knob, a plugin), not by a pattern load, with
+# ASKED_MAGIC in the upper half. A_NOROOM: NOROOM_MAGIC in the upper half and a slot a selection asked for that no place
+# holds (command task to UI frame). A_ROOM: 1 when the last place found no room even with every evictable sample gone.
+ASKED_MAGIC, NOROOM_MAGIC = 0xA500, 0x5A00
+ERROR_WINDOW = 0x1B             # the firmware's error window on the red (user_samples.py: the blue's 0x1A)
 # The card between the swap and the runtime's tasks (tools/patch/script_card_gate.s): FatFs and Korg's card driver have no lock.
 # A_CMDCARD holds CMDCARD_ON while a swap round in the command task may use the card (save step, step), A_UICARD holds
 # UICARD_ON while another task is inside one FatFs call of the runtime. Any other value means free (high RAM is not cleared).
@@ -148,7 +156,8 @@ assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
         and SAVE_REQUESTS + 128 <= AUX + AUX_WORDS["A_NOSAVE_MAGIC"]
         and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= AUX + AUX_WORDS["A_RETRY"]
         and AUX + AUX_WORDS["A_RETRY"] + 4 <= AUX + AUX_WORDS["A_CMDCARD"]
-        and AUX + AUX_WORDS["A_UICARD"] + 4 <= NO_SAVE and NO_SAVE + 128 <= HDR)
+        and AUX + AUX_WORDS["A_UICARD"] + 4 <= NO_SAVE and NO_SAVE + 128 <= AUX + AUX_WORDS["A_ASKED"]
+        and AUX + AUX_WORDS["A_ROOM"] + 4 <= HDR)
 # A card seek or read the swap retries on a freshly opened file before the card counts as faulty: FatFs keeps a disk error
 # in the handle (FIL + 7), so every later call on it fails, though the card itself works again.
 CARD_RETRIES = 3
@@ -183,6 +192,7 @@ FIRMWARE = dict(
     MAP_A=0xC035738C, MAP_B=0xC035F06C, MAP_C=0xC0350644,
     CURSOR=0xC00F9C80, DSP_MIN=0x365EC0, DSP_END=0x1C65EC0, TIMER=0x01F0D000,
     SWITCH=0xC0079AA8, SKIP_NEXT=0xC0036708, PARSE_OUT=0xC00363F0,
+    PART_EDIT=0xC0048460, PART_EDITOR=0xC034886C, OPEN_WINDOW=0xC0083DB0,
 )
 
 # (site, original word or None for a bl whose target must be `calls`, calls, stub, link, start phase, note)
@@ -278,6 +288,8 @@ CALLED = (
     (0xC00818D8, 0x08, "pattern selector's number"),
     (0xC0086D30, 0x90, "main screen's lower line: dirty flag at +0x14, its text at +0x50"),
     (0xC0039FA0, 0x2C, "full sample export: default path, f_open and its error return"),
+    (0xC0048460, 0x40, "part edit the SAMPLE knob calls (editor, part | 0x10, 0, field, value, refresh)"),
+    (0xC0083DB0, 0x40, "window opener (window, value)"),
 ) + sample_free.CALLED
 
 
@@ -305,6 +317,8 @@ def equs(screens):
              "ARENA_L_END": ARENA_L_END, "CHUNK": CHUNK, "CHUNK_PLAY": CHUNK_PLAY, "CMD_QUEUE": CMD_QUEUE, "BUDGET": BUDGET, "BUDGET_STOPPED": BUDGET_STOPPED, "MSG": MSG, "MAIN": MAIN, "KILL": KILL, "CARD_RETRIES": CARD_RETRIES,
              "FAILED": FAILED, "PROT": PROT, "PATH": PATH, "STATE_WORDS": len(FIELDS),
              "LAST_USER": LAST_USER, "SAMPLE_COUNT": SAMPLE_COUNT, "CAP_DEFAULT": CAP_DEFAULT,
+             "EVICT": EVICT, "ASKED_MAGIC": ASKED_MAGIC, "ASKED_HIGH": ASKED_MAGIC << 16, "NOROOM_MAGIC": NOROOM_MAGIC,
+             "NOROOM_HIGH": NOROOM_MAGIC << 16, "ERROR_WINDOW": ERROR_WINDOW,
              "DSP_GUARD": DSP_GUARD,
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
              "CMDCARD_ON": CMDCARD_ON, "UICARD_ON": UICARD_ON,
@@ -674,7 +688,7 @@ fr_failed:
     ldr r12, =ST
     b fr_post
 fr_on:
-    bl aux_track
+    bl frame_room
     bl screen_free
     cmp r0, #0
     bne fr_free
@@ -1193,7 +1207,7 @@ ss_part_update:
     ldr r11, =ST
     bl part_ready
     cmp r0, #0
-    popeq {r0-r4, r11, r12, pc}
+    beq pu_deferred
     pop {r0-r4, r11, r12, lr}
     push {r3, r4, r5, lr}
     b 0xC009A000
@@ -1201,7 +1215,7 @@ ss_part_update:
 ss_part_bind:
     push {r0-r4, r11, r12, lr}
     ldr r11, =ST
-    bl part_ready
+    bl pb_ready
     cmp r0, #0
     popeq {r0-r4, r11, r12, pc}
     pop {r0-r4, r11, r12, lr}
@@ -2003,7 +2017,7 @@ si_place:
     bl pcm_size
     cmp r0, #0
     beq si_fail
-    bl place
+    bl place_install
     mov r5, r1
     ldr r1, [r11, #J_GEN]
     ldr r2, [r11, #GEN]
@@ -2669,7 +2683,7 @@ pl_try:
     popeq {r4-r6, pc}
     subs r5, r5, #1
     beq pl_none
-    bl victim_prepared
+    bl victim_room
     cmp r0, #0
     beq pl_none
     bl evict_prepared
@@ -2720,6 +2734,7 @@ ff_next:
     ldr r0, =SAMPLE_COUNT
     cmp r8, r0
     blo ff_scan
+ff_tail:                        ; room_fit enters here with its own list
     add r10, r10, #DSP_GUARD
     ldr r9, =ss_cap
     ldr r9, [r9]
@@ -3369,6 +3384,293 @@ nt_label:
 """
 
 
+NO_ROOM = r"""
+; ------------------------------------------------------------- no room (docs/hintergrund/sample-swap.md, "Kein Platz")
+; Before place moves anything out, room_fit asks whether the bytes fit with every evictable sample gone (first_fit over the
+; rows that stay, so a gap counts only when it is in one piece). If not, nothing is moved out. A sample a selection asked for
+; (the SAMPLE knob, a plugin's part write) goes back to the part's own sample and the firmware's error window says "Not Enough
+; Space"; any other (a pattern load) waits for the next try as before.
+
+; -> r0 the A_ASKED bits, 0 without ASKED_MAGIC. Clobbers r1.
+asked_bits:
+    ldr r1, =AUX
+    ldr r0, [r1, #A_ASKED]
+    mov r1, r0, lsr #16
+    cmp r1, #ASKED_MAGIC
+    movne r0, #0
+    bxne lr
+    mov r0, r0, lsl #16
+    mov r0, r0, lsr #16
+    bx lr
+
+; r0 a part object, r1 1 to set its A_ASKED bit, 0 to clear it. Clobbers r0-r3, r12.
+asked_mark:
+    push {r4, r5, lr}
+    mov r5, r1
+    bl part_index
+    cmp r0, #16
+    pophs {r4, r5, pc}
+    mov r4, r0
+    .word 0xE10FC000             ; mrs r12, cpsr
+    orr r0, r12, #0x80
+    .word 0xE121F000             ; msr cpsr_c, r0
+    bl asked_bits
+    mov r2, #1
+    bic r0, r0, r2, lsl r4
+    cmp r5, #0
+    orrne r0, r0, r2, lsl r4
+    orr r0, r0, #ASKED_HIGH
+    ldr r1, =AUX
+    str r0, [r1, #A_ASKED]
+    .word 0xE121F00C             ; msr cpsr_c, r12
+    pop {r4, r5, pc}
+
+; r0 a part object -> r0 its number, 16 for none. Clobbers r1-r3, r12.
+part_index:
+    push {r4, r5, lr}
+    mov r4, r0
+    mov r5, #0
+px_loop:
+    mov r0, r5
+    bl PART
+    cmp r0, r4
+    beq px_out
+    add r5, r5, #1
+    cmp r5, #16
+    blo px_loop
+px_out:
+    mov r0, r5
+    pop {r4, r5, pc}
+
+; ss_part_update deferred the part: a part update asked for a sample that is not in the DSP yet.
+pu_deferred:
+    ldr r0, [sp]
+    mov r1, #1
+    bl asked_mark
+    pop {r0-r4, r11, r12, pc}
+
+; ss_part_bind, instead of bl part_ready (r0 the part): a pattern load sets its sample, no selection.
+pb_ready:
+    push {r0, lr}
+    mov r1, #0
+    bl asked_mark
+    pop {r0, lr}
+    b part_ready
+
+; place, instead of bl victim_prepared (its r4 the bytes, r5 499 before the first eviction).
+victim_room:
+    ldr r0, =499
+    cmp r5, r0
+    bne victim_prepared
+    push {lr}
+    mov r0, r4
+    bl room_fit
+    pop {lr}
+    cmp r0, #0
+    bne victim_prepared
+    ldr r1, =AUX
+    mov r0, #1
+    str r0, [r1, #A_ROOM]
+    mov r0, #0
+    bx lr
+
+; r0 DSP bytes (r11 ST): first_fit's place for them with every sample can_evict_prepared lets go left out, 0 for none.
+room_fit:
+    push {r4-r10, lr}
+    mov r4, r0
+    ldr r0, =EVICT
+    mov r1, #0
+    mov r2, #32
+rf_clear:
+    str r1, [r0], #4
+    subs r2, r2, #1
+    bne rf_clear
+    mov r6, #0
+rf_slot:
+    mov r0, r6
+    bl can_evict_prepared
+    cmp r0, #0
+    beq rf_next
+    mov r0, r6
+    bl physical
+    ldr r1, =SAMPLE_COUNT
+    cmp r0, r1
+    bhs rf_next
+    mov r1, r0, lsr #5
+    ldr r2, =EVICT
+    ldr r3, [r2, r1, lsl #2]
+    and r0, r0, #31
+    mov r12, #1
+    orr r3, r3, r12, lsl r0
+    str r3, [r2, r1, lsl #2]
+rf_next:
+    add r6, r6, #1
+    ldr r0, =LAST_USER
+    cmp r6, r0
+    bls rf_slot
+    ldr r5, =LIST
+    mov r6, r5
+    ldr r7, =META
+    mov r8, #0
+    ldr r10, =DSP_MIN
+rf_scan:
+    ldrb r0, [r7, #11]
+    cmp r0, #1
+    bne rf_skip
+    ldr r2, =EVICT
+    mov r1, r8, lsr #5
+    ldr r1, [r2, r1, lsl #2]
+    and r2, r8, #31
+    mov r1, r1, lsr r2
+    tst r1, #1
+    bne rf_skip
+    ldr r0, [r7]
+    cmp r0, r10
+    blo rf_skip
+    ldr r1, [r7, #4]
+    add r1, r0, r1
+    stmia r6!, {r0, r1}
+rf_skip:
+    ldr r0, =0x45C
+    add r7, r7, r0
+    add r8, r8, #1
+    ldr r0, =SAMPLE_COUNT
+    cmp r8, r0
+    blo rf_scan
+    b ff_tail
+
+; start_install's place (r4 its slot): with no room the slot goes to no_room.
+place_install:
+    push {r4, lr}
+    ldr r1, =AUX
+    mov r2, #0
+    str r2, [r1, #A_ROOM]
+    bl place
+    cmp r0, #0
+    popne {r4, pc}
+    ldr r2, =AUX
+    ldr r2, [r2, #A_ROOM]
+    cmp r2, #1
+    popne {r4, pc}
+    push {r0, r1}
+    mov r0, r4
+    bl no_room
+    pop {r0, r1}
+    pop {r4, pc}
+
+; r0 a slot no place holds (command task, r11 ST): a live part that asked for it by a part update gets it taken back by
+; frame_room; otherwise nothing changes.
+no_room:
+    push {r4-r6, lr}
+    mov r4, r0
+    bl asked_bits
+    mov r5, r0
+    ldr r6, =PATPTR
+    ldr r6, [r6]
+    cmp r6, #0
+    beq nr_out
+    add r6, r6, #0x800
+    add r6, r6, #0xC
+    mov r3, #0
+nr_part:
+    mov r2, #1
+    tst r5, r2, lsl r3
+    beq nr_next
+    ldrh r2, [r6]
+    cmp r2, r4
+    beq nr_asked
+nr_next:
+    add r6, r6, #0x330
+    add r3, r3, #1
+    cmp r3, #16
+    blo nr_part
+nr_out:
+    pop {r4-r6, pc}
+nr_asked:
+    ldr r0, =NOROOM_HIGH
+    orr r0, r0, r4
+    ldr r1, =AUX
+    str r0, [r1, #A_NOROOM]
+    pop {r4-r6, pc}
+
+; UI frame, instead of bl aux_track: a selection no_room refused goes back to the part's own sample through the part edit
+; the SAMPLE knob uses (flag 1: the sound engine follows), and the firmware's error window says "Not Enough Space" (the
+; sample error patch's lines; without that patch it says "Unknown Error.").
+frame_room:
+    push {r4-r8, lr}
+    bl aux_track
+    ldr r4, =AUX
+    ldr r5, [r4, #A_NOROOM]
+    mov r0, r5, lsr #16
+    cmp r0, #NOROOM_MAGIC
+    popne {r4-r8, pc}
+    mov r0, #0
+    str r0, [r4, #A_NOROOM]
+    mov r5, r5, lsl #16
+    mov r5, r5, lsr #16
+    mov r6, #0
+    mov r8, #0
+fm_part:
+    bl asked_bits
+    mov r1, #1
+    tst r0, r1, lsl r6
+    beq fm_next
+    ldr r7, =PATPTR
+    ldr r7, [r7]
+    cmp r7, #0
+    beq fm_next
+    add r7, r7, #0x800
+    add r7, r7, #0xC
+    mov r1, #0x330
+    mul r2, r6, r1
+    add r7, r7, r2
+    ldrh r7, [r7]
+    cmp r7, r5
+    bne fm_next
+    mov r0, r6
+    bl PART
+    ldrh r7, [r0, #0x34]
+    cmp r7, r5
+    beq fm_next
+    mov r1, #0
+    bl asked_mark
+    sub sp, sp, #8
+    str r7, [sp]
+    mov r0, #1
+    str r0, [sp, #4]
+    ldr r0, =PART_EDITOR
+    ldr r0, [r0]
+    orr r1, r6, #0x10
+    mov r2, #0
+    mov r3, #8
+    bl PART_EDIT
+    add sp, sp, #8
+    add r8, r8, #1
+fm_next:
+    add r6, r6, #1
+    cmp r6, #16
+    blo fm_part
+    cmp r8, #0
+    popeq {r4-r8, pc}
+    ldr r0, =ERR_TITLE
+    ldr r1, =nr_title
+    bl ex_copy
+    ldr r0, =ERR_TEXT
+    ldr r1, =nr_text
+    bl ex_copy
+    mov r0, #ERROR_WINDOW
+    mov r1, #ERR_OURS
+    bl OPEN_WINDOW
+    pop {r4-r8, pc}
+.pool
+nr_title:
+    .asciz "Error"
+nr_text:
+    .asciz "Not Enough Space"
+    .align 2
+"""
+
+
 def source(screens):
     importer = sample_import.source(state=STATE, file=FIL, descriptor=DESC, normalizer=FIL + 0x240,
                                     prep=OFF["PREP"], bits=OFF["P_BITS"], file_bytes=OFF["P_FBYTES"])
@@ -3396,7 +3698,7 @@ def source(screens):
     body += sample_snapshot.source(PERSIST_CONTEXT, raw_descriptor=PERSIST_RAW, names=FIRMWARE["NAMES"])
     body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
-    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source()
+    body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source() + NO_ROOM
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -3545,6 +3847,8 @@ CALLED_SHA = {
     0xC0099D88: "9ce2ec5c3423766f300330cb1ae2e0b18713d17a29761e718a3ff3d7cf7b2556",
     0xC0081F50: "23bad452aa63f8f3f1e16b4e055bef0de6aee7a82db9ad13e29a45912796f11e",
     0xC0039FA0: "68ef62c99f868a959b7e10e1e499c0e156dbf05af0596caa805038b250a141bd",
+    0xC0048460: "7115c410e46544b5ab610a5f7ba31b9f75988755db4a40d44407e4cda01043d3",
+    0xC0083DB0: "ca9ae5047d3b6cb7b8428af549ef20e99b90bfaef7e079b9926797815aa3d9ee",
 }
 CALLED_SHA.update(sample_free.CALLED_SHA)
 
