@@ -57,7 +57,7 @@ device asks first.
    reads it back and compares. If anything differs it says "Kabel prüfen (Wackelkontakt?)" (check the wires, loose
    contact?) and starts nothing.
 6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` tells you the keys and you press them on the device:
-   MENU, EDIT < to DATA UTILITY (page 28/29), MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET
+   MENU, EDIT < to DATA UTILITY (page 28/29 on the red, 27/28 on the blue), MENU, EDIT < once to SOFTWARE UPDATE (the last entry, FACTORY RESET
    comes before it), then MENU three times (the versions, "Are You Sure ?", yes). The device writes the firmware from
    the card into flash (full batteries are enough, no adapter needed). Do not switch off until the display shows
    "Please Reboot", then pull mains and batteries briefly and switch on: the rescue disabled Korg's power-off by key in

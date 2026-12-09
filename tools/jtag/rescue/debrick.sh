@@ -40,12 +40,13 @@ echo "    Halte den Einschaltknopf gedrückt, bis unten am Gerät die LEDs leuch
 
 echo
 echo "3/3 Die Firmware läuft jetzt im Arbeitsspeicher. Jetzt bist du dran, am Gerät:"
+case $model in blue) du_page=27/28 ;; *) du_page=28/29 ;; esac  # page counter of DATA UTILITY, Korg's 2.02 (emulator)
 # The key walk over JTAG (press2.py update) found DATA UTILITY in the emulator but not on the red on 09.12.: it paged
 # past it. By hand it worked, and the RAM firmware runs stable, so the person presses the keys.
-cat <<'MSG'
+cat <<MSG
   Die SD-Karte mit der SYSTEM.VSB muss im Gerät stecken.
   MENU drücken
-  mit EDIT < (links) bis DATA UTILITY blättern (Seite 28/29), MENU drücken
+  mit EDIT < (links) bis DATA UTILITY blättern (Seite $du_page), MENU drücken
   einmal EDIT < : SOFTWARE UPDATE (der letzte Eintrag, davor kommt FACTORY RESET)
   dreimal MENU drücken: Versionsanzeige, "Are You Sure ?", Ja
 Dann schreibt das Gerät die Firmware von der SD-Karte in den Flash. NICHT ausschalten, bis das Display

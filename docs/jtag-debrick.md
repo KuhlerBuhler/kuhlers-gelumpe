@@ -56,7 +56,7 @@ schreibt, und das fragt das Gerät selbst nach.
    Firmware in den RAM, liest sie zurück und vergleicht. Stimmt etwas nicht, steht da "Kabel prüfen
    (Wackelkontakt?)" und es startet nichts.
 6. **SOFTWARE UPDATE.** Läuft die Firmware, sagt `debrick.sh` die Tasten an, du drückst sie am Gerät: MENU, EDIT <
-   bis DATA UTILITY (Seite 28/29), MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY
+   bis DATA UTILITY (Seite 28/29 an der roten, 27/28 an der blauen), MENU, einmal EDIT < auf SOFTWARE UPDATE (der letzte Eintrag, davor FACTORY
    RESET), dann dreimal MENU (Versionsanzeige, "Are You Sure ?", Ja). Das Gerät schreibt die Firmware von der Karte
    in den Flash (volle Batterien reichen, das Netzteil muss nicht stecken). Nicht ausschalten, bis das Display
    "Please Reboot" zeigt, dann Netzteil und Batterien kurz ziehen und wieder einschalten: Die Rettung hat Korgs
