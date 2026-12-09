@@ -8,13 +8,14 @@ import { setStateText } from "./state.mjs";
 import { e2Outline } from "./e2-art.mjs";
 import { firmwareName, hardwareOf } from "../../src/firmware.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
+import { VERSION } from "../../data/app-version.mjs";
 
 /** Where the patch blech-version keeps "BLECH x.y.z", NUL padded to 16 bytes (tools/patch/blech_version.mjs). */
 export const VERSION_AT = 0xC014FCF0;
 export const VERSION_LENGTH = 16;
 
-/** The BLECHTRIBE version this app patches: the newest release notes. */
-export const APP_VERSION = RELEASE_NOTES[0]?.version ?? null;
+/** The BLECHTRIBE version this app patches, as BLECH > VERSION shows it: the app's version without a beta suffix. */
+export const APP_VERSION = VERSION.replace(/-beta\.\d+$/, "");
 
 /** The merker: "1" once BLECHTRIBE was patched, installed, connected or loaded into the emulator in this browser. */
 export const DONE_KEY = "cee.start.done";
