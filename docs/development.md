@@ -502,6 +502,25 @@ gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` (`plugins.upda
 - Lokal signieren: `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/gelumpe-updater.key)"
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/gelumpe-updater.key.password)" npm run app:build -- --bundles ...`
 
+**Beta.** Jeder Push auf `develop` startet den Workflow "Beta" (`.github/workflows/beta.yml`): er baut die Apps auf allen
+Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prerelease mit dem Tag `beta` (neue Dateien
+hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
+neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
+Laufnummer, etwa `1.5.0-beta.12`. Damit ist jede Beta neuer als alle Releases davor und älter als das Release, auf das
+sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien und gibt BLECH > VERSION den Beta-Text
+(`blech_version.mjs`). Nichts davon wird committet.
+
+- Das Prerelease wird nie "latest": `releases/latest` (Updater ohne Beta, `site/app/update.mjs`, Download-Links der
+  Website) zeigt weiter auf das letzte Release, das Skript prüft das nach jeder Beta. Ein Release mit dem Token des
+  Workflows startet keinen anderen Workflow, Discord-Post und Container-Image laufen also nicht; beide überspringen
+  Prereleases zusätzlich. Changelogs in der App blendet die Beta aus, die SEO-Seiten kommen aus `release-notes/`.
+- In der App schaltet Einstellungen > "Beta-Versionen installieren" sie ein. Dann fragt `update.mjs` Release und Beta
+  (Name = Version) ab und nimmt die neuere; für die Beta setzt `src-tauri/src/update.rs` den Endpunkt des Updaters zur
+  Laufzeit auf `releases/download/beta/latest.json`.
+- Ein Pull Request, der `beta.yml` oder `tools/beta-release.mjs` ändert, baut als Trockenlauf und veröffentlicht nichts,
+  ebenso ein Start von Hand auf einem anderen Zweig als `develop`.
+- `tools/release.mjs` löscht beim Release die älteren Releases, die Beta nicht.
+
 **Checkliste je Release.** Was mit jeder Version mitgezogen wird. "Automatisch" heißt: ein Skript schreibt es oder
 ein Test schlägt fehl, wenn es fehlt.
 

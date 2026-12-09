@@ -18,6 +18,12 @@ use crate::midi::trusted_origin;
 
 const REPO: &str = "KuhlerBuhler/kuhlers-gelumpe";
 
+/// The one prerelease the beta workflow (.github/workflows/beta.yml) replaces with every merge to develop. Its name is
+/// the version of the build it carries, e.g. "1.5.0-beta.12".
+const BETA_TAG: &str = "beta";
+const BETA_ENDPOINT: &str =
+    "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/beta/latest.json";
+
 /// What the page hears while the command runs.
 #[derive(Clone, Serialize)]
 #[serde(tag = "stage", rename_all = "camelCase")]
@@ -110,6 +116,13 @@ pub fn clean_tag(tag: &str) -> Option<&str> {
             .iter()
             .all(|p| !p.is_empty() && p.len() < 6 && p.bytes().all(|b| b.is_ascii_digit()));
     plain.then_some(version)
+}
+
+/// "1.5.0-beta.12", the name of the beta release; anything else is no beta of ours.
+pub fn clean_beta(name: &str) -> Option<&str> {
+    let (core, run) = name.split_once("-beta.")?;
+    let digits = |p: &str| !p.is_empty() && p.len() < 7 && p.bytes().all(|b| b.is_ascii_digit());
+    (clean_tag(core) == Some(core) && digits(run)).then_some(name)
 }
 
 /// An Apple Silicon Mac stays one when this build runs under Rosetta: the compile-time architecture would say x86_64.
@@ -245,14 +258,19 @@ fn install(file: &Path) -> Result<bool, String> {
 }
 
 fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf, bool), String> {
-    let version = clean_tag(tag).ok_or("Das ist keine Version dieser App.")?;
+    let (api_tag, plain) = if tag == BETA_TAG {
+        (BETA_TAG.to_string(), None)
+    } else {
+        let version = clean_tag(tag).ok_or("Das ist keine Version dieser App.")?;
+        (format!("v{version}"), Some(version))
+    };
     let appimage = std::env::var_os("APPIMAGE").is_some();
     let want = wanted(std::env::consts::OS, real_arch(), appimage)
         .ok_or("Für dieses System gibt es keine fertige Datei.")?;
     let agent = agent();
     let release = agent
         .get(&format!(
-            "https://api.github.com/repos/{REPO}/releases/tags/v{version}"
+            "https://api.github.com/repos/{REPO}/releases/tags/{api_tag}"
         ))
         .set("Accept", "application/vnd.github+json")
         .call()
@@ -260,6 +278,13 @@ fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf
         .into_reader();
     let release: serde_json::Value = serde_json::from_reader(release)
         .map_err(|e| format!("Die Release-Daten sind unlesbar: {e}"))?;
+    let version = match plain {
+        Some(version) => version,
+        None => release["name"]
+            .as_str()
+            .and_then(clean_beta)
+            .ok_or("Die Beta nennt keine Version.")?,
+    };
     let assets = release["assets"]
         .as_array()
         .map(Vec::as_slice)
@@ -290,14 +315,25 @@ fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf
     Ok((dest, quit))
 }
 
-/// Replaces this install by the update the release's latest.json names for it. `Ok(false)`: the plugin has no update
-/// for this system (no latest.json, no entry for it, nothing newer), the installer route takes over.
+/// Replaces this install by the update the release's latest.json names for it: the stable one of tauri.conf.json, or
+/// the beta's for `tag` "beta" (the plugin's endpoint set at run time). `Ok(false)`: the plugin has no update for this
+/// system (no latest.json, no entry for it, nothing newer), the installer route takes over.
 #[cfg(desktop)]
-async fn update_in_place(app: &AppHandle, report: &impl Fn(Progress)) -> Result<bool, String> {
+async fn update_in_place(
+    app: &AppHandle,
+    tag: &str,
+    report: &impl Fn(Progress),
+) -> Result<bool, String> {
     use tauri_plugin_updater::UpdaterExt;
     let exit_app = app.clone();
-    let updater = app
-        .updater_builder()
+    let mut builder = app.updater_builder();
+    if tag == BETA_TAG {
+        let beta = tauri::Url::parse(BETA_ENDPOINT).map_err(|e| e.to_string())?;
+        builder = builder
+            .endpoints(vec![beta])
+            .map_err(|e| format!("Das Update ließ sich nicht vorbereiten: {e}"))?;
+    }
+    let updater = builder
         .on_before_exit(move || {
             if let Some(hook) = exit_app.try_state::<BeforeUpdateExit>() {
                 (hook.0)(&exit_app);
@@ -345,7 +381,8 @@ pub struct Installed {
     restarts: bool,
 }
 
-/// Updates to release `tag` in place or downloads its installer and starts it. Only the local main window may ask.
+/// Updates to release `tag` ("v1.5.0", or "beta" for the newest beta) in place or downloads its installer and starts
+/// it. Only the local main window may ask.
 #[tauri::command]
 pub async fn update_install(
     window: WebviewWindow,
@@ -362,7 +399,7 @@ pub async fn update_install(
     };
     #[cfg(desktop)]
     if route(std::env::consts::OS, tauri::utils::platform::bundle_type()) == Route::InPlace
-        && update_in_place(&app, &report).await?
+        && update_in_place(&app, &tag, &report).await?
     {
         // Windows never gets here: the plugin quit for the installer, which starts the app again.
         let handle = app.clone();
@@ -479,6 +516,35 @@ mod tests {
     fn a_system_without_a_build_gets_none() {
         assert_eq!(wanted("linux", "aarch64", false), None);
         assert_eq!(wanted("freebsd", "x86_64", false), None);
+    }
+
+    #[test]
+    fn only_beta_names_of_the_workflow_pass() {
+        assert_eq!(clean_beta("1.5.0-beta.12"), Some("1.5.0-beta.12"));
+        for bad in [
+            "",
+            "beta",
+            "1.5.0",
+            "v1.5.0-beta.12",
+            "1.5.0-beta.",
+            "1.5.0-beta.x",
+            "1.5-beta.3",
+            "1.5.0-rc.1",
+            "../1.5.0-beta.1",
+        ] {
+            assert_eq!(clean_beta(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_beta_picks_its_own_files() {
+        let names = [
+            "Kuhlers.GELUMPE_1.5.0-beta.12_aarch64.dmg",
+            "Kuhlers.GELUMPE_1.5.0-beta.12_x64-setup.exe",
+        ];
+        let mac = wanted("macos", "aarch64", false).unwrap();
+        assert_eq!(pick_asset(&names, "1.5.0-beta.12", mac), Some(0));
+        assert_eq!(pick_asset(&names, "1.5.0", mac), None);
     }
 
     #[test]
