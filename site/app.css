@@ -1702,8 +1702,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
     padding-inline: var(--space-4);
   }
 
-  /* The drawer has the settings button, and the bar is narrow: the USB state keeps its icons, the gear goes. */
-  .cee-nav-gear,
+  /* The bar is narrow: the USB state keeps its icons, its word goes. */
   .cee-usb-word {
     display: none;
   }
@@ -3798,8 +3797,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 }
 
 .cee-e2-icon[hidden] { display: none; }
-
-.cee-nav-gear[hidden] { display: none; }
 
 /* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }

@@ -406,7 +406,6 @@ function navbar({ onMode }) {
     $("#cee-nav-title").hidden = mode || page === "start";
     $("#cee-mode").hidden = !mode;
     $("#cee-emu-menu-box").hidden = !mode;
-    $("#cee-nav-gear").hidden = mode;
     if (mode) {
       modeSwitch.checked = page === "device";
       const title = $("#cee-mode-title");
@@ -604,13 +603,10 @@ function boot() {
   const drawer = sidebarDrawer();
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
-  // The right end of the navbar: the USB state (a click leads to the device page), then the gear in the corner. The
-  // emulator and the device page have their own gear menu; every other page has the gear of the settings page.
+  // The right end of the navbar: the USB state (a click leads to the device page), then on the emulator and the device
+  // page their gear menu. Every other page has no gear: the settings are in the sidebar.
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-gear").append(icon("settings"));
-  $("#cee-nav-gear").title = t("settings.title");
-  $("#cee-nav-gear").addEventListener("click", () => areas?.select("settings"));
-  $("#cee-nav-end").append($("#cee-emu-menu-box"), $("#cee-nav-gear"));
+  $("#cee-nav-end").append($("#cee-emu-menu-box"));
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
