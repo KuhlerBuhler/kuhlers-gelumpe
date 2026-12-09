@@ -5,14 +5,54 @@ mod smoke {
         os::unix::{VirtualInput, VirtualOutput},
         Ignore, MidiInput, MidiOutput,
     };
+    use std::sync::atomic::{AtomicU8, Ordering};
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
-    use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
+    use std::time::{Duration, Instant};
+    use tauri::{webview::PageLoadEvent, AppHandle, WebviewUrl, WebviewWindowBuilder};
 
     /// The macOS runner takes about 12 s for the whole smoke even when it passes, and some runs take twice that.
     /// The smoke checks that the bridge works, not how fast a shared runner is, so it gets its own generous limits;
     /// the app's real limits stay in Config::default and createMidiTransport.
     const LIMIT: Duration = Duration::from_secs(90);
+
+    /// A healthy run has the page script running a few seconds after the process starts. Two runs on the macOS
+    /// runner printed nothing after "Running" until LIMIT, so the page script never reported. A webview that has not
+    /// started its script by now is hung, and a new process (exit code 76, see the workflow) usually gets a good one.
+    const READY_LIMIT: Duration = Duration::from_secs(30);
+
+    const STAGES: [&str; 6] = [
+        "creating virtual MIDI ports",
+        "starting the Tauri app",
+        "webview built",
+        "page load started",
+        "page load finished",
+        "page script running",
+    ];
+    const READY: u8 = 5;
+    static STAGE: AtomicU8 = AtomicU8::new(0);
+    static START: Mutex<Option<Instant>> = Mutex::new(None);
+
+    /// Records how far the smoke got, so a hang names the step it stopped at.
+    fn stage(index: u8) {
+        STAGE.fetch_max(index, Ordering::SeqCst);
+        let since = START
+            .lock()
+            .unwrap()
+            .map_or(0, |start| start.elapsed().as_millis());
+        println!(
+            "WebKit MIDI smoke stage {index} at {since} ms: {}",
+            STAGES[index as usize]
+        );
+    }
+
+    fn last_stage() -> &'static str {
+        STAGES[STAGE.load(Ordering::SeqCst) as usize]
+    }
+
+    #[tauri::command]
+    fn smoke_ready() {
+        stage(READY);
+    }
 
     #[tauri::command]
     fn smoke_result(app: AppHandle, window: tauri::WebviewWindow, ok: bool, detail: String) {
@@ -33,6 +73,27 @@ mod smoke {
     }
 
     pub fn run() {
+        *START.lock().unwrap() = Some(Instant::now());
+        // Started before anything that can block, and ends the process itself: a hung event loop cannot be asked to exit.
+        std::thread::spawn(|| {
+            std::thread::sleep(READY_LIMIT);
+            if STAGE.load(Ordering::SeqCst) < READY {
+                eprintln!(
+                    "WebKit MIDI smoke: page script not running after {} seconds, last stage: {}",
+                    READY_LIMIT.as_secs(),
+                    last_stage()
+                );
+                std::process::exit(76);
+            }
+            std::thread::sleep(LIMIT - READY_LIMIT);
+            eprintln!(
+                "WebKit MIDI smoke exceeded {} seconds, last stage: {}",
+                LIMIT.as_secs(),
+                last_stage()
+            );
+            std::process::exit(1);
+        });
+        stage(0);
         let name = format!("Electribe GELUMPE smoke {}", std::process::id());
         let source = client("MIDI output", || MidiOutput::new("GELUMPE own smoke"))
             .create_virtual(&name)
@@ -52,10 +113,12 @@ mod smoke {
                 (),
             )
             .expect("Own virtual MIDI sink unavailable");
+        stage(1);
         let script = format!(
             r#"
             window.__GELUMPE_APP = {{ version: "smoke", nativeMidi: true }};
             addEventListener("DOMContentLoaded", async () => {{
+                window.__TAURI__.core.invoke("smoke_ready").catch(() => {{}});
                 const report = (ok, detail) => window.__TAURI__.core.invoke("smoke_result", {{ ok, detail }});
                 const start = performance.now();
                 let step = "load";
@@ -107,6 +170,10 @@ mod smoke {
             ))
             .manage(Mutex::new(sink))
             .manage(source)
+            .on_page_load(|_, payload| match payload.event() {
+                PageLoadEvent::Started => stage(3),
+                PageLoadEvent::Finished => stage(4),
+            })
             .invoke_handler(tauri::generate_handler![
                 midi::midi_list,
                 midi::midi_open,
@@ -114,19 +181,15 @@ mod smoke {
                 midi::midi_ack,
                 midi::midi_read,
                 midi::midi_close,
-                smoke_result
+                smoke_result,
+                smoke_ready
             ])
             .setup(move |app| {
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .visible(false)
                     .initialization_script(script)
                     .build()?;
-                let handle = app.handle().clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(LIMIT);
-                    eprintln!("WebKit MIDI smoke exceeded {} seconds", LIMIT.as_secs());
-                    handle.exit(1);
-                });
+                stage(2);
                 Ok(())
             })
             .run(tauri::generate_context!())
