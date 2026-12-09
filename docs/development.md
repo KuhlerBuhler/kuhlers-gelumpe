@@ -470,7 +470,8 @@ noch nicht eingebaut.
    Notizen als `release-notes/X.Y.Z.md` (Format unten). Sie sind das, was im Release und im Discord steht. Danach
    `node tools/release-notes.mjs build`: es schreibt `data/release-notes.mjs`, daraus zeigt die App unter Changelogs
    auch die Versionen, deren Release auf GitHub schon gelöscht ist (ohne Downloads, nur Neu, Geändert, Behoben). Ein
-   Test schlägt fehl, wenn die Datei nicht zu `release-notes/` passt. Die Datei `release-notes/X.Y.Z.md` gehört erst in
+   Der Workflow "Test" baut die Datei in jedem Pull-Request neu und pusht sie als eigenen Commit von Blechy, der Test
+   schlägt nur fehl, wenn das nicht gelingt (Fork, Branch inzwischen weiter). Die Datei `release-notes/X.Y.Z.md` gehört erst in
    diesen Release-PR: `tools/release-notes.mjs build` nimmt jede Datei im Ordner, mit einer Datei in einem Feature-PR
    zeigt die App unter Changelogs eine Version, die es noch nicht gibt. Bis dahin steht der Notiztext im PR-Text.
 2. Pull Request `develop` -> `main` mergen. Den Release-PR `release/X.Y.Z` -> `main` merged der Workflow "Release
@@ -527,7 +528,7 @@ ein Test schlägt fehl, wenn es fehlt.
 | Was | Wie | Automatisch |
 |-----|-----|-------------|
 | Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
-| Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand, dann `node tools/release-notes.mjs build` | Test, Prüfschritt "due" |
+| Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand; `data/release-notes.mjs` baut der Workflow "Test" im PR nach (lokal: `node tools/release-notes.mjs build`) | Test, Prüfschritt "due" |
 | "Neueste Version von BLECHTRIBE" im Patcher | kommt aus den neuesten Notizen | ja, Test `blech-version` |
 | `data/known-releases.json`: Dateien mit älteren Versionen lassen sich ohne Original updaten | `node tools/known-releases.mjs --hacktribe H.VSB --stock RED.VSB --synth BLUE.VSB` mit allen Tags ab `v1.3.3` und `worktree`, die drei unveränderten 2.02-Dateien vom eigenen Rechner, dazu `--catalog F` für jede weitere Hacktribe-Datei (49/32 und 64/50 Effekte haben verschiedene Katalog-Hashes) | Test `blech-version` meldet fehlende Versionen |
 | `data/patches/verified.json` | der Workflow "Verify patches" committet sie | ja |
