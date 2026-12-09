@@ -1,6 +1,6 @@
 {
   "name": "kuhlers-gelumpe",
-  "version": "1.4.10",
+  "version": "1.4.11",
   "private": true,
   "description": "A browser editor for the Korg Electribe 2 Sampler with Hacktribe, with a linter and a simulated device that check every change before it reaches the hardware",
   "type": "module",
@@ -38,7 +38,7 @@
     "build:sidecar": "node tools/emu/build-sidecar.mjs",
     "release": "node tools/release.mjs",
     "app:dev": "cargo tauri dev",
-    "app:build": "cargo tauri build"
+    "app:build": "node tools/app-build.mjs"
   },
   "engines": {
     "node": ">=20"

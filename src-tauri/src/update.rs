@@ -1,6 +1,8 @@
 //! "Neue Version verfügbar", the second half: the page found a newer release and the user pressed the button.
-//! This command downloads the file that fits this system into the Downloads folder, reports the progress to the
-//! page and starts the installation. Any failure comes back as text; the page then opens the release page instead.
+//! Where tauri-plugin-updater can update this install (`route`), it downloads the signed update named in the release's
+//! latest.json, replaces the app where it is installed and the app starts again. Otherwise, or when the release has no
+//! latest.json for this system, the command downloads the installer that fits into the Downloads folder and starts it.
+//! Progress goes to the page; any failure comes back as text and the page opens the release page instead.
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -9,23 +11,53 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tauri::utils::config::BundleType;
 use tauri::{ipc::Channel, AppHandle, Manager, WebviewWindow};
 
 use crate::midi::trusted_origin;
 
 const REPO: &str = "KuhlerBuhler/kuhlers-gelumpe";
 
+/// The one prerelease the beta workflow (.github/workflows/beta.yml) replaces with every merge to develop. Its name is
+/// the version of the build it carries, e.g. "1.5.0-beta.12".
+const BETA_TAG: &str = "beta";
+const BETA_ENDPOINT: &str =
+    "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/beta/latest.json";
+
 /// What the page hears while the command runs.
 #[derive(Clone, Serialize)]
 #[serde(tag = "stage", rename_all = "camelCase")]
 pub enum Progress {
     #[serde(rename_all = "camelCase")]
-    Download {
-        received: u64,
-        total: Option<u64>,
-    },
-    Install,
+    Download { received: u64, total: Option<u64> },
+    #[serde(rename_all = "camelCase")]
+    Install { in_place: bool },
 }
+
+/// How this install updates itself.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum Route {
+    /// tauri-plugin-updater replaces the installed app and the app starts again.
+    InPlace,
+    /// The installer of the release is downloaded and opened.
+    Installer,
+}
+
+/// `os` as `std::env::consts` spells it, `bundle` as tauri's `bundle_type()` reports the install. The plugin
+/// installs only the formats the release signs for it: the macOS app, the NSIS setup, the AppImage and the .deb
+/// (through pkexec or sudo). A binary that names no bundle (built by hand) keeps the installer.
+pub fn route(os: &str, bundle: Option<BundleType>) -> Route {
+    match (os, bundle) {
+        ("macos", _)
+        | ("windows", Some(BundleType::Nsis))
+        | ("linux", Some(BundleType::AppImage | BundleType::Deb)) => Route::InPlace,
+        _ => Route::Installer,
+    }
+}
+
+/// What the desktop app does before the updater ends it on Windows (the plugin then quits with
+/// `std::process::exit`, which skips `RunEvent::Exit`): stop the emulator service, whose file the installer replaces.
+pub struct BeforeUpdateExit(pub fn(&AppHandle));
 
 /// The release file this system needs, as Tauri names it: `<productName>_<version>_<arch>[-setup].<ext>`
 /// (tools/release-lib.mjs, TARGETS). GitHub turns the spaces of the product name into dots, so only the end counts.
@@ -84,6 +116,13 @@ pub fn clean_tag(tag: &str) -> Option<&str> {
             .iter()
             .all(|p| !p.is_empty() && p.len() < 6 && p.bytes().all(|b| b.is_ascii_digit()));
     plain.then_some(version)
+}
+
+/// "1.5.0-beta.12", the name of the beta release; anything else is no beta of ours.
+pub fn clean_beta(name: &str) -> Option<&str> {
+    let (core, run) = name.split_once("-beta.")?;
+    let digits = |p: &str| !p.is_empty() && p.len() < 7 && p.bytes().all(|b| b.is_ascii_digit());
+    (clean_tag(core) == Some(core) && digits(run)).then_some(name)
 }
 
 /// An Apple Silicon Mac stays one when this build runs under Rosetta: the compile-time architecture would say x86_64.
@@ -219,14 +258,19 @@ fn install(file: &Path) -> Result<bool, String> {
 }
 
 fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf, bool), String> {
-    let version = clean_tag(tag).ok_or("Das ist keine Version dieser App.")?;
+    let (api_tag, plain) = if tag == BETA_TAG {
+        (BETA_TAG.to_string(), None)
+    } else {
+        let version = clean_tag(tag).ok_or("Das ist keine Version dieser App.")?;
+        (format!("v{version}"), Some(version))
+    };
     let appimage = std::env::var_os("APPIMAGE").is_some();
     let want = wanted(std::env::consts::OS, real_arch(), appimage)
         .ok_or("Für dieses System gibt es keine fertige Datei.")?;
     let agent = agent();
     let release = agent
         .get(&format!(
-            "https://api.github.com/repos/{REPO}/releases/tags/v{version}"
+            "https://api.github.com/repos/{REPO}/releases/tags/{api_tag}"
         ))
         .set("Accept", "application/vnd.github+json")
         .call()
@@ -234,6 +278,13 @@ fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf
         .into_reader();
     let release: serde_json::Value = serde_json::from_reader(release)
         .map_err(|e| format!("Die Release-Daten sind unlesbar: {e}"))?;
+    let version = match plain {
+        Some(version) => version,
+        None => release["name"]
+            .as_str()
+            .and_then(clean_beta)
+            .ok_or("Die Beta nennt keine Version.")?,
+    };
     let assets = release["assets"]
         .as_array()
         .map(Vec::as_slice)
@@ -259,19 +310,79 @@ fn run(app: &AppHandle, tag: &str, report: impl Fn(Progress)) -> Result<(PathBuf
     download(&agent, url, &dest, |received, total| {
         report(Progress::Download { received, total })
     })?;
-    report(Progress::Install);
+    report(Progress::Install { in_place: false });
     let quit = install(&dest)?;
     Ok((dest, quit))
+}
+
+/// Replaces this install by the update the release's latest.json names for it: the stable one of tauri.conf.json, or
+/// the beta's for `tag` "beta" (the plugin's endpoint set at run time). `Ok(false)`: the plugin has no update for this
+/// system (no latest.json, no entry for it, nothing newer), the installer route takes over.
+#[cfg(desktop)]
+async fn update_in_place(
+    app: &AppHandle,
+    tag: &str,
+    report: &impl Fn(Progress),
+) -> Result<bool, String> {
+    use tauri_plugin_updater::UpdaterExt;
+    let exit_app = app.clone();
+    let mut builder = app.updater_builder();
+    if tag == BETA_TAG {
+        let beta = tauri::Url::parse(BETA_ENDPOINT).map_err(|e| e.to_string())?;
+        builder = builder
+            .endpoints(vec![beta])
+            .map_err(|e| format!("Das Update ließ sich nicht vorbereiten: {e}"))?;
+    }
+    let updater = builder
+        .on_before_exit(move || {
+            if let Some(hook) = exit_app.try_state::<BeforeUpdateExit>() {
+                (hook.0)(&exit_app);
+            }
+            exit_app.cleanup_before_exit();
+        })
+        .build()
+        .map_err(|e| format!("Das Update ließ sich nicht vorbereiten: {e}"))?;
+    let update = match updater.check().await {
+        Ok(Some(update)) => update,
+        Ok(None) => return Ok(false),
+        Err(e) => {
+            eprintln!("Update an Ort und Stelle nicht möglich, nehme den Installer: {e}");
+            return Ok(false);
+        }
+    };
+    let mut received = 0u64;
+    let mut told = Instant::now() - Duration::from_secs(1);
+    report(Progress::Download {
+        received: 0,
+        total: None,
+    });
+    update
+        .download_and_install(
+            |chunk, total| {
+                received += chunk as u64;
+                if told.elapsed() >= Duration::from_millis(100) {
+                    told = Instant::now();
+                    report(Progress::Download { received, total });
+                }
+            },
+            || report(Progress::Install { in_place: true }),
+        )
+        .await
+        .map_err(|e| format!("Die neue Version ließ sich nicht installieren: {e}"))?;
+    Ok(true)
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Installed {
-    file: String,
+    /// The downloaded installer; none for an update in place.
+    file: Option<String>,
     quits: bool,
+    restarts: bool,
 }
 
-/// Downloads release `tag` for this system and starts its installation. Only the local main window may ask.
+/// Updates to release `tag` ("v1.5.0", or "beta" for the newest beta) in place or downloads its installer and starts
+/// it. Only the local main window may ask.
 #[tauri::command]
 pub async fn update_install(
     window: WebviewWindow,
@@ -283,14 +394,29 @@ pub async fn update_install(
     if !trusted_origin(window.label(), address.as_str()) {
         return Err("Updates lassen sich nur vom lokalen Hauptfenster starten.".into());
     }
+    let report = move |p| {
+        let _ = events.send(p);
+    };
+    #[cfg(desktop)]
+    if route(std::env::consts::OS, tauri::utils::platform::bundle_type()) == Route::InPlace
+        && update_in_place(&app, &tag, &report).await?
+    {
+        // Windows never gets here: the plugin quit for the installer, which starts the app again.
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(500));
+            handle.request_restart();
+        });
+        return Ok(Installed {
+            file: None,
+            quits: true,
+            restarts: true,
+        });
+    }
     let handle = app.clone();
-    let (file, quits) = tauri::async_runtime::spawn_blocking(move || {
-        run(&handle, &tag, |p| {
-            let _ = events.send(p);
-        })
-    })
-    .await
-    .map_err(|e| e.to_string())??;
+    let (file, quits) = tauri::async_runtime::spawn_blocking(move || run(&handle, &tag, report))
+        .await
+        .map_err(|e| e.to_string())??;
     if quits {
         // Let the page see the answer, then leave so the installer can replace the files.
         std::thread::spawn(move || {
@@ -299,8 +425,9 @@ pub async fn update_install(
         });
     }
     Ok(Installed {
-        file: file.display().to_string(),
+        file: Some(file.display().to_string()),
         quits,
+        restarts: false,
     })
 }
 
@@ -352,9 +479,72 @@ mod tests {
     }
 
     #[test]
+    fn the_plugin_updates_only_bundles_the_release_signs() {
+        assert_eq!(route("macos", Some(BundleType::App)), Route::InPlace);
+        assert_eq!(route("macos", None), Route::InPlace);
+        assert_eq!(route("windows", Some(BundleType::Nsis)), Route::InPlace);
+        assert_eq!(route("linux", Some(BundleType::AppImage)), Route::InPlace);
+        assert_eq!(route("linux", Some(BundleType::Deb)), Route::InPlace);
+    }
+
+    #[test]
+    fn other_installs_keep_the_installer() {
+        assert_eq!(route("windows", None), Route::Installer);
+        assert_eq!(route("windows", Some(BundleType::Msi)), Route::Installer);
+        assert_eq!(route("linux", None), Route::Installer);
+        assert_eq!(route("linux", Some(BundleType::Rpm)), Route::Installer);
+        assert_eq!(route("freebsd", Some(BundleType::Deb)), Route::Installer);
+    }
+
+    #[test]
+    fn the_page_hears_which_install_runs() {
+        let json = |p| serde_json::to_string(&p).unwrap();
+        assert_eq!(
+            json(Progress::Install { in_place: true }),
+            r#"{"stage":"install","inPlace":true}"#
+        );
+        assert_eq!(
+            json(Progress::Download {
+                received: 5,
+                total: None
+            }),
+            r#"{"stage":"download","received":5,"total":null}"#
+        );
+    }
+
+    #[test]
     fn a_system_without_a_build_gets_none() {
         assert_eq!(wanted("linux", "aarch64", false), None);
         assert_eq!(wanted("freebsd", "x86_64", false), None);
+    }
+
+    #[test]
+    fn only_beta_names_of_the_workflow_pass() {
+        assert_eq!(clean_beta("1.5.0-beta.12"), Some("1.5.0-beta.12"));
+        for bad in [
+            "",
+            "beta",
+            "1.5.0",
+            "v1.5.0-beta.12",
+            "1.5.0-beta.",
+            "1.5.0-beta.x",
+            "1.5-beta.3",
+            "1.5.0-rc.1",
+            "../1.5.0-beta.1",
+        ] {
+            assert_eq!(clean_beta(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_beta_picks_its_own_files() {
+        let names = [
+            "Kuhlers.GELUMPE_1.5.0-beta.12_aarch64.dmg",
+            "Kuhlers.GELUMPE_1.5.0-beta.12_x64-setup.exe",
+        ];
+        let mac = wanted("macos", "aarch64", false).unwrap();
+        assert_eq!(pick_asset(&names, "1.5.0-beta.12", mac), Some(0));
+        assert_eq!(pick_asset(&names, "1.5.0", mac), None);
     }
 
     #[test]

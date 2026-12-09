@@ -410,8 +410,13 @@ WebView2 weiß, wenn das Nachladen beim Installieren scheiterte. Bleibt der Rust
 unter `target/x86_64-pc-windows-msvc/release/bundle/nsis/`.
 
 Die App prüft beim Start und alle paar Stunden das neueste Release und zeigt oben "Neue Version
-verfügbar", ein Klick öffnet die Release-Seite. Solange das Repo nicht öffentlich ist, bleibt der
-Knopf weg. Ein Selbst-Update bräuchte den Tauri-Updater mit eigenem Signaturschlüssel.
+verfügbar". Ein Klick aktualisiert die App an Ort und Stelle (`src-tauri/src/update.rs`, `tauri-plugin-updater`): sie
+lädt die signierte Datei aus `latest.json` des neuesten Releases, prüft die Signatur, ersetzt sich und startet neu.
+Das geht auf dem Mac (App-Bundle), unter Windows (NSIS-Setup, läuft passiv mit Fortschrittsbalken und startet die App
+neu) und unter Linux als AppImage und als `.deb` (dort über `pkexec` oder `sudo`, das System fragt nach dem Passwort).
+Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows auf ARM, eine von Hand gebaute App), lädt
+die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
+Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ## Release
 
@@ -432,6 +437,46 @@ Knopf weg. Ein Selbst-Update bräuchte den Tauri-Updater mit eigenem Signatursch
    2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
    `main` endet nach dem ersten Schritt.
+
+**Update in der App.** Der Build signiert die Update-Dateien mit einem eigenen Schlüssel (minisign, nicht Apple oder
+Microsoft): je eine `.sig` neben Setup `.exe`, `.AppImage` und `.deb`, und für beide Macs ein `.app.tar.gz` mit `.sig`
+(`build-apps.yml` gibt ihm Version und Architektur im Namen). `tools/release.mjs` lädt sie hoch und baut daraus
+`latest.json` (`darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64` = AppImage, `linux-x86_64-deb`). Die
+App liest `https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest/download/latest.json` und prüft jede Datei
+gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
+
+- Der private Schlüssel liegt außerhalb des Repos in `~/.tauri/gelumpe-updater.key`, sein Passwort in
+  `~/.tauri/gelumpe-updater.key.password`. In GitHub stehen beide als Secrets `TAURI_SIGNING_PRIVATE_KEY` (Inhalt der
+  Schlüsseldatei) und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Beides gehört in eine Sicherung (Passwortmanager): ohne den
+  Schlüssel nimmt keine installierte App mehr ein Update an, ein neuer Schlüssel heißt, dass alle einmal von Hand
+  installieren.
+- Ohne den Schlüssel (Pull Requests, Forks, eigener Rechner) baut `npm run app:build` (`tools/app-build.mjs`) ohne
+  Update-Dateien. Ein Release ohne sie geht trotzdem raus; die Apps nehmen dann den Installer wie früher.
+- Die erste Version mit dem Updater (1.5) muss jeder einmal von Hand installieren. Erst ab ihr aktualisiert sich die
+  App selbst.
+- Die Windows-Signatur (SignPath, geplant) muss die `.exe` im Build signieren (`bundle.windows.signCommand`), bevor die
+  `.sig` entsteht: die `.sig` gilt für genau die fertigen Bytes, eine spätere Signatur macht das Update kaputt.
+- Lokal signieren: `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/gelumpe-updater.key)"
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/gelumpe-updater.key.password)" npm run app:build -- --bundles ...`
+
+**Beta.** Jeder Push auf `develop` startet den Workflow "Beta" (`.github/workflows/beta.yml`): er baut die Apps auf allen
+Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prerelease mit dem Tag `beta` (neue Dateien
+hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
+neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
+Laufnummer, etwa `1.5.0-beta.12`. Damit ist jede Beta neuer als alle Releases davor und älter als das Release, auf das
+sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien und gibt BLECH > VERSION den Beta-Text
+(`blech_version.mjs`). Nichts davon wird committet.
+
+- Das Prerelease wird nie "latest": `releases/latest` (Updater ohne Beta, `site/app/update.mjs`, Download-Links der
+  Website) zeigt weiter auf das letzte Release, das Skript prüft das nach jeder Beta. Ein Release mit dem Token des
+  Workflows startet keinen anderen Workflow, Discord-Post und Container-Image laufen also nicht; beide überspringen
+  Prereleases zusätzlich. Changelogs in der App blendet die Beta aus, die SEO-Seiten kommen aus `release-notes/`.
+- In der App schaltet Einstellungen > "Beta-Versionen installieren" sie ein. Dann fragt `update.mjs` Release und Beta
+  (Name = Version) ab und nimmt die neuere; für die Beta setzt `src-tauri/src/update.rs` den Endpunkt des Updaters zur
+  Laufzeit auf `releases/download/beta/latest.json`.
+- Ein Pull Request, der `beta.yml` oder `tools/beta-release.mjs` ändert, baut als Trockenlauf und veröffentlicht nichts,
+  ebenso ein Start von Hand auf einem anderen Zweig als `develop`.
+- `tools/release.mjs` löscht beim Release die älteren Releases, die Beta nicht.
 
 **Checkliste je Release.** Was mit jeder Version mitgezogen wird. "Automatisch" heißt: ein Skript schreibt es oder
 ein Test schlägt fehl, wenn es fehlt.

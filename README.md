@@ -227,6 +227,17 @@ Unter Windows zeigt SmartScreen eine Warnung: "Weitere Informationen", dann "Tro
 ausführen". Die `-setup.exe` bringt WebView2 mit und installiert es, wenn es fehlt (etwa unter
 Windows 10), auch ohne Internet.
 
+### Beta testen
+
+Willst du neue Sachen vor allen anderen ausprobieren, schalte in der App unter Einstellungen "Beta-Versionen
+installieren" ein. Eine Beta ist die neueste Testversion, bevor sie fertig ist, und kann noch Fehler haben. Mit dem
+Schalter holt sich die App jede neue Beta von selbst, und der Firmware-Patcher baut BLECHTRIBE als Beta (unter BLECH >
+VERSION steht dann zum Beispiel "BLECH 1.5 BETA"). Patch-Dateien aus dem Discord brauchst du dafür nicht mehr.
+
+- Die App 1.5 musst du einmal von Hand installieren. Erst ab ihr aktualisiert sie sich selbst, auch auf die Betas.
+- Schaltest du den Schalter wieder aus, bleibt die Beta drauf, bis eine fertige Version erscheint, die neuer ist. Die
+  kommt dann von selbst. Zurück auf eine ältere Version geht es nur, wenn du sie von Hand installierst.
+
 ## Schnellstart aus den Quellen
 
 **Im Browser.** Du brauchst Node.js 20 oder neuer, für den Emulator Python 3.10 oder neuer.

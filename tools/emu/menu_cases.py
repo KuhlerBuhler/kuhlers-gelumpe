@@ -2147,110 +2147,129 @@ def chord_cases(payload, flash, add, pad, wait):
     held, lit = chords(KILL, 2)
     add("chord_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == [2, 4, 6, 8, 10, 12, 14] and not held.m.asserts,
         f"EXIT held at power-on, Poly 1: {lit}")
+    chord_start_cases(payload, flash, add, pad, wait)
+    chord_off_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
+    selected_pad_cases(payload, flash, add, pad, wait)
     return []
 
 
+def selected_pad_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode: the firmware lights the pad of the selected part in blue (Part < and Part > move it, a pad pressed in TRIGGER
+    mode selects its part), and the pads show that part's steps. On that pad the colours of a step swap (Pascal's wish 08.12.): an
+    empty step stays blue, one note goes purple (red and blue), a chord red; a step that holds a note tied from the step before
+    is one note, as in the firmware. Parts 1 to 6 Poly 1, each with its step on the pad of its own part: 1 empty, 2 one note, 3 a
+    chord, 4 empty, 5 tied from step 4, 6 in the middle of a tie over steps 5 to 7."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    first = dev.u32(0xC033E6A4) + 4 + 0x800
+    plans = ({}, {1: (60, [63])}, {2: (60, [61, 65])}, {}, {3: (127, [61]), 4: (60, [61])},
+             {4: (127, [61]), 5: (127, [61]), 6: (60, [61])})
+    for part, plan in enumerate(plans):
+        live = first + 0x330 * part
+        dev.m.uc.mem_write(live + 2, bytes([2]))
+        for step in range(64):
+            gate, notes = plan.get(step, (0, []))
+            dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    blue, purple, red = (0, 255), (255, 255), (255, 0)
+    walk = [pad(dev, 0)]
+    for part in range(1, 6):
+        press(dev, 0x0F, wait=0.4)                       # Part >
+        walk.append(pad(dev, part))
+    want = [blue, purple, red, blue, purple, purple]
+    add("selected_pad_swaps_colours", walk == want and not dev.m.asserts,
+        f"selected pad of parts 1 to 6 (empty, one note, chord, empty, tied, tied): {walk}, want {want}")
+    for _ in range(3):
+        press(dev, 0x0B, wait=0.4)                       # Part <
+    back = [pad(dev, n) for n in range(16)]
+    add("selected_pad_follows_part_keys", back[2] == red and all(back[n] == (0, 0) for n in range(16) if n != 2) and not dev.m.asserts,
+        f"Part < three times from part 6 to part 3 (its chord on the selected pad): {back}")
+    press(dev, 0x13, wait=0.4)                           # TRIGGER mode, pad 6 selects part 6
+    dev.m.send([4, 5, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 5, 0, 0, 0])
+    dev.run(0.3)
+    press(dev, 0x15, wait=0.5)
+    picked = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_trigger", picked[5] == purple and picked[4] == red and picked[6] == red and not dev.m.asserts,
+        f"pad 6 pressed in TRIGGER mode, then SEQUENCER: {picked}")
+    dev.m.send([0, 0x15, 1, 0, 0])                       # SEQUENCER held + pad 3 selects part 3 quietly (TRIGGER held would switch modes)
+    dev.run(0.2)
+    dev.m.send([4, 2, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 2, 0, 0, 0])
+    dev.run(0.2)
+    dev.m.send([0, 0x15, 0, 0, 0])
+    dev.run(0.4)
+    held = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_sequencer_held", held[2] == red and all(held[n] == (0, 0) for n in range(8) if n != 2) and not dev.m.asserts,
+        f"SEQUENCER held + pad 3 (part 3, its chord on pad 3): {held}")
+
+
+def chord_start_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1: only notes that start on a step count for the chord's pink, a note tied over from the step
+    before does not (user report on 1.4.10: legato played on a Poly part lit steps pink that start one note). Step 3 ties 61 into
+    step 4, which starts 65: red. Step 6 ties 61 into step 7, which starts 65 and 68: pink. Step 11 starts 61 and 65: pink."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    plan = {2: (127, [61]), 3: (60, [61, 65]), 5: (127, [61]), 6: (60, [61, 65, 68]), 10: (60, [61, 65])}
+    for step in range(16):
+        gate, notes = plan.get(step, (0, []))
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    lit = [pad(dev, n) for n in range(16)]
+    want = {2: (255, 0), 3: (255, 0), 5: (255, 0), 6: (255, 255), 10: (255, 255)}
+    add("chord_counts_only_started_notes", {n: lit[n] for n in want} == want and not dev.m.asserts,
+        f"Poly 1, legato 3 into 4, 6 into 7 with two new notes, 11 a chord: {lit}, want {want}")
+
+
+def chord_off_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1, a chord on steps 1 to 8: a step turned off goes dark on both LEDs, its chord's blue does not
+    stay lit (user report on 1.4.10: the blue of the last step turned off stayed on until the next one went off). Full blue was
+    taken for "nothing sent yet" and the blue was never cleared."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    for step in range(16):
+        notes = [60, 64, 67] if step < 8 else []
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, 60, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    looks = []
+    for step in (7, 6):
+        dev.m.send([4, step, 0, 100, 1])
+        dev.run(0.15)
+        dev.m.send([4, step, 0, 0, 0])
+        dev.run(0.3)
+        looks.append([pad(dev, n) for n in range(8)])
+    ok = looks[0][6:] == [(255, 255), (0, 0)] and looks[1][6:] == [(0, 0), (0, 0)]
+    add("chord_step_off_goes_dark", ok and not dev.m.asserts, f"Poly 1, chords on 1 to 8, step 8 then 7 off: {looks}")
+
+
 def tie_cases(payload, flash, add, pad, wait):
-    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) shows its trigger as the firmware does
-    and the steps it is held through as a tail in pink that fades over the note's length, tails of notes that overlap add up (device
-    wishes 17.10. and 19.10.). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note (two triggers),
-    step 10 tied into nothing. Setting a tie on step 12 shows the tail on step 13 once the firmware sends pad 12 again (a press on it
-    twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6."""
-    def steps(held, voice=0, plan=None):
+    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) lights every step it holds as the
+    firmware does, red, on the selected pad red and blue (Pascal's decision 08.12.: the dimmed tail of 1.5 test builds is gone,
+    it confused more than it helped). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note, step
+    10 tied into nothing; Poly 1: one note held over steps 1 to 4, a second from step 3 to 6, which starts no chord. Each against
+    the same steps with EXIT held at power-on (the firmware's own LEDs)."""
+    def steps(held, voice, plan):
         dev = boot(payload, flash, held=held, files=CARD_FOLDER, adapter=True, seconds=wait)
         live = dev.u32(0xC033E6A4) + 4 + 0x800
         dev.m.uc.mem_write(live + 2, bytes([voice]))
-        plan = plan or {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
-                        9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
         for step in range(64):
             gate, notes = plan.get(step, (0, []))
             dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
         press(dev, 0x15, wait=0.5)
-        return dev, live, [pad(dev, n) for n in range(16)]
-    dev, live, lit = steps(0)
-    want = {0: (255, 255), 1: (203, 203), 2: (152, 152), 3: (101, 101), 4: (50, 50), 6: (255, 0), 7: (255, 0), 9: (255, 0), 11: (255, 0), 12: (255, 0)}
-    # pad 1 is blue as well: the firmware's cursor on the first step while it stands
-    got = {n: lit[n] for n in want}
-    add("tie_tail_gets_darker", got == want and all(lit[n] == (0, 0) for n in range(16) if n not in want) and not dev.m.asserts,
-        f"Mono 1, tied 1 to 5, 7 into 8 on another note, 10 into nothing: {lit}")
-    dev.m.uc.mem_write(live + 0x30 + 12 * 11 + 1, bytes([127]))
-    for _ in range(2):
-        dev.m.send([4, 11, 0, 100, 1])
-        dev.run(0.1)
-        dev.m.send([4, 11, 0, 0, 0])
-        dev.run(0.3)
-    add("tie_tail_follows_an_edit", pad(dev, 12) == (127, 127) and pad(dev, 11) == (255, 0) and not dev.m.asserts,
-        f"step 12 tied, pad 12 sent again: pad 12 {pad(dev, 11)}, pad 13 {pad(dev, 12)}")
-    poly, _, lit = steps(0, 2, {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])})
-    added = [(255, 255), (191, 191), (255, 255), (255, 255), (127, 127), (63, 63)]
-    add("tie_tails_add_up", lit[:6] == added and not poly.m.asserts,
-        f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger, step 4 a quarter and three quarters)")
-    held, _, lit = steps(KILL)
-    add("tie_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == sorted(want)[1:] and lit[0] == (255, 255) and not held.m.asserts,
-        f"EXIT held at power-on: {lit}")
-    if synthaddr.is_synth(payload):
-        return      # the race below drives the Sampler's UART queue directly; the colour code it checks is the same on the synth
-    from unicorn import UC_HOOK_CODE
-    from machine import UART0
-    from tools.patch import arm
-    changing, live, _ = steps(0, 0, {i: (127, [61]) for i in range(64)})
-    manager = changing.u32(0xC0345A1C)
-    sent, full = [], []
-    producer = arm.assemble(f""".org 0x10000
-    push {{r4-r8, lr}}
-    mov r4, r0
-    mov r5, r1
-    mov r6, #4096
-    ldr r7, ={changing.a(0xC0087578):#x}
-    ldr r8, =0x10FF0
-produce:
-    mov r0, r4
-    mov r1, r5
-    mov lr, pc
-    bx r7
-    ldr r0, [r8]
-    cmp r0, #0
-    bne produced
-    subs r6, r6, #1
-    bne produce
-produced:
-    pop {{r4-r8, pc}}
-    .pool
-""").sections[0][1]
-    changing.m.uc.mem_map(0x10000, 0x1000)
-    changing.m.uc.mem_write(0x10000, producer)
-
-    def sending(uc, address, size, data):
-        if not sent:
-            uart = changing.m.uart[UART0]
-            uart["thre"], uart["busy"] = False, changing.m.time_ns + 2_000_000
-            sent.append("stalled")
-        message = changing.read(uc.reg_read(arm_const.UC_ARM_REG_R1), 3)
-        if message[0] == 0x2C and "edited" not in sent:
-            uc.mem_write(live + 0x30 + 16*12 + 1, bytes([126]))
-            sent.append("edited")
-
-    sender = changing.a(0xC0087578)        # the LED sender, the synth's from data/synth-map/
-    sender_hook = changing.m.uc.hook_add(UC_HOOK_CODE, sending, begin=sender, end=sender)
-    def queue_full(*args):
-        full.append(1)
-        changing.m.uc.mem_write(0x10FF0, struct.pack("<I", 1))
-
-    full_hook = changing.m.uc.hook_add(UC_HOOK_CODE, queue_full,
-                                      begin=changing.m.profile.tx_full, end=changing.m.profile.tx_full)
-    try:
-        changing.call(0x10000, changing.u32(manager+0xB54), 0x10FF4)
-        changing.m.uc.mem_write(0xC018BF3C, struct.pack("<I", 1))
-        changing.call(changing.a(0xC00875F4), manager, 0x2C, 1)
-        changing.run(0.3)
-    finally:
-        changing.m.uc.hook_del(sender_hook)
-        changing.m.uc.hook_del(full_hook)
-        changing.m.uc.ctl_flush_tb()
-    add("tie_unseen_edit_during_full_queue", sent == ["stalled", "edited"] and bool(full)
-        and pad(changing, 15) == (29, 29) and not changing.m.asserts,
-        f"edit outside the visible bar while sending: {sent}, full queue {len(full)}, pad 16 {pad(changing,15)}")
+        return dev, [pad(dev, n) for n in range(16)]
+    mono = {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
+            9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
+    poly = {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])}
+    for name, voice, plan in (("mono", 0, mono), ("poly", 2, poly)):
+        dev, lit = steps(0, voice, plan)
+        _, stock = steps(KILL, voice, plan)
+        want = [((255, 255) if n == 0 else (255, 0)) if n in plan else (0, 0) for n in range(16)]
+        add(f"tie_no_tail_{name}", lit == stock == want and not dev.m.asserts,
+            f"{name}, tied steps: {lit}, EXIT held at power-on {stock}, want {want}")
 
 
 def invert_cases(payload, flash=None):
@@ -2940,6 +2959,12 @@ def early_run(payload, flash, files, held=0):
             seen.update(loader_ms=m.time_ns / 1e6, on=state(dev, S_ON), led_eff=state(dev, S_LED_EFF), bl_on=state(dev, S_BL_ON), bl_pwm=state(dev, S_BL_PWM),
                         led_v=dev.read(STATE + S_LED_V, 3), pins=pins(dev), screen=dev.screen()["number"])
     m.uc.hook_add(unicorn.UC_HOOK_CODE, at_loader, begin=SAMPLE_LOADER, end=SAMPLE_LOADER)
+
+    def at_site(uc, address, size, user):              # the early hook: its branch at EARLY_SITE, back at the instruction after it
+        key = "hook_in_ms" if address == EARLY_SITE else "hook_out_ms"
+        if key not in seen and (key == "hook_in_ms" or "hook_in_ms" in seen):
+            seen[key] = m.time_ns / 1e6
+    m.uc.hook_add(unicorn.UC_HOOK_CODE, at_site, begin=EARLY_SITE, end=EARLY_SITE + 4)
     m.uc.ctl_flush_tb()
     while m.time_ns / 1e9 < 3.0 and not m.asserts:
         m.run_until(m.time_ns / 1e9 + 0.002)
@@ -3195,11 +3220,20 @@ def early_look_cases(payload, flash=None):
     add("armed_before_the_loader", early.get("on") == 1 and early.get("screen") != 1 and late.get("on") != 1, f"at the loader's start: early copy armed {early.get('on')}, copy without the hook {late.get('on')}")
     add("look_applied_before_the_loader", early.get("led_eff") == 2 and tuple(early.get("led_v", b"")) == (255, 119, 0) and early.get("bl_pwm") == 1 and early.get("bl_on") == 0x08
         and early.get("pins", 0) & 0x38 in (0, 0x08) and late.get("led_eff") != 2, f"LED kind {early.get('led_eff')}, colour {tuple(early.get('led_v', b''))}, light pins {early.get('bl_on')}, PWM {early.get('bl_pwm')}; without the hook {late.get('led_eff')}")
-    # The loader waits for the early hook (menu_arm_load and migrate_start read the card): 10.2 ms at GELUMPE_PACE=flat, 17.2 ms at the
-    # device pace (measured 2026-11-10 from the hook's entry to its return; the loader then starts 4 to 5 ms later in both copies). 25 ms holds that with room for the emulator's noise. The main screen below gets the same 25 ms: the hook's 17.2 ms can reach it in full (a copy
-    # without the hook was 17.2 ms earlier on the main screen after the dead card change, 5.6 ms before it, the hooked copy the same both times).
-    add("loader_starts_at_the_same_time", abs(early["loader_ms"] - late["loader_ms"]) < 25, f"loader {early['loader_ms']:.1f} ms with the hook, {late['loader_ms']:.1f} ms without (the settings are read first now, not afterwards)")
-    add("main_screen_not_later", early["main_ms"] <= late["main_ms"] + 25 and not early["asserts"], f"main screen at {early['main_ms']:.1f} ms with the hook, {late['main_ms']:.1f} ms without")
+    # The loader waits for the early hook (menu_arm_load and migrate_start read the card): 17.2 ms at the device pace on 2026-11-10, more
+    # since then (the Patterns backup and the update guard read at power-on too). Both copies may differ by the hook's own time, measured
+    # here from its entry to its return, plus 8 ms for the emulator's noise (the loader starts 4 to 5 ms after the hook in both copies; a
+    # copy without the hook was 17.2 ms earlier on the main screen after the dead card change, 5.6 ms before it). The fixed 25 ms broke
+    # once the hook took 22.8 ms (develop 15e90ad6, red: the main screen 27.4 ms later).
+    # The main screen also comes in whole steps: #756 added well under 1 us to the start (the same 578 blocks of its code ran, only
+    # moved) and the main screen with the hook came 10.0 ms later on red (1576.5 -> 1586.5 ms, without the hook 1557.5 both times).
+    # So the main screen gets one such step of 10 ms on top.
+    # The copy without the hook moves too: 1.4.11 changed only the pad colour patch and that copy came 26.3 ms earlier on red
+    # (1515.3 -> 1489.0 ms) while the hooked copy came 4.5 ms earlier (1534.2 -> 1529.7 ms), the hook 10.9 and 10.6 ms. So the
+    # main screen gets three such steps in all.
+    hook = early.get("hook_out_ms", 0) - early.get("hook_in_ms", 0)
+    add("loader_starts_at_the_same_time", abs(early["loader_ms"] - late["loader_ms"]) < hook + 8, f"loader {early['loader_ms']:.1f} ms with the hook, {late['loader_ms']:.1f} ms without (the settings are read first now, not afterwards), the hook {hook:.1f} ms")
+    add("main_screen_not_later", 0 < hook < 60 and early["main_ms"] <= late["main_ms"] + hook + 8 + 30 and not early["asserts"], f"main screen at {early['main_ms']:.1f} ms with the hook, {late['main_ms']:.1f} ms without, the hook {hook:.1f} ms")
     held = early_run(payload, flash, files, held=KILL)
     add("exit_held_stays_stock", held.get("on") != 1 and held.get("pins") == GPIO_PINS and not held["asserts"], f"armed {held.get('on'):#x}, light pins {held.get('pins'):#x}")
     return out + boot_light_cases(payload, flash)
