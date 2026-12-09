@@ -208,6 +208,41 @@ export function downloadBlock(version, names, lang = "de") {
 }
 
 /**
+ * What the in-app updater (tauri-plugin-updater, src-tauri/src/update.rs) installs, by its platform key in
+ * latest.json. Each file goes up with its `.sig`; build-apps.yml names the Mac archives like the other bundles.
+ */
+export const UPDATER_TARGETS = [
+  { platform: "darwin-aarch64", ext: "app.tar.gz", arch: "aarch64", setup: false },
+  { platform: "darwin-x86_64", ext: "app.tar.gz", arch: "x64", setup: false },
+  { platform: "windows-x86_64", ext: "exe", arch: "x64", setup: true },
+  { platform: "linux-x86_64", ext: "AppImage", arch: "amd64", setup: false },
+  { platform: "linux-x86_64-deb", ext: "deb", arch: "amd64", setup: false },
+];
+
+/** The signed updater files of `version` in a folder listing, and the platform keys that have none. */
+export function updaterFiles(names, version) {
+  const found = [];
+  const missing = [];
+  for (const target of UPDATER_TARGETS) {
+    const end = `_${version}_${target.arch}${target.setup ? "-setup" : ""}.${target.ext}`;
+    const name = names.find(n => n.endsWith(end));
+    if (name && names.includes(`${name}.sig`)) found.push({ platform: target.platform, name, sig: `${name}.sig` });
+    else missing.push(target.platform);
+  }
+  return { found, missing };
+}
+
+/**
+ * latest.json for the updater: `files` are `{ platform, name, signature }` with the text of each `.sig`. The URLs use
+ * GitHub's dotted file names, as the download block does.
+ */
+export function updaterManifest(version, files, pubDate) {
+  const platforms = {};
+  for (const f of files) platforms[f.platform] = { signature: f.signature.trim(), url: `${DOWNLOAD_URL}/v${version}/${f.name.replaceAll(" ", ".")}` };
+  return { version, pub_date: pubDate, platforms };
+}
+
+/**
  * The body of the published release: the German block and notes, then "## English" with the English block and
  * notes. The notes file carries the notes only, no download section.
  */
