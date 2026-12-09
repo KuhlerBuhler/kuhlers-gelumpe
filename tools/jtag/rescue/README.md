@@ -44,6 +44,10 @@ before it broke, or a fresh build on the owner's ORIGINAL.BIN.
 - BLECH 1.4.6 switches the device off when power is held 5 s at start. For that image the rescue patched it in RAM:
   `PATCH="0xc0181338=0xe12fff1e 0xc01539f4=0xea0000af" ./late.sh SYSTEM-146c.bin`. Other builds have these
   places elsewhere or not at all; leave `PATCH` empty for a firmware without BLECH.
+- The device stays on only while the power key is held, until the firmware runs (the LEDs at the bottom light up).
+  Korg's 2.02 then turns it off when the key is held about 2 s longer. `debrick.sh` therefore patches Korg's power-off
+  handler to `bx lr` in RAM (red `0xc0038a54`, blue `0xc0034b34`, emulator-checked on both originals); after that
+  the key does not switch off any more, only pulling mains and batteries does.
 - Never call firmware functions from the debugger with IRQs on (that crashed the device). `press2.py` goes through the
   stub for this reason.
 - The addresses in `press2.py` are those of Korg's 2.02, red and blue (found by matching the code; the red's equal the
