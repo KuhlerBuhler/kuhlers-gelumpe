@@ -431,8 +431,10 @@ menu_exit_rs:
     mov r0, #1
     b menu_exit_screen
 
-; RESAMPLING (72): ready says press PLAY and how long a take may get; a running take its length; a kept one "[User] n" and
-; the sample there now, or that the number is new. What user-samples said stands in place of the value.
+; RESAMPLING (72): ready says press PLAY; a running take says so in the title and its length and how long it may get in the value;
+; a kept one "n:" and the sample there now, or that the number is new (script_menu.s:menu_us_pick). The firmware draws the
+; third line on the value's row from column 28 (script_menu.s:menu_texts), so it stays empty. What user-samples said stands in
+; place of the value.
 menu_text_rs:
     add r0, r5, #M_TITLE
     ldr r1, =str_rs_title
@@ -449,7 +451,16 @@ menu_text_rs:
     add r0, r5, #M_VALUE
     ldr r1, =str_rs_play
     bl menu_copy
-    ldr r1, =RS_US_NEXT         ; FF until the first import or take where the start found no sample file: no time shown
+    pop {r4, r5, r6, r7, pc}
+menu_text_rs_run:
+    add r0, r5, #M_TITLE
+    ldr r1, =str_rs_now
+    bl menu_copy
+    ldr r0, [r4, #RS_BYTES]
+    add r1, r5, #M_VALUE
+    bl rs_seconds
+    mov r7, r0
+    ldr r1, =RS_US_NEXT         ; FF until the first import or take where the start found no sample file: no room shown
     ldr r1, [r1]
     ldr r0, =RS_DSP_BASE
     cmp r1, r0
@@ -457,33 +468,21 @@ menu_text_rs:
     ldr r0, =RS_REC_END
     subs r0, r0, r1
     bls menu_text_done
-    add r1, r5, #M_LINE3
-    bl rs_seconds
-    ldr r1, =str_rs_free
-    bl menu_copy
-    pop {r4, r5, r6, r7, pc}
-menu_text_rs_run:
-    add r0, r5, #M_VALUE
-    ldr r1, =str_rs_now
-    bl menu_copy
-    ldr r0, [r4, #RS_BYTES]
-    add r1, r5, #M_LINE3
+    mov r2, #0x2F               ; "12.3s/174.7s": how long the take is, how long it may get
+    strb r2, [r7], #1
+    mov r1, r7
     bl rs_seconds
     pop {r4, r5, r6, r7, pc}
 menu_text_rs_kept:
-    add r0, r5, #M_VALUE
-    ldr r1, =str_is_user
-    bl menu_copy
-    ldrb r1, [r4, #RS_K]
-    bl menu_dec
     ldrb r0, [r4, #RS_K]
     bl menu_us_info             ; r0 = its name, r1 = how many (the take is the last)
-    ldrb r2, [r4, #RS_K]
-    cmp r2, r1
-    ldrhs r0, =str_is_new
-    mov r1, r0
-    add r0, r5, #M_LINE3
-    bl menu_copy16
+    ldrb r3, [r4, #RS_K]
+    cmp r3, r1
+    movhs r0, #0
+    mov r2, r0
+    mov r1, r3
+    add r0, r5, #M_VALUE
+    bl menu_us_pick
     pop {r4, r5, r6, r7, pc}
 
 ; r0 = bytes of 48 kHz mono, r1 = where -> "12.3s" there, r0 behind it
@@ -569,6 +568,4 @@ str_rs_play:
     .asciz "press PLAY"
 str_rs_now:
     .asciz "Now Sampling!"
-str_rs_free:
-    .asciz " free"
 .align 4

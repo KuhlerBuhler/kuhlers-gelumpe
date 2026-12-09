@@ -630,9 +630,9 @@ def case_declick(payload, flash):
 
 def case_import_menu(payload, flash):
     """DATA UTILITY > IMPORT SAMPLE, the blue's last page there: the firmware's file browser, opened down to the Sample folder,
-    lists its .wav files, ENTER picks one and asks for the number, the dial walks [User] 1 up to one past the last (an existing one shows its
-    name, a new one "(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder without a .wav file
-    shows only Upper Folder."""
+    lists its .wav files, ENTER picks one and asks for the number, the dial walks [User] 1 up to one past the last ("1:" and an
+    existing one's name, a new one "2:(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder
+    without a .wav file shows only Upper Folder."""
     if not mc.has_menu(payload):
         return []
     mc.for_build(payload)
@@ -667,7 +667,7 @@ def case_import_menu(payload, flash):
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
     out = [
         entry("import_menu_lists_wav", listed[:2] == ("IMPORT SAMPLE", "Kick.wav") and not dev.m.asserts, listed),
-        entry("import_menu_number", target == ("IMPORT SAMPLE", "[User] 2", "(new)") and existing == ("IMPORT SAMPLE", "[User] 1", "FIRST")
+        entry("import_menu_number", target == ("IMPORT SAMPLE", "2:(new)", "") and existing == ("IMPORT SAMPLE", "1:FIRST", "")
               and floor == existing and ceiling == target and not dev.m.asserts, f"{target}, {existing}, at 1 {floor}, up {ceiling}"),
         entry("import_menu_exit_to_list", back == (mc.LEVEL_DU, listed), back),
         entry("import_menu_imports", done[:2] == ("IMPORT SAMPLE", "imported") and s["loaded"] == 2 and rec["name"] == "Kick"
@@ -675,7 +675,7 @@ def case_import_menu(payload, flash):
     ]
     mc.press(dev, "menu", wait=0.6)
     again = mc.texts_of(dev)
-    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "[User] 3", "(new)"), again))
+    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "3:(new)", ""), again))
     bare_img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first])})
     bare = Dev(payload, machine=boot_image(payload, flash, bare_img).m)
     mc.goto_du(bare, page)
@@ -748,7 +748,7 @@ def case_import_folders(payload, flash):
     done = mc.texts_of(dev)
     rec = record(p, spec.OSC_COUNT + 1)
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
-    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "[User] 2", "(new)") and done[:2] == ("IMPORT SAMPLE", "imported")
+    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "2:(new)", "") and done[:2] == ("IMPORT SAMPLE", "imported")
                      and rec["name"] == "Kick" and e is not None and e["pcm"] == kick_want and not dev.m.asserts,
                      f"{target}, {done}, record {rec}, file entry {e is not None}"))
     dev.turn(-5, wait=0.3)                      # back on Upper Folder, ENTER: the root again
@@ -830,8 +830,8 @@ def case_edit_menu(payload, flash):
     stored = (struct.unpack_from("<I", esli, 40)[0], struct.unpack_from("b", esli, 77)[0], esli[54] & 1)
     out = [
         entry("edit_menu_opens", start_page == ("SAMPLE EDIT", "", mc.PRESS)
-              and select == (("SELECT SAMPLE", "FIRST", "[User] 1"), (0, 9), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
-        entry("edit_menu_select", picks == [("SECOND", "[User] 2"), ("SECOND", "[User] 2"), ("FIRST", "[User] 1")], picks),
+              and select == (("SELECT SAMPLE", "1:FIRST", ""), (0, 9), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
+        entry("edit_menu_select", picks == [("2:SECOND", ""), ("2:SECOND", ""), ("1:FIRST", "")], picks),
         entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 9)) and [w[1][0] for w in walk]
               == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK"]
               and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),

@@ -39,7 +39,7 @@ import user_samples as spec
 from blackfin_backend import BlackfinPort, BackendError
 from blackfin_rom import SysControl
 from firmware import identify
-from menu_cases import texts_of
+from menu_cases import page_overlap, texts_of
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 from user_samples_cases import SAMPLE_PATH, boot_image, card_file, entry_of, has_hooks as has_user_samples, last_dsp, user
@@ -179,15 +179,21 @@ def shift_rec(r):
 
 
 def ui_take(r, seconds, stop=KEY_STOP):
-    """SHIFT + REC, PLAY with the pad held, `stop` after `seconds` -> the texts of the view on the way."""
+    """SHIFT + REC, PLAY with the pad held, `stop` after `seconds` -> the texts of the view on the way; r.crowded what
+    page_overlap found ready, running and kept."""
     shift_rec(r)
     opened = texts_of(r.dev), r.dev.screen()["number"]
+    crowded = [page_overlap(r.dev)]
     r.pad(True)
     r.dev.press(PLAY, 0.2)
     running = texts_of(r.dev)
     r.run(seconds)
+    line3 = texts_of(r.dev)[2]      # page_overlap draws its frames 0.25 s apart, while the view writes the length anew each frame
+    crowded.append(f"third line {line3!r} beside the length" if line3 else None)
     r.dev.press(stop, 0.4)
     r.pad(False)
+    crowded.append(page_overlap(r.dev))
+    r.crowded = crowded
     return opened, running, texts_of(r.dev)
 
 
@@ -225,7 +231,9 @@ def ui_cases(r):
     own = engine_oscs(r)
     # a take written over [User] 1, picked with the dial
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
+    room = f"/{(spec.REC_END - nxt) * 10 // 96000 // 10}.{(spec.REC_END - nxt) * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
     opened, running, kept = ui_take(r, 0.3)
+    crowded = r.crowded
     kept_as = r.u32(spec.STATE)
     # the pads play the kept take; PLAY gives the parts their own oscillators back before the pattern runs, STOP the take again
     base, size, osc = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB), spec.OSC_LAST + kept_as
@@ -256,12 +264,14 @@ def ui_cases(r):
                      f"after WRITE the parts play their own oscillators again {engine_oscs(r) == own}, "
                      f"pattern unchanged {pattern() == before}"))
     out += [
-        entry("ui_open", opened[0][:2] == ("RESAMPLING", "press PLAY") and opened[1] != main,
+        entry("ui_open", opened[0] == ("RESAMPLING", "press PLAY", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
-        entry("ui_record", running[1] == "Now Sampling!" and kept[1] == f"[User] {loaded + 1}" and kept[2] == "(new)"
-              and kept_as == loaded + 1,
-              f"PLAY: {running[1:]}, STOP: {kept[1:]}, [User] {kept_as}"),
-        entry("ui_dial_write", picked[1:] == ("[User] 1", "RES0501") and dev.screen()["number"] == main and u["base"] == nxt
+        entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
+              and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and kept_as == loaded + 1,
+              f"PLAY: {running}, STOP: {kept}, [User] {kept_as}"),
+        # the firmware draws the third line on the value's row: a text there runs into the value (the tester's photo)
+        entry("ui_clean", crowded == [None] * 3, f"ready, running, kept: {crowded}"),
+        entry("ui_dial_write", picked[1:] == ("1:RES0501", "") and dev.screen()["number"] == main and u["base"] == nxt
               and r.u32(spec.STATE) == loaded and r.u32(spec.RT + spec.RT_TAKEK) == 0,
               f"dial down: {picked[1:]}, WRITE: screen {dev.screen()['number']}, [User] 1 at {u['base']:#x} (take at {nxt:#x}), "
               f"[User] {r.u32(spec.STATE)}"),
@@ -270,7 +280,7 @@ def ui_cases(r):
     nxt = r.u32(spec.STATE + 8)
     _, _, kept = ui_take(r, 0.2, stop=REC)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_exit", kept[1] == f"[User] {loaded + 1}" and dev.screen()["number"] == main
+    out.append(entry("ui_exit", kept[1] == f"{loaded + 1}:(new)" and dev.screen()["number"] == main
                      and r.u32(spec.STATE) == loaded and r.u32(spec.STATE + 8) == nxt and rs()[2] == 0
                      and engine_oscs(r) == own,
                      f"REC: {kept[1:]}, EXIT: screen {dev.screen()['number']}, [User] {r.u32(spec.STATE)}, "
@@ -283,7 +293,7 @@ def ui_cases(r):
     r.pad(False)
     full = texts_of(dev)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_full", full[1] == f"[User] {loaded + 1}" and r.u32(spec.STATE) == loaded
+    out.append(entry("ui_full", full[1] == f"{loaded + 1}:(new)" and r.u32(spec.STATE) == loaded
                      and r.u32(spec.STATE + 8) == spec.REC_END - 0x400,
                      f"a take 0x400 bytes before the end: {full[1:]} without STOP, EXIT gives the room back"))
     # without the DSP's marker SHIFT + REC stays the firmware's

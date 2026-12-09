@@ -8,11 +8,13 @@ on. German: [blau-resampling.md](blau-resampling.md).
 
 Built for 1.5, checked in the emulator, not yet on a blue Electribe:
 
-1. SHIFT + REC opens RESAMPLING in the BLECH menu. The line shows "press PLAY" and the free time.
-2. PLAY starts the pattern and the recording, the display shows "Now Sampling!" and the length.
+1. SHIFT + REC opens RESAMPLING in the BLECH menu. The line shows "press PLAY".
+2. PLAY starts the pattern and the recording, the display shows "Now Sampling!", under it the length and how long the
+   recording may get, such as `12.3s/174.7s`.
 3. STOP ends the recording and the pattern, REC only the recording. When the memory is full, the recording stops there
    by itself.
-4. The dial picks the slot `[User] n`: the next free number, or a used one, which is then replaced.
+4. The dial picks the slot `[User] n`, the line shows `n:` and the name there, such as `1:RES0501`, or `2:(new)` for the
+   next free number. A used one is replaced.
 5. WRITE saves the recording as `RESnnnn` in `Sample/e2sSample.all`, and it is back after a restart. EXIT throws it away
    and frees the memory.
 

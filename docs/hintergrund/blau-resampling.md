@@ -8,10 +8,12 @@ denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
 Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
-1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY" und die freie Zeit.
-2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!" und die Länge.
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY".
+2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und wie lang die
+   Aufnahme werden kann, etwa `12.3s/174.7s`.
 3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Ist der Speicher voll, hält die Aufnahme dort selbst an.
-4. Das Drehrad wählt den Platz `[User] n`: die nächste freie Nummer oder eine belegte, die dann ersetzt wird.
+4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
+   die nächste freie Nummer. Eine belegte wird ersetzt.
 5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
    verwirft sie und gibt den Speicher frei.
 
