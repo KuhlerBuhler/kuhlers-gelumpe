@@ -107,12 +107,15 @@ def to_question(press=press, screen=screen, say=print):
     `say` gets one line per step. Returns None, or what went wrong."""
     say("  MENU: Menü öffnen")
     press("menu")
+    seen = []
     for _ in range(40):
-        if screen()[0] == DU_PAGE: break
-        say("  EDIT <: eine Menüseite zurück")
+        n = screen()[0]
+        if n == DU_PAGE: break
+        seen.append(n)
+        say(f"  EDIT <: eine Menüseite zurück (Bildschirm {n})")
         press("left")
     else:
-        return "DATA UTILITY nicht gefunden."
+        return f"DATA UTILITY nicht gefunden. Gesehene Bildschirme: {' '.join(map(str, seen))}"
     say("  DATA UTILITY erreicht. MENU: Liste öffnen")
     press("menu")
     if screen()[0] != DU_LIST: return "Die Liste von DATA UTILITY ging nicht auf."
