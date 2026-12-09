@@ -25,7 +25,7 @@ const FIELDS = [
     id: "autoConnect", type: "switch", default: true,
     label: "settings.autoConnect", hint: "settings.autoConnect.hint",
   },
-  // Only in the desktop app, which updates itself (update.mjs): the beta that every merge to develop builds.
+  // Only in the desktop app, which updates itself (update.mjs): the beta built from develop when started by hand.
   {
     id: "beta", type: "switch", default: false, app: true,
     label: "settings.beta", hint: "settings.beta.hint",

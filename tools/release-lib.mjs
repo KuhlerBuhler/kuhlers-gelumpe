@@ -289,7 +289,7 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
     cmd: "gh",
     args: ["release", "create", tag, ...assets, "--repo", repo, "--target", bump ? RELEASE_COMMIT : sha, "--title", tag, ...(notes ? ["--notes-file", notes] : ["--generate-notes"]), "--latest", "--discussion-category", "Announcements"],
   });
-  // The beta (tools/beta-release.mjs) is a channel of its own, replaced with every merge to develop: it stays.
+  // The beta (tools/beta-release.mjs) is a channel of its own, replaced by the next beta: it stays.
   for (const old of older.filter(t => t !== tag && t !== BETA_TAG)) {
     steps.push({
       what: `Altes Release ${old} löschen (der Tag bleibt)`,
@@ -300,7 +300,7 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
   return steps;
 }
 
-/** The one prerelease .github/workflows/beta.yml replaces with every merge to develop. */
+/** The one prerelease .github/workflows/beta.yml replaces each time it runs on develop. */
 export const BETA_TAG = "beta";
 
 /**

@@ -503,7 +503,9 @@ gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` (`plugins.upda
 - Lokal signieren: `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/gelumpe-updater.key)"
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/gelumpe-updater.key.password)" npm run app:build -- --bundles ...`
 
-**Beta.** Jeder Push auf `develop` startet den Workflow "Beta" (`.github/workflows/beta.yml`): er baut die Apps auf allen
+**Beta.** Der Workflow "Beta" (`.github/workflows/beta.yml`) läuft nur von Hand: Actions > Beta > Run workflow auf
+`develop`. Ein Merge startet ihn nicht, damit nicht jeder Merge eine Beta, ein App-Update und einen Discord-Post
+auslöst. Er baut die Apps auf allen
 Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prerelease mit dem Tag `beta` (neue Dateien
 hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
 neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
