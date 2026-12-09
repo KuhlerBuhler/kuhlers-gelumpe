@@ -50,7 +50,9 @@ schreibt, und das fragt das Gerät selbst nach.
 5. **Starten.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, Firmware wählen und sagen, ob die
    Electribe rot oder blau ist. Das Skript prüft, ob die Datei Korgs Original für dieses Modell ist. Dann tun, was
    es sagt: Gerät einschalten (es sucht die Kabelreihenfolge), aus- und wieder einschalten und den Einschaltknopf gedrückt halten, bis unten am Gerät die LEDs leuchten (sonst
-   geht es wieder aus); erst 45 s warten. Es lädt die
+   geht es wieder aus). Ab 10 s prüft es, ob der Bootloader fertig ist, und versucht es bis zu sechsmal; hängt die
+   CPU im Boot-ROM, startet es sie neu. Läuft auf dem Pi ein anderes Programm auf denselben Pins (etwa ein
+   Display-Skript), sagt es das vorher. Es lädt die
    Firmware in den RAM, liest sie zurück und vergleicht. Stimmt etwas nicht, steht da "Kabel prüfen
    (Wackelkontakt?)" und es startet nichts.
 6. **SOFTWARE UPDATE.** Läuft die Firmware, drückt `debrick.sh` die Tasten über JTAG (`press2.py`): MENU, EDIT <

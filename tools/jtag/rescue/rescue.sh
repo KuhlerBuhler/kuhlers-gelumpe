@@ -5,14 +5,35 @@
 cd "$(dirname "$0")" || exit 1
 IMAGE=$(realpath "${1:?usage: rescue.sh <image.bin> [kHz]}")
 sudo pkill openocd; sleep 1
+trap '[ $? = 0 ] || sudo pkill openocd' EXIT  # a failed run must not leave OpenOCD on the pins: find-pins.py refuses then
 # shellcheck disable=SC2024 # the log belongs to the user on purpose
 (sudo nohup openocd -s .. -f "${CFG:-pi4.cfg}" -c "adapter speed ${2:-1000}; init" > oocd.log 2>&1 &); sleep 3
 grep -q "Examination succeed" oocd.log || { echo "Keine Verbindung zur CPU: sitzt das GND-Kabel auf J9? Ist das Gerät eingeschaltet? J9, nicht J10."; tail -3 oocd.log; exit 1; }
 python3 oc.py "capture halt" > h.txt
 ttb=$(python3 oc.py "capture {arm mrc 15 0 2 0 0}" | grep -o "0x[0-9a-f]*"); echo TTB $ttb
-[ "$ttb" = 0x8001c000 ] || { echo "Der Bootloader war noch nicht fertig. Gerät aus- und einschalten, dann nochmal starten."; python3 oc.py "capture resume"; exit 2; }
+if [ "$ttb" != 0x8001c000 ]; then
+  pc=$(python3 oc.py "capture {reg pc}" | grep -o "0x[0-9a-f]*" | tail -1); echo "PC $pc"
+  if [ "$ttb" = 0x00000000 ] && [ $((pc)) -ge $((0xfffd0000)) ]; then
+    # Still in the boot ROM long after power on: it hangs. Keep one set of readings for the bug report, then reset the
+    # chip with Timer64P1 as watchdog (stop, count 0, short period, run on halt, watchdog mode, arm with the two keys).
+    # least-code: written from the AM1808 TRM, not yet seen on a device; late.sh retries after it.
+    if [ ! -d rom-hang ]; then
+      mkdir rom-hang
+      python3 oc.py "capture {reg}" > rom-hang/regs.txt
+      python3 oc.py "capture {dump_image $(pwd)/rom-hang/rom.bin 0xfffd0000 0x10000}" > /dev/null
+      echo "Messwerte für einen Fehlerbericht liegen in $(pwd)/rom-hang"
+    fi
+    python3 oc.py "capture {mww 0x01c21024 0}" "capture {mww 0x01c21010 0}" "capture {mww 0x01c21014 0}" \
+      "capture {mww 0x01c21018 0x100000}" "capture {mww 0x01c2101c 0}" "capture {mww 0x01c21004 1}" \
+      "capture {mww 0x01c21024 0xb}" "capture {mww 0x01c21028 0xa5c64000}" "capture {mww 0x01c21028 0xda7e4000}" \
+      "capture resume" > /dev/null
+    echo "Die CPU hängt im Boot-ROM. Ich habe sie neu gestartet."
+    exit 5
+  fi
+  echo "Der Bootloader ist noch nicht fertig."; python3 oc.py "capture resume"; exit 2
+fi
 python3 oc.py "capture {arm mcr 15 0 1 0 0 0x50078}" | grep -v "^$"
-# Load and read back in 64 KiB pieces, so the user sees how far it is: 2 MiB take minutes at 500 kHz.
+# Load and read back in 64 KiB pieces, so the user sees how far it is: 2 MiB take minutes.
 size=$(wc -c < "$IMAGE" | tr -d " ")
 CHUNK=65536
 steps=$(( (size + CHUNK - 1) / CHUNK ))

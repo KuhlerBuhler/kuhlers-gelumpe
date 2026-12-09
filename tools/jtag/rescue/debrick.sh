@@ -29,12 +29,13 @@ python3 check-vsb.py "$FW" "$model" || exit 1
 tail -c +257 "$FW" > /tmp/debrick-image.bin  # the image without the 0x100 byte VSB head
 
 echo
+./pins-free.sh 11 5 6 13 26 || exit 1  # find-pins.py PINS
 echo "1/3 Schalte die Electribe jetzt EIN. Ich suche die Kabelreihenfolge..."
 sudo python3 find-pins.py --out found.cfg --wait 120 || exit 1
 export CFG=found.cfg
 
 echo
-echo "2/3 Schalte die Electribe AUS und wieder EIN. 45 Sekunden nach dem Einschalten lade ich die Firmware."
+echo "2/3 Schalte die Electribe AUS und wieder EIN. Sobald der Bootloader fertig ist (ab 10 Sekunden), lade ich die Firmware."
 echo "    Halte den Einschaltknopf gedrückt, bis unten am Gerät die LEDs leuchten. Dann kannst du loslassen."
 ./late.sh /tmp/debrick-image.bin || exit 1
 

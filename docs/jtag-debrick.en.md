@@ -51,7 +51,9 @@ device asks first.
 5. **Start.** `cd ~/kuhlers-gelumpe/tools/jtag/rescue && ./debrick.sh`, pick the firmware and say whether the
    electribe is red or blue. The script checks the file is Korg's original for that model. Then do what it says:
    switch the device on (it looks for the wire order), off and on again, and hold the power key until the LEDs at the bottom light up (or it goes off
-   again); first wait 45 s. It loads the firmware into RAM,
+   again). From 10 s on it checks whether the boot loader is done and tries up to six times; if the CPU hangs in the
+   boot ROM it restarts it. If another program on the Pi uses the same pins (a display script, say), it says so
+   first. It loads the firmware into RAM,
    reads it back and compares. If anything differs it says "Kabel prüfen (Wackelkontakt?)" (check the wires, loose
    contact?) and starts nothing.
 6. **SOFTWARE UPDATE.** Once the firmware runs, `debrick.sh` presses the keys over JTAG (`press2.py`): MENU, EDIT <
