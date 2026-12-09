@@ -36,19 +36,12 @@ pf_path:
 .align 4
 
 ; ---- IMPORT PATTERN and IMPORT ALL PATTERN open in the Patterns folder (red and Hacktribe)
-; Korg's file browser is one object ([0xC03405CC]) that keeps its folder, a std::string at +0x18, from one import to the next.
-; The import's browser step 0xC00313B8 opens that folder (+8 of the browser's vtable, 0xC003D978) when the import starts and
-; again after each MENU on a folder or on Upper Folder. Its ldr r0, [r6] in front of that call is sent here: when the folder is
-; still the one the last open read (same string and length, so nothing was walked since), the import starts anew and the folder
-; becomes SD:/KORG/blechtribe/Patterns. A walk changes the string, so it is left as it is. A card without the folder: the open
-; fails with FR_NO_PATH and Korg's browser goes back to SD: on its own. Not after IMPORT SAMPLE's browser moved the folder (it
-; shares the object but not this step): then the import opens where that browser was.
-; The import does not take the chosen file's path from the browser's folder: it keeps its own folder string, PB_LEVELS ("SD:"
-; from 0xC0060FE0, "/" and the name added per folder at 0xC0061110), and copies it into its file list's folder, PB_LIST (the list
-; at 0xC0345ECC, +0x318). The list's 0xC003CA08 builds folder + "/" + name, which goes to 0xC0340588 for f_open. So the start runs
-; the open itself and then copies the browser's folder into both, Patterns or the SD: of a card without it: with the browser's
-; folder alone the import opened SD:/<name> and f_open gave FR_NO_FILE.
+; The shared browser ([0xC03405CC], folder string at +0x18) and the pattern import's PB_LEVELS and PB_LIST keep the same path,
+; including Korg's fallback to SD: when Patterns is missing. A fresh pattern import opens Patterns; a walk keeps its folder.
+; Other importers own their folder state and use the native browser step.
 .equ PB_AT, 0xC0031400          ; ldr r0, [r6]: the browser object, in front of its open
+.equ PB_IMPORT_PATTERN, 17
+.equ PB_IMPORT_ALL, 43
 .equ PB_ASSIGN, 0xC00A26C0      ; std::string::assign(this, const char *), as Korg's browser takes SD: with it
 .equ PB_LEVELS, 0xC0691224      ; the import's own folder string, copied into PB_LIST on each walk (same on red and Hacktribe)
 .equ PB_LIST, 0xC03461E4        ; the file list's folder, the one 0xC003CA08 builds the file path from (same on red and Hacktribe)
@@ -56,6 +49,18 @@ pf_path:
 .equ PB_LEN, 8                  ; and its length; FF from power-on, so the first import after it opens in Patterns too
 
 pat_browse_hook:
+    ldr r0, =SCREEN_MANAGER
+    ldr r0, [r0]
+    ldr r0, [r0, #0x2c]
+    cmp r0, #PB_IMPORT_PATTERN
+    cmpne r0, #PB_IMPORT_ALL
+    beq pb_pattern
+    ldr r1, =KNOB_HOLD
+    mvn r0, #0
+    str r0, [r1, #PB_PTR]
+    ldr r0, [r6]
+    ldr pc, =PB_AT+4
+pb_pattern:
     push {r4-r7, lr}
     ldr r5, [r6]
     add r4, r5, #0x18

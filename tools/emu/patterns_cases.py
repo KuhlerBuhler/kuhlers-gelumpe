@@ -146,6 +146,101 @@ def backup(bank, count):
     return b"KORG" + bytes(0xFC) + bytes(0x10000) + bytes(bank[:count * BLOCK])
 
 
+def case_sample_browser(payload, flash):
+    """The sample browser keeps its folder after a preview and an import, including repeated KORG entry."""
+    if not redirected(payload):
+        return [entry("sample_browser_not_redirected", True, "the blue has no Patterns browser hook")]
+    import import_preview_cases as preview
+    import swap_cases as swap
+
+    wave = swap.plain_wav(preview.SHORT)
+    box = swap.Box(payload, flash, swap.small(range(500, 506)), [500, 501],
+                   extra={"/OUTSIDE/DEEP/TARGET.WAV": wave.hex(), "/KORG/MARKER.WAV": wave.hex()})
+    opened = []
+
+    def directory(uc, *_):
+        at = uc.reg_read(box.m.A.UC_ARM_REG_R1)
+        opened.append(bytes(uc.mem_read(at, 1024)).split(b"\0")[0].decode("latin1"))
+
+    box.m.uc.hook_add(unicorn.UC_HOOK_CODE, directory, begin=0xC009E660, end=0xC009E660)
+    menu_cases.for_build(payload)
+    box.data_utility("import sample")
+    box.tap("menu", .6)
+    initial = list(opened)
+    for folder in ("OUTSIDE", "DEEP"):
+        preview.goto(box, folder)
+        box.tap("menu", .6)
+    preview.goto(box, "TARGET.WAV")
+    preview.pad(box, 0)
+    loaded = preview.bound(box)
+    preview.release(box, 0)
+    box.tap("menu", .5)
+    for _ in range(20):
+        delta = 507 - box.u32(0xC00F9CCC)
+        if not delta:
+            break
+        box.dev.turn(max(-100, min(100, delta)), .1)
+    destination = box.u32(0xC00F9CCC)
+    box.tap("menu", 3)
+    imported = box.until(lambda: box.u32(swap.spec.IMPORT_LOCK) == 0 and preview.step(box) == 2, 20)
+    box.tap("menu", .6)
+    for _ in range(2):
+        if ".." not in preview.names(box):
+            break
+        preview.goto(box, "..")
+        box.tap("menu", .6)
+    attempts = []
+    for _ in range(10):
+        preview.goto(box, "KORG")
+        box.tap("menu", .6)
+        good = "MARKER.WAV" in preview.names(box)
+        attempts.append((good, bytes(box.m.uc.mem_read(box.u32(preview.LIST + 0x318), 256)).split(b"\0")[0].decode("latin1")))
+        if good:
+            preview.goto(box, "..")
+            box.tap("menu", .6)
+    return [entry("sample_browser_starts_at_root", initial == ["SD:"], initial),
+            entry("sample_preview_then_import", loaded and destination == 507 and imported,
+                  f"preview {loaded}, destination {destination}, completed {imported}"),
+            entry("sample_import_keeps_korg_accessible", all(good for good, _ in attempts),
+                  f"attempts {attempts}, opened {opened}"),
+            entry("sample_browser_no_assertion", not box.m.asserts, box.m.asserts)]
+
+
+def case_browser_owner(payload, flash):
+    """A Pattern -> Sample -> Pattern round opens Patterns with matching folder state."""
+    if not redirected(payload):
+        return [entry("browser_owner_not_redirected", True, "the blue has no Patterns browser hook")]
+    import import_preview_cases as preview
+    import swap_cases as swap
+
+    box = swap.Box(payload, flash, swap.small(range(500, 506)), [500, 501],
+                   extra={f"{FOLDER}/VERIFY.e2spat": bytes(SINGLE_SIZE).hex(),
+                          "/OUTSIDE/DEEP/TARGET.WAV": swap.plain_wav(100).hex()})
+    menu_cases.for_build(payload)
+    box.data_utility("import pattern")
+    box.tap("menu", .5)
+    box.tap("menu", .5)
+    first = "VERIFY.e2spat" in preview.names(box)
+    box.to_main()
+    box.data_utility("import sample")
+    box.tap("menu", .5)
+    if ".." in preview.names(box):
+        preview.goto(box, "..")
+        box.tap("menu", .5)
+    for folder in ("OUTSIDE", "DEEP"):
+        preview.goto(box, folder)
+        box.tap("menu", .5)
+    box.to_main()
+    box.data_utility("import pattern")
+    box.tap("menu", .5)
+    box.tap("menu", .5)
+    path = lambda at: bytes(box.m.uc.mem_read(box.u32(at), 256)).split(b"\0")[0].decode("latin1")
+    paths = [path(0xC0691224), path(preview.LIST + 0x318)]
+    return [entry("pattern_after_sample_owns_its_folder", first and "VERIFY.e2spat" in preview.names(box)
+                  and paths == ["SD:" + FOLDER] * 2 and not box.m.asserts,
+                  f"first {first}, folders {paths}, names {preview.names(box)}, assertions {box.m.asserts}")]
+
+
 def start(payload, files, held=0, seconds=1.5):
     """Power-on with `files` on the card, noting every pattern write; runs past the first pattern selection."""
     dev = menu_cases.Dev(payload, None, held)
@@ -178,7 +273,7 @@ def case_boot_keeps_flash(payload, flash):
                   f"writes {writes}, bank as the flash: {ram == bank}")]
 
 
-GROUPS = (case_export, case_import_browser, case_boot_keeps_flash)
+GROUPS = (case_export, case_import_browser, case_boot_keeps_flash, case_sample_browser, case_browser_owner)
 
 
 def cases(payload, flash=None):
