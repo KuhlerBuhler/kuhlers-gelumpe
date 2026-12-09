@@ -3,7 +3,8 @@
  * page its version through window.__GELUMPE_APP; a browser has none and shows
  * nothing. The latest release comes from the public GitHub API. While the
  * repository is private that answers 404, which is quietly no news. A click
- * downloads and installs it from inside the app (src-tauri/src/update.rs).
+ * installs it from inside the app (src-tauri/src/update.rs): in place with a
+ * restart where the updater can, else through the downloaded installer.
  */
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { t } from "./i18n.mjs";
@@ -44,13 +45,18 @@ export async function installRelease(release, { core = globalThis.__TAURI__?.cor
     if (!core?.invoke || !core.Channel) throw new Error(t("update.cannot"));
     const events = new core.Channel();
     events.onmessage = e => {
-      if (e.stage === "install") label(t("update.installing"));
+      if (e.stage === "install") label(t(e.inPlace ? "update.installingInPlace" : "update.installing"));
       else label(e.total ? t("update.loadingPercent", { percent: Math.floor(100 * e.received / e.total) }) : t("update.loading"));
     };
     label(t("update.loading"));
     const done = await core.invoke("update_install", { tag: release.tag_name, events });
-    label(done.quits ? t("update.quits") : t("update.opened"));
-    toast(done.quits ? t("update.quitsToast") : t("update.downloaded", { file: done.file }), "ok");
+    if (done.restarts) {
+      label(t("update.restarts"));
+      toast(t("update.restartsToast"), "ok");
+    } else {
+      label(done.quits ? t("update.quits") : t("update.opened"));
+      toast(done.quits ? t("update.quitsToast") : t("update.downloaded", { file: done.file }), "ok");
+    }
     return true;
   } catch (reason) {
     label(idle);

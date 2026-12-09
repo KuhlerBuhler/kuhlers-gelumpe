@@ -79,6 +79,20 @@ test("the install shows the progress, then says what happens next", async () => 
   assert.deepEqual(pages, []);
 });
 
+test("an update in place says the app restarts", async () => {
+  const labels = [], toasts = [], pages = [];
+  const core = fakeCore((command, args) => {
+    args.events.onmessage({ stage: "download", received: 100, total: 200 });
+    args.events.onmessage({ stage: "install", inPlace: true });
+    return { file: null, quits: true, restarts: true };
+  });
+  const ok = await installRelease(RELEASE, { core, toast: (...a) => toasts.push(a), label: t => labels.push(t), openPage: u => pages.push(u) });
+  assert.equal(ok, true);
+  assert.deepEqual(labels, ["Lade …", "Lade … 50 %", "Wird installiert, die App startet gleich neu …", "App startet neu"]);
+  assert.deepEqual(toasts, [["Die neue Version ist installiert. Die App startet neu.", "ok"]]);
+  assert.deepEqual(pages, []);
+});
+
 test("a failure shows the error and falls back to the release page", async () => {
   const labels = [], toasts = [], pages = [];
   const core = fakeCore(() => { throw "Das Release hat keine Datei für dieses System."; });

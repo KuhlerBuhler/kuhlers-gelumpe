@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BASE_BRANCH, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, releaseBody, compareVersions, latestVersion, nextVersion, planRelease } from "../tools/release-lib.mjs";
+import { BASE_BRANCH, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, releaseBody, compareVersions, latestVersion, nextVersion, planRelease, updaterFiles, updaterManifest } from "../tools/release-lib.mjs";
 
 const set = v => [
   `Kuhlers GELUMPE_${v}_aarch64.dmg`,
@@ -192,4 +192,46 @@ test("the due check wants both languages", () => {
   assert.match(checkNotes("Deutsch\n\n## English\n\n  \n")[0], /leer/);
   assert.match(checkNotes("## English\n\nOnly English")[0], /deutsche Teil ist leer/);
   assert.equal(checkNotes("").length, 2);
+});
+
+const updaterSet = v => [
+  ...set(v),
+  `Kuhlers GELUMPE_${v}_aarch64.app.tar.gz`,
+  `Kuhlers GELUMPE_${v}_x64.app.tar.gz`,
+  ...[...set(v).filter(n => !n.endsWith(".dmg")), `Kuhlers GELUMPE_${v}_aarch64.app.tar.gz`, `Kuhlers GELUMPE_${v}_x64.app.tar.gz`].map(n => `${n}.sig`),
+];
+
+test("each updater platform takes its bundle of the due version with the signature beside it", () => {
+  const { found, missing } = updaterFiles(updaterSet("1.5.0"), "1.5.0");
+  assert.deepEqual(missing, []);
+  assert.deepEqual(Object.fromEntries(found.map(f => [f.platform, f.name])), {
+    "darwin-aarch64": "Kuhlers GELUMPE_1.5.0_aarch64.app.tar.gz",
+    "darwin-x86_64": "Kuhlers GELUMPE_1.5.0_x64.app.tar.gz",
+    "windows-x86_64": "Kuhlers GELUMPE_1.5.0_x64-setup.exe",
+    "linux-x86_64": "Kuhlers GELUMPE_1.5.0_amd64.AppImage",
+    "linux-x86_64-deb": "Kuhlers GELUMPE_1.5.0_amd64.deb",
+  });
+  for (const f of found) assert.equal(f.sig, `${f.name}.sig`);
+});
+
+test("a bundle without its signature, or of another version, gives no updater entry", () => {
+  const names = updaterSet("1.5.0").filter(n => n !== "Kuhlers GELUMPE_1.5.0_amd64.deb.sig");
+  assert.deepEqual(updaterFiles(names, "1.5.0").missing, ["linux-x86_64-deb"]);
+  assert.equal(updaterFiles(set("1.5.0"), "1.5.0").found.length, 0, "a build without the key has no .sig");
+  assert.equal(updaterFiles(updaterSet("1.4.9"), "1.5.0").found.length, 0);
+});
+
+test("latest.json names the version, the date and per platform the dotted download URL and the trimmed signature", () => {
+  const manifest = updaterManifest("1.5.0", [
+    { platform: "darwin-aarch64", name: "Kuhlers GELUMPE_1.5.0_aarch64.app.tar.gz", signature: "c2lnLW1hYw==\n" },
+    { platform: "linux-x86_64-deb", name: "Kuhlers GELUMPE_1.5.0_amd64.deb", signature: "c2lnLWRlYg==" },
+  ], "2026-12-09T10:00:00.000Z");
+  assert.deepEqual(manifest, {
+    version: "1.5.0",
+    pub_date: "2026-12-09T10:00:00.000Z",
+    platforms: {
+      "darwin-aarch64": { signature: "c2lnLW1hYw==", url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.5.0/Kuhlers.GELUMPE_1.5.0_aarch64.app.tar.gz" },
+      "linux-x86_64-deb": { signature: "c2lnLWRlYg==", url: "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/download/v1.5.0/Kuhlers.GELUMPE_1.5.0_amd64.deb" },
+    },
+  });
 });
