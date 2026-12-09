@@ -26,23 +26,17 @@ test("a browser in English gets the English app, and the choice in the settings 
   await context.close();
 });
 
-test("the language menu in the navbar lists all languages in their own words, keeps the choice and needs no settings page", async () => {
-  const context = await h.browser.newContext({ locale: "de-DE" });
+test("the gear in the navbar opens the settings, whose language list names every language in its own words", async () => {
+  const context = await h.browser.newContext({ locale: "de-DE", viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
-  await page.goto(h.url);
-  assert.equal(await page.locator("#cee-lang-button").textContent(), "DE");
-  await page.click("#cee-lang-button");
-  const items = page.locator("#cee-lang-menu [role=menuitemradio]");
-  assert.deepEqual(await items.evaluateAll(list => list.map(i => i.dataset.value)), LANGUAGES.map(([id]) => id));
-  assert.equal(await page.locator("#cee-lang-menu [aria-checked=true]").getAttribute("data-value"), "de");
-  await Promise.all([page.waitForEvent("load"), page.click("#cee-lang-menu [data-value=fr]")]);
-  await page.waitForFunction(() => document.documentElement.lang === "fr" && document.getElementById("cee-lang-button")?.textContent === "FR");
-  // the choice is the settings' own: a fresh start keeps it
-  await page.reload();
-  await page.waitForFunction(() => document.getElementById("cee-lang-button")?.textContent === "FR");
-  assert.equal(await page.locator("html").getAttribute("lang"), "fr");
+  await page.goto(`${h.url}#patcher`);
+  assert.equal(await page.locator("#cee-lang-button").count(), 0, "no language menu in the navbar any more");
+  await page.click("#cee-nav-gear");
+  await page.locator("#cee-set-language").waitFor();
+  assert.deepEqual(await page.locator("#cee-set-language option").evaluateAll(list => list.map(o => o.value)), LANGUAGES.map(([id]) => id));
+  assert.equal(await page.locator("#cee-set-language").inputValue(), "de");
   assert.deepEqual(errors, []);
   await context.close();
 });

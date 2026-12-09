@@ -62,6 +62,22 @@ test("native: the icon follows the USB port list, plugging in and out is shown w
   assert.deepEqual(page.errors, []);
 });
 
+test("the USB state says a short word, draws a small Electribe while one is plugged in, and leads to the device page", async () => {
+  const page = await nativePage();
+  await waitState(page, "absent");
+  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Nicht angesteckt");
+  assert.equal(await page.locator("#cee-usb-button .cee-e2-icon").isVisible(), false, "no Electribe drawn without one on the cable");
+  await page.click("#cee-usb-button");
+  assert.equal(await page.locator("#cee-tab-start").getAttribute("aria-selected"), "true", "nothing plugged in: no page change");
+  await page.evaluate(() => { window.__plugged = true; });
+  await waitState(page, "present");
+  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Angesteckt");
+  assert.equal(await page.locator("#cee-usb-button .cee-e2-icon").isVisible(), true);
+  await page.click("#cee-usb-button");
+  await page.waitForFunction(() => document.querySelector("#cee-tab-device")?.getAttribute("aria-selected") === "true");
+  assert.deepEqual(page.errors, []);
+});
+
 test("the icon stays in the navbar on every page", async () => {
   const page = await nativePage();
   await waitState(page, "absent");
