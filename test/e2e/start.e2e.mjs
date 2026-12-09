@@ -67,7 +67,7 @@ test("the welcome's Blechy stands by the lead, lands on a card below him, and le
   await page.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
   await page.waitForFunction(() => document.querySelector(".cee-bly-fall").classList.contains("is-landed") && scrollY > 0);
   const end = await bly.boundingBox();
-  const cards = await page.locator("#cee-start-cards .cee-start-feature").evaluateAll(list => list.map(c => c.getBoundingClientRect().toJSON()));
+  const cards = await page.locator("#cee-start-cards .cee-card").evaluateAll(list => list.map(c => c.getBoundingClientRect().toJSON()));
   const feet = end.y + end.height;
   assert.ok(cards.some(c => Math.abs(feet - 4 - c.top) <= 2 && end.x >= c.left && end.x + end.width <= c.right), "he stands on a card, straight below where he started");
   await page.click("#cee-tab-emu");

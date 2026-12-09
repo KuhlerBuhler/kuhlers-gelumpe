@@ -125,7 +125,7 @@ export function startHero(welcome) {
   if (!hero || !lead || !source) return { update() {} };
   welcome.classList.add("cee-start-anim");
   const narrow = matchMedia("(max-width: 820px)");
-  const cards = welcome.querySelectorAll("#cee-start-cards .cee-start-feature");
+  const cards = welcome.querySelectorAll("#cee-start-cards .cee-card");
 
   const bly = source.cloneNode(true);
   bly.className = "cee-bly-fall cee-start-anim is-intro";

@@ -17,9 +17,8 @@ export const LEVELS = [
 /** DESIGN.md components.<name> and the selector of its root. */
 export const COMPONENTS = {
   "section-title": ".ui-section-title",
-  card: ".cee-card",
   // A device card reserves room for its popout icon on the right (DESIGN.md, rule 6).
-  "entry-card": ".cee-entry-step:not(.cee-device-card)",
+  card: ".cee-card:not(.cee-device-card)",
   note: ".cee-note",
 };
 
@@ -56,16 +55,17 @@ export function resolve(tokens, value) {
 /** Elements a class may sit on: a class on the wrong tag looks right and is not reachable by keyboard. */
 export const ELEMENTS = [
   { selector: ".btn", tags: ["button", "a", "label"] },
-  { selector: ".cee-entry-step", tags: ["a", "button"] },
+  { selector: ".cee-card-choice", tags: ["button", "label"] },
   { selector: ".ui-section-title", tags: ["h2"] },
 ];
 
 /** Nesting and order of the components, checked with support/structure.mjs on every page they appear on. */
 export const STRUCTURES = [
   {
-    id: "entry-steps",
-    root: ".cee-entry-steps",
-    tree: { tag: "ul", classes: ["cee-entry-steps"], children: [{ tag: "li", classes: [], repeatable: true, children: [{ classes: ["cee-entry-step"] }] }] },
+    // A card is the list item itself (the feature cards) or the one element in it (a link, a choice).
+    id: "cards",
+    root: ".cee-cards",
+    tree: { tag: "ul", classes: ["cee-cards"], children: [{ tag: "li", classes: [], repeatable: true, children: [{ classes: ["cee-card"], optional: true }] }] },
   },
   {
     id: "section-head",
