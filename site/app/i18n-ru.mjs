@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "Файл на карте короче заголовка.",
   "samplefile.layout": "Структура не распознана",
   "samplefile.noAudio": "В файле нет аудио.",
+  "samplefile.tooBig": "Сэмпл занимает {size} МБ, Electribe загружает не больше {max} МБ на сэмпл.",
   "samplefile.notPcm": "Это не PCM (номер формата {format}). Electribe принимает только PCM.",
   "samplefile.bits": "{bits} бит не подходит, Electribe принимает 16 или 24 бита.",
   "samplefile.channels": "Каналов: {channels} - не подходит, Electribe принимает 1 или 2.",

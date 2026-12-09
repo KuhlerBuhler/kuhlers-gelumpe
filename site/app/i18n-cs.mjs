@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "Soubor na kartě je kratší než hlavička.",
   "samplefile.layout": "Stavba nerozpoznána",
   "samplefile.noAudio": "Soubor neobsahuje audio.",
+  "samplefile.tooBig": "Sample má {size} MB, Electribe pojme nejvýše {max} MB na jeden sample.",
   "samplefile.notPcm": "Tohle není PCM (číslo formátu {format}). Electribe bere jen PCM.",
   "samplefile.bits": "Bitová hloubka {bits} nejde, Electribe bere 16 nebo 24 bitů.",
   "samplefile.channels": "Počet kanálů {channels} nejde, Electribe bere 1 nebo 2.",

@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "Файл на картці коротший за заголовок.",
   "samplefile.layout": "Структуру не розпізнано",
   "samplefile.noAudio": "У файлі немає аудіо.",
+  "samplefile.tooBig": "Семпл займає {size} МБ, Electribe завантажує не більше {max} МБ на семпл.",
   "samplefile.notPcm": "Це не PCM (номер формату {format}). Electribe приймає лише PCM.",
   "samplefile.bits": "{bits} біт не підходить, Electribe приймає 16 або 24 біти.",
   "samplefile.channels": "Каналів: {channels} - не підходить, Electribe приймає 1 або 2.",

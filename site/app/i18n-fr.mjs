@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "Le fichier sur la carte est plus court qu'un en-tête.",
   "samplefile.layout": "Structure non reconnue",
   "samplefile.noAudio": "Le fichier ne contient pas d'audio.",
+  "samplefile.tooBig": "L'échantillon fait {size} Mo, l'Electribe charge au plus {max} Mo par échantillon.",
   "samplefile.notPcm": "Ce n'est pas du PCM (numéro de format {format}). L'Electribe n'accepte que du PCM.",
   "samplefile.bits": "{bits} bits ne marche pas, l'Electribe accepte 16 ou 24 bits.",
   "samplefile.channels": "{channels} canaux ne marchent pas, l'Electribe accepte 1 ou 2.",

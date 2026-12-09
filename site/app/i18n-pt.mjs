@@ -2129,6 +2129,7 @@ export default {
   "samplefile.short": "O ficheiro no cartão é mais curto do que um cabeçalho.",
   "samplefile.layout": "Estrutura não reconhecida",
   "samplefile.noAudio": "O ficheiro não contém áudio.",
+  "samplefile.tooBig": "A amostra tem {size} MB, a Electribe carrega no máximo {max} MB por amostra.",
   "samplefile.notPcm": "Isto não é PCM (número de formato {format}). A Electribe só aceita PCM.",
   "samplefile.bits": "{bits} bits não dá, a Electribe aceita 16 ou 24 bits.",
   "samplefile.channels": "{channels} canais não dá, a Electribe aceita 1 ou 2.",
