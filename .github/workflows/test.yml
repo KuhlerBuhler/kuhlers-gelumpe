@@ -327,15 +327,17 @@ jobs:
       - name: Own virtual MIDI ports
         if: runner.os == 'macOS'
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib midi::backend::tests::virtual_ports -- --ignored --nocapture
-      # Exit 75: CoreMIDI refused the smoke's client (src-tauri/examples/midi-smoke.rs); a new process is tried, any other failure stops.
+      # Exit 75: CoreMIDI refused the smoke's client; exit 76: the webview's page script had not started after 30 s
+      # (a hang seen on the runner, the smoke prints the stage it stopped at). Both are tried again in a new process,
+      # any other failure stops. See src-tauri/examples/midi-smoke.rs.
       - name: WebKit MIDI bridge
         if: runner.os == 'macOS'
         run: |
           for attempt in 1 2 3; do
             cargo run --manifest-path src-tauri/Cargo.toml --example midi-smoke && exit 0
             code=$?
-            [ "$code" = 75 ] || exit "$code"
-            echo "CoreMIDI refused the client, attempt $attempt"
+            [ "$code" = 75 ] || [ "$code" = 76 ] || exit "$code"
+            echo "Smoke start failed with exit code $code (75 CoreMIDI refused the client, 76 webview hung), attempt $attempt"
             sleep 10
           done
-          exit 75
+          exit "$code"
