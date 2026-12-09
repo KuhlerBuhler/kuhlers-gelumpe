@@ -138,6 +138,48 @@ jobs:
       - run: tools/dsp/qemu_worker_tests.sh alle
 
   # What a pull request touches. When this job fails, everything runs.
+  # data/release-notes.mjs is built from release-notes/ (tools/release-notes.mjs). A pull request that changes the notes
+  # gets the rebuilt file as one more commit from Blechy, like verified.json in verify-patches.yml; the push starts a new
+  # run, which cancels this one. Without the secrets (a fork) nothing is pushed and the unit test names the build command.
+  release-notes:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        continue-on-error: true
+        with:
+          app-id: ${{ secrets.BLECHY_APP_ID }}
+          private-key: ${{ secrets.BLECHY_APP_KEY }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ steps.app.outputs.token || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Rebuild and commit
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          node tools/release-notes.mjs build
+          if git diff --quiet -- data/release-notes.mjs; then
+            echo "::notice::data/release-notes.mjs is up to date."
+            exit 0
+          fi
+          git diff --stat -- data/release-notes.mjs
+          git config user.name "blechy[bot]"
+          git config user.email "356464826+blechy[bot]@users.noreply.github.com"
+          git commit -m "chore(release-notes): rebuild data/release-notes.mjs" -m "Built from release-notes/ by the workflow Test, run $GITHUB_RUN_ID." -- data/release-notes.mjs
+          if git push origin "HEAD:refs/heads/$BRANCH"; then
+            echo "::notice::pushed the rebuilt data/release-notes.mjs to $BRANCH."
+          else
+            echo "::warning::could not push to $BRANCH (moved on or no token); run: node tools/release-notes.mjs build"
+          fi
+
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

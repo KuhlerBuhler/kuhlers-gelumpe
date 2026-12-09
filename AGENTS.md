@@ -240,5 +240,5 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
   after the other or in one pull request, not in parallel. App changes may run in parallel.
 - A release: `node tools/set-version.mjs X.Y.Z`, notes in `release-notes/X.Y.Z.md` (German, then
-  `## English`), `node tools/release-notes.mjs build`. Details in
+  `## English`), `node tools/release-notes.mjs build` (the Test workflow also commits the rebuilt file on PR branches). Details in
   [docs/development.md](docs/development.md), "Release".
