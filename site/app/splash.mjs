@@ -2,6 +2,7 @@
 import { el } from "./fields.mjs";
 import { saveFile } from "./save-file.mjs";
 import { writeMedia } from "./card-access.mjs";
+import { mediaUsbButton } from "./media-usb.mjs";
 import { toastFor } from "./toast.mjs";
 import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FILE, SPLASH_FOLDER } from "../../src/splash-bmp.mjs";
 import { t, tNodes } from "./i18n.mjs";
@@ -94,7 +95,8 @@ export function switchOf(id, text) {
   return { input, node: el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track", ariaHidden: "true" }), text]) };
 }
 
-export function splashPage(root, { sub = null, trail = () => {} } = {}) {
+export function splashPage(root, { sub = null, trail = () => {}, device = null } = {}) {
+  const session = () => (device?.session && !device.session.sender.disconnected ? device.session : null);
   if (!document.querySelector("link[data-cee-splash]")) {
     const css = el("link", { rel: "stylesheet", href: STYLE });
     css.setAttribute("data-cee-splash", "");
@@ -163,6 +165,8 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
       toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   });
+  const usb = mediaUsbButton({ id: "cee-splash-usb", file: SPLASH_FILE, bytes: () => (pixels ? encodeBmp(pixels) : null), session, enabled: () => !toCard.disabled, toast, done: () => t("splash.usbWritten", { file: SPLASH_FILE }) });
+  let detailUsb = null;
   const keep = el("button", { type: "button", className: "btn", id: "cee-splash-keep", textContent: t("splash.keep"), disabled: true });
   let pictureName = "";
   keep.addEventListener("click", () => {
@@ -219,6 +223,7 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
     download.disabled = true;
     toCard.disabled = true;
     keep.disabled = true;
+    usb.render();
     render();
   }).node;
   // The Startbild tab has three pages: the gallery, one picture's page, and the editor that turns any picture into one.
@@ -251,7 +256,7 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
         el("div", { className: "ui-field" }, [el("label", { className: "ui-field-label", htmlFor: "cee-splash-threshold" }, tNodes("splash.threshold", { value: thresholdOut })), threshold]),
         dither.node,
         invert.node,
-        el("div", { className: "actions" }, [download, toCard, keep]),
+        el("div", { className: "actions" }, [download, toCard, usb.node, keep]),
       ]),
     ]),
     steps(),
@@ -278,7 +283,8 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
       g.putImageData(img, 0, 0);
       open(c, item.title);
     });
-    const actions = [get, edit];
+    detailUsb = mediaUsbButton({ id: "cee-splash-detail-usb", file: SPLASH_FILE, bytes: async () => encodeBmp(await ready(item)), session, toast, done: () => t("splash.usbWritten", { file: SPLASH_FILE }) });
+    const actions = [get, detailUsb.node, edit];
     if (own) {
       const remove = el("button", { type: "button", className: "btn", id: "cee-splash-detail-remove", textContent: t("common.remove") });
       remove.addEventListener("click", () => { writeOwn(readOwn().filter(o => o.id !== item.id)); bitsOf.delete(item.id); drawGallery(); show("gallery"); });
@@ -298,7 +304,8 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
     show("detail");
   }
   panels[0].append(el("section", { className: "ui-section", id: "cee-splash-section" }, [galleryPage, detailPage, editorPage]));
-  panels[1].append(loadingAnimSection());
+  const anim = loadingAnimSection({ session });
+  panels[1].append(anim);
   root.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }), ...panels);
 
   /** Puts a picture into the editor: a dropped file or one of the gallery. */
@@ -312,6 +319,7 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
     download.disabled = false;
     toCard.disabled = false;
     keep.disabled = false;
+    usb.render();
     render();
     document.getElementById("cee-splash-work").scrollIntoView?.({ block: "nearest" });
   }
@@ -357,4 +365,9 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
     });
     paint(canvas, pixels);
   }
+
+  return {
+    /** The USB buttons follow the connected Electribe. */
+    sessionChanged() { usb.render(); detailUsb?.render(); anim.sessionChanged(); },
+  };
 }

@@ -1,9 +1,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp, go } from "./harness.mjs";
+import { makeFirmware } from "../helpers.mjs";
 
 let h;
-before(async () => { h = await setUp(); });
+before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
 after(async () => { await h.tearDown(); });
 
 // A picture made in the page itself: left half black, right half white.
@@ -51,6 +52,35 @@ test("Startbild: a picture becomes splash.bmp, black is drawn, the guide names t
   assert.match(await page.locator("#cee-splash-steps").textContent(), /KORG\/blechtribe\/Media\//, "the file goes to the Media folder");
   assert.match(await page.locator("#cee-splash-steps").textContent(), /SPLASH IMPORT/);
   assert.equal(await page.locator("#cee-splash-write").isEnabled(), true, "and can go straight to the card");
+  assert.deepEqual(page.errors, []);
+});
+
+test("Startbild: with a BLECHTRIBE on USB the picture goes straight onto its card, without one there is no USB button", async () => {
+  const off = await h.page();
+  await off.goto(h.url);
+  await go(off, "splash");
+  await off.click("#cee-splash-make");
+  await dropPicture(off);
+  assert.equal(await off.locator("#cee-splash-usb").isHidden(), true, "nothing about USB without a device");
+  assert.equal(await off.locator("#cee-anim-usb").count(), 1);
+  assert.equal(await off.locator("#cee-anim-usb").isHidden(), true);
+
+  const page = await h.page({ device: true });
+  await page.goto(`${h.url}?card#device`);
+  await page.evaluate(() => window.__ceeStubReady);
+  await page.click("#cee-connect");
+  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await go(page, "splash");
+  await page.click("#cee-splash-make");
+  assert.equal(await page.locator("#cee-splash-usb").isDisabled(), true, "nothing to send before a picture");
+  await dropPicture(page);
+  assert.equal(await page.locator("#cee-splash-usb").isEnabled(), true);
+  await page.click("#cee-splash-usb");
+  await page.locator("#app-toasts .cee-toast", { hasText: "ist auf der Karte der Electribe" }).waitFor();
+  const file = await page.evaluate(() => Array.from(window.__ceeCard.get("Media/splash.bmp") ?? []));
+  assert.equal(file.length, 1086);
+  assert.equal(String.fromCharCode(file[0], file[1]), "BM");
+  assert.deepEqual([...await page.evaluate(() => [...window.__ceeCard.keys()])], ["Media/splash.bmp"], "nothing else of the card is written");
   assert.deepEqual(page.errors, []);
 });
 

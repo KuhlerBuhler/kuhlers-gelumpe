@@ -11,6 +11,7 @@ import { dropzoneClear } from "./dropzone-clear.mjs";
 import { pixelsOf, paint, switchOf } from "./splash.mjs";
 import { drawDisplay } from "./emulator.mjs";
 import { writeMedia, MEDIA_FOLDER } from "./card-access.mjs";
+import { mediaUsbButton } from "./media-usb.mjs";
 import { saveFile } from "./save-file.mjs";
 import { number } from "../../src/text.mjs";
 import { decodeGif } from "../../src/gif.mjs";
@@ -99,8 +100,8 @@ const iconButton = (id, glyph, label) => {
   return b;
 };
 
-/** The section of the Ladeanimation tab (splash.mjs). */
-export function loadingAnimSection() {
+/** The section of the Ladeanimation tab (splash.mjs); `session()` the connected Electribe or null. Its `sessionChanged()` shows or hides the USB button. */
+export function loadingAnimSection({ session = () => null } = {}) {
   // The gallery: the imported pictures, spread over the slots by the mode, and what a slot got of its own (a picture,
   // an edit, or null for emptied). An item is { name, picture } from a file or { name, pixels } drawn or kept.
   let source = [];
@@ -238,7 +239,8 @@ export function loadingAnimSection() {
   const download = el("button", { type: "button", className: "btn", id: "cee-anim-download" }, [icon("download"), t("splash.anim.download")]);
   const reset = el("button", { type: "button", className: "btn", id: "cee-anim-reset", textContent: t("splash.anim.reset"), hidden: true });
   const state = el("p", { className: "ui-field-help", id: "cee-anim-state", textContent: t("splash.anim.where", { folder: MEDIA_FOLDER, file: FILE }) });
-  const save = el("div", { className: "cee-anim-save", hidden: true }, [startField, el("div", { className: "cee-anim-actions" }, [write, download, reset]), state]);
+  const usb = mediaUsbButton({ id: "cee-anim-usb", file: FILE, bytes: () => fileBytes(), session, enabled: () => !tooBig, toast, done: () => t("splash.anim.usbWritten") });
+  const save = el("div", { className: "cee-anim-save", hidden: true }, [startField, el("div", { className: "cee-anim-actions" }, [write, usb.node, download, reset]), state]);
 
   // (g) Der Editor: pen and eraser on the 128 x 64 pixels of one slot
   const tool = segmented("cee-anim-tool", [["pen", t("splash.anim.tool.pen"), "pencil"], ["eraser", t("splash.anim.tool.eraser"), "eraser"]], t("splash.anim.tool"));
@@ -504,6 +506,7 @@ export function loadingAnimSection() {
     reset.hidden = !filled && !storedAnimation();
     // a file that does not fit cannot go to the card
     write.disabled = download.disabled = tooBig;
+    usb.render();
   }
 
   thin.addEventListener("click", () => {
@@ -636,7 +639,7 @@ export function loadingAnimSection() {
   // the page builds the section before it is in the document: the first drawing waits for the colours of the display
   queueMicrotask(() => { update(); sync(); });
 
-  return el("section", { className: "ui-section cee-anim", id: "cee-anim" }, [
+  const section = el("section", { className: "ui-section cee-anim", id: "cee-anim" }, [
     el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", id: "cee-anim-title", textContent: t("splash.anim.title") })]),
     el("p", { className: "cee-splash-lead", textContent: t("splash.anim.lead") }),
     dropZone,
@@ -650,4 +653,6 @@ export function loadingAnimSection() {
     save,
     editor,
   ]);
+  section.sessionChanged = usb.render;
+  return section;
 }
