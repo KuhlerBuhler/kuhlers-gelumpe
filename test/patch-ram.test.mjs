@@ -239,3 +239,15 @@ test("with your own firmware every declared area in the image is erased in the b
     }
   }
 });
+
+
+test("writtenAreas strict rejects changes it cannot place", () => {
+  const patch = { id: "unknown", changes: [{ file: 42, field: "not-a-field" }] };
+  assert.deepEqual(writtenAreas(patch), []);
+  assert.throws(() => writtenAreas(patch, { strict: true }), {
+    message: "unknown: change at file 42 has no address",
+  });
+  assert.throws(() => writtenAreas({ id: "missing", changes: [{ bytes: "00" }] }, { strict: true }), /missing: change at file undefined has no address/);
+  assert.deepEqual(writtenAreas({ id: "valid", changes: [{ file: 0x100, bytes: "0000" }] }, { strict: true }),
+    [{ patch: "valid", start: 0xC0000000, end: 0xC0000002, what: "change" }]);
+});

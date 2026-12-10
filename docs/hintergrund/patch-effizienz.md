@@ -11,7 +11,8 @@ Einzelbefunde in [ARM-Optimierungen](../messungen/2026-10-20-arm-optimierungen.m
 ## Platzbericht der Patches
 
 `tools/patch-space-report.mjs` rechnet für die drei Builds (Korgs rotes Original, Hacktribe, nativer Synth) nach, wie die
-vollständigen BLECH-Sätze die freien Intervalle des Abbilds nutzen. Er ist ein Bericht und keine Prüfung: er lässt nichts
+vollständigen BLECH-Sätze die Code-Fläche des Abbilds nutzen. Sie besteht aus den freien Intervallen und den
+reservierten Codefenstern in `data/patch-layout.json`. Er ist ein Bericht und keine Prüfung: er lässt nichts
 fehlschlagen.
 
 ```bash
@@ -22,15 +23,16 @@ node tools/patch-space-report.mjs --stock ROT.VSB --hacktribe HT.VSB --synth BLA
 Ohne Firmware (`--stock`, `--hacktribe`, `--synth` oder `E2_STOCK_VSB`, `E2_VSB`, `E2_BLUE_VSB`) fehlt nur der Vergleich mit
 dem Original, der Rest läuft. `--min-bytes` setzt die kleinste gemeldete Wiederholung (Vorgabe 64 Byte). Auf GitHub läuft der
 Workflow Patch space report bei Änderungen an Patches und schreibt den Bericht in die Zusammenfassung des Laufs und als
-Artefakt; er hält keinen Merge auf.
+Artefakt. Sein Job `report` ist informativ; `firmware-tests` prüft die Belegung gegen die Originale verbindlich.
 
 Was er zählt:
 
-- **Je Patch:** das Fenster, das sein Builder in `tools/patch` festlegt (`X_AT` oder `X_START` bis `X_END`), sonst bis zum
-  nächsten belegten Byte; geschriebene Bytes; Schlupf, also unbeanspruchte Bytes in diesen Fenstern; eigenes RAM im Abbild,
+- **Je Patch:** das reservierte Fenster (`size`) und die am gebauten Patch gemessene Länge (`length`) aus
+  `data/patch-layout.json`, sonst das Builderfenster oder bis zum nächsten belegten Byte; geschriebene Bytes; Schlupf, also unbeanspruchte Bytes in diesen Fenstern; eigenes RAM im Abbild,
   als frei gehaltene Reserve erklärtes RAM und RAM über dem Abbild.
-- **Lücken:** die freien Intervalle aus `data/patch-ram.mjs` minus alles, was ein Patch schreibt oder in `ram` erklärt, minus
-  der Sprachslot. Das ist dieselbe Rechnung wie im [Speicherbudget](../messungen/2026-11-20-firmware-speicherbudget.md).
+- **Lücken:** die Code-Fläche aus den freien Intervallen in `data/patch-ram.mjs` und den reservierten Codefenstern minus
+  alles, was ein Patch schreibt oder in `ram` erklärt, minus der Sprachslot. Damit zählt auch der Code von `update-guard`
+  hinter dem Ende eines freien Intervalls als belegt.
 - **Packen:** eine Lücke wächst, solange ein Block an ihrem Rand in eine andere Lücke passt. Einmal nur mit Blöcken, die außer
   ihrem Builder niemand nennt, einmal mit allen, die die App nicht nennt. Fest bleibt ein Block, dessen Adresse die App
   (`src/`, `site/`, `data/map/`) im Code nennt: Geräte mit einem älteren Stand haben ihn an der alten Stelle. Gebunden ist ein
@@ -43,13 +45,14 @@ Was er zählt:
   Die Summe der zweiten Kopien ist eine Obergrenze: ein gemeinsamer Aufruf kostet selbst Bytes.
 - **Code, den das Original schon hat:** dieselbe Maskierung gegen die Firmware des Builds.
 
-Stand develop `31ec20b706dc`, offline gerechnet (hergeleitet):
+Grundlinie der Belegung vom 10.12.2026, aus den gebauten Patches und `data/patch-layout.json` offline gerechnet
+(hergeleitet, ohne Vergleich mit den Originaldateien):
 
 | Build | Unbeansprucht | Größte Lücke jetzt | Nach dem Packen | Schlupf in Fenstern | Wiederholter Code |
 |---|---:|---:|---:|---:|---:|
-| Stock | 150.111 Byte | 123.136 Byte | 132.048 Byte | 22.421 Byte | 1.400 Byte |
-| Hacktribe | 130.788 Byte | 123.136 Byte | 124.160 Byte | 4.570 Byte | 1.400 Byte |
-| Nativer Synth | 315.054 Byte | 125.952 Byte | 189.692 Byte | 61.512 Byte | 1.116 Byte |
+| Stock | 150.159 Byte | 123.136 Byte | 132.048 Byte | 4.761 Byte | 1.400 Byte |
+| Hacktribe | 130.836 Byte | 123.136 Byte | 124.160 Byte | 4.342 Byte | 1.400 Byte |
+| Nativer Synth | 314.850 Byte | 125.952 Byte | 189.692 Byte | 19.720 Byte | 1.116 Byte |
 
 - Die große Lücke gibt es schon: `0xC01D7B00` bis `0xC01F5C00` auf Stock und Hacktribe, der alte Platz des Plugin-Pools.
   Packen bringt auf Hacktribe nur 1.024 Byte dazu, auf Stock 8.912 Byte. Mehr wäre nur zu holen, wenn alle Blöcke wandern
