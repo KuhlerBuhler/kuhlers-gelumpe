@@ -311,9 +311,18 @@ class Link:
         s, a, length = struct.unpack_from("<3I", r["words"])
         return {"status": s, "offset": a, "length": length}
 
-    def folder_list(self, index, wait=120.0):
-        """FOLDER LIST: entry `index` of KORG/blechtribe/System: status, index, size, attribute (the FatFs result with status 6), name."""
-        r, _ = self.ask(spec.FUNC_LIST, struct.pack("<II", index, 0), reply=spec.REPLY_LIST, wait=wait)
+    def media_delete(self, name, offset=spec.FILE_MEDIA, wait=120.0):
+        """PLUGIN BEGIN with bit 30 (bit 29 for .blla) and length 0: deletes KORG/blechtribe/Media/<name>.bmp, answered as FILE BEGIN is."""
+        raw = name if isinstance(name, bytes) else name.encode("latin1")
+        r, _ = self.ask(spec.FUNC_PBEGIN, struct.pack("<III", offset, 0, 0) + raw.ljust(spec.NAME_MAX, b"\0")[:spec.NAME_MAX], reply=spec.REPLY_FBEGIN, wait=wait)
+        if not r:
+            return None
+        s, a, length = struct.unpack_from("<3I", r["words"])
+        return {"status": s, "offset": a, "length": length}
+
+    def folder_list(self, index, wait=120.0, folder=0):
+        """FOLDER LIST: entry `index` of KORG/blechtribe/System (folder 1: Media): status, index, size, attribute (the FatFs result with status 6), name."""
+        r, _ = self.ask(spec.FUNC_LIST, struct.pack("<II", index, folder), reply=spec.REPLY_LIST, wait=wait)
         if not r:
             return None
         s, i, size, attr = struct.unpack_from("<4I", r["words"])
@@ -856,6 +865,119 @@ def boot_file_cases(payload, flash):
                      f"a card without firmware files: FOLDER LIST {[r['name'] for r in before]} (the start makes the folder), then New.VSB written and listed: {[r['name'] for r in after]}"))
     held, lk3 = device(held=KILL)
     out.append(entry("boot_files_kill_switch_silent", lk3.folder_list(0, wait=5.0) is None, "with EXIT held at power-on FOLDER LIST gets no answer"))
+    return out
+
+
+def media_file_cases(payload, flash):
+    """Start images and loading animations over USB: PLUGIN BEGIN with bit 30 of the offset writes KORG/blechtribe/Media/<name>.bmp (bit 29
+    as well: .blla) in blocks read back from the card, makes the folder on a card without it, refuses a write past MEDIA_LIMIT, bit 31 as
+    well and a name with a dot or a slash, deletes the file with length 0 (on the blue, whose FatFs has no f_unlink, it is left empty);
+    FOLDER LIST with folder 1 lists Media. Every file of the card outside Media (SYSTEM.VSB, ORIGINAL.BIN, e2sSample.all among them) is
+    compared byte for byte after every step."""
+    synth = synthaddr.is_synth(payload)
+    folder = cardstore.card_folder(bytes(payload))
+    media = "KORG/blechtribe/Media"
+    BMP, BLLA = spec.FILE_MEDIA, spec.FILE_MEDIA | spec.FILE_BLLA
+    out = []
+    rng = random.Random(20261210)
+    blob = lambda n: bytes(rng.getrandbits(8) for _ in range(n))
+    kept = {f"KORG/{folder}/System/SYSTEM.VSB": blob(3000), f"KORG/{folder}/System/ORIGINAL.BIN": blob(2000),
+            f"KORG/{folder}/Sample/e2sSample.all": blob(5000), "KORG/blechtribe/Plugin/keep.txt": blob(100)}
+    tag = "synth_" if synth else ""
+
+    def device(files):
+        dev = Dev(payload, flash, 0)
+        img = fat32.format_image(64 * 1024 * 1024)
+        vol = fat32.Volume(img)
+        for name, data in files.items():
+            vol.write(name, data)
+        vol.close()
+        dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+        dev.run(1.0)
+        lk = Link(dev)
+        lk.find_channel()
+        return dev, lk
+
+    def files(dev):
+        """{path: bytes} of every file on the card, the folders left out."""
+        vol = fat32.Volume(dev.m.mmc.card.medium.data)
+        return {p.lstrip("/"): vol.read(p) for p, e in vol.walk("/") if not e.is_dir}
+
+    def outside(dev):
+        return {p: d for p, d in files(dev).items() if not p.upper().startswith(media.upper() + "/")}
+
+    def listing(lk):
+        rows = []
+        for i in range(40):
+            r = lk.folder_list(i, folder=spec.LIST_MEDIA)
+            if not r or r["status"] != OK:
+                return rows, r
+            rows.append(r)
+        return rows, None
+
+    def written(begin, done, data):
+        return bool(begin and begin["status"] == OK and done and done["status"] == OK and done["crc"] == zlib.crc32(data))
+
+    dev, lk = device(kept)
+    before = outside(dev)
+    same = lambda: outside(dev) == before
+    info = lk.info()
+    out.append(entry(f"{tag}media_files_flag", info and info["flags"] & spec.FLAG_MEDIA_FILES, f"INFO flags {info and hex(info['flags'])}"))
+    empty, _ = listing(lk)
+    splash = blob(1086)
+    sb, sd = lk.plugin_write("splash", splash, offset=BMP)
+    on = files(dev)
+    out.append(entry(f"{tag}media_fresh_card", not empty and written(sb, sd, splash) and on.get(f"{media}/splash.bmp") == splash and same() and not dev.m.asserts,
+                     f"a card without a Media folder (FOLDER LIST {[r['name'] for r in empty]}): splash.bmp, {len(splash)} bytes, read back with its CRC "
+                     f"{written(sb, sd, splash)}, the folder made and the file equal {on.get(f'{media}/splash.bmp') == splash}; nothing else changed {same()}"))
+    anim = blob(spec.MEDIA_LIMIT)
+    half = spec.MEDIA_LIMIT // 2
+    parts = [lk.plugin_write("loading", anim[at:at + half], offset=BLLA | at) for at in (0, half)]
+    on = files(dev)
+    out.append(entry(f"{tag}media_write_blla", all(written(b, d, anim[i * half:(i + 1) * half]) for i, (b, d) in enumerate(parts))
+                     and on.get(f"{media}/loading.blla") == anim and same() and not dev.m.asserts,
+                     f"loading.blla, {len(anim)} bytes (MEDIA_LIMIT) in two blocks, each read back with its CRC; equal on the card: "
+                     f"{on.get(f'{media}/loading.blla') == anim}; nothing else changed {same()}"))
+    again = blob(700)
+    rb, rd = lk.plugin_write("splash", again, offset=BMP)
+    out.append(entry(f"{tag}media_replace", written(rb, rd, again) and files(dev).get(f"{media}/splash.bmp") == again,
+                     f"a block at offset 0 makes splash.bmp anew: {len(files(dev).get(f'{media}/splash.bmp') or b'')} bytes, equal {files(dev).get(f'{media}/splash.bmp') == again}"))
+    far, _ = lk.plugin_write("loading", bytes(0x10), offset=BLLA | (spec.MEDIA_LIMIT - 8))
+    big, _ = lk.plugin_write("big", bytes(spec.MEDIA_LIMIT + 1), offset=BMP)
+    wrap, _ = lk.plugin_write("loading", bytes(0x10), offset=BLLA | 0x1FFFFFF8)
+    out.append(entry(f"{tag}media_limit", all(r and r["status"] == RANGE for r in (far, big, wrap)) and files(dev).get(f"{media}/loading.blla") == anim
+                     and f"{media}/big.bmp" not in files(dev) and same(),
+                     f"past MEDIA_LIMIT {far and far['status']}, a file larger than it {big and big['status']}, an offset far out {wrap and wrap['status']}; "
+                     f"loading.blla unchanged {files(dev).get(f'{media}/loading.blla') == anim}"))
+    bad = [lk.plugin_write(n, b"x", offset=BMP)[0] for n in (b"../System/SYSTEM", b"a.b", b"", b"a/b", b"x y")]
+    both = [lk.plugin_write(n, b"x" * 16, offset=o)[0] for n, o in (("SYSTEM", BMP | spec.FILE_OTHER), ("ORIGINAL", BLLA | spec.FILE_OTHER), ("x", BMP | spec.FILE_OTHER))]
+    gone = [lk.media_delete(n, offset=o) for n, o in (("SYSTEM", BMP | spec.FILE_OTHER), ("splash", BMP | spec.FILE_OTHER))]
+    sys_b, sys_d = lk.plugin_write("SYSTEM", b"z" * 32, offset=BMP)
+    on = files(dev)
+    out.append(entry(f"{tag}media_not_other_files", all(r and r["status"] == RANGE for r in bad + both + gone) and written(sys_b, sys_d, b"z" * 32)
+                     and on.get(f"{media}/SYSTEM.bmp") == b"z" * 32 and on.get(f"{media}/splash.bmp") == again and same() and not dev.m.asserts,
+                     f"a name with a dot, a slash, a space or nothing {[r and r['status'] for r in bad]}, bit 31 as well for a write {[r and r['status'] for r in both]} "
+                     f"and a delete {[r and r['status'] for r in gone]} are refused; the name SYSTEM is only Media/SYSTEM.bmp; every file outside Media equal: {same()}"))
+    rows, end = listing(lk)
+    names = {r["name"].upper(): r for r in rows}
+    system = [lk.folder_list(i) for i in range(6)]
+    system = [r["name"].upper() for r in system if r and r["status"] == OK]
+    out.append(entry(f"{tag}media_folder_list", end and end["status"] == RANGE and names.get("SPLASH.BMP", {}).get("size") == len(again)
+                     and names.get("LOADING.BLLA", {}).get("size") == len(anim) and names.get("SYSTEM.BMP", {}).get("size") == 32
+                     and "SYSTEM.VSB" in system and "SPLASH.BMP" not in system,
+                     f"FOLDER LIST of Media: {[(r['name'], r['size']) for r in rows]}, then status {end and end['status']}; folder 0 still lists System: {system}"))
+    d1, d2 = lk.media_delete("loading", offset=BLLA), lk.media_delete("SYSTEM", offset=BMP)
+    on = files(dev)
+    if synth:
+        deleted = on.get(f"{media}/loading.blla") == b"" and on.get(f"{media}/SYSTEM.bmp") == b""
+        how = "left empty (the blue's FatFs has no f_unlink)"
+    else:
+        d3 = lk.media_delete("loading", offset=BLLA)
+        deleted = f"{media}/loading.blla" not in on and f"{media}/SYSTEM.bmp" not in on and d3 and d3["status"] == spec.STATUS_FILE
+        how = f"gone, a second delete the card says no ({d3 and d3['status']})"
+    out.append(entry(f"{tag}media_delete", d1 and d1["status"] == OK and d2 and d2["status"] == OK and deleted and on.get(f"{media}/splash.bmp") == again
+                     and same() and not dev.m.asserts,
+                     f"length 0 deletes loading.blla ({d1 and d1['status']}) and SYSTEM.bmp ({d2 and d2['status']}): {how}; splash.bmp stays, every file outside Media equal: {same()}"))
     return out
 
 
@@ -1425,7 +1547,8 @@ def case_dev_mode(payload, flash, vectors=None):
 
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
-          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases)   # each its own task in check.py
+          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases,
+          media_file_cases)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
@@ -1500,6 +1623,7 @@ def synth_cases(payload, flash):
         out.extend(sample_cases(payload, flash))
         out.extend(case_stream(payload, flash))
         out.extend(case_pipeline(payload, flash))
+        out.extend(media_file_cases(payload, flash))
         return out
     finally:
         MODEL = 0x24

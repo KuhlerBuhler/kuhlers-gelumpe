@@ -153,7 +153,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   const namesBody = el("div", { className: "cee-names-body", id: "cee-names-body" });
   const problems = el("ul", { className: "cee-script-problems", id: "cee-script-problems" });
   const log = el("ul", { className: "cee-script-log", id: "cee-script-log", "aria-live": "polite" });
-  const ownList = el("ul", { className: "cee-catalog cee-own", id: "cee-script-own" });
+  const ownList = el("ul", { className: "ui-card-grid cee-own", id: "cee-script-own" });
   const ownEmpty = el("p", { className: "muted cee-ws-empty", id: "cee-script-own-empty", textContent: t("plugins.own.empty") });
   const note = stateText("neutral", t("plugins.readOnly"), { id: "cee-script-readonly", hidden: true });
 
@@ -244,13 +244,13 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     const draws = [];
     ownList.replaceChildren(...mine.map(s => {
       const probed = s.probe?.key === sourceKey(s.source) && s.probe.ok;
-      const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
+      const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb ui-card-media", width: 128, height: 64 });
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", t("plugins.display", { name: s.name }));
       const picture = s.meta?.image ? fromBase64(s.meta.image) : null;
       draws.push(() => { if (picture) drawDisplay(canvas, picture, null, { ground: true }); else renderThumb(canvas, { id: s.name, source: s.source }); });
-      const open = el("button", { type: "button", className: "cee-catalog-open cee-own-name", textContent: s.name, onclick: () => { select("own", s.name); page("editor"); } });
-      return el("li", { className: "cee-catalog-card cee-own-card", id: `cee-own-${s.name}` }, [
+      const open = el("button", { type: "button", className: "ui-card-link cee-own-name", textContent: s.name, onclick: () => { select("own", s.name); page("editor"); } });
+      return el("li", { className: "ui-card ui-card--media", id: `cee-own-${s.name}` }, [
         canvas,
         el("h3", {}, open),
         el("p", { className: "cee-catalog-category", textContent: t("plugins.own") }),
@@ -788,7 +788,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   // The catalog: the plugins of the app as cards, each with a picture of its display after a few frames of the browser VM.
   // Beside it, under its own button, the plugins of this browser.
-  const catalog = el("ul", { className: "cee-catalog", id: "cee-catalog" }, PRESETS.map(catalogCard));
+  const catalog = el("ul", { className: "ui-card-grid", id: "cee-catalog" }, PRESETS.map(catalogCard));
   const exportAllOwn = exportAll;
   const ownShelf = el("div", { className: "cee-plug-page cee-own-shelf", id: "cee-own-shelf" }, [
     ownEmpty,
@@ -863,7 +863,9 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   const PAGES = [
-    { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page" }, [catalog]) },
+    { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
+      el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), catalog]),
+    ]) },
     { id: "mine", title: t("plugins.page.mine"), node: ownShelf },
     { id: "editor", title: t("plugins.page.editor"), node: split },
     { id: "docs", title: t("plugins.page.docs"), node: docsPage },
@@ -949,13 +951,13 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   function catalogCard(preset) {
-    const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
+    const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb ui-card-media", width: 128, height: 64 });
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", t("plugins.display", { name: preset.title }));
     thumbs.set(canvas, preset);
     // The whole card leads to the plugin's page (the title's button covers it); download and device are there.
-    const title = el("button", { type: "button", className: "cee-catalog-open", textContent: preset.title, onclick: () => openDetail(preset) });
-    return el("li", { className: "cee-catalog-card", id: `cee-catalog-${preset.id}` }, [
+    const title = el("button", { type: "button", className: "ui-card-link", textContent: preset.title, onclick: () => openDetail(preset) });
+    return el("li", { className: "ui-card ui-card--media", id: `cee-catalog-${preset.id}` }, [
       canvas,
       el("h3", {}, title),
       el("p", { className: "cee-catalog-category", textContent: t(preset.category) }),

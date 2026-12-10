@@ -137,7 +137,7 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   const page = await patcherPage();
   assert.equal(await page.isVisible("#cee-patch-back"), false, "no way back from the first page");
   await wizard(page, "red", "blechHt");
-  const cards = page.locator("#cee-patch-step-1 #cee-patch-firmware .cee-device-card");
+  const cards = page.locator("#cee-patch-step-1 #cee-patch-firmware .ui-card--media");
   assert.deepEqual(await cards.evaluateAll(list => list.map(c => [c.dataset.device, c.tagName, c.getAttribute("href"), c.tabIndex, getComputedStyle(c).cursor])), [
     ["red", "DIV", null, -1, "auto"],
     ["blue", "DIV", null, -1, "auto"],
@@ -150,7 +150,7 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   assert.equal(await page.isVisible("#cee-patch-korg-licence-box"), false, "no box to tick: Weiter is the acceptance");
   assert.match(await page.locator("#cee-patch-korg-licence-note").textContent(), /Mit Weiter nimmst du Korgs Lizenzvertrag an/);
   assert.match(await page.locator("#cee-patch-korg-red").textContent(), /Weiter lädt das Zip von Korg, dann ziehst du es hierher/);
-  assert.equal(await page.getAttribute("#cee-patch-korg-red .cee-device-card-out", "data-icon"), "download");
+  assert.equal(await page.getAttribute("#cee-patch-korg-red .ui-card-out", "data-icon"), "download");
   assert.equal(await page.isDisabled("#cee-patch-next"), false, "Weiter loads Korg's file by default");
   // the own firmware: no cards, the field, and Weiter waits for the file
   await page.click("#cee-patch-source-own");
@@ -184,7 +184,7 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   assert.ok(await page.locator("#cee-patch-plan li").count() > 0, "the patches that go on are listed");
   assert.equal(await page.locator("#cee-patch-blech h2").textContent(), "Welchen Patch willst du anwenden?");
   assert.deepEqual(await page.locator("#cee-patch-patch [role=radio]").evaluateAll(list => list.map(c => [c.querySelector("strong").textContent, c.getAttribute("aria-checked")])), [["Neuste Version", "true"], ["Eigene blech.patch", "false"]], "the newest version is the default");
-  assert.equal(await page.locator("#cee-patch-patch-latest span:not(.cee-patch-mark)").textContent(), `BLECHTRIBE ${RELEASE_NOTES[0].version}, in der App eingebaut`, "the full version, not only major.minor");
+  assert.equal(await page.locator("#cee-patch-patch-latest span:not(.ui-card-mark)").textContent(), `BLECHTRIBE ${RELEASE_NOTES[0].version}, in der App eingebaut`, "the full version, not only major.minor");
   assert.equal(await page.isVisible("#cee-patch-blech-drop"), false, "no field for an own patch while the newest is chosen");
   // a checked checkbox draws a tick that stands out from the box in both states of the page
   const tick = box => box.evaluate(b => {
@@ -825,7 +825,7 @@ test("patcher: Korg's zip goes into the field as it is, and the app loads it fro
   assert.equal(await app.getAttribute("#cee-patch-korg-red", "href"), null, "in the app the card has no link to Korg's site, only the app's own download");
   assert.match(await app.locator("#cee-patch-korg-red").textContent(), /Weiter lädt sie von Korg und übernimmt sie/);
   assert.equal(await app.isDisabled("#cee-patch-next"), false, "the original is the default: Weiter loads it, no box to tick first");
-  assert.equal(await app.getAttribute("#cee-patch-korg-red .cee-device-card-out", "data-icon"), "download", "the card shows a download, not a page outside");
+  assert.equal(await app.getAttribute("#cee-patch-korg-red .ui-card-out", "data-icon"), "download", "the card shows a download, not a page outside");
   await app.click("#cee-patch-korg-red");
   assert.deepEqual(await app.evaluate(() => window.__korgAsked), [], "a click on the card loads nothing, Weiter loads it");
   await app.click("#cee-patch-next");
@@ -977,7 +977,7 @@ test("patcher: Hacktribe for the blue is patched with the Sampler head, checked 
   assert.equal(await page.locator("#cee-patch-blue-hacktribe").isVisible(), false, "the hint is for Korg's blue file");
   await page.click("#cee-patch-next");
   assert.equal(await page.locator("#cee-patch-device input[value=blue]").isChecked(), true, "the head says blue");
-  assert.deepEqual(await page.locator("#cee-patch-device .cee-device-card").evaluateAll(l => l.map(c => [c.dataset.device, !!c.querySelector(".cee-e2-outline")])), [["red", true], ["blue", true]], "the two Electribes drawn as on the Korg cards");
+  assert.deepEqual(await page.locator("#cee-patch-device .ui-card--media").evaluateAll(l => l.map(c => [c.dataset.device, !!c.querySelector(".cee-e2-outline")])), [["red", true], ["blue", true]], "the two Electribes drawn as on the Korg cards");
   await ackHt(page);
   await page.click("#cee-patch-next");
   await page.click("#cee-patch-run");
@@ -1031,16 +1031,16 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   const page = await patcherPage();
   assert.equal(await page.isVisible("#cee-patch-way"), false, "the way comes after the wizard");
   assert.equal(await page.locator("#cee-patch-wiz-1 h2").textContent(), "Welche Electribe hast du?");
-  assert.deepEqual(await page.locator("#cee-patch-wiz-devices .cee-patch-pick").evaluateAll(l => l.map(b => [b.id, b.dataset.device, b.getAttribute("role")])), [
+  assert.deepEqual(await page.locator("#cee-patch-wiz-devices .ui-card").evaluateAll(l => l.map(b => [b.id, b.dataset.device, b.getAttribute("role")])), [
     ["cee-patch-wiz-blue", "blue", "radio"], ["cee-patch-wiz-red", "red", "radio"], ["cee-patch-wiz-grey", "grey", "radio"], ["cee-patch-wiz-black", "black", "radio"],
   ], "four Electribes, each drawn in the colour of its case, one to choose");
   assert.equal(await page.getAttribute("#cee-patch-wiz-devices", "role"), "radiogroup");
   assert.match(await page.locator("#cee-patch-wiz-grey").textContent(), /^Electribe \(grau\)Synth$/, "the first ones carry no extra line");
   assert.match(await page.locator("#cee-patch-wiz-black").textContent(), /^Electribe Sampler \(schwarz\)Sampler$/);
-  const firmwares = () => page.locator("#cee-patch-wiz-firmwares .cee-patch-pick").evaluateAll(l => l.map(b => b.id.replace("cee-patch-wiz-fw-", "")));
-  const goals = () => page.locator("#cee-patch-wiz-goals .cee-patch-pick").evaluateAll(l => l.map(b => b.id.replace("cee-patch-wiz-", "")));
+  const firmwares = () => page.locator("#cee-patch-wiz-firmwares .ui-card").evaluateAll(l => l.map(b => b.id.replace("cee-patch-wiz-fw-", "")));
+  const goals = () => page.locator("#cee-patch-wiz-goals .ui-card").evaluateAll(l => l.map(b => b.id.replace("cee-patch-wiz-", "")));
   const checked = group => page.locator(`#${group} [aria-checked=true]`).evaluateAll(l => l.map(b => b.id));
-  const mark = id => page.locator(`#${id} .cee-patch-mark`).isVisible();
+  const mark = id => page.locator(`#${id} .ui-card-mark`).isVisible();
 
   // a card only chooses: Weiter goes on, and waits until something is chosen
   assert.equal(await page.isDisabled("#cee-patch-next"), true, "nothing chosen yet");
@@ -1051,7 +1051,9 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.deepEqual(await checked("cee-patch-wiz-devices"), ["cee-patch-wiz-black"]);
   assert.equal(await mark("cee-patch-wiz-black"), true, "the chosen card carries the check mark");
   assert.equal(await mark("cee-patch-wiz-red"), false);
-  const border = await page.locator("#cee-patch-wiz-black").evaluate(b => [getComputedStyle(b).borderTopColor, getComputedStyle(b.querySelector(".cee-patch-mark")).backgroundColor]);
+  // the card eases its frame into the accent (ui-card's transition): read it once it has arrived
+  await page.locator("#cee-patch-wiz-black").evaluate(b => Promise.all(b.getAnimations().map(a => a.finished.catch(() => {}))));
+  const border = await page.locator("#cee-patch-wiz-black").evaluate(b => [getComputedStyle(b).borderTopColor, getComputedStyle(b.querySelector(".ui-card-mark")).backgroundColor]);
   const accent = await page.evaluate(() => { const s = document.createElement("span"); s.style.color = "var(--color-accent-primary)"; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
   assert.deepEqual(border, [accent, accent], "border and mark in the accent");
   // the arrow keys move the choice inside the group
