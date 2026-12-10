@@ -5,6 +5,7 @@ paint_frame:
 paint_input:
     mov r0, #0
     bx lr
+paint_input_end:
 
 .align 4
 PAINT_SHOWN:

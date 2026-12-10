@@ -453,6 +453,7 @@ pl_point:
     cmp r9, r10
     bls pl_point
     pop {r4-r11, pc}
+paint_pool:
 .pool
 .align 4
 ; The first 80 bytes of the record of DRAWN WAVE (fields as egg_sample.py record_template): slot 498, User, period 0x2A3C (C at
@@ -463,3 +464,4 @@ paint_template:
     .word 0x2a3c0000, 0xffff, 0x0, 0x0
     .word 0x400, 0x0, 0x0, 0x400
     .word 0x1000001, 0x4b0, 0xbb80, 0x1f20000
+paint_end:
