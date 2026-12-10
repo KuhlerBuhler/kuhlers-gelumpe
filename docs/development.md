@@ -319,16 +319,25 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 ## Startseite
 
 `site/app/start.mjs` entscheidet, welche der zwei Ansichten aus `index.html` die Startseite zeigt. Beide stehen
-fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet:
+fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber steht in beiden der Hero
+(`#cee-start-hero`): Titel, ein Satz und zwei Knöpfe ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu
+ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
+Emulator-Electribe (`img/start/electribe.webp`).
 
-- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: oben der Hero mit Titel, einem Satz und zwei
-  Knöpfen ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu ändern; "Über das Projekt"), daneben die
-  schräge Emulator-Electribe (`img/start/electribe.webp`). Darunter die Karten "Das steckt im GELUMPE" und
-  "Zukünftige Ideen", die Installationsschritte, Hilfe. `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende
-  des Satzes, fährt beim Scrollen mit, bis er die Bildschirmmitte erreicht, fällt dann drehend auf die Karte unter
-  ihm und bleibt dort stehen. Er hängt am `body` und verschwindet, sobald die Ansicht oder die Seite versteckt ist.
-  Mit wenig Bewegung (`html[data-motion="reduce"]`) laufen keine Animationen, Blechy fällt ohne Drehung. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
-  Korg-Version).
+Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
+die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
+übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Nur der erste ist
+der Name der Überschrift für Screenreader, die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) wechselt nichts, alle Sätze stehen untereinander.
+
+`site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
+Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
+Schaltzentrale die Karte von Gerät oder Emulator) und bleibt dort stehen. Er hängt am `body` und verschwindet,
+sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Blechy fällt ohne Drehung.
+
+- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: unter dem Hero die Karten "Das steckt im GELUMPE"
+  und "Zukünftige Ideen", die Installationsschritte, Hilfe. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine
+  Zeile im Hero das (rot oder blau, Korg-Version).
 - **Schaltzentrale** (`#cee-start-hub`), sobald BLECHTRIBE auf dem Gerät ist, eine Firmware im Emulator liegt oder
   der Merker `cee.start.done` in `localStorage` steht. Der Patcher setzt ihn beim Speichern oder Senden. Beim ersten
   Start ohne Merker zählen Spuren aus 1.4.x einmal mit (`cee.area` außer `start`, `cee.changelog.seen`,
@@ -341,8 +350,9 @@ die Update-Karte zuerst, gleich "Aktuell", neuer "Neuer als diese App". "Neu in 
 Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im DOM: in der Schaltzentrale wandern sie
 in die eingeklappte "Installationsanleitung".
 
-Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/e2e/start.e2e.mjs` (beide Ansichten,
-Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
+Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-hero.test.mjs` (Blechys Fall,
+Reihenfolge der Titelsätze), `test/e2e/start.e2e.mjs` (beide Ansichten mit dem Hero, Titelwechsel und wenig
+Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
 ## Die App
 

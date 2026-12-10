@@ -93,28 +93,38 @@
 
       <main class="ui-page cee-main">
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-start" aria-labelledby="cee-tab-start" tabindex="0" hidden>
-        <div class="cee-start" id="cee-start-page">
-        <section class="cee-home cee-start-view" id="cee-start-welcome" data-no-reveal>
-          <div class="cee-start-hero" id="cee-start-hero">
-            <div class="cee-start-hero-text">
-              <h1 class="cee-start-title"><span class="cee-start-in1" data-i18n="start.title.a">Wir bauen die</span> <span class="cee-start-in2 cee-start-title-e3" data-i18n="start.title.b">Electribe 3</span><br><span class="cee-start-in3 cee-start-title-soft" data-i18n="start.title.c">Gemeinsam.</span></h1>
-              <p class="cee-start-lead cee-start-in4" data-i18n="start.lead">GELUMPE liefert alles, was der Electribe fehlt: Sample- und Pattern-Manager, eigene Insert- und Master-Effekte und das Beste: Plugins bauen und das Gerät beliebig erweitern, dank der BLECHTRIBE-Firmware. Alles Open Source, von und für die Community.</p>
-              <p class="cee-start-found" id="cee-start-found" hidden></p>
-              <div class="actions cee-start-in4">
-                <a class="btn cee-primary" href="#cee-start-what" id="cee-start-what-go" data-scroll><span data-i18n="start.what.go">Was ist das hier?</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></a>
-                <a class="btn cee-start-get" href="https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest" id="cee-start-get" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg><span data-i18n="start.get.app">App laden</span></a>
-              </div>
+        <div class="cee-start cee-home" id="cee-start-page">
+        <div class="cee-start-hero" id="cee-start-hero">
+          <div class="cee-start-hero-text">
+            <h1 class="cee-start-title" id="cee-start-title" aria-live="off">
+              <span class="cee-start-title-line is-on"><span class="cee-start-in1" data-i18n="start.title.a">Wir bauen die</span> <span class="cee-start-in2 cee-start-title-e3" data-i18n="start.title.b">Electribe 3</span><br><span class="cee-start-in3 cee-start-title-soft" data-i18n="start.title.c">Gemeinsam.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.carnival">Custom-Effekte für richtigen Fasching.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.unique">Be Unique.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.plugins">Für Plugins fällt mir nichts ein.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.tin">Mehr aus dem Blechkasten holen.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.open">Open Source. Von der Community.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.lick">Ich lutsch Blech.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.smoke">Ich rauche Blech.</span></span>
+              <span class="cee-start-title-line" aria-hidden="true"><span class="cee-start-in1" data-i18n="start.title.awake">BLECHTRIBE hält mich wach.</span></span>
+            </h1>
+            <p class="cee-start-lead cee-start-in4" data-i18n="start.lead">GELUMPE liefert alles, was der Electribe fehlt: Sample- und Pattern-Manager, eigene Insert- und Master-Effekte und das Beste: Plugins bauen und das Gerät beliebig erweitern, dank der BLECHTRIBE-Firmware. Alles Open Source, von und für die Community.</p>
+            <p class="cee-start-found" id="cee-start-found" hidden></p>
+            <div class="actions cee-start-in4">
+              <a class="btn cee-primary" href="#cee-start-what" id="cee-start-what-go" data-scroll><span data-i18n="start.what.go">Was ist das hier?</span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"></path></svg></a>
+              <a class="btn cee-start-get" href="https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest" id="cee-start-get" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path></svg><span data-i18n="start.get.app">App laden</span></a>
             </div>
-            <div class="cee-start-dev" aria-hidden="true">
-              <div class="cee-start-dev-float">
-                <img class="cee-start-dev-img" src="img/start/electribe.webp" alt="" width="1400" height="778">
-                <button type="button" class="cee-start-dev-power" id="cee-start-power" tabindex="-1" aria-hidden="true"></button>
-                <div class="cee-start-dev-display"><img class="cee-bly-f" src="img/blechy/dance-1.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-2.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-3.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-4.png" alt="" width="56" height="56"></div>
-              </div>
-            </div>
-            <div class="cee-start-blechy" aria-hidden="true"><img class="cee-bly-f" src="img/blechy/dance-1.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-2.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-3.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-4.png" alt="" width="56" height="56"></div>
           </div>
+          <div class="cee-start-dev" aria-hidden="true">
+            <div class="cee-start-dev-float">
+              <img class="cee-start-dev-img" src="img/start/electribe.webp" alt="" width="1400" height="778">
+              <button type="button" class="cee-start-dev-power" id="cee-start-power" tabindex="-1" aria-hidden="true"></button>
+              <div class="cee-start-dev-display"><img class="cee-bly-f" src="img/blechy/dance-1.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-2.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-3.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-4.png" alt="" width="56" height="56"></div>
+            </div>
+          </div>
+          <div class="cee-start-blechy" aria-hidden="true"><img class="cee-bly-f" src="img/blechy/dance-1.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-2.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-3.png" alt="" width="56" height="56"><img class="cee-bly-f" src="img/blechy/dance-4.png" alt="" width="56" height="56"></div>
+        </div>
 
+        <section class="cee-home cee-start-view" id="cee-start-welcome" data-no-reveal>
           <div class="cee-sec" id="cee-start-what">
             <h2 data-i18n="start.features.title">Das steckt im GELUMPE</h2>
             <ul class="cee-start-features" id="cee-start-cards">
@@ -220,7 +230,7 @@
 
         <section class="cee-home cee-start-view" id="cee-start-hub" data-no-reveal hidden>
           <div class="cee-sec">
-            <h1 class="cee-home-title" data-i18n="start.hub.title">Deine BLECHTRIBE</h1>
+            <h2 data-i18n="start.hub.title">Deine BLECHTRIBE</h2>
             <ul class="cee-entry-steps cee-start-status" id="cee-start-status">
               <li><a class="cee-entry-step cee-device-card" href="#device" id="cee-start-device" data-device="grey">
                 <span class="cee-device-card-text">

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fallAt, getFor, startGet, RELEASE_PAGE } from "../site/app/start-hero.mjs";
+import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle, holdOf, TITLE_FIRST, TITLE_HOLD } from "../site/app/start-hero.mjs";
 
 const start = { x: 600, y: 500 };
 const end = { x: 640, y: 1100 };
@@ -93,4 +93,17 @@ test("the button looks the newest release up and links its file; a failed lookup
   const phone = fakeLink();
   await startGet(phone, { inApp: false, system: "ios", fetchImpl: async () => assert.fail("an iPhone needs no lookup") });
   assert.equal(phone.hidden, true);
+});
+
+test("the title's sentences take turns round and round, the first stands longer", () => {
+  assert.deepEqual([0, 1, 2, 8].map(i => nextTitle(i, 9)), [1, 2, 3, 0]);
+  assert.equal(holdOf(0), TITLE_FIRST);
+  assert.equal(holdOf(3), TITLE_HOLD);
+  assert.ok(TITLE_FIRST > TITLE_HOLD && TITLE_HOLD >= 2000, "each one stands a few seconds");
+});
+
+test("with reduced motion, or a single sentence, the title stays on the first", () => {
+  for (const i of [0, 1, 5]) assert.equal(nextTitle(i, 9, true), 0);
+  assert.equal(nextTitle(0, 1), 0);
+  assert.equal(nextTitle(0, 0), 0);
 });

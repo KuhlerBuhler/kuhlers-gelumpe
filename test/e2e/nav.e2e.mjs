@@ -356,7 +356,7 @@ test("the welcome: title and its two ways on in the first screen, cards to what 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(h.url);
   assert.equal(await page.locator("#cee-start-welcome").isVisible(), true, "nothing connected, no firmware, first visit: the welcome");
-  await page.locator("#cee-start-welcome").evaluate(n => Promise.all(n.getAnimations({ subtree: true }).filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
+  await page.locator("#cee-start-page").evaluate(n => Promise.all(n.getAnimations({ subtree: true }).filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
   for (const id of ["#cee-start-what-go", "#cee-start-get"]) {
     const box = await page.locator(id).boundingBox();
     assert.ok(box.y + box.height <= 800, `${id} is in the first screen`);
