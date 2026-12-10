@@ -3758,6 +3758,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
+.cee-account-button {
+  margin-block: calc(var(--space-1) * -1);
+}
+
 /* USB status in the navbar: the plug icon is lit while an Electribe is on the USB port. */
 .cee-usb {
   display: inline-flex;

@@ -99,3 +99,35 @@ test("cancelling a pending browser login cannot silently sign in later", async (
   assert.equal(requests.filter(r => r.path === "/auth/poll").length, 1);
   assert.deepEqual(page.errors, []);
 });
+
+
+for (const width of [1280, 860, 390]) test(`account opens from the rightmost header icon at ${width}px without a sidebar entry`, async () => {
+  const page = await h.page();
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`${h.url}#start`);
+  const button = page.locator("#cee-account-button");
+  assert.equal(await button.count(), 1);
+  assert.equal(await button.getAttribute("aria-label"), "Konto");
+  assert.equal((await button.textContent()).trim(), "");
+  assert.equal(await button.locator("svg").count(), 1);
+  assert.equal(await page.locator('#cee-areas [data-tab="account"]:visible').count(), 0);
+  const rightmost = () => page.evaluate(() => {
+    const b = document.getElementById("cee-account-button"), r = b.getBoundingClientRect();
+    const bar = document.querySelector(".cee-navbar"), bounds = bar.getBoundingClientRect();
+    return r.left >= 0 && r.right <= innerWidth && r.top >= bounds.top && r.bottom <= bounds.bottom
+      && Math.abs(bounds.right - parseFloat(getComputedStyle(bar).paddingRight) - r.right) <= 1
+      && b.parentElement.lastElementChild === b && document.documentElement.scrollWidth <= innerWidth;
+  });
+  assert.equal(await rightmost(), true);
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.locator("#cee-area-account").waitFor({ state: "visible" });
+  assert.equal(await button.getAttribute("aria-current"), "page");
+  assert.equal(await page.locator("#cee-area-account").getAttribute("aria-labelledby"), "cee-account-button");
+  assert.equal(await page.locator("#cee-account-login").isDisabled(), true);
+  await page.goto(`${h.url}#emu`);
+  await page.locator("#cee-area-emu").waitFor({ state: "visible" });
+  assert.equal(await button.getAttribute("aria-current"), "false");
+  assert.equal(await rightmost(), true);
+  assert.deepEqual(page.errors, []);
+});

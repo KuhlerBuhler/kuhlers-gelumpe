@@ -6,7 +6,7 @@ Anmelden schaltet keine Analyse ein und verbindet keine bisherigen Analysekennun
 
 ## In der App
 
-Unter **Konto** startet „Mit Discord anmelden“ den Vorgang. „Im Browser mit Discord fortfahren“
+Das Konto-Symbol oben rechts in der Kopfzeile öffnet die Konto-Seite. Dort startet „Mit Discord anmelden“ den Vorgang. „Im Browser mit Discord fortfahren“
 öffnet die Anmeldung außerhalb der App. Die App wartet höchstens fünf Minuten auf die Antwort.
 Die Zustimmung bei Discord umfasst Identität, Mitgliedschaft und Beitritt zum BLECHTRIBE-Discord.
 Abbrechen beendet das Warten in der App. Eine spätere Antwort meldet dieses Fenster nicht mehr an.

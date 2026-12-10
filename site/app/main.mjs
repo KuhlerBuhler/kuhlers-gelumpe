@@ -603,12 +603,13 @@ function boot() {
     },
   });
   const drawer = sidebarDrawer();
+  const accountButton = $("#cee-account-button");
+  accountButton.addEventListener("click", () => { areas?.select("account"); drawer.close(); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
   usbIndicator($("#cee-nav-end"), usb);
   languageSwitch($("#cee-nav-end"));
-  // The gear of the emulator sits in the right corner, after the language menu.
-  $("#cee-nav-end").append($("#cee-emu-menu-box"));
+  $("#cee-nav-end").append($("#cee-emu-menu-box"), accountButton);
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
@@ -688,6 +689,7 @@ function boot() {
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
+      accountButton.setAttribute("aria-current", id === "account" ? "page" : "false");
       startPages.select(id);
       $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
@@ -704,6 +706,7 @@ function boot() {
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
   if (areas) {
     nav.page(areas.current);
+    accountButton.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
