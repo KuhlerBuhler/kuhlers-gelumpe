@@ -175,9 +175,7 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
   await page.clock.fastForward(TITLE_FIRST);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
   assert.equal(await height(), first, "the room of the tallest sentence is kept, nothing below jumps");
-  // the one going out fades first, then only the shown sentence is visible: none covers another
-  await page.waitForFunction(() => [...document.querySelectorAll(".cee-start-title-line")].filter(n => getComputedStyle(n).visibility === "visible").length === 1);
-  assert.deepEqual(await lines.evaluateAll(l => l.map(n => getComputedStyle(n).visibility === "visible")), [false, true, ...Array(7).fill(false)]);
+  assert.deepEqual(await lines.evaluateAll(l => l.map(n => getComputedStyle(n).visibility === "visible")), [false, true, ...Array(7).fill(false)], "only the shown sentence is visible, none covers another");
   assert.equal(await titled(page), 1, "the heading keeps its name while another sentence shows");
   for (let i = 2; i <= 9; i++) {
     await page.clock.fastForward(TITLE_HOLD);
