@@ -103,6 +103,7 @@ test("a plugged-in Electribe connects by itself and again after a pull; the navb
 test("with Automatisch verbinden on, the navbar offers no connect button while the app connects by itself", async () => {
   const page = await plugged();
   await go(page, "device");
+  await waitState(page, "connected");
   await page.evaluate(() => window.__pull());
   await waitState(page, "absent");
   assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), false, "nothing on the cable: nothing to click");
