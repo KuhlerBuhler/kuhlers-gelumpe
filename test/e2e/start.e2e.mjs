@@ -67,9 +67,9 @@ test("the welcome's Blechy stands by the lead, lands on a card below him, and le
   await page.evaluate(() => scrollTo(0, document.scrollingElement.scrollHeight));
   await page.waitForFunction(() => document.querySelector(".cee-bly-fall").classList.contains("is-landed") && scrollY > 0);
   // The cards slide in when they scroll into view; Blechy aims at where they end up, so measure them once they are there.
-  await page.waitForFunction(() => [...document.querySelectorAll("#cee-start-cards .cee-start-feature")].every(c => c.getAnimations().every(a => a.playState !== "running")));
+  await page.waitForFunction(() => [...document.querySelectorAll("#cee-start-cards .ui-card")].every(c => c.getAnimations().every(a => a.playState !== "running")));
   const end = await bly.boundingBox();
-  const cards = await page.locator("#cee-start-cards .cee-start-feature").evaluateAll(list => list.map(c => c.getBoundingClientRect().toJSON()));
+  const cards = await page.locator("#cee-start-cards .ui-card").evaluateAll(list => list.map(c => c.getBoundingClientRect().toJSON()));
   const feet = end.y + end.height;
   assert.ok(cards.some(c => Math.abs(feet - 4 - c.top) <= 2 && end.x >= c.left && end.x + end.width <= c.right), "he stands on a card, straight below where he started");
   await page.click("#cee-tab-emu");

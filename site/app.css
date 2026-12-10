@@ -378,10 +378,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-lcd-off: var(--color-print-ink);
 }
 
-.cee-emu-export {
-  margin-top: var(--space-8);
-}
-
 .cee-icon {
   flex-shrink: 0;
   width: var(--space-5);
@@ -404,13 +400,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   align-items: center;
   gap: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
-}
-
-.cee-emu-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .cee-emu-status {
@@ -1473,6 +1462,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-14);
 }
 
+.cee-home[hidden] {
+  display: none;
+}
+
 .cee-note {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-border-accent-strong);
@@ -1486,7 +1479,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-5);
 }
 
-/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin. */
+/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin.
+   A card does the same for its own children (ui-card), so a way on at its foot keeps its margin-top: auto. */
 .cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field) > * {
   margin-block: 0;
 }
@@ -1496,7 +1490,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   .cee-sec { gap: var(--space-3); }
 }
 
-.cee-sec p {
+/* A card's text keeps the card's own lines (ui-card). */
+.cee-sec p:where(:not(.ui-card *)) {
   line-height: 1.6;
   color: var(--color-text-secondary);
 }
@@ -1569,17 +1564,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-/* The hub's state: the Electribe and the emulator side by side, no room kept for an arrow. */
+/* The hub's state: the Electribe and the emulator side by side, sharing the row. */
 .cee-start-status {
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-}
-
-#cee-start-next {
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-}
-
-.cee-start-status .cee-device-card {
-  padding-right: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 }
 
 .cee-start-status .cee-state[hidden],
@@ -1847,133 +1834,11 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-/* The cards of what GELUMPE holds, and the dashed ones of ideas still to come. */
-.cee-start-features {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  grid-auto-rows: 1fr;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-start-feature {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-4) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-panel);
-  transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out);
-}
-
-.cee-main .cee-start-feature > * {
-  margin-block: 0;
-}
-
-.cee-start-feature:hover {
-  transform: translateY(-4px);
-  background-color: var(--color-surface-item-muted);
-  box-shadow: var(--shadow);
-}
-
-.cee-start-feature-head {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.cee-start-feature-head svg {
-  flex: none;
-  color: var(--color-text-primary);
-  transition: transform 350ms cubic-bezier(.3, 1.6, .5, 1);
-}
-
-.cee-start-feature:hover .cee-start-feature-head svg {
-  transform: rotate(-10deg) scale(1.15);
-}
-
-.cee-start-feature h3,
-.cee-start-feature h4 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--text-xl);
-  line-height: 1.25;
-  color: var(--color-text-primary);
-}
-
-.cee-home .cee-start-feature p {
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
-
-.cee-start-feature-go {
-  margin-top: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  font-weight: 600;
-  font-size: var(--text-md);
-  color: var(--color-accent-primary);
-  text-decoration: none;
-}
-
-/* The whole card is the link: the arrow link's hit area covers the card. */
-.cee-start-feature:has(.cee-start-feature-go) {
-  position: relative;
-  cursor: pointer;
-}
-
-.cee-start-feature-go::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-sm);
-}
-
-.cee-start-feature:has(.cee-start-feature-go:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.cee-start-feature-go:focus-visible {
-  outline: none;
-}
-
-.cee-start-feature-go svg {
-  flex: none;
-  transition: transform var(--dur-base) var(--ease-out);
-}
-
-.cee-start-feature:hover .cee-start-feature-go svg,
-.cee-start-feature-go:focus-visible svg {
-  transform: translateX(3px);
-}
-
+/* What GELUMPE holds are ui-card cards (site/design/root.min.css); the ideas still to come are dashed ones under their title. */
 .cee-home .cee-start-ideas-title {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-2xl);
-  color: var(--color-text-secondary);
-}
-
-.cee-start-idea {
-  background: none;
-  border: 1px dashed var(--color-border-dashed);
-}
-
-.cee-start-idea:hover {
-  background-color: var(--color-surface-faint);
-  border-color: var(--color-border-accent-strong);
-  box-shadow: none;
-}
-
-.cee-start-idea .cee-start-feature-head svg {
   color: var(--color-text-secondary);
 }
 
@@ -2002,7 +1867,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 @supports (animation-timeline: view()) {
   /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
-  html:not([data-motion="reduce"]) .cee-start-anim .cee-start-feature {
+  html:not([data-motion="reduce"]) .cee-start-anim .ui-card {
     animation: cee-start-card-in linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 45%;
@@ -2036,11 +1901,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
     top: -30px;
     width: 150%;
     translate: none;
-  }
-
-  .cee-start-features {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: auto;
   }
 
   .cee-start-wide-only {
@@ -2675,19 +2535,6 @@ select,
   color: var(--color-accent-primary);
 }
 
-/* Plugins-Seite: Typografie der Liste. Die Abschnittstitel sind Beschriftungen, keine Seitenüberschriften, und tragen ihren Abstand nach oben selbst. */
-.cee-list-title {
-  margin: var(--space-6) 0 var(--space-2);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.cee-list-title:first-child { margin-top: 0; }
-
 .cee-plugin-title {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -2913,35 +2760,6 @@ select,
 
 .cee-ws-empty { margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
 
-/* The catalog: the bundled plugins as cards. */
-.cee-catalog {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-catalog-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-panel-alt);
-  transition: border-color var(--speed), background var(--speed);
-}
-
-.cee-catalog-card:hover,
-.cee-catalog-card:focus-within {
-  border-color: var(--color-border-accent-strong);
-  background: var(--color-surface-panel);
-}
-
 /* The creator stands last, at the bottom of the card. */
 .cee-catalog-creator {
   margin-top: auto;
@@ -2983,9 +2801,6 @@ select,
   position: relative;
   z-index: 1;
 }
-
-.cee-catalog-card h3 { margin: 0; font-size: var(--text-base); }
-.cee-catalog-card p { margin: 0; font-size: var(--text-sm); }
 
 .cee-catalog-thumb {
   box-sizing: border-box;
@@ -3092,96 +2907,16 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   display: none;
 }
 
-/* The start page's way in, above the text about the project. */
-.cee-entry {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-
-.cee-entry-lead {
-  margin: 0;
-  font-size: var(--text-lg);
-  line-height: 1.5;
-}
-
-.cee-entry-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-entry-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  line-height: 1.5;
-}
-
-.cee-entry-step strong {
-  color: var(--color-text-primary);
-}
-
-.cee-entry-step:hover {
-  border-color: var(--color-border-accent-strong);
-}
-
-/* The device's colour, as on its case, in the border. */
-.cee-device-card[data-device="red"] { --cee-device-tone: var(--color-status-error); }
-.cee-device-card[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
-.cee-device-card[data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
-.cee-device-card[data-device="black"] { --cee-device-tone: var(--color-text-muted); }
-
-/* The device drawn in lines in its colour, left and centred beside the text. */
-.cee-device-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: calc(var(--space-16) * 1.5) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-4);
-  padding-right: var(--space-12);
-  transition: background var(--speed);
-}
+/* An Electribe drawn in lines in the colour of its case (data-device), as on the hub's and the patcher's cards. */
+[data-device="red"] { --cee-device-tone: var(--color-status-error); }
+[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
+[data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
+[data-device="black"] { --cee-device-tone: var(--color-text-muted); }
 
 .cee-e2-outline {
   width: 100%;
   height: auto;
   color: var(--cee-device-tone);
-}
-
-.cee-device-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-/* Opens Korg's page outside the app. */
-.cee-device-card-out {
-  position: absolute;
-  top: 50%;
-  right: var(--space-4);
-  translate: 0 -50%;
-  color: var(--color-text-secondary);
-}
-
-.cee-device-card:hover .cee-device-card-out {
-  color: var(--cee-device-tone);
-}
-
-.cee-device-card:hover {
-  background: var(--color-surface-panel);
 }
 
 /* The install steps: numbered by their headings, one block each. */
@@ -3200,16 +2935,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 
 .cee-install p {
   margin: 0 0 var(--space-3);
-}
-
-/* In a step the cards take their own height: the 100% of the entry grid reached past the step. */
-.cee-install .cee-entry-step {
-  height: auto;
-}
-
-.cee-entry-step:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* Konsole: an entry of its own under Gerät. The terminal fills the window like the plugin pages. */
@@ -3231,46 +2956,9 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   #cee-console { height: auto; }
 }
 
-/* Features (features.mjs): one list per group, an entry is its name, what it does and what to press. */
-.cee-features {
-  display: grid;
-  /* at least 22rem a card, at most four in a row: wider cards read better than a row of thin ones */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22rem, (100% - 3 * var(--space-3)) / 4)), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-feature {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-}
-
-.cee-feature > * {
-  margin: 0;
-}
-
-/* The picture of the display across the whole card, like a plugin's in the catalog. */
-.cee-feature canvas {
-  width: 100%;
-}
-
-.cee-feature h3 {
-  font-size: var(--text-md);
-}
-
-.cee-feature p {
-  color: var(--color-text-secondary);
-}
-
+/* Features (features.mjs): one card grid per group, a card is its name, what it does and what to press. */
 /* What to press: one line after what it does, the keys in the main text colour. */
-.cee-feature .cee-feature-how {
+.ui-card .cee-feature-how {
   color: var(--color-text-primary);
 }
 
@@ -3298,9 +2986,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   vector-effect: non-scaling-stroke;
   stroke-width: 1px;
 }
-
-.cee-feature-where [data-device="red"] { --cee-device-tone: var(--color-status-error); }
-.cee-feature-where [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
 
 /* The firmware goes onto the display of a switched-off Electribe (emulator.mjs): the display is the drop target. */
 .cee-e2-screen .cee-lcd-frame {
@@ -3408,7 +3093,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   align-self: flex-start;
 }
 
-.cee-catalog[hidden],
 .cee-own-shelf[hidden] {
   display: none;
 }
@@ -3427,57 +3111,12 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-accent-primary);
 }
 
-.cee-catalog-open {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* The title's button reaches over the whole card, so every part of it opens the plugin. */
-.cee-catalog-open::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.cee-catalog-open:focus-visible {
-  outline: none;
-}
-
-/* Buttons that read as words (a card's title, the breadcrumbs, text links) take no button background on hover from
-   the design; they get underlined like a link. A card's title is underlined while the card is hovered. */
-.cee-catalog-open:hover,
+/* Buttons that read as words (the breadcrumbs, text links) take no button background on hover from the design; they get
+   underlined like a link. */
 .cee-crumb-link:hover,
 button.cee-text-link:hover {
   background: none;
-}
-
-.cee-catalog-card:hover .cee-catalog-open,
-.cee-catalog-open:focus-visible,
-.cee-crumb-link:hover,
-button.cee-text-link:hover {
   text-decoration: underline;
-}
-
-/* The design scales a pressed button; on the title that would shrink the cover to the title and lose the click. The card gives way instead. */
-.cee-catalog-card .cee-catalog-open:active:not(:disabled) {
-  scale: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cee-catalog-card:has(.cee-catalog-open:active) {
-    scale: var(--press-scale-wide);
-  }
-}
-
-.cee-catalog-card:has(.cee-catalog-open:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* A plugin's page: the picture top left, beside it title, description and details. */
@@ -3574,21 +3213,13 @@ button.cee-text-link:hover {
 .cee-bk-page > *,
 .cee-bk-shelf > *,
 .cee-bk-builder > *,
-.cee-bk-steps > *,
-.cee-bk-mod-body > *,
-.cee-bk-block > *,
-.cee-bk-card > * {
+.cee-bk-mod-body > * {
   margin: 0;
-}
-
-.cee-bk-lead {
-  color: var(--color-text-secondary);
 }
 
 .cee-bk-page,
 .cee-bk-shelf,
 .cee-bk-builder,
-.cee-bk-steps,
 .cee-bk-blocks,
 .cee-bk-mod-body {
   display: flex;
@@ -3599,24 +3230,13 @@ button.cee-text-link:hover {
 .cee-bk-page[hidden],
 .cee-bk-builder[hidden],
 .cee-bk-catalog[hidden],
-.cee-bk-shelf[hidden],
-.cee-bk-steps[hidden] {
+.cee-bk-shelf[hidden] {
   display: none;
 }
 
 .cee-bk-title {
   font-family: var(--font-display);
   font-size: var(--text-xl);
-}
-
-.cee-bk-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
 }
 
 /* The trash can sits above the button that reaches over the whole card. */
