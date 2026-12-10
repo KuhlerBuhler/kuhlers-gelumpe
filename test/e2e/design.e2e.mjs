@@ -226,6 +226,9 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
   for (const [id, show] of PAGES) {
     await page.setViewportSize(VIEWPORTS[0]);
     await show(page);
+    // An intro still moving (the welcome's title) would count as an overlap: measure once it has settled. One that is
+    // cancelled meanwhile (its element redrawn) rejects with an AbortError, and it has stopped moving all the same.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     for (const f of await structure(page)) findings.push(`${id}: ${f}`);
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);

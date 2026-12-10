@@ -321,8 +321,13 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 `site/app/start.mjs` entscheidet, welche der zwei Ansichten aus `index.html` die Startseite zeigt. Beide stehen
 fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet:
 
-- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: was BLECHTRIBE ist, Installieren und Ausprobieren,
-  die Installationsschritte, Hilfe. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
+- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: oben der Hero mit Titel, einem Satz und zwei
+  Knöpfen ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu ändern; "Über das Projekt"), daneben die
+  schräge Emulator-Electribe (`img/start/electribe.webp`). Darunter die Karten "Das steckt im GELUMPE" und
+  "Zukünftige Ideen", die Installationsschritte, Hilfe. `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende
+  des Satzes, fährt beim Scrollen mit, bis er die Bildschirmmitte erreicht, fällt dann drehend auf die Karte unter
+  ihm und bleibt dort stehen. Er hängt am `body` und verschwindet, sobald die Ansicht oder die Seite versteckt ist.
+  Mit wenig Bewegung (`html[data-motion="reduce"]`) laufen keine Animationen, Blechy fällt ohne Drehung. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
   Korg-Version).
 - **Schaltzentrale** (`#cee-start-hub`), sobald BLECHTRIBE auf dem Gerät ist, eine Firmware im Emulator liegt oder
   der Merker `cee.start.done` in `localStorage` steht. Der Patcher setzt ihn beim Speichern oder Senden. Beim ersten
@@ -337,7 +342,7 @@ Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im D
 in die eingeklappte "Installationsanleitung".
 
 Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/e2e/start.e2e.mjs` (beide Ansichten,
-Gerät mit älterer, gleicher und neuerer Version).
+Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
 ## Die App
 
@@ -465,7 +470,7 @@ noch nicht eingebaut.
 
 **Der normale Weg läuft in GitHub** (Workflow "Release", `.github/workflows/release.yml`):
 
-1. Auf `develop` per Pull Request: `node tools/set-version.mjs X.Y.Z` (schreibt die vier Versionsdateien und die
+1. Auf `develop` per Pull Request: `node tools/set-version.mjs X.Y.Z` (schreibt die vier Versionsdateien, `data/app-version.mjs`, aus dem die App ihre Version zeigt, und die
    zwei Dateien des Patches `blech-version`, aus denen das Gerät unter BLECH > VERSION die Version zeigt) und die
    Notizen als `release-notes/X.Y.Z.md` (Format unten). Sie sind das, was im Release und im Discord steht. Danach
    `node tools/release-notes.mjs build`: es schreibt `data/release-notes.mjs`, daraus zeigt die App unter Changelogs
@@ -503,12 +508,14 @@ gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` (`plugins.upda
 - Lokal signieren: `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/gelumpe-updater.key)"
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/gelumpe-updater.key.password)" npm run app:build -- --bundles ...`
 
-**Beta.** Jeder Push auf `develop` startet den Workflow "Beta" (`.github/workflows/beta.yml`): er baut die Apps auf allen
+**Beta.** Der Workflow "Beta" (`.github/workflows/beta.yml`) läuft nur von Hand: Actions > Beta > Run workflow auf
+`develop`. Ein Merge startet ihn nicht, damit nicht jeder Merge eine Beta, ein App-Update und einen Discord-Post
+auslöst. Er baut die Apps auf allen
 Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prerelease mit dem Tag `beta` (neue Dateien
 hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
 neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
 Laufnummer, etwa `1.5.0-beta.12`. Damit ist jede Beta neuer als alle Releases davor und älter als das Release, auf das
-sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien und gibt BLECH > VERSION den Beta-Text
+sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien (auch `data/app-version.mjs`, daraus zeigt der Patcher die Version) und gibt BLECH > VERSION den Beta-Text
 (`blech_version.mjs`). Nichts davon wird committet.
 
 - Das Prerelease wird nie "latest": `releases/latest` (Updater ohne Beta, `site/app/update.mjs`, Download-Links der
@@ -527,7 +534,7 @@ ein Test schlägt fehl, wenn es fehlt.
 
 | Was | Wie | Automatisch |
 |-----|-----|-------------|
-| Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
+| Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `data/app-version.mjs`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
 | Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand; `data/release-notes.mjs` baut der Workflow "Test" im PR nach (lokal: `node tools/release-notes.mjs build`) | Test, Prüfschritt "due" |
 | "Neueste Version von BLECHTRIBE" im Patcher | kommt aus den neuesten Notizen | ja, Test `blech-version` |
 | `data/known-releases.json`: Dateien mit älteren Versionen lassen sich ohne Original updaten | `node tools/known-releases.mjs --hacktribe H.VSB --stock RED.VSB --synth BLUE.VSB` mit allen Tags ab `v1.3.3` und `worktree`, die drei unveränderten 2.02-Dateien vom eigenen Rechner, dazu `--catalog F` für jede weitere Hacktribe-Datei (49/32 und 64/50 Effekte haben verschiedene Katalog-Hashes) | Test `blech-version` meldet fehlende Versionen |
@@ -576,6 +583,11 @@ Korgs drei 2.02 kommen nie ins Repo. Der Workflow lädt sie über die Links in d
 Hacktribe für die blaue macht er selbst aus der Hacktribe-Datei: Byte `0x12` auf `0x00`, `0x2E` auf `0x23`, danach
 SHA-256 `2b2e1c2f…`. Fehlt in `data/patches/verified.json` das Paar einer der vier, warnt der Lauf: die App prüft diese Datei dann vor dem
 Patchen selbst im Emulator.
+
+**Öffentliche Beta:** Eine Beta wird aus `develop` gebaut, wo noch die Version des letzten Releases steht. Vor dem Bauen
+der BLECH.patch `node tools/patch/blech_version.mjs X.Y.Z --beta` aufrufen: BLECH > VERSION zeigt dann zum Beispiel
+"BLECH 1.5 BETA", und die App liest daraus 1.5.0. Die zwei geänderten Dateien von `blech-version` nicht committen, der
+Test `blech-version` hält `develop` auf der Version aus `package.json`.
 
 **Von Hand** geht es weiter so, etwa wenn GitHubs Runner ausfallen:
 

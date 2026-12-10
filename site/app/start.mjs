@@ -6,15 +6,17 @@
 import { t, language } from "./i18n.mjs";
 import { setStateText } from "./state.mjs";
 import { e2Outline } from "./e2-art.mjs";
+import { startHero } from "./start-hero.mjs";
 import { firmwareName, hardwareOf } from "../../src/firmware.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
+import { VERSION } from "../../data/app-version.mjs";
 
 /** Where the patch blech-version keeps "BLECH x.y.z", NUL padded to 16 bytes (tools/patch/blech_version.mjs). */
 export const VERSION_AT = 0xC014FCF0;
 export const VERSION_LENGTH = 16;
 
-/** The BLECHTRIBE version this app patches: the newest release notes. */
-export const APP_VERSION = RELEASE_NOTES[0]?.version ?? null;
+/** The BLECHTRIBE version this app patches, as BLECH > VERSION shows it: the app's version without a beta suffix. */
+export const APP_VERSION = VERSION.replace(/-beta\.\d+$/, "");
 
 /** The merker: "1" once BLECHTRIBE was patched, installed, connected or loaded into the emulator in this browser. */
 export const DONE_KEY = "cee.start.done";
@@ -34,7 +36,7 @@ export function startView({ device = null, emulator = false, seen = false } = {}
   };
 }
 
-/** "1.4.6" from the 16 bytes at VERSION_AT, or null when they hold no version (an older set, or FF). */
+/** "1.4.6" from the 16 bytes at VERSION_AT ("1.5.0" from a beta's "BLECH 1.5 BETA"), or null when they hold no version (an older set, or FF). */
 export function parseBlechVersion(bytes) {
   if (!bytes?.length) return null;
   let text = "";
@@ -43,7 +45,10 @@ export function parseBlechVersion(bytes) {
     if (b < 0x20 || b > 0x7e) return null;
     text += String.fromCharCode(b);
   }
-  return /^BLECH (\d+\.\d+\.\d+)$/.exec(text)?.[1] ?? null;
+  const release = /^BLECH (\d+\.\d+\.\d+)$/.exec(text);
+  if (release) return release[1];
+  const beta = /^BLECH (\d+\.\d+)(\.\d+)? BETA$/.exec(text);
+  return beta ? `${beta[1]}${beta[2] ?? ".0"}` : null;
 }
 
 /** -1, 0 or 1 for two versions "x.y.z". */
@@ -267,6 +272,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
   const entryNext = entry?.nextElementSibling ?? null;
   const guide = root.querySelector("#cee-start-guide");
   paintNews(views.hub);
+  const hero = startHero(views.welcome);
   let painted = null;
   let current = null;
   const render = () => {
@@ -294,6 +300,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
       paintDevice(views.hub, current, () => current);
       paintEmulator(views.hub, fw);
     }
+    hero.update();
     paint(state, { session: device ? s : null, emulator: emulator() });
     return state;
   };

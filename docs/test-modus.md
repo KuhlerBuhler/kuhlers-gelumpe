@@ -66,6 +66,26 @@ python3 tools/device/remote_press.py testmode=off
 | `release` | alles loslassen, was der Rechner gedrückt hält |
 | `--screen` | danach das Display als Text (auch im Test-Modus) |
 
+Die App nimmt denselben Weg: Ist eine echte Electribe verbunden, gehen Tasten, Pads, Regler, Drehgeber und Touchpad der
+Gerätezeichnung im Bereich Emulator an sie (`DeviceSession.panel` in `src/session.mjs`). Die App sucht dafür einmal je
+Verbindung die Kennung der Laufzeit im RAM des Geräts (`findRemote` in `src/remote.mjs`, wie `remote_press.py`), schickt
+dann je Eingabe den festen Schnipsel aus `src/remote.mjs` über WRITE und EXEC und schreibt die alten Bytes des Puffers gleich
+danach zurück. Eingaben gehen der Reihe nach, ein Loslassen überholt nie sein Drücken; Regler und Touchpad schicken nur ihren
+letzten Wert, die Rasten eines Drehgebers werden zusammengezählt, solange eine Eingabe unterwegs ist. Nimmt die Laufzeit einen
+Befehl nicht, lässt die App alles los. Ohne BLECHTRIBE, auf der blauen Electribe oder mit einer Laufzeit ohne Kennung sagt der
+erste Druck, warum es nicht geht. Eine Laufzeit bis 1.3.7 nimmt nur Tasten (gedrückt und gleich losgelassen) und Drehgeber.
+Was länger als 10 s gehalten wird, lässt das Gerät selbst los. Gemessen im Emulator (Hacktribe 2.02 und Korgs Original 2.02 rot,
+Fall in `test/emulator-blech-session.test.mjs`), **am Gerät noch nicht geprüft**.
+
+Display und LEDs des Geräts liest die App aus seinem RAM in die Zeichnung, in einer Schleife ein Lesen nach dem anderen
+(`mirror` in `site/app/device.mjs`): das Display wieder, sobald das letzte Lesen fertig ist, und gleich nach jeder Eingabe,
+die LEDs viermal je Sekunde dazwischen. Zwischen zwei Lesungen bleibt die Leitung 40 ms frei, für eine Aktion, die auf die
+Sitzung wartet. Gezeichnet wird nur, was sich geändert hat. Ein Display-Lesen dauert im Emulator etwa 180 ms, ein LED-Lesen
+etwa 110 ms (Median aus 30, Hacktribe 2.02 mit BLECH; Quelle: Messung). Früher liefen beide auf eigenen Uhren (Display 1x,
+LEDs 4x je Sekunde), und das Display ließ seine Runde aus, solange die LEDs gelesen wurden: fiel der Takt des Displays in
+das LED-Lesen, konnte es nie mehr drankommen, und die Zeichnung stand (hergeleitet, am Gerät nicht nachgestellt). Scheitert das Display-Lesen dreimal hintereinander, sagt die
+Seite es einmal und liest jede Sekunde weiter.
+
 Nach jedem Schritt steht, wo das Gerät ist (Bildschirm, Seite, Part). Die Konsole des Editors hat dieselben Wege:
 `KORG.press`, `KORG.turn(n, "cutoff")`, `KORG.knob("level", 200)`, `KORG.pad(5)`, `KORG.touch(400, 300)`,
 `KORG.hold("shift", true)`, `KORG.release()`, `KORG.testMode(true)`.
