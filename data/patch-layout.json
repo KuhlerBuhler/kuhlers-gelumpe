@@ -230,7 +230,7 @@
       "table": {
         "at": "0xC0173800",
         "length": 1576,
-        "size": 1680
+        "size": 1584
       },
       "code3": {
         "at": "0xC0173E90",
@@ -393,18 +393,18 @@
       ],
       "code": {
         "at": "0xC01AD200",
-        "length": 984,
-        "size": 984
+        "length": 1088,
+        "size": 1088
       },
       "code2": {
-        "at": "0xC01AD5D8",
-        "length": 2344,
-        "size": 2344
+        "at": "0xC01AD640",
+        "length": 2240,
+        "size": 2240
       },
       "code3": {
         "at": "0xC0145E40",
-        "length": 13656,
-        "size": 13656
+        "length": 13760,
+        "size": 13760
       }
     },
     "data/patches/egg-sample.json": {
@@ -413,13 +413,13 @@
       ],
       "code": {
         "at": "0xC01AD200",
-        "length": 1056,
-        "size": 1056
+        "length": 1168,
+        "size": 1168
       },
       "code2": {
-        "at": "0xC01AD620",
-        "length": 2272,
-        "size": 2272
+        "at": "0xC01AD690",
+        "length": 2160,
+        "size": 2160
       },
       "code3": {
         "at": "0xC014F000",
@@ -468,8 +468,13 @@
       },
       "code12": {
         "at": "0xC01AC620",
-        "length": 448,
-        "size": 448
+        "length": 480,
+        "size": 480
+      },
+      "code13": {
+        "at": "0xC0173E30",
+        "length": 80,
+        "size": 80
       }
     },
     "data/patches/grooves-scales.json": {
@@ -498,7 +503,7 @@
       ],
       "code": {
         "at": "0xC014F000",
-        "length": 2728,
+        "length": 2736,
         "size": 3072
       }
     },
@@ -1093,7 +1098,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 105380,
+        "length": 108060,
         "size": 130304
       },
       "more4": {
@@ -1218,8 +1223,13 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 2000,
-        "size": 2000
+        "length": 1424,
+        "size": 1424
+      },
+      "state_more16": {
+        "at": "0xC018FCC0",
+        "length": 576,
+        "size": 576
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1283,7 +1293,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 99132,
+        "length": 99196,
         "size": 130304
       },
       "more4": {
@@ -1478,7 +1488,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 105380,
+        "length": 108060,
         "size": 130304
       },
       "more4": {
@@ -1603,8 +1613,13 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 2000,
-        "size": 2000
+        "length": 1424,
+        "size": 1424
+      },
+      "state_more16": {
+        "at": "0xC018FCC0",
+        "length": 576,
+        "size": 576
       },
       "state_more22": {
         "at": "0xC0188A00",
