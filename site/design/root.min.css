@@ -461,7 +461,7 @@ button:disabled, .button:disabled, .btn:disabled,
   transform: rotate(-10deg) scale(1.15);
 }
 
-.ui-card :is(h3, h4),
+.ui-card :where(h3, h4),
 .ui-card-title {
   margin: 0;
   font-family: var(--font-display);
@@ -472,7 +472,7 @@ button:disabled, .button:disabled, .btn:disabled,
 }
 
 /* Text unter dem Titel. Titel und Zeilen neben einem Bild stehen zusammen in ui-card-body. */
-.ui-card p {
+.ui-card :where(p) {
   color: var(--color-text-secondary);
   font-size: var(--text-md);
   line-height: var(--leading-normal);

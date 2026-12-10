@@ -230,12 +230,17 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
     el("li", { textContent: t("splash.step.see") }),
     el("li", {}, tNodes("splash.step.viewer", { folder: el("code", { textContent: SPLASH_FOLDER }) })),
   ]);
-  const galleryPage = el("div", { className: "cee-splash-page", id: "cee-splash-page-gallery" }, [
-    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("splash.title") }), makeOwn]),
-    el("p", { className: "cee-splash-lead", textContent: t("splash.lead") }),
-    gallery,
-    el("h3", { className: "cee-splash-head", textContent: t("splash.howto") }),
-    Object.assign(steps(), { id: "cee-splash-steps" }),
+  const galleryPage = el("div", { className: "cee-home", id: "cee-splash-page-gallery" }, [
+    el("div", { className: "cee-sec" }, [
+      el("h1", { className: "cee-home-title", textContent: t("splash.title") }),
+      el("p", { textContent: t("splash.lead") }),
+      el("div", { className: "actions" }, [makeOwn]),
+      gallery,
+    ]),
+    el("div", { className: "cee-sec" }, [
+      el("h2", { textContent: t("splash.howto") }),
+      Object.assign(steps(), { id: "cee-splash-steps" }),
+    ]),
   ]);
   const detailHead = el("div", { className: "cee-detail-head", id: "cee-splash-detail-head" });
   const detailPage = el("div", { className: "cee-splash-page cee-detail", id: "cee-splash-page-detail", hidden: true }, [back("cee-splash-detail-back"), detailHead]);

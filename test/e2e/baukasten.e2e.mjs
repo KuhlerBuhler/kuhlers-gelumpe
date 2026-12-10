@@ -128,7 +128,7 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
   await open(page);
   await page.click("#cee-baukasten-page-editor");
   await page.click("#cee-bk-new-ifx");
-  assert.equal(await page.locator("#cee-bk-blocks .cee-bk-block").count(), 2, "an insert effect has two blocks");
+  assert.equal(await page.locator("#cee-bk-blocks .ui-card").count(), 2, "an insert effect has two blocks");
   // Abbrechen goes back to the start; with nothing changed it does not ask.
   await page.click("#cee-bk-fx-cancel");
   await page.locator("#cee-bk-fx-start").waitFor();

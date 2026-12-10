@@ -63,6 +63,7 @@ const OLD_APP_CARDS = [
   "cee-entry-steps", "cee-entry-step", "cee-device-card", "cee-device-card-text", "cee-device-card-out",
   "cee-patch-card", "cee-patch-pick", "cee-patch-mark", "cee-patch-device-card", "cee-patch-korg-card",
   "cee-catalog-card", "cee-catalog-open", "cee-own-card", "cee-bk-card", "cee-splash-item",
+  "cee-feature", "cee-bk-block",
 ];
 
 test("ui-card is the only card", () => {

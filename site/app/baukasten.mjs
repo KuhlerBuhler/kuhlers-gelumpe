@@ -183,10 +183,9 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   // ---- Katalog ----------------------------------------------------------------------
   const fxCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-fx-catalog" }, FX_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
   const modCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
-  const catalogTitle = el("h2", { className: "cee-bk-title", textContent: t("bk.fx") });
-  const catalogPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-catalog" }, [
-    el("p", { className: "cee-bk-lead", textContent: t("bk.lead") }),
-    catalogTitle, fxCatalog, modCatalog,
+  const catalogTitle = el("h1", { className: "cee-home-title", textContent: t("bk.fx") });
+  const catalogPage = el("div", { className: "cee-home", id: "cee-bk-page-catalog" }, [
+    el("div", { className: "cee-sec" }, [catalogTitle, el("p", { textContent: t("bk.lead") }), fxCatalog, modCatalog]),
   ]);
 
   // ---- Editor: effect ---------------------------------------------------------------
@@ -489,7 +488,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       // (data/map/fx-labels.mjs), the order puts what shapes the sound before EQ and the rest.
       const sections = PARAM_ORDER.map(id => [id, params.filter(p => labelFor(p.name).group === id)]).filter(([, list]) => list.length);
       const pick = el("button", { type: "button", className: `btn sm${s.unit ? "" : " cee-primary"}`, onclick: () => choose(s.stage) }, s.unit ? [icon("swap"), t("bk.block.other")] : [t("bk.block.pick")]);
-      const card = el("div", { className: `cee-bk-block${s.unit ? "" : " cee-bk-block-empty"}`, id: `${pre}-block-${i + 1}` }, s.unit ? [
+      const card = el("div", { className: `ui-card ui-card--static${s.unit ? "" : " cee-bk-block-empty"}`, id: `${pre}-block-${i + 1}` }, s.unit ? [
         el("div", { className: "cee-bk-block-head" }, [
           el("h4", { textContent: localize(label) }),
           group ? el("span", { className: "cee-bk-group-name", textContent: localize(group) }) : null,
@@ -648,7 +647,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const word = (list, v) => { const key = list.find(([x]) => x === v)?.[1]; return key ? t(key) : String(v); };
     const used = m.slots.map((s, k) => [s, k]).filter(([s]) => s.source !== 2 && s.target !== 0);
     const curveOf = CURVES.find(([v]) => v === m.curve);
-    return el("div", { className: "cee-bk-block", id: "cee-bk-detail-mod" }, [
+    return el("div", { className: "ui-card ui-card--static", id: "cee-bk-detail-mod" }, [
       el("p", { className: "ui-field-label", textContent: t("bk.wave") }),
       el("p", { className: "cee-bk-wave-name" }, curveOf ? [wave(curveOf[2]), t(curveOf[1])] : [String(m.curve)]),
       el("div", { className: "cee-bk-params" }, [
@@ -700,7 +699,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       target.set(s.target);
       const follow = el("input", { type: "checkbox", id: `cee-bk-follow-${k}`, checked: !!s.follow });
       follow.addEventListener("change", () => { s.follow = follow.checked ? 1 : 0; });
-      return el("div", { className: "cee-bk-block", id: `cee-bk-slot-${k + 1}` }, [
+      return el("div", { className: "ui-card ui-card--static", id: `cee-bk-slot-${k + 1}` }, [
         el("h3", { textContent: t("mod.slot.title", { n: k + 1 }) }),
         el("p", { className: "ui-field-label", textContent: t("bk.slot.what") }), source.node,
         el("p", { className: "ui-field-label", textContent: t("bk.slot.moved") }), target.node,

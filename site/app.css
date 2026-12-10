@@ -378,10 +378,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-lcd-off: var(--color-print-ink);
 }
 
-.cee-emu-export {
-  margin-top: var(--space-8);
-}
-
 .cee-icon {
   flex-shrink: 0;
   width: var(--space-5);
@@ -404,13 +400,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   align-items: center;
   gap: var(--space-3) var(--space-4);
   margin-bottom: var(--space-4);
-}
-
-.cee-emu-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .cee-emu-status {
@@ -1471,6 +1460,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: flex;
   flex-direction: column;
   gap: var(--space-14);
+}
+
+.cee-home[hidden] {
+  display: none;
 }
 
 .cee-note {
@@ -2537,19 +2530,6 @@ select,
   color: var(--color-accent-primary);
 }
 
-/* Plugins-Seite: Typografie der Liste. Die Abschnittstitel sind Beschriftungen, keine Seitenüberschriften, und tragen ihren Abstand nach oben selbst. */
-.cee-list-title {
-  margin: var(--space-6) 0 var(--space-2);
-  font-family: var(--font-sans);
-  font-size: var(--text-xs);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-}
-
-.cee-list-title:first-child { margin-top: 0; }
-
 .cee-plugin-title {
   font-size: var(--text-sm);
   font-weight: 600;
@@ -2971,46 +2951,9 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   #cee-console { height: auto; }
 }
 
-/* Features (features.mjs): one list per group, an entry is its name, what it does and what to press. */
-.cee-features {
-  display: grid;
-  /* at least 22rem a card, at most four in a row: wider cards read better than a row of thin ones */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(22rem, (100% - 3 * var(--space-3)) / 4)), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-feature {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-}
-
-.cee-feature > * {
-  margin: 0;
-}
-
-/* The picture of the display across the whole card, like a plugin's in the catalog. */
-.cee-feature canvas {
-  width: 100%;
-}
-
-.cee-feature h3 {
-  font-size: var(--text-md);
-}
-
-.cee-feature p {
-  color: var(--color-text-secondary);
-}
-
+/* Features (features.mjs): one card grid per group, a card is its name, what it does and what to press. */
 /* What to press: one line after what it does, the keys in the main text colour. */
-.cee-feature .cee-feature-how {
+.ui-card .cee-feature-how {
   color: var(--color-text-primary);
 }
 
@@ -3038,9 +2981,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   vector-effect: non-scaling-stroke;
   stroke-width: 1px;
 }
-
-.cee-feature-where [data-device="red"] { --cee-device-tone: var(--color-status-error); }
-.cee-feature-where [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
 
 /* The firmware goes onto the display of a switched-off Electribe (emulator.mjs): the display is the drop target. */
 .cee-e2-screen .cee-lcd-frame {
@@ -3268,20 +3208,13 @@ button.cee-text-link:hover {
 .cee-bk-page > *,
 .cee-bk-shelf > *,
 .cee-bk-builder > *,
-.cee-bk-steps > *,
-.cee-bk-mod-body > *,
-.cee-bk-block > * {
+.cee-bk-mod-body > * {
   margin: 0;
-}
-
-.cee-bk-lead {
-  color: var(--color-text-secondary);
 }
 
 .cee-bk-page,
 .cee-bk-shelf,
 .cee-bk-builder,
-.cee-bk-steps,
 .cee-bk-blocks,
 .cee-bk-mod-body {
   display: flex;
@@ -3292,24 +3225,13 @@ button.cee-text-link:hover {
 .cee-bk-page[hidden],
 .cee-bk-builder[hidden],
 .cee-bk-catalog[hidden],
-.cee-bk-shelf[hidden],
-.cee-bk-steps[hidden] {
+.cee-bk-shelf[hidden] {
   display: none;
 }
 
 .cee-bk-title {
   font-family: var(--font-display);
   font-size: var(--text-xl);
-}
-
-.cee-bk-block {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
 }
 
 /* The trash can sits above the button that reaches over the whole card. */

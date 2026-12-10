@@ -863,7 +863,9 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   const PAGES = [
-    { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page" }, [catalog]) },
+    { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
+      el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), catalog]),
+    ]) },
     { id: "mine", title: t("plugins.page.mine"), node: ownShelf },
     { id: "editor", title: t("plugins.page.editor"), node: split },
     { id: "docs", title: t("plugins.page.docs"), node: docsPage },
