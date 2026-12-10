@@ -1651,22 +1651,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   visibility: visible;
 }
 
-/* Reduced motion: no turns, every sentence stands below the first, smaller. */
-html[data-motion="reduce"] .cee-start-title {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-html[data-motion="reduce"] .cee-start-title-line {
-  visibility: visible;
-}
-
-html[data-motion="reduce"] .cee-start-title-line:not(:first-child) {
-  font-size: var(--text-2xl);
-  line-height: 1.25;
-  letter-spacing: 0;
-  color: var(--color-text-secondary);
+/* Reduced motion: the sentences still take turns, one at a time in the same spot, but they switch at once, no intro. */
+html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
+  animation: none;
 }
 
 .cee-start-title-e3 {

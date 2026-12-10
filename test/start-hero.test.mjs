@@ -102,8 +102,7 @@ test("the title's sentences take turns round and round, the first stands longer"
   assert.ok(TITLE_FIRST > TITLE_HOLD && TITLE_HOLD >= 2000, "each one stands a few seconds");
 });
 
-test("with reduced motion, or a single sentence, the title stays on the first", () => {
-  for (const i of [0, 1, 5]) assert.equal(nextTitle(i, 9, true), 0);
+test("a single sentence stays where it is", () => {
   assert.equal(nextTitle(0, 1), 0);
   assert.equal(nextTitle(0, 0), 0);
 });

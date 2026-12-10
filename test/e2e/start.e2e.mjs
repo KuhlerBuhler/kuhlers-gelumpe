@@ -186,17 +186,34 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
   assert.deepEqual(page.errors, []);
 });
 
-test("with reduced motion the title shows all its sentences at once, one below the other, and never turns", async () => {
+test("with reduced motion the title still shows one sentence at a time and turns, but switches at once, in the same room", async () => {
+  const normal = await returning(await h.page());
+  const room = await normal.locator("#cee-start-title").evaluate(n => n.getBoundingClientRect().height);
   const page = await h.page();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await returning(page);
-  await page.clock.fastForward(TITLE_FIRST + 9 * TITLE_HOLD);
-  const lines = await page.locator(".cee-start-title-line").evaluateAll(l => l.map(n => ({ opacity: getComputedStyle(n).opacity, visibility: getComputedStyle(n).visibility, top: n.getBoundingClientRect().top })));
-  assert.equal(await turn(page), 0, "no turns");
-  assert.ok(lines.every(l => l.opacity === "1" && l.visibility === "visible"), "every sentence shows");
-  assert.ok(lines.every((l, i) => i === 0 || l.top > lines[i - 1].top), "one below the other");
+  const state = () => page.locator("#cee-start-title").evaluate(title => ({
+    height: title.getBoundingClientRect().height,
+    visible: [...title.querySelectorAll(".cee-start-title-line")].map(n => getComputedStyle(n).visibility === "visible"),
+    running: title.getAnimations({ subtree: true }).filter(a => a.playState === "running").length,
+    animated: [...title.querySelectorAll(".cee-start-title-line > span")].filter(n => getComputedStyle(n).animationName !== "none").length,
+  }));
+  const one = at => [...Array(9)].map((_, i) => i === at);
+  let now = await state();
+  assert.deepEqual(now.visible, one(0), "only the first sentence");
+  assert.equal(now.height, room, "the same room as without reduced motion");
+  await page.clock.fastForward(TITLE_FIRST);
+  await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
+  now = await state();
+  assert.deepEqual(now.visible, one(1), "it turns, still one at a time");
+  assert.equal(now.height, room);
+  assert.equal(now.running, 0, "no intro, no fade: the switch is instant");
+  assert.equal(now.animated, 0);
+  await page.clock.fastForward(TITLE_HOLD);
+  await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(3)").classList.contains("is-on"));
+  assert.deepEqual((await state()).visible, one(2), "at the same pace as without reduced motion");
   assert.equal(await titled(page), 1);
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(page.errors, []);
+  assert.deepEqual(normal.errors, []);
 });

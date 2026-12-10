@@ -4,7 +4,8 @@
  * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
  * only while he falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked
  * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
- * the CSS stops every animation, the title shows all its sentences at once and Blechy falls without spinning.
+ * the CSS stops every animation, the title's sentences switch at once without their intro and Blechy falls without
+ * spinning.
  */
 
 import { appFiles, systemOf } from "./changelog.mjs";
@@ -69,9 +70,9 @@ export const TITLE_HOLD = 3500;
 
 const reduced = () => document.documentElement.dataset.motion === "reduce";
 
-/** The sentence after `index` of `count`: round and round, always the first with reduced motion. */
-export function nextTitle(index, count, reduce = false) {
-  return reduce || count < 2 ? 0 : (index + 1) % count;
+/** The sentence after `index` of `count`: round and round. */
+export function nextTitle(index, count) {
+  return count < 2 ? 0 : (index + 1) % count;
 }
 
 /** How long sentence `index` stands before the next one comes. */
@@ -79,14 +80,14 @@ export const holdOf = index => (index === 0 ? TITLE_FIRST : TITLE_HOLD);
 
 /**
  * Turns the title's sentences (`.cee-start-title-line`, the one shown carries `is-on`). A turn waits while the hero is
- * out of view; with reduced motion the CSS shows every sentence and the turns stop on the first.
+ * out of view. With reduced motion the turns go on, the CSS only drops the intro, so a sentence switches at once.
  */
 function rotateTitle(title, shown) {
   const lines = [...(title?.querySelectorAll(".cee-start-title-line") ?? [])];
   if (lines.length < 2) return;
   let at = 0;
   const tick = () => {
-    const next = shown() || reduced() ? nextTitle(at, lines.length, reduced()) : at;
+    const next = shown() ? nextTitle(at, lines.length) : at;
     if (next !== at) {
       at = next;
       lines.forEach((line, i) => line.classList.toggle("is-on", i === at));
