@@ -1559,7 +1559,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-muted);
 }
 
-/* The start page (start.mjs) shows one of its two views, the welcome or the hub. */
+/* The start page (start.mjs) shows the hero, then one of its two views, the welcome or the hub. */
 .cee-start-view[hidden] {
   display: none;
 }
@@ -1595,7 +1595,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin-bottom: var(--space-5);
 }
 
-/* Welcome: the hero (title, lead, two ways on) beside the tilted Electribe, then what GELUMPE holds. */
+/* The hero on top of both views (title, lead, two ways on) beside the tilted Electribe. */
 .cee-start-hero {
   position: relative;
   min-height: min(37rem, 80vh);
@@ -1630,8 +1630,32 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-primary);
 }
 
-.cee-start-title > span {
+.cee-start-title-line > span {
   display: inline-block;
+}
+
+/* The title's sentences take turns in one spot (start-hero.mjs): the spot keeps the room of the tallest, nothing below
+   jumps. Only the shown one is visible, never two at once, so nothing covers another; the next one comes in with
+   the intro's animation. The heading's aria-label names it by the first sentence. */
+.cee-start-title {
+  display: grid;
+  align-items: start;
+}
+
+.cee-start-title-line {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  /* A switch is instant: no transition, not even the reduce rule's short one, may keep two sentences visible. */
+  transition: none;
+}
+
+.cee-start-title-line.is-on {
+  visibility: visible;
+}
+
+/* Reduced motion: the sentences still take turns, one at a time in the same spot, but they switch at once, no intro. */
+html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
+  animation: none;
 }
 
 .cee-start-title-e3 {
@@ -1659,6 +1683,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 .cee-start-hero .actions {
   gap: var(--space-3);
+}
+
+.cee-start-hero .btn[hidden] {
+  display: none;
 }
 
 .cee-start-hero .btn,
@@ -1842,7 +1870,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   color: var(--color-text-secondary);
 }
 
-/* The intro plays once: title parts in turn, then lead, buttons and Blechy; cards rise as they scroll in. */
+/* The intro plays once: title parts in turn, then lead, buttons and Blechy; cards rise as they scroll in. Each title
+   sentence plays its part of it again when its turn comes. */
 @keyframes cee-start-up { from { opacity: 0; transform: translateY(18px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
 @keyframes cee-start-reveal {
   0% { opacity: 0; filter: blur(16px); transform: scale(1.12); letter-spacing: 0.08em; }
@@ -1857,9 +1886,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 @keyframes cee-start-card-in { from { opacity: 0; translate: 0 28px; } to { opacity: 1; translate: 0 0; } }
 @keyframes cee-bly-in { from { opacity: 0; filter: blur(8px); } to { opacity: 0.9; filter: blur(0); } }
 
-.cee-start-anim .cee-start-in1 { animation: cee-start-up 700ms var(--ease-out) 100ms both; }
-.cee-start-anim .cee-start-in2 { animation: cee-start-reveal 900ms var(--ease-out) 600ms both; }
-.cee-start-anim .cee-start-in3 { animation: cee-start-up 700ms var(--ease-out) 1300ms both; }
+.cee-start-anim .is-on > .cee-start-in1 { animation: cee-start-up 700ms var(--ease-out) 100ms both; }
+.cee-start-anim .is-on > .cee-start-in2 { animation: cee-start-reveal 900ms var(--ease-out) 600ms both; }
+.cee-start-anim .is-on > .cee-start-in3 { animation: cee-start-up 700ms var(--ease-out) 1300ms both; }
 .cee-start-anim .cee-start-in4 { animation: cee-start-up 600ms ease-out 1800ms both; }
 .cee-start-anim .cee-start-dev { animation: cee-start-dev-in 1100ms var(--ease-out) 600ms both; }
 .cee-start-anim .cee-start-dev-float { animation: cee-start-float 9s ease-in-out infinite; }
@@ -1867,7 +1896,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 @supports (animation-timeline: view()) {
   /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
-  html:not([data-motion="reduce"]) .cee-start-anim .ui-card {
+  html:not([data-motion="reduce"]) .cee-start-anim #cee-start-welcome .ui-card {
     animation: cee-start-card-in linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 45%;
