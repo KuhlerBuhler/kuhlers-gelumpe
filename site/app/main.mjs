@@ -809,7 +809,7 @@ function boot() {
   const forward = el("input", { type: "checkbox", role: "switch", id: "cee-term-forward" });
   nav.console(el("label", { className: "ui-switch cee-term-forward" }, [forward, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("app.forward")]));
   terminal = terminalPanel($("#cee-terminal"), {
-    terminal: new Terminal({ device, emulator, probe, forward: () => forward.checked }),
+    terminal: new Terminal({ device, emulator, probe, forward: () => forward.checked, refusal: () => t("console.direct.writes") }),
     device, scripts, forward,
     lack: () => emulator.lack("sysex"),
     power: () => emulator.powerOn(),

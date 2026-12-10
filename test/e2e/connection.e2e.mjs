@@ -258,6 +258,37 @@ test("a device whose RAM cannot be read: a press on the drawing says once why it
   assert.equal(await toast(page, "kein BLECHTRIBE").count(), 1);
 });
 
+async function typeCommand(page, code) {
+  await page.click("#cee-tab-console");
+  await page.fill("#cee-term-input", code);
+  await page.press("#cee-term-input", "Enter");
+  await page.locator(".cee-term-in", { hasText: `> ${code}` }).last().waitFor();
+}
+
+test("console with a real device and the emulator off: a key goes to the device and the console says so", async () => {
+  const page = await open({ query: "?remote&vsb=remote.vsb" });
+  await connect(page);
+  const toasts = () => page.locator("#app-toasts .cee-toast").allTextContents();
+  const known = await toasts();
+  await typeCommand(page, 'KORG.press("menu")');
+  await page.locator(".cee-term-out", { hasText: "menu gedrückt" }).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.__ceeRemote), [{ message: [0, 9, 1, 0, 0] }, { message: [0, 9, 0, 0, 0] }]);
+  assert.deepEqual(await toasts(), known, "no toast for a console command");
+  assert.deepEqual(page.errors, []);
+});
+
+test("console with a real device: a command that fails is a line in the console, not a toast", async () => {
+  const page = await open({ query: "?remote" });
+  await connect(page);
+  const toasts = () => page.locator("#app-toasts .cee-toast").allTextContents();
+  const known = await toasts();
+  await typeCommand(page, 'KORG.press("menu")');
+  await page.locator(".cee-term-error", { hasText: "nimmt keine Tasten vom Rechner an" }).waitFor();
+  await typeCommand(page, "KORG.screen.set([])");
+  await page.locator(".cee-term-error", { hasText: "Probe im Emulator" }).waitFor();
+  assert.deepEqual(await toasts(), known, "no toast for a console command");
+});
+
 /** The display's RAM address and a hash of what the drawing shows. */
 const displayAt = page => page.evaluate(async () => (await import("/src/map/index.mjs")).BLOCKS.get("display").meta.ram);
 const hash = () => {
