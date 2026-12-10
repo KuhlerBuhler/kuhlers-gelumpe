@@ -57,8 +57,9 @@ Stand develop `31ec20b706dc`, offline gerechnet (hergeleitet):
 - Der größte Posten wiederholten Codes ist der gleiche Einstieg der Haken von `pattern-switch`, `tap-motion`,
   `note-assistant` und `dice` (je 100 bis 132 Byte). Zusammen lohnt das Zusammenlegen höchstens rund 1,4 KiB.
 - Gegen Hacktribe 2.02 findet der Vergleich 172 Byte Patchcode, der im Original schon steht (zwei Läufe in der Laufzeit bei
-  `0xC0157724` und `0xC015776C`), und keine Funktion, die zur Hälfte aus Firmwarecode besteht. Gegen Korgs rotes und blaues
-  Original läuft der Vergleich auf GitHub.
+  `0xC0157724` und `0xC015776C`), und keine Funktion, die zur Hälfte aus Firmwarecode besteht. Der Lauf auf GitHub gegen
+  Korgs rotes und blaues Original findet dasselbe: je 172 Byte in denselben zwei Läufen (blau bei `0xC0157710` und
+  `0xC0157758`), keine Funktion zur Hälfte aus Firmwarecode.
 
 Quelle: Messung 2026-11-20/firmware-speicherbudget
 
