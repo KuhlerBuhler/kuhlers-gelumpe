@@ -7,7 +7,8 @@ in e2sSample.all leave the slot to the firmware; SHIFT held with the selected pa
 and a touch paints it into the pattern (points 0x3B04.. and 0x3B82.., header 0x3B03), none of it reaching the firmware,
 the DSP memory then holding the render of the drawn points; releasing SHIFT gives the firmware screen back; SHIFT with
 another part selected, or a touch without SHIFT, stays the firmware's; the SHIFT LED blinks while the selected part plays
-498; WRITE keeps the points and a new start renders them; IMPORT SAMPLE's destination steps over 499.
+498; WRITE keeps the points and a new start renders them; EXIT + pad leaves the wave, loading the pattern again brings the
+stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499.
 What the DSP makes of the loop (pitch, the loop seam) is not modelled.
 
     tools/emu/.venv/bin/python tools/emu/paint_osc_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
@@ -26,6 +27,7 @@ import ht_osc_cases as hc  # noqa: E402
 import import_slots_cases as isc  # noqa: E402
 import menu_cases as mc  # noqa: E402
 import paint_osc  # noqa: E402
+import pswitch_cases  # noqa: E402
 from dsp_model import DspModel  # noqa: E402
 from machine import load_flash  # noqa: E402
 from mfx_cases import PATTERN_SLOTS, DspLog  # noqa: E402
@@ -41,6 +43,9 @@ META = 0xC036AD88
 ROW_OF = 0xC004E2F0
 TOUCHPAD, SHIFT, SHIFT_LED, MASTER_FX = 0x22, 0x0A, 10, 6
 STROKE = ((100, 100), (400, 500), (900, 900), (600, 200))     # raw touchpad X, Y
+OVER = ((50, 1000), (1000, 20))                                # a second stroke over the whole width
+EXIT = 0x0D
+SAMPLE_TEST = 0xC007DEAC
 MFX_BYTES = (61, 62, 63)                                       # the pattern's Master FX number and its X/Y
 
 
@@ -306,6 +311,62 @@ def case_write(payload, flash):
                   f"{sum(a != b for a, b in zip(got, paint_osc.render(drawn)))} of 512 samples differ")]
 
 
+def case_reset(payload, flash):
+    """Part 1 on 498 and a wave stored with WRITE, then painted over: EXIT + pad 1 (the BLECH shortcut, part bytes 2 to 0x2F from
+    the stored pattern) keeps part 1 on 498 and leaves the wave as painted, since the wave belongs to the pattern, not to a part;
+    loading the pattern again (PATTERN CONFIRM off, the wheel one away and back, stopped) gives the stored wave back, in the
+    pattern and in the DSP memory."""
+    box = ready(payload, flash)
+    dev = box.dev
+    dsp = DspModel.attach(dev.m)
+    dev.m.press(SHIFT, True)
+    dev.run(0.3)
+    touch(dev)
+    dev.m.press(SHIFT, False)
+    dev.run(1.0)
+    stored = live_points(box)
+    mc.press(dev, "write", wait=0.6)
+    mc.press(dev, "write", wait=3.0)
+    dev.m.press(SHIFT, True)
+    dev.run(0.3)
+    touch(dev, OVER)
+    dev.m.press(SHIFT, False)
+    dev.run(1.0)
+    drawn = live_points(box)
+    dev.m.press(EXIT, True)
+    dev.run(0.2)
+    dev.m.send([4, 0, 0, 100, 1])
+    dev.run(0.1)
+    dev.m.send([4, 0, 0, 0, 0])
+    dev.run(0.3)
+    dev.m.press(EXIT, False)
+    dev.run(1.0)
+    after_pad = live_points(box), box.sample(0)
+    dev.m.uc.mem_write(pswitch_cases.spec.PS_SETTING, struct.pack("<I", 0))    # PATTERN CONFIRM off: the wheel loads at once
+    for step in (1, -1):
+        dev.turn(step)
+        dev.run(2.5)
+    back = live_points(box)
+    got = dsp.samples(dev.u32(PAINT + PO_DSP_AT), paint_osc.SAMPLES)
+    return [entry("exit-pad-laesst-die-welle", drawn != stored and after_pad == (drawn, SLOT),
+                  f"painted over the stored wave {drawn != stored}; after EXIT + pad 1: wave as painted {after_pad[0] == drawn}, "
+                  f"part 1 on {after_pad[1]}"),
+            entry("neu-laden-holt-die-gespeicherte-welle", back == stored and got == paint_osc.render(stored) and not dev.m.asserts,
+                  f"pattern {back == stored}, DSP {sum(a != b for a, b in zip(got, paint_osc.render(stored)))} of 512 samples differ")]
+
+
+def case_sample_edit(payload, flash):
+    """SAMPLE EDIT never shows DRAWN WAVE: the firmware's slot test (0xC007DEAC, SELECT SAMPLE and SAMPLE EDIT's dial step by
+    it) says 498 holds no sample, while the firmware's own test past the hook says it does."""
+    box = ready(payload, flash)
+    dev = box.dev
+    model = dev.call(0xC0035AD8)
+    ours = dev.call(SAMPLE_TEST, model, SLOT)
+    firmware = dev.call(SAMPLE_TEST + 4, model, SLOT << 16)
+    return [entry("sample-edit-versteckt-499", state(dev) == 1 and ours == 0 and firmware == 1 and not dev.m.asserts,
+                  f"state {state(dev)}, slot test of 498 {ours}, the firmware's own {firmware}")]
+
+
 def case_import_pick(payload, flash):
     """IMPORT SAMPLE's destination: up from 498 lands on 500, down from 500 on 498 (499 is DRAW WAVE's)."""
     dev = isc.boot(payload, flash, isc.card())
@@ -320,7 +381,7 @@ def case_import_pick(payload, flash):
 
 
 GROUPS = (case_load, case_kill, case_user_sample, case_paint, case_firmware_touch, case_selected_part, case_led, case_write,
-          case_import_pick)
+          case_reset, case_sample_edit, case_import_pick)
 
 
 def group_entries(payload, flash, i):
