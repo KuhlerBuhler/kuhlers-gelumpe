@@ -1085,7 +1085,8 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-fw-blechHt");
   await page.click("#cee-patch-next");
-  assert.deepEqual(await goals(), ["updateUsb", "updateCard", "blech", "original"]);
+  assert.deepEqual(await goals(), ["blechHt", "updateUsb", "updateCard", "blech", "original"], "the running BLECH + Hacktribe anew from Korg's firmware first");
+  assert.match(await page.locator("#cee-patch-wiz-blechHt").textContent(), /^Neu aus Korgs Firmware.*mit Hacktribe neu, du brauchst keine Datei von der Karte$/);
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-blue");
@@ -1105,7 +1106,9 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-fw-blech");
   await page.click("#cee-patch-next");
-  assert.deepEqual(await goals(), ["updateUsb", "updateCard", "blechHt", "original"]);
+  assert.deepEqual(await goals(), ["blech", "updateUsb", "updateCard", "blechHt", "original"], "the running BLECH anew from Korg's firmware first");
+  assert.match(await page.locator("#cee-patch-wiz-blech").textContent(), /^Neu aus Korgs FirmwareDie App lädt Korgs Firmware und baut BLECHTRIBE neu, du brauchst keine Datei von der Karte$/);
+  assert.match(await page.locator("#cee-patch-wiz-blechHt").textContent(), /^BLECHTRIBE \+ Hacktribe/, "the other BLECH keeps its name");
 
   // the update over USB: no file to drop, no download, the copy goes back over the cable
   await page.click("#cee-patch-wiz-updateUsb");
@@ -1338,6 +1341,28 @@ test("patcher: from Hacktribe to BLECH alone the red's Korg file is patched with
   await h.download(page, () => page.click("#cee-patch-download"));
   assert.doesNotMatch(await page.locator("#cee-patch-done").textContent(), /Zurück zu Korgs Original/);
   assert.match(await page.locator("#cee-patch-guide-copy").textContent(), /KORG\/hacktribe\/.*KORG\/blechtribe\//, "the samples come from where Hacktribe kept them");
+  assert.deepEqual(page.errors, []);
+});
+
+test("patcher: BLECH that runs is built anew from Korg's red file, without a file from the card, for KORG/blechtribe/System", async () => {
+  const { original } = await fakeFirmware();
+  const page = await h.page();
+  await page.route(/\/src\/patcher\.mjs$/, async route => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace(STOCK_SHA256, expected.fake.original) });
+  });
+  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+  await page.click("#cee-tab-patcher");
+  await page.locator(".cee-patch-title").waitFor();
+  await wizard(page, "red", "blech", "blech");
+  assert.equal(await page.isVisible("#cee-patch-source-box"), true, "Korg's firmware is offered, as from the original");
+  assert.equal(await page.isVisible("#cee-patch-usb"), false, "no update box");
+  assert.equal(await page.isVisible("#cee-patch-update-lead"), false, "no file from the card asked for");
+  await patched(page, original);
+  assert.equal(await page.isVisible("#cee-patch-ht-warn"), false);
+  assert.equal(await page.locator("#cee-patch-path").textContent(), "KORG/blechtribe/System/SYSTEM.VSB", "the folder BLECH runs from");
+  assert.equal(await page.isVisible("#cee-patch-target-not"), false, "no warning against the folder it goes to");
+  await h.download(page, () => page.click("#cee-patch-download"));
   assert.deepEqual(page.errors, []);
 });
 

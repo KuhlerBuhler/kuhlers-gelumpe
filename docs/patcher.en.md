@@ -91,9 +91,14 @@ All of them apply together. The page applies them in the browser, and the result
 
 ### Which firmware you can start from
 
-The page starts with two questions before the four steps: "Which Electribe do you have?" (blue, red, blue with
-Hacktribe, red with Hacktribe) and "What do you want?" (BLECHTRIBE, BLECHTRIBE + Hacktribe, or Update only; with Hacktribe
-already on it only BLECHTRIBE and update). Step 1 then shows only what that path needs: for an update the USB read and the
+The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black),
+"Which firmware runs on it?" (Original, Hacktribe, BLECHTRIBE, BLECHTRIBE + Hacktribe) and "What do you want?" with the
+goals that can be reached from there (`goalsFor` in `src/patcher.mjs`). From the original: BLECHTRIBE or BLECHTRIBE +
+Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, "Fresh from Korg's firmware" comes
+first: the app loads Korg's firmware and builds the same BLECHTRIBE (with or without Hacktribe) again, no file from the
+card is needed. After it come the update over USB, the update over the SD card, the other BLECHTRIBE and back to the
+original. On the blue with Hacktribe, BLECHTRIBE without Hacktribe goes only through the original. The finished file goes
+into the folder the running firmware reads (`KORG/blechtribe/System/` under BLECHTRIBE). Step 1 then shows only what that path needs: for an update the USB read and the
 field for the file from the card, otherwise Korg's file for the right Electribe (always the red one for Hacktribe) and
 the field. The choice sets the route on Korg's original and the Electribe for the head; an Electribe on the cable wins.
 Dropping a file right away skips the questions and shows everything as before. Every step has a back button.

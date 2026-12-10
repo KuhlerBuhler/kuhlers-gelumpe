@@ -400,6 +400,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     updateCard: ["patcher.wiz.updateCard", () => "patcher.wiz.updateCard.note"],
     original: ["patcher.wiz.original", () => "patcher.wiz.original.note"],
   };
+  const FRESH = {
+    blech: ["patcher.wiz.fresh", () => "patcher.wiz.fresh.note"],
+    blechHt: ["patcher.wiz.fresh", () => "patcher.wiz.fresh.noteHt"],
+  };
 
   /** A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. */
   function choiceGroup(id, label) {
@@ -453,7 +457,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const wizGoals = choiceGroup("cee-patch-wiz-goals", t("patcher.wiz.goal"));
   function renderGoals() {
     wizGoals.replaceChildren(...goalsFor(wiz.firmware, hwOf()).map(({ id, locked }) => {
-      const [name, sub] = GOALS[id];
+      // the BLECH that runs, built anew: named after where it comes from, since it needs no file from the card
+      const [name, sub] = id === wiz.firmware ? FRESH[id] : GOALS[id];
       return choiceCard(`cee-patch-wiz-${id}`, id, cardText(name, locked ?? sub()), value => { wiz.goal = value; }, { locked });
     }));
   }
