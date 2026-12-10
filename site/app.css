@@ -1645,6 +1645,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-start-title-line {
   grid-area: 1 / 1;
   visibility: hidden;
+  /* A switch is instant: no transition, not even the reduce rule's short one, may keep two sentences visible. */
+  transition: none;
 }
 
 .cee-start-title-line.is-on {

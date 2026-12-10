@@ -169,7 +169,8 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
   const lines = page.locator(".cee-start-title-line");
   assert.equal(await lines.count(), 9);
   assert.deepEqual(await lines.evaluateAll(l => l.map(n => n.getAttribute("aria-hidden"))), [null, ...Array(8).fill("true")], "only the first sentence is read out");
-  const height = () => page.locator("#cee-start-title").evaluate(n => n.getBoundingClientRect().height);
+  // whole pixels: the intro's letter-spacing leaves sub-pixel noise, a jump is a line or more
+  const height = () => page.locator("#cee-start-title").evaluate(n => Math.round(n.getBoundingClientRect().height));
   const first = await height();
   assert.equal(await turn(page), 0);
   await page.clock.fastForward(TITLE_FIRST);
@@ -188,13 +189,13 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
 
 test("with reduced motion the title still shows one sentence at a time and turns, but switches at once, in the same room", async () => {
   const normal = await returning(await h.page());
-  const room = await normal.locator("#cee-start-title").evaluate(n => n.getBoundingClientRect().height);
+  const room = await normal.locator("#cee-start-title").evaluate(n => Math.round(n.getBoundingClientRect().height));
   const page = await h.page();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.clock.install();
   await returning(page);
   const state = () => page.locator("#cee-start-title").evaluate(title => ({
-    height: title.getBoundingClientRect().height,
+    height: Math.round(title.getBoundingClientRect().height),
     visible: [...title.querySelectorAll(".cee-start-title-line")].map(n => getComputedStyle(n).visibility === "visible"),
     running: title.getAnimations({ subtree: true }).filter(a => a.playState === "running").length,
     animated: [...title.querySelectorAll(".cee-start-title-line > span")].filter(n => getComputedStyle(n).animationName !== "none").length,
