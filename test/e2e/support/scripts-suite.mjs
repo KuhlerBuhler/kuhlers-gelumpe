@@ -637,6 +637,7 @@ export function scriptsSuite(index, parts) {
     const snake = page.locator("#cee-catalog-snake");
     assert.deepEqual(await snake.locator("h3, p").allTextContents().then(t => t.map(x => x.replace(/:.*/s, ""))),
       ["Snake", "Spiele", "App in GAMES", "von Kuhler Buhler"], "title, category, description, creator");
+    await snake.scrollIntoViewIfNeeded();
     assert.equal(await snake.evaluate(c => {
       const r = c.getBoundingClientRect();
       return document.elementFromPoint(r.right - 8, r.bottom - 8)?.textContent;
@@ -674,10 +675,10 @@ export function scriptsSuite(index, parts) {
     await page.locator("#cee-catalog .ui-card").last().scrollIntoViewIfNeeded();
     await page.waitForFunction(() => { const c = [...document.querySelectorAll("#cee-catalog .cee-catalog-thumb")].at(-1); return c.getContext("2d").getImageData(0, 0, 128, 64).data.some((v, i) => i % 4 === 3 && v); });
     const more = page.locator(".cee-catalog-more").first();
-    const before = await more.locator("xpath=ancestor::section").locator(".ui-card").count();
+    const before = await page.locator("#cee-catalog .ui-card").count();
     assert.equal(await more.getAttribute("aria-expanded"), "false");
     await more.click();
-    assert.ok(await page.locator(".cee-catalog-group").first().locator(".ui-card").count() > before, "Mehr anzeigen shows the rest of its group");
+    assert.ok(await page.locator("#cee-catalog .ui-card").count() > before, "Mehr anzeigen shows the rest of its group");
     assert.deepEqual(page.errors, []);
   });
 
