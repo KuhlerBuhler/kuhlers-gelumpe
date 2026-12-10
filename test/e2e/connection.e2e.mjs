@@ -276,6 +276,12 @@ test("the drawing follows the device's display within a moment, and a read that 
   const page = await open({ query: "?latency=40" });
   await connect(page);
   const at = await displayAt(page);
+  // The stand-in's image does not hold the screen state the sidebar polls (0xc03404c0), so it never answers and every poll blocks the line for the 3 s read timeout.
+  await page.evaluate(() => {
+    const d = window.__ceeSim.device;
+    const locate = d.locate.bind(d);
+    d.locate = (addr, length, what) => (addr === 0xc03404c0 ? { ok: true, buf: new Uint8Array(4), offset: 0 } : locate(addr, length, what));
+  });
   // The first reads after connecting (the screen follower's among them) may take their time; the pace counts from then.
   const first = await drawn(page);
   await fillDisplay(page, at, 0x55);
