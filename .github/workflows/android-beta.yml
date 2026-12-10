@@ -119,7 +119,15 @@ jobs:
           rm -f src-tauri/gen/android/keystore.properties "$RUNNER_TEMP/gelumpe-android.p12"
           apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
           apksigner=$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          "$apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          echo "apksigner: $apksigner"
+          ls -l "$apk"
+          if ! out=$("$apksigner" verify --print-certs "$apk" 2>&1); then
+            echo "$out"
+            echo "::error::The APK is not signed"
+            exit 1
+          fi
+          echo "$out"
+          echo "$out" | grep -q "certificate SHA-256" || { echo "::error::No signer certificate in the APK"; exit 1; }
           name="Kuhlers.GELUMPE_${VERSION}_arm64.apk"
           mkdir -p dist-android
           cp "$apk" "dist-android/$name"
