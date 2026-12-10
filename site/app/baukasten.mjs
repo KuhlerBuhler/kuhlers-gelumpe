@@ -171,8 +171,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
 
   /** The plugin catalog's card (scripts.mjs catalogCard): the whole card opens it; `extra` sits on top of the card (the trash can). */
   function card(preset, { creator = preset.creator, onOpen, extra = null, id = null }) {
-    return el("li", { className: "cee-catalog-card cee-bk-card", id }, [
-      el("h3", {}, el("button", { type: "button", className: "cee-catalog-open", textContent: preset.name, onclick: onOpen })),
+    return el("li", { className: "ui-card", id }, [
+      el("h3", {}, el("button", { type: "button", className: "ui-card-link", textContent: preset.name, onclick: onOpen })),
       el("p", { className: "cee-catalog-category", textContent: localize(tagOf(preset)) }),
       el("p", { className: "muted", textContent: preset.description ? t("bk.card.desc", { kind: t(KIND_WORD[preset.kind]), description: localize(preset.description) }) : t(KIND_WORD[preset.kind]) }),
       creatorLine(creator, preset.creatorUrl),
@@ -181,8 +181,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Katalog ----------------------------------------------------------------------
-  const fxCatalog = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-fx-catalog" }, FX_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
-  const modCatalog = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
+  const fxCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-fx-catalog" }, FX_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
+  const modCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
   const catalogTitle = el("h2", { className: "cee-bk-title", textContent: t("bk.fx") });
   const catalogPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-catalog" }, [
     el("p", { className: "cee-bk-lead", textContent: t("bk.lead") }),
@@ -771,7 +771,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Meine Effekte / Modulationen ---------------------------------------------------
-  const mine = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-mine" });
+  const mine = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mine" });
   const mineTitle = el("h2", { className: "cee-bk-title", textContent: t("bk.mine.fx") });
   const mineEmpty = el("p", { className: "muted", id: "cee-bk-mine-empty" });
   function renderMine() {
@@ -816,7 +816,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   let fromFirmware = null;   // {file, pieces} of the last SYSTEM.VSB read here
   const vsbInput = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-bk-vsb", accept: ".VSB,.vsb" });
   const fwTitle = el("h3", { id: "cee-bk-fw-title" });
-  const fwList = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-fw-list" });
+  const fwList = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-fw-list" });
   const fwAll = el("button", { type: "button", className: "btn", id: "cee-bk-fw-all", textContent: t("bk.takeAll") });
   const fwSection = el("section", { className: "cee-bk-fw", id: "cee-bk-fw", hidden: true }, [fwTitle, el("div", { className: "actions" }, [fwAll]), fwList]);
   const fwPieces = () => (fromFirmware?.pieces ?? []).filter(p => (shelfKind === "mod") === (p.kind === "mod"));

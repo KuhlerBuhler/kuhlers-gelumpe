@@ -57,8 +57,13 @@ test("the build publishes the design's code and fonts, not its documents", async
 });
 
 // One card for the whole app: ui-card from site/design with its four variants. The card styles it replaced stay gone.
-const OLD_DESIGN_CARDS = ["card", "card-muted", "card-strong", "tile"];
-const OLD_APP_CARDS = ["cee-start-features", "cee-start-feature", "cee-start-feature-head", "cee-start-feature-go", "cee-start-idea", "cee-entry-steps", "cee-entry-step", "cee-device-card", "cee-device-card-text", "cee-device-card-out", "cee-patch-card", "cee-patch-pick", "cee-patch-mark", "cee-patch-device-card", "cee-patch-korg-card"];
+const OLD_DESIGN_CARDS = ["card", "card-muted", "card-strong", "tile", "ui-media-card"];
+const OLD_APP_CARDS = [
+  "cee-start-features", "cee-start-feature", "cee-start-feature-head", "cee-start-feature-go", "cee-start-idea",
+  "cee-entry-steps", "cee-entry-step", "cee-device-card", "cee-device-card-text", "cee-device-card-out",
+  "cee-patch-card", "cee-patch-pick", "cee-patch-mark", "cee-patch-device-card", "cee-patch-korg-card",
+  "cee-catalog-card", "cee-catalog-open", "cee-own-card", "cee-bk-card", "cee-splash-item",
+];
 
 test("ui-card is the only card", () => {
   const app = readdirSync(join(SITE, "app")).filter(n => /\.(mjs|css)$/.test(n)).map(n => join(SITE, "app", n));
@@ -71,6 +76,8 @@ test("ui-card is the only card", () => {
       assert.doesNotMatch(text, pattern, `${relative(SITE, file)} still has ${name}`);
     }
   }
+  assert.doesNotMatch(readFileSync(join(DESIGN, "ui.js"), "utf8"), /mediaCard/, "ui.mediaCard is gone, a picture card is ui-card--media");
   const root = readFileSync(join(DESIGN, "root.min.css"), "utf8");
+  assert.doesNotMatch(readFileSync(join(SITE, "app.css"), "utf8"), /\.cee-catalog\b(?!-)/, "the catalog grid is ui-card-grid");
   assert.deepEqual([...new Set(root.match(/\.ui-card--[\w-]+/g))].sort(), [".ui-card--dashed", ".ui-card--media", ".ui-card--selected", ".ui-card--static"]);
 });

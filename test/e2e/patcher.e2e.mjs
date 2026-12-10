@@ -1051,6 +1051,8 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.deepEqual(await checked("cee-patch-wiz-devices"), ["cee-patch-wiz-black"]);
   assert.equal(await mark("cee-patch-wiz-black"), true, "the chosen card carries the check mark");
   assert.equal(await mark("cee-patch-wiz-red"), false);
+  // the card eases its frame into the accent (ui-card's transition): read it once it has arrived
+  await page.locator("#cee-patch-wiz-black").evaluate(b => Promise.all(b.getAnimations().map(a => a.finished.catch(() => {}))));
   const border = await page.locator("#cee-patch-wiz-black").evaluate(b => [getComputedStyle(b).borderTopColor, getComputedStyle(b.querySelector(".ui-card-mark")).backgroundColor]);
   const accent = await page.evaluate(() => { const s = document.createElement("span"); s.style.color = "var(--color-accent-primary)"; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
   assert.deepEqual(border, [accent, accent], "border and mark in the accent");

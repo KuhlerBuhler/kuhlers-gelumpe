@@ -1486,8 +1486,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-5);
 }
 
-/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section, step or card adds a margin. */
-.cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field, .ui-card) > * {
+/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin.
+   A card does the same for its own children (ui-card), so a way on at its foot keeps its margin-top: auto. */
+.cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field) > * {
   margin-block: 0;
 }
 
@@ -2774,35 +2775,6 @@ select,
 
 .cee-ws-empty { margin: 0; padding: var(--space-1) var(--space-2); font-size: var(--text-sm); }
 
-/* The catalog: the bundled plugins as cards. */
-.cee-catalog {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-catalog-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-panel-alt);
-  transition: border-color var(--speed), background var(--speed);
-}
-
-.cee-catalog-card:hover,
-.cee-catalog-card:focus-within {
-  border-color: var(--color-border-accent-strong);
-  background: var(--color-surface-panel);
-}
-
 /* The creator stands last, at the bottom of the card. */
 .cee-catalog-creator {
   margin-top: auto;
@@ -2844,9 +2816,6 @@ select,
   position: relative;
   z-index: 1;
 }
-
-.cee-catalog-card h3 { margin: 0; font-size: var(--text-base); }
-.cee-catalog-card p { margin: 0; font-size: var(--text-sm); }
 
 .cee-catalog-thumb {
   box-sizing: border-box;
@@ -3179,7 +3148,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   align-self: flex-start;
 }
 
-.cee-catalog[hidden],
 .cee-own-shelf[hidden] {
   display: none;
 }
@@ -3198,57 +3166,12 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-accent-primary);
 }
 
-.cee-catalog-open {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-/* The title's button reaches over the whole card, so every part of it opens the plugin. */
-.cee-catalog-open::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.cee-catalog-open:focus-visible {
-  outline: none;
-}
-
-/* Buttons that read as words (a card's title, the breadcrumbs, text links) take no button background on hover from
-   the design; they get underlined like a link. A card's title is underlined while the card is hovered. */
-.cee-catalog-open:hover,
+/* Buttons that read as words (the breadcrumbs, text links) take no button background on hover from the design; they get
+   underlined like a link. */
 .cee-crumb-link:hover,
 button.cee-text-link:hover {
   background: none;
-}
-
-.cee-catalog-card:hover .cee-catalog-open,
-.cee-catalog-open:focus-visible,
-.cee-crumb-link:hover,
-button.cee-text-link:hover {
   text-decoration: underline;
-}
-
-/* The design scales a pressed button; on the title that would shrink the cover to the title and lose the click. The card gives way instead. */
-.cee-catalog-card .cee-catalog-open:active:not(:disabled) {
-  scale: none;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .cee-catalog-card:has(.cee-catalog-open:active) {
-    scale: var(--press-scale-wide);
-  }
-}
-
-.cee-catalog-card:has(.cee-catalog-open:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* A plugin's page: the picture top left, beside it title, description and details. */
@@ -3347,8 +3270,7 @@ button.cee-text-link:hover {
 .cee-bk-builder > *,
 .cee-bk-steps > *,
 .cee-bk-mod-body > *,
-.cee-bk-block > *,
-.cee-bk-card > * {
+.cee-bk-block > * {
   margin: 0;
 }
 

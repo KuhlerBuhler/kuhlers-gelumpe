@@ -552,7 +552,7 @@ Aus [`navbar.min.css`](./navbar.min.css). 40×40 Kreis, neutraler Glass-Hintergr
 Die eine Karte für wiederholte Objekte: Fläche `--color-surface-panel`, Radius `--radius-sm`,
 Innenabstand `--space-4`, Kopf mit Icon und Titel, Text, ein Weg weiter unten. Beim Hover hebt
 sie sich 4 px an, wird heller und bekommt `--shadow`. Karten stehen immer im Raster
-`ui-card-grid` (Spalten ab 18rem, Abstand `--space-4`, auf dem Breitbild gleich hohe Zeilen).
+`ui-card-grid` (Spalten ab 18rem, Abstand `--space-4`, Karten einer Reihe gleich hoch).
 
 ```html
 <ul class="ui-card-grid">
@@ -708,27 +708,10 @@ eigener Bewegung), bekommt `data-no-reveal`; Dialoge sind ausgenommen. Eine App,
 - **Karten** (`ui-card`): Lift `translateY(-4px)`, hellere Fläche und `--shadow`; `--dashed` nur Fläche und Rahmen, `--static` gar nicht
 - **Primary/Danger-Buttons**: Tint in der jeweiligen Farbe + dunklere Border
 
-## Kompakte Medienkarten und Details
+## Medien-Details
 
-```js
-const card = window.ui.mediaCard({
-  src: '/api/audio/file', title: 'Aufnahme', meta: 'WAV · Heute',
-  href: '/aufnahme?id=123', duration: 12,
-  download: { href: '/api/audio/download', filename: 'aufnahme.wav' },
-});
-host.append(card.el);
-```
-
-Der native Titel-Link öffnet die Unterseite unabhängig von Play/Seek und Download.
-Titel erhalten maximal zwei Zeilen, Metadaten eine Zeile mit Ellipse. In Listen
-steht nur der Download im Kopf. Bei einem endgültigen Audiofehler wird er verborgen.
-`setSrc()` wechselt die Abspielquelle; Titel, Detail-Link und der separate Download
-bleiben am Datensatz. Für einen anderen Datensatz die Karte neu erstellen und die alte
-mit `destroy()` freigeben.
-`mediaCard` gibt die Player-API einschließlich `audio`, `setSrc` und `destroy` zurück.
-`ui.player({layout:'stacked'})` verwendet auf Unterseiten die gleiche Anordnung:
-Play und Wellenform nebeneinander, Zeit darunter. Ohne `layout` bleibt die bisherige
-Player-Anordnung erhalten.
+`ui.player({layout:'stacked'})` stellt Play und Wellenform nebeneinander, die Zeit darunter.
+Ohne `layout` bleibt die bisherige Player-Anordnung erhalten.
 
 ```html
 <dl class="ui-media-facts">

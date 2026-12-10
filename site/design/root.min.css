@@ -385,7 +385,7 @@ button:disabled, .button:disabled, .btn:disabled,
 
 /* ========== KARTE (ui-card) ==========
    Die eine Karte fuer wiederholte Objekte: Flaeche, Kopf mit Icon und Titel, Text, Link unten.
-   Steht im Raster ui-card-grid. Klickbar ist sie ueber genau einen Weg: ein Link oder Knopf mit
+   Steht im Raster ui-card-grid; Karten einer Reihe sind gleich hoch. Klickbar ist sie ueber genau einen Weg: ein Link oder Knopf mit
    ui-card-link reicht ueber die ganze Karte, oder die Karte ist selbst <a>, <button> oder <label>.
    Varianten: --media (Bild oben, mit data-media="side" der Umriss links), --dashed (Idee,
    Ablagefeld), --selected (Auswahlkarte, gewaehlt mit aria-checked="true" oder einem gewaehlten
@@ -393,7 +393,6 @@ button:disabled, .button:disabled, .btn:disabled,
 .ui-card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-  grid-auto-rows: 1fr;
   gap: var(--space-4);
   margin: 0;
   padding: 0;
@@ -427,7 +426,7 @@ button:disabled, .button:disabled, .btn:disabled,
 }
 
 .ui-card > * {
-  margin-block: 0;
+  margin: 0;
 }
 
 .ui-card:is(a, button, label),
@@ -640,10 +639,10 @@ button.ui-card-link:focus-visible {
   transform: none;
 }
 
-@media (max-width: 720px) {
-  .ui-card-grid {
-    grid-auto-rows: auto;
-  }
+/* display oben wuerde das hidden-Attribut sonst ueberstimmen. */
+.ui-card[hidden],
+.ui-card-grid[hidden] {
+  display: none;
 }
 
 /* ========== FORMS ========== */
@@ -2843,7 +2842,9 @@ button.ui-chip:not([aria-pressed="true"]):hover {
     scale: var(--press-scale);
   }
 
-  :is(.ui-card:is(a, button, label, :has(.ui-card-link)):not(.ui-card--static, [aria-disabled="true"]), a.ui-row, button.ui-row, .ui-row-link):active {
+  :is(a.ui-row, button.ui-row, .ui-row-link):active,
+  .ui-card:is(a, button, label):not(.ui-card--static, [aria-disabled="true"]):active,
+  .ui-card:has(.ui-card-link:active) {
     scale: var(--press-scale-wide);
   }
 
@@ -2982,17 +2983,10 @@ button.ui-chip:not([aria-pressed="true"]):hover {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ui-media-card {
-  padding: var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-item);
-}
-.ui-media-download, .ui-player-stacked .ui-player-toggle {
+.ui-player-stacked .ui-player-toggle {
   min-width: 44px;
   min-height: 44px;
 }
-.ui-media-download[hidden] { display: none; }
 .ui-media-facts {
   display: flex;
   flex-wrap: wrap;

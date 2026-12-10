@@ -28,7 +28,7 @@ async function open(page) {
   await page.goto(`${h.url}#baukasten`);
   await page.locator("#cee-bk-fx-catalog li").first().waitFor();
 }
-const openCard = (page, list, name) => page.locator(`${list} li`, { hasText: name }).locator(".cee-catalog-open").click();
+const openCard = (page, list, name) => page.locator(`${list} li`, { hasText: name }).locator(".ui-card-link").click();
 
 test("Baukasten is open without firmware; five sub-pages; a card opens in the editor and saves under Meine Effekte", async () => {
   const page = await h.page();
@@ -164,7 +164,7 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
   await page.click("#cee-baukasten-page-mine");
   const own = page.locator("#cee-bk-mine li", { hasText: "Breit" });
   assert.match(await own.textContent(), /Insert-Effekt/);
-  await own.locator(".cee-catalog-open").click();
+  await own.locator(".ui-card-link").click();
   assert.equal(await page.inputValue("#cee-bk-fx-name"), "Breit");
   assert.deepEqual(await severeViolations(page), [], "axe, the editor with a block");
   await page.click("#cee-baukasten-page-mine");

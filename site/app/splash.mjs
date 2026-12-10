@@ -176,7 +176,7 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
   });
 
   // The gallery: the pictures of the app and the own ones of this browser. A picture is drawn once it scrolls into view.
-  const gallery = el("ul", { className: "cee-catalog cee-splash-gallery", id: "cee-splash-gallery" });
+  const gallery = el("ul", { className: "ui-card-grid cee-splash-gallery", id: "cee-splash-gallery" });
   const later = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
     for (const e of entries) if (e.isIntersecting) { later.unobserve(e.target); e.target.draw(); }
   }, { rootMargin: "200px" }) : null;
@@ -184,7 +184,7 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
   const bitsOf = new Map();
   const ready = async item => { if (!bitsOf.has(item.id)) bitsOf.set(item.id, item.bits ? unpackBits(item.bits) : pixelsOf(await loadImage(item.src))); return bitsOf.get(item.id); };
   function thumb(item) {
-    const c = el("canvas", { className: "cee-splash-thumb", width: SPLASH_W, height: SPLASH_H });
+    const c = el("canvas", { className: "cee-splash-thumb ui-card-media", width: SPLASH_W, height: SPLASH_H });
     c.setAttribute("role", "img");
     c.setAttribute("aria-label", t("splash.thumb", { title: item.title }));
     c.draw = () => ready(item).then(p => paint(c, p, { dark: true })).catch(() => {});
@@ -195,9 +195,9 @@ export function splashPage(root, { sub = null, trail = () => {} } = {}) {
   function card(item, own) {
     const canvas = thumb(item);
     const tag = tagOf(item, own);
-    const li = el("li", { className: "cee-catalog-card cee-splash-item", id: `cee-splash-item-${item.id}` }, [
+    const li = el("li", { className: "ui-card ui-card--media", id: `cee-splash-item-${item.id}` }, [
       canvas,
-      el("h3", {}, el("button", { type: "button", className: "cee-catalog-open", textContent: item.title, onclick: () => openDetail(item, own) })),
+      el("h3", {}, el("button", { type: "button", className: "ui-card-link", textContent: item.title, onclick: () => openDetail(item, own) })),
       tag ? el("p", { className: "cee-catalog-category", textContent: tag }) : null,
       creatorLine(item.creator),
     ]);
