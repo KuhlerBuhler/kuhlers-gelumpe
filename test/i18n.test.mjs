@@ -125,6 +125,8 @@ test("tNodes() puts nodes where the text names them", () => {
 const KEYS = ["Escape", "Enter", "Home", "End", "Backspace", "Delete", "Content-Type"];
 const AST = ["Array", "Assign", "Binary", "Block", "Break", "Call", "Cond", "Continue", "Func", "Ident", "Index", "Logical", "Member", "Program", "Return", "Unary", "While"];
 const ALLOWED = {
+  // HTTP authorization scheme, never rendered in the page.
+  "account-client.mjs": ["Bearer {}"],
   // The labels printed on the front of the Electribe, drawn as they are on the device.
   "panel.mjs": ["Volume", "Input Level", "Sample", "Filter", "Modulation", "Insert Fx"],
   // The default name of a sample as the device writes it.

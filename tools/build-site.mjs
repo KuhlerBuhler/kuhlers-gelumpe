@@ -5,10 +5,11 @@
  * Same layout as tools/serve.mjs. Only what the page needs goes in: no
  * tests, no tools, and never a firmware image.
  */
-import { cpSync, mkdirSync, rmSync, readdirSync, statSync } from "node:fs";
+import { cpSync, mkdirSync, rmSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ROUTES } from "./site-routes.mjs";
+import { accountConfigFromEnv } from "../src/account-config.mjs";
 import { ensureRuntimePatches } from "./patch/ensure-runtime.mjs";
 import { writeSeoFiles } from "./site-seo.mjs";
 
@@ -40,6 +41,8 @@ for (const [prefix, dir] of ROUTES) {
     },
   });
 }
+
+writeFileSync(join(DIST, "app/account-config.mjs"), `export const ACCOUNT_CONFIG = Object.freeze(${JSON.stringify(accountConfigFromEnv(process.env))});\n`);
 
 writeSeoFiles(DIST);
 

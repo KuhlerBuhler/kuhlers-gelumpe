@@ -31,6 +31,7 @@ import { supportPage } from "./support.mjs";
 import { seenBefore, startPage } from "./start.mjs";
 import { changelogPage } from "./changelog.mjs";
 import { discordPage } from "./discord.mjs";
+import { accountPage } from "./account.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
@@ -579,6 +580,7 @@ function boot() {
   fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
+  const account = accountPage($("#cee-account"));
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
@@ -695,6 +697,7 @@ function boot() {
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
+      if (id === "account") void account.opened();
       if (id === "start") start?.opened();
     },
   }) : null;
@@ -705,6 +708,7 @@ function boot() {
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
     if (areas.current === "discord") discord.opened();
+    if (areas.current === "account") void account.opened();
     $("#cee-tab-emu").toggleAttribute("data-active", areas.current === "device");
     $("#cee-device").hidden = areas.current !== "device";
     if (areas.current === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
