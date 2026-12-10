@@ -1648,7 +1648,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 }
 
 /* The title's sentences take turns in one spot (start-hero.mjs): the spot keeps the room of the tallest, nothing below
-   jumps. A sentence on its way out fades; the first stays the heading's name for screen readers. */
+   jumps. Only the shown one is visible, so nothing covers another; one on its way out fades first. The heading's
+   aria-label names it by the first sentence. */
 .cee-start-title {
   display: grid;
   align-items: start;
@@ -1657,13 +1658,14 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-start-title-line {
   grid-area: 1 / 1;
   opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-base) var(--ease-out);
+  visibility: hidden;
+  transition: opacity var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
 }
 
 .cee-start-title-line.is-on {
   opacity: 1;
-  pointer-events: auto;
+  visibility: visible;
+  transition-delay: 0s;
 }
 
 /* Reduced motion: no turns, every sentence stands below the first, smaller. */
@@ -1675,6 +1677,7 @@ html[data-motion="reduce"] .cee-start-title {
 
 html[data-motion="reduce"] .cee-start-title-line {
   opacity: 1;
+  visibility: visible;
 }
 
 html[data-motion="reduce"] .cee-start-title-line:not(:first-child) {

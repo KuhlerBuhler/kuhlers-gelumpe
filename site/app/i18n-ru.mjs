@@ -83,6 +83,7 @@ export default {
   "start.title.a": "Мы строим",
   "start.title.b": "Electribe 3",
   "start.title.c": "Вместе.",
+  "start.title.label": "Мы строим Electribe 3. Вместе.",
   "start.title.carnival": "Кастомные эффекты для настоящего карнавала.",
   "start.title.unique": "Be Unique.",
   "start.title.plugins": "Насчёт плагинов ничего не приходит в голову.",

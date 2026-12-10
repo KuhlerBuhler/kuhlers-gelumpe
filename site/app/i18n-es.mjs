@@ -82,6 +82,7 @@ export default {
   "start.title.a": "Construimos la",
   "start.title.b": "Electribe 3",
   "start.title.c": "Juntos.",
+  "start.title.label": "Construimos la Electribe 3. Juntos.",
   "start.title.carnival": "Efectos a medida para un buen carnaval.",
   "start.title.unique": "Be Unique.",
   "start.title.plugins": "No se me ocurre nada para los plugins.",

@@ -83,6 +83,7 @@ export default {
   "start.title.a": "Stavíme",
   "start.title.b": "Electribe 3",
   "start.title.c": "Společně.",
+  "start.title.label": "Stavíme Electribe 3. Společně.",
   "start.title.carnival": "Efekty na míru pro pořádný karneval.",
   "start.title.unique": "Be Unique.",
   "start.title.plugins": "Na pluginy mě nic nenapadá.",

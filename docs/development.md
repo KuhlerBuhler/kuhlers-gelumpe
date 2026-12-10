@@ -326,8 +326,9 @@ Emulator-Electribe (`img/start/electribe.webp`).
 
 Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
 die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
-übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Nur der erste ist
-der Name der Überschrift für Screenreader, die anderen sind `aria-hidden`. Mit wenig Bewegung
+übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
+gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
+Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
 (`html[data-motion="reduce"]`) wechselt nichts, alle Sätze stehen untereinander.
 
 `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die

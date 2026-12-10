@@ -19,7 +19,7 @@ const APP = RELEASE_NOTES[0].version;
 const view = page => page.locator("#cee-start-page").getAttribute("data-view");
 const text = (page, selector) => page.locator(selector).evaluate(node => node.textContent.trim());
 /** The page's one title, named by its first sentence whichever sentence shows. */
-const FIRST = /^Wir bauen die\s+Electribe 3\s+Gemeinsam\.$/;
+const FIRST = /^Wir bauen die Electribe 3\. Gemeinsam\.$/;
 const titled = page => page.getByRole("heading", { level: 1, name: FIRST }).count();
 const turn = page => page.locator(".cee-start-title-line").evaluateAll(lines => lines.findIndex(n => n.classList.contains("is-on")));
 
@@ -175,6 +175,9 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
   await page.clock.fastForward(TITLE_FIRST);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
   assert.equal(await height(), first, "the room of the tallest sentence is kept, nothing below jumps");
+  // the one going out fades first, then only the shown sentence is visible: none covers another
+  await page.waitForFunction(() => [...document.querySelectorAll(".cee-start-title-line")].filter(n => getComputedStyle(n).visibility === "visible").length === 1);
+  assert.deepEqual(await lines.evaluateAll(l => l.map(n => getComputedStyle(n).visibility === "visible")), [false, true, ...Array(7).fill(false)]);
   assert.equal(await titled(page), 1, "the heading keeps its name while another sentence shows");
   for (let i = 2; i <= 9; i++) {
     await page.clock.fastForward(TITLE_HOLD);
@@ -191,9 +194,9 @@ test("with reduced motion the title shows all its sentences at once, one below t
   await page.clock.install();
   await returning(page);
   await page.clock.fastForward(TITLE_FIRST + 9 * TITLE_HOLD);
-  const lines = await page.locator(".cee-start-title-line").evaluateAll(l => l.map(n => ({ opacity: getComputedStyle(n).opacity, top: n.getBoundingClientRect().top })));
+  const lines = await page.locator(".cee-start-title-line").evaluateAll(l => l.map(n => ({ opacity: getComputedStyle(n).opacity, visibility: getComputedStyle(n).visibility, top: n.getBoundingClientRect().top })));
   assert.equal(await turn(page), 0, "no turns");
-  assert.ok(lines.every(l => l.opacity === "1"), "every sentence shows");
+  assert.ok(lines.every(l => l.opacity === "1" && l.visibility === "visible"), "every sentence shows");
   assert.ok(lines.every((l, i) => i === 0 || l.top > lines[i - 1].top), "one below the other");
   assert.equal(await titled(page), 1);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
