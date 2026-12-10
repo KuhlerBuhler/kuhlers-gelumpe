@@ -466,6 +466,39 @@ pl_point:
     cmp r9, r10
     bls pl_point
     pop {r4-r11, pc}
+
+; Korg's 0xC004E26C, whole: the lowest physical index whose metadata says loaded, -1 for none. SAMPLE EDIT opens only with one,
+; DATA UTILITY offers its sample functions only with one; the row of DRAWN WAVE (its DSP address the fixed place) does not count
+; while DRAW WAVE holds 498.
+paint_first_sample:
+    push {r4, r5}
+    ldr r12, =PAINT
+    ldrb r12, [r12, #PO_STATE]
+    ldr r1, =PO_META
+    ldr r3, =999
+    ldr r4, =PO_DSP_TOP
+    ldr r5, =0x45C
+pfs_row:
+    ldrb r0, [r1, #11]
+    cmp r0, #1
+    bne pfs_next
+    cmp r12, #1
+    bne pfs_found
+    ldr r0, [r1]
+    cmp r0, r4
+    bne pfs_found
+pfs_next:
+    add r1, r1, r5
+    subs r3, r3, #1
+    bne pfs_row
+    mvn r0, #0
+    pop {r4, r5}
+    bx lr
+pfs_found:
+    rsb r0, r3, #0x3E4
+    add r0, r0, #3
+    pop {r4, r5}
+    bx lr
 paint_pool:
 .pool
 .align 4

@@ -177,6 +177,8 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          # SAMPLE EDIT (script_sample_edit.s): the firmware's test whether a slot holds a sample, mov r1, r1, lsl #16; the egg's
          # sample on 500 counts as empty there; the synth has none
          (0xC007DEAC,0xE1A01801,'se_has_sample'),
+         # DRAW WAVE (script_paint_osc.s): Korg's scan for the first loaded sample, ldr r3, [pc, #0x44]; the synth has none
+         (0xC004E26C,0xE59F3044,'paint_first_sample'),
          # CUT GROUPS (script_cut.s): NOTE_ON's push, the Part menu's way to STEP EDIT from its last page, STEP EDIT's EDIT left
          (0xC005AD44,0xE92D4FF0,'cut_note_on'),
          (0xC0065B20,0xE3A00013,'cut_part_right'),
@@ -402,7 +404,7 @@ def runtime_profile(build):
                                               WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample'):
+        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'paint_first_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003
