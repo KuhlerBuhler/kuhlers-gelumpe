@@ -1086,7 +1086,7 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   await page.click("#cee-patch-wiz-fw-blechHt");
   await page.click("#cee-patch-next");
   assert.deepEqual(await goals(), ["blechHt", "updateUsb", "updateCard", "blech", "original"], "the running BLECH + Hacktribe anew from Korg's firmware first");
-  assert.match(await page.locator("#cee-patch-wiz-blechHt").textContent(), /^Neu aus Korgs Firmware.*mit Hacktribe neu, du brauchst keine Datei von der Karte$/);
+  assert.match(await page.locator("#cee-patch-wiz-blechHt").textContent(), /^Neu aus Korgs FirmwareDie App lädt Korgs Firmware und baut BLECHTRIBE mit Hacktribe neu$/);
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-blue");
@@ -1107,7 +1107,7 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   await page.click("#cee-patch-wiz-fw-blech");
   await page.click("#cee-patch-next");
   assert.deepEqual(await goals(), ["blech", "updateUsb", "updateCard", "blechHt", "original"], "the running BLECH anew from Korg's firmware first");
-  assert.match(await page.locator("#cee-patch-wiz-blech").textContent(), /^Neu aus Korgs FirmwareDie App lädt Korgs Firmware und baut BLECHTRIBE neu, du brauchst keine Datei von der Karte$/);
+  assert.match(await page.locator("#cee-patch-wiz-blech").textContent(), /^Neu aus Korgs FirmwareDie App lädt Korgs Firmware und baut BLECHTRIBE neu$/);
   assert.match(await page.locator("#cee-patch-wiz-blechHt").textContent(), /^BLECHTRIBE \+ Hacktribe/, "the other BLECH keeps its name");
 
   // the update over USB: no file to drop, no download, the copy goes back over the cable
