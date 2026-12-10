@@ -188,7 +188,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       await attachRehearsal();
       if (attempt !== connection) return "skip";
       showDecision();
-      view()?.external(port !== emulator(), !!session.device?.ram);
+      view()?.external(port !== emulator(), !!session.device?.ram, steering(session));
       onSession(session);
       return "ok";
     } catch (e) {
@@ -204,6 +204,17 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       onSession(null);
       return "failed";
     }
+  }
+
+  /**
+   * Whether the emulator's drawing can steer the real device of `s`: its keys, pads, knobs and touchpad then go to the device
+   * (DeviceSession.panel). Without RAM access or on the blue Electribe it says why instead; a firmware without the runtime's
+   * remote is only found on the first press, and that press says so.
+   */
+  function steering(s) {
+    if (!s.device?.ram) return { why: t("session.panel.noRam") };
+    if (s.device.build === "synth") return { why: t("session.panel.blue") };
+    return { steer: cmd => s.panel(cmd) };
   }
 
   /** Ends the connection to a real device or to the emulator; always possible, also while a request is in flight. `note` follows the message. */

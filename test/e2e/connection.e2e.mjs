@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { setUp, go } from "./harness.mjs";
 import { makeFirmware, asStock } from "../helpers.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
+import { signRemote } from "./support/remote-runtime.mjs";
+import { ENCODER } from "../../src/remote.mjs";
 
 let h;
 let fake;
@@ -12,6 +14,7 @@ before(async () => {
   fake = await fakeService(new URL(h.url).origin);
   firmware = await makeFirmware([]);
   h.file("system.vsb", firmware);
+  h.file("remote.vsb", signRemote(Uint8Array.from(firmware)));
 });
 after(async () => {
   fake.server.closeAllConnections?.();
@@ -205,4 +208,52 @@ test("a device whose display cannot be read: the drawing says so instead of stay
   await page.locator("#cee-emu-offer", { hasText: "SYSTEM.VSB" }).waitFor();
   await go(page, "device");
   await page.locator("#cee-nav-state #cee-connect").waitFor();
+});
+
+test("a device with the BLECH runtime: keys, pads, the dial and the touchpad of the drawing reach it in order", async () => {
+  const page = await open({ query: "?remote&vsb=remote.vsb" });
+  await connect(page);
+  await go(page, "emu");
+  const got = n => page.waitForFunction(count => (window.__ceeRemote?.length ?? 0) >= count, n).then(() => page.evaluate(() => window.__ceeRemote));
+  await page.click("#cee-e2-menu");
+  await page.click("#cee-e2-pad5");
+  assert.deepEqual(await got(4), [{ message: [0, 9, 1, 0, 0] }, { message: [0, 9, 0, 0, 0] }, { message: [4, 4, 0, 100, 1] }, { message: [4, 4, 0, 0, 0] }]);
+  // Six clicks of the dial while the first is on its way add up: the device turns by six in all, never by more.
+  await page.locator("#cee-e2-value").focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(() => window.__ceeRemote.slice(4).reduce((n, c) => n + ((c.word >>> 16) & 0xff), 0) >= 6);
+  const turns = (await page.evaluate(() => window.__ceeRemote.slice(4))).map(c => c.word);
+  assert.ok(turns.every(w => (w & 0xff) === ENCODER && (w >> 8 & 0xff) === 0), JSON.stringify(turns));
+  assert.equal(turns.reduce((n, w) => n + ((w >>> 16) & 0xff), 0), 6);
+  assert.ok(turns.length <= 6);
+  const before = (await page.evaluate(() => window.__ceeRemote.length));
+  const pad = await page.locator("#cee-e2-touchpad").boundingBox();
+  await page.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  const touch = (await got(before + 3)).slice(before);
+  assert.deepEqual(touch[0], { message: [0, 0x22, 1, 0, 0] }, "the touch first");
+  assert.equal(touch[1].message[0], 5, "then where");
+  assert.deepEqual(touch.at(-1), { message: [0, 0x22, 0, 0, 0] }, "let go last");
+  assert.equal(await page.locator("#app-toasts .cee-toast[data-kind=error]").count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a device without the runtime's remote: the first press says why, and nothing more is tried on the next", async () => {
+  const page = await open({ query: "?remote" });
+  await connect(page);
+  await go(page, "emu");
+  await page.click("#cee-e2-menu");
+  await toast(page, "nimmt keine Tasten vom Rechner an").waitFor();
+  assert.equal(await page.evaluate(() => window.__ceeRemote.length), 0);
+});
+
+test("a device whose RAM cannot be read: a press on the drawing says once why it cannot steer it", async () => {
+  const page = await open({ query: "?noram" });
+  await connect(page);
+  await go(page, "emu");
+  await page.click("#cee-e2-pad1");
+  await toast(page, "kein BLECHTRIBE").waitFor();
+  await page.click("#cee-e2-pad2");
+  assert.equal(await toast(page, "kein BLECHTRIBE").count(), 1);
 });

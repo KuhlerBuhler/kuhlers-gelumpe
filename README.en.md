@@ -296,6 +296,11 @@ virtual SD card. It produces no sound and does not replace listening, but you ca
 device sees it. More: [docs/emulator.md](docs/emulator.md) (German). The firmware's key combinations are in
 [docs/tastenkombinationen.md](docs/tastenkombinationen.md) (German).
 
+With your Electribe on the cable and connected, the drawing shows its display, and the drawing's keys, pads,
+knobs, encoders and touchpad go to your device, held keys such as SHIFT too. This needs BLECHTRIBE 1.3.8 or newer
+on the device; where it does not work (the blue Electribe, no BLECHTRIBE), the first press tells you why. Not yet
+checked on a device.
+
 ## Safety: before you put anything on the device
 
 A wrong write or a faulty firmware can hang the device. So:
