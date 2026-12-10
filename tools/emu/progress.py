@@ -45,6 +45,7 @@ NAMES = {
     "value_popup_cases": "Value window keys",
     "voice_refresh_cases": "Ruhe-Takt",
     "import_slots_cases": "Import auf Werks-Slots",
+    "paint_osc_cases": "DRAW WAVE",
     "import_preview_cases": "Vorhören beim Import",
     "update_guard_cases": "Update-Schutz",
     "doom_loader_cases": "Doom-Lader",

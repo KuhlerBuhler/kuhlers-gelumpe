@@ -44,6 +44,7 @@ script_card_hook:
     push {r12, lr}
     bl menu_arm_load
     bl egg_sample_boot          ; the egg's sample BLECH onto 499 behind the library once the egg is unlocked
+    bl paint_boot               ; DRAW WAVE's wave onto 498 (script_paint_osc.s)
     ldrb r0, [r4, #0x18]        ; the loader's result, as 0xC0038D64 stored it (r4 is the command, kept by menu_arm_load)
     bl migrate_folders
     ldr r0, =HOOK_RUNTIME
