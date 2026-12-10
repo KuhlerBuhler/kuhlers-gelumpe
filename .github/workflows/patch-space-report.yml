@@ -89,11 +89,6 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      E2_VSB: ${{ runner.temp }}/fw/HACKTRIBE.VSB
-      E2_STOCK_VSB: ${{ runner.temp }}/fw/STOCK.VSB
-      E2_BLUE_VSB: ${{ runner.temp }}/fw/SYNTH.VSB
-      E2_RELEASE_DIR: ${{ runner.temp }}/patch-release
     steps:
       - uses: actions/checkout@v7
         with:
@@ -102,6 +97,12 @@ jobs:
         with:
           node-version: 26
       - run: python3 -m pip install -r tools/emu/requirements.txt
+      - name: Firmware paths
+        run: |
+          echo "E2_VSB=$RUNNER_TEMP/fw/HACKTRIBE.VSB" >> "$GITHUB_ENV"
+          echo "E2_STOCK_VSB=$RUNNER_TEMP/fw/STOCK.VSB" >> "$GITHUB_ENV"
+          echo "E2_BLUE_VSB=$RUNNER_TEMP/fw/SYNTH.VSB" >> "$GITHUB_ENV"
+          echo "E2_RELEASE_DIR=$RUNNER_TEMP/patch-release" >> "$GITHUB_ENV"
       - name: Originals
         env:
           STOCK_URL: ${{ secrets.E2_VSB_STOCK_URL }}
