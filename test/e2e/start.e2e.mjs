@@ -197,7 +197,10 @@ test("with reduced motion the title still shows one sentence at a time and turns
   const state = () => page.locator("#cee-start-title").evaluate(title => ({
     height: Math.round(title.getBoundingClientRect().height),
     visible: [...title.querySelectorAll(".cee-start-title-line")].map(n => getComputedStyle(n).visibility === "visible"),
-    running: title.getAnimations({ subtree: true }).filter(a => a.playState === "running").length,
+    // The reduce rule shortens every animation and transition to 0.01 ms, and one that has just started still counts as running until
+    // the next frame settles it. That is the instant switch, not an intro: only one that lasts longer is one.
+    running: title.getAnimations({ subtree: true }).filter(a => a.playState === "running" && a.effect.getComputedTiming().endTime > 50)
+      .map(a => `${a.animationName ?? a.transitionProperty} on ${a.effect.target.className || a.effect.target.tagName}, ${a.effect.getComputedTiming().endTime} ms`),
     animated: [...title.querySelectorAll(".cee-start-title-line > span")].filter(n => getComputedStyle(n).animationName !== "none").length,
   }));
   const one = at => [...Array(9)].map((_, i) => i === at);
@@ -209,7 +212,7 @@ test("with reduced motion the title still shows one sentence at a time and turns
   now = await state();
   assert.deepEqual(now.visible, one(1), "it turns, still one at a time");
   assert.equal(now.height, room);
-  assert.equal(now.running, 0, "no intro, no fade: the switch is instant");
+  assert.deepEqual(now.running, [], "no intro, no fade: the switch is instant");
   assert.equal(now.animated, 0);
   await page.clock.fastForward(TITLE_HOLD);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(3)").classList.contains("is-on"));
