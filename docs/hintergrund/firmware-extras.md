@@ -294,9 +294,52 @@ Quelle: Messung 2026-11-29/egg-sample (Emulator, `egg_cases.py` und `test_egg_sa
 
 Quelle: Messung 2026-11-09/osterei-version
 
+## DRAW WAVE: Sample 499
+
+Rot und Hacktribe mit dem BLECH-Satz, im Emulator gebaut und geprüft, **am Gerät nichts geprüft**. Code: `tools/patch/script_paint_osc.s`
+(Start, Eingabe, Bild, LED), `tools/patch/script_paint_render.s` (Rechnung), Referenz `tools/patch/paint_osc.py`; in `egg_sample.py` der
+Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fälle `tools/emu/paint_osc_cases.py`.
+
+- **Platz:** Index 498 (Anzeige 499), Name `DRAWN WAVE`, Kategorie User. Der Start lädt ihn direkt nach dem Sample des Ostereis über den
+  Import der Firmware (`0xC004EDF0`), wie `egg_load`: 512 Samples (1024 Byte PCM) als Loop von 0 bis 1024, Periode `0x2A3C`, Grundton
+  C bei Note 60. Kein Laden mit EXIT beim Einschalten, nicht ohne den Patch `egg-sample` (die Stimme findet 498 nur mit ihm), nicht bei
+  weniger als 1024 Byte freiem DSP-Speicher.
+- **Ein eigenes Sample auf 499 gewinnt:** liegt der Platz schon geladen, oder steht er im Kopf von `e2sSample.all`, den der Sample-Swap
+  bei `0xC2768000` behält (Samples, die das erste Pattern nicht spielt, lädt der Swap erst später), lädt DRAW WAVE nichts und SHIFT +
+  Touchpad bleibt der Firmware.
+- **Die Welle steht im Pattern:** Byte `0x3B03` 1 heißt gemalt, die 128 Punkte (je ein Byte, 128 die Mitte) stehen ab `0x3B04` (0 bis 63)
+  und ab `0x3B82` (64 bis 127, hinter der Sync Group bei `0x3B80`). Ein Pattern ohne gemalte Welle spielt den Sinus. WRITE speichert die
+  Punkte mit dem Pattern. Jeden Frame vergleicht `paint_frame` die Punkte des laufenden Patterns mit den zuletzt gerechneten; bei einer
+  Änderung (Malen, Patternwechsel) rechnet es den Loop neu und schreibt ihn mit `0xC004EF28` an seine DSP-Adresse.
+- **Rechnung:** Harmonische 1 bis 32 der 128 Punkte (DFT mit Viertelwellen-Sinustabelle, 129 Werte), wieder über 512 Samples summiert,
+  auf Spitze 32393 skaliert. Kein Gleichanteil, nichts über der 32. Harmonischen, also keine Aliasing-Kanten. Nur 32-Bit-Produkte.
+- **Malen:** SHIFT halten, wenn der gewählte Part 499 spielt, zeigt auf dem Hauptbildschirm die Welle. Eine Berührung, die mit gehaltenem
+  SHIFT beginnt, malt: X 0 bis 1023 durch 8 ist der Punkt, Y durch 4 der Wert, die Punkte zwischen zwei Positionen auf einer Geraden.
+  Die Berührung erreicht die Firmware nicht. SHIFT los gibt den Bildschirm der Firmware zurück (`UI_REDRAW_AT`). Die SHIFT-LED blinkt,
+  solange der gewählte Part 499 spielt. Spielt er etwas anderes oder ist SHIFT nicht gehalten, bleibt das Touchpad der Firmware.
+- **gemessen (Emulator, `shift_touch_probe`):** SHIFT + Touchpad hat auf Hacktribe 2.02, rot 2.02 und beiden BLECH-Builds keine eigene
+  Funktion: in Boot, MASTER FX, TOUCH SCALE und GATE ARP sind Pattern-Bytes, DSP-Transfers, Modus, MFX und Bildschirm mit und ohne SHIFT
+  gleich (nur die WRITE-LED atmet anders). Solange SHIFT gehalten ist, zeichnet die Firmware nichts (0 Byte des Displays geändert,
+  Bildschirm 1, keine LED). Grenze: Sequencer gestoppt, Startpattern, Hauptbildschirm; nicht mit laufendem Sequencer oder MFX HOLD.
+- **gemessen (Emulator, `paint_osc_cases.py`, rot und Hacktribe):** Start lädt 498 mit dem Sinus der Referenz im DSP-Speicher, EXIT beim
+  Einschalten lässt 498 leer, ein Nutzer-Sample auf 498 bleibt, Malen setzt die Punkte wie die Referenz und das Bild folgt, MFX-Bytes und
+  DSP sehen nichts außer dem neuen Loop, SHIFT los zeigt wieder den alten Bildschirm, anderer Part oder ohne SHIFT geht zur Firmware, der
+  gewählte Part zählt (`0xC06B2428`), die SHIFT-LED blinkt nur auf 499, WRITE und Neustart rendern die Punkte, IMPORT SAMPLE springt
+  über 499, EXPORT ALL SAMPLE schreibt 498 nicht (`ht_osc_cases.py`), das OSC-Rad hält auf 499.
+- **gemessen (Unicorn, `test_paint_osc.py`):** die ARM-Rechnung ist bitgleich zur Referenz, 444.888 Befehle für den Sinus.
+- **Code:** in der Laufzeit des Samplers, Rechnung 784 Byte (davon 260 Tabelle), Start 340, Frame mit Bild und LED 668, Eingabe mit
+  Gerade 560, Datensatz 80. Code-Ende von MORE3 vorher `0xC0169DE4`, nachher `0xC016A798` (beide Builds). Dazu 1424 Byte RAM ab
+  `0xC018F730`.
+- **offen:** am Gerät: Tonhöhe C, Naht des Loops (Ende 1024 statt 1022 wie beim Ei), Richtung der Y-Achse, Blinken der SHIFT-LED,
+  Bild beim Malen, Klang live beim Malen. Nicht gebaut: SAMPLE EDIT zeigt 499 wie jedes Sample; wer es dort speichert, legt den Loop als
+  eigenes Sample in `e2sSample.all`, und beim nächsten Start gewinnt dieses Sample.
+
+Quelle: Messung 2026-11-29/draw-wave (Emulator, `paint_osc_cases.py`, `test_paint_osc.py`)
+
 ## Offen am Gerät
 
 - Klang der 11 Inserts und 4 Master auf rot (siehe Effekt-Katalog).
 - Ein Hacktribe-Pattern mit Groove über 24 und Skala über 34 auf rot ohne Port: was passiert am Gerät.
 - Akkordspiel der neuen Skalen mit Chromatics Akkordobjekt: welcher Pad welchen Akkord spielt.
 - Osterei: Welle der LEDs am Panel, Verhalten der Freischaltung am Gerät.
+- DRAW WAVE: Tonhöhe, Loop-Naht, Y-Richtung, SHIFT-LED, Bild und Klang beim Malen.
