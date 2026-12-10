@@ -509,6 +509,11 @@ export class Sender {
     return rows;
   }
 
+  /** Asks for place `slot` of the `kind` ("ifx" or "mfx") effect menu (FX SLOT); the firmware grows the menu to it. `{ kind, slot, count }`, count the menu's length now. */
+  async fxSlot(kind, slot, model) {
+    return this.blechAttempts("write", async () => P.parseBlechFxSlot(await this.blechExchange(P.blechFxSlot(this.channel, kind, slot, model), "blech-fx-slot"), this.channel, model));
+  }
+
   /** A FILE offset of the Doom files (`wad`: doom.wad, else doom.bin) at `at`. */
   doomSelector(wad, at = 0) {
     return (P.BLECH.FILE_DOOM | (wad ? P.BLECH.FILE_OTHER : 0) | at) >>> 0;
