@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { setUp, go } from "./harness.mjs";
 import { makeFirmware, asStock } from "../helpers.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
+import { signRemote } from "./support/remote-runtime.mjs";
+import { ENCODER } from "../../src/remote.mjs";
 
 let h;
 let fake;
@@ -12,6 +14,7 @@ before(async () => {
   fake = await fakeService(new URL(h.url).origin);
   firmware = await makeFirmware([]);
   h.file("system.vsb", firmware);
+  h.file("remote.vsb", signRemote(Uint8Array.from(firmware)));
 });
 after(async () => {
   fake.server.closeAllConnections?.();
@@ -205,4 +208,124 @@ test("a device whose display cannot be read: the drawing says so instead of stay
   await page.locator("#cee-emu-offer", { hasText: "SYSTEM.VSB" }).waitFor();
   await go(page, "device");
   await page.locator("#cee-nav-state #cee-connect").waitFor();
+});
+
+test("a device with the BLECH runtime: keys, pads, the dial and the touchpad of the drawing reach it in order", async () => {
+  const page = await open({ query: "?remote&vsb=remote.vsb" });
+  await connect(page);
+  await go(page, "emu");
+  const got = n => page.waitForFunction(count => (window.__ceeRemote?.length ?? 0) >= count, n).then(() => page.evaluate(() => window.__ceeRemote));
+  await page.click("#cee-e2-menu");
+  await page.click("#cee-e2-pad5");
+  assert.deepEqual(await got(4), [{ message: [0, 9, 1, 0, 0] }, { message: [0, 9, 0, 0, 0] }, { message: [4, 4, 0, 100, 1] }, { message: [4, 4, 0, 0, 0] }]);
+  // Six clicks of the dial while the first is on its way add up: the device turns by six in all, never by more.
+  await page.locator("#cee-e2-value").focus();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(() => window.__ceeRemote.slice(4).reduce((n, c) => n + ((c.word >>> 16) & 0xff), 0) >= 6);
+  const turns = (await page.evaluate(() => window.__ceeRemote.slice(4))).map(c => c.word);
+  assert.ok(turns.every(w => (w & 0xff) === ENCODER && (w >> 8 & 0xff) === 0), JSON.stringify(turns));
+  assert.equal(turns.reduce((n, w) => n + ((w >>> 16) & 0xff), 0), 6);
+  assert.ok(turns.length <= 6);
+  const before = (await page.evaluate(() => window.__ceeRemote.length));
+  const pad = await page.locator("#cee-e2-touchpad").boundingBox();
+  await page.mouse.move(pad.x + pad.width / 2, pad.y + pad.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  const touch = (await got(before + 3)).slice(before);
+  assert.deepEqual(touch[0], { message: [0, 0x22, 1, 0, 0] }, "the touch first");
+  assert.equal(touch[1].message[0], 5, "then where");
+  assert.deepEqual(touch.at(-1), { message: [0, 0x22, 0, 0, 0] }, "let go last");
+  assert.equal(await page.locator("#app-toasts .cee-toast[data-kind=error]").count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a device without the runtime's remote: the first press says why, and nothing more is tried on the next", async () => {
+  const page = await open({ query: "?remote" });
+  await connect(page);
+  await go(page, "emu");
+  await page.click("#cee-e2-menu");
+  await toast(page, "nimmt keine Tasten vom Rechner an").waitFor();
+  assert.equal(await page.evaluate(() => window.__ceeRemote.length), 0);
+});
+
+test("a device whose RAM cannot be read: a press on the drawing says once why it cannot steer it", async () => {
+  const page = await open({ query: "?noram" });
+  await connect(page);
+  await go(page, "emu");
+  await page.click("#cee-e2-pad1");
+  await toast(page, "kein BLECHTRIBE").waitFor();
+  await page.click("#cee-e2-pad2");
+  assert.equal(await toast(page, "kein BLECHTRIBE").count(), 1);
+});
+
+/** The display's RAM address and a hash of what the drawing shows. */
+const displayAt = page => page.evaluate(async () => (await import("/src/map/index.mjs")).BLOCKS.get("display").meta.ram);
+const hash = () => {
+  const c = document.querySelector("#cee-emu-lcd");
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  let s = 0;
+  for (let i = 0; i < d.length; i += 4) s = (s * 31 + d[i]) | 0;
+  return s;
+};
+const drawn = page => page.evaluate(hash);
+/** Waits until the drawing differs from the hash `before`. */
+const redrawn = (page, before, timeout) => page.waitForFunction(`(${hash})() !== ${before}`, null, { polling: 20, timeout });
+const fillDisplay = (page, at, v) => page.evaluate(([at, v]) => window.__ceeSim.device.poke(at, new Uint8Array(1024).fill(v)), [at, v]);
+
+test("the drawing follows the device's display within a moment, and a read that changed nothing draws nothing", async () => {
+  const page = await open({ query: "?latency=40" });
+  await connect(page);
+  const at = await displayAt(page);
+  // The stand-in's image does not hold the screen state the sidebar polls (0xc03404c0), so it never answers and every poll blocks the line for the 3 s read timeout.
+  await page.evaluate(() => {
+    const d = window.__ceeSim.device;
+    const locate = d.locate.bind(d);
+    d.locate = (addr, length, what) => (addr === 0xc03404c0 ? { ok: true, buf: new Uint8Array(4), offset: 0 } : locate(addr, length, what));
+  });
+  // The first reads after connecting (the screen follower's among them) may take their time; the pace counts from then.
+  const first = await drawn(page);
+  await fillDisplay(page, at, 0x55);
+  await redrawn(page, first, 10_000);
+  for (const v of [0xff, 0x00, 0xaa]) {
+    const before = await drawn(page);
+    await fillDisplay(page, at, v);
+    const start = Date.now();
+    await redrawn(page, before, 5000);
+    assert.ok(Date.now() - start < 700, `drawn after ${Date.now() - start} ms, not within the next read`);
+  }
+  await page.evaluate(() => {
+    window.__ceeDraws = 0;
+    const put = CanvasRenderingContext2D.prototype.putImageData;
+    CanvasRenderingContext2D.prototype.putImageData = function (...args) {
+      if (this.canvas.id === "cee-emu-lcd") window.__ceeDraws++;
+      return put.apply(this, args);
+    };
+  });
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__ceeDraws), 0, "the same bytes are not drawn again");
+  assert.equal(await page.locator("#cee-display-note").textContent(), "");
+  assert.deepEqual(page.errors, []);
+});
+
+test("display reads that fail say once why the drawing stands still, and it follows again once they work", async () => {
+  const page = await open({ query: "?remote" });
+  await connect(page);
+  const at = await displayAt(page);
+  await page.evaluate(at => {
+    const d = window.__ceeSim.device;
+    const locate = d.locate.bind(d);
+    d.locate = (addr, length, what) => (window.__ceeDisplayBroken && addr === at ? { ok: false } : locate(addr, length, what));
+    window.__ceeDisplayBroken = true;
+  }, at);
+  const said = toast(page, "Das Display der Electribe kommt nicht mehr an", "error");
+  await said.waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(2500);
+  assert.equal(await said.count(), 1, "said once, not with every read");
+  assert.match(await page.locator("#cee-display-note").textContent(), /letzte Bild/);
+  const before = await drawn(page);
+  await page.evaluate(() => { window.__ceeDisplayBroken = false; });
+  await fillDisplay(page, at, 0xff);
+  await page.waitForFunction(() => document.querySelector("#cee-display-note").textContent === "", null, { timeout: 5000 });
+  assert.notEqual(await drawn(page), before, "the drawing follows again");
+  assert.deepEqual(page.errors, []);
 });
