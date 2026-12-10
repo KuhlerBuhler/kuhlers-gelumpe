@@ -857,6 +857,7 @@ export default {
   "device.pick": "Electribe kiezen",
   "device.several": "Meerdere Electribes gevonden, welke?",
   "device.ledsFailed": "LED's: niet leesbaar, de weergave blijft donker. {error}",
+  "device.displayFailed": "Het display van de Electribe komt niet meer door, de tekening toont het laatste beeld. {error}",
   "device.state.found": "herkend",
   "device.found": "Er is een Electribe aangesloten. Klik op “Verbinden met Electribe”.",
   "device.state.emuOff": "Emulator draait niet",

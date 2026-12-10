@@ -857,6 +857,7 @@ export default {
   "device.pick": "Вибрати Electribe",
   "device.several": "Знайдено кілька Electribe, яку?",
   "device.ledsFailed": "Світлодіоди: не читаються, індикація лишається темною. {error}",
+  "device.displayFailed": "Дисплей Electribe більше не надходить, малюнок показує останнє зображення. {error}",
   "device.state.found": "виявлено",
   "device.found": "Electribe підключена. Натисни «Підключити Electribe».",
   "device.state.emuOff": "Емулятор не запущено",

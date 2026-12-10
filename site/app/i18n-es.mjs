@@ -856,6 +856,7 @@ export default {
   "device.pick": "Elegir Electribe",
   "device.several": "Se encontraron varias Electribes, ¿cuál?",
   "device.ledsFailed": "LEDs: no se pueden leer, el indicador queda apagado. {error}",
+  "device.displayFailed": "La pantalla de la Electribe ya no llega, el dibujo muestra la última imagen. {error}",
   "device.state.found": "detectada",
   "device.found": "Hay una Electribe conectada. Haz clic en “Conectar con la Electribe”.",
   "device.state.emuOff": "Emulador no en marcha",

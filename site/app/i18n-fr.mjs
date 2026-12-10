@@ -857,6 +857,7 @@ export default {
   "device.pick": "Choisir l'Electribe",
   "device.several": "Plusieurs Electribe trouvées, laquelle ?",
   "device.ledsFailed": "LED : illisibles, l'affichage reste sombre. {error}",
+  "device.displayFailed": "L'écran de l'Electribe n'arrive plus, le dessin montre la dernière image. {error}",
   "device.state.found": "détectée",
   "device.found": "Une Electribe est branchée. Clique sur « Se connecter à l'Electribe ».",
   "device.state.emuOff": "L'émulateur ne tourne pas",

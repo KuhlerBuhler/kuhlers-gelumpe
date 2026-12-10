@@ -298,7 +298,8 @@ device sees it. More: [docs/emulator.md](docs/emulator.md) (German). The firmwar
 
 With your Electribe on the cable and connected, the drawing shows its display, and the drawing's keys, pads,
 knobs, encoders and touchpad go to your device, held keys such as SHIFT too. This needs BLECHTRIBE 1.3.8 or newer
-on the device; where it does not work (the blue Electribe, no BLECHTRIBE), the first press tells you why. Not yet
+on the device; where it does not work (the blue Electribe, no BLECHTRIBE), the first press tells you why. The app reads the display again as
+soon as the last picture is in and right after every input; if it stops coming through, the page says so. Not yet
 checked on a device.
 
 ## Safety: before you put anything on the device

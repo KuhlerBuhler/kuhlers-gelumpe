@@ -857,6 +857,7 @@ export default {
   "device.pick": "Vybrat Electribe",
   "device.several": "Nalezeno víc Electribe, kterou?",
   "device.ledsFailed": "LED: nelze přečíst, ukazatel zůstane tmavý. {error}",
+  "device.displayFailed": "Displej Electribe už nepřichází, kresba ukazuje poslední obraz. {error}",
   "device.state.found": "rozpoznáno",
   "device.found": "Electribe je připojená. Klikni na „Připojit k Electribe“.",
   "device.state.emuOff": "Emulátor neběží",

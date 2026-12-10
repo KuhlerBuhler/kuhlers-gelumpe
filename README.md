@@ -360,7 +360,8 @@ in [docs/emulator.md](docs/emulator.md), die Tastenkombinationen der Firmware st
 Hängt deine Electribe am Kabel und ist verbunden, zeigt die Zeichnung ihr Display, und Tasten, Pads, Regler,
 Drehgeber und Touchpad der Zeichnung gehen an dein Gerät, auch gehaltene Tasten wie SHIFT. Dafür braucht die
 Firmware auf dem Gerät BLECHTRIBE ab 1.3.8; geht es nicht (die blaue Electribe, ohne BLECHTRIBE), sagt dir der
-erste Druck, warum. Am Gerät noch nicht geprüft.
+erste Druck, warum. Das Display liest die App, sobald das letzte Bild da ist, und gleich nach jeder Eingabe; kommt es
+nicht mehr an, sagt die Seite es. Am Gerät noch nicht geprüft.
 
 ## Sicherheit: bevor du etwas aufs Gerät spielst
 

@@ -30,6 +30,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   const emuButton = el("button", { type: "button", className: "btn", id: "cee-connect-emu", textContent: t("device.connectEmu"), hidden: true });
   const rehearseState = el("p", { className: "ui-sr-only", id: "cee-rehearse-state", "aria-live": "polite" });
   const ledNote = el("p", { className: "ui-sr-only", id: "cee-led-note", "aria-live": "polite" });
+  const displayNote = el("p", { className: "ui-sr-only", id: "cee-display-note", "aria-live": "polite" });
   const log = el("ul", { className: "ui-list cee-log" });
   const say = (tone, word, text) => {
     status.hidden = false;
@@ -214,7 +215,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   function steering(s) {
     if (!s.device?.ram) return { why: t("session.panel.noRam") };
     if (s.device.build === "synth") return { why: t("session.panel.blue") };
-    return { steer: cmd => s.panel(cmd) };
+    return { steer: cmd => s.panel(cmd).finally(mirrorNow) };
   }
 
   /** Ends the connection to a real device or to the emulator; always possible, also while a request is in flight. `note` follows the message. */
@@ -317,36 +318,89 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     await connectPort(ports[0]);
   }
 
-  /** Plan 5.3: the display image read from RAM (data/map/screen.mjs), drawn into the emulator's Electribe drawing while a real device is attached. */
-  let mirroring = false;
-  async function showDisplay() {
-    const s = session;
-    // Korg's blue firmware keeps its display elsewhere (its RAM map is not measured): nothing to draw from there.
-    if (!s || s.port === emulator() || !s.device?.ram || s.device.build === "synth" || s.busy || s.reserved || document.hidden || mirroring) return;
-    mirroring = true;
-    try { view()?.drawBytes(await s.readDisplay()); } catch {} finally { mirroring = false; }
+  /**
+   * Plan 5.3: a real device's display (data/map/screen.mjs) and LEDs (src/leds.mjs), read from RAM into the drawing. One
+   * loop, one read after the other, so the LED read cannot take every turn of the display read (about 180 ms against
+   * 110 ms on the emulator); the pause between reads leaves the line to actions that wait for the session.
+   */
+  const MIRROR_GAP_MS = 40;
+  const MIRROR_IDLE_MS = 250;
+  const MIRROR_RETRY_MS = 1000;
+  const LEDS_EVERY_MS = 250;
+  let mirroring = false, mirrorTimer = 0, mirrorAgain = false, mirrorFor = null;
+  let shownBytes = null, shownLeds = "", displayFails = 0, ledFails = 0, ledsOffFor = null, ledsAt = 0, ledsLast = false;
+  function mirrorSoon(ms) {
+    clearTimeout(mirrorTimer);
+    mirrorTimer = setTimeout(mirror, ms);
   }
-  setInterval(showDisplay, 1000);
-
-  /** The LEDs from the firmware's own table in RAM (src/leds.mjs), four times a second. After three reads in a row that fail the page stops asking and says so. */
-  let lighting = false, ledFails = 0, ledsOffFor = null;
-  async function showLeds() {
+  /** An input went to the device: read its display at once (or right after the read in flight). */
+  function mirrorNow() {
+    if (mirroring) mirrorAgain = true;
+    else mirrorSoon(0);
+  }
+  async function mirror() {
     const s = session;
-    if (ledsOffFor && s !== ledsOffFor) { ledsOffFor = null; ledNote.textContent = ""; }
-    if (!s || s.port === emulator() || !s.device?.ram || s.device.build === "synth" || s.busy || s.reserved || document.hidden || lighting || s === ledsOffFor) return;
-    lighting = true;
+    if (s !== mirrorFor) {
+      mirrorFor = s;
+      shownBytes = null;
+      shownLeds = "";
+      displayFails = ledFails = 0;
+      ledsOffFor = null;
+      ledNote.textContent = displayNote.textContent = "";
+    }
+    // Korg's blue firmware keeps its display elsewhere (its RAM map is not measured): nothing to draw from there.
+    if (!s || s.port === emulator() || !s.device?.ram || s.device.build === "synth") return mirrorSoon(MIRROR_IDLE_MS);
+    if (s.busy || s.reserved || document.hidden) return mirrorSoon(MIRROR_GAP_MS);
+    mirroring = true;
+    mirrorAgain = false;
+    let wait = MIRROR_GAP_MS;
     try {
-      view()?.drawLeds(await s.readLeds());
+      // After an LED read the display always comes next, however long that read took.
+      ledsLast = !ledsLast && s !== ledsOffFor && Date.now() - ledsAt >= LEDS_EVERY_MS;
+      if (ledsLast) {
+        ledsAt = Date.now();
+        await showLeds(s);
+      } else if (!(await showDisplay(s))) wait = MIRROR_RETRY_MS;
+    } finally {
+      mirroring = false;
+      mirrorSoon(mirrorAgain ? 0 : wait);
+    }
+  }
+  /** False when the read failed; the third failure in a row says why the drawing stands still. */
+  async function showDisplay(s) {
+    try {
+      const bytes = await s.readDisplay();
+      if (s !== session) return true;
+      if (!shownBytes || bytes.length !== shownBytes.length || bytes.some((b, i) => b !== shownBytes[i])) view()?.drawBytes(bytes);
+      shownBytes = bytes;
+      displayFails = 0;
+      displayNote.textContent = "";
+      return true;
+    } catch (e) {
+      if (s === session && ++displayFails === 3) {
+        displayNote.textContent = t("device.displayFailed", { error: e.message });
+        toast(displayNote.textContent, "error");
+      }
+      return false;
+    }
+  }
+  async function showLeds(s) {
+    try {
+      const leds = await s.readLeds();
+      if (s !== session) return;
+      const key = JSON.stringify(leds);
+      if (key !== shownLeds) view()?.drawLeds(leds);
+      shownLeds = key;
       ledFails = 0;
     } catch (e) {
-      if (++ledFails === 3) {
+      if (s === session && ++ledFails === 3) {
         ledsOffFor = s;
         ledNote.textContent = t("device.ledsFailed", { error: e.message });
         toast(ledNote.textContent, "error");
       }
-    } finally { lighting = false; }
+    }
   }
-  setInterval(showLeds, 250);
+  mirrorSoon(MIRROR_IDLE_MS);
 
   /** Detection lists ports without opening them; browser permission is never requested here. */
   let seen = false;
@@ -399,6 +453,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     el("div", { className: "actions" }, [button, emuButton]),
     rehearseState,
     ledNote,
+    displayNote,
     choose,
     status,
     decide,

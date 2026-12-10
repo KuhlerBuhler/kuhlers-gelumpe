@@ -888,6 +888,7 @@ export default {
   "device.pick": "Electribe auswählen",
   "device.several": "Mehrere Electribes gefunden, welche?",
   "device.ledsFailed": "LEDs: nicht lesbar, die Anzeige bleibt dunkel. {error}",
+  "device.displayFailed": "Das Display der Electribe kommt nicht mehr an, die Zeichnung zeigt das letzte Bild. {error}",
   "device.state.found": "erkannt",
   "device.found": "Eine Electribe ist angesteckt. Klick auf „Mit Electribe verbinden“.",
   "device.state.emuOff": "Emulator läuft nicht",
