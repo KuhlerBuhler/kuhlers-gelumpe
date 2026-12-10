@@ -4,12 +4,16 @@ DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
 
 A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and goes to [User] 1. Checked: the take
 equals the DSP's output (the DSP sends it negated), nothing in the sample window outside the take and its zeros changes, the
-[User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, end and a 1:1 pitch to the
-voice. A second take started close to the window's end stops there by itself and writes nothing behind it. In the view, a kept
-take is what the pads play (all 16 parts) until WRITE, EXIT or PLAY, and the pattern stays as it was.
+[User] record and the start of the next sample are set, and the pad on [User] 1 hands the take's start, its last
+spec.min_loop(pitch word) bytes as the loop and a 1:1 pitch to the voice, and the take sounds. A second take started close to the window's end stops there by itself
+and writes nothing behind it. In the view, a kept take is what the pads play (all 16 parts) until WRITE, EXIT or PLAY, and the
+pattern stays as it was.
 
-No PCM voice of the blue sounds in this rig, Korg's factory waves on the unchanged firmware neither: the voice's DMA descriptor
-keeps the sample's first word as its start (measured 2026-12-05). What the voice gets is read from the ARM's call instead.
+A PCM voice of the blue sounds in this rig only with a loop longer than its step: Korg's DSP holds the step under the loop's
+length (0xFFA071E8), so a loop of 0 bytes ends the voice at once. The synthetic flash bank writes every wave as such a one-shot
+(loop = end), so its factory waves stay silent here; [User] samples loop their last spec.min_loop(pitch word) bytes and sound.
+That length is Korg's own minimum loop of the red, the step of a voice at key 128: a mono and a stereo one-shot from the card play
+key 127 at its full step (high_key_*), the loop does not hold the pitch back.
 
     PYTHONPATH=tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched NEW.VSB
 """
@@ -37,10 +41,11 @@ import user_samples as spec
 from blackfin_backend import BlackfinPort, BackendError
 from blackfin_rom import SysControl
 from firmware import identify
-from menu_cases import texts_of
+from menu_cases import page_overlap, texts_of
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
-from user_samples_cases import SAMPLE_PATH, boot_image, card_file, entry_of, has_hooks as has_user_samples, last_dsp, user
+from user_samples_cases import SAMPLE_PATH, SINE, boot_image, card, card_file, entry_of, has_hooks as has_user_samples, last_dsp, \
+    sample_file, user, wav
 from tools.patch.script_hooks import PREVIEW as RS_STATE   # script_resample.s:RS_STATE on the synth
 
 START, STOP, POS, WRITE = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x20, spec.CODE2 + 0x24
@@ -59,7 +64,7 @@ def entry(name, ok, detail):
 class Rig(fx.Rig):
     """fx_level_cases.Rig with the synth's flash bank, so the start's load leaves [User] ready to add to."""
 
-    def __init__(self, payload, worker, work):
+    def __init__(self, payload, worker, work, sd=None):
         source, self.capture = Path(work) / "rx.raw", Path(work) / "tx.raw"
         source.write_bytes(fx.test_signal(burst=False))
         os.environ["BLECH_SPORT_RX_SOURCE"] = str(source)
@@ -73,7 +78,7 @@ class Rig(fx.Rig):
             flash = sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
             self.m = machine.Machine(payload, flash=flash, profile=profile, dsp_backend=self.port)
             self.card = fat32.format_image(128 * 1024 * 1024)   # an empty card: WRITE makes the sample file
-            self.m.insert_card(SDCard(MemoryMedium(self.card)))
+            self.m.insert_card(sd or SDCard(MemoryMedium(self.card)))
             self.dev = Dev(payload, machine=self.m)
             while not self.m.booted and self.m.time_ns < 12e9 and not self.m.asserts:
                 self.m.run_until(self.m.time_ns / 1e9 + .1)
@@ -104,6 +109,10 @@ def correlation(x, y):
     sxy = sum((a - mx) * (b - my) for a, b in zip(x, y))
     sx, sy = math.sqrt(sum((a - mx) ** 2 for a in x)), math.sqrt(sum((b - my) ** 2 for b in y))
     return sxy / (sx * sy) if sx and sy else 0.0
+
+
+def rms(frames):
+    return math.sqrt(sum(a * a + b * b for a, b in frames) / max(1, len(frames)))
 
 
 def take(r, seconds=0.1):
@@ -173,15 +182,21 @@ def shift_rec(r):
 
 
 def ui_take(r, seconds, stop=KEY_STOP):
-    """SHIFT + REC, PLAY with the pad held, `stop` after `seconds` -> the texts of the view on the way."""
+    """SHIFT + REC, PLAY with the pad held, `stop` after `seconds` -> the texts of the view on the way; r.crowded what
+    page_overlap found ready, running and kept."""
     shift_rec(r)
     opened = texts_of(r.dev), r.dev.screen()["number"]
+    crowded = [page_overlap(r.dev)]
     r.pad(True)
     r.dev.press(PLAY, 0.2)
     running = texts_of(r.dev)
     r.run(seconds)
+    line3 = texts_of(r.dev)[2]      # page_overlap draws its frames 0.25 s apart, while the view writes the length anew each frame
+    crowded.append(f"third line {line3!r} beside the length" if line3 else None)
     r.dev.press(stop, 0.4)
     r.pad(False)
+    crowded.append(page_overlap(r.dev))
+    r.crowded = crowded
     return opened, running, texts_of(r.dev)
 
 
@@ -219,7 +234,9 @@ def ui_cases(r):
     own = engine_oscs(r)
     # a take written over [User] 1, picked with the dial
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
+    room = f"/{(spec.REC_END - nxt) * 10 // 96000 // 10}.{(spec.REC_END - nxt) * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
     opened, running, kept = ui_take(r, 0.3)
+    crowded = r.crowded
     kept_as = r.u32(spec.STATE)
     # the pads play the kept take; PLAY gives the parts their own oscillators back before the pattern runs, STOP the take again
     base, size, osc = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB), spec.OSC_LAST + kept_as
@@ -232,7 +249,8 @@ def ui_cases(r):
     dev.press(KEY_STOP, 0.3)
     again = r.u32(TRANSPORT), engine_oscs(r)
     out += [
-        entry("ui_preview", listening == [osc] * 16 and all(h and h[2] == base and h[3] == size - 2 for h in heard)
+        entry("ui_preview", listening == [osc] * 16
+              and all(h and h[2] == base and h[4] == spec.min_loop(h[5]) and h[3] == size - 2 - h[4] for h in heard)
               and heard[0] is not None and heard[0][5] == spec.ROOT_WORD,
               f"kept take as [User] {kept_as} at {base:#x}, {size} bytes: parts play oscillator {sorted(set(listening))} "
               f"(the take's {osc}); pad 1 voice start {heard[0] and hex(heard[0][2])}, end {heard[0] and hex(heard[0][3])}, "
@@ -249,12 +267,14 @@ def ui_cases(r):
                      f"after WRITE the parts play their own oscillators again {engine_oscs(r) == own}, "
                      f"pattern unchanged {pattern() == before}"))
     out += [
-        entry("ui_open", opened[0][:2] == ("RESAMPLING", "press PLAY") and opened[1] != main,
+        entry("ui_open", opened[0] == ("RESAMPLING", "press PLAY", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
-        entry("ui_record", running[1] == "Now Sampling!" and kept[1] == f"[User] {loaded + 1}" and kept[2] == "(new)"
-              and kept_as == loaded + 1,
-              f"PLAY: {running[1:]}, STOP: {kept[1:]}, [User] {kept_as}"),
-        entry("ui_dial_write", picked[1:] == ("[User] 1", "RES0501") and dev.screen()["number"] == main and u["base"] == nxt
+        entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
+              and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and kept_as == loaded + 1,
+              f"PLAY: {running}, STOP: {kept}, [User] {kept_as}"),
+        # the firmware draws the third line on the value's row: a text there runs into the value (the tester's photo)
+        entry("ui_clean", crowded == [None] * 3, f"ready, running, kept: {crowded}"),
+        entry("ui_dial_write", picked[1:] == ("1:RES0501", "") and dev.screen()["number"] == main and u["base"] == nxt
               and r.u32(spec.STATE) == loaded and r.u32(spec.RT + spec.RT_TAKEK) == 0,
               f"dial down: {picked[1:]}, WRITE: screen {dev.screen()['number']}, [User] 1 at {u['base']:#x} (take at {nxt:#x}), "
               f"[User] {r.u32(spec.STATE)}"),
@@ -263,7 +283,7 @@ def ui_cases(r):
     nxt = r.u32(spec.STATE + 8)
     _, _, kept = ui_take(r, 0.2, stop=REC)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_exit", kept[1] == f"[User] {loaded + 1}" and dev.screen()["number"] == main
+    out.append(entry("ui_exit", kept[1] == f"{loaded + 1}:(new)" and dev.screen()["number"] == main
                      and r.u32(spec.STATE) == loaded and r.u32(spec.STATE + 8) == nxt and rs()[2] == 0
                      and engine_oscs(r) == own,
                      f"REC: {kept[1:]}, EXIT: screen {dev.screen()['number']}, [User] {r.u32(spec.STATE)}, "
@@ -276,7 +296,7 @@ def ui_cases(r):
     r.pad(False)
     full = texts_of(dev)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_full", full[1] == f"[User] {loaded + 1}" and r.u32(spec.STATE) == loaded
+    out.append(entry("ui_full", full[1] == f"{loaded + 1}:(new)" and r.u32(spec.STATE) == loaded
                      and r.u32(spec.STATE + 8) == spec.REC_END - 0x400,
                      f"a take 0x400 bytes before the end: {full[1:]} without STOP, EXIT gives the room back"))
     # without the DSP's marker SHIFT + REC stays the firmware's
@@ -340,13 +360,24 @@ def cases(payload, worker=None):
             wave = sp.FUNCS["wave_to_dsp"]
             hook = r.m.uc.hook_add(unicorn.UC_HOOK_CODE, on_wave, begin=wave, end=wave)
             r.m.uc.ctl_flush_tb()
+            quiet = r.frame()
+            r.run(0.3)
+            first = r.frame()
             r.pad(True)
+            last = r.frame()
             r.m.uc.hook_del(hook)
             r.pad(False)
             got = calls[0] if calls else None
-            out.append(entry("pad_plays_take", got and got[2] == base and got[3] == size - 2 and got[5] == spec.ROOT_WORD,
-                             f"voice start {got and hex(got[2])}, end {got and hex(got[3])}, pitch {got and hex(got[5])}; "
-                             f"take at {base:#x}, {size} bytes"))
+            level, silence = rms(r.frames(first, last)), rms(r.frames(quiet, first))
+            out += [
+                entry("pad_plays_take", got and got[2] == base and got[3] == size - 2 - spec.min_loop(spec.ROOT_WORD)
+                      and got[4] == spec.min_loop(spec.ROOT_WORD) and got[5] == spec.ROOT_WORD,
+                      f"voice start {got and hex(got[2])}, loop {got and hex(got[3])} + {got and hex(got[4])}, "
+                      f"pitch {got and hex(got[5])}; take at {base:#x}, {size} bytes"),
+                # a loop of 0 bytes makes Korg's DSP end the voice at once (its step is held under the loop's length)
+                entry("pad_sounds", level > 0.01 and level > 10 * silence,
+                      f"output rms {level:.4f} while the pad plays the take, {silence:.4f} before"),
+            ]
             out += write_cases(r, payload, base, size)
             # full: a take that starts 0x400 bytes before the end stops there
             kept_next = r.u32(spec.STATE + 8)
@@ -363,6 +394,60 @@ def cases(payload, worker=None):
                              f"start {full_start}, POS {pos:#x} (end {spec.REC_END:#x}), {full_bytes} bytes, nothing behind the end changed"))
             r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", kept_next))
             out += ui_cases(r)   # last: its stock case takes the DSP's marker away
+        finally:
+            r.close()
+    return out
+
+
+HIGH_KEY = 127
+VOICES, VOICE_STRIDE = 0xFF900EAC, 0x68   # the DSP's voice blocks: +0 type (0 = free), +0x14 the loop length << 12, +0x18 the phase << 12
+
+
+def voices(be):
+    """The DSP's playing voices -> {voice: (loop length << 12, phase << 12)}"""
+    out = {}
+    for v in range(24):
+        at = VOICES + VOICE_STRIDE * v
+        if struct.unpack("<I", be.read(at, 4))[0]:
+            out[v] = struct.unpack("<2I", be.read(at + 0x14, 8))
+    return out
+
+
+def high_key_cases(payload, worker):
+    """A mono and a stereo one-shot from the card ([User] 1 and 2, 48 kHz, so the pitch word is ROOT_WORD) played at key 127 by
+    MIDI on part 1: the DSP's voice gets the loop min_loop(ROOT_WORD) and steps the key's full step through the sample, and the
+    output sounds. With a loop shorter than the step, Korg's DSP holds the step at the loop's length less one."""
+    values = SINE * 12                                   # 1 s at key 60, 21 ms at key 127
+    data = sample_file([wav(values, 48000, 1, ("MONO", 0, 0, len(values) * 2 - 2, 1)),
+                        wav([v for x in values for v in (x, x)], 48000, 2, ("STEREO", 0, 0, len(values) * 2 - 2, 1))])
+    loop = spec.min_loop(spec.ROOT_WORD)
+    want = 2 * 2 ** ((HIGH_KEY * 256 - spec.ROOT_WORD) / 3072)   # bytes per output frame
+    out = []
+    with tempfile.TemporaryDirectory(prefix="blue-highkey-") as work:
+        r = Rig(payload, worker, work, card(data))
+        try:
+            be = r.port.backend
+            for n, name in enumerate(("mono", "stereo")):
+                osc = engine_oscs(r)[0]
+                r.encoder(fx.SAMPLE_ENCODER, spec.OSC_COUNT + n - osc)
+                r.run(0.3)
+                before = set(voices(be))
+                first = r.frame()
+                r.m.midi(bytes([0x90, HIGH_KEY, 100]))
+                r.run(0.004)
+                f1, a = r.frame(), voices(be)
+                r.run(0.004)
+                f2, b = r.frame(), voices(be)
+                r.run(0.004)
+                level = rms(r.frames(first, r.frame()))
+                r.m.midi(bytes([0x80, HIGH_KEY, 0]))
+                r.run(0.3)
+                new = [v for v in b if v in a and v not in before]
+                got = [((b[v][1] - a[v][1]) / max(1, f2 - f1) / 4096, b[v][0] >> 12) for v in new]
+                out.append(entry(f"high_key_{name}", len(got) == 1 and got[0][1] == loop and abs(got[0][0] - want) < 0.05
+                                 and level > 0.01,
+                                 f"oscillator {engine_oscs(r)[0]}, key {HIGH_KEY}: voice (bytes a frame, loop bytes) {got}, want "
+                                 f"({want:.2f}, {loop}); output rms {level:.4f}"))
         finally:
             r.close()
     return out
@@ -386,7 +471,7 @@ def cases_task():
     if blackfin_worker.find() is None:
         return [entry("worker", False, f"{REQUIRED} is set, but there is no Blackfin worker (tools/dsp/build_qemu.py, BFIN_WORKER)")]
     try:
-        return cases(parallel.shared["payload"])
+        return cases(parallel.shared["payload"]) + high_key_cases(parallel.shared["payload"], str(blackfin_worker.find()))
     except (OSError, BackendError, ValueError) as error:
         return [entry("session", False, error)]
 
@@ -399,7 +484,8 @@ def main():
     p.add_argument("--patched", required=True, type=Path)
     p.add_argument("--worker", help="a Blackfin worker (default: blackfin_worker.find)")
     a = p.parse_args()
-    entries = cases(a.patched.read_bytes()[0x100:], a.worker)
+    payload = a.patched.read_bytes()[0x100:]
+    entries = cases(payload, a.worker) + high_key_cases(payload, str(blackfin_worker.find(a.worker)))
     print(json.dumps(entries, indent=1))
     return 0 if all(e["ok"] for e in entries) else 1
 

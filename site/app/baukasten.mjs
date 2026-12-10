@@ -561,16 +561,20 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     fxLoad.textContent = fxTarget ? t("bk.loadAt", { kind: t(KIND_WORD[fxTarget.kind]), slot: fxTarget.slot }) : t("bk.load");
     fxRetarget.hidden = !fxTarget;
   }
-  function pickSlot(piece = fx) {
+  async function pickSlot(piece = fx) {
     const list = presets?.presets()?.list(piece.kind);
     if (!list?.length) { toast(t("bk.needFirmware"), "error"); return; }
     if (!presets.canSend) { toast(t("presets.noSessionDevice"), "error"); return; }
     slotTitle.textContent = t("bk.slot.title", { kind: t(KIND_WORD[piece.kind]) });
+    // The places past the menu the Electribe makes room for when asked, up to 100 (FX SLOT).
+    const free = (await presets.freeSlots?.(piece.kind)) ?? [];
+    const slotButton = slot => el("button", { type: "button", className: "btn cee-bk-unit", onclick: () => { slotDialog.close(); loadTo({ kind: piece.kind, slot }, piece); } }, [
+      el("strong", { textContent: `${slot}` }), el("span", { className: "muted", textContent: list.find(x => x.slot === slot)?.name ?? t("bk.slot.free") }),
+    ]);
     slotBody.replaceChildren(
       el("p", { className: "muted", textContent: t("bk.slot.help") }),
-      el("div", { className: "cee-bk-units" }, list.map(({ slot, name }) => el("button", { type: "button", className: "btn cee-bk-unit", onclick: () => { slotDialog.close(); loadTo({ kind: piece.kind, slot }, piece); } }, [
-        el("strong", { textContent: `${slot}` }), el("span", { className: "muted", textContent: name }),
-      ]))),
+      ...(free.length ? [el("p", { className: "muted", textContent: t("bk.slot.freeHelp") })] : []),
+      el("div", { className: "cee-bk-units" }, [...list.map(x => x.slot), ...free].map(slotButton)),
     );
     if (window.ui?.openDialog) window.ui.openDialog(slotDialog); else slotDialog.showModal?.();
   }

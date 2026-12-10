@@ -39,7 +39,7 @@
 - **Geht das mit der blauen Electribe?** Ja, mit etwas weniger Funktionen, siehe Tabelle.
 - **Blaue Electribe: wo sind meine Exporte?** In `KORG/blechtribe/`, nicht mehr in `KORG/electribe/`. Beim ersten Start bietet die Electribe an, `KORG/electribe/` dorthin zu kopieren.
 - **Brauche ich [Hacktribe](docs/glossary.md#hacktribe)?** Nein. BLECHTRIBE läuft direkt auf Korgs Original. Wenn du schon Hacktribe hast, kannst du BLECHTRIBE darauf installieren, dann bleiben Hacktribes eigene Funktionen erhalten. Auf Korgs Original schaltet BLECHTRIBE die Hacktribe-Funktionen nicht frei.
-- **Wie kann ich eigene Effekte machen?** In der App im [**Baukasten**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Über den Export kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau). Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
+- **Wie kann ich eigene Effekte machen?** In der App im [**Baukasten**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Über den Export kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau), auf einen Platz im Menü oder einen freien dahinter bis 100, den die Electribe bis zum Ausschalten frei macht. Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
 - **Windows: Die App findet meine Electribe nicht, obwohl die MIDI-Ports da sind.** Dann ist wohl Korgs eigener USB-MIDI-Treiber drauf, über den kommen die Antworten der Electribe nicht an. Nimm ihn im Geräte-Manager raus (die Electribe, "Gerät deinstallieren", mit Treiber) und starte Windows neu, Windows' eigener Treiber reicht. Will das KORG Driver Setup Utility ihn danach wieder installieren, mach es einfach zu. Der MIDI-Bericht in den Einstellungen sagt das auch.
 - **Ich hab eine Idee für die App oder die Firmware.** Immer her damit: [Idee aufschreiben](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new?template=idea.yml). Dafür brauchst du ein GitHub-Konto.
 
@@ -357,6 +357,12 @@ bedienbare Electribe mit virtueller SD-Karte. Ton gibt es keinen, den Hörtest a
 nicht, aber du kannst alles ausprobieren, bevor es überhaupt in die Nähe deines Geräts kommt. Mehr dazu
 in [docs/emulator.md](docs/emulator.md), die Tastenkombinationen der Firmware stehen in
 [docs/tastenkombinationen.md](docs/tastenkombinationen.md).
+
+Hängt deine Electribe am Kabel und ist verbunden, zeigt die Zeichnung ihr Display, und Tasten, Pads, Regler,
+Drehgeber und Touchpad der Zeichnung gehen an dein Gerät, auch gehaltene Tasten wie SHIFT. Dafür braucht die
+Firmware auf dem Gerät BLECHTRIBE ab 1.3.8; geht es nicht (die blaue Electribe, ohne BLECHTRIBE), sagt dir der
+erste Druck, warum. Das Display liest die App, sobald das letzte Bild da ist, und gleich nach jeder Eingabe; kommt es
+nicht mehr an, sagt die Seite es. Am Gerät noch nicht geprüft.
 
 ## Sicherheit: bevor du etwas aufs Gerät spielst
 

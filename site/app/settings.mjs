@@ -7,16 +7,14 @@ import { icon } from "./icons.mjs";
 import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, translate } from "./i18n.mjs";
 import { collectMidi, midiReport } from "./midi-report.mjs";
 import { toast } from "./toast.mjs";
-import { dropdown } from "./dropdown.mjs";
 
 const KEY = "cee.settings";
 
 const FIELDS = [
-  // Starts with the system's language when there is a table for it, German otherwise. Chosen in the navbar's
-  // language menu (languageSwitch), which every page shows, so the settings page does not list it a second time.
+  // Starts with the system's language when there is a table for it, German otherwise.
   {
     id: "language", type: "choice", default: systemLanguage(),
-    label: "settings.language", options: LANGUAGES, raw: true, page: false,
+    label: "settings.language", options: LANGUAGES, raw: true,
   },
   {
     id: "particles", type: "switch", default: true,
@@ -76,6 +74,7 @@ export function set(id, value) {
   // Most pages build their texts once, so a new language takes a fresh start of the page.
   if (id === "language" && value !== language()) { location.reload(); return; }
   apply();
+  // Parts that show something by a setting (the navbar's connect button, the updater's beta) follow it at once.
   window.dispatchEvent(new CustomEvent("cee:setting", { detail: { id, value } }));
 }
 
@@ -105,34 +104,11 @@ export function settingsButton(button, open) {
   button.addEventListener("click", open);
 }
 
-/**
- * The language menu of the navbar, the only place the language is chosen: reachable from every page without knowing the
- * language the page is in. Each language is named in its own words.
- */
-export function languageSwitch(root) {
-  const button = el("button", { type: "button", className: "cee-mode-button cee-lang-button", id: "cee-lang-button", title: t("settings.language") }, [
-    icon("globe"), el("span", { textContent: language().toUpperCase() }), icon("chevronDown"),
-  ]);
-  for (const [name, value] of [["aria-haspopup", "menu"], ["aria-expanded", "false"], ["aria-controls", "cee-lang-menu"]]) button.setAttribute(name, value);
-  button.setAttribute("aria-label", `${language().toUpperCase()}, ${t("settings.language")}: ${LANGUAGES.find(([id]) => id === language())?.[1] ?? language()}`);
-  const menu = el("div", { className: "cee-mode-menu cee-lang-menu", id: "cee-lang-menu", role: "menu", hidden: true }, LANGUAGES.map(([id, name]) => {
-    const item = el("button", { type: "button", className: "cee-mode-item", role: "menuitemradio", lang: id, tabIndex: -1, textContent: name });
-    item.dataset.value = id;
-    item.setAttribute("aria-checked", String(id === language()));
-    return item;
-  }));
-  menu.setAttribute("aria-label", t("settings.language"));
-  const box = el("div", { className: "cee-mode cee-lang", id: "cee-lang" }, [button, menu]);
-  root.append(box);
-  dropdown(button, menu, { onPick: id => set("language", id) });
-  return box;
-}
-
 /** The settings page in the main content. */
 /** The installed app's version, from the desktop app (src-tauri); a browser has none, and the line stays away. */
 /** `midi`: the transport, the browser's permissions and the USB watch, for the MIDI report; without it the section stays away. */
 export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
-  const rows = FIELDS.filter(field => field.page !== false && field.options?.length !== 1 && (!field.app || app?.version)).map(field => {
+  const rows = FIELDS.filter(field => field.options?.length !== 1 && (!field.app || app?.version)).map(field => {
     if (field.type === "switch") {
       const input = el("input", { type: "checkbox", id: `cee-set-${field.id}`, checked: !!get(field.id) });
       input.setAttribute("role", "switch");

@@ -38,7 +38,7 @@
 - **Does it work on the blue Electribe?** Yes, with fewer features. See the table below.
 - **Blue Electribe: where are my exports?** In `KORG/blechtribe/`, no longer in `KORG/electribe/`. On the first start, the Electribe offers to copy `KORG/electribe/` there.
 - **Do I need [Hacktribe](docs/glossary.en.md#hacktribe)?** No. BLECHTRIBE runs directly on Korg's original. If you already run Hacktribe, you can install BLECHTRIBE on top of it and keep Hacktribe's own features. Patching Korg's original firmware does not add Hacktribe's features.
-- **How do I make my own effects?** Open the [**Baukasten**](docs/glossary.en.md#baukasten) in the app. Take a ready effect or build one from blocks, with names and real units. The export puts them on the SD card (red and blue), single ones also go live over USB (red and blue). Both need BLECHTRIBE. On the blue this is so far checked in the emulator only. An `.e2fx` file opens under BLECHTRIBE -> Baukasten -> Meine Effekte -> ".e2fx-Datei öffnen", or with a loaded firmware under BLECHTRIBE -> Presets -> "Preset-Datei laden".
+- **How do I make my own effects?** Open the [**Baukasten**](docs/glossary.en.md#baukasten) in the app. Take a ready effect or build one from blocks, with names and real units. The export puts them on the SD card (red and blue), single ones also go live over USB (red and blue), onto a slot of the menu or a free one past it up to 100, which the Electribe makes room for until it is switched off. Both need BLECHTRIBE. On the blue this is so far checked in the emulator only. An `.e2fx` file opens under BLECHTRIBE -> Baukasten -> Meine Effekte -> ".e2fx-Datei öffnen", or with a loaded firmware under BLECHTRIBE -> Presets -> "Preset-Datei laden".
 - **Windows: the app does not find my Electribe, although its MIDI ports are listed.** Korg's own USB-MIDI driver is probably installed; the Electribe's replies do not come through it. Remove it in Device Manager (the Electribe, "Uninstall device", with the driver) and restart Windows. Windows' own driver is enough. If the KORG Driver Setup Utility then offers to reinstall it, close it. The MIDI report in the settings says so too.
 - **I have an idea for the app or firmware.** [Write it down here](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new?template=idea.yml). You need a GitHub account.
 
@@ -296,6 +296,12 @@ The emulator runs the real firmware as a local service, and the page shows an op
 virtual SD card. It produces no sound and does not replace listening, but you can try everything before a
 device sees it. More: [docs/emulator.md](docs/emulator.md) (German). The firmware's key combinations are in
 [docs/tastenkombinationen.md](docs/tastenkombinationen.md) (German).
+
+With your Electribe on the cable and connected, the drawing shows its display, and the drawing's keys, pads,
+knobs, encoders and touchpad go to your device, held keys such as SHIFT too. This needs BLECHTRIBE 1.3.8 or newer
+on the device; where it does not work (the blue Electribe, no BLECHTRIBE), the first press tells you why. The app reads the display again as
+soon as the last picture is in and right after every input; if it stops coming through, the page says so. Not yet
+checked on a device.
 
 ## Safety: before you put anything on the device
 
