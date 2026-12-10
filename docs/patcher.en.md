@@ -94,12 +94,13 @@ All of them apply together. The page applies them in the browser, and the result
 The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black),
 "Which firmware runs on it?" (Original, Hacktribe, BLECHTRIBE, BLECHTRIBE + Hacktribe) and "What do you want?" with the
 goals that can be reached from there (`goalsFor` in `src/patcher.mjs`). From the original: BLECHTRIBE or BLECHTRIBE +
-Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, "Fresh from Korg's firmware" comes
-first: the app loads Korg's firmware and builds the same BLECHTRIBE (with or without Hacktribe) again. After it come the update over USB, the update over the SD card, the other BLECHTRIBE and back to the
-original. On the blue with Hacktribe, BLECHTRIBE without Hacktribe goes only through the original. The finished file goes
-into the folder the running firmware reads (`KORG/blechtribe/System/` under BLECHTRIBE). Step 1 then shows only what that path needs: for an update the USB read and the
-field for the file from the card, otherwise Korg's file for the right Electribe (always the red one for Hacktribe) and
-the field. The choice sets the route on Korg's original and the Electribe for the head; an Electribe on the cable wins.
+Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, the same BLECHTRIBE (with or
+without Hacktribe) comes first, with the line "The app loads Korg's firmware and builds BLECHTRIBE again", then the other
+BLECHTRIBE and back to the original. On the blue with Hacktribe, BLECHTRIBE without Hacktribe goes only through the
+original. Every goal builds on Korg's firmware, which the app loads itself; the patcher never asks for the file from the
+card. The finished file goes into the folder the running firmware reads (`runningFolder`, `KORG/blechtribe/System/` under
+BLECHTRIBE). Step 1 shows Korg's file for the right Electribe (always the red one for Hacktribe); "Eigene Firmware" (own
+firmware) opens the field for a file of your own. The choice sets the route on Korg's original and the Electribe for the head; an Electribe on the cable wins.
 Dropping a file right away skips the questions and shows everything as before. Every step has a back button.
 
 - **Hacktribe 2.02** (the file from Hacktribe's package, sha256 `7cb4825c...`): optional, for those who already use Hacktribe.
@@ -151,7 +152,7 @@ German is only available through the app; the files on the release page are Engl
 
 ### A file that already has BLECHTRIBE
 
-A file with BLECHTRIBE of release 1.3.3 or later (over USB or dropped) gets the current set straight over it, no original
+A file with BLECHTRIBE of release 1.3.3 or later (dropped under "Eigene Firmware") gets the current set straight over it, no original
 needed, for Korg red, Korg blue and Hacktribe (red and blue head). `data/known-releases.json` (made by
 `tools/known-releases.mjs`, hashes and offsets only) lists every region those releases wrote. Each region must hold
 the original bytes or what a release wrote there, otherwise the file counts as unknown and nothing is patched. Free
@@ -332,6 +333,13 @@ After the download the page shows a guide with the card folder of your running s
 
 Then update through DATA UTILITY > SYSTEM > SOFTWARE UPDATE (3/3). With Korg’s original, older BLECHTRIBE or EXIT held at power-on, use SOFTWARE UPDATE directly in the flat DATA UTILITY list. If something goes wrong, the emergency switch (EXIT at
 power-on) is your first resort.
+
+**Over USB.** With an Electribe running BLECHTRIBE on the cable, step 4 offers "Über USB aufs Gerät schreiben" (write to
+the device over USB) next to saving and the download, for every goal, back to the original too. `storeUpdateFile` in
+`src/usb-update.mjs` puts the copy as `SYSTEM.VSB` into the running firmware's folder, the first time Korg's unpatched
+file as `ORIGINAL.BIN` beside it, reads both back and checks size and SHA-256. The message then names the way to
+SOFTWARE UPDATE on the device. When the wizard says Korg's firmware or Hacktribe runs, the button is not there: that
+firmware takes no file over USB.
 
 **As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device.
 

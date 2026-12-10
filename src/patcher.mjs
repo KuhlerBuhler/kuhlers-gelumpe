@@ -390,8 +390,7 @@ export function runningFolder(runs, hardware) {
 
 /**
  * What the wizard offers to do with an Electribe (`hardware` red or blue) that runs `runs`: back to Korg's original, BLECH
- * without Hacktribe, BLECH with Hacktribe, or the update of a BLECH already on it, over USB or over the SD card. A BLECH
- * already on it is first offered built anew from Korg's firmware, which needs no file from the card.
+ * without Hacktribe or BLECH with Hacktribe, each built from Korg's firmware; the BLECH already on it comes first.
  * `locked` names the text of a goal that is shown but cannot be taken: on the blue that runs Hacktribe, BLECH without
  * Hacktribe would need Korg's blue code with the Sampler head, which no build of the patcher makes; the way there is
  * back to the original first, then BLECH.
@@ -401,8 +400,8 @@ export function goalsFor(runs, hardware) {
   switch (runs) {
     case "korg": return [{ id: "blech" }, { id: "blechHt" }];
     case "ht": return [blech, { id: "blechHt" }, { id: "original" }];
-    case "blech": return [{ id: "blech" }, { id: "updateUsb" }, { id: "updateCard" }, { id: "blechHt" }, { id: "original" }];
-    case "blechHt": return [{ id: "blechHt" }, { id: "updateUsb" }, { id: "updateCard" }, blech, { id: "original" }];
+    case "blech": return [{ id: "blech" }, { id: "blechHt" }, { id: "original" }];
+    case "blechHt": return [{ id: "blechHt" }, blech, { id: "original" }];
     default: return [];
   }
 }
