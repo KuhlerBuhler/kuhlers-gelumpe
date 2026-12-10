@@ -365,7 +365,7 @@ button:disabled, .button:disabled, .btn:disabled,
   }
 }
 
-/* ========== CARDS / PANELS / TILES ========== */
+/* ========== PANELS ========== */
 .panel {
   border: 1px solid var(--color-border-strong);
   background: var(--color-surface-panel);
@@ -383,54 +383,264 @@ button:disabled, .button:disabled, .btn:disabled,
   font-weight: 600;
 }
 
-.card {
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface-panel);
-  border-radius: 18px;
-  box-shadow: var(--shadow);
-  padding: 16px;
+/* ========== KARTE (ui-card) ==========
+   Die eine Karte fuer wiederholte Objekte: Flaeche, Kopf mit Icon und Titel, Text, Link unten.
+   Steht im Raster ui-card-grid. Klickbar ist sie ueber genau einen Weg: ein Link oder Knopf mit
+   ui-card-link reicht ueber die ganze Karte, oder die Karte ist selbst <a>, <button> oder <label>.
+   Varianten: --media (Bild oben, mit data-media="side" der Umriss links), --dashed (Idee,
+   Ablagefeld), --selected (Auswahlkarte, gewaehlt mit aria-checked="true" oder einem gewaehlten
+   Eingabefeld), --static (ohne Hover). */
+.ui-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.card-muted {
-  background: var(--color-surface-item-muted);
-}
-
-.card-strong {
-  background: var(--color-surface-item-strong);
-}
-
-.tile {
-  border-radius: var(--radius-xl);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface-item-muted);
-  padding: 16px;
+.ui-card {
+  position: relative;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  min-height: 120px;
+  gap: var(--space-2);
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-panel);
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  text-align: left;
+  text-decoration: none;
+  /* Das Anheben laeuft ueber transform: translate gehoert der Einblende-Animation einer App. */
+  transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out), opacity var(--dur-slow) var(--ease-out);
+}
+
+.ui-card > * {
+  margin-block: 0;
+}
+
+.ui-card:is(a, button, label),
+.ui-card:has(.ui-card-link) {
   cursor: pointer;
-  transition: transform var(--speed), background var(--speed), border-color var(--speed), scale var(--dur-fast) var(--ease-out);
 }
 
-.tile:hover {
-  transform: translateY(-2px);
-  background: var(--color-surface-item);
+.ui-card:hover {
+  transform: translateY(-4px);
+  background-color: var(--color-surface-item-muted);
+  box-shadow: var(--shadow);
 }
 
-.tile .ic {
-  height: 48px;
-  width: 48px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface-item);
-  display: grid;
-  place-items: center;
+.ui-card:is(:focus-visible, :has(.ui-card-link:focus-visible), :has(> input:focus-visible)) {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
 }
 
-.tile .name {
-  margin-top: 12px;
+.ui-card-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.ui-card-head svg {
+  flex: none;
+  color: var(--color-text-primary);
+  transition: transform 350ms cubic-bezier(.3, 1.6, .5, 1);
+}
+
+.ui-card:hover .ui-card-head svg {
+  transform: rotate(-10deg) scale(1.15);
+}
+
+.ui-card :is(h3, h4),
+.ui-card-title {
+  margin: 0;
+  font-family: var(--font-display);
   font-weight: 600;
-  font-size: var(--text-lg);
-  overflow-wrap: break-word;
+  font-size: var(--text-xl);
+  line-height: var(--leading-snug);
+  color: var(--color-text-primary);
+}
+
+/* Text unter dem Titel. Titel und Zeilen neben einem Bild stehen zusammen in ui-card-body. */
+.ui-card p {
+  color: var(--color-text-secondary);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+
+.ui-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Der Weg weiter, unten in der Karte. */
+.ui-card-go {
+  margin-top: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-target-min);
+  font-weight: 600;
+  font-size: var(--text-md);
+  color: var(--color-accent-primary);
+  text-decoration: none;
+}
+
+.ui-card-go svg {
+  flex: none;
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.ui-card:hover .ui-card-go svg,
+.ui-card-go:focus-visible svg {
+  transform: translateX(3px);
+}
+
+/* Die ganze Karte ist der Link: seine Flaeche reicht ueber die Karte. Was darueber bedienbar bleiben
+   soll (ein Muelleimer, ein zweiter Link), bekommt position: relative und z-index: 1. */
+.ui-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.ui-card-link:focus-visible {
+  outline: none;
+}
+
+button.ui-card-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.ui-card-link:hover {
+  background: none;
+}
+
+.ui-card:hover button.ui-card-link,
+button.ui-card-link:focus-visible {
+  text-decoration: underline;
+}
+
+/* Ein Zeichen rechts, das aus der App hinausfuehrt; die Karte haelt ihm den Platz frei. */
+.ui-card-out {
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  translate: 0 -50%;
+  color: var(--color-text-secondary);
+}
+
+.ui-card:has(> .ui-card-out) {
+  padding-right: var(--space-12);
+}
+
+.ui-card:hover .ui-card-out {
+  color: var(--color-text-primary);
+}
+
+/* --media: ein Bild ueber die ganze Breite oben, oder mit data-media="side" ein Umriss links neben dem Text. */
+.ui-card-media {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-xs);
+}
+
+.ui-card--media[data-media="side"] {
+  display: grid;
+  grid-template-columns: calc(var(--space-16) * 1.5) minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-4);
+}
+
+/* --dashed: eine Idee, die noch kommt, oder ein Feld zum Ablegen. */
+.ui-card--dashed {
+  background: none;
+  border: 1px dashed var(--color-border-dashed);
+}
+
+.ui-card--dashed:hover {
+  transform: none;
+  background-color: var(--color-surface-faint);
+  border-color: var(--color-border-accent-strong);
+  box-shadow: none;
+}
+
+.ui-card--dashed .ui-card-head svg {
+  color: var(--color-text-secondary);
+}
+
+/* --selected: eine Auswahlkarte. Die gewaehlte bekommt den Rahmen in der Akzentfarbe und den Haken
+   ui-card-mark auf der oberen rechten Ecke, halb ueber dem Rahmen; Raster und Abschnitt lassen ihm Platz. */
+.ui-card--selected:is([aria-checked="true"], :has(> input:checked)) {
+  border-color: var(--color-accent-primary);
+}
+
+.ui-card-mark {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  translate: 50% -50%;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-primary);
+  color: var(--color-accent-primary-contrast);
+}
+
+.ui-card-mark svg {
+  width: var(--space-4);
+  height: var(--space-4);
+  stroke-width: 3;
+}
+
+.ui-card--selected:is([aria-checked="true"], :has(> input:checked)) .ui-card-mark {
+  display: flex;
+}
+
+/* Eine Wahl, die nicht geht: sie zeigt, warum, nimmt aber keinen Klick. */
+.ui-card[aria-disabled="true"],
+.ui-card--selected:has(> input:disabled):not(:has(> input:checked)) {
+  cursor: default;
+  opacity: .5;
+}
+
+/* --static, und was nicht geht: kein Anheben. */
+.ui-card:is(.ui-card--static, [aria-disabled="true"], :has(> input:disabled)):hover {
+  transform: none;
+  background-color: var(--color-surface-panel);
+  box-shadow: none;
+}
+
+.ui-card:is(.ui-card--static, [aria-disabled="true"]):hover .ui-card-head svg {
+  transform: none;
+}
+
+@media (max-width: 720px) {
+  .ui-card-grid {
+    grid-auto-rows: auto;
+  }
 }
 
 /* ========== FORMS ========== */
@@ -2626,11 +2836,11 @@ button.ui-chip:not([aria-pressed="true"]):hover {
 
 @media (prefers-reduced-motion: no-preference) {
   /* Druck: der Knopf gibt sichtbar nach, breite Flaechen weniger. */
-  :is(button, .btn, .button, .ui-chip, .avatar):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"]) {
+  :is(button, .btn, .button, .ui-chip, .avatar):active:not(:disabled, [aria-disabled="true"], [aria-busy="true"], .ui-card, .ui-card-link) {
     scale: var(--press-scale);
   }
 
-  :is(.tile, a.ui-row, button.ui-row, .ui-row-link):active {
+  :is(.ui-card:is(a, button, label, :has(.ui-card-link)):not(.ui-card--static, [aria-disabled="true"]), a.ui-row, button.ui-row, .ui-row-link):active {
     scale: var(--press-scale-wide);
   }
 
@@ -2703,14 +2913,6 @@ button.ui-chip:not([aria-pressed="true"]):hover {
 
   :where(a, button, .btn):is(:hover, :focus-visible) :is(.lucide-play, .lucide-search, .lucide-star, .lucide-heart) {
     scale: 1.12;
-  }
-
-  a.card:hover, button.card:hover {
-    translate: 0 -2px;
-  }
-
-  a.card, button.card {
-    transition: translate var(--speed) var(--ease-out), scale var(--dur-fast) var(--ease-out), background var(--speed);
   }
 
   /* Laden: mehrere Skeleton-Zeilen pulsieren versetzt statt im Gleichtakt. */

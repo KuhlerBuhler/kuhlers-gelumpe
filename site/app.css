@@ -1486,8 +1486,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: var(--space-5);
 }
 
-/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section or step adds a margin. */
-.cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field) > * {
+/* DESIGN.md rule 1: the parent spaces its children with gap, so nothing in a page, section, step or card adds a margin. */
+.cee-main :is(.ui-section, .cee-sec, .cee-patch-panel, .cee-home, .ui-field, .ui-card) > * {
   margin-block: 0;
 }
 
@@ -1496,7 +1496,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   .cee-sec { gap: var(--space-3); }
 }
 
-.cee-sec p {
+/* A card's text keeps the card's own lines (ui-card). */
+.cee-sec p:where(:not(.ui-card *)) {
   line-height: 1.6;
   color: var(--color-text-secondary);
 }
@@ -1847,133 +1848,11 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-/* The cards of what GELUMPE holds, and the dashed ones of ideas still to come. */
-.cee-start-features {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  grid-auto-rows: 1fr;
-  gap: var(--space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-start-feature {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-4) var(--space-4) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--color-surface-panel);
-  transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur-slow) var(--ease-out), border-color var(--dur-slow) var(--ease-out), box-shadow var(--dur-slow) var(--ease-out);
-}
-
-.cee-main .cee-start-feature > * {
-  margin-block: 0;
-}
-
-.cee-start-feature:hover {
-  transform: translateY(-4px);
-  background-color: var(--color-surface-item-muted);
-  box-shadow: var(--shadow);
-}
-
-.cee-start-feature-head {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.cee-start-feature-head svg {
-  flex: none;
-  color: var(--color-text-primary);
-  transition: transform 350ms cubic-bezier(.3, 1.6, .5, 1);
-}
-
-.cee-start-feature:hover .cee-start-feature-head svg {
-  transform: rotate(-10deg) scale(1.15);
-}
-
-.cee-start-feature h3,
-.cee-start-feature h4 {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: var(--text-xl);
-  line-height: 1.25;
-  color: var(--color-text-primary);
-}
-
-.cee-home .cee-start-feature p {
-  color: var(--color-text-secondary);
-  font-size: var(--text-md);
-  line-height: 1.5;
-}
-
-.cee-start-feature-go {
-  margin-top: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: 44px;
-  font-weight: 600;
-  font-size: var(--text-md);
-  color: var(--color-accent-primary);
-  text-decoration: none;
-}
-
-/* The whole card is the link: the arrow link's hit area covers the card. */
-.cee-start-feature:has(.cee-start-feature-go) {
-  position: relative;
-  cursor: pointer;
-}
-
-.cee-start-feature-go::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: var(--radius-sm);
-}
-
-.cee-start-feature:has(.cee-start-feature-go:focus-visible) {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
-}
-
-.cee-start-feature-go:focus-visible {
-  outline: none;
-}
-
-.cee-start-feature-go svg {
-  flex: none;
-  transition: transform var(--dur-base) var(--ease-out);
-}
-
-.cee-start-feature:hover .cee-start-feature-go svg,
-.cee-start-feature-go:focus-visible svg {
-  transform: translateX(3px);
-}
-
+/* What GELUMPE holds are ui-card cards (site/design/root.min.css); the ideas still to come are dashed ones under their title. */
 .cee-home .cee-start-ideas-title {
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-2xl);
-  color: var(--color-text-secondary);
-}
-
-.cee-start-idea {
-  background: none;
-  border: 1px dashed var(--color-border-dashed);
-}
-
-.cee-start-idea:hover {
-  background-color: var(--color-surface-faint);
-  border-color: var(--color-border-accent-strong);
-  box-shadow: none;
-}
-
-.cee-start-idea .cee-start-feature-head svg {
   color: var(--color-text-secondary);
 }
 
@@ -2002,7 +1881,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 @supports (animation-timeline: view()) {
   /* Tied to the scroll, not to a clock: the global reduce rule cannot shorten it, so reduced motion leaves it out. */
-  html:not([data-motion="reduce"]) .cee-start-anim .cee-start-feature {
+  html:not([data-motion="reduce"]) .cee-start-anim .ui-card {
     animation: cee-start-card-in linear both;
     animation-timeline: view();
     animation-range: entry 0% entry 45%;
@@ -2036,11 +1915,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
     top: -30px;
     width: 150%;
     translate: none;
-  }
-
-  .cee-start-features {
-    grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: auto;
   }
 
   .cee-start-wide-only {

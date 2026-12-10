@@ -230,6 +230,8 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
     // cancelled meanwhile (its element redrawn) rejects with an AbortError, and it has stopped moving all the same.
     await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     for (const f of await structure(page)) findings.push(`${id}: ${f}`);
+    // A card under the pointer is lifted and lighter: measure every card at rest.
+    await page.mouse.move(0, 0);
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));

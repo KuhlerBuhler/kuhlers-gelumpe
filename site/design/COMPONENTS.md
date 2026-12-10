@@ -541,15 +541,56 @@ Aus [`navbar.min.css`](./navbar.min.css). 40×40 Kreis, neutraler Glass-Hintergr
 <button class="avatar" title="…"><svg>…</svg></button>
 ```
 
-## Cards / Container
+## Container (`.panel`)
 
 ```html
 <section class="panel">…</section>     <!-- großer Glass-Container (border-radius 20, padding 20), nicht um Seitenabschnitte -->
-<div class="card">…</div>              <!-- mittel-große Card -->
-<a class="tile">…</a>                  <!-- klein, klickbar, mit Lift-Hover -->
 ```
 
-Modifier: `.card-muted`, `.card-strong` (verschiedene Surface-Helligkeiten).
+## Karte (`ui-card`, `ui-card-grid`)
+
+Die eine Karte für wiederholte Objekte: Fläche `--color-surface-panel`, Radius `--radius-sm`,
+Innenabstand `--space-4`, Kopf mit Icon und Titel, Text, ein Weg weiter unten. Beim Hover hebt
+sie sich 4 px an, wird heller und bekommt `--shadow`. Karten stehen immer im Raster
+`ui-card-grid` (Spalten ab 18rem, Abstand `--space-4`, auf dem Breitbild gleich hohe Zeilen).
+
+```html
+<ul class="ui-card-grid">
+  <li class="ui-card">
+    <div class="ui-card-head"><svg aria-hidden="true">…</svg><h3>Titel</h3></div>
+    <p>Ein, zwei Sätze, was es ist.</p>
+    <a class="ui-card-go ui-card-link" href="#ziel"><span>Weiter</span><svg aria-hidden="true">…</svg></a>
+  </li>
+</ul>
+```
+
+Klickbar ist eine Karte über genau einen Weg: entweder trägt ein Link oder Knopf in ihr
+`ui-card-link` (seine Fläche reicht über die ganze Karte, der Fokusring liegt dann an der Karte),
+oder die Karte ist selbst `<a>`, `<button>` oder `<label>`. Was über einer `ui-card-link`-Fläche
+bedienbar bleiben soll (Mülleimer, zweiter Link), bekommt `position: relative; z-index: 1`.
+
+| Teil | Wofür |
+|---|---|
+| `ui-card-head` | Icon und Titel in einer Reihe; das Icon kippt beim Hover |
+| `ui-card-title` | Titel, wenn er kein `h3`/`h4` ist (etwa ein `strong` in einer Link-Karte) |
+| `ui-card-body` | Titel und Zeilen als ein Block, neben einem Bild |
+| `ui-card-go` | der Weg weiter, unten, mit Pfeil |
+| `ui-card-link` | der Link oder Knopf, der die ganze Karte abdeckt |
+| `ui-card-media` | Bild über die ganze Breite (Canvas, `img`) |
+| `ui-card-out` | Zeichen rechts für einen Weg aus der App; die Karte hält ihm Platz frei |
+| `ui-card-mark` | Haken der gewählten Auswahlkarte, oben rechts halb über dem Rahmen |
+
+Varianten, nur diese vier:
+
+| Variante | Wofür |
+|---|---|
+| `ui-card--media` | Bild oben (`ui-card-media` als erstes Kind); mit `data-media="side"` steht ein Umriss links neben dem Text |
+| `ui-card--dashed` | gestrichelter Rahmen ohne Fläche: eine Idee, die noch kommt, oder ein Feld zum Ablegen |
+| `ui-card--selected` | Auswahlkarte: gewählt mit `aria-checked="true"` oder einem gewählten `input` als direktem Kind, dann Rahmen in der Akzentfarbe und `ui-card-mark` |
+| `ui-card--static` | ohne Hover, für Karten, die nur zeigen |
+
+`aria-disabled="true"` (oder ein gesperrtes `input` einer Auswahlkarte) blendet die Karte halb
+aus und nimmt ihr Hover und Klick.
 
 ## Typography
 
@@ -646,7 +687,7 @@ nie `transform`: ein App-eigenes `transform` (Zentrieren, gedrehter Regler) blei
 | Was | Wo | Wie |
 |---|---|---|
 | Druck | Buttons, Chips, `.avatar` | `scale: var(--press-scale)` (.97) beim Drücken |
-| Druck, breit | `.tile`, klickbare `ui-row` | `--press-scale-wide` (.99) |
+| Druck, breit | klickbare `ui-card`, klickbare `ui-row` | `--press-scale-wide` (.99) |
 | Hover | `.btn` | hebt sich 1 px an, setzt beim Drücken wieder auf |
 | Aufklapper | `ui-details` | Inhalt steigt beim Öffnen auf, der Pfeil dreht mit |
 | Icon zeigt die Aktion | lucide-Icons in Links und Buttons bei Hover/Fokus | Pfeile und Chevrons 2 px in ihre Richtung, Download nach unten, Plus/X drehen 90°, Refresh 180°, Zahnrad 60°, Play/Suche/Stern wachsen |
@@ -664,7 +705,7 @@ eigener Bewegung), bekommt `data-no-reveal`; Dialoge sind ausgenommen. Eine App,
 ## Hover-Patterns (konsistent über alle Apps)
 
 - **Buttons**: leichter Background-Tint (Glass wird etwas heller)
-- **Tiles/Karten**: Lift `translateY(-2px)` + heller Background
+- **Karten** (`ui-card`): Lift `translateY(-4px)`, hellere Fläche und `--shadow`; `--dashed` nur Fläche und Rahmen, `--static` gar nicht
 - **Primary/Danger-Buttons**: Tint in der jeweiligen Farbe + dunklere Border
 
 ## Kompakte Medienkarten und Details

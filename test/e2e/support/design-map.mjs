@@ -17,7 +17,8 @@ export const LEVELS = [
 /** DESIGN.md components.<name> and the selector of its root. */
 export const COMPONENTS = {
   "section-title": ".ui-section-title",
-  card: ".cee-card",
+  // The one card of the app (site/design ui-card); a dashed one has no surface by design.
+  card: ".ui-card:not(.ui-card--dashed)",
   // A device card reserves room for its popout icon on the right (DESIGN.md, rule 6).
   "entry-card": ".cee-entry-step:not(.cee-device-card)",
   note: ".cee-note",
