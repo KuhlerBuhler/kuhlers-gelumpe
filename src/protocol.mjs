@@ -69,6 +69,20 @@ export const BLECH = {
    * entries one by one. Not on the blue Electribe 2, whose boot menu takes no file.
    */
   FLAG_BOOT_FILES: 0x2000,
+  /**
+   * INFO flag: start images and loading animations. PLUGIN BEGIN with FILE_MEDIA in its offset writes KORG/blechtribe/Media/<name>.bmp (with
+   * FILE_BLLA as well <name>.blla), up to MEDIA_LIMIT, the folder made when it is missing; with length 0 it deletes the file (on the blue
+   * Electribe 2, whose card code has no delete, it is left empty). FOLDER LIST with LIST_MEDIA lists that folder.
+   */
+  FLAG_MEDIA_FILES: 0x8000,
+  /** bit 30 of a PLUGIN BEGIN offset: a file in KORG/blechtribe/Media, <name>.bmp */
+  FILE_MEDIA: 0x40000000,
+  /** bit 29 as well: <name>.blla */
+  FILE_BLLA: 0x20000000,
+  /** offset plus length of a Media file: the largest loading animation the firmware reads (src/loading-anim.mjs MAX_BYTES) */
+  MEDIA_LIMIT: 0x4000,
+  /** the second word of FOLDER LIST: 0 lists KORG/blechtribe/System, this lists KORG/blechtribe/Media */
+  LIST_MEDIA: 1,
   /** bytes of the name in a FOLDER LIST answer, behind its four words */
   LIST_NAME: 64,
   /** INFO flag: FILE READ STREAM answers up to STREAM_MAX blocks to one request, and a request sent right behind the one being answered is queued (before this flag it was not safe) */
@@ -295,8 +309,8 @@ export function blechPluginBegin(channel, offset, length, crc, name, model = DEV
   return blechFrame(channel, BLECH.PLUGIN_BEGIN, [...words(offset, length, crc), ...raw, ...new Array(BLECH.NAME_MAX - raw.length).fill(0)], model);
 }
 
-/** A request for entry `index` of KORG/blechtribe/System (FLAG_BOOT_FILES). */
-export const blechFolderList = (channel, index, model = DEVICE_ID) => blechFrame(channel, BLECH.FOLDER_LIST, words(index, 0), model);
+/** A request for entry `index` of KORG/blechtribe/System (FLAG_BOOT_FILES), or of KORG/blechtribe/Media with `folder` LIST_MEDIA (FLAG_MEDIA_FILES). */
+export const blechFolderList = (channel, index, model = DEVICE_ID, folder = 0) => blechFrame(channel, BLECH.FOLDER_LIST, words(index, folder), model);
 
 /** The kinds of FX SLOT: 1 the insert effects, 2 the master effects. */
 export const FX_SLOT_KIND = { ifx: 1, mfx: 2 };
