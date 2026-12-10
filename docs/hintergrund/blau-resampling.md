@@ -83,13 +83,23 @@ den Oszillator des Patterns setzt (dazu der Oszillator-Block an den DSP über `0
 `0xC0086F20`). Das Pattern bleibt unverändert. WRITE, EXIT, das Verlassen der Ansicht und PLAY geben jedem Part seinen
 Oszillator über `0xC0086EF8` zurück, der ihn aus dem Pattern liest; PLAY geht erst danach an die Firmware.
 
-Eine PCM-Stimme der blauen klingt nur mit einer Schleife, die länger ist als ihr Schritt: Korgs DSP hält den Schritt unter
-der Länge der Schleife (`0xFFA071E8`), eine Schleife von 0 Bytes gibt den Schritt -1 und beendet die Stimme sofort, stumm.
-Eine One-Shot-Stimme (SMPR-Flag Bit 16) endet bei der ersten Runde der Schleife. Darum schleift ein One-Shot in [User]
-(Import ohne Schleife, ONE SHOT ON, jede Aufnahme) im SMPR-Satz seine letzten 64 Bytes und spielt so einmal bis zum Ende;
-die Datei behält Schleife = Ende. Mit Schleife = Ende blieben diese Samples stumm, Quelle: Messung (Emulator mit Korgs
-DSP-Code im QEMU-Worker; der Fall `blueresampling:pad_sounds` hört die Aufnahme). Die synthetische Werksbank des
-Emulators schreibt jede Welle mit Schleife = Ende, ihre Werkswellen bleiben dort stumm.
+Eine PCM-Stimme der blauen klingt nur mit einer Schleife, die länger ist als ihr Schritt: Korgs DSP hält den Schritt unter der
+Länge der Schleife (`0xFFA071E8`), eine Schleife von 0 Bytes gibt den Schritt -1 und beendet die Stimme sofort, stumm. Eine
+One-Shot-Stimme (SMPR-Flag Bit 16) endet bei der ersten Runde der Schleife. Darum schleift ein One-Shot in [User] (Import ohne
+Schleife, ONE SHOT ON, jede Aufnahme) im SMPR-Satz die letzten min_loop Bytes vor seinem Ende und spielt so einmal bis zum
+Ende; die Datei behält Schleife = Ende. Mit Schleife = Ende blieben diese Samples stumm, Quelle: Messung (Emulator mit Korgs
+DSP-Code im QEMU-Worker; der Fall `blueresampling:pad_sounds` hört die Aufnahme). Die synthetische Werksbank des Emulators
+schreibt jede Welle mit Schleife = Ende, ihre Werkswellen bleiben dort stumm.
+
+Wie lang die Schleife ist, kommt von der roten: Korgs Sampler 2.02 hält jede Schleife mindestens so lang wie eine Tabelle
+je Taste (`0xC00E9234`, 6 Byte je Taste, das erste Halbwort; gewählt in `0xC0099738` nach dem Tonhöhenwort durch 256).
+Der Wert ist der Schritt einer Stimme bei Taste 128 in ganzen Frames, `2 * aufrunden(2^((128 - Taste) / 12))` Bytes, bei
+Taste 60 (48 kHz ohne TUNE) 102 Bytes. Quelle: gelesen (Firmware der roten, alle 128 Werte stimmen mit der Formel überein).
+Die blaue hat diese Tabelle nicht, der Patch trägt sie selbst (`user_samples.py:min_loop`) und nimmt die Taste aus dem
+Tonhöhenwort mit TUNE; TUNE schreibt den SMPR-Satz darum neu. Schritt und Schleifenlänge stehen im DSP in derselben Einheit
+(Bytes mal 4096), der DSP kappt den Schritt bei der Länge minus 1. Mit 64 Bytes blieb die Tonhöhe ab Taste 120 bei 64
+Bytes je Frame stehen, mit Korgs Wert stimmt sie bis Taste 127 (95,89 Bytes je Frame), mono und stereo, Quelle: Messung
+(Emulator mit Korgs DSP-Code, Fälle `blueresampling:high_key_mono` und `high_key_stereo`).
 
 Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mono): Der DSP rechnet die Adresse mit einem
 vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot

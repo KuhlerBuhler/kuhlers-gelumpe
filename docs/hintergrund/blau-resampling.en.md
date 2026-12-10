@@ -86,10 +86,21 @@ through `0xC0086EF8`, which reads it from the pattern; only then does PLAY go to
 
 A PCM voice of the blue sounds only with a loop longer than its step: Korg's DSP holds the step under the loop's length
 (`0xFFA071E8`), a loop of 0 bytes makes the step -1 and ends the voice at once, silent. A one-shot voice (SMPR flag bit 16)
-ends at the loop's first turn. So a one-shot in [User] (an import without a loop, ONE SHOT ON, every recording) loops its last
-64 bytes in the SMPR record and plays once to its end; the file keeps loop = end. With loop = end these samples stayed silent,
-source: measurement (emulator with Korg's DSP code in the QEMU worker; the case `blueresampling:pad_sounds` listens to the
-recording). The emulator's synthetic factory bank writes every wave with loop = end, so its factory waves stay silent there.
+ends at the loop's first turn. So a one-shot in [User] (an import without a loop, ONE SHOT ON, every recording) loops the last
+min_loop bytes before its end in the SMPR record and plays once to its end; the file keeps loop = end. With loop = end these
+samples stayed silent, source: measurement (emulator with Korg's DSP code in the QEMU worker; the case
+`blueresampling:pad_sounds` listens to the recording). The emulator's synthetic factory bank writes every wave with loop =
+end, so its factory waves stay silent there.
+
+The loop's length comes from the red: Korg's Sampler 2.02 keeps every loop at least as long as a table per key
+(`0xC00E9234`, 6 bytes per key, the first halfword; picked at `0xC0099738` by the pitch word over 256). The value is a
+voice's step at key 128 in whole frames, `2 * ceil(2^((128 - key) / 12))` bytes, 102 bytes at key 60 (48 kHz without
+TUNE). Source: read (the red's firmware, all 128 values match the formula). The blue does not have this table, the patch
+carries it (`user_samples.py:min_loop`) and takes the key from the pitch word with TUNE, so TUNE writes the SMPR record
+again. In the DSP the step and the loop length are in the same unit (bytes times 4096), the DSP caps the step at the
+length less 1. With 64 bytes the pitch stopped at 64 bytes a frame from key 120 on, with Korg's value it is right up to key
+127 (95.89 bytes a frame), mono and stereo, source: measurement (emulator with Korg's DSP code, cases
+`blueresampling:high_key_mono` and `high_key_stereo`).
 
 A voice plays at most 0x80000 bytes of a sample (5.46 s at 48 kHz mono): the DSP works the address out of the phase with a
 signed shift, at 0x80000000 the voice ends, source: measurement (emulator, an 8 s one-shot ends after 5.46 s). Longer

@@ -40,6 +40,7 @@ With EXIT held at power-on, without a bank or without the file, nothing loads an
 import argparse
 import hashlib
 import json
+import math
 import struct
 import sys
 from pathlib import Path
@@ -93,7 +94,6 @@ LIMIT_INST, LIMIT_MSRL = 0x200, 0x600   # what the arrays hold (MSVS and MSPR 51
 DSP_BASE = 0x365AE0             # the first PCM byte in the DSP
 PCM_END = 0x1365AE0             # end of the DSP's PCM window: its effect buffers follow
 ONE_SHOT = 0x10000
-TAIL = 64                       # bytes a one-shot loops at its end (oneshot_tail): the DSP needs a loop, the step stays under it
 SMPR_FLAGS = 0x34               # what the probe's appended instrument plays with (synth_probe.py demo)
 ROOT_KEY = 60
 ROOT_WORD = ROOT_KEY * 256
@@ -822,6 +822,12 @@ lo_reject:
 ; ===================================================== the tables: SMPR, MSRL, MSPR, MSVS, the counts and the oscillator record
 add_tables:
     push {{r4, r5, r6, r7, r8, r9, lr}}
+    ldr r0, [r11, #{S_HEAD} + 24]   ; the pitch word, for a one-shot's loop and the MSRL record
+    bl pitch_word
+    ldr r1, [r11, #{S_FLAGS}]   ; TUNE
+    mov r1, r1, lsl #8
+    mov r1, r1, asr #24
+    add r9, r0, r1, lsl #{TUNE_SHIFT}
     ; start, loop and end as byte offsets of the sample, checked against its length
     ldr r6, [r11, #{S_BYTES}]
     sub r6, r6, #2              ; the last value
@@ -854,6 +860,7 @@ add_tables:
     cmp r1, r2
     ldr r3, ={SMPR_FLAGS:#x}
     orreq r3, r3, #{ONE_SHOT:#x}
+    moveq ip, r9
     bleq oneshot_tail
     ldr r4, =COUNT_SMPR
     mov ip, #{S_IX}
@@ -866,12 +873,7 @@ add_tables:
     str r2, [ip, #8]
     str r3, [ip, #12]
     ; MSRL: 127, 0, sample, pitch word, FFFF
-    ldr r0, [r11, #{S_HEAD} + 24]
-    bl pitch_word
-    ldr r1, [r11, #{S_FLAGS}]   ; TUNE
-    mov r1, r1, lsl #8
-    mov r1, r1, asr #24
-    add r0, r0, r1, lsl #{TUNE_SHIFT}
+    mov r0, r9
     ldr r4, =COUNT_MSRL
     mov ip, #{S_IX} + 2
     bl tab_ix
@@ -974,16 +976,27 @@ os_copy:
     strb r0, [ip, #0x13]
     pop {{r4, r5, r6, r7, r8, r9, pc}}
 
-; r1 = r2 = a one-shot's end, from its start -> r1 = the start of its last TAIL bytes (or of the sample, when shorter); r2 = the end,
-; 2 bytes on when the sample is a single value. The blue's DSP needs a loop longer than a voice's step: it holds the step under
-; the loop's length (Korg's DSP at 0xFFA071E8), so a loop of 0 bytes makes the step -1 and the voice ends at once, silent. A
-; one-shot voice (SMPR flag bit 16) ends at the loop's first turn, so the tail plays once. Keeps r0, r3 to r11.
+; r1 = r2 = a one-shot's end, from its start, ip = its pitch word -> r1 = the start of its last min_loop(word) bytes (or of the
+; sample, when shorter); r2 = the end, 2 bytes on when the sample is a single value. The blue's DSP needs a loop longer than a
+; voice's step: it holds the step under the loop's length (Korg's DSP at 0xFFA071E8), so a loop of 0 bytes makes the step -1
+; and the voice ends at once, silent. The loop is Korg's minimum loop length of the red for the sample's key (os_min), the step
+; up to key 128, so no note is held back. A one-shot voice (SMPR flag bit 16) ends at the loop's first turn, so the tail plays
+; once. Keeps r0, r3 to r11.
 oneshot_tail:
-    subs r1, r2, #{TAIL}
+    movs ip, ip, asr #8
+    movmi ip, #0
+    cmp ip, #127
+    movgt ip, #127
+    ldr r1, =os_min
+    add r1, r1, ip, lsl #1
+    ldrh r1, [r1]
+    subs r1, r2, r1
     movlo r1, #0
     cmp r1, r2
     addeq r2, r2, #2
     bx lr
+os_min:                         ; min_loop() per key 0 to 127, u16
+{OS_MIN}
 
 ; r0 = rate -> r0 = 256 * (ROOT_KEY + 12 * log2(48000 / rate)), 1/256 semitone
 pitch_word:
@@ -1962,9 +1975,10 @@ ss_point:
 ss_tune:
     strb r2, [r4, #{U_FLAGS} + 2]
     bl msrl_put
+    bl smpr_put                 ; a one-shot's loop follows the key
     mov r0, #0
     b ss_out
-ss_oneshot:                     ; one-shot: the SMPR record loops the last TAIL bytes (smpr_put), the file keeps the loop point
+ss_oneshot:                     ; one-shot: the SMPR record loops its last min_loop() bytes (smpr_put), the file keeps the loop point
     cmp r2, #0
     movne r2, #1
     strb r2, [r4, #{U_FLAGS} + 3]
@@ -1984,6 +1998,8 @@ ss_out:
 ; record gets the moved points, the UT record and the file keep the ones set
 smpr_put:
     push {{r5, lr}}
+    bl ut_word                  ; the pitch word, for a one-shot's loop
+    mov r5, r0
     ldr r2, [r4, #{U_END}]
     ldr r3, [r4, #{U_BYTES}]
     sub r3, r3, #2
@@ -2016,6 +2032,7 @@ smpr_put:
     ldr r3, ={SMPR_FLAGS:#x}
     cmp r1, r2
     orreq r3, r3, #{ONE_SHOT:#x}
+    moveq ip, r5
     bleq oneshot_tail
     ldrh r5, [r4, #{U_IX}]
     ldr ip, =SMPR
@@ -2166,16 +2183,22 @@ dc_read_out:
 ; r4 = a UT record: the pitch word of its rate and TUNE into its MSRL record
 msrl_put:
     push {{lr}}
-    ldr r0, [r4, #{U_RATE}]
-    bl pitch_word
-    ldrsb r1, [r4, #{U_FLAGS} + 2]
-    add r0, r0, r1, lsl #{TUNE_SHIFT}
+    bl ut_word
     ldrh r1, [r4, #{U_IX} + 2]
     ldr r2, =MSRL
     add r2, r2, r1, lsl #3
     strb r0, [r2, #4]
     mov r0, r0, lsr #8
     strb r0, [r2, #5]
+    pop {{pc}}
+
+; r4 = a UT record -> r0 = the pitch word of its rate and TUNE. Uses r1 to r3 and ip
+ut_word:
+    push {{lr}}
+    ldr r0, [r4, #{U_RATE}]
+    bl pitch_word
+    ldrsb r1, [r4, #{U_FLAGS} + 2]
+    add r0, r0, r1, lsl #{TUNE_SHIFT}
     pop {{pc}}
 
 ; r0 = [User] number: its points, ONE SHOT, PLAY LEVEL, REVERSE and TUNE into its esli record in the file -> r0 = E_OK or what stopped it
@@ -2694,10 +2717,20 @@ EQUS = ["STATE", "ERR", "ERR_TITLE", "ERR_TEXT", "PATH", "FIL", "HDR", "BUF", "P
         "COUNT_INST", "COUNT_MSPR", "COUNT_MSRL", "COUNT_SMPR", "UT", "RT", "SRC_FIL", "ESLI_BUF", "DC_BUF"]
 
 
+def min_loop(word):
+    """The shortest loop, in bytes, for a sample with pitch word `word` (1/256 semitone): Korg's own minimum loop length of the
+    red Sampler 2.02 (table at 0xC00E9234, first halfword of 6 bytes per key, picked by word >> 8 at 0xC0099738), the step of a
+    voice at key 128 in whole frames. A one-shot loops this many bytes at its end (oneshot_tail)."""
+    key = min(max(word >> 8, 0), 127)
+    return 2 * math.ceil(2 ** ((128 - key) / 12))
+
+
 def source():
     names = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, int)}
     head = "".join(f".equ {name}, {globals()[name]:#x}\n" for name in EQUS) + f".equ STATE_LAST, {STATE + S_LAST:#x}\n"
-    return head + SOURCE.format(**names)
+    os_min = "\n".join("    .byte " + ", ".join(f"{min_loop(k << 8) & 0xFF}, {min_loop(k << 8) >> 8}" for k in range(row, row + 8))
+                        for row in range(0, 128, 8))
+    return head + SOURCE.format(**names, OS_MIN=os_min)
 
 
 def build_code():
