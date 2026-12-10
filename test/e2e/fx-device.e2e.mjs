@@ -98,7 +98,7 @@ test("Aufs Gerät: a firmware that makes room (FX SLOT) offers the free places p
     await page.locator("#cee-nav-state #cee-disconnect").waitFor();
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ state: "attached", timeout: 15_000 });
     await page.click("#cee-tab-baukasten");
-    await page.locator("#cee-bk-fx-catalog li", { hasText: hall.name }).locator(".cee-catalog-open").click();
+    await page.locator("#cee-bk-fx-catalog li", { hasText: hall.name }).locator(".ui-card-link").click();
     await page.click("#cee-bk-detail-load");
     const units = page.locator("dialog[open] .cee-bk-unit");
     await units.first().waitFor();
