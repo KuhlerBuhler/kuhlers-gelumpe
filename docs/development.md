@@ -584,6 +584,11 @@ Hacktribe für die blaue macht er selbst aus der Hacktribe-Datei: Byte `0x12` au
 SHA-256 `2b2e1c2f…`. Fehlt in `data/patches/verified.json` das Paar einer der vier, warnt der Lauf: die App prüft diese Datei dann vor dem
 Patchen selbst im Emulator.
 
+**Öffentliche Beta:** Eine Beta wird aus `develop` gebaut, wo noch die Version des letzten Releases steht. Vor dem Bauen
+der BLECH.patch `node tools/patch/blech_version.mjs X.Y.Z --beta` aufrufen: BLECH > VERSION zeigt dann zum Beispiel
+"BLECH 1.5 BETA", und die App liest daraus 1.5.0. Die zwei geänderten Dateien von `blech-version` nicht committen, der
+Test `blech-version` hält `develop` auf der Version aus `package.json`.
+
 **Von Hand** geht es weiter so, etwa wenn GitHubs Runner ausfallen:
 
 `npm run release` (`tools/release.mjs`). Auf jedem System vor dem Bauen setzt
