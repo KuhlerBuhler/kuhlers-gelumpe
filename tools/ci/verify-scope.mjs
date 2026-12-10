@@ -21,7 +21,7 @@ export const ALL = "all";
 export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases",
   "note_assist_cases", "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases",
   "remote_cases", "loadbar_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases"];
+  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases"];
 
 // The case modules other case modules import helpers from: a change there runs the importers too
 // (test/verify-scope.test.mjs reads the imports and fails when one is missing).
@@ -49,7 +49,7 @@ export const TABLE = [
   [/^tools\/emu\/shortcut_cases\.py$/, ["shortcut_cases", "ifx_idle_cases", "remote_cases"]],   // remote_cases: plugin_api33_cases imports it
   [/^tools\/emu\/preset_cases\.py$/, ["preset_cases", "fx_card_cases"]],
   // the Blackfin worker and the CI action that builds it: only the case that runs the executed DSP code
-  [/^tools\/dsp\/|^\.github\/actions\/dsp-worker\//, ["blackfin_swap_cases"]],
+  [/^tools\/dsp\/|^\.github\/actions\/dsp-worker\//, ["blackfin_swap_cases", "paint_osc_dsp_cases"]],
   [/^tools\/emu\/sample_import_(card|menu)_cases\.py$/, ["swap_cases"]],
   [/^tools\/emu\/native_sample_persistence_cases\.py$/, ["swap_cases"]],
   [/^tools\/patch\/native_sample_persistence\.py$/, ["swap_cases"]],
@@ -102,7 +102,7 @@ export const TABLE = [
   [/^tools\/emu\/node_json\.py$|^data\/emu\/node-results\.json$/, ["remote_cases", "shortcut_cases", "ifx_idle_cases", "sysex_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/node_results\.py$/, []],
   // the DSP model (dsp_model.py): the case modules that ask it
-  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases"])]],
+  [/^tools\/emu\/dsp_model\.py$/, [...new Set([...PSWITCH_USERS, "shortcut_cases", "ht_osc_cases", "sample_category_cases", "ifx_idle_cases", "user_samples_cases", "blue_resampling_cases", "swap_cases", "import_preview_cases", "paint_osc_cases", "paint_osc_dsp_cases"])]],
   // the device tools sysex_cases imports for its hot patch groups
   [/^tools\/device\/(hot_patch|make_hot_fixtures|remote_press|flash_dump|screen_check)\.py$/, ["sysex_cases", "dev_mode_cases", "fx_card_cases", "update_guard_cases", "power_off_cases"]],
   // the DSP interface cases run with the start scenarios on every copy
@@ -144,9 +144,9 @@ export const TABLE = [
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],
   // DRAW WAVE: its runtime code (in the sampler's runtime, a stub in the synth's) and the reference of its render
-  [/^tools\/patch\/(paint_osc\.py|script_paint_(osc|osc_none|render)\.s)$/, ["paint_osc_cases"]],
+  [/^tools\/patch\/(paint_osc\.py|script_paint_(osc|osc_none|render)\.s)$/, ["paint_osc_cases", "paint_osc_dsp_cases"]],
   // the egg's sample: menu_cases runs egg_cases.py, whose sample cases load it
-  [/^tools\/patch\/egg_sample\.py$|^tools\/patch\/script_egg_sample(_none)?\.s$|^data\/patches\/egg-sample[^/]*\.json$|^data\/egg\//, ["menu_cases", "paint_osc_cases"]],
+  [/^tools\/patch\/egg_sample\.py$|^tools\/patch\/script_egg_sample(_none)?\.s$|^data\/patches\/egg-sample[^/]*\.json$|^data\/egg\//, ["menu_cases", "paint_osc_cases", "paint_osc_dsp_cases"]],
   // the DSP stream check runs with the start scenarios on every copy
   [/^tools\/patch\/stage2_memory\.py$|^data\/patches\/stage2-memory[^/]*\.json$|^tools\/emu\/stage2_memory_check\.py$/, []],
   [/^tools\/patch\/update_guard\.py$|^data\/patches\/update-guard[^/]*\.json$|^data\/synth-map\/update-guard\.json$/, ["update_guard_cases"]],

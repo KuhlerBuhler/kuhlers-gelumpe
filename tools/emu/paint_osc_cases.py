@@ -9,7 +9,7 @@ the DSP memory then holding the render of the drawn points; releasing SHIFT give
 another part selected, or a touch without SHIFT, stays the firmware's; the SHIFT LED blinks while the selected part plays
 498; WRITE keeps the points and a new start renders them; EXIT + pad leaves the wave, loading the pattern again brings the
 stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499.
-What the DSP makes of the loop (pitch, the loop seam) is not modelled.
+What Korg's DSP makes of the loop (pitch, the loop seam, the sound while painting) is in paint_osc_dsp_cases.py.
 
     tools/emu/.venv/bin/python tools/emu/paint_osc_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
 """
