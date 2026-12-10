@@ -1,0 +1,2266 @@
+{
+  "format": "gelumpe-patch-layout",
+  "version": 1,
+  "pinned": [
+    {
+      "at": "0xC0150300",
+      "size": 130304,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "src/remote.mjs"
+    },
+    {
+      "at": "0xC018D000",
+      "size": 12032,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "src/remote.mjs"
+    },
+    {
+      "at": "0xC0172100",
+      "size": 3840,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "src/firmware.mjs"
+    },
+    {
+      "at": "0xC0174000",
+      "size": 16384,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "data/map/firmware.mjs"
+    },
+    {
+      "at": "0xC0178000",
+      "size": 16384,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "data/map/firmware.mjs"
+    },
+    {
+      "at": "0xC017C000",
+      "size": 512,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "data/map/firmware.mjs"
+    },
+    {
+      "at": "0xC017C200",
+      "size": 512,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "data/map/firmware.mjs"
+    },
+    {
+      "at": "0xC01F7000",
+      "size": 4096,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "src/device-fx.mjs"
+    },
+    {
+      "at": "0xC014FCF0",
+      "size": 16,
+      "builds": [
+        "synth"
+      ],
+      "by": "site/app/start.mjs"
+    }
+  ],
+  "places": {
+    "data/patches/beat-eighth-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC00C95B8",
+        "length": 1,
+        "size": 1
+      },
+      "data": {
+        "at": "0xC014FC00",
+        "length": 56,
+        "size": 64
+      }
+    },
+    "data/patches/beat-eighth.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC00E2DE0",
+        "length": 1,
+        "size": 1
+      },
+      "data": {
+        "at": "0xC014FC00",
+        "length": 56,
+        "size": 64
+      }
+    },
+    "data/patches/blech-sysex-stock.json": {
+      "builds": [
+        "stock"
+      ],
+      "code": {
+        "at": "0xC0172100",
+        "length": 3792,
+        "size": 3840
+      },
+      "sample": {
+        "at": "0xC017B950",
+        "length": 1684,
+        "size": 1712
+      },
+      "table": {
+        "at": "0xC0173800",
+        "length": 1584,
+        "size": 1680
+      },
+      "code3": {
+        "at": "0xC0173E90",
+        "length": 356,
+        "size": 368
+      },
+      "boot": {
+        "at": "0xC01F5C00",
+        "length": 892,
+        "size": 1024
+      },
+      "state": {
+        "at": "0xC0191000",
+        "length": 256,
+        "size": 256
+      },
+      "state_buf": {
+        "at": "0xC0191100",
+        "length": 37632,
+        "size": 37632
+      },
+      "state_file_area": {
+        "at": "0xC019F000",
+        "length": 4096,
+        "size": 4096
+      }
+    },
+    "data/patches/blech-sysex-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC0172100",
+        "length": 3716,
+        "size": 3840
+      },
+      "sample": {
+        "at": "0xC017B950",
+        "length": 1684,
+        "size": 1712
+      },
+      "table": {
+        "at": "0xC0173800",
+        "length": 92,
+        "size": 1680
+      },
+      "code3": {
+        "at": "0xC0173E90",
+        "length": 356,
+        "size": 368
+      },
+      "boot": {
+        "at": "0xC01F5C00",
+        "length": 892,
+        "size": 1024
+      },
+      "state": {
+        "at": "0xC0191000",
+        "length": 256,
+        "size": 256
+      },
+      "state_buf": {
+        "at": "0xC0191100",
+        "length": 37632,
+        "size": 37632
+      },
+      "state_file_area": {
+        "at": "0xC019F000",
+        "length": 4096,
+        "size": 4096
+      }
+    },
+    "data/patches/blech-sysex.json": {
+      "builds": [
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC0172100",
+        "length": 3792,
+        "size": 3840
+      },
+      "sample": {
+        "at": "0xC017B950",
+        "length": 1684,
+        "size": 1712
+      },
+      "table": {
+        "at": "0xC0173800",
+        "length": 1576,
+        "size": 1584
+      },
+      "code3": {
+        "at": "0xC0173E90",
+        "length": 356,
+        "size": 368
+      },
+      "boot": {
+        "at": "0xC01F5C00",
+        "length": 892,
+        "size": 1024
+      },
+      "state": {
+        "at": "0xC0191000",
+        "length": 256,
+        "size": 256
+      },
+      "state_buf": {
+        "at": "0xC0191100",
+        "length": 37632,
+        "size": 37632
+      },
+      "state_file_area": {
+        "at": "0xC019F000",
+        "length": 4096,
+        "size": 4096
+      }
+    },
+    "data/patches/blech-theme-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC00AE9EE",
+        "length": 1,
+        "size": 1
+      },
+      "code2": {
+        "at": "0xC00AD63F",
+        "length": 1,
+        "size": 1
+      },
+      "code3": {
+        "at": "0xC00ADC1F",
+        "length": 1,
+        "size": 1
+      }
+    },
+    "data/patches/blech-theme.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC00C3FFE",
+        "length": 1,
+        "size": 1
+      },
+      "code2": {
+        "at": "0xC00C2C4F",
+        "length": 1,
+        "size": 1
+      },
+      "code3": {
+        "at": "0xC00C322F",
+        "length": 1,
+        "size": 1
+      }
+    },
+    "data/patches/blech-version-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC014FCF0",
+        "length": 16,
+        "size": 16
+      }
+    },
+    "data/patches/blech-version.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC014FCF0",
+        "length": 16,
+        "size": 16
+      }
+    },
+    "data/patches/blue-resampling-dsp-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01217F4",
+        "length": 304,
+        "size": 304
+      }
+    },
+    "data/patches/dice-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC018A000",
+        "length": 1212,
+        "size": 2048
+      },
+      "state": {
+        "at": "0xC018AF00",
+        "length": 64,
+        "size": 64
+      }
+    },
+    "data/patches/dice.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC018A000",
+        "length": 1236,
+        "size": 1248
+      },
+      "state": {
+        "at": "0xC018AF00",
+        "length": 64,
+        "size": 64
+      }
+    },
+    "data/patches/doom-loader.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC017CC00",
+        "length": 3408,
+        "size": 3408
+      },
+      "state_doom_boot": {
+        "at": "0xC017D950",
+        "length": 688,
+        "size": 688
+      },
+      "state___bss_end": {
+        "at": "0xC017DC00",
+        "length": 5120,
+        "size": 5120
+      },
+      "state_doom_shared_address": {
+        "at": "0xC017F000",
+        "length": 4096,
+        "size": 4096
+      }
+    },
+    "data/patches/egg-sample-stock.json": {
+      "builds": [
+        "stock"
+      ],
+      "code": {
+        "at": "0xC01AD200",
+        "length": 1088,
+        "size": 1088
+      },
+      "code2": {
+        "at": "0xC01AD640",
+        "length": 2240,
+        "size": 2240
+      },
+      "code3": {
+        "at": "0xC0145E40",
+        "length": 13760,
+        "size": 13760
+      }
+    },
+    "data/patches/egg-sample.json": {
+      "builds": [
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01AD200",
+        "length": 1168,
+        "size": 1168
+      },
+      "code2": {
+        "at": "0xC01AD690",
+        "length": 2160,
+        "size": 2160
+      },
+      "code3": {
+        "at": "0xC014F000",
+        "length": 3072,
+        "size": 3072
+      },
+      "code4": {
+        "at": "0xC01A4080",
+        "length": 2432,
+        "size": 2432
+      },
+      "code5": {
+        "at": "0xC01A3220",
+        "length": 2528,
+        "size": 2528
+      },
+      "code6": {
+        "at": "0xC0181A50",
+        "length": 1200,
+        "size": 1200
+      },
+      "code7": {
+        "at": "0xC018BF90",
+        "length": 1136,
+        "size": 1136
+      },
+      "code8": {
+        "at": "0xC01AC840",
+        "length": 960,
+        "size": 960
+      },
+      "code9": {
+        "at": "0xC0183490",
+        "length": 880,
+        "size": 880
+      },
+      "code10": {
+        "at": "0xC01885D0",
+        "length": 560,
+        "size": 560
+      },
+      "code11": {
+        "at": "0xC018FF00",
+        "length": 512,
+        "size": 512
+      },
+      "code12": {
+        "at": "0xC01AC620",
+        "length": 480,
+        "size": 480
+      },
+      "code13": {
+        "at": "0xC0173E30",
+        "length": 80,
+        "size": 80
+      }
+    },
+    "data/patches/grooves-scales.json": {
+      "builds": [
+        "stock"
+      ],
+      "area": {
+        "at": "0xC0141000",
+        "length": 20016,
+        "size": 20032
+      },
+      "code": {
+        "at": "0xC013E040",
+        "length": 11840,
+        "size": 11840
+      },
+      "state_grooves": {
+        "at": "0xC013C100",
+        "length": 8000,
+        "size": 8000
+      }
+    },
+    "data/patches/ht-osc.json": {
+      "builds": [
+        "stock"
+      ],
+      "code": {
+        "at": "0xC014F000",
+        "length": 2736,
+        "size": 3072
+      }
+    },
+    "data/patches/init-pattern-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC014FD00",
+        "length": 180,
+        "size": 256
+      }
+    },
+    "data/patches/init-pattern.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC014FD00",
+        "length": 180,
+        "size": 256
+      }
+    },
+    "data/patches/last-pattern-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC014FE00",
+        "length": 228,
+        "size": 252
+      },
+      "state_code": {
+        "at": "0xC014FEFC",
+        "length": 4,
+        "size": 4
+      }
+    },
+    "data/patches/last-pattern.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC014FE00",
+        "length": 228,
+        "size": 252
+      },
+      "state_code": {
+        "at": "0xC014FEFC",
+        "length": 4,
+        "size": 4
+      }
+    },
+    "data/patches/load-bar.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC0181000",
+        "length": 2232,
+        "size": 2640
+      },
+      "anim_default": {
+        "at": "0xC01AA000",
+        "length": 7918,
+        "size": 7936
+      },
+      "load": {
+        "at": "0xC01A3D00",
+        "length": 884,
+        "size": 896
+      },
+      "look": {
+        "at": "0xC0183900",
+        "length": 1708,
+        "size": 1792
+      },
+      "anim": {
+        "at": "0xC01ABF00",
+        "length": 1784,
+        "size": 1824
+      },
+      "media": {
+        "at": "0xC01AD000",
+        "length": 460,
+        "size": 512
+      },
+      "state": {
+        "at": "0xC0181F00",
+        "length": 64,
+        "size": 64
+      },
+      "state_look_back": {
+        "at": "0xC018C400",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_look_out": {
+        "at": "0xC018C800",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_look_nbox": {
+        "at": "0xC018CC00",
+        "length": 640,
+        "size": 640
+      },
+      "state_anim_slot": {
+        "at": "0xC01A6000",
+        "length": 16384,
+        "size": 16384
+      },
+      "state_anim_vars": {
+        "at": "0xC01AC800",
+        "length": 64,
+        "size": 64
+      },
+      "state_anim_buf": {
+        "at": "0xC01ACC00",
+        "length": 1024,
+        "size": 1024
+      }
+    },
+    "data/patches/mfx-switch-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01A5000",
+        "length": 2032,
+        "size": 2048
+      },
+      "code2": {
+        "at": "0xC01A5E20",
+        "length": 296,
+        "size": 480
+      },
+      "state": {
+        "at": "0xC01A5C00",
+        "length": 64,
+        "size": 64
+      },
+      "state_recbuf": {
+        "at": "0xC01A5D00",
+        "length": 288,
+        "size": 288
+      }
+    },
+    "data/patches/mfx-switch.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01A5000",
+        "length": 2020,
+        "size": 2048
+      },
+      "code2": {
+        "at": "0xC01A5E20",
+        "length": 296,
+        "size": 480
+      },
+      "state": {
+        "at": "0xC01A5C00",
+        "length": 64,
+        "size": 64
+      },
+      "state_recbuf": {
+        "at": "0xC01A5D00",
+        "length": 288,
+        "size": 288
+      }
+    },
+    "data/patches/note-assistant-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC0189000",
+        "length": 1956,
+        "size": 2048
+      },
+      "state": {
+        "at": "0xC0189F00",
+        "length": 64,
+        "size": 64
+      }
+    },
+    "data/patches/note-assistant.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC0189000",
+        "length": 1988,
+        "size": 2000
+      },
+      "state": {
+        "at": "0xC0189F00",
+        "length": 64,
+        "size": 64
+      }
+    },
+    "data/patches/pad-colors-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC018B000",
+        "length": 2540,
+        "size": 3840
+      },
+      "state": {
+        "at": "0xC018BF00",
+        "length": 144,
+        "size": 144
+      }
+    },
+    "data/patches/pad-colors.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC018B000",
+        "length": 2540,
+        "size": 3840
+      },
+      "state": {
+        "at": "0xC018BF00",
+        "length": 144,
+        "size": 144
+      }
+    },
+    "data/patches/pattern-switch-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC0180000",
+        "length": 3808,
+        "size": 3840
+      },
+      "code2": {
+        "at": "0xC0180F40",
+        "length": 132,
+        "size": 132
+      },
+      "view": {
+        "at": "0xC0173480",
+        "length": 896,
+        "size": 896
+      },
+      "blink": {
+        "at": "0xC0177A00",
+        "length": 1148,
+        "size": 1536
+      },
+      "state": {
+        "at": "0xC0180F00",
+        "length": 64,
+        "size": 64
+      },
+      "state_sg_buf": {
+        "at": "0xC0173000",
+        "length": 762,
+        "size": 762
+      },
+      "state_view_w": {
+        "at": "0xC0173400",
+        "length": 124,
+        "size": 124
+      }
+    },
+    "data/patches/pattern-switch.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC0180000",
+        "length": 3820,
+        "size": 3840
+      },
+      "code2": {
+        "at": "0xC0180F40",
+        "length": 132,
+        "size": 132
+      },
+      "view": {
+        "at": "0xC0173480",
+        "length": 896,
+        "size": 896
+      },
+      "blink": {
+        "at": "0xC0177A00",
+        "length": 1148,
+        "size": 1536
+      },
+      "state": {
+        "at": "0xC0180F00",
+        "length": 64,
+        "size": 64
+      },
+      "state_sg_buf": {
+        "at": "0xC0173000",
+        "length": 762,
+        "size": 762
+      },
+      "state_view_w": {
+        "at": "0xC0173400",
+        "length": 124,
+        "size": 124
+      }
+    },
+    "data/patches/power-off-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01A5800",
+        "length": 912,
+        "size": 1008
+      },
+      "frame": {
+        "at": "0xC01A4C00",
+        "length": 1024,
+        "size": 1024
+      },
+      "emergency": {
+        "at": "0xC01A4A00",
+        "length": 348,
+        "size": 496
+      },
+      "state_off_active": {
+        "at": "0xC01A5BF0",
+        "length": 4,
+        "size": 4
+      },
+      "state_e_state": {
+        "at": "0xC01A4BF0",
+        "length": 16,
+        "size": 16
+      }
+    },
+    "data/patches/power-off.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01A5800",
+        "length": 912,
+        "size": 1008
+      },
+      "frame": {
+        "at": "0xC01A4C00",
+        "length": 1024,
+        "size": 1024
+      },
+      "emergency": {
+        "at": "0xC01A4A00",
+        "length": 348,
+        "size": 496
+      },
+      "state_off_active": {
+        "at": "0xC01A5BF0",
+        "length": 4,
+        "size": 4
+      },
+      "state_e_state": {
+        "at": "0xC01A4BF0",
+        "length": 16,
+        "size": 16
+      }
+    },
+    "data/patches/preset-tables-stock.json": {
+      "builds": [
+        "stock"
+      ],
+      "code": {
+        "at": "0xC017C000",
+        "length": 400,
+        "size": 400
+      },
+      "code2": {
+        "at": "0xC017C190",
+        "length": 112,
+        "size": 112
+      },
+      "code3": {
+        "at": "0xC017C200",
+        "length": 400,
+        "size": 400
+      },
+      "code4": {
+        "at": "0xC017C390",
+        "length": 112,
+        "size": 112
+      },
+      "state_res_ifx": {
+        "at": "0xC0174000",
+        "length": 14672,
+        "size": 14672
+      },
+      "state_res_mfx": {
+        "at": "0xC0178000",
+        "length": 14672,
+        "size": 14672
+      },
+      "state_edit_table": {
+        "at": "0xC017C400",
+        "length": 2048,
+        "size": 2048
+      }
+    },
+    "data/patches/preset-tables-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC017C000",
+        "length": 400,
+        "size": 400
+      },
+      "code2": {
+        "at": "0xC017C190",
+        "length": 112,
+        "size": 112
+      },
+      "code3": {
+        "at": "0xC017C200",
+        "length": 400,
+        "size": 400
+      },
+      "code4": {
+        "at": "0xC017C390",
+        "length": 112,
+        "size": 112
+      },
+      "state_res_ifx": {
+        "at": "0xC0174000",
+        "length": 14672,
+        "size": 14672
+      },
+      "state_res_mfx": {
+        "at": "0xC0178000",
+        "length": 14672,
+        "size": 14672
+      },
+      "state_edit_table": {
+        "at": "0xC017C400",
+        "length": 2048,
+        "size": 2048
+      }
+    },
+    "data/patches/preset-tables.json": {
+      "builds": [
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC017C000",
+        "length": 400,
+        "size": 400
+      },
+      "code2": {
+        "at": "0xC017C190",
+        "length": 112,
+        "size": 112
+      },
+      "code3": {
+        "at": "0xC017C200",
+        "length": 400,
+        "size": 400
+      },
+      "code4": {
+        "at": "0xC017C390",
+        "length": 112,
+        "size": 112
+      },
+      "state_res_ifx": {
+        "at": "0xC0174000",
+        "length": 14672,
+        "size": 14672
+      },
+      "state_res_mfx": {
+        "at": "0xC0178000",
+        "length": 14672,
+        "size": 14672
+      },
+      "state_edit_table": {
+        "at": "0xC017C400",
+        "length": 2048,
+        "size": 2048
+      }
+    },
+    "data/patches/sample-errors.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC0183000",
+        "length": 1160,
+        "size": 1168
+      },
+      "state": {
+        "at": "0xC0183800",
+        "length": 256,
+        "size": 256
+      }
+    },
+    "data/patches/sample-swap.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code1": {
+        "at": "0xC019E000",
+        "length": 4072,
+        "size": 4096
+      },
+      "code2": {
+        "at": "0xC018A4E0",
+        "length": 2576,
+        "size": 2592
+      },
+      "code3": {
+        "at": "0xC0187800",
+        "length": 2024,
+        "size": 2048
+      },
+      "store": {
+        "at": "0xC019A400",
+        "length": 8172,
+        "size": 8192
+      },
+      "protection": {
+        "at": "0xC019C400",
+        "length": 7160,
+        "size": 7168
+      },
+      "persistence": {
+        "at": "0xC0186800",
+        "length": 4060,
+        "size": 4096
+      },
+      "transport": {
+        "at": "0xC01897D0",
+        "length": 1804,
+        "size": 1840
+      },
+      "seek": {
+        "at": "0xC01F6000",
+        "length": 1504,
+        "size": 4096
+      },
+      "code_state": {
+        "at": "0xC01889E4",
+        "length": 24,
+        "size": 24
+      },
+      "state": {
+        "at": "0xC0188800",
+        "length": 484,
+        "size": 484
+      },
+      "state_high": {
+        "at": "0xC274F000",
+        "length": 131072,
+        "size": 131072
+      },
+      "state_arena_u": {
+        "at": "0xC278F000",
+        "length": 25628672,
+        "size": 25628672
+      },
+      "state2": {
+        "at": "0xC01889FC",
+        "length": 4,
+        "size": 4
+      }
+    },
+    "data/patches/script-runtime-stock.json": {
+      "builds": [
+        "stock"
+      ],
+      "more3": {
+        "at": "0xC0150300",
+        "length": 108060,
+        "size": 130304
+      },
+      "more4": {
+        "at": "0xC014B400",
+        "length": 14676,
+        "size": 14848
+      },
+      "blechy_block": {
+        "at": "0xC0184000",
+        "length": 9940,
+        "size": 10240
+      },
+      "code": {
+        "at": "0xC01ADF00",
+        "length": 256,
+        "size": 256
+      },
+      "state_runtime": {
+        "at": "0xC01AE000",
+        "length": 166960,
+        "size": 166960
+      },
+      "state_mx_intens": {
+        "at": "0xC01D6DE0",
+        "length": 32,
+        "size": 32
+      },
+      "state_menu_state": {
+        "at": "0xC01D6E00",
+        "length": 512,
+        "size": 512
+      },
+      "state_pool": {
+        "at": "0xC276F000",
+        "length": 131072,
+        "size": 131072
+      },
+      "state_card": {
+        "at": "0xC01F7000",
+        "length": 4096,
+        "size": 4096
+      },
+      "state_input": {
+        "at": "0xC01F8000",
+        "length": 32752,
+        "size": 32752
+      },
+      "state_audio_service": {
+        "at": "0xC018D000",
+        "length": 16,
+        "size": 16
+      },
+      "state_more": {
+        "at": "0xC018D010",
+        "length": 480,
+        "size": 480
+      },
+      "state_more2": {
+        "at": "0xC018D1F0",
+        "length": 12,
+        "size": 12
+      },
+      "state_more3": {
+        "at": "0xC018D1FC",
+        "length": 16,
+        "size": 16
+      },
+      "state_more4": {
+        "at": "0xC018D20C",
+        "length": 48,
+        "size": 48
+      },
+      "state_more5": {
+        "at": "0xC018D23C",
+        "length": 40,
+        "size": 40
+      },
+      "state_more6": {
+        "at": "0xC018D264",
+        "length": 52,
+        "size": 52
+      },
+      "state_more7": {
+        "at": "0xC018D298",
+        "length": 84,
+        "size": 84
+      },
+      "state_more8": {
+        "at": "0xC018D2EC",
+        "length": 5824,
+        "size": 5824
+      },
+      "state_more9": {
+        "at": "0xC018E9AC",
+        "length": 4,
+        "size": 4
+      },
+      "state_more10": {
+        "at": "0xC018E9B0",
+        "length": 28,
+        "size": 28
+      },
+      "state_more11": {
+        "at": "0xC018E9CC",
+        "length": 4,
+        "size": 4
+      },
+      "state_more12": {
+        "at": "0xC018E9D0",
+        "length": 3104,
+        "size": 3104
+      },
+      "state_more13": {
+        "at": "0xC018F5F0",
+        "length": 64,
+        "size": 64
+      },
+      "state_more14": {
+        "at": "0xC018F630",
+        "length": 256,
+        "size": 256
+      },
+      "state_more15": {
+        "at": "0xC018F730",
+        "length": 1424,
+        "size": 1424
+      },
+      "state_more16": {
+        "at": "0xC018FCC0",
+        "length": 576,
+        "size": 576
+      },
+      "state_more22": {
+        "at": "0xC0188A00",
+        "length": 832,
+        "size": 832
+      },
+      "state_more23": {
+        "at": "0xC0188D40",
+        "length": 336,
+        "size": 336
+      },
+      "state_more24": {
+        "at": "0xC0188E90",
+        "length": 12,
+        "size": 12
+      },
+      "state_more25": {
+        "at": "0xC0188E9C",
+        "length": 16,
+        "size": 16
+      },
+      "state_more26": {
+        "at": "0xC0188EAC",
+        "length": 12,
+        "size": 12
+      },
+      "state_more27": {
+        "at": "0xC0188EB8",
+        "length": 24,
+        "size": 24
+      },
+      "state_more28": {
+        "at": "0xC0188ED0",
+        "length": 8,
+        "size": 8
+      },
+      "state_more29": {
+        "at": "0xC0188ED8",
+        "length": 20,
+        "size": 20
+      },
+      "state_more210": {
+        "at": "0xC0188EEC",
+        "length": 20,
+        "size": 20
+      },
+      "state_mg_active": {
+        "at": "0xC0190100",
+        "length": 3584,
+        "size": 3584
+      },
+      "state_bm_at": {
+        "at": "0xC0190F00",
+        "length": 256,
+        "size": 256
+      }
+    },
+    "data/patches/script-runtime-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "more3": {
+        "at": "0xC0150300",
+        "length": 99196,
+        "size": 130304
+      },
+      "more4": {
+        "at": "0xC014B400",
+        "length": 9800,
+        "size": 14848
+      },
+      "blechy_block": {
+        "at": "0xC0184000",
+        "length": 9940,
+        "size": 10240
+      },
+      "code": {
+        "at": "0xC01ADF00",
+        "length": 256,
+        "size": 256
+      },
+      "state_runtime": {
+        "at": "0xC01AE000",
+        "length": 166960,
+        "size": 166960
+      },
+      "state_mx_intens": {
+        "at": "0xC01D6DE0",
+        "length": 32,
+        "size": 32
+      },
+      "state_menu_state": {
+        "at": "0xC01D6E00",
+        "length": 512,
+        "size": 512
+      },
+      "state_pool": {
+        "at": "0xC276F000",
+        "length": 131072,
+        "size": 131072
+      },
+      "state_card": {
+        "at": "0xC01F7000",
+        "length": 4096,
+        "size": 4096
+      },
+      "state_input": {
+        "at": "0xC01F8000",
+        "length": 32752,
+        "size": 32752
+      },
+      "state_code": {
+        "at": "0xC01A6000",
+        "length": 32512,
+        "size": 32512
+      },
+      "state_audio_service": {
+        "at": "0xC018D000",
+        "length": 16,
+        "size": 16
+      },
+      "state_more": {
+        "at": "0xC018D010",
+        "length": 480,
+        "size": 480
+      },
+      "state_more2": {
+        "at": "0xC018D1F0",
+        "length": 12,
+        "size": 12
+      },
+      "state_more3": {
+        "at": "0xC018D1FC",
+        "length": 16,
+        "size": 16
+      },
+      "state_more4": {
+        "at": "0xC018D20C",
+        "length": 48,
+        "size": 48
+      },
+      "state_more5": {
+        "at": "0xC018D23C",
+        "length": 40,
+        "size": 40
+      },
+      "state_more6": {
+        "at": "0xC018D264",
+        "length": 52,
+        "size": 52
+      },
+      "state_more7": {
+        "at": "0xC018D298",
+        "length": 84,
+        "size": 84
+      },
+      "state_more8": {
+        "at": "0xC018D2EC",
+        "length": 5824,
+        "size": 5824
+      },
+      "state_more9": {
+        "at": "0xC018E9AC",
+        "length": 4,
+        "size": 4
+      },
+      "state_more10": {
+        "at": "0xC018E9B0",
+        "length": 28,
+        "size": 28
+      },
+      "state_more11": {
+        "at": "0xC018E9CC",
+        "length": 4,
+        "size": 4
+      },
+      "state_more12": {
+        "at": "0xC018E9D0",
+        "length": 3104,
+        "size": 3104
+      },
+      "state_more13": {
+        "at": "0xC018F5F0",
+        "length": 64,
+        "size": 64
+      },
+      "state_more14": {
+        "at": "0xC018F630",
+        "length": 256,
+        "size": 256
+      },
+      "state_more15": {
+        "at": "0xC018F730",
+        "length": 2000,
+        "size": 2000
+      },
+      "state_more22": {
+        "at": "0xC0188A00",
+        "length": 832,
+        "size": 832
+      },
+      "state_more23": {
+        "at": "0xC0188D40",
+        "length": 336,
+        "size": 336
+      },
+      "state_more24": {
+        "at": "0xC0188E90",
+        "length": 12,
+        "size": 12
+      },
+      "state_more25": {
+        "at": "0xC0188E9C",
+        "length": 16,
+        "size": 16
+      },
+      "state_more26": {
+        "at": "0xC0188EAC",
+        "length": 12,
+        "size": 12
+      },
+      "state_more27": {
+        "at": "0xC0188EB8",
+        "length": 24,
+        "size": 24
+      },
+      "state_more28": {
+        "at": "0xC0188ED0",
+        "length": 8,
+        "size": 8
+      },
+      "state_more29": {
+        "at": "0xC0188ED8",
+        "length": 20,
+        "size": 20
+      },
+      "state_more210": {
+        "at": "0xC0188EEC",
+        "length": 20,
+        "size": 20
+      },
+      "state_mg_active": {
+        "at": "0xC0190100",
+        "length": 3584,
+        "size": 3584
+      },
+      "state_bm_at": {
+        "at": "0xC0190F00",
+        "length": 256,
+        "size": 256
+      }
+    },
+    "data/patches/script-runtime.json": {
+      "builds": [
+        "hacktribe"
+      ],
+      "more3": {
+        "at": "0xC0150300",
+        "length": 108060,
+        "size": 130304
+      },
+      "more4": {
+        "at": "0xC014B400",
+        "length": 14676,
+        "size": 14848
+      },
+      "blechy_block": {
+        "at": "0xC0184000",
+        "length": 9940,
+        "size": 10240
+      },
+      "code": {
+        "at": "0xC01ADF00",
+        "length": 256,
+        "size": 256
+      },
+      "state_runtime": {
+        "at": "0xC01AE000",
+        "length": 166960,
+        "size": 166960
+      },
+      "state_mx_intens": {
+        "at": "0xC01D6DE0",
+        "length": 32,
+        "size": 32
+      },
+      "state_menu_state": {
+        "at": "0xC01D6E00",
+        "length": 512,
+        "size": 512
+      },
+      "state_pool": {
+        "at": "0xC276F000",
+        "length": 131072,
+        "size": 131072
+      },
+      "state_card": {
+        "at": "0xC01F7000",
+        "length": 4096,
+        "size": 4096
+      },
+      "state_input": {
+        "at": "0xC01F8000",
+        "length": 32752,
+        "size": 32752
+      },
+      "state_audio_service": {
+        "at": "0xC018D000",
+        "length": 16,
+        "size": 16
+      },
+      "state_more": {
+        "at": "0xC018D010",
+        "length": 480,
+        "size": 480
+      },
+      "state_more2": {
+        "at": "0xC018D1F0",
+        "length": 12,
+        "size": 12
+      },
+      "state_more3": {
+        "at": "0xC018D1FC",
+        "length": 16,
+        "size": 16
+      },
+      "state_more4": {
+        "at": "0xC018D20C",
+        "length": 48,
+        "size": 48
+      },
+      "state_more5": {
+        "at": "0xC018D23C",
+        "length": 40,
+        "size": 40
+      },
+      "state_more6": {
+        "at": "0xC018D264",
+        "length": 52,
+        "size": 52
+      },
+      "state_more7": {
+        "at": "0xC018D298",
+        "length": 84,
+        "size": 84
+      },
+      "state_more8": {
+        "at": "0xC018D2EC",
+        "length": 5824,
+        "size": 5824
+      },
+      "state_more9": {
+        "at": "0xC018E9AC",
+        "length": 4,
+        "size": 4
+      },
+      "state_more10": {
+        "at": "0xC018E9B0",
+        "length": 28,
+        "size": 28
+      },
+      "state_more11": {
+        "at": "0xC018E9CC",
+        "length": 4,
+        "size": 4
+      },
+      "state_more12": {
+        "at": "0xC018E9D0",
+        "length": 3104,
+        "size": 3104
+      },
+      "state_more13": {
+        "at": "0xC018F5F0",
+        "length": 64,
+        "size": 64
+      },
+      "state_more14": {
+        "at": "0xC018F630",
+        "length": 256,
+        "size": 256
+      },
+      "state_more15": {
+        "at": "0xC018F730",
+        "length": 1424,
+        "size": 1424
+      },
+      "state_more16": {
+        "at": "0xC018FCC0",
+        "length": 576,
+        "size": 576
+      },
+      "state_more22": {
+        "at": "0xC0188A00",
+        "length": 832,
+        "size": 832
+      },
+      "state_more23": {
+        "at": "0xC0188D40",
+        "length": 336,
+        "size": 336
+      },
+      "state_more24": {
+        "at": "0xC0188E90",
+        "length": 12,
+        "size": 12
+      },
+      "state_more25": {
+        "at": "0xC0188E9C",
+        "length": 16,
+        "size": 16
+      },
+      "state_more26": {
+        "at": "0xC0188EAC",
+        "length": 12,
+        "size": 12
+      },
+      "state_more27": {
+        "at": "0xC0188EB8",
+        "length": 24,
+        "size": 24
+      },
+      "state_more28": {
+        "at": "0xC0188ED0",
+        "length": 8,
+        "size": 8
+      },
+      "state_more29": {
+        "at": "0xC0188ED8",
+        "length": 20,
+        "size": 20
+      },
+      "state_more210": {
+        "at": "0xC0188EEC",
+        "length": 20,
+        "size": 20
+      },
+      "state_mg_active": {
+        "at": "0xC0190100",
+        "length": 3584,
+        "size": 3584
+      },
+      "state_bm_at": {
+        "at": "0xC0190F00",
+        "length": 256,
+        "size": 256
+      }
+    },
+    "data/patches/splash-editor-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "start": {
+        "at": "0xC01A2100",
+        "length": 708,
+        "size": 1024
+      },
+      "editor": {
+        "at": "0xC01A2500",
+        "length": 3368,
+        "size": 5888
+      },
+      "code": {
+        "at": "0xC01A3C00",
+        "length": 72,
+        "size": 72
+      },
+      "state": {
+        "at": "0xC0182000",
+        "length": 256,
+        "size": 256
+      },
+      "state_recbuf": {
+        "at": "0xC0182100",
+        "length": 2080,
+        "size": 2080
+      },
+      "state_edit": {
+        "at": "0xC0182920",
+        "length": 1760,
+        "size": 1760
+      }
+    },
+    "data/patches/splash-editor.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "start": {
+        "at": "0xC01A2100",
+        "length": 708,
+        "size": 1024
+      },
+      "editor": {
+        "at": "0xC01A2500",
+        "length": 3348,
+        "size": 3360
+      },
+      "code": {
+        "at": "0xC01A3C00",
+        "length": 72,
+        "size": 72
+      },
+      "state": {
+        "at": "0xC0182000",
+        "length": 256,
+        "size": 256
+      },
+      "state_recbuf": {
+        "at": "0xC0182100",
+        "length": 2080,
+        "size": 2080
+      },
+      "state_edit": {
+        "at": "0xC0182920",
+        "length": 1760,
+        "size": 1760
+      }
+    },
+    "data/patches/stereo-pad.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC014FF00",
+        "length": 160,
+        "size": 252
+      },
+      "state_setting": {
+        "at": "0xC014FFFC",
+        "length": 4,
+        "size": 4
+      }
+    },
+    "data/patches/synth-filters.json": {
+      "builds": [
+        "stock"
+      ],
+      "code": {
+        "at": "0xC0190000",
+        "length": 191,
+        "size": 256
+      }
+    },
+    "data/patches/tap-motion-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC0188000",
+        "length": 1456,
+        "size": 2048
+      },
+      "state": {
+        "at": "0xC0188F00",
+        "length": 64,
+        "size": 64
+      }
+    },
+    "data/patches/tap-motion.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC0188000",
+        "length": 1488,
+        "size": 1488
+      },
+      "state": {
+        "at": "0xC0188F00",
+        "length": 64,
+        "size": 64
+      }
+    },
+    "data/patches/update-guard-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC014EE00",
+        "length": 92,
+        "size": 256
+      }
+    },
+    "data/patches/update-guard.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC014EE00",
+        "length": 92,
+        "size": 256
+      }
+    },
+    "data/patches/user-samples-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC0128000",
+        "length": 3536,
+        "size": 3840
+      },
+      "code2": {
+        "at": "0xC013A000",
+        "length": 6000,
+        "size": 16384
+      },
+      "code3": {
+        "at": "0xC0129000",
+        "length": 13088,
+        "size": 13088
+      },
+      "code4": {
+        "at": "0xC012C320",
+        "length": 32,
+        "size": 32
+      },
+      "code5": {
+        "at": "0xC012C340",
+        "length": 32,
+        "size": 32
+      },
+      "code6": {
+        "at": "0xC012C360",
+        "length": 32,
+        "size": 32
+      },
+      "code7": {
+        "at": "0xC012C380",
+        "length": 32,
+        "size": 32
+      },
+      "code8": {
+        "at": "0xC012C3A0",
+        "length": 32,
+        "size": 32
+      },
+      "code9": {
+        "at": "0xC012C3C0",
+        "length": 32,
+        "size": 32
+      },
+      "code10": {
+        "at": "0xC012C3E0",
+        "length": 32,
+        "size": 32
+      },
+      "code11": {
+        "at": "0xC012C400",
+        "length": 32,
+        "size": 32
+      },
+      "code12": {
+        "at": "0xC012C420",
+        "length": 32,
+        "size": 32
+      },
+      "code13": {
+        "at": "0xC012C440",
+        "length": 32,
+        "size": 32
+      },
+      "code14": {
+        "at": "0xC012C460",
+        "length": 32,
+        "size": 32
+      },
+      "code15": {
+        "at": "0xC012C480",
+        "length": 32,
+        "size": 32
+      },
+      "code16": {
+        "at": "0xC012C4A0",
+        "length": 32,
+        "size": 32
+      },
+      "code17": {
+        "at": "0xC012C4C0",
+        "length": 32,
+        "size": 32
+      },
+      "code18": {
+        "at": "0xC012C4E0",
+        "length": 32,
+        "size": 32
+      },
+      "code19": {
+        "at": "0xC012C500",
+        "length": 32,
+        "size": 32
+      },
+      "code20": {
+        "at": "0xC012C520",
+        "length": 32,
+        "size": 32
+      },
+      "code21": {
+        "at": "0xC012C540",
+        "length": 32,
+        "size": 32
+      },
+      "code22": {
+        "at": "0xC012C560",
+        "length": 32,
+        "size": 32
+      },
+      "code23": {
+        "at": "0xC012C580",
+        "length": 32,
+        "size": 32
+      },
+      "code24": {
+        "at": "0xC012C5A0",
+        "length": 32,
+        "size": 32
+      },
+      "code25": {
+        "at": "0xC012C5C0",
+        "length": 32,
+        "size": 32
+      },
+      "code26": {
+        "at": "0xC012C5E0",
+        "length": 32,
+        "size": 32
+      },
+      "code27": {
+        "at": "0xC012C600",
+        "length": 32,
+        "size": 32
+      },
+      "code28": {
+        "at": "0xC012C620",
+        "length": 32,
+        "size": 32
+      },
+      "code29": {
+        "at": "0xC012C640",
+        "length": 32,
+        "size": 32
+      },
+      "code30": {
+        "at": "0xC012C660",
+        "length": 32,
+        "size": 32
+      },
+      "code31": {
+        "at": "0xC012C680",
+        "length": 32,
+        "size": 32
+      },
+      "code32": {
+        "at": "0xC012C6A0",
+        "length": 32,
+        "size": 32
+      },
+      "code33": {
+        "at": "0xC012C6C0",
+        "length": 32,
+        "size": 32
+      },
+      "code34": {
+        "at": "0xC012C6E0",
+        "length": 32,
+        "size": 32
+      },
+      "code35": {
+        "at": "0xC012C700",
+        "length": 32,
+        "size": 32
+      },
+      "code36": {
+        "at": "0xC012C720",
+        "length": 32,
+        "size": 32
+      },
+      "code37": {
+        "at": "0xC012C740",
+        "length": 32,
+        "size": 32
+      },
+      "code38": {
+        "at": "0xC012C760",
+        "length": 32,
+        "size": 32
+      },
+      "code39": {
+        "at": "0xC012C780",
+        "length": 32,
+        "size": 32
+      },
+      "code40": {
+        "at": "0xC012C7A0",
+        "length": 32,
+        "size": 32
+      },
+      "code41": {
+        "at": "0xC012C7C0",
+        "length": 32,
+        "size": 32
+      },
+      "code42": {
+        "at": "0xC012C7E0",
+        "length": 32,
+        "size": 32
+      },
+      "code43": {
+        "at": "0xC012C800",
+        "length": 32,
+        "size": 32
+      },
+      "code44": {
+        "at": "0xC012C820",
+        "length": 32,
+        "size": 32
+      },
+      "code45": {
+        "at": "0xC012C840",
+        "length": 32,
+        "size": 32
+      },
+      "code46": {
+        "at": "0xC012C860",
+        "length": 32,
+        "size": 32
+      },
+      "code47": {
+        "at": "0xC012C880",
+        "length": 32,
+        "size": 32
+      },
+      "code48": {
+        "at": "0xC012C8A0",
+        "length": 32,
+        "size": 32
+      },
+      "code49": {
+        "at": "0xC012C8C0",
+        "length": 32,
+        "size": 32
+      },
+      "code50": {
+        "at": "0xC012C8E0",
+        "length": 32,
+        "size": 32
+      },
+      "code51": {
+        "at": "0xC012C900",
+        "length": 32,
+        "size": 32
+      },
+      "code52": {
+        "at": "0xC012C920",
+        "length": 32,
+        "size": 32
+      },
+      "code53": {
+        "at": "0xC012C940",
+        "length": 32,
+        "size": 32
+      },
+      "code54": {
+        "at": "0xC012C960",
+        "length": 32,
+        "size": 32
+      },
+      "code55": {
+        "at": "0xC012C980",
+        "length": 32,
+        "size": 32
+      },
+      "code56": {
+        "at": "0xC012C9A0",
+        "length": 32,
+        "size": 32
+      },
+      "code57": {
+        "at": "0xC012C9C0",
+        "length": 32,
+        "size": 32
+      },
+      "code58": {
+        "at": "0xC012C9E0",
+        "length": 32,
+        "size": 32
+      },
+      "code59": {
+        "at": "0xC012CA00",
+        "length": 32,
+        "size": 32
+      },
+      "code60": {
+        "at": "0xC012CA20",
+        "length": 32,
+        "size": 32
+      },
+      "code61": {
+        "at": "0xC012CA40",
+        "length": 32,
+        "size": 32
+      },
+      "code62": {
+        "at": "0xC012CA60",
+        "length": 32,
+        "size": 32
+      },
+      "code63": {
+        "at": "0xC012CA80",
+        "length": 32,
+        "size": 32
+      },
+      "code64": {
+        "at": "0xC012CAA0",
+        "length": 32,
+        "size": 32
+      },
+      "code65": {
+        "at": "0xC012CAC0",
+        "length": 32,
+        "size": 32
+      },
+      "code66": {
+        "at": "0xC012CAE0",
+        "length": 32,
+        "size": 32
+      },
+      "code67": {
+        "at": "0xC012CB00",
+        "length": 32,
+        "size": 32
+      },
+      "code68": {
+        "at": "0xC0128F00",
+        "length": 56,
+        "size": 56
+      },
+      "code69": {
+        "at": "0xC0128F38",
+        "length": 4,
+        "size": 4
+      },
+      "state_ab_array": {
+        "at": "0xC012D000",
+        "length": 22704,
+        "size": 22704
+      },
+      "state": {
+        "at": "0xC0133000",
+        "length": 256,
+        "size": 256
+      },
+      "state_err": {
+        "at": "0xC0133600",
+        "length": 128,
+        "size": 128
+      },
+      "state_path": {
+        "at": "0xC0133100",
+        "length": 256,
+        "size": 256
+      },
+      "state_fil": {
+        "at": "0xC0133200",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_hdr": {
+        "at": "0xC0134000",
+        "length": 4096,
+        "size": 4096
+      },
+      "state_buf": {
+        "at": "0xC0135000",
+        "length": 16640,
+        "size": 16640
+      },
+      "state_ut": {
+        "at": "0xC013E000",
+        "length": 4096,
+        "size": 4096
+      },
+      "state_rt": {
+        "at": "0xC013F000",
+        "length": 256,
+        "size": 256
+      },
+      "state_src_fil": {
+        "at": "0xC013F100",
+        "length": 1024,
+        "size": 1024
+      },
+      "state_esli_buf": {
+        "at": "0xC013F500",
+        "length": 1280,
+        "size": 1280
+      },
+      "state_wav_dir": {
+        "at": "0xC013FA00",
+        "length": 256,
+        "size": 256
+      },
+      "state_dc_buf": {
+        "at": "0xC013FB00",
+        "length": 768,
+        "size": 768
+      }
+    },
+    "data/patches/voice-refresh.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01D7000",
+        "length": 512,
+        "size": 576
+      },
+      "state": {
+        "at": "0xC01D7240",
+        "length": 64,
+        "size": 64
+      },
+      "state_table": {
+        "at": "0xC01D7400",
+        "length": 1792,
+        "size": 1792
+      }
+    }
+  }
+}

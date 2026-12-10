@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  analyse, branchTarget, builderConstants, builderWindows, categoryOf, flashRecords, maskWord, packGaps, renderReport,
+  analyse, branchTarget, builderConstants, builderWindows, categoryOf, codeSurface, flashRecords, maskWord, packGaps, renderReport,
   repeatedRuns, subtract, union,
 } from "../tools/patch-space-report.mjs";
 
@@ -67,7 +67,7 @@ test("who pins a block: the app pins, emulator cases, tests and plugin objects t
   assert.ok(flashRecords().every(r => !r.inImage), "no flash record of a patch lies in the image");
 });
 
-test("every build: written, declared and unclaimed bytes add up to the free runs, and the report renders", () => {
+test("every build: written, declared and unclaimed bytes add up to the code surface, and the report renders", () => {
   const results = ["stock", "hacktribe", "synth"].map(build => analyse(build));
   for (const r of results) {
     assert.equal(r.claimedBytes + r.gapBytes, r.freeBytes, r.build);
@@ -79,4 +79,39 @@ test("every build: written, declared and unclaimed bytes add up to the free runs
   const md = renderReport(results, { stock: "no firmware", hacktribe: "no firmware", synth: "no firmware" }, "test");
   assert.match(md, /## Hacktribe 2\.02/);
   assert.doesNotMatch(md, /\u2013|\u2014/, "no fancy dashes");
+});
+
+
+test("code surface includes update-guard outside the original free run", () => {
+  const layout = { places: { "data/patches/update-guard.json": {
+    builds: ["stock", "hacktribe"], code: { at: "0xC014EE00", length: 32, size: 256 },
+  } } };
+  const surface = codeSurface("stock", layout);
+  assert.ok(surface.some(r => r.start <= 0xC014EE00 && 0xC014EF00 <= r.end));
+  const result = analyse("stock");
+  assert.ok(result.blocks.some(b => b.patch === "update-guard" && b.start === 0xC014EE00));
+});
+
+test("layout metadata does not suppress builder window fallback", () => {
+  const layout = { places: { "data/patches/dice.json": {
+    builds: ["stock"], state: { at: "0xC018AF00", length: 64, size: 64 },
+  } } };
+  const result = analyse("stock", { layout });
+  const dice = result.patches.find(p => p.patch === "dice");
+  assert.ok(dice.windowList.some(w => w.file === "tools/patch/dice.py" && w.name === "CODE_AT"));
+});
+
+test("irregular builder windows include multipart code and state sizes", () => {
+  const windows = builderWindows();
+  for (const [file, name, start, end] of [
+    ["sample_swap", "TRANSPORT", 0xC01897D0, 0xC0189F00],
+    ["sample_swap", "STORE_CODE", 0xC019A400, 0xC019C400],
+    ["user_samples", "CODE2", 0xC013A000, 0xC013E000],
+    ["user_samples", "STATE", 0xC0133000, 0xC0133100],
+    ["voice_refresh", "STATE", 0xC01D7240, 0xC01D7280],
+    ["blech_sysex", "CODE3_AT", 0xC0173E90, 0xC0174000],
+  ]) {
+    const window = windows.find(w => w.file === `tools/patch/${file}.py` && w.name === name);
+    assert.deepEqual(window && [window.start, window.end], [start, end], `${file}:${name}`);
+  }
 });
