@@ -2923,6 +2923,55 @@ select,
   list-style: none;
 }
 
+/* The catalog page: search and category chips on top, then the plugins by category. */
+.cee-catalog-browse {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cee-catalog-browse > p {
+  margin: 0;
+}
+
+.cee-catalog-tools {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cee-catalog-tools .input {
+  width: 100%;
+  max-width: 28rem;
+}
+
+.cee-catalog-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cee-catalog-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.cee-catalog-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cee-catalog-group-title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.cee-catalog-more {
+  align-self: flex-start;
+}
+
 .cee-catalog-card {
   position: relative;
   display: flex;

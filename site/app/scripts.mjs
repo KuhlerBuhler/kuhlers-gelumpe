@@ -696,7 +696,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   const thumbs = new Map();
-  let thumbsDone = false;
 
   // The documentation: docs/plugins.md read as a page, with the live table of names as one of its sections.
   const docsSearch = el("input", { className: "input", id: "cee-docs-search", type: "search", placeholder: t("plugins.docs.search"), spellcheck: false, autocomplete: "off" });
@@ -788,7 +787,77 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   // The catalog: the plugins of the app as cards, each with a picture of its display after a few frames of the browser VM.
   // Beside it, under its own button, the plugins of this browser.
-  const catalog = el("ul", { className: "cee-catalog", id: "cee-catalog" }, PRESETS.map(catalogCard));
+  // Search and category chips on top; below, the plugins by category with the first few of each, or flat when a search
+  // or one category is chosen. Cards are built and their pictures drawn only once they are shown (see showCatalog).
+  const catalogSearch = el("input", { className: "input", id: "cee-catalog-search", type: "search", placeholder: t("plugins.catalog.search"), spellcheck: false, autocomplete: "off", oninput: () => { query = catalogSearch.value; showCatalog(); } });
+  catalogSearch.setAttribute("aria-label", t("plugins.catalog.searchLabel"));
+  const CATEGORIES = [...new Map(PRESETS.map(p => [p.category.key, p.category])).values()];
+  const chips = [{ key: null, label: t("plugins.catalog.all") }, ...CATEGORIES.map(c => ({ key: c.key, label: t(c) }))].map(c => {
+    const chip = el("button", { type: "button", className: "ui-chip cee-catalog-chip", textContent: c.label, onclick: () => { chosen = c.key; showCatalog(); } });
+    chip.dataset.category = c.key ?? "";
+    return { ...c, node: chip };
+  });
+  const catalogFilter = el("div", { className: "cee-catalog-filter", id: "cee-catalog-filter", role: "group" }, chips.map(c => c.node));
+  catalogFilter.setAttribute("aria-label", t("plugins.catalog.filterLabel"));
+  const catalogNone = el("p", { className: "muted", id: "cee-catalog-none", textContent: t("plugins.catalog.none"), hidden: true });
+  const catalogList = el("div", { className: "cee-catalog-groups", id: "cee-catalog-list" });
+  const catalog = el("div", { className: "cee-catalog-browse", id: "cee-catalog" }, [
+    el("div", { className: "cee-catalog-tools" }, [catalogSearch, catalogFilter]),
+    catalogNone,
+    catalogList,
+  ]);
+  const GROUP_SIZE = 5;
+  let query = "";
+  let chosen = null;
+  const expanded = new Set();
+  const cardOf = new Map();
+  const plain = text => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase(locale());
+  const haystacks = new Map();
+  const hay = preset => {
+    if (!haystacks.has(preset)) haystacks.set(preset, plain([preset.title, t(preset.description), creatorName(preset.creator), t(preset.category)].join(" ")));
+    return haystacks.get(preset);
+  };
+  /** The pictures are drawn when a card comes near the screen: what stays hidden or far down costs nothing. */
+  const seen = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) { seen.unobserve(entry.target); drawThumb(entry.target); }
+  }, { rootMargin: "200px" }) : null;
+  function drawThumb(canvas) {
+    const preset = thumbs.get(canvas);
+    if (!preset || drawn.has(canvas)) return;
+    drawn.add(canvas);
+    renderThumb(canvas, preset);
+  }
+  const drawn = new WeakSet();
+  function showCatalog() {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    const matches = PRESETS.filter(p => (chosen === null || p.category.key === chosen) && words.every(w => hay(p).includes(w)));
+    const flat = words.length > 0 || chosen !== null;
+    for (const c of chips) c.node.setAttribute("aria-pressed", String(c.key === chosen));
+    catalogNone.hidden = matches.length > 0;
+    const card = preset => {
+      if (!cardOf.has(preset)) cardOf.set(preset, catalogCard(preset));
+      return cardOf.get(preset);
+    };
+    const grid = list => el("ul", { className: "cee-catalog" }, list.map(card));
+    const sections = flat ? (matches.length ? [grid(matches)] : []) : CATEGORIES.map(c => {
+      const all = matches.filter(p => p.category.key === c.key);
+      const open = expanded.has(c.key) || all.length <= GROUP_SIZE;
+      const shown = open ? all : all.slice(0, GROUP_SIZE);
+      const heading = el("h2", { className: "cee-catalog-group-title", id: `cee-catalog-group-${c.key.split(".").pop()}`, textContent: t(c) });
+      const more = open ? null : el("button", { type: "button", className: "btn cee-catalog-more", textContent: t("plugins.catalog.more", { count: all.length - shown.length }), onclick: () => {
+        expanded.add(c.key);
+        showCatalog();
+        card(all[GROUP_SIZE]).querySelector(".cee-catalog-open").focus();
+      } });
+      if (more) { more.setAttribute("aria-expanded", "false"); more.setAttribute("aria-label", t("plugins.catalog.moreLabel", { category: t(c), count: all.length - shown.length })); }
+      return el("section", { className: "cee-catalog-group" }, [heading, grid(shown), more]);
+    });
+    catalogList.replaceChildren(...sections);
+    for (const canvas of catalogList.querySelectorAll(".cee-catalog-thumb")) {
+      if (drawn.has(canvas)) continue;
+      if (seen) seen.observe(canvas); else drawThumb(canvas);
+    }
+  }
   const exportAllOwn = exportAll;
   const ownShelf = el("div", { className: "cee-plug-page cee-own-shelf", id: "cee-own-shelf" }, [
     ownEmpty,
@@ -889,7 +958,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     // In the editor the Öffnen button clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
     navbar(id === "editor" ? [openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
-    if (id === "catalog") drawThumbs();
     if (id === "docs") loadDocs();
   }
 
@@ -913,12 +981,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     }
     ctx.globalAlpha = 1;
     if (PRESETS.includes(preset) && PLUGIN_PICTURES.includes(preset.id)) drawFeature(canvas, `img/plugins/${preset.id}.svg`);
-  }
-
-  function drawThumbs() {
-    if (thumbsDone) return;
-    thumbsDone = true;
-    for (const [canvas, preset] of thumbs) renderThumb(canvas, preset);
   }
 
   /** Herunterladen and Aufs Gerät for a plugin of the catalog; `text` gives them words besides the icon. */
@@ -965,6 +1027,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   renderNames();
+  showCatalog();
   page("catalog");
   updateActions();
   renderLists();
