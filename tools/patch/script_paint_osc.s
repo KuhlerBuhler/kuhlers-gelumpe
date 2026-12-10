@@ -334,6 +334,7 @@ paint_input:
     ldrb r0, [r6, #0x0d]
     cmp r0, #34
     bne pi_pass
+paint_input_end:
     ldrb r0, [r6, #0x0e]
     cmp r0, #0
     beq pi_lift
