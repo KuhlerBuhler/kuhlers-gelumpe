@@ -302,8 +302,13 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
 
 - **Platz:** Index 498 (Anzeige 499), Name `DRAWN WAVE`, Kategorie User. Der Start lädt ihn direkt nach dem Sample des Ostereis über den
   Import der Firmware (`0xC004EDF0`), wie `egg_load`: 512 Samples (1024 Byte PCM) als Loop von 0 bis 1024, Periode `0x2A3C`, Grundton
-  C bei Note 60. Kein Laden mit EXIT beim Einschalten, nicht ohne den Patch `egg-sample` (die Stimme findet 498 nur mit ihm), nicht bei
-  weniger als 1024 Byte freiem DSP-Speicher.
+  C bei Note 60. Kein Laden mit EXIT beim Einschalten, nicht ohne den Patch `egg-sample` (die Stimme findet 498 nur mit ihm), nicht wenn
+  die beim Start geladenen Samples schon in den festen Platz reichen.
+- **Fester Platz im DSP-Speicher:** die obersten 1024 Byte, `0x1C65AC0` bis `0x1C65EC0`. Korgs freier Speicher (`0xC004E218`) ist das
+  Literal `0x1C65EC0` bei `0xC004E238` minus dem Zeiger `0xC00F9C80`, auf rot und Hacktribe gleich (Quelle: Messung im Image); die
+  Laufzeit senkt das Literal um 1024. So kommt kein Import, keine Aufnahme und kein Lader dorthin, und DRAWN WAVE hängt nie hinter dem
+  letzten Sample: ein gleich langer Import in das letzte Sample ersetzt es wieder an seiner Stelle (gemessen, Emulator: vorher landete er
+  hinter DRAWN WAVE und ließ ein Loch). Der Sample-Swap hält den Platz frei, weil die Metadaten von 498 ihn als belegt führen.
 - **Ein eigenes Sample auf 499 gewinnt:** liegt der Platz schon geladen, oder steht er im Kopf von `e2sSample.all`, den der Sample-Swap
   bei `0xC2768000` behält (Samples, die das erste Pattern nicht spielt, lädt der Swap erst später), lädt DRAW WAVE nichts und SHIFT +
   Touchpad bleibt der Firmware.

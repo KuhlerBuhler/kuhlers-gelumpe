@@ -198,10 +198,16 @@ KEY_PADS_SYNTH_WORDS = {'kp_title_hook': 0xEBFFC649, 'kp_value_hook': 0xEBFFC756
 # Words that change to a plain value instead of a branch: the screen factory's bound and its table literal; then the page counter
 # of two DATA UTILITY windows, which Korg's firmware builds with a fixed index one below the function's place in the list: SOFTWARE
 # UPDATE (14) showed 13, FACTORY RESET's number, and IMPORT SAMPLE (9) showed 8 (docs/messungen/2026-11-23-data-utility-zaehler.md).
+# DRAW WAVE's fixed place: the top 1024 bytes of the DSP sample memory. Korg's free count 0xC004E218 is the literal DSP_LIMIT
+# minus the allocation pointer 0xC00F9C80, the same word on red and Hacktribe; lowered by the loop, no import, recording or
+# loader at start reaches the place, and no sample's import lands behind DRAWN WAVE.
+DSP_LIMIT_AT, DSP_LIMIT = 0xC004E238, 0x01C65EC0
+DRAWN_WAVE_AT = DSP_LIMIT - 1024
 WORDS = ((0xC006E664,0xE350002C,0xE350002D),
          (0xC006E68C,0xC00F9CD8,MENU_TABLE),
          (0xC006C58C,0xE3A0100C,0xE3A0100D),
-         (0xC006AD64,0xE3A01007,0xE3A01008))
+         (0xC006AD64,0xE3A01007,0xE3A01008),
+         (DSP_LIMIT_AT,DSP_LIMIT,DRAWN_WAVE_AT))
 # Vtable slots of the menu class that point into our code (offset in the table, symbol).
 VTABLE_OVER = ((8,'menu_slot_exit'),(12,'menu_slot_keys'),(16,'menu_slot_prev'),(20,'menu_slot_next'),(24,'menu_slot_enter'),(40,'menu_slot_value'))
 # The Sampler's builds also take slot 1, the deleting destructor: leaving SAMPLE EDIT's pages of level 9 sets the pads back
@@ -390,6 +396,7 @@ def runtime_profile(build):
                                               DEV_FLAG=0xC01910FC,
                                               # FX SLOT: where the runtime leaves the address of fx_slot_request for BLECH's SysEx code (blech_sysex.py FX_SLOT_VEC)
                                               FX_SLOT_VEC=0xC01910F4,
+                                              PO_DSP_TOP=DRAWN_WAVE_AT, PO_CURSOR=0xC00F9C80,
                                               # Korg's "Working..." window (script_menu.s, menu_working): the screen manager's window open
                                               # (object + 0x10, index, argument) and close (object + 0x10), the window's index in the screen factory
                                               WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names

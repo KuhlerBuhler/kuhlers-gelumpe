@@ -41,6 +41,7 @@ PO_STATE, PO_DSP_AT, PO_SHOWN = 0, 4, 8
 HEAD, LOW, HIGH = 0x3B03, 0x3B04, 0x3B42      # the pattern block's bytes: header, points 0 to 63, points 64 to 127 at HIGH + k
 META = 0xC036AD88
 ROW_OF = 0xC004E2F0
+CURSOR, NATIVE_FREE = 0xC00F9C80, 0xC004E218     # the DSP allocation pointer, Korg's free count (DSP limit minus it)
 TOUCHPAD, SHIFT, SHIFT_LED, MASTER_FX = 0x22, 0x0A, 10, 6
 STROKE = ((100, 100), (400, 500), (900, 900), (600, 200))     # raw touchpad X, Y
 OVER = ((50, 1000), (1000, 20))                                # a second stroke over the whole width
@@ -165,6 +166,9 @@ def case_load(payload, flash):
                   and box.dev.u32(PAINT + PO_DSP_AT) == at and box.dev.call(hc.VOICE_SLOT, SLOT) != 0,
                   f"state {state(box.dev)}, name {box.name(SLOT)!r}, loaded {loaded}, DSP {at:#x} ({size} bytes), "
                   f"PO_DSP_AT {box.dev.u32(PAINT + PO_DSP_AT):#x}, voice {box.dev.call(hc.VOICE_SLOT, SLOT):#x}"),
+            entry("start-fester-platz", at == mc.script_hooks.DRAWN_WAVE_AT and box.dev.u32(CURSOR) <= at
+                  and box.dev.call(NATIVE_FREE) == at - box.dev.u32(CURSOR),
+                  f"DSP {at:#x}, the top 1024 bytes; allocation pointer {box.dev.u32(CURSOR):#x}, Korg's free count ends at the place"),
             entry("start-sinus-im-dsp", got == want, f"{sum(a != b for a, b in zip(got, want))} of 512 samples differ, peak {max(map(abs, got))}"),
             entry("start-497-bleibt-leer", box.name(497) == "Sample498" and box.dev.call(hc.VOICE_SLOT, 497) == 0, box.name(497)),
             entry("start-keine-assertion", not box.dev.m.asserts, box.dev.m.asserts)]

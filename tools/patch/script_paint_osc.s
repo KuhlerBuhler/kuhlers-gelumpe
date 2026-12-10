@@ -18,7 +18,7 @@
 ; with silent PCM, as egg_load does with BLECH. Only with the egg-sample patch (its voice lookup lets 498 through); a sample of
 ; e2sSample.all on 498, loaded or left to the swap until a pattern plays it, keeps it (state 2), no room in the DSP memory leaves it off (3). EXIT held at power-on: nothing. Keeps r4 to r11.
 paint_boot:
-    push {r4-r6, lr}
+    push {r4-r8, lr}
     ldr r4, =PAINT
     mov r0, #0
     strb r0, [r4, #PO_DRAW]
@@ -48,8 +48,8 @@ paint_boot:
     bl 0xC004E2F0                   ; (wave number minus 50) -> the physical index
     ldr r1, =0x45C
     ldr r2, =PO_META
-    mla r0, r1, r0, r2
-    ldrb r0, [r0, #11]
+    mla r7, r1, r0, r2
+    ldrb r0, [r7, #11]
     cmp r0, #1
     beq pb_taken
     ldr r1, =PO_SWAP_HDR
@@ -61,9 +61,11 @@ paint_boot:
     cmp r0, #0
     bne pb_taken
 pb_free:
-    bl 0xC004E218                   ; -> the free DSP bytes
-    cmp r0, #1024
-    blo pb_room
+    ldr r8, =PO_CURSOR
+    ldr r0, [r8]
+    ldr r1, =PO_DSP_TOP
+    cmp r0, r1
+    bhi pb_room                     ; samples loaded at start reach into the place
     sub sp, sp, #8
     mov r0, sp
     bl 0xC00369F0                   ; -> the work buffer: 1024 bytes of PCM, the record behind
@@ -86,10 +88,20 @@ pb_copy:
     ldr r0, =PO_NAMES+PO_DRAW_SLOT*32+0x12
     ldrh r0, [r0]                   ; the slot's wave number: the import keeps its mapping
     strh r0, [r6, #0x14]
+    mov r0, #0
+    str r0, [r6, #0x3C]             ; size 0 for the import's check against the free count, which ends at the place
+    ldr r0, =PO_DSP_TOP
+    ldr r1, [r8]
+    push {r1, r2}
+    str r0, [r8]                    ; the import places at the allocation pointer: the fixed place, then the pointer back
     mov r0, r6
     bl 0xC004EDF0                   ; the import: DSP memory, names, play table, metadata -> 1 placed
+    pop {r1, r2}
+    str r1, [r8]
     cmp r0, #0
     beq pb_refused
+    mov r1, #1024
+    str r1, [r7, #4]                ; the PCM bytes in the metadata: the swap's first fit keeps clear of the place
     ldr r1, [r6, #0x38]             ; the DSP byte address the import gave
     str r1, [r4, #PO_DSP_AT]
     mov r0, r5
@@ -110,7 +122,7 @@ pb_taken:
 pb_state:
     strb r0, [r4, #PO_STATE]
 pb_out:
-    pop {r4-r6, pc}
+    pop {r4-r8, pc}
 
 ; UI task, each frame: the current pattern's points to PO_LAST, the loop rendered and written to the DSP when they changed; the
 ; SHIFT LED blinks while the selected part plays 498; the picture of the wave on the main screen while SHIFT is held there (or a
