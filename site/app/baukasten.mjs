@@ -546,6 +546,17 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     el("footer", { className: "ui-dialog-foot" }, el("button", { type: "submit", className: "btn", value: "cancel", textContent: t("common.cancel") })),
   ]));
   document.body.append(slotDialog);
+  // Without a device or a running emulator there is nothing to load onto: the buttons wait, and say why.
+  let loading = false;
+  let detailLoad = null;     // the catalog page's load button, with whether its effect can go live at all
+  function showSend() {
+    const send = !!presets?.canSend;
+    const why = send ? "" : t("presets.noSessionDevice");
+    fxLoad.disabled = loading || !send;
+    fxLoad.title = why;
+    fxRetarget.disabled = !send;
+    if (detailLoad && !detailLoad.isMod) { detailLoad.button.disabled = !send; detailLoad.button.title = why; }
+  }
   function showTarget() {
     fxLoad.textContent = fxTarget ? t("bk.loadAt", { kind: t(KIND_WORD[fxTarget.kind]), slot: fxTarget.slot }) : t("bk.load");
     fxRetarget.hidden = !fxTarget;
@@ -553,6 +564,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   function pickSlot(piece = fx) {
     const list = presets?.presets()?.list(piece.kind);
     if (!list?.length) { toast(t("bk.needFirmware"), "error"); return; }
+    if (!presets.canSend) { toast(t("presets.noSessionDevice"), "error"); return; }
     slotTitle.textContent = t("bk.slot.title", { kind: t(KIND_WORD[piece.kind]) });
     slotBody.replaceChildren(
       el("p", { className: "muted", textContent: t("bk.slot.help") }),
@@ -566,7 +578,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const r = readyFx(piece);
     if (!r.ok) { toast(r.reason, "error"); return; }
     await loadUnits();
-    fxLoad.disabled = true;
+    loading = true;
+    showSend();
     try {
       const res = await presets.writeRecord(target.kind, target.slot, (before, records) => fxToRecord(r.preset, before, records, units));
       if (!res.ok) { if (res.reason) toast(res.reason, "error"); return; }
@@ -575,7 +588,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       showTarget();
       toast(t("bk.loaded", { name: r.preset.name, kind: t(KIND_WORD[target.kind]), slot: target.slot }), "ok");
     } finally {
-      fxLoad.disabled = false;
+      loading = false;
+      showSend();
     }
   }
   fxLoad.addEventListener("click", () => {
@@ -600,6 +614,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const isMod = view.kind === "mod";
     // A modulation cannot be loaded live yet: where it goes in the RAM of a running device is not measured.
     const usb = el("button", { type: "button", className: "btn", id: "cee-bk-detail-load", disabled: isMod, title: isMod ? t("bk.mod.notMeasured") : "", onclick: () => { if (presets) pickSlot(view); } }, [icon("usb"), t("plugins.toDevice")]);
+    detailLoad = { button: usb, isMod };
+    showSend();
     const own = el("button", { type: "button", className: "btn", id: "cee-bk-detail-own", textContent: isMod ? t("bk.editOwn.mod") : t("bk.editOwn.fx"), onclick: () => {
       const id = keep({ ok: true, preset: structuredClone(view) }, null);
       if (!id) return;
@@ -1269,6 +1285,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   return {
     /** The factory names on the export page follow the device read, else the firmware in the emulator. */
     update() {
+      showSend();
       liveRead.disabled = !canRead();
       writeButton.hidden = !canWriteCollection(writeTarget());
       writeButton.disabled = !canWrite();
