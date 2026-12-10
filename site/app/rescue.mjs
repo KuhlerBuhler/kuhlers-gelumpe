@@ -429,7 +429,7 @@ export function rescuePage(root, context = {}) {
   /** The card step as a box of its own, so it does not read like one more answer; on a phone there is no card to pick. */
   function pickBox(c) {
     if (globalThis.matchMedia?.("(pointer: coarse)").matches) return el("p", { className: "cee-rescue-hint" }, t("rescue.card.phone"));
-    const b = el("button", { type: "button", className: "cee-rescue-pickbox", onclick: () => choose(c) }, [
+    const b = el("button", { type: "button", className: "ui-card ui-card--dashed cee-rescue-pickbox", onclick: () => choose(c) }, [
       el("span", { className: "ui-dropzone-title", textContent: t(c.label) }),
       c.hint ? el("span", { className: "ui-dropzone-hint", textContent: t(c.hint) }) : null,
     ]);

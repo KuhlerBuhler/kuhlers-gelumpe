@@ -160,7 +160,7 @@ export function startHero(page) {
   page.classList.add("cee-start-anim");
   const narrow = matchMedia("(max-width: 820px)");
   // He lands on what comes first below the hero: the welcome's feature cards or the hub's state cards.
-  const cards = page.querySelectorAll("#cee-start-cards .cee-start-feature, #cee-start-status .cee-device-card");
+  const cards = page.querySelectorAll("#cee-start-cards .ui-card, #cee-start-status .ui-card");
 
   const bly = source.cloneNode(true);
   bly.className = "cee-bly-fall cee-start-anim is-intro";

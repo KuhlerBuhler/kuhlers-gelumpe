@@ -55,7 +55,7 @@
 }
 
 /* The Startbild tab's three pages (gallery, a picture's page, editor), each a column with the section's spacing.
-   The gallery cards are the plugin catalog's (.cee-catalog, .cee-catalog-card in app.css). */
+   The gallery cards are the plugin catalog's (ui-card--media from site/design). */
 .cee-splash-page {
   display: flex;
   flex-direction: column;
