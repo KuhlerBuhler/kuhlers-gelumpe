@@ -474,9 +474,16 @@ der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
-`password`. Für CI gehören der Keystore (Base64) und das Passwort als Secrets ins Repo, der Workflow
-schreibt daraus die Datei, bevor er `cargo tauri android build --apk` ohne `--debug` startet. Das ist
-noch nicht eingebaut.
+`password`. Der Keystore ist eine PKCS12-Datei mit dem Alias `gelumpe`, Store und Schlüssel haben
+dasselbe Passwort. In CI liegen er (Base64) und das Passwort in den Secrets `ANDROID_KEYSTORE_BASE64`
+und `ANDROID_KEYSTORE_PASSWORD`. Geht der Keystore verloren, nimmt kein Handy eine neue APK als Update
+der installierten an; er braucht deshalb eine Sicherung außerhalb von GitHub.
+
+Der Workflow "Android beta" (`.github/workflows/android-beta.yml`) baut daraus die signierte APK
+`Kuhlers.GELUMPE_<Version>_arm64.apk` und hängt sie an die Beta. Er startet, wenn "Beta" auf develop
+veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
+Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
+develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Artefakt.
 
 ## Release
 
