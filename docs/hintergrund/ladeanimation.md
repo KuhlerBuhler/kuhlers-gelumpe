@@ -189,5 +189,11 @@ jedes Bild der Reihe nach und hält den Hauptbildschirm bis zum Ende des Finales
   kann der Browser nicht in Ordner schreiben, kommt die Datei als Download. "Herunterladen" gibt sie direkt. Beides merkt sich
   die Datei im Browser, damit die Seite sie beim nächsten Mal wieder zeigt. "Leeren" leert die Seite und vergisst die Datei,
   die Datei auf der Karte bleibt.
+- **Über USB:** ist eine rote Electribe mit BLECHTRIBE am Kabel (INFO-Flag `0x4000`), steht daneben "Per USB auf die
+  Electribe". Die App schreibt `loading.blla` blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit Bit 30 und 29,
+  [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach vergleicht sie die
+  Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in `src/usb-update.mjs`). Die Seite
+  Startbild hat denselben Knopf für `splash.bmp`, auch auf der blauen; die blaue spielt keine Ladeanimation, dort fehlt er
+  hier. Gemessen im Emulator, am Gerät offen.
 
 Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.
