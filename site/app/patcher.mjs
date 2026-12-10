@@ -1310,6 +1310,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
     bootBusy = true;
     bootPut.disabled = bootLoad.disabled = true;
+    const release = s.reserve({ wait: true });
     try {
       await job(s);
       bootNote.textContent = t("patcher.boot.reading");
@@ -1318,6 +1319,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     } catch (e) {
       toast(e.message, "error");
     } finally {
+      release();
       bootNote.hidden = true;
       bootBusy = false;
       bootLoad.disabled = false;
@@ -1347,12 +1349,15 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
     usbPut.disabled = true;
     usbNote.hidden = false;
+    // A background read (the screen follow polls every second) may be on the line: wait for it, do not be refused as "busy".
+    const release = s.reserve({ wait: true });
     try {
       await storeToDevice(s);
     } catch (e) {
       usbNote.hidden = true;
       toast(e.message, "error", toRescue("start"));
     } finally {
+      release();
       usbPut.disabled = !allowed(flow).download || !htReady();
     }
   });
