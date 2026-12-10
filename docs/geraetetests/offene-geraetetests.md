@@ -227,11 +227,11 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 1. DATA UTILITY bis IMPORT SAMPLE, ENTER: die Liste zeigt die Kartenwurzel, erst die Ordner mit Ordner-Icon, dann die WAV aus
    der Wurzel ohne `.wav`. `KORG`, `blechtribe`, `Sample` je mit ENTER öffnen: oben steht Upper Folder mit Pfeil, darunter die
    WAV aus Schritt 3. ENTER auf Upper Folder geht eine Ebene hoch.
-2. Eine wählen, ENTER: `[User] 1 (new)`. ENTER: "imported". Im Part den Oszillator auf `[User]` 1 stellen, Pad: das
+2. Eine wählen, ENTER: `1:(new)`. ENTER: "imported". Im Part den Oszillator auf `[User]` 1 stellen, Pad: das
    Sample klingt, ohne Neustart.
 3. Noch eine WAV auf `[User] 2`, dann eine dritte auf `[User] 1` (ersetzt): beide klingen richtig. Die WAV aus der Wurzel auf
    `[User] 3`: klingt, der Name stimmt.
-4. DATA UTILITY bis SAMPLE EDIT, ENTER: Seite SELECT SAMPLE zeigt Namen und `[User] 1`. Mit den Seitentasten START POINT,
+4. DATA UTILITY bis SAMPLE EDIT, ENTER: Seite SELECT SAMPLE zeigt `1:` und den Namen. Mit den Seitentasten START POINT,
    LOOP START, END POINT, SAMPLE TUNE ändern, nach jeder Änderung Pad: hörbar ab der nächsten Note.
 5. PLAY LEVEL `+12dB`: lauter. REVERSE ON: rückwärts. Wieder OFF: vorwärts.
 6. ONE SHOT ON: Pad kurz antippen, das Sample spielt bis zum Ende. Wieder OFF: es endet mit dem Loslassen des Pads.

@@ -156,8 +156,8 @@ def case_load(payload, flash):
         entry("pcm_stereo", pcm_b == averaged(LEFT, RIGHT), f"{len(LEFT)} averaged values at {b['smpr'][0]:#x}"),
         entry("behind_factory", a["smpr"][0] >= 0x365AE0 and a["smpr"][0] % 32 == 0 and b["smpr"][0] >= a["smpr"][0] + len(SINE) * 2 + 64
               and b["smpr"][0] % 32 == 0, f"starts {a['smpr'][0]:#x}, {b['smpr'][0]:#x}"),
-        entry("loop", a["smpr"][1:3] == [1000, 7998] and not a["smpr"][3] & 0x10000 and b["smpr"][1:3] == [5998, 5998] and b["smpr"][3] & 0x10000,
-              f"esli loop 1000, end 7998 looped: {a['smpr']}; no esli, one-shot over all: {b['smpr']}"),
+        entry("loop", a["smpr"][1:3] == [1000, 7998] and not a["smpr"][3] & 0x10000 and b["smpr"][1:3] == [5998 - spec.min_loop(b["pitch_word"]), 5998] and b["smpr"][3] & 0x10000,
+              f"esli loop 1000, end 7998 looped: {a['smpr']}; no esli, one-shot over all, its last {spec.min_loop(b['pitch_word'])} bytes looped: {b['smpr']}"),
         entry("pitch", abs(a["pitch_word"] - word(44100)) <= 1 and abs(b["pitch_word"] - word(22050)) <= 1,
               f"{a['pitch_word']} for 44.1 kHz (exact {word(44100)}), {b['pitch_word']} for 22.05 kHz (exact {word(22050)})"),
     ]
@@ -457,7 +457,7 @@ def case_import(payload, flash):
         entry("import_result", result == spec.E_OK and s["loaded"] == 2 and s["last"] == spec.OSC_LAST + 2,
               f"result {result}, state {s}"),
         entry("import_record", rec["name"] == "Stereo24" and rec["group"] == spec.USER_GROUP, rec),
-        entry("import_dsp", in_dsp == want and chain["smpr"][1:3] == [len(want) - 2] * 2 and chain["smpr"][3] & spec.ONE_SHOT,
+        entry("import_dsp", in_dsp == want and chain["smpr"][1:3] == [len(want) - 2 - spec.min_loop(chain["pitch_word"]), len(want) - 2] and chain["smpr"][3] & spec.ONE_SHOT,
               f"{len(want)} bytes at {chain['smpr'][0]:#x}: {'equal' if in_dsp == want else in_dsp and in_dsp[:16].hex()}, smpr {chain['smpr']}"),
         entry("import_file", e is not None and e["off"] == old_size and e["fmt"] == (1, 1, 32000, 64000, 2, 16) and e["pcm"] == want
               and e["tag"] == b"korg" and e["esli"][2:10] == b"Stereo24" and struct.unpack_from("<I", e["esli"], 48)[0] == len(want) - 2
@@ -630,9 +630,9 @@ def case_declick(payload, flash):
 
 def case_import_menu(payload, flash):
     """DATA UTILITY > IMPORT SAMPLE, the blue's last page there: the firmware's file browser, opened down to the Sample folder,
-    lists its .wav files, ENTER picks one and asks for the number, the dial walks [User] 1 up to one past the last (an existing one shows its
-    name, a new one "(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder without a .wav file
-    shows only Upper Folder."""
+    lists its .wav files, ENTER picks one and asks for the number, the dial walks [User] 1 up to one past the last ("1:" and an
+    existing one's name, a new one "2:(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder
+    without a .wav file shows only Upper Folder."""
     if not mc.has_menu(payload):
         return []
     mc.for_build(payload)
@@ -667,7 +667,7 @@ def case_import_menu(payload, flash):
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
     out = [
         entry("import_menu_lists_wav", listed[:2] == ("IMPORT SAMPLE", "Kick.wav") and not dev.m.asserts, listed),
-        entry("import_menu_number", target == ("IMPORT SAMPLE", "[User] 2", "(new)") and existing == ("IMPORT SAMPLE", "[User] 1", "FIRST")
+        entry("import_menu_number", target == ("IMPORT SAMPLE", "2:(new)", "") and existing == ("IMPORT SAMPLE", "1:FIRST", "")
               and floor == existing and ceiling == target and not dev.m.asserts, f"{target}, {existing}, at 1 {floor}, up {ceiling}"),
         entry("import_menu_exit_to_list", back == (mc.LEVEL_DU, listed), back),
         entry("import_menu_imports", done[:2] == ("IMPORT SAMPLE", "imported") and s["loaded"] == 2 and rec["name"] == "Kick"
@@ -675,7 +675,7 @@ def case_import_menu(payload, flash):
     ]
     mc.press(dev, "menu", wait=0.6)
     again = mc.texts_of(dev)
-    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "[User] 3", "(new)"), again))
+    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "3:(new)", ""), again))
     bare_img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first])})
     bare = Dev(payload, machine=boot_image(payload, flash, bare_img).m)
     mc.goto_du(bare, page)
@@ -748,7 +748,7 @@ def case_import_folders(payload, flash):
     done = mc.texts_of(dev)
     rec = record(p, spec.OSC_COUNT + 1)
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
-    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "[User] 2", "(new)") and done[:2] == ("IMPORT SAMPLE", "imported")
+    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "2:(new)", "") and done[:2] == ("IMPORT SAMPLE", "imported")
                      and rec["name"] == "Kick" and e is not None and e["pcm"] == kick_want and not dev.m.asserts,
                      f"{target}, {done}, record {rec}, file entry {e is not None}"))
     dev.turn(-5, wait=0.3)                      # back on Upper Folder, ENTER: the root again
@@ -817,9 +817,12 @@ def case_edit_menu(payload, flash):
         mc.press(dev, "edit_next", wait=0.4)
     loop_before = user(p, 1)["loop"]
     dev.turn(1, wait=3.0)
-    smpr = p.chain(rec["wave"])["smpr"]
+    chain = p.chain(rec["wave"])
+    smpr = chain["smpr"]
+    word = struct.unpack("<h", struct.pack("<H", chain["pitch_word"]))[0]   # TUNE -63 takes it below 0, the patch's word is signed
     one_shot = (mc.texts_of(dev)[:2], user(p, 1)["flags"] >> 24, user(p, 1)["loop"] == loop_before,
-                entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 500)["esli"][52], smpr[1] == smpr[2], bool(smpr[3] & spec.ONE_SHOT))
+                entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 500)["esli"][52],
+                smpr[1] == max(smpr[2] - spec.min_loop(word), 0), bool(smpr[3] & spec.ONE_SHOT))
     mc.press(dev, "edit_next", wait=0.4)
     dev.turn(1, wait=3.0)
     reverse = (mc.texts_of(dev)[1], user(p, 1)["flags"] & 0xFF)
@@ -830,8 +833,8 @@ def case_edit_menu(payload, flash):
     stored = (struct.unpack_from("<I", esli, 40)[0], struct.unpack_from("b", esli, 77)[0], esli[54] & 1)
     out = [
         entry("edit_menu_opens", start_page == ("SAMPLE EDIT", "", mc.PRESS)
-              and select == (("SELECT SAMPLE", "FIRST", "[User] 1"), (0, 9), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
-        entry("edit_menu_select", picks == [("SECOND", "[User] 2"), ("SECOND", "[User] 2"), ("FIRST", "[User] 1")], picks),
+              and select == (("SELECT SAMPLE", "1:FIRST", ""), (0, 9), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
+        entry("edit_menu_select", picks == [("2:SECOND", ""), ("2:SECOND", ""), ("1:FIRST", "")], picks),
         entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 9)) and [w[1][0] for w in walk]
               == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK"]
               and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),

@@ -32,7 +32,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 
 /** The tick on the corner of a chosen card, drawn by patcher.css only while the card is chosen. */
 const mark = () => {
-  const m = el("span", { className: "cee-patch-mark" }, [icon("check")]);
+  const m = el("span", { className: "ui-card-mark" }, [icon("check")]);
   m.setAttribute("aria-hidden", "true");
   return m;
 };
@@ -121,11 +121,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const native = () => globalThis.__TAURI__?.core?.invoke;
   const licence = el("input", { type: "checkbox", id: "cee-patch-korg-licence" });
   const korgCards = [["red", t("patcher.device.red")], ["blue", t("patcher.device.blue")]].map(([device, name]) => {
-    const out = el("span", { className: "cee-device-card-out" });
+    const out = el("span", { className: "ui-card-out" });
     const say = el("span");
-    const card = el("div", { className: "cee-entry-step cee-device-card cee-patch-korg-card", id: `cee-patch-korg-${device}` }, [
-      e2Outline(name), el("span", { className: "cee-device-card-text" }, [el("strong", { textContent: name }), say]), out,
+    const card = el("div", { className: "ui-card ui-card--media ui-card--static", id: `cee-patch-korg-${device}` }, [
+      e2Outline(name), el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: name }), say]), out,
     ]);
+    card.dataset.media = "side";
     card.dataset.device = device;
     return { device, card, say, out, li: el("li", {}, [card]) };
   });
@@ -161,7 +162,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const licenceBox = el("label", { className: "cee-check", id: "cee-patch-korg-licence-box" }, [licence, el("span", {}, tNodes("patcher.korg.licence", { link: licenceLink("cee-patch-korg-licence-link") }))]);
   const korg = el("div", { className: "cee-patch-korg", id: "cee-patch-korg" }, [
     korgLead,
-    el("ul", { className: "cee-entry-steps", id: "cee-patch-firmware" }, korgCards.map(c => c.li)),
+    el("ul", { className: "ui-card-grid", id: "cee-patch-firmware" }, korgCards.map(c => c.li)),
     licenceNote,
     licenceBox,
     korgHint,
@@ -183,13 +184,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const deviceInputs = [["red", t("patcher.device.red")], ["blue", t("patcher.device.blue")]].map(([value, name]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-device", value, className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) chooseDevice(value); });
-    const card = el("label", { className: "cee-entry-step cee-device-card cee-patch-device-card cee-patch-card" }, [
-      radio, e2Outline(name), el("span", { className: "cee-device-card-text" }, [el("strong", { textContent: name })]), mark(),
+    const card = el("label", { className: "ui-card ui-card--media ui-card--selected" }, [
+      radio, e2Outline(name), el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: name })]), mark(),
     ]);
+    card.dataset.media = "side";
     card.dataset.device = value;
     return { value, radio, label: el("li", {}, [card]) };
   });
-  const deviceGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-device" }, deviceInputs.map(d => d.label));
+  const deviceGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-device" }, deviceInputs.map(d => d.label));
   deviceGroup.setAttribute("role", "radiogroup");
   deviceGroup.setAttribute("aria-label", t("patcher.device.label"));
   const deviceNote = el("p", { className: "muted", id: "cee-patch-device-note" });
@@ -218,12 +220,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const langInputs = LANGS.map(([value, text, sub]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-lang", id: `cee-patch-lang-${value}`, value, checked: value === "en", className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) { passed = null; dispatch({ type: "options" }); } });
-    const li = el("li", {}, [el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]);
+    const li = el("li", {}, [el("label", { className: "ui-card ui-card--selected" }, [radio, el("strong", { className: "ui-card-title", textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]);
     li.setAttribute("role", "none");
     return { value, radio, label: li };
   });
   const [langEn, langDe] = langInputs.map(input => input.radio);
-  const langGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-lang" }, langInputs.map(input => input.label));
+  const langGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-lang" }, langInputs.map(input => input.label));
   langGroup.setAttribute("role", "radiogroup");
   langGroup.setAttribute("aria-label", t("patcher.lang.title"));
   const langNote = el("p", { className: "muted", id: "cee-patch-lang-note", textContent: t("patcher.lang.note") });
@@ -269,9 +271,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const testInputs = TESTS.map(([value, text, sub]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-test", value, checked: value === testChoice, className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) { testChoice = value; render(); } });
-    return { value, radio, label: choiceItem([el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]) };
+    return { value, radio, label: choiceItem([el("label", { className: "ui-card ui-card--selected" }, [radio, el("strong", { className: "ui-card-title", textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]) };
   });
-  const testGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-test" }, testInputs.map(input => input.label));
+  const testGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-test" }, testInputs.map(input => input.label));
   testGroup.setAttribute("role", "radiogroup");
   testGroup.setAttribute("aria-label", t("patcher.test.title"));
   const consent = el("input", { type: "checkbox", id: "cee-patch-consent" });
@@ -395,7 +397,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. */
   function choiceGroup(id, label) {
-    const ul = el("ul", { className: "cee-entry-steps", id });
+    const ul = el("ul", { className: "ui-card-grid", id });
     ul.setAttribute("role", "radiogroup");
     ul.setAttribute("aria-label", label);
     ul.addEventListener("keydown", e => {
@@ -413,11 +415,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   }
   /** One card of a group: chooses `value` with `onPick`; a `locked` one says why it cannot be chosen and takes no click. */
   function choiceCard(id, value, children, onPick, { device, locked } = {}) {
-    const b = el("button", { type: "button", className: `cee-entry-step cee-patch-pick${device ? " cee-device-card" : ""}`, id }, [...children, mark()]);
+    const b = el("button", { type: "button", className: `ui-card ui-card--selected${device ? " ui-card--media" : ""}`, id }, [...children, mark()]);
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", "false");
     b.dataset.value = value;
-    if (device) b.dataset.device = device;
+    if (device) { b.dataset.media = "side"; b.dataset.device = device; }
     if (locked) b.setAttribute("aria-disabled", "true");
     b.addEventListener("click", () => { if (!locked) { onPick(value); render(); } });
     return choiceItem([b]);
@@ -431,11 +433,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       c.tabIndex = c === first ? 0 : -1;
     }
   }
-  const cardText = (name, sub) => [el("strong", { textContent: t(name) }), el("span", { textContent: t(sub) })];
+  const cardText = (name, sub) => [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub) })];
 
   const wizDevices = choiceGroup("cee-patch-wiz-devices", t("patcher.wiz.device"));
   wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => choiceCard(`cee-patch-wiz-${id}`, id,
-    [e2Outline(t(name)), el("span", { className: "cee-device-card-text" }, cardText(name, sub))],
+    [e2Outline(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
     value => { if (wiz.device !== value) { wiz.device = value; wiz.firmware = null; wiz.goal = null; } }, { device: id })));
   const wizFirmwares = choiceGroup("cee-patch-wiz-firmwares", t("patcher.wiz.firmware"));
   function renderFirmwares() {
@@ -465,7 +467,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // Step 2 asks which patch goes on: the set of this version (the default) or a patch file of the user's own.
   const patchGroup = choiceGroup("cee-patch-patch", t("patcher.patch.ask"));
   patchGroup.replaceChildren(...[["latest", "patcher.patch.latest", "patcher.patch.latest.note"], ["own", "patcher.patch.own", "patcher.patch.own.note"]]
-    .map(([id, name, sub]) => choiceCard(`cee-patch-patch-${id}`, id, id === "latest" ? [el("strong", { textContent: t(name) }), el("span", { textContent: t(sub, { version: release }) })] : cardText(name, sub), value => {
+    .map(([id, name, sub]) => choiceCard(`cee-patch-patch-${id}`, id, id === "latest" ? [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub, { version: release }) })] : cardText(name, sub), value => {
       if (allowed(flow).busy) return;
       patchSource = value;
       if (value === "latest") ownPatch = null;

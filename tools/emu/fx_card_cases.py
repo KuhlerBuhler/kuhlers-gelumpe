@@ -34,7 +34,7 @@ import lifetime  # noqa: E402
 import parallel  # noqa: E402
 import preset_cases  # noqa: E402
 import sysex_cases as sx  # noqa: E402
-from mfx_cases import DspLog, same_dsp  # noqa: E402
+from mfx_cases import Box as MfxBox, DspLog, blank_for, open_mfx_type_page, same_dsp  # noqa: E402
 
 PATH_IN_IMAGE = b"SD:KORG/blechtribe/Presets/e2sFx.all"
 CARD_FILE = "/KORG/blechtribe/Presets/e2sFx.all"
@@ -465,7 +465,96 @@ def case_usb_write(payload, flash):
         sx.MODEL = 0x24
 
 
-GROUPS = (case_good, case_refused, case_exit, case_export, case_boot_effects, case_version_text, case_grow, case_usb_write)
+def case_slot_request(payload, flash):
+    """FX SLOT over the cable (tools/patch/blech_sysex.py, fx_slot_request of fx_card.s), as the Baukasten asks before it loads an
+    effect live onto a slot past the menu: INFO says so with FLAG_FX_SLOT; master slot n + 1 grows the master menu in RAM to it,
+    every site of the length agrees; after a request for master slot 46 and its record written over BLECH WRITE, VALUE on the
+    MFX TYPE page of the Pattern menu turns from 45 onto 46 (before the request it wraps from the last to 1) and the DSP gets
+    the record; insert slot 100 grows the insert menu with a knob row of 100 for each part. A slot inside the menu answers ok and leaves the length, a lower slot never
+    shortens it; slot 0, slot 101 and kind 3 are out of range; a firmware without the preset tables (the getters' clamp at 99) and
+    one whose runtime left no entry are refused, the menus as they were. The flash stays as it is."""
+    spec = sx.spec
+    synth = build_of(payload) == "synth"
+    sx.MODEL = 0x23 if synth else 0x24
+    try:
+        class Box(preset_cases.Box):
+            def __init__(self):
+                self.dev = Dev(bytes(payload), flash, 0)
+                self.dsp = DspLog(self.dev.m)
+                self.dev.m.insert_card(card({}))
+                self.dev.run(BOOT_SYNTH_S if self.dev.synth else BOOT_S)
+
+        box = Box()
+        flash0 = bytes(box.dev.m.flash.mem)
+        lk = sx.Link(box.dev)
+        lk.find_channel()
+        info = lk.info()
+        n0 = {k: box.count(k) for k in ("ifx", "mfx")}
+        out = [result("slot_flag", info and info["flags"] & spec.FLAG_FX_SLOT, f"INFO flags {info and hex(info['flags'])}")]
+        target = n0["mfx"] + 1
+        r = lk.fx_slot(2, target)
+        n1 = {k: box.count(k) for k in ("ifx", "mfx")}
+        words = {a: box.dev.read(a, 1)[0] for a, *_ in SITES}
+        agree = all(words[a] == n1["mfx" if mfx else "ifx"] - (1 if back else 0) for a, mfx, back in SITES)
+        out.append(result("slot_mfx_grows", r and r["status"] == sx.OK and r["count"] == target and n1 == {"ifx": n0["ifx"], "mfx": target} and agree and not box.dev.m.asserts,
+                          f"master slot {target}: answer {r}, menus {n0} to {n1}, every site of the length agrees {agree}"))
+        r = lk.fx_slot(1, SLOTS)
+        table, rows = box.knob_rows(SLOTS)
+        out.append(result("slot_ifx_grows", r and r["status"] == sx.OK and r["count"] == SLOTS == box.count("ifx") and 255 not in rows and set(rows) <= set(range(128)) and not box.dev.m.asserts,
+                          f"insert slot {SLOTS}: answer {r}, menu {box.count('ifx')}, 16 knob rows of {SLOTS} at {table:#x} every byte set {255 not in rows}"))
+        inside, lower = lk.fx_slot(2, 3), lk.fx_slot(1, 10)
+        out.append(result("slot_never_shorter", inside and inside["status"] == sx.OK and inside["count"] == target and lower and lower["status"] == sx.OK and lower["count"] == SLOTS
+                          and box.count("mfx") == target and box.count("ifx") == SLOTS,
+                          f"master slot 3: {inside}, insert slot 10: {lower}"))
+        bad = [lk.fx_slot(*kv) for kv in ((2, 0), (2, SLOTS + 1), (3, 5), (0, 5))]
+        out.append(result("slot_out_of_range", all(x and x["status"] == sx.RANGE for x in bad) and box.count("mfx") == target and box.count("ifx") == SLOTS,
+                          f"slot 0, slot {SLOTS + 1}, kind 3, kind 0: {[x and x['status'] for x in bad]}"))
+        out.append(result("slot_flash_untouched", bytes(box.dev.m.flash.mem) == flash0, "the flash after the requests is the one after the start"))
+
+        # the Baukasten's way: the request, the record over BLECH WRITE, then the MFX TYPE page of the Pattern menu turns onto the slot
+        page = MfxBox(payload, flash if flash is not None else blank_for(payload), card=card({}))
+        lk3 = sx.Link(page.dev)
+        lk3.find_channel()
+        want = named(raw(page.dev, page.dev.call(GET["mfx"], 5), RECORD), NAME, 15, "LIVE SLOT MFX")
+
+        def turn_from(index):
+            page.firmware_set(index)
+            page.turn(1, 0.5)
+            return page.mfx()
+
+        live = max(46, n0["mfx"] + 1)
+        opened = open_mfx_type_page(page)
+        before = turn_from(n0["mfx"] - 1)
+        r = lk3.fx_slot(2, live)
+        b, d = lk3.write(page.dev.call(GET["mfx"], live - 1), want)
+        written = b and b["status"] == sx.OK and d and d["status"] == sx.OK
+        page.dsp.clear()
+        after = turn_from(live - 2)
+        page.run(1.0)
+        same = raw(page.dev, page.dev.call(GET["mfx"], live - 1), RECORD) == want
+        out.append(result("slot_mfx_selectable", opened and before == 0 and r and r["status"] == sx.OK and r["count"] == live and written and same and after == live - 1
+                          and len(page.dsp.changes()) > 0 and not page.m.asserts,
+                          f"MFX TYPE page: VALUE from {n0['mfx']} goes to {before + 1} before the request; master slot {live} requested ({r}), its record written over BLECH WRITE "
+                          f"({b and b['status']}, {d and d['status']}) is the getter's ({same}), VALUE from {live - 1} goes to {after + 1}, {len(page.dsp.changes())} DSP transfers"))
+
+        plain = Box()
+        lk2 = sx.Link(plain.dev)
+        lk2.find_channel()
+        clamp = synthaddr.tr(0xC003E754) if synth else 0xC003E754
+        plain.dev.m.uc.mem_write(clamp, struct.pack("<I", 0xE3500063))    # cmp r0, #99: the getter of a firmware without the preset tables
+        r = lk2.fx_slot(2, n0["mfx"] + 1)
+        plain.dev.m.uc.mem_write(clamp, struct.pack("<I", 0xE350007F))
+        plain.dev.m.uc.mem_write(spec.FX_SLOT_VEC, b"\0" * 8)               # a runtime that left no entry
+        r2 = lk2.fx_slot(2, n0["mfx"] + 1)
+        kept = {k: plain.count(k) for k in ("ifx", "mfx")}
+        out.append(result("slot_refused", r and r["status"] == sx.REFUSED and r["count"] == n0["mfx"] and r2 and r2["status"] == sx.REFUSED and kept == n0 and not plain.dev.m.asserts,
+                          f"without the preset tables {r}, without the runtime's entry {r2}, menus {kept}"))
+        return out
+    finally:
+        sx.MODEL = 0x24
+
+
+GROUPS = (case_good, case_refused, case_exit, case_export, case_boot_effects, case_version_text, case_grow, case_usb_write, case_slot_request)
 
 
 def group_entries(payload, flash, i):

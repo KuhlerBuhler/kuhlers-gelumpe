@@ -167,3 +167,15 @@ test("skip is no failure, a pull cancels a waiting try, and switched off nothing
   usb.set("present");
   assert.deepEqual(timers.pending, []);
 });
+
+test("pending is true while an attempt is due or runs, and false once the series gave up", async () => {
+  const s = setUp([]);
+  let changes = 0;
+  const auto = createAutoConnect({ usb: s.usb, timers: s.timers, attempt: async () => "failed", toast: () => {}, onChange: () => changes++ });
+  assert.equal(auto.pending, false);
+  s.usb.set("present");
+  assert.equal(auto.pending, true, "due after the settle time");
+  assert.ok(changes > 0, "the change is reported");
+  while (s.timers.pending.length) await s.timers.fire();
+  assert.equal(auto.pending, false, "gave up: the button is needed again");
+});

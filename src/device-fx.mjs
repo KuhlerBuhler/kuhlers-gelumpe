@@ -117,6 +117,31 @@ export async function readDeviceEffects(session) {
 /** The connected firmware writes e2sFx.all over the cable (INFO flag FLAG_FX_WRITE, tools/patch/blech_sysex.py). */
 export const canWriteCollection = device => device?.ram === "blech" && !!(device.blech?.flags & BLECH.FLAG_FX_WRITE);
 
+/** The connected firmware makes room past an effect menu on request (INFO flag FLAG_FX_SLOT, tools/patch/fx_card.s fx_slot_request). */
+export const canGrowSlots = device => device?.ram === "blech" && !!(device.blech?.flags & BLECH.FLAG_FX_SLOT);
+
+/**
+ * Asks the connected device for place `slot` of the `kind` ("ifx" or "mfx") menu over the session (FX SLOT): the firmware grows the menu
+ * in RAM to that place, never shorter, so a record written there afterwards can be chosen. The next power-on has the firmware's length again.
+ * @returns {Promise<{ok: true, count: number} | {ok: false, reason: "noSlot" | "range" | "refused"}>}
+ */
+export async function requestFxSlot(session, kind, slot) {
+  const device = session.device;
+  if (!canGrowSlots(device)) return { ok: false, reason: "noSlot" };
+  if (!Number.isInteger(slot) || slot < 1 || slot > BLECH.FX_SLOTS) return { ok: false, reason: "range" };
+  for (let attempt = 0; ; attempt++) {
+    await session.idle();
+    try {
+      const got = await session.exclusive(() => session.sender.fxSlot(kind, slot, device.model));
+      return got.count >= slot ? { ok: true, count: got.count } : { ok: false, reason: "refused" };
+    } catch (e) {
+      if (e.status === BLECH.STATUS.RANGE) return { ok: false, reason: "range" };
+      if (e.status === BLECH.STATUS.REFUSED) return { ok: false, reason: "refused" };
+      if (e.kind !== "busy" || attempt >= 8) throw e;
+    }
+  }
+}
+
 /**
  * `bytes` (a collection of src/fx-collection.mjs) as e2sFx.all on the card of the connected device, over the session; the
  * firmware reads every block back from the card. The loader takes it at the next power-on. `onProgress(done, total)`.
