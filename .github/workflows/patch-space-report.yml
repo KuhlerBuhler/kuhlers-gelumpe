@@ -1,0 +1,78 @@
+# How the BLECH sets use the free room of the image (tools/patch-space-report.mjs): a report in the job summary and as an
+# artifact. It fails nothing and no other check waits for it.
+name: Patch space report
+
+on:
+  pull_request:
+    paths:
+      - "data/patches/**"
+      - "!data/patches/verified.json"
+      - "data/patch-ram.mjs"
+      - "data/script/**"
+      - "src/ramspans.mjs"
+      - "tools/patch/**"
+      - "tools/lang/**"
+      - "tools/patch-space-report.mjs"
+      - ".github/workflows/patch-space-report.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "data/patches/**"
+      - "!data/patches/verified.json"
+      - "data/patch-ram.mjs"
+      - "data/script/**"
+      - "src/ramspans.mjs"
+      - "tools/patch/**"
+      - "tools/lang/**"
+      - "tools/patch-space-report.mjs"
+      - ".github/workflows/patch-space-report.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: patch-space-report-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      # A fork's pull request gets no secrets: the report then leaves out the comparison with the firmware.
+      - name: Originals
+        env:
+          STOCK_URL: ${{ secrets.E2_VSB_STOCK_URL }}
+          HACKTRIBE_URL: ${{ secrets.E2_VSB_URL }}
+          SYNTH_URL: ${{ secrets.E2_VSB_SYNTH_URL }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/fw"
+          eval "$(node --input-type=module -e 'import { STOCK_SHA256, HACKTRIBE_SHA256, SYNTH_SHA256 } from "./src/patcher.mjs"; console.log(`STOCK_SHA=${STOCK_SHA256} HACKTRIBE_SHA=${HACKTRIBE_SHA256} SYNTH_SHA=${SYNTH_SHA256}`)')"
+          for build in STOCK HACKTRIBE SYNTH; do
+            url="${build}_URL"; sha="${build}_SHA"; out="$RUNNER_TEMP/fw/$build.VSB"
+            [ -n "${!url}" ] || { echo "::notice::no firmware for $build"; continue; }
+            curl -fsSL "${!url}" -o "$out" && echo "${!sha}  $out" | sha256sum -c --status || { echo "::warning::$build firmware did not load"; rm -f "$out"; }
+          done
+      - name: Report
+        run: |
+          args=()
+          for build in stock hacktribe synth; do
+            file="$RUNNER_TEMP/fw/${build^^}.VSB"
+            [ -f "$file" ] && args+=("--$build" "$file")
+          done
+          node tools/patch-space-report.mjs "${args[@]}" --out "$RUNNER_TEMP/patch-space-report.md" --json "$RUNNER_TEMP/patch-space-report.json"
+          cat "$RUNNER_TEMP/patch-space-report.md" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$RUNNER_TEMP/fw"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: patch-space-report
+          path: |
+            ${{ runner.temp }}/patch-space-report.md
+            ${{ runner.temp }}/patch-space-report.json
+          retention-days: 14

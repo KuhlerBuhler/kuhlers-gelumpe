@@ -8,6 +8,61 @@ am Gerät. Die Rohnotizen stehen in der Git-Historie, zum Beispiel
 Einzelbefunde in [ARM-Optimierungen](../messungen/2026-10-20-arm-optimierungen.md), das Speicherbudget in
 [Firmware-Speicherbudget](../messungen/2026-11-20-firmware-speicherbudget.md).
 
+## Platzbericht der Patches
+
+`tools/patch-space-report.mjs` rechnet für die drei Builds (Korgs rotes Original, Hacktribe, nativer Synth) nach, wie die
+vollständigen BLECH-Sätze die freien Intervalle des Abbilds nutzen. Er ist ein Bericht und keine Prüfung: er lässt nichts
+fehlschlagen.
+
+```bash
+node tools/patch-space-report.mjs --out bericht.md --json bericht.json
+node tools/patch-space-report.mjs --stock ROT.VSB --hacktribe HT.VSB --synth BLAU.VSB --out bericht.md
+```
+
+Ohne Firmware (`--stock`, `--hacktribe`, `--synth` oder `E2_STOCK_VSB`, `E2_VSB`, `E2_BLUE_VSB`) fehlt nur der Vergleich mit
+dem Original, der Rest läuft. `--min-bytes` setzt die kleinste gemeldete Wiederholung (Vorgabe 64 Byte). Auf GitHub läuft der
+Workflow Patch space report bei Änderungen an Patches und schreibt den Bericht in die Zusammenfassung des Laufs und als
+Artefakt; er hält keinen Merge auf.
+
+Was er zählt:
+
+- **Je Patch:** das Fenster, das sein Builder in `tools/patch` festlegt (`X_AT` oder `X_START` bis `X_END`), sonst bis zum
+  nächsten belegten Byte; geschriebene Bytes; Schlupf, also unbeanspruchte Bytes in diesen Fenstern; eigenes RAM im Abbild,
+  als frei gehaltene Reserve erklärtes RAM und RAM über dem Abbild.
+- **Lücken:** die freien Intervalle aus `data/patch-ram.mjs` minus alles, was ein Patch schreibt oder in `ram` erklärt, minus
+  der Sprachslot. Das ist dieselbe Rechnung wie im [Speicherbudget](../messungen/2026-11-20-firmware-speicherbudget.md).
+- **Packen:** eine Lücke wächst, solange ein Block an ihrem Rand in eine andere Lücke passt. Einmal nur mit Blöcken, die außer
+  ihrem Builder niemand nennt, einmal mit allen, die die App nicht nennt. Fest bleibt ein Block, dessen Adresse die App
+  (`src/`, `site/`, `data/map/`) im Code nennt: Geräte mit einem älteren Stand haben ihn an der alten Stelle. Gebunden ist ein
+  Block, den Bytes eines anderen Patches, die Plugin-Objekte, Emulatorfälle, Tests oder Werkzeuge nennen; ein Umzug ändert sie
+  im selben Pull Request mit. Eine Adresse im Code ist ein Hinweis, kein Beweis: die genannte Zeile lesen.
+- **Dauerhafte Daten:** die Einstellungsdatei enthält Werte und Prüfsummen, keine Adressen. Die Flash-Sätze der Patches
+  (`FLASH_*` in `tools/patch`) liegen alle außerhalb des Abbilds und binden keinen Block.
+- **Wiederholter Code:** ARM-Wörter maskiert wie in `tools/patch/fwmap.py` (Sprungweiten, pc-relative Ladeoffsets und Zeiger
+  gelten als gleich). Gemeldet werden Läufe gleicher Wörter an zwei Stellen und Funktionen, die zu mindestens 85 % gleich sind.
+  Die Summe der zweiten Kopien ist eine Obergrenze: ein gemeinsamer Aufruf kostet selbst Bytes.
+- **Code, den das Original schon hat:** dieselbe Maskierung gegen die Firmware des Builds.
+
+Stand develop `31ec20b706dc`, offline gerechnet (hergeleitet):
+
+| Build | Unbeansprucht | Größte Lücke jetzt | Nach dem Packen | Schlupf in Fenstern | Wiederholter Code |
+|---|---:|---:|---:|---:|---:|
+| Stock | 150.111 Byte | 123.136 Byte | 132.048 Byte | 22.421 Byte | 1.400 Byte |
+| Hacktribe | 130.788 Byte | 123.136 Byte | 124.160 Byte | 4.570 Byte | 1.400 Byte |
+| Nativer Synth | 315.054 Byte | 125.952 Byte | 189.692 Byte | 61.512 Byte | 1.116 Byte |
+
+- Die große Lücke gibt es schon: `0xC01D7B00` bis `0xC01F5C00` auf Stock und Hacktribe, der alte Platz des Plugin-Pools.
+  Packen bringt auf Hacktribe nur 1.024 Byte dazu, auf Stock 8.912 Byte. Mehr wäre nur zu holen, wenn alle Blöcke wandern
+  dürften; die Obergrenze ist dann die ganze unbeanspruchte Summe.
+- Der größte Posten wiederholten Codes ist der gleiche Einstieg der Haken von `pattern-switch`, `tap-motion`,
+  `note-assistant` und `dice` (je 100 bis 132 Byte). Zusammen lohnt das Zusammenlegen höchstens rund 1,4 KiB.
+- Gegen Hacktribe 2.02 findet der Vergleich 172 Byte Patchcode, der im Original schon steht (zwei Läufe in der Laufzeit bei
+  `0xC0157724` und `0xC015776C`), und keine Funktion, die zur Hälfte aus Firmwarecode besteht. Der Lauf auf GitHub gegen
+  Korgs rotes und blaues Original findet dasselbe: je 172 Byte in denselben zwei Läufen (blau bei `0xC0157710` und
+  `0xC0157758`), keine Funktion zur Hälfte aus Firmwarecode.
+
+Quelle: Messung 2026-11-20/firmware-speicherbudget
+
 ## Plugin-Laufzeit
 
 ### Prüfpuffer nur bis zur Codelänge vorbereiten (gebaut)
