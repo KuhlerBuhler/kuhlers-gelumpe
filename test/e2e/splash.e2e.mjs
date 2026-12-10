@@ -77,7 +77,7 @@ test("Startbild: the gallery has the sixteen pictures of the app as cards with t
   assert.match(await items.first().textContent(), /BLECHTRIBE\s*Standard\s*von Kuhler Buhler/, "the standard picture first, to get it back after SPLASH RESET");
   assert.match(await page.locator("#cee-splash-item-hardtekk").textContent(), /HARDTEKK\s*von Acey/, "a picture from Discord names its maker");
   assert.equal(await items.first().locator("button").count(), 1, "no buttons on a card: the title's button covers it, like a plugin card");
-  await items.first().locator(".cee-catalog-open").click();
+  await items.first().locator(".ui-card-link").click();
   assert.equal(await page.locator("#cee-splash-detail-title").textContent(), "BLECHTRIBE");
   assert.equal(await page.locator("#cee-splash-page-gallery").isHidden(), true);
   const download = page.waitForEvent("download");
@@ -88,7 +88,7 @@ test("Startbild: the gallery has the sixteen pictures of the app as cards with t
   assert.equal(bytes.length, 1086);
   assert.ok(bytes.subarray(62).some(b => b !== 0) && bytes.subarray(62).some(b => b !== 0xff), "a picture, not an empty card");
   await page.click("#cee-splash-detail-back");
-  await items.nth(1).locator(".cee-catalog-open").click();
+  await items.nth(1).locator(".ui-card-link").click();
   await page.click("#cee-splash-detail-edit");
   await page.locator("#cee-splash-work:not([hidden])").waitFor();
   assert.equal(await page.locator("#cee-splash-page-editor").isVisible(), true);
@@ -100,7 +100,7 @@ test("Startbild: the gallery has the sixteen pictures of the app as cards with t
   await page.reload();
   await go(page, "splash");
   assert.equal(await items.count(), 17, "kept across a reload");
-  await items.last().locator(".cee-catalog-open").click();
+  await items.last().locator(".ui-card-link").click();
   await page.click("#cee-splash-detail-remove");
   assert.equal(await items.count(), 16);
   assert.deepEqual(page.errors, []);

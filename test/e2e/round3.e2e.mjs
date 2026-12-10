@@ -156,7 +156,7 @@ test("the run page shows the device drawing and sends keys, pads, knobs and the 
   const page = await h.page();
   await page.goto(`${h.url}#scripts`);
   await page.click("#cee-scripts-page-catalog");
-  await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+  await page.click("#cee-catalog-blechclicker .ui-card-link");
   await page.click("#cee-detail-copy");
   await page.locator("#cee-script-name:not([disabled])").waitFor();
   await page.evaluate(() => {

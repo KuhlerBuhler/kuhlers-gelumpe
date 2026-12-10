@@ -65,7 +65,7 @@ test("French renders device fields, effect metadata, accessible values and the p
   await page.locator("#cee-bk-fx-catalog li").first().waitFor();
   const shortDelay = page.locator("#cee-bk-fx-catalog li", { hasText: "Short Delay" });
   assert.match(await shortDelay.innerText(), /Un écho stéréo court/);
-  await shortDelay.locator(".cee-catalog-open").click();
+  await shortDelay.locator(".ui-card-link").click();
   await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor();
   assert.match(await page.locator("#cee-bk-detail-head").innerText(), /Un écho stéréo court/);
   assert.deepEqual(await page.locator("#cee-bk-detail-blocks .cee-bk-knob-group h5").allTextContents(), ["Mixage et niveaux", "Écho et durée", "Modulation", "Timbre", "EQ"]);
