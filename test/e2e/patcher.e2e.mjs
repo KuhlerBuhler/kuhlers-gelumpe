@@ -28,6 +28,9 @@ const raw = async (id, name, at, bytes, startPhase) => ({
   changes: [{ file: at, bytes, expect: await sha256(new Uint8Array(4)) }],
   ...(startPhase ? { startPhase: [{ file: at, length: 4, why: "test" }] } : {}),
 });
+// The firmware is 2 MB and goes over the simulated line twice (ORIGINAL.BIN, SYSTEM.VSB), each written, read back and hashed:
+// that takes 13 to 25 s on the CI runners (the passing runs of these tests show it), more than the 20 s every other wait has.
+const USB_PUT = 90_000;
 let patches;
 let h;
 let fake;
@@ -1370,7 +1373,7 @@ test("patcher: BLECH that runs is built anew from Korg's red file and goes over 
   assert.equal(await page.isVisible("#cee-patch-usb-put"), true);
   assert.equal(await page.isVisible("#cee-patch-download"), true);
   await page.click("#cee-patch-usb-put");
-  await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor();
+  await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor({ timeout: USB_PUT });
   assert.match(await page.locator("#cee-patch-guide-vsb").textContent(), /liegt schon auf der Karte, in KORG\/blechtribe\/System\//);
   assert.match(await page.locator("#cee-patch-done").textContent(), /SOFTWARE UPDATE/, "the guide names the update on the device");
   assert.deepEqual(await cardFile(page, "ORIGINAL.BIN"), original, "Korg's file beside it, the first time");
@@ -1391,7 +1394,7 @@ test("patcher: back to the original goes over USB too, the guide names no card t
   assert.equal(await page.isVisible("#cee-patch-usb-put"), true, "back to the original has the USB way too");
   assert.equal(await page.isVisible("#cee-patch-download"), true);
   await page.click("#cee-patch-usb-put");
-  await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor();
+  await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor({ timeout: USB_PUT });
   assert.deepEqual(await cardFile(page, "SYSTEM.VSB"), original, "Korg's file, byte for byte");
   assert.match(await page.locator("#cee-patch-guide-vsb").textContent(), /liegt schon auf der Karte, in KORG\/blechtribe\/System\//);
   assert.doesNotMatch(await page.locator("#cee-patch-done").textContent(), /Lege die Karte bei ausgeschaltetem Gerät ein/, "the card stays in the device");
