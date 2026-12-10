@@ -12,10 +12,11 @@ import { dropdown } from "./dropdown.mjs";
 const KEY = "cee.settings";
 
 const FIELDS = [
-  // Starts with the system's language when there is a table for it, German otherwise.
+  // Starts with the system's language when there is a table for it, German otherwise. Chosen in the navbar's
+  // language menu (languageSwitch), which every page shows, so the settings page does not list it a second time.
   {
     id: "language", type: "choice", default: systemLanguage(),
-    label: "settings.language", options: LANGUAGES, raw: true,
+    label: "settings.language", options: LANGUAGES, raw: true, page: false,
   },
   {
     id: "particles", type: "switch", default: true,
@@ -105,8 +106,8 @@ export function settingsButton(button, open) {
 }
 
 /**
- * The language menu of the navbar: the same setting as on the settings page, reachable without knowing the language the
- * page is in. Each language is named in its own words.
+ * The language menu of the navbar, the only place the language is chosen: reachable from every page without knowing the
+ * language the page is in. Each language is named in its own words.
  */
 export function languageSwitch(root) {
   const button = el("button", { type: "button", className: "cee-mode-button cee-lang-button", id: "cee-lang-button", title: t("settings.language") }, [
@@ -131,7 +132,7 @@ export function languageSwitch(root) {
 /** The installed app's version, from the desktop app (src-tauri); a browser has none, and the line stays away. */
 /** `midi`: the transport, the browser's permissions and the USB watch, for the MIDI report; without it the section stays away. */
 export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
-  const rows = FIELDS.filter(field => field.options?.length !== 1 && (!field.app || app?.version)).map(field => {
+  const rows = FIELDS.filter(field => field.page !== false && field.options?.length !== 1 && (!field.app || app?.version)).map(field => {
     if (field.type === "switch") {
       const input = el("input", { type: "checkbox", id: `cee-set-${field.id}`, checked: !!get(field.id) });
       input.setAttribute("role", "switch");

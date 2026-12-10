@@ -36,7 +36,7 @@ export function startView({ device = null, emulator = false, seen = false } = {}
   };
 }
 
-/** "1.4.6" from the 16 bytes at VERSION_AT, or null when they hold no version (an older set, or FF). */
+/** "1.4.6" from the 16 bytes at VERSION_AT ("1.5.0" from a beta's "BLECH 1.5 BETA"), or null when they hold no version (an older set, or FF). */
 export function parseBlechVersion(bytes) {
   if (!bytes?.length) return null;
   let text = "";
@@ -45,7 +45,10 @@ export function parseBlechVersion(bytes) {
     if (b < 0x20 || b > 0x7e) return null;
     text += String.fromCharCode(b);
   }
-  return /^BLECH (\d+\.\d+\.\d+)$/.exec(text)?.[1] ?? null;
+  const release = /^BLECH (\d+\.\d+\.\d+)$/.exec(text);
+  if (release) return release[1];
+  const beta = /^BLECH (\d+\.\d+)(\.\d+)? BETA$/.exec(text);
+  return beta ? `${beta[1]}${beta[2] ?? ".0"}` : null;
 }
 
 /** -1, 0 or 1 for two versions "x.y.z". */
