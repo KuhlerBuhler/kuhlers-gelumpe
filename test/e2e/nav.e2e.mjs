@@ -49,10 +49,23 @@ test("Pattern-Werkzeuge and Samples are not offered: no tab, and #ptools and #sa
   assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Start", "Emulator", "Design", "Samples", "Konsole", "Blechy", "Firmware Patcher", "Changelogs", "Plugins", "Baukasten", "Doom", "Features", "Discord", "Pattern-Werkzeuge", "Samples"]);
 });
 
+test("the start page names no page in the navbar; the other pages do, and only the emulator has a gear", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#start`);
+  assert.equal(await page.locator("#cee-nav-title").isVisible(), false, "the start page has its own big title");
+  assert.equal(await page.locator("#cee-emu-gear").isVisible(), false, "the settings are in the sidebar");
+  await page.click("#cee-tab-patcher");
+  assert.equal(await page.locator("#cee-nav-title").isVisible(), true);
+  assert.equal(await page.locator("#cee-emu-gear").isVisible(), false);
+  await page.click("#cee-settings-button");
+  await page.waitForFunction(() => document.querySelector("#cee-tab-settings")?.getAttribute("aria-selected") === "true");
+});
+
 test("the navbar of the emulator page has one switch: off is the emulator, on the real device", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
   assert.equal(await page.locator("#cee-nav-title").isVisible(), false);
+  assert.equal(await page.locator("#cee-emu-gear").isVisible(), true);
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Emulator");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
   assert.equal(await page.locator("#cee-mode-menu").count(), 0, "no menu any more");

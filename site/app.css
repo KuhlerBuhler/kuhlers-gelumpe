@@ -1954,6 +1954,11 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   .cee-navbar {
     padding-inline: var(--space-4);
   }
+
+  /* The bar is narrow: the USB state keeps its icons, its word goes. */
+  .cee-usb-word {
+    display: none;
+  }
 }
 
 .cee-term-log {
@@ -3764,24 +3769,49 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: default;
 }
 
-/* The end of the navbar: the USB icon and the language menu together at the right edge. One auto margin for both, since a
-   second one (.cee-nav-state) splits the free room and would put the icon in the middle of the bar. */
+/* The end of the navbar: the USB state and the gear together at the right edge. One auto margin for both, since a
+   second one (.cee-nav-state) splits the free room and would put them in the middle of the bar. */
 .cee-nav-end {
   display: flex;
   align-items: center;
-  gap: var(--space-5);
+  gap: var(--space-3);
   margin-left: auto;
 }
 
-/* USB status in the navbar: the plug icon is lit while an Electribe is on the USB port. */
+/* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
+   next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {
   display: inline-flex;
-  align-items: center;
   flex: none;
-  color: var(--color-text-muted);
 }
 
-.cee-usb[data-tone="ok"] { color: var(--color-status-ok-text); }
+.cee-usb-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-target-min);
+  margin-block: calc(var(--space-1) * -1);
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color var(--dur-base) var(--ease-out), color var(--dur-base) var(--ease-out);
+}
+
+.cee-usb-button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
+.cee-usb[data-tone="ok"] .cee-usb-button { color: var(--color-status-ok-text); }
+
+.cee-e2-icon {
+  flex: none;
+  width: auto;
+  height: 1.125em;
+}
+
+.cee-e2-icon[hidden] { display: none; }
 
 /* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
@@ -3799,19 +3829,3 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   touch-action: pan-y;
 }
 
-/* The language menu at the end of the navbar (settings.mjs, languageSwitch): the menu of the mode button, opened to the left. */
-/* The touch target stays full size; it reaches into the navbar's padding so the bar keeps its height. */
-/* It keeps to the right end also when the narrow navbar wraps it into a row of its own, so the menu stays on screen. */
-.cee-lang {
-  margin-block: calc(var(--space-1) * -1);
-  margin-left: auto;
-}
-
-.cee-lang-button {
-  font-size: var(--text-sm);
-}
-
-.cee-lang-menu {
-  left: auto;
-  right: 0;
-}
