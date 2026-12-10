@@ -28,8 +28,9 @@ export function usbIndicator(root, watch, open) {
     badge.dataset.tone = tone;
     badge.dataset.state = state;
     badge.title = text;
-    button.setAttribute("aria-label", text);   // the short word is hidden on a phone, the plug alone has no name
     word.textContent = t(short);
+    // The name starts with the visible word (WCAG 2.5.3, label in name); on a phone the word is hidden and the plug alone has no name.
+    button.setAttribute("aria-label", `${word.textContent}, ${text}`);
     e2.toggleAttribute("hidden", tone !== "ok");
     note.textContent = text;
   });
