@@ -351,6 +351,7 @@ export function scriptsSuite(index, parts) {
     const page = await open(null, { plugin: false });
     await page.locator("#cee-scripts-page-catalog").evaluate(n => n.click());
     // the design shrinks a pressed button; on the title it took the card's cover along and the release missed it
+    await page.locator("#cee-catalog-snake").scrollIntoViewIfNeeded();
     const box = await page.locator("#cee-catalog-snake p.muted").first().boundingBox();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.locator("#cee-detail-copy").waitFor({ timeout: 3000 });
@@ -618,6 +619,7 @@ export function scriptsSuite(index, parts) {
     assert.equal(await cards.getByRole("button").count(), await cards.count(), "one button per card, its title: the whole card leads to the plugin's page");
     assert.deepEqual(await cards.nth(2).locator("h3, p").allTextContents().then(t => t.map(x => x.replace(/:.*/s, ""))),
       ["Snake", "Spiele", "App in GAMES", "von Kuhler Buhler"], "title, category, description, creator");
+    await cards.nth(2).scrollIntoViewIfNeeded();
     assert.equal(await cards.nth(2).evaluate(c => {
       const r = c.getBoundingClientRect();
       return document.elementFromPoint(r.right - 8, r.bottom - 8)?.textContent;
