@@ -92,6 +92,15 @@ test("code surface includes update-guard outside the original free run", () => {
   assert.ok(result.blocks.some(b => b.patch === "update-guard" && b.start === 0xC014EE00));
 });
 
+test("layout metadata does not suppress builder window fallback", () => {
+  const layout = { places: { "data/patches/dice.json": {
+    builds: ["stock"], state: { at: "0xC018AF00", length: 64, size: 64 },
+  } } };
+  const result = analyse("stock", { layout });
+  const dice = result.patches.find(p => p.patch === "dice");
+  assert.ok(dice.windowList.some(w => w.file === "tools/patch/dice.py" && w.name === "CODE_AT"));
+});
+
 test("irregular builder windows include multipart code and state sizes", () => {
   const windows = builderWindows();
   for (const [file, name, start, end] of [

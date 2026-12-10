@@ -533,7 +533,7 @@ export function analyse(build, { firmware = null, minBytes = 64, literals = addr
   }
   const usedWindows = new Map();
   const assigned = Object.entries(layout?.places ?? {}).flatMap(([json, place]) => place.builds.includes(build)
-    ? Object.entries(place).filter(([key, p]) => !key.startsWith("state") && p?.at !== undefined)
+    ? Object.entries(place).filter(([key, p]) => !key.startsWith("state") && typeof p?.at === "string")
       .map(([key, p]) => ({ file: json, name: key, start: Number(p.at), end: Number(p.at) + p.size, length: p.length })) : []);
   for (const b of blocks.filter(b => b.kind === "code")) {
     const w = windowOf(b, assigned.length ? assigned : windows);
