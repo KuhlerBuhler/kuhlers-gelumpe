@@ -659,6 +659,8 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
     /** Refresh an untouched preset from the running session. */
     refresh() { if (state.image && state.slot && !state.dirty) return openSlot(state.slot, { refresh: true }); },
     get loaded() { return !!state.image; },
+    /** A device on this panel's port, or the running emulator, that writeRecord can send to. */
+    get canSend() { return !!target() || (!!live && !!emulator?.()?.port?.running); },
     /** An edit of the open preset that was not sent or written yet. */
     get dirty() { return state.dirty; },
     /** The presets of the loaded firmware and what their parameters are called, for the level overview; null before a firmware is loaded. */

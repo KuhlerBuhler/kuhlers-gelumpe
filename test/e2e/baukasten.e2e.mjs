@@ -46,6 +46,8 @@ test("Baukasten is open without firmware; five sub-pages; a card opens in the ed
   await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor();
   assert.equal(await page.locator("#cee-bk-detail-title").textContent(), "Short Delay");
   assert.deepEqual(await page.locator("#cee-bk-detail-head .actions .btn").allTextContents(), ["Herunterladen", "Aufs Gerät", "Als eigenen Effekt bearbeiten"]);
+  assert.equal(await page.locator("#cee-bk-detail-load").isDisabled(), true, "no device and no emulator: nothing to load onto");
+  assert.equal(await page.getAttribute("#cee-bk-detail-load", "title"), "Weder Emulator noch Gerät verbunden. Schalte den Emulator ein oder verbinde die Electribe.");
   assert.equal(await page.locator("#cee-bk-detail-blocks input[type=range]:not(:disabled)").count(), 0, "the catalog's values are read only");
   assert.equal(await page.locator(".cee-shelf-tabs").isVisible(), false);
   await page.click("#cee-bk-detail-own");
