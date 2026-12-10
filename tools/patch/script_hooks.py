@@ -563,6 +563,8 @@ class BuiltHooks:
         ]:
             if start in self.symbols and end in self.symbols:
                 spans.append((self.symbols[start],self.symbols[end],why))
+        if any(address==DSP_LIMIT_AT for address,_,_ in self.profile.words):
+            spans.append((DSP_LIMIT_AT,DSP_LIMIT_AT+4,'Korgs Grenze des DSP-Speichers, um den festen Platz von DRAWN WAVE gesenkt: der Lader von e2sSample.all fragt beim Start den freien Speicher (0xC004E218), der sie liest.'))
         menu_hooks=[dict(site=f'{address:#010X}'.replace('0X','0x'),kind='instruction',chain=chain,position='before',swallow=swallow)
             for address,chain,swallow in [
             (0xC006E8D8,'menu-top-level',False),(0xC006F094,'menu-write',True),(0xC008A83C,'menu-counter',False),(0xC008A8A8,'menu-counter',False),
