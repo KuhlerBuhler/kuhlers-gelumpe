@@ -1361,16 +1361,16 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   cursor: pointer;
 }
 
-/* The gear menu of the emulator: the mode switch, the SD card, its folder and the emulator's own window, one row each. */
-.cee-emu-menu-box {
+/* The SD card menu of the emulator: the card switch, its folder and the emulator's own window, one row each. */
+.cee-sd-menu-box {
   position: relative;
 }
 
-.cee-emu-menu-box[hidden] {
+.cee-sd-menu-box[hidden] {
   display: none;
 }
 
-.cee-emu-menu {
+.cee-sd-menu {
   left: auto;
   right: 0;
   min-width: 15rem;
@@ -1384,9 +1384,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   gap: 0;
 }
 
-/* On a phone the gear sits mid-bar: the panel spans the width under the navbar instead of running off the right edge. */
+/* On a phone the SD card button sits mid-bar: the panel spans the width under the navbar instead of running off the right edge. */
 @media (max-width: 40rem) {
-  .cee-emu-menu {
+  .cee-sd-menu {
     position: fixed;
     left: var(--space-4);
     right: var(--space-4);
@@ -1400,12 +1400,12 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   padding: var(--space-2) var(--space-3);
 }
 
-.cee-emu-menu .cee-emu-row,
-.cee-emu-menu .cee-mode-item {
+.cee-sd-menu .cee-emu-row,
+.cee-sd-menu .cee-mode-item {
   font-size: var(--text-sm);
 }
 
-.cee-emu-menu .cee-mode-item {
+.cee-sd-menu .cee-mode-item {
   justify-content: flex-start;
   gap: var(--space-2);
 }
@@ -4149,7 +4149,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: default;
 }
 
-/* The end of the navbar: the USB state and the gear together at the right edge. One auto margin for both, since a
+/* The end of the navbar: the USB state, the mode switch and the SD card button together at the right edge. One auto margin for all three, since a
    second one (.cee-nav-state) splits the free room and would put them in the middle of the bar. */
 .cee-nav-end {
   display: flex;

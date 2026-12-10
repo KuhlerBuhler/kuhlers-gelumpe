@@ -329,6 +329,14 @@ class Link:
         name = r["words"][16:16 + spec.LIST_NAME].split(b"\0")[0].decode("latin1")
         return {"status": s, "index": i, "size": size, "attr": attr, "name": name, "length": len(r["words"])}
 
+    def fx_slot(self, kind, slot, wait=60.0):
+        """FX SLOT: room for an effect on `slot` (as the menu shows it) of the insert (1) or master (2) menu: status, kind, slot, length now."""
+        r, _ = self.ask(spec.FUNC_SLOT, struct.pack("<II", kind, slot), reply=spec.REPLY_SLOT, wait=wait)
+        if not r:
+            return None
+        s, k, n, count = struct.unpack_from("<4I", r["words"])
+        return {"status": s, "kind": k, "slot": n, "count": count}
+
     def file_copy(self, source, target, n, wait=120.0):
         """FILE COPY between the two sample files: status, the bytes copied and their CRC-32."""
         r, _ = self.ask(spec.FUNC_COPY, struct.pack("<III", source, target, n), reply=spec.REPLY_COPY, wait=wait)
