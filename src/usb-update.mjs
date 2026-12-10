@@ -194,3 +194,45 @@ export function deleteBootFile(session, name) {
     await session.sender.bootFileDelete(name, model);
   });
 }
+
+/** "<name>.bmp" or "<name>.blla" as `{ name, blla }`, the parts PLUGIN BEGIN takes for a file of KORG/blechtribe/Media; null for any other. */
+export function mediaFileParts(file) {
+  const m = new RegExp(`^([A-Za-z0-9_-]{1,${BLECH.NAME_MAX}})\\.(bmp|blla)$`, "i").exec(String(file ?? ""));
+  return m ? { name: m[1], blla: m[2].toLowerCase() === "blla" } : null;
+}
+
+/**
+ * True when `file` (a start image .bmp or a loading animation .blla) can go over USB onto the card of the device on `session`: its BLECHTRIBE
+ * says FLAG_MEDIA_FILES. A loading animation only on the Sampler, the blue Electribe 2 plays none.
+ */
+export function mediaOverUsb(session, file) {
+  const parts = mediaFileParts(file);
+  const blech = session?.device?.blech;
+  if (!parts || !blech || session.sender?.disconnected || !(blech.flags & BLECH.FLAG_MEDIA_FILES)) return false;
+  return !parts.blla || session.device.model !== 0x23;
+}
+
+/**
+ * `bytes` as KORG/blechtribe/Media/<file> on the card of the connected device, where the start reads the start image (splash.bmp) and the
+ * loading animation (loading.blla); a file of that name is replaced, a missing folder is made. Every block is read back by the device; at the
+ * end the size is asked from the folder. On any failure the file is deleted again, so the start never reads half a file.
+ */
+export function storeMediaFile(session, file, bytes, onProgress) {
+  return session.exclusive(async () => {
+    const parts = mediaFileParts(file);
+    if (!parts || !bytes?.length || bytes.length > BLECH.MEDIA_LIMIT) throw new RangeError(`media file ${file}, ${bytes?.length} bytes`);
+    const model = await prepare(session);
+    const info = await session.sender.blechInfo(model);
+    if (!(info.flags & BLECH.FLAG_MEDIA_FILES)) throw new TextError("usbmedia.tooOld");
+    try {
+      await session.sender.mediaFileWrite(bytes, parts.name, parts.blla, model, onProgress);
+      const row = (await session.sender.folderList(model, 256, BLECH.LIST_MEDIA)).find(r => r.name.toUpperCase() === file.toUpperCase());
+      if (row?.size !== bytes.length) throw new TextError("usbmedia.verify");
+    } catch (e) {
+      try { await session.sender.mediaFileDelete(parts.name, parts.blla, model); }
+      catch { /* the line is gone: the file stays as far as it came */ }
+      throw e;
+    }
+    return file;
+  });
+}
