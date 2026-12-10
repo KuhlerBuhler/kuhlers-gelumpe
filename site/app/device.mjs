@@ -47,7 +47,19 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     button.id = on ? "cee-disconnect" : "cee-connect";
     button.textContent = t(on ? "app.disconnect" : "device.connect");
     button.classList.toggle("cee-primary", !on);
+    syncButton();
     onLink(on);
+  }
+
+  // With "Automatisch verbinden" on, connecting by hand only shows while the app cannot do it by itself: MIDI is not
+  // allowed yet (a click asks the browser, so the button says "USB erlauben"), or the automatic series skipped or gave
+  // up. Nothing on the cable or a connect underway: no button. Disconnect always shows.
+  let autoConnect = null;
+  function syncButton() {
+    if (linked()) { button.hidden = false; return; }
+    const ask = usb?.state === "unknown";
+    button.textContent = t(ask ? "device.allowUsb" : "device.connect");
+    button.hidden = !ask && !!autoConnect && auto() && (usb.state === "absent" || autoConnect.pending);
   }
 
   function fact(term, value) {
@@ -446,7 +458,9 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     };
     connectPort(port);
   });
-  const autoConnect = usb ? createAutoConnect({ usb, attempt: connectQuietly, enabled: auto, toast, diagnose }) : null;
+  autoConnect = usb ? createAutoConnect({ usb, attempt: connectQuietly, enabled: auto, toast, diagnose, onChange: () => syncButton() }) : null;
+  usb?.subscribe(() => syncButton());
+  globalThis.window?.addEventListener("cee:setting", e => { if (e.detail?.id === "autoConnect") syncButton(); });
   clear();
   sync();
   root.replaceChildren(

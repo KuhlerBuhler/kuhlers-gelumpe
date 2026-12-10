@@ -628,6 +628,10 @@ export default {
   "usb.connected": "Electribe verbunden",
   "usb.absent": "Keine Electribe per USB angesteckt",
   "usb.unknown": "USB-Status unbekannt: Klick bei „Mit Electribe verbinden“ auf Erlauben, dann zeigt die App das Anstecken",
+  "usb.short.present": "Angesteckt",
+  "usb.short.connected": "Verbunden",
+  "usb.short.absent": "Nicht angesteckt",
+  "usb.short.unknown": "USB unbekannt",
 
   "panel.set": "{label} einstellen",
   "panel.slider": "{label}, Regler",
@@ -839,6 +843,7 @@ export default {
   "device.red.short": "Rot",
   "device.blue.short": "Blau",
   "device.connect": "Mit Electribe verbinden",
+  "device.allowUsb": "USB erlauben",
   "device.connectEmu": "Mit Emulator verbinden",
   "device.fact.channel": "Globaler Kanal",
   "device.fact.version": "Gerätesuche, Byte 10 und 11",

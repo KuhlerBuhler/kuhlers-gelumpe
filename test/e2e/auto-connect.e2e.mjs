@@ -100,6 +100,19 @@ test("a plugged-in Electribe connects by itself and again after a pull; the navb
   assert.deepEqual(page.errors, []);
 });
 
+test("with Automatisch verbinden on, the navbar offers no connect button while the app connects by itself", async () => {
+  const page = await plugged();
+  await go(page, "device");
+  await waitState(page, "connected");
+  await page.evaluate(() => window.__pull());
+  await waitState(page, "absent");
+  assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), false, "nothing on the cable: nothing to click");
+  await page.evaluate(() => window.__plug());
+  await waitState(page, "connected");
+  assert.equal(await page.evaluate(() => window.__gap), false);
+  assert.deepEqual(page.errors, []);
+});
+
 test("the disconnect button switches Automatisch verbinden off until the next connect", async () => {
   const page = await plugged();
   await go(page, "device");
@@ -161,6 +174,7 @@ test("a device that never answers gets three toasts, the last opens the MIDI dia
   await last.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(8000);
   assert.equal(await page.locator(".cee-toast.err").count(), 1, "no fourth toast");
+  assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), true, "after giving up, connecting by hand is offered again");
   await last.locator(".cee-toast-action").click();
   await page.locator("#cee-area-settings:not([hidden]) #cee-midi").waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "cee-midi-rescan");

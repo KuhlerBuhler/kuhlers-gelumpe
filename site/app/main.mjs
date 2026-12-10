@@ -42,7 +42,7 @@ import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
 import { watchForUpdate, showNews } from "./update.mjs";
-import { apply as applySettings, get as setting, holdAutoConnect, languageSwitch, reducedMotion, releaseAutoConnect, settingsButton, settingsPage } from "./settings.mjs";
+import { apply as applySettings, get as setting, holdAutoConnect, reducedMotion, releaseAutoConnect, settingsButton, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { t } from "./i18n.mjs";
@@ -402,7 +402,8 @@ function navbar({ onMode }) {
   });
   function render() {
     const mode = page in MODES;
-    $("#cee-nav-title").hidden = mode;
+    // The start page carries its own big title, so the bar names no page there.
+    $("#cee-nav-title").hidden = mode || page === "start";
     $("#cee-mode").hidden = !mode;
     $("#cee-emu-menu-box").hidden = !mode;
     if (mode) {
@@ -592,20 +593,19 @@ function boot() {
     try { localStorage.setItem("cee.mode", id); } catch { /* blocked: the choice holds until the page closes */ }
     if (id === "device") device.chosen();
   };
-  const nav = navbar({
-    onMode: id => {
-      // Nothing on the cable: stay on the emulator. "unknown" (MIDI not granted yet) passes, the connect button asks for it.
-      if (id === "device" && usb.state === "absent") { toast(t("mode.none"), "info"); return false; }
-      pickMode(id);
-      if (id !== areas?.current) areas?.select(id, { focus: false });
-    },
-  });
+  const onMode = id => {
+    // Nothing on the cable: stay on the emulator. "unknown" (MIDI not granted yet) passes, the connect button asks for it.
+    if (id === "device" && usb.state === "absent") { toast(t("mode.none"), "info"); return false; }
+    pickMode(id);
+    if (id !== areas?.current) areas?.select(id, { focus: false });
+  };
+  const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
-  usbIndicator($("#cee-nav-end"), usb);
-  languageSwitch($("#cee-nav-end"));
-  // The gear of the emulator sits in the right corner, after the language menu.
+  // The right end of the navbar: the USB state (a click leads to the device page), then on the emulator and the device
+  // page their gear menu. Every other page has no gear: the settings are in the sidebar.
+  usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
   $("#cee-nav-end").append($("#cee-emu-menu-box"));
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
