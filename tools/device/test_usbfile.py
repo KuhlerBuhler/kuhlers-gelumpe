@@ -1,14 +1,10 @@
 """usbfile.py against a stand-in device in Python: blocks, streams, the BEGIN sent ahead, and the way back to block by block."""
 import struct
-import sys
 import unittest
 import zlib
-from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-import usbfile as u  # noqa: E402
-from flash_dump import dec, enc  # noqa: E402
+import usbfile as u
+from flash_dump import dec, enc
 
 
 class Device:
