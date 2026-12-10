@@ -27,6 +27,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | Seite | Inhalt |
 |---|---|
 | [development.md](development.md) | Bauen, Testen, die Desktop-App bauen, Release |
+| [konto.md](konto.md) | Discord-Konto: Anmeldung, Rollen, Abmelden, Löschen und Server-Einrichtung |
 | [architektur.md](architektur.md) | Türsteher, Sendeweg, Probelauf, Terminal, Fehlerkatalog, Design |
 | [patcher.md](patcher.md) | Die Firmware patchen: Patch-Format, Haken, Regeln, Notschalter, Patch-Tabelle ([English](patcher.en.md)) |
 | [emulator.md](emulator.md) | Der Emulator: Installation, Dienst, Karte und Flash, Start, Prüfläufe |
