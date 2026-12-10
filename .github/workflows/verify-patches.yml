@@ -42,6 +42,7 @@ on:
       - "src/script/**"
       - "src/units.mjs"
       - "tools/ci/verify-scope.mjs"
+      - "tools/ci/verify-key.mjs"
       - "tools/device/**"
       - "tools/dsp/**"
       - "tools/ci/firmware-matrix.mjs"
@@ -80,9 +81,10 @@ jobs:
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
       branch: ${{ steps.sha.outputs.branch }}
-      run: ${{ steps.own.outputs.run || steps.paths.outputs.run || 'true' }}
+      run: ${{ steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || 'true' }}
       full: ${{ steps.scope.outputs.full || steps.push.outputs.full || 'true' }}
       cases: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
+      key: ${{ steps.key.outputs.key }}
     permissions:
       contents: read
       pull-requests: read
@@ -98,7 +100,7 @@ jobs:
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
       # A commit of this workflow changes only verified.json, which the check before it wrote: no new check.
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: actions/checkout@v7
         with:
           ref: ${{ steps.sha.outputs.sha }}
@@ -141,6 +143,36 @@ jobs:
           echo "::notice::push to $GITHUB_REF_NAME: every case module with the kept task results, verified.json stays as it is."
           echo "full=false" >> "$GITHUB_OUTPUT"
           echo "cases=all" >> "$GITHUB_OUTPUT"
+      # The same check on the same files passed before (tools/ci/verify-key.mjs): a push that changed only the page, a
+      # merge of develop that brought nothing the check reads. The marker is written by the job patches below once a check
+      # passed; a check of every case module passed covers any selection. The cache keeps a pull request's markers apart
+      # from every other pull request's, and forks never take or write one. A marker that is gone (the cache drops old
+      # entries) only means the check runs again.
+      - id: key
+        if: >-
+          steps.own.outputs.run != 'false' && steps.paths.outputs.run != 'false' &&
+          (steps.scope.outputs.full || steps.push.outputs.full) == 'false' &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          CASES: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
+        run: |
+          echo "key=$(node tools/ci/verify-key.mjs HEAD false "$CASES")" >> "$GITHUB_OUTPUT"
+          echo "all=$(node tools/ci/verify-key.mjs HEAD false all)" >> "$GITHUB_OUTPUT"
+      - id: marker
+        if: steps.key.outputs.key
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/verify-passed
+          key: verify-passed-${{ steps.key.outputs.key }}
+          restore-keys: verify-passed-${{ steps.key.outputs.all }}
+          lookup-only: true
+      - id: passed
+        if: steps.marker.outputs.cache-matched-key
+        env:
+          MATCHED: ${{ steps.marker.outputs.cache-matched-key }}
+        run: |
+          echo "::notice::the same check on the same files passed before ($MATCHED), nothing to check."
+          echo "run=false" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: ref
@@ -173,6 +205,14 @@ jobs:
           if [ "$RUN" = false ]; then echo "nothing to check"; exit 0; fi
           [ "$VERIFY" != skipped ] || { echo "::error::no check ran (a pull request from a fork has no secrets): a maintainer reads the diff and adds the label safe-to-test (workflow Fork firmware check)."; exit 1; }
           [ "$VERIFY" = success ]
+      # The marker the job ref looks for: this check passed on these files (tools/ci/verify-key.mjs).
+      - if: needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        run: mkdir -p "$RUNNER_TEMP/verify-passed" && echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/verify-passed/run"
+      - if: needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/verify-passed
+          key: verify-passed-${{ needs.ref.outputs.key }}
 
   join:
     needs: [ref, verify]

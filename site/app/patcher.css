@@ -217,12 +217,6 @@
   color: var(--color-text-danger);
 }
 
-/* Between the update over USB and the drop zone: the second way, for a device without BLECHTRIBE yet. */
-.cee-patch-or {
-  font-weight: 600;
-  color: var(--color-text-secondary);
-}
-
 /* One step of the way at a time; Zurück sits bottom left, Weiter bottom right. */
 .cee-patch-panel {
   display: flex;

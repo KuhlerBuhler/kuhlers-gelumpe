@@ -344,8 +344,9 @@ def destination_names_case(payload, flash=None):
     def table(slot):
         return bytes(box.m.uc.mem_read(c.NAMES + slot * 32 + 12, 16)).split(b"\0")[0].decode("latin-1")
 
-    # a factory slot with its sample in the DSP, when the build and the flash give one
-    factory = [slot for slot in range(499, 17, -1) if box.dev.call(DEST_USED, 0, slot)][:1]
+    # a factory slot with its sample in the DSP, when the build and the flash give one; 498 is DRAW WAVE's, the selector
+    # steps over it
+    factory = [slot for slot in range(497, 17, -1) if box.dev.call(DEST_USED, 0, slot)][:1]
     slots = factory + [300, 500, 501, 502, 503]
     found = look(slots)
     expected = {slot: table(slot) for slot in slots}

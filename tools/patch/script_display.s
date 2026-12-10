@@ -871,6 +871,13 @@ script_display_blit:
     cmp r3, #1
     beq blit_menu
 blit_app:
+    cmp r1, #1                  ; DRAW WAVE's picture on the main screen (script_paint_osc.s)
+    bne blit_app_state
+    ldr r3, =PAINT_SHOWN
+    ldrb r3, [r3]
+    cmp r3, #1
+    beq blit_go
+blit_app_state:
     ldr r3, =APP_STATE
     ldr r3, [r3]
     cmp r3, #0

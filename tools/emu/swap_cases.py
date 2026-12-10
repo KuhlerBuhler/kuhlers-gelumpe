@@ -30,6 +30,7 @@ import fat32  # noqa: E402
 import firmware  # noqa: E402
 import sample_seek_cases  # noqa: E402
 import sample_swap as spec  # noqa: E402
+from tools.patch.script_hooks import DRAWN_WAVE_AT  # noqa: E402
 import sampleset  # noqa: E402
 from machine import DSP_DATA, Machine, load_flash, STOCK_BOOT_LIMIT_S  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
@@ -479,7 +480,7 @@ def case_eviction(payload, flash):
             evicted_name |= (not box.resident(500) and pointer == NAMES + 500 * 32 + 12
                              and bytes(box.m.uc.mem_read(pointer, 16)).split(b'\0', 1)[0] == b's500')
         clean, extents = box.no_overlap()
-        top = max((e for _, e in extents), default=DSP_MIN)
+        top = max((e for b, e in extents if b != DRAWN_WAVE_AT), default=DSP_MIN)   # DRAWN WAVE's fixed place is no swap sample
         rows.append(dict(pattern=n, switched=hit, live=live, pcm_equal=pcm, resident=box.residents(), top=hex(top)))
         ok = ok and hit and live and pcm and clean and top <= DSP_MIN + spec.DSP_GUARD + cap
     mark_cleared = box.u32(mark_at) == 0
@@ -776,7 +777,7 @@ def case_memory_line(payload, flash):
         box.run(0.5)
     box.key("stop", 0.3)
     clean, extents = box.no_overlap()
-    used = sum(min(e, lo + cap) - max(b, lo) for b, e in extents if e > lo)
+    used = sum(min(e, lo + cap) - max(b, lo) for b, e in extents if e > lo and b < lo + cap)
     cursor = box.u32(CURSOR)
     gaps = (cursor - lo) - used
     expected = cap - used
