@@ -19,8 +19,6 @@ export const COMPONENTS = {
   "section-title": ".ui-section-title",
   // The one card of the app (site/design ui-card); a dashed one has no surface by design.
   card: ".ui-card:not(.ui-card--dashed)",
-  // A device card reserves room for its popout icon on the right (DESIGN.md, rule 6).
-  "entry-card": ".cee-entry-step:not(.cee-device-card)",
   note: ".cee-note",
 };
 
@@ -57,16 +55,17 @@ export function resolve(tokens, value) {
 /** Elements a class may sit on: a class on the wrong tag looks right and is not reachable by keyboard. */
 export const ELEMENTS = [
   { selector: ".btn", tags: ["button", "a", "label"] },
-  { selector: ".cee-entry-step", tags: ["a", "button"] },
+  // A card that is not a list item is itself the control; one that only shows is --static.
+  { selector: ".ui-card:not(li, .ui-card--static)", tags: ["a", "button", "label"] },
   { selector: ".ui-section-title", tags: ["h2"] },
 ];
 
 /** Nesting and order of the components, checked with support/structure.mjs on every page they appear on. */
 export const STRUCTURES = [
   {
-    id: "entry-steps",
-    root: ".cee-entry-steps",
-    tree: { tag: "ul", classes: ["cee-entry-steps"], children: [{ tag: "li", classes: [], repeatable: true, children: [{ classes: ["cee-entry-step"] }] }] },
+    id: "card-grid",
+    root: ".ui-card-grid",
+    tree: { tag: "ul", classes: ["ui-card-grid"], children: [{ tag: "li", classes: [], repeatable: true }] },
   },
   {
     id: "section-head",

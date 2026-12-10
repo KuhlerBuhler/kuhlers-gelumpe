@@ -58,7 +58,7 @@ test("the build publishes the design's code and fonts, not its documents", async
 
 // One card for the whole app: ui-card from site/design with its four variants. The card styles it replaced stay gone.
 const OLD_DESIGN_CARDS = ["card", "card-muted", "card-strong", "tile"];
-const OLD_APP_CARDS = ["cee-start-features", "cee-start-feature", "cee-start-feature-head", "cee-start-feature-go", "cee-start-idea"];
+const OLD_APP_CARDS = ["cee-start-features", "cee-start-feature", "cee-start-feature-head", "cee-start-feature-go", "cee-start-idea", "cee-entry-steps", "cee-entry-step", "cee-device-card", "cee-device-card-text", "cee-device-card-out", "cee-patch-card", "cee-patch-pick", "cee-patch-mark", "cee-patch-device-card", "cee-patch-korg-card"];
 
 test("ui-card is the only card", () => {
   const app = readdirSync(join(SITE, "app")).filter(n => /\.(mjs|css)$/.test(n)).map(n => join(SITE, "app", n));

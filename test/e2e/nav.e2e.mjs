@@ -350,7 +350,7 @@ test("the welcome: title and its two ways on in the first screen, cards to what 
   assert.equal(await page.locator("#cee-start-ideas a").count(), 0, "ideas still to come lead nowhere");
   assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");
   assert.equal(await page.locator("#cee-start-found").isVisible(), false, "no Electribe found, no line");
-  assert.equal(await page.locator("#cee-start-welcome .cee-device-card").count(), 0, "Korg's cards live on the patcher");
+  assert.equal(await page.locator("#cee-start-welcome .ui-card--media").count(), 0, "Korg's cards live on the patcher");
   assert.deepEqual(page.errors, []);
 });
 

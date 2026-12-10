@@ -124,9 +124,6 @@ components:
     backgroundColor: "{colors.surface-panel}"
     rounded: "{rounded.sm}"
     padding: "{spacing.card-padding}"
-  entry-card:
-    rounded: "{rounded.lg}"
-    padding: "{spacing.card-padding}"
   note:
     backgroundColor: "{colors.surface-item-muted}"
     rounded: "{rounded.md}"

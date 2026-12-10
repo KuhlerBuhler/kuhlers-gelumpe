@@ -1570,17 +1570,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-/* The hub's state: the Electribe and the emulator side by side, no room kept for an arrow. */
+/* The hub's state: the Electribe and the emulator side by side, sharing the row. */
 .cee-start-status {
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
-}
-
-#cee-start-next {
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-}
-
-.cee-start-status .cee-device-card {
-  padding-right: var(--space-4);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
 }
 
 .cee-start-status .cee-state[hidden],
@@ -2961,96 +2953,16 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   display: none;
 }
 
-/* The start page's way in, above the text about the project. */
-.cee-entry {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
-}
-
-.cee-entry-lead {
-  margin: 0;
-  font-size: var(--text-lg);
-  line-height: 1.5;
-}
-
-.cee-entry-steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-entry-step {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  height: 100%;
-  box-sizing: border-box;
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-  color: var(--color-text-secondary);
-  text-decoration: none;
-  line-height: 1.5;
-}
-
-.cee-entry-step strong {
-  color: var(--color-text-primary);
-}
-
-.cee-entry-step:hover {
-  border-color: var(--color-border-accent-strong);
-}
-
-/* The device's colour, as on its case, in the border. */
-.cee-device-card[data-device="red"] { --cee-device-tone: var(--color-status-error); }
-.cee-device-card[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
-.cee-device-card[data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
-.cee-device-card[data-device="black"] { --cee-device-tone: var(--color-text-muted); }
-
-/* The device drawn in lines in its colour, left and centred beside the text. */
-.cee-device-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: calc(var(--space-16) * 1.5) minmax(0, 1fr);
-  align-items: center;
-  column-gap: var(--space-4);
-  padding-right: var(--space-12);
-  transition: background var(--speed);
-}
+/* An Electribe drawn in lines in the colour of its case (data-device), as on the hub's and the patcher's cards. */
+[data-device="red"] { --cee-device-tone: var(--color-status-error); }
+[data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
+[data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
+[data-device="black"] { --cee-device-tone: var(--color-text-muted); }
 
 .cee-e2-outline {
   width: 100%;
   height: auto;
   color: var(--cee-device-tone);
-}
-
-.cee-device-card-text {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-}
-
-/* Opens Korg's page outside the app. */
-.cee-device-card-out {
-  position: absolute;
-  top: 50%;
-  right: var(--space-4);
-  translate: 0 -50%;
-  color: var(--color-text-secondary);
-}
-
-.cee-device-card:hover .cee-device-card-out {
-  color: var(--cee-device-tone);
-}
-
-.cee-device-card:hover {
-  background: var(--color-surface-panel);
 }
 
 /* The install steps: numbered by their headings, one block each. */
@@ -3069,16 +2981,6 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 
 .cee-install p {
   margin: 0 0 var(--space-3);
-}
-
-/* In a step the cards take their own height: the 100% of the entry grid reached past the step. */
-.cee-install .cee-entry-step {
-  height: auto;
-}
-
-.cee-entry-step:focus-visible {
-  outline: 2px solid var(--color-focus-ring);
-  outline-offset: 2px;
 }
 
 /* Konsole: an entry of its own under Gerät. The terminal fills the window like the plugin pages. */
