@@ -317,6 +317,18 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
   SHIFT beginnt, malt: X 0 bis 1023 durch 8 ist der Punkt, Y durch 4 der Wert, die Punkte zwischen zwei Positionen auf einer Geraden.
   Die Berührung erreicht die Firmware nicht. SHIFT los gibt den Bildschirm der Firmware zurück (`UI_REDRAW_AT`). Die SHIFT-LED blinkt,
   solange der gewählte Part 499 spielt. Spielt er etwas anderes oder ist SHIFT nicht gehalten, bleibt das Touchpad der Firmware.
+- **Anzeige:** ohne SHIFT zeichnet DRAW WAVE nichts, das Display zeigt den Bildschirm der Firmware wie immer. Nur solange SHIFT gehalten
+  ist und der gewählte Part 499 spielt, steht dort die Welle. Mit SHIFT auf einem Part mit anderem Sample bleibt der Bildschirm der
+  Firmware (gemessen: 0 Byte des Displays ändern sich, mit 499 589 Byte, nach SHIFT los wieder Byte für Byte der Bildschirm davor).
+- **EXIT + Pad und Neuladen:** EXIT + Pad setzt nur die Klangbytes des Parts auf den gespeicherten Stand (Part-Bytes 2 bis `0x2F`,
+  [EXIT-Shortcuts](../messungen/2026-10-19-exit-shortcuts.md)). Die Welle gehört dem Pattern, nicht einem Part, sie bleibt dabei wie
+  gemalt. Lädt die Firmware das Pattern neu (gestoppt, PATTERN CONFIRM aus, Rad einen weg und zurück), kommt die mit WRITE gespeicherte Welle zurück, im Pattern und im
+  DSP-Speicher (gemessen, Fall `case_reset`).
+- **SAMPLE EDIT** zeigt 499 nicht, wie das Sample 500 des Eies: der Test der Firmware, ob ein Platz ein Sample hält (`0xC007DEAC`), sagt
+  für 498 nein, solange DRAWN WAVE dort liegt (gemessen: die Firmware selbst sagt 1, mit dem Haken 0, Fall `case_sample_edit`). So kann
+  niemand den Loop dort als eigenes Sample in `e2sSample.all` speichern.
+- **Start:** `paint_boot` legt nur den stillen Loop an, gerechnet wird erst nach dem Hauptbildschirm. Gemessen (Emulator, rot): 32.327
+  Befehle mit Import und DSP-Schreiben, der Hauptbildschirm kommt 0,14 ms später als ohne `paint_boot`.
 - **gemessen (Emulator, `shift_touch_probe`):** SHIFT + Touchpad hat auf Hacktribe 2.02, rot 2.02 und beiden BLECH-Builds keine eigene
   Funktion: in Boot, MASTER FX, TOUCH SCALE und GATE ARP sind Pattern-Bytes, DSP-Transfers, Modus, MFX und Bildschirm mit und ohne SHIFT
   gleich (nur die WRITE-LED atmet anders). Solange SHIFT gehalten ist, zeichnet die Firmware nichts (0 Byte des Displays geändert,
@@ -328,11 +340,10 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
   über 499, EXPORT ALL SAMPLE schreibt 498 nicht (`ht_osc_cases.py`), das OSC-Rad hält auf 499.
 - **gemessen (Unicorn, `test_paint_osc.py`):** die ARM-Rechnung ist bitgleich zur Referenz, 444.888 Befehle für den Sinus.
 - **Code:** in der Laufzeit des Samplers, Rechnung 784 Byte (davon 260 Tabelle), Start 340, Frame mit Bild und LED 668, Eingabe mit
-  Gerade 560, Datensatz 80. Code-Ende von MORE3 vorher `0xC0169DE4`, nachher `0xC016A798` (beide Builds). Dazu 1424 Byte RAM ab
-  `0xC018F730`.
+  Gerade 560, Datensatz 80. Code-Ende von MORE3 vorher `0xC0169DE4`, nachher `0xC016A7BC` (beide Builds, mit dem Test von SAMPLE EDIT).
+  Dazu 1424 Byte RAM ab `0xC018F730`.
 - **offen:** am Gerät: Tonhöhe C, Naht des Loops (Ende 1024 statt 1022 wie beim Ei), Richtung der Y-Achse, Blinken der SHIFT-LED,
-  Bild beim Malen, Klang live beim Malen. Nicht gebaut: SAMPLE EDIT zeigt 499 wie jedes Sample; wer es dort speichert, legt den Loop als
-  eigenes Sample in `e2sSample.all`, und beim nächsten Start gewinnt dieses Sample.
+  Bild beim Malen, Klang live beim Malen.
 
 Quelle: Messung 2026-11-29/draw-wave (Emulator, `paint_osc_cases.py`, `test_paint_osc.py`)
 
