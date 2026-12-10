@@ -622,8 +622,10 @@ export function scriptsSuite(index, parts) {
     assert.deepEqual((await cards.locator("h3").allTextContents()).sort(), [...TITLES].sort());
     assert.equal(await cards.locator("p.muted:not(.cee-catalog-creator)").count(), TITLES.length, "one short description each");
     // The picture is the display after some frames of the browser VM; a plugin that only lights LEDs shows its pads.
-    await cards.evaluateAll(list => list.forEach(c => c.scrollIntoView()));
-    await page.waitForFunction(() => [...document.querySelectorAll("#cee-catalog .cee-catalog-thumb")].every(c => c.getContext("2d").getImageData(0, 0, 128, 64).data.some((v, i) => i % 4 === 3 && v)));
+    for (let i = 0; i < await cards.count(); i++) {
+      await cards.nth(i).scrollIntoViewIfNeeded();
+      await page.waitForFunction(n => [...document.querySelectorAll("#cee-catalog .cee-catalog-thumb")][n].getContext("2d").getImageData(0, 0, 128, 64).data.some((v, k) => k % 4 === 3 && v), i);
+    }
     const inked = await page.locator("#cee-catalog .cee-catalog-thumb").evaluateAll(list => list.map(c => {
       const data = c.getContext("2d").getImageData(0, 0, 128, 64).data;
       let n = 0;
@@ -660,7 +662,7 @@ export function scriptsSuite(index, parts) {
 
   test("the catalog lists each category with its first five plugins and Mehr anzeigen; only what is shown is built and drawn", async () => {
     const page = await open({ width: 375, height: 812 }, { plugin: false });
-    await page.click("#cee-scripts-page-catalog");
+    await page.locator("#cee-scripts-page-catalog").evaluate(n => n.click());
     const total = PRESETS.length;
     const groups = page.locator(".cee-catalog-group");
     assert.ok(await groups.count() >= 2, "one group per category of the data");

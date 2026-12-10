@@ -797,7 +797,10 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     chip.dataset.category = c.key ?? "";
     return { ...c, node: chip };
   });
-  const catalogFilter = el("div", { className: "cee-catalog-filter", id: "cee-catalog-filter", role: "group" }, chips.map(c => c.node));
+  const catalogFilter = el("div", { className: "ui-chipgroup cee-catalog-filter", id: "cee-catalog-filter", role: "group" }, chips.map(c => c.node));
+  // The design script toggles chips on click; with one required chip it leaves the state set by showCatalog alone.
+  catalogFilter.dataset.uiSingle = "";
+  catalogFilter.dataset.uiRequired = "";
   catalogFilter.setAttribute("aria-label", t("plugins.catalog.filterLabel"));
   const catalogNone = el("p", { className: "muted", id: "cee-catalog-none", textContent: t("plugins.catalog.none"), hidden: true });
   const catalogList = el("div", { className: "cee-catalog-groups", id: "cee-catalog-list" });
