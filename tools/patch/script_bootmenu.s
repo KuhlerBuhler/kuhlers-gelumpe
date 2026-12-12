@@ -3,13 +3,21 @@
 ; in the list, starts the firmware from flash. Nothing here writes the flash: the next power-on starts the firmware from flash.
 ; Every error before the running image is overwritten (no card, no folder, no file, a read error, a file that is not a sampler
 ; firmware of 0x200100 bytes, an image whose vectors differ from the running one) shows a line for 1.5 s and the start goes on.
+; Both builds take only the Sampler's head. The red builds compare the image's first 0x80 bytes with the running one, the blue
+; (MG_BLUE 1) the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so the
+; blue BLECH starts a red BLECH file (on a red device running the blue, the way back without an update).
 ; EXIT held at power-on (with MENU or not) never sees the menu.
 ;
 ; bootmenu_start runs first in the early hook, in front of migrate_start, menu_arm_load's look already on and before anything of
 ; the start writes to the card or the flash (splash_sync). It waits there with OS_WAIT as migrate_start does: the input hook gives
 ; it the keys (bootmenu_input), the frame hook draws (bootmenu_frame). The state lies behind the folder copy's (MG_WORK + BM_AT,
 ; RAM only, FF at power-on), the folder objects, the names and the file in RAM above the interrupt stack that the sample swap
-; uses only once e2sSample.all loads (BM_HIGH, BM_BUF, BM_STUB; declared as shared in script_hooks.py).
+; uses only once e2sSample.all loads (BM_HIGH, BM_BUF, BM_STUB; declared as shared in script_hooks.py, the blue's own there).
+;
+; The blue calls bootmenu_start in its card hook, in front of migrate_start. That runs in the start before the scheduler, where
+; OS_WAIT never returns: there it only checks the keys, lists the folder and sets BM_RUN. The rest of the start runs on, and the
+; frame hook (UI task) takes one step of the menu in each frame (bm_step) and draws it over the firmware's picture. Waiting in the
+; UI task instead held the blue's start: after 14 s in the menu it stayed off its main screen for seconds (emulator).
 ;
 ; The start: bm_stub is copied to BM_STUB and runs from there, since it overwrites the image this code lies in. With IRQ and FIQ
 ; off it stops the interrupt sources the start sets up (timers, UARTs, SPI, MMC/SD, GPIO banks, USB, EDMA), resets the interrupt
@@ -26,6 +34,9 @@
 .equ BM_DOWN, 28                ; two words: the buttons pressed in the menu and not yet up (MENU of the power-on is up before MENU
                                 ; can choose)
 .equ BM_LB, 36                  ; the loading bar's S_EXPECT as the menu found it, put back when the menu goes
+.equ BM_RUN, 40                 ; the blue (MG_BLUE): 1 while the frame hook runs the menu (bm_step), 2 while it waits for the keys
+                                ; to be up before it goes; 0 on the red
+.equ BM_T0, 44                  ; the blue: the OS tick (ms) a message or the wait for the keys began
 ; LB_STATE: tools/patch/load_bar.py:STATE (S_EXPECT is its first word). A card with e2sSample.all makes the loading bar expect a
 ; load before this hook runs; while it does, its page hook sends nothing and the display keeps the start image.
 .equ LB_STATE, 0xC0181F00
@@ -93,6 +104,10 @@ bootmenu_start:
     strne r0, [r12]
     ldr r0, =BM_MAGIC
     str r0, [r4, #BM_ACTIVE]
+    mov r0, #MG_BLUE            ; the blue: the frame hook runs the menu from here (bm_step)
+    str r0, [r4, #BM_RUN]
+    cmp r0, #0
+    bne bm_out
     ldr r0, [r4, #BM_COUNT]
     cmp r0, #0
     ldreq r0, =bm_t_none
@@ -155,6 +170,90 @@ bm_off:
     strne r0, [r12]
 bm_out:
     pop {r4-r11, pc}
+
+; The blue: one step of the menu in each frame (UI task, before the picture is drawn), with the keys, pages and messages of
+; bootmenu_start's wait. r1 = the state. Clobbers r0 to r3 and r12.
+bm_step:
+    push {r4-r6, lr}
+    mov r4, r1
+    ldr r5, =BM_HIGH
+    ldr r6, =LM_OS_TICKS
+    ldr r6, [r6]
+    ldr r0, [r4, #BM_KEY]
+    mov r1, #0
+    str r1, [r4, #BM_KEY]
+    ldr r2, [r4, #BM_RUN]
+    cmp r2, #2
+    beq bm_step_leave
+    ldr r2, [r4, #BM_PHASE]
+    cmp r2, #3
+    beq bm_step_msg
+    cmp r2, #2
+    beq bm_step_load
+    cmp r2, #1
+    beq bm_step_ask
+    ldr r1, [r4, #BM_COUNT]
+    cmp r1, #0
+    ldreq r0, =bm_t_none
+    beq bm_step_fail
+    cmp r0, #1
+    beq bm_step_leaving
+    cmp r0, #2
+    moveq r1, #1
+    streq r1, [r4, #BM_PHASE]
+    cmp r0, #4
+    bleq bm_next
+    cmp r0, #5
+    bleq bm_prev
+    pop {r4-r6, pc}
+bm_step_ask:
+    cmp r0, #1
+    moveq r1, #0
+    streq r1, [r4, #BM_PHASE]
+    cmp r0, #3
+    moveq r1, #2                ; this frame shows "LOADING", the next one reads the file
+    streq r1, [r4, #BM_PHASE]
+    pop {r4-r6, pc}
+bm_step_load:
+    bl bm_load                  ; returns only when the file cannot be started, r0 = the message
+bm_step_fail:
+    str r0, [r4, #BM_MSG]
+    mov r0, #3
+    str r0, [r4, #BM_PHASE]
+    ldr r0, =LM_OS_TICKS
+    ldr r0, [r0]
+    str r0, [r4, #BM_T0]
+    pop {r4-r6, pc}
+bm_step_msg:
+    ldr r1, [r4, #BM_T0]
+    sub r1, r6, r1
+    ldr r2, =1500
+    cmp r1, r2
+    blo bm_step_out
+bm_step_leaving:
+    mov r1, #2
+    str r1, [r4, #BM_RUN]
+    str r6, [r4, #BM_T0]
+bm_step_leave:                  ; as bm_leave: the menu goes once every button is up, at the latest after 3 s
+    ldr r0, [r4, #BM_DOWN]
+    ldr r1, [r4, #BM_DOWN+4]
+    orrs r0, r0, r1
+    beq bm_step_off
+    ldr r1, [r4, #BM_T0]
+    sub r1, r6, r1
+    ldr r2, =3000
+    cmp r1, r2
+    blo bm_step_out
+bm_step_off:
+    mov r0, #0
+    str r0, [r4, #BM_ACTIVE]
+    str r0, [r4, #BM_RUN]
+    ldr r1, =SCREEN_MANAGER     ; the firmware draws its own screen again
+    ldr r1, [r1]
+    mov r2, #1
+    strb r2, [r1, #UI_REDRAW_AT]
+bm_step_out:
+    pop {r4-r6, pc}
 
 ; bm_next and bm_prev keep r0, the key bm_wait tests next: a new choice in r0 would read as a key (choice 5 as "previous").
 ; Clobber r1 and r2.
@@ -315,9 +414,9 @@ bm_path_name:
     cmp r0, #0
     ldreq r0, =bm_t_kind
     beq bm_load_out
-    ldr r0, =BM_BUF+0x100       ; vectors and reset path as in the running image
+    ldr r0, =BM_BUF+0x100       ; vectors and reset path as in the running image; the blue stops in front of the call of main
     ldr r1, =BM_IMAGE
-    mov r2, #0x80
+    mov r2, #0x80-8*MG_BLUE
     bl bm_same
     cmp r0, #0
     ldreq r0, =bm_t_kind
@@ -540,6 +639,17 @@ bootmenu_frame:
     ldr r3, =BM_MAGIC
     cmp r2, r3
     bxne lr
+    ldr r2, [r1, #BM_RUN]
+    cmp r2, #0
+    beq bm_frame_draw
+    push {r1, lr}               ; the blue: the menu's step first (bm_step)
+    bl bm_step
+    pop {r1, lr}
+    ldr r2, [r1, #BM_ACTIVE]
+    ldr r3, =BM_MAGIC
+    cmp r2, r3
+    bxne lr
+bm_frame_draw:
     push {r4-r10, lr}
     mov r8, r1
     ldr r9, =BM_HIGH+BM_NAMES
