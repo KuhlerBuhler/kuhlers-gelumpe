@@ -56,6 +56,8 @@ export const CHAINS = {
     { id: "osc-choice", sites: [0xC0040DB4] },
     { id: "sample-name", sites: [0xC00997CC] },
     { id: "import-destination-name", sites: [0xC006A2A4, 0xC006A2C4] },
+    // SAMPLE EDIT's sample choice: its slot test where it may stop (tools/patch/sample_swap.py:PICK_SITES)
+    { id: "sample-edit-choice", sites: [0xC007DF48, 0xC007DF80, 0xC007DFD4, 0xC007DFF0, 0xC007E048, 0xC007E518, 0xC007E7A8, 0xC007ECA8, 0xC007F228] },
     { id: "next-line", sites: [0xC0086DB4] },
     { id: "export-all-open", sites: [0xC0039FB0] },
     { id: "export-all-code", sites: [0xC0039FBC] },
@@ -147,9 +149,11 @@ export const CHAINS = {
     { id: "osc-select", sites: [0xC0040D64] },
     { id: "voice-slot", sites: [0xC00997A4] },
   ],
-  // egg-sample (tools/patch/egg_sample.py): on Hacktribe the voice's slot lookup lets 499 through (ht-osc does it on Korg's build),
-  // on both EXPORT ALL SAMPLE leaves the egg's sample on 499 out of e2sSample.all
-  "egg-sample": [{ id: "voice-slot", sites: [0xC00997A4] }, { id: "export-slot", sites: [0xC0039EE8, 0xC003A020] }],
+  // egg-sample (tools/patch/egg_sample.py): on Hacktribe the voice's slot lookup lets 498 and 499 through (ht-osc does it on Korg's
+  // build), on both EXPORT ALL SAMPLE leaves the egg's sample on 499 and DRAW WAVE's on 498 out of e2sSample.all, and IMPORT
+  // SAMPLE's destination selector steps over sample 499
+  "egg-sample": [{ id: "voice-slot", sites: [0xC00997A4] }, { id: "export-slot", sites: [0xC0039EE8, 0xC003A020] },
+    { id: "import-destination", sites: [0xC006A25C] }],
   "sequence-end": [{ id: "pattern-number", sites: [0xC005F1C4] }],
   "stop-pending": [{ id: "apply-pending", sites: [0xC0081B5C] }],
   "pattern-label": [{ id: "next-view", sites: [0xC0086DC4] }],

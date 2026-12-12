@@ -11,8 +11,8 @@ import { beginTransfer } from "./analytics-transfer.mjs";
 import { track } from "./analytics.mjs";
 import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
-import { RELEASE_NOTES } from "../../data/release-notes.mjs";
-import { fetchUpdateFile, storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
+import { VERSION } from "../../data/app-version.mjs";
+import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
@@ -34,7 +34,7 @@ const tick = () => new Promise(r => setTimeout(r, 0));
 
 /** The tick on the corner of a chosen card, drawn by patcher.css only while the card is chosen. */
 const mark = () => {
-  const m = el("span", { className: "cee-patch-mark" }, [icon("check")]);
+  const m = el("span", { className: "ui-card-mark" }, [icon("check")]);
   m.setAttribute("aria-hidden", "true");
   return m;
 };
@@ -103,7 +103,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let updating = null;          // the file already carries BLECH of a known release: { present, options }, the set goes over it (src/blech-update.mjs)
   let knownReleases;            // data/known-releases.json, loaded when a file with BLECH is taken; null when it cannot be had
   let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes, usb }
-  let usb = null;               // the file came over USB: { fromOriginal }; null for a dropped file (then the unpatched one goes to the card too)
+  let usb = null;               // { fromOriginal: true } once ORIGINAL.BIN is on the card from this file; null: the next USB write puts it there
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
 
   const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: ".VSB,.vsb,.zip" });
@@ -123,11 +123,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const native = () => globalThis.__TAURI__?.core?.invoke;
   const licence = el("input", { type: "checkbox", id: "cee-patch-korg-licence" });
   const korgCards = [["red", t("patcher.device.red")], ["blue", t("patcher.device.blue")]].map(([device, name]) => {
-    const out = el("span", { className: "cee-device-card-out" });
+    const out = el("span", { className: "ui-card-out" });
     const say = el("span");
-    const card = el("div", { className: "cee-entry-step cee-device-card cee-patch-korg-card", id: `cee-patch-korg-${device}` }, [
-      e2Outline(name), el("span", { className: "cee-device-card-text" }, [el("strong", { textContent: name }), say]), out,
+    const card = el("div", { className: "ui-card ui-card--media ui-card--static", id: `cee-patch-korg-${device}` }, [
+      e2Outline(name), el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: name }), say]), out,
     ]);
+    card.dataset.media = "side";
     card.dataset.device = device;
     return { device, card, say, out, li: el("li", {}, [card]) };
   });
@@ -157,26 +158,18 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const ownHint = el("p", { className: "muted", id: "cee-patch-own-hint", textContent: t("patcher.source.ownHint"), hidden: true });
   // A file that does not fit the goal the wizard named: Weiter waits, the toast said why when it came in.
   const goalHint = el("p", { className: "muted", id: "cee-patch-goal-hint", textContent: t("patcher.goal.hint"), hidden: true });
-  // The update over the SD card: the file from the card goes into the field, nothing from Korg.
-  const updateLead = el("p", { className: "cee-patch-lead", id: "cee-patch-update-lead", hidden: true });
   const licenceLink = id => el("a", { className: "cee-text-link", id, href: KORG_DOWNLOADS.red.page, target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer", textContent: t("patcher.korg.licence.link") });
   // Korg's file is loaded for the user on Weiter, which is the acceptance: the sentence says so; the box is for a file that needs Korg's own
   const licenceNote = el("p", { className: "muted", id: "cee-patch-korg-licence-note" }, tNodes("patcher.korg.licence.weiter", { link: licenceLink("cee-patch-korg-licence-note-link") }));
   const licenceBox = el("label", { className: "cee-check", id: "cee-patch-korg-licence-box" }, [licence, el("span", {}, tNodes("patcher.korg.licence", { link: licenceLink("cee-patch-korg-licence-link") }))]);
   const korg = el("div", { className: "cee-patch-korg", id: "cee-patch-korg" }, [
     korgLead,
-    el("ul", { className: "cee-entry-steps", id: "cee-patch-firmware" }, korgCards.map(c => c.li)),
+    el("ul", { className: "ui-card-grid", id: "cee-patch-firmware" }, korgCards.map(c => c.li)),
     licenceNote,
     licenceBox,
     korgHint,
   ]);
-  const usbGet = el("button", { type: "button", className: "btn", id: "cee-patch-usb-get", textContent: t("patcher.usb.get") });
   const usbNote = el("p", { className: "muted", id: "cee-patch-usb-note", role: "status", hidden: true });
-  const usbBox = el("section", { className: "cee-patch-usb", id: "cee-patch-usb" }, [
-    el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.usb.title") }),
-    el("p", { className: "cee-patch-lead", textContent: t("patcher.usb.lead") }),
-    el("div", { className: "actions" }, [usbGet]),
-  ]);
   const usbPut = el("button", { type: "button", className: "btn cee-primary", id: "cee-patch-usb-put", textContent: t("patcher.usb.put"), hidden: true });
   const way = el("ol", { className: "cee-patch-way", id: "cee-patch-way" });
   way.setAttribute("aria-label", t("patcher.way"));
@@ -193,13 +186,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const deviceInputs = [["red", t("patcher.device.red")], ["blue", t("patcher.device.blue")]].map(([value, name]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-device", value, className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) chooseDevice(value); });
-    const card = el("label", { className: "cee-entry-step cee-device-card cee-patch-device-card cee-patch-card" }, [
-      radio, e2Outline(name), el("span", { className: "cee-device-card-text" }, [el("strong", { textContent: name })]), mark(),
+    const card = el("label", { className: "ui-card ui-card--media ui-card--selected" }, [
+      radio, e2Outline(name), el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: name })]), mark(),
     ]);
+    card.dataset.media = "side";
     card.dataset.device = value;
     return { value, radio, label: el("li", {}, [card]) };
   });
-  const deviceGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-device" }, deviceInputs.map(d => d.label));
+  const deviceGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-device" }, deviceInputs.map(d => d.label));
   deviceGroup.setAttribute("role", "radiogroup");
   deviceGroup.setAttribute("aria-label", t("patcher.device.label"));
   const deviceNote = el("p", { className: "muted", id: "cee-patch-device-note" });
@@ -208,8 +202,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   ]);
   let cable = null;             // "red" or "blue": what the Electribe connected over USB said it is, null when none is or it cannot tell
   // Step 2 chooses what goes on the file: BLECHTRIBE of this version or any own .patch file, and on Korg's original Hacktribe as well.
-  // The newest release notes are the version of the BLECH set this app carries: a release needs them (docs/development.md).
-  const release = RELEASE_NOTES[0].version;
+  // The version of the BLECH set this app carries is the app's own (tools/set-version.mjs), a beta's included.
+  const release = VERSION;
   const blechInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-blech-file", disabled: true });
   const blechInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-blech-info" });
   const blechDrop = el("label", { className: "ui-dropzone", id: "cee-patch-blech-drop" }, [
@@ -228,12 +222,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const langInputs = LANGS.map(([value, text, sub]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-lang", id: `cee-patch-lang-${value}`, value, checked: value === "en", className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) { passed = null; dispatch({ type: "options" }); } });
-    const li = el("li", {}, [el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]);
+    const li = el("li", {}, [el("label", { className: "ui-card ui-card--selected" }, [radio, el("strong", { className: "ui-card-title", textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]);
     li.setAttribute("role", "none");
     return { value, radio, label: li };
   });
   const [langEn, langDe] = langInputs.map(input => input.radio);
-  const langGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-lang" }, langInputs.map(input => input.label));
+  const langGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-lang" }, langInputs.map(input => input.label));
   langGroup.setAttribute("role", "radiogroup");
   langGroup.setAttribute("aria-label", t("patcher.lang.title"));
   const langNote = el("p", { className: "muted", id: "cee-patch-lang-note", textContent: t("patcher.lang.note") });
@@ -279,9 +273,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const testInputs = TESTS.map(([value, text, sub]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-test", value, checked: value === testChoice, className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) { testChoice = value; render(); } });
-    return { value, radio, label: choiceItem([el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]) };
+    return { value, radio, label: choiceItem([el("label", { className: "ui-card ui-card--selected" }, [radio, el("strong", { className: "ui-card-title", textContent: t(text) }), el("span", { textContent: t(sub) }), mark()])]) };
   });
-  const testGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-test" }, testInputs.map(input => input.label));
+  const testGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-test" }, testInputs.map(input => input.label));
   testGroup.setAttribute("role", "radiogroup");
   testGroup.setAttribute("aria-label", t("patcher.test.title"));
   const consent = el("input", { type: "checkbox", id: "cee-patch-consent" });
@@ -393,19 +387,19 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** The goal builds BLECH from a firmware file: with or without Hacktribe. */
   const patching = () => wiz.goal === "blech" || wiz.goal === "blechHt";
   const isOriginal = () => wiz.goal === "original";
-  const overUsb = () => wiz.goal === "updateUsb";
-  const isUpdate = () => wiz.goal === "updateUsb" || wiz.goal === "updateCard";
   const GOALS = {
     blech: ["patcher.wiz.blech", () => (hasHt() ? "patcher.wiz.blech.dropHt" : "patcher.wiz.becomes")],
     blechHt: ["patcher.wiz.blechHt", () => (hasHt() ? "patcher.wiz.becomes.onHt" : "patcher.wiz.becomes.ht")],
-    updateUsb: ["patcher.wiz.updateUsb", () => "patcher.wiz.updateUsb.note"],
-    updateCard: ["patcher.wiz.updateCard", () => "patcher.wiz.updateCard.note"],
     original: ["patcher.wiz.original", () => "patcher.wiz.original.note"],
   };
+  /** The line under the BLECH that runs already: it is built anew. */
+  const FRESH = { blech: "patcher.wiz.fresh.note", blechHt: "patcher.wiz.fresh.noteHt" };
+  /** The Electribe takes a file over USB only from a BLECH that runs on it (src/usb-update.mjs, unsupported). */
+  const takesUsb = () => !wiz.firmware || wiz.firmware === "blech" || wiz.firmware === "blechHt";
 
   /** A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. */
   function choiceGroup(id, label) {
-    const ul = el("ul", { className: "cee-entry-steps", id });
+    const ul = el("ul", { className: "ui-card-grid", id });
     ul.setAttribute("role", "radiogroup");
     ul.setAttribute("aria-label", label);
     ul.addEventListener("keydown", e => {
@@ -423,11 +417,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   }
   /** One card of a group: chooses `value` with `onPick`; a `locked` one says why it cannot be chosen and takes no click. */
   function choiceCard(id, value, children, onPick, { device, locked } = {}) {
-    const b = el("button", { type: "button", className: `cee-entry-step cee-patch-pick${device ? " cee-device-card" : ""}`, id }, [...children, mark()]);
+    const b = el("button", { type: "button", className: `ui-card ui-card--selected${device ? " ui-card--media" : ""}`, id }, [...children, mark()]);
     b.setAttribute("role", "radio");
     b.setAttribute("aria-checked", "false");
     b.dataset.value = value;
-    if (device) b.dataset.device = device;
+    if (device) { b.dataset.media = "side"; b.dataset.device = device; }
     if (locked) b.setAttribute("aria-disabled", "true");
     b.addEventListener("click", () => { if (!locked) { onPick(value); render(); } });
     return choiceItem([b]);
@@ -441,11 +435,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       c.tabIndex = c === first ? 0 : -1;
     }
   }
-  const cardText = (name, sub) => [el("strong", { textContent: t(name) }), el("span", { textContent: t(sub) })];
+  const cardText = (name, sub) => [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub) })];
 
   const wizDevices = choiceGroup("cee-patch-wiz-devices", t("patcher.wiz.device"));
   wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => choiceCard(`cee-patch-wiz-${id}`, id,
-    [e2Outline(t(name)), el("span", { className: "cee-device-card-text" }, cardText(name, sub))],
+    [e2Outline(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
     value => { if (wiz.device !== value) { wiz.device = value; wiz.firmware = null; wiz.goal = null; } }, { device: id })));
   const wizFirmwares = choiceGroup("cee-patch-wiz-firmwares", t("patcher.wiz.firmware"));
   function renderFirmwares() {
@@ -456,7 +450,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   function renderGoals() {
     wizGoals.replaceChildren(...goalsFor(wiz.firmware, hwOf()).map(({ id, locked }) => {
       const [name, sub] = GOALS[id];
-      return choiceCard(`cee-patch-wiz-${id}`, id, cardText(name, locked ?? sub()), value => { wiz.goal = value; }, { locked });
+      const line = locked ?? (id === wiz.firmware ? FRESH[id] : sub());
+      return choiceCard(`cee-patch-wiz-${id}`, id, cardText(name, line), value => { wiz.goal = value; }, { locked });
     }));
   }
   /** What the page of the wizard asks has an answer that can be taken. */
@@ -466,7 +461,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.firmware") }), wizFirmwares],
     [el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.goal") }), wizGoals, el("p", { className: "muted", id: "cee-patch-wiz-keeps", textContent: t("patcher.wiz.keeps") }), htWizWarn],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
-  const orLine = el("p", { className: "cee-patch-or", id: "cee-patch-or", textContent: t("patcher.or") });
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
   sourceGroup.replaceChildren(...[["original", "patcher.source.original", "patcher.source.original.note"], ["own", "patcher.source.own", "patcher.source.own.note"]]
@@ -475,7 +469,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // Step 2 asks which patch goes on: the set of this version (the default) or a patch file of the user's own.
   const patchGroup = choiceGroup("cee-patch-patch", t("patcher.patch.ask"));
   patchGroup.replaceChildren(...[["latest", "patcher.patch.latest", "patcher.patch.latest.note"], ["own", "patcher.patch.own", "patcher.patch.own.note"]]
-    .map(([id, name, sub]) => choiceCard(`cee-patch-patch-${id}`, id, id === "latest" ? [el("strong", { textContent: t(name) }), el("span", { textContent: t(sub, { version: release }) })] : cardText(name, sub), value => {
+    .map(([id, name, sub]) => choiceCard(`cee-patch-patch-${id}`, id, id === "latest" ? [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub, { version: release }) })] : cardText(name, sub), value => {
       if (allowed(flow).busy) return;
       patchSource = value;
       if (value === "latest") ownPatch = null;
@@ -484,10 +478,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   // One panel per step of the way; Zurück and Weiter move between them, the flow decides how far Weiter may go.
   const panels = [
-    [usbBox, orLine, updateLead, sourceBox, korg, fetchHtBox, drop, ownHint, goalHint, verdictBox],
+    [sourceBox, korg, fetchHtBox, drop, ownHint, goalHint, verdictBox],
     [htWarn, blechBox, routeBox, deviceBox, plan, synthSet, blueHacktribe],
     [testBox, bar, note, groupList, failHelp, checksBox],
-    [target, cardBox, result, saveNote, bootBox, done],
+    [target, cardBox, result, usbNote, saveNote, bootBox, done],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-step-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   const back = el("button", { type: "button", className: "btn", id: "cee-patch-back", textContent: t("patcher.back"), hidden: true });
   const next = el("button", { type: "button", className: "btn cee-primary", id: "cee-patch-next", textContent: t("patcher.next"), disabled: true });
@@ -503,7 +497,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   root.replaceChildren(el("div", { className: "cee-patch" }, [
     el("h1", { className: "cee-patch-title ui-sr-only", textContent: t("nav.patcher") }),
     way,
-    usbNote,
     ...wizPanels,
     ...panels,
     el("div", { className: "cee-patch-nav", id: "cee-patch-nav" }, [back, next, run]),
@@ -745,43 +738,32 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     markChoices(wizGoals, wiz.goal);
     way.hidden = inWiz;
     panels.forEach((p, i) => { p.hidden = inWiz || i !== view; });
-    // Step 1 shows what the goal needs: the update over USB only the device's own file, the update over the card only
-    // the field for the card's file, the others Korg's file of the Electribe that fits. Without a goal (a file dropped
-    // before the wizard) it shows everything.
+    // Step 1 shows Korg's file of the Electribe that fits the goal. Without a goal (a file dropped before the wizard) it
+    // shows everything.
     const goal = wiz.goal;
-    const usbWay = overUsb();
     const ask = asksSource();
     sourceBox.hidden = !ask;
     markChoices(sourceGroup, source);
     markChoices(patchGroup, patchSource);
     renderKorg();
-    // over USB the field and Korg's file come only when the device's own file needs them (a BLECH the app does not know)
-    const usbFallback = usbWay && (!!pending || flow.input?.kind === "blech");
-    usbBox.hidden = !!goal && !usbWay;
-    orLine.hidden = !!goal;
-    updateLead.hidden = goal !== "updateCard";
-    updateLead.replaceChildren(...tNodes("patcher.update.card.lead", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: runningFolder(wiz.firmware, hwOf()) }) }));
     // with the source asked: Korg's firmware is loaded for the user, the field is for their own file (or Korg's zip the browser downloaded)
     const ownSource = ask && source === "own";
-    drop.hidden = usbWay ? !usbFallback : ask && !ownSource && !downloadStarted && !flow.input && !pending;
-    korg.hidden = ask ? ownSource && !pending : isUpdate() && !pending;
+    drop.hidden = ask && !ownSource && !downloadStarted && !flow.input && !pending;
+    korg.hidden = ask && ownSource && !pending;
     licenceNote.hidden = !acceptsLicence();
     licenceBox.hidden = ask && !pending;
     // from Korg's original the field takes the one file that fits: the Electribe's own, or the red's for Hacktribe;
     // only BLECH with Hacktribe onto a Hacktribe that runs takes the user's Hacktribe file as well
     const korgOnly = isOriginal() || (patching() && !(wantsHt() && hasHt()));
-    dropHint.textContent = korgOnly ? t("patcher.drop.hint.korg", { device: t(`patcher.device.${korgDevice()}`) })
-      : isUpdate() && !pending ? t("patcher.drop.hint.update") : t("patcher.drop.hint");
+    dropHint.textContent = korgOnly ? t("patcher.drop.hint.korg", { device: t(`patcher.device.${korgDevice()}`) }) : t("patcher.drop.hint");
     for (const c of korgCards) c.li.hidden = (patching() || isOriginal()) && c.device !== korgDevice();
     // the licence is that of the Korg file Weiter loads: the blue's for the blue synth, the red's for the red and for Hacktribe
     for (const a of korg.querySelectorAll("#cee-patch-korg-licence-note-link, #cee-patch-korg-licence-link")) a.href = KORG_DOWNLOADS[korgDevice()]?.page ?? KORG_DOWNLOADS.red.page;
-    fetchHtBox.hidden = !wantsHt() || isUpdate();
+    fetchHtBox.hidden = !wantsHt();
     korgLead.hidden = ask && patching();
     korgLead.replaceChildren(...(isOriginal()
       ? tNodes("patcher.original.lead", { device: t(`patcher.device.${hwOf()}`), file: el("code", { textContent: "SYSTEM.VSB" }) })
-      : patching()
-        ? tNodes(wantsHt() ? "patcher.start.lead.hacktribe" : "patcher.start.lead", { file: el("code", { textContent: "SYSTEM.VSB" }) })
-        : tNodes("patcher.korg.lead", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: "KORG/…/System/" }) })));
+      : tNodes("patcher.korg.lead", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: "KORG/…/System/" }) })));
     back.hidden = wiz.step === 0;
     back.disabled = can.busy;
     // in the wizard Weiter waits for a choice; on the way it waits for what the flow needs
@@ -849,7 +831,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     for (const input of testInputs) { input.radio.checked = input.value === testChoice; input.radio.disabled = can.busy; }
     consentBox.hidden = testChoice !== "none";
     const folder = targetFolder();
-    targetLead.textContent = t(usbWay ? "patcher.target.usb" : "patcher.target");
+    targetLead.textContent = t("patcher.target");
     targetPath.textContent = `${folder}SYSTEM.VSB`;
     // a running BLECH reads its own folder; only a first BLECH must not go there
     targetNot.hidden = folder === `KORG/${BLECH_FOLDER}/System/` || isOriginal();
@@ -868,17 +850,15 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     ])));
 
     result.hidden = !can.download;
-    // the way to the device is the goal's: over USB the app writes it, otherwise it is downloaded for the card
-    usbPut.hidden = goal ? !usbWay : !session();
+    // the ways out side by side: the card the app finds, the Electribe on the cable, the download
+    usbPut.hidden = !session() || !takesUsb();
     usbPut.disabled = !can.download || !htReady();
     // the boot menu is the red's (and Hacktribe's): the blue one starts no file from the card
     bootBox.hidden = !can.download || !session() || hwOf() === "blue";
     bootPut.disabled = !can.download || !htReady() || bootBusy;
-    usbGet.disabled = can.busy;
-    download.hidden = usbWay;
     download.disabled = !can.download || !htReady() || saving;
     // in the app the card it finds comes first; it looks for one only while this step is on screen
-    const cardWay = saveWay() === "app" && !usbWay && !!can.download;
+    const cardWay = saveWay() === "app" && !!can.download;
     cardBox.hidden = !cardWay;
     renderCards(cardWay);
     watchCards(cardWay && !inWiz && view === 3);
@@ -1255,12 +1235,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         ...[saved].filter(Boolean),
         el("ol", { className: "cee-patch-guide" }, [
           backup,
-          el("li", { id: "cee-patch-guide-vsb" }, way === "sd" ? onCard() : tNodes("patcher.done.original.vsb", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: folder }) })),
-          el("li", { textContent: t("patcher.done.insert") }),
+          el("li", { id: "cee-patch-guide-vsb" }, way === "sd" ? onCard() : tNodes(way === "usb" ? "patcher.done.usb.vsb" : "patcher.done.original.vsb", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: folder }) })),
+          way === "usb" ? null : el("li", { textContent: t("patcher.done.insert") }),
           el("li", { textContent: t("patcher.done.update") }),
           el("li", { textContent: t("patcher.done.power") }),
           el("li", { id: "cee-patch-guide-after" }, tNodes("patcher.done.original.after", { reads: el("code", { textContent: reads }), from: el("code", { textContent: from }) })),
-        ]),
+        ].filter(Boolean)),
       );
       return;
     }
@@ -1303,20 +1283,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   const percent = (done, total) => Math.round(done * 100 / total);
 
-  /** The update file from the card into the page. False when it cannot go on by itself (no ORIGINAL.BIN beside a patched file). */
-  async function fetchFromDevice(s) {
-    const got = await fetchUpdateFile(s, (done, total) => { usbNote.textContent = t("patcher.usb.reading", { percent: percent(done, total) }); });
-    usb = { fromOriginal: got.fromOriginal };
-    fileName = t("patcher.usb.file");
-    await take(got.bytes);
-    if (flow.input?.kind === "blech") {
-      usbNote.hidden = true;
-      if (!pending) toast(t("patcher.usb.blech"), "info", { stay: true });
-      return false;
-    }
-    return true;
-  }
-
   /** The checked copy onto the card; the first time the unpatched file goes beside it as ORIGINAL.BIN. */
   async function storeToDevice(s) {
     const finish = beginTransfer({ feature: "firmware", route: "usb" });
@@ -1330,27 +1296,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       finish("success");
     } catch (e) { finish("error", { error_code: "failed" }); throw e; }
   }
-
-  usbGet.addEventListener("click", async () => {
-    const s = session();
-    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
-    usbGet.disabled = true;
-    usbNote.hidden = false;
-    try {
-      if (!await fetchFromDevice(s)) return;
-      if (flow.phase !== "ready") { usbNote.hidden = true; toast(t("patcher.usb.decide"), "info", { stay: true }); return; }
-      usbNote.textContent = t("patcher.usb.checking");
-      await patchAndCheck();
-      if (!passed) { usbNote.hidden = true; toast(t("patcher.usb.failed"), "error", toRescue(testHelp())); return; }
-      await storeToDevice(s);
-      go(3);
-    } catch (e) {
-      usbNote.hidden = true;
-      toast(e.message, "error", toRescue("start"));
-    } finally {
-      usbGet.disabled = allowed(flow).busy;
-    }
-  });
 
   const megabytes = bytes => number(bytes / 0x100000, { maximumFractionDigits: 1 });
 
@@ -1381,6 +1326,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
     bootBusy = true;
     bootPut.disabled = bootLoad.disabled = true;
+    const release = s.reserve({ wait: true });
     try {
       await job(s);
       bootNote.textContent = t("patcher.boot.reading");
@@ -1389,6 +1335,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     } catch (e) {
       toast(e.message, "error");
     } finally {
+      release();
       bootNote.hidden = true;
       bootBusy = false;
       bootLoad.disabled = false;
@@ -1422,12 +1369,15 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
     usbPut.disabled = true;
     usbNote.hidden = false;
+    // A background read (the screen follow polls every second) may be on the line: wait for it, do not be refused as "busy".
+    const release = s.reserve({ wait: true });
     try {
       await storeToDevice(s);
     } catch (e) {
       usbNote.hidden = true;
       toast(e.message, "error", toRescue("start"));
     } finally {
+      release();
       usbPut.disabled = !allowed(flow).download || !htReady();
     }
   });

@@ -80,8 +80,8 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | Import onto factory slots | the target selector of IMPORT SAMPLE starts at the first slot the firmware accepts (19 on Korg's red, 275 with Hacktribe) and runs to 999, so a factory sample can be replaced. Red only; from 1.5 |
 | User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, up to 64 samples, plus DATA UTILITY > SAMPLE > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
 | KNOB LEDS | BLECH menu CUSTOMIZATION > LED > KNOB LEDS turns off the LEDs behind the knobs. |
-| Patterns folder | EXPORT/IMPORT PATTERN and ALL PATTERN work in `KORG/blechtribe/Patterns/`; the start loads no pattern file, a backup comes back only through IMPORT ALL PATTERN. Red, from 1.5, no device test |
-| Media folder | the loading animation `Media/loading.blla` is read from `KORG/blechtribe/Media/` at start, so changing it no longer needs a new `SYSTEM.VSB`. Red; from 1.5 |
+| Patterns folder | EXPORT/IMPORT PATTERN and ALL PATTERN work in `KORG/blechtribe/Patterns/`; IMPORT SAMPLE keeps its own [WAV folder](messungen/2026-12-09-import-browser-pfad.md) (German); the start loads no pattern file, a backup comes back only through IMPORT ALL PATTERN. Red, from 1.5, no device test |
+| Media folder | the loading animation `Media/loading.blla` is read from `KORG/blechtribe/Media/` at start, so changing it no longer needs a new `SYSTEM.VSB`. With the Electribe on USB the app writes `splash.bmp` and `loading.blla` there without a card reader (INFO flag `0x8000`; the blue takes only `splash.bmp`). Red; from 1.5, USB checked in the emulator only |
 | Card folder `blechtribe` | the device reads `KORG/blechtribe/` instead of `KORG/hacktribe/` (or `KORG/electribe sampler/` on Korg's original) |
 | BLECHTRIBE start image | the BLECHTRIBE splash screen |
 | Theme | own fonts and symbols for the display ([background, German](hintergrund/blech-theme.md)); a data-only patch |
@@ -91,11 +91,16 @@ All of them apply together. The page applies them in the browser, and the result
 
 ### Which firmware you can start from
 
-The page starts with two questions before the four steps: "Which Electribe do you have?" (blue, red, blue with
-Hacktribe, red with Hacktribe) and "What do you want?" (BLECHTRIBE, BLECHTRIBE + Hacktribe, or Update only; with Hacktribe
-already on it only BLECHTRIBE and update). Step 1 then shows only what that path needs: for an update the USB read and the
-field for the file from the card, otherwise Korg's file for the right Electribe (always the red one for Hacktribe) and
-the field. The choice sets the route on Korg's original and the Electribe for the head; an Electribe on the cable wins.
+The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black),
+"Which firmware runs on it?" (Original, Hacktribe, BLECHTRIBE, BLECHTRIBE + Hacktribe) and "What do you want?" with the
+goals that can be reached from there (`goalsFor` in `src/patcher.mjs`). From the original: BLECHTRIBE or BLECHTRIBE +
+Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, the same BLECHTRIBE (with or
+without Hacktribe) comes first, with the line "The app loads Korg's firmware and builds BLECHTRIBE again", then the other
+BLECHTRIBE and back to the original. On the blue with Hacktribe, BLECHTRIBE without Hacktribe goes only through the
+original. Every goal builds on Korg's firmware, which the app loads itself; the patcher never asks for the file from the
+card. The finished file goes into the folder the running firmware reads (`runningFolder`, `KORG/blechtribe/System/` under
+BLECHTRIBE). Step 1 shows Korg's file for the right Electribe (always the red one for Hacktribe); "Eigene Firmware" (own
+firmware) opens the field for a file of your own. The choice sets the route on Korg's original and the Electribe for the head; an Electribe on the cable wins.
 Dropping a file right away skips the questions and shows everything as before. Every step has a back button.
 
 - **Hacktribe 2.02** (the file from Hacktribe's package, sha256 `7cb4825c...`): optional, for those who already use Hacktribe.
@@ -147,7 +152,7 @@ German is only available through the app; the files on the release page are Engl
 
 ### A file that already has BLECHTRIBE
 
-A file with BLECHTRIBE of release 1.3.3 or later (over USB or dropped) gets the current set straight over it, no original
+A file with BLECHTRIBE of release 1.3.3 or later (dropped under "Eigene Firmware") gets the current set straight over it, no original
 needed, for Korg red, Korg blue and Hacktribe (red and blue head). `data/known-releases.json` (made by
 `tools/known-releases.mjs`, hashes and offsets only) lists every region those releases wrote. Each region must hold
 the original bytes or what a release wrote there, otherwise the file counts as unknown and nothing is patched. Free
@@ -272,7 +277,7 @@ firmware keeps its stacks lower (SP `0xC177FDFC`), and in the emulator the blue 
 `0xC274F000` over start, PLAY and STOP (source: measured in the emulator, not checked on a blue device). The pool needs
 no start value: the runtime fills every entry and all variables with zero when it loads a plugin.
 
-`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and FOLDER LIST (`tools/patch/blech_sysex.py`). The space between is free.
+`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and of the Media files, and FOLDER LIST (`tools/patch/blech_sysex.py`). The space between is free.
 
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not
@@ -329,7 +334,14 @@ After the download the page shows a guide with the card folder of your running s
 Then update through DATA UTILITY > SYSTEM > SOFTWARE UPDATE (3/3). With Korg’s original, older BLECHTRIBE or EXIT held at power-on, use SOFTWARE UPDATE directly in the flat DATA UTILITY list. If something goes wrong, the emergency switch (EXIT at
 power-on) is your first resort.
 
-**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device.
+**Over USB.** With an Electribe running BLECHTRIBE on the cable, step 4 offers "Über USB aufs Gerät schreiben" (write to
+the device over USB) next to saving and the download, for every goal, back to the original too. `storeUpdateFile` in
+`src/usb-update.mjs` puts the copy as `SYSTEM.VSB` into the running firmware's folder, the first time Korg's unpatched
+file as `ORIGINAL.BIN` beside it, reads both back and checks size and SHA-256. The message then names the way to
+SOFTWARE UPDATE on the device. When the wizard says Korg's firmware or Hacktribe runs, the button is not there: that
+firmware takes no file over USB.
+
+**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device. Without the app and without a card reader the same works from the command line: `python3 tools/device/usbfile.py boot put NAME FILE.VSB` puts the file there as `<NAME>.VSB`, `boot list` shows the VSB files of the folder, `boot delete NAME` deletes one. Like the app it checks the name, the size (exactly 0x200100 bytes) and the INFO flag, and deletes the file again on any error (test: `tools/device/test_usbfile.py`).
 
 **Trying it first in the emulator.** The button "Ich hab angst dass mein Gerät kaputt geht" ("I am afraid my device will break") puts your copy on the
 virtual card as the update file and inserts the card; your own file (Hacktribe) runs in the emulator. In

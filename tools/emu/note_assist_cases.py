@@ -410,16 +410,16 @@ def case_firmware_wins(payload, flash):
     box.tap_pad(0, hold=0.1, wait=0.1)
     before = box.hinted()
     box.m.press(KEYS["play"], True)        # PLAY by hand: at the device's pace the flash can end inside the 50 ms a key is held
-    flashed, seen_flash, t = None, False, 0.0
-    while t < 1.0 and not seen_flash:
-        box.run(0.01)
-        t += 0.01
-        if abs(t - 0.05) < 0.005:
+    flashed, seen_flash, step = None, False, 0
+    while step < 500 and not seen_flash:   # every 2 ms: the flash is short, and a code move shifts it by some ms against a 10 ms look
+        box.run(0.002)
+        step += 1
+        if step == 25:
             box.m.press(KEYS["play"], False)
         leds = box.leds()
         if leds.get(2) == (192, 0):
             seen_flash, flashed = True, dict(leds)
-    if t < 0.045:
+    if step < 25:
         box.m.press(KEYS["play"], False)
     held = None
     for _ in range(60):

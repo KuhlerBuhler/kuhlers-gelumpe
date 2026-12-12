@@ -54,13 +54,35 @@ export const BLECH = {
   INFO: 0x60, READ: 0x61, BEGIN: 0x62, DATA: 0x63, FLASH: 0x64, FILE_READ: 0x65, FILE_BEGIN: 0x66, PLUGIN_BEGIN: 0x67, EXEC: 0x6f,
   R_INFO: 0x68, R_READ: 0x69, R_BEGIN: 0x6a, R_DATA: 0x6b, R_FLASH: 0x6c, R_FILE_READ: 0x6d, R_FILE_BEGIN: 0x6e, R_EXEC: 0x70,
   FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, FILE_READ_STREAM: 0x74, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
-  FOLDER_LIST: 0x75, R_FOLDER_LIST: 0x7d,
+  FOLDER_LIST: 0x75, R_FOLDER_LIST: 0x7d, FX_SLOT: 0x76, R_FX_SLOT: 0x7e,
+  /**
+   * INFO flag: FX SLOT asks for a place of the insert (kind 1) or master effect menu (kind 2) up to FX_SLOTS. The firmware grows that menu
+   * in RAM to the place, never shorter, and says ok or why not; a record is written there afterwards. The next power-on has the
+   * firmware's length again (tools/patch/fx_card.s fx_slot_request).
+   */
+  FLAG_FX_SLOT: 0x4000,
+  /** the last place FX SLOT grows a menu to, as far as the card loader goes (tools/patch/fx_card.s FX_SLOTS) */
+  FX_SLOTS: 100,
   /**
    * INFO flag: the firmware files of the boot menu. PLUGIN BEGIN with FILE_OTHER in its offset writes KORG/blechtribe/System/<name>.VSB (never
    * SYSTEM: the device refuses that name in any case, and up to FILE_LIMIT), with length 0 it deletes the file; FOLDER LIST answers that folder's
    * entries one by one. Not on the blue Electribe 2, whose boot menu takes no file.
    */
   FLAG_BOOT_FILES: 0x2000,
+  /**
+   * INFO flag: start images and loading animations. PLUGIN BEGIN with FILE_MEDIA in its offset writes KORG/blechtribe/Media/<name>.bmp (with
+   * FILE_BLLA as well <name>.blla), up to MEDIA_LIMIT, the folder made when it is missing; with length 0 it deletes the file (on the blue
+   * Electribe 2, whose card code has no delete, it is left empty). FOLDER LIST with LIST_MEDIA lists that folder.
+   */
+  FLAG_MEDIA_FILES: 0x8000,
+  /** bit 30 of a PLUGIN BEGIN offset: a file in KORG/blechtribe/Media, <name>.bmp */
+  FILE_MEDIA: 0x40000000,
+  /** bit 29 as well: <name>.blla */
+  FILE_BLLA: 0x20000000,
+  /** offset plus length of a Media file: the largest loading animation the firmware reads (src/loading-anim.mjs MAX_BYTES) */
+  MEDIA_LIMIT: 0x4000,
+  /** the second word of FOLDER LIST: 0 lists KORG/blechtribe/System, this lists KORG/blechtribe/Media */
+  LIST_MEDIA: 1,
   /** bytes of the name in a FOLDER LIST answer, behind its four words */
   LIST_NAME: 64,
   /** INFO flag: FILE READ STREAM answers up to STREAM_MAX blocks to one request, and a request sent right behind the one being answered is queued (before this flag it was not safe) */
@@ -170,12 +192,12 @@ export function classify(msg, channel) {
   // the Sampler's model byte, or the blue Electribe 2's for BLECH's own replies (its update file goes the same way)
   const ours = channel != null && [DEVICE_ID, 0x23].some(model => head(channel, model).every((b, i) => d[1 + i] === b));
   if (!ours) return "other";
-  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST].includes(d[6])) return "other";
+  if (d[5] !== DEVICE_ID && ![BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_EXEC, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.R_FOLDER_LIST, BLECH.R_FX_SLOT].includes(d[6])) return "other";
   return { [READ_REPLY]: "read", [FUNC.PATTERN_DUMP]: "pattern", [FUNC.GLOBAL_DUMP]: "global", [WRITE_ACK]: "ack", [PATTERN_ACK]: "ack",
     [BLECH.R_INFO]: "blech-info", [BLECH.R_READ]: "blech-read", [BLECH.R_BEGIN]: "blech-begin", [BLECH.R_DATA]: "blech-data",
     [BLECH.R_FILE_READ]: "blech-file-read", [BLECH.R_FILE_BEGIN]: "blech-file-begin", [BLECH.R_FLASH]: "blech-flash", [BLECH.R_EXEC]: "blech-exec",
     [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc",
-    [BLECH.R_FOLDER_LIST]: "blech-folder-list" }[d[6]] ?? "other";
+    [BLECH.R_FOLDER_LIST]: "blech-folder-list", [BLECH.R_FX_SLOT]: "blech-fx-slot" }[d[6]] ?? "other";
 }
 
 function checkHead(d, channel, func, model = DEVICE_ID) {
@@ -287,8 +309,16 @@ export function blechPluginBegin(channel, offset, length, crc, name, model = DEV
   return blechFrame(channel, BLECH.PLUGIN_BEGIN, [...words(offset, length, crc), ...raw, ...new Array(BLECH.NAME_MAX - raw.length).fill(0)], model);
 }
 
-/** A request for entry `index` of KORG/blechtribe/System (FLAG_BOOT_FILES). */
-export const blechFolderList = (channel, index, model = DEVICE_ID) => blechFrame(channel, BLECH.FOLDER_LIST, words(index, 0), model);
+/** A request for entry `index` of KORG/blechtribe/System (FLAG_BOOT_FILES), or of KORG/blechtribe/Media with `folder` LIST_MEDIA (FLAG_MEDIA_FILES). */
+export const blechFolderList = (channel, index, model = DEVICE_ID, folder = 0) => blechFrame(channel, BLECH.FOLDER_LIST, words(index, folder), model);
+
+/** The kinds of FX SLOT: 1 the insert effects, 2 the master effects. */
+export const FX_SLOT_KIND = { ifx: 1, mfx: 2 };
+/** A request for place `slot` (1-based) of the `kind` ("ifx" or "mfx") menu (FLAG_FX_SLOT). */
+export function blechFxSlot(channel, kind, slot, model = DEVICE_ID) {
+  if (!FX_SLOT_KIND[kind]) throw new RangeError(`effect kind ${kind}`);
+  return blechFrame(channel, BLECH.FX_SLOT, words(FX_SLOT_KIND[kind], slot), model);
+}
 
 /** The names of BLECH's commands in its reply errors. */
 const READ = text("sysex.op.blechRead");
@@ -300,6 +330,7 @@ const FILE_COPY = text("sysex.op.fileCopy");
 const FILE_DELETE = text("sysex.op.fileDelete");
 const FILE_CHECK = text("sysex.op.fileCheck");
 const FOLDER_LIST = text("sysex.op.folderList");
+const FX_SLOT = text("sysex.op.fxSlot");
 const WRITE_ADDRESS = text("sysex.op.blechWriteAddress");
 const WRITE_DATA = text("sysex.op.blechWriteData");
 
@@ -379,6 +410,13 @@ export function parseBlechFolderList(msg, channel, model = DEVICE_ID) {
   const raw = payload.slice(16, 16 + BLECH.LIST_NAME);
   const end = raw.indexOf(0);
   return { name: String.fromCharCode(...(end < 0 ? raw : raw.slice(0, end))), size: word(2), folder: !!(word(3) & 0x10) };
+}
+
+/** The answer to FX SLOT: the place asked for and how long the menu is now; a refusal (out of range, no preset tables) is thrown. */
+export function parseBlechFxSlot(msg, channel, model = DEVICE_ID) {
+  const { word } = blechWords(msg, channel, BLECH.R_FX_SLOT, 4, FX_SLOT, model);
+  if (word(0) !== BLECH.STATUS.OK) throw new BlechError(word(0), FX_SLOT);
+  return { kind: word(1), slot: word(2), count: word(3) };
 }
 
 /** The answer to FILE COPY: the bytes copied and the CRC-32 of them. */

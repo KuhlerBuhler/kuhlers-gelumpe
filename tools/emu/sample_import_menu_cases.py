@@ -23,6 +23,12 @@ MEMORY_FULL = 0x21
 DEST_USED = 0xC007DEAC          # the firmware's own test: 1 when the slot's sample is in the DSP         # the selector has the name of the slot it shows in r0
 
 
+def not_the_wave(dsp):
+    """The DSP writes outside DRAW WAVE's fixed place: its loop is rendered at the first frame after the main screen and again
+    when a part's OSC EDIT changes it, which with code moved can land inside a case; no import writes there."""
+    return {at: v for at, v in dsp.items() if not c.DRAWN_WAVE_AT <= at < c.DRAWN_WAVE_AT + 1024}
+
+
 def ready(box):
     return box.until(lambda: box.u32(c.spec.BOOT_LEASE) == 0 and box.m.screen() == 1, 30.0, 0.2)
 
@@ -118,6 +124,8 @@ def cases(payload, *, missing=False, large=False, close_failure=False, live_targ
 
         close = c.spec.FIRMWARE["F_CLOSE"]
         box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, fail_source_close, begin=close, end=close)
+    # the boot's last DSP upload (0x1C65AC0, from 0xC004EF8C) lands a few ms around ready(), as code layout decides
+    box.run(0.5)
     before = dict(box.dsp)
     steps = [("menu", 1), ("turn1", 1), ("menu", 1), ("turn2", 1), ("menu", 3), ("menu", 1)]
     found = c.steps_on(box, "import sample", steps)
@@ -143,7 +151,7 @@ def cases(payload, *, missing=False, large=False, close_failure=False, live_targ
     if live_target:
         box.until(lambda: box.resident(TARGET), 10.0)
     still_unloaded = not box.resident(TARGET)
-    no_dsp_write = not reserves and before == box.dsp
+    no_dsp_write = not reserves and not_the_wave(before) == not_the_wave(box.dsp)
     at_import = live_target and on_card
     loaded_at_import = box.resident(TARGET) and box.dsp_bytes(*box.extent(TARGET)) == pcm
     kept = set(resident_before) <= set(box.residents())
@@ -214,7 +222,7 @@ def occupied_case(payload, flash=None):
         unchanged = volume.read(path) == before
     finally:
         volume.close()
-    no_dsp_write = box.dsp == pcm_before and not box.resident(500)
+    no_dsp_write = not_the_wave(box.dsp) == not_the_wave(pcm_before) and not box.resident(500)
     return c.entry("native_wav_import_refuses_an_unconfirmed_occupied_card_slot",
                    found and not resident_before and unchanged and no_dsp_write
                    and status == [4] and not box.m.asserts,
@@ -344,8 +352,9 @@ def destination_names_case(payload, flash=None):
     def table(slot):
         return bytes(box.m.uc.mem_read(c.NAMES + slot * 32 + 12, 16)).split(b"\0")[0].decode("latin-1")
 
-    # a factory slot with its sample in the DSP, when the build and the flash give one
-    factory = [slot for slot in range(499, 17, -1) if box.dev.call(DEST_USED, 0, slot)][:1]
+    # a factory slot with its sample in the DSP, when the build and the flash give one; 498 is DRAW WAVE's, the selector
+    # steps over it
+    factory = [slot for slot in range(497, 17, -1) if box.dev.call(DEST_USED, 0, slot)][:1]
     slots = factory + [300, 500, 501, 502, 503]
     found = look(slots)
     expected = {slot: table(slot) for slot in slots}

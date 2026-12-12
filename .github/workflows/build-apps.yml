@@ -61,14 +61,7 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        run: |
-          # the runner's mirror list starts with azure.archive.ubuntu.com, which went down on 2026-11-11 together
-          # with archive.ubuntu.com; apt spreads requests over every mirror in the list, so list only kernel.org
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo http://mirrors.edge.kernel.org/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev
       - run: npm ci
       - name: Tauri CLI
         env:
@@ -79,14 +72,16 @@ jobs:
           prebuilt() {
             gh release download "tauri-cli-v$TAURI_CLI_VERSION" --repo tauri-apps/tauri --pattern "$archive" --dir "$RUNNER_TEMP/tauri-cli" &&
               mkdir -p "$RUNNER_TEMP/tauri-cli/bin" &&
+              # The Windows runner has no unzip, and Git Bash's tar is GNU tar, which cannot read a .zip; macOS's bsdtar can.
               case "$archive" in
-                *.tgz) tar xzf "$RUNNER_TEMP/tauri-cli/$archive" -C "$RUNNER_TEMP/tauri-cli/bin" ;;
-                *) unzip -o -q "$RUNNER_TEMP/tauri-cli/$archive" -d "$RUNNER_TEMP/tauri-cli/bin" ;;
+                *windows*) pwsh -NoProfile -Command "Expand-Archive -Force -LiteralPath '$RUNNER_TEMP/tauri-cli/$archive' -DestinationPath '$RUNNER_TEMP/tauri-cli/bin'" ;;
+                *) tar -xf "$RUNNER_TEMP/tauri-cli/$archive" -C "$RUNNER_TEMP/tauri-cli/bin" ;;
               esac &&
-              mv "$RUNNER_TEMP"/tauri-cli/bin/cargo-tauri* ~/.cargo/bin/
+              mv -f "$RUNNER_TEMP"/tauri-cli/bin/cargo-tauri* ~/.cargo/bin/
           }
-          # No prebuilt file for this system or the download fails: compile it as before.
-          prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
+          # No prebuilt file for this system or the download fails: compile it as before. --force, as the Rust cache
+          # may have brought back a cargo-tauri of its own.
+          prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked --force
           cargo tauri --version
       - run: node tools/set-version.mjs "$VERSION"
         env:
@@ -179,14 +174,7 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        run: |
-          # the runner's mirror list starts with azure.archive.ubuntu.com, which went down on 2026-11-11 together
-          # with archive.ubuntu.com; apt spreads requests over every mirror in the list, so list only kernel.org
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo http://mirrors.edge.kernel.org/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
       - run: node tools/build-site.mjs
       - name: Stand-in for the sidecar
         run: |

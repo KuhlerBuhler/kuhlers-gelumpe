@@ -21,6 +21,8 @@ import { parseUnits, setUnits, unitFor, hex } from "../../src/units.mjs";
 import { tableEntry } from "../../src/map/address.mjs";
 import { addPreset, locatePresets, pointersMatch, presetRoom, recordOf, RECORD } from "../../src/presets.mjs";
 import { exportPresets } from "../../src/export.mjs";
+import { canGrowSlots, requestFxSlot } from "../../src/device-fx.mjs";
+import { BLECH } from "../../src/protocol.mjs";
 import { presetFile, presetFileName, readPresetFile, PRESET_EXT } from "../../src/preset-file.mjs";
 import { checkName, checkDetail } from "../../src/patcher.mjs";
 import { GROUPS, labelFor } from "../../data/map/fx-labels.mjs";
@@ -662,6 +664,8 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
     /** Refresh an untouched preset from the running session. */
     refresh() { if (state.image && state.slot && !state.dirty) return openSlot(state.slot, { refresh: true }); },
     get loaded() { return !!state.image; },
+    /** A device on this panel's port, or the running emulator, that writeRecord can send to. */
+    get canSend() { return !!target() || (!!live && !!emulator?.()?.port?.running); },
     /** An edit of the open preset that was not sent or written yet. */
     get dirty() { return state.dirty; },
     /** The presets of the loaded firmware and what their parameters are called, for the level overview; null before a firmware is loaded. */
@@ -671,6 +675,20 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
         /** Where a record is in the RAM of a running device: Hacktribe's table, or Korg's record found through the pointer arrays. */
         address: (kind, slot) => (state.stock ? { ram: recordOf(state.base, kind, slot).ram, size: RECORD } : tableEntry(`table.${kind}`, slot - 1)),
       } : null;
+    },
+    /**
+     * The places past the `kind` menu, up to FX_SLOTS, that hold no preset and that the connected device or the running emulator can make room
+     * for (FX SLOT); empty when its firmware cannot, or nothing is connected.
+     */
+    async freeSlots(kind) {
+      if (!state.image) return [];
+      const session = await pick();
+      const room = presetRoom(state.image.bytes, kind);
+      if (!room || !canGrowSlots(session?.device)) return [];
+      const taken = new Set(state.image.list(kind).map(x => x.slot));
+      const out = [];
+      for (let slot = room.count + 1; slot <= Math.min(BLECH.FX_SLOTS, room.capacity); slot++) if (!taken.has(slot)) out.push(slot);
+      return out;
     },
     /** Open a preset by the number the device shows; false when the loaded file has no such slot. */
     open(kind, slot) {
@@ -682,7 +700,9 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
     },
     /**
      * Writes a record built elsewhere (the Baukasten) live into `slot`, through the same gate as Live ins RAM.
-     * `make(before, records)` builds it from what the slot holds now and the other records of its kind.
+     * `make(before, records)` builds it from what the slot holds now and the other records of its kind. A free place past the menu
+     * (freeSlots) holds a reserve record without a name: the effect is built on the first preset instead, and the device is asked to make
+     * room there (FX SLOT) before the record goes out.
      * @returns {Promise<{ok: true} | {ok: false, reason: string}>}
      */
     async writeRecord(kind, slot, make) {
@@ -692,10 +712,15 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
         const off = emulator?.()?.firmware && !emulator().port?.running;
         return { ok: false, reason: state.why ?? (off ? t("presets.emuOff") : t("presets.noSessionDevice")) };
       }
+      const listed = state.image.list(kind);
       const before = Uint8Array.from(state.image.read(kind, slot).bytes);
-      const made = make(before, state.image.list(kind).map(x => Uint8Array.from(x.record.bytes)));
+      const free = !listed.some(x => x.slot === slot);
+      if (free && !canGrowSlots(session.device)) return { ok: false, reason: t("presets.slot.noGrow") };
+      if (free && !listed.length) return { ok: false, reason: t("presets.needsFirmware") };
+      const base = free ? Uint8Array.from(listed[0].record.bytes) : before;
+      const made = make(base, listed.map(x => Uint8Array.from(x.record.bytes)));
       if (!made.ok) return made;
-      const edit = { kind: "fxRecord", table: kind, slot, bytes: made.record, before, unknownChanges: unknownChanges(before, made.record) };
+      const edit = { kind: "fxRecord", table: kind, slot, bytes: made.record, before, unknownChanges: unknownChanges(base, made.record) };
       if (state.stock) edit.ram = recordOf(state.base, kind, slot)?.ram;
       const release = session.reserve();
       try {
@@ -705,6 +730,11 @@ export function fxPanel(root, { device, prefix = "cee", embedded = false, onSent
         if (checked.verdict === "confirm") {
           const text = checked.reasons.map(r => `${SEVERITY[r.severity] ? t(SEVERITY[r.severity][1]) : r.severity}: ${r.message}`).join("\n");
           if (!(await window.ui.confirm({ title: t("samples.confirm.title"), text, confirmLabel: t("backup.send.confirm"), danger: false }))) return { ok: false, reason: "", cancelled: true };
+        }
+        // The device makes room first and says so; only then is the record written.
+        if (free) {
+          const room = await requestFxSlot(session, kind, slot);
+          if (!room.ok) return { ok: false, reason: t(room.reason === "noSlot" ? "presets.slot.noGrow" : "presets.slot.refused", { slot }) };
         }
         const result = await whenIdle(session, () => session.apply(edit, { confirmed: checked.token }));
         if (result.needsConfirmation) return { ok: false, reason: t("backup.changed") };

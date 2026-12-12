@@ -643,18 +643,31 @@ ft_first:
 ; The three calls of the parameter window's draw function (KP_TITLE_AT, KP_VALUE_AT, KP_CHECK_AT, per build in script_hooks.py)
 ; branch here with r0 = the window: for our code the title "KEY", the note, and no extra mark; any other code goes on to the
 ; firmware's function, which returns to the draw function behind the call.
+; OSC EDIT (code 1) on a part that plays DRAWN WAVE: the title "WAVE BRIGHT" and the harmonics as the value
+; (paint_osc_edit, paint_osc_value in script_paint_osc.s; the blue's stub answers 0).
 kp_title_hook:
     ldr lr, =KP_TITLE_AT+4
     ldr r12, [r0, #KP_WIN_CODE]
     cmp r12, #KP_CODE
     ldreq r0, =str_kp_title
     bxeq lr
+    cmp r12, #1
+    bne kp_title_fw
+    push {r0, lr}
+    bl paint_osc_edit
+    cmp r0, #0
+    pop {r0, lr}
+    ldrne r0, =str_po_bright
+    bxne lr
+kp_title_fw:
     ldr r12, =KP_TITLE_FN
     bx r12
 
 kp_value_hook:
     ldr lr, =KP_VALUE_AT+4
     ldr r12, [r0, #KP_WIN_CODE]
+    cmp r12, #1
+    beq kp_value_osc
     cmp r12, #KP_CODE
     ldrne r12, =KP_VALUE_FN
     bxne r12
@@ -666,6 +679,17 @@ kp_value_hook:
     ldr r0, =kp_names
     add r0, r0, r12, lsl #2
     bx lr
+
+kp_value_osc:
+    push {r4, lr}
+    ldr r12, =KP_VALUE_FN
+    blx r12                     ; the firmware's own value first (it marks the window drawn), its text in r0
+    mov r4, r0
+    bl paint_osc_edit
+    cmp r0, #0
+    moveq r0, r4
+    blne paint_osc_value
+    pop {r4, pc}
 
 kp_check_hook:
     ldr lr, =KP_CHECK_AT+4

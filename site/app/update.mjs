@@ -6,8 +6,8 @@
  * installs it from inside the app (src-tauri/src/update.rs): in place with a
  * restart where the updater can, else through the downloaded installer.
  * With "Beta-Versionen installieren" on (settings.mjs) the beta counts too: the
- * prerelease "beta" that .github/workflows/beta.yml replaces with every merge to
- * develop, named by its version ("1.5.0-beta.12"). The newer of the two wins.
+ * prerelease "beta" that .github/workflows/beta.yml replaces each time it runs
+ * on develop, named by its version ("1.5.0-beta.12"). The newer of the two wins.
  */
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { t } from "./i18n.mjs";
