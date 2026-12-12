@@ -48,9 +48,9 @@ def coefficients(points):
     return out
 
 
-def render(points):
-    """The 512 signed 16-bit samples of one loop."""
-    coef = coefficients(points)
+def render(points, harmonics=HARMONICS):
+    """The 512 signed 16-bit samples of one loop, from harmonics 1 to `harmonics` (OSC EDIT, script_paint_osc.s paint_bright)."""
+    coef = [c if h < harmonics else (0, 0) for h, c in enumerate(coefficients(points))]
     bound = sum(abs(a) + abs(b) for a, b in coef)
     if bound == 0:
         return [0] * SAMPLES
@@ -68,6 +68,11 @@ def render(points):
         return pcm
     k = (PEAK << 15) // peak
     return [(v * k) >> 15 for v in pcm]
+
+
+def bright(osc_edit):
+    """OSC EDIT 0 to 127 -> the harmonics the wave plays, 32 to 1 (paint_bright)."""
+    return 32 - min(osc_edit, 127) * 31 // 127
 
 
 def table_words():
