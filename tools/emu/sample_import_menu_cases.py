@@ -118,6 +118,8 @@ def cases(payload, *, missing=False, large=False, close_failure=False, live_targ
 
         close = c.spec.FIRMWARE["F_CLOSE"]
         box.m.uc.hook_add(c.unicorn.UC_HOOK_CODE, fail_source_close, begin=close, end=close)
+    # the boot's last DSP upload (0x1C65AC0, from 0xC004EF8C) lands a few ms around ready(), as code layout decides
+    box.run(0.5)
     before = dict(box.dsp)
     steps = [("menu", 1), ("turn1", 1), ("menu", 1), ("turn2", 1), ("menu", 3), ("menu", 1)]
     found = c.steps_on(box, "import sample", steps)

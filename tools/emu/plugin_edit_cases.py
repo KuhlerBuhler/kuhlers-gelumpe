@@ -219,6 +219,9 @@ def edit_cases(vsb, flash, built):
     out = []
     # the firmware's own knob: LEVEL of part 0 to a value, then the plugin sets the same value in another device
     knob, _ = running(vsb, flash, built, compiled({"edit": PROGRAMS["edit"].replace("LEVEL", "0")})["programs"], "edit")
+    # let the plugin's first run settle: a knob in the same ms races the firmware's lazy static at 0xC00405EC
+    # (guard 0xC0348824) between the UI task and the plugin task, a race that only code layout decides
+    knob.run(0.5)
     before = knob.read(pattern(knob), 0x4900)
     knob.m.send([2, 0, 0, 60, 0])
     knob.run(0.3)
