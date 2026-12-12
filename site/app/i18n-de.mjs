@@ -1695,7 +1695,6 @@ export default {
   "patcher.goal.wrong.ht": "In dieser Datei steckt Hacktribe. Für BLECHTRIBE ohne Hacktribe brauchst du Korgs Original 2.02 für {device}.",
   "patcher.goal.wrong.blue": "Aus der Firmware der blauen geht kein Hacktribe. Für BLECHTRIBE mit Hacktribe nimm Korgs Firmware der roten oder deine Hacktribe-Datei.",
   "patcher.esx.goal.wrong": "Das ist nicht das OS der ESX-1. Für die ESX-1 brauchst du die drei Dateien ihrer Firmware mit Korgs OS 1.02.",
-  "patcher.target.usb": "Die App legt die neue Datei über USB auf die SD-Karte der Electribe, hierhin:",
   "patcher.done.original.title": "Zurück zu Korgs Original",
   "patcher.done.original.vsb": "Kopiere die gespeicherte {file} nach {folder}, in den Ordner der Firmware, die jetzt läuft, und leg sie dort allein hin. Sie muss genau SYSTEM.VSB heißen. Fehlt der Ordner, leg ihn an.",
   "patcher.done.original.after": "Danach liest Korgs Firmware {reads}. Willst du Patterns und Samples behalten, kopier sie von {from} dorthin.",

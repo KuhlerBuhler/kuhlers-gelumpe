@@ -1652,7 +1652,6 @@ export default {
   "patcher.goal.wrong.ht": "V tomto souboru je Hacktribe. Pro BLECHTRIBE bez Hacktribe potřebuješ originál Korg 2.02 pro {device}.",
   "patcher.goal.wrong.blue": "Z firmwaru modré Hacktribe nevznikne. Pro BLECHTRIBE s Hacktribe vezmi firmware Korg pro červenou nebo svůj soubor Hacktribe.",
   "patcher.esx.goal.wrong": "Tohle není OS ESX-1. Pro ESX-1 potřebuješ tři soubory jejího firmwaru s OS 1.02 od Korgu.",
-  "patcher.target.usb": "Aplikace uloží nový soubor přes USB na SD kartu Electribe, sem:",
   "patcher.done.original.title": "Zpět k originálu Korg",
   "patcher.done.original.vsb": "Zkopíruj uložený {file} do {folder}, do složky firmwaru, který teď běží, a nech ho tam samotný. Musí se jmenovat přesně SYSTEM.VSB. Když složka chybí, vytvoř ji.",
   "patcher.done.original.after": "Potom firmware Korg čte {reads}. Chceš-li si nechat patterny a samply, zkopíruj je tam z {from}.",

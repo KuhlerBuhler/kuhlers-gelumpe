@@ -1652,7 +1652,6 @@ export default {
   "patcher.goal.wrong.ht": "В этом файле есть Hacktribe. Для BLECHTRIBE без Hacktribe нужен оригинал Korg 2.02 для {device}.",
   "patcher.goal.wrong.blue": "Из прошивки синей Hacktribe не сделать. Для BLECHTRIBE с Hacktribe возьми прошивку Korg для красной или свой файл Hacktribe.",
   "patcher.esx.goal.wrong": "Это не OS ESX-1. Для ESX-1 нужны три файла её прошивки с OS 1.02 от Korg.",
-  "patcher.target.usb": "Приложение запишет новый файл по USB на SD-карту Electribe, вот сюда:",
   "patcher.done.original.title": "Назад к оригиналу Korg",
   "patcher.done.original.vsb": "Скопируй сохранённый {file} в {folder}, папку прошивки, которая сейчас работает, и положи его туда одного. Он должен называться точно SYSTEM.VSB. Если папки нет, создай её.",
   "patcher.done.original.after": "После этого прошивка Korg читает {reads}. Чтобы сохранить паттерны и сэмплы, скопируй их туда из {from}.",

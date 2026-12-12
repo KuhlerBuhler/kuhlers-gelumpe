@@ -1652,7 +1652,6 @@ export default {
   "patcher.goal.wrong.ht": "Ce fichier contient Hacktribe. Pour BLECHTRIBE sans Hacktribe, il te faut l'original 2.02 de Korg pour {device}.",
   "patcher.goal.wrong.blue": "Le firmware de la bleue ne donne pas Hacktribe. Pour BLECHTRIBE avec Hacktribe, prends le firmware Korg de la rouge ou ton fichier Hacktribe.",
   "patcher.esx.goal.wrong": "Ce n'est pas l'OS de l'ESX-1. Pour l'ESX-1, il te faut les trois fichiers de son firmware avec l'OS 1.02 de Korg.",
-  "patcher.target.usb": "L'appli dépose le nouveau fichier par USB sur la carte SD de l'Electribe, ici :",
   "patcher.done.original.title": "Retour à l'original de Korg",
   "patcher.done.original.vsb": "Copie le {file} enregistré dans {folder}, le dossier du firmware qui tourne maintenant, et mets-le seul là-dedans. Il doit s'appeler exactement SYSTEM.VSB. Si le dossier manque, crée-le.",
   "patcher.done.original.after": "Ensuite le firmware de Korg lit {reads}. Pour garder patterns et samples, copie-les depuis {from}.",

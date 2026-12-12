@@ -1652,7 +1652,6 @@ export default {
   "patcher.goal.wrong.ht": "W tym pliku jest Hacktribe. Do BLECHTRIBE bez Hacktribe potrzebujesz oryginału Korga 2.02 dla {device}.",
   "patcher.goal.wrong.blue": "Z firmware niebieskiego nie powstanie Hacktribe. Do BLECHTRIBE z Hacktribe weź firmware Korga dla czerwonego albo swój plik Hacktribe.",
   "patcher.esx.goal.wrong": "To nie jest OS ESX-1. Dla ESX-1 potrzebujesz trzech plików jej firmware z OS 1.02 Korga.",
-  "patcher.target.usb": "Aplikacja zapisze nowy plik przez USB na karcie SD Electribe, tutaj:",
   "patcher.done.original.title": "Powrót do oryginału Korga",
   "patcher.done.original.vsb": "Skopiuj zapisany {file} do {folder}, folderu firmware, który teraz działa, i zostaw go tam samego. Musi się nazywać dokładnie SYSTEM.VSB. Jeśli folderu brak, utwórz go.",
   "patcher.done.original.after": "Potem firmware Korga czyta {reads}. Aby zachować patterny i sample, skopiuj je tam z {from}.",

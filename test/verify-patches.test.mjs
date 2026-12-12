@@ -193,7 +193,7 @@ test("the ESX-1's check runs beside the Electribe 2's, each for its own paths, a
   const job = name => workflow.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|$)`))[1];
   const condition = name => job(name).match(/\n    if: >-\n((?:      .*\n)+)/)[1].replace(/\s+/g, " ").trim();
   // GitHub's expressions as JavaScript: strings in double quotes, == and != strict
-  const evaluate = (expr, ctx) => runInNewContext(expr.replace(/'/g, '"').replace(/ != /g, " !== ").replace(/ == /g, " === "), ctx);
+  const evaluate = (expr, ctx) => runInNewContext(expr.replace(/'/g, '"').replace(/\.cache-matched-key/g, '["cache-matched-key"]').replace(/ != /g, " !== ").replace(/ == /g, " === "), ctx);
   // the fork rule of verify, on the ESX-1's own answer
   assert.equal(condition("verify-esx"), condition("verify").replace("needs.ref.outputs.run ==", "needs.ref.outputs.run_esx =="));
   for (const [run_esx, event_name, fork, expected] of [
@@ -220,9 +220,11 @@ test("the ESX-1's check runs beside the Electribe 2's, each for its own paths, a
   const output = name => job("ref").match(new RegExp(`\\n      ${name}: \\$\\{\\{ (.*) \\}\\}\\n`))[1];
   for (const [event_name, run, run_esx] of [["push", "true", "true"], ["workflow_dispatch", "true", "false"]]) {
     const github = { event_name };
-    const narrows = steps.filter(s => /\brun(_esx)?=false/.test(s) && evaluate(s.match(/(?:^|\n\s+)if: (.*)\n/)?.[1] ?? "true", { github }));
+    // no marker of an earlier passed check (tools/ci/verify-key.mjs) is there: that one skips the Electribe 2's check only
+    const known = { draft: { outputs: {} }, own: { outputs: {} }, paths: { outputs: {} }, marker: { outputs: {} }, passed: { outputs: {} } };
+    const narrows = steps.filter(s => /\brun(_esx)?=false/.test(s) && evaluate(s.match(/(?:^|\n\s+)if: (.*)\n/)?.[1] ?? "true", { github, steps: known }));
     assert.deepEqual(narrows, [], `no step narrows a ${event_name}`);
-    const ctx = { github, steps: { own: { outputs: {} }, paths: { outputs: {} } } };
+    const ctx = { github, steps: known };
     assert.equal(evaluate(output("run"), ctx), run, event_name);
     assert.equal(evaluate(output("run_esx"), ctx), run_esx, event_name);
     assert.equal(evaluate(condition("verify-esx"), { ...ctx, needs: { ref: { outputs: { run_esx } } } }), run_esx === "true", event_name);
