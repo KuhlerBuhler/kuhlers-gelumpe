@@ -408,16 +408,20 @@ test("changelogs: a new release puts a ! on the entry, opening it shows the rele
   await page.goto(h.url);
   await page.locator("#cee-tab-changelog .cee-nav-badge").waitFor();
   await page.click("#cee-tab-changelog");
-  // GitHub's release links its heading; the versions it lacks come from the notes the app carries, without a link.
+  // The newest release gets the download card on top: this system's app first, the patch below.
+  const card = page.locator("#cee-changelog .cee-get");
+  await card.waitFor();
+  assert.equal(await card.locator("h2").textContent(), "Kuhlers GELUMPE 1.3.0");
+  assert.match(await card.locator(".cee-get-btn.cee-primary .cee-get-label").textContent(), /^App für (Mac mit Apple-Chip|Windows|Linux)$/);
+  assert.equal(await card.locator("a[href='https://example.invalid/BLECH.patch']").count(), 1);
+  // Older versions wait behind a button; GitHub's release links its heading, the carried notes have no link.
+  await page.click("#cee-changelog .cee-releases-older");
   const release = page.locator("#cee-changelog .cee-release").filter({ has: page.locator("h2 a") });
   assert.equal(await release.count(), 1);
   assert.ok(await page.locator("#cee-changelog .cee-release").count() > 1, "the carried notes stand beside it");
   assert.equal(await release.locator("h2 a").textContent(), "v1.3.0", "the version is the heading and the link to GitHub");
   assert.equal(await release.locator(".cee-state").count(), 0, "no Aktuell: the newest stands on top anyway");
-  const buttons = await release.locator(".cee-release-get a").allTextContents();
-  assert.equal(buttons.length, 2, "one app for this system and the patch, not every file");
-  assert.equal(buttons[1], "Patch herunterladen");
-  assert.match(buttons[0], /^App für (Mac mit Apple-Chip|Windows|Linux)$/);
+  assert.equal(await release.locator(".cee-release-get a").count(), 0, "the newest release's files are in the card, not in the list");
   assert.equal(await release.locator("li strong").textContent(), "Changelogs");
   assert.equal(await release.locator("a[href='https://github.com/KuhlerBuhler/kuhlers-gelumpe']").count(), 1);
   assert.equal(await page.locator("#cee-tab-changelog .cee-nav-badge").count(), 0);

@@ -344,7 +344,7 @@ export default {
   "changelog.app.windows": "Приложение для Windows",
   "changelog.app.linux": "Приложение для Linux",
   "changelog.app.android": "Приложение для Android",
-  "changelog.patch": "Скачать патч",
+  "changelog.title": "Kuhlers GELUMPE {version}",
   "changelog.app.linuxDeb": "Приложение для Linux (.deb)",
   "changelog.latest": "Последняя версия",
   "changelog.latestSub": "{date} · приложение и BLECHTRIBE {version}",

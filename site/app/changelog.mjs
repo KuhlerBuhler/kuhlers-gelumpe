@@ -157,7 +157,7 @@ function downloadCard(r) {
   return el("section", { className: "cee-get" }, [
     el("div", { className: "cee-get-head" }, [
       el("span", { className: "cee-get-kicker", textContent: t("changelog.latest") }),
-      el("h2", { textContent: `Kuhlers GELUMPE ${version}` }),
+      el("h2", { textContent: t("changelog.title", { version }) }),
       el("span", { className: "muted", textContent: t("changelog.latestSub", { date: date(r.published_at), version }) }),
     ]),
     plan.main.length ? el("div", { className: "cee-get-buttons" }, plan.main.map(button)) : null,
