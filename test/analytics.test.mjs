@@ -196,3 +196,24 @@ test("physical and emulator sessions remain explicitly distinguishable without d
     assert.doesNotMatch(JSON.stringify(requests), /private-device|device_name/);
   }
 });
+
+test("tabs opened before consent share one identity across opt-in and withdrawal", () => {
+  const { client: first, storage } = fixture();
+  const { client: second, requests } = fixture({ storage, uuid: () => "11111111-1111-4111-8111-111111111111" });
+  first.setConsent({ app: true });
+  first.track("page_viewed", { page: "scripts" });
+  second.refreshConsent();
+  second.track("page_viewed", { page: "scripts" });
+  const initial = first.analyticsIdentity();
+  assert.equal(second.analyticsIdentity(), initial);
+  assert.equal(requests[0].body.properties.distinct_id, initial);
+  first.setConsent({ app: false });
+  second.refreshConsent();
+  assert.equal(second.analyticsIdentity(), null);
+  first.setConsent({ app: true });
+  first.track("page_viewed", { page: "scripts" });
+  second.refreshConsent();
+  second.track("page_viewed", { page: "scripts" });
+  assert.notEqual(first.analyticsIdentity(), initial);
+  assert.equal(second.analyticsIdentity(), first.analyticsIdentity());
+});

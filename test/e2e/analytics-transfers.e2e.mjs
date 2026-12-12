@@ -85,6 +85,23 @@ for (const route of ["usb", "sd"]) test(`a real plugin catalog action reports on
   assert.equal(payload.properties.item_id, "snake");
   assert.equal(await page.evaluate(() => window.__transferWrites.length), 1, "the real UI reached the mocked destination once");
   assert.ok(await page.evaluate(() => window.__transferWrites[0].length ?? window.__transferWrites[0].bytes.length) > 0);
+  await page.click("#cee-detail-copy");
+  assert.equal(await page.locator("#cee-script-name").inputValue(), "snake");
+  await page.evaluate(() => {
+    const view = document.getElementById("cee-script-editor").view;
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'korg.onEvent("frame", () => { korg.display.clear(); });' } });
+  });
+  await page.click("#cee-script-preview");
+  const probe = page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/") && request.method() === "POST" && request.postDataJSON()?.event === "operation_result" && request.postDataJSON()?.properties.step === "probe");
+  await page.click("#cee-script-probe");
+  assert.equal((await probe).postDataJSON().properties.item_id, "custom");
+  await page.click("#cee-plugin-run-close:visible");
+  const customResult = resultRequest(page, "plugins", route);
+  await page.click("#cee-script-usb");
+  const customPayload = (await customResult).postDataJSON();
+  assert.equal(customPayload.properties.item_id, "custom");
+  assert.equal(customPayload.properties.outcome, "success");
+  assert.equal(await page.evaluate(() => window.__transferWrites.length), 2);
   assert.deepEqual(page.errors, []);
 });
 

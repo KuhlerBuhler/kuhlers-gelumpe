@@ -70,10 +70,10 @@ export function createAnalytics({ config = {}, storage = browserStorage(), fetch
   let storedIdentityAllowed = true;
   function read(key) { try { return storage?.getItem(key) ?? null; } catch { return null; } }
   function write(key, value) { try { if (!storage) return false; storage.setItem(key, value); return true; } catch { return false; } }
-  function remove(key) { try { storage?.removeItem(key); } catch { /* unavailable storage has no durable identity */ } }
+  function remove(key) { try { if (!storage) return false; storage.removeItem(key); return true; } catch { return false; } }
   function stop() {
     for (const [controller, timer] of pending) { clearTimeout(timer); controller.abort(); }
-    pending.clear(); identity = null; storedIdentityAllowed = false; country = ""; remove(ID_KEY);
+    pending.clear(); identity = null; storedIdentityAllowed = remove(ID_KEY); country = "";
   }
   function notify() { for (const listener of listeners) { try { listener(getConsent()); } catch { /* observers cannot affect the choice */ } } }
   function persist() { return write(CONSENT_KEY, JSON.stringify({ version: config.policyVersion, ...choice, country, at: now().toISOString() })); }
