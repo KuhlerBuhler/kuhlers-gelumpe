@@ -102,7 +102,7 @@ test("sharing starts only after an explicit choice and can be withdrawn in setti
   assert.ok(await page.locator("#cee-analytics-settings-identity").inputValue());
   await page.click("#cee-tab-scripts");
   await page.waitForFunction(() => document.querySelector("#cee-area-scripts")?.hidden === false);
-  await page.click("#cee-catalog-snake .cee-catalog-open");
+  await page.click("#cee-catalog-snake .ui-card-link");
   await page.locator("#cee-detail-title").waitFor();
   const transferResult = page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/") && request.method() === "POST" && request.postDataJSON()?.event === "transfer_result");
   await h.download(page, () => page.locator("#cee-detail-head").getByRole("button", { name: "Herunterladen" }).click());
@@ -173,7 +173,7 @@ for (const item of [
     await page.locator("#cee-bk-fx-catalog li").first().waitFor();
     if (item.kind === "mod") await page.click("#cee-bk-tab-mod");
     const viewRequest = page.waitForRequest(request => request.url().startsWith("https://eu.i.posthog.com/") && request.method() === "POST" && request.postDataJSON()?.event === "catalog_item_viewed" && request.postDataJSON()?.properties.item_id === item.id);
-    await page.locator(`#cee-bk-${item.kind}-catalog li`, { hasText: item.name }).locator(".cee-catalog-open").click();
+    await page.locator(`#cee-bk-${item.kind}-catalog li`, { hasText: item.name }).locator(".ui-card-link").click();
     const view = (await viewRequest).postDataJSON();
     assert.equal(view.properties.feature, item.feature);
     assert.equal(view.properties.item_id, item.id);

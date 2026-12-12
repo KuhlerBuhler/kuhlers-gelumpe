@@ -75,7 +75,7 @@ for (const route of ["usb", "sd"]) test(`a real plugin catalog action reports on
     }
     scriptsPanel(document.getElementById("cee-scripts"), { session: () => session });
   }, route);
-  await page.click("#cee-catalog-snake .cee-catalog-open");
+  await page.click("#cee-catalog-snake .ui-card-link");
   const send = page.locator("#cee-detail-head").getByRole("button", { name: route === "usb" ? "Aufs Gerät" : "Auf die Karte", exact: true });
   await send.waitFor();
   const result = resultRequest(page, "plugins", route);
