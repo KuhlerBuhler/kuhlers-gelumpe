@@ -59,7 +59,7 @@ export function e2Outline(label) {
  * small keys would merge into one blur at that size, so they stay away.
  */
 export function e2Icon(label) {
-  return svg("cee-e2-icon", label, `<g fill="none" stroke="currentColor" stroke-width="7">`
+  return outlineSvg("cee-e2-icon", label, W, H, `<g fill="none" stroke="currentColor" stroke-width="7">`
     + `<rect x="3.5" y="3.5" width="${W - 7}" height="${H - 7}" rx="10"/>`
     + rect(SCREEN, 3) + rect(TOUCHPAD, 4)
     + `</g><g fill="currentColor">`
