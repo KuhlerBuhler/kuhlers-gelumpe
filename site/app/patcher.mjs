@@ -1,5 +1,8 @@
-/** The Patcher page: the user's own SYSTEM.VSB, BLECH patched on in the browser, checked in the emulator, then offered for download. Logic: src/patcher.mjs. */
+/** The Patcher page: the user's own SYSTEM.VSB, BLECH patched on in the browser, checked in the emulator, then offered for download. Logic: src/patcher.mjs. The ESX-1's way: patcher-esx.mjs. */
 import { e2Outline } from "./e2-art.mjs";
+import { esxOutline } from "./esx-art.mjs";
+import { esxPatcher } from "./patcher-esx.mjs";
+import { mark, choiceGroup, choiceCard, choiceItem, markChoices, cardText } from "./patcher-cards.mjs";
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
@@ -11,7 +14,7 @@ import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { VERSION } from "../../data/app-version.mjs";
 import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
-import { buildOf, hardwareOf } from "../../src/firmware.mjs";
+import { buildOf, hardwareOf, sha256 } from "../../src/firmware.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
@@ -29,13 +32,6 @@ const hintFor = folder => t("patcher.hint", { folder });
 
 
 const tick = () => new Promise(r => setTimeout(r, 0));
-
-/** The tick on the corner of a chosen card, drawn by patcher.css only while the card is chosen. */
-const mark = () => {
-  const m = el("span", { className: "ui-card-mark" }, [icon("check")]);
-  m.setAttribute("aria-hidden", "true");
-  return m;
-};
 
 /** What the verdict line says for a file that cannot be patched or is ready. */
 /** What the dropped file was taken for, after its name in the field. */
@@ -265,8 +261,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     ["full", "patcher.test.full", "patcher.test.full.note"],
   ];
   let testChoice = "quick";
-  /** A list item inside a radiogroup is only layout: role none, so the group holds its radios directly. */
-  const choiceItem = children => { const li = el("li", {}, children); li.setAttribute("role", "none"); return li; };
   // the same cards as every choice of the patcher: the chosen one framed in the accent with a tick on its corner
   const testInputs = TESTS.map(([value, text, sub]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-test", value, checked: value === testChoice, className: "ui-sr-only" });
@@ -364,12 +358,13 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const wiz = { step: 0, device: null, firmware: null, goal: null };
   /** The step where the way begins, after the wizard's three pages. */
   const WAY = 3;
-  // the first Electribes (grey synth, black sampler) take the same firmware as the blue and the red
+  // the first Electribes (grey synth, black sampler) take the same firmware as the blue and the red; the ESX-1 has a way of its own
   const WIZ_DEVICES = [
     ["blue", "blue", "patcher.device.blue", "patcher.wiz.synth"],
     ["red", "red", "patcher.device.red", "patcher.wiz.sampler"],
     ["grey", "blue", "patcher.wiz.grey", "patcher.wiz.synth"],
     ["black", "red", "patcher.wiz.black", "patcher.wiz.sampler"],
+    ["esx", "esx", "patcher.wiz.esx", "patcher.wiz.sampler"],
   ];
   const WIZ_FIRMWARES = {
     korg: ["patcher.wiz.fw.korg", () => "patcher.wiz.korg"],
@@ -395,53 +390,16 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** The Electribe takes a file over USB only from a BLECH that runs on it (src/usb-update.mjs, unsupported). */
   const takesUsb = () => !wiz.firmware || wiz.firmware === "blech" || wiz.firmware === "blechHt";
 
-  /** A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. */
-  function choiceGroup(id, label) {
-    const ul = el("ul", { className: "ui-card-grid", id });
-    ul.setAttribute("role", "radiogroup");
-    ul.setAttribute("aria-label", label);
-    ul.addEventListener("keydown", e => {
-      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
-      if (!step) return;
-      const cards = [...ul.querySelectorAll("[role=radio]:not([aria-disabled=true])")];
-      const at = cards.indexOf(document.activeElement);
-      if (at < 0) return;
-      e.preventDefault();
-      const to = cards[(at + step + cards.length) % cards.length];
-      to.focus();
-      to.click();
-    });
-    return ul;
-  }
-  /** One card of a group: chooses `value` with `onPick`; a `locked` one says why it cannot be chosen and takes no click. */
-  function choiceCard(id, value, children, onPick, { device, locked } = {}) {
-    const b = el("button", { type: "button", className: `ui-card ui-card--selected${device ? " ui-card--media" : ""}`, id }, [...children, mark()]);
-    b.setAttribute("role", "radio");
-    b.setAttribute("aria-checked", "false");
-    b.dataset.value = value;
-    if (device) { b.dataset.media = "side"; b.dataset.device = device; }
-    if (locked) b.setAttribute("aria-disabled", "true");
-    b.addEventListener("click", () => { if (!locked) { onPick(value); render(); } });
-    return choiceItem([b]);
-  }
-  /** The chosen card of a group checked, and the one the Tab key lands on: the chosen one, else the first that can be chosen. */
-  function markChoices(ul, chosen) {
-    const cards = [...ul.querySelectorAll("[role=radio]")];
-    const first = cards.find(c => c.dataset.value === chosen) ?? cards.find(c => c.getAttribute("aria-disabled") !== "true");
-    for (const c of cards) {
-      c.setAttribute("aria-checked", String(c.dataset.value === chosen));
-      c.tabIndex = c === first ? 0 : -1;
-    }
-  }
-  const cardText = (name, sub) => [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub) })];
+  /** A card of this page: the page shows the choice at once. */
+  const card = (id, value, children, onPick, options) => choiceCard(id, value, children, v => { onPick(v); render(); }, options);
 
   const wizDevices = choiceGroup("cee-patch-wiz-devices", t("patcher.wiz.device"));
-  wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => choiceCard(`cee-patch-wiz-${id}`, id,
-    [e2Outline(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
+  wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => card(`cee-patch-wiz-${id}`, id,
+    [(id === "esx" ? esxOutline : e2Outline)(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
     value => { if (wiz.device !== value) { wiz.device = value; wiz.firmware = null; wiz.goal = null; } }, { device: id })));
   const wizFirmwares = choiceGroup("cee-patch-wiz-firmwares", t("patcher.wiz.firmware"));
   function renderFirmwares() {
-    wizFirmwares.replaceChildren(...Object.entries(WIZ_FIRMWARES).map(([id, [name, sub]]) => choiceCard(`cee-patch-wiz-fw-${id}`, id,
+    wizFirmwares.replaceChildren(...Object.entries(WIZ_FIRMWARES).map(([id, [name, sub]]) => card(`cee-patch-wiz-fw-${id}`, id,
       cardText(name, sub()), value => { if (wiz.firmware !== value) { wiz.firmware = value; wiz.goal = null; } })));
   }
   const wizGoals = choiceGroup("cee-patch-wiz-goals", t("patcher.wiz.goal"));
@@ -449,7 +407,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     wizGoals.replaceChildren(...goalsFor(wiz.firmware, hwOf()).map(({ id, locked }) => {
       const [name, sub] = GOALS[id];
       const line = locked ?? (id === wiz.firmware ? FRESH[id] : sub());
-      return choiceCard(`cee-patch-wiz-${id}`, id, cardText(name, line), value => { wiz.goal = value; }, { locked });
+      return card(`cee-patch-wiz-${id}`, id, cardText(name, line), value => { wiz.goal = value; }, { locked });
     }));
   }
   /** What the page of the wizard asks has an answer that can be taken. */
@@ -462,12 +420,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
   sourceGroup.replaceChildren(...[["original", "patcher.source.original", "patcher.source.original.note"], ["own", "patcher.source.own", "patcher.source.own.note"]]
-    .map(([id, name, sub]) => choiceCard(`cee-patch-source-${id}`, id, cardText(name, sub), value => { source = value; })));
+    .map(([id, name, sub]) => card(`cee-patch-source-${id}`, id, cardText(name, sub), value => { source = value; })));
   const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-source-box", hidden: true }, [el("h2", { className: "cee-patch-ask", textContent: t("patcher.source.ask") }), sourceGroup]);
   // Step 2 asks which patch goes on: the set of this version (the default) or a patch file of the user's own.
   const patchGroup = choiceGroup("cee-patch-patch", t("patcher.patch.ask"));
   patchGroup.replaceChildren(...[["latest", "patcher.patch.latest", "patcher.patch.latest.note"], ["own", "patcher.patch.own", "patcher.patch.own.note"]]
-    .map(([id, name, sub]) => choiceCard(`cee-patch-patch-${id}`, id, id === "latest" ? [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub, { version: release }) })] : cardText(name, sub), value => {
+    .map(([id, name, sub]) => card(`cee-patch-patch-${id}`, id, id === "latest" ? [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub, { version: release }) })] : cardText(name, sub), value => {
       if (allowed(flow).busy) return;
       patchSource = value;
       if (value === "latest") ownPatch = null;
@@ -492,13 +450,17 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let saving = false;
   const cardOf = () => cards.find(c => c.root === chosenCard) ?? (cards.length === 1 ? cards[0] : null);
 
-  root.replaceChildren(el("div", { className: "cee-patch" }, [
-    el("h1", { className: "cee-patch-title ui-sr-only", textContent: t("nav.patcher") }),
+  // One title for the page, above both ways: the Electribe 2's and the ESX-1's.
+  const title = el("h1", { className: "cee-patch-title ui-sr-only", textContent: t("nav.patcher") });
+  const page = el("div", { className: "cee-patch" }, [
     way,
     ...wizPanels,
     ...panels,
     el("div", { className: "cee-patch-nav", id: "cee-patch-nav" }, [back, next, run]),
-  ]));
+  ]);
+  // The ESX-1 is no Electribe 2: its card on the wizard's first page hands over to its own way, Zurück there comes back.
+  const esx = esxPatcher({ emulator, show, onBack: () => { esx.close(); page.hidden = false; wizGo(0); } });
+  root.replaceChildren(title, page, esx.node);
 
   /** The key of why the taken file does not fit the wizard's goal, or null. */
   const mismatch = () => (wiz.goal ? goalMismatch(wiz.goal, flow, hwOf()) : null);
@@ -598,6 +560,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   next.addEventListener("click", async () => {
     if (wiz.step < WAY) {
       if (!wizChosen()) return;
+      if (wiz.step === 0 && wiz.device === "esx") { page.hidden = true; esx.open(); return; }
       if (wiz.step === 2) pickGoal();
       else wizGo(wiz.step + 1);
       return;
@@ -927,6 +890,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   }
 
   async function classifyFile(bytes) {
+    // a file of the ESX-1 goes its own way, through the wizard's card ESX-1
+    if (buildOf(bytes) === "esx") return { kind: "unknown", size: bytes.length, sha256: await sha256(bytes), reasons: [t("patcher.reason.esxHere")], present: [] };
     try {
       return await classify(bytes, (await loadPatches(buildOf(bytes))).patches);
     } catch (e) {

@@ -60,6 +60,26 @@ Die Datei von Korg geht so nicht durch ("Invalid File"). Die Seite Blechy nimmt 
 Rechner. Dann Schritte 1 und 3 bis 6 von oben, mit dem Ordner der laufenden Firmware. Gemessen im Emulator
 ([Messung 26.10.](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät **offen**.
 
+## ESX-1
+
+Die [ESX-1](glossary.md#esx-1) bekommt ein eigenes OS nur über den [Patcher der ESX-1](esx-patcher.md#die-seite-patcher).
+Korgs OS kommt auf demselben Weg zurück, über [ND VerUp](glossary.md#nd-verup) im Bootloader:
+
+1. **Karte sichern.** Den ganzen Inhalt der [SmartMedia](glossary.md#smartmedia)-Karte auf den Rechner kopieren.
+2. **Korgs OS holen.** Im Patcher die ESX-1 wählen, Ziel "Zurück zum Original", deine eigenen drei Dateien von Korg
+   ablegen (`.BFS`, `.BSS` mit OS 1.02, `.BDS`). Die Seite erkennt Korgs `.BSS` an der SHA-256 und speichert sie
+   unverändert als `SYSTEM.BSS`; eine geänderte `.BSS` lehnt sie ab.
+3. **Auf die Karte.** `SYSTEM.BSS` in den Hauptordner der Karte, in keinen Unterordner, als einzige `.BSS` dort.
+4. **Update starten.** Karte in die ESX-1, PATTERN und STEP EDIT halten und einschalten. Das Display zeigt "ND VerUp" mit
+   1/3, 2/3 und 3/3, dann im Wechsel "Complete UpDate" und "Turn OFF Please". Erst dann aus- und wieder einschalten.
+
+| Behauptung | Marker | Beleg |
+|---|---|---|
+| ND VerUp schreibt Korgs `.BSS` als `SYSTEM.BSS` ins NAND (4224 Programmier- und Löschbefehle), der nächste Start läuft bis zur Hauptschleife | gemessen (Emulator) | [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md#nd-verup-nimmt-eine-kopie-die-im-letzten-wort-ausgeglichen-ist) |
+| Ohne `.BSS` im Hauptordner, mit einer zweiten Kopie von Korgs Datei dort oder mit einer Wortsumme, die nicht 0 ist, steht "FileLdEr IPLMod" da und nichts wird geschrieben; ohne Karte "SMInitEr IPLMod" | gemessen (Emulator) | dieselbe Messung, [Tasten und Startmodi](messungen/2026-11-29-esx-start.md#tasten-und-startmodi) |
+| ND VerUp liegt im Bootloader, den kein Patch ändert; es geht also auch, wenn das OS im NAND nicht mehr startet | hergeleitet | [Patcher der ESX-1](esx-patcher.md#ziel) |
+| Derselbe Weg an einer echten ESX-1 | offen | braucht einen Test am Gerät |
+
 ## Wenn es hängt
 
 Fehlermeldungen und die Fälle "Startabfrage", "00" und "nichts" stehen in [Rettung](rettung.md) und im Editor bei Blechy.
@@ -71,3 +91,4 @@ im toten Gerät. Ganz ausschließen kann das niemand ([FAQ](faq.md)).
 - Den ganzen Weg auf einer echten blauen gehen: BLECHTRIBE ohne Hacktribe, dann Korgs Datei in `KORG/blechtribe/System/`.
 - Dasselbe mit Hacktribe oder BLECHTRIBE mit Hacktribe und der Datei mit Sampler-Kopf.
 - Ob ein Stromausfall mitten im Schreiben oder eine Karte mit `BOOT.VSB`, `USER.VSB` oder `PCM.VSB` im Ordner etwas anders macht.
+- Der Weg zurück auf einer echten ESX-1 über ND VerUp.

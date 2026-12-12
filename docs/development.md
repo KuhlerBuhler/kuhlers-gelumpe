@@ -16,14 +16,15 @@ Agenten arbeiten nach [AGENTS.md](../AGENTS.md), dort stehen die harten Regeln d
 ## Befehle
 
 ```bash
-npm start            # Seite und Emulator zusammen, der Link öffnet den Editor verbunden
+npm start            # Seite und beide Emulatoren (Electribe 2 und ESX-1) zusammen, der Link öffnet den Editor verbunden
 npm run serve        # nur die Seite unter http://127.0.0.1:8737/
 npm run emu          # nur den Emulator-Dienst starten
+npm run emu:esx      # nur den Dienst der ESX-1 starten (docs/esx-emulator.md)
 npm run setup:emu    # einmalig: Python-Umgebung mit Unicorn für den Emulator
 npm run build:site   # dist/ für die App erzeugen
 npm run build:codemirror   # site/vendor/codemirror.mjs neu bauen, nur nach einer Änderung an tools/codemirror-entry.mjs
 npm run build:blech-patch   # BLECH-Patchdateien für ein Release bauen (siehe unten)
-npm run build:sidecar   # den Emulator-Dienst für die App einfrieren (siehe "Die App")
+npm run build:sidecar   # beide Emulator-Dienste für die App einfrieren (siehe "Die App")
 npm run verify:patches -- VSB...   # die Kopien des Patchers einmal prüfen, ihre Prüfsummen nach data/patches/verified.json (siehe unten)
 
 npm test             # alle Tests, die ohne Hardware und ohne Korg-Daten laufen (Einheitstests)
@@ -31,7 +32,7 @@ npm run test:ci      # was die CI als Einheits- und Browserprüfung startet, sie
 npm run test:e2e     # die Seite in Chrome gegen das simulierte Gerät
 npm run test:emu     # Emulator-Tests, brauchen E2_VSB
 npm run test:local   # Werksprüfungen mit eigenen Dateien, brauchen E2_VSB und E2_PATTERNS
-npm run test:all     # Unit- und Browsertests nebeneinander, mit E2_VSB auch Emulator
+npm run test:all     # Unit- und Browsertests nebeneinander, mit E2_VSB auch Emulator, mit ESX_FW_DIR auch ESX-1-Emulator
 npm run app:dev      # die Desktop-App im Entwicklungsmodus (siehe "Die App")
 npm run app:build    # die Desktop-App bauen
 npm run release      # ein Release anlegen (siehe "Release")
@@ -42,24 +43,33 @@ In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:
 
 ## Im Container
 
-`docker compose up --build` baut die Seite und den Emulator in ein Abbild und
-veröffentlicht beide auf der Schleife. Danach liegt der Editor unter
-http://localhost:8737/ und verbindet sich selbst mit dem Emulator auf 8740. Die
-beiden Ports behalten ihre Zahlen, sonst findet die Seite den Emulator nicht.
+`docker compose up --build` baut die Seite und beide Emulatoren in ein Abbild und
+veröffentlicht sie auf der Schleife. Danach liegt der Editor unter
+http://localhost:8737/ und verbindet sich selbst mit den Emulatoren auf 8740 (Electribe 2)
+und 8741 ([ESX-1](glossary.md#esx-1)). Die drei Ports behalten ihre Zahlen, sonst findet die
+Seite die Emulatoren nicht.
 Das Abbild setzt `GELUMPE_HOST=0.0.0.0`, weil ein veröffentlichter Port den
 Container an seiner eigenen Adresse erreicht und nie an 127.0.0.1 darin; ohne
-die Variable lauscht der Dienst nur auf 127.0.0.1. Die Karte des Emulators liegt
+die Variable lauschen die Dienste nur auf 127.0.0.1. Die Karte des Emulators liegt
 im Ordner `SD` neben `docker-compose.yaml` (im Container `/SD`, die Dateien unter
 `SD/card/KORG/...`), der Flash im Volume `gelumpe`; ein neuer Container behält beide.
-Den Ordner vor dem ersten Start selbst anlegen (`mkdir SD`): legt ihn Docker an,
-gehört er root, und der Emulator im Container (Nutzer `node`, UID 1000) kann nicht
-hineinschreiben. Der Editor hat keine
-Anmeldung, deshalb bleiben beide Ports auf 127.0.0.1. Ohne Docker gilt `npm start`
+Ebenso liegt die [SmartMedia](glossary.md#smartmedia)-Karte der ESX-1 im Ordner `SM` (im Container
+`/SM`, die Dateien unter `SM/card/`) und ihr NAND im Volume `gelumpe`.
+Beide Ordner vor dem ersten Start selbst anlegen (`mkdir SD SM`): legt Docker sie an,
+gehören sie root, und die Emulatoren im Container (Nutzer `node`, UID 1000) können nicht
+hineinschreiben. Wer den Container schon ohne die ESX-1 betrieben hat, legt `SM` vor dem
+nächsten `docker compose up` an; hat Docker den Ordner schon angelegt, gibt `sudo chown 1000:1000 SM`
+ihn dem Nutzer des Containers. Sonst endet der Dienst der ESX-1 gleich nach dem Start
+("Kartenordner: ...") und wird immer wieder neu gestartet (`tools/start.mjs`). Den
+[SH-3](glossary.md#sh-3)-Kern der ESX-1 baut das `Dockerfile` in einer eigenen Stufe mit gcc und
+legt nur die Bibliothek neben `sh3.c` ([Bauen](esx-emulator.md#bauen)); das Abbild hat keinen
+Compiler und keine Firmware. Der Editor hat keine
+Anmeldung, deshalb bleiben alle drei Ports auf 127.0.0.1. Ohne Docker gilt `npm start`
 wie oben.
 
 Den Zustand zeigt `docker compose ps`: das Abbild hat einen Healthcheck auf die
 Seite (`Dockerfile`), gesund heißt also, dass die Seite unter Port 8737 antwortet.
-Der Emulator gehört nicht dazu, er läuft erst, wenn jemand am Editor das Gerät
+Die Emulatoren gehören nicht dazu, sie laufen erst, wenn jemand am Editor ein Gerät
 einschaltet.
 
 Ein Release legt dasselbe Abbild auch in GitHubs Paketregister ab, für linux/amd64
@@ -69,7 +79,7 @@ trägt `docker-compose.yaml` schon bei `image`, deshalb reichen
 `docker compose pull` und danach `docker compose up`, ohne dass du selbst baust.
 `docker compose up --build` baut auch dann aus diesem Ordner, wenn das Abbild
 schon liegt; ein selbst gebautes trägt denselben Namen, ein späteres `pull`
-ersetzt es. Der Ordner `SD` bleibt in beiden Fällen nötig, denn die Karte liegt in
+ersetzt es. Die Ordner `SD` und `SM` bleiben in beiden Fällen nötig, denn die Karten liegen in
 keinem Abbild.
 
 Eine bestimmte Version statt `:latest` nimmt `GELUMPE_IMAGE`, etwa
@@ -88,15 +98,17 @@ alles an 127.0.0.1:8737 weiter, mit dem `Host`-Kopf der Anfrage. Dann liegt der
 Emulator unter demselben Ursprung wie die Seite, im Pfad `/emu-service`, und der
 Browser braucht nur diesen einen Port. Ohne die Variable spricht die Seite den
 Emulator weiter unter 127.0.0.1:8740 an, was nur auf dem eigenen Rechner geht,
-und `/emu-service` gibt es nicht.
+und `/emu-service` gibt es nicht. Der Dienst der ESX-1, den `npm start` daneben
+startet, liegt ebenso unter `/esx-service` (ohne die Variable unter
+127.0.0.1:8741), und `/emu.json` trägt seinen Schlüssel als `esx`.
 
-Der Pfad nimmt nur Anfragen der Seite unter `GELUMPE_PUBLIC_ORIGIN` an: ein
+Beide Pfade nehmen nur Anfragen der Seite unter `GELUMPE_PUBLIC_ORIGIN` an: ein
 `Origin` von einer anderen Adresse bekommt 403. Bei Aufrufen, die der Browser
 ohne `Origin` schickt, also den Lesezugriffen und dem Bildschirmstrom, gilt das
 Gleiche für einen Aufruf von einer anderen Website.
 
-Trotzdem gilt: wer die Seite erreicht, bekommt über `/emu.json` den Schlüssel
-und damit den Emulator, denn weder Editor noch Emulator haben eine Anmeldung.
+Trotzdem gilt: wer die Seite erreicht, bekommt über `/emu.json` die Schlüssel
+und damit beide Emulatoren, denn weder Editor noch Emulatoren haben eine Anmeldung.
 Ein Passwort oder eine Regel auf Adresse oder Netz im Proxy ist deshalb Pflicht,
 bevor die Seite von außen erreichbar ist.
 
@@ -123,14 +135,18 @@ damit unberührte Bytes auffallen, dazu Backup-Datei und Pattern-Puffer.
 | Einheit, Karte, Umrechnungen, Regeln, Patcher, Plugin-Compiler | gebaute Testdaten | `npm test` |
 | Oberfläche bis zum Senden | statische Seite mit Web-MIDI-Ersatz, Playwright | `npm run test:e2e` |
 | Emulator, Patches, virtuelle Karte | eigene Firmware, eine [VSB](glossary.md#vsb) (`E2_VSB`) | `npm run test:emu` |
+| ESX-1-Emulator mit Firmware | eigene Firmware der [ESX-1](glossary.md#esx-1), ihre drei Dateien (`ESX_FW_DIR`) | `ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs test/esx-emulator-update.test.mjs` |
 | Werksprüfungen | eigene Dateien (`E2_VSB`, `E2_PATTERNS`) | `npm run test:local` |
 | am Gerät | Anleitungen in [geraetetests/](geraetetests/README.md) | von Hand |
 
-Alles außer den letzten drei Zeilen läuft in CI (`.github/workflows/test.yml`): die Einheitstests
+Alles außer den letzten vier Zeilen läuft in CI (`.github/workflows/test.yml`): die Einheitstests
 in zwei, die Browsertests in vier Teilen nebeneinander (`--test-shard`), die Prüfungen `unit` und
 `browser` fassen die Teile zusammen. Ändert ein Pull Request nur Markdown oder andere
 Workflows, laufen nur die Einheitstests, die Dokumente lesen, und keine Browsertests (ausgenommen
 `DESIGN.md`, `docs/plugins*.md` und `third_party/`, die die Seite und die Tests lesen).
+Die Zeile "ESX-1-Emulator mit Firmware" läuft dazu im Workflow "Verify patches" (Job `verify-esx`), mit Korgs drei
+Dateien der ESX-1 aus Secrets: bei einem Pull Request, der etwas ändert, woraus diese Prüfung besteht, bei jedem Push
+nach `develop`, der den Workflow startet, und vor jedem Release (unter [Release](#release), "Geprüfte Kopien").
 
 `npm run test:e2e` startet die Testdateien nacheinander, damit nicht
 für jeden CPU-Kern eine eigene Chrome-Instanz um denselben Rechner konkurriert.
@@ -183,9 +199,13 @@ Ohne die Variablen werden die Tests mit eigenen Dateien in `npm test` übersprun
 `npm run test:local` schlägt ohne sie fehl, damit ein Kriterium, das sich darauf stützt,
 nicht mit null ausgeführten Tests besteht. `npm run test:emu` braucht nur `E2_VSB`; mit
 `E2_STOCK_VSB` (Korgs eigene `SYSTEM.VSB` 2.02) laufen auch die Tests für die Original-Firmware, ohne
-sie werden diese übersprungen; ebenso `E2_BLUE_VSB` (die blaue Electribe 2) für `test/emulator-blue.test.mjs`. Für
+sie werden diese übersprungen; ebenso `E2_BLUE_VSB` (die blaue Electribe 2) für `test/emulator-blue.test.mjs` und
+`ESX_FW_DIR` (ein Ordner mit den eigenen `.BFS`, `.BSS` und `.BDS`) für die Firmware-Tests des
+[ESX-1-Emulators](esx-emulator.md#tests); `ESX_EMU_REQUIRED=1` macht sie zur Pflicht, `test:all` setzt es mit
+`ESX_FW_DIR`. Für
 Tests, die auf einem echten Flash-Abbild aufsetzen, gibt es `E2_FLASH`. In CI stellt
-`E2_ARM_REQUIRED` sicher, dass die ARM-Prüfungen laufen.
+`E2_ARM_REQUIRED` sicher, dass die ARM-Prüfungen laufen, und `.github/workflows/esx-firmware-check.yml` setzt
+`ESX_FW_DIR` (der Ordner `$RUNNER_TEMP/esx` mit den drei Dateien aus den Secrets) und `ESX_EMU_REQUIRED=1`.
 
 `test/script-runtime.test.mjs` wendet die Laufzeit der Hacktribe auf `E2_VSB` an. Zeigt `E2_VSB` auf die rote oder
 blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VSB` auf die Hacktribe-Datei stellen und
@@ -240,7 +260,9 @@ Ein kompletter Lauf mit eigener Firmware (`test:local`) dauert kalt einige Minut
 - **Boot-Snapshot.** Ein Boot der Firmware bis zum Hauptbild kostet rund 2 CPU-Sekunden. `Machine.snapshot` und `from_snapshot`
   (`tools/emu/bootcache.py`) halten CPU-Kontext, nicht leere RAM-Seiten und Modellzustand und stellen ihn in 0,06 s wieder her,
   bit-identisch (`test_snapshot.py`). Der Schlüssel besteht aus Firmware, Flash, gehaltenen Tasten, Gerätezeit und dem Quelltext
-  des Modells (`machine.py` und was es importiert, nicht die Fälle).
+  des Modells (`machine.py` und was es importiert, nicht die Fälle). Die ESX-1 merkt sich ihre Starts genauso
+  (`tools/esx/emu/bootcache.py`, [esx-emulator.md](esx-emulator.md#boot-snapshots)), in denselben Ordnern (`boot/`,
+  `power-on/` unter `GELUMPE_CACHE_DIR`); Ort, Lesen, Schreiben und Aufräumen teilen sich beide in `tools/emu/cachefiles.py`.
 - **Snapshot mit Karte.** `bootcache.power_on` merkt sich den ersten Lauf ab dem Einschalten samt Karte, Netzteil und allem,
   was der Fall vorher gesetzt hat, und startet jeden gleichen Lauf daraus. Ein Fall, der vorher einen Haken setzt oder eine
   Methode umhängt, läuft frisch. Damit eine Karte bei jedem Lauf gleich aussieht, steht die Uhr, mit der `fat32` Dateien und
@@ -257,6 +279,8 @@ Ein kompletter Lauf mit eigener Firmware (`test:local`) dauert kalt einige Minut
   unveränderte Eingaben und Dateien wird die Antwort des letzten echten Laufs wiederverwendet. `mfx_cases.py` und
   `splash_cases.py` merken sich ihr Ergebnis je Eingabedateien und Quelltext aller `.py`-Dateien in `tools/emu` und
   `tools/patch`. Die Dateien liegen in `~/.cache/gelumpe` (`GELUMPE_CACHE_DIR`), enthalten Firmware-RAM und nie im Repo.
+  Die Prüfung der ESX-1 (`tools/esx/emu/check.py`, [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export))
+  merkt sich ihre Tasks mit demselben `taskcache.py`; die Variablen `ESX_*` gehen wie `E2_*` in den Schlüssel.
   **Alles frisch:** `GELUMPE_CACHE=off` schaltet Snapshots und gemerkte Ergebnisse ab. `check.py` löscht höchstens einmal am Tag
   Dateien, die 7 Tage weder geschrieben noch gelesen wurden (`GELUMPE_CACHE_DAYS`, 0 behält alles).
 - **Dienst ohne Echtzeit-Bremse** nur für Tests (`server.py --unthrottled`). Die Tests warten in Gerätezeit statt in
@@ -277,6 +301,12 @@ Der optionale ARM-Emulator ist ein eigenes Python-Werkzeug (`tools/emu/`, GPL-2.
 [NOTICE](../NOTICE)). Installation, Dienst, Karte und Flash stehen in
 [emulator.md](emulator.md). Warum er schnell genug läuft und wie der DSP-Worker beschleunigt wird:
 [Tempo des Emulators](emulator.md#tempo-des-emulators). Befunde zum DSP-Worker: [Blackfin](hintergrund/blackfin.md).
+Der Emulator der ESX-1 mit eigenem [SH-3](glossary.md#sh-3)-Kern liegt in `tools/esx/` und steht in [esx-emulator.md](esx-emulator.md).
+Sein Dienst (`tools/esx/emu/server.py`) hört auf Port 8741 und nimmt seinen Schlüssel aus `ESX_EMU_TOKEN`, wie der der
+Electribe 2 auf 8740 mit `E2_EMU_TOKEN`; was bei beiden nicht vom Gerät abhängt, steht in `tools/emu/http_service.py`
+([Der Dienst](esx-emulator.md#der-dienst)). In der Seite läuft er mit `npm start`, allein startet ihn `npm run emu:esx`
+([Start](esx-emulator.md#start)); die App und der Container starten ihn neben dem der Electribe 2 ([Die App](#die-app),
+[Im Container](#im-container)).
 
 Code in einem Haken verschiebt die Phase aller späteren Bilder. Ein zeitkritischer Fall kann deshalb auf nur einem Build
 rot werden. Erst den Build ohne die Änderung prüfen: ist der grün und reicht eine etwas längere Wartezeit, die Wartezeit
@@ -307,6 +337,7 @@ oder `.byte`.
 | `site/` | die Seite (`app/`), das Design (`design/`), der gebaute Editor CodeMirror (`vendor/`, [NOTICE](../NOTICE)) |
 | `tools/emu/` | Emulator: Maschine, Dienst, virtuelle SD, Prüfläufe |
 | `tools/patch/` | Patches (ARM-Code, Haken, Plugin-VM) und ihre Python-Tests |
+| `tools/esx/` | ESX-1: Emulator mit SH-3-Kern, Dienst, Startphase und Prüfung vor dem Export (`emu/`), Assembler (`patch/`) und ihre Python-Tests ([esx-emulator.md](esx-emulator.md)) |
 | `tools/device/` | Werkzeuge am echten Gerät: Flash lesen, LEDs, Bildschirm, FatFs-Sonde |
 | `tools/release*.mjs`, `tools/set-version.mjs` | Release |
 | `tools/alsa-sysex.*` | Linux-Sender für große SysEx-Nachrichten ([alsa-sysex.md](../tools/alsa-sysex.md)) |
@@ -358,21 +389,40 @@ Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und 
 
 ## Die App
 
-Eine Desktop-App (Tauri v2) um dieselbe Seite. Sie startet den Emulator-Dienst selbst
-(freier Port, frischer Token) und beendet ihn beim Schließen. Karte und Flash bleiben in
-`~/.gelumpe`. Gebaut wird für macOS (Apple Silicon und Intel), Windows x64 und Linux x64.
+Eine Desktop-App (Tauri v2) um dieselbe Seite. Sie startet beide Emulator-Dienste selbst, den der
+Electribe 2 und den der [ESX-1](esx-emulator.md#der-dienst), jeden mit freiem Port, frischem Token und
+einem Wächter, der ihn nach einem Ende auf demselben Port neu startet, und beendet sie beim Schließen.
+Die Seite bekommt beide Links in der Adresse (`#emu=<Port>:<Schlüssel>&esx=<Port>:<Schlüssel>`).
+Karte und Flash, SmartMedia-Karte und NAND bleiben in `~/.gelumpe`; was ein Dienst ausgibt, steht in
+`~/.gelumpe/emu.log` und `~/.gelumpe/esx-emu.log`. Einen Dienst, der schon läuft und sich in der
+`service.json` neben seinem Kartenordner meldet (`~/.gelumpe/sd`, `~/.gelumpe/sm`), nimmt die App, wenn
+er ihre Version hat; einen einer anderen Version beendet sie und startet ihren eigenen. Kommt einer der
+beiden Dienste nicht hoch, öffnet die App nicht, auch nicht für das andere Gerät: Sie sagt, warum (hat sich der
+Dienst beendet, mit den letzten Zeilen seines Logs), und beendet den der Electribe 2 wieder, wenn sie ihn gerade
+gestartet hat. Gebaut wird für macOS (Apple Silicon und Intel), Windows x64 und Linux x64.
 
 Aus den Quellen: einmal `npm run setup:emu` und `cargo install tauri-cli --version "^2" --locked`,
-dann `npm run app:dev` (nimmt das Python der venv, kein gebautes Sidecar nötig). Läuft schon ein
-Emulator auf `~/.gelumpe/sd`, weigert sich der zweite.
+dann `npm run app:dev` (nimmt das Python der venv, kein gebautes [Sidecar](glossary.md#sidecar) nötig). Läuft schon ein
+Emulator auf `~/.gelumpe/sd` oder einer der ESX-1 auf `~/.gelumpe/sm`, weigert sich der zweite.
 
 **Bauen** auf dem eigenen Rechner: `npm run app:build -- --bundles <Format>`. Das baut die Seite,
-friert den Dienst per PyInstaller zu einem Sidecar ein (`npm run build:sidecar` allein geht auch)
-und packt die App nach `src-tauri/target/release/bundle/`. PyInstaller kann nicht quer bauen: jedes
+friert beide Dienste per PyInstaller zu je einem Sidecar ein, `Gelumpe Emulator` und
+`Gelumpe ESX Emulator` (`npm run build:sidecar` allein geht auch), und packt die App nach
+`src-tauri/target/release/bundle/`. Den SH-3-Kern der ESX-1 baut es dabei mit dem C-Compiler des Ziels
+vorab und legt ihn mit `sh3.c` ins Sidecar ([Bauen](esx-emulator.md#bauen)): Wer die App benutzt, braucht
+keinen Compiler. PyInstaller kann nicht quer bauen: jedes
 Ziel wird auf seinem eigenen System gebaut, mit der Version aus `npm run release -- prepare`.
-`node tools/emu/sidecar-smoke.mjs` startet das gebaute Sidecar und schickt ihm eine Kurzprüfung mit
-zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500 nennt das
-fehlende Modul. CI macht das nach jedem Sidecar-Build.
+`node tools/emu/sidecar-smoke.mjs` startet die gebauten Sidecars. Das der Electribe 2 bekommt eine
+Kurzprüfung mit zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500
+nennt das fehlende Modul. Das der ESX-1 läuft ohne Compiler (`CC` nennt kein Programm) und lädt beim Start
+den vorab gebauten Kern aus dem Bündel, wie der Dienst der Electribe 2 beim Start Unicorn lädt; eine Warnung
+über den Kern ("Achtung: Der SH-3-Kern ...") hieße, dass er im Sidecar fehlt oder sich dort nicht laden lässt.
+Dann bekommt es eine selbst gebaute Firmware ohne ein Byte von Korg: zwei eigene Befehle am Resetvektor unter
+den drei Köpfen, die `firmware.py` liest, Wortsumme 0. Der Dienst nimmt sie an (200, `loaded`), der Start
+scheitert am [Profil](esx-emulator.md#profil-wo-die-stellen-sitzen) mit 400. Weiter kommt keine selbst gebaute
+Firmware, denn das Profil erkennt die Stellen an Hashes von Korgs Code. Mit `tools/emu/server.py` und
+`tools/esx/emu/server.py` statt der Binärdateien läuft dieselbe Prüfung ungefroren mit dem Python der venv, ohne
+den Teil über den vorab gebauten Kern (der Dienst baut ihn dann wie sonst). CI macht das nach jedem Sidecar-Build.
 
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
@@ -384,7 +434,8 @@ Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut
 Kommandozeile am Gerät benutzt.
 
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
-Python 3.10+ (die venv und PyInstaller legt der Build selbst an).
+Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und für den SH-3-Kern ein C-Compiler, wie ihn
+Rust ohnehin braucht (Xcode Command Line Tools, Visual Studio mit den C++-Werkzeugen, gcc).
 
 | System | Zusätzlich einmalig | Befehl | Datei |
 |---|---|---|---|
@@ -400,8 +451,8 @@ kommen alle in den Ordner `dist-release/` im Repo auf dem Rechner, der das Relea
 Auf GitHub baut der Workflow "Build apps" (von Hand starten, mit der Version) Windows, Linux und,
 wenn angehakt, macOS Apple Silicon und Intel (Runner `macos-15-intel`) gleichzeitig, daneben laufen `cargo test` und `cargo clippy` je
 System. Die Dateien liegen danach als Artefakte am Lauf; schlägt ein Build oder ein Test fehl, löscht der
-letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und das eingefrorene
-Sidecar kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
+letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und die eingefrorenen
+Sidecars kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
 sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
 
 Für MIDI braucht das Linux-Paket zur Laufzeit ALSA (`libasound.so.2`, auf Debian und Ubuntu
@@ -442,8 +493,10 @@ bleibt die native Windows-Anbindung ausgeschaltet.
 
 **macOS Intel** baut ein Apple-Silicon-Mac unter Rosetta: `rustup target add x86_64-apple-darwin`
 und ein x86_64-Python 3.10+ (zum Beispiel `uv python install cpython-3.12-macos-x86_64`, Pfad mit
-`uv python find cpython-3.12-macos-x86_64`). Das Sidecar wird mit diesem Python in einer eigenen
-venv (`tools/emu/.venv-x64`) eingefroren und unter Rosetta ausgeführt.
+`uv python find cpython-3.12-macos-x86_64`). Die Sidecars werden mit diesem Python in einer eigenen
+venv (`tools/emu/.venv-x64`) eingefroren und unter Rosetta ausgeführt; den SH-3-Kern baut dabei der Compiler,
+den dieses Python unter Rosetta aufruft. Dass der Kern so für x86_64 entsteht, ist offen (auf keinem Mac
+geprüft); die Intel-Dateien eines Release baut CI auf einem Intel-Runner.
 
 Die App prüft beim Start und alle paar Stunden das neueste Release und zeigt oben "Neue Version
 verfügbar". Ein Klick aktualisiert die App an Ort und Stelle (`src-tauri/src/update.rs`, `tauri-plugin-updater`): sie
@@ -460,7 +513,7 @@ Dieselbe Seite als APK, noch ohne MIDI und ohne Emulator. Der Rust-Teil startet 
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI gilt als nicht vorhanden, Speichern geht
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
-liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt den Sidecar weg.
+liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
 Bauen: Android SDK und NDK (zum Beispiel per Homebrew `android-commandlinetools`), JDK 17,
 `rustup target add aarch64-linux-android`, dann mit `ANDROID_HOME`, `NDK_HOME` und `JAVA_HOME`:
@@ -502,7 +555,8 @@ develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Arte
    merge" selbst, sobald jemand mit Schreibrecht ihn freigegeben hat und alle Checks grün sind (siehe unten).
 3. Der Merge startet den Workflow. Steht in `package.json` eine Version ohne Tag und gibt es ihre Notizen, baut er die
    Apps auf allen Systemen (`build-apps.yml`), prüft den BLECHTRIBE-Satz im Emulator auf Hacktribes, Korgs roter und blauer
-   2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
+   2.02 und auf Hacktribe für die blaue (`npm run verify:patches`, je ein Job), daneben die ESX-1 auf ihren drei Dateien
+   (`esx-firmware-check.yml`), baut `BLECH.patch` und die `.bsdiff`, veröffentlicht das Release mit
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
    `main` endet nach dem ersten Schritt.
 
@@ -602,6 +656,19 @@ Korgs drei 2.02 kommen nie ins Repo. Der Workflow lädt sie über die Links in d
 Hacktribe für die blaue macht er selbst aus der Hacktribe-Datei: Byte `0x12` auf `0x00`, `0x2E` auf `0x23`, danach
 SHA-256 `2b2e1c2f…`. Fehlt in `data/patches/verified.json` das Paar einer der vier, warnt der Lauf: die App prüft diese Datei dann vor dem
 Patchen selbst im Emulator.
+
+Ebenso kommen die drei Dateien der [ESX-1](glossary.md#esx-1) (Bootloader 1.01, OS 1.02, DSP-Programm 1.02) nie ins
+Repo. Ihre Prüfung (`.github/workflows/esx-firmware-check.yml`) lädt sie über die Secrets `ESX_BFS_URL`, `ESX_BSS_URL`
+und `ESX_BDS_URL` in einen leeren Ordner `$RUNNER_TEMP/esx` und bricht ab, wenn eine Datei nicht die SHA-256 aus
+`ESX_FIRMWARE` in `tools/ci/firmware-matrix.mjs` hat; in ein Artefakt oder einen Cache geht keine. Ohne die drei
+Secrets scheitert der Job `verify-esx` mit
+"firmware download secret is not set (ESX_BFS_URL)" (oder dem Namen des fehlenden) und mit ihm der Check `patches`:
+bei jedem Pull Request, der eine Datei aus `ESX_PATHS` (`tools/ci/verify-scope.mjs`) ändert, auch nur einen der
+Bausteine aus `tools/emu`, die beide Geräte laden (etwa `progress.py`, `parallel.py`, `taskcache.py`),
+`tools/emu/requirements.txt`, `tools/ci/firmware-matrix.mjs` oder `verify-patches.yml`; bei einem Pull Request, dessen
+Dateien GitHub nicht alle nennt (3000 und mehr); bei jedem Push nach `develop`, der den Workflow startet; und bei jedem
+Release, auch einem nur für die Electribe 2. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS`
+ändert, braucht sie nicht.
 
 **Öffentliche Beta:** Eine Beta wird aus `develop` gebaut, wo noch die Version des letzten Releases steht. Vor dem Bauen
 der BLECH.patch `node tools/patch/blech_version.mjs X.Y.Z --beta` aufrufen: BLECH > VERSION zeigt dann zum Beispiel
@@ -726,7 +793,8 @@ Startbild. `BLECH-for-7cb4825c.bsdiff` (`bspatch SYSTEM.VSB BLECH.VSB BLECH-for-
 App) passt nur auf genau die Hacktribe-Datei mit diesem sha256-Anfang. Liegen sie im Ordner, lädt
 `npm run release` sie mit hoch, `BLECH.patch` muss für die fällige Version gebaut sein
 (`-- --version X.Y.Z`). Beide enthalten keine Firmware, nur eigenen Code und Prüfsummen. Format, Beleg
-und Grenzen: [patcher.md](patcher.md), "Patch-Datei und bsdiff".
+und Grenzen: [patcher.md](patcher.md), "Patch-Datei und bsdiff". Die der ESX-1 (`--esx`, Arbeitsname `BLECH-ESX`)
+gehen ebenso mit hoch: [esx-patcher.md](esx-patcher.md#release-dateien).
 
 **Geprüfte Kopien** (vor jedem Release mit geändertem Patch-Satz): `data/patches/verified.json` hält die SHA-256 von
 Eingabe und Ergebnis jeder Kopie, die den ganzen Check im Emulator (`tools/emu/check.py`) bestanden hat. Der Patcher
@@ -737,12 +805,13 @@ wird weiter ganz geprüft; eine Liste von einem alten Patch-Satz trifft nichts m
 Neu geschrieben wird sie in GitHub vom Workflow "Verify patches" (`.github/workflows/verify-patches.yml`). Er prüft den
 Patch-Satz eines Branches auf Korgs drei 2.02 und auf Hacktribe mit blauem Kopf (dieselben Secrets wie das Release),
 jede Datei in einem eigenen Job nebeneinander, und schreibt die Einträge in eine `verified.json` (`verify-patches.mjs
---results`). Stehen alle Paare schon drin, bleibt alles, wie es war.
+--results`). Stehen alle Paare schon drin, bleibt alles, wie es war. Ersetzt werden dabei nur die Einträge der
+Electribe 2; die der ESX-1 bleiben ([esx-patcher.md](esx-patcher.md#geprüfte-kopien)).
 
 Er startet bei jedem Pull Request, damit der Check `patches` immer erscheint und "Automerge" auf ihn warten kann.
 Geprüft wird nur, wenn der PR den Patch-Satz (`data/patches/`), etwas, das `verify-patches.mjs` lädt, `tools/patch/`
-oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow); sonst ist `patches` nach dem ersten Job grün. Was
-dann läuft, hängt von der Basis ab:
+oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow, ohne die, aus denen nur die Prüfung der ESX-1 besteht,
+siehe unten); sonst ist `patches` nach dem ersten Job grün. Was dann läuft, hängt von der Basis ab:
 
 - **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien nur die Startszenarien (`check.py --quick`)
   und die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
@@ -763,23 +832,50 @@ dann läuft, hängt von der Basis ab:
   werden nur die Tasks, deren Eingaben oder benutzte Dateien sich geändert haben. Ein neuer develop-Stand
   ersetzt die noch laufenden Teilläufe des alten; der neueste Stand prüft wieder alle Fallmodule.
 
+Daneben prüft derselbe Workflow die [ESX-1](esx-emulator.md#check-und-tests) (Job `verify-esx`,
+`.github/workflows/esx-firmware-check.yml` mit der Action `.github/actions/esx-firmware-input`, in der Form von
+`firmware-check.yml`): `tools/esx/emu/check.py` mit Korgs OS als eigener Kopie und die drei Testdateien mit ihrer
+Firmware (`test/esx-emu.test.mjs`, `test/esx-emulator.test.mjs`, `test/esx-emulator-service.test.mjs` mit `ESX_FW_DIR`
+und `ESX_EMU_REQUIRED=1`), je in einem Job, ohne Teile und ohne Case-Module, denn für die ESX-1 gibt es noch keinen
+Patch. Bei einem Pull Request läuft sie, wenn er etwas ändert, woraus sie besteht (`ESX_PATHS` in
+`tools/ci/verify-scope.mjs`): `tools/esx/`, `test/esx-*.test.mjs`, ihre Action und ihr Workflow, die Bausteine aus
+`tools/emu`, die ihre Werkzeuge laden, die Python-Umgebung (`tools/emu/requirements.txt`), die SHA-256 ihrer Dateien
+in `tools/ci/firmware-matrix.mjs` und `verify-patches.yml`, das sie aufruft. Diese Pfade stehen auch unter `push:`.
+Eine Datei, aus der nur die Prüfung der ESX-1 besteht, startet weder ein Case-Modul noch allein die Prüfung der
+Electribe 2; was beide laden (etwa `tools/emu/parallel.py`), startet beide. Der Patch-Kern der ESX-1
+(`data/hooks-esx.mjs`, `data/patch-ram-esx.mjs`) und ihre Patches (`data/patches/*-esx.json`) starten bei der
+Electribe 2 nur die Startszenarien: `src/hooks.mjs` und `src/patch.mjs` laden sie, kein Case-Modul prüft sie. Kennt
+der erste Job die Dateien nicht (3000 und mehr), laufen beide. Bei einem Push nach `develop` laufen beide immer, wie
+die Prüfung der Electribe 2 schon zuvor: ein neuer Push bricht den Lauf des alten ab, und sein eigener prüft alles
+wieder. `patches` ist grün, wenn jede Prüfung, die die Änderung braucht, bestanden hat; eine, die sie nicht braucht,
+wird übersprungen und zählt nicht. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS` ändert,
+wird also nie wegen der ESX-1 rot; jeder andere braucht ihre drei Secrets (oben unter [Release](#release)): ohne sie
+scheitert `verify-esx` beim Herunterladen.
+
 Gepusht wird mit dem Token von Blechy, damit der neue Commit seine Tests bekommt; ein Lauf auf diesem Commit endet nach dem
 ersten Schritt. Ein neuer Push bricht den laufenden Check eines PRs ab. Die Liste der Pfade hält `test/verify-patches.test.mjs` vollständig.
 
 **Pull Requests aus Forks** haben keine Secrets, ihr eigener Check `patches` wird rot. Nach dem Lesen des ganzen Diffs
 setzt ein Maintainer das Label `safe-to-test`. Der Workflow "Fork firmware check" (`.github/workflows/fork-check.yml`,
 `pull_request_target` in der Fassung der Basis) prüft dann genau den Head-Commit, auf dem das Label gesetzt wurde: wie ein
-PR nach `develop` (Startszenarien und die Case-Module aus `verify-scope.mjs`), mit nur den drei Firmware-Downloads als
-Secrets und ohne Cache zu schreiben. Das Ergebnis steht als neuer Check `patches` auf diesem Commit. Ein neuer Push
+PR nach `develop` (Startszenarien und die Case-Module aus `verify-scope.mjs`, die Prüfung der ESX-1, wenn er ihre Pfade
+ändert), mit nur den Firmware-Downloads als Secrets (drei für die Electribe 2, drei für die ESX-1; jede Prüfung bekommt
+nur ihre) und ohne Cache zu schreiben. Das Ergebnis steht als neuer Check `patches` auf diesem Commit, grün, wenn jede
+Prüfung, die er braucht, bestanden hat. Ein neuer Push
 entfernt das Label und bricht den laufenden Check ab; für den neuen Stand braucht es das Label wieder. Nicht gestartet
 wird bei einem Label von jemandem ohne Schreibrecht und bei einem PR, der `.github/` ändert (dessen Actions bekämen die
 Downloads): der wird von Hand geprüft. Der Code des Forks läuft dabei neben Korgs Firmware und hat Netz: das Label
 setzt nur, wer den Code auch so laufen lassen würde. Gemergt werden Fork-PRs weiter von Hand, "Automerge" nimmt keine.
 
 *English:* a fork pull request gets the firmware check when a maintainer, after reading the whole diff, adds the label
-`safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the three firmware
-downloads, writes no cache and reports the check `patches` on that commit. A new push removes the label. Pull requests
-that change `.github/` are not run; they are checked by hand.
+`safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the firmware downloads
+(three for the Electribe 2; three for the ESX-1, whose check runs when the pull request touches its paths; each check
+gets only its own), writes no cache and reports the check `patches` on that commit, passed when every check it needs
+passed. A new push removes the label. Pull requests that change `.github/` are not run; they are checked by hand. The
+ESX-1's check needs the secrets `ESX_BFS_URL`, `ESX_BSS_URL` and `ESX_BDS_URL`. Without
+them, `patches` fails on every pull request that touches `ESX_PATHS` in `tools/ci/verify-scope.mjs` (the
+modules of `tools/emu` both devices load included) and on every push to `develop` that starts Verify patches, and
+every release fails, also one for the Electribe 2 alone.
 
 Von Hand, für einen beliebigen Branch:
 
@@ -789,7 +885,8 @@ gh workflow run verify-patches.yml --ref release/X.Y.Z -f branch=release/X.Y.Z
 
 `--ref` wählt die [Fassung des Workflows](https://cli.github.com/manual/gh_workflow_run),
 `branch` den zu prüfenden Branch. Für einen vollständigen Lauf auf develop also beide auf
-`develop` setzen. Ohne `--ref` stammt die Workflowfassung vom Standardbranch main,
+`develop` setzen. Die Prüfung der ESX-1 läuft dabei nicht: der Lauf ist für den Patch-Satz und die `verified.json` der
+Electribe 2 da, und die ESX-1 hat keine. Ohne `--ref` stammt die Workflowfassung vom Standardbranch main,
 auch wenn `branch` einen anderen Quellstand nennt. Die lokal eingebundene gemeinsame
 [Firmwareprüfung](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow)
 kommt aus derselben Workflowrevision.
@@ -887,6 +984,17 @@ tools/emu/.venv/bin/python tools/emu/shard_weights.py --source "$QUELLSTAND" \
 Das Werkzeug ignoriert Cachetreffer, verwendet den Median je Modul, Funktion und Argumenten
 und schreibt die Einträge in fester Reihenfolge. Eine Profiländerung gehört wie eine Änderung
 der Verteilung in die Prüfung. Sie ändert keine Testauswahl und keine bestehenden Task-Ergebnisse.
+
+Die Prüfung der ESX-1 (`tools/esx/emu/check.py --shard`, `--join`) teilt ihre Tasks ebenso, nach ihrem eigenen Profil
+`tools/esx/emu/shard-weights.json`. Es entsteht mit demselben Werkzeug aus den `metrics`-Zeilen ihrer kalten Läufe, mit
+neuem NAND und mit einem eigenen (`--nand`), damit auch der Start von einem neuen NAND gemessen ist:
+
+```bash
+tools/emu/.venv/bin/python tools/emu/shard_weights.py --source "$QUELLSTAND" \
+  --output tools/esx/emu/shard-weights.json messung/esx-neu.stderr.log messung/esx-eigen.stderr.log
+```
+
+In der CI läuft sie ungeteilt, in einem Job (`esx-firmware-check.yml`, Job `check`, [oben](#release)).
 
 ## Öffentliche Seite
 

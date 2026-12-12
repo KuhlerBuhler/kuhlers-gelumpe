@@ -667,6 +667,8 @@ function boot() {
   let plainWhy = t("app.shut.stock");
   let plainOpen = [];
   const restrict = () => {
+    // The ESX-1 in the emulator: nothing of the editor is for it (src/firmware.mjs lackOf), its files never reach these pages.
+    const esx = emulator?.model === "esx";
     const none = !emulator?.firmware;
     let closed = false;
     for (const id of NEEDS_TABLES) {
@@ -674,7 +676,7 @@ function boot() {
       closed ||= shut && areas?.current === id;
       const tab = $(`#cee-tab-${id}`);
       tab.setAttribute("aria-disabled", String(shut));
-      if (shut) tab.title = none ? t("app.shut.none") : plainWhy;
+      if (shut) tab.title = esx ? t("app.shut.esx") : none ? t("app.shut.none") : plainWhy;
       else tab.removeAttribute("title");
     }
     if (closed) areas.select("emu", { focus: false });
@@ -741,7 +743,11 @@ function boot() {
     openPreset: slot => { if (fx.open("ifx", slot)) $("#cee-fx").scrollIntoView?.({ block: "start" }); },
     device,
   });
-  emulator = emulatorPanel($("#cee-emu"), emu.link, { deviceArea: device, onConnect: next => sd?.connect(next), onBlocked: () => startAfterDisconnect(device, () => emulator), onFirmware: () => device.firmwareChanged() });
+  emulator = emulatorPanel($("#cee-emu"), emu.link, {
+    deviceArea: device, onConnect: next => sd?.connect(next), onBlocked: () => startAfterDisconnect(device, () => emulator), onFirmware: () => device.firmwareChanged(),
+    // The card in the navbar is the shown device's: the Electribe 2's SD card or the ESX-1's SmartMedia card.
+    onModel: () => { if (emulator?.link) sd?.connect(emulator.link); restrict(); start?.firmwareChanged(); },
+  });
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   const baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes) });
   samplesPage($("#cee-samples"), { device, emulator, probe });
@@ -817,12 +823,13 @@ function boot() {
     power: () => emulator.powerOn(),
   });
   // The app always starts with the link in its address and opens on the start page; a link opened in the browser goes to the emulator.
+  // A link that names only one of the two services gets the other from the page server (findLink).
   if (emu.fresh) areas?.select(window.__GELUMPE_APP ? "start" : "emu");
-  else findLink(emu).then(found => {
-    if (!found.fresh) return;
+  findLink(emu).then(found => {
+    if (!found.fresh || found.link === emu.link) return;
     emulator.connect(found.link);
     sd.connect(found.link);
-    areas?.select("emu");
+    if (!emu.fresh) areas?.select("emu");
   });
 
   dropzoneClear($("#cee-file"), () => { $("#cee-error").hidden = true; });

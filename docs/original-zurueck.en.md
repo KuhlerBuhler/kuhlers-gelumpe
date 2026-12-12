@@ -49,4 +49,25 @@ Korg's file is refused ("Invalid File"). The Blechy page takes Korg's `SYSTEM.VS
 is refused), changes exactly the two head bytes and saves the result as `SYSTEM.VSB`. The file stays on your computer. Then steps 1 and 3 to 6
 above, with the folder of the running firmware. Measured in the emulator, open on a device.
 
+## ESX-1
+
+The [ESX-1](glossary.en.md#esx-1) gets an OS of its own only through the patcher of the ESX-1
+([esx-patcher.md](esx-patcher.md#die-seite-patcher), German). Korg's OS comes back the same way, through
+[ND VerUp](glossary.en.md#nd-verup) in the bootloader:
+
+1. **Back up the card.** Copy everything on the [SmartMedia](glossary.en.md#smartmedia) card to your computer.
+2. **Get Korg's OS.** In the patcher choose the ESX-1, goal "Back to the original", and drop your own three files from
+   Korg (`.BFS`, `.BSS` with OS 1.02, `.BDS`). The page knows Korg's `.BSS` by its SHA-256 and saves it unchanged as
+   `SYSTEM.BSS`; a changed `.BSS` is refused.
+3. **Put it on the card.** `SYSTEM.BSS` in the root folder of the card, not in a subfolder, the only `.BSS` there.
+4. **Start the update.** Card into the ESX-1, hold PATTERN and STEP EDIT and switch on. The display shows "ND VerUp" with
+   1/3, 2/3 and 3/3, then "Complete UpDate" and "Turn OFF Please" in turn. Only then switch off and on again.
+
+- **Measured (emulator):** ND VerUp writes Korg's `.BSS` into the NAND, the next start runs to the main loop. With no
+  `.BSS` in the root folder, a second copy of Korg's file there, or a word sum other than 0, it shows "FileLdEr IPLMod"
+  and writes nothing; without a card "SMInitEr IPLMod".
+- **Derived:** ND VerUp lives in the bootloader, which no patch changes, so it works even when the OS in the NAND no
+  longer starts.
+- **Open:** the same on a real ESX-1.
+
 If it sticks, see [Rettung](rettung.md) (German) or the page Blechy in the editor.

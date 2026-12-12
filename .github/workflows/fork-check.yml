@@ -1,7 +1,8 @@
 # The firmware check for a pull request from a fork. Its own run of Verify patches has no secrets, so its check
 # `patches` fails. A maintainer reads the whole diff and adds the label safe-to-test: this workflow, in its version on
-# the base branch, then checks exactly the head commit the label was added on, with the three firmware downloads and
-# no other secret, and writes the result as the check `patches` on that commit. A new push removes the label again.
+# the base branch, then checks exactly the head commit the label was added on, with the firmware downloads (three for the
+# Electribe 2, three for the ESX-1) and no other secret, and writes the result as the check `patches` on that commit. A
+# new push removes the label again.
 # The checked code runs next to Korg's firmware with network access: the label stands for "I read it and would run it".
 name: Fork firmware check
 
@@ -57,6 +58,7 @@ jobs:
     outputs:
       sha: ${{ steps.scope.outputs.sha }}
       run: ${{ steps.scope.outputs.run }}
+      run_esx: ${{ steps.scope.outputs.run_esx }}
       cases: ${{ steps.scope.outputs.cases }}
       check: ${{ steps.check.outputs.id }}
     steps:
@@ -91,25 +93,30 @@ jobs:
             echo "::error::the pull request changes .github/, whose actions would get the secrets: it is checked by hand."
             exit 1
           fi
-          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { workflowPaths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(workflowPaths()).length)' < "$RUNNER_TEMP/changed.txt")
+          # each device's check for its own paths, as in verify-patches.yml
+          n=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { e2Paths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(e2Paths()).length)' < "$RUNNER_TEMP/changed.txt")
+          m=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; import { esxPaths } from "./tools/ci/verify-scope.mjs"; console.log(readFileSync(0, "utf8").split("\n").filter(Boolean).filter(esxPaths()).length)' < "$RUNNER_TEMP/changed.txt")
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          if [ "$n" = 0 ]; then
+          if [ "$n" = 0 ] && [ "$m" = 0 ]; then
             echo "::notice::the pull request changes nothing the check is made of, nothing to check."
             echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "run_esx=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           cases=$(node tools/ci/verify-scope.mjs < "$RUNNER_TEMP/changed.txt")
-          echo "::notice::$SHA, labelled by $SENDER: start scenarios and cases '${cases:-none}'."
-          echo "run=true" >> "$GITHUB_OUTPUT"
+          echo "::notice::$SHA, labelled by $SENDER: start scenarios and cases '${cases:-none}' (Electribe 2: $([ "$n" = 0 ] && echo no || echo yes), ESX-1: $([ "$m" = 0 ] && echo no || echo yes))."
+          echo "run=$([ "$n" = 0 ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+          echo "run_esx=$([ "$m" = 0 ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
           echo "cases=$cases" >> "$GITHUB_OUTPUT"
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ steps.scope.outputs.sha }}
           RUN: ${{ steps.scope.outputs.run }}
+          RUN_ESX: ${{ steps.scope.outputs.run_esx }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          if [ "$RUN" = false ]; then state=(-f status=completed -f conclusion=success -f "output[title]=Nothing to check");
+          if [ "$RUN" = false ] && [ "$RUN_ESX" = false ]; then state=(-f status=completed -f conclusion=success -f "output[title]=Nothing to check");
           else state=(-f status=in_progress -f "output[title]=Firmware check running"); fi
           id=$(gh api -X POST "repos/$GITHUB_REPOSITORY/check-runs" -f name=patches -f head_sha="$SHA" "${state[@]}" \
             -f "output[summary]=Fork firmware check: $URL" --jq .id)
@@ -133,10 +140,25 @@ jobs:
       E2_VSB_STOCK_URL: ${{ secrets.E2_VSB_STOCK_URL }}
       E2_VSB_SYNTH_URL: ${{ secrets.E2_VSB_SYNTH_URL }}
 
-  # Closes the check, also when the run fails or a new push cancels it.
+  # The ESX-1's check, with its three downloads only.
+  verify-esx:
+    needs: start
+    if: needs.start.outputs.run_esx == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/esx-firmware-check.yml
+    with:
+      ref: ${{ needs.start.outputs.sha }}
+      save-cache: false
+    secrets:
+      ESX_BFS_URL: ${{ secrets.ESX_BFS_URL }}
+      ESX_BSS_URL: ${{ secrets.ESX_BSS_URL }}
+      ESX_BDS_URL: ${{ secrets.ESX_BDS_URL }}
+
+  # Closes the check, also when the run fails or a new push cancels it: each check the pull request needs passed.
   report:
-    needs: [start, verify]
-    if: always() && needs.start.outputs.check != '' && needs.start.outputs.run == 'true'
+    needs: [start, verify, verify-esx]
+    if: always() && needs.start.outputs.check != '' && (needs.start.outputs.run == 'true' || needs.start.outputs.run_esx == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -145,10 +167,16 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           CHECK: ${{ needs.start.outputs.check }}
+          RUN: ${{ needs.start.outputs.run }}
+          RUN_ESX: ${{ needs.start.outputs.run_esx }}
           VERIFY: ${{ needs.verify.result }}
+          VERIFY_ESX: ${{ needs.verify-esx.result }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          case "$VERIFY" in success) c=success ;; cancelled) c=cancelled ;; *) c=failure ;; esac
+          c=success
+          for r in "$RUN $VERIFY" "$RUN_ESX $VERIFY_ESX"; do
+            case "$r" in "true success" | "false skipped") ;; *cancelled) [ "$c" = failure ] || c=cancelled ;; *) c=failure ;; esac
+          done
           gh api -X PATCH "repos/$GITHUB_REPOSITORY/check-runs/$CHECK" -f status=completed -f conclusion="$c" \
             -f "output[title]=Firmware check: $c" -f "output[summary]=Fork firmware check: $URL" --silent
           [ "$c" = success ]

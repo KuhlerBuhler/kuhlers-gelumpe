@@ -24,7 +24,8 @@
  *       files that go up) at the top of each language; that body is what Discord gets.
  *
  * BLECH.patch and BLECH-for-<sha8>.bsdiff in the folder (npm run build:blech-patch) go up
- * as well; BLECH.patch has to be built for the version that is due.
+ * as well, and the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff; each patch file has to be built for the
+ * version that is due.
  *
  * The signed updater files (.sig beside each bundle, the Mac .app.tar.gz) go up with a
  * latest.json for the in-app updater. Without them the release goes out anyway and the
@@ -38,8 +39,7 @@ import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parsePatchFile } from "../src/patchfile.mjs";
-import { BASE_BRANCH, RELEASE_COMMIT, checkFiles, checkNotes, compareVersions, latestVersion, nextVersion, planRelease, releaseBody, updaterFiles, updaterManifest } from "./release-lib.mjs";
+import { BASE_BRANCH, PATCH_FILES, RELEASE_COMMIT, checkFiles, checkNotes, compareVersions, latestVersion, nextVersion, patchFileProblems, planRelease, releaseBody, updaterFiles, updaterManifest } from "./release-lib.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const fail = message => {
@@ -125,14 +125,8 @@ try {
 const { files, optional, ignored, problems } = checkFiles(names, version);
 for (const f of files) console.log(`  ok  ${f.name}  (${f.target.label})`);
 for (const f of optional) console.log(`  ok  ${f.name}  (${f.label})`);
-if (optional.some(f => f.name === "BLECH.patch")) {
-  try {
-    const built = (await parsePatchFile(new Uint8Array(readFileSync(resolve(dir, "BLECH.patch"))))).version;
-    if (built !== version) problems.push(`BLECH.patch ist für ${built} gebaut, fällig ist ${version}: npm run build:blech-patch -- --version ${version}`);
-  } catch (error) {
-    problems.push(`BLECH.patch: ${error.message}`);
-  }
-}
+problems.push(...await patchFileProblems(PATCH_FILES.filter(name => optional.some(f => f.name === name))
+  .map(name => ({ name, bytes: new Uint8Array(readFileSync(resolve(dir, name))) })), version));
 const updater = updaterFiles(names, version);
 const updaterAssets = [];
 for (const f of updater.found) {

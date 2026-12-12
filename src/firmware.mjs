@@ -15,6 +15,7 @@ import { checkInstruction } from "./guards.mjs";
 import { BLOCKS, field, readRaw, offsetOf, TABLES } from "./map/index.mjs";
 import { tableEntry } from "./map/address.mjs";
 import ORIGINALS from "../data/originals.mjs";
+import { IMAGE as ESX_IMAGE } from "../data/patch-ram-esx.mjs";
 import { FACTORY_SLOTS } from "./profile.mjs";
 import { locateModTable } from "./modtable.mjs";
 import { render, text as textOf } from "./text.mjs";
@@ -54,8 +55,10 @@ function crc32(bytes) {
   return ~crc >>> 0;
 }
 
-/** @returns {"hacktribe" | "stock" | "synth"} */
+/** @returns {"hacktribe" | "stock" | "synth" | "esx"} */
 export function buildOf(bytes) {
+  // A file of the ESX-1 is no Electribe 2 build at all, whatever lies at the Hacktribe run's offset of its OS.
+  if (esxPart(bytes)) return "esx";
   const run = bytes.subarray(HACKTRIBE_CODE.file, HACKTRIBE_CODE.file + HACKTRIBE_CODE.length);
   const erased = run.length === HACKTRIBE_CODE.length && run.every(b => b === 0xff);
   // With the synth head only Hacktribe's own run makes it Hacktribe for the blue (docs/ideen/65-blech-hacktribe-blau.md); any
@@ -73,7 +76,40 @@ export const FEATURES = {
   hacktribe: { sysex: true, presets: true, patches: true },
   stock: { sysex: false, presets: false, patches: true },
   synth: { sysex: false, presets: false, patches: true },
+  // The ESX-1 runs in its own emulator; nothing of the editor is for it, the Patcher patches its OS (docs/esx-patcher.md).
+  esx: { sysex: false, presets: false, patches: true },
 };
+
+/** The model id in the head of the ESX-1's files (tools/esx/emu/firmware.py, MODEL_ESX1). */
+export const ESX_MODEL = 0x71;
+/** The three files of the ESX-1's firmware in the order its emulator takes them (POST /firmware). */
+export const ESX_KINDS = ["BFS", "BSS", "BDS"];
+
+/** The ESX-1's three files ({BFS, BSS, BDS}, each with its `bytes`) as its emulator service takes them: one after the other, in ESX_KINDS order. */
+export function esxUpload(files) {
+  const body = new Uint8Array(ESX_KINDS.reduce((n, kind) => n + files[kind].bytes.length, 0));
+  let at = 0;
+  for (const kind of ESX_KINDS) { body.set(files[kind].bytes, at); at += files[kind].bytes.length; }
+  return body;
+}
+
+/**
+ * One file of the ESX-1's firmware by its head, or null when it is none: bootloader (.BFS), OS (.BSS) or DSP program
+ * (.BDS). The head is 32 bytes: "KORG", the model id (32 bits, big endian), the type ("BFS ", "BSS ", "BDS" and a zero
+ * byte) and the version as digits ("0102" is 1.02); the 32-bit words of the whole file, big endian, add up to 0. The
+ * same rules as tools/esx/emu/firmware.py (read_part), which the emulator checks again.
+ * @returns {{kind: "BFS"|"BSS"|"BDS", model: number, version: string, sumOk: boolean} | null}
+ */
+export function esxPart(bytes) {
+  if (!bytes || bytes.length < 32 || bytes.length % 4 || text(bytes, 0, 4) !== "KORG") return null;
+  const kind = text(bytes, 8, 3);
+  if (!ESX_KINDS.includes(kind)) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+  let sum = 0;
+  for (let at = 0; at < bytes.length; at += 4) sum = (sum + view.getUint32(at)) >>> 0;
+  const digits = text(bytes, 12, 4);
+  return { kind, model: view.getUint32(4), version: `${Number(digits.slice(0, 2))}.${digits.slice(2, 4)}`, sumOk: sum === 0 };
+}
 
 /** The two hooks of BLECH's SysEx commands (tools/patch/blech_sysex.py): a branch into the patch's code, which lies in 0xC0172100 to 0xC0173800. */
 const BLECH_SYSEX_HOOKS = [0xc0026a8c, 0xc0026418];
@@ -97,6 +133,8 @@ export function hasBlechSysex(bytes, hooks = BLECH_SYSEX_HOOKS) {
  * either (Hacktribe's code on a blue one keeps the blue head), each with BLECH or without.
  */
 export function firmwareName(bytes) {
+  // One file of the ESX-1's firmware stands for all three: the device's name, the same in every language.
+  if (esxPart(bytes)) return "ESX-1";
   const synthHead = isSynth(bytes);
   const run = bytes.subarray(HACKTRIBE_CODE.file, HACKTRIBE_CODE.file + HACKTRIBE_CODE.length);
   const hacktribe = run.length === HACKTRIBE_CODE.length && !run.every(b => b === 0xff);
@@ -109,6 +147,9 @@ export function firmwareName(bytes) {
 /** The one line for the blue Electribe 2: the emulator runs it, everything of the Sampler editor is not for it. */
 const synthReason = () => say("vsb.synth");
 
+/** The one line for the ESX-1: its own emulator runs it, nothing of the Electribe 2's editor is for it. */
+const esxReason = () => say("vsb.esx");
+
 /** The lines for the page, as texts: what Korg's own build does not have. */
 export const STOCK_LACKS = [textOf("vsb.lack.sysex"), textOf("vsb.lack.presets"), textOf("vsb.lack.blech"), textOf("vsb.lack.filters")];
 
@@ -117,9 +158,11 @@ const stockReason = () => say("vsb.stock", { lacks: STOCK_LACKS.map(render).join
 /** The two reasons as Node renders them, German: for tests and tools. The page gets them through lackOf() and identify(). */
 export const SYNTH_REASON = synthReason();
 export const STOCK_REASON = stockReason();
+export const ESX_REASON = esxReason();
 
 /** Why a function of Hacktribe's is not offered for this build, or null when the build has it. */
 export function lackOf(build, what = "sysex", { blech = false } = {}) {
+  if (build === "esx") return FEATURES.esx[what] ? null : esxReason();
   // BLECH's commands on Korg's builds, red or blue: on the blue they read and write its effect records alone.
   if ((build === "stock" || build === "synth") && what === "sysex" && blech) return null;
   if (build === "stock") return stockReason();
@@ -127,13 +170,33 @@ export function lackOf(build, what = "sysex", { blech = false } = {}) {
   return FEATURES[build]?.[what] ? null : say("vsb.unknown");
 }
 
+/** The size of the ESX-1's OS (.BSS): the 2 MiB the bootloader loads to 0x0C080000 (data/patch-ram-esx.mjs). */
+const ESX_OS_SIZE = ESX_IMAGE.end - ESX_IMAGE.start;
+
+/**
+ * The ESX-1's OS as a base of the patches made for it (`builds: ["esx"]`), or why a file of the ESX-1 is none: the
+ * patches go onto the .BSS, Korg's OS 1.02 of the ESX-1, whole and with its word sum 0.
+ */
+function esxBase(bytes, part) {
+  const no = (key, vars) => ({ ok: false, build: "esx", reasons: [say(key, vars)] });
+  if (part.kind !== "BSS") return no("vsb.esxPart", { kind: part.kind });
+  if (part.model !== ESX_MODEL) return no("vsb.esxModel", { model: `0x${part.model.toString(16)}` });
+  if (bytes.length !== ESX_OS_SIZE) return no("vsb.esxSize", { got: bytes.length, size: ESX_OS_SIZE });
+  if (!part.sumOk) return no("vsb.esxSum");
+  if (part.version !== "1.02") return no("vsb.esxVersion", { version: part.version });
+  return { ok: true, build: "esx", reasons: [] };
+}
+
 /**
  * Whether a file is a base the patches can be built on, and which build it is. Korg's own has none of the tables
  * `identify` looks for; the bytes each patch replaces are its real test (patch.mjs).
- * @returns {Promise<{ok: boolean, build: "hacktribe"|"stock"|null, reasons: string[]}>}
+ * @returns {Promise<{ok: boolean, build: "hacktribe"|"stock"|"synth"|"esx"|null, reasons: string[]}>}
  */
 export async function identifyBase(bytes) {
   const size = BLOCKS.get("firmware").size;
+  // A file of the ESX-1 is told as one, whatever its size: only its OS takes patches, those made for it.
+  const esx = esxPart(bytes);
+  if (esx) return esxBase(bytes, esx);
   if (bytes.length !== size) return { ok: false, build: null, reasons: [say("vsb.size", { got: bytes.length, size })] };
   // The synth is a base for the patches made for it (builds: ["synth"]); each patch still checks the bytes it replaces.
   if (buildOf(bytes) === "synth") return { ok: true, build: "synth", reasons: [] };
@@ -162,13 +225,15 @@ const recordAt = (bytes, kind, slot) => {
 };
 
 /**
- * @returns {Promise<{known: boolean, build: "hacktribe"|"stock"|null, reasons: string[], release: string|null,
+ * @returns {Promise<{known: boolean, build: "hacktribe"|"stock"|"synth"|"esx"|null, reasons: string[], release: string|null,
  *   original: boolean, changedSlots: {mfx: number[], ifx: number[]},
  *   menus: {mfx: number, ifx: number, ifxAgreed: boolean}}>}
  */
 export async function identify(bytes) {
   const reasons = [];
   const size = BLOCKS.get("firmware").size;
+  // A file of the ESX-1 gets its own reason: its own emulator runs it, the editor does not.
+  if (esxPart(bytes)) return { known: false, build: "esx", reasons: [esxReason()], release: null, original: false, changedSlots: null, menus: null };
   if (bytes.length !== size) {
     return { known: false, build: null, reasons: [say("vsb.size", { got: bytes.length, size })], release: null, original: false, changedSlots: null, menus: null };
   }
@@ -213,6 +278,7 @@ export async function identify(bytes) {
 export function firmwareAdvice(id, reasons = id.reasons) {
   if (!id.build) return say("vsb.advice.none");
   if (id.build === "synth") return say("vsb.advice.synth");
+  if (id.build === "esx") return esxReason();
   if (id.build === "stock") return say("vsb.advice.stock");
   return say("vsb.advice.unknown", { reasons: reasons.join(" ") });
 }

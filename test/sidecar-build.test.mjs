@@ -8,40 +8,143 @@ import { fileURLToPath } from "node:url";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
 // module puts on sys.path and the build leaves out is a module missing at run time, and every export check fails.
+// The ESX-1's service is a second binary with --paths of its own: its folder first, as its modules put it on sys.path
+// before the folder they append, tools/emu, which has modules of the same names.
 const root = fileURLToPath(new URL("../", import.meta.url));
 const emu = "tools/emu";
+const esx = "tools/esx/emu";
 const read = rel => readFileSync(`${root}${rel}`, "utf8");
+const folder = rel => posix.normalize(rel).replace(/\/$/, "");
 
-/** The repository folder a sys.path expression of a module in tools/emu names, e.g. ROOT / "tools" / "doom". */
-function folderOf(expr) {
+/** The repository folder a sys.path expression of a module in `dir` names, e.g. ROOT / "tools" / "doom". ROOT is the
+ * repository. */
+function folderOf(expr, dir = emu) {
   const m = /^(ROOT|Path\(__file__\)(?:\.resolve\(\))?\.(?:parent|parents\[(\d)\]))((?:\s*\/\s*(?:"[^"]+"|'[^']+'))*)$/.exec(expr.trim());
   if (!m) return null;
-  const up = m[1] === "ROOT" ? 2 : m[2] === undefined ? 0 : Number(m[2]);
-  const base = m[1] === "ROOT" ? "." : posix.normalize(`${emu}/${"../".repeat(up)}`);
+  const up = m[2] === undefined ? 0 : Number(m[2]);
+  const base = m[1] === "ROOT" ? "." : posix.normalize(`${dir}/${"../".repeat(up)}`);
   const parts = [...m[3].matchAll(/"([^"]+)"|'([^']+)'/g)].map(p => p[1] ?? p[2]);
-  return posix.normalize(posix.join(base, ...parts)).replace(/\/$/, "");
+  return folder(posix.join(base, ...parts));
+}
+
+/** The PyInstaller call in build-sidecar.mjs that freezes `name`: its --paths in their order and its hidden imports. */
+function freezeOf(name) {
+  const build = read(`${emu}/build-sidecar.mjs`);
+  const start = build.indexOf(`"--name", "${name}"`);
+  assert.ok(start >= 0, `build-sidecar.mjs freezes ${name}`);
+  const call = build.slice(start, build.indexOf("]));", start));
+  return {
+    call,
+    paths: [...call.matchAll(/"--paths", path\("([^"]+)"\)/g)].map(m => folder(posix.join(emu, m[1]))),
+    hidden: [...call.matchAll(/"--hidden-import", "([^"]+)"/g)].map(m => m[1]),
+  };
+}
+
+/** Each sys.path line of a module in `dir`: whether it puts its folders first (insert, [:0]) or last (append), and the
+ * folders that have modules. */
+function pathLines(dir, file) {
+  const source = read(`${dir}/${file}`);
+  const out = [];
+  for (const line of source.split("\n").filter(l => /^\s*sys\.path(\.insert|\.append|\[:0\])/.test(l))) {
+    for (const [, expr] of line.matchAll(/str\(((?:[^()]|\([^()]*\))*)\)/g)) {
+      const found = folderOf(expr, dir);
+      assert.ok(found, `${file}: sys.path entry ${expr} not understood, teach this test its folder`);
+      const hasModules = existsSync(`${root}${found}`) && readdirSync(`${root}${found}`).some(f => f.endsWith(".py"));
+      if (hasModules) out.push({ folder: found, last: /\.append\(/.test(line) });
+    }
+  }
+  return out;
 }
 
 test("build-sidecar gives PyInstaller every folder the bundled modules put on sys.path", () => {
-  const build = read(`${emu}/build-sidecar.mjs`);
-  const paths = new Set([...build.matchAll(/"--paths", path\("([^"]+)"\)/g)].map(m => posix.normalize(posix.join(emu, m[1])).replace(/\/$/, "")));
+  const paths = new Set(freezeOf("gelumpe-emu").paths);
   const modules = [...readdirSync(`${root}${emu}`).filter(f => /_cases\.py$/.test(f)), "check.py", "server.py"];
   const missing = [];
   for (const file of modules) {
     const source = read(`${emu}/${file}`);
     const roots = [...source.matchAll(/^ROOT = (.+)$/gm)].map(m => m[1]);
     for (const r of roots) assert.match(r, /Path\(__file__\)\.resolve\(\)\.parents\[2\]/, `${file}: ROOT is the repository`);
-    const lines = source.split("\n").filter(l => /^\s*sys\.path(\.insert|\[:0\])/.test(l));
-    for (const line of lines) {
-      for (const [, expr] of line.matchAll(/str\(((?:[^()]|\([^()]*\))*)\)/g)) {
-        const folder = folderOf(expr);
-        assert.ok(folder, `${file}: sys.path entry ${expr} not understood, teach this test its folder`);
-        const hasModules = existsSync(`${root}${folder}`) && readdirSync(`${root}${folder}`).some(f => f.endsWith(".py"));
-        if (hasModules && !paths.has(folder)) missing.push(`${file}: ${folder}`);
-      }
-    }
+    for (const { folder: f } of pathLines(emu, file)) if (!paths.has(f)) missing.push(`${file}: ${f}`);
   }
   assert.deepEqual(missing, [], "add these folders to --paths in tools/emu/build-sidecar.mjs");
+});
+
+test("build-sidecar freezes the ESX-1's service with its own folder first and every folder its modules name", () => {
+  const { paths } = freezeOf("gelumpe-esx-emu");
+  assert.equal(paths[0], esx, "tools/esx/emu first: its machine.py, check.py and server.py, not the Electribe 2's");
+  const modules = readdirSync(`${root}${esx}`).filter(f => /\.py$/.test(f) && !/^test_/.test(f));
+  assert.ok(modules.includes("server.py"));
+  const wrong = [];
+  const first = new Set();
+  const last = new Set();
+  for (const file of modules) {
+    const source = read(`${esx}/${file}`);
+    for (const r of [...source.matchAll(/^ROOT = (.+)$/gm)].map(m => m[1])) {
+      assert.match(r, /Path\(__file__\)\.resolve\(\)\.parents\[3\]/, `${file}: ROOT is the repository`);
+    }
+    for (const line of pathLines(esx, file)) {
+      if (!paths.includes(line.folder)) wrong.push(`${file}: ${line.folder} is missing`);
+      (line.last ? last : first).add(line.folder);
+    }
+  }
+  assert.ok(last.has(emu), "the ESX-1's modules append tools/emu");
+  // A folder put first is searched before one put last, in the frozen binary as in the source.
+  for (const f of first) for (const l of last) if (paths.indexOf(f) > paths.indexOf(l)) wrong.push(`${f} must come before ${l}`);
+  assert.deepEqual(wrong, [], "fix the --paths of gelumpe-esx-emu in tools/emu/build-sidecar.mjs");
+});
+
+test("the ESX-1's binary names every module its service loads from tools/esx/emu as a hidden import", () => {
+  const { hidden } = freezeOf("gelumpe-esx-emu");
+  const imported = [...read(`${esx}/server.py`).matchAll(/^(?:from (\w+) import|import (\w+))/gm)].map(m => m[1] ?? m[2]);
+  const own = [...new Set(imported)].filter(name => existsSync(`${root}${esx}/${name}.py`)).sort();
+  assert.ok(own.includes("machine") && own.includes("sh3"), own.join(" "));
+  assert.deepEqual(own.filter(name => !hidden.includes(name)), [], "add them as --hidden-import of gelumpe-esx-emu");
+});
+
+test("the ESX-1's binary carries its export check: check.py, the modules its workers import by name, and the workers start", () => {
+  const { call, hidden } = freezeOf("gelumpe-esx-emu");
+  // The case modules come as the Electribe 2's do, every *_cases.py of the folder.
+  const cases = /readdirSync\(esx\)\.filter\(f => \/_cases\\\.py\$\/\.test\(f\)\)/.test(call)
+    ? readdirSync(`${root}${esx}`).filter(f => /_cases\.py$/.test(f)).map(f => f.slice(0, -3)) : [];
+  const tasks = [...read(`${esx}/check.py`).matchAll(/\("(\w+)", "\w+_task"/g)].map(m => m[1]);
+  assert.ok(tasks.includes("bootmap") && tasks.includes("dsp_cases"), tasks.join(" "));
+  assert.deepEqual(["check", ...new Set(tasks)].filter(name => ![...hidden, ...cases].includes(name)), [],
+    "add them as --hidden-import of gelumpe-esx-emu");
+  // Frozen, a spawned worker starts this same binary: without freeze_support it runs the service's main instead.
+  assert.match(read(`${esx}/server.py`), /if __name__ == "__main__":\r?\n\s+import multiprocessing\r?\n\s+multiprocessing\.freeze_support\(\)/);
+});
+
+test("the ESX-1's binary carries its core built ahead, the core's source and the stamp of its own source", () => {
+  const { call } = freezeOf("gelumpe-esx-emu");
+  const build = read(`${emu}/build-sidecar.mjs`);
+  // Built by native.py for the target under the name it looks for, and put into the bundle's root, where it looks frozen.
+  assert.match(build, /native\.prebuild\('sh3\.c', sys\.argv\[1\]\)/);
+  assert.match(call, /"--add-binary", `\$\{core\}\$\{sep\}\.`/);
+  assert.match(read(`${esx}/native.py`), /return Path\(getattr\(sys, '_MEIPASS', ''\) or source\.parent\) \/ prebuilt_name\(source\)/);
+  // sh3.core_id hashes the source next to sh3.py; frozen, that is the bundle's root too.
+  assert.match(call, /"--add-data", `\$\{path\("\.\.\/esx\/emu\/sh3\.c"\)\}\$\{sep\}\.`/);
+  assert.match(read(`${esx}/sh3.py`), /^SOURCE = Path\(__file__\)\.with_name\('sh3\.c'\)/m);
+  // Its own stamp, made in tools/esx/emu (bootcache.py there) and read where its bootcache.py reads it frozen.
+  assert.match(build, /writeFileSync\(`\$\{work\}\/esx\/source-hash\.txt`, ask\("[^"]+", STAMP, esx, sha256\)\)/);
+  assert.match(call, /"--add-data", `\$\{work\}\/esx\/source-hash\.txt\$\{sep\}\.`/);
+  assert.match(read(`${esx}/bootcache.py`), /^STAMP = "source-hash\.txt"$/m);
+  assert.doesNotMatch(call, /unicorn/, "the ESX-1 needs no Unicorn");
+});
+
+test("the smoke's ESX-1 firmware has the sizes the service takes, and the smoke knows the service's warning", () => {
+  const smoke = read(`${emu}/sidecar-smoke.mjs`);
+  const server = read(`${esx}/server.py`);
+  const sizes = text => [...text.matchAll(/[[(]"(\w+)", (0x[0-9A-F]+)[)\]]/g)].map(m => [m[1], Number(m[2])]);
+  const parts = sizes(/^FIRMWARE_PARTS = (.+)$/m.exec(server)[1]);
+  assert.equal(parts.length, 3);
+  assert.deepEqual(sizes(/^const ESX_PARTS = (.+);$/m.exec(smoke)[1]), parts, "tools/esx/emu/server.py FIRMWARE_PARTS");
+  // The start of both warnings about the core, in ASCII: the frozen service on Windows writes cp1252 to the smoke's pipe.
+  const marker = /^const CORE_WARNING = "([^"]+)";$/m.exec(smoke)[1];
+  assert.match(marker, /^[\x20-\x7e]+$/, "ASCII only");
+  assert.match(server, /^ {4}warning = core_warning\(\)\r?\n {4}if warning:\r?\n {8}print\(f"Achtung: \{warning\}"/m);
+  const said = marker.slice("Achtung: ".length);
+  assert.ok(marker.startsWith("Achtung: ") && server.includes(`MISSING_COMPILER = ("${said}`), "server.py MISSING_COMPILER");
+  assert.ok(server.includes(`return f"${said}{ready.name} lässt sich nicht laden: {error}"`), "a core that does not load");
 });
 
 test("the folder test reads the forms the case modules use", () => {
@@ -55,6 +158,11 @@ test("the folder test reads the forms the case modules use", () => {
   assert.equal(folderOf("ROOT / 'tools' / \"device\""), "tools/device");
   assert.equal(folderOf("ROOT / 'tools\""), null);
   assert.equal(folderOf("ROOT / missing"), null);
+  // The ESX-1's modules, one folder deeper: their own folder, and tools/emu, which they append.
+  assert.equal(folderOf("Path(__file__).resolve().parent", esx), "tools/esx/emu");
+  assert.equal(folderOf('Path(__file__).resolve().parents[2] / "emu"', esx), "tools/emu");
+  assert.equal(folderOf('Path(__file__).resolve().parents[1] / "patch"', esx), "tools/esx/patch");
+  assert.equal(folderOf("ROOT", esx), ".");
 });
 
 test("build-sidecar bundles the answers the cases once got from Node, where node_json.py looks for them", () => {

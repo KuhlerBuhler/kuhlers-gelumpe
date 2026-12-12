@@ -5,24 +5,28 @@
  *   node tools/patch/apply.mjs --vsb SYSTEM.VSB --patch data/patches/splash-editor.json --out NEW.VSB
  *   node tools/patch/apply.mjs --vsb SYSTEM.VSB --set data/patches/blech.json --out NEW.VSB
  *   node tools/patch/apply.mjs --vsb SYSTEM.VSB --patch BLECH.patch --out NEW.VSB
+ *   node tools/patch/apply.mjs --bss ESX0102N.BSS --patch patch.json --out NEW.BSS
  *
  * A set (format gelumpe-patch-set) lists patch files relative to the repository root.
  * A patch file (src/patchfile.mjs, built by tools/build-blech-patch.mjs) is a whole set in one
  * file and is given alone; it also checks the VSB and the result against the hashes in its header.
+ * `--bss` is another name of the input for the ESX-1's OS (docs/esx-patcher.md): its head decides the
+ * image, the result keeps the word sum at 0, and the check to run is tools/esx/emu/check.py.
  *
  * Writes only the new file and prints the emulator check to run on it. The
  * input is never touched, no patch carries firmware bytes, and nothing here
  * flashes anything.
  */
 import { readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { applyPatches } from "../../src/patch.mjs";
+import { IMAGES, applyPatches, imageOf } from "../../src/patch.mjs";
 import { applyPatchFile, isPatchFile } from "../../src/patchfile.mjs";
 import { sha256 } from "../../src/firmware.mjs";
 
 const args = process.argv.slice(2);
 const take = name => args.flatMap((a, i) => (a === name ? [args[i + 1]] : []));
-const [vsbPath] = take("--vsb");
+const [vsbPath] = [...take("--vsb"), ...take("--bss")];
 const [outPath] = take("--out");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const [patchFile] = take("--patch").filter(p => isPatchFile(readFileSync(p)));
@@ -38,7 +42,12 @@ const patchPaths = [
   ...take("--patch").filter(p => p !== patchFile),
 ];
 if (!vsbPath || !outPath || !(patchPaths.length || patchFile)) {
-  process.stderr.write("usage: apply.mjs --vsb SYSTEM.VSB (--patch patch.json [--patch more.json] | --set set.json | --patch BLECH.patch) --out NEW.VSB\n");
+  process.stderr.write("usage: apply.mjs --vsb SYSTEM.VSB (--patch patch.json [--patch more.json] | --set set.json | --patch BLECH.patch) --out NEW.VSB\n"
+    + "       apply.mjs --bss ESX0102N.BSS (--patch patch.json [--patch more.json] | --set set.json | --patch file.patch) --out NEW.BSS\n");
+  process.exit(2);
+}
+if (take("--vsb").length + take("--bss").length > 1) {
+  process.stderr.write("give one input, --vsb or --bss\n");
   process.exit(2);
 }
 if (patchFile && (patchPaths.length || take("--patch").length > 1)) {
@@ -60,5 +69,11 @@ console.log(`wrote ${outPath} (${result.bytes.length} bytes), sha256 ${await sha
 if (result.file) console.log(`  ${result.file.name} ${result.file.version}: input and output match the patch file`);
 for (const s of result.spans) console.log(`  ${s.patch}: ${hex(s.file)} + ${s.length}`);
 const allow = [...result.allow.map(([at, n]) => ["--allow", at, n]), ...result.allowCode.map(([at, n]) => ["--allow-code", at, n])];
-console.log("\nrun before flashing (the span lists are what the patches say runs at start):");
-console.log(`  tools/emu/.venv/bin/python tools/emu/check.py --base ${vsbPath} --patched ${outPath} ${allow.map(([f, at, n]) => `${f} ${hex(at)}:${n}`).join(" ")} [--flash dump.bin]`);
+if (imageOf(vsb) === IMAGES.bss) {
+  // the ESX-1's OS: its own check, which starts the copy with the .BFS and .BDS beside the input (docs/esx-patcher.md)
+  console.log("\nrun before putting it on the card (the span lists are what the patches say runs at start):");
+  console.log(`  tools/emu/.venv/bin/python tools/esx/emu/check.py --base ${vsbPath} --patched ${outPath} --fw-dir ${dirname(vsbPath)} ${allow.map(([f, at, n]) => `${f} ${hex(at)}:${n}`).join(" ")} [--nand own.nand]`);
+} else {
+  console.log("\nrun before flashing (the span lists are what the patches say runs at start):");
+  console.log(`  tools/emu/.venv/bin/python tools/emu/check.py --base ${vsbPath} --patched ${outPath} ${allow.map(([f, at, n]) => `${f} ${hex(at)}:${n}`).join(" ")} [--flash dump.bin]`);
+}

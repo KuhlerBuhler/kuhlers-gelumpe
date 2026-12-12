@@ -273,3 +273,23 @@ export function withHacktribeRun(bytes, crc = 0x12224d92) {
   out.set(run, 0x170100);
   return out;
 }
+
+/**
+ * One made-up file of the ESX-1's firmware: the 32-byte head (`KORG`, the model id, the type, the version as digits)
+ * and `size` bytes in all, filled with a pattern of its own, the last word chosen so the 32-bit big-endian words add up
+ * to 0 (src/firmware.mjs esxPart). Nothing of Korg's files: the emulator would not start it, the page only checks heads.
+ */
+export function makeEsxPart(kind, { size = 1024, model = 0x71, version = "01020000", sum = true } = {}) {
+  const bytes = new Uint8Array(size);
+  bytes.set([0x4b, 0x4f, 0x52, 0x47], 0);                       // KORG
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, model);
+  bytes.set([...`${kind} `].slice(0, 4).map(c => c.charCodeAt(0)), 8);
+  if (kind === "BDS") bytes[11] = 0;
+  bytes.set([...version].map(c => c.charCodeAt(0)), 12);
+  for (let at = 32; at < size - 4; at++) bytes[at] = (at * 7 + kind.charCodeAt(1)) & 0xff;
+  let total = 0;
+  for (let at = 0; at < size - 4; at += 4) total = (total + view.getUint32(at)) >>> 0;
+  view.setUint32(size - 4, (sum ? 0x100000000 - total : 1 - total) >>> 0);
+  return bytes;
+}

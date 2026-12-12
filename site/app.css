@@ -410,13 +410,14 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin: var(--space-6) 0;
 }
 
-/* The website has no emulator: the note stands where the device would be. */
+/* The website has no emulator: the note stands where the device would be, and no device is chosen. */
 .cee-emu-web {
   margin: var(--space-6) 0;
 }
 
 .cee-emu-web[hidden],
-[data-web] > .cee-emu-device {
+[data-web] > .cee-emu-device,
+[data-web] .cee-emu-model {
   display: none;
 }
 
@@ -820,7 +821,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   opacity: 1;
 }
 
-.cee-e2-pop {
+.cee-e2-pop,
+.cee-esx-pop {
   position: absolute;
   z-index: 5;
   display: flex;
@@ -837,16 +839,479 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   user-select: auto;
 }
 
-.cee-e2-pop[hidden] {
+.cee-e2-pop[hidden],
+.cee-esx-pop[hidden] {
   display: none;
 }
 
-.cee-e2-pop-title {
+.cee-e2-pop-title,
+.cee-esx-pop-title {
   color: var(--color-text-muted);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+/* Die ESX-1 im Emulator (panel-esx.mjs): eigene schematische Zeichnung aus Tokenfarben, kein Bild, keine Marke.
+   Positionen im 1280 x 740 Raum, die Lage nach der Abbildung der Front im Handbuch. Die Zeichnung skaliert mit
+   ihrer Breite (cqw) und behält ihr Seitenverhältnis. */
+.cee-esx {
+  --cee-tone-red: var(--color-status-error);
+  --cee-tone-green: var(--color-chart-green);
+  min-width: 0;
+}
+
+.cee-esx[hidden] {
+  display: none;
+}
+
+.cee-esx-viewport {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.cee-esx-body {
+  --cee-esx-fill: var(--color-surface-item);
+  --cee-esx-chrome: 14rem;
+  container-type: inline-size;
+  position: relative;
+  box-sizing: border-box;
+  width: min(100%, (100dvh - var(--cee-esx-chrome)) * 1280 / 740);
+  margin-inline: auto;
+  aspect-ratio: 1280 / 740;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface-panel);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cee-emu-window .cee-esx-body {
+  --cee-esx-chrome: calc(2 * var(--space-3));
+}
+
+.cee-esx-at {
+  position: absolute;
+  left: calc(var(--x) / 1280 * 100%);
+  top: calc(var(--y) / 740 * 100%);
+  width: calc(var(--w) / 1280 * 100%);
+  height: calc(var(--h) / 740 * 100%);
+  box-sizing: border-box;
+}
+
+.cee-esx-section {
+  border: 1px solid var(--color-border-muted);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.cee-esx-section-name {
+  position: absolute;
+  inset-inline: 0;
+  bottom: calc(100% + 0.2cqw);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.72cqw;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.cee-esx-label {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.68cqw;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.cee-esx-alt {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.5cqw;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cee-esx-btn {
+  transition: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--cee-tone-red) calc(var(--cee-esx-glow, 0) * 75%), var(--cee-esx-fill));
+  color: var(--color-text-primary);
+  font: inherit;
+  cursor: pointer;
+  touch-action: none;
+}
+
+/* The step keys that are black keys of the keyboard are dark, as on the front. */
+.cee-esx-btn[data-dark] {
+  --cee-esx-fill: var(--color-bg-page-deep);
+}
+
+.cee-esx-btn-round {
+  border-radius: 50%;
+}
+
+.cee-esx-btn .cee-esx-label {
+  color: inherit;
+}
+
+.cee-esx-btn .cee-icon {
+  width: 1.4cqw;
+  height: 1.4cqw;
+}
+
+.cee-esx-btn-fit .cee-esx-label {
+  font-size: 0.56cqw;
+}
+
+/* A lit key keeps its LED colour under the pointer; the standard hover grey would read as off. */
+.cee-esx-btn:hover {
+  background: color-mix(in srgb, var(--cee-tone-red) calc(var(--cee-esx-glow, 0) * 75%), var(--cee-esx-fill));
+  filter: brightness(1.12);
+}
+
+.cee-esx-btn[data-down="true"] {
+  border-color: var(--color-accent-primary);
+}
+
+/* A latched key, and one held for the start while the ESX-1 is off (panel-esx.mjs). */
+.cee-esx-btn:is([data-latched="true"], [data-held="true"]) {
+  outline: 2px solid var(--color-accent-primary);
+  outline-offset: -3px;
+}
+
+.cee-esx-btn:focus-visible,
+.cee-esx-dial:focus-visible,
+.cee-esx-ribbon:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* An LED beside a key: a dot and, next to it or below it, what is printed there. */
+.cee-esx-lamp {
+  display: flex;
+  align-items: center;
+  gap: 0.4cqw;
+  pointer-events: none;
+}
+
+.cee-esx-lamp-below {
+  flex-direction: column;
+  gap: 0.15cqw;
+}
+
+.cee-esx-lamp-name {
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.5cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cee-esx-led {
+  flex: none;
+  width: 0.75cqw;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  --cee-esx-lit: var(--cee-tone-red);
+  background: color-mix(in srgb, var(--cee-esx-lit) calc(var(--cee-esx-glow, 0) * 100%), var(--color-bg-page-deep));
+  box-shadow: 0 0 0.6cqw 0.12cqw color-mix(in srgb, var(--cee-esx-lit) calc(var(--cee-esx-glow, 0) * 70%), transparent);
+}
+
+.cee-esx-led[data-color="green"] {
+  --cee-esx-lit: var(--cee-tone-green);
+}
+
+.cee-esx-control {
+  display: block;
+}
+
+.cee-esx-control > .cee-esx-label {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 0.25cqw);
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.cee-esx-dial {
+  --cee-esx-angle: 0;
+  display: block;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--cee-esx-fill);
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.cee-esx-encoder {
+  border-width: 0.3cqw;
+  border-style: double;
+}
+
+.cee-esx-fixed {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cee-esx-mark {
+  position: absolute;
+  left: calc(50% - 0.125cqw);
+  top: 12%;
+  width: 0.25cqw;
+  height: 38%;
+  background: var(--color-text-primary);
+  transform-origin: 50% 100%;
+  transform: rotate(calc(var(--cee-esx-angle, 0) * 1deg));
+}
+
+/* The endless dial has no end stop, so no marker line. */
+.cee-esx-endless .cee-esx-mark {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cee-esx[data-settling] .cee-esx-mark {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+}
+
+/* The Effect switch names its position below it, as the names are printed around it on the device. */
+.cee-esx-switch {
+  border-width: 0.25cqw;
+}
+
+.cee-esx-effect-name {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 0.3cqw);
+  transform: translateX(-50%);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.56cqw;
+  white-space: nowrap;
+}
+
+/* The slider is a knob drawn as a fader: the thumb sits where the knob's marker would point (-135 down, +135 up). */
+.cee-esx-fader .cee-esx-dial {
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-page-deep);
+}
+
+.cee-esx-fader .cee-esx-mark {
+  left: 0;
+  width: 100%;
+  height: 4%;
+  top: calc((0.5 - var(--cee-esx-angle, 0) / 270) * 96%);
+  border-radius: var(--radius-xs);
+  transform: none;
+}
+
+.cee-esx-ribbon {
+  --cee-esx-y: 0.5;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-page-deep);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.cee-esx-touchpoint {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--cee-esx-y) * 100%);
+  box-sizing: border-box;
+  width: 1.2cqw;
+  height: 1.2cqw;
+  border: 2px solid var(--color-text-muted);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  opacity: 0.4;
+}
+
+.cee-esx-ribbon[data-down="true"] .cee-esx-touchpoint {
+  border-color: var(--color-accent-primary);
+  opacity: 1;
+}
+
+.btn.cee-esx-power {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-bg-page-deep);
+  box-shadow: inset 0 0.25cqw 0.6cqw color-mix(in srgb, var(--color-bg-page-deep) 60%, black);
+  touch-action: none;
+}
+
+.cee-esx-power .cee-icon {
+  width: 55%;
+  height: 55%;
+}
+
+.cee-esx-power[data-down="true"] {
+  border-color: var(--color-accent-primary);
+}
+
+.cee-esx-power-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cee-esx-power-label .cee-icon {
+  width: 1cqw;
+  height: 1cqw;
+}
+
+/* The display: the characters on the canvas, the symbols of the glass around them in the same colours. */
+.cee-esx-screen {
+  padding: 0.5cqw;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-bg-page-deep);
+}
+
+.cee-esx-glass {
+  --cee-esx-ink: color-mix(in srgb, var(--color-print-ink) 60%, var(--color-print-paper));
+  --cee-esx-ghost: color-mix(in srgb, var(--color-print-ink) 12%, var(--color-print-paper));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "lcd modes" "status flags";
+  gap: 0.4cqw 0.6cqw;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0.4cqw;
+  background: var(--color-print-paper);
+}
+
+.cee-esx-frame {
+  grid-area: lcd;
+  position: relative;
+  container-type: inline-size;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  background: none;
+}
+
+.cee-esx-lcd {
+  width: 100%;
+  aspect-ratio: 376 / 136;
+}
+
+.cee-esx-modes,
+.cee-esx-flags {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.2cqw;
+}
+
+.cee-esx-modes {
+  grid-area: modes;
+}
+
+.cee-esx-flags {
+  grid-area: flags;
+  flex-direction: row;
+  align-items: center;
+}
+
+.cee-esx-status {
+  grid-area: status;
+  display: flex;
+  align-items: stretch;
+  gap: 0.5cqw;
+}
+
+.cee-esx-status-names {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 0 0.4cqw;
+}
+
+.cee-esx-bars {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: 0.2cqw;
+}
+
+/* A symbol that is off is not there, as on the glass; the place it takes stays. */
+.cee-esx-sym {
+  display: flex;
+  align-items: center;
+  visibility: hidden;
+  color: var(--cee-esx-ink);
+  font-family: var(--font-mono);
+  font-size: 0.5cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.cee-esx-sym .cee-icon {
+  width: 1cqw;
+  height: 1cqw;
+}
+
+.cee-esx-sym[data-lit="on"] {
+  visibility: visible;
+}
+
+.cee-esx-bar {
+  flex: 1;
+  border-radius: var(--radius-xs);
+  background: var(--cee-esx-ghost);
+}
+
+.cee-esx-bar[data-lit="on"] {
+  background: var(--cee-esx-ink);
+}
+
+/* Switched off, the glass shows nothing; the drop target for the firmware stays. */
+.cee-esx[data-power="off"] .cee-esx-glass {
+  background: transparent;
+}
+
+.cee-esx[data-power="off"] :is(.cee-esx-lcd, .cee-esx-modes, .cee-esx-flags, .cee-esx-status, .cee-esx-sym) {
+  visibility: hidden;
+}
+
+.cee-esx,
+.cee-esx * {
+  -webkit-user-drag: none;
+}
+
+.cee-esx-pop,
+.cee-esx-pop * {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 /* App shell: full-height sidebar on the left, navbar and page to its right. */
@@ -3106,8 +3571,10 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
 [data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
 [data-device="black"] { --cee-device-tone: var(--color-text-muted); }
+[data-device="esx"] { --cee-device-tone: var(--color-text-primary); }
 
-.cee-e2-outline {
+.cee-e2-outline,
+.cee-esx-outline {
   width: 100%;
   height: auto;
   color: var(--cee-device-tone);

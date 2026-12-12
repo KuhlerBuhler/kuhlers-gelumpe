@@ -5,6 +5,7 @@
  * wholly in one run. Intervals are half open.
  */
 import { AREAS } from "./known-ram.mjs";
+import { FREE_RUNS as ESX_FREE_RUNS } from "./patch-ram-esx.mjs";
 
 const largest = AREAS.find(a => a.id === "ff-block");
 
@@ -66,8 +67,8 @@ export const STOCK_FREE_RUNS = [{
   evidence: "docs/messungen/2026-11-28-grooves-skalen-rot.md",
 }];
 
-/** The free runs a patch of this build may use. */
-export const freeRunsOf = build => build === "synth" ? SYNTH_FREE_RUNS : build === "stock" ? [...FREE_RUNS, ...STOCK_FREE_RUNS] : FREE_RUNS;
+/** The free runs a patch of this build may use; the ESX-1's OS ("esx") has its own (data/patch-ram-esx.mjs). */
+export const freeRunsOf = build => build === "esx" ? ESX_FREE_RUNS : build === "synth" ? SYNTH_FREE_RUNS : build === "stock" ? [...FREE_RUNS, ...STOCK_FREE_RUNS] : FREE_RUNS;
 
 export const SYNTH_FREE_RUNS = [{
   start: 0xc01217f4, end: 0xc01ffff0,

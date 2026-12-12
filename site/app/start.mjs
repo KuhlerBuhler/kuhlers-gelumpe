@@ -6,6 +6,7 @@
 import { t, language } from "./i18n.mjs";
 import { setStateText } from "./state.mjs";
 import { e2Outline } from "./e2-art.mjs";
+import { esxOutline } from "./esx-art.mjs";
 import { startHero } from "./start-hero.mjs";
 import { firmwareName, hardwareOf } from "../../src/firmware.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
@@ -173,9 +174,9 @@ const stateLine = (node, tone, word) => {
 };
 
 /** The Electribe drawn in lines at the front of a card, in the colour of `data-device`. */
-function outline(card, label) {
-  const art = e2Outline(label);
-  const old = card.querySelector(".cee-e2-outline");
+function outline(card, label, draw = e2Outline) {
+  const art = draw(label);
+  const old = card.querySelector(".cee-e2-outline, .cee-esx-outline");
   if (old) old.replaceWith(art); else card.prepend(art);
 }
 
@@ -231,15 +232,19 @@ function paintDevice(hub, session, current) {
   });
 }
 
-/** The hub's emulator card: whether a firmware is loaded, which one, and the way there. */
-function paintEmulator(hub, firmware) {
+/**
+ * The hub's emulator card: whether a firmware is loaded, which one, and the way there. `esx` are the ESX-1's files while
+ * the emulator shows the ESX-1 (its card is drawn in the ESX-1's own colour, `data-device="esx"`).
+ */
+function paintEmulator(hub, vsb, esx = null) {
   const card = hub.querySelector("#cee-start-emu-card");
   if (!card) return;
   const [state, name, go] = ["state", "name", "go"].map(id => card.querySelector(`#cee-start-emu-${id}`));
+  const firmware = esx ? esx.BSS.bytes : vsb;
   let label = null;
   try { label = firmware ? firmwareName(firmware) : null; } catch { label = null; }
-  card.dataset.device = firmware ? hardwareOf(firmware) : "grey";
-  outline(card, t("start.hub.emu"));
+  card.dataset.device = esx ? "esx" : firmware ? hardwareOf(firmware) : "grey";
+  outline(card, t("start.hub.emu"), esx ? esxOutline : e2Outline);
   stateLine(state, firmware ? "ok" : "neutral", t(firmware ? "start.hub.emu.loaded" : "start.hub.emu.none"));
   name.hidden = !label;
   name.textContent = label ?? "";
@@ -280,7 +285,9 @@ export function startPage(root, { storage = null, session = () => null, emulator
   const render = () => {
     const s = session();
     const device = s && !s.sender?.disconnected ? s.device : null;
-    const firmware = !!emulator()?.firmware;
+    // The ESX-1's files count as a loaded firmware too; nothing of the editor reads them (emulator.mjs).
+    const esx = emulator()?.model === "esx" ? emulator().esx : null;
+    const firmware = !!emulator()?.firmware || !!esx;
     if ((device?.blech || firmware) && !seen) { seen = true; markDone(storage); }
     const state = startView({ device, emulator: firmware, seen });
     if (state.view !== shown) {
@@ -298,10 +305,10 @@ export function startPage(root, { storage = null, session = () => null, emulator
     if (found && visible) paintFound(found, state, s);
     current = device ? s : null;
     const fw = emulator()?.firmware ?? null;
-    if (views.hub && visible && shown === "hub" && (painted?.session !== current || painted?.fw !== fw)) {
-      painted = { session: current, fw };
+    if (views.hub && visible && shown === "hub" && (painted?.session !== current || painted?.fw !== fw || painted?.esx !== esx)) {
+      painted = { session: current, fw, esx };
       paintDevice(views.hub, current, () => current);
-      paintEmulator(views.hub, fw);
+      paintEmulator(views.hub, fw, esx);
     }
     hero.update();
     paint(state, { session: device ? s : null, emulator: emulator() });

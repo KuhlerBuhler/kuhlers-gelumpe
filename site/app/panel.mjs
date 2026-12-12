@@ -29,7 +29,7 @@ function set(node, attrs) {
 }
 
 /** Holding a control down: pointer or Enter/Space, released on every way out. */
-function holdable(node, onChange) {
+export function holdable(node, onChange) {
   let down = false;
   const go = state => {
     if (state === down) return;
@@ -60,7 +60,7 @@ function holdable(node, onChange) {
  * a short click latches it down, the next click lets go. Held longer than a
  * click it behaves like the real key.
  */
-function shiftKey(node, onChange) {
+export function shiftKey(node, onChange) {
   let down = false;
   let latched = false;
   let since = null;
@@ -113,7 +113,7 @@ function shiftKey(node, onChange) {
  * Pointer handling shared by every dial: a drag reports vertical pixels, a
  * press that hardly moved reports a click, the wheel reports its pixels.
  */
-function dialPointer(dial, { onDrag, onClick, onWheel }) {
+export function dialPointer(dial, { onDrag, onClick, onWheel }) {
   let last = null;
   let moved = 0;
   let at = 0;
@@ -145,16 +145,17 @@ function dialPointer(dial, { onDrag, onClick, onWheel }) {
   }, { passive: false });
 }
 
-function labelled(dial, text) {
-  return el("div", { className: "cee-e2-control" }, [el("span", { className: "cee-e2-label", textContent: text, ariaHidden: "true" }), dial]);
+/** A control with its printed name above it; `cls` starts the classes of the drawing it belongs to. */
+export function labelled(dial, text, cls = "cee-e2") {
+  return el("div", { className: `${cls}-control` }, [el("span", { className: `${cls}-label`, textContent: text, ariaHidden: "true" }), dial]);
 }
 
 /** A small panel next to a knob to type or drag its value (0 to 127). */
-function valuePopup(pre) {
-  const number = el("input", { type: "number", className: "input cee-e2-pop-number", id: `${pre}-pop-number`, min: 0, max: FREE_MAX, step: 1, inputMode: "numeric" });
+export function valuePopup(pre, cls = "cee-e2") {
+  const number = el("input", { type: "number", className: `input ${cls}-pop-number`, id: `${pre}-pop-number`, min: 0, max: FREE_MAX, step: 1, inputMode: "numeric" });
   const range = el("input", { type: "range", className: "ui-range", id: `${pre}-pop-range`, min: 0, max: FREE_MAX, step: 1 });
-  const title = el("label", { className: "cee-e2-pop-title", htmlFor: `${pre}-pop-number` });
-  const node = set(el("div", { className: "cee-e2-pop", id: `${pre}-pop`, hidden: true }, [title, number, range]), { role: "dialog" });
+  const title = el("label", { className: `${cls}-pop-title`, htmlFor: `${pre}-pop-number` });
+  const node = set(el("div", { className: `${cls}-pop`, id: `${pre}-pop`, hidden: true }, [title, number, range]), { role: "dialog" });
   let owner = null;
 
   const close = (refocus = false) => {
@@ -221,6 +222,84 @@ function valuePopup(pre) {
   };
 }
 
+/*
+ * The dials below take the drawing they sit in: `pre` starts their ids, `cls` their classes, `popup` is its
+ * valuePopup, `restings` collects the dials that rest at a fixed angle while the device is off (`powered()`,
+ * `offAngle` by control id).
+ */
+
+/** Endless encoder with clicks: 24 per turn, one message `{kind: "encoder", index, delta}` per click. */
+export function endlessDial({ pre, cls }, c, send) {
+  const dial = set(el("div", { className: `${cls}-dial ${cls}-encoder ${cls}-endless`, id: `${pre}-${c.id}`, tabIndex: 0 }, [el("span", { className: `${cls}-mark` })]), {
+    role: "spinbutton", "aria-label": c.label, "aria-valuetext": t("panel.endless"),
+  });
+  let turned = 0;
+  const click = direction => {
+    turned += direction;
+    dial.style.setProperty(`--${cls}-angle`, String(turned * DETENT_DEG));
+    send({ kind: "encoder", index: c.index, delta: direction });
+  };
+  const drag = new Accumulator(DRAG_PX_PER_DETENT);
+  const wheel = new WheelGovernor(WHEEL_PX_PER_DETENT);
+  dialPointer(dial, {
+    onDrag: dy => { const n = drag.add(dy); for (let i = 0; i < Math.abs(n); i++) click(Math.sign(n)); },
+    onWheel: (px, now) => { const n = wheel.step(px, now); if (n) click(n); },
+  });
+  dial.addEventListener("pointerdown", () => drag.reset());
+  dial.addEventListener("keydown", e => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
+    if (d) { e.preventDefault(); click(d); }
+  });
+  return labelled(dial, c.label, cls);
+}
+
+/**
+ * A control that runs from 0 to 127 without clicks. `emit(value, before)`
+ * says what changed; `center` makes it catch briefly in the middle.
+ */
+export function freeControl({ pre, cls, popup, restings, powered, offAngle }, c, { center = null, emit, popupEnabled = true }) {
+  let value = FREE_CENTER;
+  let position = value;
+  // The marker leaves its resting angle only once a real value exists: the user turned the knob.
+  let known = false;
+  const dial = set(el("div", { className: `${cls}-dial ${cls}-free`, id: `${pre}-${c.id}`, tabIndex: 0 }, [el("span", { className: `${cls}-mark` })]), {
+    role: "slider", "aria-label": c.label, "aria-valuemin": 0, "aria-valuemax": FREE_MAX,
+  });
+  const show = () => {
+    dial.setAttribute("aria-valuenow", String(value));
+    dial.style.setProperty(`--${cls}-angle`, String((!powered() || !known) && c.id in offAngle ? offAngle[c.id] : angleOfValue(value)));
+    popup.sync(dial, value);
+  };
+  restings.push(show);
+  const land = next => {
+    known = true;
+    const before = value;
+    value = clamp(next, 0, FREE_MAX);
+    show();
+    if (value !== before) emit(value, before);
+  };
+  const move = units => {
+    position = clamp(position + units, 0, FREE_MAX);
+    land(center === null ? Math.round(position) : withCatch(position, center));
+  };
+  const to = v => { position = v; land(v); };
+  dialPointer(dial, {
+    onDrag: dy => move(dy * FREE_MAX / DRAG_PX_FULL_RANGE),
+    onWheel: px => move(-clamp(px, -200, 200) * FREE_MAX / WHEEL_PX_FULL_RANGE),
+    onClick: popupEnabled ? () => popup.toggle(dial, { label: c.label, value, set: to }) : null,
+  });
+  dial.addEventListener("pointerdown", () => { position = value; });
+  dial.addEventListener("keydown", e => {
+    const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
+    if (d) { e.preventDefault(); to(clamp(value + d, 0, FREE_MAX)); return; }
+    if (e.key === "Home") { e.preventDefault(); to(0); }
+    if (e.key === "End") { e.preventDefault(); to(FREE_MAX); }
+    if (popupEnabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); popup.toggle(dial, { label: c.label, value, set: to }); }
+  });
+  show();
+  return labelled(dial, c.label, cls);
+}
+
 /** `prefix` starts the ids of the controls, so a second drawing on the page does not repeat them. */
 export function devicePanel(send, { prefix = "cee-e2" } = {}) {
   const pre = prefix;
@@ -284,77 +363,9 @@ export function devicePanel(send, { prefix = "cee-e2" } = {}) {
     return holdable(b, down => send({ kind: "button", index: c.index, down }));
   };
 
-  /** Endless encoder with clicks: 24 per turn, one message per click. */
-  const encoder = c => {
-    const dial = set(el("div", { className: "cee-e2-dial cee-e2-encoder cee-e2-endless", id: `${pre}-${c.id}`, tabIndex: 0 }, [el("span", { className: "cee-e2-mark" })]), {
-      role: "spinbutton", "aria-label": c.label, "aria-valuetext": t("panel.endless"),
-    });
-    let turned = 0;
-    const click = direction => {
-      turned += direction;
-      dial.style.setProperty("--cee-e2-angle", String(turned * DETENT_DEG));
-      send({ kind: "encoder", index: c.index, delta: direction });
-    };
-    const drag = new Accumulator(DRAG_PX_PER_DETENT);
-    const wheel = new WheelGovernor(WHEEL_PX_PER_DETENT);
-    dialPointer(dial, {
-      onDrag: dy => { const n = drag.add(dy); for (let i = 0; i < Math.abs(n); i++) click(Math.sign(n)); },
-      onWheel: (px, now) => { const n = wheel.step(px, now); if (n) click(n); },
-    });
-    dial.addEventListener("pointerdown", () => drag.reset());
-    dial.addEventListener("keydown", e => {
-      const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[e.key];
-      if (d) { e.preventDefault(); click(d); }
-    });
-    return labelled(dial, c.label);
-  };
-
-  /**
-   * A control that runs from 0 to 127 without clicks. `emit(value, before)`
-   * says what changed; `center` makes it catch briefly in the middle.
-   */
-  const freeDial = (c, { center = null, emit, popupEnabled = true }) => {
-    let value = FREE_CENTER;
-    let position = value;
-    // The marker leaves its resting angle only once a real value exists: the user turned the knob.
-    let known = false;
-    const dial = set(el("div", { className: "cee-e2-dial cee-e2-free", id: `${pre}-${c.id}`, tabIndex: 0 }, [el("span", { className: "cee-e2-mark" })]), {
-      role: "slider", "aria-label": c.label, "aria-valuemin": 0, "aria-valuemax": FREE_MAX,
-    });
-    const show = () => {
-      dial.setAttribute("aria-valuenow", String(value));
-      dial.style.setProperty("--cee-e2-angle", String((!powered || !known) && c.id in KNOB_OFF_ANGLE ? KNOB_OFF_ANGLE[c.id] : angleOfValue(value)));
-      popup.sync(dial, value);
-    };
-    restings.push(show);
-    const land = next => {
-      known = true;
-      const before = value;
-      value = clamp(next, 0, FREE_MAX);
-      show();
-      if (value !== before) emit(value, before);
-    };
-    const move = units => {
-      position = clamp(position + units, 0, FREE_MAX);
-      land(center === null ? Math.round(position) : withCatch(position, center));
-    };
-    const to = v => { position = v; land(v); };
-    dialPointer(dial, {
-      onDrag: dy => move(dy * FREE_MAX / DRAG_PX_FULL_RANGE),
-      onWheel: px => move(-clamp(px, -200, 200) * FREE_MAX / WHEEL_PX_FULL_RANGE),
-      onClick: popupEnabled ? () => popup.toggle(dial, { label: c.label, value, set: to }) : null,
-    });
-    dial.addEventListener("pointerdown", () => { position = value; });
-    dial.addEventListener("keydown", e => {
-      const d = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1, PageUp: 10, PageDown: -10 }[e.key];
-      if (d) { e.preventDefault(); to(clamp(value + d, 0, FREE_MAX)); return; }
-      if (e.key === "Home") { e.preventDefault(); to(0); }
-      if (e.key === "End") { e.preventDefault(); to(FREE_MAX); }
-      if (popupEnabled && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); popup.toggle(dial, { label: c.label, value, set: to }); }
-    });
-    show();
-    return labelled(dial, c.label);
-  };
+  const front = { pre, cls: "cee-e2", popup, restings, powered: () => powered, offAngle: KNOB_OFF_ANGLE };
+  const encoder = c => endlessDial(front, c, send);
+  const freeDial = (c, options) => freeControl(front, c, options);
 
   /** A potentiometer: the panel message carries the position itself. */
   const knob = (c, { center = null } = {}) => freeDial(c, {

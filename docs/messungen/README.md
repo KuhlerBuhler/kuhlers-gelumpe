@@ -316,3 +316,17 @@ Die Plugin-Laufzeit: VM, Haken, Anzeige, LEDs, Speicher, Karte und die Schritte 
 - [Image Viewer: Zeiten auf Hacktribe, Korg rot und blau](2026-11-16-image-viewer-timing.md)
 - [korg.file.picture: Polarität und Lesezeit](2026-11-16-media-polaritaet.md)
 - [Plugin API 39: ein Ordner mit 16 Datendateien je Plugin, 32 KiB je Datei](2026-11-17-plugin-daten-heap.md)
+
+## ESX-1
+
+Die Korg Electribe ESX-1 und ihr Emulator in `tools/esx/`, siehe [ESX-1-Emulator](../esx-emulator.md). Gelesen
+in eigenen Kopien von Korgs Firmware, ohne Gerät.
+
+- [SH-3-Kern der ESX-1: Befehlssatz und Verzögerungsslot](2026-11-29-esx-sh3-kern.md)
+- [ESX-1: Start von Bootloader und OS, gelesen und im Emulator](2026-11-29-esx-start.md)
+- [ESX-1-Emulator: Tempo von Python-Pfad, SH-3-Kern, Boot-Snapshots und Dienst](2026-11-30-esx-tempo.md)
+- [ESX-1: Bedienfeld, Tasten, LEDs, Regler und Display-Symbole](2026-12-02-esx-front.md)
+- [ESX-1: Startphase, Startwege und der Start des DSP im Emulator](2026-12-02-esx-startphase.md)
+- [ESX-1: Wortsumme, Ausgleichswort und Start-Haken der .BSS](2026-12-06-esx-ausgleichswort.md)
+- [ESX-1: Freier Platz für Patches der .BSS](2026-12-06-esx-ram-frei.md)
+- [ESX-1: Die Taste des Notschalters](2026-12-06-esx-notschalter.md)

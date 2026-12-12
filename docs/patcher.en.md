@@ -6,7 +6,8 @@ This page is the English edition of [patcher.md](patcher.md). The German page is
 reference and carries the developer detail: the full patch table, the hook registry, the start sequence and
 the measurements. This page covers what a user needs and links to the German page for the rest. The
 editor is in German, so button labels appear here in German with a translation. Evidence lives in
-[`docs/messungen/`](messungen/README.md) (German); what is only derived is marked as such.
+[`docs/messungen/`](messungen/README.md) (German); what is only derived is marked as such. Patches for the OS of the
+[ESX-1](glossary.en.md#esx-1) are in [esx-patcher.md](esx-patcher.md) (German).
 
 ## What the patcher does
 
@@ -91,7 +92,8 @@ All of them apply together. The page applies them in the browser, and the result
 
 ### Which firmware you can start from
 
-The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black),
+The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black; a fifth card below, the ESX-1, leads to its own way, see
+[esx-patcher.md](esx-patcher.md#die-seite-patcher), German),
 "Which firmware runs on it?" (Original, Hacktribe, BLECHTRIBE, BLECHTRIBE + Hacktribe) and "What do you want?" with the
 goals that can be reached from there (`goalsFor` in `src/patcher.mjs`). From the original: BLECHTRIBE or BLECHTRIBE +
 Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, the same BLECHTRIBE (with or

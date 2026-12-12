@@ -5,11 +5,12 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify, convertStock, samplerHead, withHead, headFor, runsHacktribe, runningFolder, goalsFor, goalMismatch, folderOf, choosesDevice, hardwareOfFlow, HACKTRIBE_BLUE_SHA256, cardFolder, sampleFolder, loadBlechSet, itemsFor, hasDoom, DOOM_FILES, DOOM_FOLDER, BLECH_SET_URL, BLECH_FOLDER, checkName, checkDetail, checkProgress, clock, CHECK_HOLD, newFlow, step, allowed, verifiedReport, VERIFIED_URL, STOCK_SHA256, HACKTRIBE_SHA256, HACKTRIBE_PATCH_URL, VSB_SIZE, USB_NAME_URLS, optionFor, patchLabel, restoreOriginal, canRestore, KNOWN_ORIGINALS, oldHacktribe } from "../src/patcher.mjs";
+import { classify, convertStock, samplerHead, withHead, headFor, runsHacktribe, runningFolder, goalsFor, goalMismatch, folderOf, choosesDevice, hardwareOfFlow, HACKTRIBE_BLUE_SHA256, cardFolder, sampleFolder, loadBlechSet, itemsFor, hasDoom, DOOM_FILES, DOOM_FOLDER, BLECH_SET_URL, BLECH_FOLDER, checkName, checkDetail, checkProgress, clock, CHECK_HOLD, newFlow, step, allowed, verifiedReport, VERIFIED_URL, STOCK_SHA256, HACKTRIBE_SHA256, HACKTRIBE_PATCH_URL, VSB_SIZE, USB_NAME_URLS, optionFor, patchLabel, restoreOriginal, canRestore, KNOWN_ORIGINALS, oldHacktribe, ESX_SHA256, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE } from "../src/patcher.mjs";
+import { KILL_SWITCH } from "../data/hooks-esx.mjs";
 import { applyPatches, splashPatch, patchesPresent, SPLASH_W, SPLASH_H } from "../src/patch.mjs";
-import { sha256 } from "../src/firmware.mjs";
+import { sha256, esxPart, esxUpload } from "../src/firmware.mjs";
 import { render, isText } from "../src/text.mjs";
-import { asStock, makeFirmware, withHacktribeRun } from "./helpers.mjs";
+import { asStock, makeFirmware, withHacktribeRun, makeEsxPart } from "./helpers.mjs";
 import { expected, fixture, oldFile } from "./fixtures/bsdiff/data.mjs";
 
 const FREE = 0x1a2100;
@@ -702,4 +703,125 @@ test("flow: back to the original passes Korg's own file without patches or test"
   const ht = step(newFlow(), { type: "input", input: hacktribe });
   assert.equal(step(ht, { type: "original" }), ht, "a Hacktribe file is no original");
   assert.equal(step(flow, { type: "options" }).original, false, "new options start over");
+});
+
+// ---- the ESX-1 (docs/esx-patcher.md, "Die Seite Patcher") ----------------------------------------------------------------
+// A made-up .BSS (test/helpers.mjs) with the head of Korg's OS 1.02; where a test needs Korg's file, its own hash stands in,
+// as `classify` takes it (the real one is ESX_SHA256, the user's ESX0102N.BSS).
+const esxBss = () => makeEsxPart("BSS", { size: 0x200000 });
+const ESX_CODE = 0x150000;                     // file offset of a change, as in test/patch.test.mjs
+const esxRaw = async (base, id, file, bytes) => ({
+  format: "gelumpe-patch", version: 1, id, builds: ["esx"],
+  changes: [{ file, bytes, expect: await sha256(base.subarray(file, file + bytes.length / 2)) }],
+});
+const esxInput = { kind: "esx", size: ESX_OS_SIZE, reasons: [], present: [] };
+
+test("the ESX-1's names: SYSTEM.BSS of 2 MiB, Korg's OS 1.02 by its full hash, the set BLECH-ESX not there yet, the kill switch's file", () => {
+  assert.deepEqual([ESX_SYSTEM, ESX_OS_SIZE], ["SYSTEM.BSS", 0x200000]);
+  assert.match(ESX_SHA256, /^68fab1b9[0-9a-f]{56}$/);
+  assert.equal(ESX_SET_URL, "data/patches/blech-esx.json");
+  assert.equal(existsSync(fileURLToPath(new URL(`../${ESX_SET_URL}`, import.meta.url))), false, "no set before its first patches: the page offers only an own patch");
+  // the guide names STOP/CANCEL for a copy with the bytes of this patch (site/app/patcher-esx.mjs)
+  const kill = JSON.parse(readFileSync(new URL(`../${ESX_KILL_SWITCH_URL}`, import.meta.url), "utf8"));
+  assert.deepEqual([kill.id, kill.builds], [KILL_SWITCH.provider, ["esx"]]);
+});
+
+test("a .BSS of the ESX-1: Korg's OS 1.02 by its hash; another OS 1.02, another size or another file of the ESX-1 is refused", async () => {
+  const bss = esxBss();
+  const own = await sha256(bss);
+  const korg = await classify(bss, [], undefined, undefined, own);
+  assert.deepEqual([korg.kind, korg.sha256, korg.present, korg.changed], ["esx", own, [], undefined]);
+  const changed = await classify(bss, []);
+  assert.deepEqual([changed.kind, changed.changed], ["unknown", "esx"], "not Korg's file: refused like a changed 2.02");
+  assert.match(render(changed.reasons[0]), new RegExp(`OS 1\\.02 der ESX-1.*sha256 ${ESX_SHA256.slice(0, 8)}`));
+  assert.equal((await classify(makeEsxPart("BSS"), [])).kind, "wrong-size");
+  assert.equal((await classify(makeEsxPart("BSS", { size: 0x200100 }), [])).kind, "wrong-size", "the size of a VSB is no .BSS either");
+  const bfs = await classify(makeEsxPart("BFS"), []);
+  assert.deepEqual([bfs.kind, render(bfs.reasons[0])], ["unknown", "Das ist die .BFS-Datei der ESX-1. Die Patches gehen auf ihr OS, die .BSS-Datei."]);
+  const old = await classify(makeEsxPart("BSS", { size: 0x200000, version: "01010000" }), []);
+  assert.deepEqual([old.kind, old.changed], ["unknown", undefined], "OS 1.01 is no base at all");
+  const broken = await classify(makeEsxPart("BSS", { size: 0x200000, sum: false }), []);
+  assert.deepEqual([broken.kind, broken.changed], ["unknown", undefined], "a word sum other than 0 is a broken file");
+});
+
+test("a .BSS with patches of BLECH-ESX is blech or partial, but only with a set that has them: an empty one never says blech", async () => {
+  const base = esxBss();
+  const a = await esxRaw(base, "a", ESX_CODE, "0009000b");
+  const b = await esxRaw(base, "b", ESX_CODE + 0x100, "0009");
+  const e2 = { ...await esxRaw(base, "e2", ESX_CODE, "0009000b"), builds: ["hacktribe"] };
+  const both = await applyPatches(base, [a, b]);
+  const one = await applyPatches(base, [a]);
+  assert.deepEqual([both.ok, one.ok, esxPart(both.bytes).sumOk], [true, true, true]);
+  const all = await classify(both.bytes, [a, b]);
+  assert.deepEqual([all.kind, all.present], ["blech", ["a", "b"]]);
+  const some = await classify(one.bytes, [a, b]);
+  assert.deepEqual([some.kind, some.present], ["partial", ["a"]]);
+  for (const set of [[], [e2]]) {
+    const none = await classify(both.bytes, set);
+    assert.deepEqual([none.kind, none.changed, none.present], ["unknown", "esx", []], "without a patch of the ESX-1 in the set");
+  }
+});
+
+test("flow: Korg's OS 1.02 of the ESX-1 is ready to be patched or to go back as it is, a patched or changed one is rejected", () => {
+  const ready = step(newFlow(), { type: "input", input: esxInput });
+  assert.deepEqual([ready.phase, ready.origin, ready.device, ready.route], ["ready", "esx", "esx", null]);
+  assert.equal(render(ready.steps[0].label), "Datei erkannt: Korgs OS 1.02 der ESX-1");
+  assert.equal(allowed(ready).patch, true);
+  const back = step(ready, { type: "original" });
+  assert.deepEqual([back.phase, back.original, back.untested, back.report], ["passed", true, false, null]);
+  assert.equal(allowed(back).download, true);
+  for (const input of [{ ...esxInput, kind: "blech", present: ["a"] }, { ...esxInput, kind: "partial", present: ["a"] }, { ...esxInput, kind: "unknown", changed: "esx" }]) {
+    const flow = step(newFlow(), { type: "input", input });
+    assert.deepEqual([flow.phase, flow.origin], ["rejected", null], input.kind);
+    assert.equal(step(flow, { type: "original" }), flow, `${input.kind}: no original to go back to`);
+  }
+});
+
+test("wizard goals of the ESX-1: BLECH-ESX or back to Korg's OS, both from Korg's OS 1.02 alone", () => {
+  for (const runs of [null, "korg", "blech"]) assert.deepEqual(goalsFor(runs, "esx"), [{ id: "blech" }, { id: "original" }]);
+  for (const goal of ["blech", "original"]) {
+    assert.equal(goalMismatch(goal, { origin: "esx" }, "esx"), null);
+    assert.equal(goalMismatch(goal, { origin: "stock" }, "esx"), "patcher.esx.goal.wrong", "a file of an Electribe 2");
+    assert.equal(goalMismatch(goal, {}, "esx"), null, "no file, nothing to name");
+  }
+  assert.equal(goalMismatch("original", { origin: "esx" }, "red"), "patcher.goal.wrong.original", "the Electribe 2's goals stay as they were");
+});
+
+test("check names of the ESX-1: its own where an id means another thing, the Electribe 2's otherwise, the Electribe 2's unchanged", () => {
+  const esx = id => render(checkName(id, "esx"));
+  const e2 = id => render(checkName(id));
+  assert.equal(esx("header"), "Kopf und Wortsumme der .BSS");
+  assert.equal(esx("boot:normal"), "Start bis zur Hauptschleife");
+  assert.equal(esx("boot:normal_blank"), "Start mit neuem NAND");
+  assert.equal(esx("kill_switch"), "Notschalter (STOP/CANCEL beim Einschalten)");
+  assert.equal(esx("killswitch:armed"), "Notschalter ohne Taste scharf");
+  assert.equal(esx("dsp_boot_once"), e2("dsp_boot_once"), "the same meaning, the same name");
+  assert.equal(esx("start_mode:ND VerUp"), "Startmodus");
+  assert.deepEqual(["header", "boot:normal", "boot:normal_blank", "kill_switch", "dsp:start_reaches_the_dsp"].map(e2),
+    ["Kopf der VSB", "Start bis zum Hauptbildschirm", "Start mit leerem Flash", "Notschalter (EXIT beim Einschalten)", "Start erreicht den DSP (Effekte geladen, kein Part aus)"]);
+  assert.equal(e2("killswitch:armed"), "killswitch:armed", "the Electribe 2's check has no such case");
+  // every id of tools/esx/emu/check.py (CORE, the start modes, the start phase), dsp_cases.py and kill_switch_cases.py that
+  // the page can get: it never asks for single case modules, so never for "partial", which neither device's page names
+  const ids = ["header", "boot:normal", "boot:normal_blank", "kill_switch", "dsp_boot_once", "start_phase", "start_phase_exceptions",
+    "dsp:start_reaches_the_dsp", "dsp:transfers_are_well_formed", "killswitch:armed", "killswitch:held", "killswitch:release",
+    "killswitch:next_start", "quick", "verified"];
+  for (const id of ids) assert.notEqual(esx(id), id, id);
+});
+
+test("a copy of the ESX-1 that passed before is not checked again: the list holds the hashes of the whole upload, BFS, BSS and BDS", async () => {
+  const files = { BFS: { bytes: makeEsxPart("BFS") }, BSS: { bytes: esxBss() }, BDS: { bytes: makeEsxPart("BDS") } };
+  const input = esxUpload(files);
+  const copy = Uint8Array.from(files.BSS.bytes);
+  copy[ESX_CODE] ^= 1;
+  const output = esxUpload({ ...files, BSS: { bytes: copy } });
+  assert.equal(input.length, 1024 + 0x200000 + 1024);
+  assert.deepEqual(output.subarray(1024, 1024 + 0x200000), copy, "the .BSS sits between the .BFS and the .BDS");
+  const list = { format: "gelumpe-verified", version: 1, results: [{ input: await sha256(input), output: await sha256(output), set: "blech-esx", checks: 23, date: "2026-12-06" }] };
+  const report = await verifiedReport(input, output, list);
+  assert.deepEqual([report.ok, report.checks.map(c => c.id)], [true, ["verified"]]);
+  assert.match(render(report.checks[0].detail), /23 Prüfungen/);
+  assert.equal(await verifiedReport(files.BSS.bytes, copy, list), null, "the .BSS alone is not the upload");
+  const other = esxUpload({ ...files, BDS: { bytes: makeEsxPart("BDS", { version: "01010000" }) } });
+  assert.equal(await verifiedReport(other, output, list), null, "another DSP program is another check");
+  assert.equal(await verifiedReport(input, output, list, "esx"), null, "an ESX-1 entry has no hardware field");
 });

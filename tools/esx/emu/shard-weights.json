@@ -1,0 +1,315 @@
+{
+  "format": "gelumpe-shard-weights",
+  "version": 1,
+  "source": "79e3423e743f210ec750f49dcab5f18bf09c86cc",
+  "tasks": [
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "kill_switch"
+        ]
+      ],
+      "milliseconds": 3841,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "normal"
+        ]
+      ],
+      "milliseconds": 3992,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "normal_blank"
+        ]
+      ],
+      "milliseconds": 4068,
+      "samples": 6
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:All Init"
+        ]
+      ],
+      "milliseconds": 2282,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:DSP Ver."
+        ]
+      ],
+      "milliseconds": 1859,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:DSPVerUp"
+        ]
+      ],
+      "milliseconds": 1852,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:ESX->EMX"
+        ]
+      ],
+      "milliseconds": 1836,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:Fls Ver."
+        ]
+      ],
+      "milliseconds": 1830,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:FlsVerUp"
+        ]
+      ],
+      "milliseconds": 1856,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:NAND Fmt"
+        ]
+      ],
+      "milliseconds": 1844,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:NANDVer."
+        ]
+      ],
+      "milliseconds": 1826,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:ND VerUp"
+        ]
+      ],
+      "milliseconds": 1838,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:PATTERN+SAMPLE"
+        ]
+      ],
+      "milliseconds": 3994,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:PCM Ver."
+        ]
+      ],
+      "milliseconds": 1872,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:Pannel"
+        ]
+      ],
+      "milliseconds": 2295,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:REC+PartEdit"
+        ]
+      ],
+      "milliseconds": 3936,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:SHIFT"
+        ]
+      ],
+      "milliseconds": 3791,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:SysVerUp"
+        ]
+      ],
+      "milliseconds": 3965,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:TubeGain"
+        ]
+      ],
+      "milliseconds": 1854,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:USERVer."
+        ]
+      ],
+      "milliseconds": 1844,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:USRVerUp"
+        ]
+      ],
+      "milliseconds": 1847,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:factory 18"
+        ]
+      ],
+      "milliseconds": 2655,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:factory 19"
+        ]
+      ],
+      "milliseconds": 1829,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:mode 7"
+        ]
+      ],
+      "milliseconds": 2382,
+      "samples": 12
+    },
+    {
+      "task": [
+        "bootmap",
+        "scenario_task",
+        [
+          "start_mode:normal"
+        ]
+      ],
+      "milliseconds": 3973,
+      "samples": 12
+    },
+    {
+      "task": [
+        "dsp_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 4305,
+      "samples": 12
+    },
+    {
+      "task": [
+        "kill_switch_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 11151,
+      "samples": 6
+    },
+    {
+      "task": [
+        "kill_switch_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 11133,
+      "samples": 6
+    }
+  ]
+}

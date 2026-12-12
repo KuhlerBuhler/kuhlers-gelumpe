@@ -5,13 +5,15 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { applyPatches, buildsOf, toHex } from "../src/patch.mjs";
 import { PATCH_FILE_HEADER, applyPatchFile, patchesFor, buildPatchFile, fingerprint, isPatchFile, parsePatchFile, userDataRanges } from "../src/patchfile.mjs";
 import { TABLES, POINTER_TABLES } from "../src/map/index.mjs";
 import { CODE, COPY_FROM, COPY_TO, fixture } from "./support/patch-set.mjs";
-import { asStock, withHacktribeRun } from "./helpers.mjs";
+import { asStock, makeEsxPart, withHacktribeRun } from "./helpers.mjs";
+import { esxPart } from "../src/firmware.mjs";
 
-const APPLY = new URL("../tools/patch/apply.mjs", import.meta.url).pathname;
+const APPLY = fileURLToPath(new URL("../tools/patch/apply.mjs", import.meta.url));
 
 test("a patch file holds the header, and the patches come back as they went in", async () => {
   const { vsb, patches } = await fixture();
@@ -316,4 +318,110 @@ test("a patch file for Hacktribe, Hacktribe with the blue head and the blue's ow
   assert.deepEqual(patchesFor(parsed, vsb).map(p => p.id), patches.map(p => p.id));
   const refused = await applyPatchFile(asStock(plain), file);
   assert.match(refused.reasons[0], /nicht für Korgs Original 2\.02 gebaut/);
+});
+
+// ---- the ESX-1's OS (.BSS): a file whose head is "esx" ---------------------------------------------------------------------
+// A made-up .BSS (test/helpers.mjs), a raw change of our own behind the OS's RAM; nothing of either is Korg's.
+const bss = () => makeEsxPart("BSS", { size: 0x200000 });
+const ESX_CODE = 0x150000;
+const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+const esxPatch = base => ({
+  format: "gelumpe-patch", version: 1, id: "esx-code", name: "ESX code", builds: ["esx"],
+  changes: [{ file: ESX_CODE, bytes: "0009000b", expect: hash(base.subarray(ESX_CODE, ESX_CODE + 4)), note: "our code" }],
+  startPhase: [{ file: ESX_CODE, length: 4, why: "test" }],
+});
+const payloadOf = file => JSON.parse(Buffer.from(file.subarray(PATCH_FILE_HEADER)).toString("utf8"));
+/** A file with its payload replaced, its length and checksum made right again. */
+function forged(file, change) {
+  const body = payloadOf(file);
+  change(body);
+  const payload = Buffer.from(JSON.stringify(body));
+  const out = new Uint8Array(PATCH_FILE_HEADER + payload.length);
+  out.set(file.subarray(0, PATCH_FILE_HEADER));
+  out.set(payload, PATCH_FILE_HEADER);
+  new DataView(out.buffer).setUint32(12, payload.length, true);
+  out.set(createHash("sha256").update(payload).digest(), 96);
+  return out;
+}
+
+test("a patch file for the ESX-1's .BSS names it in its head, has no user data and no alternates, and gives what the set gives", async () => {
+  const base = bss();
+  const patch = esxPatch(base);
+  const file = await buildPatchFile(base, [patch], { version: "0.1.0", id: "esx-demo", name: "ESX Demo" });
+  const body = payloadOf(file);
+  assert.deepEqual([body.head, body.userData, "alternates" in body], ["esx", [], false]);
+  const parsed = await parsePatchFile(file);
+  const direct = await applyPatches(base, [patch]);
+  assert.equal(direct.ok, true, direct.reasons.join(" "));
+  assert.deepEqual([parsed.head, parsed.input, parsed.output], ["esx", hash(base), hash(direct.bytes)], "the fingerprints are the sha256 of the whole files");
+  const viaFile = await applyPatchFile(base, file);
+  assert.equal(viaFile.ok, true, viaFile.reasons.join(" "));
+  assert.deepEqual(viaFile.bytes, direct.bytes);
+  for (const key of ["spans", "allow", "allowCode", "dependencies"]) assert.deepEqual(viaFile[key], direct[key], key);
+  assert.equal(viaFile.spans.at(-1).patch, "word-sum");
+  assert.equal(esxPart(viaFile.bytes).sumOk, true);
+  assert.deepEqual(patchesFor(parsed, base).map(p => p.id), ["esx-code"]);
+});
+
+test("the ESX-1's file on a VSB, an Electribe 2 file on a .BSS and another .BSS are refused, naming the firmware", async () => {
+  const base = bss();
+  const esxFile = await buildPatchFile(base, [esxPatch(base)], { version: "0.1.0", name: "ESX Demo" });
+  const { vsb, patches } = await fixture();
+  const e2File = await buildPatchFile(vsb, patches, { version: "1.0.0", name: "Demo" });
+  assert.match((await applyPatchFile(vsb, esxFile)).reasons[0], /^ESX Demo 0\.1\.0 ist nicht für Hacktribe 2\.02 gebaut/);
+  assert.match((await applyPatchFile(base, e2File)).reasons[0], /^Demo 1\.0\.0 ist nicht für Korgs OS 1\.02 der ESX-1 gebaut/);
+  const other = Uint8Array.from(base);
+  const view = new DataView(other.buffer);
+  view.setUint32(ESX_CODE + 0x10, view.getUint32(ESX_CODE + 0x10) + 1);
+  view.setUint32(ESX_CODE + 0x20, view.getUint32(ESX_CODE + 0x20) - 1);   // the sum stays 0: another .BSS, not a damaged one
+  assert.equal(esxPart(other).sumOk, true);
+  const res = await applyPatchFile(other, esxFile);
+  assert.equal(res.ok, false);
+  assert.equal(res.bytes, undefined);
+  assert.match(res.reasons[0], /^Das ist keine \.BSS, auf die ESX Demo 0\.1\.0 passt: Sie weicht von Korgs OS 1\.02 der ESX-1 ab/);
+});
+
+test("a head this version does not know, and an ESX-1 file with user data or alternates, are refused when read", async () => {
+  const base = bss();
+  const file = await buildPatchFile(base, [esxPatch(base)], { version: "0.1.0" });
+  await assert.rejects(parsePatchFile(forged(file, b => { b.head = "emx"; })), /head nennt "emx", diese Version kennt nur hacktribe und esx/);
+  await assert.rejects(parsePatchFile(forged(file, b => { b.userData = [[0x100, 4]]; })), /keine userData und keine alternates/);
+  await assert.rejects(parsePatchFile(forged(file, b => { b.alternates = {}; })), /keine userData und keine alternates/);
+  const flagged = Uint8Array.from(file);
+  flagged[10] = 1;
+  await assert.rejects(parsePatchFile(flagged), /Merkmale/);
+  await assert.rejects(buildPatchFile(base, [esxPatch(base)], { version: "0.1.0", userData: [[0x100, 4]] }), TypeError);
+  await assert.rejects(buildPatchFile(base, [esxPatch(base)], { version: "0.1.0", stock: base }), TypeError);
+  const { vsb, patches } = await fixture();
+  assert.equal((await parsePatchFile(await buildPatchFile(vsb, patches, { version: "1.0.0" }))).head, "hacktribe", "a file without head is Hacktribe's");
+});
+
+test("apply.mjs --bss writes the patched .BSS with the word sum at 0 and prints the ESX-1's check; a VSB keeps its line", async () => {
+  const base = bss();
+  const patch = esxPatch(base);
+  const dir = mkdtempSync(join(tmpdir(), "gelumpe-bss-"));
+  const [inPath, patchPath, filePath, outPath] = ["ESX0102N.BSS", "esx.json", "ESX.patch", "NEW.BSS"].map(n => join(dir, n));
+  writeFileSync(inPath, base);
+  writeFileSync(patchPath, JSON.stringify(patch));
+  writeFileSync(filePath, await buildPatchFile(base, [patch], { version: "0.1.0", name: "ESX Demo" }));
+  const direct = await applyPatches(base, [patch]);
+  for (const given of [patchPath, filePath]) {
+    const run = spawnSync("node", [APPLY, "--bss", inPath, "--patch", given, "--out", outPath], { encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    const out = new Uint8Array(readFileSync(outPath));
+    assert.equal(out.length, 0x200000);
+    assert.equal(esxPart(out).sumOk, true);
+    assert.deepEqual(out, direct.bytes);
+    assert.match(run.stdout, /word-sum: 0x1ffffc \+ 4/);
+    assert.ok(run.stdout.includes(`tools/emu/.venv/bin/python tools/esx/emu/check.py --base ${inPath} --patched ${outPath} --fw-dir ${dir} --allow-code 0x150000:4 [--nand own.nand]`), run.stdout);
+  }
+  const both = spawnSync("node", [APPLY, "--bss", inPath, "--vsb", inPath, "--patch", patchPath, "--out", outPath], { encoding: "utf8" });
+  assert.equal(both.status, 2);
+  const { vsb, patches } = await fixture();
+  const vsbPath = join(dir, "in.VSB");
+  writeFileSync(vsbPath, vsb);
+  writeFileSync(patchPath, JSON.stringify(patches[0]));
+  const e2 = spawnSync("node", [APPLY, "--vsb", vsbPath, "--patch", patchPath, "--out", join(dir, "out.VSB")], { encoding: "utf8" });
+  assert.equal(e2.status, 0, e2.stderr);
+  assert.ok(e2.stdout.includes(`tools/emu/.venv/bin/python tools/emu/check.py --base ${vsbPath} --patched ${join(dir, "out.VSB")} --allow-code 0x1a2200:16 [--flash dump.bin]`), e2.stdout);
 });

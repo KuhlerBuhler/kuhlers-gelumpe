@@ -5,7 +5,8 @@
  *   npm run test:all
  *
  * With E2_VSB (and E2_PATTERNS) set the tests against your own files run too, as in
- * `test:local` and `test:emu`; without them only what runs everywhere runs, as in CI.
+ * `test:local` and `test:emu`, with ESX_FW_DIR those of the ESX-1 emulator; without them only what runs
+ * everywhere runs, as in CI.
  * A suite's output is shown in full when it fails, as a summary when it passes.
  * Passing emulator results are kept per input (tools/emu/bootcache.py); GELUMPE_CACHE=off runs them again.
  */
@@ -27,4 +28,5 @@ for (const r of results) {
   if (r.status !== 0) console.log(r.output);
 }
 if (!process.env.E2_VSB) console.log("Without E2_VSB the emulator tests are skipped (see README).");
+if (!process.env.ESX_FW_DIR) console.log("Without ESX_FW_DIR the ESX-1 firmware tests are skipped (see docs/esx-emulator.md).");
 process.exitCode = results.every(r => r.status === 0) ? 0 : 1;

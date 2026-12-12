@@ -27,18 +27,48 @@
  * "hacktribe"). Patches that share an `id` are variants of one change, one
  * per build, and the base firmware picks the variant (`selectFor`). `notNeededOn` names builds that already have
  * what the patch adds ("hacktribe"); a set skips the patch there instead of refusing.
+ *
+ * The ESX-1's OS (.BSS, build "esx", docs/esx-patcher.md) is a second image: raw and copy changes only, and after them
+ * applyPatches writes the compensation word, so the 32-bit words of the file add up to 0 again.
  */
 import { field, typeOf } from "./map/index.mjs";
-import { identifyBase, sha256 } from "./firmware.mjs";
+import { esxPart, identifyBase, sha256 } from "./firmware.mjs";
 import { checkHooks } from "./hooks.mjs";
 import { checkRam } from "./ramspans.mjs";
 import { APPEND_FORMAT, appendPresent, appendPresets } from "./fx-append.mjs";
+import { HEAD as ESX_HEAD, IMAGE as ESX_IMAGE, OS_RAM as ESX_OS_RAM, SUM_WORD as ESX_SUM_WORD } from "../data/patch-ram-esx.mjs";
 
 export const PATCH_FORMAT = "gelumpe-patch";
-export const BUILD_NAMES = { hacktribe: "Hacktribe 2.02", stock: "Korgs Original 2.02", synth: "der blauen Electribe 2 (Synth) 2.02" };
+export const BUILD_NAMES = {
+  hacktribe: "Hacktribe 2.02", stock: "Korgs Original 2.02", synth: "der blauen Electribe 2 (Synth) 2.02", esx: "Korgs OS 1.02 der ESX-1",
+};
 export const buildsOf = patch => (Array.isArray(patch?.builds) ? patch.builds : ["hacktribe"]);
 const HEADER = 0x100;
 const SIZE = 0x200100;
+
+/** File offset of an address of the ESX-1's OS: the .BSS has its 32-byte head first, its content at 0x0C080000. */
+const ESX_HEADER = ESX_HEAD.end - ESX_HEAD.start;
+const esxFile = address => address - ESX_IMAGE.start + ESX_HEADER;
+
+/**
+ * What applyPatches knows of the image it writes into, as file offsets: the head no change touches, the size, whether
+ * the device map's fields exist, the word that keeps the word sum at 0 (`sum`) and the OS's RAM in the image (`osRam`,
+ * [start, end)): the OS clears the one part at start and its kernel hands out the other at run time, so a patch can rely on
+ * no byte there.
+ */
+export const IMAGES = {
+  vsb: { header: HEADER, size: SIZE, fields: true, sum: null, osRam: null },
+  bss: {
+    header: ESX_HEADER, size: ESX_IMAGE.end - ESX_IMAGE.start, fields: false, sum: esxFile(ESX_SUM_WORD.start),
+    osRam: [esxFile(ESX_OS_RAM[0].start), esxFile(ESX_OS_RAM.at(-1).end)],
+  },
+};
+
+/** The image a file is: the ESX-1's OS by its head, else the Electribe 2's VSB. */
+export const imageOf = bytes => (esxPart(bytes)?.kind === "BSS" ? IMAGES.bss : IMAGES.vsb);
+
+/** The patches whose `builds` name the ESX-1 and an Electribe 2 build: offsets mean one device or the other. */
+const mixed = patch => buildsOf(patch).includes("esx") && buildsOf(patch).some(b => b !== "esx");
 
 export function fromHex(text) {
   if (typeof text !== "string" || text.length % 2 || /[^0-9a-f]/i.test(text)) throw new TypeError("bytes are an even-length hex string");
@@ -48,10 +78,11 @@ export function fromHex(text) {
 export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 
 /** Where a change goes, as [file, bytes, allowed at start]. Throws on anything malformed. */
-async function locate(change, vsb) {
-  if (change.copy !== undefined) return locateCopy(change, vsb);
+async function locate(change, vsb, image = IMAGES.vsb) {
+  if (change.copy !== undefined) return locateCopy(change, vsb, image);
   const bytes = fromHex(change.bytes);
   if (change.field !== undefined) {
+    if (!image.fields) throw new Error(`${change.field}: the ESX-1 has no device map, a patch of its OS changes bytes, not fields`);
     const f = field(change.field);
     if (!f.transport.includes("firmware") || f.edit === "readonly" || f.where?.offset === undefined) {
       throw new Error(`${change.field} is not a firmware field a patch may write`);
@@ -63,10 +94,10 @@ async function locate(change, vsb) {
   return { file: change.file, bytes, expect: change.expect.toLowerCase() };
 }
 
-async function locateCopy(change, vsb) {
+async function locateCopy(change, vsb, image) {
   const { file: from, length, expect: sourceHash } = change.copy;
   if (!Number.isInteger(change.file) || typeof change.expect !== "string") throw new Error("a copy change needs file and expect");
-  if (!Number.isInteger(from) || !Number.isInteger(length) || length <= 0 || from < HEADER || from + length > SIZE) {
+  if (!Number.isInteger(from) || !Number.isInteger(length) || length <= 0 || from < image.header || from + length > image.size) {
     throw new RangeError("a copy reads from inside the image");
   }
   const source = vsb.subarray(from, from + length);
@@ -110,6 +141,7 @@ export function selectFor(patches, build) {
  * `refresh(kind, name, record)` says whether a preset an append patch names goes over the one of that name the file has, which an older release put there.
  * `accept(file, length, sha256)` may take a region as it is although it is not the one the patch expects (src/blech-update.mjs).
  * `held` lists [file, length, patch id] of hook sites an older release wrote into the file; one the patches leave out is a refusal.
+ * On the ESX-1's OS the last span is the compensation word, `{patch: "word-sum", file, length: 4}`, when anything was written.
  * @returns {Promise<{ok: boolean, bytes?: Uint8Array, reasons: string[], dependencies: string[], spans: object[], allow: number[][], allowCode: number[][]}>}
  */
 export async function applyPatches(vsb, patchList, { accept, refresh = null, held = [] } = {}) {
@@ -118,8 +150,11 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
   const none = (why, dependencies = []) => ({ ok: false, reasons: why, dependencies, spans, allow: [], allowCode: [] });
   const base = await identifyBase(vsb);
   if (!base.ok) return none(base.reasons);
+  const image = imageOf(vsb);
   const picked = selectFor(patchList, base.build);
   if (picked.reasons.length) return none(picked.reasons);
+  const both = picked.patches.filter(mixed);
+  if (both.length) return none(both.map(p => `${p.id}: builds nennt die ESX-1 und die Electribe 2 zugleich, ein Patch ist für ein Gerät gemacht`));
   const appends = picked.patches.filter(p => p?.format === APPEND_FORMAT);
   const patches = picked.patches.filter(p => p?.format !== APPEND_FORMAT);
   const { dependencies, ...hooks } = checkHooks(patches);
@@ -132,10 +167,18 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
     }
     for (const change of patch.changes) {
       let at;
-      try { at = await locate(change, vsb); } catch (error) { reasons.push(`${patch.id}: ${error.message}`); continue; }
+      try { at = await locate(change, vsb, image); } catch (error) { reasons.push(`${patch.id}: ${error.message}`); continue; }
       const end = at.file + at.bytes.length;
-      if (at.file < HEADER || end > SIZE || at.bytes.length === 0) {
+      if (at.file < image.header || end > image.size || at.bytes.length === 0) {
         reasons.push(`${patch.id}: 0x${at.file.toString(16)} liegt außerhalb des Abbilds`);
+        continue;
+      }
+      if (image.sum !== null && at.file < image.sum + 4 && image.sum < end) {
+        reasons.push(`${patch.id}: 0x${at.file.toString(16)} trifft das Ausgleichswort der Wortsumme an 0x${image.sum.toString(16)}, das nur der Patcher schreibt`);
+        continue;
+      }
+      if (image.osRam && at.file < image.osRam[1] && image.osRam[0] < end) {
+        reasons.push(`${patch.id}: 0x${at.file.toString(16)} liegt im RAM des OS (Datei 0x${image.osRam[0].toString(16)} bis 0x${image.osRam[1].toString(16)}), das das OS beim Start löscht oder im Betrieb vergibt: ein Patch kann sich dort auf kein Byte verlassen`);
         continue;
       }
       const clash = spans.find(s => at.file < s.file + s.length && s.file < end);
@@ -168,6 +211,14 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
     allow.push(...appended.allow);
     allowCode.push(...appended.allowCode);
   }
+  // the word sum of the ESX-1's OS: the system's word, written last and reported as the last span (bsdiff pairs spans with changes by index)
+  if (image.sum !== null && spans.length) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+    let sum = 0;
+    for (let at = 0; at < bytes.length; at += 4) sum = (sum + view.getUint32(at)) >>> 0;
+    view.setUint32(image.sum, (view.getUint32(image.sum) - sum) >>> 0);
+    spans.push({ patch: "word-sum", file: image.sum, length: 4, field: null });
+  }
   const after = await identifyBase(bytes);
   if (!after.ok) return none(after.reasons, dependencies);
   return { ok: true, bytes, reasons, dependencies, spans, allow, allowCode };
@@ -176,6 +227,7 @@ export async function applyPatches(vsb, patchList, { accept, refresh = null, hel
 /** Per patch: whether every change of it is already in the VSB byte for byte; an unreadable change counts as absent. */
 export async function patchesPresent(vsb, patches) {
   const out = [];
+  const image = imageOf(vsb);
   for (const patch of patches) {
     if (patch?.format === APPEND_FORMAT) {
       out.push({ id: patch.id, present: appendPresent(vsb, patch) });
@@ -184,9 +236,9 @@ export async function patchesPresent(vsb, patches) {
     let present = patch?.format === PATCH_FORMAT && Array.isArray(patch.changes) && patch.changes.length > 0;
     for (const change of present ? patch.changes : []) {
       try {
-        const at = await locate(change, vsb);
+        const at = await locate(change, vsb, image);
         const end = at.file + at.bytes.length;
-        if (at.file < HEADER || end > vsb.length || !at.bytes.every((b, i) => vsb[at.file + i] === b)) present = false;
+        if (at.file < image.header || end > vsb.length || !at.bytes.every((b, i) => vsb[at.file + i] === b)) present = false;
       } catch {
         present = false;
       }

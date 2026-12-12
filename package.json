@@ -34,6 +34,7 @@
     "test:all": "node tools/test-all.mjs",
     "test:emu": "node tools/test-runner.mjs emu",
     "emu": "node tools/emu/start.mjs",
+    "emu:esx": "node tools/emu/start.mjs --esx",
     "setup:emu": "node tools/emu/setup.mjs",
     "build:sidecar": "node tools/emu/build-sidecar.mjs",
     "release": "node tools/release.mjs",

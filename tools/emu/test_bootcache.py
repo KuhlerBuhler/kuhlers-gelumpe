@@ -57,7 +57,7 @@ class PruneTest(unittest.TestCase):
         env = mock.patch.dict("os.environ", {"GELUMPE_CACHE_DIR": self.folder.name, "GELUMPE_CACHE": ""})
         env.start()
         self.addCleanup(env.stop)
-        mem = mock.patch.object(bootcache, "_memory", {})
+        mem = mock.patch.dict(bootcache._memory, clear=True)   # the dict cachefiles.read and write use
         mem.start()
         self.addCleanup(mem.stop)
         self.now = 100 * self.DAY
