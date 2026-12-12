@@ -80,3 +80,11 @@ test("the Android app saves through its own dialog and finds no cards", async ()
   assert.equal(out.way, "download");
   assert.deepEqual(android.asked, []);
 });
+
+test("an async Android save cancellation is awaited instead of reported as a successful download", async () => {
+  const scope = { __GELUMPE_MOBILE: { platform: "android" } };
+  const cancelled = await saveAs(bytes, "SYSTEM.VSB", { scope, download: async () => ({ saved: false }) });
+  assert.deepEqual(cancelled, { saved: false, way: "download", where: null });
+  const failed = await saveAs(bytes, "SYSTEM.VSB", { scope, download: async () => ({ saved: false, failed: true }) });
+  assert.equal(failed.saved, false);
+});

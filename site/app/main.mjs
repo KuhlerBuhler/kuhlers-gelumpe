@@ -3,6 +3,9 @@
  * plain words, save it. The file never leaves the browser.
  */
 import { PatternFile, Pattern, parseSinglePattern, toSinglePattern, FileError } from "../../src/pattern.mjs";
+import { getConsent, setAnalyticsContext, subscribeConsent, track } from "./analytics.mjs";
+import { offerAnalyticsConsent } from "./analytics-settings.mjs";
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { fieldsOf, field } from "../../src/map/index.mjs";
 import { control, el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -268,7 +271,7 @@ async function load(file) {
 }
 
 function save() {
-  saveFile(doc.bytes(), doc.fileName || "patterns.e2sallpat");
+  saveFile(doc.bytes(), doc.fileName || "patterns.e2sallpat", { analytics: { feature: "patterns", item_id: "all" } });
 }
 
 /** Fetching from and sending to the device's pattern buffer. */
@@ -324,23 +327,30 @@ function patternDevice(device) {
   });
 
   async function sendPattern(s) {
+    const finish = beginTransfer({ feature: "patterns", route: "usb", item_id: "custom" });
     let active = t("backup.unknown");
     try { active = new Pattern(await s.fetchPattern()).name || t("backup.noName"); } catch (e) {
+      finish("error", { error_code: "failed" });
       say(t("backup.noBackup", { error: e.message }), "error");
       return;
     }
     const edit = { kind: "patternSend", block: Uint8Array.from(doc.pattern.bytes) };
-    const checked = await s.check(edit);
-    if (checked.verdict === "blocked") { say(t("backup.blocked", { reasons: checked.reasons.map(r => r.message).join(" ") }), "error"); return; }
+    let checked;
+    try { checked = await s.check(edit); }
+    catch (error) { finish("error", { error_code: "failed" }); throw error; }
+    if (checked.verdict === "blocked") { finish("unavailable", { error_code: "unavailable" }); say(t("backup.blocked", { reasons: checked.reasons.map(r => r.message).join(" ") }), "error"); return; }
     const warnings = checked.reasons.map(r => t("backup.warning", { message: r.message })).join("\n");
     const yes = await window.ui.confirm({
       title: t("backup.send.title"),
       text: `${t("backup.send.text", { name: active })}${warnings ? `\n\n${warnings}` : ""}`,
       confirmLabel: t("backup.send.confirm"),
     });
-    if (!yes) return;
+    if (!yes) { finish("cancelled"); return; }
     say(t("backup.sending"));
-    const res = await s.apply(edit, { confirmed: checked.token });
+    let res;
+    try { res = await s.apply(edit, { confirmed: checked.token }); }
+    catch (error) { finish("error", { error_code: "failed" }); throw error; }
+    finish(res.ok ? "success" : "error", res.ok ? {} : { error_code: "failed" });
     if (res.ok) say(t("backup.sent", { name: active }), "ok");
     else if (res.needsConfirmation) say(t("backup.changed"), "error");
     else if (res.gate?.verdict === "blocked") say(t("backup.blocked", { reasons: res.gate.reasons.map(r => r.message).join(" ") }), "error");
@@ -561,12 +571,14 @@ function fileLinks() {
     e.preventDefault();
     if (a.getAttribute("aria-busy") === "true") return;
     a.setAttribute("aria-busy", "true");
+    const finish = beginTransfer({ feature: a.dataset.analyticsFeature === "doom" ? "doom" : undefined, route: window.__GELUMPE_MOBILE ? "file_picker" : "download" });
     toast(t("app.downloading", { file: a.download }), "info");
     try {
       const res = await fetch(a.href);
       if (!res.ok) throw new Error(`${res.status}`);
-      saveFile(new Uint8Array(await res.arrayBuffer()), a.download);
+      await saveFile(new Uint8Array(await res.arrayBuffer()), a.download, { transfer: finish });
     } catch (err) {
+      finish("error", { error_code: "failed" });
       toast(t("app.downloadFailed", { file: a.download, error: err.message }), "error");
     } finally {
       a.removeAttribute("aria-busy");
@@ -584,6 +596,17 @@ function boot() {
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
+  let measuredPage = null;
+  let analysisOn = getConsent().app;
+  const recordPage = id => {
+    if (id && id !== measuredPage && track("page_viewed", { page: id })) measuredPage = id;
+  };
+  subscribeConsent(choice => {
+    const wasOn = analysisOn;
+    analysisOn = choice.app;
+    if (!analysisOn) measuredPage = null;
+    else if (!wasOn) recordPage(areas?.current);
+  });
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
   // The mode picked in the navbar menu, kept across starts: only "Echtes Gerät" connects to a plugged-in Electribe by
   // itself, with "Emulator" the device on the cable is left alone.
@@ -640,7 +663,11 @@ function boot() {
   const probe = sharedProbe(() => emulator?.port, () => emulator?.lack("sysex") ?? null);
   let restrictNow = () => {};
   const device = devicePanel($("#cee-device"), {
-    onSession: () => { start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port); },
+    onSession: () => {
+      const info = device?.session?.device;
+      setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
+      start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+    },
     emulator: () => emulator?.port,
     view: () => emulator,
     probe,
@@ -683,6 +710,7 @@ function boot() {
   areas = window.ui?.tabs ? window.ui.tabs($("#cee-areas"), {
     persist: "cee.area",
     onChange: id => {
+      recordPage(id);
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
@@ -816,6 +844,8 @@ function boot() {
     lack: () => emulator.lack("sysex"),
     power: () => emulator.powerOn(),
   });
+  recordPage(areas?.current);
+  queueMicrotask(() => offerAnalyticsConsent());
   // The app always starts with the link in its address and opens on the start page; a link opened in the browser goes to the emulator.
   if (emu.fresh) areas?.select(window.__GELUMPE_APP ? "start" : "emu");
   else findLink(emu).then(found => {
@@ -856,5 +886,5 @@ else boot();
 watchForUpdate($("#cee-update"), undefined, toastFor("h:updates"), () => !!setting("beta"));
 showNews(toast);
 
-// In the desktop app a new window goes nowhere: the donate, GitHub, Instagram and Korg links navigate in place and the app opens them in the browser (src-tauri).
+// Known external links use the desktop navigation handler.
 if (window.__GELUMPE_APP) for (const link of document.querySelectorAll("a[href^='https://www.paypal.me/'], a[href^='https://www.korg.com/'], a[href^='https://github.com/'], a[href^='https://www.instagram.com/']")) link.target = "_self";

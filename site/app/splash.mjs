@@ -1,4 +1,5 @@
 /** The Startbild page: any picture to splash.bmp in the card's Media folder, which the firmware takes at the start. Logic: src/splash-bmp.mjs. */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { saveFile } from "./save-file.mjs";
 import { writeMedia } from "./card-access.mjs";
@@ -47,7 +48,7 @@ const readOwn = () => { try { return JSON.parse(localStorage.getItem(OWN) ?? "[]
 const writeOwn = list => { try { localStorage.setItem(OWN, JSON.stringify(list)); return true; } catch { return false; } };
 
 function saveBmp(pixels, name = SPLASH_FILE) {
-  saveFile(encodeBmp(pixels), name, { type: "image/bmp" });
+  saveFile(encodeBmp(pixels), name, { type: "image/bmp", analytics: { feature: "splash", item_id: "custom" } });
 }
 
 /** A picture drawn to 128 x 64 and cut to one bit, the way the page and the device see it. */
@@ -157,11 +158,14 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   toCard.addEventListener("click", async () => {
     if (!pixels) return;
     const bytes = encodeBmp(pixels);
+    const finish = beginTransfer({ feature: "splash", route: "sd" });
     try {
       const done = await writeMedia(SPLASH_FILE, bytes);
+      finish(done === "written" ? "success" : done === "cancelled" ? "cancelled" : "unavailable");
       if (done === "written") toast(t("splash.written", { file: SPLASH_FILE, folder: SPLASH_FOLDER }), "ok");
       else if (done === "readonly") { toast(t("splash.readonly", { folder: SPLASH_FOLDER }), "info"); saveBmp(pixels); }
     } catch (e) {
+      finish("error", { error_code: "failed" });
       toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   });

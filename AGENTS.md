@@ -121,7 +121,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   ([docs/messungen/2026-11-13-einstellungen-flash.md](docs/messungen/2026-11-13-einstellungen-flash.md)).
   Do not add other flash writes. AUTO SAVE only triggers the firmware's own save of the Global values into its own
   sector, the path WRITE and power-off use; that sector is written more often, and its wear on a device
-  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)). The app sends no usage data anywhere. **The editor never gets a design system page**,
+  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)).
+- Usage analytics require explicit, revocable opt-in and a complete approved configuration; see
+  [docs/analytics.md](docs/analytics.md). Never transmit private file contents, names or paths, or gameplay data
+  through app analytics. **The editor never gets a design system page**,
   no overview of all components. `test/design.test.mjs` holds that.
 - A new linter rule has a severity and a message that says what was observed. Not seen on
   hardware yet means `warn`, not `error` ([docs/linter.md](docs/linter.md)).

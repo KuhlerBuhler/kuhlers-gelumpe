@@ -7,6 +7,8 @@ import { toastFor } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { saveFile } from "./save-file.mjs";
 import { saveAs, saveWay, findCards, saveToCard, sameCards } from "./save-target.mjs";
+import { beginTransfer } from "./analytics-transfer.mjs";
+import { track } from "./analytics.mjs";
 import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { VERSION } from "../../data/app-version.mjs";
@@ -1157,6 +1159,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     dispatch({ type: "patching", patches: planItems(), runs: wiz.firmware });
     passed = null;
     failure = null;
+    let step = "patch";
     try {
       const items = planItems();
       await tick();
@@ -1178,6 +1181,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         failure = { group: "patch" };
         throw new Error(t("patcher.patch.failed", { reasons: res.reasons.join(" ") }));
       }
+      track("operation_result", { feature: "firmware", step: "patch", outcome: "success" });
       for (const p of items) {
         const n = res.spans.filter(s => s.patch === p.id).length;
         dispatch({ type: "patch", id: p.id, ok: true, detail: n === 1 ? t("patcher.patch.spots.one", { count: n }) : t("patcher.patch.spots.many", { count: n }) });
@@ -1188,6 +1192,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         go(3);
         return;
       }
+      step = "check";
       dispatch({ type: "checking" });
       await tick();
       // a copy checked before needs no run; otherwise the quick check (start and rescue paths) or the full one
@@ -1198,8 +1203,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       // a red check no group knows still is a red test: Blechy then asks which kind it was
       failure = report.ok ? null : testFailure(report) ?? { group: null };
       onTest(failure);
+      track("operation_result", { feature: "firmware", step: "check", outcome: report.ok ? "success" : "error" });
       dispatch({ type: "checked", report });
     } catch (e) {
+      track("operation_result", { feature: "firmware", step, outcome: "error", error_code: "failed" });
       // the patching stopped, or the emulator did not run the test
       failure ??= { group: "run" };
       onTest(failure);
@@ -1247,6 +1254,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     const copy = (key) => el("li", { id: "cee-patch-guide-copy" }, tNodes(key, {
       from: el("code", { textContent: old }), to: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }), reads: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }),
     }));
+    const doomFile = file => {
+      const link = el("a", { className: "cee-text-link", href: file, download: file.split("/").pop(), textContent: file.split("/").pop() });
+      link.dataset.analyticsFeature = "doom";
+      return link;
+    };
     done.replaceChildren(
       el("h2", { textContent: t("patcher.done.title") }),
       ...[saved].filter(Boolean),
@@ -1254,7 +1266,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
         backup,
         moves && !asks ? copy("patcher.done.copy") : null,
         blech && hasDoom(blech) ? el("li", { id: "cee-patch-guide-doom" }, tNodes("patcher.done.doom", {
-          files: DOOM_FILES.flatMap((file, i) => [i ? t("patcher.done.doom.and") : "", el("a", { className: "cee-text-link", href: file, download: file.split("/").pop(), textContent: file.split("/").pop() })]),
+          files: DOOM_FILES.flatMap((file, i) => [i ? t("patcher.done.doom.and") : "", doomFile(file)]),
           folder: el("code", { textContent: DOOM_FOLDER }),
           licences: el("a", { className: "cee-text-link", id: "cee-patch-doom-licences", href: "third_party/doom/README.md", target: "_blank", rel: "noopener noreferrer", textContent: t("patcher.done.doom.licences") }),
         })) : null,
@@ -1273,12 +1285,16 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** The checked copy onto the card; the first time the unpatched file goes beside it as ORIGINAL.BIN. */
   async function storeToDevice(s) {
-    await storeUpdateFile(s, passed, usb?.fromOriginal ? null : original, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
-    usbNote.hidden = true;
-    usb = { fromOriginal: true };
-    toast(t("patcher.usb.done"), "ok", { stay: true });
-    dispatch({ type: "downloaded" });
-    buildDone("usb");
+    const finish = beginTransfer({ feature: "firmware", route: "usb" });
+    try {
+      await storeUpdateFile(s, passed, usb?.fromOriginal ? null : original, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
+      usbNote.hidden = true;
+      usb = { fromOriginal: true };
+      toast(t("patcher.usb.done"), "ok", { stay: true });
+      dispatch({ type: "downloaded" });
+      buildDone("usb");
+      finish("success");
+    } catch (e) { finish("error", { error_code: "failed" }); throw e; }
   }
 
   const megabytes = bytes => number(bytes / 0x100000, { maximumFractionDigits: 1 });
@@ -1335,11 +1351,15 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!name) { toast(t("usbboot.badName"), "error"); bootName.focus(); return; }
     bootName.value = name;
     await bootRun(async s => {
-      const there = (await listBootFiles(s)).some(f => f.file.toUpperCase() === `${name}.VSB`.toUpperCase());
-      if (there && window.ui?.confirm && !await window.ui.confirm({ title: t("patcher.boot.replace.title", { file: `${name}.VSB` }), text: t("patcher.boot.replace.text"), confirmLabel: t("patcher.boot.replace") })) return;
-      bootNote.hidden = false;
-      const file = await storeBootFile(s, name, passed, (done, total) => { bootNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
-      toast(t("patcher.boot.done", { file }), "ok", { stay: true });
+      const finish = beginTransfer({ feature: "firmware", route: "usb" });
+      try {
+        const there = (await listBootFiles(s)).some(f => f.file.toUpperCase() === `${name}.VSB`.toUpperCase());
+        if (there && window.ui?.confirm && !await window.ui.confirm({ title: t("patcher.boot.replace.title", { file: `${name}.VSB` }), text: t("patcher.boot.replace.text"), confirmLabel: t("patcher.boot.replace") })) { finish("cancelled"); return; }
+        bootNote.hidden = false;
+        const file = await storeBootFile(s, name, passed, (done, total) => { bootNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
+        finish("success");
+        toast(t("patcher.boot.done", { file }), "ok", { stay: true });
+      } catch (e) { finish("error", { error_code: "failed" }); throw e; }
     });
   });
 
@@ -1422,7 +1442,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     saving = true;
     download.disabled = true;
     try {
-      const out = await saveAs(passed, "SYSTEM.VSB", { download: saveFile });
+      const out = await saveAs(passed, "SYSTEM.VSB", { download: saveFile, analytics: { feature: "firmware" } });
       if (!out.saved) {
         saveNote.textContent = t("patcher.save.cancelled");
         saveNote.hidden = false;
@@ -1445,7 +1465,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     saving = true;
     cardSave.disabled = true;
     try {
-      const where = await saveToCard(card, targetFolder(), passed);
+      const where = await saveToCard(card, targetFolder(), passed, globalThis, { feature: "firmware" });
       dispatch({ type: "downloaded" });
       buildDone("sd", where);
     } catch (e) {

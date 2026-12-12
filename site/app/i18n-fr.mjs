@@ -1,5 +1,23 @@
 /** Tableau français. Les clés sont de la forme `zone.chose` ; les clés manquantes retombent sur l'allemand. */
 export default {
+  "analytics.title": "Confidentialité et statistiques",
+  "analytics.intro": "Avec ton accord, les données d’utilisation aident à améliorer GELUMPE. Elles sont transmises à PostHog dans l’UE. Le partage est facultatif et ton choix peut être modifié à tout moment dans les réglages.",
+  "analytics.app.label": "Partager l’utilisation de l’application",
+  "analytics.app.hint": "Les rubriques consultées, les entrées publiques du catalogue, les actions et les modes de transfert avec leurs résultats, ainsi que la version, la langue, la plateforme et le pays approximatif sont associés à un identifiant aléatoire.",
+  "analytics.exclusions": "Aucun nom ou contenu de fichier, enregistrement MIDI ou audio, donnée de profil Discord ou enregistrement d’écran.",
+  "analytics.device.label": "Partager les statistiques de jeu",
+  "analytics.device.hint": "La manipulation de l’Electribe n’est pas enregistrée actuellement. De futures statistiques de jeu nécessiteront un accord distinct et indépendant.",
+  "analytics.unavailable": "Les statistiques facultatives ne sont pas disponibles actuellement.",
+  "analytics.privacy": "Lire la politique de confidentialité",
+  "analytics.save": "Enregistrer les choix",
+  "analytics.reject": "Refuser / retirer l’accord",
+  "analytics.saved": "Choix de confidentialité enregistrés.",
+  "analytics.notSaved": "Votre choix s’applique à cette session mais n’a pas pu être enregistré. Vérifiez les autorisations de stockage. Pour un retrait durable, effacez les données locales du site ou de l’application.",
+  "analytics.country": "Pays pour les statistiques",
+  "analytics.country.auto": "Automatique (pays de l’adresse IP)",
+  "analytics.identity": "Identifiant pour les demandes de confidentialité",
+  "analytics.identity.hint": "Tu peux indiquer cet identifiant dans une demande d’accès ou d’effacement. Le retrait de l’accord le supprime de cette application.",
+
   "language.name": "Français",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Replier/déplier la barre latérale",

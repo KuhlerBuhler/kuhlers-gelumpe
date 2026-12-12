@@ -1,5 +1,5 @@
 /**
- * The settings of this browser: a small list of fields, each saved by itself in localStorage (per viewer, never sent anywhere).
+ * Browser preferences are saved in localStorage. Analytics has its own consent and storage.
  * A new setting is one entry in FIELDS: its default, a label, and what it does when it applies. Labels are i18n keys.
  */
 import { el } from "./fields.mjs";
@@ -7,6 +7,7 @@ import { icon } from "./icons.mjs";
 import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, translate } from "./i18n.mjs";
 import { collectMidi, midiReport } from "./midi-report.mjs";
 import { toast } from "./toast.mjs";
+import { createAnalyticsSettings } from "./analytics-settings.mjs";
 
 const KEY = "cee.settings";
 
@@ -132,6 +133,7 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
     el("div", { className: "cee-settings" }, rows),
     ...(app?.version ? [el("p", { className: "muted cee-version", id: "cee-version", textContent: t("settings.version", { version: app.version }) })] : []),
     ...(midi ? [midiSection(midi, app)] : []),
+    createAnalyticsSettings(),
   );
 }
 
