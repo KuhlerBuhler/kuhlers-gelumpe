@@ -45,6 +45,8 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC0079A74  the chain's switch: the same for the chain target, with the repeat counter kept at its last round
   0xC0039FB0  EXPORT ALL SAMPLE's f_open: refused while the swap is on or failed
   0xC0039FBC  EXPORT ALL SAMPLE's FatFs code mapper: the refusal shows "Warning / Samples Auto-Saved"
+  PICK_SITES  SAMPLE EDIT's sample choice: a slot the file holds counts as holding a sample, loaded or not, and the
+              swap loads the one SAMPLE EDIT shows
 Boot recovery precedes the collection's open. The slot writer appends verified records and commits their index through a
 recovery journal. Native WAV import into a user slot requires a stopped transport and an empty slot. Nothing is written to flash.
 """
@@ -196,6 +198,14 @@ FIRMWARE = dict(
     PART_EDIT=0xC0048460, PART_EDITOR=0xC034886C, OPEN_WINDOW=0xC0083DB0,
 )
 
+# The firmware's sample choice by the dial asks "does this slot hold a sample" (0xC007DEAC, the DSP's loaded flag META + 11)
+# at each slot it may stop on: inside its next-used (0xC007DF24) and previous-used (0xC007DFA8) searches, in the three dial
+# handlers (0xC007E4E4, 0xC007E778, 0xC007EC74; SAMPLE EDIT's first page is 0xC007EC74), in the entry's start slot
+# (0xC007F208) and in the slot the picker draws (0xC007E024, which would draw the next used slot instead).
+PICK_SITES = (0xC007DF48, 0xC007DF80, 0xC007DFD4, 0xC007DFF0, 0xC007E048, 0xC007E518, 0xC007E7A8, 0xC007ECA8, 0xC007F228)
+PAGES_SCREEN = 38               # SAMPLE EDIT's pages; the first one chooses the sample
+SE_MODEL_PTR = 0xC0345A08       # the sample model's pointer (0xC0035AD8 creates it): +0x3FC the slot SAMPLE EDIT shows
+
 # (site, original word or None for a bl whose target must be `calls`, calls, stub, link, start phase, note)
 SITES = [
     (0xC0038D50, None, 0xC0035440, "native_library_path", True, True,
@@ -240,6 +250,9 @@ SITES = [
      "the OSC iterator includes indexed user samples before their PCM is loaded"),
     (0xC00997CC, None, 0xC0099634, "ss_name", True, True,
      "the name getter includes indexed names without claiming PCM residency"),
+    *[(site, None, 0xC007DEAC, "ss_pick_used", True, True,
+       "SAMPLE EDIT's sample choice steps through every slot e2sSample.all holds, loaded or not, failed or not")
+      for site in PICK_SITES],
     (0xC006A2A4, None, 0xC007DEAC, "ss_dest_used", True, False,
      "IMPORT SAMPLE's destination counts a slot the swap holds on the card as used"),
     (0xC006A2C4, None, 0xC007E2F0, "ss_dest_name", True, False,
@@ -291,6 +304,7 @@ CALLED = (
     (0xC0039FA0, 0x2C, "full sample export: default path, f_open and its error return"),
     (0xC0048460, 0x40, "part edit the SAMPLE knob calls (editor, part | 0x10, 0, field, value, refresh)"),
     (0xC0083DB0, 0x40, "window opener (window, value)"),
+    (0xC007DF24, 0x100, "the sample choice's next-used and previous-used slot searches"),
 ) + sample_free.CALLED
 
 
@@ -324,7 +338,7 @@ def equs(screens):
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
              "CMDCARD_ON": CMDCARD_ON, "UICARD_ON": UICARD_ON,
              "NATIVE_SCOPE": NATIVE_SCOPE, "PV_WORD": PREVIEW - STATE,
-             "AUX": AUX, "BLECH_MENU": BLECH_MENU, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
+             "AUX": AUX, "BLECH_MENU": BLECH_MENU, "PAGES_SCREEN": PAGES_SCREEN, "SE_MODEL_PTR": SE_MODEL_PTR, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
              "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
              "ERR_TITLE": sample_errors.STATE + sample_errors.S_TITLE, "ERR_TEXT": sample_errors.STATE + sample_errors.S_TEXT,
              "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_MAP": 0xC0035428,
@@ -1366,7 +1380,7 @@ swap_ok:
     bhi so_no
     ldrb r0, [r0, #0x312]
     cmp r0, #0
-    bne so_no
+    bne so_flag
 so_yes:
     mov r0, #1
     pop {r4, pc}
@@ -3225,7 +3239,7 @@ screen_free:
     ldreq r0, [r3, #A_BASE]
     sub r1, r0, #SAMPLE_FIRST
     cmp r1, #SAMPLE_SPAN
-    bls sf_no
+    bls screen_sample
     mov r0, #1
     bx lr
 sf_no:
@@ -3712,6 +3726,64 @@ nr_text:
     .align 2
 """
 
+SAMPLE_PICK = r"""
+; ------------------------------------------------------------- SAMPLE EDIT: every sample of the file, loaded or not
+; Replaces bl 0xC007DEAC (r0 model, r1 slot) where the sample choice tests a slot it may stop on. With the swap on, a slot with
+; an offset in the file's header counts as holding a sample, also one whose load failed: it must stay reachable to be
+; overwritten or deleted. DRAWN WAVE's slot 498 and the egg's 499 keep the firmware's answer. -> r0 nonzero: holds a sample.
+ss_pick_used:
+    push {r4, lr}
+    mov r4, r1, lsl #16
+    mov r4, r4, lsr #16
+    bl 0xC007DEAC
+    cmp r0, #0
+    popne {r4, pc}
+    ldr r1, =ST
+    ldr r1, [r1, #MODE]
+    cmp r1, #1
+    popne {r4, pc}
+    ldr r1, =498
+    cmp r4, r1
+    popeq {r4, pc}
+    mov r0, r4
+    bl indexed
+    pop {r4, pc}
+
+; screen_free on a sample screen, r0 the screen (the BLECH menu's base): SAMPLE EDIT's pages let the swap work while the sample
+; they show is one the swap still has to load, so choosing it loads it (its parts are all set to it, pick finds it there). No
+; row of that sample is in the DSP to edit yet; rows edited before keep their signature and stay. -> r0 1 when it may load.
+screen_sample:
+    cmp r0, #PAGES_SCREEN
+    movne r0, #0
+    bxne lr
+    push {r4, lr}
+    ldr r0, =SE_MODEL_PTR
+    ldr r0, [r0]
+    cmp r0, #0
+    popeq {r4, pc}
+    ldr r0, [r0, #0x3FC]
+    ldr r1, =LAST_USER
+    cmp r0, r1
+    movhi r0, #0
+    pophi {r4, pc}
+    bl needs
+    pop {r4, pc}
+
+; swap_ok with {r4, lr} pushed, the transport's flag +0x312 set: SAMPLE EDIT's pages set it too (their constructor, and the
+; BLECH menu's level 9), so there it may load what screen_sample allows. Sampling, the flag's other user, is a window and
+; never gets here. -> pops with r0 1 when the step may work.
+so_flag:
+    ldr r0, =SCREENS
+    ldr r0, [r0]
+    ldr r0, [r0, #0x2c]
+    ldr r3, =AUX
+    cmp r0, #BLECH_MENU
+    ldreq r0, [r3, #A_BASE]
+    bl screen_sample
+    pop {r4, pc}
+.pool
+"""
+
 
 def source(screens):
     importer = sample_import.source(state=STATE, file=FIL, descriptor=DESC, normalizer=FIL + 0x240,
@@ -3741,6 +3813,7 @@ def source(screens):
     body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
     body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source() + NO_ROOM
+    body += SAMPLE_PICK
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
@@ -3870,6 +3943,7 @@ CALLED_SHA = {
     0xC00818D8: "f49ed56a5db7270f58dbf77f874d11e5f5b0d86bf3f3b86f0b7f4e18e2b64fd4",
     0xC0086D30: "93882c283c517082e7c51941a0de3d3b62b7040a6c38c6581baa387018b28c6c",
     0xC0040D50: "2d9a97a5b5b36c713d880df09fe4d93524d9c5b80ceec907ba993356c62c52f6",
+    0xC007DF24: "2069eab264e53c04b468a9cc1f6eb88ecb8cb1bbf8d972141b130f5264e7c7fc",
     0xC004E3CC: "c10ad0c6f7f6a269e7e8957073a340981e9ef70097015ad7ff9e70cb2962af6b",
     0xC0099788: "3dc5f17a6b72b84f8a00583177f4b09116fcc7489f59811b459b482e65dae036",
     0xC0099634: "ffc42ffdb811197531e92fa439b681b7aac3d5ca58b6553acbe6e8431c9471fb",
