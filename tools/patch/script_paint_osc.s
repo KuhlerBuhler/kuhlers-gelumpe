@@ -11,6 +11,7 @@
 .equ PO_META, 0xC036AD88        ; its metadata, 0x45C a physical index: +11 1 when loaded
 .equ PO_RECORD, 0x494           ; the sample record the import takes (egg_sample.py RECORD)
 .equ PO_SHIFT_LED, 10
+.equ PO_TIMER, 0x01F0D010       ; the free-running counter the runtime reads (dice.py TIMER3): the seed of a random wave
 .equ PO_SWAP_HDR, 0xC2768000    ; the sample swap's copy of the e2sSample.all header (sample_swap.py HDR): "e2s ", then the offsets
 .equ PAINT_SHOWN, PAINT+PO_SHOWN
 
@@ -133,10 +134,20 @@ paint_frame:
     ldrb r0, [r4, #PO_STATE]
     cmp r0, #1
     bne pf_out
+    ldr r0, =PO_NAMES+PO_DRAW_SLOT*32+0x19
+    mov r1, #0
+    strb r1, [r0]                   ; 0: the voice takes +0x18 (start 0, forward), OSC EDIT is the brightness, not a start point
     bl paint_block
     movs r5, r0
     beq pf_out
     bl paint_points
+    mov r6, r0
+    bl paint_harmonics
+    ldrb r1, [r4, #PO_H]
+    cmp r0, r1
+    strbne r0, [r4, #PO_H]
+    movne r6, #1
+    mov r0, r6
     ldrb r1, [r4, #PO_FORCE]
     cmp r1, #1
     moveq r0, #1
@@ -307,7 +318,9 @@ pc_point:
     add r0, r4, #PO_LAST
     ldrb r6, [r0, r5]
     rsb r6, r6, #255
-    mov r6, r6, lsr #2              ; its row, 0 to 63
+    mov r0, #55
+    mul r6, r0, r6
+    mov r6, r6, lsr #8              ; its row, 0 to 54: the hint takes the rows below
     cmp r8, #0                      ; r8 the row of the point before, none for the first
     movlt r8, r6
     cmp r6, r8                      ; r7 the first row of the column, r8 the last: the line joins the two
@@ -326,6 +339,12 @@ pc_row:
     add r5, r5, #1
     cmp r5, #128
     blo pc_point
+    push {r4}
+    ldr r4, =str_po_tap
+    mov r5, #2
+    mov r6, #57
+    bl display_draw_text
+    pop {r4}
     pop {r5-r8, pc}
 
 ; r0 = the panel message -> r0 1 to drop it. A touch (the TOUCHPAD key, then the positions) that begins while SHIFT is held and the
@@ -344,6 +363,8 @@ paint_input:
     cmp r0, #0
     bne pi_pass
     ldrb r0, [r6, #0x0d]
+    cmp r0, #3
+    beq pi_tap
     cmp r0, #34
     bne pi_pass
 paint_input_end:
@@ -426,6 +447,164 @@ pi_pass:
     mov r0, #0
     pop {r4-r8, pc}
 
+; TAP while SHIFT is held and the selected part plays 498 on the main screen: a new random wave, none of it (press nor
+; release) reaching the firmware. Any other TAP is the firmware's.
+pi_tap:
+    ldrb r0, [r6, #0x0e]
+    cmp r0, #0
+    beq pi_tap_up
+    bl paint_block
+    movs r5, r0
+    beq pi_pass
+    ldr r1, =MENU_STATE
+    ldrb r1, [r1, #KP_SHIFT]
+    cmp r1, #1
+    bne pi_pass
+    bl paint_on_wave
+    bl paint_may_show
+    cmp r0, #0
+    beq pi_pass
+    bl paint_random
+    mov r0, #1
+    strb r0, [r4, #PO_TAP]
+    b pi_drop
+pi_tap_up:
+    ldrb r0, [r4, #PO_TAP]
+    cmp r0, #1
+    bne pi_pass
+    mov r0, #0
+    strb r0, [r4, #PO_TAP]
+    b pi_drop
+
+; r5 = block: a random wave into the pattern, 8 random levels joined by straight lines over the 128 points, the last back to
+; the first so the loop has no jump. The pattern counts as drawn. Clobbers r0 to r3, r12.
+paint_random:
+    push {r4-r8, lr}
+    sub sp, sp, #8
+    ldr r0, =PO_TIMER
+    ldr r12, [r0]
+    orr r12, r12, #1
+    mov r1, #0
+prn_level:
+    eor r12, r12, r12, lsl #13
+    eor r12, r12, r12, lsr #17
+    eor r12, r12, r12, lsl #5
+    mov r0, r12, lsr #24
+    strb r0, [sp, r1]
+    add r1, r1, #1
+    cmp r1, #8
+    blo prn_level
+    mov r7, #0
+prn_point:
+    mov r1, r7, lsr #4
+    ldrb r6, [sp, r1]               ; the level at the start of the segment
+    add r1, r1, #1
+    and r1, r1, #7
+    ldrb r8, [sp, r1]               ; the one at its end
+    sub r8, r8, r6
+    and r1, r7, #15
+    mul r8, r1, r8
+    add r8, r6, r8, asr #4
+    mov r0, r7
+    bl paint_point_at
+    strb r8, [r0]
+    add r7, r7, #1
+    cmp r7, #128
+    blo prn_point
+    add r1, r5, #0x3B00
+    mov r0, #1
+    strb r0, [r1, #PW_HEAD]
+    add sp, sp, #8
+    pop {r4-r8, pc}
+
+; r5 = block -> r0 the harmonics the wave plays, 1 to 32: OSC EDIT of the selected part when it plays 498, else of the first part
+; that does, 0 gives 32 and 127 gives 1 (32 when no part plays 498). Clobbers r1 to r3, r12.
+paint_harmonics:
+    push {lr}
+    ldr r1, =HW_PART
+    ldr r1, [r1]
+    cmp r1, #15
+    bhi ph_scan
+    bl paint_part_on
+    beq ph_have
+ph_scan:
+    mov r1, #0
+ph_next:
+    bl paint_part_on
+    beq ph_have
+    add r1, r1, #1
+    cmp r1, #16
+    blo ph_next
+    mov r0, #32
+    pop {pc}
+ph_have:
+    ldrb r0, [r2, #11]
+    pop {lr}
+    b paint_bright
+
+; r1 = part, r5 = block -> r2 its record, flags EQ when it plays 498. Clobbers r3, r12.
+paint_part_on:
+    ldr r3, =0x330
+    mla r2, r3, r1, r5
+    add r2, r2, #0x800
+    ldrh r3, [r2, #8]
+    ldr r12, =PO_DRAW_SLOT
+    cmp r3, r12
+    bx lr
+
+; r0 = OSC EDIT (0 to 127) -> r0 the harmonics, 32 - OSC EDIT * 31 / 127. Clobbers r1 to r3.
+paint_bright:
+    push {lr}
+    cmp r0, #127
+    movhi r0, #127
+    rsb r0, r0, r0, lsl #5
+    mov r1, #127
+    bl paint_udiv
+    rsb r0, r0, #32
+    pop {pc}
+
+; The parameter window of OSC EDIT (code 1, kp_title_hook): -> r0 1 when it edits DRAWN WAVE, the selected part playing 498.
+; Clobbers r1 to r3, r12.
+paint_osc_edit:
+    push {r5, lr}
+    ldr r0, =PAINT
+    ldrb r0, [r0, #PO_STATE]
+    cmp r0, #1
+    movne r0, #0
+    popne {r5, pc}
+    bl paint_block
+    movs r5, r0
+    blne paint_on_wave
+    pop {r5, pc}
+
+; -> r0 the text of the selected part's harmonics, "1" to "32" (kp_value_hook, with paint_osc_edit 1). Clobbers r1 to r3, r12.
+paint_osc_value:
+    push {r5, lr}
+    bl paint_block
+    mov r5, r0
+    ldr r1, =HW_PART
+    ldr r1, [r1]
+    bl paint_part_on
+    ldrb r0, [r2, #11]
+    bl paint_bright
+    ldr r2, =PAINT+PO_TEXT
+    cmp r0, #10
+    blo pov_one
+    mov r1, #0x30                ; '0'
+pov_ten:
+    sub r0, r0, #10
+    add r1, r1, #1
+    cmp r0, #10
+    bhs pov_ten
+    strb r1, [r2], #1
+pov_one:
+    add r0, r0, #0x30            ; '0'
+    strb r0, [r2], #1
+    mov r0, #0
+    strb r0, [r2]
+    ldr r0, =PAINT+PO_TEXT
+    pop {r5, pc}
+
 ; r5 = block, (r2, r3) and (r7, r8) two points and their values: every point from one to the other gets the value on the straight
 ; line between them; one point alone gets the second value. Clobbers r0 to r3, r12.
 paint_line:
@@ -501,6 +680,11 @@ pfs_found:
     bx lr
 paint_pool:
 .pool
+str_po_bright:
+    .asciz "WAVE BRIGHT"
+str_po_tap:
+    .asciz "TAP: RANDOM"
+
 .align 4
 ; The first 80 bytes of the record of DRAWN WAVE (fields as egg_sample.py record_template): slot 498, User, period 0x2A3C (C at
 ; note 60 for a loop of 512 samples at 48 kHz), loop 0 to 1024 bytes, not one-shot, 1024 bytes of PCM, 48000 Hz.

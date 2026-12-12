@@ -5,13 +5,13 @@
  *   node tools/patch-space-report.mjs [--stock SYSTEM.VSB] [--hacktribe SYSTEM.VSB] [--synth SYSTEM.VSB]
  *                                     [--out report.md] [--json report.json] [--min-bytes 64]
  *
- * Per build (Korg's red, Hacktribe, the native synth) it lists what each patch writes and declares in the measured free
- * runs (data/patch-ram.mjs), the gaps nobody claims, a packing simulation, code that appears twice in the patches and code
+ * Per build (Korg's red, Hacktribe, the native synth) it lists what each patch writes and declares in the code surface
+ * (image free runs plus windows from data/patch-layout.json), the gaps nobody claims, a packing simulation, code that appears twice in the patches and code
  * that is already in the original firmware. The firmware is optional (E2_STOCK_VSB, E2_VSB, E2_BLUE_VSB work too); without
  * it that one section says so. Nothing of the firmware is written anywhere, the report holds addresses and sizes only.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectFor } from "../src/patch.mjs";
@@ -140,7 +140,7 @@ export function claimsOf(patches, free, extra = []) {
 // ---- the places the builders hardcode
 
 const constRe = /^([A-Z][A-Z0-9_]*)\s*=\s*([^#\n]+)/;
-const pairRe = /^([A-Z][A-Z0-9_]*),\s*([A-Z][A-Z0-9_]*)\s*=\s*(0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+)/;
+const pairRe = /^([A-Z][A-Z0-9_]*),\s*([A-Z][A-Z0-9_]*)\s*=\s*([^,#]+),\s*([^#\n]+)/;
 
 /** Constants of a builder that are a hex literal, another constant, or one of those plus a number. */
 export function builderConstants(text) {
@@ -155,8 +155,9 @@ export function builderConstants(text) {
   for (const line of text.split("\n")) {
     const pair = line.match(pairRe);
     if (pair) {
-      values.set(pair[1], Number(pair[3]));
-      values.set(pair[2], Number(pair[4]));
+      const left = value(pair[3]), right = value(pair[4]);
+      if (left !== null) values.set(pair[1], left);
+      if (right !== null) values.set(pair[2], right);
       continue;
     }
     const m = line.match(constRe);
@@ -167,21 +168,41 @@ export function builderConstants(text) {
   return values;
 }
 
-/** The windows `X_AT`/`X_START` to `X_END` of tools/patch/*.py inside the image, as { name, file, start, end }. */
+/** Reserved code and state windows from builder constants. Lengths are measured separately from built patches. */
 export function builderWindows(dir = join(ROOT, "tools/patch")) {
   const out = [];
   for (const name of readdirSync(dir).filter(f => f.endsWith(".py") && !f.startsWith("test_")).sort()) {
     const values = builderConstants(readFileSync(join(dir, name), "utf8"));
     for (const [key, start] of values) {
-      const m = key.match(/^(.*?)(_AT|_START)$/) ?? (key === "LANG" || key === "STATE" ? [key, key, ""] : null);
-      if (!m) continue;
-      const end = values.get(`${m[1]}_END`);
+      const stem = key.replace(/_(AT|START)$/, "");
+      if (/(?:_END|_SIZE|_BYTES)$/.test(key)) continue;
+      let end = values.get(`${stem}_END`);
+      if (end === undefined && /^(STATE|CODE|TABLE)$/.test(key)) {
+        const count = values.get(`${key}_SIZE`) ?? values.get(`${key}_BYTES`);
+        if (count !== undefined) end = start + count;
+      }
+      if (name === "user_samples.py" && key === "STATE") end = values.get("PATH");
       if (!Number.isInteger(start) || !Number.isInteger(end) || end <= start) continue;
       if (start < BASE || end > BASE + PAYLOAD) continue;
-      out.push({ name: `${m[1]}${m[2]}`, file: `tools/patch/${name}`, start, end });
+      out.push({ name: key, file: `tools/patch/${name}`, start, end });
     }
   }
   return out;
+}
+
+export function readLayout() {
+  const path = process.env.E2_PATCH_LAYOUT ?? join(ROOT, "data/patch-layout.json");
+  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
+}
+
+/** Image room available to code, including the reserved windows around existing patches. */
+export function codeSurface(build, layout = readLayout()) {
+  const free = freeRunsOf(build).filter(r => r.end <= BASE + PAYLOAD);
+  const places = Object.values(layout?.places ?? {}).filter(p => p.builds.includes(build));
+  const code = places.flatMap(p => Object.entries(p).filter(([key]) => !key.startsWith("state") && key !== "builds" && key !== "exports")
+    .map(([, p]) => ({ start: Number(p.at), end: Number(p.at) + p.size }))
+    .filter(p => p.start >= BASE && p.end <= BASE + PAYLOAD));
+  return union([...free, ...code]);
 }
 
 function windowOf(block, windows) {
@@ -485,10 +506,10 @@ export function firmwareRuns(regions, firmware, k) {
 // ---- one build
 
 /** The whole report of one build as data. */
-export function analyse(build, { firmware = null, minBytes = 64, literals = addressLiterals(), windows = builderWindows() } = {}) {
+export function analyse(build, { firmware = null, minBytes = 64, literals = addressLiterals(), windows = builderWindows(), layout = readLayout() } = {}) {
   const k = Math.max(4, Math.round(minBytes / 4));
   const patches = chosenSet(build);
-  const free = union(freeRunsOf(build).filter(r => r.end <= BASE + PAYLOAD));
+  const free = codeSurface(build, layout);
   const high = build === "synth" ? SYNTH_FREE_RUNS.filter(r => r.start >= BASE + PAYLOAD) : HIGH_RUNS;
   const lang = windows.find(w => w.name === "LANG" && w.file === "tools/patch/script_hooks.py");
   const extra = lang ? [{ patch: "lang-de", kind: "reserve", start: lang.start, end: lang.end, what: "slot of the optional patch lang-de (not in the set)", source: "tools/patch/script_hooks.py:LANG" }] : [];
@@ -511,8 +532,11 @@ export function analyse(build, { firmware = null, minBytes = 64, literals = addr
     for (const a of declaredAreas(patch).own) for (const c of clip(a, high)) row(patch.id).high += c.end - c.start;
   }
   const usedWindows = new Map();
+  const assigned = Object.entries(layout?.places ?? {}).flatMap(([json, place]) => place.builds.includes(build)
+    ? Object.entries(place).filter(([key, p]) => !key.startsWith("state") && typeof p?.at === "string")
+      .map(([key, p]) => ({ file: json, name: key, start: Number(p.at), end: Number(p.at) + p.size, length: p.length })) : []);
   for (const b of blocks.filter(b => b.kind === "code")) {
-    const w = windowOf(b, windows);
+    const w = windowOf(b, assigned.length ? assigned : windows);
     const key = w ? `${w.file}:${w.name}` : `derived:${b.patch}:${b.start}`;
     const after = gaps.find(g => g.start === b.end);
     const win = w ?? { name: "up to the next claimed byte", file: "derived", start: b.start, end: after ? after.end : b.end };
@@ -598,7 +622,7 @@ export function renderBuild(r, firmwareNote) {
   out.push(`## ${BUILD_LABEL[r.build]}`, "");
   const after = r.packing.unpinned.largest, untied = r.packing.untied.largest;
   out.push(table(["Measure", "Bytes", "Kind"], [
-    ["Free runs of the image (data/patch-ram.mjs)", bytes(r.freeBytes), "derived"],
+    ["Code surface (image free runs plus patch windows)", bytes(r.freeBytes), "derived"],
     ["Written or declared by the set", bytes(r.claimedBytes), "derived"],
     ["Unclaimed, all gaps together", `${bytes(r.gapBytes)} (${kib(r.gapBytes)})`, "derived"],
     ["Largest contiguous gap now", `${bytes(r.largestGap ? r.largestGap.end - r.largestGap.start : 0)} at ${r.largestGap ? span(r.largestGap.start, r.largestGap.end) : "-"}`, "derived"],
@@ -611,11 +635,12 @@ export function renderBuild(r, firmwareNote) {
     ["Patch code the original firmware holds too", r.firmware ? bytes(r.firmware.coveredBytes) : "no firmware", r.firmware ? "derived" : "open"],
   ]), "");
 
-  out.push("### Patches", "", "Window: where the builder places the block (`X_AT`/`X_START` to `X_END` in tools/patch), else up to the next claimed byte. Slack: unclaimed bytes inside those windows.", "");
-  out.push(table(["Patch", "Windows", "Written", "Slack", "RAM in image", "Reserve", "RAM above image"], r.patches.map(p => [
+  out.push("### Patches", "", "Window: the reserved size in data/patch-layout.json, else the builder window or up to the next claimed byte. Lengths come from built patches. Slack: unclaimed bytes inside those windows.", "");
+  out.push(table(["Patch", "Windows", "Measured layout code", "Written", "Slack", "RAM in image", "Reserve", "RAM above image"], r.patches.map(p => [
     p.patch,
     [...p.windowList.filter(w => w.file !== "derived").map(w => `${w.file.replace("tools/patch/", "")}:${w.name} ${span(w.start, w.end)}`),
       ...union(p.windowList.filter(w => w.file === "derived")).map(w => `derived ${span(w.start, w.end)}`)].join("<br>") || "-",
+    p.windowList.some(w => w.length !== undefined) ? bytes(p.windowList.reduce((n, w) => n + (w.length ?? 0), 0)) : "-",
     bytes(p.written), bytes(p.slack), bytes(p.ram), bytes(p.reserve), bytes(p.high),
   ])), "");
 
@@ -625,7 +650,7 @@ export function renderBuild(r, firmwareNote) {
   const small = gaps.filter(g => g.end - g.start < 64);
   out.push(`${small.length} gaps are below 64 bytes, ${bytes(size(small))} together.`, "");
 
-  out.push("### Packing", "", "Each declared or written piece in the free runs is a block. A gap grows while a movable block at its edge fits into another gap (the smallest that holds it, 4-byte alignment); every one of the 20 largest gaps is tried, the best is shown.", "");
+  out.push("### Packing", "", "Each declared or written piece in the code surface is a block. A gap grows while a movable block at its edge fits into another gap (the smallest that holds it, 4-byte alignment); every one of the 20 largest gaps is tried, the best is shown.", "");
   out.push(table(["Scenario", "Movable blocks", "Blocks moved", "Bytes moved", "Largest contiguous after"], [
     ["Blocks nothing outside their builder names", r.packing.untied.movable, r.packing.untied.moves.length, bytes(r.packing.untied.movedBytes), bytes(untied ? untied.end - untied.start : 0)],
     ["Also blocks other patches, emulator cases or tests name", r.packing.unpinned.movable, r.packing.unpinned.moves.length, bytes(r.packing.unpinned.movedBytes), bytes(after ? after.end - after.start : 0)],

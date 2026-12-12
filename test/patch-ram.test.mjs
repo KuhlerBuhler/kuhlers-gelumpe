@@ -49,7 +49,7 @@ test("the sample swap's code fills the room between the SysEx buffer and its fil
   }
 });
 
-test("the runtime has 5.5 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
+test("the runtime has 4.5 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
   const sets = { hacktribe: chosen("hacktribe"), stock: chosen("stock"), synth: read("data/patches/blech-synth.json").patches.map(read) };
   for (const [build, set] of Object.entries(sets)) {
     const ram = byId(set, "script-runtime").ram;
@@ -59,8 +59,9 @@ test("the runtime has 5.5 KiB of code room left, a second code section, and a RA
     // left on red with both); "Working..." and the plugin list read by folder entry take about 850 more (9,040 left on red); the
     // second section has only about 400 bytes left on red, so the next big feature needs a new area; the FX SLOT request
     // (fx_slot_request in fx_card.s and the vector word it fills) takes about 500 more (8,540 left on red and stock); DRAW WAVE
-    // takes about 2,500 (6,020 left on Hacktribe and red with both)
-    assert.ok(area("LANG").length >= 5.5 * 1024, `${build}: MORE3 keeps 5.5 KiB free`);
+    // takes about 2,500 (6,020 left on Hacktribe and red with both); its OSC EDIT brightness and random wave take about 920 more
+    // (5,096 left on Hacktribe and red)
+    assert.ok(area("LANG").length >= 4.5 * 1024, `${build}: MORE3 keeps 4.5 KiB free`);
     assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
     const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
     const preview = ram.find(entry => ["tools/patch/script_preview.s:PV_STATE", "tools/patch/script_resample.s:RS_STATE"].includes(entry.source));   // the preview (synth: RESAMPLING) took its slot
@@ -239,4 +240,16 @@ test("with your own firmware every declared area in the image is erased in the b
       }
     }
   }
+});
+
+
+test("writtenAreas strict rejects changes it cannot place", () => {
+  const patch = { id: "unknown", changes: [{ file: 42, field: "not-a-field" }] };
+  assert.deepEqual(writtenAreas(patch), []);
+  assert.throws(() => writtenAreas(patch, { strict: true }), {
+    message: "unknown: change at file 42 has no address",
+  });
+  assert.throws(() => writtenAreas({ id: "missing", changes: [{ bytes: "00" }] }, { strict: true }), /missing: change at file undefined has no address/);
+  assert.deepEqual(writtenAreas({ id: "valid", changes: [{ file: 0x100, bytes: "0000" }] }, { strict: true }),
+    [{ patch: "valid", start: 0xC0000000, end: 0xC0000002, what: "change" }]);
 });

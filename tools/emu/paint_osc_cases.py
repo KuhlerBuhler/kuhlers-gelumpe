@@ -8,7 +8,10 @@ and a touch paints it into the pattern (points 0x3B04.. and 0x3B82.., header 0x3
 the DSP memory then holding the render of the drawn points; releasing SHIFT gives the firmware screen back; SHIFT with
 another part selected, or a touch without SHIFT, stays the firmware's; the SHIFT LED blinks while the selected part plays
 498; WRITE keeps the points and a new start renders them; EXIT + pad leaves the wave, loading the pattern again brings the
-stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499.
+stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499; OSC EDIT on a part playing 498
+shows WAVE BRIGHT with 1 to 32 harmonics, the DSP memory holds the render with that many and the voice ignores it as a start
+point, another sample keeps the firmware's window; SHIFT + TAP on 498 rolls a random wave (header 1, a new one each press) that the firmware never sees, while TAP alone
+and SHIFT + TAP on another sample stay the firmware's; the picture carries the hint "TAP: RANDOM".
 What Korg's DSP makes of the loop (pitch, the loop seam, the sound while painting) is in paint_osc_dsp_cases.py.
 
     tools/emu/.venv/bin/python tools/emu/paint_osc_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
@@ -18,6 +21,9 @@ import json
 import struct
 import sys
 from pathlib import Path
+
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -46,6 +52,13 @@ TOUCHPAD, SHIFT, SHIFT_LED, MASTER_FX = 0x22, 0x0A, 10, 6
 STROKE = ((100, 100), (400, 500), (900, 900), (600, 200))     # raw touchpad X, Y
 OVER = ((50, 1000), (1000, 20))                                # a second stroke over the whole width
 EXIT = 0x0D
+TAP = 0x03
+OSC_KNOB = 9
+SAMPLE_DIAL = 1                                                # the OSC dial (fx_level_cases.SAMPLE_ENCODER)
+TITLE_TEXT, VALUE_TEXT = 0xC008A1CC, 0xC008A1F8                # after the parameter window's title and value calls: r0 the text
+VOICE_OSC = 0xC0099914                                         # the voice setup past its OSC EDIT byte: [r4 + 0x3E] start/reverse
+BRIGHT_TITLES = ("WAVE BRIGHT", "HELLIGKEIT")                  # data/lang/de/blech.json str_po_bright
+WAVE_ROWS = 55                                                 # paint_picture: rows 0 to 54 for the wave, the hint below
 SAMPLE_TEST = 0xC007DEAC
 MFX_BYTES = (61, 62, 63)                                       # the pattern's Master FX number and its X/Y
 
@@ -110,16 +123,41 @@ def stroke_points(start):
 
 
 def picture(pts):
-    """The frame buffer paint_picture draws: per point a column from the row of the point before to its own, 255 at the top."""
-    fb = bytearray(1024)
+    """The wave part of the frame buffer paint_picture draws (pages 0 to 6): per point a column from the row of the point before
+    to its own, 255 at the top, rows 0 to 54."""
+    fb = bytearray(896)
     before = None
     for x, p in enumerate(pts):
-        row = (255 - p) >> 2
+        row = (255 - p) * WAVE_ROWS >> 8
         before = row if before is None else before
         for y in range(min(row, before), max(row, before) + 1):
             fb[(y // 8) * 128 + x] |= 1 << (y % 8)
         before = row
     return bytes(fb)
+
+
+def shows(fb, pts):
+    """The screen is the picture of `pts` with the hint in the bottom page."""
+    return fb[:896] == picture(pts) and any(fb[896:])
+
+
+def tap(dev):
+    dev.m.press(TAP, True)
+    dev.run(0.2)
+    dev.m.press(TAP, False)
+    dev.run(0.4)
+
+
+def texts(dev):
+    """Records the texts the parameter window draws: {"title": [...], "value": [...]}."""
+    seen = {"title": [], "value": []}
+
+    def hook(uc, addr, size, key):
+        raw = bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R0), 16))
+        seen[key].append(raw.split(b"\0")[0].decode("latin-1"))
+    dev.m.uc.hook_add(UC_HOOK_CODE, hook, "title", TITLE_TEXT, TITLE_TEXT)
+    dev.m.uc.hook_add(UC_HOOK_CODE, hook, "value", VALUE_TEXT, VALUE_TEXT)
+    return seen
 
 
 def touch(dev, positions=STROKE):
@@ -210,11 +248,11 @@ def case_paint(payload, flash):
     log = DspLog(dev.m)
     dev.m.press(SHIFT, True)
     dev.run(0.3)
-    shown = (dev.read(PAINT + PO_SHOWN, 1)[0], dev.fb() == picture(start))
+    shown = (dev.read(PAINT + PO_SHOWN, 1)[0], shows(dev.fb(), start))
     touch(dev)
     drawn = live_points(box)
     want = stroke_points(start)
-    held = dev.fb() == picture(drawn)
+    held = shows(dev.fb(), drawn)
     dev.m.press(SHIFT, False)
     dev.run(0.5)
     after = dev.read(block(box), 0x4000)
@@ -384,8 +422,90 @@ def case_import_pick(payload, flash):
                   f"on 498 {reached}, one up {up}, one down {down}")]
 
 
+def case_osc_edit(payload, flash):
+    """OSC EDIT on part 1 playing 498: the window says WAVE BRIGHT and 1 to 32, the loop keeps that many harmonics, the voice
+    starts at 0 forward (the firmware's sample start, REV from 65 on, left 498 silent); on another sample the window stays the
+    firmware's."""
+    box = ready(payload, flash, part_slot=SLOT + 1)
+    dev = box.dev
+    dev.m.send([1, SAMPLE_DIAL, 0, 0xFF, 0])                     # one down with the OSC dial: the sound engine gets 498 too
+    dev.run(0.5)
+    dsp = DspModel.attach(dev.m)
+    seen = texts(dev)
+    dev.m.send([2, OSC_KNOB, 0, 130, 0])
+    dev.run(1.0)
+    value = dev.read(box.record(0) + 11, 1)[0]
+    want = paint_osc.bright(value)
+    pts = played(dev.read(block(box), 0x4000))
+    got = dsp.samples(dev.u32(PAINT + PO_DSP_AT), paint_osc.SAMPLES)
+    pcm = paint_osc.render(pts, want)
+    starts = []
+    dev.m.uc.hook_add(UC_HOOK_CODE, lambda uc, addr, size, _: starts.append(uc.mem_read(uc.reg_read(UC_ARM_REG_R4) + 0x3E, 1)[0]),
+                      None, VOICE_OSC, VOICE_OSC)
+    dev.m.send([4, 0, 0, 100, 1])
+    dev.run(0.1)
+    dev.m.send([4, 0, 0, 0, 0])
+    dev.run(0.3)
+    other = ready(payload, flash, part_slot=0)
+    theirs = texts(other.dev)
+    other.dev.m.send([2, OSC_KNOB, 0, 130, 0])
+    other.dev.run(1.0)
+    return [entry("osc-edit-zeigt-helligkeit", seen["title"][-1:] and seen["title"][-1] in BRIGHT_TITLES
+                  and seen["value"][-1:] == [str(want)] and 1 <= want < 32,
+                  f"OSC EDIT {value}: title {seen['title'][-1:]}, value {seen['value'][-1:]}, want {want}"),
+            entry("osc-edit-filtert-obertoene", got == pcm and pcm != paint_osc.render(pts),
+                  f"{sum(a != b for a, b in zip(got, pcm))} of 512 samples differ from {want} harmonics"),
+            entry("osc-edit-kein-startpunkt", box.sample(0) == SLOT and starts and not any(starts),
+                  f"part 1 on {box.sample(0)}, the voice's start/reverse byte at pad 1 {starts} (OSC EDIT {value} would set it on a sample)"),
+            entry("osc-edit-anderes-sample-firmware", theirs["title"] and theirs["title"][-1] not in BRIGHT_TITLES
+                  and not other.dev.m.asserts and not dev.m.asserts, f"title {theirs['title'][-1:]}")]
+
+
+def case_random(payload, flash):
+    """SHIFT held, part 1 on 498, TAP: a random wave (header 1), a different one at the next press, the DSP gets its render, the
+    firmware sees none of it; TAP alone, and SHIFT + TAP with part 1 on another sample, stay the firmware's."""
+    box = ready(payload, flash)
+    dev = box.dev
+    fb0 = dev.fb()
+    dsp = DspModel.attach(dev.m)
+    log = DspLog(dev.m)
+    before = dev.read(block(box), 0x4000)
+    dev.m.press(SHIFT, True)
+    dev.run(0.3)
+    tap(dev)
+    first = live_points(box)
+    pic = shows(dev.fb(), first)
+    tap(dev)
+    second = live_points(box)
+    dev.m.press(SHIFT, False)
+    dev.run(0.5)
+    after = dev.read(block(box), 0x4000)
+    at = dev.u32(PAINT + PO_DSP_AT)
+    got = dsp.samples(at, paint_osc.SAMPLES)
+    out = [entry("shift-tap-wuerfelt", after[HEAD] == 1 and first != played(before) and second != first and points(after) == second,
+                 f"header {after[HEAD]}, first {first[:6]}, second {second[:6]}"),
+           entry("shift-tap-bild", pic, "the picture shows the random wave and the hint"),
+           entry("shift-tap-dsp", got == paint_osc.render(second), f"{sum(a != b for a, b in zip(got, paint_osc.render(second)))} differ"),
+           entry("shift-tap-firmware-sieht-nichts", dev.fb() == fb0 and not foreign_transfers(log, at) and not dev.m.asserts,
+                 f"{sum(a != b for a, b in zip(dev.fb(), fb0))} screen bytes differ, other DSP transfers {foreign_transfers(log, at)[:4]}")]
+    for name, slot, shift in (("tap-ohne-shift-firmware", SLOT, False), ("shift-tap-anderes-sample-firmware", 0, True)):
+        box = ready(payload, flash, part_slot=slot)
+        before = box.dev.read(block(box), 0x4000)
+        fb = box.dev.fb()
+        box.dev.m.press(SHIFT, shift)
+        box.dev.run(0.3)
+        tap(box.dev)
+        changed = box.dev.fb() != fb
+        box.dev.m.press(SHIFT, False)
+        box.dev.run(0.4)
+        after = box.dev.read(block(box), 0x4000)
+        out.append(entry(name, after[HEAD] == before[HEAD] and points(after) == points(before) and (changed or not shift),
+                         f"header {after[HEAD]}, points kept {points(after) == points(before)}, screen changed {changed}"))
+    return out
+
+
 GROUPS = (case_load, case_kill, case_user_sample, case_paint, case_firmware_touch, case_selected_part, case_led, case_write,
-          case_reset, case_sample_edit, case_import_pick)
+          case_reset, case_sample_edit, case_import_pick, case_osc_edit, case_random)
 
 
 def group_entries(payload, flash, i):

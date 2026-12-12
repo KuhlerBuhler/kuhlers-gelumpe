@@ -353,7 +353,14 @@ def case_off(payload, flash):
     # 2026-10-26-blech-hacktribe-blau.md), so every look has to be one of the other copy's, not the one at the same index
     shown, bare_shown = [bytes(f[1]) for f in none.frames], [bytes(f[1]) for f in bare.frames]
     looks = set(bare_shown)
-    same = all(fb in looks for fb in shown) and shown[-1:] == bare_shown[-1:] and abs(len(shown) - len(bare_shown)) <= 2
+    # A code move shifts the main screen by a refresh (about 10 ms), so one copy may catch Korg's main screen half sent (its frame
+    # first, then the rest) where the other shows the start image and then the whole screen. Such a look counts only while the
+    # overlay has never started (state 0xffffffff) and the screen is on its way from the last start image to the final one.
+    first_end = next((i for i, fb in enumerate(shown) if fb == shown[-1]), len(shown))
+    last_start = max((i for i, fb in enumerate(shown[:first_end]) if fb == bare_shown[0]), default=-1)
+    passing = {i for i in range(last_start + 1, first_end) if none.frames[i][2][0] == 0xFFFFFFFF}
+    same = (all(fb in looks or i in passing for i, fb in enumerate(shown)) and shown[-1:] == bare_shown[-1:]
+            and abs(len(shown) - len(bare_shown)) <= 2)
     out.append(entry("no_card_draws_nothing", len(shown) >= 30 and same and any(any(fb) for fb in shown),
                      f"without a card each of the {len(shown)} looks at the display from power-on to 300 ms after the main screen is one of the same copy without the overlay's calls ({len(bare_shown)} looks), "
                      f"the last one the same, so no bar, no eyes, no face and no window of the overlay"))

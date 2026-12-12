@@ -5,6 +5,8 @@ name: Verify patches
 
 on:
   pull_request:
+    # ready_for_review: a draft is not checked (see the step draft below), so it is checked once it is marked ready
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [develop]
     # tools/ci/verify-scope.mjs reads this list too (workflowPaths): a pull request outside it skips the check
@@ -81,7 +83,7 @@ jobs:
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
       branch: ${{ steps.sha.outputs.branch }}
-      run: ${{ steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || 'true' }}
+      run: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || 'true' }}
       full: ${{ steps.scope.outputs.full || steps.push.outputs.full || 'true' }}
       cases: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
       key: ${{ steps.key.outputs.key }}
@@ -99,6 +101,13 @@ jobs:
           echo "$BRANCH is at $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+      # A draft is not checked: the release pull request develop -> main stays a draft and would run every case module on
+      # each push to develop, next to the push run of develop itself. Marking it ready runs the check.
+      - id: draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "::notice::draft pull request, nothing to check until it is marked ready."
+          echo "run=false" >> "$GITHUB_OUTPUT"
       # A commit of this workflow changes only verified.json, which the check before it wrote: no new check.
       - if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: actions/checkout@v7
@@ -150,7 +159,7 @@ jobs:
       # entries) only means the check runs again.
       - id: key
         if: >-
-          steps.own.outputs.run != 'false' && steps.paths.outputs.run != 'false' &&
+          steps.draft.outputs.run != 'false' && steps.own.outputs.run != 'false' && steps.paths.outputs.run != 'false' &&
           (steps.scope.outputs.full || steps.push.outputs.full) == 'false' &&
           (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         env:

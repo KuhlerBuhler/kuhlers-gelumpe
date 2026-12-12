@@ -322,6 +322,17 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
   SHIFT beginnt, malt: X 0 bis 1023 durch 8 ist der Punkt, Y durch 4 der Wert, die Punkte zwischen zwei Positionen auf einer Geraden.
   Die Berührung erreicht die Firmware nicht. SHIFT los gibt den Bildschirm der Firmware zurück (`UI_REDRAW_AT`). Die SHIFT-LED blinkt,
   solange der gewählte Part 499 spielt. Spielt er etwas anderes oder ist SHIFT nicht gehalten, bleibt das Touchpad der Firmware.
+- **Zufallswelle:** SHIFT halten + TAP, wenn der gewählte Part 499 spielt, würfelt 8 Stufen aus einem xorshift32 (Startwert vom Zähler
+  `0x01F0D010`, wie `dice.py`) und verbindet sie gerade über je 16 Punkte, der letzte Abschnitt zurück zur ersten Stufe, damit der Loop
+  ohne Sprung schließt. Kopf `0x3B03` wird 1, WRITE speichert die Welle wie eine gemalte. TAP erreicht dabei die Firmware nicht, auch das
+  Loslassen nicht. Spielt der Part etwas anderes, bleibt SHIFT + TAP die BPM-Seite der Firmware. Das Wellenbild nutzt die Zeilen 0 bis
+  54 und schreibt darunter "TAP: RANDOM" (deutsch "TAP: ZUFALL").
+- **OSC EDIT = Helligkeit:** spielt der gewählte Part 499, heißt das Wertefenster von OSC EDIT "WAVE BRIGHT" (deutsch "HELLIGKEIT") und
+  zeigt 32 bis 1: `32 - OSC EDIT * 31 / 127` Harmonische bleiben, die darüber fallen weg (`paint_bright`, Referenz `paint_osc.bright`).
+  Die Rechnung nimmt den Wert des gewählten Parts, sonst des ersten Parts auf 499. Der Wert steht wie immer im Part (Byte 11) und kommt mit
+  WRITE ins Pattern. Die Firmware nutzt OSC EDIT bei Samples als Startpunkt, ab 65 rückwärts; auf 499 machte das den Loop ab 65 stumm
+  (gemessen mit Korgs DSP-Code). `paint_frame` setzt darum im Namenseintrag von 498 Byte `0x19` auf 0: die Stimme nimmt dann Byte `0x18`
+  (Start 0, vorwärts) statt OSC EDIT (`0xC00998E8`, gemessen: Byte `0x3E` der Stimme bleibt 0).
 - **Anzeige:** ohne SHIFT zeichnet DRAW WAVE nichts, das Display zeigt den Bildschirm der Firmware wie immer. Nur solange SHIFT gehalten
   ist und der gewählte Part 499 spielt, steht dort die Welle. Mit SHIFT auf einem Part mit anderem Sample bleibt der Bildschirm der
   Firmware (gemessen: 0 Byte des Displays ändern sich, mit 499 589 Byte, nach SHIFT los wieder Byte für Byte der Bildschirm davor).

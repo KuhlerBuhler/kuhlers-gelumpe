@@ -641,6 +641,12 @@
   "str_pedit": {
    "text": "PLUGINS VERWALTEN"
   },
+  "str_po_bright": {
+   "text": "HELLIGKEIT"
+  },
+  "str_po_tap": {
+   "text": "TAP: ZUFALL"
+  },
   "str_pool_full": {
    "text": "Speicher voll"
   },

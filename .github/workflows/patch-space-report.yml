@@ -1,5 +1,5 @@
 # How the BLECH sets use the free room of the image (tools/patch-space-report.mjs): a report in the job summary and as an
-# artifact. It fails nothing and no other check waits for it.
+# artifact. Firmware tests enforce layout and effect-slot contracts.
 name: Patch space report
 
 on:
@@ -8,6 +8,10 @@ on:
       - "data/patches/**"
       - "!data/patches/verified.json"
       - "data/patch-ram.mjs"
+      - "data/patch-layout.json"
+      - "data/known-releases.json"
+      - "test/**"
+      - "tools/patch-layout.mjs"
       - "data/script/**"
       - "src/ramspans.mjs"
       - "tools/patch/**"
@@ -20,6 +24,10 @@ on:
       - "data/patches/**"
       - "!data/patches/verified.json"
       - "data/patch-ram.mjs"
+      - "data/patch-layout.json"
+      - "data/known-releases.json"
+      - "test/**"
+      - "tools/patch-layout.mjs"
       - "data/script/**"
       - "src/ramspans.mjs"
       - "tools/patch/**"
@@ -76,3 +84,51 @@ jobs:
             ${{ runner.temp }}/patch-space-report.md
             ${{ runner.temp }}/patch-space-report.json
           retention-days: 14
+
+  firmware-tests:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: python3 -m pip install -r tools/emu/requirements.txt
+      - name: Firmware paths
+        run: |
+          echo "E2_VSB=$RUNNER_TEMP/fw/HACKTRIBE.VSB" >> "$GITHUB_ENV"
+          echo "E2_STOCK_VSB=$RUNNER_TEMP/fw/STOCK.VSB" >> "$GITHUB_ENV"
+          echo "E2_BLUE_VSB=$RUNNER_TEMP/fw/SYNTH.VSB" >> "$GITHUB_ENV"
+          echo "E2_RELEASE_DIR=$RUNNER_TEMP/patch-release" >> "$GITHUB_ENV"
+      - name: Originals
+        env:
+          STOCK_URL: ${{ secrets.E2_VSB_STOCK_URL }}
+          HACKTRIBE_URL: ${{ secrets.E2_VSB_URL }}
+          SYNTH_URL: ${{ secrets.E2_VSB_SYNTH_URL }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/fw"
+          eval "$(node --input-type=module -e 'import { STOCK_SHA256, HACKTRIBE_SHA256, SYNTH_SHA256 } from "./src/patcher.mjs"; console.log(`STOCK_SHA=${STOCK_SHA256} HACKTRIBE_SHA=${HACKTRIBE_SHA256} SYNTH_SHA=${SYNTH_SHA256}`)')"
+          for build in STOCK HACKTRIBE SYNTH; do
+            url="${build}_URL"; sha="${build}_SHA"; out="$RUNNER_TEMP/fw/$build.VSB"
+            [ -n "${!url}" ] || { echo "::error::missing firmware for $build"; exit 1; }
+            curl -fsSL "${!url}" -o "$out"
+            echo "${!sha}  $out" | sha256sum -c --status
+          done
+      - name: Build current and latest known release runtime patches
+        run: |
+          node tools/patch/ensure-runtime.mjs
+          tag=$(node --input-type=module -e 'import {readFileSync} from "node:fs"; const k=JSON.parse(readFileSync("data/known-releases.json", "utf8")); console.log(`v${k.releases.filter(r => r !== "develop").at(-1)}`)')
+          mkdir -p "$E2_RELEASE_DIR"
+          git archive "$tag" | tar -x -C "$E2_RELEASE_DIR"
+          node "$E2_RELEASE_DIR/tools/patch/ensure-runtime.mjs"
+      - name: Firmware layout contracts
+        run: |
+          files=(test/*firmware*.test.mjs test/fx-slot-layout.test.mjs)
+          [ ! -f test/blech-update-move.test.mjs ] || files+=(test/blech-update-move.test.mjs)
+          node --test --test-timeout=300000 "${files[@]}"
+      - name: Remove originals
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/fw"
