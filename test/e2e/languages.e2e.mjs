@@ -122,6 +122,8 @@ test("French release notes are shown online and offline", async () => {
     await page.goto(`${h.url}#changelog`);
     // Offline the carried notes start with newer releases that may not have a French text yet.
     const release = page.locator(".cee-release").filter({ has: page.locator("h2", { hasText: /^v1\.4\.2$/ }) });
+    // Only the newest versions are shown at once; the rest come with the button.
+    await page.locator(".cee-releases-older").click();
     await release.waitFor();
     assert.match(await release.innerText(), /Corrections/);
     assert.match(await release.innerText(), /vérification complète/);
