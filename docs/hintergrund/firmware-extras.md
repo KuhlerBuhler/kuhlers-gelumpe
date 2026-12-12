@@ -355,13 +355,24 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
   gewählte Part zählt (`0xC06B2428`), die SHIFT-LED blinkt nur auf 499, WRITE und Neustart rendern die Punkte, IMPORT SAMPLE springt
   über 499, EXPORT ALL SAMPLE schreibt 498 nicht (`ht_osc_cases.py`), das OSC-Rad hält auf 499.
 - **gemessen (Unicorn, `test_paint_osc.py`):** die ARM-Rechnung ist bitgleich zur Referenz, 444.888 Befehle für den Sinus.
+- **gemessen (Korgs DSP-Code im Blackfin-Worker, `paint_osc_dsp_cases.py`, rot und Hacktribe gleich):** Part 1 über das OSC-Rad auf
+  499, Pad 1: die Stimme liest den Loop bei `0x1C65AC0`, der Ton ist 262,11 Hz. Die Stimme bekommt als Loop die Adresse des letzten
+  Samples (`0x3FE` bei 1024 Byte) und spielt genau so viele Byte, also 511 der 512 Samples. Mit dem Schritt aus `0x2A3C`
+  (2,7904 Samples je Frame bei Note 60) gibt das 48000 × 2,7904 / 511 = 262,11 Hz, 3,2 Cent über C4 (261,63 Hz); es bleibt C.
+  Naht: nach einer Sinus-Anpassung bleiben -50 dB Rest, mit einem Sprung an der Naht -16 dB; größte zweite Differenz 0,013 der
+  Amplitude gegen 0,74 mit Sprung, kein Klick. Das ausgelassene Sample 511 macht nur einen Phasenknick (Harmonische 2 um -50 dB).
+  Live: bei gehaltener Note malt SHIFT + Strich eine Rechteckwelle, die Harmonischen des Ausgangs stimmen 30 ms nach dem letzten
+  Punkt mit der Rechnung (3. -9,5 dB, 5. -14,1 dB, 7. -17,0 dB), der Pegel fällt dabei nicht ab. **SHIFT beendet die Note eines
+  gehaltenen Pads**, auch in Korgs rot 2.02 ohne Patch, und SHIFT + Pad spielt nichts; eine Note per MIDI oder Sequencer läuft
+  unter SHIFT weiter. Live hören beim Malen geht am Gerät also mit laufendem Sequencer oder MIDI, nicht mit gehaltenem Pad.
+  Die Richtung der Y-Achse sagt der Emulator nicht: er nimmt die Rohwerte des Panels, wie sie kommen.
 - **Code:** in der Laufzeit des Samplers, Rechnung 784 Byte (davon 260 Tabelle), Start 340, Frame mit Bild und LED 668, Eingabe mit
   Gerade 560, Datensatz 80. Code-Ende von MORE3 vorher `0xC0169DE4`, nachher `0xC016A7BC` (beide Builds, mit dem Test von SAMPLE EDIT).
   Dazu 1424 Byte RAM ab `0xC018F730`.
-- **offen:** am Gerät: Tonhöhe C, Naht des Loops (Ende 1024 statt 1022 wie beim Ei), Richtung der Y-Achse, Blinken der SHIFT-LED,
-  Bild beim Malen, Klang live beim Malen.
+- **offen:** am Gerät: Richtung der Y-Achse, Blinken der SHIFT-LED, Bild beim Malen, ob SHIFT auch am Gerät die Note des Pads
+  beendet. Tonhöhe, Naht und Klang beim Malen sind mit Korgs DSP-Code gemessen (oben).
 
-Quelle: Messung 2026-11-29/draw-wave (Emulator, `paint_osc_cases.py`, `test_paint_osc.py`)
+Quelle: Messung 2026-11-29/draw-wave (Emulator, `paint_osc_cases.py`, `test_paint_osc.py`), 2026-12-10 DSP-Sim (`paint_osc_dsp_cases.py`)
 
 ## Offen am Gerät
 
@@ -369,4 +380,4 @@ Quelle: Messung 2026-11-29/draw-wave (Emulator, `paint_osc_cases.py`, `test_pain
 - Ein Hacktribe-Pattern mit Groove über 24 und Skala über 34 auf rot ohne Port: was passiert am Gerät.
 - Akkordspiel der neuen Skalen mit Chromatics Akkordobjekt: welcher Pad welchen Akkord spielt.
 - Osterei: Welle der LEDs am Panel, Verhalten der Freischaltung am Gerät.
-- DRAW WAVE: Tonhöhe, Loop-Naht, Y-Richtung, SHIFT-LED, Bild und Klang beim Malen.
+- DRAW WAVE: Y-Richtung, SHIFT-LED, Bild beim Malen, SHIFT mit gehaltenem Pad (Tonhöhe, Naht und Klang im DSP-Sim gemessen).

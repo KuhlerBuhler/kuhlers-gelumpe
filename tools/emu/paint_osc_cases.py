@@ -12,7 +12,7 @@ stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination 
 shows WAVE BRIGHT with 1 to 32 harmonics, the DSP memory holds the render with that many and the voice ignores it as a start
 point, another sample keeps the firmware's window; SHIFT + TAP on 498 rolls a random wave (header 1, a new one each press) that the firmware never sees, while TAP alone
 and SHIFT + TAP on another sample stay the firmware's; the picture carries the hint "TAP: RANDOM".
-What the DSP makes of the loop (pitch, the loop seam) is not modelled.
+What Korg's DSP makes of the loop (pitch, the loop seam, the sound while painting) is in paint_osc_dsp_cases.py.
 
     tools/emu/.venv/bin/python tools/emu/paint_osc_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
 """
