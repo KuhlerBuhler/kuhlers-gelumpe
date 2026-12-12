@@ -4,6 +4,7 @@ parallel.run_tasks with `cache`). Runs without firmware and without Unicorn."""
 
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import textwrap
@@ -46,6 +47,21 @@ class Stubborn(Exception):
 def raise_task():
     raise Stubborn(7)
 '''
+TOY_D = '''
+import os
+import tempfile
+import uuid
+
+def cases_task():
+    tempfile.tempdir = None             # the first gettempdir() of a process opens and deletes a probe file
+    tempfile.gettempdir()
+    fd, path = tempfile.mkstemp()       # and a file the task makes and deletes itself
+    os.close(fd)
+    with open(path, "w") as f:
+        f.write("scratch")
+    os.remove(path)
+    return [{"id": "d", "ok": True, "nonce": uuid.uuid4().hex}]
+'''
 
 
 class TaskCacheTest(unittest.TestCase):
@@ -53,7 +69,7 @@ class TaskCacheTest(unittest.TestCase):
         self.folder = Path(tempfile.mkdtemp())
         self.code = self.folder / "code"
         self.code.mkdir()
-        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C)):
+        for name, text in (("toy_a", TOY_A), ("toy_b", TOY_B), ("toy_c", TOY_C), ("toy_d", TOY_D)):
             (self.code / f"{name}.py").write_text(textwrap.dedent(text))
         (self.code / "toy_data.txt").write_text("one")
         sys.path.insert(0, str(self.code))
@@ -66,7 +82,7 @@ class TaskCacheTest(unittest.TestCase):
 
     def tearDown(self):
         sys.path.remove(str(self.code))
-        for name in ("toy_a", "toy_b", "toy_c"):
+        for name in ("toy_a", "toy_b", "toy_c", "toy_d"):
             sys.modules.pop(name, None)
         for k, v in self.env.items():
             if v is None:
@@ -109,7 +125,6 @@ class TaskCacheTest(unittest.TestCase):
 
     def test_what_the_main_script_imports_is_not_what_a_worker_used(self):
         # check.py imports every case module; a worker started by spawn would run it again and list them all
-        import subprocess
         here = Path(__file__).resolve().parent
         (self.code / "main.py").write_text(textwrap.dedent(f'''
             import sys
@@ -129,6 +144,13 @@ class TaskCacheTest(unittest.TestCase):
         first = nonce()
         (self.code / "toy_b.py").write_text(textwrap.dedent(TOY_B) + "\n# changed\n")
         self.assertEqual(nonce(), first, "toy_a never imported toy_b")
+
+    def test_a_file_gone_from_the_temp_directory_still_keeps_the_result(self):
+        # Every Machine calls tempfile.gettempdir() (native_build.py); its probe file made every result unkept.
+        # Two tasks, so each runs in a worker of its own, as on CI.
+        tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
+        first, _ = self.nonces(tasks=tasks)
+        self.assertEqual(self.nonces(tasks=tasks)[0], first)
 
     def test_a_task_that_stopped_with_an_exception_is_not_kept(self):
         tasks = [("toy_c", "cases_task", ())]

@@ -158,7 +158,7 @@ class PadGeometryTests(unittest.TestCase):
                 at,code,_ = pad_colors.build_code()
                 self.assertEqual(at,pad_colors.CODE_AT)
                 self.assertEqual(code,old_code,build)
-                self.assertLessEqual(len(code),0xA40)    # 0xA28 after the tail of tied notes went (1.4.11, 08.12.)
+                self.assertLessEqual(len(code),0xA00)    # 0x9EC after the tail of tied notes went (1.5, 08.12.)
                 self.assertLessEqual(at+len(code),pad_colors.CODE_END)
         finally:
             pad_colors.use_build('hacktribe')

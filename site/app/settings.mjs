@@ -1,5 +1,5 @@
 /**
- * The settings of this browser: a small list of fields, each saved by itself in localStorage (per viewer, never sent anywhere).
+ * Browser preferences are saved in localStorage. Analytics has its own consent and storage.
  * A new setting is one entry in FIELDS: its default, a label, and what it does when it applies. Labels are i18n keys.
  */
 import { el } from "./fields.mjs";
@@ -7,7 +7,7 @@ import { icon } from "./icons.mjs";
 import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, translate } from "./i18n.mjs";
 import { collectMidi, midiReport } from "./midi-report.mjs";
 import { toast } from "./toast.mjs";
-import { dropdown } from "./dropdown.mjs";
+import { createAnalyticsSettings } from "./analytics-settings.mjs";
 
 const KEY = "cee.settings";
 
@@ -25,7 +25,7 @@ const FIELDS = [
     id: "autoConnect", type: "switch", default: true,
     label: "settings.autoConnect", hint: "settings.autoConnect.hint",
   },
-  // Only in the desktop app, which updates itself (update.mjs): the beta that every merge to develop builds.
+  // Only in the desktop app, which updates itself (update.mjs): the beta built from develop when started by hand.
   {
     id: "beta", type: "switch", default: false, app: true,
     label: "settings.beta", hint: "settings.beta.hint",
@@ -75,6 +75,7 @@ export function set(id, value) {
   // Most pages build their texts once, so a new language takes a fresh start of the page.
   if (id === "language" && value !== language()) { location.reload(); return; }
   apply();
+  // Parts that show something by a setting (the navbar's connect button, the updater's beta) follow it at once.
   window.dispatchEvent(new CustomEvent("cee:setting", { detail: { id, value } }));
 }
 
@@ -102,29 +103,6 @@ export function releaseAutoConnect() {
 export function settingsButton(button, open) {
   button.prepend(icon("slidersHorizontal"));
   button.addEventListener("click", open);
-}
-
-/**
- * The language menu of the navbar: the same setting as on the settings page, reachable without knowing the language the
- * page is in. Each language is named in its own words.
- */
-export function languageSwitch(root) {
-  const button = el("button", { type: "button", className: "cee-mode-button cee-lang-button", id: "cee-lang-button", title: t("settings.language") }, [
-    icon("globe"), el("span", { textContent: language().toUpperCase() }), icon("chevronDown"),
-  ]);
-  for (const [name, value] of [["aria-haspopup", "menu"], ["aria-expanded", "false"], ["aria-controls", "cee-lang-menu"]]) button.setAttribute(name, value);
-  button.setAttribute("aria-label", `${language().toUpperCase()}, ${t("settings.language")}: ${LANGUAGES.find(([id]) => id === language())?.[1] ?? language()}`);
-  const menu = el("div", { className: "cee-mode-menu cee-lang-menu", id: "cee-lang-menu", role: "menu", hidden: true }, LANGUAGES.map(([id, name]) => {
-    const item = el("button", { type: "button", className: "cee-mode-item", role: "menuitemradio", lang: id, tabIndex: -1, textContent: name });
-    item.dataset.value = id;
-    item.setAttribute("aria-checked", String(id === language()));
-    return item;
-  }));
-  menu.setAttribute("aria-label", t("settings.language"));
-  const box = el("div", { className: "cee-mode cee-lang", id: "cee-lang" }, [button, menu]);
-  root.append(box);
-  dropdown(button, menu, { onPick: id => set("language", id) });
-  return box;
 }
 
 /** The settings page in the main content. */
@@ -155,6 +133,7 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
     el("div", { className: "cee-settings" }, rows),
     ...(app?.version ? [el("p", { className: "muted cee-version", id: "cee-version", textContent: t("settings.version", { version: app.version }) })] : []),
     ...(midi ? [midiSection(midi, app)] : []),
+    createAnalyticsSettings(),
   );
 }
 

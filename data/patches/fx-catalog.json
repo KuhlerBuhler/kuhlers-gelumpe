@@ -5,18 +5,17 @@
  "name": "Effekte aus dem Katalog",
  "builds": [
   "hacktribe",
-  "stock"
+  "stock",
+  "synth"
  ],
  "first": {
   "ifx": 39,
   "mfx": 33
  },
- "notNeededOn": [
-  "synth"
- ],
  "ram": [],
  "presets": [
   {
+   "id": "mfx-big-hall",
    "kind": "mfx",
    "name": "Big Hall",
    "stages": [
@@ -71,6 +70,7 @@
    "hacktribe": true
   },
   {
+   "id": "mfx-plate-reverb",
    "kind": "mfx",
    "name": "Plate Reverb",
    "stages": [
@@ -125,6 +125,7 @@
    "hacktribe": true
   },
   {
+   "id": "mfx-tap-delay-sync",
    "kind": "mfx",
    "name": "Tap Delay Sync",
    "stages": [
@@ -208,6 +209,7 @@
    "hacktribe": true
   },
   {
+   "id": "mfx-tube-drive",
    "kind": "mfx",
    "name": "Tube Drive",
    "stages": [
@@ -308,6 +310,7 @@
    "hacktribe": true
   },
   {
+   "id": "mfx-short-delay",
    "kind": "mfx",
    "name": "Short Delay",
    "stages": [
@@ -382,6 +385,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-lag",
    "kind": "ifx",
    "name": "Lag",
    "stages": [
@@ -424,6 +428,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-kp2-comp",
    "kind": "ifx",
    "name": "KP2 Comp",
    "stages": [
@@ -471,6 +476,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-lp-drive",
    "kind": "ifx",
    "name": "LP Drive",
    "stages": [
@@ -508,6 +514,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-lp-drive-res",
    "kind": "ifx",
    "name": "LP Drive Res",
    "stages": [
@@ -545,6 +552,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-hp-drive",
    "kind": "ifx",
    "name": "HP Drive",
    "stages": [
@@ -582,6 +590,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-hp-res-drive",
    "kind": "ifx",
    "name": "HP Res Drive",
    "stages": [
@@ -619,6 +628,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-bp-drive",
    "kind": "ifx",
    "name": "BP Drive",
    "stages": [
@@ -656,6 +666,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-bp-drive-res",
    "kind": "ifx",
    "name": "BP Drive Res",
    "stages": [
@@ -693,6 +704,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-9-32-delay",
    "kind": "ifx",
    "name": "9/32 Delay",
    "stages": [
@@ -770,6 +782,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-3-32-delay",
    "kind": "ifx",
    "name": "3/32 Delay",
    "stages": [
@@ -847,6 +860,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-1-12-delay",
    "kind": "ifx",
    "name": "1/12 Delay",
    "stages": [
@@ -910,6 +924,7 @@
    "hacktribe": true
   },
   {
+   "id": "ifx-1-6-delay",
    "kind": "ifx",
    "name": "1/6 Delay",
    "stages": [
@@ -965,6 +980,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-1-24-delay",
    "kind": "ifx",
    "name": "1/24 Delay",
    "stages": [
@@ -1020,6 +1036,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-5-32-delay",
    "kind": "ifx",
    "name": "5/32 Delay",
    "stages": [
@@ -1075,6 +1092,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-3-64-delay",
    "kind": "ifx",
    "name": "3/64 Delay",
    "stages": [
@@ -1130,6 +1148,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-slap-delay",
    "kind": "ifx",
    "name": "Slap Delay",
    "stages": [
@@ -1185,6 +1204,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-long-delay",
    "kind": "ifx",
    "name": "Long Delay",
    "stages": [
@@ -1240,6 +1260,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-loud-distortion",
    "kind": "ifx",
    "name": "Loud Distortion",
    "stages": [
@@ -1284,6 +1305,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-fuzz",
    "kind": "ifx",
    "name": "Fuzz",
    "stages": [
@@ -1328,6 +1350,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-crunch",
    "kind": "ifx",
    "name": "Crunch",
    "stages": [
@@ -1372,6 +1395,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-hot-overdrive",
    "kind": "ifx",
    "name": "Hot Overdrive",
    "stages": [
@@ -1410,6 +1434,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-tri-ping-pong",
    "kind": "mfx",
    "name": "Tri Ping Pong",
    "stages": [
@@ -1470,6 +1495,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-dub-echo",
    "kind": "mfx",
    "name": "Dub Echo",
    "stages": [
@@ -1531,6 +1557,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-master-pumper",
    "kind": "mfx",
    "name": "Master Pumper",
    "stages": [
@@ -1587,6 +1614,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-tremolo-1-8",
    "kind": "mfx",
    "name": "Tremolo 1/8",
    "stages": [
@@ -1644,6 +1672,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-wah-1-8",
    "kind": "mfx",
    "name": "Wah 1/8",
    "stages": [
@@ -1705,6 +1734,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-small-plate",
    "kind": "mfx",
    "name": "Small Plate",
    "stages": [
@@ -1744,6 +1774,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-master-limiter",
    "kind": "mfx",
    "name": "Master Limiter",
    "stages": [
@@ -1789,6 +1820,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-bounce-gate-16",
    "kind": "ifx",
    "name": "Bounce Gate 16",
    "stages": [
@@ -1836,6 +1868,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-bounce-gate-8",
    "kind": "ifx",
    "name": "Bounce Gate 8",
    "stages": [
@@ -1883,6 +1916,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-bass-enhancer",
    "kind": "ifx",
    "name": "Bass Enhancer",
    "stages": [
@@ -1937,6 +1971,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-hardtekk-kick",
    "kind": "ifx",
    "name": "Hardtekk Kick",
    "stages": [
@@ -1988,6 +2023,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-tekk-kick-soft",
    "kind": "ifx",
    "name": "Tekk Kick Soft",
    "stages": [
@@ -2036,6 +2072,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-warm-drive",
    "kind": "ifx",
    "name": "Warm Drive",
    "stages": [
@@ -2084,6 +2121,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-bass-drive",
    "kind": "ifx",
    "name": "Bass Drive",
    "stages": [
@@ -2135,6 +2173,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-scream-drive",
    "kind": "ifx",
    "name": "Scream Drive",
    "stages": [
@@ -2179,6 +2218,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-tight-fuzz",
    "kind": "ifx",
    "name": "Tight Fuzz",
    "stages": [
@@ -2223,6 +2263,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-bit-grinder",
    "kind": "ifx",
    "name": "Bit Grinder",
    "stages": [
@@ -2267,6 +2308,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-alias-crush",
    "kind": "ifx",
    "name": "Alias Crush",
    "stages": [
@@ -2304,6 +2346,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-glue-comp",
    "kind": "ifx",
    "name": "Glue Comp",
    "stages": [
@@ -2337,6 +2380,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-tilt-eq",
    "kind": "ifx",
    "name": "Tilt EQ",
    "stages": [
@@ -2382,6 +2426,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-mix-clean-up",
    "kind": "ifx",
    "name": "Mix Clean Up",
    "stages": [
@@ -2428,6 +2473,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "ifx-ultra-loud",
    "kind": "ifx",
    "name": "ULTRA LOUD",
    "stages": [
@@ -2468,6 +2514,7 @@
    "creator": "Kuhler Buhler"
   },
   {
+   "id": "mfx-master-glue",
    "kind": "mfx",
    "name": "Master Glue",
    "stages": [

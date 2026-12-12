@@ -1,7 +1,10 @@
 # Gebundene Noten auf den Pads schneller auswerten
 
+**In 1.5 ausgebaut** mit dem [Gate-Schweif](2026-10-19-gate-schweif.md): die Pads werten nur noch aus, ob ein Step einen Akkord
+startet, ohne Schweif, Tabelle und Zwischenspeicher. Der Pad-Code schrumpft von 0xECC auf 0x9EC Byte.
+
 Gemessen im ARM-Emulator mit selbst erzeugten Steps. Keine Gerätemessung.
-Untersucht werden Hacktribe, der rote Korg-Sampler und die blaue Electribe 2.
+Untersucht werden [Hacktribe](../glossary.md#hacktribe), der rote Korg-Sampler und die blaue Electribe 2.
 
 ## Berechnung und Speicher
 

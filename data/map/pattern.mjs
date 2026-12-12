@@ -8,6 +8,7 @@
 const PATTERN_DIFF = "measure:2026-09-16/pattern-diff";
 const CC = "measure:2026-09-16/cc-map";
 const CHAIN = "measure:2026-10-10/pattern-kette-import";
+const PAINT = "derived:tools/patch/script_paint_osc.s, emulator cases tools/emu/paint_osc_cases.py";
 const SPEC = "korg-spec:MIDI Implementation, Table 1";
 const PART_SPEC = "korg-spec:MIDI Implementation, Table 6";
 const MOTION_SPEC = "korg-spec:MIDI Implementation, Table 5";
@@ -65,7 +66,7 @@ export default {
       live: live("0xC004A4F8", "0xC00445F8", PAT, null, "Meldung an die Beobachter; Hacktribe und Rot melden zusätzlich Parameter 0x3B an die Klangerzeugung, ohne Spur im RAM. Ob das Byte allein reicht, ist offen; der Setter ist der sichere Weg") }),
     f("pattern.key", l("Tonart", "Key"), 39, { area: "pattern", convert: "key", range: [0, 11], source: "korg-spec", evidence: SPEC,
       live: live("0xC004A6FC", "0xC00447DC", PAT, false, SCALE) }),
-    f("pattern.scale", l("Tonleiter", "Scale"), 40, { area: "pattern", convert: "scale", range: [0, 34], source: "korg-spec", evidence: SPEC,
+    f("pattern.scale", l("Tonleiter", "Scale"), 40, { area: "pattern", convert: "scale", range: [0, 34], source: "korg-spec", evidence: SPEC, note: "Hacktribe und Rot mit BLECH (grooves-scales) bis 69",
       live: live("0xC004A77C", "0xC004485C", PAT, false, SCALE) }),
     f("pattern.chordset", l("Chord Set"), 41, { area: "pattern", convert: "plain", range: [0, 4], source: "korg-spec", evidence: SPEC,
       live: live("0xC004A534", "0xC0044614", PAT, false, "Chord-Cache ab 0xC068CFD0 (Blue 0xC05672D8)") }),
@@ -102,6 +103,12 @@ export default {
       live: live("0xC004A5D4", "0xC00446B4", PAT, true, NOTIFY) }),
     f("pattern.syncGroup", l("Sync Group"), 15232, { area: "pattern", type: "u16le", convert: "syncGroup", range: [0, 999], source: "measured", evidence: "measure:2026-11-06/plugin-api21-pattern-parts",
       note: "Gelumpe-Feld, das die Korg-Firmware nicht kennt: Seite SYNC GROUP im EDIT-Menü, 0 heißt aus" }),
+    f("pattern.paintWaveDrawn", l("DRAW WAVE: gemalt", "DRAW WAVE: drawn"), 15107, { area: "pattern", convert: "plain255", range: [0, 255], edit: "expert", source: "derived", evidence: PAINT,
+      note: "Gelumpe-Feld, das die Korg-Firmware nicht kennt: 1, sobald in diesem Pattern eine Welle gemalt wurde; sonst spielt Sample 499 den Sinus" }),
+    f("pattern.paintWave", l("DRAW WAVE: Punkt", "DRAW WAVE: point"), 15108, { area: "pattern", repeat: [{ count: 64, stride: 1, label: l("Punkt", "Point") }], convert: "plain255", range: [0, 255], edit: "expert", source: "derived", evidence: PAINT,
+      note: "Punkte 1 bis 64 der gemalten Welle, 128 ist die Mitte" }),
+    f("pattern.paintWaveHigh", l("DRAW WAVE: Punkt ab 65", "DRAW WAVE: point from 65"), 15234, { area: "pattern", repeat: [{ count: 64, stride: 1, label: l("Punkt", "Point") }], convert: "plain255", range: [0, 255], edit: "expert", source: "derived", evidence: PAINT,
+      note: "Punkte 65 bis 128 der gemalten Welle, hinter der Sync Group" }),
 
     f("motion.part", l("Motion: Part"), 256, { area: "motion", repeat: [{ count: 24, stride: 1, label: l("Slot") }], convert: "motionPart", range: [0, 17], edit: "expert", source: "korg-spec", evidence: MOTION_SPEC, note: "am Gerät nicht geprüft" }),
     f("motion.destination", l("Motion: Ziel", "Motion: destination"), 280, { area: "motion", repeat: [{ count: 24, stride: 1, label: l("Slot") }], convert: "motionDestination", range: [0, 19], edit: "expert", source: "korg-spec", evidence: MOTION_SPEC, note: "am Gerät nicht geprüft" }),
@@ -133,8 +140,8 @@ export default {
     part("modType", l("Modulation"), 16, { convert: "modType", range: [0, 71], source: "measured", evidence: "measure:2026-09-17/mod-speed-depth" }),
     part("modSpeed", l("Mod Speed"), 17, { convert: "modSpeed", range: [0, 127], source: "measured", evidence: "measure:2026-09-17/mod-speed-depth" }),
     part("modDepth", l("Mod Depth"), 18, { convert: "plain", range: [0, 127], source: "measured", evidence: "measure:2026-09-17/mod-speed-depth" }),
-    part("attack", l("Attack"), 20, { convert: "envTime", unit: "ms", range: [0, 127], source: "measured", evidence: "measure:2026-09-17/envelope-time" }),
-    part("decay", l("Decay/Release"), 21, { convert: "envTime", unit: "ms", range: [0, 127], source: "measured", evidence: "measure:2026-09-17/envelope-time" }),
+    part("attack", l("Attack"), 20, { convert: "envAttack", unit: "ms", range: [0, 127], source: "measured", evidence: "factory-check:env-rate-table" }),
+    part("decay", l("Decay/Release"), 21, { convert: "envDecay", unit: "ms", range: [0, 127], source: "measured", evidence: "factory-check:env-rate-table" }),
     part("level", l("Amp Level"), 24, { convert: "plain", range: [0, 127], source: "measured", evidence: CC,
       live: live("0xC0048460", "0xC0042700", KNOB(19), false, `${COPY} und das Parameterfenster`) }),
     part("pan", l("Panorama", "Pan"), 25, { type: "s8", convert: "pan", range: [-63, 63], source: "measured", evidence: PATTERN_DIFF }),
@@ -143,7 +150,7 @@ export default {
     part("mfxSend", l("MFX Send"), 27, { convert: "onOff", range: [0, 1], source: "korg-spec", evidence: PART_SPEC,
       live: live("0xC00496D4", "0xC00437F0", PRT, false, COPY) }),
     part("grooveType", l("Groove"), 28, { convert: "plain", range: [0, 24], source: "korg-spec", evidence: PART_SPEC,
-      note: "der Setter klemmt bei Hacktribe erst über 61, bei Rot und Blau über 24 (aus dem Code gelesen); darüber setzt er 0",
+      note: "der Setter klemmt bei Hacktribe und Rot mit BLECH (grooves-scales) erst über 61, bei Rot ohne BLECH und Blau über 24 (aus dem Code gelesen); darüber setzt er 0",
       live: live("0xC0049DA4", "0xC0043EC0", PRT, true, NOTIFY) }),
     part("grooveDepth", l("Groove-Tiefe", "Groove depth"), 29, { convert: "plain", range: [0, 127], source: "korg-spec", evidence: PART_SPEC,
       live: live("0xC0049D7C", "0xC0043E98", PRT, true, NOTIFY) }),

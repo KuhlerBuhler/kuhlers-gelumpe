@@ -1,0 +1,106 @@
+# Resampling auf der blauen
+
+Korgs blaue Electribe 2 (Synth 2.02) hat kein RESAMPLING: ihr DSP kennt die Befehle `0x3A`/`0x3B` der roten nicht. BLECH
+bekommt dafür eine eigene Aufnahme in den Sample-Speicher des DSP, bedient wie auf der roten. Hier stehen die Zahlen, auf
+denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
+
+## Bedienung
+
+Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
+
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY".
+2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und wie lang die
+   Aufnahme werden kann, etwa `12.3s/174.7s`.
+3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Ist der Speicher voll, hält die Aufnahme dort selbst an.
+4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
+   die nächste freie Nummer. Eine belegte wird ersetzt.
+5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
+   verwirft sie und gibt den Speicher frei.
+
+Aufgenommen wird der Master-Ausgang mono, ohne Metronom. Ohne die Patches `user-samples` und `blue-resampling-dsp` macht
+SHIFT + REC, was Korgs Firmware macht.
+
+## Vorbild: Resampling der roten
+
+Gemessen im Emulator (Hacktribe 2.02 mit BLECH), Quelle: Messung (Emulator):
+
+- SHIFT+REC öffnet das Sampling-Fenster. Seiten: "Sampling Mode" (Mono/Stereo), "Sampling Source" (Audio In/Resampling),
+  "Memory" (freier Speicher). Das Drehrad ändert den Wert.
+- Mit Quelle Resampling startet PLAY Pattern und Aufnahme zugleich, die Anzeige zeigt "Now Sampling!".
+- REC vor dem Start schließt das Fenster. STOP beendet die Aufnahme und zeigt "New Sample" mit dem nächsten freien Platz.
+- WRITE speichert, EXIT verwirft ("Working...") und gibt den Speicher wieder frei.
+- Der DSP schreibt jedes Sample selbst linear an ein Ziel bis zu einem Ende, das die CPU setzt (gelesen, Befehl `0x3B`).
+
+## Weg: der DSP schreibt selbst
+
+Zwei Wege wurden gemessen, Quelle: Messung (Emulator mit Gerätekosten, Blackfin-Worker):
+
+| Weg | DSP je Sample | ARM |
+|---|---:|---:|
+| Abgriff wie gebaut (Mono-Summe ins Erfassungswort) | 18 Zyklen | 0 |
+| Abgriff plus 32-Bit-Ring (was `0x37` je Sample tut) | 23 Zyklen | Ring lesen und zurückschreiben: 5,1 + 1,1 ms je 100 ms, rund 6 % |
+| Abgriff plus lineares 16-Bit-Schreiben bis zum Ende | 28 Zyklen | nur Position abfragen |
+
+Budget sind 10 752 Zyklen je Sample (516 MHz, 48 kHz, hergeleitet). Lineares Schreiben kostet also 0,26 % davon. Der
+Simulator rechnet nur den Kern; der Schreibzugriff ins SDRAM kommt am Gerät dazu (ein Wort je Sample über den
+Schreibpuffer, nicht gemessen). Der Weg über den Ring braucht zusätzlich einen Leser, der alle 100 ms drankommt; auf der
+roten riss genau diese Frist am Gerät. Darum schreibt der DSP selbst. Damit der DSP Werte sieht, die die CPU über den
+Host-Port schreibt, macht der Abgriff die Zeile vorher ungültig (`FLUSHINV`), weil `0x01F00000` im DSP cachebar ist.
+
+Werkzeug: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
+
+## Abgriff und Steuerzeile
+
+Gelesen in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` und `tools/patch/user_samples.py`:
+
+- Zwei Umleitungen in der Audioschleife, je 10 Byte (`P1.H`, `P1.L`, `JUMP (P1)`): `0xFFA0185A` nach dem Eingang (der eigene
+  Code führt `R1 = (A0 += A1)` und das Laden über `[P0++]` selbst aus) und `0xFFA018BA` nach der Ausgangsverstärkung (danach
+  `R4 = 1; R5 = R0 | R4`). Der Code liegt ab `0x01F12000`, als eigener DSP-Bootblock hinter dem letzten des Stroms.
+- Die Steuerzeile ist eine Cache-Zeile bei `0x01F12100`: `+8` der Monowert, `+16` die Marke `BRES` (der DSP-Code ist
+  geladen), `+20` die Position, `+24` das Ende. Der DSP schreibt, solange die Position unter dem Ende liegt; Ende 0 hält
+  die Aufnahme sofort an.
+- Laut CPLB-Tabelle des DSP ist die Steuerzeile write-through gecacht, darum `FLUSHINV` vor dem Lesen. Die Aufnahme
+  selbst liegt unter `0x01E00000`, dort cacht der DSP keine Daten: Stimmen und ARM sehen jeden Wert sofort.
+- Eine Aufnahme endet spätestens bei `0x1365A60`, dem Fensterende minus `0x80`: so passen ihre Nullen und der 32-Byte-Anfang
+  des nächsten Samples noch ins Fenster.
+
+## Wie lang eine Aufnahme sein kann
+
+Der Platz für eigene Samples auf der blauen liegt zwischen dem Ende der Werkswellen und `0x1365AE0`. Mit der aus den WAVs
+nachgebauten Werksbank enden die Werkswellen bei `0xE03E60`, frei sind 5 643 392 Byte, Quelle: Messung (Emulator). Das sind
+58,8 s mono mit 48 kHz und 16 Bit. Die echte Werksbank ist etwa 100 KB größer (geschätzt), also rund 57,7 s. Jedes
+importierte eigene Sample verkürzt das.
+
+## Vorhören mit den Pads
+
+Nach STOP wartet die Aufnahme auf WRITE oder EXIT. Solange der Sequencer steht, spielen in dieser Zeit alle 16 Parts die
+Aufnahme: jedes Pad klingt mit ihr, durch die übrigen Einstellungen seines Parts. Vorher spielten die Pads in der Ansicht
+den Oszillator ihres Parts, Quelle: Messung (Emulator).
+
+So geht es (gelesen in Korgs Synth 2.02): Eine Note nimmt den Oszillator aus dem Part-Objekt der Klangerzeugung (`+0x34`,
+Notenstart `0xC00858D4`), nicht aus dem Pattern. BLECH setzt dort die Nummer der Aufnahme so, wie Korgs Setter `0xC0086EF8`
+den Oszillator des Patterns setzt (dazu der Oszillator-Block an den DSP über `0xC00828C4` und die One-Shot-Marke über
+`0xC0086F20`). Das Pattern bleibt unverändert. WRITE, EXIT, das Verlassen der Ansicht und PLAY geben jedem Part seinen
+Oszillator über `0xC0086EF8` zurück, der ihn aus dem Pattern liest; PLAY geht erst danach an die Firmware.
+
+Eine PCM-Stimme der blauen klingt nur mit einer Schleife, die länger ist als ihr Schritt: Korgs DSP hält den Schritt unter der
+Länge der Schleife (`0xFFA071E8`), eine Schleife von 0 Bytes gibt den Schritt -1 und beendet die Stimme sofort, stumm. Eine
+One-Shot-Stimme (SMPR-Flag Bit 16) endet bei der ersten Runde der Schleife. Darum schleift ein One-Shot in [User] (Import ohne
+Schleife, ONE SHOT ON, jede Aufnahme) im SMPR-Satz die letzten min_loop Bytes vor seinem Ende und spielt so einmal bis zum
+Ende; die Datei behält Schleife = Ende. Mit Schleife = Ende blieben diese Samples stumm, Quelle: Messung (Emulator mit Korgs
+DSP-Code im QEMU-Worker; der Fall `blueresampling:pad_sounds` hört die Aufnahme). Die synthetische Werksbank des Emulators
+schreibt jede Welle mit Schleife = Ende, ihre Werkswellen bleiben dort stumm.
+
+Wie lang die Schleife ist, kommt von der roten: Korgs Sampler 2.02 hält jede Schleife mindestens so lang wie eine Tabelle
+je Taste (`0xC00E9234`, 6 Byte je Taste, das erste Halbwort; gewählt in `0xC0099738` nach dem Tonhöhenwort durch 256).
+Der Wert ist der Schritt einer Stimme bei Taste 128 in ganzen Frames, `2 * aufrunden(2^((128 - Taste) / 12))` Bytes, bei
+Taste 60 (48 kHz ohne TUNE) 102 Bytes. Quelle: gelesen (Firmware der roten, alle 128 Werte stimmen mit der Formel überein).
+Die blaue hat diese Tabelle nicht, der Patch trägt sie selbst (`user_samples.py:min_loop`) und nimmt die Taste aus dem
+Tonhöhenwort mit TUNE; TUNE schreibt den SMPR-Satz darum neu. Schritt und Schleifenlänge stehen im DSP in derselben Einheit
+(Bytes mal 4096), der DSP kappt den Schritt bei der Länge minus 1. Mit 64 Bytes blieb die Tonhöhe ab Taste 120 bei 64
+Bytes je Frame stehen, mit Korgs Wert stimmt sie bis Taste 127 (95,89 Bytes je Frame), mono und stereo, Quelle: Messung
+(Emulator mit Korgs DSP-Code, Fälle `blueresampling:high_key_mono` und `high_key_stereo`).
+
+Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mono): Der DSP rechnet die Adresse mit einem
+vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot
+endet nach 5,46 s). Längere Aufnahmen werden ganz gespeichert, klingen aber nur so weit.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * The beta of .github/workflows/beta.yml: one prerelease with the tag "beta", replaced with every merge to develop.
+ * The beta of .github/workflows/beta.yml: one prerelease with the tag "beta", replaced each time it runs on develop.
  * The app finds it when "Beta-Versionen installieren" is on (site/app/update.mjs, src-tauri/src/update.rs).
  *
  *   node tools/beta-release.mjs version <run number>
@@ -37,12 +37,12 @@ function run(cmd, args, { allowFail = false } = {}) {
 /** The text of the beta release. The app reads the version from its name, not from here. */
 export function betaBody(version, sha) {
   return [
-    `Testversion ${version}, gebaut aus \`develop\` (${sha.slice(0, 7)}). Sie wird mit jedem Merge nach \`develop\` ersetzt.`,
+    `Testversion ${version}, gebaut aus \`develop\` (${sha.slice(0, 7)}). Die nächste Beta ersetzt sie.`,
     "In der App: Einstellungen > Beta-Versionen installieren. Die App 1.5 muss einmal von Hand installiert werden, danach kommen die Betas von selbst.",
     "",
     "## English",
     "",
-    `Test version ${version}, built from \`develop\` (${sha.slice(0, 7)}). It is replaced with every merge to \`develop\`.`,
+    `Test version ${version}, built from \`develop\` (${sha.slice(0, 7)}). The next beta replaces it.`,
     "In the app: Settings > Install beta versions. Install app 1.5 by hand once, then the betas come by themselves.",
     "",
   ].join("\n");

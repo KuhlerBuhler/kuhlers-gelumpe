@@ -1,7 +1,7 @@
-# BEAT 8: Steps als Achtel, ein Pattern doppelt so lang (29.10.)
+# BEAT 8: Steps als Achtel, ein Pattern doppelt so lang
 
-Stand 29.10.2026, Emulator mit Hacktribe 2.02, Korgs rotem 2.02 und Korgs blauem 2.02. Wunsch: ein Pattern läuft doppelt so
-lang, bei 160 BPM so, als stünde das Tempo auf 80, also 8 Takte statt 4, und zwei Geräte laufen trotzdem normal synchron. Patch
+[Emulator](../glossary.md#emulator) mit [Hacktribe](../glossary.md#hacktribe) 2.02, Korgs rotem 2.02 und Korgs blauem 2.02. Wunsch: ein Pattern läuft doppelt so
+lang, bei 160 BPM so, als stünde das Tempo auf 80, also 8 Takte statt 4, und zwei Geräte laufen trotzdem normal synchron. [Patch](../glossary.md#patch)
 `data/patches/beat-eighth.json` (rot) und `data/patches/beat-eighth-synth.json` (blau), Bauer `tools/patch/beat_eighth.py`, Fälle
 `tools/emu/beat_eighth_cases.py`. Am Gerät nicht geprüft.
 
@@ -23,6 +23,10 @@ Marker: **gemessen** heißt im Emulator ausgeführt und gesehen, **offline** hei
 - `0xC00E2DE0` = 12: BEAT 4 ist ein Step je Achtel.
 - Seite BEAT im Pattern Menü: die Klemme `0xC007D13C` geht bis 4 statt 3. Die Anzeige nimmt für 4 einen eigenen Text `\\8` (zwei
   Pixel Abstand wie bei `\\8 Tri`, der Backslash ist im Font ein Pixel breit) statt "?", der Listentext `0xC008C124` dazu `8`.
+- Reihenfolge am Rad: 8, 16, 32, 8 Tri, 16 Tri. Das `add r1, r0, r5` (Wert plus Drehung) bei `0xC007D138` wird ein
+  `bl` auf eine kleine Schrittfunktion bei `0xC014FC10` (zehn Befehle): Wert auf seinen Platz in der Reihenfolge, Drehung dazu,
+  an beiden Enden stehen bleiben, zurück auf den Wert. Im Pattern bleiben Korgs Zahlen (0 16, 1 32, 2 8 Tri, 3 16 Tri) und 4 für 8,
+  alte Patterns behalten ihren Wert, die Anzeige je Wert ist unverändert.
 - Export: EXPORT AUDIO und die übrigen Exporte rechnen die Länge eines Parts in Samples bei 48 kHz aus Steps je Viertel (`08 03 06`
   für BEAT 1 bis 3) und Steps je Takt (`10 0C 0C`); BEAT 0 und alles über 3 nimmt 4 und 16. Vier Stellen mit demselben Muster
   (`0xC002ED28`, `0xC00327E8`, `0xC00334C8`, `0xC003371C`): `cmp #2` wird `cmp #3`, die zwei Literale zeigen auf Kopien der Tabellen
@@ -31,8 +35,9 @@ Marker: **gemessen** heißt im Emulator ausgeführt und gesehen, **offline** hei
 - Slices (nur rot): `0xC009A934` baut die Step-Zuordnung eines geslicten Samples (64 Byte am Part-Objekt `+0x108`) aus einer
   Tabelle 4 mal 4, Zeile der Beat, auf den das Sample geschnitten ist, Spalte BEAT, Index `(Zeile << 2) | BEAT`. BEAT 4 läse die
   nächste Zeile. Der Aufruf des Getters wird `ldrb r0, [fp, #0x2a]` und `and r0, r0, #3`, BEAT 8 nimmt also die Spalte von BEAT 16.
-- Die neuen Daten (Text und die zwei Tabellen) liegen bei `0xC014FC00`, `FF` in allen drei Builds, vor dem Versionstext. Die
-  Tabellen sind Kopien der Firmware mit einem Byte darüber. Kein eigener Code, kein Haken, keine Startphase.
+- Die neuen Daten (Text, die zwei Tabellen und die Schrittfunktion) liegen bei `0xC014FC00` bis `0xC014FC38`, `FF` in allen drei
+  Builds, vor dem Versionstext. Die Tabellen sind Kopien der Firmware mit einem Byte darüber. Eigener Code nur die Schrittfunktion,
+  kein Haken, keine Startphase.
 - Blau: dieselbe Tabelle bei `0xC00C95B4`, dieselben vier Exportstellen, Klemme `0xC006F728`, Anzeige `0xC0071A20`; die Stellen
   stehen in `data/synth-map/beat-eighth.json`. Listentext und Slices gibt es dort nicht.
 - Die App: `pattern.beat` nimmt 0 bis 4, 4 heißt "8tel". Patterns mit 4 laufen auf Korgs Firmware mit 500 Steps je Sekunde
@@ -47,7 +52,7 @@ Marker: **gemessen** heißt im Emulator ausgeführt und gesehen, **offline** hei
 | BEAT 8 bei 160 BPM gleich BEAT 16 bei 80 BPM: 187,5 gegen 187,5 ms | ja | gemessen |
 | MIDI Clock out bleibt beim echten Tempo: F8 alle 15,63 ms bei 160 BPM mit BEAT 8, 31,26 ms bei 80 BPM | ja | gemessen |
 | Clock Mode External MIDI, F8 genau 160 BPM: BEAT 8 zählt 12 Pulse je Step (187,43 ms), BEAT 16 zählt 6 (93,73 ms) | ja | gemessen |
-| Seite BEAT: das Rad geht 0, 1, 2, 3, 4 und bleibt bei 4, zurück bis 0 und bleibt dort; bei 4 steht `\\8`, nirgends "?"; im Bildspeicher steht die 8 an derselben Stelle wie die 8 von 8 Tri und endet an der rechten Kante von 16 und 32 | ja | gemessen |
+| Seite BEAT (Fall `case_menu`): das Rad geht 8, 16, 32, 8 Tri, 16 Tri (gespeichert 4, 0, 1, 2, 3) und bleibt an beiden Enden, von jedem Wert aus eine Raste in beide Richtungen; ein Pattern mit 0 bis 4 zeigt seinen Text, nach dem Start steht 16. Vorher ging das Rad 0, 1, 2, 3, 4; bei 4 steht `\\8`, nirgends "?"; im Bildspeicher steht die 8 an derselben Stelle wie die 8 von 8 Tri und endet an der rechten Kante von 16 und 32 | ja | gemessen |
 | BEAT 4 auf der Seite, WRITE: der Bankplatz hat 4, anderes Pattern und zurück, wieder 4 | ja | gemessen |
 | Gate Arp mit gehaltenem Pad, beim Spielen: BEAT 8 bei 160 und BEAT 16 bei 80 je 17 Noten, 184,62 ms im Mittel | ja | gemessen |
 | Gate Arp gestoppt nach einem PLAY: beide 16 Noten, 187,6 ms | ja | gemessen |

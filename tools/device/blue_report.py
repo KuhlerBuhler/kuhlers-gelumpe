@@ -13,7 +13,7 @@ On Windows:
     4. py blue_report.py
 Leave the device alone while it runs (about 10 to 20 minutes): no pattern change, no WRITE.
 
-    python3 blue_report.py [--out FOLDER] [--port NAME] [--ram-length 0x1000000] [--flash-length 0x1000000]
+    python3 blue_report.py [--out FOLDER] [--port NAME] [--ram-length 0x1000000] [--flash-length 0x1000000] [--block 512]
     python3 blue_report.py --emu SYNTH.VSB --ram-length 0x1000 --flash-length 0x2000     # inside the repository, against the emulator
 """
 import argparse
@@ -27,6 +27,7 @@ import zipfile
 import zlib
 from datetime import datetime
 from pathlib import Path
+from led_show import emulator_ask
 
 RAM_START, FLASH_END = 0xC0000000, 0x1000000
 INFO, READ, FLASH = 0x60, 0x61, 0x64
@@ -34,6 +35,9 @@ R_INFO, R_READ, R_FLASH = 0x68, 0x69, 0x6C
 FLAG_FLASH = 8
 STATUS = {0: "ok", 1: "bad crc", 2: "refused", 3: "out of range", 4: "flash function failed", 5: "readback differs"}
 TRIES = 3
+# Windows' MIDI input (WinMM, as python-rtmidi uses it) takes SysEx in a few 1 KiB buffers; a longer answer can be lost there and
+# the read stalls. 512 bytes per answer stay under 1 KiB after the 7-bit encoding.
+WINDOWS_BLOCK = 512
 
 
 def enc(data):
@@ -153,13 +157,14 @@ def main():
     p.add_argument("--port", default=None, help="MIDI input name, when several could be the Electribe")
     p.add_argument("--ram-length", type=lambda x: int(x, 0), default=0x1000000)
     p.add_argument("--flash-length", type=lambda x: int(x, 0), default=FLASH_END)
+    p.add_argument("--block", type=lambda x: int(x, 0), default=None,
+                   help=f"bytes per answer (default: {WINDOWS_BLOCK} on Windows, else what BLECH offers)")
     p.add_argument("--emu", metavar="VSB", help="against the local emulator (inside the repository only)")
     a = p.parse_args()
     if not 0 < a.flash_length <= FLASH_END or not 0 < a.ram_length <= 0x1000000:
         raise SystemExit("the lengths have to be above 0 and at most 0x1000000")
     if a.emu:
         sys.path.insert(0, str(Path(__file__).parent))
-        from led_show import emulator_ask
         ask, _ = emulator_ask(a.emu)
         port = "emulator"
     else:
@@ -174,19 +179,27 @@ def main():
     if inf["status"] or not inf["block"]:
         raise SystemExit("BLECH INFO says no reads; stopping")
     block = min(inf["block"], 4096) if a.emu else inf["block"]      # the emulator's line is DIN: larger answers do not come back in time
+    flash_block = inf["flash_block"]
+    small = a.block or (WINDOWS_BLOCK if sys.platform == "win32" else None)
+    if small:
+        if small <= 0:
+            raise SystemExit("--block has to be above 0")
+        block, flash_block = min(block, small), min(flash_block, small) if flash_block else flash_block
+        print(f"reading {block} bytes per answer")
+    report["block"] = {"ram": block, "flash": flash_block}
     ram, ram_s = read_blocks(ask, dev, READ, R_READ, RAM_START, a.ram_length, block, "RAM", (RAM_START, RAM_START + 0x8000000))
     report["ram"] = {"start": f"{RAM_START:#x}", "length": len(ram), "seconds": round(ram_s, 1), "sha256": hashlib.sha256(ram).hexdigest()}
     flash = None
-    if inf["flags"] & FLAG_FLASH and inf["flash_block"]:
-        first, s1 = read_blocks(ask, dev, FLASH, R_FLASH, 0, a.flash_length, inf["flash_block"], "flash pass 1", (0, FLASH_END))
-        second, s2 = read_blocks(ask, dev, FLASH, R_FLASH, 0, a.flash_length, inf["flash_block"], "flash pass 2", (0, FLASH_END))
+    if inf["flags"] & FLAG_FLASH and flash_block:
+        first, s1 = read_blocks(ask, dev, FLASH, R_FLASH, 0, a.flash_length, flash_block, "flash pass 1", (0, FLASH_END))
+        second, s2 = read_blocks(ask, dev, FLASH, R_FLASH, 0, a.flash_length, flash_block, "flash pass 2", (0, FLASH_END))
         same = first == second
         report["flash"] = {"length": len(first), "seconds": [round(s1, 1), round(s2, 1)], "passes_agree": same,
                            "sha256": hashlib.sha256(first).hexdigest()}
         if same:
             flash = first
         else:
-            diff = [hex(i) for i in range(0, len(first), inf["flash_block"]) if first[i:i + inf["flash_block"]] != second[i:i + inf["flash_block"]]]
+            diff = [hex(i) for i in range(0, len(first), flash_block) if first[i:i + flash_block] != second[i:i + flash_block]]
             report["flash"]["differing_blocks"] = diff[:64]
             print(f"the two flash passes differ in {len(diff)} block(s): the flash is left out, the rest is kept")
     else:

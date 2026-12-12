@@ -11,11 +11,92 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from tools.patch.sysex_fixture import NativeSysex, TARGET_END, exercise, generator, payload
+from tools.patch.sysex_fixture import NativeSysex, SCRATCH, TARGET_END, encode, exercise, generator, payload
 
 
 @unittest.skipUnless(find_spec('unicorn'), 'Unicorn not installed')
 class SysexBufferTests(unittest.TestCase):
+    def cache_machine(self, build='hacktribe', control=0x5107D):
+        import unicorn
+        machine = NativeSysex(build=build)
+        b = machine.spec
+        machine.uc.mem_map(b.EXEC_START + 0x4000000, 0x1000)
+        events, pending = [], {}
+        def store(uc, access, address, size, value, _):
+            if control & 5 != 5:
+                uc.mem_write(address + 0x4000000, (value & ((1 << (size*8))-1)).to_bytes(size, 'little'))
+        def cache(uc, address, size, _):
+            word = struct.unpack('<I', uc.mem_read(address, 4))[0]
+            if word == 0xEE110F10:
+                uc.reg_write(machine.a.UC_ARM_REG_R0, control)
+                uc.reg_write(machine.a.UC_ARM_REG_PC, address + 4)
+            elif word == 0xEE070F3A:
+                line = uc.reg_read(machine.a.UC_ARM_REG_R0)
+                self.assertTrue(b.EXEC_START <= line < b.EXEC_END and line & 31 == 0)
+                pending[line] = bytes(uc.mem_read(line, 32))
+                events.append(('clean', line))
+                uc.reg_write(machine.a.UC_ARM_REG_PC, address + 4)
+            elif word == 0xEE070F9A:
+                for line, data in pending.items():
+                    uc.mem_write(line + 0x4000000, data)
+                pending.clear()
+                events.append(('drain', 0))
+                uc.reg_write(machine.a.UC_ARM_REG_PC, address + 4)
+            elif word & 0x0F100010 == 0x0E000010 and (word >> 8) & 15 == 15:
+                self.fail('WRITE DATA must not change CP15 configuration')
+        machine.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, store, begin=b.EXEC_START, end=b.EXEC_END-1)
+        for start, end in ((b.CODE_AT, b.CODE_END), (b.SAMPLE_AT, b.SAMPLE_END)):
+            machine.uc.hook_add(unicorn.UC_HOOK_CODE, cache, begin=start, end=end-1)
+        return machine, events, pending
+
+    def test_exec_uploads_are_published_before_the_write_ack(self):
+        for build in ('hacktribe', 'stock'):
+            m, events, pending = self.cache_machine(build)
+            b = m.spec
+            for offset, count in ((0, 1024), (5, 64), (1023, 1), (1, 31)):
+                with self.subTest(build=build, offset=offset, count=count):
+                    initial = payload(1024)
+                    m.uc.mem_write(b.EXEC_START, initial)
+                    m.uc.mem_write(b.EXEC_START + 0x4000000, initial)
+                    events.clear()
+                    data, start = b'E' * count, b.EXEC_START + offset
+                    self.assertEqual(struct.unpack_from('<I', m.words(b.FUNC_BEGIN, start, count, zlib.crc32(data)))[0], b.STATUS_OK)
+                    self.assertEqual(struct.unpack('<4I', m.request(b.FUNC_DATA, data)), (b.STATUS_OK, start, count, zlib.crc32(data)))
+                    self.assertEqual(bytes(m.uc.mem_read(start + 0x4000000, count)), data,
+                                     'WRITE ACK must include physical publication of EXEC bytes')
+                    self.assertEqual(events, [('clean', address) for address in range(start & ~31, start + count, 32)] + [('drain', 0)])
+                    self.assertEqual(pending, {})
+            m.check_guards()
+
+    def test_exec_publication_excludes_other_ram_files_and_rejected_writes(self):
+        m, events, pending = self.cache_machine()
+        b, data = m.spec, b'own generated data'
+        for start in (0xC3000000,):
+            m.words(b.FUNC_BEGIN, start, len(data), zlib.crc32(data))
+            self.assertEqual(struct.unpack_from('<I', m.request(b.FUNC_DATA, data))[0], b.STATUS_OK)
+            self.assertEqual(events, [])
+        m.words(b.FUNC_FBEGIN, 0, len(data), zlib.crc32(data))
+        self.assertEqual(struct.unpack_from('<I', m.request(b.FUNC_DATA, data))[0], b.STATUS_OK)
+        self.assertEqual(events, [])
+        m.words(b.FUNC_BEGIN, b.EXEC_START, len(data), zlib.crc32(data) ^ 1)
+        self.assertEqual(struct.unpack_from('<I', m.request(b.FUNC_DATA, data))[0], b.STATUS_BAD_CRC)
+        self.assertEqual(events, [])
+        for start, length in ((b.EXEC_START - 1, 2), (b.EXEC_END, 1)):
+            self.assertEqual(struct.unpack_from('<I', m.words(b.FUNC_BEGIN, start, length, 0))[0], b.STATUS_REFUSED)
+        self.assertEqual(events, [])
+        self.assertEqual(pending, {})
+        synth, synth_events, _ = self.cache_machine('synth')
+        self.assertEqual(struct.unpack_from('<I', synth.words(synth.spec.FUNC_BEGIN, b.EXEC_START, 32, 0))[0], b.STATUS_REFUSED)
+        self.assertEqual(synth_events, [])
+
+    def test_disabled_cache_skips_cleaning_old_lines_and_drains_exec_writes(self):
+        for control in (0, 1, 4):
+            m, events, pending = self.cache_machine(control=control)
+            b, data = m.spec, b'own code bytes'
+            m.words(b.FUNC_BEGIN, b.EXEC_START + 3, len(data), zlib.crc32(data))
+            self.assertEqual(struct.unpack_from('<I', m.request(b.FUNC_DATA, data))[0], b.STATUS_OK)
+            self.assertEqual(events, [('drain', 0)])
+            self.assertEqual(pending, {})
     def test_current_protocol_matrix_on_both_native_ports(self):
         machine = NativeSysex()
         result = exercise(machine)
@@ -132,6 +213,119 @@ class SysexBufferTests(unittest.TestCase):
         self.assertEqual(len(m.fallback), 18)
         for function, request in ((b.FUNC_INFO, b''), (b.FUNC_READ, struct.pack('<II', 0xc3000000, 1)), (b.FUNC_FREAD, bytes(8))):
             self.assertIsNone(m.request(function, request))
+        m.check_guards()
+
+    def test_packing_equals_the_reference_for_every_length_and_alignment(self):
+        m = NativeSysex()
+        b = m.spec
+        source = payload(b.MAX_BLOCK)
+        m.uc.mem_write(SCRATCH, source)
+        lengths = [*range(0, 80), 255, 256, 257, 1000, 4097, b.MAX_BLOCK - 1, b.MAX_BLOCK]
+        for length in lengths:
+            for skew in (s for s in (0, 1, 3) if s + length <= b.MAX_BLOCK):
+                target = b.BUF + 0x40 + skew
+                m.uc.mem_write(target - 8, b'\xcc' * (8 + len(encode(source[:length])) + 8))
+                end = m.call('pack', target, SCRATCH + skew, length)
+                want = encode(source[skew:skew + length])
+                self.assertEqual(end, target + len(want), (length, skew))
+                self.assertEqual(bytes(m.uc.mem_read(target, len(want))), want, (length, skew))
+                self.assertEqual(bytes(m.uc.mem_read(target - 8, 8)), b'\xcc' * 8)
+                self.assertEqual(bytes(m.uc.mem_read(target + len(want), 8)), b'\xcc' * 8, (length, skew))
+
+    def test_crc_equals_zlib_for_every_length_alignment_and_chaining(self):
+        m = NativeSysex()
+        b = m.spec
+        source = payload(b.MAX_BLOCK)
+        m.uc.mem_write(SCRATCH, source)
+        for blank in (b'\x00', b'\xff'):             # the table is made again after a start (FF) and in the fixture (0)
+            m.uc.mem_write(b.CRC_TABLE, blank * 1024)
+            for length in [*range(0, 70), 255, 256, 4097, b.MAX_BLOCK]:
+                for skew in (s for s in (0, 1, 2, 3) if s + length <= b.MAX_BLOCK):
+                    self.assertEqual(m.call('crc32', SCRATCH + skew, length), zlib.crc32(source[skew:skew + length]), (length, skew))
+        table = struct.unpack('<256I', bytes(m.uc.mem_read(b.CRC_TABLE, 1024)))
+        reference = []
+        for i in range(256):
+            c = i
+            for _ in range(8):
+                c = (c >> 1) ^ (0xEDB88320 if c & 1 else 0)
+            reference.append(c)
+        self.assertEqual(list(table), reference)
+        state, at = 0xFFFFFFFF, 7
+        for part in (5, 1, 70, 3, 0, 4):
+            m.uc.reg_write(m.a.UC_ARM_REG_R2, state)
+            m.uc.reg_write(m.a.UC_ARM_REG_R0, SCRATCH + at)
+            at += part
+            m.uc.reg_write(m.a.UC_ARM_REG_R1, part)
+            m.uc.reg_write(m.a.UC_ARM_REG_SP, m.stack)
+            m.uc.reg_write(m.a.UC_ARM_REG_LR, m.stop)
+            m.uc.emu_start(m.symbols['crc_feed'], m.stop, count=1000000)
+            state = m.uc.reg_read(m.a.UC_ARM_REG_R2)
+        self.assertEqual(state ^ 0xFFFFFFFF, zlib.crc32(source[7:at]))
+        m.check_guards()
+
+    def test_a_request_decoded_during_the_card_read_does_not_change_the_reply(self):
+        for build in ('hacktribe', 'stock'):
+            m = NativeSysex(build=build)
+            b = m.spec
+            contents = payload(b.MAX_BLOCK + 40)
+            m.files[m.folder + 'System/SYSTEM.VSB'] = bytearray(contents)
+            for first, second in ((b.MAX_BLOCK, 100), (777, b.MAX_BLOCK), (4096, 4096)):
+                def next_request():
+                    m.write_word(b.STATE + b.S_REQ, 0x1234)
+                    m.write_word(b.STATE + b.S_REQ + 4, second)
+                m.during_read = next_request
+                reply = m.words(b.FUNC_FREAD, 5, first)
+                m.during_read = None
+                status, offset, count, crc, size = struct.unpack_from('<5I', reply)
+                self.assertEqual((status, offset, count, size), (0, 5, first, len(contents)), (build, first, second))
+                self.assertEqual(reply[20:], contents[5:5 + first])
+                self.assertEqual(crc, zlib.crc32(contents[5:5 + first]))
+            m.check_guards()
+
+    def test_info_says_that_requests_may_be_sent_ahead(self):
+        m = NativeSysex()
+        b = m.spec
+        words = struct.unpack('<6I', m.request(b.FUNC_INFO))
+        self.assertTrue(words[2] & b.FLAG_PIPELINE)
+        self.assertEqual(b.STREAM_MAX, 8)
+
+    def test_stream_answers_each_block_like_a_plain_read(self):
+        for build in ('hacktribe', 'synth'):
+            m = NativeSysex(build=build)
+            b = m.spec
+            contents = payload(70000)
+            for which, name in ((0, 'SYSTEM.VSB'), (b.FILE_OTHER, 'ORIGINAL.BIN')):
+                m.files[m.folder + 'System/' + name] = bytearray(contents)
+                for offset, length, count in ((3, 20000, 3), (0, 1, 8), (69000, 700, 4), (60000, 32768, 5), (0, 100, 1)):
+                    replies = m.stream(which | offset, length, count)
+                    expected, at = [], offset
+                    while len(expected) < count and at < len(contents) + 1:
+                        part = contents[at:at + length]
+                        expected.append((at, part))
+                        at += length
+                        if len(part) < length:
+                            break
+                    self.assertEqual(len(replies), len(expected), (build, offset, length, count))
+                    for reply, (at, part) in zip(replies, expected):
+                        self.assertEqual(struct.unpack_from('<5I', reply), (0, at, len(part), zlib.crc32(part), len(contents)))
+                        self.assertEqual(reply[20:], part)
+
+    def test_stream_refuses_a_count_outside_one_to_the_maximum_and_a_failure_ends_it(self):
+        m = NativeSysex()
+        b = m.spec
+        m.files[m.folder + 'System/SYSTEM.VSB'] = bytearray(payload(5000))
+        for count in (0, b.STREAM_MAX + 1, 0xFFFFFFFF):
+            replies = m.stream(0, 100, count)
+            self.assertEqual(len(replies), 1)
+            self.assertEqual(struct.unpack_from('<I', replies[0])[0], b.STATUS_RANGE)
+        replies = m.stream(0, b.MAX_BLOCK + 1, 3)
+        self.assertEqual([struct.unpack_from('<I', r)[0] for r in replies], [b.STATUS_RANGE])
+        m.failures = {'FS_OPEN': 1}
+        self.assertEqual([struct.unpack_from('<I', r)[0] for r in m.stream(0, 100, 4)], [b.STATUS_FILE])
+        m.failures = {}
+        replies = m.words(b.FUNC_FREAD, 0, 100)
+        self.assertEqual(struct.unpack_from('<5I', replies)[:3], (0, 0, 100))
+        self.assertEqual(len(m.sent), 6)        # a plain read after an unfinished stream gives one answer
         m.check_guards()
 
     def test_folder_prefix_stays_within_the_file_workspace(self):

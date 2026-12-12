@@ -24,6 +24,9 @@ from machine import load_flash  # noqa: E402
 from pswitch_cases import Box  # noqa: E402
 from splash_cases import Dev  # noqa: E402
 from tap_motion_cases import LANE_DATA, TBox  # noqa: E402
+import lifetime  # noqa: E402
+import parallel  # noqa: E402
+import unicorn  # noqa: E402
 
 IMAGE = 0xC0000000
 PATTERN_PTR = 0xC033E6A4             # the pattern in RAM, its block from +4
@@ -164,9 +167,19 @@ def beat_page(dev):
         dev.press(menu_cases.KEYS["edit_next"], 0.3)
 
 
+ORDER = [4, 0, 1, 2, 3]                # the page BEAT's order: 8, 16, 32, 8 Tri, 16 Tri (WHEEL in tools/patch/beat_eighth.py)
+LABELS = {0: "\\16", 1: "\\32", 2: "\\\\8 Tri", 3: "\\16 Tri", 4: "\\\\8"}   # the texts of the page, two one pixel spacers in front of 8
+
+
+def neighbour(beat, turn):
+    """The value one detent away on the page BEAT, stopping at both ends of ORDER."""
+    return ORDER[max(0, min(len(ORDER) - 1, ORDER.index(beat) + turn))]
+
+
 def case_menu(payload, flash):
-    """The page BEAT steps 0 to 4, stops at both ends, and shows \\\\8 for 4."""
-    import unicorn
+    """The page BEAT walks 8, 16, 32, 8 Tri, 16 Tri and stops at both ends, from every stored value one detent each way; a
+    pattern that already holds 0 to 4 shows its own text; the pattern after the start is BEAT 16. The stored numbers stay
+    Korg's (0 16, 1 32, 2 8 Tri, 3 16 Tri) and 4 for 8."""
     for_build(payload)
     out = []
     dev = menu_cases.boot(payload, flash, card=False, seconds=2.0)
@@ -175,26 +188,40 @@ def case_menu(payload, flash):
     dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: drawn.append(u.reg_read(dev.m.A.UC_ARM_REG_R1)), begin=at, end=at)
     dev.m.uc.ctl_flush_tb()
     beat = lambda: dev.read(dev.u32(PATTERN_PTR) + BEAT_AT, 1)[0]   # noqa: E731
-    dev.m.uc.mem_write(dev.u32(PATTERN_PTR) + BEAT_AT, bytes([0]))
+    put = lambda v: dev.m.uc.mem_write(dev.u32(PATTERN_PTR) + BEAT_AT, bytes([v]))   # noqa: E731
+    text = lambda: dev.read(drawn[-1], 8).split(b"\0")[0].decode("latin-1") if drawn else None   # noqa: E731
+    default = beat()
     beat_page(dev)
-    seen, shown = [beat()], {}
-    for _ in range(5):
+    default_text = text()
+    out.append(entry("default_is_16", default == 0 and default_text == LABELS[0], f"BEAT {default}, shown {default_text!r}"))
+
+    shown, steps, want = {}, {}, {}
+    for v in range(5):
+        dev.press(menu_cases.KEYS["edit_prev"], 0.3)             # SWING, then back: the page draws the stored value
+        put(v)
         drawn.clear()
+        dev.press(menu_cases.KEYS["edit_next"], 0.3)
+        shown[v] = text()
         dev.turn(1, 0.3)
-        seen.append(beat())
-        if drawn:
-            shown[seen[-1]] = dev.read(drawn[-1], 8).split(b"\0")[0].decode("latin-1")
-    texts = sorted(shown.values())
-    shown = shown.get(4)
-    dev.turn(1, 0.3)
-    top = beat()
-    down = []
+        up = beat()
+        put(v)
+        dev.turn(-1, 0.3)
+        steps[v] = (up, beat())
+        want[v] = (neighbour(v, 1), neighbour(v, -1))
+    out.append(entry("stored_value_shows_its_text", shown == LABELS, f"shown {shown}"))
+    out.append(entry("one_detent_from_each_value", steps == want, f"(up, down) per stored value {steps}, want {want}"))
+
+    put(4)
+    walk = [beat()]
+    for _ in range(5):
+        dev.turn(1, 0.3)
+        walk.append(beat())
+    back = []
     for _ in range(5):
         dev.turn(-1, 0.3)
-        down.append(beat())
-    out.append(entry("page_steps_0_to_4", seen == [0, 1, 2, 3, 4, 4] and top == 4 and down == [3, 2, 1, 0, 0],
-                     f"up {seen}, again {top}, down {down}"))
-    out.append(entry("page_shows_8", shown == "\\\\8" and "?" not in texts, f"shown at 4: {shown!r}, all: {texts}"))
+        back.append(beat())
+    out.append(entry("page_walks_8_16_32_8tri_16tri", walk == [4, 0, 1, 2, 3, 3] and back == [2, 1, 0, 4, 4],
+                     f"up from 8 {walk}, down {back}"))
     out.append(entry("no_assert", not dev.m.asserts, dev.m.asserts))
     return out
 
@@ -205,8 +232,8 @@ def case_write(payload, flash):
     box = Box(payload, flash, card=False)
     n = box.running()
     beat_page(box.dev)
-    for _ in range(5):
-        box.dev.turn(1, 0.3)
+    for _ in range(5):              # 8 is the first value of the page, down from 16
+        box.dev.turn(-1, 0.3)
     for _ in range(2):
         box.dev.press(menu_cases.KEYS["exit"], 0.3)
     live = lambda: box.dev.read(pattern(box) + BEAT_AT, 1)[0]   # noqa: E731
@@ -299,7 +326,6 @@ def case_divider(payload, flash):
 
 def case_slices(payload, flash):
     """(red) The step map of a sliced sample: with BEAT 8 the same as with BEAT 16, for samples cut to each of the four beats."""
-    import unicorn
     if synthaddr.is_synth(payload):
         return []
     out = []
@@ -384,7 +410,6 @@ def group_entries(payload, flash, i):
 
 def cases_task(i):
     """group_entries in a worker (parallel.py)."""
-    import parallel
     return group_entries(parallel.shared["payload"], parallel.shared["flash"], i)
 
 
@@ -393,7 +418,6 @@ def cases(payload, flash=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

@@ -53,8 +53,8 @@ E2_VSB=/path/SYSTEM.VSB E2_PATTERNS=/path/backup.e2sallpat npm run test:local   
 node --test test/docs.test.mjs   # after a change to README*, AGENTS.md or docs/
 ```
 
-Every local test entry point first waits until the machine is quiet (`tools/load-gate.mjs`, 1-minute load below
-0.8 x cores) and gives up after 20 minutes; `GELUMPE_LOAD_GATE=off` skips it, see [docs/development.md](docs/development.md).
+Every local test entry point first waits until the machine is quiet (`tools/load-gate.mjs`, CPUs below 80 % busy
+over a 2 s sample and at least 10 % memory free, not the load average) and gives up after 20 minutes; `GELUMPE_LOAD_GATE=off` skips it, see [docs/development.md](docs/development.md).
 
 Run `npm test` and `npm run test:e2e` before you call something done. Never mark a fix as
 done without a failing test that now passes or a check in the browser or emulator. On a loaded
@@ -68,6 +68,11 @@ tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --cases menu_cases   # start scenarios plus these case modules
 ```
 
+Cases on the executed DSP code (`blackfin_swap_cases`, `blackfin_cases`) need a Blackfin worker built outside the
+repository (`tools/dsp/build_qemu.py ~/gelumpe-dsp/worker`); how to build, choose and run it is in
+[docs/emulator.md](docs/emulator.md), "Blackfin-Worker: QEMU oder GNU". A worker test that fails locally but
+not in CI usually means a worker built from older `tools/dsp/` sources: rebuild it before you look for a bug.
+
 The full `check.py` (all case modules) takes hours on a loaded machine. Locally run `--quick` and the
 case modules your change touches; CI runs the rest (see below). The blue Electribe uses
 `data/patches/blech-synth.json` and its own original. Stop a hanging run by its PID, never with
@@ -76,9 +81,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 ## Hard rules
 
 - **No Korg data in the repository, ever.** No firmware image, no slice of one, no factory
-  pattern, no sample, not even as a test fixture. `*.VSB`, pattern backups and sample files are
-  gitignored. Tests build their own data (`test/helpers.mjs`). The Korg data guard closes a pull
-  request that carries any.
+  pattern, no sample, not even as a test fixture. `*.VSB`, the ESX-1 firmware files (`*.BFS`,
+  `*.BSS`, `*.BDS`), its user data (`*.BUS`) and NAND images of the ESX-1 emulator (`*.nand`), pattern backups and sample
+  files are gitignored. Tests build their own data
+  (`test/helpers.mjs`). The Korg data guard closes a pull request that carries any.
 - `.e2/factory-profile.json` is derived from the user's firmware and gitignored for the same reason.
 - `thoughts/` is local working state and gitignored: never add files from it.
 - **Never send anything to a real device without the owner's consent.** The emulator is the
@@ -101,6 +107,8 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   Interface. The one exception is `site/design/bg.js`, the page background.
 - Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A
   progress line of a running step may stay in the page.
+  Fixed content that stands in for a view that cannot work here (the emulator tab on the website,
+  a help text that belongs to the page) is not a message and stays in the page as `cee-note`.
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
   its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
@@ -113,7 +121,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   ([docs/messungen/2026-11-13-einstellungen-flash.md](docs/messungen/2026-11-13-einstellungen-flash.md)).
   Do not add other flash writes. AUTO SAVE only triggers the firmware's own save of the Global values into its own
   sector, the path WRITE and power-off use; that sector is written more often, and its wear on a device
-  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)). The app sends no usage data anywhere. **The editor never gets a design system page**,
+  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)).
+- Usage analytics require explicit, revocable opt-in and a complete approved configuration; see
+  [docs/analytics.md](docs/analytics.md). Never transmit private file contents, names or paths, or gameplay data
+  through app analytics. **The editor never gets a design system page**,
   no overview of all components. `test/design.test.mjs` holds that.
 - A new linter rule has a severity and a message that says what was observed. Not seen on
   hardware yet means `warn`, not `error` ([docs/linter.md](docs/linter.md)).
@@ -122,30 +133,45 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 
 ## Docs
 
-Where things live: [docs/README.md](docs/README.md) is the index. The knowledge itself stays in
-`docs/`, do not copy it into this file.
+Where things live: [docs/README.md](docs/README.md) is the index, [docs/glossary.md](docs/glossary.md) explains the
+terms. Both have English twins, [docs/README.en.md](docs/README.en.md) and [docs/glossary.en.md](docs/glossary.en.md). The knowledge itself stays in `docs/`, do not copy it into this file.
 
-The docs are written in the author's own voice, in German. README, `docs/plugins.en.md`,
-`docs/patcher.en.md` and `docs/original-zurueck.en.md` have English twins; change both.
+The docs are written in the author's own voice, in German. README, `docs/README.md`, `docs/glossary.md`, `docs/plugins.md`,
+`docs/patcher.md` and `docs/original-zurueck.md` have English twins (`*.en.md`); change both. `docs/plugins.fr.md` is a
+French twin of the plugins page that no test pins; keep it in line when you change the plugins page.
+Link a technical term to the glossary on its first use in a page (`[VSB](glossary.md#vsb)`; an English page links
+`glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
+languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
+index lists the `.en.md` twin where one exists, else the German page.
 They name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
 `korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.
 Mark facts as measured, derived or open, and keep measurement files at their paths, because
-`data/` and `test/` point at them. A new file in `docs/messungen/` gets a line in its README.
-Docs state what holds now; before and after belong in commits and release notes.
+`data/` and `test/` point at them. A new file in `docs/messungen/` gets a line in its README, under its topic.
+Docs state what holds now; before and after belong in commits and release notes. Ideas that are not built go to
+`docs/ideen.md`, not into the feature pages.
 
 ## Firmware patches
 
 - **Core features are built into the firmware**, with a switch under `Menü -> BLECH -> FEATURES`
-  (Key Pads, Filter Toggle, LAST PATTERN, STEREO 1 PAD, AUTO SAVE). A catalog plugin is for extras, not
+  (Key Pads, Filter Toggle, LAST PATTERN, STEREO 1 PAD, AUTO SAVE, GLIDE CHAIN, GLIDE SWITCH). A catalog plugin is for extras, not
   for playing features. Screens use the firmware's own look: its value window for a value, the file
   browser for a list, never a hand-drawn screen.
 - A new patch is `tools/patch/<name>.py` (builder), `data/patches/<name>.json` (and `-synth.json` for
   the blue), an entry in the set `data/patches/blech.json` or `blech-synth.json`, cases in
   `tools/emu/<name>_cases.py`, a row in the table of [docs/patcher.md](docs/patcher.md) and a
   measurement in `docs/messungen/`. Add the case module to `tools/ci/verify-scope.mjs`;
-  `test/verify-scope.test.mjs` fails otherwise.
+  `test/verify-scope.test.mjs` fails otherwise. Give the case module's id prefix an area in
+  `TEST_AREAS` (`data/rescue.mjs`); `test/rescue.test.mjs` fails otherwise.
+  When you register the case module in `tools/emu/check.py`, also collect its result into the report
+  (`done.pop(0)` and `checks.extend`): a started group whose result is never collected shifts the result list,
+  and the start evaluation fails with `KeyError: 'blocks'` in `bootmap.combine`.
+- A patch that changes the DSP boot stream fails the start check `dsp_stream` unless its JSON is listed in
+  `DSP_PATCHES` in `tools/emu/check.py`. List it only after the QEMU DSP core shows the patch's OFF setting
+  bit-identical (`tools/dsp/tube_qemu.py`).
+- `tools/patch/arm.py` has no character literals: `#'0'` is read as the number 0 (`#'7'` as 7), not as ASCII,
+  and without an error. Write `#0x30`. It also has no `.hword`; use `.word` or `.byte`.
 - The runtime patches (`data/patches/script-runtime*.json`) are built, not committed: `npm test`,
   `npm start`, `npm run serve`, `build:site`, `build:sidecar`, `check_sets.mjs` and `verify-patches.mjs`
   build what is missing or older than the sources (`tools/patch/ensure-runtime.mjs`); by hand
@@ -156,6 +182,9 @@ Docs state what holds now; before and after belong in commits and release notes.
   same RAM. A word inside a block that is already in use collides silently, check the block first.
 - An address on the blue Electribe goes through `tools/patch/synthaddr.py`; an emulator case that pokes
   firmware RAM has to translate its address the same way.
+- Runtime code that uses red or Hacktribe addresses with no blue twin goes into its own `tools/patch/script_*.s`
+  with a `script_*_none.s` stub for the synth build (file list in `tools/patch/script_hooks.py`). In a shared
+  file the synth build stops with "the synth build has no entry for".
 - `data/patches/verified.json` holds the checksums of patched copies that passed the full check. Do not
   edit it by hand: the workflow Verify patches writes it on the release pull request. Locally
   `node tools/verify-patches.mjs <stock> <synth> <hacktribe>` does the same with the original files.
@@ -188,14 +217,40 @@ Docs state what holds now; before and after belong in commits and release notes.
   attribution lines.
 - A pull request that may go in once CI is green gets the label `automerge` (`gh pr create ... --label automerge`):
   the workflow Automerge merges it when `unit`, `browser`, `guard` and `patches` pass. Do not poll CI or merge by hand.
+  The label only acts on pull requests to `develop`; one to `release/X.Y.Z` is merged by hand once every check is
+  green: `gh pr merge <n> --merge --admin --match-head-commit <sha>`.
   Leave the label off when the change waits for a device or listening test.
 - On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
   `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
   the release pull request.
+- Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
+  (`tools/emu/taskcache.py`, the cache `verify-tasks-v3-*`); a later run takes it while those files and the patched
+  copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. A changed patch
+  changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
+  everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
+  case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes
+  and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
+  Forks never take or write either cache.
+- What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead
+  (`gh pr checks <n>`); locally run only a single red case or what no workflow covers.
+
+  | Check | Workflow | What it runs |
+  |---|---|---|
+  | `unit` | Test | `node --test "test/*.test.mjs"` (2 shards), DESIGN.md lint; docs-only PRs get a short docs run |
+  | `browser` | Test | `node --test "test/e2e/*.e2e.mjs"` (4 shards) |
+  | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
+  | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
+  | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
+  | `patches` | Verify patches | `check.py --quick` plus scoped case modules on all four originals, start phase, fx card, DSP tube; full check on the release PR |
+  | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
+
+  Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other
+  workflows (Automerge, Release, Release merge, Build apps, Build Android, Docker image, Discord release, Sync
+  develop, Update PRs, Delete merged branch) merge, build or publish and test nothing.
 - A branch does not have to be current with develop to be merged; merge develop in only when you need its changes.
   Never rebase or force-push a shared branch.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
   after the other or in one pull request, not in parallel. App changes may run in parallel.
 - A release: `node tools/set-version.mjs X.Y.Z`, notes in `release-notes/X.Y.Z.md` (German, then
-  `## English`), `node tools/release-notes.mjs build`. Details in
+  `## English`), `node tools/release-notes.mjs build` (the Test workflow also commits the rebuilt file on PR branches). Details in
   [docs/development.md](docs/development.md), "Release".

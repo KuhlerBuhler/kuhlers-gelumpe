@@ -44,7 +44,13 @@ export async function setUp(routes = () => [], { realDevices = false, emu = null
     const origin = publicOrigin === true ? `http://127.0.0.1:${port}` : publicOrigin;
     try { server = await startServer(port, { extra, emu, publicOrigin: origin }); } catch (error) { if (attempt >= 20 || error.code !== "EADDRINUSE") throw error; }
   }
-  const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || "chrome" });
+  let browser;
+  try {
+    browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || "chrome" });
+  } catch (error) {
+    server.close();
+    throw error;
+  }
   return {
     url: `http://127.0.0.1:${port}/`,
     browser,
@@ -98,16 +104,15 @@ export async function pickPreset(page, slot, prefix = "cee") {
   { prefix, name });
 }
 
-/** Open the emulator's gear menu in the navbar, unless it is open already. */
-export async function gear(page) {
-  if (await page.locator("#cee-emu-menu").isHidden()) await page.click("#cee-emu-gear");
+/** Open the SD card menu of the emulator in the navbar, unless it is open already. */
+export async function sdMenu(page) {
+  if (await page.locator("#cee-sd-menu").isHidden()) await page.click("#cee-sd-menu-button");
 }
 
-/** Open a page the way a person does: the sidebar entry, or for the real device the switch in the gear menu. */
+/** Open a page the way a person does: the sidebar entry, or the mode switch in the navbar. */
 export async function go(page, id) {
   if (id !== "device") {
     if (id === "emu" && await page.locator("#cee-mode").isVisible()) {
-      await gear(page);
       await page.locator("#cee-mode-switch").uncheck({ force: true });
       return;
     }
@@ -117,6 +122,5 @@ export async function go(page, id) {
     return;
   }
   if (!(await page.locator("#cee-mode").isVisible())) await page.click("#cee-tab-emu");
-  await gear(page);
   await page.locator("#cee-mode-switch").check({ force: true });
 }

@@ -211,7 +211,7 @@ function choices(id, label, items, value, onPick) {
 }
 
 function download(canvas, name) {
-  canvas.toBlob(async blob => saveFile(new Uint8Array(await blob.arrayBuffer()), name, { type: "image/png" }), "image/png");
+  canvas.toBlob(async blob => saveFile(new Uint8Array(await blob.arrayBuffer()), name, { type: "image/png", analytics: { feature: "support" } }), "image/png");
 }
 
 const fileName = text => text.trim().replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "");

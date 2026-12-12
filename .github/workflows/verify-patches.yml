@@ -5,6 +5,8 @@ name: Verify patches
 
 on:
   pull_request:
+    # ready_for_review: a draft is not checked (see the step draft below), so it is checked once it is marked ready
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [develop]
     # tools/ci/verify-scope.mjs reads this list too (workflowPaths): a pull request outside it skips the check
@@ -42,14 +44,19 @@ on:
       - "src/script/**"
       - "src/units.mjs"
       - "tools/ci/verify-scope.mjs"
+      - "tools/ci/verify-key.mjs"
+      - "tools/device/**"
+      - "tools/dsp/**"
       - "tools/ci/firmware-matrix.mjs"
       - "tools/emu/**"
+      - "tools/lang/**"
       - "tools/load-gate.mjs"
       - "tools/patch/**"
       - "tools/verify-patches.mjs"
       - ".github/workflows/verify-patches.yml"
       - ".github/workflows/firmware-check.yml"
       - ".github/actions/firmware-input/**"
+      - ".github/actions/dsp-worker/**"
   workflow_dispatch:
     inputs:
       branch:
@@ -76,9 +83,10 @@ jobs:
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
       branch: ${{ steps.sha.outputs.branch }}
-      run: ${{ steps.own.outputs.run || steps.paths.outputs.run || 'true' }}
+      run: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || 'true' }}
       full: ${{ steps.scope.outputs.full || steps.push.outputs.full || 'true' }}
       cases: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
+      key: ${{ steps.key.outputs.key }}
     permissions:
       contents: read
       pull-requests: read
@@ -93,9 +101,16 @@ jobs:
           echo "$BRANCH is at $sha"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+      # A draft is not checked: the release pull request develop -> main stays a draft and would run every case module on
+      # each push to develop, next to the push run of develop itself. Marking it ready runs the check.
+      - id: draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft
+        run: |
+          echo "::notice::draft pull request, nothing to check until it is marked ready."
+          echo "run=false" >> "$GITHUB_OUTPUT"
       # A commit of this workflow changes only verified.json, which the check before it wrote: no new check.
-      - if: github.event_name == 'pull_request'
-        uses: actions/checkout@v4
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.sha.outputs.sha }}
           fetch-depth: 2
@@ -137,6 +152,36 @@ jobs:
           echo "::notice::push to $GITHUB_REF_NAME: every case module with the kept task results, verified.json stays as it is."
           echo "full=false" >> "$GITHUB_OUTPUT"
           echo "cases=all" >> "$GITHUB_OUTPUT"
+      # The same check on the same files passed before (tools/ci/verify-key.mjs): a push that changed only the page, a
+      # merge of develop that brought nothing the check reads. The marker is written by the job patches below once a check
+      # passed; a check of every case module passed covers any selection. The cache keeps a pull request's markers apart
+      # from every other pull request's, and forks never take or write one. A marker that is gone (the cache drops old
+      # entries) only means the check runs again.
+      - id: key
+        if: >-
+          steps.draft.outputs.run != 'false' && steps.own.outputs.run != 'false' && steps.paths.outputs.run != 'false' &&
+          (steps.scope.outputs.full || steps.push.outputs.full) == 'false' &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          CASES: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
+        run: |
+          echo "key=$(node tools/ci/verify-key.mjs HEAD false "$CASES")" >> "$GITHUB_OUTPUT"
+          echo "all=$(node tools/ci/verify-key.mjs HEAD false all)" >> "$GITHUB_OUTPUT"
+      - id: marker
+        if: steps.key.outputs.key
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ runner.temp }}/verify-passed
+          key: verify-passed-${{ steps.key.outputs.key }}
+          restore-keys: verify-passed-${{ steps.key.outputs.all }}
+          lookup-only: true
+      - id: passed
+        if: steps.marker.outputs.cache-matched-key
+        env:
+          MATCHED: ${{ steps.marker.outputs.cache-matched-key }}
+        run: |
+          echo "::notice::the same check on the same files passed before ($MATCHED), nothing to check."
+          echo "run=false" >> "$GITHUB_OUTPUT"
 
   verify:
     needs: ref
@@ -153,7 +198,8 @@ jobs:
     secrets: inherit
 
   # One check for the four firmware jobs, which automerge.yml waits for: the check passed, or there was nothing to
-  # check. A fork's pull request that needs the check (no secrets to run it) fails it.
+  # check. A fork's pull request that needs the check (no secrets to run it) fails it; after a review the label
+  # safe-to-test runs it in fork-check.yml, which writes its own check `patches` on the head commit.
   patches:
     needs: [ref, verify]
     if: ${{ !cancelled() }}
@@ -166,8 +212,16 @@ jobs:
         run: |
           [ "$REF" = success ] || { echo "::error::the first job did not pass"; exit 1; }
           if [ "$RUN" = false ]; then echo "nothing to check"; exit 0; fi
-          [ "$VERIFY" != skipped ] || { echo "::error::no check ran (a pull request from a fork has no secrets): a person checks and merges it."; exit 1; }
+          [ "$VERIFY" != skipped ] || { echo "::error::no check ran (a pull request from a fork has no secrets): a maintainer reads the diff and adds the label safe-to-test (workflow Fork firmware check)."; exit 1; }
           [ "$VERIFY" = success ]
+      # The marker the job ref looks for: this check passed on these files (tools/ci/verify-key.mjs).
+      - if: needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        run: mkdir -p "$RUNNER_TEMP/verify-passed" && echo "$GITHUB_RUN_ID" > "$RUNNER_TEMP/verify-passed/run"
+      - if: needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/verify-passed
+          key: verify-passed-${{ needs.ref.outputs.key }}
 
   join:
     needs: [ref, verify]
@@ -178,19 +232,27 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
+      # Blechy, the repository's GitHub App: what its token pushes, opens or merges starts the workflows it should, and
+      # it shows up as Blechy, not as a person. Without the secrets (a fork) the token stays empty and nothing is done.
+      - uses: actions/create-github-app-token@v3
+        id: app
+        continue-on-error: true
+        with:
+          app-id: ${{ secrets.BLECHY_APP_ID }}
+          private-key: ${{ secrets.BLECHY_APP_KEY }}
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.ref.outputs.sha }}
-          token: ${{ secrets.SYNC_TOKEN || github.token }}
+          token: ${{ steps.app.outputs.token || github.token }}
       # The joining tool from this workflow's own commit: the checked branch may be older than --results.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           path: .verify-tool
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
+          node-version: 26
+      - uses: actions/download-artifact@v8
         with:
           pattern: verified-*
           path: ${{ runner.temp }}/verified
@@ -201,7 +263,7 @@ jobs:
           rm -rf .verify-tool
       - name: Commit
         env:
-          GH_TOKEN: ${{ secrets.SYNC_TOKEN || github.token }}
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
           BRANCH: ${{ needs.ref.outputs.branch }}
           EVENT: ${{ github.event_name }}
         run: |
@@ -211,8 +273,8 @@ jobs:
             exit 0
           fi
           git diff -- data/patches/verified.json
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "blechy[bot]"
+          git config user.email "356464826+blechy[bot]@users.noreply.github.com"
           git commit -m "chore(patches): refresh verified.json" -m "Checked by the workflow Verify patches, run $GITHUB_RUN_ID." -- data/patches/verified.json
           if [ "$BRANCH" != main ] && [ "$BRANCH" != develop ]; then
             if git push origin "HEAD:refs/heads/$BRANCH"; then
@@ -223,6 +285,23 @@ jobs:
               echo "::warning::$BRANCH moved on during the check; the run for its new head checks again."
               exit 0
             fi
+          fi
+          # An open refresh pull request takes the new file as one more commit, instead of a new pull request per run.
+          # The merge keeps this run's tree (the branch now plus the new verified.json), so the push is a fast-forward.
+          open=$(gh pr list --base "$BRANCH" --state open --json number,headRefName \
+            --jq "[.[] | select(.headRefName | startswith(\"verified/$BRANCH-\"))] | sort_by(.number) | last // empty | \"\(.number) \(.headRefName)\"")
+          if [ -n "$open" ]; then
+            read -r number head <<< "$open"
+            git fetch --quiet origin "refs/heads/$head"
+            git merge --quiet -s ours --allow-unrelated-histories -m "chore(patches): refresh verified.json" \
+              -m "Checked by the workflow Verify patches, run $GITHUB_RUN_ID." FETCH_HEAD
+            if git push origin "HEAD:refs/heads/$head"; then
+              gh pr comment "$number" --body "Run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID passed too; its verified.json is on this branch now."
+              echo "::notice::added the new verified.json to pull request $number."
+              exit 0
+            fi
+            echo "::warning::$head moved on during the check; opening a new pull request instead."
+            git reset --quiet --hard HEAD^1
           fi
           head="verified/$BRANCH-$GITHUB_RUN_ID"
           git push origin "HEAD:refs/heads/$head"

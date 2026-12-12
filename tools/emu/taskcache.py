@@ -23,10 +23,13 @@ GELUMPE_CACHE=off runs every task.
 """
 
 import hashlib
+import json
 import os
 import pickle
 import sys
 import sysconfig
+import tempfile
+from importlib.metadata import version
 from pathlib import Path
 
 import bootcache
@@ -93,8 +96,11 @@ def file_hash(path):
 
 def used():
     """{file: sha256} of everything this process has loaded or opened so far, or None when a file it opened is
-    gone (a file a task read and deleted cannot be checked later)."""
+    gone (a file a task read and deleted cannot be checked later). A file that is gone from the temp directory is left
+    out instead: the run made it, so it is no input. tempfile.gettempdir() alone opens and deletes a probe file there on
+    its first call (every Machine does that through native_build.py), and returning None for it kept no result at all."""
     outside = _outside()
+    temp = os.path.realpath(tempfile.gettempdir()) + os.sep
     files = set()
     for module in list(sys.modules.values()):
         f = getattr(module, "__file__", None)
@@ -111,6 +117,8 @@ def used():
         if real.startswith(outside) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
             continue
         sha = file_hash(real)
+        if sha is None and real.startswith(temp):
+            continue
         if sha is None:
             return None
         deps[_name(real)] = sha
@@ -119,7 +127,6 @@ def used():
 
 def _unicorn():
     try:
-        from importlib.metadata import version
         return version("unicorn")
     except Exception:
         return None
@@ -158,7 +165,6 @@ def lookup(k):
 def durations():
     """Seconds each task took when it last ran, by task: parallel.run_tasks starts the longest first, so that the
     longest does not start last and keep everyone waiting."""
-    import json
     blob = bootcache.read("task-time", "times")
     try:
         return json.loads(blob) if blob else {}
@@ -167,7 +173,6 @@ def durations():
 
 
 def note_durations(seconds):
-    import json
     if seconds:
         bootcache.write("task-time", "times", json.dumps({**durations(), **seconds}, sort_keys=True).encode())
 

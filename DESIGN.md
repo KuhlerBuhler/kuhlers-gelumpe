@@ -112,7 +112,7 @@ spacing:
   block: 8px
   block-wide: 12px
   row: 8px
-  card-grid: 12px
+  card-grid: 16px
   card-padding: 16px
   gutter: 32px
   gutter-mobile: 16px
@@ -121,11 +121,8 @@ components:
     typography: "{typography.section-title}"
     textColor: "{colors.on-surface}"
   card:
-    backgroundColor: "{colors.surface-panel-alt}"
-    rounded: "{rounded.lg}"
-    padding: "{spacing.card-padding}"
-  entry-card:
-    rounded: "{rounded.lg}"
+    backgroundColor: "{colors.surface-panel}"
+    rounded: "{rounded.sm}"
     padding: "{spacing.card-padding}"
   note:
     backgroundColor: "{colors.surface-item-muted}"
@@ -197,8 +194,8 @@ Seitenrand: `--page-gutter` (32, mobil 16).
    `display: flex; flex-direction: column; gap: var(--space-5)`, mobil `--space-3`.
 3. **Abschnitte bekommen keinen Kasten.** Überschrift und Abstand trennen sie. Eine Fläche nur für
    wiederholte Objekte (Karten im Raster), Dialoge und einen Medienrahmen.
-4. **Karten im Raster:** `gap` `--space-3`, Innenabstand `--space-4`, Titel und Text darin
-   `--space-1` bis `--space-2`.
+4. **Karten im Raster:** `ui-card` im Raster `ui-card-grid`, `gap` `--space-4`, Innenabstand
+   `--space-4`, Titel und Text darin `--space-2`.
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
    Zurück links, Weiter rechts.
 6. **Nichts überlappt.** Kein negatives Margin, kein `position: absolute` für Inhalt im Fluss. Ein
@@ -207,12 +204,12 @@ Seitenrand: `--page-gutter` (32, mobil 16).
 ## Elevation & Depth
 
 Tiefe kommt aus Flächen und Rahmen, nicht aus Schatten. `--shadow` nur für Dialoge und Popover,
-die über der Seite liegen. Keine Verläufe, außer dem Leuchten der Pads auf der Zeichnung des
+die über der Seite liegen, und für eine Karte, die sich beim Hover anhebt. Keine Verläufe, außer dem Leuchten der Pads auf der Zeichnung des
 Geräts.
 
 ## Shapes
 
-Radien nur über `--radius-*`: Karten `{rounded.lg}`, Hinweise `{rounded.md}`, kleine Flächen wie
+Radien nur über `--radius-*`: Karten `{rounded.sm}`, Hinweise `{rounded.md}`, kleine Flächen wie
 Listenzeilen `{rounded.xs}`, Pillen `{rounded.full}`.
 
 ## Components
@@ -223,7 +220,9 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 
 - **Seite** (`.cee-main.ui-page`, Startseite `.cee-home`): Abschnitte im Abstand der Seiten-Ebene.
 - **Abschnitt** (`.ui-section`, `.cee-sec`, `.cee-patch-panel`): Blöcke im Abstand der Abschnitts-Ebene.
-- **Karte** (`.cee-card`, `.cee-entry-step`): Fläche mit Rahmen, nur im Raster `.cee-cards`.
+- **Karte** (`.ui-card` aus `site/design/`, Varianten `--media`, `--dashed`, `--selected`, `--static`): die
+  einzige Karte der App, nur im Raster `.ui-card-grid`. Aufbau und Varianten stehen in
+  `site/design/COMPONENTS.md`. Eigene `cee-*`-Kartenstile gibt es nicht.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 

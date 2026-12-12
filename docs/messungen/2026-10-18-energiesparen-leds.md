@@ -1,76 +1,85 @@
-# Energiesparmodus: LEDs gedimmt (18.10.)
+# Energiesparmodus: LEDs gedimmt
 
-Wunsch vom 18.10.: der Energiesparmodus soll mehr sparen als das gedimmte Licht. Grundlage: die Pad-LEDs kennen
-Helligkeitsstufen (Pulsieren pulsiert am Gerät flüssig, [Korrektur](2026-10-16-pad-led-stufen.md)).
+Im Energiesparmodus (Power Save) dimmt die Firmware nur das Licht. [BLECH](../glossary.md#blech) dimmt zusätzlich alle LEDs. Grundlage:
+die Pad-LEDs kennen Helligkeitsstufen ([Pad-LED-Stufen](2026-10-16-pad-led-stufen.md)). Der [Patch](../glossary.md#patch) ist
+`tools/patch/pad_colors.py`, auf der roten Electribe ([Hacktribe](../glossary.md#hacktribe) und Korgs 2.02) und auf der blauen
+(`--build synth`, `data/patches/pad-colors-synth.json`).
 
-**Neu (`tools/patch/pad_colors.py`, nur auf der roten Electribe, Hacktribe und Korgs 2.02).**
+## Verhalten
 
-- Solange die Firmware für Power Save dimmt (Flag `0xC00F9310`), geht jede LED-Nachricht des LED-Managers mit einem
-  Viertel der Helligkeit raus (`(Wert + 3) / 4`, 255 wird 64, eine leuchtende LED bleibt an). Das sind Pads, Tasten
-  und die Encoder-LEDs; die untere RGB-Leiste schaltet Power Save ohnehin ab.
-- Ein Haken am Anfang des Schalters `0xC0028AB4` (Kette `backlight`, Stufe `power-save-switch`) lässt die Funktion der
-  Firmware laufen und schickt danach alle 88 LEDs neu, wenn sich das Dimmen geändert hat. So werden sie sofort dunkel
-  und wieder hell.
-- Die Aufrufer des Schalters sind Funktionen der Oberfläche (`0xC00511A4`, `0xC00740B0`, `0xC007410C`, `0xC0075B3C`,
-  `0xC007611C`, `0xC0076184`), kein Interrupt: hergeleitet aus dem Code.
-- EXIT beim Einschalten: nichts davon. Die Werte im LED-Manager bleiben die der Firmware, nur was ans Bedienfeld geht,
-  ändert sich.
+- Solange die Firmware für Power Save dimmt (Flag `0xC00F9310`), geht jede LED-Nachricht des LED-Managers mit verminderter
+  Helligkeit raus. Das sind Pads, Tasten und die Encoder-LEDs; die untere RGB-Leiste (Pegelanzeige, LEDs `0x4C` bis `0x57`)
+  schaltet Power Save ohnehin ab.
+- Ein Haken am Anfang des Schalters `0xC0028AB4` (Kette `backlight`, Stufe `power-save-switch`) lässt die Funktion der Firmware
+  laufen und schickt danach alle LEDs neu, wenn sich das Dimmen geändert hat. So werden sie sofort dunkel und wieder hell.
+  Die Aufrufer des Schalters sind Funktionen der Oberfläche, kein Interrupt (hergeleitet aus dem Code).
+- EXIT beim Einschalten schaltet den Patch ab. Die Werte im LED-Manager bleiben die der Firmware, nur was ans Bedienfeld
+  geht, ändert sich.
+- Blau: Sendefunktion `0xC00776B0` mit dem Sprung zum Sender `0xC0077634` an ihrem Ende `0xC0077764`, Power-Save-Schalter
+  `0xC0025F28`, Flag `0xC00DF0CC` (`data/synth-map/pad-colors.json`). Ob die blaue Firmware auf Batterie dimmt, hängt an POWER
+  SAVE im Flash; im leeren blauen Flash dimmt sie nicht. Der Fall prüft darum, dass die LEDs genau dann gedimmt sind, wenn die
+  Firmware dimmt.
+- Beim Start wird nichts gesendet: der Patch merkt sich "neu senden fällig" (`S_PEND`) und schickt alle LEDs außer der
+  Pegelanzeige beim nächsten Durchlauf durch den Sendeweg der Firmware, aber erst, wenn der Hauptbildschirm da ist.
+  **Gemessen:** ein Senden aus dem Start oder aus dem Sendeweg während des Starts hängt die blaue Electribe mit Karte.
 
-**Gemessen (Emulator, `menu:padcolor_power_save_*`, BLECH auf einer eigenen Hacktribe-Datei mit dem Flash-Abbild vom
-09.10.).** Schalter mit 1 gerufen: alle 14 leuchtenden LEDs von 255 auf 64, mit 0 wieder 255. Mit eigenen Farben (Pad
-rot) Pad 1 auf (64, 0). Mit EXIT beim Einschalten bleibt das Blau von Pad 1 bei 255.
+## Einstellbar
 
-## Die blaue Electribe (18.10., Abend)
+Die Seite BLECH, CUSTOMIZATION, POWER SAVE, LED DIMMING zeigt Stufen von 0 (gar nicht) bis 5 (am dunkelsten, die LEDs leuchten
+noch), Vorgabe 3 (Wunsch vom 03.12.; vorher Prozent mit der Vorgabe 75 %, die viel zu dunkel war). Die Stufen liegen auf einer
+Kurve, die das Auge in gleichmäßigen Schritten sieht: 10 % behält 96 von 256, jede weitere Stufe von 10 % behält etwa 0,7 der
+vorigen; die Stufen nehmen jeden zweiten Punkt davon (0, 10, 30, 50, 70, 90 %), jede behält so etwa die Hälfte der vorigen. Stufe 3
+ist genau die 50 % der Prozent-Seite. Gerechnet wird `(Wert * behalten + 255) >> 8`, aufgerundet, damit eine leuchtende LED auch auf
+Stufe 5 an bleibt. Eine LED mit 255 (so schickt die Firmware jede leuchtende LED, gespielte Noten mit 192) geht so raus:
 
-Der Patch hat jetzt auch einen Build für Blau (`--build synth`, `data/patches/pad-colors-synth.json`, im blauen Satz). Die
-Stellen sind Befehl für Befehl die roten (`data/synth-map/pad-colors.json`): Sendefunktion `0xC00776B0` mit dem Sprung zum
-Sender `0xC0077634` an ihrem Ende `0xC0077764`, Power-Save-Schalter `0xC0025F28`, Flag `0xC00DF0CC`.
+| LED DIMMING | 0 | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Punkt der Kurve | 0 % | 10 % | 30 % | 50 % | 70 % | 90 % |
+| behalten (von 256) | alles | 96 | 47 | 23 | 11 | 6 |
+| aus 255 wird | 255 | 96 | 47 | 23 | 11 | 6 |
 
-**Gemessen:** Die erste Fassung ließ Blau mit Karte am Start hängen (Bildschirm 0, keine Ticks des Bildschirm-Managers,
-nur noch Interrupts; ohne Karte und ohne den Patch lief es). Ursache: alle LEDs wurden beim Start neu gesendet, einmal beim
-Einlesen der Einstellungen und einmal beim ersten Aufruf des Power-Save-Schalters; auf Blau kam ein Senden aus dem Start nie
-zurück. Jetzt wird beim Start nichts gesendet; der Patch merkt sich "neu senden fällig" (`S_PEND`) und schickt alle LEDs
-außer der Pegelanzeige beim nächsten Durchlauf durch den eigenen Sendeweg der Firmware neu, aber erst, wenn der
-Hauptbildschirm da ist (auch aus dem Sendeweg hing es während des Starts). Rot und Blau je 12 von 12 in
-`menu:padcolor_*`. Ob die blaue Firmware auf Batterie dimmt, hängt an POWER SAVE im Flash: im leeren blauen Flash dimmt sie
-nicht, der Fall prüft darum, dass die LEDs genau dann gedimmt sind, wenn die Firmware dimmt.
+Die Tabelle steht einmal in `tools/patch/pad_colors.py` (`LED_DIM_STEPS`, `LED_DIM_KEEP`), Patch und Emulator-Fälle lesen sie dort.
+Warum keine lineare Skala: das Bedienfeld setzt den Wert linear in die Pulsbreite um (Panel-Code `0x4EBC`, hergeleitet, siehe
+[Emulator](../emulator.md)), das Auge sieht Helligkeit aber ungefähr logarithmisch. **Gemessen am Gerät (rot, 01.12., per Auge)**
+mit der linearen Skala von vorher (`(Wert * behalten + 99) / 100`): 0 bis 50 % sahen ungedimmt aus (128 und 255 gleich hell), erst
+ab 60 % (102) wurde es dunkler, 90 % (26) war noch etwas an, 100 % aus. Die Hälfte der Stufen war damit nutzlos. Das Aufrunden war
+nicht die Ursache, weil die Werte groß sind (255 und 192, gemessen im Emulator und in
+[Note Assistant](2026-10-15-note-assistant.md)). Ob die Stufen am Gerät jede sichtbar dunkler werden, ist **offen**.
 
-**Offen, am Gerät:** wie viel Strom das spart (Stromtest, Stufen 4 bis 6), ob ein Viertel gut sichtbar bleibt, Blau ganz.
+IDLE POWER SAVE behält 100, 75, 50, 25 und 0 %; der Patch rechnet das mit `Prozent * 41 >> 4` in Teile von 256 um (256, 192,
+128, 64, 0), für diese fünf Werte genau gleich zu `(Wert * Prozent + 99) / 100`. Mit beiden geht das Dunklere raus.
 
-## Einstellbar (19.10.)
+Gespeichert wird ein Code in den vier freien Bits der Einstellungsdatei (Flags-Bits 6, 7 und 31,
+Bit 31 des Look-Worts); im Patch steht er in den Bits 12 bis 15 seines Einstellungsworts. Der Code ist der Prozentwert, den BLECH
+bis 1.4.x dort speicherte (0 = 75 % oder nie geschrieben, 1 = 80, 2 = 90, 3 = 100, 4 = 0, 5 bis 11 = 10 bis 70 %). Jeder Code
+zeigt und dimmt wie die Stufe, die ihm am nächsten liegt (bei Gleichstand die hellere; 75 % und nie geschrieben die Vorgabe 3), eine
+Datei von vorher zeigt also sofort eine Stufe und bleibt unverändert, bis WRITE den eigenen Code der Stufe schreibt (Stufe 0 bis 5:
+Code 4, 5, 7, 0, 11, 2; Stufe 3 bleibt 0, die Datei ändert sich für die Vorgabe also nicht). Eine ältere BLECH liest diese Codes als
+0, 10, 30, 75, 70 und 90 %.
 
-Wunsch vom 19.10.: wie stark gedimmt wird, sucht man selbst aus. Die Seite BLECH, CUSTOMIZATION, POWER SAVE, LED DIMMING
-geht von 0 % (gar nicht) bis 100 % (aus) in Zehnerschritten, dazu 75 %, die Vorgabe und das Viertel von oben. Gerechnet wird
-`(Wert * behalten + 99) / 100`, aufgerundet, damit eine leuchtende LED an bleibt (bei 75 % genau `(Wert + 3) / 4`). Die
-Regler-LEDs gehen weiter aus, außer bei 0 %; dann zeigen sie, was die Firmware im Power Save schickt (im Emulator für den
-VALUE-Regler 75 statt 155). Gespeichert wird die Stufe in den vier freien Bits der Einstellungsdatei (Flags-Bits 6, 7 und 31,
-Bit 31 des Look-Worts), im Patch steht sie in den Bits 12 bis 15 seines Einstellungsworts. Daneben liegt DISPLAY LIGHT, das
-frühere SAVE LIGHT unter DISPLAY: 1 bis 15 leuchten jetzt mit 3 bis 15 von 15, weil 1 von 16 am Gerät auf Batterie dunkel war
-(Rückmeldung 19.10.; im Emulator haben INTENSITY 1 und SAVE LIGHT 1 dasselbe Tastverhältnis von 1/16, der Unterschied am Gerät
-ist nicht gemessen, vermutlich die niedrigere Spannung auf Batterie).
+KNOB LEDS gilt auch im Power Save: ON gedimmt wie jede andere LED, OFF dunkel. Eine neue Stufe auf LED DIMMING (ebenso OVERLAP)
+schickt alle LEDs sofort über den Sendeweg der Firmware (Eintrag `+48` `pc_send_all`), nicht erst nach dem Menü.
 
-**Gemessen (Emulator, `menu:padcolor_power_save_led_dimming`, `_kept`, `menu:look_backlight_save_light`):** Vorgabe 75 %;
-bei 0 % bleiben alle LEDs außer den Reglern, wie sie waren; bei 100 % sind alle aus; bei 70 % zeigt jede LED
-`(Wert * 30 + 99) / 100`; nach WRITE und Neustart steht die Seite wieder auf 70 %. DISPLAY LIGHT 4 mit Blau 12: 4 von 16.
+Daneben liegt DISPLAY LIGHT (unter DISPLAY): 1 bis 15 leuchten mit 3 bis 15 von 15, weil 1 von 16 am Gerät auf Batterie dunkel
+war. Im [Emulator](../glossary.md#emulator) haben INTENSITY 1 und SAVE LIGHT 1 dasselbe Tastverhältnis von 1/16; der Unterschied am
+Gerät ist nicht gemessen.
 
-## Gerätetest 15.11.: Regler-LEDs, sofort im Menü, Stufen
+## Gemessen (Emulator, `menu:padcolor_power_save_*`, `menu:look_backlight_save_light`)
 
-Gerätetest 15.11. (rot, release/1.4.6 f56f4b7e), drei Befunde:
+- Schalter mit 1 gerufen: alle leuchtenden LEDs von 255 auf 23 (Vorgabe Stufe 3), mit 0 wieder 255. Mit eigenen Farben (Pad rot)
+  Pad 1 auf (23, 0). Mit EXIT beim Einschalten bleibt das Blau von Pad 1 bei 255.
+- Vorgabe 3; bei 0 bleiben alle LEDs wie sie waren; bei 5 leuchtet jede LED noch mit dem Wert der Tabelle; bei 2 zeigt jede LED den
+  Wert der Tabelle oben; nach WRITE und Neustart steht die Seite wieder auf 2. DISPLAY LIGHT 4 mit Blau 12: 4 von 16.
+- `menu:padcolor_power_save_led_dimming_curve`: das Rad von 0 bis 5 Stufe für Stufe, jede leuchtende LED (255) wird in jedem Schritt
+  dunkler: 255, 96, 47, 23, 11, 6.
+- `menu:padcolor_power_save_led_dimming_from_100_percent` und `_from_20_percent`: eine Datei von BLECH 1.4.x mit 100 % zeigt Stufe 5,
+  mit 20 % Stufe 1, die LEDs dimmen sofort so, die Datei bleibt dabei unverändert.
+- Die Firmware schickt beim Dimmen keinen eigenen Befehl ans Bedienfeld (Schalter mit 1: nur die zwölf Pegel-LEDs `0x4C` bis
+  `0x57` mit 120, sonst nichts). Dass Bit 3 des Codes beim Speichern verloren geht, ist ausgeschlossen.
 
-1. **Regler-LEDs:** im Power Save blieben sie dunkel, egal was KNOB LEDS sagte, und ON brachte sie nicht zurück. Ursache
-   (offline gelesen): die Regel vom 18.10. setzte jede Nachricht an die LEDs `0x00` bis `0x04` im Power Save auf 0, also auch
-   die, die ON neu schickt. Jetzt gilt KNOB LEDS auch im Power Save: ON gedimmt wie jede andere LED, OFF dunkel. Die alte Regel
-   "Regler-LEDs aus im Power Save" entfällt, OFF deckt sie ab.
-2. **Erst nach dem Menü:** eine neue Stufe auf LED DIMMING zeigte sich erst nach dem Verlassen des Menüs. Ursache (offline
-   gelesen): die Seite merkte nur "neu senden fällig" (`S_PEND`), und das Neusenden wartet auf den Hauptbildschirm (siehe Blau
-   oben). Jetzt schickt die Seite alle LEDs sofort über den Sendeweg der Firmware (neuer Eintrag +48 `pc_send_all`), ebenso
-   OVERLAP. PAD COLOR, SELECT COLOR und KNOB LEDS schickten schon sofort.
-3. **Keine Zwischenstufen:** am Gerät nur aus, ganz hell oder sehr dunkel, die Prozentzahl änderte dazwischen nichts. Im
-   Emulator rechnet der Patch jede Stufe richtig (`(Wert * behalten + 99) / 100`), und die Firmware schickt beim Dimmen keinen
-   eigenen Befehl ans Bedienfeld (**gemessen**: Schalter mit 1 auf dem Stand mit EXIT beim Einschalten, nur die zwölf
-   Pegel-LEDs `0x4C` bis `0x57` mit 120, sonst nichts). Warum das Bedienfeld die Zwischenwerte nicht zeigt, ist **offen**:
-   die Messung vom 16.10. (ein Wert je LED, alles ab 1 gleich hell) und die Beobachtung vom 18.10. (Pulsieren pulsiert flüssig)
-   widersprechen sich. Ausgeschlossen (**gemessen** im Emulator): dass Bit 3 der Stufe beim Speichern verloren geht (das
-   hätte 40 bis 70 % zu 75 bis 100 % gemacht); 70 % steht nach WRITE und Neustart wieder auf 70 %. Nächster Schritt am Gerät, nur mit Zustimmung: eine Pad-LED und eine Tasten-LED nacheinander auf
-   255, 192, 128, 64, 32, 16, 8 setzen und ansehen, einmal mit und einmal ohne Power Save.
+## Offen, am Gerät
 
+- Ob die Kurve am Gerät jede Stufe sichtbar dunkler zeigt und 90 % noch sichtbar an ist. Die Messung vom 16.10. (ein Wert je LED,
+  alles ab 1 gleich hell) widerspricht der vom 01.12. (ab 60 % dunkler) und dem flüssigen Pulsieren; die vom 01.12. ist die
+  neuere.
+- Wie viel Strom das spart und ob ein Viertel gut sichtbar bleibt, ist nicht gemessen.

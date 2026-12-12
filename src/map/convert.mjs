@@ -70,9 +70,11 @@ function fxLabelled(name, list) {
   });
 }
 
-/** A list of choices. Raw values outside the list read as unknown and are kept. */
-export function choices(name, labels, { first = 0, domain = null } = {}) {
-  const list = labels.map((label, i) => ({ raw: first + i, label }));
+/** A list of choices. Raw values outside the list read as unknown and are kept. `order` lists the raw values in the order the
+ * choices are shown, when that is not the order of the stored numbers. */
+export function choices(name, labels, { first = 0, domain = null, order = null } = {}) {
+  const all = labels.map((label, i) => ({ raw: first + i, label }));
+  const list = order ? order.map(raw => all.find(c => c.raw === raw)) : all;
   const known = new Map(list.map(c => [c.raw, c.label]));
   return {
     name, unit: null,
@@ -104,8 +106,19 @@ const PITCH_CENTS = (() => {
   return t;
 })();
 
-/** measure:2026-09-17/envelope-time, milliseconds */
-const ENV_POINTS = [[8, 30], [16, 48], [24, 85], [32, 130], [48, 275], [64, 490], [80, 700], [96, 1100], [112, 2900], [127, 5300]];
+/** The attack rates of the firmware (table 0xC00E8370, factory-check:env-rate-table); decay and release use half of each.
+ * The phase counter adds the rate 2000 times a second until it reaches 0xFFFFFF, so one stage lasts 0xFFFFFF / (rate * 2000) s. */
+export const ENV_ATTACK_RATES = [
+  11983725, 4194303, 2097151, 1048575, 524287, 399457, 322638, 270600, 233016, 204600, 182361, 164482, 149796, 137518, 127100, 118149,
+  110376, 103563, 97541, 92182, 87381, 83055, 76260, 70492, 65535, 61230, 57456, 54120, 51150, 48489, 46091, 43919,
+  41943, 39945, 38130, 36472, 34952, 33554, 32263, 31068, 29959, 28926, 26886, 25115, 23563, 22192, 20971, 19878,
+  18893, 18001, 17189, 16448, 15768, 15141, 14563, 14027, 13530, 13066, 12633, 12228, 11848, 11491, 11155, 10837,
+  10538, 10255, 9986, 9731, 9489, 9258, 9039, 8830, 8630, 8439, 8256, 8081, 7913, 7752, 7598, 7449,
+  7307, 7169, 7037, 6909, 6786, 6605, 6432, 6269, 6114, 5966, 5825, 5518, 5242, 4993, 4766, 4559,
+  4369, 4173, 3994, 3830, 3679, 3539, 3410, 3289, 3106, 2943, 2796, 2663, 2542, 2396, 2207, 1909,
+  1711, 1551, 1417, 1305, 1210, 1075, 967, 879, 806, 744, 671, 524, 430, 364, 316, 279,
+];
+const envMs = rate => 0xFFFFFF / (Math.min(Math.max(rate, 0x8B), 0x5B6DB6) * 2);
 /** measure:2026-09-17/glide-time, milliseconds */
 const GLIDE_POINTS = [[4, 10], [12, 20], [16, 30], [24, 60], [32, 90], [48, 180], [64, 321], [88, 790], [96, 1302], [104, 2011], [112, 3359], [120, 5630], [126, 5630 * 1.5]];
 /** measure:2026-09-17/cutoff-resonance-peak, dB at the corner */
@@ -219,10 +232,16 @@ export const CONVERTERS = {
     },
   }),
 
-  envTime: numeric({
-    name: "envTime", unit: "ms", domain: [0, 127],
-    fromRaw: r => Math.round(r <= 8 ? 30 : interpolate(ENV_POINTS, r, true)),
-    format: (r, v) => (r <= 8 ? "unter 30 ms" : ms(v)),
+  envAttack: numeric({
+    name: "envAttack", unit: "ms", domain: [0, 127],
+    fromRaw: r => round(envMs(ENV_ATTACK_RATES[r]), 1),
+    format: (r, v) => ms(v),
+  }),
+
+  envDecay: numeric({
+    name: "envDecay", unit: "ms", domain: [0, 127],
+    fromRaw: r => round(envMs(ENV_ATTACK_RATES[r] >> 1), 1),
+    format: (r, v) => ms(v),
   }),
 
   glideMs: numeric({
@@ -322,7 +341,8 @@ export const CONVERTERS = {
   }),
 
   patternLength: choices("patternLength", ["1 Takt", "2 Takte", "3 Takte", "4 Takte"]),
-  beat: choices("beat", ["16tel", "32tel", "8tel-Triolen", "16tel-Triolen", "8tel"]),
+  // shown as on the page BEAT with BLECHTRIBE (tools/patch/beat_eighth.py, WHEEL): 8, 16, 32, 8 Tri, 16 Tri; the stored numbers stay Korg's
+  beat: choices("beat", ["16tel", "32tel", "8tel-Triolen", "16tel-Triolen", "8tel"], { order: [4, 0, 1, 2, 3] }),
   key: choices("key", NOTE),
   scale: choices("scale", SCALES),
   voiceAssign: choices("voiceAssign", ["Mono 1", "Mono 2", "Poly 1", "Poly 2"]),

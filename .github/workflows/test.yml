@@ -35,10 +35,10 @@ jobs:
     # The suites outgrew 10 minutes (browser 10:19 on PR 27); 20 leaves room before a run counts as hung.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       # DESIGN.md against the design.md spec: a broken token reference or a failing contrast pair stops the run.
@@ -60,12 +60,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
+      # Some of the selected tests run the emulator's Python tests (test/sample-swap.test.mjs needs unicorn).
+      - run: python3 -m pip install -r tools/emu/requirements.txt
       # Some of the selected tests read the runtime patches, which are built, not committed (see unit-part).
       - run: node tools/patch/ensure-runtime.mjs
       # Every test file that names a document; the files a test reads through a helper are not Markdown (docs/messungen/*.json, images).
@@ -96,10 +98,10 @@ jobs:
     # The suites outgrew 10 minutes (browser 10:19 on PR 27); 20 leaves room before a run counts as hung.
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
       - run: npm ci
       # The runner image ships Chrome and the tests drive that one (channel "chrome"),
@@ -116,7 +118,68 @@ jobs:
       - run: |
           [ "${{ needs.browser-part.result }}" = success ] || { [ "${{ needs.browser-part.result }}" = skipped ] && [ "${{ needs.changes.result }}" = success ] && [ "${{ needs.changes.outputs.suites }}" = false ]; }
 
+  # The Blackfin worker tests (tools/emu/test_blackfin_*.py) against the QEMU worker. Without a worker they skip
+  # themselves (test/blackfin-backend.test.mjs runs them that way), so only this job tests the executed DSP code;
+  # qemu_worker_tests.sh fails on a skip that tools/dsp/qemu_gnu_only.txt does not list. The worker comes from the
+  # cache of firmware-check.yml (key: tools/dsp/**) and is built here when the cache has none.
+  dsp:
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || needs.changes.result != 'success' || needs.changes.outputs.dsp == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - run: python3 -m pip install -r tools/emu/requirements.txt
+      - id: worker
+        uses: ./.github/actions/dsp-worker
+        with:
+          build: "true"
+      - run: '[ "${{ steps.worker.outputs.found }}" = true ]'
+      - run: tools/dsp/qemu_worker_tests.sh alle
+
   # What a pull request touches. When this job fails, everything runs.
+  # data/release-notes.mjs is built from release-notes/ (tools/release-notes.mjs). A pull request that changes the notes
+  # gets the rebuilt file as one more commit from Blechy, like verified.json in verify-patches.yml; the push starts a new
+  # run, which cancels this one. Without the secrets (a fork) nothing is pushed and the unit test names the build command.
+  release-notes:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app
+        continue-on-error: true
+        with:
+          app-id: ${{ secrets.BLECHY_APP_ID }}
+          private-key: ${{ secrets.BLECHY_APP_KEY }}
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          token: ${{ steps.app.outputs.token || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Rebuild and commit
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          node tools/release-notes.mjs build
+          if git diff --quiet -- data/release-notes.mjs; then
+            echo "::notice::data/release-notes.mjs is up to date."
+            exit 0
+          fi
+          git diff --stat -- data/release-notes.mjs
+          git config user.name "blechy[bot]"
+          git config user.email "356464826+blechy[bot]@users.noreply.github.com"
+          git commit -m "chore(release-notes): rebuild data/release-notes.mjs" -m "Built from release-notes/ by the workflow Test, run $GITHUB_RUN_ID." -- data/release-notes.mjs
+          if git push origin "HEAD:refs/heads/$BRANCH"; then
+            echo "::notice::pushed the rebuilt data/release-notes.mjs to $BRANCH."
+          else
+            echo "::warning::could not push to $BRANCH (moved on or no token); run: node tools/release-notes.mjs build"
+          fi
+
   changes:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -125,10 +188,11 @@ jobs:
       pull-requests: read
     outputs:
       native: ${{ steps.filter.outputs.native }}
+      dsp: ${{ steps.filter.outputs.dsp }}
       suites: ${{ steps.filter.outputs.suites == 'true' || steps.documents.outputs.other == 'true' }}
     steps:
       # A file counts as "other" when it matches every pattern: outside Markdown, thoughts/ and .github/.
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: documents
         with:
           predicate-quantifier: every
@@ -138,7 +202,7 @@ jobs:
               - '!**/*.md'
               - '!thoughts/**'
               - '!.github/**'
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -151,6 +215,7 @@ jobs:
               - '.github/workflows/test.yml'
               - '.github/workflows/firmware-check.yml'
               - '.github/workflows/verify-patches.yml'
+              - '.github/workflows/fork-check.yml'
               - '.github/workflows/release.yml'
               - '.github/workflows/automerge.yml'
               - '.github/workflows/release-merge.yml'
@@ -170,6 +235,14 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
               - '.github/workflows/test.yml'
+            # what the Blackfin worker tests build or run (job dsp)
+            dsp:
+              - 'tools/dsp/**'
+              - 'tools/emu/blackfin_*.py'
+              - 'tools/emu/test_blackfin_*.py'
+              - 'tools/emu/requirements.txt'
+              - '.github/actions/dsp-worker/**'
+              - '.github/workflows/test.yml'
 
   # native-midi is not a required check; a pull request that touches nothing it builds or runs skips it.
   # The container of docker-compose.yaml starts, serves the page and its emulator, and keeps the card in ./SD.
@@ -179,7 +252,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # The runner's user is not UID 1000, the container's node user is: the folder has to let it write.
       - run: mkdir SD && chmod 777 SD
       - run: docker compose up --build --detach
@@ -215,12 +288,12 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
@@ -235,14 +308,7 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        run: |
-          # the runner's mirror list starts with azure.archive.ubuntu.com, which went down on 2026-11-11 together
-          # with archive.ubuntu.com; apt spreads requests over every mirror in the list, so list only kernel.org
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo http://mirrors.edge.kernel.org/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
       - run: npm ci
       - run: npm run setup:emu
       - run: npm run build:site
@@ -254,15 +320,17 @@ jobs:
       - name: Own virtual MIDI ports
         if: runner.os == 'macOS'
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib midi::backend::tests::virtual_ports -- --ignored --nocapture
-      # Exit 75: CoreMIDI refused the smoke's client (src-tauri/examples/midi-smoke.rs); a new process is tried, any other failure stops.
+      # Exit 75: CoreMIDI refused the smoke's client; exit 76: the webview's page script had not started after 30 s
+      # (a hang seen on the runner, the smoke prints the stage it stopped at). Both are tried again in a new process,
+      # any other failure stops. See src-tauri/examples/midi-smoke.rs.
       - name: WebKit MIDI bridge
         if: runner.os == 'macOS'
         run: |
           for attempt in 1 2 3; do
             cargo run --manifest-path src-tauri/Cargo.toml --example midi-smoke && exit 0
             code=$?
-            [ "$code" = 75 ] || exit "$code"
-            echo "CoreMIDI refused the client, attempt $attempt"
+            [ "$code" = 75 ] || [ "$code" = 76 ] || exit "$code"
+            echo "Smoke start failed with exit code $code (75 CoreMIDI refused the client, 76 webview hung), attempt $attempt"
             sleep 10
           done
-          exit 75
+          exit "$code"

@@ -28,7 +28,7 @@ async function open(page) {
   await page.goto(`${h.url}#baukasten`);
   await page.locator("#cee-bk-fx-catalog li").first().waitFor();
 }
-const openCard = (page, list, name) => page.locator(`${list} li`, { hasText: name }).locator(".cee-catalog-open").click();
+const openCard = (page, list, name) => page.locator(`${list} li`, { hasText: name }).locator(".ui-card-link").click();
 
 test("Baukasten is open without firmware; five sub-pages; a card opens in the editor and saves under Meine Effekte", async () => {
   const page = await h.page();
@@ -46,6 +46,8 @@ test("Baukasten is open without firmware; five sub-pages; a card opens in the ed
   await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor();
   assert.equal(await page.locator("#cee-bk-detail-title").textContent(), "Short Delay");
   assert.deepEqual(await page.locator("#cee-bk-detail-head .actions .btn").allTextContents(), ["Herunterladen", "Aufs Gerät", "Als eigenen Effekt bearbeiten"]);
+  assert.equal(await page.locator("#cee-bk-detail-load").isDisabled(), true, "no device and no emulator: nothing to load onto");
+  assert.equal(await page.getAttribute("#cee-bk-detail-load", "title"), "Weder Emulator noch Gerät verbunden. Schalte den Emulator ein oder verbinde die Electribe.");
   assert.equal(await page.locator("#cee-bk-detail-blocks input[type=range]:not(:disabled)").count(), 0, "the catalog's values are read only");
   assert.equal(await page.locator(".cee-shelf-tabs").isVisible(), false);
   await page.click("#cee-bk-detail-own");
@@ -126,7 +128,7 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
   await open(page);
   await page.click("#cee-baukasten-page-editor");
   await page.click("#cee-bk-new-ifx");
-  assert.equal(await page.locator("#cee-bk-blocks .cee-bk-block").count(), 2, "an insert effect has two blocks");
+  assert.equal(await page.locator("#cee-bk-blocks .ui-card").count(), 2, "an insert effect has two blocks");
   // Abbrechen goes back to the start; with nothing changed it does not ask.
   await page.click("#cee-bk-fx-cancel");
   await page.locator("#cee-bk-fx-start").waitFor();
@@ -139,15 +141,16 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
   assert.ok(await page.locator("#cee-bk-palette .cee-bk-group h3").count() >= 4, "the blocks come by group");
   await page.locator("#cee-bk-palette .cee-bk-unit", { hasText: "Chorus" }).click();
   await page.locator("#cee-bk-block-1 h4", { hasText: "Chorus" }).waitFor();
-  // What crashes behind another block (measured, data/findings.mjs) cannot be picked for block 2.
+  // What fails behind another block (measured, data/findings.mjs) cannot be picked for block 2.
   await page.locator("#cee-bk-block-2").getByRole("button", { name: "Baustein wählen" }).click();
-  const decimator = page.locator("#cee-bk-palette .cee-bk-unit:disabled", { hasText: "Stürzt an zweiter Stelle ab" }).filter({ hasText: "Lo-Fi (Decimator)" });
-  assert.equal(await decimator.count(), 1, "the decimator crashes in block 2 and cannot be picked there");
+  const ringMod = page.locator("#cee-bk-palette .cee-bk-unit:disabled", { hasText: "Bleibt an zweiter Stelle stumm" }).filter({ hasText: "Ringmodulator" });
+  assert.equal(await ringMod.count(), 1, "the ring modulator is silent in block 2 and cannot be picked there");
+  assert.equal(await page.locator("#cee-bk-palette .cee-bk-unit:not(:disabled)", { hasText: "Lo-Fi (Decimator)" }).count(), 1, "the stage2-memory patch frees the decimator in block 2");
   // Freed on purpose for a test, it can be picked; the switch says the risk.
   await page.locator("label.ui-switch:has(#cee-bk-risky)").click();
-  assert.equal(await page.locator("#cee-bk-palette .cee-bk-unit:not(:disabled)", { hasText: "Lo-Fi (Decimator)" }).count(), 1, "freed, the decimator can be picked in block 2");
+  assert.equal(await page.locator("#cee-bk-palette .cee-bk-unit:not(:disabled)", { hasText: "Ringmodulator" }).count(), 1, "freed, the ring modulator can be picked in block 2");
   await page.locator("label.ui-switch:has(#cee-bk-risky)").click();
-  assert.equal(await decimator.count(), 1, "switched off, it is barred again");
+  assert.equal(await ringMod.count(), 1, "switched off, it is barred again");
   await page.locator("#cee-bk-palette .ui-dialog-foot .btn").click();
   // Parameters stop where the device stops (data/map/fx-params.mjs), and a control can be added.
   assert.equal(await page.getAttribute("#cee-bk-p-0-dry_wet", "max"), "100");
@@ -161,7 +164,7 @@ test("a new insert effect: two blocks from the palette, a name; Meine Effekte op
   await page.click("#cee-baukasten-page-mine");
   const own = page.locator("#cee-bk-mine li", { hasText: "Breit" });
   assert.match(await own.textContent(), /Insert-Effekt/);
-  await own.locator(".cee-catalog-open").click();
+  await own.locator(".ui-card-link").click();
   assert.equal(await page.inputValue("#cee-bk-fx-name"), "Breit");
   assert.deepEqual(await severeViolations(page), [], "axe, the editor with a block");
   await page.click("#cee-baukasten-page-mine");

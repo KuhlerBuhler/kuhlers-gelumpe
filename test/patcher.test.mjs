@@ -119,8 +119,8 @@ test("itemsFor: the items of a set that apply to a build, one per id", () => {
   const set = { items: [{ id: "a" }, { id: "f" }, { id: "f" }], patches: [{ id: "a", builds: ["hacktribe", "stock"] }, { id: "f", builds: ["hacktribe"] }, { id: "f", builds: ["stock"] }] };
   assert.deepEqual(itemsFor(set, "hacktribe"), [set.items[0], set.items[1]]);
   assert.deepEqual(itemsFor(set, "stock"), [set.items[0], set.items[2]]);
-  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ht-osc", "beat-eighth", "touch-scale-zero", "value-popup", "update-guard", "blech-version", "doom-loader", "blech-sysex"]);
-  assert.equal(itemsFor(BLECH_SET, "stock").length, itemsFor(BLECH_SET, "hacktribe").length + 2, "the synth filters and the Hacktribe oscillators are for Korg's build only");
+  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ht-osc", "grooves-scales", "beat-eighth", "touch-scale-zero", "value-popup", "stage2-memory", "voice-refresh", "update-guard", "blech-version", "doom-loader", "import-slots", "egg-sample", "blech-sysex"]);
+  assert.equal(itemsFor(BLECH_SET, "stock").length, itemsFor(BLECH_SET, "hacktribe").length + 3, "the synth filters, the Hacktribe oscillators and the grooves and scales are for Korg's build only");
 });
 
 test("BLECH is the set data/patches/blech.json: every patch it lists, in its order, with its id and a label from the app's tables", async () => {
@@ -128,7 +128,7 @@ test("BLECH is the set data/patches/blech.json: every patch it lists, in its ord
   const listed = readFile(BLECH_SET_URL).patches;
   assert.deepEqual(BLECH.map(p => p.url), listed);
   assert.ok(BLECH.length > 3, "the whole set, not three of its patches");
-  for (const id of ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "synth-filters", "power-off", "blech-sysex"]) assert.ok(BLECH.some(p => p.id === id), id);
+  for (const id of ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "synth-filters", "power-off", "blech-sysex"]) assert.ok(BLECH.some(p => p.id === id), id);
   BLECH.forEach((p, i) => {
     const file = readFile(p.url);
     assert.equal(p.id, file.id);
@@ -340,7 +340,24 @@ test("your Hacktribe file: the page's result is apply.mjs --set data/patches/ble
   }
 });
 
-test("your original Korg 2.02 file is recognised as the original", { skip: STOCK ? false : "E2_STOCK_VSB not set" }, async () => {
+const LANG_DE = fileURLToPath(new URL("../data/patches/lang-de.json", import.meta.url));
+
+test("your Hacktribe file with German menus: the page's result is apply.mjs --set blech.json --patch lang-de.json, byte for byte", { skip: !VSB ? "E2_VSB not set" : existsSync(LANG_DE) ? false : "data/patches/lang-de.json not built" }, async () => {
+  const vsb = new Uint8Array(readFileSync(VSB));
+  if ((await classify(vsb, BLECH_SET.patches)).kind === "blech") return;
+  const res = await applyPatches(vsb, [...BLECH_SET.patches, JSON.parse(readFileSync(LANG_DE, "utf8"))]);
+  assert.equal(res.ok, true, res.reasons.join(" "));
+  const dir = mkdtempSync(join(tmpdir(), "cee-patcher-"));
+  try {
+    const out = join(dir, "NEW.VSB");
+    execFileSync(process.execPath, [fileURLToPath(new URL("../tools/patch/apply.mjs", import.meta.url)), "--vsb", VSB, "--set", fileURLToPath(new URL(`../${BLECH_SET_URL}`, import.meta.url)), "--patch", LANG_DE, "--out", out], { stdio: "pipe" });
+    assert.equal(await sha256(res.bytes), await sha256(new Uint8Array(readFileSync(out))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("your original Korg 2.02 file is recognised as the original",{ skip: STOCK ? false : "E2_STOCK_VSB not set" }, async () => {
   assert.equal((await classify(new Uint8Array(readFileSync(STOCK)), [])).kind, "stock");
 });
 
@@ -625,12 +642,15 @@ test("wizard goals: every firmware offers the targets it can reach, the blue und
   const ids = (runs, hw) => goalsFor(runs, hw).map(g => (g.locked ? `${g.id}!` : g.id));
   for (const hw of ["red", "blue"]) {
     assert.deepEqual(ids("korg", hw), ["blech", "blechHt"]);
-    assert.deepEqual(ids("blech", hw), ["updateUsb", "updateCard", "blechHt", "original"]);
+    assert.deepEqual(ids("blech", hw), ["blech", "blechHt", "original"], "the running BLECH built anew comes first, no update of the card's file");
   }
   assert.deepEqual(ids("ht", "red"), ["blech", "blechHt", "original"]);
   assert.deepEqual(ids("ht", "blue"), ["blech!", "blechHt", "original"]);
-  assert.deepEqual(ids("blechHt", "red"), ["updateUsb", "updateCard", "blech", "original"]);
-  assert.deepEqual(ids("blechHt", "blue"), ["updateUsb", "updateCard", "blech!", "original"]);
+  assert.deepEqual(ids("blechHt", "red"), ["blechHt", "blech", "original"]);
+  assert.deepEqual(ids("blechHt", "blue"), ["blechHt", "blech!", "original"], "BLECH + Hacktribe anew stays open on the blue, BLECH alone not");
+  for (const runs of ["korg", "ht", "blech", "blechHt"]) for (const hw of ["red", "blue"]) {
+    assert.ok(goalsFor(runs, hw).every(g => ["blech", "blechHt", "original"].includes(g.id)), `${runs} on the ${hw}: only goals that name the result`);
+  }
   assert.equal(goalsFor("ht", "blue")[0].locked, "patcher.wiz.blech.blueHt");
   assert.deepEqual(goalsFor(null, "red"), []);
   assert.deepEqual(["korg", "ht", "blech", "blechHt", null].map(runsHacktribe), [false, true, false, true, false]);
@@ -657,8 +677,10 @@ test("wizard goals: a taken file that does not fit the goal is named", () => {
   assert.equal(goalMismatch("blechHt", of("synth"), "blue"), "patcher.goal.wrong.blue");
   assert.equal(goalMismatch("blechHt", of("stock"), "blue"), null, "Hacktribe for the blue is made from the red's file");
   assert.equal(goalMismatch("blechHt", of("hacktribe"), "red"), null);
-  assert.equal(goalMismatch("updateCard", of("hacktribe"), "red"), null);
   assert.equal(goalMismatch("original", {}, "red"), null, "no file, nothing to name");
+  // the BLECH that runs, built anew: Korg's file fits it as it fits the build from the original
+  for (const hw of ["red", "blue"]) assert.equal(goalMismatch("blech", of(hw === "blue" ? "synth" : "stock"), hw), null);
+  for (const hw of ["red", "blue"]) assert.equal(goalMismatch("blechHt", of("stock"), hw), null);
 });
 
 test("headFor: Hacktribe for the blue keeps the Sampler head once Hacktribe runs on it", () => {
