@@ -187,7 +187,7 @@ export function drawFeature(canvas, src) {
 const pictures = [];
 /** A canvas for an entry's picture; drawn once the list is in the page, where the canvas has its colours. */
 function pictureOf(f) {
-  const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
+  const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb ui-card-media", width: 128, height: 64 });
   canvas.setAttribute("aria-hidden", "true");
   pictures.push([canvas, f.image]);
   return canvas;
@@ -196,12 +196,14 @@ function pictureOf(f) {
 export function featuresPage(root) {
   const groups = [...new Set(FEATURES.map(f => f.group))];
   root.replaceChildren(
-    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t("features.title") })]),
-    el("p", { className: "muted", textContent: t("features.lead") }),
-    ...groups.map(group => el("section", { className: "ui-section cee-feature-group" }, [
-      el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", textContent: t(group) })]),
-      group === SOON ? el("p", { className: "muted", id: "cee-features-soon-lead", textContent: t("features.soonLead") }) : null,
-      el("ul", { className: "cee-features" }, FEATURES.filter(f => f.group === group).map(f => el("li", { className: "cee-feature", id: `cee-feature-${f.id}` }, [
+    el("div", { className: "cee-sec" }, [
+      el("h1", { className: "cee-home-title", textContent: t("features.title") }),
+      el("p", { textContent: t("features.lead") }),
+    ]),
+    ...groups.map(group => el("section", { className: "cee-sec" }, [
+      el("h2", { textContent: t(group) }),
+      group === SOON ? el("p", { id: "cee-features-soon-lead", textContent: t("features.soonLead") }) : null,
+      el("ul", { className: "ui-card-grid" }, FEATURES.filter(f => f.group === group).map(f => el("li", { className: f.image ? "ui-card ui-card--media" : "ui-card", id: `cee-feature-${f.id}` }, [
         f.image ? pictureOf(f) : null,
         el("h3", { textContent: t(f.title) }),
         el("p", { textContent: t(f.text) }),

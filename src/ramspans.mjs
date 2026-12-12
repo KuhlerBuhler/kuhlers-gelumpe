@@ -27,7 +27,7 @@ const span = a => `${hex(a.start)}..${hex(a.end)}`;
 const isEsx = patch => Array.isArray(patch.builds) && patch.builds.includes("esx");
 
 /** The bytes of the image a patch writes, as { patch, start, end, what } in RAM addresses. */
-export function writtenAreas(patch) {
+export function writtenAreas(patch, { strict = false } = {}) {
   const out = [];
   const esx = isEsx(patch);
   for (const change of patch.changes ?? []) {
@@ -40,10 +40,11 @@ export function writtenAreas(patch) {
         file = f.where.offset;
         length = typeOf(f).width;
       }
-      if (!Number.isInteger(file) || !Number.isInteger(length)) continue;
+      if (!Number.isInteger(file) || !Number.isInteger(length)) throw new Error("unresolved change");
       const start = esx ? file - (ESX_HEAD.end - ESX_HEAD.start) + ESX_IMAGE.start : file - HEADER + IMAGE_BASE;
       out.push({ patch: patch.id, start, end: start + length, what: change.note ?? change.field ?? "change" });
     } catch {
+      if (strict) throw new Error(`${patch.id}: change at file ${change.file} has no address`);
       continue; // applyPatches reports a change it cannot place
     }
   }

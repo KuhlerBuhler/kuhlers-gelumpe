@@ -2,6 +2,24 @@
 
 Stand 20. November 2026. **Offline neu gerechnet:** vollständige BLECH-Sätze auf develop `d4a401e87b4ebcd423f28b45d7e9850f5aaaaa4f`, Vergleich main `3b207cf8cfecd43af93e3657ff12b9867694ccb1`. Die Laufzeitpatches aller drei Builds wurden jeweils aus diesem Quellstand neu gebaut. Keine Originalfirmware gelesen, kein neuer Geräteversuch. Die [DSP](../glossary.md#dsp)-Grenzen stammen aus den unten genannten früheren Messungen und dem aktuellen Patchcode.
 
+## Neu gerechnet am 10. Dezember 2026
+
+**Offline gerechnet** mit dem [Platzbericht](../hintergrund/patch-effizienz.md#platzbericht-der-patches) (`tools/patch-space-report.mjs`) auf develop `31ec20b706dc7361fe52e4ba330ebf0c7bf94e5c`, gleiche Methode wie unten: freie Intervalle aus `data/patch-ram.mjs` (nur im Abbild), minus geschriebene Bytes, minus eigene RAM-Zuordnungen, minus Sprachslot.
+
+| Build | Freie Intervalle | Beschrieben oder reserviert | Unbeansprucht | Größte zusammenhängende Lücke |
+|---|---:|---:|---:|---:|
+| Stock, roter Sampler | 784.148 Byte | 634.037 Byte | **150.111 Byte** (57 Lücken) | 123.136 Byte, `[0xC01D7B00, 0xC01F5C00)` |
+| Hacktribe | 722.116 Byte | 591.328 Byte | **130.788 Byte** (48 Lücken) | 123.136 Byte, `[0xC01D7B00, 0xC01F5C00)` |
+| Nativer Synth | 911.356 Byte | 596.302 Byte | **315.054 Byte** (54 Lücken) | 125.952 Byte, `[0xC01D7000, 0xC01F5C00)` |
+
+Warum die Zahlen über denen vom 20. November liegen, hergeleitet aus dem Code:
+
+- Der Plugin-Pool (128 KiB) liegt nicht mehr im Abbild, sondern ab `0xC276F000` darüber (`tools/patch/script_hooks.py`, `POOL`). Sein alter Platz `0xC01D7000` bis `0xC01F7000` ist bis auf `voice-refresh` am Anfang und zwei kleine Stücke am Ende frei, siehe [patcher.md](../patcher.md). Daher kommt die große Lücke in allen drei Builds.
+- Der Lauf `0xC014B300` bis `0xC014EE00` (15.104 Byte) ist als freies Intervall dazugekommen; der zweite Codeabschnitt der Laufzeit belegt ihn fast ganz.
+- Beim roten Original zählt der Lauf `0xC013C0B0` bis `0xC014B300` (62.032 Byte, `STOCK_FREE_RUNS`) mit, in dem `grooves-scales` die Grooves und Skalen von Hacktribe ablegt. Die Rechnung vom 20. November zählte für Stock dieselben Intervalle wie für Hacktribe.
+
+Die Abschnitte darunter sind die Rechnung vom 20. November und bleiben als Messprotokoll stehen.
+
 ## Kurzfassung
 
 Der ARM-Teil ist noch erweiterbar. Im aktuellen Stock-Satz bleiben rund **50 KiB**, mit Hacktribe rund **53 KiB** und im nativen Synth rund **210 KiB** innerhalb der vermessenen Patchflächen unbeschrieben und unreserviert. Diese Summe verteilt sich auf viele Lücken und enthält Reststücke bestehender Bausteine. Sie ist kein einzelner neu vergebbarer Codeblock.

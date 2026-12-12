@@ -100,8 +100,11 @@ def file_hash(path):
 
 def used():
     """{file: sha256} of everything this process has loaded or opened so far, or None when a file it opened is
-    gone (a file a task read and deleted cannot be checked later)."""
+    gone (a file a task read and deleted cannot be checked later). A file that is gone from the temp directory is left
+    out instead: the run made it, so it is no input. tempfile.gettempdir() alone opens and deletes a probe file there on
+    its first call (every Machine does that through native_build.py), and returning None for it kept no result at all."""
     outside = _outside()
+    temp = os.path.realpath(tempfile.gettempdir()) + os.sep
     files = set()
     for module in list(sys.modules.values()):
         f = getattr(module, "__file__", None)
@@ -118,6 +121,8 @@ def used():
         if real.startswith(outside) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
             continue
         sha = file_hash(real)
+        if sha is None and real.startswith(temp):
+            continue
         if sha is None:
             return None
         deps[_name(real)] = sha

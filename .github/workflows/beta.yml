@@ -1,13 +1,11 @@
-# The beta: every push to develop builds the app for all systems and replaces the prerelease "beta" with it
-# (tools/beta-release.mjs). Apps with "Beta-Versionen installieren" on update to it by themselves (site/app/update.mjs).
+# The beta: started by hand on develop (Actions > Beta > Run workflow), it builds the app for all systems and replaces
+# the prerelease "beta" with it (tools/beta-release.mjs). Merges to develop do not start it. Apps with "Beta-Versionen installieren" on update to it by themselves (site/app/update.mjs).
 # A pull request that changes this workflow or the script builds the same way and publishes nothing (dry run), and so
 # does a run started by hand on any branch but develop. A published beta is posted to the Discord channel behind the
 # secret DISCORD_BETA_WEBHOOK (tools/discord-release.mjs, no ping); without the secret nothing is posted.
 name: Beta
 
 on:
-  push:
-    branches: [develop]
   pull_request:
     paths:
       - .github/workflows/beta.yml
@@ -17,7 +15,7 @@ on:
 permissions:
   contents: read
 
-# A newer merge makes the build before it pointless; only the newest beta goes out.
+# A newer start makes the build before it pointless; only the newest beta goes out.
 concurrency:
   group: beta-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true

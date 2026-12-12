@@ -8,6 +8,7 @@
 const PATTERN_DIFF = "measure:2026-09-16/pattern-diff";
 const CC = "measure:2026-09-16/cc-map";
 const CHAIN = "measure:2026-10-10/pattern-kette-import";
+const PAINT = "derived:tools/patch/script_paint_osc.s, emulator cases tools/emu/paint_osc_cases.py";
 const SPEC = "korg-spec:MIDI Implementation, Table 1";
 const PART_SPEC = "korg-spec:MIDI Implementation, Table 6";
 const MOTION_SPEC = "korg-spec:MIDI Implementation, Table 5";
@@ -102,6 +103,12 @@ export default {
       live: live("0xC004A5D4", "0xC00446B4", PAT, true, NOTIFY) }),
     f("pattern.syncGroup", l("Sync Group"), 15232, { area: "pattern", type: "u16le", convert: "syncGroup", range: [0, 999], source: "measured", evidence: "measure:2026-11-06/plugin-api21-pattern-parts",
       note: "Gelumpe-Feld, das die Korg-Firmware nicht kennt: Seite SYNC GROUP im EDIT-Menü, 0 heißt aus" }),
+    f("pattern.paintWaveDrawn", l("DRAW WAVE: gemalt", "DRAW WAVE: drawn"), 15107, { area: "pattern", convert: "plain255", range: [0, 255], edit: "expert", source: "derived", evidence: PAINT,
+      note: "Gelumpe-Feld, das die Korg-Firmware nicht kennt: 1, sobald in diesem Pattern eine Welle gemalt wurde; sonst spielt Sample 499 den Sinus" }),
+    f("pattern.paintWave", l("DRAW WAVE: Punkt", "DRAW WAVE: point"), 15108, { area: "pattern", repeat: [{ count: 64, stride: 1, label: l("Punkt", "Point") }], convert: "plain255", range: [0, 255], edit: "expert", source: "derived", evidence: PAINT,
+      note: "Punkte 1 bis 64 der gemalten Welle, 128 ist die Mitte" }),
+    f("pattern.paintWaveHigh", l("DRAW WAVE: Punkt ab 65", "DRAW WAVE: point from 65"), 15234, { area: "pattern", repeat: [{ count: 64, stride: 1, label: l("Punkt", "Point") }], convert: "plain255", range: [0, 255], edit: "expert", source: "derived", evidence: PAINT,
+      note: "Punkte 65 bis 128 der gemalten Welle, hinter der Sync Group" }),
 
     f("motion.part", l("Motion: Part"), 256, { area: "motion", repeat: [{ count: 24, stride: 1, label: l("Slot") }], convert: "motionPart", range: [0, 17], edit: "expert", source: "korg-spec", evidence: MOTION_SPEC, note: "am Gerät nicht geprüft" }),
     f("motion.destination", l("Motion: Ziel", "Motion: destination"), 280, { area: "motion", repeat: [{ count: 24, stride: 1, label: l("Slot") }], convert: "motionDestination", range: [0, 19], edit: "expert", source: "korg-spec", evidence: MOTION_SPEC, note: "am Gerät nicht geprüft" }),

@@ -101,7 +101,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   // the group at all (render), so the arrow keys never land on it.
   const release = RELEASE_NOTES[0].version;
   const patchGroup = choiceGroup("cee-patch-esx-patch", t("patcher.patch.ask"));
-  const latestItem = choiceCard("cee-patch-esx-patch-latest", "latest", [el("strong", { textContent: t("patcher.patch.latest") }), el("span", { textContent: t("patcher.esx.patch.latest.note", { version: release }) })], pickSource);
+  const latestItem = choiceCard("cee-patch-esx-patch-latest", "latest", [el("strong", { className: "ui-card-title", textContent: t("patcher.patch.latest") }), el("span", { textContent: t("patcher.esx.patch.latest.note", { version: release }) })], pickSource);
   const ownItem = choiceCard("cee-patch-esx-patch-own", "own", cardText("patcher.esx.patch.own", "patcher.esx.patch.own.note"), pickSource);
   patchGroup.replaceChildren(ownItem);
   const noSet = el("p", { className: "muted", id: "cee-patch-esx-no-set", textContent: t("patcher.esx.noSet"), hidden: true });
@@ -120,9 +120,9 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   const testInputs = TESTS.map(([value, name, sub]) => {
     const radio = el("input", { type: "radio", name: "cee-patch-esx-test", value, checked: value === testChoice, className: "ui-sr-only" });
     radio.addEventListener("change", () => { if (radio.checked) { testChoice = value; render(); } });
-    return { value, radio, label: choiceItem([el("label", { className: "cee-entry-step cee-patch-card" }, [radio, el("strong", { textContent: t(name) }), el("span", { textContent: t(sub) }), mark()])]) };
+    return { value, radio, label: choiceItem([el("label", { className: "ui-card ui-card--selected" }, [radio, el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub) }), mark()])]) };
   });
-  const testGroup = el("ul", { className: "cee-entry-steps", id: "cee-patch-esx-test" }, testInputs.map(input => input.label));
+  const testGroup = el("ul", { className: "ui-card-grid", id: "cee-patch-esx-test" }, testInputs.map(input => input.label));
   testGroup.setAttribute("role", "radiogroup");
   testGroup.setAttribute("aria-label", t("patcher.test.title"));
   const consent = el("input", { type: "checkbox", id: "cee-patch-esx-consent" });

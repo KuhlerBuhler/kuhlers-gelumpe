@@ -54,6 +54,19 @@ export function e2Outline(label) {
     + `</g>`);
 }
 
+/**
+ * The same Electribe at icon size, for the navbar: the case, the display, the touch pad and the 16 pads. Knobs and the
+ * small keys would merge into one blur at that size, so they stay away.
+ */
+export function e2Icon(label) {
+  return svg("cee-e2-icon", label, `<g fill="none" stroke="currentColor" stroke-width="7">`
+    + `<rect x="3.5" y="3.5" width="${W - 7}" height="${H - 7}" rx="10"/>`
+    + rect(SCREEN, 3) + rect(TOUCHPAD, 4)
+    + `</g><g fill="currentColor">`
+    + PADS.map(p => rect(p, 2)).join("")
+    + `</g>`);
+}
+
 /** The six keys right of the display by their place in BUTTONS, in pairs as on the panel (panel.mjs). */
 const KEYS = { editLeft: 8, editRight: 9, menu: 10, exit: 11, shift: 12, write: 13 };
 

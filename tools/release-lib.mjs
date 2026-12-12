@@ -299,13 +299,13 @@ export function releaseBody(notesText, version, names) {
  */
 export const BASE_BRANCH = "develop";
 export const RELEASE_COMMIT = "@release-commit";
-export const VERSION_FILES = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "data/patches/blech-version.json", "data/patches/blech-version-synth.json"];
+export const VERSION_FILES = ["package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock", "data/app-version.mjs", "data/patches/blech-version.json", "data/patches/blech-version-synth.json"];
 
 export function planRelease({ tag, sha, assets, older, repo, bump = false, notes = null }) {
   const steps = [];
   if (bump) {
     steps.push({
-      what: `Version ${tag.slice(1)} in die Dateien schreiben (package.json, tauri.conf.json, Cargo.toml, Cargo.lock, blech-version.json)`,
+      what: `Version ${tag.slice(1)} in die Dateien schreiben (package.json, tauri.conf.json, Cargo.toml, Cargo.lock, app-version.mjs, blech-version.json)`,
       cmd: "node",
       args: ["tools/set-version.mjs", tag],
     }, {
@@ -323,7 +323,7 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
     cmd: "gh",
     args: ["release", "create", tag, ...assets, "--repo", repo, "--target", bump ? RELEASE_COMMIT : sha, "--title", tag, ...(notes ? ["--notes-file", notes] : ["--generate-notes"]), "--latest", "--discussion-category", "Announcements"],
   });
-  // The beta (tools/beta-release.mjs) is a channel of its own, replaced with every merge to develop: it stays.
+  // The beta (tools/beta-release.mjs) is a channel of its own, replaced by the next beta: it stays.
   for (const old of older.filter(t => t !== tag && t !== BETA_TAG)) {
     steps.push({
       what: `Altes Release ${old} löschen (der Tag bleibt)`,
@@ -334,7 +334,7 @@ export function planRelease({ tag, sha, assets, older, repo, bump = false, notes
   return steps;
 }
 
-/** The one prerelease .github/workflows/beta.yml replaces with every merge to develop. */
+/** The one prerelease .github/workflows/beta.yml replaces each time it runs on develop. */
 export const BETA_TAG = "beta";
 
 /**

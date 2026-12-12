@@ -30,6 +30,7 @@ import fat32  # noqa: E402
 import firmware  # noqa: E402
 import sample_seek_cases  # noqa: E402
 import sample_swap as spec  # noqa: E402
+from tools.patch.script_hooks import DRAWN_WAVE_AT  # noqa: E402
 import sampleset  # noqa: E402
 from machine import DSP_DATA, Machine, load_flash, STOCK_BOOT_LIMIT_S  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
@@ -479,7 +480,7 @@ def case_eviction(payload, flash):
             evicted_name |= (not box.resident(500) and pointer == NAMES + 500 * 32 + 12
                              and bytes(box.m.uc.mem_read(pointer, 16)).split(b'\0', 1)[0] == b's500')
         clean, extents = box.no_overlap()
-        top = max((e for _, e in extents), default=DSP_MIN)
+        top = max((e for b, e in extents if b != DRAWN_WAVE_AT), default=DSP_MIN)   # DRAWN WAVE's fixed place is no swap sample
         rows.append(dict(pattern=n, switched=hit, live=live, pcm_equal=pcm, resident=box.residents(), top=hex(top)))
         ok = ok and hit and live and pcm and clean and top <= DSP_MIN + spec.DSP_GUARD + cap
     mark_cleared = box.u32(mark_at) == 0
@@ -776,7 +777,7 @@ def case_memory_line(payload, flash):
         box.run(0.5)
     box.key("stop", 0.3)
     clean, extents = box.no_overlap()
-    used = sum(min(e, lo + cap) - max(b, lo) for b, e in extents if e > lo)
+    used = sum(min(e, lo + cap) - max(b, lo) for b, e in extents if e > lo and b < lo + cap)
     cursor = box.u32(CURSOR)
     gaps = (cursor - lo) - used
     expected = cap - used
@@ -1557,6 +1558,83 @@ def case_a_broken_entry_costs_only_its_slot(payload, flash):
     return out
 
 
+SE_MODEL_PTR = 0xC0345A08          # the sample model's pointer: +0x3FC the slot SAMPLE EDIT shows (sample_swap.SE_MODEL_PTR)
+SE_GO_PAGE = 0xC0069538            # SAMPLE EDIT's page setter (screen, page); page 9 is DELETE SAMPLE
+
+
+def case_sample_edit_lists_every_slot(payload, flash):
+    """SAMPLE EDIT's sample choice steps through every slot e2sSample.all holds, not only the ones in the DSP: the swap starts with
+    the live pattern's samples only, so before, the dial stayed on them and the rest of the library could not be edited. Choosing
+    an unloaded slot loads it (the PCM is the file's); a slot whose record is broken is listed too, fails its load without
+    stopping the swap and can be deleted on DELETE SAMPLE. Back on the main screen the pattern's own sample comes back."""
+    samples = small(range(500, 508))
+    whole = bytearray(sampleset.build({int(k): tuple(v) for k, v in samples.items()}))
+    at = struct.unpack_from("<I", whole, 16 + 504 * 4)[0]
+    whole[at + 8:at + 64] = bytes(range(56))                # the record of 504 is garbage, its header entry is fine
+    broken = bytes(whole)
+    path = f"KORG/{cardstore.card_folder(bytes(payload))}/Sample/e2sSample.all"
+
+    def rewrite(box):
+        volume = fat32.Volume(box.m.mmc.card.medium.data)
+        try:
+            volume.delete(path)
+            volume.write(path, broken)
+        finally:
+            volume.close()
+
+    def library(box):
+        volume = fat32.Volume(bytes(box.m.mmc.card.medium.data))
+        try:
+            return volume.read(path)
+        finally:
+            volume.close()
+
+    box = Box(payload, flash, samples, [500], cap=0x40000, record_dsp=True, before_boot=rewrite)
+    slot = lambda: box.u32(box.u32(SE_MODEL_PTR) + 0x3FC)
+    failed = lambda s: bool(box.u32(spec.STATE + spec.FAILED + 4 * (s >> 5)) >> (s & 31) & 1)
+    start = dict(mode=box.state("MODE"), loaded=box.residents())
+    box.dev.call(SWITCH_SCREEN, 37, 0)
+    box.run(0.5)
+    box.dev.press("menu", 0.5)
+    steps = []
+    for _ in range(8):
+        box.dev.turn(1)
+        s = slot()
+        if s == 504:
+            box.until(lambda: failed(504), 3.0)
+            steps.append(dict(slot=s, failed=failed(s), loaded=box.resident(s)))
+        else:
+            loaded = box.until(lambda: box.resident(s), 3.0)
+            pcm = loaded and box.dsp_bytes(*box.extent(s)) == wav_pcm(s, FRAMES)
+            steps.append(dict(slot=s, loaded=loaded, pcm_equal=pcm))
+    walked = [step["slot"] for step in steps] == [501, 502, 503, 504, 505, 506, 507, 500]
+    loads = all(step.get("pcm_equal") for step in steps if step["slot"] != 504)
+    broken_listed = any(step["slot"] == 504 and step["failed"] and not step["loaded"] for step in steps)
+    unchanged = library(box) == broken
+    mode_browse = box.state("MODE")
+    for _ in range(8):
+        if slot() == 504:
+            break
+        box.dev.turn(-1)
+    on_broken = slot() == 504
+    screen = box.u32(box.u32(box.m.profile.screens) + 0x20)
+    box.dev.call(SE_GO_PAGE, screen, 9)
+    box.run(0.5)
+    box.tap("menu", 0.5)
+    box.tap("menu", 2.0)
+    data = library(box)
+    expected = bytearray(broken)
+    struct.pack_into("<I", expected, 16 + 504 * 4, 0)
+    deleted = data == bytes(expected)
+    box.to_main()
+    back = box.until(lambda: box.resident(500), 3.0)
+    ok = (start["mode"] == 1 and walked and loads and broken_listed and unchanged and mode_browse == 1 and on_broken
+          and deleted and box.state("MODE") == 1 and back and not box.m.asserts)
+    return [entry("sample_edit_lists_and_loads_every_slot_of_the_file", ok,
+                  dict(start=start, steps=steps, library_unchanged=unchanged, mode_browsing=mode_browse, on_broken=on_broken,
+                       broken_deleted=deleted, mode_after=box.state("MODE"), pattern_sample_back=back, asserts=box.m.asserts))]
+
+
 def case_slot_anchor(payload, flash):
     """A slot's first load starts at the cluster the start pass over the names kept, also in a file that lies in pieces.
 
@@ -1714,7 +1792,8 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_osc_skips_failed, case_header_points_at_another_slot, case_live_use,
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
           case_selection_without_room, case_selection_with_room,
-          case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete)
+          case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete,
+          case_sample_edit_lists_every_slot)
 
 
 def group_entries(payload, flash, i):

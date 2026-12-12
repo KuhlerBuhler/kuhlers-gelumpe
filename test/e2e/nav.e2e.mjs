@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, gear } from "./harness.mjs";
+import { setUp, sdMenu } from "./harness.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -49,46 +49,63 @@ test("Pattern-Werkzeuge and Samples are not offered: no tab, and #ptools and #sa
   assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Start", "Emulator", "Design", "Samples", "Konsole", "Blechy", "Firmware Patcher", "Changelogs", "Plugins", "Baukasten", "Doom", "Features", "Discord", "Pattern-Werkzeuge", "Samples"]);
 });
 
-test("the navbar of the emulator page has one switch: off is the emulator, on the real device", async () => {
+test("the start page names no page in the navbar; the other pages do, and only the emulator has the SD card button", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#start`);
+  assert.equal(await page.locator("#cee-nav-title").isVisible(), false, "the start page has its own big title");
+  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the settings are in the sidebar");
+  await page.click("#cee-tab-patcher");
+  assert.equal(await page.locator("#cee-nav-title").isVisible(), true);
+  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false);
+  await page.click("#cee-settings-button");
+  await page.waitForFunction(() => document.querySelector("#cee-tab-settings")?.getAttribute("aria-selected") === "true");
+});
+
+test("the navbar of the emulator page has a mode switch and an SD card button: off is the emulator, on the real device", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
   assert.equal(await page.locator("#cee-nav-title").isVisible(), false);
+  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), true);
+  assert.equal(await page.locator("#cee-sd-menu-button").textContent(), "SD-Karte");
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Emulator");
+  assert.equal(await page.locator("#cee-mode-switch").isVisible(), true, "the mode switch sits in the bar, not in a menu");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
   assert.equal(await page.locator("#cee-mode-menu").count(), 0, "no menu any more");
-  assert.equal(await page.locator("#cee-emu-menu").isVisible(), false, "the gear menu starts shut");
-  assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "the emulator page has no controls of its own in the bar, they are in the gear menu");
-  await page.focus("#cee-emu-gear");
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "the SD card menu starts shut");
+  assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "the emulator page has no controls of its own in the bar, they are in the SD card menu");
+  await page.focus("#cee-sd-menu-button");
   await page.keyboard.press("Enter");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-mode-switch", "the gear opens on the mode switch");
-  assert.deepEqual(await page.locator("#cee-emu-menu").getByRole("button").allTextContents(), ["SD-Karte öffnen", "Eigenes Fenster"], "under it the SD card's folder and the emulator's own window");
-  assert.equal(await page.locator("#cee-emu-menu #cee-sd-inserted").count(), 1, "and the card's switch");
+  assert.equal(await page.getAttribute("#cee-sd-menu-button", "aria-expanded"), "true", "the button opens the menu");
+  assert.deepEqual(await page.locator("#cee-sd-menu").getByRole("button").allTextContents(), ["SD-Karte öffnen", "Eigenes Fenster"], "under it the SD card's folder and the emulator's own window");
+  assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and the card's switch");
   await page.keyboard.press("Escape");
-  assert.equal(await page.locator("#cee-emu-menu").isVisible(), false, "Escape shuts it");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-emu-gear", "and gives the focus back to the gear");
-  await page.keyboard.press("Enter");
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "Escape shuts it");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-sd-menu-button", "and gives the focus back to the button");
+  await page.click("#cee-sd-menu-button");
+  await page.mouse.click(5, 300);
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "a click outside shuts it");
+  await page.focus("#cee-mode-switch");
   await page.keyboard.press("Space");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true);
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Echtes Gerät", "the title says the mode");
-  assert.equal(await page.locator("#cee-emu-menu").isVisible(), false, "picking a mode shuts the menu");
+  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the SD card belongs to the emulator");
   assert.equal(await page.locator("#cee-device").isVisible(), false, "with nothing to say, the area above the drawing takes no room (the connect button is in the navbar)");
   assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the real device is shown in the emulator's drawing");
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), "", "the sidebar still marks the emulator entry");
   assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), true, "on the device page the navbar carries the connect button instead of a not-connected text");
-  await page.focus("#cee-emu-gear");
-  await page.keyboard.press("Enter");
-  assert.equal(await page.locator("#cee-emu-menu").getByRole("button").count(), 0, "on the device page the menu holds only the mode switch");
+  assert.equal(await page.locator("#cee-mode-switch").isVisible(), true, "the switch stays to go back");
+  await page.focus("#cee-mode-switch");
   await page.keyboard.press("Space");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), null, "off is the emulator again");
 });
 
-test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card opens from the gear menu", async () => {
+test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card opens from the SD card menu", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
   assert.equal(await page.locator("#cee-sub-emu").count(), 0, "nothing folds out under the entry");
-  assert.equal(await page.locator("#cee-emu-menu #cee-sd-open").textContent(), "SD-Karte öffnen", "the SD card opens from the gear menu");
-  assert.equal(await page.locator("#cee-emu-menu #cee-sd-inserted").count(), 1, "and its switch sits above it");
+  assert.equal(await page.locator("#cee-sd-menu #cee-sd-open").textContent(), "SD-Karte öffnen", "the SD card opens from the SD card menu");
+  assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and its switch sits above it");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), true, "the power key stays in the page");
   assert.equal(await page.locator(".cee-main #cee-emu-offer").isVisible(), true, "a switched-off device offers the firmware on its display");
   assert.match(await page.locator("#cee-emu-offer").textContent(), /SYSTEM\.VSB/);
@@ -263,7 +280,7 @@ test("the drawing sits at the same height on the emulator page and on the real d
     await page.goto(`${h.url}${hash}`);
     await page.waitForFunction(id => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === id, hash.slice(1));
     await page.locator(".cee-e2-body").first().waitFor();
-    await page.locator("#cee-area-emu").evaluate(n => Promise.all(n.getAnimations().map(a => a.finished)));
+    await page.locator("#cee-area-emu").evaluate(n => Promise.all(n.getAnimations().map(a => a.finished.catch(() => {}))));
     return page.evaluate(() => Math.round([...document.querySelectorAll(".cee-e2-body")].find(n => n.getBoundingClientRect().height > 0).getBoundingClientRect().top));
   };
   assert.equal(await top("#device"), await top("#emu"));
@@ -272,7 +289,7 @@ test("the drawing sits at the same height on the emulator page and on the real d
 test("the welcome has its sections in heading order and the donate link opens outside the app", async () => {
   const page = await h.page();
   await page.goto(h.url);
-  assert.deepEqual(await page.locator("#cee-start-welcome h2").allTextContents(), ["Was kann BLECHTRIBE?", "Wie installiere ich BLECHTRIBE?", "Geht was schief?", "Spenden"]);
+  assert.deepEqual(await page.locator("#cee-start-welcome h2").allTextContents(), ["Das steckt im GELUMPE", "Wie installiere ich BLECHTRIBE?", "Geht was schief?", "Spenden"]);
   assert.equal(await page.getAttribute("#cee-start-rescue-more", "href"), "#rescue", "Geht was schief? has its button to the rescue page");
   assert.equal(await page.getAttribute("#cee-start-more", "href"), "#features", "the button leads to the page of all functions");
   await page.click("#cee-start-more");
@@ -282,7 +299,7 @@ test("the welcome has its sections in heading order and the donate link opens ou
     return new Set(Array.from({ length: d.length / 4 }, (_, i) => d[i * 4])).size === 2;
   }, null, { timeout: 5000 });
   const card = page.locator("#cee-feature-dice");
-  assert.deepEqual(await card.evaluate(c => [...c.children].map(n => n.className || n.tagName)), ["cee-lcd cee-catalog-thumb", "H3", "P", "cee-feature-how", "cee-feature-where"], "picture, name, text, what to press, then the devices at the foot");
+  assert.deepEqual(await card.evaluate(c => [...c.children].map(n => n.className || n.tagName)), ["cee-lcd cee-catalog-thumb ui-card-media", "H3", "P", "cee-feature-how", "cee-feature-where"], "picture, name, text, what to press, then the devices at the foot");
   assert.deepEqual(await card.locator(".cee-feature-where li").allTextContents(), ["Rot", "Blau"]);
   await page.goto(h.url);
   assert.equal(await page.getAttribute("#cee-donate-start", "href"), "#support", "donating leads to the Unterstützen page first");
@@ -336,20 +353,23 @@ test("the settings page names the app's version in the app, and has no such line
   assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.2.0");
 });
 
-test("the welcome: install and try first in the first screen, four cards to what BLECHTRIBE does, Korg's firmware from the patcher", async () => {
+test("the welcome: title and its two ways on in the first screen, cards to what GELUMPE holds", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(h.url);
   assert.equal(await page.locator("#cee-start-welcome").isVisible(), true, "nothing connected, no firmware, first visit: the welcome");
-  for (const id of ["#cee-start-patch", "#cee-start-try"]) {
+  await page.locator("#cee-start-page").evaluate(n => Promise.all(n.getAnimations({ subtree: true }).filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
+  for (const id of ["#cee-start-what-go", "#cee-start-get"]) {
     const box = await page.locator(id).boundingBox();
     assert.ok(box.y + box.height <= 800, `${id} is in the first screen`);
   }
-  assert.deepEqual([await page.getAttribute("#cee-start-patch", "href"), await page.getAttribute("#cee-start-try", "href")], ["#patcher", "#emu"]);
-  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#baukasten", "#scripts", "#splash", "#emu"]);
+  // The harness answers GitHub with no release, so a Linux browser gets the release page instead of a file.
+  assert.deepEqual([await page.getAttribute("#cee-start-what-go", "href"), await page.getAttribute("#cee-start-get", "href")], ["#cee-start-what", "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest"]);
+  assert.deepEqual(await page.locator("#cee-start-cards a").evaluateAll(list => list.map(a => a.getAttribute("href"))), ["#patcher", "#sampleset", "#emu", "#splash", "#baukasten", "#scripts", "#rescue"]);
+  assert.equal(await page.locator("#cee-start-ideas a").count(), 0, "ideas still to come lead nowhere");
   assert.equal(await page.getAttribute("#cee-start-step-firmware", "href"), "#patcher");
   assert.equal(await page.locator("#cee-start-found").isVisible(), false, "no Electribe found, no line");
-  assert.equal(await page.locator("#cee-start-welcome .cee-device-card").count(), 0, "Korg's cards live on the patcher");
+  assert.equal(await page.locator("#cee-start-welcome .ui-card--media").count(), 0, "Korg's cards live on the patcher");
   assert.deepEqual(page.errors, []);
 });
 
@@ -357,11 +377,11 @@ test("the emulator opens in a window of its own; the page shows a note, and Hier
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
   await page.locator("#cee-emu-pop").waitFor({ state: "attached" });
-  await gear(page);
+  await sdMenu(page);
   // what is seen, not the attribute: a display rule can show an element that is hidden
   const shown = async () => ({ device: await page.locator("#cee-emu-device").isVisible(), note: await page.locator("#cee-emu-away").isVisible() });
   assert.deepEqual(await shown(), { device: true, note: false }, "before the window opens, only the device");
-  assert.equal(await page.locator(".cee-navbar #cee-emu-menu #cee-emu-pop").isVisible(), true, "the button sits in the gear menu of the navbar");
+  assert.equal(await page.locator(".cee-navbar #cee-sd-menu #cee-emu-pop").isVisible(), true, "the button sits in the SD card menu of the navbar");
   const [win] = await Promise.all([page.context().waitForEvent("page"), page.click("#cee-emu-pop")]);
   await win.locator("#cee-emu-device").waitFor();
   assert.deepEqual(await shown(), { device: false, note: true });
@@ -373,7 +393,7 @@ test("the emulator opens in a window of its own; the page shows a note, and Hier
   await win.waitForEvent("close", { timeout: 3000 }).catch(() => {});
   assert.equal(win.isClosed(), true, "Hier anzeigen closes the window");
 
-  await gear(page);
+  await sdMenu(page);
   const [again] = await Promise.all([page.context().waitForEvent("page"), page.click("#cee-emu-pop")]);
   await again.locator("#cee-emu-device").waitFor();
   await page.locator("#cee-emu-away").waitFor();
@@ -390,16 +410,20 @@ test("changelogs: a new release puts a ! on the entry, opening it shows the rele
   await page.goto(h.url);
   await page.locator("#cee-tab-changelog .cee-nav-badge").waitFor();
   await page.click("#cee-tab-changelog");
-  // GitHub's release links its heading; the versions it lacks come from the notes the app carries, without a link.
+  // The newest release gets the download card on top: this system's app first, the patch below.
+  const card = page.locator("#cee-changelog .cee-get");
+  await card.waitFor();
+  assert.equal(await card.locator("h2").textContent(), "Kuhlers GELUMPE 1.3.0");
+  assert.match(await card.locator(".cee-get-btn.cee-primary .cee-get-label").textContent(), /^App für (Mac mit Apple-Chip|Windows|Linux)$/);
+  assert.equal(await card.locator("a[href='https://example.invalid/BLECH.patch']").count(), 1);
+  // Older versions wait behind a button; GitHub's release links its heading, the carried notes have no link.
+  await page.click("#cee-changelog .cee-releases-older");
   const release = page.locator("#cee-changelog .cee-release").filter({ has: page.locator("h2 a") });
   assert.equal(await release.count(), 1);
   assert.ok(await page.locator("#cee-changelog .cee-release").count() > 1, "the carried notes stand beside it");
   assert.equal(await release.locator("h2 a").textContent(), "v1.3.0", "the version is the heading and the link to GitHub");
   assert.equal(await release.locator(".cee-state").count(), 0, "no Aktuell: the newest stands on top anyway");
-  const buttons = await release.locator(".cee-release-get a").allTextContents();
-  assert.equal(buttons.length, 2, "one app for this system and the patch, not every file");
-  assert.equal(buttons[1], "Patch herunterladen");
-  assert.match(buttons[0], /^App für (Mac mit Apple-Chip|Windows|Linux)$/);
+  assert.equal(await release.locator(".cee-release-get a").count(), 0, "the newest release's files are in the card, not in the list");
   assert.equal(await release.locator("li strong").textContent(), "Changelogs");
   assert.equal(await release.locator("a[href='https://github.com/KuhlerBuhler/kuhlers-gelumpe']").count(), 1);
   assert.equal(await page.locator("#cee-tab-changelog .cee-nav-badge").count(), 0);

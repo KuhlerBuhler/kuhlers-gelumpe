@@ -104,6 +104,10 @@ script_input_guard_end:
     cmp r0, #0
     ldr r0, [sp, #8]
     bne input_drop
+    bl paint_input               ; DRAW WAVE: SHIFT and a touch paint the wave (script_paint_osc.s)
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     mov r8, #0
     ldr r1, =SCREEN_MANAGER
     ldr r1, [r1]
@@ -621,6 +625,7 @@ frame_gate_open:
     bl se_frame                  ; SAMPLE EDIT's pages of the BLECH menu: "saved" goes after 2 s (script_sample_edit.s)
     bl cut_frame                 ; CUT and CUT BY: a part chosen on the panel redraws the page (script_cut.s)
     bl preview_frame             ; IMPORT SAMPLE: the preview's slot, binding and pad colours (script_preview.s)
+    bl paint_frame               ; DRAW WAVE: the wave, the SHIFT LED and the picture (script_paint_osc.s)
     ldr r1, =APP_STATE
     ldr r1, [r1]
     cmp r1, #0

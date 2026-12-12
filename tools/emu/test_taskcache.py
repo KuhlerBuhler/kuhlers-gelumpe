@@ -50,11 +50,18 @@ def raise_task():
     raise Stubborn(7)
 '''
 TOY_D = '''
+import os
 import tempfile
 import uuid
 
 def cases_task():
-    tempfile.gettempdir()                   # as the ESX-1's core finds its library (native.library_path)
+    tempfile.tempdir = None             # the first gettempdir() of a process opens and deletes a probe file
+    tempfile.gettempdir()
+    fd, path = tempfile.mkstemp()       # and a file the task makes and deletes itself
+    os.close(fd)
+    with open(path, "w") as f:
+        f.write("scratch")
+    os.remove(path)
     return [{"id": "d", "ok": True, "nonce": uuid.uuid4().hex}]
 '''
 
@@ -154,6 +161,13 @@ class TaskCacheTest(unittest.TestCase):
         first = nonce()
         (self.code / "toy_b.py").write_text(textwrap.dedent(TOY_B) + "\n# changed\n")
         self.assertEqual(nonce(), first, "toy_a never imported toy_b")
+
+    def test_a_file_gone_from_the_temp_directory_still_keeps_the_result(self):
+        # Every Machine calls tempfile.gettempdir() (native_build.py); its probe file made every result unkept.
+        # Two tasks, so each runs in a worker of its own, as on CI.
+        tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
+        first, _ = self.nonces(tasks=tasks)
+        self.assertEqual(self.nonces(tasks=tasks)[0], first)
 
     def test_a_task_that_stopped_with_an_exception_is_not_kept(self):
         tasks = [("toy_c", "cases_task", ())]

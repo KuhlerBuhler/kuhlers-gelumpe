@@ -403,16 +403,29 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // Status events seen. The answer to an input carries the state from before the service took it: once a status event
   // came after the input went out, that event is newer and the answer's state is not shown.
   let statusSeq = 0;
+  let steer = null;           // takes the drawing's inputs to the real device (DeviceSession.panel); null when it cannot
+  let why = "";               // why the drawing cannot steer the real device, said once on the first press
+  let hinted = false;
   let lastShade = null;
   let lastDisplay = null;     // the 1-bit display last drawn, before levels come
   let light = null;           // the display light from the emulator, [red, green, blue] 0 to 255; null: the theme's colours
   const send = (cmd, coalesce) => {
     if (real()) {
-      if (cmd.kind === "power" && cmd.down) onBlocked();
-      return;
+      if (cmd.kind === "power") { if (cmd.down) onBlocked(); return; }
+      // A real device on the drawing takes the same inputs over USB, when its firmware can (src/session.mjs, panel).
+      if (!steer) {
+        if (!hinted && why && cmd.down !== false) { hinted = true; toast(why, "info"); }
+        return;
+      }
+      // An encoder's clicks add up while one is on its way, as knob and touch moves only send their latest value.
+      if (cmd.kind === "encoder") {
+        coalesce = `encoder-${cmd.index}`;
+        const waiting = latest.get(coalesce);
+        if (waiting) cmd = { ...cmd, delta: Math.max(-127, Math.min(127, waiting.delta + cmd.delta)) };
+      }
     }
     // A switched-off Electribe does not answer: the power key boots it, everything else is ignored.
-    if (lastState !== "running" && lastState !== "hung") {
+    else if (lastState !== "running" && lastState !== "hung") {
       if (cmd.kind === "power" && cmd.down) { if (fake) endFake(); else boot(); }
       return;
     }
@@ -422,13 +435,15 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (waiting) return;
     }
     const to = model;
+    const via = real() ? steer : null;
     let seq = 0;
     queue = queue.then(() => {
       const next = coalesce ? latest.get(coalesce) : cmd;
       if (coalesce) latest.delete(coalesce);
+      if (via) return via === steer ? via(next) : undefined;     // a device unplugged meanwhile gets nothing more
       seq = statusSeq;
       return api("/input", JSON.stringify(next), "application/json", to);
-    }).then(s => { if (to === model && seq === statusSeq && s?.state && s.state !== lastState) showStatus(s); }, e => say("error", t("common.error"), e.message));
+    }).then(s => { if ((via || (to === model && seq === statusSeq)) && s?.state && s.state !== lastState) showStatus(s); }, e => say("error", t("common.error"), e.message));
   };
   let lastState = "empty";
   let lastDeviceMs = 0;
@@ -999,12 +1014,19 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       if (lastState !== "running") throw new Error(t("emu.power.failed"));
       return t("emu.power.on");
     },
-    /** Let the drawing show a real device (its display bytes through drawBytes) or give it back to the emulator. */
-    external(on, mirrors = true) {
+    /**
+     * Let the drawing show a real device (its display bytes through drawBytes) or give it back to the emulator. `steer(cmd)`
+     * takes the drawing's inputs to that device; without it, `why` is said once on the first press.
+     */
+    external(on, mirrors = true, { steer: to = null, why: reason = "" } = {}) {
       if (on) useModel("e2");
       const was = external;
       external = on;
       mirrored = mirrors;
+      steer = on ? to : null;
+      why = on ? reason : "";
+      hinted = false;
+      latest.clear();
       renderOffer();
       renderWeb();
       if (!fake) device.setPower(on || lastState === "running" || lastState === "hung");

@@ -24,6 +24,7 @@ card on their own, EXPORT ALL SAMPLE is no longer needed. Holding EXIT at power-
 9. Choose EXPORT ALL SAMPLE in DATA UTILITY. Expect "Warning / Samples Auto-Saved" and no file change. After a restart, do the samples sound as before?
 10. Restart while holding EXIT. The firmware loads the samples that fit into memory, and EXPORT ALL SAMPLE writes as in Korg's firmware. Restart without EXIT to restore the swap.
 11. With only a few samples of your own (under 25 MB together): restart. Does it start faster than before? Turn the OSC knob: do all your samples show up, and does a chosen one sound after a short moment?
+11a. In SAMPLE EDIT, turn the dial on the first page through the samples. Do all your samples show up, and does a chosen one sound on the pads after a short moment?
 12. Just play the way you usually play. Anything that sounds wrong or hangs matters to us.
 
 The internal auto-save lock has emulator checks: FF RAM does not mark a slot, WRITE saves a marked slot, and eviction or

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Put a release version into the files the app takes it from, and into the patch
+ * Put a release version into the files the app takes it from (data/app-version.mjs for the page), and into the patch
  * blech-version (both files) the device shows it from, in the working tree only. tools/release.mjs commits them as "Release vX.Y.Z".
  *
  *   node tools/set-version.mjs 1.2.3      (a leading v is fine)
@@ -29,5 +29,6 @@ edit("../package.json", s => s.replace(/("version": ")[^"]+/, `$1${version}`));
 edit("../src-tauri/tauri.conf.json", s => s.replace(/("version": ")[^"]+/, `$1${version}`));
 edit("../src-tauri/Cargo.toml", s => s.replace(/^version = ".*"$/m, `version = "${version}"`));
 edit("../src-tauri/Cargo.lock", s => s.replace(/(name = "kuhlers-gelumpe"\r?\nversion = ")[^"]+/, `$1${version}`));
+edit("../data/app-version.mjs", s => s.replace(/(VERSION = ")[^"]+/, `$1${version}`));
 writeVersionPatches(parts[1], Boolean(parts[2]));
 console.log(`Version ${version}`);

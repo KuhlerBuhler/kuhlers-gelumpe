@@ -1,6 +1,6 @@
 /**
  * The choices of the Patcher as cards, for both its ways: the Electribe 2's (patcher.mjs) and the ESX-1's
- * (patcher-esx.mjs). The chosen card is framed in the accent with a tick on its corner (patcher.css).
+ * (patcher-esx.mjs). Cards are ui-card (site/design): the chosen one is framed with a tick on its corner (patcher.css).
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -8,7 +8,7 @@ import { t } from "./i18n.mjs";
 
 /** The tick on the corner of a chosen card, drawn by patcher.css only while the card is chosen. */
 export function mark() {
-  const m = el("span", { className: "cee-patch-mark" }, [icon("check")]);
+  const m = el("span", { className: "ui-card-mark" }, [icon("check")]);
   m.setAttribute("aria-hidden", "true");
   return m;
 }
@@ -22,7 +22,7 @@ export function choiceItem(children) {
 
 /** A group of cards to choose one from (role radiogroup): the arrow keys move the choice, Space and Enter take it. */
 export function choiceGroup(id, label) {
-  const ul = el("ul", { className: "cee-entry-steps", id });
+  const ul = el("ul", { className: "ui-card-grid", id });
   ul.setAttribute("role", "radiogroup");
   ul.setAttribute("aria-label", label);
   ul.addEventListener("keydown", e => {
@@ -41,11 +41,11 @@ export function choiceGroup(id, label) {
 
 /** One card of a group: chooses `value` with `onPick`; a `locked` one says why it cannot be chosen and takes no click. */
 export function choiceCard(id, value, children, onPick, { device, locked } = {}) {
-  const b = el("button", { type: "button", className: `cee-entry-step cee-patch-pick${device ? " cee-device-card" : ""}`, id }, [...children, mark()]);
+  const b = el("button", { type: "button", className: `ui-card ui-card--selected${device ? " ui-card--media" : ""}`, id }, [...children, mark()]);
   b.setAttribute("role", "radio");
   b.setAttribute("aria-checked", "false");
   b.dataset.value = value;
-  if (device) b.dataset.device = device;
+  if (device) { b.dataset.media = "side"; b.dataset.device = device; }
   if (locked) b.setAttribute("aria-disabled", "true");
   b.addEventListener("click", () => { if (!locked) onPick(value); });
   return choiceItem([b]);
@@ -63,5 +63,5 @@ export function markChoices(ul, chosen) {
 
 /** The name and the line under it of a card. */
 export function cardText(name, sub) {
-  return [el("strong", { textContent: t(name) }), el("span", { textContent: t(sub) })];
+  return [el("strong", { className: "ui-card-title", textContent: t(name) }), el("span", { textContent: t(sub) })];
 }
