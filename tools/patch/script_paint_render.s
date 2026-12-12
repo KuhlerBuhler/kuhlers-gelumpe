@@ -7,6 +7,9 @@
 .equ PO_SHOWN, 8                ; byte: 1 while the picture of the wave is on the main screen
 .equ PO_LED, 9                  ; byte: the level last asked for the SHIFT LED
 .equ PO_FORCE, 10               ; byte: 1 renders at the next frame whatever the points
+.equ PO_H, 11                   ; byte: the harmonics the loop was last rendered with, 1 to 32 (OSC EDIT, paint_harmonics); 0 is 32
+.equ PO_TAP, 12                 ; byte: 1 while the press of TAP that rolled a random wave waits for its release
+.equ PO_TEXT, 13                ; 3 bytes: the value text of the OSC EDIT window, "1" to "32"
 .equ PO_LAST, 16                ; 128 bytes: the points last rendered
 .equ PO_COEF, 144               ; 32 pairs of words: a' and b' of harmonics 1 to 32
 .equ PO_PCM, 400                ; 512 halfwords: the loop
@@ -52,6 +55,20 @@ pr_point:
     add r11, r11, #4
     cmp r11, #128
     bls pr_harmonic
+    ldrb r0, [r4, #PO_H]        ; the harmonics above PO_H drop out (OSC EDIT)
+    cmp r0, #0
+    moveq r0, #32
+    add r9, r4, #PO_COEF
+    add r9, r9, r0, lsl #3
+    mov r1, #0
+    mov r2, #0
+pr_cut:
+    cmp r0, #32
+    bhs pr_cut_done
+    stmia r9!, {r1, r2}
+    add r0, r0, #1
+    b pr_cut
+pr_cut_done:
     add r9, r4, #PO_COEF        ; the bound of the sum: |a'| + |b'| over all
     mov r5, #64
     mov r12, #0

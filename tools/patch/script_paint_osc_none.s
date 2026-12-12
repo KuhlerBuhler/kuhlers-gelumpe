@@ -7,6 +7,17 @@ paint_input:
     bx lr
 paint_input_end:
 
+paint_osc_edit:
+    mov r0, #0
+    bx lr
+
+paint_osc_value:
+    mov r0, #0
+    bx lr
+
+str_po_bright:
+    .byte 0
+
 .align 4
 PAINT_SHOWN:
     .word 0
