@@ -212,7 +212,7 @@ test("the console is a terminal: the line you type stands in the output, help is
   assert.equal(await page.locator("#cee-nav-state label.cee-term-forward").textContent(), "An echtes Gerät weiterleiten");
   await page.click("label.cee-term-forward");
   assert.equal(await page.isChecked("#cee-term-forward"), false, "no device connected: the switch stays off");
-  await page.locator("#app-toasts .cee-toast", { hasText: "Echtes Gerät" }).waitFor();
+  await page.locator("#cee-term-log .cee-term-error", { hasText: "Echtes Gerät" }).waitFor();
   await page.fill("#cee-term-input", "1 + 1");
   await page.press("#cee-term-input", "Enter");
   await page.locator(".cee-term-error", { hasText: "Tippe „start“" }).waitFor();

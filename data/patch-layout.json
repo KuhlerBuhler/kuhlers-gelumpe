@@ -1098,7 +1098,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 108824,
+        "length": 109188,
         "size": 130304
       },
       "more4": {
@@ -1293,7 +1293,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 99296,
+        "length": 99664,
         "size": 130304
       },
       "more4": {
@@ -1480,6 +1480,11 @@
         "at": "0xC0190F00",
         "length": 256,
         "size": 256
+      },
+      "state_bm_high": {
+        "at": "0xC3BF0000",
+        "length": 2293760,
+        "size": 2293760
       }
     },
     "data/patches/script-runtime.json": {
@@ -1488,7 +1493,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 108824,
+        "length": 109188,
         "size": 130304
       },
       "more4": {

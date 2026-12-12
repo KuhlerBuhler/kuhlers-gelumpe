@@ -106,6 +106,10 @@ export const panel = {
  */
 export function panelSteps(cmd, { messages = true } = {}) {
   const { kind, index } = cmd;
+  if (kind === "release") {
+    if (!messages) throw new RangeError("needs a runtime that takes panel messages");
+    return [{ word: command(RELEASE) }];
+  }
   if (kind === "encoder") return [{ word: command(ENCODER, index, cmd.delta) }];
   if (!messages) {
     if (kind === "button") return cmd.down ? [{ word: command(KEY, index) }] : [];

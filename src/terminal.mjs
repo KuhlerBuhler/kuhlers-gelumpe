@@ -17,7 +17,7 @@
  * without it they are the emulator's panel and the script cannot be sent.
  */
 import { localize } from "./text.mjs";
-import { makeKorg, ensureFirmware } from "./korg.mjs";
+import { makeKorg, makeDeviceKorg, ensureFirmware } from "./korg.mjs";
 import { rehearse, isPassed } from "./rehearsal.mjs";
 import { SendError } from "./sender.mjs";
 import { newCarry } from "./session.mjs";
@@ -40,7 +40,8 @@ export class Terminal {
    * @param {object} [o.timing] settleMs and codeSettleMs for rehearse(), for tests
    * @param {() => boolean} [o.forward] whether scripts go on to a connected real device (the switch of the console)
    */
-  constructor({ device, emulator, probe, timing = {}, forward = () => true }) {
+  constructor({ device, emulator, probe, timing = {}, forward = () => true, refusal }) {
+    this.refusal = refusal;
     this.device = device;
     this.emulator = emulator;
     this.probe = probe;
@@ -49,10 +50,23 @@ export class Terminal {
     this.used = new WeakSet();
   }
 
-  /** "emulator", always there, or "device": forwarding is on and a real device is connected, so everything goes through the emulator first. */
+  /**
+   * "emulator", "device" (forwarding is on, a real device is connected: everything goes through the emulator first) or
+   * "direct": a real device is connected and there is no emulator to rehearse in, so keys, knobs, pads and reads go
+   * straight to it and anything that writes is refused.
+   */
   get mode() {
     const s = this.device.session;
-    return this.forward() && s && s.port !== this.emulator.port ? "device" : "emulator";
+    if (!s || s.port === this.emulator.port) return "emulator";
+    if (this.emulator.port?.running === false) return "direct";
+    return this.forward() ? "device" : "emulator";
+  }
+
+  /** Run a script on the connected real device without a rehearsal; only panel commands and reads work (makeDeviceKorg). */
+  async runOnDevice(code) {
+    const s = this.device.session;
+    if (!s || s.port === this.emulator.port) throw new Error(localize("Kein echtes Gerät verbunden."));
+    return compile(code)(makeDeviceKorg(() => s, this.refusal ? { refusal: this.refusal } : {}));
   }
 
   /** Run a script in the emulator; nothing involves the device. `print` gets a script's progress lines while it runs. */
