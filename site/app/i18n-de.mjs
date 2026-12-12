@@ -677,6 +677,9 @@ export default {
 
   "console.deviceNote": "Weiterleitung ans Gerät: jedes Skript läuft erst im Emulator. Nur ein bestandenes kann ans Gerät, und dann genau die Nachrichten der Probe. Eine Änderung am Text verwirft die Probe.",
   "console.viaEmu": "Gerät über Emulator",
+  "console.direct.tag": "Echtes Gerät",
+  "console.direct": "Die Befehle gehen direkt an die verbundene Electribe: Tasten, Regler, Pads, Touchpad und das Display lesen. Was ins Gerät schreibt, geht nur nach einer Probe im Emulator.",
+  "console.direct.writes": "Dieser Befehl schreibt ins Gerät oder führt Code aus. Das geht nur nach einer Probe im Emulator, und der Emulator läuft nicht, solange die Electribe verbunden ist.",
   "console.command": "Befehl",
   "console.send": "An das Gerät senden",
   "console.welcome": "Tippe „help“ für die Befehlsliste, „start“ schaltet den Emulator ein.",

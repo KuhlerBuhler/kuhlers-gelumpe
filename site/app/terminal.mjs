@@ -14,10 +14,7 @@ import { HELP } from "../../src/korg.mjs";
 import { NOTE_LIMIT } from "../../src/terminal.mjs";
 import { describeUnits } from "../../src/rehearsal.mjs";
 import { completionsAt } from "../../src/script/editor-model.mjs";
-import { toastFor } from "./toast.mjs";
 import { t, localize } from "./i18n.mjs";
-/** An error of this page opens Blechy at its topic (data/rescue.mjs). */
-const toast = toastFor("h:plugins");
 
 function show(value) {
   if (value === undefined) return "";
@@ -48,7 +45,7 @@ export function completionsFor(text, pos) {
 
 const commonPrefix = list => list.reduce((a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return a.slice(0, i); });
 
-const deviceNote = () => t("console.deviceNote");
+const deviceNote = mode => t(mode === "direct" ? "console.direct" : "console.deviceNote");
 
 /** `run("name")` starts a saved script; a line that begins with `korg.` is script language and runs in the run area, not as JavaScript with KORG. */
 function scriptInput(code) {
@@ -93,11 +90,13 @@ export function terminalPanel(root, { terminal, device, scripts = null, lack = (
 
   function update() {
     const mode = terminal.mode;
-    const missing = lack();
-    target.hidden = mode !== "device" && !missing;
-    target.replaceChildren(...(missing ? [stateText("error", t("console.noCommands.tag")), ` ${t("console.noCommands")}`] : [stateText("warn", t("console.viaEmu")), ` ${deviceNote()}`]));
-    const told = target.hidden ? "" : missing ? t("console.noCommands") : deviceNote();
-    if (told && told !== toldTarget && !missing) toast(told, "info");
+    const missing = mode === "direct" ? null : lack();
+    const real = mode !== "emulator";
+    target.hidden = !real && !missing;
+    target.replaceChildren(...(missing ? [stateText("error", t("console.noCommands.tag")), ` ${t("console.noCommands")}`] : [stateText("warn", t(mode === "direct" ? "console.direct.tag" : "console.viaEmu")), ` ${deviceNote(mode)}`]));
+    const told = target.hidden ? "" : missing ? t("console.noCommands") : deviceNote(mode);
+    // What the console does with the next command stands in the console, never in a toast.
+    if (told && told !== toldTarget && !missing) line("out", told);
     toldTarget = told;
     input.placeholder = mode === "device" ? t("console.placeholder") : "";
     send.hidden = mode !== "device";
@@ -164,9 +163,12 @@ export function terminalPanel(root, { terminal, device, scripts = null, lack = (
         line("out", script.run !== undefined ? scripts.runNamed(script.run) : scripts.runSnippet(script.snippet));
         return;
       }
-      const missing = lack();
+      const missing = mode === "direct" ? null : lack();
       if (missing) throw new Error(t("console.noCommands"));
-      if (mode === "emulator") {
+      if (mode === "direct") {
+        const out = show(await terminal.runOnDevice(code));
+        if (out) line("out", out);
+      } else if (mode === "emulator") {
         const out = show(await terminal.runDirect(code, { print: text => line("out", text) }));
         if (out) line("out", out);
       } else {
@@ -201,17 +203,14 @@ export function terminalPanel(root, { terminal, device, scripts = null, lack = (
       if (res.ok) {
         const text = t(res.done.length === 1 ? "console.done.one" : "console.done.many", { count: res.done.length });
         line("out", text);
-        toast(text, "ok");
         sendNote.textContent = "";
         device.log?.(t("console.logLine", { text }), "ok");
         showRehearsal(record, true);
       } else if (res.refused) {
         line("error", t("console.refused", { error: res.error.message }));
-        toast(t("console.refused", { error: res.error.message }), "error");
       } else {
         const text = t("console.stopped", { unit: res.unit + 1, step: res.step, error: res.error.message });
         line("error", text);
-        toast(text, "error");
         sendNote.textContent = "";
         device.log?.(t("console.logLine", { text }), "error");
         if (device.session?.blocked) { line("error", t("console.arrived")); device.showDecision?.(); }
@@ -252,7 +251,7 @@ export function terminalPanel(root, { terminal, device, scripts = null, lack = (
   forward?.addEventListener("change", () => {
     if (forward.checked && !device.session) {
       forward.checked = false;
-      toast(t("console.forwardFirst"), "error");
+      line("error", t("console.forwardFirst"));
     }
     update();
   });
