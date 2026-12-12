@@ -56,6 +56,8 @@ export const CHAINS = {
     { id: "osc-choice", sites: [0xC0040DB4] },
     { id: "sample-name", sites: [0xC00997CC] },
     { id: "import-destination-name", sites: [0xC006A2A4, 0xC006A2C4] },
+    // SAMPLE EDIT's sample choice: its slot test where it may stop (tools/patch/sample_swap.py:PICK_SITES)
+    { id: "sample-edit-choice", sites: [0xC007DF48, 0xC007DF80, 0xC007DFD4, 0xC007DFF0, 0xC007E048, 0xC007E518, 0xC007E7A8, 0xC007ECA8, 0xC007F228] },
     { id: "next-line", sites: [0xC0086DB4] },
     { id: "export-all-open", sites: [0xC0039FB0] },
     { id: "export-all-code", sites: [0xC0039FBC] },
