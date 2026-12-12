@@ -1,6 +1,7 @@
 /**
- * Changelogs: the GitHub releases of the repository, newest first, laid out like
- * GitHub's releases page. A release newer than the last one opened here puts a "!"
+ * Changelogs: a download card for the newest release (the app for this system as buttons, the rest as links), then
+ * the GitHub releases of the repository, newest first, laid out like GitHub's releases page, without the download
+ * blocks of their notes. A release newer than the last one opened here puts a "!"
  * on the tab. While the repository is private the API answers 404 and the page
  * says so with a link. Versions GitHub no longer has, or all of them when it cannot
  * be reached, come from the notes the app carries (data/release-notes.mjs).
@@ -99,13 +100,70 @@ export function appFiles(assets = [], system = systemOf()) {
     .map(([a, key]) => ({ href: a.browser_download_url, label: t(key), key }));
 }
 
-/** The downloads of a release: the app for this system (both on a Mac) and BLECH.patch; the rest stays on GitHub. */
-export function downloads(assets = [], system = systemOf()) {
+// Every app file of a release, in the order the card lists them, with the systems it is the main download for.
+const ALL_FILES = [
+  [/_aarch64\.dmg$/i, "changelog.app.macArm", "mac"],
+  [/_x64\.dmg$/i, "changelog.app.macIntel", "mac"],
+  [/(setup\.exe|\.msi)$/i, "changelog.app.windows", "windows"],
+  [/\.AppImage$/i, "changelog.app.linux", "linux"],
+  [/\.deb$/i, "changelog.app.linuxDeb", "linux"],
+  [/\.apk$/i, "changelog.app.android", "android"],
+];
+
+const ext = name => name.match(/(\.AppImage|\.dmg|\.exe|\.msi|\.deb|\.apk)$/i)?.[1] ?? "";
+
+/**
+ * The download card of the newest release: the app files for this system as buttons (both on a Mac, AppImage and
+ * .deb on Linux), the other systems' files as links, BLECH.patch, and which install hint this system needs.
+ */
+export function downloadPlan(assets = [], system = systemOf()) {
+  const found = ALL_FILES.map(([file, key, sys]) => {
+    const a = assets.find(x => file.test(x.name));
+    return a && { href: a.browser_download_url, label: t(key), key, file: ext(a.name), sys };
+  }).filter(Boolean);
   const patch = assets.find(a => a.name === "BLECH.patch");
-  return [
-    ...appFiles(assets, system),
-    patch ? { href: patch.browser_download_url, label: t("changelog.patch") } : null,
+  const main = found.filter(f => f.sys === system);
+  return {
+    main,
+    others: found.filter(f => f.sys !== system),
+    patch: patch ? patch.browser_download_url : null,
+    hint: main.length && (system === "mac" || system === "windows") ? system : null,
+  };
+}
+
+const MAC_COMMAND = 'xattr -dr com.apple.quarantine "/Applications/Kuhlers GELUMPE.app"';
+
+/** The card above the list: the newest release's files for this system first, the rest below. */
+function downloadCard(r) {
+  const plan = downloadPlan(r.assets);
+  if (!plan.main.length && !plan.others.length && !plan.patch) return null;
+  const version = r.tag_name.replace(/^v/, "");
+  const button = (d, i) => el("a", { className: `btn cee-get-btn${i === 0 ? " cee-primary" : ""}`, href: d.href }, [
+    el("span", { className: "cee-get-label", textContent: d.label }),
+    el("span", { className: "cee-get-file", textContent: d.file }),
+  ]);
+  const copy = el("button", { className: "btn", type: "button", textContent: t("changelog.copy") });
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(MAC_COMMAND); toast(t("changelog.copied"), "ok"); } catch { toast(t("plugins.noClipboard"), "error"); }
+  });
+  const hint = plan.hint === "mac"
+    ? el("div", { className: "cee-get-hint" }, [el("span", { textContent: t("changelog.hint.mac") }), el("code", { textContent: MAC_COMMAND }), copy])
+    : plan.hint === "windows" ? el("div", { className: "cee-get-hint" }, [el("span", { textContent: t("changelog.hint.windows") })]) : null;
+  const link = d => el("a", { className: "cee-text-link", href: d.href, textContent: d.label });
+  const more = [
+    plan.others.length ? el("span", {}, [t(plan.main.length ? "changelog.others" : "changelog.systems"), " ", ...plan.others.flatMap((d, i) => (i ? [" · ", link(d)] : [link(d)]))]) : null,
+    plan.patch ? el("span", { className: "cee-get-patch" }, tNodes("changelog.patchLine", { patch: el("a", { className: "cee-text-link", href: plan.patch, textContent: "BLECH.patch" }) })) : null,
   ].filter(Boolean);
+  return el("section", { className: "cee-get" }, [
+    el("div", { className: "cee-get-head" }, [
+      el("span", { className: "cee-get-kicker", textContent: t("changelog.latest") }),
+      el("h2", { textContent: `Kuhlers GELUMPE ${version}` }),
+      el("span", { className: "muted", textContent: t("changelog.latestSub", { date: date(r.published_at), version }) }),
+    ]),
+    plan.main.length ? el("div", { className: "cee-get-buttons" }, plan.main.map(button)) : null,
+    hint,
+    more.length ? el("div", { className: "cee-get-more" }, more) : null,
+  ]);
 }
 
 // The blocks tools/release-lib.mjs (downloadBlock) puts above the notes of each language: links, install hints, the patch.
@@ -133,21 +191,20 @@ export function hasIt(tag, latest, installed = globalThis.window?.__GELUMPE_APP?
 }
 
 function release(r, latest) {
+  // The newest release's files are in the card above; an older one links to its files on GitHub.
+  const files = r.tag_name !== latest && !hasIt(r.tag_name, latest) && r.html_url;
   // The version is the heading and the way to the release on GitHub; the date stands beside it.
   const side = el("header", { className: "cee-release-side" }, [
     el("h2", {}, [el("a", { className: "cee-text-link", href: r.html_url, target: "_blank", rel: "noopener noreferrer", textContent: r.tag_name })]),
     el("time", { dateTime: r.published_at, textContent: date(r.published_at) }),
     r.prerelease ? stateText("warn", t("changelog.prerelease")) : null,
+    files ? el("a", { className: "cee-text-link cee-release-files", href: r.html_url, target: "_blank", rel: "noopener noreferrer", textContent: t("changelog.filesOf") }) : null,
   ]);
-  const own = hasIt(r.tag_name, latest);
-  const get = own ? [] : downloads(r.assets);
-  const body = releaseBody(r);
   return el("article", { className: "cee-release" }, [
     side,
     el("div", { className: "cee-release-body" }, [
       r.name && r.name !== r.tag_name ? el("h3", { textContent: r.name }) : null,
-      ...notes(own ? withoutDownloads(body) : body),
-      get.length ? el("div", { className: "actions cee-release-get" }, get.map(d => el("a", { className: "btn", href: d.href, textContent: d.label }))) : null,
+      ...notes(withoutDownloads(releaseBody(r))),
     ]),
   ]);
 }
@@ -176,6 +233,18 @@ export function entries(releases = [], carriedNotes = RELEASE_NOTES) {
 
 const show = latest => e => (e.r ? release(e.r, latest) : carried(e.n));
 
+/** How many versions the list shows before "Show older versions". */
+export const FIRST_SHOWN = 5;
+
+/** The versions, the first FIRST_SHOWN of them at once and a button for the rest. */
+function versions(all, latest) {
+  const head = all.slice(0, FIRST_SHOWN).map(show(latest));
+  if (all.length <= FIRST_SHOWN) return head;
+  const older = el("button", { className: "btn cee-releases-older", type: "button", textContent: t("changelog.older") });
+  older.addEventListener("click", () => older.replaceWith(...all.slice(FIRST_SHOWN).map(show(latest))));
+  return [...head, older];
+}
+
 /**
  * @param {HTMLElement} root the page
  * @param {HTMLElement} tab the nav entry that gets the "!"
@@ -183,7 +252,8 @@ const show = latest => e => (e.r ? release(e.r, latest) : carried(e.n));
  */
 export function changelogPage(root, tab, fetchImpl = globalThis.fetch) {
   const list = el("div", { className: "cee-releases", "aria-live": "polite" }, [el("p", { className: "muted", textContent: t("changelog.loading") })]);
-  root.append(el("h1", { className: "ui-sr-only", textContent: t("nav.changelog") }), list);
+  const card = el("div", { className: "cee-get-slot" });
+  root.append(el("h1", { className: "ui-sr-only", textContent: t("nav.changelog") }), card, list);
   let latest = null;
   const badge = el("span", { className: "cee-nav-badge", textContent: "!", title: t("changelog.new") });
   badge.setAttribute("aria-label", t("changelog.new"));
@@ -202,12 +272,20 @@ export function changelogPage(root, tab, fetchImpl = globalThis.fetch) {
     } catch {}
     if (!releases?.length) {
       offline = true;
-      list.replaceChildren(el("p", {}, tNodes("changelog.alsoOn", { github: el("a", { className: "cee-text-link", href: PAGE, target: "_blank", rel: "noopener noreferrer", textContent: "GitHub" }) })), ...entries().map(show(null)));
+      list.replaceChildren(el("p", {}, tNodes("changelog.alsoOn", { github: el("a", { className: "cee-text-link", href: PAGE, target: "_blank", rel: "noopener noreferrer", textContent: "GitHub" }) })), ...versions(entries(), null));
       return;
     }
     const top = releases.find(r => !r.prerelease) ?? releases[0];
     latest = top.tag_name;
-    list.replaceChildren(...entries(releases).map(show(latest)));
+    // The app that already runs the newest release, or gets it from the update button, needs no card.
+    if (!hasIt(latest, latest)) card.replaceChildren(downloadCard(top) ?? "");
+    list.replaceChildren(
+      el("div", { className: "cee-releases-head" }, [
+        el("h2", { textContent: t("changelog.all") }),
+        el("span", { className: "muted" }, tNodes("changelog.alsoOn", { github: el("a", { className: "cee-text-link", href: PAGE, target: "_blank", rel: "noopener noreferrer", textContent: "GitHub" }) })),
+      ]),
+      ...versions(entries(releases), latest),
+    );
     if (!root.closest("[hidden]")) keep(latest);
     mark();
   })();
