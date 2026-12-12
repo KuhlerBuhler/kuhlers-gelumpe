@@ -163,7 +163,7 @@ test("patcher-esx: the wizard's fifth card is the ESX-1, its way has its own two
   assert.equal(await page.locator("#cee-patch-wiz-esx").getAttribute("data-device"), "esx");
   assert.equal(await page.locator("#cee-patch-nav").isVisible(), false, "the Electribe 2's way is away");
   assert.equal(await page.locator("#cee-area-patcher h1").count(), 1, "one title for both ways");
-  assert.deepEqual(await page.locator("#cee-patch-esx-goals .cee-patch-pick").evaluateAll(l => l.map(b => b.id)), ["cee-patch-esx-goal-blech", "cee-patch-esx-goal-original"]);
+  assert.deepEqual(await page.locator("#cee-patch-esx-goals [role=radio]").evaluateAll(l => l.map(b => b.id)), ["cee-patch-esx-goal-blech", "cee-patch-esx-goal-original"]);
   assert.match(await page.locator("#cee-patch-esx-goal-blech").textContent(), /^BLECH-ESX/);
   assert.equal(await page.isDisabled("#cee-patch-esx-next"), true, "a goal first");
   assert.equal(await page.locator("#cee-patch-esx-way").isVisible(), false, "the way comes after the goal");

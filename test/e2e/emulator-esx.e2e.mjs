@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, gear, go } from "./harness.mjs";
+import { setUp, sdMenu, go } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, fakeEsxService, TOKEN, ESX_TOKEN } from "./support/fake-emu.mjs";
 import { makeEsxPart, makeFirmware } from "../helpers.mjs";
@@ -207,9 +207,9 @@ test("esx: a file missing or damaged is named and nothing is sent; with the ESX-
   assert.deepEqual(page.errors, []);
 });
 
-test("esx: the card in the gear menu is the ESX-1's SmartMedia card, and a VSB brings the Electribe 2 back", async () => {
+test("esx: the card in the SD card menu is the ESX-1's SmartMedia card, and a VSB brings the Electribe 2 back", async () => {
   const page = await esxPage();
-  await gear(page);
+  await sdMenu(page);
   await page.locator("#cee-sd-open", { hasText: "SmartMedia-Karte öffnen" }).waitFor();
   await page.waitForFunction(() => !document.querySelector("#cee-sd-inserted").disabled);
   const calls = e2.seen.sdCalls.length;
