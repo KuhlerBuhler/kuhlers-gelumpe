@@ -1,6 +1,6 @@
 /**
- * The start page follows the situation: a first visit sees the welcome (what BLECHTRIBE is, how to install it), whoever
- * has BLECHTRIBE sees the hub (device and emulator state, next steps). The decision is a pure function; the page
+ * The start page follows the situation: the hero stands on top for everyone; below it a first visit sees the welcome
+ * (what BLECHTRIBE is, how to install it), whoever has BLECHTRIBE sees the hub (device and emulator state, next steps). The decision is a pure function; the page
  * listens to the device session and the emulator and switches at most once while they load.
  */
 import { t, language } from "./i18n.mjs";
@@ -139,10 +139,10 @@ export async function deviceFacts(session, wait) {
 /** Korg's version as the Electribe shows it: [2, 2] is 2.02. */
 export const korgVersion = version => `${version[0]}.${String(version[1]).padStart(2, "0")}`;
 
-/** The welcome's line for an Electribe without BLECHTRIBE: found, with red or blue and Korg's version once read. */
+/** The welcome's line for an Electribe without BLECHTRIBE: found, with red or blue and Korg's version once read. The hub's device card says it there. */
 function paintFound(line, state, session) {
-  line.hidden = !state.found;
-  if (!state.found) return;
+  line.hidden = !state.found || state.view !== "welcome";
+  if (line.hidden) return;
   line.classList.add("cee-state");
   const say = hardware => setStateText(line, "info", hardware
     ? t("start.found.detail", { hardware: t(hardware === "blue" ? "start.hw.blue" : "start.hw.red"), version: korgVersion(session.device.version) })
@@ -271,8 +271,10 @@ export function startPage(root, { storage = null, session = () => null, emulator
   const entry = root.querySelector("#cee-start-entry");
   const entryNext = entry?.nextElementSibling ?? null;
   const guide = root.querySelector("#cee-start-guide");
+  // The hero's "Was ist das hier?" glides to the welcome's cards, so the hub has no use for it.
+  const what = root.querySelector("#cee-start-what-go");
   paintNews(views.hub);
-  const hero = startHero(views.welcome);
+  const hero = startHero(root);
   let painted = null;
   let current = null;
   const render = () => {
@@ -285,6 +287,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
       shown = state.view;
       root.dataset.view = shown;
       for (const [id, node] of Object.entries(views)) if (node) node.hidden = id !== shown;
+      if (what) what.hidden = shown !== "welcome";
       if (entry && guide) {
         if (shown === "hub") guide.append(entry);
         else entryNext?.parentNode ? entryNext.before(entry) : views.welcome?.append(entry);

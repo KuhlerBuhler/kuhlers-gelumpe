@@ -2,9 +2,9 @@
 """Emulator cases of the ht-osc patch (tools/patch/ht_osc.py, docs/messungen/2026-11-08-ht-osc-freie-plaetze.md).
 
 Korg's own firmware gets 76 of Hacktribe's oscillators on the empty slots 421 to 496 (display 422 to 497). Checked: the names
-after a start without a card and after a start from e2sSample.all (the factory names 0 to 420 stay the firmware's table, 497 to
-499 stay empty sample slots); a file entry for slot 449 (display 450) is skipped while every other entry of the file loads; the
-OSC dial goes from 420 through 421..496 to the first user sample and back; the voice's slot lookup gives the entry and a note on
+after a start without a card and after a start from e2sSample.all (the factory names 0 to 420 stay the firmware's table, 497 and
+499 stay empty sample slots, 498 holds DRAWN WAVE where DRAW WAVE is in, tools/emu/paint_osc_cases.py); a file entry for slot 449 (display 450) is skipped while every other entry of the file loads; the
+OSC dial goes from 420 through 421..496 (and DRAWN WAVE) to the first user sample and back; the voice's slot lookup gives the entry and a note on
 slot 421 sends the DSP the messages a note on the firmware's own oscillator slot 0 sends; a pattern with slot 430 keeps it
 through WRITE and a new start; EXPORT ALL SAMPLE writes no entry for 421 to 499; EXIT held at power-on gives the firmware's
 empty slots again; a settings file with bit 6 of byte 5 set (once HT OSC OFF, now KNOB LEDS OFF) still gives the oscillators. There is no switch.
@@ -160,18 +160,23 @@ def stock_slots(box, slots):
     return all(box.name(s) == f"Sample{s + 1}" and box.wave(s) == s + 50 for s in slots)
 
 
+def drawn_or_empty(box):
+    """498 is DRAW WAVE's (paint_osc_cases.py) where that is in, else the firmware's empty slot."""
+    return box.name(498) == "DRAWN WAVE" or stock_slots(box, (498,))
+
+
 def entry(name, ok, detail):
     return {"id": f"ht-osc:{name}", "ok": bool(ok), "detail": str(detail)}
 
 
 def case_names(payload, flash):
-    """No card: the factory start fills 421 to 496, 497 to 499 and the user slots stay empty sample slots."""
+    """No card: the factory start fills 421 to 496, 497, 499 and the user slots stay empty sample slots."""
     box = Box(payload, flash)
     want = spec.entries()
     got = box.oscillators()
     wrong = [spec.FIRST + i for i, (a, b) in enumerate(zip(got, want)) if a != b]
     return [entry("ohne-karte-oszillatoren", not wrong, f"{len(want)} entries, wrong at {wrong[:5]}, 421 {box.name(421)}, 496 {box.name(496)}"),
-            entry("ohne-karte-rest-wie-firmware", factory_names_kept(box, payload) and stock_slots(box, (497, 498, 499, 500, 998)),
+            entry("ohne-karte-rest-wie-firmware", factory_names_kept(box, payload) and stock_slots(box, (497, 499, 500, 998)) and drawn_or_empty(box),
                   f"497 {box.name(497)}, 500 {box.name(500)}"),
             entry("keine-assertion", not box.dev.m.asserts, box.dev.m.asserts)]
 
@@ -183,18 +188,20 @@ def case_card(payload, flash):
     return [entry("datei-oszillatoren", box.oscillators() == spec.entries(), f"449 {box.name(CRAFTED)!r}, wave {box.wave(CRAFTED)}"),
             entry("datei-eintrag-450-abgelehnt-rest-geladen", box.name(CRAFTED) != name_of(CRAFTED) and not missing,
                   f"449 {box.name(CRAFTED)!r}, not loaded: {missing[:8]} ({len(missing)})"),
-            entry("datei-497-bis-499-leer", stock_slots(box, (497, 498, 499)), f"497 {box.name(497)}"),
+            entry("datei-497-bis-499-leer", stock_slots(box, (497, 499)) and drawn_or_empty(box), f"497 {box.name(497)}, 498 {box.name(498)}"),
             entry("datei-keine-assertion", not box.dev.m.asserts, box.dev.m.asserts)]
 
 
 def case_knob(payload, flash):
-    """The OSC dial from 420 up through the oscillators to the first user sample (500), and from there back down to 496."""
+    """The OSC dial from 420 up through the oscillators (and DRAWN WAVE on 498, where DRAW WAVE is in) to the first user sample
+    (500), and from there back down to 496."""
     box = Box(payload, flash, data=bank(USERS))
-    up = box.walk(420, 1, spec.COUNT + 2)
-    want = list(range(spec.FIRST, spec.LAST + 1)) + [500, 501]
+    drawn = [498] if box.name(498) == "DRAWN WAVE" else []
+    up = box.walk(420, 1, spec.COUNT + 2 + len(drawn))
+    want = list(range(spec.FIRST, spec.LAST + 1)) + drawn + [500, 501]
     down = box.walk(501, -1, 3)
     return [entry("regler-hoch", up == want, f"{up[:3]} ... {up[-4:]}"),
-            entry("regler-runter", down == [500, spec.LAST, spec.LAST - 1], f"{down}")]
+            entry("regler-runter", down == ([500] + drawn + [spec.LAST, spec.LAST - 1])[:3], f"{down}")]
 
 
 def case_voice(payload, flash):

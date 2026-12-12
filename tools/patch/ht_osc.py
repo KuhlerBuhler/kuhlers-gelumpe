@@ -15,7 +15,8 @@ Five places get a call into our code:
 - 0xC0040D64, `cmp r4, #0x1A4` in the OSC selector (0xC0040D50): a DSP entry above slot 420 is skipped. ho_sel compares
   with 496 instead.
 - 0xC00997A4, `cmp r0, #0x1A4` in the voice's slot lookup (0xC0099788): slots 421 to 499 give no entry, the voice stays
-  silent. ho_voice compares with 496 instead and lets 499 through, where the egg puts its sample (egg_sample.py).
+  silent. ho_voice compares with 496 instead and lets 498 and 499 through, where DRAW WAVE (script_paint_osc.s) and the egg
+  (egg_sample.py) put their samples.
 
 - 0xC00362A4, `moveq r3, #0x24` in the import of one sample of e2sSample.all (0xC0035B10): the import (0xC004EDF0) refuses a
   sample whose slot holds a DSP entry, and the firmware then ends the whole file, the samples behind it stay unloaded.
@@ -111,6 +112,7 @@ def entries():
 COUNT = 76
 LAST = FIRST + COUNT - 1        # 496 = display 497
 EGG_SLOT = 499                  # sample 500, which the egg loads (egg_sample.py)
+DRAW_SLOT = 498                 # sample 499, which DRAW WAVE loads (script_paint_osc.s)
 
 
 def source():
@@ -196,7 +198,7 @@ ho_sel:
     cmp r4, r12
     bx lr
 
-; replaces cmp r0, #0x1A4 in the voice's slot lookup, the same for r0; 499 has an entry as well (the egg's sample, egg_sample.py)
+; replaces cmp r0, #0x1A4 in the voice's slot lookup, the same for r0; 498 and 499 have an entry as well (DRAW WAVE and the egg)
 ho_voice:
     push {{lr}}
     bl ho_on
@@ -207,6 +209,8 @@ ho_voice:
     bxls lr
     ldr r12, ={EGG_SLOT}
     cmp r0, r12
+    subne r12, r12, #{EGG_SLOT - DRAW_SLOT}
+    cmpne r0, r12
     cmpne r0, #{LIMIT:#x}
     bx lr
 .pool
@@ -269,7 +273,7 @@ def build_patch(vsb):
              (FILE_SITE, "ho_fill", 0xE, "the start from e2sSample.all calls ho_fill: the same"),
              (SKIP_SITE, "ho_skip", 0x0, "the loader calls ho_skip when the import refuses a sample: one for 421 to 496 is skipped, the rest still loads"),
              (SEL_SITE, "ho_sel", 0xE, "the OSC selector calls ho_sel: DSP entries up to slot 496"),
-             (VOICE_SITE, "ho_voice", 0xE, "the voice's slot lookup calls ho_voice: entries up to slot 496 and on 499"))
+             (VOICE_SITE, "ho_voice", 0xE, "the voice's slot lookup calls ho_voice: entries up to slot 496 and on 498 and 499"))
     changes = [{"file": file_offset(CODE_AT), "bytes": code.hex(), "expect": sha(was(CODE_AT, len(code))),
                 "note": "ht osc: 76 Hacktribe oscillators on the empty slots 422 to 497"}]
     changes += [{"file": file_offset(site), "bytes": struct.pack("<I", bl_word(site, symbols[name], cond)).hex(),

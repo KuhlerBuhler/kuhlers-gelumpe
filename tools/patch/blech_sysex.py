@@ -18,7 +18,8 @@ then drain the write buffer before computing the readback CRC. Other destination
     0x66      FILE BEGIN: offset, length, CRC-32 of the bytes    0x6E  status, offset, length; WRITE DATA follows
     0x67      PLUGIN BEGIN: offset, length, CRC-32, 16 bytes name 0x6E  status, offset, length; WRITE DATA follows
     0x6F      EXEC: address, argument                            0x70  status, address, what the code returned in r0
-    0x75      FOLDER LIST: index, 0                              0x7D  status, index, size, attribute, 64 bytes name
+    0x75      FOLDER LIST: index, folder (0 System, 1 Media)     0x7D  status, index, size, attribute, 64 bytes name
+    0x76      FX SLOT: kind (1 insert, 2 master), slot           0x7E  status, kind, slot, the menu's length now
 
 EXEC runs code the editor wrote before (KORG.exec, src/korg.mjs): only at a word in the stub buffer of data/exec.mjs
 (EXEC_START to EXEC_END), and only where the table lets the editor write, so it is refused on the synth, whose table
@@ -33,6 +34,18 @@ read back from the card for the CRC).
 With bit 31 of the offset set, PLUGIN BEGIN writes SD:KORG/blechtribe/System/<name>.VSB instead, a firmware file the boot
 menu (tools/patch/script_bootmenu.s) lists; the name SYSTEM is refused, offset plus length never passes 0x200100, and a
 length of 0 deletes the file. FOLDER LIST answers entry number index of that folder, status 3 past the last one.
+
+With bit 30 of the offset set (bit 31 clear), PLUGIN BEGIN writes a start image or a loading animation into
+SD:KORG/blechtribe/Media/ instead: <name>.bmp, or <name>.blla with bit 29 as well, the folder the start (splash_sync, media_load)
+and korg.file.* read. Offset plus length never passes MEDIA_LIMIT, the largest .blla the firmware reads (a valid .bmp is at most
+0x600 bytes); a length of 0 deletes the file, a missing folder is made at offset 0. No other suffix and no other folder can be
+named. FOLDER LIST with 1 as its second word lists Media instead of System; bit 15 of the INFO flags says both are there.
+
+FX SLOT asks for room for an effect on a slot past the menu, before the editor writes its record there (the Baukasten's live
+loading): the slot as the menu shows it, 1 to 100. The runtime (tools/patch/fx_card.s, fx_slot_request) grows the insert or the
+master menu in RAM to that slot the way the start does for e2sFx.all, never shorter, and the answer says ok and how long the
+menu is now. Status 3 for a kind or slot out of range, 2 when the menu cannot grow (no preset tables, another build, a runtime
+that left no entry at FX_SLOT_VEC). Nothing is written to the flash; the next start has the firmware's length again.
 
 The two FILE commands reach exactly two files of the card, chosen by bit 31 of the offset: the update file
 KORG/<folder>/System/SYSTEM.VSB (bit clear) and beside it ORIGINAL.BIN (bit set), where the editor keeps the unpatched file the
@@ -139,6 +152,11 @@ BOOT_FILE = 7                   # which file of file_path: SD:KORG/blechtribe/Sy
 LIST_SIZE = 80                  # the words of a FOLDER LIST answer: status, index, size, attribute, then 64 bytes of the name
 LIST_NAME = 64
 LIST_MAX = 0x10000              # FOLDER LIST answers out of range from this index on
+LIST_MEDIA = 1                  # the second word of FOLDER LIST: KORG/blechtribe/Media instead of System
+FILE_MEDIA = 0x40000000         # bit 30 of a PLUGIN BEGIN offset: SD:KORG/blechtribe/Media/<name>.bmp, with bit 29 as well <name>.blla
+FILE_BLLA = 0x20000000
+MEDIA_BMP, MEDIA_BLLA = 9, 10   # which file of file_path for the two (sel_file never makes 9 or more)
+MEDIA_LIMIT = 0x4000            # offset plus length of a Media file: MAX_BYTES of a .blla (tools/patch/loading_anim.py)
 FL_DIR = FILE_FIL2              # FOLDER LIST: the FatFs folder object, the FILINFO and the long name it fills, in the second file object's room
 FL_INFO = FILE_FIL2 + 0x40      # (FILE COPY is the only other user; one command runs at a time)
 FL_LFN = FILE_FIL2 + 0x80
@@ -150,22 +168,26 @@ S_PENDING, S_ADDR, S_LEN, S_CRC, S_REQ, S_MODE, S_RAW, S_OUT = 0, 4, 8, 12, 0x10
 PENDING_MAGIC = 0x444E4550      # "PEND": the image is FF where it has not been written, so 0 and FF both mean nothing waits
 
 FUNC_INFO, FUNC_READ, FUNC_BEGIN, FUNC_DATA, FUNC_FLASH, FUNC_FREAD, FUNC_FBEGIN, FUNC_PBEGIN, FUNC_EXEC = 0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x6F
-FUNC_COPY, FUNC_DELETE, FUNC_CRC, FUNC_STREAM, FUNC_LIST = 0x71, 0x72, 0x73, 0x74, 0x75
+FUNC_COPY, FUNC_DELETE, FUNC_CRC, FUNC_STREAM, FUNC_LIST, FUNC_SLOT = 0x71, 0x72, 0x73, 0x74, 0x75, 0x76
 REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY_FBEGIN, REPLY_EXEC = 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x70
-REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST = 0x79, 0x7A, 0x7B, 0x7D
+REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT = 0x79, 0x7A, 0x7B, 0x7D, 0x7E
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0x3BFF                  # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu (bit 10 is FLAG_DEV_ON)
+FLAGS = 0xFBFF                  # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files (bit 10 is FLAG_DEV_ON)
 FLAG_DOOM = 0x100               # not on the blue Electribe 2: its set has no Doom loader (data/patches/blech-synth.json), so the files would do nothing there
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
 FLAG_FX_WRITE = 0x800           # FILE BEGIN takes e2sFx.all; a firmware without it answers out of range
 FLAG_PIPELINE = 0x1000          # FILE READ STREAM (0x74) is there, and a request that comes right behind the one being answered is queued, not lost
 FLAG_BOOT_FILES = 0x2000        # PLUGIN BEGIN with bit 31 writes and deletes KORG/blechtribe/System/<name>.VSB, FOLDER LIST (0x75) lists that folder; not on the blue Electribe 2, whose boot menu takes no file
+FLAG_FX_SLOT = 0x4000           # FX SLOT (0x76) grows the effect menus on request
+FLAG_MEDIA_FILES = 0x8000       # PLUGIN BEGIN with bit 30 writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists Media; on the blue too, whose start reads Media/splash.bmp
 STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out
 DEV_FLAG = STATE + 0xFC         # DEV_MAGIC while DEV MODE is on; the image holds FF there, so every start begins with it off
 DEV_MAGIC = 0x4D564544          # "DEVM"
+FX_SLOT_VEC = STATE + 0xF4      # the runtime puts FX_SLOT_MAGIC and the address of fx_slot_request here at power-on (fx_card.s); FF in the image
+FX_SLOT_MAGIC = 0x544F4C53      # "SLOT"
 DEV_OPEN = 0x200                # region flag bit 9: with DEV MODE on, a write may go into this region (firmware image only)
 IMAGE_END = 0xC0200000          # a write below this goes into the running code: it is copied with interrupts masked, then the caches are synced
 EXEC_START, EXEC_END = 0xC1000000, 0xC1000400   # the stub buffer of data/exec.mjs (stubAt, stubAt + stubSize)
@@ -343,7 +365,7 @@ def boot_code():
     """The fourth section: the firmware files of the boot menu (tools/patch/script_bootmenu.s), KORG/blechtribe/System/<name>.VSB.
     PLUGIN BEGIN with bit 31 of the offset names one: `boot_name` makes it file 7, refuses the name SYSTEM (any case, so that
     SYSTEM.VSB is never reached; ORIGINAL.BIN never is, the suffix is .VSB) and a write past FILE_LIMIT, and deletes the file
-    when the length is 0. FOLDER LIST (0x75) answers one entry of the folder at a time."""
+    when the length is 0. FOLDER LIST (0x75) answers one entry of the folder at a time. FX SLOT (0x76) sits here too, for the room."""
     return f"""
 .org {BOOT_AT:#x}
 ; Called from pb_named, the name checked into FILE_NAME, r8 = the offset word with bit 31, r9 = the length. Returns r5 = {BOOT_FILE};
@@ -378,6 +400,7 @@ boot_name:
     cmp r9, #0
     bxne lr
     bl boot_path
+bn_unlink:
     ldr r0, =FILE_PATH
     bl fs_unlink
     cmp r0, #0
@@ -386,10 +409,51 @@ boot_name:
     bic r8, r8, #0x80000000
     b fbegin_reply
 
-; file_path for {BOOT_FILE}: SD:KORG/blechtribe/System/<FILE_NAME>.VSB into FILE_PATH, the folder the boot menu lists. Touches r0, r1, r3.
+; Called from pb_named, the name checked into FILE_NAME, r8 = the offset word with bit 30, r9 = the length. Returns r5 = {MEDIA_BMP}
+; (.bmp) or {MEDIA_BLLA} (.blla, bit 29) and r8 = the offset; r8 = -1 for bit 31 as well or a range past MEDIA_LIMIT (fbegin_checked
+; answers out of range then). A length of 0 deletes the file and answers here, as boot_name does.
+media_name:
+    tst r8, #0x80000000
+    mvnne r8, #0
+    bxne lr
+    mov r5, #{MEDIA_BMP}
+    tst r8, #{FILE_BLLA:#x}
+    movne r5, #{MEDIA_BLLA}
+    bic r8, r8, #{FILE_MEDIA | FILE_BLLA:#x}
+    adds r0, r8, r9
+    mvncs r8, #0
+    bxcs lr
+    cmp r0, #{MEDIA_LIMIT:#x}
+    mvnhi r8, #0
+    bxhi lr
+    cmp r9, #0
+    bxne lr
+    mov r0, r5
+    bl media_path
+    b bn_unlink
+
+; file_path for 7 and up: 8 e2sFx.all (doom_path copies it), {BOOT_FILE} the boot menu's folder, {MEDIA_BMP} and {MEDIA_BLLA} SD:KORG/blechtribe/Media/<FILE_NAME>
+; with .bmp or .blla. Touches r0 to r3.
+path_high:
+    cmp r0, #8
+    ldreq r1, =fx_name
+    beq dp_go
+    cmp r0, #{BOOT_FILE}
+    beq boot_path
+media_path:
+    ldr r1, =media_prefix
+    ldr r2, =media_bmp
+    cmp r0, #{MEDIA_BLLA}
+    ldreq r2, =media_blla
+    b named_path
+
+; file_path for {BOOT_FILE}: SD:KORG/blechtribe/System/<FILE_NAME>.VSB into FILE_PATH, the folder the boot menu lists. Touches r0 to r3.
 boot_path:
-    ldr r0, =FILE_PATH
     ldr r1, =boot_prefix
+    ldr r2, =boot_suffix
+; r1 = the folder with its slash, r2 = the suffix: FILE_PATH = r1, FILE_NAME, r2
+named_path:
+    ldr r0, =FILE_PATH
 bp_prefix:
     ldrb r3, [r1], #1
     cmp r3, #0
@@ -401,7 +465,7 @@ bp_name:
     cmp r3, #0
     strbne r3, [r0], #1
     bne bp_name
-    ldr r1, =boot_suffix
+    mov r1, r2
 bp_suffix:
     ldrb r3, [r1], #1
     strb r3, [r0], #1
@@ -409,12 +473,13 @@ bp_suffix:
     bne bp_suffix
     bx lr
 
-; FOLDER LIST: an index n. Answers entry n of SD:KORG/blechtribe/System in folder order (0 the first; folders and every name
+; FOLDER LIST: an index n and a folder ({LIST_MEDIA} Media, any other System). Answers entry n of SD:KORG/blechtribe/System or Media in folder order (0 the first; folders and every name
 ; count, the editor picks the .VSB files): status, n, size, attribute, then {LIST_NAME} bytes of the name, the long one when there is one
 ; and it fits, else the short one, zero bytes behind. Status 3 when the folder has no entry n, 6 when the card says no, the FatFs
 ; result in the attribute word then (FR_NO_PATH: no folder).
 do_flist:
     ldr r8, [r6, #S_REQ]
+    ldr r10, [r6, #S_REQ + 4]   ; read now: a request queued behind this one may take S_REQ while the card answers
     ldr r11, =BUF_END - {LIST_SIZE}
     mov r1, #0
     mov r2, #{LIST_SIZE}
@@ -429,6 +494,8 @@ fl_zero:
     mov r4, #{STATUS_FILE}
     ldr r0, =FL_DIR
     ldr r1, =boot_folder
+    cmp r10, #{LIST_MEDIA}
+    ldreq r1, =media_folder
     bl FS_OPENDIR
     cmp r0, #0
     strne r0, [r11, #12]
@@ -481,6 +548,39 @@ fl_reply:
     mov r2, #{LIST_SIZE}
     ldr r3, =BUF
     b reply_tail
+
+; FX SLOT: kind, slot. The runtime's fx_slot_request (tools/patch/fx_card.s) checks both and grows the menu; it left its address
+; behind FX_SLOT_MAGIC at FX_SLOT_VEC at power-on. Without that entry the answer is refused and the menus stay as they are.
+; Answers status, kind, slot and the length of that menu now (0 when refused here).
+do_fxslot:
+    mov r4, #{STATUS_REFUSED}
+    mov r9, #0
+    ldr r2, =FX_SLOT_VEC
+    ldr r3, [r2]
+    ldr r12, =FX_SLOT_MAGIC
+    cmp r3, r12
+    bne fxs_reply
+    ldr r12, [r2, #4]
+    tst r12, #3
+    bne fxs_reply
+    ldr r0, [r6, #S_REQ]
+    ldr r1, [r6, #S_REQ + 4]
+    blx r12                     ; -> r0 the status, r1 the menu's length
+    mov r4, r0
+    mov r9, r1
+fxs_reply:
+    add r11, r6, #S_RAW
+    str r4, [r11]
+    ldr r0, [r6, #S_REQ]
+    str r0, [r11, #4]
+    ldr r0, [r6, #S_REQ + 4]
+    str r0, [r11, #8]
+    str r9, [r11, #12]
+    mov r0, #{REPLY_SLOT}
+    mov r1, r11
+    mov r2, #16
+    add r3, r6, #S_OUT
+    b reply_tail
 .pool
 boot_folder:
     .asciz "SD:KORG/blechtribe/System"
@@ -488,6 +588,14 @@ boot_prefix:
     .asciz "SD:KORG/blechtribe/System/"
 boot_suffix:
     .asciz ".VSB"
+media_folder:
+    .asciz "SD:KORG/blechtribe/Media"
+media_prefix:
+    .asciz "SD:KORG/blechtribe/Media/"
+media_bmp:
+    .asciz ".bmp"
+media_blla:
+    .asciz ".blla"
 .align 4
 """
 
@@ -495,6 +603,8 @@ boot_suffix:
 def source():
     return f"""
 .equ PANEL, {PANEL:#x}
+.equ FX_SLOT_VEC, {FX_SLOT_VEC:#x}
+.equ FX_SLOT_MAGIC, {FX_SLOT_MAGIC:#x}
 .equ KILL, {KILL_SWITCH:#x}
 .equ DESC, {DESC:#x}
 .equ FLAG, {FLAG:#x}
@@ -585,7 +695,7 @@ classify_hook:
     cmp r1, #{FUNC_EXEC}
     beq classify_ours
     sub r2, r1, #{FUNC_COPY}
-    cmp r2, #5
+    cmp r2, #6
     blo classify_ours
     sub r2, r1, #HT_FIRST
     cmp r2, #6
@@ -699,7 +809,7 @@ process_hook:
     cmp r12, #{FUNC_EXEC}
     beq process_ours
     sub r12, r12, #{FUNC_COPY}
-    cmp r12, #5
+    cmp r12, #6
     blo process_ours
     add r12, r12, #{FUNC_COPY - 0x60}
     cmp r12, #8
@@ -754,6 +864,8 @@ process_ours:
     beq do_exec
     cmp r5, #{FUNC_LIST}
     beq do_flist
+    cmp r5, #{FUNC_SLOT}
+    beq do_fxslot
     b do_data
 process_done:
     pop {{r3, r4, r5, r6, r7, r8, r9, r10, r11, pc}}
@@ -978,7 +1090,7 @@ do_data:
     bne data_reply
     ldr r0, [r6, #S_MODE]
     sub r0, r0, #1
-    cmp r0, #9                  ; 1 SYSTEM.VSB, 2 ORIGINAL.BIN, 3 a plugin file, 4 e2sSample.all, 5 e2sSample.tmp, 6 doom.bin, 7 doom.wad, 9 e2sFx.all
+    cmp r0, #{MEDIA_BLLA + 1}                 ; a file of file_path (0 to {MEDIA_BLLA}); S_MODE 0 (a RAM write) makes it -1
     blo data_file
     mov r0, r8
     mov r1, r9
@@ -1179,6 +1291,8 @@ pb_rest:                         ; zero bytes only behind the name
     b pb_rest
 pb_named:
     mov r5, #2
+    tst r8, #0x40000000          ; bit 30: a Media file (media_name, which may answer itself)
+    blne media_name
     tst r8, #0x80000000          ; bit 31: a firmware file of the boot menu (boot_name, which may answer itself)
     blne boot_name
     bic r8, r8, #0x80000000
@@ -1545,16 +1659,15 @@ window_no:
     mov r0, #0
     pop {{r3, r4, r5, r6, r7, r8, pc}}
 .pool
-; file_path for 5, 6 and 8 (7 goes on to boot_path): the fixed paths of the Doom files and of e2sFx.all into FILE_PATH. Here because the sample section
-; below is full (on the synth to the last byte).
+; file_path for 5 and 6 (7 and up go on to path_high, which comes back to dp_go for e2sFx.all): the fixed paths of the Doom files into
+; FILE_PATH. Here because the sample section below is full (on the synth to the last byte).
 doom_path:
     cmp r0, #{BOOT_FILE}
-    beq boot_path
+    bhs path_high
     ldr r1, =doom_bin_name
     cmp r0, #6
     ldreq r1, =doom_wad_name
-    cmp r0, #8
-    ldreq r1, =fx_name
+dp_go:
     ldr r0, =FILE_PATH
 dp_copy:
     ldrb r3, [r1], #1

@@ -319,16 +319,27 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 ## Startseite
 
 `site/app/start.mjs` entscheidet, welche der zwei Ansichten aus `index.html` die Startseite zeigt. Beide stehen
-fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet:
+fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber steht in beiden der Hero
+(`#cee-start-hero`): Titel, ein Satz und zwei Knöpfe ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu
+ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
+Emulator-Electribe (`img/start/electribe.webp`).
 
-- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: oben der Hero mit Titel, einem Satz und zwei
-  Knöpfen ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu ändern; "Über das Projekt"), daneben die
-  schräge Emulator-Electribe (`img/start/electribe.webp`). Darunter die Karten "Das steckt im GELUMPE" und
-  "Zukünftige Ideen", die Installationsschritte, Hilfe. `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende
-  des Satzes, fährt beim Scrollen mit, bis er die Bildschirmmitte erreicht, fällt dann drehend auf die Karte unter
-  ihm und bleibt dort stehen. Er hängt am `body` und verschwindet, sobald die Ansicht oder die Seite versteckt ist.
-  Mit wenig Bewegung (`html[data-motion="reduce"]`) laufen keine Animationen, Blechy fällt ohne Drehung. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
-  Korg-Version).
+Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
+die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
+übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
+gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
+Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) wechseln die Sätze genauso, einzeln und im selben Takt, aber sofort, ohne
+Einblenden oder Bewegung.
+
+`site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
+Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
+Schaltzentrale die Karte von Gerät oder Emulator) und bleibt dort stehen. Er hängt am `body` und verschwindet,
+sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Blechy fällt ohne Drehung.
+
+- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: unter dem Hero die Karten "Das steckt im GELUMPE"
+  und "Zukünftige Ideen", die Installationsschritte, Hilfe. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine
+  Zeile im Hero das (rot oder blau, Korg-Version).
 - **Schaltzentrale** (`#cee-start-hub`), sobald BLECHTRIBE auf dem Gerät ist, eine Firmware im Emulator liegt oder
   der Merker `cee.start.done` in `localStorage` steht. Der Patcher setzt ihn beim Speichern oder Senden. Beim ersten
   Start ohne Merker zählen Spuren aus 1.4.x einmal mit (`cee.area` außer `start`, `cee.changelog.seen`,
@@ -341,8 +352,9 @@ die Update-Karte zuerst, gleich "Aktuell", neuer "Neuer als diese App". "Neu in 
 Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im DOM: in der Schaltzentrale wandern sie
 in die eingeklappte "Installationsanleitung".
 
-Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/e2e/start.e2e.mjs` (beide Ansichten,
-Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
+Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-hero.test.mjs` (Blechys Fall,
+Reihenfolge der Titelsätze), `test/e2e/start.e2e.mjs` (beide Ansichten mit dem Hero, Titelwechsel und wenig
+Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
 ## Die App
 
@@ -462,9 +474,16 @@ der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
-`password`. Für CI gehören der Keystore (Base64) und das Passwort als Secrets ins Repo, der Workflow
-schreibt daraus die Datei, bevor er `cargo tauri android build --apk` ohne `--debug` startet. Das ist
-noch nicht eingebaut.
+`password`. Der Keystore ist eine PKCS12-Datei mit dem Alias `gelumpe`, Store und Schlüssel haben
+dasselbe Passwort. In CI liegen er (Base64) und das Passwort in den Secrets `ANDROID_KEYSTORE_BASE64`
+und `ANDROID_KEYSTORE_PASSWORD`. Geht der Keystore verloren, nimmt kein Handy eine neue APK als Update
+der installierten an; er braucht deshalb eine Sicherung außerhalb von GitHub.
+
+Der Workflow "Android beta" (`.github/workflows/android-beta.yml`) baut daraus die signierte APK
+`Kuhlers.GELUMPE_<Version>_arm64.apk` und hängt sie an die Beta. Er startet, wenn "Beta" auf develop
+veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
+Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
+develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Artefakt.
 
 ## Release
 

@@ -5,6 +5,8 @@
 ; or EXIT held at power-on: the presets of the firmware stay.
 ; An insert or master entry may name any slot up to 100, also one past the menu: with the preset tables each of the first
 ; 100 slots has a record of its own, so the menu grows in RAM to the highest slot the file fills (fx_grow). Never shorter.
+; The editor asks for the same over the cable before it loads an effect live onto a slot past the menu (FX SLOT of
+; tools/patch/blech_sysex.py): the loader leaves the address of fx_slot_request where that command finds it (FX_SLOT_VEC).
 .equ FX_GET_IFX, 0xC003E738
 .equ FX_GET_MFX, 0xC003E750
 .equ FX_COUNT_IFX, 0xC003EFDC
@@ -43,6 +45,7 @@
 .equ FX_CMP_127, 0xE350007F
 .equ FX_KNOB_RESET, 0xC00980AC  ; the insert knob memory: every part's row back to 0x40
 .equ FX_KNOB_STORE, 0xC009816C  ; r0 part: its insert knob value into its row, at its insert type
+.equ FX_SLOT_MAGIC, 0x544F4C53  ; "SLOT", in front of the address of fx_slot_request at FX_SLOT_VEC (blech_sysex.py)
 
 ; -> r1 = the text behind the firmware in BLECH > VERSION, what the start did with e2sFx.all; 0 when it found no file. Clobbers r2.
 fx_status_text:
@@ -64,6 +67,10 @@ fx_status_text:
 
 fx_card_load:
     push {r4-r11, lr}
+    ldr r0, =FX_SLOT_VEC        ; FX SLOT over the cable finds fx_slot_request here, also when the file is not loaded
+    ldr r1, =FX_SLOT_MAGIC
+    ldr r2, =fx_slot_request
+    stmia r0, {r1, r2}
     mov r0, #0                  ; [sp] the insert slots the file fills, [sp, #4] the master slots
     push {r0}
     push {r0}
@@ -478,6 +485,58 @@ fx_path:
     .asciz "SD:KORG/blechtribe/Presets/e2sFx.all"
 .align 4
 fx_card_load_end:
+
+; FX SLOT (tools/patch/blech_sysex.py), in CommandTask: r0 kind (1 insert, 2 master), r1 a slot as the menu shows it, 1 to
+; FX_SLOTS. A menu shorter than the slot grows to it in RAM, as for e2sFx.all at power-on (fx_grow, which refuses a build
+; without the preset tables); the interrupts stay off meanwhile, so no task sees half the sites or the knob memory half laid out.
+; -> r0 0 when the menu reaches the slot now, 3 for a kind or slot out of range, 2 when it could not grow; r1 its length.
+fx_slot_request:
+    push {r4-r6, lr}
+    mov r4, r0
+    mov r5, r1
+    mov r6, #3
+    sub r0, r4, #1
+    cmp r0, #2
+    bhs fx_slot_answer
+    sub r0, r5, #1
+    cmp r0, #FX_SLOTS
+    bhs fx_slot_answer
+    bl fx_slot_count
+    cmp r5, r0
+    bls fx_slot_grown
+    .word 0xE10F6000            ; mrs r6, cpsr
+    orr r0, r6, #0xC0
+    .word 0xE121F000            ; msr cpsr_c, r0: IRQ and FIQ off
+    cmp r4, #1
+    moveq r0, r5
+    movne r0, #0
+    movne r1, r5
+    moveq r1, #0
+    bl fx_grow
+    .word 0xE121F006            ; msr cpsr_c, r6: back as before
+fx_slot_grown:
+    bl fx_slot_count
+    cmp r5, r0
+    movls r6, #0
+    movhi r6, #2
+fx_slot_answer:
+    bl fx_slot_count
+    mov r1, r0
+    mov r0, r6
+    pop {r4-r6, pc}
+
+; r4 kind (1 insert, 2 master) -> r0 the length of that menu now, 0 for another kind
+fx_slot_count:
+    cmp r4, #1
+    ldreq r12, =FX_COUNT_IFX
+    beq fx_slot_call
+    cmp r4, #2
+    movne r0, #0
+    bxne lr
+    ldr r12, =FX_COUNT_MFX
+fx_slot_call:
+    bx r12
+.pool
 
 ; EXPORT ALL EFFECTS (DATA UTILITY, script_menu.s): the collection on the card gets the records the firmware holds in RAM now,
 ; each entry where it is, with its header and its .e2fx text as they are (the text is what the editor reads back; for an

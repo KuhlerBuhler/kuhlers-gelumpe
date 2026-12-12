@@ -395,17 +395,18 @@ function navbar({ onMode }) {
   const homes = {};
   // One switch: off is the emulator, on the real device. onMode answers false when the device cannot be chosen.
   const modeSwitch = $("#cee-mode-switch");
-  const menu = gearMenu($("#cee-emu-gear"), $("#cee-emu-menu"));
+  const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
   modeSwitch.addEventListener("change", () => {
     if (onMode(modeSwitch.checked ? "device" : "emu") === false) modeSwitch.checked = page === "device";
-    else menu.close(true);
   });
   function render() {
     const mode = page in MODES;
     // The start page carries its own big title, so the bar names no page there.
     $("#cee-nav-title").hidden = mode || page === "start";
     $("#cee-mode").hidden = !mode;
-    $("#cee-emu-menu-box").hidden = !mode;
+    $("#cee-mode-switch-box").hidden = !mode;
+    $("#cee-sd-menu-box").hidden = page !== "emu";
+    if (page !== "emu") menu.close();
     if (mode) {
       modeSwitch.checked = page === "device";
       const title = $("#cee-mode-title");
@@ -429,7 +430,7 @@ function navbar({ onMode }) {
     // On the device page the navbar carries the device panel's button (it moves there from the page, so its handlers
     // stay): connect while no device is attached, disconnect with the words "Gerät verbunden" once one is.
     const link = connectButton ? [connectButton] : [];
-    // The emulator's card, its folder and its own window are rows of the gear menu, under the mode switch.
+    // The emulator's card, its folder and its own window are the rows of the SD card menu.
     $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
@@ -457,12 +458,12 @@ function navbar({ onMode }) {
 }
 
 /**
- * The gear next to the mode title: a panel with the mode switch, the SD card, its folder and the emulator's own window.
+ * The SD card button next to the mode switch: a panel with the card switch, its folder and the emulator's own window.
  * A disclosure, not role=menu, since its rows are switches and buttons; Escape and a click outside close it, and a
  * button row closes it after it ran.
  */
-function gearMenu(button, panel) {
-  button.append(icon("settings"));
+function disclosureMenu(button, panel) {
+  button.append(icon("chevronDown"));
   const close = (refocus = false) => {
     if (panel.hidden) return;
     panel.hidden = true;
@@ -475,7 +476,7 @@ function gearMenu(button, panel) {
     button.setAttribute("aria-expanded", "true");
     panel.querySelector("input, button:not([hidden])")?.focus({ preventScroll: true });
   });
-  panel.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); close(true); } });
+  for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
   document.addEventListener("pointerdown", e => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) close(); });
   return { close };
@@ -604,9 +605,9 @@ function boot() {
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
   // The right end of the navbar: the USB state (a click leads to the device page), then on the emulator and the device
-  // page their gear menu. Every other page has no gear: the settings are in the sidebar.
+  // page the mode switch and, on the emulator, the SD card menu.
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-emu-menu-box"));
+  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"));
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
@@ -632,13 +633,14 @@ function boot() {
   let sd = null;
   let sampleset = null;
   let doom = null;
+  let splash = null;
   let start = null;
   let scripts = null;
   // One session on the emulator's port, shared by the effect editor's probe and the terminal's rehearsal.
   const probe = sharedProbe(() => emulator?.port, () => emulator?.lack("sysex") ?? null);
   let restrictNow = () => {};
   const device = devicePanel($("#cee-device"), {
-    onSession: () => { start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port); },
+    onSession: () => { start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port); },
     emulator: () => emulator?.port,
     view: () => emulator,
     probe,
@@ -802,7 +804,7 @@ function boot() {
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
   featuresPage($("#cee-features"));
-  splashPage($("#cee-splash"), { sub: options, trail: parts => nav.trail("splash", parts) });
+  splash = splashPage($("#cee-splash"), { sub: options, trail: parts => nav.trail("splash", parts), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });
   // The console always talks to the emulator; this switch in the navbar lets a script go on to a connected Electribe.

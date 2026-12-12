@@ -1,9 +1,11 @@
 /**
- * The welcome's hero in motion: Blechy stands at the end of the lead, rides up with the page until he reaches the
- * middle of the screen, then falls spinning onto the first card below him and stands there. He dances only while he
- * falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked `data-scroll`
- * glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"]) the CSS stops
- * every animation and Blechy falls without spinning.
+ * The start page's hero in motion, on top of the welcome and the hub alike: the title's sentences take turns, Blechy
+ * stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
+ * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
+ * only while he falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked
+ * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
+ * the CSS stops every animation, the title's sentences switch at once without their intro and Blechy falls without
+ * spinning.
  */
 
 import { appFiles, systemOf } from "./changelog.mjs";
@@ -62,6 +64,39 @@ export const GRAVITY = 0.0015;
 /** How long the display stays lit after the power key, in ms. */
 export const DISPLAY_ON = 5000;
 
+/** How long a title sentence stands, in ms: the first one longer, its intro takes two seconds of it. */
+export const TITLE_FIRST = 6000;
+export const TITLE_HOLD = 3500;
+
+const reduced = () => document.documentElement.dataset.motion === "reduce";
+
+/** The sentence after `index` of `count`: round and round. */
+export function nextTitle(index, count) {
+  return count < 2 ? 0 : (index + 1) % count;
+}
+
+/** How long sentence `index` stands before the next one comes. */
+export const holdOf = index => (index === 0 ? TITLE_FIRST : TITLE_HOLD);
+
+/**
+ * Turns the title's sentences (`.cee-start-title-line`, the one shown carries `is-on`). A turn waits while the hero is
+ * out of view. With reduced motion the turns go on, the CSS only drops the intro, so a sentence switches at once.
+ */
+function rotateTitle(title, shown) {
+  const lines = [...(title?.querySelectorAll(".cee-start-title-line") ?? [])];
+  if (lines.length < 2) return;
+  let at = 0;
+  const tick = () => {
+    const next = shown() ? nextTitle(at, lines.length) : at;
+    if (next !== at) {
+      at = next;
+      lines.forEach((line, i) => line.classList.toggle("is-on", i === at));
+    }
+    setTimeout(tick, holdOf(at));
+  };
+  setTimeout(tick, holdOf(0));
+}
+
 /**
  * Where Blechy is for one scroll position. All values are page coordinates, measured as if the page were not
  * scrolled: `start` where he stands, `end` where he lands (the card's top, his feet on it), `hold` the screen line he
@@ -116,26 +151,30 @@ function landing(cards, x) {
   return best;
 }
 
-/** Starts the hero of `welcome` (the welcome view). Returns `update()` to call when the view may have changed. */
-export function startHero(welcome) {
-  const hero = welcome?.querySelector(".cee-start-hero");
-  const lead = welcome?.querySelector(".cee-start-lead");
-  const source = welcome?.querySelector(".cee-start-blechy");
-  startGet(welcome?.querySelector("#cee-start-get"));
+/** Starts the hero of the start page `page`. Returns `update()` to call when the view may have changed. */
+export function startHero(page) {
+  const hero = page?.querySelector(".cee-start-hero");
+  const lead = page?.querySelector(".cee-start-lead");
+  const source = page?.querySelector(".cee-start-blechy");
+  startGet(page?.querySelector("#cee-start-get"));
   if (!hero || !lead || !source) return { update() {} };
-  welcome.classList.add("cee-start-anim");
+  page.classList.add("cee-start-anim");
   const narrow = matchMedia("(max-width: 820px)");
-  const cards = welcome.querySelectorAll("#cee-start-cards .cee-start-feature");
+  // He lands on what comes first below the hero: the welcome's feature cards or the hub's state cards.
+  const cards = page.querySelectorAll("#cee-start-cards .ui-card, #cee-start-status .ui-card");
 
   const bly = source.cloneNode(true);
   bly.className = "cee-bly-fall cee-start-anim is-intro";
   bly.hidden = true;
   document.body.append(bly);
 
+  const inView = () => !page.closest("[hidden]") && !!hero.offsetParent;
+  rotateTitle(hero.querySelector(".cee-start-title"), inView);
+
   let queued = false;
   const frame = () => {
     queued = false;
-    const shown = !welcome.hidden && !welcome.closest("[hidden]") && !!welcome.offsetParent;
+    const shown = inView();
     bly.hidden = !shown;
     if (!shown) return;
     const size = narrow.matches ? 64 : 72;
@@ -147,7 +186,7 @@ export function startHero(welcome) {
     if (!card) { bly.hidden = true; return; }
     const end = { x: Math.min(Math.max(start.x, card.left + 8), card.right - size - 12), y: card.top + scroll - size + 4 };
     const at = fallAt({ start, end, hold: innerHeight * 0.5 - size / 2, scroll, size });
-    const turn = document.documentElement.dataset.motion === "reduce" ? 0 : at.turn;
+    const turn = reduced() ? 0 : at.turn;
     bly.classList.toggle("is-landed", at.standing);
     bly.style.width = bly.style.height = `${size}px`;
     bly.style.transform = `translate(${at.x}px, ${at.y}px) rotate(${turn}deg)`;
@@ -158,26 +197,26 @@ export function startHero(welcome) {
   narrow.addEventListener?.("change", update);
   // Blechy hangs on the body, so he leaves with the page: watch the page and the view being hidden.
   const watch = new MutationObserver(update);
-  for (const node of [welcome, welcome.closest(".ui-tabpanel")]) if (node) watch.observe(node, { attributes: true, attributeFilter: ["hidden"] });
+  for (const node of [page, ...page.querySelectorAll(".cee-start-view"), page.closest(".ui-tabpanel")]) if (node) watch.observe(node, { attributes: true, attributeFilter: ["hidden"] });
   // The fonts and the intro settle the lead's last line; measure again once they have.
   document.fonts?.ready.then(update);
   setTimeout(update, 1200);
   frame();
 
-  const display = welcome.querySelector(".cee-start-dev-display");
+  const display = page.querySelector(".cee-start-dev-display");
   let lit = 0;
-  welcome.querySelector("#cee-start-power")?.addEventListener("click", () => {
+  page.querySelector("#cee-start-power")?.addEventListener("click", () => {
     display?.classList.add("is-on");
     clearTimeout(lit);
     lit = setTimeout(() => display?.classList.remove("is-on"), DISPLAY_ON);
   });
 
-  welcome.addEventListener("click", event => {
+  page.addEventListener("click", event => {
     const link = event.target.closest?.("a[data-scroll]");
-    const target = link && welcome.querySelector(link.getAttribute("href"));
+    const target = link && page.querySelector(link.getAttribute("href"));
     if (!target) return;
     event.preventDefault();
-    target.scrollIntoView({ behavior: document.documentElement.dataset.motion === "reduce" ? "auto" : "smooth", block: "start" });
+    target.scrollIntoView({ behavior: reduced() ? "auto" : "smooth", block: "start" });
   });
 
   return { update };

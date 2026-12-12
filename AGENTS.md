@@ -220,6 +220,14 @@ Docs state what holds now; before and after belong in commits and release notes.
 - On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
   `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
   the release pull request.
+- Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
+  (`tools/emu/taskcache.py`, the cache `verify-tasks-v3-*`); a later run takes it while those files and the patched
+  copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. A changed patch
+  changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
+  everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
+  case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes
+  and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
+  Forks never take or write either cache.
 - What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead
   (`gh pr checks <n>`); locally run only a single red case or what no workflow covers.
 

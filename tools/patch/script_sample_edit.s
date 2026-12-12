@@ -124,14 +124,24 @@ se_slot:
     movls r0, #0
     pop {r4, pc}
 ; 0xC007DEAC, the firmware's test whether a slot holds a sample (model, slot), `mov r1, r1, lsl #16`: SELECT SAMPLE steps by it, the
-; dial and EDIT keys on SAMPLE EDIT, its pages and WRITE check it. Sample 500 (index 499) holding the egg's sample counts as empty,
-; so SAMPLE EDIT never shows or edits it (the egg comes from the firmware at every start, never from the card). Clobbers r3, r12.
+; dial and EDIT keys on SAMPLE EDIT, its pages and WRITE check it. Sample 500 (index 499) holding the egg's sample and sample 499
+; (index 498) holding DRAWN WAVE count as empty, so SAMPLE EDIT never shows or edits them (both come from the firmware at every
+; start, never from the card; DRAW WAVE's PCM follows the pattern). Clobbers r3, r12.
 se_has_sample:                     ; every slot test of the firmware passes here, also while the samples load: no literal, no load
     mov r12, r1, lsl #16
     sub r12, r12, #0x01F00000
     cmp r12, #0x00030000            ; 499 << 16
+    beq se_has_egg
+    cmp r12, #0x00020000            ; 498 << 16
     movne r1, r1, lsl #16
     bne 0xC007DEB0
+    ldr r12, =PAINT
+    ldrb r12, [r12]                 ; PO_STATE: 1 when the wave lies on 498 (FF before DRAW WAVE's start)
+    cmp r12, #1
+    moveq r0, #0
+    bxeq lr
+    b se_has_go
+se_has_egg:
     push {r0, r1, r4, lr}
     bl se_egg
     mov r3, r0
