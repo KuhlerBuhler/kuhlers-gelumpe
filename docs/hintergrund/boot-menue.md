@@ -2,7 +2,9 @@
 
 Hintergrund zum [Boot-Menü](../glossary.md#boot-menü) der Laufzeit (`tools/patch/script_bootmenu.s`): wer MENU beim Einschalten hält, kann eine Firmware-Datei von der Karte starten, ohne sie aufzuspielen. Der Flash bleibt dabei unberührt, der nächste Start kommt wieder aus dem Flash.
 
-Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **hergeleitet** (aus gelesenem ARM-Code und dem Datenblatt des AM1808), **offen** (am Gerät nicht versucht). Am Gerät öffnet sich das Menü (rote Einheit, gelesen über den Zustand); die Anzeige mit `e2sSample.all` auf der Karte ist dort noch nicht getestet.
+Das Menü gibt es auf der roten und auf der blauen BLECHTRIBE. Auf der blauen startet es eine rote BLECHTRIBE-Datei, so kommt eine rote Electribe, die die blaue Firmware fährt, ohne Update wieder zur roten ([Auf der blauen](#auf-der-blauen)).
+
+Beleg-Wörter: **gemessen im Emulator** (`tools/emu/boot_menu_cases.py`), **hergeleitet** (aus gelesenem ARM-Code und dem Datenblatt des AM1808), **offen** (am Gerät nicht versucht). Am Gerät öffnet sich das Menü (rote Einheit, gelesen über den Zustand); die Anzeige mit `e2sSample.all` auf der Karte ist dort noch nicht getestet. Die blaue ist am Gerät nicht getestet.
 
 ## Bedienung
 
@@ -23,9 +25,14 @@ Jeder Fehler vor dem Sprung zeigt kurz eine Meldung und startet dann die laufend
 | Karte liest nicht | `CARD READ ERROR` |
 | Datei nicht genau `0x200100` Byte (Kopf `0x100` plus 2 MiB) | `FILE HAS WRONG SIZE` |
 | Kopf (`0x00` bis `0x27`) nicht der einer roten Sampler-Firmware, etwa eine blaue VSB | `WRONG FIRMWARE FILE` |
-| die ersten `0x80` Byte des Abbilds (Vektoren und Startcode) anders als im laufenden Abbild | `WRONG FIRMWARE FILE` |
+| die ersten `0x80` Byte des Abbilds (Vektoren und Startcode) anders als im laufenden Abbild, auf der blauen die ersten `0x78` | `WRONG FIRMWARE FILE` |
 
-Die ersten `0x80` Byte sind bei Hacktribe 2.02, Korgs roter 2.02 und BLECHTRIBE gleich. Gemessen an den drei Dateien.
+Die ersten `0x80` Byte sind bei Hacktribe 2.02, Korgs roter 2.02 und BLECHTRIBE gleich. Korgs blaue 2.02 hat dieselben ersten `0x78` Byte, nur das Wort bei `0x78` ist anders: es ruft die Hauptfunktion der Firmware auf, und die liegt in der blauen woanders. Gemessen an den vier Dateien.
+
+Daraus folgt, was jede Seite nimmt (gemessen im Emulator, `other_tail_starts_on_blue`, `other_tail_red`):
+
+- **Rot und Hacktribe:** nur eine Datei mit Sampler-Kopf und denselben ersten `0x80` Byte, also eine rote Firmware. Eine blaue Firmware lehnt das Menü ab, auch mit Sampler-Kopf.
+- **Blau:** nur eine Datei mit Sampler-Kopf und denselben ersten `0x78` Byte. Das sind die rote BLECHTRIBE, Hacktribe, Korgs rote und eine blaue mit Sampler-Kopf. Eine Datei mit blauem Kopf lehnt sie ab.
 
 ## Der Weg in die neue Firmware
 
@@ -60,9 +67,21 @@ Der Emulator hat keinen Cache und keine echten Geräte hinter den Registern. Ob 
 
 Der Watchdog ist auf dem Gerät nicht scharf (Timer64P1 läuft als normaler Zähler). Hergeleitet aus den Registerwerten im Emulator.
 
+<a id="auf-der-blauen"></a>
+
+## Auf der blauen
+
+Die blaue BLECHTRIBE ruft das Menü in ihrem Kartenhaken auf (`script_card_hook`, `tools/patch/script_start_synth.s`), vor der Ordnerübernahme. Dieser Teil des Starts läuft, bevor der Scheduler läuft, und dort kehrt `OS_WAIT` nie zurück. Das Menü prüft dort deshalb nur die Tasten, liest den Ordner und kehrt zurück. Den Rest macht der Rahmenhaken im UI-Task: jedes Bild nimmt einen Schritt (`bm_step`, Tasten, Frage, Meldung 1,5 s, Warten auf losgelassene Tasten) und zeichnet das Menü über das Bild der Firmware. Gemessen im Emulator.
+
+Ein Menü, das im UI-Task wartet, hielt den Start der blauen auf: nach 14 s im Menü kam sie danach sekundenlang nicht auf ihren Hauptbildschirm. Gemessen im Emulator.
+
+Anders als auf der roten läuft der Start hinter dem Menü weiter: Startbild aus `Media/splash.bmp` (in den Flash, wenn es anders ist), Ordner auf der Karte anlegen, Blechy, Plugins und `e2sFx.all`. Das alles passiert also, bevor man eine Datei wählt. Hergeleitet aus dem Kartenhaken. Erst WRITE hält den UI-Task an: die Datei wird gelesen, geprüft und gestartet wie auf der roten. EXIT oder ein Fehler lassen die blaue auf ihrem Hauptbildschirm weiterlaufen. Gemessen im Emulator.
+
+Im Emulator startet die blaue BLECHTRIBE aus dem Menü eine rote BLECHTRIBE-Datei: ein Sprung auf `0xC0000070`, das rote Abbild im RAM, ihr Hauptbildschirm, kein Lösch- oder Schreibbefehl auf dem Flash (`red_blech_starts_from_blue`, nur lokal mit `E2_RED_BLECH_VSB`). Der Flash trug dabei die Kennung der blauen (`KORGelec2USR`), die rote BLECHTRIBE war die auf Hacktribe. Ob eine rote BLECHTRIBE auf Korgs roter mit dieser Kennung startet, ist offen. Ohne diese Datei prüft CI dasselbe mit dem blauen Abbild unter Sampler-Kopf (`write_starts_the_file`). Die App legt auf der blauen noch keine Dateien in den Ordner (SysEx-Flag `0x2000` dort aus), die Datei kommt von Hand auf die Karte. Am Gerät offen.
+
 ## Startphase (Ausnahme zu Regel 1)
 
-Das Boot-Menü hängt am frühen Haken `script_early_hook` (vor dem Laden von `e2sSample.all`), also hinter allen [Rettungswegen](../patcher.md#startablauf-und-warum-er-tabu-ist), und vor allem, was im Start schreibt (Startbild in den Flash, Ordner übernehmen). Es steht als `startPhase`-Eintrag in `tools/patch/script_hooks.py`. Ohne MENU kehrt `bootmenu_start` sofort zurück.
+Das Boot-Menü hängt am frühen Haken `script_early_hook` (vor dem Laden von `e2sSample.all`), also hinter allen [Rettungswegen](../patcher.md#startablauf-und-warum-er-tabu-ist), und vor allem, was im Start schreibt (Startbild in den Flash, Ordner übernehmen). Auf der blauen hängt es am Kartenhaken, ebenfalls vor der Ordnerübernahme. Es steht als `startPhase`-Eintrag in `tools/patch/script_hooks.py`. Ohne MENU kehrt `bootmenu_start` sofort zurück.
 
 ## Speicher
 
@@ -70,4 +89,4 @@ Das Boot-Menü hängt am frühen Haken `script_early_hook` (vor dem Laden von `e
 - Liste, Pfad und Dateiobjekt: `0xC3BF0000`.
 - Datei: `0xC3C00000` bis `0xC3E00100`, Stub `0xC3E10000`, Stack bis `0xC3E20000`.
 
-Der hohe Bereich teilt sich den RAM mit dem [Sample-Swap](sample-swap.md); das Boot-Menü ist vor dessen Start fertig.
+Der hohe Bereich teilt sich auf der roten den RAM mit dem [Sample-Swap](sample-swap.md); das Boot-Menü ist vor dessen Start fertig. Die blaue hat keinen Sample-Swap, dort gehört der Bereich dem Menü allein.

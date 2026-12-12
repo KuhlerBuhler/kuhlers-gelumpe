@@ -1896,6 +1896,11 @@ Vorschau; eine Zeile, die mit `korg.` beginnt (zum Beispiel
 Alles andere ist JavaScript mit `KORG` für den Emulator. Die Konsole spricht immer mit dem
 Emulator, `start` schaltet ihn ein. Der Schalter „An echtes Gerät weiterleiten“ oben rechts lässt ein
 Skript nach bestandener Probe im Emulator an die verbundene Electribe gehen.
+Ist eine echte Electribe verbunden und der Emulator aus, gehen Tasten, Regler, Pads, Touchpad,
+Drehgeber und das Lesen des Displays (`KORG.screen.get`, `KORG.screen.state`) direkt ans Gerät
+(derselbe Weg wie die Zeichnung im Emulator-Bereich). Was ins Gerät schreibt oder Code ausführt
+(`KORG.exec`, `KORG.screen.set`, `KORG.ram`), wird mit einer Erklärung abgelehnt, das geht nur nach
+einer Probe im Emulator. Jeder Fehler eines Befehls steht als Zeile in der Konsole, nie als Toast.
 
 ## Stand
 
