@@ -162,7 +162,7 @@ def prebuild(source, folder):
     """Builds the library for the C file `source` into `folder` under its prebuilt name, for the app's frozen service
     (build-sidecar.mjs) and the container (Dockerfile), and returns its path. Raises BuildError without a compiler."""
     source = Path(source).resolve()
-    folder = Path(folder)
+    folder = Path(folder).resolve()   # absolute: the compiler runs in a work folder inside it
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / prebuilt_name(source)
     work = Path(tempfile.mkdtemp(prefix=f'{source.stem}-', dir=folder))
