@@ -548,7 +548,7 @@ class BuiltHooks:
             ('paint_pool','paint_end','Literale von DRAW WAVE und der Datensatz von DRAWN WAVE, die paint_boot beim Start liest.'),
             ('paint_input','paint_input_end','Der Haken im Eingangsfilter gibt jede Panel-Meldung an die Firmware weiter, die kein Druck auf das Touchpad bei geladener DRAWN WAVE ist; ohne DRAW WAVE (blau) jede.'),
             ('pi_pass','paint_line','Rückgabe des Eingangsfilters von DRAW WAVE: die Meldung geht an die Firmware.'),
-            ('bootmenu_start','bootmenu_end','Das Boot-Menü: vor dem Sample-Lader prüft es Panel und die Tasten beim Einschalten; nur mit MENU allein liest es den Ordner KORG/blechtribe/System und wartet auf Tasten (Eingangsfilter und Rahmenhaken lesen seinen Schalter). Ohne MENU kehrt es sofort zurück, schreibt nie den Flash.'),
+            ('bootmenu_start','bootmenu_end','Das Boot-Menü: vor dem Sample-Lader (auf der blauen im Kartenhaken vor der Ordnerübernahme) prüft es Panel und die Tasten beim Einschalten; nur mit MENU allein liest es den Ordner KORG/blechtribe/System und wartet auf Tasten (Eingangsfilter und Rahmenhaken lesen seinen Schalter). Ohne MENU kehrt es sofort zurück, schreibt nie den Flash.'),
             ('migrate_start','migrate_end','Die Übernahme des alten Kartenordners: vor dem Sample-Lader prüft sie Panel und EXIT und die Ordner der Karte; nur wenn blechtribe keine e2sSample.all hat, aber ein hacktribe- oder electribe-sampler-Ordner, fragt sie auf dem Display (Eingangsfilter und Rahmenhaken lesen ihren Schalter) und kopiert auf MENU; nach dem Lader fragt sie so nach der Pattern-Sicherung (auf der blauen: blechtribe keine .e2allpat, aber KORG/electribe). Fehlende Unterordner von KORG/blechtribe legt sie auf der blauen hier an, auf der roten im ersten Rahmen auf dem Hauptbildschirm, in dem kein Schritt des Sample Swap die Karte hält.'),
             ('script_popup_input','script_popup_frame','Der Popup-Haken im Eingangsfilter: jede Panel-Meldung geht an ihm vorbei; er liest nur das Tastenereignis und kehrt ohne gehaltenes EXIT oder ohne offenes Popup sofort zurück.'),
             ('remap_input','events_post','Die Tastenumleitung (korg.input.remap) im Eingangsfilter: jede Panel-Meldung geht an ihr vorbei; sie liest ihren Zustand im Arbeitsbereich der Karte und die Liste der Plugins und ändert höchstens den Tastencode einer Tastenmeldung, wenn ein laufendes Plugin eine Umleitung gesetzt hat.'),
@@ -655,7 +655,9 @@ class BuiltHooks:
             area(EGG_WORK,EGG_WORK_END-EGG_WORK,'the egg on the page VERSION: its state bytes, the milliseconds it started at, the blink step last sent, the menu screen object','tools/patch/script_egg.s:M_EGG')]+(
             [area(self.profile.actions['MG_WORK'],BOOTMENU_AT,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE'),
              area(self.profile.actions['MG_WORK']+BOOTMENU_AT,0xF00-BOOTMENU_AT,'state of the boot menu (MENU held at power-on): active word, key, choice, count, phase, message, the buttons down','tools/patch/script_bootmenu.s:BM_AT')]
-            if self.profile.actions.get('MG_WORK') else [])
+            if self.profile.actions.get('MG_WORK') else [])+(
+            [area(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code; the blue has no sample swap','tools/patch/script_bootmenu.s:BM_HIGH')]
+            if self.profile.build == 'synth' else [])
 
     def menu_copy_changes(self):
         table_at,table_len,table_hash=self.profile.table
