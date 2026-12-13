@@ -9,7 +9,7 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   const button = (id, key, run, danger = false) => el("button", { id, type: "button", className: `btn${danger ? " danger" : ""}`, textContent: t(key), disabled: busy, onclick: run });
   function errorToast(error) {
     if (error.message === "cancelled") return;
-    const key = ({ denied: "account.denied", expired: "account.expired", unavailable: "account.unavailable" })[error.message] ?? "account.error";
+    const key = ({ denied: "account.denied", expired: "account.expired", unavailable: "account.unavailable", storage_unavailable: "account.storageUnavailable", persistence_unavailable: "account.persistenceUnavailable" })[error.message] ?? "account.error";
     toast(t(key), "error");
   }
   async function act(action, focus) {
@@ -19,13 +19,13 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
     finally {
       if (current === revision) {
         busy = false; render();
-        root.querySelector(focus ?? "#cee-account-login, #cee-account-logout")?.focus();
+        if (focus !== false) root.querySelector(focus ?? "#cee-account-login, #cee-account-logout")?.focus();
       }
     }
   }
-  function cancel() {
-    revision++; client.cancel(); loginUrl = ""; polling = false; busy = false; render();
-    root.querySelector("#cee-account-login")?.focus();
+  async function cancel() {
+    loginUrl = ""; polling = false;
+    await act(() => client.cancel());
   }
   async function finish() {
     if (polling) return;
@@ -67,9 +67,17 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
       if (!client.available()) body.append(el("p", { className: "muted", textContent: t("account.unavailable") }));
     }
     root.replaceChildren(head, intro, body);
+    if (busy && !loginUrl) body.append(el("p", { role: "status", textContent: t("account.checking") }));
     root.setAttribute("aria-busy", String(busy));
   }
-  globalThis.addEventListener?.("pagehide", () => client.cancel());
+  async function restore() {
+    if (!client.available() || busy || loginUrl || polling) return;
+    await act(() => client.restore(), false);
+  }
+  globalThis.addEventListener?.("pagehide", () => { void client.cancel().catch(() => {}); });
+  globalThis.addEventListener?.("focus", () => { void restore(); });
+  globalThis.document?.addEventListener("visibilitychange", () => { if (!document.hidden) void restore(); });
   render();
-  return { async opened() { if (client.session() && !busy && !loginUrl) await act(() => client.refresh()); } };
+  void restore();
+  return { opened: restore };
 }

@@ -8,10 +8,14 @@ const config = { enabled: true, apiBase: base };
 const id = "a".repeat(64), secret = "b".repeat(64), token = "c".repeat(64);
 const grant = { request_id: id, poll_secret: secret, login_url: `${base}/login?ticket=${id}`, expires_in: 300, interval: 2 };
 const session = { token, expires_at: "2026-12-10T12:00:00Z", user: { id: "1563936335411019856", display_name: "Creator", avatar_url: "" }, permissions: { admin: false, moderator: true } };
+function memoryVault() {
+  let value = null;
+  return { load: async () => structuredClone(value), save: async record => { value = structuredClone(record); }, clear: async () => { value = null; } };
+}
 function fixture(replies = []) {
   const requests = [];
   let time = Date.parse("2026-12-10T11:00:00Z");
-  const client = createAccountClient({ config, now: () => time, wait: async ms => { time += ms; }, fetch: async (url, options) => {
+  const client = createAccountClient({ config, storage: memoryVault(), now: () => time, wait: async ms => { time += ms; }, fetch: async (url, options) => {
     requests.push({ url, ...options });
     const next = replies.shift();
     assert.ok(next, `unexpected request ${url}`);
@@ -55,17 +59,17 @@ test("polling hands over a session once and sends bearer only to the configured 
 test("untrusted login destinations and incomplete privilege claims are rejected", async () => {
   const { client } = fixture([{ body: { ...grant, login_url: "https://attacker.invalid/" } }]);
   await assert.rejects(client.begin(), /invalid_response/);
-  const second = fixture([{ body: grant }, { body: { ...session, permissions: { admin: "true" } } }]).client;
+  const second = fixture([{ body: grant }, { body: { ...session, permissions: { admin: "true" } } }, { status: 204 }]).client;
   await second.begin();
   await assert.rejects(second.complete(), /invalid_response/);
   assert.equal(second.session(), null);
 });
 
 test("cancelled login cannot install a session and pending grants expire", async () => {
-  const first = fixture([{ body: grant }]).client;
-  await first.begin(); first.cancel();
+  const first = fixture([{ body: grant }, { status: 204 }]).client;
+  await first.begin(); await first.cancel();
   await assert.rejects(first.complete(), /no_login/);
-  const second = fixture([{ body: { ...grant, expires_in: 1 } }, { status: 202, body: { status: "pending" } }]).client;
+  const second = fixture([{ body: { ...grant, expires_in: 1 } }, { status: 202, body: { status: "pending" } }, { status: 204 }]).client;
   await second.begin();
   await assert.rejects(second.complete(), /expired/);
   assert.equal(second.session(), null);
@@ -90,15 +94,17 @@ test("a revoked session cannot keep showing administrator rights", async () => {
 
 test("an in-flight response arriving after cancellation cannot install a session", async () => {
   let resolvePoll;
-  const client = createAccountClient({ config, now: () => Date.parse("2026-12-10T11:00:00Z"), fetch: async url => {
+  const client = createAccountClient({ config, storage: memoryVault(), now: () => Date.parse("2026-12-10T11:00:00Z"), fetch: async url => {
     if (url.endsWith("/auth/start")) return { status: 200, ok: true, json: async () => grant };
+    if (url.endsWith("/auth/cancel")) return { status: 204, ok: true };
     return new Promise(resolve => { resolvePoll = resolve; });
   } });
   await client.begin();
   const completion = client.complete();
-  client.cancel();
+  const cancellation = client.cancel();
   resolvePoll({ status: 200, ok: true, json: async () => session });
   await assert.rejects(completion, /cancelled/);
+  await cancellation;
   assert.equal(client.session(), null);
 });
 

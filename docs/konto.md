@@ -9,16 +9,37 @@ Anmelden schaltet keine Analyse ein und verbindet keine bisherigen Analysekennun
 Das Konto-Symbol oben rechts in der Kopfzeile öffnet die Konto-Seite. Dort startet „Mit Discord anmelden“ den Vorgang. „Im Browser mit Discord fortfahren“
 öffnet die Anmeldung außerhalb der App. Die App wartet höchstens fünf Minuten auf die Antwort.
 Die Zustimmung bei Discord umfasst Identität, Mitgliedschaft und Beitritt zum BLECHTRIBE-Discord.
-Abbrechen beendet das Warten in der App. Eine spätere Antwort meldet dieses Fenster nicht mehr an.
+Abbrechen beendet das Warten und widerruft den offenen Anmeldevorgang beim Server. Eine spätere
+Antwort meldet dieses Fenster nicht mehr an. Ist der Server dabei nicht erreichbar, meldet die App
+den Fehler und versucht den Widerruf vor dem nächsten Anmeldevorgang erneut.
 
 Nach erfolgreicher Anmeldung zeigt die Seite den Discord-Namen, das Profilbild und die vom Server
 bestätigte Rolle. Jeder hat ein eigenes Konto. Ein Moderator ist nicht automatisch Administrator.
 Der Administrator wird über eine Liste von Discord-Kennungen in der Server-Konfiguration festgelegt;
 eine Einstellung im Browser kann diese Berechtigung nicht erteilen.
 
-Die Sitzung bleibt im Arbeitsspeicher des geöffneten App-Fensters. Sie wird nicht in Local Storage,
-Session Storage, der URL oder der Analyse gespeichert. Nach einem Neuladen ist eine neue Anmeldung
-nötig. „Abmelden“ widerruft die Sitzung auf dem Server. Schlägt das fehl, zeigt die App einen Fehler
+Die Sitzung gilt höchstens 30 Tage ab Anmeldung. Benutzung und Neuladen verlängern diese Frist
+nicht. Beim Start stellt die App die Anmeldung wieder her und lässt Identität und Rechte erneut
+vom Server bestätigen. Eine abgelaufene oder widerrufene Sitzung wird verworfen; bei einem
+vorübergehenden Verbindungsfehler bleibt die gespeicherte Anmeldung für einen neuen Versuch erhalten.
+
+Auf der Website liegt das Sitzungstoken in einem `Secure`- und `HttpOnly`-Cookie des API-Servers
+(`__Host-blechtribe_session`, `SameSite=Lax`, `Path=/`). JavaScript erhält dieses Token nicht.
+Website und API müssen über HTTPS unter derselben Site betrieben werden; der Server erlaubt
+Anfragen mit Cookies nur von den ausdrücklich freigegebenen Ursprüngen. Drittanbieter-Cookie-Sperren
+können eine Anmeldung von einer fremden Entwicklungsdomain verhindern. Für lokale Browserentwicklung
+führt ein gesonderter, nur an `127.0.0.1` gebundener Entwicklungsserver die Konto-Anfragen über
+`http://localhost` an die feste HTTPS-API weiter. Er sendet den freigegebenen Website-Ursprung an
+die API und prüft lokalen Host und Ursprung. Diese Vorschau gehört nicht zum veröffentlichten Build.
+
+Die Desktop- und Android-App speichern nur Token, API-Adresse und Ablaufzeit im Betriebssystem-Tresor:
+macOS-Schlüsselbund, Windows-Anmeldeinformationsverwaltung, D-Bus Secret Service unter Linux oder
+Android Keystore mit verschlüsselten SharedPreferences. Namen, Profilbilder und Rollen werden dort
+nicht gespeichert. Ist der Tresor gesperrt oder nicht verfügbar, zeigt die App einen Fehler und
+weicht nicht auf eine ungeschützte Datei aus. Local Storage, Session Storage, URLs und Analyse
+enthalten keine Sitzungstoken.
+
+„Abmelden“ widerruft die Sitzung auf dem Server. Schlägt das fehl, zeigt die App einen Fehler
 und behauptet keine erfolgreiche Abmeldung. „Konto löschen“ verlangt eine Bestätigung und entfernt
 die gespeicherten Kontodaten und alle Sitzungen. Lokale Plugins, Firmware und Dateien bleiben erhalten.
 
@@ -55,17 +76,45 @@ Der normale lokale Entwicklungsserver verwendet die eingecheckte Konfiguration; 
 ersetzen sie gezielt durch ein Testmodul. Das Server-Modul muss getrennt über den normalen
 Interface-Deploy ausgerollt werden. Der statische App-Build richtet es nicht ein.
 
+## Lokale Vorschau mit Cookie-Anmeldung
+
+```sh
+node tools/serve-account-preview.mjs 8738
+```
+
+Öffne dafür `http://localhost:8738/#account`. Der Vorschaudienst bindet ausschließlich an
+`127.0.0.1` und akzeptiert den passenden `localhost`-Host. Er liefert die Kontokonfiguration nur
+für diese Vorschau eingeschaltet aus; die eingecheckte Konfiguration und öffentliche Builds
+bleiben unverändert. Für eine echte Anmeldung muss das neue Cookie-Modul im Interface zuvor
+freigegeben und bereitgestellt sein.
+
+Die App spricht lokal nur `/api/blechtribe` an. Der Vorschaudienst leitet ausschließlich die
+begrenzten Konto-Operationen an die feste produktive HTTPS-Schnittstelle weiter und überträgt
+nur das sichere Sitzungscookie, keine Bearer-Zugangsdaten. Fremde Hosts und Ursprünge werden
+abgewiesen. Die Discord-Anmeldeseite und der OAuth-Rückruf bleiben direkt auf dem öffentlichen
+Server; das Nonce-Cookie gehört deshalb weiterhin dorthin. Es ist kein allgemeiner Proxy.
+
+Das hostgebundene HttpOnly-/Secure-Cookie nutzt in dieser lokalen Vorschau die Browserausnahme
+für `localhost`. Eine eigene Domain, ein Tunnel und Browser-Webspeicher sind dafür nicht nötig.
+
 ## Prüfen
 
 ```sh
-node --test test/account.test.mjs test/i18n.test.mjs test/e2e/account.e2e.mjs
+node --test test/account.test.mjs test/account-persistence.test.mjs test/account-storage.test.mjs test/account-preview.test.mjs test/i18n.test.mjs
+node --test test/e2e/account.e2e.mjs test/e2e/account-preview.e2e.mjs
 ```
 
 Die Browserprüfung fängt die HTTP-Endpunkte ab. Sie prüft Anmelden, unterschiedliche Rollen,
 Abmelden, bestätigtes Löschen und Abbrechen. Es werden keine echten Discord-Konten verwendet und
-keine Geräte beschrieben. Eine echte Anmeldung in Web, Tauri und Android bleibt nach dem Deployment
+keine Geräte beschrieben. Native Tests verwenden ausschließlich einen simulierten Tresor und lesen
+keinen persönlichen Schlüsselbund. Eine echte Anmeldung in Web, Tauri und Android bleibt nach dem Deployment
 als eigene Abnahme nötig. Der Desktop öffnet HTTPS-Links mit neuem Fenster im Standardbrowser;
 der Login benötigt keinen Deep Link.
+
+Die lokale Cookie-Vorschau wird außerdem in Chrome durchgespielt: HttpOnly-/Secure-Cookie auf
+localhost, Neuladen, weiterer Tab, erneut geöffneter Browserkontext und Abmelden ohne erneute
+Anmeldung nach Neuladen. Die Gegenstelle ist dabei simuliert; der Test verwendet keine echten
+Discord-Konten und speichert keine produktiven Zugangsdaten.
 
 Vor Veröffentlichung müssen die Datenschutzhinweise den tatsächlich eingerichteten Konto-Dienst,
 Discord, den Serverbetrieb sowie Speicher- und Löschfristen berücksichtigen.

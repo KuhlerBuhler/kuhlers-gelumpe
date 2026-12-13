@@ -5,36 +5,91 @@ import { setUp } from "./harness.mjs";
 let h;
 before(async () => { h = await setUp(); });
 after(async () => { await h.tearDown(); });
+const website = "https://gelumpe.morgenschiss.de";
 const base = "https://morgenschiss.de/api/blechtribe";
-const id = "a".repeat(64), secret = "b".repeat(64), token = "c".repeat(64);
+const cookieName = "__Host-blechtribe_session";
+const cookieValue = "c".repeat(64);
 
-async function configuredPage({ admin = false, moderator = false, pending = false } = {}) {
+async function configuredPage({ admin = false, moderator = false, pending = false, persisted = false, blockedPersistence = false } = {}) {
   const page = await h.page();
-  const requests = [];
-  let finish = !pending;
-  await page.route("**/app/account-config.mjs", route => route.fulfill({ contentType: "text/javascript", body: `export const ACCOUNT_CONFIG = ${JSON.stringify({ enabled: true, apiBase: base })};` }));
-  const profile = { expires_at: new Date(Date.now() + 3600000).toISOString(), user: { id: "1563936335411019856", display_name: "PRIVATE-CREATOR", avatar_url: "" }, permissions: { admin, moderator } };
-  await page.context().route(`${base}/**`, async route => {
-    const request = route.request(), path = new URL(request.url()).pathname.slice("/api/blechtribe".length);
-    requests.push({ path, method: request.method(), body: request.postData(), authorization: request.headers().authorization });
-    const headers = { "access-control-allow-origin": "*" };
-    if (path === "/login") return route.fulfill({ headers, contentType: "text/html", body: "<!doctype html><title>Discord test login</title>" });
-    if (path === "/auth/start") return route.fulfill({ headers, json: { request_id: id, poll_secret: secret, login_url: `${base}/login?ticket=${id}`, expires_in: 300, interval: 1 } });
-    if (path === "/auth/poll") return route.fulfill({ headers, status: finish ? 200 : 202, json: finish ? { ...profile, token } : { status: "pending" } });
-    if (path === "/session") return route.fulfill({ headers, json: profile });
-    if (["/logout", "/account"].includes(path)) return route.fulfill({ headers, status: 204 });
+  const context = page.context(), requests = [], observations = [];
+  let finish = !pending, activeSession = persisted, grant = null, serial = 0;
+  const profile = { expires_at: new Date(Date.now() + 30 * 24 * 3600000).toISOString(), user: { id: "1563936335411019856", display_name: "PRIVATE-CREATOR", avatar_url: "" }, permissions: { admin, moderator } };
+  function observe(target) {
+    if (!target.errors) {
+      target.errors = [];
+      target.on("pageerror", error => target.errors.push(error.message));
+      target.on("console", message => { if (message.type() === "error") target.errors.push(message.text()); });
+    }
+    const expected = [];
+    target.on("console", message => {
+      if (message.type() === "error" && message.location().url === `${base}/session` && /status of 401\b/.test(message.text())) expected.push(message.text());
+    });
+    observations.push({ page: target, expected });
+    return target;
+  }
+  observe(page);
+  await context.route(`${website}/**`, async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/app/account-config.mjs") return route.fulfill({ contentType: "text/javascript", body: `export const ACCOUNT_CONFIG = ${JSON.stringify({ enabled: true, apiBase: base })};` });
+    const local = new URL(url.pathname + url.search, h.url);
+    const response = await route.fetch({ url: local.href });
+    await route.fulfill({ response });
+  });
+  await context.route(`${base}/**`, async route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname.slice("/api/blechtribe".length);
+    const requestHeaders = await request.allHeaders();
+    const hasSessionCookie = (requestHeaders.cookie ?? "").split(/;\s*/).includes(`${cookieName}=${cookieValue}`);
+    requests.push({ path, method: request.method(), body: request.postData(), authorization: requestHeaders.authorization, hasSessionCookie, origin: requestHeaders.origin });
+    const headers = { "access-control-allow-origin": website, "access-control-allow-credentials": "true", vary: "Origin" };
+    const cookie = (value, age) => `${cookieName}=${value}; Path=/; Max-Age=${age}; Secure; HttpOnly; SameSite=Lax`;
+    if (request.method() === "OPTIONS") return route.fulfill({ headers: { ...headers, "access-control-allow-methods": "GET, POST, DELETE", "access-control-allow-headers": "content-type" }, status: 204 });
+    if (path === "/login") {
+      assert.equal(url.searchParams.get("ticket"), grant?.request_id);
+      return route.fulfill({ headers, contentType: "text/html", body: "<!doctype html><title>Discord test login</title>" });
+    }
+    assert.equal(requestHeaders.origin, website);
+    assert.equal(requestHeaders.authorization, undefined, "browser account requests never carry a bearer token");
+    if (path === "/auth/start") {
+      assert.deepEqual(request.postDataJSON(), { mode: "cookie" });
+      grant = { request_id: (++serial).toString(16).padStart(64, "0"), poll_secret: "b".repeat(64), claimed: false };
+      return route.fulfill({ headers, json: { request_id: grant.request_id, poll_secret: grant.poll_secret, login_url: `${base}/login?ticket=${grant.request_id}`, expires_in: 300, interval: 1 } });
+    }
+    if (path === "/auth/poll") {
+      assert.deepEqual(request.postDataJSON(), { request_id: grant?.request_id, poll_secret: grant?.poll_secret });
+      if (!finish) return route.fulfill({ headers, status: 202, json: { status: "pending" } });
+      assert.equal(grant.claimed, false, "a completed login grant is claimed once");
+      grant.claimed = true;
+      activeSession = true;
+      return route.fulfill({ headers: blockedPersistence ? headers : { ...headers, "set-cookie": cookie(cookieValue, 30 * 24 * 3600) }, json: profile });
+    }
+    if (path === "/auth/cancel") {
+      assert.deepEqual(request.postDataJSON(), { request_id: grant?.request_id, poll_secret: grant?.poll_secret });
+      if (grant?.claimed) activeSession = false;
+      grant = null;
+      return route.fulfill({ headers, status: 204 });
+    }
+    if (path === "/session") {
+      if (activeSession && hasSessionCookie) return route.fulfill({ headers, json: profile });
+      return route.fulfill({ headers: { ...headers, "set-cookie": cookie("", 0) }, status: 401, json: { error: "unauthorized" } });
+    }
+    if (["/logout", "/account"].includes(path)) {
+      assert.equal(hasSessionCookie, true, "mutations use the real browser cookie");
+      activeSession = false;
+      return route.fulfill({ headers: { ...headers, "set-cookie": cookie("", 0) }, status: 204 });
+    }
     throw new Error(`unexpected account route ${path}`);
   });
-  return { page, requests, finish: () => { finish = true; } };
+  if (persisted) await context.addCookies([{ name: cookieName, value: cookieValue, url: "https://morgenschiss.de", httpOnly: true, secure: true, sameSite: "Lax", expires: Math.floor(Date.now() / 1000) + 30 * 24 * 3600 }]);
+  return { page, context, requests, finish: () => { finish = true; }, revoke: () => { activeSession = false; }, openPage: async () => observe(await context.newPage()), assertErrors: () => { for (const item of observations) assert.deepEqual(item.page.errors, item.expected); } };
 }
 
 async function signIn(page) {
-  await page.goto(`${h.url}#account`);
+  await page.goto(`${website}/#account`);
   await page.click("#cee-account-login");
   const popup = page.waitForEvent("popup");
   await page.click("#cee-account-continue");
-  const browser = await popup;
-  await browser.close();
+  await (await popup).close();
   await page.locator("#cee-account-name").waitFor();
 }
 
@@ -50,56 +105,130 @@ test("account is disabled by default and makes no login requests", async () => {
 });
 
 for (const [admin, moderator, label] of [[true, false, "Administrator"], [false, true, "Moderator"], [false, false, "Community-Mitglied"]]) {
-  test(`Discord account shows server-verified ${label} and signs out`, async () => {
-    const { page, requests } = await configuredPage({ admin, moderator });
+  test(`Discord cookie account restores server-verified ${label} after reload and signs out`, async () => {
+    const f = await configuredPage({ admin, moderator }), { page, requests } = f;
     await signIn(page);
     assert.match(await page.locator("#cee-account-name").textContent(), /PRIVATE-CREATOR/);
     assert.match(await page.locator("#cee-account-role").textContent(), new RegExp(label));
     if (!admin) assert.doesNotMatch(await page.locator("#cee-account-role").textContent(), /Administrator/);
-    assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("PRIVATE-CREATOR")), false);
-    assert.equal(await page.evaluate(token => JSON.stringify(localStorage).includes(token), token), false);
+    const stored = await page.evaluate(() => JSON.stringify({ local: localStorage, session: sessionStorage, cookie: document.cookie }));
+    assert.doesNotMatch(stored, /PRIVATE-CREATOR/);
+    assert.equal(stored.includes(cookieValue), false);
     assert.equal(await page.evaluate(() => localStorage.getItem("cee.analytics.consent")), null);
+    const cookie = (await page.context().cookies(base)).find(item => item.name === cookieName);
+    assert.ok(cookie);
+    assert.equal(cookie.httpOnly, true);
+    assert.equal(cookie.secure, true);
+    assert.equal(cookie.sameSite, "Lax");
+    assert.equal(cookie.domain, "morgenschiss.de");
+    assert.equal(cookie.path, "/");
+    assert.ok(cookie.expires > Date.now() / 1000 + 29 * 24 * 3600);
+    const before = requests.length;
+    await page.reload();
+    await page.locator("#cee-account-name").waitFor();
+    assert.match(await page.locator("#cee-account-role").textContent(), new RegExp(label));
+    assert.equal(requests.slice(before).some(request => request.path === "/auth/start"), false);
+    assert.ok(requests.slice(before).some(request => request.path === "/session" && request.hasSessionCookie));
     await page.click("#cee-account-logout");
     await page.locator("#cee-account-login").waitFor();
-    assert.equal(requests.find(r => r.path === "/logout").authorization, `Bearer ${token}`);
-    assert.equal(requests.filter(r => r.path === "/auth/poll").length, 1);
-    assert.deepEqual(page.errors, []);
+    assert.equal(requests.find(request => request.path === "/logout").hasSessionCookie, true);
+    assert.equal(requests.filter(request => request.path === "/auth/poll").length, 1);
+    assert.equal((await page.context().cookies(base)).some(item => item.name === cookieName), false);
+    await page.reload();
+    await page.locator("#cee-account-login:not([disabled])").waitFor();
+    assert.equal(await page.locator("#cee-account-name").count(), 0);
+    f.assertErrors();
   });
 }
 
-test("account deletion requires confirmation and leaves local plugins untouched", async () => {
-  const { page, requests } = await configuredPage();
+test("blocked cookie persistence never reports a successful sign-in", async () => {
+  const f = await configuredPage({ blockedPersistence: true }), { page, requests } = f;
+  await page.goto(`${website}/#account`);
+  await page.click("#cee-account-login");
+  const popup = page.waitForEvent("popup");
+  await page.click("#cee-account-continue");
+  await (await popup).close();
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
+  await page.locator("#app-toasts .cee-toast", { hasText: "Dein Browser konnte die Sitzung nicht speichern" }).waitFor();
+  assert.equal(await page.locator("#cee-account-name").count(), 0);
+  assert.equal(await page.locator("#cee-account-role").count(), 0);
+  assert.equal(requests.filter(request => request.path === "/auth/poll").length, 1);
+  assert.ok(requests.some(request => request.path === "/auth/cancel"));
+  assert.equal((await page.context().cookies(base)).some(item => item.name === cookieName), false);
+  f.assertErrors();
+});
+
+test("an existing cookie restores on startup and reopening a tab without trusting cached profile data", async () => {
+  const f = await configuredPage({ persisted: true }), { page, requests } = f;
+  const startupSession = page.waitForRequest(request => request.url() === `${base}/session`);
+  await page.goto(`${website}/#start`);
+  await startupSession;
+  await page.click("#cee-account-button");
+  await page.locator("#cee-account-name").waitFor();
+  assert.equal(requests.some(request => request.path === "/auth/start"), false);
+  assert.ok(requests.some(request => request.path === "/session" && request.hasSessionCookie));
+  await page.close();
+  const reopened = await f.openPage();
+  await reopened.goto(`${website}/#account`);
+  await reopened.locator("#cee-account-name").waitFor();
+  assert.match(await reopened.locator("#cee-account-name").textContent(), /PRIVATE-CREATOR/);
+  f.assertErrors();
+});
+
+test("a revoked cookie is cleared by startup 401 and never restores cached administrator rights", async () => {
+  const f = await configuredPage({ persisted: true, admin: true }), { page, requests } = f;
+  f.revoke();
+  await page.goto(`${website}/#account`);
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
+  assert.equal(await page.locator("#cee-account-name").count(), 0);
+  assert.equal(await page.locator("#cee-account-role").count(), 0);
+  assert.equal(requests.some(request => request.path === "/auth/start"), false);
+  assert.equal((await page.context().cookies(base)).some(item => item.name === cookieName), false);
+  f.assertErrors();
+});
+
+test("account deletion requires confirmation, clears persistence and leaves local plugins untouched", async () => {
+  const f = await configuredPage(), { page, requests } = f;
   await signIn(page);
   await page.evaluate(() => localStorage.setItem("cee.account-test-file", "local-plugin"));
   await page.click("#cee-account-delete");
   const dialog = page.locator("dialog[open]");
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
-  assert.equal(requests.some(r => r.path === "/account"), false);
+  assert.equal(requests.some(request => request.path === "/account"), false);
   await page.click("#cee-account-delete");
   await dialog.getByRole("button", { name: "Konto löschen", exact: true }).click();
   await page.locator("#cee-account-login").waitFor();
-  assert.equal(requests.find(r => r.path === "/account").method, "DELETE");
+  assert.equal(requests.find(request => request.path === "/account").method, "DELETE");
+  assert.equal(requests.find(request => request.path === "/account").hasSessionCookie, true);
   assert.equal(await page.evaluate(() => localStorage.getItem("cee.account-test-file")), "local-plugin");
-  assert.deepEqual(page.errors, []);
+  await page.reload();
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
+  assert.equal(await page.locator("#cee-account-name").count(), 0);
+  assert.equal((await page.context().cookies(base)).some(item => item.name === cookieName), false);
+  f.assertErrors();
 });
 
-test("cancelling a pending browser login cannot silently sign in later", async () => {
-  const { page, requests, finish } = await configuredPage({ pending: true });
-  await page.goto(`${h.url}#account`);
+test("cancelling a pending browser login revokes its grant and cannot silently sign in later", async () => {
+  const f = await configuredPage({ pending: true }), { page, requests } = f;
+  await page.goto(`${website}/#account`);
   await page.click("#cee-account-login");
   const firstPoll = page.waitForRequest(request => request.url() === `${base}/auth/poll`);
   const popup = page.waitForEvent("popup");
   await page.click("#cee-account-continue");
   await firstPoll;
   await (await popup).close();
+  const cancelled = page.waitForRequest(request => request.url() === `${base}/auth/cancel`);
   await page.click("#cee-account-cancel");
-  finish();
-  await page.locator("#cee-account-login").waitFor();
+  await cancelled;
+  f.finish();
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
   assert.equal(await page.locator("#cee-account-name").count(), 0);
-  assert.equal(requests.filter(r => r.path === "/auth/poll").length, 1);
-  assert.deepEqual(page.errors, []);
+  assert.equal(requests.filter(request => request.path === "/auth/poll").length, 1);
+  await page.reload();
+  await page.locator("#cee-account-login:not([disabled])").waitFor();
+  assert.equal(await page.locator("#cee-account-name").count(), 0);
+  f.assertErrors();
 });
-
 
 for (const width of [1280, 860, 390]) test(`account opens from the rightmost header icon at ${width}px without a sidebar entry`, async () => {
   const page = await h.page();
