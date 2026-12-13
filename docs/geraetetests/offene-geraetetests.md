@@ -235,10 +235,19 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
    LOOP START, END POINT, SAMPLE TUNE ändern, nach jeder Änderung Pad: hörbar ab der nächsten Note.
 5. PLAY LEVEL `+12dB`: lauter. REVERSE ON: rückwärts. Wieder OFF: vorwärts.
 6. ONE SHOT ON: Pad kurz antippen, das Sample spielt bis zum Ende. Wieder OFF: es endet mit dem Loslassen des Pads.
-7. START POINT mitten in die Welle, bis es am Anfang knackt. Seite DECLICK (9/9) ON: das Knacken ist weg oder leiser, START
+7. START POINT mitten in die Welle, bis es am Anfang knackt. Seite DECLICK (9/10) ON: das Knacken ist weg oder leiser, START
    POINT zeigt denselben Wert. Wieder OFF: das Knacken ist wieder da.
 8. EXIT, aus und wieder an: alle Werte aus 4 bis 7 sind noch da.
 9. Ohne Karte starten, dann mit EXIT beim Einschalten: keine `[User]`-Samples, nichts hängt.
+10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `BLECHTRIBE -> Samples`, oder Kartenleser).
+    SAMPLE EDIT, SELECT SAMPLE auf `[User] 2`, Seite DELETE SAMPLE (10/10): zeigt `2:` und den Namen. ENTER: "Are You Sure ?".
+    EXIT: die Frage ist weg, nichts gelöscht.
+11. ENTER, dann WRITE: kurz "Working...", dann "deleted", die Seite zeigt das Sample, das nachgerückt ist. Pad auf `[User] 1`
+    und `[User] 2`: klingen wie vorher `[User] 1` und `[User] 3`. Die Zeit vom WRITE bis "deleted" notieren.
+12. Aus und wieder an: dieselben Samples auf denselben Nummern. Die Datei ist um die Größe des Samples kleiner, daneben liegt eine
+    leere `e2sSample.del`.
+13. Ein Pattern mit Part 1 auf dem letzten `[User]`-Sample speichern, dieses Sample löschen, Neustart: das Pattern lädt, Part 1
+    spielt SAW, nichts hängt. Den Strom während des Löschens zu ziehen gehört nicht zum Test.
 
 **Zurück:** wie in Abschnitt 3, dann den Test-Ordner `KORG/blechtribe/Sample/` löschen und `Sample-rot` wieder
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)
