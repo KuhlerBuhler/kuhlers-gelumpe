@@ -10,6 +10,7 @@ from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 
 META, CURSOR = 0xC036AD88, 0xC00F9C80
+DRAWN_WAVE_AT = 0x1C65AC0      # script_hooks.DRAWN_WAVE_AT: DRAW WAVE's fixed place, no card sample
 PATTERN_IN_RAM = 0xC033E6A4     # pointer to the pattern in RAM, +4 its block, part records from +0x808, 0x330 each
 
 
@@ -72,7 +73,7 @@ def load(payload, flash, image, held):
 
     def write(address, value):
         transfer = machine.dsp_xfer
-        if address == DSP_DATA and transfer and transfer[2] > 0 and 0x365EC0 <= transfer[1] < 0x1C65EC0:
+        if address == DSP_DATA and transfer and transfer[2] > 0 and 0x365EC0 <= transfer[1] < DRAWN_WAVE_AT:
             dsp[transfer[1]] = value & 0xFFFF
         return original(address, value)
 

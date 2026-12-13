@@ -518,9 +518,6 @@
   "str_is_src": {
    "text": "Datei fehlt"
   },
-  "str_is_user": {
-   "keep": "Name der Korg-Gruppe"
-  },
   "str_knob": {
    "text": "REGLER-LEDS"
   },
@@ -644,6 +641,12 @@
   "str_pedit": {
    "text": "PLUGINS VERWALTEN"
   },
+  "str_po_bright": {
+   "text": "HELLIGKEIT"
+  },
+  "str_po_tap": {
+   "text": "TAP: ZUFALL"
+  },
   "str_pool_full": {
    "text": "Speicher voll"
   },
@@ -661,9 +664,6 @@
   },
   "str_rejected": {
    "text": "abgelehnt"
-  },
-  "str_rs_free": {
-   "text": " frei"
   },
   "str_rs_now": {
    "text": "Aufnahme läuft"

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { DeviceSession } from "../src/session.mjs";
 import { readUnits } from "../src/node.mjs";
 import { simPort, makeFirmwareWithArrays, makeRecord, asStock, putModTable } from "./helpers.mjs";
-import { readDeviceEffects, deviceFxNames, FX_STATE, canWriteCollection, writeCollectionFile } from "../src/device-fx.mjs";
+import { readDeviceEffects, deviceFxNames, FX_STATE, canWriteCollection, writeCollectionFile, canGrowSlots, requestFxSlot } from "../src/device-fx.mjs";
+import { BLECH, blechFxSlot, classify, parseBlechFxSlot, BlechError } from "../src/protocol.mjs";
 import { collectionFor, buildCollection, parseCollection } from "../src/fx-collection.mjs";
 import { locateModTable, readModType } from "../src/modtable.mjs";
 import { modFromType } from "../src/fx-v2.mjs";
@@ -131,4 +132,39 @@ test("e2sFx.all goes onto the card over FILE BEGIN where INFO says the firmware 
   const before = sent.length;
   assert.deepEqual(await writeCollectionFile(session, file), { ok: false, reason: "noWrite" });
   assert.equal(sent.length, before);
+});
+
+for (const build of ["hacktribe", "stock"]) {
+  test(`${build}: FX SLOT grows the menu to the place asked for, never shorter, up to 100`, async () => {
+    const { session, sim } = await connect(await firmware(build));
+    assert.equal(canGrowSlots(session.device), true);
+    const length = kind => menuLength(sim.image.bytes, kind).value;
+    const count = length("mfx");
+    assert.deepEqual(await requestFxSlot(session, "mfx", count + 3), { ok: true, count: count + 3 });
+    assert.equal(length("mfx"), count + 3);
+    assert.deepEqual(await requestFxSlot(session, "mfx", count + 1), { ok: true, count: count + 3 }, "a place inside the menu leaves it as long");
+    assert.equal(length("mfx"), count + 3);
+    assert.deepEqual(await requestFxSlot(session, "ifx", 100), { ok: true, count: 100 });
+    assert.equal(length("ifx"), 100);
+  });
+}
+
+test("FX SLOT: a place past 100 or 0 is out of range, an image without the preset tables refuses, a firmware without the flag gets nothing", async () => {
+  const { session, sim, sent } = await connect(await firmware("hacktribe"));
+  for (const slot of [0, 101]) {
+    const reply = sim.handle(blechFxSlot(9, "mfx", slot));
+    assert.equal(classify(reply, 9), "blech-fx-slot");
+    assert.throws(() => parseBlechFxSlot(reply, 9), e => e instanceof BlechError && e.status === BLECH.STATUS.RANGE);
+    assert.deepEqual(await requestFxSlot(session, "mfx", slot), { ok: false, reason: "range" });
+  }
+  assert.throws(() => blechFxSlot(9, "mod", 1), RangeError);
+  const plain = await connect(await makeFirmwareWithArrays([{ kind: "mfx", slot: 1, record: makeRecord("mfx", { name: "Eins", devices: { mfx: 0x0a } }) }]));
+  const before = menuLength(plain.sim.image.bytes, "mfx").value;
+  assert.deepEqual(await requestFxSlot(plain.session, "mfx", before + 1), { ok: false, reason: "refused" });
+  assert.equal(menuLength(plain.sim.image.bytes, "mfx").value, before, "nothing grows without the tables");
+  session.device.blech.flags &= ~BLECH.FLAG_FX_SLOT;
+  assert.equal(canGrowSlots(session.device), false);
+  const count = sent.length;
+  assert.deepEqual(await requestFxSlot(session, "mfx", 50), { ok: false, reason: "noSlot" });
+  assert.equal(sent.length, count, "no message goes out");
 });

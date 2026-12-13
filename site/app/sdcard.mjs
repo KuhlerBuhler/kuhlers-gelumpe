@@ -71,7 +71,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   const status = el("p", { className: "muted", id: "cee-sd-status", role: "status", ariaLive: "polite" });
   const inserted = el("input", { type: "checkbox", id: "cee-sd-inserted" });
   inserted.setAttribute("role", "switch");
-  // In the navbar it is a row of the gear menu, with the folder in front.
+  // In the navbar it is a row of the SD card menu, with the folder in front.
   const open = bar
     ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" }, [icon("folder"), t("sd.openCard")])
     : el("button", { type: "button", className: "btn", id: "cee-sd-open", textContent: t("common.open") });

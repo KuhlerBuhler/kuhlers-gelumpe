@@ -38,7 +38,7 @@ See: `src/protocol.mjs` (BLECH command table), [emulator.md](emulator.md)
 
 ## BLECHTRIBE SysEx
 
-The extra SysEx commands that the patch `blech-sysex` adds: reading and writing RAM in blocks, reading flash, and reading and writing files on the card. They replace Hacktribe's commands `0x52` to `0x57`, which answer only with EXIT held at power-on. On the blue Electribe they write only the effect presets in RAM.
+The extra SysEx commands that the patch `blech-sysex` adds: reading and writing RAM in blocks, reading flash, and reading and writing files on the card. They replace Hacktribe's commands `0x52` to `0x57`, which answer only with EXIT held at power-on. On the blue Electribe they write only the effect presets in RAM. With FX SLOT the Electribe makes a free effect slot past the menu on request, up to 100, before the app writes an effect there.
 
 See: [patcher.md](patcher.md) (patch table), `data/patches/blech-sysex.json`
 
@@ -50,7 +50,7 @@ See: [patcher.md](patcher.md) (patches `power-off`, `load-bar`), [rettung.md](re
 
 ## Boot menu
 
-Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System`, WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red, from 1.5.
+Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System`, WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red from 1.5, the blue as well; on the blue it starts a red BLECHTRIBE file.
 
 See: [hintergrund/boot-menue.md](hintergrund/boot-menue.md) (German), `tools/patch/script_bootmenu.s`
 

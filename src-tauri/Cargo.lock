@@ -2220,7 +2220,7 @@ dependencies = [
 
 [[package]]
 name = "kuhlers-gelumpe"
-version = "1.4.10"
+version = "1.4.11"
 dependencies = [
  "alsa",
  "android-native-keyring-store",

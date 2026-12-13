@@ -179,8 +179,8 @@ def sample_cases(payload, flash=None):
     add("pcm_in_dsp_is_the_decoded_sample",
         span == (cursor, cursor + 64000) and got == want,
         f"uploads {span and tuple(hex(a) for a in span)}, {sum(1 for a, b in zip(got, want) if a != b)} of {len(want)} words differ")
-    add("voice_finds_slot_500", dev.call(VOICE_SLOT, egg_sample.SLOT) != 0 and dev.call(VOICE_SLOT, 498) == 0,
-        f"entry of 499 {dev.call(VOICE_SLOT, egg_sample.SLOT):#x}, of 498 {dev.call(VOICE_SLOT, 498):#x}")
+    add("voice_finds_slot_500", dev.call(VOICE_SLOT, egg_sample.SLOT) != 0 and dev.call(VOICE_SLOT, 497) == 0,
+        f"entry of 499 {dev.call(VOICE_SLOT, egg_sample.SLOT):#x}, of 497 {dev.call(VOICE_SLOT, 497):#x}")
     mc.press(dev, "exit", wait=0.3)
     dev.run(2.2)
     mark = len(dsp.uploads)

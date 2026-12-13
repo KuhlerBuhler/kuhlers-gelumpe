@@ -270,9 +270,11 @@ for(const build of ['stock','hacktribe','synth']){
         for build, owners in self.maps["owners"].items():
             with self.subTest(build=build):
                 required = ["sample-swap"] if build in ("stock", "hacktribe") else []
+                # The blue has no sample swap; its boot menu (script_bootmenu.s:BM_HIGH) holds 0xC3BF0000-0xC3E20000.
+                errors = ["project area overlaps script-runtime"] if build == "synth" else []
                 plan = contract.project_area_requirements(0xC3000000, 13 * 1024 * 1024, owners, borrowable=self.cache_lenders)
-                self.assertEqual(plan, dict(errors=[], requires_exclusive=required))
-                self.assertEqual(bool(contract.project_area_errors(0xC3000000, 13 * 1024 * 1024, owners)), bool(required))
+                self.assertEqual(plan, dict(errors=errors, requires_exclusive=required))
+                self.assertEqual(bool(contract.project_area_errors(0xC3000000, 13 * 1024 * 1024, owners)), bool(required or errors))
 
     def test_borrowing_does_not_hide_another_owner_or_the_swap_work_buffers(self):
         owners = self.maps["owners"]["hacktribe"]

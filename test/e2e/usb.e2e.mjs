@@ -27,8 +27,8 @@ async function nativePage() {
 }
 
 /** Web MIDI (Windows): one access object that tells `statechange`; the permission is granted. */
-async function webPage({ granted = true } = {}) {
-  const page = await h.page();
+async function webPage({ granted = true, autoConnect = false } = {}) {
+  const page = await h.page({ autoConnect });
   await page.addInitScript(granted => {
     const access = new EventTarget();
     access.inputs = new Map();
@@ -62,6 +62,22 @@ test("native: the icon follows the USB port list, plugging in and out is shown w
   assert.deepEqual(page.errors, []);
 });
 
+test("the USB state says a short word, draws a small Electribe while one is plugged in, and leads to the device page", async () => {
+  const page = await nativePage();
+  await waitState(page, "absent");
+  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Nicht angesteckt");
+  assert.equal(await page.locator("#cee-usb-button .cee-e2-icon").isVisible(), false, "no Electribe drawn without one on the cable");
+  await page.click("#cee-usb-button");
+  assert.equal(await page.locator("#cee-tab-start").getAttribute("aria-selected"), "true", "nothing plugged in: no page change");
+  await page.evaluate(() => { window.__plugged = true; });
+  await waitState(page, "present");
+  assert.equal(await page.locator("#cee-usb-button .cee-usb-word").textContent(), "Angesteckt");
+  assert.equal(await page.locator("#cee-usb-button .cee-e2-icon").isVisible(), true);
+  await page.click("#cee-usb-button");
+  await page.waitForFunction(() => document.querySelector("#cee-tab-device")?.getAttribute("aria-selected") === "true");
+  assert.deepEqual(page.errors, []);
+});
+
 test("the icon stays in the navbar on every page", async () => {
   const page = await nativePage();
   await waitState(page, "absent");
@@ -87,6 +103,16 @@ test("Web MIDI without the permission: the icon says it does not know, and MIDI 
   await waitState(page, "unknown");
   assert.match(await badge(page).getAttribute("title"), /unbekannt/);
   assert.equal(await page.evaluate(() => window.__requests), 0);
+});
+
+test("Web MIDI without the permission: on the device page the button asks for USB, also with Automatisch verbinden on", async () => {
+  const page = await webPage({ granted: false, autoConnect: true });
+  await waitState(page, "unknown");
+  await page.click("#cee-usb-button");
+  const button = page.locator("#cee-nav-state #cee-connect");
+  await button.waitFor();
+  assert.equal(await button.textContent(), "USB erlauben");
+  assert.deepEqual(page.errors, []);
 });
 
 test("an open connection shows as verbunden", async () => {

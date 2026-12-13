@@ -12,7 +12,7 @@
  * rolled back as a whole at once; half a menu length plays the wrong unit.
  */
 import { plan, sampleWrites, allowedRegions } from "./plan.mjs";
-import { admit, regionCheck } from "./gate.mjs";
+import { admit, regionCheck, executeCheck } from "./gate.mjs";
 import { Sender, SendError, backupsOf, textOf } from "./sender.mjs";
 import { render, text } from "./text.mjs";
 import { withChannel, describeMessage } from "./protocol.mjs";
@@ -28,6 +28,8 @@ import { readLeds } from "./leds.mjs";
 import { readSampleNames, readSample } from "./samples.mjs";
 import { FLASH_END, BLECH } from "./protocol.mjs";
 import { protectTable } from "./sysex-table.mjs";
+import { findRemote, panelSteps, command, stub, messageStub, takeBack, MESSAGE, RELEASE, TRIES } from "./remote.mjs";
+import { u32le, readU32le } from "./bytes.mjs";
 
 /** The size of one write message when BLECH's commands carry it: 16 times Hacktribe's, and a block that a 31250 baud line sends in 1.5 s. */
 export const BLECH_WRITE = 0x1000;
@@ -566,6 +568,66 @@ export class DeviceSession {
       if (!run.ok) throw run.error;
       return run.results[0].value;
     };
+  }
+
+  /**
+   * One control of the emulator's drawing (site/app/panel.mjs) on this real device: it goes to the BLECH runtime's remote
+   * as KORG.press and tools/device/remote_press.py send it (src/remote.mjs), and the firmware takes it like one from the
+   * panel. Only the fixed stubs of src/remote.mjs run, in the EXEC buffer, and they only leave a command word (and a panel
+   * message) for the runtime; the bytes under the stub go back after every run. Waits for a read in flight (the display
+   * mirror) instead of being refused. Throws with a text for the person when the device cannot take it.
+   */
+  panel(cmd) {
+    const done = this.reserve({ wait: true });
+    return this.exclusive(() => this.panelNow(cmd)).finally(done);
+  }
+
+  async panelNow(cmd) {
+    const d = this.device;
+    if (!d?.ram) throw new SendError("panel", text("session.panel.noRam"));
+    if (d.build === "synth") throw new SendError("panel", text("session.panel.blue"));
+    if (!this.sender.blech?.exec) throw new SendError("panel", text("session.panel.noRuntime"));
+    // Looked up once: the signature of tools/patch/script_remote.s in the runtime's code area of this device's RAM.
+    if (this.remote === undefined) this.remote = await findRemote(this.ramReader());
+    const info = this.remote;
+    if (!info) throw new SendError("panel", text("session.panel.noRuntime"));
+    let steps;
+    try { steps = panelSteps(cmd, { messages: info.message !== null }); } catch { throw new SendError("panel", text("session.panel.oldRuntime")); }
+    for (const step of steps) {
+      if (await this.panelStep(info, step)) continue;
+      // Nothing the drawing pressed stays down on the device (the runtime lets go by itself after 10 s as well).
+      if (info.message !== null) await this.panelStep(info, { word: command(RELEASE) }).catch(() => false);
+      throw new SendError("panel", text("session.panel.notTaken"));
+    }
+  }
+
+  /** One step for the runtime; true once its done counter moved, false when it did not take the word within TRIES reads (the word is taken back then). */
+  async panelStep(info, { word = null, message = null }) {
+    const read = this.ramReader();
+    const counter = async () => readU32le(await read(info.mailbox + 8, 4), 0);
+    const before = await counter();
+    await this.panelRun(message ? messageStub(info.mailbox, info.message, message) : stub(info.mailbox, word));
+    for (let i = 0; i < TRIES; i++) {
+      if ((await counter()) !== before) return true;
+      await sleep(10);
+    }
+    await this.panelRun(takeBack(info.mailbox, message ? command(MESSAGE) : word));
+    return false;
+  }
+
+  /** A stub of src/remote.mjs through EXEC, as KORG.exec plans it (backed up, written, read back, run), checked against the regions; the bytes under it go back at once, since the stub has returned when EXEC answers. */
+  async panelRun(words) {
+    const code = Uint8Array.from(words.flatMap(u32le));
+    const steps = plan({ kind: "exec", code, guards: [], invalidate: false }, this.planState());
+    const refused = [...regionCheck(steps), ...executeCheck(steps)];
+    if (refused.length) throw new SendError("region", refused[0].message);
+    const run = await this.sender.run(steps);
+    const backups = backupsOf(run.results);
+    if (backups.length && (run.ok || steps.slice(0, run.failedAt + 1).some(s => s.role === "write"))) {
+      const back = await this.restore({ backups });
+      if (!back.ok) throw back.error;
+    }
+    if (!run.ok) throw run.error;
   }
 
   /** The names of all samples (src/samples.mjs). */

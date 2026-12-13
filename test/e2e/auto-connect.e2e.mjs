@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go, gear } from "./harness.mjs";
+import { setUp, go } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
 let h;
@@ -63,7 +63,6 @@ test("the real-device switch stays off and says so while no Electribe is on the 
   await waitState(page, "absent");
   await page.goto(`${h.url}#emu`);
   await page.evaluate(() => window.__ceeStubReady);
-  await gear(page);
   await page.locator("#cee-mode-switch").check({ force: true }).catch(() => {});
   await page.locator(".cee-toast .cee-toast-text", { hasText: "Keine Electribe verbunden." }).waitFor();
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false, "the switch springs back");
@@ -71,7 +70,6 @@ test("the real-device switch stays off and says so while no Electribe is on the 
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), null);
   await page.evaluate(() => window.__plug());
   await waitState(page, "present");
-  await gear(page);
   await page.locator("#cee-mode-switch").check({ force: true });
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true, "with the Electribe back the switch holds");
   assert.deepEqual(page.errors, []);
@@ -97,6 +95,19 @@ test("a plugged-in Electribe connects by itself and again after a pull; the navb
   await pullAndPlug(page);
   await waitState(page, "connected");
   await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
+test("with Automatisch verbinden on, the navbar offers no connect button while the app connects by itself", async () => {
+  const page = await plugged();
+  await go(page, "device");
+  await waitState(page, "connected");
+  await page.evaluate(() => window.__pull());
+  await waitState(page, "absent");
+  assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), false, "nothing on the cable: nothing to click");
+  await page.evaluate(() => window.__plug());
+  await waitState(page, "connected");
+  assert.equal(await page.evaluate(() => window.__gap), false);
   assert.deepEqual(page.errors, []);
 });
 
@@ -161,6 +172,7 @@ test("a device that never answers gets three toasts, the last opens the MIDI dia
   await last.waitFor({ timeout: 20_000 });
   await page.waitForTimeout(8000);
   assert.equal(await page.locator(".cee-toast.err").count(), 1, "no fourth toast");
+  assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), true, "after giving up, connecting by hand is offered again");
   await last.locator(".cee-toast-action").click();
   await page.locator("#cee-area-settings:not([hidden]) #cee-midi").waitFor();
   await page.waitForFunction(() => document.activeElement?.id === "cee-midi-rescan");

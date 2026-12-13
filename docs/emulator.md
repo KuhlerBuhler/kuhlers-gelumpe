@@ -115,7 +115,8 @@ aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
 Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
 `#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
-laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"). Code: `served()` in
+laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"); ihre Bedienelemente gehen dann
+an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` in
 `site/app/emulator.mjs`, Tests in `test/e2e/nav.e2e.mjs`. Ein e2e-Test, der `/emu.json` auf 404 lenkt, muss den
 404-Fehler des Browsers in der Konsole ausnehmen und auf die Antwort von `/emu.json` warten.
 

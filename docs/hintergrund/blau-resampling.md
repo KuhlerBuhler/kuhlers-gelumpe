@@ -8,10 +8,12 @@ denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
 Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
-1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY" und die freie Zeit.
-2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!" und die Länge.
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt "press PLAY".
+2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und wie lang die
+   Aufnahme werden kann, etwa `12.3s/174.7s`.
 3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Ist der Speicher voll, hält die Aufnahme dort selbst an.
-4. Das Drehrad wählt den Platz `[User] n`: die nächste freie Nummer oder eine belegte, die dann ersetzt wird.
+4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
+   die nächste freie Nummer. Eine belegte wird ersetzt.
 5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
    verwirft sie und gibt den Speicher frei.
 
@@ -81,7 +83,24 @@ den Oszillator des Patterns setzt (dazu der Oszillator-Block an den DSP über `0
 `0xC0086F20`). Das Pattern bleibt unverändert. WRITE, EXIT, das Verlassen der Ansicht und PLAY geben jedem Part seinen
 Oszillator über `0xC0086EF8` zurück, der ihn aus dem Pattern liest; PLAY geht erst danach an die Firmware.
 
-Im Emulator mit dem echten DSP-Code (QEMU-Worker) bleibt jede PCM-Stimme der blauen stumm, auch Korgs Werkswellen mit
-unveränderter Firmware: Der DMA-Deskriptor der Stimme behält als Start den Anfang des Samples und liest nur dessen erstes
-Wort, Quelle: Messung (Emulator). Das ist eine Grenze des Emulators, kein Fehler der Firmware. Darum prüfen die Fälle, was
-die Stimme vom ARM bekommt (Start, Ende, Tonhöhe); ob die Aufnahme am Gerät hörbar ist, ist offen.
+Eine PCM-Stimme der blauen klingt nur mit einer Schleife, die länger ist als ihr Schritt: Korgs DSP hält den Schritt unter der
+Länge der Schleife (`0xFFA071E8`), eine Schleife von 0 Bytes gibt den Schritt -1 und beendet die Stimme sofort, stumm. Eine
+One-Shot-Stimme (SMPR-Flag Bit 16) endet bei der ersten Runde der Schleife. Darum schleift ein One-Shot in [User] (Import ohne
+Schleife, ONE SHOT ON, jede Aufnahme) im SMPR-Satz die letzten min_loop Bytes vor seinem Ende und spielt so einmal bis zum
+Ende; die Datei behält Schleife = Ende. Mit Schleife = Ende blieben diese Samples stumm, Quelle: Messung (Emulator mit Korgs
+DSP-Code im QEMU-Worker; der Fall `blueresampling:pad_sounds` hört die Aufnahme). Die synthetische Werksbank des Emulators
+schreibt jede Welle mit Schleife = Ende, ihre Werkswellen bleiben dort stumm.
+
+Wie lang die Schleife ist, kommt von der roten: Korgs Sampler 2.02 hält jede Schleife mindestens so lang wie eine Tabelle
+je Taste (`0xC00E9234`, 6 Byte je Taste, das erste Halbwort; gewählt in `0xC0099738` nach dem Tonhöhenwort durch 256).
+Der Wert ist der Schritt einer Stimme bei Taste 128 in ganzen Frames, `2 * aufrunden(2^((128 - Taste) / 12))` Bytes, bei
+Taste 60 (48 kHz ohne TUNE) 102 Bytes. Quelle: gelesen (Firmware der roten, alle 128 Werte stimmen mit der Formel überein).
+Die blaue hat diese Tabelle nicht, der Patch trägt sie selbst (`user_samples.py:min_loop`) und nimmt die Taste aus dem
+Tonhöhenwort mit TUNE; TUNE schreibt den SMPR-Satz darum neu. Schritt und Schleifenlänge stehen im DSP in derselben Einheit
+(Bytes mal 4096), der DSP kappt den Schritt bei der Länge minus 1. Mit 64 Bytes blieb die Tonhöhe ab Taste 120 bei 64
+Bytes je Frame stehen, mit Korgs Wert stimmt sie bis Taste 127 (95,89 Bytes je Frame), mono und stereo, Quelle: Messung
+(Emulator mit Korgs DSP-Code, Fälle `blueresampling:high_key_mono` und `high_key_stereo`).
+
+Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mono): Der DSP rechnet die Adresse mit einem
+vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot
+endet nach 5,46 s). Längere Aufnahmen werden ganz gespeichert, klingen aber nur so weit.

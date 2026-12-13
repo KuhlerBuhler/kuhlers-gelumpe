@@ -44,12 +44,36 @@ export function remoteInfo(bytes) {
     const to = Math.min(ramToFile(code.to), bytes.length - 8);
     if (from < 0 || to <= from) continue;
     for (let at = from; at < to; at += 4) {
-      if (view.getUint32(at, true) !== SIGN) continue;
-      const full = at + 24 <= bytes.length && view.getUint32(at + 8, true) === SIGN2;
-      return {
-        mailbox: view.getUint32(at + 4, true), message: full ? view.getUint32(at + 12, true) : null,
-        testMode: full ? view.getUint32(at + 16, true) : null, osWait: full ? view.getUint32(at + 20, true) : OS_WAIT,
-      };
+      if (view.getUint32(at, true) === SIGN) return signed(view, at);
+    }
+  }
+  return null;
+}
+
+/** remoteInfo()'s answer for the signature at `at` of `view`. */
+function signed(view, at) {
+  const full = at + 24 <= view.byteLength && view.getUint32(at + 8, true) === SIGN2;
+  return {
+    mailbox: view.getUint32(at + 4, true), message: full ? view.getUint32(at + 12, true) : null,
+    testMode: full ? view.getUint32(at + 16, true) : null, osWait: full ? view.getUint32(at + 20, true) : OS_WAIT,
+  };
+}
+
+/**
+ * remoteInfo() of a device, read through `read(addr, length)` from its RAM, for a device whose firmware file the app does
+ * not have. Pages of `chunk` bytes overlap by the 24 bytes of the signature, as tools/device/remote_press.py reads them; a
+ * signature that runs past the end of a page is taken from the next one.
+ */
+export async function findRemote(read, chunk = 0x1000) {
+  for (const code of CODES) {
+    for (let page = code.from; page < code.to; page += chunk - 24) {
+      const bytes = await read(page, Math.min(chunk, code.to - page));
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      const last = page + bytes.length >= code.to;
+      for (let at = 0; at + 8 <= bytes.length; at += 4) {
+        if (at + 24 > bytes.length && !last) break;
+        if (view.getUint32(at, true) === SIGN) return signed(view, at);
+      }
     }
   }
   return null;
@@ -73,6 +97,33 @@ export const panel = {
   pad: (index, velocity) => [4, inRange(index, 0, PADS.length - 1, "Pad"), 0, inRange(velocity, 0, 127, "Anschlag"), velocity ? 1 : 0],
   touch: (x, y) => [5, inRange(x, 0, TOUCHPAD_MAX, "Touchpad x") >> 8, x & 0xff, inRange(y, 0, TOUCHPAD_MAX, "Touchpad y") >> 8, y & 0xff],
 };
+
+/**
+ * What one control of the emulator's drawing (site/app/panel.mjs) is for the runtime: { word } or { message } steps, in
+ * order, as tools/emu/server.py turns the same control into panel messages for the emulator. A touch with `down` true is
+ * the touch key (0x22) and then the place, one with `down` false lets go, one without `down` only moves. `messages` false:
+ * a runtime up to 1.3.7, which takes keys (pressed and let go at once) and the encoders only.
+ */
+export function panelSteps(cmd, { messages = true } = {}) {
+  const { kind, index } = cmd;
+  if (kind === "release") {
+    if (!messages) throw new RangeError("needs a runtime that takes panel messages");
+    return [{ word: command(RELEASE) }];
+  }
+  if (kind === "encoder") return [{ word: command(ENCODER, index, cmd.delta) }];
+  if (!messages) {
+    if (kind === "button") return cmd.down ? [{ word: command(KEY, index) }] : [];
+    throw new RangeError("needs a runtime that takes panel messages");
+  }
+  if (kind === "button") return [{ message: panel.key(index, !!cmd.down) }];
+  if (kind === "knob") return [{ message: panel.knob(index, cmd.value) }];
+  if (kind === "pad") return [{ message: panel.pad(index, cmd.down ? cmd.velocity ?? 100 : 0) }];
+  if (kind === "touch") {
+    if (cmd.down === false) return [{ message: panel.key(TOUCH_BUTTON, false) }];
+    return [...(cmd.down ? [{ message: panel.key(TOUCH_BUTTON, true) }] : []), { message: panel.touch(cmd.x, cmd.y) }];
+  }
+  throw new RangeError(`kein Bedienelement ${kind}`);
+}
 
 /**
  * The command word: a key (index), an encoder (index) turned by `value` (-128 to 127), the message, the test mode (value

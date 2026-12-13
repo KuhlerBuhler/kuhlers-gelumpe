@@ -8,8 +8,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import egg_sample  # noqa: E402
+from tools.patch import script_hooks  # noqa: E402
 
 try:
     import unicorn
@@ -126,13 +128,30 @@ class ArmDecoder(unittest.TestCase):
         mu.mem_map(0xC0100000, 0x200000)
         mu.mem_write(egg_sample.EGG_CODE, code)
         mu.mem_map(0x30000000, 0x1000)
-        for slot, ls in ((0, True), (420, True), (421, False), (498, False), (499, True), (500, False), (998, False)):
+        for slot, ls in ((0, True), (420, True), (421, False), (497, False), (498, True), (499, True), (500, False), (998, False)):
             mu.reg_write(arm_const.UC_ARM_REG_R0, slot)
             mu.reg_write(arm_const.UC_ARM_REG_LR, 0x30000000)
             mu.emu_start(symbols["egg_voice"], 0x30000000)
             cpsr = mu.reg_read(arm_const.UC_ARM_REG_CPSR)
             z, c = bool(cpsr >> 30 & 1), bool(cpsr >> 29 & 1)
             self.assertEqual((not c) or z, ls, slot)
+
+    def test_pick_steps_over_499(self):
+        code, symbols, _ = egg_sample.place(egg_sample.encode(egg_sample.read_wav()), "hacktribe", 32000)
+        mu = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+        mu.mem_map(0xC0100000, 0x200000)
+        mu.mem_write(egg_sample.EGG_CODE, code)
+        mu.mem_map(0x30000000, 0x1000)
+        for old, new, want in ((498, 499, 500), (500, 499, 498), (489, 499, 500), (509, 499, 498), (275, 999, 999), (498, 497, 497), (500, 501, 501)):
+            mu.mem_write(0x30000100, struct.pack("<I", old))
+            mu.reg_write(arm_const.UC_ARM_REG_R1, new)
+            mu.reg_write(arm_const.UC_ARM_REG_R4, 0x30000100)
+            mu.reg_write(arm_const.UC_ARM_REG_LR, 0x30000000)
+            mu.emu_start(symbols["egg_pick"], 0x30000000)
+            self.assertEqual(struct.unpack("<I", mu.mem_read(0x30000100, 4))[0], want, (old, new))
+
+    def test_paint_dsp_word_is_the_runtimes(self):
+        self.assertEqual(egg_sample.PAINT_DSP_AT, script_hooks.PAINT + 4)
 
 
 if __name__ == "__main__":

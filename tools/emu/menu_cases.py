@@ -768,7 +768,7 @@ def list_cases(payload, flash=None):
     dev.turn(1, wait=0.2)
     after = (dev.screen()["number"], state(dev, S_LEVEL), state(dev, S_PAGE), texts_of(dev), dev.screen()["window"])
     title = version_texts(payload)[0]
-    add("version_page", shown == (*version_texts(payload), "") and (title == "BLECH" or re.fullmatch(r"BLECH \d+\.\d+\.\d+", title))
+    add("version_page", shown == (*version_texts(payload), "") and (title == "BLECH" or re.fullmatch(r"BLECH \d+\.\d+\.\d+|BLECH \d+\.\d+(\.\d+)? BETA", title))
         and after == (MENU, 1, LIST_VERSION, shown, 0) and not dev.m.asserts, f"{shown}, after ENTER, WRITE and the dial {after}")
     # ENTER on PLUGINS opens the list of MANAGE PLUGINS straight away; without plugins its one page says so, EXIT goes back to the row
     goto_top(dev, LIST_PLUGINS)

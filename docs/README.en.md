@@ -35,6 +35,9 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 |---|---|
 | [development.md](development.md) | Build, test, build the desktop app, release |
 | [konto.md](konto.md) | Discord account: sign-in, roles, sign-out, deletion and server setup (German) |
+| [analytics.md](analytics.md) | Optional app analytics: scope, configuration and checks before activation (German) |
+| [datenschutz-entwurf.md](datenschutz-entwurf.md) | Privacy notice draft to complete before publication (German) |
+| [impressum-entwurf.md](impressum-entwurf.md) | Legal notice draft and required operator details (German) |
 | [architektur.md](architektur.md) | Gatekeeper, send path, rehearsal, terminal, error catalog, design |
 | [patcher.en.md](patcher.en.md) | Patching the firmware: patch format, hooks, rules, emergency switch, patch table ([German](patcher.md)) |
 | [emulator.md](emulator.md) | The emulator: installation, service, card and flash, boot, check runs |

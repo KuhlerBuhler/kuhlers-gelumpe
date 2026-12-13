@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Emulator checks for the boot menu (tools/patch/script_bootmenu.s, docs/hintergrund/boot-menue.md).
 
-check.py runs `cases` on every patched copy of the sampler that carries the BLECH menu. MENU held alone at power-on lists the
+check.py runs `cases` on every patched copy that carries the BLECH menu, red and blue. MENU held alone at power-on lists the
 *.VSB files of KORG/blechtribe/System; the wheel chooses, MENU asks, EXIT goes back and in the list starts as usual; WRITE
 loads the file into RAM and starts it from the reset path. A start without MENU, with EXIT held too, with no folder, and every
 file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
@@ -9,11 +9,17 @@ sees no erase and no program command on the way, and a panel turned during the s
 card the loading bar holds the start image on the display before the menu opens; the menu still draws. With nine files every
 step moves the choice by one and stops at both ends, and WRITE starts each of the nine.
 
+Both builds take only a file with the Sampler's head. Red and Hacktribe compare the first 0x80 bytes of the image with the running one,
+the blue only the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so a
+file whose image differs only behind 0x78 starts on the blue and is refused on the red. With E2_RED_BLECH_VSB set to a patched red
+BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (local only, like E2_VSB).
+
     tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
 """
 
 import argparse
 import json
+import os
 import struct
 import sys
 from pathlib import Path
@@ -30,7 +36,7 @@ import sampleset
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 
-STATE = 0xC0190100 + 0xE00      # MG_WORK + BM_AT of the sampler builds
+STATE = 0xC0190100 + 0xE00      # MG_WORK + BM_AT, the same on every build
 MAGIC = 0x544F4F42
 MENU, EXIT, WRITE = 0x09, 0x0D, 0x0E
 PART_PREV, PART_NEXT = 0x0B, 0x0F
@@ -38,12 +44,18 @@ KILL = menu_cases.KILL
 FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
 CODE = 0xF0000
+CODE_BLUE = 0xDE000             # the blue's start writes from 0xC00DEC38 on (emulator)
 HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
 TITLE = b"START FROM CARD\0"
+TAIL = 0x7C                     # the image's word behind the call of main (bl to itself); the blue compares the image up to 0x78 only
 
 
 def has_hooks(payload):
-    return menu_cases.has_menu(payload) and not firmware.is_synth(payload) and TITLE in payload
+    return menu_cases.has_menu(payload) and TITLE in payload
+
+
+def blue(payload):
+    return firmware.is_synth(payload)
 
 
 def entry(name, ok, detail):
@@ -69,10 +81,25 @@ def card(files):
     return SDCard(MemoryMedium(bytearray(image)))
 
 
+SETTLED = {}
+
+
+def settled(payload):
+    """The blue writes one sector of a blank flash at its first start: the flash after a start without keys, so that a flash write
+    in a case is one of the menu's. None on the red, whose start writes nothing there."""
+    if not blue(payload):
+        return None
+    if payload not in SETTLED:
+        dev = Dev(payload, None, 0)
+        dev.m.run_until(2.0)
+        SETTLED[payload] = bytes(dev.m.flash.mem)
+    return SETTLED[payload]
+
+
 def boot(payload, files, held=0x200, seconds=1.0, from_power_on=False):
     """`seconds` run after the loading screens of Korg's builds (Dev.run); with `from_power_on` they count from power-on, where the
     menu's message of 1.5 s is still up (on Korg's red the loading screens end behind it)."""
-    dev = Dev(payload, None, held)
+    dev = Dev(payload, settled(payload), held)
     dev.card = card(files)
     dev.m.insert_card(dev.card)
     if from_power_on:
@@ -99,10 +126,30 @@ def msg(dev, text):
     return 0xC0000000 + at if at >= 0 else None
 
 
+def tail_changed(payload):
+    """The image with the word at TAIL changed from `bl` to itself into `b` to itself: it never runs (main does not return)."""
+    return payload[:TAIL] + struct.pack("<I", 0xEAFFFFFE) + payload[TAIL + 4:]
+
+
+def follow(dev):
+    """From the jump on, the emulator takes the places of the build that now runs (the blue's menu starting a red file)."""
+    m = dev.m
+
+    def jumped(u, a, s, d):
+        p = firmware.identify(bytes(u.mem_read(0xC0000000, 0x200000)))
+        if p.build != m.profile.build:
+            m.profile, dev.synth = p, p.build == "synth"
+            m.ENTRIES = (p.assert_handler, p.flash_read, p.dsp_upload, p.tx_full)
+            u.ctl_set_exits(list(m.ENTRIES))
+            u.ctl_flush_tb()
+    m.uc.hook_add(unicorn.UC_HOOK_CODE, jumped, begin=RESET, end=RESET)
+    m.uc.ctl_flush_tb()
+
+
 def runs(dev, image):
     """The code below the firmware's data (the start writes from 0xC00F8E64 on) and the menu's title are those of `image`."""
-    at = image.index(b"START FROM CAR")
-    return dev.read(0xC0000000, CODE) == image[:CODE] and dev.read(0xC0000000 + at, 16) == image[at:at + 16]
+    at, code = image.index(b"START FROM CAR"), CODE_BLUE if blue(image) else CODE
+    return dev.read(0xC0000000, code) == image[:code] and dev.read(0xC0000000 + at, 16) == image[at:at + 16]
 
 
 def title_px(dev):
@@ -159,7 +206,7 @@ def case_list(payload, flash=None):
     out = []
     dev = boot(payload, files_two(payload))
     s, px = state(dev), title_px(dev)
-    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(s[3])]
+    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(min(s[3], 16))]
     out.append(entry("menu_lists_vsb_files", s[0] == MAGIC and s[3] == 2 and set(names) == {b"Alpha.VSB", b"beta.vsb"} and px > 20
                      and s[4] == 0, f"state {s[:5]}, names {names}, {px} title pixels"))
     up(dev, MENU)
@@ -226,17 +273,21 @@ def bad_file(payload, data, text, name):
 def case_bad_files(payload, flash=None):
     short = vsb(payload)[:0x100000]
     longer = vsb(payload) + b"\0" * 16
-    blue = vsb(payload, HEADER[:18] + b"\0" + HEADER[19:])
+    blue_head = vsb(payload, HEADER[:18] + b"\0" + HEADER[19:])
     vectors = vsb(payload[:0x10] + b"\0\0\0\0" + payload[0x14:])
+    reset = vsb(payload[:0x70] + b"\0\0\0\0" + payload[0x74:])
     return [bad_file(payload, short, "FILE HAS WRONG SIZE", "short_file"),
             bad_file(payload, longer, "FILE HAS WRONG SIZE", "long_file"),
-            bad_file(payload, blue, "WRONG FIRMWARE FILE", "blue_header"),
-            bad_file(payload, vectors, "WRONG FIRMWARE FILE", "other_vectors")]
+            bad_file(payload, blue_head, "WRONG FIRMWARE FILE", "blue_header"),
+            bad_file(payload, vectors, "WRONG FIRMWARE FILE", "other_vectors"),
+            bad_file(payload, reset, "WRONG FIRMWARE FILE", "other_reset_path")]
 
 
-def start_chosen(payload, turn=False):
-    chosen = marked(payload)
+def start_chosen(payload, turn=False, chosen=None, follows=False):
+    chosen = chosen or marked(payload)
     dev = boot(payload, {f"{FOLDER}/Alpha.VSB": vsb(chosen)})
+    if follows:
+        follow(dev)
     up(dev, MENU)
     dev.press(MENU)
     hits = resets(dev)
@@ -273,7 +324,10 @@ def case_start_turning(payload, flash=None):
 
 
 def case_with_samples(payload, flash=None):
-    """A card with e2sSample.all: the loading bar expects a load before the menu opens and, while it does, sends no page."""
+    """A card with e2sSample.all: the loading bar expects a load before the menu opens and, while it does, sends no page. The blue
+    has neither samples nor the loading bar."""
+    if blue(payload):
+        return []
     out = []
     samples = {"KORG/blechtribe/Sample/e2sSample.all": sampleset.build(sampleset.sized(20, 4 * 48000))}
     dev = boot(payload, {**files_two(payload), **samples})
@@ -314,6 +368,39 @@ def case_start_between_messages(payload, flash=None):
     return [entry("jump_between_panel_messages", cut == [0, 0, 0], f"bytes of a cut message at the jump after waits 0.03/0.07/0.15 s: {cut}")]
 
 
+def case_tail(payload, flash=None):
+    """An image that differs from the running one only behind 0x78 (the call of main): the blue starts it, the red refuses it."""
+    if not blue(payload):
+        return [bad_file(payload, vsb(tail_changed(payload)), "WRONG FIRMWARE FILE", "other_tail_red")]
+    dev, chosen, hits, writes, at, t = start_chosen(payload, chosen=tail_changed(marked(payload)))
+    shown = dev.screen()["number"]
+    code = runs(dev, chosen)
+    return [entry("other_tail_starts_on_blue", len(hits) == 1 and code and shown == 1 and flash_writes(dev) == writes
+                  and state(dev)[0] != MAGIC and not dev.m.asserts,
+                  f"jump after {t} s ({len(hits)} reset path entries), the chosen image in RAM {code}, screen {shown}, "
+                  f"flash writes {writes} -> {flash_writes(dev)}")]
+
+
+def red_blech():
+    path = os.environ.get("E2_RED_BLECH_VSB")
+    return Path(path).read_bytes()[0x100:] if path else None
+
+
+def case_red_from_blue(payload, flash=None):
+    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, local only): one jump, the red image in RAM, its main screen,
+    no erase and no program command on the flash."""
+    red = red_blech()
+    if not blue(payload) or red is None:
+        return []
+    dev, chosen, hits, writes, at, t = start_chosen(payload, chosen=red, follows=True)
+    shown, build = dev.screen()["number"], dev.m.profile.build
+    code = runs(dev, red)
+    return [entry("red_blech_starts_from_blue", len(hits) == 1 and code and shown == 1 and build != "synth"
+                  and flash_writes(dev) == writes and not dev.m.asserts,
+                  f"jump after {t} s ({len(hits)} reset path entries), red image in RAM {code}, build now {build}, screen {shown} "
+                  f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}, asserts {dev.m.asserts[:2]}")]
+
+
 NINE = 9
 
 
@@ -327,7 +414,7 @@ def case_choose_limits(payload, flash=None):
     """Every step of the wheel and the keys moves the choice by one, both ways, and stops at the first and the last file."""
     dev = boot(payload, files_nine(payload))
     up(dev, MENU)
-    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(state(dev)[3])]
+    names = [dev.read(0xC3BF0600 + 0x40 * i, 16).split(b"\0")[0] for i in range(min(state(dev)[3], 16))]
     steps = (lambda: dev.turn(1), lambda: dev.press("edit_next"), lambda: dev.press(PART_NEXT))
     back = (lambda: dev.turn(-1), lambda: dev.press("edit_prev"), lambda: dev.press(PART_PREV))
     up_seq, down_seq = [], []
@@ -397,7 +484,8 @@ def case_start_each_high(payload, flash=None):
 
 
 GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
-          case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high)
+          case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high, case_tail,
+          case_red_from_blue)
 
 
 def group_entries(payload, flash, i):

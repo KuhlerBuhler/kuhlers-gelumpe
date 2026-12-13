@@ -170,7 +170,7 @@ def case_factory_slots(payload, flash):
     b = Boot(payload, None, {150: ok(150), 250: ok(250), 350: ok(350), 500: ok(500)})
     if b.dev.m.profile.build != "stock":
         return [entry("werksplaetze-leerer-flash", True, "Hacktribe's build: nicht anwendbar")]
-    active = b.active_all()
+    active = [slot for slot in b.active_all() if slot != 498]     # 498: DRAW WAVE's silent loop, no sample of the card
     return [entry("werksplaetze-leerer-flash", not b.window() and len(active) == 4, dict(window=b.window(), active=active))]
 
 

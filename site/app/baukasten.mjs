@@ -7,6 +7,8 @@
 import { el } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
+import { track } from "./analytics.mjs";
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
@@ -171,8 +173,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
 
   /** The plugin catalog's card (scripts.mjs catalogCard): the whole card opens it; `extra` sits on top of the card (the trash can). */
   function card(preset, { creator = preset.creator, onOpen, extra = null, id = null }) {
-    return el("li", { className: "cee-catalog-card cee-bk-card", id }, [
-      el("h3", {}, el("button", { type: "button", className: "cee-catalog-open", textContent: preset.name, onclick: onOpen })),
+    return el("li", { className: "ui-card", id }, [
+      el("h3", {}, el("button", { type: "button", className: "ui-card-link", textContent: preset.name, onclick: onOpen })),
       el("p", { className: "cee-catalog-category", textContent: localize(tagOf(preset)) }),
       el("p", { className: "muted", textContent: preset.description ? t("bk.card.desc", { kind: t(KIND_WORD[preset.kind]), description: localize(preset.description) }) : t(KIND_WORD[preset.kind]) }),
       creatorLine(creator, preset.creatorUrl),
@@ -181,12 +183,11 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Katalog ----------------------------------------------------------------------
-  const fxCatalog = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-fx-catalog" }, FX_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
-  const modCatalog = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
-  const catalogTitle = el("h2", { className: "cee-bk-title", textContent: t("bk.fx") });
-  const catalogPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-catalog" }, [
-    el("p", { className: "cee-bk-lead", textContent: t("bk.lead") }),
-    catalogTitle, fxCatalog, modCatalog,
+  const fxCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-fx-catalog" }, FX_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
+  const modCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
+  const catalogTitle = el("h1", { className: "cee-home-title", textContent: t("bk.fx") });
+  const catalogPage = el("div", { className: "cee-home", id: "cee-bk-page-catalog" }, [
+    el("div", { className: "cee-sec" }, [catalogTitle, el("p", { textContent: t("bk.lead") }), fxCatalog, modCatalog]),
   ]);
 
   // ---- Editor: effect ---------------------------------------------------------------
@@ -489,7 +490,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       // (data/map/fx-labels.mjs), the order puts what shapes the sound before EQ and the rest.
       const sections = PARAM_ORDER.map(id => [id, params.filter(p => labelFor(p.name).group === id)]).filter(([, list]) => list.length);
       const pick = el("button", { type: "button", className: `btn sm${s.unit ? "" : " cee-primary"}`, onclick: () => choose(s.stage) }, s.unit ? [icon("swap"), t("bk.block.other")] : [t("bk.block.pick")]);
-      const card = el("div", { className: `cee-bk-block${s.unit ? "" : " cee-bk-block-empty"}`, id: `${pre}-block-${i + 1}` }, s.unit ? [
+      const card = el("div", { className: `ui-card ui-card--static${s.unit ? "" : " cee-bk-block-empty"}`, id: `${pre}-block-${i + 1}` }, s.unit ? [
         el("div", { className: "cee-bk-block-head" }, [
           el("h4", { textContent: localize(label) }),
           group ? el("span", { className: "cee-bk-group-name", textContent: localize(group) }) : null,
@@ -531,7 +532,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   fxDownload.addEventListener("click", () => {
     const r = readyFx();
     if (!r.ok) { toast(r.reason, "error"); return; }
-    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json" });
+    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json", analytics: { feature: r.preset.kind === "mod" ? "modulations" : "effects", item_id: "custom" } });
   });
 
   // To try it on the device: the first load asks for a slot of the menu and overwrites that preset live in the RAM,
@@ -546,19 +547,35 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     el("footer", { className: "ui-dialog-foot" }, el("button", { type: "submit", className: "btn", value: "cancel", textContent: t("common.cancel") })),
   ]));
   document.body.append(slotDialog);
+  // Without a device or a running emulator there is nothing to load onto: the buttons wait, and say why.
+  let loading = false;
+  let detailLoad = null;     // the catalog page's load button, with whether its effect can go live at all
+  function showSend() {
+    const send = !!presets?.canSend;
+    const why = send ? "" : t("presets.noSessionDevice");
+    fxLoad.disabled = loading || !send;
+    fxLoad.title = why;
+    fxRetarget.disabled = !send;
+    if (detailLoad && !detailLoad.isMod) { detailLoad.button.disabled = !send; detailLoad.button.title = why; }
+  }
   function showTarget() {
     fxLoad.textContent = fxTarget ? t("bk.loadAt", { kind: t(KIND_WORD[fxTarget.kind]), slot: fxTarget.slot }) : t("bk.load");
     fxRetarget.hidden = !fxTarget;
   }
-  function pickSlot(piece = fx) {
+  async function pickSlot(piece = fx) {
     const list = presets?.presets()?.list(piece.kind);
     if (!list?.length) { toast(t("bk.needFirmware"), "error"); return; }
+    if (!presets.canSend) { toast(t("presets.noSessionDevice"), "error"); return; }
     slotTitle.textContent = t("bk.slot.title", { kind: t(KIND_WORD[piece.kind]) });
+    // The places past the menu the Electribe makes room for when asked, up to 100 (FX SLOT).
+    const free = (await presets.freeSlots?.(piece.kind)) ?? [];
+    const slotButton = slot => el("button", { type: "button", className: "btn cee-bk-unit", onclick: () => { slotDialog.close(); loadTo({ kind: piece.kind, slot }, piece); } }, [
+      el("strong", { textContent: `${slot}` }), el("span", { className: "muted", textContent: list.find(x => x.slot === slot)?.name ?? t("bk.slot.free") }),
+    ]);
     slotBody.replaceChildren(
       el("p", { className: "muted", textContent: t("bk.slot.help") }),
-      el("div", { className: "cee-bk-units" }, list.map(({ slot, name }) => el("button", { type: "button", className: "btn cee-bk-unit", onclick: () => { slotDialog.close(); loadTo({ kind: piece.kind, slot }, piece); } }, [
-        el("strong", { textContent: `${slot}` }), el("span", { className: "muted", textContent: name }),
-      ]))),
+      ...(free.length ? [el("p", { className: "muted", textContent: t("bk.slot.freeHelp") })] : []),
+      el("div", { className: "cee-bk-units" }, [...list.map(x => x.slot), ...free].map(slotButton)),
     );
     if (window.ui?.openDialog) window.ui.openDialog(slotDialog); else slotDialog.showModal?.();
   }
@@ -566,16 +583,23 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const r = readyFx(piece);
     if (!r.ok) { toast(r.reason, "error"); return; }
     await loadUnits();
-    fxLoad.disabled = true;
+    loading = true;
+    showSend();
+    const finish = beginTransfer({ feature: "effects", route: "usb", effect_kind: target.kind, slot: target.slot, item_id: FX_CATALOG.some(item => item.id === piece.id) ? piece.id : "custom" });
     try {
       const res = await presets.writeRecord(target.kind, target.slot, (before, records) => fxToRecord(r.preset, before, records, units));
+      finish(res.ok ? "success" : res.cancelled ? "cancelled" : "error");
       if (!res.ok) { if (res.reason) toast(res.reason, "error"); return; }
       if (piece !== fx) { toast(t("bk.loaded", { name: r.preset.name, kind: t(KIND_WORD[target.kind]), slot: target.slot }), "ok"); return; }
       fxTarget = target;
       showTarget();
       toast(t("bk.loaded", { name: r.preset.name, kind: t(KIND_WORD[target.kind]), slot: target.slot }), "ok");
+    } catch (e) {
+      finish("error", { error_code: "failed" });
+      throw e;
     } finally {
-      fxLoad.disabled = false;
+      loading = false;
+      showSend();
     }
   }
   fxLoad.addEventListener("click", () => {
@@ -595,11 +619,14 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     detailBlocks,
   ]);
   function openDetail(item) {
+    track("catalog_item_viewed", { feature: item.kind === "mod" ? "modulations" : "effects", item_id: item.id });
     view = structuredClone(item);
-    const download = el("button", { type: "button", className: "btn", id: "cee-bk-detail-download", onclick: () => saveFile(fxText(view), fxFileName(view), { type: "application/json" }) }, [icon("download"), t("plugins.download")]);
+    const download = el("button", { type: "button", className: "btn", id: "cee-bk-detail-download", onclick: () => saveFile(fxText(view), fxFileName(view), { type: "application/json", analytics: { feature: view.kind === "mod" ? "modulations" : "effects", item_id: item.id } }) }, [icon("download"), t("plugins.download")]);
     const isMod = view.kind === "mod";
     // A modulation cannot be loaded live yet: where it goes in the RAM of a running device is not measured.
     const usb = el("button", { type: "button", className: "btn", id: "cee-bk-detail-load", disabled: isMod, title: isMod ? t("bk.mod.notMeasured") : "", onclick: () => { if (presets) pickSlot(view); } }, [icon("usb"), t("plugins.toDevice")]);
+    detailLoad = { button: usb, isMod };
+    showSend();
     const own = el("button", { type: "button", className: "btn", id: "cee-bk-detail-own", textContent: isMod ? t("bk.editOwn.mod") : t("bk.editOwn.fx"), onclick: () => {
       const id = keep({ ok: true, preset: structuredClone(view) }, null);
       if (!id) return;
@@ -632,7 +659,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const word = (list, v) => { const key = list.find(([x]) => x === v)?.[1]; return key ? t(key) : String(v); };
     const used = m.slots.map((s, k) => [s, k]).filter(([s]) => s.source !== 2 && s.target !== 0);
     const curveOf = CURVES.find(([v]) => v === m.curve);
-    return el("div", { className: "cee-bk-block", id: "cee-bk-detail-mod" }, [
+    return el("div", { className: "ui-card ui-card--static", id: "cee-bk-detail-mod" }, [
       el("p", { className: "ui-field-label", textContent: t("bk.wave") }),
       el("p", { className: "cee-bk-wave-name" }, curveOf ? [wave(curveOf[2]), t(curveOf[1])] : [String(m.curve)]),
       el("div", { className: "cee-bk-params" }, [
@@ -684,7 +711,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       target.set(s.target);
       const follow = el("input", { type: "checkbox", id: `cee-bk-follow-${k}`, checked: !!s.follow });
       follow.addEventListener("change", () => { s.follow = follow.checked ? 1 : 0; });
-      return el("div", { className: "cee-bk-block", id: `cee-bk-slot-${k + 1}` }, [
+      return el("div", { className: "ui-card ui-card--static", id: `cee-bk-slot-${k + 1}` }, [
         el("h3", { textContent: t("mod.slot.title", { n: k + 1 }) }),
         el("p", { className: "ui-field-label", textContent: t("bk.slot.what") }), source.node,
         el("p", { className: "ui-field-label", textContent: t("bk.slot.moved") }), target.node,
@@ -736,7 +763,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   modDownload.addEventListener("click", () => {
     const r = readyMod();
     if (!r.ok) { toast(r.reason, "error"); return; }
-    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json" });
+    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json", analytics: { feature: r.preset.kind === "mod" ? "modulations" : "effects", item_id: "custom" } });
   });
   const editorPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-editor" }, [fxStart, fxEditor, modStart, modEditor]);
 
@@ -755,7 +782,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Meine Effekte / Modulationen ---------------------------------------------------
-  const mine = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-mine" });
+  const mine = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mine" });
   const mineTitle = el("h2", { className: "cee-bk-title", textContent: t("bk.mine.fx") });
   const mineEmpty = el("p", { className: "muted", id: "cee-bk-mine-empty" });
   function renderMine() {
@@ -800,7 +827,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   let fromFirmware = null;   // {file, pieces} of the last SYSTEM.VSB read here
   const vsbInput = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-bk-vsb", accept: ".VSB,.vsb" });
   const fwTitle = el("h3", { id: "cee-bk-fw-title" });
-  const fwList = el("ul", { className: "cee-catalog cee-bk-catalog", id: "cee-bk-fw-list" });
+  const fwList = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-fw-list" });
   const fwAll = el("button", { type: "button", className: "btn", id: "cee-bk-fw-all", textContent: t("bk.takeAll") });
   const fwSection = el("section", { className: "cee-bk-fw", id: "cee-bk-fw", hidden: true }, [fwTitle, el("div", { className: "actions" }, [fwAll]), fwList]);
   const fwPieces = () => (fromFirmware?.pieces ?? []).filter(p => (shelfKind === "mod") === (p.kind === "mod"));
@@ -1158,7 +1185,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
   async function exportAll() {
     const bytes = await buildExport();
-    if (bytes) saveFile(bytes, COLLECTION_FILE, { note: t("bk.export.note", { folder: COLLECTION_FOLDER }) });
+    if (bytes) saveFile(bytes, COLLECTION_FILE, { analytics: { feature: "effects", item_id: "all" }, note: t("bk.export.note", { folder: COLLECTION_FOLDER }) });
   }
   // Straight onto the card of the connected Electribe, where its BLECHTRIBE writes e2sFx.all over the cable (src/device-fx.mjs).
   let writing = false;
@@ -1174,13 +1201,16 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (!ok) return;
     writing = true;
     writeButton.disabled = true;
+    const finish = beginTransfer({ feature: "effects", route: "usb", item_id: "all" });
     const close = toast(t("bk.export.write.busy", { file: COLLECTION_FILE }), "info", { stay: true });
     try {
       const done = await writeCollectionFile(session, bytes);
       close();
+      finish(done.ok ? "success" : "error");
       if (!done.ok) { toast(t("bk.export.write.failed", { reason: t(done.reason === "size" ? "bk.export.write.size" : "bk.export.write.noWrite") }), "error"); return; }
       toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok");
     } catch (e) {
+      finish("error", { error_code: "failed" });
       close();
       toast(t("bk.export.write.failed", { reason: e?.message ?? String(e) }), "error");
     } finally {
@@ -1269,6 +1299,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   return {
     /** The factory names on the export page follow the device read, else the firmware in the emulator. */
     update() {
+      showSend();
       liveRead.disabled = !canRead();
       writeButton.hidden = !canWriteCollection(writeTarget());
       writeButton.disabled = !canWrite();

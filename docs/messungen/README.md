@@ -190,6 +190,7 @@ Adressräume, Stacks, Flash-Aufbau, Samples und der Zustand im RAM.
 - [Kartentausch bringt die ganze Einstellungsdatei mit (12.11.)](2026-11-12-karte-spaeter-einstellungen.md)
 - [BLECH-Einstellungen ohne Karte im Flash (13.11.)](2026-11-13-einstellungen-flash.md)
 - [IMPORT SAMPLE auf Werks-Slots](2026-11-16-import-werks-slots.md)
+- [IMPORT SAMPLE: eigener Pfadzustand und KORG-Zugriff, im Emulator geprüft](2026-12-09-import-browser-pfad.md)
 - [Platz für weitere ARM- und DSP-Funktionen](2026-11-20-firmware-speicherbudget.md)
 - [Sample-Kategorie in SAMPLE EDIT](2026-11-21-sample-kategorie.md)
 

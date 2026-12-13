@@ -1,6 +1,6 @@
 # Effekte und Klangfunktionen: Hintergrund
 
-Wissensseite zu den Effekt-Funktionen und Klangfunktionen von BLECH, nach Themen geordnet: Effektdatei vom Gerät lesen, Effekte beim Start
+Wissensseite zu den Effekt-Funktionen und Klangfunktionen von BLECH, nach Themen geordnet: Effektdatei vom Gerät lesen, freier Effektplatz hinter dem Menü, Effekte beim Start
 neu anwenden, Pegel und Röhrenkurve, TAP Motion einmal, Glide und CUTOFF auf allen Parts, Filter-Schnellschalter, Touch Scale Umfang 0,
 Spettro und der Start-Haken der blauen Electribe. Die Katalog-Effekte selbst stehen im [Effekt-Katalog](../effekt-katalog.md).
 Die rohen Messnotizen stehen in der Git-Historie (`git show 03c7827adc7b:docs/messungen/<Datei>`), die Quelle steht unter jedem Abschnitt.
@@ -29,6 +29,31 @@ Die App liest die Effekt-Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` von der
   noch keinen Knopf dafür.
 
 Quelle: Messung 2026-11-14/fx-datei-lesen
+
+## Freier Effektplatz hinter dem Menü (FX SLOT)
+
+Der Baukasten lädt einen Effekt live auf einen Platz des Insert- oder Master-Menüs oder auf einen freien Platz dahinter, bis 100. Die
+App schreibt dort nicht einfach hin, sondern fragt erst: SysEx FX SLOT (`0x76`, Antwort `0x7E`) mit Art und Platz. Die Electribe macht
+den Platz frei und sagt ok, erst dann geht der Datensatz raus (`writeRecord` in `site/app/fx.mjs`, `requestFxSlot` in `src/device-fx.mjs`).
+
+- **offline:** der Befehl steckt in `tools/patch/blech_sysex.py` (`do_fxslot`), die Arbeit macht die Laufzeit in `tools/patch/fx_card.s`
+  (`fx_slot_request`). Sie trägt beim Start ein Kennwort und ihre Adresse in `0xC01910F4` ein (STATE von BLECH plus `0xF4`), der
+  SysEx-Code ruft sie darüber auf. Ohne Eintrag sagt er Status 2. Die Laufzeit prüft Art (1 Insert, 2 Master) und Platz (1 bis 100,
+  sonst Status 3) und verlängert das Menü mit `fx_grow`, demselben Weg wie `e2sFx.all` beim Start: alle Stellen der Menülänge im RAM,
+  Daten-Cache gereinigt, Befehls-Cache geleert, die Knopf-Reihen der Inserts neu angelegt, dabei IRQ und FIQ gesperrt. Kürzer wird das
+  Menü nie, ein Platz im Menü bleibt einfach ok. Ohne Preset-Tabellen (`fx_can_grow`) sagt sie Status 2. Nur RAM: nach dem Ausschalten
+  gilt wieder die Länge der Firmware. INFO hat dafür Flag `0x4000`, auf der blauen auch.
+- **gemessen (Emulator, Hacktribe, Korg rot und Korg blau, Fälle `fxcard:slot_*` in `tools/emu/fx_card_cases.py`):** Flag in INFO, MFX
+  und IFX wachsen bis zum Platz (IFX bis 100 mit den Knopf-Reihen), ein Platz im Menü lässt es gleich lang, Platz 0, 101, Art 0 und 3
+  sagen Status 3, der Flash bleibt unberührt, ohne Tabellen und ohne Eintrag Status 2. Auf der Seite MFX TYPE des Pattern-Menüs springt
+  VALUE vor der Anfrage vom letzten Platz auf 1; nach Anfrage und Schreiben von MFX 46 geht VALUE von 45 auf 46 und der DSP bekommt
+  den neuen Effekt.
+- **gemessen (Emulator):** die Reserve-Plätze hinter dem Menü (Preset-Tabellen bis 128) halten gültige Datensätze ohne Namen, der
+  Linter findet darin keinen Fehler. Eine Lücke zwischen Menü und angefragtem Platz ist darum harmlos: sie zeigt einen leeren Namen.
+- **Offen:** am Gerät. Die App nimmt einen freien Platz als Kopie des ersten Presets der Liste und setzt den Effekt darauf, Datensätze
+  werden bearbeitet, nie neu gebaut.
+
+Quelle: Messung 2026-12-10/fx-slot (Emulator)
 
 ## Effekte beim Start neu anwenden (`fx_reapply`)
 

@@ -266,7 +266,7 @@ Quelle: Messung 2026-10-27/sample-swap-1-4, Messung 2026-10-29/sample-swap-warte
 Pausenregeln (hergeleitet, mit erzeugten ARM-Tabellen gemessen):
 
 - Ladeabschnitte laufen auf jeder Seite ohne offenes Fenster in einem der Sequencer-Zustände 0 bis 5, auch in GLOBAL, DATA UTILITY und im BLECH-Menü. Der Cache bleibt dabei erhalten, ein Pattern-Wechsel aus einem Menü heraus kommt wie auf der Hauptseite.
-- Die Sample-Seiten (SAMPLE EDIT 37 und 38, Import-Browser 39, das aus ihnen geöffnete BLECH-Menü), Fenster (Sampling, jede Abfrage), die Seite, die sich den Arbeitspuffer der Firmware geholt hat, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge und verwerfen den Cache. Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
+- Die Sample-Seiten (SAMPLE EDIT 37 und 38, Import-Browser 39, das aus ihnen geöffnete BLECH-Menü), Fenster (Sampling, jede Abfrage), die Seite, die sich den Arbeitspuffer der Firmware geholt hat, Aufnahmezustand 11 und das Transportmerkmal `+0x312` pausieren Aufträge und verwerfen den Cache. Ausnahme: SAMPLE EDIT lädt das Sample, das seine Sample-Wahl zeigt (siehe [SAMPLE EDIT](#sample-edit-zeigt-jedes-sample-der-datei)). Geprüft wird vor jedem Abschnitt und nach Kartenlesen, DSP-Transfer und Deskriptorkopie. Ein verworfener Auftrag bekommt keine fertige Cache- oder DSP-Belegung, seine Generation ändert sich beim Pausieren einmal.
 - Das Pausieren behält den zuletzt beobachteten PLAY-Zustand. Sonst würde die Rückkehr von einer Sample-Seite einen neuen Füllstart auslösen.
 
 Abspielen vor Laden (gemessen im Emulator, Hacktribe rot, develop `bd6819e5`):
@@ -393,6 +393,21 @@ Part-Auswahl wartet auf PCM (gemessen im Emulator): Verlangt ein Part, der Slot 
 
 Quelle: Messung 2026-10-30/sample-swap-oszillator, Messung 2026-10-28/sample-swap-stimmen
 
+## SAMPLE EDIT zeigt jedes Sample der Datei
+
+Die Sample-Wahl auf der ersten Seite von SAMPLE EDIT (Bildschirm 38) blättert mit dem Rad nur über Plätze, für die der Firmwaretest `0xC007DEAC` "belegt" meldet. Der Test liest das Geladen-Flag `META + 11`. Seit der Start nur die Samples des laufenden Patterns lädt, blieb das Rad deshalb auf diesen wenigen Samples stehen, alle anderen der Datei waren in SAMPLE EDIT nicht zu erreichen, auch nicht zum Löschen (Meldung aus der Beta: ein kaputtes Sample 504 war nicht wählbar).
+
+Aufbau (im Code gelesen, im Emulator gemessen, gleiche Bytes in Korgs rotem 2.02 und Hacktribe 2.02):
+
+- Die Wahl fragt den Test an neun Stellen: in der Suche nach dem nächsten (`0xC007DF24`) und dem vorigen belegten Platz (`0xC007DFA8`, je zwei Aufrufe), in den drei Rad-Handlern (`0xC007E4E4`, `0xC007E778`, `0xC007EC74`; die erste Seite von SAMPLE EDIT ist `0xC007EC74`), beim Einstieg (`0xC007F208`) und beim Zeichnen des Platzes (`0xC007E024`, der sonst statt eines leeren Platzes den nächsten belegten zeichnet).
+- Der Haken `ss_pick_used` ersetzt diese neun Aufrufe: erst der native Test, sagt der nein, zählt im Swap-Modus 1 jeder Platz mit Eintrag im Dateikopf (`indexed`) als belegt, auch ein gescheiterter. DRAWN WAVE auf 498 und das Ei auf 499 behalten die Antwort der Firmware.
+- Die Sample-Seiten pausieren den Swap (siehe Pausenregeln). Ausnahme: auf Bildschirm 38, und im BLECH-Menü, das von dort geöffnet ist, darf er arbeiten, solange der gezeigte Platz (`[0xC0345A08] + 0x3FC`) ein Sample ist, das er noch laden muss (`needs`: im Kopf, nicht gescheitert, nicht im DSP). SAMPLE EDIT setzt alle 16 Parts des laufenden Patterns auf diesen Platz, `pick` findet ihn dort. Auch das Transportmerkmal `+0x312`, das Bildschirm 38 setzt, hält ihn dann nicht auf (`so_flag`). Von diesem Sample liegt noch keine Zeile im DSP, die bearbeitet sein könnte; früher bearbeitete Zeilen behalten ihre Signatur und bleiben.
+- Ein Platz, dessen Datensatz kaputt ist, steht in der Liste, sein Laden scheitert (`FAILED`), der Swap bleibt in Modus 1. DELETE SAMPLE löscht ihn aus der Datei. Ein Kopfeintrag, der hinter das Dateiende zeigt, lässt die Kopfprüfung beim Schreiben scheitern: dann lehnt die Datei jedes Schreiben ab, auch das Löschen (nicht in diesem Haken gelöst).
+
+Fall `swap:sample_edit_lists_and_loads_every_slot_of_the_file` (Slots 500 bis 507, Datensatz von 504 zerstört, kleines Budget, nur 500 geladen): das Rad läuft über 501 bis 507 und 500, jedes Sample außer 504 wird geladen, die PCM gleicht der Datei; 504 steht in der Liste und ist gescheitert, Modus bleibt 1, die Datei bleibt beim Blättern gleich. DELETE SAMPLE auf 504 setzt seinen Kopfeintrag auf 0, sonst ändert sich nichts. Zurück auf der Hauptseite lädt 500 wieder. Ohne die Haken blieb das Rad auf 500 (gemessen auf beiden roten Builds).
+
+Quelle: Messung (Emulator) 2026-12-12
+
 ## Namen vor dem Laden
 
 Gemessen im Emulator (Slots 501, 502, 504 und 999, intern 500, 501, 503, 998, nur 501 im Startpattern): Mit der Namenserweiterung liefert die native Namensabfrage die Namen der nicht residenten Samples, ohne deren Audio vorzuladen. Die 27 beobachteten Datei-Leseanforderungen überlappen keinen PCM-Bereich.
@@ -416,7 +431,7 @@ Offen: Installation am Gerät, physischer Displaytest, zusätzliche Startzeit du
 
 Quelle: Messung 2026-11-06/sample-swap-namen
 
-Zielwahl von IMPORT SAMPLE: Der Wähler (`0xC006A224`) zeigt neben der Nummer den Namen nur, wenn der Firmwaretest `0xC007DEAC` den Platz belegt meldet. Der Test liest das Geladen-Flag `META + 11`, also ob die PCM im DSP liegt. Im Swap-Modus 1 sah deshalb jeder Platz, dessen Sample nur auf der Karte liegt, leer aus, auch ein gerade auf die Karte importierter. Die Haken `ss_dest_used` (Aufruf bei `0xC006A2A4`) und `ss_dest_name` (Aufruf von `0xC007E2F0` bei `0xC006A2C4`, Code in `tools/patch/sample_names.py`) zählen einen Platz mit Indexeintrag, der nicht gescheitert ist (`loadable`), als belegt und nehmen seinen Namen aus der Namenstabelle. Geladene Plätze und alle anderen Aufrufer von `0xC007DEAC` (SELECT SAMPLE, SAMPLE EDIT) bleiben beim nativen Weg. Gemessen im Emulator auf beiden roten Builds: Werks-Platz 300 aus der Datei, die geladene 501 und die nicht geladenen 502 bis 504 zeigen ihren Namen, ein frisch importierter Platz zeigt den Namen der WAV (Fall `swap:import_destination_shows_the_names_of_used_slots`). Ohne die Haken zeigte nur 501 einen Namen. Werks-Samples aus dem Flash ohne Datei laufen weiter über den nativen Test, im Emulator ohne Flash-Abzug nicht geprüft.
+Zielwahl von IMPORT SAMPLE: Der Wähler (`0xC006A224`) zeigt neben der Nummer den Namen nur, wenn der Firmwaretest `0xC007DEAC` den Platz belegt meldet. Der Test liest das Geladen-Flag `META + 11`, also ob die PCM im DSP liegt. Im Swap-Modus 1 sah deshalb jeder Platz, dessen Sample nur auf der Karte liegt, leer aus, auch ein gerade auf die Karte importierter. Die Haken `ss_dest_used` (Aufruf bei `0xC006A2A4`) und `ss_dest_name` (Aufruf von `0xC007E2F0` bei `0xC006A2C4`, Code in `tools/patch/sample_names.py`) zählen einen Platz mit Indexeintrag, der nicht gescheitert ist (`loadable`), als belegt und nehmen seinen Namen aus der Namenstabelle. Geladene Plätze und die übrigen Aufrufer von `0xC007DEAC` bleiben beim nativen Weg; die Sample-Wahl von SAMPLE EDIT hat eigene Haken (siehe [SAMPLE EDIT](#sample-edit-zeigt-jedes-sample-der-datei)). Gemessen im Emulator auf beiden roten Builds: Werks-Platz 300 aus der Datei, die geladene 501 und die nicht geladenen 502 bis 504 zeigen ihren Namen, ein frisch importierter Platz zeigt den Namen der WAV (Fall `swap:import_destination_shows_the_names_of_used_slots`). Ohne die Haken zeigte nur 501 einen Namen. Werks-Samples aus dem Flash ohne Datei laufen weiter über den nativen Test, im Emulator ohne Flash-Abzug nicht geprüft.
 
 ## Der DSP-Anfragepfad und das Warten
 

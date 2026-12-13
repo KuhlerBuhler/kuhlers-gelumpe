@@ -1,6 +1,6 @@
 import { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go, gear, pickPreset } from "../harness.mjs";
+import { setUp, go, sdMenu, pickPreset } from "../harness.mjs";
 import { tempDir } from "../../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./fake-emu.mjs";
 import { makeFirmware, makeRecord } from "../../helpers.mjs";
@@ -69,17 +69,17 @@ export function emulatorSuite(index, parts) {
     assert.ok(fake.seen.sd > 0, "the card state came from the linked service");
     const card = page.locator("#cee-sd-inserted");
     assert.equal(await card.isChecked(), false);
-    await gear(page);
+    await sdMenu(page);
     await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
     await page.waitForFunction(() => document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
     await page.locator("#cee-sd-status", { hasText: "Eingelegt" }).waitFor();
     await page.click("#cee-sd-open");
     await page.waitForFunction(() => !document.querySelector("#cee-sd-open").disabled);
-    await gear(page);
+    await sdMenu(page);
     await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
     await page.waitForFunction(() => !document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
     assert.deepEqual(fake.seen.sdCalls.slice(-3), ["/sd/insert", "/sd/open", "/sd/eject"], "insert, open and eject went to the linked service");
-    assert.equal(await page.locator("#cee-emu-menu #cee-emu-card").count(), 1, "the card sits in the gear menu");
+    assert.equal(await page.locator("#cee-sd-menu #cee-emu-card").count(), 1, "the card sits in the SD card menu");
     assert.equal(await page.locator("#cee-area-emu #cee-emu-card").count(), 0, "nothing of it stays in the page");
     assert.deepEqual(page.errors, []);
   });
@@ -726,7 +726,7 @@ export function emulatorSuite(index, parts) {
     await page.locator("#cee-term-rehearsal .cee-term-rehearsal-head", { hasText: "Probe bestanden" }).waitFor();
     await page.locator("#cee-term-send:not([disabled])").waitFor();
     await page.click("#cee-term-send");
-    await page.locator("#app-toasts .cee-toast", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
+    await page.locator(".cee-term-out", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
     const device = await deviceDisplay(page);
     const emulator = Array.from({ length: 1024 }, (_, i) => fake.ram.get(DISPLAY_RAM + i) ?? 0);
     assert.deepEqual(device.slice(0, 128), Array(128).fill(1));
@@ -746,7 +746,7 @@ export function emulatorSuite(index, parts) {
     assert.deepEqual(fake.seen.exec, [0xc00016a4, 0xc1000000], "the emulator ran the cache routine, then the stub");
     assert.equal(await page.evaluate(() => window.__ceeExec ?? null), null, "the device ran nothing yet");
     await page.click("#cee-term-send");
-    await page.locator("#app-toasts .cee-toast", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
+    await page.locator(".cee-term-out", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
     assert.deepEqual(await page.evaluate(() => window.__ceeExec), [0xc00016a4, 0xc1000000]);
 
     fake.hooks.hangOnExec = true;

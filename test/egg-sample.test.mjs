@@ -13,6 +13,7 @@ const STOCK = read("data/patches/egg-sample-stock.json");
 const EGG_CODE = 0xc01ad200;
 const VOICE_SITE = 0xc00997a4;
 const EXPORT_SITES = [0xc0039ee8, 0xc003a020]; // EXPORT ALL SAMPLE: index pass, sample pass
+const IMPORT_SITE = 0xc006a25c; // IMPORT SAMPLE's destination selector steps over 499 (DRAW WAVE)
 const LANG = [0xc016c000, 0xc0170000];
 const ram = file => file - 0x100 + 0xc0000000;
 
@@ -34,7 +35,7 @@ test("the pieces hold 16,000 bytes, lie in free runs of their build and stay out
     const runs = freeRunsOf(build);
     const data = patch.changes.filter(c => /piece \d+ of/.test(c.note));
     assert.equal(data.reduce((n, c) => n + c.bytes.length / 2, 0), 16000, build);
-    for (const c of patch.changes.filter(c => ram(c.file) !== VOICE_SITE && !EXPORT_SITES.includes(ram(c.file)))) {
+    for (const c of patch.changes.filter(c => ![VOICE_SITE, IMPORT_SITE, ...EXPORT_SITES].includes(ram(c.file)))) {
       const start = ram(c.file), end = start + c.bytes.length / 2;
       assert.ok(runs.some(r => r.start <= start && end <= r.end), `${build} ${start.toString(16)} in no free run`);
       assert.ok(end <= LANG[0] || start >= LANG[1], `${build} ${start.toString(16)} in lang-de's area`);
@@ -44,7 +45,7 @@ test("the pieces hold 16,000 bytes, lie in free runs of their build and stay out
 });
 
 test("only Hacktribe hooks the voice's slot lookup; Korg's build lets 499 through in ht-osc", () => {
-  const exportHooks = EXPORT_SITES.map(site => [site, "egg-sample"]);
+  const exportHooks = [...EXPORT_SITES, IMPORT_SITE].map(site => [site, "egg-sample"]);
   assert.deepEqual(HACK.hooks.map(h => [Number(h.site), h.chain]), [[VOICE_SITE, "egg-sample"], ...exportHooks]);
   assert.ok(CHAINS["egg-sample"].some(stage => stage.sites.includes(VOICE_SITE)));
   assert.deepEqual(HACK.startPhase.map(s => ram(s.file)), [VOICE_SITE, EGG_CODE]);

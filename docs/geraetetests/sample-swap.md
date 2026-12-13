@@ -67,6 +67,9 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
     16 WAVs zu je 1,5 MB), dazu ein WAV mit 5 MB, das kein Pattern nutzt. Pattern 5 spielen, auf Part 1 mit dem OSC-Regler das
     5-MB-Sample wählen. **Erwartet:** kurz nach dem Wertefenster "Error / Not Enough Space", Part 1 spielt weiter sein altes
     Sample. EXIT, dann den OSC-Regler einmal antippen: angezeigt wird das alte Sample, nicht das 5-MB-Sample.
+19. **SAMPLE EDIT blättern.** Bei STOP SAMPLE EDIT öffnen und auf der ersten Seite mit dem Rad durch die Samples drehen.
+    **Erwartet:** jedes eigene Sample der Karte erscheint, nicht nur die des laufenden Patterns. Ein gewähltes klingt nach
+    kurzer Zeit auf den Pads. Ein kaputtes Sample erscheint auch, klingt nicht und lässt sich auf DELETE SAMPLE löschen.
 
 Im Emulator gemessen, am Gerät nicht machbar: ein einzelner Lesefehler der Karte sperrt danach keine Wechsel zu Patterns
 mehr, deren Samples schon geladen sind; ein Sample, dessen Datensatz auf einen anderen Platz zeigt, wird nicht geladen.
@@ -92,6 +95,8 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 7. In SAMPLE EDIT bei einem eigenen Sample CATEGORY oder REVERSE ändern, WRITE, EXIT, neu starten. Ist die Änderung noch da?
 8. Mit wenigen eigenen Samples (zusammen unter 25 MB): neu starten. Startet sie schneller als vorher? Erscheinen beim
    Drehen des OSC-Reglers alle deine Samples, und klingt ein gewähltes nach kurzer Zeit?
+8a. In SAMPLE EDIT auf der ersten Seite mit dem Rad durch die Samples drehen. Erscheinen alle deine Samples, und klingt ein
+   gewähltes nach kurzer Zeit auf den Pads?
 9. Einfach spielen, wie du sonst spielst. Alles, was komisch klingt oder hängt, ist für uns wichtig.
 
 ### Blaue Electribe: Samples importieren

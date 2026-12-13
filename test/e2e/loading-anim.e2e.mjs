@@ -2,10 +2,11 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setUp, go } from "./harness.mjs";
+import { makeFirmware } from "../helpers.mjs";
 import { decodeAnimation, encodeAnimation, frameToPixels, animationFlags, MAX_BYTES, FRAME_BYTES, FLAG_OFF, FLAG_BLECHY } from "../../src/loading-anim.mjs";
 
 let h;
-before(async () => { h = await setUp(); });
+before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
 after(async () => { await h.tearDown(); });
 
 const GIF = new URL("../fixtures/gif/ffmpeg-moving.gif", import.meta.url).pathname;
@@ -423,5 +424,26 @@ test("Design: Beim Start sets byte 14 of the file and comes back after a reload"
   await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
   assert.equal(await page.locator("#cee-anim-start-off").isChecked(), true);
   assert.equal(await page.locator("#cee-anim-write").isVisible(), true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("Design: with a BLECHTRIBE on USB the animation goes straight onto its card as Media/loading.blla", async () => {
+  const page = await h.page({ device: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${h.url}?card#device`);
+  await page.evaluate(() => window.__ceeStubReady);
+  await page.click("#cee-connect");
+  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await go(page, "splash");
+  await page.click("#cee-splash-page-anim");
+  await page.locator("#cee-anim-slot-text:not(:empty)").waitFor();
+  await dropPictures(page, [["a.png", 10], ["b.png", 100]]);
+  await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
+  assert.equal(await page.locator("#cee-anim-usb").isVisible(), true);
+  await page.click("#cee-anim-usb");
+  await page.locator("#app-toasts .cee-toast", { hasText: "Die Animation ist auf der Karte der Electribe" }).waitFor();
+  const file = Uint8Array.from(await page.evaluate(() => Array.from(window.__ceeCard.get("Media/loading.blla") ?? [])));
+  assert.ok(file.length > 0 && file.length <= MAX_BYTES);
+  assert.deepEqual(file, await stored(page), "the same file the page keeps");
   assert.deepEqual(page.errors, []);
 });

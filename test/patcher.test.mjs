@@ -642,12 +642,15 @@ test("wizard goals: every firmware offers the targets it can reach, the blue und
   const ids = (runs, hw) => goalsFor(runs, hw).map(g => (g.locked ? `${g.id}!` : g.id));
   for (const hw of ["red", "blue"]) {
     assert.deepEqual(ids("korg", hw), ["blech", "blechHt"]);
-    assert.deepEqual(ids("blech", hw), ["updateUsb", "updateCard", "blechHt", "original"]);
+    assert.deepEqual(ids("blech", hw), ["blech", "blechHt", "original"], "the running BLECH built anew comes first, no update of the card's file");
   }
   assert.deepEqual(ids("ht", "red"), ["blech", "blechHt", "original"]);
   assert.deepEqual(ids("ht", "blue"), ["blech!", "blechHt", "original"]);
-  assert.deepEqual(ids("blechHt", "red"), ["updateUsb", "updateCard", "blech", "original"]);
-  assert.deepEqual(ids("blechHt", "blue"), ["updateUsb", "updateCard", "blech!", "original"]);
+  assert.deepEqual(ids("blechHt", "red"), ["blechHt", "blech", "original"]);
+  assert.deepEqual(ids("blechHt", "blue"), ["blechHt", "blech!", "original"], "BLECH + Hacktribe anew stays open on the blue, BLECH alone not");
+  for (const runs of ["korg", "ht", "blech", "blechHt"]) for (const hw of ["red", "blue"]) {
+    assert.ok(goalsFor(runs, hw).every(g => ["blech", "blechHt", "original"].includes(g.id)), `${runs} on the ${hw}: only goals that name the result`);
+  }
   assert.equal(goalsFor("ht", "blue")[0].locked, "patcher.wiz.blech.blueHt");
   assert.deepEqual(goalsFor(null, "red"), []);
   assert.deepEqual(["korg", "ht", "blech", "blechHt", null].map(runsHacktribe), [false, true, false, true, false]);
@@ -674,8 +677,10 @@ test("wizard goals: a taken file that does not fit the goal is named", () => {
   assert.equal(goalMismatch("blechHt", of("synth"), "blue"), "patcher.goal.wrong.blue");
   assert.equal(goalMismatch("blechHt", of("stock"), "blue"), null, "Hacktribe for the blue is made from the red's file");
   assert.equal(goalMismatch("blechHt", of("hacktribe"), "red"), null);
-  assert.equal(goalMismatch("updateCard", of("hacktribe"), "red"), null);
   assert.equal(goalMismatch("original", {}, "red"), null, "no file, nothing to name");
+  // the BLECH that runs, built anew: Korg's file fits it as it fits the build from the original
+  for (const hw of ["red", "blue"]) assert.equal(goalMismatch("blech", of(hw === "blue" ? "synth" : "stock"), hw), null);
+  for (const hw of ["red", "blue"]) assert.equal(goalMismatch("blechHt", of("stock"), hw), null);
 });
 
 test("headFor: Hacktribe for the blue keeps the Sampler head once Hacktribe runs on it", () => {

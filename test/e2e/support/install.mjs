@@ -9,11 +9,13 @@ import { VsbImage } from "/src/image.mjs";
 import { hardwareOf } from "/src/firmware.mjs";
 import { FLASH } from "/src/layout.mjs";
 import { FLASH_END } from "/src/protocol.mjs";
+import { remoteRuntime } from "./remote-runtime.mjs";
 
 const q = new URLSearchParams(location.search);
 const list = name => (q.get(name) || "").split(",").filter(Boolean).map(Number);
 
-const bytes = new Uint8Array(await (await fetch("/test-support/files/system.vsb")).arrayBuffer());
+// ?vsb=name: the device runs another file of the scratch directory than system.vsb.
+const bytes = new Uint8Array(await (await fetch(`/test-support/files/${q.get("vsb") || "system.vsb"}`)).arrayBuffer());
 // ?noram: a sampler that answers the search and nothing else, so the page cannot read its display.
 // ?card: BLECH's own commands and a card the test fills (window.__ceeCard, a Map of file name to bytes: e2sSample.all, e2sSample.tmp, SYSTEM.VSB).
 const card = q.has("card") ? new Map() : null;
@@ -21,7 +23,13 @@ window.__ceeCard = card;
 // The flash as a device with this firmware has it: erased, with the user-data mark of its colour that session.hardware() reads.
 const flash = new Uint8Array(FLASH_END).fill(0xff);
 flash.set(new TextEncoder().encode(hardwareOf(bytes) === "blue" ? "KORGelec2USR" : "KORGele2sUSR"), FLASH.userDataStart);
-const sim = installWebMidiStub({ image: q.has("noram") ? null : new VsbImage(bytes), hacktribe: !q.has("noram"), channel: 9, latencyMs: Number(q.get("latency") ?? 2), blech: q.has("card"), card, flash });
+// ?remote: BLECH's own commands and the runtime's remote (remote-runtime.mjs); what reaches the firmware is in window.__ceeRemote.
+const sim = installWebMidiStub({ image: q.has("noram") ? null : new VsbImage(bytes), hacktribe: !q.has("noram"), channel: 9, latencyMs: Number(q.get("latency") ?? 2), blech: q.has("card") || q.has("remote"), card, flash });
+if (q.has("remote")) {
+  const runtime = remoteRuntime();
+  window.__ceeRemote = runtime.got;
+  sim.device.execute = addr => runtime.execute(addr, sim.device);
+}
 
 // ?exec=1: the stand-in takes an execute command and notes the address, which it never does otherwise.
 if (q.has("exec")) sim.device.execute = addr => { (window.__ceeExec ??= []).push(addr); return true; };
