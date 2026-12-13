@@ -36,7 +36,7 @@
   Der [Notschalter](docs/glossary.md#notschalter): **EXIT beim Einschalten halten**, dann startet die Electribe ohne BLECHTRIBE, und du spielst dein Original wieder auf.
 - **Brauch ich einen PC?** Ja, einmal zum Umbauen der Datei. Danach nicht mehr.
 - **Sind Samples dabei?** Nein. BLECHTRIBE bringt keine Samples mit, deine eigenen Samples bleiben erhalten. Beim ersten Start bietet die Electribe an, deinen Sample-Ordner zu übernehmen.
-- **Geht das mit der blauen Electribe?** Ja, mit etwas weniger Funktionen, siehe Tabelle.
+- **Geht das mit der blauen Electribe?** Ja, BLECHTRIBE läuft auf blauen Electribes, mit etwas weniger Funktionen, siehe Tabelle. Ich selbst habe eine rote: neue Funktionen der blauen prüfe ich im Emulator, Tester mit einer blauen probieren sie am Gerät aus.
 - **Blaue Electribe: wo sind meine Exporte?** In `KORG/blechtribe/`, nicht mehr in `KORG/electribe/`. Beim ersten Start bietet die Electribe an, `KORG/electribe/` dorthin zu kopieren.
 - **Brauche ich [Hacktribe](docs/glossary.md#hacktribe)?** Nein. BLECHTRIBE läuft direkt auf Korgs Original. Wenn du schon Hacktribe hast, kannst du BLECHTRIBE darauf installieren, dann bleiben Hacktribes eigene Funktionen erhalten. Auf Korgs Original schaltet BLECHTRIBE die Hacktribe-Funktionen nicht frei.
 - **Wie kann ich eigene Effekte machen?** In der App im [**Baukasten**](docs/glossary.md#baukasten). Da nimmst du einen fertigen Effekt oder baust einen aus Bausteinen, mit Namen und echten Einheiten. Über den Export kommen sie auf die SD-Karte (rot und blau), einzelne auch live per USB (rot und blau), auf einen Platz im Menü oder einen freien dahinter bis 100, den die Electribe bis zum Ausschalten frei macht. Beides mit BLECHTRIBE. Auf der blauen ist das bisher nur im Emulator geprüft.
@@ -200,8 +200,8 @@ zur Lizenz siehe [docs/doom-lizenz.md](docs/doom-lizenz.md)).
 
 ## Für Bastler
 
-GELUMPE ist das Programm dahinter: deine Electribe 2 auslesen und umbauen, mit einem Emulator (eine Electribe im Rechner) und dem Patcher für BLECHTRIBE. Was auf der blauen Electribe genau geht, steht in der
-[Synth-Messung](docs/messungen/2026-10-16-blech-synth.md).
+GELUMPE ist das Programm dahinter: deine Electribe 2 auslesen und umbauen, mit einem Emulator (eine Electribe im Rechner) und dem Patcher für BLECHTRIBE. Was auf der blauen Electribe genau geht, steht auf der Seite
+[Die blaue Electribe](docs/hintergrund/blau.md).
 
 ## Wer ich bin
 
