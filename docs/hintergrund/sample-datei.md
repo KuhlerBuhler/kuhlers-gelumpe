@@ -225,8 +225,9 @@ sofort kleiner. Quelle: Messung (Emulator), `tools/emu/user_samples_cases.py` `c
   nicht dorthin zeigt, wo der Lader das Sample gefunden hat ("bad sample file").
 - Schlägt Schritt 3 fehl, rückt die Liste trotzdem nach (so steht es in der Tauschdatei), IMPORT SAMPLE und das Speichern in
   SAMPLE EDIT sind bis zum Neustart gesperrt, der Neustart macht die Datei fertig.
-- Grenze: die Kopie läuft im UI-Task, zweimal über die ganze Datei, dazu zweimal Gegenlesen. Wie lange das am Gerät für eine
-  große Datei dauert, ist **offen**. Wer zwischen einem Abbruch in Schritt 3 und dem nächsten Start der blauen die Datei mit der
+- Grenze: die Kopie läuft im UI-Task, zweimal über die ganze Datei, dazu zweimal Gegenlesen. Im Emulator brauchte eine Datei mit
+  1 209 024 Byte 14,3 s emulierte Zeit (Quelle: Messung (Emulator), vier Samples mit je 300 000 Byte, das erste gelöscht), also
+  grob 12 s je MB. Wie lange es am Gerät dauert, ist **offen**. Wer zwischen einem Abbruch in Schritt 3 und dem nächsten Start der blauen die Datei mit der
   App oder der roten ändert, verliert diese Änderung beim Start an die Tauschdatei (hergeleitet).
 - Nur im Emulator geprüft, am Gerät offen (`docs/geraetetests/offene-geraetetests.md` 3.1, Schritte 10 bis 13).
 
