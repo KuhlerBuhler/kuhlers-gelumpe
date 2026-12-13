@@ -1542,6 +1542,7 @@ pk_scan:
     bl needs
     cmp r0, #0
     bne pk_install
+pk_skip:
     add r6, r6, #2
     subs r7, r7, #1
     bne pk_scan
@@ -1575,8 +1576,9 @@ pk_none:
     mov r0, #0
     pop {r4-r8, pc}
 pk_install:
-    ldrh r0, [r6]
-    bl start_install
+    bl pick_install
+    cmp r1, #1
+    beq pk_skip
     pop {r4-r8, pc}
 pk_done:
     mov r0, #1
@@ -3718,6 +3720,22 @@ fm_next:
     mov r1, #ERR_OURS
     bl OPEN_WINDOW
     pop {r4-r8, pc}
+
+; pick's install (r6 its PROT entry): r0 start_install's result, r1 1 when no place holds the slot even with every evictable
+; sample gone. pick then goes on to the next needed slot, so one sample without room does not keep the rest of the live
+; pattern and the target from loading.
+pick_install:
+    push {lr}
+    ldr r1, =AUX
+    mov r0, #0
+    str r0, [r1, #A_ROOM]
+    ldrh r0, [r6]
+    bl start_install
+    ldr r1, =AUX
+    ldr r1, [r1, #A_ROOM]
+    cmp r0, #0
+    movne r1, #0
+    pop {pc}
 .pool
 nr_title:
     .asciz "Error"

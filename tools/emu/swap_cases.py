@@ -1779,6 +1779,33 @@ def case_full_dsp_incomplete(payload, flash):
                        pcm_equal=pcm, resident=box.residents(), asserts=box.m.asserts))]
 
 
+def case_room_skip(payload, flash):
+    """Pattern 1 needs 502 and 503 (600000 bytes each) and 512 beside 500 and 501 of pattern 0, in a budget of 1245184 bytes. 502
+    lands behind 501, so 503 finds no place in one piece even with 500 and 501 gone. 512 and the chosen pattern 2's 513 still fit
+    behind 502 and must load while pattern 1 plays its four bars. Before: the loader retried 503 at every step and nothing after it
+    in the part list, nor the target, ever loaded."""
+    samples = {**small([500, 501]), 502: ("r502", 300_000), 503: ("r503", 300_000), **small([512, 513], 20_000)}
+    box = Box(payload, flash, samples, [500, 501], bank={1: [502, 503, 512], 2: [513]}, cap=0x130000, record_dsp=True)
+    box.m.uc.mem_write(BANK + 0x4000 + 37, bytes([3]))           # pattern 1 plays four bars
+    box.key("play", 0.2)
+    box.choose(1)
+    switched = box.until(lambda: box.running() == 1, 10.0)
+    for _ in range(20):                                         # the firmware refuses a choice for a moment after a switch
+        box.choose(2)
+        if box.u32(box.u32(PSEL_PTR) + 0x318) == 2:
+            break
+        box.run(0.1)
+    chosen = box.u32(box.u32(PSEL_PTR) + 0x318) == 2
+    loaded = box.until(lambda: box.resident(512) and box.resident(513), 5.0)
+    playing = box.running()
+    pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, 20_000) for s in (512, 513))
+    clean, _ = box.no_overlap()
+    ok = switched and chosen and loaded and playing == 1 and pcm and box.resident(502) and clean and not box.m.asserts
+    return [entry("a_sample_without_room_does_not_hold_back_the_others", ok,
+                  dict(switched=switched, chosen=chosen, loaded=loaded, playing=playing, pcm_equal=pcm,
+                       resident=box.residents(), no_room=box.u32(spec.AUX + spec.AUX_WORDS["A_ROOM"]), asserts=box.m.asserts))]
+
+
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1793,7 +1820,7 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
           case_selection_without_room, case_selection_with_room,
           case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete,
-          case_sample_edit_lists_every_slot)
+          case_sample_edit_lists_every_slot, case_room_skip)
 
 
 def group_entries(payload, flash, i):
