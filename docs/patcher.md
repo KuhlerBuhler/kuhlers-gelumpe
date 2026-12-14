@@ -265,13 +265,13 @@ Code aus dem Flash oder von der SD muss die Firmware laden und anspringen. Für 
 
 ### Codeflächen der Plugin-Laufzeit
 
-Der Code der Laufzeit liegt in zwei Abschnitten, die `tools/patch/script_hooks.py` aus einer Quelle zusammenbaut (`.org`, Aufrufe zwischen den Abschnitten sind gewöhnliche Sprünge). Stand 2026-12-07, gemessen am gebauten Satz (Hacktribe, Korgs rotes und blaues Original 2.02):
+Der Code der Laufzeit liegt in zwei Abschnitten, die `tools/patch/script_hooks.py` aus einer Quelle zusammenbaut (`.org`, Aufrufe zwischen den Abschnitten sind gewöhnliche Sprünge). Stand 2026-12-14, gemessen am gebauten Satz (Hacktribe, Korgs rotes und blaues Original 2.02):
 
 | Fläche | Adressen | Inhalt | frei (Hacktribe, rot) | frei (blau) |
 |---|---|---|---:|---:|
-| MORE3, Abschnitt 1 | `0xC0150300` bis `LANG` (`0xC016C000`) | VM, Hooks, Karte, Menü, Anzeige, Speicher, Hardware, Sample-Bearbeitung und alles, was nicht in Abschnitt 2 steht | 8.140 Byte | 14.896 Byte |
-| MORE4, Abschnitt 2 | `0xC014B400` bis `0xC014EE00` | die selten laufenden Dateien: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` und der Spektrum-Code (`code2_files` in `build()`) | 420 Byte | 5.048 Byte |
-| Sprachfenster `LANG` | `0xC016C000` bis `0xC0170000` | `lang-de`, unverändert 16 KiB | | |
+| MORE3, Abschnitt 1 | `0xC0150300` bis `LANG` (`0xC016DC00`) | VM, Hooks, Karte, Menü, Anzeige, Speicher, Hardware, Sample-Bearbeitung und alles, was nicht in Abschnitt 2 steht | 11.784 Byte | 20.996 Byte |
+| MORE4, Abschnitt 2 | `0xC014B400` bis `0xC014EE00` | die selten laufenden Dateien: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` und der Spektrum-Code (`code2_files` in `build()`) | 152 Byte | 5.032 Byte |
+| Sprachfenster `LANG` | `0xC016DC00` bis `0xC0170000` | `lang-de`, 9 KiB, davon 7.760 Byte belegt (Hacktribe) | | |
 
 Neuer Code kommt in die Quelle, die ihn braucht; die Dateiliste `files` in `build()` füllt Abschnitt 1, `code2_files` Abschnitt 2. Läuft einer über, bricht der Bau mit "the code area runs over" beziehungsweise "the second code area runs over" ab. `0xC0148880` bis `0xC014EE00` ist in allen drei Originalen `FF` (Läufe in `data/patch-ram.mjs`); der Code von update-guard beginnt bei `0xC014EE00`. Der Anfang des Laufs ist aber nicht frei: bei Hacktribe ist dort die Groove-Tabelle (Datei `0x143C00`, 96 Plätze zu `0x140`, bis `0xC014B300`), deren leere Plätze nur `FF` sind und die Nutzer füllen (`userDataRanges()`), und auf rot belegen `grooves-scales` und `egg-sample` den Lauf bis `0xC0149398`. Deshalb beginnt Abschnitt 2 erst bei `0xC014B400`; `test/patch-file.test.mjs` prüft, dass kein Patch in Nutzerdaten schreibt. Dieselbe Gegend führt am Gerät schon Code aus (`ht-osc`, `beat-eighth`, `last-pattern` ab `0xC014F000`). Nicht angefasst: `CODE_START` (`0xC01A6000`, gehört der Ladeanimation) und die 19 KiB `0xC019A400` bis `0xC019F000` (Sample-Swap und SysEx).
 
