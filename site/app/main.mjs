@@ -723,8 +723,8 @@ function boot() {
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
-      // The Emulator page reached other than by the switch (its tab, a link) is the emulator mode too.
-      if (id === "emu" && mode !== "emu") pickMode("emu");
+      // The Emulator tab opens the mode that is kept: with "Echtes Gerät" chosen, that is the device page (switch on), never the emulator page with a device behind it.
+      if (id === "emu" && mode === "device") { queueMicrotask(() => areas.select("device", { focus: false })); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
@@ -816,7 +816,7 @@ function boot() {
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");
   // A start on the Emulator page with "Echtes Gerät" kept from before: the page decides, the device on the cable is left alone.
-  if (areas?.current === "emu" && mode !== "emu") pickMode("emu");
+  if (areas?.current === "emu" && mode !== "emu") { mode = "emu"; try { localStorage.setItem("cee.mode", "emu"); } catch { /* blocked: held until the page closes */ } }
   // The folder the patcher named for its last copy, for the Rettung page; it lasts until the app closes.
   let target = null;
   // The patcher's last red test, for Blechy; it lasts until the app closes, a passed test clears it.

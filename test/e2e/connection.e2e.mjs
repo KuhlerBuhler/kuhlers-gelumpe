@@ -100,18 +100,19 @@ test("connected: the drawing shows the real device's display only while the swit
   assert.deepEqual(page.errors, []);
 });
 
-test("switch off by the Emulator tab, with the mode kept from an earlier start: the real device stays out of the panel", async () => {
-  const page = await open({ query: "?" });
+test("a start on the Emulator page with the mode kept from an earlier start: the real device stays out of the panel", async () => {
+  const page = await open();
   await connect(page);
+  assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "device");
+  await page.goto(`${h.url}#emu`);
+  await page.reload();
+  await page.evaluate(() => window.__ceeStubReady);
   await page.evaluate(() => { window.__ceeReads = 0; const d = window.__ceeSim.device; const locate = d.locate.bind(d); d.locate = (...a) => { window.__ceeReads++; return locate(...a); }; });
-  await go(page, "console");
-  await page.click("#cee-tab-emu");
-  await page.waitForTimeout(500);
+  await page.waitForTimeout(2500);
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
   assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "emu");
-  const reads = await page.evaluate(() => window.__ceeReads);
-  await page.waitForTimeout(1500);
-  assert.equal(await page.evaluate(() => window.__ceeReads), reads, "no reads of the real device on the Emulator page");
+  assert.equal(await page.evaluate(() => window.__ceeReads), 0, "no reads of the real device on the Emulator page");
+  assert.equal(await connected(page).count(), 0);
   assert.deepEqual(page.errors, []);
 });
 
