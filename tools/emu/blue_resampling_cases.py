@@ -41,7 +41,7 @@ import user_samples as spec
 from blackfin_backend import BlackfinPort, BackendError
 from blackfin_rom import SysControl
 from firmware import identify
-from menu_cases import page_overlap, texts_of
+from menu_cases import counter, page_overlap, texts_of
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 from user_samples_cases import SAMPLE_PATH, SINE, boot_image, card, card_file, entry_of, has_hooks as has_user_samples, last_dsp, \
@@ -235,6 +235,25 @@ def ui_cases(r):
     # a take written over [User] 1, picked with the dial
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
     room = f"/{(spec.REC_END - nxt) * 10 // 96000 // 10}.{(spec.REC_END - nxt) * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
+    # the ready view has a second page with the room left, as the red's sampling window has Memory; a take runs on the first
+    tenths = (spec.REC_END - nxt) * 10 // 96000
+    shift_rec(r)
+    first_page = (counter(dev), texts_of(dev))
+    dev.press(0x0C, 0.3)
+    memory = (counter(dev), texts_of(dev))
+    dev.press(0x0C, 0.3)
+    wrapped = (counter(dev), texts_of(dev))
+    dev.press(0x0C, 0.3)
+    r.pad(True)
+    dev.press(PLAY, 0.2)
+    taking = (counter(dev), texts_of(dev)[0])
+    dev.press(KEY_STOP, 0.4)
+    r.pad(False)
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("ui_memory_page", first_page == ((1, 2), ("RESAMPLING", f"PLAY {tenths // 10}.{tenths % 10}s free", ""))
+                     and memory == ((2, 2), ("Memory", f"{tenths // 10}.{tenths % 10}s free", "")) and wrapped == first_page
+                     and taking == ((1, 1), "Now Sampling!") and dev.screen()["number"] == main,
+                     f"ready {first_page}, EDIT {memory}, EDIT again {wrapped}, PLAY on the second page {taking}"))
     opened, running, kept = ui_take(r, 0.3)
     crowded = r.crowded
     kept_as = r.u32(spec.STATE)

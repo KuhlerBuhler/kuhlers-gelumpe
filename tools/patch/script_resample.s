@@ -284,6 +284,8 @@ rs_start:
     add r12, r0, #0x18
     blx r12
     ldr r1, =MENU_STATE
+    mov r2, #0
+    str r2, [r1, #M_PAGE]       ; a take runs on the first page
     cmp r0, #0
     addne r0, r0, #0x60
     str r0, [r1, #M_STATUS]
@@ -439,11 +441,15 @@ menu_text_rs:
     add r0, r5, #M_TITLE
     ldr r1, =str_rs_title
     bl menu_copy
+    ldr r4, =RS_STATE
+    ldrb r6, [r4, #RS_STEP]
+    ldr r1, [r5, #M_PAGE]
+    cmp r6, #0
+    cmpeq r1, #1
+    beq menu_text_rs_memory     ; the second page of the ready view, as the red's sampling window has Memory
     ldr r1, [r5, #M_STATUS]
     cmp r1, #0
     bne menu_text_status_value
-    ldr r4, =RS_STATE
-    ldrb r6, [r4, #RS_STEP]
     cmp r6, #1
     beq menu_text_rs_run
     cmp r6, #2
@@ -465,6 +471,23 @@ menu_text_rs:
 menu_text_rs_play:
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
+menu_text_rs_memory:            ; "Memory" and what is left: "57.7s free", "---" when user-samples does not know
+    add r0, r5, #M_TITLE
+    ldr r1, =str_rs_memory
+    bl menu_copy
+    bl rs_api
+    movs r12, r0
+    addne r12, r12, #0x2C
+    blxne r12
+    movs r6, r0
+    add r0, r5, #M_VALUE
+    ldreq r1, =str_rs_nomem
+    beq menu_text_rs_play
+    mov r1, r0
+    mov r0, r6
+    bl rs_seconds
+    ldr r1, =str_rs_free
+    b menu_text_rs_play
 menu_text_rs_run:
     add r0, r5, #M_TITLE
     ldr r1, =str_rs_now
@@ -528,6 +551,15 @@ rs_sec_ten:
     strb r1, [r0]
     pop {r4, r5, pc}
 
+; -> r0 = how many pages the view has: two while it is ready (RESAMPLING and Memory), one with a take running or kept. Keeps r1 to r3.
+menu_count_rs:
+    ldr r0, =RS_STATE
+    ldrb r0, [r0, #RS_STEP]
+    cmp r0, #0
+    moveq r0, #2
+    movne r0, #1
+    bx lr
+
 ; the dial on a kept take: the [User] number, 1 to the take's own (the last)
 menu_value_rs:
     ldr r2, =RS_STATE
@@ -585,4 +617,8 @@ str_rs_free:
     .asciz " free"
 str_rs_now:
     .asciz "Now Sampling!"
+str_rs_memory:
+    .asciz "Memory"
+str_rs_nomem:
+    .asciz "---"
 .align 4

@@ -668,6 +668,12 @@
   "str_rs_free": {
    "text": " frei"
   },
+  "str_rs_memory": {
+   "text": "Speicher"
+  },
+  "str_rs_nomem": {
+   "keep": "Zeichen ohne Sprache"
+  },
   "str_rs_now": {
    "text": "Aufnahme läuft"
   },
@@ -854,20 +860,8 @@
   "str_upper_folder": {
    "keep": "Korgs Browser sagt es so, auch in der deutschen Firmware"
   },
-  "str_us": {
-   "text": "EIGENE SAMPLES"
-  },
   "str_us_bad": {
    "text": "Sample-Datei defekt"
-  },
-  "str_us_loaded": {
-   "text": " GELADEN"
-  },
-  "str_us_ok": {
-   "keep": "Fachwort bleibt"
-  },
-  "str_us_skipped": {
-   "text": " AUSGELASSEN"
   },
   "str_wav": {
    "keep": "Dateipfad"

@@ -35,6 +35,6 @@ confirmed deletion clears its mark. There is no device control for setting this 
 The blue does not get the swap. Please only test importing:
 
 1. In the blechtribe app, under Samples, add a few WAVs of your own and choose "Write to the card".
-2. Restart the Electribe. BLECH > USER SAMPLES: does it show the number of your samples?
+2. Restart the Electribe. DATA UTILITY > SAMPLE > SAMPLE EDIT: does SELECT SAMPLE list your samples?
 3. On a part, turn the OSC knob past [Audio In] into the group [User]. Do your samples show up, do they sound?
 4. Save the pattern, restart. Does the part play the same sample?

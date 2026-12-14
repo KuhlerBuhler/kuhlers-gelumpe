@@ -264,27 +264,20 @@ def case_off(payload, flash):
 
 
 def case_menu(payload, flash):
-    """BLECH > USER SAMPLES, in front of VERSION: what the start loaded and left out; a bad file says so; without a file there is no
-    row (menu_cases checks that list). Only where the copy has the BLECH menu."""
+    """BLECH's list has no USER SAMPLES row on the blue, with a good file, with samples left out, with a bad file and without one: VERSION
+    stands where it did without the patch (menu_cases checks the rest of the list). Only where the copy has the BLECH menu."""
     if not mc.has_menu(payload):
         return []
     mc.for_build(payload)
     out = []
     files = [wav(SINE[:64], 48000, bits=8), wav(SINE, 48000, 1, ("A", 0, 0, 7998, 0)), wav(SINE, 48000, 1, ("B", 0, 0, 7998, 0))]
-    for name, data, want in (("menu_counts", sample_file(files), "2 OK 1 SKIPPED"), ("menu_all_loaded", sample_file(files[1:]), "2 LOADED"),
-                             ("menu_bad_file", b"not a sample file" + bytes(4096), "bad sample file")):
+    for name, data in (("menu_counts", sample_file(files)), ("menu_all_loaded", sample_file(files[1:])),
+                       ("menu_bad_file", b"not a sample file" + bytes(4096)), ("menu_no_file", None)):
         dev = Dev(payload, machine=boot(payload, flash, data).m)
         mc.goto_top(dev, mc.LIST_VERSION)
-        row = (mc.state(dev, mc.S_PAGE), mc.counter(dev), mc.texts_of(dev))
-        mc.press(dev, "menu", wait=0.4)
-        mc.press(dev, "write", wait=0.4)
-        dev.turn(1, wait=0.2)
-        after = (mc.state(dev, mc.S_LEVEL), mc.state(dev, mc.S_PAGE), mc.texts_of(dev))
-        mc.goto_top(dev, mc.LIST_VERSION + 1)
-        version = mc.texts_of(dev)[:2]
-        ok = (row == (mc.LIST_VERSION, (mc.LIST_VERSION, mc.LIST_COUNT + 1), ("USER SAMPLES", want, "")) and after == (1, mc.LIST_VERSION, row[2])
-              and version == mc.version_texts(payload) and not dev.m.asserts)
-        out.append(entry(name, ok, f"row {row}, after ENTER, WRITE and the dial {after}, the next row {version}"))
+        row = (mc.state(dev, mc.S_PAGE), mc.counter(dev), mc.texts_of(dev)[:2])
+        ok = row == (mc.LIST_VERSION, (mc.LIST_VERSION, mc.LIST_COUNT), mc.version_texts(payload)) and not dev.m.asserts
+        out.append(entry(name, ok, f"row {row}, VERSION is {mc.version_texts(payload)} and the list has {mc.LIST_COUNT} rows"))
     same = script_hooks.runtime_profile("synth").actions["US_STATE"] == spec.STATE
     out.append(entry("menu_state_address", same, f"the runtime reads {script_hooks.runtime_profile('synth').actions['US_STATE']:#x}, the patch writes {spec.STATE:#x}"))
     api = script_hooks.runtime_profile("synth").actions["US_API"]
@@ -647,6 +640,12 @@ def case_import_menu(payload, flash):
     dev = Dev(payload, machine=p.m)
     page = mc.du_pages().index("IMPORT SAMPLE")
     mc.goto_du(dev, page)
+    closed = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev), brw_rows(dev))
+    mc.press(dev, "menu", wait=0.6)
+    opened = (mc.texts_of(dev)[:2], brw_rows(dev)[0])
+    mc.press(dev, "exit", wait=0.6)
+    shut = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev))
+    mc.press(dev, "menu", wait=0.6)
     browse(dev, "KORG", "blechtribe", "Sample")
     turn_to(dev, "Kick.wav")
     listed = mc.texts_of(dev)
@@ -666,6 +665,9 @@ def case_import_menu(payload, flash):
     s, rec = state(p), record(p, spec.OSC_COUNT + 1)
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
     out = [
+        entry("import_menu_press_enter", closed == (mc.LEVEL_DU, ("IMPORT SAMPLE", "", "press  [ Enter ]"), [(0, "")] * 3)
+              and opened == (("IMPORT SAMPLE", "KORG"), (9, "KORG")) and shut == (mc.LEVEL_DU, closed[1]) and not dev.m.asserts,
+              f"page {closed}, ENTER {opened}, EXIT {shut}"),
         entry("import_menu_lists_wav", listed[:2] == ("IMPORT SAMPLE", "Kick.wav") and not dev.m.asserts, listed),
         entry("import_menu_number", target == ("IMPORT SAMPLE", "2:(new)", "") and existing == ("IMPORT SAMPLE", "1:FIRST", "")
               and floor == existing and ceiling == target and not dev.m.asserts, f"{target}, {existing}, at 1 {floor}, up {ceiling}"),
@@ -679,6 +681,7 @@ def case_import_menu(payload, flash):
     bare_img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first])})
     bare = Dev(payload, machine=boot_image(payload, flash, bare_img).m)
     mc.goto_du(bare, page)
+    mc.press(bare, "menu", wait=0.6)
     browse(bare, "KORG", "blechtribe", "Sample")
     bare.turn(1, wait=0.3)
     empty = (mc.texts_of(bare)[1], brw_rows(bare))
@@ -729,6 +732,7 @@ def case_import_folders(payload, flash):
     dev = Dev(payload, machine=p.m)
     page = mc.du_pages().index("IMPORT SAMPLE")
     mc.goto_du(dev, page)
+    mc.press(dev, "menu", wait=0.6)
     root = (mc.texts_of(dev)[1], brw_rows(dev))
     want_root = ("KORG", [(9, "KORG"), (9, "Drums"), (8 + 0x40, "Snare")])
     out = [entry("import_folders_root", root == want_root and mc.state(dev, mc.S_LEVEL) == mc.LEVEL_DU and not dev.m.asserts,
@@ -739,6 +743,7 @@ def case_import_folders(payload, flash):
     want_inside = ("Upper Folde", [(7, "Upper Folder"), (9, "Sub"), (8 + 0x40, "Kick")])
     out.append(entry("import_folders_open", inside == want_inside and not dev.m.asserts, f"{inside}, want {want_inside}"))
     mc.goto_du(dev, page)                       # left and opened again: still in Drums
+    mc.press(dev, "menu", wait=0.6)
     kept = (mc.texts_of(dev)[1], brw_rows(dev)[0])
     out.append(entry("import_folders_kept", kept == ("Upper Folde", (7, "Upper Folder")), kept))
     turn_to(dev, "Kick.wav")

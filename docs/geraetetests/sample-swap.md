@@ -104,6 +104,6 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 Die blaue bekommt den Swap nicht. Für dich bitte nur das Importieren:
 
 1. In der blechtribe-App unter Samples ein paar eigene WAVs hinzufügen und "Auf die Karte schreiben".
-2. Die Electribe neu starten. BLECH > USER SAMPLES: steht dort die Zahl deiner Samples?
+2. Die Electribe neu starten. DATA UTILITY > SAMPLE > SAMPLE EDIT: zeigt SELECT SAMPLE deine Samples?
 3. Auf einem Part den OSC-Regler hinter [Audio In] in die Gruppe [User] drehen. Erscheinen deine Samples, klingen sie?
 4. Das Pattern speichern, neu starten. Spielt der Part dasselbe Sample?
