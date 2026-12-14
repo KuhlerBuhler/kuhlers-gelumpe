@@ -267,7 +267,7 @@ def ui_cases(r):
                      f"after WRITE the parts play their own oscillators again {engine_oscs(r) == own}, "
                      f"pattern unchanged {pattern() == before}"))
     out += [
-        entry("ui_open", opened[0] == ("RESAMPLING", "press PLAY", "") and opened[1] != main,
+        entry("ui_open", opened[0] == ("RESAMPLING", f"PLAY {room[1:]} free", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
         entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
               and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and kept_as == loaded + 1,

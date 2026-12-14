@@ -1070,6 +1070,7 @@ us_api:
     b us_rec_pos
     b us_rec_write
     b us_delete
+    b us_free
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -2227,6 +2228,21 @@ us_store:
     bl store_one
 st_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; -> r0 = the bytes a take can still get (S_NEXT up to REC_END), 0 when that is not known or nothing is left. A start without a
+; sample file has not looked where the factory waves end yet (S_NEXT FF): this does, as a take or an import would. Keeps r4 to r11.
+us_free:
+    push {{r11, lr}}
+    ldr r11, =STATE
+    bl ui_ready
+    cmp r0, #0
+    movne r0, #0
+    popne {{r11, pc}}
+    ldr r0, [r11, #{S_NEXT}]
+    ldr r1, ={REC_END:#x}
+    subs r0, r1, r0
+    movls r0, #0                ; S_NEXT FF (not known) borrows too
+    pop {{r11, pc}}
 
 ; r0 = [User] number -> r0 = its name in the oscillator list (16 bytes) or 0 when the list has no such number, r1 = how many the
 ; list has, r2 = its UT record or 0. Keeps r4 to r11.

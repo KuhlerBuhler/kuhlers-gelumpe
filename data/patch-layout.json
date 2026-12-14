@@ -1293,12 +1293,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 100008,
+        "length": 100080,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9812,
+        "length": 9816,
         "size": 14848
       },
       "blechy_block": {
@@ -1842,7 +1842,7 @@
       },
       "code2": {
         "at": "0xC013A000",
-        "length": 8128,
+        "length": 8176,
         "size": 16384
       },
       "code3": {
