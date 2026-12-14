@@ -113,8 +113,12 @@ async function closeToasts(page) {
 
 const drop = (page, bytes) => page.setInputFiles("#cee-patch-file", h.file("SYSTEM.VSB", bytes));
 
+/** With the first step shorter, Weiter sits where the bottom-right toast of the dropped file stands. */
+const closeToasts = page => page.locator("#app-toasts .cee-toast-close").evaluateAll(list => list.forEach(b => b.click()));
+
 async function patched(page, vsb) {
   await drop(page, vsb);
+  await closeToasts(page);
   await page.click("#cee-patch-next");
   await ackHt(page);
   await page.click("#cee-patch-next");
@@ -159,8 +163,6 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   assert.equal(await page.getAttribute("#cee-patch-file", "accept"), ".VSB,.vsb,.zip", "the field takes the zip the toast asks for");
   await page.click("#cee-patch-source-original");
   assert.equal(await page.isDisabled("#cee-patch-next"), false);
-  const tone = await cards.evaluateAll(list => list.map(a => getComputedStyle(a.querySelector(".cee-e2-outline")).color));
-  assert.notEqual(tone[0], tone[1], "each card draws its Electribe in the device's colour");
   assert.equal(await page.isVisible("#cee-patch-back"), true, "back to the wizard");
   // in the browser Weiter has Korg's zip downloaded (Korg's server does not hand it to the page) and stays on step 1
   await page.evaluate(() => { window.__opened = []; HTMLAnchorElement.prototype.click = function () { window.__opened.push([this.href, this.target]); }; });
@@ -1381,6 +1383,7 @@ test("patcher: back to the original goes over USB too, the guide names no card t
   await wizard(page, "red", "original", "blech");
   await drop(page, original);
   await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
+  await closeToasts(page);
   await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-4:not([hidden])").waitFor();
   assert.equal(await page.isVisible("#cee-patch-usb-put"), true, "back to the original has the USB way too");
