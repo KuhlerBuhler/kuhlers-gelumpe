@@ -12,6 +12,7 @@ import { PADS } from "../../data/panel.mjs";
 import { parseMarkdown } from "./markdown.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
+import { track } from "./analytics.mjs";
 import { createScriptEditor } from "./script-editor.mjs";
 import { highlightLines } from "../../src/script/highlight.mjs";
 import { compile, formatError } from "../../src/script/compiler.mjs";
@@ -87,12 +88,12 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   // The title in the breadcrumb leads to the catalog, the start of the page.
   const trail = parts => setTrail(parts, () => page("catalog"));
   /** A packed .blech onto the card, over USB with a device connected, else straight onto the card in the computer; MANAGE PLUGINS then lists it. */
-  async function toDevice(bytes, id, button) {
+  async function toDevice(bytes, id, button, itemId) {
     button.disabled = true;
     try {
       const target = await chooseTarget({ session: linked() });
-      if (target.kind === "none") { toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
-      const name = await sendPlugin(target, id, bytes);
+      if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
+      const name = await sendPlugin(target, id, bytes, { feature: "plugins", item_id: itemId });
       toast(t(target.kind === "card" ? "plugins.onSdCard" : "plugins.onCard", { name, card: target.card?.name ?? "" }), "ok");
     } catch (e) {
       toast(e?.message ?? String(e), "error");
@@ -505,6 +506,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     stop();
     const mine = own();
     const result = runProbe(built.blob, mine?.inputs ?? []);
+    track("operation_result", { feature: "plugins", step: "probe", outcome: result.ok ? "success" : "error", item_id: current?.kind === "preset" ? current.id : "custom" });
     marks = { covered: new Set(result.lines.covered), missing: new Set(result.lines.missing), error: result.faults[0]?.line ?? null };
     log.replaceChildren();
     showFaults(result.loadError ? [{ script: current?.id, ...result.loadError }] : result.faults);
@@ -540,12 +542,12 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     flush();
     const fresh = workspace.get(mine.name);
     const result = compile(fresh.source, { name: fresh.name });
-    if (!result.ok) { say(t("plugins.noCompile"), "error"); return; }
+    if (!result.ok) { track("operation_result", { feature: "plugins", step: "compile", outcome: "error", item_id: "custom" }); say(t("plugins.noCompile"), "error"); return; }
     if (!(await allowExport(t("plugins.subject.one"), [{ name: fresh.name, gate: exportGate(fresh) }]))) return;
     const packed = packBlech(markProbed(result.blob), fresh.source);
     if (!packed.ok) { say(packed.error.message, "error"); return; }
-    if (toUsb) { await toDevice(packed.bytes, fresh.name, toUsb); return; }
-    saveFile(packed.bytes, `${fresh.name}.blech`, { note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
+    if (toUsb) { await toDevice(packed.bytes, fresh.name, toUsb, "custom"); return; }
+    saveFile(packed.bytes, `${fresh.name}.blech`, { analytics: { feature: "plugins", item_id: "custom" }, note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
   }
 
   async function exportCollection() {
@@ -556,7 +558,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     let apps = 0;
     for (const s of items) {
       const result = compile(s.source, { name: s.name });
-      if (!result.ok) { say(t("plugins.noCompileName", { name: s.name }), "error"); return; }
+      if (!result.ok) { track("operation_result", { feature: "plugins", step: "compile", outcome: "error", item_id: "custom" }); say(t("plugins.noCompileName", { name: s.name }), "error"); return; }
       if (result.info.app) apps += 1;
       blocks.push(markProbed(result.blob));
       gates.push({ name: s.name, gate: exportGate(s) });
@@ -565,7 +567,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     if (!(await allowExport(t("plugins.subject.all"), gates))) return;
     const packed = packAll(blocks);
     if (!packed.ok) { say(packed.error.message, "error"); return; }
-    saveFile(packed.bytes, ARCHIVE.file, { note: t("plugins.copyAll", { count: blocks.length, folder: ARCHIVE.folder }) });
+    saveFile(packed.bytes, ARCHIVE.file, { analytics: { feature: "plugins", item_id: "all" }, note: t("plugins.copyAll", { count: blocks.length, folder: ARCHIVE.folder }) });
   }
 
   open.addEventListener("change", async () => {
@@ -902,6 +904,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
   /** Opens the page of one plugin of the catalog. */
   function openDetail(preset) {
+    track("catalog_item_viewed", { feature: "plugins", item_id: preset.id });
     detailOf = preset;
     const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
     canvas.setAttribute("role", "img");
@@ -999,16 +1002,16 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
       const result = compile(preset.source, { name: validName(preset.id) ? preset.id : "plugin" });
       const probed = result.ok ? runProbe(result.blob) : null;
       const packed = probed?.ok ? packBlech(markProbed(result.blob), preset.source) : null;
-      if (!packed?.ok) { say(packed?.error?.message ?? t("plugins.cannotSave"), "error"); return null; }
+      if (!packed?.ok) { track("operation_result", { feature: "plugins", item_id: preset.id, step: "export", outcome: "error" }); say(packed?.error?.message ?? t("plugins.cannotSave"), "error"); return null; }
       return packed.bytes;
     };
     const get = make("download", t("plugins.download"), () => {
       const bytes = pack();
-      if (bytes) saveFile(bytes, `${preset.id}.blech`, { note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
+      if (bytes) saveFile(bytes, `${preset.id}.blech`, { analytics: { feature: "plugins", item_id: preset.id }, note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
     });
     const usb = make("usb", sendLabel(), () => {
       const bytes = pack();
-      if (bytes) toDevice(bytes, preset.id, usb);
+      if (bytes) toDevice(bytes, preset.id, usb, preset.id);
     }, true);
     sendButtons.set(usb, text);
     usb.hidden = !sendKey();

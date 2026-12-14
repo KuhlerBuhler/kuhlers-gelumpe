@@ -3,6 +3,7 @@
  * at a time, with the answers as buttons; the first answer is typed, and the cases that fit come up above the field. What is only to read follows by itself after a second; Blechy waits only where
  * the person has to do or answer something. Content: data/rescue.mjs.
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { FLOW, LINKS, BUTTONS, FOLDERS, CASES, FIRST_CASES, MAX_SHOWN, destOf, passSteps } from "../../data/rescue.mjs";
@@ -128,7 +129,7 @@ const FILES = {
   korgBlueHead: async bytes => {
     const res = await korgBlueForSampler(bytes);
     if (!res.ok) { toast(t(res.why === "size" ? "rescue.file.size" : "rescue.file.notKorgBlue"), "error"); return false; }
-    saveFile(res.bytes, "SYSTEM.VSB", { note: t("rescue.file.saved") });
+    saveFile(res.bytes, "SYSTEM.VSB", { analytics: { feature: "rescue" }, note: t("rescue.file.saved") });
     return true;
   },
 };
@@ -503,8 +504,10 @@ export function rescuePage(root, context = {}) {
     picked[path.length - 1] = "rescue.answer.fixCard";
     add(`${id}:fixing`, { mood: "idle", say: ["rescue.card.fixing"], busy: true });
     const fixing = path;
+    const finish = beginTransfer({ feature: "rescue", route: "sd" });
     let done;
     try { done = await applyPlan(card, plan.steps); } catch (e) { done = { error: e?.message ?? String(e) }; }
+    finish(done.error ? "error" : "success", done.error ? { error_code: "failed" } : {});
     if (path !== fixing) return;
     if (done.error) return add(`${id}:failed`, failed(c, target, done.error));
     const aside = done.find(s => s.op === "aside");

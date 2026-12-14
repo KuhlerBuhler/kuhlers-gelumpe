@@ -1033,7 +1033,7 @@
       },
       "code2": {
         "at": "0xC018A4E0",
-        "length": 2576,
+        "length": 2580,
         "size": 2592
       },
       "code3": {
@@ -1043,12 +1043,12 @@
       },
       "store": {
         "at": "0xC019A400",
-        "length": 8172,
+        "length": 7884,
         "size": 8192
       },
       "protection": {
         "at": "0xC019C400",
-        "length": 7160,
+        "length": 7024,
         "size": 7168
       },
       "persistence": {
@@ -1063,7 +1063,7 @@
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 1684,
+        "length": 2780,
         "size": 4096
       },
       "code_state": {
@@ -1098,12 +1098,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109188,
+        "length": 109288,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14684,
+        "length": 14696,
         "size": 14848
       },
       "blechy_block": {
@@ -1293,12 +1293,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 99664,
+        "length": 99988,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9800,
+        "length": 9812,
         "size": 14848
       },
       "blechy_block": {
@@ -1493,12 +1493,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109188,
+        "length": 109288,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14684,
+        "length": 14696,
         "size": 14848
       },
       "blechy_block": {
@@ -1837,12 +1837,12 @@
       ],
       "code": {
         "at": "0xC0128000",
-        "length": 3536,
+        "length": 3540,
         "size": 3840
       },
       "code2": {
         "at": "0xC013A000",
-        "length": 6000,
+        "length": 8128,
         "size": 16384
       },
       "code3": {

@@ -352,7 +352,8 @@ def full_dsp(box):
 
 
 def case_swap_evicts(payload, flash):
-    """Swap on (a small budget), pattern 1 live: 500 and 501 are in the DSP and no part uses them. The DSP is full, so the
+    """Swap on (a small budget), pattern 1 live: 502 and at least one of pattern 0's 500 and 501 are in the DSP, and no part
+    uses those. (502 packs at the low end of the tight budget and may move 500 out for that.) The DSP is full, so the
     preview's 120000 bytes go where the swap makes room; 502 of the live pattern stays."""
     box = c.Box(payload, flash, c.small(range(500, 506)), [500, 501], bank={1: [502]}, cap=0x40000,
                 extra={"/a1.wav": c.plain_wav(60000).hex()})
@@ -371,7 +372,8 @@ def case_swap_evicts(payload, flash):
     box.to_main()
     box.choose(0)
     back = box.until(lambda: box.running() == 0 and {500, 501} <= set(box.residents()), 15.0)
-    return [entry("swap_on_makes_room", box.state("MODE") == 1 and switched and opened and loaded and before == [500, 501, 502]
+    return [entry("swap_on_makes_room", box.state("MODE") == 1 and switched and opened and loaded and 502 in before
+                  and bool({500, 501} & set(before)) and set(before) <= {500, 501, 502}
                   and 502 in during and SLOT_FIRST in during and len(during) < len(before) + 1,
                   f"swap mode {box.state('MODE')}, before {before}, while bound {during}"),
             entry("swap_on_exit_unloads", gone, f"state {state(box)}"),

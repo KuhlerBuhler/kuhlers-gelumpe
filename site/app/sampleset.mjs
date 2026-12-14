@@ -3,6 +3,7 @@
  * from a card reader or from the connected Electribe over USB (src/usb-sample-file.mjs). Changes are staged and written in one
  * go; what is removed leaves no gap (src/sample-file.mjs).
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toastFor } from "./toast.mjs";
@@ -264,7 +265,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (!got) return;
     const broken = got.parsed.samples.filter(x => x.problem).length;
     if (broken) toast(t("sampleset.device.downloadProblems", { count: broken }), "info", { stay: true });
-    saveFile(got.bytes, "e2sSample.all");
+    saveFile(got.bytes, "e2sSample.all", { analytics: { feature: "sample_set" } });
   }
 
   async function saveToDevice() {
@@ -272,16 +273,18 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (!s) { toast(t("sampleset.device.gone"), "error"); return; }
     const plan = planChange(base, parsed, { remove: removed, add: added.map(a => ({ slot: a.slot, bytes: a.bytes })) });
     const rebuild = needsCompaction(parsed, plan);
+    const finish = beginTransfer({ feature: "sample_set", route: "usb" });
     const yes = await window.ui?.confirm({
       title: t("sampleset.device.confirm.title"),
       text: t("sampleset.device.confirm.text", { added: added.length, removed: removed.size, rebuild: rebuild ? t("sampleset.device.confirm.rebuild") : "", restart: restart() }),
       confirmLabel: t("sampleset.device.confirm.label"),
     });
-    if (!yes) return;
+    if (!yes) { finish("cancelled"); return; }
     const ok = await busyWith(t("sampleset.device.write"), async p => {
       await writeDeviceChange(s, parsed, plan, q => p.step(q.phase, q.done, q.total));
       return true;
     });
+    finish(ok ? "success" : "error");
     if (ok) {
       toast(t("sampleset.device.written", { restart: restart() }), "ok");
       await loadFromDevice();
@@ -313,7 +316,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (source === "device") { saveToDevice(); return; }
     const plan = planChange(base, parsed, { remove: removed, add: added.map(a => ({ slot: a.slot, bytes: a.bytes })) });
     const out = applyPlan(base, plan);
-    saveFile(out, "e2sSample.all", { note: restart() });
+    saveFile(out, "e2sSample.all", { analytics: { feature: "sample_set" }, note: restart() });
     load(out);
   });
   reset.addEventListener("click", () => { removed = new Set(); added = []; render(); });

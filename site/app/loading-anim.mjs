@@ -3,6 +3,7 @@
  * picture per slot, edited pixel by pixel, to the BLLA file the firmware reads from the card's Media folder
  * (loading.blla). Logic: src/loading-anim.mjs.
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { t, tNodes } from "./i18n.mjs";
@@ -525,16 +526,19 @@ export function loadingAnimSection({ session = () => null } = {}) {
     showSave();
     return bytes;
   }
-  const downloadFile = bytes => saveFile(bytes, FILE, { note: t("splash.anim.downloadNote", { folder: MEDIA_FOLDER }) });
+  const downloadFile = bytes => saveFile(bytes, FILE, { analytics: { feature: "loading_animation", item_id: "custom" }, note: t("splash.anim.downloadNote", { folder: MEDIA_FOLDER }) });
 
   write.addEventListener("click", async () => {
     const bytes = fileBytes();
     if (!bytes) return;
+    const finish = beginTransfer({ feature: "loading_animation", route: "sd" });
     try {
       const done = await writeMedia(FILE, bytes);
+      finish(done === "written" ? "success" : done === "cancelled" ? "cancelled" : "unavailable");
       if (done === "written") toast(t("splash.anim.written", { folder: MEDIA_FOLDER, file: FILE }), "ok");
       else if (done === "readonly") { toast(t("splash.anim.readonly", { folder: MEDIA_FOLDER }), "info"); downloadFile(bytes); }
     } catch (e) {
+      finish("error", { error_code: "failed" });
       toast(t("splash.anim.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   });

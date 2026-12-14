@@ -391,7 +391,7 @@ def runtime_profile(build):
                                               # its value with the patch tube-curve (tools/patch/tube_curve.py; test_tube_curve.py checks both)
                                               HW_DSP_WRITE=0xC0014284, TUBE_MARK=0xC0131F90, TUBE_MARK_ON=0x2186,
                                               # DATA UTILITY's list: its functions (counter "n/14"), and the bits of our pages there the build has (script_menu.s, menu_du_mask)
-                                              DU_PAGES=14, DU_BUILT=7, US_STATE=0, US_API=0, FT_BACK=ft_at+4,
+                                              DU_PAGES=14, DU_BUILT=7, US_STATE=0, US_API=0, US_SURE=0, FT_BACK=ft_at+4,
                                               # SAMPLE EDIT's pages (screen 38) and their counter "n/10"; CATEGORY is one more (script_menu.s)
                                               SE_SCREEN=38, SE_PAGES=10,
                                               # DEV MODE: the word BLECH's SysEx code reads (tools/patch/blech_sysex.py DEV_FLAG); 0 where the build has no page
@@ -441,7 +441,7 @@ def runtime_profile(build):
         # frame buffer, as Korg's PCM loader does for its bar (docs/messungen/2026-10-29-blau-ordner-uebernehmen.md)
         # LCD_FLUSH_ALL (MG_LCD, 1): every page sent, also where it equals the copy last sent, as the display's start does (0xC00117F4)
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
-        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
+        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
         HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6,
         # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
         WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
@@ -758,9 +758,9 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
              'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s']
     files.append('fx_card.s')
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_paint_render.s','script_paint_osc.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_paint_osc_none.s']
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s']
     files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3

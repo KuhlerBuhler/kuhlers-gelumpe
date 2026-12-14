@@ -35,7 +35,7 @@
 - **Is it safe?** The app checks the new firmware in the emulator before making it available. That catches many errors, but it cannot guarantee the result on every real device. Back up your original firmware and your data first. Hold **EXIT while powering on** (the [emergency switch](docs/glossary.en.md#notschalter)) to start without BLECHTRIBE and reinstall your original firmware.
 - **Do I need a computer?** Yes, once to patch the file. You can use the Electribe without the computer afterwards.
 - **Are samples included?** No. BLECHTRIBE contains no samples. Your own samples stay on your card. On the first start, the Electribe offers to take over your existing sample folder.
-- **Does it work on the blue Electribe?** Yes, with fewer features. See the table below.
+- **Does it work on the blue Electribe?** Yes, BLECHTRIBE runs on blue Electribes, with fewer features. See the table below. I own a red one myself: new features for the blue are checked in the emulator, and testers with a blue Electribe try them on the device.
 - **Blue Electribe: where are my exports?** In `KORG/blechtribe/`, no longer in `KORG/electribe/`. On the first start, the Electribe offers to copy `KORG/electribe/` there.
 - **Do I need [Hacktribe](docs/glossary.en.md#hacktribe)?** No. BLECHTRIBE runs directly on Korg's original. If you already run Hacktribe, you can install BLECHTRIBE on top of it and keep Hacktribe's own features. Patching Korg's original firmware does not add Hacktribe's features.
 - **How do I make my own effects?** Open the [**Baukasten**](docs/glossary.en.md#baukasten) in the app. Take a ready effect or build one from blocks, with names and real units. The export puts them on the SD card (red and blue), single ones also go live over USB (red and blue), onto a slot of the menu or a free one past it up to 100, which the Electribe makes room for until it is switched off. Both need BLECHTRIBE. On the blue this is so far checked in the emulator only. An `.e2fx` file opens under BLECHTRIBE -> Baukasten -> Meine Effekte -> ".e2fx-Datei öffnen", or with a loaded firmware under BLECHTRIBE -> Presets -> "Preset-Datei laden".
@@ -172,7 +172,7 @@ On the sampler, BLECHTRIBE includes the BLECH menu, plugins, display and LED col
 
 ## For tinkerers
 
-GELUMPE is the app behind BLECHTRIBE: an editor, emulator and firmware patcher for the Electribe 2. The blue Electribe has a separate Synth set; its tested scope and remaining limits are in the [Synth measurement](docs/messungen/2026-10-16-blech-synth.md).
+GELUMPE is the app behind BLECHTRIBE: an editor, emulator and firmware patcher for the Electribe 2. The blue Electribe has its own Synth set; what it covers is on the page [The blue Electribe](docs/hintergrund/blau.md) (German).
 
 ## Who I am
 

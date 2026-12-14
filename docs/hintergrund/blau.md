@@ -1,8 +1,8 @@
 # Die blaue Electribe
 
-Was über die blaue Electribe 2 (Synth) bekannt ist und wie BLECH auf ihr läuft. Eine blaue Electribe gab es für keine
-dieser Messungen: alles ist im [Emulator](../glossary.md#emulator) gemessen oder offline gelesen, am Gerät ist nichts
-davon bestätigt. Die Messnotizen, aus denen Abschnitte stammen, sind in der Git-Geschichte lesbar
+Was über die blaue Electribe 2 (Synth) bekannt ist und wie BLECH auf ihr läuft. BLECHTRIBE läuft auf blauen Electribes von
+Nutzern und Beta-Testern. Die Messungen auf dieser Seite sind im [Emulator](../glossary.md#emulator) gemacht oder offline
+gelesen, weil es im Projekt selbst keine blaue gibt; neue Funktionen probieren Tester mit einer blauen am Gerät aus. Die Messnotizen, aus denen Abschnitte stammen, sind in der Git-Geschichte lesbar
 (`git show 03c7827adc7b:docs/<pfad>`).
 
 Weiter: [Emulator, blaue Electribe 2](../emulator.md#die-blaue-electribe-2-synth),

@@ -413,7 +413,7 @@ class MutationDuringSwap(unittest.TestCase):
 
     def test_placement_does_not_accept_a_hole_computed_before_a_native_mutation(self):
         s = Swap()
-        at = s.sym['first_fit']
+        at = s.sym['fit']
         source = f'''push {{r4, lr}}
         mov r0, #600
         bl {s.sym['protection_touch']}

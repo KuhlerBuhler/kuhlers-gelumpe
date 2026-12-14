@@ -1,5 +1,23 @@
 /** cs table, translated from de. */
 export default {
+  "analytics.title": "Soukromí a statistiky",
+  "analytics.intro": "S vaším souhlasem pomáhají údaje o používání zlepšovat GELUMPE. Jsou odesílány do PostHog v EU. Sdílení je dobrovolné a svou volbu můžete kdykoli změnit v nastavení.",
+  "analytics.app.label": "Sdílet používání aplikace",
+  "analytics.app.hint": "Navštívené části, veřejné položky katalogu, akce a způsoby přenosu s výsledky, spolu s verzí, jazykem, platformou a přibližnou zemí jsou spojeny s náhodným identifikátorem.",
+  "analytics.exclusions": "Bez názvů nebo obsahu souborů, MIDI či zvukových nahrávek, údajů profilu Discord nebo záznamů obrazovky.",
+  "analytics.device.label": "Sdílet statistiky hraní",
+  "analytics.device.hint": "Ovládání Electribe se nyní nezaznamenává. Budoucí statistiky hraní budou vyžadovat vlastní, nezávislý souhlas.",
+  "analytics.unavailable": "Dobrovolné statistiky nyní nejsou dostupné.",
+  "analytics.privacy": "Přečíst zásady ochrany soukromí",
+  "analytics.save": "Uložit volby",
+  "analytics.reject": "Odmítnout / odvolat souhlas",
+  "analytics.saved": "Volby soukromí byly uloženy.",
+  "analytics.notSaved": "Volba platí pro tuto relaci, ale nepodařilo se ji uložit. Zkontrolujte oprávnění úložiště. Pro trvalé odvolání souhlasu vymažte místní data webu nebo aplikace.",
+  "analytics.country": "Země pro statistiky",
+  "analytics.country.auto": "Automaticky (země IP adresy)",
+  "analytics.identity": "Identifikátor pro žádosti o soukromí",
+  "analytics.identity.hint": "Tento identifikátor můžete uvést v žádosti o přístup nebo výmaz údajů. Odvoláním souhlasu se z této aplikace odstraní.",
+
   "language.name": "Čeština",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Rozbalit/sbalit postranní panel",

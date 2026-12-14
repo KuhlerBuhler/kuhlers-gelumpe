@@ -17,8 +17,11 @@ class Link:
         self.reads = 0
         self.writes = 0
 
+    memory = {}
+
     def read(self, address, count):
-        assert address == sample_swap.STATE
+        if address != sample_swap.STATE:
+            return bytes(self.memory.get(address, bytes(count)))[:count]
         self.reads += 1
         state = self.states[min(self.reads - 1, len(self.states) - 1)]
         raw = bytearray(count)
@@ -48,6 +51,19 @@ class Watch(unittest.TestCase):
     def test_stops_when_the_swap_switches_itself_off(self):
         lines = self.run_watch([dict(MODE=1, STAT_COUNT=1), dict(MODE=2, STAT_COUNT=1)])
         self.assertEqual(lines, [dict(event="swap off", mode=2)])
+
+    def test_state_report_reads_the_stop_words_with_the_swap_off(self):
+        link = Link([dict(MODE=2, TSTATE=2, REQ=0xFFFFFFFF, J_SLOT=503, LASTRUN=1)])
+        failed = bytearray(128)
+        failed[503 // 8] |= 1 << (503 % 8)
+        link.memory = {sample_swap.STATE + sample_swap.FAILED: bytes(failed),
+                       sample_swap.AUX + sample_swap.AUX_WORDS["A_ROOM"]: struct.pack("<I", 1),
+                       sample_swap.AUX + sample_swap.AUX_WORDS["A_BLOCKED"]: struct.pack("<I", 2),
+                       sample_swap.AUX + sample_swap.AUX_WORDS["A_RETRY"]: struct.pack("<I", 3)}
+        report = stats.state_report(link)
+        self.assertEqual((report["MODE"], report["TSTATE"], report["J_SLOT"], report["REQ"]), (2, 2, 503, 0xFFFFFFFF))
+        self.assertEqual((report["A_ROOM"], report["A_BLOCKED"], report["A_RETRY"]), (1, 2, 3))
+        self.assertEqual(report["FAILED"], [503])
 
     def test_offline_plan_sends_nothing(self):
         self.assertIsNone(stats.main([]))

@@ -7,6 +7,11 @@ the swap's state. Each finished load is one line: source, PCM bytes, the swap's 
 
     python tools/device/sample_swap_stats.py --plan
     python tools/device/sample_swap_stats.py --watch 120 --vsb "$OWN_VSB" [--json "$HOME/swap-stats.jsonl"]
+    python tools/device/sample_swap_stats.py --state --vsb "$OWN_VSB"
+
+--state reads the words that tell why the swap stopped loading, also when it switched itself off: MODE, the transport state
+TSTATE (2 is a latched DSP fault), REQ, the running job, the card retry count A_RETRY, A_ROOM (1 when the last place found no
+room even with every evictable sample gone), A_BLOCKED and the slots marked as failed.
 
 Without --watch nothing is sent. Play patterns on the device while it watches: switching to a pattern whose samples are
 only on the card measures card to DSP, switching to a neighbour the swap has read ahead measures RAM to DSP.
@@ -52,6 +57,18 @@ def verify_code(link, firmware):
             raise ValueError(f"the sample swap's code differs at {at:#x}: not this BLECH build, or the swap is not installed")
 
 
+def state_report(link):
+    """The swap's state words that explain a stop, read whatever MODE is."""
+    state = decode(link.read(sample_swap.STATE, 4 * len(sample_swap.FIELDS)))
+    raw = link.read(sample_swap.STATE + sample_swap.FAILED, 128)
+    failed = [32 * w + b for w in range(32) for b in range(32) if struct.unpack_from("<I", raw, 4 * w)[0] >> b & 1]
+    aux = {name: struct.unpack("<I", link.read(sample_swap.AUX + sample_swap.AUX_WORDS[name], 4))[0]
+           for name in ("A_RETRY", "A_ROOM", "A_BLOCKED")}
+    report = {name: state[name] for name in ("MODE", "TSTATE", "REQ", "LASTRUN", "J_STATE", "J_SLOT", "GEN")}
+    report.update(aux, FAILED=failed)
+    return report
+
+
 def watch(link, seconds, out=None, poll=0.5, clock=time.monotonic, sleep=time.sleep):
     state = decode(link.read(sample_swap.STATE, 4 * len(sample_swap.FIELDS)))
     if state["MODE"] != 1:
@@ -79,6 +96,7 @@ def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--plan", action="store_true")
     p.add_argument("--watch", type=float, metavar="SECONDS")
+    p.add_argument("--state", action="store_true", help="print the state words that explain a stop, also with the swap off")
     p.add_argument("--vsb", type=Path)
     p.add_argument("--json", type=Path)
     return p.parse_args(argv)
@@ -86,13 +104,13 @@ def arguments(argv=None):
 
 def main(argv=None):
     a = arguments(argv)
-    if not a.watch:
+    if not a.watch and not a.state:
         print(json.dumps(dict(mode="offline plan", device="no device contact", reads=f"{4 * len(sample_swap.FIELDS)} bytes at {sample_swap.STATE:#x}",
                               sends=["BLECH INFO", "BLECH READ"], never=["WRITE", "EXEC", "card", "flash"],
                               measures=["card to DSP per sample", "RAM to DSP per sample"]), indent=2))
         return
     if not a.vsb:
-        raise ValueError("--watch needs --vsb, the own original Sampler 2.02 file")
+        raise ValueError("--watch and --state need --vsb, the own original Sampler 2.02 file")
     if a.json and any(parent.joinpath(".git").exists() for parent in [a.json.resolve().parent, *a.json.resolve().parents]):
         raise ValueError("write the report outside the repository")
     firmware, _ = old.own_firmware(a.vsb)
@@ -103,6 +121,9 @@ def main(argv=None):
     link = old.Link(ask, found[4] & 15, found[6])
     link.info()
     verify_code(link, firmware)
+    if a.state:
+        print(json.dumps(state_report(link), indent=1))
+        return
     watch(link, a.watch, a.json)
 
 

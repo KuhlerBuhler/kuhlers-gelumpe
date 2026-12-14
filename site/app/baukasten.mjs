@@ -7,6 +7,8 @@
 import { el } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
+import { track } from "./analytics.mjs";
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
@@ -530,7 +532,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   fxDownload.addEventListener("click", () => {
     const r = readyFx();
     if (!r.ok) { toast(r.reason, "error"); return; }
-    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json" });
+    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json", analytics: { feature: r.preset.kind === "mod" ? "modulations" : "effects", item_id: "custom" } });
   });
 
   // To try it on the device: the first load asks for a slot of the menu and overwrites that preset live in the RAM,
@@ -583,13 +585,18 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     await loadUnits();
     loading = true;
     showSend();
+    const finish = beginTransfer({ feature: "effects", route: "usb", effect_kind: target.kind, slot: target.slot, item_id: FX_CATALOG.some(item => item.id === piece.id) ? piece.id : "custom" });
     try {
       const res = await presets.writeRecord(target.kind, target.slot, (before, records) => fxToRecord(r.preset, before, records, units));
+      finish(res.ok ? "success" : res.cancelled ? "cancelled" : "error");
       if (!res.ok) { if (res.reason) toast(res.reason, "error"); return; }
       if (piece !== fx) { toast(t("bk.loaded", { name: r.preset.name, kind: t(KIND_WORD[target.kind]), slot: target.slot }), "ok"); return; }
       fxTarget = target;
       showTarget();
       toast(t("bk.loaded", { name: r.preset.name, kind: t(KIND_WORD[target.kind]), slot: target.slot }), "ok");
+    } catch (e) {
+      finish("error", { error_code: "failed" });
+      throw e;
     } finally {
       loading = false;
       showSend();
@@ -612,8 +619,9 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     detailBlocks,
   ]);
   function openDetail(item) {
+    track("catalog_item_viewed", { feature: item.kind === "mod" ? "modulations" : "effects", item_id: item.id });
     view = structuredClone(item);
-    const download = el("button", { type: "button", className: "btn", id: "cee-bk-detail-download", onclick: () => saveFile(fxText(view), fxFileName(view), { type: "application/json" }) }, [icon("download"), t("plugins.download")]);
+    const download = el("button", { type: "button", className: "btn", id: "cee-bk-detail-download", onclick: () => saveFile(fxText(view), fxFileName(view), { type: "application/json", analytics: { feature: view.kind === "mod" ? "modulations" : "effects", item_id: item.id } }) }, [icon("download"), t("plugins.download")]);
     const isMod = view.kind === "mod";
     // A modulation cannot be loaded live yet: where it goes in the RAM of a running device is not measured.
     const usb = el("button", { type: "button", className: "btn", id: "cee-bk-detail-load", disabled: isMod, title: isMod ? t("bk.mod.notMeasured") : "", onclick: () => { if (presets) pickSlot(view); } }, [icon("usb"), t("plugins.toDevice")]);
@@ -755,7 +763,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   modDownload.addEventListener("click", () => {
     const r = readyMod();
     if (!r.ok) { toast(r.reason, "error"); return; }
-    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json" });
+    saveFile(fxText(r.preset), fxFileName(r.preset), { type: "application/json", analytics: { feature: r.preset.kind === "mod" ? "modulations" : "effects", item_id: "custom" } });
   });
   const editorPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-editor" }, [fxStart, fxEditor, modStart, modEditor]);
 
@@ -1177,7 +1185,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
   async function exportAll() {
     const bytes = await buildExport();
-    if (bytes) saveFile(bytes, COLLECTION_FILE, { note: t("bk.export.note", { folder: COLLECTION_FOLDER }) });
+    if (bytes) saveFile(bytes, COLLECTION_FILE, { analytics: { feature: "effects", item_id: "all" }, note: t("bk.export.note", { folder: COLLECTION_FOLDER }) });
   }
   // Straight onto the card of the connected Electribe, where its BLECHTRIBE writes e2sFx.all over the cable (src/device-fx.mjs).
   let writing = false;
@@ -1193,13 +1201,16 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (!ok) return;
     writing = true;
     writeButton.disabled = true;
+    const finish = beginTransfer({ feature: "effects", route: "usb", item_id: "all" });
     const close = toast(t("bk.export.write.busy", { file: COLLECTION_FILE }), "info", { stay: true });
     try {
       const done = await writeCollectionFile(session, bytes);
       close();
+      finish(done.ok ? "success" : "error");
       if (!done.ok) { toast(t("bk.export.write.failed", { reason: t(done.reason === "size" ? "bk.export.write.size" : "bk.export.write.noWrite") }), "error"); return; }
       toast(t("bk.export.write.done", { file: COLLECTION_FILE, folder: COLLECTION_FOLDER }), "ok");
     } catch (e) {
+      finish("error", { error_code: "failed" });
       close();
       toast(t("bk.export.write.failed", { reason: e?.message ?? String(e) }), "error");
     } finally {

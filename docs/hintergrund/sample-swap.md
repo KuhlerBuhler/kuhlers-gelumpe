@@ -160,11 +160,58 @@ Regeln (hergeleitet, im Emulator und im ARM-Modell geprüft):
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen
 
-Platzsuche (hergeleitet aus `place` und `first_fit` in `tools/patch/sample_swap.py`, im Emulator geprüft): `place` fragt `first_fit`
-nach einem Platz. Gibt es keinen, prüft `room_fit` vor der ersten Verdrängung, ob das Ziel passt, wenn jedes freigebbare Sample weg
-wäre: `first_fit` über die Zeilen, die bleiben. Eine Lücke zählt also nur am Stück. Passt es so nicht, wird nichts verdrängt
-(siehe [Kein Platz](#kein-platz-not-enough-space)). Sonst verdrängt `place` den ersten freigebbaren Slot in Slot-Reihenfolge und
-fragt erneut, höchstens 500 Mal. `first_fit` prüft die Kandidaten in der Reihenfolge der Metadatentabelle, nicht nach Adresse.
+Platzsuche (hergeleitet aus `place`, `fit`, `place_side` und `room_fit` in `tools/patch/sample_swap.py`, im Emulator geprüft):
+
+- Das Budget wird von beiden Enden her belegt. Ein Sample des laufenden Patterns gehört an das Ende, dem dessen schon geladene
+  Samples näher liegen (solange keins geladen ist, an das untere), jedes andere Sample, also eins des Wechselziels, an das andere
+  Ende. `fit` nimmt vom unteren Ende den niedrigsten freien Platz, vom oberen den höchsten. So liegen die Samples eines Patterns
+  beieinander, und was das alte Pattern nach dem Wechsel freigibt, schließt an den freien Platz in der Mitte an.
+- Der Swap packt: Der Platz ist der äußerste an seinem Ende, der frei wäre, wenn jedes freigebbare Sample weg wäre (`room_fit`
+  über die Zeilen, die bleiben), und was davon noch belegt ist, verdrängt `place` gezielt (`victim_at`).
+- Ein Sample am oberen Ende hebt den DSP-Frei-Zeiger an das Ende des Budgets, und eine Aufnahme beginnt an diesem Zeiger (siehe
+  unten). Solange der Zeiger unter dem Ende des Budgets steht und über dem niedrigsten freien Platz mindestens die Größe des
+  Samples selbst frei bliebe, nimmt der Swap deshalb diesen niedrigsten Platz, ohne zu packen und ohne zu verdrängen. Samples
+  anderer Patterns bleiben dann für einen Wechsel zurück geladen.
+- Das Vorhören von IMPORT SAMPLE nimmt immer den niedrigsten Platz.
+- Passt ein Sample auch dann nicht am Stück, wenn jedes freigebbare Sample weg wäre, wird nichts verdrängt (siehe
+  [Kein Platz](#kein-platz-not-enough-space)). Ohne Packen fragt `room_fit` das vor der ersten Verdrängung; danach verdrängt
+  `place` den ersten freigebbaren Slot in Slot-Reihenfolge und fragt erneut, höchstens 500 Mal.
+
+Gemessen im Emulator, Korg rot und Hacktribe, Fälle `swap:a_switch_selection_leaves_the_free_space_in_one_piece` und
+`swap:a_switch_chain_leaves_the_free_space_in_one_piece`: Pattern 0 mit 500 und 501 (je 80000 Byte) spielt am unteren Ende,
+Pattern 1 braucht 502 und 503 (je 600000 Byte), Budget 1245184 Byte. 502 lädt, solange Pattern 0 noch spielt, an das obere Ende,
+503 nach dem Wechsel direkt darunter, beide mit der PCM der Datei. Mit der Belegung nur von unten lag 502 hinter 501, davor blieben
+160000 Byte und dahinter 485184, und 503 lud nie, solange Pattern 1 lief.
+
+Zufälliger Sturm (gemessen im Emulator, Hacktribe, je Lauf 5 Patterns mit 2 bis 3 Samples aus 40000, 120000, 250000 und 500000
+Byte, Budget 1,08 mal das größte Pattern-Paar, PLAY und Wechsel auf ein zufälliges Pattern). Gezählt sind Läufe, in denen ein
+Sample mit A_ROOM abgewiesen wurde, obwohl das Budget ohne die Zeilen, die bleiben müssen, genug Bytes hätte:
+
+| Sturm | Läufe | mit solcher Abweisung, Belegung nur von unten | mit beiden Enden | Abweisungen vorher / nachher |
+|---|---|---|---|---|
+| 25 Wechsel, 0,1 bis 3 s Abstand | 20 | 16 | 10 | 967 / 344 |
+| 15 Wechsel, 2 bis 5 s Abstand | 12 | 10 | 5 | 1254 / 319 |
+
+In keinem Lauf überlappten Zeilen oder schlug eine Prüfung an. Am Ende lud jedes Pattern; vorher blieb in einem Lauf ein Pattern
+unvollständig.
+
+Wo trotzdem eine Lücke bleiben kann (hergeleitet, nicht gemessen):
+
+- Solange der Frei-Zeiger unter dem Ende des Budgets steht und Platz ist, kommt ein Sample an den niedrigsten freien Platz, auch
+  zwischen Samples anderer Patterns. Wird es knapp, packt erst das nächste Sample; was schon geladen ist, bleibt, wo es liegt.
+- Wechselt das Ziel schneller, als seine Samples laden, liegen Samples eines Patterns aus früheren Rollen verstreut.
+- Ein Sample, das beide Patterns nutzen, bleibt, wo es geladen wurde. Liegt es nicht am Ende seines neuen Patterns, teilt es den
+  freien Platz.
+- Was nicht verdrängt werden darf, liegt, wo es liegt: bearbeitete Zeilen, Samples, die eine Stimme noch liest, und die
+  `+0x34`-Samples der Parts.
+- Liegen geladene Samples des laufenden Patterns an beiden Enden, wählt `place_side` das Ende, dem sie zusammen näher sind.
+
+Aufnahmen: Gemessen im Emulator, Hacktribe, Budget ganzer DSP, Pattern 0 mit 500 und 501 spielt, Wechsel auf Pattern 1 mit 502
+und 503 (alle 80000 Byte): 502 und 503 liegen am niedrigsten Platz hinter 501, Korgs freie Bytes (`0xC004E218`) sind danach
+25.893.344 wie mit der Belegung nur von unten. Mit dem oberen Ende auch bei genug Platz waren es 0: der Frei-Zeiger stand am Ende
+des DSP, eine Aufnahme hatte keinen Platz mehr. Hergeleitet: Ist der DSP knapp, steht der Zeiger nach einem Sample am oberen Ende
+am Ende des Budgets; mit der Belegung nur von unten stand er bei knappem DSP ebenfalls nahe daran. Steht er einmal dort, packt
+der Swap jedes weitere Sample, weil der niedrigste Platz für Aufnahmen dann nichts mehr bringt.
 
 Der Swap hebt den DSP-Frei-Zeiger (`0xC00F9C80`) nur an: `start_install` setzt ihn auf das Ende der neuen Zeile, wenn das höher
 liegt, `boot_pool` beim Start mindestens auf den Anfang des Nutzerbereichs, und `publish` stellt nach der nativen Reservierung den
@@ -244,11 +291,24 @@ Emulatorzeit waren nur 500 und 501 resident. Die native Bindung eines fehlenden 
 also stumm; die Veröffentlichung und erneute Part-Aktualisierung machen es anschließend spielbar.
 
 `AUX + A_BLOCKED` merkt das Wechselziel, dessen Vorbereitung ein Platzmangel beim Patternladen blockiert. Das gilt auch,
-wenn schon ein Sample des laufenden Patterns fehlt: Der Lader versucht zuerst diesen Auftrag und käme sonst nie zum Ziel.
+wenn schon ein Sample des laufenden Patterns fehlt.
 Nur das gemerkte Ziel darf die Bereitschaftsprüfung
 mit fehlenden Samples verlassen. Eine neue bestätigte Auswahl und jede Patternbindung löschen den Merker. Die Prüfung
 auf belegte Stimmen in `can_evict_prepared` gilt unverändert. Ein DSP-Transportfehler und ein fremder Kartenbesitzer
 werden weiterhin vor der Prüfung dieses Merkers abgefangen. Am Gerät ist dieses Verhalten noch nicht geprüft.
+
+Ein Sample ohne Platz hält die anderen nicht auf (gemessen im Emulator, Korg rot und Hacktribe): Findet `place` für einen
+Slot keinen Platz am Stück, auch wenn alles Verdrängbare ginge (`AUX + A_ROOM` = 1), geht `pick` zum nächsten benötigten Slot
+in `PROT` weiter (`pick_install` in `SEEK_CODE`). Die übrigen Samples des laufenden Patterns und die des Wechselziels laden
+also weiter. Fall `swap:a_sample_without_room_does_not_hold_back_the_others`: Pattern 0 mit 500 und 501 (je 80000 Byte),
+Pattern 1 mit 502 (600000 Byte), 503 (700000 Byte) und 512, Budget 1245184 Byte. 503 passt neben 502 nie. 512 und 513 des
+gewählten Patterns 2 laden, während Pattern 1 seine vier Takte spielt. Vorher versuchte jeder Schritt wieder 503, und nichts
+dahinter lud, solange Pattern 1 lief.
+
+Mit 503 bei 700000 Byte passt 503 neben 502 nie ins Budget, auch ohne 500 und 501; der Fall prüft so weiter das Überspringen.
+Bei 600000 Byte lädt 503 nach dem Wechsel (siehe [Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen), Platzsuche).
+
+Quelle: Messung (Emulator) 2026-12-14, Fall oben
 
 ## Wann geladen wird: Bereitschaft, Pausen, Rennen
 
@@ -306,7 +366,8 @@ Sprung zum Slot (im Code gelesen, im ARM-Modell und im Emulator gemessen):
 - Gemessen im Emulator: Beim ersten Start auf einer frischen Karte legt die Firmware Ordner an (5 Cluster-Vergaben nach dem Namensdurchgang). Die Tabelle ist danach leer, die ersten Ladevorgänge laufen wie ohne sie. Ab dem zweiten Start derselben Karte gilt sie.
 - Hergeleitet, nicht ausgeschlossen: Alle drei Werte bleiben gleich, obwohl die Kette anders ist. Dafür muss die Datei im selben Mount neu angelegt werden, wieder am selben ersten Cluster beginnen, und die letzte Vergabe muss am selben Cluster enden wie vorher. Der Sprung läse dann an falscher Stelle; `parse` lädt nur einen Datensatz, der die Nummer des Slots trägt.
 - Nicht am Gerät gemessen: die gesparte Zeit je Ladevorgang, und ob auf einer eingerichteten Karte nach dem Start noch etwas Cluster vergibt. Die Ladezeit wurde auch im Emulator nicht neu gemessen (die Messläufe starten auf einer frischen Karte).
-- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind nach der Kartensperre (siehe [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)) und der Platzprüfung (siehe [Kein Platz](#kein-platz-not-enough-space)) noch 2720 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
+- Code-Platz danach: In den alten Bereichen des Swaps sind zwischen 4 und 64 Byte frei. Die Routinen der Tabelle (`slot_seek`, `anchor_for`, `anchor_empty`) liegen deshalb in einem eigenen Bereich `SEEK_CODE`, `0xC01F6000` bis `0xC01F7000`, am Ende der 128 KiB, die im Abbild für Code frei sind (in Korgs rotem 2.02 und in Hacktribe `FF` geprüft); dort sind nach der Kartensperre (siehe [Karte zwischen Swap und Runtime](#karte-zwischen-swap-und-runtime)), der Platzprüfung (siehe [Kein Platz](#kein-platz-not-enough-space)) und der Platzsuche (`place`, `fit`, `place_side`, `victim_at`, siehe
+[Verdrängen und Veröffentlichen](#verdrängen-und-veröffentlichen)) noch 1316 Byte frei. Zwischen dem Transportcode und `NO_SAVE_CODE` (`0xC0189C80` bis `0xC0189D00`) liegen 128 Byte ungenutzt.
 
 Quelle: Messung (Emulator) 2026-12-03, `case_slot_anchor`; ARM-Modell: `test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on`, `test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out` und `test_the_pass_over_the_names_keeps_each_slots_cluster` in `tools/patch/test_sample_swap.py`
 

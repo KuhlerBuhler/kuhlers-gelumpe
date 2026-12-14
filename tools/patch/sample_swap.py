@@ -1542,6 +1542,7 @@ pk_scan:
     bl needs
     cmp r0, #0
     bne pk_install
+pk_skip:
     add r6, r6, #2
     subs r7, r7, #1
     bne pk_scan
@@ -1575,8 +1576,9 @@ pk_none:
     mov r0, #0
     pop {r4-r8, pc}
 pk_install:
-    ldrh r0, [r6]
-    bl start_install
+    bl pick_install
+    cmp r1, #1
+    beq pk_skip
     pop {r4-r8, pc}
 pk_done:
     mov r0, #1
@@ -2674,8 +2676,15 @@ PLACEMENT = r'''
 ; r0 = DSP bytes (a multiple of 32): a free place in the user bank, after moving out samples that neither the live pattern
 ; nor the target use. r0 = 0 when there is none.
 place:
-    push {r4-r6, lr}
+    mov r1, #0
+    mov r2, #0
+; The same with r1 as fit takes it (0 the lowest place, -1 the highest) and r2 1 to pack: the place is then the one at that end
+; with every evictable sample gone (room_fit_side), and what lies there moves out first. A_ROOM is 1 when there is none.
+place_toward:
+    push {r4-r8, lr}
     mov r4, r0
+    mov r7, r1
+    mov r8, r2
     mov r5, #500
     ldr r6, =PROTECTION_REV
     ldr r6, [r6]
@@ -2684,21 +2693,43 @@ pl_try:
     ldr r0, [r0]
     cmp r0, r6
     bne pl_none
+    cmp r8, #1
+    bne pl_fit
+    bl protection_scan
+    cmp r0, #0
+    popeq {r4-r8, pc}
     mov r0, r4
-    bl first_fit
+    mov r1, r7
+    bl room_fit_side
+    cmp r0, #0
+    beq pl_noroom
+    mov r8, r0
+pl_fit:
+    mov r0, r4
+    mov r1, r7
+    bl fit
     ldr r1, =PROTECTION_REV
     ldr r1, [r1]
     cmp r1, r6
     bne pl_none
+    cmp r8, #1
+    bls pl_plain
+    cmp r0, r8
+    beq pl_found
+    subs r5, r5, #1
+    beq pl_none
+    bl victim_at
+    b pl_out
+pl_plain:
     cmp r0, #0
-    movne r1, r6
-    popne {r4-r6, pc}
+    bne pl_found
     bl protection_scan
     cmp r0, #0
-    popeq {r4-r6, pc}
+    popeq {r4-r8, pc}
     subs r5, r5, #1
     beq pl_none
     bl victim_room
+pl_out:
     cmp r0, #0
     beq pl_none
     bl evict_prepared
@@ -2706,9 +2737,50 @@ pl_try:
     beq pl_none
     add r6, r6, #1
     b pl_try
+pl_found:
+    mov r1, r6
+    pop {r4-r8, pc}
+pl_noroom:
+    ldr r1, =AUX
+    mov r0, #1
+    str r0, [r1, #A_ROOM]
 pl_none:
     mov r0, #0
-    pop {r4-r6, pc}
+    pop {r4-r8, pc}
+
+; r4 DSP bytes, r8 a place (r11 ST): the first slot can_evict_prepared lets go whose sample overlaps the place, 0 for none.
+victim_at:
+    push {r4-r7, lr}
+    add r7, r8, r4
+    mov r6, #0
+va_slot:
+    mov r0, r6
+    bl can_evict_prepared
+    cmp r0, #0
+    beq va_next
+    mov r0, r6
+    bl physical
+    ldr r1, =SAMPLE_COUNT
+    cmp r0, r1
+    bhs va_next
+    ldr r1, =0x45C
+    mul r2, r0, r1
+    ldr r1, =META
+    add r2, r2, r1
+    ldmia r2, {r0, r1}
+    cmp r0, r7
+    bhs va_next
+    add r1, r0, r1
+    cmp r1, r8
+    movhi r0, r6
+    pophi {r4-r7, pc}
+va_next:
+    add r6, r6, #1
+    ldr r0, =LAST_USER
+    cmp r6, r0
+    bls va_slot
+    mov r0, #0
+    pop {r4-r7, pc}
 
 .pool
 '''
@@ -2725,8 +2797,12 @@ boot_pool:
 
 ; r0 = DSP bytes: the lowest 32-byte aligned place in the user bank, up to its budget, that overlaps no active sample.
 first_fit:
+    mov r1, #0
+; The same with r1 0 for the lowest such place or -1 for the highest; 0 when there is none.
+fit:
     push {r4-r10, lr}
     mov r4, r0
+    mov r3, r1
     ldr r5, =LIST
     mov r6, r5
     ldr r7, =META
@@ -2749,7 +2825,7 @@ ff_next:
     ldr r0, =SAMPLE_COUNT
     cmp r8, r0
     blo ff_scan
-ff_tail:                        ; room_fit enters here with its own list
+ff_tail:                        ; room_fit enters here with its own list and r3 its side
     add r10, r10, #DSP_GUARD
     ldr r9, =ss_cap
     ldr r9, [r9]
@@ -2757,39 +2833,138 @@ ff_tail:                        ; room_fit enters here with its own list
     cmp r9, r0
     movhi r9, r0
     add r9, r9, r10
+    mvn r12, #0
     mov r7, r10
+    bl ff_try
+    sub r7, r9, r4
+    bic r7, r7, #31
+    bl ff_try
     mov r10, r5
-    b ff_check
-ff_cand:
+ff_row:                         ; the candidates: behind each active sample and in front of it
     cmp r10, r6
-    bhs ff_none
+    bhs ff_done
     ldr r7, [r10, #4]
-    add r10, r10, #8
     add r7, r7, #31
     bic r7, r7, #31
-    ldr r0, =DSP_MIN
+    bl ff_try
+    ldr r7, [r10], #8
+    subs r7, r7, r4
+    bic r7, r7, #31
+    blcs ff_try
+    b ff_row
+ff_done:
+    eor r0, r12, r3
+    cmn r12, #1
+    moveq r0, #0
+    pop {r4-r10, pc}
+
+; r7 a candidate (r4 bytes, r5 to r6 the list, r9 the budget's end, r3 the side): r12 = r7 eor r3 when the place lies in the
+; budget, overlaps no listed sample and is nearer the side than r12's. Clobbers r0-r2, r8.
+ff_try:
+    ldr r0, =DSP_MIN + DSP_GUARD
     cmp r7, r0
-    bls ff_cand
-ff_check:
-    add r8, r7, r4
+    bxlo lr
+    adds r8, r7, r4
+    bxcs lr
     cmp r8, r9
-    bhi ff_cand
+    bxhi lr
+    eor r0, r7, r3
+    cmp r0, r12
+    bxhs lr
     mov r0, r5
-ff_over:
+ft_over:
     cmp r0, r6
-    bhs ff_found
+    bhs ft_keep
     ldmia r0!, {r1, r2}
     cmp r1, r8
-    bhs ff_over
+    bhs ft_over
     cmp r2, r7
-    bls ff_over
-    b ff_cand
-ff_found:
-    mov r0, r7
-    pop {r4-r10, pc}
-ff_none:
+    bls ft_over
+    bx lr
+ft_keep:
+    eor r12, r7, r3
+    bx lr
+
+; r0 slot, r1 its DSP bytes (r11 ST) -> r0 the end to place it from (0 low, -1 high), r1 1 to pack it there (place_toward).
+; A sample of the live pattern belongs to the end its loaded samples lie nearer (the low end while none is loaded), any other
+; to the other end, packed: each pattern's samples stay together, and the space the live pattern frees at a switch joins the
+; free space in one piece. A sample at the high end lifts Korg's DSP cursor to the budget's end, and a recording starts at that
+; cursor. So while the cursor is below the budget's end and the lowest place leaves at least the sample's own size above it,
+; r0 and r1 are 0: the lowest place as it is, nothing moved out, the samples of other patterns stay loaded for a switch back.
+; Clobbers r2, r3, r12.
+place_side:
+    push {r4-r9, lr}
+    mov r4, r0
+    mov r9, r1
+    mvn r5, #0
+    mov r6, #0
+    mov r7, #0
+    add r8, r11, #PROT
+sd_part:
+    ldrh r0, [r8]
+    add r8, r8, #2
+    cmp r0, r4
+    moveq r7, #1
+    bl physical
+    ldr r1, =SAMPLE_COUNT
+    cmp r0, r1
+    bhs sd_next
+    ldr r1, =0x45C
+    mul r2, r0, r1
+    ldr r1, =META
+    add r2, r2, r1
+    ldrb r0, [r2, #11]
+    cmp r0, #1
+    bne sd_next
+    ldr r0, [r2]
+    ldr r1, =DSP_MIN
+    cmp r0, r1
+    blo sd_next
+    cmp r0, r5
+    movlo r5, r0
+    ldr r1, [r2, #4]
+    add r0, r0, r1
+    cmp r0, r6
+    movhi r6, r0
+sd_next:
+    add r0, r11, #PROT + 32
+    cmp r8, r0
+    blo sd_part
+    ldr r8, =ss_cap
+    ldr r8, [r8]
+    ldr r1, =CAP_DEFAULT
+    cmp r8, r1
+    movhi r8, r1
+    ldr r1, =DSP_MIN + DSP_GUARD
+    add r8, r8, r1
     mov r0, #0
-    pop {r4-r10, pc}
+    cmp r6, #0
+    beq sd_side
+    add r1, r1, r8
+    add r2, r5, r6
+    cmp r2, r1
+    mvnhi r0, #0
+sd_side:
+    cmp r7, #0
+    mvneq r0, r0
+    mov r4, r0
+    mov r1, #1
+    ldr r0, =CURSOR
+    ldr r0, [r0]
+    cmp r0, r8
+    bhs sd_out
+    mov r0, r9
+    bl first_fit
+    mov r1, #1
+    cmp r0, #0
+    beq sd_out
+    add r0, r0, r9, lsl #1
+    cmp r0, r8
+    movls r4, #0
+    movls r1, #0
+sd_out:
+    mov r0, r4
+    pop {r4-r9, pc}
 .pool
 """
 
@@ -3526,9 +3701,13 @@ victim_room:
     bx lr
 
 ; r0 DSP bytes (r11 ST): first_fit's place for them with every sample can_evict_prepared lets go left out, 0 for none.
+; Clobbers r0-r3, r12.
 room_fit:
+    mov r1, #0
+room_fit_side:                  ; the same with r1 as fit takes it
     push {r4-r10, lr}
     mov r4, r0
+    mov r9, r1
     ldr r0, =EVICT
     mov r1, #0
     mov r2, #32
@@ -3588,26 +3767,34 @@ rf_skip:
     ldr r0, =SAMPLE_COUNT
     cmp r8, r0
     blo rf_scan
+    mov r3, r9
     b ff_tail
 
-; start_install's place (r4 its slot): with no room the slot goes to no_room.
+; start_install's place (r4 its slot), from the end place_side chooses: with no room the slot goes to no_room.
 place_install:
-    push {r4, lr}
+    push {r4, r5, lr}
+    mov r5, r0
     ldr r1, =AUX
     mov r2, #0
     str r2, [r1, #A_ROOM]
-    bl place
+    mov r0, r4
+    mov r1, r5
+    bl place_side
+    mov r2, r1
+    mov r1, r0
+    mov r0, r5
+    bl place_toward
     cmp r0, #0
-    popne {r4, pc}
+    popne {r4, r5, pc}
     ldr r2, =AUX
     ldr r2, [r2, #A_ROOM]
     cmp r2, #1
-    popne {r4, pc}
+    popne {r4, r5, pc}
     push {r0, r1}
     mov r0, r4
     bl no_room
     pop {r0, r1}
-    pop {r4, pc}
+    pop {r4, r5, pc}
 
 ; r0 a slot no place holds (command task, r11 ST): a live part that asked for it by a part update gets it taken back by
 ; frame_room; a target pattern is allowed to switch before loading the rest.
@@ -3718,6 +3905,22 @@ fm_next:
     mov r1, #ERR_OURS
     bl OPEN_WINDOW
     pop {r4-r8, pc}
+
+; pick's install (r6 its PROT entry): r0 start_install's result, r1 1 when no place holds the slot even with every evictable
+; sample gone. pick then goes on to the next needed slot, so one sample without room does not keep the rest of the live
+; pattern and the target from loading.
+pick_install:
+    push {lr}
+    ldr r1, =AUX
+    mov r0, #0
+    str r0, [r1, #A_ROOM]
+    ldrh r0, [r6]
+    bl start_install
+    ldr r1, =AUX
+    ldr r1, [r1, #A_ROOM]
+    cmp r0, #0
+    movne r1, #0
+    pop {pc}
 .pool
 nr_title:
     .asciz "Error"
@@ -3802,8 +4005,8 @@ def source(screens):
     main = SOURCE.replace(".org CODE2", IMPORT_COMPLETION + sample_free.source() + sample_names.dest_source() + "\n.org CODE2")
     main = main.replace(".org CODE3", sample_store.publication_source() + SAVE_STEP + sample_names.dest_name_source() + "\n.org CODE3")
     body = main + LIVE_SCREEN + "\n.org STORE_CODE\n" + sample_store.source(STAGE, defer_short=True, defer_publish=True) + importer + sample_owner.source(FILE_OWNER) + native + guards
-    body += "\n.pool\n" + FIRST_FIT + LIVE_LINE + sample_names.parser_read_source()
-    body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + PLACEMENT + sample_pcm.source() + sample_names.source()
+    body += "\n.pool\n" + LIVE_LINE + sample_names.parser_read_source()
+    body += "\n.org PROTECTION_CODE\n" + sample_protection.source(PROTECTION) + sample_pcm.source() + sample_names.source()
     body += AUTOSAVE
     body += acquire + native_dsp_scope.source(**scope_args, part='helpers')
     body += native_sample_import.source(native_dsp_acquire.CURRENT_TASK, IMPORT_LOCK, prepare_missing=True) + capture_fault.PUBLICATION + sample_store.short_recovery_source()
@@ -3813,6 +4016,7 @@ def source(screens):
     body += native_sample_persistence.source(PERSIST_RAW) + STEP_BUDGET
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
     body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source() + NO_ROOM
+    body += PLACEMENT + FIRST_FIT
     body += SAMPLE_PICK
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 

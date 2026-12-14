@@ -1,5 +1,23 @@
 /** German, the app's first language and the fallback for every other table. Keys are `area.thing`. */
 export default {
+  "analytics.title": "Datenschutz und Analyse",
+  "analytics.intro": "Mit deiner Zustimmung helfen Nutzungsdaten, GELUMPE zu verbessern. Sie werden an PostHog in der EU übermittelt. Die Auswahl ist freiwillig und kann jederzeit in den Einstellungen geändert werden.",
+  "analytics.app.label": "App-Nutzung teilen",
+  "analytics.app.hint": "Aufgerufene Bereiche, öffentliche Katalogeinträge, Aktionen und Übertragungswege samt Ergebnis sowie App-Version, Sprache, Plattform und grobes Land werden einer zufälligen Kennung zugeordnet.",
+  "analytics.exclusions": "Keine Dateinamen oder Inhalte, MIDI- oder Audioaufnahmen, Discord-Profildaten oder Bildschirmaufzeichnungen.",
+  "analytics.device.label": "Spielstatistiken teilen",
+  "analytics.device.hint": "Die Bedienung der Electribe wird derzeit nicht erfasst. Eine spätere Spielstatistik braucht eine eigene, unabhängige Zustimmung.",
+  "analytics.unavailable": "Die freiwillige Analyse ist derzeit nicht verfügbar.",
+  "analytics.privacy": "Datenschutzerklärung lesen",
+  "analytics.save": "Auswahl speichern",
+  "analytics.reject": "Ablehnen / widerrufen",
+  "analytics.saved": "Datenschutzauswahl gespeichert.",
+  "analytics.notSaved": "Deine Auswahl gilt für diese Sitzung, konnte aber nicht gespeichert werden. Prüfe die Speicherfreigabe. Für einen dauerhaften Widerruf lösche die lokalen Website- oder App-Daten.",
+  "analytics.country": "Land für Statistiken",
+  "analytics.country.auto": "Automatisch (IP-Land)",
+  "analytics.identity": "Kennung für Datenschutzanfragen",
+  "analytics.identity.hint": "Du kannst diese Kennung bei einer Auskunfts- oder Löschanfrage angeben. Beim Widerruf wird sie aus dieser App entfernt.",
+
   "language.name": "Deutsch",
 
   "nav.brand": "Kuhler's GELUMPE",

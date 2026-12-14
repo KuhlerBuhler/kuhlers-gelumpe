@@ -1,5 +1,23 @@
 /** pt */
 export default {
+  "analytics.title": "Privacidade e estatísticas",
+  "analytics.intro": "Com o teu consentimento, os dados de utilização ajudam a melhorar o GELUMPE. São enviados para o PostHog na UE. A partilha é facultativa e podes alterar a tua escolha nas definições a qualquer momento.",
+  "analytics.app.label": "Partilhar a utilização da app",
+  "analytics.app.hint": "As secções visitadas, os itens públicos do catálogo, as ações e os métodos de transferência com os resultados, além da versão, idioma, plataforma e país aproximado são associados a um identificador aleatório.",
+  "analytics.exclusions": "Sem nomes ou conteúdos de ficheiros, gravações MIDI ou de áudio, dados do perfil Discord ou gravações do ecrã.",
+  "analytics.device.label": "Partilhar estatísticas ao tocar",
+  "analytics.device.hint": "A utilização da Electribe não é atualmente registada. Futuras estatísticas ao tocar exigirão um consentimento próprio e independente.",
+  "analytics.unavailable": "As estatísticas facultativas não estão atualmente disponíveis.",
+  "analytics.privacy": "Ler a política de privacidade",
+  "analytics.save": "Guardar escolhas",
+  "analytics.reject": "Recusar / retirar consentimento",
+  "analytics.saved": "Escolhas de privacidade guardadas.",
+  "analytics.notSaved": "A tua escolha aplica-se a esta sessão, mas não pôde ser guardada. Verifica as permissões de armazenamento. Para retirar o consentimento permanentemente, apaga os dados locais do site ou da aplicação.",
+  "analytics.country": "País para as estatísticas",
+  "analytics.country.auto": "Automático (país do IP)",
+  "analytics.identity": "Identificador para pedidos de privacidade",
+  "analytics.identity.hint": "Podes indicar este identificador num pedido de acesso ou apagamento. A retirada do consentimento remove-o desta app.",
+
   "language.name": "Português",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Abrir/fechar barra lateral",

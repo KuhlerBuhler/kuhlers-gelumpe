@@ -1,5 +1,23 @@
 /** English table. Keys are `area.thing`; missing keys fall back to German. */
 export default {
+  "analytics.title": "Privacy and analytics",
+  "analytics.intro": "With your consent, usage data helps improve GELUMPE. It is sent to PostHog in the EU. Sharing is optional and you can change your choice in settings at any time.",
+  "analytics.app.label": "Share app usage",
+  "analytics.app.hint": "Visited sections, public catalog entries, actions and transfer methods with their results, plus app version, language, platform and approximate country are linked to a random identifier.",
+  "analytics.exclusions": "No file names or contents, MIDI or audio recordings, Discord profile data or screen recordings.",
+  "analytics.device.label": "Share playing statistics",
+  "analytics.device.hint": "Electribe operation is not currently recorded. Future playing statistics will require their own, independent consent.",
+  "analytics.unavailable": "Optional analytics is currently unavailable.",
+  "analytics.privacy": "Read the privacy notice",
+  "analytics.save": "Save choices",
+  "analytics.reject": "Decline / withdraw",
+  "analytics.saved": "Privacy choices saved.",
+  "analytics.notSaved": "Your choice applies for this session but could not be saved. Check storage permissions. To withdraw permanently, clear the local website or app data.",
+  "analytics.country": "Country for statistics",
+  "analytics.country.auto": "Automatic (IP country)",
+  "analytics.identity": "Identifier for privacy requests",
+  "analytics.identity.hint": "You can include this identifier in an access or deletion request. Withdrawing consent removes it from this app.",
+
   "language.name": "English",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Collapse/expand sidebar",

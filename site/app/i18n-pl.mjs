@@ -1,5 +1,23 @@
 /** pl table, translated from de. */
 export default {
+  "analytics.title": "Prywatność i statystyki",
+  "analytics.intro": "Za Twoją zgodą dane o użytkowaniu pomagają ulepszać GELUMPE. Są przesyłane do PostHog w UE. Udostępnianie jest dobrowolne, a wybór można zmienić w ustawieniach w dowolnym momencie.",
+  "analytics.app.label": "Udostępniaj dane o używaniu aplikacji",
+  "analytics.app.hint": "Odwiedzane sekcje, publiczne pozycje katalogu, działania i sposoby przesyłania wraz z wynikami, a także wersja, język, platforma i przybliżony kraj są powiązane z losowym identyfikatorem.",
+  "analytics.exclusions": "Bez nazw i zawartości plików, nagrań MIDI lub audio, danych profilu Discord ani nagrań ekranu.",
+  "analytics.device.label": "Udostępniaj statystyki gry",
+  "analytics.device.hint": "Obsługa Electribe nie jest obecnie rejestrowana. Przyszłe statystyki gry będą wymagać osobnej, niezależnej zgody.",
+  "analytics.unavailable": "Dobrowolne statystyki są obecnie niedostępne.",
+  "analytics.privacy": "Przeczytaj politykę prywatności",
+  "analytics.save": "Zapisz wybór",
+  "analytics.reject": "Odmów / wycofaj zgodę",
+  "analytics.saved": "Zapisano ustawienia prywatności.",
+  "analytics.notSaved": "Wybór obowiązuje w tej sesji, ale nie udało się go zapisać. Sprawdź uprawnienia pamięci. Aby trwale wycofać zgodę, usuń lokalne dane witryny lub aplikacji.",
+  "analytics.country": "Kraj do statystyk",
+  "analytics.country.auto": "Automatycznie (kraj adresu IP)",
+  "analytics.identity": "Identyfikator do wniosków dotyczących prywatności",
+  "analytics.identity.hint": "Możesz podać ten identyfikator we wniosku o dostęp lub usunięcie danych. Wycofanie zgody usuwa go z tej aplikacji.",
+
   "language.name": "Polski",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Rozwiń/zwiń panel boczny",

@@ -263,7 +263,9 @@
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
 .equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
 .equ M_LEVEL_CUT, 13          ; level 13: the pages CUT and CUT BY of the selected part, behind the Part menu's last page (script_cut.s)
-.equ UE_PAGES, 9              ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK
+.equ UE_PAGES, 10             ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK, DELETE SAMPLE
+.equ UE_DELETE, 9             ; the page DELETE SAMPLE: M_STATUS SE_ASK while it asks "Are You Sure ?" (US_SURE, the synth's literal of Korg's text)
+.equ UE_DELETED, 0x5B          ; M_STATUS after DELETE SAMPLE: "deleted"
 .equ SE_ENTRY, 37             ; SAMPLE EDIT's screen with "press [Enter]", where its EXIT goes
 .equ SE_ASK, 0x58             ; M_STATUS on TURN MONO (level 9, script_sample_edit.s): "Are You Sure ?", the next ENTER or WRITE converts
 .equ SE_DONE, 0x59            ; M_STATUS on TURN MONO: converted, the page stays until EDIT or EXIT leaves it
@@ -4240,6 +4242,8 @@ menu_text_ue:
     ldr r1, [r1, r7, lsl #2]
     bl menu_copy
     ldr r1, [r5, #M_STATUS]
+    cmp r1, #SE_ASK
+    beq menu_text_ue_sure
     cmp r1, #0
     bne menu_text_status_value
     ldrb r0, [r5, #M_UE]
@@ -4248,6 +4252,7 @@ menu_text_ue:
     cmp r2, #0
     popeq {r4, r5, r6, r7, pc}
     cmp r7, #0
+    cmpne r7, #UE_DELETE
     bne menu_text_ue_field
     mov r2, r0
     ldrb r1, [r5, #M_UE]
@@ -4669,6 +4674,9 @@ menu_text_status_more:
     beq menu_text_status_go
     cmp r1, #0x5E
     ldreq r1, =str_ue_none
+    beq menu_text_status_go
+    cmp r1, #UE_DELETED
+    ldreq r1, =str_ue_deleted
     beq menu_text_status_go
     cmp r1, #0x5D
     ldreq r1, =str_rs_short
@@ -7895,6 +7903,8 @@ menu_value_ue:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     ldr r0, [r6, #M_PAGE]
+    cmp r0, #UE_DELETE          ; DELETE SAMPLE: the dial only takes the question back
+    beq menu_value_done
     cmp r0, #0
     bne menu_value_ue_field
     bl menu_ue_save
@@ -8399,7 +8409,7 @@ menu_slot_keys:
     cmp r0, #69
     beq menu_keys_ue
     cmp r0, #70
-    beq menu_keys_done
+    beq menu_keys_ue_delete
     cmp r0, #72
     beq menu_keys_rs
     cmp r0, #23
@@ -8783,6 +8793,11 @@ menu_exit_show:
     bl menu_show
     pop {r1, r2, r4, pc}
 menu_exit_ue:                    ; out of SAMPLE EDIT's pages: what the dial changed goes into the file, back to its page of DATA UTILITY
+    ldr r12, [r2, #M_STATUS]    ; DELETE SAMPLE asking "Are You Sure ?": EXIT only takes the question back
+    cmp r12, #SE_ASK
+    moveq r12, #0
+    streq r12, [r2, #M_STATUS]
+    beq menu_exit_show
     bl menu_ue_save
     ldr r2, =MENU_STATE
     str r0, [r2, #M_STATUS]
@@ -9105,6 +9120,10 @@ str_ue_oneshot:
     .asciz "ONE SHOT"
 str_ue_declick:
     .asciz "DECLICK"
+str_ue_delete:
+    .asciz "DELETE SAMPLE"
+str_ue_deleted:
+    .asciz "deleted"
 str_ue_0db:
     .asciz "+0dB"
 str_ue_12db:
@@ -9116,8 +9135,9 @@ str_tab_sample:
 .align 4
 ue_titles:                      ; SAMPLE EDIT's pages (level 10), in the red's order
     .word str_ue_select, str_ue_start, str_ue_end, str_ue_loop, str_ue_tune, str_ue_level, str_ue_oneshot, str_ue_reverse, str_ue_declick
-ue_fields:                      ; the page's field of user-samples' SET (F_START 0 .. F_DECLICK 7), none for SELECT SAMPLE
-    .byte 0xFF, 0, 2, 1, 3, 4, 6, 5, 7
+    .word str_ue_delete
+ue_fields:                      ; the page's field of user-samples' SET (F_START 0 .. F_DECLICK 7), none for SELECT SAMPLE and DELETE SAMPLE
+    .byte 0xFF, 0, 2, 1, 3, 4, 6, 5, 7, 0xFF
 ue_flag_at:                     ; by field: the byte behind U_FLAGS a switch is in (F_LEVEL 1, F_REVERSE 0, F_ONESHOT 3, F_DECLICK 4: U_DECLICK)
     .byte 0, 0, 0, 2, 1, 0, 3, 4
 .align 4
