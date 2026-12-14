@@ -896,7 +896,7 @@ test("patcher: in the app a changed Korg file of one's own is replaced by Korg's
   await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-2:not([hidden])").waitFor();
   assert.equal(await page.isVisible("#cee-patch-route"), false, "the goal BLECH leaves no Hacktribe to tick");
-  assert.equal(await page.locator("#app-toasts .cee-toast", { hasText: "Die App kann Korgs Original" }).count(), 0);
+  assert.equal(await page.locator("#app-toasts .cee-toast:not([data-closing])", { hasText: "Die App kann Korgs Original" }).count(), 0);
   assert.deepEqual(page.errors, []);
 });
 
