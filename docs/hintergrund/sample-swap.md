@@ -721,7 +721,7 @@ Quelle: Messung
 
 ## Vorhören im IMPORT SAMPLE: wie es gebaut ist
 
-Gebaut auf beiden roten Builds (Hacktribe und Korgs rotes 2.02), im Emulator geprüft (`tools/emu/import_preview_cases.py`), am Gerät nichts. Code: `tools/patch/script_preview.s` in der Laufzeit, `ss_preview_place` und der Schnitt auf 5 s in `tools/patch/sample_swap.py`. Die blaue hat nur leere Stummel (`script_preview_none.s`).
+Gebaut auf beiden roten Builds (Hacktribe und Korgs rotes 2.02), im Emulator geprüft (`tools/emu/import_preview_cases.py`), am Gerät nichts. Code: `tools/patch/script_preview.s` in der Laufzeit, `ss_preview_place` und der Schnitt auf 5 s in `tools/patch/sample_swap.py`. Die blaue hört über einen eigenen Weg vor (`us_preview` in `tools/patch/user_samples.py`, `rs_ip_frame` in `tools/patch/script_resample.s`, siehe [sample-datei.md](sample-datei.md)); `script_preview_none.s` bleibt dort leer.
 
 - **Wann.** Bildschirm 39, kein Fenster offen, Schritt 0 (Browser), der Sequencer steht und der Cursor steht auf einer WAV. Dann gehören alle 16 Pads dem Vorhören, in jedem Pad-Modus. Sonst gehen die Pads wie immer an die Firmware. Korgs Tasten im Browser (MENU, EXIT, Drehgeber) bleiben unverändert.
 - **Eingabe.** `preview_input` sitzt im Eingabe-Haken nach der Schutzprüfung und nimmt die Pad-Meldungen weg. Eine Maske der gedrückten Pads filtert die Druckwiederholungen. Ist die Datei schon gebunden, startet ein Druck den Ton neu, sonst setzt er nur einen Wunsch (`TAP`).

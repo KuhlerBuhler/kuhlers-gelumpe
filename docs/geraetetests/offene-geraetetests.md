@@ -242,12 +242,18 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `BLECHTRIBE -> Samples`, oder Kartenleser).
     SAMPLE EDIT, SELECT SAMPLE auf `[User] 2`, Seite DELETE SAMPLE (10/10): zeigt `2:` und den Namen. ENTER: "Are You Sure ?".
     EXIT: die Frage ist weg, nichts gelöscht.
-11. ENTER, dann WRITE: kurz "Working...", dann "deleted", die Seite zeigt das Sample, das nachgerückt ist. Pad auf `[User] 1`
-    und `[User] 2`: klingen wie vorher `[User] 1` und `[User] 3`. Die Zeit vom WRITE bis "deleted" notieren.
-12. Aus und wieder an: dieselben Samples auf denselben Nummern. Die Datei ist um die Größe des Samples kleiner, daneben liegt eine
-    leere `e2sSample.del`.
+11. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite zeigt das Sample, das nachgerückt ist. Pad auf `[User] 1`
+    und `[User] 2`: klingen wie vorher `[User] 1` und `[User] 3`.
+12. Aus und wieder an: dieselben Samples auf denselben Nummern. Die Datei ist so groß wie vorher (das Sample ist nur als gelöscht
+    markiert). Die Datei in der App öffnen und speichern: jetzt ist sie um die Größe des Samples kleiner, die Electribe lädt
+    danach dieselben Samples.
 13. Ein Pattern mit Part 1 auf dem letzten `[User]`-Sample speichern, dieses Sample löschen, Neustart: das Pattern lädt, Part 1
-    spielt SAW, nichts hängt. Den Strom während des Löschens zu ziehen gehört nicht zum Test.
+    spielt SAW, nichts hängt.
+14. IMPORT SAMPLE, ENTER, in den Ordner mit den WAVs, Cursor auf eine kurze WAV. Einen Pad drücken: noch kein Ton. Nochmal und
+    andere Pads: die WAV spielt. Cursor eine Zeile weiter: die Pads spielen wieder ihre eigenen Klänge. EXIT: ebenso.
+15. Eine WAV länger als 5,4 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste
+    bleibt wie sie war.
+16. RESAMPLING (Seite PLAY): zeigt höchstens "5.4s free". Aufnahme starten und laufen lassen: sie hört bei 5,4 s von selbst auf.
 
 **Zurück:** wie in Abschnitt 3, dann den Test-Ordner `KORG/blechtribe/Sample/` löschen und `Sample-rot` wieder
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)
