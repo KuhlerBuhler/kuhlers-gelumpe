@@ -616,6 +616,8 @@ function boot() {
     mode = id;
     try { localStorage.setItem("cee.mode", id); } catch { /* blocked: the choice holds until the page closes */ }
     if (id === "device") device.chosen();
+    // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
+    else device.leaveReal();
   };
   const onMode = id => {
     // Nothing on the cable: stay on the emulator. "unknown" (MIDI not granted yet) passes, the connect button asks for it.
@@ -721,6 +723,8 @@ function boot() {
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
+      // The Emulator tab opens the mode that is kept: with "Echtes Gerät" chosen, that is the device page (switch on), never the emulator page with a device behind it.
+      if (id === "emu" && mode === "device") { queueMicrotask(() => { if (mode === "device") areas.select("device", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
@@ -811,6 +815,8 @@ function boot() {
   sd = sdcardPanel(cardBar(nav), emulator, { bar: true });
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");
+  // A start on the Emulator page with "Echtes Gerät" kept from before: the page decides, the device on the cable is left alone.
+  if (areas?.current === "emu" && mode !== "emu") { mode = "emu"; try { localStorage.setItem("cee.mode", "emu"); } catch { /* blocked: held until the page closes */ } }
   // The folder the patcher named for its last copy, for the Rettung page; it lasts until the app closes.
   let target = null;
   // The patcher's last red test, for Blechy; it lasts until the app closes, a passed test clears it.
