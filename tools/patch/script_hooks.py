@@ -87,7 +87,7 @@ DUG_STATE_END = DUG_STATE + RESERVE_SLOTS   # A feature that needs more than its
 PREVIEW = DUG_STATE_END
 PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
 PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its state, the touch, the DSP address of its wave, the points drawn,
-PAINT_END = PAINT + 0x590        # the coefficients and the PCM; FF at power-on is "not started". The Sampler's builds only
+PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
 MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
@@ -640,7 +640,7 @@ class BuiltHooks:
             *([area(PREVIEW,PREVIEW_END-PREVIEW,'IMPORT SAMPLE pad preview: its state, the WAV asked for, the slot it loaded into, the pad mode and part selected before, the pads held, the WAV\'s path','tools/patch/script_preview.s:PV_STATE')]
               if self.profile.build != 'synth' else
               [area(PREVIEW,PREVIEW_END-PREVIEW,'RESAMPLING in the slot of the IMPORT SAMPLE pad preview: whether it is there, the request of the input, the step, the [User] number, the key held, the view, the frames drawn, the bytes of the take and the DSP\'s control line','tools/patch/script_resample.s:RS_STATE')]),
-            *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients and the PCM of the wave','tools/patch/script_paint_render.s:PO_STATE'),
+            *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients, the PCM of the wave and the state of its random waves','tools/patch/script_paint_render.s:PO_STATE'),
                area(PAINT_END,MORE_END-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
               if self.profile.build != 'synth' else
               [area(PREVIEW_END,MORE_END-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),

@@ -60,7 +60,7 @@ test("the runtime has 4.5 KiB of code room left, a second code section, and a RA
     // second section has only about 400 bytes left on red, so the next big feature needs a new area; the FX SLOT request
     // (fx_slot_request in fx_card.s and the vector word it fills) takes about 500 more (8,540 left on red and stock); DRAW WAVE
     // takes about 2,500 (6,020 left on Hacktribe and red with both); its OSC EDIT brightness and random wave take about 920 more
-    // (5,096 left on Hacktribe and red)
+    // (5,096 left on Hacktribe and red); its touch order and random state take about 80 more (4,628 left on Hacktribe and red with the boot menu taking any VSB name)
     assert.ok(area("LANG").length >= 4.5 * 1024, `${build}: MORE3 keeps 4.5 KiB free`);
     assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
     const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
