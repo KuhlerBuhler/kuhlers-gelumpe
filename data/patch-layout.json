@@ -1063,7 +1063,7 @@
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 2760,
+        "length": 2784,
         "size": 4096
       },
       "code_state": {

@@ -2886,11 +2886,12 @@ ft_keep:
     bx lr
 
 ; r0 slot, r1 its DSP bytes (r11 ST) -> r0 the end to place it from (0 low, -1 high), r1 1 to pack it there (place_toward).
-; While the lowest place leaves at least the sample's own size above it, r0 and r1 are 0: the lowest place as it is. Otherwise a
-; sample of the live pattern belongs to the end its loaded samples lie nearer (the low end while none is loaded), any other to
-; the other end, packed. Each pattern's samples then stay together, and the space the live pattern frees at a switch joins the
-; free space in one piece. A sample at the high end lifts Korg's DSP cursor to the budget's end, and a recording starts at that
-; cursor; this is why a DSP with room keeps the lowest place. Clobbers r2, r3, r12.
+; A sample of the live pattern belongs to the end its loaded samples lie nearer (the low end while none is loaded), any other
+; to the other end: each pattern's samples stay together, and the space the live pattern frees at a switch joins the free
+; space in one piece. Packing moves out what lies at that end, so it waits until the DSP is tight: until the lowest place
+; leaves less than the sample's own size above it. Before that the samples of other patterns stay loaded for a switch back.
+; A sample at the high end lifts Korg's DSP cursor to the budget's end, and a recording starts at that cursor: while the DSP
+; has room and the cursor is below the budget's end, the high end gives way to the lowest place. Clobbers r2, r3, r12.
 place_side:
     push {r4-r9, lr}
     mov r4, r0
@@ -2954,8 +2955,14 @@ sd_side:
     beq sd_out
     add r0, r0, r9, lsl #1
     cmp r0, r8
-    movls r4, #0
-    movls r1, #0
+    bhi sd_out
+    mov r1, #0
+    cmp r4, #0
+    beq sd_out
+    ldr r0, =CURSOR
+    ldr r0, [r0]
+    cmp r0, r8
+    movlo r4, #0
 sd_out:
     mov r0, r4
     pop {r4-r9, pc}
