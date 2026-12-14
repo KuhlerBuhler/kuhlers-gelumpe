@@ -192,8 +192,8 @@ sofort kleiner. Quelle: Messung (Emulator), `tools/emu/user_samples_cases.py` `c
 `case_delete_recover`, `case_delete_menu`, `case_delete_pattern`.
 
 - Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
-  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), WRITE löscht, EXIT oder das Rad nimmt
-  die Frage zurück, ENTER auf der Frage tut nichts. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
+  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
+  die Frage zurück. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
   nachgerückt ist; war es das letzte, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY. Während des Löschens zeigt
   das Display Korgs "Working...".
 - In der Datei: der Eintrag samt seiner Bytes bis zum nächsten Eintrag im Kopf (oder bis zum Dateiende) fällt weg, alles

@@ -1,5 +1,5 @@
 ; DELETE SAMPLE, the last page of the blue's SAMPLE EDIT (level 10, page UE_DELETE; the Sampler's builds have
-; script_ue_delete_none.s; the file and the list are user-samples' us_delete): ENTER or WRITE asks "Are You Sure ?", WRITE on the question takes the sample out of the file (user-samples' DELETE,
+; script_ue_delete_none.s; the file and the list are user-samples' us_delete): ENTER or WRITE asks "Are You Sure ?", ENTER or WRITE on the question takes the sample out of the file (user-samples' DELETE,
 ; the file gets smaller at once), EXIT takes the question back. The page then shows the sample that moved into the number; without
 ; a sample left it goes back to its page of DATA UTILITY. What the dial changed on the sample is not stored first: it goes.
 menu_keys_ue_delete:
@@ -18,7 +18,8 @@ menu_keys_ue_delete:
     strne r0, [r5, #M_STATUS]
     b menu_keys_done
 menu_keys_ue_sure:
-    cmp r6, #0x0E               ; only WRITE says yes
+    cmp r6, #0x0E               ; WRITE or MENU (ENTER) says yes
+    cmpne r6, #0x09
     bne menu_keys_done
     bl menu_us_api
     movs r6, r0
