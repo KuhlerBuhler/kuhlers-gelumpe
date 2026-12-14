@@ -1098,12 +1098,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109188,
+        "length": 109288,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14684,
+        "length": 14696,
         "size": 14848
       },
       "blechy_block": {
@@ -1293,12 +1293,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 99664,
+        "length": 99988,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9800,
+        "length": 9812,
         "size": 14848
       },
       "blechy_block": {
@@ -1493,12 +1493,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109188,
+        "length": 109288,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14684,
+        "length": 14696,
         "size": 14848
       },
       "blechy_block": {
@@ -1837,12 +1837,12 @@
       ],
       "code": {
         "at": "0xC0128000",
-        "length": 3536,
+        "length": 3540,
         "size": 3840
       },
       "code2": {
         "at": "0xC013A000",
-        "length": 6000,
+        "length": 8128,
         "size": 16384
       },
       "code3": {

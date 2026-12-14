@@ -809,6 +809,12 @@
   "str_ue_declick": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_ue_delete": {
+   "text": "SAMPLE LÖSCHEN"
+  },
+  "str_ue_deleted": {
+   "text": "gelöscht"
+  },
   "str_ue_end": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
