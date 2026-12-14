@@ -182,7 +182,7 @@ vorher). Am Gerät nicht geprüft.
 - **Umsetzung:** `tools/patch/script_load_meter.s`, Methode A aus 0.1. Haken an der Leerlaufschleife (`0xC00017F0`, Blau
   `0xC0001610`, `str r3, [r6]` vor wfi) merkt sich Timer3; Haken am IRQ-Eingang (`0xC000159C`, Blau `0xC00013BC`) addiert beim
   ersten IRQ, der das Leerlaufwort auf 1 findet, die Schlafzeit. Der Rahmen summiert seine Timer3-Abstände und rechnet nach
-  einer Sekunde 100 minus Schlafanteil, gerundet, höchstens 99. Gezeichnet werden zwei Ziffern 3x7 mit Abstand in Spalten 86-93 (bis 16.11. 100-107), nur auf
+  einer Sekunde 100 minus Schlafanteil, gerundet; 100 (kein Schlaf in der Sekunde) zeigt "OL" statt einer Zahl (Glyph L neben der 0 als O, 4 Byte Font). Gezeichnet werden zwei Ziffern 3x7 mit Abstand in Spalten 86-93 (bis 16.11. 100-107), nur auf
   dem Hauptbildschirm ohne Fenster, ohne offene App, ohne eigene Frage und ohne Ordnerübernahme, und nur Bytes, die sich
   unterscheiden (danach `MG_MARK`). Schalter: Byte 7 Bit 0 (`MX_FLAGS2`), also Version 4 beim Speichern.
 - **Nachbesserungen nach dem Review:** ein dritter Haken an der Stelle nach dem Aufwachen (`0xC0001820`, Blau `0xC0001640`,
