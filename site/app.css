@@ -1756,9 +1756,9 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: inline-block;
 }
 
-/* The title's sentences take turns in one spot (start-hero.mjs): the spot keeps the room of the tallest, nothing below
-   jumps. Only the shown one is visible, never two at once, so nothing covers another; the next one comes in with
-   the intro's animation. The heading's aria-label names it by the first sentence. */
+/* The title's sentences share one spot, a new one each time the page is opened (start-hero.mjs): the spot keeps the
+   room of the tallest, nothing below jumps. Only the shown one is visible, never two at once, so nothing covers
+   another; it comes in with the intro's animation. The heading's aria-label names it by the first sentence. */
 .cee-start-title {
   display: grid;
   align-items: start;
@@ -1775,13 +1775,18 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   visibility: visible;
 }
 
-/* Reduced motion: the sentences still take turns, one at a time in the same spot, but they switch at once, no intro. */
+/* Reduced motion: still one sentence at a time in the same spot, but it shows at once, no intro. */
 html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
   animation: none;
 }
 
-.cee-start-title-e3 {
+.cee-start-title-e3,
+.cee-start-hl {
   color: var(--color-accent-primary);
+}
+
+.cee-start-hl {
+  font-style: normal;
 }
 
 .cee-start-title-soft {
