@@ -104,7 +104,7 @@ test("a start on the Emulator page with the mode kept from an earlier start: the
   const page = await open();
   await connect(page);
   assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "device");
-  await page.goto(`${h.url}#emu`);
+  await page.evaluate(() => history.replaceState(null, "", "#emu"));
   await page.reload();
   await page.evaluate(() => window.__ceeStubReady);
   await page.evaluate(() => { window.__ceeReads = 0; const d = window.__ceeSim.device; const locate = d.locate.bind(d); d.locate = (...a) => { window.__ceeReads++; return locate(...a); }; });

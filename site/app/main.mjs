@@ -724,7 +724,7 @@ function boot() {
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
       // The Emulator tab opens the mode that is kept: with "Echtes Gerät" chosen, that is the device page (switch on), never the emulator page with a device behind it.
-      if (id === "emu" && mode === "device") { queueMicrotask(() => areas.select("device", { focus: false })); return; }
+      if (id === "emu" && mode === "device") { queueMicrotask(() => { if (mode === "device") areas.select("device", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
