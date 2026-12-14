@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BASE_BRANCH, RELEASE_COMMIT, VERSION_FILES, checkFiles, checkNotes, classifyFile, downloadBlock, parseNotes, releaseBody, compareVersions, latestVersion, nextVersion, planRelease, updaterFiles, updaterManifest, BETA_TAG, betaVersion } from "../tools/release-lib.mjs";
-import { betaBody, staleAssets } from "../tools/beta-release.mjs";
+import { splitBody } from "../tools/discord-release.mjs";
+import { betaBody, staleAssets, changeList, compareMessages } from "../tools/beta-release.mjs";
 
 const set = v => [
   `Kuhlers GELUMPE_${v}_aarch64.dmg`,
@@ -267,4 +268,46 @@ test("the beta's text says both languages, and the files of the beta before go",
   assert.equal(checkNotes(body).length, 0);
   const present = ["Kuhlers.GELUMPE_1.5.0-beta.11_aarch64.dmg", "Kuhlers.GELUMPE_1.5.0-beta.12_aarch64.dmg", "latest.json"];
   assert.deepEqual(staleAssets(present, ["Kuhlers GELUMPE_1.5.0-beta.12_aarch64.dmg", "latest.json"]), ["Kuhlers.GELUMPE_1.5.0-beta.11_aarch64.dmg"]);
+});
+
+const pr = (n, title, branch = "feat/x") => `Merge pull request #${n} from KuhlerBuhler/${branch}\n\n${title}`;
+
+test("the change list uses the PR titles and skips inner commits and back-merges", () => {
+  const { lines, more } = changeList([
+    "fix: inner commit",
+    pr(10, "feat(app): add thing"),
+    "Merge branch 'release/1.4.11' into develop",
+    pr(11, "chore: backmerge release/1.4.11 into develop", "chore/backmerge"),
+    pr(12, "fix(emu): other"),
+  ]);
+  assert.deepEqual(lines, ["feat(app): add thing (#10)", "fix(emu): other (#12)"]);
+  assert.equal(more, 0);
+});
+
+test("without PR merges the change list uses the first lines of plain commits", () => {
+  const { lines } = changeList(["fix: a\n\nbody", "Merge branch 'x' into develop", "feat: b", "fix: a"]);
+  assert.deepEqual(lines, ["fix: a", "feat: b"]);
+  assert.deepEqual(changeList([]), { lines: [], more: 0 });
+});
+
+test("the change list is capped and counts the rest", () => {
+  const { lines, more } = changeList(Array.from({ length: 30 }, (_, i) => pr(i + 1, `feat: n${i}`)));
+  assert.equal(lines.length, 25);
+  assert.equal(more, 5);
+});
+
+test("the beta text carries the change list in both languages and stays small enough for Discord", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const body = betaBody("1.5.0-beta.12", sha, { lines: ["feat: a (#1)"], more: 3 });
+  assert.match(body, /### Änderungen seit der letzten Beta\n\n- feat: a \(#1\)\n- \.\.\. und 3 weitere/);
+  assert.match(body, /### Changes since the last beta\n\n- feat: a \(#1\)\n- \.\.\. and 3 more/);
+  assert.equal(checkNotes(body).length, 0);
+  assert.equal(betaBody("1.5.0-beta.12", sha), betaBody("1.5.0-beta.12", sha, { lines: [], more: 0 }), "no list, no heading");
+  const long = changeList(Array.from({ length: 40 }, (_, i) => pr(i, "x".repeat(300))));
+  for (const part of splitBody(betaBody("1.5.0-beta.12", sha, long))) assert.ok(part.length <= 4096);
+});
+
+test("a failing compare gives no messages instead of an error", () => {
+  assert.equal(compareMessages("o/r", "a", "b", () => ({ status: 1, stdout: "" })), null);
+  assert.deepEqual(compareMessages("o/r", "a", "b", () => ({ status: 0, stdout: '"fix: a\\n\\nbody"\n"feat: b"\n' })), ["fix: a\n\nbody", "feat: b"]);
 });
