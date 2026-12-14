@@ -18,6 +18,9 @@
 .equ RS_TICK, 6                 ; byte: frames since the view was drawn while a take runs
 .equ RS_PV, 7                   ; byte: 1 while the 16 parts play the kept take (rs_pv_on), else 0
 .equ RS_BYTES, 8                ; word: the bytes of the running take as last read
+.equ RS_IPREQ, 0x0C             ; byte: 1 a pad asked for the WAV the cursor of IMPORT SAMPLE's browser is on (posted by rs_input)
+.equ RS_IPST, 0x0D              ; byte: 0 nothing, 2 the 16 parts play that WAV (user-samples' us_preview), 3 it did not load, M_STATUS says why
+.equ RS_IPSEL, 0x10             ; word: M_SPLASH_SEL of that WAV
 .equ RS_LINE, 0x20              ; 32 bytes: the DSP's control line, read once to look for the marker
 .equ RS_DSP_LINE, 0x01F12100    ; the DSP's control line (user_samples.py:REC_LINE), +16 the marker "BRES"
 .equ RS_MAGIC, 0x53455242
@@ -32,6 +35,8 @@
 .equ RS_OSC_MODE, 0xC00828C4    ; (part object +0x30, wave id): the DSP's oscillator block for the part
 .equ RS_OSC_FIRST, 0x198        ; user_samples.py:OSC_LAST: [User] n is oscillator 0x198 + n
 .equ RS_BYTES_S, 96000          ; 48 kHz, 16-bit mono
+.equ RS_VOICE_MAX, 0x80000      ; the bytes a voice plays at most (user_samples.py:VOICE_MAX): a take stops there
+.equ RS_US_PREVIEW, 48          ; user-samples' us_preview in its vector
 .equ RS_KEY_REC, 0
 .equ RS_KEY_STOP, 1
 .equ RS_KEY_PLAY, 2
@@ -41,6 +46,8 @@ rs_input:
     push {r4, r5, r6, lr}
     mov r4, r0
     ldrb r1, [r4, #12]
+    cmp r1, #4
+    beq rs_in_pad
     cmp r1, #0
     bne rs_in_pass
     ldrb r5, [r4, #13]
@@ -107,8 +114,158 @@ rs_in_drop:
 rs_in_pass:
     mov r0, #0
     pop {r4, r5, r6, pc}
+rs_in_pad:                      ; IMPORT SAMPLE's browser on a WAV: a press asks the frame to load it, then the pads play it
+    ldr r6, =RS_STATE
+    ldrb r0, [r6, #RS_ON]
+    cmp r0, #0xFF
+    beq rs_in_pass
+    ldrb r0, [r6, #RS_IPST]
+    cmp r0, #2
+    beq rs_in_pass
+    bl rs_ip_where
+    cmp r0, #0
+    beq rs_in_pass
+    ldrb r0, [r6, #RS_IPST]
+    cmp r0, #0
+    bne rs_in_drop
+    ldrb r0, [r4, #0x10]
+    cmp r0, #0
+    movne r0, #1
+    strbne r0, [r6, #RS_IPREQ]
+    b rs_in_drop
 .pool
 rs_input_end:
+
+; -> r0 = 1 when IMPORT SAMPLE's browser is up on the BLECH menu's screen, its cursor on a .wav file, and the sequencer stands.
+; Reads only, the input task calls it too. Clobbers r1 to r3.
+rs_ip_where:
+    ldr r0, =SCREEN_MANAGER
+    ldr r0, [r0]
+    cmp r0, #0
+    cmnne r0, #1
+    beq rs_ip_no
+    ldr r1, [r0, #0x2C]
+    cmp r1, #MENU_SCREEN
+    bne rs_ip_no
+    ldr r2, =MENU_STATE
+    ldr r1, [r2, #M_LEVEL]
+    cmp r1, #M_LEVEL_DU
+    bne rs_ip_no
+    ldrb r1, [r2, #M_BRW_ON]
+    ldrb r3, [r2, #M_BRW_WAV]
+    and r1, r1, r3
+    ldrb r3, [r2, #M_SPLASH_OPEN]
+    and r1, r1, r3
+    cmp r1, #1
+    bne rs_ip_no
+    ldrb r1, [r2, #M_IS_STEP]
+    cmp r1, #0
+    bne rs_ip_no
+    ldr r1, [r2, #M_BRW_SEL]
+    ldr r3, [r2, #M_BRW_TOP]
+    sub r1, r1, r3
+    cmp r1, #3
+    bhs rs_ip_no
+    add r3, r2, #M_BRW_ROWS
+    ldrb r1, [r3, r1, lsl #4]
+    and r1, r1, #BRW_GLYPH
+    cmp r1, #BRW_FILE
+    bne rs_ip_no
+    ldr r1, =HW_TRANSPORT
+    ldr r1, [r1]
+    cmp r1, #0
+    moveq r0, #1
+    bxeq lr
+rs_ip_no:
+    mov r0, #0
+    bx lr
+
+; the frame: the WAV the pads asked for is loaded and the parts play it; it goes when the cursor leaves it or the browser goes
+rs_ip_frame:
+    push {r4, r5, r6, lr}
+    ldr r4, =RS_STATE
+    ldr r6, =MENU_STATE
+    bl rs_ip_where
+    mov r5, r0
+    ldrb r0, [r4, #RS_IPST]
+    cmp r0, #0
+    beq rs_ip_req
+    cmp r5, #0
+    beq rs_ip_go
+    ldr r0, [r6, #M_SPLASH_SEL]
+    ldr r1, [r4, #RS_IPSEL]
+    cmp r0, r1
+    beq rs_ip_req
+rs_ip_go:
+    bl rs_ip_drop
+rs_ip_req:
+    mov r0, #0                  ; the request, taken with the interrupts off (the input task posts it)
+    .word 0xE10F2000            ; mrs r2, cpsr
+    orr r1, r2, #0xC0
+    .word 0xE121F001            ; msr cpsr_c, r1
+    ldrb r3, [r4, #RS_IPREQ]
+    strb r0, [r4, #RS_IPREQ]
+    .word 0xE121F002            ; msr cpsr_c, r2
+    cmp r3, #0
+    cmpne r5, #0
+    beq rs_ip_out
+    ldrb r0, [r4, #RS_IPST]
+    cmp r0, #0
+    bne rs_ip_out
+    ldr r0, [r6, #M_SPLASH_SEL]
+    str r0, [r4, #RS_IPSEL]
+    mov r0, #3
+    strb r0, [r4, #RS_IPST]
+    bl menu_us_api
+    movs r5, r0
+    beq rs_ip_out
+    ldr r0, [r4, #RS_IPSEL]
+    bl splash_pick              ; r3 = 0 for a file, its path at menu_wav_dir + WAV_FILE
+    cmp r3, #0
+    bne rs_ip_out
+    ldr r0, [r5, #20]
+    add r0, r0, #WAV_FILE
+    add r12, r5, #RS_US_PREVIEW
+    blx r12
+    cmp r0, #0
+    bne rs_ip_said
+    mov r0, #2
+    strb r0, [r4, #RS_IPST]
+    bl rs_pv_on
+    b rs_ip_out
+rs_ip_said:                     ; what stopped it stands under the rows, as an import's result
+    add r0, r0, #0x60
+    str r0, [r6, #M_STATUS]
+    ldr r0, =SCREEN_MANAGER
+    ldr r0, [r0]
+    bl rs_draw
+rs_ip_out:
+    pop {r4, r5, r6, pc}
+
+; the WAV of the browser goes: the parts get their own oscillators back, user-samples throws its values away, a text of it
+; goes from the page. The frame, RESAMPLING's view and ENTER of IMPORT SAMPLE call it. Keeps r4 to r11.
+rs_ip_drop:
+    push {r4, r5, lr}
+    ldr r4, =RS_STATE
+    ldrb r5, [r4, #RS_ON]
+    cmp r5, #0xFF
+    popeq {r4, r5, pc}
+    ldrb r5, [r4, #RS_IPST]
+    mov r0, #0
+    strb r0, [r4, #RS_IPST]
+    cmp r5, #3
+    ldreq r1, =MENU_STATE
+    streq r0, [r1, #M_STATUS]
+    cmp r5, #2
+    popne {r4, r5, pc}
+    bl rs_pv_off
+    bl menu_us_api
+    movs r12, r0
+    movne r0, #0
+    addne r12, r12, #0x24
+    blxne r12
+    pop {r4, r5, pc}
+.pool
 
 ; -> r0 = the screen object when the BLECH menu shows RESAMPLING, else 0
 rs_view:
@@ -144,6 +301,7 @@ rs_frame:
     ldrb r0, [r4, #RS_ON]
     cmp r0, #0xFF
     bleq rs_check
+    bl rs_ip_frame
     ldrb r0, [r4, #RS_ON]
     cmp r0, #1
     bne rs_fr_out
@@ -224,6 +382,8 @@ rs_check:
     str r0, [r4]
     str r0, [r4, #4]
     str r0, [r4, #RS_BYTES]
+    str r0, [r4, #RS_IPREQ]
+    str r0, [r4, #RS_IPSEL]
     mov r0, #2
     strb r0, [r4, #RS_ON]
     bl menu_us_api
@@ -251,6 +411,7 @@ rs_api:
 ; the view: level M_LEVEL_RS on the BLECH menu's screen
 rs_open:
     push {r4, lr}
+    bl rs_ip_drop               ; a WAV of IMPORT SAMPLE the pads play goes first: a take starts where it lies
     ldr r4, =RS_STATE
     mov r0, #2
     strb r0, [r4, #RS_OPEN]
@@ -454,10 +615,12 @@ menu_text_rs:
     beq menu_text_rs_run
     cmp r6, #2
     beq menu_text_rs_kept
-    bl rs_api                   ; ready: how long a take may get (user-samples US_API +0x2C), "PLAY 57.7s free"
+    bl rs_api                   ; ready: how long a take may get (user-samples US_API +0x2C, at most what a voice plays), "PLAY 5.4s free"
     movs r12, r0
     addne r12, r12, #0x2C
     blxne r12
+    cmp r0, #RS_VOICE_MAX
+    movhi r0, #RS_VOICE_MAX
     movs r6, r0
     add r0, r5, #M_VALUE
     ldreq r1, =str_rs_play
@@ -504,7 +667,9 @@ menu_text_rs_run:
     ldr r0, =RS_REC_END
     subs r0, r0, r1
     bls menu_text_done
-    mov r2, #0x2F               ; "12.3s/174.7s": how long the take is, how long it may get
+    cmp r0, #RS_VOICE_MAX
+    movhi r0, #RS_VOICE_MAX
+    mov r2, #0x2F               ; "1.2s/5.4s": how long the take is, how long it may get
     strb r2, [r7], #1
     mov r1, r7
     bl rs_seconds

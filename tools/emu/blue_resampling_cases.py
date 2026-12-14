@@ -234,7 +234,8 @@ def ui_cases(r):
     own = engine_oscs(r)
     # a take written over [User] 1, picked with the dial
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
-    room = f"/{(spec.REC_END - nxt) * 10 // 96000 // 10}.{(spec.REC_END - nxt) * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
+    take = min(spec.REC_END - nxt, spec.VOICE_MAX)   # a take gets at most what a voice plays
+    room = f"/{take * 10 // 96000 // 10}.{take * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
     # the ready view has a second page with the room left, as the red's sampling window has Memory; a take runs on the first
     tenths = (spec.REC_END - nxt) * 10 // 96000
     shift_rec(r)
@@ -250,7 +251,7 @@ def ui_cases(r):
     dev.press(KEY_STOP, 0.4)
     r.pad(False)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_memory_page", first_page == ((0, 2), ("RESAMPLING", f"PLAY {tenths // 10}.{tenths % 10}s free", ""))
+    out.append(entry("ui_memory_page", first_page == ((0, 2), ("RESAMPLING", f"PLAY {room[1:]} free", ""))
                      and memory == ((1, 2), ("Memory", f"{tenths // 10}.{tenths % 10}s free", "")) and wrapped == first_page
                      and taking == ((0, 1), "Now Sampling!") and dev.screen()["number"] == main,
                      f"ready {first_page}, EDIT {memory}, EDIT again {wrapped}, PLAY on the second page {taking}"))
@@ -412,6 +413,16 @@ def cases(payload, worker=None):
                              and tail_before == tail_after and thrown == spec.E_OK,
                              f"start {full_start}, POS {pos:#x} (end {spec.REC_END:#x}), {full_bytes} bytes, nothing behind the end changed"))
             r.m.uc.mem_write(spec.STATE + 8, struct.pack("<I", kept_next))
+            # a voice plays at most VOICE_MAX bytes: with the whole window free a take still ends there
+            voice_start = call(START)
+            r.run(0.02)
+            voice_end = struct.unpack("<I", be.read(spec.REC_LINE + spec.REC_END_AT, 4))[0]
+            thrown = call(STOP, 0)
+            out.append(entry("take_ends_at_voice_max", voice_start == spec.E_OK and voice_end == kept_next + spec.VOICE_MAX
+                             and kept_next + spec.VOICE_MAX < spec.REC_END and thrown == spec.E_OK
+                             and r.u32(spec.STATE + 8) == kept_next,
+                             f"start {voice_start} at {kept_next:#x}: END {voice_end:#x}, want {kept_next + spec.VOICE_MAX:#x} "
+                             f"(window end {spec.REC_END:#x})"))
             out += ui_cases(r)   # last: its stock case takes the DSP's marker away
         finally:
             r.close()

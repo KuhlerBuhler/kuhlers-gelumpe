@@ -8552,6 +8552,7 @@ menu_keys_is:
     str r0, [r5, #M_STATUS]
     b menu_keys_done
 menu_keys_is_open:
+    bl rs_ip_drop               ; a WAV the pads play goes before the number is counted (script_resample.s)
     mov r0, #1
     bl menu_brw_mode
     ldr r0, [r5, #M_SPLASH_SEL]
