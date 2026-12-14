@@ -10,8 +10,10 @@ another part selected, or a touch without SHIFT, stays the firmware's; the SHIFT
 498; WRITE keeps the points and a new start renders them; EXIT + pad leaves the wave, loading the pattern again brings the
 stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499; OSC EDIT on a part playing 498
 shows WAVE BRIGHT with 1 to 32 harmonics, the DSP memory holds the render with that many and the voice ignores it as a start
-point, another sample keeps the firmware's window; SHIFT + TAP on 498 rolls a random wave (header 1, a new one each press) that the firmware never sees, while TAP alone
-and SHIFT + TAP on another sample stay the firmware's; the picture carries the hint "TAP: RANDOM".
+point, another sample keeps the firmware's window; SHIFT + TAP on 498 rolls a random wave (header 1, a new one each press, also when Timer3 reads the same at both presses) that the
+firmware never sees, while TAP alone and SHIFT + TAP on another sample stay the firmware's; the picture carries the hint "TAP: RANDOM".
+A position before the TOUCHPAD key, or positions with no key, paint as well, and the Master FX (touch byte, X/Y, DSP) sees none of
+it; a touch that began without SHIFT keeps the firmware's to its release.
 What Korg's DSP makes of the loop (pitch, the loop seam, the sound while painting) is in paint_osc_dsp_cases.py.
 
     tools/emu/.venv/bin/python tools/emu/paint_osc_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
@@ -61,6 +63,8 @@ BRIGHT_TITLES = ("WAVE BRIGHT", "HELLIGKEIT")                  # data/lang/de/bl
 WAVE_ROWS = 55                                                 # paint_picture: rows 0 to 54 for the wave, the hint below
 SAMPLE_TEST = 0xC007DEAC
 MFX_BYTES = (61, 62, 63)                                       # the pattern's Master FX number and its X/Y
+MFX_TOUCH = 60                                                 # the pattern's Master FX touch flag, 1 while the firmware holds a touch
+TIM12 = 0x01F0D010                                             # Timer3's counter, the seed of the random wave
 
 
 def entry(name, ok, detail):
@@ -263,8 +267,8 @@ def case_paint(payload, flash):
             entry("touch-malt", after[HEAD] == 1 and drawn == want,
                   f"header {after[HEAD]}, {sum(a != b for a, b in zip(drawn, want))} points differ, 12..14 {drawn[12:15]}, 112 {drawn[112]}"),
             entry("bild-folgt-dem-malen", held, "the picture is the drawn points while SHIFT is held"),
-            entry("firmware-sieht-nichts", all(after[i] == before[i] for i in MFX_BYTES) and not foreign_transfers(log, at),
-                  f"MFX bytes {before[61:64].hex()} -> {after[61:64].hex()}, other DSP transfers {foreign_transfers(log, at)[:4]}"),
+            entry("firmware-sieht-nichts", all(after[i] == before[i] for i in (MFX_TOUCH, *MFX_BYTES)) and not foreign_transfers(log, at),
+                  f"MFX bytes {before[60:64].hex()} -> {after[60:64].hex()}, other DSP transfers {foreign_transfers(log, at)[:4]}"),
             entry("dsp-hat-gemalte-welle", got == pcm, f"{sum(a != b for a, b in zip(got, pcm))} of 512 samples differ"),
             entry("shift-los-firmware-bild", dev.read(PAINT + PO_SHOWN, 1)[0] == 0 and dev.fb() == fb0,
                   f"shown {dev.read(PAINT + PO_SHOWN, 1)[0]}, {sum(a != b for a, b in zip(dev.fb(), fb0))} bytes differ from before"),
@@ -288,6 +292,51 @@ def case_firmware_touch(payload, flash):
         out.append(entry(name, shown == 0 and after[HEAD] == before[HEAD] and points(after) == points(before)
                          and any(before[i] != after[i] for i in MFX_BYTES[1:]),
                          f"shown {shown}, header {after[HEAD]}, MFX X/Y {before[62:64].hex()} -> {after[62:64].hex()}"))
+    return out
+
+
+def gesture(dev, steps):
+    """Panel messages one after the other: "shift"/"unshift", "on"/"off" (the TOUCHPAD key) or an (x, y) position."""
+    for step in steps:
+        if step in ("shift", "unshift"):
+            dev.m.press(SHIFT, step == "shift")
+        elif step in ("on", "off"):
+            dev.m.send([0, TOUCHPAD, 1 if step == "on" else 0, 0, 0])
+        else:
+            x, y = step
+            dev.m.send([5, x >> 8, x & 255, y >> 8, y & 255])
+        dev.run(0.08)
+    dev.run(0.4)
+
+
+def case_touch_order(payload, flash):
+    """Part 1 on 498, the touch messages in other orders than TOUCHPAD key first: a position before the key, positions with no
+    key at all (SHIFT held) paint the stroke, the Master FX sees none of it and is not left touched; a touch that began without
+    SHIFT stays the firmware's to its release, SHIFT pressed during it changes nothing and the Master FX lets go."""
+    out = []
+    for name, steps in (("position-vor-taste", ["shift", STROKE[0], "on", *STROKE[1:], "off", "unshift"]),
+                        ("ohne-taste", ["shift", *STROKE, "off", "unshift"])):
+        box = ready(payload, flash)
+        dev = box.dev
+        before = dev.read(block(box), 0x4000)
+        log = DspLog(dev.m)
+        gesture(dev, steps)
+        after = dev.read(block(box), 0x4000)
+        at = dev.u32(PAINT + PO_DSP_AT)
+        drawn, want = points(after), stroke_points(played(before))
+        out.append(entry(f"{name}-malt", after[HEAD] == 1 and drawn == want,
+                         f"header {after[HEAD]}, {sum(a != b for a, b in zip(drawn, want))} points differ"))
+        out.append(entry(f"{name}-mfx-unberuehrt", all(after[i] == before[i] for i in (MFX_TOUCH, *MFX_BYTES))
+                         and not foreign_transfers(log, at),
+                         f"MFX bytes {before[60:64].hex()} -> {after[60:64].hex()}, other DSP transfers {foreign_transfers(log, at)[:4]}"))
+    box = ready(payload, flash)
+    dev = box.dev
+    before = dev.read(block(box), 0x4000)
+    gesture(dev, ["on", STROKE[0], "shift", *STROKE[1:], "off", "unshift"])
+    after = dev.read(block(box), 0x4000)
+    out.append(entry("shift-waehrend-firmware-touch", after[HEAD] == before[HEAD] and points(after) == points(before)
+                     and after[MFX_TOUCH] == 0 and any(before[i] != after[i] for i in MFX_BYTES[1:]),
+                     f"header {after[HEAD]}, MFX bytes {before[60:64].hex()} -> {after[60:64].hex()}"))
     return out
 
 
@@ -461,6 +510,21 @@ def case_osc_edit(payload, flash):
                   and not other.dev.m.asserts and not dev.m.asserts, f"title {theirs['title'][-1:]}")]
 
 
+def timer3_held(dev, value=0x1234567):
+    """Every load of Timer3's counter by the runtime's code (ldr rd, [rn] with rn holding TIM12) gives `value`, as if each press
+    came at the same Timer3 reading; the firmware's own reads keep the running counter. -> the hook, for hook_del."""
+    pending = []
+
+    def hook(uc, addr, size, _):
+        if pending:
+            uc.reg_write(UC_ARM_REG_R0 + pending.pop(), value)
+        word = struct.unpack("<I", bytes(uc.mem_read(addr, 4)))[0]
+        rn, rd = word >> 16 & 15, word >> 12 & 15
+        if word & 0x0FFF0FFF == 0x05900000 and max(rn, rd) <= 12 and uc.reg_read(UC_ARM_REG_R0 + rn) == TIM12:
+            pending.append(rd)
+    return dev.m.uc.hook_add(UC_HOOK_CODE, hook, None, mc.script_hooks.MORE3_START, mc.script_hooks.MORE3_END)
+
+
 def case_random(payload, flash):
     """SHIFT held, part 1 on 498, TAP: a random wave (header 1), a different one at the next press, the DSP gets its render, the
     firmware sees none of it; TAP alone, and SHIFT + TAP with part 1 on another sample, stay the firmware's."""
@@ -482,8 +546,20 @@ def case_random(payload, flash):
     after = dev.read(block(box), 0x4000)
     at = dev.u32(PAINT + PO_DSP_AT)
     got = dsp.samples(at, paint_osc.SAMPLES)
+    dev.m.press(SHIFT, True)
+    dev.run(0.3)
+    held = timer3_held(dev)
+    tap(dev)
+    third = live_points(box)
+    tap(dev)
+    fourth = live_points(box)
+    dev.m.uc.hook_del(held)
+    dev.m.press(SHIFT, False)
+    dev.run(0.5)
     out = [entry("shift-tap-wuerfelt", after[HEAD] == 1 and first != played(before) and second != first and points(after) == second,
                  f"header {after[HEAD]}, first {first[:6]}, second {second[:6]}"),
+           entry("shift-tap-gleicher-timer-neue-welle", len({tuple(second), tuple(third), tuple(fourth)}) == 3,
+                 f"Timer3 held at one value: third {third[:6]}, fourth {fourth[:6]}"),
            entry("shift-tap-bild", pic, "the picture shows the random wave and the hint"),
            entry("shift-tap-dsp", got == paint_osc.render(second), f"{sum(a != b for a, b in zip(got, paint_osc.render(second)))} differ"),
            entry("shift-tap-firmware-sieht-nichts", dev.fb() == fb0 and not foreign_transfers(log, at) and not dev.m.asserts,
@@ -505,7 +581,7 @@ def case_random(payload, flash):
 
 
 GROUPS = (case_load, case_kill, case_user_sample, case_paint, case_firmware_touch, case_selected_part, case_led, case_write,
-          case_reset, case_sample_edit, case_import_pick, case_osc_edit, case_random)
+          case_reset, case_sample_edit, case_import_pick, case_osc_edit, case_random, case_touch_order)
 
 
 def group_entries(payload, flash, i):

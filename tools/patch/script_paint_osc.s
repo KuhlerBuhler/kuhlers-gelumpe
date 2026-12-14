@@ -347,9 +347,10 @@ pc_row:
     pop {r4}
     pop {r5-r8, pc}
 
-; r0 = the panel message -> r0 1 to drop it. A touch (the TOUCHPAD key, then the positions) that begins while SHIFT is held and the
-; selected part plays 498 on the main screen paints: every position sets the point under it, the points between it and the last
-; one on a straight line; none of it reaches the firmware. Any other touch is the firmware's. Clobbers r0 to r3, r12.
+; r0 = the panel message -> r0 1 to drop it. While SHIFT is held and the selected part plays 498 on the main screen, the touchpad
+; paints and none of the touch reaches the firmware: the TOUCHPAD key, or a position that comes first, starts the stroke; every
+; position sets the point under it, the points between it and the last one on a straight line; the release ends it. A touch that
+; starts otherwise is the firmware's up to its release, which it gets too, so the Master FX never stays touched. Clobbers r0 to r3, r12.
 paint_input:
     push {r4-r8, lr}
     mov r6, r0
@@ -370,32 +371,17 @@ paint_input:
 paint_input_end:
     ldrb r0, [r6, #0x0e]
     cmp r0, #0
-    beq pi_lift
-    bl paint_block
-    movs r5, r0
-    beq pi_pass
-    ldr r1, =MENU_STATE
-    ldrb r1, [r1, #KP_SHIFT]
-    cmp r1, #1
-    bne pi_pass
-    bl paint_on_wave
-    bl paint_may_show
-    cmp r0, #0
-    beq pi_pass
-    mov r0, #1
-    strb r0, [r4, #PO_DRAW]
-    mov r0, #0xFF
-    strb r0, [r4, #PO_LASTX]
-    b pi_drop
-pi_lift:
     ldrb r0, [r4, #PO_DRAW]
-    cmp r0, #1
-    bne pi_pass
-    mov r0, #0
-    strb r0, [r4, #PO_DRAW]
-    b pi_drop
+    moveq r1, #0
+    strbeq r1, [r4, #PO_DRAW]       ; the release ends the touch, it goes where the press went
+    beq pi_owner
+    cmp r0, #0
+    bleq paint_claim
+    b pi_owner
 pi_move:
     ldrb r0, [r4, #PO_DRAW]
+    cmp r0, #0
+    bleq paint_claim
     cmp r0, #1
     bne pi_pass
     bl paint_block
@@ -443,9 +429,40 @@ pi_point:
 pi_drop:
     mov r0, #1
     pop {r4-r8, pc}
+pi_owner:
+    cmp r0, #1
+    beq pi_drop
 pi_pass:
     mov r0, #0
     pop {r4-r8, pc}
+
+; r4 = PAINT -> r0 1 when a touch or TAP belongs to DRAW WAVE: SHIFT held, the selected part on 498, the main screen, no app;
+; r5 the block. Clobbers r1 to r3, r12.
+paint_may_paint:
+    push {lr}
+    bl paint_block
+    movs r5, r0
+    popeq {pc}
+    ldr r1, =MENU_STATE
+    ldrb r1, [r1, #KP_SHIFT]
+    cmp r1, #1
+    movne r0, #0
+    popne {pc}
+    bl paint_on_wave
+    bl paint_may_show
+    pop {pc}
+
+; r4 = PAINT: a touch begins -> r0 and PO_DRAW 1 when it paints (no point before it), 2 when it is the firmware's.
+; Clobbers r1 to r3, r5, r12.
+paint_claim:
+    push {lr}
+    bl paint_may_paint
+    cmp r0, #0
+    moveq r0, #2
+    strb r0, [r4, #PO_DRAW]
+    mov r1, #0xFF
+    strb r1, [r4, #PO_LASTX]
+    pop {pc}
 
 ; TAP while SHIFT is held and the selected part plays 498 on the main screen: a new random wave, none of it (press nor
 ; release) reaching the firmware. Any other TAP is the firmware's.
@@ -453,15 +470,7 @@ pi_tap:
     ldrb r0, [r6, #0x0e]
     cmp r0, #0
     beq pi_tap_up
-    bl paint_block
-    movs r5, r0
-    beq pi_pass
-    ldr r1, =MENU_STATE
-    ldrb r1, [r1, #KP_SHIFT]
-    cmp r1, #1
-    bne pi_pass
-    bl paint_on_wave
-    bl paint_may_show
+    bl paint_may_paint
     cmp r0, #0
     beq pi_pass
     bl paint_random
@@ -476,13 +485,17 @@ pi_tap_up:
     strb r0, [r4, #PO_TAP]
     b pi_drop
 
-; r5 = block: a random wave into the pattern, 8 random levels joined by straight lines over the 128 points, the last back to
-; the first so the loop has no jump. The pattern counts as drawn. Clobbers r0 to r3, r12.
+; r4 = PAINT, r5 = block: a random wave into the pattern, 8 random levels joined by straight lines over the 128 points, the last
+; back to the first so the loop has no jump. The pattern counts as drawn. The xorshift32 state (PO_RNG) goes on from the press
+; before and takes Timer3 in: a press at the same Timer3 reading still rolls a new wave. Clobbers r0 to r3, r12.
 paint_random:
     push {r4-r8, lr}
     sub sp, sp, #8
     ldr r0, =PO_TIMER
-    ldr r12, [r0]
+    ldr r0, [r0]
+    ldr r12, [r4, #PO_RNG]
+    eor r12, r12, r0
+    eor r12, r12, r0, lsl #16
     orr r12, r12, #1
     mov r1, #0
 prn_level:
@@ -494,6 +507,7 @@ prn_level:
     add r1, r1, #1
     cmp r1, #8
     blo prn_level
+    str r12, [r4, #PO_RNG]
     mov r7, #0
 prn_point:
     mov r1, r7, lsr #4

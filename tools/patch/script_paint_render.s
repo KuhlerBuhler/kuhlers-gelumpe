@@ -1,6 +1,6 @@
 ; ---- DRAW WAVE's render (tools/patch/paint_osc.py is the reference, test_paint_osc.py holds both bit for bit)
 .equ PO_STATE, 0                ; byte: FF not started, 1 the wave lies on 498, 2 498 holds another sample, 3 no room in the DSP memory
-.equ PO_DRAW, 1                 ; byte: 1 while a touch that began with SHIFT paints
+.equ PO_DRAW, 1                 ; byte: the touch: 0 none, 1 it paints (it began with SHIFT held on 498), 2 the firmware's
 .equ PO_LASTX, 2                ; byte: the point the touch painted last, FF none
 .equ PO_LASTV, 3                ; byte: its value
 .equ PO_DSP_AT, 4               ; word: the DSP byte address of the wave (egg_sample.py PAINT_DSP_AT)
@@ -13,6 +13,7 @@
 .equ PO_LAST, 16                ; 128 bytes: the points last rendered
 .equ PO_COEF, 144               ; 32 pairs of words: a' and b' of harmonics 1 to 32
 .equ PO_PCM, 400                ; 512 halfwords: the loop
+.equ PO_RNG, 1424               ; word: the xorshift32 state of the random wave, kept from press to press
 
 ; r4 = PAINT: the points at PO_LAST -> the loop at PO_PCM (and the coefficients at PO_COEF). Keeps r4 to r11.
 paint_render:
