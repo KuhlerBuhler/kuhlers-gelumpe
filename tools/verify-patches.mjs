@@ -29,7 +29,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPatches } from "../src/patch.mjs";
 import { buildOf, hardwareOf, sha256 } from "../src/firmware.mjs";
-import { loadBlechSet, samplerHead, withHead, BLECH_SET_URL, BLECH_SYNTH_SET_URL, VERIFIED_URL } from "../src/patcher.mjs";
+import { loadBlechSet, samplerHead, withHead, optionFor, BLECH_SET_URL, BLECH_SYNTH_SET_URL, LANG_DE_URLS, VERIFIED_URL } from "../src/patcher.mjs";
 import { pythonEnv } from "./emu/python-env.mjs";
 import { loadGate } from "./load-gate.mjs";
 import { ensureRuntimePatches } from "./patch/ensure-runtime.mjs";
@@ -149,6 +149,21 @@ async function check(files, cases = null, options = {}) {
       const patched = join(work, "patched.vsb");
       writeFileSync(base, input);
       writeFileSync(patched, res.bytes);
+      // lang-de is optional and not in verified.json, but its effect names lie in the DSP stream: its copy gets the static
+      // dsp_stream check (tools/emu/stage2_memory_check.py, the same as check.py's) once per input
+      const langDe = options.shard ? null : optionFor(LANG_DE_URLS.map(readJson), build);
+      if (langDe) {
+        const de = await applyPatches(input, [...set.patches, langDe]);
+        const dePath = join(work, "patched-de.vsb");
+        if (de.ok) writeFileSync(dePath, de.bytes);
+        const run = de.ok && spawnSync(...command(python, [join(root, "tools/emu/stage2_memory_check.py"), "--base", base, "--patched", dePath]), { encoding: "utf8" });
+        if (!de.ok || run.status !== 0) {
+          console.error(`${file}: with lang-de not passed: ${de.ok ? (run.stdout || run.stderr).trim() : de.reasons.join(" ")}`);
+          failed++;
+          continue;
+        }
+        console.log(`${file}: with lang-de dsp_stream passed`);
+      }
       const hardware = blue ? ["--hardware", "blue"] : [];
       const metadata = { input: await sha256(input), output: await sha256(res.bytes), set: set.id,
         ...(blue ? { hardware: "blue" } : {}) };

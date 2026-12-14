@@ -46,7 +46,9 @@ Ein Eintrag hat entweder `text` (Deutsch) oder `keep` (Grund, warum die Zeile En
 Namensfelder liegen auf Hacktribe und rot zwischen `0xC011F000` und `0xC0124000` und damit im DSP-Strom, den der ARM zum Blackfin hochlädt
 ([FX-Tabellen](messungen/2026-10-14-fx-tabellen.md)): ein `inPlace`-Eintrag ändert DSP-Daten. Der Emulator lädt den
 Strom nicht hoch, wie der DSP die Namen benutzt, prüft darum nur Punkt 11 des
-[Gerätetests](geraetetests/firmware-sprache.md).
+[Gerätetests](geraetetests/firmware-sprache.md). Gemessen ist nicht, ob der DSP die Namen liest; das Urteil ist: er liest sie nicht.
+Darum nimmt die Startprüfung `dsp_stream` (`tools/emu/check.py`, `lang_name_fields`) ein ganzes Namensfeld auf den Bytes, die es
+erwartet, als bekannte Änderung hin, und `tools/verify-patches.mjs` prüft je Original eine Kopie mit `lang-de` so.
 
 `expect`, `length`, `fonts` und `pointers` schreibt die Werkbank (`--update`), `text`, `keep` und `buffer` kommen von
 Hand. Ein deutscher Text länger als `length` braucht ein gemessenes `buffer`, sonst lehnt der Unit-Test ihn ab.

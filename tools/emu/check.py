@@ -113,12 +113,30 @@ def known_dsp_changes(base, patched):
             yield from ((at, len(new)) for at, new, _ in changes)
 
 
+# lang-de's effect parameter names lie in the DSP stream and are written in place (tools/lang/lang_patch.mjs, inPlace).
+# They are text only: not measured whether the DSP reads them, judged not read; device test firmware-sprache item 11 covers them.
+LANG_TEXTS = ("korg-hacktribe.json", "korg-stock.json", "korg-synth.json")
+
+
+def lang_name_fields(base, patched):
+    """The inPlace name fields of lang-de that `patched` carries whole, null-padded to length + 1 as lang_patch.mjs writes
+    them, on the bytes the field expects in `base`."""
+    for name in LANG_TEXTS:
+        for key, entry in json.loads((ROOT / "data" / "lang" / "de" / name).read_text())["texts"].items():
+            if not entry.get("inPlace") or not isinstance(entry.get("text"), str):
+                continue
+            at, n = int(key, 16) - IMAGE + HEADER, entry["length"] + 1
+            new = entry["text"].encode("latin1")[:n].ljust(n, b"\0")
+            if hashlib.sha256(base[at:at + n]).hexdigest() == entry["expect"] and patched[at:at + n] == new:
+                yield at, n
+
+
 def same_dsp_program(base, patched):
-    """(ok, detail): the DSP upload measured for this firmware build is unchanged but for the stage 2 memory patch and a whole
-    DSP_PATCHES patch."""
+    """(ok, detail): the DSP upload measured for this firmware build is unchanged but for the stage 2 memory patch, a whole
+    DSP_PATCHES patch and whole lang-de name fields."""
     span = SYNTH_DSP_STREAM if is_synth(base[HEADER:]) else DSP_STREAM
     undone = bytearray(patched)
-    for at, n in known_dsp_changes(base, patched):
+    for at, n in [*known_dsp_changes(base, patched), *lang_name_fields(base, patched)]:
         undone[at:at + n] = base[at:at + n]
     return stage2_dsp_stream(base, bytes(undone), span)
 
