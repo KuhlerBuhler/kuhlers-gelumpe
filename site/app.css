@@ -1723,6 +1723,12 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   padding: var(--space-8) var(--page-gutter);
 }
 
+/* The cards below the hero sit above the floating Electribe, which reaches down into them. */
+.cee-start-view {
+  position: relative;
+  z-index: 2;
+}
+
 .cee-start-hero-text {
   position: relative;
   z-index: 2;

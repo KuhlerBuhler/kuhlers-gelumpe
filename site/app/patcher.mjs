@@ -122,22 +122,16 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // the user drops it into the field. Korg's page with its agreement is the link in the licence box.
   const native = () => globalThis.__TAURI__?.core?.invoke;
   const licence = el("input", { type: "checkbox", id: "cee-patch-korg-licence" });
-  const korgCards = [["red", t("patcher.device.red")], ["blue", t("patcher.device.blue")]].map(([device, name]) => {
-    const out = el("span", { className: "ui-card-out" });
-    const say = el("span");
-    const card = el("div", { className: "ui-card ui-card--media ui-card--static", id: `cee-patch-korg-${device}` }, [
-      e2Outline(name), el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: name }), say]), out,
-    ]);
-    card.dataset.media = "side";
-    card.dataset.device = device;
-    return { device, card, say, out, li: el("li", {}, [card]) };
-  });
+  // The "Original Firmware" card of step 1 carries the Electribe whose file Weiter loads and says how that file comes.
+  let originalOutline = e2Outline(t("patcher.device.red"));
+  const originalNote = el("span", { id: "cee-patch-source-original-note" });
   function renderKorg() {
-    for (const c of korgCards) {
-      c.say.textContent = t(!licence.checked && !acceptsLicence() ? "patcher.korg.needLicence" : native() ? "patcher.korg.native" : "patcher.korg.zip");
-      c.out.replaceChildren(icon("download"));
-      c.out.dataset.icon = "download";
-    }
+    originalNote.textContent = t(!licence.checked && !acceptsLicence() ? "patcher.korg.needLicence" : native() ? "patcher.korg.native" : "patcher.korg.zip");
+    const next = e2Outline(t(`patcher.device.${korgDevice()}`));
+    originalOutline.replaceWith(next);
+    originalOutline = next;
+    const card = document.getElementById("cee-patch-source-original");
+    if (card) card.dataset.device = korgDevice();
   }
   licence.addEventListener("change", () => render());
   licence.addEventListener("change", () => {
@@ -164,7 +158,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const licenceBox = el("label", { className: "cee-check", id: "cee-patch-korg-licence-box" }, [licence, el("span", {}, tNodes("patcher.korg.licence", { link: licenceLink("cee-patch-korg-licence-link") }))]);
   const korg = el("div", { className: "cee-patch-korg", id: "cee-patch-korg" }, [
     korgLead,
-    el("ul", { className: "ui-card-grid", id: "cee-patch-firmware" }, korgCards.map(c => c.li)),
     licenceNote,
     licenceBox,
     korgHint,
@@ -463,8 +456,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-wiz-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   // Step 1 asks which firmware the patches go on: Korg's (loaded for the user, the default) or the user's own file.
   const sourceGroup = choiceGroup("cee-patch-source", t("patcher.source.ask"));
-  sourceGroup.replaceChildren(...[["original", "patcher.source.original", "patcher.source.original.note"], ["own", "patcher.source.own", "patcher.source.own.note"]]
-    .map(([id, name, sub]) => choiceCard(`cee-patch-source-${id}`, id, cardText(name, sub), value => { source = value; })));
+  sourceGroup.replaceChildren(
+    choiceCard("cee-patch-source-original", "original", [originalOutline, el("span", { className: "ui-card-body" }, [el("strong", { className: "ui-card-title", textContent: t("patcher.source.original") }), originalNote])], value => { source = value; }, { device: "red" }),
+    choiceCard("cee-patch-source-own", "own", cardText("patcher.source.own", "patcher.source.own.note"), value => { source = value; }));
   const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-source-box", hidden: true }, [el("h2", { className: "cee-patch-ask", textContent: t("patcher.source.ask") }), sourceGroup]);
   // Step 2 asks which patch goes on: the set of this version (the default) or a patch file of the user's own.
   const patchGroup = choiceGroup("cee-patch-patch", t("patcher.patch.ask"));
@@ -756,7 +750,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     // only BLECH with Hacktribe onto a Hacktribe that runs takes the user's Hacktribe file as well
     const korgOnly = isOriginal() || (patching() && !(wantsHt() && hasHt()));
     dropHint.textContent = korgOnly ? t("patcher.drop.hint.korg", { device: t(`patcher.device.${korgDevice()}`) }) : t("patcher.drop.hint");
-    for (const c of korgCards) c.li.hidden = (patching() || isOriginal()) && c.device !== korgDevice();
     // the licence is that of the Korg file Weiter loads: the blue's for the blue synth, the red's for the red and for Hacktribe
     for (const a of korg.querySelectorAll("#cee-patch-korg-licence-note-link, #cee-patch-korg-licence-link")) a.href = KORG_DOWNLOADS[korgDevice()]?.page ?? KORG_DOWNLOADS.red.page;
     fetchHtBox.hidden = !wantsHt();
