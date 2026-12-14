@@ -113,12 +113,8 @@ async function closeToasts(page) {
 
 const drop = (page, bytes) => page.setInputFiles("#cee-patch-file", h.file("SYSTEM.VSB", bytes));
 
-/** With the first step shorter, Weiter sits where the bottom-right toast of the dropped file stands. */
-const closeToasts = page => page.locator("#app-toasts .cee-toast-close").evaluateAll(list => list.forEach(b => b.click()));
-
 async function patched(page, vsb) {
   await drop(page, vsb);
-  await closeToasts(page);
   await page.click("#cee-patch-next");
   await ackHt(page);
   await page.click("#cee-patch-next");
@@ -1383,7 +1379,6 @@ test("patcher: back to the original goes over USB too, the guide names no card t
   await wizard(page, "red", "original", "blech");
   await drop(page, original);
   await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
-  await closeToasts(page);
   await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-4:not([hidden])").waitFor();
   assert.equal(await page.isVisible("#cee-patch-usb-put"), true, "back to the original has the USB way too");
