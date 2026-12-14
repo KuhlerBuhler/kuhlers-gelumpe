@@ -110,6 +110,7 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   await page.waitForFunction(() => document.querySelector("#cee-start-emu-state")?.textContent === "Firmware geladen");
   assert.match(await text(page, "#cee-start-emu-name"), /Sampler$/);
   assert.equal(await text(page, "#cee-start-emu-go"), "Emulator öffnen");
+  assert.equal(await page.locator("#cee-start-emu-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
   assert.equal(await page.locator("#cee-start-emu-card").getAttribute("data-device"), "red");
   assert.equal(await text(page, "#cee-start-device-state"), "Keine Electribe verbunden");
   assert.equal(await page.locator("#cee-start-next-update").isHidden(), true, "nothing to update without a device");

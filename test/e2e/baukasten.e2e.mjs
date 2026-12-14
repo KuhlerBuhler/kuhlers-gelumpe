@@ -34,7 +34,7 @@ test("Baukasten is open without firmware; five sub-pages; a card opens in the ed
   const page = await h.page();
   await open(page);
   assert.equal(await page.getAttribute("#cee-tab-baukasten", "aria-disabled"), null, "no firmware needed");
-  assert.deepEqual(await page.locator("#cee-baukasten-pages button").allTextContents(), ["Katalog", "Editor", "Meine Effekte", "Meine Modulationen", "Export"]);
+  assert.deepEqual(await page.locator("#cee-baukasten-pages button").allTextContents(), ["Katalog", "Effekt erstellen", "Meine Effekte", "Meine Modulationen", "Export"]);
   assert.deepEqual(await page.locator("#cee-bk-fx-catalog h3").allTextContents(), FX_CATALOG.map(c => c.name));
   const first = page.locator("#cee-bk-fx-catalog li", { hasText: "Short Delay" });
   assert.equal(await first.locator(".cee-catalog-category").textContent(), "Echo", "the tag under the title");

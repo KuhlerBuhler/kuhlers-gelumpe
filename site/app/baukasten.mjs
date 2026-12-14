@@ -105,7 +105,7 @@ const MAP_META = BLOCKS.get("fxRecord").meta;
 const PARAM_ORDER = ["mix", "filter", "delay", "mod", "dyn", "room", "tone", "eq", "other"];
 const KIND_WORD = { mfx: "bk.kind.mfx", ifx: "bk.kind.ifx", mod: "bk.kind.mod" };
 const SLOT_COUNT_FX = 100;
-const PAGES = [["catalog", "plugins.page.catalog", "grid"], ["editor", "plugins.page.editor", "sliders"], ["mine", "bk.mine.fx", "folder"], ["mine-mod", "bk.mine.mod", "folder"], ["export", "bk.page.export", "download"]];
+const PAGES = [["catalog", "plugins.page.catalog", "grid"], ["editor", "bk.page.editor", "sliders"], ["mine", "bk.mine.fx", "folder"], ["mine-mod", "bk.mine.mod", "folder"], ["export", "bk.page.export", "download"]];
 
 /** The word on a card under the title: the group of the first block, or what a modulation moves first. */
 function tagOf(preset) {
@@ -1275,7 +1275,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (!shown) return;
     const name = shelfKind === "mod" ? mod?.name : fx?.name;
     if (shown === "detail") { trail([{ text: t("plugins.page.catalog"), go: () => page("catalog") }, view.name]); return; }
-    trail(shown === "editor" ? [t("plugins.page.editor"), ...(name ? [name] : [])] : [shown in MINE ? mineTitle.textContent : t(PAGES.find(p => p[0] === shown)[1])]);
+    trail(shown === "editor" ? [t("bk.page.editor"), ...(name ? [name] : [])] : [shown in MINE ? mineTitle.textContent : t(PAGES.find(p => p[0] === shown)[1])]);
   }
   function page(id) {
     if (!PAGE_NODES[id]) id = "catalog";
