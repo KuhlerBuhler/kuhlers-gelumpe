@@ -244,11 +244,24 @@ Emulatorzeit waren nur 500 und 501 resident. Die native Bindung eines fehlenden 
 also stumm; die Veröffentlichung und erneute Part-Aktualisierung machen es anschließend spielbar.
 
 `AUX + A_BLOCKED` merkt das Wechselziel, dessen Vorbereitung ein Platzmangel beim Patternladen blockiert. Das gilt auch,
-wenn schon ein Sample des laufenden Patterns fehlt: Der Lader versucht zuerst diesen Auftrag und käme sonst nie zum Ziel.
+wenn schon ein Sample des laufenden Patterns fehlt.
 Nur das gemerkte Ziel darf die Bereitschaftsprüfung
 mit fehlenden Samples verlassen. Eine neue bestätigte Auswahl und jede Patternbindung löschen den Merker. Die Prüfung
 auf belegte Stimmen in `can_evict_prepared` gilt unverändert. Ein DSP-Transportfehler und ein fremder Kartenbesitzer
 werden weiterhin vor der Prüfung dieses Merkers abgefangen. Am Gerät ist dieses Verhalten noch nicht geprüft.
+
+Ein Sample ohne Platz hält die anderen nicht auf (gemessen im Emulator, Korg rot und Hacktribe): Findet `place` für einen
+Slot keinen Platz am Stück, auch wenn alles Verdrängbare ginge (`AUX + A_ROOM` = 1), geht `pick` zum nächsten benötigten Slot
+in `PROT` weiter (`pick_install` in `SEEK_CODE`). Die übrigen Samples des laufenden Patterns und die des Wechselziels laden
+also weiter. Fall `swap:a_sample_without_room_does_not_hold_back_the_others`: Pattern 0 mit 500 und 501 (je 80000 Byte),
+Pattern 1 mit 502 und 503 (je 600000 Byte) und 512, Budget 1245184 Byte. 502 liegt hinter 501, für 503 bleiben 160 KB davor
+und 485 KB dahinter. 512 und 513 des gewählten Patterns 2 laden, während Pattern 1 seine vier Takte spielt. Vorher versuchte
+jeder Schritt wieder 503, und nichts dahinter lud, solange Pattern 1 lief.
+
+Offen: 503 selbst lädt in diesem Fall nie, solange Pattern 1 läuft. Der Allocator verschiebt kein geladenes Sample, und die
+Samples des laufenden Patterns werden nicht verdrängt. Erst ein anderes Pattern oder ein Neustart gibt den Platz am Stück frei.
+
+Quelle: Messung (Emulator) 2026-12-14, Fall oben
 
 ## Wann geladen wird: Bereitschaft, Pausen, Rennen
 

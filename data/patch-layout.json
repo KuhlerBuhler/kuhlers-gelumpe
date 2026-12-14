@@ -1033,7 +1033,7 @@
       },
       "code2": {
         "at": "0xC018A4E0",
-        "length": 2576,
+        "length": 2580,
         "size": 2592
       },
       "code3": {
@@ -1063,7 +1063,7 @@
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 1684,
+        "length": 1728,
         "size": 4096
       },
       "code_state": {
