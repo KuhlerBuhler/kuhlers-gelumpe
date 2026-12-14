@@ -162,6 +162,7 @@ Methode neu baut, bringt `script-runtime*.test.mjs` in CI über die 300 s je Dat
 
 Scheitert ein `verify`-Teil in CI schon beim Herunterladen der Firmware-Originale
 (Zeitüberschreitung), ist das kein Fehler im Code: erst den Job neu starten, dann suchen.
+Dasselbe gilt, wenn `native-midi (macos-latest)` nach rund 30 s ohne Fehlerzeile hängen bleibt.
 
 Die Python-Tests unter `tools/patch/` sind `unittest`, `pytest` ist nicht in der Umgebung:
 
@@ -450,6 +451,8 @@ verfügbar". Ein Klick aktualisiert die App an Ort und Stelle (`src-tauri/src/up
 lädt die signierte Datei aus `latest.json` des neuesten Releases, prüft die Signatur, ersetzt sich und startet neu.
 Das geht auf dem Mac (App-Bundle), unter Windows (NSIS-Setup, läuft passiv mit Fortschrittsbalken und startet die App
 neu) und unter Linux als AppImage und als `.deb` (dort über `pkexec` oder `sudo`, das System fragt nach dem Passwort).
+Unter Windows beendet das Plugin die App hart, damit der Installer laufen kann; die App hält deshalb vorher den
+Emulator-Dienst an, sonst kann der Installer dessen Datei nicht ersetzen.
 Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows auf ARM, eine von Hand gebaute App), lädt
 die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
 Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
@@ -704,6 +707,8 @@ der geprüft wurde; mit dem eigenen Token des Workflows würde der Merge kein Re
 nichts gemerged. Was fehlt, steht im Log des Laufs. Lokal ohne Merge: `GITHUB_REPOSITORY=KuhlerBuhler/kuhlers-gelumpe
 node tools/release-merge.mjs --dry-run`. Der Auslöser `workflow_run` nimmt die Datei, wie sie auf `main` liegt: der
 Workflow merged also erst ab dem Release, das ihn nach `main` bringt.
+Jeder Workflow, der auf Pull Requests läuft, muss in der Liste `workflows:` von `release-merge.yml` stehen; sonst
+schlägt `test/release-merge.test.mjs` fehl.
 
 `--notes=Datei.md` nimmt die Release-Notizen aus der Datei (zweisprachig, mit Download-Blöcken, siehe "Format der Notizen") statt GitHubs erzeugter Liste der PRs. Sobald
 das Release veröffentlicht ist, postet der Workflow "Discord release" es über den Webhook im Secret

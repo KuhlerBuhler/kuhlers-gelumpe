@@ -180,6 +180,9 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Runtime code lives in MORE3 (`tools/patch/script_hooks.py`). New RAM goes into an area declared in
   `ram_areas()` or the patch's `ram` list; `test/patch-ram.test.mjs` fails when two patches claim the
   same RAM. A word inside a block that is already in use collides silently, check the block first.
+- After adding or moving a sample-swap hook site, update `data/hooks.mjs` and `SITES` in
+  `test/sample-swap.test.mjs`; when the code length changes, run `node tools/patch-layout.mjs --write` and commit
+  `data/patch-layout.json`. The unit tests fail otherwise.
 - An address on the blue Electribe goes through `tools/patch/synthaddr.py`; an emulator case that pokes
   firmware RAM has to translate its address the same way.
 - Runtime code that uses red or Hacktribe addresses with no blue twin goes into its own `tools/patch/script_*.s`
