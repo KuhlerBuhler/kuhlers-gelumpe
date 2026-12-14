@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Emulator cases for what the firmware does with a card that is not the plain SDHC card: one that stops answering, a
 locked one, an old SDSC card, a card that damages the data, and one that never mounts at the start (docs/emulator.md, "Fehlerfälle der Karte").
+And two tasks in Korg's card driver at the same time (tools/patch/script_card_lock.s).
 
 check.py runs `cases` on every patched copy that carries the BLECH menu. The faults come from the card model
 (sdcard.py: `fail()`, `write_protect`, `kind`); a read fault names the blocks of the sample file, so the mount is not
@@ -12,8 +13,12 @@ which has neither. Everything is made here, no Korg data.
 
 import argparse
 import json
+import struct
 import sys
 from pathlib import Path
+
+import unicorn
+from unicorn import arm_const as arm
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -35,6 +40,13 @@ CARD_ERROR, WRITE_PROTECTED, RESTING = 4, 3, 0x26     # the firmware's error box
 EXPORT_ALL_PATTERN = 2                                # the second function of DATA UTILITY
 DATA_UTILITY_PAGE = 28                                # its page in the pattern menu, with BLECH or without
 MAIN_SCREEN = 1
+DRIVER_RW, DRIVER_INIT = 0xC003FC64, 0xC003FD38       # Korg's card read and write, its card init (script_card_lock.s CL_RW, CL_INIT)
+DRIVER_WAIT = 0x98                                    # their bl to wai_flg, behind the posted request and the wakeup of task 8
+CURRENT_TASK, OS_SLEEP = 0xC06A289C, 0xC0000B78       # the running task's control block, the OS sleep (ms)
+SCRATCH = 0xC7F00000                                  # above the device's RAM, mapped in the emulator and never used by the firmware
+SCRATCH_A, SCRATCH_B, STACK_B, TRAP_B = SCRATCH, SCRATCH + 0x40000, SCRATCH + 0x48000, SCRATCH + 0x4F000
+LONG_READ = 256                                       # blocks of the first request, long enough that the second comes in during it
+REGS = [arm.UC_ARM_REG_R0 + i for i in range(13)] + [arm.UC_ARM_REG_SP, arm.UC_ARM_REG_LR, arm.UC_ARM_REG_PC, arm.UC_ARM_REG_CPSR]
 
 
 def has_hooks(payload):
@@ -226,7 +238,83 @@ def case_dead_card(payload, flash):
     return out
 
 
-GROUPS = (case_stops_answering, case_write_protect, case_sdsc, case_damaged_data, case_dead_card)
+def two_card_users(payload, second):
+    """Task A (the UI task, from the screen tick) reads LONG_READ blocks through Korg's card read. When A waits for the driver,
+    the next task that goes to sleep (the OS sleep; task 6 on all three builds) is sent into the driver as well instead: a read
+    of block 1 or the card init, then it goes on to its sleep with its own registers. Returns (rig, A's result, B's task,
+    B's result, [(task, ms)] of the requests posted to the driver and [(task, ms)] of those it served)."""
+    rig = Rig(payload)
+    rig.run(8)
+    dev, m, uc = rig.dev, rig.dev.m, rig.dev.m.uc
+    current = dev.a(CURRENT_TASK)
+    task = lambda: struct.unpack("<I", bytes(uc.mem_read(current, 4)))[0]
+    st = {"a": None, "posted": False, "b": None, "saved": None, "result": None, "waits": [], "served": []}
+
+    def at_served(u, address, size, data):
+        st["served"].append((task(), round(m.time_ns / 1e6, 1)))
+
+    def at_wait(u, address, size, data):
+        st["waits"].append((task(), round(m.time_ns / 1e6, 1)))
+        if st["a"] is None:
+            st["a"] = task()
+        st["posted"] = st["posted"] or task() == st["a"]
+
+    def at_sleep(u, address, size, data):
+        if not st["posted"] or st["b"] is not None or task() in (0, st["a"]):
+            return
+        st["b"], st["saved"] = task(), [u.reg_read(r) for r in REGS]
+        for i, value in enumerate((SCRATCH_B, 1, 1, 0) if second == "read" else ()):
+            u.reg_write(arm.UC_ARM_REG_R0 + i, value)
+        u.reg_write(arm.UC_ARM_REG_SP, STACK_B)
+        u.reg_write(arm.UC_ARM_REG_LR, TRAP_B)
+        u.reg_write(arm.UC_ARM_REG_PC, dev.a(DRIVER_RW if second == "read" else DRIVER_INIT))
+
+    def at_trap(u, address, size, data):
+        st["result"] = u.reg_read(arm.UC_ARM_REG_R0)
+        for r, value in zip(REGS, st["saved"]):
+            u.reg_write(r, value)
+
+    hooks = [uc.hook_add(unicorn.UC_HOOK_CODE, at_wait, begin=dev.a(f) + DRIVER_WAIT, end=dev.a(f) + DRIVER_WAIT)
+             for f in (DRIVER_RW, DRIVER_INIT)]
+    hooks += [uc.hook_add(unicorn.UC_HOOK_CODE, at_served, begin=dev.a(f) + DRIVER_WAIT + 4, end=dev.a(f) + DRIVER_WAIT + 4)
+              for f in (DRIVER_RW, DRIVER_INIT)]
+    hooks.append(uc.hook_add(unicorn.UC_HOOK_CODE, at_sleep, begin=dev.a(OS_SLEEP), end=dev.a(OS_SLEEP)))
+    hooks.append(uc.hook_add(unicorn.UC_HOOK_CODE, at_trap, begin=TRAP_B, end=TRAP_B))
+    uc.ctl_flush_tb()
+    try:
+        first = dev.call(DRIVER_RW, SCRATCH_A, 0, LONG_READ, 0)
+    except RuntimeError as e:
+        first = str(e)
+    if not m.asserts:
+        rig.run(1.0)
+    for hook in hooks:
+        uc.hook_del(hook)
+    uc.ctl_flush_tb()
+    return rig, first, st["b"], st["result"], st["waits"], st["served"]
+
+
+def case_two_card_users(payload, flash):
+    """Two tasks in Korg's card driver at once (the blue's "System Error E 148 N S:00205" on a card inserted while it ran):
+    the driver task serves one request at a time and had no lock, so a second request posted while the first ran stopped the
+    firmware with an assertion of SDCardDriver.cpp. With the card driver lock the second task sleeps until the first request
+    is done: no assertion, both calls return 0, both reads hold the card's blocks, and the second request waits only after the
+    first is through. Read against read, and the card init against a read."""
+    out = []
+    for second in ("read", "init"):
+        rig, first, b, result, waits, served = two_card_users(payload, second)
+        uc, card = rig.dev.m.uc, bytes(rig.card.medium.data)
+        a_data = bytes(uc.mem_read(SCRATCH_A, LONG_READ * 512)) == card[:LONG_READ * 512]
+        b_data = second != "read" or bytes(uc.mem_read(SCRATCH_B, 512)) == card[512:1024]
+        after = len(waits) == 2 and len(served) == 2 and waits[1][0] == b and served[0][0] != b and waits[1][1] >= served[0][1]
+        out.append(entry(f"two_card_users_{second}", b and first == 0 and result == 0 and a_data and b_data and after
+                         and rig.screen() == MAIN_SCREEN and not rig.dev.m.asserts,
+                         f"first read returned {first}, second task {b and hex(b)} returned {result}, data first {a_data} second {b_data}, "
+                         f"posted {[(hex(t), ms) for t, ms in waits]}, served {[(hex(t), ms) for t, ms in served]}, screen {rig.screen()}, "
+                         f"asserts {rig.dev.m.asserts}"))
+    return out
+
+
+GROUPS = (case_stops_answering, case_write_protect, case_sdsc, case_damaged_data, case_dead_card, case_two_card_users)
 
 
 def group_entries(payload, flash, i):
