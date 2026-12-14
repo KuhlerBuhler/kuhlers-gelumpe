@@ -250,9 +250,9 @@ def ui_cases(r):
     dev.press(KEY_STOP, 0.4)
     r.pad(False)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_memory_page", first_page == ((1, 2), ("RESAMPLING", f"PLAY {tenths // 10}.{tenths % 10}s free", ""))
-                     and memory == ((2, 2), ("Memory", f"{tenths // 10}.{tenths % 10}s free", "")) and wrapped == first_page
-                     and taking == ((1, 1), "Now Sampling!") and dev.screen()["number"] == main,
+    out.append(entry("ui_memory_page", first_page == ((0, 2), ("RESAMPLING", f"PLAY {tenths // 10}.{tenths % 10}s free", ""))
+                     and memory == ((1, 2), ("Memory", f"{tenths // 10}.{tenths % 10}s free", "")) and wrapped == first_page
+                     and taking == ((0, 1), "Now Sampling!") and dev.screen()["number"] == main,
                      f"ready {first_page}, EDIT {memory}, EDIT again {wrapped}, PLAY on the second page {taking}"))
     opened, running, kept = ui_take(r, 0.3)
     crowded = r.crowded
