@@ -491,11 +491,12 @@ def case_eviction(payload, flash):
 
 
 def case_factory_eviction(payload, flash):
-    """A factory-numbered sample in the file swaps like a user sample: loaded when a pattern needs it, evicted, reloaded."""
+    """A factory-numbered sample in the file swaps like a user sample: loaded when a pattern needs it, evicted, reloaded. The
+    budget holds two patterns' samples and not a third's, so 330 and 331 have to make way for patterns 2 and 3."""
     shift = 50 if firmware.build_of(payload) == "hacktribe" else 40      # the firmware's own import number for 330 and 331
     samples = {**small(range(500, 506)), **{s: (f"s{s}", FRAMES, 48000, "pcm16", s, s + shift) for s in (330, 331)}}
     bank = {0: [500, 501], 1: [330, 331], 2: [502, 503], 3: [504, 505]}
-    box = Box(payload, flash, samples, [500, 501], bank=bank, cap=0x80000, record_dsp=True)
+    box = Box(payload, flash, samples, [500, 501], bank=bank, cap=0x5A000, record_dsp=True)
     box.key("play", 0.2)
     rows, ok, loads, evicted = [], True, 0, False
     for n in (1, 2, 3, 0, 1, 2, 3, 0):
