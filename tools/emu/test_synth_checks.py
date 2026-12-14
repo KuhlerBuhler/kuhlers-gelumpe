@@ -100,7 +100,7 @@ class DspStream(unittest.TestCase):
             changes = [{'file': a, 'bytes': 'aabb', 'expect': hashlib.sha256(bytes(2)).hexdigest()} for a in at]
             (Path(root) / 'data' / 'patches' / 'dsp.json').write_text(json.dumps({'changes': changes}))
             with patch.object(check, 'ROOT', Path(root)), patch.object(check, 'DSP_PATCHES', ('dsp.json',)), \
-                    patch.object(check, 'is_synth', return_value=False):
+                    patch.object(check, 'LANG_TEXTS', ()), patch.object(check, 'is_synth', return_value=False):
                 patched = bytearray(base)
                 for a in at:
                     patched[a:a + 2] = b'\xaa\xbb'
@@ -116,6 +116,28 @@ class DspStream(unittest.TestCase):
                 for a in at:
                     patched[a:a + 2] = b'\xaa\xbb'
                 self.assertFalse(check.same_dsp_program(bytes(other), patched)[0])
+
+    def test_a_lang_de_name_field_passes_only_whole_and_on_the_bytes_it_expects(self):
+        base = bytearray(0x200100)
+        at = 0x11F1C0
+        base[at:at + 6] = b'Speed\0'
+        texts = {'texts': {f'0x{at - 0x100 + 0xC0000000:x}': {'text': 'Tempo', 'inPlace': True, 'length': 5,
+                                                              'expect': hashlib.sha256(b'Speed\0').hexdigest()}}}
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / 'data' / 'lang' / 'de').mkdir(parents=True)
+            (Path(root) / 'data' / 'lang' / 'de' / 'korg.json').write_text(json.dumps(texts))
+            with patch.object(check, 'ROOT', Path(root)), patch.object(check, 'LANG_TEXTS', ('korg.json',)), \
+                    patch.object(check, 'DSP_PATCHES', ()), patch.object(check, 'is_synth', return_value=False):
+                patched = bytearray(base)
+                patched[at:at + 6] = b'Tempo\0'
+                self.assertTrue(check.same_dsp_program(bytes(base), bytes(patched))[0])
+                patched[at + 4] = ord('e')    # half the field: 'Tempe'
+                self.assertFalse(check.same_dsp_program(bytes(base), bytes(patched))[0])
+                other = bytearray(base)
+                other[at:at + 6] = b'Depth\0'    # a build whose bytes the field does not expect
+                patched = bytearray(other)
+                patched[at:at + 6] = b'Tempo\0'
+                self.assertFalse(check.same_dsp_program(bytes(other), bytes(patched))[0])
 
 
 class DiceFlash(unittest.TestCase):
