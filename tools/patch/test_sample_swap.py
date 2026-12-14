@@ -189,11 +189,11 @@ class AllocationBounds(unittest.TestCase):
                 s = self.prepared(length)
                 s.slot(600, active=True, base=F["DSP_MIN"], length=4096)
                 s.uc.mem_write(p.STATE + p.PROT, struct.pack("<32H", 600, *([0xFFFF] * 31)))
-                s.uc.mem_write(s.sym["place"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
-                                                           origin=s.sym["place"]).bytes)
+                s.uc.mem_write(s.sym["place_toward"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
+                                                           origin=s.sym["place_toward"]).bytes)
                 entered = []
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: entered.append(True),
-                              begin=s.sym["place"], end=s.sym["place"])
+                              begin=s.sym["place_toward"], end=s.sym["place_toward"])
                 s.read_call("start_install", 601)
                 self.assertEqual(s.state("J_STATE"), 0)
                 self.assertEqual(entered, [])
@@ -201,8 +201,8 @@ class AllocationBounds(unittest.TestCase):
     def test_cached_install_validates_its_length_before_placement(self):
         s = self.prepared(32)
         s.uc.mem_write(p.DIR + 601 * 16, struct.pack("<4I", p.ARENA_U, 0xFFFFFFF0, 0, 7))
-        s.uc.mem_write(s.sym["place"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
-                                                   origin=s.sym["place"]).bytes)
+        s.uc.mem_write(s.sym["place_toward"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
+                                                   origin=s.sym["place_toward"]).bytes)
         s.read_call("start_install", 601)
         self.assertEqual(s.state("J_STATE"), 0)
 
@@ -217,7 +217,7 @@ class AllocationBounds(unittest.TestCase):
 
     def test_temporary_space_shortage_can_be_retried_without_a_failed_slot(self):
         s = self.prepared(32)
-        at = s.sym["place"]
+        at = s.sym["place_toward"]
         original = bytes(s.uc.mem_read(at, 16))
         s.uc.mem_write(at, arm.assemble("mov r0, #0\nbx lr", origin=at).bytes)
         s.read_call("start_install", 601)
@@ -231,7 +231,7 @@ class AllocationBounds(unittest.TestCase):
 
     def test_sampling_started_during_placement_cannot_reserve_a_dsp_job(self):
         s = self.prepared(32)
-        at = s.sym["place"]
+        at = s.sym["place_toward"]
         source = f"ldr r1, ={TRANSPORT_OBJECT + 0x308}\nmov r2, #11\nstr r2, [r1]\nldr r0, ={F['DSP_MIN']}\nbx lr\n.pool"
         s.uc.mem_write(at, arm.assemble(source, origin=at).bytes)
         cursor = s.u32(F["CURSOR"])
@@ -1689,6 +1689,79 @@ class Place(unittest.TestCase):
         self.assertEqual(s.call("first_fit", 0x100), lo + 0x100)
         self.assertEqual(s.call("first_fit", 0x200), 0, "nothing beyond the budget")
 
+    def test_the_highest_aligned_place_that_overlaps_nothing(self):
+        s = Swap()
+        lo = F["DSP_MIN"]
+        s.slot(600, base=lo, length=0x100)
+        s.slot(601, base=lo + 0x200, length=0x105)
+        s.uc.mem_write(s.sym["ss_cap"], word(0x400))
+        self.assertEqual(s.call("fit", 0x100, -1), lo + 0x320, "against the budget's end")
+        self.assertEqual(s.call("fit", 0xD0, -1), lo + 0x340, "aligned down to 32 bytes")
+        s.slot(602, base=lo + 0x330, length=0xF0)
+        self.assertEqual(s.call("fit", 0x100, -1), lo + 0x100, "in front of a sample")
+        self.assertEqual(s.call("fit", 0x120, -1), 0, "nothing in one piece")
+        self.assertEqual(s.call("fit", 0x400 + 32, -1), 0, "never below the bank")
+
+    def test_a_live_sample_goes_to_its_patterns_end_any_other_to_the_far_end(self):
+        s = Swap()
+        lo = F["DSP_MIN"] + p.DSP_GUARD
+        s.uc.mem_write(s.sym["ss_cap"], word(0x1000))
+        for slot in (600, 601, 602):
+            s.slot(slot, active=False)
+        prot = [600, 601] + [0xFFFF] * 14 + [602] + [0xFFFF] * 15
+        s.uc.mem_write(p.STATE + p.PROT, struct.pack("<32H", *prot))
+        side = lambda slot, size: (s.call("place_side", slot, size), s.uc.reg_read(R.UC_ARM_REG_R1))
+        self.assertEqual(side(601, 0x900), (0, 1), "the low end while the live pattern has nothing loaded")
+        self.assertEqual(side(602, 0x900), (0xFFFFFFFF, 1))
+        self.assertEqual(side(700, 0x900), (0xFFFFFFFF, 1), "a slot of neither pattern counts as the target's")
+        s.slot(600, base=lo + 0x100, length=0x100)
+        self.assertEqual(side(601, 0x800), (0, 1))
+        self.assertEqual(side(602, 0x800), (0xFFFFFFFF, 1), "behind 600 only 0x600 bytes would stay above it")
+        self.assertEqual(side(602, 0x100), (0, 0), "the lowest place while it leaves the sample's size above it")
+        s.slot(600, base=lo + 0xE00, length=0x100)
+        self.assertEqual(side(601, 0xA00), (0xFFFFFFFF, 1), "the live pattern lies nearer the high end")
+        self.assertEqual(side(601, 0x700), (0, 0))
+        self.assertEqual(side(602, 0xA00), (0, 1))
+        s.uc.mem_write(F["CURSOR"], word(lo + 0x1000))
+        self.assertEqual(side(601, 0x700), (0xFFFFFFFF, 1), "the cursor is at the budget's end already")
+        self.assertEqual(side(602, 0x100), (0, 1))
+
+    def packing(self, live, leftover):
+        s = Swap()
+        lo = F["DSP_MIN"] + p.DSP_GUARD
+        s.uc.mem_write(s.sym["ss_cap"], word(0x1000))
+        s.slot(600, base=lo + live, length=0x100)
+        s.slot(601, base=lo + leftover, length=0x100)
+        s.uc.mem_write(p.STATE + p.PROT, struct.pack("<32H", 600, *([0xFFFF] * 31)))
+        deleted = []
+
+        def delete(uc, *_):
+            k = uc.reg_read(R.UC_ARM_REG_R0)
+            deleted.append(k)
+            uc.mem_write(F["META"] + k * 0x45C + 11, b"\0")
+        s.uc.hook_add(unicorn.UC_HOOK_CODE, delete, begin=F["DELETE"], end=F["DELETE"])
+        return s, lo, deleted
+
+    def test_packing_at_the_high_end_moves_out_what_lies_there(self):
+        s, lo, deleted = self.packing(0, 0xD00)
+        self.assertEqual(s.call("place_toward", 0x400, -1, 0), lo + 0x900, "without packing: the highest free place")
+        self.assertEqual(deleted, [])
+        self.assertEqual(s.call("place_toward", 0x400, -1, 1), lo + 0xC00)
+        self.assertEqual(deleted, [601])
+
+    def test_packing_at_the_low_end_moves_out_what_lies_there(self):
+        s, lo, deleted = self.packing(0xE00, 0x100)
+        self.assertEqual(s.call("place_toward", 0x200, 0, 0), lo + 0x200)
+        self.assertEqual(deleted, [])
+        self.assertEqual(s.call("place_toward", 0x200, 0, 1), lo)
+        self.assertEqual(deleted, [601])
+
+    def test_packing_moves_out_nothing_when_the_place_has_no_room_in_one_piece(self):
+        s, lo, deleted = self.packing(0x800, 0x100)
+        self.assertEqual(s.call("place_toward", 0x900, -1, 1), 0)
+        self.assertEqual(deleted, [])
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_ROOM"]), 1)
+
     def test_moves_out_a_sample_the_two_patterns_do_not_use(self):
         s = Swap()
         lo = F["DSP_MIN"] + p.DSP_GUARD
@@ -1762,7 +1835,7 @@ class CacheJob(unittest.TestCase):
         s.slot(601, active=False)
         s.uc.mem_write(p.DIR + 601 * 16, word(p.ARENA_L) + word(32) + word(0) + word(7))
         s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: s.set_state("GEN", 8),
-                      begin=s.sym["place"], end=s.sym["place"])
+                      begin=s.sym["place_toward"], end=s.sym["place_toward"])
         s.read_call("start_install", 601)
         self.assertEqual(s.state("J_STATE"), 0, "old cache data must not start a new-generation job")
         self.assertEqual(s.state("J_GEN"), 7)

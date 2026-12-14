@@ -491,11 +491,12 @@ def case_eviction(payload, flash):
 
 
 def case_factory_eviction(payload, flash):
-    """A factory-numbered sample in the file swaps like a user sample: loaded when a pattern needs it, evicted, reloaded."""
+    """A factory-numbered sample in the file swaps like a user sample: loaded when a pattern needs it, evicted, reloaded. The
+    budget holds two patterns' samples and not a third's, so 330 and 331 have to make way for patterns 2 and 3."""
     shift = 50 if firmware.build_of(payload) == "hacktribe" else 40      # the firmware's own import number for 330 and 331
     samples = {**small(range(500, 506)), **{s: (f"s{s}", FRAMES, 48000, "pcm16", s, s + shift) for s in (330, 331)}}
     bank = {0: [500, 501], 1: [330, 331], 2: [502, 503], 3: [504, 505]}
-    box = Box(payload, flash, samples, [500, 501], bank=bank, cap=0x80000, record_dsp=True)
+    box = Box(payload, flash, samples, [500, 501], bank=bank, cap=0x5A000, record_dsp=True)
     box.key("play", 0.2)
     rows, ok, loads, evicted = [], True, 0, False
     for n in (1, 2, 3, 0, 1, 2, 3, 0):
@@ -1780,11 +1781,11 @@ def case_full_dsp_incomplete(payload, flash):
 
 
 def case_room_skip(payload, flash):
-    """Pattern 1 needs 502 and 503 (600000 bytes each) and 512 beside 500 and 501 of pattern 0, in a budget of 1245184 bytes. 502
-    lands behind 501, so 503 finds no place in one piece even with 500 and 501 gone. 512 and the chosen pattern 2's 513 still fit
-    behind 502 and must load while pattern 1 plays its four bars. Before: the loader retried 503 at every step and nothing after it
-    in the part list, nor the target, ever loaded."""
-    samples = {**small([500, 501]), 502: ("r502", 300_000), 503: ("r503", 300_000), **small([512, 513], 20_000)}
+    """Pattern 1 needs 502 (600000 bytes), 503 (700000 bytes) and 512 beside 500 and 501 of pattern 0, in a budget of 1245184
+    bytes. 503 never fits beside 502, even with 500 and 501 gone. 512 and the chosen pattern 2's 513 still fit and must load while
+    pattern 1 plays its four bars. Before: the loader retried 503 at every step and nothing after it in the part list, nor the
+    target, ever loaded."""
+    samples = {**small([500, 501]), 502: ("r502", 300_000), 503: ("r503", 350_000), **small([512, 513], 20_000)}
     box = Box(payload, flash, samples, [500, 501], bank={1: [502, 503, 512], 2: [513]}, cap=0x130000, record_dsp=True)
     box.m.uc.mem_write(BANK + 0x4000 + 37, bytes([3]))           # pattern 1 plays four bars
     box.key("play", 0.2)
@@ -1806,6 +1807,32 @@ def case_room_skip(payload, flash):
                        resident=box.residents(), no_room=box.u32(spec.AUX + spec.AUX_WORDS["A_ROOM"]), asserts=box.m.asserts))]
 
 
+def case_two_ended(payload, flash):
+    """Pattern 0 plays 500 and 501 (80000 bytes each) from the low end of a 1245184-byte budget, pattern 1 needs 502 and 503
+    (600000 bytes each). 502 loads while pattern 0 still plays; once 500 and 501 are free, 503 must find one piece of 600000
+    bytes beside it. Before: 502 lay right behind 501, leaving 160000 bytes in front of it and 485184 behind, and 503 never
+    loaded while pattern 1 played."""
+    out = []
+    samples = {**small([500, 501]), 502: ("r502", 300_000), 503: ("r503", 300_000)}
+    for chain in (False, True):
+        box = Box(payload, flash, samples, [500, 501], bank={1: [502, 503]}, cap=0x130000, record_dsp=True)
+        if chain:
+            box.chain(1, 1)
+        box.key("play", 0.2)
+        if not chain:
+            box.choose(1)
+        switched = box.until(lambda: box.running() == 1, 10.0)
+        loaded = box.until(lambda: box.resident(502) and box.resident(503), 20.0)
+        playing = box.running()
+        pcm = loaded and all(box.dsp_bytes(*box.extent(s)) == wav_pcm(s, 300_000) for s in (502, 503))
+        clean, rows = box.no_overlap()
+        ok = switched and loaded and playing == 1 and pcm and clean and not box.m.asserts
+        out.append(entry("a_switch_" + ("chain" if chain else "selection") + "_leaves_the_free_space_in_one_piece", ok,
+                         dict(switched=switched, loaded=loaded, playing=playing, pcm_equal=pcm, rows=[hex(a) for r in rows for a in r],
+                              resident=box.residents(), no_room=box.u32(spec.AUX + spec.AUX_WORDS["A_ROOM"]), asserts=box.m.asserts)))
+    return out
+
+
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
           case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
@@ -1820,7 +1847,7 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
           case_selection_without_room, case_selection_with_room,
           case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete,
-          case_sample_edit_lists_every_slot, case_room_skip)
+          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended)
 
 
 def group_entries(payload, flash, i):

@@ -1043,12 +1043,12 @@
       },
       "store": {
         "at": "0xC019A400",
-        "length": 8172,
+        "length": 7884,
         "size": 8192
       },
       "protection": {
         "at": "0xC019C400",
-        "length": 7160,
+        "length": 7024,
         "size": 7168
       },
       "persistence": {
@@ -1063,7 +1063,7 @@
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 1728,
+        "length": 2780,
         "size": 4096
       },
       "code_state": {
