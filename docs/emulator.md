@@ -323,6 +323,7 @@ dem Weg.
 | Lesen mit falscher CRC | kein Kartenfehler: die Treiberfunktionen werten die CRC-Bits nie aus (`CRCRD`, `CRCWR`, `TOUTRD`), die Firmware arbeitet mit den beschädigten Bytes; bei der Sampledatei kommt später ihr eigener Fehler (Stock "Format Error", BLECH "bad WAV file") | gemessen, Treiber offline gelesen |
 | Schreiben mit falscher CRC oder abgelehnt | nichts im Treiber merkt es, FatFs findet die fehlenden Daten später: "Card Error" | gemessen |
 | Schreiben ohne Antwort | "Card Error" nach etwa 15 s | gemessen |
+| Zwei Tasks zugleich im Kartentreiber (der UI-Task liest 256 Blöcke, ein zweiter Task liest Block 1 oder ruft die Karteninit) | ohne Sperre hält der `SDCardDriverTask` mit der Assertion `SDCardDriver.cpp` Zeile 465 an (Zeile 205 am Gerät, blau); mit der Sperre (`tools/patch/script_card_lock.s`) wartet der zweite, bis die erste Anfrage durch ist, beide lesen die richtigen Blöcke; auf allen drei Firmwares | gemessen |
 
 Nur die Laufwerksfunktion der Firmware wertet das Schreibschutz-Pin aus
 (`disk_status` `0xC003FEB8` setzt STA_PROTECT, `chk_mounted` macht daraus

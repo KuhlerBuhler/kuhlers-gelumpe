@@ -1098,12 +1098,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109140,
+        "length": 109304,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14684,
+        "length": 14844,
         "size": 14848
       },
       "blechy_block": {
@@ -1228,8 +1228,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 572,
-        "size": 572
+        "length": 564,
+        "size": 564
+      },
+      "state_card_lock": {
+        "at": "0xC018FEF8",
+        "length": 8,
+        "size": 8
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1293,12 +1298,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 100064,
+        "length": 100092,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9808,
+        "length": 9964,
         "size": 14848
       },
       "blechy_block": {
@@ -1423,8 +1428,13 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 2000,
-        "size": 2000
+        "length": 1992,
+        "size": 1992
+      },
+      "state_card_lock": {
+        "at": "0xC018FEF8",
+        "length": 8,
+        "size": 8
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1493,12 +1503,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109140,
+        "length": 109304,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14684,
+        "length": 14844,
         "size": 14848
       },
       "blechy_block": {
@@ -1623,8 +1633,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 572,
-        "size": 572
+        "length": 564,
+        "size": 564
+      },
+      "state_card_lock": {
+        "at": "0xC018FEF8",
+        "length": 8,
+        "size": 8
       },
       "state_more22": {
         "at": "0xC0188A00",
