@@ -187,7 +187,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const modCatalog = el("ul", { className: "ui-card-grid cee-bk-catalog", id: "cee-bk-mod-catalog", hidden: true }, MOD_CATALOG.map(item => card(item, { creator: item.creator, onOpen: () => openDetail(item) })));
   const catalogTitle = el("h1", { className: "cee-home-title", textContent: t("bk.fx") });
   const catalogPage = el("div", { className: "cee-home", id: "cee-bk-page-catalog" }, [
-    el("div", { className: "cee-sec" }, [catalogTitle, el("p", { textContent: t("bk.lead") }), fxCatalog, modCatalog]),
+    el("div", { className: "cee-sec" }, [catalogTitle, el("p", {}, tNodes("bk.lead", { editor: editorLink() })), fxCatalog, modCatalog]),
   ]);
 
   // ---- Editor: effect ---------------------------------------------------------------
@@ -789,7 +789,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     renderFirmware();
     const list = ownList().filter(o => (shelfKind === "mod") === (o.kind === "mod"));
     mineEmpty.hidden = list.length > 0;
-    mineEmpty.textContent = shelfKind === "mod" ? t("bk.mine.empty.mod") : t("bk.mine.empty.fx");
+    mineEmpty.replaceChildren(...tNodes(shelfKind === "mod" ? "bk.mine.empty.mod" : "bk.mine.empty.fx", { editor: editorLink() }));
     mine.replaceChildren(...list.map(o => {
       const p = parse(o);
       const trash = el("button", { type: "button", className: "btn icon sm cee-bk-trash", title: t("bk.remove", { name: p.name }), onclick: () => remove(o.id, p.name) }, [icon("trash")]);
@@ -1276,6 +1276,10 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const name = shelfKind === "mod" ? mod?.name : fx?.name;
     if (shown === "detail") { trail([{ text: t("plugins.page.catalog"), go: () => page("catalog") }, view.name]); return; }
     trail(shown === "editor" ? [t("bk.page.editor"), ...(name ? [name] : [])] : [shown in MINE ? mineTitle.textContent : t(PAGES.find(p => p[0] === shown)[1])]);
+  }
+  /** The word "editor" inside a sentence, opening the same page as the sidebar entry. */
+  function editorLink() {
+    return el("button", { type: "button", className: "cee-text-link cee-bk-editor-link", textContent: t("bk.editor.link"), onclick: () => page("editor") });
   }
   function page(id) {
     if (!PAGE_NODES[id]) id = "catalog";
