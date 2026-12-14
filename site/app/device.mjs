@@ -231,8 +231,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   }
 
   /** Ends the connection to a real device or to the emulator; always possible, also while a request is in flight. `note` follows the message. */
-  async function disconnect({ note = "" } = {}) {
-    autoConnect?.manualDisconnect();
+  async function disconnect({ note = "", hold = true } = {}) {
+    if (hold) autoConnect?.manualDisconnect();
     connection++;
     const lost = session;
     if (!lost) return false;
@@ -483,6 +483,8 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     /** The mode menu chose the real device. */
     chosen: () => autoConnect?.chosen(),
     disconnect,
+    /** "Emulator" was chosen: a real device's session ends (its display mirror, LEDs and inputs with it); the emulator's own stays. */
+    leaveReal: () => (session && session.port !== emulator() ? disconnect({ hold: false }) : false),
     showDecision,
     /** A firmware came in: a real device still waiting for its rehearsal gets it now. */
     firmwareChanged() {
