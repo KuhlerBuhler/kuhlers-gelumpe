@@ -95,8 +95,9 @@ MORE3_END = 0xC0170000           # no patch touches it and the emulator never wr
 MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
 MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
                                  # end; Hacktribe's groove table (file 0x143C00, 96 slots of 0x140) is user data up to 0xC014B300, its empty slots are FF too
-LANG = 0xC016C000                # the top 16 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
-LANG_END = MORE3_END             # so the runtime's code stops below it
+LANG = 0xC016DC00                # the top 9 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
+LANG_END = MORE3_END             # so the runtime's code stops below it; lang-de uses 7760 bytes on Hacktribe (measured 2026-12-14),
+                                 # tools/lang/lang_patch.mjs stops the build when it runs past LANG_END
 RUNTIME = 0xC01AE000
 POOL = 0xC276F000                # the plugin pool, in RAM above the image (data/patch-ram.mjs HIGH_RUNS), between the sample swap's
                                  # LIST and its upper cache (sample_swap.py:PLUGIN_POOL); the loader zeroes entries and variables
