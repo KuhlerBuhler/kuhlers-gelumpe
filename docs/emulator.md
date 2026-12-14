@@ -596,6 +596,10 @@ Gerät, aber noch zu schnell für einen Interpreter.
 
 Snapshots, gemerkte Ergebnisse, parallele Boots (`GELUMPE_JOBS`) und `GELUMPE_CACHE=off` stehen in [development.md](development.md#laufzeit-der-tests). `server.py --unthrottled` (nur für Tests) läuft ohne Echtzeit-Bremse und meldet die Gerätezeit alle 20 ms.
 
+Ein Fall darf nicht an der genauen Millisekunde nach `ready` hängen. Verschiebt neuer Code das Layout, landet zum
+Beispiel der DSP-Upload der Firmware beim Start ein paar ms später. Snapshots erst nach rund 0,5 s Pause nehmen, und
+nur die zeitkritische Eingabe verzögern (etwa einen Knopf direkt nach dem Start eines Plugins), nicht den ganzen Fall.
+
 ### Tempo des Emulators
 
 Der Karten-Import liest rund 1000 Sektoren je Gerätesekunde. Die ganze Datei (44000 Sektoren) braucht rund 44 s Gerätezeit; schneller
