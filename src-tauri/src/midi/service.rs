@@ -756,10 +756,12 @@ fn dispatch_events(session: Arc<Session>, rx: Receiver<Incoming>) {
         }
     }
 }
+/// Assembles SysEx messages from the driver's packets. The app only reads SysEx replies, so channel and system
+/// messages, clock, active sensing and stray data bytes are dropped here instead of costing queue credit and two IPC
+/// round trips each in the renderer.
 #[derive(Default)]
 struct Framer {
     pending: Vec<u8>,
-    expected: usize,
 }
 impl Framer {
     fn feed(
@@ -768,35 +770,26 @@ impl Framer {
         mut emit: impl FnMut(Vec<u8>) -> Result<(), ()>,
     ) -> Result<(), ()> {
         for &byte in bytes {
-            if byte >= 0xf8 {
-                emit(vec![byte])?;
-                continue;
-            }
-            if self.pending.is_empty() {
-                self.expected = match byte {
-                    0x80..=0xbf | 0xe0..=0xef => 3,
-                    0xc0..=0xdf | 0xf1 | 0xf3 => 2,
-                    0xf2 => 3,
-                    0xf6 => 1,
-                    0xf0 => MAX_FRAME,
-                    _ => return Err(()),
-                };
-                self.pending.push(byte);
-            } else {
-                if byte >= 0x80 && !(self.pending[0] == 0xf0 && byte == 0xf7) {
-                    return Err(());
+            match byte {
+                0xf8..=0xff => {}
+                0xf0 => {
+                    self.pending.clear();
+                    self.pending.push(byte);
                 }
-                if self.pending.len() >= MAX_FRAME {
-                    return Err(());
+                0xf7 if !self.pending.is_empty() => {
+                    self.pending.push(byte);
+                    let frame = std::mem::take(&mut self.pending);
+                    validate_frame(&frame).map_err(|_| ())?;
+                    emit(frame)?;
                 }
-                self.pending.push(byte);
-            }
-            if (self.pending[0] == 0xf0 && byte == 0xf7)
-                || (self.pending[0] != 0xf0 && self.pending.len() == self.expected)
-            {
-                let frame = std::mem::take(&mut self.pending);
-                validate_frame(&frame).map_err(|_| ())?;
-                emit(frame)?;
+                0x80..=0xf7 => self.pending.clear(),
+                _ if self.pending.is_empty() => {}
+                _ => {
+                    if self.pending.len() >= MAX_FRAME {
+                        return Err(());
+                    }
+                    self.pending.push(byte);
+                }
             }
         }
         Ok(())
@@ -1068,12 +1061,12 @@ mod tests {
                 }),
             )
             .unwrap();
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         until(|| blocked.load(Ordering::SeqCst));
         {
             let mut callback = fake.callback.lock().unwrap();
             for _ in 0..INBOUND_QUEUE + 2 {
-                callback.as_mut().unwrap()(&[0x90, 60, 127]);
+                callback.as_mut().unwrap()(&[0xf0, 60, 0xf7]);
             }
         }
         assert!(service.send(&id, vec![0x90, 60, 0]).is_err());
@@ -1119,10 +1112,10 @@ mod tests {
                 }),
             )
             .unwrap();
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         until(|| blocked.load(Ordering::SeqCst));
         for _ in 0..INBOUND_QUEUE {
-            fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+            fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         }
         fake.removed.store(true, Ordering::SeqCst);
         until(|| service.0.workers.load(Ordering::SeqCst) == 0);
@@ -1148,7 +1141,7 @@ mod tests {
         for _ in 0..4 {
             let (id, rx) = open(&service);
             for _ in 0..INBOUND_QUEUE / 4 {
-                fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+                fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
                 assert!(matches!(
                     rx.recv_timeout(Duration::from_secs(1)).unwrap(),
                     Event::Message { .. }
@@ -1157,7 +1150,7 @@ mod tests {
             close_released(&service, &id);
         }
         let (id, rx) = open(&service);
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         assert!(
             matches!(
                 rx.recv_timeout(Duration::from_secs(1)).unwrap(),
@@ -1171,12 +1164,12 @@ mod tests {
     fn matching_ack_frees_credit_even_for_a_closed_prior_session() {
         let (service, fake, _) = setup();
         let (id, rx) = open(&service);
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         let Event::Message { sequence, .. } = rx.recv_timeout(Duration::from_secs(1)).unwrap()
         else {
             panic!("message missing")
         };
-        assert_eq!(service.read(&id, sequence).unwrap(), [0x90, 60, 127]);
+        assert_eq!(service.read(&id, sequence).unwrap(), [0xf0, 60, 0xf7]);
         assert!(service.read("wrong-session", sequence).is_err());
         assert!(service.ack("wrong-session", sequence).is_err());
         assert!(service.ack(&id, sequence + 1).is_err());
@@ -1185,7 +1178,7 @@ mod tests {
         assert!(service.read(&id, sequence).is_err());
         assert!(service.ack(&id, sequence).is_err());
         let (next, rx) = open(&service);
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         let Event::Message {
             sequence: next_sequence,
             ..
@@ -1202,7 +1195,7 @@ mod tests {
         let (service, fake, _) = setup();
         let (id, rx) = open(&service);
         for _ in 0..INBOUND_QUEUE {
-            fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+            fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
             assert!(matches!(
                 rx.recv_timeout(Duration::from_secs(1)).unwrap(),
                 Event::Message { .. }
@@ -1213,7 +1206,7 @@ mod tests {
         close_released(&service, &id);
         service.document_loaded();
         let (next, rx) = open(&service);
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         assert!(matches!(
             rx.recv_timeout(Duration::from_secs(1)).unwrap(),
             Event::Message { .. }
@@ -1235,7 +1228,7 @@ mod tests {
                 Event::Message { .. }
             ));
         }
-        fake.callback.lock().unwrap().as_mut().unwrap()(&[0x90, 60, 127]);
+        fake.callback.lock().unwrap().as_mut().unwrap()(&[0xf0, 60, 0xf7]);
         assert!(
             matches!(
                 rx.recv_timeout(Duration::from_secs(1)).unwrap(),
@@ -1286,6 +1279,42 @@ mod tests {
         assert!(
             matches!(rx.recv_timeout(Duration::from_secs(1)).unwrap(),Event::Error{code,..} if code=="transport_timeout")
         );
+        close_released(&service, &id);
+    }
+    #[test]
+    fn traffic_besides_sysex_never_overflows_the_input_queue() {
+        let (service, fake, _) = setup();
+        let (id, rx) = open(&service);
+        let feed = |bytes: &[u8]| fake.callback.lock().unwrap().as_mut().unwrap()(bytes);
+        // Clock, active sensing, knob and pad messages and a stray data byte, all unacknowledged
+        // while the renderer is busy, far more than INBOUND_QUEUE of them.
+        for _ in 0..INBOUND_QUEUE * 8 {
+            feed(&[0xf8]);
+            feed(&[0xfe]);
+            feed(&[0xb0, 74, 12]);
+            feed(&[0x90, 60, 127]);
+            feed(&[0x40]);
+        }
+        feed(&[0xf0, 1, 2, 0xf7]);
+        assert!(
+            matches!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), Event::Message { bytes, .. } if bytes == [0xf0, 1, 2, 0xf7]),
+            "the SysEx reply must be the first and only event"
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
+        close_released(&service, &id);
+    }
+    #[test]
+    fn sysex_split_across_packets_with_realtime_bytes_inside_arrives_whole() {
+        let (service, fake, _) = setup();
+        let (id, rx) = open(&service);
+        let feed = |bytes: &[u8]| fake.callback.lock().unwrap().as_mut().unwrap()(bytes);
+        feed(&[0xf0, 1, 2]);
+        feed(&[0xf8, 0xfe]);
+        feed(&[3, 4, 0xf7, 0xf8]);
+        assert!(
+            matches!(rx.recv_timeout(Duration::from_secs(1)).unwrap(), Event::Message { bytes, .. } if bytes == [0xf0, 1, 2, 3, 4, 0xf7])
+        );
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
         close_released(&service, &id);
     }
     #[test]
@@ -1421,7 +1450,7 @@ mod tests {
         );
         let mut late_callback = f.callback.lock().unwrap().take().unwrap();
         close_released(&s, &id);
-        late_callback(&[0x90, 1, 2]);
+        late_callback(&[0xf0, 1, 0xf7]);
         assert!(rx.try_recv().is_err());
     }
     #[test]

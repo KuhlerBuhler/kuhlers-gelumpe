@@ -236,6 +236,9 @@
   gap: var(--space-2);
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-border-muted);
+  /* lifts Weiter and Zurück above the toasts instead of leaving them under the bubble at the bottom right */
+  position: sticky;
+  bottom: var(--toast-room, 0px);
 }
 
 .cee-patch-nav > :not(#cee-patch-back) { margin-left: auto; }
