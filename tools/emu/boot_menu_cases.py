@@ -7,7 +7,8 @@ loads the file into RAM and starts it from the reset path. A start without MENU,
 file that is not a whole sampler firmware go on with the running image. The started image boots to the main screen, the flash
 sees no erase and no program command on the way, and a panel turned during the start does not stop it. With e2sSample.all on the
 card the loading bar holds the start image on the display before the menu opens; the menu still draws. With nine files every
-step moves the choice by one and stops at both ends, and WRITE starts each of the nine.
+step moves the choice by one and stops at both ends, and WRITE starts each of the nine. The name does not matter: lowercase,
+spaces, an umlaut, digits only and a name longer than the menu keeps are listed and started (opened by the short name).
 
 Both builds take only a file with the Sampler's head. Red and Hacktribe compare the first 0x80 bytes of the image with the running one,
 the blue only the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so a
@@ -483,9 +484,37 @@ def case_start_each_high(payload, flash=None):
     return start_each(payload, range(5, NINE))
 
 
+ANY_NAMES = ("test.vsb", "my firmware 1.5.VSB", "Größe.vsb", "1234.VSB",
+             "blechtribe-1.5.0-beta-red-hacktribe-2.02-sample-swap-copy-from-the-download-folder (1).VSB")
+
+
+def case_any_name(payload, flash=None):
+    """The name does not matter: a file with a lowercase ending, spaces, an umlaut, digits only or a name longer than a row is
+    listed and started, each alone on the card."""
+    out = []
+    for i, name in enumerate(ANY_NAMES, 1):
+        dev = boot(payload, {f"{FOLDER}/{name}": vsb(marked(payload))})
+        s = state(dev)
+        shown_name = dev.read(0xC3BF0600, 0x40).split(b"\0")[0]
+        up(dev, MENU)
+        dev.press(MENU)
+        hits = resets(dev)
+        dev.press(WRITE, 0.05)
+        t = 0.0
+        while not hits and t < 20.0:
+            dev.run(0.25)
+            t += 0.25
+        dev.run(1.0)
+        code = runs(dev, marked(payload))
+        out.append(entry(f"any_name_starts_{i}", s[3] == 1 and len(hits) == 1 and code and not dev.m.asserts,
+                         f"{name!r}: count {s[3]}, shown {shown_name}, jump after {t} s ({len(hits)} reset path entries), "
+                         f"the chosen image in RAM {code}"))
+    return out
+
+
 GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
           case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high, case_tail,
-          case_red_from_blue)
+          case_red_from_blue, case_any_name)
 
 
 def group_entries(payload, flash, i):
