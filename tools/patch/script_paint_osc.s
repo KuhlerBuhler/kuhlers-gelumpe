@@ -369,10 +369,9 @@ paint_input:
     cmp r0, #34
     bne pi_pass
 paint_input_end:
-    ldrb r0, [r6, #0x0e]
-    cmp r0, #0
+    ldrb r1, [r6, #0x0e]
     ldrb r0, [r4, #PO_DRAW]
-    moveq r1, #0
+    cmp r1, #0
     strbeq r1, [r4, #PO_DRAW]       ; the release ends the touch, it goes where the press went
     beq pi_owner
     cmp r0, #0
@@ -436,18 +435,13 @@ pi_pass:
     mov r0, #0
     pop {r4-r8, pc}
 
-; r4 = PAINT -> r0 1 when a touch or TAP belongs to DRAW WAVE: SHIFT held, the selected part on 498, the main screen, no app;
-; r5 the block. Clobbers r1 to r3, r12.
+; r4 = PAINT -> r0 1 when a touch or TAP belongs to DRAW WAVE: the picture of the wave stands (paint_may_show: SHIFT held or a
+; stroke painting, the selected part on 498, the main screen, no app); r5 the block. Clobbers r1 to r3, r12.
 paint_may_paint:
     push {lr}
     bl paint_block
     movs r5, r0
     popeq {pc}
-    ldr r1, =MENU_STATE
-    ldrb r1, [r1, #KP_SHIFT]
-    cmp r1, #1
-    movne r0, #0
-    popne {pc}
     bl paint_on_wave
     bl paint_may_show
     pop {pc}
@@ -457,14 +451,13 @@ paint_may_paint:
 paint_claim:
     push {lr}
     bl paint_may_paint
-    cmp r0, #0
-    moveq r0, #2
+    rsb r0, r0, #2
     strb r0, [r4, #PO_DRAW]
     mov r1, #0xFF
     strb r1, [r4, #PO_LASTX]
     pop {pc}
 
-; TAP while SHIFT is held and the selected part plays 498 on the main screen: a new random wave, none of it (press nor
+; TAP while the picture of the wave stands (SHIFT held on 498 on the main screen): a new random wave, none of it (press nor
 ; release) reaching the firmware. Any other TAP is the firmware's.
 pi_tap:
     ldrb r0, [r6, #0x0e]
@@ -495,7 +488,6 @@ paint_random:
     ldr r0, [r0]
     ldr r12, [r4, #PO_RNG]
     eor r12, r12, r0
-    eor r12, r12, r0, lsl #16
     orr r12, r12, #1
     mov r1, #0
 prn_level:
