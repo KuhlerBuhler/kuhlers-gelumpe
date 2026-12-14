@@ -278,6 +278,8 @@ def case_bad_files(payload, flash=None):
     vectors = vsb(payload[:0x10] + b"\0\0\0\0" + payload[0x14:])
     reset = vsb(payload[:0x70] + b"\0\0\0\0" + payload[0x74:])
     return [bad_file(payload, short, "FILE HAS WRONG SIZE", "short_file"),
+            bad_file(payload, b"", "FILE HAS WRONG SIZE", "empty_file"),
+            bad_file(payload, bytes(0x100), "FILE HAS WRONG SIZE", "void_file"),
             bad_file(payload, longer, "FILE HAS WRONG SIZE", "long_file"),
             bad_file(payload, blue_head, "WRONG FIRMWARE FILE", "blue_header"),
             bad_file(payload, vectors, "WRONG FIRMWARE FILE", "other_vectors"),

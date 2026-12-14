@@ -375,8 +375,8 @@ def main():
         p.error("get and put need FILE")
     select = FX if a.fx else ORIGINAL if a.original else 0
     data = open(a.file, "rb").read() if a.what == "put" else None
-    if a.what == "put" and select == 0 and len(data) != VSB_SIZE:
-        raise SystemExit(f"{a.file}: {len(data)} bytes, a SYSTEM.VSB has {VSB_SIZE}")
+    if a.what == "put" and select in (0, ORIGINAL) and len(data) != VSB_SIZE:
+        raise SystemExit(f"{a.file}: {len(data)} bytes, a firmware file has {VSB_SIZE}")
     if a.what == "put" and a.fx and collection_problem(data):
         raise SystemExit(f"{a.file}: {collection_problem(data)}")
     link = Link(mido_ask(), mido_pipe())
