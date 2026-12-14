@@ -1723,7 +1723,8 @@ class Place(unittest.TestCase):
         self.assertEqual(side(601, 0x700), (0, 0))
         self.assertEqual(side(602, 0xA00), (0, 1))
         s.uc.mem_write(F["CURSOR"], word(lo + 0x1000))
-        self.assertEqual(side(601, 0x700), (0xFFFFFFFF, 0), "the cursor is at the budget's end already")
+        self.assertEqual(side(601, 0x700), (0xFFFFFFFF, 1), "the cursor is at the budget's end already")
+        self.assertEqual(side(602, 0x100), (0, 1))
 
     def packing(self, live, leftover):
         s = Swap()
