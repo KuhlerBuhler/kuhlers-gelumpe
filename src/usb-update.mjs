@@ -75,6 +75,8 @@ async function writeChecked(sender, bytes, model, onProgress, other = false) {
  */
 export function storeUpdateFile(session, patched, original, onProgress) {
   return session.exclusive(async () => {
+    // nothing at or under VOID_SIZE is a firmware: refused before the card is touched, so an old SYSTEM.VSB is not emptied for it
+    if (!(patched?.length > VOID_SIZE) || (original && !(original.length > VOID_SIZE))) throw new TextError("usbboot.notVsb");
     const model = await prepare(session);
     const total = patched.length + (original?.length ?? 0);
     if (original) await writeChecked(session.sender, original, model, done => onProgress?.(done, total), true);

@@ -179,3 +179,13 @@ test("a stopped Doom send leaves no doom.bin, and a BLECHTRIBE from before the D
   old.sim.doom = false;
   await assert.rejects(storeDoom(old.session, { bin: fill(100, 12), wad: fill(100, 13) }), /kann Doom noch nicht über USB/);
 });
+
+test("an empty or void-sized file is refused before the card is touched", async () => {
+  const card = new Map([["SYSTEM.VSB", fill(0x200100, 1)]]);
+  const { session } = await device(card);
+  for (const bad of [new Uint8Array(0), new Uint8Array(VOID_SIZE)]) {
+    await assert.rejects(storeUpdateFile(session, bad, null), /keine ganze Firmware-Datei/);
+    await assert.rejects(storeUpdateFile(session, fill(70000, 2), bad), /keine ganze Firmware-Datei/);
+  }
+  assert.deepEqual(card.get("SYSTEM.VSB"), fill(0x200100, 1), "SYSTEM.VSB on the card is untouched");
+});

@@ -431,7 +431,7 @@ menu_exit_rs:
     mov r0, #1
     b menu_exit_screen
 
-; RESAMPLING (72): ready says press PLAY; a running take says so in the title and its length and how long it may get in the value;
+; RESAMPLING (72): ready says press PLAY, or PLAY and the room a take may take when user-samples knows it; a running take says so in the title and its length and how long it may get in the value;
 ; a kept one "n:" and the sample there now, or that the number is new (script_menu.s:menu_us_pick). The firmware draws the
 ; third line on the value's row from column 28 (script_menu.s:menu_texts), so it stays empty. What user-samples said stands in
 ; place of the value.
@@ -448,8 +448,21 @@ menu_text_rs:
     beq menu_text_rs_run
     cmp r6, #2
     beq menu_text_rs_kept
+    bl rs_api                   ; ready: how long a take may get (user-samples US_API +0x2C), "PLAY 57.7s free"
+    movs r12, r0
+    addne r12, r12, #0x2C
+    blxne r12
+    movs r6, r0
     add r0, r5, #M_VALUE
-    ldr r1, =str_rs_play
+    ldreq r1, =str_rs_play
+    beq menu_text_rs_play
+    ldr r1, =str_rs_playfree
+    bl menu_copy
+    mov r1, r0
+    mov r0, r6
+    bl rs_seconds
+    ldr r1, =str_rs_free
+menu_text_rs_play:
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
 menu_text_rs_run:
@@ -566,6 +579,10 @@ str_rs_title:
     .asciz "RESAMPLING"
 str_rs_play:
     .asciz "press PLAY"
+str_rs_playfree:
+    .asciz "PLAY "
+str_rs_free:
+    .asciz " free"
 str_rs_now:
     .asciz "Now Sampling!"
 .align 4
