@@ -34,6 +34,9 @@ the first one and why, until EXIT; 0xC00595F8 and 0xC005964C give its title and 
 
 With EXIT held at power-on, without a bank or without the file, nothing loads and the list is Korg's, 409 records.
 
+DELETE SAMPLE (us_delete, the vector's +40) takes a sample's entry out of the file, which gets smaller at once, through the swap file
+e2sSample.del; the load finishes a copy a power cut interrupted (del_recover) before it reads the file.
+
     python3 tools/patch/user_samples.py --vsb SYSTEM.VSB [--out data/patches/user-samples-synth.json]
 """
 
@@ -177,6 +180,12 @@ TAKE_SLOT = 0xFFFF              # U_SLOT of a take that is not in the sample fil
 RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
 RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, [User] number (0: none)
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
+# ---- DELETE SAMPLE: the file is written again without the entry, through a swap file next to it (us_delete)
+FA_READ, FA_CREATE_WRITE, FA_CREATE_RW = 0x01, 0x0A, 0x0B   # FA_CREATE_ALWAYS makes a file anew: the FatFs's only way to shorten one
+DEL_BLOCK = 0x2000              # a block of the copy and of the read back: BUF holds two
+RT_X = 0x8C                     # 36 bytes: source file, its offset, other file, its offset, 0 copy or 1 compare, bytes left; the second part
+RT_MAGIC = 0xB0                 # 16 bytes: the first bytes of the head, written into the swap file last
+SAW_REC = OSC_TABLE + SAW * OSC_STRIDE   # what a [User] record plays again when the samples move up
 
 
 def sha(data):
@@ -246,6 +255,7 @@ load:
     bne ld_out
 ld_go:
     bl make_path
+    bl del_recover
     ldr r0, =FIL
     mov r1, #0
     mov r2, #0x400
@@ -1059,6 +1069,7 @@ us_api:
     b us_rec_stop
     b us_rec_pos
     b us_rec_write
+    b us_delete
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -2241,6 +2252,10 @@ store_one:
     cmp r0, r1                  ; a take has no record in the file to change
     moveq r0, #{E_FILE}
     popeq {{r5, pc}}
+    ldr r0, [r11, #{S_STATUS}]  ; a DELETE SAMPLE the start has to finish: the file does not match the list yet
+    cmp r0, #{ST_NOTALL}
+    moveq r0, #{E_FILE}
+    popeq {{r5, pc}}
     bl make_path
     ldr r0, =FIL
     bl fil_clear
@@ -2705,6 +2720,594 @@ rb_esli:
 rb_card:
     mov r0, #{E_CARD}
     pop {{r4, r5, r8, r9, pc}}
+
+.pool
+
+; ----------------------------------------------------- DELETE SAMPLE
+; The file gets smaller at once: the entry's bytes go, the entries behind it move up, the head gets their new offsets. The 2.02
+; FatFs has no f_truncate, f_unlink or f_rename, only FA_CREATE_ALWAYS shortens a file (to 0, with its own cluster code). So the
+; new file is written whole as e2sSample.del next to the old one, read back against it, and only then gets the head's first 16
+; bytes (until then they are 0); then the old file is made anew from it, read back, and the swap file emptied. A start that
+; finds a swap file with its head mark finishes that copy before the load (del_recover): a power cut leaves the old file or
+; the new one, never half of one.
+
+; r0 = [User] number -> r0 = E_OK when its entry is out of the file and the samples behind it moved up in the list as after a
+; new start (their values stay in the DSP); E_K (no such sample, or a take not in the file), E_OFF (not ready, a take runs),
+; E_FILE (no file, or its head does not point where the load found the sample) or E_CARD (the old file is left as it was,
+; unless the copy back failed: then the next start finishes it)
+us_delete:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    mov r9, r0
+    ldr r1, [r11, #{S_LOADED}]
+    sub r0, r0, #1
+    cmp r0, r1
+    movhs r0, #{E_K}
+    bhs ud_out
+    ldr r4, =UT
+    add r4, r4, r0, lsl #6
+    ldrh r0, [r4, #{U_SLOT}]
+    ldr r1, ={TAKE_SLOT:#x}
+    cmp r0, r1
+    moveq r0, #{E_K}
+    beq ud_out
+    ldr r0, [r10, #{RT_REC}]
+    cmp r0, #0
+    movne r0, #{E_OFF}
+    bne ud_out
+    bl ui_ready
+    cmp r0, #0
+    bne ud_out
+    ldr r0, =FIL
+    bl fil_clear
+    bl make_path
+    bl del_path
+    ldr r0, =FIL
+    ldr r1, =PATH
+    mov r2, #{FA_READ_WRITE}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    movne r0, #{E_FILE}
+    bne ud_out
+    ldr r0, =FIL
+    mov r1, #0
+    ldr r2, =HDR
+    mov r3, #0x1000
+    ldr ip, ={F_READ:#x}
+    bl fat_io
+    cmp r0, #0
+    movne r0, #{E_CARD}
+    bne ud_close
+    ldr r1, =HDR
+    ldr r0, [r1]
+    ldr r2, =0x20733265         ; "e2s "
+    cmp r0, r2
+    ldreq r0, [r1, #4]
+    ldreq r2, =0x706d6173       ; "samp"
+    cmpeq r0, r2
+    movne r0, #{E_FILE}
+    bne ud_close
+    ldr r8, =FIL
+    ldr r8, [r8, #{FIL_SIZE}]   ; r8: the old size
+    ldrh r0, [r4, #{U_SLOT}]
+    add r1, r1, #16
+    ldr r5, [r1, r0, lsl #2]    ; r5: the entry's offset
+    ldr r0, [r4, #{U_ENTRY}]
+    cmp r0, r5
+    bne ud_bad
+    cmp r5, #0x1000
+    blo ud_bad
+    cmp r5, r8
+    bhs ud_bad
+    mov r6, r8                  ; r6: where the next entry starts, or the file's end
+    ldr r2, ={SLOTS}
+ud_end:
+    subs r2, r2, #1
+    bmi ud_span
+    ldr r3, [r1, r2, lsl #2]
+    cmp r3, r5
+    bls ud_end
+    cmp r3, r6
+    movlo r6, r3
+    b ud_end
+ud_span:
+    sub r7, r6, r5              ; r7: the bytes that go
+    ldr r2, ={SLOTS}
+ud_head:
+    subs r2, r2, #1
+    bmi ud_swap
+    ldr r3, [r1, r2, lsl #2]
+    cmp r3, r5
+    blo ud_head
+    cmp r3, r6
+    movlo r3, #0
+    subhs r3, r3, r7
+    str r3, [r1, r2, lsl #2]
+    b ud_head
+ud_swap:
+    ldr r0, =SRC_FIL
+    bl fil_clear
+    ldr r0, =SRC_FIL
+    ldr r1, =ESLI_BUF
+    mov r2, #{FA_CREATE_RW}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =HDR                ; the head without its mark: the mark makes the swap file complete, it comes last
+    add r1, r10, #{RT_MAGIC}
+    ldmia r0, {{r2, r3, ip, lr}}
+    stmia r1, {{r2, r3, ip, lr}}
+    mov r2, #0
+    mov r3, #0
+    mov ip, #0
+    mov lr, #0
+    stmia r0, {{r2, r3, ip, lr}}
+    ldr r0, =SRC_FIL
+    mov r1, #0
+    ldr r2, =HDR
+    mov r3, #0x1000
+    ldr ip, ={F_WRITE:#x}
+    bl fat_io
+    cmp r0, #0
+    bne ud_fail
+    bl ud_parts
+    ldr r0, =FIL
+    ldr r1, =SRC_FIL
+    bl del_copy2
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =SRC_FIL
+    ldr r0, [r0, #{FIL_SIZE}]
+    sub r1, r8, r7
+    cmp r0, r1
+    bne ud_fail
+    ldr r0, =SRC_FIL            ; f_close syncs: data, then the size in the folder
+    bl {F_CLOSE:#x}
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =SRC_FIL
+    bl fil_clear
+    ldr r0, =SRC_FIL
+    ldr r1, =ESLI_BUF
+    mov r2, #{FA_READ_WRITE}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =SRC_FIL            ; read back: the head, then both parts against the old file
+    mov r1, #0
+    ldr r2, =BUF
+    mov r3, #0x1000
+    ldr ip, ={F_READ:#x}
+    bl fat_io
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =BUF
+    ldr r1, =HDR
+    mov r2, #0x1000
+ud_hcmp:
+    subs r2, r2, #4
+    bmi ud_hok
+    ldr r3, [r0, r2]
+    ldr ip, [r1, r2]
+    cmp r3, ip
+    beq ud_hcmp
+    b ud_fail
+ud_hok:
+    bl ud_parts
+    ldr r0, =FIL
+    ldr r1, =SRC_FIL
+    bl del_cmp2
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =SRC_FIL
+    mov r1, #0
+    add r2, r10, #{RT_MAGIC}
+    mov r3, #16
+    ldr ip, ={F_WRITE:#x}
+    bl fat_io
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    cmp r0, #0
+    bne ud_fail
+    ldr r0, =HDR                ; the head in RAM as the new file has it
+    add r1, r10, #{RT_MAGIC}
+    ldmia r1, {{r2, r3, ip, lr}}
+    stmia r0, {{r2, r3, ip, lr}}
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    bl del_finish
+    mov r4, r0
+    bl del_live
+    cmp r4, #0
+    moveq r0, #{E_OK}
+    beq ud_out
+    mov r0, #{ST_NOTALL}        ; the file may be half copied until the next start finishes it: no import or WRITE on it
+    str r0, [r11, #{S_STATUS}]
+    mov r0, #{E_CARD}
+    b ud_out
+ud_bad:
+    mov r0, #{E_FILE}
+    b ud_close
+ud_fail:                        ; before the mark: the old file is untouched, the swap file is emptied
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    bl del_empty
+    mov r0, #{E_CARD}
+ud_close:
+    mov r4, r0
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    mov r0, r4
+ud_out:
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; the two parts of the new file in RT_X (r5 the entry, r6 its end, r8 the old size): RT_X+4/+12 and +20 for the part before the
+; entry, RT_X+0x18 .. for the part behind it (offset in the old file, in the new one, bytes). Keeps r4 to r11.
+ud_parts:
+    add r0, r10, #{RT_X}
+    mov r1, #0x1000
+    str r1, [r0, #4]
+    str r1, [r0, #12]
+    sub r1, r5, #0x1000
+    str r1, [r0, #20]
+    str r6, [r0, #24]
+    str r5, [r0, #28]
+    sub r1, r8, r6
+    str r1, [r0, #32]
+    bx lr
+
+; r0 = old file, r1 = new file: the two parts of ud_parts copied (del_copy2) or compared (del_cmp2) -> r0 = 0 when all went
+del_cmp2:
+    mov r2, #1
+    b d2_go
+del_copy2:
+    mov r2, #0
+d2_go:
+    push {{r4, lr}}
+    add r4, r10, #{RT_X}
+    str r0, [r4]
+    str r1, [r4, #8]
+    str r2, [r4, #16]
+    bl del_move
+    cmp r0, #0
+    popne {{r4, pc}}
+    ldr r0, [r4, #24]
+    str r0, [r4, #4]
+    ldr r0, [r4, #28]
+    str r0, [r4, #12]
+    ldr r0, [r4, #32]
+    str r0, [r4, #20]
+    bl del_move
+    pop {{r4, pc}}
+
+; r0 = source file, r1 = other file, r2 = bytes from offset 0 of both: copied (del_copy) or compared (del_cmp) -> r0 = 0 when all went
+del_cmp:
+    mov r3, #1
+    b dw_go
+del_copy:
+    mov r3, #0
+dw_go:
+    add ip, r10, #{RT_X}
+    str r0, [ip]
+    str r1, [ip, #8]
+    str r3, [ip, #16]
+    str r2, [ip, #20]
+    mov r0, #0
+    str r0, [ip, #4]
+    str r0, [ip, #12]
+; RT_X: source file and offset, other file and offset, 0 copy or 1 compare, bytes -> r0 = 0 when every block was moved or equal
+del_move:
+    push {{r4, r5, r6, lr}}
+    add r4, r10, #{RT_X}
+dm_loop:
+    ldr r5, [r4, #20]
+    cmp r5, #0
+    moveq r0, #0
+    popeq {{r4, r5, r6, pc}}
+    cmp r5, #{DEL_BLOCK:#x}
+    movhi r5, #{DEL_BLOCK:#x}
+    ldr r0, [r4]
+    ldr r1, [r4, #4]
+    ldr r2, =BUF
+    mov r3, r5
+    ldr ip, ={F_READ:#x}
+    bl fat_io
+    cmp r0, #0
+    bne dm_out
+    ldr r6, [r4, #16]
+    ldr r0, [r4, #8]
+    ldr r1, [r4, #12]
+    cmp r6, #0
+    ldreq r2, =BUF
+    ldreq ip, ={F_WRITE:#x}
+    ldrne r2, =BUF + {DEL_BLOCK:#x}
+    ldrne ip, ={F_READ:#x}
+    mov r3, r5
+    bl fat_io
+    cmp r0, #0
+    bne dm_out
+    cmp r6, #0
+    beq dm_next
+    ldr r0, =BUF
+    add r1, r0, #{DEL_BLOCK:#x}
+    mov r2, r5
+dm_cmp:
+    subs r2, r2, #1
+    bmi dm_next
+    ldrb r3, [r0, r2]
+    ldrb ip, [r1, r2]
+    cmp r3, ip
+    beq dm_cmp
+    mov r0, #1
+    b dm_out
+dm_next:
+    ldr r0, [r4, #4]
+    add r0, r0, r5
+    str r0, [r4, #4]
+    ldr r0, [r4, #12]
+    add r0, r0, r5
+    str r0, [r4, #12]
+    ldr r0, [r4, #20]
+    sub r0, r0, r5
+    str r0, [r4, #20]
+    b dm_loop
+dm_out:
+    pop {{r4, r5, r6, pc}}
+
+; r0 = file object, r1 = offset, r2 = buffer, r3 = bytes, ip = F_READ or F_WRITE -> r0 = 0 when all were moved
+fat_io:
+    push {{r4, r5, r6, r7, r8, lr}}
+    mov r4, r0
+    mov r5, r2
+    mov r6, r3
+    mov r7, ip
+    bl {F_LSEEK:#x}
+    cmp r0, #0
+    bne fi_fail
+    mov r0, r4
+    mov r1, r5
+    mov r2, r6
+    add r3, r10, #{RT_BR}
+    blx r7
+    cmp r0, #0
+    bne fi_fail
+    ldr r0, [r10, #{RT_BR}]
+    subs r0, r0, r6
+    pop {{r4, r5, r6, r7, r8, pc}}
+fi_fail:
+    mov r0, #1
+    pop {{r4, r5, r6, r7, r8, pc}}
+
+; PATH -> ESLI_BUF: the swap file, the same path ending in "del" instead of "all". Keeps r3 to r11.
+del_path:
+    ldr r0, =PATH
+    ldr r1, =ESLI_BUF
+dp_copy:
+    ldrb r2, [r0], #1
+    strb r2, [r1], #1
+    cmp r2, #0
+    bne dp_copy
+    mov r2, #0x64               ; "d"
+    strb r2, [r1, #-4]
+    mov r2, #0x65               ; "e"
+    strb r2, [r1, #-3]
+    mov r2, #0x6C               ; "l"
+    strb r2, [r1, #-2]
+    bx lr
+
+; the swap file made anew, empty (its name stays on the card: no f_unlink). Keeps r4 to r11.
+del_empty:
+    push {{r4, lr}}
+    ldr r0, =SRC_FIL
+    bl fil_clear
+    ldr r0, =SRC_FIL
+    ldr r1, =ESLI_BUF
+    mov r2, #{FA_CREATE_WRITE}
+    bl {F_OPEN:#x}
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    pop {{r4, pc}}
+
+; the complete swap file (ESLI_BUF) over PATH: PATH made anew, copied, closed, read back, then the swap file emptied -> r0 = 0,
+; or 1 when something failed (the swap file stays complete). Needs r10 = RT. Keeps r4 to r11.
+del_finish:
+    push {{r4, r5, r6, lr}}
+    ldr r0, =SRC_FIL
+    bl fil_clear
+    ldr r0, =FIL
+    bl fil_clear
+    ldr r0, =SRC_FIL
+    ldr r1, =ESLI_BUF
+    mov r2, #{FA_READ}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    bne df_close
+    ldr r4, =SRC_FIL
+    ldr r4, [r4, #{FIL_SIZE}]
+    ldr r0, =FIL
+    ldr r1, =PATH
+    mov r2, #{FA_CREATE_RW}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    bne df_close
+    ldr r0, =SRC_FIL
+    ldr r1, =FIL
+    mov r2, r4
+    bl del_copy
+    cmp r0, #0
+    bne df_close
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    mov r5, r0
+    ldr r0, =FIL
+    bl fil_clear
+    ldr r0, =FIL
+    ldr r1, =PATH
+    mov r2, #{FA_READ}
+    bl {F_OPEN:#x}
+    orrs r0, r0, r5
+    bne df_close
+    ldr r0, =FIL
+    ldr r0, [r0, #{FIL_SIZE}]
+    cmp r0, r4
+    bne df_close
+    ldr r0, =SRC_FIL
+    ldr r1, =FIL
+    mov r2, r4
+    bl del_cmp
+    mov r6, r0
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    movs r0, r6
+    movne r0, #1
+    popne {{r4, r5, r6, pc}}
+    bl del_empty
+    mov r0, #0
+    pop {{r4, r5, r6, pc}}
+df_close:
+    ldr r0, =FIL
+    bl {F_CLOSE:#x}
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    mov r0, #1
+    pop {{r4, r5, r6, pc}}
+
+; at start, behind make_path: a swap file of DELETE SAMPLE with its head mark (its first 8 bytes those of a head) is complete,
+; its copy over the sample file is finished before the load reads it. Keeps every register but r0 to r3 and ip.
+del_recover:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r10, =RT
+    bl del_path
+    ldr r0, =SRC_FIL
+    bl fil_clear
+    ldr r0, =SRC_FIL
+    ldr r1, =ESLI_BUF
+    mov r2, #{FA_READ}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    bne dr_out
+    ldr r0, =SRC_FIL
+    ldr r1, [r0, #{FIL_SIZE}]
+    cmp r1, #0x1000
+    blo dr_close
+    mov r1, #0
+    ldr r2, =BUF
+    mov r3, #16
+    ldr ip, ={F_READ:#x}
+    bl fat_io
+    cmp r0, #0
+    bne dr_close
+    ldr r1, =BUF
+    ldr r0, [r1]
+    ldr r2, =0x20733265         ; "e2s "
+    cmp r0, r2
+    ldreq r0, [r1, #4]
+    ldreq r2, =0x706d6173       ; "samp"
+    cmpeq r0, r2
+    bne dr_close
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    bl del_finish
+    b dr_out
+dr_close:
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+dr_out:
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; the list after DELETE SAMPLE of [User] r9 (r5 its offset in the file, r7 the bytes that went), as a new start makes it: the
+; records behind it move down one, their file places up by r7; the last record plays SAW again, its A/B of each part is 0
+; as the firmware leaves it; a kept take moves with them. Keeps r4 to r11.
+del_live:
+    push {{r4, r5, r6, r8, lr}}
+    ldr r6, [r11, #{S_LOADED}]
+    ldr r0, =UT
+    add r0, r0, r9, lsl #6
+    sub r1, r0, #64
+    ldr r2, =UT
+    add r2, r2, r6, lsl #6
+dl_ut:
+    cmp r0, r2
+    ldrlo r3, [r0], #4
+    strlo r3, [r1], #4
+    blo dl_ut
+    mvn r3, #0
+dl_ut_clear:
+    cmp r1, r2
+    strlo r3, [r1], #4
+    blo dl_ut_clear
+    ldr r0, =UT
+    sub r2, r6, #1
+dl_fix:
+    subs r2, r2, #1
+    bmi dl_osc
+    add r1, r0, r2, lsl #6
+    ldr r3, [r1, #{U_ENTRY}]
+    cmp r3, r5
+    subhi r3, r3, r7
+    strhi r3, [r1, #{U_ENTRY}]
+    ldr r3, [r1, #{U_ESLI}]
+    cmp r3, r5
+    subhi r3, r3, r7
+    strhi r3, [r1, #{U_ESLI}]
+    b dl_fix
+dl_osc:
+    ldr r0, ={USER_OSC:#x}
+    add r0, r0, r9, lsl #5
+    sub r1, r0, #{OSC_STRIDE}
+    ldr r2, ={USER_OSC:#x}
+    add r2, r2, r6, lsl #5
+dl_osc_move:
+    cmp r0, r2
+    ldrlo r3, [r0], #4
+    strlo r3, [r1], #4
+    blo dl_osc_move
+    ldr r0, ={SAW_REC:#x}
+    mov r2, #{OSC_STRIDE}
+dl_saw:
+    subs r2, r2, #4
+    ldr r3, [r0, r2]
+    str r3, [r1, r2]
+    bne dl_saw
+    ldr r4, ={AB_ARRAY:#x}
+    mov r8, #16
+dl_ab_part:
+    add r0, r9, #{OSC_LAST:#x}
+    add r0, r0, #1
+    add r0, r0, r0, lsl #1
+    add r0, r4, r0              ; [User] r9 + 1 of this part
+    sub r1, r0, #3
+    add r2, r6, #{OSC_LAST:#x}
+    add r2, r2, #1
+    add r2, r2, r2, lsl #1
+    add r2, r4, r2              ; behind the last [User]
+dl_ab_move:
+    cmp r0, r2
+    ldrblo r3, [r0], #1
+    strblo r3, [r1], #1
+    blo dl_ab_move
+    mov r3, #0
+    strb r3, [r1]
+    strb r3, [r1, #1]
+    strb r3, [r1, #2]
+    ldr r3, ={AB_STRIDE:#x}
+    add r4, r4, r3
+    subs r8, r8, #1
+    bne dl_ab_part
+    sub r6, r6, #1
+    str r6, [r11, #{S_LOADED}]
+    add r6, r6, #{OSC_LAST:#x}
+    str r6, [r11, #{S_LAST}]
+    ldr r0, [r10, #{RT_TAKEK}]
+    cmp r0, r9
+    subhi r0, r0, #1
+    strhi r0, [r10, #{RT_TAKEK}]
+    pop {{r4, r5, r6, r8, pc}}
 
 .pool
 .align 2

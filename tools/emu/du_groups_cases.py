@@ -207,8 +207,8 @@ def native_cases(payload, flash=None):
         back = current(dev, titles)
         mc.press(dev, 'exit', wait=.3)
         up = current(dev, titles)
-        out.append(entry('blue_sample_edit', reached and inside == (mc.MENU, 10, (0, 9), 'SELECT SAMPLE')
-                         and next_page == (mc.MENU, 10, (1, 9), 'START POINT')
+        out.append(entry('blue_sample_edit', reached and inside == (mc.MENU, 10, (0, 10), 'SELECT SAMPLE')
+                         and next_page == (mc.MENU, 10, (1, 10), 'START POINT')
                          and back == (mc.MENU, mc.LEVEL_DU, (1, 2), 'SAMPLE EDIT')
                          and up == (mc.MENU, LEVEL, (2, 5), 'SAMPLE') and not dev.m.asserts,
                          (inside, next_page, back, up, dev.m.asserts)))

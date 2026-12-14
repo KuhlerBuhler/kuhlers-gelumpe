@@ -767,9 +767,9 @@ def case_import_folders(payload, flash):
 
 
 def case_edit_menu(payload, flash):
-    """DATA UTILITY > SAMPLE EDIT, behind IMPORT SAMPLE: ENTER opens its nine pages (counter n/9, the tab says Sample) on SELECT
+    """DATA UTILITY > SAMPLE EDIT, behind IMPORT SAMPLE: ENTER opens its ten pages (counter n/10, the tab says Sample) on SELECT
     SAMPLE; the dial picks the [User] sample, EDIT walks START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT,
-    REVERSE and DECLICK and wraps. The points play at once and stay in order, TUNE stops at -63, ONE SHOT keeps the loop
+    REVERSE, DECLICK and DELETE SAMPLE (the picked sample) and wraps. The points play at once and stay in order, TUNE stops at -63, ONE SHOT keeps the loop
     point and is stored at once, REVERSE turns the values at once; EXIT writes the points and TUNE into the file and goes back to
     the page, a new start has them. Without a [User] sample ENTER says so."""
     if not mc.has_menu(payload):
@@ -793,7 +793,7 @@ def case_edit_menu(payload, flash):
         dev.turn(step)
         picks.append(mc.texts_of(dev)[1:])
     walk = []
-    for _ in range(8):
+    for _ in range(9):
         mc.press(dev, "edit_next", wait=0.4)
         walk.append((mc.counter(dev)[0], mc.texts_of(dev)[:2]))
     mc.press(dev, "edit_next", wait=0.4)
@@ -833,11 +833,11 @@ def case_edit_menu(payload, flash):
     stored = (struct.unpack_from("<I", esli, 40)[0], struct.unpack_from("b", esli, 77)[0], esli[54] & 1)
     out = [
         entry("edit_menu_opens", start_page == ("SAMPLE EDIT", "", mc.PRESS)
-              and select == (("SELECT SAMPLE", "1:FIRST", ""), (0, 9), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
+              and select == (("SELECT SAMPLE", "1:FIRST", ""), (0, 10), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
         entry("edit_menu_select", picks == [("2:SECOND", ""), ("2:SECOND", ""), ("1:FIRST", "")], picks),
-        entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 9)) and [w[1][0] for w in walk]
-              == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK"]
-              and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),
+        entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 10)) and [w[1][0] for w in walk]
+              == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK", "DELETE SAMPLE"]
+              and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF", "1:FIRST"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),
         entry("edit_menu_start_live", moved == "10" and u["start"] == 20 and live == u["base"] + 20 and loop == "10",
               f"START {moved}, record {u['start']}, voice start {live:#x} (base {u['base']:#x}), LOOP START {loop}"),
         entry("edit_menu_tune", tune_up == "5" and tune_floor == "-63", f"{tune_up}, {tune_floor}"),
@@ -858,8 +858,238 @@ def case_edit_menu(payload, flash):
     return out
 
 
+# ---- DELETE SAMPLE (us_delete at spec.CODE2 + 40, the page DELETE SAMPLE of SAMPLE EDIT)
+US_DELETE = spec.CODE2 + 40
+DEL_PATH = SAMPLE_PATH + "e2sSample.del"
+DEL_WAVS = [wav(SINE, 48000, 1, ("FIRST", 0, 0, 7998, 0)), wav(SINE[:1500], 32000, 1, ("SECOND", 0, 0, 2998, 0)),
+            wav(SINE[:2600], 44100, 1, ("THIRD", 0, 0, 5198, 0))]
+DEL_NAMES = ["FIRST", "SECOND", "THIRD"]
+LEVEL_UE = 10                    # the BLECH menu's level of SAMPLE EDIT's pages (script_menu.s M_LEVEL_UE)
+
+
+def without(wavs, gone):
+    """The sample file of `wavs` in SLOTS with the one at index `gone` taken out: the others keep their slots, those behind it move up."""
+    out = bytearray(4096)
+    out[:16] = b"e2s sample all\x1a\0"
+    for i, (w, slot) in enumerate(zip(wavs, SLOTS)):
+        if i != gone:
+            struct.pack_into("<I", out, 16 + 4 * slot, len(out))
+            out += w
+    return bytes(out)
+
+
+def places(p, k):
+    """(slot, DSP start, file offset of the entry, of its korg chunk) of [User] k's record."""
+    at = spec.UT + (k - 1) * 64
+    return (p.u16(at + spec.U_SLOT), p.u32(at + spec.U_BASE), p.u32(at + spec.U_ENTRY), p.u32(at + spec.U_ESLI))
+
+
+def user_pcm(p, k):
+    """The values of [User] k in the DSP, by its record, or None."""
+    rec = record(p, spec.OSC_COUNT + k - 1)
+    if rec["group"] != spec.USER_GROUP:
+        return None
+    smpr = p.chain(rec["wave"])["smpr"]
+    return p.dsp_bytes(smpr[0], smpr[2] + 2)
+
+
+def loaded_as(p, names):
+    """True when the start loaded exactly `names` as [User] 1.. with their values, and a pad plays each of them."""
+    if state(p)["loaded"] != len(names) or p.m.asserts:
+        return False
+    by_name = dict(zip(DEL_NAMES, (mono(SINE), mono(SINE[:1500]), mono(SINE[:2600]))))
+    return all(record(p, spec.OSC_COUNT + i)["name"] == n and user_pcm(p, i + 1) == by_name[n] for i, n in enumerate(names))
+
+
+def case_delete(payload, flash):
+    """DELETE SAMPLE of the first, the middle and the last of three: the file is the old one without that entry, byte for byte (the
+    others keep their slots, the entries behind move up, the head has their new offsets), smaller by exactly the entry's bytes; the
+    swap file is left empty; the list moves up at once as a new start makes it; a new start loads the other two with their values,
+    a pad plays the moved one. A take, a number beyond the list and a missing file change nothing."""
+    out = []
+    old = sample_file(DEL_WAVS)
+    for gone in (0, 1, 2):
+        img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+        p = boot_image(payload, flash, img, dsp=True)
+        keep = [n for i, n in enumerate(DEL_NAMES) if i != gone]
+        before = [places(p, k) for k in (1, 2, 3)]
+        result = p.call(US_DELETE, gone + 1, limit_s=60.0)
+        data = card_file(img, SAMPLE_PATH + "e2sSample.all")
+        swap = card_file(img, DEL_PATH)
+        vol = fat32.Volume(img)
+        problems = vol.check()
+        live = ([record(p, spec.OSC_COUNT + i)["name"] for i in range(3)], state(p)["loaded"], state(p)["last"])
+        moved = [places(p, k) for k in (1, 2)]
+        shift = len(DEL_WAVS[gone])
+        want_moved = [(b[0], b[1], b[2] - shift, b[3] - shift) if b[2] > before[gone][2] else b for i, b in enumerate(before) if i != gone]
+        out.append(entry(f"delete_{gone + 1}_file", result == spec.E_OK and data == without(DEL_WAVS, gone)
+                         and len(old) - len(data) == len(DEL_WAVS[gone]) and swap == b"" and not problems,
+                         f"result {result}, file {len(old)} -> {data and len(data)} (entry {len(DEL_WAVS[gone])} bytes), "
+                         f"{'equal' if data == without(DEL_WAVS, gone) else 'differs'}, swap {swap and len(swap)}, card {problems or 'consistent'}"))
+        out.append(entry(f"delete_{gone + 1}_list", live == (keep + ["SAW"], 2, spec.OSC_LAST + 2) and moved == want_moved,
+                         f"{live}, records (slot, DSP, entry, esli) {moved}, want {want_moved}"))
+        again = boot_image(payload, flash, bytearray(img), dsp=True)
+        played = (again.select_osc(spec.OSC_COUNT + 1), again.press_pad()["call"])[1]
+        start = again.chain(record(again, spec.OSC_COUNT + 1)["wave"])["smpr"][0]
+        out.append(entry(f"delete_{gone + 1}_restart", loaded_as(again, keep) and played is not None and played["start"] == start,
+                         f"{state(again)}, names {[record(again, spec.OSC_COUNT + i)['name'] for i in range(3)]}, voice {played}"))
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    refused = {"k_0": p.call(US_DELETE, 0), "k_4": p.call(US_DELETE, 4)}
+    p.uc.mem_write(spec.UT + 64 + spec.U_SLOT, struct.pack("<H", spec.TAKE_SLOT))
+    refused["take"] = p.call(US_DELETE, 2)
+    out.append(entry("delete_refused", refused == {"k_0": spec.E_K, "k_4": spec.E_K, "take": spec.E_K}
+                     and card_file(img, SAMPLE_PATH + "e2sSample.all") == old and card_file(img, DEL_PATH) is None
+                     and state(p)["loaded"] == 3, f"{refused}, {state(p)}"))
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    p.uc.mem_write(spec.UT + spec.U_ENTRY, struct.pack("<I", 4098))     # the list says another place than the head
+    gone_file = p.call(US_DELETE, 1, limit_s=30.0)
+    out.append(entry("delete_head_differs", gone_file == spec.E_FILE and card_file(img, SAMPLE_PATH + "e2sSample.all") == old
+                     and state(p)["loaded"] == 3, f"result {gone_file}, {state(p)}"))
+    return out
+
+
+class CutMedium(MemoryMedium):
+    """A card that loses power after `after` sector writes: every later write is dropped, as a cut leaves the card."""
+
+    def __init__(self, data, after):
+        super().__init__(data)
+        self.after = after
+        self.writes = 0
+
+    def write(self, lba, block):
+        self.writes += 1
+        if self.writes <= self.after:
+            super().write(lba, block)
+
+
+def case_delete_cut(payload, flash):
+    """Power cut while DELETE SAMPLE runs, after every third sector write and each of the last eight: the next start loads either all three samples or the two
+    that stay, each with its values, and the file is then the old one or the new one byte for byte; a cut after the swap file got
+    its mark leaves the copy to the start (del_recover), which empties the swap file."""
+    if flash is None:
+        flash = sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
+    old = sample_file(DEL_WAVS)
+    new = without(DEL_WAVS, 1)
+    base = card_image({SAMPLE_PATH + "e2sSample.all": old})
+
+    def run(after):
+        img = bytearray(base)
+        medium = CutMedium(img, 10 ** 9)
+        p = sp.Probe(payload, flash, card=SDCard(medium))
+        p.run_to(4.0)
+        medium.writes, medium.after = 0, after
+        result = p.call(US_DELETE, 2, limit_s=60.0)
+        late = None
+        if result == spec.E_CARD and state(p)["loaded"] == 2:     # the copy back failed: no more writes on the file until the start
+            late = (state(p)["status"], p.call(US_STORE, 1), import_wav(p, "e2sSample.all", 3))
+        return img, medium.writes, result, late
+
+    _, total, _, _ = run(10 ** 9)
+    out, seen, locked = [], [], []
+    for after in sorted({*range(0, total, 3), *range(total - 8, total)}):
+        img, _, result, late = run(after)
+        cut_swap = card_file(img, DEL_PATH)
+        restart = bytearray(img)
+        again = boot_image(payload, flash, restart, dsp=True)
+        data = card_file(restart, SAMPLE_PATH + "e2sSample.all")
+        names = [record(again, spec.OSC_COUNT + i)["name"] for i in range(state(again)["loaded"])]
+        if names == DEL_NAMES:
+            ok, which = loaded_as(again, DEL_NAMES) and data == old, "old"
+        else:
+            ok, which = loaded_as(again, ["FIRST", "THIRD"]) and data == new, "new"
+        seen.append(which)
+        if late is not None:
+            ok = ok and late == (spec.ST_NOTALL, spec.E_FILE, spec.E_FILE)
+            locked.append(after)
+        out.append(entry(f"delete_cut_{after}_of_{total}", ok and not again.m.asserts,
+                         f"result {result}, after it (status, store, import) {late}, swap after the cut {cut_swap and len(cut_swap)}, "
+                         f"start loaded {which}: {names}"))
+    out.append(entry("delete_cut_both_sides", "old" in seen and "new" in seen and locked, f"{seen}, locked after {locked}"))
+    return out
+
+
+def case_delete_recover(payload, flash):
+    """A swap file with its mark at power-on (a cut while the old file was being made anew): the start copies it over the half
+    file, loads it and empties the swap file. A swap file without the mark is left alone and the file loads as it is."""
+    old = sample_file(DEL_WAVS)
+    new = without(DEL_WAVS, 0)
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old[:5000], DEL_PATH: new})
+    p = boot_image(payload, flash, img, dsp=True)
+    out = [entry("delete_recover_marked", loaded_as(p, ["SECOND", "THIRD"]) and card_file(img, SAMPLE_PATH + "e2sSample.all") == new
+                 and card_file(img, DEL_PATH) == b"", f"{state(p)}, file {len(card_file(img, SAMPLE_PATH + 'e2sSample.all'))}")]
+    unmarked = b"\0" * 16 + new[16:]
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old, DEL_PATH: unmarked})
+    p = boot_image(payload, flash, img, dsp=True)
+    out.append(entry("delete_recover_unmarked", loaded_as(p, DEL_NAMES) and card_file(img, SAMPLE_PATH + "e2sSample.all") == old
+                     and card_file(img, DEL_PATH) == unmarked, state(p)))
+    return out
+
+
+def case_delete_pattern(payload, flash):
+    """A pattern written with part 1 on [User] 1, started again after DELETE SAMPLE took [User] 1 out of the file: the pattern keeps
+    its number, so it plays the sample that moved up into it; with no sample left it plays SAW (a free record). Nothing breaks."""
+    saved, chosen, _ = saved_with_user_osc(payload, flash, sample_file(DEL_WAVS[:2]))
+    out = [entry("delete_pattern_stored", chosen == spec.OSC_COUNT, f"part 1 on {chosen} before WRITE")]
+    for label, data, name in (("moved_up", without(DEL_WAVS[:2], 0), "SECOND"), ("none_left", without(DEL_WAVS[:1], 0), "SAW")):
+        p, osc, played, now, _ = restarted(payload, saved, data)
+        start = p.chain(record(p, osc)["wave"])["smpr"][0] if name != "SAW" else None
+        out.append(entry(f"delete_pattern_{label}", osc == spec.OSC_COUNT and now == name and not p.m.asserts
+                         and (played is None if start is None else played is not None and played["start"] == start),
+                         f"part 1 on {osc} ({now}), voice {played}"))
+    return out
+
+
+def case_delete_menu(payload, flash):
+    """SAMPLE EDIT's tenth page DELETE SAMPLE shows the sample SELECT SAMPLE picked; ENTER asks "Are You Sure ?" (Korg's text), EXIT
+    or the dial takes the question back and the file stays, ENTER on the question does nothing; WRITE on the question deletes it ("deleted"), the page then shows the sample that
+    moved into the number. Deleting the last one goes back to DATA UTILITY with "deleted"."""
+    if not mc.has_menu(payload):
+        return []
+    mc.for_build(payload)
+    mc.INIT_PAGE = payload[mc.INIT_CODE - IMAGE:mc.INIT_CODE - IMAGE + 4] != b"\xff" * 4
+    old = sample_file(DEL_WAVS[:2])
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    dev = Dev(payload, machine=p.m)
+    mc.goto_du(dev, mc.du_pages().index("SAMPLE EDIT"))
+    mc.press(dev, "menu", wait=0.6)
+    mc.press(dev, "edit_prev", wait=0.4)
+    page = (mc.counter(dev), mc.texts_of(dev)[:2])
+    mc.press(dev, "menu", wait=0.4)
+    asked = mc.texts_of(dev)[:2]
+    mc.press(dev, "exit", wait=0.6)
+    taken_back = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
+    mc.press(dev, "write", wait=0.4)
+    mc.press(dev, "menu", wait=0.4)
+    enter_on_question = (mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
+    dev.turn(1)
+    dial = (mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
+    mc.press(dev, "write", wait=0.4)
+    mc.press(dev, "write", wait=3.0)
+    done = (mc.texts_of(dev)[:2], state(p)["loaded"], card_file(img, SAMPLE_PATH + "e2sSample.all") == without(DEL_WAVS[:2], 0))
+    mc.press(dev, "edit_next", wait=0.4)
+    select = mc.texts_of(dev)[:2]
+    mc.press(dev, "edit_prev", wait=0.4)
+    mc.press(dev, "write", wait=0.4)
+    mc.press(dev, "write", wait=3.0)
+    last = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev)[:2], state(p)["loaded"], len(card_file(img, SAMPLE_PATH + "e2sSample.all")))
+    return [
+        entry("delete_menu_page", page == ((9, 10), ("DELETE SAMPLE", "1:FIRST")), page),
+        entry("delete_menu_asks", asked == ("DELETE SAMPLE", "Are You Sure ?"), asked),
+        entry("delete_menu_exit_keeps", taken_back == (LEVEL_UE, ("DELETE SAMPLE", "1:FIRST"), True), taken_back),
+        entry("delete_menu_enter_on_question", enter_on_question == (("DELETE SAMPLE", "Are You Sure ?"), True), enter_on_question),
+        entry("delete_menu_dial_takes_back", dial == (("DELETE SAMPLE", "1:FIRST"), True), dial),
+        entry("delete_menu_write_deletes", done == (("DELETE SAMPLE", "deleted"), 1, True) and select == ("SELECT SAMPLE", "1:SECOND"),
+              f"{done}, then {select}"),
+        entry("delete_menu_last", last == (mc.LEVEL_DU, ("SAMPLE EDIT", "deleted"), 0, 4096) and not dev.m.asserts, last),
+    ]
+
+
 GROUPS = (case_load, case_play, case_reject, case_off, case_menu, case_pattern, case_import, case_import_new_file, case_edit,
-          case_import_menu, case_edit_menu, case_import_folders, case_declick, case_error_window)
+          case_import_menu, case_edit_menu, case_import_folders, case_declick, case_error_window, case_delete, case_delete_cut,
+          case_delete_recover, case_delete_menu, case_delete_pattern)
 
 
 def group_entries(payload, flash, i):
