@@ -188,13 +188,6 @@
 .equ SP_CODE, 0xC014FF00
 .equ SP_SETTING, 0xC014FFFC     ; FFFFFFFF (never written) or 1 is on, 0 is off; bit 2 of byte 5 of the settings file is OFF
 .equ VERSION_TEXT, 0xC014FCF0   ; the patch blech-version (tools/patch/blech_version.mjs): "BLECH 1.3.7", NUL padded, FF where the set does not have it
-; USER SAMPLES: the state of the patch user-samples (tools/patch/user_samples.py, US_STATE from the build profile, 0 where the build has
-; no such patch): samples loaded, samples left out, and the result of the start; FF where the set does not have the patch
-.equ US_LOADED, 0x00
-.equ US_REJECTED, 0x04
-.equ US_STATUS, 0x14
-.equ US_BAD, 4                  ; ST_NOTALL: the file is there but not a sample file
-.equ US_OK, 5                   ; ST_OK
 .equ MEDIA_CODE, 0xC01AD000    ; the loading animation's card entries (tools/patch/load_bar.py media_entry), FF where the set has no loading animation:
 .equ MEDIA_GET, MEDIA_CODE + 4  ; -> byte 14 of Media/loading.blla as the start read it, -1 without a valid file
 .equ MEDIA_SET, MEDIA_CODE + 8  ; (byte 14, FatFs file, &written) -> 0 written, -1 no file at the start, else FatFs's code
@@ -3044,16 +3037,22 @@ menu_brw_fill:
     bne menu_brw_splash
     b menu_brw_off
 menu_brw_not_splash:
-    cmp r0, #68                 ; IMPORT SAMPLE while it lists the .wav files
+    cmp r0, #68                 ; IMPORT SAMPLE while it lists the .wav files (ENTER opened it, M_SPLASH_OPEN)
     bne menu_brw_off
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    beq menu_brw_off
     ldrb r0, [r5, #M_IS_STEP]
     cmp r0, #0
     beq menu_brw_splash
+    b menu_brw_off_keep         ; on the number the browser stays open behind it
 menu_brw_off:
+    mov r0, #0
+    strb r0, [r5, #M_SPLASH_OPEN]   ; any other page closes the browser of SPLASH IMPORT and IMPORT SAMPLE
+menu_brw_off_keep:
     mov r0, #0
     strb r0, [r5, #M_SPLASH_CACHE]
     strb r0, [r5, #M_BRW_ON]
-    strb r0, [r5, #M_SPLASH_OPEN]   ; any other page closes SPLASH IMPORT's browser
     cmp r9, #0
     ldrne r1, =SCREEN_MANAGER
     ldrne r1, [r1]
@@ -3609,8 +3608,6 @@ menu_texts_clear:
     beq menu_text_ip
     cmp r0, #41
     beq menu_text_version
-    cmp r0, #55
-    beq menu_text_us
     cmp r0, #56
     beq menu_text_dev
     cmp r0, #42
@@ -3700,36 +3697,6 @@ menu_text_egg_room:
     ldr r1, =str_egg_retry
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; USER SAMPLES (55): what the start did with Sample/e2sSample.all, "2 LOADED", "2 OK 1 SKIPPED" with samples left out (too large for
-; the room or not 16-bit PCM), or "bad sample file". Only shown when the start found the file (menu_us_on).
-menu_text_us:
-    add r0, r5, #M_TITLE
-    ldr r1, =str_us
-    bl menu_copy
-    ldr r6, =US_STATE
-    add r0, r5, #M_VALUE
-    ldr r1, [r6, #US_STATUS]
-    cmp r1, #US_OK
-    beq menu_text_us_ok
-    ldr r1, =str_us_bad
-    bl menu_copy
-    pop {r4, r5, r6, r7, pc}
-menu_text_us_ok:
-    ldr r1, [r6, #US_LOADED]
-    bl menu_dec
-    ldr r1, [r6, #US_REJECTED]
-    cmp r1, #0
-    ldreq r1, =str_us_loaded
-    beq menu_text_us_end
-    push {r1}
-    ldr r1, =str_us_ok
-    bl menu_copy
-    pop {r1}
-    bl menu_dec
-    ldr r1, =str_us_skipped
-menu_text_us_end:
-    bl menu_copy
-    pop {r4, r5, r6, r7, pc}
 ; DEV MODE (56): ON while DEV_FLAG holds DEV_MAGIC
 menu_text_dev:
     add r0, r5, #M_TITLE
@@ -3754,19 +3721,6 @@ menu_dev_state:
     ldr r0, [r1]
     ldr r1, =DEV_MAGIC
     cmp r0, r1
-    moveq r0, #1
-    movne r0, #0
-    bx lr
-; -> r0 = 1 when the list has the row USER SAMPLES: the build has the patch's state (US_STATE) and the start found a sample file there
-; (loaded it, or found it was not one). Without the file, with EXIT at power-on or without the patch (FF) there is no row. Clobbers r1.
-menu_us_on:
-    ldr r1, =US_STATE
-    cmp r1, #0
-    moveq r0, #0
-    bxeq lr
-    ldr r0, [r1, #US_STATUS]
-    cmp r0, #US_OK
-    cmpne r0, #US_BAD
     moveq r0, #1
     movne r0, #0
     bx lr
@@ -4195,6 +4149,9 @@ menu_text_is:
     ldrb r0, [r5, #M_IS_STEP]
     cmp r0, #0
     bne menu_text_is_k
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    beq menu_text_splash_status ; "press  [ Enter ]" until ENTER opens the browser
     mov r0, #1
     bl menu_brw_mode
     b menu_text_splash_pick
@@ -5143,17 +5100,12 @@ menu_kind:
     moveq r0, #41
     moveq r1, #0
     beq menu_kind_done
-    sub r0, r0, #1              ; DEV MODE (the Sampler) or USER SAMPLES (the blue, where the start found a sample file) in front of it
+    sub r0, r0, #1              ; DEV MODE (the Sampler) in front of it
     cmp r5, r0
     bne menu_kind_rows
     bl menu_dev_on
     cmp r0, #0
     movne r0, #56
-    movne r1, #0
-    bne menu_kind_done
-    bl menu_us_on
-    cmp r0, #0
-    movne r0, #55
     movne r1, #0
     bne menu_kind_done
 menu_kind_rows:
@@ -5446,8 +5398,10 @@ menu_page_count:
     moveq r0, #UE_PAGES
     popeq {r4, pc}
     cmp r1, #M_LEVEL_RS
-    moveq r0, #1
-    popeq {r4, pc}
+    bne menu_count_not_rs
+    bl menu_count_rs
+    pop {r4, pc}
+menu_count_not_rs:
     cmp r1, #M_LEVEL_PSUB
     beq menu_count_plugin
     cmp r1, #M_LEVEL_PLUGIN
@@ -5490,8 +5444,6 @@ menu_count_level1:
     bl app_count
     cmp r0, #0
     addne r4, r4, #1
-    bl menu_us_on               ; and USER SAMPLES on the blue when the start found a sample file
-    add r4, r4, r0
     bl menu_dev_on              ; and DEV MODE on the Sampler
     add r4, r4, r0
     mov r0, r4
@@ -7883,7 +7835,7 @@ menu_value_splash:
 menu_value_is:
     ldrb r0, [r6, #M_IS_STEP]
     cmp r0, #0
-    beq menu_value_splash
+    beq menu_value_splash_page
     bl menu_is_last
     mov r1, r0
     ldrb r0, [r6, #M_IS_K]
@@ -8591,6 +8543,15 @@ menu_keys_is:
     cmp r6, #0x09
     bne menu_keys_done
     ldr r5, =MENU_STATE
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    bne menu_keys_is_open
+    mov r0, #1                  ; the first ENTER opens the browser of the .wav files
+    strb r0, [r5, #M_SPLASH_OPEN]
+    mov r0, #0
+    str r0, [r5, #M_STATUS]
+    b menu_keys_done
+menu_keys_is_open:
     mov r0, #1
     bl menu_brw_mode
     ldr r0, [r5, #M_SPLASH_SEL]
@@ -8711,9 +8672,12 @@ menu_slot_exit:
     beq egg_exit
     push {r1, r2, r4, lr}
     ldr r2, =MENU_STATE
-    ldrb r3, [r2, #M_SPLASH_OPEN]   ; SPLASH IMPORT's browser: EXIT closes it, the page stays on "press [ Enter ]"
+    ldrb r3, [r2, #M_SPLASH_OPEN]   ; the browser of SPLASH IMPORT or IMPORT SAMPLE: EXIT closes it, the page stays on "press [ Enter ]"
+    ldrb r12, [r2, #M_IS_STEP]      ; (IMPORT SAMPLE on the number: EXIT goes back to the files, below)
     cmp r3, #0
-    bne menu_exit_splash
+    moveq r12, #1
+    cmp r12, #0
+    beq menu_exit_splash
     ldr r3, [r2, #M_LEVEL]
     cmp r3, #0
     cmpne r3, #M_LEVEL_BLECHY
@@ -9179,16 +9143,8 @@ str_se_none:
     .asciz "---"
 str_sp:
     .asciz "STEREO 1 PAD"
-str_us:
-    .asciz "USER SAMPLES"
 str_dev:
     .asciz "DEV MODE"
-str_us_loaded:
-    .asciz " LOADED"
-str_us_ok:
-    .asciz " OK "
-str_us_skipped:
-    .asciz " SKIPPED"
 str_us_bad:
     .asciz "bad sample file"
 str_lp:
