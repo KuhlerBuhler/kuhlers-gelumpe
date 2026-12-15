@@ -21,6 +21,9 @@ vier auf den Werksplätzen, sein Katalog beginnt weiter bei 33. Das gilt für di
 Master-Effekten. Es gibt auch Hacktribe-Dateien mit mehr eigenen Plätzen, Inserts bis 64 und Master-Effekte bis 50; dort
 beginnt der Katalog bei 65 und 51.
 
+Im Patcher lässt sich auf Hacktribe Slicer aus der eigenen roten Korg-Firmware auf Platz 10 zurückholen. Big Hall
+kommt dann hinter die vorhandenen Master-Effekte. Patterns, die Platz 10 nutzen, spielen danach Slicer.
+
 Ein Patch-Update einer schon gepatchten Datei gibt dieselben Plätze wie ein Patch der Originaldatei, egal von welcher
 Version (siehe [Patcher](patcher.md#eine-datei-auf-der-schon-blechtribe-ist)): die App nimmt die Katalog-Plätze der älteren Version zuerst heraus und legt den Katalog neu an. Sie erkennt
 sie am Inhalt. Steht hinter dem Katalog ein eigenes Preset, bleibt es stehen, und mit ihm alles davor. Patterns, die einen

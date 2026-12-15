@@ -13,12 +13,13 @@ import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { VERSION } from "../../data/app-version.mjs";
 import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
-import { buildOf, hardwareOf } from "../../src/firmware.mjs";
+import { buildOf, hardwareOf, sha256 } from "../../src/firmware.mjs";
+import { restoreMasterEffects, RED_MASTER_EFFECTS } from "../../src/restore-master.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
 import { isZip, unzipEntry } from "../../src/zip.mjs";
-import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, DOOM_FOLDER, DOOM_FILES, hasDoom, VSB_SIZE, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
+import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, DOOM_FOLDER, DOOM_FILES, hasDoom, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
 import { testFailure } from "../../data/rescue.mjs";
 import { RESCUE_EVENT } from "./rescue.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -105,6 +106,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes, usb }
   let usb = null;               // { fromOriginal: true } once ORIGINAL.BIN is on the card from this file; null: the next USB write puts it there
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
+  let masterSource = null;
 
   const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: ".VSB,.vsb,.zip" });
   const fileInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-file-info" });
@@ -227,11 +229,32 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const langBox = el("div", { className: "cee-patch-lang-box", id: "cee-patch-lang-box" }, [
     el("p", { className: "cee-patch-lang-title", textContent: t("patcher.lang.title") }), langGroup, langNote,
   ]);
+  const masterInput = el("input", { type: "file", id: "cee-patch-master-file", accept: ".VSB,.vsb", className: "cee-visually-hidden" });
+  const masterName = el("span", { id: "cee-patch-master-name" });
+  const masterClear = el("button", { type: "button", className: "btn", textContent: t("patcher.master.clear"), hidden: true });
+  const masterBox = el("div", { id: "cee-patch-master", hidden: true }, [
+    el("p", { textContent: t("patcher.master.help") }),
+    el("label", { className: "btn", htmlFor: "cee-patch-master-file", textContent: t("patcher.master.pick") }), masterInput, masterName, masterClear,
+  ]);
+  masterClear.addEventListener("click", () => { masterSource = null; masterName.textContent = ""; masterClear.hidden = true; passed = null; dispatch({ type: "options" }); });
+  masterInput.addEventListener("change", async () => {
+    const file = masterInput.files?.[0];
+    masterInput.value = "";
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (await sha256(bytes) !== STOCK_SHA256) { toast(t("patcher.master.invalid"), "error"); return; }
+    masterSource = bytes;
+    masterName.textContent = file.name;
+    masterClear.hidden = false;
+    passed = null;
+    dispatch({ type: "options" });
+  });
   const blechBox = el("section", { className: "cee-patch-choice", id: "cee-patch-blech" }, [
     blechDrop,
     el("label", { className: "cee-check", id: "cee-patch-usb-name-box" }, [usbName, el("span", { textContent: t("patcher.usbName") })]),
     usbNameNote,
     langBox,
+    masterBox,
   ]);
   const withHacktribe = el("input", { type: "checkbox", id: "cee-patch-hacktribe-use" });
   withHacktribe.addEventListener("change", () => chooseRoute(withHacktribe.checked ? "hacktribe" : "direct"));
@@ -769,6 +792,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (mismatch()) goalHint.textContent = `${t(mismatch(), { device: t(`patcher.device.${korgDevice()}`) })} ${t(loadsKorg() ? "patcher.goal.hintKorg" : "patcher.goal.hint")}`;
     planList.replaceChildren(...planItems().map(p => el("li", { textContent: t(p.label) })));
     blechInput.disabled = patchSource === "latest" || can.busy;
+    masterBox.hidden = !input || buildOf(input) !== "hacktribe" || patchSource !== "latest";
+    masterInput.disabled = can.busy;
+    masterClear.disabled = can.busy;
     blechDrop.hidden = patchSource === "latest";
     const locked = !!updating?.present.includes("usb-name");
     usbName.disabled = can.busy || locked;
@@ -1163,6 +1189,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       if (ownPatch && res.ok && extra.length) {
         const more = await applyPatches(res.bytes, extra);
         res = more.ok ? { ...more, spans: [...res.spans, ...more.spans], allow: [...res.allow, ...more.allow], allowCode: [...res.allowCode, ...more.allowCode] } : more;
+      }
+      if (res.ok && masterSource && !masterBox.hidden) {
+        const restored = restoreMasterEffects(res.bytes, masterSource, RED_MASTER_EFFECTS);
+        res = restored.ok ? { ...res, bytes: restored.bytes, allow: [...res.allow, ...restored.allow], allowCode: [...res.allowCode, ...restored.allowCode] } : { ...res, ok: false, reasons: [t("patcher.master.failed")] };
       }
       if (!res.ok) {
         for (const p of items) {

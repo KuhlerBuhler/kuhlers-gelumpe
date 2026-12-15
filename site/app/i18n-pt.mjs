@@ -1,5 +1,10 @@
 /** pt */
 export default {
+  "patcher.master.failed": "Não foi possível restaurar Slicer. Confirma que Big Hall está no lugar 10 e que há um lugar livre no fim da lista master.",
+  "patcher.master.help": "Restaurar Slicer no lugar master 10 e mover Big Hall para o fim. Os padrões que usam o lugar 10 vão soar de forma diferente. Escolhe a SYSTEM.VSB vermelha original 2.02.",
+  "patcher.master.pick": "Escolher firmware Korg",
+  "patcher.master.invalid": "Este não é o firmware vermelho original da Korg 2.02.",
+  "patcher.master.clear": "Remover seleção",
   "analytics.title": "Privacidade e estatísticas",
   "analytics.intro": "Com o teu consentimento, os dados de utilização ajudam a melhorar o GELUMPE. São enviados para o PostHog na UE. A partilha é facultativa e podes alterar a tua escolha nas definições a qualquer momento.",
   "analytics.app.label": "Partilhar a utilização da app",
