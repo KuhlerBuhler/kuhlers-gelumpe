@@ -1062,8 +1062,8 @@ def case_delete_pattern(payload, flash):
 
 def case_delete_menu(payload, flash):
     """SAMPLE EDIT's tenth page DELETE SAMPLE shows the sample SELECT SAMPLE picked; ENTER asks "Are You Sure ?" (Korg's text), EXIT
-    or the dial takes the question back and the file stays, ENTER on the question does nothing; WRITE on the question deletes it ("deleted"), the page then shows the sample that
-    moved into the number. Deleting the last one goes back to DATA UTILITY with "deleted"."""
+    or the dial takes the question back and the file stays; ENTER on the question deletes it ("deleted"), so does WRITE (the last
+    one below). The page then shows the sample that moved into the number. Deleting the last one goes back to DATA UTILITY with "deleted"."""
     if not mc.has_menu(payload):
         return []
     mc.for_build(payload)
@@ -1081,12 +1081,10 @@ def case_delete_menu(payload, flash):
     mc.press(dev, "exit", wait=0.6)
     taken_back = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
     mc.press(dev, "write", wait=0.4)
-    mc.press(dev, "menu", wait=0.4)
-    enter_on_question = (mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
     dev.turn(1)
     dial = (mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
-    mc.press(dev, "write", wait=0.4)
-    mc.press(dev, "write", wait=3.0)
+    mc.press(dev, "menu", wait=0.4)
+    mc.press(dev, "menu", wait=3.0)
     done = (mc.texts_of(dev)[:2], state(p)["loaded"], card_file(img, SAMPLE_PATH + "e2sSample.all") == marked(old, SLOTS[0]))
     mc.press(dev, "edit_next", wait=0.4)
     select = mc.texts_of(dev)[:2]
@@ -1098,11 +1096,10 @@ def case_delete_menu(payload, flash):
         entry("delete_menu_page", page == ((9, 10), ("DELETE SAMPLE", "1:FIRST")), page),
         entry("delete_menu_asks", asked == ("DELETE SAMPLE", "Are You Sure ?"), asked),
         entry("delete_menu_exit_keeps", taken_back == (LEVEL_UE, ("DELETE SAMPLE", "1:FIRST"), True), taken_back),
-        entry("delete_menu_enter_on_question", enter_on_question == (("DELETE SAMPLE", "Are You Sure ?"), True), enter_on_question),
         entry("delete_menu_dial_takes_back", dial == (("DELETE SAMPLE", "1:FIRST"), True), dial),
-        entry("delete_menu_write_deletes", done == (("DELETE SAMPLE", "deleted"), 1, True) and select == ("SELECT SAMPLE", "1:SECOND"),
+        entry("delete_menu_enter_deletes", done == (("DELETE SAMPLE", "deleted"), 1, True) and select == ("SELECT SAMPLE", "1:SECOND"),
               f"{done}, then {select}"),
-        entry("delete_menu_last", last == (mc.LEVEL_DU, ("SAMPLE EDIT", "deleted"), 0, True) and not dev.m.asserts, last),
+        entry("delete_menu_write_deletes", last == (mc.LEVEL_DU, ("SAMPLE EDIT", "deleted"), 0, True) and not dev.m.asserts, last),
     ]
 
 

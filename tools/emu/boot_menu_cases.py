@@ -286,7 +286,7 @@ def case_bad_files(payload, flash=None):
             bad_file(payload, reset, "WRONG FIRMWARE FILE", "other_reset_path")]
 
 
-def start_chosen(payload, turn=False, chosen=None, follows=False):
+def start_chosen(payload, turn=False, chosen=None, follows=False, confirm=WRITE):
     chosen = chosen or marked(payload)
     dev = boot(payload, {f"{FOLDER}/Alpha.VSB": vsb(chosen)})
     if follows:
@@ -295,7 +295,7 @@ def start_chosen(payload, turn=False, chosen=None, follows=False):
     dev.press(MENU)
     hits = resets(dev)
     writes = flash_writes(dev)
-    dev.press(WRITE, 0.05)
+    dev.press(confirm, 0.05)
     if turn:
         for i in range(30):
             dev.turn(1 if i % 2 else -1, wait=0.05)
@@ -316,6 +316,17 @@ def case_start(payload, flash=None):
                   and state(dev)[0] != MAGIC and not dev.m.asserts,
                   f"jump after {t} s ({len(hits)} reset path entries), the chosen image in RAM {code}, screen {shown} "
                   f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}")]
+
+
+def case_start_menu(payload, flash=None):
+    """MENU says yes to "Are You Sure ?" as WRITE does: the same start, no flash write."""
+    dev, chosen, hits, writes, at, t = start_chosen(payload, confirm=MENU)
+    shown = dev.screen()["number"]
+    code = runs(dev, chosen)
+    return [entry("menu_starts_the_file", len(hits) == 1 and code and shown == 1 and flash_writes(dev) == writes
+                  and state(dev)[0] != MAGIC and not dev.m.asserts,
+                  f"jump after {t} s ({len(hits)} reset path entries), the chosen image in RAM {code}, screen {shown}, "
+                  f"flash writes {writes} -> {flash_writes(dev)}")]
 
 
 def case_start_turning(payload, flash=None):
@@ -514,7 +525,7 @@ def case_any_name(payload, flash=None):
     return out
 
 
-GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_turning,
+GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_menu, case_start_turning,
           case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high, case_tail,
           case_red_from_blue, case_any_name)
 

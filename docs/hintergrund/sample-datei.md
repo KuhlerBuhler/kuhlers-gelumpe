@@ -200,8 +200,8 @@ toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App pac
 `tools/emu/user_samples_cases.py` `case_delete`, `case_delete_cut`, `case_delete_menu`, `case_delete_pattern`.
 
 - Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
-  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), WRITE löscht, EXIT oder das Rad nimmt
-  die Frage zurück, ENTER auf der Frage tut nichts. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
+  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
+  die Frage zurück. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
   nachgerückt ist; war es das letzte, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
 - In der Datei: nur das Wort des Samples im Kopf ändert sich (auf 0), alles andere bleibt Byte für Byte. Der Lader überspringt einen
   Kopfeintrag 0 wie einen leeren Platz. Vorher war die Datei sofort kleiner, dafür lief eine Kopie über eine Tauschdatei, zweimal
