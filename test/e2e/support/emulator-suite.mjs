@@ -493,8 +493,15 @@ export function emulatorSuite(index, parts) {
     assert.deepEqual(fake.seen.inputs, [1, 1, 1].map(delta => ({ kind: "encoder", index: 0, delta })), "42 px of drag is three clicks");
 
     fake.seen.inputs.length = 0;
-    await page.locator("#cee-e2-value").evaluate(async n => {
-      for (let i = 0; i < 6; i++) { n.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 10)); }
+    // The governor reads event.timeStamp. Real 10 ms timers stretch on a loaded runner and let a second click through,
+    // so the six notches carry fixed stamps 10 ms apart and go in at once.
+    await page.locator("#cee-e2-value").evaluate(n => {
+      const t0 = performance.now();
+      for (let i = 0; i < 6; i++) {
+        const e = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+        Object.defineProperty(e, "timeStamp", { value: t0 + i * 10 });
+        n.dispatchEvent(e);
+      }
     });
     await settle(200);
     assert.equal(fake.seen.inputs.length, 1, "six notches within 60 ms are one click");

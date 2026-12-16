@@ -1,4 +1,9 @@
 export default {
+  "patcher.master.failed": "Impossibile ripristinare Slicer. Controlla che Big Hall sia nello slot 10 e che ci sia uno slot libero alla fine della lista master.",
+  "patcher.master.help": "Ripristina Slicer nello slot master 10 e sposta Big Hall alla fine. I pattern che usano lo slot 10 suoneranno diversamente. Scegli la SYSTEM.VSB rossa originale 2.02.",
+  "patcher.master.pick": "Scegli firmware Korg",
+  "patcher.master.invalid": "Non è il firmware rosso originale Korg 2.02.",
+  "patcher.master.clear": "Rimuovi selezione",
   "analytics.title": "Privacy e statistiche",
   "analytics.intro": "Con il tuo consenso, i dati di utilizzo aiutano a migliorare GELUMPE. Vengono inviati a PostHog nell’UE. La condivisione è facoltativa e puoi cambiare scelta nelle impostazioni in qualsiasi momento.",
   "analytics.app.label": "Condividi l’utilizzo dell’app",
