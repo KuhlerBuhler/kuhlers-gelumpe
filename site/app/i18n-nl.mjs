@@ -2252,7 +2252,7 @@ export default {
   "session.busy": "Er loopt al een verzending. Pas als die klaar is, kan de volgende.",
   "session.noEmulator": "Elke wijziging gaat eerst door de emulator, en die draait niet. Start hem bij Emulator en verbind opnieuw. Naar het apparaat ging niets.",
   "session.panel.noRam": "Deze Electribe is niet vanaf de computer te bedienen: haar firmware heeft geen BLECHTRIBE. Bedien het apparaat zelf.",
-  "session.panel.blue": "De blauwe Electribe neemt geen toetsen van de computer aan. Bedien het apparaat zelf.",
+  "session.panel.blueOld": "De BLECHTRIBE-firmware op de blauwe Electribe is te oud voor toetsen van de computer. Zet er een nieuwere BLECHTRIBE-firmware op, dan werkt het.",
   "session.panel.noRuntime": "De firmware op de Electribe neemt geen toetsen van de computer aan. Met een actuele BLECHTRIBE-firmware lukt het.",
   "session.panel.oldRuntime": "De firmware op de Electribe neemt van de computer alleen toetsen en draaiknoppen aan. Regelaars, pads en touchpad hebben een nieuwere BLECHTRIBE-firmware nodig.",
   "session.panel.notTaken": "De Electribe heeft de invoer niet aangenomen. Werd EXIT ingedrukt bij het aanzetten? Zet haar dan opnieuw aan zonder EXIT.",

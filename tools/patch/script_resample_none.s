@@ -4,6 +4,7 @@ rs_input:
     bx lr
 rs_input_end:
 rs_frame:
+rs_ip_drop:
     bx lr
 menu_text_rs:
     b menu_text_done

@@ -2159,6 +2159,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-start-guide > summary {
   cursor: pointer;
   color: var(--color-text-primary);
+  font-size: var(--text-xl);
   font-weight: 600;
   padding-block: var(--space-2);
 }

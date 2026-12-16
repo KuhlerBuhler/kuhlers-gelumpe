@@ -67,9 +67,15 @@ die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktrib
   `0xC0085BB4` gelesen und im Emulator gezeichnet, `tools/emu/user_samples_cases.py` `import_folders_*`). ENTER auf einer WAV,
   dann wählt das Rad `[User]` 1 bis eins hinter dem letzten. Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
   mono (`fmt` darf hinter `LIST` stehen, 24 Bit behält die oberen 16, Stereo gemittelt), der Eintrag kommt mit einem frischen
-  `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
+  `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0x80000 Byte wäre (5,46 s bei 48 kHz), lehnt der Import mit
+  "memory full" ab, ohne die Karte anzufassen: mehr spielt eine Stimme der blauen nicht (gemessen im Emulator, `case_voice_max`). Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
   nächste Mal schreibt. Die Datei wird nur mit Lesen/Schreiben geöffnet, nie mit `FA_CREATE_ALWAYS` (das kürzt auf 0); fehlt sie,
   legt der Import Datei und Ordner an. Danach gehen PCM und Tabellen sofort in den DSP und den RAM.
+- **Vorhören:** im Browser von IMPORT SAMPLE spielen die Pads die gewählte WAV. Der erste Pad-Druck auf einer WAV lädt sie hinter
+  die Samples in den DSP (er selbst spielt noch nichts), danach spielt jeder Pad sie über seinen Part. Der Cursor auf einer anderen
+  Zeile, EXIT, ENTER und SHIFT+REC werfen sie weg, die Parts spielen wieder ihre Oszillatoren; die Nummer für ENTER bleibt die hinter
+  den Samples. Eine zu lange WAV zeigt "memory full" unter den Zeilen und die Pads bleiben bei ihren Oszillatoren. Die rote hat das
+  Vorhören seit PR #833, mit Pad-LEDs; die blaue hat keine (gemessen im Emulator, `case_preview`, `case_preview_menu`).
 - **SAMPLE EDIT** hat 10 Seiten: SELECT SAMPLE, START POINT, LOOP START, END POINT, SAMPLE TUNE (-63 bis 63), PLAY LEVEL
   (`+0dB`/`+12dB`), ONE SHOT (OFF/ON), REVERSE (OFF/ON), DECLICK (OFF/ON, Abschnitt "DECLICK auf der blauen"), DELETE SAMPLE
   (Abschnitt "DELETE SAMPLE auf der blauen"). Punkte stehen in Werten (Byte / 2) wie auf der roten. Punkte und TUNE gehen in die
@@ -187,48 +193,31 @@ dem DSP-Modell; die Punkte gegen eine Rechnung in Python aus der PCM im DSP).
 
 ### DELETE SAMPLE auf der blauen (ab 1.5)
 
-Die letzte Seite von SAMPLE EDIT (10/10) nimmt das Sample, das SELECT SAMPLE gewählt hat, aus `e2sSample.all`. Die Datei wird
-sofort kleiner. Quelle: Messung (Emulator), `tools/emu/user_samples_cases.py` `case_delete`, `case_delete_cut`,
-`case_delete_recover`, `case_delete_menu`, `case_delete_pattern`.
+Die letzte Seite von SAMPLE EDIT (10/10) nimmt das Sample, das SELECT SAMPLE gewählt hat, aus der Liste. In `e2sSample.all` wird es
+nur als gelöscht markiert: sein Offset im Kopf wird 0, ein einziger Schreibvorgang von 4 Byte. Die Bytes des Eintrags bleiben als
+toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App packt die Einträge dabei zusammen (`src/sample-file.mjs`
+`planChange`), wie schon beim Platz, den IMPORT SAMPLE beim Ersetzen hinterlässt. Quelle: Messung (Emulator),
+`tools/emu/user_samples_cases.py` `case_delete`, `case_delete_cut`, `case_delete_menu`, `case_delete_pattern`.
 
 - Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
-  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), WRITE löscht, EXIT oder das Rad nimmt
-  die Frage zurück, ENTER auf der Frage tut nichts. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
-  nachgerückt ist; war es das letzte, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY. Während des Löschens zeigt
-  das Display Korgs "Working...".
-- In der Datei: der Eintrag samt seiner Bytes bis zum nächsten Eintrag im Kopf (oder bis zum Dateiende) fällt weg, alles
-  dahinter rückt auf, jeder Offset dahinter im Kopf wird um diese Länge kleiner, die anderen Samples behalten ihren Platz. Die neue
-  Datei ist Byte für Byte die alte ohne den Eintrag; erstes, mittleres und letztes von drei Samples gemessen (9232, 4232 und
-  6432 Byte weniger, genau die Länge des Eintrags).
-- Kürzen: das FatFs der blauen hat kein `f_truncate`, kein `f_unlink` und kein `f_rename` (offline gelesen: hinter `f_getfree`
-  `0xC008B3B4` folgt `f_mkdir` `0xC008B510`, danach nur noch Text-Ausgabe; `f_sync` ist `0xC008AE20`, `f_close` ruft es). Kürzen
-  kann nur `FA_CREATE_ALWAYS` (auf 0, mit dem eigenen Code der Firmware). Ein eigenes Kürzen über die FAT-Kette gibt es nicht.
-  Deshalb geht es über eine Tauschdatei `e2sSample.del` daneben:
-  1. Die neue Datei wird ganz in `e2sSample.del` geschrieben, die ersten 16 Byte des Kopfs noch als 0, geschlossen, wieder geöffnet
-     und Block für Block gegen die alte Datei und den Kopf im RAM gelesen.
-  2. Erst dann bekommt sie die 16 Byte des Kopfs (die Marke) und wird geschlossen. Bis hier ist `e2sSample.all` unverändert; ein
-     Fehler davor leert die Tauschdatei und meldet "card error".
-  3. `e2sSample.all` wird mit `FA_CREATE_ALWAYS` neu angelegt, die Tauschdatei hineinkopiert, geschlossen und gegengelesen.
-  4. Die Tauschdatei wird neu angelegt und bleibt leer (Größe 0) auf der Karte liegen, löschen kann die blaue sie nicht.
-- Beim Einschalten prüft der Lader vor dem Lesen, ob `e2sSample.del` mit der Marke (`e2s samp`) und mindestens 4096 Byte da ist. Dann
-  ist Schritt 3 nicht fertig geworden, er wird wiederholt (`del_recover`). Ohne Marke bleibt die Tauschdatei, wie sie ist.
-  Stromausfall nachgestellt mit einer Karte, die nach jedem dritten und nach jedem der letzten acht von 97 Sektor-Schreibvorgängen
-  nichts mehr annimmt: der nächste Start lud jedes Mal entweder alle drei Samples und die alte Datei oder die zwei übrigen und die
-  neue Datei, Byte für Byte, nie etwas dazwischen. Die FAT der Karte war nach jedem normalen Löschen fehlerfrei (`fat32.check`).
+  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
+  die Frage zurück. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
+  nachgerückt ist; war es das letzte, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
+- In der Datei: nur das Wort des Samples im Kopf ändert sich (auf 0), alles andere bleibt Byte für Byte. Der Lader überspringt einen
+  Kopfeintrag 0 wie einen leeren Platz. Vorher war die Datei sofort kleiner, dafür lief eine Kopie über eine Tauschdatei, zweimal
+  über die ganze Datei, grob 12 s je MB (Emulator).
 - Im RAM rückt die Liste sofort so nach, wie ein Neustart sie macht: die `[User]`-Sätze dahinter (Satz je Sample, Oszillatorsatz,
-  A/B je Part) eine Nummer nach vorn, ihre Dateistellen um die Länge kleiner, der letzte Oszillatorsatz spielt wieder SAW. Die Werte
-  des gelöschten Samples bleiben bis zum Neustart im DSP. Weitere Löschungen, IMPORT SAMPLE und SAMPLE EDIT gehen ohne Neustart.
+  A/B je Part) eine Nummer nach vorn, der letzte Oszillatorsatz spielt wieder SAW. Die Werte des gelöschten Samples bleiben bis zum
+  Neustart im DSP. Weitere Löschungen, IMPORT SAMPLE und SAMPLE EDIT gehen ohne Neustart. Nach jedem einzelnen Löschen eines von drei
+  Samples und nach dem Löschen aller drei gemessen: die Liste nach einem Neustart ist dieselbe.
 - Pattern speichern die Oszillatornummer. Ein Pattern auf dem gelöschten Sample spielt nach dem Löschen das nachgerückte, ohne
   nachgerücktes SAW; ein Pattern auf einem Sample dahinter spielt das Sample, das jetzt seine Nummer hat. Das gilt genauso, wenn die
   App ein Sample entfernt. Pattern werden nicht umgeschrieben (das wären Schreibvorgänge in den Flash).
 - Abgelehnt, ohne die Karte anzufassen: eine Aufnahme, die noch nicht in der Datei ist, eine laufende Aufnahme, und ein Kopf, der
-  nicht dorthin zeigt, wo der Lader das Sample gefunden hat ("bad sample file").
-- Schlägt Schritt 3 fehl, rückt die Liste trotzdem nach (so steht es in der Tauschdatei), IMPORT SAMPLE und das Speichern in
-  SAMPLE EDIT sind bis zum Neustart gesperrt, der Neustart macht die Datei fertig.
-- Grenze: die Kopie läuft im UI-Task, zweimal über die ganze Datei, dazu zweimal Gegenlesen. Im Emulator brauchte eine Datei mit
-  1 209 024 Byte 14,3 s emulierte Zeit (Quelle: Messung (Emulator), vier Samples mit je 300 000 Byte, das erste gelöscht), also
-  grob 12 s je MB. Wie lange es am Gerät dauert, ist **offen**. Wer zwischen einem Abbruch in Schritt 3 und dem nächsten Start der blauen die Datei mit der
-  App oder der roten ändert, verliert diese Änderung beim Start an die Tauschdatei (hergeleitet).
+  nicht dorthin zeigt, wo der Lader das Sample gefunden hat ("bad sample file"). Lässt sich die Datei nicht schreiben, steht
+  "card error" da und die Liste bleibt.
+- Eine Tauschdatei `e2sSample.del` aus einer älteren 1.5-Testfirmware macht der Lader beim Start weiter fertig (`del_recover`), neue
+  legt DELETE nicht mehr an.
 - Nur im Emulator geprüft, am Gerät offen (`docs/geraetetests/offene-geraetetests.md` 3.1, Schritte 10 bis 13).
 
 ### REVERSE in SAMPLE EDIT (rot und Hacktribe, ab 1.5)

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DeviceSession } from "../src/session.mjs";
+import { DeviceSession, panelRefusal } from "../src/session.mjs";
 import { sha256 } from "../src/firmware.mjs";
 import { BLECH } from "../src/protocol.mjs";
 import { syxDec, readU32le } from "../src/bytes.mjs";
@@ -25,10 +25,13 @@ const func = msg => msg[6];
 /** A firmware image with the runtime's signature at `at` (tools/patch/script_remote.s); `full` the 1.3.8 runtime. */
 const image = ({ signed = true, at, full = true } = {}) => (signed ? signRemote(new Uint8Array(0x200100), { at, full }) : new Uint8Array(0x200100));
 
-const connect = async ({ bytes = image(), taken = true, ...options } = {}) => {
+/** The blue Electribe 2's profile: the same fingerprint, built "synth". */
+const KNOWN_BLUE = [{ ...KNOWN[0], build: "synth" }];
+
+const connect = async ({ bytes = image(), taken = true, known = KNOWN, ...options } = {}) => {
   const run = remoteRuntime({ taken });
   const rig = await simPort({ bytes, blech: true, execute: run.execute, ...options });
-  const session = new DeviceSession({ port: rig.port, known: KNOWN, timeouts: FAST });
+  const session = new DeviceSession({ port: rig.port, known, timeouts: FAST });
   await session.connect();
   return { ...rig, session, got: run.got };
 };
@@ -132,15 +135,32 @@ test("a runtime up to 1.3.7 takes keys and the dial, and says what it cannot tak
   await assert.rejects(session.panel({ kind: "pad", index: 0, down: true, velocity: 100 }), e => /neuere BLECHTRIBE/.test(e.message));
 });
 
-test("without RAM access and on the blue Electribe nothing is tried", async () => {
+test("without RAM access and on a blue Electribe with a BLECHTRIBE from before the stub buffer nothing is tried", async () => {
   const { session, sent } = await connect({ blech: false, hacktribe: false });
   sent.length = 0;
   await assert.rejects(session.panel({ kind: "button", index: 0x0a, down: true }), e => /kein BLECHTRIBE/.test(e.message));
-  const blue = await connect();
-  blue.session.device.build = "synth";
+  const blue = await connect({ model: 0x23, known: KNOWN_BLUE, stub: false });
+  assert.equal(blue.session.device.build, "synth");
+  assert.equal(blue.session.device.blech.flags & BLECH.FLAG_STUB, 0);
+  assert.equal(panelRefusal(blue.session.device), "session.panel.blueOld");
   blue.sent.length = 0;
-  await assert.rejects(blue.session.panel({ kind: "button", index: 0x0a, down: true }), e => /blaue Electribe/.test(e.message));
+  await assert.rejects(blue.session.panel({ kind: "button", index: 0x0a, down: true }), e => e.kind === "panel" && /blauen Electribe ist zu alt/.test(e.message));
   assert.equal(sent.length + blue.sent.length, 0);
+});
+
+test("the blue Electribe with a current BLECHTRIBE is steered like the red: only the stub buffer is written and it is given back", async () => {
+  const { session, sim, sent, got } = await connect({ model: 0x23, known: KNOWN_BLUE });
+  assert.equal(session.device.build, "synth");
+  assert.ok(session.device.blech.flags & BLECH.FLAG_STUB, "INFO says the stub buffer takes WRITE and EXEC");
+  assert.equal(panelRefusal(session.device), null);
+  const before = stubBuffer(sim);
+  sent.length = 0;
+  await session.panel({ kind: "button", index: 0x09, down: true });
+  await session.panel({ kind: "button", index: 0x09, down: false });
+  await session.panel({ kind: "encoder", index: 0, delta: 1 });
+  assert.deepEqual(got, [{ message: [0, 9, 1, 0, 0] }, { message: [0, 9, 0, 0, 0] }, { word: command(ENCODER, 0, 1) }]);
+  for (const m of sent.filter(m => func(m) === BLECH.BEGIN)) assert.equal(readU32le(syxDec(m.slice(7, -1)), 0), EXEC.stubAt, "writes go to the stub buffer only");
+  assert.deepEqual(stubBuffer(sim), before);
 });
 
 test("a read of the display in flight is waited for, not refused", async () => {

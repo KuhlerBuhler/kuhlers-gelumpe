@@ -166,6 +166,22 @@ Im Abbild ist `0xC01D7000..0xC01F7000` (128 KiB) für Code gedacht; `voice-refre
 Schutzlogik der Samples: Code im FF-Bereich `0xC019C400..0xC019E000`; 160 Byte Zustand bei `0xC276CE80..0xC276CF20` hinter den 1000 Cache-Indexsätzen
 vor LIST `0xC276D000`; Routinen des Speicherns ab `0xC0186800` bis vor `0xC0188000`; der DSP-Messbereich `0xC019E000` bleibt frei.
 
+## Die blaue Electribe 2
+
+Die Karte oben gilt für den Sampler. Von der blauen ist weniger vermessen; BLECHs Tabelle (`src/sysex-table.mjs`) sperrt dort
+das ganze RAM-Fenster bis auf ihre Effekt-Records und den Stub-Puffer.
+
+| Bereich | Stand | Folge |
+|---|---|---|
+| Arbeitspuffer `[0xC0B6BD00, 0xC176BE00)` (12 MiB und 256 Byte) | **Gemessen:** jeder Benutzer holt ihn mit `0xC0032A04`; beim Start liest die Firmware die Samplebank in zehn Stücken hinein und lässt die Kopie dort stehen, keine Tabelle zeigt hinein. Quelle: Messung, [Synth-Samples](messungen/2026-10-15-synth-samples.md) | Gesperrt bis auf den Stub-Puffer |
+| Stacks bis `0xC1780000`, Reset-SP `0xC177FDFC` | **Gemessen im Emulator:** benutzt bis `0xC1780000`, darüber in den Läufen nichts. Quelle: Messung, [Synth-Samples](messungen/2026-10-15-synth-samples.md) | Gesperrt |
+| Stub-Puffer `[0xC1000000, 0xC1000400)` | **Gemessen:** liegt im Arbeitspuffer bei Versatz `0x494300` und trägt nach dem Start Bytes der Bankkopie, wie beim Sampler (dort im Puffer `[0xC0D3A940, 0xC273AA40)`). Gut 7 MiB unter den Stacks. In der Firmware der blauen steht `0xC1000000` sonst nur sechsmal ab `0xC00DFB28` im Abstand von 8 Byte, als Wert einer Zahlentabelle, nicht als Adresse (Literalsuche im Abbild; dass es eine Zahlentabelle ist, ist hergeleitet). Quelle: Messung | Für Stubs frei, unter denselben Regeln wie beim Sampler: Originalbytes sichern, Stub schreiben und laufen lassen, Originalbytes zurück. Sein Spiegel `[0xC5000000, 0xC5000400)` bleibt gesperrt |
+| Effekt-Records (drei Läufe ab `0xC0092958`) | **Gemessen** ([BLECH-SysEx](messungen/2026-10-15-blech-sysex.md)) | Ganze Records frei |
+| Oberes RAM `0xC274F000` bis `0xC4000000` | **Gemessen im Emulator:** die blaue 2.02 liest und schreibt dort über Start, PLAY und STOP nichts ([Patcher](patcher.md)) | Für BLECHs eigene Bereiche (Sample-Swap, Plugin-Pool), nicht für SysEx-Schreiben |
+
+**Offen:** Heap, Patternbank und Task-Kontrollblöcke der blauen sind nicht vermessen; ob der Stub-Puffer am blauen Gerät
+so ruhig ist wie am roten, ist am Gerät nicht geprüft.
+
 ## Was der Editor bereits prüft
 
 **Gemessen im Repository:** `data/map/` ist die maßgebliche Gerätekarte.

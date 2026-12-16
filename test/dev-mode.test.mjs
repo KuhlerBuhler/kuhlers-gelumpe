@@ -30,11 +30,11 @@ describe("the table with DEV MODE", () => {
     }
   });
 
-  test("the synth's table has no bit 9 and nothing closed on top: its RAM, and the windows of its effect records", () => {
+  test("the synth's table has no bit 9 and nothing closed on top: its RAM, and the windows of its effect records and the stub buffer", () => {
     const t = protectTable({ build: "synth" });
     assert.equal(t.regions.filter(r => r.flags & DEV_OPEN).length, 0);
-    assert.deepEqual(t.regions.map(r => r.id), ["synth-ram", "synth-ram-high"]);
-    assert.equal(t.windows.length, 3);
+    assert.deepEqual(t.regions.map(r => r.id), ["synth-ram", "synth-ram-high", "synth-ram-high-2"]);
+    assert.equal(t.windows.length, 4);
   });
 
   for (const build of ["hacktribe", "stock"]) {

@@ -22,6 +22,7 @@
  * inside the image, so without DEV MODE they change nothing; with it the image passes and they still refuse.
  */
 import PROTECTED from "../data/protected.mjs";
+import EXEC from "../data/exec.mjs";
 import { allowedRegions } from "./plan.mjs";
 import { crc32 } from "./script/blob.mjs";
 
@@ -57,14 +58,17 @@ function runsOf(list) {
  * @returns {{bytes: Uint8Array, crc: number, regions: object[], windows: object[]}}
  */
 export function protectTable({ protectedData = PROTECTED, build, declared = allowedRegions({ build }) } = {}) {
-  // The synth's RAM map (heap, stacks, patterns) is not measured, so for its firmware the window is closed but for its
-  // effect records: the lower half takes them as exceptions, the upper half (with a gap where the records' mirror lies,
-  // which the mirror pass still closes) takes none. Reading works. Flash reading has its own range check in the firmware.
+  // The synth's RAM map (heap, stacks, patterns) is measured only in part, so for its firmware the window is closed but for
+  // its effect records and the stub buffer: the lower half takes them as exceptions, the upper half (with a gap where the
+  // records' mirror and the stub buffer's mirror lie, which the mirror pass still closes) takes none. Reading works. Flash
+  // reading has its own range check in the firmware.
   if (build === "synth") {
     const windows = runsOf(declared).map(run => ({ ...run, cls: 1 }));
+    const mirror = PROTECTED.ram.mirror.distance;
     const table = [
       { start: 0xc0000000, end: 0xc4000000, flags: 1, id: "synth-ram" },
-      { start: 0xc4200000, end: 0xc8000000, flags: 0, id: "synth-ram-high" },
+      { start: 0xc4200000, end: EXEC.stubAt + mirror, flags: 0, id: "synth-ram-high" },
+      { start: EXEC.stubAt + EXEC.stubSize + mirror, end: 0xc8000000, flags: 0, id: "synth-ram-high-2" },
     ];
     return encode(table, windows);
   }
