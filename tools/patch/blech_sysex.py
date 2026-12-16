@@ -22,8 +22,8 @@ then drain the write buffer before computing the readback CRC. Other destination
     0x76      FX SLOT: kind (1 insert, 2 master), slot           0x7E  status, kind, slot, the menu's length now
 
 EXEC runs code the editor wrote before (KORG.exec, src/korg.mjs): only at a word in the stub buffer of data/exec.mjs
-(EXEC_START to EXEC_END), and only where the table lets the editor write, so it is refused on the synth, whose table
-allows no writes. It drains the write buffer and clears the instruction cache itself, then calls the address with the
+(EXEC_START to EXEC_END), and only where the table lets the editor write; the synth's table opens the stub buffer as the
+Sampler's does, and INFO says so with bit 16 of its flags (a synth BLECH from before refuses both). It drains the write buffer and clears the instruction cache itself, then calls the address with the
 argument in r0; the code follows the ARM calling convention. Status 2 for an address it refuses.
 
 PLUGIN BEGIN writes a plugin file, SD:KORG/blechtribe/Plugin/<name>.blech, where MANAGE PLUGINS of the BLECH menu lists it
@@ -173,7 +173,7 @@ REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY
 REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT = 0x79, 0x7A, 0x7B, 0x7D, 0x7E
 STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
 PROTOCOL_VERSION = 1
-FLAGS = 0xFBFF                  # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files (bit 10 is FLAG_DEV_ON)
+FLAGS = 0x1FBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 the Doom files, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC (bit 10 is FLAG_DEV_ON)
 FLAG_DOOM = 0x100               # not on the blue Electribe 2: its set has no Doom loader (data/patches/blech-synth.json), so the files would do nothing there
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
@@ -182,6 +182,7 @@ FLAG_PIPELINE = 0x1000          # FILE READ STREAM (0x74) is there, and a reques
 FLAG_BOOT_FILES = 0x2000        # PLUGIN BEGIN with bit 31 writes and deletes KORG/blechtribe/System/<name>.VSB, FOLDER LIST (0x75) lists that folder; not on the blue Electribe 2, whose boot menu reads only files put on the card by hand
 FLAG_FX_SLOT = 0x4000           # FX SLOT (0x76) grows the effect menus on request
 FLAG_MEDIA_FILES = 0x8000       # PLUGIN BEGIN with bit 30 writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists Media; on the blue too, whose start reads Media/splash.bmp
+FLAG_STUB = 0x10000             # WRITE and EXEC reach the stub buffer (EXEC_START): the keys from the computer; set on every build, missing in a synth BLECH from before, whose table opened nothing there
 STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out
 DEV_FLAG = STATE + 0xFC         # DEV_MAGIC while DEV MODE is on; the image holds FF there, so every start begins with it off

@@ -341,4 +341,16 @@ test("Korg's blue original with BLECH: nothing but its effect records, neither b
   await assert.rejects(session.sender.blechWrite(0xc009898c, new Uint8Array(16)), e => e.kind === "protected", "the array of insert pointers");
   await assert.rejects(session.sender.blechWrite(0xc0092958 + RECORD - 8, new Uint8Array(16)), e => e.kind === "protected", "across two records");
   await assert.rejects(session.sender.blechWrite(DISPLAY, new Uint8Array(16)), e => e.kind === "protected", "the red display buffer");
+  await assert.rejects(session.sender.blechWrite(EXEC.stubAt + 0x4000000, new Uint8Array(16)), e => e.kind === "protected", "the stub buffer's mirror");
+  await assert.rejects(session.sender.blechWrite(EXEC.stubAt + EXEC.stubSize - 8, new Uint8Array(16)), e => e.kind === "protected", "across the stub buffer's end");
+});
+
+test("Korg's blue original with BLECH: the stub buffer takes a write, as on the red, for KORG.exec and the keys from the computer", async () => {
+  const { session, sim } = await blueWithRecords();
+  assert.ok(session.device.blech.flags & BLECH.FLAG_STUB, "INFO says so");
+  const before = sim.peek(EXEC.stubAt, 16);
+  await session.sender.blechWrite(EXEC.stubAt, Uint8Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.deepEqual(Array.from(sim.peek(EXEC.stubAt, 16)), Array.from({ length: 16 }, (_, i) => i + 1));
+  await session.sender.blechWrite(EXEC.stubAt, Uint8Array.from(before));
+  assert.deepEqual(sim.faults, []);
 });

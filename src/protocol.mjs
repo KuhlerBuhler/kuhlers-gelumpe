@@ -75,6 +75,11 @@ export const BLECH = {
    * Electribe 2, whose card code has no delete, it is left empty). FOLDER LIST with LIST_MEDIA lists that folder.
    */
   FLAG_MEDIA_FILES: 0x8000,
+  /**
+   * INFO flag: WRITE and EXEC reach the stub buffer of data/exec.mjs, the way of the keys from the computer (src/remote.mjs). Set on
+   * every build; a BLECHTRIBE of the blue Electribe 2 from before it refuses both there, the red one always took them.
+   */
+  FLAG_STUB: 0x10000,
   /** bit 30 of a PLUGIN BEGIN offset: a file in KORG/blechtribe/Media, <name>.bmp */
   FILE_MEDIA: 0x40000000,
   /** bit 29 as well: <name>.blla */

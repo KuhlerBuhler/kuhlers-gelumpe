@@ -16,6 +16,7 @@ import { BLOCKS } from "./map/index.mjs";
 import EXEC from "../data/exec.mjs";
 import { BLECH, crc32, pluginName } from "./protocol.mjs";
 import { refusal, RAM_WINDOW } from "./protect.mjs";
+import { allowedRegions } from "./plan.mjs";
 import { protectTable } from "./sysex-table.mjs";
 import { menuLength, presetRoom, setMenuLength } from "./presets.mjs";
 
@@ -107,10 +108,12 @@ export class SimDevice {
    * @param {boolean} [opts.bootFiles] the firmware files of the boot menu (FLAG_BOOT_FILES): PLUGIN BEGIN with bit 31 writes "<name>.VSB" of the card map, FOLDER LIST lists the folder; off, a BLECHTRIBE from before them
    * @param {boolean} [opts.mediaFiles] start images and loading animations (FLAG_MEDIA_FILES): PLUGIN BEGIN with bit 30 writes "Media/<name>.bmp" (bit 29: .blla) of the card map, FOLDER LIST with LIST_MEDIA lists them; off, a BLECHTRIBE from before them
    * @param {boolean} [opts.fxSlot] FX SLOT grows the effect menus of the image on request (FLAG_FX_SLOT); off, a BLECHTRIBE from before it
+   * @param {boolean} [opts.stub] WRITE and EXEC reach the stub buffer (FLAG_STUB); off on the blue Electribe 2, a BLECHTRIBE from before it, whose table refuses the stub buffer
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, model = 0x24 } = {}) {
+  constructor({ image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, model = 0x24 } = {}) {
     this.model = model;
+    this.stub = stub || model !== 0x23;
     this.fxSlot = fxSlot;
     this.bootFiles = bootFiles && model !== 0x23;
     this.mediaFiles = mediaFiles;
@@ -230,7 +233,9 @@ export class SimDevice {
   blechStatus(op, addr, length) {
     // The firmware tests the window first, so the loader and the DSP ports, which lie outside it, are out of range rather than refused.
     if (length < 1 || length > this.blech.maxBlock || addr < RAM_WINDOW.start || addr + length > RAM_WINDOW.end) return BLECH.STATUS.RANGE;
-    return refusal({ space: "ram", op, addr, length }, { build: this.blech.build }) ? BLECH.STATUS.REFUSED : BLECH.STATUS.OK;
+    // A blue BLECHTRIBE from before FLAG_STUB: its table opened the effect records alone.
+    const declared = this.stub ? undefined : allowedRegions({ build: this.blech.build }).filter(r => r.what !== "stub buffer");
+    return refusal({ space: "ram", op, addr, length }, { build: this.blech.build, declared }) ? BLECH.STATUS.REFUSED : BLECH.STATUS.OK;
   }
 
   blechReply(func, ...values) {
@@ -246,7 +251,7 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.stub ? BLECH.FLAG_STUB : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
     }
     if (cmd === BLECH.FLASH) return this.blechFlash(payload);
