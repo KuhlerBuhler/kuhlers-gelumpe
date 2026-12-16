@@ -46,7 +46,7 @@ import menu_cases as mc  # noqa: E402
 import parallel  # noqa: E402
 import sysex_trace  # noqa: E402
 import unicorn  # noqa: E402
-from remote_press import Blech  # noqa: E402
+from remote_press import Blech, KEY as RM_KEY, remote_of, stub as remote_stub, word as remote_word  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_PC  # noqa: E402
 
@@ -1580,9 +1580,64 @@ def synth_record_cases(dev, lk):
     return out
 
 
+class RamReader:
+    """remote_press.remote_of() reads through `read(addr, length)`: here the emulator's RAM."""
+
+    def __init__(self, dev):
+        self.dev = dev
+
+    def read(self, addr, length):
+        return mem(self.dev, addr, length)
+
+
+RM_MENU, RM_EXIT = 0x09, 0x0D    # the keys MENU and EXIT (data/panel.mjs), as remote_cases.py names them
+
+
+def synth_exec_cases(dev, lk):
+    """The synth's table opens the stub buffer as the Sampler's does: EXEC runs a stub written there through WRITE, the mirror of
+    the buffer and everything around it stay refused, and the keys from the computer (tools/device/remote_press.py, src/remote.mjs)
+    go the whole way: the stub leaves MENU, then EXIT, for the runtime, which hands them to the firmware. The buffer's bytes go back."""
+    out = []
+    original = mem(dev, spec.EXEC_START, 0x40)
+    begin, done = lk.write(spec.EXEC_START, STUB)
+    wrote = bool(done and done["status"] == OK and mem(dev, spec.EXEC_START, len(STUB)) == STUB)
+    r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", spec.EXEC_START, 0x1234), reply=spec.REPLY_EXEC)
+    words = struct.unpack_from("<3I", r["words"]) if r else None
+    out.append(entry("synth_exec_runs", wrote and words == (OK, spec.EXEC_START, 0x1235) and mem(dev, STUB_MARK, 4) == struct.pack("<I", 0x1234),
+                     f"a stub written into the stub buffer through WRITE runs through EXEC with its argument ({words})"))
+    bad = []
+    for addr in (spec.EXEC_START + 2, spec.EXEC_END, spec.EXEC_START - 4, SCRATCH, IMAGE + 0x40):
+        r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", addr, 7), reply=spec.REPLY_EXEC)
+        words = struct.unpack_from("<3I", r["words"]) if r else None
+        if words != (REFUSED, addr, 0):
+            bad.append((hex(addr), words))
+    for addr, n in ((spec.EXEC_START + spec.MIRROR, 16), (spec.EXEC_START - 16, 32), (spec.EXEC_END - 16, 32)):
+        begin, _ = lk.write(addr, bytes(n), send_data=False)
+        if not begin or begin["status"] != REFUSED:
+            bad.append((hex(addr), begin and begin["status"]))
+    out.append(entry("synth_exec_only_the_buffer", not bad, "EXEC outside the buffer's words and a write into its mirror or across its edges are refused" if not bad else f"not refused: {bad}"))
+    found = remote_of(RamReader(dev))
+    steps = []
+    if found:
+        mailbox = found[0]
+        for key in (RM_MENU, RM_EXIT):
+            before, screen = struct.unpack("<I", mem(dev, mailbox + 8, 4))[0], dev.m.screen()
+            _, done = lk.write(spec.EXEC_START, remote_stub(mailbox, remote_word(RM_KEY, key)))
+            r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", spec.EXEC_START, 0), reply=spec.REPLY_EXEC)
+            words = struct.unpack_from("<3I", r["words"]) if r else None
+            dev.run(0.6)
+            steps.append((hex(key), done and done["status"], words, (struct.unpack("<I", mem(dev, mailbox + 8, 4))[0] - before) & 0xFFFFFFFF, screen, dev.m.screen()))
+    lk.write(spec.EXEC_START, original)
+    taken = len(steps) == 2 and all(st == OK and w == (OK, spec.EXEC_START, 1) and moved == 1 and a != b for _, st, w, moved, a, b in steps)
+    out.append(entry("synth_remote_keys", taken and steps[1][5] == 1 and mem(dev, spec.EXEC_START, 0x40) == original and not dev.m.asserts,
+                     f"MENU and EXIT from the computer through WRITE and EXEC: each taken once and the screen moves, back on the main screen, the buffer restored ({steps if found else 'no runtime signature found'})"))
+    return out
+
+
 def synth_cases(payload, flash):
     """A smoke check of the patch on the blue Electribe 2 (the synth): INFO, RAM read, writes refused but into its own effect
-    records (its RAM map is not measured, so the table opens nothing else), FLASH READ with its limits and no flash write, EXIT at power-on, Korg's own
+    records and the stub buffer (its RAM map is measured only in part, so the table opens nothing else), EXEC and the keys from
+    the computer, FLASH READ with its limits and no flash write, EXIT at power-on, Korg's own
     SysEx and no assertion. `payload` is the patched synth's 0x200000 bytes behind the head."""
     global MODEL
     MODEL = 0x23
@@ -1607,15 +1662,13 @@ def synth_cases(payload, flash):
         out.append(entry("synth_writes_refused", begin and begin["status"] == REFUSED and mem(dev, SCRATCH, 64) == before and again and again["status"] == OK,
                          "a write outside the effect records is refused already at BEGIN, because the synth's RAM map is not measured; the RAM stays"))
         out.extend(synth_record_cases(dev, lk))
-        r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", spec.EXEC_START, 0), reply=spec.REPLY_EXEC)
-        words = struct.unpack_from("<3I", r["words"]) if r else None
+        out.extend(synth_exec_cases(dev, lk))
         dev_on(dev)
         begin, _ = lk.write(IMAGE + 0x100000, bytes(16), send_data=False)
         flagged = lk.info()
         dev_on(dev, False)
         out.append(entry("synth_no_dev_mode", begin and begin["status"] == REFUSED and flagged and not flagged["flags"] & (spec.FLAG_DEV | spec.FLAG_DEV_ON),
                          f"DEV_FLAG poked on the synth: a write into the image is still refused ({begin and begin['status']}), INFO flags {flagged and hex(flagged['flags'])}"))
-        out.append(entry("synth_exec_refused", words == (REFUSED, spec.EXEC_START, 0), f"EXEC is refused, because nothing may be written there ({words})"))
         out.extend(flash_cases(dev, lk))
         out.extend(case_kill_switch(payload, flash))
         out.extend(case_other_sysex(payload, flash))

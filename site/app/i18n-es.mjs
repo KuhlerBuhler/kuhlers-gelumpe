@@ -2173,7 +2173,7 @@ export default {
   "session.busy": "Ya hay un envío en curso. Solo cuando termine puede salir el siguiente.",
   "session.noEmulator": "Cada cambio pasa primero por el emulador, y no está en marcha. Arráncalo en el área Emulador y vuelve a conectar. No llegó nada al dispositivo.",
   "session.panel.noRam": "Esta Electribe no se puede manejar desde el ordenador: su firmware no tiene BLECHTRIBE. Úsala directamente en el aparato.",
-  "session.panel.blue": "La Electribe azul no acepta teclas desde el ordenador. Úsala directamente en el aparato.",
+  "session.panel.blueOld": "El firmware BLECHTRIBE de la Electribe azul es demasiado antiguo para recibir teclas desde el ordenador. Instala un firmware BLECHTRIBE más reciente y funcionará.",
   "session.panel.noRuntime": "El firmware de la Electribe no acepta teclas desde el ordenador. Con un firmware BLECHTRIBE actual funciona.",
   "session.panel.oldRuntime": "El firmware de la Electribe solo acepta teclas y ruedas desde el ordenador. Los potenciómetros, los pads y el touchpad necesitan un firmware BLECHTRIBE más nuevo.",
   "session.panel.notTaken": "La Electribe no aceptó la entrada. ¿Estaba pulsado EXIT al encenderla? Entonces vuelve a encenderla sin EXIT.",

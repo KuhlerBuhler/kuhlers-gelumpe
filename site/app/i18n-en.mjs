@@ -2174,7 +2174,7 @@ export default {
   "session.busy": "A transfer is already running. The next one goes only when it's done.",
   "session.noEmulator": "Every change goes through the emulator first, and it isn't running. Start it in the Emulator area and reconnect. Nothing went to the device.",
   "session.panel.noRam": "This Electribe can't be operated from the computer: its firmware has no BLECHTRIBE. Use the device itself.",
-  "session.panel.blue": "The blue Electribe doesn't take keys from the computer. Use the device itself.",
+  "session.panel.blueOld": "The BLECHTRIBE firmware on the blue Electribe is too old for keys from the computer. Install a newer BLECHTRIBE firmware and it works.",
   "session.panel.noRuntime": "The firmware on the Electribe doesn't take keys from the computer. A current BLECHTRIBE firmware does.",
   "session.panel.oldRuntime": "The firmware on the Electribe only takes keys and the dials from the computer. Knobs, pads and the touchpad need a newer BLECHTRIBE firmware.",
   "session.panel.notTaken": "The Electribe didn't take the input. Was EXIT held when it was switched on? Then switch it on again without EXIT.",

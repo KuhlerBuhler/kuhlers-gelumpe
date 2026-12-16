@@ -87,6 +87,17 @@ const shapeOf = steps => steps.map(s => { const d = describeMessage(s.msg); retu
 /** A token for exactly what the user was shown, so a yes only covers that. */
 export const verdictToken = checked => checked.reasons.map(r => `${r.severity}:${r.code}:${r.message}`).join("|");
 
+/**
+ * Why the emulator's drawing cannot steer this device at all, as a text key, or null when it can try: no RAM access, or a
+ * BLECHTRIBE of the blue Electribe 2 from before its table opened the stub buffer (INFO without FLAG_STUB), which would refuse
+ * every key. A firmware without the runtime's remote is found only on the first press.
+ */
+export function panelRefusal(device) {
+  if (!device?.ram) return "session.panel.noRam";
+  if (device.build === "synth" && !((device.blech?.flags ?? 0) & BLECH.FLAG_STUB)) return "session.panel.blueOld";
+  return null;
+}
+
 export class DeviceSession {
   /**
    * @param {object} opts
@@ -584,8 +595,8 @@ export class DeviceSession {
 
   async panelNow(cmd) {
     const d = this.device;
-    if (!d?.ram) throw new SendError("panel", text("session.panel.noRam"));
-    if (d.build === "synth") throw new SendError("panel", text("session.panel.blue"));
+    const why = panelRefusal(d);
+    if (why) throw new SendError("panel", text(why));
     if (!this.sender.blech?.exec) throw new SendError("panel", text("session.panel.noRuntime"));
     // Looked up once: the signature of tools/patch/script_remote.s in the runtime's code area of this device's RAM.
     if (this.remote === undefined) this.remote = await findRemote(this.ramReader());
