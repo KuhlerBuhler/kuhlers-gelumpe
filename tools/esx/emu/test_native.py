@@ -107,9 +107,10 @@ class Prebuilt(unittest.TestCase):
         works with it and builds nothing, with no library of this host in the temporary folder either."""
         built = Path(native.library(sh3.SOURCE)._name)
         with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory() as home:
-            source = Path(work) / "sh3.c"
+            work = Path(work).resolve()  # on macOS the temporary folder is a link (/var to /private/var)
+            source = work / "sh3.c"
             shutil.copy(sh3.SOURCE, source)
-            ready = Path(work) / native.prebuilt_name(source)
+            ready = work / native.prebuilt_name(source)
             shutil.copy(built, ready)
 
             def build(*_):
@@ -167,9 +168,10 @@ class Prebuilt(unittest.TestCase):
             Path(target).write_bytes(b"library")
 
         with tempfile.TemporaryDirectory() as work:
-            source = Path(work) / "part.c"
+            work = Path(work).resolve()  # on macOS the temporary folder is a link (/var to /private/var)
+            source = work / "part.c"
             source.write_bytes(b"int f(void) { return 1; }\n")
-            out = Path(work) / "out"
+            out = work / "out"
             with mock.patch.object(native, "_build", build):
                 ready = native.prebuild(source, out)
             self.assertEqual(ready, out / native.prebuilt_name(source))

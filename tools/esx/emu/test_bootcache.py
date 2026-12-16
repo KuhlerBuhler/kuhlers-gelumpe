@@ -193,7 +193,9 @@ class Keys(unittest.TestCase):
         """A copy of tools/esx/emu and of what it shares from tools/emu: a change to the machine, to a module it imports,
         to a shared module or to the core gives another hash; a module the machine does not import does not."""
         with tempfile.TemporaryDirectory() as tmp:
-            esx, emu = Path(tmp) / "esx" / "emu", Path(tmp) / "emu"
+            # resolved: on macOS the temporary folder is a link (/var to /private/var), the model keeps real paths
+            root = Path(tmp).resolve()
+            esx, emu = root / "esx" / "emu", root / "emu"
             esx.mkdir(parents=True)
             emu.mkdir()
             for f in HERE.glob("*.py"):
