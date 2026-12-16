@@ -93,6 +93,10 @@ test("Startbild: a stored Image Viewer page from before 1.5 opens Startbilder, w
   assert.equal(await page.locator("#cee-splash-page-gallery").isVisible(), true);
   assert.equal(await page.locator("#cee-design-panel-pics").count(), 0);
   assert.equal(await page.evaluate(() => localStorage.getItem("cee.design.page")), "images", "the gone page is not kept");
+  assert.equal(await page.locator("#cee-splash-steps").isVisible(), false, "the steps start folded");
+  await page.locator("#cee-splash-howto > summary").click();
+  assert.equal(await page.locator("#cee-splash-steps").isVisible(), true, "a click on the row opens them");
+  assert.ok((await page.locator("#cee-splash-howto").boundingBox()).y < (await page.locator("#cee-splash-gallery").boundingBox()).y, "above the gallery");
   assert.match(await page.locator("#cee-splash-steps").textContent(), /Image Viewer \(BLECH -> PLUGINS\) zeigt jede \.bmp in KORG\/blechtribe\/Media\//);
   assert.equal(await page.locator("#cee-splash-section .ui-pill, #cee-splash-section .cee-status, #cee-splash-section .ui-chip").count(), 0, "plain text, no pill or chip");
   assert.deepEqual(page.errors, []);
