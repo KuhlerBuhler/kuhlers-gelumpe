@@ -8,10 +8,10 @@ denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
 Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
-1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt die freie Zeit, `PLAY 57.7s free`. Weiß die Firmware sie nicht, steht dort "press PLAY". Die Tasten EDIT blättern auf die zweite Seite "Memory" mit dem freien Platz, wie das Fenster der roten.
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt die freie Zeit für eine Aufnahme, höchstens `PLAY 5.4s free` (mehr spielt eine Stimme nicht, siehe unten). Weiß die Firmware sie nicht, steht dort "press PLAY". Die Tasten EDIT blättern auf die zweite Seite "Memory" mit dem freien Platz, wie das Fenster der roten.
 2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und der Platz bei
-   Beginn der Aufnahme, etwa `12.3s/57.7s`. Die zweite Zahl zählt nicht herunter.
-3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Ist der Speicher voll, hält die Aufnahme dort selbst an.
+   Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter.
+3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 5,46 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
 4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
    die nächste freie Nummer. Eine belegte wird ersetzt.
 5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
@@ -103,4 +103,6 @@ Bytes je Frame stehen, mit Korgs Wert stimmt sie bis Taste 127 (95,89 Bytes je F
 
 Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mono): Der DSP rechnet die Adresse mit einem
 vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot
-endet nach 5,46 s). Längere Aufnahmen werden ganz gespeichert, klingen aber nur so weit.
+endet nach 5,46 s). Deshalb endet eine Aufnahme dort (`us_rec_start` setzt das Ende auf höchstens Anfang plus 0x80000,
+Fall `blueresampling:take_ends_at_voice_max`), und IMPORT SAMPLE lehnt längere WAVs mit "memory full" ab. Die Seite Memory zeigt
+weiter den ganzen freien Platz.
