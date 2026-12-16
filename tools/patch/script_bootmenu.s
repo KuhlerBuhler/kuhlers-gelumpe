@@ -1,5 +1,5 @@
 ; The boot menu: MENU held alone at power-on lists the firmware files (*.VSB) in KORG/blechtribe/System on the card. The wheel,
-; EDIT or PART < > choose, MENU asks "Are You Sure ?", WRITE loads the file into RAM and starts it, EXIT goes back to the list or,
+; EDIT or PART < > choose, MENU asks "Are You Sure ?", MENU or WRITE loads the file into RAM and starts it, EXIT goes back to the list or,
 ; in the list, starts the firmware from flash. Nothing here writes the flash: the next power-on starts the firmware from flash.
 ; Every error before the running image is overwritten (no card, no folder, no file, a read error, a file that is not a sampler
 ; firmware of 0x200100 bytes, an image whose vectors differ from the running one) shows a line for 1.5 s and the start goes on.
@@ -138,6 +138,7 @@ bm_ask:
     moveq r1, #0
     streq r1, [r4, #BM_PHASE]
     cmp r0, #3
+    cmpne r0, #2                ; WRITE or MENU says yes
     bne bm_wait
     bl bm_load                  ; returns only when the file cannot be started, r0 = the message
 bm_fail:
@@ -212,6 +213,7 @@ bm_step_ask:
     moveq r1, #0
     streq r1, [r4, #BM_PHASE]
     cmp r0, #3
+    cmpne r0, #2                ; WRITE or MENU says yes
     moveq r1, #2                ; this frame shows "LOADING", the next one reads the file
     streq r1, [r4, #BM_PHASE]
     pop {r4-r6, pc}
@@ -787,7 +789,7 @@ bm_t_start:
 bm_t_sure:
     .asciz "Are You Sure ?"
 bm_t_write:
-    .asciz "WRITE: YES"
+    .asciz "MENU OR WRITE: YES"
 bm_t_no:
     .asciz "EXIT: NO"
 bm_t_loading:

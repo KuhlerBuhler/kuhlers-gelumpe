@@ -1,5 +1,10 @@
 /** pl table, translated from de. */
 export default {
+  "patcher.master.failed": "Nie udało się przywrócić Slicera. Sprawdź, czy Big Hall jest na miejscu 10 i czy na końcu listy master jest wolne miejsce.",
+  "patcher.master.help": "Przywróć Slicer na miejsce master 10 i przenieś Big Hall na koniec. Patterny używające miejsca 10 zabrzmią inaczej. Wybierz oryginalny czerwony SYSTEM.VSB 2.02.",
+  "patcher.master.pick": "Wybierz firmware Korg",
+  "patcher.master.invalid": "To nie jest oryginalny czerwony firmware Korg 2.02.",
+  "patcher.master.clear": "Usuń wybór",
   "analytics.title": "Prywatność i statystyki",
   "analytics.intro": "Za Twoją zgodą dane o użytkowaniu pomagają ulepszać GELUMPE. Są przesyłane do PostHog w UE. Udostępnianie jest dobrowolne, a wybór można zmienić w ustawieniach w dowolnym momencie.",
   "analytics.app.label": "Udostępniaj dane o używaniu aplikacji",
@@ -2169,7 +2174,7 @@ export default {
   "session.busy": "Transmisja już trwa. Dopiero gdy się skończy, może ruszyć następna.",
   "session.noEmulator": "Każda zmiana przechodzi najpierw przez emulator, a on nie działa. Uruchom go w sekcji Emulator i połącz jeszcze raz. Na urządzenie nic nie poszło.",
   "session.panel.noRam": "Tej Electribe nie da się obsługiwać z komputera: jej firmware nie ma BLECHTRIBE. Obsługuj ją bezpośrednio na urządzeniu.",
-  "session.panel.blue": "Niebieska Electribe nie przyjmuje przycisków z komputera. Obsługuj ją bezpośrednio na urządzeniu.",
+  "session.panel.blueOld": "Firmware BLECHTRIBE na niebieskiej Electribe jest za stary na przyciski z komputera. Wgraj nowszy firmware BLECHTRIBE, wtedy zadziała.",
   "session.panel.noRuntime": "Firmware na Electribe nie przyjmuje przycisków z komputera. Z aktualnym firmware BLECHTRIBE to działa.",
   "session.panel.oldRuntime": "Firmware na Electribe przyjmuje z komputera tylko przyciski i enkodery. Gałki, pady i touchpad wymagają nowszego firmware BLECHTRIBE.",
   "session.panel.notTaken": "Electribe nie przyjęła wejścia. Czy przy włączaniu był wciśnięty EXIT? Wtedy włącz ją ponownie bez EXIT.",

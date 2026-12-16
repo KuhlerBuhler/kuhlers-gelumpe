@@ -1,5 +1,10 @@
 /** cs table, translated from de. */
 export default {
+  "patcher.master.failed": "Slicer se nepodařilo obnovit. Zkontroluj, zda je Big Hall na pozici 10 a zda je na konci seznamu master volné místo.",
+  "patcher.master.help": "Vrať Slicer na master pozici 10 a přesuň Big Hall na konec. Patterny používající pozici 10 budou znít jinak. Vyber původní červený SYSTEM.VSB 2.02.",
+  "patcher.master.pick": "Vybrat firmware Korg",
+  "patcher.master.invalid": "Toto není původní červený firmware Korg 2.02.",
+  "patcher.master.clear": "Zrušit výběr",
   "analytics.title": "Soukromí a statistiky",
   "analytics.intro": "S vaším souhlasem pomáhají údaje o používání zlepšovat GELUMPE. Jsou odesílány do PostHog v EU. Sdílení je dobrovolné a svou volbu můžete kdykoli změnit v nastavení.",
   "analytics.app.label": "Sdílet používání aplikace",
@@ -2169,7 +2174,7 @@ export default {
   "session.busy": "Přenos už běží. Teprve když skončí, může jít další.",
   "session.noEmulator": "Každá změna jde nejdřív přes emulátor a ten neběží. Spusť ho v části Emulátor a připoj se znovu. Na zařízení nic nešlo.",
   "session.panel.noRam": "Tuto Electribe nejde ovládat z počítače: její firmware nemá BLECHTRIBE. Ovládej ji přímo na zařízení.",
-  "session.panel.blue": "Modrá Electribe nepřijímá tlačítka z počítače. Ovládej ji přímo na zařízení.",
+  "session.panel.blueOld": "Firmware BLECHTRIBE na modré Electribe je na tlačítka z počítače příliš stará. Nahraj novější firmware BLECHTRIBE a půjde to.",
   "session.panel.noRuntime": "Firmware v Electribe nepřijímá tlačítka z počítače. S aktuálním firmwarem BLECHTRIBE to jde.",
   "session.panel.oldRuntime": "Firmware v Electribe přijímá z počítače jen tlačítka a otočné kodéry. Potenciometry, pady a touchpad potřebují novější firmware BLECHTRIBE.",
   "session.panel.notTaken": "Electribe vstup nepřijala. Byl při zapnutí stisknutý EXIT? Pak ji zapni znovu bez EXIT.",

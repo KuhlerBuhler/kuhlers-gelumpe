@@ -8,11 +8,11 @@ on. German: [blau-resampling.md](blau-resampling.md).
 
 Built for 1.5, checked in the emulator, not yet on a blue Electribe:
 
-1. SHIFT + REC opens RESAMPLING in the BLECH menu. The line shows the free time, `PLAY 57.7s free`. Where the firmware does not know it, it shows "press PLAY". The EDIT keys turn to a second page "Memory" with the room left, as the red's window has.
+1. SHIFT + REC opens RESAMPLING in the BLECH menu. The line shows the free time for one recording, at most `PLAY 5.4s free` (a voice plays no more, see below). Where the firmware does not know it, it shows "press PLAY". The EDIT keys turn to a second page "Memory" with the room left, as the red's window has.
 2. PLAY starts the pattern and the recording, the display shows "Now Sampling!", under it the length and how much room
-   the recording had when it began, such as `12.3s/57.7s`. The second number does not count down.
-3. STOP ends the recording and the pattern, REC only the recording. When the memory is full, the recording stops there
-   by itself.
+   the recording had when it began, such as `2.3s/5.4s`. The second number does not count down.
+3. STOP ends the recording and the pattern, REC only the recording. After 5.46 s or when the memory is full, the recording
+   stops there by itself.
 4. The dial picks the slot `[User] n`, the line shows `n:` and the name there, such as `1:RES0501`, or `2:(new)` for the
    next free number. A used one is replaced.
 5. WRITE saves the recording as `RESnnnn` in `Sample/e2sSample.all`, and it is back after a restart. EXIT throws it away
@@ -103,5 +103,6 @@ length less 1. With 64 bytes the pitch stopped at 64 bytes a frame from key 120 
 `blueresampling:high_key_mono` and `high_key_stereo`).
 
 A voice plays at most 0x80000 bytes of a sample (5.46 s at 48 kHz mono): the DSP works the address out of the phase with a
-signed shift, at 0x80000000 the voice ends, source: measurement (emulator, an 8 s one-shot ends after 5.46 s). Longer
-recordings are stored whole but sound only that far.
+signed shift, at 0x80000000 the voice ends, source: measurement (emulator, an 8 s one-shot ends after 5.46 s). So a recording
+ends there (`us_rec_start` sets its end to at most start plus 0x80000, case `blueresampling:take_ends_at_voice_max`), and
+IMPORT SAMPLE refuses longer WAVs with "memory full". The Memory page still shows all the room left.

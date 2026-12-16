@@ -34,8 +34,13 @@ the first one and why, until EXIT; 0xC00595F8 and 0xC005964C give its title and 
 
 With EXIT held at power-on, without a bank or without the file, nothing loads and the list is Korg's, 409 records.
 
-DELETE SAMPLE (us_delete, the vector's +40) takes a sample's entry out of the file, which gets smaller at once, through the swap file
-e2sSample.del; the load finishes a copy a power cut interrupted (del_recover) before it reads the file.
+DELETE SAMPLE (us_delete, the vector's +40) marks a sample's slot empty in the file's head; its bytes stay as dead room until the
+app writes the file again. The load still finishes a copy through the swap file e2sSample.del that an older BLECH's DELETE left
+when a power cut interrupted it (del_recover).
+
+A voice of the blue plays at most VOICE_MAX bytes of a sample (docs/hintergrund/blau-resampling.md): IMPORT SAMPLE refuses a
+longer WAV with E_ROOM (memory full), a take of RESAMPLING stops there. The pads of IMPORT SAMPLE's browser play a WAV through
+us_preview (the vector's +48): its values go into the DSP like a take, us_rec_write 0 throws it away.
 
     python3 tools/patch/user_samples.py --vsb SYSTEM.VSB [--out data/patches/user-samples-synth.json]
 """
@@ -179,12 +184,13 @@ REC_END = PCM_END - 0x80        # a take stops here: its zeros and the next samp
 TAKE_SLOT = 0xFFFF              # U_SLOT of a take that is not in the sample file yet
 RT_REC, RT_LINE = 0xC0, 0xE0    # where the running take started (0: none), the control line as last read or written
 RT_TAKE, RT_TAKEB, RT_TAKEK = 0xC4, 0xC8, 0xCC   # the stopped take kept for WRITE: its DSP address, bytes, [User] number (0: none)
+RT_CNT = 0xD0                   # u16 each: COUNT_SMPR, COUNT_MSRL, COUNT_MSPR and COUNT_INST before the kept take's records
+VOICE_MAX = 0x80000             # the bytes of a sample a voice plays at most: 5.46 s of 16-bit mono at 48 kHz (measured, emulator)
 F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK = range(8)
-# ---- DELETE SAMPLE: the file is written again without the entry, through a swap file next to it (us_delete)
+# ---- DELETE SAMPLE marks the slot empty in the head (us_delete); del_recover finishes a swap file of an older BLECH
 FA_READ, FA_CREATE_WRITE, FA_CREATE_RW = 0x01, 0x0A, 0x0B   # FA_CREATE_ALWAYS makes a file anew: the FatFs's only way to shorten one
 DEL_BLOCK = 0x2000              # a block of the copy and of the read back: BUF holds two
 RT_X = 0x8C                     # 36 bytes: source file, its offset, other file, its offset, 0 copy or 1 compare, bytes left; the second part
-RT_MAGIC = 0xB0                 # 16 bytes: the first bytes of the head, written into the swap file last
 SAW_REC = OSC_TABLE + SAW * OSC_STRIDE   # what a [User] record plays again when the samples move up
 
 
@@ -1071,6 +1077,7 @@ us_api:
     b us_rec_write
     b us_delete
     b us_free
+    b us_preview
 
 ; r4 = the address of a table's count, ip = the place in STATE of the record's index -> r4 = the record's index. Appending
 ; (S_MODE 0) takes the count, raises it and keeps the index there; S_MODE 1 takes the index kept. Keeps r0 to r3.
@@ -1241,6 +1248,8 @@ us_import:
     bl ui_parse
     cmp r0, #0
     bne ui_close
+    bl ui_voice
+    bne ui_close
     ldr r0, [r11, #{S_NEXT}]    ; room in the DSP: the values, 64 bytes of zeros, on 32 bytes
     ldr r1, [r10, #{RT_M}]
     add r1, r1, #0x5F
@@ -1287,6 +1296,15 @@ ui_close:
     bl {F_CLOSE:#x}
     mov r0, r4
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
+
+; -> r0 = 0 and Z set when a voice plays the parsed WAV's values to their end (RT_M up to VOICE_MAX), else E_ROOM
+ui_voice:
+    ldr r0, [r10, #{RT_M}]
+    cmp r0, #{VOICE_MAX:#x}
+    movls r0, #0
+    movhi r0, #{E_ROOM}
+    cmp r0, #0
+    bx lr
 
 ; r0 = a file object: cleared, as the load clears its own before f_open
 fil_clear:
@@ -1491,9 +1509,10 @@ up_data:
     cmp r0, #4
     blo up_fmt_bad
     str r0, [r10, #{RT_M}]
-    mov r0, #{BLOCK:#x}         ; a block of whole frames
+    mov r0, #{BLOCK:#x}         ; a block of whole frames, 16 of them a step: as 16-bit mono a block fills whole 32-byte lines
     ldr r1, [r10, #{RT_FRAME}]
     bl udiv
+    bic r0, r0, #15
     ldr r1, [r10, #{RT_FRAME}]
     mul r2, r0, r1
     str r2, [r10, #{RT_BLOCKB}]
@@ -2229,7 +2248,8 @@ us_store:
 st_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 
-; -> r0 = the bytes a take can still get (S_NEXT up to REC_END), 0 when that is not known or nothing is left. A start without a
+; -> r0 = the room left in the window (S_NEXT up to REC_END), 0 when that is not known or nothing is left; one take gets at most
+; VOICE_MAX of it. A start without a
 ; sample file has not looked where the factory waves end yet (S_NEXT FF): this does, as a take or an import would. Keeps r4 to r11.
 us_free:
     push {{r11, lr}}
@@ -2380,6 +2400,9 @@ us_rec_start:
     bne rs_out
     ldr r0, [r11, #{S_NEXT}]
     ldr r2, ={REC_END:#x}
+    add r3, r0, #{VOICE_MAX:#x}     ; a take stops where a voice stops playing, or at the window's end
+    cmp r3, r2
+    movlo r2, r3
     add r3, r0, #4              ; two values at least
     cmp r3, r2
     movhi r0, #{E_ROOM}
@@ -2434,6 +2457,10 @@ us_rec_stop:
     mov r0, #0
     str r0, [r10, #{RT_REC}]
     sub r6, r5, r4
+    ldr r0, =48000
+    str r0, [r10, #{RT_RATE}]
+; r4 = where the values start in the DSP, r5 their end, r6 their bytes, RT_K and RT_RATE: us_preview's WAV comes in here
+rp_take:
     ; zeros from POS on: its 32 bytes read back and cleared behind it, then 0x60 more; the next sample starts behind them
     bic r7, r5, #0x1F
     mov r0, r7
@@ -2490,7 +2517,7 @@ rp_head:
     mov r0, #1
     str r0, [r11, #{S_ONESHOT}]
     strh r0, [r11, #{S_HEAD} + 22]
-    ldr r0, =48000
+    ldr r0, [r10, #{RT_RATE}]
     str r0, [r11, #{S_HEAD} + 24]
     str r6, [r11, #{S_HEAD} + 40]
     ldr r0, =0x41534552         ; "RESA"
@@ -2514,6 +2541,18 @@ rp_head:
     strlo r2, [r11, #{S_IX} + 4]
     str r0, [r11, #{S_LOADED}]
     str r4, [r11, #{S_NEXT}]    ; add_tables and note_user take the sample's start from S_NEXT
+    ldr r0, =COUNT_SMPR         ; the counts before its records: throwing it away gives an appended take's records back
+    ldr r1, =COUNT_MSRL
+    ldr r2, =COUNT_MSPR
+    ldr r3, =COUNT_INST
+    ldr r0, [r0]
+    ldr r1, [r1]
+    ldr r2, [r2]
+    ldr r3, [r3]
+    strh r0, [r10, #{RT_CNT}]
+    strh r1, [r10, #{RT_CNT} + 2]
+    strh r2, [r10, #{RT_CNT} + 4]
+    strh r3, [r10, #{RT_CNT} + 6]
     bl add_tables
     mov r4, #0
     ldr r10, ={TAKE_SLOT:#x}
@@ -2662,6 +2701,18 @@ rw_close:
 rw_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 rw_drop:
+    ldrh r0, [r10, #{RT_CNT}]   ; the table records of an appended take (a take on an older number left the counts as they were)
+    ldr r1, =COUNT_SMPR
+    str r0, [r1]
+    ldrh r0, [r10, #{RT_CNT} + 2]
+    ldr r1, =COUNT_MSRL
+    str r0, [r1]
+    ldrh r0, [r10, #{RT_CNT} + 4]
+    ldr r1, =COUNT_MSPR
+    str r0, [r1]
+    ldrh r0, [r10, #{RT_CNT} + 6]
+    ldr r1, =COUNT_INST
+    str r0, [r1]
     ldr r0, [r10, #{RT_TAKE}]
     str r0, [r11, #{S_NEXT}]
     sub r4, r4, #1
@@ -2739,18 +2790,127 @@ rb_card:
 
 .pool
 
-; ----------------------------------------------------- DELETE SAMPLE
-; The file gets smaller at once: the entry's bytes go, the entries behind it move up, the head gets their new offsets. The 2.02
-; FatFs has no f_truncate, f_unlink or f_rename, only FA_CREATE_ALWAYS shortens a file (to 0, with its own cluster code). So the
-; new file is written whole as e2sSample.del next to the old one, read back against it, and only then gets the head's first 16
-; bytes (until then they are 0); then the old file is made anew from it, read back, and the swap file emptied. A start that
-; finds a swap file with its head mark finishes that copy before the load (del_recover): a power cut leaves the old file or
-; the new one, never half of one.
+; ----------------------------------------------------- IMPORT SAMPLE: the pads play a WAV before the import
+; r0 = the path of a WAV -> r0 = E_OK when its values (16-bit mono, as the import makes them) are in the DSP behind the samples
+; and the [User] number behind the last plays them, one-shot, from the next note; kept like a take (RT_TAKEK), us_rec_write 0
+; throws it away and gives its room and its table records back. Nothing goes to the card. E_OFF (not ready, a take runs or is
+; kept), E_SRC (no such file or not a WAV), E_FMT, E_ROOM (longer than a voice plays, or no room in the window) or E_FULL.
+us_preview:
+    push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
+    ldr r11, =STATE
+    ldr r10, =RT
+    str r0, [r10, #{RT_SRC}]
+    mov r0, #1
+    str r0, [r10, #{RT_RUN}]
+    ldr r0, [r10, #{RT_REC}]
+    ldr r1, [r10, #{RT_TAKEK}]
+    orrs r0, r0, r1
+    movne r0, #{E_OFF}
+    bne pp_out
+    bl ui_ready
+    cmp r0, #0
+    bne pp_out
+    bl rs_room
+    cmp r0, #0
+    bne pp_out
+    ldr r0, =SRC_FIL
+    bl fil_clear
+    ldr r0, =SRC_FIL
+    ldr r1, [r10, #{RT_SRC}]
+    mov r2, #{FA_READ}
+    bl {F_OPEN:#x}
+    cmp r0, #0
+    movne r0, #{E_SRC}
+    bne pp_out
+    bl ui_parse
+    cmp r0, #0
+    bne pp_close
+    bl ui_voice
+    bne pp_close
+    ldr r4, [r11, #{S_NEXT}]    ; r4: where the values go
+    ldr r6, [r10, #{RT_M}]      ; r6: their bytes
+    add r0, r6, #0x9F           ; the values, then up to 0x80 bytes of zeros from their last 32-byte line on
+    add r0, r4, r0
+    ldr r1, ={PCM_END:#x}
+    cmp r0, r1
+    movhi r0, #{E_ROOM}
+    bhi pp_close
+    ldr r0, [r10, #{RT_DATA}]   ; the source at its values (a read of 0 bytes)
+    ldr r1, =BUF
+    mov r2, #0
+    bl src_at
+    cmp r0, #0
+    movne r0, #{E_SRC}
+    bne pp_close
+    mov r0, r6, lsr #1          ; whole frames
+    ldr r1, [r10, #{RT_FRAME}]
+    mul r9, r0, r1              ; r9: the source's bytes left
+    mov r5, r4                  ; r5: where the next block goes
+pp_block:
+    cmp r9, #0
+    beq pp_done
+    ldr r8, [r10, #{RT_BLOCKB}]
+    cmp r9, r8
+    movlo r8, r9
+    ldr r0, =SRC_FIL
+    ldr r1, =BUF
+    mov r2, r8
+    add r3, r10, #{RT_BR}
+    bl {F_READ:#x}
+    cmp r0, #0
+    bne pp_src
+    ldr r0, [r10, #{RT_BR}]
+    cmp r0, r8
+    bne pp_src
+    sub r9, r9, r8
+    bl to_mono16
+    mov r7, r0                  ; a block fills whole 32-byte lines (ui_parse), the last one gets zeros to its line's end
+    ldr r1, =BUF
+    add r1, r1, r7
+    mov r2, #0
+    add r3, r7, #0x1F
+    bic r3, r3, #0x1F
+pp_pad:
+    cmp r7, r3
+    strblo r2, [r1], #1
+    addlo r7, r7, #1
+    blo pp_pad
+    mov r0, r5
+    ldr r1, =BUF
+    mov r2, r3, lsr #1
+    bl {HW_DSP_WRITE:#x}
+    add r5, r5, r3
+    b pp_block
+pp_done:
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    add r5, r4, r6              ; the values' end; the zeros behind it and the records as for a take
+    ldr r0, [r11, #{S_LOADED}]
+    add r0, r0, #1
+    str r0, [r10, #{RT_K}]
+    b rp_take
+pp_src:
+    mov r0, #{E_SRC}
+pp_close:
+    mov r4, r0
+    ldr r0, =SRC_FIL
+    bl {F_CLOSE:#x}
+    mov r0, r4
+pp_out:
+    pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
 
-; r0 = [User] number -> r0 = E_OK when its entry is out of the file and the samples behind it moved up in the list as after a
+.pool
+
+; ----------------------------------------------------- DELETE SAMPLE
+; The sample is only marked as deleted: its slot's offset in the head becomes 0, one write of 4 bytes, so the list loses it at
+; once. Its bytes stay in the file as dead room, as the old entry of a sample an import replaced does, until the app writes the
+; file again (it packs the entries, src/sample-file.mjs planChange). The 2.02 FatFs has no f_truncate, so shrinking the file
+; here meant writing it whole twice (about 12 s per MB). A swap file e2sSample.del of an older BLECH that did that is still
+; finished at start (del_recover).
+
+; r0 = [User] number -> r0 = E_OK when its slot is empty in the head and the samples behind it moved up in the list as after a
 ; new start (their values stay in the DSP); E_K (no such sample, or a take not in the file), E_OFF (not ready, a take runs),
-; E_FILE (no file, or its head does not point where the load found the sample) or E_CARD (the old file is left as it was,
-; unless the copy back failed: then the next start finishes it)
+; E_FILE (no file, or its head does not point where the load found the sample) or E_CARD (the head could not be written)
 us_delete:
     push {{r4, r5, r6, r7, r8, r9, r10, r11, lr}}
     ldr r11, =STATE
@@ -2778,7 +2938,6 @@ us_delete:
     ldr r0, =FIL
     bl fil_clear
     bl make_path
-    bl del_path
     ldr r0, =FIL
     ldr r1, =PATH
     mov r2, #{FA_READ_WRITE}
@@ -2804,154 +2963,35 @@ us_delete:
     cmpeq r0, r2
     movne r0, #{E_FILE}
     bne ud_close
-    ldr r8, =FIL
-    ldr r8, [r8, #{FIL_SIZE}]   ; r8: the old size
-    ldrh r0, [r4, #{U_SLOT}]
-    add r1, r1, #16
-    ldr r5, [r1, r0, lsl #2]    ; r5: the entry's offset
+    ldrh r6, [r4, #{U_SLOT}]
+    add r6, r6, #4              ; r6: the slot's place in the head, (slot + 4) words
+    ldr r5, [r1, r6, lsl #2]    ; r5: the entry's offset
     ldr r0, [r4, #{U_ENTRY}]
     cmp r0, r5
-    bne ud_bad
-    cmp r5, #0x1000
-    blo ud_bad
-    cmp r5, r8
-    bhs ud_bad
-    mov r6, r8                  ; r6: where the next entry starts, or the file's end
-    ldr r2, ={SLOTS}
-ud_end:
-    subs r2, r2, #1
-    bmi ud_span
-    ldr r3, [r1, r2, lsl #2]
-    cmp r3, r5
-    bls ud_end
-    cmp r3, r6
-    movlo r6, r3
-    b ud_end
-ud_span:
-    sub r7, r6, r5              ; r7: the bytes that go
-    ldr r2, ={SLOTS}
-ud_head:
-    subs r2, r2, #1
-    bmi ud_swap
-    ldr r3, [r1, r2, lsl #2]
-    cmp r3, r5
-    blo ud_head
-    cmp r3, r6
-    movlo r3, #0
-    subhs r3, r3, r7
-    str r3, [r1, r2, lsl #2]
-    b ud_head
-ud_swap:
-    ldr r0, =SRC_FIL
-    bl fil_clear
-    ldr r0, =SRC_FIL
-    ldr r1, =ESLI_BUF
-    mov r2, #{FA_CREATE_RW}
-    bl {F_OPEN:#x}
+    cmpeq r5, #0
+    moveq r0, #{E_FILE}
+    beq ud_close
+    cmp r0, r5
+    movne r0, #{E_FILE}
+    bne ud_close
+    mov r0, #0
+    str r0, [r1, r6, lsl #2]
+    mov r0, r6, lsl #2
+    add r1, r1, r0
+    mov r2, #4
+    bl write_at
     cmp r0, #0
-    bne ud_fail
-    ldr r0, =HDR                ; the head without its mark: the mark makes the swap file complete, it comes last
-    add r1, r10, #{RT_MAGIC}
-    ldmia r0, {{r2, r3, ip, lr}}
-    stmia r1, {{r2, r3, ip, lr}}
-    mov r2, #0
-    mov r3, #0
-    mov ip, #0
-    mov lr, #0
-    stmia r0, {{r2, r3, ip, lr}}
-    ldr r0, =SRC_FIL
-    mov r1, #0
-    ldr r2, =HDR
-    mov r3, #0x1000
-    ldr ip, ={F_WRITE:#x}
-    bl fat_io
-    cmp r0, #0
-    bne ud_fail
-    bl ud_parts
-    ldr r0, =FIL
-    ldr r1, =SRC_FIL
-    bl del_copy2
-    cmp r0, #0
-    bne ud_fail
-    ldr r0, =SRC_FIL
-    ldr r0, [r0, #{FIL_SIZE}]
-    sub r1, r8, r7
-    cmp r0, r1
-    bne ud_fail
-    ldr r0, =SRC_FIL            ; f_close syncs: data, then the size in the folder
+    movne r0, #{E_CARD}
+    bne ud_close
+    ldr r0, =FIL                ; f_close syncs the head to the card
     bl {F_CLOSE:#x}
     cmp r0, #0
-    bne ud_fail
-    ldr r0, =SRC_FIL
-    bl fil_clear
-    ldr r0, =SRC_FIL
-    ldr r1, =ESLI_BUF
-    mov r2, #{FA_READ_WRITE}
-    bl {F_OPEN:#x}
-    cmp r0, #0
-    bne ud_fail
-    ldr r0, =SRC_FIL            ; read back: the head, then both parts against the old file
-    mov r1, #0
-    ldr r2, =BUF
-    mov r3, #0x1000
-    ldr ip, ={F_READ:#x}
-    bl fat_io
-    cmp r0, #0
-    bne ud_fail
-    ldr r0, =BUF
-    ldr r1, =HDR
-    mov r2, #0x1000
-ud_hcmp:
-    subs r2, r2, #4
-    bmi ud_hok
-    ldr r3, [r0, r2]
-    ldr ip, [r1, r2]
-    cmp r3, ip
-    beq ud_hcmp
-    b ud_fail
-ud_hok:
-    bl ud_parts
-    ldr r0, =FIL
-    ldr r1, =SRC_FIL
-    bl del_cmp2
-    cmp r0, #0
-    bne ud_fail
-    ldr r0, =SRC_FIL
-    mov r1, #0
-    add r2, r10, #{RT_MAGIC}
-    mov r3, #16
-    ldr ip, ={F_WRITE:#x}
-    bl fat_io
-    cmp r0, #0
-    bne ud_fail
-    ldr r0, =SRC_FIL
-    bl {F_CLOSE:#x}
-    cmp r0, #0
-    bne ud_fail
-    ldr r0, =HDR                ; the head in RAM as the new file has it
-    add r1, r10, #{RT_MAGIC}
-    ldmia r1, {{r2, r3, ip, lr}}
-    stmia r0, {{r2, r3, ip, lr}}
-    ldr r0, =FIL
-    bl {F_CLOSE:#x}
-    bl del_finish
-    mov r4, r0
+    movne r0, #{E_CARD}
+    bne ud_out
+    mov r7, #0                  ; no bytes left the file: the entries keep their places
     bl del_live
-    cmp r4, #0
-    moveq r0, #{E_OK}
-    beq ud_out
-    mov r0, #{ST_NOTALL}        ; the file may be half copied until the next start finishes it: no import or WRITE on it
-    str r0, [r11, #{S_STATUS}]
-    mov r0, #{E_CARD}
+    mov r0, #{E_OK}
     b ud_out
-ud_bad:
-    mov r0, #{E_FILE}
-    b ud_close
-ud_fail:                        ; before the mark: the old file is untouched, the swap file is emptied
-    ldr r0, =SRC_FIL
-    bl {F_CLOSE:#x}
-    bl del_empty
-    mov r0, #{E_CARD}
 ud_close:
     mov r4, r0
     ldr r0, =FIL
@@ -2959,45 +2999,6 @@ ud_close:
     mov r0, r4
 ud_out:
     pop {{r4, r5, r6, r7, r8, r9, r10, r11, pc}}
-
-; the two parts of the new file in RT_X (r5 the entry, r6 its end, r8 the old size): RT_X+4/+12 and +20 for the part before the
-; entry, RT_X+0x18 .. for the part behind it (offset in the old file, in the new one, bytes). Keeps r4 to r11.
-ud_parts:
-    add r0, r10, #{RT_X}
-    mov r1, #0x1000
-    str r1, [r0, #4]
-    str r1, [r0, #12]
-    sub r1, r5, #0x1000
-    str r1, [r0, #20]
-    str r6, [r0, #24]
-    str r5, [r0, #28]
-    sub r1, r8, r6
-    str r1, [r0, #32]
-    bx lr
-
-; r0 = old file, r1 = new file: the two parts of ud_parts copied (del_copy2) or compared (del_cmp2) -> r0 = 0 when all went
-del_cmp2:
-    mov r2, #1
-    b d2_go
-del_copy2:
-    mov r2, #0
-d2_go:
-    push {{r4, lr}}
-    add r4, r10, #{RT_X}
-    str r0, [r4]
-    str r1, [r4, #8]
-    str r2, [r4, #16]
-    bl del_move
-    cmp r0, #0
-    popne {{r4, pc}}
-    ldr r0, [r4, #24]
-    str r0, [r4, #4]
-    ldr r0, [r4, #28]
-    str r0, [r4, #12]
-    ldr r0, [r4, #32]
-    str r0, [r4, #20]
-    bl del_move
-    pop {{r4, pc}}
 
 ; r0 = source file, r1 = other file, r2 = bytes from offset 0 of both: copied (del_copy) or compared (del_cmp) -> r0 = 0 when all went
 del_cmp:

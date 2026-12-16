@@ -1,4 +1,9 @@
 export default {
+  "patcher.master.failed": "Impossibile ripristinare Slicer. Controlla che Big Hall sia nello slot 10 e che ci sia uno slot libero alla fine della lista master.",
+  "patcher.master.help": "Ripristina Slicer nello slot master 10 e sposta Big Hall alla fine. I pattern che usano lo slot 10 suoneranno diversamente. Scegli la SYSTEM.VSB rossa originale 2.02.",
+  "patcher.master.pick": "Scegli firmware Korg",
+  "patcher.master.invalid": "Non è il firmware rosso originale Korg 2.02.",
+  "patcher.master.clear": "Rimuovi selezione",
   "analytics.title": "Privacy e statistiche",
   "analytics.intro": "Con il tuo consenso, i dati di utilizzo aiutano a migliorare GELUMPE. Vengono inviati a PostHog nell’UE. La condivisione è facoltativa e puoi cambiare scelta nelle impostazioni in qualsiasi momento.",
   "analytics.app.label": "Condividi l’utilizzo dell’app",
@@ -2168,7 +2173,7 @@ export default {
   "session.busy": "Un invio è già in corso. Solo quando finisce può partire il prossimo.",
   "session.noEmulator": "Ogni modifica passa prima dall'emulatore, e non è in funzione. Avvialo nell'area Emulatore e riconnetti. Al dispositivo non è arrivato niente.",
   "session.panel.noRam": "Questa Electribe non si può comandare dal computer: il suo firmware non ha BLECHTRIBE. Usala direttamente sul dispositivo.",
-  "session.panel.blue": "La Electribe blu non accetta tasti dal computer. Usala direttamente sul dispositivo.",
+  "session.panel.blueOld": "Il firmware BLECHTRIBE della Electribe blu è troppo vecchio per i tasti dal computer. Installa un firmware BLECHTRIBE più recente e funziona.",
   "session.panel.noRuntime": "Il firmware della Electribe non accetta tasti dal computer. Con un firmware BLECHTRIBE aggiornato funziona.",
   "session.panel.oldRuntime": "Il firmware della Electribe accetta dal computer solo tasti e manopole infinite. Potenziometri, pad e touchpad richiedono un firmware BLECHTRIBE più recente.",
   "session.panel.notTaken": "La Electribe non ha accettato l'input. EXIT era premuto all'accensione? Allora riaccendila senza EXIT.",

@@ -85,8 +85,11 @@ class SysexBufferTests(unittest.TestCase):
             self.assertEqual(struct.unpack_from('<I', m.words(b.FUNC_BEGIN, start, length, 0))[0], b.STATUS_REFUSED)
         self.assertEqual(events, [])
         self.assertEqual(pending, {})
+        # The synth's table opens the stub buffer as the Sampler's does, its mirror and its edges stay closed.
         synth, synth_events, _ = self.cache_machine('synth')
-        self.assertEqual(struct.unpack_from('<I', synth.words(synth.spec.FUNC_BEGIN, b.EXEC_START, 32, 0))[0], b.STATUS_REFUSED)
+        self.assertEqual(struct.unpack_from('<I', synth.words(synth.spec.FUNC_BEGIN, b.EXEC_START, 32, 0))[0], b.STATUS_OK)
+        for start, length in ((b.EXEC_START - 1, 2), (b.EXEC_END, 1), (b.EXEC_START + b.MIRROR, 4)):
+            self.assertEqual(struct.unpack_from('<I', synth.words(synth.spec.FUNC_BEGIN, start, length, 0))[0], b.STATUS_REFUSED)
         self.assertEqual(synth_events, [])
 
     def test_disabled_cache_skips_cleaning_old_lines_and_drains_exec_writes(self):

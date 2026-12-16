@@ -1,5 +1,10 @@
 /** Tableau français. Les clés sont de la forme `zone.chose` ; les clés manquantes retombent sur l'allemand. */
 export default {
+  "patcher.master.failed": "Impossible de rétablir Slicer. Vérifie que Big Hall est à la place 10 et qu'une place est libre à la fin de la liste master.",
+  "patcher.master.help": "Rétablir Slicer à la place master 10 et déplacer Big Hall à la fin. Les patterns utilisant la place 10 changeront de son. Choisis la SYSTEM.VSB rouge originale 2.02.",
+  "patcher.master.pick": "Choisir le firmware Korg",
+  "patcher.master.invalid": "Ce n'est pas le firmware rouge original Korg 2.02.",
+  "patcher.master.clear": "Retirer la sélection",
   "analytics.title": "Confidentialité et statistiques",
   "analytics.intro": "Avec ton accord, les données d’utilisation aident à améliorer GELUMPE. Elles sont transmises à PostHog dans l’UE. Le partage est facultatif et ton choix peut être modifié à tout moment dans les réglages.",
   "analytics.app.label": "Partager l’utilisation de l’application",
@@ -2169,7 +2174,7 @@ export default {
   "session.busy": "Un envoi est déjà en cours. Le suivant ne part qu'une fois celui-ci terminé.",
   "session.noEmulator": "Chaque modification passe d'abord par l'émulateur, et il ne tourne pas. Lance-le dans la section Émulateur et reconnecte-toi. Rien n'est parti vers l'appareil.",
   "session.panel.noRam": "Cette Electribe ne se commande pas depuis l'ordinateur : son firmware n'a pas BLECHTRIBE. Utilise l'appareil directement.",
-  "session.panel.blue": "L'Electribe bleue n'accepte pas de touches depuis l'ordinateur. Utilise l'appareil directement.",
+  "session.panel.blueOld": "Le firmware BLECHTRIBE de l'Electribe bleue est trop ancien pour les touches depuis l'ordinateur. Installe un firmware BLECHTRIBE plus récent et ça marche.",
   "session.panel.noRuntime": "Le firmware de l'Electribe n'accepte pas de touches depuis l'ordinateur. Avec un firmware BLECHTRIBE récent, ça marche.",
   "session.panel.oldRuntime": "Le firmware de l'Electribe n'accepte depuis l'ordinateur que les touches et les encodeurs. Les potentiomètres, les pads et le touchpad demandent un firmware BLECHTRIBE plus récent.",
   "session.panel.notTaken": "L'Electribe n'a pas pris l'entrée. EXIT était-il maintenu à l'allumage ? Rallume-la sans EXIT.",

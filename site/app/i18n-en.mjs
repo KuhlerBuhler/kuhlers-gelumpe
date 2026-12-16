@@ -1,5 +1,10 @@
 /** English table. Keys are `area.thing`; missing keys fall back to German. */
 export default {
+  "patcher.master.failed": "Slicer could not be restored. Check that Big Hall is in slot 10 and that there is a free slot at the end of the master list.",
+  "patcher.master.help": "Restore Slicer to master slot 10 and move Big Hall to the end. Patterns using slot 10 will sound different. Select the original red SYSTEM.VSB 2.02.",
+  "patcher.master.pick": "Select Korg firmware",
+  "patcher.master.invalid": "This is not the original red Korg firmware 2.02.",
+  "patcher.master.clear": "Remove selection",
   "analytics.title": "Privacy and analytics",
   "analytics.intro": "With your consent, usage data helps improve GELUMPE. It is sent to PostHog in the EU. Sharing is optional and you can change your choice in settings at any time.",
   "analytics.app.label": "Share app usage",
@@ -2169,7 +2174,7 @@ export default {
   "session.busy": "A transfer is already running. The next one goes only when it's done.",
   "session.noEmulator": "Every change goes through the emulator first, and it isn't running. Start it in the Emulator area and reconnect. Nothing went to the device.",
   "session.panel.noRam": "This Electribe can't be operated from the computer: its firmware has no BLECHTRIBE. Use the device itself.",
-  "session.panel.blue": "The blue Electribe doesn't take keys from the computer. Use the device itself.",
+  "session.panel.blueOld": "The BLECHTRIBE firmware on the blue Electribe is too old for keys from the computer. Install a newer BLECHTRIBE firmware and it works.",
   "session.panel.noRuntime": "The firmware on the Electribe doesn't take keys from the computer. A current BLECHTRIBE firmware does.",
   "session.panel.oldRuntime": "The firmware on the Electribe only takes keys and the dials from the computer. Knobs, pads and the touchpad need a newer BLECHTRIBE firmware.",
   "session.panel.notTaken": "The Electribe didn't take the input. Was EXIT held when it was switched on? Then switch it on again without EXIT.",

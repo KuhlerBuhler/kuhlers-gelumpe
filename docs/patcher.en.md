@@ -18,6 +18,11 @@ on the card ([plugins](plugins.en.md)), not as part of the firmware file.
 The "Patcher" page in the editor does all of it in the browser. You drop your own `SYSTEM.VSB` on it, choose
 what to patch, wait for the check and download the result.
 
+For Hacktribe, the patcher can restore Slicer to master slot 10 when you also select the original red
+`SYSTEM.VSB` 2.02. Big Hall is kept at the end of the master effects. Patterns using slot 10 will play
+Slicer instead; they are not rewritten. The files stay on your computer. The exchange is covered by tests,
+but has not been tested on a device.
+
 ### What is built, and where it was tested
 
 Built means: the code is in the repository and was checked in the emulator or in tests.

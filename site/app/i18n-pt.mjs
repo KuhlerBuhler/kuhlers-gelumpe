@@ -1,5 +1,10 @@
 /** pt */
 export default {
+  "patcher.master.failed": "Não foi possível restaurar Slicer. Confirma que Big Hall está no lugar 10 e que há um lugar livre no fim da lista master.",
+  "patcher.master.help": "Restaurar Slicer no lugar master 10 e mover Big Hall para o fim. Os padrões que usam o lugar 10 vão soar de forma diferente. Escolhe a SYSTEM.VSB vermelha original 2.02.",
+  "patcher.master.pick": "Escolher firmware Korg",
+  "patcher.master.invalid": "Este não é o firmware vermelho original da Korg 2.02.",
+  "patcher.master.clear": "Remover seleção",
   "analytics.title": "Privacidade e estatísticas",
   "analytics.intro": "Com o teu consentimento, os dados de utilização ajudam a melhorar o GELUMPE. São enviados para o PostHog na UE. A partilha é facultativa e podes alterar a tua escolha nas definições a qualquer momento.",
   "analytics.app.label": "Partilhar a utilização da app",
@@ -2169,7 +2174,7 @@ export default {
   "session.busy": "Já está a decorrer um envio. Só quando acabar é que segue o próximo.",
   "session.noEmulator": "Cada alteração passa primeiro pelo emulador, e ele não está a correr. Arranca-o em Emulador e liga de novo. Nada foi para o aparelho.",
   "session.panel.noRam": "Esta Electribe não se pode comandar a partir do computador: o firmware dela não tem BLECHTRIBE. Usa o aparelho diretamente.",
-  "session.panel.blue": "A Electribe azul não aceita teclas do computador. Usa o aparelho diretamente.",
+  "session.panel.blueOld": "O firmware BLECHTRIBE da Electribe azul é antigo demais para teclas do computador. Instala um firmware BLECHTRIBE mais recente e funciona.",
   "session.panel.noRuntime": "O firmware da Electribe não aceita teclas do computador. Com um firmware BLECHTRIBE atual funciona.",
   "session.panel.oldRuntime": "O firmware da Electribe só aceita teclas e rodas do computador. Potenciómetros, pads e touchpad precisam de um firmware BLECHTRIBE mais recente.",
   "session.panel.notTaken": "A Electribe não aceitou a entrada. O EXIT estava premido ao ligar? Então liga-a de novo sem EXIT.",
