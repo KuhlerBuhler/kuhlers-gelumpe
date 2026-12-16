@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle, holdOf, TITLE_FIRST, TITLE_HOLD } from "../site/app/start-hero.mjs";
+import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle } from "../site/app/start-hero.mjs";
 
 const start = { x: 600, y: 500 };
 const end = { x: 640, y: 1100 };
@@ -95,11 +95,8 @@ test("the button looks the newest release up and links its file; a failed lookup
   assert.equal(phone.hidden, true);
 });
 
-test("the title's sentences take turns round and round, the first stands longer", () => {
+test("the title's sentences come round and round, one per visit", () => {
   assert.deepEqual([0, 1, 2, 8].map(i => nextTitle(i, 9)), [1, 2, 3, 0]);
-  assert.equal(holdOf(0), TITLE_FIRST);
-  assert.equal(holdOf(3), TITLE_HOLD);
-  assert.ok(TITLE_FIRST > TITLE_HOLD && TITLE_HOLD >= 2000, "each one stands a few seconds");
 });
 
 test("a single sentence stays where it is", () => {

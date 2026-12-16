@@ -340,7 +340,7 @@ Abspielen vor Laden (gemessen im Emulator, Hacktribe rot, develop `bd6819e5`):
 
 Fall: `swap:a_switch_load_does_not_wait_behind_the_read_ahead` (Kette 0 und 1, Nachbarn 2 und 249 mit zwölf Samples zu 1 MB, Kartenmodell nahe dem Gerät).
 
-Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet, zeigt die untere Zeile der Hauptseite statt des Pattern-Namens, wie viele seiner Samples schon im DSP liegen, zum Beispiel `NEXT:002 1/3`. Gezählt werden nur Samples, die der Swap laden kann. Sind alle da, steht wieder der Name.
+Anzeige beim Laden (Emulator): Solange ein gewähltes Pattern auf Samples wartet, zeigt die untere Zeile der Hauptseite statt des Pattern-Namens, wie viele seiner Samples schon im DSP liegen, zum Beispiel `NEXT:002 1/3`. Gezählt werden nur Samples, die der Swap laden kann. Sind alle da, steht wieder der Name. Dieselbe Zahl steht als Zähler oben links auf der Hauptseite (`1/3`, in der Schrift der unteren Zeile, links neben dem Tempo, wo die Hauptseite sonst nichts zeigt): bei einem gewählten Pattern für dieses, sonst für das Pattern, das läuft, solange dessen Samples noch laden, etwa nach einem Wechsel bei STOP. Er wird nur auf der Hauptseite ohne Fenster gezeichnet, nie in einem Menü, und verschwindet, wenn alles geladen ist. Aus dem Rahmen der Firmware gezeichnet kostet er im Emulator rund 16 000 Befehle je Sekunde, solange er zählt, und rund 360 je Frame sonst (gemessen, `tools/emu/swap_cases.py`).
 - Ein vorübergehend voller DSP markiert den Zielslot nicht als fehlerhaft, das Pattern bleibt aktiv und der Auftrag kann später erneut laufen. Ein Protokollfehler bleibt gesperrt.
 
 Quelle: Messung 2026-10-28/sample-swap-stimmen

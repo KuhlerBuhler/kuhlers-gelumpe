@@ -863,6 +863,109 @@ def case_live_use(payload, flash):
     return out
 
 
+def case_corner_counter(payload, flash):
+    """The corner counter of the main screen (top left): "loaded/needed" while the samples of the waiting or the playing
+    pattern load, gone when they are in, nothing drawn when nothing loads and nothing drawn inside a menu."""
+    out = []
+    big = 300_000
+    samples = {**small(range(500, 503)), 503: ("k503", big), 504: ("k504", big), 505: ("k505", big), **FILLER}
+    bank = {1: [502], 2: [503, 504, 505]}
+    width, height = spec.CORNER_W, spec.CORNER_H
+    corner_at = spec.AUX + spec.AUX_WORDS['A_CORNER']
+
+    def watch(box):
+        """Every draw of the corner: (time, screen, text or None for the clear)."""
+        calls = []
+        text_at, clear_at = box.dev.a(0xC003F7D0), box.dev.a(0xC003F55C)
+        r = box.m.A
+
+        def text(uc, *_):
+            if uc.reg_read(r.UC_ARM_REG_R1) == spec.CORNER_X and uc.reg_read(r.UC_ARM_REG_R2) == spec.CORNER_Y:
+                line = bytes(uc.mem_read(uc.reg_read(r.UC_ARM_REG_R0), 8)).split(b"\0")[0].decode("latin1")
+                calls.append((round(box.now(), 2), box.m.screen(), line))
+
+        def clear(uc, *_):
+            if [uc.reg_read(x) for x in (r.UC_ARM_REG_R0, r.UC_ARM_REG_R1, r.UC_ARM_REG_R2, r.UC_ARM_REG_R3)] == [0, 0, width, height]:
+                calls.append((round(box.now(), 2), box.m.screen(), None))
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, text, begin=text_at, end=text_at)
+        box.m.uc.hook_add(unicorn.UC_HOOK_CODE, clear, begin=clear_at, end=clear_at)
+        box.m.uc.ctl_flush_tb()
+        return calls
+
+    def lit(box):
+        fb = box.dev.fb()
+        return any((fb[(y // 8) * 128 + x] >> (y % 8)) & 1 for x in range(width) for y in range(height))
+
+    def counts(calls):
+        seen = []
+        for _, _, line in calls:
+            if line and (not seen or seen[-1] != line):
+                seen.append(line)
+        return seen
+
+    # nothing to load: nothing is drawn
+    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    calls = watch(box)
+    box.key("play", 0.2)
+    box.run(2.0)
+    out.append(entry("no_counter_when_nothing_loads", not calls and not lit(box) and box.u32(corner_at) == 0
+                     and not box.m.asserts, dict(calls=calls[:6], lit=lit(box))))
+
+    # a pattern is chosen at PLAY: its three samples load one after the other, the counter counts up and goes
+    box.choose(2)
+    box.run(0.6)
+    shown = lit(box)
+    on_main = all(screen == 1 for _, screen, _ in calls)
+    switched = box.until(lambda: box.running() == 2, 40.0)
+    box.run(1.0)
+    seen = counts(calls)
+    up = [int(t.split("/")[0]) for t in seen if t.endswith("/3")]
+    lines = [line for _, _, line in calls if line]
+    refreshed = any(a == b for a, b in zip(lines, lines[1:]))     # an unchanged count is drawn again: a repaint that wiped it heals
+    out.append(entry("the_counter_counts_up_and_goes_when_the_samples_are_in",
+                     switched and refreshed and shown and seen[:1] == ["0/3"] and up == sorted(set(up)) and len(up) >= 3 and calls[-1][2] is None
+                     and not lit(box) and box.u32(corner_at) == 0 and on_main and not box.m.asserts,
+                     dict(switched=switched, drawn=seen, last_is_clear=calls[-1][2] is None, lit_after=lit(box))))
+
+    # stopped: the pattern is the playing one at once, the counter shows what its parts still wait for
+    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    box.run(2.0)
+    calls = watch(box)
+    box.choose(2)
+    box.run(0.6)
+    shown = lit(box)
+    box.until(lambda: box.u32(corner_at) == 0, 30.0)
+    box.run(0.5)
+    seen = counts(calls)
+    out.append(entry("the_counter_shows_the_loads_of_the_pattern_that_is_chosen_at_stop",
+                     shown and "0/3" in seen and not lit(box) and box.u32(corner_at) == 0 and not box.m.asserts,
+                     dict(drawn=seen, lit_after=lit(box))))
+
+    # a menu: nothing is drawn while it is open though the swap goes on loading; back on the main screen the counter returns
+    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    box.run(2.0)
+    calls = watch(box)
+    box.dev.call(SWITCH_SCREEN, 14, 0)
+    box.run(0.5)
+    in_menu_screen = box.m.screen()
+    box.choose(2)
+    loading = box.until(lambda: len(box.residents()) > 1, 20.0)
+    box.run(0.3)
+    in_menu = [c for c in calls if c[1] != 1]
+    left = len(box.residents()) < 4
+    box.dev.call(SWITCH_SCREEN, 1, 0)
+    box.run(0.1)
+    back = box.m.screen() == 1 and box.until(lambda: lit(box), 3.0)
+    box.until(lambda: box.u32(corner_at) == 0, 40.0)
+    box.run(1.0)
+    out.append(entry("nothing_is_drawn_inside_a_menu",
+                     in_menu_screen == 14 and loading and left and not in_menu and back and not lit(box)
+                     and box.u32(corner_at) == 0 and not box.m.asserts,
+                     dict(menu_screen=in_menu_screen, loaded_in_menu=loading, drawn_in_menu=in_menu[:4], back_on_main=back,
+                          lit_after=lit(box))))
+    return out
+
+
 def case_checksum(payload, flash):
     box = Box(payload, flash, small(range(500, 506)), [500], bank={1: [502]}, cap=0x40000, record_dsp=True)
     box.key("play", 0.2)
@@ -1847,7 +1950,7 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
           case_selection_without_room, case_selection_with_room,
           case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete,
-          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended)
+          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended, case_corner_counter)
 
 
 def group_entries(payload, flash, i):

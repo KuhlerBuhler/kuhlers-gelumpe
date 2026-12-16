@@ -1,10 +1,10 @@
 /**
- * The start page's hero in motion, on top of the welcome and the hub alike: the title's sentences take turns, Blechy
- * stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
+ * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the next sentence each
+ * time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
  * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
  * only while he falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked
  * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
- * the CSS stops every animation, the title's sentences switch at once without their intro and Blechy falls without
+ * the CSS stops every animation, the title's sentence shows without its intro and Blechy falls without
  * spinning.
  */
 
@@ -64,10 +64,6 @@ export const GRAVITY = 0.0015;
 /** How long the display stays lit after the power key, in ms. */
 export const DISPLAY_ON = 5000;
 
-/** How long a title sentence stands, in ms: the first one longer, its intro takes two seconds of it. */
-export const TITLE_FIRST = 6000;
-export const TITLE_HOLD = 3500;
-
 const reduced = () => document.documentElement.dataset.motion === "reduce";
 
 /** The sentence after `index` of `count`: round and round. */
@@ -75,26 +71,22 @@ export function nextTitle(index, count) {
   return count < 2 ? 0 : (index + 1) % count;
 }
 
-/** How long sentence `index` stands before the next one comes. */
-export const holdOf = index => (index === 0 ? TITLE_FIRST : TITLE_HOLD);
-
 /**
- * Turns the title's sentences (`.cee-start-title-line`, the one shown carries `is-on`). A turn waits while the hero is
- * out of view. With reduced motion the turns go on, the CSS only drops the intro, so a sentence switches at once.
+ * The title's sentences (`.cee-start-title-line`, the one shown carries `is-on`): each time the page comes into view
+ * again the next one shows, with the intro's animation; while the page stays open the sentence stays. Returns
+ * `seen(shown)`, to call with whether the page is in view now.
  */
-function rotateTitle(title, shown) {
+function titleTurns(title) {
   const lines = [...(title?.querySelectorAll(".cee-start-title-line") ?? [])];
-  if (lines.length < 2) return;
   let at = 0;
-  const tick = () => {
-    const next = shown() ? nextTitle(at, lines.length) : at;
-    if (next !== at) {
-      at = next;
+  let was = true;
+  return shown => {
+    if (shown && !was && lines.length > 1) {
+      at = nextTitle(at, lines.length);
       lines.forEach((line, i) => line.classList.toggle("is-on", i === at));
     }
-    setTimeout(tick, holdOf(at));
+    was = shown;
   };
-  setTimeout(tick, holdOf(0));
 }
 
 /**
@@ -169,7 +161,7 @@ export function startHero(page) {
   document.body.append(bly);
 
   const inView = () => !page.closest("[hidden]") && !!hero.offsetParent;
-  rotateTitle(hero.querySelector(".cee-start-title"), inView);
+  const seen = titleTurns(hero.querySelector(".cee-start-title"));
 
   let queued = false;
   const frame = () => {
@@ -191,7 +183,11 @@ export function startHero(page) {
     bly.style.width = bly.style.height = `${size}px`;
     bly.style.transform = `translate(${at.x}px, ${at.y}px) rotate(${turn}deg)`;
   };
-  const update = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+  // The title is checked at once, not in the next frame: a page in the background gets no frames.
+  const update = () => {
+    seen(inView());
+    if (!queued) { queued = true; requestAnimationFrame(frame); }
+  };
   addEventListener("scroll", update, { passive: true });
   addEventListener("resize", update);
   narrow.addEventListener?.("change", update);

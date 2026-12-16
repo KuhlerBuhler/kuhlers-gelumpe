@@ -1043,7 +1043,7 @@
       },
       "store": {
         "at": "0xC019A400",
-        "length": 7884,
+        "length": 7916,
         "size": 8192
       },
       "protection": {
@@ -1058,12 +1058,12 @@
       },
       "transport": {
         "at": "0xC01897D0",
-        "length": 1804,
+        "length": 1812,
         "size": 1840
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 2780,
+        "length": 3048,
         "size": 4096
       },
       "code_state": {

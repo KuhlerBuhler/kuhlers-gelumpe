@@ -27,7 +27,7 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
    einem Part.
 3. **Wechsel bei PLAY.** Pattern 1 spielen, Pattern 2 wählen und mit MENU bestätigen. **Erwartet:** am Sequenzende
    (spätestens ein paar Durchläufe später) wechselt es, beide klingen richtig. Das laufende Pattern setzt nicht aus.
-   Solange es wartet, zeigt die untere Zeile statt des Namens, wie viele Samples schon da sind, z. B. `NEXT:002 1/3`.
+   Solange es wartet, zeigt die untere Zeile statt des Namens, wie viele Samples schon da sind, z. B. `NEXT:002 1/3`. Dieselbe Zahl (`1/3`) steht oben links neben dem Tempo, sie verschwindet, wenn alles geladen ist, und sie erscheint auch nach einem Wechsel bei STOP, solange die Samples des neuen Patterns noch laden. In einem Menü steht sie nicht.
 4. **Hin und her.** Zehnmal zwischen 1 und 2 wechseln, bei PLAY. **Erwartet:** jeder Wechsel kommt, ab dem zweiten Mal
    schneller (die Samples liegen dann im Zwischenspeicher).
 5. **Chain.** Pattern 3 spielen. **Erwartet:** die Chain läuft 3, 4, 3, 4 weiter, beide mit den richtigen Samples.

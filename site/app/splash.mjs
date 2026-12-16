@@ -243,12 +243,13 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
     el("div", { className: "cee-sec" }, [
       el("h1", { className: "cee-home-title", textContent: t("splash.title") }),
       el("p", { textContent: t("splash.lead") }),
+      // How a picture gets onto the device, folded away under the lead: one click on the chevron opens it.
+      el("details", { className: "ui-details", id: "cee-splash-howto" }, [
+        el("summary", { textContent: t("splash.howto") }),
+        el("div", { className: "ui-details-body" }, [Object.assign(steps(), { id: "cee-splash-steps" })]),
+      ]),
       el("div", { className: "actions" }, [makeOwn]),
       gallery,
-    ]),
-    el("div", { className: "cee-sec" }, [
-      el("h2", { textContent: t("splash.howto") }),
-      Object.assign(steps(), { id: "cee-splash-steps" }),
     ]),
   ]);
   const detailHead = el("div", { className: "cee-detail-head", id: "cee-splash-detail-head" });
