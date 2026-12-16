@@ -331,6 +331,7 @@ dem Weg.
 | Lesen mit falscher CRC | kein Kartenfehler: die Treiberfunktionen werten die CRC-Bits nie aus (`CRCRD`, `CRCWR`, `TOUTRD`), die Firmware arbeitet mit den beschädigten Bytes; bei der Sampledatei kommt später ihr eigener Fehler (Stock "Format Error", BLECH "bad WAV file") | gemessen, Treiber offline gelesen |
 | Schreiben mit falscher CRC oder abgelehnt | nichts im Treiber merkt es, FatFs findet die fehlenden Daten später: "Card Error" | gemessen |
 | Schreiben ohne Antwort | "Card Error" nach etwa 15 s | gemessen |
+| Zwei Tasks zugleich im Kartentreiber (der UI-Task liest 256 Blöcke, ein zweiter Task liest Block 1 oder ruft die Karteninit) | ohne Sperre hält der `SDCardDriverTask` mit der Assertion `SDCardDriver.cpp` Zeile 465 an (Zeile 205 am Gerät, blau); mit der Sperre (`tools/patch/script_card_lock.s`) wartet der zweite, bis die erste Anfrage durch ist, beide lesen die richtigen Blöcke; auf allen drei Firmwares | gemessen |
 
 Nur die Laufwerksfunktion der Firmware wertet das Schreibschutz-Pin aus
 (`disk_status` `0xC003FEB8` setzt STA_PROTECT, `chk_mounted` macht daraus
@@ -603,6 +604,10 @@ Gerät, aber noch zu schnell für einen Interpreter.
 ### Tempo der Prüfungen
 
 Snapshots, gemerkte Ergebnisse, parallele Boots (`GELUMPE_JOBS`) und `GELUMPE_CACHE=off` stehen in [development.md](development.md#laufzeit-der-tests). `server.py --unthrottled` (nur für Tests) läuft ohne Echtzeit-Bremse und meldet die Gerätezeit alle 20 ms.
+
+Ein Fall darf nicht an der genauen Millisekunde nach `ready` hängen. Verschiebt neuer Code das Layout, landet zum
+Beispiel der DSP-Upload der Firmware beim Start ein paar ms später. Snapshots erst nach rund 0,5 s Pause nehmen, und
+nur die zeitkritische Eingabe verzögern (etwa einen Knopf direkt nach dem Start eines Plugins), nicht den ganzen Fall.
 
 ### Tempo des Emulators
 

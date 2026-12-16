@@ -80,6 +80,8 @@ run(...command(python, [
   // Our own data the cases and builders read at run time (patch files, Blechy's block, the start image): no firmware.
   "--add-data", `${path("../../data/patches")}${sep}data/patches`,
   "--add-data", `${path("../../data/synth-map")}${sep}data/synth-map`,
+  // lang-de's Korg texts: check.py's dsp_stream knows its in-place effect names in the DSP stream from them.
+  "--add-data", `${path("../../data/lang/de")}${sep}data/lang/de`,
   "--add-data", `${path("../../data/script/blechy-block.hex")}${sep}data/script`,
   // The traced SysEx and flash paths DEV MODE keeps closed (sysex_trace.closed_regions) and the egg's sample (egg_sample.read_wav).
   "--add-data", `${path("../../data/traces")}${sep}data/traces`,

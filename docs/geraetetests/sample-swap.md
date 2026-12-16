@@ -27,7 +27,7 @@ Ergebnis je Schritt: "ok", "anders" (was genau) oder "nicht gelaufen".
    einem Part.
 3. **Wechsel bei PLAY.** Pattern 1 spielen, Pattern 2 wählen und mit MENU bestätigen. **Erwartet:** am Sequenzende
    (spätestens ein paar Durchläufe später) wechselt es, beide klingen richtig. Das laufende Pattern setzt nicht aus.
-   Solange es wartet, zeigt die untere Zeile statt des Namens, wie viele Samples schon da sind, z. B. `NEXT:002 1/3`.
+   Solange es wartet, zeigt die untere Zeile statt des Namens, wie viele Samples schon da sind, z. B. `NEXT:002 1/3`. Dieselbe Zahl (`1/3`) steht oben links neben dem Tempo, sie verschwindet, wenn alles geladen ist, und sie erscheint auch nach einem Wechsel bei STOP, solange die Samples des neuen Patterns noch laden. In einem Menü steht sie nicht.
 4. **Hin und her.** Zehnmal zwischen 1 und 2 wechseln, bei PLAY. **Erwartet:** jeder Wechsel kommt, ab dem zweiten Mal
    schneller (die Samples liegen dann im Zwischenspeicher).
 5. **Chain.** Pattern 3 spielen. **Erwartet:** die Chain läuft 3, 4, 3, 4 weiter, beide mit den richtigen Samples.
@@ -104,6 +104,6 @@ Melde bitte: Farbe der Electribe, was du gemacht hast, was passiert ist. Fotos v
 Die blaue bekommt den Swap nicht. Für dich bitte nur das Importieren:
 
 1. In der blechtribe-App unter Samples ein paar eigene WAVs hinzufügen und "Auf die Karte schreiben".
-2. Die Electribe neu starten. BLECH > USER SAMPLES: steht dort die Zahl deiner Samples?
+2. Die Electribe neu starten. DATA UTILITY > SAMPLE > SAMPLE EDIT: zeigt SELECT SAMPLE deine Samples?
 3. Auf einem Part den OSC-Regler hinter [Audio In] in die Gruppe [User] drehen. Erscheinen deine Samples, klingen sie?
 4. Das Pattern speichern, neu starten. Spielt der Part dasselbe Sample?

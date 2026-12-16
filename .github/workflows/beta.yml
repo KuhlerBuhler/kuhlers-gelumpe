@@ -88,4 +88,6 @@ jobs:
           DISCORD_BETA_WEBHOOK: ${{ secrets.DISCORD_BETA_WEBHOOK }}
         run: |
           gh api "repos/${{ github.repository }}/releases/tags/beta" > "$RUNNER_TEMP/release.json"
-          node tools/discord-release.mjs "$RUNNER_TEMP/release.json"
+          # The picture of the free room is a bonus: without it the post goes out all the same.
+          (npm ci --ignore-scripts && npx playwright install chrome && node tools/code-space-map.mjs --out "$RUNNER_TEMP/code-space.png") || echo "no code space picture"
+          node tools/discord-release.mjs "$RUNNER_TEMP/release.json" --image "$RUNNER_TEMP/code-space.png"

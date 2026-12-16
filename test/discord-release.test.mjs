@@ -72,3 +72,21 @@ test("the beta avatar is a file in the repository", () => {
   const path = new URL("../" + BETA_AUTHOR.avatar_url.split("/develop/")[1], import.meta.url);
   assert.equal(readFileSync(path).subarray(1, 4).toString(), "PNG");
 });
+
+test("a beta with an image shows it in its last embed and goes out as multipart with that file", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { request } = await import("../tools/discord-release.mjs");
+  const image = join(mkdtempSync(join(tmpdir(), "dr-")), "code-space.png");
+  writeFileSync(image, "png");
+  const out = betaMessages({ name: "1.5.0-beta.80", html_url: "u", body: `${"z\n".repeat(3000)}`, prerelease: true }, image);
+  assert.ok(out.length > 1);
+  assert.deepEqual(out.at(-1).embeds[0].image, { url: "attachment://code-space.png" });
+  assert.ok(out.slice(0, -1).every(m => !m.embeds[0].image));
+  const last = request(out.at(-1), image);
+  assert.ok(last.body instanceof FormData);
+  assert.equal(JSON.parse(last.body.get("payload_json")).attachments[0].filename, "code-space.png");
+  assert.equal(request(out[0], image).headers["Content-Type"], "application/json");
+  assert.equal(request(out.at(-1), null).headers["Content-Type"], "application/json");
+});

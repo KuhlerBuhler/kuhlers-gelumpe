@@ -34,7 +34,7 @@ test("Baukasten is open without firmware; five sub-pages; a card opens in the ed
   const page = await h.page();
   await open(page);
   assert.equal(await page.getAttribute("#cee-tab-baukasten", "aria-disabled"), null, "no firmware needed");
-  assert.deepEqual(await page.locator("#cee-baukasten-pages button").allTextContents(), ["Katalog", "Editor", "Meine Effekte", "Meine Modulationen", "Export"]);
+  assert.deepEqual(await page.locator("#cee-baukasten-pages button").allTextContents(), ["Katalog", "Effekt erstellen", "Meine Effekte", "Meine Modulationen", "Export"]);
   assert.deepEqual(await page.locator("#cee-bk-fx-catalog h3").allTextContents(), FX_CATALOG.map(c => c.name));
   const first = page.locator("#cee-bk-fx-catalog li", { hasText: "Short Delay" });
   assert.equal(await first.locator(".cee-catalog-category").textContent(), "Echo", "the tag under the title");
@@ -101,6 +101,14 @@ test("Baukasten is open without firmware; five sub-pages; a card opens in the ed
   await page.click("#cee-baukasten-page-mine-mod");
   assert.equal(await page.locator("#cee-bk-mine li").count(), 0, "the effect is not under Meine Modulationen");
   assert.equal(await page.locator("#cee-bk-mine-empty").textContent(), "Noch keine Modulation gespeichert. Nimm eine aus dem Katalog oder bau eine im Editor.");
+  assert.equal(await page.locator("#cee-bk-mine-empty .cee-bk-editor-link").textContent(), "Editor");
+  await page.click("#cee-bk-mine-empty .cee-bk-editor-link");
+  assert.equal(await page.isVisible("#cee-bk-page-editor"), true, "the word Editor in the empty text opens the editor page");
+  assert.equal(await page.getAttribute("#cee-baukasten-page-editor", "aria-current"), "", "the sidebar entry follows");
+  await page.click("#cee-baukasten-page-catalog");
+  await page.click("#cee-bk-page-catalog .cee-bk-editor-link");
+  assert.equal(await page.isVisible("#cee-bk-page-editor"), true, "the catalog lead links to the editor too");
+  await page.click("#cee-baukasten-page-mine-mod");
   assert.equal(await page.locator(".cee-bk-page:not([hidden]) .cee-bk-title").first().textContent(), "Meine Modulationen");
   assert.equal(await page.locator(".cee-shelf-tabs").isVisible(), false);
   assert.equal(await page.getAttribute("#cee-baukasten-page-mine-mod", "aria-current"), "");

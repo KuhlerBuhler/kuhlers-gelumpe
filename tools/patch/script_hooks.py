@@ -87,14 +87,17 @@ DUG_STATE_END = DUG_STATE + RESERVE_SLOTS   # A feature that needs more than its
 PREVIEW = DUG_STATE_END
 PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
 PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its state, the touch, the DSP address of its wave, the points drawn,
-PAINT_END = PAINT + 0x590        # the coefficients and the PCM; FF at power-on is "not started". The Sampler's builds only
+PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
+CARD_LOCK = MORE_END - 8          # the card driver lock (script_card_lock.s:CARD_LOCK): the task that is in Korg's card driver, 0 or FF
+CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free. The reserve behind PAINT_END (PREVIEW_END on the synth) ends here
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
 MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
 MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
                                  # end; Hacktribe's groove table (file 0x143C00, 96 slots of 0x140) is user data up to 0xC014B300, its empty slots are FF too
-LANG = 0xC016C000                # the top 16 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
-LANG_END = MORE3_END             # so the runtime's code stops below it
+LANG = 0xC016DC00                # the top 9 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
+LANG_END = MORE3_END             # so the runtime's code stops below it; lang-de uses 7760 bytes on Hacktribe (measured 2026-12-14),
+                                 # tools/lang/lang_patch.mjs stops the build when it runs past LANG_END
 RUNTIME = 0xC01AE000
 POOL = 0xC276F000                # the plugin pool, in RAM above the image (data/patch-ram.mjs HIGH_RUNS), between the sample swap's
                                  # LIST and its upper cache (sample_swap.py:PLUGIN_POOL); the loader zeroes entries and variables
@@ -182,7 +185,10 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          # CUT GROUPS (script_cut.s): NOTE_ON's push, the Part menu's way to STEP EDIT from its last page, STEP EDIT's EDIT left
          (0xC005AD44,0xE92D4FF0,'cut_note_on'),
          (0xC0065B20,0xE3A00013,'cut_part_right'),
-         (0xC006BCAC,0xE92D4038,'cut_step_left'))
+         (0xC006BCAC,0xE92D4038,'cut_step_left'),
+         # the card driver lock (script_card_lock.s): Korg's card read and write and its card init, push {r4, r5, lr}
+         (0xC003FC64,0xE92D4030,'card_drv_rw'),
+         (0xC003FD38,0xE92D4030,'card_drv_init'))
 FILTER_TOGGLE_HACKTRIBE = 0xC01501F0
 # The parameter window per build: the three calls above and the functions they call, and the observers of the window that a
 # message {code, value} opens with (docs/messungen/2026-11-07-key-pads-eingebaut.md). Red has the Sampler's addresses.
@@ -562,6 +568,7 @@ class BuiltHooks:
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
             ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),
+            ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch.'),
         ]:
             if start in self.symbols and end in self.symbols:
                 spans.append((self.symbols[start],self.symbols[end],why))
@@ -640,10 +647,11 @@ class BuiltHooks:
             *([area(PREVIEW,PREVIEW_END-PREVIEW,'IMPORT SAMPLE pad preview: its state, the WAV asked for, the slot it loaded into, the pad mode and part selected before, the pads held, the WAV\'s path','tools/patch/script_preview.s:PV_STATE')]
               if self.profile.build != 'synth' else
               [area(PREVIEW,PREVIEW_END-PREVIEW,'RESAMPLING in the slot of the IMPORT SAMPLE pad preview: whether it is there, the request of the input, the step, the [User] number, the key held, the view, the frames drawn, the bytes of the take and the DSP\'s control line','tools/patch/script_resample.s:RS_STATE')]),
-            *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients and the PCM of the wave','tools/patch/script_paint_render.s:PO_STATE'),
-               area(PAINT_END,MORE_END-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
+            *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients, the PCM of the wave and the state of its random waves','tools/patch/script_paint_render.s:PO_STATE'),
+               area(PAINT_END,CARD_LOCK-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
               if self.profile.build != 'synth' else
-              [area(PREVIEW_END,MORE_END-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
+              [area(PREVIEW_END,CARD_LOCK-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
+            area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
             area(LIST_WORK,LIST_WORK_END-LIST_WORK,'work area of the list of MANAGE PLUGINS: folder object, file info, long name, path, the place of each listed file in the folder, the flag of more files than the list holds','tools/patch/script_menu.s:LIST_WORK'),
             area(KNOB_HOLD,KNOB_HOLD_END-KNOB_HOLD,'korg.knobHold: a bit per knob that reaches the firmware, folded from the plugins\' holds; the other two words are unused since API 19','tools/patch/script_hw.s:KH_FREE'),
@@ -748,7 +756,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
-    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n'
+    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
@@ -766,6 +774,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
     code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
+    code2_files.append('script_card_lock.s')
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n'+spectrum.source()

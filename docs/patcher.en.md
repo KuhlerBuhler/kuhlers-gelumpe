@@ -19,6 +19,11 @@ on the card ([plugins](plugins.en.md)), not as part of the firmware file.
 The "Patcher" page in the editor does all of it in the browser. You drop your own `SYSTEM.VSB` on it, choose
 what to patch, wait for the check and download the result.
 
+For Hacktribe, the patcher can restore Slicer to master slot 10 when you also select the original red
+`SYSTEM.VSB` 2.02. Big Hall is kept at the end of the master effects. Patterns using slot 10 will play
+Slicer instead; they are not rewritten. The files stay on your computer. The exchange is covered by tests,
+but has not been tested on a device.
+
 ### What is built, and where it was tested
 
 Built means: the code is in the repository and was checked in the emulator or in tests.
@@ -247,17 +252,17 @@ Writing through FatFs is **not yet tested on the device**.
 
 ### Code areas of the plugin runtime
 
-The runtime's code sits in two sections that `tools/patch/script_hooks.py` builds from one source (`.org`; calls between the sections are ordinary branches). State of 2026-12-07, measured on the built set (Hacktribe, Korg's red and blue original 2.02):
+The runtime's code sits in two sections that `tools/patch/script_hooks.py` builds from one source (`.org`; calls between the sections are ordinary branches). State of 2026-12-14, measured on the built set (Hacktribe, Korg's red and blue original 2.02):
 
 | Area | Addresses | Content | free (Hacktribe, red) | free (blue) |
 |---|---|---|---:|---:|
-| MORE3, section 1 | `0xC0150300` to `LANG` (`0xC016C000`) | VM, hooks, card, menu, display, store, hardware, sample edit and everything not in section 2 | 8,140 bytes | 14,896 bytes |
-| MORE4, section 2 | `0xC014B400` to `0xC014EE00` | the rarely run files: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` and the spectrum code (`code2_files` in `build()`) | 420 bytes | 5,048 bytes |
-| Language window `LANG` | `0xC016C000` to `0xC0170000` | `lang-de`, unchanged 16 KiB | | |
+| MORE3, section 1 | `0xC0150300` to `LANG` (`0xC016DC00`) | VM, hooks, card, menu, display, store, hardware, sample edit and everything not in section 2 | 11,784 bytes | 20,996 bytes |
+| MORE4, section 2 | `0xC014B400` to `0xC014EE00` | the rarely run files: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` and the spectrum code (`code2_files` in `build()`) | 152 bytes | 5,032 bytes |
+| Language window `LANG` | `0xC016DC00` to `0xC0170000` | `lang-de`, 9 KiB, 7,760 bytes used (Hacktribe) | | |
 
 New code goes into the source that needs it; the file list `files` in `build()` fills section 1, `code2_files` section 2. When one runs over, the build stops with "the code area runs over" or "the second code area runs over". `0xC0148880` to `0xC014EE00` is `FF` in all three originals (runs in `data/patch-ram.mjs`); the update guard's code starts at `0xC014EE00`. The start of the run is not free, though: on Hacktribe it holds the groove table (file `0x143C00`, 96 slots of `0x140`, up to `0xC014B300`), whose empty slots are only `FF` and which users fill (`userDataRanges()`), and on red `grooves-scales` and `egg-sample` fill the run up to `0xC0149398`. So section 2 starts at `0xC014B400`; `test/patch-file.test.mjs` checks that no patch writes into user data. The same neighbourhood already runs code on the device (`ht-osc`, `beat-eighth`, `last-pattern` from `0xC014F000`). Not touched: `CODE_START` (`0xC01A6000`, owned by the loading animation) and the 19 KiB `0xC019A400` to `0xC019F000` (sample swap and SysEx).
 
-RAM state behind DECLICK (state only, no code), one slot per feature so no two take the same address: `DUG_STATE` (64 bytes, DATA UTILITY groups) and `PREVIEW` (256 bytes, IMPORT SAMPLE preview), then the rest up to `0xC018FF00` as a reserve (`ram_areas()`). A feature replaces its slot in `ram_areas()` with its own `area()` entry at the same address and the same end or shorter; it only grows by moving the reserve behind it, never over the neighbouring slot.
+RAM state behind DECLICK (state only, no code), one slot per feature so no two take the same address: `DUG_STATE` (64 bytes, DATA UTILITY groups) and `PREVIEW` (256 bytes, IMPORT SAMPLE preview), then the rest up to `0xC018FEF8` as a reserve (`ram_areas()`); the last 8 bytes up to `0xC018FF00` hold the card driver lock (`CARD_LOCK`, `script_card_lock.s`). A feature replaces its slot in `ram_areas()` with its own `area()` entry at the same address and the same end or shorter; it only grows by moving the reserve behind it, never over the neighbouring slot.
 
 ### RAM of the patches
 
@@ -343,7 +348,7 @@ file as `ORIGINAL.BIN` beside it, reads both back and checks size and SHA-256. T
 SOFTWARE UPDATE on the device. When the wizard says Korg's firmware or Hacktribe runs, the button is not there: that
 firmware takes no file over USB.
 
-**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device. Without the app and without a card reader the same works from the command line: `python3 tools/device/usbfile.py boot put NAME FILE.VSB` puts the file there as `<NAME>.VSB`, `boot list` shows the VSB files of the folder, `boot delete NAME` deletes one. Like the app it checks the name, the size (exactly 0x200100 bytes) and the INFO flag, and deletes the file again on any error (test: `tools/device/test_usbfile.py`).
+**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The name rule holds only for writing and deleting over USB: the boot menu starts every `.VSB` in the folder whatever its name, also one copied with a card reader. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device. Without the app and without a card reader the same works from the command line: `python3 tools/device/usbfile.py boot put NAME FILE.VSB` puts the file there as `<NAME>.VSB`, `boot list` shows the VSB files of the folder, `boot delete NAME` deletes one. Like the app it checks the name, the size (exactly 0x200100 bytes) and the INFO flag, and deletes the file again on any error (test: `tools/device/test_usbfile.py`).
 
 **Trying it first in the emulator.** The button "Ich hab angst dass mein Gerät kaputt geht" ("I am afraid my device will break") puts your copy on the
 virtual card as the update file and inserts the card; your own file (Hacktribe) runs in the emulator. In

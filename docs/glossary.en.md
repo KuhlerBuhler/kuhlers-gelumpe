@@ -50,7 +50,7 @@ See: [patcher.md](patcher.md) (patches `power-off`, `load-bar`), [rettung.md](re
 
 ## Boot menu
 
-Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System`, WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red from 1.5, the blue as well; on the blue it starts a red BLECHTRIBE file.
+Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System` (any name), WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red from 1.5, the blue as well; on the blue it starts a red BLECHTRIBE file.
 
 See: [hintergrund/boot-menue.md](hintergrund/boot-menue.md) (German), `tools/patch/script_bootmenu.s`
 
@@ -413,7 +413,7 @@ See: [hintergrund/startbild-editor.md](hintergrund/startbild-editor.md)
 
 ## Sprachbereich
 
-The 16 KiB at `0xC016C000` to `0xC0170000` (top of the code area MORE3) where `lang-de` writes its texts, tables and glyphs.
+The 9 KiB at `0xC016DC00` to `0xC0170000` (top of the code area MORE3) where `lang-de` writes its texts, tables and glyphs.
 
 See: [firmware-sprache.md](firmware-sprache.md), `tools/patch/script_hooks.py` (`LANG`)
 

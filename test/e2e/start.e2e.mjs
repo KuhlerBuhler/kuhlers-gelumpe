@@ -4,7 +4,6 @@ import { setUp } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { VERSION_FILE } from "../../tools/patch/blech_version.mjs";
-import { TITLE_FIRST, TITLE_HOLD } from "../../site/app/start-hero.mjs";
 
 let h;
 let firmware;
@@ -110,6 +109,8 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   await page.waitForFunction(() => document.querySelector("#cee-start-emu-state")?.textContent === "Firmware geladen");
   assert.match(await text(page, "#cee-start-emu-name"), /Sampler$/);
   assert.equal(await text(page, "#cee-start-emu-go"), "Emulator öffnen");
+  await page.locator("#cee-start-emu-go").scrollIntoViewIfNeeded();
+  assert.equal(await page.locator("#cee-start-emu-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
   assert.equal(await page.locator("#cee-start-emu-card").getAttribute("data-device"), "red");
   assert.equal(await text(page, "#cee-start-device-state"), "Keine Electribe verbunden");
   assert.equal(await page.locator("#cee-start-next-update").isHidden(), true, "nothing to update without a device");
@@ -160,7 +161,13 @@ test("the device card reads red from the Electribe's flash at once, the read doe
   assert.deepEqual(page.errors, []);
 });
 
-test("the hub's hero: the title takes turns through its sentences in one spot, the first stays the heading's name", async () => {
+/** Leaves the start page for another one and comes back, the way a person does. */
+async function revisit(page) {
+  await page.click("#cee-tab-patcher");
+  await page.click("#cee-tab-start");
+}
+
+test("the hub's hero: the title shows the next sentence each time the page is opened, never while it stays", async () => {
   const page = await h.page();
   await page.clock.install();
   await returning(page);
@@ -173,13 +180,15 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
   const height = () => page.locator("#cee-start-title").evaluate(n => Math.round(n.getBoundingClientRect().height));
   const first = await height();
   assert.equal(await turn(page), 0);
-  await page.clock.fastForward(TITLE_FIRST);
+  await page.clock.fastForward(60_000);
+  assert.equal(await turn(page), 0, "the sentence stays while the page stays open");
+  await revisit(page);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
   assert.equal(await height(), first, "the room of the tallest sentence is kept, nothing below jumps");
   assert.deepEqual(await lines.evaluateAll(l => l.map(n => getComputedStyle(n).visibility === "visible")), [false, true, ...Array(7).fill(false)], "only the shown sentence is visible, none covers another");
   assert.equal(await titled(page), 1, "the heading keeps its name while another sentence shows");
   for (let i = 2; i <= 9; i++) {
-    await page.clock.fastForward(TITLE_HOLD);
+    await revisit(page);
     await page.waitForFunction(at => document.querySelectorAll(".cee-start-title-line")[at].classList.contains("is-on"), i % 9);
     assert.equal(await height(), first, `sentence ${i % 9 + 1}`);
   }
@@ -187,12 +196,25 @@ test("the hub's hero: the title takes turns through its sentences in one spot, t
   assert.deepEqual(page.errors, []);
 });
 
-test("with reduced motion the title still shows one sentence at a time and turns, but switches at once, in the same room", async () => {
+test("every sentence of the title has a part in the accent blue, like the Electribe 3 of the first", async () => {
+  const page = await returning(await h.page());
+  const colors = await page.locator(".cee-start-title-line").evaluateAll(lines => lines.map(line => {
+    const marked = line.querySelector(".cee-start-title-e3, .cee-start-hl");
+    return marked && getComputedStyle(marked).color;
+  }));
+  const blue = colors[0];
+  assert.ok(blue, "the first sentence marks Electribe 3");
+  assert.deepEqual(colors, Array(9).fill(blue), "each sentence has a marked part in the same blue");
+  const style = await page.locator(".cee-start-hl").first().evaluate(n => getComputedStyle(n).fontStyle);
+  assert.equal(style, "normal", "marked, not slanted");
+  assert.deepEqual(page.errors, []);
+});
+
+test("with reduced motion the title still shows one sentence at a time and the next one on the next visit, at once, in the same room", async () => {
   const normal = await returning(await h.page());
   const room = await normal.locator("#cee-start-title").evaluate(n => Math.round(n.getBoundingClientRect().height));
   const page = await h.page();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.clock.install();
   await returning(page);
   const state = () => page.locator("#cee-start-title").evaluate(title => ({
     height: Math.round(title.getBoundingClientRect().height),
@@ -207,16 +229,13 @@ test("with reduced motion the title still shows one sentence at a time and turns
   let now = await state();
   assert.deepEqual(now.visible, one(0), "only the first sentence");
   assert.equal(now.height, room, "the same room as without reduced motion");
-  await page.clock.fastForward(TITLE_FIRST);
+  await revisit(page);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
   now = await state();
-  assert.deepEqual(now.visible, one(1), "it turns, still one at a time");
+  assert.deepEqual(now.visible, one(1), "the next visit, the next sentence, still one at a time");
   assert.equal(now.height, room);
-  assert.deepEqual(now.running, [], "no intro, no fade: the switch is instant");
+  assert.deepEqual(now.running, [], "no intro, no fade: it shows at once");
   assert.equal(now.animated, 0);
-  await page.clock.fastForward(TITLE_HOLD);
-  await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(3)").classList.contains("is-on"));
-  assert.deepEqual((await state()).visible, one(2), "at the same pace as without reduced motion");
   assert.equal(await titled(page), 1);
   assert.deepEqual(page.errors, []);
   assert.deepEqual(normal.errors, []);

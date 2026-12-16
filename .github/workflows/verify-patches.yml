@@ -57,6 +57,7 @@ on:
       - "tools/emu/**"
       - "tools/esx/**"
       - "tools/lang/**"
+      - "data/lang/**"
       - "tools/load-gate.mjs"
       - "tools/patch/**"
       - "tools/verify-patches.mjs"

@@ -53,6 +53,7 @@
 .equ BM_NAMES, 0x600            ; BM_MAX names of BM_NAME bytes
 .equ BM_NAME, 0x40
 .equ BM_MAX, 16
+.equ BM_LONG, 0x30              ; a name: the long name (not ended when it fills BM_LONG), then the short name (FILINFO +9)
 .equ BM_ROWS, 4
 .equ BM_BUF, 0xC3C00000         ; the whole file: 0x100 bytes of header, then the image
 .equ BM_FILE, 0x200100
@@ -280,8 +281,8 @@ bm_prev:
     strlo r2, [r4, #BM_TOP]
     bx lr
 
-; The *.VSB files of the folder (not folders, not names that start with a dot), up to BM_MAX in folder order, into BM_NAMES;
-; a name longer than BM_NAME - 1 is left out. r4 = the state, r5 = BM_HIGH. Clobbers r0 to r3 and r12.
+; The *.VSB files of the folder (not folders, not names that start with a dot), up to BM_MAX in folder order, into BM_NAMES: the
+; long name to show and the short name to open. r4 = the state, r5 = BM_HIGH. Clobbers r0 to r3 and r12.
 bm_list:
     push {r6, r7, lr}
     mov r7, #0
@@ -331,16 +332,21 @@ bm_list_next:
     add r2, r2, #BM_NAMES
     add r2, r5, r2
     mov r3, #0
-bm_list_copy:
+bm_list_copy:                   ; the long name, up to BM_LONG bytes: the display stops at its right edge long before
     ldrb r0, [r6, r3]
     strb r0, [r2, r3]
     cmp r0, #0
-    beq bm_list_kept
-    add r3, r3, #1
-    cmp r3, #BM_NAME
-    blo bm_list_copy
-    b bm_list_next              ; too long
-bm_list_kept:
+    addne r3, r3, #1
+    cmpne r3, #BM_LONG
+    bne bm_list_copy
+    add r1, r5, #BM_INFO        ; the short name behind it opens the file, whatever the long name holds
+    add r1, r1, #9
+    add r2, r2, #BM_LONG
+bm_list_short:
+    ldrb r0, [r1], #1
+    strb r0, [r2], #1
+    cmp r0, #0
+    bne bm_list_short
     add r7, r7, #1
     b bm_list_next
 bm_list_close:
@@ -372,7 +378,7 @@ bm_path_folder:
     ldr r0, [r4, #BM_SEL]
     mov r1, #BM_NAME
     mul r2, r0, r1
-    add r2, r2, #BM_NAMES
+    add r2, r2, #BM_NAMES+BM_LONG
     add r1, r5, r2
 bm_path_name:
     ldrb r0, [r1], #1

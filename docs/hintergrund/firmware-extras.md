@@ -248,7 +248,7 @@ dort frei wie vorher.
   Tabelle und Sample-Kopf liegen bei `0xC01AD200` (beide Builds gleich, der Einsprung für die Laufzeit), auf Hacktribe 1056 Byte und 11
   Stücke in 11 Bereichen (`0xC01AD620`, `0xC014F000`, `0xC01A4080`, `0xC01A3220`, `0xC0181A50`, `0xC018BF90`, `0xC01AC840`, `0xC0183490`,
   `0xC01885D0`, `0xC018FF00`, `0xC01AC620`), auf rot 872 Byte und 2 Stücke (`0xC01AD568`, `0xC0145E40`). Den Bereich von lang-de
-  (`0xC016C000` bis `0xC0170000`) nimmt er nie. Alle Stücke sind Änderungen des Patches, die Überlappungsprüfung des Satzes
+  (`0xC016DC00` bis `0xC0170000`) nimmt er nie. Alle Stücke sind Änderungen des Patches, die Überlappungsprüfung des Satzes
   (`test/patch-ram.test.mjs`) schlägt also an, sobald ein anderer Patch in eines hineinwächst.
 - **Kein reservierter Speicher.** Beim Laden nimmt der Code den Arbeitspuffer der Firmware (`0xC00369F0`, wie TURN MONO), dekodiert
   hinein, legt dahinter einen Sample-Datensatz (1172 Byte, Felder wie beim Import einer WAV) an und ruft den Import der Firmware
@@ -320,11 +320,16 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
   auf Spitze 32393 skaliert. Kein Gleichanteil, nichts über der 32. Harmonischen, also keine Aliasing-Kanten. Nur 32-Bit-Produkte.
 - **Malen:** SHIFT halten, wenn der gewählte Part 499 spielt, zeigt auf dem Hauptbildschirm die Welle. Eine Berührung, die mit gehaltenem
   SHIFT beginnt, malt: X 0 bis 1023 durch 8 ist der Punkt, Y durch 4 der Wert, die Punkte zwischen zwei Positionen auf einer Geraden.
-  Die Berührung erreicht die Firmware nicht. SHIFT los gibt den Bildschirm der Firmware zurück (`UI_REDRAW_AT`). Die SHIFT-LED blinkt,
+  Den Strich beginnt die Taste TOUCHPAD oder die erste Position, je nachdem, was zuerst kommt. Von der Berührung erreicht nichts die
+  Firmware, weder die Taste noch X oder Y, und Master FX bleibt danach nicht berührt (gemessen, Emulator: das Berührt-Byte `+0x40` des Patterns,
+  die Lage und die DSP-Übertragungen bleiben gleich, auch wenn eine Position vor der Taste kommt oder die Taste fehlt, Fall
+  `case_touch_order`). Eine Berührung, die ohne SHIFT begann, bleibt bis zum Loslassen bei der Firmware, auch wenn SHIFT dazukommt; sie
+  bekommt das Loslassen, Master FX lässt los. SHIFT los gibt den Bildschirm der Firmware zurück (`UI_REDRAW_AT`). Die SHIFT-LED blinkt,
   solange der gewählte Part 499 spielt. Spielt er etwas anderes oder ist SHIFT nicht gehalten, bleibt das Touchpad der Firmware.
-- **Zufallswelle:** SHIFT halten + TAP, wenn der gewählte Part 499 spielt, würfelt 8 Stufen aus einem xorshift32 (Startwert vom Zähler
-  `0x01F0D010`, wie `dice.py`) und verbindet sie gerade über je 16 Punkte, der letzte Abschnitt zurück zur ersten Stufe, damit der Loop
-  ohne Sprung schließt. Kopf `0x3B03` wird 1, WRITE speichert die Welle wie eine gemalte. TAP erreicht dabei die Firmware nicht, auch das
+- **Zufallswelle:** SHIFT halten + TAP, wenn der gewählte Part 499 spielt, würfelt 8 Stufen aus einem xorshift32, dessen Zustand von Druck zu
+  Druck weiterläuft und bei jedem Druck den Zähler `0x01F0D010` (Timer3) aufnimmt, wie `dice.py`: auch zwei Drücke beim selben Stand
+  des Zählers geben zwei Wellen (gemessen, Emulator, Fall `case_random`). Die Stufen verbindet es gerade über je 16 Punkte, der letzte
+  Abschnitt zurück zur ersten Stufe, damit der Loop ohne Sprung schließt. Kopf `0x3B03` wird 1, WRITE speichert die Welle wie eine gemalte. TAP erreicht dabei die Firmware nicht, auch das
   Loslassen nicht. Spielt der Part etwas anderes, bleibt SHIFT + TAP die BPM-Seite der Firmware. Das Wellenbild nutzt die Zeilen 0 bis
   54 und schreibt darunter "TAP: RANDOM" (deutsch "TAP: ZUFALL").
 - **OSC EDIT = Helligkeit:** spielt der gewählte Part 499, heißt das Wertefenster von OSC EDIT "WAVE BRIGHT" (deutsch "HELLIGKEIT") und

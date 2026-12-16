@@ -38,7 +38,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPatches } from "../src/patch.mjs";
 import { ESX_KINDS, buildOf, hardwareOf, sha256 } from "../src/firmware.mjs";
-import { loadBlechSet, samplerHead, withHead, BLECH_SET_URL, BLECH_SYNTH_SET_URL, VERIFIED_URL } from "../src/patcher.mjs";
+import { loadBlechSet, samplerHead, withHead, optionFor, BLECH_SET_URL, BLECH_SYNTH_SET_URL, LANG_DE_URLS, VERIFIED_URL } from "../src/patcher.mjs";
 import { pythonEnv } from "./emu/python-env.mjs";
 import { loadGate } from "./load-gate.mjs";
 import { ensureRuntimePatches } from "./patch/ensure-runtime.mjs";
@@ -256,6 +256,23 @@ async function check(files, cases = null, options = {}) {
         console.error(`${file}: ${res.reasons.join(" ")}`);
         failed++;
         continue;
+      }
+      // lang-de is optional and not in verified.json, but its effect names lie in the DSP stream: its copy gets the static
+      // dsp_stream check (tools/emu/stage2_memory_check.py, the same as check.py's) once per input
+      const langDe = options.shard ? null : optionFor(LANG_DE_URLS.map(readJson), build);
+      if (langDe) {
+        const de = await applyPatches(input, [...set.patches, langDe]);
+        const basePath = join(work, "base.vsb");
+        const dePath = join(work, "patched-de.vsb");
+        writeFileSync(basePath, input);
+        if (de.ok) writeFileSync(dePath, de.bytes);
+        const run = de.ok && spawnSync(...command(python, [join(root, "tools/emu/stage2_memory_check.py"), "--base", basePath, "--patched", dePath]), { encoding: "utf8" });
+        if (!de.ok || run.status !== 0) {
+          console.error(`${file}: with lang-de not passed: ${de.ok ? (run.stdout || run.stderr).trim() : de.reasons.join(" ")}`);
+          failed++;
+          continue;
+        }
+        console.log(`${file}: with lang-de dsp_stream passed`);
       }
       const entry = await verify({ file, label: `${build}${blue ? " for the blue" : ""}`, script: "tools/emu/check.py", ext: "vsb",
         base: input, res, metadata: { input: await sha256(input), output: await sha256(res.bytes), set: set.id, ...(blue ? { hardware: "blue" } : {}) },

@@ -79,11 +79,40 @@ test("no firmware while connected: the hint asks for SYSTEM.VSB and Trennen stil
   await page.locator("#cee-nav-state #cee-connect").waitFor();
 });
 
-test("connected: the drawing shows the real device's display, also with the emulator off", async () => {
+test("connected: the drawing shows the real device's display only while the switch is on", async () => {
   const page = await open();
   await connect(page);
-  await go(page, "emu");
+  await page.evaluate(() => {
+    const d = window.__ceeSim.device;
+    const locate = d.locate.bind(d);
+    window.__ceeReads = 0;
+    d.locate = (...args) => { window.__ceeReads++; return locate(...args); };
+  });
+  await page.waitForFunction(() => window.__ceeReads > 0, null, { timeout: 5000 });
   assert.equal(await page.locator("#cee-emu-lcd").isVisible(), true, "the display is not hidden as a switched-off emulator's");
+  await go(page, "emu");
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
+  const reads = await page.evaluate(() => window.__ceeReads);
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__ceeReads), reads, "switch off: nothing is read from the real device any more");
+  await page.locator("#cee-emu-offer").waitFor({ state: "visible" });
+  assert.deepEqual(page.errors, []);
+});
+
+test("a start on the Emulator page with the mode kept from an earlier start: the real device stays out of the panel", async () => {
+  const page = await open();
+  await connect(page);
+  assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "device");
+  await page.evaluate(() => history.replaceState(null, "", "#emu"));
+  await page.reload();
+  await page.evaluate(() => window.__ceeStubReady);
+  await page.evaluate(() => { window.__ceeReads = 0; const d = window.__ceeSim.device; const locate = d.locate.bind(d); d.locate = (...a) => { window.__ceeReads++; return locate(...a); }; });
+  await page.waitForTimeout(2500);
+  assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "emu");
+  assert.equal(await page.evaluate(() => window.__ceeReads), 0, "no reads of the real device on the Emulator page");
+  assert.equal(await connected(page).count(), 0);
   assert.deepEqual(page.errors, []);
 });
 
@@ -123,7 +152,6 @@ test("Korg's original firmware in the emulator: connecting gives no error toast,
 test("the power key while connected asks first; Abbrechen keeps the connection", async () => {
   const page = await open({ emulator: true, run: true });
   await connect(page);
-  await go(page, "emu");
   await page.click("#cee-e2-power");
   const dialog = page.getByRole("button", { name: "Trennen und starten" });
   await dialog.waitFor();
@@ -138,7 +166,6 @@ test("the power key while connected: Trennen und starten ends the connection and
   await page.setInputFiles("#cee-emu-vsb", h.file("system.vsb", firmware));
   await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "erkannt" }).waitFor();
   await connect(page);
-  await go(page, "emu");
   await page.click("#cee-e2-power");
   await page.getByRole("button", { name: "Trennen und starten" }).click();
   await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
@@ -151,7 +178,6 @@ test("the power key while connected: Trennen und starten ends the connection and
 test("the power key while connected, no firmware chosen: the connection ends and the page says what is missing", async () => {
   const page = await open({ emulator: true });
   await connect(page);
-  await go(page, "emu");
   await page.click("#cee-e2-power");
   await page.getByRole("button", { name: "Trennen und starten" }).click();
   await toast(page, "Erst eine Firmware laden", "error").waitFor();
@@ -164,7 +190,6 @@ test("no emulator service at all: starting after Trennen says why it cannot star
   await page.setInputFiles("#cee-emu-vsb", h.file("system.vsb", firmware));
   await page.locator("#cee-emu-vsb ~ .ui-dropzone-files", { hasText: "erkannt" }).waitFor();
   await connect(page);
-  await go(page, "emu");
   await page.click("#cee-e2-power");
   await page.getByRole("button", { name: "Trennen und starten" }).click();
   await toast(page, "Der Emulator läuft nicht", "error").waitFor();
@@ -199,7 +224,6 @@ test("unplugging while connected still ends in a state with a way forward", asyn
 test("a device whose display cannot be read: the drawing says so instead of staying blank, and a tap disconnects", async () => {
   const page = await open({ query: "?noram" });
   await connect(page);
-  await go(page, "emu");
   const offer = page.locator("#cee-emu-offer");
   await offer.waitFor();
   assert.match(await offer.textContent(), /Electribe verbunden/);
@@ -213,7 +237,6 @@ test("a device whose display cannot be read: the drawing says so instead of stay
 test("a device with the BLECH runtime: keys, pads, the dial and the touchpad of the drawing reach it in order", async () => {
   const page = await open({ query: "?remote&vsb=remote.vsb" });
   await connect(page);
-  await go(page, "emu");
   const got = n => page.waitForFunction(count => (window.__ceeRemote?.length ?? 0) >= count, n).then(() => page.evaluate(() => window.__ceeRemote));
   await page.click("#cee-e2-menu");
   await page.click("#cee-e2-pad5");
@@ -242,7 +265,6 @@ test("a device with the BLECH runtime: keys, pads, the dial and the touchpad of 
 test("a device without the runtime's remote: the first press says why, and nothing more is tried on the next", async () => {
   const page = await open({ query: "?remote" });
   await connect(page);
-  await go(page, "emu");
   await page.click("#cee-e2-menu");
   await toast(page, "nimmt keine Tasten vom Rechner an").waitFor();
   assert.equal(await page.evaluate(() => window.__ceeRemote.length), 0);
@@ -251,7 +273,6 @@ test("a device without the runtime's remote: the first press says why, and nothi
 test("a device whose RAM cannot be read: a press on the drawing says once why it cannot steer it", async () => {
   const page = await open({ query: "?noram" });
   await connect(page);
-  await go(page, "emu");
   await page.click("#cee-e2-pad1");
   await toast(page, "kein BLECHTRIBE").waitFor();
   await page.click("#cee-e2-pad2");

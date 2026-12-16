@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setUp } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
-import { makeFirmware, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
+import { makeFirmware, makeFirmwareWithArrays, makeRecord, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
 import { applyPatches, splashPatch, SPLASH_W, SPLASH_H } from "../../src/patch.mjs";
 import { sha256 } from "../../src/firmware.mjs";
 import { buildPatchFile } from "../../src/patchfile.mjs";
@@ -113,6 +113,28 @@ async function closeToasts(page) {
 
 const drop = (page, bytes) => page.setInputFiles("#cee-patch-file", h.file("SYSTEM.VSB", bytes));
 
+test("patcher: an additional factory file can be selected for a Hacktribe firmware", async () => {
+  const source = await makeFirmwareWithArrays([{ kind: "mfx", slot: 10, record: makeRecord("mfx", { name: "Slicer" }) }]);
+  const target = withHacktribeRun(await makeFirmwareWithArrays([{ kind: "mfx", slot: 10, record: makeRecord("mfx", { name: "Big Hall" }) }]));
+  const hash = await sha256(source);
+  const page = await h.page();
+  await page.route(/\/src\/patcher\.mjs$/, async route => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: (await res.text()).replace(STOCK_SHA256, hash) });
+  });
+  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
+  await page.click("#cee-tab-patcher");
+  await page.locator(".cee-patch-title").waitFor();
+  await wizard(page, "red", "blechHt", "ht");
+  await page.click("#cee-patch-source-own");
+  await drop(page, target);
+  await page.click("#cee-patch-next");
+  await page.locator("#cee-patch-master:not([hidden])").waitFor();
+  await page.setInputFiles("#cee-patch-master-file", h.file("original.vsb", source));
+  await page.locator("#cee-patch-master-name", { hasText: "original.vsb" }).waitFor();
+  assert.deepEqual(page.errors, []);
+});
+
 async function patched(page, vsb) {
   await drop(page, vsb);
   await page.click("#cee-patch-next");
@@ -137,20 +159,18 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   const page = await patcherPage();
   assert.equal(await page.isVisible("#cee-patch-back"), false, "no way back from the first page");
   await wizard(page, "red", "blechHt");
-  const cards = page.locator("#cee-patch-step-1 #cee-patch-firmware .ui-card--media");
-  assert.deepEqual(await cards.evaluateAll(list => list.map(c => [c.dataset.device, c.tagName, c.getAttribute("href"), c.tabIndex, getComputedStyle(c).cursor])), [
-    ["red", "DIV", null, -1, "auto"],
-    ["blue", "DIV", null, -1, "auto"],
-  ], "the cards only show Korg's file, they are no link and no control");
+  assert.equal(await page.locator("#cee-patch-firmware, #cee-patch-korg-red, #cee-patch-korg-blue").count(), 0, "no second row of Korg cards: the Original Firmware card carries the Electribe");
   // step 1 asks which base: Korg's original is the default, Weiter loads it with no box to tick first
   assert.equal(await page.locator("#cee-patch-source-box h2").textContent(), "Welche Basis willst du verwenden?");
   assert.deepEqual(await page.locator("#cee-patch-source [role=radio]").evaluateAll(list => list.map(c => [c.querySelector("strong").textContent, c.getAttribute("aria-checked")])), [["Original Firmware", "true"], ["Eigene Firmware", "false"]]);
+  assert.equal(await page.locator("#cee-patch-source-original svg.cee-e2-outline").count(), 1, "the original card shows the Electribe");
+  assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red");
+  assert.equal(await page.locator("#cee-patch-step-1 [data-icon=download], #cee-patch-step-1 .ui-card-out").count(), 0, "no download icon on step 1");
   assert.equal(await page.isVisible("#cee-patch-korg"), true, "the original: Korg's cards");
   assert.equal(await page.isVisible("#cee-patch-file"), false, "no field until Korg's zip is on its way");
   assert.equal(await page.isVisible("#cee-patch-korg-licence-box"), false, "no box to tick: Weiter is the acceptance");
   assert.match(await page.locator("#cee-patch-korg-licence-note").textContent(), /Mit Weiter nimmst du Korgs Lizenzvertrag an/);
-  assert.match(await page.locator("#cee-patch-korg-red").textContent(), /Weiter lädt das Zip von Korg, dann ziehst du es hierher/);
-  assert.equal(await page.getAttribute("#cee-patch-korg-red .ui-card-out", "data-icon"), "download");
+  assert.match(await page.locator("#cee-patch-source-original").textContent(), /Weiter lädt das Zip von Korg, dann ziehst du es hierher/);
   assert.equal(await page.isDisabled("#cee-patch-next"), false, "Weiter loads Korg's file by default");
   // the own firmware: no cards, the field, and Weiter waits for the file
   await page.click("#cee-patch-source-own");
@@ -161,8 +181,6 @@ test("patcher: Weiter and Zurück walk the four steps, Korg's firmware cards sit
   assert.equal(await page.getAttribute("#cee-patch-file", "accept"), ".VSB,.vsb,.zip", "the field takes the zip the toast asks for");
   await page.click("#cee-patch-source-original");
   assert.equal(await page.isDisabled("#cee-patch-next"), false);
-  const tone = await cards.evaluateAll(list => list.map(a => getComputedStyle(a.querySelector(".cee-e2-outline")).color));
-  assert.notEqual(tone[0], tone[1], "each card draws its Electribe in the device's colour");
   assert.equal(await page.isVisible("#cee-patch-back"), true, "back to the wizard");
   // in the browser Weiter has Korg's zip downloaded (Korg's server does not hand it to the page) and stays on step 1
   await page.evaluate(() => { window.__opened = []; HTMLAnchorElement.prototype.click = function () { window.__opened.push([this.href, this.target]); }; });
@@ -822,11 +840,10 @@ test("patcher: Korg's zip goes into the field as it is, and the app loads it fro
   await app.click("#cee-tab-patcher");
   await app.locator(".cee-patch-title").waitFor();
   await wizard(app, "red", "blechHt");
-  assert.equal(await app.getAttribute("#cee-patch-korg-red", "href"), null, "in the app the card has no link to Korg's site, only the app's own download");
-  assert.match(await app.locator("#cee-patch-korg-red").textContent(), /Weiter lädt sie von Korg und übernimmt sie/);
+  assert.equal(await app.getAttribute("#cee-patch-source-original", "href"), null, "in the app the card has no link to Korg's site, only the app's own download");
+  assert.match(await app.locator("#cee-patch-source-original").textContent(), /Weiter lädt sie von Korg und übernimmt sie/);
   assert.equal(await app.isDisabled("#cee-patch-next"), false, "the original is the default: Weiter loads it, no box to tick first");
-  assert.equal(await app.getAttribute("#cee-patch-korg-red .ui-card-out", "data-icon"), "download", "the card shows a download, not a page outside");
-  await app.click("#cee-patch-korg-red");
+  await app.click("#cee-patch-source-original");
   assert.deepEqual(await app.evaluate(() => window.__korgAsked), [], "a click on the card loads nothing, Weiter loads it");
   await app.click("#cee-patch-next");
   await app.locator("#cee-patch-step-2:not([hidden])").waitFor();
@@ -901,7 +918,7 @@ test("patcher: in the app a changed Korg file of one's own is replaced by Korg's
   await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-2:not([hidden])").waitFor();
   assert.equal(await page.isVisible("#cee-patch-route"), false, "the goal BLECH leaves no Hacktribe to tick");
-  assert.equal(await page.locator("#app-toasts .cee-toast", { hasText: "Die App kann Korgs Original" }).count(), 0);
+  assert.equal(await page.locator("#app-toasts .cee-toast:not([data-closing])", { hasText: "Die App kann Korgs Original" }).count(), 0);
   assert.deepEqual(page.errors, []);
 });
 
@@ -1080,7 +1097,7 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "Hacktribe on it: its patch is loaded too");
-  assert.equal(await page.isVisible("#cee-patch-korg-red"), true, "the black sampler takes the red's file");
+  assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "the black sampler takes the red's file");
   assert.equal(await page.locator("#cee-patch-usb, #cee-patch-usb-get, #cee-patch-or, #cee-patch-update-lead").count(), 0, "step 1 asks for no file from the card and no USB");
 
   await page.click("#cee-patch-back");
@@ -1118,20 +1135,19 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   await page.click("#cee-patch-next");
   await page.locator("#cee-patch-step-1:not([hidden])").waitFor();
   assert.equal(await page.isVisible("#cee-patch-source-box"), true, "Korg's firmware or an own file, as from the original");
-  assert.equal(await page.isVisible("#cee-patch-korg-blue"), true, "Korg's file of the blue");
+  assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "blue", "Korg's file of the blue");
   assert.equal(await page.isVisible("#cee-patch-file"), false, "no field until an own file is chosen");
 
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-blechHt");
   assert.equal(await page.isVisible("#cee-patch-wiz-ht-warn"), true, "Hacktribe is not on it yet: the samples warning");
   await page.click("#cee-patch-next");
-  assert.equal(await page.isVisible("#cee-patch-korg-red"), true, "Hacktribe is made from Korg's red file, also for the blue");
-  assert.equal(await page.isVisible("#cee-patch-korg-blue"), false);
+  assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "red", "Hacktribe is made from Korg's red file, also for the blue");
   assert.equal(await page.isChecked("#cee-patch-hacktribe-fetch"), true, "the target needs Hacktribe: its patch is loaded too");
   await page.click("#cee-patch-back");
   await page.click("#cee-patch-wiz-original");
   await page.click("#cee-patch-next");
-  assert.equal(await page.isVisible("#cee-patch-korg-blue"), true, "back to the blue's own firmware");
+  assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "blue", "back to the blue's own firmware");
   assert.equal(await page.isVisible("#cee-patch-hacktribe-fetch-box"), false, "no Hacktribe on the way back");
   assert.equal(await page.locator("#cee-patch-way li").count(), 2, "the way back has two steps: the file and the card");
   assert.deepEqual(page.errors, []);
@@ -1299,8 +1315,7 @@ test("patcher: back to Korg's original on the blue under Hacktribe gets the Samp
   await page.click("#cee-tab-patcher");
   await page.locator(".cee-patch-title").waitFor();
   await wizard(page, "blue", "original", "ht");
-  assert.equal(await page.isVisible("#cee-patch-korg-blue"), true);
-  assert.equal(await page.isVisible("#cee-patch-korg-red"), false);
+  assert.equal(await page.getAttribute("#cee-patch-source-original", "data-device"), "blue");
   await drop(page, original);
   await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
   await page.click("#cee-patch-next");
