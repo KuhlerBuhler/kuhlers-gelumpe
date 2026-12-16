@@ -72,7 +72,7 @@ Verbindung die Kennung der Laufzeit im RAM des Geräts (`findRemote` in `src/rem
 dann je Eingabe den festen Schnipsel aus `src/remote.mjs` über WRITE und EXEC und schreibt die alten Bytes des Puffers gleich
 danach zurück. Eingaben gehen der Reihe nach, ein Loslassen überholt nie sein Drücken; Regler und Touchpad schicken nur ihren
 letzten Wert, die Rasten eines Drehgebers werden zusammengezählt, solange eine Eingabe unterwegs ist. Nimmt die Laufzeit einen
-Befehl nicht, lässt die App alles los. Ohne BLECHTRIBE, auf der blauen Electribe oder mit einer Laufzeit ohne Kennung sagt der
+Befehl nicht, lässt die App alles los. Ohne BLECHTRIBE, auf einer blauen Electribe mit zu alter BLECHTRIBE oder mit einer Laufzeit ohne Kennung sagt der
 erste Druck, warum es nicht geht. Eine Laufzeit bis 1.3.7 nimmt nur Tasten (gedrückt und gleich losgelassen) und Drehgeber.
 Was länger als 10 s gehalten wird, lässt das Gerät selbst los. Gemessen im Emulator (Hacktribe 2.02 und Korgs Original 2.02 rot,
 Fall in `test/emulator-blech-session.test.mjs`), **am Gerät noch nicht geprüft**.
@@ -98,8 +98,11 @@ ihres Bereichs lehnen Werkzeug und Konsole ab, bevor etwas ans Gerät geht.
 
 ## Grenzen
 
-- **Die blaue Electribe** nimmt über USB keine Schreibbefehle an (BLECHTRIBEs Tabelle erlaubt dort kein Schreiben, also auch kein
-  EXEC). Im Emulator laufen alle Fälle auch auf der blauen; über USB geht dort nur das Lesen. **Offen.**
+- **Die blaue Electribe** nimmt Tasten, Regler, Pads und Touchpad vom Rechner an wie die rote: ihre BLECHTRIBE-Tabelle öffnet den
+  Stub-Puffer unter denselben Regeln (sichern, laufen lassen, zurückschreiben; [Speicherbereiche](speicherbereiche.md#die-blaue-electribe-2)).
+  Im Emulator gemessen (`sysex_cases.py synth`, `synth_remote_keys`); am blauen Gerät ist es **offen**. Eine BLECHTRIBE der
+  blauen von vorher verweigert das Schreiben dort: App und Werkzeug sagen dann, dass es eine neuere BLECHTRIBE braucht, und
+  schreiben nichts.
 - Firmware mit BLECHTRIBE bis 1.3.7 nimmt nur Tasten und das Hauptrad an; das Werkzeug bricht für alles andere vor dem
   Schreiben ab.
 - Mit EXIT beim Einschalten ist BLECHTRIBE still und die Laufzeit aus: dann geht weder die Fernbedienung noch der Test-Modus.

@@ -6,7 +6,7 @@ import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { toast } from "./toast.mjs";
 import { createMidiTransport } from "./midi.mjs";
-import { DeviceSession, electribePorts, newCarry } from "../../src/session.mjs";
+import { DeviceSession, electribePorts, newCarry, panelRefusal } from "../../src/session.mjs";
 import { t } from "./i18n.mjs";
 import { createAutoConnect } from "./auto-connect.mjs";
 
@@ -221,12 +221,12 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
 
   /**
    * Whether the emulator's drawing can steer the real device of `s`: its keys, pads, knobs and touchpad then go to the device
-   * (DeviceSession.panel). Without RAM access or on the blue Electribe it says why instead; a firmware without the runtime's
+   * (DeviceSession.panel). Without RAM access or on a blue Electribe with a BLECHTRIBE from before the keys it says why instead; a firmware without the runtime's
    * remote is only found on the first press, and that press says so.
    */
   function steering(s) {
-    if (!s.device?.ram) return { why: t("session.panel.noRam") };
-    if (s.device.build === "synth") return { why: t("session.panel.blue") };
+    const why = panelRefusal(s.device);
+    if (why) return { why: t(why) };
     return { steer: cmd => s.panel(cmd).finally(mirrorNow) };
   }
 

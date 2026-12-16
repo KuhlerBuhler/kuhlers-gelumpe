@@ -2221,7 +2221,7 @@ export default {
   "session.busy": "Es läuft schon eine Sendung. Erst wenn sie fertig ist, geht die nächste.",
   "session.noEmulator": "Jede Änderung geht erst durch den Emulator, und der läuft nicht. Starte ihn im Bereich Emulator und verbinde neu. Ans Gerät ging nichts.",
   "session.panel.noRam": "Diese Electribe lässt sich vom Rechner aus nicht bedienen: ihre Firmware hat kein BLECHTRIBE. Bediene sie direkt am Gerät.",
-  "session.panel.blue": "Die blaue Electribe nimmt vom Rechner keine Tasten an. Bediene sie direkt am Gerät.",
+  "session.panel.blueOld": "Die BLECHTRIBE-Firmware auf der blauen Electribe ist zu alt für Tasten vom Rechner. Spiel eine neuere BLECHTRIBE-Firmware auf, dann geht es.",
   "session.panel.noRuntime": "Die Firmware auf der Electribe nimmt keine Tasten vom Rechner an. Mit einer aktuellen BLECHTRIBE-Firmware geht es.",
   "session.panel.oldRuntime": "Die Firmware auf der Electribe nimmt vom Rechner nur Tasten und Drehräder an. Für Regler, Pads und Touchpad braucht es eine neuere BLECHTRIBE-Firmware.",
   "session.panel.notTaken": "Die Electribe hat die Eingabe nicht angenommen. War beim Einschalten EXIT gedrückt? Dann schalte sie ohne EXIT neu ein.",

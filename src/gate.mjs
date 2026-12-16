@@ -64,8 +64,9 @@ export function preconditions(ctx, edit = {}) {
     const ram = ctx.device.ram ?? (ctx.device.hacktribe ? "hacktribe" : null);
     if (!pattern && !ram) out.push(reason("error", "no-hacktribe", "lint.gate.noHacktribe"));
     if (edit.kind === "exec" && !ctx.device.hacktribe && !(ctx.device.blech?.flags & BLECH.FLAG_EXEC)) out.push(reason("error", "exec-needs-hacktribe", "lint.gate.execNeedsHacktribe"));
-    // Korg's blue firmware: its RAM map is not measured, BLECH's table there opens its effect records and nothing else.
-    if (ctx.device.build === "synth" && !stockRecord(edit)) out.push(reason("error", "synth-records-only", "lint.gate.synthRecordsOnly"));
+    // Korg's blue firmware: its RAM map is measured only in part, BLECH's table there opens its effect records and the stub
+    // buffer (KORG.exec and KORG.press, under the same checks as on the red), nothing else.
+    if (ctx.device.build === "synth" && !stockRecord(edit) && edit.kind !== "exec") out.push(reason("error", "synth-records-only", "lint.gate.synthRecordsOnly"));
   }
   if (!pattern) {
     if (!ctx.firmware) out.push(reason("error", "no-firmware", "lint.gate.noFirmware"));
