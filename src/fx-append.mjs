@@ -73,6 +73,9 @@ export function appendPresets(bytes, patch, { refresh = null } = {}) {
   for (const preset of patch.presets) {
     if (preset.kind !== "ifx" && preset.kind !== "mfx") return none([`${patch.id}: ${preset.name} ist kein Insert- oder Master-Preset`]);
     const has = names(out, preset.kind).indexOf(shown(preset));
+    // An optional restoration keeps Hacktribe's Big Hall at the end of the menu. It is still the user's own
+    // effect there, not a catalog preset to rebuild or move during the next update.
+    if (preset.kind === "mfx" && preset.hacktribe && shown(preset) === "Big Hall" && has >= 0 && nameOf(out, "mfx", 10) === "Slicer") continue;
     // Hacktribe keeps its own master remakes on factory slots (10, 11, 21, 32): they take no slot of the fixed order.
     if (preset.hacktribe && has >= 0 && patch.first?.[preset.kind] && has + 1 < patch.first[preset.kind]) continue;
     const want = next[preset.kind] ? next[preset.kind]++ : 0;
