@@ -7340,6 +7340,8 @@ menu_desc_frame_line:
     strb r0, [r8, #M_VALUE]
     strb r0, [r8, #M_LINE3]
     mov r0, #1
+    ldr r1, =HOOK_RUNTIME       ; the blit copies the picture only while the flag is set; nothing else has to have set it
+    str r0, [r1, #SCRIPT_CONTROL_DISPLAY_ACTIVE]
     strb r0, [r8, #M_DESC_ON]
     pop {r4-r8, pc}
 menu_desc_frame_off:
