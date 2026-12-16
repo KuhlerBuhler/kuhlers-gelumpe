@@ -14,3 +14,6 @@ menu_keys_rs:
 menu_exit_rs:
     mov r0, #1
     b menu_exit_screen
+menu_count_rs:
+    mov r0, #1
+    bx lr

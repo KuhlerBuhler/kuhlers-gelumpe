@@ -1,5 +1,5 @@
-; LOAD METER (CUSTOMIZATION > DISPLAY): the ARM's load in percent, two digits on the main screen's top row left of the card
-; symbol (page 0, columns 86 to 93, rows 1 to 7; columns 75 to 108 of that row are free on the main screen on all three builds,
+; LOAD METER (CUSTOMIZATION > DISPLAY): the ARM's load in percent, two digits on the main screen's top row right of the tempo
+; (page 0, columns 76 to 83, rows 1 to 7; Korg's input level and CLIP sign take 84 to 96 while a signal is at the input; columns 75 to 108 of that row are free on the main screen on all three builds,
 ; measured docs/messungen/2026-11-14-energie-befunde.md, "Lastanzeige"; in the menus the EDIT icon fills 84 to 97). The card
 ; symbol sits at 94 to 99 on the main screen, left of BATTERY % (script_battery.s:card_place).
 ; At 100 (the ARM did not sleep once in the second) the two digits read OL instead of 100.
@@ -19,7 +19,7 @@
 .equ LM_DRAWN, 29               ; byte: 1 while our digits may be on the display
 .equ LM_ARMED, 32               ; 1 once menu_arm ran (FF at power-on, and with EXIT held at power-on)
 .equ LM_TICK, 36                ; the OS tick count (1 ms) at the frame before
-.equ LM_COL, 86                 ; the first column of the digits
+.equ LM_COL, 76                 ; the first column of the digits
 .equ LM_OS_TICKS, 0xC06A292C    ; the firmware's OS tick count, one per millisecond (script_hw.s:OS_TICKS)
 
 ; 0xC00017F0, the idle loop's `str r3, [r6]` (r3 = 1, r6 = the word) in front of wfi, IRQs masked. The stamp goes first, so

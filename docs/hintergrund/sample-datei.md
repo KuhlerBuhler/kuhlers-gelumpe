@@ -58,7 +58,7 @@ Die Laufzeit des Patches liegt an `0xC013A000` mit einem festen Sprungvektor, de
 den der Browser von IMPORT SAMPLE zeigt (`0xC013FA00`: 0x80 Bytes Ordner, dahinter 0x80 Bytes Pfad der gewählten Zeile). Fehlt die Marke, zeigt DATA UTILITY
 die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktribe bauen sich byte-gleich wie vorher.
 
-- **IMPORT SAMPLE** zeigt die Karte wie Korgs Dateibrowser: beim ersten Mal die Kartenwurzel (`SD:`), oben Upper Folder (nicht in
+- **IMPORT SAMPLE** zeigt zuerst "press  [ Enter ]" wie Korgs Seite, ENTER öffnet den Browser, EXIT schließt ihn wieder. Er zeigt die Karte wie Korgs Dateibrowser: beim ersten Mal die Kartenwurzel (`SD:`), oben Upper Folder (nicht in
   der Wurzel), dann die Ordner, dann die `.wav` ohne Endung, jeweils in der Reihenfolge des Ordners. Andere Dateien, versteckte
   Ordner und Namen über 31 Zeichen fehlen. ENTER auf einem Ordner öffnet ihn mit dem Cursor auf Upper Folder, ENTER auf Upper
   Folder geht eine Ebene hoch. Der Ordner bleibt bis zum Ausschalten; lässt er sich nicht mehr öffnen (andere Karte), zeigt der

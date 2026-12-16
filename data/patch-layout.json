@@ -1043,7 +1043,7 @@
       },
       "store": {
         "at": "0xC019A400",
-        "length": 7884,
+        "length": 7916,
         "size": 8192
       },
       "protection": {
@@ -1058,12 +1058,12 @@
       },
       "transport": {
         "at": "0xC01897D0",
-        "length": 1804,
+        "length": 1812,
         "size": 1840
       },
       "seek": {
         "at": "0xC01F6000",
-        "length": 2780,
+        "length": 3048,
         "size": 4096
       },
       "code_state": {
@@ -1098,12 +1098,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109320,
+        "length": 109156,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14696,
+        "length": 14832,
         "size": 14848
       },
       "blechy_block": {
@@ -1228,8 +1228,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 572,
-        "size": 572
+        "length": 564,
+        "size": 564
+      },
+      "state_card_lock": {
+        "at": "0xC018FEF8",
+        "length": 8,
+        "size": 8
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1293,12 +1298,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 100112,
+        "length": 100084,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9816,
+        "length": 9956,
         "size": 14848
       },
       "blechy_block": {
@@ -1423,8 +1428,13 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 2000,
-        "size": 2000
+        "length": 1992,
+        "size": 1992
+      },
+      "state_card_lock": {
+        "at": "0xC018FEF8",
+        "length": 8,
+        "size": 8
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1493,12 +1503,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109320,
+        "length": 109156,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14696,
+        "length": 14832,
         "size": 14848
       },
       "blechy_block": {
@@ -1623,8 +1633,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 572,
-        "size": 572
+        "length": 564,
+        "size": 564
+      },
+      "state_card_lock": {
+        "at": "0xC018FEF8",
+        "length": 8,
+        "size": 8
       },
       "state_more22": {
         "at": "0xC0188A00",

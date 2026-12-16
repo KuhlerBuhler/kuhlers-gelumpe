@@ -248,7 +248,7 @@ dort frei wie vorher.
   Tabelle und Sample-Kopf liegen bei `0xC01AD200` (beide Builds gleich, der Einsprung für die Laufzeit), auf Hacktribe 1056 Byte und 11
   Stücke in 11 Bereichen (`0xC01AD620`, `0xC014F000`, `0xC01A4080`, `0xC01A3220`, `0xC0181A50`, `0xC018BF90`, `0xC01AC840`, `0xC0183490`,
   `0xC01885D0`, `0xC018FF00`, `0xC01AC620`), auf rot 872 Byte und 2 Stücke (`0xC01AD568`, `0xC0145E40`). Den Bereich von lang-de
-  (`0xC016C000` bis `0xC0170000`) nimmt er nie. Alle Stücke sind Änderungen des Patches, die Überlappungsprüfung des Satzes
+  (`0xC016DC00` bis `0xC0170000`) nimmt er nie. Alle Stücke sind Änderungen des Patches, die Überlappungsprüfung des Satzes
   (`test/patch-ram.test.mjs`) schlägt also an, sobald ein anderer Patch in eines hineinwächst.
 - **Kein reservierter Speicher.** Beim Laden nimmt der Code den Arbeitspuffer der Firmware (`0xC00369F0`, wie TURN MONO), dekodiert
   hinein, legt dahinter einen Sample-Datensatz (1172 Byte, Felder wie beim Import einer WAV) an und ruft den Import der Firmware

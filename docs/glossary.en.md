@@ -365,7 +365,7 @@ See: [hintergrund/startbild-editor.md](hintergrund/startbild-editor.md)
 
 ## Sprachbereich
 
-The 16 KiB at `0xC016C000` to `0xC0170000` (top of the code area MORE3) where `lang-de` writes its texts, tables and glyphs.
+The 9 KiB at `0xC016DC00` to `0xC0170000` (top of the code area MORE3) where `lang-de` writes its texts, tables and glyphs.
 
 See: [firmware-sprache.md](firmware-sprache.md), `tools/patch/script_hooks.py` (`LANG`)
 

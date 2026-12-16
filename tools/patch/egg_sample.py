@@ -71,14 +71,14 @@ PICK_WAS = 0xE5841000
 
 # The free runs the pieces go into, in this order: the run with the code first (it starts at EGG_CODE), then the largest. Measured
 # against the BLECH set with lang-de on develop (free runs of data/patch-ram.mjs minus what the set writes or declares); the area
-# 0xC016C000..0xC0170000 stays to lang-de. The set's overlap test (test/patch-ram.test.mjs) fails when a patch grows into one.
+# 0xC016DC00..0xC0170000 stays to lang-de. The set's overlap test (test/patch-ram.test.mjs) fails when a patch grows into one.
 RUNS = {
     "hacktribe": [(EGG_CODE, 0xC01ADF00), (0xC014F000, 0xC014FC00), (0xC01A4080, 0xC01A4A00), (0xC01A3220, 0xC01A3C00),
                   (0xC0181A50, 0xC0181F00), (0xC018BF90, 0xC018C400), (0xC01AC840, 0xC01ACC00), (0xC0183490, 0xC0183800),
                   (0xC01885D0, 0xC0188800), (0xC018FF00, 0xC0190100), (0xC01AC620, 0xC01AC800), (0xC0173E30, 0xC0174000)],
     "stock": [(EGG_CODE, 0xC01ADF00), (0xC0145E40, 0xC014EE00)],
 }
-LANG = (0xC016C000, 0xC0170000)
+LANG = (0xC016DC00, 0xC0170000)
 
 STEPS = (7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
          130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166,

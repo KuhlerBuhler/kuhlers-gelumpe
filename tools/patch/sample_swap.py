@@ -5,7 +5,9 @@ reads the file's header and only the samples the current pattern uses, for every
 holding what the playing pattern needs plus the pattern that comes next (the chosen one, else the chain target), and loads
 the rest from the card when a pattern needs it. A pattern switch waits for missing samples while they can fit alongside
 the current pattern. If they cannot fit, the switch comes at the normal sequence end and the missing samples load after it;
-their parts stay silent until then. The main screen's lower line shows the count, e.g. "NEXT:002 1/3".
+their parts stay silent until then. The main screen's lower line shows the count, e.g. "NEXT:002 1/3", and a small counter in the
+top left corner ("1/3", the firmware's font 0 next to the tempo) shows it for the waiting pattern or, with none waiting, for the one
+that plays, until everything is loaded. It is drawn only on the main screen without a window, never in a menu.
 
 While a pattern plays, the samples of the neighbouring patterns and of the chain target are read ahead into free ARM RAM,
 so a later switch copies RAM to DSP instead of reading the card. Menus keep the cache and the loading; the sample screens
@@ -140,11 +142,12 @@ SAMPLE_SCREENS = (37, 39)       # SAMPLE EDIT's list, its pages and IMPORT SAMPL
 HDR_MAGIC = 0x20733265          # "e2s ", the first word of the file's header
 AUX_WORDS = dict(A_BORROW=0, A_BASE=4, A_SHOWN=8, A_SCREEN=12, A_TEXT=16, A_SAVE=32,
                  A_NOSAVE_MAGIC=164, A_RETRY=168, A_CMDCARD=172, A_UICARD=176, A_NOSAVE=192,
-                 A_ASKED=320, A_NOROOM=324, A_ROOM=328, A_BLOCKED=332)
+                 A_ASKED=320, A_NOROOM=324, A_ROOM=328, A_BLOCKED=332, A_CTEXT=336, A_CORNER=344)
 # A_ASKED: bit n while part n's sample was last set by a part update (the SAMPLE knob, a plugin), not by a pattern load, with
 # ASKED_MAGIC in the upper half. A_NOROOM: NOROOM_MAGIC in the upper half and a slot a selection asked for that no place
 # holds (command task to UI frame). A_ROOM: 1 when the last place found no room even with every evictable sample gone.
 # A_BLOCKED: target waiting behind a pattern allocation without room, FF when none.
+# A_CTEXT: 8 bytes, the corner counter's text (6 bytes at most) and its frame count in the last one. A_CORNER: the count the corner shows (loaded | needed << 16), 0 for none.
 ASKED_MAGIC, NOROOM_MAGIC = 0xA500, 0x5A00
 ERROR_WINDOW = 0x1B             # the firmware's error window on the red (user_samples.py: the blue's 0x1A)
 # The card between the swap and the runtime's tasks (tools/patch/script_card_gate.s): FatFs and Korg's card driver have no lock.
@@ -160,7 +163,8 @@ assert (DESC2 + 1172 <= AUX and AUX + AUX_WORDS["A_TEXT"] + 16 <= SAVE_REQUESTS
         and AUX + AUX_WORDS["A_NOSAVE_MAGIC"] + 4 <= AUX + AUX_WORDS["A_RETRY"]
         and AUX + AUX_WORDS["A_RETRY"] + 4 <= AUX + AUX_WORDS["A_CMDCARD"]
         and AUX + AUX_WORDS["A_UICARD"] + 4 <= NO_SAVE and NO_SAVE + 128 <= AUX + AUX_WORDS["A_ASKED"]
-        and AUX + AUX_WORDS["A_BLOCKED"] + 4 <= HDR)
+        and AUX + AUX_WORDS["A_BLOCKED"] + 4 <= AUX + AUX_WORDS["A_CTEXT"]
+        and AUX + AUX_WORDS["A_CTEXT"] + 8 <= AUX + AUX_WORDS["A_CORNER"] and AUX + AUX_WORDS["A_CORNER"] + 4 <= HDR)
 # A card seek or read the swap retries on a freshly opened file before the card counts as faulty: FatFs keeps a disk error
 # in the handle (FIL + 7), so every later call on it fails, though the card itself works again.
 CARD_RETRIES = 3
@@ -178,6 +182,9 @@ PATH = 0x160                    # the current sample library path, 128 bytes
 NATIVE_SCOPE = STATE + PATH + 128
 assert 4 * len(FIELDS) <= FAILED and PATH + 128 <= STATE_END - STATE
 assert NATIVE_SCOPE + 4 == FILE_OWNER
+
+# The corner counter's text origin and the rectangle cleared for it (the main screen's top left, font 0: rows 1 to 7 at y 0).
+CORNER_X, CORNER_Y, CORNER_W, CORNER_H = 1, 0, 34, 9
 
 FIRST_USER, LAST_USER = 500, 998
 SAMPLE_COUNT = LAST_USER + 1
@@ -338,7 +345,7 @@ def equs(screens):
              "BUSY": sample_swap_io.BUSY, "STALE": sample_swap_io.STALE, "FILE_OWNER": FILE_OWNER, "BOOT_LEASE": BOOT_LEASE,
              "CMDCARD_ON": CMDCARD_ON, "UICARD_ON": UICARD_ON,
              "NATIVE_SCOPE": NATIVE_SCOPE, "PV_WORD": PREVIEW - STATE,
-             "AUX": AUX, "BLECH_MENU": BLECH_MENU, "PAGES_SCREEN": PAGES_SCREEN, "SE_MODEL_PTR": SE_MODEL_PTR, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
+             "AUX": AUX, "CORNER_X": CORNER_X, "CORNER_Y": CORNER_Y, "CORNER_W": CORNER_W, "CORNER_H": CORNER_H, "BLECH_MENU": BLECH_MENU, "PAGES_SCREEN": PAGES_SCREEN, "SE_MODEL_PTR": SE_MODEL_PTR, "SAMPLE_FIRST": SAMPLE_SCREENS[0], "SAMPLE_SPAN": SAMPLE_SCREENS[1] - SAMPLE_SCREENS[0],
              "HDR_MAGIC": HDR_MAGIC, "NO_SAVE_MAGIC": NO_SAVE_MAGIC, **AUX_WORDS,
              "ERR_TITLE": sample_errors.STATE + sample_errors.S_TITLE, "ERR_TEXT": sample_errors.STATE + sample_errors.S_TEXT,
              "ERR_OURS": sample_errors.OUR_CODE, "EXPORT_REFUSED": EXPORT_REFUSED, "EXPORT_MAP": 0xC0035428,
@@ -3370,6 +3377,7 @@ aux_init:
     mov r1, #0
     str r1, [r0, #A_SHOWN]
     str r1, [r0, #A_SCREEN]
+    str r1, [r0, #A_CORNER]
     bx lr
 
 ; Per frame: the screen the BLECH menu was opened from, a work buffer borrow ends when its screen is left, the main
@@ -3390,6 +3398,7 @@ aux_track:
     cmp r1, #MAIN
     movne r2, #0
     strne r2, [r3, #A_SCREEN]
+    strne r2, [r3, #A_CORNER]
     bx lr
 .pool
 """
@@ -3474,8 +3483,9 @@ LIVE_LINE = r"""
 ; Per frame on a free screen: while a chosen pattern's samples load, the count (loaded | needed << 16) for the lower
 ; line, 0 otherwise. A change marks the line for drawing.
 next_count:
-    push {r4, lr}
+    push {r4, r5, lr}
     mov r4, #0
+    mov r5, #0
     ldr r0, =SCREENS
     ldr r0, [r0]
     ldr r0, [r0, #0x2c]
@@ -3484,22 +3494,31 @@ next_count:
     bl PSEL
     ldrb r1, [r0, #0x341]
     cmp r1, #0
-    beq nc_set
+    beq nc_live
     ldr r0, [r0, #0x318]
     bl pending_count
     cmp r0, r1
     orrlo r4, r0, r1, lsl #16
+    mov r5, r4
+    b nc_set
+nc_live:
+    bl pending_live
+    cmp r0, r1
+    orrlo r5, r0, r1, lsl #16
 nc_set:
     ldr r3, =AUX
     ldr r0, [r3, #A_SHOWN]
     cmp r0, r4
-    popeq {r4, pc}
+    beq nc_corner
     str r4, [r3, #A_SHOWN]
     ldr r0, [r3, #A_SCREEN]
     cmp r0, #0
     movne r1, #1
     strbne r1, [r0, #0x14]
-    pop {r4, pc}
+nc_corner:
+    mov r0, r5
+    pop {r4, r5, lr}
+    b corner_set
 .pool
 
 ; Replaces the call that draws the main screen's lower line (r0 its text, r5 the screen, the fifth argument on the
@@ -3571,6 +3590,90 @@ nn_tens:
 nt_label:
     .ascii "NEXT:"
 .align 2
+.pool
+"""
+
+
+CORNER = r"""
+; ------------------------------------------------------------- the corner counter (main screen, top left)
+; Past the tempo's left, where no main screen draws anything: "loaded/needed" of the pattern that waits (NEXT:) or, with none
+; waiting, of the pattern that plays, while samples of it are still to load. The frame hook draws it into the frame buffer
+; through the firmware's own text calls, behind the paint and before the runtime's overlays; the lower line's font 0.
+
+; The pattern in RAM (its block is PATPTR's + 4): -> r0 its distinct samples in the DSP, r1 those plus the ones the swap can still load.
+pending_live:
+    push {r4-r9, lr}
+    mov r7, #0
+    mov r8, #0
+    ldr r4, =PATPTR
+    ldr r4, [r4]
+    cmp r4, #0
+    beq pc_done
+    add r4, r4, #0x800
+    add r4, r4, #12
+    mov r9, r4
+    mov r5, #16
+    b pc_part
+
+; r0 = the count to show (loaded | needed << 16, 0 none). Draws when it changed, and again every few frames so a repaint of
+; the screen that wiped the corner heals. aux_track forgets the count when the main screen is left.
+corner_set:
+    push {r4, r5, lr}
+    mov r5, r0
+    ldr r4, =AUX
+    ldr r0, [r4, #A_CORNER]
+    cmp r0, r5
+    bne cs_draw
+    cmp r5, #0
+    beq cs_out
+    ldrb r0, [r4, #A_CTEXT + 7]
+    add r0, r0, #1
+    strb r0, [r4, #A_CTEXT + 7]
+    tst r0, #7
+    bne cs_out
+cs_draw:
+    str r5, [r4, #A_CORNER]
+    sub sp, sp, #8
+    mov r0, #0
+    str r0, [sp, #4]
+    add r0, sp, #4
+    bl 0xC003F10C
+    mov r0, #0
+    mov r1, #0
+    mov r2, #CORNER_W
+    mov r3, #CORNER_H
+    bl 0xC003F55C
+    cmp r5, #0
+    beq cs_done
+    mov r0, #0xFF
+    str r0, [sp, #4]
+    add r0, sp, #4
+    bl 0xC003F10C
+    mov r0, #0
+    str r0, [sp, #4]
+    add r0, sp, #4
+    bl 0xC003F730
+    add r0, r4, #A_CTEXT
+    mov r1, r5, lsl #16
+    mov r1, r1, lsr #16
+    bl nt_number
+    mov r1, #0x2F
+    strb r1, [r0], #1
+    mov r1, r5, lsr #16
+    bl nt_number
+    mov r1, #0
+    strb r1, [r0]
+    mov r0, #0
+    str r0, [sp]
+    add r0, r4, #A_CTEXT
+    mov r1, #CORNER_X
+    mov r2, #CORNER_Y
+    mov r3, #0
+    bl 0xC003F7D0
+cs_done:
+    add sp, sp, #8
+cs_out:
+    pop {r4, r5, pc}
 .pool
 """
 
@@ -4017,7 +4120,7 @@ def source(screens):
     body += "\n.org NO_SAVE_CODE\n" + NO_SAVE_ENTRY + NO_SAVE_SCAN + LIVE_AUX + CARD_RETRY
     body += "\n.org SEEK_CODE\n" + SLOT_SEEK + ANCHOR_FOR + ANCHOR_NOTE + ROUND + sample_names.collection_checks_source() + NO_ROOM
     body += PLACEMENT + FIRST_FIT
-    body += SAMPLE_PICK
+    body += SAMPLE_PICK + CORNER
     return halfword(equs(screens) + f".equ transfer, {TRANSPORT:#x}\n" + body)
 
 
