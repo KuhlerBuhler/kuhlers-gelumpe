@@ -382,7 +382,7 @@ test("esx: with a real Electribe 2 connected, the ESX-1's front still runs the e
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
   assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS]);
   await go(page, "device");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();                 // the Electribe 2 stays connected
+  await page.locator("#cee-nav-state #cee-connect").waitFor();                    // the switch to the emulator ended the real session, connecting is offered again
   assert.deepEqual(page.errors, []);
 });
 
