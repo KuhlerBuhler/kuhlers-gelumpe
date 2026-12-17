@@ -741,7 +741,8 @@ def settings_v3_cases(programs, built, patched, flash, check, restart):
     back = restart(many)
     states = [back.u32(plugin_entry(back, runtime, i) + 12) for i in range(40)]
     markers = sorted(~struct.unpack_from("<I", block, 12)[0] & 0xffffffff for block in blocks)
-    check("menu-40-plugins-aus-nach-neustart", all(entries) and saved[1] == "saved" and files.get(menu_cases.SETTINGS_PATHS[1], (0, 0))[:2] == (3, 40)
+    # IDLE SAVE defaults to BATTERY ONLY, which writes a version 6 file with bit 7 of the count byte set (script_menu.s, menu_settings_write)
+    check("menu-40-plugins-aus-nach-neustart", all(entries) and saved[1] == "saved" and files.get(menu_cases.SETTINGS_PATHS[1], (0, 0))[:2] == (6, 40 | 128)
           and states == [1] * 40 and sorted(listed(back)) == markers and not back.m.asserts,
           dict(entries=sum(1 for entry in entries if entry), saved=saved, files=files, states=states, listed=len(listed(back))))
     # a version 1 file (BLECH before 1.2) is still read: its checksums, its generation and its flags
@@ -1217,7 +1218,7 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
         top.append(menu_cases.text(apps, menu_cases.S_TITLE))
         menu_cases.press(apps, "edit_next")
     check("app-gruppen-im-menue", pages["games"] == (("Snake", "", menu_cases.PRESS), "Games", (0, 1), None) and pages["tools"] == (("Klicker", "", menu_cases.PRESS), "Tools", (0, 1), None)
-          and top == ["FEATURES", "PLUGINS", "CUSTOMIZATION", "GAMES", "TOOLS", menu_cases.version_texts(patched)[0]], dict(pages=pages, top=top))
+          and top == ["FEATURES", "PLUGINS", "CUSTOMIZATION", "GAMES", "TOOLS", "DEV MODE" if menu_cases.LIST_DEV is not None else menu_cases.version_texts(patched)[0]], dict(pages=pages, top=top))
 
     open_app(apps, menu_cases.GROUP_TOOLS)
     check("app-oeffnet-aus-dem-menue", apps.screen()["number"] == 1 and shows(apps, "klickerReady") and control(apps, "READY") == 1 and not apps.m.asserts,
