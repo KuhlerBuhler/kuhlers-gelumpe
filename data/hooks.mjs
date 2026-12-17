@@ -148,6 +148,7 @@ export const CHAINS = {
     { id: "import-refusal", sites: [0xC00362A4] },
     { id: "osc-select", sites: [0xC0040D64] },
     { id: "voice-slot", sites: [0xC00997A4] },
+    { id: "osc-edit", sites: [0xC00787DC, 0xC0078AB8, 0xC00802E0] },
   ],
   // egg-sample (tools/patch/egg_sample.py): on Hacktribe the voice's slot lookup lets 498 and 499 through (ht-osc does it on Korg's
   // build), on both EXPORT ALL SAMPLE leaves the egg's sample on 499 and DRAW WAVE's on 498 out of e2sSample.all, and IMPORT
