@@ -1718,7 +1718,7 @@ export default {
   "patcher.lang.en": "English",
   "patcher.lang.en.note": "Menu v přístroji zůstanou anglicky, tak jak je dodává Korg.",
   "patcher.lang.de": "Deutsch",
-  "patcher.lang.de.note": "Menu BLECH a Korgova hlavní menu v přístroji ukazují německé texty. Pár hlášení zatím zůstává anglicky.",
+  "patcher.lang.de.note": "Menu BLECH a Korgova hlavní menu v přístroji ukazují německé texty. Pár hlášení zatím zůstává anglicky. Názvy efektů zůstávají anglicky.",
   "patcher.lang.note": "Týká se to jen displeje Electribe, ne této aplikace. Pro jiný jazyk později instaluj znovu.",
   "patcher.langDe.failed": "Německé menu: hodí se jen na vlastní soubory BLECH pro Hacktribe, Korgovu červenou 2.02 a Korgovu modrou 2.02. Začni z nezměněného SYSTEM.VSB.",
   "patcher.blech.wrong": "{file} nejde přečíst jako patch: {error}",

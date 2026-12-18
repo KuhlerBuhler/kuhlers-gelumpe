@@ -1718,7 +1718,7 @@ export default {
   "patcher.lang.en": "English",
   "patcher.lang.en.note": "The menus on the device stay English, as Korg ships them.",
   "patcher.lang.de": "Deutsch",
-  "patcher.lang.de.note": "The BLECH menu and Korg's main menus on the device show German texts. A few messages stay English for now.",
+  "patcher.lang.de.note": "The BLECH menu and Korg's main menus on the device show German texts. A few messages stay English for now. Effect names stay English.",
   "patcher.lang.note": "This is only about the Electribe's display, not this app. To change the language later, install again.",
   "patcher.langDe.failed": "German menu: this only fits BLECH's own files for Hacktribe, Korg's red 2.02 and Korg's blue 2.02. Start from your unchanged SYSTEM.VSB.",
   "patcher.blech.wrong": "{file} can't be read as a patch: {error}",

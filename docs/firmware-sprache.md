@@ -3,7 +3,7 @@
 Deutsch als zweite Sprache der Menüs (das BLECH-Menü und Korgs Menüs) kommt über den optionalen Patch `lang-de`, eine
 Fassung je Build ([Hacktribe](glossary.md#hacktribe), Korgs rote 2.02, blaue Electribe). Ohne `lang-de` bleibt alles Englisch. Diese Seite
 beschreibt die Daten, die Regeln für die Texte und die Werkzeuge. Stand: das BLECH-Menü und Korgs Hauptmenüs
-(GLOBAL PARAMETER, DATA UTILITY, Pattern- und Part-Seiten) sind übersetzt, dazu Dialoge, Meldungen, Skalennamen und die Namen der Effektparameter.
+(GLOBAL PARAMETER, DATA UTILITY, Pattern- und Part-Seiten) sind übersetzt, dazu Dialoge, Meldungen und Skalennamen. Die Namen der Effektparameter bleiben mit Absicht Englisch.
 
 ## Was nicht ins Repository kommt
 
@@ -42,7 +42,8 @@ Ein Eintrag hat entweder `text` (Deutsch) oder `keep` (Grund, warum die Zeile En
 | `space` | optional: Platz der Zeile in Pixeln |
 | `inPlace` | `true` bei einem Namensfeld eines Effektparameters: ohne Zeigerwort, der Text steht an Ort und Stelle, mit Null bis zur alten Länge aufgefüllt |
 
-`inPlace` gibt es auf allen drei Builds (je 52 Felder, auf blau an tieferen Adressen, Abschnitt Korgs Menüs). Die
+Die Sprachdateien tragen keine `inPlace`-Einträge: die Namen der Effektparameter bleiben Englisch, so ist
+es entschieden. Werkbank, Patch und Prüfungen können `inPlace` weiter. Die
 Namensfelder liegen auf Hacktribe und rot zwischen `0xC011F000` und `0xC0124000` und damit im DSP-Strom, den der ARM zum Blackfin hochlädt
 ([FX-Tabellen](messungen/2026-10-14-fx-tabellen.md)): ein `inPlace`-Eintrag ändert DSP-Daten. Der Emulator lädt den
 Strom nicht hoch, wie der DSP die Namen benutzt, prüft darum nur Punkt 11 des
@@ -108,7 +109,7 @@ nicht in `script_menu.s` stehen (Startbild-Titel, Fehlertexte der Samples, Pad-F
 Jeder Text auf Korgs Seiten ist eine Vorlage im Code (Hacktribe und rot `0xC00A3000` bis `0xC00A8000`, blau
 `0xC008E000` bis `0xC0093000`), die die Firmware über ein Zeigerwort lädt und zeichnet oder in ein Widget kopiert. Die Datensätze der Effektparameter
 liegen auf Hacktribe und rot bei `0xC011F000` bis `0xC0124000`, auf blau mit denselben Bytes `0x1A628` tiefer, ab
-`0xC0121C00` (Hacktribe-Adresse) `0x1A664` tiefer; `lang-de` schreibt auf allen drei Builds dieselben 52 Namensfelder.
+`0xC0121C00` (Hacktribe-Adresse) `0x1A664` tiefer; `lang-de` lässt diese Namensfelder unverändert.
 `lang-de` legt die deutsche Kette in den Sprachbereich und biegt jedes Zeigerwort dorthin (`expect` = SHA-256 des alten
 Worts); die englische Vorlage bleibt unverändert.
 
@@ -170,8 +171,8 @@ Kopie, keine englische Vorlage einer übersetzten Kette wird gezeichnet, kein de
 englische Fassung derselben Datei genauso zeigt, ist Korgs eigene und zählt nicht), und keine Kopie ist länger als ihr
 Puffer. Die Texte, die diese Bildschirme nicht erreichen (Dialoge, Meldungen, Fehler: Einträge ohne `fonts`), passen
 in Schrift 0 und 1 auf die 128 Pixel oder sind nicht breiter als die englische Kette, und ein Dialogtext (Puffer 64)
-behält ein Leerzeichen oder eine Unterlänge, wo die englische Kette eine hat; die Namensfelder der Effektparameter (`inPlace`) stehen deutsch und gleich lang im Datensatz. Ohne `lang-de` ist
-jedes Zeigerwort und jedes Namensfeld das alte. `check.py` führt die Fälle für jede Datei mit BLECH-Menü aus.
+behält ein Leerzeichen oder eine Unterlänge, wo die englische Kette eine hat. Ohne `lang-de` ist
+jedes Zeigerwort das alte. `check.py` führt die Fälle für jede Datei mit BLECH-Menü aus.
 Auf einigen Bildschirmen stürzt der Emulator mit und ohne `lang-de` ab (rot 23 und 24, blau 23 und 37 bis 44,
 gemessen); die Fälle nennen diese Bildschirme im Ergebnis, statt zu scheitern. Stürzt er nur mit `lang-de` ab, ist
 das ein Fehler.

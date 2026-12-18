@@ -1718,7 +1718,7 @@ export default {
   "patcher.lang.en": "English",
   "patcher.lang.en.note": "De menu's op het apparaat blijven Engels, zoals Korg ze levert.",
   "patcher.lang.de": "Deutsch",
-  "patcher.lang.de.note": "Het BLECH-menu en de hoofdmenu's van Korg op het apparaat tonen Duitse teksten. Een paar meldingen blijven voorlopig Engels.",
+  "patcher.lang.de.note": "Het BLECH-menu en de hoofdmenu's van Korg op het apparaat tonen Duitse teksten. Een paar meldingen blijven voorlopig Engels. Effectnamen blijven Engels.",
   "patcher.lang.note": "Dit gaat alleen over het scherm van de Electribe, niet over deze app. Voor een andere taal installeer je later opnieuw.",
   "patcher.langDe.failed": "Duits menu: past alleen op de eigen bestanden van BLECH voor Hacktribe, Korgs rode 2.02 en Korgs blauwe 2.02. Begin met je ongewijzigde SYSTEM.VSB.",
   "patcher.blech.wrong": "{file} is niet als patch te lezen: {error}",
