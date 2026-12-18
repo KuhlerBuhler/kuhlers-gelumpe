@@ -76,6 +76,22 @@ Der normale lokale Entwicklungsserver verwendet die eingecheckte Konfiguration; 
 ersetzen sie gezielt durch ein Testmodul. Das Server-Modul muss getrennt über den normalen
 Interface-Deploy ausgerollt werden. Der statische App-Build richtet es nicht ein.
 
+## Anmeldung in der Beta
+
+Der gemeinsame Site-Build aktiviert die Anmeldung für Versionen nach dem Schema
+`1.5.0-beta.42` automatisch. Desktop und Android übernehmen diese Einstellung aus demselben
+gebauten App-Stand, auch wenn Android durch eine ältere Workflow-Datei auf dem Hauptbranch
+angestoßen wird. Beide Build-Workflows prüfen anschließend die erzeugte
+`dist/app/account-config.mjs`. Fehlt die angeforderte Anmeldung oder weicht die API-Adresse ab,
+schlägt der Build fehl. Reguläre Versionen und die normale Website bleiben standardmäßig
+ausgeschaltet. `GELUMPE_ACCOUNT_ENABLED=false` schaltet die Anmeldung auch für eine Beta aus;
+`true` erlaubt die ausdrückliche Aktivierung für einen anderen Build.
+
+Voraussetzung für die nutzbare Anmeldung ist das bereitgestellte Interface-Backend aus
+[PR 843](https://github.com/KuhlerBuhler/Interface/pull/843). Die Beta-Veröffentlichung startet
+weiterhin von Hand über den Workflow „Beta“ auf `develop`; diese Build-Einstellung veröffentlicht
+selbst keine neue Version. Der Konto-Knopf öffnet die Anmeldung, ohne die Nutzungsanalyse einzuschalten.
+
 ## Lokale Vorschau mit Cookie-Anmeldung
 
 ```sh
@@ -100,7 +116,7 @@ für `localhost`. Eine eigene Domain, ein Tunnel und Browser-Webspeicher sind da
 ## Prüfen
 
 ```sh
-node --test test/account.test.mjs test/account-persistence.test.mjs test/account-storage.test.mjs test/account-preview.test.mjs test/i18n.test.mjs
+node --test test/account-build.test.mjs test/account.test.mjs test/account-persistence.test.mjs test/account-storage.test.mjs test/account-preview.test.mjs test/i18n.test.mjs
 node --test test/e2e/account.e2e.mjs test/e2e/account-preview.e2e.mjs
 ```
 

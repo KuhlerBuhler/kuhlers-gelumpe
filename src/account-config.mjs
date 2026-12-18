@@ -7,6 +7,8 @@ export function accountReady(config = {}) {
   } catch { return false; }
 }
 
-export function accountConfigFromEnv(env = {}) {
-  return { enabled: env.GELUMPE_ACCOUNT_ENABLED === "true", apiBase: env.GELUMPE_ACCOUNT_API_BASE ?? "https://morgenschiss.de/api/blechtribe" };
+export function accountConfigFromEnv(env = {}, version = "") {
+  const enabled = env.GELUMPE_ACCOUNT_ENABLED === undefined
+    ? /^\d+\.\d+\.\d+-beta\.\d+$/.test(version) : env.GELUMPE_ACCOUNT_ENABLED === "true";
+  return { enabled, apiBase: env.GELUMPE_ACCOUNT_API_BASE ?? "https://morgenschiss.de/api/blechtribe" };
 }
