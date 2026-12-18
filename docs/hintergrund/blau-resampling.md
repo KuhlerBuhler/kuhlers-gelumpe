@@ -10,7 +10,7 @@ Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
 1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü, die Zeile zeigt "PRESS PLAY". REC und PLAY blinken wie im Sampling-Fenster der roten. Die Tasten EDIT blättern auf die zweite Seite "Memory": belegter und ganzer Platz der `[User]`-Samples in MB, etwa `0.4/5.3 [MB]` (die Einheit der roten), vom Anfang des ersten `[User]`-Samples bis dahin, wo eine Aufnahme anhält.
 2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und der Platz bei
-   Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter. PLAY leuchtet, REC blinkt (der Zustand der Firmware beim Aufnehmen im laufenden Pattern).
+   Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter. PLAY und REC leuchten, wie auf der roten.
 3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 5,46 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
 4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
    die nächste freie Nummer. Eine belegte wird ersetzt.
@@ -29,7 +29,7 @@ Gemessen im Emulator (Hacktribe 2.02 mit BLECH), Quelle: Messung (Emulator):
 - Mit Quelle Resampling startet PLAY Pattern und Aufnahme zugleich, die Anzeige zeigt "Now Sampling!".
 - LEDs (Korgs `0xC008939C`, Zustand der Transportsteuerung): im offenen Fenster (Zustand 10) blinken REC und PLAY im
   Wechsel, etwa 120 ms an und 120 ms aus; beim Sampling (Zustand 11) leuchten beide. Die blaue hat diese Zustände nicht
-  (ihre `0xC0079064` kennt 0 bis 9) und setzt beim Aufnehmen ihren Zustand 5: PLAY an, REC blinkt.
+  (ihre `0xC0079064` kennt 0 bis 9) und setzt beim Aufnehmen ihren Zustand 5 (PLAY an, REC blinkt); RESAMPLING schaltet REC dann ganz an.
 - Das Fenster ist kein Menü, zu dem MENU zurückkehrt.
 - REC vor dem Start schließt das Fenster. STOP beendet die Aufnahme und zeigt "New Sample" mit dem nächsten freien Platz.
 - WRITE speichert, EXIT verwirft ("Working...") und gibt den Speicher wieder frei.

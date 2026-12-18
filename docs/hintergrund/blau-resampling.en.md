@@ -10,7 +10,7 @@ Built for 1.5, checked in the emulator, not yet on a blue Electribe:
 
 1. SHIFT + REC opens RESAMPLING in the BLECH menu, the line shows "PRESS PLAY". REC and PLAY blink as in the red's sampling window. The EDIT keys turn to a second page "Memory": the room of the `[User]` samples used and all of it in MB, for example `0.4/5.3 [MB]` (the red's unit), from the start of the first `[User]` sample to where a recording stops.
 2. PLAY starts the pattern and the recording, the display shows "Now Sampling!", under it the length and how much room
-   the recording had when it began, such as `2.3s/5.4s`. The second number does not count down. PLAY is lit, REC blinks (the firmware's state while recording into a running pattern).
+   the recording had when it began, such as `2.3s/5.4s`. The second number does not count down. PLAY and REC are lit, as on the red.
 3. STOP ends the recording and the pattern, REC only the recording. After 5.46 s or when the memory is full, the recording
    stops there by itself.
 4. The dial picks the slot `[User] n`, the line shows `n:` and the name there, such as `1:RES0501`, or `2:(new)` for the
@@ -30,7 +30,7 @@ Measured in the emulator (Hacktribe 2.02 with BLECH), source: measurement (emula
 - With source Resampling, PLAY starts the pattern and the recording together; the display shows "Now Sampling!".
 - LEDs (Korg's `0xC008939C`, the transport state): with the window open (state 10) REC and PLAY blink in turn, about
   120 ms on and 120 ms off; while sampling (state 11) both are lit. The blue has no such states (its `0xC0079064` knows
-  0 to 9) and sets its state 5 while recording: PLAY on, REC blinks.
+  0 to 9) and sets its state 5 while recording (PLAY on, REC blinks); RESAMPLING then lights REC as well.
 - The window is no menu that MENU goes back to.
 - REC before the start closes the window. STOP ends the recording and shows "New Sample" with the next free slot.
 - WRITE saves, EXIT discards ("Working...") and frees the memory again.

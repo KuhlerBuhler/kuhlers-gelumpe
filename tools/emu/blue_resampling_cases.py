@@ -276,9 +276,9 @@ def ui_cases(r):
                      and memory == ((1, 2), ("Memory", f"{mb(nxt - low)}/{mb(spec.REC_END - low)} [MB]", "")) and wrapped == first_page
                      and taking == ((0, 1), "Now Sampling!") and dev.screen()["number"] == main,
                      f"ready {first_page}, EDIT {memory}, EDIT again {wrapped}, PLAY on the second page {taking}"))
-    # REC and PLAY as the red's sampling (Korg's 0xC008939C): ready both blink (mode 2), a take PLAY on and REC blinks (the
-    # firmware's state 5), kept and gone what the transport says (stopped: mode 1, dark)
-    out.append(entry("ui_leds", ready_leds[:2] == (2, 2) and taking_leds[:2] == (1, 2) and kept_leds == (1, 1, 0, 0)
+    # REC and PLAY as the red's sampling (Korg's 0xC008939C): ready both blink (mode 2), a take both lit (its state 11), kept
+    # and gone what the transport says (stopped: mode 1, dark)
+    out.append(entry("ui_leds", ready_leds[:2] == (2, 2) and taking_leds == (1, 1, 1, 1) and kept_leds == (1, 1, 0, 0)
                      and after_leds == (1, 1, 0, 0),
                      f"(PLAY mode, REC mode, PLAY, REC): ready {ready_leds}, take {taking_leds}, kept {kept_leds}, EXIT {after_leds}"))
     # MENU after EXIT opens the firmware's menu, not the view again (Pascal: the view caught him)

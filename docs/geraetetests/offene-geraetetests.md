@@ -254,7 +254,7 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 15. Eine WAV länger als 5,4 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste
     bleibt wie sie war.
 16. RESAMPLING: SHIFT + REC zeigt "PRESS PLAY", REC und PLAY blinken. EDIT rechts: "Memory" zeigt belegt/ganz in MB. PLAY:
-    PLAY leuchtet, REC blinkt, die Aufnahme hört bei 5,4 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
+    PLAY und REC leuchten, die Aufnahme hört bei 5,4 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
 
 **Zurück:** wie in Abschnitt 3, dann den Test-Ordner `KORG/blechtribe/Sample/` löschen und `Sample-rot` wieder
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)

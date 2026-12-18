@@ -553,7 +553,7 @@ rs_back_leds:
     pop {r4, pc}
 
 ; the frame: REC and PLAY as the red's sampling has them. The view up and ready: both blink (the red's sampling window); a take
-; runs: PLAY on and REC blinks, as the firmware's own state 5 (recording while it plays) has them. Else, once, what the transport
+; runs: both lit (the red's state 11; the firmware's own state 5 would blink REC). Else, once, what the transport
 ; says (the red's state 12 after a take: as stopped). A mode the firmware set over them is set again. Keeps r4 to r11.
 rs_leds:
     push {r4, r5, r6, lr}
@@ -591,12 +591,24 @@ rs_leds:
     ldr r12, =RS_LED_SEND
     blx r12
     b rs_leds_mine
-rs_leds_take:
+rs_leds_take:                   ; the red's sampling (its state 11): PLAY and REC both lit
     ldrb r0, [r5, #RS_PLAY_MODE]
     ldrb r1, [r5, #RS_REC_MODE]
+    ldrb r2, [r5, #RS_REC_MODE + 1]
     cmp r0, #1
-    cmpeq r1, #2
-    blne rs_leds_five
+    cmpeq r1, #1
+    cmpeq r2, #0xFF
+    beq rs_leds_mine
+    bl rs_leds_five
+    mov r0, #1                      ; REC as the red's state 11 sets it: steady, full brightness
+    strb r0, [r5, #RS_REC_MODE]
+    mov r0, #0xFF
+    strb r0, [r5, #RS_REC_MODE + 1]
+    mov r0, r5
+    mov r1, #0x12
+    mov r2, #0
+    ldr r12, =RS_LED_SEND
+    blx r12
 rs_leds_mine:
     mov r0, #1
     strb r0, [r4, #RS_LEDS]
