@@ -297,7 +297,8 @@ speichern (e2sPlugin.all)", die Datei nach `KORG/blechtribe/Plugin/` auf die Kar
 Erwartet: der Hauptbildschirm bleibt unverändert, die Patterns sind zu sehen (das Laden zeichnet nichts).
 Der Klicker ist eine App: im Menü steht unter TOOLS > "Klicker" ("ENTER=OPEN"), unter PLUGINS eine Seite
 "klicker" (ON, mit dem Hauptrad OFF und wieder ON), kein Blechy darunter. TOOLS, ENTER: der Bildschirm der App
-zeigt "Klicks 0", TAP zählt und leuchtet. EXIT: der normale Hauptbildschirm ist zurück, mit den Patterns.
+zeigt "Klicks 0", TAP zählt und leuchtet. EXIT: das Menü BLECH steht auf "Klicker", ENTER öffnet die App wieder, EXIT
+zurück ins Menü, noch ein EXIT: der normale Hauptbildschirm ist zurück, mit den Patterns.
 TAP zählt auch bei geschlossener App (die LED), ENTER öffnet sie wieder mit dem Stand.
 Melden: ok, sonst was passiert und was das Display zeigt.
 

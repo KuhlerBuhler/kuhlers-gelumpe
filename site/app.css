@@ -3106,11 +3106,17 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 .cee-doc-toc .cee-text-link:hover { color: var(--color-text-primary); }
 .cee-doc-toc .cee-text-link[aria-current] { color: var(--color-accent-primary); text-decoration: underline; }
 
-/* The device area above the drawing: with the connect button in the navbar it is often empty (hidden fields,
+/* The device area above the drawing: with the switch in the navbar as the connection it is often empty (hidden fields,
    empty notes, an actions row whose buttons are all hidden). Then it takes no room, so the drawing sits where
    it sits on the emulator page. */
 #cee-device:not(:has(> :is(p, div):not([hidden]):not(:empty):not(.actions), > .actions > :not([hidden]))) {
   display: none;
+}
+
+/* While a device is connected it often holds only lines for screen readers: out of the flow, so the drawing does not
+   move down, but still read out. */
+#cee-device:not(:has(> :is(p, div):not([hidden]):not(:empty):not(.actions):not(.ui-sr-only), > .actions > :not([hidden]))) {
+  position: absolute;
 }
 
 /* An Electribe drawn in lines in the colour of its case (data-device), as on the hub's and the patcher's cards. */
@@ -3984,6 +3990,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
+.cee-account-button {
+  margin-block: calc(var(--space-1) * -1);
+}
+
 /* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
    next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {
@@ -4011,14 +4021,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-usb-button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
 .cee-usb[data-tone="ok"] .cee-usb-button { color: var(--color-status-ok-text); }
 
-.cee-e2-icon {
-  flex: none;
-  width: auto;
-  height: 1.125em;
-}
-
-.cee-e2-icon[hidden] { display: none; }
-
 /* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
@@ -4034,4 +4036,3 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: ew-resize;
   touch-action: pan-y;
 }
-

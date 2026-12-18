@@ -554,7 +554,7 @@ export class DeviceSession {
       const run = await this.sender.run(plan({ kind: "readRam", addr, length }, { channel: this.device.channel }));
       if (!run.ok) throw run.error;
       return run.results[0].value;
-    }));
+    }, { build: this.device.build }));
   }
 
   /** The lit front LEDs, number to brightness (src/leds.mjs). One RAM read per call; the table's address is looked up the first time. */
@@ -565,7 +565,7 @@ export class DeviceSession {
         const run = await this.sender.run(plan({ kind: "readRam", addr, length }, { channel: this.device.channel }));
         if (!run.ok) throw run.error;
         return run.results[0].value;
-      }, this.ledAt);
+      }, this.ledAt, this.device.build);
       this.ledAt = res.at;
       return res.leds;
     });

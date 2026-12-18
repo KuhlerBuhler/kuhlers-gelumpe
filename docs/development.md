@@ -131,6 +131,9 @@ in zwei, die Browsertests in vier Teilen nebeneinander (`--test-shard`), die Pr�
 `browser` fassen die Teile zusammen. Ändert ein Pull Request nur Markdown oder andere
 Workflows, laufen nur die Einheitstests, die Dokumente lesen, und keine Browsertests (ausgenommen
 `DESIGN.md`, `docs/plugins*.md` und `third_party/`, die die Seite und die Tests lesen).
+Ein Browserteil startet über `tools/ci/e2e-retry.mjs`: fehlgeschlagene Tests laufen im selben Job
+einmal neu. Besteht ein Test dann, bleibt der Job grün und eine Warnung nennt ihn; scheitert er
+zweimal, ist der Job rot. Mehr als fünf Fehler laufen nicht neu.
 
 `npm run test:e2e` startet die Testdateien nacheinander, damit nicht
 für jeden CPU-Kern eine eigene Chrome-Instanz um denselben Rechner konkurriert.
@@ -392,7 +395,7 @@ Python 3.10+ (die venv und PyInstaller legt der Build selbst an).
 | macOS Apple Silicon | Xcode Command Line Tools | `npm run app:build -- --bundles dmg` | `bundle/dmg/*_aarch64.dmg` |
 | macOS Intel (auf Apple Silicon) | siehe unten | `GELUMPE_X64_PYTHON=<x86_64-python> npm run app:build -- --target x86_64-apple-darwin --bundles dmg` | `target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg` |
 | Windows x64 | siehe unten | `npm run app:build -- --bundles nsis` | `bundle/nsis/*_x64-setup.exe` |
-| Linux x64 | `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev` | `npm run app:build -- --bundles appimage,deb` | `bundle/appimage/*.AppImage`, `bundle/deb/*.deb` |
+| Linux x64 | `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev libdbus-1-dev` | `npm run app:build -- --bundles appimage,deb` | `bundle/appimage/*.AppImage`, `bundle/deb/*.deb` |
 
 Pfade ab `src-tauri/target/release/`, außer wo `target/<Triple>/` steht. Die fertigen Dateien
 kommen alle in den Ordner `dist-release/` im Repo auf dem Rechner, der das Release anlegt (in
@@ -408,6 +411,12 @@ sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
 Für MIDI braucht das Linux-Paket zur Laufzeit ALSA (`libasound.so.2`, auf Debian und Ubuntu
 das Paket `libasound2` beziehungsweise `libasound2t64`). Das deb-Paket nennt die Abhängigkeit;
 beim AppImage muss sie auf dem Rechner vorhanden sein.
+
+Die dauerhafte Konto-Anmeldung verwendet auf Linux den D-Bus Secret Service, zum Beispiel GNOME
+Keyring oder KWallet mit eingeschalteter Secret-Service-Schnittstelle. Der Tresor muss für den
+angemeldeten Benutzer erreichbar und entsperrt sein. Ohne diesen Dienst funktioniert die Speicherung
+nicht; die App legt keine ungeschützte Ersatzdatei an. Zum Bauen werden die D-Bus-Header benötigt
+(`libdbus-1-dev` auf Debian/Ubuntu). Die nativen Kontotests verwenden einen simulierten Tresor.
 
 Die nativen MIDI-Tests laufen ohne Gerät und ohne Korg-Daten:
 

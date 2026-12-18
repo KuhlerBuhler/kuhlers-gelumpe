@@ -331,7 +331,7 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_reverse`)
 ## 4. Gerätename über USB
 
 Der Patch `usb-name` ändert den USB-Gerätenamen auf "Electribe 3" (nicht im BLECH-Satz, ein Häkchen im Patcher). Im
-Emulator gibt es kein USB, geprüft sind nur die Bytes (`test/usb-name.test.mjs`). Rot und blau:
+Emulator prüft noch kein Fall die Namen, die der Rechner bei der Anmeldung liest, geprüft sind nur die Bytes (`test/usb-name.test.mjs`). Rot und blau:
 
 1. Den Namen ansehen: unter Linux `amidi -l` und `aconnect -l`, unter macOS im Audio-MIDI-Setup, unter Windows mit dem
    Klassentreiber und mit Korgs Treiber.

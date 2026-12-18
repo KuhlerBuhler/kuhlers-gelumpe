@@ -60,7 +60,7 @@ export async function setUp(routes = () => [], { realDevices = false, emu = null
       writeFileSync(path, bytes);
       return path;
     },
-    /** `autoConnect`: the page connects to a plugged-in Electribe by itself; off here, the tests click connect. */
+    /** `autoConnect`: the page connects to a plugged-in Electribe by itself; off here, the tests turn the switch "Echtes Gerät" on. */
     async page({ device = false, autoConnect = false } = {}) {
       const context = await browser.newContext({ acceptDownloads: true, locale: "de-DE" });
       open.add(context);
@@ -122,5 +122,18 @@ export async function go(page, id) {
     return;
   }
   if (!(await page.locator("#cee-mode").isVisible())) await page.click("#cee-tab-emu");
-  await page.locator("#cee-mode-switch").check({ force: true });
+  // On, the switch connects; a connect that fails turns it off again at once, so it is clicked, not checked.
+  if (!(await page.locator("#cee-mode-switch").isChecked())) await page.locator("#cee-mode-switch").click({ force: true });
+}
+
+/** Turn on "Echtes Gerät" as a person does: the app connects to the Electribe; resolves once the navbar says "Gerät verbunden". */
+export async function connectReal(page) {
+  await go(page, "device");
+  await page.locator("#cee-nav-state .cee-nav-fact").waitFor();
+}
+
+/** Turn "Echtes Gerät" off: the connection ends and the emulator page opens. */
+export async function disconnectReal(page) {
+  await page.locator("#cee-mode-switch").uncheck({ force: true });
+  await page.locator("#cee-nav-state .cee-nav-fact").waitFor({ state: "detached" });
 }

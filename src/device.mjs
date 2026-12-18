@@ -33,6 +33,7 @@ const WORK_RAM = [
   ...SAMPLE_TABLES.map(t => ({ start: t.ram, size: t.count * t.stride })),
   { start: EXEC.stubAt, size: EXEC.stubSize },
   { start: LED.meta.pointer.at, size: 4 },
+  { start: LED.meta.synth.pointer.at, size: 4 },
   { start: LED_TABLE, size: LED.size },
 ];
 
@@ -134,7 +135,9 @@ export class SimDevice {
     this.faults = [];
     this.pendingWrite = null;
     this.work = WORK_RAM.map(w => ({ ...w, bytes: new Uint8Array(w.size) }));
-    this.work.find(w => w.start === LED.meta.pointer.at).bytes.set(u32le(LED_TABLE - LED.meta.offset));
+    // The blue Electribe 2 reaches the same LED table through its own pointer (data/map/screen.mjs).
+    const ledPointer = model === 0x23 ? LED.meta.synth.pointer.at : LED.meta.pointer.at;
+    this.work.find(w => w.start === ledPointer).bytes.set(u32le(LED_TABLE - LED.meta.offset));
     const leds = this.work.find(w => w.start === LED_TABLE).bytes;
     for (let i = 0; i < LED.meta.count; i++) leds[i * LED.meta.stride] = i;
     this.pattern = pattern ? Uint8Array.from(pattern) : blankPattern();
