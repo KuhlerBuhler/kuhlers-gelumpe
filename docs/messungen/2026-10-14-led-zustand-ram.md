@@ -88,6 +88,18 @@ Nicht gelesen werden die vier RGB-LEDs `0x4c` bis `0x57`. **Gemessen:** Ein Flag
 der Standardwert 120. Ob und wann es am Gerät 0 wird (Pegelanzeige, `0xC0088380`), ist
 **offen**; die Seite zeichnet diese LEDs nicht.
 
+## Blaue Electribe
+
+**Gemessen im Emulator** mit Korgs 2.02 der blauen Electribe 2 und BLECH, gelesen über BLECHs RAM-Lesen auf der emulierten
+DIN-MIDI. Am Gerät nicht gegengeprüft.
+
+- **Gemessen:** Der Zeiger auf den LED-Manager steht bei `0xC0345BD0` (im Lauf `0xC05933D8`), dieselbe Stelle nennt
+  `tools/patch/synthaddr.py` für `0xC0345A1C`. Die Kopie liegt wie auf der roten bei Manager `+ 0x88c`, jeder der 76 Einträge
+  beginnt mit seiner Nummer.
+- **Gemessen:** Mit dem vollen BLECH-Satz leuchten auf dem Hauptbildschirm laut Kopie dieselben LEDs wie auf der roten mit
+  ihrem Satz (`0x01` bis `0x04`, `0x0c`, `0x0f`, `0x16`, `0x1c`, `0x22`, `0x28`, `0x2d`), gleich dem, was ans Bedienfeld
+  ging. PLAY zeigt `0x09` und `0x15` an, STOP löscht beide.
+
 ## Grenzen und offen
 
 - **Offen:** Am Gerät nicht gelesen. Der Zeiger `0xC0345A1C` ist dort nur durch den

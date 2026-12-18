@@ -12,14 +12,15 @@ const EDIT = BLOCKS.get("editState");
 
 /**
  * @param {(addr: number, length: number) => Promise<Uint8Array>} readRam
+ * @param {{build?: string|null}} [o] `build` "synth": the blue Electribe 2's pointers and screen numbers
  * @returns {Promise<{mode: number, name: object|null, page: number|null, pageName: string|null, overlay: object|null}>}
  */
-export async function readScreen(readRam) {
-  const at = await pointerBlock("screenManager", async a => readU32le(await readRam(a, 4)));
+export async function readScreen(readRam, { build = null } = {}) {
+  const at = await pointerBlock("screenManager", async a => readU32le(await readRam(a, 4)), build);
   const manager = await readRam(at, MANAGER.size);
   const mode = readRaw(manager, field("screen.mode"));
   const current = readRaw(manager, field("screen.current"));
-  const known = MANAGER.meta.modes[mode] ?? null;
+  const known = build === "synth" && MANAGER.meta.synth.missing.includes(mode) ? null : MANAGER.meta.modes[mode] ?? null;
   let page = null;
   if (known?.pages && current >= RAM_BASE) {
     const screen = await readRam(current, SCREEN.size);
@@ -41,10 +42,10 @@ export async function readScreen(readRam) {
  * The screen plus the selected part and, where the screen shows an effect,
  * its slot as the display numbers it (menu place + 1).
  */
-export async function readContext(readRam) {
-  const screen = await readScreen(readRam);
+export async function readContext(readRam, { build = null } = {}) {
+  const screen = await readScreen(readRam, { build });
   const u32 = async a => readU32le(await readRam(a, 4));
-  const part = readRaw(await readRam(await pointerBlock("editState", u32), EDIT.size), field("edit.part"));
+  const part = readRaw(await readRam(await pointerBlock("editState", u32, build), EDIT.size), field("edit.part"));
   const shown = MANAGER.meta.effects.find(e => e.overlay !== undefined ? screen.overlay?.kind === e.overlay : screen.mode === e.mode && screen.page === e.page);
   let fx = null;
   if (shown && part < 16) {

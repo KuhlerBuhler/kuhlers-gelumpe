@@ -115,3 +115,23 @@ Seiten im Menü Part: 0 LAST STEP, 1 GROOVE TYPE, 2 GROOVE DEPTH,
   Art 23 erscheint, der Insert des Parts geht von 17 auf 18, nach rund 2 s
   ist das Fenster weg. VALUE gedreht: anderes Pattern im selben Puffer,
   Master 1 und Insert 9. Alles wie im Emulator.
+
+## Blaue Electribe
+
+**Gemessen im Emulator** mit Korgs 2.02 der blauen Electribe 2 und BLECH (fertiger Patch-Satz und nur der SysEx-Patch
+`blech-sysex-synth`, beide gleich), gelesen über BLECHs RAM-Lesen auf der emulierten DIN-MIDI, verglichen mit der roten
+2.02 mit BLECH im selben Ablauf. Am Gerät nicht gegengeprüft.
+
+- **Gemessen:** Dieselben Objekte mit demselben Aufbau, nur hinter eigenen Zeigern: Bildschirm-Verwalter über
+  `0xC03406B0` (im Lauf `0xC0593360`), Bearbeitungsstand über `0xC0348584` (`0xC0595310`). `0xC033E6A4` zeigt auch
+  hier auf das bearbeitete Pattern (`0xC0583FF0`). Dieselben Zeiger nennt `tools/patch/synthaddr.py` für die der roten.
+- **Gemessen:** Hauptbildschirm Nummer 1, kein Fenster. Part ► zählt `+0x14` des Bearbeitungsstands 1, 2, 3, Part ◄
+  zurück auf 0.
+- **Gemessen:** MENU und 32 mal Edit ►, Nummer und Seite nach jedem Schritt: Menü Pattern 3 mit den Seiten 0 bis 14,
+  Menü Part 7 mit den Seiten 0 bis 7, dann 19, 21, 8, 14 und 10 in derselben Reihenfolge wie auf der roten. Die Seitentitel
+  im Displaybild sind auf beiden gleich (verglichen Zeile für Zeile, Unterschiede nur in Bildlaufleiste und Effektname).
+  Das Menü Sample (37 auf der roten) fehlt; die Nummer 37 trägt auf der blauen der Bildschirm, den die rote 45 nennt
+  (zwischen den Menügruppen). SHIFT + WRITE gibt auch hier 18.
+- **Gemessen:** Auf Seite 5 (MFX TYPE) ändert VALUE +1 im Pattern-Block nur Byte 61 (0 auf 1). IFX TYPE gedreht: Fenster
+  Art 23 unter `+0x24`, im Block ändert sich Byte `0x800 + 33` (Part 1), nach Part ► Byte `0x800 + 33 + 0x330` (Part 2).
+  Dieselben Stellen wie auf der roten.
