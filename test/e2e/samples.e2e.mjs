@@ -11,7 +11,7 @@ let h;
 let fake;
 let firmware;
 
-const BLECH = { index: 652, name: "Blech", tune: 0, rate: 48000, pcmBytes: 9600, stereo: 0, category: 3, importNumber: 17, oneShot: 1 };
+const BLECH = { index: 652, name: "Blech", tune: 0, rate: 48000, pcmBytes: 9600, stereo: 0, category: 3, importNumber: 117, oneShot: 1 };
 const KICK = { index: 500, name: "Kick", tune: -16, rate: 44100, pcmBytes: 4000 };
 
 const NAME_AT = index => fieldInRamEntry(field("sample.name"), index).ram;
@@ -88,8 +88,8 @@ test("samples: the names are read from the emulator and listed with their number
   assert.match(facts, /Samplerate48000 Hz/);
   assert.match(facts, /Länge9600 Byte PCM/);
   assert.match(facts, /KanäleMono/);
-  assert.match(facts, /Kategorie3/);
-  assert.match(facts, /Import-Nummer17/);
+  assert.match(facts, /KategorieSnare/);
+  assert.match(facts, /Import-Nummer117/);
   assert.match(facts, /One-Shotja/);
   assert.equal(await page.locator("#cee-sample-send").isDisabled(), true, "nothing changed yet");
   assert.equal(await page.locator("#cee-sample-names li:has-text('Blech') button").getAttribute("aria-current"), "true");
