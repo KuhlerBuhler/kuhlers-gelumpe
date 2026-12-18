@@ -196,14 +196,13 @@ export function emulatorSuite(index, parts) {
     await go(page, "emu");
     await powerOn(page, new Uint8Array(0x200100));
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
+    // The emulator's own connect: the switch "Echtes Gerät" would look for a real Electribe and say so instead.
     await page.locator("#cee-connect-emu").evaluate(b => b.click());
-    await go(page, "device");
     await page.locator(".cee-device-status", { hasText: "Emulator läuft nicht" }).waitFor({ state: "attached" });
     await page.waitForTimeout(500);
     assert.deepEqual(fake.seen.midi, [], "nothing goes to a firmware that has not reached its main screen");
     fake.broadcast("status", { state: "running", booted: true, device_ms: 1500, speed: 1 });
     await page.locator("#cee-connect-emu").evaluate(b => b.click());
-    await go(page, "device");
     await page.locator(".cee-facts", { hasText: "Globaler Kanal10" }).waitFor({ state: "attached", timeout: 10_000 });
     assert.equal(fake.seen.midi[0], "f042500000f7", "the device search goes out once the service said booted");
     assert.deepEqual(page.errors, []);
