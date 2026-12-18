@@ -1718,7 +1718,7 @@ export default {
   "patcher.lang.en": "English",
   "patcher.lang.en.note": "Menu na urządzeniu zostają po angielsku, tak jak dostarcza je Korg.",
   "patcher.lang.de": "Deutsch",
-  "patcher.lang.de.note": "Menu BLECH i główne menu Korga na urządzeniu pokazują niemieckie teksty. Kilka komunikatów na razie zostaje po angielsku.",
+  "patcher.lang.de.note": "Menu BLECH i główne menu Korga na urządzeniu pokazują niemieckie teksty. Kilka komunikatów na razie zostaje po angielsku. Nazwy efektów zostają po angielsku.",
   "patcher.lang.note": "Dotyczy to tylko wyświetlacza Electribe, nie tej aplikacji. Aby później zmienić język, zainstaluj ponownie.",
   "patcher.langDe.failed": "Menu po niemiecku: pasuje tylko do własnych plików BLECH dla Hacktribe, czerwonej 2.02 Korga i niebieskiej 2.02 Korga. Zacznij od niezmienionego SYSTEM.VSB.",
   "patcher.blech.wrong": "{file} nie da się odczytać jako patcha: {error}",
