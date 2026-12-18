@@ -72,7 +72,8 @@ STEP_ENTRY, SNAP_ENTRY, PAD_ENTRY = 13, 12, 16
 ROW, VARIANTS = 64, 8
 
 # ---- our layout, erased image space of the red build ----
-GROOVES = 0xC013C100                    # 62 templates; Korg's builder writes the first 25 at start
+GROOVES = 0xC013C200                    # 62 templates; Korg's builder writes the first 25 at start. In front of it the DSP stream
+                                        # may grow by the native recording's block (recording_dsp.py RESERVE_END)
 AREA = 0xC0141000                       # scale tables and chord data, up to AREA_END
 AREA_END = 0xC014EE00                   # the update guard's code starts here
 FREE_FROM = 0xC013C0B0                  # end of the DSP stream, erased up to AREA_END in Korg's red build

@@ -1,5 +1,5 @@
 """BLECH's FILE READ and FILE BEGIN over USB (tools/patch/blech_sysex.py): the update file on the card, or ORIGINAL.BIN beside it,
-or the effect collection KORG/blechtribe/Presets/e2sFx.all.
+or the effect collection KORG/blechtribe/Presets/e2sFx.all, and the native recording's takes in SD:Recordings (read only).
 
     python3 usbfile.py sizes                          # SYSTEM.VSB and ORIGINAL.BIN on the card, in bytes
     python3 usbfile.py get FILE [--original | --fx]   # the file from the card into FILE
@@ -8,6 +8,8 @@ or the effect collection KORG/blechtribe/Presets/e2sFx.all.
     python3 usbfile.py boot list                      # the firmware files of the boot menu, KORG/blechtribe/System/*.VSB, with their sizes
     python3 usbfile.py boot put NAME FILE.VSB         # FILE.VSB onto the card as KORG/blechtribe/System/NAME.VSB, where the boot menu finds it
     python3 usbfile.py boot delete NAME               # deletes KORG/blechtribe/System/NAME.VSB
+    python3 usbfile.py list-rec                       # the takes in SD:Recordings: number, size, "busy" for the one being written
+    python3 usbfile.py get-rec N FILE                 # take N (REC<N>.WAV) into FILE; refused while it is being written
 
 With INFO's FLAG_PIPELINE (bit 12) `get` asks for up to eight blocks per request (FILE READ STREAM, 0x74) and `put` sends the BEGIN of the
 next block right behind the DATA of this one; without it, or when an answer goes missing, both go block by block as before.
@@ -52,9 +54,11 @@ BLUE = 0x23                      # the model byte of the blue Electribe 2
 STREAM_MAX = 8                   # blocks one FILE READ STREAM answers
 FX_LIMIT = 0x500000
 FX_MAGIC = 0x41584647            # "GFXA"
+REC = 0xE0000000                 # bits 31, 30 and 29 of FILE READ: a take; offset in 8 bytes, number in the length word's bits 16 up
+FLAG_REC = 0x20000               # INFO: FILE READ reads and lists the takes
 VSB_SIZE = 0x200100
 VOID = bytes(0x100)              # what SYSTEM.VSB or ORIGINAL.BIN becomes when its copy did not come back whole: Korg's header check refuses it
-STATUS = {1: "CRC wrong", 2: "refused", 3: "out of range", 5: "read back differs", 6: "card error"}
+STATUS = {1: "CRC wrong", 2: "refused", 3: "out of range", 5: "read back differs", 6: "card error", 7: "the take is being written"}
 
 
 def mido_pipe():
@@ -207,6 +211,30 @@ def write(link, select, data, block=2048, name=None):
             raise SystemExit(f"DATA at {at}: {STATUS.get(status, status)} (CRC word {back:#x})")
         if (at + len(chunk)) % (256 * 1024) < block:
             print(f"  written {at + len(chunk)} of {len(data)}", flush=True)
+
+
+def rec_call(link, number, offset, n):
+    raw = link.call(FILE_READ, struct.pack("<II", REC | offset // 8, number << 16 | n), R_FILE_READ)
+    status, _, length, crc, total = struct.unpack_from("<5I", raw)
+    data = raw[20:20 + length]
+    if status or zlib.crc32(data) != crc:
+        what = "the list" if number == 0 else f"REC{number:04d}.WAV"
+        raise SystemExit(f"FILE READ of {what} at {offset}: {STATUS.get(status, status)} (code {crc:#x})")
+    return data, total
+
+
+def rec_read(link, number):
+    """Take `number` (0: the list of the folder, 8 bytes per take) whole, in blocks of a multiple of 8 bytes."""
+    if not link.flags & FLAG_REC:
+        raise SystemExit(f"INFO flags {link.flags:#x}: this firmware cannot read the recordings over USB")
+    _, total = rec_call(link, number, 0, 0)
+    out, block = bytearray(), link.block & ~7
+    while len(out) < total:
+        data, _ = rec_call(link, number, len(out), min(block, total - len(out)))
+        if not data:
+            raise SystemExit(f"FILE READ stopped at {len(out)} of {total} bytes")
+        out += data
+    return bytes(out)
 
 
 def put(link, select, data):
@@ -365,12 +393,26 @@ def main():
     if sys.argv[1:2] == ["boot"]:
         return boot_main(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("what", choices=("sizes", "get", "put", "bench"))
-    p.add_argument("file", nargs="?")
+    p.add_argument("what", choices=("sizes", "get", "put", "bench", "list-rec", "get-rec"))
+    p.add_argument("file", nargs="?", help="FILE, or for get-rec the take's number")
+    p.add_argument("out", nargs="?", help="get-rec: the file to write")
     which = p.add_mutually_exclusive_group()
     which.add_argument("--original", action="store_true", help="ORIGINAL.BIN instead of SYSTEM.VSB")
     which.add_argument("--fx", action="store_true", help="KORG/blechtribe/Presets/e2sFx.all")
     a = p.parse_args()
+    if a.what == "get-rec":
+        if not (a.file and a.file.isdigit() and 1 <= int(a.file) <= 9999 and a.out):
+            p.error("get-rec needs N (1 to 9999) and FILE")
+        link = Link(mido_ask(), mido_pipe())
+        data = rec_read(link, int(a.file))
+        open(a.out, "wb").write(data)
+        print("read", len(data))
+        return
+    if a.what == "list-rec":
+        listing = rec_read(Link(mido_ask(), mido_pipe()), 0)
+        for number, total in sorted(struct.iter_unpack("<II", listing)):
+            print(f"REC{number & 0x7FFFFFFF:04d}.WAV {total}" + (" busy" if number >> 31 else ""))
+        return
     if a.what in ("get", "put") and not a.file:
         p.error("get and put need FILE")
     select = FX if a.fx else ORIGINAL if a.original else 0

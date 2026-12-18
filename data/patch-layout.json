@@ -129,17 +129,22 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3792,
+        "length": 3800,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1684,
+        "length": 1696,
         "size": 1712
+      },
+      "rec": {
+        "at": "0xC01F5800",
+        "length": 752,
+        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1584,
+        "length": 1320,
         "size": 1680
       },
       "code3": {
@@ -149,7 +154,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 892,
+        "length": 900,
         "size": 1024
       },
       "state": {
@@ -174,13 +179,18 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3716,
+        "length": 3724,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1684,
+        "length": 1696,
         "size": 1712
+      },
+      "rec": {
+        "at": "0xC01F5800",
+        "length": 752,
+        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
@@ -194,7 +204,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 892,
+        "length": 900,
         "size": 1024
       },
       "state": {
@@ -219,17 +229,22 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3792,
+        "length": 3800,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1684,
+        "length": 1696,
         "size": 1712
+      },
+      "rec": {
+        "at": "0xC01F5800",
+        "length": 752,
+        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1576,
+        "length": 1300,
         "size": 1584
       },
       "code3": {
@@ -239,7 +254,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 892,
+        "length": 900,
         "size": 1024
       },
       "state": {
@@ -387,6 +402,27 @@
         "size": 4096
       }
     },
+    "data/patches/dsp-sender-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01DC000",
+        "length": 744,
+        "size": 768
+      }
+    },
+    "data/patches/dsp-sender.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01DC000",
+        "length": 768,
+        "size": 768
+      }
+    },
     "data/patches/egg-sample-stock.json": {
       "builds": [
         "stock"
@@ -487,12 +523,12 @@
         "size": 20032
       },
       "code": {
-        "at": "0xC013E040",
+        "at": "0xC013E140",
         "length": 11840,
         "size": 11840
       },
       "state_grooves": {
-        "at": "0xC013C100",
+        "at": "0xC013C200",
         "length": 8000,
         "size": 8000
       }
@@ -679,6 +715,17 @@
         "at": "0xC01A5D00",
         "length": 288,
         "size": 288
+      }
+    },
+    "data/patches/native-recording-dsp.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "reserve": {
+        "at": "0xC013C0B0",
+        "length": 292,
+        "size": 336
       }
     },
     "data/patches/note-assistant-synth.json": {
@@ -1098,13 +1145,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109172,
+        "length": 110772,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14832,
+        "length": 14348,
         "size": 14848
+      },
+      "more5": {
+        "at": "0xC01D8000",
+        "length": 9772,
+        "size": 16384
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1228,8 +1280,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 564,
-        "size": 564
+        "length": 152,
+        "size": 152
+      },
+      "state_more17": {
+        "at": "0xC018FD5C",
+        "length": 412,
+        "size": 412
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1298,13 +1355,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 100684,
+        "length": 102012,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9956,
+        "length": 9396,
         "size": 14848
+      },
+      "more5": {
+        "at": "0xC01D8000",
+        "length": 9436,
+        "size": 16384
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1428,8 +1490,18 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 1992,
-        "size": 1992
+        "length": 1428,
+        "size": 1428
+      },
+      "state_more16": {
+        "at": "0xC018FCC4",
+        "length": 152,
+        "size": 152
+      },
+      "state_more17": {
+        "at": "0xC018FD5C",
+        "length": 412,
+        "size": 412
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1503,13 +1575,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109172,
+        "length": 110772,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14832,
+        "length": 14348,
         "size": 14848
+      },
+      "more5": {
+        "at": "0xC01D8000",
+        "length": 9772,
+        "size": 16384
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1633,8 +1710,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 564,
-        "size": 564
+        "length": 152,
+        "size": 152
+      },
+      "state_more17": {
+        "at": "0xC018FD5C",
+        "length": 412,
+        "size": 412
       },
       "state_card_lock": {
         "at": "0xC018FEF8",

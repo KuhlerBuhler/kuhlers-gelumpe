@@ -88,13 +88,18 @@ PREVIEW = DUG_STATE_END
 PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
 PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its state, the touch, the DSP address of its wave, the points drawn,
 PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
+NATIVE_RECORDING = PAINT_END     # native recording (recording_runtime.s:NR_*): requests, phase, time, byte and gap counts, name, source;
+NATIVE_RECORDING_END = NATIVE_RECORDING + 152  # 72 bytes of context (NR_SIZE), then NR_SETTING (script_menu.s), NR_PLAY_BOUND and NR_PLAY_INJECT
+                                 # (recording_runtime.s), then the reader faults from 76 (recording_runtime.py NR_FAULTS). The same address on every build
 CARD_LOCK = MORE_END - 8          # the card driver lock (script_card_lock.s:CARD_LOCK): the task that is in Korg's card driver, 0 or FF
-CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free. The reserve behind PAINT_END (PREVIEW_END on the synth) ends here
+CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free. The reserve behind NATIVE_RECORDING_END ends here
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
 MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
 MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
                                  # end; Hacktribe's groove table (file 0x143C00, 96 slots of 0x140) is user data up to 0xC014B300, its empty slots are FF too
+MORE5_START = 0xC01D8000         # the third code section of the runtime: the native recording (recording_*.s, recording_runtime.py), in the
+MORE5_END = 0xC01DC000           # 128 KiB kept for code behind voice-refresh (FREED, docs/patcher.md); FF in all three images
 LANG = 0xC016DC00                # the top 9 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
 LANG_END = MORE3_END             # so the runtime's code stops below it; lang-de uses 7760 bytes on Hacktribe (measured 2026-12-14),
                                  # tools/lang/lang_patch.mjs stops the build when it runs past LANG_END
@@ -113,6 +118,11 @@ MENU_VTABLE = 0xC01ADFB8        # the class table (72 bytes) up to RUNTIME; they
 MENU_TABLE_SOURCE = (0xC00F9CD8, 180, 'e1e06a3d074b86a6f2a1e9421671a802a6532c0e6448a4fd2d38925cf755a538')
 MENU_VTABLE_SOURCE = (0xC00E3440, 72, '40898334ac0dd1700b7ae70e32534163b25bb80dd3737ad0a2062c10b4934823')
 SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
+         (0xC006B694,0xE59F3148,'nr_setup_enter'),
+         (0xC006B59C,0xE59F30BC,'nr_setup_leave'),
+         (0xC006B440,0xE92D4007,'nr_source_hook'),
+         (0xC008C2A0,0xE92D4013,'nr_source_label'),
+         (0xC008C2E4,0xE92D407F,'nr_view_draw'),
          (0xC00836FC,0xE59F000C,'script_frame_hook'),
          (0xC0038D68,0xE28D0004,'script_card_hook'),
          (0xC004C1B4,0xE92D4070,'script_save_hook'),
@@ -410,10 +420,12 @@ def runtime_profile(build):
                                               WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'paint_first_sample'):
+        if name.startswith('nr_') or name in ('script_early_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'paint_first_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003
+        elif name == 'audio_command_hook':
+            address, expected = 0xC0027898, 0xEB000C42
         elif name == 'script_card_hook':
             address, expected = 0xC0028170, 0xE5D43004
         elif name == 'menu_toplevel':
@@ -559,7 +571,17 @@ class BuiltHooks:
             ('script_popup_input','script_popup_frame','Der Popup-Haken im Eingangsfilter: jede Panel-Meldung geht an ihm vorbei; er liest nur das Tastenereignis und kehrt ohne gehaltenes EXIT oder ohne offenes Popup sofort zurück.'),
             ('remap_input','events_post','Die Tastenumleitung (korg.input.remap) im Eingangsfilter: jede Panel-Meldung geht an ihr vorbei; sie liest ihren Zustand im Arbeitsbereich der Karte und die Liste der Plugins und ändert höchstens den Tastencode einer Tastenmeldung, wenn ein laufendes Plugin eine Umleitung gesetzt hat.'),
             ('load_idle_hook','load_meter_frame','Die zwei Haken der Lastanzeige (Leerlaufschleife vor wfi, IRQ-Eingang) laufen vom ersten IRQ an: sie merken sich nur Timer3 und zählen den Schlaf, gezeichnet wird erst im Rahmenhaken mit dem Schalter.'),
-            ('audio_command_hook','audio_columns','Der Haken an CommandTask ruft erst den ursprünglichen Befehlshandler und dann den Dienst von korg.audio; ohne Anfrage eines Plugins kehrt der Dienst ohne Firmware-Aufruf zurück.'),
+            ('rec_writer_open','nr_runtime_end','Der native Aufnahmedienst prüft seinen Schalter in CommandTask, besitzt Ring und Datei und veröffentlicht nur Zustand und Zähler.'),
+            ('nr_format','nr_format_end','Der Aufnahmebildschirm liest Dateinummer, Laufzeit und Fehler aus dem öffentlichen Zustand.'),
+            ('nr_requires_capture','nr_capture_apps_end','Plugins mit eigener Erfassung geben den Erfassungskanal während der Aufnahme frei.'),
+            ('nr_input','nr_blue_ui_end','Die blaue Electribe öffnet ihre Aufnahmeansicht über SHIFT und REC; PLAY startet die Aufnahme mit dem Pattern, STOP beendet sie.'),
+            ('preview_command','preview_command_end','Der leere Befehlsrahmen von IMPORT SAMPLE auf dem Synth: der Haken an CommandTask ruft ihn ab dem Start und er kehrt sofort zurück.'),
+            ('audio_service','audio_service_end','Der leere Audio-Dienst auf dem Synth kehrt aus CommandTask ohne Erfassungsanfrage zurück.'),
+            ('audio_command_hook','nr_command_end','CommandTask bedient die Erfassung und die Aufnahme nach dem ursprünglichen Befehlshandler.'),
+            ('nr_setup_enter','nr_ui_end','Die native Aufnahmebedienung prüft Quelle und Aufnahmestatus; ohne Schalter läuft die ursprüngliche Sampling-Ansicht weiter.'),
+            ('nr_defer','nr_card_code_end','Der UI-Rahmen hält SD-Speicherwünsche bis zum Aufnahmeabschluss zurück; ein wartender Kartenwunsch bleibt ein Kartenwunsch.'),
+            ('nr_frame','nr_frame_end','Der Aufnahmezustand hält das Gerät während des Starts, der Aufnahme und des Abschlusses wach.'),
+            ('audio_service','audio_columns','Der Haken an CommandTask ruft erst den ursprünglichen Befehlshandler und dann den Dienst von korg.audio; ohne Anfrage eines Plugins kehrt der Dienst ohne Firmware-Aufruf zurück.'),
             ('menu_event_right','menu_hooks_end','Rücksprünge der Menüstellen: Nachbarn im Ring, Spitzenebene, WRITE, Seitenzähler und der Bildschirmwechsel (AUTO SAVE) laufen schon vor dem Hauptbildschirm vorbei und lassen die Firmware ohne scharfes Menü unverändert.'),
             ('card_widget','card_frame','Der Bildschirmwechsel setzt mit scharfem Menü schon beim ersten Wechsel zum Hauptbildschirm den Platz des Kartensymbols (BATTERY %): er sucht Korgs Widget, setzt x und dessen Neuzeichnen-Byte und leert die alten Spalten; ohne scharfes Menü kehrt er sofort zurück.'),
             ('battery_model','battery_put','Der Platz des Kartensymbols fragt beim ersten Wechsel zum Hauptbildschirm, ob die Akku-Zahl gezeigt wird: liest nur Menü-Schalter, Stromquelle, BATTERY TYPE und Korgs Schwellentabelle, prüft jeden Zeiger und schreibt nichts.'),
@@ -648,9 +670,11 @@ class BuiltHooks:
               if self.profile.build != 'synth' else
               [area(PREVIEW,PREVIEW_END-PREVIEW,'RESAMPLING in the slot of the IMPORT SAMPLE pad preview: whether it is there, the request of the input, the step, the [User] number, the key held, the view, the frames drawn, the bytes of the take and the DSP\'s control line','tools/patch/script_resample.s:RS_STATE')]),
             *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients, the PCM of the wave and the state of its random waves','tools/patch/script_paint_render.s:PO_STATE'),
-               area(PAINT_END,CARD_LOCK-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
+              ]
               if self.profile.build != 'synth' else
-              [area(PREVIEW_END,CARD_LOCK-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
+              [area(PREVIEW_END,NATIVE_RECORDING-PREVIEW_END,'the DRAW WAVE state the synth does not have, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
+            area(NATIVE_RECORDING,NATIVE_RECORDING_END-NATIVE_RECORDING,'native recording: public requests, resource phase, elapsed time, byte and gap counts, filename and source selection, the setting and PLAY bytes, the reader faults','tools/patch/recording_runtime.s:NR_CONTEXT'),
+            area(NATIVE_RECORDING_END,CARD_LOCK-NATIVE_RECORDING_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:NATIVE_RECORDING_END'),
             area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
             area(LIST_WORK,LIST_WORK_END-LIST_WORK,'work area of the list of MANAGE PLUGINS: folder object, file info, long name, path, the place of each listed file in the folder, the flag of more files than the list holds','tools/patch/script_menu.s:LIST_WORK'),
@@ -682,7 +706,7 @@ class BuiltHooks:
             offset=address-RAM_BASE+0x100
             if offset+4>len(output) or struct.unpack_from('<I',output,offset)[0]!=expected:
                 raise ValueError(f'original hook instruction differs at {address:#x}')
-        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
+        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(MORE5_START,self.layout['code3End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
             offset=start-RAM_BASE+0x100
             if offset<0 or offset+end-start>len(output) or any(value!=255 for value in output[offset:offset+end-start]):
                 raise ValueError(f'script area is not FF at {start:#x}')
@@ -753,11 +777,12 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants=include.split('.align 4',1)[0]
     constants += '\n'+ '\n'.join(f'.equ {key}, {value}' for key,value in vm.symbols.items() if key.startswith('RT_'))
     constants += '\n'+ '\n'.join(f'.equ VM_{name.upper()}, {vm.symbols[name]}' for name in ['script_run_event','script_runtime_init','script_load_block','script_load_block_ex'])
+    constants += f'\n.equ NR_OP_SIZE, {vm.symbols["script_op_size"]}'
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
     constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n'
-    constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
+    constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n.equ NATIVE_RECORDING, {NATIVE_RECORDING}\n.equ NR_SUPPORTED, 1\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
@@ -775,9 +800,13 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
     code2_files.append('script_card_lock.s')
+    # The native recording has a third code section of its own (MORE5_START)
+    code3_files = ['recording_card.s','recording_format.s','recording_capture_apps.s','recording_command.s','recording_ui_synth.s' if build == 'synth' else 'recording_ui.s']
+    from . import recording_runtime
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
-        source += '\n'+spectrum.source()
+        source += '\n' + spectrum.source()
+    source += f'\n.org {MORE5_START:#x}\n'+read(code3_files)+'\n'+recording_runtime.source(build, retarget=False)
     if build == 'synth':
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)
@@ -795,12 +824,14 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     vm=build_vm(include,origin=MORE3_START,glue=linked_glue)
     runtime_end=RUNTIME+vm.symbols['SCRIPT_RUNTIME_SIZE']
     pool_end=POOL+vm.symbols['SCRIPT_POOL_BYTES']
-    (first_at,first),(second_at,second)=hooks.sections
+    (first_at,first),(second_at,second),(third_at,third)=hooks.sections
     if first_at!=origin or origin+len(first)>LANG:
         raise ValueError(f'the code area runs over: {first_at:#x} + {len(first):#x} (limit {LANG:#x})')
     if second_at!=MORE4_START or second_at+len(second)>MORE4_END:
         raise ValueError(f'the second code area runs over: {second_at:#x} + {len(second):#x} (limit {MORE4_END:#x})')
-    if runtime_end>MENU_MORE or LANG_TEXTS_END>MORE_END or MENU_STATE+0x200>FREED or POOL<0xC0200000 or pool_end>POOL_END:
+    if third_at!=MORE5_START or third_at+len(third)>MORE5_END:
+        raise ValueError(f'the third code area runs over: {third_at:#x} + {len(third):#x} (limit {MORE5_END:#x})')
+    if runtime_end>MENU_MORE or NATIVE_RECORDING_END>CARD_LOCK or MENU_STATE+0x200>FREED or POOL<0xC0200000 or pool_end>POOL_END:
         raise ValueError(f'script code, runtime or pool exceeds its reserved area: runtime end {runtime_end:#x} (limit {MENU_MORE:#x}), pool end {pool_end:#x} (limit {POOL_END:#x})')
     s=hooks.symbols
     if s['SETTINGS_MAX']>0x120 or SETTINGS_RAM+0x240+4*s['MENU_MAX_TRUST']>SETTINGS_RAM_END:
@@ -813,7 +844,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
             or s['LIST_DESC']+s['DESC_MAX_BYTES']+1>s['RM_MSG_AT'] or s['RM_INIT_AT']+4>s['RM_AT'] or s['RM_AT']+s['RM_SIZE']>s['RP_AT'] or s['RP_AT']+s['RP_SIZE']>s['SQ_AT'] or s['SQ_AT']+s['SQ_SIZE']>s.get('FX_STATE_AT',INPUT-CARD)):
         raise ValueError('the plugin list of the import page runs over the card work area')
     symbols={**vm.symbols,**hooks.symbols}
-    layout=dict(code=MORE3_START,codeEnd=origin+len(first),code2=MORE4_START,code2End=second_at+len(second),runtime=RUNTIME,
+    layout=dict(code=MORE3_START,codeEnd=origin+len(first),code2=MORE4_START,code2End=second_at+len(second),code3=MORE5_START,code3End=third_at+len(third),runtime=RUNTIME,
         runtimeEnd=runtime_end,runtimeSize=vm.symbols['SCRIPT_RUNTIME_SIZE'],pool=POOL,poolEnd=pool_end,card=CARD,input=INPUT)
     built=BuiltHooks(vm,vm.sections+hooks.sections+[(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)
     built.source=source

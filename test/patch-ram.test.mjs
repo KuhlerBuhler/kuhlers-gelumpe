@@ -20,6 +20,22 @@ const hex = n => `0x${n.toString(16).toUpperCase()}`;
 const IMAGE = PROTECTED.regions.find(r => r.id === "firmware-image");
 const where = { free: [...FREE_RUNS, ...HIGH_RUNS], regions: PROTECTED.regions, window: PROTECTED.ram.window, image: IMAGE };
 
+// The blue set leaves native-recording-dsp-synth out: its DSP tap and boot block take the same places as the blue's RESAMPLING
+// (blue-resampling-dsp-synth), so on the blue the recording reports that its DSP patch is missing.
+test("native recording DSP boot data fits both red patch sets, the blue set has RESAMPLING's DSP block instead", () => {
+  for (const build of BUILDS) {
+    const set = chosen(build);
+    assert.ok(set.some(patch => patch.id === "native-recording-dsp"), build);
+    assert.deepEqual(checkRam(set), [], build);
+    assert.deepEqual(checkRamPlacement(set, { ...where, free: [...freeRunsOf(build), ...HIGH_RUNS] }), [], build);
+  }
+  const synth = read("data/patches/blech-synth.json").patches.map(read);
+  assert.ok(!synth.some(patch => patch.id === "native-recording-dsp-synth"));
+  assert.ok(synth.some(patch => patch.id === "blue-resampling-dsp"));
+  const both = [...synth, read("data/patches/native-recording-dsp-synth.json")];
+  assert.match(checkRam(both).join(), /blue-resampling-dsp.*overlaps native-recording-dsp-synth/);
+});
+
 test("Data Utility group state has its own area after the sample editor on every build", () => {
   for (const build of ["hacktribe", "stock", "synth"]) {
     const set = build === "synth" ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);

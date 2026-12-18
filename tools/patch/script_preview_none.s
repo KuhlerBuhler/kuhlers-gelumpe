@@ -7,3 +7,4 @@ preview_input_end:
 preview_frame:
 preview_command:
     bx lr
+preview_command_end:
