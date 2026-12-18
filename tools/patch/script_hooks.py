@@ -740,8 +740,9 @@ def object_rows(constants, build='hacktribe'):
     return '\n'.join(row(i) for i in range(count))
 
 # RESAMPLING (script_resample.s) names addresses of the synth itself: its HW_DSP_READ, user-samples' S_NEXT, and for the pads on a
-# kept take the part objects (0xC0087B60), the part's oscillator setter and one-shot flag, the wave id and the DSP's oscillator block
-RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008, 0xC0087B60, 0xC0086EF8, 0xC0086F20, 0xC0086BD0, 0xC00828C4]
+# kept take the part objects (0xC0087B60), the part's oscillator setter and one-shot flag, the wave id and the DSP's oscillator block,
+# and the synth's transport LEDs (0xC0079064, the Sampler's 0xC008939C has states 10 to 12 for sampling)
+RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008, 0xC0087B60, 0xC0086EF8, 0xC0086F20, 0xC0086BD0, 0xC00828C4, 0xC0079064]
 
 def build(include, glue=None, blechy=None, build='hacktribe'):
     profile = runtime_profile(build)

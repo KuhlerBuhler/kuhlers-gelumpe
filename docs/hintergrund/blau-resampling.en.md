@@ -8,15 +8,15 @@ on. German: [blau-resampling.md](blau-resampling.md).
 
 Built for 1.5, checked in the emulator, not yet on a blue Electribe:
 
-1. SHIFT + REC opens RESAMPLING in the BLECH menu. The line shows the free time for one recording, at most `PLAY 5.4s free` (a voice plays no more, see below). Where the firmware does not know it, it shows "press PLAY". The EDIT keys turn to a second page "Memory" with the room left, as the red's window has.
+1. SHIFT + REC opens RESAMPLING in the BLECH menu, the line shows "PRESS PLAY". REC and PLAY blink as in the red's sampling window. The EDIT keys turn to a second page "Memory": the room of the `[User]` samples used and all of it in MB, for example `0.4/5.3 [MB]` (the red's unit), from the start of the first `[User]` sample to where a recording stops.
 2. PLAY starts the pattern and the recording, the display shows "Now Sampling!", under it the length and how much room
-   the recording had when it began, such as `2.3s/5.4s`. The second number does not count down.
+   the recording had when it began, such as `2.3s/5.4s`. The second number does not count down. PLAY is lit, REC blinks (the firmware's state while recording into a running pattern).
 3. STOP ends the recording and the pattern, REC only the recording. After 5.46 s or when the memory is full, the recording
    stops there by itself.
 4. The dial picks the slot `[User] n`, the line shows `n:` and the name there, such as `1:RES0501`, or `2:(new)` for the
    next free number. A used one is replaced.
 5. WRITE saves the recording as `RESnnnn` in `Sample/e2sSample.all`, and it is back after a restart. EXIT throws it away
-   and frees the memory.
+   and frees the memory. After that MENU opens the menu that was open before SHIFT + REC again, not RESAMPLING.
 
 It records the master output in mono, without the metronome. Without the patches `user-samples` and
 `blue-resampling-dsp`, SHIFT + REC does what Korg's firmware does.
@@ -28,6 +28,10 @@ Measured in the emulator (Hacktribe 2.02 with BLECH), source: measurement (emula
 - SHIFT+REC opens the sampling window. Pages: "Sampling Mode" (Mono/Stereo), "Sampling Source" (Audio In/Resampling),
   "Memory" (free memory). The dial changes the value.
 - With source Resampling, PLAY starts the pattern and the recording together; the display shows "Now Sampling!".
+- LEDs (Korg's `0xC008939C`, the transport state): with the window open (state 10) REC and PLAY blink in turn, about
+  120 ms on and 120 ms off; while sampling (state 11) both are lit. The blue has no such states (its `0xC0079064` knows
+  0 to 9) and sets its state 5 while recording: PLAY on, REC blinks.
+- The window is no menu that MENU goes back to.
 - REC before the start closes the window. STOP ends the recording and shows "New Sample" with the next free slot.
 - WRITE saves, EXIT discards ("Working...") and frees the memory again.
 - The DSP writes every sample itself, linearly to a target up to an end the CPU sets (read, command `0x3B`).
@@ -105,4 +109,4 @@ length less 1. With 64 bytes the pitch stopped at 64 bytes a frame from key 120 
 A voice plays at most 0x80000 bytes of a sample (5.46 s at 48 kHz mono): the DSP works the address out of the phase with a
 signed shift, at 0x80000000 the voice ends, source: measurement (emulator, an 8 s one-shot ends after 5.46 s). So a recording
 ends there (`us_rec_start` sets its end to at most start plus 0x80000, case `blueresampling:take_ends_at_voice_max`), and
-IMPORT SAMPLE refuses longer WAVs with "memory full". The Memory page still shows all the room left.
+IMPORT SAMPLE refuses longer WAVs with "memory full". The Memory page still shows all the room.

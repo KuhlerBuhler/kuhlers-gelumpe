@@ -224,6 +224,17 @@ def pad_wave(r, pad):
     return calls[0] if calls else None
 
 
+RS_SCREEN = 37                   # the BLECH menu's screen on the synth, where the view stands
+LM, PLAY_MODE, REC_MODE = 0xC0345BD0, 0x95, 0xDD   # the synth's LED manager; mode bytes of PLAY and REC (script_resample.s)
+
+
+def led_modes(r):
+    """(PLAY's mode, REC's mode, PLAY lit, REC lit) as the LED manager wants them."""
+    lm = r.u32(LM)
+    raw = bytes(r.m.uc.mem_read(lm, 0x100))
+    return raw[PLAY_MODE], raw[REC_MODE], int(raw[PLAY_MODE + 1] != 0), int(raw[REC_MODE + 1] != 0)
+
+
 def ui_cases(r):
     """The view: SHIFT + REC, PLAY, STOP or REC, the pads on a kept take, the dial, WRITE and EXIT, the end of the room, and
     SHIFT + REC without the DSP's marker."""
@@ -236,10 +247,13 @@ def ui_cases(r):
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
     take = min(spec.REC_END - nxt, spec.VOICE_MAX)   # a take gets at most what a voice plays
     room = f"/{take * 10 // 96000 // 10}.{take * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
-    # the ready view has a second page with the room left, as the red's sampling window has Memory; a take runs on the first
-    tenths = (spec.REC_END - nxt) * 10 // 96000
+    # the ready view has a second page with the room of the [User] samples, used and all of it in MB (the red's sampling window
+    # has Memory in MB); a take runs on the first
+    low = min([user(dev, k)["base"] for k in range(1, loaded + 1)] + [nxt])
+    mb = lambda n: f"{(n * 10 >> 20) // 10}.{(n * 10 >> 20) % 10}"
     shift_rec(r)
     first_page = (counter(dev), texts_of(dev))
+    ready_leds = led_modes(r)
     dev.press(0x0C, 0.3)
     memory = (counter(dev), texts_of(dev))
     dev.press(0x0C, 0.3)
@@ -248,13 +262,28 @@ def ui_cases(r):
     r.pad(True)
     dev.press(PLAY, 0.2)
     taking = (counter(dev), texts_of(dev)[0])
+    r.run(0.3)
+    taking_leds = led_modes(r)
     dev.press(KEY_STOP, 0.4)
     r.pad(False)
+    kept_leds = led_modes(r)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_memory_page", first_page == ((0, 2), ("RESAMPLING", f"PLAY {room[1:]} free", ""))
-                     and memory == ((1, 2), ("Memory", f"{tenths // 10}.{tenths % 10}s free", "")) and wrapped == first_page
+    after_leds = led_modes(r)
+    dev.press(0x09, 0.5)
+    menu_after = dev.screen()["number"]
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("ui_memory_page", first_page == ((0, 2), ("RESAMPLING", "PRESS PLAY", ""))
+                     and memory == ((1, 2), ("Memory", f"{mb(nxt - low)}/{mb(spec.REC_END - low)} [MB]", "")) and wrapped == first_page
                      and taking == ((0, 1), "Now Sampling!") and dev.screen()["number"] == main,
                      f"ready {first_page}, EDIT {memory}, EDIT again {wrapped}, PLAY on the second page {taking}"))
+    # REC and PLAY as the red's sampling (Korg's 0xC008939C): ready both blink (mode 2), a take PLAY on and REC blinks (the
+    # firmware's state 5), kept and gone what the transport says (stopped: mode 1, dark)
+    out.append(entry("ui_leds", ready_leds[:2] == (2, 2) and taking_leds[:2] == (1, 2) and kept_leds == (1, 1, 0, 0)
+                     and after_leds == (1, 1, 0, 0),
+                     f"(PLAY mode, REC mode, PLAY, REC): ready {ready_leds}, take {taking_leds}, kept {kept_leds}, EXIT {after_leds}"))
+    # MENU after EXIT opens the firmware's menu, not the view again (Pascal: the view caught him)
+    out.append(entry("ui_menu_after_exit", menu_after not in (main, RS_SCREEN),
+                     f"MENU after EXIT: screen {menu_after} (view {RS_SCREEN}, main {main})"))
     opened, running, kept = ui_take(r, 0.3)
     crowded = r.crowded
     kept_as = r.u32(spec.STATE)
@@ -287,7 +316,7 @@ def ui_cases(r):
                      f"after WRITE the parts play their own oscillators again {engine_oscs(r) == own}, "
                      f"pattern unchanged {pattern() == before}"))
     out += [
-        entry("ui_open", opened[0] == ("RESAMPLING", f"PLAY {room[1:]} free", "") and opened[1] != main,
+        entry("ui_open", opened[0] == ("RESAMPLING", "PRESS PLAY", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
         entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
               and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and kept_as == loaded + 1,

@@ -20,7 +20,10 @@
 .equ RS_BYTES, 8                ; word: the bytes of the running take as last read
 .equ RS_IPREQ, 0x0C             ; byte: 1 a pad asked for the WAV the cursor of IMPORT SAMPLE's browser is on (posted by rs_input)
 .equ RS_IPST, 0x0D              ; byte: 0 nothing, 2 the 16 parts play that WAV (user-samples' us_preview), 3 it did not load, M_STATUS says why
+.equ RS_LEDS, 0x0E              ; byte: 1 while the view sets REC and PLAY (rs_leds), 0 when the firmware's transport has them
 .equ RS_IPSEL, 0x10             ; word: M_SPLASH_SEL of that WAV
+.equ RS_BACK, 0x14              ; word: the BLECH menu's level before the view, given back when it goes (rs_back)
+.equ RS_BACK_PAGE, 0x18         ; word: its page
 .equ RS_LINE, 0x20              ; 32 bytes: the DSP's control line, read once to look for the marker
 .equ RS_DSP_LINE, 0x01F12100    ; the DSP's control line (user_samples.py:REC_LINE), +16 the marker "BRES"
 .equ RS_MAGIC, 0x53455242
@@ -37,6 +40,11 @@
 .equ RS_BYTES_S, 96000          ; 48 kHz, 16-bit mono
 .equ RS_VOICE_MAX, 0x80000      ; the bytes a voice plays at most (user_samples.py:VOICE_MAX): a take stops there
 .equ RS_US_PREVIEW, 48          ; user-samples' us_preview in its vector
+.equ RS_LM, 0xC0345A1C         ; -> the LED manager (docs/messungen/2026-10-14-led-zustand-ram.md): 8 bytes a LED from +0x4C, byte 1 the mode
+.equ RS_LED_SEND, 0xC00875F4    ; (manager, LED, 0): sends an LED whose entry changed
+.equ RS_LED_STATE, 0xC0079064   ; the synth's (manager, transport state 0 to 9): REC, PLAY and STOP as the transport has them (5: PLAY on, REC blinks)
+.equ RS_PLAY_MODE, 0x95         ; manager + 0x4C + 8 * 0x09 + 1: PLAY's mode (1 on, 2 blinks); 0xF5 its second LED 0x15
+.equ RS_REC_MODE, 0xDD          ; manager + 0x4C + 8 * 0x12 + 1: REC's mode
 .equ RS_KEY_REC, 0
 .equ RS_KEY_STOP, 1
 .equ RS_KEY_PLAY, 2
@@ -372,6 +380,9 @@ rs_fr_gone:
     bne rs_fr_out
     bl rs_leave
 rs_fr_out:
+    ldrb r0, [r4, #RS_ON]
+    cmp r0, #1
+    bleq rs_leds
     pop {r4, r5, r6, pc}
 
 ; RS_ON: 1 when user-samples' run time code is there and the DSP has its marker, else 2
@@ -416,6 +427,11 @@ rs_open:
     mov r0, #2
     strb r0, [r4, #RS_OPEN]
     ldr r1, =MENU_STATE
+    ldr r0, [r1, #M_LEVEL]      ; what MENU shows after the view: the level and page the BLECH menu had (rs_back)
+    cmp r0, #M_LEVEL_RS
+    strne r0, [r4, #RS_BACK]
+    ldrne r0, [r1, #M_PAGE]
+    strne r0, [r4, #RS_BACK_PAGE]
     mov r0, #M_LEVEL_RS
     str r0, [r1, #M_LEVEL]
     mov r0, #0
@@ -508,7 +524,102 @@ rs_leave_done:
     mov r0, #0
     strb r0, [r4, #RS_STEP]
     strb r0, [r4, #RS_OPEN]
+    bl rs_back
     pop {r4, r5, pc}
+
+; the view is gone: the BLECH menu gets its level and page back, so MENU opens what it showed before SHIFT + REC (the firmware's
+; menu: script_toplevel_synth.s does not take the view as the screen MENU goes back to), and the transport its LEDs (rs_leds).
+; Keeps r4 to r11.
+rs_back:
+    push {r4, lr}
+    ldr r4, =RS_STATE
+    ldr r2, =MENU_STATE
+    ldr r0, [r2, #M_LEVEL]
+    cmp r0, #M_LEVEL_RS
+    bne rs_back_leds
+    ldr r0, [r4, #RS_BACK]
+    cmp r0, #M_LEVEL_RS         ; never seen (FF at power-on): level 0, the page BLECH
+    movhs r0, #0
+    str r0, [r2, #M_LEVEL]
+    ldrlo r0, [r4, #RS_BACK_PAGE]
+    movhs r0, #0
+    str r0, [r2, #M_PAGE]
+    str r0, [r2, #M_ENTER]
+    mov r0, #0
+    str r0, [r2, #M_STATUS]
+    str r0, [r2, #M_LISTED]
+rs_back_leds:
+    bl rs_leds
+    pop {r4, pc}
+
+; the frame: REC and PLAY as the red's sampling has them. The view up and ready: both blink (the red's sampling window); a take
+; runs: PLAY on and REC blinks, as the firmware's own state 5 (recording while it plays) has them. Else, once, what the transport
+; says (the red's state 12 after a take: as stopped). A mode the firmware set over them is set again. Keeps r4 to r11.
+rs_leds:
+    push {r4, r5, r6, lr}
+    ldr r4, =RS_STATE
+    ldr r5, =RS_LM
+    ldr r5, [r5]
+    cmp r5, #0
+    popeq {r4, r5, r6, pc}
+    ldrb r0, [r4, #RS_STEP]
+    ldrb r1, [r4, #RS_OPEN]
+    cmp r0, #1
+    beq rs_leds_take
+    cmp r0, #0
+    cmpeq r1, #0
+    beq rs_leds_firmware
+    cmp r0, #0
+    bne rs_leds_firmware
+    ldrb r0, [r5, #RS_PLAY_MODE]
+    ldrb r1, [r5, #RS_REC_MODE]
+    cmp r0, #2
+    cmpeq r1, #2
+    beq rs_leds_mine
+    bl rs_leds_five
+    mov r0, #2
+    strb r0, [r5, #RS_PLAY_MODE]
+    strb r0, [r5, #RS_PLAY_MODE + 0x60]
+    mov r0, r5
+    mov r1, #0x09
+    mov r2, #0
+    ldr r12, =RS_LED_SEND
+    blx r12
+    mov r0, r5
+    mov r1, #0x15
+    mov r2, #0
+    ldr r12, =RS_LED_SEND
+    blx r12
+    b rs_leds_mine
+rs_leds_take:
+    ldrb r0, [r5, #RS_PLAY_MODE]
+    ldrb r1, [r5, #RS_REC_MODE]
+    cmp r0, #1
+    cmpeq r1, #2
+    blne rs_leds_five
+rs_leds_mine:
+    mov r0, #1
+    strb r0, [r4, #RS_LEDS]
+    pop {r4, r5, r6, pc}
+rs_leds_firmware:
+    ldrb r0, [r4, #RS_LEDS]
+    cmp r0, #0
+    popeq {r4, r5, r6, pc}
+    mov r0, #0
+    strb r0, [r4, #RS_LEDS]
+    mov r0, r5
+    ldr r1, =HW_TRANSPORT
+    ldr r1, [r1]
+    cmp r1, #9
+    movhi r1, #0
+    ldr r12, =RS_LED_STATE
+    blx r12
+    pop {r4, r5, r6, pc}
+rs_leds_five:                   ; r5 = the manager: the firmware's state 5
+    mov r0, r5
+    mov r1, #5
+    ldr r12, =RS_LED_STATE
+    bx r12
 
 ; the frame: the parts play the kept take while the view is up and the sequencer stands, else their own oscillators
 rs_pv_sync:
@@ -615,41 +726,65 @@ menu_text_rs:
     beq menu_text_rs_run
     cmp r6, #2
     beq menu_text_rs_kept
-    bl rs_api                   ; ready: how long a take may get (user-samples US_API +0x2C, at most what a voice plays), "PLAY 5.4s free"
-    movs r12, r0
-    addne r12, r12, #0x2C
-    blxne r12
-    cmp r0, #RS_VOICE_MAX
-    movhi r0, #RS_VOICE_MAX
-    movs r6, r0
-    add r0, r5, #M_VALUE
-    ldreq r1, =str_rs_play
-    beq menu_text_rs_play
-    ldr r1, =str_rs_playfree
-    bl menu_copy
-    mov r1, r0
-    mov r0, r6
-    bl rs_seconds
-    ldr r1, =str_rs_free
+    add r0, r5, #M_VALUE        ; ready: "PRESS PLAY", the room stands on the page Memory
+    ldr r1, =str_rs_play
 menu_text_rs_play:
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-menu_text_rs_memory:            ; "Memory" and what is left: "57.7s free", "---" when user-samples does not know
-    add r0, r5, #M_TITLE
-    ldr r1, =str_rs_memory
+menu_text_rs_memory:            ; "Memory": the [User] samples' room used and all of it, "0.4/5.3 [MB]" (the red's unit, sample_free.py),
+    add r0, r5, #M_TITLE        ; from where the first of them starts (the factory waves' end) to where a take stops; "---" when
+    ldr r1, =str_rs_memory      ; user-samples does not know
     bl menu_copy
     bl rs_api
     movs r12, r0
-    addne r12, r12, #0x2C
+    addne r12, r12, #0x2C       ; us_free finds where the factory waves end when the start had no sample file
     blxne r12
-    movs r6, r0
-    add r0, r5, #M_VALUE
-    ldreq r1, =str_rs_nomem
-    beq menu_text_rs_play
-    mov r1, r0
+    cmp r12, #0
+    beq menu_text_rs_nomem
+    ldr r6, =RS_US_NEXT
+    ldr r6, [r6]
+    ldr r0, =RS_DSP_BASE
+    cmp r6, r0
+    blo menu_text_rs_nomem
+    ldr r0, =RS_REC_END
+    cmp r6, r0
+    bhi menu_text_rs_nomem
+    mov r7, r6                  ; the lowest start of a [User] sample, S_NEXT when there is none
+    mov r0, #0
+    bl menu_us_info             ; r1 = how many [User] samples
+    mov r4, r1
+menu_text_rs_low:
+    cmp r4, #0
+    beq menu_text_rs_mb
+    mov r0, r4
+    bl menu_us_info             ; r2 = its UT record, +0x18 where its PCM starts in the DSP
+    sub r4, r4, #1
+    cmp r2, #0
+    beq menu_text_rs_low
+    ldr r0, [r2, #0x18]
+    ldr r1, =RS_DSP_BASE
+    cmp r0, r1
+    blo menu_text_rs_low
+    cmp r0, r7
+    movlo r7, r0
+    b menu_text_rs_low
+menu_text_rs_mb:
+    sub r6, r6, r7
+    ldr r0, =RS_REC_END
+    sub r7, r0, r7
+    add r1, r5, #M_VALUE
     mov r0, r6
-    bl rs_seconds
-    ldr r1, =str_rs_free
+    bl rs_mb
+    mov r1, #0x2F
+    strb r1, [r0], #1
+    mov r1, r0
+    mov r0, r7
+    bl rs_mb
+    ldr r1, =str_rs_mb
+    b menu_text_rs_play
+menu_text_rs_nomem:
+    add r0, r5, #M_VALUE
+    ldr r1, =str_rs_nomem
     b menu_text_rs_play
 menu_text_rs_run:
     add r0, r5, #M_TITLE
@@ -688,29 +823,44 @@ menu_text_rs_kept:
 
 ; r0 = bytes of 48 kHz mono, r1 = where -> "12.3s" there, r0 behind it
 rs_seconds:
-    push {r4, r5, lr}
-    mov r4, r1
+    push {lr}
     ldr r2, =RS_BYTES_S / 10
-    mov r5, #0
+    mov r3, #0
 rs_sec_tenths:
     cmp r0, r2
     subhs r0, r0, r2
-    addhs r5, r5, #1
+    addhs r3, r3, #1
     bhs rs_sec_tenths
-    mov r0, #0                  ; r5 tenths -> seconds and the tenth
-rs_sec_ten:
+    mov r0, r3
+    bl rs_tenths
+    mov r1, #0x73
+    strb r1, [r0], #1
+    mov r1, #0
+    strb r1, [r0]
+    pop {pc}
+
+; r0 = bytes, r1 = where -> "5.3" there, MB (2^20 bytes) with one decimal, rounded down as the red's Memory line; r0 behind it
+rs_mb:
+    add r0, r0, r0, lsl #2
+    lsr r0, r0, #19
+
+; r0 = tenths, r1 = where -> "12.3" there, r0 behind it
+rs_tenths:
+    push {r4, r5, lr}
+    mov r4, r1
+    mov r5, r0
+    mov r0, #0
+rs_ten_loop:
     cmp r5, #10
     subhs r5, r5, #10
     addhs r0, r0, #1
-    bhs rs_sec_ten
+    bhs rs_ten_loop
     mov r1, r0
     mov r0, r4
     bl menu_dec
     mov r1, #0x2E
     strb r1, [r0], #1
     add r1, r5, #0x30
-    strb r1, [r0], #1
-    mov r1, #0x73
     strb r1, [r0], #1
     mov r1, #0
     strb r1, [r0]
@@ -767,6 +917,7 @@ menu_keys_rs:
     bne menu_keys_done
     strb r0, [r5, #RS_STEP]
     strb r0, [r5, #RS_OPEN]
+    bl rs_back
     pop {r4, r5, r6, lr}        ; the switch destroys this screen: jump, do not come back
     mov r0, #1
     mov r1, #0
@@ -775,11 +926,9 @@ menu_keys_rs:
 str_rs_title:
     .asciz "RESAMPLING"
 str_rs_play:
-    .asciz "press PLAY"
-str_rs_playfree:
-    .asciz "PLAY "
-str_rs_free:
-    .asciz " free"
+    .asciz "PRESS PLAY"
+str_rs_mb:
+    .asciz " [MB]"
 str_rs_now:
     .asciz "Now Sampling!"
 str_rs_memory:
