@@ -1,7 +1,7 @@
 {
   "format": "gelumpe-shard-weights",
   "version": 1,
-  "source": "0918cbdec331d8bfc904eb390062c6e8e15b548f",
+  "source": "Verify patches runs 49687309928 to 50386790647 (develop 2026-12-16 to 2026-12-18)",
   "tasks": [
     {
       "task": [
@@ -11,8 +11,8 @@
           0
         ]
       ],
-      "milliseconds": 21738,
-      "samples": 4
+      "milliseconds": 46336,
+      "samples": 20
     },
     {
       "task": [
@@ -22,8 +22,8 @@
           1
         ]
       ],
-      "milliseconds": 9500,
-      "samples": 4
+      "milliseconds": 24640,
+      "samples": 22
     },
     {
       "task": [
@@ -33,8 +33,8 @@
           2
         ]
       ],
-      "milliseconds": 4760,
-      "samples": 4
+      "milliseconds": 23019,
+      "samples": 19
     },
     {
       "task": [
@@ -44,8 +44,8 @@
           3
         ]
       ],
-      "milliseconds": 3933,
-      "samples": 4
+      "milliseconds": 17507,
+      "samples": 21
     },
     {
       "task": [
@@ -55,8 +55,8 @@
           4
         ]
       ],
-      "milliseconds": 19022,
-      "samples": 4
+      "milliseconds": 39489,
+      "samples": 23
     },
     {
       "task": [
@@ -66,8 +66,8 @@
           5
         ]
       ],
-      "milliseconds": 1292,
-      "samples": 4
+      "milliseconds": 6262,
+      "samples": 21
     },
     {
       "task": [
@@ -77,8 +77,8 @@
           6
         ]
       ],
-      "milliseconds": 1271,
-      "samples": 4
+      "milliseconds": 5197,
+      "samples": 23
     },
     {
       "task": [
@@ -88,8 +88,193 @@
           7
         ]
       ],
-      "milliseconds": 19677,
-      "samples": 4
+      "milliseconds": 44755,
+      "samples": 22
+    },
+    {
+      "task": [
+        "blackfin_swap_cases",
+        "cases_task",
+        []
+      ],
+      "milliseconds": 182169,
+      "samples": 11
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 8519,
+      "samples": 20
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 36055,
+      "samples": 18
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 170412,
+      "samples": 25
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 165831,
+      "samples": 20
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 40615,
+      "samples": 23
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          14
+        ]
+      ],
+      "milliseconds": 88,
+      "samples": 18
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          15
+        ]
+      ],
+      "milliseconds": 161903,
+      "samples": 20
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 6770,
+      "samples": 23
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 18944,
+      "samples": 18
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 19775,
+      "samples": 25
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 289745,
+      "samples": 20
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 50254,
+      "samples": 23
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 52633,
+      "samples": 18
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 40252,
+      "samples": 25
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 16373,
+      "samples": 20
+    },
+    {
+      "task": [
+        "boot_menu_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 83286,
+      "samples": 23
     },
     {
       "task": [
@@ -99,8 +284,8 @@
           "held_00000080"
         ]
       ],
-      "milliseconds": 2205,
-      "samples": 4
+      "milliseconds": 5788,
+      "samples": 20
     },
     {
       "task": [
@@ -110,8 +295,8 @@
           "held_00000400"
         ]
       ],
-      "milliseconds": 3547,
-      "samples": 4
+      "milliseconds": 12906,
+      "samples": 20
     },
     {
       "task": [
@@ -121,8 +306,8 @@
           "held_00140000"
         ]
       ],
-      "milliseconds": 2574,
-      "samples": 4
+      "milliseconds": 9830,
+      "samples": 18
     },
     {
       "task": [
@@ -132,8 +317,8 @@
           "held_0a000000"
         ]
       ],
-      "milliseconds": 1665,
-      "samples": 4
+      "milliseconds": 4849,
+      "samples": 19
     },
     {
       "task": [
@@ -143,8 +328,8 @@
           "held_0c000000"
         ]
       ],
-      "milliseconds": 1564,
-      "samples": 4
+      "milliseconds": 4435,
+      "samples": 25
     },
     {
       "task": [
@@ -154,8 +339,8 @@
           "held_14000000"
         ]
       ],
-      "milliseconds": 2310,
-      "samples": 4
+      "milliseconds": 6594,
+      "samples": 20
     },
     {
       "task": [
@@ -165,8 +350,8 @@
           "held_18000000"
         ]
       ],
-      "milliseconds": 2344,
-      "samples": 4
+      "milliseconds": 5764,
+      "samples": 19
     },
     {
       "task": [
@@ -176,8 +361,8 @@
           "held_24000000"
         ]
       ],
-      "milliseconds": 2263,
-      "samples": 4
+      "milliseconds": 5660,
+      "samples": 20
     },
     {
       "task": [
@@ -187,8 +372,8 @@
           "held_28000000"
         ]
       ],
-      "milliseconds": 2273,
-      "samples": 4
+      "milliseconds": 5630,
+      "samples": 21
     },
     {
       "task": [
@@ -198,8 +383,8 @@
           "held_48000000"
         ]
       ],
-      "milliseconds": 2255,
-      "samples": 4
+      "milliseconds": 5631,
+      "samples": 22
     },
     {
       "task": [
@@ -209,8 +394,8 @@
           "held_88000000"
         ]
       ],
-      "milliseconds": 2306,
-      "samples": 4
+      "milliseconds": 5991,
+      "samples": 19
     },
     {
       "task": [
@@ -220,8 +405,8 @@
           "kill_switch"
         ]
       ],
-      "milliseconds": 3379,
-      "samples": 4
+      "milliseconds": 9377,
+      "samples": 22
     },
     {
       "task": [
@@ -231,8 +416,8 @@
           "normal"
         ]
       ],
-      "milliseconds": 4287,
-      "samples": 4
+      "milliseconds": 10061,
+      "samples": 20
     },
     {
       "task": [
@@ -242,8 +427,8 @@
           "normal_blank"
         ]
       ],
-      "milliseconds": 3138,
-      "samples": 1
+      "milliseconds": 9680,
+      "samples": 4
     },
     {
       "task": [
@@ -253,8 +438,8 @@
           "panel_update"
         ]
       ],
-      "milliseconds": 39479,
-      "samples": 4
+      "milliseconds": 92250,
+      "samples": 20
     },
     {
       "task": [
@@ -264,8 +449,8 @@
           "update_offer"
         ]
       ],
-      "milliseconds": 2516,
-      "samples": 4
+      "milliseconds": 7696,
+      "samples": 21
     },
     {
       "task": [
@@ -275,8 +460,8 @@
           0
         ]
       ],
-      "milliseconds": 8054,
-      "samples": 4
+      "milliseconds": 31788,
+      "samples": 21
     },
     {
       "task": [
@@ -286,8 +471,8 @@
           1
         ]
       ],
-      "milliseconds": 13063,
-      "samples": 4
+      "milliseconds": 56476,
+      "samples": 21
     },
     {
       "task": [
@@ -297,8 +482,8 @@
           2
         ]
       ],
-      "milliseconds": 7383,
-      "samples": 4
+      "milliseconds": 39799,
+      "samples": 22
     },
     {
       "task": [
@@ -308,8 +493,8 @@
           3
         ]
       ],
-      "milliseconds": 23860,
-      "samples": 4
+      "milliseconds": 75077,
+      "samples": 20
     },
     {
       "task": [
@@ -319,8 +504,96 @@
           4
         ]
       ],
-      "milliseconds": 26089,
-      "samples": 4
+      "milliseconds": 84181,
+      "samples": 22
+    },
+    {
+      "task": [
+        "card_error_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 30114,
+      "samples": 24
+    },
+    {
+      "task": [
+        "cut_groups_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 25320,
+      "samples": 25
+    },
+    {
+      "task": [
+        "cut_groups_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 53345,
+      "samples": 20
+    },
+    {
+      "task": [
+        "cut_groups_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 18436,
+      "samples": 23
+    },
+    {
+      "task": [
+        "cut_groups_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 49340,
+      "samples": 18
+    },
+    {
+      "task": [
+        "dev_mode_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 9110,
+      "samples": 21
+    },
+    {
+      "task": [
+        "dev_mode_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 159,
+      "samples": 23
+    },
+    {
+      "task": [
+        "dev_mode_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 9497,
+      "samples": 21
     },
     {
       "task": [
@@ -330,8 +603,8 @@
           0
         ]
       ],
-      "milliseconds": 4581,
-      "samples": 4
+      "milliseconds": 22080,
+      "samples": 20
     },
     {
       "task": [
@@ -341,8 +614,8 @@
           1
         ]
       ],
-      "milliseconds": 60419,
-      "samples": 4
+      "milliseconds": 122955,
+      "samples": 20
     },
     {
       "task": [
@@ -352,8 +625,8 @@
           2
         ]
       ],
-      "milliseconds": 7208,
-      "samples": 4
+      "milliseconds": 18513,
+      "samples": 20
     },
     {
       "task": [
@@ -363,8 +636,8 @@
           3
         ]
       ],
-      "milliseconds": 9009,
-      "samples": 4
+      "milliseconds": 32920,
+      "samples": 19
     },
     {
       "task": [
@@ -374,8 +647,8 @@
           4
         ]
       ],
-      "milliseconds": 2124,
-      "samples": 4
+      "milliseconds": 9741,
+      "samples": 19
     },
     {
       "task": [
@@ -385,8 +658,8 @@
           5
         ]
       ],
-      "milliseconds": 12771,
-      "samples": 4
+      "milliseconds": 53084,
+      "samples": 20
     },
     {
       "task": [
@@ -396,8 +669,8 @@
           6
         ]
       ],
-      "milliseconds": 2955,
-      "samples": 4
+      "milliseconds": 11808,
+      "samples": 22
     },
     {
       "task": [
@@ -407,8 +680,8 @@
           7
         ]
       ],
-      "milliseconds": 7561,
-      "samples": 4
+      "milliseconds": 27551,
+      "samples": 19
     },
     {
       "task": [
@@ -418,8 +691,8 @@
           0
         ]
       ],
-      "milliseconds": 3853,
-      "samples": 3
+      "milliseconds": 18076,
+      "samples": 16
     },
     {
       "task": [
@@ -429,8 +702,17 @@
           1
         ]
       ],
-      "milliseconds": 2841,
-      "samples": 3
+      "milliseconds": 24314,
+      "samples": 17
+    },
+    {
+      "task": [
+        "dsp_cases",
+        "cases_task",
+        []
+      ],
+      "milliseconds": 10399,
+      "samples": 21
     },
     {
       "task": [
@@ -440,8 +722,8 @@
           0
         ]
       ],
-      "milliseconds": 4554,
-      "samples": 3
+      "milliseconds": 27417,
+      "samples": 23
     },
     {
       "task": [
@@ -451,8 +733,8 @@
           1
         ]
       ],
-      "milliseconds": 13787,
-      "samples": 3
+      "milliseconds": 86686,
+      "samples": 21
     },
     {
       "task": [
@@ -462,8 +744,8 @@
           2
         ]
       ],
-      "milliseconds": 4387,
-      "samples": 3
+      "milliseconds": 24209,
+      "samples": 18
     },
     {
       "task": [
@@ -473,8 +755,8 @@
           3
         ]
       ],
-      "milliseconds": 19849,
-      "samples": 3
+      "milliseconds": 94260,
+      "samples": 21
     },
     {
       "task": [
@@ -484,8 +766,8 @@
           4
         ]
       ],
-      "milliseconds": 8929,
-      "samples": 3
+      "milliseconds": 40067,
+      "samples": 21
     },
     {
       "task": [
@@ -495,8 +777,96 @@
           5
         ]
       ],
-      "milliseconds": 15863,
-      "samples": 3
+      "milliseconds": 81086,
+      "samples": 19
+    },
+    {
+      "task": [
+        "fx_card_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 110599,
+      "samples": 22
+    },
+    {
+      "task": [
+        "fx_card_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 72787,
+      "samples": 22
+    },
+    {
+      "task": [
+        "fx_card_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 47189,
+      "samples": 19
+    },
+    {
+      "task": [
+        "grooves_scales_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 16759,
+      "samples": 7
+    },
+    {
+      "task": [
+        "grooves_scales_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 15486,
+      "samples": 6
+    },
+    {
+      "task": [
+        "grooves_scales_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 14896,
+      "samples": 6
+    },
+    {
+      "task": [
+        "grooves_scales_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 51176,
+      "samples": 7
+    },
+    {
+      "task": [
+        "grooves_scales_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 17013,
+      "samples": 7
     },
     {
       "task": [
@@ -506,8 +876,8 @@
           0
         ]
       ],
-      "milliseconds": 3222,
-      "samples": 1
+      "milliseconds": 18863,
+      "samples": 5
     },
     {
       "task": [
@@ -517,8 +887,8 @@
           1
         ]
       ],
-      "milliseconds": 19934,
-      "samples": 1
+      "milliseconds": 80792,
+      "samples": 5
     },
     {
       "task": [
@@ -528,8 +898,8 @@
           2
         ]
       ],
-      "milliseconds": 20502,
-      "samples": 1
+      "milliseconds": 68613,
+      "samples": 7
     },
     {
       "task": [
@@ -539,8 +909,8 @@
           3
         ]
       ],
-      "milliseconds": 4872,
-      "samples": 1
+      "milliseconds": 17977,
+      "samples": 6
     },
     {
       "task": [
@@ -550,8 +920,8 @@
           4
         ]
       ],
-      "milliseconds": 8782,
-      "samples": 1
+      "milliseconds": 40664,
+      "samples": 7
     },
     {
       "task": [
@@ -561,8 +931,8 @@
           5
         ]
       ],
-      "milliseconds": 11437,
-      "samples": 1
+      "milliseconds": 101672,
+      "samples": 6
     },
     {
       "task": [
@@ -572,8 +942,8 @@
           6
         ]
       ],
-      "milliseconds": 3531,
-      "samples": 1
+      "milliseconds": 20888,
+      "samples": 7
     },
     {
       "task": [
@@ -583,8 +953,140 @@
           7
         ]
       ],
-      "milliseconds": 3851,
-      "samples": 1
+      "milliseconds": 20236,
+      "samples": 7
+    },
+    {
+      "task": [
+        "ht_osc_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 24016,
+      "samples": 2
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 32361,
+      "samples": 16
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 41869,
+      "samples": 15
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 18715,
+      "samples": 16
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 51003,
+      "samples": 17
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 21688,
+      "samples": 16
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 23647,
+      "samples": 15
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 20790,
+      "samples": 16
+    },
+    {
+      "task": [
+        "import_preview_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 21522,
+      "samples": 17
+    },
+    {
+      "task": [
+        "import_slots_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 65030,
+      "samples": 17
+    },
+    {
+      "task": [
+        "import_slots_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 72604,
+      "samples": 16
+    },
+    {
+      "task": [
+        "import_slots_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 14158,
+      "samples": 16
     },
     {
       "task": [
@@ -594,8 +1096,8 @@
           0
         ]
       ],
-      "milliseconds": 1748,
-      "samples": 4
+      "milliseconds": 9168,
+      "samples": 18
     },
     {
       "task": [
@@ -605,8 +1107,162 @@
           1
         ]
       ],
-      "milliseconds": 8653,
-      "samples": 4
+      "milliseconds": 38202,
+      "samples": 21
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 79,
+      "samples": 21
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 95,
+      "samples": 24
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 93,
+      "samples": 22
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 102,
+      "samples": 22
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 105,
+      "samples": 24
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 9228,
+      "samples": 21
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 95,
+      "samples": 24
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 94,
+      "samples": 22
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 100,
+      "samples": 22
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 105,
+      "samples": 24
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 93,
+      "samples": 24
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 93,
+      "samples": 22
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 98,
+      "samples": 22
+    },
+    {
+      "task": [
+        "lang_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 104,
+      "samples": 24
     },
     {
       "task": [
@@ -616,8 +1272,8 @@
           0
         ]
       ],
-      "milliseconds": 18667,
-      "samples": 4
+      "milliseconds": 38154,
+      "samples": 20
     },
     {
       "task": [
@@ -627,8 +1283,8 @@
           1
         ]
       ],
-      "milliseconds": 13404,
-      "samples": 4
+      "milliseconds": 27999,
+      "samples": 21
     },
     {
       "task": [
@@ -638,8 +1294,19 @@
           0
         ]
       ],
-      "milliseconds": 40942,
-      "samples": 3
+      "milliseconds": 90306,
+      "samples": 16
+    },
+    {
+      "task": [
+        "loadbar_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 95564,
+      "samples": 16
     },
     {
       "task": [
@@ -649,8 +1316,8 @@
           1
         ]
       ],
-      "milliseconds": 13006,
-      "samples": 3
+      "milliseconds": 26593,
+      "samples": 15
     },
     {
       "task": [
@@ -660,8 +1327,8 @@
           2
         ]
       ],
-      "milliseconds": 17253,
-      "samples": 3
+      "milliseconds": 21259,
+      "samples": 16
     },
     {
       "task": [
@@ -671,8 +1338,8 @@
           3
         ]
       ],
-      "milliseconds": 5320,
-      "samples": 3
+      "milliseconds": 12531,
+      "samples": 16
     },
     {
       "task": [
@@ -682,8 +1349,8 @@
           4
         ]
       ],
-      "milliseconds": 57301,
-      "samples": 3
+      "milliseconds": 104686,
+      "samples": 16
     },
     {
       "task": [
@@ -693,8 +1360,8 @@
           5
         ]
       ],
-      "milliseconds": 5486,
-      "samples": 3
+      "milliseconds": 25266,
+      "samples": 16
     },
     {
       "task": [
@@ -704,8 +1371,8 @@
           6
         ]
       ],
-      "milliseconds": 23872,
-      "samples": 3
+      "milliseconds": 93756,
+      "samples": 12
     },
     {
       "task": [
@@ -715,8 +1382,8 @@
           7
         ]
       ],
-      "milliseconds": 11057,
-      "samples": 3
+      "milliseconds": 22497,
+      "samples": 13
     },
     {
       "task": [
@@ -726,8 +1393,19 @@
           8
         ]
       ],
-      "milliseconds": 26877,
-      "samples": 3
+      "milliseconds": 47706,
+      "samples": 15
+    },
+    {
+      "task": [
+        "loadbar_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 42934,
+      "samples": 14
     },
     {
       "task": [
@@ -737,8 +1415,52 @@
           0
         ]
       ],
-      "milliseconds": 7767,
-      "samples": 4
+      "milliseconds": 33917,
+      "samples": 20
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 64881,
+      "samples": 25
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 45030,
+      "samples": 20
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 20353,
+      "samples": 23
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 53017,
+      "samples": 18
     },
     {
       "task": [
@@ -748,8 +1470,8 @@
           1
         ]
       ],
-      "milliseconds": 38383,
-      "samples": 4
+      "milliseconds": 115814,
+      "samples": 23
     },
     {
       "task": [
@@ -759,8 +1481,8 @@
           2
         ]
       ],
-      "milliseconds": 21906,
-      "samples": 4
+      "milliseconds": 70427,
+      "samples": 21
     },
     {
       "task": [
@@ -770,8 +1492,8 @@
           3
         ]
       ],
-      "milliseconds": 31283,
-      "samples": 4
+      "milliseconds": 144929,
+      "samples": 20
     },
     {
       "task": [
@@ -781,8 +1503,8 @@
           4
         ]
       ],
-      "milliseconds": 3768,
-      "samples": 4
+      "milliseconds": 15662,
+      "samples": 21
     },
     {
       "task": [
@@ -792,8 +1514,52 @@
           5
         ]
       ],
-      "milliseconds": 31508,
-      "samples": 4
+      "milliseconds": 114788,
+      "samples": 22
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 190712,
+      "samples": 29
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 15231,
+      "samples": 20
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 41004,
+      "samples": 23
+    },
+    {
+      "task": [
+        "menu_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 78953,
+      "samples": 18
     },
     {
       "task": [
@@ -803,8 +1569,8 @@
           0
         ]
       ],
-      "milliseconds": 64540,
-      "samples": 4
+      "milliseconds": 261482,
+      "samples": 21
     },
     {
       "task": [
@@ -814,8 +1580,8 @@
           10
         ]
       ],
-      "milliseconds": 38448,
-      "samples": 4
+      "milliseconds": 73776,
+      "samples": 21
     },
     {
       "task": [
@@ -825,8 +1591,8 @@
           11
         ]
       ],
-      "milliseconds": 17167,
-      "samples": 4
+      "milliseconds": 99231,
+      "samples": 22
     },
     {
       "task": [
@@ -836,8 +1602,8 @@
           12
         ]
       ],
-      "milliseconds": 9510,
-      "samples": 4
+      "milliseconds": 129212,
+      "samples": 22
     },
     {
       "task": [
@@ -847,8 +1613,8 @@
           13
         ]
       ],
-      "milliseconds": 23902,
-      "samples": 4
+      "milliseconds": 95427,
+      "samples": 23
     },
     {
       "task": [
@@ -858,8 +1624,63 @@
           14
         ]
       ],
-      "milliseconds": 6958,
-      "samples": 4
+      "milliseconds": 47118,
+      "samples": 23
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          15
+        ]
+      ],
+      "milliseconds": 184416,
+      "samples": 25
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          16
+        ]
+      ],
+      "milliseconds": 29997,
+      "samples": 20
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          17
+        ]
+      ],
+      "milliseconds": 199380,
+      "samples": 23
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          18
+        ]
+      ],
+      "milliseconds": 134656,
+      "samples": 18
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          19
+        ]
+      ],
+      "milliseconds": 20035,
+      "samples": 25
     },
     {
       "task": [
@@ -869,8 +1690,52 @@
           1
         ]
       ],
-      "milliseconds": 13098,
-      "samples": 4
+      "milliseconds": 58857,
+      "samples": 20
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          20
+        ]
+      ],
+      "milliseconds": 145042,
+      "samples": 20
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          21
+        ]
+      ],
+      "milliseconds": 182448,
+      "samples": 23
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          22
+        ]
+      ],
+      "milliseconds": 93558,
+      "samples": 18
+    },
+    {
+      "task": [
+        "menu_cases",
+        "look_cases_task",
+        [
+          23
+        ]
+      ],
+      "milliseconds": 216803,
+      "samples": 25
     },
     {
       "task": [
@@ -880,8 +1745,8 @@
           2
         ]
       ],
-      "milliseconds": 13504,
-      "samples": 4
+      "milliseconds": 64397,
+      "samples": 20
     },
     {
       "task": [
@@ -891,8 +1756,8 @@
           3
         ]
       ],
-      "milliseconds": 16598,
-      "samples": 4
+      "milliseconds": 77646,
+      "samples": 21
     },
     {
       "task": [
@@ -902,8 +1767,8 @@
           4
         ]
       ],
-      "milliseconds": 11310,
-      "samples": 4
+      "milliseconds": 53621,
+      "samples": 20
     },
     {
       "task": [
@@ -913,8 +1778,8 @@
           5
         ]
       ],
-      "milliseconds": 10231,
-      "samples": 4
+      "milliseconds": 41023,
+      "samples": 23
     },
     {
       "task": [
@@ -924,8 +1789,8 @@
           6
         ]
       ],
-      "milliseconds": 8654,
-      "samples": 4
+      "milliseconds": 31946,
+      "samples": 23
     },
     {
       "task": [
@@ -935,8 +1800,8 @@
           7
         ]
       ],
-      "milliseconds": 8403,
-      "samples": 4
+      "milliseconds": 31725,
+      "samples": 22
     },
     {
       "task": [
@@ -946,8 +1811,8 @@
           8
         ]
       ],
-      "milliseconds": 23309,
-      "samples": 4
+      "milliseconds": 62690,
+      "samples": 20
     },
     {
       "task": [
@@ -957,8 +1822,8 @@
           9
         ]
       ],
-      "milliseconds": 14169,
-      "samples": 4
+      "milliseconds": 100887,
+      "samples": 22
     },
     {
       "task": [
@@ -966,8 +1831,8 @@
         "settings_cases_task",
         []
       ],
-      "milliseconds": 32670,
-      "samples": 4
+      "milliseconds": 132023,
+      "samples": 22
     },
     {
       "task": [
@@ -975,8 +1840,8 @@
         "switch_cases_task",
         []
       ],
-      "milliseconds": 22296,
-      "samples": 4
+      "milliseconds": 54857,
+      "samples": 28
     },
     {
       "task": [
@@ -986,8 +1851,41 @@
           0
         ]
       ],
-      "milliseconds": 5224,
-      "samples": 4
+      "milliseconds": 31195,
+      "samples": 22
+    },
+    {
+      "task": [
+        "migrate_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 10998,
+      "samples": 23
+    },
+    {
+      "task": [
+        "migrate_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 67343,
+      "samples": 18
+    },
+    {
+      "task": [
+        "migrate_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 21888,
+      "samples": 25
     },
     {
       "task": [
@@ -997,8 +1895,8 @@
           1
         ]
       ],
-      "milliseconds": 2469,
-      "samples": 4
+      "milliseconds": 12169,
+      "samples": 21
     },
     {
       "task": [
@@ -1008,8 +1906,8 @@
           2
         ]
       ],
-      "milliseconds": 4294,
-      "samples": 4
+      "milliseconds": 17391,
+      "samples": 22
     },
     {
       "task": [
@@ -1019,8 +1917,8 @@
           3
         ]
       ],
-      "milliseconds": 5667,
-      "samples": 4
+      "milliseconds": 31387,
+      "samples": 22
     },
     {
       "task": [
@@ -1030,8 +1928,8 @@
           4
         ]
       ],
-      "milliseconds": 4683,
-      "samples": 4
+      "milliseconds": 22900,
+      "samples": 21
     },
     {
       "task": [
@@ -1041,8 +1939,8 @@
           5
         ]
       ],
-      "milliseconds": 3612,
-      "samples": 4
+      "milliseconds": 12479,
+      "samples": 24
     },
     {
       "task": [
@@ -1052,8 +1950,8 @@
           6
         ]
       ],
-      "milliseconds": 8247,
-      "samples": 4
+      "milliseconds": 41908,
+      "samples": 23
     },
     {
       "task": [
@@ -1063,8 +1961,30 @@
           7
         ]
       ],
-      "milliseconds": 13397,
-      "samples": 4
+      "milliseconds": 56089,
+      "samples": 24
+    },
+    {
+      "task": [
+        "migrate_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 60789,
+      "samples": 25
+    },
+    {
+      "task": [
+        "migrate_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 55536,
+      "samples": 20
     },
     {
       "task": [
@@ -1074,8 +1994,8 @@
           0
         ]
       ],
-      "milliseconds": 18887,
-      "samples": 4
+      "milliseconds": 49741,
+      "samples": 20
     },
     {
       "task": [
@@ -1085,8 +2005,8 @@
           1
         ]
       ],
-      "milliseconds": 39097,
-      "samples": 4
+      "milliseconds": 81155,
+      "samples": 21
     },
     {
       "task": [
@@ -1096,8 +2016,8 @@
           2
         ]
       ],
-      "milliseconds": 9613,
-      "samples": 4
+      "milliseconds": 38974,
+      "samples": 18
     },
     {
       "task": [
@@ -1107,8 +2027,8 @@
           3
         ]
       ],
-      "milliseconds": 3289,
-      "samples": 4
+      "milliseconds": 27192,
+      "samples": 20
     },
     {
       "task": [
@@ -1118,8 +2038,8 @@
           4
         ]
       ],
-      "milliseconds": 24023,
-      "samples": 4
+      "milliseconds": 64923,
+      "samples": 21
     },
     {
       "task": [
@@ -1129,8 +2049,8 @@
           5
         ]
       ],
-      "milliseconds": 46608,
-      "samples": 4
+      "milliseconds": 94787,
+      "samples": 20
     },
     {
       "task": [
@@ -1140,8 +2060,8 @@
           6
         ]
       ],
-      "milliseconds": 20213,
-      "samples": 4
+      "milliseconds": 72501,
+      "samples": 23
     },
     {
       "task": [
@@ -1151,8 +2071,8 @@
           7
         ]
       ],
-      "milliseconds": 26265,
-      "samples": 4
+      "milliseconds": 102416,
+      "samples": 21
     },
     {
       "task": [
@@ -1162,8 +2082,182 @@
           8
         ]
       ],
-      "milliseconds": 2241,
-      "samples": 4
+      "milliseconds": 20472,
+      "samples": 22
+    },
+    {
+      "task": [
+        "note_assist_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 37048,
+      "samples": 17
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 14635,
+      "samples": 18
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 30246,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 32422,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 46460,
+      "samples": 18
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 33256,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 13924,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 16597,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 15104,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 35879,
+      "samples": 18
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 16720,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 35442,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 34414,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 35681,
+      "samples": 18
+    },
+    {
+      "task": [
+        "paint_osc_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 14478,
+      "samples": 19
+    },
+    {
+      "task": [
+        "paint_osc_dsp_cases",
+        "cases_task",
+        []
+      ],
+      "milliseconds": 190216,
+      "samples": 12
     },
     {
       "task": [
@@ -1173,8 +2267,8 @@
           "blechy"
         ]
       ],
-      "milliseconds": 3387,
-      "samples": 4
+      "milliseconds": 15183,
+      "samples": 20
     },
     {
       "task": [
@@ -1184,8 +2278,8 @@
           "edit"
         ]
       ],
-      "milliseconds": 2997,
-      "samples": 4
+      "milliseconds": 14153,
+      "samples": 23
     },
     {
       "task": [
@@ -1195,8 +2289,8 @@
           "edit_stock"
         ]
       ],
-      "milliseconds": 3058,
-      "samples": 4
+      "milliseconds": 13200,
+      "samples": 22
     },
     {
       "task": [
@@ -1206,8 +2300,8 @@
           "exit"
         ]
       ],
-      "milliseconds": 1854,
-      "samples": 4
+      "milliseconds": 8739,
+      "samples": 22
     },
     {
       "task": [
@@ -1217,8 +2311,30 @@
           "exit_stock"
         ]
       ],
-      "milliseconds": 1919,
-      "samples": 4
+      "milliseconds": 10072,
+      "samples": 20
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "key_normal"
+        ]
+      ],
+      "milliseconds": 17961,
+      "samples": 21
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "key_normal_stock"
+        ]
+      ],
+      "milliseconds": 17909,
+      "samples": 21
     },
     {
       "task": [
@@ -1228,8 +2344,8 @@
           "mains"
         ]
       ],
-      "milliseconds": 2243,
-      "samples": 4
+      "milliseconds": 9259,
+      "samples": 22
     },
     {
       "task": [
@@ -1239,8 +2355,8 @@
           "plain"
         ]
       ],
-      "milliseconds": 1834,
-      "samples": 4
+      "milliseconds": 8726,
+      "samples": 23
     },
     {
       "task": [
@@ -1250,8 +2366,96 @@
           "plain_stock"
         ]
       ],
-      "milliseconds": 1836,
-      "samples": 4
+      "milliseconds": 8076,
+      "samples": 23
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "stall_busy"
+        ]
+      ],
+      "milliseconds": 71855,
+      "samples": 21
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "stall_busy_stock"
+        ]
+      ],
+      "milliseconds": 124891,
+      "samples": 21
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "stall_guards"
+        ]
+      ],
+      "milliseconds": 105916,
+      "samples": 23
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "stall_no_response"
+        ]
+      ],
+      "milliseconds": 43559,
+      "samples": 23
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "stall_read_timeout"
+        ]
+      ],
+      "milliseconds": 35379,
+      "samples": 21
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "stall_short"
+        ]
+      ],
+      "milliseconds": 109327,
+      "samples": 21
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "unplug"
+        ]
+      ],
+      "milliseconds": 9200,
+      "samples": 23
+    },
+    {
+      "task": [
+        "power_off_cases",
+        "run_task",
+        [
+          "update_hold"
+        ]
+      ],
+      "milliseconds": 293456,
+      "samples": 21
     },
     {
       "task": [
@@ -1259,8 +2463,8 @@
         "cases_task",
         []
       ],
-      "milliseconds": 23543,
-      "samples": 3
+      "milliseconds": 200026,
+      "samples": 25
     },
     {
       "task": [
@@ -1270,8 +2474,8 @@
           0
         ]
       ],
-      "milliseconds": 9853,
-      "samples": 4
+      "milliseconds": 48591,
+      "samples": 23
     },
     {
       "task": [
@@ -1281,8 +2485,8 @@
           10
         ]
       ],
-      "milliseconds": 15833,
-      "samples": 4
+      "milliseconds": 39190,
+      "samples": 21
     },
     {
       "task": [
@@ -1292,8 +2496,8 @@
           11
         ]
       ],
-      "milliseconds": 32162,
-      "samples": 4
+      "milliseconds": 104539,
+      "samples": 19
     },
     {
       "task": [
@@ -1303,8 +2507,8 @@
           12
         ]
       ],
-      "milliseconds": 25209,
-      "samples": 4
+      "milliseconds": 56705,
+      "samples": 20
     },
     {
       "task": [
@@ -1314,8 +2518,8 @@
           13
         ]
       ],
-      "milliseconds": 10584,
-      "samples": 4
+      "milliseconds": 31024,
+      "samples": 23
     },
     {
       "task": [
@@ -1325,8 +2529,8 @@
           14
         ]
       ],
-      "milliseconds": 18938,
-      "samples": 4
+      "milliseconds": 53405,
+      "samples": 20
     },
     {
       "task": [
@@ -1336,8 +2540,8 @@
           15
         ]
       ],
-      "milliseconds": 15133,
-      "samples": 4
+      "milliseconds": 66184,
+      "samples": 17
     },
     {
       "task": [
@@ -1347,8 +2551,8 @@
           16
         ]
       ],
-      "milliseconds": 18209,
-      "samples": 4
+      "milliseconds": 52160,
+      "samples": 20
     },
     {
       "task": [
@@ -1358,8 +2562,8 @@
           17
         ]
       ],
-      "milliseconds": 13996,
-      "samples": 4
+      "milliseconds": 46387,
+      "samples": 21
     },
     {
       "task": [
@@ -1369,8 +2573,8 @@
           18
         ]
       ],
-      "milliseconds": 33154,
-      "samples": 4
+      "milliseconds": 89734,
+      "samples": 20
     },
     {
       "task": [
@@ -1380,8 +2584,8 @@
           19
         ]
       ],
-      "milliseconds": 15840,
-      "samples": 4
+      "milliseconds": 46580,
+      "samples": 22
     },
     {
       "task": [
@@ -1391,8 +2595,8 @@
           1
         ]
       ],
-      "milliseconds": 15867,
-      "samples": 4
+      "milliseconds": 58265,
+      "samples": 22
     },
     {
       "task": [
@@ -1402,8 +2606,8 @@
           20
         ]
       ],
-      "milliseconds": 12790,
-      "samples": 4
+      "milliseconds": 37076,
+      "samples": 18
     },
     {
       "task": [
@@ -1413,8 +2617,19 @@
           21
         ]
       ],
-      "milliseconds": 13290,
-      "samples": 4
+      "milliseconds": 37187,
+      "samples": 19
+    },
+    {
+      "task": [
+        "pswitch_cases",
+        "cases_task",
+        [
+          22
+        ]
+      ],
+      "milliseconds": 56709,
+      "samples": 18
     },
     {
       "task": [
@@ -1424,8 +2639,8 @@
           2
         ]
       ],
-      "milliseconds": 7572,
-      "samples": 4
+      "milliseconds": 33193,
+      "samples": 22
     },
     {
       "task": [
@@ -1435,8 +2650,8 @@
           3
         ]
       ],
-      "milliseconds": 6633,
-      "samples": 4
+      "milliseconds": 24335,
+      "samples": 20
     },
     {
       "task": [
@@ -1446,8 +2661,8 @@
           4
         ]
       ],
-      "milliseconds": 8838,
-      "samples": 4
+      "milliseconds": 36431,
+      "samples": 22
     },
     {
       "task": [
@@ -1457,8 +2672,8 @@
           5
         ]
       ],
-      "milliseconds": 17878,
-      "samples": 4
+      "milliseconds": 63060,
+      "samples": 21
     },
     {
       "task": [
@@ -1468,8 +2683,8 @@
           6
         ]
       ],
-      "milliseconds": 17548,
-      "samples": 4
+      "milliseconds": 68360,
+      "samples": 19
     },
     {
       "task": [
@@ -1479,8 +2694,8 @@
           7
         ]
       ],
-      "milliseconds": 4637,
-      "samples": 4
+      "milliseconds": 21222,
+      "samples": 20
     },
     {
       "task": [
@@ -1490,8 +2705,8 @@
           8
         ]
       ],
-      "milliseconds": 10026,
-      "samples": 4
+      "milliseconds": 36030,
+      "samples": 21
     },
     {
       "task": [
@@ -1501,8 +2716,8 @@
           9
         ]
       ],
-      "milliseconds": 10026,
-      "samples": 4
+      "milliseconds": 40638,
+      "samples": 20
     },
     {
       "task": [
@@ -1512,8 +2727,8 @@
           0
         ]
       ],
-      "milliseconds": 4000,
-      "samples": 4
+      "milliseconds": 18703,
+      "samples": 22
     },
     {
       "task": [
@@ -1523,8 +2738,8 @@
           10
         ]
       ],
-      "milliseconds": 6135,
-      "samples": 4
+      "milliseconds": 22933,
+      "samples": 21
     },
     {
       "task": [
@@ -1534,8 +2749,8 @@
           11
         ]
       ],
-      "milliseconds": 73287,
-      "samples": 4
+      "milliseconds": 203102,
+      "samples": 17
     },
     {
       "task": [
@@ -1545,8 +2760,8 @@
           12
         ]
       ],
-      "milliseconds": 23235,
-      "samples": 4
+      "milliseconds": 107903,
+      "samples": 20
     },
     {
       "task": [
@@ -1556,8 +2771,8 @@
           13
         ]
       ],
-      "milliseconds": 6149,
-      "samples": 4
+      "milliseconds": 24013,
+      "samples": 23
     },
     {
       "task": [
@@ -1567,8 +2782,8 @@
           14
         ]
       ],
-      "milliseconds": 44252,
-      "samples": 4
+      "milliseconds": 87822,
+      "samples": 22
     },
     {
       "task": [
@@ -1578,8 +2793,8 @@
           15
         ]
       ],
-      "milliseconds": 128376,
-      "samples": 4
+      "milliseconds": 278090,
+      "samples": 21
     },
     {
       "task": [
@@ -1589,8 +2804,41 @@
           16
         ]
       ],
-      "milliseconds": 105018,
-      "samples": 4
+      "milliseconds": 215997,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          17
+        ]
+      ],
+      "milliseconds": 63885,
+      "samples": 23
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          18
+        ]
+      ],
+      "milliseconds": 120388,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          19
+        ]
+      ],
+      "milliseconds": 147564,
+      "samples": 22
     },
     {
       "task": [
@@ -1600,8 +2848,118 @@
           1
         ]
       ],
-      "milliseconds": 15492,
-      "samples": 4
+      "milliseconds": 24688,
+      "samples": 23
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          20
+        ]
+      ],
+      "milliseconds": 76434,
+      "samples": 19
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          21
+        ]
+      ],
+      "milliseconds": 37659,
+      "samples": 23
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          22
+        ]
+      ],
+      "milliseconds": 52010,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          23
+        ]
+      ],
+      "milliseconds": 47459,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          24
+        ]
+      ],
+      "milliseconds": 191701,
+      "samples": 19
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          25
+        ]
+      ],
+      "milliseconds": 129735,
+      "samples": 27
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          26
+        ]
+      ],
+      "milliseconds": 60672,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          27
+        ]
+      ],
+      "milliseconds": 46719,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          28
+        ]
+      ],
+      "milliseconds": 26956,
+      "samples": 19
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          29
+        ]
+      ],
+      "milliseconds": 38093,
+      "samples": 23
     },
     {
       "task": [
@@ -1611,8 +2969,74 @@
           2
         ]
       ],
-      "milliseconds": 14075,
-      "samples": 4
+      "milliseconds": 32411,
+      "samples": 20
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          30
+        ]
+      ],
+      "milliseconds": 189086,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          31
+        ]
+      ],
+      "milliseconds": 49943,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          32
+        ]
+      ],
+      "milliseconds": 79721,
+      "samples": 19
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          33
+        ]
+      ],
+      "milliseconds": 27176,
+      "samples": 23
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          34
+        ]
+      ],
+      "milliseconds": 73327,
+      "samples": 22
+    },
+    {
+      "task": [
+        "remote_cases",
+        "cases_task",
+        [
+          35
+        ]
+      ],
+      "milliseconds": 32904,
+      "samples": 22
     },
     {
       "task": [
@@ -1622,8 +3046,8 @@
           3
         ]
       ],
-      "milliseconds": 16346,
-      "samples": 4
+      "milliseconds": 50363,
+      "samples": 23
     },
     {
       "task": [
@@ -1633,8 +3057,8 @@
           4
         ]
       ],
-      "milliseconds": 19259,
-      "samples": 4
+      "milliseconds": 65288,
+      "samples": 21
     },
     {
       "task": [
@@ -1644,8 +3068,8 @@
           5
         ]
       ],
-      "milliseconds": 17034,
-      "samples": 4
+      "milliseconds": 76462,
+      "samples": 22
     },
     {
       "task": [
@@ -1655,8 +3079,8 @@
           6
         ]
       ],
-      "milliseconds": 39993,
-      "samples": 4
+      "milliseconds": 82154,
+      "samples": 19
     },
     {
       "task": [
@@ -1666,8 +3090,8 @@
           7
         ]
       ],
-      "milliseconds": 11569,
-      "samples": 4
+      "milliseconds": 33069,
+      "samples": 24
     },
     {
       "task": [
@@ -1677,8 +3101,8 @@
           8
         ]
       ],
-      "milliseconds": 39380,
-      "samples": 4
+      "milliseconds": 123914,
+      "samples": 24
     },
     {
       "task": [
@@ -1688,8 +3112,151 @@
           9
         ]
       ],
-      "milliseconds": 16799,
-      "samples": 4
+      "milliseconds": 44369,
+      "samples": 20
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 32083,
+      "samples": 18
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 95593,
+      "samples": 18
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 55396,
+      "samples": 19
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 58924,
+      "samples": 18
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 24008,
+      "samples": 20
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 188223,
+      "samples": 17
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 21569,
+      "samples": 19
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 74250,
+      "samples": 18
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 31202,
+      "samples": 20
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 36253,
+      "samples": 18
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 20378,
+      "samples": 19
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 56396,
+      "samples": 18
+    },
+    {
+      "task": [
+        "sample_category_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 106522,
+      "samples": 20
     },
     {
       "task": [
@@ -1699,8 +3266,8 @@
           0
         ]
       ],
-      "milliseconds": 5667,
-      "samples": 3
+      "milliseconds": 22936,
+      "samples": 16
     },
     {
       "task": [
@@ -1710,8 +3277,8 @@
           1
         ]
       ],
-      "milliseconds": 17828,
-      "samples": 3
+      "milliseconds": 73236,
+      "samples": 17
     },
     {
       "task": [
@@ -1721,8 +3288,8 @@
           2
         ]
       ],
-      "milliseconds": 3784,
-      "samples": 3
+      "milliseconds": 14370,
+      "samples": 17
     },
     {
       "task": [
@@ -1732,8 +3299,8 @@
           3
         ]
       ],
-      "milliseconds": 5566,
-      "samples": 3
+      "milliseconds": 22124,
+      "samples": 13
     },
     {
       "task": [
@@ -1743,8 +3310,8 @@
           4
         ]
       ],
-      "milliseconds": 5431,
-      "samples": 3
+      "milliseconds": 20176,
+      "samples": 14
     },
     {
       "task": [
@@ -1754,8 +3321,8 @@
           5
         ]
       ],
-      "milliseconds": 3740,
-      "samples": 3
+      "milliseconds": 22206,
+      "samples": 14
     },
     {
       "task": [
@@ -1765,8 +3332,8 @@
           6
         ]
       ],
-      "milliseconds": 13218,
-      "samples": 3
+      "milliseconds": 25881,
+      "samples": 15
     },
     {
       "task": [
@@ -1776,8 +3343,118 @@
           0
         ]
       ],
-      "milliseconds": 5220,
-      "samples": 4
+      "milliseconds": 31188,
+      "samples": 29
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 101801,
+      "samples": 24
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 30747,
+      "samples": 28
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 119313,
+      "samples": 22
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 11896,
+      "samples": 30
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          14
+        ]
+      ],
+      "milliseconds": 16665,
+      "samples": 24
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          15
+        ]
+      ],
+      "milliseconds": 12932,
+      "samples": 27
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          16
+        ]
+      ],
+      "milliseconds": 23435,
+      "samples": 22
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          17
+        ]
+      ],
+      "milliseconds": 73520,
+      "samples": 29
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          18
+        ]
+      ],
+      "milliseconds": 107986,
+      "samples": 24
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          19
+        ]
+      ],
+      "milliseconds": 37941,
+      "samples": 28
     },
     {
       "task": [
@@ -1787,8 +3464,19 @@
           1
         ]
       ],
-      "milliseconds": 6500,
-      "samples": 4
+      "milliseconds": 22802,
+      "samples": 25
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          20
+        ]
+      ],
+      "milliseconds": 48563,
+      "samples": 22
     },
     {
       "task": [
@@ -1798,8 +3486,8 @@
           2
         ]
       ],
-      "milliseconds": 12577,
-      "samples": 4
+      "milliseconds": 25527,
+      "samples": 26
     },
     {
       "task": [
@@ -1809,8 +3497,8 @@
           3
         ]
       ],
-      "milliseconds": 59407,
-      "samples": 4
+      "milliseconds": 96129,
+      "samples": 26
     },
     {
       "task": [
@@ -1820,8 +3508,8 @@
           4
         ]
       ],
-      "milliseconds": 2574,
-      "samples": 4
+      "milliseconds": 38256,
+      "samples": 27
     },
     {
       "task": [
@@ -1831,8 +3519,8 @@
           5
         ]
       ],
-      "milliseconds": 4312,
-      "samples": 4
+      "milliseconds": 8718,
+      "samples": 29
     },
     {
       "task": [
@@ -1842,8 +3530,8 @@
           6
         ]
       ],
-      "milliseconds": 3267,
-      "samples": 4
+      "milliseconds": 11690,
+      "samples": 25
     },
     {
       "task": [
@@ -1853,8 +3541,8 @@
           7
         ]
       ],
-      "milliseconds": 9814,
-      "samples": 4
+      "milliseconds": 24748,
+      "samples": 27
     },
     {
       "task": [
@@ -1864,8 +3552,19 @@
           8
         ]
       ],
-      "milliseconds": 33142,
-      "samples": 4
+      "milliseconds": 12145,
+      "samples": 24
+    },
+    {
+      "task": [
+        "shortcut_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 59075,
+      "samples": 29
     },
     {
       "task": [
@@ -1875,8 +3574,8 @@
           0
         ]
       ],
-      "milliseconds": 754,
-      "samples": 3
+      "milliseconds": 3989,
+      "samples": 19
     },
     {
       "task": [
@@ -1886,8 +3585,8 @@
           1
         ]
       ],
-      "milliseconds": 963,
-      "samples": 3
+      "milliseconds": 3473,
+      "samples": 20
     },
     {
       "task": [
@@ -1897,8 +3596,8 @@
           2
         ]
       ],
-      "milliseconds": 1049,
-      "samples": 3
+      "milliseconds": 3837,
+      "samples": 21
     },
     {
       "task": [
@@ -1908,8 +3607,8 @@
           3
         ]
       ],
-      "milliseconds": 1031,
-      "samples": 3
+      "milliseconds": 4239,
+      "samples": 19
     },
     {
       "task": [
@@ -1919,8 +3618,8 @@
           4
         ]
       ],
-      "milliseconds": 1014,
-      "samples": 3
+      "milliseconds": 3565,
+      "samples": 23
     },
     {
       "task": [
@@ -1930,8 +3629,8 @@
           5
         ]
       ],
-      "milliseconds": 1041,
-      "samples": 3
+      "milliseconds": 3745,
+      "samples": 19
     },
     {
       "task": [
@@ -1941,8 +3640,8 @@
           6
         ]
       ],
-      "milliseconds": 759,
-      "samples": 3
+      "milliseconds": 3980,
+      "samples": 18
     },
     {
       "task": [
@@ -1952,8 +3651,8 @@
           7
         ]
       ],
-      "milliseconds": 1020,
-      "samples": 3
+      "milliseconds": 3968,
+      "samples": 20
     },
     {
       "task": [
@@ -1963,8 +3662,8 @@
           8
         ]
       ],
-      "milliseconds": 4622,
-      "samples": 3
+      "milliseconds": 21464,
+      "samples": 19
     },
     {
       "task": [
@@ -1974,8 +3673,8 @@
           0
         ]
       ],
-      "milliseconds": 5277,
-      "samples": 3
+      "milliseconds": 24620,
+      "samples": 15
     },
     {
       "task": [
@@ -1985,8 +3684,8 @@
           1
         ]
       ],
-      "milliseconds": 4619,
-      "samples": 3
+      "milliseconds": 18038,
+      "samples": 18
     },
     {
       "task": [
@@ -1996,8 +3695,8 @@
           2
         ]
       ],
-      "milliseconds": 8628,
-      "samples": 3
+      "milliseconds": 38966,
+      "samples": 14
     },
     {
       "task": [
@@ -2007,8 +3706,723 @@
           3
         ]
       ],
-      "milliseconds": 7783,
-      "samples": 3
+      "milliseconds": 32742,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 35257,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 12358,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 11547,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 15452,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 83908,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          14
+        ]
+      ],
+      "milliseconds": 151523,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          15
+        ]
+      ],
+      "milliseconds": 84745,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          16
+        ]
+      ],
+      "milliseconds": 694273,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          17
+        ]
+      ],
+      "milliseconds": 30403,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          18
+        ]
+      ],
+      "milliseconds": 26934,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          19
+        ]
+      ],
+      "milliseconds": 947136,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 20453,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          20
+        ]
+      ],
+      "milliseconds": 14520,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          21
+        ]
+      ],
+      "milliseconds": 7383,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          22
+        ]
+      ],
+      "milliseconds": 7767,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          23
+        ]
+      ],
+      "milliseconds": 158669,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          24
+        ]
+      ],
+      "milliseconds": 39257,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          25
+        ]
+      ],
+      "milliseconds": 138188,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          26
+        ]
+      ],
+      "milliseconds": 226371,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          27
+        ]
+      ],
+      "milliseconds": 60518,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          28
+        ]
+      ],
+      "milliseconds": 22739,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          29
+        ]
+      ],
+      "milliseconds": 21302,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 27703,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          30
+        ]
+      ],
+      "milliseconds": 386636,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          31
+        ]
+      ],
+      "milliseconds": 7359,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          32
+        ]
+      ],
+      "milliseconds": 18181,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          33
+        ]
+      ],
+      "milliseconds": 199833,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          34
+        ]
+      ],
+      "milliseconds": 16580,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          35
+        ]
+      ],
+      "milliseconds": 18993,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          36
+        ]
+      ],
+      "milliseconds": 88866,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          37
+        ]
+      ],
+      "milliseconds": 124366,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          38
+        ]
+      ],
+      "milliseconds": 94377,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          39
+        ]
+      ],
+      "milliseconds": 92163,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 23987,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          40
+        ]
+      ],
+      "milliseconds": 44169,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          41
+        ]
+      ],
+      "milliseconds": 110591,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          42
+        ]
+      ],
+      "milliseconds": 47638,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          43
+        ]
+      ],
+      "milliseconds": 69902,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          44
+        ]
+      ],
+      "milliseconds": 137642,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          45
+        ]
+      ],
+      "milliseconds": 42200,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          46
+        ]
+      ],
+      "milliseconds": 14977,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          47
+        ]
+      ],
+      "milliseconds": 26324,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          48
+        ]
+      ],
+      "milliseconds": 24639,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          49
+        ]
+      ],
+      "milliseconds": 15681,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 24827,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          50
+        ]
+      ],
+      "milliseconds": 17725,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          51
+        ]
+      ],
+      "milliseconds": 37435,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          52
+        ]
+      ],
+      "milliseconds": 69087,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          53
+        ]
+      ],
+      "milliseconds": 97521,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          54
+        ]
+      ],
+      "milliseconds": 20925,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          55
+        ]
+      ],
+      "milliseconds": 18359,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          56
+        ]
+      ],
+      "milliseconds": 17369,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          57
+        ]
+      ],
+      "milliseconds": 31280,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          58
+        ]
+      ],
+      "milliseconds": 11966,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          59
+        ]
+      ],
+      "milliseconds": 12544,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 42711,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          60
+        ]
+      ],
+      "milliseconds": 19960,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          61
+        ]
+      ],
+      "milliseconds": 28965,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          62
+        ]
+      ],
+      "milliseconds": 20363,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          63
+        ]
+      ],
+      "milliseconds": 48068,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          64
+        ]
+      ],
+      "milliseconds": 106189,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 9934,
+      "samples": 17
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 9045,
+      "samples": 15
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 20538,
+      "samples": 16
+    },
+    {
+      "task": [
+        "swap_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 42226,
+      "samples": 16
     },
     {
       "task": [
@@ -2018,8 +4432,8 @@
           0
         ]
       ],
-      "milliseconds": 29807,
-      "samples": 1
+      "milliseconds": 37719,
+      "samples": 5
     },
     {
       "task": [
@@ -2029,8 +4443,8 @@
           1
         ]
       ],
-      "milliseconds": 30439,
-      "samples": 1
+      "milliseconds": 37768,
+      "samples": 7
     },
     {
       "task": [
@@ -2040,8 +4454,8 @@
           2
         ]
       ],
-      "milliseconds": 32406,
-      "samples": 1
+      "milliseconds": 37259,
+      "samples": 8
     },
     {
       "task": [
@@ -2051,8 +4465,8 @@
           3
         ]
       ],
-      "milliseconds": 10379,
-      "samples": 1
+      "milliseconds": 28784,
+      "samples": 5
     },
     {
       "task": [
@@ -2062,8 +4476,8 @@
           4
         ]
       ],
-      "milliseconds": 27091,
-      "samples": 1
+      "milliseconds": 59977,
+      "samples": 7
     },
     {
       "task": [
@@ -2073,8 +4487,8 @@
           5
         ]
       ],
-      "milliseconds": 11431,
-      "samples": 1
+      "milliseconds": 17089,
+      "samples": 8
     },
     {
       "task": [
@@ -2084,8 +4498,8 @@
           6
         ]
       ],
-      "milliseconds": 36334,
-      "samples": 1
+      "milliseconds": 58962,
+      "samples": 6
     },
     {
       "task": [
@@ -2095,8 +4509,63 @@
           0
         ]
       ],
-      "milliseconds": 72722,
-      "samples": 4
+      "milliseconds": 383510,
+      "samples": 21
+    },
+    {
+      "task": [
+        "sysex_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 50157,
+      "samples": 22
+    },
+    {
+      "task": [
+        "sysex_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 97475,
+      "samples": 22
+    },
+    {
+      "task": [
+        "sysex_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 61084,
+      "samples": 21
+    },
+    {
+      "task": [
+        "sysex_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 75719,
+      "samples": 21
+    },
+    {
+      "task": [
+        "sysex_cases",
+        "cases_task",
+        [
+          14
+        ]
+      ],
+      "milliseconds": 36541,
+      "samples": 22
     },
     {
       "task": [
@@ -2106,8 +4575,8 @@
           1
         ]
       ],
-      "milliseconds": 7070,
-      "samples": 4
+      "milliseconds": 30613,
+      "samples": 21
     },
     {
       "task": [
@@ -2117,8 +4586,8 @@
           2
         ]
       ],
-      "milliseconds": 9153,
-      "samples": 4
+      "milliseconds": 33905,
+      "samples": 22
     },
     {
       "task": [
@@ -2128,8 +4597,8 @@
           3
         ]
       ],
-      "milliseconds": 3579,
-      "samples": 4
+      "milliseconds": 14035,
+      "samples": 20
     },
     {
       "task": [
@@ -2139,8 +4608,8 @@
           4
         ]
       ],
-      "milliseconds": 56669,
-      "samples": 4
+      "milliseconds": 317690,
+      "samples": 21
     },
     {
       "task": [
@@ -2150,8 +4619,8 @@
           5
         ]
       ],
-      "milliseconds": 11683,
-      "samples": 4
+      "milliseconds": 40991,
+      "samples": 19
     },
     {
       "task": [
@@ -2161,8 +4630,8 @@
           6
         ]
       ],
-      "milliseconds": 184373,
-      "samples": 4
+      "milliseconds": 856476,
+      "samples": 21
     },
     {
       "task": [
@@ -2172,8 +4641,8 @@
           7
         ]
       ],
-      "milliseconds": 12756,
-      "samples": 4
+      "milliseconds": 53030,
+      "samples": 24
     },
     {
       "task": [
@@ -2183,8 +4652,8 @@
           8
         ]
       ],
-      "milliseconds": 124300,
-      "samples": 4
+      "milliseconds": 552335,
+      "samples": 20
     },
     {
       "task": [
@@ -2194,8 +4663,8 @@
           9
         ]
       ],
-      "milliseconds": 38736,
-      "samples": 4
+      "milliseconds": 168605,
+      "samples": 20
     },
     {
       "task": [
@@ -2205,8 +4674,8 @@
           0
         ]
       ],
-      "milliseconds": 41253,
-      "samples": 4
+      "milliseconds": 136266,
+      "samples": 24
     },
     {
       "task": [
@@ -2216,8 +4685,8 @@
           10
         ]
       ],
-      "milliseconds": 4741,
-      "samples": 4
+      "milliseconds": 18171,
+      "samples": 23
     },
     {
       "task": [
@@ -2227,8 +4696,8 @@
           11
         ]
       ],
-      "milliseconds": 10970,
-      "samples": 4
+      "milliseconds": 33261,
+      "samples": 19
     },
     {
       "task": [
@@ -2238,8 +4707,19 @@
           12
         ]
       ],
-      "milliseconds": 3795,
-      "samples": 4
+      "milliseconds": 12681,
+      "samples": 20
+    },
+    {
+      "task": [
+        "tap_motion_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 23479,
+      "samples": 23
     },
     {
       "task": [
@@ -2249,8 +4729,8 @@
           1
         ]
       ],
-      "milliseconds": 13943,
-      "samples": 4
+      "milliseconds": 35076,
+      "samples": 23
     },
     {
       "task": [
@@ -2260,8 +4740,8 @@
           2
         ]
       ],
-      "milliseconds": 14940,
-      "samples": 4
+      "milliseconds": 47109,
+      "samples": 22
     },
     {
       "task": [
@@ -2271,8 +4751,8 @@
           3
         ]
       ],
-      "milliseconds": 2386,
-      "samples": 4
+      "milliseconds": 8206,
+      "samples": 25
     },
     {
       "task": [
@@ -2282,8 +4762,8 @@
           4
         ]
       ],
-      "milliseconds": 22044,
-      "samples": 4
+      "milliseconds": 59459,
+      "samples": 22
     },
     {
       "task": [
@@ -2293,8 +4773,8 @@
           5
         ]
       ],
-      "milliseconds": 57172,
-      "samples": 4
+      "milliseconds": 147223,
+      "samples": 22
     },
     {
       "task": [
@@ -2304,8 +4784,8 @@
           6
         ]
       ],
-      "milliseconds": 7468,
-      "samples": 4
+      "milliseconds": 22512,
+      "samples": 22
     },
     {
       "task": [
@@ -2315,8 +4795,8 @@
           7
         ]
       ],
-      "milliseconds": 23338,
-      "samples": 4
+      "milliseconds": 76429,
+      "samples": 22
     },
     {
       "task": [
@@ -2326,8 +4806,8 @@
           8
         ]
       ],
-      "milliseconds": 3930,
-      "samples": 4
+      "milliseconds": 14100,
+      "samples": 24
     },
     {
       "task": [
@@ -2337,8 +4817,8 @@
           9
         ]
       ],
-      "milliseconds": 2727,
-      "samples": 4
+      "milliseconds": 9697,
+      "samples": 21
     },
     {
       "task": [
@@ -2348,8 +4828,8 @@
           0
         ]
       ],
-      "milliseconds": 5123,
-      "samples": 4
+      "milliseconds": 24826,
+      "samples": 27
     },
     {
       "task": [
@@ -2359,8 +4839,8 @@
           1
         ]
       ],
-      "milliseconds": 11628,
-      "samples": 4
+      "milliseconds": 45596,
+      "samples": 24
     },
     {
       "task": [
@@ -2370,8 +4850,8 @@
           2
         ]
       ],
-      "milliseconds": 4083,
-      "samples": 4
+      "milliseconds": 18819,
+      "samples": 24
     },
     {
       "task": [
@@ -2381,8 +4861,8 @@
           3
         ]
       ],
-      "milliseconds": 3763,
-      "samples": 4
+      "milliseconds": 20025,
+      "samples": 26
     },
     {
       "task": [
@@ -2392,8 +4872,8 @@
           4
         ]
       ],
-      "milliseconds": 7113,
-      "samples": 4
+      "milliseconds": 32244,
+      "samples": 25
     },
     {
       "task": [
@@ -2403,8 +4883,492 @@
           5
         ]
       ],
-      "milliseconds": 2461,
+      "milliseconds": 13405,
+      "samples": 23
+    },
+    {
+      "task": [
+        "tube_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 44094,
+      "samples": 20
+    },
+    {
+      "task": [
+        "tube_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 12463,
+      "samples": 20
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 32433,
+      "samples": 21
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 32772,
+      "samples": 19
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 32661,
+      "samples": 23
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 30957,
+      "samples": 23
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 29764,
+      "samples": 21
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 295384,
+      "samples": 19
+    },
+    {
+      "task": [
+        "update_guard_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 279314,
+      "samples": 22
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 17977,
+      "samples": 6
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          10
+        ]
+      ],
+      "milliseconds": 58468,
       "samples": 4
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          11
+        ]
+      ],
+      "milliseconds": 21172,
+      "samples": 7
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          12
+        ]
+      ],
+      "milliseconds": 18502,
+      "samples": 6
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          13
+        ]
+      ],
+      "milliseconds": 74811,
+      "samples": 5
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          14
+        ]
+      ],
+      "milliseconds": 163021,
+      "samples": 4
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          15
+        ]
+      ],
+      "milliseconds": 49300,
+      "samples": 7
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          16
+        ]
+      ],
+      "milliseconds": 19066,
+      "samples": 6
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          17
+        ]
+      ],
+      "milliseconds": 19045,
+      "samples": 5
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          18
+        ]
+      ],
+      "milliseconds": 63634,
+      "samples": 4
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          19
+        ]
+      ],
+      "milliseconds": 19844,
+      "samples": 7
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 21431,
+      "samples": 5
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          20
+        ]
+      ],
+      "milliseconds": 48513,
+      "samples": 6
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          21
+        ]
+      ],
+      "milliseconds": 49169,
+      "samples": 5
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 11276,
+      "samples": 4
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 14075,
+      "samples": 7
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 44934,
+      "samples": 6
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 58569,
+      "samples": 5
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 40928,
+      "samples": 4
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 6926,
+      "samples": 7
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 28372,
+      "samples": 6
+    },
+    {
+      "task": [
+        "user_samples_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 32051,
+      "samples": 5
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 35670,
+      "samples": 21
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 126353,
+      "samples": 22
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 125325,
+      "samples": 19
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          3
+        ]
+      ],
+      "milliseconds": 70796,
+      "samples": 20
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          4
+        ]
+      ],
+      "milliseconds": 27178,
+      "samples": 21
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          5
+        ]
+      ],
+      "milliseconds": 35921,
+      "samples": 22
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          6
+        ]
+      ],
+      "milliseconds": 9192,
+      "samples": 19
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          7
+        ]
+      ],
+      "milliseconds": 56465,
+      "samples": 20
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          8
+        ]
+      ],
+      "milliseconds": 28112,
+      "samples": 21
+    },
+    {
+      "task": [
+        "value_popup_cases",
+        "cases_task",
+        [
+          9
+        ]
+      ],
+      "milliseconds": 70251,
+      "samples": 22
+    },
+    {
+      "task": [
+        "voice_refresh_cases",
+        "cases_task",
+        [
+          0
+        ]
+      ],
+      "milliseconds": 9383,
+      "samples": 16
+    },
+    {
+      "task": [
+        "voice_refresh_cases",
+        "cases_task",
+        [
+          1
+        ]
+      ],
+      "milliseconds": 8071,
+      "samples": 16
+    },
+    {
+      "task": [
+        "voice_refresh_cases",
+        "cases_task",
+        [
+          2
+        ]
+      ],
+      "milliseconds": 9778,
+      "samples": 15
     }
   ]
 }
