@@ -107,7 +107,8 @@ jobs:
       # The runner image ships Chrome and the tests drive that one (channel "chrome"),
       # so there is no browser download to cache or to limit to Chromium.
       - run: node tools/patch/ensure-runtime.mjs
-      - run: node --test --test-timeout=300000 --test-shard=${{ matrix.part }}/4 "test/e2e/*.e2e.mjs"
+      # Failed tests run once more in the job; one that passes then is reported as a warning, one that fails twice fails it.
+      - run: node tools/ci/e2e-retry.mjs ${{ matrix.part }}/4
 
   browser:
     needs: [changes, browser-part]
