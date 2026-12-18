@@ -14,7 +14,8 @@ Menü BLECH, die Electribe läuft weiter.
 Alle Plugins werden beim Start geladen und laufen sofort: ein Plugin, das nur LEDs
 setzt oder Tasten umbelegt, braucht keinen Menüschritt. Das **Display** gehört dem
 Gerät. Ein Plugin mit eigenem Bildschirm ist eine [**App**](glossary.md#app): sie steht im Menü BLECH
-unter GAMES oder TOOLS, erst ENTER öffnet sie, und EXIT schließt sie immer. Wer
+unter GAMES oder TOOLS, erst ENTER öffnet sie, und EXIT schließt sie immer und führt zurück ins Menü BLECH auf ihren
+Eintrag, wo ENTER sie wieder öffnet. Wer
 unbedingt direkt aufs Display will, nimmt es mit `korg.display.take()` und gibt es
 mit EXIT zurück. Das Laden eines Plugins zeichnet nie etwas (Abschnitt "Apps und das
 Display").
@@ -1947,8 +1948,8 @@ virtueller Karte oder in [Unicorn](glossary.md#unicorn) ohne Firmware, nicht am 
   ([Messung](messungen/2026-10-14-skript-snake.md), [Apps](messungen/2026-10-14-plugin-apps.md)).
 - Apps und Display (`tools/patch/script_app.s`, [Messung](messungen/2026-10-14-plugin-apps.md)):
   das Laden ändert das Display nicht, eine App öffnet im Menü unter GAMES oder TOOLS und
-  zeichnet erst dann, EXIT schließt sie und der Hauptbildschirm ist danach Pixel für Pixel
-  der eines Geräts ohne App, EXIT lässt sich nicht abfangen (App und `korg.display.take()`),
+  zeichnet erst dann, EXIT schließt sie und zeigt das Menü BLECH auf ihrem Eintrag (ENTER öffnet sie wieder), ein
+  zweites EXIT den Hauptbildschirm, Pixel für Pixel der eines Geräts ohne App, EXIT lässt sich nicht abfangen (App und `korg.display.take()`),
   ein Plugin ohne Display zeichnet nichts.
 - Blechy ist in BLECHTRIBE eingebaut, die letzte Seite des Rings: im Emulator ohne Karte geladen, winkt nach etwa einer
   Sekunde einmal je Landung, geht dann über das Display, redet an den Rändern, antippen, streicheln, bei PLAY in die Mitte,

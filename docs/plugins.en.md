@@ -16,7 +16,8 @@ switches the plugin off and shows a message in the BLECH menu. The Electribe kee
 
 All plugins are loaded at start and run at once: a plugin that only sets LEDs or remaps keys needs no
 menu step. The **display** belongs to the device. A plugin with a screen of its own is an [**app**](glossary.en.md#app): it
-appears in the BLECH menu under GAMES or TOOLS, ENTER opens it and EXIT always closes it. If you really
+appears in the BLECH menu under GAMES or TOOLS, ENTER opens it and EXIT always closes it and goes back to its entry in
+the BLECH menu, where ENTER opens it again. If you really
 want to draw on the display directly, take it with `korg.display.take()` and give it back with EXIT.
 Loading a plugin never draws anything (section "Apps and the display").
 
@@ -1678,8 +1679,8 @@ All of this ran in the real firmware (2.02 with Hacktribe) in the emulator with 
   byte equal to the browser model, `frame` takes at most 0.103 ms
   ([measurement](messungen/2026-10-14-skript-snake.md), [apps](messungen/2026-10-14-plugin-apps.md)).
 - Apps and display ([measurement](messungen/2026-10-14-plugin-apps.md)): loading does not change the
-  display, an app opens in the menu under GAMES or TOOLS and draws only then, EXIT closes it and the main
-  screen is afterwards pixel for pixel that of a device without an app, EXIT cannot be caught (app and
+  display, an app opens in the menu under GAMES or TOOLS and draws only then, EXIT closes it and shows the BLECH menu
+  at its entry (ENTER opens it again), a second EXIT the main screen, pixel for pixel that of a device without an app, EXIT cannot be caught (app and
   `korg.display.take()`), a plugin without the display draws nothing.
 - Blechy is built into BLECHTRIBE, the last page of the ring: loaded without a card in the emulator, waves after about
   a second once per landing, tapping, stroking, dancing while playing, the speech bubble at STOP, EDIT and EXIT page

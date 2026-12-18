@@ -177,6 +177,12 @@ input_button:
     beq input_pass
     mov r0, r4
     bl script_app_close
+    ldr r1, =SCREEN_MANAGER        ; an app from the BLECH menu draws on the main screen: EXIT goes on as MENU, so the firmware
+    ldr r1, [r1]                   ; shows the menu at the app again (as MENU there does) and ENTER opens it once more
+    ldr r1, [r1, #0x2c]
+    cmp r1, #1
+    moveq r1, #0x09
+    strbeq r1, [r5, #0x0d]
     b input_pass
 input_button_go:
     cmp r2, #34
