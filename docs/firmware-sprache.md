@@ -145,6 +145,15 @@ Schritt 2 des Patchers fragt nach der "Sprache der Menüs am Gerät": English (v
 an den Wörtern der Schrifttabelle (`data/known-releases.json`, `tools/known-releases.mjs`) und legt es wieder dazu: eine
 englische Datei bleibt Englisch, eine deutsche Deutsch.
 
+## Einen Text ändern
+
+1. Den Eintrag suchen: BLECH-Menü in `data/lang/de/blech.json` unter seinem Label, Korgs Menüs in
+   `data/lang/de/korg-hacktribe.json` unter der Adresse (rot und blau übernehmen gleiche Ketten von dort).
+2. `text` ändern, oder `keep` mit Grund setzen, wenn die Zeile Englisch bleiben soll. Die Kürzungsregel gilt.
+3. `node tools/patch/ensure-runtime.mjs --force` baut Laufzeit und `lang-de` neu, `npm test` prüft Länge, Abkürzungen
+   und Glossar.
+4. Im Emulator mit `lang_cases.py` (Menüseiten) oder `lang_dialogs.py` (Dialoge) prüfen, dass der Text passt.
+
 ## Werkzeuge
 
 ```bash
