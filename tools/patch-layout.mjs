@@ -35,7 +35,7 @@ export function hookAreas(patch, build, known = read("data/known-releases.json")
 const windowKey = name => name.toLowerCase().replace(/_(at|start)$/, "").replace(/_code$/, "");
 const builderOf = patch => {
   const source = (patch.ram ?? []).map(r => r.source?.split(":")[0]).find(s => s?.endsWith(".py"));
-  return source ?? `tools/patch/${patch.id.replace(/-synth$|-stock$/, "").replaceAll("-", "_")}.py`;
+  return source ?? Object.keys(patch.sources ?? {}).find(s => s.endsWith(".py")) ?? `tools/patch/${patch.id.replace(/-synth$|-stock$/, "").replaceAll("-", "_")}.py`;
 };
 
 export function classifiedWrites(patch, build, windows = builderWindows()) {

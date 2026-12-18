@@ -719,12 +719,13 @@
     },
     "data/patches/native-recording-dsp.json": {
       "builds": [
-        "stock"
+        "stock",
+        "hacktribe"
       ],
-      "code": {
+      "reserve": {
         "at": "0xC013C0B0",
         "length": 292,
-        "size": 292
+        "size": 336
       }
     },
     "data/patches/note-assistant-synth.json": {

@@ -240,11 +240,11 @@ test("the API version in the header is the newest entry the script uses", () => 
   assert.ok(API.every(a => a.since >= 1));
 });
 
-test("a newer argument value raises the API version: korg.audio.capture(25), the Master, needs API 41", () => {
+test("a newer argument value raises the API version: korg.audio.capture(25), the Master, needs API 42", () => {
   const block = source => compile(`korg.onEvent("frame", () => { let s = ${source}; });\n`).info.apiVersion;
   assert.equal(block("korg.audio.capture(1)"), 31);
   assert.equal(block("korg.audio.capture(24)"), 31);
-  assert.equal(block("korg.audio.capture(25)"), 41);
+  assert.equal(block("korg.audio.capture(25)"), 42);
 });
 
 // ---- compile errors: line, column, German message ----

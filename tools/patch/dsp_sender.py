@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import arm  # noqa: E402
 import synthaddr  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 HEADER = 0x100
 RAM = 0xC0000000
 VSB_SIZE = 0x200100
