@@ -16,7 +16,7 @@ Une erreur désactive le plugin et affiche un message dans BLECH ; l’Electribe
 Les plugins se chargent et démarrent à l’allumage. Ceux qui commandent uniquement des LED
 ou réaffectent des boutons n’exigent aucune action dans le menu. L’écran appartient au firmware.
 Un plugin doté d’un écran est une [**application**](glossary.en.md#app), inscrite dans GAMES ou TOOLS : ENTER l’ouvre,
-EXIT la ferme toujours. Un plugin peut aussi demander temporairement l’écran avec
+EXIT la ferme toujours et revient à son entrée dans le menu BLECH, où ENTER la rouvre. Un plugin peut aussi demander temporairement l’écran avec
 `korg.display.take()`. Charger un plugin ne dessine jamais à l’écran.
 
 ## Référence du langage
