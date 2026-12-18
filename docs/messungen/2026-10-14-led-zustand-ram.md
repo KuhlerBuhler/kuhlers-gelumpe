@@ -91,7 +91,11 @@ der Standardwert 120. Ob und wann es am Gerät 0 wird (Pegelanzeige, `0xC0088380
 ## Blaue Electribe
 
 **Gemessen im Emulator** mit Korgs 2.02 der blauen Electribe 2 und BLECH, gelesen über BLECHs RAM-Lesen auf der emulierten
-DIN-MIDI. Am Gerät nicht gegengeprüft.
+DIN-MIDI.
+
+**Gemessen am Gerät** (blaue Electribe 2 mit BLECH von develop, nur RAM-Lesen über USB-MIDI): der Zeiger `0xC0345BD0`
+gibt `0xC05933D8` wie im Emulator, die Kopie bei `+ 0x88c` mit 8 Byte je Eintrag trägt alle 76 Nummern, Byte 2 zeigt
+die leuchtenden LEDs (alle 16 Pads, PLAY). Der Zeiger der roten `0xC0345A1C` liest auf der blauen 0.
 
 - **Gemessen:** Der Zeiger auf den LED-Manager steht bei `0xC0345BD0` (im Lauf `0xC05933D8`), dieselbe Stelle nennt
   `tools/patch/synthaddr.py` für `0xC0345A1C`. Die Kopie liegt wie auf der roten bei Manager `+ 0x88c`, jeder der 76 Einträge
