@@ -41,6 +41,13 @@ dann aus dem Cache des Kernels, die Jack-Namen fehlen dort.
 | Strings in UTF-16 ab `0xC00A410E`: Hersteller, Produkt, Jack 3 "electribe2 sampler _ SOUND", Jack 4 "electribe2 sampler _ PAD/KNOB". Linux zeigt nur den zweiten | offline gelesen |
 | Endpunkt-Einrichtung `0xC0019990` setzt nur Index 1 (`INDEX` `0x40E`): RX-FIFO bei FIFO-Adresse 64 Byte, TX-FIFO direkt dahinter, Größe gleich Paketgröße (64 oder 512, sonst Assert). EP2 bis EP4 werden nicht eingerichtet | offline gelesen (Schreibzugriffe auf `0x40E`, `0x462`, `0x463` und weitere Register des Index-Fensters) |
 | FIFO-RAM belegt: 64 (EP0) + 512 + 512 Byte bei High Speed | hergeleitet; die Größe des FIFO-RAM im AM1808 ist nicht nachgelesen |
+| Interrupt: AINTC-Kanal 58. Der Einstieg `0xC0025CCC` quittiert den Kanal und springt in den Handler `0xC00200D0`; der liest `INTMASKEDR` (`+0x38`) des TI-Rahmens (PDR-Modus, `CTRLR` Bit 3 aus), löscht alle Quellen (`INTCLRR`), schreibt `EOIR` und verteilt: Bus-Reset (Bit 18) `0xC0020248`, EP0 (Bit 0) `0xC0020384`, EP1 empfangen (Bit 9) `0xC0020960`, EP1 gesendet (Bit 1) `0xC0020BC4` | offline gelesen |
+| FIFO lesen `0xC0019F54` nur mit 32-Bit-Zugriffen, schreiben `0xC0019C2C` in Worten und den Rest byteweise. `RXCSR` mit AUTOCLEAR, `TXCSR` mit AUTOSET; ein volles Paket setzt TXPKTRDY von selbst | offline gelesen |
+| Asserts: ein Empfangs-Interrupt ohne wartendes Paket (`0xC001A82C`) und ein Sende-Interrupt, solange TXPKTRDY noch steht (`0xC001A958`) | offline gelesen |
+| Die MIDI-Klasse nimmt Daten erst nach `SET_CONFIGURATION` (Byte `+0xA` des Gerätezustands). Während sie ein Paket verarbeitet, ist der Empfangs-Interrupt maskiert | offline gelesen, im Emulator so gelaufen |
+| Ein empfangenes USB-MIDI-Ereignis (Kabel 0) geht Byte für Byte durch denselben Parser wie DIN in dieselbe Warteschlange, mit Port 4 statt 3; die Antwort geht an den Port der Anfrage | offline gelesen, im Emulator gemessen |
+| Gesendet wird aus einem Ring von 16 Paketen zu 512 Byte (ab `+0x28` des MIDI-Objekts, Lesen `+0x22D0`, Schreiben `+0x22C8`). Während ein Paket unterwegs ist, steht `+0x22DE`; erst der Sende-Interrupt (`0xC0022864`) löscht es. Geht dieser Interrupt verloren, sendet die Klasse nie wieder, eine Zeitgrenze dafür gibt es auf diesem Weg nicht | offline gelesen, im Emulator gemessen |
+| Sendet die Firmware über USB, ohne dass ein Rechner die Pakete abholt (Kabel draußen), gibt die Klasse nach 250 Versuchen auf (`+0x22DC` des MIDI-Objekts). Sie fängt erst wieder an, wenn sie UNDERRUN in `TXCSR` sieht, das der Controller setzt, sobald ein Rechner nach Daten fragt und keine bereitliegen (`0xC0022D28`) | offline gelesen, im Emulator gemessen |
 
 ## Was eine zweite Schnittstelle bräuchte
 
@@ -70,6 +77,22 @@ Schnittstellen so bleibt, ist offen.
 ist eher die Arbeit im Gerät (7-Bit-Packen, ein Block unterwegs) als der Bus: gemessen sind 152 bis 200 KiB/s beim
 Flash-Lesen ([Ganzer Flash](../messungen/2026-10-09-flash-dump.md)). Größere Blöcke und mehrere Blöcke unterwegs im
 bestehenden BLECH-Protokoll wären der kleinere Schritt, wie viel das bringt, ist nicht gemessen. **hergeleitet**
+
+## Im Emulator
+
+`tools/emu/musb.py` bildet USB0 und den Rechner am anderen Ende nach, so dass der Treiber der Firmware selbst läuft:
+Register des TI-Rahmens und des Mentor-Kerns, das INDEX-Fenster, CSR0 sowie `TXCSR`/`RXCSR` von EP1 mit AUTOSET,
+AUTOCLEAR und UNDERRUN, die FIFOs. Der Rechner wartet nach SOFTCONN 100 ms, setzt den Bus zurück (High Speed, weil die
+Firmware HSEN setzt) und meldet das Gerät an wie Linux: Gerätedeskriptor, Adresse, Konfiguration, Strings,
+`SET_CONFIGURATION`. Danach gehen USB-MIDI-Ereignisse in Paketen bis 512 Byte über EP1. `Machine.usb_connect()`,
+`usb_midi()` und `usb_midi_out()` stehen neben den DIN-Aufrufen; `tools/emu/usb_link.py` gibt `tools/device/usbfile.py`
+seine Ports, die Testgruppe `usb_file_cases` in `sysex_cases.py` lässt `sizes`, `get` und `put` damit laufen.
+
+Die Register zeigen den Bus so, wie er bei dem Befehl steht, der sie liest oder schreibt: ein Paket, das der Rechner eben fertig übertragen hat, steht schon in `INTSRCR`. Der Handler liest `INTMASKEDR` und löscht danach mit `INTCLRR` alle Quellen. Tauchte ein Paket erst dazwischen auf, wäre sein Interrupt weg und die Klasse hinge (siehe oben); so ist das Fenster wie am Gerät nur die paar Takte zwischen den beiden Zugriffen. **im Emulator gemessen**
+
+Zeiten: jede Übertragung dauert ihre Drahtzeit bei 480 Mbit/s (Nutzdaten plus 20 Byte), ein abgewiesener Versuch (NAK)
+kommt im nächsten Mikroframe (125 µs) wieder, eine Anfrage der Anmeldung folgt im Mikroframe nach dem Ende der vorigen.
+Das ist **hergeleitet** aus der USB-2.0-Norm, nicht am Gerät gemessen.
 
 ## Treiber am Rechner
 

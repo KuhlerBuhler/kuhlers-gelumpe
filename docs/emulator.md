@@ -46,7 +46,8 @@ Was er nicht ist:
   ausbleibende Rückkehr führen zum Fehler. Das ist keine Freigabe für
   Gerätezugriffe.
 - **Nicht nachgebildet:** an der SD-Karte Karten über 1 GiB und exFAT (CRC,
-  Schreibschutz, Fehlerfälle und SDSC siehe Virtuelle SD-Karte); bei USB ein Kabel;
+  Schreibschutz, Fehlerfälle und SDSC siehe Virtuelle SD-Karte); an USB nur EP0 und EP1,
+  wie die Firmware sie nutzt (siehe "USB" unten);
   der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
   am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
   Firmware am Netzteil nicht ausgeht.
@@ -192,6 +193,14 @@ offen sind. Steht das Menü Pattern auf MFX TYPE oder ist das Fenster
 IFX TYPE offen, öffnet sie diesen Effekt im Effekt-Editor, mit Türsteher,
 "Live ins RAM" und Zurücknehmen wie im Bereich "Effekte". Woher sie das
 weiß: [Menüzustand](messungen/2026-10-09-menuezustand.md).
+
+### USB
+
+`Machine.usb_connect()` steckt das USB-Kabel an einen Rechner: der meldet das Gerät an, sobald die Firmware SOFTCONN
+setzt, danach nehmen `usb_midi()` und `usb_midi_out()` MIDI und SysEx über USB wie `midi()` und `midi_out()` über DIN.
+Der Treiber der Firmware läuft dabei selbst, Paket für Paket ([USB](hintergrund/usb.md), "Im Emulator"). Ohne
+`usb_connect()` läuft eine Maschine wie zuvor. `tools/emu/usb_link.py` gibt Werkzeugen wie `tools/device/usbfile.py`
+ihre Ports über USB oder DIN, gewartet wird in Gerätezeit.
 
 Für Tests ohne Seite nimmt `machine.py` Panel-Nachrichten und SysEx mit
 Gerätezeit: `--send 0009010000@3 --send 0009000000@3.15` drückt MENU nach
