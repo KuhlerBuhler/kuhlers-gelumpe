@@ -360,15 +360,16 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       ledsOffFor = null;
       ledNote.textContent = displayNote.textContent = "";
     }
-    // Korg's blue firmware keeps its display elsewhere (its RAM map is not measured): nothing to draw from there.
-    if (!s || s.port === emulator() || !s.device?.ram || s.device.build === "synth") return mirrorSoon(MIRROR_IDLE_MS);
+    // The blue (synth) build keeps its display image at the red's address (measured in the emulator), its LED table elsewhere:
+    // the display is drawn, the LEDs are not read there.
+    if (!s || s.port === emulator() || !s.device?.ram) return mirrorSoon(MIRROR_IDLE_MS);
     if (s.busy || s.reserved || document.hidden) return mirrorSoon(MIRROR_GAP_MS);
     mirroring = true;
     mirrorAgain = false;
     let wait = MIRROR_GAP_MS;
     try {
       // After an LED read the display always comes next, however long that read took.
-      ledsLast = !ledsLast && s !== ledsOffFor && Date.now() - ledsAt >= LEDS_EVERY_MS;
+      ledsLast = !ledsLast && s !== ledsOffFor && s.device.build !== "synth" && Date.now() - ledsAt >= LEDS_EVERY_MS;
       if (ledsLast) {
         ledsAt = Date.now();
         await showLeds(s);
