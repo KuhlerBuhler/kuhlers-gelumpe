@@ -444,7 +444,7 @@ def viewer_cases(vsb, flash):
     check("plays_loading_blla_at_48_ms_and_stays_on", state == STATE_ARMED and fault == 0 and v()["playing"] == 1
           and v()["ms"] == 48 and reads >= 80 and ticks < FRAME_TICKS and not dev.m.asserts,
           f"{reads} pictures read in 5 s, state {state}, fault {fault}, slowest handler {ticks} ticks; timing {timing}")
-    dev.press("exit", 0.5)
+    script_cases.close_app(dev)
     check("exit_gives_the_main_screen_back", dev.screen()["number"] == 1 and not dev.m.asserts, dev.screen())
 
     for card, invert, steps in VIEWER_RUNS[1:]:
