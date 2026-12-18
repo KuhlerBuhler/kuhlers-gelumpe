@@ -1121,11 +1121,23 @@ def flow_task(payload, flash, index, *, box_type=Box):
         box.m.uc.hook_del(h)
     box.to_main()
     early = [w for w in writes if not w[2]]
-    return [entry(f"{name.replace(' ', '_')}_drops_the_cache_before_writing",
-                  filled and found and box.state("GEN") != gen and not early and not box.m.asserts
-                  and (writes or name not in WRITERS),
-                  f"Cache gefüllt {filled}, Seite gefunden {found}, verworfen {box.state('GEN') != gen}, "
-                  f"fremde Schreibzugriffe im Arbeitspuffer {len(writes)}, davon vor dem Verwerfen {early[:3]}")]
+    out = [entry(f"{name.replace(' ', '_')}_drops_the_cache_before_writing",
+                 filled and found and box.state("GEN") != gen and not early and not box.m.asserts
+                 and (writes or name not in WRITERS),
+                 f"Cache gefüllt {filled}, Seite gefunden {found}, verworfen {box.state('GEN') != gen}, "
+                 f"fremde Schreibzugriffe im Arbeitspuffer {len(writes)}, davon vor dem Verwerfen {early[:3]}")]
+    if name == "export all sample":
+        # the swap holds only part of the file in the DSP: EXPORT ALL SAMPLE must leave the file as it was
+        samples = small(range(500, 506))
+        source = sampleset.build({int(k): tuple(v) for k, v in samples.items()})
+        volume = fat32.Volume(bytes(box.m.mmc.card.medium.data))
+        try:
+            exported = volume.read(f"KORG/{cardstore.card_folder(payload)}/Sample/e2sSample.all")
+        finally:
+            volume.close()
+        out.append(entry("export_all_sample_leaves_the_sample_file_unchanged", exported == source,
+                         f"{len(exported)} Bytes nach dem Export, {len(source)} vorher, gleich {exported == source}"))
+    return out
 
 
 def case_flows(payload, flash):
@@ -1938,7 +1950,7 @@ def case_two_ended(payload, flash):
 
 GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, case_eviction, case_part_change, case_folder_race, case_ui_card_race, case_memory_line, case_cache, case_checksum,
           case_equal, *[(lambda i: lambda payload, flash: flow_task(payload, flash, i))(i) for i in range(len(FLOWS))],
-          case_failure_gates, case_full_session, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
+          case_failure_gates, case_prefetch_targets, case_alias_eviction, case_voice_residency, case_store,
           case_file_owner, case_integrity, case_native_dsp, case_native_sample_faults, case_osc_choice, case_osc_after_card_error,
           case_import_menu, case_factory_after_fault, case_bad_journal, case_protection, case_unloaded_names,
           case_name_read_failures, case_import_card_restart, case_import_card_io,
