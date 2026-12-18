@@ -78,6 +78,12 @@ The compact block the editor compiles a plugin into: block format 2 with a 52 by
 
 See: `data/script/contract.mjs` (FORMAT_VERSION, HEADER)
 
+## Compensation word
+
+The word of a patched `.BSS` of the [ESX-1](#esx-1) that brings the 32-bit words of the whole file back to a sum of 0; without it the [bootloader](#bootloader) refuses the file in its update from the card (ND VerUp). It is the last word of the file (`0x1FFFFC`), which no measured start way and no measured run of the OS reads (measured in the emulator). The patcher writes it after all changes, no patch may write it.
+
+See: [esx-patcher.md](esx-patcher.md), [word sum and compensation word](messungen/2026-12-06-esx-ausgleichswort.md)
+
 ## DATA UTILITY
 
 The device menu page for card and sample functions (IMPORT SAMPLE, EXPORT SAMPLE, EXPORT ALL PATTERN, CARD FORMAT).
@@ -86,6 +92,12 @@ ENTER a group, EXIT goes back. SOFTWARE UPDATE is in SYSTEM on page 3/3. EXIT he
 Korg’s flat list. Without a card, the restricted three-function list also stays flat.
 
 See: [emulator.md](emulator.md) (section "Virtuelle SD-Karte")
+
+## Delay slot
+
+On the [SH-3](#sh-3), the instruction right after a delayed branch (`bra`, `bsr`, `braf`, `bsrf`, `jmp`, `jsr`, `rts`, `rte`, `bt/s`, `bf/s`). It runs before the branch takes effect; the target is fixed before it. A branch in the slot is an exception (slot illegal instruction).
+
+See: [esx-emulator.md](esx-emulator.md)
 
 ## DEV MODE
 
@@ -129,6 +141,12 @@ The ARM emulator in `tools/emu/` that runs a copy of the firmware, so the patche
 
 See: [patcher.md](patcher.md) ("Prüfungen vor dem Export"), [emulator.md](emulator.md)
 
+## ESX-1
+
+The Korg Electribe ESX-1, an older Electribe sampler. It runs on a Hitachi SH7709S ([SH-3](#sh-3)) and computes its sound on a DSP of its own. Its firmware is three files: bootloader (`.BFS`), OS (`.BSS`) and DSP program (`.BDS`). None of them belongs in the repository.
+
+See: [esx-emulator.md](esx-emulator.md)
+
 ## Evidence markers
 
 Labels on facts in the docs that say how a statement is backed: **gemessen** (measured on the device or in the emulator), **offline** (code or a dump was read, nothing was run), **hergeleitet** (derived from other facts) and **offen** (not checked yet).
@@ -161,9 +179,9 @@ See: [patcher.md](patcher.md) ("Schreibregel für die Karte")
 
 ## Fingerabdruck
 
-Fingerprint: the sha256 over all bytes of a VSB except the `userData` areas (FX tables, groove and modulation tables, start image, menu lengths). `BLECH.patch` checks it for input and output instead of the whole file.
+Fingerprint: the sha256 over all bytes of a VSB except the `userData` areas (FX tables, groove and modulation tables, start image, menu lengths). `BLECH.patch` checks it for input and output instead of the whole file. For the ESX-1 it is the sha256 of the whole `.BSS`.
 
-See: [patcher.md](patcher.md) ("Patch-Datei und bsdiff")
+See: [patcher.md](patcher.md) ("Patch-Datei und bsdiff"), [esx-patcher.md](esx-patcher.md) ("Patch-Datei und bsdiff")
 
 ## Firmware
 
@@ -219,11 +237,17 @@ Hook: a place where a patch redirects the firmware (a function start, a call sit
 
 See: [patcher.md](patcher.md) ("Einhaken", "Haken-Register"), `src/hooks.mjs`
 
+## HD44780
+
+Hitachi's character display controller, whose command set many other controllers copy. The [ESX-1](#esx-1)'s display is driven like one: two lines of 8 and 6 characters over four data lines. Its CGRAM holds eight custom characters of five by eight dots that the firmware draws itself; the ESX-1 emulator prints them as `{n}`.
+
+See: [esx-emulator.md](esx-emulator.md)
+
 ## Host-Port
 
-The memory port through which the ARM processor reads and writes the DSP's memory, for example to load sample audio into the DSP or to read it back. In the emulator it is modelled as a mailbox with control words such as 0xA9 and 0xAB.
+The memory port through which the ARM processor reads and writes the DSP's memory, for example to load sample audio into the DSP or to read it back. In the emulator it is modelled as a mailbox with control words such as 0xA9 and 0xAB. On the [ESX-1](#esx-1) it is the host interface of its DSP, data at `0xA8000000` and status at `0xA8000002`: through it the OS starts the DSP with its program, and in every frame, words go back and forth by DMA.
 
-See: [ideen/52-ton-im-emulator.md](ideen/52-ton-im-emulator.md), [ideen/59-sample-editor.md](ideen/59-sample-editor.md), [hintergrund/dsp-erster-blick.md](hintergrund/dsp-erster-blick.md)
+See: [ideen/52-ton-im-emulator.md](ideen/52-ton-im-emulator.md), [ideen/59-sample-editor.md](ideen/59-sample-editor.md), [hintergrund/dsp-erster-blick.md](hintergrund/dsp-erster-blick.md), [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export)
 
 ## JTAG
 
@@ -273,11 +297,22 @@ The Electribe's recorded knob movement per part. A part's mode is off (0), smoot
 
 See: `data/script/contract.mjs` (PATTERN_MOTION, PART_FIELDS motionMode)
 
+## ND VerUp
+
+The start path of the [bootloader](#bootloader) of the [ESX-1](#esx-1) that writes its OS from the
+[SmartMedia](#smartmedia) card into the internal NAND: hold PATTERN and STEP EDIT while powering on. It takes the
+`.BSS` in the root folder of the card, whatever its name, if its 32-bit words add up to 0, shows "ND VerUp" with 1/3, 2/3
+and 3/3 and then "Complete UpDate" and "Turn OFF Please" in turn; with no `.BSS` or a second copy of the OS beside it it
+shows "FileLdEr IPLMod", without a card "SMInitEr IPLMod" (measured in the emulator). This is how a copy from the
+patcher gets onto the ESX-1.
+
+See: [esx-patcher.md](esx-patcher.md#das-os-auf-die-esx-1) ("Das OS auf die ESX-1"), [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)
+
 ## Notschalter
 
-Emergency switch: holding EXIT while powering on makes every hooked-in patch skip its code, so the device runs like the unpatched firmware for this start only. Nothing is stored.
+Emergency switch: holding EXIT while powering on makes every hooked-in patch skip its code, so the device runs like the unpatched firmware for this start only. Nothing is stored. On the ESX-1 it is STOP/CANCEL, and a patch of the patch system, `kill-switch`, writes the flag.
 
-See: [patcher.md](patcher.md) ("Notschalter")
+See: [patcher.md](patcher.md) ("Notschalter"), [esx-patcher.md](esx-patcher.md#notschalter)
 
 ## Panel controller
 
@@ -351,11 +386,24 @@ The firmware task (priority 2) that runs the sequencer; it is woken every 2 ms a
 
 See: [hintergrund/sequencer-timing.md](hintergrund/sequencer-timing.md), [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (section 1.1)
 
+## SH-3
+
+The third generation of Hitachi's 32-bit SuperH processors (now Renesas). The [ESX-1](#esx-1) has an SH7709S, big endian, without FPU. Its instructions are 16 bits long, and branches have a [delay slot](#delay-slot). Unicorn does not know it, so the ESX-1 emulator has a core of its own.
+
+See: [esx-emulator.md](esx-emulator.md)
+
 ## Sidecar
 
-The frozen (PyInstaller) emulator service that the desktop app starts next to the page.
+A frozen (PyInstaller) emulator service that the desktop app starts next to the page: one for the Electribe 2, one for
+the [ESX-1](#esx-1).
 
 See: [development.md](development.md) (section "Die App"), `tools/emu/build-sidecar.mjs`
+
+## SmartMedia
+
+A card format of NAND flash (SSFDC): 512 bytes a page and a 16-byte spare area for the block address and the ECC. The [ESX-1](#esx-1) takes a SmartMedia card in its slot and keeps OS, DSP program and user data on an internal NAND in the same format. An image of it (`*.nand`) holds the firmware and never belongs in the repository.
+
+See: [esx-emulator.md](esx-emulator.md)
 
 ## Splash screen
 
@@ -371,9 +419,9 @@ See: [firmware-sprache.md](firmware-sprache.md), `tools/patch/script_hooks.py` (
 
 ## Startphase
 
-The firmware's start sequence before the main screen: boot program, panel exchange, key query at start, update prompt. Patches may not change code that runs there, because the rescue paths live there; listed exceptions are declared in a patch's `startPhase`.
+The firmware's start sequence before the main screen: boot program, panel exchange, key query at start, update prompt. Patches may not change code that runs there, because the rescue paths live there; listed exceptions are declared in a patch's `startPhase`. On the [ESX-1](#esx-1) it is everything of the OS that runs or is read before its main loop begins, on every start way of the bootloader.
 
-See: [patcher.md](patcher.md) ("Regeln", "Prüfungen vor dem Export")
+See: [patcher.md](patcher.md) ("Regeln", "Prüfungen vor dem Export"), [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export)
 
 ## Swap file
 

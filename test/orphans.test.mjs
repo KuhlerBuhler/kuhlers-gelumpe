@@ -60,12 +60,14 @@ async function startRun(command, args, { env, onStderr } = {}) {
   return { proc, line };
 }
 
-const serviceRun = `
+/** A test run that starts the service of `device` ("e2" or the ESX-1's "esx") and waits. */
+const deviceRun = device => `
 import { startService } from ${JSON.stringify(emuUrl)};
-const service = await startService();
+const service = await startService({ device: ${JSON.stringify(device)} });
 console.log(JSON.stringify({ pid: service.child.pid, cards: service.cards }));
 setInterval(() => {}, 1000);
 `;
+const serviceRun = deviceRun("e2");
 
 for (const signal of ["SIGKILL", "SIGTERM", "SIGINT", "SIGHUP"]) {
   test(`orphans: a service is gone, with its temporary folder, after its test run gets ${signal}`, { skip }, async () => {
@@ -77,6 +79,23 @@ for (const signal of ["SIGKILL", "SIGTERM", "SIGINT", "SIGHUP"]) {
       proc.kill(signal);
       await exited(proc);
       assert.ok(await until(() => !running(pid)), `the service (pid ${pid}) is still running ${GONE_WITHIN_MS} ms after the run got ${signal}`);
+      assert.ok(await until(() => !existsSync(cards)), `the folder ${cards} is still there`);
+    } finally {
+      try { process.kill(pid, "SIGKILL"); } catch {}
+      dispose(proc);
+    }
+  });
+}
+
+for (const signal of ["SIGKILL", "SIGTERM"]) {
+  test(`orphans: the ESX-1's service is gone, with its temporary folder and NAND, after its test run gets ${signal}`, { skip }, async () => {
+    const { proc, line } = await startRun(process.execPath, ["--input-type=module", "-e", deviceRun("esx")]);
+    const { pid, cards } = JSON.parse(line);
+    try {
+      assert.ok(running(pid), "the service runs");
+      proc.kill(signal);
+      await exited(proc);
+      assert.ok(await until(() => !running(pid)), `the ESX-1's service (pid ${pid}) is still running ${GONE_WITHIN_MS} ms after the run got ${signal}`);
       assert.ok(await until(() => !existsSync(cards)), `the folder ${cards} is still there`);
     } finally {
       try { process.kill(pid, "SIGKILL"); } catch {}
@@ -165,21 +184,25 @@ const nothingListens = port => new Promise(resolve => {
   probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
 });
 
-/** `npm start` in its own ports and folders; the emulator writes nothing into the user's card. */
+/** `npm start` in its own ports and folders; the emulators write nothing into the user's card, flash or NAND. */
 async function startPageServer() {
   const port = await freePort();
   const emuPort = await freePort();
+  const esxPort = await freePort();
   let log = "";
   const started = await startRun(process.execPath, [join(root, "tools/start.mjs")], {
     env: {
       ...process.env,
-      PORT: String(port), EMU_PORT: String(emuPort), E2_EMU_PYTHON: python,
+      PORT: String(port), EMU_PORT: String(emuPort), ESX_EMU_PORT: String(esxPort), E2_EMU_PYTHON: python,
       GELUMPE_SD_DIR: tempDir("cee-orphans-sd-"), GELUMPE_FLASH_DIR: tempDir("cee-orphans-flash-"),
+      GELUMPE_SM_DIR: tempDir("cee-orphans-sm-"), GELUMPE_NAND_DIR: tempDir("cee-orphans-nand-"),
     },
     onStderr: text => { log = text; },
   });
-  return { ...started, port, emuPort, log: () => log };
+  return { ...started, port, emuPort, esxPort, log: () => log };
 }
+/** Both emulators listen: the Electribe 2's and the ESX-1's. */
+const bothListen = (emuPort, esxPort) => async () => !(await nothingListens(emuPort)) && !(await nothingListens(esxPort));
 
 const stop = proc => proc.kill("SIGTERM");
 /** Whether the run ended within `ms`; a stop that leaves it running is what these cases are about. */
@@ -193,29 +216,32 @@ const disposeAll = proc => {
 
 // A stopped `npm start` is what stops the container it runs in (docker-compose.yaml): a stop signal
 // must end the emulator with it, and must not start one again, however far its restart already is.
-test("orphans: a stop ends the page server and the emulator it started", { skip }, async () => {
-  const { proc, emuPort } = await startPageServer();
+test("orphans: a stop ends the page server and the emulators it started", { skip }, async () => {
+  const { proc, emuPort, esxPort } = await startPageServer();
   let emu = [];
   try {
-    assert.ok(await until(() => (emu = descendants(proc.pid)).length >= 2, 20_000), "the page server started the emulator");
+    assert.ok(await until(bothListen(emuPort, esxPort), 20_000), "the page server started both emulators");
+    emu = descendants(proc.pid);
     stop(proc);
     assert.ok(await ended(proc), "the page server is still running after its stop signal");
-    assert.ok(await until(() => emu.every(pid => !running(pid))), `the emulator is still running: ${emu.filter(running)}`);
+    assert.ok(await until(() => emu.every(pid => !running(pid))), `an emulator is still running: ${emu.filter(running)}`);
     assert.ok(await until(() => nothingListens(emuPort)), `something still listens on the emulator's port ${emuPort}`);
+    assert.ok(await until(() => nothingListens(esxPort)), `something still listens on the ESX-1's port ${esxPort}`);
   } finally {
     disposeAll(proc);
   }
 });
 
 test("orphans: a stop while the emulator is being started again ends it too", { skip }, async () => {
-  const { proc, emuPort, log } = await startPageServer();
+  const { proc, emuPort, esxPort, log } = await startPageServer();
   try {
-    assert.ok(await until(() => descendants(proc.pid).length >= 2, 20_000), "the page server started the emulator");
+    assert.ok(await until(bothListen(emuPort, esxPort), 20_000), "the page server started both emulators");
     for (const pid of descendants(proc.pid)) try { process.kill(pid, "SIGKILL"); } catch {}
     assert.ok(await until(() => /Der Emulator ist beendet/.test(log()), 20_000), `the page server did not start it again: ${log()}`);
     stop(proc);
     assert.ok(await ended(proc), "the page server is still running: the stop did not call off the restart");
     assert.ok(await until(() => nothingListens(emuPort)), `the emulator was started again on ${emuPort}`);
+    assert.ok(await until(() => nothingListens(esxPort)), `the ESX-1's emulator was started again on ${esxPort}`);
   } finally {
     disposeAll(proc);
   }

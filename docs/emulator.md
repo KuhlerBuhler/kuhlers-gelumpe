@@ -50,6 +50,8 @@ Was er nicht ist:
   der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
   am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
   Firmware am Netzteil nicht ausgeht.
+- **Keine ESX-1.** Die [ESX-1](glossary.md#esx-1) hat einen eigenen Emulator mit eigenem Kern:
+  [ESX-1-Emulator](esx-emulator.md).
 - Keine eingebauten Firmwaredaten und keine Hardwareverbindung. Der Emulator
   braucht keine Node-Laufzeit, nur Python. Was einige Fälle aus dem
   JavaScript des Repositorys brauchen (übersetzte Plugins, Feldlisten,
@@ -113,7 +115,7 @@ aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 `PORT=9000 EMU_PORT=9001 npm start`.
 
 Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
-Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
+Satz und den Link zum App-Download (`releases/latest`), und der Umschalter zwischen Electribe 2 und ESX-1 fehlt. Das gilt nur ohne Desktop-App, ohne Android-App und ohne
 `#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
 laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"); ihre Bedienelemente gehen dann
 an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` in
@@ -122,6 +124,9 @@ an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` i
 
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
+
+`npm start` startet daneben den Dienst der [ESX-1](esx-emulator.md#start) auf 8741 (`ESX_EMU_PORT`). Der Umschalter
+über der Zeichnung wechselt zwischen Electribe 2 (zuerst) und ESX-1, und ihre drei Dateien gehen auf dasselbe Display.
 
 ### Der Dienst
 
@@ -132,11 +137,14 @@ venv in `tools/emu/.venv`, sonst `python3`. Der Dienst hört nur auf
 Bereich "Emulator" verbunden; der Schlüssel bleibt nur in diesem Tab. Dort die
 VSB wählen und die Electribe einschalten: Die Firmware läuft in Gerätezeit,
 nie schneller als das Gerät, und das Display erscheint live. Andere Seite oder
-anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 8741`.
+anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 9001`.
 
 Der Dienst nimmt nur Anfragen mit dem Schlüssel und von der Editor-Seite an,
-denn jede Webseite im Browser kann `127.0.0.1` erreichen. Seine Tests laufen
-ohne Firmware und ohne Unicorn (`test_server.py`, auch in `npm test`).
+denn jede Webseite im Browser kann `127.0.0.1` erreichen. Diese Prüfung, die
+Antworten, der Ereignisstrom und der Weg nach draußen stehen in
+`tools/emu/http_service.py`, den der [Dienst der ESX-1](esx-emulator.md#der-dienst)
+mitbenutzt. Die Tests des Dienstes der Electribe 2 laufen ohne Firmware und ohne
+Unicorn (`tools/emu/test_server.py`, auch in `npm test`).
 
 Der Dienst endet mit dem Prozess, der ihn gestartet hat, auch wenn der hart beendet
 wird: `--parent-pid <pid>` (mehrfach möglich) wird einmal pro Sekunde geprüft, danach

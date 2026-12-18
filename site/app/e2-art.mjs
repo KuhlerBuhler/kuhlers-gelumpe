@@ -29,12 +29,13 @@ const BUTTONS = [
 /** The 16 pads, two rows of eight with a wider gap after the fourth. */
 const PADS = Array.from({ length: 16 }, (_, i) => [57 + (i % 8) * 16.9 + (i % 8 > 3 ? 2 : 0), i < 8 ? 71.5 : 88.5, 15, 14.5]);
 
-const rect = ([x, y, w, h], rx, cls = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"${cls && ` class="${cls}"`}/>`;
-const circle = ([cx, cy, r], cls = "") => `<circle cx="${cx}" cy="${cy}" r="${r}"${cls && ` class="${cls}"`}/>`;
+export const rect = ([x, y, w, h], rx, cls = "") => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"${cls && ` class="${cls}"`}/>`;
+export const circle = ([cx, cy, r], cls = "") => `<circle cx="${cx}" cy="${cy}" r="${r}"${cls && ` class="${cls}"`}/>`;
 
-function svg(cls, label, inner) {
+/** A drawing of `w` by `h` units with the class `cls`, named `label`; also the ESX-1's (esx-art.mjs). */
+export function outlineSvg(cls, label, w, h, inner) {
   const node = document.createElementNS(NS, "svg");
-  node.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  node.setAttribute("viewBox", `0 0 ${w} ${h}`);
   node.setAttribute("class", cls);
   node.setAttribute("role", "img");
   node.setAttribute("aria-label", label);
@@ -44,7 +45,7 @@ function svg(cls, label, inner) {
 
 /** The Electribe as lines only, in the colour of the element (`currentColor`). */
 export function e2Outline(label) {
-  return svg("cee-e2-outline", label, `<g fill="none" stroke="currentColor" stroke-width="1.2">`
+  return outlineSvg("cee-e2-outline", label, W, H, `<g fill="none" stroke="currentColor" stroke-width="1.2">`
     + `<rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="4" stroke-width="2"/>`
     + rect(SCREEN, 1.5) + rect(TOUCHPAD, 2)
     + KNOBS.map(k => circle(k)).join("")
@@ -58,7 +59,7 @@ export function e2Outline(label) {
  * small keys would merge into one blur at that size, so they stay away.
  */
 export function e2Icon(label) {
-  return svg("cee-e2-icon", label, `<g fill="none" stroke="currentColor" stroke-width="7">`
+  return outlineSvg("cee-e2-icon", label, W, H, `<g fill="none" stroke="currentColor" stroke-width="7">`
     + `<rect x="3.5" y="3.5" width="${W - 7}" height="${H - 7}" rx="10"/>`
     + rect(SCREEN, 3) + rect(TOUCHPAD, 4)
     + `</g><g fill="currentColor">`

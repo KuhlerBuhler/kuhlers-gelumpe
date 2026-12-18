@@ -20,6 +20,14 @@ Der Hauptprozessor des Electribe (TI AM180x). Er betreibt die Verbindung zum Pan
 
 Siehe: [patcher.md](patcher.md) ("Was in der VSB steckt")
 
+<a id="compensation-word"></a>
+
+## Ausgleichswort
+
+Das Wort einer gepatchten `.BSS` der [ESX-1](#esx-1), das die 32-Bit-Wörter der ganzen Datei wieder auf die Summe 0 bringt; ohne sie nimmt der [Bootloader](#bootloader) die Datei beim Update von der Karte (ND VerUp) nicht. Es ist das letzte Wort der Datei (`0x1FFFFC`), das kein gemessener Startweg und kein gemessener Lauf des OS liest (gemessen im Emulator). Der Patcher schreibt es nach allen Änderungen, kein Patch darf es schreiben.
+
+Siehe: [esx-patcher.md](esx-patcher.md), [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)
+
 <a id="baukasten"></a>
 
 ## Baukasten
@@ -167,6 +175,14 @@ Der ARM-Emulator in `tools/emu/`, der eine Kopie der Firmware ausführt, damit d
 
 Siehe: [patcher.md](patcher.md) ("Prüfungen vor dem Export"), [emulator.md](emulator.md)
 
+<a id="esx-1"></a>
+
+## ESX-1
+
+Die Korg Electribe ESX-1, ein älterer Electribe-Sampler. Sie rechnet mit einem Hitachi SH7709S ([SH-3](#sh-3)), den Klang mit einem eigenen DSP. Ihre Firmware sind drei Dateien: Bootloader (`.BFS`), OS (`.BSS`) und DSP-Programm (`.BDS`). Keine davon gehört ins Repository.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
+
 <a id="evidence-markers"></a>
 
 ## Evidenz-Marker
@@ -211,9 +227,9 @@ Siehe: [patcher.md](patcher.md) ("Schreibregel für die Karte")
 
 ## Fingerabdruck
 
-Der sha256 über alle Bytes einer VSB außer den `userData`-Bereichen (FX-Tabellen, Groove- und Modulationstabellen, Startbild, Menülängen). `BLECH.patch` prüft ihn für Ein- und Ausgabe statt der ganzen Datei.
+Der sha256 über alle Bytes einer VSB außer den `userData`-Bereichen (FX-Tabellen, Groove- und Modulationstabellen, Startbild, Menülängen). `BLECH.patch` prüft ihn für Ein- und Ausgabe statt der ganzen Datei. Bei der ESX-1 ist es der sha256 der ganzen `.BSS`.
 
-Siehe: [patcher.md](patcher.md) ("Patch-Datei und bsdiff")
+Siehe: [patcher.md](patcher.md) ("Patch-Datei und bsdiff"), [esx-patcher.md](esx-patcher.md) ("Patch-Datei und bsdiff")
 
 <a id="firmware"></a>
 
@@ -287,13 +303,21 @@ Eine Stelle, an der ein Patch die Firmware umlenkt (ein Funktionsanfang, eine Au
 
 Siehe: [patcher.md](patcher.md) ("Einhaken", "Haken-Register"), `src/hooks.mjs`
 
+<a id="hd44780"></a>
+
+## HD44780
+
+Hitachis Controller für Zeichendisplays, dessen Befehlssatz viele andere Controller übernehmen. Das Display der [ESX-1](#esx-1) wird wie einer angesprochen: zwei Zeilen mit 8 und 6 Zeichen über vier Datenleitungen. Im CGRAM hält er acht eigene Zeichen aus fünf mal acht Punkten, die die Firmware selbst zeichnet; der ESX-1-Emulator zeigt sie als `{n}`.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
+
 <a id="host-port"></a>
 
 ## Host-Port
 
-Der Speicher-Port, über den der ARM-Prozessor den Speicher des DSP liest und schreibt, zum Beispiel um Sample-Audio in den DSP zu laden oder zurückzulesen. Im Emulator ist er als Mailbox mit Steuerwörtern wie 0xA9 und 0xAB nachgebildet.
+Der Speicher-Port, über den der ARM-Prozessor den Speicher des DSP liest und schreibt, zum Beispiel um Sample-Audio in den DSP zu laden oder zurückzulesen. Im Emulator ist er als Mailbox mit Steuerwörtern wie 0xA9 und 0xAB nachgebildet. Bei der [ESX-1](#esx-1) ist es die Host-Schnittstelle ihres DSP, Daten bei `0xA8000000` und Status bei `0xA8000002`: Darüber startet das OS den DSP mit seinem Programm, und je Rahmen gehen Wörter per DMA hin und her.
 
-Siehe: [ideen/52-ton-im-emulator.md](ideen/52-ton-im-emulator.md), [ideen/59-sample-editor.md](ideen/59-sample-editor.md), [hintergrund/dsp-erster-blick.md](hintergrund/dsp-erster-blick.md)
+Siehe: [ideen/52-ton-im-emulator.md](ideen/52-ton-im-emulator.md), [ideen/59-sample-editor.md](ideen/59-sample-editor.md), [hintergrund/dsp-erster-blick.md](hintergrund/dsp-erster-blick.md), [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export)
 
 <a id="jtag"></a>
 
@@ -359,13 +383,25 @@ Die aufgezeichnete Reglerbewegung des Electribe pro Part. Der Modus eines Parts 
 
 Siehe: `data/script/contract.mjs` (PATTERN_MOTION, PART_FIELDS motionMode)
 
+<a id="nd-verup"></a>
+
+## ND VerUp
+
+Der Startweg des [Bootloaders](#bootloader) der [ESX-1](#esx-1), der ihr OS von der [SmartMedia](#smartmedia)-Karte ins
+interne NAND schreibt: PATTERN und STEP EDIT beim Einschalten halten. Er nimmt die `.BSS` im Hauptordner der Karte,
+gleich unter welchem Namen, wenn ihre 32-Bit-Wörter 0 ergeben, zeigt "ND VerUp" mit 1/3, 2/3 und 3/3 und dann im
+Wechsel "Complete UpDate" und "Turn OFF Please"; ohne `.BSS` oder mit einer zweiten Kopie des OS daneben "FileLdEr
+IPLMod", ohne Karte "SMInitEr IPLMod" (gemessen im Emulator). So kommt eine Kopie aus dem Patcher auf die ESX-1.
+
+Siehe: [esx-patcher.md](esx-patcher.md#das-os-auf-die-esx-1), [Wortsumme und Ausgleichswort](messungen/2026-12-06-esx-ausgleichswort.md)
+
 <a id="notschalter"></a>
 
 ## Notschalter
 
-Hält man beim Einschalten EXIT, überspringt jeder eingehakte Patch seinen Code, das Gerät läuft dann nur für diesen Start wie die ungepatchte Firmware. Es wird nichts gespeichert.
+Hält man beim Einschalten EXIT, überspringt jeder eingehakte Patch seinen Code, das Gerät läuft dann nur für diesen Start wie die ungepatchte Firmware. Es wird nichts gespeichert. Auf der ESX-1 ist es STOP/CANCEL, und den Merker schreibt ein Patch des Patch-Systems, `kill-switch`.
 
-Siehe: [patcher.md](patcher.md) ("Notschalter")
+Siehe: [patcher.md](patcher.md) ("Notschalter"), [esx-patcher.md](esx-patcher.md#notschalter)
 
 <a id="panel-controller"></a>
 
@@ -463,13 +499,30 @@ Der Firmware-Task (Priorität 2), der den Sequencer betreibt. Er wird alle 2 ms 
 
 Siehe: [hintergrund/sequencer-timing.md](hintergrund/sequencer-timing.md), [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (Abschnitt 1.1)
 
+<a id="sh-3"></a>
+
+## SH-3
+
+Die dritte Generation von Hitachis 32-Bit-Prozessoren SuperH (heute Renesas). In der [ESX-1](#esx-1) sitzt ein SH7709S in Big Endian ohne FPU. Seine Befehle sind 16 Bit lang, Sprünge haben einen [Verzögerungsslot](#delay-slot). Unicorn kennt ihn nicht, darum hat der ESX-1-Emulator einen eigenen Kern.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
+
 <a id="sidecar"></a>
 
 ## Sidecar
 
-Der eingefrorene (PyInstaller) Emulator-Dienst, den die Desktop-App neben der Seite startet.
+Ein eingefrorener (PyInstaller) Emulator-Dienst, den die Desktop-App neben der Seite startet: einer für die Electribe 2,
+einer für die [ESX-1](#esx-1).
 
 Siehe: [development.md](development.md) (Abschnitt "Die App"), `tools/emu/build-sidecar.mjs`
+
+<a id="smartmedia"></a>
+
+## SmartMedia
+
+Ein Kartenformat aus NAND-Flash (SSFDC): 512 Byte je Seite und 16 Byte Zusatzbereich für Blockadresse und ECC. Die [ESX-1](#esx-1) nimmt eine SmartMedia-Karte im Schacht und hält OS, DSP-Programm und Nutzerdaten auf einem internen NAND im selben Format. Ein Abbild davon (`*.nand`) enthält die Firmware und gehört nie ins Repository.
+
+Siehe: [esx-emulator.md](esx-emulator.md)
 
 <a id="splash-screen"></a>
 
@@ -491,9 +544,9 @@ Siehe: [firmware-sprache.md](firmware-sprache.md), `tools/patch/script_hooks.py`
 
 ## Startphase
 
-Der Startablauf der Firmware vor dem Hauptbildschirm: Startprogramm, Panel-Austausch, Tastenabfrage beim Start, Update-Abfrage. Patches dürfen Code, der dort läuft, nicht ändern, weil dort die Rettungswege liegen. Aufgeführte Ausnahmen stehen in `startPhase` des Patches.
+Der Startablauf der Firmware vor dem Hauptbildschirm: Startprogramm, Panel-Austausch, Tastenabfrage beim Start, Update-Abfrage. Patches dürfen Code, der dort läuft, nicht ändern, weil dort die Rettungswege liegen. Aufgeführte Ausnahmen stehen in `startPhase` des Patches. Bei der [ESX-1](#esx-1) ist es alles, was vom OS läuft und gelesen wird, bevor seine Hauptschleife beginnt, auf jedem Startweg des Bootloaders.
 
-Siehe: [patcher.md](patcher.md) ("Regeln", "Prüfungen vor dem Export")
+Siehe: [patcher.md](patcher.md) ("Regeln", "Prüfungen vor dem Export"), [esx-emulator.md](esx-emulator.md#startphase-und-prüfung-vor-dem-export)
 
 <a id="swap-file"></a>
 
@@ -566,6 +619,14 @@ Siehe: [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) (Abschni
 Die CPU-Emulationsbibliothek, mit der die Emulator-Werkzeuge ARM-Code ausführen, auch einzelne Routinen ohne die ganze Firmware (zum Beispiel um die Befehle eines Display-Aufrufs zu zählen).
 
 Siehe: [plugins.md](plugins.md) ("Im Emulator"), `tools/patch/test_script_display.py`
+
+<a id="delay-slot"></a>
+
+## Verzögerungsslot
+
+Auf dem [SH-3](#sh-3) der Befehl direkt nach einem verzögerten Sprung (`bra`, `bsr`, `braf`, `bsrf`, `jmp`, `jsr`, `rts`, `rte`, `bt/s`, `bf/s`). Er läuft, bevor der Sprung wirkt; das Sprungziel steht vorher fest. Ein Sprung im Slot ist eine Ausnahme (Slot Illegal Instruction).
+
+Siehe: [esx-emulator.md](esx-emulator.md)
 
 <a id="vm"></a>
 

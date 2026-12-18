@@ -39,6 +39,13 @@ test("free controls show 0 to 127 and send up to 255", () => {
   assert.ok(Math.abs(angleOfValue(FREE_CENTER)) < 2, "the middle points up");
 });
 
+test("the ESX-1's knobs send the 10 bits of its converter: 0 to 1023, the middle 512", () => {
+  assert.equal(rawOf(0, 1023), 0);
+  assert.equal(rawOf(FREE_CENTER, 1023), 512);
+  assert.equal(rawOf(FREE_MAX - 1, 1023), 1008);
+  assert.equal(rawOf(FREE_MAX, 1023), 1023);
+});
+
 test("PAN, PITCH and EG INT catch briefly in the middle", () => {
   for (const p of [61, 62, 64, 66.4, 67]) assert.equal(withCatch(p), FREE_CENTER, String(p));
   assert.equal(withCatch(68), 68);

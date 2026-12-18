@@ -15,18 +15,30 @@
  *
  * Build it from the SYSTEM.VSB of Hacktribe's package (OFFICIAL_SHA256) and Korg's own SYSTEM.VSB 2.02
  * (STOCK_SHA256): those are the files the bsdiffs fit, and what the public brings. Any other input is built, with a warning.
+ *
+ * The ESX-1's (docs/esx-patcher.md, "Release-Dateien"), from your own .BSS of OS 1.02, with or without --vsb:
+ *
+ *   npm run build:blech-patch -- --esx ESX0102N.BSS [--esx-set data/patches/blech-esx.json] [--out dist-release] [--version 1.0.0]
+ *
+ *   BLECH-ESX.patch               the ESX-1's set in our own format (head "esx"), for this editor and apply.mjs
+ *   BLECH-ESX-for-<sha8>.bsdiff   bsdiff 4 from exactly this .BSS to its copy; <sha8> is the start of the .BSS's sha256
+ *
+ * BLECH-ESX is a working name until the firmware has its own. Without the set file data/patches/blech-esx.json (there
+ * is none in the repository yet) the ESX-1's files are skipped with a note, and the run goes on; a set named with
+ * --esx-set has to be there.
+ *
  * The version defaults to the one in package.json. Every file is checked by
  * applying it again to its input and comparing with the result of the set.
  * The output folder is gitignored by default (dist-release/): the files are
- * built from the VSBs, so they are only ever released, never committed. Needs
+ * built from the VSBs and the .BSS, so they are only ever released, never committed. Needs
  * the `bzip2` program.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyPatches, selectFor } from "../src/patch.mjs";
 import { applyPatchFile, buildPatchFile } from "../src/patchfile.mjs";
-import { buildOf, sha256 } from "../src/firmware.mjs";
+import { buildOf, identifyBase, sha256 } from "../src/firmware.mjs";
 import { STOCK_SHA256, SYNTH_SHA256, HACKTRIBE_SHA256 as OFFICIAL_SHA256, withHead } from "../src/patcher.mjs";
 import { applyBsdiff, buildBsdiff, copyMatches, parseBsdiff } from "./patch/bsdiff.mjs";
 import { ensureRuntimePatches } from "./patch/ensure-runtime.mjs";
@@ -45,74 +57,122 @@ const fail = message => {
 const vsbPath = option("--vsb", process.env.E2_VSB);
 const stockPath = option("--stock", process.env.E2_STOCK_VSB);
 const synthPath = option("--synth", process.env.E2_BLUE_VSB);
-if (!vsbPath) fail("usage: build-blech-patch.mjs --vsb SYSTEM.VSB [--stock SYSTEM.VSB] [--out dist-release] [--set data/patches/blech.json] [--version 1.0.0]");
+const esxPath = option("--esx");
+if (!vsbPath && !esxPath) fail("usage: build-blech-patch.mjs --vsb SYSTEM.VSB [--stock SYSTEM.VSB] [--esx ESX0102N.BSS] [--out dist-release] [--set data/patches/blech.json] [--esx-set data/patches/blech-esx.json] [--version 1.0.0]");
 const outDir = resolve(root, option("--out", "dist-release"));
 const setPath = resolve(root, option("--set", "data/patches/blech.json"));
 const synthSetPath = resolve(root, option("--synth-set", "data/patches/blech-synth.json"));
+const esxSetGiven = option("--esx-set");
+const esxSetPath = resolve(root, esxSetGiven ?? "data/patches/blech-esx.json");
 const version = option("--version", JSON.parse(readFileSync(resolve(root, "package.json"), "utf8")).version);
-
-ensureRuntimePatches({ log: message => console.log(message) });
 const read = path => JSON.parse(readFileSync(path, "utf8"));
-const set = read(setPath);
-if (set.format !== "gelumpe-patch-set" || set.version !== 1 || !Array.isArray(set.patches)) fail(`${setPath}: not a gelumpe-patch-set 1`);
-const patches = set.patches.map(p => read(resolve(root, p)));
 const load = path => new Uint8Array(readFileSync(path));
-const vsb = load(vsbPath);
-const stock = stockPath ? load(stockPath) : undefined;
-const synth = synthPath ? load(synthPath) : undefined;
-const synthSet = synth && read(synthSetPath);
-const synthPatches = synthSet && synthSet.patches.map(p => read(resolve(root, p)));
-if (synth && buildOf(synth) !== "synth") fail(`${synthPath} is not the blue Electribe's own 2.02.`);
-if (buildOf(vsb) !== "hacktribe") fail(`${vsbPath} is Korg's own 2.02; give it as --stock and Hacktribe's file as --vsb.`);
-if (stock && buildOf(stock) !== "stock") fail(`${stockPath} is not Korg's own 2.02.`);
+const readSet = path => {
+  const set = read(path);
+  if (set.format !== "gelumpe-patch-set" || set.version !== 1 || !Array.isArray(set.patches)) fail(`${path}: not a gelumpe-patch-set 1`);
+  return set;
+};
 
-const applied = await applyPatches(vsb, patches);
-if (!applied.ok) fail(`the set does not apply to ${vsbPath}:\n${applied.reasons.map(r => `  ${r}`).join("\n")}`);
-const appliedStock = stock && await applyPatches(stock, patches);
-if (appliedStock && !appliedStock.ok) fail(`the set does not apply to ${stockPath}:\n${appliedStock.reasons.map(r => `  ${r}`).join("\n")}`);
-const appliedSynth = synth && await applyPatches(synth, synthPatches);
-if (appliedSynth && !appliedSynth.ok) fail(`the synth set does not apply to ${synthPath}:\n${appliedSynth.reasons.map(r => `  ${r}`).join("\n")}`);
-// Hacktribe with the blue head (Hacktribe's -e): the same set, only the two head bytes differ
-const blue = withHead(vsb, "blue");
-const appliedBlue = await applyPatches(blue, patches);
-if (!appliedBlue.ok) fail(`the set does not apply to Hacktribe with the blue head:\n${appliedBlue.reasons.join("\n")}`);
+if (vsbPath) await buildBlech();
+if (esxPath) await buildEsx();
 
-const inputHash = await sha256(vsb);
-if (inputHash !== OFFICIAL_SHA256) console.warn(`Warning: ${vsbPath} is not the SYSTEM.VSB of Hacktribe's package (sha256 ${OFFICIAL_SHA256}); the bsdiff will fit only this file.`);
-const stockHash = stock && await sha256(stock);
-if (stock && stockHash !== STOCK_SHA256) console.warn(`Warning: ${stockPath} is not Korg's SYSTEM.VSB 2.02 (sha256 ${STOCK_SHA256}); its bsdiff will fit only this file.`);
-const synthHash = synth && await sha256(synth);
-if (synth && synthHash !== SYNTH_SHA256) console.warn(`Warning: ${synthPath} is not Korg's blue SYSTEM.VSB 2.02 (sha256 ${SYNTH_SHA256}); its bsdiff will fit only this file.`);
+/** BLECH.patch and the bsdiffs of the Electribe 2. */
+async function buildBlech() {
+  ensureRuntimePatches({ log: message => console.log(message) });
+  const set = readSet(setPath);
+  const patches = set.patches.map(p => read(resolve(root, p)));
+  const vsb = load(vsbPath);
+  const stock = stockPath ? load(stockPath) : undefined;
+  const synth = synthPath ? load(synthPath) : undefined;
+  const synthSet = synth && read(synthSetPath);
+  const synthPatches = synthSet && synthSet.patches.map(p => read(resolve(root, p)));
+  if (synth && buildOf(synth) !== "synth") fail(`${synthPath} is not the blue Electribe's own 2.02.`);
+  if (buildOf(vsb) !== "hacktribe") fail(`${vsbPath} is Korg's own 2.02; give it as --stock and Hacktribe's file as --vsb.`);
+  if (stock && buildOf(stock) !== "stock") fail(`${stockPath} is not Korg's own 2.02.`);
 
-// [input, applied, patches, build, label] of every firmware the file takes
-const inputs = [
-  [vsb, applied, patches, "hacktribe", "Hacktribe 2.02"],
-  [blue, appliedBlue, patches, "hacktribe", "Hacktribe 2.02 with the blue head"],
-  ...(stock ? [[stock, appliedStock, patches, "stock", "Korg's own 2.02"]] : []),
-  ...(synth ? [[synth, appliedSynth, synthPatches, "synth", "the blue's own 2.02"]] : []),
-];
-const patchFile = await buildPatchFile(vsb, patches, { version, id: set.id, name: set.name, stock, synth, synthPatches });
-for (const [input, output, , , label] of inputs) {
-  const again = await applyPatchFile(input, patchFile);
-  if (!again.ok || again.bytes.some((b, i) => b !== output.bytes[i])) fail(`BLECH.patch does not give the same image as the set for ${label}`);
+  const applied = await applyPatches(vsb, patches);
+  if (!applied.ok) fail(`the set does not apply to ${vsbPath}:\n${applied.reasons.map(r => `  ${r}`).join("\n")}`);
+  const appliedStock = stock && await applyPatches(stock, patches);
+  if (appliedStock && !appliedStock.ok) fail(`the set does not apply to ${stockPath}:\n${appliedStock.reasons.map(r => `  ${r}`).join("\n")}`);
+  const appliedSynth = synth && await applyPatches(synth, synthPatches);
+  if (appliedSynth && !appliedSynth.ok) fail(`the synth set does not apply to ${synthPath}:\n${appliedSynth.reasons.map(r => `  ${r}`).join("\n")}`);
+  // Hacktribe with the blue head (Hacktribe's -e): the same set, only the two head bytes differ
+  const blue = withHead(vsb, "blue");
+  const appliedBlue = await applyPatches(blue, patches);
+  if (!appliedBlue.ok) fail(`the set does not apply to Hacktribe with the blue head:\n${appliedBlue.reasons.join("\n")}`);
+
+  const inputHash = await sha256(vsb);
+  if (inputHash !== OFFICIAL_SHA256) console.warn(`Warning: ${vsbPath} is not the SYSTEM.VSB of Hacktribe's package (sha256 ${OFFICIAL_SHA256}); the bsdiff will fit only this file.`);
+  const stockHash = stock && await sha256(stock);
+  if (stock && stockHash !== STOCK_SHA256) console.warn(`Warning: ${stockPath} is not Korg's SYSTEM.VSB 2.02 (sha256 ${STOCK_SHA256}); its bsdiff will fit only this file.`);
+  const synthHash = synth && await sha256(synth);
+  if (synth && synthHash !== SYNTH_SHA256) console.warn(`Warning: ${synthPath} is not Korg's blue SYSTEM.VSB 2.02 (sha256 ${SYNTH_SHA256}); its bsdiff will fit only this file.`);
+
+  // [input, applied, patches, build, label] of every firmware the file takes
+  const inputs = [
+    [vsb, applied, patches, "hacktribe", "Hacktribe 2.02"],
+    [blue, appliedBlue, patches, "hacktribe", "Hacktribe 2.02 with the blue head"],
+    ...(stock ? [[stock, appliedStock, patches, "stock", "Korg's own 2.02"]] : []),
+    ...(synth ? [[synth, appliedSynth, synthPatches, "synth", "the blue's own 2.02"]] : []),
+  ];
+  const patchFile = await buildPatchFile(vsb, patches, { version, id: set.id, name: set.name, stock, synth, synthPatches });
+  for (const [input, output, , , label] of inputs) {
+    const again = await applyPatchFile(input, patchFile);
+    if (!again.ok || again.bytes.some((b, i) => b !== output.bytes[i])) fail(`BLECH.patch does not give the same image as the set for ${label}`);
+  }
+
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(resolve(outDir, "BLECH.patch"), patchFile);
+  console.log(`${outDir}/BLECH.patch   ${patchFile.length} bytes`);
+
+  // The bsdiff for Hacktribe with the blue head gives the copy with the Sampler head: whoever has that file runs Hacktribe on
+  // the blue, whose updater takes only the Sampler head (docs/messungen/2026-10-26-blech-hacktribe-blau.md), as the page does
+  for (const [input, given, list, build, label] of inputs) {
+    const output = input === blue ? applied : given;
+    const hash = await sha256(input);
+    const bsdiff = buildBsdiff(input, output.bytes, copyMatches(selectFor(list, build).patches, output.spans));
+    const viaBsdiff = applyBsdiff(input, bsdiff);
+    if (viaBsdiff.length !== output.bytes.length || viaBsdiff.some((b, i) => b !== output.bytes[i])) fail(`the bsdiff for ${label} does not give the same image as the set`);
+    const blocks = parseBsdiff(bsdiff);
+    const name = `BLECH-for-${hash.slice(0, 8)}.bsdiff`;
+    writeFileSync(resolve(outDir, name), bsdiff);
+    console.log(`${set.name} ${version} on ${label}: input sha256 ${hash}`);
+    console.log(`                output sha256 ${await sha256(output.bytes)}`);
+    console.log(`${outDir}/${name}  ${bsdiff.length} bytes (extra block ${blocks.extra.length} bytes, diff block ${blocks.diff.length} bytes, ${blocks.diff.some(b => b) ? "NOT all zero" : "all zero"})`);
+  }
 }
 
-mkdirSync(outDir, { recursive: true });
-writeFileSync(resolve(outDir, "BLECH.patch"), patchFile);
-console.log(`${outDir}/BLECH.patch   ${patchFile.length} bytes`);
-
-// The bsdiff for Hacktribe with the blue head gives the copy with the Sampler head: whoever has that file runs Hacktribe on
-// the blue, whose updater takes only the Sampler head (docs/messungen/2026-10-26-blech-hacktribe-blau.md), as the page does
-for (const [input, given, list, build, label] of inputs) {
-  const output = input === blue ? applied : given;
-  const hash = await sha256(input);
-  const bsdiff = buildBsdiff(input, output.bytes, copyMatches(selectFor(list, build).patches, output.spans));
-  const viaBsdiff = applyBsdiff(input, bsdiff);
-  if (viaBsdiff.length !== output.bytes.length || viaBsdiff.some((b, i) => b !== output.bytes[i])) fail(`the bsdiff for ${label} does not give the same image as the set`);
+/**
+ * BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff from the ESX-1's .BSS and its set, each checked as the Electribe 2's:
+ * applied again to the .BSS, it has to give the set's result.
+ */
+async function buildEsx() {
+  // Only the default set may be missing, there is none yet; a set given by name has to be there, as the Electribe 2's.
+  if (!esxSetGiven && !existsSync(esxSetPath)) {
+    console.log(`No set for the ESX-1 (${esxSetPath}): BLECH-ESX.patch and its bsdiff are not built.`);
+    return;
+  }
+  const set = readSet(esxSetPath);
+  const patches = set.patches.map(p => read(resolve(root, p)));
+  const bss = load(esxPath);
+  const base = await identifyBase(bss);
+  if (base.build !== "esx" || !base.ok) fail(`${esxPath} is not the ESX-1's OS 1.02 (.BSS)${base.reasons.length ? `: ${base.reasons.join(" ")}` : "."}`);
+  const applied = await applyPatches(bss, patches);
+  if (!applied.ok) fail(`the ESX-1's set does not apply to ${esxPath}:\n${applied.reasons.map(r => `  ${r}`).join("\n")}`);
+  const same = bytes => bytes.length === applied.bytes.length && bytes.every((b, i) => b === applied.bytes[i]);
+  const patchFile = await buildPatchFile(bss, patches, { version, id: set.id, name: set.name });
+  const again = await applyPatchFile(bss, patchFile);
+  if (!again.ok || !same(again.bytes)) fail("BLECH-ESX.patch does not give the same .BSS as the set");
+  const bsdiff = buildBsdiff(bss, applied.bytes, copyMatches(selectFor(patches, "esx").patches, applied.spans));
+  if (!same(applyBsdiff(bss, bsdiff))) fail("the bsdiff for the ESX-1 does not give the same .BSS as the set");
+  const hash = await sha256(bss);
+  const name = `BLECH-ESX-for-${hash.slice(0, 8)}.bsdiff`;
   const blocks = parseBsdiff(bsdiff);
-  const name = `BLECH-for-${hash.slice(0, 8)}.bsdiff`;
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(resolve(outDir, "BLECH-ESX.patch"), patchFile);
   writeFileSync(resolve(outDir, name), bsdiff);
-  console.log(`${set.name} ${version} on ${label}: input sha256 ${hash}`);
-  console.log(`                output sha256 ${await sha256(output.bytes)}`);
+  console.log(`${outDir}/BLECH-ESX.patch   ${patchFile.length} bytes`);
+  console.log(`${set.name} ${version} on the ESX-1's OS 1.02: input sha256 ${hash}`);
+  console.log(`                output sha256 ${await sha256(applied.bytes)}`);
   console.log(`${outDir}/${name}  ${bsdiff.length} bytes (extra block ${blocks.extra.length} bytes, diff block ${blocks.diff.length} bytes, ${blocks.diff.some(b => b) ? "NOT all zero" : "all zero"})`);
 }

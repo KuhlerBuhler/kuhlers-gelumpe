@@ -8,7 +8,7 @@ import { el } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { icon } from "./icons.mjs";
 import { emulatorPanel, takeLink } from "./emulator.mjs";
-import { emuHash } from "./emu-link.mjs";
+import { emuFragment } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator");
@@ -41,7 +41,9 @@ export function emulatorWindow(emulator, { place }) {
   let win = null;
   let seen = 0;
   let ignoreUntil = 0;
-  let firmware = emulator.firmware;
+  // The firmware shown: the VSB, or the ESX-1's files while the emulator shows the ESX-1.
+  const chosen = () => (emulator.model === "esx" ? emulator.esx : emulator.firmware);
+  let firmware = chosen();
 
   const render = () => {
     emulator.front.hidden = away && !real;
@@ -60,8 +62,8 @@ export function emulatorWindow(emulator, { place }) {
 
   open.addEventListener("click", () => {
     const url = new URL("emulator.html", location.href);
-    const link = emulator.link;
-    url.hash = link ? `emu=${emuHash(link)}` : "";
+    // The link with both services, `emu=` and the ESX-1's `esx=`; the window shows the device shown here (emulator.mjs).
+    url.hash = emuFragment(emulator.link);
     win = window.open(url.href, "cee-emulator", "popup,width=1180,height=620");
     if (!win && !inApp()) { toast(t("popout.blocked"), "error"); return; }
     seen = Date.now() + START_MS;
@@ -85,8 +87,8 @@ export function emulatorWindow(emulator, { place }) {
     if (!away) return;
     if (win?.closed || Date.now() - seen > GONE_MS) { home(); return; }
     // A new firmware chosen here: the window reads it again, so its power key starts the same file.
-    if (emulator.firmware !== firmware) {
-      firmware = emulator.firmware;
+    if (chosen() !== firmware) {
+      firmware = chosen();
       channel.postMessage({ type: "firmware" });
     }
   }, BEAT_MS);

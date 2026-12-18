@@ -145,6 +145,20 @@ class FlashTest(unittest.TestCase):
     def test_the_flash_folder_sits_next_to_the_card_folder(self):
         self.assertEqual(default_dir(Path("/a/b/sd")), Path("/a/b/flash"))
 
+    def test_a_file_of_another_size_has_a_store_of_its_own_size(self):
+        """The ESX-1's internal NAND: one raw image of 528-byte pages, kept the same way as the flash."""
+        size = 528 * 32 * 4
+        store = FlashStore(Path(self.tmp.name) / "nand", "esx.nand", size=size)
+        self.assertIsNone(store.load())
+        store.save(b"\xff" * size)
+        self.assertEqual(store.load(), b"\xff" * size)
+        self.assertEqual(store.other("other.nand").size, size, "a second file in the folder has the same size")
+        store.path.write_bytes(b"\xff" * FLASH_SIZE)
+        with self.assertRaises(FlashError) as e:
+            store.load()
+        self.assertIn(f"hat {FLASH_SIZE} Byte, ein Flash hat {size}.", str(e.exception), "the message names the size")
+        self.assertEqual(self.store.size, FLASH_SIZE, "without a size: the Electribe's flash")
+
 
 class FlashBusyTest(unittest.TestCase):
     """The chip stays busy after an erase or a page program like a real SPI NOR, so the firmware's wait loop runs."""

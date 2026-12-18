@@ -9,7 +9,9 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const EMULATOR = ["test/emulator.test.mjs", "test/emulator-session.test.mjs", "test/emulator-card.test.mjs",
   "test/emulator-card-errors.test.mjs", "test/emulator-card-stock.test.mjs", "test/emulator-stock.test.mjs", "test/emulator-update.test.mjs",
   "test/emulator-blue.test.mjs", "test/emulator-modtable.test.mjs", "test/emulator-sample-full.test.mjs",
-  "test/emulator-sample-meta.test.mjs", "test/emulator-blechy.test.mjs", "test/emulator-fxcard.test.mjs", "test/emu-service.test.mjs"];
+  "test/emulator-sample-meta.test.mjs", "test/emulator-blechy.test.mjs", "test/emulator-fxcard.test.mjs", "test/emu-service.test.mjs",
+  "test/esx-emu.test.mjs", "test/esx-emulator.test.mjs", "test/esx-emulator-service.test.mjs",
+  "test/esx-emulator-update.test.mjs"];
 const positive = value => Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null;
 
 export function planSuite(mode, { cores = availableParallelism(), budget = cores, env = process.env, args = [] } = {}) {
@@ -34,8 +36,10 @@ export function planAll({ cores = availableParallelism(), env = process.env } = 
   const browserBudget = parallel ? Math.floor(cores / 2) : 1;
   const own = env.E2_VSB && env.E2_PATTERNS ? { E2_LOCAL_REQUIRED: "1" }
     : env.E2_VSB ? { E2_EMU_REQUIRED: "1" } : {};
+  if (env.ESX_FW_DIR) own.ESX_EMU_REQUIRED = "1";
   const unit = planSuite("unit", { cores, budget: unitBudget, env: { ...env, ...own }, args: ["--test-reporter=spec"] });
-  unit.name = own.E2_LOCAL_REQUIRED ? "unit + emulator + own files" : own.E2_EMU_REQUIRED ? "unit + emulator" : "unit";
+  unit.name = (own.E2_LOCAL_REQUIRED ? "unit + emulator + own files" : own.E2_EMU_REQUIRED ? "unit + emulator" : "unit")
+    + (own.ESX_EMU_REQUIRED ? " + ESX-1 emulator" : "");
   return { parallel, suites: [unit, planSuite("browser", { cores, budget: browserBudget, env, args: ["--test-reporter=spec"] })] };
 }
 

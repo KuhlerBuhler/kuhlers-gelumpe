@@ -21,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as server_module  # noqa: E402
+import http_service  # noqa: E402
 from server import Emulator, serve, VSB_SIZE, FIRMWARE_AT  # noqa: E402
 from firmware import ProfileError  # noqa: E402
 from machine import SysexReader  # noqa: E402
@@ -347,7 +348,7 @@ class ServiceTest(unittest.TestCase):
                 finally:
                     done.set()
 
-            with unittest.mock.patch.object(server_module, "json", Dropped), \
+            with unittest.mock.patch.object(http_service, "json", Dropped), \
                     unittest.mock.patch.object(self.server, "finish_request", finish_request), \
                     contextlib.redirect_stderr(io.StringIO()):
                 conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
@@ -935,16 +936,16 @@ class RestartAfterUpdateTest(unittest.TestCase):
 
 
 class LeaveTest(unittest.TestCase):
-    """How the service ends when the app that started it is gone."""
+    """How the service ends when the app that started it is gone (http_service.py)."""
 
     def stop_on(self, platform):
         seen = {}
-        with unittest.mock.patch.object(server_module.lifetime, "watch", lambda pids, stop: seen.setdefault("stop", stop)), \
-                unittest.mock.patch.object(server_module.sys, "platform", platform), \
-                unittest.mock.patch.object(server_module, "hard_exit") as hard, \
-                unittest.mock.patch.object(server_module._thread, "interrupt_main") as interrupt, \
-                unittest.mock.patch.object(server_module.os, "kill") as kill:
-            server_module.watch_parent([1])
+        with unittest.mock.patch.object(http_service.lifetime, "watch", lambda pids, stop: seen.setdefault("stop", stop)), \
+                unittest.mock.patch.object(http_service.sys, "platform", platform), \
+                unittest.mock.patch.object(http_service, "hard_exit") as hard, \
+                unittest.mock.patch.object(http_service._thread, "interrupt_main") as interrupt, \
+                unittest.mock.patch.object(http_service.os, "kill") as kill:
+            http_service.watch_parent([1])
             seen["stop"]()
         return hard, interrupt, kill
 

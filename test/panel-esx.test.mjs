@@ -1,0 +1,108 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import {
+  KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, ledOf, effectStep, KNOB_MAX, KNOB_MID,
+  KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
+} from "../data/panel-esx.mjs";
+import { rawOf, FREE_CENTER } from "../site/app/dials.mjs";
+
+const measured = evidence => {
+  const m = /^measure:(\d{4}-\d{2}-\d{2})\/([a-z0-9-]+)$/.exec(evidence);
+  return m && existsSync(new URL(`../docs/messungen/${m[1]}-${m[2]}.md`, import.meta.url));
+};
+
+const unique = (list, key) => assert.equal(new Set(list.map(key)).size, list.length, "twice");
+
+// The numbers of the measurement (docs/messungen/2026-12-02-esx-front.md): 84 matrix points in rows 0 to 13, of them
+// 69 keys the OS numbers; 104 LED places, of them 97 the OS drives.
+const KEY_COUNT = 69;
+const LED_COUNT = 97;
+
+test("every control, LED and display symbol of the ESX-1 has evidence with a file in docs/messungen", () => {
+  for (const c of [...KEYS, ...LEDS, ...KNOBS, ...ANALOG, DIAL, POWER, EFFECT_SWITCH, ...SYMBOLS, ...PART_BARS]) {
+    assert.ok(["measured", "derived"].includes(c.source), c.id);
+    assert.ok(measured(c.evidence), `${c.id}: ${c.evidence}`);
+  }
+  for (const list of [KEYS, LEDS, KNOBS, [...SYMBOLS, ...PART_BARS]]) unique(list, c => c.id);
+});
+
+test("every matrix key the OS uses is placed once, in rows 0 to 13 and columns 0 to 5", () => {
+  assert.equal(KEYS.length, KEY_COUNT);
+  unique(KEYS, k => `${k.row},${k.column}`);
+  for (const k of KEYS) assert.ok(k.row >= 0 && k.row <= 13 && k.column >= 0 && k.column <= 5, k.id);
+  // The points without a key: no number in the OS, nothing in the panel test (6,0 and 6,1 are for the bootloader only).
+  const none = ["1,0", "3,0", "3,1", "4,0", "4,1", "5,0", "5,1", "6,0", "6,1", "10,0", "10,1", "12,0", "12,1", "13,0", "13,1"];
+  assert.equal(none.length + KEYS.length, 14 * 6);
+  for (const k of KEYS) assert.ok(!none.includes(`${k.row},${k.column}`), k.id);
+  // The step keys: odd steps in column 5, even ones in column 4 of rows 0 to 7.
+  for (let n = 1; n <= 16; n++) {
+    const step = KEYS.find(k => k.id === `step${n}`);
+    assert.deepEqual([step.row, step.column], [(n - 1) >> 1, n % 2 ? 5 : 4], `step ${n}`);
+    assert.deepEqual(step.leds, [ledOf(5 + ((n - 1) >> 1), n % 2 ? 6 : 7)], `step ${n} LED`);
+  }
+});
+
+test("every LED the OS drives belongs to one key or stands beside one, and the dark places to none", () => {
+  const all = [...KEYS.flatMap(k => k.leds), ...LEDS.map(l => l.led)];
+  assert.equal(all.length, LED_COUNT);
+  assert.equal(new Set(all).size, LED_COUNT, "an LED belongs to one control");
+  for (const n of all) assert.ok(n >= 0 && n < 13 * 8, `LED ${n} outside the 13 rows`);
+  assert.equal(DARK_LEDS.length + LED_COUNT, 13 * 8);
+  for (const n of DARK_LEDS) assert.ok(!all.includes(n), `LED ${n} is never driven`);
+  const ids = new Set(KEYS.map(k => k.id));
+  for (const l of LEDS) assert.ok(ids.has(l.near), `${l.id} stands beside ${l.near}`);
+  assert.deepEqual(KEYS.find(k => k.id === "play").leds, [ledOf(5, 3), ledOf(7, 3), ledOf(6, 3)], "PLAY has three LEDs");
+});
+
+test("the knobs sit on the 14 used inputs of the A/D converter, the effect switch has 16 printed names", () => {
+  unique(KNOBS, k => k.index);
+  for (const k of KNOBS) assert.equal(k.index, k.group * 4 + k.channel, k.id);
+  assert.deepEqual(KNOBS.map(k => k.index).sort((a, b) => a - b), Array.from({ length: 14 }, (_, n) => n), "(3,2) and (3,3) are unused");
+  assert.equal(KNOBS.find(k => k.kind === "ribbon").index, 6);
+  assert.ok(RIBBON_TOUCHED_MAX < KNOB_RELEASED && RIBBON_TOUCHED_MAX >> 4 <= 52, "a touched ribbon never reads as let go");
+  assert.equal(EFFECTS.length, 16);
+  assert.equal(new Set(EFFECTS).size, 16);
+  assert.equal(effectStep(8), 0, "FX type 8, TALKING MOD, points up");
+  assert.equal(EFFECTS[8], "TALKING MOD");
+  assert.equal(effectStep(0), 8, "REVERB points down");
+  // The page's knobs start in their middle, which the service reads for a knob nobody turned (machine.py KNOB_MID).
+  assert.equal(rawOf(FREE_CENTER, KNOB_MAX), KNOB_MID);
+  for (const a of ANALOG) assert.equal(KNOB_OFF_ANGLE[a.id], -135, `${a.id} rests at its left stop`);
+});
+
+test("what is printed on and beside the controls stands in the measurement page", () => {
+  const page = readFileSync(new URL("../docs/messungen/2026-12-02-esx-front.md", import.meta.url), "utf8");
+  for (const k of KEYS) if (k.alt) assert.ok(page.includes(k.alt), `${k.id}: ${k.alt}`);
+  for (const name of EFFECTS) assert.ok(page.includes(name), name);
+  for (const l of LEDS) if (!/^(green|red)\d$/.test(l.id)) assert.ok(page.includes(l.label), `${l.id}: ${l.label}`);
+  const dark = KEYS.filter(k => k.dark).map(k => k.label);
+  assert.ok(page.includes(`dunkel sind ${dark.join(", ")}`), `the dark step keys ${dark}`);
+});
+
+test("the display symbols are dots of CGRAM bytes 0 to 14, each used once, one bar per part", () => {
+  unique([...SYMBOLS, ...PART_BARS], s => `${s.row},${s.bit}`);
+  for (const s of [...SYMBOLS, ...PART_BARS]) assert.ok(s.row >= 0 && s.row < 15 && s.bit >= 0 && s.bit < 5, s.id);
+  assert.equal(PART_BARS.length, 15);
+  const parts = new Set(KEYS.map(k => k.id));
+  for (const bar of PART_BARS) assert.ok(parts.has(bar.part) && bar.bit === 0, bar.id);
+});
+
+test("the drawing places every key, LED beside a key, knob, analog knob and display symbol of the table", () => {
+  const drawing = readFileSync(new URL("../site/app/panel-esx.mjs", import.meta.url), "utf8");
+  // The part keys go in a row from their list, the 16 step keys and the two select rows of eight in a loop.
+  const parts = /const PARTS = \[([^\]]*)\]/.exec(drawing)?.[1] ?? "";
+  const loops = { step: [16, /keyAt\(K\[`step\$\{n \+ 1\}`\]/], green: [8, /lamp\(L\[`green\$\{n \+ 1\}`\]/], red: [8, /lamp\(L\[`red\$\{n \+ 1\}`\]/] };
+  const looped = id => Object.entries(loops).some(([name, [count, re]]) => new RegExp(`^${name}(\\d+)$`).test(id)
+    && Number(id.slice(name.length)) <= count && re.test(drawing) && new RegExp(`length: ${count} \\}`).test(drawing));
+  for (const k of KEYS) {
+    assert.ok(new RegExp(`\\bkeyAt\\(K\\.${k.id}\\b`).test(drawing) || parts.includes(`"${k.id}"`) || looped(k.id), `key ${k.id} missing`);
+  }
+  for (const l of LEDS) assert.ok(new RegExp(`\\blamp\\(L\\.${l.id}\\b`).test(drawing) || looped(l.id), `LED ${l.id} missing`);
+  for (const k of KNOBS) assert.match(drawing, new RegExp(`\\b(knob|slider|ribbon)\\(N\\.${k.id}\\b`), `knob ${k.id} missing`);
+  for (const a of ANALOG) assert.match(drawing, new RegExp(`\\bdummy\\(A\\.${a.id}\\b`), `analog knob ${a.id} missing`);
+  for (const s of SYMBOLS) assert.match(drawing, new RegExp(`\\bsymbol\\(S\\.${s.id}\\b`), `symbol ${s.id} missing`);
+  assert.match(drawing, /PART_BARS\.map\(bar\)/);
+  assert.match(drawing, /effectSwitch\(\)/);
+  assert.match(drawing, /dial\(\)/);
+});

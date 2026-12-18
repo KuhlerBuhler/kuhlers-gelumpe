@@ -115,3 +115,130 @@ export function fakeService(origin, { sdDir = "" } = {}) {
   const word = (addr, v) => poke(addr, u32le(v));
   return new Promise(ok => server.listen(0, "127.0.0.1", () => ok({ server, seen, hooks, word, poke, ram, port: server.address().port, broadcast: (kind, data) => { for (const s of streams) send(s, kind, data); } })));
 }
+
+// A stand-in for tools/esx/emu/server.py, the ESX-1's service: its routes and events (status, display, leds, sd), no
+// firmware. The display is the codes of its two lines (8 and 6) and the 64 bytes of the controller's own characters.
+// Its answers time like the service's: an input is taken by the run thread, so the answer to POST /input carries the state
+// from before it, and the switch-off reaches the page as a status event before that answer. Letting go of the power switch
+// never fails; any other input while the ESX-1 is not running is a 400. How long a key is held for the OS (KEY_HOLD_NS)
+// is the service's, tested in tools/esx/emu/test_server.py with the rest of the Python service. The Patcher's routes are
+// there as on the Electribe 2's: POST /check (the original upload and the copy, one after the other; `hooks` decides the
+// result, as `checkOk`, `checkDelayMs` and `checkProgress` do there) and POST /sd/system (the .BSS alone, into the root of
+// the card, and the card in; `hooks.otherBss` names a .BSS that lies there already, which is a 400). `seen.posts` keeps
+// the order of the POSTs.
+export const ESX_TOKEN = "e2e-esx-token";
+
+/** @param {string} origin the page origin allowed by CORS; @param {{smDir: string}} opts the folder reported for the card */
+export function fakeEsxService(origin, { smDir = "" } = {}) {
+  const seen = { firmware: 0, firmwareBody: null, start: null, inputs: [], sd: 0, sdCalls: [], check: null, system: null, posts: [] };
+  const hooks = { checkOk: true, checkDelayMs: 0, checkProgress: { state: "idle" }, otherBss: null };
+  const card = { inserted: false };
+  const streams = new Set();
+  // Line 1 "ESX TEST" with an own character (code 2, a full block) in its last cell; line 2 "A.01"; character 0 and 1
+  // set the symbols PATTERN (byte 9, bit 4) and Drum 1's bar (byte 7, bit 0) and PLAY (byte 5, bit 1).
+  const cgram = new Uint8Array(64);
+  cgram[9] = 0x10;
+  cgram[7] = 0x01;
+  cgram[5] = 0x02;
+  cgram.fill(0x1f, 16, 24);
+  const codes = Uint8Array.from([..."ESX TES"].map(c => c.charCodeAt(0)).concat([2], [..."A.01  "].map(c => c.charCodeAt(0))));
+  const display = Buffer.concat([Buffer.from(codes), Buffer.from(cgram)]).toString("base64");
+  let state = { state: "empty", booted: false };
+  const send = (res, kind, data) => res.write(`event: ${kind}\ndata: ${JSON.stringify(data)}\n\n`);
+  const broadcast = (kind, data) => { for (const s of streams) send(s, kind, data); };
+  const server = createServer((req, res) => {
+    const cors = { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, X-Emu-Token", "Access-Control-Allow-Methods": "GET, POST" };
+    if (req.method === "OPTIONS") { res.writeHead(204, cors); res.end(); return; }
+    const url = new URL(req.url, "http://x");
+    if ((url.searchParams.get("token") || req.headers["x-emu-token"]) !== ESX_TOKEN) { res.writeHead(401, cors); res.end("{}"); return; }
+    if (url.pathname === "/events") {
+      res.writeHead(200, { ...cors, "Content-Type": "text/event-stream" });
+      streams.add(res);
+      req.on("close", () => streams.delete(res));
+      send(res, "status", state);
+      return;
+    }
+    if (req.method === "GET" && url.pathname === "/check/progress") {
+      res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+      res.end(JSON.stringify(hooks.checkProgress));
+      return;
+    }
+    const chunks = [];
+    req.on("data", c => chunks.push(c));
+    req.on("end", () => {
+      const body = Buffer.concat(chunks);
+      let answer = state;
+      let code = 200;
+      let delayMs = 0;
+      if (req.method === "POST") seen.posts.push(url.pathname);
+      if (url.pathname === "/stop") {
+        state = { state: state.state === "empty" ? "empty" : "stopped", booted: false };
+        answer = state;
+        broadcast("status", state);
+      }
+      if (url.pathname === "/check") {
+        const quick = url.searchParams.get("quick");
+        seen.check = { length: body.length, allow: url.searchParams.get("allow"), allowCode: url.searchParams.get("allowCode"), quick, foreign: url.searchParams.get("foreign"), pair: body };
+        answer = {
+          ok: hooks.checkOk, changed: [],
+          checks: [
+            { id: "header", ok: true, detail: "der 32-Byte-Kopf der .BSS ist unverändert, ihre 32-Bit-Wörter ergeben 0" },
+            { id: "boot:normal", ok: true, detail: "bootet bis zur Hauptschleife" },
+            { id: "kill_switch", ok: hooks.checkOk, detail: "mit STOP/CANCEL gehalten normaler Start bis zur Hauptschleife" },
+            ...(quick ? [{ id: "quick", ok: true, detail: "Kurzprüfung: Start und Rettungswege; die Tests der einzelnen Funktionen liefen nicht" }] : []),
+          ],
+        };
+        delayMs = hooks.checkDelayMs;
+      }
+      if (url.pathname === "/firmware") {
+        seen.firmware = body.length;
+        seen.firmwareBody = body;
+        state = { state: "loaded", booted: false };
+        answer = state;
+      }
+      if (url.pathname === "/start") {
+        seen.start = JSON.parse(body.toString() || "{}");
+        state = { state: "running", booted: true, device_ms: 2300, speed: 1 };
+        answer = state;
+        broadcast("status", state);
+        broadcast("display", display);
+        broadcast("leds", { 8: 255, 45: 255, 42: 255 });   // PATTERN (1,0), PATTERN SET (5,5), green select 1 (5,2)
+      }
+      if (url.pathname === "/input") {
+        const input = JSON.parse(body.toString());
+        seen.inputs.push(input);
+        if (input.kind === "power" && !input.down) answer = state;
+        else if (state.state !== "running") { code = 400; answer = { error: "Die ESX-1 läuft nicht." }; }
+        else if (input.kind === "power") {
+          answer = state;
+          state = { state: "off", booted: false };
+          broadcast("status", state);
+          broadcast("display", Buffer.concat([Buffer.alloc(14, 0x20), Buffer.from(cgram)]).toString("base64"));
+          broadcast("leds", {});
+          delayMs = 100;
+        }
+      }
+      if (url.pathname.startsWith("/sd")) {
+        if (req.method === "GET") seen.sd++;
+        else seen.sdCalls.push(url.pathname);
+        if (url.pathname === "/sd/insert") card.inserted = true;
+        if (url.pathname === "/sd/eject") card.inserted = false;
+        if (url.pathname === "/sd/system" && !hooks.otherBss) { seen.system = body; card.inserted = true; }
+        answer = { available: true, inserted: card.inserted, folder: join(smDir, "card"), busy: false, running: state.state === "running", card: card.inserted ? { mib: 64 } : null };
+        if (url.pathname === "/sd/system" && !hooks.otherBss) answer = { ...answer, file: "SYSTEM.BSS" };
+        if (url.pathname === "/sd/system" && hooks.otherBss) { code = 400; answer = { error: `Im Hauptordner der Karte liegt schon ${hooks.otherBss}.` }; }
+      }
+      const finish = () => {
+        res.writeHead(code, { ...cors, "Content-Type": "application/json" });
+        res.end(JSON.stringify(answer));
+      };
+      if (delayMs) setTimeout(finish, delayMs);
+      else finish();
+    });
+  });
+  return new Promise(ok => server.listen(0, "127.0.0.1", () => ok({
+    server, seen, hooks, port: server.address().port, broadcast, codes, cgram,
+    /** Switched off and without firmware, as a service that has just started. */
+    reset() { state = { state: "empty", booted: false }; seen.inputs.length = 0; seen.posts.length = 0; },
+  })));
+}

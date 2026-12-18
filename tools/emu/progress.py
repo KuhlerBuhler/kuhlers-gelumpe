@@ -52,6 +52,7 @@ NAMES = {
     "card_error_cases": "Kartenfehler",
     "preset_cases": "Presets",
     "dsp_cases": "DSP-Schnittstelle",
+    "kill_switch_cases": "Notschalter",
 }
 
 
