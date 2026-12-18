@@ -56,3 +56,13 @@ test("a pointer outside RAM is refused before the table is read", async () => {
   await assert.rejects(readLeds(read), /outside RAM/);
   assert.equal(reads.length, 1);
 });
+
+test("on the blue Electribe 2 the same table is reached through its own pointer", async () => {
+  const { read, reads } = device(MANAGER, { 9: 255, 0x15: 255 });
+  const blue = async (addr, length) => addr === 0xc0345bd0 ? read(POINTER, length) : addr === POINTER ? new Uint8Array(4) : read(addr, length);
+  const res = await readLeds(blue, null, "synth");
+  assert.deepEqual(res.leds, { 9: 255, 21: 255 });
+  assert.equal(res.at, TABLE);
+  assert.equal(reads.length, 2);
+  await assert.rejects(readLeds(blue), /outside RAM/, "the red's pointer leads nowhere there");
+});
