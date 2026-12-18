@@ -3990,6 +3990,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
+.cee-account-button {
+  margin-block: calc(var(--space-1) * -1);
+}
+
 /* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
    next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {
@@ -4032,4 +4036,3 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: ew-resize;
   touch-action: pan-y;
 }
-

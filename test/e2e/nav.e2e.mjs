@@ -29,6 +29,11 @@ test("the sidebar lists only the entries, the navbar names the open page, up and
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await selectedTab(page), "rescue");
+  await page.click("#cee-account-button");
+  assert.equal(await selectedTab(page), "account");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "Konto");
+  assert.equal(await page.locator("#cee-account-login").isDisabled(), true);
+  assert.equal(await page.locator("#cee-account-button").getAttribute("aria-current"), "page");
   await page.click("#cee-brand");
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "start");
 });

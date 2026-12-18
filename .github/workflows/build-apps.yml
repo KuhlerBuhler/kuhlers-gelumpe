@@ -61,7 +61,7 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev libdbus-1-dev
       - run: npm ci
       - name: Tauri CLI
         env:
@@ -108,6 +108,7 @@ jobs:
           else
             npm run app:build -- --bundles "$BUNDLES"
           fi
+          node tools/verify-account-build.mjs
         env:
           SIDECAR_CACHED: ${{ steps.sidecar.outputs.cache-hit }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -174,7 +175,7 @@ jobs:
       - name: Linux libraries
         if: runner.os == 'Linux'
         timeout-minutes: 10
-        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev libdbus-1-dev
       - run: node tools/build-site.mjs
       - name: Stand-in for the sidecar
         run: |

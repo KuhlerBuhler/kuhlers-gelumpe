@@ -34,6 +34,7 @@ import { supportPage } from "./support.mjs";
 import { seenBefore, startPage } from "./start.mjs";
 import { changelogPage } from "./changelog.mjs";
 import { discordPage } from "./discord.mjs";
+import { accountPage } from "./account.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
@@ -589,6 +590,7 @@ function boot() {
   fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
+  const account = accountPage($("#cee-account"));
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
@@ -632,12 +634,12 @@ function boot() {
   };
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
+  const accountButton = $("#cee-account-button");
+  accountButton.addEventListener("click", () => { areas?.select("account"); drawer.close(); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
-  // The right end of the navbar: the USB state (a click leads to the device page), then on the emulator and the device
-  // page the mode switch and, on the emulator, the SD card menu.
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"));
+  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), accountButton);
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
@@ -721,6 +723,7 @@ function boot() {
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
+      accountButton.setAttribute("aria-current", id === "account" ? "page" : "false");
       startPages.select(id);
       $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
@@ -734,16 +737,19 @@ function boot() {
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
+      if (id === "account") void account.opened();
       if (id === "start") start?.opened();
     },
   }) : null;
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
   if (areas) {
     nav.page(areas.current);
+    accountButton.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
     if (areas.current === "discord") discord.opened();
+    if (areas.current === "account") void account.opened();
     $("#cee-tab-emu").toggleAttribute("data-active", areas.current === "device");
     $("#cee-device").hidden = areas.current !== "device";
     if (areas.current === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
