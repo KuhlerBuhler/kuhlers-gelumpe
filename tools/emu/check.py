@@ -46,7 +46,7 @@ from firmware import HARDWARE_MARKS, is_synth
 from menu_cases import CASES_PARTS, LOOK_PARTS, has_menu
 from mfx_cases import has_key_hook
 from pswitch_cases import GROUPS as PSWITCH_GROUPS, has_hooks as has_pswitch
-from power_off_cases import cases_tasks as power_off_tasks, has_hook as has_power_off_hook
+from power_off_cases import cases_tasks as power_off_tasks, has_emergency as has_power_off_emergency, has_hook as has_power_off_hook
 from preset_cases import has_patch as has_presets
 from sample_error_cases import GROUPS as SAMPLEERR_GROUPS, has_hooks as has_sampleerr
 from sample_category_cases import GROUPS as SAMPLECAT_GROUPS, has_hooks as has_samplecat
@@ -85,7 +85,7 @@ from touch_scale_zero_cases import GROUPS as TOUCHZERO_GROUPS, has_hooks as has_
 from value_popup_cases import GROUPS as VALUEPOPUP_GROUPS, has_hooks as has_valuepopup
 from voice_refresh_cases import GROUPS as VOICEREFRESH_GROUPS, has_hooks as has_voicerefresh
 from stage2_memory_check import dsp_stream as stage2_dsp_stream
-from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, has_hooks as has_updateguard
+from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, case_whole as updateguard_whole, has_hooks as has_updateguard
 from doom_loader_cases import GROUPS as DOOM_GROUPS, has_hooks as has_doom
 import check_shards
 import lifetime
@@ -313,8 +313,11 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks.append(("paint_osc_dsp_cases", "cases_task", ()))
     if want(has_preview):
         tasks += [("import_preview_cases", "cases_task", (i,)) for i in range(len(PREVIEW_GROUPS))]
-    if want(has_updateguard):
-        tasks += [("update_guard_cases", "cases_task", (i,)) for i in range(len(UPDATEGUARD_GROUPS))]
+    # power_off's update_hold flashes the same whole SYSTEM.VSB and checks the written image, so case_whole runs only without it
+    whole_elsewhere = want(has_power_off_hook) and has_power_off_emergency(payload)
+    updateguard_groups = [i for i, group in enumerate(UPDATEGUARD_GROUPS)
+                          if not (whole_elsewhere and group is updateguard_whole)] if want(has_updateguard) else []
+    tasks += [("update_guard_cases", "cases_task", (i,)) for i in updateguard_groups]
     if want(has_doom):
         tasks += [("doom_loader_cases", "cases_task", (i,)) for i in range(len(DOOM_GROUPS))]
     if want(has_usersamples):
@@ -405,7 +408,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     paint = [c for _ in range(len(PAINT_GROUPS) if want(has_paint) else 0) for c in done.pop(0)]
     paint += done.pop(0) if want(has_paint_dsp) else []
     preview = [c for _ in range(len(PREVIEW_GROUPS) if want(has_preview) else 0) for c in done.pop(0)]
-    updateguard = [c for _ in range(len(UPDATEGUARD_GROUPS) if want(has_updateguard) else 0) for c in done.pop(0)]
+    updateguard = [c for _ in updateguard_groups for c in done.pop(0)]
     doom = [c for _ in range(len(DOOM_GROUPS) if want(has_doom) else 0) for c in done.pop(0)]
     usersamples = [c for _ in range(len(USERSAMPLES_GROUPS) if want(has_usersamples) else 0) for c in done.pop(0)]
     usersamples += done.pop(0) if want(has_resampling) else []
