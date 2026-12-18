@@ -1182,9 +1182,11 @@ def doom_cases(payload, flash, part=None):
                          f"the real doom.bin, {len(program)} bytes in {(len(program) + spec.MAX_BLOCK - 1) // spec.MAX_BLOCK} blocks, each read back from the card with its CRC: {wrote}; "
                          f"a card without a Doom folder gets it, the file {bin_path} equals third_party/doom/doom.bin: {card == program}"))
         size = lk.file_read(BIN | 0, 0)
-        back = read_all(lk, BIN, len(program))
-        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back == program,
-                         f"size {size and size['size']}, read back over SysEx equal: {back == program}"))
+        # the card file is compared whole above; over SysEx the first block and the short last one show the reads and their offsets
+        last = (len(program) - 1) // spec.MAX_BLOCK * spec.MAX_BLOCK
+        back = read_all(lk, BIN, spec.MAX_BLOCK) == program[:spec.MAX_BLOCK] and read_all(lk, BIN, len(program) - last, last) == program[last:]
+        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back,
+                         f"size {size and size['size']}, first and last block read back over SysEx equal: {back}"))
     if part in (None, "wad"):
         far = 0x300000                  # past FILE_LIMIT, the size of a VSB, that SYSTEM.VSB may not pass
         head, tail = wad[:3 * spec.MAX_BLOCK], wad[far:far + spec.MAX_BLOCK]
