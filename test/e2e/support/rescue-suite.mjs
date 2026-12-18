@@ -1,7 +1,7 @@
 import { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { only } from "./parts.mjs";
-import { setUp, go } from "../harness.mjs";
+import { setUp, go, connectReal } from "../harness.mjs";
 import { makeFirmware } from "../../helpers.mjs";
 import * as rescue from "../../../data/rescue.mjs";
 import { t } from "../../../site/app/i18n.mjs";
@@ -703,9 +703,7 @@ export function rescueSuite(index, parts) {
     const page = await h.page({ device: true });
     await page.goto(`${h.url}?card#emu`);
     await page.evaluate(() => window.__ceeStubReady);
-    await go(page, "device");
-    await page.click("#cee-connect");
-    await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+    await connectReal(page);
     await go(page, "rescue");
     await restart(page);
     await answer(page, label("starts"));

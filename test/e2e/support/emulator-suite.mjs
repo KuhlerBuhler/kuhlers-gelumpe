@@ -351,7 +351,6 @@ export function emulatorSuite(index, parts) {
     await powerOn(page, vsb);
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
     await page.evaluate(() => { location.hash = "fx"; });
     await page.locator("#cee-fx-slot").waitFor({ timeout: 15_000 });   // the firmware comes from the emulator, there is no file picker here
@@ -388,7 +387,6 @@ export function emulatorSuite(index, parts) {
     await powerOn(page, await makeFirmware());
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator(".cee-facts", { hasText: "Hacktribe" }).waitFor({ state: "attached" });
     await go(page, "emu");
     assert.equal(await page.locator("#cee-emu-flash, #cee-emu-read-flash, #cee-emu-save-flash, #cee-emu-flash-job").count(), 0, "no flash controls anywhere");
@@ -407,7 +405,6 @@ export function emulatorSuite(index, parts) {
       at.buf[at.offset] = 0x01;                          // top-left pixel
     });
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.waitForFunction(() => { const c = document.querySelector("#cee-emu-lcd").getContext("2d"); const d = c.getImageData(0, 0, 2, 1).data; return d[0] !== d[4] || d[1] !== d[5] || d[2] !== d[6]; }, null, { timeout: 10_000 });
     assert.notDeepEqual(await pixel(page, 0, 0), await pixel(page, 1, 0), "the set bit is drawn");
     assert.deepEqual(page.errors, []);
@@ -426,7 +423,6 @@ export function emulatorSuite(index, parts) {
     const lit = id => page.locator(`#cee-e2-${id}`).getAttribute("data-lit");
     assert.equal(await lit("play"), "off", "dark before the device is attached");
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.waitForFunction(() => document.querySelector("#cee-e2-play").dataset.lit === "on", null, { timeout: 10_000 });
     assert.equal(await lit("rec"), "on");
     assert.equal(await lit("stop"), "off");
@@ -695,7 +691,6 @@ export function emulatorSuite(index, parts) {
     await powerOn(page, vsb);
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
     await page.click("#cee-tab-console");
     await page.click("label.cee-term-forward");

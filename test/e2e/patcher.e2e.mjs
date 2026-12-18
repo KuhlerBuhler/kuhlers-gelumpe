@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setUp } from "./harness.mjs";
+import { setUp, connectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { makeFirmware, makeFirmwareWithArrays, makeRecord, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
@@ -1364,8 +1364,7 @@ async function devicePatcherPage(stock = expected.fake.original) {
   await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-patcher");
   await page.locator(".cee-patch-title").waitFor();
   return page;
