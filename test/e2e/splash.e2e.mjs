@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go } from "./harness.mjs";
+import { setUp, go, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
 let h;
@@ -68,8 +68,7 @@ test("Startbild: with a BLECHTRIBE on USB the picture goes straight onto its car
   const page = await h.page({ device: true });
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await go(page, "splash");
   await page.click("#cee-splash-make");
   assert.equal(await page.locator("#cee-splash-usb").isDisabled(), true, "nothing to send before a picture");

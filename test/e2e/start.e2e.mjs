@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { VERSION_FILE } from "../../tools/patch/blech_version.mjs";
@@ -44,8 +44,7 @@ async function connected(version) {
   const page = await h.page({ device: true });
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-start");
   await page.locator("#cee-start-hub").waitFor();
   return page;

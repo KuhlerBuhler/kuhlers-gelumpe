@@ -108,26 +108,6 @@ test("a success in the middle ends the series, the next failure counts from one"
   assert.deepEqual(s.toasts.map(x => x.text), ["Konnte nicht verbinden, versuche es erneut.", "Konnte nicht verbinden, versuche es erneut."]);
 });
 
-test("a manual disconnect holds until the cable comes back or the button is clicked", async () => {
-  const s = setUp(["ok", "ok", "ok"]);
-  s.usb.set("connected");
-  s.auto.manualDisconnect();
-  s.usb.set("present");
-  assert.deepEqual(s.timers.pending, []);
-  s.usb.set("absent");
-  s.usb.set("present");
-  assert.deepEqual(s.timers.pending, [1500]);
-  await s.timers.fire();
-  s.usb.set("connected");
-  s.auto.manualDisconnect();
-  s.usb.set("present");
-  assert.deepEqual(s.timers.pending, []);
-  s.auto.manualConnect();
-  s.usb.set("connected");
-  s.usb.set("present");
-  assert.deepEqual(s.timers.pending, [1500]);
-});
-
 test("a lost session (connected, then present again) tries again", async () => {
   const s = setUp(["ok", "ok"]);
   s.usb.set("present");
@@ -138,16 +118,15 @@ test("a lost session (connected, then present again) tries again", async () => {
   assert.equal(s.attempts, 2);
 });
 
-test("choosing the real device starts a new series at once, also after giving up", async () => {
+test("connecting by hand after giving up starts a new series", async () => {
   const s = setUp([]);
   s.usb.set("present");
   for (let i = 0; i < 3; i++) await s.timers.fire();
   assert.deepEqual(s.timers.pending, []);
-  s.auto.chosen();
-  assert.deepEqual(s.timers.pending, [0]);
-  await s.timers.fire();
-  assert.equal(s.attempts, 4);
-  assert.equal(s.toasts.at(-1).text, "Konnte nicht verbinden, versuche es erneut.");
+  s.auto.manualConnect();
+  s.usb.set("connected");
+  s.usb.set("present");
+  assert.deepEqual(s.timers.pending, [1500]);
 });
 
 test("skip is no failure, a pull cancels a waiting try, and switched off nothing runs", async () => {

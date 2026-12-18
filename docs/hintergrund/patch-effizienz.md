@@ -166,8 +166,8 @@ DATA-Anfragen brauchen höchstens 32768 entschlüsselte Bytes. FLASH bleibt auf 
 abgeschlossene Anfragen bekommen Korgs Formatfehler `0x26`. Fehlt das Abschlussbyte F7 ganz, verschluckt der Parser die
 nächste INFO-Anfrage bis zu deren F7, ohne INFO-Antwort. Erst die zweite INFO-Anfrage geht wieder.
 
-Grenze: der Emulator hat keinen USB-Controller. USB-Endpunkte, Rückstau und echte Übertragungszeit sind nur am Gerät zu
-prüfen.
+Grenze: die Messung lief über DIN. Der Emulator hat inzwischen USB ([USB](usb.md), "Im Emulator"), seine Zeiten auf dem
+Draht sind aber hergeleitet; Rückstau und echte Übertragungszeit sind am Gerät zu prüfen.
 
 Quelle: Messung 2026-10-21/patch-effizienz-sysex
 

@@ -206,7 +206,6 @@ async function device() {
   await page.click("#cee-e2-power");
   await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
   await go(page, "device");
-  await page.click("#cee-connect");
   await page.locator(".cee-device-status .cee-state").filter({ hasNotText: "getrennt" }).waitFor();
   await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
   await page.click("#cee-tab-samples");

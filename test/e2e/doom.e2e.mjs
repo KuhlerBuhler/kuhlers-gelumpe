@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setUp } from "./harness.mjs";
+import { setUp, connectReal } from "./harness.mjs";
 import { severeViolations } from "./support/axe.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
@@ -33,8 +33,7 @@ async function connected(wad, query = "card") {
   await page.route("**/third_party/doom/doom.wad", route => route.fulfill({ status: 200, contentType: "application/octet-stream", body: Buffer.from(wad) }));
   await page.goto(`${h.url}?${query}#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-doom");
   await page.locator("#cee-doom-page").waitFor();
   return page;

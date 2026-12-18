@@ -93,6 +93,9 @@ pub fn run() {
         ))
         .manage(crate::card::CardRoot::default())
         .invoke_handler(tauri::generate_handler![
+            crate::account::account_session_read,
+            crate::account::account_session_write,
+            crate::account::account_session_clear,
             midi::midi_list,
             midi::midi_open,
             midi::midi_send,

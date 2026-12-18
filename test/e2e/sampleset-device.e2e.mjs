@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 import { wav, file } from "../support/sample-file.mjs";
 import { parseSampleFile } from "../../src/sample-file.mjs";
@@ -20,8 +20,7 @@ async function open(files = { [SAMPLE]: file({ 500: "Kick", 501: "Snare", 502: "
   await page.goto(`${h.url}?${query}#device`);
   await page.evaluate(() => window.__ceeStubReady);
   for (const [name, bytes] of Object.entries(files)) await page.evaluate(([n, b]) => window.__ceeCard.set(n, Uint8Array.from(b)), [name, Array.from(bytes)]);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-sampleset");
   return page;
 }

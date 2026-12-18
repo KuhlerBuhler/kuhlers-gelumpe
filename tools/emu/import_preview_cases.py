@@ -20,13 +20,14 @@ from pathlib import Path
 
 import unicorn
 
+import import_slots_cases as slots
 import parallel
 import sampleset
 import swap_cases as c
 from dsp_model import DspModel
 from machine import load_flash
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.patch import script_hooks  # noqa: E402
+from tools.patch import pad_colors, script_hooks  # noqa: E402
 
 PREVIEW = script_hooks.PREVIEW  # the preview's words, in its own slot behind DUG_STATE
 STATE, SLOT = 0, 8
@@ -36,6 +37,7 @@ SCREENS = 0xC03404C0            # the screen manager: +0x2C screen, +0x20 screen
 IMPORT_SCREEN = 39
 LEDS = 0xC0345A1C               # the LED manager: the value of LED n at +0x4E + 8 * n
 PAD_RED, PAD_BLUE = 0x2C, 0x2D  # pad n: red LED 0x2C + 2n, blue LED 0x2D + 2n
+PADS_REFRESH = 0xC00892D4       # (LED manager, force): sends every pad LED again
 PAD_MODES = 0xC0044C00          # the pad mode object: the mode at +0x308
 SET_PAD_MODE = 0xC0060A70       # (pad mode object, mode)
 PREVIEW_MODE = 13               # the pad mode of SAMPLE EDIT, which the preview uses while it plays
@@ -47,6 +49,8 @@ SLOT_FIRST = 998
 MODES = (3, 4, 5, 6, 7, 0, 2, 9)
 SHORT, LONG = 20000, 300000     # frames of 48 kHz mono: 0.4 s and 6.25 s
 FIVE_SECONDS = 48000 * 5 * 2    # bytes of the cut long file
+PINK_PADS = pad_colors.PINK | pad_colors.RED << 4 | 1 << 8   # PAD COLOR PINK, SELECT COLOR RED, as the BLECH menu stores them
+NAMES = 0xC047B080              # the slot records, 0x20 each
 KILL = 0x2000                   # EXIT held at power-on: the swap stays off (tools/patch/sample_swap.py KILL)
 
 
@@ -471,7 +475,109 @@ def case_cancel(payload, flash):
             entry("cancel_no_assertion", not box.m.asserts, box.m.asserts)]
 
 
-GROUPS = (case_flow, case_modes, case_sequencer, case_robust, case_swap_evicts, case_dsp_full, case_swap_wakes, case_cancel)
+# ------------------------------------------------------------------ the pad LEDs after the browser, factory slots
+def pad_leds(box):
+    """What the panel got last for the 32 pad LEDs, the manager's two tables and the pad colours' sent cache."""
+    sent = bytes(box.m.uc.mem_read(pad_colors.STATE + pad_colors.S_SENT, 32))
+    return dict(panel=[box.m.leds.get(PAD_RED + i, 0) for i in range(32)], manager=leds(box), sent=sent)
+
+
+def leave(box, with_preview):
+    """DATA UTILITY > IMPORT SAMPLE and back to the main screen, with or without a press on a pad in between."""
+    shown = None
+    if with_preview:
+        browser(box)
+        pad(box, 3)
+        bound(box)
+        shown = pad_leds(box)["panel"]
+        release(box, 3)
+        goto(box, "b2.wav")
+        pad(box, 4)
+        bound(box)
+        release(box, 4)
+    else:
+        box.data_utility("import sample")
+        box.tap("menu", 1.0)
+    box.to_main()
+    box.run(0.5)
+    return dict(pad_leds(box), shown=shown)
+
+
+def case_leds_restored(payload, flash):
+    out = []
+    for label, word in (("default", None), ("pink", PINK_PADS)):
+        ends = {}
+        for with_preview in (False, True):
+            box = boot(payload, flash)
+            if word is not None:
+                box.m.uc.mem_write(pad_colors.PC_SETTING, struct.pack("<I", word))
+                box.dev.call(PADS_REFRESH, box.u32(LEDS), 1)
+                box.run(0.3)
+            ends[with_preview] = leave(box, with_preview)
+            ends[with_preview]["screen"] = box.m.screen()
+            pad(box, 5)
+            ends[with_preview]["pressed"] = pad_leds(box)["panel"]
+            release(box, 5)
+            ends[with_preview]["asserts"] = list(box.m.asserts)
+        plain, previewed = ends[False], ends[True]
+        shown = previewed.pop("shown")
+        plain.pop("shown")
+        out.append(entry(f"leds_restored_{label}", plain == previewed and not plain["asserts"] and shown != previewed["panel"],
+                         f"without {plain['panel']}, with {previewed['panel']}, loaded file showed {shown}, "
+                         f"screens {plain['screen']}/{previewed['screen']}"))
+    return out
+
+
+def factory_table(box):
+    """The slot records of the factory slots (index 0 to 498). The preview's slot 998 is not in it: Korg's delete leaves
+    the name of the file in that record, and PV_NAME reads the slot as empty."""
+    return bytes(box.m.uc.mem_read(NAMES, 0x20 * 499))
+
+
+def record_table(box):
+    """All slot records but the preview's slot 998."""
+    return bytes(box.m.uc.mem_read(NAMES, 0x20 * SLOT_FIRST))
+
+
+def case_factory_slots(payload, flash):
+    if not slots.has_hooks(payload):
+        return [entry("factory_slots_skipped", True, "this build does not import onto factory slots")]
+    low = slots.lowest(payload)
+    ends = {}
+    for with_preview in (False, True):
+        box = boot(payload, flash)
+        start = factory_table(box)
+        names_before = slots.name_of(box.dev, low - 1)
+        if with_preview:
+            browser(box)
+            pad(box, 3)
+            bound(box)
+            during = factory_table(box)
+            release(box, 3)
+            box.tap("exit", 1.0)
+        browser(box)
+        box.tap("menu", 1.0)
+        reached = slots.step_to(box.dev, low)
+        box.tap("menu", 1.0)
+        box.until(lambda: slots.name_of(box.dev, low - 1) == "a1", 20.0)
+        box.run(3.0)
+        ends[with_preview] = dict(reached=reached, name=slots.name_of(box.dev, low - 1), before=names_before,
+                                  table=record_table(box), card=card_hash(box), res=box.residents(),
+                                  pattern=pattern(box), state=state(box), slot_free=not box.resident(SLOT_FIRST),
+                                  factory_kept=start == during if with_preview else True,
+                                  asserts=list(box.m.asserts))
+    plain, previewed = ends[False], ends[True]
+    return [entry("factory_slots_untouched_while_bound", previewed["factory_kept"], "the factory slot records while a file is loaded"),
+            entry("import_on_factory_slot", plain["reached"] and plain["name"] == previewed["name"] == "a1" != plain["before"],
+                  f"slot {low}: {plain['before']!r} before, {plain['name']!r} without, {previewed['name']!r} after a preview"),
+            entry("import_after_preview_same", all(plain[k] == previewed[k] for k in ("table", "card", "res", "pattern")),
+                  {k: plain[k] == previewed[k] for k in ("table", "card", "res", "pattern")}),
+            entry("preview_slot_free_after_import", previewed["slot_free"] and previewed["state"] == IDLE, previewed["state"]),
+            entry("factory_no_assertion", not plain["asserts"] and not previewed["asserts"], plain["asserts"] + previewed["asserts"])]
+
+
+GROUPS = (case_flow, case_modes, case_sequencer, case_robust, case_swap_evicts, case_dsp_full, case_swap_wakes, case_cancel,
+          case_leds_restored, case_factory_slots)
 
 
 def group_entries(payload, flash, i):
