@@ -1019,7 +1019,9 @@ def sample_cases(payload, flash, held_only=False):
     system = blob(3000)
     if held_only:
         held, lk3 = device({sample: old}, held=KILL)
-        answers = [lk3.file_read(ALL | 0, 0), lk3.file_copy(ALL | 0, TMP | 0, 10), lk3.file_delete(ALL), lk3.file_crc(ALL | 0, 10)]
+        # Without EXIT held each of the four answers after 0.05 s of model time; 10 s is ample for "no answer".
+        answers = [lk3.file_read(ALL | 0, 0, wait=10.0), lk3.file_copy(ALL | 0, TMP | 0, 10, wait=10.0), lk3.file_delete(ALL, wait=10.0),
+                   lk3.file_crc(ALL | 0, 10, wait=10.0)]
         out.append(entry("sample_kill_switch_silent", all(a is None for a in answers) and on_card(held, sample) == old,
                          "with EXIT held at power-on READ, COPY, DELETE and CRC get no answer and the file is still there"))
         return out
@@ -1446,7 +1448,7 @@ def fx_read_cases(payload, flash):
 
 
 def sample_kill_switch_cases(payload, flash):
-    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 120 s for no answer."""
+    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 10 s for no answer."""
     return sample_cases(payload, flash, held_only=True)
 
 
