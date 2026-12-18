@@ -25,6 +25,7 @@ import factorybank
 from backlight import Backlight, MASK as BACKLIGHT_PINS
 from firmware import HARDWARE_MARKS, SAMPLER_USER_MARK, identify
 from panel_leds import PanelLeds
+import musb
 from sdcard import IRQ as MMC_IRQ, MMCController
 import lifetime
 import native_build
@@ -357,6 +358,10 @@ class Machine:
         self.mmc = MMCController()  # no card until insert_card()
         self.mmc_irq_ns = MMC_IRQ_NS   # a check may look at the card interrupt more often (migrate_cases.py)
         self.mmc_cell = -1         # the mmc_irq_ns interval in which the card interrupt was last looked at
+        # USB0 (musb.py). It follows every register write; reads and its interrupt only count once a cable is in
+        # (usb_connect), so a machine without one runs as before.
+        self.usb = musb.MUSB()
+        self.usb_sysex = SysexReader()
         self.dsp_ctl, self.dsp_xfer = [], None
         self.dsp_uploads = []      # device time in ms of every DSP program upload, i.e. every DSP boot
         self.dsp_mem = {INPUT_LEVEL: 0, INPUT_LEVEL + 2: 0}     # nothing plugged into the input
@@ -607,6 +612,8 @@ class Machine:
             self.time_ns += self.read_ns(a)
         if MMC <= a < MMC + 0x100:
             return self.mmc.read(a - MMC, size) & 0xFFFFFFFF
+        if musb.BASE <= a < musb.BASE + musb.SIZE and self.usb.connected:
+            return self.usb.read(a - musb.BASE, size, self.time_ns) & 0xFFFFFFFF
         v = self.read(a)
         return (self.regs.get(a, 0) if v is None else v) & 0xFFFFFFFF
 
@@ -617,7 +624,13 @@ class Machine:
             self.time_ns += self.write_ns(a)
         if MMC <= a < MMC + 0x100:
             self.mmc.write(a - MMC, value, size)
-        elif not self.write(a, value):
+            return
+        if musb.BASE <= a < musb.BASE + musb.SIZE:
+            self.usb.write(a - musb.BASE, value, size, self.time_ns)
+            if self.usb.connected:
+                self.deadline = min(self.deadline, self.usb.wake)
+                return
+        if not self.write(a, value):
             self.regs[a] = value
             if a & ~0xFFF in TIMERS:             # the timers' configuration is read far more often than it is written
                 self._tcfg.clear()
@@ -892,6 +905,21 @@ class Machine:
         new, self.midi_seen = bytes(tx[self.midi_seen:]), len(tx)
         return self.sysex.feed(new)
 
+    def usb_connect(self):
+        """Plug the USB cable into a computer. It enumerates the device as soon as the firmware connects (SOFTCONN)."""
+        self.usb.connect(self.time_ns)
+
+    def usb_midi(self, data):
+        """MIDI messages from the computer over USB, as USB-MIDI event packets on endpoint 1. They wait in the host
+        until the device is configured and takes them, up to 512 bytes a packet."""
+        self.usb.send(musb.midi_events(data), self.time_ns)
+
+    def usb_midi_out(self):
+        """SysEx messages the firmware sent to the computer over USB since the last call."""
+        new = musb.midi_bytes(self.usb.received)
+        del self.usb.received[:len(self.usb.received) // 4 * 4]
+        return self.usb_sysex.feed(new)
+
     def press(self, button, down=True):
         self.send([0x00, button, 1 if down else 0, 0, 0])
 
@@ -1070,6 +1098,8 @@ class Machine:
         # far more often, and SOFTWARE UPDATE read SYSTEM.VSB at a third of the speed.
         if self.mmc.irq():
             at.append((self.time_ns // self.mmc_irq_ns + 1) * self.mmc_irq_ns)
+        if self.usb.connected:
+            at.append(self.usb.wake)
         return min(at)
 
     def slice_length(self, in_isr):
@@ -1140,6 +1170,11 @@ class Machine:
             if self.mmc.irq():
                 self.raw.add(MMC_IRQ)
                 self.mmc.raised()
+        if self.usb.connected:
+            if self.time_ns >= self.usb.wake:
+                self.usb.service(self.time_ns)
+            if self.usb.irq():
+                self.raw.add(musb.IRQ)
 
     def _irq_line(self):
         return bool(self.regs.get(AINTC + 0x10, 0) & 1
