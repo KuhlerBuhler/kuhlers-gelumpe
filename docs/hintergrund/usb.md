@@ -94,6 +94,8 @@ Zeiten: jede Übertragung dauert ihre Drahtzeit bei 480 Mbit/s (Nutzdaten plus 2
 kommt im nächsten Mikroframe (125 µs) wieder, eine Anfrage der Anmeldung folgt im Mikroframe nach dem Ende der vorigen.
 Das ist **hergeleitet** aus der USB-2.0-Norm, nicht am Gerät gemessen.
 
+Ein `usbfile.py put` eines ganzen SYSTEM.VSB (2 MiB) braucht so 77 s Gerätezeit, mit Zurücklesen und SHA-256, rot (Hacktribe mit BLECH) wie blau; `get` 12 s. Über DIN kam derselbe `put` in 854 s Gerätezeit nur bis 1,8 MiB, dann antwortete die Firmware nicht mehr (CommandTask läuft nicht weiter, Ursache offen). **im Emulator gemessen**, 18.12.
+
 ## Treiber am Rechner
 
 | System und Treiber | Was der Rechner sieht | SysEx-Antworten | Stand |
