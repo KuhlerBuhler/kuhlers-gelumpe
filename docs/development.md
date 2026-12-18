@@ -832,8 +832,8 @@ Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
 `.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
 vier Teile aufgeteilt. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen vollständige Prüfungen mit bis zu 16 parallelen
-Teilen, gecachte PR- und Develop-Prüfungen weiterhin mit bis zu acht.
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 16 Teile parallel, also alle vier Teile
+aller vier Varianten gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.
 Andere PRs, manuell gestartete Prüfungen und manuell wiederholte Läufe bleiben unabhängig.

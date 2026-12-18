@@ -115,7 +115,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(vars.FIRMWARE_MAX_PARALLEL || (inputs.full && '16' || '8')) }}
+      max-parallel: ${{ fromJSON(vars.FIRMWARE_MAX_PARALLEL || '16') }}
       matrix:
         firmware: ${{ fromJSON(needs.plan.outputs.firmwares) }}
         part: ${{ fromJSON(needs.plan.outputs.parts) }}

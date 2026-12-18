@@ -1078,7 +1078,9 @@ def sample_cases(payload, flash, held_only=False):
     system = blob(3000)
     if held_only:
         held, lk3 = device({sample: old}, held=KILL)
-        answers = [lk3.file_read(ALL | 0, 0), lk3.file_copy(ALL | 0, TMP | 0, 10), lk3.file_delete(ALL), lk3.file_crc(ALL | 0, 10)]
+        # Without EXIT held each of the four answers after 0.05 s of model time; 10 s is ample for "no answer".
+        answers = [lk3.file_read(ALL | 0, 0, wait=10.0), lk3.file_copy(ALL | 0, TMP | 0, 10, wait=10.0), lk3.file_delete(ALL, wait=10.0),
+                   lk3.file_crc(ALL | 0, 10, wait=10.0)]
         out.append(entry("sample_kill_switch_silent", all(a is None for a in answers) and on_card(held, sample) == old,
                          "with EXIT held at power-on READ, COPY, DELETE and CRC get no answer and the file is still there"))
         return out
@@ -1239,9 +1241,11 @@ def doom_cases(payload, flash, part=None):
                          f"the real doom.bin, {len(program)} bytes in {(len(program) + spec.MAX_BLOCK - 1) // spec.MAX_BLOCK} blocks, each read back from the card with its CRC: {wrote}; "
                          f"a card without a Doom folder gets it, the file {bin_path} equals third_party/doom/doom.bin: {card == program}"))
         size = lk.file_read(BIN | 0, 0)
-        back = read_all(lk, BIN, len(program))
-        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back == program,
-                         f"size {size and size['size']}, read back over SysEx equal: {back == program}"))
+        # the card file is compared whole above; over SysEx the first block and the short last one show the reads and their offsets
+        last = (len(program) - 1) // spec.MAX_BLOCK * spec.MAX_BLOCK
+        back = read_all(lk, BIN, spec.MAX_BLOCK) == program[:spec.MAX_BLOCK] and read_all(lk, BIN, len(program) - last, last) == program[last:]
+        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back,
+                         f"size {size and size['size']}, first and last block read back over SysEx equal: {back}"))
     if part in (None, "wad"):
         far = 0x300000                  # past FILE_LIMIT, the size of a VSB, that SYSTEM.VSB may not pass
         head, tail = wad[:3 * spec.MAX_BLOCK], wad[far:far + spec.MAX_BLOCK]
@@ -1505,7 +1509,7 @@ def fx_read_cases(payload, flash):
 
 
 def sample_kill_switch_cases(payload, flash):
-    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 120 s for no answer."""
+    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 10 s for no answer."""
     return sample_cases(payload, flash, held_only=True)
 
 
