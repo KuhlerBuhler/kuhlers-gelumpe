@@ -156,12 +156,12 @@ test("the range of a leaf is the range the page's dial runs through", () => {
   assert.deepEqual(["still", "low", "mid", "loud"].map(top), [signed("METER_OFF"), 7, 7, signed("METER_RAINBOW")]);
   assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.features.tapMotion").max, 2);
   assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.features.initPattern").max, 250);
-  assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.customizations.powerSave.ledDimming").max, MENU_S.match(/^led_dim_percent:[^]*?\.byte ([^\n]+)/m)[1].split(",").length - 1);
+  assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.customizations.powerSave.ledDimming").max, MENU_S.match(/^led_dim_code:[^]*?\.byte ([^\n]+)/m)[1].split(",").length - 1);
 });
 
 test("the bases of the table are the ones script_objects.s knows by number", () => {
   const objects = readFileSync(new URL("../tools/patch/script_objects.s", import.meta.url), "utf8");
-  for (const [name, base] of [["OBJ_BASE_ABS", "abs"], ["OBJ_BASE_GLOBAL", "global"], ["OBJ_BASE_PAD", "pad"], ["OBJ_BASE_INFO", "info"], ["OBJ_BASE_TOUCHPAD", "touchpad"], ["OBJ_BASE_MOTION", "motion"], ["OBJ_BASE_STATE", "state"], ["OBJ_BASE_FLAGS2", "flags2"]]) {
+  for (const [name, base] of [["OBJ_BASE_ABS", "abs"], ["OBJ_BASE_GLOBAL", "global"], ["OBJ_BASE_PAD", "pad"], ["OBJ_BASE_INFO", "info"], ["OBJ_BASE_TOUCHPAD", "touchpad"], ["OBJ_BASE_MOTION", "motion"], ["OBJ_BASE_STATE", "state"], ["OBJ_BASE_FLAGS2", "flags2"], ["OBJ_BASE_TUBE", "tube"]]) {
     assert.equal(Number(objects.match(new RegExp(`^\\.equ ${name}, (\\d+)`, "m"))[1]), OBJECT_BASES.indexOf(base), name);
   }
   assert.equal(Number(objects.match(/^\.equ OBJ_FLAGS2_INVERT, (0x[0-9A-Fa-f]+)/m)[1]), FLAGS2_INVERT);
@@ -400,7 +400,6 @@ test("korg.menu.blech.customizations.led.knobLeds needs API 36, starts on, reads
 // tools/patch/script_objects.s objects_flags2_get and objects_flags2_set) and the event idle.
 const FLAGS2 = {
   "korg.menu.blech.customizations.display.loadMeter": ["FLAGS2_LOAD_METER", false, 0],
-  "korg.menu.blech.customizations.powerSave.idleSave": ["FLAGS2_IDLE_OFF", true, 1],
   "korg.menu.blech.features.glideChain": ["FLAGS2_GLIDE_CHAIN", false, 0],
   "korg.menu.blech.features.glideSwitch": ["FLAGS2_GLIDE_SWITCH", false, 0],
 };
@@ -418,25 +417,35 @@ test("korg.system.powerSave and korg.system.idle need API 37, are read only and 
   assert.deepEqual([0, 1].map(i => stored(device, i)), [0, 0]);
 });
 
-test("the switches of byte 7 are leaves of the base flags2 with the menu's masks, IDLE SAVE inverted", () => {
+test("the switches of byte 7 are leaves of the base flags2 with the menu's masks", () => {
   for (const [path, [mask, invert, factory]] of Object.entries(FLAGS2)) {
     const o = OBJECT_BY_PATH.get(path);
     assert.deepEqual([o.base, o.offset, o.min, o.max, o.factory, o.write, o.stored, o.since],
       ["flags2", signed(mask) + (invert ? FLAGS2_INVERT : 0), 0, 1, factory, true, false, 37], path);
     assert.equal(decodeBlob(build(`korg.onEvent("ready", () => { let v = ${path}; });`)).header.apiVersion, 37, path);
   }
-  assert.deepEqual(Object.keys(FLAGS2).map(path => OBJECT_BY_PATH.get(path).id), [63, 64, 65, 66]);
-  assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.customizations.powerSave.idleSave").apply, "keepAwake", "a write starts the time again like the dial");
-  const known = signed("FLAGS2_KNOWN") & ~signed("FLAGS2_BATT_OFF") & ~signed("FLAGS2_TUBE");   // BATTERY % and TUBE have no leaf yet, they would need an API version
+  assert.deepEqual(Object.keys(FLAGS2).map(path => OBJECT_BY_PATH.get(path).id), [63, 65, 66]);
+  // BATTERY % has no leaf yet; TUBE is the base tube (API 41), IDLE SAVE the byte M_IDLE (their own tests)
+  const known = signed("FLAGS2_KNOWN") & ~signed("FLAGS2_BATT_OFF") & ~signed("FLAGS2_TUBE") & ~signed("FLAGS2_IDLE_OFF");
   assert.equal(Object.values(FLAGS2).reduce((all, [mask]) => all | signed(mask), 0), known, "one leaf per known bit");
 });
 
-test("a plugin switches the four bits and the simulated device keeps them inside the range", () => {
-  const [lm, idle, chain, sw] = Object.keys(FLAGS2);
+test("IDLE SAVE is the menu byte M_IDLE with OFF, ON and BATTERY ONLY, BATTERY ONLY without a settings file", () => {
+  const o = OBJECT_BY_PATH.get("korg.menu.blech.customizations.powerSave.idleSave");
+  assert.deepEqual([o.id, o.base, o.offset, o.type, o.min, o.max, o.factory, o.write, o.stored, o.since],
+    [64, "menu", signed("M_IDLE"), "u8", 0, 2, 2, true, false, 37]);
+  assert.deepEqual(["IDLE_OFF", "IDLE_ON", "IDLE_BATT"].map(signed), [0, 1, 2]);
+  assert.equal(o.apply, "keepAwake", "a write starts the time again like the dial");
+  assert.equal(decodeBlob(build(`korg.onEvent("ready", () => { let v = ${o.path}; });`)).header.apiVersion, 37);
+});
+
+test("a plugin switches the three bits and IDLE SAVE and the simulated device keeps them inside the range", () => {
+  const [lm, chain, sw] = Object.keys(FLAGS2);
+  const idle = "korg.menu.blech.customizations.powerSave.idleSave";
   const device = run(`let v = 7; korg.onEvent("ready", () => { korg.store.set(0, ${lm}); korg.store.set(1, ${idle});
   ${lm} = 1; ${idle} = 0; ${chain} = v; ${sw} = 1;
   korg.store.set(2, ${lm}); korg.store.set(3, ${idle}); korg.store.set(4, ${chain}); korg.store.set(5, ${sw}); korg.store.set(6, korg.system.repairs); });`);
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => stored(device, i)), [0, 1, 1, 0, 1, 1, 1]);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => stored(device, i)), [0, 2, 1, 0, 1, 1, 1]);
 });
 
 test("the event idle carries the stage and needs API 37", () => {
@@ -445,12 +454,31 @@ test("the event idle carries the stage and needs API 37", () => {
   assert.match(events, /mov r0, #6\n    ldr r1, =objects_idle_last\n    mov r2, #EV_IDLE\n    bl events_state/);
 });
 
-test("korg.record.running, seconds and gaps need API 41, are read only and read the simulator's 0", () => {
+// API 41: the pages TUBE, TUBE DRIVE and TUBE ASYM of the patch tube-curve (base "tube", script_objects.s objects_tube_get and
+// objects_tube_set).
+const TUBE_LEAVES = ["korg.menu.blech.features.tube", "korg.menu.blech.features.tubeDrive", "korg.menu.blech.features.tubeAsym"];
+
+test("TUBE, TUBE DRIVE and TUBE ASYM are leaves of base tube with the pages' ranges and need API 41", () => {
+  assert.deepEqual(TUBE_LEAVES.map(path => { const o = OBJECT_BY_PATH.get(path); return [o.id, o.base, o.offset, o.min, o.max, o.factory, o.write, o.stored, o.since]; }),
+    [[67, "tube", 0, 0, 1, 0, true, false, 41], [68, "tube", 1, 1, 7, 5, true, false, 41], [69, "tube", 2, 0, 7, 4, true, false, 41]]);
+  assert.deepEqual(["TUBE_DEFAULT", "TUBE_ASYM_DEFAULT"].map(signed), [5, 4], "the factory values are the menu's");
+  for (const path of TUBE_LEAVES) assert.equal(decodeBlob(build(`korg.onEvent("ready", () => { let v = ${path}; });`)).header.apiVersion, 41, path);
+});
+
+test("a plugin sets the three tube pages and the simulated device keeps them inside the range", () => {
+  const [tube, drive, asym] = TUBE_LEAVES;
+  const device = run(`let v = 9; korg.onEvent("ready", () => { korg.store.set(0, ${tube}); korg.store.set(1, ${drive}); korg.store.set(2, ${asym});
+  ${tube} = 1; ${drive} = v; ${asym} = 0;
+  korg.store.set(3, ${tube}); korg.store.set(4, ${drive}); korg.store.set(5, ${asym}); korg.store.set(6, korg.system.repairs); });`);
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => stored(device, i)), [0, 5, 4, 1, 7, 0, 1]);
+});
+
+test("korg.record.running, seconds and gaps need API 42, are read only and read the simulator's 0", () => {
   const leaves = ["korg.record.running", "korg.record.seconds", "korg.record.gaps"].map(path => OBJECT_BY_PATH.get(path));
   assert.deepEqual(leaves.map(o => [o.id, o.base, o.offset, o.factory, o.write, o.since]),
-    [[67, "state", 7, 0, false, 41], [68, "state", 8, 0, false, 41], [69, "state", 9, 0, false, 41]]);
+    [[70, "state", 7, 0, false, 42], [71, "state", 8, 0, false, 42], [72, "state", 9, 0, false, 42]]);
   for (const o of leaves) {
-    assert.equal(decodeBlob(build(`korg.onEvent("ready", () => { let v = ${o.path}; });`)).header.apiVersion, 41, o.path);
+    assert.equal(decodeBlob(build(`korg.onEvent("ready", () => { let v = ${o.path}; });`)).header.apiVersion, 42, o.path);
     assert.match(refused(`korg.onEvent("ready", () => { ${o.path} = 1; });`), new RegExp(o.path.replace(/\./g, "\\.")));
   }
   const device = run(`korg.onEvent("ready", () => { korg.store.set(0, korg.record.running); korg.store.set(1, korg.record.seconds); korg.store.set(2, korg.record.gaps); });`);

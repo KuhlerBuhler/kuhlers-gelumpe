@@ -22,6 +22,8 @@ test("the version on the device: BLECH x.y.z from the patch's 16 bytes, null for
   assert.equal(VERSION_AT, PATCH_AT, "the address the patch writes");
   assert.equal(parseBlechVersion(text("BLECH 1.5.0")), "1.5.0");
   assert.equal(parseBlechVersion(text("BLECH 1.4.12")), "1.4.12");
+  assert.equal(parseBlechVersion(text("BLECH 1.5 BETA")), "1.5.0", "a beta");
+  assert.equal(parseBlechVersion(text("BLECH 1.5.1 BETA")), "1.5.1");
   assert.equal(parseBlechVersion(new Uint8Array(16).fill(0xff)), null, "a set without the patch");
   assert.equal(parseBlechVersion(new Uint8Array(16)), null);
   assert.equal(parseBlechVersion(text("HACK 1.0.0")), null);

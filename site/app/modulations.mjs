@@ -281,7 +281,7 @@ export function modulationsPage(root, { emulator }) {
 
   download.addEventListener("click", () => {
     if (!passed) return;
-    saveFile(passed, "SYSTEM.VSB", { note: t("firmware.copyNote") });
+    saveFile(passed, "SYSTEM.VSB", { analytics: { feature: "modulations" }, note: t("firmware.copyNote") });
   });
 
   /** False when the firmware is not one this editor knows. */

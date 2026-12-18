@@ -1,7 +1,7 @@
 # Energie und Last: Befunde vor der Umsetzung
 
-Stand 2026-11-14. Nur gelesen und im Emulator gemessen, kein Patch, kein Gerät. Basis: develop `5e6227a5` mit PR #577.
-Grundlage für den Bindungs-Cache der Pad-Farben ([2026-10-20-patch-performance.md](2026-10-20-patch-performance.md)), eine
+Stand 2026-11-14. Nur gelesen und im [Emulator](../glossary.md#emulator) gemessen, kein Patch, kein Gerät. Basis: develop `5e6227a5` mit PR #577.
+Grundlage für den Bindungs-Cache der Pad-Farben, eine
 Lastanzeige, Einstellungen Version 4 und Idle Power Save. "Nicht selbst nachgelesen" heißt: aus einer Codeauswertung
 übernommen, Adressen nicht einzeln geprüft.
 
@@ -182,7 +182,7 @@ vorher). Am Gerät nicht geprüft.
 - **Umsetzung:** `tools/patch/script_load_meter.s`, Methode A aus 0.1. Haken an der Leerlaufschleife (`0xC00017F0`, Blau
   `0xC0001610`, `str r3, [r6]` vor wfi) merkt sich Timer3; Haken am IRQ-Eingang (`0xC000159C`, Blau `0xC00013BC`) addiert beim
   ersten IRQ, der das Leerlaufwort auf 1 findet, die Schlafzeit. Der Rahmen summiert seine Timer3-Abstände und rechnet nach
-  einer Sekunde 100 minus Schlafanteil, gerundet, höchstens 99. Gezeichnet werden zwei Ziffern 3x7 mit Abstand in Spalten 86-93 (bis 16.11. 100-107), nur auf
+  einer Sekunde 100 minus Schlafanteil, gerundet; 100 (kein Schlaf in der Sekunde) zeigt "OL" statt einer Zahl (Glyph L neben der 0 als O, 4 Byte Font). Gezeichnet werden zwei Ziffern 3x7 mit Abstand in Spalten 76-83 (bis 16.11. 100-107, bis 15.12. 86-93; dort lag Korgs Eingangspegel mit `CLIP` darüber, Spalten 84-96), nur auf
   dem Hauptbildschirm ohne Fenster, ohne offene App, ohne eigene Frage und ohne Ordnerübernahme, und nur Bytes, die sich
   unterscheiden (danach `MG_MARK`). Schalter: Byte 7 Bit 0 (`MX_FLAGS2`), also Version 4 beim Speichern.
 - **Nachbesserungen nach dem Review:** ein dritter Haken an der Stelle nach dem Aufwachen (`0xC0001820`, Blau `0xC0001640`,
@@ -215,7 +215,7 @@ vorher). Am Gerät nicht geprüft.
 - **Licht:** `idle_scale` skaliert INTENSITY und SAVE LIGHT mit (i * (4 - Stufe) + 3) >> 2, Weiß 15 also 12, 8, 4, 0 von 16.
   Damit läuft im Dimmen der PWM-Weg auch für reines Weiß. Mit SAVE LIGHT 0 bleibt das Dimmen der Firmware in Stufe 1 bis 3
   stehen (es ist dunkler), in Stufe 4 schaltet `bl_pwm_save_none` alle Pins aus.
-- **LEDs:** pad-colors liest den Prozentwert in `S_IDLE` (`PC_IDLE`) und nimmt das Minimum aus dem Viertel der Firmware und
+- **LEDs:** pad-colors liest den Prozentwert in `S_IDLE` (`PC_IDLE`) und nimmt das Minimum aus der Stufe von LED DIMMING und
   dem Idle-Wert; LEDs eines Plugins skaliert `script_led_try_send` in Stufe 1 bis 4 gleich (aufgerundet, eine leuchtende LED
   bleibt bis Stufe 4 an).
 - **Wachhalten:** Taste (`00 nn 1`), Pad, Drehgeber, Touchpad (`00 22`, `05`), Power-Taste (`06 01`), Regler nn < 0x11 ab

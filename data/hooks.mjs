@@ -55,9 +55,15 @@ export const CHAINS = {
     { id: "part-bind", sites: [0xC0099D88] },
     { id: "osc-choice", sites: [0xC0040DB4] },
     { id: "sample-name", sites: [0xC00997CC] },
+    { id: "import-destination-name", sites: [0xC006A2A4, 0xC006A2C4] },
+    // SAMPLE EDIT's sample choice: its slot test where it may stop (tools/patch/sample_swap.py:PICK_SITES)
+    { id: "sample-edit-choice", sites: [0xC007DF48, 0xC007DF80, 0xC007DFD4, 0xC007DFF0, 0xC007E048, 0xC007E518, 0xC007E7A8, 0xC007ECA8, 0xC007F228] },
+    { id: "next-line", sites: [0xC0086DB4] },
     { id: "export-all-open", sites: [0xC0039FB0] },
+    { id: "export-all-code", sites: [0xC0039FBC] },
     { id: "metadata-read", sites: [0xC0035B3C, 0xC0035BA4, 0xC0035C08, 0xC0035CF8, 0xC0035DA8,
       0xC0035DE8, 0xC0035E18] },
+    { id: "memory-line", sites: [0xC008C698, 0xC008C6AC, 0xC008C6C4] },
   ],
   "sample-swap-mutations": [
     { id: "delete", sites: [0xC004E558] },
@@ -144,7 +150,13 @@ export const CHAINS = {
     { id: "import-refusal", sites: [0xC00362A4] },
     { id: "osc-select", sites: [0xC0040D64] },
     { id: "voice-slot", sites: [0xC00997A4] },
+    { id: "osc-edit", sites: [0xC00787DC, 0xC0078AB8, 0xC00802E0] },
   ],
+  // egg-sample (tools/patch/egg_sample.py): on Hacktribe the voice's slot lookup lets 498 and 499 through (ht-osc does it on Korg's
+  // build), on both EXPORT ALL SAMPLE leaves the egg's sample on 499 and DRAW WAVE's on 498 out of e2sSample.all, and IMPORT
+  // SAMPLE's destination selector steps over sample 499
+  "egg-sample": [{ id: "voice-slot", sites: [0xC00997A4] }, { id: "export-slot", sites: [0xC0039EE8, 0xC003A020] },
+    { id: "import-destination", sites: [0xC006A25C] }],
   "sequence-end": [{ id: "pattern-number", sites: [0xC005F1C4] }],
   "stop-pending": [{ id: "apply-pending", sites: [0xC0081B5C] }],
   "pattern-label": [{ id: "next-view", sites: [0xC0086DC4] }],
@@ -179,6 +191,7 @@ export const CHAINS = {
   "filter-type-store": [{ id: "setter", sites: [0xC00495DC] }],
   "midi-in": [{ id: "channel-message", sites: [0xC002B2D8, 0xC002843C] }],   // the second is the synth build's
   "pcm-loaded": [{ id: "end", sites: [0xC00473D0] }],                // the synth's PCM load returns its result (user-samples)
+  "user-sample-errors": [{ id: "window", sites: [0xC00595F8, 0xC005964C] }],   // the synth's error window: a skipped sample's two lines (user-samples)
   // DATA UTILITY > IMPORT SAMPLE: the destination selector's range test (import-slots, tools/patch/import_slots.py)
   "import-destination": [{ id: "range", sites: [0xC006A23C] }],
   "osc-next-group": [{ id: "scan", sites: [0xC003B93C] }],          // the synth's oscillator list: next group, previous group, the knob's step
@@ -197,9 +210,15 @@ export const CHAINS = {
   "rec": [{ id: "rec-ready", sites: [0xC0082944] }],
   "menu-ring": [
     { id: "factory", sites: [0xC006E664, 0xC006E68C, 0xC0061B68, 0xC0061B90] },
-    { id: "neighbours", sites: [0xC0064D84, 0xC0061880, 0xC0064430, 0xC0067754, 0xC0067720, 0xC0065B8C] },
+    { id: "neighbours", sites: [0xC0064D84, 0xC0061880, 0xC0064430, 0xC0067754, 0xC0067720, 0xC0065B8C, 0xC0065B20, 0xC006BCAC] },
   ],
-  "data-util-screen": [{ id: "edit-slots", sites: [0xC00623C0, 0xC0062448] }],
+  // CUT GROUPS (tools/patch/script_cut.s): the start of every note of a part, steps, pads, Gate Arp and MIDI in
+  "note-on": [{ id: "part-note-on", sites: [0xC005AD44] }],
+  "data-util-screen": [
+    { id: "enter-list", sites: [0xC00624F4, 0xC0062518] },
+    { id: "edit-slots", sites: [0xC00623C0, 0xC0062448] },
+    { id: "list-exit", sites: [0xC0061F2C] },
+  ],
   "sample-edit-screen": [{ id: "edit-slots", sites: [0xC0069BB8, 0xC0069C88] }],
   "menu-top-level": [{ id: "screen-switch", sites: [0xC006E8D8, 0xC0061DDC] }],
   "menu-write": [{ id: "write-key", sites: [0xC006F094] }],
@@ -214,6 +233,13 @@ export const CHAINS = {
   "lcd-invert": [{ id: "page-write", sites: [0xC00161A4] }],
   "display-send": [{ id: "page-compare", sites: [0xC0016084] }],
   "power-off": [{ id: "hold-wait", sites: [0xC0038A74] }],
+  // the power-off patch's emergency exit (tools/patch/power_off.py, emergency_source)
+  "power-key": [{ id: "busy-reset", sites: [0xC0028D08] }],
+  "card-wait": [
+    { id: "data", sites: [0xC001C1E4, 0xC001C370] },
+    { id: "datdne", sites: [0xC001C274, 0xC001C400] },
+  ],
+  "flash-write": [{ id: "entry", sites: [0xC0029AB8] }],
   "sysex-request": [
     { id: "classify", sites: [0xC0026A8C, 0xC002240C] },   // the second of each is the synth build's
     { id: "process", sites: [0xC0026418, 0xC0021D70] },
@@ -234,6 +260,12 @@ export const CHAINS = {
   ],
   "mode-key": [{ id: "mode-keys", sites: [0xC006FEDC] }],
   "led-timer": [{ id: "callback", sites: [0xC0089D90] }],
+  // voice-refresh (tools/patch/voice_refresh.py): the entry of the DSP mailbox wrapper, and the VoiceTask's visit of a sounding part
+  "dsp-mailbox": [{ id: "wrapper-entry", sites: [0xC0014CE8] }],
+  "voice-service": [
+    { id: "voice-end-poll", sites: [0xC0096F74] },
+    { id: "refresh", sites: [0xC0096F7C, 0xC009701C] },
+  ],
 };
 
 /** Patch id pairs that cannot be applied together, with the reason shown to the user. */

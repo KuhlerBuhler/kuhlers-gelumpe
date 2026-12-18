@@ -154,8 +154,7 @@ Favoriten setzt man per Stern direkt an jeder Kachel. Kein separater Bearbeiten-
 |------------|--------|
 | `--radius` (global) | 24px |
 | `.panel` | 20px |
-| `.tile` | 20px |
-| `.card` | 18px |
+| `.ui-card` | 12px (`--radius-sm`) |
 | `.btn` | 14px (sm 10px, lg 16px, icon 10px) |
 | `.input` / `.select` / `.textarea` | 12px (Suchfeld Startseite 16px, mobil 14px) |
 | `.chip` | 999px (Pille) |
@@ -163,7 +162,7 @@ Favoriten setzt man per Stern direkt an jeder Kachel. Kein separater Bearbeiten-
 ## Regeln
 
 1. **Tokens statt Literale.** Keine rohen Hex/rgba/px-Werte, wenn ein Token existiert.
-2. **Standard-Klassen nicht re-definieren.** App-CSS darf `btn`, `card`, `panel`, `tile`,
+2. **Standard-Klassen nicht re-definieren.** App-CSS darf `btn`, `ui-card`, `panel`,
    `title`, `input`, `toast`, `loader` etc. nicht überschreiben. App-spezifisch → Prefix
    `{app}-{thing}` (z.B. `.tasks-board`, `.motion-bar`).
 3. **CSS-Serving:** App-Stylesheets müssen `{name}.min.css` heißen (CSS-Route).

@@ -17,6 +17,7 @@ import menu_cases  # noqa: E402
 import parallel  # noqa: E402
 from splash_cases import SWITCH_SCREEN  # noqa: E402
 from theme_screens import SCRATCH, SET_FONT, TEXT, TEXT_WIDTH, Caller, set_font  # noqa: E402
+import unicorn  # noqa: E402
 
 SCREENS = range(45)          # the screen manager's numbers 0 to 44 (docs/messungen/2026-10-14-display-schriften.md)
 TURNS = 32                   # wheel detents per screen
@@ -44,7 +45,6 @@ def walk(dev, screen):
 def shown_task(screen):
     """{"seen": [(text bytes as latin-1 str, font id)] drawn on one screen while it is shown, turned and stepped,
     "crashed": None or the emulator's error}."""
-    import unicorn
     payload, flash = parallel.shared["payload"], parallel.shared["flash"]
     dev = menu_cases.boot(payload, flash)
     dev = Caller(payload, flash, 0, machine=dev.m)
@@ -109,7 +109,7 @@ GLYPH_PIXEL = 0xC003F278     # the return address of the glyph function's pixel 
 PUT = (0xC0015824, 0xC0015900)  # the function that writes the frame buffer for one pixel
 FB = 0xC031B310              # the frame buffer, 128 x 64, 8-pixel column strips
 STRCPY = 0xC000AA64          # the copy Korg's text setters call (title, value, line 3, dialog text)
-LANG = (0xC016D000, 0xC0170000)  # lang-de's area (script_hooks.LANG)
+LANG = (0xC016DC00, 0xC0170000)  # lang-de's area (script_hooks.LANG)
 
 
 def layout_task(screen, german):
@@ -117,10 +117,15 @@ def layout_task(screen, german):
     display or whose pixels land on pixels another text drew and nothing cleared in between; `drawn`, every text drawn;
     `copies`, (source, bytes with NUL, return address) of each strcpy out of lang-de's area; `crashed`, None or the
     emulator's error."""
-    import unicorn
     payload, flash = parallel.shared["payload"], parallel.shared["flash"]
     dev = menu_cases.boot(payload, flash)
     dev = Caller(payload, flash, 0, machine=dev.m)
+    return watch(dev, german, lambda: walk(dev, screen), screen)
+
+
+def watch(dev, german, act, screen=None):
+    """layout_task's report for whatever `act()` does on the booted `dev`; problems name `screen`."""
+    import unicorn
     uc, A = dev.m.uc, dev.m.A
     current = [""]
     owner = {}
@@ -173,7 +178,7 @@ def layout_task(screen, german):
     uc.ctl_flush_tb()
     crashed = None
     try:
-        walk(dev, screen)
+        act()
     except unicorn.UcError as error:
         crashed = str(error)
     finally:

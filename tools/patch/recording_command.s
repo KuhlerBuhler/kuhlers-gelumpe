@@ -10,6 +10,7 @@ audio_command_hook:
     .word 0xE10FC000                 ; mrs r12, cpsr
     push {r12, lr}
     bl audio_service
+    bl preview_command           ; IMPORT SAMPLE: loads or deletes the preview's WAV (script_preview.s)
     bl nr_service
     pop {r12, lr}
     .word 0xE128F00C                 ; msr cpsr_f, r12

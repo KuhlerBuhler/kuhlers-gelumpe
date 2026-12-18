@@ -1,5 +1,5 @@
 # Builds a debug APK of the Android app (no MIDI yet, no emulator), started by hand. docs/development.md, "Android".
-# Debug only: a release APK needs the signing keystore as a secret, which this workflow does not use yet.
+# Debug only: the signed release APK for the beta comes from android-beta.yml.
 name: Build Android
 
 on:

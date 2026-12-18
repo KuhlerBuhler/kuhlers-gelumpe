@@ -1,6 +1,24 @@
 # Platz für weitere ARM- und DSP-Funktionen
 
-Stand 20. November 2026. **Offline neu gerechnet:** vollständige BLECH-Sätze auf develop `d4a401e87b4ebcd423f28b45d7e9850f5aaaaa4f`, Vergleich main `3b207cf8cfecd43af93e3657ff12b9867694ccb1`. Die Laufzeitpatches aller drei Builds wurden jeweils aus diesem Quellstand neu gebaut. Keine Originalfirmware gelesen, kein neuer Geräteversuch. Die DSP-Grenzen stammen aus den unten genannten früheren Messungen und dem aktuellen Patchcode.
+Stand 20. November 2026. **Offline neu gerechnet:** vollständige BLECH-Sätze auf develop `d4a401e87b4ebcd423f28b45d7e9850f5aaaaa4f`, Vergleich main `3b207cf8cfecd43af93e3657ff12b9867694ccb1`. Die Laufzeitpatches aller drei Builds wurden jeweils aus diesem Quellstand neu gebaut. Keine Originalfirmware gelesen, kein neuer Geräteversuch. Die [DSP](../glossary.md#dsp)-Grenzen stammen aus den unten genannten früheren Messungen und dem aktuellen Patchcode.
+
+## Neu gerechnet am 10. Dezember 2026
+
+**Offline gerechnet** mit dem [Platzbericht](../hintergrund/patch-effizienz.md#platzbericht-der-patches) (`tools/patch-space-report.mjs`) auf develop `31ec20b706dc7361fe52e4ba330ebf0c7bf94e5c`, gleiche Methode wie unten: freie Intervalle aus `data/patch-ram.mjs` (nur im Abbild), minus geschriebene Bytes, minus eigene RAM-Zuordnungen, minus Sprachslot.
+
+| Build | Freie Intervalle | Beschrieben oder reserviert | Unbeansprucht | Größte zusammenhängende Lücke |
+|---|---:|---:|---:|---:|
+| Stock, roter Sampler | 784.148 Byte | 634.037 Byte | **150.111 Byte** (57 Lücken) | 123.136 Byte, `[0xC01D7B00, 0xC01F5C00)` |
+| Hacktribe | 722.116 Byte | 591.328 Byte | **130.788 Byte** (48 Lücken) | 123.136 Byte, `[0xC01D7B00, 0xC01F5C00)` |
+| Nativer Synth | 911.356 Byte | 596.302 Byte | **315.054 Byte** (54 Lücken) | 125.952 Byte, `[0xC01D7000, 0xC01F5C00)` |
+
+Warum die Zahlen über denen vom 20. November liegen, hergeleitet aus dem Code:
+
+- Der Plugin-Pool (128 KiB) liegt nicht mehr im Abbild, sondern ab `0xC276F000` darüber (`tools/patch/script_hooks.py`, `POOL`). Sein alter Platz `0xC01D7000` bis `0xC01F7000` ist bis auf `voice-refresh` am Anfang und zwei kleine Stücke am Ende frei, siehe [patcher.md](../patcher.md). Daher kommt die große Lücke in allen drei Builds.
+- Der Lauf `0xC014B300` bis `0xC014EE00` (15.104 Byte) ist als freies Intervall dazugekommen; der zweite Codeabschnitt der Laufzeit belegt ihn fast ganz.
+- Beim roten Original zählt der Lauf `0xC013C0B0` bis `0xC014B300` (62.032 Byte, `STOCK_FREE_RUNS`) mit, in dem `grooves-scales` die Grooves und Skalen von Hacktribe ablegt. Die Rechnung vom 20. November zählte für Stock dieselben Intervalle wie für Hacktribe.
+
+Die Abschnitte darunter sind die Rechnung vom 20. November und bleiben als Messprotokoll stehen.
 
 ## Kurzfassung
 
@@ -45,7 +63,7 @@ Die bekannten freien Flächen sind eine konservative Auswahl. Nicht vermessene F
 | Synth `[0xC01217F4, 0xC0128000)` | 26.636 Byte | Weitere unbeanspruchte Lücke der Synth-Rechnung |
 | Stock/Hacktribe `[0xC0168494, 0xC016C000)` | **15.212 Byte** | Bereits der Laufzeit zugeordnete Code-Wachstumsreserve |
 | Synth `[0xC016695C, 0xC016C000)` | **22.180 Byte** | Bereits der Laufzeit zugeordnete Code-Wachstumsreserve |
-| `[0xC018E9D0, 0xC018FF00)` | 5.424 Byte | Weitere bereits zugeordnete Laufzeitreserve, nicht Teil der unbeanspruchten Gesamtsumme |
+| `[0xC018E9D0, 0xC018FF00)` | 5.424 Byte | Weitere bereits zugeordnete Laufzeitreserve, nicht Teil der unbeanspruchten Gesamtsumme. Seit 1.5 belegt DECLICK auf Stock/Hacktribe die ersten 3.104 Byte (`0xC018E9D0` bis `0xC018F5F0`), Reserve dort 2.320 Byte; Synth unverändert |
 | Synth `[0xC01A6000, 0xC01ADF00)` | 32.512 Byte | Bereits zugeordnete alte Laufzeitfläche; beim Sampler liegt dort unter anderem die Ladeanimation |
 | `[0xC016C000, 0xC0170000)` | 16.384 Byte | Sprachslot, auch ohne aktivierte deutsche Oberfläche freigehalten |
 
@@ -66,7 +84,7 @@ Codeplatz und Arbeitsdaten sind getrennte Grenzen. Ein kurzer neuer Handler kann
 | Datei-/Store-Puffer | 32.752 Byte | Bereits zugeordnet |
 | Kleine Zustandsfläche `[0xC0188A00, 0xC0188F00)` | 1.280 Byte | Vollständig zugeordnet |
 
-Der native Heap ist separat. Dokumentiert sind 2.097.152 Byte Gesamtpool. Eine ältere Emulatormessung sah nach Start noch 1.927.488 Byte bis zur Obergrenze. Das ist keine aktuelle Freiliste nach beliebigem Betrieb: Fragmentierung, späteres Wachstum und weitere Verbraucher sind offen. Der Audio-Dienst hält nach erster Nutzung 103.424 Byte, der Dateidatendienst kann weitere 32.788 Byte halten. Siehe [Worker-Platz](2026-11-11-spettro-worker-platz.md) und [Dateidatendienst](../../tools/patch/script_data.s).
+Der native Heap ist separat. Dokumentiert sind 2.097.152 Byte Gesamtpool. Eine ältere Emulatormessung sah nach Start noch 1.927.488 Byte bis zur Obergrenze. Das ist keine aktuelle Freiliste nach beliebigem Betrieb: Fragmentierung, späteres Wachstum und weitere Verbraucher sind offen. Der Audio-Dienst hält nach erster Nutzung 103.424 Byte, der Dateidatendienst kann weitere 32.788 Byte halten. Siehe [Dateidatendienst](../../tools/patch/script_data.s).
 
 ## DSP: gespeicherter Strom und laufender Speicher
 

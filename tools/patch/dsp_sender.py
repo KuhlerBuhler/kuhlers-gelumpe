@@ -47,8 +47,8 @@ HEADER = 0x100
 RAM = 0xC0000000
 VSB_SIZE = 0x200100
 
-CODE_AT = 0xC014EB00            # FF in all three builds, in the run 0xC0148880..0xC014EE00 in front of update-guard (0xC014EE00)
-CODE_END = 0xC014EE00
+CODE_AT = 0xC01DC000            # FF in all three builds, in the 128 KiB kept for code (docs/patcher.md), behind the runtime's third code area (MORE5_END)
+CODE_END = 0xC01DC300
 
 SENDER = 0xC00146B4             # Korg's sender: push {fp, lr}
 SITE = 0xC00146B8               # add fp, sp, #4: the hook, b ds_send

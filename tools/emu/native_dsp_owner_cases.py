@@ -5,6 +5,7 @@ import swap_cases as c
 import native_dsp_acquire as acquire
 import native_dsp_scope as scope
 import sample_swap_io as io
+# native_dsp_scope_cases imports this module, so it is imported where it is used (import cycle).
 
 CODE, PEER, DATA = 0xC100B000, 0xC100C000, 0xC100D000
 
@@ -48,11 +49,13 @@ def contention(payload, *, action='release', native=False):
     clock = {}
     hooks = []
     def entered(machine, *_):
-        clock.update(tick=box.u32(acquire.TICK), ns=m.time_ns)
+        clock.update(tick=box.u32(acquire.TICK), ns=m.time_ns, task=box.u32(acquire.CURRENT_TASK))
     hooks.append(uc.hook_add(c.unicorn.UC_HOOK_CODE, entered, begin=CODE, end=CODE))
     def delay(machine, *_):
         link = machine.reg_read(regs.UC_ARM_REG_LR)
-        if symbols['native_resource_take'] <= link < symbols['resource_current']:
+        # Firmware tasks can wait in native_resource_take in the same window; only the probe's own waits count.
+        if (symbols['native_resource_take'] <= link < symbols['resource_current']
+                and box.u32(acquire.CURRENT_TASK) == clock.get('task')):
             delayed.append((box.u32(acquire.CURRENT_TASK), machine.reg_read(regs.UC_ARM_REG_R0)))
     hooks.append(uc.hook_add(c.unicorn.UC_HOOK_CODE, delay, begin=acquire.DELAY, end=acquire.DELAY))
 

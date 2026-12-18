@@ -1,5 +1,6 @@
-"""WAV import from the native command handler on both red builds: a user slot is written to the card library, then
-Korg's import loads it into the DSP; a factory slot (below 500) goes to Korg's import alone."""
+"""WAV import from the native command handler on both red builds: a user slot is written to the card library only, and
+the sample swap loads it when the live pattern plays that slot or a part selects it. A factory slot (below 500) goes to
+Korg's import alone."""
 
 import hashlib
 
@@ -158,6 +159,7 @@ ni_begin:
     movne r0, #4
     mvnne r5, #0
     bne ni_complete
+; Only the card library takes the sample: the swap loads it when the live pattern plays the slot, never by evicting.
 ni_new:
     mov r0, r4
     mov r1, r5
@@ -169,16 +171,6 @@ ni_complete:
     mov r2, r5
     mov r3, r7
     bl catalogue_end_import
-; The sample is in the card library; Korg's import also puts it into the DSP now, above the swap's cursor.
-    cmp r0, #0
-    bne ni_left
-    cmn r5, #1
-    beq ni_left
-    mov r8, r0
-    mov r0, r4
-    mov r1, r5
-    bl NI_NATIVE
-    mov r0, r8
 ni_left:
     bl sample_leave
     pop {r4-r8, r11, r12, pc}
@@ -214,3 +206,4 @@ capture_start_resume:
     b 0xC0082F20
 .pool
 """
+

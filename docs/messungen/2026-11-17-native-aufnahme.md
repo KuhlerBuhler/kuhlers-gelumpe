@@ -15,7 +15,7 @@ Rot und Hacktribe haben dasselbe DSP-Programm ([DSP-Modell](2026-11-12-dsp-model
 | Wo liegt der Mix vor THRU und Metronom? | DSP-Wort `0xFF802888`: links (obere 16 Bit) und rechts (untere 16 Bit), nach dem Master-Effekt und einem Soft-Clipper, jedes Sample neu. Daneben `0xFF80288C`, die Mono-Summe | gelesen |
 | Wie nimmt Korg ihn auf? | RESAMPLING ist Postfach-Kommando `0x3B` mit Quelle 1: der DSP kopiert dieses Wort jedes Sample per DMA linear in den Sample-Speicher | gelesen |
 | Geht es mit `korg.audio.capture`? | Ja, mit einem Wort: die Erfassung (`0x37`) liest ihre Quelle über einen Zeiger in `0xFF9031DC`. Zeigt er auf `0xFF802888`, läuft der Master in den Ring. Der Ring fasst aber nur 4800 Frames, 100 ms | gelesen, hergeleitet |
-| Reicht die Karte? | Lesen 3,1 MiB/s (12,5 MHz) und 5,1 MiB/s (25 MHz) am Gerät. Aufnahme braucht 0,19 MB/s. Schreiben ist auf rund 3 MB/s geschätzt (Erfahrungswert des Besitzers); Schreibrate und Schreibpausen am Gerät sind nicht gemessen | gemessen (lesen), geschätzt (schreiben) |
+| Reicht die Karte? | Lesen 3,1 MiB/s (12,5 MHz) und 5,1 MiB/s (25 MHz) am Gerät. Aufnahme braucht 0,19 MB/s. Schreiben rund 1,1 MiB/s am Gerät (30.11., FILE COPY auf der Karte, [Schreibgeschwindigkeit](2026-10-26-sample-datei-sysex.md#am-gerät-schreibgeschwindigkeit)), etwa das 6-Fache des Bedarfs. Schreibpausen beim dauernden Schreiben in eine offene Datei sind nicht gemessen | gemessen (lesen), hergeleitet aus Messung (schreiben) |
 | WAV ohne `f_truncate`? | Ja: nur anhängen, am Ende mit `f_lseek` auf den Kopf und die zwei Längen überschreiben | hergeleitet |
 | RAM | Ring auf dem ARM 2 MiB (rund 10 s), Sample Swap belegt `0xC274F000..0xC4000000` | hergeleitet |
 | Abspielen | Ohne DSP-Patch nur über einen Sample-Platz und eine Stimme; sauber über einen kleinen DSP-Patch, der einen Ring in den Mix liest | hergeleitet |
@@ -41,7 +41,7 @@ schreibt dort `0xFF802870` hinein (`0x01F0C626`, `[P0 + 0xC] = R2` mit `P0 = 0xF
 
 Der Soft-Clipper ist kein Effektbaustein: er hat keine Parameter, Schwelle und Nachverstärkung (etwa 1,24) stehen als
 Konstanten im Code, und er wird über eine fest geladene Adresse gerufen, nicht über die Effektliste (gelesen). Eine
-Ihn durch eine einstellbare Röhrenkurve zu ersetzen: [Idee 113](../ideen/113-roehrenkurve.md).
+Ihn durch eine einstellbare Röhrenkurve zu ersetzen: [Röhrenkurve](2026-11-20-roehrenkurve.md).
 | `0xFFA017EE..0xFFA0183C` | Aufnahme (`0x3B`, siehe unten) |
 | `0xFFA0189A..0xFFA0193A` | AUDIO IN THRU, danach Metronom mit eigener Hüllkurve und Ausgangsverstärkung (siehe Simulatorprüfung) |
 | `0xFFA01946..0xFFA01966` | Spitzenpegel `[P5 + 0x50]`, `[P5 + 0x54]` = `0xFF9030F4` ([Pegel-LEDs](2026-11-12-pegel-leds.md)) |

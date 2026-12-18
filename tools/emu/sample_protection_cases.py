@@ -7,6 +7,8 @@ from pathlib import Path
 import swap_cases as c
 import arm
 import unicorn
+import sample_swap_io as io
+from unicorn import arm_const
 
 ADAPTER, SOURCE_PATH, LIB_PATH = 0xC1000000, 0xC1008000, 0xC1008100
 
@@ -153,8 +155,7 @@ def pcm_boot_cases(payload):
                 box.m.uc.mem_write(0xC100B000, bytes((i * 17 + 39) & 255 for i in range(64)))
 
                 def inject(uc, *_):
-                    from unicorn import arm_const as R
-                    destination = uc.reg_read(R.UC_ARM_REG_R1)
+                    destination = uc.reg_read(arm_const.UC_ARM_REG_R1)
                     if not c.DSP_MIN <= destination < c.spec.FIRMWARE['DSP_END']:
                         return
                     seen['writes'] += 1
@@ -177,7 +178,7 @@ def pcm_boot_cases(payload):
                     b 0xC00146B4
                     .pool"""
                     uc.mem_write(origin, arm.assemble(code, origin=origin).bytes)
-                    uc.reg_write(R.UC_ARM_REG_PC, origin)
+                    uc.reg_write(arm_const.UC_ARM_REG_PC, origin)
 
                 box.m.uc.hook_add(unicorn.UC_HOOK_CODE, inject, begin=0xC00146B4, end=0xC00146B4)
 
@@ -189,14 +190,12 @@ def pcm_boot_cases(payload):
             physical = box.meta_index(500)
             dirty = state_call(box, 'protection_dirty', physical)
             baseline = box.u32(c.spec.SIG + 500 * 4)
-            if not dynamic:
-                box.m.uc.mem_write(c.spec.STATE + c.spec.OFF['MODE'], struct.pack('<I', 1))
             evictable = state_call(box, 'can_evict', 500)
             # the swap keeps DSP_GUARD bytes free in front of its first sample; the foreign write lands at DSP_MIN
             actual = box.dsp_bytes(c.DSP_MIN if foreign else box.extent(500)[0], 32)
             expected = bytes((i * 17 + 39) & 255 for i in range(32)) if foreign else c.wav_pcm(500, c.FRAMES)[:32]
             out.append(dict(id=f'pcm_boot_{"dynamic" if dynamic else "small"}_{"foreign" if foreign else "clean"}',
-                            ok=mode == int(dynamic) and seen['injected'] == foreign
+                            ok=mode == 1 and seen['injected'] == foreign
                             and bool(baseline) == (not foreign) and dirty == int(foreign)
                             and evictable == int(not foreign) and actual == expected and not box.m.asserts,
                             mode=mode, baseline=baseline, dirty=dirty, evictable=evictable,
@@ -220,8 +219,6 @@ def pcm_boot_cases(payload):
 
 
 def pcm_edge_cases(payload):
-    from unicorn import arm_const as R
-    import sample_swap_io as io
     out = []
     for words in (16, 17, 0x10010):
         box = c.Box(payload, None, c.small(range(500, 506)), [500, 501],
@@ -279,7 +276,7 @@ def pcm_edge_cases(payload):
     seen = []
 
     def relocate(uc, *_):
-        sp = uc.reg_read(R.UC_ARM_REG_SP)
+        sp = uc.reg_read(arm_const.UC_ARM_REG_SP)
         if seen or box.u32(sp + 4) != 0xC00142D8:
             return
         seen.append(True)
@@ -389,7 +386,7 @@ def cases(payload):
                     metadata_restore_is_model=True))
 
     samples = {500: ('first', 100), 501: ('other', 200)}
-    box = c.Box(payload, None, samples, [500], cap=0x6000,
+    box = c.Box(payload, None, samples, [500, 501], cap=0x6000,
                 extra={'/grow.wav': c.plain_wav(12000).hex()})
     unbind(box)
     before_mode = box.state('MODE')
@@ -403,7 +400,7 @@ def cases(payload):
     completed = box.dev.call(box.sym['catalogue_end'], token, imported) if acquired == 0 else -1
     allowed = state_call(box, 'can_evict', 501)
     out.append(dict(id='small_library_retains_verified_baselines_when_it_grows',
-                    ok=before_mode == 0 and baseline != 0 and acquired == imported == completed == 0
+                    ok=before_mode == 1 and baseline != 0 and acquired == imported == completed == 0
                     and box.state('MODE') == 1 and allowed == 1 and not box.m.asserts,
                     before_mode=before_mode, after_mode=box.state('MODE'), baseline=baseline,
                     acquired=acquired, imported=imported, completed=completed, evictable=allowed))

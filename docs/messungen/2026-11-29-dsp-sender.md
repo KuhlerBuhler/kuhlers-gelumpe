@@ -25,8 +25,8 @@ Aufruf (offline, gemessen).
 
 ## Was der Patch macht
 
-Der Befehl nach Korgs `push {fp, lr}` (`0xC00146B8`, blau `0xC000FF74`) springt nach `ds_send` bei `0xC014EB00`
-(`FF` in allen drei Builds, vor dem Update-Schutz bei `0xC014EE00`). Der Eingang bleibt Korgs, darum läuft der
+Der Befehl nach Korgs `push {fp, lr}` (`0xC00146B8`, blau `0xC000FF74`) springt nach `ds_send` bei `0xC01DC000`
+(`FF` in allen drei Builds, im Platz für Code hinter dem dritten Code-Abschnitt der Laufzeit; gemessen wurde mit dem Code bei `0xC014EB00`, wo heute der zweite Code-Abschnitt der Laufzeit liegt). Der Eingang bleibt Korgs, darum läuft der
 PCM-Schutz von Sample-Swap dort weiter. `ds_send` macht dieselben Zugriffe in derselben Reihenfolge, liest die Leitung
 direkt und kopiert die Blöcke mit acht Paaren `ldrh`/`strh`. Es gibt r0 bis r3, r12 und lr so zurück wie Korgs
 Sender und hinterlässt unter dem Stapelzeiger dieselben Werte, weil spätere Aufrufer nicht gesetzte Felder ihrer

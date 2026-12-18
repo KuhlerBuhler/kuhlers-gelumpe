@@ -9,8 +9,8 @@ import { emuPython } from "./support/emu.mjs";
 // Korg's DSP sender goes on in ds_send after its push {fp, lr} (tools/patch/dsp_sender.py, docs/messungen/2026-11-29-dsp-sender.md).
 const read = path => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 const file = addr => addr - 0xc0000000 + 0x100;
-const CODE = 0xc014eb00;
-const CODE_END = 0xc014ee00;
+const CODE = 0xc01dc000;
+const CODE_END = 0xc01dc300;
 
 for (const [name, path, builds, site] of [
   ["red", "data/patches/dsp-sender.json", ["hacktribe", "stock"], 0xc00146b8],
@@ -24,7 +24,7 @@ for (const [name, path, builds, site] of [
     assert.deepEqual(patch.builds, builds);
     assert.deepEqual(patch.ram, []);
     assert.equal(patch.changes[0].file, file(CODE));
-    assert.ok(CODE + fromHex(patch.changes[0].bytes).length <= CODE_END, "in front of update-guard");
+    assert.ok(CODE + fromHex(patch.changes[0].bytes).length <= CODE_END, "in its room behind the runtime's third code area");
     assert.equal(patch.changes[1].file, file(site));
     const bytes = fromHex(patch.changes[1].bytes);
     const word = new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0, true);

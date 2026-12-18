@@ -26,7 +26,25 @@ def source():
 
 
 SOURCE = r'''
+; Writes outside the DSP sample window or without bytes cannot touch a sample: leave
+; before the full register save (Voice7 sends ~16700 of them per second).
 protect_pcm_write:
+    push {r0-r3}
+    .word 0xE10F2000
+    mov r0, r3, lsl #16
+    movs r0, r0, lsr #15
+    beq pcm_write_fast
+    adds r0, r1, r0
+    bcs pcm_write_full
+    ldr r3, =DSP_END
+    cmp r1, r3
+    bhs pcm_write_fast
+    ldr r3, =DSP_MIN
+    cmp r0, r3
+    bls pcm_write_fast
+pcm_write_full:
+    .word 0xE128F002
+    pop {r0-r3}
     push {r0-r12, lr}
     .word 0xE10F4000
     push {r4, r5}
@@ -59,6 +77,11 @@ pcm_write_out:
     pop {r0-r12, lr}
     .word 0xE92D4800
     b 0xC00146B8
+pcm_write_fast:
+    .word 0xE128F002
+    pop {r0-r3}
+    .word 0xE92D4800
+    b 0xC00146B8
 .pool
 
 protect_pcm_short_read:
@@ -74,6 +97,12 @@ protect_pcm_parser_write:
     cmp r0, #0
     movne r3, #4
     bne 0xC003639C
+    ldr r12, =ST                 ; the IMPORT SAMPLE preview cancelled its load: stop as on a write error
+    ldr r12, [r12, #PV_WORD]
+    and r12, r12, #0x60000000
+    cmp r12, #0x40000000         ; bit 30 without bit 29 (the idle word 0xFFFFFFFF has both)
+    moveq r3, #4
+    beq 0xC003639C
     add r5, r5, r10
     b 0xC0036324
 
@@ -81,6 +110,12 @@ protect_pcm_parser_tail:
     cmp r0, #0
     movne r3, #4
     bne 0xC003639C
+    ldr r12, =ST                 ; as protect_pcm_parser_write: the mono path's chunks end here
+    ldr r12, [r12, #PV_WORD]
+    and r12, r12, #0x60000000
+    cmp r12, #0x40000000         ; bit 30 without bit 29 (the idle word 0xFFFFFFFF has both)
+    moveq r3, #4
+    beq 0xC003639C
     add r5, r5, r10
     b 0xC00363E8
 .pool

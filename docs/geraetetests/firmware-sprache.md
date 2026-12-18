@@ -1,6 +1,6 @@
 # Gerätetest: Gerätemenüs auf Deutsch
 
-Stand 2026-11-23. Anleitung für Tester. Gebaut und im Emulator geprüft (Hacktribe, Korgs rote 2.02, blaue
+Anleitung für Tester. Gebaut und im Emulator geprüft (Hacktribe, Korgs rote 2.02, blaue
 Electribe), am Gerät noch nicht. Siehe auch die [Übersicht](README.md) und [Firmware-Sprache](../firmware-sprache.md).
 
 ## 1. Worum es geht
@@ -21,14 +21,14 @@ Meldungen, Fehler), passen auch, und ein Update behält die Sprache.
 |---|---|
 | BLECH-Menü, Korgs Bildschirme 0 bis 44 mit Reglern und EDIT | im Emulator gemessen (nichts über dem Rand, keine Überlappung) |
 | Umlaute Ä Ö Ü ä ö ü ß in Schrift 0, 1, 3 | im Emulator gemessen |
-| Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | nur hergeleitet: Breite gerechnet, nie gezeichnet |
+| Dialoge, Meldungen, Fehlertexte (Abschnitt 6) | zehn davon im Emulator ausgelöst und gezeichnet (`tools/emu/lang_dialogs.py`, Liste in [Firmware-Sprache](../firmware-sprache.md) Abschnitt Werkzeuge); ohne Karte, FORMAT, Part-Kopie und SOFTWARE UPDATE nur hergeleitet |
 | Update behält Englisch oder Deutsch | gemessen an echten Dateien (`test/lang.test.mjs`) |
 | alles am Gerät | offen |
 
 ## 2. Warnung
 
 **Das Gerät wird verändert.** SOFTWARE UPDATE schreibt eine neue Firmware in den Flash. Du machst das auf eigenes
-Risiko, ohne Gewähr. Der Weg zurück: die vorher gesicherte `SYSTEM.VSB` wieder aufspielen. Mehr in [blech-datei.md](blech-datei.md) Abschnitt 2.
+Risiko, ohne Gewähr. Der Weg zurück: die vorher gesicherte [`SYSTEM.VSB`](../glossary.md#vsb) wieder aufspielen. Mehr in [blech-datei.md](blech-datei.md) Abschnitt 2.
 
 In diesem Test nichts bestätigen, was Daten löscht: FACTORY RESET, FORMAT und Löschdialoge nur öffnen, lesen und
 mit EXIT abbrechen.
@@ -36,7 +36,7 @@ mit EXIT abbrechen.
 ## 3. Voraussetzungen
 
 - Electribe 2 Sampler (rot), Netzteil, SD-Karte.
-- Die App mit dem Häkchen. **1.4.8 hat es noch nicht**, es kommt mit 1.5. Bis dahin die App aus `develop` starten
+- Die App mit dem Häkchen. Es ist ab 1.5 dabei, 1.4.8 hat es noch nicht. Bis zum Release die App aus `develop` starten
   (`npm start`, Seite Patcher) oder einen App-Build von `develop` aus der CI nehmen.
 - Ausgangsdatei: die unveränderte `ORIGINAL.BIN` von der Karte (Hacktribe), nicht eine schon gepatchte Datei.
   `lang-de` passt nur auf BLECHs eigene Dateien; auf einer fremden Datei sagt die App das in der Planzeile.
@@ -54,7 +54,7 @@ mit EXIT abbrechen.
 | 1 | App, Patcher, Schritt 1: `ORIGINAL.BIN` wählen | Hacktribe erkannt |
 | 2 | Schritt 2: BLECHTRIBE, Häkchen "Gerätemenüs auf Deutsch" an | Planzeile nennt "Gerätemenüs auf Deutsch" |
 | 3 | Prüfung laufen lassen, speichern auf die Karte | Prüfung grün, Datei in `KORG/hacktribe/System/` |
-| 4 | DATA UTILITY, SOFTWARE UPDATE | Update läuft durch |
+| 4 | DATA UTILITY, SYSTEM, SOFTWARE UPDATE (3/3); ohne Gruppen direkt SOFTWARE UPDATE | Update läuft durch |
 | 5 | Neustart | Ladeanimation wie gewohnt, Hauptbildschirm |
 
 Schritt 4 läuft noch mit der alten Firmware und zeigt deren Texte. Die deutschen Update-Texte kommen erst beim
@@ -74,7 +74,7 @@ einem Dialogtext, Umlaute erkennbar. Bei jeder Auffälligkeit ein Foto vom Displ
 | 8 | GLOBAL PARAMETER, alle Seiten | Deutsch; MIDI-Clock-Werte zeigen "Extern USB", "Extern MIDI", "Extern Sync" |
 | 9 | DATA UTILITY, alle Seiten (nur ansehen) | Deutsch |
 | 10 | BLECH-Menü, alle Gruppen und Unterseiten | Deutsch; Umlaute in Schrift 0, 1, 3 |
-| 11 | IFX EDIT und MFX: einige Effekte, je Parameterseite | Namen der Parameter Deutsch und gleich lang wie vorher |
+| 11 | IFX EDIT und MFX: einige Effekte, je Parameterseite | Namen der Parameter Englisch wie ohne `lang-de` |
 
 ### 6.2 Texte, die nur am Gerät erscheinen
 

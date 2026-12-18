@@ -11,9 +11,10 @@ const check = (id, name, extra = {}) => ({ id, name, status: "completed", conclu
 const green = () => ({ runs: [run(1, "Test"), run(2, "Verify patches"), run(3, "Korg data guard")],
   checks: REQUIRED.map((name, i) => check(i + 1, name)) });
 
-test("only a labelled, non-draft pull request from this repository into develop may merge", () => {
+test("only a labelled, non-draft pull request from this repository into develop or a feat/ branch may merge", () => {
   assert.deepEqual(mergeProblems(pr(), green()), []);
-  for (const extra of [{ baseRefName: "main" }, { isDraft: true }, { isCrossRepository: true }, { labels: [] }]) {
+  assert.deepEqual(mergeProblems(pr({ baseRefName: "feat/native-recording-1.6" }), green()), []);
+  for (const extra of [{ baseRefName: "main" }, { baseRefName: "release/1.5" }, { baseRefName: "fix/feat/x" }, { isDraft: true }, { isCrossRepository: true }, { labels: [] }]) {
     assert.ok(mergeProblems(pr(extra), green()).length, JSON.stringify(extra));
   }
 });
@@ -107,7 +108,9 @@ test("the workflow wakes on completed checks, reads trusted code and never polls
   assert.match(yml, /^  check_run:\n    types: \[completed\]/m);
   // runs that cannot touch a pull request into develop start nothing
   assert.match(yml, /types: \[completed\]\n {4}branches-ignore: \[main, develop, "release\/\*\*", "v\[0-9\]\*"\]/);
-  assert.match(yml, /github\.event_name == 'workflow_run' && contains\(github\.event\.workflow_run\.pull_requests\.\*\.base\.ref, 'develop'\)/);
+  assert.match(yml, /github\.event_name == 'workflow_run' && \(contains\(github\.event\.workflow_run\.pull_requests\.\*\.base\.ref, 'develop'\)/);
+  assert.match(yml, /contains\(toJSON\(github\.event\.workflow_run\.pull_requests\.\*\.base\.ref\), '"feat\/'\)/);
+  assert.match(yml, /branches: \[develop, "feat\/\*\*"\]/);
   assert.match(yml, /ref: develop\b/);
   assert.match(yml, /node tools\/automerge\.mjs/);
   assert.match(yml, /GH_TOKEN: \$\{\{ steps\.app\.outputs\.token \}\}/);

@@ -1,6 +1,6 @@
 # BLECH SysEx: RAM lesen und schreiben in großen Blöcken
 
-Stand 2026-10-15. Kein Gerätezugriff, alles im Emulator gemessen (Hacktribe 2.02 und Korgs Original 2.02, beide mit
+Stand 2026-10-15. Kein Gerätezugriff, alles im Emulator gemessen ([Hacktribe](../glossary.md#hacktribe) 2.02 und Korgs Original 2.02, beide mit
 BLECH, mit dem eigenen Flash-Abbild), über die emulierte DIN-MIDI wie in [DIN-MIDI und SysEx](2026-10-09-din-sysex.md).
 Markierungen: **gemessen** (ausgeführt), **offline** (Code gelesen), **hergeleitet**, **offen**. Der Patch ist
 `data/patches/blech-sysex.json`, gebaut von `tools/patch/blech_sysex.py`, die Prüffälle stehen in
@@ -23,11 +23,16 @@ außerhalb dessen, was Korg (`0x0E`, `0x10`, `0x11`, `0x1C`, `0x21` bis `0x26`, 
 
 | Funktion | Anfrage | Antwort | Nutzdaten der Antwort |
 |---|---|---|---|
-| `0x60` INFO | nichts | `0x68` | Status, Version (1), Flags (1 lesen, 2 schreiben, 4 CRC-32, 8 FLASH READ, weitere bis 0x100; 0x200 DEV MODE eingebaut, 0x400 DEV MODE an, siehe `2026-11-14-dev-mode-sperrbereiche.md`), größter Block, CRC-32 der Schutztabelle, größter Block von FLASH READ (4096) |
+| `0x60` INFO | nichts | `0x68` | Status, Version (1), Flags (1 lesen, 2 schreiben, 4 CRC-32, 8 FLASH READ, weitere bis 0x100; 0x1000 FILE READ STREAM, und eine Anfrage unmittelbar hinter der laufenden wird eingereiht; 0x2000 weitere Firmware fürs Boot-Menü, nicht auf der blauen; 0x4000 FX SLOT; 0x8000 Dateien im Ordner Media, rot und blau; 0x200 DEV MODE eingebaut, 0x400 DEV MODE an, siehe `2026-11-14-dev-mode-sperrbereiche.md`), größter Block, CRC-32 der Schutztabelle, größter Block von FLASH READ (4096) |
 | `0x61` READ | Adresse, Länge | `0x69` | Status, Adresse, Länge, CRC-32, dann die Bytes |
 | `0x62` WRITE BEGIN | Adresse, Länge, CRC-32 der Bytes | `0x6A` | Status, Adresse, Länge |
 | `0x63` WRITE DATA | die Bytes, so viele wie BEGIN sagte | `0x6B` | Status, Adresse, Länge, CRC-32 des RAM nach dem Kopieren |
 | `0x64` FLASH READ | Flash-Adresse, Länge | `0x6C` | Status, Adresse, Länge, CRC-32, dann die Bytes des Flash |
+| `0x74` FILE READ STREAM | Offset, Länge, Anzahl (1 bis 8) | `0x6D`, bis zu Anzahl mal | je Block wie FILE READ; endet mit dem Block, der kürzer ausfällt oder fehlschlägt ([USB schneller](2026-11-30-usb-schneller.md)) |
+| `0x67` PLUGIN BEGIN mit Bit 31 im Offset | Offset, Länge, CRC-32, Name | `0x6E` | wie PLUGIN BEGIN, aber die Datei ist `KORG/blechtribe/System/<Name>.VSB`. Name wie bei Plugins (1 bis 16 Zeichen aus Buchstaben, Ziffern, `-`, `_`), `SYSTEM` in jeder Schreibweise wird verweigert (2), Offset plus Länge bis `0x200100`. Länge 0 löscht die Datei (`f_unlink`) |
+| `0x67` PLUGIN BEGIN mit Bit 30 im Offset | Offset, Länge, CRC-32, Name | `0x6E` | wie PLUGIN BEGIN, aber die Datei ist `KORG/blechtribe/Media/<Name>.bmp`, mit Bit 29 dazu `<Name>.blla`; Startbild und Ladeanimation. Name wie bei Plugins, Bit 31 dazu wird verweigert, Offset plus Länge bis `0x4000` (16384, die größte Ladeanimation), sonst 3. Fehlt der Ordner Media, legt der erste Block ihn an. Länge 0 löscht die Datei; die blaue hat kein `f_unlink`, dort bleibt sie leer zurück. Gemessen im Emulator (`sysex_cases.py`, Gruppe `media_file_cases`, rot und blau) |
+| `0x75` FOLDER LIST | Index, Ordner (0 System, 1 Media) | `0x7D` | Status, Index, Größe, Attribut (bei Status 6 der FatFs-Code), 64 Byte Name des Eintrags Nummer Index in `KORG/blechtribe/System` bzw. `KORG/blechtribe/Media`; Status 3 heißt, es gibt keinen Eintrag mehr |
+| `0x76` FX SLOT | Art (1 Insert, 2 Master), Platz | `0x7E` | Status, Art, Platz, Länge des Menüs danach. Die Firmware verlängert das Menü im RAM bis zum Platz (höchstens 100), nie kürzer; Status 3 bei Art oder Platz außerhalb, 2 ohne Preset-Tabellen. Nach dem Ausschalten gilt wieder die Länge der Firmware ([Effekte](../hintergrund/effekte.md#freier-effektplatz-hinter-dem-menü-fx-slot)) |
 
 Status: 0 in Ordnung, 1 Prüfsumme stimmt nicht, 2 verweigert, 3 außerhalb des erlaubten Bereichs, 4 die Flash-Funktion der Firmware
 meldet keinen Erfolg (nur FLASH READ), 5 das Zurücklesen nach dem Kopieren weicht ab, 6 die Karte meldet einen Fehler (nur die Dateibefehle, siehe
@@ -63,8 +68,8 @@ der Haken zum Original weiter. Mit EXIT beim Einschalten tut keiner der beiden e
 genommen, das Gerät schweigt dazu wie Korgs Original. Kein Haken in der Startphase.
 
 Der Code (1760 Byte) liegt bei `0xC0172100`, die Tabelle bei `0xC0173800`, der Zustand bei `0xC0191000` und der Puffer
-bei `0xC0191100` bis `0xC01A0000` (61184 Byte, genug für einen Block von 32768 Byte, dessen Antwort 37 KiB packt: die
-Antwort wird von hinten im selben Puffer gepackt, ohne zweite Kopie). Das ist der freie Lauf hinter dem Code der
+ab `0xC0191100` (37632 Byte, genug für einen Block von 32768 Byte samt gepackter Antwort: die Antwort wird vorwärts im selben
+Puffer gepackt, ohne zweite Kopie, Herleitung in [Patch-Effizienz](../hintergrund/patch-effizienz.md)). Das ist der freie Lauf hinter dem Code der
 Synth-Filter, in beiden Builds `FF`. Zuerst lagen Zustand und Puffer bei `0xC0174000` bis `0xC0180000`; dort liegen
 seit den Preset-Tabellen deren Plätze für weitere Presets (`0xC0174000` bis `0xC017CC00`), also zogen Zustand und Puffer um.
 
@@ -169,7 +174,8 @@ nur die 6.
 | `0x65` FILE READ | `f_open` (nur lesen), `f_lseek`, `f_read` oder `f_close` scheitert (`file_read_back`, Sprungziel `frb_error`) | offline gelesen |
 | `0x63` WRITE DATA in eine Datei | `f_open` (auch nach dem Anlegen fehlender Ordner), `f_lseek`, `f_write`, `f_close` scheitert, weniger Bytes geschrieben als verlangt, oder das Zurücklesen scheitert (`data_file_error`) | offline gelesen |
 | `0x71` FILE COPY, `0x72` FILE DELETE, `0x73` FILE CRC | Öffnen, Lesen, Schreiben oder Löschen auf der Karte scheitert | offline gelesen |
-| alle Dateibefehle | ohne Karte, und wenn die Datei fehlt | gemessen im Emulator (`sysex:file_*`, `doom_no_card`, `doom_missing`, [Doom per USB](2026-11-11-doom-usb.md)) |
+| `0x75` FOLDER LIST | `f_opendir` oder `f_readdir` scheitert, der FatFs-Code steht im vierten Wort | gemessen im Emulator (`sysex:boot_folder_list`) |
+| alle Dateibefehle | ohne Karte, und wenn die Datei fehlt | gemessen im Emulator (`sysex:file_*`, `doom_no_card`, `doom_missing`) |
 
 Was hinter einer 6 stecken kann. Die Nummern sind FatFs' `FRESULT`; 1, 4 und 5 sind in dieser Firmware gemessen bzw. im Code
 benutzt, die übrigen folgen aus derselben Reihenfolge:
@@ -207,7 +213,8 @@ Nur dieser Patch ist auf den Synth übertragen, der Rest von BLECH nicht (Plan: 
 | Der Code des Patches ist derselbe, die Orte der Firmware (Haken, Parser-Zustand, Sendeweg, Flash-Wrapper, Kanal, Bedienfeld) sind übersetzt: Haken `0xC002240C` und `0xC0021D70`, die Wörter dort sind die des Samplers | gemessen | `fwmap.py` (gleiche 16 Wörter, maskiert), Patch gebaut und angewendet |
 | Der Parser-Zustand (`0xC033E6CC`, `0xC033E6C9`) liegt im Synth an denselben Adressen, nur das Bedienfeld ist verschoben (`0xC033E8F8`) | gemessen | die Ladebefehle beider Abbilder gelesen |
 | Die Firmware des Synths meldet im Gerätesuchen-Antwort das Modellbyte `0x23`, der Sampler `0x24`; der Rahmen des Patches (Antworten) trägt das Byte des Builds | gemessen | Antwort auf `F0 42 50 00 00 F7` im Emulator |
-| Die Schutztabelle ist 20 Byte: ein Bereich, das ganze RAM-Fenster, ohne Ausnahme. Jedes Schreiben wird schon bei BEGIN verweigert, Lesen geht. Grund: die RAM-Karte des Synths (Heap, Stacks, Patternbank) ist nicht vermessen, eine übernommene Tabelle des Samplers würde falsche Grenzen schützen | Entscheidung | `src/sysex-table.mjs` |
+| Die Schutztabelle sperrt das ganze RAM-Fenster bis auf die Effekt-Records und den Stub-Puffer `[0xC1000000, 0xC1000400)`; in der oberen Hälfte bleiben deren Spiegel als Lücken, die der Spiegeldurchgang trotzdem sperrt. Jedes andere Schreiben wird schon bei BEGIN verweigert, Lesen geht. Grund: die RAM-Karte des Synths ist nur zum Teil vermessen (Arbeitspuffer, Stacks und Stub-Puffer gemessen, Heap und Patternbank nicht, [Speicherbereiche](../speicherbereiche.md#die-blaue-electribe-2)); eine übernommene Tabelle des Samplers würde falsche Grenzen schützen | Entscheidung | `src/sysex-table.mjs` |
+| Der Stub-Puffer liegt auf der blauen wie auf der roten in Korgs gemeinsamem Arbeitspuffer, nicht in Stacks oder Heap. EXEC und die Tasten vom Rechner laufen dort unter denselben Regeln: sichern, laufen lassen, zurückschreiben. INFO meldet das mit Bit 16 der Flags (`FLAG_STUB`); eine BLECHTRIBE der blauen ohne dieses Bit verweigert beides | gemessen im Emulator | `sysex_cases.py synth`, Einträge `synth_exec_runs`, `synth_exec_only_the_buffer`, `synth_remote_keys` |
 | Mit dem Patch bootet die Firmware zum Hauptbild, INFO (Flags 15, Flash-Block 4096), READ, FLASH READ mit allen Grenzen, die Verweigerung von Schreiben, EXIT beim Einschalten, Korgs Gerätesuche, Pattern- und Global-Abfrage, MIDI-Noten und kein Assert | gemessen | `sysex_cases.py synth`, 16 Einträge ok |
 
 Am Gerät ungeprüft. Der Editor erkennt den Synth nicht als BLECH-Gerät (`hasBlechSysex` kennt nur die Stellen des Samplers); gebaut ist die Seite des Geräts, die

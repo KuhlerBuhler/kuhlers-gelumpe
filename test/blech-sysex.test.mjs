@@ -56,8 +56,8 @@ describe("the messages", () => {
 
   test("the function bytes collide with neither Korg's nor Hacktribe's", () => {
     const taken = [0x0e, 0x10, 0x11, 0x1c, 0x21, 0x22, 0x23, 0x24, 0x26, 0x30, 0x31, 0x32, 0x40, 0x41, 0x4c, 0x50, 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58];
-    for (const fn of [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.FLASH, BLECH.FILE_READ, BLECH.FILE_BEGIN, BLECH.PLUGIN_BEGIN, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.EXEC, BLECH.R_EXEC, BLECH.FILE_COPY, BLECH.FILE_DELETE, BLECH.FILE_CRC, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC]) assert.ok(!taken.includes(fn), fn.toString(16));
-    assert.equal(new Set(Object.values(BLECH).filter(v => v > 0x5f && v < 0x7f)).size, 23);
+    for (const fn of [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.FLASH, BLECH.FILE_READ, BLECH.FILE_BEGIN, BLECH.PLUGIN_BEGIN, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, BLECH.R_FLASH, BLECH.R_FILE_READ, BLECH.R_FILE_BEGIN, BLECH.EXEC, BLECH.R_EXEC, BLECH.FILE_COPY, BLECH.FILE_DELETE, BLECH.FILE_CRC, BLECH.R_FILE_COPY, BLECH.R_FILE_DELETE, BLECH.R_FILE_CRC, BLECH.FILE_READ_STREAM, BLECH.FOLDER_LIST, BLECH.R_FOLDER_LIST, BLECH.FX_SLOT, BLECH.R_FX_SLOT]) assert.ok(!taken.includes(fn), fn.toString(16));
+    assert.equal(new Set(Object.values(BLECH).filter(v => v > 0x5f && v < 0x7f)).size, 28);
   });
 
   test("a plugin file's name is 1 to 16 letters, digits, _ or -, and PLUGIN BEGIN carries it padded behind the three words", () => {
@@ -233,28 +233,37 @@ describe("the patch", () => {
 
   test("the code and separate file workspace fit while the transfer buffer releases 19 KiB", () => {
     const ram = PATCH.ram.map(r => [Number(r.at), Number(r.at) + r.length]);
-    assert.deepEqual(ram, [[0xc0191000, 0xc0191100], [0xc0191100, 0xc019a400], [0xc019f000, 0xc019f700]]);
+    assert.deepEqual(ram, [[0xc0191000, 0xc0191100], [0xc0191100, 0xc019a400], [0xc019f000, 0xc01a0000]]);
     const code = PATCH.changes.find(c => c.file === CODE);
     assert.ok(0xc0172100 + code.bytes.length / 2 <= 0xc0173000, "code ends before the Sync Group's buffer");
     const sample = PATCH.changes.find(c => c.file === SAMPLE_CODE);
     assert.ok(sample && 0xc017b950 + sample.bytes.length / 2 <= 0xc017c000, "the sample file commands end before the preset tables' next change");
-    assert.ok(0xc0173800 + PATCH.changes.find(c => c.file === TABLE).bytes.length / 2 <= 0xc0174000, "table");
-    const rec = PATCH.changes.find(c => c.file === 0xc019f700 - 0xc0000000 + 0x100);
-    assert.ok(rec && 0xc019f700 + rec.bytes.length / 2 <= 0xc01a0000, "the recordings' code stays in the file area, behind its declared RAM");
+    const fast = PATCH.changes.find(c => c.file === 0xc0173e90 - 0xc0000000 + 0x100);
+    assert.ok(fast && 0xc0173e90 + fast.bytes.length / 2 <= 0xc0174000, "the packing and the CRC-32 end where the table's room does");
+    assert.ok(0xc0173800 + PATCH.changes.find(c => c.file === TABLE).bytes.length / 2 <= 0xc0173e90, "the table ends where the packing begins");
+    const rec = PATCH.changes.find(c => c.file === 0xc01f5800 - 0xc0000000 + 0x100);
+    assert.ok(rec && 0xc01f5800 + rec.bytes.length / 2 <= 0xc01f5c00, "the recordings' code stays in front of the boot menu's code");
   });
 
   test("the constants of the builder are the ones of the editor", () => {
-    const run = spawnSync("python3", ["-c", "import sys, json; sys.path.insert(0, 'tools/patch'); import blech_sysex as b; print(json.dumps([b.FUNC_INFO, b.FUNC_READ, b.FUNC_BEGIN, b.FUNC_DATA, b.REPLY_INFO, b.REPLY_READ, b.REPLY_BEGIN, b.REPLY_DATA, b.STATUS_OK, b.STATUS_BAD_CRC, b.STATUS_REFUSED, b.STATUS_RANGE, b.STATUS_VERIFY, b.PROTOCOL_VERSION, b.MAX_BLOCK, b.FLAGS, b.FUNC_FLASH, b.REPLY_FLASH, b.STATUS_FLASH, b.FLASH_MAX, b.FLASH_LIMIT, b.FUNC_PBEGIN, b.NAME_MAX, b.FUNC_EXEC, b.REPLY_EXEC, b.EXEC_START, b.EXEC_END, b.FLAG_DOOM, b.FILE_DOOM, b.FILE_SAMPLE, b.SAMPLE_LIMIT, b.FILE_FX, b.FLAG_DEV, b.FLAG_DEV_ON, b.FLAG_FX_WRITE, b.FX_LIMIT, b.FLAG_REC, b.FILE_REC, b.STATUS_BUSY]))"], { cwd: root, encoding: "utf8" });
+    const run = spawnSync("python3", ["-c", "import sys, json; sys.path.insert(0, 'tools/patch'); import blech_sysex as b; print(json.dumps([b.FUNC_INFO, b.FUNC_READ, b.FUNC_BEGIN, b.FUNC_DATA, b.REPLY_INFO, b.REPLY_READ, b.REPLY_BEGIN, b.REPLY_DATA, b.STATUS_OK, b.STATUS_BAD_CRC, b.STATUS_REFUSED, b.STATUS_RANGE, b.STATUS_VERIFY, b.PROTOCOL_VERSION, b.MAX_BLOCK, b.FLAGS, b.FUNC_FLASH, b.REPLY_FLASH, b.STATUS_FLASH, b.FLASH_MAX, b.FLASH_LIMIT, b.FUNC_PBEGIN, b.NAME_MAX, b.FUNC_EXEC, b.REPLY_EXEC, b.EXEC_START, b.EXEC_END, b.FLAG_DOOM, b.FILE_DOOM, b.FILE_SAMPLE, b.SAMPLE_LIMIT, b.FILE_FX, b.FLAG_DEV, b.FLAG_DEV_ON, b.FLAG_FX_WRITE, b.FX_LIMIT, b.FUNC_STREAM, b.FLAG_PIPELINE, b.STREAM_MAX, b.FUNC_LIST, b.REPLY_LIST, b.FLAG_BOOT_FILES, b.FUNC_SLOT, b.REPLY_SLOT, b.FLAG_FX_SLOT, b.FLAG_MEDIA_FILES, b.FILE_MEDIA, b.FILE_BLLA, b.MEDIA_LIMIT, b.LIST_MEDIA, b.FLAG_STUB, b.FLAG_REC, b.FILE_REC, b.STATUS_BUSY]))"], { cwd: root, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     const { STATUS } = BLECH;
-    assert.deepEqual(JSON.parse(run.stdout), [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, STATUS.OK, STATUS.BAD_CRC, STATUS.REFUSED, STATUS.RANGE, STATUS.VERIFY, BLECH.VERSION, 0x8000, 0x1bff, BLECH.FLASH, BLECH.R_FLASH, STATUS.FLASH, 0x1000, 0x1000000, BLECH.PLUGIN_BEGIN, BLECH.NAME_MAX, BLECH.EXEC, BLECH.R_EXEC, EXEC.stubAt, EXEC.stubAt + EXEC.stubSize, BLECH.FLAG_DOOM, BLECH.FILE_DOOM, BLECH.FILE_SAMPLE, BLECH.SAMPLE_LIMIT, BLECH.FILE_FX, BLECH.FLAG_DEV, BLECH.FLAG_DEV_ON, BLECH.FLAG_FX_WRITE, BLECH.FX_LIMIT, BLECH.FLAG_REC, BLECH.FILE_REC, STATUS.BUSY]);
+    assert.deepEqual(JSON.parse(run.stdout), [BLECH.INFO, BLECH.READ, BLECH.BEGIN, BLECH.DATA, BLECH.R_INFO, BLECH.R_READ, BLECH.R_BEGIN, BLECH.R_DATA, STATUS.OK, STATUS.BAD_CRC, STATUS.REFUSED, STATUS.RANGE, STATUS.VERIFY, BLECH.VERSION, 0x8000, 0x3fbff, BLECH.FLASH, BLECH.R_FLASH, STATUS.FLASH, 0x1000, 0x1000000, BLECH.PLUGIN_BEGIN, BLECH.NAME_MAX, BLECH.EXEC, BLECH.R_EXEC, EXEC.stubAt, EXEC.stubAt + EXEC.stubSize, BLECH.FLAG_DOOM, BLECH.FILE_DOOM, BLECH.FILE_SAMPLE, BLECH.SAMPLE_LIMIT, BLECH.FILE_FX, BLECH.FLAG_DEV, BLECH.FLAG_DEV_ON, BLECH.FLAG_FX_WRITE, BLECH.FX_LIMIT, BLECH.FILE_READ_STREAM, BLECH.FLAG_PIPELINE, BLECH.STREAM_MAX, BLECH.FOLDER_LIST, BLECH.R_FOLDER_LIST, BLECH.FLAG_BOOT_FILES, BLECH.FX_SLOT, BLECH.R_FX_SLOT, BLECH.FLAG_FX_SLOT, BLECH.FLAG_MEDIA_FILES, BLECH.FILE_MEDIA, BLECH.FILE_BLLA, BLECH.MEDIA_LIMIT, BLECH.LIST_MEDIA, BLECH.FLAG_STUB, BLECH.FLAG_REC, BLECH.FILE_REC, STATUS.BUSY]);
   });
 
-  test("the synth gets read commands with a table that refuses every RAM write, in its own set", () => {
+  test("the synth gets read commands with a table that refuses every RAM write but into its own effect records and the stub buffer, in its own set", () => {
     const synth = read("data/patches/blech-sysex-synth.json");
     const table = protectTable({ build: "synth" });
-    assert.equal(table.bytes.length, 20, "one region, no windows");
-    assert.deepEqual(table.regions, [{ start: 0xc0000000, end: 0xc8000000, flags: 0, id: "synth-ram" }]);
+    // The stub buffer's mirror (0xC5000000) is a gap in the upper half, as the records' mirror is: the mirror pass still closes it.
+    assert.deepEqual(table.regions, [{ start: 0xc0000000, end: 0xc4000000, flags: 1, id: "synth-ram" }, { start: 0xc4200000, end: 0xc5000000, flags: 0, id: "synth-ram-high" },
+      { start: 0xc5000400, end: 0xc8000000, flags: 0, id: "synth-ram-high-2" }]);
+    assert.deepEqual(table.windows.map(w => [w.start, w.width, w.stride, w.count, w.cls]), [[0xc0092958, 0x20c, 0x20c, 47, 1], [0xc0098b1c, 0x20c, 0x20c, 9, 1], [0xc0099f18, 0x20c, 0x20c, 144, 1], [EXEC.stubAt, EXEC.stubSize, EXEC.stubSize, 1, 1]]);
+    assert.equal(table.bytes.length, 4 * (2 + 3 * 3 + 5 * 4));
+    const declared = allowedRegions({ build: "synth" });
+    assert.equal(declared.length, 201, "the 200 records and the stub buffer, nothing of the Sampler's");
+    assert.ok(declared.slice(0, 200).every(d => d.what.startsWith("preset.stock ") && d.end - d.start === 0x20c));
+    assert.deepEqual(declared[200], { start: EXEC.stubAt, end: EXEC.stubAt + EXEC.stubSize, what: "stub buffer" });
     assert.deepEqual(synth.builds, ["synth"]);
     assert.equal(synth.startPhase, undefined);
     assert.deepEqual(synth.hooks.map(h => h.site), ["0xC002240C", "0xC0021D70"]);

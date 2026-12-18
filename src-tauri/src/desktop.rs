@@ -708,7 +708,9 @@ pub fn main() {
             kuhlers_gelumpe::card::card_write,
             kuhlers_gelumpe::save::save_cards,
             kuhlers_gelumpe::save::save_card,
-            kuhlers_gelumpe::save::save_pick
+            kuhlers_gelumpe::save::save_pick,
+            kuhlers_gelumpe::blech_card::blech_cards,
+            kuhlers_gelumpe::blech_card::blech_card_write
         ])
         // A second launch focuses the window of the first and leaves.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -718,6 +720,8 @@ pub fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(kuhlers_gelumpe::update::BeforeUpdateExit(shut_down))
         .setup(|app| {
             #[cfg(target_os = "macos")]
             midi::watch_devices();
@@ -758,26 +762,36 @@ pub fn main() {
     };
 
     app.run(|handle, event| {
-        if let RunEvent::ExitRequested { .. } | RunEvent::Exit = event {
-            if let Some(midi) = handle.try_state::<MidiService>() {
-                midi.shutdown();
-            }
-            if let Some(service) = handle.try_state::<Service>() {
-                service.quitting.store(true, Ordering::SeqCst);
-            }
+        if let RunEvent::ExitRequested { .. } = event {
+            stop_listening(handle);
         }
         if let RunEvent::Exit = event {
-            // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
-            save_placement(handle);
-            // Only a service this app started itself is stopped.
-            if let Some(service) = handle.try_state::<Service>() {
-                let child = service.child.lock().ok().and_then(|mut slot| slot.take());
-                if let Some(child) = child {
-                    stop_service(child);
-                }
-            }
+            shut_down(handle);
         }
     });
+}
+
+fn stop_listening(handle: &AppHandle) {
+    if let Some(midi) = handle.try_state::<MidiService>() {
+        midi.shutdown();
+    }
+    if let Some(service) = handle.try_state::<Service>() {
+        service.quitting.store(true, Ordering::SeqCst);
+    }
+}
+
+/// The last work before the process ends: on `RunEvent::Exit`, and before the updater quits for the Windows installer.
+fn shut_down(handle: &AppHandle) {
+    stop_listening(handle);
+    // Quitting with Cmd+Q closes no window by request: the placement is written here as well.
+    save_placement(handle);
+    // Only a service this app started itself is stopped.
+    if let Some(service) = handle.try_state::<Service>() {
+        let child = service.child.lock().ok().and_then(|mut slot| slot.take());
+        if let Some(child) = child {
+            stop_service(child);
+        }
+    }
 }
 
 #[cfg(test)]

@@ -6,9 +6,9 @@ anlegen. Was der Editor tut und wie er prüft, steht in
 
 Voraussetzung ist Node.js 20 oder neuer. Kern, Unit-Tests und Server haben keine
 Abhängigkeiten. Die Browsertests brauchen Playwright mit dem installierten Chrome, der
-Emulator Python 3.10 oder neuer mit Unicorn. Die Desktop-App verwendet auf macOS und Linux
+[Emulator](glossary.md#emulator) Python 3.10 oder neuer mit Unicorn. Die Desktop-App verwendet auf macOS und Linux
 einen nativen MIDI-Dienst. Beim Start mit `npm start` ist Chrome oder Edge auf einem
-Desktopcomputer nötig (Web MIDI mit SysEx, Safari kann das nicht). Unter Windows bleibt
+Desktopcomputer nötig (Web MIDI mit [SysEx](glossary.md#sysex), Safari kann das nicht). Unter Windows bleibt
 die App vorerst bei Web MIDI.
 
 Agenten arbeiten nach [AGENTS.md](../AGENTS.md), dort stehen die harten Regeln des Repos.
@@ -23,13 +23,18 @@ npm run setup:emu    # einmalig: Python-Umgebung mit Unicorn für den Emulator
 npm run build:site   # dist/ für die App erzeugen
 npm run build:codemirror   # site/vendor/codemirror.mjs neu bauen, nur nach einer Änderung an tools/codemirror-entry.mjs
 npm run build:blech-patch   # BLECH-Patchdateien für ein Release bauen (siehe unten)
+npm run build:sidecar   # den Emulator-Dienst für die App einfrieren (siehe "Die App")
 npm run verify:patches -- VSB...   # die Kopien des Patchers einmal prüfen, ihre Prüfsummen nach data/patches/verified.json (siehe unten)
 
-npm test             # alle Tests, die ohne Hardware und ohne Korg-Daten laufen
+npm test             # alle Tests, die ohne Hardware und ohne Korg-Daten laufen (Einheitstests)
+npm run test:ci      # was die CI als Einheits- und Browserprüfung startet, siehe tools/test-runner.mjs
 npm run test:e2e     # die Seite in Chrome gegen das simulierte Gerät
 npm run test:emu     # Emulator-Tests, brauchen E2_VSB
 npm run test:local   # Werksprüfungen mit eigenen Dateien, brauchen E2_VSB und E2_PATTERNS
 npm run test:all     # Unit- und Browsertests nebeneinander, mit E2_VSB auch Emulator
+npm run app:dev      # die Desktop-App im Entwicklungsmodus (siehe "Die App")
+npm run app:build    # die Desktop-App bauen
+npm run release      # ein Release anlegen (siehe "Release")
 ```
 
 In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:8737 in Chrome
@@ -43,7 +48,7 @@ http://localhost:8737/ und verbindet sich selbst mit dem Emulator auf 8740. Die
 beiden Ports behalten ihre Zahlen, sonst findet die Seite den Emulator nicht.
 Das Abbild setzt `GELUMPE_HOST=0.0.0.0`, weil ein veröffentlichter Port den
 Container an seiner eigenen Adresse erreicht und nie an 127.0.0.1 darin; ohne
-die Variable bleibt es beim bisherigen 127.0.0.1. Die Karte des Emulators liegt
+die Variable lauscht der Dienst nur auf 127.0.0.1. Die Karte des Emulators liegt
 im Ordner `SD` neben `docker-compose.yaml` (im Container `/SD`, die Dateien unter
 `SD/card/KORG/...`), der Flash im Volume `gelumpe`; ein neuer Container behält beide.
 Den Ordner vor dem ersten Start selbst anlegen (`mkdir SD`): legt ihn Docker an,
@@ -59,9 +64,7 @@ einschaltet.
 
 Ein Release legt dasselbe Abbild auch in GitHubs Paketregister ab, für linux/amd64
 und linux/arm64 (`.github/workflows/docker-image.yml`, von `release.yml`
-aufgerufen): `ghcr.io/kuhlerbuhler/kuhlers-gelumpe:X.Y.Z` und dazu `:latest`. Seit
-dem Release 1.4.0 liegt es dort, unter beiden Architekturen; frühere Versionen
-gibt es im Paketregister nicht, das erste Abbild kam mit diesem Release. Den Namen
+aufgerufen): `ghcr.io/kuhlerbuhler/kuhlers-gelumpe:X.Y.Z` und dazu `:latest`. Den Namen
 trägt `docker-compose.yaml` schon bei `image`, deshalb reichen
 `docker compose pull` und danach `docker compose up`, ohne dass du selbst baust.
 `docker compose up --build` baut auch dann aus diesem Ordner, wenn das Abbild
@@ -70,7 +73,7 @@ ersetzt es. Der Ordner `SD` bleibt in beiden Fällen nötig, denn die Karte lieg
 keinem Abbild.
 
 Eine bestimmte Version statt `:latest` nimmt `GELUMPE_IMAGE`, etwa
-`GELUMPE_IMAGE=ghcr.io/kuhlerbuhler/kuhlers-gelumpe:1.4.0 docker compose pull`. Die
+`GELUMPE_IMAGE=ghcr.io/kuhlerbuhler/kuhlers-gelumpe:X.Y.Z docker compose pull`. Die
 Variable gilt für `pull` und `up`; in einer `.env` neben `docker-compose.yaml`
 steht sie für beide. Von Hand (Actions, "Container image", mit einem Tag) lässt
 sich ein Abbild neu bauen; `:latest` wandert dabei nur mit, wenn "latest"
@@ -119,7 +122,7 @@ damit unberührte Bytes auffallen, dazu Backup-Datei und Pattern-Puffer.
 |---|---|---|
 | Einheit, Karte, Umrechnungen, Regeln, Patcher, Plugin-Compiler | gebaute Testdaten | `npm test` |
 | Oberfläche bis zum Senden | statische Seite mit Web-MIDI-Ersatz, Playwright | `npm run test:e2e` |
-| Emulator, Patches, virtuelle Karte | eigene Firmware (`E2_VSB`) | `npm run test:emu` |
+| Emulator, Patches, virtuelle Karte | eigene Firmware, eine [VSB](glossary.md#vsb) (`E2_VSB`) | `npm run test:emu` |
 | Werksprüfungen | eigene Dateien (`E2_VSB`, `E2_PATTERNS`) | `npm run test:local` |
 | am Gerät | Anleitungen in [geraetetests/](geraetetests/README.md) | von Hand |
 
@@ -134,8 +137,7 @@ für jeden CPU-Kern eine eigene Chrome-Instanz um denselben Rechner konkurriert.
 
 Jeder lokale Testlauf (`npm test`, `test:e2e`, `test:all`, `test:emu`, `test:local`, `verify:patches`, `check.py`, `menu_cases.py` und die übrigen `*_cases.py`) prüft zuerst die Auslastung (`tools/load-gate.mjs`) und startet nicht, solange die CPUs über eine Stichprobe von 2 s zu mindestens 80 % ausgelastet sind oder weniger als 10 % Speicher frei sind. Er meldet das in einer Zeile, prüft alle 15 s neu und bricht nach 20 Minuten mit Fehlercode ab. `GELUMPE_LOAD_GATE=off` überspringt die Prüfung, `GELUMPE_LOAD_MAX` (Anteil der CPU-Zeit, 0,8; ab 1 sperrt sie nie), `GELUMPE_LOAD_WAIT` (Sekunden) und `GELUMPE_LOAD_POLL` (Sekunden) stellen sie ein. In CI (`CI` gesetzt) entfällt sie, und verschachtelte Läufe warten nicht doppelt (`GELUMPE_LOAD_GATE_PASSED`). Direkt gestartetes `node --test` ist nicht abgesichert, dafür `node tools/load-gate.mjs node --test ...` voranstellen. Ebenso ungeschützt sind `cases()` eines Fallmoduls, aus Python aufgerufen (die Prüfung steht nur in seinem `main()`), und `python -m unittest tools/patch/test_*.py`: vorher die CPU-Auslastung ansehen oder `node tools/load-gate.mjs` voranstellen.
 
-Auf macOS zählt das Lastmittel auch wartende Threads. Gemessen: Lastmittel 16,7 auf 10 Kernen, während `top` 56 % freie CPU
-zeigte; die frühere Prüfung auf das Lastmittel hielt so mehrere Läufe ohne Grund an, darum misst sie die CPU-Zeit (`os.cpus()`). Für Zeitmessungen die freie CPU aus `top` ansehen (über etwa 70 %),
+Auf macOS zählt das Lastmittel auch wartende Threads und kann hoch sein, obwohl `top` viel freie CPU zeigt. Darum misst die Prüfung die CPU-Zeit (`os.cpus()`). Für Zeitmessungen die freie CPU aus `top` ansehen (über etwa 70 %),
 den Wert zum Lauf notieren und dann `GELUMPE_LOAD_GATE=off` setzen. Lange Läufe brauchen einen wachen Rechner: schläft der Mac
 (Deckel zu), laufen Zeitgrenzen über die Schlafzeit ab und der Lauf bricht ohne Fehler im Code ab (gemessen, Ruhezustand im
 `pmset -g log`). Deckel offen lassen oder `caffeinate -i` voranstellen.
@@ -160,6 +162,7 @@ Methode neu baut, bringt `script-runtime*.test.mjs` in CI über die 300 s je Dat
 
 Scheitert ein `verify`-Teil in CI schon beim Herunterladen der Firmware-Originale
 (Zeitüberschreitung), ist das kein Fehler im Code: erst den Job neu starten, dann suchen.
+Dasselbe gilt, wenn `native-midi (macos-latest)` nach rund 30 s ohne Fehlerzeile hängen bleibt.
 
 Die Python-Tests unter `tools/patch/` sind `unittest`, `pytest` ist nicht in der Umgebung:
 
@@ -207,6 +210,17 @@ Hakenstelle ändert beide Zahlen; sie gehören in denselben PR, sonst wird die U
 Liest BLECH-Code ein neues Hardware-Register, braucht `tools/patch/test_script_vm.py`
 dessen Seite in der Speicherliste (so wie `0x01C40000` für die MMC), sonst stürzen die
 nativen VM-Tests beim Lesen ab.
+Läuft eine neue Routine schon in der Startphase (wie `card_call`), braucht sie dazu ein Paar
+in der Liste der Spannen in `test_public_patch_manifest`. Der Plugin-Pool liegt über dem
+Abbild (`0xC276F000`); Testmaschinen, die die Laufzeit ausführen, mappen ihn selbst (etwa
+`tools/patch/test_script_hooks.py`). Zieht der Pool um, zieht die Abbildung mit.
+
+Kommt ein BLECH-SysEx-Befehl oder ein INFO-Flag dazu, gehören die Zahl der belegten Bytes
+und die Liste der Konstanten in `test/blech-sysex.test.mjs` in denselben PR, sonst wird die
+Unit-CI rot. `data/patches/sample-swap.json` ist aus `tools/patch/sample_swap.py` gebaut und
+eingecheckt: nach jeder Änderung dort neu bauen
+(`python3 tools/patch/sample_swap.py --vsb SYSTEM.VSB --out data/patches/sample-swap.json`),
+`test/sample-swap.test.mjs` vergleicht den Neubau mit der Datei.
 
 ### Prozesse und Ordner eines Testlaufs
 
@@ -222,111 +236,48 @@ für einen Test selbst anlegt, läuft mit `--ephemeral` und verschwindet dann eb
 
 ### Laufzeit der Tests
 
-Ein kompletter Lauf mit eigener Firmware (`test:local`, rund 420 Tests) dauerte früher
-20 bis 35 Minuten, ein kalter Lauf heute rund 6, ein warmer Lauf unter einer Minute. Das ist
-gemessen auf einem Rechner mit 10 Kernen, ohne Gerätezugriff. Die Maßnahmen:
+Ein kompletter Lauf mit eigener Firmware (`test:local`) dauert kalt einige Minuten, warm unter einer Minute. Das tragen diese Mechanismen:
 
-- **Boot-Snapshot.** Ein Boot der Firmware bis zum Hauptbild kostet rund 2 CPU-Sekunden und
-  kam in den Tests immer wieder vor. `Machine.snapshot` und `from_snapshot`
-  (`tools/emu/bootcache.py`) halten CPU-Kontext, nicht leere RAM-Seiten und Modellzustand.
-  Der Schlüssel besteht aus Firmware, Flash, gehaltenen Tasten, Gerätezeit und dem Quelltext
-  des Modells (`machine.py` und was es importiert, nicht die Fälle). Wiederherstellen kostet
-  0,06 s statt 2,1 s, das Verhalten ist bit-identisch (`test_snapshot.py` vergleicht CPU, die
-  128 MB RAM, Flash, Tabellen, Display und Karte mit einem durchgelaufenen Gerät).
-- **Snapshot mit Karte.** Fast jeder Fall baut ein Gerät, steckt eine Karte ein und lässt es
-  laufen (`Dev.run` in `splash_cases.py`). `bootcache.power_on` merkt sich diesen ersten Lauf
-  ab dem Einschalten samt Karte, Netzteil und allem, was der Fall vorher gesetzt hat, und
-  startet jeden gleichen Lauf danach aus ihm: 0,2 s statt 2,1 s. Ein Fall, der vorher einen
-  Haken setzt oder eine Methode umhängt, läuft frisch. Damit eine Karte bei jedem Lauf gleich
-  aussieht, steht die Uhr, mit der `fat32` Dateien und Volume-ID datiert, während eines Tasks
-  auf dem 1. Januar 2026 (`parallel.CARD_CLOCK`).
-- **Nebeneinander.** `tools/emu/parallel.py` verteilt unabhängige Boots auf Prozesse.
-  Standard: Kerne minus einer (mindestens 1), 2 bei einem Lastmittel über der Kernzahl, 1
-  bei über der doppelten Kernzahl. `GELUMPE_JOBS` überschreibt das, im eingefrorenen Dienst
-  läuft ein Prozess. Die Emulator-Tests starten ihre Python-Läufe über
-  `test/support/spawn.mjs`, ohne den Event-Loop zu blockieren. JSON-Eingaben werden darüber
-  asynchron geschrieben und der Eingabestrom danach geschlossen.
-- **Gemerkte Ergebnisse je Task.** `check.py` und `menu_cases.py cases` merken sich das
-  Ergebnis jedes Tasks (eine Gruppe von Fällen oder ein Boot) mit den Dateien, die er benutzt
-  hat (`tools/emu/taskcache.py`): den Quelltext jedes geladenen Moduls und jede geöffnete
-  Datei, auch `data/synth-map/*.json`. Ein späterer Lauf nimmt es nur bei gleicher Firmware,
-  gleichem Flash und gleicher Basis und solange jede dieser Dateien noch denselben Inhalt hat.
-  Nach einem Merge von `develop`, der nur `pswitch_cases.py` ändert, laufen nur die Fälle des
-  Pattern-Schalters neu. Eine geänderte Firmware ist eine andere Eingabe, dann läuft alles.
-  Jeder Task, der läuft, bekommt dafür einen eigenen Prozess, und die längsten starten zuerst
-  (Dauer vom letzten Lauf). **Das ändert, was ein grüner Lauf bedeutet:** für unveränderte
-  Eingaben und Dateien wird die Antwort des letzten echten Laufs wiederverwendet.
-  `mfx_cases.py` und `splash_cases.py` merken sich ihr Ergebnis wie bisher je Eingabedateien
-  und Quelltext aller `.py`-Dateien in `tools/emu` und `tools/patch`. Die Dateien liegen in
-  `~/.cache/gelumpe` (`GELUMPE_CACHE_DIR`), sie enthalten Firmware-RAM und nie im Repo.
-  **Alles frisch:** `GELUMPE_CACHE=off` schaltet Snapshots und gemerkte Ergebnisse ab.
-- **Dienst ohne Echtzeit-Bremse** nur für Tests (`server.py --unthrottled`). Die Tests warten
-  in Gerätezeit statt in Wanduhrzeit (`settle(ms)` in `test/support/emu.mjs`).
-- **Browsertests** laufen als je drei dünne Dateien um dieselbe Suite nebeneinander.
+- **Boot-Snapshot.** Ein Boot der Firmware bis zum Hauptbild kostet rund 2 CPU-Sekunden. `Machine.snapshot` und `from_snapshot`
+  (`tools/emu/bootcache.py`) halten CPU-Kontext, nicht leere RAM-Seiten und Modellzustand und stellen ihn in 0,06 s wieder her,
+  bit-identisch (`test_snapshot.py`). Der Schlüssel besteht aus Firmware, Flash, gehaltenen Tasten, Gerätezeit und dem Quelltext
+  des Modells (`machine.py` und was es importiert, nicht die Fälle).
+- **Snapshot mit Karte.** `bootcache.power_on` merkt sich den ersten Lauf ab dem Einschalten samt Karte, Netzteil und allem,
+  was der Fall vorher gesetzt hat, und startet jeden gleichen Lauf daraus. Ein Fall, der vorher einen Haken setzt oder eine
+  Methode umhängt, läuft frisch. Damit eine Karte bei jedem Lauf gleich aussieht, steht die Uhr, mit der `fat32` Dateien und
+  Volume-ID datiert, während eines Tasks auf dem 1. Januar 2026 (`parallel.CARD_CLOCK`).
+- **Nebeneinander.** `tools/emu/parallel.py` verteilt unabhängige Boots auf Prozesse. Standard: Kerne minus einer (mindestens 1),
+  2 bei einem Lastmittel über der Kernzahl, 1 bei über der doppelten Kernzahl. `GELUMPE_JOBS` überschreibt das, im
+  eingefrorenen Dienst läuft ein Prozess. Die Emulator-Tests starten ihre Python-Läufe über `test/support/spawn.mjs`, ohne den
+  Event-Loop zu blockieren.
+- **Gemerkte Ergebnisse je Task.** `check.py` und `menu_cases.py cases` merken sich das Ergebnis jedes Tasks (eine Gruppe von
+  Fällen oder ein Boot) mit den Dateien, die er benutzt hat (`tools/emu/taskcache.py`): den Quelltext jedes geladenen Moduls und
+  jede geöffnete Datei, auch `data/synth-map/*.json`. Ein späterer Lauf nimmt es nur bei gleicher Firmware, gleichem Flash und
+  gleicher Basis und solange jede dieser Dateien noch denselben Inhalt hat. Eine geänderte Firmware ist eine andere Eingabe,
+  dann läuft alles. Die längsten Tasks starten zuerst (Dauer vom letzten Lauf). **Das ändert, was ein grüner Lauf bedeutet:** für
+  unveränderte Eingaben und Dateien wird die Antwort des letzten echten Laufs wiederverwendet. `mfx_cases.py` und
+  `splash_cases.py` merken sich ihr Ergebnis je Eingabedateien und Quelltext aller `.py`-Dateien in `tools/emu` und
+  `tools/patch`. Die Dateien liegen in `~/.cache/gelumpe` (`GELUMPE_CACHE_DIR`), enthalten Firmware-RAM und nie im Repo.
+  **Alles frisch:** `GELUMPE_CACHE=off` schaltet Snapshots und gemerkte Ergebnisse ab. `check.py` löscht höchstens einmal am Tag
+  Dateien, die 7 Tage weder geschrieben noch gelesen wurden (`GELUMPE_CACHE_DAYS`, 0 behält alles).
+- **Dienst ohne Echtzeit-Bremse** nur für Tests (`server.py --unthrottled`). Die Tests warten in Gerätezeit statt in
+  Wanduhrzeit (`settle(ms)` in `test/support/emu.mjs`).
+- **Browsertests und Rettungsfälle** laufen als je drei dünne Dateien um dieselbe Suite nebeneinander.
 
-Die normalen Testbefehle benutzen `tools/test-runner.mjs`. Es laufen höchstens zwei Testdateien
-gleichzeitig; Python-Prozesse und deren Worker teilen sich den verfügbaren Kernanteil. Ein
-ausdrücklich gesetztes `GELUMPE_JOBS=1` bleibt bei einem Prozess. Höhere Werte werden auf das
-Budget begrenzt. `test:all` teilt das Budget zwischen Unit- und Browserprüfungen und führt sie
-auf einem Rechner mit nur einem Kern nacheinander aus.
+Die normalen Testbefehle benutzen `tools/test-runner.mjs`. Es laufen höchstens zwei Testdateien gleichzeitig; Python-Prozesse und
+deren Worker teilen sich den verfügbaren Kernanteil. Ein ausdrücklich gesetztes `GELUMPE_JOBS=1` bleibt bei einem Prozess. Höhere
+Werte werden auf das Budget begrenzt. `test:all` teilt das Budget zwischen Unit- und Browserprüfungen und führt sie auf einem
+Rechner mit nur einem Kern nacheinander aus.
 
-Die 36 Rettungsfälle liegen ebenfalls in drei dünnen Testdateien um eine gemeinsame Suite.
-Zusammen mit den fünf bereits getrennten Kartenfällen bestanden alle 41 Fälle in der lokalen
-Auswahl nach rund 110 Sekunden. Die bisherige einzelne Rettungsdatei erreichte das Zeitlimit
-von 180 Sekunden; im abschließenden Volltest brauchten ihre drei Teile jeweils ungefähr 56,
-66 und 63 Sekunden. Das Zeitlimit und die Prüfungen wurden dafür nicht verändert. Das sind
-lokale Messungen bei laufenden weiteren Aufgaben, keine Messung der CI-Gesamtdauer.
-
-Für einen Rechner, auf dem schon andere Tests laufen, lässt sich die Zahl der Testdateien und
-Python-Prozesse begrenzen:
-
-```bash
-GELUMPE_JOBS=1 node --test --test-concurrency=2 --test-timeout=300000 "test/*.test.mjs"
-node --test --test-concurrency=2 --test-timeout=300000 "test/e2e/*.e2e.mjs"
-```
-
-`GELUMPE_JOBS` gilt auch für die Pythonmodule der Assemblerprüfung. Die beiden Befehle
-nacheinander ausführen, wenn der Rechner bereits ausgelastet ist. Sie wählen keine Tests ab.
-
-| Lauf (niedrige Last) | vorher | nachher |
-|---|---|---|
-| `npm run test:local` | 1329 s | 344 s kalt, 37 s warm |
-| `npm test` ohne Firmware | 56 s | 22 s |
-| `npm run test:e2e` | 142 s | 31 s |
-
-Der kalte Lauf bleibt bei etwa 6 Minuten. Flaschenhälse sind dann die Kette der
-Startbild-Fälle (30 Schritte) und die Startwege in `check.py` (Probe-Haken auf jedem
-Lesezugriff).
-
-Der volle Check einer BLECHTRIBE-Kopie (`check.py` ohne `--quick`, 553 Prüfungen) und die
-Menüfälle (`menu_cases.py cases`, 164 Fälle), gemessen am 28.10.2026 mit Hacktribe,
-`GELUMPE_JOBS=6`, auf einem Rechner mit 10 Kernen und Last von anderen Läufen (Lastmittel 8
-bis 24, die Zeiten schwanken entsprechend):
-
-| Lauf | vorher | nachher |
-|---|---|---|
-| `check.py`, erster Lauf ohne Cache | 1192 s | 792 s |
-| `check.py`, Firmware geändert, Laufzeiten vom letzten Lauf bekannt | 1192 s | 485 s |
-| `check.py`, nur `pswitch_cases.py` geändert | 1192 s | 158 s |
-| `check.py`, nichts geändert | gemerkt (nicht gemessen) | 3 s |
-| `menu_cases.py cases`, ohne Cache | 794 s | 368 s |
-| `menu_cases.py cases`, nichts geändert | 794 s (merkte sich nichts) | 0,2 s |
-| `check.py --quick` ohne Cache, Hacktribe / Korg rot / Korg blau | 32 / 187 / 162 s | 63 / 161 / 146 s |
-| `check.py --quick`, nichts geändert | wie ohne Cache | 5 / 3 / 2 s |
-
-Der erste `--quick`-Lauf legt die Snapshots erst an und startet jeden Task in einem eigenen
-Prozess, bei Hacktribe kostet das mehr als es spart. Ab dem zweiten Lauf zählt nur noch, was
-sich geändert hat.
-
-"Vorher" galt für `check.py` nach jeder Änderung an irgendeiner `.py`-Datei in `tools/`, also
-nach jedem Merge von `develop`. Die längste Gruppe ist dann `sysex_cases` mit den Dateien und
-Samples über die DIN-Leitung (rund 430 s, Gerätezeit bei 3,1 KB/s).
+Der volle Check einer BLECHTRIBE-Kopie (`check.py` ohne `--quick`) ist mit Abstand der längste Lauf. Die längste Gruppe darin
+ist `sysex_cases` mit den Dateien und Samples über die DIN-Leitung (Gerätezeit bei 3,1 KB/s).
 
 ## Emulator
 
 Der optionale ARM-Emulator ist ein eigenes Python-Werkzeug (`tools/emu/`, GPL-2.0, siehe
 [NOTICE](../NOTICE)). Installation, Dienst, Karte und Flash stehen in
-[emulator.md](emulator.md).
+[emulator.md](emulator.md). Warum er schnell genug läuft und wie der DSP-Worker beschleunigt wird:
+[Tempo des Emulators](emulator.md#tempo-des-emulators). Befunde zum DSP-Worker: [Blackfin](hintergrund/blackfin.md).
 
 Code in einem Haken verschiebt die Phase aller späteren Bilder. Ein zeitkritischer Fall kann deshalb auf nur einem Build
 rot werden. Erst den Build ohne die Änderung prüfen: ist der grün und reicht eine etwas längere Wartezeit, die Wartezeit
@@ -342,8 +293,10 @@ Notschalter stehen in [patcher.md](patcher.md). Von der Befehlszeile:
 node tools/patch/apply.mjs --vsb SYSTEM.VSB --patch BLECH.patch --out BLECH.VSB
 ```
 
-Der eigene Assembler `tools/patch/arm.py` kennt bei Speicherzugriffen nur `ldr`, `ldrb`, `str` und `strb`, kein
-`ldrh`/`strh`: Zustandsfelder der Laufzeit daher als Wort oder Byte anlegen.
+Der eigene Assembler `tools/patch/arm.py` (der [Patcher](glossary.md#patcher) baut damit die Patches) kennt bei Speicherzugriffen nur `ldr`, `ldrb`, `str` und `strb`, kein
+`ldrh`/`strh`: Zustandsfelder der Laufzeit daher als Wort oder Byte anlegen. Zeichenliterale kennt er nicht: `#'0'`
+wird ohne Fehler zur Zahl 0 (`#'7'` zu 7), nicht zum ASCII-Code; `#0x30` schreiben. Auch `.hword` fehlt, dafür `.word`
+oder `.byte`.
 
 ## Werkzeuge nach Ordner
 
@@ -367,11 +320,27 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 ## Startseite
 
 `site/app/start.mjs` entscheidet, welche der zwei Ansichten aus `index.html` die Startseite zeigt. Beide stehen
-fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet:
+fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber steht in beiden der Hero
+(`#cee-start-hero`): Titel, ein Satz und zwei Knöpfe ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu
+ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
+Emulator-Electribe (`img/start/electribe.webp`).
 
-- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: was BLECHTRIBE ist, Installieren und Ausprobieren,
-  die Installationsschritte, Hilfe. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine Zeile das (rot oder blau,
-  Korg-Version).
+Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
+die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
+übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
+gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
+Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) wechseln die Sätze genauso, einzeln und im selben Takt, aber sofort, ohne
+Einblenden oder Bewegung.
+
+`site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
+Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
+Schaltzentrale die Karte von Gerät oder Emulator) und bleibt dort stehen. Er hängt am `body` und verschwindet,
+sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Blechy fällt ohne Drehung.
+
+- **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: unter dem Hero die Karten "Das steckt im GELUMPE"
+  und "Zukünftige Ideen", die Installationsschritte, Hilfe. Hängt eine Electribe ohne BLECHTRIBE dran, sagt eine
+  Zeile im Hero das (rot oder blau, Korg-Version).
 - **Schaltzentrale** (`#cee-start-hub`), sobald BLECHTRIBE auf dem Gerät ist, eine Firmware im Emulator liegt oder
   der Merker `cee.start.done` in `localStorage` steht. Der Patcher setzt ihn beim Speichern oder Senden. Beim ersten
   Start ohne Merker zählen Spuren aus 1.4.x einmal mit (`cee.area` außer `start`, `cee.changelog.seen`,
@@ -384,8 +353,9 @@ die Update-Karte zuerst, gleich "Aktuell", neuer "Neuer als diese App". "Neu in 
 Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im DOM: in der Schaltzentrale wandern sie
 in die eingeklappte "Installationsanleitung".
 
-Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/e2e/start.e2e.mjs` (beide Ansichten,
-Gerät mit älterer, gleicher und neuerer Version).
+Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-hero.test.mjs` (Blechys Fall,
+Reihenfolge der Titelsätze), `test/e2e/start.e2e.mjs` (beide Ansichten mit dem Hero, Titelwechsel und wenig
+Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
 ## Die App
 
@@ -404,6 +374,15 @@ Ziel wird auf seinem eigenen System gebaut, mit der Version aus `npm run release
 `node tools/emu/sidecar-smoke.mjs` startet das gebaute Sidecar und schickt ihm eine Kurzprüfung mit
 zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500 nennt das
 fehlende Modul. CI macht das nach jedem Sidecar-Build.
+
+Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
+`Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
+geschehen in Issue #782 mit `fx-catalog.json`). Ein Modul, das der Dienst lädt, sucht seine Daten deshalb über
+`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht als `--add-data`
+in `tools/emu/build-sidecar.mjs`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
+`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft `--paths`, die
+Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut. Ausgenommen ist `tools/device/remote_press.py`, das nur die
+Kommandozeile am Gerät benutzt.
 
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
 Python 3.10+ (die venv und PyInstaller legt der Build selbst an).
@@ -467,18 +446,16 @@ und ein x86_64-Python 3.10+ (zum Beispiel `uv python install cpython-3.12-macos-
 `uv python find cpython-3.12-macos-x86_64`). Das Sidecar wird mit diesem Python in einer eigenen
 venv (`tools/emu/.venv-x64`) eingefroren und unter Rosetta ausgeführt.
 
-**Windows in einer VM auf Apple Silicon** (nicht getestet): die VM ist ARM, die App soll x64
-werden und läuft dort emuliert. Alles x64 installieren: Node, Python (python.org "Windows installer
-(64-bit)"), Visual Studio Build Tools mit "Desktop development with C++" und den x64-Tools, Rust mit
-`rustup default stable-x86_64-pc-windows-msvc`. WebView2 ist in Windows 11 dabei, NSIS lädt Tauri
-selbst. Die `-setup.exe` enthält den Offline-Installer von WebView2 (`webviewInstallMode` in
-`src-tauri/tauri.conf.json`, etwa 130 MB mehr): ohne ihn blieb das Fenster unter Windows 10 ohne
-WebView2 weiß, wenn das Nachladen beim Installieren scheiterte. Bleibt der Rust-Host ARM, `--target x86_64-pc-windows-msvc` anhängen, die Datei liegt dann
-unter `target/x86_64-pc-windows-msvc/release/bundle/nsis/`.
-
 Die App prüft beim Start und alle paar Stunden das neueste Release und zeigt oben "Neue Version
-verfügbar", ein Klick öffnet die Release-Seite. Solange das Repo nicht öffentlich ist, bleibt der
-Knopf weg. Ein Selbst-Update bräuchte den Tauri-Updater mit eigenem Signaturschlüssel.
+verfügbar". Ein Klick aktualisiert die App an Ort und Stelle (`src-tauri/src/update.rs`, `tauri-plugin-updater`): sie
+lädt die signierte Datei aus `latest.json` des neuesten Releases, prüft die Signatur, ersetzt sich und startet neu.
+Das geht auf dem Mac (App-Bundle), unter Windows (NSIS-Setup, läuft passiv mit Fortschrittsbalken und startet die App
+neu) und unter Linux als AppImage und als `.deb` (dort über `pkexec` oder `sudo`, das System fragt nach dem Passwort).
+Unter Windows beendet das Plugin die App hart, damit der Installer laufen kann; die App hält deshalb vorher den
+Emulator-Dienst an, sonst kann der Installer dessen Datei nicht ersetzen.
+Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows auf ARM, eine von Hand gebaute App), lädt
+die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
+Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
@@ -500,20 +477,28 @@ der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
-`password`. Für CI gehören der Keystore (Base64) und das Passwort als Secrets ins Repo, der Workflow
-schreibt daraus die Datei, bevor er `cargo tauri android build --apk` ohne `--debug` startet. Das ist
-noch nicht eingebaut.
+`password`. Der Keystore ist eine PKCS12-Datei mit dem Alias `gelumpe`, Store und Schlüssel haben
+dasselbe Passwort. In CI liegen er (Base64) und das Passwort in den Secrets `ANDROID_KEYSTORE_BASE64`
+und `ANDROID_KEYSTORE_PASSWORD`. Geht der Keystore verloren, nimmt kein Handy eine neue APK als Update
+der installierten an; er braucht deshalb eine Sicherung außerhalb von GitHub.
+
+Der Workflow "Android beta" (`.github/workflows/android-beta.yml`) baut daraus die signierte APK
+`Kuhlers.GELUMPE_<Version>_arm64.apk` und hängt sie an die Beta. Er startet, wenn "Beta" auf develop
+veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
+Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
+develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Artefakt.
 
 ## Release
 
 **Der normale Weg läuft in GitHub** (Workflow "Release", `.github/workflows/release.yml`):
 
-1. Auf `develop` per Pull Request: `node tools/set-version.mjs X.Y.Z` (schreibt die vier Versionsdateien und die
+1. Auf `develop` per Pull Request: `node tools/set-version.mjs X.Y.Z` (schreibt die vier Versionsdateien, `data/app-version.mjs`, aus dem die App ihre Version zeigt, und die
    zwei Dateien des Patches `blech-version`, aus denen das Gerät unter BLECH > VERSION die Version zeigt) und die
    Notizen als `release-notes/X.Y.Z.md` (Format unten). Sie sind das, was im Release und im Discord steht. Danach
    `node tools/release-notes.mjs build`: es schreibt `data/release-notes.mjs`, daraus zeigt die App unter Changelogs
    auch die Versionen, deren Release auf GitHub schon gelöscht ist (ohne Downloads, nur Neu, Geändert, Behoben). Ein
-   Test schlägt fehl, wenn die Datei nicht zu `release-notes/` passt. Die Datei `release-notes/X.Y.Z.md` gehört erst in
+   Der Workflow "Test" baut die Datei in jedem Pull-Request neu und pusht sie als eigenen Commit von Blechy, der Test
+   schlägt nur fehl, wenn das nicht gelingt (Fork, Branch inzwischen weiter). Die Datei `release-notes/X.Y.Z.md` gehört erst in
    diesen Release-PR: `tools/release-notes.mjs build` nimmt jede Datei im Ordner, mit einer Datei in einem Feature-PR
    zeigt die App unter Changelogs eine Version, die es noch nicht gibt. Bis dahin steht der Notiztext im PR-Text.
 2. Pull Request `develop` -> `main` mergen. Den Release-PR `release/X.Y.Z` -> `main` merged der Workflow "Release
@@ -524,24 +509,62 @@ noch nicht eingebaut.
    `tools/release.mjs --ci` (älteres Release gelöscht, Tags bleiben) und postet es im Discord. Jeder andere Push auf
    `main` endet nach dem ersten Schritt.
 
+**Update in der App.** Der Build signiert die Update-Dateien mit einem eigenen Schlüssel (minisign, nicht Apple oder
+Microsoft): je eine `.sig` neben Setup `.exe`, `.AppImage` und `.deb`, und für beide Macs ein `.app.tar.gz` mit `.sig`
+(`build-apps.yml` gibt ihm Version und Architektur im Namen). `tools/release.mjs` lädt sie hoch und baut daraus
+`latest.json` (`darwin-aarch64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64` = AppImage, `linux-x86_64-deb`). Die
+App liest `https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest/download/latest.json` und prüft jede Datei
+gegen den öffentlichen Schlüssel in `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
+
+- Der private Schlüssel liegt außerhalb des Repos in `~/.tauri/gelumpe-updater.key`, sein Passwort in
+  `~/.tauri/gelumpe-updater.key.password`. In GitHub stehen beide als Secrets `TAURI_SIGNING_PRIVATE_KEY` (Inhalt der
+  Schlüsseldatei) und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Beides gehört in eine Sicherung (Passwortmanager): ohne den
+  Schlüssel nimmt keine installierte App mehr ein Update an, ein neuer Schlüssel heißt, dass alle einmal von Hand
+  installieren.
+- Ohne den Schlüssel (Pull Requests, Forks, eigener Rechner) baut `npm run app:build` (`tools/app-build.mjs`) ohne
+  Update-Dateien. Ein Release ohne sie geht trotzdem raus; die Apps nehmen dann den Installer wie früher.
+- Die erste Version mit dem Updater (1.5) muss jeder einmal von Hand installieren. Erst ab ihr aktualisiert sich die
+  App selbst.
+- Die Windows-Signatur (SignPath, geplant) muss die `.exe` im Build signieren (`bundle.windows.signCommand`), bevor die
+  `.sig` entsteht: die `.sig` gilt für genau die fertigen Bytes, eine spätere Signatur macht das Update kaputt.
+- Lokal signieren: `TAURI_SIGNING_PRIVATE_KEY="$(cat ~/.tauri/gelumpe-updater.key)"
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(cat ~/.tauri/gelumpe-updater.key.password)" npm run app:build -- --bundles ...`
+
+**Beta.** Der Workflow "Beta" (`.github/workflows/beta.yml`) läuft nur von Hand: Actions > Beta > Run workflow auf
+`develop`. Ein Merge startet ihn nicht, damit nicht jeder Merge eine Beta, ein App-Update und einen Discord-Post
+auslöst. Er baut die Apps auf allen
+Systemen wie ein Release und ersetzt mit `tools/beta-release.mjs` das eine Prerelease mit dem Tag `beta` (neue Dateien
+hoch, dann `latest.json`, dann die Dateien der Beta davor löschen). Die Version ist die nächste Minor-Version nach dem
+neuesten Release-Tag, oder eine Version mit Notizen in `release-notes/`, die darüber liegt, dazu `-beta.` und die
+Laufnummer, etwa `1.5.0-beta.12`. Damit ist jede Beta neuer als alle Releases davor und älter als das Release, auf das
+sie zuläuft. `tools/set-version.mjs` schreibt sie in die App-Dateien (auch `data/app-version.mjs`, daraus zeigt der Patcher die Version) und gibt BLECH > VERSION den Beta-Text
+(`blech_version.mjs`). Nichts davon wird committet.
+
+- Das Prerelease wird nie "latest": `releases/latest` (Updater ohne Beta, `site/app/update.mjs`, Download-Links der
+  Website) zeigt weiter auf das letzte Release, das Skript prüft das nach jeder Beta. Ein Release mit dem Token des
+  Workflows startet keinen anderen Workflow, Discord-Post und Container-Image laufen also nicht; beide überspringen
+  Prereleases zusätzlich. Changelogs in der App blendet die Beta aus, die SEO-Seiten kommen aus `release-notes/`.
+- In der App schaltet Einstellungen > "Beta-Versionen installieren" sie ein. Dann fragt `update.mjs` Release und Beta
+  (Name = Version) ab und nimmt die neuere; für die Beta setzt `src-tauri/src/update.rs` den Endpunkt des Updaters zur
+  Laufzeit auf `releases/download/beta/latest.json`.
+- Ein Pull Request, der `beta.yml` oder `tools/beta-release.mjs` ändert, baut als Trockenlauf und veröffentlicht nichts,
+  ebenso ein Start von Hand auf einem anderen Zweig als `develop`.
+- `tools/release.mjs` löscht beim Release die älteren Releases, die Beta nicht.
+
 **Checkliste je Release.** Was mit jeder Version mitgezogen wird. "Automatisch" heißt: ein Skript schreibt es oder
 ein Test schlägt fehl, wenn es fehlt.
 
 | Was | Wie | Automatisch |
 |-----|-----|-------------|
-| Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
-| Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand, dann `node tools/release-notes.mjs build` | Test, Prüfschritt "due" |
+| Version in `package.json`, `tauri.conf.json`, `Cargo.toml`, `Cargo.lock`, `data/app-version.mjs`, `blech-version` | `node tools/set-version.mjs X.Y.Z` | Skript, Test `blech-version` |
+| Notizen `release-notes/X.Y.Z.md` und `data/release-notes.mjs` | von Hand; `data/release-notes.mjs` baut der Workflow "Test" im PR nach (lokal: `node tools/release-notes.mjs build`) | Test, Prüfschritt "due" |
 | "Neueste Version von BLECHTRIBE" im Patcher | kommt aus den neuesten Notizen | ja, Test `blech-version` |
 | `data/known-releases.json`: Dateien mit älteren Versionen lassen sich ohne Original updaten | `node tools/known-releases.mjs --hacktribe H.VSB --stock RED.VSB --synth BLUE.VSB` mit allen Tags ab `v1.3.3` und `worktree`, die drei unveränderten 2.02-Dateien vom eigenen Rechner, dazu `--catalog F` für jede weitere Hacktribe-Datei (49/32 und 64/50 Effekte haben verschiedene Katalog-Hashes) | Test `blech-version` meldet fehlende Versionen |
 | `data/patches/verified.json` | der Workflow "Verify patches" committet sie | ja |
 | Neuigkeiten nach dem Update (`data/news.mjs`, Schlüssel `news.vXYZ.*` in allen Sprachen) | von Hand, nur bei Versionen mit Neuem für Nutzer | nein |
 | Funktionslisten in `README.md` und `README.en.md` (Plugins, Fallstricke, Rettung) | von Hand | nein |
-| [Fahrplan](fahrplan.md): die Version unter "Erschienen" eintragen, den Rest nachziehen | von Hand | nein |
+| [Fahrplan](fahrplan.md): zuletzt erschienene Version und "In Arbeit" nachziehen | von Hand | nein |
 | Plugin-API-Version und neue Funktionen in [plugins.md](plugins.md) und `plugins.en.md` | mit dem Feature-PR | nein |
-
-`tools/known-releases.mjs` bricht derzeit schon bei `v1.3.3` ab: Haken 2 des Notenassistenten (`0xC008870C`) gehört
-nicht mehr zur Kette `pad-note` in `data/hooks.mjs` (gemessen 20.11.). Das Skript fängt immer mit einer leeren Datei an,
-alte Tags lassen sich also nicht einfach weglassen.
 
 **Format der Notizen** (`release-notes/X.Y.Z.md`): eine Datei, erst Deutsch, dann eine Zeile `## English` und darunter
 dieselben Notizen auf Englisch. Die Datei enthält nur die Notizen, keinen Download-Abschnitt und keine "Ohne App
@@ -582,6 +605,11 @@ Korgs drei 2.02 kommen nie ins Repo. Der Workflow lädt sie über die Links in d
 Hacktribe für die blaue macht er selbst aus der Hacktribe-Datei: Byte `0x12` auf `0x00`, `0x2E` auf `0x23`, danach
 SHA-256 `2b2e1c2f…`. Fehlt in `data/patches/verified.json` das Paar einer der vier, warnt der Lauf: die App prüft diese Datei dann vor dem
 Patchen selbst im Emulator.
+
+**Öffentliche Beta:** Eine Beta wird aus `develop` gebaut, wo noch die Version des letzten Releases steht. Vor dem Bauen
+der BLECH.patch `node tools/patch/blech_version.mjs X.Y.Z --beta` aufrufen: BLECH > VERSION zeigt dann zum Beispiel
+"BLECH 1.5 BETA", und die App liest daraus 1.5.0. Die zwei geänderten Dateien von `blech-version` nicht committen, der
+Test `blech-version` hält `develop` auf der Version aus `package.json`.
 
 **Von Hand** geht es weiter so, etwa wenn GitHubs Runner ausfallen:
 
@@ -635,20 +663,17 @@ auf dem Stand von `develop` sein, sonst liefen nach jedem Merge die Checks aller
 zusammen kaputt machen, zeigen die Läufe auf `develop` selbst ("Test" und "Verify patches" laufen nach jedem Merge).
 
 **Feature-PRs mergen sich selbst** (Workflow "Automerge", `.github/workflows/automerge.yml`): ein PR nach `develop`
-mit dem Label `automerge` wird gemerged, sobald auf seinem Kopf-Commit `unit`, `browser`, `guard` und `patches` da
-und grün sind und kein anderer Check fehlgeschlagen ist. Ein abgeschlossener Prüfworkflow auf dem Branch eines PRs nach `develop`, ein neuer Push oder
+oder nach einem `feat/`-Sammelbranch (etwa `feat/native-recording-1.6`) mit dem Label `automerge` wird gemerged, sobald auf seinem Kopf-Commit `unit`, `browser`, `guard` und `patches` da
+und grün sind und kein anderer Check fehlgeschlagen ist. Ein abgeschlossener Prüfworkflow auf dem Branch eines PRs nach `develop` oder `feat/*`, ein neuer Push oder
 ein neues Label löst eine kurze Entscheidung aus (Läufe auf `main`, `develop`, `release/*`, Tags und Branches ohne
-PR nach `develop` starten nichts). Noch laufende oder fehlende Prüfungen lassen den PR offen;
+PR nach `develop` oder `feat/*` starten nichts). Noch laufende oder fehlende Prüfungen lassen den PR offen;
 das nächste Ereignis prüft erneut. Dabei bleibt kein Runner wartend belegt. Gemerged wird mit dem Token von Blechy,
 `--admin` und `--match-head-commit`. Ohne Label bleibt der PR offen, etwa wenn er auf einen Test am Gerät wartet;
 Label wieder abnehmen hält den Merge an. Drafts und PRs aus Forks werden nicht angefasst. Damit braucht es weder
 Watcher-Skripte noch eine Session, die auf die CI wartet: `gh pr create ... --label automerge` reicht.
 
 Die Entscheidung liest den Code von `develop`, nicht vom PR: dort liegt nur gemergter Code, und es ist der Stand,
-in den die PRs gemergt werden. Vorher las sie `main`; dort fehlte `tools/automerge.mjs` bis zum nächsten Release, und
-jeder Lauf brach mit "Cannot find module" ab. Die Auslöser `workflow_run` und `check_run` nehmen die Workflow-Datei
-aber vom Standardbranch `main`. Solange dort die alte Datei liegt (bis 1.4.5), entscheidet nur `pull_request` (neuer
-Push, neues Label); der kommt meist, bevor die Prüfungen fertig sind, und der PR bleibt dann offen.
+in den die PRs gemergt werden. Die Auslöser `workflow_run` und `check_run` nehmen die Workflow-Datei vom Standardbranch `main`, `pull_request` die vom PR. Läuft auf `main` eine ältere Fassung der Datei, entscheidet nur `pull_request` (neuer Push, neues Label); der kommt meist, bevor die Prüfungen fertig sind, und der PR bleibt dann offen.
 
 **Gemergte Branches verschwinden** (Workflow "Delete merged branch", `.github/workflows/branch-autodelete.yml`): nach
 dem Merge eines PRs aus diesem Repo löscht der Workflow dessen Branch. Nie gelöscht werden `main`, `develop`,
@@ -682,12 +707,16 @@ der geprüft wurde; mit dem eigenen Token des Workflows würde der Merge kein Re
 nichts gemerged. Was fehlt, steht im Log des Laufs. Lokal ohne Merge: `GITHUB_REPOSITORY=KuhlerBuhler/kuhlers-gelumpe
 node tools/release-merge.mjs --dry-run`. Der Auslöser `workflow_run` nimmt die Datei, wie sie auf `main` liegt: der
 Workflow merged also erst ab dem Release, das ihn nach `main` bringt.
+Jeder Workflow, der auf Pull Requests läuft, muss in der Liste `workflows:` von `release-merge.yml` stehen; sonst
+schlägt `test/release-merge.test.mjs` fehl.
 
 `--notes=Datei.md` nimmt die Release-Notizen aus der Datei (zweisprachig, mit Download-Blöcken, siehe "Format der Notizen") statt GitHubs erzeugter Liste der PRs. Sobald
 das Release veröffentlicht ist, postet der Workflow "Discord release" es über den Webhook im Secret
 `DISCORD_WEBHOOK` (`tools/discord-release.mjs`): Titel "BLECHTRIBE X.Y.Z ist da" mit Link und einem Ping an @everyone, darunter die
 Notizen, lange in mehreren Nachrichten, zum Schluss eine Nachricht nur mit dem Link zum Release. Notizen erst danach geändert: den Workflow von Hand mit dem Tag
-starten, er postet das Release noch einmal.
+starten, er postet das Release noch einmal. Jede Beta (`.github/workflows/beta.yml`, nach dem Veröffentlichen, nie im Trockenlauf)
+geht mit demselben Skript in den Beta-Kanal hinter dem Secret `DISCORD_BETA_WEBHOOK`: Titel "Beta X.Y.Z-beta.N" mit Link und den
+Notizen, ohne @everyone und ohne jede Erwähnung. Fehlt das Secret, wird nichts gepostet.
 
 Geprüft wird vorher: alle fünf Ziele da, genau eine Datei je Ziel, alle mit der fälligen Version, `gh`
 angemeldet, das Release gibt es noch nicht, `HEAD` ist `origin/develop`. Scheitert der Push, liegt der
@@ -740,8 +769,22 @@ dann läuft, hängt von der Basis ab:
   ersetzt die noch laufenden Teilläufe des alten; der neueste Stand prüft wieder alle Fallmodule.
 
 Gepusht wird mit dem Token von Blechy, damit der neue Commit seine Tests bekommt; ein Lauf auf diesem Commit endet nach dem
-ersten Schritt. Ein neuer Push bricht den laufenden Check eines PRs ab. Pull Requests aus Forks haben keine Secrets:
-`patches` wird dort rot, ein Mensch merged sie. Die Liste der Pfade hält `test/verify-patches.test.mjs` vollständig.
+ersten Schritt. Ein neuer Push bricht den laufenden Check eines PRs ab. Die Liste der Pfade hält `test/verify-patches.test.mjs` vollständig.
+
+**Pull Requests aus Forks** haben keine Secrets, ihr eigener Check `patches` wird rot. Nach dem Lesen des ganzen Diffs
+setzt ein Maintainer das Label `safe-to-test`. Der Workflow "Fork firmware check" (`.github/workflows/fork-check.yml`,
+`pull_request_target` in der Fassung der Basis) prüft dann genau den Head-Commit, auf dem das Label gesetzt wurde: wie ein
+PR nach `develop` (Startszenarien und die Case-Module aus `verify-scope.mjs`), mit nur den drei Firmware-Downloads als
+Secrets und ohne Cache zu schreiben. Das Ergebnis steht als neuer Check `patches` auf diesem Commit. Ein neuer Push
+entfernt das Label und bricht den laufenden Check ab; für den neuen Stand braucht es das Label wieder. Nicht gestartet
+wird bei einem Label von jemandem ohne Schreibrecht und bei einem PR, der `.github/` ändert (dessen Actions bekämen die
+Downloads): der wird von Hand geprüft. Der Code des Forks läuft dabei neben Korgs Firmware und hat Netz: das Label
+setzt nur, wer den Code auch so laufen lassen würde. Gemergt werden Fork-PRs weiter von Hand, "Automerge" nimmt keine.
+
+*English:* a fork pull request gets the firmware check when a maintainer, after reading the whole diff, adds the label
+`safe-to-test`. "Fork firmware check" then checks exactly the labelled head commit with only the three firmware
+downloads, writes no cache and reports the check `patches` on that commit. A new push removes the label. Pull requests
+that change `.github/` are not run; they are checked by hand.
 
 Von Hand, für einen beliebigen Branch:
 
@@ -787,8 +830,6 @@ beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte
 Andere PRs, manuell gestartete Prüfungen und manuell wiederholte Läufe bleiben unabhängig.
 Der aufrufende Workflow steuert den Abbruch des gesamten Laufs; die gemeinsamen
 Firmwarejobs haben keine zusätzlichen Abbruchgruppen.
-Die Regel greift ab der Workflowfassung, die sie enthält; bereits vorher gestartete Läufe
-werden dadurch nicht nachträglich beendet.
 Pro Rechenjob gelten vier Python-Worker. Die besondere Startprüfung läuft daneben auf drei
 eigenen Jobs für Hacktribe, rot und blau. Die Editor-Effektsammlung bekommt zwei weitere Jobs
 für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. So warten diese Prüfungen
@@ -852,16 +893,16 @@ Das Werkzeug ignoriert Cachetreffer, verwendet den Median je Modul, Funktion und
 und schreibt die Einträge in fester Reihenfolge. Eine Profiländerung gehört wie eine Änderung
 der Verteilung in die Prüfung. Sie ändert keine Testauswahl und keine bestehenden Task-Ergebnisse.
 
-Gemessen am 12. und 13. November 2026 auf einem festen Quellstand: Drei kalte vollständige
-Firmwarepipelines mit acht parallelen Teilen dauerten 25:49, 27:58 und 26:49 Minuten.
-Ein [kalter Pilotlauf mit 16 parallelen Teilen](https://github.com/KuhlerBuhler/kuhlers-gelumpe/actions/runs/43392968102)
-bestand in 15:45 Minuten, mit denselben 4276 Prüfungen, Eingaben und Ausgaben und ohne
-Ergebniscachetreffer. Diese Firmwarepipeline umfasst alle vier Varianten, die fünf Zusatzjobs
-und den strengen Abschluss. Die allgemeine Unit- und Browserpipeline läuft getrennt.
-Die Werte beschreiben diesen festen Prüfstand mit einem einzelnen Pilotlauf. Ein Laufzeitlimit
-für spätere Änderungen oder mehrere gleichzeitig offene PRs lässt sich daraus nicht ableiten.
+## Öffentliche Seite
 
-## Keine öffentliche Seite
+`.github/workflows/pages.yml` baut die Seite mit `npm run build:site` und veröffentlicht sie auf GitHub Pages unter
+`gelumpe.morgenschiss.de` (die `CNAME` setzt der Workflow, sie liegt nicht in `site/` und geht nicht mit der App). Er läuft
+nur bei einem Push auf `main` (oder von Hand): Änderungen an der Seite, etwa Texte für Suchmaschinen oder den
+Emulator-Bereich, gehen erst mit dem nächsten Release auf `main` live, nicht beim Merge nach `develop`.
 
-Der Editor wird nur als App verteilt. Es gibt bewusst keinen Workflow, der die Seite auf GitHub Pages
-veröffentlicht, und es soll auch keinen geben.
+`npm run build:site` schreibt dabei auch `robots.txt`, `sitemap.xml`, `llms.txt` und statische Seiten ohne Skript für
+Features und Changelog, Deutsch unter `/features/` und `/changelog/`, Englisch unter `/en/...` (`tools/site-seo.mjs`, aus
+`FEATURES`, den Übersetzungstabellen und `data/release-notes.mjs`). Ihre Texte sind Schlüssel `seo.*` in allen
+Übersetzungstabellen; `tools/site-seo.mjs` steht in der Liste `KEYED` von `test/i18n.test.mjs`, fest geschriebener Text
+dort lässt den Test fehlschlagen. Die Seiten binden `design/colors.min.css` und `design/root.min.css` ein und nutzen nur
+Tokens, mit Klassen `cee-seo-*`. Die Bereiche der App bleiben im URL-Hash, Suchmaschinen sehen davon nur die Startseite.

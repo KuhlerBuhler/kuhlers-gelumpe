@@ -54,8 +54,8 @@ class RecordingHookTests(unittest.TestCase):
         m.uc.mem_write(0xC014F000, b'\xff' * 4096)
         count = m.call('menu_page_count')[0]
         kinds = [m.call('menu_kind', i)[0] for i in range(count)]
-        self.assertEqual(kinds[-3:], [61, 62, 68])
-        self.assertEqual(kinds.count(68), 1)
+        self.assertEqual(kinds[-3:], [61, 62, 75])
+        self.assertEqual(kinds.count(75), 1)
 
     def test_play_in_record_setup_starts_once_and_record_stops_with_its_release_swallowed(self):
         m, b = self.machine()

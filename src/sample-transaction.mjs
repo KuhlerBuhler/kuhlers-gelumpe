@@ -19,6 +19,11 @@ function slotNumber(slot) {
   if (!Number.isInteger(slot) || slot < FIRST_USER || slot > LAST_USER) throw new SampleStoreError("Der Sample-Platz muss zwischen 501 und 999 liegen.");
 }
 
+// The device journals factory slots too (auto-save); 499 is the egg sample, never in the file.
+function journalSlot(slot) {
+  if (!Number.isInteger(slot) || slot < 0 || slot > LAST_USER || slot === FIRST_USER - 1) throw new SampleStoreError("Die Wiederherstellungsdatei nennt einen ungültigen Sample-Platz.");
+}
+
 function fileSize(size) {
   if (!Number.isInteger(size) || size < HEADER || size > MAX_FILE) throw new SampleStoreError("Die Dateigröße passt nicht zum 32-Bit-Sampleformat.");
 }
@@ -56,7 +61,7 @@ function decode(bytes) {
   if (crc32(copy) !== u32(bytes, 60) || bytes.subarray(48, 60).some(Boolean)) throw new SampleStoreError("Die Wiederherstellungsdatei hat eine falsche Prüfsumme.");
   const record = { kind: u32(bytes, 12), slot: u32(bytes, 16), oldSize: u32(bytes, 20), size: u32(bytes, 24),
     offset: u32(bytes, 28), length: u32(bytes, 32), crc: u32(bytes, 36), header: bytes.slice(PREFIX) };
-  slotNumber(record.slot);
+  journalSlot(record.slot);
   headerValid(record.header, record.oldSize);
   fileSize(record.size);
   if (record.kind === 1) {

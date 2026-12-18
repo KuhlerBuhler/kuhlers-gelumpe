@@ -15,10 +15,12 @@ SysEx and the panel unaffected, and with EXIT held at power-on no answer at all.
 """
 
 import argparse
+import hashlib
 import json
 import random
 import struct
 import sys
+import tempfile
 import time
 import zlib
 from pathlib import Path
@@ -26,6 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 sys.path.insert(0, str(Path(__file__).parent))
+sys.path.append(str(ROOT / "tools" / "device"))   # hot_patch, remote_press; last, so tools/emu/backlight.py wins
 
 import blech_sysex as spec  # noqa: E402
 import synthaddr  # noqa: E402
@@ -33,6 +36,19 @@ from machine import load_flash  # noqa: E402
 from splash_cases import Dev  # noqa: E402
 from swap_cases import has_hooks as has_swap  # noqa: E402
 import sample_swap as swap  # noqa: E402
+import cardstore  # noqa: E402
+import fat32  # noqa: E402
+import hot_patch as hp  # noqa: E402
+import lifetime  # noqa: E402
+import machine  # noqa: E402
+import make_hot_fixtures  # noqa: E402
+import menu_cases as mc  # noqa: E402
+import parallel  # noqa: E402
+import sysex_trace  # noqa: E402
+import unicorn  # noqa: E402
+from remote_press import Blech, KEY as RM_KEY, remote_of, stub as remote_stub, word as remote_word  # noqa: E402
+from sdcard import MemoryMedium, SDCard  # noqa: E402
+from unicorn.arm_const import UC_ARM_REG_PC  # noqa: E402
 
 IMAGE = 0xC0000000
 KILL = spec.KILL_SWITCH
@@ -106,8 +122,8 @@ class Link:
         self.dev, self.m, self.step = dev, dev.m, step
         self.channel = 0
         self.log = []                # (what, device ms, wall seconds, bytes on the wire)
+        self.queue = []              # answers that came in while a host sent ahead (next_reply)
         self.read_permission = None
-        import unicorn
         free = [(spec.BUF_END, spec.FILE_AREA)]
         self.owned = []
         if has_swap(bytes(self.m.uc.mem_read(IMAGE, 0x200000))):
@@ -132,7 +148,6 @@ class Link:
         raise AssertionError(f'live swap code overwritten at {address:#x}+{size}')
 
     def owned_read(self, uc, _access, address, size, _value, _data):
-        from unicorn.arm_const import UC_ARM_REG_PC
         pc = uc.reg_read(UC_ARM_REG_PC)
         if any(lo <= pc < hi for lo, hi, _ in swap.AREAS):
             return
@@ -212,6 +227,22 @@ class Link:
         s, version, flags, max_block, table_crc, max_flash = struct.unpack_from("<6I", r["words"])
         return {"status": s, "version": version, "flags": flags, "max_block": max_block, "table_crc": table_crc, "max_flash": max_flash, "ms": ms}
 
+    def send(self, msg):
+        """A message onto the line, without waiting for an answer (a host that sends ahead)."""
+        self.m.midi(msg)
+
+    def next_reply(self, wait=120.0):
+        """The next answer of ours that comes in, as (function, words); None when none comes within `wait` device seconds."""
+        end = self.m.time_ns / 1e9 + wait
+        while self.m.time_ns / 1e9 < end:
+            if self.queue:
+                reply = self.queue.pop(0)
+                self.check_guards()
+                return reply[6], dec(reply[7:-1])
+            self.dev.run(self.step)
+            self.queue.extend(r for r in self.m.midi_out() if len(r) > 7)
+        return None
+
     def flash(self, addr, n, wait=60.0):
         """FLASH READ: the same answer as READ, from the flash."""
         r, ms = self.ask(spec.FUNC_FLASH, struct.pack("<II", addr, n), wait=wait)
@@ -270,6 +301,41 @@ class Link:
             return begin, None
         s, a, length, crc2 = struct.unpack_from("<4I", r["words"])
         return begin, {"status": s, "offset": a, "length": length, "crc": crc2}
+
+    def boot_delete(self, name, wait=120.0):
+        """PLUGIN BEGIN with bit 31 and length 0: deletes KORG/blechtribe/System/<name>.VSB, answered as FILE BEGIN is."""
+        raw = name if isinstance(name, bytes) else name.encode("latin1")
+        r, _ = self.ask(spec.FUNC_PBEGIN, struct.pack("<III", spec.FILE_OTHER, 0, 0) + raw.ljust(spec.NAME_MAX, b"\0")[:spec.NAME_MAX], reply=spec.REPLY_FBEGIN, wait=wait)
+        if not r:
+            return None
+        s, a, length = struct.unpack_from("<3I", r["words"])
+        return {"status": s, "offset": a, "length": length}
+
+    def media_delete(self, name, offset=spec.FILE_MEDIA, wait=120.0):
+        """PLUGIN BEGIN with bit 30 (bit 29 for .blla) and length 0: deletes KORG/blechtribe/Media/<name>.bmp, answered as FILE BEGIN is."""
+        raw = name if isinstance(name, bytes) else name.encode("latin1")
+        r, _ = self.ask(spec.FUNC_PBEGIN, struct.pack("<III", offset, 0, 0) + raw.ljust(spec.NAME_MAX, b"\0")[:spec.NAME_MAX], reply=spec.REPLY_FBEGIN, wait=wait)
+        if not r:
+            return None
+        s, a, length = struct.unpack_from("<3I", r["words"])
+        return {"status": s, "offset": a, "length": length}
+
+    def folder_list(self, index, wait=120.0, folder=0):
+        """FOLDER LIST: entry `index` of KORG/blechtribe/System (folder 1: Media): status, index, size, attribute (the FatFs result with status 6), name."""
+        r, _ = self.ask(spec.FUNC_LIST, struct.pack("<II", index, folder), reply=spec.REPLY_LIST, wait=wait)
+        if not r:
+            return None
+        s, i, size, attr = struct.unpack_from("<4I", r["words"])
+        name = r["words"][16:16 + spec.LIST_NAME].split(b"\0")[0].decode("latin1")
+        return {"status": s, "index": i, "size": size, "attr": attr, "name": name, "length": len(r["words"])}
+
+    def fx_slot(self, kind, slot, wait=60.0):
+        """FX SLOT: room for an effect on `slot` (as the menu shows it) of the insert (1) or master (2) menu: status, kind, slot, length now."""
+        r, _ = self.ask(spec.FUNC_SLOT, struct.pack("<II", kind, slot), reply=spec.REPLY_SLOT, wait=wait)
+        if not r:
+            return None
+        s, k, n, count = struct.unpack_from("<4I", r["words"])
+        return {"status": s, "kind": k, "slot": n, "count": count}
 
     def file_copy(self, source, target, n, wait=120.0):
         """FILE COPY between the two sample files: status, the bytes copied and their CRC-32."""
@@ -614,9 +680,6 @@ def file_cases(payload, flash):
     """FILE READ and FILE BEGIN: exactly the update file KORG/<folder>/System/SYSTEM.VSB, written in blocks that are read back from
     the card, a first block that makes the file anew, the size limit of a VSB, a card error without card or folder, silence with EXIT
     held at power-on. The file on the card image is compared byte for byte."""
-    import cardstore
-    import fat32
-    from sdcard import MemoryMedium, SDCard
     folder = cardstore.card_folder(bytes(payload))
     path = f"KORG/{folder}/System/SYSTEM.VSB"
     out = []
@@ -659,6 +722,14 @@ def file_cases(payload, flash):
     tail = lk.file_read(len(data) - 100, 4096)
     out.append(entry("file_read_back", size and size["status"] == OK and size["size"] == len(data) and back == data and tail and tail["length"] == 100 and tail["crc_ok"],
                      f"size {size and size['size']}, read back equal {back == data}, a read past the end gives the {tail and tail['length']} bytes there are"))
+    # a send that stops after two blocks (src/usb-update.mjs writeChecked, usbfile.py put): the first block made the file anew, so the
+    # card holds those two only, short of a VSB, which update-guard refuses; the host then writes 0x100 zero bytes, which no update takes
+    for at in (0, spec.MAX_BLOCK):
+        lk.file_write(at, data[at:at + spec.MAX_BLOCK])
+    cut = on_card(dev)
+    lk.file_write(0, bytes(0x100))
+    out.append(entry("file_abort_then_void", cut == data[:2 * spec.MAX_BLOCK] and on_card(dev) == bytes(0x100) and not dev.m.asserts,
+                     f"stopped after two blocks: {len(cut or b'')} bytes on the card (a VSB has {spec.FILE_LIMIT}); made void: {on_card(dev) == bytes(0x100)}"))
     short = bytes(range(256)) * 20
     lk.file_write(0, short)
     out.append(entry("file_offset_zero_makes_it_anew", on_card(dev) == short, f"a first block at offset 0 makes the file anew: {len(on_card(dev) or b'')} bytes on the card, written {len(short)}"))
@@ -706,14 +777,215 @@ def file_cases(payload, flash):
     return out
 
 
+def boot_file_cases(payload, flash):
+    """The firmware files of the boot menu: PLUGIN BEGIN with bit 31 of the offset writes KORG/blechtribe/System/<name>.VSB in blocks read
+    back from the card, refuses the name SYSTEM in any case and a write past the size of a VSB, deletes the file with length 0; FOLDER
+    LIST answers the folder's entries one by one. SYSTEM.VSB and ORIGINAL.BIN are compared byte for byte after every step."""
+    folder = cardstore.card_folder(bytes(payload))
+    vsb, orig = f"KORG/{folder}/System/SYSTEM.VSB", f"KORG/{folder}/System/ORIGINAL.BIN"
+    boot_dir = "KORG/blechtribe/System"
+    out = []
+
+    def device(files=None, held=0):
+        dev = Dev(payload, flash, held)
+        img = fat32.format_image(64 * 1024 * 1024)
+        vol = fat32.Volume(img)
+        for name, data in (files or {}).items():
+            vol.write(name, data)
+        vol.close()
+        dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+        dev.run(1.0)
+        lk = Link(dev)
+        lk.find_channel()
+        return dev, lk
+
+    def on_card(dev, name):
+        try:
+            return fat32.Volume(dev.m.mmc.card.medium.data).read(name)
+        except Exception:
+            return None
+
+    def listing(lk):
+        rows = []
+        for i in range(40):
+            r = lk.folder_list(i)
+            if not r or r["status"] != OK:
+                return rows, r
+            rows.append(r)
+        return rows, None
+
+    rng = random.Random(20261205)
+    system, original = bytes(rng.getrandbits(8) for _ in range(3000)), bytes(rng.getrandbits(8) for _ in range(2000))
+    dev, lk = device({vsb: system, orig: original})
+    untouched = lambda: on_card(dev, vsb) == system and on_card(dev, orig) == original
+    info = lk.info()
+    out.append(entry("boot_files_flag", info and info["flags"] & spec.FLAG_BOOT_FILES, f"INFO flags {info and hex(info['flags'])}"))
+    data = bytes(rng.getrandbits(8) for _ in range(70000))
+    results = [lk.plugin_write("Test-A", data[at:at + spec.MAX_BLOCK], offset=spec.FILE_OTHER | at) for at in range(0, len(data), spec.MAX_BLOCK)]
+    ok = all(b and b["status"] == OK and d and d["status"] == OK and d["crc"] == zlib.crc32(data[i * spec.MAX_BLOCK:(i + 1) * spec.MAX_BLOCK]) for i, (b, d) in enumerate(results))
+    out.append(entry("boot_file_write", ok and on_card(dev, f"{boot_dir}/Test-A.VSB") == data and untouched() and not dev.m.asserts,
+                     f"{len(data)} bytes in {len(results)} blocks, each read back with its CRC: {ok}; {boot_dir}/Test-A.VSB equal: "
+                     f"{on_card(dev, f'{boot_dir}/Test-A.VSB') == data}; SYSTEM.VSB and ORIGINAL.BIN untouched: {untouched()}"))
+    refused = [lk.plugin_write(n, b"x" * 16, offset=spec.FILE_OTHER)[0] for n in ("SYSTEM", "system", "SyStEm")]
+    gone = [lk.boot_delete(n) for n in ("SYSTEM", "system")]
+    sb, sd = lk.plugin_write("SYSTEM2", b"y" * 16, offset=spec.FILE_OTHER)
+    out.append(entry("boot_file_not_system", all(r and r["status"] == RANGE for r in refused + gone) and untouched()
+                     and sb and sb["status"] == OK and sd and sd["status"] == OK and on_card(dev, f"{boot_dir}/SYSTEM2.VSB") == b"y" * 16,
+                     f"the name SYSTEM in any case is refused for a write {[r and r['status'] for r in refused]} and a delete {[r and r['status'] for r in gone]}, "
+                     f"SYSTEM.VSB untouched {untouched()}; SYSTEM2 is another file: {sb and sb['status']}"))
+    bad = [lk.plugin_write(n, b"x", offset=spec.FILE_OTHER)[0] for n in (b"../x", b"a.b", b"", b"a/b")]
+    out.append(entry("boot_file_names", all(r and r["status"] == RANGE for r in bad) and untouched(),
+                     f"a name with a slash, a dot or nothing is refused: {[r and r['status'] for r in bad]}"))
+    lb, ld = lk.plugin_write("Test-A", bytes(0x100), offset=spec.FILE_OTHER | (spec.FILE_LIMIT - 0x100))
+    far, _ = lk.plugin_write("Test-A", bytes(0x100), offset=spec.FILE_OTHER | (spec.FILE_LIMIT - 0x80))
+    wrap, _ = lk.plugin_write("Test-A", bytes(0x100), offset=0xFFFFFFF0)
+    size = len(on_card(dev, f"{boot_dir}/Test-A.VSB") or b"")
+    out.append(entry("boot_file_limit", lb and lb["status"] == OK and ld and ld["status"] == OK and far and far["status"] == RANGE and wrap and wrap["status"] == RANGE
+                     and size == spec.FILE_LIMIT and untouched(),
+                     f"a block that ends at the size of a VSB {lb and lb['status']}, one past it {far and far['status']}, one that wraps {wrap and wrap['status']}; file now {size:#x} bytes"))
+    rows, end = listing(lk)
+    names = {r["name"].upper(): r for r in rows}
+    out.append(entry("boot_folder_list", end and end["status"] == RANGE and end["length"] == spec.LIST_SIZE
+                     and names.get("TEST-A.VSB", {}).get("size") == spec.FILE_LIMIT and names.get("SYSTEM.VSB", {}).get("size") == len(system)
+                     and names.get("ORIGINAL.BIN", {}).get("size") == len(original) and names.get("SYSTEM2.VSB", {}).get("size") == 16,
+                     f"FOLDER LIST: {[(r['name'], r['size'], r['attr']) for r in rows]}, then status {end and end['status']}"))
+    far_list = lk.folder_list(0x10000)
+    out.append(entry("boot_folder_list_range", far_list and far_list["status"] == RANGE, f"index 0x10000: status {far_list and far_list['status']}"))
+    d1, d2 = lk.boot_delete("Test-A"), lk.boot_delete("Test-A")
+    rows, _ = listing(lk)
+    out.append(entry("boot_file_delete", d1 and d1["status"] == OK and on_card(dev, f"{boot_dir}/Test-A.VSB") is None and d2 and d2["status"] == spec.STATUS_FILE
+                     and "TEST-A.VSB" not in {r["name"].upper() for r in rows} and untouched() and not dev.m.asserts,
+                     f"length 0 deletes the file ({d1 and d1['status']}), a second time the card says no ({d2 and d2['status']}); SYSTEM.VSB untouched {untouched()}"))
+    bare, lk2 = device({"KORG/blechtribe/Plugin/keep.txt": b"x"})
+    before, _ = listing(lk2)
+    mb, md = lk2.plugin_write("New", data[:300], offset=spec.FILE_OTHER)
+    after, _ = listing(lk2)
+    out.append(entry("boot_file_fresh_card", not any(r["name"].upper().endswith(".VSB") for r in before) and mb and mb["status"] == OK and md and md["status"] == OK
+                     and on_card(bare, f"{boot_dir}/New.VSB") == data[:300] and [r["name"] for r in after if r["name"].upper().endswith(".VSB")] == ["New.VSB"] and not bare.m.asserts,
+                     f"a card without firmware files: FOLDER LIST {[r['name'] for r in before]} (the start makes the folder), then New.VSB written and listed: {[r['name'] for r in after]}"))
+    held, lk3 = device(held=KILL)
+    out.append(entry("boot_files_kill_switch_silent", lk3.folder_list(0, wait=5.0) is None, "with EXIT held at power-on FOLDER LIST gets no answer"))
+    return out
+
+
+def media_file_cases(payload, flash):
+    """Start images and loading animations over USB: PLUGIN BEGIN with bit 30 of the offset writes KORG/blechtribe/Media/<name>.bmp (bit 29
+    as well: .blla) in blocks read back from the card, makes the folder on a card without it, refuses a write past MEDIA_LIMIT, bit 31 as
+    well and a name with a dot or a slash, deletes the file with length 0 (on the blue, whose FatFs has no f_unlink, it is left empty);
+    FOLDER LIST with folder 1 lists Media. Every file of the card outside Media (SYSTEM.VSB, ORIGINAL.BIN, e2sSample.all among them) is
+    compared byte for byte after every step."""
+    synth = synthaddr.is_synth(payload)
+    folder = cardstore.card_folder(bytes(payload))
+    media = "KORG/blechtribe/Media"
+    BMP, BLLA = spec.FILE_MEDIA, spec.FILE_MEDIA | spec.FILE_BLLA
+    out = []
+    rng = random.Random(20261210)
+    blob = lambda n: bytes(rng.getrandbits(8) for _ in range(n))
+    kept = {f"KORG/{folder}/System/SYSTEM.VSB": blob(3000), f"KORG/{folder}/System/ORIGINAL.BIN": blob(2000),
+            f"KORG/{folder}/Sample/e2sSample.all": blob(5000), "KORG/blechtribe/Plugin/keep.txt": blob(100)}
+    tag = "synth_" if synth else ""
+
+    def device(files):
+        dev = Dev(payload, flash, 0)
+        img = fat32.format_image(64 * 1024 * 1024)
+        vol = fat32.Volume(img)
+        for name, data in files.items():
+            vol.write(name, data)
+        vol.close()
+        dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+        dev.run(1.0)
+        lk = Link(dev)
+        lk.find_channel()
+        return dev, lk
+
+    def files(dev):
+        """{path: bytes} of every file on the card, the folders left out."""
+        vol = fat32.Volume(dev.m.mmc.card.medium.data)
+        return {p.lstrip("/"): vol.read(p) for p, e in vol.walk("/") if not e.is_dir}
+
+    def outside(dev):
+        return {p: d for p, d in files(dev).items() if not p.upper().startswith(media.upper() + "/")}
+
+    def listing(lk):
+        rows = []
+        for i in range(40):
+            r = lk.folder_list(i, folder=spec.LIST_MEDIA)
+            if not r or r["status"] != OK:
+                return rows, r
+            rows.append(r)
+        return rows, None
+
+    def written(begin, done, data):
+        return bool(begin and begin["status"] == OK and done and done["status"] == OK and done["crc"] == zlib.crc32(data))
+
+    dev, lk = device(kept)
+    before = outside(dev)
+    same = lambda: outside(dev) == before
+    info = lk.info()
+    out.append(entry(f"{tag}media_files_flag", info and info["flags"] & spec.FLAG_MEDIA_FILES, f"INFO flags {info and hex(info['flags'])}"))
+    empty, _ = listing(lk)
+    splash = blob(1086)
+    sb, sd = lk.plugin_write("splash", splash, offset=BMP)
+    on = files(dev)
+    out.append(entry(f"{tag}media_fresh_card", not empty and written(sb, sd, splash) and on.get(f"{media}/splash.bmp") == splash and same() and not dev.m.asserts,
+                     f"a card without a Media folder (FOLDER LIST {[r['name'] for r in empty]}): splash.bmp, {len(splash)} bytes, read back with its CRC "
+                     f"{written(sb, sd, splash)}, the folder made and the file equal {on.get(f'{media}/splash.bmp') == splash}; nothing else changed {same()}"))
+    anim = blob(spec.MEDIA_LIMIT)
+    half = spec.MEDIA_LIMIT // 2
+    parts = [lk.plugin_write("loading", anim[at:at + half], offset=BLLA | at) for at in (0, half)]
+    on = files(dev)
+    out.append(entry(f"{tag}media_write_blla", all(written(b, d, anim[i * half:(i + 1) * half]) for i, (b, d) in enumerate(parts))
+                     and on.get(f"{media}/loading.blla") == anim and same() and not dev.m.asserts,
+                     f"loading.blla, {len(anim)} bytes (MEDIA_LIMIT) in two blocks, each read back with its CRC; equal on the card: "
+                     f"{on.get(f'{media}/loading.blla') == anim}; nothing else changed {same()}"))
+    again = blob(700)
+    rb, rd = lk.plugin_write("splash", again, offset=BMP)
+    out.append(entry(f"{tag}media_replace", written(rb, rd, again) and files(dev).get(f"{media}/splash.bmp") == again,
+                     f"a block at offset 0 makes splash.bmp anew: {len(files(dev).get(f'{media}/splash.bmp') or b'')} bytes, equal {files(dev).get(f'{media}/splash.bmp') == again}"))
+    far, _ = lk.plugin_write("loading", bytes(0x10), offset=BLLA | (spec.MEDIA_LIMIT - 8))
+    big, _ = lk.plugin_write("big", bytes(spec.MEDIA_LIMIT + 1), offset=BMP)
+    wrap, _ = lk.plugin_write("loading", bytes(0x10), offset=BLLA | 0x1FFFFFF8)
+    out.append(entry(f"{tag}media_limit", all(r and r["status"] == RANGE for r in (far, big, wrap)) and files(dev).get(f"{media}/loading.blla") == anim
+                     and f"{media}/big.bmp" not in files(dev) and same(),
+                     f"past MEDIA_LIMIT {far and far['status']}, a file larger than it {big and big['status']}, an offset far out {wrap and wrap['status']}; "
+                     f"loading.blla unchanged {files(dev).get(f'{media}/loading.blla') == anim}"))
+    bad = [lk.plugin_write(n, b"x", offset=BMP)[0] for n in (b"../System/SYSTEM", b"a.b", b"", b"a/b", b"x y")]
+    both = [lk.plugin_write(n, b"x" * 16, offset=o)[0] for n, o in (("SYSTEM", BMP | spec.FILE_OTHER), ("ORIGINAL", BLLA | spec.FILE_OTHER), ("x", BMP | spec.FILE_OTHER))]
+    gone = [lk.media_delete(n, offset=o) for n, o in (("SYSTEM", BMP | spec.FILE_OTHER), ("splash", BMP | spec.FILE_OTHER))]
+    sys_b, sys_d = lk.plugin_write("SYSTEM", b"z" * 32, offset=BMP)
+    on = files(dev)
+    out.append(entry(f"{tag}media_not_other_files", all(r and r["status"] == RANGE for r in bad + both + gone) and written(sys_b, sys_d, b"z" * 32)
+                     and on.get(f"{media}/SYSTEM.bmp") == b"z" * 32 and on.get(f"{media}/splash.bmp") == again and same() and not dev.m.asserts,
+                     f"a name with a dot, a slash, a space or nothing {[r and r['status'] for r in bad]}, bit 31 as well for a write {[r and r['status'] for r in both]} "
+                     f"and a delete {[r and r['status'] for r in gone]} are refused; the name SYSTEM is only Media/SYSTEM.bmp; every file outside Media equal: {same()}"))
+    rows, end = listing(lk)
+    names = {r["name"].upper(): r for r in rows}
+    system = [lk.folder_list(i) for i in range(6)]
+    system = [r["name"].upper() for r in system if r and r["status"] == OK]
+    out.append(entry(f"{tag}media_folder_list", end and end["status"] == RANGE and names.get("SPLASH.BMP", {}).get("size") == len(again)
+                     and names.get("LOADING.BLLA", {}).get("size") == len(anim) and names.get("SYSTEM.BMP", {}).get("size") == 32
+                     and "SYSTEM.VSB" in system and "SPLASH.BMP" not in system,
+                     f"FOLDER LIST of Media: {[(r['name'], r['size']) for r in rows]}, then status {end and end['status']}; folder 0 still lists System: {system}"))
+    d1, d2 = lk.media_delete("loading", offset=BLLA), lk.media_delete("SYSTEM", offset=BMP)
+    on = files(dev)
+    if synth:
+        deleted = on.get(f"{media}/loading.blla") == b"" and on.get(f"{media}/SYSTEM.bmp") == b""
+        how = "left empty (the blue's FatFs has no f_unlink)"
+    else:
+        d3 = lk.media_delete("loading", offset=BLLA)
+        deleted = f"{media}/loading.blla" not in on and f"{media}/SYSTEM.bmp" not in on and d3 and d3["status"] == spec.STATUS_FILE
+        how = f"gone, a second delete the card says no ({d3 and d3['status']})"
+    out.append(entry(f"{tag}media_delete", d1 and d1["status"] == OK and d2 and d2["status"] == OK and deleted and on.get(f"{media}/splash.bmp") == again
+                     and same() and not dev.m.asserts,
+                     f"length 0 deletes loading.blla ({d1 and d1['status']}) and SYSTEM.bmp ({d2 and d2['status']}): {how}; splash.bmp stays, every file outside Media equal: {same()}"))
+    return out
+
+
 def sample_cases(payload, flash, held_only=False):
     """The sample file Sample/e2sSample.all and its temp file beside it (bit 30 of a FILE offset, bit 31 for the temp file): read, written
     in place without cutting the file, FILE COPY between the two, FILE CRC, FILE DELETE, and the whole way the editor takes to compact the
     file: the temp file complete and checked, the old file deleted, the temp file copied back, deleted. The card image is read back with the
     FAT reader after every step. Nothing else of the card may change: SYSTEM.VSB stays."""
-    import cardstore
-    import fat32
-    from sdcard import MemoryMedium, SDCard
     folder = cardstore.card_folder(bytes(payload))
     sample = f"KORG/{folder}/Sample/e2sSample.all"
     temp = f"KORG/{folder}/Sample/e2sSample.tmp"
@@ -847,8 +1119,6 @@ def doom_cases(payload, flash, part=None):
     over the emulated DIN line, so the start of the real file and a block far behind it), read back, made anew by a block at 0. A write
     with bits 31, 30 and 29 is refused, so are offsets past the limit; a read with them is FILE_REC (rec_read_cases), here the list of a
     card without SD:Recordings; SYSTEM.VSB stays. `part` "bin" or "wad" runs one half (check.py runs both)."""
-    import fat32
-    from sdcard import MemoryMedium, SDCard
     BIN, WAD = spec.FILE_DOOM, spec.FILE_DOOM | spec.FILE_OTHER
     bin_path, wad_path = "KORG/blechtribe/Doom/doom.bin", "KORG/blechtribe/Doom/doom.wad"
     vsb = "KORG/blechtribe/System/SYSTEM.VSB"
@@ -1001,12 +1271,143 @@ def case_stream(payload, flash):
     return out
 
 
+def read_stream(lk, offset, length, count, select=0, wait=120.0, quiet=3.0):
+    """FILE READ STREAM: one request, `count` blocks of `length` from `offset`. Returns the answers in the order they come as
+    (function, status, offset, length, crc, size, bytes), and stops `quiet` device seconds after the last one."""
+    lk.send(frame(lk.channel, spec.FUNC_STREAM, struct.pack("<III", select | offset, length, count)))
+    out = []
+    while len(out) < max(count, 1):
+        got = lk.next_reply(wait=wait if not out else quiet)
+        if got is None:
+            break
+        function, words = got
+        status, at, n, crc, size = struct.unpack_from("<5I", words)
+        out.append((function, status, at, n, crc, size, words[20:20 + n]))
+        if status != OK:
+            break
+    return out
+
+
+def case_pipeline(payload, flash):
+    """What a host may do since INFO has FLAG_PIPELINE (tools/patch/blech_sysex.py): FILE READ STREAM answers several blocks of a file to
+    one request, FILE READ and FILE BEGIN may be sent right behind the request that is being answered (a request that comes
+    while a reply goes out is lost), and a write that stops after a BEGIN leaves exactly the blocks that were written."""
+    folder = cardstore.card_folder(bytes(payload))
+    path = f"KORG/{folder}/System/SYSTEM.VSB"
+    rng = random.Random(20261130)
+    data = bytes(rng.getrandbits(8) for _ in range(30000))
+    img = fat32.format_image(64 * 1024 * 1024)
+    vol = fat32.Volume(img)
+    vol.write(path, data)
+    vol.close()
+    dev = Dev(payload, flash, 0)
+    dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+    dev.run(1.0)
+    lk = Link(dev)
+    lk.find_channel()
+    out = []
+
+    def on_card():
+        try:
+            return fat32.Volume(dev.m.mmc.card.medium.data).read(path)
+        except Exception:
+            return None
+
+    def good(got, blocks):
+        return len(got) == len(blocks) and all(f == spec.REPLY_FREAD and s == OK and at == o and n == m and size == len(data) and zlib.crc32(d) == crc and d == data[o:o + m]
+                                              for (f, s, at, n, crc, size, d), (o, m) in zip(got, blocks))
+
+    info = lk.info()
+    out.append(entry("pipeline_info", info and info["flags"] & spec.FLAG_PIPELINE and spec.STREAM_MAX == 8,
+                     f"INFO flags {info and hex(info['flags'])}: bit 12 says FILE READ STREAM is there (at most {spec.STREAM_MAX} blocks to a request)"))
+    got = read_stream(lk, 0, 2048, 5)
+    out.append(entry("stream_blocks", good(got, [(i * 2048, 2048) for i in range(5)]) and not dev.m.asserts,
+                     f"one request, five blocks of 2048 bytes: every answer in order with its own offset, bytes and CRC ({len(got)} came)"))
+    got = read_stream(lk, 3, 4096, 8)
+    out.append(entry("stream_to_the_end", len(got) == 8 and good(got[:7], [(3 + i * 4096, 4096) for i in range(7)]) and got[7][3] == len(data) - 3 - 7 * 4096 and got[7][6] == data[3 + 7 * 4096:],
+                     f"eight blocks of 4096 from offset 3: the last one holds the {got[-1][3] if got else 0} bytes that are left"))
+    got = read_stream(lk, len(data) - 5000, 4096, 4)
+    out.append(entry("stream_ends_at_the_short_block", len(got) == 2 and [g[3] for g in got] == [4096, 904],
+                     f"a stream that runs into the end of the file stops with the short block, no more answers: lengths {[g[3] for g in got]}"))
+    refused = [read_stream(lk, 0, 100, count, wait=10.0) for count in (0, spec.STREAM_MAX + 1)] + [read_stream(lk, 0, spec.MAX_BLOCK + 1, 2, wait=10.0)]
+    out.append(entry("stream_limits", all(len(r) == 1 and r[0][1] == RANGE for r in refused),
+                     f"no block, more than {spec.STREAM_MAX} blocks and a block over {spec.MAX_BLOCK} bytes are out of range, one answer each: {[len(r) for r in refused]}"))
+    gone = read_stream(lk, 0, 100, 3, select=spec.FILE_OTHER, wait=10.0)
+    after = read_stream(lk, 0, 100, 1)
+    plain = lk.file_read(50, 60)
+    out.append(entry("stream_failure_ends_it", len(gone) == 1 and gone[0][1] == spec.STATUS_FILE and good(after, [(0, 100)]) and plain and plain["data"] == data[50:110],
+                     f"a missing file: one answer with status {gone and gone[0][1]}, and the next requests are answered as before"))
+    # a plain FILE READ is not taken for a stream when one was left unfinished
+    got = read_stream(lk, 0, 512, 4)
+    short = read_stream(lk, len(data) - 300, 512, 6, quiet=3.0)
+    again = lk.file_read(0, 512)
+    out.append(entry("stream_leaves_nothing_behind", len(got) == 4 and len(short) == 1 and again and again["data"] == data[:512] and lk.next_reply(wait=2.0) is None,
+                     "after a stream that ended early a plain FILE READ gets one answer and nothing follows it"))
+    # a request right behind the one that is answered: the length of the second does not change the first
+    for name, lengths in (("equal", (2048, 2048)), ("shorter", (2048, 1024)), ("longer", (1024, 4096))):
+        lk.send(frame(lk.channel, spec.FUNC_FREAD, struct.pack("<II", 0, lengths[0])))
+        lk.send(frame(lk.channel, spec.FUNC_FREAD, struct.pack("<II", lengths[0], lengths[1])))
+        first, second = lk.next_reply(wait=120.0), lk.next_reply(wait=120.0)
+        words = [r[1] if r else b"\0" * 20 for r in (first, second)]
+        heads = [struct.unpack_from("<5I", w) for w in words]
+        okay = all(h[0] == OK and h[1] == o and h[2] == n and zlib.crc32(w[20:20 + n]) == h[3] and w[20:20 + n] == data[o:o + n]
+                   for h, w, (o, n) in zip(heads, words, ((0, lengths[0]), (lengths[0], lengths[1]))))
+        out.append(entry(f"pipeline_read_behind_{name}", okay and not dev.m.asserts,
+                         f"FILE READ of {lengths[0]} bytes with the next one of {lengths[1]} right behind it: both answers exact and in order"))
+    # writes: BEGIN of the next block sent behind the DATA of this one
+    target = bytes(rng.getrandbits(8) for _ in range(6 * 1500))
+    parts = [target[i:i + 1500] for i in range(0, len(target), 1500)]
+
+    def begin_frame(k):
+        return frame(lk.channel, spec.FUNC_FBEGIN, struct.pack("<III", k * 1500, len(parts[k]), zlib.crc32(parts[k])))
+
+    def data_frame(k):
+        return frame(lk.channel, spec.FUNC_DATA, parts[k])
+
+    def answer(function):
+        got = lk.next_reply(wait=120.0)
+        return got[1] if got and got[0] == function else None
+
+    ok, k = True, 0
+    lk.send(begin_frame(0))
+    ok &= (answer(spec.REPLY_FBEGIN) or b"\xff")[0] == OK
+    stops_after = 4
+    for k in range(stops_after):
+        lk.send(data_frame(k))
+        lk.send(begin_frame(k + 1))
+        words = answer(spec.REPLY_DATA)
+        ok &= bool(words) and struct.unpack_from("<4I", words) == (OK, k * 1500, len(parts[k]), zlib.crc32(parts[k]))
+        words = answer(spec.REPLY_FBEGIN)
+        ok &= bool(words) and struct.unpack_from("<3I", words) == (OK, (k + 1) * 1500, len(parts[k + 1]))
+    written = target[:stops_after * 1500]
+    out.append(entry("pipeline_write_begin_ahead", ok and on_card() == written and not dev.m.asserts,
+                     f"BEGIN of block k+1 behind the DATA of block k: both answers in order, {stops_after} blocks on the card, equal to what was sent: {on_card() == written}"))
+    out.append(entry("pipeline_write_stops_after_begin", on_card() == written and len(on_card() or b"") == stops_after * 1500,
+                     f"the host stops with a BEGIN declared and no DATA: the card file is the {len(on_card() or b'')} bytes written, nothing added"))
+    # the BEGIN that was sent ahead still holds when its DATA comes after all
+    lk.send(data_frame(4))
+    words = answer(spec.REPLY_DATA)
+    ok = bool(words) and struct.unpack_from("<4I", words) == (OK, 4 * 1500, 1500, zlib.crc32(parts[4]))
+    out.append(entry("pipeline_write_resumes", ok and on_card() == target[:5 * 1500],
+                     f"the DATA of the declaration that was left open: the file grows by the block ({len(on_card() or b'')} bytes)"))
+    lk.send(begin_frame(5))
+    ok = (answer(spec.REPLY_FBEGIN) or b"\xff")[0] == OK
+    lk.send(begin_frame(4))                         # a repeat of the block before replaces the declaration, as a host does after a CRC failure
+    ok &= (answer(spec.REPLY_FBEGIN) or b"\xff")[0] == OK
+    lk.send(data_frame(4))
+    words = answer(spec.REPLY_DATA)
+    ok &= bool(words) and struct.unpack_from("<4I", words) == (OK, 4 * 1500, 1500, zlib.crc32(parts[4]))
+    lk.send(data_frame(5))
+    silent = lk.next_reply(wait=2.0)
+    out.append(entry("pipeline_write_declaration_is_replaced", ok and silent is None and on_card() == target[:5 * 1500] and not dev.m.asserts,
+                     f"a BEGIN sent ahead and replaced by the repeat of the block before it: only the repeated block lands, the DATA of the replaced declaration gets no answer ({silent is None})"))
+    return out
+
+
 def fx_read_cases(payload, flash):
     """FILE READ with bits 30 and 29: the effect collection SD:KORG/blechtribe/Presets/e2sFx.all, read in blocks and compared byte
     for byte with the card; a read past its end gives the rest. FILE BEGIN with bit 31 as well names no file and is refused, the
     file stays as it was (the write itself: fx_card_cases.case_usb_write); without the file the read says STATUS_FILE."""
-    import fat32
-    from sdcard import MemoryMedium, SDCard
     FX = spec.FILE_SAMPLE | spec.FILE_DOOM
     fx_path = "KORG/blechtribe/Presets/e2sFx.all"
     data = bytes((i * 131 ^ i >> 5) & 255 for i in range(spec.MAX_BLOCK * 2 + 777))
@@ -1050,8 +1451,6 @@ def rec_read_cases(payload, flash, prefix="rec"):
     (number 0) gives number and size of every REC####.WAV in 8 bytes, a take reads in blocks equal to the card, a missing folder
     STATUS_FILE, and no other FILE command takes the selector, so the card keeps every take. STATUS_BUSY for the take being
     written needs a running take's context (a forged one crashes the recorder): tools/patch/test_blech_sysex_buffer.py."""
-    import fat32
-    from sdcard import MemoryMedium, SDCard
     REC = spec.FILE_REC
     takes = {3: bytes((i * 29 ^ i >> 7) & 255 for i in range(spec.MAX_BLOCK + 4321)), 11: b"RIFF" + bytes(40)}
     out = []
@@ -1132,7 +1531,6 @@ def case_dev_mode(payload, flash, vectors=None):
     """DEV MODE (the flag poked into RAM; the menu page has its own cases): off, a write into the image is refused; on, it
     passes, is read back and INFO says so, while every closed region, a write across a closed edge, the image's mirror and
     the rest of the table still refuse; a new start is off again."""
-    import sysex_trace
     out = []
     dev, lk = boot(payload, flash)
     build = sysex_trace.build_name(payload)
@@ -1209,13 +1607,97 @@ def case_dev_mode(payload, flash, vectors=None):
 
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
-          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, rec_read_cases)   # each its own task in check.py
+          case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases,
+          media_file_cases, rec_read_cases)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
+# The blue Electribe 2's effect records, three runs of 0x20C bytes (data/map/firmware.mjs, `records` of the synth's arrays).
+SYNTH_RECORDS = ((0xC0092958, 47), (0xC0098B1C, 9), (0xC0099F18, 144))
+
+
+def synth_record_cases(dev, lk):
+    """The only RAM the synth's table opens: its own effect records, whole, for the live editing of the presets page."""
+    out, refused = [], []
+    for name, addr in (("the first record", SYNTH_RECORDS[0][0]), ("a record of the second run", SYNTH_RECORDS[1][0] + 524),
+                       ("a record of the third run", SYNTH_RECORDS[2][0] + 3 * 524), ("the last record", SYNTH_RECORDS[2][0] + 143 * 524)):
+        data = bytes((i * 7 + 3) & 0xFF for i in range(524))
+        before = mem(dev, addr, 524)
+        begin, done = lk.write(addr, data)
+        if not (begin and begin["status"] == OK and done and done["status"] == OK and done["crc"] == zlib.crc32(data) and mem(dev, addr, 524) == data):
+            refused.append((name, begin and begin["status"], done and done["status"]))
+        lk.write(addr, before)
+    out.append(entry("synth_records_written", not refused, "a whole effect record of each of the synth's three runs is written and read back" if not refused else f"refused: {refused}"))
+    bad = []
+    for name, addr, n in (("across two records", SYNTH_RECORDS[0][0] + 524 - 8, 16), ("the insert pointer array", 0xC009898C, 16),
+                          ("a record of the red grid", 0xC00A7F60, 524), ("past the last record", SYNTH_RECORDS[2][0] + 144 * 524, 16),
+                          ("the mirror of a record", SYNTH_RECORDS[0][0] + spec.MIRROR, 16), ("firmware code", 0xC0100000, 16)):
+        before = mem(dev, addr, n)
+        begin, _ = lk.write(addr, bytes(n), send_data=False)
+        if not begin or begin["status"] != REFUSED or mem(dev, addr, n) != before:
+            bad.append((name, begin and begin["status"]))
+    out.append(entry("synth_records_only", not bad, "a write across two records, into the pointer array, on the red grid, past the last record, into a record's mirror or the code is refused" if not bad else f"not refused: {bad}"))
+    return out
+
+
+class RamReader:
+    """remote_press.remote_of() reads through `read(addr, length)`: here the emulator's RAM."""
+
+    def __init__(self, dev):
+        self.dev = dev
+
+    def read(self, addr, length):
+        return mem(self.dev, addr, length)
+
+
+RM_MENU, RM_EXIT = 0x09, 0x0D    # the keys MENU and EXIT (data/panel.mjs), as remote_cases.py names them
+
+
+def synth_exec_cases(dev, lk):
+    """The synth's table opens the stub buffer as the Sampler's does: EXEC runs a stub written there through WRITE, the mirror of
+    the buffer and everything around it stay refused, and the keys from the computer (tools/device/remote_press.py, src/remote.mjs)
+    go the whole way: the stub leaves MENU, then EXIT, for the runtime, which hands them to the firmware. The buffer's bytes go back."""
+    out = []
+    original = mem(dev, spec.EXEC_START, 0x40)
+    begin, done = lk.write(spec.EXEC_START, STUB)
+    wrote = bool(done and done["status"] == OK and mem(dev, spec.EXEC_START, len(STUB)) == STUB)
+    r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", spec.EXEC_START, 0x1234), reply=spec.REPLY_EXEC)
+    words = struct.unpack_from("<3I", r["words"]) if r else None
+    out.append(entry("synth_exec_runs", wrote and words == (OK, spec.EXEC_START, 0x1235) and mem(dev, STUB_MARK, 4) == struct.pack("<I", 0x1234),
+                     f"a stub written into the stub buffer through WRITE runs through EXEC with its argument ({words})"))
+    bad = []
+    for addr in (spec.EXEC_START + 2, spec.EXEC_END, spec.EXEC_START - 4, SCRATCH, IMAGE + 0x40):
+        r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", addr, 7), reply=spec.REPLY_EXEC)
+        words = struct.unpack_from("<3I", r["words"]) if r else None
+        if words != (REFUSED, addr, 0):
+            bad.append((hex(addr), words))
+    for addr, n in ((spec.EXEC_START + spec.MIRROR, 16), (spec.EXEC_START - 16, 32), (spec.EXEC_END - 16, 32)):
+        begin, _ = lk.write(addr, bytes(n), send_data=False)
+        if not begin or begin["status"] != REFUSED:
+            bad.append((hex(addr), begin and begin["status"]))
+    out.append(entry("synth_exec_only_the_buffer", not bad, "EXEC outside the buffer's words and a write into its mirror or across its edges are refused" if not bad else f"not refused: {bad}"))
+    found = remote_of(RamReader(dev))
+    steps = []
+    if found:
+        mailbox = found[0]
+        for key in (RM_MENU, RM_EXIT):
+            before, screen = struct.unpack("<I", mem(dev, mailbox + 8, 4))[0], dev.m.screen()
+            _, done = lk.write(spec.EXEC_START, remote_stub(mailbox, remote_word(RM_KEY, key)))
+            r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", spec.EXEC_START, 0), reply=spec.REPLY_EXEC)
+            words = struct.unpack_from("<3I", r["words"]) if r else None
+            dev.run(0.6)
+            steps.append((hex(key), done and done["status"], words, (struct.unpack("<I", mem(dev, mailbox + 8, 4))[0] - before) & 0xFFFFFFFF, screen, dev.m.screen()))
+    lk.write(spec.EXEC_START, original)
+    taken = len(steps) == 2 and all(st == OK and w == (OK, spec.EXEC_START, 1) and moved == 1 and a != b for _, st, w, moved, a, b in steps)
+    out.append(entry("synth_remote_keys", taken and steps[1][5] == 1 and mem(dev, spec.EXEC_START, 0x40) == original and not dev.m.asserts,
+                     f"MENU and EXIT from the computer through WRITE and EXEC: each taken once and the screen moves, back on the main screen, the buffer restored ({steps if found else 'no runtime signature found'})"))
+    return out
+
+
 def synth_cases(payload, flash):
-    """A smoke check of the patch on the blue Electribe 2 (the synth): INFO, RAM read, writes refused (its RAM map is not
-    measured, so the table refuses every write), FLASH READ with its limits and no flash write, EXIT at power-on, Korg's own
+    """A smoke check of the patch on the blue Electribe 2 (the synth): INFO, RAM read, writes refused but into its own effect
+    records and the stub buffer (its RAM map is measured only in part, so the table opens nothing else), EXEC and the keys from
+    the computer, FLASH READ with its limits and no flash write, EXIT at power-on, Korg's own
     SysEx and no assertion. `payload` is the patched synth's 0x200000 bytes behind the head."""
     global MODEL
     MODEL = 0x23
@@ -1225,9 +1707,9 @@ def synth_cases(payload, flash):
         out.append(entry("synth_main_screen", dev.m.screen() == 1 and not dev.m.asserts, f"the patched synth firmware is on screen {dev.m.screen()} (1 is the main screen)"))
         info = lk.info()
         table = table_of(payload)
-        out.append(entry("synth_info", info and info["status"] == OK and info["version"] == spec.PROTOCOL_VERSION and info["flags"] == spec.FLAGS & ~spec.FLAG_DOOM & ~spec.FLAG_DEV
+        out.append(entry("synth_info", info and info["status"] == OK and info["version"] == spec.PROTOCOL_VERSION and info["flags"] == spec.FLAGS & ~spec.FLAG_DOOM & ~spec.FLAG_DEV & ~spec.FLAG_BOOT_FILES
                          and info["max_block"] == spec.MAX_BLOCK and info["max_flash"] == spec.FLASH_MAX and info["table_crc"] == zlib.crc32(table),
-                         f"INFO answered with model byte 0x23: flags {info and hex(info['flags'])} (no Doom), flash block {info and info['max_flash']}, table {len(table)} bytes, CRC equal to the image's: {bool(info) and info['table_crc'] == zlib.crc32(table)}"))
+                         f"INFO answered with model byte 0x23: flags {info and hex(info['flags'])} (no Doom, no boot menu files), flash block {info and info['max_flash']}, table {len(table)} bytes, CRC equal to the image's: {bool(info) and info['table_crc'] == zlib.crc32(table)}"))
         bad = []
         for size in (1, 7, 524, 4096):
             r = lk.read(IMAGE + 0x40, size)
@@ -1238,22 +1720,23 @@ def synth_cases(payload, flash):
         begin, _ = lk.write(SCRATCH, bytes(range(64)), send_data=False)
         again = lk.info()
         out.append(entry("synth_writes_refused", begin and begin["status"] == REFUSED and mem(dev, SCRATCH, 64) == before and again and again["status"] == OK,
-                         "a write is refused already at BEGIN, because the synth's RAM map is not measured; the RAM stays"))
-        r, _ = lk.ask(spec.FUNC_EXEC, struct.pack("<II", spec.EXEC_START, 0), reply=spec.REPLY_EXEC)
-        words = struct.unpack_from("<3I", r["words"]) if r else None
+                         "a write outside the effect records is refused already at BEGIN, because the synth's RAM map is not measured; the RAM stays"))
+        out.extend(synth_record_cases(dev, lk))
+        out.extend(synth_exec_cases(dev, lk))
         dev_on(dev)
         begin, _ = lk.write(IMAGE + 0x100000, bytes(16), send_data=False)
         flagged = lk.info()
         dev_on(dev, False)
         out.append(entry("synth_no_dev_mode", begin and begin["status"] == REFUSED and flagged and not flagged["flags"] & (spec.FLAG_DEV | spec.FLAG_DEV_ON),
                          f"DEV_FLAG poked on the synth: a write into the image is still refused ({begin and begin['status']}), INFO flags {flagged and hex(flagged['flags'])}"))
-        out.append(entry("synth_exec_refused", words == (REFUSED, spec.EXEC_START, 0), f"EXEC is refused, because nothing may be written there ({words})"))
         out.extend(flash_cases(dev, lk))
         out.extend(case_kill_switch(payload, flash))
         out.extend(case_other_sysex(payload, flash))
         out.extend(file_cases(payload, flash))
         out.extend(sample_cases(payload, flash))
         out.extend(case_stream(payload, flash))
+        out.extend(case_pipeline(payload, flash))
+        out.extend(media_file_cases(payload, flash))
         out.extend(rec_read_cases(payload, flash, "synth_rec"))
         return out
     finally:
@@ -1269,7 +1752,6 @@ def group_entries(payload, flash, i, vectors=None):
 
 def cases_task(i):
     """group_entries in a worker (parallel.py)."""
-    import parallel
     return group_entries(parallel.shared["payload"], parallel.shared["flash"], i, parallel.shared.get("sysex_vectors"))
 
 
@@ -1300,11 +1782,6 @@ def speed(payload, flash=None, sizes=(16, 256, 1024, 4096, 8192, 16384, 24576, 3
 def hot_setup(payload, flash=None):
     """A booted Sampler with DEV MODE switched on at its page, tools/device/hot_patch.py's Blech over the DIN link, the context
     of the test images (cached under out/hot-patch) and the three images of make_hot_fixtures.py."""
-    sys.path.insert(0, str(ROOT / "tools" / "device"))
-    import hot_patch as hp
-    import make_hot_fixtures
-    import menu_cases as mc
-    from remote_press import Blech
     raw = bytes(0x100) + bytes(payload)
     images = make_hot_fixtures.fixtures(raw)
     dev = mc.boot(payload, flash)
@@ -1322,13 +1799,11 @@ def hot_setup(payload, flash=None):
 
 def hotpatch_report(raw):
     """What check.py --report says of a test image; the cases build their images themselves and check only the hot patch."""
-    import hashlib
     return {"vsb_sha256": hashlib.sha256(raw).hexdigest(), "ok": True, "quick": False, "partial": False}
 
 
 def hotpatch_cases(payload, flash=None):
     """hot_patch.py against the emulator: the title of DEV MODE written hot shows on the LCD, --revert brings the base back."""
-    import tempfile
     hp, mc, dev, blech, raw, images = hot_setup(payload, flash)
     new = images["ht-text.VSB"]
     out = []
@@ -1356,7 +1831,6 @@ def hotpatch_cases(payload, flash=None):
 
 def hotpatch_full_cases(payload, flash=None):
     """hot_patch.py against the emulator: a start-phase byte and a DSP byte are reported full update, nothing is written."""
-    import tempfile
     hp, mc, dev, blech, raw, images = hot_setup(payload, flash)
     out, writes = [], []
     real_write = blech.write
@@ -1377,7 +1851,6 @@ def hotpatch_full_cases(payload, flash=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     lifetime.exit_with_parent()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -1398,7 +1871,6 @@ def main():
         print(json.dumps(entries, indent=1))
         return 0 if all(e["ok"] for e in entries) else 1
     if a.what == "synth":
-        import machine
         entries = synth_cases(payload, flash or bytes(machine.blank_flash(b"KORGelec2USR")))
         print(json.dumps(entries, indent=1))
         return 0 if all(e["ok"] for e in entries) else 1

@@ -370,7 +370,7 @@ class MutationDuringSwap(unittest.TestCase):
             instruction = s.u32(at)
             if instruction >> 24 == 0xEB:
                 offset = ((instruction & 0xFFFFFF) ^ 0x800000) - 0x800000
-                if at + 8 + offset * 4 == s.sym['place']:
+                if at + 8 + offset * 4 == s.sym['place_install']:
                     returns.append(at + 4)
         self.assertEqual(len(returns), 1)
         observed = []
@@ -413,7 +413,7 @@ class MutationDuringSwap(unittest.TestCase):
 
     def test_placement_does_not_accept_a_hole_computed_before_a_native_mutation(self):
         s = Swap()
-        at = s.sym['first_fit']
+        at = s.sym['fit']
         source = f'''push {{r4, lr}}
         mov r0, #600
         bl {s.sym['protection_touch']}

@@ -28,6 +28,13 @@ function mount() {
   layer.append(polite, assertive);
   document.body.append(layer);
   raise();
+  // --toast-room: the height the toasts take from the bottom of the window, for controls that must stay clear of them.
+  const room = () => {
+    const box = layer.getBoundingClientRect();
+    document.documentElement.style.setProperty("--toast-room", box.height ? `${Math.ceil(innerHeight - box.top)}px` : "0px");
+  };
+  new ResizeObserver(room).observe(layer);
+  addEventListener("resize", room);
   // A dialog opened later lies above the layer and its backdrop blurs the toasts: put the layer back on top.
   new MutationObserver(changes => { if (changes.some(c => c.target.localName === "dialog")) raise(); }).observe(document.body, { subtree: true, attributeFilter: ["open"] });
 }

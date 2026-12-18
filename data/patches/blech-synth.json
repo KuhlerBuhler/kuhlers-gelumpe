@@ -17,6 +17,7 @@
   "data/patches/init-pattern-synth.json",
   "data/patches/beat-eighth-synth.json",
   "data/patches/touch-scale-zero-synth.json",
+  "data/patches/value-popup-synth.json",
   "data/patches/update-guard-synth.json",
   "data/patches/blech-version-synth.json",
   "data/patches/pattern-switch-synth.json",
@@ -25,8 +26,8 @@
   "data/patches/dice-synth.json",
   "data/patches/mfx-switch-synth.json",
   "data/patches/pad-colors-synth.json",
-  "data/patches/native-recording-dsp-synth.json",
   "data/patches/dsp-sender-synth.json",
+  "data/patches/blue-resampling-dsp-synth.json",
   "data/patches/script-runtime-synth.json",
   "data/patches/user-samples-synth.json"
  ]

@@ -1,5 +1,8 @@
 import { test } from "node:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { applyPatches, selectFor } from "../src/patch.mjs";
@@ -189,16 +192,26 @@ test("every hook site a known release wrote is written by the current set of its
 
 // A Hacktribe 2.02 file patched with a release's own set (from its git tag) must be found in data/known-releases.json.
 // 1.3.2 and older are left out of it on purpose: their regions would make 1.3.7 files ambiguous.
-const tagSet = tag => {
-  const show = path => JSON.parse(execFileSync("git", ["show", `${tag}:${path}`], { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }));
-  return show("data/patches/blech.json").patches.map(show);
+// The file is built by that release's own patcher (the tag's src/, data/, assets/ and the texts in site/app/), as its
+// app did: the current patcher checks hooks against today's chains and refuses sites an older release hooked and a
+// later one moved.
+const repo = new URL("..", import.meta.url).pathname;
+const hasTag = tag => { try { execFileSync("git", ["rev-parse", "--verify", `${tag}^{commit}`], { cwd: repo, stdio: "ignore" }); return true; } catch { return false; } };
+const tagBuild = async (tag, dir) => {
+  const archive = execFileSync("git", ["archive", tag, "src", "data", "assets", "site/app"], { cwd: repo, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 28 });
+  execFileSync("tar", ["-x", "-C", dir], { input: archive });
+  const read = path => JSON.parse(readFileSync(join(dir, path), "utf8"));
+  const { applyPatches: apply } = await import(pathToFileURL(join(dir, "src/patch.mjs")));
+  return { set: read("data/patches/blech.json").patches.map(read), apply };
 };
 for (const [tag, found] of [["v1.3.3", true], ["v1.3.7", true], ["v1.3.0", false]]) {
   test(`a Hacktribe file with BLECH ${tag} is ${found ? "" : "not "}recognised for the update`, { skip: process.env.E2_VSB ? false : "set E2_VSB" }, async t => {
     const known = JSON.parse(readFileSync(new URL("../data/known-releases.json", import.meta.url), "utf8"));
-    let set;
-    try { set = tagSet(tag); } catch { t.skip(`no tag ${tag} in this clone`); return; }
-    const old = await applyPatches(new Uint8Array(readFileSync(process.env.E2_VSB)), set);
+    if (!hasTag(tag)) { t.skip(`no tag ${tag} in this clone`); return; }
+    const dir = mkdtempSync(join(tmpdir(), `blech-${tag}-`));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const { set, apply } = await tagBuild(tag, dir);
+    const old = await apply(new Uint8Array(readFileSync(process.env.E2_VSB)), set);
     assert.equal(old.ok, true, old.reasons.join(" "));
     const k = await recogniseBlech(old.bytes, known);
     assert.equal(k.ok, found, k.why);

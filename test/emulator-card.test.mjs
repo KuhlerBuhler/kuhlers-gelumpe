@@ -14,7 +14,7 @@ const vsb = process.env.E2_VSB;
 const skip = !local ? "emulation only runs in test:local or test:emu" : !vsb ? "E2_VSB not set" : false;
 
 const MENU = 0x09, EDIT_LEFT = 0x08, EDIT_RIGHT = 0x0c, EXIT = 0x0d;
-// MENU opens Pattern (1/32); DATA UTILITY (29/32) is the fourth page to the left, behind it come Event, BLECH and Blechy's page.
+// MENU opens Pattern (1/34); DATA UTILITY (31/34) is the fourth page to the left, behind it come Event, BLECH and Blechy's page.
 const toDataUtility = Array(4).fill(EDIT_LEFT);
 const poll = ms => new Promise(r => setTimeout(r, ms));
 

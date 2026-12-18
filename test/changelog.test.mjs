@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { systemOf, downloads } from "../site/app/changelog.mjs";
+import { systemOf, downloadPlan } from "../site/app/changelog.mjs";
 import { releaseBody } from "../site/app/changelog.mjs";
 import { loadLanguage, setLanguage } from "../site/app/i18n.mjs";
 import { RELEASE_NOTES } from "../data/release-notes.mjs";
@@ -25,21 +25,31 @@ test("French release notes replace GitHub's foreign-language body where a French
 const files = ["GELUMPE_1.3.0_aarch64.dmg", "GELUMPE_1.3.0_x64.dmg", "GELUMPE_1.3.0_x64-setup.exe", "gelumpe_1.3.0_amd64.AppImage", "gelumpe_1.3.0_amd64.deb", "BLECH.patch", "BLECH-for-0a1b2c3d.bsdiff"]
   .map(name => ({ name, browser_download_url: `https://example.invalid/${name}` }));
 
-test("the system comes from the browser's platform; a phone is none of the three", () => {
+test("the system comes from the browser's platform; an iPhone or iPad is no Mac, an Android phone no Linux", () => {
   assert.equal(systemOf({ platform: "MacIntel" }), "mac");
+  assert.equal(systemOf({ platform: "MacIntel", maxTouchPoints: 0 }), "mac");
   assert.equal(systemOf({ userAgentData: { platform: "Windows" } }), "windows");
   assert.equal(systemOf({ platform: "Linux x86_64" }), "linux");
-  assert.equal(systemOf({ platform: "Linux armv8l", userAgent: "Linux; Android 14" }), null);
+  assert.equal(systemOf({ platform: "Linux armv8l", userAgent: "Linux; Android 14" }), "android");
+  assert.equal(systemOf({ platform: "iPhone", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" }), "ios");
+  assert.equal(systemOf({ platform: "MacIntel", maxTouchPoints: 5, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" }), "ios", "an iPad asks for the desktop page");
+  assert.equal(systemOf({}), null);
 });
 
-test("a release offers the app for this system and the patch, nothing else; a Mac gets both of its apps", () => {
-  assert.deepEqual(downloads(files, "mac").map(d => d.label), ["App für Mac mit Apple-Chip", "App für Intel-Mac", "Patch herunterladen"]);
-  assert.equal(downloads(files, "mac")[1].href, "https://example.invalid/GELUMPE_1.3.0_x64.dmg");
-  assert.deepEqual(downloads(files.filter(f => !f.name.endsWith("_x64.dmg")), "mac").map(d => d.label), ["App für Mac mit Apple-Chip", "Patch herunterladen"], "a release without the Intel file still offers the other");
-  assert.equal(downloads(files, "windows")[0].href, "https://example.invalid/GELUMPE_1.3.0_x64-setup.exe");
-  assert.equal(downloads(files, "linux")[0].href, "https://example.invalid/gelumpe_1.3.0_amd64.AppImage");
-  assert.deepEqual(downloads(files, null).map(d => d.label), ["Patch herunterladen"], "no app to guess on an unknown system");
-  assert.deepEqual(downloads([], "mac"), []);
+test("the download card puts this system's app files first, the other systems' as links, and the patch apart", () => {
+  const plan = s => { const p = downloadPlan(files, s); return { main: p.main.map(d => d.label), others: p.others.map(d => d.label), patch: !!p.patch, hint: p.hint }; };
+  assert.deepEqual(plan("mac"), { main: ["App für Mac mit Apple-Chip", "App für Intel-Mac"], others: ["App für Windows", "App für Linux", "App für Linux (.deb)"], patch: true, hint: "mac" });
+  assert.equal(downloadPlan(files, "mac").main[1].href, "https://example.invalid/GELUMPE_1.3.0_x64.dmg");
+  assert.equal(downloadPlan(files, "mac").main[0].file, ".dmg");
+  assert.deepEqual(plan("windows").main, ["App für Windows"]);
+  assert.equal(plan("windows").hint, "windows");
+  assert.deepEqual(plan("linux"), { main: ["App für Linux", "App für Linux (.deb)"], others: ["App für Mac mit Apple-Chip", "App für Intel-Mac", "App für Windows"], patch: true, hint: null });
+  assert.deepEqual(plan(null).main, [], "no app to guess on an unknown system");
+  assert.equal(plan(null).others.length, 5, "an unknown system still gets every file as a link");
+  assert.deepEqual(plan("ios").main, [], "an iPhone gets no Mac file");
+  assert.deepEqual(plan("android"), { main: [], others: ["App für Mac mit Apple-Chip", "App für Intel-Mac", "App für Windows", "App für Linux", "App für Linux (.deb)"], patch: true, hint: null }, "no APK in this release");
+  assert.deepEqual(downloadPlan([...files, { name: "GELUMPE_1.5.0_universal.apk", browser_download_url: "https://example.invalid/a.apk" }], "android").main.map(d => d.label), ["App für Android"]);
+  assert.deepEqual(downloadPlan([], "mac"), { main: [], others: [], patch: null, hint: null });
 });
 
 test("the carried notes fill in the versions GitHub no longer has, newest first; GitHub's own release wins", async () => {

@@ -4,6 +4,8 @@
 Korg 2.02 und Hacktribe, sowie auf Korgs blauer Electribe 2 als Mono-Aufnahme. **Offen:** Geräteabnahme,
 Kartenschreibzeiten und lange Sets. Ein Tester für die blaue Electribe ist vorhanden; sein Bericht steht aus.
 Dieser Stand ist noch keine Freigabe für das Gerät.
+Der blaue BLECHTRIBE-Satz enthält den DSP-Abgriff der Aufnahme zurzeit nicht, weil das Resampling der blauen dieselbe
+Stelle im DSP-Bootstrom belegt; dort meldet RECORD, dass der Patch fehlt. **Offen:** beide Abgriffe in einem Block.
 
 ## Passender App-Prüfer
 
@@ -72,7 +74,7 @@ Zähler hinter `#` zeigt es an; die Stille verdeckt den Fehler also nicht.
 Die endgültige Ringwahl wartet auf die Schreib- und Laufzeitmessungen am Gerät. Der Schreiber schreibt in Stücken von
 8 KiB, und neben dem CommandTask liest auch der UI-Frame den DSP-Ring; im Emulator übersteht eine Aufnahme so eine Karte,
 die 400 ms hängt (`native_stall_*`). Am Gerät ist das noch nicht geprüft. Die Kartenzugriffe von Sample Swap werden nach
-dessen Integration geprüft. Plugins lesen den Stand der Aufnahme über `korg.record` (läuft, Sekunden, Lücken, API 41);
+dessen Integration geprüft. Plugins lesen den Stand der Aufnahme über `korg.record` (läuft, Sekunden, Lücken, API 42);
 starten oder stoppen können sie sie nicht. Der spätere WAV-Player gehört nicht zu diesem Aufnahmestand. Die geplante neue Röhrenkurve ist ebenfalls noch nicht enthalten.
 
 Belege und offene Messwerte: [native Aufnahme](messungen/2026-11-17-native-aufnahme.md).

@@ -2,11 +2,12 @@
  * The Samples page: name and tune of a sample in RAM, sent through the same gate, rehearsal and
  * read-back as every other live edit. Logic: src/samples.mjs, src/sample-rules.mjs, src/plan.mjs.
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { toastFor } from "./toast.mjs";
 import { el } from "./fields.mjs";
 import { stateText, setStateText } from "./state.mjs";
 import { field, typeOf } from "../../src/map/index.mjs";
-import { SAMPLE_COUNT } from "../../src/samples.mjs";
+import { SAMPLE_COUNT, categoryName } from "../../src/samples.mjs";
 import { lintSample, TUNE_SEEN } from "../../src/sample-rules.mjs";
 import { ensureFirmware } from "../../src/korg.mjs";
 import { t } from "./i18n.mjs";
@@ -21,7 +22,7 @@ const SEVERITY = {
 const NAME = typeOf(field("sample.name"));
 
 export function samplesPage(root, { device, emulator, probe }) {
-  const state = { index: null, entry: null, name: "", tune: 0, nameError: null, tuneError: false, names: [], opening: 0 };
+  const state = { index: null, entry: null, name: "", tune: 0, nameError: null, tuneError: false, names: [], opening: 0, build: null };
 
   const intro = el("div", { className: "cee-sample-intro" }, [
     el("p", { textContent: t("samples.intro") }),
@@ -115,7 +116,7 @@ export function samplesPage(root, { device, emulator, probe }) {
 
   async function openSample(index) {
     const mine = ++state.opening;
-    const entry = await withSession(s => s.readSample(index).then(e => { state.source = where(s); return e; }));
+    const entry = await withSession(s => s.readSample(index).then(e => { state.source = where(s); state.build = s.firmware?.build; return e; }));
     if (!entry || mine !== state.opening) return;
     Object.assign(state, { index, entry, name: entry.name, tune: entry.tune, nameError: null, tuneError: false });
     number.value = String(index + 1);
@@ -195,7 +196,7 @@ export function samplesPage(root, { device, emulator, probe }) {
         ...fact(t("samples.fact.rate"), `${e.rate} Hz`),
         ...fact(t("samples.fact.length"), t("samples.fact.lengthValue", { bytes: e.pcmBytes })),
         ...fact(t("samples.fact.channels"), e.stereo ? t("sampleset.stereo") : t("sampleset.mono")),
-        ...fact(t("samples.fact.category"), String(e.category)),
+        ...fact(t("samples.fact.category"), categoryName(e, state.build)),
         ...fact(t("samples.fact.import"), String(e.importNumber)),
         ...fact(t("samples.fact.oneShot"), e.oneShot ? t("common.yes") : t("common.no")),
       ]),
@@ -252,12 +253,13 @@ export function samplesPage(root, { device, emulator, probe }) {
     sendButton.disabled = undoButton.disabled = true;
     const release = s.reserve();
     let p = null;
+    const finish = beginTransfer({ feature: "samples", route: "usb" });
     try {
       await ensureFirmware(s, emulator.baseFirmware);
       await s.idle();
       const edit = buildEdit();
       const checked = await s.check(edit);
-      if (checked.verdict === "blocked") { showBlocked(checked.reasons); return; }
+      if (checked.verdict === "blocked") { finish("unavailable"); showBlocked(checked.reasons); return; }
       if (checked.verdict === "confirm") {
         const text = checked.reasons.map(r => `${SEVERITY[r.severity] ? t(SEVERITY[r.severity][1]) : r.severity}: ${r.message}`).join("\n");
         const yes = await window.ui.confirm({ title: t("samples.confirm.title"), text, confirmLabel: t("backup.send.confirm"), danger: false });
@@ -265,8 +267,9 @@ export function samplesPage(root, { device, emulator, probe }) {
       }
       p = progress(t("samples.job.name", { n: state.index + 1 }));
       const result = await s.apply(edit, { confirmed: checked.token, onStep: p.step });
-      if (result.needsConfirmation) { p.done(false, t("backup.changed")); return; }
-      if (result.gate?.verdict === "blocked") { p.done(false, t("samples.blockedByGate")); showBlocked(result.gate.reasons); return; }
+      if (result.needsConfirmation) { finish("unavailable"); p.done(false, t("backup.changed")); return; }
+      if (result.gate?.verdict === "blocked") { finish("unavailable"); p.done(false, t("samples.blockedByGate")); showBlocked(result.gate.reasons); return; }
+      finish(result.ok ? "success" : "error");
       if (result.ok) {
         await reread(s);
         p.done(true, t("samples.sent"));
@@ -279,9 +282,11 @@ export function samplesPage(root, { device, emulator, probe }) {
       device.log?.(t("samples.failedLog", { n: state.index + 1, error: text }), "error");
       if (s.blocked) { showBlocked([{ severity: "error", code: "target-blocked", message: t("samples.decide", { reason: s.blocked }) }]); device.showDecision?.(); }
     } catch (e) {
+      finish("error", { error_code: "failed" });
       if (p) p.done(false, e.message);
       else say(e.message, "error");
     } finally {
+      finish("cancelled");
       release();
       refreshVerdict();
       undoButton.disabled = !canUndo();

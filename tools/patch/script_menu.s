@@ -35,7 +35,7 @@
 .equ M_BL_ON, 0xC4
 .equ M_BL_PWM, 0xC8
 .equ M_BL_N, 0xCC
-.equ M_BL_CLR, 0xD0
+.equ M_BL_CLR, 0xD0            ; 4 bytes: per channel (red, green, blue) the PWM tick its pin goes off, 1 to 14, 0 a plain pin
 .equ MX_INTENS, -0x20          ; the 32 bytes in front of MENU_STATE: byte, INTENSITY of the backlight 0 to 15
 .equ MX_SAVE, -0x1F            ; byte, SAVE LIGHT: 0 the firmware's own dim in power save, 1 to 15 the backlight at that intensity
 .equ MX_OVER, -0x1E            ; byte, OVERLAP of the pad colours (0 the colour that is left)
@@ -45,10 +45,10 @@
 .equ MX_LOUD_PHASE, -0x17      ; 2 bytes (low, high), the hue of METER LOUD RAINBOW in 1/256 steps, a round a bar at the tempo
 .equ METER_OFF, 9              ; METER STILL only: the still meter stays dark (bit 1 of byte 5 of the settings file)
 .equ METER_RAINBOW, 8          ; METER STILL and LOUD: the colours turn round the wheel (STILL bit 30 of the settings flags, LOUD bit 0 of byte 5)
-.equ MX_SAVE_CLR, -0x14        ; 16 bytes, the pins the PWM clears at tick n in power save
+.equ MX_SAVE_CLR, -0x14        ; 4 bytes, as M_BL_CLR for power save; -0x10 to -0x05 behind them are free (the table was 16 bytes)
 .equ MX_FLAGS2, -0x15          ; byte, byte 7 of a version 4 settings file (FLAGS2_*), 0 without one
 .equ FLAGS2_LOAD_METER, 1      ; LOAD METER on (CUSTOMIZATION)
-.equ FLAGS2_IDLE_OFF, 2        ; IDLE POWER SAVE off (POWER SAVE); clear is on, the default, so a file with the default stays version 3
+.equ FLAGS2_IDLE_OFF, 2        ; IDLE POWER SAVE OFF in the file (POWER SAVE); clear is ON or BATTERY ONLY; in RAM M_IDLE holds the page and this bit stays clear
 .equ FLAGS2_GLIDE_CHAIN, 4     ; GLIDE CHAIN on (FEATURES, script_glide.s)
 .equ FLAGS2_GLIDE_SWITCH, 8    ; GLIDE SWITCH on (FEATURES, script_glide.s)
 .equ FLAGS2_GLIDE, 12
@@ -62,7 +62,14 @@
 .equ M_STATUS_CARD_BUSY, 0x59
 .equ M_PC, 0x158              ; a word between where the two settings buffers were up to 1.3.7 (now at MENU_FILE_A, MENU_FILE_B)
 .equ PS_SETTING, 0xC0180F10
+.equ M_IS_STEP, 0xDC          ; byte: IMPORT SAMPLE (kind 68, the blue): 0 the browser of the .wav files, 1 the [User] number the file goes to
+.equ M_IS_K, 0xDD             ; byte: that number, 1 to one behind the last [User] sample (at most US_MAX)
+.equ M_UE, 0xDF              ; byte: SAMPLE EDIT (kind 69, the blue): bits 0 to 6 the [User] sample it edits, bit 7 set while a point or TUNE changed since the file has it
+.equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE (menu_brw_mode)
+.equ US_MAX, 64               ; the [User] group's records (tools/patch/user_samples.py USER_MAX)
+.equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
 .equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe
+.equ M_SPLASH_OPEN, 0x10E     ; byte: 1 while SPLASH IMPORT shows the browser of the .bmp files (ENTER opened it), 0 "press [ Enter ]"
 .equ M_TM, 0x15C              ; the other word of that gap: the page TAP MOTION, 1 on (the default), 0 off, 2 once
 .equ TM_SETTING, 0xC0188F00   ; the setting word of the patch tap-motion: never written (FFFFFFFF) or 1 is on, 0 is off, 2 is once
 .equ M_NA, 0xFC               ; the page NOTE ASSIST, 1 on (the default), 0 off
@@ -83,6 +90,12 @@
 .equ BRW_NOEXT, 0x40          ; the name without its extension,
 .equ BRW_HOLLOW, 0x80         ; the page icon without its lines (a plugin that is not running)
 .equ BRW_FILE, 8
+.equ BRW_FOLDER, 9            ; the firmware's folder icon (one pixel lower than the file icon) and its Upper Folder icon
+.equ BRW_UPPER, 7
+.equ TITLE_FOLDER, 0x80       ; in the last byte of an entry of LIST_TITLES (IMPORT SAMPLE): the name is a folder's,
+.equ TITLE_UPPER, 0x40        ; or Upper Folder; the low six bits are the length
+.equ WAV_FILE, 0x80           ; IMPORT SAMPLE's browser (US_API +20): its folder at +0, the path of the entry taken at +WAV_FILE
+.equ WAV_DIR_MAX, 95          ; a folder is opened only up to this length, so a name of 31 behind it still fits WAV_FILE
 .equ BRW_NOTE_Y, 54
 .equ M_KP, 0x104              ; the page KEY PADS, 1 on (the default), 0 off (script_shortcuts.s reads it); bit 4 of byte 5 of the settings file is OFF
 .equ M_FT, 0x1C0              ; the page FILTER TOGGLE, 1 on (the default), 0 off (script_shortcuts.s reads it); bit 5 of byte 5 of the settings file is OFF
@@ -135,11 +148,17 @@
 ; P0.L in the DSP boot stream in RAM (TUBE_MARK) holds the routine's address (TUBE_MARK_ON); both are per build (script_hooks.py)
 .equ M_TUBE_DRIVE, 0x1C5      ; byte: TUBE DRIVE 1 to 7, also while TUBE is OFF; 0 before a file with TUBE ON was read: TUBE_DEFAULT
 .equ M_TUBE_SENT, 0x1C6       ; byte: the TUBE field the DSP holds plus TUBE ASYM times 8 (0 OFF: the boot stream leaves the block zero)
+.equ LED_DIM_TOP, 5            ; LED DIMMING: the brightest stage of the page (led_dim_code has one byte per stage 0 to 5)
 .equ M_TUBE_ASYM, 0x1C7       ; byte: TUBE ASYM 0 to 7 xor TUBE_ASYM_DEFAULT, as bits 5 to 7 of byte 4 of a version 5 settings file hold it (0 without one: the default)
 .equ TUBE_DEFAULT, 5
 .equ TUBE_ASYM_DEFAULT, 4    ; the TUBE ASYM a file without the field has; the field holds TUBE ASYM xor this, so the default writes no version 5
 .equ TUBE_PARAM, 0xFF803FD8   ; the 10 words the ARM writes (tools/dsp/tube_model.py PARAM): gp, then a TUBE DRIVE row of tube_rows
 .equ TUBE_ASYM_SHIFT, 5       ; byte 4 of a version 5 settings file: bits 0 to 4 the version, bits 5 to 7 TUBE ASYM
+.equ M_IDLE, 0x156           ; byte: the page IDLE SAVE, IDLE_OFF, IDLE_ON or IDLE_BATT (the default without a settings file); script_idle.s reads it
+.equ IDLE_OFF, 0
+.equ IDLE_ON, 1
+.equ IDLE_BATT, 2
+.equ IDLE_BATT_BIT, 0x80      ; byte 6 of a version 6 settings file: bit 7 IDLE SAVE BATTERY ONLY (the count is bits 0 to 6, at most 64)
 .equ M_FL_KEY, 0x157          ; byte: the key that answered the question, set by menu_ask_input: 1 EXIT, 2 MENU
 .equ FLASH_SET_A, 0x7FD000
 .equ FLASH_SET_B, 0x7FE000
@@ -156,9 +175,8 @@
 .equ SETTINGS_SIZE, 24
 .equ SETTINGS_SIZE_V1, 20
 .equ SETTINGS_MAX, 24+4*MENU_MAX_TRUST    ; the size of each settings buffer, MENU_FILE_A and MENU_FILE_B
-.equ SETTINGS_VERSION, 6      ; the newest version read; 6 written only when NATIVE RECORDING is ON, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
-.equ SETTINGS_COUNT, 0x7F      ; byte 6 of version 4 to 6: the count of the checksums (up to MENU_MAX_TRUST)
-.equ SETTINGS_NR_ON, 0x80      ; bit 7 of byte 6 of a version 6 settings file: NATIVE RECORDING ON (FEATURES, recording_runtime.s)
+.equ SETTINGS_VERSION, 7      ; the newest version read; 7 written only when NATIVE RECORDING is ON, else 6 with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
+.equ SETTINGS_NR_VERSION, 7   ; a version 7 settings file is a version 6 one with NATIVE RECORDING ON (FEATURES, recording_runtime.s): byte 6 and 7 are full
 .equ NR_SETTING, 72            ; byte behind the recording context at NATIVE_RECORDING (script_hooks.py): 1 NATIVE RECORDING ON, else OFF (FF at power-on)
 .equ M_STATE_WORDS, 128
 .equ SWITCH_SCREEN, 0xC0083D28
@@ -176,13 +194,6 @@
 .equ SP_CODE, 0xC014FF00
 .equ SP_SETTING, 0xC014FFFC     ; FFFFFFFF (never written) or 1 is on, 0 is off; bit 2 of byte 5 of the settings file is OFF
 .equ VERSION_TEXT, 0xC014FCF0   ; the patch blech-version (tools/patch/blech_version.mjs): "BLECH 1.3.7", NUL padded, FF where the set does not have it
-; USER SAMPLES: the state of the patch user-samples (tools/patch/user_samples.py, US_STATE from the build profile, 0 where the build has
-; no such patch): samples loaded, samples left out, and the result of the start; FF where the set does not have the patch
-.equ US_LOADED, 0x00
-.equ US_REJECTED, 0x04
-.equ US_STATUS, 0x14
-.equ US_BAD, 4                  ; ST_NOTALL: the file is there but not a sample file
-.equ US_OK, 5                   ; ST_OK
 .equ MEDIA_CODE, 0xC01AD000    ; the loading animation's card entries (tools/patch/load_bar.py media_entry), FF where the set has no loading animation:
 .equ MEDIA_GET, MEDIA_CODE + 4  ; -> byte 14 of Media/loading.blla as the start read it, -1 without a valid file
 .equ MEDIA_SET, MEDIA_CODE + 8  ; (byte 14, FatFs file, &written) -> 0 written, -1 no file at the start, else FatFs's code
@@ -208,13 +219,32 @@
 .equ FS_OPENDIR, 0xC009E660
 .equ FS_READDIR, 0xC009E740
 .equ FS_CLOSEDIR, 0xC009E728
+.equ FV_CSIZE, 0x02             ; FatFs layout, the same in all three firmwares (f_open, f_read, f_readdir, dir_next): sectors of a cluster (byte),
+.equ FV_ID, 0x06                ; volume id (half),
+.equ FV_SSIZE, 0x0A             ; sector size (half),
+.equ FV_WINSECT, 0x30           ; the sector in the volume's window,
+.equ FV_WIN, 0x34               ; the window;
+.equ FD_INDEX, 0x06             ; folder: index of the next entry (half),
+.equ FD_CLUST, 0x0C             ; its cluster,
+.equ FD_SECT, 0x10              ; its sector, 0 at the end of the folder;
+.equ FF_FLAG, 0x06              ; file: fs 0, id 4 (half), flag (byte, 1 read), error 7 (byte),
+.equ FF_FPTR, 0x08              ; read position,
+.equ FF_FSIZE, 0x0C             ; size,
+.equ FF_SCLUST, 0x10            ; start cluster,
+.equ FF_CLUST, 0x14             ; cluster of the read position,
+.equ FF_DSECT, 0x18             ; the sector in its buffer, 0 none,
+.equ FF_DIR_SECT, 0x1C          ; the sector of its folder entry,
+.equ FF_DIR_PTR, 0x20           ; the entry,
+.equ FF_BUF, 0x24               ; its sector buffer
 .equ LIST_DIR, LIST_WORK      ; the folder object, the file info, the long name and the path of the list live in LIST_WORK
 .equ LIST_INFO, LIST_WORK+0x40  ; (tools/patch/script_hooks.py, behind the settings in MORE2), absolute addresses
 .equ LIST_LFN, LIST_WORK+0x80
 .equ LIST_PATH, LIST_WORK+0xC0
 .equ LIST_ORD, LIST_WORK+0x100  ; byte per listed file: its place among the names menu_dir_next passes, in the order of the folder
 .equ LIST_MORE, LIST_WORK+0x140 ; byte: 1 when the folder has more plugin files than LIST_MAX (the list says so on a last page); FF until read
-.equ LIST_WORK_SIZE, 0x144
+.equ LIST_BEFORE_CLUST, LIST_WORK+0x144 ; the folder's cluster and next index before the last f_readdir (menu_dir_next, menu_list_entry)
+.equ LIST_BEFORE_INDEX, LIST_WORK+0x148
+.equ LIST_WORK_SIZE, 0x14C
 .equ LIST_MAX, 64               ; as many as the settings' checksum list holds (MENU_MAX_TRUST)
 .equ LIST_ORD_MAX, 255          ; a file behind 255 names that look like plugins is not listed (LIST_MORE)
 .equ LIST_TITLES, 0x300         ; in HOOK_CARD: the plugin name in the header of each listed file, 16 bytes each, up to LIST_DESC
@@ -229,10 +259,22 @@
 .equ M_LEVEL_GLOBAL, 7        ; level 7: the page PLUGIN RUNTIME, shown as the last page of the firmware's GLOBAL PARAMETERS (screen 9)
 .equ M_LEVEL_DU, 8            ; level 8: our pages of DATA UTILITY, shown behind the firmware's last function (screen 15)
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
-.equ M_LEVEL_RECORD, 10       ; level 10: the native recording screen (recording_ui.s), no settings page
+.equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
+.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
+.equ M_LEVEL_CUT, 13          ; level 13: the pages CUT and CUT BY of the selected part, behind the Part menu's last page (script_cut.s)
+.equ M_LEVEL_RECORD, 14       ; level 14: the native recording screen (recording_ui.s, recording_ui_synth.s), no settings page
+.equ UE_PAGES, 10             ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK, DELETE SAMPLE
+.equ UE_DELETE, 9             ; the page DELETE SAMPLE: M_STATUS SE_ASK while it asks "Are You Sure ?" (US_SURE, the synth's literal of Korg's text)
+.equ UE_DELETED, 0x5B          ; M_STATUS after DELETE SAMPLE: "deleted"
 .equ SE_ENTRY, 37             ; SAMPLE EDIT's screen with "press [Enter]", where its EXIT goes
-.equ MENU_RING_TAIL, 1 + HAS_SYNC   ; the page of Blechy and SYNC GROUP are pages the firmware's ring does not have (BLECH is M_COUNT)
+.equ SE_ASK, 0x58             ; M_STATUS on TURN MONO (level 9, script_sample_edit.s): "Are You Sure ?", the next ENTER or WRITE converts
+.equ SE_DONE, 0x59            ; M_STATUS on TURN MONO: converted, the page stays until EDIT or EXIT leaves it
+.equ SE_PLAYING, 0x5A         ; M_STATUS on TURN MONO: refused while the sequencer runs
+.equ CUT_PAGES, 2             ; CUT and CUT BY (level 13)
+.equ MENU_RING_TAIL, 1 + HAS_SYNC + CUT_PAGES   ; the page of Blechy, SYNC GROUP, CUT and CUT BY are pages the firmware's ring does not have (BLECH is M_COUNT)
 .equ MENU_SYNC_AT, 15         ; the counter's index of SYNC GROUP: behind the 15 pages of the Pattern menu, the Part menu's pages move up by one
+.equ MENU_CUT_AT, 23          ; the firmware's index of STEP EDIT, behind the 8 pages of the Part menu: CUT and CUT BY take it and the next, all behind move up by two
+.equ MX_CUT_PART, -0x10       ; byte in front of MENU_STATE: the part the page CUT or CUT BY shows (cut_frame redraws when the selected part changes)
 .equ GLOBAL_PAGES, 20         ; the pages of GLOBAL PARAMETERS (screen 9) and its counter "n/20"; PLUGIN RUNTIME is one more
 .equ GLOBAL_PARAM, 0xC0691240 ; -> the Global parameter object; 0xC007B084(object, page) sets the page screen 9 opens on
 .equ DU_LAST_AT, 0xC0691228   ; the function DATA UTILITY's list (screen 15) opens on
@@ -303,6 +345,8 @@ menu_arm_zero:
     str r0, [r4, #M_FT]
     str r0, [r4, #M_AS]
     str r0, [r4, #M_INV]        ; DISPLAY INVERT is ON without a settings file: a light trail on dark smears less
+    mov r0, #IDLE_BATT          ; IDLE SAVE is BATTERY ONLY without a settings file; a file from before keeps ON or OFF
+    strb r0, [r4, #M_IDLE]
     mvn r0, #0
     str r0, [r4, #M_INV_HW]     ; -1 until the settings are read: a page written while the card is read sends no polarity (menu_arm_load sets 0)
     mov r0, #0x38
@@ -402,6 +446,7 @@ card_watch_settled:
     str r1, [r0]
     mov r0, #CARD_DONE
     str r0, [r4, #M_CARD]
+    bl menu_working             ; the card is mounted and its settings read: Working... while it takes
     mov r7, #0
     ldr r0, [r4, #M_FL]
     bic r0, r0, #FL_SAVE        ; the settings of the card before are not written any more
@@ -416,6 +461,9 @@ card_watch_read:
     bl menu_settings_load
     str r5, [r4, #M_EFF_RUN]
     str r6, [r4, #M_EFF_MFX]
+    mov r5, r0
+    bl menu_working_end
+    mov r0, r5
     cmp r8, #0
     beq card_watch_loaded
     ldr r1, =SD_INIT_LOCK
@@ -592,16 +640,18 @@ acmd41_round:
 .pool
 
 ; ---- settings file: settings.a.bin and settings.b.bin alternate, the newer valid one is read.
-; magic, version u16 (1, 2, 3 or 4), count u16 (version 4: byte 6 alone, byte 7 the second flag byte FLAGS2_*; the checksums of the foreign scripts the user allowed), generation u32, flags u32 (bit 0 scripts,
+; magic, version u16 (1 to 7), count u16 (version 4 to 7: byte 6 alone, version 6 and 7 with bit 7 IDLE SAVE BATTERY ONLY, byte 7 the second flag byte FLAGS2_*; the checksums of the foreign scripts the user allowed), generation u32, flags u32 (bit 0 scripts,
 ; bit 1 MFX 2, bit 2 the pattern confirmation is OFF, bit 3 TAP MOTION is OFF, bit 5 TAP MOTION is ONCE (only when bit 3 is clear), bit 4 NOTE ASSIST is OFF: a file without the bit, or no file, means ON; byte 5: bit 0 METER LOUD RAINBOW, bit 1 METER STILL OFF, bit 2 STEREO 1 PAD OFF, bit 3 LAST PATTERN OFF, bit 4 KEY PADS OFF, bit 5 FILTER TOGGLE OFF, bit 6 KNOB LEDS OFF (it was HT OSC OFF on develop for half a day before 1.4.5, no release wrote it), bit 7 AUTO SAVE OFF), version 2 to 4 only: look u32 (bits 0 to 1 bottom LED mode 0 METER 1 COLOR 2 OFF, bits 4 to 15 LED red, green, blue
 ; level 0 to 15 each, all zero means the stock colours, bits 16 to 27 backlight red, green, blue level 0 to 15 each, all zero
 ; means the stock white, bit 28 the display inverted (no file or a version 1 file: inverted), bits 2 to 3 and 29 to 30 the pad colours (tools/patch/pad_colors.py); the pages show an all-zero triple as 15 each: a missing file or a zero word is the stock state, which is what the device shows, full light), count checksums u32, CRC-32 of
 ; everything before it: version 1 20 to 84 bytes, version 2 24 to 88 bytes (both up to 16 checksums), version 3 24 to 280 bytes (up to
 ; 64, MENU_MAX_TRUST), version 4 the same as 3, version 5 the same as 4 with TUBE ASYM xor 4 (1 to 7) in bits 5 to 7 of byte 4 (the version is
-; bits 0 to 4), version 6 the same as 5 with NATIVE RECORDING ON in bit 7 of byte 6 (the count is bits 0 to 6). Written as version 6 while
-; NATIVE RECORDING is ON, else as version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3;
-; versions 1 to 6 are read. A BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one
-; up to 1.5 not version 6 (it takes the other copy or the defaults).
+; bits 0 to 4), version 6 the same as 5 with IDLE SAVE BATTERY ONLY in bit 7 of byte 6, version 7 the same as 6 with NATIVE RECORDING ON
+; (the version alone says it: bytes 5 to 7 have no bit left). Written as version 7 while NATIVE RECORDING is ON, else as version 6 with
+; BATTERY ONLY, else as version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions
+; 1 to 7 are read. A BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one up to
+; 1.4.8 not version 6, one up to 1.5 not version 7 (it takes the other copy or the defaults). IDLE SAVE in a file without the bits of
+; version 6 is ON or OFF: a file from before keeps it.
 ; Called from the card hook wrapper after menu_arm, before the script loader reads M_EFF_RUN.
 menu_settings_load:
     push {r4-r8, lr}
@@ -669,18 +719,31 @@ menu_load_apply:
     ldrbhs r1, [r0, #7]
     movlo r1, #0
     and r1, r1, #FLAGS2_KNOWN
+    mov r2, #IDLE_ON            ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of version 6 and 7, else ON
+    ldrb r3, [r0, #4]
+    and r3, r3, #0x1F
+    cmp r3, #6
+    cmpne r3, #7
+    bne menu_load_idle
+    ldrb r3, [r0, #6]
+    tst r3, #IDLE_BATT_BIT
+    movne r2, #IDLE_BATT
+menu_load_idle:
+    tst r1, #FLAGS2_IDLE_OFF
+    movne r2, #IDLE_OFF
+    strb r2, [r4, #M_IDLE]
+    bic r1, r1, #FLAGS2_IDLE_OFF  ; in RAM M_IDLE alone says it
     strb r1, [r4, #MX_FLAGS2]
     movs r1, r1, lsr #FLAGS2_TUBE_SHIFT   ; TUBE ON: its TUBE DRIVE; OFF keeps the one of this power-on
     strbne r1, [r4, #M_TUBE_DRIVE]
     ldrb r1, [r0, #4]           ; TUBE ASYM: bits 5 to 7 of byte 4 of version 5 and 6 (menu_record_check let only those versions have them)
     mov r1, r1, lsr #TUBE_ASYM_SHIFT
     strb r1, [r4, #M_TUBE_ASYM]
-    ldrb r1, [r0, #4]           ; NATIVE RECORDING: bit 7 of byte 6 of version 6, OFF in older versions
+    ldrb r1, [r0, #4]           ; NATIVE RECORDING: ON in a version 7 file (SETTINGS_NR_VERSION), OFF in older versions
     and r1, r1, #0x1F
-    cmp r1, #6
-    ldrbeq r1, [r0, #6]
+    cmp r1, #SETTINGS_NR_VERSION
+    moveq r1, #1
     movne r1, #0
-    mov r1, r1, lsr #7
     ldr r2, =NATIVE_RECORDING
     strb r1, [r2, #NR_SETTING]
     ldr r1, [r0, #12]
@@ -810,7 +873,7 @@ menu_load_meter:
     bl menu_pc_call
     pop {r0-r3}
     ldrb r1, [r0, #6]
-    and r1, r1, #SETTINGS_COUNT ; version 6 keeps NATIVE RECORDING in bit 7
+    and r1, r1, #0x7F           ; bit 7 of a version 6 or 7 file is IDLE SAVE BATTERY ONLY, the count is at most 64
     str r1, [r4, #M_TRUST_N]
     ldr r2, =MENU_TRUST
     ldrb r3, [r0, #4]
@@ -936,23 +999,23 @@ menu_flash_read_take:
 menu_flash_read_out:
     pop {r6-r8, pc}
 
-; r0 = a copy of FLASH_SET_LEN bytes from the flash -> r0 = 0x10000 | its generation when it is a whole record of version 3, 4 or
-; 5 with tag and checksum, 0 otherwise (erased flash, a torn write). r5 = card scratch. Keeps r4 to r11.
+; r0 = a copy of FLASH_SET_LEN bytes from the flash -> r0 = 0x10000 | its generation when it is a whole record of version 3 to 7
+; with tag and checksum, 0 otherwise (erased flash, a torn write). r5 = card scratch. Keeps r4 to r11.
 menu_flash_check:
     push {r4, r6, r7, lr}
     mov r7, r0
     ldrb r0, [r7, #4]
-    and r0, r0, #0x1F           ; version 5 and 6: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
+    and r0, r0, #0x1F           ; version 5 to 7: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
     sub r0, r0, #3
-    cmp r0, #3
+    cmp r0, #4
     bhi menu_flash_check_fail
-    ldrb r1, [r7, #7]           ; version 3: the high byte of the count; version 4 to 6: the second flag byte, the count is byte 6 alone
+    ldrb r1, [r7, #7]           ; version 3: the high byte of the count; version 4 to 7: the second flag byte, the count is byte 6 alone
+    ldrb r2, [r7, #6]
+    cmp r0, #3                  ; version 6 and 7: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY
+    andhs r2, r2, #0x7F
     cmp r0, #0
     movne r1, #0
-    cmp r0, #3                  ; version 6: bit 7 of byte 6 is NATIVE RECORDING
-    ldrb r0, [r7, #6]
-    andeq r0, r0, #SETTINGS_COUNT
-    orr r0, r0, r1, lsl #8
+    orr r0, r2, r1, lsl #8
     cmp r0, #MENU_MAX_TRUST
     bhi menu_flash_check_fail
     mov r6, #SETTINGS_SIZE
@@ -994,7 +1057,7 @@ menu_file_read:
     mov r0, r6
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_read_fail
     mov r0, r6
@@ -1002,11 +1065,11 @@ menu_file_read:
     mov r2, #SETTINGS_MAX
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r4, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r4, #0
     bne menu_read_fail
     ldr r4, [r5, #CARD_BR]
@@ -1027,26 +1090,27 @@ menu_record_body:
     ldrb r1, [r7, #5]
     bics r1, r1, #0xFF          ; byte 5: only bit 0 (LOUD RAINBOW), bit 1 (STILL OFF), bit 2 (STEREO 1 PAD OFF), bit 3 (LAST PATTERN OFF), bit 4 (KEY PADS OFF), bit 5 (FILTER TOGGLE OFF), bit 6 (KNOB LEDS OFF) and bit 7 (AUTO SAVE OFF) may be set
     bne menu_read_fail
-    movs r1, r0, lsr #TUBE_ASYM_SHIFT   ; bits 5 to 7 of byte 4: TUBE ASYM, only in version 5 and 6
+    movs r1, r0, lsr #TUBE_ASYM_SHIFT   ; bits 5 to 7 of byte 4: TUBE ASYM, only in version 5 to 7
     and r0, r0, #0x1F
-    cmpne r0, #5
-    cmpne r0, #6
-    bne menu_read_fail
-    sub r0, r0, #1              ; version 1 to 6
+    beq menu_record_version
+    cmp r0, #5
+    blo menu_read_fail
+menu_record_version:
+    sub r0, r0, #1              ; version 1 to 7
     cmp r0, #SETTINGS_VERSION-1
     bhi menu_read_fail
     cmp r0, #0
     moveq r2, #SETTINGS_SIZE_V1
     movne r2, #SETTINGS_SIZE
-    cmp r0, #2                  ; version 3 and 4: up to 64 checksums
+    cmp r0, #2                  ; version 3 to 7: up to 64 checksums
     movhs r3, #MENU_MAX_TRUST
     movlo r3, #MENU_MAX_TRUST_V2
     ldrb r1, [r7, #7]
-    cmp r0, #3                  ; version 4 to 6: byte 7 is the second flag byte, the count is byte 6 alone
+    cmp r0, #3                  ; version 4 to 7: byte 7 is the second flag byte, the count is byte 6 alone
     movhs r1, #0
-    cmp r0, #5                  ; version 6: bit 7 of byte 6 is NATIVE RECORDING
+    cmp r0, #5                  ; version 6 and 7: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY (IDLE_BATT_BIT)
     ldrb r0, [r7, #6]
-    andeq r0, r0, #SETTINGS_COUNT
+    andhs r0, r0, #0x7F
     orr r0, r0, r1, lsl #8
     cmp r0, r3
     bhi menu_read_fail
@@ -1165,8 +1229,14 @@ menu_save_sp_done:
     cmp r11, #1
     cmpne r11, #2
     moveq r9, #0
-    strb r9, [r7, #6]
+    ldrb r12, [r4, #M_IDLE]     ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of a version 6 or 7 file, ON neither
+    mov r0, r9
+    cmp r12, #IDLE_BATT
+    orreq r0, r0, #IDLE_BATT_BIT
+    strb r0, [r7, #6]
     ldrb r0, [r4, #MX_FLAGS2]
+    cmp r12, #IDLE_OFF
+    orreq r0, r0, #FLAGS2_IDLE_OFF
     strb r0, [r7, #7]
     cmp r0, #0                  ; version 4 only with a bit in byte 7: without one the record is a version 3 file
     moveq r0, #3
@@ -1174,13 +1244,12 @@ menu_save_sp_done:
     ldrb r1, [r4, #M_TUBE_ASYM] ; version 5 only with TUBE ASYM off its default: bits 5 to 7 of byte 4 (TUBE ASYM xor 4)
     cmp r1, #0
     movne r0, #5
-    ldr r2, =NATIVE_RECORDING   ; version 6 only with NATIVE RECORDING ON: bit 7 of byte 6
+    cmp r12, #IDLE_BATT         ; version 6 only with BATTERY ONLY (a BLECH up to 1.4.8 does not read it)
+    moveq r0, #6
+    ldr r2, =NATIVE_RECORDING   ; version 7 only with NATIVE RECORDING ON (a BLECH up to 1.5 does not read it)
     ldrb r2, [r2, #NR_SETTING]
     cmp r2, #1
-    moveq r0, #6
-    ldrbeq r2, [r7, #6]
-    orreq r2, r2, #SETTINGS_NR_ON
-    strbeq r2, [r7, #6]
+    moveq r0, #SETTINGS_NR_VERSION
     orr r0, r0, r1, lsl #TUBE_ASYM_SHIFT
     strb r0, [r7, #4]
     ldr r8, [r4, #M_GEN]
@@ -1341,11 +1410,11 @@ menu_save_trust_done:
     mov r2, r10
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     mov r9, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r9, #0
     bne menu_save_fail_r9
     ldr r0, [r5, #CARD_BR]
@@ -1696,16 +1765,14 @@ look_led_kind:
     bl menu_backlight_now
     pop {r4-r8, pc}
 
-; r1 = intensity 0 to 15, r5 = a table of 16 bytes, the three levels of the colour at sp (the caller's push): the levels scaled
-; by the intensity go into the table -> r12 = the pins that light, r6 = 1 when a level needs the PWM. Clobbers r0 to r3.
+; r1 = intensity 0 to 15, r5 = a table of 4 bytes, the three levels of the colour at sp (the caller's push): per channel the level
+; scaled by the intensity, when it needs the PWM, goes into the table -> r12 = the pins that light, r6 = 1 when a level needs the PWM.
+; The table was 16 bytes (the pins per tick) and ran over M_SD_T0, M_FL_RETRY and the bytes of IMPORT SAMPLE and SAMPLE EDIT. Clobbers r0 to r3.
 look_triple:
     push {r7, lr}
     mov r7, r1
     mov r3, #0
     str r3, [r5]
-    str r3, [r5, #4]
-    str r3, [r5, #8]
-    str r3, [r5, #12]
     mov r12, #0
     mov r6, #0
     ldr r0, [sp, #8]
@@ -1733,7 +1800,7 @@ look_scale:
     bx lr
 
 ; r0 = level 0 to 15, r3 = the pin of the channel, r12 = pins that may light, r6 = 1 when a level needs the PWM,
-; r5 = the table of the pins the PWM clears at tick n
+; r5 = the table of the tick each channel's pin goes off (the pin 0x08, 0x10, 0x20 >> 4 is the channel's byte)
 look_channel:
     cmp r0, #0
     bxeq lr
@@ -1741,9 +1808,8 @@ look_channel:
     cmp r0, #15
     bxhs lr
     mov r6, #1
-    ldrb r2, [r5, r0]
-    orr r2, r2, r3
-    strb r2, [r5, r0]
+    mov r2, r3, lsr #4
+    strb r0, [r5, r2]
     bx lr
 ; r1 = an intensity 0 to 15 -> r1 scaled by the stage of IDLE POWER SAVE (script_idle.s): 4, 3, 2, 1 or 0 of 4 parts, rounded up,
 ; so a lit light stays lit until the stage goes dark. FF (before menu_arm) is no stage. Clobbers r2 and r3.
@@ -1892,6 +1958,11 @@ menu_du_prev:
     bl 0xC00623A8
     cmp r0, #0
     popeq {r4, pc}
+    mov r0, r4
+    mvn r1, #0
+    bl dug_korg_move
+    cmp r0, #0
+    popne {r4, pc}
     mov r0, #0
     bl menu_du_edge
     ldr pc, =0xC00623D4
@@ -1901,6 +1972,11 @@ menu_du_next:
     bl 0xC00623A8
     cmp r0, #0
     popeq {r4, pc}
+    mov r0, r4
+    mov r1, #1
+    bl dug_korg_move
+    cmp r0, #0
+    popne {r4, pc}
     mov r0, #DU_PAGES-1
     bl menu_du_edge
     ldr pc, =0xC006245C
@@ -1931,7 +2007,7 @@ menu_du_edge:
 ; BLECH stays a top-level screen for MENU navigation.
 @MENU_TOPLEVEL@
 ; 0xC006F094, WRITE on every screen: `push {r3, r4, r5, lr}`. Ours does not open
-; the pattern write window, except on the page SYNC GROUP: it is a setting of the pattern, WRITE saves the pattern as on its other pages.
+; the pattern write window, except on the pages SYNC GROUP, CUT and CUT BY: they are settings of the pattern, WRITE saves the pattern as on its other pages.
 menu_write:
     ldr r3, [r0, #0x1c]
     cmp r3, #MENU_SCREEN
@@ -1939,6 +2015,7 @@ menu_write:
     ldr r3, =MENU_STATE
     ldr r3, [r3, #M_LEVEL]
     cmp r3, #M_LEVEL_SYNC
+    cmpne r3, #M_LEVEL_CUT
     bxne lr
 menu_write_go:
     push {r3, r4, r5, lr}
@@ -1946,11 +2023,17 @@ menu_write_go:
 .pool
 ; 0xC008A83C and 0xC008A8A8, the page counters, r1 = index, r2 = total. While the menu is armed:
 ; - the ring's "n/29": the total grows by the page BLECH, the page of Blechy and SYNC GROUP; SYNC GROUP sits at 16 behind CHAIN
-;   REPEAT, so every page from the Part menu on moves up by one (BLECH is 31/32, Blechy 32/32);
+;   REPEAT, so every page from the Part menu on moves up by one; CUT and CUT BY sit behind the Part menu's last page, every page
+;   from STEP EDIT on moves up by two more (BLECH is 33/34, Blechy 34/34);
 ; - GLOBAL PARAMETERS' "n/20" grows by PLUGIN RUNTIME, DATA UTILITY's "n/14" (the blue: "n/11") by our pages there. Only those two
 ;   screens and the windows of their functions count to 20 and 14 (11 on the blue).
 menu_counter_new:
     push {r0, lr}
+    ldr r3, =DUG_STATE
+    ldr r0, [r3, #DUG_ACTIVE]
+    sub r0, r0, #1
+    cmp r0, #4
+    blls dug_constructor_index
     bl menu_counter_fix
     pop {r0, lr}
     mov r3, #0
@@ -1984,10 +2067,19 @@ menu_counter_fix:
     ldr r0, [r3, #M_COUNT]
     add r2, r2, r0
     add r2, r2, #MENU_RING_TAIL
+    cmp r1, #MENU_CUT_AT
+    addge r1, r1, #CUT_PAGES
     cmp r1, #MENU_SYNC_AT
     addge r1, r1, #HAS_SYNC
     bx lr
 menu_counter_du:
+    push {r1, lr}
+    mov r0, r1
+    bl dug_remember
+    bl dug_find
+    cmp r2, #0
+    popne {r0, pc}
+    pop {r1, lr}
     push {r1, lr}
     bl menu_du_count
     add r2, r0, #DU_PAGES
@@ -1999,6 +2091,11 @@ autosave_switch_hook:
     push {r0-r3, r12, lr}
     mov r0, r3
     mov r1, r4
+    ldr r2, =DUG_STATE
+    ldr r2, [r2, #DUG_ACTIVE]
+    sub r2, r2, #1
+    cmp r2, #4
+    blls dug_switch_context
     bl autosave_leave
     mov r0, r4
     bl card_place               ; the card symbol's place on the screen to come (script_battery.s)
@@ -2436,7 +2533,7 @@ bl_blue_go:
 .pool
 ; 0xC00289F4, the firmware's dim routine, called from the 2 kHz timer interrupt (0xC0025B60): `push {r4, r5, r6, lr}`.
 ; A backlight colour with a level between 1 and 14 is a software PWM of 16 ticks (8 ms, 125 Hz): at tick 0 the pins of all
-; lit channels go on, the pin of a channel goes off at the tick that equals its level (M_BL_CLR). Levels 0 and 15 and
+; lit channels go on, the pin of a channel goes off at the tick that equals its level (M_BL_CLR, a byte per channel). Levels 0 and 15 and
 ; the stock white need no PWM (M_BL_PWM is 0, nothing here runs). Not while the firmware dims.
 bl_pwm_hook:
     ldr r2, =objects_test_mode      ; the test mode keeps the light off: no dimming, no PWM
@@ -2484,8 +2581,18 @@ bl_pwm_run:
     mov r2, #3
     mov r3, r6
     bl GPIO_WRITE
+    b bl_pwm_done               ; no pin goes off at tick 0 (a level is 1 to 14; a byte of 0 is a channel without PWM)
 bl_pwm_clear:
-    ldrb r3, [r7, r4]
+    mov r3, #0
+    ldrb r2, [r7]
+    cmp r2, r4
+    orreq r3, r3, #0x08
+    ldrb r2, [r7, #1]
+    cmp r2, r4
+    orreq r3, r3, #0x10
+    ldrb r2, [r7, #2]
+    cmp r2, r4
+    orreq r3, r3, #0x20
     cmp r3, #0
     beq bl_pwm_done
     ldr r0, =GPIO_BASE
@@ -2696,6 +2803,19 @@ menu_construct:
     str r7, [r4, #0x28]
     str r7, [sp, #0x4]
     bl 0xC00614FC
+    ldr r3, =MENU_STATE         ; CUT and CUT BY: the firmware's part number widget ("Part:01"), as on the Part menu's pages
+    ldr r3, [r3, #M_LEVEL]
+    cmp r3, #M_LEVEL_CUT
+    bne menu_construct_browser
+    mov r0, #0x5C
+    bl 0xC0028DCC
+    mov r7, r0
+    bl CUT_PART_WIDGET
+    mov r0, r6
+    mov r1, r5
+    str r7, [sp, #0x4]
+    bl 0xC00614FC
+menu_construct_browser:
     mov r0, #56                 ; the browser's widget, last so it draws over the text lines (menu_brw_draw)
     bl 0xC0028DCC
     mov r7, r0
@@ -2721,6 +2841,7 @@ menu_brw_class:
     strb r1, [r0, #M_SPLASH_CACHE]
     mov r0, r4
     bl menu_show
+    bl se_pads                  ; level 9: the pads lit as on SAMPLE EDIT's own pages (script_sample_edit.s)
     mov r0, r4
     add sp, sp, #8
     pop {r4, r5, r6, r7, r8, pc}
@@ -2769,14 +2890,16 @@ menu_show:
 
 ; r0 = the kind of a page -> r0 = 1 when the setting the page shows is the one the file holds (menu_orig_snap), 0 when it was changed
 ; or the page shows no setting. Builds the record of the settings as they are (menu_settings_crc leaves it in MENU_FILE_A) and
-; compares the bits of orig_masks for that kind: byte 5, byte 7, the flags word and the look word of the record.
+; compares the bits of orig_masks for that kind: byte 5, byte 7, byte 6, the flags word and the look word of the record.
 menu_orig_flag:
+    cmp r0, #67                 ; SAMPLE EDIT's pages of level 9: against the firmware's snapshot of the sample (script_sample_edit.s)
+    beq se_orig
     push {r4, r5, lr}
     mov r4, r0
     sub r0, r4, #64
     cmp r0, #2
     bls menu_orig_tube
-    cmp r4, #68
+    cmp r4, #75
     beq menu_orig_nr
     ldr r5, =orig_masks
 menu_orig_find:
@@ -2799,6 +2922,12 @@ menu_orig_find:
     ldrb r3, [r1, #7]
     eor r2, r2, r3
     ldrb r3, [r5, #2]
+    ands r2, r2, r3
+    bne menu_orig_no
+    ldrb r2, [r0, #6]
+    ldrb r3, [r1, #6]
+    eor r2, r2, r3
+    ldrb r3, [r5, #3]
     ands r2, r2, r3
     bne menu_orig_no
     ldr r2, [r0, #12]
@@ -2848,15 +2977,14 @@ menu_orig_tube_asym:
     ldr r1, =MENU_STATE
     ldrb r2, [r1, #M_TUBE_ASYM]
     b menu_orig_tube_cmp
-; NATIVE RECORDING (68): NR_SETTING against bit 7 of byte 6 of a version 6 file
+; NATIVE RECORDING (75): NR_SETTING against the version of the file, 7 is ON (SETTINGS_NR_VERSION)
 menu_orig_nr:
     ldr r1, =MENU_FILE_B
     ldrb r3, [r1, #4]
     and r3, r3, #0x1F
-    cmp r3, #6
-    ldrbeq r3, [r1, #6]
+    cmp r3, #SETTINGS_NR_VERSION
+    moveq r3, #1
     movne r3, #0
-    mov r3, r3, lsr #7
     ldr r1, =NATIVE_RECORDING
     ldrb r2, [r1, #NR_SETTING]
     cmp r2, #1
@@ -2867,7 +2995,7 @@ menu_orig_tube_cmp:
     movne r0, #0
     pop {r4, r5, pc}
 .pool
-; per kind (menu_texts_fill): the kind, the bits of byte 5, the bits of byte 7, then the bits of the flags word and of the look word of the settings record
+; per kind (menu_texts_fill): the kind, the bits of byte 5, the bits of byte 7, the bits of byte 6, then the bits of the flags word and of the look word of the settings record
 orig_masks:
     .byte 0, 0, 0, 0                  ; PLUGIN RUNTIME: bit 0 of the flags
     .word 0x00000001, 0
@@ -2929,7 +3057,7 @@ orig_masks:
     .word 0, 0
     .byte 59, 0, FLAGS2_LOAD_METER, 0 ; LOAD METER: bit 0 of byte 7
     .word 0, 0
-    .byte 60, 0, FLAGS2_IDLE_OFF, 0 ; IDLE SAVE: bit 1 of byte 7, set is OFF
+    .byte 60, 0, FLAGS2_IDLE_OFF, IDLE_BATT_BIT ; IDLE SAVE: bit 1 of byte 7 OFF, bit 7 of byte 6 BATTERY ONLY
     .word 0, 0
     .byte 61, 0, FLAGS2_GLIDE_CHAIN, 0 ; GLIDE CHAIN: bit 2 of byte 7
     .word 0, 0
@@ -2960,8 +3088,26 @@ menu_brw_fill:
     beq menu_brw_plugins
     ldr r0, [r5, #M_PAGE]
     bl menu_kind
-    cmp r0, #22
+    cmp r0, #22                 ; SPLASH IMPORT once ENTER opened its browser
+    bne menu_brw_not_splash
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    bne menu_brw_splash
+    b menu_brw_off
+menu_brw_not_splash:
+    cmp r0, #68                 ; IMPORT SAMPLE while it lists the .wav files (ENTER opened it, M_SPLASH_OPEN)
+    bne menu_brw_off
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    beq menu_brw_off
+    ldrb r0, [r5, #M_IS_STEP]
+    cmp r0, #0
     beq menu_brw_splash
+    b menu_brw_off_keep         ; on the number the browser stays open behind it
+menu_brw_off:
+    mov r0, #0
+    strb r0, [r5, #M_SPLASH_OPEN]   ; any other page closes the browser of SPLASH IMPORT and IMPORT SAMPLE
+menu_brw_off_keep:
     mov r0, #0
     strb r0, [r5, #M_SPLASH_CACHE]
     strb r0, [r5, #M_BRW_ON]
@@ -3054,7 +3200,16 @@ menu_brw_row_bmp:
     cmp r0, #SPLASH_CACHED
     bhs menu_brw_row_card
     mov r1, r0
-    mov r2, #BRW_FILE+BRW_NOEXT
+    ldr r2, =HOOK_CARD+LIST_TITLES
+    add r2, r2, r0, lsl #4
+    ldrb r2, [r2, #15]
+    tst r2, #TITLE_UPPER
+    movne r2, #BRW_UPPER
+    bne menu_brw_row_icon
+    tst r2, #TITLE_FOLDER
+    movne r2, #BRW_FOLDER
+    moveq r2, #BRW_FILE+BRW_NOEXT
+menu_brw_row_icon:
     strb r2, [r11]
     add r0, r11, #1
     mov r2, #1
@@ -3063,7 +3218,9 @@ menu_brw_row_bmp:
 menu_brw_row_card:              ; behind the names kept: read from the folder
     bl splash_pick
     mov r1, r2
-    mov r2, #BRW_FILE+BRW_NOEXT
+    cmp r3, #1
+    moveq r2, #BRW_FOLDER
+    movne r2, #BRW_FILE+BRW_NOEXT
 menu_brw_row_name:
     strb r2, [r11]
     add r0, r11, #1
@@ -3192,7 +3349,10 @@ menu_brw_draw:
     str r0, [sp]
     mov r0, #0x40
     str r0, [sp, #4]
-    ldr r0, =str_brw_empty
+    ldrb r0, [r4, #M_BRW_WAV]
+    cmp r0, #0
+    ldreq r0, =str_brw_empty
+    ldrne r0, =str_brw_empty_wav
     mov r1, sp
     add r2, sp, #4
     bl 0xC003F904
@@ -3221,9 +3381,12 @@ menu_brw_draw_row:              ; as the firmware: colour and font again for eac
     ands r0, r7, #BRW_GLYPH
     beq menu_brw_draw_next
     str r0, [sp]
+    cmp r0, #BRW_FOLDER
+    addeq r0, r6, #1
+    movne r0, r6
+    str r0, [sp, #8]
     mov r0, #10
     str r0, [sp, #4]
-    str r6, [sp, #8]
     mov r0, sp
     add r1, sp, #4
     add r2, sp, #8
@@ -3355,6 +3518,10 @@ menu_brw_colour:
 .pool
 str_brw_empty:
     .asciz "NO .BMP FILE"
+str_brw_empty_wav:
+    .asciz "NO .WAV FILE"
+str_upper_folder:
+    .asciz "Upper Folder"
 str_brw_none:
     .byte 0
     .align 4
@@ -3396,12 +3563,18 @@ menu_tab_go:
     cmp r2, #M_LEVEL_GLOBAL     ; PLUGIN RUNTIME and our pages of DATA UTILITY carry the tabs of those screens
     ldreq r1, =str_tab_global
     cmp r2, #M_LEVEL_DU
+    cmpne r2, #M_LEVEL_DUG
     ldreq r1, =str_tab_du
     cmp r2, #M_LEVEL_SE         ; CATEGORY carries SAMPLE EDIT's own tab, the firmware's text
     ldreq r1, =se_tab
     ldreq r1, [r1]
+    cmp r2, #M_LEVEL_UE         ; the blue's SAMPLE EDIT, as the red's says Sample
+    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING
+    ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
+    cmp r2, #M_LEVEL_CUT        ; CUT and CUT BY are pages of the Part menu
+    ldreq r1, =str_tab_part
     ldr r0, [r5, #M_TABW]
     str r1, [r0, #0x38]
     pop {pc}
@@ -3418,9 +3591,11 @@ menu_texts_clear:
     subs r2, r2, #1
     bpl menu_texts_clear
     bl menu_kind
-    cmp r0, #69
+    cmp r0, #76
     beq nr_menu_text
     mov r7, r1
+    cmp r0, #71
+    beq dug_text
     cmp r0, #0
     beq menu_text_run
     cmp r0, #1
@@ -3447,6 +3622,14 @@ menu_texts_clear:
     beq menu_text_splash
     cmp r0, #23
     beq menu_text_splash
+    cmp r0, #68
+    beq menu_text_is
+    cmp r0, #69
+    beq menu_text_ue_entry
+    cmp r0, #70
+    beq menu_text_ue
+    cmp r0, #72
+    beq menu_text_rs
     cmp r0, #24
     beq menu_text_colour
     cmp r0, #25
@@ -3462,6 +3645,9 @@ menu_texts_clear:
     beq menu_text_over
     cmp r0, #33
     beq menu_text_mg
+    cmp r0, #73
+    cmpne r0, #74
+    beq cut_text
     cmp r0, #34
     beq menu_text_ledsave
     cmp r0, #35
@@ -3482,8 +3668,6 @@ menu_texts_clear:
     beq menu_text_ip
     cmp r0, #41
     beq menu_text_version
-    cmp r0, #55
-    beq menu_text_us
     cmp r0, #56
     beq menu_text_dev
     cmp r0, #42
@@ -3511,7 +3695,7 @@ menu_texts_clear:
     cmp r0, #61
     cmpne r0, #62
     beq menu_text_glide
-    cmp r0, #68
+    cmp r0, #75
     beq menu_text_nr
     cmp r0, #57
     cmpne r0, #58
@@ -3528,7 +3712,7 @@ menu_texts_clear:
 ; VERSION: the set's version text (the patch blech-version) as the title, the firmware this runtime is built for as the value, behind
 ; it what the start did with e2sFx.all ("HACKTRIBE FX"). The third row would be drawn on the row of the value, over the firmware.
 menu_text_version:
-    ldr r0, =EGG_WORK           ; after the egg's first show: NEW SAMPLE Unlocked for two seconds (script_egg.s)
+    ldr r0, =EGG_WORK           ; the egg's message: NEW SAMPLE Unlocked after its first show, or why the sample did not load (script_egg.s)
     ldrb r0, [r0, #M_EGG]
     cmp r0, #2
     beq menu_text_egg
@@ -3551,41 +3735,28 @@ menu_text_version:
     blne menu_copy
     pop {r4, r5, r6, r7, pc}
 menu_text_egg:
+    ldr r6, =EGG_WORK           ; why the message shows (M_EGG_FIRST): 0 the unlock, 2 no room for the sample, 3 the sequencer runs
+    ldrb r6, [r6, #M_EGG_FIRST]
+    cmp r6, #2
+    beq menu_text_egg_room
     add r0, r5, #M_TITLE
     ldr r1, =str_egg_new
     bl menu_copy
     add r0, r5, #M_VALUE
     ldr r1, =str_egg_unlocked
+    cmp r6, #3
+    ldreq r1, =str_egg_play
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; USER SAMPLES (55): what the start did with Sample/e2sSample.all, "2 LOADED", "2 OK 1 SKIPPED" with samples left out (too large for
-; the room or not 16-bit PCM), or "bad sample file". Only shown when the start found the file (menu_us_on).
-menu_text_us:
+menu_text_egg_room:
     add r0, r5, #M_TITLE
-    ldr r1, =str_us
+    ldr r1, =str_egg_room
     bl menu_copy
-    ldr r6, =US_STATE
     add r0, r5, #M_VALUE
-    ldr r1, [r6, #US_STATUS]
-    cmp r1, #US_OK
-    beq menu_text_us_ok
-    ldr r1, =str_us_bad
+    ldr r1, =str_egg_free
     bl menu_copy
-    pop {r4, r5, r6, r7, pc}
-menu_text_us_ok:
-    ldr r1, [r6, #US_LOADED]
-    bl menu_dec
-    ldr r1, [r6, #US_REJECTED]
-    cmp r1, #0
-    ldreq r1, =str_us_loaded
-    beq menu_text_us_end
-    push {r1}
-    ldr r1, =str_us_ok
-    bl menu_copy
-    pop {r1}
-    bl menu_dec
-    ldr r1, =str_us_skipped
-menu_text_us_end:
+    add r0, r5, #M_LINE3
+    ldr r1, =str_egg_retry
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
 ; DEV MODE (56): ON while DEV_FLAG holds DEV_MAGIC
@@ -3615,18 +3786,52 @@ menu_dev_state:
     moveq r0, #1
     movne r0, #0
     bx lr
-; -> r0 = 1 when the list has the row USER SAMPLES: the build has the patch's state (US_STATE) and the start found a sample file there
-; (loaded it, or found it was not one). Without the file, with EXIT at power-on or without the patch (FF) there is no row. Clobbers r1.
-menu_us_on:
-    ldr r1, =US_STATE
-    cmp r1, #0
-    moveq r0, #0
+; -> r0 = the vector of user-samples' run time code (US_API from the build profile: +0 IMPORT, +4 SET, +8 STORE, +12 US_MAGIC,
+; +16 INFO), 0 where the build has none or the set left it out (FF there). Clobbers r1.
+menu_us_api:
+    ldr r0, =US_API
+    cmp r0, #0
     bxeq lr
-    ldr r0, [r1, #US_STATUS]
-    cmp r0, #US_OK
-    cmpne r0, #US_BAD
-    moveq r0, #1
+    ldr r1, [r0, #12]
+    push {r2}
+    ldr r2, =US_MAGIC
+    cmp r1, r2
     movne r0, #0
+    pop {r2}
+    bx lr
+; r0 = a [User] number -> r0 = its name or 0 when there is no such sample, r1 = how many [User] samples there are, r2 = its record
+; of the run time table; 0, 0 and 0 without the run time code. Clobbers r3 and r12.
+menu_us_info:
+    push {r4, lr}
+    mov r4, r0
+    bl menu_us_api
+    movs r12, r0
+    moveq r1, #0
+    moveq r2, #0
+    popeq {r4, pc}
+    mov r0, r4
+    add r12, r12, #16
+    blx r12
+    pop {r4, pc}
+; r0 = 1 for the .wav files of IMPORT SAMPLE, 0 for the .bmp files of SPLASH IMPORT: what the browser lists (splash_open, splash_pick,
+; splash_cache); a change drops the names kept. Clobbers r1.
+menu_brw_mode:
+    ldr r1, =MENU_STATE
+    push {r2}
+    ldrb r2, [r1, #M_BRW_WAV]
+    cmp r2, r0
+    strbne r0, [r1, #M_BRW_WAV]
+    movne r2, #0
+    strbne r2, [r1, #M_SPLASH_CACHE]
+    pop {r2}
+    bx lr
+; -> r0 = the suffix the browser lists (menu_brw_mode). Clobbers r1.
+menu_brw_suffix:
+    ldr r1, =MENU_STATE
+    ldrb r0, [r1, #M_BRW_WAV]
+    cmp r0, #0
+    ldreq r0, =str_bmp
+    ldrne r0, =str_wav
     bx lr
 .pool
 ; the page BLECH in the ring and the groups of the list look like Data Util: the name as the title, "press  [ Enter ]" under it
@@ -3850,7 +4055,7 @@ menu_text_save:
     bleq menu_copy
     blne menu_dec
     b menu_text_look_line3
-; LED DIMMING (34): how much power save dims the LEDs, 0 (not at all) to 100 percent (off), from the patch pad-colors
+; LED DIMMING (34): how bright the LEDs stay in power save, stage 5 (not dimmed) to 1 (dimmest), 0 off, from the patch pad-colors
 menu_text_ledsave:
     add r0, r5, #M_TITLE
     ldr r1, =str_led_dim
@@ -3858,18 +4063,19 @@ menu_text_ledsave:
     mov r1, #28
     bl menu_pc_call
     bl led_dim_index
-    ldr r1, =led_dim_percent
-    ldrb r1, [r1, r0]
+    mov r1, r0
     add r0, r5, #M_VALUE
     bl menu_dec
-    ldr r1, =str_percent
-    bl menu_copy
     b menu_text_look_line3
-; r0 = the step pad_colors.py keeps (0 is 75 percent) -> r0 = its place in led_dim_percent. Clobbers nothing else.
+; r0 = the code pad_colors.py keeps (the percent of a BLECH up to 1.4.x, 0 never written) -> r0 = the stage 0 to 5 nearest to
+; it (led_dim_step). Clobbers nothing else.
 led_dim_index:
-    add r0, r0, #8
     cmp r0, #12
-    subhs r0, r0, #12
+    movhs r0, #0
+    push {r1}
+    ldr r1, =led_dim_step
+    ldrb r0, [r1, r0]
+    pop {r1}
     bx lr
 ; METER STILL, LOW, MID, LOUD (28 to 31): the zone's colour from the palette, STOCK the firmware's. r1 = the zone.
 menu_text_meter:
@@ -3920,8 +4126,9 @@ menu_text_colour:
     bl menu_copy
     b menu_text_look_line3
 
-; SPLASH IMPORT (22): the dial picks a .bmp file in KORG/blechtribe, ENTER reads it into the start image; SPLASH DRAW (23): ENTER
-; opens the editor; SPLASH RESET (35): ENTER drops the stored image, the start image of the firmware comes back
+; SPLASH IMPORT (22): "press [ Enter ]" first, ENTER opens the browser of the .bmp files in KORG/blechtribe (M_SPLASH_OPEN), the dial
+; picks one, ENTER reads it into the start image; SPLASH DRAW (23): ENTER opens the editor; SPLASH RESET (35): ENTER drops the stored
+; image, the start image of the firmware comes back
 menu_text_splash:
     mov r6, r0
     mov r0, #3
@@ -3934,7 +4141,13 @@ menu_text_splash:
     ldreq r1, =str_splash_reset
     bl menu_copy
     cmp r6, #22
-    beq menu_text_splash_pick
+    bne menu_text_splash_status
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    beq menu_text_splash_status
+    mov r0, #0                  ; the browser lists the .bmp files
+    bl menu_brw_mode
+    b menu_text_splash_pick
 menu_text_splash_status:
     ldr r1, [r5, #M_STATUS]
     cmp r1, #0
@@ -3958,7 +4171,10 @@ menu_text_splash_pick:          ; the name of the file the dial is on, or that t
     b menu_text_splash_value
 menu_text_splash_none:
     add r0, r5, #M_VALUE
-    ldr r1, =str_splash_nofile
+    ldrb r1, [r5, #M_BRW_WAV]
+    cmp r1, #0
+    ldreq r1, =str_splash_nofile
+    ldrne r1, =str_is_nofile
     bl menu_copy
     b menu_text_splash_value
 menu_text_splash_card:
@@ -3986,6 +4202,116 @@ menu_text_splash_value:
     cmp r1, #0
     bne menu_text_status_value
     pop {r4, r5, r6, r7, pc}
+; IMPORT SAMPLE (68, the blue): first the .wav files of KORG/blechtribe/Sample as SPLASH IMPORT shows its .bmp files, ENTER then
+; asks for the [User] number the file goes to: "n:" and the sample there now, or that the number is new (menu_us_pick)
+menu_text_is:
+    add r0, r5, #M_TITLE
+    ldr r1, =str_import_sample
+    bl menu_copy
+    ldrb r0, [r5, #M_IS_STEP]
+    cmp r0, #0
+    bne menu_text_is_k
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    beq menu_text_splash_status ; "press  [ Enter ]" until ENTER opens the browser
+    mov r0, #1
+    bl menu_brw_mode
+    b menu_text_splash_pick
+menu_text_is_k:
+    ldrb r0, [r5, #M_IS_K]
+    bl menu_us_info
+    mov r2, r0
+    ldrb r1, [r5, #M_IS_K]
+    add r0, r5, #M_VALUE
+    bl menu_us_pick
+    pop {r4, r5, r6, r7, pc}
+.pool
+
+; r0 = destination, r1 = a [User] number, r2 = the name of the sample there, or 0 when the number is new -> "2:(new)" or
+; "1:KICK", cut to the 14 characters the value line holds. The firmware draws the third line on the value's row from column 28
+; (menu_texts), so a number and its name share the value. Clobbers r0 to r3 and r12.
+menu_us_pick:
+    push {r4, r5, lr}
+    mov r4, r0
+    mov r5, r2
+    bl menu_dec
+    mov r1, #0x3A               ; ':'
+    strb r1, [r0], #1
+    movs r1, r5
+    ldreq r1, =str_is_new
+    sub r3, r0, r4
+    rsb r3, r3, #14             ; "100:" leaves 10
+    bl menu_copy_loop
+    pop {r4, r5, pc}
+.pool
+; SAMPLE EDIT (69, the blue): "press  [ Enter ]", or that there is no [User] sample to edit, or what the file said at EXIT
+menu_text_ue_entry:
+    add r0, r5, #M_TITLE
+    ldr r1, =str_sample_edit
+    bl menu_copy
+    ldr r1, [r5, #M_STATUS]
+    cmp r1, #0
+    bne menu_text_status_value
+    b menu_text_press
+; SAMPLE EDIT's pages (70, r7 the page): SELECT SAMPLE shows "n:" and the name (menu_us_pick); the points in sample frames, SAMPLE TUNE
+; -63 to 63, PLAY LEVEL +0dB or +12dB, ONE SHOT, REVERSE and DECLICK OFF or ON; what user-samples said in place of the value
+menu_text_ue:
+    add r0, r5, #M_TITLE
+    ldr r1, =ue_titles
+    ldr r1, [r1, r7, lsl #2]
+    bl menu_copy
+    ldr r1, [r5, #M_STATUS]
+    cmp r1, #SE_ASK
+    beq menu_text_ue_sure
+    cmp r1, #0
+    bne menu_text_status_value
+    ldrb r0, [r5, #M_UE]
+    and r0, r0, #0x7F
+    bl menu_us_info
+    cmp r2, #0
+    popeq {r4, r5, r6, r7, pc}
+    cmp r7, #0
+    cmpne r7, #UE_DELETE
+    bne menu_text_ue_field
+    mov r2, r0
+    ldrb r1, [r5, #M_UE]
+    and r1, r1, #0x7F
+    add r0, r5, #M_VALUE
+    bl menu_us_pick
+    pop {r4, r5, r6, r7, pc}
+menu_text_ue_field:
+    add r0, r5, #M_VALUE
+    ldr r3, =ue_fields          ; the field: F_START, F_LOOP, F_END, F_TUNE, F_LEVEL, F_REVERSE, F_ONESHOT, F_DECLICK
+    ldrb r3, [r3, r7]
+    cmp r3, #3
+    bhs menu_text_ue_flag
+    add r2, r2, #0x1C           ; U_START, U_LOOP, U_END: byte offsets of 16-bit values
+    ldr r1, [r2, r3, lsl #2]
+    mov r1, r1, lsr #1
+    bl menu_dec
+    pop {r4, r5, r6, r7, pc}
+menu_text_ue_flag:
+    add r2, r2, #0x2C           ; U_FLAGS: REVERSE, PLAY LEVEL, TUNE, one-shot
+    cmp r3, #3
+    bne menu_text_ue_switch
+    ldrsb r1, [r2, #2]
+    bl menu_dec
+    pop {r4, r5, r6, r7, pc}
+menu_text_ue_switch:
+    ldr r12, =ue_flag_at
+    ldrb r12, [r12, r3]
+    cmp r3, #4                  ; F_LEVEL
+    ldrb r3, [r2, r12]
+    beq menu_text_ue_level
+    cmp r3, #0
+    ldreq r1, =str_off
+    ldrne r1, =str_on
+    b menu_text_status_go
+menu_text_ue_level:
+    cmp r3, #0
+    ldreq r1, =str_ue_0db
+    ldrne r1, =str_ue_12db
+    b menu_text_status_go
 
 ; PATTERN CONFIRM: whether the pattern change waits for a second press (the patch pattern-switch reads the word PS_SETTING)
 menu_text_pc:
@@ -4117,17 +4443,19 @@ menu_text_lm:
     add r0, r5, #M_VALUE
     bl menu_copy
     b menu_text_look_line3
-; IDLE SAVE: the light and the LEDs dim after 2, 3 and 4 minutes without a touch and go dark after 5 (script_idle.s); bit 1 of
-; byte 7 (MX_FLAGS2) set is OFF, so ON, the default, keeps byte 7 at 0
+; IDLE SAVE: the light and the LEDs dim after 2, 3 and 4 minutes without a touch and go dark after 5 (script_idle.s); OFF, ON
+; (on the adapter too) or BATTERY ONLY (the default: on the adapter the device stays awake), M_IDLE
 menu_text_idle:
     mov r0, #3
     bl menu_title_prefix
     ldr r1, =str_idle
     bl menu_copy
-    ldrb r2, [r5, #MX_FLAGS2]
-    ldr r1, =str_on
-    tst r2, #FLAGS2_IDLE_OFF
-    ldrne r1, =str_off
+    ldrb r2, [r5, #M_IDLE]
+    ldr r1, =str_off
+    cmp r2, #IDLE_ON
+    ldreq r1, =str_on
+    cmp r2, #IDLE_BATT
+    ldreq r1, =str_batt_only
     add r0, r5, #M_VALUE
     bl menu_copy
     b menu_text_look_line3
@@ -4163,7 +4491,7 @@ menu_text_glide:
     add r0, r5, #M_VALUE
     bl menu_copy
     b menu_text_look_line3
-; NATIVE RECORDING (r0 = 68): SHIFT + REC offers RECORD (recording_ui.s), NR_SETTING, bit 7 of byte 6 of a version 6 file
+; NATIVE RECORDING (r0 = 75): SHIFT + REC offers RECORD (recording_ui.s), NR_SETTING, a version 7 file
 menu_text_nr:
     mov r0, #3
     bl menu_title_prefix
@@ -4380,6 +4708,23 @@ menu_text_status_more:
     cmp r1, #0x24
     ldreq r1, =str_nofolder
     beq menu_text_status_go
+    cmp r1, #0x5F
+    ldreq r1, =str_is_nofile
+    beq menu_text_status_go
+    cmp r1, #0x5E
+    ldreq r1, =str_ue_none
+    beq menu_text_status_go
+    cmp r1, #UE_DELETED
+    ldreq r1, =str_ue_deleted
+    beq menu_text_status_go
+    cmp r1, #0x5D
+    ldreq r1, =str_rs_short
+    beq menu_text_status_go
+    sub r2, r1, #0x60           ; IMPORT SAMPLE: user-samples' result
+    cmp r2, #8
+    ldrls r3, =is_texts
+    ldrls r1, [r3, r2, lsl #2]
+    bls menu_text_status_go
     cmp r1, #0x40
     ldreq r1, =str_splash_saved
     beq menu_text_status_go
@@ -4775,7 +5120,7 @@ menu_confirm_add:
 ; page 3 of SAMPLE EDIT, behind RENAME (script_sample_edit.s): EDIT goes back to the firmware's pages, EXIT to its entry screen.
 ; r0 = page -> r0 = kind (0 plugins runtime setting, 1 MFX 2 setting, 3 EXPORT ALL PLUGINS, 2, 4 and 5 unused, 6 a page a plugin
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
-; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4,
+; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
 ; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
@@ -4785,7 +5130,7 @@ menu_kind:
     mov r5, r0
     mov r1, #0
     cmp r2, #M_LEVEL_RECORD
-    moveq r0, #69
+    moveq r0, #76
     beq menu_kind_done
     cmp r2, #M_LEVEL_BLECHY
     moveq r0, #19
@@ -4793,13 +5138,27 @@ menu_kind:
     cmp r2, #M_LEVEL_SYNC
     moveq r0, #33
     beq menu_kind_done
+    cmp r2, #M_LEVEL_CUT
+    addeq r0, r5, #73
+    beq menu_kind_done
     cmp r2, #M_LEVEL_GLOBAL
     moveq r0, #0
+    beq menu_kind_done
+    cmp r2, #M_LEVEL_DUG
+    moveq r0, #71
+    moveq r1, r5
     beq menu_kind_done
     cmp r2, #M_LEVEL_DU
     beq menu_kind_du
     cmp r2, #M_LEVEL_SE
     moveq r0, #67
+    beq menu_kind_done
+    cmp r2, #M_LEVEL_UE          ; the blue's SAMPLE EDIT: one kind, r1 the page
+    moveq r0, #70
+    moveq r1, r5
+    beq menu_kind_done
+    cmp r2, #M_LEVEL_RS          ; the blue's RESAMPLING
+    moveq r0, #72
     beq menu_kind_done
     cmp r2, #M_LEVEL_PLUGIN
     beq menu_kind_list
@@ -4826,17 +5185,12 @@ menu_kind:
     moveq r0, #41
     moveq r1, #0
     beq menu_kind_done
-    sub r0, r0, #1              ; DEV MODE (the Sampler) or USER SAMPLES (the blue, where the start found a sample file) in front of it
+    sub r0, r0, #1              ; DEV MODE (the Sampler) in front of it
     cmp r5, r0
     bne menu_kind_rows
     bl menu_dev_on
     cmp r0, #0
     movne r0, #56
-    movne r1, #0
-    bne menu_kind_done
-    bl menu_us_on
-    cmp r0, #0
-    movne r0, #55
     movne r1, #0
     bne menu_kind_done
 menu_kind_rows:
@@ -4889,7 +5243,7 @@ menu_kind_features:
     beq menu_kind_glide
     sub r0, r0, #1
     cmp r5, r0
-    moveq r0, #68
+    moveq r0, #75
     beq menu_kind_done
 menu_kind_glide:
     sub r0, r0, #1
@@ -5078,15 +5432,20 @@ tube_asym:
     .word 0x8000, 0x7A3D, 0x747B, 0x6EB8, 0x68F6, 0x6333, 0x5D71, 0x57AE
 
 ; Our pages of DATA UTILITY, in this order where the build has them: EXPORT ALL CUSTOMIZATIONS, EXPORT ALL PLUGINS, EXPORT ALL
-; EFFECTS (the Sampler builds, they have the effect collection), SET INIT PATTERN (where the set has the patch init-pattern).
+; EFFECTS (the Sampler builds, they have the effect collection), SET INIT PATTERN (where the set has the patch init-pattern),
+; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code).
 ; -> r0 = a mask, bit n set when the page of du_kinds[n] is there. Clobbers r1.
 menu_du_mask:
-    mov r0, #DU_BUILT
+    push {lr}
+    bl menu_us_api              ; IMPORT SAMPLE and SAMPLE EDIT where the set has the run time code of user-samples (the blue)
+    cmp r0, #0
+    movne r0, #48
+    orr r0, r0, #DU_BUILT
     ldr r1, =INIT_CODE
     ldr r1, [r1]
     cmn r1, #1
     orrne r0, r0, #8
-    bx lr
+    pop {pc}
 ; -> r0 = how many of our pages DATA UTILITY has. Clobbers r1 and r2.
 menu_du_count:
     push {lr}
@@ -5125,16 +5484,31 @@ menu_page_count:
     push {r4, lr}
     ldr r4, =MENU_STATE
     ldr r1, [r4, #M_LEVEL]
+    cmp r1, #M_LEVEL_DUG
+    moveq r0, #5
+    popeq {r4, pc}
+    cmp r1, #M_LEVEL_UE
+    moveq r0, #UE_PAGES
+    popeq {r4, pc}
+    cmp r1, #M_LEVEL_RS
+    bne menu_count_not_rs
+    bl menu_count_rs
+    pop {r4, pc}
+menu_count_not_rs:
     cmp r1, #M_LEVEL_PSUB
     beq menu_count_plugin
     cmp r1, #M_LEVEL_PLUGIN
     beq menu_count_list_plugins
     cmp r1, #M_LEVEL_DU
     beq menu_count_du
+    cmp r1, #M_LEVEL_SE
+    beq menu_count_se
+    cmp r1, #M_LEVEL_CUT
+    moveq r0, #CUT_PAGES
+    popeq {r4, pc}
     cmp r1, #M_LEVEL_BLECHY
     cmpne r1, #M_LEVEL_SYNC
     cmpne r1, #M_LEVEL_GLOBAL
-    cmpne r1, #M_LEVEL_SE
     cmpne r1, #M_LEVEL_RECORD
     cmpne r1, #0
     bne menu_count_level1
@@ -5164,8 +5538,6 @@ menu_count_level1:
     bl app_count
     cmp r0, #0
     addne r4, r4, #1
-    bl menu_us_on               ; and USER SAMPLES on the blue when the start found a sample file
-    add r4, r4, r0
     bl menu_dev_on              ; and DEV MODE on the Sampler
     add r4, r4, r0
     mov r0, r4
@@ -5253,6 +5625,8 @@ menu_enter_page:
     mov r0, #0
     str r0, [r3, #M_LISTED]
     str r0, [r3, #M_STATUS]
+    strb r0, [r3, #M_IS_STEP]
+    strb r0, [r3, #M_SPLASH_OPEN]
     bl menu_page_count
     ldr r3, =MENU_STATE
     ldr r1, [r3, #M_ENTER]
@@ -5280,6 +5654,10 @@ menu_counter_args:
     cmp r1, #M_LEVEL_SYNC
     moveq r1, #MENU_SYNC_AT
     popeq {pc}
+    cmp r1, #M_LEVEL_CUT
+    ldreq r1, [r3, #M_PAGE]
+    addeq r1, r1, #MENU_CUT_AT+HAS_SYNC
+    popeq {pc}
     cmp r1, #M_LEVEL_BLECHY
     subeq r1, r2, #1
     popeq {pc}
@@ -5291,11 +5669,13 @@ menu_counter_args:
     moveq r2, #GLOBAL_PAGES+1
     popeq {pc}
     cmp r1, #M_LEVEL_SE
-    moveq r1, #2
-    moveq r2, #SE_PAGES+1
-    popeq {pc}
+    beq menu_counter_se_level
     cmp r1, #M_LEVEL_DU
     bne menu_counter_level
+    bl dug_own_entry
+    bl dug_find
+    cmp r2, #0
+    popne {pc}
     bl menu_du_count
     add r2, r0, #DU_PAGES
     ldr r3, =MENU_STATE
@@ -5554,7 +5934,8 @@ menu_remove_unlink:
     moveq r0, #0x57
     beq menu_remove_status
     ldr r0, =LIST_PATH
-    blx r6
+    mov r12, r6
+    bl card_call
     cmp r0, #0
     addne r0, r0, #0x20
     moveq r0, #0x51
@@ -5665,7 +6046,7 @@ menu_export_scanned:
     mov r2, #ARCHIVE_HEADER_SIZE
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_close
     ldr r0, [r5, #CARD_BR]
@@ -5687,7 +6068,7 @@ menu_export_write:
     mov r0, r6
     add r3, r5, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_close
     ldr r1, [r10, #SCRIPT_ENTRY_BLOB]
@@ -5702,7 +6083,7 @@ menu_export_write_next:
 menu_export_done:
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_export_fail
     str r8, [r4, #M_NSCRIPTS]
@@ -5713,7 +6094,7 @@ menu_export_close:
     mov r9, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     mov r0, r9
 menu_export_fail:
     add r0, r0, #0x20
@@ -5725,6 +6106,56 @@ export_path:
 .align 4
 .pool
 menu_export_end:
+
+; ---- Korg's "Working..." window over the screen while work of a key or of the card watch holds the UI task (card reads and writes,
+; flash writes). The firmware opens this window (WK_INDEX in the screen factory) from a message of its command task, whose work then
+; runs beside the UI task; ours runs in the UI task itself, so nothing would be drawn until it ends. menu_working opens the window
+; with the firmware's own call (WK_OPEN), draws the screen once with the screen manager's tick and hands the frame to the display
+; flush the way every frame ends (through its call site 0xC008370C, so the look of DISPLAY INVERT applies); the 40 ms display send
+; then shows it while the work waits on the card or the flash. menu_working_end closes it with the firmware's close (WK_CLOSE), only
+; when it is still the window open (an error box the work opened stays). UI task only. Clobbers r0 to r3 and r12.
+menu_working:
+    push {r4, lr}
+    ldr r4, =SCREEN_MANAGER
+    ldr r4, [r4]
+    cmp r4, #0
+    cmnne r4, #1
+    popeq {r4, pc}
+    add r0, r4, #0x10
+    mov r1, #WK_INDEX
+    mov r2, #0
+    ldr r12, =WK_OPEN
+    blx r12
+    mov r0, #1
+    strb r0, [r4, #UI_REDRAW_AT]
+    add r0, r4, #0x10
+    ldr r12, =0xC006F178        ; the screen manager's tick: the screen and the window into the frame buffer
+    blx r12
+    ldr r0, =0xC031BB2C
+    mov r1, #2
+    mov r2, #0
+    ldr r12, =0xC008370C        ; the frame function's tail call into the display flush
+    blx r12
+    pop {r4, pc}
+
+menu_working_end:
+    push {r4, lr}
+    ldr r4, =SCREEN_MANAGER
+    ldr r4, [r4]
+    cmp r4, #0
+    cmnne r4, #1
+    popeq {r4, pc}
+    ldr r0, [r4, #0x24]         ; the window open, and which one
+    cmp r0, #0
+    popeq {r4, pc}
+    ldr r0, [r4, #0x30]
+    cmp r0, #WK_INDEX
+    popne {r4, pc}
+    add r0, r4, #0x10
+    ldr r12, =WK_CLOSE
+    blx r12
+    pop {r4, pc}
+.pool
 
 ; Lists the *.blech files of KORG/blechtribe/Plugin that start with a plugin header: their plugin names go to LIST_TITLES and their
 ; places among the names menu_dir_next passes to LIST_ORD, up to LIST_MAX files. The file names are not kept: menu_find_listed reads
@@ -5756,7 +6187,7 @@ menu_list_next:
     cmp r0, #0
     beq menu_list_done
     mov r1, r0
-    bl menu_list_title
+    bl menu_list_entry
     cmp r0, #0
     beq menu_list_skip
     ldr r0, [r4, #M_IMP_N]
@@ -5782,7 +6213,7 @@ menu_list_full:
 menu_list_done:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 menu_list_out:
     pop {r4-r6, pc}
 str_suffix:
@@ -5801,6 +6232,12 @@ splash_media_prefix:
 .equ SPLASH_SHOW, 11            ; characters of a name SPLASH IMPORT shows: 11 of the widest letter (m) end at column 124 (emulator)
 import_folder:
     .asciz "SD:KORG/blechtribe/Plugin"
+str_wav:
+    .asciz ".wav"
+sample_folder:
+    .asciz "SD:KORG/blechtribe/Sample"
+sample_prefix:
+    .asciz "SD:KORG/blechtribe/Sample/"
 import_prefix:
     .asciz "SD:KORG/blechtribe/Plugin/"
 .align 4
@@ -5822,12 +6259,13 @@ menu_dir_open:
     mov r1, r0
     ldr r0, =LIST_DIR
     ldr r12, =FS_OPENDIR
-    blx r12
+    bl card_call
     pop {pc}
 
 ; r0 = a suffix in lower case (".blech", ".bmp") -> r0 = the next entry of the folder open at LIST_DIR that may be such a file: no folder,
 ; not hidden or system, not starting with a dot, up to 31 characters that end in the suffix (any case) behind at least one more
-; (LIST_LFN, or the short name in LIST_INFO); 0 at the end of the folder or when it cannot be read. Clobbers r1 to r3 and r12.
+; (LIST_LFN, or the short name in LIST_INFO); 0 at the end of the folder or when it cannot be read. r0 = 0 instead: the next folder,
+; with the same rules but the suffix. Clobbers r1 to r3 and r12.
 menu_dir_next:
     push {r4-r7, lr}
     mov r7, r0
@@ -5837,15 +6275,23 @@ menu_dir_next_entry:
     mov r0, #0
     strb r0, [r6]
     ldr r0, =LIST_DIR
+    ldr r1, [r0, #FD_CLUST]
+    ldrh r2, [r0, #FD_INDEX]
+    ldr r3, =LIST_BEFORE_CLUST
+    str r1, [r3]
+    strh r2, [r3, #4]
     mov r1, r4
     ldr r12, =FS_READDIR
-    blx r12
+    bl card_call
     cmp r0, #0
     bne menu_dir_next_end
     ldrb r0, [r4, #9]
     cmp r0, #0
     beq menu_dir_next_end
     ldrb r0, [r4, #8]
+    cmp r7, #0                  ; folders: 0x10 set, hidden and system clear
+    andeq r0, r0, #0x16
+    eoreq r0, r0, #0x10
     tst r0, #0x16
     bne menu_dir_next_entry
     ldrb r0, [r6]
@@ -5860,6 +6306,8 @@ menu_dir_next_len:
     cmp r0, #0
     addne r5, r5, #1
     bne menu_dir_next_len
+    cmp r7, #0
+    beq menu_dir_next_folder
     mov r3, #0
 menu_dir_next_suffix_len:
     ldrb r0, [r7, r3]
@@ -5883,6 +6331,11 @@ menu_dir_next_suffix:
     bne menu_dir_next_suffix
     mov r0, r6
     pop {r4-r7, pc}
+menu_dir_next_folder:
+    cmp r5, #31
+    bhi menu_dir_next_entry
+    mov r0, r6
+    pop {r4-r7, pc}
 menu_dir_next_end:
     mov r0, #0
     pop {r4-r7, pc}
@@ -5892,6 +6345,15 @@ menu_dir_next_end:
 ; or KORG/blechtribe when there is no Media folder (cards from before 1.5). Clobbers r2, r3 and r12.
 splash_open:
     push {lr}
+    ldr r0, =MENU_STATE
+    ldrb r0, [r0, #M_BRW_WAV]
+    cmp r0, #0
+    beq splash_open_bmp
+    ldr r0, =sample_folder      ; IMPORT SAMPLE: KORG/blechtribe/Sample
+    bl menu_dir_open
+    ldr r1, =sample_prefix
+    pop {pc}
+splash_open_bmp:
     ldr r0, =splash_media
     bl menu_dir_open
     cmp r0, #0
@@ -5903,9 +6365,13 @@ splash_open:
     pop {pc}
 
 ; r0 = a place among the .bmp files of SPLASH IMPORT's folder (splash_open), in the order of the folder -> r0 = how many there are,
-; r1 = the place taken (the last file where r0 is past it, 0 without files), r2 = the name in LIST_PATH, the path of that file.
-; Clobbers r3 and r12.
+; r1 = the place taken (the last file where r0 is past it, 0 without files), r2 = the name in LIST_PATH, the path of that file,
+; r3 = 0. For IMPORT SAMPLE (M_BRW_WAV) it is wav_walk's list: folders and .wav files. Clobbers r12.
 splash_pick:
+    ldr r12, =MENU_STATE
+    ldrb r12, [r12, #M_BRW_WAV]
+    cmp r12, #0
+    bne wav_walk
     push {r4, r5, r6, lr}
     mov r4, r0
     mov r5, #0
@@ -5918,7 +6384,7 @@ splash_pick:
     cmp r1, #0
     bne splash_pick_out
 splash_pick_next:
-    ldr r0, =str_bmp
+    bl menu_brw_suffix
     bl menu_dir_next
     cmp r0, #0
     beq splash_pick_close
@@ -5931,7 +6397,7 @@ splash_pick_next:
 splash_pick_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 splash_pick_out:
     mov r0, r5
     subs r1, r5, #1
@@ -5939,6 +6405,7 @@ splash_pick_out:
     cmp r4, r1
     movlo r1, r4
     mov r2, r6
+    mov r3, #0
     pop {r4, r5, r6, pc}
 .pool
 
@@ -5954,12 +6421,19 @@ splash_cache:
     cmp r0, #0
     ldrne r0, [r4, #M_BRW_N]
     popne {r4, r5, pc}
+    ldrb r0, [r4, #M_BRW_WAV]
+    cmp r0, #0
+    beq splash_cache_bmp
+    bl wav_walk                 ; r0 = 0: the first entry's path, the one ENTER would take on an empty list
+    mov r5, r0
+    b splash_cache_done
+splash_cache_bmp:
     mov r5, #0
     bl splash_open
     cmp r0, #0
     bne splash_cache_done
 splash_cache_next:
-    ldr r0, =str_bmp
+    bl menu_brw_suffix
     bl menu_dir_next
     cmp r0, #0
     beq splash_cache_close
@@ -5984,7 +6458,7 @@ splash_cache_count:
 splash_cache_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
 splash_cache_done:
     str r5, [r4, #M_BRW_N]
     mov r0, #1
@@ -5999,6 +6473,9 @@ splash_cached_text:
     ldr r3, =HOOK_CARD+LIST_TITLES
     add r1, r3, r1, lsl #4
     ldrb r3, [r1, #15]
+    tst r3, #TITLE_FOLDER+TITLE_UPPER
+    and r3, r3, #0x3F
+    bne splash_cached_folder
     cmp r2, #0
     bne splash_cached_row
     cmp r3, #SPLASH_SHOW
@@ -6012,6 +6489,17 @@ splash_cached_row:
     cmp r3, #14
     movhi r3, #12
     movls r2, #0
+    b splash_cached_copy
+splash_cached_folder:           ; a folder's name stays whole: up to SPLASH_SHOW, as a row up to 14, a longer one 12 and ".."
+    cmp r2, #0
+    beq splash_cached_folder_value
+    cmp r3, #14
+    movhi r3, #12
+    movls r2, #0
+    b splash_cached_copy
+splash_cached_folder_value:
+    cmp r3, #SPLASH_SHOW
+    movhi r3, #SPLASH_SHOW
 splash_cached_copy:
     subs r3, r3, #1
     ldrbpl r12, [r1], #1
@@ -6024,6 +6512,193 @@ splash_cached_copy:
     mov r12, #0
     strb r12, [r0]
     bx lr
+.pool
+
+; -> r0 = the folder IMPORT SAMPLE's browser shows ("SD:" the card's root, "SD:KORG/blechtribe" and so on; set to the root the first
+; time), the path of the entry taken at r0 + WAV_FILE; 0 without user-samples' run time code. Clobbers r1.
+menu_wav_dir:
+    push {lr}
+    bl menu_us_api
+    cmp r0, #0
+    popeq {pc}
+    ldr r0, [r0, #20]
+    ldrb r1, [r0]
+    cmp r1, #0x53               ; 'S': set before; RAM from the VSB is FF
+    popeq {pc}
+    mov r1, #0x53
+    strb r1, [r0]
+    mov r1, #0x44
+    strb r1, [r0, #1]
+    mov r1, #0x3A
+    strb r1, [r0, #2]
+    mov r1, #0
+    strb r1, [r0, #3]
+    pop {pc}
+
+; IMPORT SAMPLE's list, as the firmware's browser shows a folder: Upper Folder first when it is not the root, then the folders, then
+; the .wav files, each in the order of the folder. r0 = a place in it -> r0 = how many entries, r1 = the place taken (the last where
+; r0 is past it), r2 = its name, r3 = what it is: 0 a file, 1 a folder, 2 Upper Folder; for a file or folder its path at
+; menu_wav_dir + WAV_FILE. The first SPLASH_CACHED names go to LIST_TITLES as splash_cache keeps them, with TITLE_FOLDER or
+; TITLE_UPPER. A folder that cannot be opened (the card changed) turns into the root. Clobbers r12.
+wav_walk:
+    push {r4-r9, lr}
+    mov r4, r0
+    mov r5, #0
+    mov r7, #0
+    mov r9, #0
+    bl menu_wav_dir
+    movs r8, r0
+    beq wav_walk_out
+wav_walk_open:
+    mov r0, r8
+    bl menu_dir_open
+    cmp r0, #0
+    beq wav_walk_opened
+    ldrb r0, [r8, #3]
+    cmp r0, #0
+    beq wav_walk_out
+    mov r0, #0
+    strb r0, [r8, #3]
+    b wav_walk_open
+wav_walk_opened:
+    ldrb r0, [r8, #3]
+    cmp r0, #0
+    beq wav_walk_folders
+    ldr r1, =str_upper_folder
+    mov r2, #2
+    bl wav_walk_one
+wav_walk_folders:
+    mov r6, #0
+wav_walk_next:
+    cmp r6, #0
+    moveq r0, #0
+    ldrne r0, =str_wav
+    bl menu_dir_next
+    cmp r0, #0
+    beq wav_walk_pass
+    mov r1, r0
+    rsb r2, r6, #1
+    bl wav_walk_one
+    b wav_walk_next
+wav_walk_pass:                  ; the folders, then the folder once more for the files
+    ldr r0, =LIST_DIR
+    ldr r12, =FS_CLOSEDIR
+    bl card_call
+    cmp r6, #0
+    bne wav_walk_out
+    mov r6, #1
+    mov r0, r8
+    bl menu_dir_open
+    cmp r0, #0
+    beq wav_walk_next
+wav_walk_out:
+    mov r0, r5
+    subs r1, r5, #1
+    movmi r1, #0
+    cmp r4, r1
+    movlo r1, r4
+    mov r2, r9
+    mov r3, r7
+    pop {r4-r9, pc}
+
+; wav_walk's entry r5 (r1 its name, r2 what it is): into LIST_TITLES while there is room, and when it is not past the place asked for
+; (r4) the one taken: r7 what it is, r9 its name, its path at r8 + WAV_FILE. r5 one more. Clobbers r0 to r3 and r12.
+wav_walk_one:
+    push {lr}
+    cmp r5, #SPLASH_CACHED
+    bhs wav_walk_one_taken
+    ldr r0, =HOOK_CARD+LIST_TITLES
+    add r0, r0, r5, lsl #4
+    mov r3, #0
+wav_walk_one_copy:
+    ldrb r12, [r1, r3]
+    cmp r12, #0
+    beq wav_walk_one_len
+    cmp r3, #15
+    strblo r12, [r0, r3]
+    add r3, r3, #1
+    b wav_walk_one_copy
+wav_walk_one_len:
+    cmp r2, #1
+    orreq r3, r3, #TITLE_FOLDER
+    cmp r2, #2
+    orreq r3, r3, #TITLE_UPPER
+    strb r3, [r0, #15]
+wav_walk_one_taken:
+    cmp r5, r4
+    bhi wav_walk_one_out
+    mov r7, r2
+    mov r9, r1
+    cmp r2, #2
+    beq wav_walk_one_out
+    add r0, r8, #WAV_FILE       ; the folder, a slash unless it is the root, the name
+    mov r3, r8
+wav_walk_one_dir:
+    ldrb r12, [r3], #1
+    strb r12, [r0], #1
+    cmp r12, #0
+    bne wav_walk_one_dir
+    sub r0, r0, #1
+    ldrb r12, [r0, #-1]
+    cmp r12, #0x3A
+    movne r12, #0x2F
+    strbne r12, [r0], #1
+    mov r9, r0
+wav_walk_one_name:
+    ldrb r12, [r1], #1
+    strb r12, [r0], #1
+    cmp r12, #0
+    bne wav_walk_one_name
+wav_walk_one_out:
+    add r5, r5, #1
+    pop {pc}
+.pool
+
+; r0 = what ENTER is on in IMPORT SAMPLE's list (wav_walk's r3): a folder (1, its path at WAV_FILE) is opened, unless it is longer
+; than WAV_DIR_MAX; Upper Folder (2) goes one folder up. The list starts again on its first entry. Clobbers r0 to r3.
+wav_enter:
+    push {r4, lr}
+    mov r4, r0
+    bl menu_wav_dir
+    cmp r0, #0
+    popeq {r4, pc}
+    cmp r4, #2
+    beq wav_enter_up
+    add r1, r0, #WAV_FILE
+    mov r2, #0
+wav_enter_len:
+    ldrb r3, [r1, r2]
+    cmp r3, #0
+    addne r2, r2, #1
+    bne wav_enter_len
+    cmp r2, #WAV_DIR_MAX        ; least-code: a deeper folder does not open, without a word; paths of 95 characters are rare
+    pophi {r4, pc}
+wav_enter_copy:
+    ldrb r3, [r1], #1
+    strb r3, [r0], #1
+    cmp r3, #0
+    bne wav_enter_copy
+    b wav_enter_fresh
+wav_enter_up:                   ; the last slash ends the path; without one the root, "SD:"
+    mov r1, #0
+    mov r2, r0
+wav_enter_slash:
+    ldrb r3, [r2], #1
+    cmp r3, #0x2F
+    subeq r1, r2, #1
+    cmp r3, #0
+    bne wav_enter_slash
+    cmp r1, #0
+    addeq r1, r0, #3
+    strb r3, [r1]
+wav_enter_fresh:
+    ldr r1, =MENU_STATE
+    mov r0, #0
+    strb r0, [r1, #M_SPLASH_CACHE]
+    str r0, [r1, #M_SPLASH_SEL]
+    str r0, [r1, #M_BRW_TOP]
+    str r0, [r1, #M_STATUS]
+    pop {r4, pc}
 .pool
 
 ; r0 = a file's index in the list -> r0 = its name, read again from the folder at its place (LIST_ORD), with LIST_PATH its path; 0 when
@@ -6049,7 +6724,7 @@ menu_find_listed_next:
 menu_find_listed_close:
     ldr r0, =LIST_DIR
     ldr r12, =FS_CLOSEDIR
-    blx r12
+    bl card_call
     cmp r6, #0
     beq menu_find_listed_out
     mov r1, r6
@@ -6114,11 +6789,11 @@ menu_import:
     ldr r2, =ARCHIVE_MAX_BLOCK
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r10, r0
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r10, #0
     movne r0, r10
     bne menu_import_fail
@@ -6242,7 +6917,7 @@ menu_open_listed:
     add r0, r0, #CARD_FIL
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     pop {r4, pc}
 
 ; r0 = destination, r1 = bytes -> r0 = 0 when exactly that many came from the file at CARD_FIL. Clobbers r0 to r3 and r12.
@@ -6255,7 +6930,7 @@ menu_read_listed:
     add r3, r0, #CARD_BR
     add r0, r0, #CARD_FIL
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     popne {r4, pc}
     ldr r0, =HOOK_CARD
@@ -6267,7 +6942,119 @@ menu_close_listed:
     ldr r0, =HOOK_CARD
     add r0, r0, #CARD_FIL
     ldr r12, =FS_CLOSE
-    bx r12
+    b card_call
+
+; r1 = the name menu_dir_next just returned from LIST_DIR -> as menu_list_title, but the file is opened at the folder entry f_readdir
+; has just read, not by its path: f_open by path walks KORG, blechtribe and the Plugin folder up to the file once more, which made the
+; list grow with the square of the files. f_readdir leaves that entry in the volume's window, unless it was the last one of a cluster:
+; dir_next then reads the FAT to go on, and the entry's sector is read again through the file object, from the cluster the folder was
+; in before that f_readdir (LIST_BEFORE). The FIL is then filled as f_open fills it for reading. When the entry cannot be found so,
+; or differs in size, date or time from the file info, the file is opened by its path as before. Clobbers r1 to r3 and r12.
+menu_list_entry:
+    push {r1, r4, r5, lr}
+    ldr r0, =LIST_DIR
+    ldr r4, [r0]                ; the volume
+    ldr r2, [r0, #FD_SECT]
+    ldrh r3, [r0, #FD_INDEX]
+    cmp r2, #0
+    beq menu_list_entry_path
+    sub r3, r3, #1              ; the entry's index
+    ldrh r12, [r4, #FV_SSIZE]
+    sub r1, r12, #1
+    and r1, r1, r3, lsl #5      ; its offset in its sector
+    sub r12, r12, #32
+    cmp r1, r12
+    subeq r2, r2, #1            ; the last one of its sector: dir_next has moved on to the next sector
+    ldr r12, [r4, #FV_WINSECT]
+    cmp r12, r2
+    addeq r5, r4, #FV_WIN
+    beq menu_list_entry_found
+    ldrh r12, [r4, #FV_SSIZE]   ; not in the window: only the last entry of a cluster, in the cluster of LIST_BEFORE
+    sub r12, r12, #32
+    cmp r1, r12
+    bne menu_list_entry_path
+    ldr r0, =LIST_BEFORE_CLUST
+    ldrh r2, [r0, #LIST_BEFORE_INDEX-LIST_BEFORE_CLUST]
+    eor r2, r2, r3
+    ldrh r5, [r4, #FV_SSIZE]
+    ldrb r12, [r4, #FV_CSIZE]
+    mul lr, r5, r12             ; the bytes of a cluster
+    cmp lr, r2, lsl #5
+    bls menu_list_entry_path
+    ldr r0, [r0]
+    cmp r0, #2
+    blo menu_list_entry_path
+    ldr r12, =HOOK_CARD
+    add r12, r12, #CARD_FIL
+    str r0, [r12, #FF_SCLUST]
+    str r0, [r12, #FF_CLUST]
+    sub lr, lr, r5
+    str lr, [r12, #FF_FPTR]     ; the start of the cluster's last sector
+    mvn r0, #0
+    str r0, [r12, #FF_FSIZE]
+    bl menu_list_fil
+    mov r0, r12
+    ldr r1, =HOOK_CARD
+    add r3, r1, #CARD_BR
+    add r1, r1, #LIST_DESC
+    mov r2, #1                  ; one byte: the whole sector comes into the FIL's buffer
+    ldr r12, =FS_READ
+    bl card_call
+    cmp r0, #0
+    bne menu_list_entry_path
+    ldr r12, =HOOK_CARD
+    add r12, r12, #CARD_FIL
+    ldr r2, [r12, #FF_DSECT]
+    add r5, r12, #FF_BUF
+    ldrh r1, [r4, #FV_SSIZE]
+    sub r1, r1, #32
+menu_list_entry_found:
+    add r5, r5, r1              ; the entry, r2 its sector
+    ldr r12, =LIST_INFO
+    ldr r0, [r5, #28]
+    ldr r1, [r12]
+    cmp r0, r1
+    bne menu_list_entry_path
+    ldrh r0, [r5, #22]
+    ldrh r1, [r12, #6]
+    cmp r0, r1
+    ldrheq r0, [r5, #24]
+    ldrheq r1, [r12, #4]
+    cmpeq r0, r1
+    bne menu_list_entry_path
+    ldr r12, =HOOK_CARD
+    add r12, r12, #CARD_FIL
+    ldr r0, [r5, #28]
+    str r0, [r12, #FF_FSIZE]
+    mov r0, #0
+    str r0, [r12, #FF_FPTR]
+    str r2, [r12, #FF_DIR_SECT]
+    str r5, [r12, #FF_DIR_PTR]
+    ldrh r0, [r5, #26]          ; the start cluster, its high half only on FAT32 (type 3)
+    ldrb r1, [r4]
+    cmp r1, #3
+    ldrheq r1, [r5, #20]
+    orreq r0, r0, r1, lsl #16
+    str r0, [r12, #FF_SCLUST]
+    bl menu_list_fil
+    add sp, sp, #4
+    ldr r5, =HOOK_CARD
+    b menu_list_title_read
+menu_list_entry_path:
+    pop {r1, r4, r5, lr}
+    b menu_list_title
+
+; r4 = the volume, r12 = the FIL -> the rest of the FIL as f_open sets it for reading: volume, its id, flag read, no error, no sector
+; in the buffer yet. Clobbers r0.
+menu_list_fil:
+    str r4, [r12]
+    ldrh r0, [r4, #FV_ID]
+    strh r0, [r12, #4]
+    mov r0, #1
+    strh r0, [r12, #FF_FLAG]
+    mov r0, #0
+    str r0, [r12, #FF_DSECT]
+    bx lr
 
 ; r1 = the name of a file in KORG/blechtribe/Plugin -> r0 = 1 when it starts with a plugin header, which is then at LIST_DESC.
 ; Clobbers r1 to r3 and r12.
@@ -6277,6 +7064,7 @@ menu_list_title:
     bl menu_open_listed
     cmp r0, #0
     bne menu_list_title_no
+menu_list_title_read:
     add r0, r5, #LIST_DESC
     mov r1, #HDR_SIZE
     bl menu_read_listed
@@ -6688,6 +7476,8 @@ menu_desc_frame_line:
     strb r0, [r8, #M_VALUE]
     strb r0, [r8, #M_LINE3]
     mov r0, #1
+    ldr r1, =HOOK_RUNTIME       ; the blit copies the picture only while the flag is set; nothing else has to have set it
+    str r0, [r1, #SCRIPT_CONTROL_DISPLAY_ACTIVE]
     strb r0, [r8, #M_DESC_ON]
     pop {r4-r8, pc}
 menu_desc_frame_off:
@@ -6739,6 +7529,18 @@ menu_slot_prev:
     mov r4, r0
     ldr r2, =MENU_STATE
     ldr r1, [r2, #M_PAGE]
+    ldr r3, [r2, #M_LEVEL]
+    cmp r3, #M_LEVEL_DU
+    bne menu_prev_native
+    bl dug_own_prev
+    cmp r0, #0
+    popne {r4, pc}
+    ldr r2, =MENU_STATE
+    ldr r1, [r2, #M_PAGE]
+    ldr r3, [r2, #M_LEVEL]
+menu_prev_native:
+    cmp r3, #M_LEVEL_SE
+    beq menu_se_prev
     cmp r1, #0
     bne menu_prev_step
     ldr r3, [r2, #M_LEVEL]
@@ -6746,13 +7548,12 @@ menu_slot_prev:
     beq menu_prev_blechy
     cmp r3, #M_LEVEL_SYNC
     beq menu_prev_sync
+    cmp r3, #M_LEVEL_CUT
+    beq cut_prev
     cmp r3, #M_LEVEL_GLOBAL
     beq menu_prev_global
     cmp r3, #M_LEVEL_DU
     beq menu_prev_du
-    cmp r3, #M_LEVEL_SE
-    moveq r1, #1
-    beq menu_se_page
     cmp r3, #0
     bne menu_prev_wrap
     pop {r4, lr}
@@ -6825,8 +7626,19 @@ menu_slot_next:
     bxeq lr
     push {r4, lr}
     mov r4, r0
+    ldr r2, =MENU_STATE
+    ldr r3, [r2, #M_LEVEL]
+    cmp r3, #M_LEVEL_DU
+    bne menu_next_native
+    bl dug_own_next
+    cmp r0, #0
+    popne {r4, pc}
+menu_next_native:
     bl menu_page_count
     ldr r2, =MENU_STATE
+    ldr r3, [r2, #M_LEVEL]
+    cmp r3, #M_LEVEL_SE         ; CATEGORY and ONE SHOT are apart in SAMPLE EDIT: menu_se_next picks the next page
+    beq menu_se_next
     ldr r1, [r2, #M_PAGE]
     add r1, r1, #1
     cmp r1, r0
@@ -6834,6 +7646,8 @@ menu_slot_next:
     ldr r3, [r2, #M_LEVEL]
     cmp r3, #M_LEVEL_SYNC
     beq menu_next_sync
+    cmp r3, #M_LEVEL_CUT
+    beq cut_next
     cmp r3, #M_LEVEL_BLECHY
     beq menu_next_blechy
     cmp r3, #M_LEVEL_GLOBAL
@@ -6842,8 +7656,6 @@ menu_slot_next:
     cmp r3, #M_LEVEL_DU
     moveq r1, #0
     beq menu_du_function
-    cmp r3, #M_LEVEL_SE
-    beq menu_se_next
     cmp r3, #0
     beq menu_next_leave
     mov r1, #0
@@ -6901,6 +7713,21 @@ menu_slot_value:
     ldr r0, [r6, #M_LEVEL]
     cmp r0, #M_LEVEL_RECORD
     popeq {r4, r5, r6, pc}
+    cmp r0, #M_LEVEL_DUG
+    bne menu_value_not_dug
+    ldr r1, [r6, #M_PAGE]
+    add r1, r1, r5
+menu_value_dug_wrap:
+    cmp r1, #0
+    addlt r1, r1, #5
+    blt menu_value_dug_wrap
+    cmp r1, #5
+    subge r1, r1, #5
+    bge menu_value_dug_wrap
+    str r1, [r6, #M_PAGE]
+    str r1, [r6, #M_ENTER]
+    b menu_value_done
+menu_value_not_dug:
     cmp r0, #M_LEVEL_PLUGIN
     beq menu_value_list
     ldr r0, [r6, #M_PAGE]
@@ -6910,7 +7737,13 @@ menu_slot_value:
     cmp r0, #52
     beq menu_value_script
     cmp r0, #22
-    beq menu_value_splash
+    beq menu_value_splash_page
+    cmp r0, #68
+    beq menu_value_is
+    cmp r0, #70
+    beq menu_value_ue
+    cmp r0, #72
+    beq menu_value_rs
     cmp r0, #20
     beq menu_value_tm
     cmp r0, #21
@@ -6938,7 +7771,7 @@ menu_slot_value:
     cmp r0, #61
     cmpne r0, #62
     beq menu_value_glide
-    cmp r0, #68
+    cmp r0, #75
     beq menu_value_nr
     cmp r0, #56
     beq menu_value_dev
@@ -6976,6 +7809,9 @@ menu_slot_value:
     beq menu_value_over
     cmp r0, #33
     beq menu_value_mg
+    cmp r0, #73
+    cmpne r0, #74
+    beq cut_value
     cmp r0, #34
     beq menu_value_ledsave
     cmp r0, #39
@@ -7055,18 +7891,17 @@ menu_value_over:
     mov r1, #48                 ; the pads show it at once, not only after the menu
     bl menu_pc_call
     b menu_value_look_done
-; LED DIMMING: the dial goes through led_dim_percent, the patch pad-colors keeps the step and sends the LEDs; WRITE keeps it
+; LED DIMMING: the dial goes through the stages 0 to 5, the patch pad-colors keeps the stage's code and sends the LEDs; WRITE keeps it
 menu_value_ledsave:
     mov r1, #28
     bl menu_pc_call
     bl led_dim_index
     adds r0, r0, r5
     movmi r0, #0
-    cmp r0, #11
-    movgt r0, #11
-    add r0, r0, #4              ; back to the patch's step
-    cmp r0, #12
-    subhs r0, r0, #12
+    cmp r0, #LED_DIM_TOP
+    movgt r0, #LED_DIM_TOP
+    ldr r1, =led_dim_code       ; back to the patch's code
+    ldrb r0, [r1, r0]
     mov r1, #24
     bl menu_pc_call
     mov r1, #48                 ; in power save the LEDs take the new step at once, not only after the menu (device test 15.11.)
@@ -7123,7 +7958,13 @@ menu_value_pc:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
-; SPLASH IMPORT: the dial walks the .bmp files, the text stops it at the last one
+; SPLASH IMPORT: the dial walks the .bmp files once the browser is open, the text stops it at the last one
+menu_value_splash_page:
+    ldrb r1, [r6, #M_SPLASH_OPEN]
+    cmp r1, #0
+    bne menu_value_splash
+    str r1, [r6, #M_STATUS]
+    b menu_value_done
 menu_value_splash:
     ldr r1, [r6, #M_SPLASH_SEL]
     adds r1, r1, r5
@@ -7132,6 +7973,141 @@ menu_value_splash:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
+; IMPORT SAMPLE: the browser as SPLASH IMPORT; the number from 1 to one behind the last [User] sample, at most US_MAX
+menu_value_is:
+    ldrb r0, [r6, #M_IS_STEP]
+    cmp r0, #0
+    beq menu_value_splash_page
+    bl menu_is_last
+    mov r1, r0
+    ldrb r0, [r6, #M_IS_K]
+    adds r0, r0, r5
+    movle r0, #1
+    cmp r0, r1
+    movhi r0, r1
+    strb r0, [r6, #M_IS_K]
+    mov r3, #0
+    str r3, [r6, #M_STATUS]
+    b menu_value_done
+; SAMPLE EDIT's pages. SELECT SAMPLE: 1 to the last [User] sample, what the dial changed on the one before goes into the file first.
+; The points: a step of the dial moves delta * |delta| times 1/8192 of the sample (at least one frame), so a fast turn goes far;
+; user-samples keeps them within the sample and in order. TUNE -63 to 63. Points and TUNE play at once and go into the file at
+; EXIT or the next SELECT SAMPLE; ONE SHOT, PLAY LEVEL, REVERSE and DECLICK (the dial up ON, down OFF) store at once.
+menu_value_ue:
+    mov r3, #0
+    str r3, [r6, #M_STATUS]
+    ldr r0, [r6, #M_PAGE]
+    cmp r0, #UE_DELETE          ; DELETE SAMPLE: the dial only takes the question back
+    beq menu_value_done
+    cmp r0, #0
+    bne menu_value_ue_field
+    bl menu_ue_save
+    str r0, [r6, #M_STATUS]
+    mov r0, #0
+    bl menu_us_info             ; r1 = how many [User] samples
+    ldrb r0, [r6, #M_UE]
+    adds r0, r0, r5
+    movle r0, #1
+    cmp r0, r1
+    movhi r0, r1
+    strb r0, [r6, #M_UE]
+    b menu_value_done
+menu_value_ue_field:
+    ldr r1, =ue_fields
+    ldrb r0, [r1, r0]
+    push {r0}
+    ldrb r0, [r6, #M_UE]
+    and r0, r0, #0x7F
+    bl menu_us_info             ; r2 = its record of the run time table
+    pop {r1}
+    cmp r2, #0
+    beq menu_value_done
+    cmp r1, #3
+    bhs menu_value_ue_flag
+    add r3, r2, #0x1C
+    ldr r0, [r3, r1, lsl #2]
+    ldr r3, [r2, #0x14]         ; U_BYTES
+    mov r3, r3, lsr #13
+    bic r3, r3, #1
+    cmp r3, #2
+    movlo r3, #2
+    mul r12, r5, r5
+    cmp r5, #0
+    rsblt r12, r12, #0
+    mul r12, r3, r12
+    adds r0, r0, r12
+    movmi r0, #0
+    b menu_value_ue_dirty
+menu_value_ue_flag:
+    add r3, r2, #0x2C
+    cmp r1, #3
+    bne menu_value_ue_switch
+    ldrsb r0, [r3, #2]
+    add r0, r0, r5
+    cmn r0, #63
+    mvnlt r0, #62
+    cmp r0, #63
+    movgt r0, #63
+menu_value_ue_dirty:
+    mov r2, r0
+    ldrb r0, [r6, #M_UE]
+    orr r3, r0, #0x80
+    strb r3, [r6, #M_UE]
+    and r0, r0, #0x7F
+    b menu_value_ue_set
+menu_value_ue_switch:
+    ldr r12, =ue_flag_at
+    ldrb r12, [r12, r1]
+    ldrb r0, [r3, r12]
+    cmp r5, #0
+    movgt r2, #1
+    movle r2, #0
+    cmp r0, r2
+    beq menu_value_done
+    ldrb r0, [r6, #M_UE]
+    and r0, r0, #0x7F
+menu_value_ue_set:              ; r0 = [User] number, r1 = field, r2 = value: user-samples' SET; what went wrong stands as the value
+    push {r0, r1, r2}
+    bl menu_us_api
+    mov r12, r0
+    pop {r0, r1, r2}
+    cmp r12, #0
+    beq menu_value_done
+    add r12, r12, #4
+    blx r12
+    cmp r0, #0
+    addne r0, r0, #0x60
+    str r0, [r6, #M_STATUS]
+    b menu_value_done
+; -> r0 = 0, or 0x60 + what user-samples' STORE said when it failed: the points and TUNE of SAMPLE EDIT's sample go into the file
+; when they changed since (M_UE bit 7). Clobbers r1 to r3 and r12.
+menu_ue_save:
+    push {r4, lr}
+    ldr r4, =MENU_STATE
+    ldrb r0, [r4, #M_UE]
+    tst r0, #0x80
+    moveq r0, #0
+    popeq {r4, pc}
+    and r0, r0, #0x7F
+    strb r0, [r4, #M_UE]
+    bl menu_us_api
+    movs r12, r0
+    popeq {r4, pc}
+    ldrb r0, [r4, #M_UE]
+    add r12, r12, #8
+    blx r12
+    cmp r0, #0
+    addne r0, r0, #0x60
+    pop {r4, pc}
+; -> r0 = the highest number IMPORT SAMPLE offers: one behind the last [User] sample, at most US_MAX. Clobbers r1 to r3 and r12.
+menu_is_last:
+    push {lr}
+    mov r0, #0
+    bl menu_us_info
+    add r0, r1, #1
+    cmp r0, #US_MAX
+    movhi r0, #US_MAX
+    pop {pc}
 ; TAP MOTION acts at once as well: the word of the patch tap-motion follows, WRITE keeps it
 menu_value_tm:
     ldr r1, [r6, #M_TM]
@@ -7215,13 +8191,17 @@ menu_value_tube_store:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
-; IDLE SAVE acts at once (OFF wakes at the next frame), WRITE keeps it: ON up, OFF down
+; IDLE SAVE acts at once (OFF, and BATTERY ONLY on the adapter, wake at the next frame), WRITE keeps it: OFF, ON, BATTERY ONLY
 menu_value_idle:
-    ldrb r1, [r6, #MX_FLAGS2]
+    ldrb r1, [r6, #M_IDLE]
     cmp r5, #0
-    bicgt r1, r1, #FLAGS2_IDLE_OFF
-    orrle r1, r1, #FLAGS2_IDLE_OFF
-    strb r1, [r6, #MX_FLAGS2]
+    addgt r1, r1, #1
+    sublt r1, r1, #1
+    cmp r1, #IDLE_OFF
+    movlt r1, #IDLE_OFF
+    cmp r1, #IDLE_BATT
+    movgt r1, #IDLE_BATT
+    strb r1, [r6, #M_IDLE]
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
@@ -7248,7 +8228,7 @@ menu_value_glide:
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
-; NATIVE RECORDING (68): ON up, OFF down, a start reads it (recording_runtime.s:nr_enabled); WRITE keeps it in bit 7 of byte 6 (version 6)
+; NATIVE RECORDING (75): ON up, OFF down, a start reads it (recording_runtime.s:nr_enabled); WRITE keeps it as a version 7 file
 menu_value_nr:
     ldr r1, =NATIVE_RECORDING
     cmp r5, #0
@@ -7400,7 +8380,10 @@ menu_value_script:
     beq menu_value_script_on
     b menu_value_done
 menu_value_script_off:
+    bl menu_working             ; e2sPlugin.all is written again without it
+    mov r0, r6
     bl menu_poff
+    bl menu_working_end
 menu_value_done:
     mov r0, r4
     bl menu_show
@@ -7408,7 +8391,9 @@ menu_value_done:
 menu_value_unloaded:            ; not loaded: the dial up loads and starts it (M_PSEL follows it to its new place), down does nothing
     cmp r5, #0
     ble menu_value_done
+    bl menu_working             ; its file is read and started, e2sPlugin.all written with it
     bl menu_pon
+    bl menu_working_end
     b menu_value_done
 ; the list of the plugins: the dial moves the cursor as in the firmware's file browser and stops at the ends
 menu_value_list:
@@ -7505,6 +8490,11 @@ menu_slot_keys:
     ldr r0, =MENU_STATE
     ldr r0, [r0, #M_PAGE]
     bl menu_kind
+    cmp r0, #71
+    cmpeq r6, #0x09
+    beq dug_enter
+    cmp r0, #71
+    beq menu_keys_done
     cmp r0, #16
     beq menu_keys_group
     cmp r0, #17
@@ -7515,9 +8505,19 @@ menu_slot_keys:
     beq menu_keys_export
     cmp r0, #19
     cmpne r0, #33
+    cmpne r0, #73
+    cmpne r0, #74
     beq menu_keys_done
     cmp r0, #22
     beq menu_keys_splash_import
+    cmp r0, #68
+    beq menu_keys_is
+    cmp r0, #69
+    beq menu_keys_ue
+    cmp r0, #70
+    beq menu_keys_ue_delete
+    cmp r0, #72
+    beq menu_keys_rs
     cmp r0, #23
     beq menu_keys_splash_draw
     cmp r0, #35
@@ -7537,6 +8537,8 @@ menu_slot_keys:
     cmp r0, #36
     cmpeq r6, #0x09
     beq menu_keys_psub
+    cmp r0, #67                 ; SAMPLE EDIT's pages of level 9 (script_sample_edit.s)
+    beq menu_keys_se
     cmp r6, #0x09
     beq menu_keys_done
     cmp r0, #36
@@ -7605,7 +8607,9 @@ menu_keys_pedit:
 menu_keys_pedit_go:
     bl nr_card_action
     bne menu_keys_done
+    bl menu_working             ; every plugin file's header is read: Working... while it takes
     bl menu_list
+    bl menu_working_end
     ldr r2, =MENU_STATE
     mov r0, #0
     str r0, [r2, #M_LISTED]
@@ -7637,47 +8641,164 @@ menu_keys_pdel:
     movne r0, #0x50
     strne r0, [r2, #M_STATUS]
     bne menu_keys_done
+    bl menu_working
     bl menu_remove
+    bl menu_working_end
     b menu_keys_done
 menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), with ENTER or WRITE
-    cmp r0, #42
+    mov r5, r0
+    bl menu_working             ; the file is written on the card
+    cmp r5, #42
     beq menu_keys_export_custom
-    cmp r0, #43
+    cmp r5, #43
     beq menu_keys_export_fx
     mov r0, #0
     bl menu_export
-    b menu_keys_done
+    b menu_keys_exported
 menu_keys_export_custom:
     bl menu_export_custom
-    b menu_keys_done
+    b menu_keys_exported
 menu_keys_export_fx:
     bl menu_export_fx
+menu_keys_exported:
+    bl menu_working_end
     b menu_keys_done
 menu_keys_splash_import:
     cmp r6, #0x09
     bne menu_keys_done
+    ldr r1, =MENU_STATE
+    ldrb r0, [r1, #M_SPLASH_OPEN]
+    cmp r0, #0
+    bne menu_keys_splash_pick
+    mov r0, #1                  ; the first ENTER opens the browser, the file it shows is the one picked last
+    strb r0, [r1, #M_SPLASH_OPEN]
+    mov r0, #0
+    str r0, [r1, #M_STATUS]
+    b menu_keys_done
+menu_keys_splash_pick:
     bl nr_card_action
     bne menu_keys_done
-    ldr r0, =MENU_STATE
-    ldr r0, [r0, #M_SPLASH_SEL]
+    ldr r1, =MENU_STATE
+    ldr r0, [r1, #M_SPLASH_SEL]
     bl splash_pick
     cmp r0, #0
     moveq r0, #1                ; no .bmp file there: said as the editor's no file
     beq menu_keys_splash_said
+    bl menu_working
     ldr r0, =LIST_PATH
     ldr r12, =SPLASH_IMPORT
     blx r12
+    mov r5, r0
+    bl menu_working_end
+    mov r0, r5
 menu_keys_splash_said:
-    add r0, r0, #0x40           ; 0x40 stored, 0x41 no file, 0x42 not such a BMP, 0x43 the flash write failed
     ldr r1, =MENU_STATE
+    cmp r0, #0                  ; stored: back on "SPLASH IMPORT" with what ENTER did; else the browser stays for another file
+    strbeq r0, [r1, #M_SPLASH_OPEN]
+    add r0, r0, #0x40           ; 0x40 stored, 0x41 no file, 0x42 not such a BMP, 0x43 the flash write failed
     str r0, [r1, #M_STATUS]
+    b menu_keys_done
+; IMPORT SAMPLE: ENTER on a file asks for the number (the next free one first), ENTER on the number imports the file there (it waits
+; for the card and the DSP); what it did stands over the file's name. 0x5F no .wav file, 0x60 + user-samples' result (E_OK to E_K).
+menu_keys_is:
+    cmp r6, #0x09
+    bne menu_keys_done
+    ldr r5, =MENU_STATE
+    ldrb r0, [r5, #M_SPLASH_OPEN]
+    cmp r0, #0
+    bne menu_keys_is_open
+    mov r0, #1                  ; the first ENTER opens the browser of the .wav files
+    strb r0, [r5, #M_SPLASH_OPEN]
+    mov r0, #0
+    str r0, [r5, #M_STATUS]
+    b menu_keys_done
+menu_keys_is_open:
+    bl rs_ip_drop               ; a WAV the pads play goes before the number is counted (script_resample.s)
+    mov r0, #1
+    bl menu_brw_mode
+    ldr r0, [r5, #M_SPLASH_SEL]
+    bl splash_pick              ; r0 = how many entries, r3 = what the one chosen is, its path at menu_wav_dir + WAV_FILE
+    ldrb r1, [r5, #M_IS_STEP]
+    cmp r1, #0
+    bne menu_keys_is_go
+    cmp r0, #0
+    moveq r0, #0x5F
+    streq r0, [r5, #M_STATUS]
+    beq menu_keys_done
+    cmp r3, #0                  ; a folder or Upper Folder: the list of that folder
+    beq menu_keys_is_file
+    mov r0, r3
+    bl wav_enter
+    b menu_keys_done
+menu_keys_is_file:
+    bl menu_is_last
+    strb r0, [r5, #M_IS_K]
+    mov r0, #1
+    strb r0, [r5, #M_IS_STEP]
+    mov r0, #0
+    str r0, [r5, #M_STATUS]
+    b menu_keys_done
+menu_keys_is_go:
+    cmp r0, #0
+    moveq r3, #1
+    cmp r3, #0
+    movne r0, #2                ; E_SRC: the file went (or a folder is in its place now)
+    bne menu_keys_is_said
+    bl menu_us_api
+    movs r12, r0
+    moveq r0, #1                ; E_OFF
+    beq menu_keys_is_said
+    mov r6, r12
+    bl menu_working             ; the file is read into the sample memory and written into the [User] group
+    ldr r0, [r6, #20]
+    add r0, r0, #WAV_FILE
+    ldrb r1, [r5, #M_IS_K]
+    blx r6
+    mov r6, r0
+    bl menu_working_end
+    mov r0, r6
+menu_keys_is_said:
+    add r0, r0, #0x60
+    str r0, [r5, #M_STATUS]
+    mov r0, #0
+    strb r0, [r5, #M_IS_STEP]
+    b menu_keys_done
+; SAMPLE EDIT: ENTER opens its pages on SELECT SAMPLE with the sample edited last (the first one the first time); 0x5E when there is
+; no [User] sample
+menu_keys_ue:
+    cmp r6, #0x09
+    bne menu_keys_done
+    ldr r5, =MENU_STATE
+    mov r0, #0
+    bl menu_us_info             ; r1 = how many [User] samples
+    cmp r1, #0
+    moveq r0, #0x5E
+    streq r0, [r5, #M_STATUS]
+    beq menu_keys_done
+    ldrb r0, [r5, #M_UE]
+    and r0, r0, #0x7F
+    cmp r0, r1
+    movhi r0, r1
+    cmp r0, #0
+    moveq r0, #1
+    strb r0, [r5, #M_UE]
+    mov r0, #M_LEVEL_UE
+    str r0, [r5, #M_LEVEL]
+    mov r0, #0
+    str r0, [r5, #M_PAGE]
+    str r0, [r5, #M_ENTER]
+    str r0, [r5, #M_STATUS]
+    str r0, [r5, #M_LISTED]
     b menu_keys_done
 menu_keys_splash_reset:
     cmp r6, #0x09
     bne menu_keys_done
+    bl menu_working
     ldr r12, =SPLASH_RESET
     blx r12
-    cmp r0, #0
+    mov r5, r0
+    bl menu_working_end
+    cmp r5, #0
     moveq r0, #0x44             ; 0x44 the firmware's image is back
     movne r0, #0x43             ; else the flash write failed (or the editor is off), said as the write error
     ldr r1, =MENU_STATE
@@ -7689,7 +8810,9 @@ menu_keys_splash_draw:
     pop {r4, r5, r6, lr}        ; the switch destroys this screen: jump, do not come back
     ldr pc, =SPLASH_DRAW
 menu_keys_save:
+    bl menu_working             ; the settings go to the card and the flash
     bl menu_settings_save
+    bl menu_working_end
 menu_keys_done:
     mov r0, r4
     bl menu_show
@@ -7711,24 +8834,66 @@ menu_slot_exit:
     beq egg_exit
     push {r1, r2, r4, lr}
     ldr r2, =MENU_STATE
+    ldrb r3, [r2, #M_SPLASH_OPEN]   ; the browser of SPLASH IMPORT or IMPORT SAMPLE: EXIT closes it, the page stays on "press [ Enter ]"
+    ldrb r12, [r2, #M_IS_STEP]      ; (IMPORT SAMPLE on the number: EXIT goes back to the files, below)
+    cmp r3, #0
+    moveq r12, #1
+    cmp r12, #0
+    beq menu_exit_splash
     ldr r3, [r2, #M_LEVEL]
     cmp r3, #0
     cmpne r3, #M_LEVEL_BLECHY
     cmpne r3, #M_LEVEL_SYNC
+    cmpne r3, #M_LEVEL_CUT
     beq menu_exit_stock_pop
     mov r4, r0
     cmp r3, #M_LEVEL_RECORD
     moveq r0, #1
     beq menu_exit_screen
+    cmp r3, #M_LEVEL_DUG
+    moveq r0, #14
+    beq menu_exit_screen
     cmp r3, #M_LEVEL_GLOBAL
     moveq r0, #8
     beq menu_exit_screen
+    cmp r3, #M_LEVEL_UE
+    beq menu_exit_ue
+    cmp r3, #M_LEVEL_RS
+    beq menu_exit_rs
     cmp r3, #M_LEVEL_DU
-    moveq r0, #14
-    beq menu_exit_screen
+    bne menu_exit_se
+    ldrb r12, [r2, #M_IS_STEP]  ; IMPORT SAMPLE on the number: back to the files
+    cmp r12, #0
+    bne menu_exit_import_step
+    bl dug_own_entry
+    bl dug_return
+    cmp r0, #0
+    bne menu_exit_show
+    mov r0, #14
+    b menu_exit_screen
+menu_exit_import_step:
+    mov r12, #0
+    strb r12, [r2, #M_IS_STEP]
+    str r12, [r2, #M_STATUS]
+    b menu_exit_show
+menu_exit_splash:
+    mov r4, r0
+    mov r12, #0
+    strb r12, [r2, #M_SPLASH_OPEN]
+    str r12, [r2, #M_STATUS]
+    b menu_exit_show
+menu_exit_se:
     cmp r3, #M_LEVEL_SE
-    moveq r0, #SE_ENTRY
-    beq menu_exit_screen
+    bne menu_exit_se_not
+    ldr r12, [r2, #M_STATUS]    ; TURN MONO asking "Are You Sure ?": EXIT only takes the question back, as on DELETE SAMPLE
+    cmp r12, #SE_ASK
+    moveq r12, #0
+    streq r12, [r2, #M_STATUS]
+    beq menu_exit_show
+    bl se_leave                 ; what the firmware's EXIT on its SAMPLE EDIT pages runs: undo what was not written
+    mov r0, #SE_ENTRY
+    b menu_exit_screen
+menu_exit_se_not:
     cmp r3, #M_LEVEL_PSUB
     beq menu_exit_psub
     cmp r3, #M_LEVEL_PLUGIN
@@ -7756,6 +8921,25 @@ menu_exit_show:
     mov r0, r4
     bl menu_show
     pop {r1, r2, r4, pc}
+menu_exit_ue:                    ; out of SAMPLE EDIT's pages: what the dial changed goes into the file, back to its page of DATA UTILITY
+    ldr r12, [r2, #M_STATUS]    ; DELETE SAMPLE asking "Are You Sure ?": EXIT only takes the question back
+    cmp r12, #SE_ASK
+    moveq r12, #0
+    streq r12, [r2, #M_STATUS]
+    beq menu_exit_show
+    bl menu_ue_save
+    ldr r2, =MENU_STATE
+    str r0, [r2, #M_STATUS]
+    mov r3, #0
+    str r3, [r2, #M_LISTED]
+    mov r3, #M_LEVEL_DU
+    str r3, [r2, #M_LEVEL]
+    bl menu_du_count
+    sub r0, r0, #1              ; SAMPLE EDIT is the last of our pages there
+    ldr r2, =MENU_STATE
+    str r0, [r2, #M_PAGE]
+    str r0, [r2, #M_ENTER]
+    b menu_exit_show
 menu_exit_plugin:                ; out of the list of the plugins: back to the row PLUGINS of level 1, as out of the group
     mov r3, #2
     b menu_exit_up
@@ -7822,6 +9006,8 @@ str_tab_features:
     .asciz "Feature"
 str_tab_pattern:
     .asciz "Pattern"
+str_tab_part:
+    .asciz "Part"
 str_pedit:
     .asciz "MANAGE PLUGINS"
 str_pdel:
@@ -7876,8 +9062,6 @@ str_save:
     .asciz "DISPLAY LIGHT"
 str_led_dim:
     .asciz "LED DIMMING"
-str_percent:
-    .asciz "%"
 str_psave:
     .asciz "POWER SAVE"
 str_tab_psave:
@@ -8026,6 +9210,72 @@ str_splash_nofile:
     .asciz "no .bmp file"
 str_splash_format:
     .asciz "not 128x64 1 bit"
+str_import_sample:
+    .asciz "IMPORT SAMPLE"
+str_is_new:
+    .asciz "(new)"
+str_is_nofile:
+    .asciz "no .wav file"
+str_is_done:
+    .asciz "imported"
+str_is_off:
+    .asciz "not ready"
+str_is_src:
+    .asciz "file not found"
+str_is_fmt:
+    .asciz "not supported"
+str_is_room:
+    .asciz "memory full"
+str_is_card:
+    .asciz "card error"
+str_is_k:
+    .asciz "bad number"
+str_rs_short:
+    .asciz "too short"
+.align 4
+str_sample_edit:
+    .asciz "SAMPLE EDIT"
+str_ue_select:
+    .asciz "SELECT SAMPLE"
+str_ue_start:
+    .asciz "START POINT"
+str_ue_loop:
+    .asciz "LOOP START"
+str_ue_end:
+    .asciz "END POINT"
+str_ue_tune:
+    .asciz "SAMPLE TUNE"
+str_ue_level:
+    .asciz "PLAY LEVEL"
+str_ue_reverse:
+    .asciz "REVERSE"
+str_ue_oneshot:
+    .asciz "ONE SHOT"
+str_ue_declick:
+    .asciz "DECLICK"
+str_ue_delete:
+    .asciz "DELETE SAMPLE"
+str_ue_deleted:
+    .asciz "deleted"
+str_ue_0db:
+    .asciz "+0dB"
+str_ue_12db:
+    .asciz "+12dB"
+str_ue_none:
+    .asciz "no user sample"
+str_tab_sample:
+    .asciz "Sample"
+.align 4
+ue_titles:                      ; SAMPLE EDIT's pages (level 10), in the red's order
+    .word str_ue_select, str_ue_start, str_ue_end, str_ue_loop, str_ue_tune, str_ue_level, str_ue_oneshot, str_ue_reverse, str_ue_declick
+    .word str_ue_delete
+ue_fields:                      ; the page's field of user-samples' SET (F_START 0 .. F_DECLICK 7), none for SELECT SAMPLE and DELETE SAMPLE
+    .byte 0xFF, 0, 2, 1, 3, 4, 6, 5, 7, 0xFF
+ue_flag_at:                     ; by field: the byte behind U_FLAGS a switch is in (F_LEVEL 1, F_REVERSE 0, F_ONESHOT 3, F_DECLICK 4: U_DECLICK)
+    .byte 0, 0, 0, 2, 1, 0, 3, 4
+.align 4
+is_texts:                       ; IMPORT SAMPLE, by user-samples' result E_OK, E_OFF, E_SRC, E_FMT, E_ROOM, E_FILE, E_CARD, E_FULL, E_K
+    .word str_is_done, str_is_off, str_is_src, str_is_fmt, str_is_room, str_us_bad, str_is_card, str_is_room, str_is_k
 str_pc:
     .asciz "PATTERN CONFIRM"
 str_tm:
@@ -8064,16 +9314,8 @@ str_se_none:
     .asciz "---"
 str_sp:
     .asciz "STEREO 1 PAD"
-str_us:
-    .asciz "USER SAMPLES"
 str_dev:
     .asciz "DEV MODE"
-str_us_loaded:
-    .asciz " LOADED"
-str_us_ok:
-    .asciz " OK "
-str_us_skipped:
-    .asciz " SKIPPED"
 str_us_bad:
     .asciz "bad sample file"
 str_lp:
@@ -8093,8 +9335,8 @@ tab_names:
     .word str_blech, str_tab_plugins, str_tab_games, str_tab_tools, str_tab_custom, str_tab_features, str_tab_display, str_tab_led, str_tab_pads, str_tab_psave, str_tab_splash
 group_names:
     .word str_scripts, str_group_games, str_group_tools, str_custom, str_features, str_display, str_tab_led, str_pads, str_psave, str_splash
-du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN
-    .byte 42, 3, 43, 40
+du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT
+    .byte 42, 3, 43, 40, 68, 69
 custom_kinds:                   ; the rows of CUSTOMIZATION: DISPLAY, LED, PAD COLOR, POWER SAVE, SPLASH (groups 5 to 9)
     .byte 16, 16, 16, 16, 16
 .align 4
@@ -8106,8 +9348,10 @@ sub_kinds:                      ; the kinds of the pages of DISPLAY, LED, PAD CO
     .byte 22, 23, 35, 57, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0       ; SPLASH: IMPORT, DRAW, RESET (device 22.10.: three rows of their own in CUSTOMIZATION were too many), LOADING ANIM, ANIM LOOP
 sub_counts:                     ; LED: KNOB LEDS, the last, only where the set has the pad colours (menu_count_features)
     .byte 7, 9, 3, 3, 3
-led_dim_percent:                ; LED DIMMING, the steps of the dial: percent dimmed (pad_colors.py keeps the step 8 places on, 75 is 0)
-    .byte 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90, 100
+led_dim_step:                   ; LED DIMMING: the stage 0 to 5 of each code 0 to 11 the patch keeps (pad_colors.py:LED_DIM_STEP)
+    .byte 2, 1, 1, 0, 5, 4, 4, 3, 3, 2, 2, 1
+led_dim_code:                   ; and the code each stage 0 to 5 stores (pad_colors.py:LED_DIM_CODE)
+    .byte 3, 11, 0, 7, 5, 4
 meter_palette:                  ; red, green, blue of the colours 1 to 7, then the firmware's colours of the four zones
     .byte 0, 0, 0,  160, 160, 160,  255, 0, 0,  0, 255, 0,  0, 0, 255,  255, 160, 0,  0, 200, 255,  255, 0, 160
     .byte 120, 120, 120,  0, 0, 255,  0, 255, 0,  255, 0, 0
@@ -8122,6 +9366,8 @@ look_titles:
     .word str_led_red, str_led_green, str_led_blue, str_bl_red, str_bl_green, str_bl_blue
 str_once:
     .asciz "ONCE"
+str_batt_only:
+    .asciz "BATTERY ONLY"
 str_on:
     .asciz "ON"
 str_off:

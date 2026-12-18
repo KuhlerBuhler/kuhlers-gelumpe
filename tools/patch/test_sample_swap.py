@@ -6,6 +6,7 @@ import unicorn
 from unicorn import arm_const as R
 
 import arm
+import sample_free
 import sample_swap as p
 
 TRAP = 0xC01FF000
@@ -14,6 +15,8 @@ SCREENS = 0xC0340000
 F = p.FIRMWARE
 PART_BASE, VOICE_BASE, VOICE_FLAGS = 0xC069EA44, 0xC06916A0, 0xC1004000
 MANAGER, TRANSPORT_OBJECT = 0xC1008000, 0xC1009000
+SELECTOR, LOWER_LINE = 0xC100A000, 0xC100B000
+MOUNT = 0xC100C000
 CODE_SECTIONS, CODE_SYMBOLS = p.build_code(SCREENS)
 
 
@@ -26,6 +29,7 @@ class Swap:
         self.uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
         self.uc.mem_map(0xC0000000, 0x02000000)
         self.uc.mem_map(0xC2700000, 0x00200000)
+        self.uc.mem_map(p.ANCHOR, 0x2000)
         self.uc.mem_map(p.SIG, 0x1000)
         self.sym = CODE_SYMBOLS.copy()
         for at, data in CODE_SECTIONS:
@@ -38,7 +42,8 @@ class Swap:
                  F["DELETE"]: "bx lr",
                  0xC009AF20: f"ldr r1, ={PART_BASE}\nmov r2, #0x148\nmla r0, r2, r0, r1\nbx lr\n.pool",
                  0xC009115C: f"ldr r1, ={VOICE_FLAGS}\nldrb r0, [r1, r0]\nbx lr\n.pool",
-                 F["TRANSPORT"]: f"ldr r0, ={TRANSPORT_OBJECT}\nbx lr\n.pool"}
+                 F["TRANSPORT"]: f"ldr r0, ={TRANSPORT_OBJECT}\nbx lr\n.pool",
+                 F["PSEL"]: f"ldr r0, ={SELECTOR}\nbx lr\n.pool"}
         for at, text in stubs.items():
             self.uc.mem_write(at, arm.assemble(text, origin=at).bytes)
         self.calls = []
@@ -47,11 +52,16 @@ class Swap:
         self.uc.reg_write(R.UC_ARM_REG_CPSR, 0x13)
         self.uc.mem_write(p.sample_owner.STARTED, word(1))
         self.uc.mem_write(p.FILE_OWNER, bytes(20))
+        self.uc.mem_write(p.FIL, word(MOUNT))          # a file object points at its mount
         self.set_state("MODE", 1)
         self.set_state("GEN", 7)
         self.uc.mem_write(p.STATE + p.FAILED, bytes(128))
         self.uc.mem_write(SCREENS, word(MANAGER))
         self.uc.mem_write(MANAGER + 0x2C, word(1))
+        self.call("aux_init")
+
+    def valid_header(self):
+        self.uc.mem_write(p.HDR, word(p.HDR_MAGIC))
 
     def note(self, uc, at, size, _):
         self.calls.append((at, uc.reg_read(R.UC_ARM_REG_R0), uc.reg_read(R.UC_ARM_REG_R1)))
@@ -179,11 +189,11 @@ class AllocationBounds(unittest.TestCase):
                 s = self.prepared(length)
                 s.slot(600, active=True, base=F["DSP_MIN"], length=4096)
                 s.uc.mem_write(p.STATE + p.PROT, struct.pack("<32H", 600, *([0xFFFF] * 31)))
-                s.uc.mem_write(s.sym["place"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
-                                                           origin=s.sym["place"]).bytes)
+                s.uc.mem_write(s.sym["place_toward"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
+                                                           origin=s.sym["place_toward"]).bytes)
                 entered = []
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: entered.append(True),
-                              begin=s.sym["place"], end=s.sym["place"])
+                              begin=s.sym["place_toward"], end=s.sym["place_toward"])
                 s.read_call("start_install", 601)
                 self.assertEqual(s.state("J_STATE"), 0)
                 self.assertEqual(entered, [])
@@ -191,8 +201,8 @@ class AllocationBounds(unittest.TestCase):
     def test_cached_install_validates_its_length_before_placement(self):
         s = self.prepared(32)
         s.uc.mem_write(p.DIR + 601 * 16, struct.pack("<4I", p.ARENA_U, 0xFFFFFFF0, 0, 7))
-        s.uc.mem_write(s.sym["place"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
-                                                   origin=s.sym["place"]).bytes)
+        s.uc.mem_write(s.sym["place_toward"], arm.assemble(f"ldr r0, ={F['DSP_MIN']}\nbx lr\n.pool",
+                                                   origin=s.sym["place_toward"]).bytes)
         s.read_call("start_install", 601)
         self.assertEqual(s.state("J_STATE"), 0)
 
@@ -207,7 +217,7 @@ class AllocationBounds(unittest.TestCase):
 
     def test_temporary_space_shortage_can_be_retried_without_a_failed_slot(self):
         s = self.prepared(32)
-        at = s.sym["place"]
+        at = s.sym["place_toward"]
         original = bytes(s.uc.mem_read(at, 16))
         s.uc.mem_write(at, arm.assemble("mov r0, #0\nbx lr", origin=at).bytes)
         s.read_call("start_install", 601)
@@ -221,7 +231,7 @@ class AllocationBounds(unittest.TestCase):
 
     def test_sampling_started_during_placement_cannot_reserve_a_dsp_job(self):
         s = self.prepared(32)
-        at = s.sym["place"]
+        at = s.sym["place_toward"]
         source = f"ldr r1, ={TRANSPORT_OBJECT + 0x308}\nmov r2, #11\nstr r2, [r1]\nldr r0, ={F['DSP_MIN']}\nbx lr\n.pool"
         s.uc.mem_write(at, arm.assemble(source, origin=at).bytes)
         cursor = s.u32(F["CURSOR"])
@@ -313,6 +323,28 @@ class StepContext(unittest.TestCase):
         self.assertEqual(s.state("GEN"), 8)
         self.assertEqual(s.state("J_STATE"), 0)
 
+    def test_menus_keep_loading_but_sample_screens_and_a_borrowed_buffer_pause(self):
+        cases = ((14, (), True), (15, (), True), (45, (1,), True), (45, (37,), False), (45, (39,), False),
+                 (37, (), False), (38, (), False), (39, (), False))
+        for screen, before, loads in cases:
+            with self.subTest(screen=screen, before=before):
+                s = self.setup_step(screen=screen)
+                for earlier in before + (screen,):
+                    s.uc.mem_write(MANAGER + 0x2C, word(earlier))
+                    s.call("aux_track")
+                s.call("ss_step")
+                self.assertEqual(s.entered, ["player", "chunk"] if loads else [])
+        s = self.setup_step(screen=14)
+        s.call("aux_track")
+        s.call("ss_giver", 0xC1007000)
+        s.entered.clear()
+        s.call("ss_step")
+        self.assertEqual(s.entered, [], "the screen that took the work buffer keeps it")
+        s.uc.mem_write(MANAGER + 0x2C, word(1))
+        s.call("aux_track")
+        s.call("ss_step")
+        self.assertEqual(s.entered[:1], ["player"], "back on the main screen the swap works again")
+
     def test_main_screen_allows_demand_loading_in_the_six_sequencer_states(self):
         for transport in range(6):
             with self.subTest(transport=transport):
@@ -320,6 +352,23 @@ class StepContext(unittest.TestCase):
                 s.call("ss_step")
                 self.assertEqual(s.entered, ["player", "chunk"])
                 self.assertEqual(s.state("GEN"), 7)
+
+    def test_a_step_works_for_a_frame_while_the_sequencer_is_stopped_and_for_the_budget_otherwise(self):
+        per_chunk = 150_000_000 // 1000 * 5
+        for transport in range(6):
+            with self.subTest(transport=transport):
+                s = self.setup_step(transport=transport)
+                s.uc.mem_write(s.sym["chunk"], arm.assemble("mov r0, #0\nbx lr", origin=s.sym["chunk"]).bytes)
+                chunks = []
+
+                def work(uc, at, size, _):
+                    chunks.append(at)
+                    uc.mem_write(F["TIMER"] + 0x10, word(len(chunks) * per_chunk))
+
+                s.uc.hook_add(unicorn.UC_HOOK_CODE, work, begin=s.sym["chunk"], end=s.sym["chunk"])
+                s.call("ss_step")
+                budget = p.BUDGET if transport else p.BUDGET_STOPPED
+                self.assertEqual(len(chunks), -(-budget // per_chunk))
 
 
 class CatalogueOwnership(unittest.TestCase):
@@ -441,11 +490,11 @@ class CatalogueOwnership(unittest.TestCase):
                 self.assertEqual(s.state("GEN"), 8)
                 self.assertEqual(s.state("FILE"), 0)
 
-    def test_writer_restores_small_library_mode(self):
+    def test_writer_keeps_the_swap_on_for_a_small_library(self):
         s = self.setup_writer(size=8192)
         self.assertEqual(s.call("catalogue_begin"), 0)
         self.assertEqual(s.call("catalogue_end", 1, 0), 0)
-        self.assertEqual(s.state("MODE"), 0)
+        self.assertEqual(s.state("MODE"), 1)
 
     def test_a_repaired_record_clears_its_previous_source_failure(self):
         s = self.setup_writer()
@@ -804,10 +853,11 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(s.state('MODE'), 2)
                 self.assertEqual(s.owner()[2], 1)
 
-    def setup_names(self, *, seek=0, parsed=0x7E, record_slot=501, change_generation=False):
+    def setup_names(self, *, seek=0, parsed=0x7E, record_slot=501, change_generation=False, at_end=False):
         s = Swap()
         s.slot(501, active=False)
         s.slot(503, active=True)
+        s.uc.mem_write(p.FIL + 8, word(0x2000000 if at_end else 0x1000) + word(0x2000000))   # FatFs pointer, size
         s.events = []
         s.preview = b'Preview Name'.ljust(16, b'\0')
         for at, result in ((F['F_LSEEK'], seek), (F['PARSER'], parsed)):
@@ -845,6 +895,15 @@ class SampleNames(unittest.TestCase):
         self.assertEqual(s.events, [('seek', p.FIL, 0x1000 + 501), ('parse', p.FIL, p.DESC)])
         self.assertEqual(s.state('PREP'), 0)
 
+    def test_the_pass_over_the_names_keeps_each_slots_cluster(self):
+        s = self.setup_names()
+        s.uc.mem_write(p.FIL + 0x10, word(40) + word(88))
+        s.uc.mem_write(p.ANCHOR + 700 * 8, word(0x2000) + word(5))
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(struct.unpack('<2I', s.uc.mem_read(p.ANCHOR + 501 * 8, 8)), (0x1000 + 501, 88))
+        self.assertEqual(bytes(s.uc.mem_read(p.ANCHOR + 503 * 8, 8)), bytes(8), 'a resident slot is not sought')
+        self.assertEqual(bytes(s.uc.mem_read(p.ANCHOR + 700 * 8, 8)), bytes(8), 'what another file left is gone')
+
     def test_failed_or_stale_reads_publish_no_name(self):
         for settings, status in ((dict(seek=1), 4), (dict(parsed=4), 4),
                                  (dict(parsed=1), 0), (dict(record_slot=502), 0),
@@ -856,6 +915,21 @@ class SampleNames(unittest.TestCase):
                 self.assertEqual(s.call('names_read', p.FIL), status)
                 self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
                 self.assertEqual(s.state('PREP'), 0)
+
+    def test_a_record_cut_by_the_end_of_the_file_fails_only_its_slot(self):
+        s = self.setup_names(parsed=4, at_end=True)
+        before = bytes(s.uc.mem_read(F['NAMES'], 1000 * 32))
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(bytes(s.uc.mem_read(F['NAMES'], len(before))), before)
+        self.assertEqual(s.call('loadable', 501), 0)
+
+    def test_an_unloaded_factory_sample_of_the_file_gets_its_name(self):
+        s = self.setup_names(record_slot=330)
+        s.uc.mem_write(p.HDR + 16 + 4 * 501, word(0))
+        s.slot(330, active=False)
+        self.assertEqual(s.call('names_read', p.FIL), 0)
+        self.assertEqual(bytes(s.uc.mem_read(F['NAMES'] + 330 * 32 + 12, 16)), s.preview)
+        self.assertEqual(s.events, [('seek', p.FIL, 0x1000 + 330), ('parse', p.FIL, p.DESC)])
 
     def test_a_newly_resident_name_wins_over_the_file_descriptor(self):
         s = self.setup_names()
@@ -914,17 +988,17 @@ class PartPublication(unittest.TestCase):
         s.uc.mem_write(PART_BASE + 0x34, struct.pack("<H", 600))
         return s, record
 
-    def test_an_indexed_unloaded_sample_cannot_replace_the_actual_part(self):
+    def test_an_unloaded_sample_waits_on_update_but_binds_on_pattern_load(self):
         s, record = self.setup_part()
         self.assertEqual(s.call("part_ready", PART_BASE), 0)
         for name, continuation in (("ss_part_update", 0xC009A000), ("ss_part_bind", 0xC0099D8C)):
             with self.subTest(entry=name):
-                body = "pop {r3, r4, r5, lr}\nbx lr" if name == "ss_part_update" else "mov r0, #0\nbx lr"
+                body = "pop {r3, r4, r5, lr}\nbx lr" if name == "ss_part_update" else "bx lr"
                 s.uc.mem_write(continuation, arm.assemble(body, origin=continuation).bytes)
                 entered = []
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *args: entered.append(True), begin=continuation, end=continuation)
                 self.assertEqual(s.call(name, PART_BASE), PART_BASE)
-                self.assertEqual(entered, [])
+                self.assertEqual(entered, [True] if name == "ss_part_bind" else [])
                 self.assertEqual(s.u32(PART_BASE + 0x34) & 0xFFFF, 600)
 
     def test_resident_empty_and_factory_selections_keep_native_behavior(self):
@@ -949,7 +1023,7 @@ class PartPublication(unittest.TestCase):
         s.set_state("MODE", 0)
         self.assertEqual(s.call("part_ready", PART_BASE), 1)
 
-    def test_card_fault_keeps_safe_native_bindings_but_a_dsp_fault_blocks_them(self):
+    def test_card_fault_binds_like_the_firmware_but_a_dsp_fault_blocks(self):
         for mode in (1, 2):
             for fault in (0, 2):
                 for target in (400, 600, 601, 0xFFFF):
@@ -964,9 +1038,10 @@ class PartPublication(unittest.TestCase):
                             s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: entered.append(True),
                                           begin=continuation, end=continuation)
                             s.call(name, PART_BASE)
-                            # a latched fault holds back indexed user samples only: factory and empty choices still bind
+                            # Indexed samples cannot bind after a DSP fault; an unloaded part selection waits for PCM.
                             indexed = 500 <= target <= p.LAST_USER
-                            self.assertEqual(bool(entered), target != 601 and (fault == 0 or not indexed))
+                            waiting = name == 'ss_part_update' and target == 601 and mode == 1
+                            self.assertEqual(bool(entered), (fault == 0 or not indexed) and not waiting)
 
     def test_successful_publication_refreshes_only_parts_requesting_that_slot(self):
         s, record = self.setup_part()
@@ -979,6 +1054,46 @@ class PartPublication(unittest.TestCase):
         s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *args: called.append(uc.reg_read(R.UC_ARM_REG_R0)), begin=update, end=update)
         s.call("apply_ready_parts", 601, s.u32(p.PROTECTION_REV))
         self.assertEqual(called, [PART_BASE])
+
+
+class LowerLine(unittest.TestCase):
+    def setUp(self):
+        self.s = s = Swap()
+        s.valid_header()
+        s.slot(600, active=True)
+        s.slot(601, active=False)
+        s.slot(602, active=False, in_file=False)
+        s.parts(5, [600, 601, 601, 602, 7, 0xFFFF])
+        s.uc.mem_write(0xC003F7D0, arm.assemble("bx lr", origin=0xC003F7D0).bytes)
+
+    def text(self, label):
+        s = self.s
+        source = 0xC1007000
+        s.uc.mem_write(source, label.encode() + b"\0")
+        line = 0xC1007100
+        s.uc.mem_write(line + 0x14, b"\0")
+        return s.uc.mem_read(s.call("ss_next_text", source, regs={R.UC_ARM_REG_R5: line}), 24).split(b"\0")[0].decode()
+
+    def test_the_count_takes_each_sample_once_and_leaves_out_what_cannot_load(self):
+        s = self.s
+        self.assertEqual(s.call("pending_count", 5), 1)
+        self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R1), 2, "601 once, 602 is not in the file")
+        self.assertEqual(s.call("pending_count", 250), 0)
+        self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R1), 0)
+
+    def test_the_lower_line_shows_the_count_while_a_chosen_pattern_loads(self):
+        s = self.s
+        self.assertEqual(self.text("NEXT:005 Init"), "NEXT:005 Init")
+        s.uc.mem_write(SELECTOR + 0x318, word(5))
+        s.uc.mem_write(SELECTOR + 0x341, b"\1")
+        s.call("next_count")
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_SHOWN"]), 1 | 2 << 16)
+        self.assertEqual(s.uc.mem_read(0xC1007100 + 0x14, 1), b"\1", "a new count redraws the line")
+        self.assertEqual(self.text("NEXT:005 Init"), "NEXT:005 1/2")
+        self.assertEqual(self.text("A.LOOP"), "A.LOOP", "other texts stay")
+        s.slot(601, active=True)
+        s.call("next_count")
+        self.assertEqual(self.text("NEXT:005 Init"), "NEXT:005 Init", "all loaded: the name again")
 
 
 class Resident(unittest.TestCase):
@@ -1085,6 +1200,23 @@ class Resident(unittest.TestCase):
 
 
 class LibraryOwnership(unittest.TestCase):
+    def test_a_missing_library_keeps_auto_save_and_initializes_the_lock(self):
+        for status in (4, 5):
+            for panel, held, mode in ((True, False, 1), (True, True, 0), (False, False, 0)):
+                with self.subTest(status=status, panel=panel, held=held):
+                    s = self.setup_loader()
+                    s.uc.mem_write(F["PANEL"], word(0xC1003000 if panel else 0))
+                    s.uc.mem_write(0xC1003018, word(p.KILL if held else 0))
+                    s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+                    s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+                    s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+                    s.uc.mem_write(F["F_OPEN"], arm.assemble(f"mov r0, #{status}\nbx lr", origin=F["F_OPEN"]).bytes)
+                    self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), status)
+                    self.assertEqual(s.state("MODE"), mode)
+                    self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
+                    self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+                    self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+
     def test_large_library_moves_the_native_boot_cursor_above_the_guard(self):
         s = self.setup_loader()
         s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
@@ -1098,12 +1230,31 @@ class LibraryOwnership(unittest.TestCase):
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
         self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 128)
 
-    def test_small_library_keeps_the_native_boot_cursor(self):
-        s = self.setup_loader(size=4096)
-        s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
-        self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
-        self.assertEqual(s.state("MODE"), 0)
-        self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"])
+    def test_every_library_size_turns_the_swap_on(self):
+        for size in (4096, p.CAP_DEFAULT + 0x1000, p.CAP_DEFAULT + 0x1001):
+            with self.subTest(size=size):
+                s = self.setup_loader(size=size)
+                s.uc.mem_write(F["CURSOR"], word(F["DSP_MIN"]))
+                self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
+                self.assertEqual(s.state("MODE"), 1)
+                self.assertEqual(s.u32(F["CURSOR"]), F["DSP_MIN"] + 32)
+
+    def test_the_start_loads_only_the_live_pattern_for_every_library_size(self):
+        """A library the DSP could hold whole is no exception: the loader skips what the live pattern does not use."""
+        skip, load = 0xC1005000, 0xC1005100
+        header, pattern = 0xC1006000, 0xC1007000
+        for size in (4096, p.CAP_DEFAULT + 0x1000, p.CAP_DEFAULT + 0x1001):
+            for slot, expected in ((500, load), (501, skip)):
+                with self.subTest(size=size, slot=slot):
+                    s = self.setup_loader(size=size)
+                    for at, back in ((F["SKIP_NEXT"], skip), (0xC00366DC, load)):
+                        s.uc.mem_write(at, arm.assemble(f"ldr r0, ={back}\nbx lr\n.pool", origin=at).bytes)
+                    self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
+                    s.uc.mem_write(F["PATPTR"], word(pattern))
+                    for i in range(16):
+                        s.uc.mem_write(pattern + 0x80C + i * 0x330, struct.pack("<H", 500 if i == 0 else 0xFFFF))
+                    got = s.call("ss_skip", regs={R.UC_ARM_REG_R5: header, R.UC_ARM_REG_R8: header + 0x14 + 4 * slot})
+                    self.assertEqual(got, expected)
 
     def setup_loader(self, size=p.CAP_DEFAULT + 4097, close_status=0):
         s = Swap()
@@ -1135,11 +1286,11 @@ class LibraryOwnership(unittest.TestCase):
         self.assertTrue(all(event[1:] == (8, 0, 0) for event in s.events[1:]), s.events)
         self.assertEqual(s.call("cached", 601), 0)
 
-    def test_small_library_keeps_a_path_and_initialized_state_for_later_edits(self):
+    def test_small_library_keeps_a_path_and_initialized_state(self):
         s = self.setup_loader(size=4096)
         s.set_state("TSTATE", 0xFFFFFFFF)
         self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
-        self.assertEqual(s.state("MODE"), 0)
+        self.assertEqual(s.state("MODE"), 1)
         self.assertEqual(s.state("GEN"), 8)
         self.assertEqual(s.state("TSTATE"), 0)
         self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.PATH, 12)), b"SD:/own.all\0")
@@ -1151,7 +1302,7 @@ class LibraryOwnership(unittest.TestCase):
                 self.assertEqual(s.call("ss_fopen", s.file, s.path, 1), 0)
                 expected = ["recover", "open", "close", "repair", "open"] if size < 4096 else ["recover", "open"]
                 self.assertEqual([event[0] for event in s.events], expected)
-                self.assertEqual(s.state("MODE"), 0)
+                self.assertEqual(s.state("MODE"), 1)
 
     def test_a_failed_close_prevents_repair_of_a_short_header(self):
         s = self.setup_loader(size=512, close_status=1)
@@ -1200,6 +1351,7 @@ class SelectionCancellation(unittest.TestCase):
         s = Swap()
         s.set_state('MODE', mode)
         s.set_state('REQ', pending)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS['A_BLOCKED'], word(5))
         s.uc.mem_write(p.STATE + p.FAILED, bytes([0xA5]) * 128)
         s.uc.mem_write(self.SITE + 4, arm.assemble('bx lr', origin=self.SITE + 4).bytes)
         instruction = (p.redirect(0xEA000000, self.SITE, s.sym['ss_selection']) if 'ss_selection' in s.sym
@@ -1225,11 +1377,13 @@ class SelectionCancellation(unittest.TestCase):
                     self.assertEqual(s.state('REQ'), 0xFFFFFFFF)
                     self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.FAILED, 128)), bytes(128))
                     self.assertEqual(s.state('GEN'), 7)
+                    self.assertEqual(s.u32(p.AUX + p.AUX_WORDS['A_BLOCKED']), 0xFFFFFFFF)
 
     def test_a_selection_without_a_pending_request_keeps_failed_prefetches(self):
         s = self.run_selection(pending=0xFFFFFFFF)
         self.assertEqual(s.state('REQ'), 0xFFFFFFFF)
         self.assertEqual(bytes(s.uc.mem_read(p.STATE + p.FAILED, 128)), bytes([0xA5]) * 128)
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS['A_BLOCKED']), 0xFFFFFFFF)
 
     def test_bypass_and_fault_modes_do_not_clear_a_deferred_target(self):
         for mode in (0, 2, 0xFFFFFFFF):
@@ -1278,6 +1432,14 @@ class FramePosting(unittest.TestCase):
                 self.assertEqual(s.posts, [])
                 self.assertEqual(s.state('POSTED'), 5)
 
+    def test_a_failed_swap_still_posts_steps_while_a_save_is_requested(self):
+        s = self.setup_frame()
+        s.set_state('MODE', 2)
+        s.uc.mem_write(p.SAVE_REQUESTS + 64, word(1 << 3))
+        for _ in range(51):
+            s.call('ss_frame')
+        self.assertEqual(len(s.posts), 2)
+
     def test_an_inflight_transfer_defers_without_latching_a_swap_error(self):
         s = Swap()
         s.set_state('TSTATE', 1)
@@ -1288,20 +1450,38 @@ class FramePosting(unittest.TestCase):
 
 
 class Ready(unittest.TestCase):
-    def test_failed_samples_still_hold_the_switch_until_resident(self):
+    def test_no_room_releases_only_its_target_and_preserves_fault_and_owner_guards(self):
         s = Swap()
+        s.valid_header()
+        s.slot(601, active=False)
+        s.parts(5, [601])
+        s.parts(6, [601])
+        s.uc.mem_write(p.AUX + p.AUX_WORDS['A_BLOCKED'], word(5))
+        self.assertEqual(s.call('ready', 5), 1)
+        self.assertEqual(s.call('ready', 6), 0)
+        s.set_state('TSTATE', 2)
+        self.assertEqual(s.call('ready', 5), 0)
+        s.set_state('TSTATE', 0)
+        s.uc.mem_write(p.FILE_OWNER, struct.pack('<4I', 1, 0, 1, 0))
+        self.assertEqual(s.call('ready', 5), 0)
+
+    def test_missing_and_failed_samples_do_not_hold_the_switch(self):
+        s = Swap()
+        s.valid_header()
         s.slot(600, active=True)
         s.slot(601, active=False)
         s.slot(602, active=False, in_file=False)
         s.parts(5, [600, 601, 602, 7, 0xFFFF])
-        self.assertEqual(s.call("ready", 5), 0)
+        self.assertEqual(s.call("ready", 5), 0, "a sample the swap can load holds the switch")
         s.uc.mem_write(p.STATE + p.FAILED + 4 * (601 >> 5), word(1 << (601 & 31)))
         self.assertEqual(s.call("needs", 601), 0, "a failed job is not scheduled again")
-        self.assertEqual(s.call("ready", 5), 0, "a failed job is not a loaded sample")
-        s.slot(601, active=True)
-        self.assertEqual(s.call("ready", 5), 0, "a user sample absent from the file is still missing")
-        s.slot(602, active=True, in_file=False)
-        self.assertEqual(s.call("ready", 5), 1)
+        self.assertEqual(s.call("ready", 5), 1, "a failed sample and one the file lacks leave their parts empty")
+        s.uc.mem_write(p.HDR, word(0))
+        self.assertEqual(s.call("ready", 5), 1, "without a sample library nothing can be loaded")
+        s.valid_header()
+        s.set_state("MODE", 2)
+        s.uc.mem_write(p.STATE + p.FAILED, bytes(128))
+        self.assertEqual(s.call("ready", 5), 1, "after a card fault nothing loads, the parts stay empty")
         self.assertEqual(s.call("ready", 250), 1)
 
     def test_a_latched_transport_fault_keeps_the_sequence_gate_closed(self):
@@ -1334,19 +1514,22 @@ class Ready(unittest.TestCase):
                 s.set_state('TSTATE', 1)
                 self.assertEqual(s.call('ready', 5), 0)
 
-    def test_failed_samples_hold_the_sequence_gate(self):
+    def test_a_failed_sample_does_not_hold_the_sequence_gate(self):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=False)
         s.parts(5, [601])
-        s.call("set_failed", 601)
         player = 0xC1000000
         s.uc.mem_write(player + 0x318, word(3))
         s.call("ss_gate_seq", player, 5, 0)
-        self.assertEqual(s.calls[-1][2], 3)
-        self.assertEqual(s.state("REQ"), 5)
+        self.assertEqual(s.calls[-1][2], 3, "a sample the swap can load holds the switch")
+        s.call("set_failed", 601)
+        s.call("ss_gate_seq", player, 5, 0)
+        self.assertEqual(s.calls[-1][2], 5)
 
     def test_the_sequence_end_plays_the_running_pattern_again(self):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=False)
         s.parts(5, [601])
         player = 0xC1000000
@@ -1364,6 +1547,7 @@ class Ready(unittest.TestCase):
 
     def check_chain(self, mode, failed, resident, repeats):
         s = Swap()
+        s.valid_header()
         s.slot(601, active=resident)
         s.set_state("MODE", mode)
         s.set_state("REQ", 0xFFFFFFFF)
@@ -1381,14 +1565,14 @@ class Ready(unittest.TestCase):
         for reg, value in ((R.UC_ARM_REG_R0, 9), (R.UC_ARM_REG_R4, player), (R.UC_ARM_REG_R6, pattern), (R.UC_ARM_REG_LR, 0)):
             s.uc.reg_write(reg, value)
         s.uc.emu_start(s.sym["ss_gate_chain"], TRAP, count=100_000)
-        blocked = mode in (1, 2) and not resident
+        blocked = mode == 1 and not resident and not failed
         self.assertEqual(s.u32(player + 0x318), 2 if blocked else 9)
         self.assertEqual(s.u32(player + 0x31C), max(repeats - 1, 0) if blocked else 0)
         self.assertEqual(s.state("REQ"), 9 if blocked else 0xFFFFFFFF)
         self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_R4), 0x11)
         self.assertEqual(s.uc.reg_read(R.UC_ARM_REG_SP), STACK)
 
-    def test_the_chain_waits_after_failures_and_transport_faults(self):
+    def test_the_chain_waits_only_for_samples_the_swap_can_load(self):
         for mode in (0, 1, 2, 0xFFFFFFFF):
             for failed in (False, True):
                 for resident in (False, True):
@@ -1398,6 +1582,57 @@ class Ready(unittest.TestCase):
 
 
 class Place(unittest.TestCase):
+    def native_delete(self, s, *, changed=True):
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], word(p.NO_SAVE_MAGIC))
+        s.uc.mem_write(F["DELETE"], arm.assemble(f"b {s.sym['protect_delete']}", origin=F["DELETE"]).bytes)
+        code = (f"ldr r1, ={F['META']}\nldr r2, =0x45c\nmla r1, r2, r0, r1\n"
+                f"mov r0, #0\nstrb r0, [r1, #11]\nmov r0, #{int(changed)}\npop {{r3, pc}}\n.pool")
+        s.uc.mem_write(F["DELETE"] + 4, arm.assemble(code, origin=F["DELETE"] + 4).bytes)
+
+    def test_evicting_a_shared_row_clears_the_marks_of_every_emptied_slot(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        s.uc.mem_write(F["NAMES"] + 997 * 32 + 30, struct.pack("<H", 1048))
+        self.assertEqual(s.call("mark_clean", 997, s.u32(p.PROTECTION_REV)), 1)
+        at = p.NO_SAVE + 4 * (998 >> 5)
+        s.uc.mem_write(at, word((1 << (998 & 31)) | (1 << (997 & 31)) | (1 << (996 & 31))))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.u32(at), 1 << (996 & 31))
+
+    def test_evicting_a_row_clears_an_indirect_alias_mark(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        s.slot(997, active=False)
+        s.uc.mem_write(F["MAP_C"] + 997 * 8 + 2, struct.pack("<H", 998))
+        self.assertEqual(s.call("mark_clean", 997, s.u32(p.PROTECTION_REV)), 1)
+        at = p.NO_SAVE + 4 * (997 >> 5)
+        s.uc.mem_write(at, word(1 << (997 & 31)))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.call("resident", 997), 0)
+        self.assertEqual(s.u32(at), 0)
+
+    def test_evicting_a_slot_clears_only_its_no_save_mark(self):
+        s = Swap()
+        self.native_delete(s)
+        s.slot(998, base=F["DSP_MIN"], length=0x100)
+        at = p.NO_SAVE + 4 * (998 >> 5)
+        s.uc.mem_write(at, word((1 << (998 & 31)) | (1 << (997 & 31))))
+        self.assertEqual(s.call("evict_unused", 998), 1)
+        self.assertEqual(s.u32(at), 1 << (997 & 31))
+
+    def test_native_deletion_clears_marks_only_when_it_removes_a_row(self):
+        for changed in (False, True):
+            with self.subTest(changed=changed):
+                s = Swap()
+                self.native_delete(s, changed=changed)
+                s.slot(998, base=F["DSP_MIN"], length=0x100)
+                at = p.NO_SAVE + 4 * (998 >> 5)
+                s.uc.mem_write(at, word(1 << (998 & 31)))
+                self.assertEqual(s.call("protect_delete", 998), int(changed))
+                self.assertEqual(s.u32(at), 0 if changed else 1 << (998 & 31))
+
     def test_only_the_final_candidate_check_masks_interrupts(self):
         s = Swap()
         s.slot(998, base=F["DSP_MIN"], length=0x100)
@@ -1454,6 +1689,79 @@ class Place(unittest.TestCase):
         self.assertEqual(s.call("first_fit", 0x100), lo + 0x100)
         self.assertEqual(s.call("first_fit", 0x200), 0, "nothing beyond the budget")
 
+    def test_the_highest_aligned_place_that_overlaps_nothing(self):
+        s = Swap()
+        lo = F["DSP_MIN"]
+        s.slot(600, base=lo, length=0x100)
+        s.slot(601, base=lo + 0x200, length=0x105)
+        s.uc.mem_write(s.sym["ss_cap"], word(0x400))
+        self.assertEqual(s.call("fit", 0x100, -1), lo + 0x320, "against the budget's end")
+        self.assertEqual(s.call("fit", 0xD0, -1), lo + 0x340, "aligned down to 32 bytes")
+        s.slot(602, base=lo + 0x330, length=0xF0)
+        self.assertEqual(s.call("fit", 0x100, -1), lo + 0x100, "in front of a sample")
+        self.assertEqual(s.call("fit", 0x120, -1), 0, "nothing in one piece")
+        self.assertEqual(s.call("fit", 0x400 + 32, -1), 0, "never below the bank")
+
+    def test_a_live_sample_goes_to_its_patterns_end_any_other_to_the_far_end(self):
+        s = Swap()
+        lo = F["DSP_MIN"] + p.DSP_GUARD
+        s.uc.mem_write(s.sym["ss_cap"], word(0x1000))
+        for slot in (600, 601, 602):
+            s.slot(slot, active=False)
+        prot = [600, 601] + [0xFFFF] * 14 + [602] + [0xFFFF] * 15
+        s.uc.mem_write(p.STATE + p.PROT, struct.pack("<32H", *prot))
+        side = lambda slot, size: (s.call("place_side", slot, size), s.uc.reg_read(R.UC_ARM_REG_R1))
+        self.assertEqual(side(601, 0x900), (0, 1), "the low end while the live pattern has nothing loaded")
+        self.assertEqual(side(602, 0x900), (0xFFFFFFFF, 1))
+        self.assertEqual(side(700, 0x900), (0xFFFFFFFF, 1), "a slot of neither pattern counts as the target's")
+        s.slot(600, base=lo + 0x100, length=0x100)
+        self.assertEqual(side(601, 0x800), (0, 1))
+        self.assertEqual(side(602, 0x800), (0xFFFFFFFF, 1), "behind 600 only 0x600 bytes would stay above it")
+        self.assertEqual(side(602, 0x100), (0, 0), "the lowest place while it leaves the sample's size above it")
+        s.slot(600, base=lo + 0xE00, length=0x100)
+        self.assertEqual(side(601, 0xA00), (0xFFFFFFFF, 1), "the live pattern lies nearer the high end")
+        self.assertEqual(side(601, 0x700), (0, 0))
+        self.assertEqual(side(602, 0xA00), (0, 1))
+        s.uc.mem_write(F["CURSOR"], word(lo + 0x1000))
+        self.assertEqual(side(601, 0x700), (0xFFFFFFFF, 1), "the cursor is at the budget's end already")
+        self.assertEqual(side(602, 0x100), (0, 1))
+
+    def packing(self, live, leftover):
+        s = Swap()
+        lo = F["DSP_MIN"] + p.DSP_GUARD
+        s.uc.mem_write(s.sym["ss_cap"], word(0x1000))
+        s.slot(600, base=lo + live, length=0x100)
+        s.slot(601, base=lo + leftover, length=0x100)
+        s.uc.mem_write(p.STATE + p.PROT, struct.pack("<32H", 600, *([0xFFFF] * 31)))
+        deleted = []
+
+        def delete(uc, *_):
+            k = uc.reg_read(R.UC_ARM_REG_R0)
+            deleted.append(k)
+            uc.mem_write(F["META"] + k * 0x45C + 11, b"\0")
+        s.uc.hook_add(unicorn.UC_HOOK_CODE, delete, begin=F["DELETE"], end=F["DELETE"])
+        return s, lo, deleted
+
+    def test_packing_at_the_high_end_moves_out_what_lies_there(self):
+        s, lo, deleted = self.packing(0, 0xD00)
+        self.assertEqual(s.call("place_toward", 0x400, -1, 0), lo + 0x900, "without packing: the highest free place")
+        self.assertEqual(deleted, [])
+        self.assertEqual(s.call("place_toward", 0x400, -1, 1), lo + 0xC00)
+        self.assertEqual(deleted, [601])
+
+    def test_packing_at_the_low_end_moves_out_what_lies_there(self):
+        s, lo, deleted = self.packing(0xE00, 0x100)
+        self.assertEqual(s.call("place_toward", 0x200, 0, 0), lo + 0x200)
+        self.assertEqual(deleted, [])
+        self.assertEqual(s.call("place_toward", 0x200, 0, 1), lo)
+        self.assertEqual(deleted, [601])
+
+    def test_packing_moves_out_nothing_when_the_place_has_no_room_in_one_piece(self):
+        s, lo, deleted = self.packing(0x800, 0x100)
+        self.assertEqual(s.call("place_toward", 0x900, -1, 1), 0)
+        self.assertEqual(deleted, [])
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_ROOM"]), 1)
+
     def test_moves_out_a_sample_the_two_patterns_do_not_use(self):
         s = Swap()
         lo = F["DSP_MIN"] + p.DSP_GUARD
@@ -1502,16 +1810,24 @@ class CacheJob(unittest.TestCase):
         return s
 
     def test_card_read_errors_and_short_chunks_invalidate_the_catalogue(self):
+        retry = p.AUX + p.AUX_WORDS["A_RETRY"]
         for status, got in ((1, 32), (0, 30)):
-            with self.subTest(status=status, got=got):
-                s = self.job()
-                s.uc.mem_write(F["F_READ"], arm.assemble(
-                    f"mov r0, #{status}\nbx lr", origin=F["F_READ"]).bytes)
-                s.set_state("GOT", got)
-                self.assertEqual(s.read_call("chunk"), 1)
-                self.assertEqual(s.state("MODE"), 2)
-                self.assertEqual(s.state("J_STATE"), 0)
-                self.assertEqual(s.calls, [])
+            for tried in (p.CARD_RETRIES - 1, p.CARD_RETRIES):
+                with self.subTest(status=status, got=got, tried=tried):
+                    s = self.job()
+                    s.set_state("MODE", 1)
+                    s.uc.mem_write(retry, word(tried))
+                    s.uc.mem_write(F["F_READ"], arm.assemble(
+                        f"mov r0, #{status}\nbx lr", origin=F["F_READ"]).bytes)
+                    s.set_state("GOT", got)
+                    self.assertEqual(s.read_call("chunk"), 1)
+                    # A retry left drops the job for a reopened file; the slot stays loadable.
+                    self.assertEqual(s.state("MODE"), 2 if tried == p.CARD_RETRIES else 1)
+                    self.assertEqual(s.u32(retry), min(tried + 1, p.CARD_RETRIES))
+                    self.assertEqual(s.state("J_STATE"), 0)
+                    self.assertEqual(s.u32(p.STATE + p.FAILED + 4 * (601 >> 5)) >> (601 & 31) & 1,
+                                     int(tried == p.CARD_RETRIES))
+                    self.assertEqual(s.calls, [])
 
     def test_install_does_not_adopt_a_new_generation_during_placement(self):
         s = self.job(cached=True)
@@ -1519,7 +1835,7 @@ class CacheJob(unittest.TestCase):
         s.slot(601, active=False)
         s.uc.mem_write(p.DIR + 601 * 16, word(p.ARENA_L) + word(32) + word(0) + word(7))
         s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: s.set_state("GEN", 8),
-                      begin=s.sym["place"], end=s.sym["place"])
+                      begin=s.sym["place_toward"], end=s.sym["place_toward"])
         s.read_call("start_install", 601)
         self.assertEqual(s.state("J_STATE"), 0, "old cache data must not start a new-generation job")
         self.assertEqual(s.state("J_GEN"), 7)
@@ -1575,6 +1891,67 @@ class CacheJob(unittest.TestCase):
         self.assertEqual(s.read_call("ensure_file"), 0)
         self.assertEqual(s.state("FILEGEN"), 8)
         self.assertEqual(len(opened), 2, "a new generation must reopen the previous file")
+
+    def test_a_seek_to_a_slot_starts_at_the_cluster_its_last_seek_ended_on(self):
+        s = self.job()
+        at, entry = 0x1000 + 601, p.ANCHOR + 601 * 8
+        results, seen = [0, 1, 0, 0], []
+
+        def seek(uc, *_):
+            seen.append((uc.reg_read(R.UC_ARM_REG_R0), uc.reg_read(R.UC_ARM_REG_R1), s.u32(p.FIL + 8), s.u32(p.FIL + 0x14)))
+            uc.mem_write(p.FIL + 0x14, word(70 + len(seen)))    # the cluster FatFs' walk ends on
+            uc.reg_write(R.UC_ARM_REG_R2, results[len(seen) - 1])
+
+        def kept():
+            return struct.unpack("<2I", s.uc.mem_read(entry, 8))
+
+        s.uc.mem_write(F["F_LSEEK"], arm.assemble("mov r0, r2\nbx lr", origin=F["F_LSEEK"]).bytes)
+        s.uc.hook_add(unicorn.UC_HOOK_CODE, seek, begin=F["F_LSEEK"], end=F["F_LSEEK"])
+        s.uc.mem_write(p.HDR + 16 + 601 * 4, word(at))
+        s.uc.mem_write(p.FIL + 8, word(0x900000) + bytes(8) + word(5))
+        self.assertEqual(s.call("slot_seek", 601), 0)
+        self.assertEqual(seen[-1], (p.FIL, at, 0x900000, 5), "the first seek walks from where the file is")
+        self.assertEqual(kept(), (at, 71))
+        s.uc.mem_write(p.FIL + 8, word(0xA00000) + bytes(8) + word(9))
+        self.assertEqual(s.call("slot_seek", 601), 1)
+        self.assertEqual(seen[-1], (p.FIL, at, at, 71))
+        self.assertEqual(kept(), (at, 71), "a failed seek leaves no cluster")
+        self.assertEqual(s.call("slot_seek", 601), 0)
+        self.assertEqual(kept(), (at, 73))
+        s.uc.mem_write(p.HDR + 16 + 601 * 4, word(at + 0x4000))
+        s.uc.mem_write(p.FIL + 8, word(0xB00000) + bytes(8) + word(11))
+        self.assertEqual(s.call("slot_seek", 601), 0)
+        self.assertEqual(seen[-1], (p.FIL, at + 0x4000, 0xB00000, 11), "the kept cluster is for the place the slot had")
+        self.assertEqual(kept(), (at + 0x4000, 74))
+        self.assertEqual(bytes(s.uc.mem_read(p.ANCHOR + 602 * 8, 8)), bytes(8))
+
+    def test_the_kept_clusters_hold_for_one_file_as_one_mount_laid_it_out(self):
+        s = self.job()
+        s.uc.mem_write(F["F_OPEN"], arm.assemble("mov r0, #0\nbx lr", origin=F["F_OPEN"]).bytes)
+        s.uc.mem_write(F["F_CLOSE"], arm.assemble("mov r0, #0\nbx lr", origin=F["F_CLOSE"]).bytes)
+        s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: s.set_state("GOT", 0x1000), begin=F["F_READ"], end=F["F_READ"])
+        full = word(71) * 2000
+
+        def opened(first, last, mount):
+            """Opens the file over a full table; True when the table is still there."""
+            s.uc.mem_write(p.ANCHOR, full)
+            s.uc.mem_write(p.FIL + 4, struct.pack("<H", mount))
+            s.uc.mem_write(p.FIL + 0x10, word(first))
+            s.uc.mem_write(MOUNT + 0xC, word(last))
+            s.set_state("FILE", 0)
+            self.assertEqual(s.read_call("ensure_file"), 0)
+            table = bytes(s.uc.mem_read(p.ANCHOR, len(full)))
+            self.assertIn(table, (full, bytes(len(full))))
+            return table == full
+
+        self.assertFalse(opened(40, 900, 3))
+        self.assertTrue(opened(40, 900, 3), "the same file on the same mount")
+        self.assertFalse(opened(41, 900, 3), "another first cluster")
+        self.assertFalse(opened(41, 901, 3), "the mount gave out a cluster since")
+        self.assertFalse(opened(41, 901, 4), "another mount")
+        self.assertTrue(opened(41, 901, 4))
+        s.call("swap_reset")
+        self.assertEqual(s.u32(p.ANCHOR_TAG), 0xFFFFFFFF, "a library start leaves the table to no file")
 
     def test_a_failed_close_prevents_reusing_the_reader_object(self):
         s = self.job()
@@ -1883,6 +2260,81 @@ class Encoding(unittest.TestCase):
             self.assertLessEqual(at + len(data), area[1])
 
 
+class FactorySlots(unittest.TestCase):
+    """A factory-numbered sample of the file swaps like a user sample; the egg slot and the oscillators never do."""
+
+    @staticmethod
+    def factory(s, slot, number=None, row=None, owner=None, **kw):
+        s.slot(slot, active=False, in_file=kw.get("in_file", True))
+        number = slot + 50 if number is None else number
+        row = number - 50 if row is None else row
+        k = number - 50
+        s.uc.mem_write(F["NAMES"] + slot * 32 + 30, struct.pack("<H", number))
+        s.uc.mem_write(F["MAP_A"] + k * 32 + 16, struct.pack("<H", row))
+        s.uc.mem_write(F["MAP_B"] + row * 16 + 8, struct.pack("<H", row))
+        s.uc.mem_write(F["MAP_C"] + row * 8 + 2, struct.pack("<H", row))
+        meta = F["META"] + row * 0x45C
+        s.uc.mem_write(meta, word(kw.get("base", F["DSP_MIN"])) + word(kw.get("length", 0x100)))
+        s.uc.mem_write(meta + 11, b"\1")
+        s.uc.mem_write(meta + 22, struct.pack("<H", slot if owner is None else owner))
+        if kw.get("in_file", True):
+            s.call("mark_clean", slot, s.u32(p.PROTECTION_REV))
+
+    def test_swap_slots_are_user_slots_and_indexed_factory_samples_only(self):
+        for slot, number, in_file, expected in ((330, 380, True, 1), (330, 380, False, 0), (0, 50, True, 1),
+                                                 (17, 49, True, 0), (421, 9, True, 0), (499, 549, True, 0),
+                                                 (500, 550, False, 1), (998, 1048, True, 1), (999, 1049, True, 0)):
+            with self.subTest(slot=slot, number=number, in_file=in_file):
+                s = Swap()
+                s.slot(slot, active=False, in_file=in_file)
+                s.uc.mem_write(F["NAMES"] + slot * 32 + 30, struct.pack("<H", number))
+                self.assertEqual(s.call("swap_slot", slot), expected)
+                self.assertEqual(s.call("indexed", slot), int(expected and in_file))
+
+    def test_an_unused_factory_sample_is_evicted(self):
+        s = Swap()
+        self.factory(s, 330)
+        self.assertEqual(s.call("victim"), 330)
+
+    def test_a_factory_row_owned_by_another_slot_stays(self):
+        s = Swap()
+        self.factory(s, 330, owner=331)
+        self.assertEqual(s.call("victim"), 0)
+
+    def test_a_user_alias_on_a_factory_row_stays(self):
+        s = Swap()
+        self.factory(s, 330)
+        s.slot(600, active=False)
+        s.uc.mem_write(F["NAMES"] + 600 * 32 + 30, struct.pack("<H", 380))
+        s.call("mark_clean", 600, s.u32(p.PROTECTION_REV))
+        self.assertEqual(s.call("can_evict_prepared", 600), 0)
+
+    def test_the_egg_slot_and_an_oscillator_slot_are_never_evicted(self):
+        for slot, number in ((499, 549), (17, 49)):
+            with self.subTest(slot=slot):
+                s = Swap()
+                self.factory(s, slot, number=number, row=slot)
+                self.assertEqual(s.call("victim"), 0)
+
+    def test_an_edited_factory_sample_stays(self):
+        s = Swap()
+        self.factory(s, 330)
+        s.call("protection_touch", 330)
+        self.assertEqual(s.call("protection_dirty", 330), 1)
+        self.assertEqual(s.call("victim"), 0)
+
+    def test_the_search_marks_a_changed_factory_row(self):
+        s = Swap()
+        self.factory(s, 330)
+        self.assertEqual(s.call("protection_refresh"), 1)
+        self.assertEqual(s.call("protection_dirty", 330), 0)
+        s.uc.mem_write(F["NAMES"] + 330 * 32 + 12, b"edited\0")
+        s.uc.mem_write(p.PROTECTION_REV, word(s.u32(p.PROTECTION_REV) + 1))
+        self.assertEqual(s.call("protection_refresh"), 1)
+        self.assertEqual(s.call("protection_dirty", 330), 1)
+        self.assertEqual(s.call("victim"), 0)
+
+
 class CapturePublication(unittest.TestCase):
     def test_completed_capture_retires_prepared_evictions_before_publication(self):
         for scope, fault in ((0, 0), (0xFFFFFFFF, 0), (0, 2)):
@@ -1954,7 +2406,33 @@ class ExportAll(unittest.TestCase):
                 s.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: opened.append(1), begin=F["F_OPEN"], end=F["F_OPEN"])
                 result = s.call("ss_export_open", 0xC1000000, 0xC1000100, 0x0A)
                 self.assertEqual(bool(opened), not refused)
-                self.assertEqual(result, 10 if refused else 0)
+                self.assertEqual(result, p.EXPORT_REFUSED if refused else 0)
+                if refused:
+                    lines = [bytes(s.uc.mem_read(p.sample_errors.STATE + at, 32)).split(b"\0")[0]
+                             for at in (p.sample_errors.S_TITLE, p.sample_errors.S_TEXT)]
+                    self.assertEqual(lines, [b"Warning", b"Samples Auto-Saved"])
+                    self.assertEqual(s.call("ss_export_code", result), p.sample_errors.OUR_CODE)
+
+
+class SaveRequests(unittest.TestCase):
+    def test_sample_edit_script_sets_the_bitmap_the_swap_reads(self):
+        import pathlib, re
+        text = (pathlib.Path(__file__).with_name("script_sample_edit.s")).read_text()
+        value = re.search(r"^\.equ SE_SAVE,\s*(0x[0-9A-Fa-f]+)", text, re.M).group(1)
+        self.assertEqual(int(value, 16), p.SAVE_REQUESTS)
+
+    def test_the_no_save_marks_are_their_own_bitmap_cleared_at_start(self):
+        self.assertEqual(p.NO_SAVE, 0xC2767EC0)
+        self.assertGreaterEqual(p.NO_SAVE, p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"] + 4)
+        self.assertLessEqual(p.NO_SAVE + 128, p.HDR)
+        s = Swap()
+        s.uc.mem_write(p.NO_SAVE, b"\xff" * 128)
+        s.uc.mem_write(p.SAVE_REQUESTS, b"\xff" * 128)
+        s.uc.mem_write(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"], b"\xff" * 4)
+        s.call("aux_init_all")
+        self.assertEqual(bytes(s.uc.mem_read(p.NO_SAVE, 128)), bytes(128))
+        self.assertEqual(bytes(s.uc.mem_read(p.SAVE_REQUESTS, 128)), bytes(128))
+        self.assertEqual(s.u32(p.AUX + p.AUX_WORDS["A_NOSAVE_MAGIC"]), p.NO_SAVE_MAGIC)
 
 
 class NativeGate(unittest.TestCase):
@@ -2006,6 +2484,65 @@ class NativeGate(unittest.TestCase):
         for mode, step, bounded in ((1, 1, True), (1, 0, False), (0, 1, False), (2, 1, False), (0, 0, False)):
             with self.subTest(mode=mode, step=step):
                 self.assertEqual(self.taken(mode, step), bounded)
+
+
+class FreeMemory(unittest.TestCase):
+    """ss_free: the one count of free sample memory behind the sampling window's Memory line."""
+    LO = F["DSP_MIN"] + p.DSP_GUARD
+
+    def test_swap_on_counts_the_whole_budget_when_nothing_is_active(self):
+        self.assertEqual(Swap().call("ss_free"), p.CAP_DEFAULT)
+
+    def test_a_gap_between_active_samples_counts_as_free(self):
+        s = Swap()
+        s.slot(600, base=self.LO, length=64)
+        s.slot(601, base=self.LO + 128, length=64)
+        s.uc.mem_write(F["CURSOR"], word(self.LO + 192))
+        self.assertEqual(s.call("ss_free"), p.CAP_DEFAULT - 128)
+
+    def test_inactive_rows_and_parts_outside_the_budget_do_not_count(self):
+        s = Swap()
+        s.slot(599, base=F["DSP_MIN"], length=97)
+        s.slot(600, base=self.LO + 256, length=64, active=False)
+        s.uc.mem_write(s.sym["ss_cap"], word(128))
+        s.slot(601, base=self.LO + 96, length=64)
+        self.assertEqual(s.call("ss_free"), 128 - (97 - 32) - 32)
+
+    def test_swap_off_returns_korgs_own_count(self):
+        s = Swap()
+        s.set_state("MODE", 0)
+        s.uc.mem_write(sample_free.FREE_NATIVE, arm.assemble("ldr r0, =12345\nbx lr\n.pool", origin=sample_free.FREE_NATIVE).bytes)
+        self.assertEqual(s.call("ss_free"), 12345)
+
+    def test_the_text_is_mb_with_one_decimal_rounded_down(self):
+        s = Swap()
+        out = 0xC1000000
+        s.uc.mem_write(sample_free.SPRINTF, arm.assemble(f"ldr r12, ={out}\nstr r2, [r12]\nstr r3, [r12, #4]\nbx lr\n.pool",
+                                                          origin=sample_free.SPRINTF).bytes)
+        s.uc.mem_write(sample_free.STRING_FROM, arm.assemble("bx lr", origin=sample_free.STRING_FROM).bytes)
+        for free, shown in ((0, (0, 0)), (104857, (0, 0)), (104858, (0, 1)), (12_939_428, (12, 3)), (p.CAP_DEFAULT, (24, 9)),
+                            (F["DSP_END"] - F["DSP_MIN"], (25, 0))):
+            s.call("ss_mem_text", 0xC1000100, free)
+            self.assertEqual(struct.unpack("<2I", s.uc.mem_read(out, 8)), shown, free)
+
+    def test_the_memory_line_hooks_are_the_swaps_linked_calls(self):
+        sites = {site: (calls, stub, link, boot) for site, _, calls, stub, link, boot, _ in p.SITES}
+        for site, calls, stub, _ in sample_free.HOOKS:
+            self.assertEqual(sites[site], (calls, stub, True, False))
+
+
+class CardGate(unittest.TestCase):
+    def test_the_runtime_gate_names_the_swap_words(self):
+        """script_card_gate.s hard-codes the swap's card words; both sides must name the same RAM and values."""
+        import re
+        from pathlib import Path
+        text = Path(__file__).with_name("script_card_gate.s").read_text()
+        equ = {k: int(v, 0) for k, v in re.findall(r"^\.equ (CG_\w+), (0x[0-9A-Fa-f]+|\d+)", text, re.M)}
+        self.assertEqual(equ["CG_AUX"], p.AUX)
+        self.assertEqual(equ["CG_CMDCARD"], p.AUX_WORDS["A_CMDCARD"])
+        self.assertEqual(equ["CG_UICARD"], p.AUX_WORDS["A_UICARD"])
+        self.assertEqual(equ["CG_CMDCARD_ON"], p.CMDCARD_ON)
+        self.assertEqual(equ["CG_UICARD_ON"], p.UICARD_ON)
 
 
 if __name__ == "__main__":

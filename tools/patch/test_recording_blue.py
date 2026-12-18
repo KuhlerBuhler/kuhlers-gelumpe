@@ -17,7 +17,12 @@ class BlueRecordingTests(unittest.TestCase):
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         b = runtime()
         m = BareMachine(b.vm)
+        mapped = [(lo, hi) for lo, hi, _ in m.uc.mem_regions()]
         for at, data in b.sections[len(b.vm.sections):]:
+            for page in range(at & ~4095, at + len(data), 4096):
+                if not any(lo <= page <= hi for lo, hi in mapped):    # the second code area lies below the VM's pages
+                    m.uc.mem_map(page, 4096)
+                    mapped.append((page, page + 4095))
             m.uc.mem_write(at, data)
         m.symbols.update(b.symbols)
         m.uc.mem_write(MENU_STATE, bytes(512))
@@ -80,7 +85,7 @@ class BlueRecordingTests(unittest.TestCase):
         for field, value in [('NR_PHASE', 1), ('NR_BYTES', 48000 * 2 * 61), ('NR_NUMBER', 42)]:
             m.write(NATIVE_RECORDING + b.symbols[field], value)
         m.write(MENU_STATE + b.symbols['M_LEVEL'], b.symbols['M_LEVEL_RECORD'])
-        self.assertEqual(m.call('menu_kind', 0)[0], 69)
+        self.assertEqual(m.call('menu_kind', 0)[0], 76)
         self.assertEqual(m.call('menu_page_count')[0], 1)
         m.call('menu_texts', 0)
         read = lambda name: bytes(m.uc.mem_read(MENU_STATE + b.symbols[name], 32)).split(b'\0')[0]

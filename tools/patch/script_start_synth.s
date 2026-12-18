@@ -20,6 +20,7 @@ script_card_hook:
     cmp r1, #0
     bne synth_start_native
     bl menu_arm_load
+    bl bootmenu_start           ; MENU held at power-on: lists the firmware files; the frame hook runs the menu (bm_step)
     bl migrate_start
     ldr r12, =SPLASH_SYNC       ; the start image from the card (tools/patch/splash_editor.py:splash_sync), FF without the editor
     ldr r0, [r12]

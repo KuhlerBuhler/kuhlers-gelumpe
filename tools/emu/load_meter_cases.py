@@ -25,14 +25,15 @@ from tools.patch import script_hooks  # noqa: E402
 import menu_cases as mc  # noqa: E402
 import synthaddr  # noqa: E402
 from machine import load_flash  # noqa: E402
+import lifetime  # noqa: E402
 
 LM = script_hooks.LOAD_METER
 LM_VALUE, LM_DRAWN, LM_SLEEP, LM_ARMED = LM + 28, LM + 29, LM + 8, LM + 32
 TICKS = 150_000_000                              # Timer3 ticks a second
-COLS = range(86, 94)                             # page 0, the eight columns the digits use (row 0 stays the firmware's)
+COLS = range(76, 84)                             # page 0, the eight columns the digits use (row 0 stays the firmware's)
 IDLE_SITE, IRQ_SITE = 0xC00017F0, 0xC000159C     # the idle loop's store of 1 in front of wfi, the IRQ entry's store of the word + 1
 FONT = bytes([0xFE, 0x82, 0xFE, 0, 0x84, 0xFE, 0x80, 0, 0xF2, 0x92, 0x9E, 0, 0x92, 0x92, 0xFE, 0, 0x1E, 0x10, 0xFE, 0,
-              0x9E, 0x92, 0xF2, 0, 0xFE, 0x92, 0xF2, 0, 0x02, 0x02, 0xFE, 0, 0xFE, 0x92, 0xFE, 0, 0x9E, 0x92, 0xFE, 0])
+              0x9E, 0x92, 0xF2, 0, 0xFE, 0x92, 0xF2, 0, 0x02, 0x02, 0xFE, 0, 0xFE, 0x92, 0xFE, 0, 0x9E, 0x92, 0xFE, 0, 0xFE, 0x80, 0x80, 0])
 NS = 5                                           # ns an instruction (arm_load's model, docs/messungen 0.1)
 OFF_COST = 0.1                                   # percentage points the hooks may cost with the switch off (plan SC-5.1)
 PATTERN = 0xC033E6A4                             # -> the pattern in RAM, + 4 the pattern block
@@ -43,7 +44,9 @@ def entry(name, ok, detail):
 
 
 def glyphs(value):
-    """The eight columns the frame draws for `value` (0 to 99), row 0 left out."""
+    """The eight columns the frame draws for `value` (0 to 99; 100 is OL), row 0 left out."""
+    if value == 100:
+        return FONT[0:4] + FONT[40:44]
     tens = FONT[value // 10 * 4:value // 10 * 4 + 4] if value >= 10 else bytes(4)
     return tens + FONT[value % 10 * 4:value % 10 * 4 + 4]
 
@@ -116,7 +119,7 @@ class Meter:
         got = self.values[first:]
         out = []
         for (t0, _, idle0), (t1, value, idle1) in zip(got, got[1:]):
-            out.append((value, min(99, round(100 - (idle1 - idle0) / (t1 - t0) * 100))))
+            out.append((value, min(100, round(100 - (idle1 - idle0) / (t1 - t0) * 100))))
         return out
 
     def byte(self, addr):
@@ -192,6 +195,20 @@ def cases(payload, flash=None, png=None):
     out.append(entry("not_over_the_write_window", in_window[0] == 0 and not any(in_window[1]) and back == (1, True) and not dev.m.asserts,
                      f"build {build}: in the window (drawn, columns) ({in_window[0]}, {in_window[1].hex()}), back on the main screen {back}"))
 
+    # overload: with the idle hook disarmed nothing sleeps in the meter's view, the window is 100 %: OL, and <= 100 digits come back
+    armed = r.byte(LM_ARMED)
+    dev.m.uc.mem_write(LM_ARMED, bytes([0]))
+    dev.run(2.5)
+    ol = r.byte(LM_VALUE), shown(dev), r.byte(LM_DRAWN)
+    if png:
+        dev.m.png(str(Path(png) / f"{build}-load-ol.png"))
+    dev.m.uc.mem_write(LM_ARMED, bytes([armed]))
+    dev.run(2.5)
+    back = r.byte(LM_VALUE), shown(dev)
+    out.append(entry("overload_shows_ol_else_digits", ol == (100, FONT[0:4] + FONT[40:44], 1) and back[0] <= 99 and back[1] == glyphs(back[0])
+                     and glyphs(100) != glyphs(99) and not dev.m.asserts,
+                     f"build {build}: no sleep: value {ol[0]}, columns {ol[1].hex()} (OL {(FONT[0:4] + FONT[40:44]).hex()}), armed again: value {back[0]}, columns {back[1].hex()}"))
+
     r.switch(False)
     dev.run(0.3)
     out.append(entry("off_takes_the_digits_away", r.byte(LM_DRAWN) == 0 and not any(shown(dev)) and not dev.m.asserts,
@@ -247,7 +264,6 @@ def cases(payload, flash=None, png=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

@@ -21,7 +21,8 @@ const CODE = 0x14f100;              // file offset of 0xC014F000
 const CODE_END = 0x14fd00;          // 0xC014FC00, the code of beat-eighth
 const ENTRIES = 76;
 // the replaced words and the condition of the call that replaces each
-const SITES = [[0xc004f5a8, 0xe], [0xc004e354, 0xe], [0xc00362a4, 0x0], [0xc0040d64, 0xe], [0xc00997a4, 0xe]];
+const SITES = [[0xc004f5a8, 0xe], [0xc004e354, 0xe], [0xc00362a4, 0x0], [0xc0040d64, 0xe], [0xc00997a4, 0xe],
+  [0xc00787dc, 0xe], [0xc0078ab8, 0xe], [0xc00802e0, 0xe]];
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
 const stock = process.env.E2_STOCK_VSB;
@@ -42,7 +43,7 @@ test("the ht-osc patch has the v1 format, is for Korg's build only, copies nothi
   assert.deepEqual(PATCH.ram, [], "always on: no switch, no setting word");
 });
 
-test("five instructions call into our code, which ends before the code of beat-eighth", () => {
+test("eight instructions call into our code, which ends before the code of beat-eighth", () => {
   const [code, ...calls] = PATCH.changes;
   const n = fromHex(code.bytes).length;
   assert.ok(code.file === CODE && code.file + n <= CODE_END, `${n} bytes`);

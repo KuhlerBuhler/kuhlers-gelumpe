@@ -1,7 +1,10 @@
-"""Emulator cases of plugin API 41: korg.audio.capture source 25, the Master, on a capture of its own or, while the native
-recording runs, on the recording's capture; and the read-only leaves korg.record.running, korg.record.seconds and
-korg.record.gaps. The firmware, the runtime and the plugin are real; the DSP side of the capture is synthetic, as in
-plugin_api31_spectrum_cases.py, and the recording is set in its public fields (recording_runtime.py PUBLIC_FIELDS).
+"""Emulator cases of plugin API 41: the pages TUBE, TUBE DRIVE and TUBE ASYM of the patch tube-curve as the leaves
+korg.menu.blech.features.tube, tubeDrive and tubeAsym (tools/patch/script_objects.s objects_tube_get and objects_tube_set).
+A plugin reads and writes them as the pages show and set them: TUBE ON takes TUBE DRIVE into the field of byte 7 (MX_FLAGS2),
+TUBE DRIVE while ON goes into the field at once, while OFF it is only kept, TUBE ASYM is stored xor its default 4, and each
+change sends the DSP its block the next frame like a turn on the page (tube_cases.py reads the host port the same way). The
+other bits of byte 7 stay. A copy whose DSP program has Korg's clipper reads TUBE 0 and a write changes nothing.
+A block of API 40 still loads, one newer than the runtime is refused as before.
 
     python3 tools/emu/plugin_api41_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN]
 """
@@ -14,156 +17,186 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
+sys.path.insert(0, str(ROOT / "tools" / "dsp"))
 sys.path.insert(0, str(Path(__file__).parent))
 
-import unicorn  # noqa: E402
-from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0  # noqa: E402
-
-from tools.patch import recording_dsp, recording_runtime, script_hooks  # noqa: E402
-import plugin_api31_spectrum_cases as spectrum  # noqa: E402
+from tools.patch import script_hooks, synthaddr  # noqa: E402
+import menu_cases as mc  # noqa: E402
+import plugin_edit_cases as edit  # noqa: E402
+import script_cases  # noqa: E402
+import tube_cases  # noqa: E402
+from mfx_cases import DspLog  # noqa: E402
+from firmware import identify  # noqa: E402
 from machine import load_flash  # noqa: E402
+import lifetime  # noqa: E402
+from tools.patch.test_script_vm import contract_data  # noqa: E402
 
-WRITE_RAW = 0xC00146B4          # the DSP host write the recording reader uses (recording_reader.py RR_FW_WRITE_RAW)
-INPUT = 0xFF802878              # the source BEGIN(0) points the capture at
-MASTER = 0xFF802888             # script_audio_service.s AU_MASTER_WORD
-FIELDS = recording_runtime.PUBLIC_FIELDS
-NR_SETTING = 72                 # script_menu.s: NATIVE RECORDING ON
+M_TUBE_DRIVE = mc.STATE + 0x1C5          # TUBE DRIVE 1 to 7, 0 before a file with TUBE ON was read (script_menu.s:M_TUBE_DRIVE)
+OTHERS = 0x05                            # LOAD METER and GLIDE CHAIN: bits of byte 7 outside the TUBE field, a write leaves them
+ERR_API_VERSION = 19                     # data/script/contract.mjs ERRORS
+API_AT = 6                               # the block's apiVersion, u16 (src/script/blob.mjs HEADER)
 
+LEAVES = ("korg.menu.blech.features.tube", "korg.menu.blech.features.tubeDrive", "korg.menu.blech.features.tubeAsym")
+TU, TD, TA = LEAVES
+# the test writes `leaf` and `want`; the next tick sets that leaf, every tick reads all three and korg.system.repairs
 PROGRAMS = {
-    "master": """const s = new Array(32); let st = -9; let ss = -9; let top = -1; let at = -1; let rr = -9; let rs = -9; let rg = -9;
-korg.onEvent("frame", () => {
-  st = korg.audio.capture(25);
-  ss = korg.audio.spectrum(s, 32, 0);
-  if (ss == 0) { top = -1; for (let i = 0; i < 32; i++) { if (s[i] > top) { top = s[i]; at = i; } } }
-  rr = korg.record.running; rs = korg.record.seconds; rg = korg.record.gaps;
-});""",
-    "part": """let st = -9;
-korg.onEvent("frame", () => { st = korg.audio.capture(3); });""",
+    "tube": f"""let want = -1; let leaf = 0; let tu = -9; let td = -9; let ta = -9; let rep = -9;
+korg.every(20, () => {{
+  if (want >= 0) {{
+    if (leaf == 0) {TU} = want;
+    if (leaf == 1) {TD} = want;
+    if (leaf == 2) {TA} = want;
+    want = -1;
+  }}
+  tu = {TU}; td = {TD}; ta = {TA}; rep = korg.system.repairs;
+}});""",
+    "old": """korg.onEvent("ready", () => { korg.display.popup.begin(); });""",
 }
 
 
 def node_requests():
     """Every answer this module asks Node for (node_json.py); tools/emu/node_results.py keeps them in its file."""
-    spectrum.edit.compiled(PROGRAMS)
+    edit.compiled(PROGRAMS)
 
 
 def entry(name, ok, detail):
     return {"id": f"plugin_api41:{name}", "ok": bool(ok), "detail": str(detail)}
 
 
-class World(spectrum.World):
-    """The spectrum world with this module's programs, BEGIN(0) on the input and the host write of the source word."""
-    def __init__(self, vsb, flash, name):
-        kept, spectrum.PROGRAMS = spectrum.PROGRAMS, PROGRAMS   # World compiles the module's PROGRAMS
-        try:
-            super().__init__(vsb, flash, name)
-        finally:
-            spectrum.PROGRAMS = kept
-        if self.build != "synth":
-            self.dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, self.dsp, begin=WRITE_RAW, end=WRITE_RAW)
-            self.dev.m.uc.ctl_flush_tb()
+class Run:
+    """A device booted to the main screen with a card without a settings file, the host port logged, running the program tube."""
+    def __init__(self, payload, flash):
+        self.synth = synthaddr.is_synth(payload)
+        self.build = identify(payload).build
+        self.request = edit.compiled(PROGRAMS)
+        self.program = self.request["programs"]["tube"]
+        self.built = script_hooks.build(self.request["include"], build=self.build)
+        wait = 10.0 if self.synth else 2.0        # the synth reaches its main screen after about 8 s
+        self.dev = mc.boot(payload, flash, files=mc.CARD_FOLDER, adapter=True, seconds=wait)
+        self.dev.run(1.0)
+        self.log = DspLog(self.dev.m)
+        self.at = script_cases.install(self.dev, self.built, self.request["programs"], ["tube"])["tube"]
+        self.dev.run(0.3)
 
-    def nr(self, field, value=None):
-        at = self.dev.a(script_hooks.NATIVE_RECORDING) + FIELDS[field]
-        if value is not None:
-            self.dev.m.uc.mem_write(at, struct.pack("<I", value))
-        return self.dev.u32(at)
+    def vars(self):
+        v = script_cases.variables(self.dev, self.at, self.program)
+        return v["tu"], v["td"], v["ta"]
 
-    def record(self, seconds, gaps=0, capture=True):
-        """A running take as the recording keeps it, with the recording's capture on its tap (capture=False: the take has
-        begun, its reader not yet)."""
-        base = self.dev.a(script_hooks.NATIVE_RECORDING)
-        self.dev.m.uc.mem_write(base + NR_SETTING, b"\x01")
-        channels = 1 if self.build == "synth" else 2
-        self.nr("BYTES", seconds * 48000 * 2 * channels)
-        self.nr("GAPS", gaps)
-        self.nr("PHASE", 1)
-        if capture:
-            self.capture()
+    def repairs(self):
+        return script_cases.variables(self.dev, self.at, self.program)["rep"]
 
-    def capture(self):
-        self.state[0], self.state[2], self.state[3], self.start = 1, spectrum.RING, recording_dsp.CAPTURE, self.ticks()
+    def poke(self, name, value):
+        slot = self.program["symbols"][name]["slot"]
+        self.dev.m.uc.mem_write(self.dev.u32(self.at + 8) + slot * 4, struct.pack("<i", value))
 
-    def dsp(self, uc, at, size, data):
-        args = [uc.reg_read(UC_ARM_REG_R0 + i) for i in range(4)]
-        if at == WRITE_RAW:
-            target, source, count = args[1], args[2], args[3]
-            off = target - spectrum.DSP_STATE
-            if 0 <= off < 44 and off % 4 == 0:   # the firmware's other host writes go on to the real function
-                self.events.append(("write", target))
-                words = bytes(uc.mem_read(source, count * 2))
-                for i in range(0, len(words) - 3, 4):
-                    self.state[off // 4 + i // 4] = struct.unpack_from("<I", words, i)[0]
-                uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
-            return
-        if at == spectrum.BEGIN and args[0] == 0:
-            self.state[0], self.state[2], self.state[3], self.start = 1, spectrum.RING, INPUT, self.ticks()
-            self.events.append(("begin", 0))
-            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
-            return
-        super().dsp(uc, at, size, data)
+    def set(self, leaf, value, wait=0.4):
+        self.poke("leaf", leaf)
+        self.poke("want", value)
+        self.dev.run(wait)
+
+    def ram(self):
+        """(byte 7, M_TUBE_DRIVE, M_TUBE_ASYM) as the firmware holds them."""
+        return (self.dev.read(mc.MX_FLAGS2, 1)[0], self.dev.read(M_TUBE_DRIVE, 1)[0],
+                self.dev.read(mc.STATE + mc.M_TUBE_ASYM, 1)[0])
+
+    def sent(self):
+        return tube_cases.sent(self.log)
 
 
-def cases(vsb, flash=None):
-    w = World(vsb, flash, "master")
-    if w.build == "synth":
-        w.record(3)
-        w.dev.run(1.0)
-        v = w.leaves()
-        return [entry("synth_has_no_master_capture", v["st"] == 6 and v["ss"] == 6 and not w.dev.m.asserts,
-                      f"build {w.build}: capture, spectrum {v['st'], v['ss']}"),
-                entry("record_leaves_on_the_synth", (v["rr"], v["rs"], v["rg"]) == (1, 3, 0),
-                      f"build {w.build}: running, seconds, gaps {v['rr'], v['rs'], v['rg']}")]
+def write_cases(r):
     out = []
-    w.dev.run(0.5)
-    idle = w.leaves()
-    w.dev.run(1.0)
-    v = w.leaves()
-    want = spectrum.column(1000)
-    writes = [e for e in w.events if e[0] == "write"]
-    ok = (v["st"], v["ss"]) == (0, 0) and abs(v["at"] - want) <= 1 and 84 <= v["top"] <= 96
-    out.append(entry("master_opens_its_own_capture", ok and ("begin", 0) in w.events and w.state[3] == MASTER and writes
-                     and not w.dev.m.asserts,
-                     f"build {w.build}: status {v['st'], v['ss']}, loudest slot {v['at']} (want {want}) at {v['top']} dB, "
-                     f"source {w.state[3]:#x}, events {w.events}"))
-    out.append(entry("record_leaves_idle", (idle["rr"], idle["rs"], idle["rg"]) == (0, 0, 0),
-                     f"build {w.build}: running, seconds, gaps {idle['rr'], idle['rs'], idle['rg']}"))
+    first = r.vars(), r.ram(), r.sent()
+    out.append(entry("reads_at_start", first == ((0, 5, 4), (0, 0, 0), []) and not r.dev.m.asserts,
+                     f"build {r.build}: (tube, drive, asym) {first[0]}, (byte 7, M_TUBE_DRIVE, M_TUBE_ASYM) {first[1]}, blocks {first[2]}"))
+    r.dev.m.uc.mem_write(mc.MX_FLAGS2, bytes([OTHERS]))
+    r.dev.run(0.1)
 
-    mark = len(w.events)
-    w.record(2, capture=False)
-    w.dev.run(0.2)
-    closed = w.events[mark:]
-    waiting = w.leaves()["st"]
-    w.capture()
-    w.dev.run(1.0)
-    v = w.leaves()
-    out.append(entry("recording_takes_over_the_master", closed == [("end",)] and waiting == 3 and len(w.events) == mark + 1
-                     and (v["st"], v["ss"]) == (0, 0) and abs(v["at"] - want) <= 1 and not w.dev.m.asserts,
-                     f"build {w.build}: own capture calls when the take began {closed} (want one end), status then {waiting} "
-                     f"(want 3 wait), on the recording's capture {v['st'], v['ss']}, loudest slot {v['at']}"))
+    r.set(0, 1)
+    on = r.vars(), r.ram(), r.sent()
+    out.append(entry("tube_on_takes_drive", on == ((1, 5, 4), (OTHERS | 5 << 5, 5, 0), [(5, 4)]) and not r.dev.m.asserts,
+                     f"build {r.build}: (tube, drive, asym) {on[0]}, (byte 7, M_TUBE_DRIVE, M_TUBE_ASYM) {on[1]}, blocks {on[2]}"))
 
-    r = World(vsb, flash, "master")
-    r.record(3, gaps=1)
-    r.dev.run(1.5)
-    v = r.leaves()
-    ok = (v["st"], v["ss"]) == (0, 0) and abs(v["at"] - want) <= 1 and 84 <= v["top"] <= 96
-    out.append(entry("master_shares_the_recording", ok and not r.events and r.state[3] == recording_dsp.CAPTURE and not r.dev.m.asserts,
-                     f"build {r.build}: status {v['st'], v['ss']}, loudest slot {v['at']} at {v['top']} dB, "
-                     f"capture calls {r.events} (want none), source {r.state[3]:#x}"))
-    out.append(entry("record_leaves_while_recording", (v["rr"], v["rs"], v["rg"]) == (1, 3, 1),
-                     f"build {r.build}: running, seconds, gaps {v['rr'], v['rs'], v['rg']}"))
+    r.set(1, 3)
+    drive = r.vars(), r.ram(), r.sent()
+    out.append(entry("drive_while_on_acts", drive == ((1, 3, 4), (OTHERS | 3 << 5, 3, 0), [(5, 4), (3, 4)]) and not r.dev.m.asserts,
+                     f"build {r.build}: (tube, drive, asym) {drive[0]}, (byte 7, M_TUBE_DRIVE, M_TUBE_ASYM) {drive[1]}, blocks {drive[2]}"))
 
-    p = World(vsb, flash, "part")
-    p.record(1)
-    p.dev.run(0.5)
-    st = p.leaves()["st"]
-    out.append(entry("part_source_busy_while_recording", st == 2 and not p.events and not p.dev.m.asserts,
-                     f"build {p.build}: capture(3) {st} (want 2 busy), capture calls {p.events} (want none)"))
+    r.set(2, 2)
+    asym = r.vars(), r.ram(), r.sent()
+    out.append(entry("asym_stored_xor_default", asym == ((1, 3, 2), (OTHERS | 3 << 5, 3, 2 ^ 4), [(5, 4), (3, 4), (3, 2)])
+                     and not r.dev.m.asserts,
+                     f"build {r.build}: (tube, drive, asym) {asym[0]}, (byte 7, M_TUBE_DRIVE, M_TUBE_ASYM) {asym[1]}, blocks {asym[2]}"))
+
+    r.set(0, 0)
+    off = r.vars(), r.ram(), r.sent()
+    r.set(1, 6)
+    kept = r.vars(), r.ram(), r.sent()
+    r.set(0, 1)
+    again = r.vars(), r.ram(), r.sent()
+    out.append(entry("off_keeps_drive", off[:2] == ((0, 3, 2), (OTHERS, 3, 2 ^ 4)) and kept[:2] == ((0, 6, 2), (OTHERS, 6, 2 ^ 4))
+                     and kept[2] == off[2] and again[:2] == ((1, 6, 2), (OTHERS | 6 << 5, 6, 2 ^ 4))
+                     and again[2] == [(5, 4), (3, 4), (3, 2), 0, (6, 2)] and not r.dev.m.asserts,
+                     f"build {r.build}: OFF {off}, TUBE DRIVE 6 while OFF {kept}, ON again {again}"))
+
+    before = r.repairs()
+    r.set(1, 0)
+    low = r.vars(), r.ram(), r.repairs() - before
+    r.set(2, 9)
+    high = r.vars(), r.ram(), r.repairs() - before
+    out.append(entry("clamps_to_the_range", low[:2] == ((1, 1, 2), (OTHERS | 1 << 5, 1, 2 ^ 4)) and high[:2] == ((1, 1, 7), (OTHERS | 1 << 5, 1, 7 ^ 4))
+                     and high[2] == 2 and not r.dev.m.asserts,
+                     f"build {r.build}: TUBE DRIVE 0 gives {low}, TUBE ASYM 9 gives {high} (leaves, RAM, repairs since)"))
+    r.dev.m.uc.mem_write(mc.MX_FLAGS2, bytes([0]))
     return out
 
 
+def version_cases(r):
+    """A block of API 40 still loads and runs; the same block marked one newer than the runtime is refused (API_VERSION)."""
+    api = int(contract_data()["include"].split(".equ SCRIPT_API_VERSION, ", 1)[1].split()[0], 0)
+    old = bytearray(bytes.fromhex(r.request["programs"]["old"]["blob"]))
+    version = struct.unpack_from("<H", old, API_AT)[0]
+    runtime = r.built.layout["runtime"]
+    r.dev.m.uc.mem_write(script_hooks.INPUT, bytes(old))
+    loaded = r.dev.call(r.built.symbols["script_load_block"], runtime, script_hooks.INPUT, len(old))
+    newer = bytearray(old)
+    struct.pack_into("<H", newer, API_AT, api + 1)
+    r.dev.m.uc.mem_write(script_hooks.INPUT, bytes(newer))
+    refused = r.dev.call(r.built.symbols["script_load_block"], runtime, script_hooks.INPUT, len(newer))
+    return [entry("api40_loads_newer_refused", version == 40 and api >= 41 and loaded == 0 and refused == ERR_API_VERSION
+                  and not r.dev.m.asserts,
+                  f"build {r.build}: block of API {version} loads with {loaded}, marked API {api + 1} gives {refused} (runtime API {api})")]
+
+
+def without_patch_cases(payload, flash):
+    """The same runtime in a copy whose DSP program has Korg's clipper (as tube_cases.case_without_patch makes it): TUBE reads
+    0 although the field is set, a write changes nothing and sends nothing."""
+    plain = bytearray(payload)
+    synth = synthaddr.is_synth(payload)
+    struct.pack_into("<H", plain, (0xC01176D6 if synth else 0xC0131F90) - mc.IMAGE, tube_cases.KORG_CALLER[synth])
+    r = Run(bytes(plain), flash)
+    r.dev.m.uc.mem_write(mc.MX_FLAGS2, bytes([OTHERS | 5 << 5]))
+    r.dev.run(0.3)
+    read = r.vars()
+    r.set(0, 0)
+    r.set(1, 2)
+    r.set(2, 7)
+    after = r.ram(), r.sent()
+    return [entry("without_patch", read[0] == 0 and after == ((OTHERS | 5 << 5, 0, 0), []) and not r.dev.m.asserts,
+                  f"build {r.build}: (tube, drive, asym) {read}, after three writes (byte 7, M_TUBE_DRIVE, M_TUBE_ASYM) {after[0]}, "
+                  f"blocks {after[1]}")]
+
+
+def cases(vsb, flash=None):
+    payload = vsb[0x100:]
+    mc.for_build(payload)
+    if not mc.has_menu(payload) or not mc.has_tube(payload):
+        return [entry("tube_patch", False, "this copy has no BLECH menu or no tube-curve patch")]
+    r = Run(payload, flash)
+    out = write_cases(r) + version_cases(r)
+    return out + without_patch_cases(payload, flash)
+
+
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

@@ -2,6 +2,54 @@
  "format": "gelumpe-lang-blech",
  "version": 1,
  "texts": {
+  "bm_ext": {
+   "keep": "Dateiendung"
+  },
+  "bm_folder": {
+   "keep": "Dateipfad"
+  },
+  "bm_t_exit": {
+   "text": "EXIT: WIE IMMER"
+  },
+  "bm_t_kind": {
+   "text": "FALSCHE FIRMWARE"
+  },
+  "bm_t_loading": {
+   "text": "LADE..."
+  },
+  "bm_t_mark": {
+   "keep": "Zeichen"
+  },
+  "bm_t_menu": {
+   "text": "MENU: STARTEN"
+  },
+  "bm_t_no": {
+   "text": "EXIT: NEIN"
+  },
+  "bm_t_none": {
+   "text": "KEINE FIRMWARE"
+  },
+  "bm_t_read": {
+   "text": "KARTE LESEFEHLER"
+  },
+  "bm_t_size": {
+   "text": "FALSCHE GRÖSSE"
+  },
+  "bm_t_start": {
+   "text": "FIRMWARE STARTEN"
+  },
+  "bm_t_sure": {
+   "keep": "Wortlaut der Firmware"
+  },
+  "bm_t_title": {
+   "text": "START VON KARTE"
+  },
+  "bm_t_usual": {
+   "text": "START WIE IMMER"
+  },
+  "bm_t_write": {
+   "text": "WRITE: JA"
+  },
   "calibrate_contrast": {
    "text": "KONTRAST "
   },
@@ -22,6 +70,18 @@
   },
   "data_folder": {
    "keep": "Dateipfad"
+  },
+  "dug_audio_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_pattern_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_sample_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
+  },
+  "dug_system_name": {
+   "keep": "Name der DATA UTILITY-Gruppe"
   },
   "export_path": {
    "keep": "Dateipfad"
@@ -161,6 +221,18 @@
   "pl_path": {
    "keep": "Dateipfad"
   },
+  "pv_text_error": {
+   "text": "Fehler"
+  },
+  "pv_text_full": {
+   "keep": "Fachwort bleibt"
+  },
+  "sample_folder": {
+   "keep": "Dateipfad"
+  },
+  "sample_prefix": {
+   "keep": "Dateipfad"
+  },
   "settings_path_a": {
    "keep": "Dateipfad"
   },
@@ -239,6 +311,9 @@
   "str_batt": {
    "text": "BATTERIE %"
   },
+  "str_batt_only": {
+   "text": "NUR BATTERIE"
+  },
   "str_bl_blue": {
    "text": "LICHT HELLIGKEIT"
   },
@@ -256,6 +331,9 @@
   },
   "str_brw_empty": {
    "text": "KEINE .BMP-DATEI"
+  },
+  "str_brw_empty_wav": {
+   "text": "KEINE .WAV-DATEI"
   },
   "str_c_blue": {
    "text": "BLAU"
@@ -290,6 +368,12 @@
   "str_custom": {
    "text": "ANPASSUNG"
   },
+  "str_cut": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_cut_by": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_dev": {
    "text": "ENTWICKLERMODUS"
   },
@@ -302,8 +386,20 @@
   "str_duplicate": {
    "text": "schon geladen"
   },
+  "str_egg_free": {
+   "text": "Platz schaffen"
+  },
   "str_egg_new": {
    "text": "NEUES SAMPLE 500"
+  },
+  "str_egg_play": {
+   "text": "PLAY stoppen"
+  },
+  "str_egg_retry": {
+   "text": "und neu versuchen"
+  },
+  "str_egg_room": {
+   "text": "ZU WENIG SPEICHER"
   },
   "str_egg_unlocked": {
    "text": "Freigeschaltet"
@@ -383,6 +479,9 @@
   "str_idle": {
    "text": "RUHEMODUS"
   },
+  "str_import_sample": {
+   "text": "SAMPLE IMPORT"
+  },
   "str_intens": {
    "text": "INTENSITÄT"
   },
@@ -391,6 +490,33 @@
   },
   "str_ip": {
    "text": "ALS INIT-PATTERN"
+  },
+  "str_is_card": {
+   "text": "Kartenfehler"
+  },
+  "str_is_done": {
+   "text": "importiert"
+  },
+  "str_is_fmt": {
+   "text": "nicht unterstützt"
+  },
+  "str_is_k": {
+   "text": "falsche Nummer"
+  },
+  "str_is_new": {
+   "text": "(neu)"
+  },
+  "str_is_nofile": {
+   "text": "keine .wav-Datei"
+  },
+  "str_is_off": {
+   "text": "nicht bereit"
+  },
+  "str_is_room": {
+   "text": "Speicher voll"
+  },
+  "str_is_src": {
+   "text": "Datei fehlt"
   },
   "str_knob": {
    "text": "REGLER-LEDS"
@@ -515,8 +641,11 @@
   "str_pedit": {
    "text": "PLUGINS VERWALTEN"
   },
-  "str_percent": {
-   "keep": "Zeichen"
+  "str_po_bright": {
+   "text": "HELLIGKEIT"
+  },
+  "str_po_tap": {
+   "text": "TAP: ZUFALL"
   },
   "str_pool_full": {
    "text": "Speicher voll"
@@ -536,11 +665,38 @@
   "str_rejected": {
    "text": "abgelehnt"
   },
+  "str_rs_free": {
+   "text": " frei"
+  },
+  "str_rs_memory": {
+   "text": "Speicher"
+  },
+  "str_rs_nomem": {
+   "keep": "Zeichen ohne Sprache"
+  },
+  "str_rs_now": {
+   "text": "Aufnahme läuft"
+  },
+  "str_rs_play": {
+   "text": "PLAY drücken"
+  },
+  "str_rs_playfree": {
+   "keep": "Taste PLAY bleibt Englisch"
+  },
+  "str_rs_short": {
+   "text": "zu kurz"
+  },
+  "str_rs_title": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_runtime": {
    "text": "PLUGIN-LAUFZEIT"
   },
   "str_runtime_off": {
    "text": "Plugins aus"
+  },
+  "str_sample_edit": {
+   "keep": "Fachwort oder Name bleibt Englisch"
   },
   "str_save": {
    "text": "DISPLAYLICHT"
@@ -554,8 +710,17 @@
   "str_scripts": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_se_declick": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_se_mono": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_se_none": {
    "keep": "Zeichen"
+  },
+  "str_se_play": {
+   "text": "PLAY stoppen"
   },
   "str_sp": {
    "keep": "Fachwort oder Name bleibt Englisch"
@@ -614,6 +779,9 @@
   "str_tab_pads": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_tab_part": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_tab_pattern": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
@@ -622,6 +790,9 @@
   },
   "str_tab_psave": {
    "text": "Strom"
+  },
+  "str_tab_sample": {
+   "keep": "Fachwort oder Name bleibt Englisch"
   },
   "str_tab_splash": {
    "text": "Start"
@@ -641,23 +812,59 @@
   "str_tube_drive": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_ue_0db": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_12db": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_declick": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_delete": {
+   "text": "SAMPLE LÖSCHEN"
+  },
+  "str_ue_deleted": {
+   "text": "gelöscht"
+  },
+  "str_ue_end": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_level": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_loop": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_none": {
+   "text": "kein User-Sample"
+  },
+  "str_ue_oneshot": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_reverse": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_select": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_start": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_ue_tune": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_up": {
    "keep": "Pfeil"
   },
-  "str_us": {
-   "text": "EIGENE SAMPLES"
+  "str_upper_folder": {
+   "keep": "Korgs Browser sagt es so, auch in der deutschen Firmware"
   },
   "str_us_bad": {
    "text": "Sample-Datei defekt"
   },
-  "str_us_loaded": {
-   "text": " GELADEN"
-  },
-  "str_us_ok": {
-   "keep": "Fachwort bleibt"
-  },
-  "str_us_skipped": {
-   "text": " AUSGELASSEN"
+  "str_wav": {
+   "keep": "Dateipfad"
   },
   "str_writeerr": {
    "text": "Schreibfehler"

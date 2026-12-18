@@ -131,14 +131,25 @@ class BoundedAcquisition(unittest.TestCase):
         self.assertEqual(m.run(), p.STALE)
         self.assertEqual((m.u32(SEMA), m.releases), (1, []))
 
-    def test_a_post_grant_change_releases_exactly_its_own_lease(self):
-        m = Machine()
-        m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE,
-                      lambda uc, access, at, size, value, _: m.put(GEN, 8) if value == 0 else None,
-                      begin=SEMA, end=SEMA + 3)
-        self.assertEqual(m.run(), p.STALE)
-        self.assertEqual(m.releases, [(1, 0)])
-        self.assertEqual((m.u32(SEMA), m.u32(FAULT), m.u32(SCOPE)), (1, 0, 0))
+    def test_the_lease_is_granted_with_irqs_masked_since_the_last_check(self):
+        # Nothing can change the identity between the last check and the grant:
+        # IRQs stay masked and FIQ is never enabled on this firmware.
+        for free in (True, False):
+            with self.subTest(free=free):
+                m = Machine(free=free, delay_action=lambda m: m.put(SEMA, 1))
+                seen = dict(checked=False, grants=[])
+                def step(uc, at, *_):
+                    if at == m.sym['resource_current']:
+                        seen['checked'] = True
+                    elif uc.reg_read(R.UC_ARM_REG_CPSR) & 0x80 == 0:
+                        seen['checked'] = False
+                def grant(uc, access, at, size, value, _):
+                    if value == 0:
+                        seen['grants'].append((seen['checked'], uc.reg_read(R.UC_ARM_REG_CPSR) & 0x80))
+                m.uc.hook_add(unicorn.UC_HOOK_CODE, step, begin=CODE, end=CODE + 0x1000)
+                m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, grant, begin=SEMA, end=SEMA + 3)
+                self.assertEqual(m.run(), p.OK)
+                self.assertEqual(seen['grants'], [(True, 0x80)])
 
     def test_an_active_scope_is_never_replaced_or_released(self):
         m = Machine()

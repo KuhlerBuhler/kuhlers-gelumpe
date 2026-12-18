@@ -56,7 +56,7 @@ file_tens:
     mov r1, sp
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     cmp r0, #0
     bne file_return
     mov r0, #8
@@ -84,7 +84,7 @@ file_tens:
     add r1, r1, #8
     mov r0, r6
     ldr r12, =FS_LSEEK
-    blx r12
+    bl card_call
     cmp r0, #0
     bne file_close
     mov r0, #4
@@ -113,7 +113,7 @@ file_spread:
 file_close:
     mov r0, r6
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
 file_return:
     mov r0, r9
     mov r1, #ERR_OK
@@ -132,7 +132,7 @@ file_read:
     mov r0, r6
     add r3, r5, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     cmp r0, #0
     bne file_read_done
     ldr r0, [r5, #CARD_BR]

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { applyPatches, selectFor } from "../src/patch.mjs";
 import { checkRam, checkRamPlacement, declaredAreas, writtenAreas } from "../src/ramspans.mjs";
 import PROTECTED from "../data/protected.mjs";
-import { FREE_RUNS, HIGH_RUNS, SYNTH_FREE_RUNS, RESERVED } from "../data/patch-ram.mjs";
+import { FREE_RUNS, HIGH_RUNS, STOCK_FREE_RUNS, SYNTH_FREE_RUNS, RESERVED, freeRunsOf } from "../data/patch-ram.mjs";
 
 import "./support/runtime.mjs";
 
@@ -20,14 +20,34 @@ const hex = n => `0x${n.toString(16).toUpperCase()}`;
 const IMAGE = PROTECTED.regions.find(r => r.id === "firmware-image");
 const where = { free: [...FREE_RUNS, ...HIGH_RUNS], regions: PROTECTED.regions, window: PROTECTED.ram.window, image: IMAGE };
 
-test("native recording DSP boot data fits all three patch sets", () => {
-  for (const build of [...BUILDS, "synth"]) {
-    const synth = build === "synth";
-    const set = synth ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);
-    const id = synth ? "native-recording-dsp-synth" : "native-recording-dsp";
-    assert.ok(set.some(patch => patch.id === id), build);
+// The blue set leaves native-recording-dsp-synth out: its DSP tap and boot block take the same places as the blue's RESAMPLING
+// (blue-resampling-dsp-synth), so on the blue the recording reports that its DSP patch is missing.
+test("native recording DSP boot data fits both red patch sets, the blue set has RESAMPLING's DSP block instead", () => {
+  for (const build of BUILDS) {
+    const set = chosen(build);
+    assert.ok(set.some(patch => patch.id === "native-recording-dsp"), build);
     assert.deepEqual(checkRam(set), [], build);
-    assert.deepEqual(checkRamPlacement(set, { ...where, free: synth ? SYNTH_FREE_RUNS : where.free }), [], build);
+    assert.deepEqual(checkRamPlacement(set, { ...where, free: [...freeRunsOf(build), ...HIGH_RUNS] }), [], build);
+  }
+  const synth = read("data/patches/blech-synth.json").patches.map(read);
+  assert.ok(!synth.some(patch => patch.id === "native-recording-dsp-synth"));
+  assert.ok(synth.some(patch => patch.id === "blue-resampling-dsp"));
+  const both = [...synth, read("data/patches/native-recording-dsp-synth.json")];
+  assert.match(checkRam(both).join(), /blue-resampling-dsp.*overlaps native-recording-dsp-synth/);
+});
+
+test("Data Utility group state has its own area after the sample editor on every build", () => {
+  for (const build of ["hacktribe", "stock", "synth"]) {
+    const set = build === "synth" ? read("data/patches/blech-synth.json").patches.map(read) : chosen(build);
+    const runtime = set.find(p => p.id.startsWith("script-runtime"));
+    const groups = runtime.ram.filter(a => a.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");
+    assert.equal(groups.length, 1, build);
+    assert.equal(Number(groups[0].at), 0xC018F5F0, build);
+    assert.equal(groups[0].length, 64, build);   // the whole slot of the groups, the preview's slot follows
+    assert.ok(Number(groups[0].at) + groups[0].length <= 0xC018FF00, build);
+    assert.deepEqual(checkRam(set), [], build);
+    const intruder = { id: "overlap-test", ram: [{ ...groups[0], length: 1 }] };
+    assert.match(checkRam([...set, intruder]).join(), /overlaps/, build);
   }
 });
 
@@ -42,6 +62,26 @@ test("the sample swap's code fills the room between the SysEx buffer and its fil
     if (build !== "synth") for (const at of [0xc019a400, 0xc019c400, 0xc019dfff, 0xc019e000, 0xc019efff])
       assert.match(checkRam([...set, claim(at, 1)]).join(), /sample-swap.*overlaps|overlaps sample-swap/, build);
     for (const at of [0xc019a3ff, 0xc019f000]) assert.match(checkRam([...set, claim(at, 1)]).join(), /blech-sysex.*overlaps|overlaps blech-sysex/, build);
+  }
+});
+
+test("the runtime has 4.5 KiB of code room left, a second code section, and a RAM slot of its own for the DATA UTILITY groups and the IMPORT SAMPLE preview", () => {
+  const sets = { hacktribe: chosen("hacktribe"), stock: chosen("stock"), synth: read("data/patches/blech-synth.json").patches.map(read) };
+  for (const [build, set] of Object.entries(sets)) {
+    const ram = byId(set, "script-runtime").ram;
+    const area = source => ram.find(entry => entry.source === `tools/patch/script_hooks.py:${source}`);
+    // 12 KiB when MORE4 began at 0xC0149400; Hacktribe's groove table moved it to 0xC014B400, and the import preview and the
+    // DATA UTILITY groups, which the second section was made room for, take about 3 KiB of MORE3 between them (10,068 bytes
+    // left on red with both); "Working..." and the plugin list read by folder entry take about 850 more (9,040 left on red); the
+    // second section has only about 400 bytes left on red, so the next big feature needs a new area; the FX SLOT request
+    // (fx_slot_request in fx_card.s and the vector word it fills) takes about 500 more (8,540 left on red and stock); DRAW WAVE
+    // takes about 2,500 (6,020 left on Hacktribe and red with both); its OSC EDIT brightness and random wave take about 920 more
+    // (5,096 left on Hacktribe and red); its touch order and random state take about 80 more (4,628 left on Hacktribe and red with the boot menu taking any VSB name)
+    assert.ok(area("LANG").length >= 4.5 * 1024, `${build}: MORE3 keeps 4.5 KiB free`);
+    assert.ok(area("MORE4_END").length > 0, `${build}: the second code section has room left`);
+    const dug = ram.find(entry => entry.source === "tools/patch/script_du_groups.s:DUG_ACTIVE");   // the groups took their slot
+    const preview = ram.find(entry => ["tools/patch/script_preview.s:PV_STATE", "tools/patch/script_resample.s:RS_STATE"].includes(entry.source));   // the preview (synth: RESAMPLING) took its slot
+    assert.ok(parseInt(dug.at, 16) + dug.length <= parseInt(preview.at, 16), `${build}: the two slots do not overlap`);
   }
 });
 
@@ -97,7 +137,7 @@ test("every patch of the BLECH set declares its RAM, and every entry names where
     for (const share of shares) assert.ok(patches.some(p => p.id === share.with), `${patch.id}: shares with ${share.with}, not in the set`);
     assert.equal(own.length, patch.ram.length);
   }
-  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "dice", "doom-loader", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion"]);
+  assert.deepEqual(patches.filter(p => p.ram.length).map(p => p.id).sort(), ["blech-sysex", "blech-sysex", "dice", "doom-loader", "grooves-scales", "last-pattern", "load-bar", "mfx-switch", "note-assistant", "pad-colors", "pattern-switch", "power-off", "preset-tables", "preset-tables", "sample-errors", "sample-swap", "script-runtime", "script-runtime", "splash-editor", "stereo-pad", "tap-motion", "voice-refresh"]);
 });
 
 for (const build of BUILDS) {
@@ -112,12 +152,12 @@ for (const build of BUILDS) {
   });
 
   test(`every declared area lies in a free run of the image or clear of protected RAM (${build})`, () => {
-    assert.deepEqual(checkRamPlacement(chosen(build), where), []);
+    assert.deepEqual(checkRamPlacement(chosen(build), { ...where, free: [...freeRunsOf(build), ...HIGH_RUNS] }), []);
   });
 }
 
 test("the free runs lie in the image and touch no protected region but the image itself", () => {
-  for (const run of FREE_RUNS) {
+  for (const run of [...FREE_RUNS, ...STOCK_FREE_RUNS]) {
     assert.ok(IMAGE.start <= run.start && run.end <= IMAGE.end, `${hex(run.start)} lies in the image`);
     for (const region of PROTECTED.regions.filter(r => r.space === "ram" && r.id !== IMAGE.id)) {
       assert.ok(run.end <= region.start || region.end <= run.start, `${hex(run.start)}..${hex(run.end)} overlaps ${region.id}`);
@@ -138,7 +178,9 @@ test("the declared areas are the ones the docs name: the editor's 4 KiB, the plu
   const area = (id, at) => declaredAreas(byId(patches, id)).own.find(a => a.start === at);
   assert.equal(area("splash-editor", 0xC0182000).end, 0xC0182100);
   assert.equal(declaredAreas(byId(patches, "splash-editor")).own.at(-1).end, 0xC0183000);
-  assert.equal(area("script-runtime", 0xC01D7000).end - 0xC01D7000, 131072, "pool, docs/messungen/2026-10-14-skript-haken.md");
+  assert.equal(area("script-runtime", 0xC276F000).end - 0xC276F000, 131072, "pool above the image, between the sample swap's areas");
+  assert.equal(declaredAreas(byId(patches, "script-runtime")).own.some(a => a.start < 0xC01F7000 && a.end > 0xC01D7000), false,
+    "the pool's old place in the image is free for code");
   assert.equal(area("script-runtime", 0xC01F7000).end, 0xC01F8000, "card work area");
   assert.equal(area("script-runtime", 0xC01F8000).end, 0xC01FFFF0, "block buffer ends where the free run ends");
 });
@@ -214,4 +256,16 @@ test("with your own firmware every declared area in the image is erased in the b
       }
     }
   }
+});
+
+
+test("writtenAreas strict rejects changes it cannot place", () => {
+  const patch = { id: "unknown", changes: [{ file: 42, field: "not-a-field" }] };
+  assert.deepEqual(writtenAreas(patch), []);
+  assert.throws(() => writtenAreas(patch, { strict: true }), {
+    message: "unknown: change at file 42 has no address",
+  });
+  assert.throws(() => writtenAreas({ id: "missing", changes: [{ bytes: "00" }] }, { strict: true }), /missing: change at file undefined has no address/);
+  assert.deepEqual(writtenAreas({ id: "valid", changes: [{ file: 0x100, bytes: "0000" }] }, { strict: true }),
+    [{ patch: "valid", start: 0xC0000000, end: 0xC0000002, what: "change" }]);
 });

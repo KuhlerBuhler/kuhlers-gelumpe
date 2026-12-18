@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import struct
 import unittest
+from tools.emu import sampleset
 
 try:
     contract = importlib.import_module("tools.patch.project_contract")
@@ -261,7 +262,7 @@ for(const build of ['stock','hacktribe','synth']){
  ...patches.flatMap(p=>(p.ram??[]).map(r=>({start:Number(r.at),end:Number(r.at)+r.length,name:p.id})))];
 } console.log(JSON.stringify(result));"""
         cls.maps = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", code], cwd=ROOT, text=True))
-        cls.cache_lenders = [dict(name="sample-swap", start=0xC276F000, end=0xC4000000)]
+        cls.cache_lenders = [dict(name="sample-swap", start=0xC278F000, end=0xC4000000)]
 
     def test_candidate_requires_exclusive_borrowing_of_the_swap_cache(self):
         self.assertEqual(contract.RAM_START, self.maps["physicalStart"])
@@ -269,9 +270,11 @@ for(const build of ['stock','hacktribe','synth']){
         for build, owners in self.maps["owners"].items():
             with self.subTest(build=build):
                 required = ["sample-swap"] if build in ("stock", "hacktribe") else []
+                # The blue has no sample swap; its boot menu (script_bootmenu.s:BM_HIGH) holds 0xC3BF0000-0xC3E20000.
+                errors = ["project area overlaps script-runtime"] if build == "synth" else []
                 plan = contract.project_area_requirements(0xC3000000, 13 * 1024 * 1024, owners, borrowable=self.cache_lenders)
-                self.assertEqual(plan, dict(errors=[], requires_exclusive=required))
-                self.assertEqual(bool(contract.project_area_errors(0xC3000000, 13 * 1024 * 1024, owners)), bool(required))
+                self.assertEqual(plan, dict(errors=errors, requires_exclusive=required))
+                self.assertEqual(bool(contract.project_area_errors(0xC3000000, 13 * 1024 * 1024, owners)), bool(required or errors))
 
     def test_borrowing_does_not_hide_another_owner_or_the_swap_work_buffers(self):
         owners = self.maps["owners"]["hacktribe"]
@@ -327,7 +330,6 @@ class NativeSampleReadPlanTests(ContractCase):
         self.assertTrue(callable(getattr(contract, "native_sample_read_ranges", None)),
                         "Metadata-derived native sample read planning is not implemented")
         self.read_plan = contract.native_sample_read_ranges
-        from tools.emu import sampleset
         self.samples = sampleset
 
     def file(self, frames=8192, kind="pcm16", slot=500):

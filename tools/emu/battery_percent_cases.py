@@ -34,6 +34,7 @@ from tools.patch import script_hooks  # noqa: E402
 import menu_cases as mc  # noqa: E402
 import synthaddr  # noqa: E402
 from machine import load_flash  # noqa: E402
+import lifetime  # noqa: E402
 
 BATT = script_hooks.BATT
 BP_SHOWN, BP_DRAWN = BATT + 8, BATT + 9
@@ -43,7 +44,7 @@ BATTERY_MODEL = 0xC03405C8                      # -> the firmware's battery mode
 GLOBALS = 0xC033E6A0                            # -> the Global object, its block at +4; byte 0x20 BATTERY TYPE (0 Ni-MH, 1 Alkali)
 GLOBAL_SCREEN, BATTERY_TYPE_PAGE = 9, 14        # GLOBAL PARAMETERS and its page BATTERY TYPE (counted from 0)
 COLS = range(101, 117)                          # page 0: four slots of 3 columns and a blank one (hundreds, tens, ones, %)
-LOAD_COLS, CARD_COLS, SYMBOL_COLS = range(86, 94), range(94, 100), range(117, 128)
+LOAD_COLS, CARD_COLS, SYMBOL_COLS = range(76, 84), range(94, 100), range(117, 128)
 KORG_CARD_COLS, MENU_COLS = range(109, 115), range(84, 100)   # the card where the firmware has it, the EDIT icon and right of it
 FLAGS2_BATT_OFF = 16                            # bit 4 of byte 7 of the settings (script_menu.s:FLAGS2_BATT_OFF)
 FONT = bytes([0xFE, 0x82, 0xFE, 0, 0x84, 0xFE, 0x80, 0, 0xF2, 0x92, 0x9E, 0, 0x92, 0x92, 0xFE, 0, 0x1E, 0x10, 0xFE, 0,
@@ -464,7 +465,6 @@ def cases(payload, flash=None, png=None):
 
 
 def main():
-    import lifetime
     lifetime.load_gate()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--vsb", required=True, type=Path)

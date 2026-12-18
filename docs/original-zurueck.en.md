@@ -1,7 +1,7 @@
 # Back to Korg's original
 
-As of 6 November 2026. [Deutsch](original-zurueck.md) (the German page carries the evidence table with all sources). For everyone who
-wants BLECHTRIBE (or Hacktribe) off their Electribe, with the blue one in focus. Markers: **measured** (on a device or in the
+[Deutsch](original-zurueck.md) (the German page carries the evidence table with all sources). For everyone who
+wants BLECHTRIBE (or [Hacktribe](glossary.en.md#hacktribe)) off their Electribe, with the blue one in focus. Markers: **measured** (on a device or in the
 emulator), **derived**, **open**. The way has not been walked on a real blue device yet, everything for the blue is measured in the emulator.
 
 ## Is it possible?
@@ -20,7 +20,7 @@ is the same thing again with Korg's unchanged file.
 
 ## Which firmware runs?
 
-The page Blechy in the editor asks for you: `Blechy -> I want to go back to Korg's original`. By hand:
+The page [Blechy](glossary.en.md#blechy) in the editor asks for you: `Blechy -> I want to go back to Korg's original`. By hand:
 
 - **Red, BLECHTRIBE:** Korg's red file in `KORG/blechtribe/System/`.
 - **Blue, BLECHTRIBE without Hacktribe:** Korg's blue file, **unchanged**, in `KORG/blechtribe/System/`.
@@ -36,8 +36,10 @@ The page Blechy in the editor asks for you: `Blechy -> I want to go back to Korg
    the only file there: Korg's update also looks for `BOOT.VSB`, `USER.VSB` and `PCM.VSB` in that folder, and what happens then is not measured.
    A running BLECHTRIBE does not look in `KORG/electribe/System/`, there you get "Error, No File".
 4. **Connect the power supply.** Without it the Electribe says "Battery Low" and writes nothing.
-5. **Start the update.** Switch on, `DATA UTILITY`, last page `SOFTWARE UPDATE`, ENTER (the MENU key), confirm "Are You Sure?", wait for "Working..."
+5. **Start the update.** Switch on, `DATA UTILITY`, MENU, `SYSTEM`, ENTER (the MENU key), `SOFTWARE UPDATE` (3/3), ENTER, confirm "Are You Sure?", wait for "Working..."
    (do not switch off), at "OK. Please Reboot." switch off and on again.
+   With older BLECHTRIBE, Korg’s original or EXIT held at power-on there are no groups: after MENU on
+   DATA UTILITY, page directly through the flat list to SOFTWARE UPDATE.
 6. **Afterwards.** Korg's firmware reads `KORG/electribe/`, not `KORG/blechtribe/`. Copy what you want to keep from `KORG/blechtribe/` to
    `KORG/electribe/` (on the red `KORG/electribe sampler/`). Patterns in the device stay (emulator, open on a device).
 

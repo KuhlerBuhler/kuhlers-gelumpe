@@ -15,6 +15,7 @@ ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 
 import stage2_memory as spec  # noqa: E402
+# check is imported inside main: at the top it would be an import cycle.
 
 
 def dsp_stream(base, patched, span):
@@ -53,9 +54,9 @@ def main():
     p.add_argument("--base", required=True, type=Path)
     p.add_argument("--patched", required=True, type=Path)
     a = p.parse_args()
-    from check import DSP_STREAM, SYNTH_DSP_STREAM, HEADER, is_synth
+    from check import same_dsp_program
     base, patched = a.base.read_bytes(), a.patched.read_bytes()
-    ok, detail = dsp_stream(base, patched, SYNTH_DSP_STREAM if is_synth(base[HEADER:]) else DSP_STREAM)
+    ok, detail = same_dsp_program(base, patched)    # the same as check.py's dsp_stream: also a whole DSP patch and lang-de's names
     print(json.dumps({"id": "dsp_stream", "ok": ok, "detail": detail}, ensure_ascii=False))
     return 0 if ok else 1
 

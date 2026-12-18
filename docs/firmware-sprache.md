@@ -1,9 +1,9 @@
 # Firmware-Sprache: Menüs auf Deutsch
 
 Deutsch als zweite Sprache der Menüs (das BLECH-Menü und Korgs Menüs) kommt über den optionalen Patch `lang-de`, eine
-Fassung je Build (Hacktribe, Korgs rote 2.02, blaue Electribe). Ohne `lang-de` bleibt alles Englisch. Diese Seite
+Fassung je Build ([Hacktribe](glossary.md#hacktribe), Korgs rote 2.02, blaue Electribe). Ohne `lang-de` bleibt alles Englisch. Diese Seite
 beschreibt die Daten, die Regeln für die Texte und die Werkzeuge. Stand: das BLECH-Menü und Korgs Hauptmenüs
-(GLOBAL PARAMETER, DATA UTILITY, Pattern- und Part-Seiten) sind übersetzt, dazu Dialoge, Meldungen, Skalennamen und die Namen der Effektparameter.
+(GLOBAL PARAMETER, DATA UTILITY, Pattern- und Part-Seiten) sind übersetzt, dazu Dialoge, Meldungen und Skalennamen. Die Namen der Effektparameter bleiben mit Absicht Englisch.
 
 ## Was nicht ins Repository kommt
 
@@ -14,7 +14,7 @@ jeden Schlüssel `en` oder `english` in `data/lang/` ab.
 
 ## Speicher
 
-`lang-de` schreibt seine Texte, Tabellen und Glyphen in den Sprachbereich `[0xC016D000, 0xC0170000)`, die oberen 12 KiB
+`lang-de` schreibt seine Texte, Tabellen und Glyphen in den Sprachbereich `[0xC016DC00, 0xC0170000)`, die oberen 9 KiB
 der Code-Fläche MORE3. Der Bereich ist in allen drei Builds `0xFF`; der Code der Laufzeit endet davor
 (`tools/patch/script_hooks.py:LANG`, [Speicherbereiche](speicherbereiche.md)). Die Glyphen belegen davon 1824 Byte
 (gemessen mit `tools/lang/glyphs.mjs` auf allen drei Builds).
@@ -42,11 +42,21 @@ Ein Eintrag hat entweder `text` (Deutsch) oder `keep` (Grund, warum die Zeile En
 | `space` | optional: Platz der Zeile in Pixeln |
 | `inPlace` | `true` bei einem Namensfeld eines Effektparameters: ohne Zeigerwort, der Text steht an Ort und Stelle, mit Null bis zur alten Länge aufgefüllt |
 
+Die Sprachdateien tragen keine `inPlace`-Einträge: die Namen der Effektparameter bleiben Englisch, so ist
+es entschieden. Werkbank, Patch und Prüfungen können `inPlace` weiter. Die
+Namensfelder liegen auf Hacktribe und rot zwischen `0xC011F000` und `0xC0124000` und damit im DSP-Strom, den der ARM zum Blackfin hochlädt
+([FX-Tabellen](messungen/2026-10-14-fx-tabellen.md)): ein `inPlace`-Eintrag ändert DSP-Daten. Der Emulator lädt den
+Strom nicht hoch, wie der DSP die Namen benutzt, prüft darum nur Punkt 11 des
+[Gerätetests](geraetetests/firmware-sprache.md). Gemessen ist nicht, ob der DSP die Namen liest; das Urteil ist: er liest sie nicht.
+Darum nimmt die Startprüfung `dsp_stream` (`tools/emu/check.py`, `lang_name_fields`) ein ganzes Namensfeld auf den Bytes, die es
+erwartet, als bekannte Änderung hin, und `tools/verify-patches.mjs` prüft je Original eine Kopie mit `lang-de` so.
+
 `expect`, `length`, `fonts` und `pointers` schreibt die Werkbank (`--update`), `text`, `keep` und `buffer` kommen von
 Hand. Ein deutscher Text länger als `length` braucht ein gemessenes `buffer`, sonst lehnt der Unit-Test ihn ab.
 `korg-stock.json` und `korg-synth.json` übernehmen Text, `keep`, `buffer` und `inPlace` aus `korg-hacktribe.json`, wo die
 alte Kette gleich ist (gleicher SHA-256): zuerst an derselben Adresse, sonst an der ersten mit gleicher Kette. Ein
-`inPlace`-Eintrag geht nur an dieselbe Adresse, denn gleicher Text heißt dort nicht gleiches Feld.
+`inPlace`-Eintrag geht nur an dieselbe Adresse, denn gleicher Text heißt dort nicht gleiches Feld. Die blauen
+`inPlace`-Einträge stehen darum mit ihren eigenen Adressen in `korg-synth.json`.
 
 ## Kürzungsregel
 
@@ -76,7 +86,7 @@ Glyphen mehr und ein neues Feld, in dem die Umlaute mit ihren negativen Codes vo
 dahinter; das Wort der Schrift in der Schrifttabelle (`0xC00C2818`, blau über `data/synth-map/`) zeigt auf die Kopie.
 Korgs Glyphen bleiben unverändert. Abstand und Grundlinie nimmt ein Umlaut von seinem Grundbuchstaben (`ß` von `b`).
 Der Startbildschirm zeichnet schon Text, darum sind das Tabellenwort und die Kopie jeder Schrift als `startPhase`
-ausgewiesen.
+ausgewiesen (siehe [Startphase](glossary.md#startphase) und [Patcher](patcher.md#regeln)).
 
 Gemessen im Emulator auf allen drei Builds: jeder Umlaut hat Breite und Pixel, alle ASCII-Zeichen haben dieselbe
 Breite wie ohne die Kopie, keine Zusicherung.
@@ -97,7 +107,9 @@ nicht in `script_menu.s` stehen (Startbild-Titel, Fehlertexte der Samples, Pad-F
 ## Korgs Menüs
 
 Jeder Text auf Korgs Seiten ist eine Vorlage im Code (Hacktribe und rot `0xC00A3000` bis `0xC00A8000`, blau
-`0xC008E000` bis `0xC0093000`), die die Firmware über ein Zeigerwort lädt und zeichnet oder in ein Widget kopiert.
+`0xC008E000` bis `0xC0093000`), die die Firmware über ein Zeigerwort lädt und zeichnet oder in ein Widget kopiert. Die Datensätze der Effektparameter
+liegen auf Hacktribe und rot bei `0xC011F000` bis `0xC0124000`, auf blau mit denselben Bytes `0x1A628` tiefer, ab
+`0xC0121C00` (Hacktribe-Adresse) `0x1A664` tiefer; `lang-de` lässt diese Namensfelder unverändert.
 `lang-de` legt die deutsche Kette in den Sprachbereich und biegt jedes Zeigerwort dorthin (`expect` = SHA-256 des alten
 Worts); die englische Vorlage bleibt unverändert.
 
@@ -119,16 +131,29 @@ Zeile zu kurz ist: die Grundlinie bleibt stehen. Nur ein Leerzeichen oder eine U
 Rechteck tief genug. Fast jeder englische Text hat eines davon; ein einzelnes deutsches Wort wie "Werkszustand" nach
 "Formatieren" ließe deren Grundlinie stehen, darum "Werkseinstellung". Die Layout-Prüfung findet solche Fälle.
 
+Hacktribe zeichnet die Skalennamen aus einer eigenen Tabelle (Zeigerwörter ab `0xC013E000`, 70 Ketten in 16-Byte-Feldern
+ab `0xC013E400`), nicht aus Korgs Vorlagen. Die 35 Korg-Namen darin haben in `korg-hacktribe.json` eigene Einträge mit
+denselben deutschen Texten; die Hacktribe-eigenen Skalennamen bleiben wie die international üblichen Namen Englisch.
+
 Einige Startbildschirme lesen Korg-Zeigerwörter und ihre Ketten schon beim Start (gemessen mit `check.py --quick`:
 zwei Wörter auf Hacktribe und rot, eins auf blau). `lang-de` nennt darum alle Korg-Zeigerwörter und den Block der
 deutschen Korg-Ketten als Spans der Startphase.
 
 ## App
 
-Schritt 2 des Patchers zeigt "Gerätemenüs auf Deutsch" neben dem Gerätenamen. Die App legt die Fassung für das Build der Datei dazu, auch auf eine mitgebrachte `BLECH.patch`. Passt `lang-de` nicht
+Schritt 2 des Patchers fragt nach der "Sprache der Menüs am Gerät": English (vorgewählt) oder Deutsch, zwei Karten unter dem Gerätenamen. Bei Deutsch legt die App die Fassung für das Build der Datei dazu, auch auf eine mitgebrachte `BLECH.patch`. Passt `lang-de` nicht
 (fremde Datei), sagt die Planzeile, dass es nur auf BLECHs eigene Dateien passt. Beim Update erkennt die App `lang-de`
 an den Wörtern der Schrifttabelle (`data/known-releases.json`, `tools/known-releases.mjs`) und legt es wieder dazu: eine
 englische Datei bleibt Englisch, eine deutsche Deutsch.
+
+## Einen Text ändern
+
+1. Den Eintrag suchen: BLECH-Menü in `data/lang/de/blech.json` unter seinem Label, Korgs Menüs in
+   `data/lang/de/korg-hacktribe.json` unter der Adresse (rot und blau übernehmen gleiche Ketten von dort).
+2. `text` ändern, oder `keep` mit Grund setzen, wenn die Zeile Englisch bleiben soll. Die Kürzungsregel gilt.
+3. `node tools/patch/ensure-runtime.mjs --force` baut Laufzeit und `lang-de` neu, `npm test` prüft Länge, Abkürzungen
+   und Glossar.
+4. Im Emulator mit `lang_cases.py` (Menüseiten) oder `lang_dialogs.py` (Dialoge) prüfen, dass der Text passt.
 
 ## Werkzeuge
 
@@ -137,6 +162,8 @@ node tools/lang/glyphs.mjs --check
 node tools/lang/glyphs.mjs --facts hacktribe=HT.VSB stock=RED.VSB synth=BLUE.VSB
 node tools/patch/ensure-runtime.mjs --force
 tools/emu/.venv/bin/python tools/emu/lang_cases.py cases --patched NEW.VSB
+tools/emu/.venv/bin/python tools/emu/lang_dialogs.py cases --patched NEW.VSB
+tools/emu/.venv/bin/python tools/emu/lang_dialogs.py gallery --patched NEW.VSB --out DIR
 tools/emu/.venv/bin/python tools/lang/workbench.py --vsb ORIGINAL.BIN
 ```
 
@@ -153,8 +180,22 @@ Kopie, keine englische Vorlage einer übersetzten Kette wird gezeichnet, kein de
 englische Fassung derselben Datei genauso zeigt, ist Korgs eigene und zählt nicht), und keine Kopie ist länger als ihr
 Puffer. Die Texte, die diese Bildschirme nicht erreichen (Dialoge, Meldungen, Fehler: Einträge ohne `fonts`), passen
 in Schrift 0 und 1 auf die 128 Pixel oder sind nicht breiter als die englische Kette, und ein Dialogtext (Puffer 64)
-behält ein Leerzeichen oder eine Unterlänge, wo die englische Kette eine hat; die Namensfelder der Effektparameter (`inPlace`) stehen deutsch und gleich lang im Datensatz. Ohne `lang-de` ist
-jedes Zeigerwort und jedes Namensfeld das alte. Die Texte ohne `fonts` prüft erst der Gerätedurchgang am Bildschirm. `check.py` führt die Fälle für jede Datei mit BLECH-Menü aus.
+behält ein Leerzeichen oder eine Unterlänge, wo die englische Kette eine hat. Ohne `lang-de` ist
+jedes Zeigerwort das alte. `check.py` führt die Fälle für jede Datei mit BLECH-Menü aus.
+Auf einigen Bildschirmen stürzt der Emulator mit und ohne `lang-de` ab (rot 23 und 24, blau 23 und 37 bis 44,
+gemessen); die Fälle nennen diese Bildschirme im Ergebnis, statt zu scheitern. Stürzt er nur mit `lang-de` ab, ist
+das ein Fehler.
+
+`lang_dialogs.py` holt die Texte ohne `fonts` auf den Bildschirm, wie ein Spieler es tut: Skalen durchdrehen, Sample
+exportieren, kaputte WAV importieren, Karte mit Schreibschutz, FACTORY RESET, Import bei laufendem Sequencer, Event
+Recording mit interner und externer Clock, Touchpad-Kalibrierung, schwache Batterie (blau nur Skalen, Event Recording,
+Kalibrierung und Batterie). Jeder Fall verlangt seinen deutschen Text, keinen deutschen Text über dem Rand oder über
+einem anderen, und keine englische Vorlage eines übersetzten Texts. `gallery` legt dazu jedes Bild, auf dem ein solcher
+Text zuerst erscheint, als PNG ab. Nicht erreicht im Emulator: DATA UTILITY ohne Karte, FORMAT, Part-Kopie und die
+Texte des SOFTWARE UPDATE; die prüft der Gerätedurchgang. `check.py` führt `lang_dialogs.py` nicht aus (ein Gerätestart
+je Fall).
+Bleibt die Emulatoruhr in einem Fall stehen, bricht `lang_dialogs.py` den Fall mit dem Fehler `emulator clock stopped` ab, statt
+endlos zu warten (gelesen in `tools/emu/lang_dialogs.py`).
 
 Die Werkbank liest die eigene Firmware, zeigt im Emulator alle Bildschirme 0 bis 44, dreht auf jedem 32 Raststufen und
 blättert 32 Mal mit EDIT und notiert dabei jeden gezeichneten Text mit Schrift. Daraus sucht sie Korgs Vorlagen (Ketten,

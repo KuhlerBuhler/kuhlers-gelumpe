@@ -1,6 +1,6 @@
 # BATTERY %: Ladestand in Prozent neben dem Batteriesymbol
 
-Stand 16.11.2026, Emulator (Hacktribe 2.02, Korgs Original 2.02 rot und blau, je mit dem BLECH-Satz dieses Branches); die
+Stand 16.11.2026, [Emulator](../glossary.md#emulator) ([Hacktribe](../glossary.md#hacktribe) 2.02, Korgs Original 2.02 rot und blau, je mit dem BLECH-Satz dieses Branches); die
 Entladekurve in zwei Läufen am 16./17.11. auf einem roten Gerät. Marker: **gemessen** (im Emulator, bei der Kurve am Gerät), **gelesen** (im
 Disassemblat), **hergeleitet**, **geschätzt**.
 
@@ -129,8 +129,9 @@ Kartensymbol wieder bei 109 und 94 bis 99 sind frei:
 
 | Spalten | Inhalt |
 |---|---|
-| 78 bis 82 | NATIVE RECORDING: blinkender Punkt, solange eine Aufnahme läuft (`recording_cases.py:status_dot_*`) |
-| 86 bis 93 | LOAD METER (zwei Ziffern) |
+| 76 bis 83 | LOAD METER (zwei Ziffern) |
+| 78 bis 82 | NATIVE RECORDING: blinkender Punkt, solange eine Aufnahme läuft (`recording_cases.py:status_dot_*`); liegt mit LOAD METER an in dessen Ziffern |
+| 84 bis 96 | Korgs Eingangspegel und `CLIP`, nur mit Signal am Eingang (gemessen im Emulator) |
 | 94 bis 99 | Kartensymbol |
 | 100 | frei |
 | 101 bis 115 | BATTERY %: vier Felder zu je 3 Spalten und einer leeren, rechtsbündig (Hunderter ab 101, Zehner ab 105, Einer ab 109, `%` ab 113), "100%" passt ganz hinein |

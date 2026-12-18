@@ -236,6 +236,13 @@ def mido_ask():
     names = [n for n in mido.get_input_names() if "electribe" in n.lower() and "SOUND" in n]
     if len(names) != 1 or names[0] not in mido.get_output_names():
         raise SystemExit(f"expected exactly one Electribe SOUND port, found {names}")
+    import fcntl
+    lock = open("/tmp/electribe-midi.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print("waiting for another device tool", file=sys.stderr, flush=True)
+        fcntl.flock(lock, fcntl.LOCK_EX)
     inp, out = mido.open_input(names[0]), mido.open_output(names[0])
 
     def ask(message):
@@ -249,6 +256,7 @@ def mido_ask():
                     return [0xF0, *incoming.data, 0xF7]
             time.sleep(0.005)
         raise SystemExit("no answer; stopping")
+    ask.lock = lock
     return ask
 
 
