@@ -848,8 +848,12 @@ Die Aufgaben werden nach ihrer geschätzten Dauer absteigend sortiert und jeweil
 leichtesten Teil zugeordnet. Das versionierte Profil `tools/emu/shard-weights.json` enthält
 Medianzeiten eigener Testaufgaben in ganzen Millisekunden. Neue Aufgaben erhalten zunächst
 die längste bekannte Schätzung. Gleichstände werden über Aufgabenindex, Aufgabenanzahl und
-Teilenummer entschieden. So berechnet jeder Runner denselben Plan, unabhängig von seinem
-lokalen Ergebniscache. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
+Teilenummer entschieden. Aufgaben, deren Ergebnis der Ergebniscache schon hält, zählen nur
+1 ms, damit sich die Aufgaben, die wirklich laufen, auf alle Teile verteilen. Dafür lädt der Job
+`task-cache` den Cache einmal je Variante und gibt allen Teilen dieselbe Kopie; jeder Teil nennt
+in seinem Ergebnis die Aufgaben, die er als gemerkt gezählt hat, und der Abschluss verlangt bei
+allen Teilen dieselbe Liste. Der Job `task-cache-save` legt danach die Ergebnisse aller Teile in
+den Cache für den nächsten Lauf. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
 Ungeteilte Prüfungen benötigen das Profil nicht.
 
 Jede Aufgabe gehört genau einem Teil. Alle Teile müssen zur selben Firmware,

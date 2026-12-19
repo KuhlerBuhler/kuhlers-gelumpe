@@ -227,8 +227,9 @@ Docs state what holds now; before and after belong in commits and release notes.
   `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
   the release pull request.
 - Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
-  (`tools/emu/taskcache.py`, the cache `verify-tasks-v3-*`); a later run takes it while those files and the patched
-  copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. A changed patch
+  (`tools/emu/taskcache.py`, the cache `verify-tasks-v4-*`, one per original); a later run takes it while those files and the
+  patched copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. All shards of a run
+  read one copy of that cache (job `task-cache`) and give the kept tasks no weight, so the tasks that run are spread over the shards. A changed patch
   changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
   everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
   case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes

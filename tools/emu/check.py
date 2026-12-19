@@ -341,14 +341,17 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         weights = shard_weights.weights_for(tasks)
         config = {"allow": sorted(map(tuple, allow)), "allow_code": sorted(map(tuple, allow_code)), "quick": quick, "cases": cases,
                   **({"foreign": True} if foreign else {}),
-                  "partition": {"algorithm": "lpt-v1", "weights": weights},
+                  "partition": {"algorithm": "lpt-kept-v1", "weights": weights},
                   "runtime": taskcache.inputs("check-shard", {}), "header": base[:HEADER].hex(), "patched_header": patched[:HEADER].hex()}
         fingerprint = check_shards.identity(data, tasks, config, check_shards.source_identity(Path(__file__).resolve().parents[2]))
         if shard is not None:
             if reports is not None:
                 raise ValueError("a check cannot run and join shards together")
             index, count = shard
-            assigned = check_shards.indices(len(tasks), index, count, weights=weights)
+            # Every shard and the join have to plan from the same task cache: CI hands all of them one copy of it.
+            kept = parallel.kept(tasks, data, "check")
+            assigned = check_shards.indices(len(tasks), index, count, weights=weights, kept=kept)
+            cost = check_shards.cost(weights, kept)
             selected = [tasks[i] for i in assigned]
             tracker = progress_lib.Tracker(selected, parallel.workers(len(selected)) if jobs is None else jobs, progress) if progress else None
             measured = []
@@ -358,12 +361,12 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
                 if metrics:
                     metrics(event)
 
-            measured_task({"kind": "partition", "algorithm": "lpt-v1", "index": index, "count": count,
-                           "tasks": len(assigned), "estimated_ms": sum(weights[i] for i in assigned)})
+            measured_task({"kind": "partition", "algorithm": "lpt-kept-v1", "index": index, "count": count,
+                           "tasks": len(assigned), "kept": len(kept), "estimated_ms": sum(cost[i] for i in assigned)})
             result = parallel.run_tasks(selected, data, jobs, tracker.done if tracker else None,
                                         cache="check", on_queue=tracker.queued if tracker else None,
                                         on_metrics=measured_task)
-            part = check_shards.report(fingerprint, tasks, index, count, result, weights=weights)
+            part = check_shards.report(fingerprint, tasks, index, count, result, weights=weights, kept=kept)
             part["metrics"] = measured
             return part
         done = check_shards.join(fingerprint, tasks, reports, read_size=PAYLOAD, weights=weights)
