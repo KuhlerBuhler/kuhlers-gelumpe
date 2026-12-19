@@ -20,7 +20,8 @@ without a message. The sample never goes into e2sSample.all, so it cannot be pas
 takes 500 to 998, and EXPORT ALL SAMPLE asks 0xC004EBD4 for each slot twice (EXPORT_SITES: the pass that builds the file's
 index, then the pass that writes the samples), where egg_export answers "nothing to export" for 499 while it holds the egg's sample (the DSP address the import gave, kept at EGG_DSP_AT, and loaded).
 It answers the same for 498 while that holds the wave of DRAW WAVE (script_paint_osc.s keeps its DSP address at PAINT_DSP_AT),
-and egg_pick (PICK_SITE) steps the destination of IMPORT SAMPLE over sample 499, so no import lands on DRAW WAVE's slot.
+and egg_pick (PICK_SITE) steps the destination of IMPORT SAMPLE over samples 499 and 500, so no import lands on DRAW WAVE's slot or
+the egg's.
 
 The voice asks for a slot's entry at 0xC0099788, which gives nothing for 421 to 499. On Hacktribe this patch replaces its
 `cmp r0, #0x1A4` with egg_voice, which lets 498 and 499 through as well; on Korg's build ht-osc has that instruction already
@@ -322,16 +323,18 @@ egg_row:
     movne r0, #0
     pop {{pc}}
 
-; replaces str r1, [r4] in IMPORT SAMPLE's destination selector (r1 the new display number, [r4] the old one): sample 499 is
-; DRAW WAVE's, the selector steps over it in the direction it went
+; replaces str r1, [r4] in IMPORT SAMPLE's destination selector (r1 the new display number after the wrap, [r4] the old one):
+; sample 499 is DRAW WAVE's and sample 500 the egg's, the selector steps over both in the direction it went, to 501 going up and
+; to 498 going down, also when a fast turn lands on either. r3 is free here (the selector loads it again at 0xC006A260).
 egg_pick:
     ldr r12, ={DRAW_SLOT + 1}
-    cmp r1, r12
-    bne egg_pick_store
-    ldr r12, [r4]
-    cmp r12, r1
-    addlt r1, r1, #1
-    subge r1, r1, #1
+    sub r3, r1, r12
+    cmp r3, #1
+    bhi egg_pick_store              ; neither 499 nor 500
+    ldr r3, [r4]
+    cmp r3, r1
+    addlt r1, r12, #2               ; turned up: 501
+    subge r1, r12, #1               ; turned down: 498
 egg_pick_store:
     str r1, [r4]
     bx lr
@@ -507,7 +510,7 @@ def build_patch(raw, build=None, wav=WAV):
     if struct.unpack("<I", was(PICK_SITE, 4))[0] != PICK_WAS:
         raise ValueError(f"IMPORT SAMPLE's destination selector is not where the patch expects it in this VSB ({PICK_SITE:#x})")
     changes.append({"file": file_offset(PICK_SITE), "bytes": struct.pack("<I", bl_word(PICK_SITE, symbols["egg_pick"])).hex(),
-                    "expect": sha(was(PICK_SITE, 4)), "note": "IMPORT SAMPLE's destination selector calls egg_pick: it steps over sample 499, DRAW WAVE's"})
+                    "expect": sha(was(PICK_SITE, 4)), "note": "IMPORT SAMPLE's destination selector calls egg_pick: it steps over samples 499 (DRAW WAVE) and 500 (the egg)"})
     patch["hooks"].append({"site": f"0x{PICK_SITE:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
                            "swallow": False, "note": "IMPORT SAMPLE's destination skips sample 499, the slot of DRAW WAVE"})
     patch["startPhase"] = [{"file": file_offset(EGG_CODE), "length": len(code),

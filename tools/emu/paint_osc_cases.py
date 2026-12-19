@@ -8,7 +8,7 @@ and a touch paints it into the pattern (points 0x3B04.. and 0x3B82.., header 0x3
 the DSP memory then holding the render of the drawn points; releasing SHIFT gives the firmware screen back; SHIFT with
 another part selected, or a touch without SHIFT, stays the firmware's; the SHIFT LED blinks while the selected part plays
 498; WRITE keeps the points and a new start renders them; EXIT + pad leaves the wave, loading the pattern again brings the
-stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499; OSC EDIT on a part playing 498
+stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499 and 500; OSC EDIT on a part playing 498
 shows WAVE BRIGHT with 1 to 32 harmonics, the DSP memory holds the render with that many and the voice ignores it as a start
 point, another sample keeps the firmware's window; SHIFT + TAP on 498 rolls a random wave (header 1, a new one each press, also when Timer3 reads the same at both presses) that the
 firmware never sees, while TAP alone and SHIFT + TAP on another sample stay the firmware's; the picture carries the hint "TAP: RANDOM".
@@ -459,16 +459,30 @@ def case_sample_edit(payload, flash):
 
 
 def case_import_pick(payload, flash):
-    """IMPORT SAMPLE's destination: up from 498 lands on 500, down from 500 on 498 (499 is DRAW WAVE's)."""
+    """IMPORT SAMPLE's destination never shows 499 (DRAW WAVE's) or 500 (the egg's sample): one detent at a time from 495 up to
+    504 and back down passes the same numbers both ways, 498 and 501 next to each other; a fast turn over them (two or three
+    detents in one message) lands on 501 going up and on 498 going down."""
     dev = isc.boot(payload, flash, isc.card())
     isc.destination_screen(dev)
-    reached = isc.step_to(dev, 498)
-    dev.turn(1, 0.3)
-    up = isc.dest(dev)
-    dev.turn(-1, 0.3)
-    down = isc.dest(dev)
-    return [entry("import-ueberspringt-499", reached and up == 500 and down == 498 and not dev.m.asserts,
-                  f"on 498 {reached}, one up {up}, one down {down}")]
+    reached = isc.step_to(dev, 495)
+    up = [isc.dest(dev)]
+    while up[-1] < 504 and len(up) < 12:
+        dev.turn(1, 0.1)
+        up.append(isc.dest(dev))
+    down = [up[-1]]
+    while down[-1] > 495 and len(down) < 12:
+        dev.turn(-1, 0.1)
+        down.append(isc.dest(dev))
+    fast = []
+    for start, delta, want in ((497, 2, 501), (497, 3, 501), (498, 2, 501), (502, -2, 498), (502, -3, 498), (501, -2, 498)):
+        isc.step_to(dev, start)
+        dev.turn(delta, 0.2)
+        fast.append((start, delta, isc.dest(dev), want))
+    want_up = [495, 496, 497, 498, 501, 502, 503, 504]
+    return [entry("import-ueberspringt-499-500", reached and up == want_up and down == want_up[::-1] and not dev.m.asserts,
+                  f"up {up}, down {down}"),
+            entry("import-schneller-dreh", all(got == want for _, _, got, want in fast) and not dev.m.asserts,
+                  f"(from, detents, landed, wanted) {fast}")]
 
 
 def case_osc_edit(payload, flash):
