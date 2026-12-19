@@ -1,17 +1,17 @@
 # Anbieterkennzeichnung: Entwurf
 
-Stand: 9. Dezember 2026. **Alle Platzhalter ausfüllen und die Anwendbarkeit vor Veröffentlichung prüfen.** Ein kostenloses Angebot ist nicht allein deshalb von allen Anbieterpflichten ausgenommen. Ob und welche Angaben erforderlich sind, hängt unter anderem von Betreiber, Tätigkeit und Inhalt ab. Maßgeblich sind insbesondere [§ 5 DDG](https://www.gesetze-im-internet.de/ddg/__5.html) und gegebenenfalls weitere einschlägige Vorschriften.
+Stand: 19. Dezember 2026. **Alle Platzhalter ausfüllen und die Anwendbarkeit vor Veröffentlichung prüfen.** Ein kostenloses Angebot ist nicht allein deshalb von allen Anbieterpflichten ausgenommen. Ob und welche Angaben erforderlich sind, hängt unter anderem von Betreiber, Tätigkeit und Inhalt ab. Maßgeblich sind insbesondere [§ 5 DDG](https://www.gesetze-im-internet.de/ddg/__5.html) und gegebenenfalls weitere einschlägige Vorschriften.
 
 ## Angaben zum Anbieter
 
 ```text
-[VOLLSTÄNDIGER NAME ODER FIRMA MIT RECHTSFORM]
-[LADUNGSFÄHIGE ANSCHRIFT]
-[POSTLEITZAHL, ORT, LAND]
+Pascal Fritzsche
+Hainichener Straße 6
+09569 Oederan, Deutschland
 [VERTRETUNGSBERECHTIGTE PERSON, FALLS ERFORDERLICH]
 
 Kontakt
-[E-MAIL]
+pascal.fritzsche@morgenschiss.de
 [WEITERER GEEIGNETER UNMITTELBARER KONTAKTWEG, SOWEIT ERFORDERLICH]
 
 [REGISTER UND REGISTERNUMMER, FALLS EINGETRAGEN]
