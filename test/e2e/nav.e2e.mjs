@@ -95,7 +95,7 @@ test("the navbar of the emulator page has a mode switch and an SD card button: o
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true);
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Echtes Gerät", "the title says the mode");
   assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the SD card belongs to the emulator");
-  await page.locator("#cee-nav-state .cee-nav-fact", { hasText: "Gerät verbunden" }).waitFor();
+  await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "attached" });
   assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "no connect or disconnect button: the switch is the connection");
   assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the real device is shown in the emulator's drawing");
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), "", "the sidebar still marks the emulator entry");

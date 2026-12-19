@@ -126,14 +126,14 @@ export async function go(page, id) {
   if (!(await page.locator("#cee-mode-switch").isChecked())) await page.locator("#cee-mode-switch").click({ force: true });
 }
 
-/** Turn on "Echtes Gerät" as a person does: the app connects to the Electribe; resolves once the navbar says "Gerät verbunden". */
+/** Turn on "Echtes Gerät" as a person does: the app connects to the Electribe; resolves once the device page shows the connection. */
 export async function connectReal(page) {
   await go(page, "device");
-  await page.locator("#cee-nav-state .cee-nav-fact").waitFor();
+  await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "attached" });
 }
 
 /** Turn "Echtes Gerät" off: the connection ends and the emulator page opens. */
 export async function disconnectReal(page) {
   await page.locator("#cee-mode-switch").uncheck({ force: true });
-  await page.locator("#cee-nav-state .cee-nav-fact").waitFor({ state: "detached" });
+  await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "detached" });
 }
