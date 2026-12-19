@@ -23,6 +23,7 @@ import { GROUPS, unitLabel, paramLabel } from "../../data/fx/labels.mjs";
 import { GROUPS as PARAM_GROUPS, labelFor } from "../../data/map/fx-labels.mjs";
 import FINDINGS from "../../data/findings.mjs";
 import { BLOCKS, field } from "../../src/map/index.mjs";
+import { takenElsewhere } from "../../src/fx-collection.mjs";
 import { readDeviceEffects, deviceFxNames, canWriteCollection, writeCollectionFile } from "../../src/device-fx.mjs";
 import { REC } from "../../src/layout.mjs";
 import { t, tNodes, localize } from "./i18n.mjs";
@@ -957,14 +958,15 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const liveHelp = el("p", { className: "muted", id: "cee-bk-device-read-help", textContent: t("bk.live.help") });
   const LIVE_ERROR = { noBlech: "bk.live.noBlech", build: "bk.live.build", presets: "bk.live.presets", modTable: "bk.live.modTable" };
   const CARD_TEXT = { ok: "bk.live.card.ok", none: "bk.live.card.none", skipped: "bk.live.card.skipped", build: "bk.live.card.build", bad: "bk.live.card.bad" };
-  liveRead.addEventListener("click", async () => {
+  let autoRead = null;       // the session whose effects were read on connect
+  async function readLive(auto) {
     const session = device?.session;
     if (!session || reading) return;
     reading = true;
     liveRead.disabled = true;
     try {
       const got = await readDeviceEffects(session);
-      if (!got.ok) { toast(t("bk.live.failed", { reason: t(LIVE_ERROR[got.reason]) }), "error"); return; }
+      if (!got.ok) { if (!auto) toast(t("bk.live.failed", { reason: t(LIVE_ERROR[got.reason]) }), "error"); return; }
       live = { ...got, session };
       deviceFirmware = got.build;
       writeDeviceFirmware(got.build);
@@ -975,19 +977,20 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       if (got.file && !got.file.present) lines.push(t("bk.live.file.none"));
       else if (got.file?.read && !got.file.read.ok) lines.push(t("bk.live.file.bad", { reason: got.file.read.reason }));
       else if (got.file?.read) {
-        await takeCollection(got.file.read);
+        await takeCollection(got.file.read, { onlyEmpty: auto });
         lines.push(t("bk.live.file.taken", { count: got.file.read.entries.length }));
       }
       liveHelp.textContent = lines.join(" ");
       renderExport();
-      toast(lines[0], "ok");
+      if (!auto) toast(lines[0], "ok");
     } catch (e) {
-      toast(t("bk.live.failed", { reason: e?.message ?? String(e) }), "error");
+      if (!auto) toast(t("bk.live.failed", { reason: e?.message ?? String(e) }), "error");
     } finally {
       reading = false;
       liveRead.disabled = !canRead();
     }
-  });
+  }
+  liveRead.addEventListener("click", () => readLive(false));
   const allInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-bk-all", accept: ".all" });
   const allFiles = el("span", { className: "ui-dropzone-files" });
   const allDrop = el("label", { className: "ui-dropzone" }, [
@@ -1008,12 +1011,13 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     toast(t("bk.all.loaded", { file: file.name, count: read.entries.length, added }), "ok");
   });
   /** A read e2sFx.all onto the places: the catalog's pieces as the catalog's, the rest as own ones; how many are new. */
-  async function takeCollection(read) {
+  async function takeCollection(read, { onlyEmpty = false } = {}) {
     await loadUnits();
     const list = ownList();
     const slots = readSlots();
     let added = 0;
     for (const entry of read.entries) {
+      if (onlyEmpty && slots[entry.kind][entry.index + 1]) continue;
       const fxRead = readFx(entry.text, units);
       if (!fxRead.ok) continue;
       const text = fxText(fxRead.preset);
@@ -1060,11 +1064,14 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     const assigned = slots[kind][slot] ?? "";
     const stock = factory.get(slot);
     const moved = factoryFrom(assigned);
+    const taken = takenElsewhere(slots[kind], slot);
+    const catalogFree = catalogOf(kind).filter(x => !taken.has(catalogId(x)));
+    const ownFree = own.filter(x => !taken.has(x.id));
     const select = el("select", { className: "select", id: `cee-bk-slot-${kind}-${slot}` }, [
       el("option", { value: "", textContent: stock ? t("bk.factory.named", { name: stock }) : t("bk.factory") }),
       moved ? el("option", { value: assigned, selected: true, textContent: (factory.get(moved) ? t("bk.factory.fromNamed", { slot: moved, name: factory.get(moved) }) : t("bk.factory.from", { slot: moved })) }) : null,
-      own.length ? el("optgroup", { label: kind === "mod" ? t("bk.mine.mod") : t("bk.mine.fx") }, own.map(o => el("option", { value: o.id, textContent: parse(o).name, selected: o.id === assigned }))) : null,
-      el("optgroup", { label: t("plugins.page.catalog") }, catalogOf(kind).map(item => el("option", { value: catalogId(item), textContent: item.name, selected: catalogId(item) === assigned }))),
+      ownFree.length ? el("optgroup", { label: kind === "mod" ? t("bk.mine.mod") : t("bk.mine.fx") }, ownFree.map(o => el("option", { value: o.id, textContent: parse(o).name, selected: o.id === assigned }))) : null,
+      catalogFree.length ? el("optgroup", { label: t("plugins.page.catalog") }, catalogFree.map(item => el("option", { value: catalogId(item), textContent: item.name, selected: catalogId(item) === assigned }))) : null,
     ]);
     select.setAttribute("aria-label", t("bk.slotLabel", { kind: t(KIND_WORD[kind]), slot }));
     select.addEventListener("change", () => {
@@ -1308,6 +1315,8 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       writeButton.hidden = !canWriteCollection(writeTarget());
       writeButton.disabled = !canWrite();
       if (live && !liveOf()) { live = null; liveHelp.textContent = t("bk.live.help"); }
+      // Once per connection the device's own effects fill the places that are still empty.
+      if (units && canRead() && autoRead !== device.session) { autoRead = device.session; readLive(true); }
       // Runs every second (main.mjs): the slots are drawn again only when where the names come from changes.
       if (units && shownFrom() !== factoryShown) renderExport();
     },

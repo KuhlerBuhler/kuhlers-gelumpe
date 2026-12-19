@@ -221,8 +221,15 @@ test("export: places per slot, a drop swaps two, the trash can empties one; Expo
   await page.locator("#cee-bk-slots-mfx li[data-slot='3'] .cee-bk-grip").dragTo(page.locator("#cee-bk-slots-mfx li[data-slot='100']"));
   assert.equal(await page.locator("#cee-bk-slot-mfx-100 option:checked").textContent(), "Short Delay", "A takes the place of B");
   assert.equal(await page.locator("#cee-bk-slot-mfx-3 option:checked").textContent(), "Werks-Preset", "and B the place of A");
-  await page.selectOption("#cee-bk-slot-mfx-1", { label: "Short Delay" });
+  // What another place holds is not offered again; the place's own choice stays in its list.
+  assert.equal(await page.locator("#cee-bk-slot-mfx-1 option", { hasText: "Short Delay" }).count(), 1, "the own Short Delay sits on place 100, the catalog one is left");
+  assert.equal(await page.locator("#cee-bk-slot-mfx-100 option", { hasText: "Short Delay" }).count(), 2, "and stays in its own place's list");
+  const other = await page.locator("#cee-bk-slot-mfx-1 optgroup[label=Katalog] option").first().textContent();
+  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option", { hasText: other }).count(), 1);
+  await page.selectOption("#cee-bk-slot-mfx-1", { label: other });
+  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option", { hasText: other }).count(), 0, "a pick is gone from the other places");
   await page.getByRole("button", { name: "Master-Effekt Platz 1 leeren" }).click();
+  assert.equal(await page.locator("#cee-bk-slot-mfx-3 option", { hasText: other }).count(), 1, "emptied: offered again");
   assert.equal(await page.locator("#cee-bk-slot-mfx-1 option:checked").textContent(), "Werks-Preset");
   // The catalog's effects go on a place too, without saving them as own ones first.
   await page.click("#cee-bk-export-tab-ifx");
