@@ -1,10 +1,5 @@
 /** nl */
 export default {
-  "patcher.master.failed": "Slicer kon niet worden teruggezet. Controleer of Big Hall op plek 10 staat en of er aan het einde van de masterlijst een plek vrij is.",
-  "patcher.master.help": "Zet Slicer terug op masterplek 10 en verplaats Big Hall naar het einde. Patterns met plek 10 klinken daarna anders. Kies de originele rode SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Korg-firmware kiezen",
-  "patcher.master.invalid": "Dit is niet de originele rode Korg-firmware 2.02.",
-  "patcher.master.clear": "Keuze verwijderen",
   "analytics.title": "Privacy en statistieken",
   "analytics.intro": "Met jouw toestemming helpen gebruiksgegevens GELUMPE te verbeteren. Ze worden naar PostHog in de EU gestuurd. Delen is vrijwillig en je kunt je keuze altijd wijzigen in de instellingen.",
   "analytics.app.label": "Appgebruik delen",
@@ -88,7 +83,7 @@ export default {
   "settings.midi.pair": "uitgang „{out}” met ingang „{in}”",
   "settings.midi.none": "geen",
   "settings.autoConnect": "Automatisch verbinden",
-  "settings.autoConnect.hint": "De app verbindt vanzelf met de Electribe zodra hij aangesloten en aan is, ook na het loskoppelen. Dat geldt zolang je „Echt apparaat” bovenaan niet zelf uitzet.",
+  "settings.autoConnect.hint": "Staat „Echt apparaat” bovenaan aan, dan verbindt de app vanzelf met de Electribe zodra hij aangesloten en aan is, ook na het loskoppelen. Dat geldt zolang je de schakelaar niet zelf uitzet.",
   "settings.beta": "Bètaversies installeren",
   "settings.beta.hint": "Een bèta is de nieuwste testversie voordat die klaar is, en kan nog fouten hebben. De app haalt dan elke nieuwe bèta vanzelf op, en de patcher bouwt BLECHTRIBE als bèta. Zet je het weer uit, dan blijft de bèta tot er een afgeronde versie verschijnt die nieuwer is. Die komt dan vanzelf.",
   "device.auto.retry": "Verbinden lukte niet, probeer opnieuw.",
@@ -923,7 +918,6 @@ export default {
   "app.disconnect.title": "Electribe loskoppelen?",
   "app.disconnect.text": "De emulator start niet zolang de Electribe verbonden is. Nu loskoppelen en de emulator starten?",
   "app.disconnect.confirm": "Loskoppelen en starten",
-  "app.connected": "Apparaat verbonden",
   "app.downloading": "“{file}” wordt geladen …",
   "app.downloadFailed": "“{file}” kon niet worden geladen ({error}).",
   "app.shut.stock": "Niet met Korgs originele firmware",

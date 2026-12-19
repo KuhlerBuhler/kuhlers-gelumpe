@@ -391,10 +391,9 @@ async function startAfterDisconnect(device, emulator) {
 /** Pages that share one navbar title: a switch goes between the emulator and the real device. */
 const MODES = { emu: true, device: true };
 
-/** Navbar: the title of the open page, and whether a device is connected, as words. */
+/** Navbar: the title of the open page and the controls the pages put into it. */
 function navbar({ onMode }) {
   let page = "start";
-  let device = false;
   let emuAction = null;
   let cardButton = null;
   let cardStatus = null;
@@ -437,18 +436,15 @@ function navbar({ onMode }) {
           : el("span", { className: "cee-crumb", textContent: text });
       }));
     }
-    // On the device page the navbar says "Gerät verbunden" once one is; the switch itself connects and disconnects.
-    const link = device ? [el("span", { className: "cee-nav-fact", textContent: t("app.connected") })] : [];
     // The emulator's card, its folder and its own window are the rows of the SD card menu.
     $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
-    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : page !== "device" ? [] : link;
+    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
     $("#cee-nav-state").replaceChildren(...state);
   }
   return {
     page(id) { page = id; render(); },
-    device(on) { device = on; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
     emu(node) { emuAction = node; render(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
@@ -607,14 +603,12 @@ function boot() {
   });
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
   // The switch "Echtes Gerät" is the connection: on while a real Electribe is connected (or the app connects to it),
-  // off while none is. `want` is how it was last turned by hand, kept across starts: on, the app connects by itself
-  // whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
+  // off while none is. `want` is how it was last turned by hand, and every start begins off: once on, the app connects
+  // by itself whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
   let mode = "emu";
   let want = "emu";
-  try { if (localStorage.getItem("cee.mode") === "device") want = "device"; } catch { /* blocked: the emulator stays the mode */ }
   const pickMode = id => {
     mode = want = id;
-    try { localStorage.setItem("cee.mode", id); } catch { /* blocked: the choice holds until the page closes */ }
     if (id === "device") return device.chosen();
     // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
     else device.leaveReal();
@@ -684,7 +678,6 @@ function boot() {
     usb,
     auto: () => want === "device" && setting("autoConnect"),
     diagnose: () => { areas?.select("settings"); $("#cee-midi")?.scrollIntoView({ block: "start" }); $("#cee-midi-rescan")?.focus({ preventScroll: true }); },
-    onLink: on => nav.device(on),
     onReal,
   });
   // "Echtes Gerät" shows the emulator's Electribe drawing; the connection controls sit above it in that mode only.
@@ -829,8 +822,6 @@ function boot() {
   sd = sdcardPanel(cardBar(nav), emulator, { bar: true });
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");
-  // A start on the Emulator page with "Echtes Gerät" kept from before: the page decides, the device on the cable is left alone.
-  if (areas?.current === "emu" && mode !== "emu") { mode = "emu"; try { localStorage.setItem("cee.mode", "emu"); } catch { /* blocked: held until the page closes */ } }
   // The folder the patcher named for its last copy, for the Rettung page; it lasts until the app closes.
   let target = null;
   // The patcher's last red test, for Blechy; it lasts until the app closes, a passed test clears it.

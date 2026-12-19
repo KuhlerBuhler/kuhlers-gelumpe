@@ -1,10 +1,5 @@
 /** Tableau français. Les clés sont de la forme `zone.chose` ; les clés manquantes retombent sur l'allemand. */
 export default {
-  "patcher.master.failed": "Impossible de rétablir Slicer. Vérifie que Big Hall est à la place 10 et qu'une place est libre à la fin de la liste master.",
-  "patcher.master.help": "Rétablir Slicer à la place master 10 et déplacer Big Hall à la fin. Les patterns utilisant la place 10 changeront de son. Choisis la SYSTEM.VSB rouge originale 2.02.",
-  "patcher.master.pick": "Choisir le firmware Korg",
-  "patcher.master.invalid": "Ce n'est pas le firmware rouge original Korg 2.02.",
-  "patcher.master.clear": "Retirer la sélection",
   "analytics.title": "Confidentialité et statistiques",
   "analytics.intro": "Avec ton accord, les données d’utilisation aident à améliorer GELUMPE. Elles sont transmises à PostHog dans l’UE. Le partage est facultatif et ton choix peut être modifié à tout moment dans les réglages.",
   "analytics.app.label": "Partager l’utilisation de l’application",
@@ -88,7 +83,7 @@ export default {
   "settings.midi.pair": "sortie « {out} » avec entrée « {in} »",
   "settings.midi.none": "aucun",
   "settings.autoConnect": "Connexion automatique",
-  "settings.autoConnect.hint": "L'appli se connecte toute seule à l'Electribe dès qu'elle est branchée et allumée, aussi après l'avoir débranchée. Cela vaut tant que tu ne désactives pas toi-même « Vrai appareil » en haut.",
+  "settings.autoConnect.hint": "Quand « Vrai appareil » est activé en haut, l'appli se connecte toute seule à l'Electribe dès qu'elle est branchée et allumée, aussi après l'avoir débranchée. Cela vaut tant que tu ne désactives pas toi-même l'interrupteur.",
   "settings.beta": "Installer les versions bêta",
   "settings.beta.hint": "Une bêta est la version de test la plus récente, avant qu'elle soit terminée, et elle peut encore avoir des bugs. L'application reçoit alors chaque nouvelle bêta d'elle-même, et le patcher construit BLECHTRIBE en bêta. Si tu le désactives, la bêta reste jusqu'à ce qu'une version terminée plus récente sorte. Celle-ci arrive alors d'elle-même.",
   "device.auto.retry": "Connexion impossible, nouvel essai.",
@@ -923,7 +918,6 @@ export default {
   "app.disconnect.title": "Déconnecter l'Electribe ?",
   "app.disconnect.text": "L'émulateur ne démarre pas tant que l'Electribe est connectée. La déconnecter maintenant et lancer l'émulateur ?",
   "app.disconnect.confirm": "Déconnecter et lancer",
-  "app.connected": "Appareil connecté",
   "app.downloading": "Téléchargement de « {file} » …",
   "app.downloadFailed": "« {file} » n'a pas pu être téléchargé ({error}).",
   "app.shut.stock": "Pas avec le firmware original de Korg",

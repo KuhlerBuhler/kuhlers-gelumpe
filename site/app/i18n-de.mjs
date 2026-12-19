@@ -1,10 +1,5 @@
 /** German, the app's first language and the fallback for every other table. Keys are `area.thing`. */
 export default {
-  "patcher.master.failed": "Slicer konnte nicht übernommen werden. Prüfe, ob Big Hall auf Platz 10 steht und am Ende der Master-Liste ein freier Platz ist.",
-  "patcher.master.help": "Slicer auf Master-Platz 10 zurückholen. Big Hall kommt ans Ende. Patterns, die Platz 10 nutzen, klingen danach anders. Wähle dafür die originale rote SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Korg-Firmware auswählen",
-  "patcher.master.invalid": "Das ist nicht die originale rote Korg-Firmware 2.02.",
-  "patcher.master.clear": "Auswahl entfernen",
   "analytics.title": "Datenschutz und Analyse",
   "analytics.intro": "Mit deiner Zustimmung helfen Nutzungsdaten, GELUMPE zu verbessern. Sie werden an PostHog in der EU übermittelt. Die Auswahl ist freiwillig und kann jederzeit in den Einstellungen geändert werden.",
   "analytics.app.label": "App-Nutzung teilen",
@@ -90,7 +85,7 @@ export default {
   "settings.midi.pair": "Ausgang „{out}“ mit Eingang „{in}“",
   "settings.midi.none": "keine",
   "settings.autoConnect": "Automatisch verbinden",
-  "settings.autoConnect.hint": "Die App verbindet die Electribe von selbst, sobald sie angesteckt und an ist, auch nach dem Abstecken. Das gilt, solange du oben „Echtes Gerät“ nicht selbst ausschaltest.",
+  "settings.autoConnect.hint": "Ist oben „Echtes Gerät“ an, verbindet die App die Electribe von selbst, sobald sie angesteckt und an ist, auch nach dem Abstecken. Das gilt, solange du den Schalter nicht selbst ausschaltest.",
   "settings.beta": "Beta-Versionen installieren",
   "settings.beta.hint": "Eine Beta ist die neueste Testversion, bevor sie fertig ist, und kann noch Fehler haben. Die App holt sich dann jede neue Beta von selbst, und der Patcher baut BLECHTRIBE als Beta. Schaltest du es wieder aus, bleibt die Beta, bis eine fertige Version erscheint, die neuer ist. Die kommt dann von selbst.",
   "device.auto.retry": "Konnte nicht verbinden, versuche es erneut.",
@@ -955,7 +950,6 @@ export default {
   "app.disconnect.title": "Electribe trennen?",
   "app.disconnect.text": "Der Emulator startet nicht, solange die Electribe verbunden ist. Jetzt trennen und den Emulator starten?",
   "app.disconnect.confirm": "Trennen und starten",
-  "app.connected": "Gerät verbunden",
   "app.downloading": "„{file}“ wird geladen …",
   "app.downloadFailed": "„{file}“ ließ sich nicht laden ({error}).",
   "app.shut.stock": "Nicht mit Korgs Original-Firmware",

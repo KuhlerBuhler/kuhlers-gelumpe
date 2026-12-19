@@ -1,10 +1,5 @@
 /** cs table, translated from de. */
 export default {
-  "patcher.master.failed": "Slicer se nepodařilo obnovit. Zkontroluj, zda je Big Hall na pozici 10 a zda je na konci seznamu master volné místo.",
-  "patcher.master.help": "Vrať Slicer na master pozici 10 a přesuň Big Hall na konec. Patterny používající pozici 10 budou znít jinak. Vyber původní červený SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Vybrat firmware Korg",
-  "patcher.master.invalid": "Toto není původní červený firmware Korg 2.02.",
-  "patcher.master.clear": "Zrušit výběr",
   "analytics.title": "Soukromí a statistiky",
   "analytics.intro": "S vaším souhlasem pomáhají údaje o používání zlepšovat GELUMPE. Jsou odesílány do PostHog v EU. Sdílení je dobrovolné a svou volbu můžete kdykoli změnit v nastavení.",
   "analytics.app.label": "Sdílet používání aplikace",
@@ -88,7 +83,7 @@ export default {
   "settings.midi.pair": "výstup „{out}“ se vstupem „{in}“",
   "settings.midi.none": "žádné",
   "settings.autoConnect": "Připojit automaticky",
-  "settings.autoConnect.hint": "Aplikace se k Electribe připojí sama, jakmile je zapojená a zapnutá, i po odpojení. Platí to, dokud sám nahoře nevypneš „Skutečné zařízení“.",
+  "settings.autoConnect.hint": "Když je nahoře zapnuto „Skutečné zařízení“, aplikace se k Electribe připojí sama, jakmile je zapojená a zapnutá, i po odpojení. Platí to, dokud přepínač sám nevypneš.",
   "settings.beta": "Instalovat beta verze",
   "settings.beta.hint": "Beta je nejnovější testovací verze, než je hotová, a může ještě mít chyby. Aplikace si pak každou novou betu stáhne sama a patcher sestaví BLECHTRIBE jako betu. Když to znovu vypneš, beta zůstane, dokud nevyjde hotová verze, která je novější. Ta pak přijde sama.",
   "device.auto.retry": "Nepodařilo se připojit, zkouším znovu.",
@@ -923,7 +918,6 @@ export default {
   "app.disconnect.title": "Odpojit Electribe?",
   "app.disconnect.text": "Emulátor nenastartuje, dokud je Electribe připojená. Odpojit teď a spustit emulátor?",
   "app.disconnect.confirm": "Odpojit a spustit",
-  "app.connected": "Zařízení připojeno",
   "app.downloading": "Stahuje se „{file}“ …",
   "app.downloadFailed": "„{file}“ se nepodařilo stáhnout ({error}).",
   "app.shut.stock": "Ne s originálním firmwarem od Korgu",

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setUp, connectReal, disconnectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
-import { makeFirmware, makeFirmwareWithArrays, makeRecord, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
+import { makeFirmware, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
 import { applyPatches, splashPatch, SPLASH_W, SPLASH_H } from "../../src/patch.mjs";
 import { sha256 } from "../../src/firmware.mjs";
 import { buildPatchFile } from "../../src/patchfile.mjs";
@@ -112,28 +112,6 @@ async function closeToasts(page) {
 }
 
 const drop = (page, bytes) => page.setInputFiles("#cee-patch-file", h.file("SYSTEM.VSB", bytes));
-
-test("patcher: an additional factory file can be selected for a Hacktribe firmware", async () => {
-  const source = await makeFirmwareWithArrays([{ kind: "mfx", slot: 10, record: makeRecord("mfx", { name: "Slicer" }) }]);
-  const target = withHacktribeRun(await makeFirmwareWithArrays([{ kind: "mfx", slot: 10, record: makeRecord("mfx", { name: "Big Hall" }) }]));
-  const hash = await sha256(source);
-  const page = await h.page();
-  await page.route(/\/src\/patcher\.mjs$/, async route => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, body: (await res.text()).replace(STOCK_SHA256, hash) });
-  });
-  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
-  await page.click("#cee-tab-patcher");
-  await page.locator(".cee-patch-title").waitFor();
-  await wizard(page, "red", "blechHt", "ht");
-  await page.click("#cee-patch-source-own");
-  await drop(page, target);
-  await page.click("#cee-patch-next");
-  await page.locator("#cee-patch-master:not([hidden])").waitFor();
-  await page.setInputFiles("#cee-patch-master-file", h.file("original.vsb", source));
-  await page.locator("#cee-patch-master-name", { hasText: "original.vsb" }).waitFor();
-  assert.deepEqual(page.errors, []);
-});
 
 async function patched(page, vsb) {
   await drop(page, vsb);
