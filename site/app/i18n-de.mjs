@@ -1,10 +1,5 @@
 /** German, the app's first language and the fallback for every other table. Keys are `area.thing`. */
 export default {
-  "patcher.master.failed": "Slicer konnte nicht übernommen werden. Prüfe, ob Big Hall auf Platz 10 steht und am Ende der Master-Liste ein freier Platz ist.",
-  "patcher.master.help": "Slicer auf Master-Platz 10 zurückholen. Big Hall kommt ans Ende. Patterns, die Platz 10 nutzen, klingen danach anders. Wähle dafür die originale rote SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Korg-Firmware auswählen",
-  "patcher.master.invalid": "Das ist nicht die originale rote Korg-Firmware 2.02.",
-  "patcher.master.clear": "Auswahl entfernen",
   "analytics.title": "Datenschutz und Analyse",
   "analytics.intro": "Mit deiner Zustimmung helfen Nutzungsdaten, GELUMPE zu verbessern. Sie werden an PostHog in der EU übermittelt. Die Auswahl ist freiwillig und kann jederzeit in den Einstellungen geändert werden.",
   "analytics.app.label": "App-Nutzung teilen",

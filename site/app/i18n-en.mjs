@@ -1,10 +1,5 @@
 /** English table. Keys are `area.thing`; missing keys fall back to German. */
 export default {
-  "patcher.master.failed": "Slicer could not be restored. Check that Big Hall is in slot 10 and that there is a free slot at the end of the master list.",
-  "patcher.master.help": "Restore Slicer to master slot 10 and move Big Hall to the end. Patterns using slot 10 will sound different. Select the original red SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Select Korg firmware",
-  "patcher.master.invalid": "This is not the original red Korg firmware 2.02.",
-  "patcher.master.clear": "Remove selection",
   "analytics.title": "Privacy and analytics",
   "analytics.intro": "With your consent, usage data helps improve GELUMPE. It is sent to PostHog in the EU. Sharing is optional and you can change your choice in settings at any time.",
   "analytics.app.label": "Share app usage",
