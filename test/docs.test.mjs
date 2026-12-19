@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Keeps the docs fit to be read by anyone: no dead links, no personal paths,
-// no names of people or of the agents that helped, no em or en dashes.
+// no unapproved personal contacts or agent names, no em or en dashes.
 // README*, AGENTS.md and CLAUDE.md may say that agents work on the project.
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -28,6 +28,25 @@ const docs = [
 ].filter(p => /\.(md|txt)$/.test(p) && existsSync(p));
 const prose = docs.filter(p => !top.includes(p));
 const rel = p => relative(ROOT, p);
+const LEGAL_NOTICES = new Set(["docs/datenschutz-entwurf.md", "docs/impressum-entwurf.md"]);
+
+function withoutPublicLegalContact(file, text) {
+  return LEGAL_NOTICES.has(rel(file))
+    ? text.replace(/\bPascal Fritzsche\b/g, "").replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[a-z]{2,}/g,
+      address => address === "pascal.fritzsche@morgenschiss.de" ? "" : address)
+    : text;
+}
+
+test("legal contact exceptions are limited to the approved notices and exact contact", () => {
+  const notice = join(ROOT, "docs/datenschutz-entwurf.md");
+  const contact = "Pascal Fritzsche pascal.fritzsche@morgenschiss.de";
+  assert.equal(withoutPublicLegalContact(notice, contact).trim(), "");
+  assert.equal(withoutPublicLegalContact(join(ROOT, "docs/analytics.md"), contact), contact);
+  for (const address of ["other@private.de", "xpascal.fritzsche@morgenschiss.de", "pascal.fritzsche@morgenschiss.devil"]) {
+    assert.equal(withoutPublicLegalContact(notice, address), address);
+  }
+  assert.equal(withoutPublicLegalContact(notice, "Pascal FritzscheX"), "Pascal FritzscheX");
+});
 
 /** The text without fenced code blocks, which show commands and paths on purpose. */
 function withoutFences(text) {
@@ -64,7 +83,7 @@ test("no absolute personal paths", () => {
     /[A-Za-z0-9._%+-]+@(?!example\.)[A-Za-z0-9-]+\.[a-z]{2,}/,
   ];
   for (const file of docs) {
-    const text = readFileSync(file, "utf8");
+    const text = withoutPublicLegalContact(file, readFileSync(file, "utf8"));
     for (const re of patterns) if (re.test(text)) found.push(`${rel(file)}: ${re}`);
   }
   assert.deepEqual(found, [], `personal paths or addresses:\n${found.join("\n")}`);
@@ -76,7 +95,7 @@ test("no people and no agent working vocabulary in the docs", () => {
   // The artist name may stand where the project name is explained.
   const nameAllowed = new Set(["docs/entscheidungen.md"]);
   for (const file of prose) {
-    const text = readFileSync(file, "utf8");
+    const text = withoutPublicLegalContact(file, readFileSync(file, "utf8"));
     const hit = text.match(names);
     if (hit) found.push(`${rel(file)}: ${hit[0]}`);
     if (!nameAllowed.has(rel(file)) && /\bBuhler\b/.test(text)) found.push(`${rel(file)}: Buhler`);
