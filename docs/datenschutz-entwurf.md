@@ -25,7 +25,23 @@ Rechtsgrundlage für die Bereitstellung der angeforderten Funktionen: [TATSÄCHL
 
 ## 3. Websitebetrieb und technisch notwendige Speicherung
 
-Beim Abruf der Website verarbeitet [HOSTINGANBIETER MIT ANSCHRIFT] die für die Bereitstellung und den Schutz des Angebots notwendigen Verbindungsdaten. Dazu können IP-Adresse, Zeitpunkt, angeforderte Ressource, Status sowie vom Browser übermittelte technische Angaben gehören. Umfang und Löschung der Serverprotokolle: [TATSÄCHLICHE LOGFELDER, FRIST UND ZUGRIFF]. Zweck und Rechtsgrundlage: [BEREITSTELLUNG/SICHERHEIT UND ZUTREFFENDE RECHTSGRUNDLAGE; BEI ART. 6 ABS. 1 LIT. F DSGVO DAS BERECHTIGTE INTERESSE BENENNEN].
+### Statische Website über GitHub Pages
+
+Die Website `gelumpe.morgenschiss.de` wird über GitHub Pages ausgeliefert. Anbieter ist GitHub; dessen Datenschutzhinweise nennen GitHub Inc., 88 Colin P. Kelly Jr. St., San Francisco, CA 94107, USA, und GitHub B.V., Prins Bernhardplein 200, 1097 JB Amsterdam, Niederlande. Beim Abruf erhält GitHub die für die Auslieferung und Sicherheit erforderlichen Verbindungsdaten, unter anderem IP-Adresse und angeforderte Ressource. Diese Verarbeitung ist unabhängig von Ihrer Entscheidung zur optionalen PostHog-Analyse. Weitere Angaben stehen in der [Datenschutzerklärung von GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+[WEBSITEBETRIEB: VERTRAGLICH ZUSTÄNDIGE GITHUB-GESELLSCHAFT, VERARBEITUNGSORTE, KONKRETE PROTOKOLLFRISTEN UND ÜBERMITTLUNGSGARANTIEN VOR VERÖFFENTLICHUNG PRÜFEN.] Als Rechtsgrundlage für Bereitstellung und Missbrauchsschutz ist Art. 6 Abs. 1 lit. f DSGVO vorgesehen; das berechtigte Interesse besteht im sicheren und zuverlässigen Betrieb der Website. [DIESE EINORDNUNG ANHAND DES TATSÄCHLICHEN ANGEBOTS ABSCHLIESSEND PRÜFEN.]
+
+### Kontodienst und Verbindungsprotokolle
+
+Der Kontodienst unter `morgenschiss.de/api/blechtribe` wird auf einem vom Betreiber verwalteten Server ausgeführt. Die Verbindung läuft über Cloudflare und den Webserver nginx. Cloudflare Inc., 101 Townsend St., San Francisco, CA 94107, USA, verarbeitet dabei Netzwerk- und HTTP-Verbindungsdaten zur Weiterleitung und zum Schutz des Dienstes. [PHYSISCHEN SERVERSTANDORT, GEGEBENENFALLS WEITEREN HOSTINGANBIETER UND CLOUDFLARES TATSÄCHLICHE VERTRAGS-/ÜBERMITTLUNGSGRUNDLAGEN FESTLEGEN.] Einzelheiten des Anbieters stehen in der [Datenschutzerklärung von Cloudflare](https://www.cloudflare.com/privacypolicy/).
+
+nginx führt Zugriffs- und Fehlerprotokolle. Das konfigurierte Zugriffsformat enthält die Gegenstellenadresse des Webservers, gegebenenfalls den HTTP-Benutzernamen, Zeitpunkt, Anfrage einschließlich URL-Parametern, HTTP-Status, Antwortgröße, Referrer und Browserkennung. Bei einem vorgeschalteten Proxy ist die Gegenstellenadresse nicht zwingend Ihre ursprüngliche IP-Adresse. Die Protokolle dienen der Fehleranalyse und dem Schutz des Dienstes. Sie sind von den minimierten PostHog-Analyseereignissen getrennt. Das Löschen Ihrer Analysekennung entfernt diese Protokolle nicht.
+
+Die nginx-Protokolle werden täglich rotiert; 14 Archivstände werden neben der laufenden Datei aufbewahrt. Dies ist eine Anzahl von Rotationen, keine zugesicherte Löschung nach exakt 14 Kalendertagen. Die automatische Rotation war bei der Betriebsprüfung erfolgreich. Zugriff auf die lokalen Protokolle haben die entsprechend berechtigten Serveradministratoren.
+
+[PROTOKOLLIERUNG VOR VERÖFFENTLICHUNG KORRIGIEREN: DIE GEPRÜFTE KONFIGURATION ERFASST AUCH URL-PARAMETER DER DISCORD-ANMELDUNG. FÜR ANMELDEROUTEN EIN DATENMINIMIERTES FORMAT OHNE QUERYWERTE EINRICHTEN UND PRÜFEN.]
+
+Zusätzlich schreibt der Prozessmanager PM2 Betriebs- und Fehlerausgaben von Kontodienst, Datenbank und Cloudflare-Verbindung in lokale Dateien. Dafür wurde bei der Prüfung keine feste Rotation oder Löschfrist nachgewiesen. Diese Ausgaben sind kein automatischer Mitschnitt sämtlicher HTTP-Anfragen; ihre Inhalte hängen vom jeweiligen Dienst ab. [PM2- UND ANBIETERPROTOKOLLE: ERFORDERLICHE FELDER, ZUGRIFF, RECHTSGRUNDLAGE UND TECHNISCH DURCHGESETZTE LÖSCHFRISTEN VOR VERÖFFENTLICHUNG FESTLEGEN. EINE FRIST DARF NICHT AUS DER NGINX-ROTATION ABGELEITET WERDEN.]
 
 Die App speichert lokale Einstellungen wie Sprache und Darstellung. Außerdem merkt sie sich Ihre Analyseentscheidung und deren Fassung, damit Ihre Wahl berücksichtigt werden kann. Für unbedingt erforderliche Speicherung beziehungsweise Zugriffe gilt die Ausnahme des § 25 Abs. 2 Nr. 2 TDDDG; eine gegebenenfalls anschließende Verarbeitung personenbezogener Daten braucht zusätzlich eine passende DSGVO-Rechtsgrundlage. [TATSÄCHLICHE SPEICHER UND ZWECKE VOR VERÖFFENTLICHUNG ABGLEICHEN.]
 
@@ -39,7 +55,8 @@ Vor Veröffentlichung ist diese Tabelle anhand der ausgelieferten Fassung und ei
 
 | Funktion | Tatsächlicher Dienst und Auslöser | Zu ergänzende Angaben |
 | --- | --- | --- |
-| Website und App-Ressourcen | [HOSTINGANBIETER]; bei Aufruf der Website | Empfänger, Protokolle, Zweck, Rechtsgrundlage, Frist |
+| Website und App-Ressourcen | GitHub Pages; bei Aufruf der Website | Auslieferung, Empfänger und offene Anbieterfristen siehe Abschnitt 3 |
+| Kontodienst | Betreiber-Server hinter Cloudflare und nginx; bei Kontofunktionen | Verbindung und Protokolle siehe Abschnitt 3; Kontospeicherung siehe unten |
 | App-/Firmwarehinweise, Downloads und Prüfnachweise | Release- und Quelldateien, unter anderem über GitHub; je nach Fassung automatisch oder bei Auswahl | Genaue Hosts, Auslöser, Betreiber, Rechtsgrundlage, Übermittlungsgrundlage |
 | Original-Firmware und gegebenenfalls Hacktribe-Ressourcen | Korg beziehungsweise Quell-/Downloadanbieter; bei entsprechender Auswahl | Direkter Abruf oder Link, Empfänger und Bedingungen |
 | Discord-Seite in der App | Die vorhandene Serveransicht ruft die Discord-Widget-API beim Öffnen ab | Empfänger, konkret übermittelte Daten, Aktualisierungsverhalten und Rechtsgrundlage prüfen |
@@ -51,7 +68,15 @@ Soweit die Kontofunktion in Ihrer App-Fassung aktiviert ist, können Sie sich mi
 
 Die Anmeldung bleibt höchstens 30 Tage gültig. Auf der Website wird dazu ein technisch notwendiges Sitzungscookie des API-Servers verwendet; die Desktop- und Android-App verwenden den Betriebssystem-Tresor. Beim Abmelden wird die Sitzung widerrufen. Über die Kontofunktion können Sie die gespeicherten Kontodaten und alle Sitzungen löschen. Ihre lokalen Dateien bleiben erhalten. Die Anmeldung schaltet keine Analyse ein und verknüpft Ihre Discord-Kennung nicht mit der zufälligen Analysekennung.
 
-Vor Veröffentlichung zu ergänzen: [KONTODIENST: TATSÄCHLICHER HOSTINGANBIETER, DATENBANK-/LOG-/BACKUPFRISTEN, RECHTSGRUNDLAGEN UND DISCORD-ÜBERMITTLUNGEN EINSCHLIESSLICH GARANTIEN PRÜFEN]. Die technische Beschreibung steht in [konto.md](konto.md).
+### Kontodaten und Sicherungen
+
+Das Profil mit Discord-Kennung, Anzeigename und öffentlicher Profilbildadresse sowie die zur Anmeldung benötigten Sitzungsangaben werden in der lokalen STDB-Datenbank des Kontodienstes gespeichert. Sitzungstoken werden serverseitig nur als Hash gespeichert; Discord-Access-Token und Client-Secret werden nicht als Kontodatensätze gespeichert. Das Profil bleibt bis zur Kontolöschung erhalten; eine automatische Löschung inaktiver Profile ist derzeit nicht eingerichtet.
+
+Sitzungen werden spätestens 30 Tage nach Anmeldung ungültig. Abgelaufene Datensätze werden beim Zugriff entfernt und bei neuen Anmeldungen höchstens stündlich gesammelt bereinigt. Die Gültigkeitsfrist ist daher keine Garantie, dass jeder unbenutzte abgelaufene Datensatz sofort physisch gelöscht wird. Offene Anmeldevorgänge und kurzfristige Übergaben sind höchstens fünf Minuten gültig und liegen im Prozessspeicher. Die technische Beschreibung steht in [konto.md](konto.md).
+
+Für die neuen Kontodaten konnte bei der Prüfung keine laufende automatische Sicherung oder Wiederherstellungsprüfung nachgewiesen werden. Ein vorhandener alter STDB-Sicherungsordner enthielt keine Sicherung dieser Kontotabellen. Daraus folgt keine Zusage, dass außerhalb des geprüften Servers keine weiteren Kopien existieren. [EXTERNE SERVER-/DATENTRÄGER-/CLOUD-SICHERUNGEN MIT DEM BETREIBER ABGLEICHEN. BACKUPUMFANG, ZUGRIFFE, FRISTEN UND DEN UMGANG MIT GELÖSCHTEN KONTEN BEI WIEDERHERSTELLUNG VOR VERÖFFENTLICHUNG FESTLEGEN.]
+
+Für die Kontofunktionen sind die tatsächlichen Rechtsgrundlagen und die Discord-Übermittlungen einschließlich Garantien noch abschließend festzulegen. [KONTODIENST: RECHTSGRUNDLAGEN, EMPFÄNGER UND ANBIETERFRISTEN VOR VERÖFFENTLICHUNG PRÜFEN.]
 
 ## 5. Freiwillige App-Analyse mit PostHog
 
@@ -123,3 +148,6 @@ Abgleich am 19. Dezember 2026 mit der Projektkonfiguration, den lokalen Consent-
 - [DSK: Orientierungshilfe Digitale Dienste](https://www.datenschutzkonferenz-online.de/media/oh/OH_Digitale_Dienste.pdf).
 - [PostHog: Kontrolle der Datenerfassung und IP-Verarbeitung](https://posthog.com/docs/privacy/data-collection).
 - [PostHog: Datenverarbeitungsvertrag](https://posthog.com/dpa) und [Unterauftragsverarbeiter](https://posthog.com/subprocessors).
+
+- [nginx: Zugriffsprotokoll und Standardformat](https://nginx.org/en/docs/http/ngx_http_log_module.html).
+- [Cloudflare: Tunnel-Protokollierung](https://developers.cloudflare.com/tunnel/observability/).
