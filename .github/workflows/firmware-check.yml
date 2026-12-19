@@ -260,7 +260,9 @@ jobs:
           mkdir -p ~/.cache/gelumpe/task ~/.cache/gelumpe/task-time
           shopt -s nullglob
           used=("$RUNNER_TEMP"/done/*/task/*)
-          [ ${#used[@]} -eq 0 ] || cp "${used[@]}" ~/.cache/gelumpe/task/
+          # Task results are named by their hash, so shards can hold the same file; one cp per file,
+          # because a single cp refuses to overwrite a file it created itself.
+          for f in "${used[@]}"; do cp -f "$f" ~/.cache/gelumpe/task/; done
           times=("$RUNNER_TEMP"/done/*/task-time/times)
           [ ! -e ~/.cache/gelumpe/task-time/times ] || times=(~/.cache/gelumpe/task-time/times "${times[@]}")
           [ ${#times[@]} -eq 0 ] || { jq -s add "${times[@]}" > "$RUNNER_TEMP/times" && mv "$RUNNER_TEMP/times" ~/.cache/gelumpe/task-time/times; }

@@ -811,7 +811,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     renderExport();
     toast(t("bk.removed", { name }), "ok");
   }
-  const importInput = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-bk-open", accept: ".e2fx,application/json" });
+  const importInput = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-bk-open", accept: ".e2fx,.json" });
   importInput.addEventListener("change", async () => {
     const file = importInput.files?.[0];
     importInput.value = "";
