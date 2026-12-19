@@ -2,7 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setUp, connectReal } from "./harness.mjs";
+import { setUp, connectReal, disconnectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { makeFirmware, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
@@ -1369,6 +1369,30 @@ test("patcher: BLECH that runs is built anew from Korg's red file and goes over 
   const downloaded = await h.download(page, () => page.click("#cee-patch-download"));
   assert.deepEqual(await cardFile(page, "SYSTEM.VSB"), downloaded, "the same copy over USB as in the download");
   assert.notDeepEqual(downloaded, original);
+  assert.deepEqual(page.errors, []);
+});
+
+test("patcher: with the Electribe on the cable and the switch off, the USB button shows and connects first", async () => {
+  const original = asStock(await makeFirmware());
+  const page = await devicePatcherPage(await sha256(original));
+  await page.click("#cee-tab-emu");
+  await disconnectReal(page);
+  // MIDI is allowed once the app has asked: the watch then sees the plugged-in Electribe
+  await page.evaluate(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = async d => (d.name === "midi" ? { state: "granted" } : query(d));
+  });
+  await page.waitForFunction(() => document.querySelector("#cee-usb")?.dataset.state === "present");
+  await page.click("#cee-tab-patcher");
+  await wizard(page, "red", "original", "blech");
+  await drop(page, original);
+  await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
+  await page.click("#cee-patch-next");
+  await page.locator("#cee-patch-step-4:not([hidden])").waitFor();
+  assert.equal(await page.isVisible("#cee-patch-usb-put"), true, "no session, but the Electribe is plugged in");
+  await page.click("#cee-patch-usb-put");
+  await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor();
+  assert.deepEqual(await cardFile(page, "SYSTEM.VSB"), original, "connected by the click, then written");
   assert.deepEqual(page.errors, []);
 });
 

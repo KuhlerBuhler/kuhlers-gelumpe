@@ -74,7 +74,7 @@ export function notConnectedKey(state) {
   return state === "present" ? "patcher.usb.notSession" : "patcher.usb.notConnected";
 }
 
-export function patcherPage(root, { emulator, show = () => {}, session = () => null, usbState = () => "unknown", onTarget = () => {}, onTest = () => {} }) {
+export function patcherPage(root, { emulator, show = () => {}, session = () => null, usbState = () => "unknown", connect = async () => {}, onTarget = () => {}, onTest = () => {} }) {
   if (!document.querySelector("link[data-cee-patcher]")) {
     const css = el("link", { rel: "stylesheet", href: STYLE });
     css.setAttribute("data-cee-patcher", "");
@@ -844,10 +844,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
     result.hidden = !can.download;
     // the ways out side by side: the card the app finds, the Electribe on the cable, the download
-    usbPut.hidden = !session() || !takesUsb();
+    usbPut.hidden = !onCable() || !takesUsb();
     usbPut.disabled = !can.download || !htReady();
     // the boot menu is the red's (and Hacktribe's): the blue one starts no file from the card
-    bootBox.hidden = !can.download || !session() || hwOf() === "blue";
+    bootBox.hidden = !can.download || !onCable() || hwOf() === "blue";
     bootPut.disabled = !can.download || !htReady() || bootBusy;
     download.disabled = !can.download || !htReady() || saving;
     // in the app the card it finds comes first; it looks for one only while this step is on screen
@@ -1313,12 +1313,30 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     }));
   }
 
+  /** The Electribe is plugged in or connected: its USB ways show, a click connects first when no session runs. */
+  const onCable = () => !!session() || usbState() === "present";
+
+  /** The session, after connecting as the switch "Echtes Gerät" does when only the cable is there. */
+  async function cableSession() {
+    if (!session() && usbState() === "present") {
+      try { await connect(); } finally { render(); }
+    }
+    return session();
+  }
+
   /** One USB job of the boot box, then the list again; errors as a toast. */
   async function bootRun(job) {
-    const s = session();
-    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
+    if (bootBusy) return;
     bootBusy = true;
     bootPut.disabled = bootLoad.disabled = true;
+    const s = await cableSession();
+    if (!s) {
+      bootBusy = false;
+      bootLoad.disabled = false;
+      bootPut.disabled = !passed || !allowed(flow).download || !htReady();
+      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      return;
+    }
     const release = s.reserve({ wait: true });
     try {
       await job(s);
@@ -1357,10 +1375,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   });
 
   usbPut.addEventListener("click", async () => {
-    const s = session();
     if (!passed || !allowed(flow).download || !htReady()) return;
-    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
     usbPut.disabled = true;
+    const s = await cableSession();
+    if (!s) {
+      usbPut.disabled = !allowed(flow).download || !htReady();
+      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      return;
+    }
     usbNote.hidden = false;
     // A background read (the screen follow polls every second) may be on the line: wait for it, do not be refused as "busy".
     const release = s.reserve({ wait: true });
@@ -1492,4 +1514,5 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   });
 
   render();
+  return { update: render };
 }

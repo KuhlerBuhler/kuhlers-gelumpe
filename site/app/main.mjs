@@ -609,7 +609,7 @@ function boot() {
   let want = "emu";
   const pickMode = id => {
     mode = want = id;
-    if (id === "device") device.chosen();
+    if (id === "device") return device.chosen();
     // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
     else device.leaveReal();
   };
@@ -662,6 +662,7 @@ function boot() {
   let splash = null;
   let start = null;
   let scripts = null;
+  let patcher = null;
   // One session on the emulator's port, shared by the effect editor's probe and the terminal's rehearsal.
   const probe = sharedProbe(() => emulator?.port, () => emulator?.lack("sysex") ?? null);
   let restrictNow = () => {};
@@ -669,7 +670,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -825,11 +826,11 @@ function boot() {
   let target = null;
   // The patcher's last red test, for Blechy; it lasts until the app closes, a passed test clears it.
   let tested = null;
-  patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
+  patcher = patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, connect: () => pickMode("device"), onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
   // A session on the emulator's port is no Electribe, so the Rettung page only asks one on a cable.
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
   start = startPage($("#cee-start-page"), { storage, session: cabled, emulator: () => emulator });
-  usb.subscribe(() => start.sessionChanged());
+  usb.subscribe(() => { start.sessionChanged(); patcher?.update(); });
   rescuePage($("#cee-rescue"), {
     hardware: () => cabled()?.hardware?.() ?? null,
     firmware: () => (cabled()?.device?.blech ? "blech" : null),
