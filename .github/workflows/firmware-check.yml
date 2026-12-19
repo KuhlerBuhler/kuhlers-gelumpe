@@ -220,7 +220,7 @@ jobs:
       - if: ${{ always() && !inputs.full && inputs.save-cache }}
         run: |
           mkdir -p "$RUNNER_TEMP/used/task" "$RUNNER_TEMP/used/task-time"
-          [ ! -e "$RUNNER_TEMP/task-start" ] || find ~/.cache/gelumpe/task -maxdepth 1 -type f ! -name '.*' -newer "$RUNNER_TEMP/task-start" -exec cp -p {} "$RUNNER_TEMP/used/task/" +
+          [ ! -e "$RUNNER_TEMP/task-start" ] || find ~/.cache/gelumpe/task -maxdepth 1 -type f ! -name '.*' -newer "$RUNNER_TEMP/task-start" -exec cp -p -t "$RUNNER_TEMP/used/task/" {} +
           [ ! -e ~/.cache/gelumpe/task-time/times ] || cp ~/.cache/gelumpe/task-time/times "$RUNNER_TEMP/used/task-time/"
       - if: ${{ always() && !inputs.full && inputs.save-cache }}
         uses: actions/upload-artifact@v7
