@@ -155,6 +155,14 @@ def _without_main(on):
             vars(main).update(hidden)
 
 
+def kept(tasks, data, cache):
+    """Indices of the tasks whose result run_tasks would take from the task cache instead of running them."""
+    if cache is None or not taskcache.enabled():
+        return []
+    base = taskcache.inputs(cache, data)
+    return [i for i, task in enumerate(tasks) if taskcache.lookup(taskcache.key(base, task))[0]]
+
+
 def run_tasks(tasks, data, jobs=None, on_done=None, cache=None, on_queue=None, on_metrics=None):
     """Results of [(module, function name, args)] in task order. `on_done(index, result)` is called in the order the tasks finish. Exceptions of a task are raised here, except in the cases of the patches (ENTRY_LISTS), which become a failed entry.
 

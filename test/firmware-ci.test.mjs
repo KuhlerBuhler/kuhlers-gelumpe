@@ -34,7 +34,10 @@ test("only feature PRs into develop or release branches select cached case check
   assert.match(workflow, /full: \$\{\{ steps\.scope\.outputs\.full \|\| steps\.push\.outputs\.full \|\| 'true' \}\}/);
   assert.match(workflow, /full: \$\{\{ needs\.ref\.outputs\.full == 'true' \}\}/);
   assert.match(read(".github/workflows/release.yml"), /full: true/);
-  assert.match(read(".github/workflows/firmware-check.yml"), /name: Develop task results\n\s+if: \$\{\{ !inputs\.full \}\}\n\s+uses: actions\/cache\/restore@v6/);
+  const shared = read(".github/workflows/firmware-check.yml");
+  assert.match(shared, /task-cache:\n\s+needs: plan\n\s+if: \$\{\{ !cancelled\(\) && needs\.plan\.result == 'success' && !inputs\.full \}\}/);
+  assert.match(shared, /name: Develop task results\n\s+uses: actions\/cache\/restore@v6/);
+  assert.match(shared, /name: Task results of this run\n\s+if: \$\{\{ !inputs\.full \}\}\n\s+uses: actions\/download-artifact@v8/);
 });
 
 test("the firmware matrix retains four hardware variants for each shard", () => {

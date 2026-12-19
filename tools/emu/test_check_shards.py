@@ -64,6 +64,53 @@ class ShardTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             check_shards.join("identity", self.tasks, parts, weights=[1] * 7)
 
+    def test_kept_tasks_spread_the_tasks_that_run(self):
+        # Verify patches run 50399352530: three red shards held their tasks in the cache, one held none and ran alone.
+        weights = [100 + i for i in range(16)]
+        before = [check_shards.indices(16, i, 4, weights=weights) for i in range(1, 5)]
+        kept = sorted(before[0] + before[2] + before[3])
+        run = set(before[1])
+        groups = [check_shards.indices(16, i, 4, weights=weights, kept=kept) for i in range(1, 5)]
+        self.assertEqual(sorted(i for group in groups for i in group), list(range(16)))
+        self.assertEqual(max(len(run & set(group)) for group in groups), 1)
+        self.assertEqual(groups, [check_shards.indices(16, i, 4, weights=weights, kept=kept) for i in range(1, 5)])
+
+    def test_without_kept_tasks_the_partition_is_unchanged(self):
+        weights = [100, 1, 1, 1, 100, 1, 1]
+        self.assertEqual([check_shards.indices(7, i, 3, weights=weights, kept=[]) for i in range(1, 4)],
+                         [check_shards.indices(7, i, 3, weights=weights) for i in range(1, 4)])
+        self.assertEqual(check_shards.cost(weights, [0, 5]), [1, 1, 1, 1, 100, 1, 1])
+
+    def test_invalid_kept_tasks_are_refused(self):
+        for kept in ([7], [-1], [2, 1], [1, 1], [True], [1.0], (i for i in [1]), "1"):
+            with self.subTest(kept=kept), self.assertRaises(ValueError):
+                check_shards.indices(7, 1, 3, weights=[1] * 7, kept=kept)
+        with self.assertRaises(ValueError):
+            check_shards.indices(7, 1, 3, kept=[1])
+
+    def kept_parts(self, kept):
+        weights = [100, 1, 1, 1, 100, 1, 1]
+        return weights, [check_shards.report("identity", self.tasks, i, 3,
+                                             [self.results[k] for k in check_shards.indices(7, i, 3, weights=weights, kept=kept)],
+                                             weights=weights, kept=kept) for i in range(1, 4)]
+
+    def test_join_plans_from_the_kept_tasks_of_the_reports(self):
+        weights, parts = self.kept_parts([0, 4])
+        self.assertEqual(parts[0]["kept"], [0, 4])
+        self.assertEqual(check_shards.join("identity", self.tasks, json.loads(json.dumps(parts))[::-1], weights=weights),
+                         self.results)
+
+    def test_shards_that_planned_from_different_caches_are_refused(self):
+        weights, parts = self.kept_parts([0, 4])
+        for kept in ([0], [], None):
+            changed = copy.deepcopy(parts)
+            changed[1]["kept"] = kept
+            with self.subTest(kept=kept), self.assertRaises(ValueError):
+                check_shards.join("identity", self.tasks, changed, weights=weights)
+        _, other = self.kept_parts([1, 2, 3])
+        with self.assertRaises(ValueError):
+            check_shards.join("identity", self.tasks, [parts[0], other[1], other[2]], weights=weights)
+
     def test_empty_part_is_explicit_and_completes(self):
         self.assertEqual(check_shards.join("identity", self.tasks, self.parts(9)), self.results)
 
@@ -87,7 +134,7 @@ class ShardTest(unittest.TestCase):
 
     def test_wrong_identity_schema_version_and_partition_are_refused(self):
         mutations = [lambda p: p.update(identity="different"), lambda p: p.update(format="other"),
-                     lambda p: p.update(version=2), lambda p: p["shard"].update(count=4),
+                     lambda p: p.update(version=1), lambda p: p["shard"].update(count=4),
                      lambda p: p["shard"].update(index=0), lambda p: p["shard"].update(index=True),
                      lambda p: p.update(passed=False)]
         for mutate in mutations:
@@ -245,8 +292,34 @@ class CheckIntegrationTest(unittest.TestCase):
         with patch("shard_weights.weights_for", side_effect=lambda tasks: [20] * len(tasks)), \
                 patch.object(check.parallel, "run_tasks", self.fake_run):
             part = check.check(image, image, quick=True, shard=(1, 4))
-        self.assertIn({"kind": "partition", "algorithm": "lpt-v1", "index": 1, "count": 4,
-                       "tasks": len(part["tasks"]), "estimated_ms": 20 * len(part["tasks"])}, part["metrics"])
+        self.assertIn({"kind": "partition", "algorithm": "lpt-kept-v1", "index": 1, "count": 4,
+                       "tasks": len(part["tasks"]), "kept": 0, "estimated_ms": 20 * len(part["tasks"])}, part["metrics"])
+
+    def test_shards_plan_from_the_task_cache_and_the_join_from_their_reports(self):
+        image = bytes(check.HEADER + check.PAYLOAD)
+        with patch("shard_weights.weights_for", side_effect=lambda tasks: [20] * len(tasks)), \
+                patch.object(check.parallel, "kept", return_value=[0]), \
+                patch.object(check.parallel, "run_tasks", self.fake_run):
+            parts = [check.check(image, image, quick=True, shard=(i, 2)) for i in range(1, 3)]
+        self.assertEqual([p["kept"] for p in parts], [[0], [0]])
+        with patch("shard_weights.weights_for", side_effect=lambda tasks: [20] * len(tasks)), \
+                patch.object(check.parallel, "kept", side_effect=AssertionError("join read the task cache")):
+            check.check(image, image, quick=True, reports=json.loads(json.dumps(parts)))
+            parts[1]["kept"] = []
+            with self.assertRaises(ValueError):
+                check.check(image, image, quick=True, reports=parts)
+
+    def test_kept_tasks_are_the_ones_the_task_cache_holds(self):
+        tasks = [("toy", "cases_task", (i,)) for i in range(3)]
+        data = {"payload": b"firmware"}
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {"GELUMPE_CACHE_DIR": folder}):
+            self.assertEqual(check.parallel.kept(tasks, data, "check"), [])
+            base = check.taskcache.inputs("check", data)
+            check.taskcache.store(check.taskcache.key(base, tasks[1]), {}, [{"id": "1", "ok": True}])
+            self.assertEqual(check.parallel.kept(tasks, data, "check"), [1])
+            self.assertEqual(check.parallel.kept(tasks, data, None), [])
+            with patch.dict(os.environ, {"GELUMPE_CACHE": "off"}):
+                self.assertEqual(check.parallel.kept(tasks, data, "check"), [])
 
     def test_shards_and_unsharded_use_the_same_complete_evaluation(self):
         image = bytes(check.HEADER + check.PAYLOAD)
