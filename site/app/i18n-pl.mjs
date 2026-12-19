@@ -1,10 +1,5 @@
 /** pl table, translated from de. */
 export default {
-  "patcher.master.failed": "Nie udało się przywrócić Slicera. Sprawdź, czy Big Hall jest na miejscu 10 i czy na końcu listy master jest wolne miejsce.",
-  "patcher.master.help": "Przywróć Slicer na miejsce master 10 i przenieś Big Hall na koniec. Patterny używające miejsca 10 zabrzmią inaczej. Wybierz oryginalny czerwony SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Wybierz firmware Korg",
-  "patcher.master.invalid": "To nie jest oryginalny czerwony firmware Korg 2.02.",
-  "patcher.master.clear": "Usuń wybór",
   "analytics.title": "Prywatność i statystyki",
   "analytics.intro": "Za Twoją zgodą dane o użytkowaniu pomagają ulepszać GELUMPE. Są przesyłane do PostHog w UE. Udostępnianie jest dobrowolne, a wybór można zmienić w ustawieniach w dowolnym momencie.",
   "analytics.app.label": "Udostępniaj dane o używaniu aplikacji",
@@ -88,7 +83,7 @@ export default {
   "settings.midi.pair": "wyjście „{out}” z wejściem „{in}”",
   "settings.midi.none": "brak",
   "settings.autoConnect": "Łącz automatycznie",
-  "settings.autoConnect.hint": "Aplikacja sama łączy się z Electribe, gdy tylko jest podłączona i włączona, także po odłączeniu. Dotyczy to tak długo, jak sam nie wyłączysz u góry „Prawdziwe urządzenie”.",
+  "settings.autoConnect.hint": "Gdy u góry włączone jest „Prawdziwe urządzenie”, aplikacja sama łączy się z Electribe, gdy tylko jest podłączona i włączona, także po odłączeniu. Dotyczy to tak długo, jak sam nie wyłączysz przełącznika.",
   "settings.beta": "Instaluj wersje beta",
   "settings.beta.hint": "Beta to najnowsza wersja testowa, zanim będzie gotowa, i może jeszcze mieć błędy. Aplikacja sama pobiera wtedy każdą nową betę, a patcher buduje BLECHTRIBE jako betę. Gdy znowu to wyłączysz, beta zostaje, aż wyjdzie gotowa wersja, która jest nowsza. Ta przyjdzie wtedy sama.",
   "device.auto.retry": "Nie udało się połączyć, próbuję ponownie.",
@@ -923,7 +918,6 @@ export default {
   "app.disconnect.title": "Rozłączyć Electribe?",
   "app.disconnect.text": "Emulator nie wystartuje, dopóki Electribe jest połączona. Rozłączyć teraz i uruchomić emulator?",
   "app.disconnect.confirm": "Rozłącz i uruchom",
-  "app.connected": "Urządzenie połączone",
   "app.downloading": "Pobieram „{file}” …",
   "app.downloadFailed": "Nie udało się pobrać „{file}” ({error}).",
   "app.shut.stock": "Nie z oryginalnym firmware Korga",

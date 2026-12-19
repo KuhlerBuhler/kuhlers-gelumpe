@@ -1,10 +1,5 @@
 /** English table. Keys are `area.thing`; missing keys fall back to German. */
 export default {
-  "patcher.master.failed": "Slicer could not be restored. Check that Big Hall is in slot 10 and that there is a free slot at the end of the master list.",
-  "patcher.master.help": "Restore Slicer to master slot 10 and move Big Hall to the end. Patterns using slot 10 will sound different. Select the original red SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Select Korg firmware",
-  "patcher.master.invalid": "This is not the original red Korg firmware 2.02.",
-  "patcher.master.clear": "Remove selection",
   "analytics.title": "Privacy and analytics",
   "analytics.intro": "With your consent, usage data helps improve GELUMPE. It is sent to PostHog in the EU. Sharing is optional and you can change your choice in settings at any time.",
   "analytics.app.label": "Share app usage",
@@ -88,7 +83,7 @@ export default {
   "settings.midi.pair": "output “{out}” with input “{in}”",
   "settings.midi.none": "none",
   "settings.autoConnect": "Connect automatically",
-  "settings.autoConnect.hint": "The app connects to the Electribe on its own as soon as it is plugged in and on, also after unplugging. This holds as long as you don't turn off “Real device” at the top yourself.",
+  "settings.autoConnect.hint": "While “Real device” is on at the top, the app connects to the Electribe on its own as soon as it is plugged in and on, also after unplugging. This holds as long as you don't turn the switch off yourself.",
   "settings.beta": "Install beta versions",
   "settings.beta.hint": "A beta is the newest test version before it is finished, and it can still have bugs. The app then gets every new beta by itself, and the patcher builds BLECHTRIBE as a beta. If you switch this off again, the beta stays until a finished version newer than it comes out. That one then comes by itself.",
   "device.auto.retry": "Could not connect, trying again.",
@@ -923,7 +918,6 @@ export default {
   "app.disconnect.title": "Disconnect Electribe?",
   "app.disconnect.text": "The emulator doesn't start while the Electribe is connected. Disconnect now and start the emulator?",
   "app.disconnect.confirm": "Disconnect and start",
-  "app.connected": "Device connected",
   "app.downloading": "Downloading “{file}” …",
   "app.downloadFailed": "“{file}” couldn't be downloaded ({error}).",
   "app.shut.stock": "Not with Korg's original firmware",

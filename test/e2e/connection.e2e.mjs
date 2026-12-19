@@ -23,7 +23,7 @@ after(async () => {
 });
 
 const toast = (page, text, kind) => page.locator(`#app-toasts .cee-toast${kind ? `[data-kind=${kind}]` : ""}`, { hasText: text });
-const connected = page => page.locator("#cee-nav-state .cee-nav-fact");
+const connected = page => page.locator("#cee-usb[data-state=connected]");
 const switchedOff = page => page.locator("#cee-mode-switch:not(:checked)").waitFor({ state: "attached" });
 
 /** The real device (the Web MIDI stand-in); with `emulator` the page also gets the stand-in service. */
@@ -48,7 +48,8 @@ async function connect(page) {
 test("connected without an emulator: the switch off ends the connection and the emulator page is back", async () => {
   const page = await open();
   await connect(page);
-  assert.equal(await page.locator("#cee-nav-state .cee-nav-fact").textContent(), "Gerät verbunden");
+  assert.equal(await connected(page).count(), 1);
+  assert.equal(await page.locator("#cee-nav-state").textContent(), "", "the bar says nothing about the connection, the switch shows it");
   await disconnectReal(page);
   assert.equal(await connected(page).count(), 0);
   await toast(page, "Die Electribe ist getrennt.").waitFor();
@@ -95,10 +96,9 @@ test("connected: the drawing shows the real device's display only while the swit
   assert.deepEqual(page.errors, []);
 });
 
-test("a start with the switch left on but Automatisch verbinden off: the switch is off and the real device stays out of the panel", async () => {
+test("a start after a connected session: the switch is off and the real device stays out of the panel", async () => {
   const page = await open();
   await connect(page);
-  assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "device");
   await page.evaluate(() => history.replaceState(null, "", "#emu"));
   await page.reload();
   await page.evaluate(() => window.__ceeStubReady);
