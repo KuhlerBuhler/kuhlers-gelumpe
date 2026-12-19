@@ -343,8 +343,6 @@ Die Punkte 1 bis 4 und 6 sind `tools/emu/check.py` (Startphase als Bereiche aus 
 
 ## Die Seite Patcher
 
-Bei Hacktribe kann der Patcher Slicer auf Master-Platz 10 zurückholen. Dazu die originale rote `SYSTEM.VSB` 2.02 zusätzlich auswählen. Big Hall bleibt erhalten und kommt hinter die vorhandenen Master-Effekte. Patterns, die Platz 10 nutzen, spielen danach Slicer; sie werden nicht umgeschrieben. Die Dateien bleiben auf dem eigenen Rechner. Der Austausch ist in Tests geprüft, am Gerät noch nicht.
-
 Gebaut in `site/app/patcher.mjs`, die Logik ohne Seite in `src/patcher.mjs`. Wer die Seite benutzt, legt seine eigene `SYSTEM.VSB` ab; ausgeliefert wird nie eine fertige Firmware.
 
 ### Ablauf

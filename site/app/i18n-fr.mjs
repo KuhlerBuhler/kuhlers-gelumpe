@@ -1,10 +1,5 @@
 /** Tableau français. Les clés sont de la forme `zone.chose` ; les clés manquantes retombent sur l'allemand. */
 export default {
-  "patcher.master.failed": "Impossible de rétablir Slicer. Vérifie que Big Hall est à la place 10 et qu'une place est libre à la fin de la liste master.",
-  "patcher.master.help": "Rétablir Slicer à la place master 10 et déplacer Big Hall à la fin. Les patterns utilisant la place 10 changeront de son. Choisis la SYSTEM.VSB rouge originale 2.02.",
-  "patcher.master.pick": "Choisir le firmware Korg",
-  "patcher.master.invalid": "Ce n'est pas le firmware rouge original Korg 2.02.",
-  "patcher.master.clear": "Retirer la sélection",
   "analytics.title": "Confidentialité et statistiques",
   "analytics.intro": "Avec ton accord, les données d’utilisation aident à améliorer GELUMPE. Elles sont transmises à PostHog dans l’UE. Le partage est facultatif et ton choix peut être modifié à tout moment dans les réglages.",
   "analytics.app.label": "Partager l’utilisation de l’application",

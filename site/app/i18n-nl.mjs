@@ -1,10 +1,5 @@
 /** nl */
 export default {
-  "patcher.master.failed": "Slicer kon niet worden teruggezet. Controleer of Big Hall op plek 10 staat en of er aan het einde van de masterlijst een plek vrij is.",
-  "patcher.master.help": "Zet Slicer terug op masterplek 10 en verplaats Big Hall naar het einde. Patterns met plek 10 klinken daarna anders. Kies de originele rode SYSTEM.VSB 2.02.",
-  "patcher.master.pick": "Korg-firmware kiezen",
-  "patcher.master.invalid": "Dit is niet de originele rode Korg-firmware 2.02.",
-  "patcher.master.clear": "Keuze verwijderen",
   "analytics.title": "Privacy en statistieken",
   "analytics.intro": "Met jouw toestemming helpen gebruiksgegevens GELUMPE te verbeteren. Ze worden naar PostHog in de EU gestuurd. Delen is vrijwillig en je kunt je keuze altijd wijzigen in de instellingen.",
   "analytics.app.label": "Appgebruik delen",
