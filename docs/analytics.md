@@ -48,15 +48,15 @@ Die Betriebsprüfung vom 19. Dezember 2026 unterscheidet folgende Datenwege:
 | Bereich | Nachgewiesener Stand | Noch offen |
 | --- | --- | --- |
 | Website | GitHub-Pages-Konfiguration mit eigener Domain und HTTPS; Auslieferungsantwort von GitHub | Zuständige Vertragsgesellschaft, Anbieterprotokolle, Fristen und Drittlandgarantien |
-| Kontodienst | Betreiber-Server mit nginx und Interface; öffentliche API-Antwort über Cloudflare, Tunnelprozess vorhanden | Physischer Standort, weitere Betreiber-/Hostingverträge und Cloudflare-Anbietereinstellungen |
+| Kontodienst | Eigener Server im Privathaushalt des Betreibers in Oederan, Deutschland, vom Betreiber bestätigt; nginx und Interface, öffentliche API über Cloudflare | Cloudflare-Verträge, Anbietereinstellungen und Übermittlungsgrundlagen |
 | nginx | Standardformat `combined`, Zugriff und Fehler; tägliche Rotation mit 14 Archiven, letzter Lauf erfolgreich | Minimierung der Anmelde-Queryparameter und Begründung der Frist |
 | Prozessausgaben | PM2-Dateien für Interface, STDB und Cloudflare-Verbindung | Keine feste Rotation/Löschfrist nachgewiesen; keine Gleichsetzung mit nginx |
 | Kontodaten | Lokale STDB-Tabellen für Profile und Sitzungen; Profile bis Kontolöschung, Sitzungen 30 Tage gültig und zugriffs-/anmeldeabhängig bereinigt | Löschlauf für unbenutzte abgelaufene Datensätze und Inaktivitätskonzept |
-| Sicherungen | Kein Konto-Backupjob in den geprüften Cron-/Systemd-Konfigurationen oder im STDB-Speicherpfad nachgewiesen; alter Backupordner ohne Kontotabellen | Externe Sicherungen, Wiederherstellungstest und Löschbehandlung mit dem Betreiber klären |
+| Sicherungen | Kein Konto-Backupjob nachgewiesen; alter Backupordner ohne Kontotabellen; Betreiber bestätigt keine externen Sicherungen des Kontodienstes | Sicherungskonzept, Wiederherstellungstest und Löschbehandlung festlegen |
 
 Die Prüfung las Konfiguration, Quelltext und Dateimetadaten. Eine lokale Auswertung zählte ausschließlich das Vorkommen von Kontorouten mit Queryparametern in nginx-Protokollen und gab keine Parameterwerte aus. Die aktive Konfiguration protokolliert vollständige Anfrageadressen, auch bei Discord-Anmeldung und Rückruf. Vor einer Freigabe müssen diese Routen ohne sensible Querywerte protokolliert und die tatsächlichen Ausgaben geprüft werden. Der Dokumentationsabgleich ändert keine Serverkonfiguration und löscht keine vorhandenen Protokolle.
 
-Ein fehlender Backupjob in den geprüften Stellen beweist nicht, dass keine externen Kopien existieren. Ebenso sagt eine erfolgreiche Rotation nichts über Wiederherstellbarkeit oder Anbieterbackups aus. Die offenen Angaben bleiben in den [Datenschutzhinweisen](datenschutz-entwurf.md) ausdrücklich markiert.
+Die Bestätigung fehlender externer Sicherungen bezieht sich auf den selbst betriebenen Kontodienst, nicht auf die Systeme von GitHub, Cloudflare oder PostHog. Eine erfolgreiche Logrotation sagt nichts über Wiederherstellbarkeit oder Anbieterbackups aus. Die offenen Angaben bleiben in den [Datenschutzhinweisen](datenschutz-entwurf.md) ausdrücklich markiert.
 
 Offen bleiben insbesondere die endgültige Veröffentlichung der Hinweise, Hosting-/Protokoll-/Backupangaben, die Prüfung der tatsächlich einschlägigen Drittlandgarantien und ein praktisch geprüftes Auskunfts-/Löschverfahren. IP-Minimierung in Analyseereignissen sagt nichts über gesonderte Betriebsprotokolle des Anbieters aus. Die Analyse bleibt bis zur vollständigen Freigabe ausgeschaltet.
 
