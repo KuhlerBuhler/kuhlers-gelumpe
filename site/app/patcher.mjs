@@ -1356,10 +1356,17 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** One USB job of the boot box, then the list again; errors as a toast. */
   async function bootRun(job) {
-    const s = await cableSession();
-    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
+    if (bootBusy) return;
     bootBusy = true;
     bootPut.disabled = bootLoad.disabled = true;
+    const s = await cableSession();
+    if (!s) {
+      bootBusy = false;
+      bootLoad.disabled = false;
+      bootPut.disabled = !passed || !allowed(flow).download || !htReady();
+      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      return;
+    }
     const release = s.reserve({ wait: true });
     try {
       await job(s);
