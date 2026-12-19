@@ -77,6 +77,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: android-release
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - run: npm ci
       # Tauri's own prebuilt cargo-tauri, as in build-apps.yml.
       - name: Tauri CLI
