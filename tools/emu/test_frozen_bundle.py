@@ -21,9 +21,13 @@ import sys
 sys.frozen = True
 sys._MEIPASS = sys.argv[1]
 sys.path.insert(0, sys._MEIPASS)
-import preset_cases
+import preset_cases, sysex_trace, egg_sample
 assert preset_cases.CATALOG.is_file(), preset_cases.CATALOG
 assert preset_cases.json.loads(preset_cases.CATALOG.read_text())["presets"]
+assert sysex_trace.closed_regions("red") and sysex_trace.closed_regions("ht")
+assert egg_sample.read_wav()
+from pathlib import Path
+assert all((Path(sys._MEIPASS) / "data" / "lang" / "de" / f"korg-{b}.json").is_file() for b in ("hacktribe", "stock", "synth"))   # check.py LANG_TEXTS
 print("ok")
 """
 

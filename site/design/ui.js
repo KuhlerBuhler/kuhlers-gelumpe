@@ -1212,24 +1212,4 @@
         player.setSrc(opts.src, opts);
         return player;
     };
-
-    api.mediaCard = function (opts = {}) {
-        const download = opts.download?.href ? document.createElement('a') : null;
-        if (download) {
-            download.className = 'btn icon ui-media-download';
-            download.href = opts.download.href;
-            download.download = opts.download.filename || '';
-            download.setAttribute('aria-label', `${opts.title || opts.label || 'Audio'} herunterladen`);
-            download.title = 'Herunterladen';
-            download.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v5h14v-5"/></svg>';
-        }
-        const player = api.player({ ...opts, title: opts.title || opts.label || 'Audio', layout: 'stacked',
-            actions: [], topActions: download ? [download] : [] });
-        player.el.classList.add('ui-media-card');
-        if (download) player.el.addEventListener('ui:player', (event) => {
-            download.hidden = event.detail.fatal || !player.audio.getAttribute('src');
-        });
-        if (download) download.hidden = !opts.src;
-        return player;
-    };
 })();

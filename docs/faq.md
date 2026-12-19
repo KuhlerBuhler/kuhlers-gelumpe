@@ -1,6 +1,6 @@
 # Häufige Fragen
 
-Stand: 28. Oktober 2026. Kurze Antworten auf Fragen, die Neue stellen. Jede Antwort sagt dazu, was
+Kurze Antworten auf Fragen, die Neue stellen. Jede Antwort sagt dazu, was
 belegt ist und was offen bleibt. Marker wie überall in den Docs: **gemessen**, **offline**,
 **hergeleitet**, **offen**.
 
@@ -13,14 +13,14 @@ schiefgeht, geben diese Docs nicht.
 - **BLECHTRIBE kommt wie ein Update von Korg**, über SOFTWARE UPDATE von der SD-Karte. Der Rückweg über denselben
   Weg ist am Gerät geübt: eine Firmware aus dem Patcher hin, das Original zurück (**gemessen**, 10. Oktober,
   [Rückweg geübt](messungen/2026-10-10-rueckweg-geuebt.md)).
-- **Das Startprogramm (Bootloader) wird nie angefasst.** Der Patcher fasst es nicht an, und der Editor sperrt
+- **Das Startprogramm ([Bootloader](glossary.md#bootloader)) wird nie angefasst.** Der Patcher fasst es nicht an, und der Editor sperrt
   den Bereich (Flash `[0, 0x20000)`, [Sperrliste](speicherbereiche.md#die-sperrliste-als-maschinenregel)).
 - **Was trotzdem passieren kann**, aus [Was kaputtgehen kann](patcher.md#was-kaputtgehen-kann):
   - Die Firmware stürzt ab oder hängt im Betrieb: Neustart.
   - Die geflashte Firmware startet nicht und das Gerät fragt nach einem Update: Korgs Original-VSB von der
     SD-Karte (laut Hacktribe-Doku, selbst nicht durchgespielt).
-  - Die Firmware hängt, bevor die Update-Abfrage kommt: nur JTAG, auch wenn niemand den Bootloader angefasst
-    hat. Dagegen helfen die Regeln (zum Beispiel: keine Patches in der Startphase) und die Prüfungen vor dem
+  - Die Firmware hängt, bevor die Update-Abfrage kommt: nur [JTAG](glossary.md#jtag), auch wenn niemand den Bootloader angefasst
+    hat. Dagegen helfen die Regeln (zum Beispiel: keine Patches in der [Startphase](glossary.md#startphase)) und die Prüfungen vor dem
     Export.
   - Das Startprogramm ist überschrieben: nur JTAG. Der Patcher fasst es nie an.
   - Hardwareschaden durch Software: kein Fall bekannt, nicht ausgeschlossen.
@@ -33,8 +33,19 @@ schiefgeht, geben diese Docs nicht.
 
 Ja. Korgs unveränderte Datei kommt wie ein normales Update zurück, die blaue mit BLECHTRIBE nimmt sie aus
 `KORG/blechtribe/System/`. Im Emulator schreibt das Update nur den Firmware-Bereich und danach ist der Flash byteweise wie vorher
-(**gemessen**, Emulator); am echten blauen Gerät ist der Weg noch **offen**. Läuft Hacktribe auf der blauen, braucht die Datei zwei
+(**gemessen**, Emulator); am echten blauen Gerät ist der Weg noch **offen**. Läuft [Hacktribe](glossary.md#hacktribe) auf der blauen, braucht die Datei zwei
 geänderte Kopf-Bytes, die Seite Blechy macht sie. Schritt für Schritt: [Zurück zu Korgs Original](original-zurueck.md).
+
+## Der Patcher sagt "Nicht erkannt"
+
+Der Patcher nimmt nur zwei Dateien an: Hacktribe 2.02 oder Korgs unverändertes Original 2.02 (**offline**, Texte
+im Patcher). Jede andere Datei meldet er als "Nicht erkannt" und nennt den Grund.
+
+- **Meist ist es die Datei von deiner SD-Karte oder deiner Electribe.** Die ist oft nicht mehr Korgs unveränderte
+  Datei. Lade Korgs System Updater 2.02 neu, der Patcher kann ihn selbst von Korg holen (**hergeleitet**, mehrere
+  Fälle im Discord im Oktober 2026, rot und blau).
+- **Für die blaue** sagt der Patcher das selbst: die Datei aus Korgs Zip nehmen, nicht die von der SD-Karte
+  (**offline**).
 
 ## Die Electribe sagt "Error, No File". Was ist falsch?
 
@@ -72,7 +83,7 @@ Die Firmware hat eine Datei gefunden, die nicht zu ihr passt, und schreibt nicht
 - **Gar keine Electribe im Bericht:** eingeschaltet, Datenkabel statt Ladekabel, anderer USB-Anschluss
   (**hergeleitet**).
 
-Blechy liest den MIDI-Bericht selbst und sagt, welcher Fall es ist.
+[Blechy](glossary.md#blechy) liest den MIDI-Bericht selbst und sagt, welcher Fall es ist.
 
 ## Mein Pattern-Export zeigt alte Patterns, oder es kommt nichts Neues auf die Karte
 
@@ -80,16 +91,17 @@ Kein Fehler in BLECHTRIBE ([Messung](messungen/2026-10-28-pattern-export.md), **
 
 - **Erst WRITE, dann EXPORT PATTERN.** Der Export schreibt das gespeicherte Pattern, Änderungen ohne WRITE sind nicht
   in der Datei. Korgs und Hacktribes Firmware machen es genauso.
-- **Exporte liegen in `KORG/blechtribe/`.** Die Übernahme beim ersten Start kopiert den alten Ordner dorthin und lässt
-  ihn stehen. Importier nur aus `KORG/blechtribe/`.
-- **Auf der blauen** gibt es die Übernahme nicht: Exporte liegen in `KORG/blechtribe/`, die alten Patterns bleiben in
-  `KORG/electribe/`.
+- **Exporte liegen ab 1.5 in `KORG/blechtribe/Patterns/`**, EXPORT PATTERN und EXPORT ALL PATTERN. IMPORT PATTERN und
+  IMPORT ALL PATTERN öffnen dort. Die Übernahme beim ersten Start kopiert den alten Ordner nach `KORG/blechtribe/` und lässt
+  ihn stehen, ältere Exporte liegen also direkt in `KORG/blechtribe/`.
+- **Auf der blauen** liegen Exporte direkt in `KORG/blechtribe/`, ohne `Patterns/`, die alten Patterns bleiben in `KORG/electribe/`.
+  Eine Frage zur Übernahme kommt dort nur, wenn in `KORG/electribe/` eine Pattern-Sicherung liegt und in `KORG/blechtribe/` keine.
 - **Das Datum ist immer der 01.01.2014**, die Electribe hat keine Uhr. Ein Export mit demselben Namen ersetzt die Datei,
   am Rechner sieht der Ordner gleich aus.
 
-## Die volle Prüfung im Patcher wird rot
+## Lädt der Start die Sicherung in `Patterns/`?
 
-Auf dein Gerät kommt dann nichts. Vor App 1.3.7 scheitert die volle Prüfung, wenn im Emulator Patterns gespeichert
-sind (**gemessen**, `test/emulator-check-flash.test.mjs`). Mit einer älteren App: `~/.gelumpe/flash/flash.bin`
-umbenennen (unter Windows liegt `.gelumpe` im Benutzerordner) und die Prüfung neu starten, oder die App aktualisieren.
-Bleibt sie rot, schick `~/.gelumpe/emu.log` mit.
+Nein. Der Start lädt keine Pattern-Datei von der Karte, auch nicht
+`KORG/blechtribe/Patterns/electribe_sampler_allpattern.e2sallpat`. Was du am Gerät mit WRITE speicherst, bleibt im
+Flash. Eine Sicherung spielst du nur von Hand zurück: DATA UTILITY > IMPORT ALL PATTERN, der Browser öffnet dafür den
+Ordner `Patterns/`.

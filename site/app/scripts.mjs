@@ -12,6 +12,7 @@ import { PADS } from "../../data/panel.mjs";
 import { parseMarkdown } from "./markdown.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
+import { track } from "./analytics.mjs";
 import { createScriptEditor } from "./script-editor.mjs";
 import { highlightLines } from "../../src/script/highlight.mjs";
 import { compile, formatError } from "../../src/script/compiler.mjs";
@@ -24,10 +25,10 @@ import { KEY_NAMES, LED_NAMES } from "../../data/script/names.mjs";
 import { KNOB_NAMES } from "../../data/script/properties.mjs";
 import { hintAt } from "../../src/script/names.mjs";
 import { Workspace, sourceKey, validName } from "../../src/script/workspace.mjs";
-import { SimDevice, probe as runProbe, FRAME_MS } from "../../src/script/sim.mjs";
+import { SimDevice, probe as runProbe, thumbnail, FRAME_MS } from "../../src/script/sim.mjs";
 import { exportGate } from "../../src/script/gate.mjs";
 import { packAll, packBlech, parseBlech } from "../../src/script/archive.mjs";
-import { storePlugin } from "../../src/usb-update.mjs";
+import { chooseTarget, sendPlugin, targetLabel, findCards } from "./target.mjs";
 import { creatorLine, creatorName, metaFields, metaProblem } from "./creator.mjs";
 import { pixelsOf } from "./splash.mjs";
 import { drawFeature } from "./features.mjs";
@@ -86,20 +87,52 @@ const confirmed = async options => (window.ui?.confirm ? window.ui.confirm(optio
 export function scriptsPanel(root, { storage = null, sub = null, session = () => null, onRun = () => {}, trail: setTrail = () => {}, navbar = () => {} } = {}) {
   // The title in the breadcrumb leads to the catalog, the start of the page.
   const trail = parts => setTrail(parts, () => page("catalog"));
-  /** A packed .blech onto the connected device's card; MANAGE PLUGINS in the BLECH menu then lists it. */
-  async function toDevice(bytes, id, button) {
-    const s = session();
-    if (!s) { toast(t("console.forwardFirst"), "error"); return; }
+  /** A packed .blech onto the card, over USB with a device connected, else straight onto the card in the computer; MANAGE PLUGINS then lists it. */
+  async function toDevice(bytes, id, button, itemId) {
     button.disabled = true;
     try {
-      const name = await storePlugin(s, id, bytes);
-      toast(t("plugins.onCard", { name }), "ok");
+      const target = await chooseTarget({ session: linked() });
+      if (target.kind === "none") { track("operation_result", { feature: "plugins", step: "transfer", outcome: "unavailable", error_code: "unavailable" }); toast(t(target.why, { list: target.cards?.join(", ") ?? "", name: target.name ?? "" }), "error"); return; }
+      const name = await sendPlugin(target, id, bytes, { feature: "plugins", item_id: itemId });
+      toast(t(target.kind === "card" ? "plugins.onSdCard" : "plugins.onCard", { name, card: target.card?.name ?? "" }), "ok");
     } catch (e) {
-      toast(e.message, "error");
+      toast(e?.message ?? String(e), "error");
     } finally {
       button.disabled = false;
     }
   }
+
+  /** The buttons that send a plugin, each with whether it shows its words. They say Aufs Gerät or Auf die Karte and hide with neither. */
+  const sendButtons = new Map();
+  // an unplugged device keeps its session until the next connect, marked disconnected
+  const linked = () => { const s = session(); return s && !s.sender?.disconnected ? s : null; };
+  let cards = [];
+  const sendKey = () => targetLabel(linked(), cards);
+  const sendLabel = () => t(sendKey() ?? "plugins.toDevice");
+  function relabel() {
+    const shown = !!sendKey();
+    const label = sendLabel();
+    for (const [b, text] of sendButtons) {
+      if (!b.isConnected && b !== usbButton) { sendButtons.delete(b); continue; }
+      b.hidden = !shown || (b === usbButton && exportButton.hidden);
+      b.title = label;
+      if (text) b.lastChild.textContent = label;
+      else b.setAttribute("aria-label", label);
+    }
+  }
+  // A card put in or taken out shows by itself: about every 2 s while the page is up and no device is connected.
+  let scanning = false;
+  async function scanCards() {
+    if (scanning || linked() || !root.getClientRects().length) return;
+    scanning = true;
+    let found;
+    try { found = await findCards(); } catch { found = []; } finally { scanning = false; }
+    if (found.map(c => c.root).join("\n") === cards.map(c => c.root).join("\n")) return;
+    cards = found;
+    relabel();
+  }
+  setInterval(scanCards, 2000);
+  scanCards();
 
   const workspace = new Workspace(storage);
   const saved = new Map();
@@ -121,7 +154,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   const namesBody = el("div", { className: "cee-names-body", id: "cee-names-body" });
   const problems = el("ul", { className: "cee-script-problems", id: "cee-script-problems" });
   const log = el("ul", { className: "cee-script-log", id: "cee-script-log", "aria-live": "polite" });
-  const ownList = el("ul", { className: "cee-catalog cee-own", id: "cee-script-own" });
+  const ownList = el("ul", { className: "ui-card-grid cee-own", id: "cee-script-own" });
   const ownEmpty = el("p", { className: "muted cee-ws-empty", id: "cee-script-own-empty", textContent: t("plugins.own.empty") });
   const note = stateText("neutral", t("plugins.readOnly"), { id: "cee-script-readonly", hidden: true });
 
@@ -137,7 +170,8 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   const recordButton = button("cee-script-record", t("plugins.record"), () => toggleRecording(), "sm");
   const clearInputs = button("cee-script-clear-inputs", t("plugins.clearInputs"), () => dropInputs(), "sm");
   const exportButton = button("cee-script-export", t("plugins.download"), () => exportOne(), "");
-  const usbButton = button("cee-script-usb", t("plugins.toDevice"), () => exportOne(usbButton), "");
+  const usbButton = button("cee-script-usb", sendLabel(), () => exportOne(usbButton), "");
+  sendButtons.set(usbButton, true);
   const exportAll = button("cee-script-export-all", t("plugins.saveAll"), () => exportCollection(), "sm");
   exportAll.title = t("plugins.saveAll.title", { file: ARCHIVE.file });
   const open = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-script-open", accept: ".blech" });
@@ -179,7 +213,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     built = result;
     marks.error = null;
     problems.replaceChildren();
-    editor.setErrors(result.ok ? [] : result.errors);
+    editor.setErrors(result.ok ? [] : result.errors, result.ok ? result.warnings : []);
     if (!result.ok) {
       marks.error = result.errors[0]?.line ?? null;
       status.textContent = t("plugins.compileFailed");
@@ -194,6 +228,9 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
       status.textContent = t("plugins.size", { size, vars: h.varCount, varMax: BUDGET.variableSlots, code: h.codeSize, codeMax: LIMITS.code, strings: h.stringCount, stringMax: LIMITS.strings, consts: h.constCount, constMax: LIMITS.consts });
       status.title = t("plugins.size.title", { size: status.textContent, max: ARCHIVE.maxBlock });
       if (size > ARCHIVE.maxBlock) problems.append(el("li", { className: "cee-script-problem-text", textContent: t("plugins.tooBig", { size, max: ARCHIVE.maxBlock }) }));
+      for (const w of result.warnings) {
+        problems.append(el("li", {}, el("button", { type: "button", className: "cee-script-problem", textContent: formatError(w), onclick: () => editor.jump(w) })));
+      }
     }
     drawGutter();
     updateActions();
@@ -208,13 +245,13 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     const draws = [];
     ownList.replaceChildren(...mine.map(s => {
       const probed = s.probe?.key === sourceKey(s.source) && s.probe.ok;
-      const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
+      const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb ui-card-media", width: 128, height: 64 });
       canvas.setAttribute("role", "img");
       canvas.setAttribute("aria-label", t("plugins.display", { name: s.name }));
       const picture = s.meta?.image ? fromBase64(s.meta.image) : null;
-      draws.push(() => { if (picture) drawDisplay(canvas, picture); else renderThumb(canvas, { id: s.name, source: s.source }); });
-      const open = el("button", { type: "button", className: "cee-catalog-open cee-own-name", textContent: s.name, onclick: () => { select("own", s.name); page("editor"); } });
-      return el("li", { className: "cee-catalog-card cee-own-card", id: `cee-own-${s.name}` }, [
+      draws.push(() => { if (picture) drawDisplay(canvas, picture, null, { ground: true }); else renderThumb(canvas, { id: s.name, source: s.source }); });
+      const open = el("button", { type: "button", className: "ui-card-link cee-own-name", textContent: s.name, onclick: () => { select("own", s.name); page("editor"); } });
+      return el("li", { className: "ui-card ui-card--media", id: `cee-own-${s.name}` }, [
         canvas,
         el("h3", {}, open),
         el("p", { className: "cee-catalog-category", textContent: t("plugins.own") }),
@@ -251,7 +288,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     recordButton.textContent = recording ? t("plugins.recordStop") : t("plugins.record");
     clearInputs.hidden = !isOwn || !mine?.inputs?.length;
     exportButton.hidden = !isOwn;
-    usbButton.hidden = !isOwn;
+    usbButton.hidden = !isOwn || !sendKey();
     exportAll.disabled = workspace.list().length === 0;
     const n = mine?.inputs?.length ?? 0;
     inputsInfo.textContent = isOwn ? (n ? t("plugins.inputs", { count: n, frame: mine.inputs.at(-1).frame }) : t("plugins.noInputs")) : "";
@@ -409,11 +446,11 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     if (device.apps.length && !loaded.error) device.openApp(device.apps[0].id);
     live.timer = setInterval(() => {
       showFaults(device.run(1));
-      panel().show(device.shown, device.leds);
+      panel().show(device.lcd, device.leds);
       panel().menus(device.menus, (id, value) => device.menuSet(id, value));
       panel().apps(device.apps, appActions);
     }, FRAME_MS);
-    panel().show(device.shown, device.leds);
+    panel().show(device.lcd, device.leds);
     panel().menus([], () => null);
     panel().apps(device.apps, appActions);
     panel().say(t("plugins.run", { label, hz: Math.round(1000 / FRAME_MS), app: device.apps.length ? ` ${t("plugins.run.app")}` : "" }));
@@ -469,6 +506,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     stop();
     const mine = own();
     const result = runProbe(built.blob, mine?.inputs ?? []);
+    track("operation_result", { feature: "plugins", step: "probe", outcome: result.ok ? "success" : "error", item_id: current?.kind === "preset" ? current.id : "custom" });
     marks = { covered: new Set(result.lines.covered), missing: new Set(result.lines.missing), error: result.faults[0]?.line ?? null };
     log.replaceChildren();
     showFaults(result.loadError ? [{ script: current?.id, ...result.loadError }] : result.faults);
@@ -504,12 +542,12 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     flush();
     const fresh = workspace.get(mine.name);
     const result = compile(fresh.source, { name: fresh.name });
-    if (!result.ok) { say(t("plugins.noCompile"), "error"); return; }
+    if (!result.ok) { track("operation_result", { feature: "plugins", step: "compile", outcome: "error", item_id: "custom" }); say(t("plugins.noCompile"), "error"); return; }
     if (!(await allowExport(t("plugins.subject.one"), [{ name: fresh.name, gate: exportGate(fresh) }]))) return;
     const packed = packBlech(markProbed(result.blob), fresh.source);
     if (!packed.ok) { say(packed.error.message, "error"); return; }
-    if (toUsb) { await toDevice(packed.bytes, fresh.name, toUsb); return; }
-    saveFile(packed.bytes, `${fresh.name}.blech`, { note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
+    if (toUsb) { await toDevice(packed.bytes, fresh.name, toUsb, "custom"); return; }
+    saveFile(packed.bytes, `${fresh.name}.blech`, { analytics: { feature: "plugins", item_id: "custom" }, note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
   }
 
   async function exportCollection() {
@@ -520,7 +558,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     let apps = 0;
     for (const s of items) {
       const result = compile(s.source, { name: s.name });
-      if (!result.ok) { say(t("plugins.noCompileName", { name: s.name }), "error"); return; }
+      if (!result.ok) { track("operation_result", { feature: "plugins", step: "compile", outcome: "error", item_id: "custom" }); say(t("plugins.noCompileName", { name: s.name }), "error"); return; }
       if (result.info.app) apps += 1;
       blocks.push(markProbed(result.blob));
       gates.push({ name: s.name, gate: exportGate(s) });
@@ -529,7 +567,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     if (!(await allowExport(t("plugins.subject.all"), gates))) return;
     const packed = packAll(blocks);
     if (!packed.ok) { say(packed.error.message, "error"); return; }
-    saveFile(packed.bytes, ARCHIVE.file, { note: t("plugins.copyAll", { count: blocks.length, folder: ARCHIVE.folder }) });
+    saveFile(packed.bytes, ARCHIVE.file, { analytics: { feature: "plugins", item_id: "all" }, note: t("plugins.copyAll", { count: blocks.length, folder: ARCHIVE.folder }) });
   }
 
   open.addEventListener("change", async () => {
@@ -660,7 +698,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   const thumbs = new Map();
-  let thumbsDone = false;
 
   // The documentation: docs/plugins.md read as a page, with the live table of names as one of its sections.
   const docsSearch = el("input", { className: "input", id: "cee-docs-search", type: "search", placeholder: t("plugins.docs.search"), spellcheck: false, autocomplete: "off" });
@@ -752,7 +789,80 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
 
   // The catalog: the plugins of the app as cards, each with a picture of its display after a few frames of the browser VM.
   // Beside it, under its own button, the plugins of this browser.
-  const catalog = el("ul", { className: "cee-catalog", id: "cee-catalog" }, PRESETS.map(catalogCard));
+  // Search and category chips on top; below, the plugins by category with the first few of each, or flat when a search
+  // or one category is chosen. Cards are built and their pictures drawn only once they are shown (see showCatalog).
+  const catalogSearch = el("input", { className: "input", id: "cee-catalog-search", type: "search", placeholder: t("plugins.catalog.search"), spellcheck: false, autocomplete: "off", oninput: () => { query = catalogSearch.value; showCatalog(); } });
+  catalogSearch.setAttribute("aria-label", t("plugins.catalog.searchLabel"));
+  const CATEGORIES = [...new Map(PRESETS.map(p => [p.category.key, p.category])).values()];
+  const chips = [{ key: null, label: t("plugins.catalog.all") }, ...CATEGORIES.map(c => ({ key: c.key, label: t(c) }))].map(c => {
+    const chip = el("button", { type: "button", className: "ui-chip cee-catalog-chip", textContent: c.label, onclick: () => { chosen = c.key; showCatalog(); } });
+    chip.dataset.category = c.key ?? "";
+    return { ...c, node: chip };
+  });
+  const catalogFilter = el("div", { className: "ui-chipgroup cee-catalog-filter", id: "cee-catalog-filter", role: "group" }, chips.map(c => c.node));
+  // The design script toggles chips on click; with one required chip it leaves the state set by showCatalog alone.
+  catalogFilter.dataset.uiSingle = "";
+  catalogFilter.dataset.uiRequired = "";
+  catalogFilter.setAttribute("aria-label", t("plugins.catalog.filterLabel"));
+  const catalogNone = el("p", { className: "muted", id: "cee-catalog-none", textContent: t("plugins.catalog.none"), hidden: true });
+  const catalogList = el("div", { className: "cee-catalog-groups", id: "cee-catalog-list" });
+  const catalog = el("div", { className: "cee-catalog-browse", id: "cee-catalog" }, [
+    el("div", { className: "cee-catalog-tools" }, [catalogSearch, catalogFilter]),
+    catalogNone,
+    catalogList,
+  ]);
+  const GROUP_SIZE = 5;
+  let query = "";
+  let chosen = null;
+  const expanded = new Set();
+  const cardOf = new Map();
+  const plain = text => String(text ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase(locale());
+  const haystacks = new Map();
+  const hay = preset => {
+    if (!haystacks.has(preset)) haystacks.set(preset, plain([preset.title, t(preset.description), creatorName(preset.creator), t(preset.category)].join(" ")));
+    return haystacks.get(preset);
+  };
+  /** The pictures are drawn when a card comes near the screen: what stays hidden or far down costs nothing. */
+  const seen = typeof IntersectionObserver === "function" ? new IntersectionObserver(entries => {
+    for (const entry of entries) if (entry.isIntersecting) { seen.unobserve(entry.target); drawThumb(entry.target); }
+  }, { rootMargin: "200px" }) : null;
+  function drawThumb(canvas) {
+    const preset = thumbs.get(canvas);
+    if (!preset || drawn.has(canvas)) return;
+    drawn.add(canvas);
+    renderThumb(canvas, preset);
+  }
+  const drawn = new WeakSet();
+  function showCatalog() {
+    const words = plain(query).split(/\s+/).filter(Boolean);
+    const matches = PRESETS.filter(p => (chosen === null || p.category.key === chosen) && words.every(w => hay(p).includes(w)));
+    const flat = words.length > 0 || chosen !== null;
+    for (const c of chips) c.node.setAttribute("aria-pressed", String(c.key === chosen));
+    catalogNone.hidden = matches.length > 0;
+    const card = preset => {
+      if (!cardOf.has(preset)) cardOf.set(preset, catalogCard(preset));
+      return cardOf.get(preset);
+    };
+    const grid = list => el("ul", { className: "ui-card-grid" }, list.map(card));
+    const sections = flat ? (matches.length ? [grid(matches)] : []) : CATEGORIES.map(c => {
+      const all = matches.filter(p => p.category.key === c.key);
+      const open = expanded.has(c.key) || all.length <= GROUP_SIZE;
+      const shown = open ? all : all.slice(0, GROUP_SIZE);
+      const heading = el("h2", { className: "cee-catalog-group-title", id: `cee-catalog-group-${c.key.split(".").pop()}`, textContent: t(c) });
+      const more = open ? null : el("button", { type: "button", className: "btn cee-catalog-more", textContent: t("plugins.catalog.more", { count: all.length - shown.length }), onclick: () => {
+        expanded.add(c.key);
+        showCatalog();
+        card(all[GROUP_SIZE]).querySelector(".ui-card-link").focus();
+      } });
+      if (more) { more.setAttribute("aria-expanded", "false"); more.setAttribute("aria-label", t("plugins.catalog.moreLabel", { category: t(c), count: all.length - shown.length })); }
+      return el("section", { className: "cee-catalog-group" }, [heading, grid(shown), more]);
+    });
+    catalogList.replaceChildren(...sections);
+    for (const canvas of catalogList.querySelectorAll(".cee-catalog-thumb")) {
+      if (drawn.has(canvas)) continue;
+      if (seen) seen.observe(canvas); else drawThumb(canvas);
+    }
+  }
   const exportAllOwn = exportAll;
   const ownShelf = el("div", { className: "cee-plug-page cee-own-shelf", id: "cee-own-shelf" }, [
     ownEmpty,
@@ -794,6 +904,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
   /** Opens the page of one plugin of the catalog. */
   function openDetail(preset) {
+    track("catalog_item_viewed", { feature: "plugins", item_id: preset.id });
     detailOf = preset;
     const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
     canvas.setAttribute("role", "img");
@@ -827,7 +938,9 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   const PAGES = [
-    { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page" }, [catalog]) },
+    { id: "catalog", title: t("plugins.page.catalog"), node: el("div", { className: "cee-plug-page cee-home" }, [
+      el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("plugins.page.catalog") }), catalog]),
+    ]) },
     { id: "mine", title: t("plugins.page.mine"), node: ownShelf },
     { id: "editor", title: t("plugins.page.editor"), node: split },
     { id: "docs", title: t("plugins.page.docs"), node: docsPage },
@@ -853,25 +966,20 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     // In the editor the Öffnen button clicks it, so there it stays out of view and out of the accessibility tree.
     open.hidden = id === "editor";
     navbar(id === "editor" ? [openNav, saveNav, open] : id === "mine" ? [newButton, openLabel, open, exportAllOwn] : []);
-    if (id === "catalog") drawThumbs();
     if (id === "docs") loadDocs();
   }
 
   const THUMB_FRAMES = 40;
   const noStore = { load: () => null, save: () => {} };
 
-  /** The display of a plugin after a few frames, drawn with the LCD drawing of the emulator page; a catalog plugin that
+  /** The display of a plugin after a few frames as the panel shows it (DISPLAY INVERT, SimDevice.lcd), drawn with the LCD drawing of the emulator page; a catalog plugin that
    * leaves the display alone shows its picture (site/img/plugins, tools/plugin-art.mjs), an own one its pads. */
   function renderThumb(canvas, preset) {
     const result = compile(preset.source, { name: validName(preset.id) ? preset.id : "plugin" });
     drawDisplay(canvas, new Uint8Array(1024));
     if (!result.ok) return;
-    const device = new SimDevice({ storage: noStore });
-    const loaded = device.load(result.blob);
-    if (loaded.ok && device.apps.length) device.openApp(device.apps[0].id);
-    device.run(THUMB_FRAMES);
-    const bytes = device.shown;
-    if (bytes.some(b => b)) { drawDisplay(canvas, bytes); return; }
+    const { device, drawn, picture } = thumbnail(result.blob, THUMB_FRAMES, noStore);
+    if (drawn) { drawDisplay(canvas, picture, null, { ground: true }); return; }
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--cee-lcd-on");
     for (const pad of PADS) {
@@ -881,12 +989,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     }
     ctx.globalAlpha = 1;
     if (PRESETS.includes(preset) && PLUGIN_PICTURES.includes(preset.id)) drawFeature(canvas, `img/plugins/${preset.id}.svg`);
-  }
-
-  function drawThumbs() {
-    if (thumbsDone) return;
-    thumbsDone = true;
-    for (const [canvas, preset] of thumbs) renderThumb(canvas, preset);
   }
 
   /** Herunterladen and Aufs Gerät for a plugin of the catalog; `text` gives them words besides the icon. */
@@ -900,28 +1002,30 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
       const result = compile(preset.source, { name: validName(preset.id) ? preset.id : "plugin" });
       const probed = result.ok ? runProbe(result.blob) : null;
       const packed = probed?.ok ? packBlech(markProbed(result.blob), preset.source) : null;
-      if (!packed?.ok) { say(packed?.error?.message ?? t("plugins.cannotSave"), "error"); return null; }
+      if (!packed?.ok) { track("operation_result", { feature: "plugins", item_id: preset.id, step: "export", outcome: "error" }); say(packed?.error?.message ?? t("plugins.cannotSave"), "error"); return null; }
       return packed.bytes;
     };
     const get = make("download", t("plugins.download"), () => {
       const bytes = pack();
-      if (bytes) saveFile(bytes, `${preset.id}.blech`, { note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
+      if (bytes) saveFile(bytes, `${preset.id}.blech`, { analytics: { feature: "plugins", item_id: preset.id }, note: t("plugins.copyTo", { folder: ARCHIVE.folder }) });
     });
-    const usb = make("usb", t("plugins.toDevice"), () => {
+    const usb = make("usb", sendLabel(), () => {
       const bytes = pack();
-      if (bytes) toDevice(bytes, preset.id, usb);
+      if (bytes) toDevice(bytes, preset.id, usb, preset.id);
     }, true);
+    sendButtons.set(usb, text);
+    usb.hidden = !sendKey();
     return { get, usb };
   }
 
   function catalogCard(preset) {
-    const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb", width: 128, height: 64 });
+    const canvas = el("canvas", { className: "cee-lcd cee-catalog-thumb ui-card-media", width: 128, height: 64 });
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", t("plugins.display", { name: preset.title }));
     thumbs.set(canvas, preset);
     // The whole card leads to the plugin's page (the title's button covers it); download and device are there.
-    const title = el("button", { type: "button", className: "cee-catalog-open", textContent: preset.title, onclick: () => openDetail(preset) });
-    return el("li", { className: "cee-catalog-card", id: `cee-catalog-${preset.id}` }, [
+    const title = el("button", { type: "button", className: "ui-card-link", textContent: preset.title, onclick: () => openDetail(preset) });
+    return el("li", { className: "ui-card ui-card--media", id: `cee-catalog-${preset.id}` }, [
       canvas,
       el("h3", {}, title),
       el("p", { className: "cee-catalog-category", textContent: t(preset.category) }),
@@ -931,6 +1035,7 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
   }
 
   renderNames();
+  showCatalog();
   page("catalog");
   updateActions();
   renderLists();
@@ -962,6 +1067,8 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     },
     stop,
     page,
+    /** A device came or went: the send buttons say Aufs Gerät or Auf die Karte. */
+    sessionChanged() { relabel(); scanCards(); },
     get running() { return !!live; },
   };
 }

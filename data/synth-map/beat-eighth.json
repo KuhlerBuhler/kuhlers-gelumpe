@@ -1,6 +1,7 @@
 {
  "entries": [
   {"from": "0xC00E2DDC", "to": "0xC00C95B4", "kind": "data", "why": "the tick divider per BEAT, 06 03 08 04 followed by four zeros and a pointer table; the four sequencer places load it (0xC0054360 and three more), read in both"},
+  {"from": "0xC007D138", "to": "0xC006F724", "kind": "code", "why": "add r1, r0, r5 (the BEAT plus the turn) right before the clamp's cmp in the value change of the page BEAT; read in both, same sequence"},
   {"from": "0xC007D13C", "to": "0xC006F728", "kind": "code", "why": "cmp r1, #3 behind the BEAT getter (0xC0044478, ldrb r0, [r0, #0x2a]) in the value change of the page BEAT, the setter 0xC00445F8 follows; read in both, same sequence"},
   {"from": "0xC007D140", "to": "0xC006F72C", "kind": "code", "why": "movge r1, #3 right after the clamp's cmp, read in both"},
   {"from": "0xC0080F1C", "to": "0xC0071A20", "kind": "code", "why": "ldr r1, = \"?\" (0xC00908DD) behind the jump table that loads \\16, \\32, \\\\8 Tri, \\16 Tri for the page BEAT; read in both"},

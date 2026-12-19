@@ -1,6 +1,6 @@
 import { before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go, gear, pickPreset } from "../harness.mjs";
+import { setUp, go, sdMenu, pickPreset } from "../harness.mjs";
 import { tempDir } from "../../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./fake-emu.mjs";
 import { makeFirmware, makeRecord } from "../../helpers.mjs";
@@ -69,17 +69,17 @@ export function emulatorSuite(index, parts) {
     assert.ok(fake.seen.sd > 0, "the card state came from the linked service");
     const card = page.locator("#cee-sd-inserted");
     assert.equal(await card.isChecked(), false);
-    await gear(page);
+    await sdMenu(page);
     await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
     await page.waitForFunction(() => document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
     await page.locator("#cee-sd-status", { hasText: "Eingelegt" }).waitFor();
     await page.click("#cee-sd-open");
     await page.waitForFunction(() => !document.querySelector("#cee-sd-open").disabled);
-    await gear(page);
+    await sdMenu(page);
     await page.locator("label.ui-switch", { hasText: "Karte eingelegt" }).click();
     await page.waitForFunction(() => !document.querySelector("#cee-sd-inserted").checked && !document.querySelector("#cee-sd-inserted").disabled);
     assert.deepEqual(fake.seen.sdCalls.slice(-3), ["/sd/insert", "/sd/open", "/sd/eject"], "insert, open and eject went to the linked service");
-    assert.equal(await page.locator("#cee-emu-menu #cee-emu-card").count(), 1, "the card sits in the gear menu");
+    assert.equal(await page.locator("#cee-sd-menu #cee-emu-card").count(), 1, "the card sits in the SD card menu");
     assert.equal(await page.locator("#cee-area-emu #cee-emu-card").count(), 0, "nothing of it stays in the page");
     assert.deepEqual(page.errors, []);
   });
@@ -196,14 +196,13 @@ export function emulatorSuite(index, parts) {
     await go(page, "emu");
     await powerOn(page, new Uint8Array(0x200100));
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
+    // The emulator's own connect: the switch "Echtes Gerät" would look for a real Electribe and say so instead.
     await page.locator("#cee-connect-emu").evaluate(b => b.click());
-    await go(page, "device");
     await page.locator(".cee-device-status", { hasText: "Emulator läuft nicht" }).waitFor({ state: "attached" });
     await page.waitForTimeout(500);
     assert.deepEqual(fake.seen.midi, [], "nothing goes to a firmware that has not reached its main screen");
     fake.broadcast("status", { state: "running", booted: true, device_ms: 1500, speed: 1 });
     await page.locator("#cee-connect-emu").evaluate(b => b.click());
-    await go(page, "device");
     await page.locator(".cee-facts", { hasText: "Globaler Kanal10" }).waitFor({ state: "attached", timeout: 10_000 });
     assert.equal(fake.seen.midi[0], "f042500000f7", "the device search goes out once the service said booted");
     assert.deepEqual(page.errors, []);
@@ -351,7 +350,6 @@ export function emulatorSuite(index, parts) {
     await powerOn(page, vsb);
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
     await page.evaluate(() => { location.hash = "fx"; });
     await page.locator("#cee-fx-slot").waitFor({ timeout: 15_000 });   // the firmware comes from the emulator, there is no file picker here
@@ -388,7 +386,6 @@ export function emulatorSuite(index, parts) {
     await powerOn(page, await makeFirmware());
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator(".cee-facts", { hasText: "Hacktribe" }).waitFor({ state: "attached" });
     await go(page, "emu");
     assert.equal(await page.locator("#cee-emu-flash, #cee-emu-read-flash, #cee-emu-save-flash, #cee-emu-flash-job").count(), 0, "no flash controls anywhere");
@@ -407,7 +404,6 @@ export function emulatorSuite(index, parts) {
       at.buf[at.offset] = 0x01;                          // top-left pixel
     });
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.waitForFunction(() => { const c = document.querySelector("#cee-emu-lcd").getContext("2d"); const d = c.getImageData(0, 0, 2, 1).data; return d[0] !== d[4] || d[1] !== d[5] || d[2] !== d[6]; }, null, { timeout: 10_000 });
     assert.notDeepEqual(await pixel(page, 0, 0), await pixel(page, 1, 0), "the set bit is drawn");
     assert.deepEqual(page.errors, []);
@@ -426,7 +422,6 @@ export function emulatorSuite(index, parts) {
     const lit = id => page.locator(`#cee-e2-${id}`).getAttribute("data-lit");
     assert.equal(await lit("play"), "off", "dark before the device is attached");
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.waitForFunction(() => document.querySelector("#cee-e2-play").dataset.lit === "on", null, { timeout: 10_000 });
     assert.equal(await lit("rec"), "on");
     assert.equal(await lit("stop"), "off");
@@ -493,8 +488,15 @@ export function emulatorSuite(index, parts) {
     assert.deepEqual(fake.seen.inputs, [1, 1, 1].map(delta => ({ kind: "encoder", index: 0, delta })), "42 px of drag is three clicks");
 
     fake.seen.inputs.length = 0;
-    await page.locator("#cee-e2-value").evaluate(async n => {
-      for (let i = 0; i < 6; i++) { n.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true })); await new Promise(r => setTimeout(r, 10)); }
+    // The governor reads event.timeStamp. Real 10 ms timers stretch on a loaded runner and let a second click through,
+    // so the six notches carry fixed stamps 10 ms apart and go in at once.
+    await page.locator("#cee-e2-value").evaluate(n => {
+      const t0 = performance.now();
+      for (let i = 0; i < 6; i++) {
+        const e = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+        Object.defineProperty(e, "timeStamp", { value: t0 + i * 10 });
+        n.dispatchEvent(e);
+      }
     });
     await settle(200);
     assert.equal(fake.seen.inputs.length, 1, "six notches within 60 ms are one click");
@@ -552,11 +554,12 @@ export function emulatorSuite(index, parts) {
     assert.match(await page.getAttribute("#cee-e2-write", "aria-label"), /leuchtet/, "lit is also said in words");
     assert.equal(await page.getAttribute("#cee-e2-pad1", "data-tone"), "blue");
 
-    // WRITE breathes while the pattern is unsaved: the key follows every brightness the firmware sends.
+    // WRITE sits on a plain GPIO column of the panel controller: any value above 0 is fully on, no dimming.
     // The server always sends the whole set; an LED it leaves out is dark.
     fake.broadcast("leds", { 0x0b: 64, 0x2d: 255 });
-    await page.waitForFunction(() => document.querySelector("#cee-e2-write").dataset.lit === "dim");
-    assert.equal(Number(await page.locator("#cee-e2-write").evaluate(n => n.style.getPropertyValue("--cee-e2-glow"))), 64 / 255);
+    await settle(200);
+    assert.equal(await page.getAttribute("#cee-e2-write", "data-lit"), "on");
+    assert.equal(Number(await page.locator("#cee-e2-write").evaluate(n => n.style.getPropertyValue("--cee-e2-glow"))), 1);
 
     // A press goes to the firmware; whether the pad lights is up to it (korg.padHold swallows the press on the device).
     const press = async sel => { const b = await page.locator(sel).boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); };
@@ -687,7 +690,6 @@ export function emulatorSuite(index, parts) {
     await powerOn(page, vsb);
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
     await page.click("#cee-tab-console");
     await page.click("label.cee-term-forward");
@@ -725,7 +727,7 @@ export function emulatorSuite(index, parts) {
     await page.locator("#cee-term-rehearsal .cee-term-rehearsal-head", { hasText: "Probe bestanden" }).waitFor();
     await page.locator("#cee-term-send:not([disabled])").waitFor();
     await page.click("#cee-term-send");
-    await page.locator("#app-toasts .cee-toast", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
+    await page.locator(".cee-term-out", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
     const device = await deviceDisplay(page);
     const emulator = Array.from({ length: 1024 }, (_, i) => fake.ram.get(DISPLAY_RAM + i) ?? 0);
     assert.deepEqual(device.slice(0, 128), Array(128).fill(1));
@@ -745,7 +747,7 @@ export function emulatorSuite(index, parts) {
     assert.deepEqual(fake.seen.exec, [0xc00016a4, 0xc1000000], "the emulator ran the cache routine, then the stub");
     assert.equal(await page.evaluate(() => window.__ceeExec ?? null), null, "the device ran nothing yet");
     await page.click("#cee-term-send");
-    await page.locator("#app-toasts .cee-toast", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
+    await page.locator(".cee-term-out", { hasText: "Ans Gerät gesendet" }).waitFor({ timeout: 15_000 });
     assert.deepEqual(await page.evaluate(() => window.__ceeExec), [0xc00016a4, 0xc1000000]);
 
     fake.hooks.hangOnExec = true;

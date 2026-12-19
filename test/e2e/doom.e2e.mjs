@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { setUp } from "./harness.mjs";
+import { setUp, connectReal } from "./harness.mjs";
 import { severeViolations } from "./support/axe.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
@@ -33,8 +33,7 @@ async function connected(wad, query = "card") {
   await page.route("**/third_party/doom/doom.wad", route => route.fulfill({ status: 200, contentType: "application/octet-stream", body: Buffer.from(wad) }));
   await page.goto(`${h.url}?${query}#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-doom");
   await page.locator("#cee-doom-page").waitFor();
   return page;
@@ -64,7 +63,7 @@ test("Per USB auf die Electribe is off without a device and writes both Doom fil
 });
 
 test("Abbrechen stops the Doom transfer and says the files must go again", async () => {
-  const page = await connected(fakeWad(0x200000), "card&latency=20");
+  const page = await connected(fakeWad(0x200000), "card&latency=150");
   await page.click("#cee-doom-usb");
   await page.locator("#cee-doom-cancel").waitFor();
   await page.waitForFunction(() => (window.__ceeCard.get("doom.wad")?.length ?? 0) > 0);

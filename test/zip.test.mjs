@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isZip, unzipEntry } from "../src/zip.mjs";
+import { deflateRawSync, constants } from "node:zlib";
+import { inflateRaw, isZip, unzipEntry } from "../src/zip.mjs";
 import { makeZip as zip } from "./helpers.mjs";
 
 const vsb = Uint8Array.from({ length: 70000 }, (_, i) => (i * 7) & 0xff);
@@ -26,4 +27,14 @@ test("a zip without SYSTEM.VSB gives null, a broken one says so, a VSB is no zip
   cut[cut.length - 22 + 16] ^= 0x40;
   await assert.rejects(unzipEntry(cut), /beschädigt/);
   assert.equal(isZip(vsb), false);
+});
+
+test("inflateRaw unpacks what zlib packs, for web views without DecompressionStream", () => {
+  const text = new TextEncoder().encode("SYSTEM.VSB ".repeat(5000));
+  for (const data of [new Uint8Array(0), vsb, text]) {
+    for (const strategy of [constants.Z_DEFAULT_STRATEGY, constants.Z_FIXED, constants.Z_HUFFMAN_ONLY]) {
+      for (const level of [0, 9]) assert.deepEqual(inflateRaw(deflateRawSync(data, { level, strategy })), data);
+    }
+  }
+  assert.throws(() => inflateRaw(deflateRawSync(vsb).subarray(0, 100)), /unvollständig/);
 });

@@ -46,7 +46,7 @@ export function fakeService(origin, { sdDir = "" } = {}) {
         seen.midi.push(body.toString("hex"));
         const reply = { 0x52: readRam, 0x53: writeAddress, 0x54: writeData, 0x57: exec }[body[6]]?.(body) ?? sim.handle(Array.from(body));
         if (reply) {
-          const deliver = () => { for (const s of streams) send(s, "midi", Buffer.from(reply).toString("hex")); };
+          const deliver = () => { for (const one of [reply, ...(sim.takeFollowUp?.() ?? [])]) for (const s of streams) send(s, "midi", Buffer.from(one).toString("hex")); };
           if (hooks.midiDelayMs) setTimeout(deliver, hooks.midiDelayMs);
           else deliver();
         }

@@ -46,14 +46,21 @@ export function a11ySuite(index, parts) {
     await page.waitForFunction(() => document.querySelector("#cee-e2-sequencer").style.getPropertyValue("--cee-e2-glow") === "1");
   }
 
-  test("axe: start page, emulator (off, with options open, running), no serious or critical violation", async () => {
+  test("axe: start page, emulator (off, with options open, running), the hub, no serious or critical violation", async () => {
     const page = await open();
     await page.click("#cee-tab-start");
     assert.deepEqual(await severeViolations(page), [], "start");
+    await page.click("#cee-start-about");
+    assert.deepEqual(await severeViolations(page), [], "about");
     await page.click("#cee-tab-emu");
     assert.deepEqual(await severeViolations(page), [], "emulator off");
     await powerOn(page);
     assert.deepEqual(await severeViolations(page), [], "emulator running, a lit key and a blue pad");
+    // with a firmware in the emulator the start page is the hub
+    await page.click("#cee-tab-start");
+    await page.waitForFunction(() => document.querySelector("#cee-start-page").dataset.view === "hub");
+    await page.click("#cee-start-guide > summary");
+    assert.deepEqual(await severeViolations(page), [], "start hub, install guide open");
     assert.deepEqual(page.errors, []);
   });
 
@@ -77,14 +84,14 @@ export function a11ySuite(index, parts) {
     await page.click("#cee-scripts-page-editor");
     assert.deepEqual(await severeViolations(page), [], "plugins, editor");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.click("#cee-script-preview");
     await page.locator("#cee-sim-state", { hasText: "Lauf:" }).waitFor();
     assert.deepEqual(await severeViolations(page), [], "plugins, running in the preview");
     await page.click("#cee-plugin-run-close");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-snake .cee-catalog-open");
+    await page.click("#cee-catalog-snake .ui-card-link");
     await page.locator("#cee-sim-state", { hasText: "Lauf: snake" }).waitFor();
     assert.deepEqual(await severeViolations(page), [], "plugins, the page of a plugin");
     await page.click("#cee-detail-view-code");
@@ -135,7 +142,7 @@ export function a11ySuite(index, parts) {
     const page = await open();
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.click("#cee-script-preview");
     await page.locator("#cee-sim-state", { hasText: "Lauf:" }).waitFor();
@@ -204,7 +211,7 @@ export function a11ySuite(index, parts) {
     const page = await open({ width: 1280, height: 500 });
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.locator("#cee-script-name:not([disabled])").waitFor();
     await page.evaluate(() => document.activeElement?.blur());
@@ -227,7 +234,7 @@ export function a11ySuite(index, parts) {
     const page = await open();
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.locator("#cee-script-name:not([disabled])").waitFor();
     await page.evaluate(() => {

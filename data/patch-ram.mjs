@@ -20,6 +20,11 @@ export const FREE_RUNS = [
     evidence: "tools/patch/script_hooks.py, MORE3_START (gemessen 2026-10-28 in allen drei Builds)",
   },
   {
+    start: 0xc014b300, end: 0xc014ee00,
+    what: "FF im Abbild hinter der Groove-Tabelle von Hacktribe (96 Plätze bis 0xC014B300, Nutzerdaten) bis zum Code von update-guard (0xC014EE00), die zweite Code-Fläche der Plugin-Laufzeit",
+    evidence: "tools/patch/script_hooks.py, MORE4_START (gemessen 2026-12-02 in allen drei Builds, siehe docs/patcher.md Speicherorte)",
+  },
+  {
     start: 0xc014f000, end: 0xc014fc00,
     what: "FF im Abbild vor dem Code von beat-eighth (0xC014FC00), die Fläche von ht-osc: Code und Tabelle",
     evidence: "docs/messungen/2026-11-08-ht-osc-freie-plaetze.md (gemessen 2026-11-08 in allen drei Builds)",
@@ -41,10 +46,37 @@ export const FREE_RUNS = [
   },
 ];
 
+/**
+ * RAM behind the firmware image where a patch may keep buffers of its own. Every measured phase left it untouched: the
+ * device while playing, the emulator over start, play, pattern switch, DATA UTILITY import and export and power off.
+ */
+export const HIGH_RUNS = [{
+  start: 0xc274f000, end: 0xc4000000,
+  what: "RAM über dem Interrupt-Stack bis zum Ende der 64 MiB",
+  evidence: "docs/messungen/2026-10-22-ram-frei.md, docs/messungen/2026-10-25-sample-swap-timeout.md",
+}];
+
+/**
+ * Runs that are erased only in Korg's red build: Hacktribe keeps its grooves and scales there. Patches of the red build
+ * alone (`builds: ["stock"]`) may use them on top of FREE_RUNS.
+ */
+export const STOCK_FREE_RUNS = [{
+  start: 0xc013c0b0, end: 0xc014ee00,
+  what: "FF im roten Original 2.02 hinter dem DSP-Strom bis zum Code von update-guard, bei Hacktribe Grooves und Skalen",
+  evidence: "docs/messungen/2026-11-28-grooves-skalen-rot.md",
+}];
+
+/** The free runs a patch of this build may use. */
+export const freeRunsOf = build => build === "synth" ? SYNTH_FREE_RUNS : build === "stock" ? [...FREE_RUNS, ...STOCK_FREE_RUNS] : FREE_RUNS;
+
 export const SYNTH_FREE_RUNS = [{
   start: 0xc01217f4, end: 0xc01ffff0,
   what: "FF-Block im blauen Original 2.02",
   evidence: "docs/messungen/2026-10-16-blech-synth.md",
+}, {
+  start: 0xc274f000, end: 0xc4000000,
+  what: "RAM über 0xC274F000 im blauen Original 2.02, dort liegt der Plugin-Pool; die blaue legt ihre Stacks tiefer (SP 0xC177FDFC)",
+  evidence: "docs/patcher.md, RAM der Patches (gemessen im Emulator: Start, PLAY, STOP ohne einen Zugriff; am Gerät nicht gemessen)",
 }];
 
 /**

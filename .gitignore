@@ -4,6 +4,20 @@ node_modules
 # Firmware images belong to Korg and to whoever dumped them. Never in here.
 *.VSB
 *.vsb
+# ESX-1: bootloader, OS and DSP files (ESX0101F.BFS, ESX0102N.BSS, ESX0102D.BDS).
+*.BFS
+*.bfs
+*.BSS
+*.bss
+*.BDS
+*.bds
+# ESX-1 user data (*.BUS, loaded by the bootloader's USRVerUp): Korg's factory patterns and settings.
+*.BUS
+*.bus
+# The NAND image of the ESX-1 emulator (machine.py --nand) holds the OS and the DSP program.
+*.nand
+# What an interrupted save of such an image leaves (machine.py, fat12.py).
+*.nand.tmp
 *.syx
 *.e2sallpat
 *.e2spat
@@ -15,6 +29,7 @@ flash_*.bin
 dist/
 
 # Local tool state.
+.lang-work/
 .claude/
 .cortexignore
 thoughts/
@@ -38,3 +53,6 @@ ak-init.json
 
 # local design drafts, never committed
 entwuerfe/
+data/patches/lang-de.json
+data/patches/lang-de-stock.json
+data/patches/lang-de-synth.json

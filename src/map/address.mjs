@@ -58,10 +58,13 @@ export const CURRENT_PATTERN = { at: 0xc033e6a4, header: 4 };
 
 /**
  * RAM address of a block reached through pointers (`meta.pointer`), with
- * `readU32(addr)` reading one word from the device.
+ * `readU32(addr)` reading one word from the device. `build` "synth" takes the
+ * blue Electribe 2's pointer (`meta.synth.pointer`) and refuses a block that has none.
  */
-export async function pointerBlock(blockName, readU32) {
-  const p = BLOCKS.get(blockName)?.meta.pointer;
+export async function pointerBlock(blockName, readU32, build = null) {
+  const meta = BLOCKS.get(blockName)?.meta;
+  const p = build === "synth" ? meta?.synth?.pointer : meta?.pointer;
+  if (build === "synth" && meta?.pointer && !p) throw new Error(`${blockName} has no pointer on the blue Electribe 2`);
   if (!p) throw new Error(`${blockName} is not reached through a pointer`);
   let addr = await readU32(p.at);
   for (const off of p.then) addr = await readU32(addr + off);

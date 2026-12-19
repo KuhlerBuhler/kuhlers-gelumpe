@@ -37,11 +37,11 @@ test("the native runtime patch declares its actual hooks and composes with splas
   assert.equal(runtime.version, 1);
   assert.equal(runtime.id, "script-runtime");
   assert.deepEqual(runtime.hooks.map(hook => hook.site), [
-    "0xC002837C", "0xC00836FC", "0xC0038D68", "0xC004C1B4",
-    "0xC006E8D8", "0xC006F094", "0xC008A83C", "0xC008A8A8", "0xC0064430", "0xC0067754", "0xC0067720", "0xC0065B8C", "0xC0064C20", "0xC0064C28", "0xC00623C0", "0xC0062448", "0xC0088284", "0xC0016C98", "0xC0016CE0", "0xC0016D28", "0xC00289F4", "0xC00161A4", "0xC0083D7C", "0xC006E664", "0xC006E68C", "0xC0038D34", "0xC00289D8",
+    "0xC002837C", "0xC00836FC", "0xC0038D68", "0xC004C1B4", "0xC004C28C", "0xC002B2D8", "0xC002A628",
+    "0xC006E8D8", "0xC006F094", "0xC008A83C", "0xC008A8A8", "0xC0064430", "0xC0067754", "0xC0067720", "0xC0065B8C", "0xC0065B20", "0xC006BCAC", "0xC005AD44", "0xC0064C20", "0xC0064C28", "0xC00623C0", "0xC0062448", "0xC0061F2C", "0xC00624F4", "0xC0062518", "0xC0069BB8", "0xC0069C88", "0xC0088284", "0xC0087608", "0xC0016C98", "0xC0016CE0", "0xC0016D28", "0xC00289F4", "0xC00161A4", "0xC0083D7C", "0xC006E664", "0xC006E68C", "0xC0038D34", "0xC00289D8",
   ]);
-  // two code sections (the VM, then all our code behind it, from MORE3_START) and the block of Blechy, thirty-four branches, four words (two of the screen factory, two DATA UTILITY window counters), and the menu's table (copy plus its extra entry) and class table (copy)
-  assert.equal(runtime.changes.length, 44);
+  // three code sections (the VM, then our code behind it from MORE3_START, then the rarely run files at MORE4_START) and the block of Blechy, fifty-five branches (two Korg's card read and write and card init for the card driver lock, one Korg's scan for the first loaded sample, three the CUT groups, three the DATA UTILITY group, one the card check in the ACMD41 loop, one the DECLICK voice start, one the sample test SAMPLE EDIT steps with, three of them the idle loop, the IRQ entry and the wake of LOAD METER, four the KEY PADS octave), five words (two of the screen factory, two DATA UTILITY window counters, the DSP limit lowered for DRAWN WAVE), and the menu's table (copy plus its extra entry) and class table (copy)
+  assert.equal(runtime.changes.length, 69);
   const copies = runtime.changes.filter(change => change.copy !== undefined);
   assert.equal(copies.length, 2, "the menu copies the firmware's screen table and class table when applied, nothing of them is in the patch");
   for (const change of runtime.changes) assert.match(change.expect, /^[a-f0-9]{64}$/);
@@ -91,7 +91,7 @@ test("fault-status: native script hooks in firmware leave control usable and exp
   assert.ok(vsb && existsSync(vsb), "E2_VSB must name the local firmware");
   assert.ok(available, "firmware emulation requires Unicorn");
   const runtime = 0xC01AE000;
-  const pool = 0xC01D7000;
+  const pool = 0xC276F000;
   const blech = buildOf(new Uint8Array(readFileSync(vsb))) !== "hacktribe";
   const model = buildOf(new Uint8Array(readFileSync(vsb))) === "synth" ? 0x23 : 0x24;
   const read = blech ? (channel, addr, length) => blechRead(channel, addr, length, model) : readRam;
@@ -172,7 +172,7 @@ test("fault-status: native script hooks in firmware leave control usable and exp
     "karte-lader-dauer", "karte-start-lauf", "karte-ready-led", "karte-taste-255", "karte-taste-0", "karte-firmware-bedienbar", "karte-block-defekt",
     "karte-datei-pruefsumme", "karte-datei-kennung", "karte-datei-abgeschnitten", "karte-exit",
     "app-laden-laesst-das-display-in-ruhe", "app-ohne-oeffnen-zeichnet-nichts", "app-gruppen-im-menue", "app-oeffnet-aus-dem-menue", "app-zaehlt-und-zeigt",
-    "app-tasten-gehoeren-der-offenen-app", "app-exit-zurueck-auf-den-hauptbildschirm", "app-zaehlt-auch-geschlossen", "app-oeffnet-wieder-mit-dem-stand",
+    "app-tasten-gehoeren-der-offenen-app", "app-exit-zurueck-ins-menue", "app-exit-zurueck-auf-den-hauptbildschirm", "app-zaehlt-auch-geschlossen", "app-oeffnet-wieder-mit-dem-stand",
     "snake-aus-dem-menue-in-der-firmware", "snake-part-tasten-aendern-die-part-nicht", "app-offen-play-stop-erreichen-die-firmware", "app-offen-sieht-play-stop-auch", "app-offen-andere-tasten-bleiben-bei-der-app", "part-tasten-nach-exit-wieder-der-firmware", "snake-exit", "snake-faengt-bei-open-neu-an", "app-fehler-auf-dem-eigenen-bildschirm", "fehler-ohne-app-zeichnet-nichts", "fehler-seite-im-menue",
     "exit-oeffnet-die-falle-nicht-zu", "exit-schliesst-trotz-fallen-app", "take-zeigt-das-bild", "exit-beendet-take", "laden-allein-zeichnet-nie", "bitmap-und-text-mit-zahl-wie-im-browser",
     "seq-schreibt-wie-der-browser", "seq-tap-wie-der-browser", "seq-pads-zeigen-die-steps", "seq-spielt-was-geschrieben-ist", "seq-schreibt-waehrend-es-laeuft", "seq-ungespeichert",

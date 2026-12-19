@@ -2,6 +2,7 @@
  * The Doom page: besides the two downloads for a card reader, a button that writes both files over USB straight onto the card of
  * the connected Electribe (src/usb-update.mjs, storeDoom), with its progress in the page and a button that stops it.
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { toast } from "./toast.mjs";
 import { t } from "./i18n.mjs";
@@ -44,6 +45,7 @@ export function doomPage(root, { device = null } = {}) {
     busy = true;
     render();
     const stop = new AbortController();
+    const finish = beginTransfer({ feature: "doom", route: "usb" });
     const release = s.reserve({ wait: true });
     const p = progress(stop);
     try {
@@ -54,8 +56,10 @@ export function doomPage(root, { device = null } = {}) {
         return new Uint8Array(await res.arrayBuffer());
       }));
       await storeDoom(s, { bin, wad }, (done, total) => p.step(t("doom.usb.step", { done: mb(done), total: mb(total) }), done, total), stop.signal);
+      finish("success");
       toast(t("doom.usb.done"), "ok", { stay: true });
     } catch (e) {
+      finish(stop.signal.aborted ? "cancelled" : "error", { error_code: stop.signal.aborted ? "cancelled" : "failed" });
       if (stop.signal.aborted) toast(t("doom.usb.aborted"), "info", { stay: true });
       else toast(`${t("doom.usb.job")}: ${e.message}`, "error");
     } finally {

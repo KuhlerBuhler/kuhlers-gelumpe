@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { PART, messages, split, splitBody } from "../tools/discord-release.mjs";
+import { readFileSync } from "node:fs";
+import { BETA_AUTHOR, PART, betaMessages, messages, split, splitBody } from "../tools/discord-release.mjs";
 
 test("the notes are cut at line ends into parts Discord takes", () => {
   const lines = Array.from({ length: 300 }, (_, i) => `- line ${i} ${"x".repeat(20)}`);
@@ -53,4 +54,39 @@ test("with both languages only the first message pings and the last is still the
   assert.ok(out.slice(0, -1).every(m => m.embeds[0].description.length <= PART));
   assert.ok(out.some(m => m.embeds?.[0].description.startsWith("## English")));
   assert.equal(out.at(-1).content, "https://example.invalid/r");
+});
+
+test("a beta is posted without any mention, with its version and the link", () => {
+  const release = { prerelease: true, tag_name: "beta", name: "1.5.0-beta.7", html_url: "https://github.com/o/r/releases/tag/beta", body: "Testversion 1.5.0-beta.7\n\n## English\n\nTest version 1.5.0-beta.7\n" };
+  for (const out of [messages(release), betaMessages(release)]) {
+    assert.ok(out.length >= 1);
+    assert.equal(out[0].embeds[0].title, "Beta 1.5.0-beta.7");
+    assert.equal(out[0].embeds[0].url, release.html_url);
+    assert.ok(out.every(m => m.content === undefined && m.allowed_mentions.parse.length === 0));
+    assert.ok(!JSON.stringify(out).includes("@everyone"));
+    assert.ok(out.every(m => m.username === "Blechy" && m.avatar_url === BETA_AUTHOR.avatar_url));
+  }
+});
+
+test("the beta avatar is a file in the repository", () => {
+  const path = new URL("../" + BETA_AUTHOR.avatar_url.split("/develop/")[1], import.meta.url);
+  assert.equal(readFileSync(path).subarray(1, 4).toString(), "PNG");
+});
+
+test("a beta with an image shows it in its last embed and goes out as multipart with that file", async () => {
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { tmpdir } = await import("node:os");
+  const { request } = await import("../tools/discord-release.mjs");
+  const image = join(mkdtempSync(join(tmpdir(), "dr-")), "code-space.png");
+  writeFileSync(image, "png");
+  const out = betaMessages({ name: "1.5.0-beta.80", html_url: "u", body: `${"z\n".repeat(3000)}`, prerelease: true }, image);
+  assert.ok(out.length > 1);
+  assert.deepEqual(out.at(-1).embeds[0].image, { url: "attachment://code-space.png" });
+  assert.ok(out.slice(0, -1).every(m => !m.embeds[0].image));
+  const last = request(out.at(-1), image);
+  assert.ok(last.body instanceof FormData);
+  assert.equal(JSON.parse(last.body.get("payload_json")).attachments[0].filename, "code-space.png");
+  assert.equal(request(out[0], image).headers["Content-Type"], "application/json");
+  assert.equal(request(out.at(-1), null).headers["Content-Type"], "application/json");
 });

@@ -1,6 +1,6 @@
 .git
 .github
-.e2
+**/.e2
 node_modules
 dist
 dist-release
@@ -8,11 +8,26 @@ tools/emu/.venv
 tools/emu/.venv-x64
 
 # Korg data never goes into an image either, not even when a working copy happens to lie in the folder.
-*.VSB
-*.vsb
-*.syx
-*.e2sallpat
-*.e2spat
-e2sSample.all
-flash_*.bin
-*.img
+# A pattern without **/ matches only at the root here, and the Dockerfile copies every folder.
+**/*.VSB
+**/*.vsb
+**/*.syx
+**/*.e2sallpat
+**/*.e2spat
+**/e2sSample.all
+**/flash_*.bin
+**/*.img
+# The card folder of docker-compose.yaml (./SD) holds Korg samples: compose mounts it, the image never needs it.
+SD
+# ESX-1: bootloader, OS and DSP files, its user data, the NAND and card images of its emulator.
+**/*.BFS
+**/*.bfs
+**/*.BSS
+**/*.bss
+**/*.BDS
+**/*.bds
+**/*.BUS
+**/*.bus
+**/*.nand
+# What an interrupted save of such an image leaves (machine.py, fat12.py).
+**/*.nand.tmp

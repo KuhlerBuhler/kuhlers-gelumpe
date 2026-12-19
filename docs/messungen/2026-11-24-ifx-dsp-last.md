@@ -1,0 +1,134 @@
+# IFX-Last im DSP: Zyklen je Part-Zustand, im Simulator
+
+Alles lief im GNU-Blackfin-Simulator (Worker aus `tools/emu/blackfin_backend.py`).
+Kein Gerät wurde angesprochen. Firmware: Hacktribe auf 2.02. Begriffe für die
+Part-Wörter wie im [DSP-Modell](2026-11-12-dsp-modell.md).
+
+## Aufbau
+
+- Stand: DSP-Speicher nach 3 s Modellzeit gekoppeltem Lauf (ARM + DSP, Eingang
+  Stille), ohne Hauptbildschirm. Der gekoppelte Lauf erreicht den Hauptbildschirm
+  nicht (ARM wartet bei `0xC001462C` auf den DSP), darum sind die Part-Werte nicht
+  vom ARM gesetzt, sondern bis auf die unten genannten Wörter null.
+- Die Scratchpad-Tabellen ab `0xFFB00000` (u. a. Filtertabelle `0xFFB000E0`) baut
+  die Boot-Init `0x01F0BD20` und `0x01F0BD48`. Beide wurden vor der Messung von
+  Hand aufgerufen, ohne sie stürzt der Rahmen mit Part an ab.
+- IFX-Typ: Feldparameter wie der FIFO-Handler `0x17FF8` sie schreibt (`B[0xFF900008]`
+  = Typ, `B[0xFF900009]` = Ziel, `B[0xFF803CFA]` = 1), dann der Lader `0x1859C`
+  8000 mal von Hand. Delay- und Mod-Typen (Chorus, Flanger, Ring Mod, Short Delay)
+  brauchen rund 3100 Aufrufe, weil Zustand 4 je Aufruf nur 0x40 Byte Puffer löscht.
+- Gemessen wird der Audio-Block: 4 mal Rahmenfunktion `0xFFA0141A`
+  (R0 = `0xFF900EAC`, R1 = `0xFF800748`) plus Aufschubschreiber `0x01F0E48C`.
+  Ein Block sind 4 Samples. Zyklen aus `CYCLES` vor und nach jedem Aufruf.
+- Part an: Wort 0 = 1. IFX ON: Wort 92 (`+0x5C`) = `0x7FFF0000`, aus = 0.
+- Eingang null, keine Stimme spielt, Master-FX nicht eingestellt. Die Zyklen sind
+  über alle Blöcke konstant (50 Blöcke, min = max).
+
+Takt: 516096000 Hz ist hergeleitet, nicht am Gerät gemessen. Das DSP-Programm stellt die PLL auf MSEL 21
+([Ton im Emulator](../ideen/52-ton-im-emulator.md), Punkt 3). Mit einem Audio-Quarz von 24,576 MHz ergibt das
+516 MHz, mit 25 MHz wären es 525 MHz. Welcher Quarz verbaut ist, ist offen. Der ARM ist ein eigener Chip mit eigenem Takt. Bei 48 kHz
+ergibt das 10752 Zyklen je Sample, 43008 je Block.
+
+## Gemessen
+
+Rahmen = ein Sample, Block = 4 Rahmen plus Aufschub. Anteil am Block-Budget 43008.
+
+| Zustand | Rahmen | Block | Anteil |
+|---|---:|---:|---:|
+| alle Parts aus (Leerlauf) | 1368 | 5525 | 12,8 % |
+| Part 1 an, Punch | 1621 | 6537 | 15,2 % |
+| Part 1 an, Punch, IFX ON = 0 | 1621 | 6537 | 15,2 % |
+| Part 1 an, Ring Mod | 1819 | 7329 | 17,0 % |
+| Part 1 an, Ring Mod, IFX ON = 0 | 1819 | 7329 | 17,0 % |
+| Part 1 an, Flanger | 1792 | 7221 | 16,8 % |
+| Part 1 an, Distortion | 1787 | 7201 | 16,7 % |
+| Part 1 an, Phaser | 1786 | 7197 | 16,7 % |
+| Part 1 Schalter 0 (IFX geladen) | 1368 | 5525 | 12,8 % |
+| 16 Parts an, Punch | 5416 | 21717 | 50,5 % |
+| 16 Parts an, Ring Mod | 8584 | 34389 | 80,0 % |
+| 16 Parts an, Flanger | 8152 | 32661 | 75,9 % |
+| 16 Parts an, Distortion | 8072 | 32341 | 75,2 % |
+| 16 Parts an, Phaser | 8056 | 32277 | 75,0 % |
+| 16 Parts an, je Typ, IFX ON = 0 | gleich wie an | gleich wie an | |
+
+Zusatzfall, beide Effektfelder je Part geladen (Feld 2p und 2p+1). Ob die Firmware
+das im Betrieb so belegt, ist offen, darum nur als obere Grenze:
+
+| Zustand | Rahmen | Block | Anteil |
+|---|---:|---:|---:|
+| 16 Parts, Ring Mod, beide Felder | 11752 | 47061 | 109,4 % |
+| 16 Parts, Distortion, beide Felder | 10728 | 42965 | 99,9 % |
+| 16 Parts, Phaser, beide Felder | 10696 | 42837 | 99,6 % |
+| 16 Parts, Punch, beide Felder | 5416 | 21717 | 50,5 % |
+| 16 Parts, Flanger, beide Felder | Worker stürzt ab (Status 2) | | |
+
+Prozessfunktion des Typs allein, indirekter Aufruf mit Messrahmen (ein leerer
+`RTS`-Aufruf kostet im Rahmen 14):
+
+| Typ | Funktion | Zyklen |
+|---|---|---:|
+| Punch / No Effect | `0xFFA01348` | 41 |
+| Cheap Comp | `0xFFA08D98` | 72 |
+| Acid Driver | `0xFFA08E7C` | 91 |
+| Level Mod | `0xFFA0777C` | 128 |
+| 2Band EQ | `0xFFA08508` | 135 |
+| Filter | `0xFFA075D0` | 135 |
+| Tremolo | `0xFFA00FE4` | 140 |
+| SR1 Comp / Limiter | `0xFFA00AD0` | 164 |
+| mKP2 Comp | `0xFFA078D8` | 173 |
+| Chorus | `0xFFA002B8` | 188 |
+| Exciter | `0xFFA08B84` | 194 |
+| Decimator | `0xFFA00C80` | 196 |
+| Short Delay | `0xFFA08998` | 196 |
+| 4Band EQ | `0xFFA086A8` | 199 |
+| Phaser | `0xFFA08F48` | 206 |
+| Distortion | `0xFFA09138` | 207 |
+| Flanger | `0xFFA0048C` | 212 |
+| Ring Mod | `0xFFA007D0` | 239 |
+
+Befehle (Skripte liegen außerhalb des Repos):
+
+```
+python3 -I bench_worker.py SNAP.z CASE.json tools/emu
+UNITS=4,22,18,15,19 BLOCKS=50 LOADCALLS=8000 python3 -I run_cases.py SNAP.z OUT tools/emu frames
+UNITS=0,...,24 python3 -I run_cases.py SNAP.z OUT tools/emu units
+```
+
+## Offline: die Part-Schleife `0xFFA019DE`
+
+Disassembliert aus dem DSP-Code der Firmware:
+
+- Schleife über `LC0 = [0xFF9030A4 + 0xE8]` = 16 Parts, `P2` = Part-Block ab
+  `0xFF800B08`, Abstand `0x1B4`.
+- Nur zwei bedingte Sprünge im Rumpf: `0xFFA01A06` und `0xFFA01CB6` (Rampe).
+- `0xFFA01A06` prüft Wort 0 (Schalter). Bei 0: `P2 += 0x1A4`, 6 Ausgangswörter
+  löschen, Sprung nach `0xFFA01DC8` an allen drei Aufrufen vorbei.
+- Sonst laufen drei Aufrufe ohne Bedingung: `CALL (P1)` bei `0xFFA01A72`
+  (Part-Filter aus Tabelle `0xFFB000E0`, Index Wort 10), `CALL (P0)` bei
+  `0xFFA01B26` (Effektfeld 2p), `CALL (P0)` bei `0xFFA01B74` (Effektfeld 2p+1).
+- Wort 92 (IFX ON) steuert keinen Sprung in der Schleife.
+
+## Hergeleitet
+
+- **Schalter 0 überspringt den IFX:** ja. Offline der Sprung `0xFFA01A06`, gemessen
+  gleiche Zyklen wie Leerlauf (1368 je Rahmen) mit geladenem Ring Mod.
+- **IFX ON = 0 rechnet weiter:** ja. Kein Sprung auf Wort 92, gemessen in allen
+  Fällen gleiche Zyklen wie IFX an.
+- **Ersparnis Part aus statt IFX aus:** Part aus spart je Part 253 Zyklen je Rahmen
+  mit Punch, 451 mit Ring Mod (1012 bzw. 1804 je Block). IFX ON = 0 spart 0.
+  Prüfung: 1368 + 16 × 253 = 5416 und 1368 + 16 × 451 = 8584, beides wie gemessen.
+- **16 Parts gegen 48 kHz:** mit einem Effektfeld je Part bleibt der schwerste Typ
+  (Ring Mod) bei 80 % des Budgets beim gewählten Takt. Mit beiden Feldern liegen
+  Ring Mod über, Distortion und Phaser knapp unter dem Budget.
+
+## Grenzen
+
+- Simulator-Zyklen, nicht Gerätezyklen. Cache- und SDRAM-Wartezeiten modelliert
+  der GNU-Simulator nicht wie das Gerät.
+- Keine Stimme spielt, Eingang null, Part-Parameter außer Schalter, IFX ON und
+  Lader-Wörtern null. Andere Tasks (Sequenzer, Master-FX, Postfach) sind nicht im
+  Block enthalten.
+- Der Takt 516096000 ist gewählt. Ist das Gerät langsamer, steigen alle Anteile.
+- Lader und Scratchpad-Init wurden von Hand getrieben, nicht vom ARM ausgelöst.
+- Offen: warum der gekoppelte Lauf den Hauptbildschirm nicht erreicht, und warum
+  Flanger mit beiden Feldern den Worker beendet.

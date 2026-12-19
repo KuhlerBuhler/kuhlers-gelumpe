@@ -60,6 +60,8 @@ class NativeSysex:
         self.uc.mem_write(self.code_at, self.code)
         sample_at, sample_code = b.build_sample_code()
         self.uc.mem_write(sample_at, sample_code)
+        fast_at, fast_code = b.build_fast_code()
+        self.uc.mem_write(fast_at, fast_code)
         self.uc.mem_write(b.TABLE_AT, table if table is not None else protection(build))
         self.build = build
         self.message, self.panel, self.folder_at = 0xc0100000, 0xc0101000, 0xc0102000
@@ -73,6 +75,7 @@ class NativeSysex:
         self.failures = {}
         self.short_read = self.short_write = None
         self.corrupt_read = False
+        self.during_read = None          # called when the card is read: a request decoded meanwhile (the next one of a pipeline)
         self.fallback = []
         self.write_word(b.PANEL, self.panel)
         self.uc.mem_write(self.folder_at, self.folder.encode() + b'\0')
@@ -203,6 +206,8 @@ class NativeSysex:
             _, pointer, length, count_at = args
             self.buffer_range(pointer, length)
             self.io.append([name, self.open_name, self.position, length])
+            if name == 'FS_READ' and self.during_read:
+                self.during_read()
             result = self.failures.get(name, 0)
             count = 0
             if not result:
@@ -273,6 +278,27 @@ class NativeSysex:
         self.trace.append([self.port, function, len(raw), hashlib.sha256(raw).hexdigest(), hashlib.sha256(frame).hexdigest()])
         self.check_guards()
         return raw_reply
+
+    def stream(self, offset, length, count):
+        """FILE READ STREAM: every reply the one request produced, as the raw words."""
+        b = self.spec
+        before = len(self.sent)
+        raw = struct.pack('<3I', offset, length, count)
+        self.uc.mem_write(self.message, bytes(32))
+        if self.call('classify_hook', self.message, b.FUNC_STREAM) != 0x1e:
+            raise AssertionError('the stream request is not taken')
+        pointer, remaining = self.read_word(b.DESC), self.read_word(b.DESC + 4)
+        assert remaining == len(raw)
+        self.uc.mem_write(pointer, raw)
+        self.write_word(b.DESC + 8, len(raw))
+        self.call('process_hook', self.message)
+        replies = []
+        for frame in self.sent[before:]:
+            if frame[:6] != bytes([0xf0, 0x42, 0x33, 0, 1, b.MODEL]) or frame[-1] != 0xf7 or frame[6] != b.REPLY_FREAD:
+                raise AssertionError('invalid stream reply')
+            replies.append(decode(frame[7:-1]))
+        self.check_guards()
+        return replies
 
     def words(self, function, *words):
         return self.request(function, struct.pack('<' + 'I' * len(words), *words))

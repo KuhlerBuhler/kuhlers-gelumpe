@@ -52,20 +52,38 @@ if (stamp.error || stamp.status !== 0 || !/^[0-9a-f]{64}$/.test(stamp.stdout.tri
   process.exit(1);
 }
 writeFileSync(`${work}/source-hash.txt`, stamp.stdout.trim());
+// Unicorn loads only its shared library (unicorn.dll, libunicorn.so.2, libunicorn.2.dylib) from unicorn/lib; the wheel also
+// carries the static library (unicorn.lib 48 MB on Windows, libunicorn.a 31 MB on Linux), which stays out.
+// --collect-binaries misses libunicorn.so.2: its patterns know lib*.so, not a versioned name.
+const [ucmd, uargs] = command(python, ["-c", "import importlib.util as u; print(u.find_spec('unicorn').submodule_search_locations[0])"]);
+const unicornDir = spawnSync(ucmd, uargs, { encoding: "utf8" }).stdout?.trim();
+const unicornLibs = unicornDir ? readdirSync(`${unicornDir}/lib`).filter(f => /\.(dll|dylib)$|\.so(\.\d+)*$/.test(f)) : [];
+if (!unicornLibs.length) {
+  console.error(`Unicorns Bibliothek nicht gefunden (${unicornDir || "unicorn fehlt"}).`);
+  process.exit(1);
+}
 run(...command(python, [
   "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
   "--name", "gelumpe-emu",
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
-  // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): doom_loader_cases imports tools/doom.
-  "--paths", path("."), "--paths", path("../patch"), "--paths", path("../doom"), "--paths", path("../dsp"),
+  // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): doom_loader_cases imports tools/doom,
+  // sysex_cases tools/device (hot_patch.py), sample_store_probe_cases tools/device.
+  "--paths", path("."), "--paths", path("../patch"), "--paths", path("../doom"), "--paths", path("../dsp"), "--paths", path("../device"),
   "--hidden-import", "machine", "--hidden-import", "check",
   // The check workers import their case modules by name at run time (parallel.py), where PyInstaller sees no import.
   ...readdirSync(path(".")).filter(f => /_cases\.py$/.test(f)).flatMap(f => ["--hidden-import", f.slice(0, -3)]),
-  "--collect-all", "unicorn",
+  // Unicorn's modules (it imports its arch modules by name), its shared library and its version (bootcache.py).
+  "--collect-submodules", "unicorn", "--copy-metadata", "unicorn",
+  ...unicornLibs.flatMap(f => ["--add-binary", `${unicornDir}/lib/${f}${sep}unicorn/lib`]),
   // Our own data the cases and builders read at run time (patch files, Blechy's block, the start image): no firmware.
   "--add-data", `${path("../../data/patches")}${sep}data/patches`,
   "--add-data", `${path("../../data/synth-map")}${sep}data/synth-map`,
+  // lang-de's Korg texts: check.py's dsp_stream knows its in-place effect names in the DSP stream from them.
+  "--add-data", `${path("../../data/lang/de")}${sep}data/lang/de`,
   "--add-data", `${path("../../data/script/blechy-block.hex")}${sep}data/script`,
+  // The traced SysEx and flash paths DEV MODE keeps closed (sysex_trace.closed_regions) and the egg's sample (egg_sample.read_wav).
+  "--add-data", `${path("../../data/traces")}${sep}data/traces`,
+  "--add-data", `${path("../../data/egg/blech.wav")}${sep}data/egg`,
   // What the cases once asked Node for (node_json.py): the app's users have no Node.
   "--add-data", `${path("../../data/emu/node-results.json")}${sep}data/emu`,
   "--add-data", `${path("../../assets/blechy/splash.bin")}${sep}assets/blechy`,

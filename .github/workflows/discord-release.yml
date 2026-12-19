@@ -1,6 +1,7 @@
 # A published release goes to the Discord channel behind the webhook in the secret DISCORD_WEBHOOK
 # (tools/discord-release.mjs). Started by hand with a tag, it posts that release again, e.g. after its
-# notes were edited. The release workflow (release.yml) calls it with the tag: a release created with the workflow's
+# notes were edited. A prerelease (the beta) is posted by beta.yml to the webhook in DISCORD_BETA_WEBHOOK, without a
+# ping, with the same script. The release workflow (release.yml) calls it with the tag: a release created with the workflow's
 # own token starts no other workflow. Without the secret nothing is posted.
 name: Discord release
 
@@ -28,10 +29,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 26
       - name: The release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,4 +47,5 @@ jobs:
       - name: Post to Discord
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          DISCORD_BETA_WEBHOOK: ${{ secrets.DISCORD_BETA_WEBHOOK }}
         run: node tools/discord-release.mjs "$RUNNER_TEMP/release.json"

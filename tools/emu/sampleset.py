@@ -18,7 +18,7 @@ ESLI = 1172
 FIXED = 1232                            # file bytes a sample adds to its PCM: RIFF/fmt/data headers and the korg chunk
 
 
-def esli(index, name, frames, rate=48000, width=2):
+def esli(index, name, frames, rate=48000, width=2, stereo=False, import_number=None):
     """The 1172-byte sample record. Fields as measured against the firmware's own export
     (docs/messungen/2026-10-07-sample-metadaten-ram.md); everything not named is zero."""
     data = frames * width
@@ -26,15 +26,17 @@ def esli(index, name, frames, rate=48000, width=2):
     struct.pack_into("<H", out, 0, index)
     out[2:18] = name.encode("ascii")[:15].ljust(16, b"\0")
     struct.pack_into("<H", out, 18, 2)                  # category
-    struct.pack_into("<H", out, 20, 0x226 + index % 100)
+    struct.pack_into("<H", out, 20, 0x226 + index % 100 if import_number is None else import_number)
     out[25], out[27] = 0x7F, 1
     struct.pack_into("<H", out, 34, 0x42E6)             # playback period
     struct.pack_into("<H", out, 36, 0xFFFF)
-    struct.pack_into("<I", out, 44, max(data - 2, 0))   # loop
-    struct.pack_into("<I", out, 48, max(data - 2, 0))   # end
+    end = max(data - (4 if stereo else 2), 0)
+    struct.pack_into("<I", out, 44, end)              # loop
+    struct.pack_into("<I", out, 48, end)              # end
     out[52] = 1                                         # one shot
     struct.pack_into("<I", out, 60, data)
     out[64], out[67] = 1, 1
+    out[65] = int(stereo)
     struct.pack_into("<H", out, 68, 0x04B0)
     struct.pack_into("<I", out, 72, rate)
     struct.pack_into("<H", out, 78, index)
@@ -70,7 +72,7 @@ def audio(frames, seed, tag, channels, bits):
     return bytes(out)
 
 
-def wav(index, name, frames, rate=48000, kind="pcm16"):
+def wav(index, name, frames, rate=48000, kind="pcm16", import_number=None):
     """`kind` is a key of FORMATS; with an L behind it (pcm24L) the record holds the length in bytes of that format, not of 16-bit audio.
     "junk" is 64 zero bytes, a sample the loader cannot even start to read."""
     if kind == "junk":
@@ -81,21 +83,21 @@ def wav(index, name, frames, rate=48000, kind="pcm16"):
     data = pcm(frames, index) if kind == "pcm16" else audio(frames, index, tag, channels, bits)
     width = channels * bits // 8
     fmt = struct.pack("<HHIIHH", tag, channels, rate, rate * width, width, bits)
-    korg = b"esli" + struct.pack("<I", ESLI) + esli(index, name, frames, rate, width if literal else 2)
+    korg = b"esli" + struct.pack("<I", ESLI) + esli(index, name, frames, rate, width if literal else channels * 2, channels == 2, import_number)
     body = (b"WAVE" + b"fmt " + struct.pack("<I", 16) + fmt + b"data" + struct.pack("<I", len(data)) + data
             + b"korg" + struct.pack("<I", len(korg)) + korg)
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
 def build(samples):
-    """`samples`: {zero-based slot: (name, frames)}, (name, frames, rate) or (name, frames, rate, kind) with kind one of FORMATS or "junk", and a fifth item to put another slot into the record. The file as bytes."""
+    """`samples`: {zero-based slot: (name, frames)}, (name, frames, rate) or (name, frames, rate, kind) with kind one of FORMATS or "junk", a fifth item to put another slot into the record and a sixth for the record's import number. The file as bytes."""
     table = [0] * SLOTS
     body = bytearray()
     for slot in sorted(samples):
         name, frames, *rest = samples[slot]
         index = rest[2] if len(rest) > 2 else slot          # the slot the record says it belongs to, the table slot by default
         table[slot] = HEADER + len(body)
-        body += wav(index, name, frames, *rest[:2])
+        body += wav(index, name, frames, *rest[:2], import_number=rest[3] if len(rest) > 3 else None)
     head = b"e2s sample all\x1a\0" + struct.pack(f"<{SLOTS}I", *table)
     return head.ljust(HEADER, b"\0") + bytes(body)
 
