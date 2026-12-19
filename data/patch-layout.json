@@ -393,18 +393,18 @@
       ],
       "code": {
         "at": "0xC01AD200",
-        "length": 1088,
-        "size": 1088
+        "length": 1092,
+        "size": 1092
       },
       "code2": {
-        "at": "0xC01AD640",
-        "length": 2240,
-        "size": 2240
+        "at": "0xC01AD644",
+        "length": 2236,
+        "size": 2236
       },
       "code3": {
         "at": "0xC0145E40",
-        "length": 13760,
-        "size": 13760
+        "length": 13764,
+        "size": 13764
       }
     },
     "data/patches/egg-sample.json": {
@@ -413,13 +413,13 @@
       ],
       "code": {
         "at": "0xC01AD200",
-        "length": 1168,
-        "size": 1168
+        "length": 1172,
+        "size": 1172
       },
       "code2": {
-        "at": "0xC01AD690",
-        "length": 2160,
-        "size": 2160
+        "at": "0xC01AD694",
+        "length": 2156,
+        "size": 2156
       },
       "code3": {
         "at": "0xC014F000",
@@ -473,8 +473,8 @@
       },
       "code13": {
         "at": "0xC0173E30",
-        "length": 80,
-        "size": 80
+        "length": 84,
+        "size": 84
       }
     },
     "data/patches/grooves-scales.json": {
