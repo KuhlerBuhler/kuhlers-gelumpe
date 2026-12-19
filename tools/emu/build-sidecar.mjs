@@ -62,7 +62,9 @@ run(...command(python, [
   "--hidden-import", "machine", "--hidden-import", "check",
   // The check workers import their case modules by name at run time (parallel.py), where PyInstaller sees no import.
   ...readdirSync(path(".")).filter(f => /_cases\.py$/.test(f)).flatMap(f => ["--hidden-import", f.slice(0, -3)]),
-  "--collect-all", "unicorn",
+  // Unicorn's modules (it imports its arch modules by name), its shared library and its version (bootcache.py): --collect-all
+  // also took the static library the wheel carries (unicorn.lib 48 MB on Windows, libunicorn.a 31 MB on Linux), never loaded.
+  "--collect-submodules", "unicorn", "--collect-binaries", "unicorn", "--copy-metadata", "unicorn",
   // Our own data the cases and builders read at run time (patch files, Blechy's block, the start image): no firmware.
   "--add-data", `${path("../../data/patches")}${sep}data/patches`,
   "--add-data", `${path("../../data/synth-map")}${sep}data/synth-map`,
