@@ -34,7 +34,8 @@ the start hung with a card without a filesystem or one that answers nothing (doc
 The start goes on as the firmware's does. When the
 loader ends with a code (a card error), the image stays with the percent where it stopped and the overlay ends when the main
 screen comes. Otherwise the pictures run behind the progress, one at a time, and the overlay stays over the main screen until
-the last picture and the finale have been shown (or after a cap of frames).
+the last picture has been shown and, when the animation has an end loop (the finale), has stood END_MS with the loop over it
+(at most HOLD_MS after the load, or after a cap of frames).
 While the firmware's error box says "No Card." or "Card Error" (its code at ERR_CODE), the display send shows Blechy's card
 picture for that code instead of the box, until the box goes (EXIT).
 Nothing of the firmware is copied and nothing is written to flash or to the card.
@@ -120,7 +121,9 @@ TICKS = 0xC06A292C              # the operating system's tick count, one per mil
 MENU_STATE = 0xC01D6E00         # tools/patch/script_hooks.py:MENU_STATE
 TICK_MS = 96                    # the loop's pictures change every 96 ms; 64 ms was too fast for the LCD, Blechy's eyes only flickered
 TICKS_N, FRAME_MS = 8, 50               # the finale's 8 pictures; at most one new picture every 50 ms (20 per second)
-HOLD_MS = 2000                  # the overlay stays at most this long over the main screen after the load is done
+HOLD_MS = 12000                 # the overlay stays at most this long over the main screen after the load is done (the rest of the
+                                # pictures, at most 100 steps of 80 ms in the emulator, and END_MS): a bound, not a pace
+END_MS = 1000                   # the last picture stands this long, with the end loop over it when the animation has one
 STALL_MS = 500                  # an animation that loops while waiting starts its loop when the progress stood this long
 PCT_RIGHT, PCT_Y = 123, 58              # the percent, right-aligned, in the 3 x 5 font
 GLYPHS = "0123456789%"
@@ -412,6 +415,7 @@ SOURCE = """
 .equ LOOP_MS, @LOOP_MS@         ; a new loop picture every LOOP_MS
 .equ STALL_MS, @STALL_MS@
 .equ HOLD_MS, @HOLD_MS@
+.equ END_MS, @END_MS@
 .equ F_READ, @F_READ@
 .equ UDIV, @UDIV@               ; r0 = r0 / r1
 .equ UDIVMOD, @UDIVMOD@         ; r1 = r0 % r1
@@ -1885,10 +1889,11 @@ pm_out:
 ; Picks the picture and draws it. The key (the progress picture, the loop's picture, done) changes at most every FRAME_MS;
 ; until then the last one is drawn again, every frame, over whatever the firmware put into the buffer. Only a new key is
 ; marked as changed. The progress picture runs behind the progress: at most one picture further than the one shown, so
-; every picture is seen even when the load jumps (the sample swap loads only the pattern's samples). The loop of the finale
-; starts when both the progress and the picture shown have got to its percent, and plays from its first picture. S_FIN
-; says when the load is done and the animation is through: the last picture stood FRAME_MS and the finale's loop played once,
-; or HOLD_MS after the load got done at the latest.
+; every picture is seen even when the load jumps (the sample swap loads only the pattern's samples); once loaded at most
+; (N + 98) / 100 further, so the rest is at most 100 steps. The loop of the finale starts when both the progress and the
+; picture shown have got to its percent, and plays from its first picture. S_FIN says when the load is done and the animation
+; is through: the last picture stood FRAME_MS, END_MS when an end loop plays over it, or HOLD_MS after the load got done at
+; the latest.
 compose:
     push {r4, r5, r6, r7, r8, r9, r10, lr}
     ldr r4, =STATE
@@ -1903,10 +1908,19 @@ compose:
     ldr r1, =1000
     bl UDIV
     mov r7, r0                   ; the progress picture: permille * (N - 1) / 1000
-    ldr r0, [r5, #A_SHOWN]
-    add r0, r0, #1
+    ldr r0, [r4, #S_DONE]
+    cmp r0, #1
+    movne r0, #1
+    bne cp_step
+    ldr r0, [r5, #A_N]
+    add r0, r0, #98
+    mov r1, #100
+    bl UDIV                      ; loaded: (N + 98) / 100 pictures at once, so the rest takes at most 100 steps
+cp_step:
+    ldr r1, [r5, #A_SHOWN]
+    add r0, r0, r1
     cmp r7, r0
-    movhi r7, r0                 ; at most one further than the one shown
+    movhi r7, r0                 ; at most one further than the one shown (while loading)
     mov r9, #0                   ; the loop's picture + 1, 0 none
     ldr r0, [r5, #A_M]
     cmp r0, #0
@@ -2006,23 +2020,18 @@ cp_done:
     cmp r2, r1
     bne cp_fin                   ; the last picture not shown yet
     ldr r1, [r4, #S_DT]
-    sub r1, r8, r1
+    sub r1, r8, r1               ; ms the last picture has stood
     cmp r1, #FRAME_MS
     blo cp_fin                   ; nor for long enough
-    ldr r1, [r5, #A_M]
-    cmp r1, #0
+    ldr r2, [r5, #A_M]
+    cmp r2, #0
     beq cp_end
     ldr r2, [r5, #A_FROM]
     cmp r2, #0
-    beq cp_end                   ; a loop while waiting is no finale
-    ldr r2, [r4, #S_LT]
-    cmp r2, #0
-    beq cp_fin
-    sub r2, r8, r2
-    ldr r3, =LOOP_MS
-    mul r3, r1, r3
-    cmp r2, r3
-    blo cp_fin                   ; the finale's loop has not played once
+    beq cp_end                   ; a loop while waiting is no end loop
+    mov r2, #END_MS
+    cmp r1, r2
+    blo cp_fin                   ; the end loop plays END_MS over the last picture
 cp_end:
     mov r0, #1
 cp_fin:
@@ -2307,7 +2316,7 @@ def source():
     for key, value in {
         "STAT_FUNC": f"{STAT_FUNC:#x}", "LOAD_FUNC": f"{LOAD_FUNC:#x}", "PROGRESS_FUNC": f"{PROGRESS_FUNC:#x}", "FLUSH_FUNC": f"{FLUSH_FUNC:#x}",
         "KILL": f"{KILL_SWITCH:#x}", "STATE": f"{STATE:#x}", "CAP": str(FRAME_CAP),
-        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS), "HOLD_MS": str(HOLD_MS),
+        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS), "HOLD_MS": str(HOLD_MS), "END_MS": str(END_MS),
         "SLOT": f"{ANIM_SLOT:#x}", "DEFAULT": f"{ANIM_DEFAULT:#x}", "MAX_BYTES": str(loading_anim.MAX_BYTES), "PBUF": f"{ANIM_BUF:#x}",
         "VARS": f"{ANIM_VARS:#x}", "LOOP_MS": str(TICK_MS), "STALL_MS": str(STALL_MS), "F_READ": f"{READ_FUNC:#x}",
         "UDIV": f"{UDIV:#x}", "UDIVMOD": f"{UDIVMOD:#x}", "ANIM_CODE": f"{ANIM_CODE:#x}",

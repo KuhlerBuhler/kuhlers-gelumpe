@@ -650,28 +650,43 @@ def paced(run, name, cut=False):
     return out, frames, behind
 
 
+def end_hold(run, frames, n):
+    """(ms the last progress picture stood before the overlay was over, the loop pictures drawn over it)."""
+    last = [(t, loop_of(st[7])) for t, _, st, _, _ in frames if index(st[7]) == n - 1]
+    if not last or run.over_at is None:
+        return None, []
+    return run.over_at - last[0][0], sorted({j - 1 for _, j in last if j})
+
+
 def case_paced(payload, flash):
     """A fast start (the sample swap loads only the live pattern's 16 of 200 samples, the progress jumps to the end): every
-    picture is shown in turn, the overlay stays over the main screen until the finale has played (at most HOLD_MS), then the main screen as it
-    is. A slow start (16 samples of 40 s): the pictures keep up with the progress and the main screen comes as before."""
+    picture up to the last is shown in turn, the overlay stays over the main screen until the last picture has stood END_MS with the
+    finale's loop over it (at most HOLD_MS), then the main screen as it is. A slow start (16 samples of 40 s): the pictures keep up with
+    the progress and the main screen comes after the same END_MS of the finale."""
     out = []
     fast = Run(payload, flash, samples=200, seconds=4, limit=20.0)
     off = Run(without_overlay(payload), flash, samples=200, seconds=4, limit=20.0)
-    checks, frames, behind = paced(fast, "fast", cut=True)
+    checks, frames, behind = paced(fast, "fast")
     out += checks
     at_done = [index(st[7]) for _, _, st, _, _ in frames if st[S_DONE // 4] == 1][:1]
     n = struct.unpack_from("<H", fast.anim(), 6)[0]
     clean = [f for f in fast.frames if f[3] == 1][-1][1] == [f for f in off.frames if f[3] == 1][-1][1]
+    end, end_loops = end_hold(fast, frames, n)
     out.append(entry("fast_main_screen_waits", at_done and at_done[0] < n - 10 and fast.main_at is not None and fast.over_at is not None
-                     and fast.main_at + 500 < fast.over_at <= fast.main_at + spec.HOLD_MS + 200 and clean and fast.state()[0] == 2,
+                     and end is not None and spec.END_MS - 60 <= end <= spec.END_MS + 200 and len(end_loops) >= 2
+                     and fast.over_at <= fast.main_at + spec.HOLD_MS + 200 and clean and fast.state()[0] == 2,
                      f"the load was done at picture {at_done} of {n}; the main screen came at {fast.main_at and round(fast.main_at)} ms, the overlay stayed until "
-                     f"{fast.over_at and round(fast.over_at)} ms, then the display equals the copy without the overlay: {clean}"))
+                     f"{fast.over_at and round(fast.over_at)} ms; the last picture stood {end and round(end)} ms (want {spec.END_MS}) with loop pictures {end_loops}, "
+                     f"then the display equals the copy without the overlay: {clean}"))
     slow = Run(payload, flash, samples=16, seconds=40, limit=30.0)
     checks, frames, behind = paced(slow, "slow")
     out += checks
     late = slow.over_at - slow.main_at if slow.over_at is not None and slow.main_at is not None else None
-    out.append(entry("slow_keeps_up", frames and max(behind) <= 3 and late is not None and late <= 500,
-                     f"at most {max(behind, default=None)} pictures behind the progress; the overlay was over {late and round(late)} ms after the main screen"))
+    end, _ = end_hold(slow, frames, struct.unpack_from("<H", slow.anim(), 6)[0])
+    out.append(entry("slow_keeps_up", frames and max(behind) <= 3 and late is not None and late <= spec.END_MS + 500
+                     and end is not None and spec.END_MS - 60 <= end <= spec.END_MS + 200,
+                     f"at most {max(behind, default=None)} pictures behind the progress; the overlay was over {late and round(late)} ms after the main screen, "
+                     f"the last picture stood {end and round(end)} ms (want {spec.END_MS})"))
     return out
 
 
@@ -757,12 +772,16 @@ def case_custom(payload, flash):
     run, counts = counted_run(payload, flash, media=big, limit=25.0)
     frames, first, bad = mismatches(run, held=True)
     idx = [index(st[7]) for _, _, st, _, _ in frames]
+    loading = [index(st[7]) for _, _, st, _, _ in frames if st[S_DONE // 4] != 1]
     jumps = [b - a for a, b in zip(idx, idx[1:])]
+    step = (301 + 98) // 100     # once loaded the rest runs in at most 100 steps (load_bar.compose)
     out.append(entry("custom_at_the_limit", run.state()[A_FILE] == spec.ANIM_SLOT and len(frames) >= 30 and first is not None and not bad and not run.m.asserts
-                     and idx == sorted(idx) and idx[0] <= 1 and sorted(set(idx)) == list(range(idx[0], (301 if not held_over(run) else idx[-1] + 1)))
-                     and max(jumps) == 1 and run.over_at is not None and run.over_at - run.main_at <= spec.HOLD_MS + 200,
+                     and idx == sorted(idx) and idx[0] <= 1 and loading and sorted(set(loading)) == list(range(idx[0], loading[-1] + 1)) and idx[-1] == 300
+                     and max(b - a for a, b in zip(loading, loading[1:])) == 1 and max(jumps) <= step
+                     and run.over_at is not None and run.over_at - run.main_at <= spec.HOLD_MS + 200,
                      f"a file of {len(big)} bytes with 301 pictures on the card is played (animation at {run.state()[A_FILE]:#x}): {len(frames)} looks, each its picture, "
-                     f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, {len(set(idx))} of them seen, at most {max(jumps) if jumps else None} further at once; "
+                     f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, {len(set(idx))} of them seen, one at a time while loading up to {loading[-1] if loading else '?'}, "
+                     f"then at most {max(jumps) if jumps else None} further at once (limit {step}); "
                      f"main screen at {run.main_at and round(run.main_at)} ms, overlay over at {run.over_at and round(run.over_at)} ms"
                      + (f"; frames that differ at {bad[:5]} ms" if bad else "")))
     out.append(entry("custom_frame_cost", counts and max(counts) < 200000,
