@@ -58,8 +58,8 @@ export const CARD_READS = Object.freeze({ calls: Object.freeze(["korg.file.frame
 /**
  * These calls run the firmware's own path of a control (the knob handler, the keys, a part edit, a pattern change, a menu
  * value): time spent inside them does not count against `frameMs` nor `handlerWarnMs`, as a card read does not. At most
- * `writeMs` of it per frame is left out, beyond that it counts again, so a plugin that writes without end is still switched
- * off. The slowest of them took up to 1 ms each in the emulator with an empty pattern (korg.part.copy 0.96 ms, korg.part 0.58
+ * `writeMs` of it per frame is left out, one allowance shared by all plugins of the frame (like `cardMs`); beyond that it
+ * counts again, so a plugin whose writes take more than `writeMs` in one frame is switched off, one below it is not. The slowest of them took up to 1 ms each in the emulator with an empty pattern (korg.part.copy 0.96 ms, korg.part 0.58
  * ms, korg.knob 0.32 ms); `writeMs` leaves twenty times that (tools/patch/script_media.s:write_timed, the flag
  * SCRIPT_API_FIRMWARE_WRITE in the API table).
  */

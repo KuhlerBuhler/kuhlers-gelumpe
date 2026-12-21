@@ -216,9 +216,10 @@ weder für die 5 ms noch für die Warnung, höchstens 50 ms davon je Rahmen; was
 (im Emulator gemessen: 9 ms für ein Bild je Rahmen, das Plugin bleibt an).
 Ebenso zählt die Zeit nicht, die die Firmware in ihrem eigenen Weg eines Bedienelements verbringt, bei `korg.knob`, `korg.play`,
 `korg.stop`, `korg.pattern`, `korg.tempo`, `korg.part`, `korg.mute`, `korg.seq.setPartValue`, `korg.seq.setPatternValue`, `korg.set`,
-`korg.motion.clearLane`, `clearPart`, `clearMfx`, `korg.pattern.write` und `korg.part.copy`: höchstens 20 ms davon je Rahmen, was
-darüber geht, zählt wieder (im Emulator mit leerem Pattern gemessen: höchstens 1 ms je Aufruf, `korg.part.copy` 0,96 ms,
-`korg.knob` 0,32 ms).
+`korg.motion.clearLane`, `clearPart`, `clearMfx`, `korg.pattern.write` und `korg.part.copy`, höchstens 20 ms davon je Rahmen. Die 20 ms
+teilen sich alle Plugins, wie die 50 ms der Karte. Was darüber geht, zählt wieder gegen die 5 ms: brauchen die Schreibaufrufe eines Rahmens
+mehr als 20 ms, wird das Plugin abgeschaltet, darunter nicht (im Emulator mit leerem Pattern gemessen: höchstens 1 ms je Aufruf,
+`korg.part.copy` 0,96 ms, `korg.knob` 0,32 ms).
 Der Status hält die höchsten Kosten und den höchsten Zeitverbrauch getrennt
 für jeden Handler. In der JS Referenzlaufzeit nennt `maxMs` diese Zeiten in
 Millisekunden; der ARM Eintrag hält [Timer3](glossary.md#timer3) Ticks je Ereignis.

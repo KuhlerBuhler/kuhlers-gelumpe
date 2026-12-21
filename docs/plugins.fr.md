@@ -193,8 +193,10 @@ ne compte ni dans les 5 ms ni pour l’avertissement, jusqu’à 50 ms par trame
 (mesuré dans l’émulateur : 9 ms pour une image à chaque trame, le plugin reste actif). Le temps que le firmware passe
 dans son propre chemin d’une commande ne compte pas non plus, pour `korg.knob`, `korg.play`, `korg.stop`, `korg.pattern`,
 `korg.tempo`, `korg.part`, `korg.mute`, `korg.seq.setPartValue`, `korg.seq.setPatternValue`, `korg.set`, `korg.motion.clearLane`,
-`clearPart`, `clearMfx`, `korg.pattern.write` et `korg.part.copy`, jusqu’à 20 ms par trame ; au-delà, il compte de nouveau
-(mesuré dans l’émulateur avec un pattern vide : 1 ms au plus par appel, `korg.part.copy` 0,96 ms, `korg.knob` 0,32 ms). Les autres plugins, entrées restantes et gestionnaires de trame continuent à la
+`clearPart`, `clearMfx`, `korg.pattern.write` et `korg.part.copy`, jusqu’à 20 ms par trame. Tous les plugins partagent ces 20 ms, comme les
+50 ms de la carte. Au-delà, le temps compte de nouveau dans les 5 ms : si les écritures d’une trame prennent plus de 20 ms, le
+plugin est désactivé, en dessous il ne l’est pas (mesuré dans l’émulateur avec un pattern vide : 1 ms au plus par appel,
+`korg.part.copy` 0,96 ms, `korg.knob` 0,32 ms). Les autres plugins, entrées restantes et gestionnaires de trame continuent à la
 trame suivante ; les événements déjà livrés ne sont pas répétés. Un gestionnaire qui n’a pas
 encore commencé lorsque le temps manque est reporté sans être désactivé.
 
