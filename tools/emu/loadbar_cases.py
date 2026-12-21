@@ -25,6 +25,7 @@ ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 sys.path.insert(0, str(Path(__file__).parent))
 
+import unicorn  # noqa: E402
 import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import load_bar as spec  # noqa: E402
@@ -566,28 +567,56 @@ def synthaddr_is_synth(payload):
     return synthaddr.is_synth(payload)
 
 
+def flash_writes(flash):
+    """Counts what is erased in the flash ({"erase": [(address, size)]}) and how many bytes are programmed ("bytes")."""
+    ops, erase, byte = {"erase": [], "bytes": 0}, flash.erase, flash.byte
+
+    def erase_(size):
+        ops["erase"].append((flash.addr & ~(size - 1), size))
+        return erase(size)
+
+    def byte_(b, *now):
+        if flash.cmd == 0x02 and flash.wel and len(flash.buf) >= 3:
+            ops["bytes"] += 1
+        return byte(b, *now)
+
+    flash.erase, flash.byte = erase_, byte_
+    return ops
+
+
 def case_power_while_loading(payload, flash):
     """The power key while the samples load (device 25.10.: held 30 s, the device stayed on): the panel's report of the key does
     not come in this phase, so only the pin goes down here. Held 7 s the overlay lets the power go; let go after 3 s the device
-    stays on and the load goes on."""
+    stays on and the load goes on. Held on past the main screen while the animation still covers it, the firmware's own
+    power-off switches off and saves the Global values to the flash first; the overlay does not let the power go."""
     out = []
 
-    def run(release):
+    def run(release, seconds=40):
         at_release = None
         dev = WatchedDev(bytes(payload), flash, 0)
         # 40 s of audio: the load still runs at 7 s at the device's pace too. With 6 s it was over at about 5.5 s and the
         # firmware's own power path switched off, about 2.5 s after the main screen, not the overlay. 16 samples, all of them
         # in the live pattern (the sample swap starts with the live pattern's samples only); 400 smaller ones with 30 s read
         # longer for their headers, 16 need 40 s to still load at 7 s.
-        dev.m.insert_card(card_with(cardstore.card_folder(payload), 16, 40))
-        livepattern.name(dev.m, sorted(sampleset.sized(16, 40 * 48000)))
+        dev.m.insert_card(card_with(cardstore.card_folder(payload), 16, seconds))
+        livepattern.name(dev.m, sorted(sampleset.sized(16, seconds * 48000)))
         dev.run(0.8)
-        t0 = dev.m.time_ns / 1e9
+        dev.window, dev.main_at = [], None    # the firmware's power-off handler reached its one-second wait; the main screen came
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d, dev=dev: dev.window.append(dev.m.time_ns / 1e9),
+                          begin=power_off.WAIT_CALL, end=power_off.WAIT_CALL)
+        dev.drops = []                        # the firmware's own release of the power hold
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d, dev=dev: dev.drops.append(dev.m.time_ns / 1e9),
+                          begin=power_off.HOLD_OFF, end=power_off.HOLD_OFF)
+        dev.m.uc.ctl_flush_tb()               # the start already ran the release: its translated block would skip the new hook
+        dev.ops = flash_writes(dev.m.flash)
+        t0 = dev.t0 = dev.m.time_ns / 1e9
         dev.m.inputs[pin(7, 15)] = 0
         while dev.m.powered and dev.m.time_ns / 1e9 - t0 < 10:
             if release is not None and at_release is None and dev.m.time_ns / 1e9 - t0 >= release:
                 dev.m.inputs[pin(7, 15)] = 1
                 at_release = dev.u32(spec.STATE)
+            if dev.main_at is None and dev.screen()["number"] == 1:
+                dev.main_at = (round(dev.m.time_ns / 1e9 - t0, 2), dev.u32(spec.STATE))
             dev.run(0.1)
         return dev, round(dev.m.time_ns / 1e9 - t0, 1), at_release
 
@@ -598,6 +627,17 @@ def case_power_while_loading(payload, flash):
                      and at_release == 1 and short.u32(spec.STATE) in (1, 2) and not held.m.asserts and not short.m.asserts,
                      f"held: off {t} s after the key went down (the overlay still drawing); let go after 3 s: on {short.m.powered}, "
                      f"overlay state {at_release:#x} at the release, {short.u32(spec.STATE):#x} after"))
+    # 20 s of audio: the main screen comes about 5 s after the key went down, the firmware's power-off and its flash save about
+    # 3 s later. The overlay's own 7 s count falls between the two: had it let the power go, the save would not have run (with
+    # 17 s of audio it cut in after the erase of the settings sector, before a byte was written).
+    late, t_late, _ = run(None, 20)
+    erased = sum(size for _, size in late.ops["erase"])
+    out.append(entry("power_key_past_the_main_screen", late.main_at is not None and late.main_at[0] < 7 and late.main_at[1] == 1
+                     and not late.m.powered and t_late > 7 and late.window and late.drops and erased > 0
+                     and late.ops["bytes"] == erased and not late.m.asserts,
+                     f"held: main screen at {late.main_at} (s after the key, overlay state), off {t_late} s after the key; the firmware's "
+                     f"power-off wait at {[round(w - late.t0, 2) for w in late.window]} s, its hold releases {len(late.drops)}; flash erased "
+                     f"{erased} bytes, written {late.ops['bytes']}"))
     return out
 
 

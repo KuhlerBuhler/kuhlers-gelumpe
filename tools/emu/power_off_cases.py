@@ -333,8 +333,7 @@ def emergency_case(payload, name):
     rig = card_error_cases.Rig(image)
     dev, m = rig.dev, rig.dev.m
     rig.run(8)
-    # the loading animation plays to its end over the main screen (load_bar.compose). While it covers the display it reads the
-    # power key itself and lets go of the hold after 7 s (lb_power), also over a menu opened before it ended: start on the main screen
+    # the loading animation plays to its end over the main screen (load_bar.compose): start once it is over, on the bare main screen
     if has_load_bar(image):
         end = m.time_ns + (load_bar.HOLD_MS / 1000 + 1) * 1e9
         while dev.u32(load_bar.STATE) == 1 and m.time_ns < end:

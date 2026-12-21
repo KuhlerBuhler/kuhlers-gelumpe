@@ -70,7 +70,7 @@ ANIM_SLOT_END = 0xC01AA000      # MAX_BYTES of tools/patch/loading_anim.py
 ANIM_DEFAULT = 0xC01AA000       # assets/blechy/loading.blla, written by the patch: shown when the slot holds no good file
 ANIM_DEFAULT_END = 0xC01ABF00  # assets/blechy/loading.blla has 7918 bytes
 ANIM_CODE = 0xC01ABF00          # the code that plays it and counts the loader's reads (egg_sample.py takes the room behind it)
-ANIM_CODE_END = 0xC01AC800
+ANIM_CODE_END = 0xC01AC620      # egg_sample.py takes 0xC01AC620..0xC01AC800 (its RUNS)
 ANIM_VARS = 0xC01AC800          # its run time state, in RAM only
 ANIM_VARS_END = 0xC01AC840
 ANIM_BUF = 0xC01ACC00           # the progress picture on screen, in RAM only
@@ -722,7 +722,12 @@ overlay:
     beq ov_main
     ldr r1, [r4, #S_FIN]
     cmp r1, #1
-    bne ov_go
+    beq ov_main
+; From the main screen on the panel reports the power key to the firmware again, whose power-off saves the Global values to
+; the flash: lb_power stays out of it, its count starts over.
+    mov r1, #0
+    str r1, [r4, #S_PWR]
+    b ov_frame
 ov_main:
     mov r1, #1
     strb r1, [r0, #0x5C]
@@ -732,6 +737,7 @@ ov_end:
     b ov_out
 ov_go:
     bl lb_power
+ov_frame:
     ldr r5, [r4, #S_FRAME]
     add r5, r5, #1
     str r5, [r4, #S_FRAME]
@@ -1591,7 +1597,8 @@ cw_no:
     bx lr
 
 ; The power key while the samples load (device 25.10.: held 30 s, the device stayed on): the panel's report of the key, which
-; script_hooks.s waits for during the start, does not come in this phase. So the pin is read here, every frame of the overlay:
+; script_hooks.s waits for during the start, does not come in this phase. So the pin is read here, every frame of the overlay
+; until the main screen has come:
 ; held POWER_MS without a break, the power hold (GPIO 7.11) is let go, as the start and Doom do. Let go earlier, nothing happens.
 ; Clobbers r0 to r3 and r12.
 lb_power:
