@@ -288,7 +288,7 @@ def case_bar(payload, flash):
     """Blechy draws the line, the percent counts up with the bytes read, the finale from 95, at most 20 pictures a second, the
     display stays dark, no frame shows the window; the loader is no slower than without the patch."""
     out = []
-    run = Run(payload, flash)
+    run = Run(payload, flash, limit=15.0)     # the overlay plays the rest of the animation over the main screen (about 8 s here)
     ref = Run(payload, flash, KILL)
     off = Run(without_overlay(payload), flash)
     frames, first, bad = mismatches(run)
