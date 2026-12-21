@@ -796,6 +796,18 @@ script_file_picture_timed:
 ; so a card that answers slowly ends in TIME instead of holding every frame.
 card_timed:
     push {r4-r6, lr}
+    ldr r6, =card_clock
+    b clock_timed
+
+; The firmware writes of the plugin API (FIRMWARE_WRITES in data/script/contract.mjs, flagged SCRIPT_API_FIRMWARE_WRITE in the
+; API table) come here from the VM (api_invoke) with r12 their glue: the firmware's own path of the control they run does not
+; count either, up to SCRIPT_WRITE_TICKS in one frame (WRITE_CLOCK), so a plugin that writes without end still ends in TIME.
+write_timed:
+    push {r4-r6, lr}
+    ldr r6, =write_clock
+
+; r6 the clock: the address of its word and its ticks a frame.
+clock_timed:
     ldr r4, =SCRIPT_TIMER_ADDRESS
     ldr r5, [r4]
     blx r12
@@ -805,11 +817,11 @@ card_timed:
     sub r0, r0, r5
     ldrlo r1, =SCRIPT_TIMER_PERIOD
     addlo r0, r0, r1
-    ldr r6, =CARD_CLOCK
+    ldr r2, [r6, #4]
+    ldr r6, [r6]
     ldr r1, [r6]
-    ldr r2, =SCRIPT_CARD_TICKS
     cmp r1, r2
-    bhs card_timed_done
+    bhs clock_timed_done
     sub r2, r2, r1
     cmp r0, r2
     movhi r0, r2
@@ -827,10 +839,14 @@ card_timed:
     cmp r1, r3
     subhs r1, r1, r3
     str r1, [r6, #RT_STARTED]
-card_timed_done:
+clock_timed_done:
     pop {r0, r1}
     pop {r4-r6, pc}
 .pool
+card_clock:
+    .word CARD_CLOCK, SCRIPT_CARD_TICKS
+write_clock:
+    .word WRITE_CLOCK, SCRIPT_WRITE_TICKS
 
 media_folder:
     .asciz "SD:KORG/blechtribe/Media"
