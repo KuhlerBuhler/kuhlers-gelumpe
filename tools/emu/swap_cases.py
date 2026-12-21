@@ -1640,9 +1640,15 @@ def selection_box(payload, flash, frames):
     part = box.dev.call(spec.FIRMWARE["PART"], 0)
     layout = [box.extent(s)[0] for s in (500, 501, 502)]
     before = box.residents()
+    record = box.u32(part + 8)
+    chosen = []                  # the swap may answer while the knob's value window is open and set 502 back within 0.2 s
+    hook = box.m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, lambda uc, access, at, size, value, _: chosen.append(value & 0xFFFF),
+                             begin=record + 8, end=record + 9)
+    box.m.uc.ctl_flush_tb()
     box.m.send([1, 1, 0, 1, 0])
     box.run(0.2)
-    turned = box.u16(box.u32(part + 8) + 8) == 503
+    box.m.uc.hook_del(hook)
+    turned = 503 in chosen
     return box, part, dict(layout_in_order=layout == sorted(layout), before=before, turned=turned)
 
 
