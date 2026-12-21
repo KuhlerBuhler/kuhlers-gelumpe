@@ -1297,12 +1297,22 @@ api_array:
     str r12, [r4, #RT_COST]
     add r3, r3, #1
     b api_args
+; A firmware write (SCRIPT_API_FIRMWARE_WRITE) runs its glue through write_timed (script_media.s, GLUE_WRITE_TIMED), which leaves
+; the time inside the firmware out of the frame budget.
 api_invoke:
     ldr r12, [r2, #12]
     cmp r12, #0
     beq api_no_glue
+    ldrb r0, [r2]
+    tst r0, #SCRIPT_API_FIRMWARE_WRITE
     ldmia sp, {r0-r3}
+    beq api_call
+    mov lr, pc
+    ldr pc, =GLUE_WRITE_TIMED
+    b api_called
+api_call:
     blx r12
+api_called:
     add sp, sp, #16
     cmp r1, #ERR_OK
     movne r0, r1

@@ -5,7 +5,7 @@
  * pending handlers survive an overrun. Only the faulty script is switched off.
  * Timers (korg.after, korg.every, korg.afterSteps) are checked at the start of each frame, as the frame hook does.
  */
-import { BUDGET, CARD_READS, LIMITS, ERROR, QUEUED_EVENTS, SCRIPT_ENTRY, SCRIPT_PHASE, EVENT_BY_NAME, STORE, SCRIPT_APPS, TIMERS, SCRIPT_DATA_FILE, dataFileName } from "../../data/script/contract.mjs";
+import { BUDGET, CARD_READS, FIRMWARE_WRITES, LIMITS, ERROR, QUEUED_EVENTS, SCRIPT_ENTRY, SCRIPT_PHASE, EVENT_BY_NAME, STORE, SCRIPT_APPS, TIMERS, SCRIPT_DATA_FILE, dataFileName } from "../../data/script/contract.mjs";
 import { Script, ScriptFault } from "./vm.mjs";
 import { decodeBlob, fail } from "./blob.mjs";
 import { verifyParts } from "./verifier.mjs";
@@ -37,8 +37,9 @@ export class ScriptRuntime {
    *   persistent values: `load` is asked when a script is added, `save` gets every script's record once `flushStore` runs
    * @param {() => number} [o.clock] milliseconds of the device clock the timers count in, by default korg.millis of `api`
    * @param {number} [o.cardMs] card time per frame the budget leaves out (CARD_READS)
+   * @param {number} [o.writeMs] firmware write time per frame the budget leaves out (FIRMWARE_WRITES)
    */
-  constructor({ api = {}, now = () => performance.now(), frameMs = BUDGET.frameMs, handlerWarnMs = BUDGET.handlerWarnMs, cardMs = CARD_READS.cardMs, fuel = LIMITS.fuel, varSlots = BUDGET.variableSlots, scriptBytes = BUDGET.scriptBytes, storage = null, clock = null } = {}) {
+  constructor({ api = {}, now = () => performance.now(), frameMs = BUDGET.frameMs, handlerWarnMs = BUDGET.handlerWarnMs, cardMs = CARD_READS.cardMs, writeMs = FIRMWARE_WRITES.writeMs, fuel = LIMITS.fuel, varSlots = BUDGET.variableSlots, scriptBytes = BUDGET.scriptBytes, storage = null, clock = null } = {}) {
     if (!Number.isInteger(scriptBytes) || scriptBytes < 0 || scriptBytes > BUDGET.scriptBytes) throw new RangeError(`scriptBytes must be between 0 and ${BUDGET.scriptBytes}`);
     this.api = api;
     this.storage = storage;
@@ -66,9 +67,11 @@ export class ScriptRuntime {
     this.frameMs = frameMs;
     this.handlerWarnMs = handlerWarnMs;
     this.cardMs = cardMs;
-    /** Card time left out of the budget: in all (the budget clock runs this much behind `now`) and in the running frame. */
+    this.writeMs = writeMs;
+    /** Card and firmware write time left out of the budget: in all (the budget clock runs this much behind `now`) and in the running frame. */
     this.cardShift = 0;
     this.cardFrame = 0;
+    this.writeFrame = 0;
     this.fuel = fuel;
     this.varSlots = varSlots;
     this.scriptBytes = scriptBytes;
@@ -208,6 +211,15 @@ export class ScriptRuntime {
         try { return call(...args); } finally { this.#cardTime(this.now() - t); }
       };
     }
+    // Firmware writes stop it too (FIRMWARE_WRITES), up to writeMs per frame.
+    for (const name of FIRMWARE_WRITES.calls) {
+      const call = api[name];
+      if (typeof call !== "function") continue;
+      api[name] = (...args) => {
+        const t = this.now();
+        try { return call(...args); } finally { this.#writeTime(this.now() - t); }
+      };
+    }
     return api;
   }
 
@@ -218,6 +230,13 @@ export class ScriptRuntime {
     const left = Math.min(ms, this.cardMs - this.cardFrame);
     if (!(left > 0)) return;
     this.cardFrame += left;
+    this.cardShift += left;
+  }
+
+  #writeTime(ms) {
+    const left = Math.min(ms, this.writeMs - this.writeFrame);
+    if (!(left > 0)) return;
+    this.writeFrame += left;
     this.cardShift += left;
   }
 
@@ -348,6 +367,7 @@ export class ScriptRuntime {
     if (!this.ready) return { handled: 0, faults: [], ms: 0, queued: 0 };
     this.#timersDue();
     this.cardFrame = 0;
+    this.writeFrame = 0;
     const t0 = this.#clock();
     const deadline = t0 + this.frameMs;
     const faults = [];
