@@ -1297,7 +1297,8 @@ api_array:
     str r12, [r4, #RT_COST]
     add r3, r3, #1
     b api_args
-; A firmware write (SCRIPT_API_FIRMWARE_WRITE) runs its glue through write_timed (script_media.s, GLUE_WRITE_TIMED), which leaves
+; A firmware write (SCRIPT_API_FIRMWARE_WRITE) runs its glue through write_timed (script_media.s; GLUE_WRITE_TIMED is put in by
+; script_vm.py, api_untimed without the hooks), which leaves
 ; the time inside the firmware out of the frame budget.
 api_invoke:
     ldr r12, [r2, #12]
@@ -1318,6 +1319,9 @@ api_called:
     movne r0, r1
     bne run_finish
     b op_pushb
+; A VM built without the hooks (tests, the first pass of script_hooks.build) has no write_timed: the glue runs untimed.
+api_untimed:
+    bx r12
 api_no_glue:
     add sp, sp, #16
     mov r0, #0

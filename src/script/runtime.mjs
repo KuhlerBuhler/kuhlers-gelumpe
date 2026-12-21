@@ -69,7 +69,7 @@ export class ScriptRuntime {
     this.cardMs = cardMs;
     this.writeMs = writeMs;
     /** Card and firmware write time left out of the budget: in all (the budget clock runs this much behind `now`) and in the running frame. */
-    this.cardShift = 0;
+    this.budgetShift = 0;
     this.cardFrame = 0;
     this.writeFrame = 0;
     this.fuel = fuel;
@@ -223,21 +223,21 @@ export class ScriptRuntime {
     return api;
   }
 
-  /** The clock of the frame budget: `now` without the card time left out. */
-  #clock() { return this.now() - this.cardShift; }
+  /** The clock of the frame budget: `now` without the card and firmware write time left out. */
+  #clock() { return this.now() - this.budgetShift; }
 
   #cardTime(ms) {
     const left = Math.min(ms, this.cardMs - this.cardFrame);
     if (!(left > 0)) return;
     this.cardFrame += left;
-    this.cardShift += left;
+    this.budgetShift += left;
   }
 
   #writeTime(ms) {
     const left = Math.min(ms, this.writeMs - this.writeFrame);
     if (!(left > 0)) return;
     this.writeFrame += left;
-    this.cardShift += left;
+    this.budgetShift += left;
   }
 
   /** The hold records of the armed plugins (what each keeps from the firmware, see SimHardware). */

@@ -30,8 +30,9 @@ def build(include, origin=0x100000, glue=None, write_timed=0):
 .equ SCRIPT_RUNTIME_SIZE, RT_APPS+SCRIPT_APPS_STATE_SIZE
 '''
     layout += '\n'+ '\n'.join(f'.equ RT_{name}, SCRIPT_CONTROL_{name}' for name in ['ARMED','READY','RING_HEAD','RING_TAIL','FRAME_START','FRAME_ACTIVE','CURSOR_ENTRY','CURSOR_EVENT','CURSOR_ARGS','CURSOR_RING_END','CURSOR_PHASE','CAPTURE_MASK','FRAMES','PAUSED'])+'\n'
-    layout += f'.equ GLUE_WRITE_TIMED, {write_timed}\n'   # script_media.s:write_timed, 0 while the hooks are not built yet
     source = constants+'\n'+layout+'\n'+Path(__file__).with_suffix('.s').read_text()
+    # script_media.s:write_timed; a VM built without the hooks (or before them) runs the glue untimed (api_untimed)
+    source = source.replace('=GLUE_WRITE_TIMED', f'={write_timed:#x}' if write_timed else '=api_untimed')
     source += arithmetic_source()+errors_source()+'\n.align 4\n'+tables
     code = assemble(source, origin=origin)
     if glue:
