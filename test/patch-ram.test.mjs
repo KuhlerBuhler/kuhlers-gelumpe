@@ -332,3 +332,16 @@ test("writtenAreas strict rejects changes it cannot place", () => {
   assert.deepEqual(writtenAreas({ id: "valid", changes: [{ file: 0x100, bytes: "0000" }] }, { strict: true }),
     [{ patch: "valid", start: 0xC0000000, end: 0xC0000002, what: "change" }]);
 });
+
+test("the blue resampling tap declares its DSP code and control line, and another patch on them is refused", () => {
+  const synth = read("data/patches/blech-synth.json").patches.map(read);
+  const tap = byId(synth, "blue-resampling-dsp");
+  // CODE .. CODE + PROGRAM_SIZE in tools/patch/blue_resampling_dsp.py: 0x100 of code, then one cache line of control words
+  assert.deepEqual(tap.dspRam.map(a => [a.at, a.length]), [["0x01F12000", 0x120]]);
+  assert.deepEqual(checkDsp(synth), []);
+  for (const [at, length] of [[0x01F12000, 0x3000], [0x01F12100, 4], [0x01F1211F, 1]]) {
+    assert.match(checkDsp([...synth, dspPatch("intruder", [dspArea(at, length)])]).join(),
+      /blue-resampling-dsp:.*overlaps intruder:|intruder:.*overlaps blue-resampling-dsp:/, hex(at));
+  }
+  assert.deepEqual(checkDsp([...synth, dspPatch("next", [dspArea(0x01F12120, 16)])]), [], "right behind the control line is free");
+});
