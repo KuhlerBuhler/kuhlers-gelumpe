@@ -203,6 +203,7 @@ FIRMWARE = dict(
     CURSOR=0xC00F9C80, DSP_MIN=0x365EC0, DSP_END=0x1C65EC0, TIMER=0x01F0D000,
     SWITCH=0xC0079AA8, SKIP_NEXT=0xC0036708, PARSE_OUT=0xC00363F0,
     PART_EDIT=0xC0048460, PART_EDITOR=0xC034886C, OPEN_WINDOW=0xC0083DB0,
+    VALUE_WINDOW=0xC00E34F0,    # class of the knob's value window (OSC/sample name); + 0x48 the one of a parameter
 )
 
 # The firmware's sample choice by the dial asks "does this slot hold a sample" (0xC007DEAC, the DSP's loaded flag META + 11)
@@ -3404,8 +3405,9 @@ aux_track:
 """
 
 LIVE_SCREEN = r"""
-; 1 when the current screen lets the swap load: no window (sampling and every question are windows), not a sample
-; screen nor the BLECH menu opened from one, not the screen that borrowed the work buffer.
+; 1 when the current screen lets the swap load: no window (sampling and every question are windows) other than the value
+; window a knob opens, not a sample screen nor the BLECH menu opened from one, not the screen that borrowed the work buffer.
+; The value window's first word is VALUE_WINDOW (the OSC/sample name) or VALUE_WINDOW + 0x48 (a parameter).
 screen_free:
     ldr r0, =SCREENS
     ldr r0, [r0]
@@ -3413,6 +3415,10 @@ screen_free:
     beq sf_no
     ldr r1, [r0, #0x24]
     cmp r1, #0
+    ldrne r1, [r1]
+    ldrne r3, =VALUE_WINDOW
+    subsne r1, r1, r3
+    cmpne r1, #0x48
     bne sf_no
     ldr r0, [r0, #0x2c]
     ldr r3, =AUX

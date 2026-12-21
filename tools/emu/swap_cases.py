@@ -863,6 +863,71 @@ def case_live_use(payload, flash):
     return out
 
 
+VALUE_WINDOWS = (0xC00E34F0, 0xC00E3538)   # first word of the OSC/sample-name and the parameter value window, red 2.02
+
+
+def case_value_window(payload, flash):
+    """Sequencer stopped, the OSC knob turns part 0 to a 200 KB sample the swap still has to load. The knob's value window
+    stays open about 2 s after the turn; the swap loads while it is open, so the part plays the sample well before it
+    closes. Measured in the emulator: 2.5 to 3.2 s while the window paused the swap, 0.7 to 0.75 s without the pause.
+    The check is that the part plays it while the window is still open, so a few ms of layout timing do not matter.
+    A real window (the sampling window) still pauses the swap until it is closed."""
+    frames = 100_000
+    samples = {s: (f"v{s}", frames) for s in (500, 501, 502)}
+    out = []
+    box = Box(payload, flash, samples, [500], record_dsp=True)
+    box.run(0.5)
+    part = box.dev.call(spec.FIRMWARE['PART'], 0)
+    manager = box.u32(box.m.profile.screens)
+    seen = []
+
+    def window_class():
+        window = box.u32(manager + 0x24)
+        return box.u32(window) if window else 0
+    start = box.now()
+    box.m.send([1, 1, 0, 1, 0])
+    switched = box.until(lambda: seen.append(window_class()) or box.u16(part + 0x34) == 501, 1.5, 0.01)
+    took = round(box.now() - start, 3)
+    still_open = window_class() in VALUE_WINDOWS
+    free = box.dev.call(box.sym['screen_free']) if still_open else None
+    pcm = switched and box.dsp_bytes(*box.extent(501)) == wav_pcm(501, frames)
+    out.append(entry("the_osc_value_window_does_not_pause_the_load",
+                     switched and still_open and free == 1 and pcm and not box.m.asserts,
+                     dict(switched=switched, seconds=took, window_open=still_open, screen_free=free, pcm_equal=pcm,
+                          windows=sorted({hex(w) for w in seen}), asserts=box.m.asserts[:2])))
+    box.run(2.5)
+    box.m.send([2, 5, 0, 90, 0])
+    box.run(0.2)
+    knob = window_class()
+    knob_free = box.dev.call(box.sym['screen_free'])
+    out.append(entry("a_parameter_value_window_is_free",
+                     knob == VALUE_WINDOWS[1] and knob_free == 1 and not box.m.asserts,
+                     dict(window=hex(knob), screen_free=knob_free)))
+
+    held = Box(payload, flash, samples, [500])
+    held.run(0.5)
+    part = held.dev.call(spec.FIRMWARE['PART'], 0)
+    manager = held.u32(held.m.profile.screens)
+    held.m.send([1, 1, 0, 1, 0])
+    held.run(0.05)
+    held.dev.call(spec.FIRMWARE['OPEN_WINDOW'], 42, 0)
+    held.run(0.1)
+    window = held.u32(manager + 0x24)
+    kind = held.u32(window) if window else 0
+    blocked = held.dev.call(held.sym['screen_free'])
+    early = held.until(lambda: held.u16(part + 0x34) == 501, 1.5, 0.05)
+    open_still = held.u32(manager + 0x24) != 0
+    held.tap('exit', 0.3)
+    closed = held.u32(manager + 0x24) == 0
+    later = closed and held.until(lambda: held.u16(part + 0x34) == 501, 4.0)
+    out.append(entry("the_sampling_window_still_pauses_the_load",
+                     kind not in VALUE_WINDOWS and kind != 0 and blocked == 0 and not early and open_still and later
+                     and not held.m.asserts,
+                     dict(window=hex(kind), screen_free=blocked, loaded_while_open=early, open_after_1_5s=open_still,
+                          closed=closed, loaded_after_exit=later, asserts=held.m.asserts[:2])))
+    return out
+
+
 def case_corner_counter(payload, flash):
     """The corner counter of the main screen (top left): "loaded/needed" while the samples of the waiting or the playing
     pattern load, gone when they are in, nothing drawn when nothing loads and nothing drawn inside a menu."""
@@ -1962,7 +2027,7 @@ GROUPS = (case_start, case_small_library, case_long_set, case_gate, case_chain, 
           case_switch_beats_loading, case_slot_anchor, case_a_broken_entry_costs_only_its_slot,
           case_selection_without_room, case_selection_with_room,
           case_full_dsp_switch, case_full_dsp_stopped, case_full_dsp_voice, case_full_dsp_incomplete,
-          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended, case_corner_counter)
+          case_sample_edit_lists_every_slot, case_room_skip, case_two_ended, case_corner_counter, case_value_window)
 
 
 def group_entries(payload, flash, i):
