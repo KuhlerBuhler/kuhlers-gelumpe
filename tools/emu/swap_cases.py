@@ -29,7 +29,6 @@ import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import firmware  # noqa: E402
 import load_bar  # noqa: E402
-import loadbar_cases  # noqa: E402
 import sample_seek_cases  # noqa: E402
 import sample_swap as spec  # noqa: E402
 from tools.patch.script_hooks import DRAWN_WAVE_AT  # noqa: E402
@@ -897,7 +896,9 @@ def case_corner_counter(payload, flash):
     def booted():
         """A Box whose display shows the main screen: the loading animation plays to its end over it first (load_bar.compose)."""
         box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
-        if loadbar_cases.has_hooks(box.payload):
+        word = struct.unpack_from("<I", box.payload, load_bar.FLUSH - IMAGE)[0]
+        off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
+        if word >> 24 == 0xEA and load_bar.CODE_AT <= load_bar.FLUSH + 8 + (off << 2) < load_bar.CODE_END:
             box.until(lambda: box.u32(load_bar.STATE) != 1, load_bar.HOLD_MS / 1000 + 1)
         return box
 
