@@ -32,7 +32,7 @@ const LEGAL_NOTICES = new Set(["docs/datenschutz-entwurf.md", "docs/impressum-en
 
 function withoutPublicLegalContact(file, text) {
   return LEGAL_NOTICES.has(rel(file))
-    ? text.replace(/\bPascal Fritzsche\b/g, "").replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[a-z]{2,}/g,
+    ? text.replace(/\bPascal Fritzsche\b/g, "").replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/g,
       address => address === "pascal.fritzsche@morgenschiss.de" ? "" : address)
     : text;
 }
@@ -42,7 +42,7 @@ test("legal contact exceptions are limited to the approved notices and exact con
   const contact = "Pascal Fritzsche pascal.fritzsche@morgenschiss.de";
   assert.equal(withoutPublicLegalContact(notice, contact).trim(), "");
   assert.equal(withoutPublicLegalContact(join(ROOT, "docs/analytics.md"), contact), contact);
-  for (const address of ["other@private.de", "xpascal.fritzsche@morgenschiss.de", "pascal.fritzsche@morgenschiss.devil"]) {
+  for (const address of ["other@private.de", "xpascal.fritzsche@morgenschiss.de", "pascal.fritzsche@morgenschiss.devil", "pascal.fritzsche@morgenschiss.de.example.org"]) {
     assert.equal(withoutPublicLegalContact(notice, address), address);
   }
   assert.equal(withoutPublicLegalContact(notice, "Pascal FritzscheX"), "Pascal FritzscheX");
