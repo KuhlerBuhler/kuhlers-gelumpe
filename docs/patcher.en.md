@@ -336,8 +336,9 @@ power-on) is your first resort.
 
 **Over USB.** With an Electribe running BLECHTRIBE on the cable, step 4 offers "Über USB aufs Gerät schreiben" (write to
 the device over USB) next to saving and the download, for every goal, back to the original too. `storeUpdateFile` in
-`src/usb-update.mjs` puts the copy as `SYSTEM.VSB` into the running firmware's folder, the first time Korg's unpatched
-file as `ORIGINAL.BIN` beside it, reads both back and checks size and SHA-256. The message then names the way to
+`src/usb-update.mjs` puts the copy as `SYSTEM.VSB` into the running firmware's folder, reads it back and checks size
+and SHA-256. Nothing else goes onto the card: every build starts from the original firmware the patcher downloads or
+you pick. The message then names the way to
 SOFTWARE UPDATE on the device. When the wizard says Korg's firmware or Hacktribe runs, the button is not there: that
 firmware takes no file over USB.
 

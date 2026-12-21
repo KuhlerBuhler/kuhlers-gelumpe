@@ -2249,7 +2249,6 @@ export default {
   "usbupdate.noBlech": "Na Electribe zatím není BLECHTRIBE. Poprvé to jde jen přes SD kartu: karta do počítače, patch souboru, zpátky na kartu. Potom už přes USB.",
   "usbupdate.tooOld": "BLECHTRIBE na tvojí Electribe je příliš staré na aktualizace přes USB. Udělej tuhle jednu aktualizaci ještě přes SD kartu, potom to půjde přes USB.",
   "usbupdate.notConnected": "Electribe není připojená. Zapoj ji přes USB a zapni ji. Pak v oblasti Emulátor nahoře zapni „Skutečné zařízení“ a aplikace se k ní připojí.",
-  "usbupdate.noVsb": "Na SD kartě chybí soubor SYSTEM.VSB ve složce KORG › tvoje složka › System. Dej tam jednou svůj soubor firmwaru a zkus to znovu.",
   "usbupdate.verify": "Firmware nedorazil na SD kartu celý. Soubor na kartě byl proto vyprázdněn, SOFTWARE UPDATE tedy nenahraje nic poškozeného. Pevně zapoj USB kabel a zkus to znovu.",
   "usbupdate.pluginsTooOld": "BLECHTRIBE na tvojí Electribe je příliš staré na pluginy přes USB. Nahraj jednou nový firmware, pak to půjde.",
   "usbupdate.noPluginFolder": "SD karta soubor nepřijímá. Vytvoř na kartě složku KORG › blechtribe › Plugin (Electribe to sama nedělá) a zkus to znovu.",

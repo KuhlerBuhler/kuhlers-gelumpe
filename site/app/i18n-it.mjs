@@ -2248,7 +2248,6 @@ export default {
   "usbupdate.noBlech": "Sull'Electribe non c'è ancora BLECHTRIBE. La prima volta funziona solo con la scheda SD: scheda nel computer, patcha il file, rimettila nella scheda. Poi si fa via USB.",
   "usbupdate.tooOld": "Il BLECHTRIBE sulla tua Electribe è troppo vecchio per gli aggiornamenti via USB. Fai ancora questo aggiornamento con la scheda SD, poi funziona via USB.",
   "usbupdate.notConnected": "L'Electribe non è connessa. Collegala via USB e accendila. Poi attiva in alto nell'area Emulatore «Dispositivo reale» e l'app si connette.",
-  "usbupdate.noVsb": "Sulla scheda SD manca il file SYSTEM.VSB nella cartella KORG › la tua cartella › System. Mettici una volta il tuo file firmware, poi riprova.",
   "usbupdate.verify": "Il firmware non è arrivato completo sulla scheda SD. Per questo il file sulla scheda è stato svuotato, così SOFTWARE UPDATE non installa niente di rotto. Collega bene il cavo USB e riprova.",
   "usbupdate.pluginsTooOld": "Il BLECHTRIBE sulla tua Electribe è troppo vecchio per i plugin via USB. Installa una volta il firmware nuovo, poi funziona.",
   "usbupdate.noPluginFolder": "La scheda SD non accetta il file. Crea sulla scheda la cartella KORG › blechtribe › Plugin (l'Electribe non la crea da sola) e riprova.",
