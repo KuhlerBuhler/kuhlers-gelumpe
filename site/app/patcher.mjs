@@ -102,8 +102,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let hint = null;
   let updating = null;          // the file already carries BLECH of a known release: { present, options }, the set goes over it (src/blech-update.mjs)
   let knownReleases;            // data/known-releases.json, loaded when a file with BLECH is taken; null when it cannot be had
-  let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes, usb }
-  let usb = null;               // { fromOriginal: true } once ORIGINAL.BIN is on the card from this file; null: the next USB write puts it there
+  let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes }
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
 
   const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: ".VSB,.vsb,.zip" });
@@ -138,7 +137,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!licence.checked || !pending || !native()) return;
     const waiting = pending;
     pending = null;
-    usb = waiting.usb;
     take(waiting.bytes);
   });
   // Opt-in, under Korg's licence: hacktribe-2.patch straight from Hacktribe's repository, ticked when the wizard's target
@@ -886,7 +884,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   });
 
   async function pick(file) {
-    usb = null;
     fileInput.value = "";           // choosing the same path again, after it changed, must still fire
     taking++;
     render();
@@ -909,7 +906,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** Korg's zip for `device`, loaded by the app itself after the licence was accepted, straight into the field. */
   async function fromKorg(device) {
-    usb = null;
     const close = toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
       const zip = new Uint8Array(await native()("korg_firmware", { device }));
@@ -941,7 +937,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** Without the accepted licence (or the app) the file waits in `pending` and the verdict asks for Korg's file. */
   async function restoreFromKorg(patched) {
-    if (!licence.checked || !native()) { pending = { bytes: patched, usb }; return null; }
+    if (!licence.checked || !native()) { pending = { bytes: patched }; return null; }
     const close = toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
       const zip = new Uint8Array(await native()("korg_firmware", { device: hardwareOf(patched) }));
@@ -951,7 +947,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     } catch (e) {
       close();
       toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
-      pending = { bytes: patched, usb };
+      pending = { bytes: patched };
       return null;
     }
   }
@@ -963,7 +959,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
    */
   async function fetchOriginal(changed, dropped) {
     if (!native()) return null;
-    if (!licence.checked) { pending = { bytes: dropped, usb }; return null; }
+    if (!licence.checked) { pending = { bytes: dropped }; return null; }
     const device = changed === "synth" ? "blue" : "red";
     const close = toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
@@ -998,14 +994,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     let restored = null;
     if (waiting && (kind.kind === "stock" || kind.kind === "synth")) {
       restored = await restoreWith(waiting.bytes, bytes);
-      if (restored) usb = waiting.usb;
     } else if (kind.kind === "blech" || kind.kind === "partial") {
       const known = await recogniseBlech(bytes, await loadKnown());
       if (known.ok) {
         updating = known;
         bytes = known.bytes;
         kind = { kind: buildOf(bytes), size: bytes.length, sha256: kind.sha256, reasons: [], present: [], hardware: hardwareOf(bytes) };
-        if (usb) usb = { fromOriginal: true };
         usbName.checked = usbName.checked || known.present.includes("usb-name");
         // an update keeps the language the file has: German stays German
         if (known.present.includes("lang-de")) langDe.checked = true;
@@ -1132,7 +1126,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // X on the three fields: each forgets only what its own file brought in
   dropzoneClear(fileInput, () => {
     if (allowed(flow).busy) { render(); return; }
-    pending = null; updating = null; usb = null; input = null; original = null; stockFile = null; passed = null; taken = null;
+    pending = null; updating = null; input = null; original = null; stockFile = null; passed = null; taken = null;
     fileName = ""; patchName = "";
     htAck.checked = false;
     dispatch({ type: "reset" });
@@ -1276,13 +1270,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   const percent = (done, total) => Math.round(done * 100 / total);
 
-  /** The checked copy onto the card; the first time the unpatched file goes beside it as ORIGINAL.BIN. */
+  /** The checked copy onto the card as SYSTEM.VSB. */
   async function storeToDevice(s) {
     const finish = beginTransfer({ feature: "firmware", route: "usb" });
     try {
-      await storeUpdateFile(s, passed, usb?.fromOriginal ? null : original, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
+      await storeUpdateFile(s, passed, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
       usbNote.hidden = true;
-      usb = { fromOriginal: true };
       toast(t("patcher.usb.done"), "ok", { stay: true });
       dispatch({ type: "downloaded" });
       buildDone("usb");

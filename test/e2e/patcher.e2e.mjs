@@ -1365,7 +1365,7 @@ test("patcher: BLECH that runs is built anew from Korg's red file and goes over 
   await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor();
   assert.match(await page.locator("#cee-patch-guide-vsb").textContent(), /liegt schon auf der Karte, in KORG\/blechtribe\/System\//);
   assert.match(await page.locator("#cee-patch-done").textContent(), /SOFTWARE UPDATE/, "the guide names the update on the device");
-  assert.deepEqual(await cardFile(page, "ORIGINAL.BIN"), original, "Korg's file beside it, the first time");
+  assert.equal(await cardFile(page, "ORIGINAL.BIN"), null, "only SYSTEM.VSB goes onto the card");
   const downloaded = await h.download(page, () => page.click("#cee-patch-download"));
   assert.deepEqual(await cardFile(page, "SYSTEM.VSB"), downloaded, "the same copy over USB as in the download");
   assert.notDeepEqual(downloaded, original);
