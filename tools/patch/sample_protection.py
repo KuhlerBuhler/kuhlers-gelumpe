@@ -87,7 +87,13 @@ def wrappers():
             result.append('bl protection_import')
         if label == 'protect_reserve':
             result.append(boot_stamp())
-        result.append(f'{label}_out:\npop {{r0-r3, r12, lr}}\n{label}_native:\n.word {original:#x}\nb {at + 4:#x}\n.pool')
+        result.append(f'{label}_out:\npop {{r0-r3, r12, lr}}\n{label}_native:')
+        if label == 'protect_delete':
+            result.append('push {r4, lr}\nmov r4, r0\nbl no_save_delete_original\n'
+                          'cmp r0, #1\nbne no_save_delete_out\npush {r0-r3, r12, lr}\n'
+                          'mov r0, r4\nbl no_save_clear_row\npop {r0-r3, r12, lr}\n'
+                          'no_save_delete_out:\npop {r4, pc}\nno_save_delete_original:')
+        result.append(f'.word {original:#x}\nb {at + 4:#x}\n.pool')
     pattern = arm.assemble(sample_seek.parser_source(0), origin=0).bytes[:sample_seek.ANCHOR_RETURN]
     result.append('protection_anchor_pattern:\n' + '\n'.join(f'.word {word:#x}' for word in struct.unpack('<8I', pattern)))
     return '\n'.join(result) + '\n'

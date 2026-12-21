@@ -11,7 +11,7 @@ code that writes the flash (the flash path) stay closed even then. Which code th
   writes  the image bytes the firmware itself writes after the start (its own run time variables in the image): idle, a
           SysEx session, a pattern played for two seconds
 
-USB-MIDI is not emulated, so the USB receive path is not in the sysex trace; it is closed by the constants of
+The trace runs over DIN, so the USB receive path (musb.py) is not in it; it is closed by the constants of
 tools/patch/blech_sysex.py instead (the two hooked functions, PORT_OF, TX_*), see the measurement file.
 
     tools/emu/.venv/bin/python tools/emu/sysex_trace.py sysex --patched out/devmode/ht-base.VSB --out data/traces/sysex-path-ht.json
@@ -32,7 +32,7 @@ import json
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 sys.path.insert(0, str(Path(__file__).parent))
 

@@ -1,4 +1,4 @@
-.equ STATE, 0x01f14000
+.equ STATE, 0x01f1a000
 .equ VOICES, 0xff900eac
 
 .section .text
@@ -10,7 +10,7 @@ payload_start:
 // Entered from monitor_dispatch with the caller's ASTAT on the stack, R1 = the nonzero mask and LC0 = 16 - part.
 // The common case (bit set and seen) runs without a taken branch; the counter saturates with MIN.
 monitor:
-    P0.L = 0x4100;
+    P0.L = 0xa100;
     P0.H = 0x01f1;
     R2 = LC0;
     R3 = 16;
@@ -66,7 +66,7 @@ mask_off:
 .global monitor_dispatch
 monitor_dispatch:
     [--SP] = ASTAT;
-    P1.L = 0x4000;
+    P1.L = 0xa000;
     P1.H = 0x01f1;
     R1 = [P1 + 0x34];
     CC = R1 == 0;
@@ -81,7 +81,7 @@ monitor_return:
     RTS;
 .global loader_dispatch
 loader_dispatch:
-    P0.L = 0x4000;
+    P0.L = 0xa000;
     P0.H = 0x01f1;
     R0 = W[P0 + 0x30] (Z);
     CC = R0 == 0;
@@ -119,7 +119,7 @@ effect_original:
 effect_dispatch_ramp:
     R0 = [P2 + 0xc4];
     CC = R0 == 0;
-    P0.L = 0x4000;
+    P0.L = 0xa000;
     P0.H = 0x01f1;
     IF CC JUMP effect_dispatch_slow;
     // A dirty bit (STATE + 0x18) is only ever set together with the part's off bit and cleared before it.
@@ -151,7 +151,7 @@ effect_gate:
     IF !CC JUMP gate_slow;
     R1 = LC0;
     R1 <<= 2;
-    R0.L = 0x4300;
+    R0.L = 0xa300;
     R0.H = 0x01f1;
     R0 = R0 + R1;
     P0 = R0;
@@ -167,7 +167,7 @@ gate_slow:
     R2 = R3 - R2;
     R3 = 1;
     R3 = LSHIFT R3 BY R2.L;
-    P1.L = 0x4000;
+    P1.L = 0xa000;
     P1.H = 0x01f1;
     R0 = [P2 + 0xc4];
     CC = R0 == 0;
@@ -285,7 +285,7 @@ background:
     [--SP] = RETS;
     [--SP] = (R7:4, P5:3);
     SP += -12;
-    P5.L = 0x4000;
+    P5.L = 0xa000;
     P5.H = 0x01f1;
     R0 = W[P5 + 0x30] (Z);
     CC = R0 == 1;

@@ -266,10 +266,11 @@ class NativeCardTests(unittest.TestCase):
                 self.assertEqual((m.read(him), m.read(m.runtime + 4), m.read(him + 12), m.read(m.runtime + 96)), (0, him, 2, 1), 'the runtime starts over with him alone')
                 self.assertEqual((m.fat.opened, m.fat.closed), (1, 1))
 
-    def test_the_path_is_the_contract_path_and_the_scratch_area_sits_between_pool_and_buffer(self):
+    def test_the_path_is_the_contract_path_and_the_scratch_area_sits_before_the_buffer(self):
         c = contract_data()
         m, built = self.machine(None)
-        self.assertEqual(built.layout['poolEnd'], 0xC01F7000)
+        self.assertEqual((built.layout['pool'], built.layout['poolEnd']), (0xC276F000, 0xC278F000))
+        self.assertEqual(built.layout['card'], 0xC01F7000)
         source = (ROOT / 'tools/patch/script_card.s').read_text()
         path = re.search(r'\.asciz "([^"]+)"', source).group(1)
         self.assertEqual(path.encode(), PATH)

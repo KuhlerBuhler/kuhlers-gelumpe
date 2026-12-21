@@ -34,6 +34,8 @@ permissions:
 
 jobs:
   image:
+    # A prerelease (the beta, tools/beta-release.mjs) is no release: no post, no image.
+    if: github.event_name != 'release' || !github.event.release.prerelease
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

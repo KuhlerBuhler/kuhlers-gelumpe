@@ -227,18 +227,34 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
 1. DATA UTILITY bis IMPORT SAMPLE, ENTER: die Liste zeigt die Kartenwurzel, erst die Ordner mit Ordner-Icon, dann die WAV aus
    der Wurzel ohne `.wav`. `KORG`, `blechtribe`, `Sample` je mit ENTER öffnen: oben steht Upper Folder mit Pfeil, darunter die
    WAV aus Schritt 3. ENTER auf Upper Folder geht eine Ebene hoch.
-2. Eine wählen, ENTER: `[User] 1 (new)`. ENTER: "imported". Im Part den Oszillator auf `[User]` 1 stellen, Pad: das
+2. Eine wählen, ENTER: `1:(new)`. ENTER: "imported". Im Part den Oszillator auf `[User]` 1 stellen, Pad: das
    Sample klingt, ohne Neustart.
 3. Noch eine WAV auf `[User] 2`, dann eine dritte auf `[User] 1` (ersetzt): beide klingen richtig. Die WAV aus der Wurzel auf
    `[User] 3`: klingt, der Name stimmt.
-4. DATA UTILITY bis SAMPLE EDIT, ENTER: Seite SELECT SAMPLE zeigt Namen und `[User] 1`. Mit den Seitentasten START POINT,
+4. DATA UTILITY bis SAMPLE EDIT, ENTER: Seite SELECT SAMPLE zeigt `1:` und den Namen. Mit den Seitentasten START POINT,
    LOOP START, END POINT, SAMPLE TUNE ändern, nach jeder Änderung Pad: hörbar ab der nächsten Note.
 5. PLAY LEVEL `+12dB`: lauter. REVERSE ON: rückwärts. Wieder OFF: vorwärts.
 6. ONE SHOT ON: Pad kurz antippen, das Sample spielt bis zum Ende. Wieder OFF: es endet mit dem Loslassen des Pads.
-7. START POINT mitten in die Welle, bis es am Anfang knackt. Seite DECLICK (9/9) ON: das Knacken ist weg oder leiser, START
+7. START POINT mitten in die Welle, bis es am Anfang knackt. Seite DECLICK (9/10) ON: das Knacken ist weg oder leiser, START
    POINT zeigt denselben Wert. Wieder OFF: das Knacken ist wieder da.
 8. EXIT, aus und wieder an: alle Werte aus 4 bis 7 sind noch da.
 9. Ohne Karte starten, dann mit EXIT beim Einschalten: keine `[User]`-Samples, nichts hängt.
+10. Vorher die Größe von `KORG/blechtribe/Sample/e2sSample.all` notieren (App, `BLECHTRIBE -> Samples`, oder Kartenleser).
+    SAMPLE EDIT, SELECT SAMPLE auf `[User] 2`, Seite DELETE SAMPLE (10/10): zeigt `2:` und den Namen. ENTER: "Are You Sure ?".
+    EXIT: die Frage ist weg, nichts gelöscht.
+11. ENTER, dann WRITE: sofort "deleted" (unter einer Sekunde), die Seite zeigt das Sample, das nachgerückt ist. Pad auf `[User] 1`
+    und `[User] 2`: klingen wie vorher `[User] 1` und `[User] 3`.
+12. Aus und wieder an: dieselben Samples auf denselben Nummern. Die Datei ist so groß wie vorher (das Sample ist nur als gelöscht
+    markiert). Die Datei in der App öffnen und speichern: jetzt ist sie um die Größe des Samples kleiner, die Electribe lädt
+    danach dieselben Samples.
+13. Ein Pattern mit Part 1 auf dem letzten `[User]`-Sample speichern, dieses Sample löschen, Neustart: das Pattern lädt, Part 1
+    spielt SAW, nichts hängt.
+14. IMPORT SAMPLE, ENTER, in den Ordner mit den WAVs, Cursor auf eine kurze WAV. Einen Pad drücken: noch kein Ton. Nochmal und
+    andere Pads: die WAV spielt. Cursor eine Zeile weiter: die Pads spielen wieder ihre eigenen Klänge. EXIT: ebenso.
+15. Eine WAV länger als 5,4 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste
+    bleibt wie sie war.
+16. RESAMPLING: SHIFT + REC zeigt "PRESS PLAY", REC und PLAY blinken. EDIT rechts: "Memory" zeigt belegt/ganz in MB. PLAY:
+    PLAY und REC leuchten, die Aufnahme hört bei 5,4 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
 
 **Zurück:** wie in Abschnitt 3, dann den Test-Ordner `KORG/blechtribe/Sample/` löschen und `Sample-rot` wieder
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)
@@ -248,10 +264,10 @@ Quelle: Messung 2026-11-27 (Emulator, `user_samples_cases.py` mit Pascals Flash-
 
 ### 3.2 ONE SHOT in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert nur RAM bis zu WRITE, auf die Karte
-kommt nichts ohne EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert nur RAM bis zu WRITE, WRITE speichert
+das Sample auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein Sample mit Loop wählen (Werksbank), DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter PLAY LEVEL: Seite
+1. Ein Sample mit Loop wählen (Werksbank), SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter PLAY LEVEL: Seite
    ONE SHOT, Zähler 11/14, Wert OFF.
 2. Rad hoch: ON, WRITE: dritte Zeile `saved`. EXIT bis zum Part, Pad kurz antippen: spielt bis zum Ende.
 3. Zurück zu ONE SHOT, Rad runter: OFF, EXIT ohne WRITE: der Wert ist wieder ON.
@@ -262,28 +278,28 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_one_shot`
 
 ### 3.3 TURN MONO in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert das Sample im DSP-Speicher, auf die Karte
-kommt nichts ohne EXPORT ALL SAMPLE, ein Neustart lädt das Stereo-Sample wieder. Trotzdem vorher Patterns und Karte sichern
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert das Sample im DSP-Speicher, nach EXIT
+aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher Patterns und Karte sichern
 (Abschnitt 3).
 
-1. Ein Mono-Sample wählen, DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT links von SELECT SAMPLE: DELETE 14/14, keine Seite TURN
+1. Ein Mono-Sample wählen, SAMPLE EDIT, ENTER, mit EDIT links von SELECT SAMPLE: DELETE 14/14, keine Seite TURN
    MONO.
 2. Ein eigenes Stereo-Sample wählen: EDIT links zeigt DELETE 15/15, dann TURN MONO 14/15 mit Wert `Stereo`.
 3. PLAY starten, ENTER: `stop PLAY`, nichts ändert sich. PLAY stoppen.
 4. ENTER: `Are You Sure ?`, EXIT: wieder `Stereo`.
 5. ENTER, ENTER: `Mono`. Pad: klingt wie vorher, nur ohne Stereobild, kein Knacken, Start, Loop und Ende an derselben Stelle.
 6. EXIT ohne WRITE, Pad: bleibt mono. SAMPLE EDIT wieder öffnen: DELETE 14/14, keine Seite TURN MONO mehr.
-7. EXPORT ALL SAMPLE, aus und an: das Sample ist mono, die Datei auf der Karte kleiner.
+7. Aus und an: das Sample ist mono.
 8. Pad in SAMPLE EDIT gedrückt halten und dabei umwandeln: hört man etwas Fremdes?
 
 Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_turn_mono`)
 
 ### 3.4 DECLICK in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert kein Sample, nur ein Bit, auf die Karte
-kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Ändert kein Sample, nur ein Bit, WRITE speichert
+es auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein eigenes Sample, das am Anfang oder Ende knackt (START POINT mitten in die Welle), DATA UTILITY > SAMPLE EDIT, ENTER, mit
+1. Ein eigenes Sample, das am Anfang oder Ende knackt (START POINT mitten in die Welle), SAMPLE EDIT, ENTER, mit
    EDIT rechts bis hinter REVERSE: DECLICK, Zähler 13/14 (stereo 13/15), Wert OFF.
 2. Rad hoch: ON, WRITE: `saved`. EXIT bis zum Part, Pad: das Knacken am Anfang ist weg oder leiser, Länge fast gleich.
 3. Zurück zu SAMPLE EDIT: START POINT zeigt denselben Wert wie vorher (der Punkt wird nur beim Spielen verschoben).
@@ -291,22 +307,22 @@ kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern 
 5. Ein Stereo-Sample mit ON: klingt sauber, kein Aussetzer, kein Doppelanschlag.
 6. OFF, WRITE: das Knacken ist wieder da.
 7. ON, EXIT ohne WRITE: wieder OFF.
-8. ON, WRITE, EXPORT ALL SAMPLE, aus und an: DECLICK steht weiter auf ON.
+8. ON, WRITE, aus und an: DECLICK steht weiter auf ON.
 
 Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_declick`)
 
 ### 3.5 REVERSE in SAMPLE EDIT der roten
 
-BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Dreht das Sample im DSP-Speicher um, auf die Karte
-kommt es erst mit EXPORT ALL SAMPLE. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
+BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Dreht das Sample im DSP-Speicher um, nach EXIT
+aus SAMPLE EDIT speichert die Firmware es selbst auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
-1. Ein eigenes Sample mit deutlichem Anschlag, DATA UTILITY > SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter ONE SHOT: REVERSE,
+1. Ein eigenes Sample mit deutlichem Anschlag, SAMPLE EDIT, ENTER, mit EDIT rechts bis hinter ONE SHOT: REVERSE,
    Zähler 12/14 (stereo 12/15), Wert OFF.
 2. Rad hoch: ON. Pad: spielt rückwärts, der Anschlag kommt am Ende. Kein Knacken, kein Aussetzer.
 3. Ein Stereo-Sample: rückwärts, links und rechts nicht vertauscht.
 4. Rad runter: OFF. Pad: wieder vorwärts, klingt genau wie vorher.
 5. ON, EXIT ohne WRITE, Pad: bleibt rückwärts. SAMPLE EDIT wieder öffnen: REVERSE zeigt ON.
-6. EXPORT ALL SAMPLE, aus und an: spielt rückwärts, REVERSE zeigt ON. OFF, EXPORT ALL SAMPLE: wieder vorwärts.
+6. EXIT, aus und an: spielt rückwärts, REVERSE zeigt ON. OFF, EXIT, aus und an: wieder vorwärts.
 7. Ein langes Sample (über 10 s): wie lange zeigt die Seite nichts an, bevor ON steht?
 8. Ein Oszillator (Wave bis 49): REVERSE zeigt `---`, das Rad ändert nichts.
 
@@ -315,7 +331,7 @@ Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_reverse`)
 ## 4. Gerätename über USB
 
 Der Patch `usb-name` ändert den USB-Gerätenamen auf "Electribe 3" (nicht im BLECH-Satz, ein Häkchen im Patcher). Im
-Emulator gibt es kein USB, geprüft sind nur die Bytes (`test/usb-name.test.mjs`). Rot und blau:
+Emulator prüft noch kein Fall die Namen, die der Rechner bei der Anmeldung liest, geprüft sind nur die Bytes (`test/usb-name.test.mjs`). Rot und blau:
 
 1. Den Namen ansehen: unter Linux `amidi -l` und `aconnect -l`, unter macOS im Audio-MIDI-Setup, unter Windows mit dem
    Klassentreiber und mit Korgs Treiber.

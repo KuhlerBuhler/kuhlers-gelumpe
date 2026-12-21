@@ -88,8 +88,8 @@ def probe(payload, check_eviction=False, native_publication=False, kind="pcm16",
     pcm = c.plain_wav(400)[44:] if kind == "pcm16" else c.wav_pcm(600, 400, kind)
     box = c.Box(payload, None, {500: ("Own old", 100), 600: ("Own spare", 300)},
                 [600, 600, 500] if stereo else [500, 600], record_dsp=True, extra={"/new.wav": wave.hex()})
-    if box.state('MODE') != 0:
-        return dict(ok=False, native_setup_mode=box.state('MODE'))
+    if box.residents() != [500, 600]:
+        return dict(ok=False, native_setup_mode=box.state('MODE'), resident=box.residents())
     uc = box.m.uc
 
     def put32(address, value):

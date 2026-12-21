@@ -81,9 +81,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
 ## Hard rules
 
 - **No Korg data in the repository, ever.** No firmware image, no slice of one, no factory
-  pattern, no sample, not even as a test fixture. `*.VSB`, pattern backups and sample files are
-  gitignored. Tests build their own data (`test/helpers.mjs`). The Korg data guard closes a pull
-  request that carries any.
+  pattern, no sample, not even as a test fixture. `*.VSB`, the ESX-1 firmware files (`*.BFS`,
+  `*.BSS`, `*.BDS`), its user data (`*.BUS`) and NAND images of the ESX-1 emulator (`*.nand`), pattern backups and sample
+  files are gitignored. Tests build their own data
+  (`test/helpers.mjs`). The Korg data guard closes a pull request that carries any.
 - `.e2/factory-profile.json` is derived from the user's firmware and gitignored for the same reason.
 - `thoughts/` is local working state and gitignored: never add files from it.
 - **Never send anything to a real device without the owner's consent.** The emulator is the
@@ -106,6 +107,8 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   Interface. The one exception is `site/design/bg.js`, the page background.
 - Infos, warnings and errors go to the toast (`site/app/toast.mjs`), never as a line in the page. A
   progress line of a running step may stay in the page.
+  Fixed content that stands in for a view that cannot work here (the emulator tab on the website,
+  a help text that belongs to the page) is not a message and stays in the page as `cee-note`.
 - **Every UI text goes through `t()`.** A new key goes into `site/app/i18n-de.mjs` and into all ten
   other tables with the same `{placeholders}` and markup; German text in `site/index.html` sits next to
   its `data-i18n` key. `test/i18n.test.mjs` fails on hard-coded text and on a key missing in any language.
@@ -118,7 +121,10 @@ case modules your change touches; CI runs the rest (see below). The blue Electri
   ([docs/messungen/2026-11-13-einstellungen-flash.md](docs/messungen/2026-11-13-einstellungen-flash.md)).
   Do not add other flash writes. AUTO SAVE only triggers the firmware's own save of the Global values into its own
   sector, the path WRITE and power-off use; that sector is written more often, and its wear on a device
-  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)). The app sends no usage data anywhere. **The editor never gets a design system page**,
+  is not measured ([docs/messungen/2026-11-09-auto-save.md](docs/messungen/2026-11-09-auto-save.md)).
+- Usage analytics require explicit, revocable opt-in and a complete approved configuration; see
+  [docs/analytics.md](docs/analytics.md). Never transmit private file contents, names or paths, or gameplay data
+  through app analytics. **The editor never gets a design system page**,
   no overview of all components. `test/design.test.mjs` holds that.
 - A new linter rule has a severity and a message that says what was observed. Not seen on
   hardware yet means `warn`, not `error` ([docs/linter.md](docs/linter.md)).
@@ -137,7 +143,8 @@ Link a technical term to the glossary on its first use in a page (`[VSB](glossar
 `glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
 languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
 index lists the `.en.md` twin where one exists, else the German page.
-They name no person other than in the sentence that explains the project name, and they carry no
+The privacy and provider-notice drafts may contain the explicitly approved public operator name and contact address.
+Other docs name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
 `korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.
@@ -174,6 +181,9 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Runtime code lives in MORE3 (`tools/patch/script_hooks.py`). New RAM goes into an area declared in
   `ram_areas()` or the patch's `ram` list; `test/patch-ram.test.mjs` fails when two patches claim the
   same RAM. A word inside a block that is already in use collides silently, check the block first.
+- After adding or moving a sample-swap hook site, update `data/hooks.mjs` and `SITES` in
+  `test/sample-swap.test.mjs`; when the code length changes, run `node tools/patch-layout.mjs --write` and commit
+  `data/patch-layout.json`. The unit tests fail otherwise.
 - An address on the blue Electribe goes through `tools/patch/synthaddr.py`; an emulator case that pokes
   firmware RAM has to translate its address the same way.
 - Runtime code that uses red or Hacktribe addresses with no blue twin goes into its own `tools/patch/script_*.s`
@@ -217,6 +227,15 @@ Docs state what holds now; before and after belong in commits and release notes.
 - On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
   `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
   the release pull request.
+- Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
+  (`tools/emu/taskcache.py`, the cache `verify-tasks-v4-*`, one per original); a later run takes it while those files and the
+  patched copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. All shards of a run
+  read one copy of that cache (job `task-cache`) and give the kept tasks no weight, so the tasks that run are spread over the shards. A changed patch
+  changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
+  everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
+  case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes
+  and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
+  Forks never take or write either cache.
 - What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead
   (`gh pr checks <n>`); locally run only a single red case or what no workflow covers.
 
@@ -238,5 +257,5 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Firmware changes that touch the same patches (`data/patches/`, `tools/patch/`, `tools/emu/*_cases.py`) go one
   after the other or in one pull request, not in parallel. App changes may run in parallel.
 - A release: `node tools/set-version.mjs X.Y.Z`, notes in `release-notes/X.Y.Z.md` (German, then
-  `## English`), `node tools/release-notes.mjs build`. Details in
+  `## English`), `node tools/release-notes.mjs build` (the Test workflow also commits the rebuilt file on PR branches). Details in
   [docs/development.md](docs/development.md), "Release".

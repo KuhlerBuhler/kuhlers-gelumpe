@@ -97,6 +97,12 @@ protect_pcm_parser_write:
     cmp r0, #0
     movne r3, #4
     bne 0xC003639C
+    ldr r12, =ST                 ; the IMPORT SAMPLE preview cancelled its load: stop as on a write error
+    ldr r12, [r12, #PV_WORD]
+    and r12, r12, #0x60000000
+    cmp r12, #0x40000000         ; bit 30 without bit 29 (the idle word 0xFFFFFFFF has both)
+    moveq r3, #4
+    beq 0xC003639C
     add r5, r5, r10
     b 0xC0036324
 
@@ -104,6 +110,12 @@ protect_pcm_parser_tail:
     cmp r0, #0
     movne r3, #4
     bne 0xC003639C
+    ldr r12, =ST                 ; as protect_pcm_parser_write: the mono path's chunks end here
+    ldr r12, [r12, #PV_WORD]
+    and r12, r12, #0x60000000
+    cmp r12, #0x40000000         ; bit 30 without bit 29 (the idle word 0xFFFFFFFF has both)
+    moveq r3, #4
+    beq 0xC003639C
     add r5, r5, r10
     b 0xC00363E8
 .pool

@@ -70,6 +70,10 @@ input_power_no:
     bl script_popup_input
     pop {r0, lr}
 
+    bl bootmenu_input
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     bl migrate_input
     cmp r0, #0
     ldr r0, [sp, #8]
@@ -86,9 +90,21 @@ script_input_guard_end:
     ldrb r1, [r0, #0x13]
     cmp r1, #PK_MARK
     beq input_pass
+    bl preview_input             ; IMPORT SAMPLE: the pads play the marked WAV (script_preview.s)
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
+    bl rs_input                  ; RESAMPLING on the blue: SHIFT + REC, PLAY, STOP and REC (script_resample.s)
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     bl remap_input
     ldr r0, [sp, #8]
     bl shortcut_input
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
+    bl paint_input               ; DRAW WAVE: SHIFT and a touch paint the wave (script_paint_osc.s)
     cmp r0, #0
     ldr r0, [sp, #8]
     bne input_drop
@@ -161,6 +177,12 @@ input_button:
     beq input_pass
     mov r0, r4
     bl script_app_close
+    ldr r1, =SCREEN_MANAGER        ; an app from the BLECH menu draws on the main screen: EXIT goes on as MENU, so the firmware
+    ldr r1, [r1]                   ; shows the menu at the app again (as MENU there does) and ENTER opens it once more
+    ldr r1, [r1, #0x2c]
+    cmp r1, #1
+    moveq r1, #0x09
+    strbeq r1, [r5, #0x0d]
     b input_pass
 input_button_go:
     cmp r2, #34
@@ -559,6 +581,7 @@ script_frame_run:
     push {r4-r11, lr}
     sub sp, sp, #4
     mov r4, r0
+    bl bootmenu_frame
     bl migrate_frame
     mov r7, #0
     mov r8, #ERR_OK
@@ -596,6 +619,7 @@ frame_gate_open:
     bl tube_tick                 ; the TUBE block to the DSP when it changed (script_menu.s)
     bl ifx_quiet_tick
     bl menu_ask_frame            ; the question of a card put in after the start
+    bl rs_frame                  ; RESAMPLING on the blue (script_resample.s)
     bl blechy_follow
     bl shortcut_tick
     bl remote_tick
@@ -606,6 +630,9 @@ frame_gate_open:
     bl battery_frame             ; BATTERY %: the percent next to the load meter (script_battery.s)
     bl declick_frame             ; DECLICK: the moved points of a sample (script_sample_edit.s)
     bl se_frame                  ; SAMPLE EDIT's pages of the BLECH menu: "saved" goes after 2 s (script_sample_edit.s)
+    bl cut_frame                 ; CUT and CUT BY: a part chosen on the panel redraws the page (script_cut.s)
+    bl preview_frame             ; IMPORT SAMPLE: the preview's slot, binding and pad colours (script_preview.s)
+    bl paint_frame               ; DRAW WAVE: the wave, the SHIFT LED and the picture (script_paint_osc.s)
     ldr r1, =APP_STATE
     ldr r1, [r1]
     cmp r1, #0

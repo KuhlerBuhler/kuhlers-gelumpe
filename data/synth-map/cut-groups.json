@@ -1,0 +1,34 @@
+{
+ "entries": [
+  {
+   "from": "0xC005AD44",
+   "to": "0xC00518A4",
+   "kind": "code",
+   "why": "NOTE_ON (part, source, note, velocity): the same prologue and message build; steps, pads, Gate Arp and MIDI in all pass it on both (cut_group_probe.py paths and hook, read in both)"
+  },
+  {
+   "from": "0xC00917F8",
+   "to": "0xC007F928",
+   "kind": "code",
+   "why": "release of a whole part: flags |= 0xC0 under the IRQ lock, the index read from the part object (+0x31 on the Sampler, +0x30 on the synth); All Sound Off calls it on both (cut_group_probe.py cut and hook, read in both)"
+  },
+  {
+   "from": "0xC0065B20",
+   "to": "0xC005BD98",
+   "kind": "code",
+   "why": "Part menu step function (0xC0065AE8, synth 0xC005BD60): `mov r0, #19` on EDIT right from page 7, the same offsets from the step's start, read in both"
+  },
+  {
+   "from": "0xC006BCAC",
+   "to": "0xC005F39C",
+   "kind": "code",
+   "why": "STEP EDIT's EDIT left: builds the Part menu's page object, sets page 7 and switches to screen 7; the same eleven words, read in both"
+  },
+  {
+   "from": "0xC008AA14",
+   "to": "0xC007A2E8",
+   "kind": "code",
+   "why": "constructor of the part number widget (\"Part:01\" under a page, 0x5C bytes): the Part menu, STEP EDIT and the other part screens allocate 0x5C and call it on both, read in both"
+  }
+ ]
+}

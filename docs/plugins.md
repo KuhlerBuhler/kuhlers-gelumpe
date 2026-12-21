@@ -14,7 +14,8 @@ Menü BLECH, die Electribe läuft weiter.
 Alle Plugins werden beim Start geladen und laufen sofort: ein Plugin, das nur LEDs
 setzt oder Tasten umbelegt, braucht keinen Menüschritt. Das **Display** gehört dem
 Gerät. Ein Plugin mit eigenem Bildschirm ist eine [**App**](glossary.md#app): sie steht im Menü BLECH
-unter GAMES oder TOOLS, erst ENTER öffnet sie, und EXIT schließt sie immer. Wer
+unter GAMES oder TOOLS, erst ENTER öffnet sie, und EXIT schließt sie immer und führt zurück ins Menü BLECH auf ihren
+Eintrag, wo ENTER sie wieder öffnet. Wer
 unbedingt direkt aufs Display will, nimmt es mit `korg.display.take()` und gibt es
 mit EXIT zurück. Das Laden eines Plugins zeichnet nie etwas (Abschnitt "Apps und das
 Display").
@@ -444,7 +445,7 @@ setzt ihn auf den Werkswert zurück; auch das zählt `korg.system.repairs`.
 | `korg.menu.blech.customizations.padColor.select` | SELECT COLOR: 0 rot, 1 blau, 2 rosa; Regel wie bei PAD COLOR | ja, wirkt sofort wie die Seite | 0 bis 2 |
 | `korg.menu.blech.customizations.padColor.overlap` | OVERLAP, Farbe eines Pads, das leuchtet und gewählt ist: 0 die Farbe, die bleibt, 1 rot, 2 blau, 3 rosa | ja, wirkt sofort wie die Seite | 0 bis 3 |
 | `korg.menu.blech.customizations.powerSave.displayLight` | DISPLAY LIGHT im Power Save: 0 das Dimmen der Firmware, 1 bis 15 Stärke des Lichts | ja, wirkt sofort wie die Seite | 0 bis 15 |
-| `korg.menu.blech.customizations.powerSave.ledDimming` | LED DIMMING im Power Save als Schritt des Rads: 0, 10, 20, 30, 40, 50, 60, 70, 75, 80, 90, 100 Prozent gedimmt | ja, wirkt sofort wie die Seite | 0 bis 11 |
+| `korg.menu.blech.customizations.powerSave.ledDimming` | LED DIMMING im Power Save als Helligkeitsstufe: 5 nicht gedimmt bis 1 am dunkelsten, 0 aus, Vorgabe 2 | ja, wirkt sofort wie die Seite | 0 bis 5 |
 | `korg.menu.blech.customizations.powerSave.idleSave` | IDLE SAVE: 0 OFF, 1 ON (Licht und LEDs dimmen ohne Bedienung, auch am Netzteil), 2 BATTERY ONLY (dimmen nur auf Batterie, die Vorgabe ohne Einstellungsdatei) (ab API Version 37) | ja, wirkt sofort wie die Seite, 0 weckt ein gedimmtes Gerät, 2 am Netzteil auch; jedes Schreiben startet die Zeit von IDLE SAVE und Auto Power Off neu wie ein Dreh am Rad, also nicht in jedem Takt schreiben | 0 bis 2 |
 | `korg.menu.blech.features.mfx2` | MFX 2 an (1); gilt ab dem nächsten Start, die Seite sagt das | ja | 0 bis 1 |
 | `korg.menu.blech.features.patternConfirm` | PATTERN CONFIRM: der Patternwechsel wartet auf einen zweiten Druck (1) | ja, wirkt sofort wie die Seite | 0 bis 1 |
@@ -1195,10 +1196,12 @@ zusätzliche Grenze mit `VARS_BUDGET`, unabhängig vom gemeinsamen Pool.
 Die 65536 Plätze und 65535 Feldplätze bleiben Formatgrenzen für Prüfer und VM,
 kein Versprechen, dass so große Bereiche in den Gerätpool passen.
 
-Der Pool liegt im freien FF-Bereich des Abbilds, von `0xC01D7000` bis
-`0xC01F7000` (131072 Byte). Offline an den eigenen Abbildern gemessen: der
-Bereich ist dort FF. Das belegt eine freie Abbildfläche, keine dauerhafte
-Nichtnutzung am Gerät ([Messung](messungen/2026-10-14-skript-haken.md)). Die
+Der Pool liegt im RAM über dem Abbild, von `0xC276F000` bis `0xC278F000`
+(131072 Byte), zwischen den Puffern des Sample-Swaps und seinem oberen Cache.
+Die Firmware fasst diesen Bereich auf keiner Farbe an (siehe
+[Patcher](patcher.md#ram-der-patches)). Nach dem Einschalten steht dort
+beliebiger Inhalt; die Laufzeit braucht keinen Startwert, weil sie jeden
+Eintrag und alle Variablen eines Plugins beim Laden mit Null füllt. Die
 Speicherbilanz des Bereichs steht in der
 [Recherche zur Laufzeit](hintergrund/skript-laufzeit.md), Abschnitt 3.
 
@@ -1353,21 +1356,29 @@ Mit dem BLECHTRIBE Patch hat die Electribe einen eigenen Bildschirm "BLECH", am 
 hinter Event (Bildschirm 0x2D). Er hat drei Ebenen und sieht aus wie
 Data Util: gleiche Schrift, gleiche Plätze, dieselbe Zeile `press  [ Enter ]`.
 
-- **Im Ring** ist BLECH eine einzige Seite ("BLECH 31/32") hinter Event, danach kommt als letzte Seite
-  [Blechy](#blechy-die-letzte-seite-des-rings) (32/32), dann wieder das Pattern Menü. Eine dritte Seite des Patches steht
-  mitten im Ring: SYNC GROUP (16/32, eine Einstellung des Patterns, siehe unten) gleich hinter CHAIN REPEAT, der letzten Seite
-  des Pattern Menüs, und vor der ersten Seite des Part Menüs, das damit bei 17 beginnt. Deshalb zählt der Ring bis 32 statt
-  bis 29; auf der blauen bis 31 statt bis 28 (SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31, die blaue hat kein Sample Menü).
+- **Im Ring** ist BLECH eine einzige Seite ("BLECH 33/34") hinter Event, danach kommt als letzte Seite
+  [Blechy](#blechy-die-letzte-seite-des-rings) (34/34), dann wieder das Pattern Menü. Eine dritte Seite des Patches steht
+  mitten im Ring: SYNC GROUP (16/34, eine Einstellung des Patterns, siehe unten) gleich hinter CHAIN REPEAT, der letzten Seite
+  des Pattern Menüs, und vor der ersten Seite des Part Menüs, das damit bei 17 beginnt. Hinter der letzten Seite des Part
+  Menüs (24) kommen CUT (25) und CUT BY (26), danach STEP EDIT. Deshalb zählt der Ring bis 34 statt
+  bis 29; auf der blauen bis 33 statt bis 28 (SYNC GROUP 16/33, BLECH 32/33, Blechy 33/33, die blaue hat kein Sample Menü).
   EDIT links und rechts blättern durch den Ring. Mit EXIT beim Einschalten ist der Bildschirm nicht da und der Ring ist der
   der Firmware.
-- **In GLOBAL PARAMETERS** steht hinter der letzten Seite der Firmware (XY CALIBRATION) die Seite PLUGIN RUNTIME
-  ("Global 21/21"), **in DATA UTILITY** stehen hinter der letzten Funktion (SOFTWARE UPDATE) EXPORT ALL CUSTOMIZATIONS,
-  EXPORT ALL PLUGINS, EXPORT ALL EFFECTS und SET INIT PATTERN ("Data Util 15/18" bis "18/18"; auf der blauen, die 11 Funktionen
-  und keine Sammeldatei hat, ohne EXPORT ALL EFFECTS: 12/14 bis 14/14). Sie sehen aus wie
-  die Seiten der Firmware und gehören zum Bildschirm BLECH: EDIT blättert zwischen ihnen und den Seiten der Firmware in
-  beide Richtungen, EXIT geht dorthin, wohin es von den Seiten der Firmware geht (Global, Data Util), die Zähler der
-  Firmware zählen sie mit. Seiten in den Menüs der Firmware selbst anzulegen, hieße deren Tabellen und Zustandsmaschinen
-  zu ändern; so bleiben beide unberührt ([Messung](messungen/2026-10-29-menue-anordnung.md)).
+- **In GLOBAL PARAMETERS** steht hinter XY CALIBRATION die Seite PLUGIN RUNTIME ("Global 21/21").
+- **DATA UTILITY** öffnet mit MENU die Gruppen PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. EDIT und das Hauptrad
+  wählen die Gruppe, ENTER (Taste MENU) öffnet sie. EDIT blättert innerhalb der Gruppe im Kreis, EXIT führt zur
+  Gruppenliste auf derselben Gruppe, ein weiteres EXIT zur Ringseite DATA UTILITY. Die Liste öffnet auf der zuletzt
+  benutzten Gruppe; jede Gruppe merkt sich ihre zuletzt benutzte Funktion bis zum Ausschalten.
+  Das Schild bleibt "Data Util", der Zähler zählt in der Gruppenliste bis 5, in einer Gruppe nur deren Einträge.
+  Korgs Dateibrowser, Abfragen und Fortschrittsseiten behalten ihre Rückwege: IMPORT PATTERN kehrt zur Funktion zurück,
+  EXPORT AUDIO mit EXIT aus SELECT TYPE zur Ringseite DATA UTILITY.
+  SET INIT PATTERN gehört zu PATTERN, die drei Exporte der Anpassungen, Plugins und Effekte zu BLECH.
+  Auf der blauen enthält SAMPLE IMPORT SAMPLE und SAMPLE EDIT, auf der roten und mit Hacktribe IMPORT SAMPLE,
+  EXPORT SAMPLE und EXPORT ALL SAMPLE. SYSTEM enthält CARD FORMAT (1/3), FACTORY RESET (2/3) und SOFTWARE UPDATE (3/3).
+  Die Gruppen gelten bei aktivem BLECH-Menü und voller Funktionsliste. Ohne Karte bleibt Korgs eingeschränkte
+  flache Liste mit IMPORT PATTERN, INITIALIZE PATTERN und FACTORY RESET (1/3 bis 3/3), auch bei aktivem BLECH-Menü. Mit EXIT beim Einschalten bleibt Korgs flache Liste;
+  LPF + HPF beim Einschalten öffnet ohne Karte die eingeschränkte Dreierliste ohne Gruppen, mit Karte Korgs
+  Update-Startweg. Das BLECH-Menü bleibt bei diesem Startmodus aus. Die Gruppen ändern Korgs Funktionen nicht.
 - **ENTER auf der Seite BLECH** öffnet die Liste auf der Gruppe, aus der man zuletzt herauskam, auch nach
   einem Umweg durch die anderen Menüs.
 - **ENTER**, die Taste MENU, öffnet die Liste der Gruppen. Das Schild oben links nennt
@@ -1423,19 +1434,19 @@ Die Seiten der Gruppen:
 | Plugin, DESCRIPTION | der Zustand des Plugins unter der Beschreibung | die Beschreibung aus der `*.blech`-Datei des Plugins (die `//`-Zeilen ganz oben im Code), als Bild über den ganzen Bildschirm: oben der Name, darunter die Zeilen, unten der Stand. Das Hauptrad scrollt zeilenweise, `^` und `v` zeigen, dass es weitergeht; ENTER tut hier nichts. Ohne Datei oder ohne Beschreibung steht "no description" |
 | Plugin, je `korg.menu.add` eine Seite | die Zahl | die Einstellungen dieses Plugins: das Hauptrad ändert sie, das Plugin bekommt `menu` |
 | Plugin, REMOVE | `press  [ Enter ]` | ENTER fragt ("Enter = remove"), ein zweites ENTER nimmt es aus `e2sPlugin.all` wie ACTIVE OFF und löscht danach die `*.blech` des Plugins von der Karte (`f_unlink` der Firmware): es steht nicht mehr in der Liste, MANAGE PLUGINS meldet "removed". Bei einem Plugin, das nur eine Datei ist, wird nur die Datei gelöscht, bei einem nur in `e2sPlugin.all` nur diese neu geschrieben. Die blaue Electribe hat kein `f_unlink`: dort bleibt die Datei, MANAGE PLUGINS meldet "file stays on card". Hat sich der Ordner seit dem Öffnen der Liste geändert, wird nichts gelöscht ("folder changed") ([Messung](messungen/2026-10-30-plugin-liste-64-entfernen.md)) |
-| DATA UTILITY, EXPORT ALL CUSTOMIZATIONS | (leer, `press  [ Enter ]`; der Titel heißt "EXPORT ALL CUSTOM", der ganze Name passt nicht in die Zeile) | ENTER oder WRITE schreibt die Anpassung als `KORG/blechtribe/e2sCustom.all`: derselbe Satz wie die Einstellungsdatei, ohne die Liste der Prüfsummen der Plugins, und meldet "exported". Beim Start liest noch nichts diese Datei; kopiert über `settings.a.bin` liest sie der Einstellungslader, und die Anpassung ist zurück |
-| DATA UTILITY, EXPORT ALL EFFECTS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt die Presets und Modulationstypen, wie die Firmware sie gerade im RAM hält, zurück in die Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` (IFX, MFX und Modulation aus dem [Baukasten](glossary.md#baukasten)): jeder Eintrag bleibt an seinem Platz, mit seinem `.e2fx`-Text, den der Editor zurückliest; die Prüfsumme wird neu. Gibt es keine Sammeldatei, legt es eine an (Einträge ohne Text, die lässt der Baukasten beim Laden aus). Eine vorhandene Datei nur, wenn sie beim Einschalten geladen wurde: "bad e2sFx.all", wenn sie seitdem eine andere oder kaputt ist, dann wird nichts geschrieben. Rot und blau (Korgs 2.02 mit dem BLECH-Satz) |
-| DATA UTILITY, EXPORT ALL PLUGINS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt alle geladenen Plugins als `e2sPlugin.all`, Byte für Byte so, wie der Browser sie packt, und speichert danach die Einstellungen mit (ausgeschaltete Plugins bleiben aus) |
+| DATA UTILITY, BLECH, EXPORT ALL CUSTOMIZATIONS | (leer, `press  [ Enter ]`; der Titel heißt "EXPORT ALL CUSTOM", der ganze Name passt nicht in die Zeile) | ENTER oder WRITE schreibt die Anpassung als `KORG/blechtribe/e2sCustom.all`: derselbe Satz wie die Einstellungsdatei, ohne die Liste der Prüfsummen der Plugins, und meldet "exported". Beim Start liest noch nichts diese Datei; kopiert über `settings.a.bin` liest sie der Einstellungslader, und die Anpassung ist zurück |
+| DATA UTILITY, BLECH, EXPORT ALL EFFECTS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt die Presets und Modulationstypen, wie die Firmware sie gerade im RAM hält, zurück in die Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` (IFX, MFX und Modulation aus dem [Baukasten](glossary.md#baukasten)): jeder Eintrag bleibt an seinem Platz, mit seinem `.e2fx`-Text, den der Editor zurückliest; die Prüfsumme wird neu. Gibt es keine Sammeldatei, legt es eine an (Einträge ohne Text, die lässt der Baukasten beim Laden aus). Eine vorhandene Datei nur, wenn sie beim Einschalten geladen wurde: "bad e2sFx.all", wenn sie seitdem eine andere oder kaputt ist, dann wird nichts geschrieben. Rot und blau (Korgs 2.02 mit dem BLECH-Satz) |
+| DATA UTILITY, BLECH, EXPORT ALL PLUGINS | (leer, `press  [ Enter ]`) | ENTER oder WRITE schreibt alle geladenen Plugins als `e2sPlugin.all`, Byte für Byte so, wie der Browser sie packt, und speichert danach die Einstellungen mit (ausgeschaltete Plugins bleiben aus) |
 | GAMES oder TOOLS, eine App je Seite | ENTER=OPEN | ENTER oder WRITE öffnet die App ("Apps und das Display"); steht das Plugin auf OFF oder ist es ausgefallen, zeigt der Wert OFF oder FAULT |
 | CUSTOMIZATION, DISPLAY | ENTER | öffnet die Seiten des Display-Lichts; EXIT führt zurück auf DISPLAY |
 | DISPLAY, BACKLIGHT HUE, SAT, BRIGHT | HUE 0 bis 95, SAT und BRIGHT 0 bis 15 | Farbe des Display-Lichts: HUE läuft einmal um den Farbkreis (16 Schritte je Rot, Gelb, Grün, Cyan, Blau, Magenta und der Weg dazwischen), SAT ist die Sättigung, BRIGHT die Helligkeit; gespeichert bleibt Rot, Grün, Blau zu je 0 bis 15; ohne Einstellung steht STOCK da (das Weiß der Firmware), volle Helligkeit ohne Sättigung ist wieder STOCK; ein Schritt, der dieselbe Farbe ergäbe, springt zum nächsten, der sie ändert; gilt sofort; nach WRITE leuchtet das Display beim Einschalten in den Kanälen der Farbe (ein Kanal leuchtet dort, wenn er mindestens halb so stark ist wie der stärkste, Gelb statt Weiß bei HUE 15, SAT 13, BRIGHT 14), auf der roten schon vor dem Startbild, auf der blauen kurz nachdem es erscheint, Zwischenstufen erst, wenn das Menü geladen ist ([Messung](messungen/2026-10-29-hintergrundlicht-beim-start.md)) |
 | DISPLAY, INTENSITY | 0 bis 15 | Helligkeit des Display-Lichts über alle drei Farben, die Mischung bleibt; 0 ist kein Licht, 15 die volle Farbe; gilt sofort |
 | DISPLAY, DISPLAY INVERT | OFF, ON | kehrt das Display um: helle Punkte dunkel und dunkle hell (Befehl `0xA7` an den Display-Baustein, `0xA6` stellt zurück); gilt sofort; ON ist die Vorgabe (eine helle Spur auf dunklem Grund schmiert weniger als eine dunkle), eine Einstellungsdatei aus 1.2 ohne das Bit bleibt bei OFF |
-| DISPLAY, LOAD METER | OFF, ON | zeigt auf dem Hauptbildschirm links neben dem Kartensymbol die Last des Hauptprozessors in Prozent (0 bis 99, einmal pro Sekunde): der Anteil der Zeit, in der er nicht in seiner Leerlaufschleife schläft. Nicht im Menü, in Fenstern der Firmware oder bei offener App; gilt sofort; OFF ist die Vorgabe. ON wird in Byte 7 der Einstellungsdatei gespeichert (Version 4), [Messung](messungen/2026-11-14-energie-befunde.md) |
+| DISPLAY, LOAD METER | OFF, ON | zeigt auf dem Hauptbildschirm links neben dem Kartensymbol die Last des Hauptprozessors in Prozent (0 bis 99, einmal pro Sekunde): der Anteil der Zeit, in der er nicht in seiner Leerlaufschleife schläft. Schläft er in der Sekunde gar nicht, steht statt 100 `OL` (overload) da. Nicht im Menü, in Fenstern der Firmware oder bei offener App; gilt sofort; OFF ist die Vorgabe. ON wird in Byte 7 der Einstellungsdatei gespeichert (Version 4), [Messung](messungen/2026-11-14-energie-befunde.md) |
 | DISPLAY, BATTERY % | ON, OFF | zeigt auf dem Hauptbildschirm direkt links neben dem Batteriesymbol den Ladestand in ganzen Prozent mit `%` (0 bis 100 %), nur auf Batterie und nur mit Global BATTERY TYPE Alkali; am Netzteil und mit Ni-MH nichts. Der Wert ist geglättet, ein kurzer Einbruch ändert ihn kaum. Die Umrechnung folgt einer am Gerät gemessenen Entladekurve (Alkali, POWER SAVE an; 100 % bei frischen Zellen, ein Stück in der Mitte ist geschätzt). Nicht im Menü, in Fenstern der Firmware oder bei offener App; gilt sofort; ON ist die Vorgabe. OFF wird in Byte 7 der Einstellungsdatei gespeichert (Version 4). Solange die Zahl gezeigt wird, steht das Kartensymbol auf dem Hauptbildschirm links davon (Spalten 94 bis 99, LOAD METER davor); ohne Zahl (Netzteil, Ni-MH, OFF) und in den Menüs an seiner gewohnten Stelle, [Messung](messungen/2026-11-16-batterie-prozent.md) |
 | CUSTOMIZATION, POWER SAVE | ENTER | öffnet die Seiten für den Energiesparmodus (DISPLAY LIGHT und LED DIMMING wirken nur auf Batterie, IDLE SAVE mit ON auch am Netzteil); EXIT führt zurück auf POWER SAVE |
 | POWER SAVE, DISPLAY LIGHT | STOCK, 1 bis 15 | das Display-Licht im Energiesparmodus: STOCK ist das Dimmen der Firmware, 1 bis 15 die eigene Farbe, 1 leuchtet mit 3 von 15, 15 voll |
-| POWER SAVE, LED DIMMING | 0 bis 100 % | wie stark der Energiesparmodus Pads, Tasten und Regler-LEDs dimmt: 0 % gar nicht, 100 % aus, jede Stufe dazwischen sichtbar dunkler als die vorige (eine Kurve für das Auge, keine lineare Skala), 75 % ist die Vorgabe; die Regler-LEDs mit KNOB LEDS ON wie alle anderen; gilt sofort, WRITE behält es |
+| POWER SAVE, LED DIMMING | 0 bis 5 | wie hell Pads, Tasten und Regler-LEDs im Energiesparmodus bleiben: 5 nicht gedimmt, 1 am dunkelsten (die LEDs leuchten noch), 0 aus, jede Stufe sichtbar heller als die darunter (eine Kurve für das Auge, keine lineare Skala), 2 ist die Vorgabe; die Regler-LEDs mit KNOB LEDS ON wie alle anderen; gilt sofort, WRITE behält es |
 | POWER SAVE, IDLE SAVE | OFF, ON, BATTERY ONLY | ohne Bedienung dimmen Displaylicht und LEDs nach 2, 3 und 4 Minuten auf 75, 50 und 25 %, nach 5 Minuten gehen sie aus: mit ON am Netzteil und auf Batterie, mit BATTERY ONLY nur auf Batterie. Mit BATTERY ONLY bleibt das Gerät am Netzteil wach, Einstecken weckt ein gedimmtes Gerät sofort, nach dem Abziehen laufen die 2 Minuten von vorn. Tasten, Pads, Regler, Drehgeber, Touchpad, Power-Taste, MIDI-Noten und Controller (nicht die Clock), PLAY und Aufnahme (nicht Pause), Fernbedienungs-Befehle, `korg.pressKey` und `korg.system.keepAwake()` halten wach. Der erste Druck einer Taste oder eines Pads, ein Drehgeber-Schritt oder ein Touchpad-Griff im gedimmten oder dunklen Zustand weckt nur und wird ganz verschluckt (Drücken und Loslassen, beim Touchpad bis zum Loslassen); was vorher schon gedrückt war, geht bis zum Loslassen weiter an die Firmware. Ein Regler weckt und wirkt sofort wie immer (KNOB MODE entscheidet). Nie heller als der Energiesparmodus der Firmware, der Testmodus geht vor. BATTERY ONLY ist die Vorgabe ohne Einstellungsdatei, eine Datei von vorher behält ihr ON oder OFF; OFF steht in Byte 7 der Einstellungsdatei (Version 4), BATTERY ONLY in Bit 7 von Byte 6 (Version 6), [Messung](messungen/2026-11-14-energie-befunde.md) |
 | CUSTOMIZATION, LED | ENTER | öffnet die Seiten der unteren LEDs; EXIT führt zurück auf LED |
 | LED, BOTTOM LEDS | METER, COLOR, OFF | die vier unteren RGB-LEDs: METER ist die Pegelanzeige, COLOR eine feste Farbe, OFF dunkel; gilt sofort |
@@ -1443,15 +1454,16 @@ Die Seiten der Gruppen:
 | LED, METER STILL, LOW, MID, LOUD | STOCK, WHITE, RED, GREEN, BLUE, YELLOW, CYAN, PINK (STILL und LOUD: RAINBOW, STILL: zusätzlich OFF) | die Farbe der Pegelanzeige je Zone, aufgeteilt wie in der Firmware: STILL ohne Pegel, LOW, MID, LOUD; STOCK ist die Farbe der Firmware (weiß, blau, grün, rot); STILL und LOUD haben dahinter noch RAINBOW, die Farbe läuft flüssig durch Rot, Grün und Blau: bei STILL in rund 3,5 s einmal rundum, bei LOUD einmal je Takt im Tempo des Patterns (bei 128 BPM rund 1,9 s); STILL OFF lässt die Anzeige ohne Pegel dunkel |
 | LED, KNOB LEDS | ON, OFF | die LEDs hinter den Reglern VALUE, SAMPLE/OSC, CUTOFF, MOD TYPE und IFX TYPE: ON wie in der Firmware, OFF hält sie dunkel, alles andere bleibt; gilt sofort, WRITE behält es (Bit 6 von Byte 5 der Einstellungsdatei heißt OFF); ohne Datei ON; EXIT beim Einschalten: wie in der Firmware; nur wo der Satz den Patch pad-colors hat; Hacktribe, rot und blau, im Emulator geprüft, am Gerät nicht ([Messung](messungen/2026-11-12-knopf-leds.md)) |
 | CUSTOMIZATION, PAD COLOR | ENTER | öffnet die Seiten der Pad-Farben; nur wo der Satz den Patch pad-colors hat ([Messung](messungen/2026-10-17-pad-farben.md)) |
-| PAD COLOR, PAD COLOR | RED, BLUE, PINK | die Farbe, in der die Pads zeigen, was die Firmware rot zeigt (Part spielt, Pad gedrückt, Schritt); gilt sofort, WRITE behält sie; RED ist die Vorgabe. Im SEQUENCER-Modus zeigt ein Step, der die Note des vorigen per TIE weiterspielt, einen Schweif in Pink, der über die Länge der Note ausläuft; überlappen sich gebundene Noten, addiert sich ihre Helligkeit ([Messung](messungen/2026-10-19-gate-schweif.md)). |
-| PAD COLOR, SELECT COLOR | RED, BLUE, PINK | die Farbe des gewählten Parts, nie die von PAD COLOR; leuchten beide, zeigt das Pad die Farbe von OVERLAP; BLUE ist die Vorgabe |
+| PAD COLOR, PAD COLOR | RED, BLUE, PINK | die Farbe, in der die Pads zeigen, was die Firmware rot zeigt (Part spielt, Pad gedrückt, Schritt); gilt sofort, WRITE behält sie; RED ist die Vorgabe. Ein Step, der eine Note per TIE vom vorigen weiterspielt, leuchtet wie in der Firmware. |
+| PAD COLOR, SELECT COLOR | RED, BLUE, PINK | die Farbe des gewählten Parts, nie die von PAD COLOR; leuchten beide, zeigt das Pad die Farbe von OVERLAP; BLUE ist die Vorgabe. Im SEQUENCER-Modus tauscht das Pad des gewählten Parts die Farben seines Steps: leer in SELECT COLOR, eine Note in der Farbe von OVERLAP, ein Akkord in PAD COLOR ([Messung](messungen/2026-10-19-poly-pads-pink.md)) |
 | PAD COLOR, OVERLAP | AUTO, RED, BLUE, PINK | die Farbe eines Pads, das zugleich leuchtet und gewählt ist; AUTO ist die dritte Farbe, die weder PAD COLOR noch SELECT COLOR ist |
 | CUSTOMIZATION, SPLASH | ENTER | öffnet die drei Seiten des Startbilds; EXIT führt zurück auf SPLASH. Nur wo der Satz den Startbild-Editor hat |
-| SPLASH, SPLASH IMPORT | Rad, ENTER | zeigt die `.bmp`-Dateien direkt in `KORG/blechtribe/` wie der Dateibrowser von IMPORT SAMPLE (drei Zeilen, Name ohne `.bmp`, ein Name mit mehr als 11 Zeichen auf 11 gekürzt mit "..", der Zähler im Kopf zählt die Dateien, ohne Datei steht NO .BMP FILE; keine Unterordner, keine Namen mit Punkt vorn wie die `._` von macOS), das Rad blättert in der Reihenfolge des Ordners. ENTER liest die gezeigte Datei (128 x 64 Pixel, 1 Bit je Pixel, unkomprimiert; gezeichnet wird die dunklere Farbe) und speichert sie als Startbild wie WRITE im Startbild-Editor; ab dem nächsten Start zu sehen. Meldet "loaded", "no .bmp file" oder "not 128x64 1 bit" (dann bleibt alles, wie es war). Nur wo der Satz den Startbild-Editor hat, also nicht auf der blauen |
+| SPLASH, SPLASH IMPORT | ENTER, Rad, ENTER, EXIT | zeigt erst nur den Eintrag (`press  [ Enter ]`), so wie SPLASH RESET; ENTER öffnet den Dateibrowser, EXIT schließt ihn wieder und bleibt auf SPLASH IMPORT. Der Browser zeigt die `.bmp`-Dateien direkt in `KORG/blechtribe/` wie der Dateibrowser von IMPORT SAMPLE (drei Zeilen, Name ohne `.bmp`, ein Name mit mehr als 11 Zeichen auf 11 gekürzt mit "..", der Zähler im Kopf zählt die Dateien, ohne Datei steht NO .BMP FILE; keine Unterordner, keine Namen mit Punkt vorn wie die `._` von macOS), das Rad blättert in der Reihenfolge des Ordners. ENTER liest die gezeigte Datei (128 x 64 Pixel, 1 Bit je Pixel, unkomprimiert; gezeichnet wird die dunklere Farbe) und speichert sie als Startbild wie WRITE im Startbild-Editor; ab dem nächsten Start zu sehen; danach schließt der Browser und der Eintrag zeigt "loaded". Meldet "loaded", "no .bmp file" oder "not 128x64 1 bit" (dann bleibt alles, wie es war). Nur wo der Satz den Startbild-Editor hat, also nicht auf der blauen |
 | SPLASH, SPLASH DRAW | ENTER | öffnet den Startbild-Editor (eine Seite des Global-Bildschirms, die nur von hier aus erreichbar ist): Rad bewegt den Cursor nach links und rechts, mit gehaltenem SHIFT hoch und runter, MENU kippt das Pixel, gehalten malt es dessen neue Farbe überall hin, wo der Cursor langläuft, WRITE speichert, EXIT verlässt den Editor. Nur wo der Satz den Startbild-Editor hat |
 | SPLASH, SPLASH RESET | ENTER | verwirft das gespeicherte Startbild (Import oder Editor), ab sofort und bei jedem weiteren Start kommt wieder das Startbild der Firmware; die Seite sagt "original back". Nur wo der Satz den Startbild-Editor hat |
 | FEATURES, PATTERN CONFIRM | ON, OFF | ON: ein anderes Pattern, das am Rad gewählt wird, wartet beim Spielen auf MENU (ENTER) und startet am Sequenzende; OFF: die Firmware wie ohne den Patch Patternwechsel; gilt sofort, ON ist die Vorgabe (auch ohne Datei); OFF steht als Bit 2 der Flags in der Einstellungsdatei Die Taste MENU zeigt, wo man drücken muss: sie blinkt, solange ein Pattern nur angesehen ist (VIEW:, auch gestoppt mit ungespeicherten Änderungen), und leuchtet, sobald es bestätigt ist (NEXT:), bis zum Wechsel; danach ist sie wieder so, wie die Firmware sie hatte. Dabei zeigen die Pads und, nach EDIT, die Info-Texte (OSC, Pitch und so weiter) das Pattern, das angesehen oder bestätigt ist ([Messung](messungen/2026-10-25-pattern-ansicht.md)). Die Pads gehören dann diesem Pattern und haben eine eigene Farbe: PART MUTE schaltet seine Mutes, die es beim Wechsel mitnimmt ([Messung](messungen/2026-10-29-vorschau-pads.md)). Der erste Druck auf ein Pad holt den Part mit Copy Part sofort ins laufende Pattern, nicht stumm, ohne Wechsel; danach schaltet sein Pad ihn dort ([Messung](messungen/2026-10-30-vorschau-part-reinholen.md)). |
-| Ring, SYNC GROUP | OFF, 1 bis 999 | eine eigene Seite im Ring (16/32), gleich hinter CHAIN REPEAT, der letzten Seite des Pattern Menüs, und vor dem Part Menü (EDIT rechts von dort, EDIT links von der ersten Seite des Part Menüs; das Schild sagt "Pattern"), auf beiden Electribes ([blau](messungen/2026-10-24-blau-sync-group.md)): die Sync Group des Patterns im RAM; das Hauptrad ändert sie, WRITE öffnet das Speichern des Patterns wie auf den Seiten des Pattern Menüs, gespeichert wird sie mit dem Pattern. Läuft ein Pattern, startet ein anderes Pattern derselben Gruppe am Rad ohne MENU am Sequenzende (unten NEXT:), eines außerhalb der Gruppe wartet wie immer auf MENU; gestoppt lädt das Rad ein Pattern der Gruppe auch dann sofort, wenn das Pattern ungespeicherte Änderungen hat ([Messung](messungen/2026-10-25-sync-ungespeichert.md)); beim Wechsel zwischen zwei Patterns einer Gruppe geht der Stand des Patterns mit, das gespielt hat, verändert oder nicht: Part-Mutes und Klang der Parts (Sample, Filter, Modulation, Pitch, Amp, IFX und die übrigen Part-Werte), Tempo, Swing, Lautstärke, das MFX-Pad mit HOLD, auch zurück; die Effekttypen MFX 1 und MFX 2 bleiben die des neuen Patterns; die Patterns einer Gruppe spielen wie eines (nur im RAM). Steps, Motion, Länge, Beat, Tonart, Tonleiter und Chord Set bleiben die des neuen Patterns. OFF (0) heißt keine Gruppe, kein Abgleich ([Messung](messungen/2026-10-19-sync-groups.md), [Menüs](messungen/2026-10-22-sync-und-menues.md)) |
+| Ring, CUT und CUT BY | OFF, 1 bis 16 | zwei Seiten hinter der letzten Seite des Part Menüs (25/34 und 26/34, auf der blauen 25/33 und 26/33), vor STEP EDIT; der Reiter sagt "Part", unten links steht die gewählte Part wie im Part Menü. Jede Part hat einen eigenen CUT und CUT BY, das Hauptrad stellt den Wert der gewählten Part ein, eine andere Part wählt man mit ihrem Pad. Spielt eine Part mit CUT 3 eine Note, verstummen alle anderen Parts mit CUT BY 3, ob die Note vom Sequencer, vom Pad, von Gate Arp oder über MIDI kommt. So schneidet etwa eine geschlossene Hi-Hat die offene ab. Eine Part schneidet sich nie selbst; spielt die geschnittene Part auf demselben Step, klingt ihre eigene Note trotzdem. OFF (0) schneidet nichts und lässt nichts schneiden. Beide Werte gehören zum Pattern: WRITE öffnet das Speichern des Patterns, sie bleiben nach einem Patternwechsel und nach dem Ausschalten. Auf beiden Electribes; mit EXIT beim Einschalten fehlen die Seiten und es wird nichts geschnitten. Idee aus [#858](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/858), [Messung](messungen/2026-12-07-cut-gruppen.md) |
+| Ring, SYNC GROUP | OFF, 1 bis 999 | eine eigene Seite im Ring (16/34), gleich hinter CHAIN REPEAT, der letzten Seite des Pattern Menüs, und vor dem Part Menü (EDIT rechts von dort, EDIT links von der ersten Seite des Part Menüs; das Schild sagt "Pattern"), auf beiden Electribes ([blau](messungen/2026-10-24-blau-sync-group.md)): die Sync Group des Patterns im RAM; das Hauptrad ändert sie, WRITE öffnet das Speichern des Patterns wie auf den Seiten des Pattern Menüs, gespeichert wird sie mit dem Pattern. Läuft ein Pattern, startet ein anderes Pattern derselben Gruppe am Rad ohne MENU am Sequenzende (unten NEXT:), eines außerhalb der Gruppe wartet wie immer auf MENU; gestoppt lädt das Rad ein Pattern der Gruppe auch dann sofort, wenn das Pattern ungespeicherte Änderungen hat ([Messung](messungen/2026-10-25-sync-ungespeichert.md)); beim Wechsel zwischen zwei Patterns einer Gruppe geht der Stand des Patterns mit, das gespielt hat, verändert oder nicht: Part-Mutes und Klang der Parts (Sample, Filter, Modulation, Pitch, Amp, IFX und die übrigen Part-Werte), Tempo, Swing, Lautstärke, das MFX-Pad mit HOLD, auch zurück; die Effekttypen MFX 1 und MFX 2 bleiben die des neuen Patterns; die Patterns einer Gruppe spielen wie eines (nur im RAM). Steps, Motion, Länge, Beat, Tonart, Tonleiter und Chord Set bleiben die des neuen Patterns. OFF (0) heißt keine Gruppe, kein Abgleich ([Messung](messungen/2026-10-19-sync-groups.md), [Menüs](messungen/2026-10-22-sync-und-menues.md)) |
 | Pattern Menü, BEAT | 8, 16, 32, 8 Tri, 16 Tri | das Rad geht in dieser Reihenfolge, im Pattern bleiben Korgs Zahlen (0 16, 1 32, 2 8 Tri, 3 16 Tri) und 4 für 8, alte Patterns behalten ihren Wert; der neue Wert `8` macht jeden Step zur Achtel: das Pattern läuft doppelt so lang, bei 160 BPM wie BEAT 16 bei 80 BPM, MIDI Clock und TAP-LED bleiben beim echten Tempo, mit externer Clock 12 Pulse je Step; wird mit dem Pattern gespeichert; Gate Arp, Export und Slices folgen dem Step; auf Korgs Firmware ohne BLECHTRIBE läuft ein solches Pattern mit einem Step alle 2 ms; rot und blau ([Messung](messungen/2026-10-29-beat-achtel.md)) |
 | FEATURES, TAP MOTION | OFF, ON, ONCE | ON: TAP schaltet die aufgenommene Motion Sequence des gewählten Parts an und aus, TAP länger als 0,3 s gehalten schaltet nur, solange es gehalten ist, beim Loslassen zurück; OFF: TAP ist wieder das Tap-Tempo der Firmware; ONCE (Wert 2 des Einstellungsworts): eine mit TAP eingeschaltete Bewegung spielt bis zum Ende des Patterns und geht dann aus; gilt sofort, ON ist die Vorgabe (auch ohne Datei); OFF steht als Bit 3, ONCE als Bit 5 der Flags in der Einstellungsdatei (Bit 3 gewinnt) |
 | FEATURES, NOTE ASSIST | ON, OFF | ON: im KEYBOARD-Modus leuchten nach einer Note die Pads der passenden Noten rosa, je besser sie passen, desto heller (Prim und Quinte, dann Terzen, Quarte und ein Tonleiterschritt, dann Sexten); gestoppt oder pausiert bleiben sie stehen, beim Spielen blenden sie aus, die schwachen zuerst; im CHORD-Modus (Skalen mit sieben Tönen) zeigen die Pads ebenso, welche Akkorde gut folgen ([Messung](messungen/2026-10-15-note-assistant.md), [Helligkeit und Ausblenden](messungen/2026-10-19-notenassistent-helligkeit.md)); OFF: die Pads wie in der Firmware; gilt sofort, ON ist die Vorgabe (auch ohne Datei); OFF steht als Bit 4 der Flags in der Einstellungsdatei |
@@ -1463,7 +1475,9 @@ Die Seiten der Gruppen:
 | FEATURES, KEY PADS | ON, OFF | ON: KEYBOARD gehalten + Pad setzt den KEY (chromatisch in Pad-Reihenfolge: Pad 1 C bis Pad 12 B, Pads 13 bis 16 transponieren die Parts mit SCALE MODE ON und die Tastatur um -1, 0, +1 oder +2 Oktaven, Pad 14 ist keine Verschiebung wie nach dem Start), das Wertefenster der Firmware zeigt ihn; OFF: die Pads wie in der Firmware (KEYBOARD + Pad 13 wählt still Part 13); gilt sofort, WRITE behält es (Bit 4 von Byte 5 der Einstellungsdatei heißt OFF); ohne Datei ON; Hacktribe, rot und blau, im Emulator geprüft, am Gerät nicht ([Messung](messungen/2026-11-07-key-pads-eingebaut.md), [Belegung](messungen/2026-11-08-key-pads-chromatisch.md)) |
 | FEATURES, FILTER TOGGLE | ON, OFF | ON: SHIFT + LPF, HPF oder BPF schaltet das Filter des gewählten Parts aus und wieder an, mit dem Typ, den die Taste zuletzt hatte; OFF: SHIFT + Filtertaste wie in der Firmware; gilt sofort, WRITE behält es (Bit 5 von Byte 5 der Einstellungsdatei heißt OFF); ohne Datei ON; Hacktribe, rot und blau, im Emulator geprüft, am Gerät nicht ([Messung](messungen/2026-11-08-filter-toggle-eingebaut.md)) |
 | FEATURES, AUTO SAVE | ON, OFF | ON: wer GLOBAL PARAMETERS (oder PLUGIN RUNTIME dahinter) verlässt und dort einen Wert geändert hat, dem speichert BLECHTRIBE die Global-Werte mit demselben Auftrag wie WRITE dort (die Firmware zeigt rund eine Sekunde ihr Fenster "Writing...", wie nach WRITE); wer das BLECH-Menü verlässt und eine Einstellung geändert hat, dem schreibt es die Einstellungsdatei wie WRITE; ohne Änderung wird nichts geschrieben, Patterns bleiben bei WRITE; OFF: nur WRITE speichert, wie in der Firmware; gilt sofort, ON ist die Vorgabe (auch ohne Datei); OFF steht als Bit 7 von Byte 5 der Einstellungsdatei, ein BLECHTRIBE vor 1.5 verwirft eine Datei mit diesem Bit; das Ausschalten von AUTO SAVE selbst behält erst WRITE ([Messung](messungen/2026-11-09-auto-save.md)) |
-| DATA UTILITY, SET INIT PATTERN | FACTORY, 1 bis 250 | das Pattern, das DATA UTILITY > INITIALIZE PATTERN als Vorlage nimmt; FACTORY ist die Vorlage der Firmware; gilt sofort und bleibt über das Ausschalten (Global-Byte 247, kein WRITE nötig); nur wo der Satz den Patch init-pattern hat (rot) ([Messung](messungen/2026-10-28-init-pattern.md)) |
+| DATA UTILITY, PATTERN, SET INIT PATTERN | FACTORY, 1 bis 250 | das Pattern, das DATA UTILITY > PATTERN > INITIALIZE PATTERN als Vorlage nimmt; FACTORY ist die Vorlage der Firmware; gilt sofort und bleibt über das Ausschalten (Global-Byte 247, kein WRITE nötig); nur wo der Satz den Patch init-pattern hat (rot) ([Messung](messungen/2026-10-28-init-pattern.md)) |
+
+**Working...** Was im Menü BLECH spürbar dauert, zeigt das Fenster "Working..." der Firmware, wie Korgs eigenes Speichern: das Öffnen der Plugin-Liste, ACTIVE ON und OFF, EXPORT ALL EFFECTS, WRITE, SPLASH IMPORT und SPLASH RESET, IMPORT SAMPLE der blauen und das Lesen der Karte nach dem Einstecken. Die Liste der Plugins dauert mit der Zahl der Dateien im Ordner `Plugin` gleichmäßig länger: den Kopf jeder Datei liest die Firmware an ihrem Eintrag im Ordner, ohne den Pfad noch einmal zu suchen (im Emulator 1, 10, 30, 60 Dateien: 5, 23, 46, 90 gelesene Blöcke, 20, 38, 60, 106 ms; Quelle: Messung im Emulator, ohne Wartezeit der Karte).
 
 **TAP MOTION ONCE:** wie der Patch das Ende des Patterns erkennt und warum der Haken in der UiTask sitzt, steht in
 [Effekte](hintergrund/effekte.md#tap-motion-einmal-abspielen-once).
@@ -1512,7 +1526,7 @@ Flash geschrieben. Aufbau, 24 bis 280 Byte:
   es gesetzt ist).
 - Version 3 ist die Grundform. Version 4 wird geschrieben, wenn LOAD METER ON, IDLE SAVE OFF oder BATTERY % OFF gesetzt ist
   (Byte 7 ist dann ein zweites Byte mit Schaltern, die Anzahl steht allein in Byte 6), Version 5, wenn TUBE ASYM von seiner Vorgabe
-  abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE bis 1.4.8 liest sie nicht). Ein BLECHTRIBE, das die Version nicht kennt, nimmt die andere Kopie oder die Standardwerte.
+  abweicht, Version 6 mit IDLE SAVE BATTERY ONLY (Bit 7 von Byte 6, die Anzahl steht dann in den Bits 0 bis 6; BLECHTRIBE vor 1.5 liest sie nicht, 1.4.10 liest bis Version 5). Ein BLECHTRIBE, das die Version nicht kennt, nimmt die andere Kopie oder die Standardwerte.
 - Die Liste der Prüfsummen hat höchstens 64 Einträge. Für jedes ausgeschaltete Plugin steht seine Prüfsumme invertiert darin, ein
   älteres BLECHTRIBE liest sie als Prüfsumme, die nie passt ([Messung](messungen/2026-10-18-plugin-bleibt-aus.md)). Ist die Liste
   voll, fliegt zuerst der älteste Eintrag raus, der zu keinem geladenen Plugin gehört (ein Plugin, das nicht mehr auf der Karte
@@ -1543,8 +1557,8 @@ die Karte lesbar ist, eine Einstellung von der Karte kann es nicht mehr ändern.
 ## Blechy, die letzte Seite des Rings
 
 Blechy, das heruntergekommene Nasenwesen, ist kein Plugin. Er ist in BLECHTRIBE eingebaut und hat die
-**letzte Seite im EDIT Ring** der Firmware: hinter Event und BLECH, vor dem Pattern Menü ("32/32"; auf der
-blauen "31/31"). Vom Pattern Menü aus erreicht man ihn mit EDIT links auf dessen erster Seite. Auf der Seite steht er sofort da, live:
+**letzte Seite im EDIT Ring** der Firmware: hinter Event und BLECH, vor dem Pattern Menü ("34/34"; auf der
+blauen "33/33"). Vom Pattern Menü aus erreicht man ihn mit EDIT links auf dessen erster Seite. Auf der Seite steht er sofort da, live:
 kein Untermenü, kein `press  [ Enter ]`, das ganze Display gehört ihm (die Seitenzahl ist dabei nicht zu sehen).
 
 - **Wie jede Seite des Rings:** EDIT links geht zu BLECH, EDIT rechts zum Pattern Menü, EXIT zum
@@ -1883,6 +1897,11 @@ Vorschau; eine Zeile, die mit `korg.` beginnt (zum Beispiel
 Alles andere ist JavaScript mit `KORG` für den Emulator. Die Konsole spricht immer mit dem
 Emulator, `start` schaltet ihn ein. Der Schalter „An echtes Gerät weiterleiten“ oben rechts lässt ein
 Skript nach bestandener Probe im Emulator an die verbundene Electribe gehen.
+Ist eine echte Electribe verbunden und der Emulator aus, gehen Tasten, Regler, Pads, Touchpad,
+Drehgeber und das Lesen des Displays (`KORG.screen.get`, `KORG.screen.state`) direkt ans Gerät
+(derselbe Weg wie die Zeichnung im Emulator-Bereich). Was ins Gerät schreibt oder Code ausführt
+(`KORG.exec`, `KORG.screen.set`, `KORG.ram`), wird mit einer Erklärung abgelehnt, das geht nur nach
+einer Probe im Emulator. Jeder Fehler eines Befehls steht als Zeile in der Konsole, nie als Toast.
 
 ## Stand
 
@@ -1929,8 +1948,8 @@ virtueller Karte oder in [Unicorn](glossary.md#unicorn) ohne Firmware, nicht am 
   ([Messung](messungen/2026-10-14-skript-snake.md), [Apps](messungen/2026-10-14-plugin-apps.md)).
 - Apps und Display (`tools/patch/script_app.s`, [Messung](messungen/2026-10-14-plugin-apps.md)):
   das Laden ändert das Display nicht, eine App öffnet im Menü unter GAMES oder TOOLS und
-  zeichnet erst dann, EXIT schließt sie und der Hauptbildschirm ist danach Pixel für Pixel
-  der eines Geräts ohne App, EXIT lässt sich nicht abfangen (App und `korg.display.take()`),
+  zeichnet erst dann, EXIT schließt sie und zeigt das Menü BLECH auf ihrem Eintrag (ENTER öffnet sie wieder), ein
+  zweites EXIT den Hauptbildschirm, Pixel für Pixel der eines Geräts ohne App, EXIT lässt sich nicht abfangen (App und `korg.display.take()`),
   ein Plugin ohne Display zeichnet nichts.
 - Blechy ist in BLECHTRIBE eingebaut, die letzte Seite des Rings: im Emulator ohne Karte geladen, winkt nach etwa einer
   Sekunde einmal je Landung, geht dann über das Display, redet an den Rändern, antippen, streicheln, bei PLAY in die Mitte,
@@ -1946,9 +1965,9 @@ virtueller Karte oder in [Unicorn](glossary.md#unicorn) ohne Firmware, nicht am 
   Plugin-Laufzeit mit Menü, Kartenordner `blechtribe`, Blech-Startbild) ist gebaut
   und im Emulator geprüft ([Gerätedatei](geraetetests/blech-datei.md)).
 
-Der Platz im Abbild: VM und aller Code der Laufzeit ab `0xC0150300`, Laufzeit ab `0xC01AE000`, Pool
-`0xC01D7000` bis `0xC01F7000`, alles in dem Bereich, der in den eigenen Abbildern
-FF ist (offline gemessen). Der Block von Blechy liegt außerhalb davon bei `0xC0184000`
+Der Platz im Abbild: VM und aller Code der Laufzeit ab `0xC0150300`, Laufzeit ab `0xC01AE000`,
+alles in dem Bereich, der in den eigenen Abbildern FF ist (offline gemessen). Der Pool liegt
+außerhalb des Abbilds bei `0xC276F000` bis `0xC278F000`. Der Block von Blechy liegt außerhalb davon bei `0xC0184000`
 (9940 Byte), im FF-Lauf `0xC01720B0` bis `0xC01A0000`, in dem auch der Patternwechsel und
 der Ladebalken liegen; dort ist am Gerät noch nichts geprüft.
 
@@ -1987,10 +2006,9 @@ gespielt hat, sagt sie selbst. Die Schrittliste für einen eigenen Test:
   von MANAGE PLUGINS zeigt höchstens 64 Plugin-Dateien und sagt mit LIST FULL, wenn es mehr gibt
   ([Messung](messungen/2026-10-14-blech-menue.md), [64 Dateien](messungen/2026-10-30-plugin-liste-64-entfernen.md)); wie lange das Öffnen mit vielen Dateien
   am Gerät dauert, ist offen (im Emulator 0,9 s bei 64).
-- **Seiten in GLOBAL PARAMETERS und DATA UTILITY:** sie sind Seiten des Bildschirms BLECH, die EDIT an den Rändern
-  der Firmware-Seiten erreicht (Haken auf die Slots EDIT links und rechts von Bildschirm 9 und 15). Die Funktionsliste
-  von DATA UTILITY selbst ist eine Zustandsmaschine mit einer Sprungtabelle von 40 Zuständen in einer einzigen Funktion
-  (`0xC0061A24`); Seiten darin wären eigene Zustände, ein eigener Auftrag
+- **Seiten in GLOBAL PARAMETERS und DATA UTILITY:** unsere Seiten gehören zum Bildschirm BLECH. DATA UTILITY
+  ordnet sie und Korgs Funktionen über Gruppentabellen; Korgs Funktionsliste behält ihre Zustandsmaschine
+  (`0xC0061A24`, auf der roten 40 Zustände). Die Tabellen und Unterzustände der Korg-Funktionen bleiben unberührt
   ([Messung](messungen/2026-10-14-blech-menue.md), Abschnitt "DATA UTILITY").
   `e2sCustom.all` von EXPORT ALL CUSTOMIZATIONS liest beim Start noch nichts; einen Lader dafür gibt es nicht.
 - **Apps am Gerät:** das Öffnen und Schließen, der Neuzeichner des Hauptbildschirms

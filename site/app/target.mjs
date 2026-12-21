@@ -5,6 +5,7 @@
  */
 import { storePlugin, pluginFileName } from "../../src/usb-update.mjs";
 import { ARCHIVE } from "../../data/script/contract.mjs";
+import { beginTransfer } from "./analytics-transfer.mjs";
 
 /** The folder below KORG/blechtribe/ the plugin files lie in. */
 export const PLUGIN_FOLDER = ARCHIVE.folder.split("/").at(-1);
@@ -51,9 +52,20 @@ export async function chooseTarget({ session = null, scope = globalThis } = {}) 
 }
 
 /** A packed .blech onto `target` (one chooseTarget gave): the name it has there, as MANAGE PLUGINS lists it. */
-export async function sendPlugin(target, id, bytes) {
-  if (target.kind === "device") return storePlugin(target.session, id, bytes);
-  const name = pluginFileName(id);
-  await target.card.write(PLUGIN_FOLDER, `${name}.blech`, bytes);
-  return name;
+export async function sendPlugin(target, id, bytes, analytics) {
+  const finish = beginTransfer({ ...analytics, route: target.kind === "device" ? "usb" : "sd" });
+  try {
+    if (target.kind === "device") {
+      const name = await storePlugin(target.session, id, bytes);
+      finish("success");
+      return name;
+    }
+    const name = pluginFileName(id);
+    await target.card.write(PLUGIN_FOLDER, `${name}.blech`, bytes);
+    finish("success");
+    return name;
+  } catch (e) {
+    finish("error", { error_code: "failed" });
+    throw e;
+  }
 }

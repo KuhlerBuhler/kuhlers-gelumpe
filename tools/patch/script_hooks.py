@@ -24,6 +24,8 @@ CARD = 0xC01F7000
 CODE_END = 0xC01AE000
 MORE_START = 0xC018D000          # the second code area, now a reserve; free (FF) in all three images, behind the idle insert effect
 MORE_END = 0xC018FF00
+BOOTMENU_AT = 0xE00              # the boot menu's state behind the folder copy's in MG_WORK (script_bootmenu.s:BM_AT)
+BOOTMENU_HIGH, BOOTMENU_HIGH_END = 0xC3BF0000, 0xC3E20000   # script_bootmenu.s:BM_HIGH to BM_STACK, in the sample swap's upper RAM
 AUDIO_SERVICE = MORE_START       # korg.audio capture service (script_audio_service.s:AU_REQUEST): the heap context, the source asked for,
 AUDIO_SERVICE_END = AUDIO_SERVICE + 16   # the tick of the last call, the last status; FF at power-on is no context and off. MORE2 is full
 MENU_ITEMS = AUDIO_SERVICE_END     # the pages of korg.menu.add (script_menu.s:MENU_ITEMS_MAX entries of 40 bytes), FF at power-on
@@ -80,12 +82,31 @@ LANG_TEXTS_END = LANG_TEXTS + 4  # lang-de's German table; set by menu_arm_load 
 DECLICK = LANG_TEXTS_END         # DECLICK (script_sample_edit.s:DC_ENTRIES): the next play table row to look at, at +4 when "saved" of
 DECLICK_END = DECLICK + 16 + 64 * 32 + 1040   # SAMPLE EDIT's pages started (SE_SAVED), 64 entries of the moved points, the
                                  # window as read; FF at power-on is no entry. The Sampler's builds only
+RESERVE_SLOTS = 64               # the first two slots behind DECLICK: the state of DATA UTILITY's groups (open pull request, 32 bytes) and of the IMPORT SAMPLE
+DUG_STATE = DECLICK_END          # pad preview (open pull request, 192 bytes), each in a slot of its own so neither takes the other's address.
+DUG_STATE_END = DUG_STATE + RESERVE_SLOTS   # A feature that needs more than its slot moves the reserve behind them, it never reuses a slot
+PREVIEW = DUG_STATE_END
+PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
+PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its state, the touch, the DSP address of its wave, the points drawn,
+PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
+IFX_QUIET = MORE_END - 8 - 160   # IFX sleep's state (script_ifx_quiet.s:IQ_BYTES), the end of the reserve, right before the card lock
+CARD_LOCK = MORE_END - 8          # the card driver lock (script_card_lock.s:CARD_LOCK): the task that is in Korg's card driver, 0 or FF
+CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free. The reserve behind PAINT_END (PREVIEW_END on the synth) ends at IFX_QUIET
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
-LANG = 0xC016C000                # the top 16 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
-LANG_END = MORE3_END             # so the runtime's code stops below it
+MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
+MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
+                                 # end; Hacktribe's groove table (file 0x143C00, 96 slots of 0x140) is user data up to 0xC014B300, its empty slots are FF too
+LANG = 0xC016DC00                # the top 9 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
+LANG_END = MORE3_END             # so the runtime's code stops below it; lang-de uses 7760 bytes on Hacktribe (measured 2026-12-14),
+                                 # tools/lang/lang_patch.mjs stops the build when it runs past LANG_END
 RUNTIME = 0xC01AE000
-POOL = 0xC01D7000
+POOL = 0xC276F000                # the plugin pool, in RAM above the image (data/patch-ram.mjs HIGH_RUNS), between the sample swap's
+                                 # LIST and its upper cache (sample_swap.py:PLUGIN_POOL); the loader zeroes entries and variables
+POOL_END = POOL + 0x20000
+FREED = 0xC01D7000               # the pool's old place up to CARD, FF in the image and free for code (docs/patcher.md)
+IQ_PAYLOAD_AT = 0xC01D8000       # the DSP program IFX sleep uploads (script_ifx_quiet.s), in the 128 KiB kept for code behind
+IQ_PAYLOAD_END = 0xC01D8800      # voice-refresh's table (0xC01D7B00)
 END = 0xC01FFFF0
 RAM_BASE = 0xC0000000
 LITERALS = ((0xC0083710,0xC031BB2C),)
@@ -119,6 +140,9 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC0064C28,0xE3A01001,'menu_global_next'),
          (0xC00623C0,0xE92D4010,'menu_du_prev'),
          (0xC0062448,0xE92D4010,'menu_du_next'),
+         (0xC0061F2C,0xE5902020,'dug_korg_exit'),
+         (0xC00624F4,0xE3A0000F,'dug_ring_first'),
+         (0xC0062518,0xE3A0000F,'dug_ring_last'),
          # CATEGORY (script_menu.s): slots 4 and 5 (EDIT left and right) of SAMPLE EDIT's pages, push {r4, r5, r6, lr}; the synth has none
          (0xC0069BB8,0xE92D4070,'se_prev'),
          (0xC0069C88,0xE92D4070,'se_next'),
@@ -160,7 +184,16 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC0098604,0xE92D4070,'ifx_quiet_note_hook'),
          # SAMPLE EDIT (script_sample_edit.s): the firmware's test whether a slot holds a sample, mov r1, r1, lsl #16; the egg's
          # sample on 500 counts as empty there; the synth has none
-         (0xC007DEAC,0xE1A01801,'se_has_sample'))
+         (0xC007DEAC,0xE1A01801,'se_has_sample'),
+         # DRAW WAVE (script_paint_osc.s): Korg's scan for the first loaded sample, ldr r3, [pc, #0x44]; the synth has none
+         (0xC004E26C,0xE59F3044,'paint_first_sample'),
+         # CUT GROUPS (script_cut.s): NOTE_ON's push, the Part menu's way to STEP EDIT from its last page, STEP EDIT's EDIT left
+         (0xC005AD44,0xE92D4FF0,'cut_note_on'),
+         (0xC0065B20,0xE3A00013,'cut_part_right'),
+         (0xC006BCAC,0xE92D4038,'cut_step_left'),
+         # the card driver lock (script_card_lock.s): Korg's card read and write and its card init, push {r4, r5, lr}
+         (0xC003FC64,0xE92D4030,'card_drv_rw'),
+         (0xC003FD38,0xE92D4030,'card_drv_init'))
 FILTER_TOGGLE_HACKTRIBE = 0xC01501F0
 # The parameter window per build: the three calls above and the functions they call, and the observers of the window that a
 # message {code, value} opens with (docs/messungen/2026-11-07-key-pads-eingebaut.md). Red has the Sampler's addresses.
@@ -178,10 +211,16 @@ KEY_PADS_SYNTH_WORDS = {'kp_title_hook': 0xEBFFC649, 'kp_value_hook': 0xEBFFC756
 # Words that change to a plain value instead of a branch: the screen factory's bound and its table literal; then the page counter
 # of two DATA UTILITY windows, which Korg's firmware builds with a fixed index one below the function's place in the list: SOFTWARE
 # UPDATE (14) showed 13, FACTORY RESET's number, and IMPORT SAMPLE (9) showed 8 (docs/messungen/2026-11-23-data-utility-zaehler.md).
+# DRAW WAVE's fixed place: the top 1024 bytes of the DSP sample memory. Korg's free count 0xC004E218 is the literal DSP_LIMIT
+# minus the allocation pointer 0xC00F9C80, the same word on red and Hacktribe; lowered by the loop, no import, recording or
+# loader at start reaches the place, and no sample's import lands behind DRAWN WAVE.
+DSP_LIMIT_AT, DSP_LIMIT = 0xC004E238, 0x01C65EC0
+DRAWN_WAVE_AT = DSP_LIMIT - 1024
 WORDS = ((0xC006E664,0xE350002C,0xE350002D),
          (0xC006E68C,0xC00F9CD8,MENU_TABLE),
          (0xC006C58C,0xE3A0100C,0xE3A0100D),
-         (0xC006AD64,0xE3A01007,0xE3A01008))
+         (0xC006AD64,0xE3A01007,0xE3A01008),
+         (DSP_LIMIT_AT,DSP_LIMIT,DRAWN_WAVE_AT))
 # Vtable slots of the menu class that point into our code (offset in the table, symbol).
 VTABLE_OVER = ((8,'menu_slot_exit'),(12,'menu_slot_keys'),(16,'menu_slot_prev'),(20,'menu_slot_next'),(24,'menu_slot_enter'),(40,'menu_slot_value'))
 # The Sampler's builds also take slot 1, the deleting destructor: leaving SAMPLE EDIT's pages of level 9 sets the pads back
@@ -341,12 +380,11 @@ class RuntimeProfile:
 
 
 def ifx_quiet_actions(build):
-    state = LANG_TEXTS_END if build == 'synth' else DECLICK_END
     payload = ifx_quiet_dsp.payload(build)
     marker, word = ifx_quiet_dsp.arm_marker(build)
-    if len(payload) % 4 or state + 160 + len(payload) > MORE_END:
-        raise ValueError('the IFX payload exceeds the runtime reserve')
-    return dict(IFX_QUIET=state, IQ_PAYLOAD=state+160, IQ_PAYLOAD_BYTES=len(payload),
+    if len(payload) % 4 or IQ_PAYLOAD_AT + len(payload) > IQ_PAYLOAD_END:
+        raise ValueError('the IFX payload exceeds its code area')
+    return dict(IFX_QUIET=IFX_QUIET, IQ_PAYLOAD=IQ_PAYLOAD_AT, IQ_PAYLOAD_BYTES=len(payload),
                 IQ_DSP_CODE=ifx_quiet_dsp.CODE, IQ_DSP_STATE=ifx_quiet_dsp.STATE,
                 IQ_MARK=marker, IQ_MARK_WORD=word, IQ_SYNTH=int(build == 'synth'),
                 IQ_PARTNO=0x30 if build == 'synth' else 0x31,
@@ -380,14 +418,20 @@ def runtime_profile(build):
                                               # its value with the patch tube-curve (tools/patch/tube_curve.py; test_tube_curve.py checks both)
                                               HW_DSP_WRITE=0xC0014284, TUBE_MARK=0xC0131F90, TUBE_MARK_ON=0x2186,
                                               # DATA UTILITY's list: its functions (counter "n/14"), and the bits of our pages there the build has (script_menu.s, menu_du_mask)
-                                              DU_PAGES=14, DU_BUILT=7, US_STATE=0, US_API=0, FT_BACK=ft_at+4,
+                                              DU_PAGES=14, DU_BUILT=7, US_STATE=0, US_API=0, US_SURE=0, FT_BACK=ft_at+4,
                                               # SAMPLE EDIT's pages (screen 38) and their counter "n/10"; CATEGORY is one more (script_menu.s)
                                               SE_SCREEN=38, SE_PAGES=10,
                                               # DEV MODE: the word BLECH's SysEx code reads (tools/patch/blech_sysex.py DEV_FLAG); 0 where the build has no page
-                                              DEV_FLAG=0xC01910FC, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
+                                              DEV_FLAG=0xC01910FC,
+                                              # FX SLOT: where the runtime leaves the address of fx_slot_request for BLECH's SysEx code (blech_sysex.py FX_SLOT_VEC)
+                                              FX_SLOT_VEC=0xC01910F4,
+                                              PO_DSP_TOP=DRAWN_WAVE_AT, PO_CURSOR=0xC00F9C80,
+                                              # Korg's "Working..." window (script_menu.s, menu_working): the screen manager's window open
+                                              # (object + 0x10, index, argument) and close (object + 0x10), the window's index in the screen factory
+                                              WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
-        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample'):
+        if name in ('script_early_hook', 'audio_command_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'paint_first_sample'):
             continue
         if name == 'boot_light_hook':
             address, expected = 0xC0025E48, 0xE1500003
@@ -409,7 +453,8 @@ def runtime_profile(build):
             address = synthaddr.tr(address)
         sites.append((address, expected, name))
     return RuntimeProfile(build, tuple(sites),
-        ((0xC0061B68,0xE3500024,0xE3500025), (0xC0061B90,0xC00DFA68,MENU_TABLE), (0xC005FC50,0xE3A01007,0xE3A0100A)),   # the blue's SOFTWARE UPDATE (11) showed 8
+        ((0xC0061B68,0xE3500024,0xE3500025), (0xC0061B90,0xC00DFA68,MENU_TABLE),
+         (0xC005FC50,0xE3A01007,0xE3A0100A), (0xC005E0D8,0xE3A01001,0xE3A01002)),
         tuple((synthaddr.tr(address), synthaddr.tr(value)) for address, value in LITERALS),
         (0xC00DFA68,148,'a65f40522347f45bab9a10802914b4a69900ab66e455c279c57c8aa4f48368fd'),
         (0xC00C9BD8,72,'9890f118100188fed55d3f35b6cc98c22191484ac62c8e1b55fb0794c0089277'),
@@ -425,10 +470,12 @@ def runtime_profile(build):
         # frame buffer, as Korg's PCM loader does for its bar (docs/messungen/2026-10-29-blau-ordner-uebernehmen.md)
         # LCD_FLUSH_ALL (MG_LCD, 1): every page sent, also where it equals the copy last sent, as the display's start does (0xC00117F4)
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
-        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
+        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
         HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6,
+        # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
+        WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)
-        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), **ifx_quiet_actions(build), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
+        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), FX_SLOT_VEC=0xC01910F4, **ifx_quiet_actions(build), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
 
 
 def blechy_block():
@@ -509,7 +556,7 @@ class BuiltHooks:
             ('boot_light_hook','boot_light_end','Die Farbe des Hintergrundlichts beim Einschalten: hinter dem ersten Lesen des Flash prüft der Haken Panel, EXIT und Panel-Update, liest 12 Byte der Globals im Flash (Marke GLED) und setzt nur die drei Pins des Lichts; die Haken der Lichtfunktionen lassen sie bis zum Scharfschalten so.'),
             ('script_card_hook','script_card_wrapper_end','Start-Wrapper erhält Register und Flags, prüft den Notschalter vor Menü und Plugins und führt den verdrängten nativen Befehl aus.'),
             ('script_card_load','script_card_load_end','Kartenlader prüft Panel und EXIT, öffnet die Plugin-Datei und kehrt ohne Karte oder Datei zurück.'),
-            ('fx_card_load','fx_card_load_end','Der Lader der Sammeldatei e2sFx.all prüft Panel und EXIT, liest die Datei erst ganz zur Prüfung und schreibt nur dann Presets und Modulationen ins RAM; ohne Karte, Datei oder bei einem Fehler kehrt er zurück, ohne etwas zu schreiben.'),
+            ('fx_card_load','fx_card_load_end','Der Lader der Sammeldatei e2sFx.all trägt zuerst Kennwort und Adresse von fx_slot_request für SysEx FX SLOT ein, prüft dann Panel und EXIT, liest die Datei erst ganz zur Prüfung und schreibt nur dann Presets und Modulationen ins RAM; ohne Karte, Datei oder bei einem Fehler kehrt er zurück, ohne Presets zu schreiben.'),
             ('menu_arm','menu_arm_end','Das Menü prüft Panel, EXIT und Panel-Update, bevor es seinen Zustand initialisiert und sich scharf schaltet.'),
             ('menu_arm_load','menu_arm_load_end','Schaltet das Menü scharf und liest die Einstellungen genau einmal.'),
             ('menu_settings_load','menu_settings_end','Die Einstellungsdatei wird vor den Plugins gelesen; fehlt sie oder ist sie beschädigt, gelten die Voreinstellungen.'),
@@ -519,11 +566,19 @@ class BuiltHooks:
             ('menu_recount','menu_recount_end','Nach dem Laden zählt das Menü die Plugins und stellt die Seitenzahl ein.'),
             ('led_meter_hook','look_hooks_end','Die Haken der Anpassung (untere LEDs, Hintergrundlicht, Software-PWM, Display umkehren, Senden der Pegel-LEDs nur bei Änderung) geben die Firmware sofort zurück, wenn das Menü nicht scharf ist oder die Firmware das Licht für Power Save dimmt.'),
             ('shortcut_input','shortcut_tick','Die EXIT-Shortcuts, KEY PADS und FILTER TOGGLE im Eingangsfilter: prüfen Panel und EXIT beim Einschalten, merken sich EXIT und SHIFT und lassen jede Meldung durch, solange weder EXIT noch KEYBOARD (KEY PADS an) auf dem Hauptbildschirm gehalten wird; ein Pad, dessen Anschlag KEY PADS nahm, behält auch sein Loslassen.'),
+            ('pv_where','preview_input_end','Das Vorhören von IMPORT SAMPLE im Eingangsfilter: mit scharfem Menü liest es jede Panel-Meldung schon vor dem Hauptbildschirm; außerhalb des Dateibrowsers von IMPORT SAMPLE lässt es sie nach dem Blick auf den Bildschirm durch.'),
+            ('rs_input','rs_input_end','RESAMPLING im Eingangsfilter: jede Panel-Meldung geht an ihm vorbei; vor dem Hauptbildschirm ist es nicht bereit und lässt jede Meldung nach dem Blick auf Klasse, Taste und seinen Zustand durch.'),
+            ('preview_command','pvc_idle_end','Der Befehlsrahmen von IMPORT SAMPLE (hinter jeder Runde des Befehlsverteilers): ohne Vorhören gibt er nach dem Blick auf seinen Zustand sofort zurück.'),
+            ('pvc_pool','pvc_pool_end','Literale des Befehlsrahmens von IMPORT SAMPLE; der erste, der Zustand des Vorhörens, wird beim Start gelesen.'),
             ('kp_input','kp_tick','KEY PADS und FILTER TOGGLE im Eingangsfilter: mit scharfem Menü liest es jede Panel-Meldung schon vor dem Hauptbildschirm und lässt sie durch, solange KEYBOARD nicht gehalten wird; eine Filtertaste geht immer durch, FILTER TOGGLE merkt sich nur, ob SHIFT dabei gehalten war.'),
             ('shortcut_pool','shortcut_end','Literale der EXIT-Shortcuts, von KEY PADS und FILTER TOGGLE.'),
-            ('pat_boot_arm','pat_boot_end','Die Pattern-Sicherung in KORG/blechtribe/Patterns: der Haken vor dem Sample-Lader merkt sich nur den Start, der Kartenhaken prüft Panel, EXIT und Kartenstatus, liest die Datei und schreibt nur Patterns, die sich vom RAM unterscheiden, über das Pattern-Schreiben der Firmware; ohne Datei bleibt es bei einem f_open.'),
             ('egg_sample_load','egg_sample_boot_end','Der Kartenhaken ruft egg_sample_boot direkt nach e2sSample.all: es prüft Panel, EXIT und das Global-Byte des Eis; erst wenn das Ei freigeschaltet ist, springt egg_sample_load in den Lader des Patches egg-sample, der BLECH bei jedem Start auf Sample 500 legt.'),
-            ('migrate_start','migrate_end','Die Übernahme des alten Kartenordners: vor dem Sample-Lader prüft sie Panel und EXIT und die Ordner der Karte; nur wenn blechtribe keine e2sSample.all hat, aber ein hacktribe- oder electribe-sampler-Ordner, fragt sie auf dem Display (Eingangsfilter und Rahmenhaken lesen ihren Schalter) und kopiert auf MENU; nach dem Lader fragt sie so nach der Pattern-Sicherung (auf der blauen: blechtribe keine .e2allpat, aber KORG/electribe). Fehlende Unterordner von KORG/blechtribe legt sie auf der blauen hier an, auf der roten im ersten Rahmen auf dem Hauptbildschirm.'),
+            ('paint_boot','paint_frame','Der Kartenhaken ruft paint_boot nach egg_sample_boot: es prüft Panel, EXIT, den Patch egg-sample, ob auf Sample 499 schon ein Sample liegt oder in e2sSample.all steht, und den freien DSP-Speicher; dann legt es DRAWN WAVE (1024 Byte, still) mit dem Import der Firmware auf 499. Die Welle rechnet erst paint_frame nach dem Hauptbildschirm.'),
+            ('paint_pool','paint_end','Literale von DRAW WAVE und der Datensatz von DRAWN WAVE, die paint_boot beim Start liest.'),
+            ('paint_input','paint_input_end','Der Haken im Eingangsfilter gibt jede Panel-Meldung an die Firmware weiter, die kein Druck auf das Touchpad bei geladener DRAWN WAVE ist; ohne DRAW WAVE (blau) jede.'),
+            ('pi_pass','paint_line','Rückgabe des Eingangsfilters von DRAW WAVE: die Meldung geht an die Firmware.'),
+            ('bootmenu_start','bootmenu_end','Das Boot-Menü: vor dem Sample-Lader (auf der blauen im Kartenhaken vor der Ordnerübernahme) prüft es Panel und die Tasten beim Einschalten; nur mit MENU allein liest es den Ordner KORG/blechtribe/System und wartet auf Tasten (Eingangsfilter und Rahmenhaken lesen seinen Schalter). Ohne MENU kehrt es sofort zurück, schreibt nie den Flash.'),
+            ('migrate_start','migrate_end','Die Übernahme des alten Kartenordners: vor dem Sample-Lader prüft sie Panel und EXIT und die Ordner der Karte; nur wenn blechtribe keine e2sSample.all hat, aber ein hacktribe- oder electribe-sampler-Ordner, fragt sie auf dem Display (Eingangsfilter und Rahmenhaken lesen ihren Schalter) und kopiert auf MENU; nach dem Lader fragt sie so nach der Pattern-Sicherung (auf der blauen: blechtribe keine .e2allpat, aber KORG/electribe). Fehlende Unterordner von KORG/blechtribe legt sie auf der blauen hier an, auf der roten im ersten Rahmen auf dem Hauptbildschirm, in dem kein Schritt des Sample Swap die Karte hält.'),
             ('script_popup_input','script_popup_frame','Der Popup-Haken im Eingangsfilter: jede Panel-Meldung geht an ihm vorbei; er liest nur das Tastenereignis und kehrt ohne gehaltenes EXIT oder ohne offenes Popup sofort zurück.'),
             ('remap_input','events_post','Die Tastenumleitung (korg.input.remap) im Eingangsfilter: jede Panel-Meldung geht an ihr vorbei; sie liest ihren Zustand im Arbeitsbereich der Karte und die Liste der Plugins und ändert höchstens den Tastencode einer Tastenmeldung, wenn ein laufendes Plugin eine Umleitung gesetzt hat.'),
             ('load_idle_hook','load_meter_frame','Die zwei Haken der Lastanzeige (Leerlaufschleife vor wfi, IRQ-Eingang) laufen vom ersten IRQ an: sie merken sich nur Timer3 und zählen den Schlaf, gezeichnet wird erst im Rahmenhaken mit dem Schalter.'),
@@ -532,17 +587,23 @@ class BuiltHooks:
             ('card_widget','card_frame','Der Bildschirmwechsel setzt mit scharfem Menü schon beim ersten Wechsel zum Hauptbildschirm den Platz des Kartensymbols (BATTERY %): er sucht Korgs Widget, setzt x und dessen Neuzeichnen-Byte und leert die alten Spalten; ohne scharfes Menü kehrt er sofort zurück.'),
             ('battery_model','battery_put','Der Platz des Kartensymbols fragt beim ersten Wechsel zum Hauptbildschirm, ob die Akku-Zahl gezeigt wird: liest nur Menü-Schalter, Stromquelle, BATTERY TYPE und Korgs Schwellentabelle, prüft jeden Zeiger und schreibt nichts.'),
             ('batt_put_pool','card_widget','Literale der Akku-Abfrage, die der Bildschirmwechsel beim Start liest.'),
-            ('se_has_sample','se_has_end','Der Test "liegt ein Sample im Platz" (0xC007DEAC) läuft schon beim Laden der Samples: für 499 prüft er, ob dort das Sample des Eies liegt, sonst führt er den verdrängten Befehl aus.'),
+            ('se_has_sample','se_has_end','Der Test "liegt ein Sample im Platz" (0xC007DEAC) läuft schon beim Laden der Samples: für 499 prüft er, ob dort das Sample des Eies liegt, für 498, ob dort DRAWN WAVE liegt, sonst führt er den verdrängten Befehl aus.'),
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
+            ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),
+            ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch.'),
         ]:
             if start in self.symbols and end in self.symbols:
                 spans.append((self.symbols[start],self.symbols[end],why))
+        if any(address==DSP_LIMIT_AT for address,_,_ in self.profile.words):
+            spans.append((DSP_LIMIT_AT,DSP_LIMIT_AT+4,'Korgs Grenze des DSP-Speichers, um den festen Platz von DRAWN WAVE gesenkt: der Lader von e2sSample.all fragt beim Start den freien Speicher (0xC004E218), der sie liest.'))
         menu_hooks=[dict(site=f'{address:#010X}'.replace('0X','0x'),kind='instruction',chain=chain,position='before',swallow=swallow)
             for address,chain,swallow in [
             (0xC006E8D8,'menu-top-level',False),(0xC006F094,'menu-write',True),(0xC008A83C,'menu-counter',False),(0xC008A8A8,'menu-counter',False),
             (0xC0064430,'menu-ring',False),(0xC0067754,'menu-ring',False),(0xC0067720,'menu-ring',False),(0xC0065B8C,'menu-ring',False),
+            (0xC0065B20,'menu-ring',False),(0xC006BCAC,'menu-ring',False),(0xC005AD44,'note-on',False),
             (0xC0064C20,'global-screen',False),(0xC0064C28,'global-screen',False),(0xC00623C0,'data-util-screen',False),(0xC0062448,'data-util-screen',False),
+            (0xC0061F2C,'data-util-screen',False),(0xC00624F4,'data-util-screen',False),(0xC0062518,'data-util-screen',False),
             (0xC0069BB8,'sample-edit-screen',False),(0xC0069C88,'sample-edit-screen',False)]]
         menu_hooks+=[dict(site='0xC0088284',kind='instruction',chain='led-meter',position='before',swallow=True)]
         menu_hooks+=[dict(site='0xC0087608',kind='instruction',chain='led-send',position='before',swallow=True)]
@@ -565,7 +626,10 @@ class BuiltHooks:
                 share(self.symbols['TM_SETTING'],4,'tap-motion',
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
-                'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING')],
+                'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
+                *([share(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'sample-swap',
+                'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH')]
+                  if self.profile.build != 'synth' else [])],
             hooks=self.profile.hooks([dict(site='0xC002837C',kind='instruction',chain=['key-dispatch','pattern-set'],
                 position='before',swallow=True),dict(site='0xC00836FC',kind='instruction',
                 chain='frame',position='after',swallow=False),dict(site='0xC0038D68',kind='instruction',
@@ -584,6 +648,7 @@ class BuiltHooks:
             area(layout['card'],layout['input']-layout['card'],'work area of the card loader: file object, state, plugin list of the import page, the key commands of KORG.press, the record of korg.remapKey and the word korg.seq marks a written frame with','tools/patch/script_hooks.py:CARD'),
             area(layout['input'],END-layout['input'],'block buffer for file reads, the two store images lie in it','tools/patch/script_hooks.py:INPUT'),
             area(layout['codeEnd'],LANG-layout['codeEnd'],'the rest of the code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:LANG'),
+            area(layout['code2End'],MORE4_END-layout['code2End'],'the rest of the second code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:MORE4_END'),
             *([area(CODE_START,MENU_TABLE-CODE_START,'the first code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:CODE_START')]
               if self.profile.build == 'synth' else []),
             area(AUDIO_SERVICE,AUDIO_SERVICE_END-AUDIO_SERVICE,'korg.audio.capture, spectrum and wave: the heap context of the capture service (103424 bytes, taken on the first request and kept until power-off), the source asked for, the tick of the last call and the last status','tools/patch/script_audio_service.s:AU_REQUEST'),
@@ -600,8 +665,18 @@ class BuiltHooks:
             area(LANG_TEXTS,LANG_TEXTS_END-LANG_TEXTS,'the text table of the BLECH menu: the English one of the runtime or the German one of lang-de','tools/patch/lang_texts.py:lang_arm'),
             *([area(DECLICK,DECLICK_END-DECLICK,'DECLICK: the next play table row to look at, the milliseconds "saved" of SAMPLE EDIT\'s pages started at, 64 entries of a sample\'s points and the points it plays at, the window of the sample read from the DSP','tools/patch/script_sample_edit.s:DC_ENTRIES')]
               if self.profile.build != 'synth' else []),
+            *([area(LANG_TEXTS_END,DUG_STATE-LANG_TEXTS_END,'the sample edit state the synth does not have, kept free as a reserve','tools/patch/script_hooks.py:LANG_TEXTS_END')]
+              if self.profile.build == 'synth' else []),
+            area(DUG_STATE,DUG_STATE_END-DUG_STATE,'DATA UTILITY: active group, last entry, five group cursors and available entries','tools/patch/script_du_groups.s:DUG_ACTIVE'),
+            *([area(PREVIEW,PREVIEW_END-PREVIEW,'IMPORT SAMPLE pad preview: its state, the WAV asked for, the slot it loaded into, the pad mode and part selected before, the pads held, the WAV\'s path','tools/patch/script_preview.s:PV_STATE')]
+              if self.profile.build != 'synth' else
+              [area(PREVIEW,PREVIEW_END-PREVIEW,'RESAMPLING in the slot of the IMPORT SAMPLE pad preview: whether it is there, the request of the input, the step, the [User] number, the key held, the view, the frames drawn, the bytes of the take and the DSP\'s control line','tools/patch/script_resample.s:RS_STATE')]),
+            *([area(PAINT,PAINT_END-PAINT,'DRAW WAVE: its state, the touch that paints, the DSP address of its wave, the points last drawn, the coefficients, the PCM of the wave and the state of its random waves','tools/patch/script_paint_render.s:PO_STATE'),
+               area(PAINT_END,IFX_QUIET-PAINT_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PAINT_END')]
+              if self.profile.build != 'synth' else
+              [area(PREVIEW_END,IFX_QUIET-PREVIEW_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
+            area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
             area(self.symbols['IFX_QUIET'],self.symbols['IQ_BYTES'],'IFX sleep: note timestamps, pattern, sleep mask and host read buffer','tools/patch/script_ifx_quiet.s:IQ_BYTES'),
-            area(reserve:=self.symbols['IQ_PAYLOAD']+self.symbols['IQ_PAYLOAD_BYTES'],MORE_END-reserve,'the second code area of the runtime, kept free as a reserve','tools/patch/script_hooks.py:MORE_END'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
             area(LIST_WORK,LIST_WORK_END-LIST_WORK,'work area of the list of MANAGE PLUGINS: folder object, file info, long name, path, the place of each listed file in the folder, the flag of more files than the list holds','tools/patch/script_menu.s:LIST_WORK'),
             area(KNOB_HOLD,KNOB_HOLD_END-KNOB_HOLD,'korg.knobHold: a bit per knob that reaches the firmware, folded from the plugins\' holds; the other two words are unused since API 19','tools/patch/script_hw.s:KH_FREE'),
@@ -611,8 +686,11 @@ class BuiltHooks:
             area(PRESS_KEY,PRESS_KEY_END-PRESS_KEY,'korg.pressKey: a bit per key whose release goes to the firmware in the next frame','tools/patch/script_hw.s:PK_UP'),
             area(SIM_INPUT,SIM_INPUT_END-SIM_INPUT,'korg.keyDown, korg.padDown and korg.touch: a bit per key, the touchpad and a bit per pad a plugin holds down, the plugin that holds them and the checksum of its block','tools/patch/script_hw.s:SI_UP'),
             area(EGG_WORK,EGG_WORK_END-EGG_WORK,'the egg on the page VERSION: its state bytes, the milliseconds it started at, the blink step last sent, the menu screen object','tools/patch/script_egg.s:M_EGG')]+(
-            [area(self.profile.actions['MG_WORK'],0xF00,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE')]
-            if self.profile.actions.get('MG_WORK') else [])
+            [area(self.profile.actions['MG_WORK'],BOOTMENU_AT,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE'),
+             area(self.profile.actions['MG_WORK']+BOOTMENU_AT,0xF00-BOOTMENU_AT,'state of the boot menu (MENU held at power-on): active word, key, choice, count, phase, message, the buttons down','tools/patch/script_bootmenu.s:BM_AT')]
+            if self.profile.actions.get('MG_WORK') else [])+(
+            [area(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code; the blue has no sample swap','tools/patch/script_bootmenu.s:BM_HIGH')]
+            if self.profile.build == 'synth' else [])
 
     def menu_copy_changes(self):
         table_at,table_len,table_hash=self.profile.table
@@ -629,7 +707,7 @@ class BuiltHooks:
             offset=address-RAM_BASE+0x100
             if offset+4>len(output) or struct.unpack_from('<I',output,offset)[0]!=expected:
                 raise ValueError(f'original hook instruction differs at {address:#x}')
-        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],POOL),(POOL,self.layout['poolEnd']),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
+        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(IQ_PAYLOAD_AT,IQ_PAYLOAD_END),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
             offset=start-RAM_BASE+0x100
             if offset<0 or offset+end-start>len(output) or any(value!=255 for value in output[offset:offset+end-start]):
                 raise ValueError(f'script area is not FF at {start:#x}')
@@ -686,6 +764,11 @@ def object_rows(constants, build='hacktribe'):
     row=lambda i: f'    .word OBJ_{i}_OFFSET, OBJ_{i}_MIN, OBJ_{i}_MAX, OBJ_{i}_FACTORY\n    .byte OBJ_{i}_BASE, OBJ_{i}_TYPE, OBJ_{i}_APPLY, OBJ_{i}_FLAGS\n    .word OBJ_{i}_MIRROR, {setter(i):#x}'
     return '\n'.join(row(i) for i in range(count))
 
+# RESAMPLING (script_resample.s) names addresses of the synth itself: its HW_DSP_READ, user-samples' S_NEXT, and for the pads on a
+# kept take the part objects (0xC0087B60), the part's oscillator setter and one-shot flag, the wave id and the DSP's oscillator block,
+# and the synth's transport LEDs (0xC0079064, the Sampler's 0xC008939C has states 10 to 12 for sampling)
+RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008, 0xC0087B60, 0xC0086EF8, 0xC0086F20, 0xC0086BD0, 0xC00828C4, 0xC0079064]
+
 def build(include, glue=None, blechy=None, build='hacktribe'):
     profile = runtime_profile(build)
     block=blechy_block() if blechy is None else blechy
@@ -698,28 +781,34 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += '\n'+ '\n'.join(f'.equ VM_{name.upper()}, {vm.symbols[name]}' for name in ['script_run_event','script_runtime_init','script_load_block','script_load_block_ex'])
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
-    constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
+    constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
+    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
-    files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s']
+    files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s']
     files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s']
-    files += ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_timer.s','script_led.s','script_motion.s','script_midi.s','script_audio.s','script_data.s']
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s']
+    files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
-    source = constants+'\n'+read(files)
+    # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
+    code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
+    code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
+    code2_files.append('script_card_lock.s')
+    source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n'+spectrum.source()
     if build == 'synth':
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
-        source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8])
+        source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)
     variant = 'synth' if build == 'synth' else 'sampler'
+    source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
     source = source.replace('@OBJECT_ROWS@', object_rows(constants, build))
     source = source.replace('@START_WRAPPER@', read([f'script_start_{variant}.s', 'script_boot_light.s']))
     source = source.replace('@MENU_TOPLEVEL@', Path(__file__).with_name(f'script_toplevel_{variant}.s').read_text())
@@ -732,11 +821,13 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     vm=build_vm(include,origin=MORE3_START,glue=linked_glue)
     runtime_end=RUNTIME+vm.symbols['SCRIPT_RUNTIME_SIZE']
     pool_end=POOL+vm.symbols['SCRIPT_POOL_BYTES']
-    (first_at,first),=hooks.sections
+    (first_at,first),(second_at,second)=hooks.sections
     if first_at!=origin or origin+len(first)>LANG:
         raise ValueError(f'the code area runs over: {first_at:#x} + {len(first):#x} (limit {LANG:#x})')
-    if runtime_end>MENU_MORE or LANG_TEXTS_END>MORE_END or MENU_STATE+0x200>POOL or pool_end>CARD:
-        raise ValueError(f'script code, runtime or pool exceeds its reserved area: runtime end {runtime_end:#x} (limit {MENU_MORE:#x}), pool end {pool_end:#x} (limit {CARD:#x})')
+    if second_at!=MORE4_START or second_at+len(second)>MORE4_END:
+        raise ValueError(f'the second code area runs over: {second_at:#x} + {len(second):#x} (limit {MORE4_END:#x})')
+    if runtime_end>MENU_MORE or LANG_TEXTS_END>MORE_END or MENU_STATE+0x200>FREED or POOL<0xC0200000 or pool_end>POOL_END:
+        raise ValueError(f'script code, runtime or pool exceeds its reserved area: runtime end {runtime_end:#x} (limit {MENU_MORE:#x}), pool end {pool_end:#x} (limit {POOL_END:#x})')
     s=hooks.symbols
     if s['SETTINGS_MAX']>0x120 or SETTINGS_RAM+0x240+4*s['MENU_MAX_TRUST']>SETTINGS_RAM_END:
         raise ValueError('the settings buffers or the checksum list run over their area')
@@ -748,7 +839,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
             or s['LIST_DESC']+s['DESC_MAX_BYTES']+1>s['RM_MSG_AT'] or s['RM_INIT_AT']+4>s['RM_AT'] or s['RM_AT']+s['RM_SIZE']>s['RP_AT'] or s['RP_AT']+s['RP_SIZE']>s['SQ_AT'] or s['SQ_AT']+s['SQ_SIZE']>s.get('FX_STATE_AT',INPUT-CARD)):
         raise ValueError('the plugin list of the import page runs over the card work area')
     symbols={**vm.symbols,**hooks.symbols}
-    layout=dict(code=MORE3_START,codeEnd=origin+len(first),runtime=RUNTIME,
+    layout=dict(code=MORE3_START,codeEnd=origin+len(first),code2=MORE4_START,code2End=second_at+len(second),runtime=RUNTIME,
         runtimeEnd=runtime_end,runtimeSize=vm.symbols['SCRIPT_RUNTIME_SIZE'],pool=POOL,poolEnd=pool_end,card=CARD,input=INPUT)
     payload = ifx_quiet_dsp.payload(build)
     built=BuiltHooks(vm,vm.sections+hooks.sections+[(symbols['IQ_PAYLOAD'],payload),(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)

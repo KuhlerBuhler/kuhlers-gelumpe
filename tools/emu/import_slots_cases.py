@@ -81,10 +81,7 @@ def boot(payload, flash, image):
 
 def destination_screen(dev):
     """DATA UTILITY > IMPORT SAMPLE, the WAV picked: the destination selector is up."""
-    mc.go(dev, DATA_UTILITY)
-    dev.press(KEYS["menu"], 0.5)
-    for _ in range(8):
-        dev.press(KEYS["right"], 0.25)
+    mc.goto_du_function(dev, 8)
     dev.press(KEYS["menu"], 1.5)
     dev.turn(1, 0.8)
     dev.press(KEYS["menu"], 1.0)

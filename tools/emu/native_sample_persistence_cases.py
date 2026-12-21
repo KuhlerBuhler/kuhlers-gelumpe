@@ -73,20 +73,28 @@ def witnesses(box, *, fail=False):
     return statuses, mirrors, injected, fault
 
 
-def edit_case(payload, *, write, fail=False, relocated=False, flash=None):
+def factory_samples(payload, slot):
+    shift = 50 if c.firmware.build_of(payload) == "hacktribe" else 40      # the firmware's own import number for 330
+    return {**SAMPLES, slot: ("factory", 1500, 48000, "pcm16", slot, slot + shift)}
+
+
+def edit_case(payload, *, write, fail=False, relocated=False, flash=None, slot=500):
     extra = {"/replacement.wav": c.sampleset.wav(500, "replacement", 1000).hex()} if relocated else None
-    box = c.Box(payload, flash, SAMPLES, [500], extra=extra, record_dsp=True)
+    samples = SAMPLES if slot >= 500 else factory_samples(payload, slot)
+    box = c.Box(payload, flash, samples, [slot], extra=extra, record_dsp=True)
     ready = menu.ready(box)
     box.m.dsp_mem.update(box.dsp)
     if relocated:
         from sample_snapshot_cases import relocate
         relocate(box, c.wav_pcm(500, 1000))
     before = library(box)
-    expected_pcm = box.dsp_bytes(*box.extent(500))
-    _, _, imported = select_edit(box)
+    expected_pcm = box.dsp_bytes(*box.extent(slot))
+    _, _, imported = select_edit(box, slot)
     old = box.dev.call(0xC004E63C, imported, 0)
     box.dev.call(0xC004E63C, imported, old + 1)
     changed = box.dev.call(0xC004E63C, imported, 0)
+    mark_at = c.spec.NO_SAVE + 4 * (slot >> 5)
+    box.m.uc.mem_write(mark_at, struct.pack("<I", 1 << (slot & 31)))
     statuses, mirrors, injected, fault = witnesses(box, fail=fail)
     if write:
         key(box, 0x0E, 2.0)
@@ -99,10 +107,10 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None):
     rebooted = True
     diagnostic = {}
     if committed:
-        offset = struct.unpack_from("<I", data, 2016)[0]
+        offset = struct.unpack_from("<I", data, 16 + slot * 4)[0]
         count = struct.unpack_from("<I", data, offset + 40)[0]
         expected = bytearray(before)
-        struct.pack_into("<I", expected, 2016, len(before))
+        struct.pack_into("<I", expected, 16 + slot * 4, len(before))
         start = struct.unpack_from("<I", data, offset + 44 + count + 16 + 40)[0]
         diagnostic.update(offset=offset, expected_offset=len(before), pcm_count=count,
                           expected_pcm=len(expected_pcm), saved_start=start,
@@ -112,16 +120,21 @@ def edit_case(payload, *, write, fail=False, relocated=False, flash=None):
                  and data[offset + 44:offset + 44 + count] == expected_pcm and start == changed * 2)
         image = bytes(box.m.mmc.card.medium.data)
         with patch.object(c, "card", lambda *_a, **_k: c.SDCard(c.MemoryMedium(bytearray(image)))):
-            reboot = c.Box(payload, flash, SAMPLES, [500], record_dsp=True)
+            reboot = c.Box(payload, flash, samples, [slot], record_dsp=True)
         boot_ready = menu.ready(reboot)
-        selected = reboot.u16(c.NAMES + 500 * 32 + 30) - 50
+        selected = reboot.u16(c.NAMES + slot * 32 + 30) - 50
         rebooted = (boot_ready and reboot.dev.call(0xC004E63C, selected, 0) == changed
-                    and reboot.dsp_bytes(*reboot.extent(500)) == expected_pcm and not reboot.m.asserts)
+                    and reboot.dsp_bytes(*reboot.extent(slot)) == expected_pcm and not reboot.m.asserts)
+        diagnostic.update(boot_ready=boot_ready, boot_start=reboot.dev.call(0xC004E63C, selected, 0),
+                          boot_loaded=reboot.resident(slot), boot_asserts=reboot.m.asserts)
     expected_status = [4 if fail else 0] if write else []
-    ok = (ready and changed != old and after == (changed if committed else old)
+    marked = bool(box.u32(mark_at) & (1 << (slot & 31)))
+    diagnostic["no_save_mark_retained"] = marked
+    ok = (ready and marked and changed != old and after == (changed if committed else old)
           and exact and rebooted and statuses == expected_status and not mirrors
           and bool(injected) == fail and not box.m.asserts)
-    return c.entry("native_sample_" + ("write_failure" if fail else "write_relocated" if relocated else "write" if write else "edit_exit"), ok,
+    name = "write_failure" if fail else "write_relocated" if relocated else "write" if write else "edit_exit"
+    return c.entry("native_sample_" + ("factory_" if slot < 500 else "") + name, ok,
                    dict(status=statuses, start=[old, changed, after], card_exact=exact, rebooted=rebooted,
                         diagnostic=diagnostic,
                         mirror_calls=len(mirrors), injected=len(injected), asserts=box.m.asserts))
@@ -179,10 +192,12 @@ def category_case(payload, flash=None):
 
 
 def delete_case(payload, *, fail=False, shared=False, flash=None):
-    box = c.Box(payload, flash, SAMPLES, [500], record_dsp=True)
+    box = c.Box(payload, flash, SAMPLES, [500, 501], record_dsp=True)
     ready = menu.ready(box)
     box.m.dsp_mem.update(box.dsp)
     before = library(box)
+    mark_at = c.spec.NO_SAVE + 4 * (500 >> 5)
+    box.m.uc.mem_write(mark_at, struct.pack("<I", 1 << (500 & 31)))
     if shared:
         box.m.uc.mem_write(c.NAMES + 501 * 32 + 30, struct.pack("<H", box.u16(c.NAMES + 500 * 32 + 30)))
         imported = box.u16(c.NAMES + 500 * 32 + 30) - 50
@@ -201,11 +216,12 @@ def delete_case(payload, *, fail=False, shared=False, flash=None):
     exact = data == expected
     alias_safe = (not shared or box.meta_index(500) == box.meta_index(501)
                   and box.dev.call(box.sym["protection_dirty"], box.meta_index(501)) == 1)
-    ok = (ready and confirmation_only and exact and box.resident(500) == (fail or shared)
+    marked = bool(box.u32(mark_at) & (1 << (500 & 31)))
+    ok = (ready and marked == (fail or shared) and confirmation_only and exact and box.resident(500) == (fail or shared)
           and box.resident(501) and alias_safe and statuses == [4 if fail or shared else 0] and not mirrors
           and bool(injected) == fail and not box.m.asserts)
     return c.entry("native_sample_shared_delete_refused" if shared else "native_sample_delete_failure" if fail else "native_sample_delete", ok,
-                   dict(status=statuses, confirmed=confirmation_only, card_exact=exact, alias_safe=alias_safe,
+                   dict(status=statuses, confirmed=confirmation_only, card_exact=exact, alias_safe=alias_safe, no_save_mark=marked,
                         target_loaded=box.resident(500), other_loaded=box.resident(501),
                         mirror_calls=len(mirrors), injected=len(injected), asserts=box.m.asserts))
 
@@ -220,7 +236,7 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
             volume.close()
     library_alias = library_alias or indirect_alias or small_alias
     samples = {501: ("unloaded alias", 1000), 502: ("running", 1000)} if library_alias else SAMPLES
-    live = [502] if library_alias else [500]
+    live = [502, 501] if small_alias else [502] if library_alias else [500]
     target = 503 if library_alias else 500 if missing else 502
     box = c.Box(payload, flash, samples, live, cap=4096 if offloaded or library_alias and not small_alias else None,
                 before_boot=remove_library if missing else None, record_dsp=True)
@@ -235,7 +251,7 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
         if small_alias:
             box.m.uc.mem_write(c.spec.FIRMWARE["MAP_C"] + 500 * 8 + 2, struct.pack("<H", 501))
         expected_physical = 501 if small_alias else 504 if indirect_alias else 500
-        if box.state("MODE") != (0 if small_alias else 1) or box.meta_index(501) != expected_physical or box.resident(501) != small_alias:
+        if box.state("MODE") != 1 or box.meta_index(501) != expected_physical or box.resident(501) != small_alias:
             raise ValueError("indexed alias fixture differs")
         prior_alias_extent = box.extent(501) if small_alias else None
     before = c.sampleset.build({}) if missing else library(box)
@@ -309,12 +325,15 @@ def capture_case(payload, *, source=0, stereo=0, write=True, fail=False, offload
     alias_safe = (not library_alias or box.resident(501) == small_alias
                   and box.meta_index(501) == (501 if small_alias else 504 if indirect_alias else 500)
                   and (not small_alias or box.extent(501) == prior_alias_extent))
-    ok = (ready and selected == (source, stereo) and started == 1 and captured and exact and rebooted
+    auto_save_ready = (box.state("MODE") == 1
+                       and box.u32(c.spec.AUX + c.spec.AUX_WORDS["A_NOSAVE_MAGIC"]) == c.spec.NO_SAVE_MAGIC)
+    ok = (ready and (not missing or auto_save_ready) and selected == (source, stereo) and started == 1 and captured and exact and rebooted
           and alias_safe and statuses == expected_status and not mirrors and bool(injected) == fail and not box.m.asserts
           and (not fail or failure_state["unpersisted_pcm_retained"] and failure_state["first_status"] == [4]))
     return c.entry(f"native_capture_{source}_{stereo}_" + ("small_alias_safe" if small_alias else "indirect_alias_safe" if indirect_alias else "indexed_alias_safe" if library_alias else "first_library" if missing else "offloaded_write" if offloaded else "write_retry" if fail else "write" if write else "discard"), ok,
                    dict(selected=selected, captured=captured, status=statuses, card_exact=exact, alias_safe=alias_safe,
-                        failure_state=failure_state,
+                        failure_state=failure_state, auto_save_ready=auto_save_ready,
+                        mode=box.state("MODE"), no_save_magic=box.u32(c.spec.AUX + c.spec.AUX_WORDS["A_NOSAVE_MAGIC"]),
                         rebooted=rebooted, mirror_calls=len(mirrors), injected=len(injected),
                         audio=False, dma=False, asserts=box.m.asserts))
 
@@ -333,7 +352,7 @@ def cases(payload, flash=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--patched", required=True, type=Path)
-    parser.add_argument("--only", choices=("write", "exit", "write_fail", "category", "delete", "delete_fail", "capture", "discard", "capture_fail", "resample_stereo", "relocated", "offloaded", "missing", "alias_delete", "alias_capture", "indirect_alias", "small_alias"))
+    parser.add_argument("--only", choices=("write", "exit", "write_fail", "category", "delete", "delete_fail", "capture", "discard", "capture_fail", "resample_stereo", "relocated", "offloaded", "missing", "alias_delete", "alias_capture", "indirect_alias", "small_alias", "factory_write"))
     args = parser.parse_args()
     payload = args.patched.read_bytes()[256:]
     selected = {
@@ -348,6 +367,7 @@ def main():
         "capture_fail": lambda: capture_case(payload, fail=True),
         "resample_stereo": lambda: capture_case(payload, source=1, stereo=1),
         "relocated": lambda: edit_case(payload, write=True, relocated=True),
+        "factory_write": lambda: edit_case(payload, write=True, slot=330),
         "offloaded": lambda: capture_case(payload, offloaded=True),
         "missing": lambda: capture_case(payload, missing=True),
         "alias_delete": lambda: delete_case(payload, shared=True),

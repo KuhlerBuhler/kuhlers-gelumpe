@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'dsp'))
 import dsp_extract
 
-CODE, STATE, END = 0x01F12000, 0x01F14000, 0x01F15000
+CODE, STATE, END = 0x01F18000, 0x01F1A000, 0x01F1B000
 MASK = STATE + 0x34                       # the sleep mask; STATE + 0x30 to + 0x4F is the ARM's block, the host port writes 16 halfwords at least
 HERE = Path(__file__).resolve().parent
 EFFECT_SETUP = bytes.fromhex('41305090')  # R0 = P1; P0 = [P2++], which the effect dispatcher repeats before it returns

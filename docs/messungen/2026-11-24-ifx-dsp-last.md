@@ -206,7 +206,7 @@ Das ist ein begrenzter Startnachweis, kein Beleg für sämtliche Betriebsarten.
 Der gemeinsame [SDRAM-Kandidat](2026-11-20-dsp-sdram-freiraum.md) ab
 `0x01F12000` bietet Platz für eigenen Code und Zustand. Ein neuer Ladeweg
 kann die vorhandenen Dateioffsets des DSP-Stroms erhalten: dessen großer
-Null-Füllblock vor den oberen Codeblöcken wird bis `0x01F15000` erweitert.
+Null-Füllblock vor den oberen Codeblöcken wird bis zum Ende des eigenen Bereichs erweitert (heute `0x01F1B000`: Code ab `0x01F18000`, Zustand ab `0x01F1A000`, hinter dem blauen Resampling-Abgriff ab `0x01F12000`).
 Alle späteren Originalblöcke werden danach unverändert geladen. Im nativen
 Start mit dieser Füllgrenze und den beiden Ausnahmen erreichten alle drei
 Builds den Hauptbildschirm, ohne ARM-Assertion oder DSP-Ausnahme; der neue

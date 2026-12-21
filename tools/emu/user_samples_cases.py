@@ -156,8 +156,8 @@ def case_load(payload, flash):
         entry("pcm_stereo", pcm_b == averaged(LEFT, RIGHT), f"{len(LEFT)} averaged values at {b['smpr'][0]:#x}"),
         entry("behind_factory", a["smpr"][0] >= 0x365AE0 and a["smpr"][0] % 32 == 0 and b["smpr"][0] >= a["smpr"][0] + len(SINE) * 2 + 64
               and b["smpr"][0] % 32 == 0, f"starts {a['smpr'][0]:#x}, {b['smpr'][0]:#x}"),
-        entry("loop", a["smpr"][1:3] == [1000, 7998] and not a["smpr"][3] & 0x10000 and b["smpr"][1:3] == [5998, 5998] and b["smpr"][3] & 0x10000,
-              f"esli loop 1000, end 7998 looped: {a['smpr']}; no esli, one-shot over all: {b['smpr']}"),
+        entry("loop", a["smpr"][1:3] == [1000, 7998] and not a["smpr"][3] & 0x10000 and b["smpr"][1:3] == [5998 - spec.min_loop(b["pitch_word"]), 5998] and b["smpr"][3] & 0x10000,
+              f"esli loop 1000, end 7998 looped: {a['smpr']}; no esli, one-shot over all, its last {spec.min_loop(b['pitch_word'])} bytes looped: {b['smpr']}"),
         entry("pitch", abs(a["pitch_word"] - word(44100)) <= 1 and abs(b["pitch_word"] - word(22050)) <= 1,
               f"{a['pitch_word']} for 44.1 kHz (exact {word(44100)}), {b['pitch_word']} for 22.05 kHz (exact {word(22050)})"),
     ]
@@ -264,27 +264,20 @@ def case_off(payload, flash):
 
 
 def case_menu(payload, flash):
-    """BLECH > USER SAMPLES, in front of VERSION: what the start loaded and left out; a bad file says so; without a file there is no
-    row (menu_cases checks that list). Only where the copy has the BLECH menu."""
+    """BLECH's list has no USER SAMPLES row on the blue, with a good file, with samples left out, with a bad file and without one: VERSION
+    stands where it did without the patch (menu_cases checks the rest of the list). Only where the copy has the BLECH menu."""
     if not mc.has_menu(payload):
         return []
     mc.for_build(payload)
     out = []
     files = [wav(SINE[:64], 48000, bits=8), wav(SINE, 48000, 1, ("A", 0, 0, 7998, 0)), wav(SINE, 48000, 1, ("B", 0, 0, 7998, 0))]
-    for name, data, want in (("menu_counts", sample_file(files), "2 OK 1 SKIPPED"), ("menu_all_loaded", sample_file(files[1:]), "2 LOADED"),
-                             ("menu_bad_file", b"not a sample file" + bytes(4096), "bad sample file")):
+    for name, data in (("menu_counts", sample_file(files)), ("menu_all_loaded", sample_file(files[1:])),
+                       ("menu_bad_file", b"not a sample file" + bytes(4096)), ("menu_no_file", None)):
         dev = Dev(payload, machine=boot(payload, flash, data).m)
         mc.goto_top(dev, mc.LIST_VERSION)
-        row = (mc.state(dev, mc.S_PAGE), mc.counter(dev), mc.texts_of(dev))
-        mc.press(dev, "menu", wait=0.4)
-        mc.press(dev, "write", wait=0.4)
-        dev.turn(1, wait=0.2)
-        after = (mc.state(dev, mc.S_LEVEL), mc.state(dev, mc.S_PAGE), mc.texts_of(dev))
-        mc.goto_top(dev, mc.LIST_VERSION + 1)
-        version = mc.texts_of(dev)[:2]
-        ok = (row == (mc.LIST_VERSION, (mc.LIST_VERSION, mc.LIST_COUNT + 1), ("USER SAMPLES", want, "")) and after == (1, mc.LIST_VERSION, row[2])
-              and version == mc.version_texts(payload) and not dev.m.asserts)
-        out.append(entry(name, ok, f"row {row}, after ENTER, WRITE and the dial {after}, the next row {version}"))
+        row = (mc.state(dev, mc.S_PAGE), mc.counter(dev), mc.texts_of(dev)[:2])
+        ok = row == (mc.LIST_VERSION, (mc.LIST_VERSION, mc.LIST_COUNT), mc.version_texts(payload)) and not dev.m.asserts
+        out.append(entry(name, ok, f"row {row}, VERSION is {mc.version_texts(payload)} and the list has {mc.LIST_COUNT} rows"))
     same = script_hooks.runtime_profile("synth").actions["US_STATE"] == spec.STATE
     out.append(entry("menu_state_address", same, f"the runtime reads {script_hooks.runtime_profile('synth').actions['US_STATE']:#x}, the patch writes {spec.STATE:#x}"))
     api = script_hooks.runtime_profile("synth").actions["US_API"]
@@ -457,7 +450,7 @@ def case_import(payload, flash):
         entry("import_result", result == spec.E_OK and s["loaded"] == 2 and s["last"] == spec.OSC_LAST + 2,
               f"result {result}, state {s}"),
         entry("import_record", rec["name"] == "Stereo24" and rec["group"] == spec.USER_GROUP, rec),
-        entry("import_dsp", in_dsp == want and chain["smpr"][1:3] == [len(want) - 2] * 2 and chain["smpr"][3] & spec.ONE_SHOT,
+        entry("import_dsp", in_dsp == want and chain["smpr"][1:3] == [len(want) - 2 - spec.min_loop(chain["pitch_word"]), len(want) - 2] and chain["smpr"][3] & spec.ONE_SHOT,
               f"{len(want)} bytes at {chain['smpr'][0]:#x}: {'equal' if in_dsp == want else in_dsp and in_dsp[:16].hex()}, smpr {chain['smpr']}"),
         entry("import_file", e is not None and e["off"] == old_size and e["fmt"] == (1, 1, 32000, 64000, 2, 16) and e["pcm"] == want
               and e["tag"] == b"korg" and e["esli"][2:10] == b"Stereo24" and struct.unpack_from("<I", e["esli"], 48)[0] == len(want) - 2
@@ -630,9 +623,9 @@ def case_declick(payload, flash):
 
 def case_import_menu(payload, flash):
     """DATA UTILITY > IMPORT SAMPLE, the blue's last page there: the firmware's file browser, opened down to the Sample folder,
-    lists its .wav files, ENTER picks one and asks for the number, the dial walks [User] 1 up to one past the last (an existing one shows its
-    name, a new one "(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder without a .wav file
-    shows only Upper Folder."""
+    lists its .wav files, ENTER picks one and asks for the number, the dial walks [User] 1 up to one past the last ("1:" and an
+    existing one's name, a new one "2:(new)"), ENTER imports and says so; EXIT on the number goes back to the list. A folder
+    without a .wav file shows only Upper Folder."""
     if not mc.has_menu(payload):
         return []
     mc.for_build(payload)
@@ -647,6 +640,12 @@ def case_import_menu(payload, flash):
     dev = Dev(payload, machine=p.m)
     page = mc.du_pages().index("IMPORT SAMPLE")
     mc.goto_du(dev, page)
+    closed = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev), brw_rows(dev))
+    mc.press(dev, "menu", wait=0.6)
+    opened = (mc.texts_of(dev)[:2], brw_rows(dev)[0])
+    mc.press(dev, "exit", wait=0.6)
+    shut = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev))
+    mc.press(dev, "menu", wait=0.6)
     browse(dev, "KORG", "blechtribe", "Sample")
     turn_to(dev, "Kick.wav")
     listed = mc.texts_of(dev)
@@ -666,8 +665,11 @@ def case_import_menu(payload, flash):
     s, rec = state(p), record(p, spec.OSC_COUNT + 1)
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
     out = [
+        entry("import_menu_press_enter", closed == (mc.LEVEL_DU, ("IMPORT SAMPLE", "", "press  [ Enter ]"), [(0, "")] * 3)
+              and opened == (("IMPORT SAMPLE", "KORG"), (9, "KORG")) and shut == (mc.LEVEL_DU, closed[1]) and not dev.m.asserts,
+              f"page {closed}, ENTER {opened}, EXIT {shut}"),
         entry("import_menu_lists_wav", listed[:2] == ("IMPORT SAMPLE", "Kick.wav") and not dev.m.asserts, listed),
-        entry("import_menu_number", target == ("IMPORT SAMPLE", "[User] 2", "(new)") and existing == ("IMPORT SAMPLE", "[User] 1", "FIRST")
+        entry("import_menu_number", target == ("IMPORT SAMPLE", "2:(new)", "") and existing == ("IMPORT SAMPLE", "1:FIRST", "")
               and floor == existing and ceiling == target and not dev.m.asserts, f"{target}, {existing}, at 1 {floor}, up {ceiling}"),
         entry("import_menu_exit_to_list", back == (mc.LEVEL_DU, listed), back),
         entry("import_menu_imports", done[:2] == ("IMPORT SAMPLE", "imported") and s["loaded"] == 2 and rec["name"] == "Kick"
@@ -675,10 +677,11 @@ def case_import_menu(payload, flash):
     ]
     mc.press(dev, "menu", wait=0.6)
     again = mc.texts_of(dev)
-    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "[User] 3", "(new)"), again))
+    out.append(entry("import_menu_next_number", again == ("IMPORT SAMPLE", "3:(new)", ""), again))
     bare_img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first])})
     bare = Dev(payload, machine=boot_image(payload, flash, bare_img).m)
     mc.goto_du(bare, page)
+    mc.press(bare, "menu", wait=0.6)
     browse(bare, "KORG", "blechtribe", "Sample")
     bare.turn(1, wait=0.3)
     empty = (mc.texts_of(bare)[1], brw_rows(bare))
@@ -729,6 +732,7 @@ def case_import_folders(payload, flash):
     dev = Dev(payload, machine=p.m)
     page = mc.du_pages().index("IMPORT SAMPLE")
     mc.goto_du(dev, page)
+    mc.press(dev, "menu", wait=0.6)
     root = (mc.texts_of(dev)[1], brw_rows(dev))
     want_root = ("KORG", [(9, "KORG"), (9, "Drums"), (8 + 0x40, "Snare")])
     out = [entry("import_folders_root", root == want_root and mc.state(dev, mc.S_LEVEL) == mc.LEVEL_DU and not dev.m.asserts,
@@ -739,6 +743,7 @@ def case_import_folders(payload, flash):
     want_inside = ("Upper Folde", [(7, "Upper Folder"), (9, "Sub"), (8 + 0x40, "Kick")])
     out.append(entry("import_folders_open", inside == want_inside and not dev.m.asserts, f"{inside}, want {want_inside}"))
     mc.goto_du(dev, page)                       # left and opened again: still in Drums
+    mc.press(dev, "menu", wait=0.6)
     kept = (mc.texts_of(dev)[1], brw_rows(dev)[0])
     out.append(entry("import_folders_kept", kept == ("Upper Folde", (7, "Upper Folder")), kept))
     turn_to(dev, "Kick.wav")
@@ -748,7 +753,7 @@ def case_import_folders(payload, flash):
     done = mc.texts_of(dev)
     rec = record(p, spec.OSC_COUNT + 1)
     e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
-    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "[User] 2", "(new)") and done[:2] == ("IMPORT SAMPLE", "imported")
+    out.append(entry("import_folders_sub_wav", target == ("IMPORT SAMPLE", "2:(new)", "") and done[:2] == ("IMPORT SAMPLE", "imported")
                      and rec["name"] == "Kick" and e is not None and e["pcm"] == kick_want and not dev.m.asserts,
                      f"{target}, {done}, record {rec}, file entry {e is not None}"))
     dev.turn(-5, wait=0.3)                      # back on Upper Folder, ENTER: the root again
@@ -767,9 +772,9 @@ def case_import_folders(payload, flash):
 
 
 def case_edit_menu(payload, flash):
-    """DATA UTILITY > SAMPLE EDIT, behind IMPORT SAMPLE: ENTER opens its nine pages (counter n/9, the tab says Sample) on SELECT
+    """DATA UTILITY > SAMPLE EDIT, behind IMPORT SAMPLE: ENTER opens its ten pages (counter n/10, the tab says Sample) on SELECT
     SAMPLE; the dial picks the [User] sample, EDIT walks START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT,
-    REVERSE and DECLICK and wraps. The points play at once and stay in order, TUNE stops at -63, ONE SHOT keeps the loop
+    REVERSE, DECLICK and DELETE SAMPLE (the picked sample) and wraps. The points play at once and stay in order, TUNE stops at -63, ONE SHOT keeps the loop
     point and is stored at once, REVERSE turns the values at once; EXIT writes the points and TUNE into the file and goes back to
     the page, a new start has them. Without a [User] sample ENTER says so."""
     if not mc.has_menu(payload):
@@ -793,7 +798,7 @@ def case_edit_menu(payload, flash):
         dev.turn(step)
         picks.append(mc.texts_of(dev)[1:])
     walk = []
-    for _ in range(8):
+    for _ in range(9):
         mc.press(dev, "edit_next", wait=0.4)
         walk.append((mc.counter(dev)[0], mc.texts_of(dev)[:2]))
     mc.press(dev, "edit_next", wait=0.4)
@@ -817,9 +822,12 @@ def case_edit_menu(payload, flash):
         mc.press(dev, "edit_next", wait=0.4)
     loop_before = user(p, 1)["loop"]
     dev.turn(1, wait=3.0)
-    smpr = p.chain(rec["wave"])["smpr"]
+    chain = p.chain(rec["wave"])
+    smpr = chain["smpr"]
+    word = struct.unpack("<h", struct.pack("<H", chain["pitch_word"]))[0]   # TUNE -63 takes it below 0, the patch's word is signed
     one_shot = (mc.texts_of(dev)[:2], user(p, 1)["flags"] >> 24, user(p, 1)["loop"] == loop_before,
-                entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 500)["esli"][52], smpr[1] == smpr[2], bool(smpr[3] & spec.ONE_SHOT))
+                entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 500)["esli"][52],
+                smpr[1] == max(smpr[2] - spec.min_loop(word), 0), bool(smpr[3] & spec.ONE_SHOT))
     mc.press(dev, "edit_next", wait=0.4)
     dev.turn(1, wait=3.0)
     reverse = (mc.texts_of(dev)[1], user(p, 1)["flags"] & 0xFF)
@@ -830,11 +838,11 @@ def case_edit_menu(payload, flash):
     stored = (struct.unpack_from("<I", esli, 40)[0], struct.unpack_from("b", esli, 77)[0], esli[54] & 1)
     out = [
         entry("edit_menu_opens", start_page == ("SAMPLE EDIT", "", mc.PRESS)
-              and select == (("SELECT SAMPLE", "FIRST", "[User] 1"), (0, 9), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
-        entry("edit_menu_select", picks == [("SECOND", "[User] 2"), ("SECOND", "[User] 2"), ("FIRST", "[User] 1")], picks),
-        entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 9)) and [w[1][0] for w in walk]
-              == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK"]
-              and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),
+              and select == (("SELECT SAMPLE", "1:FIRST", ""), (0, 10), "Sample", 10) and not dev.m.asserts, f"{start_page}, {select}"),
+        entry("edit_menu_select", picks == [("2:SECOND", ""), ("2:SECOND", ""), ("1:FIRST", "")], picks),
+        entry("edit_menu_pages", [w[0] for w in walk] == list(range(1, 10)) and [w[1][0] for w in walk]
+              == ["START POINT", "END POINT", "LOOP START", "SAMPLE TUNE", "PLAY LEVEL", "ONE SHOT", "REVERSE", "DECLICK", "DELETE SAMPLE"]
+              and [w[1][1] for w in walk] == ["0", "3999", "0", "0", "+0dB", "OFF", "OFF", "OFF", "1:FIRST"] and wrapped == (0, "SELECT SAMPLE"), f"{walk}, wrap {wrapped}"),
         entry("edit_menu_start_live", moved == "10" and u["start"] == 20 and live == u["base"] + 20 and loop == "10",
               f"START {moved}, record {u['start']}, voice start {live:#x} (base {u['base']:#x}), LOOP START {loop}"),
         entry("edit_menu_tune", tune_up == "5" and tune_floor == "-63", f"{tune_up}, {tune_floor}"),
@@ -855,8 +863,374 @@ def case_edit_menu(payload, flash):
     return out
 
 
+# ---- DELETE SAMPLE (us_delete at spec.CODE2 + 40, the page DELETE SAMPLE of SAMPLE EDIT)
+US_DELETE = spec.CODE2 + 40
+DEL_PATH = SAMPLE_PATH + "e2sSample.del"
+DEL_WAVS = [wav(SINE, 48000, 1, ("FIRST", 0, 0, 7998, 0)), wav(SINE[:1500], 32000, 1, ("SECOND", 0, 0, 2998, 0)),
+            wav(SINE[:2600], 44100, 1, ("THIRD", 0, 0, 5198, 0))]
+DEL_NAMES = ["FIRST", "SECOND", "THIRD"]
+LEVEL_UE = 10                    # the BLECH menu's level of SAMPLE EDIT's pages (script_menu.s M_LEVEL_UE)
+
+
+def without(wavs, gone):
+    """The sample file of `wavs` in SLOTS with the one at index `gone` taken out: the others keep their slots, those behind it move up."""
+    out = bytearray(4096)
+    out[:16] = b"e2s sample all\x1a\0"
+    for i, (w, slot) in enumerate(zip(wavs, SLOTS)):
+        if i != gone:
+            struct.pack_into("<I", out, 16 + 4 * slot, len(out))
+            out += w
+    return bytes(out)
+
+
+def marked(data, slot):
+    """A sample file with `slot` marked deleted: its offset in the head 0, every byte else as it was."""
+    out = bytearray(data)
+    struct.pack_into("<I", out, 16 + 4 * slot, 0)
+    return bytes(out)
+
+
+def places(p, k):
+    """(slot, DSP start, file offset of the entry, of its korg chunk) of [User] k's record."""
+    at = spec.UT + (k - 1) * 64
+    return (p.u16(at + spec.U_SLOT), p.u32(at + spec.U_BASE), p.u32(at + spec.U_ENTRY), p.u32(at + spec.U_ESLI))
+
+
+def user_pcm(p, k):
+    """The values of [User] k in the DSP, by its record, or None."""
+    rec = record(p, spec.OSC_COUNT + k - 1)
+    if rec["group"] != spec.USER_GROUP:
+        return None
+    smpr = p.chain(rec["wave"])["smpr"]
+    return p.dsp_bytes(smpr[0], smpr[2] + 2)
+
+
+def loaded_as(p, names):
+    """True when the start loaded exactly `names` as [User] 1.. with their values, and a pad plays each of them."""
+    if state(p)["loaded"] != len(names) or p.m.asserts:
+        return False
+    by_name = dict(zip(DEL_NAMES, (mono(SINE), mono(SINE[:1500]), mono(SINE[:2600]))))
+    return all(record(p, spec.OSC_COUNT + i)["name"] == n and user_pcm(p, i + 1) == by_name[n] for i, n in enumerate(names))
+
+
+def case_delete(payload, flash):
+    """DELETE SAMPLE of the first, the middle and the last of three: only the slot's offset in the head becomes 0, every other byte
+    of the file stays (the entry is dead room until the app writes the file again), no swap file; the list moves up at once as a
+    new start makes it, the others keep their places in the file and the DSP; a new start loads the other two with their values,
+    a pad plays the moved one. A take, a number beyond the list and a head that points elsewhere change nothing."""
+    out = []
+    old = sample_file(DEL_WAVS)
+    for gone in (0, 1, 2):
+        img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+        p = boot_image(payload, flash, img, dsp=True)
+        keep = [n for i, n in enumerate(DEL_NAMES) if i != gone]
+        before = [places(p, k) for k in (1, 2, 3)]
+        result = p.call(US_DELETE, gone + 1, limit_s=60.0)
+        data = card_file(img, SAMPLE_PATH + "e2sSample.all")
+        swap = card_file(img, DEL_PATH)
+        vol = fat32.Volume(img)
+        problems = vol.check()
+        live = ([record(p, spec.OSC_COUNT + i)["name"] for i in range(3)], state(p)["loaded"], state(p)["last"])
+        moved = [places(p, k) for k in (1, 2)]
+        want_moved = [b for i, b in enumerate(before) if i != gone]
+        out.append(entry(f"delete_{gone + 1}_file", result == spec.E_OK and data == marked(old, SLOTS[gone]) and swap is None
+                         and not problems,
+                         f"result {result}, file {len(old)} -> {data and len(data)}, "
+                         f"{'marked' if data == marked(old, SLOTS[gone]) else 'differs'}, swap {swap and len(swap)}, card {problems or 'consistent'}"))
+        out.append(entry(f"delete_{gone + 1}_list", live == (keep + ["SAW"], 2, spec.OSC_LAST + 2) and moved == want_moved,
+                         f"{live}, records (slot, DSP, entry, esli) {moved}, want {want_moved}"))
+        again = boot_image(payload, flash, bytearray(img), dsp=True)
+        played = (again.select_osc(spec.OSC_COUNT + 1), again.press_pad()["call"])[1]
+        start = again.chain(record(again, spec.OSC_COUNT + 1)["wave"])["smpr"][0]
+        out.append(entry(f"delete_{gone + 1}_restart", loaded_as(again, keep) and played is not None and played["start"] == start,
+                         f"{state(again)}, names {[record(again, spec.OSC_COUNT + i)['name'] for i in range(3)]}, voice {played}"))
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    refused = {"k_0": p.call(US_DELETE, 0), "k_4": p.call(US_DELETE, 4)}
+    p.uc.mem_write(spec.UT + 64 + spec.U_SLOT, struct.pack("<H", spec.TAKE_SLOT))
+    refused["take"] = p.call(US_DELETE, 2)
+    out.append(entry("delete_refused", refused == {"k_0": spec.E_K, "k_4": spec.E_K, "take": spec.E_K}
+                     and card_file(img, SAMPLE_PATH + "e2sSample.all") == old and card_file(img, DEL_PATH) is None
+                     and state(p)["loaded"] == 3, f"{refused}, {state(p)}"))
+    # one after the other until none is left: each a single write of the head, the file keeps its length
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    results = [p.call(US_DELETE, 1, limit_s=30.0) for _ in range(3)]
+    data = card_file(img, SAMPLE_PATH + "e2sSample.all")
+    again = boot_image(payload, flash, bytearray(img))
+    out.append(entry("delete_all", results == [spec.E_OK] * 3 and state(p)["loaded"] == 0 and data[4096:] == old[4096:]
+                     and data[16:4096] == bytes(4080) and state(again)["loaded"] == 0 and not again.m.asserts,
+                     f"results {results}, {state(p)}, file {len(data)} bytes, after a start {state(again)}"))
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    p.uc.mem_write(spec.UT + spec.U_ENTRY, struct.pack("<I", 4098))     # the list says another place than the head
+    gone_file = p.call(US_DELETE, 1, limit_s=30.0)
+    out.append(entry("delete_head_differs", gone_file == spec.E_FILE and card_file(img, SAMPLE_PATH + "e2sSample.all") == old
+                     and state(p)["loaded"] == 3, f"result {gone_file}, {state(p)}"))
+    return out
+
+
+class CutMedium(MemoryMedium):
+    """A card that loses power after `after` sector writes: every later write is dropped, as a cut leaves the card."""
+
+    def __init__(self, data, after):
+        super().__init__(data)
+        self.after = after
+        self.writes = 0
+
+    def write(self, lba, block):
+        self.writes += 1
+        if self.writes <= self.after:
+            super().write(lba, block)
+
+
+def case_delete_cut(payload, flash):
+    """Power cut while DELETE SAMPLE runs, after each of its sector writes: the next start loads either all three samples or the two
+    that stay, each with its values, and the file is then the old one or the marked one byte for byte."""
+    if flash is None:
+        flash = sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
+    old = sample_file(DEL_WAVS)
+    new = marked(old, SLOTS[1])
+    base = card_image({SAMPLE_PATH + "e2sSample.all": old})
+
+    def run(after):
+        img = bytearray(base)
+        medium = CutMedium(img, 10 ** 9)
+        p = sp.Probe(payload, flash, card=SDCard(medium))
+        p.run_to(4.0)
+        medium.writes, medium.after = 0, after
+        result = p.call(US_DELETE, 2, limit_s=60.0)
+        late = None
+        if result == spec.E_CARD and state(p)["loaded"] == 2:     # the copy back failed: no more writes on the file until the start
+            late = (state(p)["status"], p.call(US_STORE, 1), import_wav(p, "e2sSample.all", 3))
+        return img, medium.writes, result, late
+
+    _, total, _, _ = run(10 ** 9)
+    out, seen, locked = [], [], []
+    for after in range(total + 1):
+        img, _, result, late = run(after)
+        cut_swap = card_file(img, DEL_PATH)
+        restart = bytearray(img)
+        again = boot_image(payload, flash, restart, dsp=True)
+        data = card_file(restart, SAMPLE_PATH + "e2sSample.all")
+        names = [record(again, spec.OSC_COUNT + i)["name"] for i in range(state(again)["loaded"])]
+        if names == DEL_NAMES:
+            ok, which = loaded_as(again, DEL_NAMES) and data == old, "old"
+        else:
+            ok, which = loaded_as(again, ["FIRST", "THIRD"]) and data == new, "new"
+        seen.append(which)
+        if late is not None:
+            ok = ok and late == (spec.ST_NOTALL, spec.E_FILE, spec.E_FILE)
+            locked.append(after)
+        out.append(entry(f"delete_cut_{after}_of_{total}", ok and not again.m.asserts,
+                         f"result {result}, after it (status, store, import) {late}, swap after the cut {cut_swap and len(cut_swap)}, "
+                         f"start loaded {which}: {names}"))
+    out.append(entry("delete_cut_both_sides", "old" in seen and "new" in seen and not locked, f"{seen}, locked after {locked}"))
+    return out
+
+
+def case_delete_recover(payload, flash):
+    """A swap file with its mark at power-on (a cut while the old file was being made anew): the start copies it over the half
+    file, loads it and empties the swap file. A swap file without the mark is left alone and the file loads as it is."""
+    old = sample_file(DEL_WAVS)
+    new = without(DEL_WAVS, 0)
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old[:5000], DEL_PATH: new})
+    p = boot_image(payload, flash, img, dsp=True)
+    out = [entry("delete_recover_marked", loaded_as(p, ["SECOND", "THIRD"]) and card_file(img, SAMPLE_PATH + "e2sSample.all") == new
+                 and card_file(img, DEL_PATH) == b"", f"{state(p)}, file {len(card_file(img, SAMPLE_PATH + 'e2sSample.all'))}")]
+    unmarked = b"\0" * 16 + new[16:]
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old, DEL_PATH: unmarked})
+    p = boot_image(payload, flash, img, dsp=True)
+    out.append(entry("delete_recover_unmarked", loaded_as(p, DEL_NAMES) and card_file(img, SAMPLE_PATH + "e2sSample.all") == old
+                     and card_file(img, DEL_PATH) == unmarked, state(p)))
+    return out
+
+
+def case_delete_pattern(payload, flash):
+    """A pattern written with part 1 on [User] 1, started again after DELETE SAMPLE took [User] 1 out of the file: the pattern keeps
+    its number, so it plays the sample that moved up into it; with no sample left it plays SAW (a free record). Nothing breaks."""
+    saved, chosen, _ = saved_with_user_osc(payload, flash, sample_file(DEL_WAVS[:2]))
+    out = [entry("delete_pattern_stored", chosen == spec.OSC_COUNT, f"part 1 on {chosen} before WRITE")]
+    for label, data, name in (("moved_up", without(DEL_WAVS[:2], 0), "SECOND"), ("none_left", without(DEL_WAVS[:1], 0), "SAW")):
+        p, osc, played, now, _ = restarted(payload, saved, data)
+        start = p.chain(record(p, osc)["wave"])["smpr"][0] if name != "SAW" else None
+        out.append(entry(f"delete_pattern_{label}", osc == spec.OSC_COUNT and now == name and not p.m.asserts
+                         and (played is None if start is None else played is not None and played["start"] == start),
+                         f"part 1 on {osc} ({now}), voice {played}"))
+    return out
+
+
+def case_delete_menu(payload, flash):
+    """SAMPLE EDIT's tenth page DELETE SAMPLE shows the sample SELECT SAMPLE picked; ENTER asks "Are You Sure ?" (Korg's text), EXIT
+    or the dial takes the question back and the file stays; ENTER on the question deletes it ("deleted"), so does WRITE (the last
+    one below). The page then shows the sample that moved into the number. Deleting the last one goes back to DATA UTILITY with "deleted"."""
+    if not mc.has_menu(payload):
+        return []
+    mc.for_build(payload)
+    mc.INIT_PAGE = payload[mc.INIT_CODE - IMAGE:mc.INIT_CODE - IMAGE + 4] != b"\xff" * 4
+    old = sample_file(DEL_WAVS[:2])
+    img = card_image({SAMPLE_PATH + "e2sSample.all": old})
+    p = boot_image(payload, flash, img)
+    dev = Dev(payload, machine=p.m)
+    mc.goto_du(dev, mc.du_pages().index("SAMPLE EDIT"))
+    mc.press(dev, "menu", wait=0.6)
+    mc.press(dev, "edit_prev", wait=0.4)
+    page = (mc.counter(dev), mc.texts_of(dev)[:2])
+    mc.press(dev, "menu", wait=0.4)
+    asked = mc.texts_of(dev)[:2]
+    mc.press(dev, "exit", wait=0.6)
+    taken_back = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
+    mc.press(dev, "write", wait=0.4)
+    dev.turn(1)
+    dial = (mc.texts_of(dev)[:2], card_file(img, SAMPLE_PATH + "e2sSample.all") == old)
+    mc.press(dev, "menu", wait=0.4)
+    mc.press(dev, "menu", wait=3.0)
+    done = (mc.texts_of(dev)[:2], state(p)["loaded"], card_file(img, SAMPLE_PATH + "e2sSample.all") == marked(old, SLOTS[0]))
+    mc.press(dev, "edit_next", wait=0.4)
+    select = mc.texts_of(dev)[:2]
+    mc.press(dev, "edit_prev", wait=0.4)
+    mc.press(dev, "write", wait=0.4)
+    mc.press(dev, "write", wait=3.0)
+    last = (mc.state(dev, mc.S_LEVEL), mc.texts_of(dev)[:2], state(p)["loaded"], card_file(img, SAMPLE_PATH + "e2sSample.all")[16:4096] == bytes(4080))
+    return [
+        entry("delete_menu_page", page == ((9, 10), ("DELETE SAMPLE", "1:FIRST")), page),
+        entry("delete_menu_asks", asked == ("DELETE SAMPLE", "Are You Sure ?"), asked),
+        entry("delete_menu_exit_keeps", taken_back == (LEVEL_UE, ("DELETE SAMPLE", "1:FIRST"), True), taken_back),
+        entry("delete_menu_dial_takes_back", dial == (("DELETE SAMPLE", "1:FIRST"), True), dial),
+        entry("delete_menu_enter_deletes", done == (("DELETE SAMPLE", "deleted"), 1, True) and select == ("SELECT SAMPLE", "1:SECOND"),
+              f"{done}, then {select}"),
+        entry("delete_menu_write_deletes", last == (mc.LEVEL_DU, ("SAMPLE EDIT", "deleted"), 0, True) and not dev.m.asserts, last),
+    ]
+
+
+US_PREVIEW = spec.CODE2 + 48
+US_REC_WRITE = spec.CODE2 + 0x24
+
+
+def case_voice_max(payload, flash):
+    """A WAV longer than a voice of the blue plays (more than VOICE_MAX bytes as 16-bit mono, 5.46 s at 48 kHz) is refused by
+    IMPORT SAMPLE with E_ROOM ("memory full") and leaves the file and the list as they were, mono and 24-bit stereo alike; one of
+    exactly VOICE_MAX bytes imports and plays."""
+    first = wav(SINE, 48000, 1, ("FIRST", 0, 0, 7998, 0))
+    frames = spec.VOICE_MAX // 2
+    long_mono, _ = wav_raw(1, 48000, 16, frames + 1)
+    long_stereo, _ = wav_raw(2, 44100, 24, frames + 1)
+    fits, fits_want = wav_raw(1, 48000, 16, frames)
+    img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first]), SAMPLE_PATH + "LongM.wav": long_mono,
+                      SAMPLE_PATH + "LongS.wav": long_stereo, SAMPLE_PATH + "Fits.wav": fits})
+    p = boot_image(payload, flash, img)
+    old = card_file(img, SAMPLE_PATH + "e2sSample.all")
+    refused = {"mono": import_wav(p, "LongM.wav", 2), "stereo_24": import_wav(p, "LongS.wav", 2)}
+    unchanged = card_file(img, SAMPLE_PATH + "e2sSample.all") == old and state(p)["loaded"] == 1
+    result = import_wav(p, "Fits.wav", 2)
+    e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
+    return [entry("voice_max_refused", refused == {"mono": spec.E_ROOM, "stereo_24": spec.E_ROOM} and unchanged and not p.m.asserts,
+                  f"{refused}, file and list unchanged {unchanged}"),
+            entry("voice_max_fits", result == spec.E_OK and state(p)["loaded"] == 2 and e is not None and e["pcm"] == fits_want,
+                  f"{spec.VOICE_MAX} bytes: {result}, {state(p)}, entry {e is not None and len(e['pcm'])}")]
+
+
+def preview(p, name):
+    p.uc.mem_write(SCRATCH, (sample_dir(p) + name).encode() + b"\0")
+    return p.call(US_PREVIEW, SCRATCH, limit_s=30.0)
+
+
+def case_preview(payload, flash):
+    """us_preview, what the pads of IMPORT SAMPLE's browser load: a 24-bit stereo WAV goes into the DSP behind the samples as
+    16-bit mono (stereo averaged), the [User] number behind the last plays it from its start, the card is not written. Throwing it
+    away (us_rec_write 0) gives the number, the room and the table records back: 80 previews in a row never run out. A WAV longer
+    than a voice plays, a missing file and a second preview while one is kept are refused."""
+    first = wav(SINE, 48000, 1, ("FIRST", 0, 0, 7998, 0))
+    src, want = wav_raw(2, 32000, 24, 1500)
+    long_, _ = wav_raw(1, 48000, 16, spec.VOICE_MAX // 2 + 1)
+    img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first]), SAMPLE_PATH + "S.wav": src,
+                      SAMPLE_PATH + "Long.wav": long_})
+    p = boot_image(payload, flash, img, dsp=True)
+    old, before, tables = card_file(img, SAMPLE_PATH + "e2sSample.all"), state(p), counts(p)
+    result = preview(p, "S.wav")
+    kept, second = state(p), preview(p, "S.wav")
+    pcm = user_pcm(p, 2)
+    played = (p.select_osc(spec.OSC_COUNT + 1), p.press_pad()["call"])[1]
+    start = p.chain(record(p, spec.OSC_COUNT + 1)["wave"])["smpr"][0]
+    dropped = p.call(US_REC_WRITE, 0)
+    out = [
+        entry("preview_loads", result == spec.E_OK and kept["loaded"] == 2 and start == before["next"] and pcm == want
+              and played is not None and played["start"] == start and second == spec.E_OFF
+              and card_file(img, SAMPLE_PATH + "e2sSample.all") == old and not p.m.asserts,
+              f"result {result}, {kept}, values {'equal' if pcm == want else 'differ'}, voice {played}, second {second}"),
+        entry("preview_dropped", dropped == spec.E_OK and state(p) == before and counts(p) == tables,
+              f"{state(p)} (before {before}), tables {counts(p)} (before {tables})"),
+    ]
+    runs = []
+    for _ in range(80):
+        runs.append((preview(p, "S.wav"), p.call(US_REC_WRITE, 0)))
+    out.append(entry("preview_repeats", runs == [(spec.E_OK, spec.E_OK)] * 80 and state(p) == before and counts(p) == tables,
+                     f"{sorted(set(runs))}, {state(p)}, tables {counts(p)}"))
+    refused = {"long": preview(p, "Long.wav"), "missing": preview(p, "NONE.wav")}
+    out.append(entry("preview_refused", refused == {"long": spec.E_ROOM, "missing": spec.E_SRC} and state(p) == before
+                     and p.u32(spec.RT + spec.RT_TAKEK) == 0, f"{refused}, {state(p)}"))
+    return out
+
+
+def case_preview_menu(payload, flash):
+    """The pads in IMPORT SAMPLE's browser: on a WAV the first press loads it (nothing plays yet), then every pad plays it through
+    its part; the cursor on another row throws it away and the parts play their own oscillators again. A WAV longer than a voice
+    plays says "memory full" under the rows and the pads stay silent; the text goes with the cursor. ENTER on the WAV then asks for
+    the number behind the samples (not behind the preview), and the import goes there. Outside the browser the pads play the parts as
+    before (the stock parts play oscillators, so neither press reaches the wave call)."""
+    if not mc.has_menu(payload):
+        return []
+    mc.for_build(payload)
+    mc.INIT_PAGE = payload[mc.INIT_CODE - IMAGE:mc.INIT_CODE - IMAGE + 4] != b"\xff" * 4
+    if not mc.US_PAGE:
+        return [entry("preview_menu_page", False, "no IMPORT SAMPLE page in a copy with the user samples")]
+    first = wav(SINE, 48000, 1, ("FIRST", 0, 0, 7998, 0))
+    src, want = wav_raw(1, 44100, 16, 1200)
+    long_, _ = wav_raw(1, 48000, 16, spec.VOICE_MAX // 2 + 1)
+    img = card_image({SAMPLE_PATH + "e2sSample.all": sample_file([first]), SAMPLE_PATH + "Kick.wav": src,
+                      SAMPLE_PATH + "Long.wav": long_})
+    p = boot_image(payload, flash, img, dsp=True)
+    dev = Dev(payload, machine=p.m)
+    own = p.press_pad(3)["call"]
+    mc.goto_du(dev, mc.du_pages().index("IMPORT SAMPLE"))
+    mc.press(dev, "menu", wait=0.6)
+    browse(dev, "KORG", "blechtribe", "Sample")
+    on_kick = turn_to(dev, "Kick.wav")
+    first_press = (p.press_pad(3)["call"], state(p)["loaded"])
+    heard = [p.press_pad(i)["call"] for i in (3, 9)]
+    pcm, base = user_pcm(p, 2), user(p, 2)["base"]
+    dev.turn(1, wait=0.4)
+    moved = (mc.texts_of(dev)[1], state(p)["loaded"])
+    long_press = (p.press_pad(3)["call"], state(p)["loaded"], mc.texts_of(dev)[1])
+    dev.turn(-1, wait=0.4)
+    back = (mc.texts_of(dev)[1], state(p)["loaded"])
+    p.press_pad(0)
+    loaded_again = state(p)["loaded"]
+    mc.press(dev, "menu", wait=0.6)
+    number = (mc.texts_of(dev), state(p)["loaded"])
+    mc.press(dev, "menu", wait=3.0)
+    done = (mc.texts_of(dev)[:2], state(p)["loaded"], record(p, spec.OSC_COUNT + 1)["name"])
+    e = entry_of(card_file(img, SAMPLE_PATH + "e2sSample.all"), 501)
+    mc.press(dev, "exit", wait=0.6)
+    mc.press(dev, "exit", wait=0.6)
+    outside = p.press_pad(3)["call"]
+    return [
+        entry("preview_menu_load", on_kick and first_press == (None, 2) and pcm == want
+              and all(h is not None and h["start"] == base for h in heard) and not dev.m.asserts,
+              f"first press {first_press}, pads 4 and 10 {heard}, preview at {base:#x}, values {'equal' if pcm == want else 'differ'}"),
+        entry("preview_menu_cursor_drops", moved == ("Long.wav", 1), moved),
+        entry("preview_menu_too_long", long_press == (None, 1, "memory full") and back == ("Kick.wav", 1), f"{long_press}, back {back}"),
+        entry("preview_menu_number", loaded_again == 2 and number == (("IMPORT SAMPLE", "2:(new)", ""), 1)
+              and done == (("IMPORT SAMPLE", "imported"), 2, "Kick") and e is not None and e["pcm"] == want,
+              f"preview again {loaded_again}, ENTER {number}, import {done}"),
+        entry("preview_menu_outside", (own and own["start"]) == (outside and outside["start"]) and not dev.m.asserts,
+              f"pad 4 before {own}, after leaving {outside}"),
+    ]
+
+
 GROUPS = (case_load, case_play, case_reject, case_off, case_menu, case_pattern, case_import, case_import_new_file, case_edit,
-          case_import_menu, case_edit_menu, case_import_folders, case_declick, case_error_window)
+          case_import_menu, case_edit_menu, case_import_folders, case_declick, case_error_window, case_delete, case_delete_cut,
+          case_delete_recover, case_delete_menu, case_delete_pattern, case_voice_max, case_preview, case_preview_menu)
 
 
 def group_entries(payload, flash, i):

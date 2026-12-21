@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isNewer, newerRelease, unseenNews, showNews, installRelease } from "../site/app/update.mjs";
+import { isNewer, newerRelease, releaseVersion, unseenNews, showNews, installRelease } from "../site/app/update.mjs";
 
 test("version comparison is numeric, not textual", () => {
   assert.equal(isNewer("v0.10.0", "0.9.9"), true);
@@ -9,7 +9,36 @@ test("version comparison is numeric, not textual", () => {
   assert.equal(isNewer("1.0", "1.0.1"), false);
 });
 
+test("a beta comes before its version and after the one before", () => {
+  assert.equal(isNewer("1.5.0", "1.5.0-beta.12"), true);
+  assert.equal(isNewer("1.5.0-beta.12", "1.5.0"), false);
+  assert.equal(isNewer("1.5.0-beta.12", "1.4.10"), true);
+  assert.equal(isNewer("1.5.0-beta.13", "1.5.0-beta.12"), true);
+  assert.equal(isNewer("1.5.0-beta.9", "1.5.0-beta.12"), false);
+  assert.equal(isNewer("1.5.0-beta.12", "1.5.0-beta.12"), false);
+  assert.equal(isNewer("1.6.0-beta.1", "1.5.0"), true);
+});
+
 const answer = (ok, body) => async () => ({ ok, json: async () => body });
+
+const STABLE = { tag_name: "v1.4.11", html_url: "https://github.com/x/y/releases/tag/v1.4.11", prerelease: false };
+const BETA = { tag_name: "beta", name: "1.5.0-beta.12", html_url: "https://github.com/x/y/releases/tag/beta", prerelease: true };
+const both = async url => ({ ok: true, json: async () => (url.endsWith("/releases/latest") ? STABLE : BETA) });
+
+test("the beta counts only with the switch on, and the newer of the two wins", async () => {
+  assert.equal(await newerRelease("1.4.10", both), STABLE);
+  assert.equal(await newerRelease("1.4.10", both, { beta: true }), BETA);
+  assert.equal(await newerRelease("1.5.0-beta.12", both, { beta: true }), null);
+  const newer = { ...STABLE, tag_name: "v1.5.0" };
+  assert.equal(await newerRelease("1.5.0-beta.12", async url => ({ ok: true, json: async () => (url.endsWith("/latest") ? newer : BETA) })), newer, "switched off, the release after the beta comes by itself");
+});
+
+test("only the prerelease beta with a beta version in its name is a beta", () => {
+  assert.equal(releaseVersion(BETA), "1.5.0-beta.12");
+  assert.equal(releaseVersion({ ...BETA, prerelease: false }), null);
+  assert.equal(releaseVersion({ ...BETA, name: "Beta" }), null);
+  assert.equal(releaseVersion(STABLE), "v1.4.11");
+});
 
 test("a newer release is returned, an older or equal one is not", async () => {
   const release = { tag_name: "v0.2.0", html_url: "https://github.com/x/y/releases/tag/v0.2.0" };
@@ -76,6 +105,20 @@ test("the install shows the progress, then says what happens next", async () => 
   assert.deepEqual(labels, ["Lade …", "Lade … 25 %", "Installation startet …", "Installation geöffnet"]);
   assert.equal(toasts.length, 1);
   assert.equal(toasts[0][1], "ok");
+  assert.deepEqual(pages, []);
+});
+
+test("an update in place says the app restarts", async () => {
+  const labels = [], toasts = [], pages = [];
+  const core = fakeCore((command, args) => {
+    args.events.onmessage({ stage: "download", received: 100, total: 200 });
+    args.events.onmessage({ stage: "install", inPlace: true });
+    return { file: null, quits: true, restarts: true };
+  });
+  const ok = await installRelease(RELEASE, { core, toast: (...a) => toasts.push(a), label: t => labels.push(t), openPage: u => pages.push(u) });
+  assert.equal(ok, true);
+  assert.deepEqual(labels, ["Lade …", "Lade … 50 %", "Wird installiert, die App startet gleich neu …", "App startet neu"]);
+  assert.deepEqual(toasts, [["Die neue Version ist installiert. Die App startet neu.", "ok"]]);
   assert.deepEqual(pages, []);
 });
 

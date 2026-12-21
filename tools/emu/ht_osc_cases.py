@@ -2,10 +2,11 @@
 """Emulator cases of the ht-osc patch (tools/patch/ht_osc.py, docs/messungen/2026-11-08-ht-osc-freie-plaetze.md).
 
 Korg's own firmware gets 76 of Hacktribe's oscillators on the empty slots 421 to 496 (display 422 to 497). Checked: the names
-after a start without a card and after a start from e2sSample.all (the factory names 0 to 420 stay the firmware's table, 497 to
-499 stay empty sample slots); a file entry for slot 449 (display 450) is skipped while every other entry of the file loads; the
-OSC dial goes from 420 through 421..496 to the first user sample and back; the voice's slot lookup gives the entry and a note on
-slot 421 sends the DSP the messages a note on the firmware's own oscillator slot 0 sends; a pattern with slot 430 keeps it
+after a start without a card and after a start from e2sSample.all (the factory names 0 to 420 stay the firmware's table, 497 and
+499 stay empty sample slots, 498 holds DRAWN WAVE where DRAW WAVE is in, tools/emu/paint_osc_cases.py); a file entry for slot 449 (display 450) is skipped while every other entry of the file loads; the
+OSC dial goes from 420 through 421..496 (and DRAWN WAVE) to the first user sample and back; the voice's slot lookup gives the entry and a note on
+slot 421 sends the DSP the messages a note on the firmware's own oscillator slot 0 sends; OSC EDIT on 421 shows and sets what it
+does on slot 0 (SAMPLE/OSC EDIT, not SAMPLE START); a pattern with slot 430 keeps it
 through WRITE and a new start; EXPORT ALL SAMPLE writes no entry for 421 to 499; EXIT held at power-on gives the firmware's
 empty slots again; a settings file with bit 6 of byte 5 set (once HT OSC OFF, now KNOB LEDS OFF) still gives the oscillators. There is no switch.
 What the DSP makes of a wave is not modelled: how each oscillator sounds is not checked here.
@@ -18,6 +19,9 @@ import json
 import struct
 import sys
 from pathlib import Path
+
+from unicorn import UC_HOOK_CODE
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -45,6 +49,10 @@ SWITCH_SCREEN = 0xC0083D28
 CRAFTED = 449                   # display 450: a file entry on an oscillator slot
 USERS = (500, 501, 600)         # display 501, 502, 601
 LOW = 18                        # the first factory sample slot (display 19)
+TITLE_TEXT, VALUE_TEXT = 0xC008A1CC, 0xC008A1F8   # after the parameter window's title and value calls: r0 the text
+VOICE_OSC = 0xC0099914          # the voice setup past its OSC EDIT byte: [r4 + 0x3E]
+OSC_MAP = 0xC0099698            # (OSC EDIT, entry +0x16, entry +0x17) -> the voice's byte for an oscillator
+OSC_KNOB = 9
 
 
 def has_hooks(payload):
@@ -135,6 +143,34 @@ class Box:
             out.append(self.sample())
         return out
 
+    def osc_edit(self, slot, value=130):
+        """Part 1 on `slot`, OSC EDIT turned to `value`, then pad 1: (title, value text, OSC EDIT, the voice's byte +0x3E)."""
+        if not slot:
+            self.set_sample(1)
+            self.turn(-1)
+        elif slot < spec.FIRST:          # a factory sample: the dial from slot - 1 goes to the DSP entries first, so written
+            self.dev.m.uc.mem_write(self.record(0) + 8, struct.pack("<H", slot))
+        else:
+            self.set_sample(slot)
+        self.dev.run(2.0)
+        seen = {"title": [], "value": []}
+
+        def text(uc, addr, size, key):
+            seen[key].append(bytes(uc.mem_read(uc.reg_read(UC_ARM_REG_R0), 16)).split(b"\0")[0].decode("latin-1"))
+        self.dev.m.uc.hook_add(UC_HOOK_CODE, text, "title", TITLE_TEXT, TITLE_TEXT)
+        self.dev.m.uc.hook_add(UC_HOOK_CODE, text, "value", VALUE_TEXT, VALUE_TEXT)
+        self.dev.m.send([2, OSC_KNOB, 0, value, 0])
+        self.dev.run(1.0)
+        voice = []
+        self.dev.m.uc.hook_add(UC_HOOK_CODE, lambda uc, a, s, _: voice.append(uc.mem_read(uc.reg_read(UC_ARM_REG_R4) + 0x3E, 1)[0]),
+                               None, VOICE_OSC, VOICE_OSC)
+        self.dev.m.send([0x04, 0, 0, 100, 1])
+        self.dev.run(0.2)
+        self.dev.m.send([0x04, 0, 0, 0, 0])
+        self.dev.run(0.3)
+        last = seen["title"][-1:] + seen["value"][-1:]
+        return (*(last if len(last) == 2 else (None, None)), self.dev.read(self.record(0) + 11, 1)[0], voice[:1])
+
     def note(self):
         """The message kinds the A34 mailbox gets while pad 1 is hit."""
         dsp = DspModel.attach(self.dev.m)
@@ -160,18 +196,23 @@ def stock_slots(box, slots):
     return all(box.name(s) == f"Sample{s + 1}" and box.wave(s) == s + 50 for s in slots)
 
 
+def drawn_or_empty(box):
+    """498 is DRAW WAVE's (paint_osc_cases.py) where that is in, else the firmware's empty slot."""
+    return box.name(498) == "DRAWN WAVE" or stock_slots(box, (498,))
+
+
 def entry(name, ok, detail):
     return {"id": f"ht-osc:{name}", "ok": bool(ok), "detail": str(detail)}
 
 
 def case_names(payload, flash):
-    """No card: the factory start fills 421 to 496, 497 to 499 and the user slots stay empty sample slots."""
+    """No card: the factory start fills 421 to 496, 497, 499 and the user slots stay empty sample slots."""
     box = Box(payload, flash)
     want = spec.entries()
     got = box.oscillators()
     wrong = [spec.FIRST + i for i, (a, b) in enumerate(zip(got, want)) if a != b]
     return [entry("ohne-karte-oszillatoren", not wrong, f"{len(want)} entries, wrong at {wrong[:5]}, 421 {box.name(421)}, 496 {box.name(496)}"),
-            entry("ohne-karte-rest-wie-firmware", factory_names_kept(box, payload) and stock_slots(box, (497, 498, 499, 500, 998)),
+            entry("ohne-karte-rest-wie-firmware", factory_names_kept(box, payload) and stock_slots(box, (497, 499, 500, 998)) and drawn_or_empty(box),
                   f"497 {box.name(497)}, 500 {box.name(500)}"),
             entry("keine-assertion", not box.dev.m.asserts, box.dev.m.asserts)]
 
@@ -183,18 +224,20 @@ def case_card(payload, flash):
     return [entry("datei-oszillatoren", box.oscillators() == spec.entries(), f"449 {box.name(CRAFTED)!r}, wave {box.wave(CRAFTED)}"),
             entry("datei-eintrag-450-abgelehnt-rest-geladen", box.name(CRAFTED) != name_of(CRAFTED) and not missing,
                   f"449 {box.name(CRAFTED)!r}, not loaded: {missing[:8]} ({len(missing)})"),
-            entry("datei-497-bis-499-leer", stock_slots(box, (497, 498, 499)), f"497 {box.name(497)}"),
+            entry("datei-497-bis-499-leer", stock_slots(box, (497, 499)) and drawn_or_empty(box), f"497 {box.name(497)}, 498 {box.name(498)}"),
             entry("datei-keine-assertion", not box.dev.m.asserts, box.dev.m.asserts)]
 
 
 def case_knob(payload, flash):
-    """The OSC dial from 420 up through the oscillators to the first user sample (500), and from there back down to 496."""
+    """The OSC dial from 420 up through the oscillators (and DRAWN WAVE on 498, where DRAW WAVE is in) to the first user sample
+    (500), and from there back down to 496."""
     box = Box(payload, flash, data=bank(USERS))
-    up = box.walk(420, 1, spec.COUNT + 2)
-    want = list(range(spec.FIRST, spec.LAST + 1)) + [500, 501]
+    drawn = [498] if box.name(498) == "DRAWN WAVE" else []
+    up = box.walk(420, 1, spec.COUNT + 2 + len(drawn))
+    want = list(range(spec.FIRST, spec.LAST + 1)) + drawn + [500, 501]
     down = box.walk(501, -1, 3)
     return [entry("regler-hoch", up == want, f"{up[:3]} ... {up[-4:]}"),
-            entry("regler-runter", down == [500, spec.LAST, spec.LAST - 1], f"{down}")]
+            entry("regler-runter", down == ([500] + drawn + [spec.LAST, spec.LAST - 1])[:3], f"{down}")]
 
 
 def case_voice(payload, flash):
@@ -211,6 +254,21 @@ def case_voice(payload, flash):
     return [entry("stimme-findet-421", found == NAMES + spec.FIRST * 32 and past == 0, f"421 -> {found:#x}, 497 -> {past:#x}"),
             entry("note-wie-oszillator-0", own[1] == 0 and ours[1] == spec.FIRST and ours[0] == own[0] and ours[0],
                   f"slot 0 {own}, slot 421 {ours}")]
+
+
+def case_osc_edit(payload, flash):
+    """OSC EDIT on part 1 playing 421 (DUAL-SAW): the window shows what it shows on the firmware's own oscillator (slot 0),
+    SAMPLE/OSC EDIT and the value, as Hacktribe does for its oscillators, not SAMPLE START and a start/reverse value; the voice
+    takes OSC EDIT the oscillator's way (0xC0099698 with the entry's +0x16, +0x17); a factory sample (slot 100) stays a sample."""
+    own = Box(payload, flash).osc_edit(0)
+    box = Box(payload, flash)
+    ours = box.osc_edit(spec.FIRST)
+    e = box.entry(spec.FIRST)
+    want = box.dev.call(OSC_MAP, ours[2], struct.unpack_from("b", e, 0x16)[0] & 0xFFFFFFFF, struct.unpack_from("b", e, 0x17)[0] & 0xFFFFFFFF) & 0xFF
+    sample = Box(payload, flash).osc_edit(100)
+    return [entry("osc-edit-wie-oszillator", ours[:3] == own[:3] and own[0] and own[1], f"slot 0 {own[:3]}, 421 {ours[:3]}"),
+            entry("osc-edit-stimme-oszillator", ours[3] == [want], f"voice byte {ours[3]}, want {want}"),
+            entry("osc-edit-sample-bleibt", sample[0] and sample[0] != own[0] and not box.dev.m.asserts, f"slot 100 {sample[:2]}")]
 
 
 def case_pattern(payload, flash):
@@ -232,11 +290,7 @@ def case_pattern(payload, flash):
 def case_export(payload, flash):
     """EXPORT ALL SAMPLE (DATA UTILITY): the file holds the user samples and no entry for 421 to 499."""
     box = Box(payload, flash, data=bank(USERS))
-    box.dev.call(SWITCH_SCREEN, 14, 0)
-    box.dev.run(0.4)
-    mc.press(box.dev, "menu")
-    for _ in range(10):
-        mc.press(box.dev, "edit_next")
+    mc.goto_du_function(box.dev, 10)
     mc.press(box.dev, "menu", wait=1.0)
     mc.press(box.dev, "menu", wait=1.0)
     box.dev.run(30)
@@ -289,7 +343,7 @@ def case_without(payload, flash):
                   f"sites {[hex(w) for w in words]}, area FF {set(area) == {0xFF}}, 421 {box.name(421)!r}, 496 {box.name(496)!r}")]
 
 
-GROUPS = (case_names, case_card, case_knob, case_voice, case_pattern, case_export, case_exit, case_old_setting)
+GROUPS = (case_names, case_card, case_knob, case_voice, case_osc_edit, case_pattern, case_export, case_exit, case_old_setting)
 
 
 def group_entries(payload, flash, i):

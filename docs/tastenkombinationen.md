@@ -161,6 +161,8 @@ Pattern-Daten und (bei Pad und Touchpad als zweitem Element) der MIDI-Ausgang es
 | KEYBOARD **halten** + Pad (Hauptbildschirm) | KEY PADS: setzt den KEY des Patterns auf den Ton des Pads, chromatisch in Pad-Reihenfolge: Pad 1 C, Pad 2 C#, Pad 3 D bis Pad 12 B; Pads 13 bis 16 transponieren die Parts mit SCALE MODE ON (Sequenz) und die Tastatur um -1, 0 (wie nach dem Start), +1 und +2 Oktaven, wie KEY nicht im Pattern gespeichert; das Wertefenster der Firmware zeigt "KEY" und den Ton. KEYBOARD kurz allein schaltet wie immer den Modus, SHIFT + KEYBOARD bleibt bei der Firmware. Mit BLECH > FEATURES > KEY PADS OFF wählt die Kombination wie ohne BLECHTRIBE den Part still. Auch auf der blauen | gemessen, `docs/messungen/2026-11-07-key-pads-eingebaut.md`, Belegung `docs/messungen/2026-11-08-key-pads-chromatisch.md`, Oktave `docs/messungen/2026-11-12-key-pads-oktave.md`, Transponieren `docs/messungen/2026-11-15-key-pads-transpose.md` |
 | SHIFT **halten** + LPF, HPF oder BPF | FILTER TOGGLE: schaltet das Filter des gewählten Parts aus (Typ OFF), dieselbe Kombination wieder an mit dem Typ, den die Taste zuletzt hatte; SHIFT + eine andere Filtertaste gibt deren letzten Typ, ohne Speicher deren ersten (LPF electribe, HPF electribe, BPF electribe). Je Part ein eigener Speicher bis zum Ausschalten. Das Fenster "FILTER TYPE" der Firmware zeigt den Typ, die LEDs folgen. Die Taste allein dreht wie immer weiter. Mit BLECH > FEATURES > FILTER TOGGLE OFF oder EXIT beim Einschalten wie ohne BLECHTRIBE. Auch auf der blauen | gemessen (Emulator), `docs/messungen/2026-11-08-filter-toggle-eingebaut.md` |
 | SHIFT **halten** + VALUE im Startbild-Editor (SPLASH DRAW) | der Cursor springt zeilenweise (128 Pixel) statt pixelweise | gemessen (Emulator), [Startbild-Editor](hintergrund/startbild-editor.md#7-bedienung-im-editor-shift-malen-rad) |
+| SHIFT **halten** + Touchpad, gewählter Part auf Sample 499 (DRAWN WAVE, rot und Hacktribe) | malt die Welle von 499; das Display zeigt sie, solange SHIFT gehalten ist. Master FX bekommt von der Berührung nichts | gemessen (Emulator), [DRAW WAVE](hintergrund/firmware-extras.md#draw-wave-sample-499) |
+| SHIFT **halten** + TAP, gewählter Part auf Sample 499 | würfelt eine Zufallswelle auf 499, jeder Druck eine neue; unten im Wellenbild steht "TAP: RANDOM". Auf einem anderen Sample bleibt SHIFT + TAP die BPM-Seite | gemessen (Emulator), ebenda |
 | MENU **halten** + VALUE im Startbild-Editor | malt: jedes Pixel, über das der Cursor läuft, bekommt die Farbe des letzten MENU-Kippens, auch bei schnellem Dreh ohne Lücke | gemessen (Emulator), [Startbild-Editor](hintergrund/startbild-editor.md#7-bedienung-im-editor-shift-malen-rad) |
 
 Die Modus-Tasten (TRIGGER, SEQUENCER, KEYBOARD, CHORD, PART MUTE, PART ERASE, STEP JUMP,
@@ -187,9 +189,10 @@ stützt sie. Quelle der Tabelle: `docs/messungen/2026-10-10-startphase.md`.
 | PATTERN SET + MFX SEND | `0x0C000000` | Tabelle `00: ---` bis `15: ---` (Pad-Messung) | gemessen, offline, Wiki (Pad-Druckmessung) |
 | MFX HOLD | `0x00000080` | Versionsseite `[XY]`, "XYPad Check" | gemessen, offline, Wiki (XY) |
 | PATTERN SET + STEP JUMP | `0x0A000000` | "XY TEST, Step 1" | gemessen, offline, Wiki (XY-Test) |
-| LPF + HPF | `0x00140000` | Data Util 1/3, IMPORT PATTERN (Karten-Import) | gemessen, offline, **nicht im Wiki** |
+| LPF + HPF | `0x00140000` | ohne Karte Data Util 1/3, IMPORT PATTERN; mit Karte nativer SOFTWARE-UPDATE-Startweg; BLECH-Menü aus | gemessen (Emulator), [Abgleich vom 01.12.](messungen/2026-12-01-data-utility-gruppen.md), **nicht im Wiki** |
 | SHIFT | `0x00000400` | normaler Start, die Firmware merkt sich SHIFT. Im Emulator kein sichtbarer Unterschied; im Code wählt ein Ereignis (Bildschirm 0x1d, Wert 0x1c) dann Fenster-Ereignis `0x1c` statt `4`, und `4` ist das Fenster "Working...". Wirkung am Gerät offen. | gemessen (Start), offline (`0xC006B9F4`), Deutung hergeleitet |
 | EXIT | `0x00002000` | normaler Start, kein Modus. BLECHTRIBE nutzt es als Notschalter (BLECHTRIBE aus für diesen Start). | gemessen, `docs/messungen/2026-10-10-mfx-umschalter.md` |
+| MENU (nur mit BLECHTRIBE, rot und blau) | `0x00000200` | Boot-Menü `START FROM CARD`: Firmware-Dateien aus `KORG/blechtribe/System` nur im RAM starten, ohne Ordner kurz `NO FIRMWARE ON CARD` und normaler Start ([Boot-Menü](hintergrund/boot-menue.md)) | gemessen (Emulator), `tools/emu/boot_menu_cases.py` |
 | SHIFT + TAP (nur mit BLECHTRIBE, rot) | | Doom vom SD-Lader, wenn `KORG/blechtribe/Doom/doom.bin` und `doom.wad` da sind, sonst normaler Start ([Patcher](patcher.md#der-patch-satz)); die Tasten im Spiel stehen in [Doom](hintergrund/doom.md#bedienung) | [Messung](messungen/2026-10-29-letztes-pattern-schalter-doom-ohne-dateien.md) |
 | eine zusätzliche Taste zu einer der Masken | | normaler Start, kein Testmodus | gemessen (PATTERN SET + 1 plus AMP EG, EXIT oder Part<), offline |
 | beliebige andere Taste oder Kombination | | normaler Start | offline (Tabelle kennt nur die genannten Masken) |
@@ -213,7 +216,7 @@ am Gerät also nicht ausprobieren, ohne nachzulesen.
   ohne einen Schritt zu setzen oder eine Note zu spielen, hält die Modus-Taste.
 - **Die gehaltene Tastenmaske beim Einschalten** muss exakt sein. Ein versehentlich mitgehaltener
   Finger auf einer dritten Taste verhindert jeden Testmodus.
-- **LPF + HPF beim Einschalten** führt in IMPORT PATTERN, im Wiki steht es nicht.
+- **LPF + HPF beim Einschalten** führt ohne Karte in IMPORT PATTERN, mit Karte in den nativen SOFTWARE-UPDATE-Startweg; im Wiki steht es nicht.
 - Hacktribe-spezifisches Tastenverhalten wurde nicht gefunden.
 
 ## 7. Offline: wo die Firmware SHIFT liest
@@ -241,3 +244,15 @@ tools/emu/.venv/bin/python tools/emu/machine.py --vsb SYSTEM.VSB --flash flash_f
 ```
 
 Das Bild zeigt "Pattern 1/29, BPM 160.0". Einschalt-Masken: `--held 0x18000000` und die übrigen aus Abschnitt 5.
+
+## DATA UTILITY in BLECHTRIBE 1.5
+
+Mit voller Funktionsliste öffnet MENU auf DATA UTILITY PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM. EDIT links/rechts und das Hauptrad wählen
+die Gruppe, MENU öffnet sie. EDIT bleibt im Kreis dieser Gruppe, EXIT führt zur Gruppenliste und nochmals EXIT zur
+Ringseite DATA UTILITY. SOFTWARE UPDATE ist unter SYSTEM auf Seite 3/3. Die Gruppenliste öffnet auf der zuletzt
+benutzten Gruppe. SHIFT + EDIT> springt wie bisher zwischen den Menügruppen des Rings.
+
+Ohne Karte zeigt DATA UTILITY weiterhin die eingeschränkte flache Liste mit drei Funktionen.
+EXIT beim Einschalten lässt Korgs flache DATA UTILITY-Liste stehen. LPF + HPF beim Einschalten öffnet ohne Karte
+IMPORT PATTERN, INITIALIZE PATTERN und FACTORY RESET als Data Util 1/3 bis 3/3, mit Karte den nativen
+SOFTWARE-UPDATE-Startweg. Das BLECH-Menü bleibt in diesem Startmodus aus, Gruppen sind nicht aktiv.

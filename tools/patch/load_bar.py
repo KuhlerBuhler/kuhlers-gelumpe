@@ -31,10 +31,10 @@ With EXIT held at power-on, without a card or without e2sSample.all nothing is e
 straight to the original. A card that is in the slot but not mounted after the start's question is not asked again: the
 operating system's tick (TIMER64P0, 0xC0019088) is started only after that question, so a sleep there never ends and
 the start hung with a card without a filesystem or one that answers nothing (docs/messungen/2026-11-10-tote-karte-beim-start.md).
-The start goes on as the firmware's does. The Patterns backup (tools/patch/script_patterns.s), when it is on the card, loads
-after the samples: the progress runs over the bytes of both, and without e2sSample.all the backup starts the overlay itself
-(lb_patterns, at CODE_AT behind a magic word). When the
-loader ends with a code (a card error), the image stays with the percent where it stopped. The overlay ends when the main screen comes (or after a cap of frames).
+The start goes on as the firmware's does. When the
+loader ends with a code (a card error), the image stays with the percent where it stopped and the overlay ends when the main
+screen comes. Otherwise the pictures run behind the progress, one at a time, and the overlay stays over the main screen until
+the last picture and the finale have been shown (or after a cap of frames).
 While the firmware's error box says "No Card." or "Card Error" (its code at ERR_CODE), the display send shows Blechy's card
 picture for that code instead of the box, until the box goes (EXIT).
 Nothing of the firmware is copied and nothing is written to flash or to the card.
@@ -67,8 +67,8 @@ LOAD_END = 0xC01A4A00
 ANIM_SLOT = 0xC01A6000          # a custom loading animation, written by the app; FF without one
 ANIM_SLOT_END = 0xC01AA000      # MAX_BYTES of tools/patch/loading_anim.py
 ANIM_DEFAULT = 0xC01AA000       # assets/blechy/loading.blla, written by the patch: shown when the slot holds no good file
-ANIM_DEFAULT_END = 0xC01AC000
-ANIM_CODE = 0xC01AC000          # the code that plays it and counts the loader's reads
+ANIM_DEFAULT_END = 0xC01ABF00  # assets/blechy/loading.blla has 7918 bytes
+ANIM_CODE = 0xC01ABF00          # the code that plays it and counts the loader's reads (egg_sample.py takes the room behind it)
 ANIM_CODE_END = 0xC01AC800
 ANIM_VARS = 0xC01AC800          # its run time state, in RAM only
 ANIM_VARS_END = 0xC01AC840
@@ -120,6 +120,7 @@ TICKS = 0xC06A292C              # the operating system's tick count, one per mil
 MENU_STATE = 0xC01D6E00         # tools/patch/script_hooks.py:MENU_STATE
 TICK_MS = 96                    # the loop's pictures change every 96 ms; 64 ms was too fast for the LCD, Blechy's eyes only flickered
 TICKS_N, FRAME_MS = 8, 50               # the finale's 8 pictures; at most one new picture every 50 ms (20 per second)
+HOLD_MS = 2000                  # the overlay stays at most this long over the main screen after the load is done
 STALL_MS = 500                  # an animation that loops while waiting starts its loop when the progress stood this long
 PCT_RIGHT, PCT_Y = 123, 58              # the percent, right-aligned, in the 3 x 5 font
 GLYPHS = "0123456789%"
@@ -388,11 +389,9 @@ SOURCE = """
 .equ S_KEY, 28                 ; the picture drawn: the progress picture | the loop's picture + 1 << 16 (0 no loop) | done << 24
 .equ S_LAST, 32                ; TICKS when that key was taken
 .equ S_PWR, 36                 ; TICKS when the power key was first seen held while the samples load (bit 0 set), 0 not held
-.equ S_PAT, 40                 ; 1 when the Patterns backup is part of the progress (behind the samples), else 0
-.equ S_PPOS, 44                ; the backup's bytes read so far
-.equ S_PSIZE, 48               ; the size of the backup
-.equ PB_MAGIC, 0x4C424150       ; "PABL" at CODE_AT: the entry for the Patterns backup follows it
-.equ PB_SIZE, 0x3F8100          ; a whole backup (header, globals, 250 patterns) until the backup tells its own size
+.equ S_DT, 52                  ; TICKS when the progress picture shown last moved on (anim_start: when the animation was picked)
+.equ S_LT, 56                  ; TICKS when the loop began, bit 0 set; 0 while it does not play
+.equ S_FIN, 60                 ; 1 once the load is done and the animation has played to its end or HOLD_MS have passed: the main screen may come; else TICKS when the load got done (bit 1 set, bit 0 clear), 0 before
 .equ GPIO_IN67, 0x01E26098      ; GPIO IN_DATA67; bit 31 (GPIO 7.15) is low while the power key is held
 .equ GPIO_BASE, 0x01E26000
 .equ GPIO_WRITE, 0xC0016BB4     ; (base, 0, 3, mask): clears the pins in mask; 0x08000000 is GPIO 7.11, the power hold
@@ -412,6 +411,7 @@ SOURCE = """
 .equ VARS, @VARS@
 .equ LOOP_MS, @LOOP_MS@         ; a new loop picture every LOOP_MS
 .equ STALL_MS, @STALL_MS@
+.equ HOLD_MS, @HOLD_MS@
 .equ F_READ, @F_READ@
 .equ UDIV, @UDIV@               ; r0 = r0 / r1
 .equ UDIVMOD, @UDIVMOD@         ; r1 = r0 % r1
@@ -472,57 +472,6 @@ SOURCE = """
 
 .org @CODE_AT@
 
-; ===================================================== the Patterns backup
-; tools/patch/script_patterns.s loads KORG/blechtribe/Patterns/electribe_sampler_allpattern.e2sallpat after the samples,
-; in the start's card hook, and tells the overlay how far it is: r0 = bytes read (0 when it opened the file, FFFFFFFF when it
-; is done), r1 = the file's size. It finds this entry by PB_MAGIC in front of it. The first call starts the overlay when no
-; samples were loaded; when they were, lb_load saw the file and the progress already runs over both. A load the overlay
-; does not count (a sample load that ended with a code) is left alone. Clobbers r0 to r3 and r12.
-    .word PB_MAGIC
-    b lb_patterns
-
-lb_patterns:
-    ldr r12, =STATE
-    ldr r2, [r12, #S_PAT]
-    cmp r2, #1
-    beq lpb_on
-    cmp r0, #0
-    bxne lr
-    ldr r2, [r12, #S_EXPECT]
-    cmp r2, #1
-    bxeq lr
-    cmp r2, #2
-    bxeq lr
-    push {r1, lr}
-    bl anim_start
-    pop {r1, lr}
-    ldr r12, =STATE
-    mov r2, #0
-    str r2, [r12, #S_CUR]
-    str r2, [r12, #S_MAX]
-    str r2, [r12, #S_DONE]
-    str r2, [r12, #S_FRAME]
-    str r2, [r12, #S_DRAWN]
-    str r2, [r12, #S_KEY]
-    str r2, [r12, #S_LAST]
-    str r2, [r12, #S_PWR]
-    str r2, [r12, #S_PPOS]
-    str r1, [r12, #S_PSIZE]
-    mov r2, #1
-    str r2, [r12, #S_PAT]
-    str r2, [r12, #S_MODE]
-    str r2, [r12, #S_EXPECT]
-    ldr r12, =VARS               ; the backup is read: the overlay draws from now on (anim_start cleared it, no loader sets it)
-    str r2, [r12, #A_READY]
-    bx lr
-lpb_on:
-    cmn r0, #1
-    streq r2, [r12, #S_DONE]
-    bxeq lr
-    str r1, [r12, #S_PSIZE]
-    str r0, [r12, #S_PPOS]
-    bx lr
-
 ; ===================================================== stat
 ; Replaces the call that asks whether e2sSample.all exists (r0 = the path, the answer comes back in r0, nonzero when it does).
 ; Reached only on the normal start, after the panel update and the start modes. A load is expected when the file is there
@@ -554,22 +503,9 @@ ls_have:
     str r2, [r1, #S_KEY]
     str r2, [r1, #S_LAST]
     str r2, [r1, #S_PWR]
-    str r2, [r1, #S_PAT]
-    str r2, [r1, #S_PPOS]
-    str r2, [r1, #S_PSIZE]
     mov r2, #1
     str r2, [r1, #S_MODE]
     str r2, [r1, #S_EXPECT]
-; The Patterns backup loads after the samples (script_patterns.s): when it is on the card, the progress runs over both.
-    ldr r0, =pb_path
-    bl STAT
-    cmp r0, #0
-    beq ls_out
-    ldr r1, =STATE
-    ldr r0, =PB_SIZE
-    str r0, [r1, #S_PSIZE]
-    mov r0, #1
-    str r0, [r1, #S_PAT]
 ls_out:
     mov r0, r4
     pop {r4, pc}
@@ -600,21 +536,13 @@ lp_text:
 ; Replaces the call of the loader: remembers that it is done. When the loader ends with a code (a card error, a sample it
 ; could not load), the image stays with its percent until the main screen comes; the firmware's box then says what happened
 ; (device 18.10.: "Card error" stayed behind the image, which drew on past the main screen), for no card or a broken card
-; as Blechy's card picture. When the Patterns backup is on the card, it loads next (script_patterns.s): then the samples are
-; all read but the progress runs on over the backup, which ends it (lb_patterns).
+; as Blechy's card picture.
 lb_load:
     push {r4, lr}
     bl LOADER
     movs r4, r0
     bne ll_out
     ldr r1, =STATE
-    ldr r0, [r1, #S_PAT]
-    cmp r0, #1
-    bne ll_done
-    ldr r0, [r1, #S_MAX]
-    str r0, [r1, #S_CUR]
-    b ll_out
-ll_done:
     mov r2, #1
     str r2, [r1, #S_DONE]
 ll_out:
@@ -766,9 +694,6 @@ sm_loop:
     bx lr
 
 .pool
-pb_path:
-    .asciz "SD:KORG/blechtribe/Patterns/electribe_sampler_allpattern.e2sallpat"
-.align 4
 
 ; Puts the image over the frame buffer, or ends the overlay: when the main screen has come, or after the frame cap.
 ; The user interface has drawn the window into the buffer by now; every frame the image goes over all of it again.
@@ -782,6 +707,19 @@ overlay:
     ldr r1, [r0, #0x2C]
     cmp r1, #1
     bne ov_go
+; The main screen has come. After a load that ended well the overlay stays until the animation has played to its end
+; (compose sets S_FIN): the pictures run behind the progress, a fast start would cut them off. A card error ends it at once.
+    ldr r1, [r4, #S_DONE]
+    cmp r1, #1
+    bne ov_main
+    ldr r1, =VARS
+    ldr r1, [r1, #A_READY]
+    cmp r1, #0
+    beq ov_main
+    ldr r1, [r4, #S_FIN]
+    cmp r1, #1
+    bne ov_go
+ov_main:
     mov r1, #1
     strb r1, [r0, #0x5C]
 ov_end:
@@ -805,38 +743,6 @@ ov_go:
     bl compose
 ov_out:
     pop {r4, r5, r6, r7, r8, r9, r10, pc}
-
-; The power key while the samples load (device 25.10.: held 30 s, the device stayed on): the panel's report of the key, which
-; script_hooks.s waits for during the start, does not come in this phase. So the pin is read here, every frame of the overlay:
-; held POWER_MS without a break, the power hold (GPIO 7.11) is let go, as the start and Doom do. Let go earlier, nothing happens.
-; Clobbers r0 to r3 and r12.
-lb_power:
-    ldr r2, =STATE
-    ldr r0, =GPIO_IN67
-    ldr r0, [r0]
-    tst r0, #0x80000000
-    movne r0, #0
-    strne r0, [r2, #S_PWR]
-    bxne lr
-    ldr r1, =TICKS
-    ldr r1, [r1]
-    ldr r3, [r2, #S_PWR]
-    cmp r3, #0
-    orreq r1, r1, #1
-    streq r1, [r2, #S_PWR]
-    bxeq lr
-    sub r3, r1, r3
-    ldr r0, =POWER_MS
-    cmp r3, r0
-    bxlo lr
-    ldr r0, =GPIO_BASE
-    mov r1, #0
-    mov r2, #3
-    ldr r3, =POWER_HOLD
-    ldr r12, =GPIO_WRITE
-    blx r12
-lb_power_wait:
-    b lb_power_wait
 
 ; ===================================================== the look
 ; restyle_reference in Python is the same, rule for rule. The frame is copied to LOOK_BACK and LOOK_OUT, read from LOOK_BACK
@@ -1680,6 +1586,38 @@ cw_no:
     mov r0, #0
     bx lr
 
+; The power key while the samples load (device 25.10.: held 30 s, the device stayed on): the panel's report of the key, which
+; script_hooks.s waits for during the start, does not come in this phase. So the pin is read here, every frame of the overlay:
+; held POWER_MS without a break, the power hold (GPIO 7.11) is let go, as the start and Doom do. Let go earlier, nothing happens.
+; Clobbers r0 to r3 and r12.
+lb_power:
+    ldr r2, =STATE
+    ldr r0, =GPIO_IN67
+    ldr r0, [r0]
+    tst r0, #0x80000000
+    movne r0, #0
+    strne r0, [r2, #S_PWR]
+    bxne lr
+    ldr r1, =TICKS
+    ldr r1, [r1]
+    ldr r3, [r2, #S_PWR]
+    cmp r3, #0
+    orreq r1, r1, #1
+    streq r1, [r2, #S_PWR]
+    bxeq lr
+    sub r3, r1, r3
+    ldr r0, =POWER_MS
+    cmp r3, r0
+    bxlo lr
+    ldr r0, =GPIO_BASE
+    mov r1, #0
+    mov r2, #3
+    ldr r3, =POWER_HOLD
+    ldr r12, =GPIO_WRITE
+    blx r12
+lb_power_wait:
+    b lb_power_wait
+
 .align 4
 lit_pool:
 .pool
@@ -1727,9 +1665,13 @@ anim_start:
     str r0, [r4, #R_MS]
     str r0, [r4, #P_SHOWN]
     str r0, [r4, #A_READY]
+    ldr r1, =STATE
+    str r0, [r1, #S_LT]
+    str r0, [r1, #S_FIN]
     ldr r0, =TICKS
     ldr r0, [r0]
     str r0, [r4, #P_T]
+    str r0, [r1, #S_DT]
     add r1, r5, #16
     ldr r0, =PBUF
     mov r2, #1024
@@ -1852,17 +1794,6 @@ ap_byte:
 ap_out:
     pop {r4, r5, r6, pc}
 
-; r0 = list number: r0 = the list (table entry, an offset from the start of the file). Keeps r4 to r11.
-list_at:
-    push {r4, lr}
-    ldr r4, =VARS
-    ldr r1, [r4, #A_TABLE]
-    add r0, r1, r0, lsl #1
-    bl u16
-    ldr r1, [r4, #A_FILE]
-    add r0, r1, r0
-    pop {r4, pc}
-
 ; r0 = the progress picture wanted: the lists from the one in PBUF up to it are written over PBUF one after the other,
 ; only forward. Keeps r4 to r11.
 advance:
@@ -1922,12 +1853,6 @@ permille:
     addlo r6, r6, r3
 pm_scale:
     ldr r1, [r4, #S_MAX]
-    ldr r0, [r4, #S_PAT]
-    cmp r0, #1
-    ldreq r0, [r4, #S_PSIZE]
-    addeq r1, r1, r0
-    ldreq r0, [r4, #S_PPOS]
-    addeq r6, r6, r0             ; the backup behind the samples
     cmp r1, #0
     moveq r0, #0
     beq pm_keep
@@ -1959,7 +1884,11 @@ pm_out:
 
 ; Picks the picture and draws it. The key (the progress picture, the loop's picture, done) changes at most every FRAME_MS;
 ; until then the last one is drawn again, every frame, over whatever the firmware put into the buffer. Only a new key is
-; marked as changed.
+; marked as changed. The progress picture runs behind the progress: at most one picture further than the one shown, so
+; every picture is seen even when the load jumps (the sample swap loads only the pattern's samples). The loop of the finale
+; starts when both the progress and the picture shown have got to its percent, and plays from its first picture. S_FIN
+; says when the load is done and the animation is through: the last picture stood FRAME_MS and the finale's loop played once,
+; or HOLD_MS after the load got done at the latest.
 compose:
     push {r4, r5, r6, r7, r8, r9, r10, lr}
     ldr r4, =STATE
@@ -1974,6 +1903,10 @@ compose:
     ldr r1, =1000
     bl UDIV
     mov r7, r0                   ; the progress picture: permille * (N - 1) / 1000
+    ldr r0, [r5, #A_SHOWN]
+    add r0, r0, #1
+    cmp r7, r0
+    movhi r7, r0                 ; at most one further than the one shown
     mov r9, #0                   ; the loop's picture + 1, 0 none
     ldr r0, [r5, #A_M]
     cmp r0, #0
@@ -1985,21 +1918,38 @@ compose:
     mul r2, r1, r0
     cmp r6, r2
     blo cp_key                   ; before the loop's percent
+    ldr r0, [r5, #A_N]
+    sub r0, r0, #1
+    mul r0, r2, r0
+    ldr r1, =1000
+    bl UDIV
+    cmp r7, r0
+    blo cp_key                   ; the picture shown is not there yet
     b cp_loop
 cp_stall:
     ldr r1, [r5, #P_T]
+    ldr r0, [r4, #S_DT]
+    cmp r0, r1
+    movhi r1, r0                 ; the later of the progress and the picture shown
     sub r1, r8, r1
     ldr r2, =STALL_MS
     cmp r1, r2
     blo cp_key                   ; the progress has not stood long enough
 cp_loop:
-    mov r0, r8
+    ldr r0, [r4, #S_LT]
+    cmp r0, #0
+    orreq r0, r8, #1
+    streq r0, [r4, #S_LT]
+    subs r0, r8, r0
+    movmi r0, #0                 ; ms since the loop began
     ldr r1, =LOOP_MS
     bl UDIV
     ldr r1, [r5, #A_M]
     bl UDIVMOD
     add r9, r1, #1
 cp_key:
+    cmp r9, #0
+    streq r9, [r4, #S_LT]        ; no loop now: the next one starts at its first picture
     orr r10, r7, r9, lsl #16
     ldr r0, [r4, #S_DONE]
     cmp r0, #1
@@ -2021,6 +1971,9 @@ cp_same:
 cp_take:
     str r10, [r4, #S_KEY]
     str r8, [r4, #S_LAST]
+    ldr r0, [r5, #A_SHOWN]
+    cmp r0, r7
+    strne r8, [r4, #S_DT]
     mov r0, r7
     bl advance
     mov r0, r10
@@ -2033,6 +1986,47 @@ cp_take:
     mov r3, #64
     bl MARK
 cp_done:
+    mov r0, #0
+    ldr r1, [r4, #S_DONE]
+    cmp r1, #1
+    bne cp_fin
+    ldr r0, [r4, #S_FIN]
+    cmp r0, #1
+    beq cp_fin                   ; through already
+    cmp r0, #0
+    orreq r0, r8, #2
+    biceq r0, r0, #1             ; the load just got done: S_FIN keeps when, never 0 or 1
+    sub r1, r8, r0
+    ldr r2, =HOLD_MS
+    cmp r1, r2
+    bge cp_end                   ; held HOLD_MS after the load: the main screen comes even when the pictures are not through
+    ldr r1, [r5, #A_N]
+    sub r1, r1, #1
+    ldr r2, [r5, #A_SHOWN]
+    cmp r2, r1
+    bne cp_fin                   ; the last picture not shown yet
+    ldr r1, [r4, #S_DT]
+    sub r1, r8, r1
+    cmp r1, #FRAME_MS
+    blo cp_fin                   ; nor for long enough
+    ldr r1, [r5, #A_M]
+    cmp r1, #0
+    beq cp_end
+    ldr r2, [r5, #A_FROM]
+    cmp r2, #0
+    beq cp_end                   ; a loop while waiting is no finale
+    ldr r2, [r4, #S_LT]
+    cmp r2, #0
+    beq cp_fin
+    sub r2, r8, r2
+    ldr r3, =LOOP_MS
+    mul r3, r1, r3
+    cmp r2, r3
+    blo cp_fin                   ; the finale's loop has not played once
+cp_end:
+    mov r0, #1
+cp_fin:
+    str r0, [r4, #S_FIN]
     pop {r4, r5, r6, r7, r8, r9, r10, pc}
 
 ; r0 = key: PBUF into the frame buffer (VRAM), the loop's list over it, complemented when the display is not reversed.
@@ -2247,6 +2241,18 @@ ms_ret:
 ms_out:
     mvn r0, #0
     pop {r4, r5, r6, pc}
+
+; (list_at sits here for room: the animation's section is full)
+; r0 = list number: r0 = the list (table entry, an offset from the start of the file). Keeps r4 to r11.
+list_at:
+    push {r4, lr}
+    ldr r4, =VARS
+    ldr r1, [r4, #A_TABLE]
+    add r0, r1, r0, lsl #1
+    bl u16
+    ldr r1, [r4, #A_FILE]
+    add r0, r1, r0
+    pop {r4, pc}
 .align 4
 .pool
 media_path:
@@ -2301,7 +2307,7 @@ def source():
     for key, value in {
         "STAT_FUNC": f"{STAT_FUNC:#x}", "LOAD_FUNC": f"{LOAD_FUNC:#x}", "PROGRESS_FUNC": f"{PROGRESS_FUNC:#x}", "FLUSH_FUNC": f"{FLUSH_FUNC:#x}",
         "KILL": f"{KILL_SWITCH:#x}", "STATE": f"{STATE:#x}", "CAP": str(FRAME_CAP),
-        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS),
+        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS), "HOLD_MS": str(HOLD_MS),
         "SLOT": f"{ANIM_SLOT:#x}", "DEFAULT": f"{ANIM_DEFAULT:#x}", "MAX_BYTES": str(loading_anim.MAX_BYTES), "PBUF": f"{ANIM_BUF:#x}",
         "VARS": f"{ANIM_VARS:#x}", "LOOP_MS": str(TICK_MS), "STALL_MS": str(STALL_MS), "F_READ": f"{READ_FUNC:#x}",
         "UDIV": f"{UDIV:#x}", "UDIVMOD": f"{UDIVMOD:#x}", "ANIM_CODE": f"{ANIM_CODE:#x}",

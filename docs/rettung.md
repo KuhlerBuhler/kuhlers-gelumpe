@@ -37,6 +37,10 @@ nur diese Datei, dann SOFTWARE UPDATE. Unverändert sagt das Gerät "Error / Inv
 gemessen ([Messung](messungen/2026-10-26-blech-hacktribe-blau.md)), am Gerät offen. Korgs BLECHTRIBE-Synth-Satz (ohne Hacktribe)
 nimmt die unveränderte blaue Datei in `KORG/blechtribe/System/`.
 
+In BLECHTRIBE 1.5 führt MENU auf DATA UTILITY zur Gruppenliste: SYSTEM wählen, ENTER (Taste MENU),
+SOFTWARE UPDATE auf Seite 3/3. Mit Korgs Original, älterer BLECHTRIBE oder EXIT beim Einschalten bleibt die flache
+Liste ohne Gruppen: in DATA UTILITY direkt zu SOFTWARE UPDATE blättern. Die Abfrage beim Einschalten braucht kein Menü.
+
 Diese Tabelle gilt für DATA UTILITY, SOFTWARE UPDATE in einer laufenden Firmware. Die Abfrage beim
 Einschalten (Fall 2) sucht woanders: sie richtet sich nach der Kennung des Geräts im Flash
 (`0x220000`), nicht nach der Firmware, die läuft.
@@ -294,8 +298,8 @@ Kleinschreibung nicht unterscheidet, ist hergeleitet. Wo die Karte steckt:
 |---|---|---|
 | Ports, die auf ` PAD/KNOB` oder ` SOUND` enden, unter Windows | Korgs USB-MIDI-Treiber entfernen, Windows' eigener reicht (Wortlaut wie `settings.midi.korgDriver`) | gemessen (Windows, 28.10.) |
 | dieselben Ports auf einem anderen System | noch nicht geprüft, MIDI-Bericht ins Discord, keine Ursache genannt | offen (Mac) |
-| eine Electribe erkannt, Modus Emulator | oben "Echtes Gerät" wählen; nur dort verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
-| eine Electribe erkannt, Modus Echtes Gerät | "Mit Electribe verbinden", automatisches Verbinden in den Einstellungen | offline (Code) |
+| eine Electribe erkannt, "Echtes Gerät" aus | oben "Echtes Gerät" einschalten; nur dann verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
+| eine Electribe erkannt, "Echtes Gerät" an | Schalter verbindet, automatisches Verbinden in den Einstellungen | offline (Code) |
 | ein Port mit "electribe", aber kein Paar | MIDI-Bericht ins Discord | offen |
 | kein Port mit "electribe" | einschalten, Datenkabel, anderer USB-Anschluss | hergeleitet |
 | Zugriff abgelehnt oder kein Web MIDI | Zugriff erlauben, bzw. die App oder ein Browser mit Web MIDI | offline (Code) |
@@ -305,9 +309,8 @@ Kann die Seite nichts lesen (Web MIDI noch nicht erlaubt), fragt sie nach dem Mo
 **Export oder Import zeigt alte Patterns.** Kein Fehler in BLECHTRIBE ([Messung](messungen/2026-10-28-pattern-export.md)):
 EXPORT PATTERN schreibt das gespeicherte Pattern, also erst WRITE; Exporte liegen ab 1.5 in `KORG/blechtribe/Patterns/`
 (blau direkt in `KORG/blechtribe/`), der alte Ordner bleibt nach der Übernahme mit den alten Kopien stehen, auf der blauen
-bleibt `KORG/electribe/` unberührt; Gerätedateien tragen immer den 01.01.2014. Liegt
-`Patterns/electribe_sampler_allpattern.e2sallpat` auf der Karte, schreibt jeder Start deren geänderte Patterns in den
-Flash: was nur mit WRITE gespeichert und nicht exportiert wurde, ist danach wieder der Stand der Datei.
+bleibt `KORG/electribe/` unberührt; Gerätedateien tragen immer den 01.01.2014. Der Start lädt keine Pattern-Datei aus
+`Patterns/`; eine Sicherung spielst du mit DATA UTILITY > IMPORT ALL PATTERN zurück.
 
 **Der Test im Patcher wird rot oder läuft nicht.** Auf das Gerät kommt dann nichts. Blechy fragt, was der Patcher
 meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, die Kennungen aus `tools/emu/check.py`):

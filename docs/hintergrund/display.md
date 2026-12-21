@@ -136,8 +136,8 @@ Namen der beiden MIDI-Ports: "Electribe 3", "Electribe 3 SOUND" und "Electribe 3
   24 Byte und füllt den Platz auf der blauen genau, "Electribe 3 _ SOUND" (40) passt auf beiden, "Electribe 3 _ PAD/KNOB"
   (46) nur auf der roten, auf der blauen fehlen 2 Byte. Nach dem letzten Port folgt direkt die nächste Beschreibung.
 - "KORG INC." als Hersteller und die USB-Kennungen bleiben: VID 0944, PID 012E rot, 012D blau (hergeleitet).
-- Die Firmware liest die Strings beim Start nicht, der Emulator kennt kein USB. Geprüft werden nur die Bytes
-  (`test/usb-name.test.mjs`).
+- Die Firmware liest die Strings beim Start nicht. Der Rechner im Emulator liest sie bei der Anmeldung über USB
+  ([USB](usb.md), "Im Emulator"), ein Fall dafür fehlt noch; geprüft werden nur die Bytes (`test/usb-name.test.mjs`).
 
 **Was daraus folgt:**
 

@@ -61,7 +61,7 @@ class Payload(unittest.TestCase):
         self.assertEqual(branch_target(0x1859C, quiet.call(0x1859C, 0xFFA0B8BC)), 0xFFA0B8BC)
         self.assertEqual(branch_target(0xFFA0B8BC, quiet.jump(0xFFA0B8BC, 0x1859C)), 0x1859C)
         with self.assertRaises(ValueError):
-            quiet.call(0x01F12000, 0xFFA0B8BC)
+            quiet.call(0x01F18000, 0xFFA0B8BC)
         with self.assertRaises(ValueError):
             quiet.jump(0x1859C, 0xFFA0B8BD)
 

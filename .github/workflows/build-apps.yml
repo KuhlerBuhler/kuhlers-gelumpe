@@ -54,21 +54,16 @@ jobs:
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
-      # Dependencies compiled once stay in the cache; only the app's own crate is compiled again.
+      # Dependencies compiled once stay in the cache; only the app's own crate is compiled again. Only develop and main
+      # save: a pull request's cache serves no other branch and crowded out develop's under the 10 GB limit.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - name: Linux libraries
         if: runner.os == 'Linux'
-        timeout-minutes: 10
-        run: |
-          # the runner's mirror list starts with azure.archive.ubuntu.com, which went down on 2026-11-11 together
-          # with archive.ubuntu.com; apt spreads requests over every mirror in the list, so list only kernel.org
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo http://mirrors.edge.kernel.org/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev
+        timeout-minutes: 12
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev libdbus-1-dev
       - run: npm ci
       - name: Tauri CLI
         env:
@@ -79,27 +74,34 @@ jobs:
           prebuilt() {
             gh release download "tauri-cli-v$TAURI_CLI_VERSION" --repo tauri-apps/tauri --pattern "$archive" --dir "$RUNNER_TEMP/tauri-cli" &&
               mkdir -p "$RUNNER_TEMP/tauri-cli/bin" &&
+              # The Windows runner has no unzip, and Git Bash's tar is GNU tar, which cannot read a .zip; macOS's bsdtar can.
               case "$archive" in
-                *.tgz) tar xzf "$RUNNER_TEMP/tauri-cli/$archive" -C "$RUNNER_TEMP/tauri-cli/bin" ;;
-                *) unzip -o -q "$RUNNER_TEMP/tauri-cli/$archive" -d "$RUNNER_TEMP/tauri-cli/bin" ;;
+                *windows*) pwsh -NoProfile -Command "Expand-Archive -Force -LiteralPath '$RUNNER_TEMP/tauri-cli/$archive' -DestinationPath '$RUNNER_TEMP/tauri-cli/bin'" ;;
+                *) tar -xf "$RUNNER_TEMP/tauri-cli/$archive" -C "$RUNNER_TEMP/tauri-cli/bin" ;;
               esac &&
-              mv "$RUNNER_TEMP"/tauri-cli/bin/cargo-tauri* ~/.cargo/bin/
+              mv -f "$RUNNER_TEMP"/tauri-cli/bin/cargo-tauri* ~/.cargo/bin/
           }
-          # No prebuilt file for this system or the download fails: compile it as before.
-          prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
+          # No prebuilt file for this system or the download fails: compile it as before. --force, as the Rust cache
+          # may have brought back a cargo-tauri of its own.
+          prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked --force
           cargo tauri --version
       - run: node tools/set-version.mjs "$VERSION"
         env:
           VERSION: ${{ inputs.version }}
       # The frozen emulator depends only on these files, the Python version and the pinned packages. Same inputs, same
       # sidecar: it comes from the cache and the build skips PyInstaller.
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
         id: sidecar
         with:
           path: src-tauri/binaries
           key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/patch/**', 'tools/doom/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
       - run: npm run setup:emu
         if: steps.sidecar.outputs.cache-hit != 'true'
+      # With the secret TAURI_SIGNING_PRIVATE_KEY the build signs the updater files (.sig beside each bundle, the Mac
+      # .app.tar.gz); without it (pull requests, forks) npm run app:build leaves them out.
+      # A Windows code-signing step (SignPath, planned) has to sign the setup .exe inside this build, through
+      # bundle.windows.signCommand, before the CLI writes the updater .sig: the .sig covers the final bytes, so signing the
+      # .exe afterwards breaks the in-app update.
       - name: Build the app
         run: |
           if [ "$SIDECAR_CACHED" = true ]; then
@@ -108,11 +110,19 @@ jobs:
           else
             npm run app:build -- --bundles "$BUNDLES"
           fi
+          node tools/verify-account-build.mjs
         env:
           SIDECAR_CACHED: ${{ steps.sidecar.outputs.cache-hit }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           # With CI=true the dmg bundler skips the Finder script and the dmg has neither background nor icon positions.
           TAURI_BUNDLER_DMG_IGNORE_CI: "true"
-          BUNDLES: ${{ fromJSON('{"windows":"nsis","linux":"appimage,deb","macos":"dmg","macos-intel":"dmg"}')[matrix.target] }}
+          BUNDLES: ${{ fromJSON('{"windows":"nsis","linux":"appimage,deb","macos":"app,dmg","macos-intel":"app,dmg"}')[matrix.target] }}
+      - uses: actions/cache/save@v6
+        if: steps.sidecar.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        with:
+          path: src-tauri/binaries
+          key: ${{ steps.sidecar.outputs.cache-primary-key }}
       - name: Check the Debian MIDI dependency
         if: runner.os == 'Linux'
         run: |
@@ -124,11 +134,21 @@ jobs:
         run: node tools/emu/sidecar-smoke.mjs
       - name: Collect the files
         run: |
+          shopt -s nullglob
           mkdir -p out
+          bundle=src-tauri/target/release/bundle
           case "$TARGET" in
-            windows) cp src-tauri/target/release/bundle/nsis/*-setup.exe out/ ;;
-            linux) cp src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb out/ ;;
-            macos|macos-intel) cp src-tauri/target/release/bundle/dmg/*.dmg out/ ;;
+            windows) cp "$bundle"/nsis/*-setup.exe "$bundle"/nsis/*-setup.exe.sig out/ ;;
+            linux) cp "$bundle"/appimage/*.AppImage "$bundle"/appimage/*.AppImage.sig "$bundle"/deb/*.deb "$bundle"/deb/*.deb.sig out/ ;;
+            macos|macos-intel)
+              cp "$bundle"/dmg/*.dmg out/
+              # The updater archive is "<productName>.app.tar.gz" on both Macs: it takes the dmg's name with version and arch.
+              for archive in "$bundle"/macos/*.app.tar.gz; do
+                dmg=$(basename "$bundle"/dmg/*.dmg)
+                cp "$archive" "out/${dmg%.dmg}.app.tar.gz"
+                cp "$archive.sig" "out/${dmg%.dmg}.app.tar.gz.sig"
+              done
+              ;;
           esac
           ls -l out
         env:
@@ -156,20 +176,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      # The same crates, toolchain and profile as native-midi in test.yml: one cache for both.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: tauri
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - name: Linux libraries
         if: runner.os == 'Linux'
-        timeout-minutes: 10
-        run: |
-          # the runner's mirror list starts with azure.archive.ubuntu.com, which went down on 2026-11-11 together
-          # with archive.ubuntu.com; apt spreads requests over every mirror in the list, so list only kernel.org
-          if [ -f /etc/apt/apt-mirrors.txt ]; then
-            echo http://mirrors.edge.kernel.org/ubuntu/ | sudo tee /etc/apt/apt-mirrors.txt
-          fi
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev
+        timeout-minutes: 12
+        run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev libdbus-1-dev
       - run: node tools/build-site.mjs
       - name: Stand-in for the sidecar
         run: |
@@ -178,6 +194,22 @@ jobs:
           touch "src-tauri/binaries/Gelumpe Emulator-$triple$([ "$RUNNER_OS" = Windows ] && echo .exe)"
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+  # A new key leaves the cache under the old key behind; on develop and main this job deletes the replaced ones.
+  prune-caches:
+    needs: [build, check]
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/ci
+      - run: node tools/ci/cache-prune.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   # Build and checks run side by side, so the files are uploaded before a failing check is known. A red run must leave
   # nothing behind that could be released by mistake: then this job deletes the run's artifacts.

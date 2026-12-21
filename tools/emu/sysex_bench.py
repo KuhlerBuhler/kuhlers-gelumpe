@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Measure native command work; USB controller and storage latency are not modeled."""
+"""Measure native command work; USB transfers (musb.py) and storage latency are not part of it."""
 import argparse
 import hashlib
 import inspect

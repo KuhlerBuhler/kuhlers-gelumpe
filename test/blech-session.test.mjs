@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DeviceSession, BLECH_WRITE } from "../src/session.mjs";
 import { sha256 } from "../src/firmware.mjs";
 import { BLECH, head, crc32 } from "../src/protocol.mjs";
-import { syxEnc, u32le } from "../src/bytes.mjs";
+import { syxEnc, u32le, readU32le } from "../src/bytes.mjs";
 import { BLOCKS } from "../src/map/index.mjs";
 import { readUnits } from "../src/node.mjs";
 import { simPort, makeStockLikeFirmware, makeFirmwareWithArrays, makeSynthLikeFirmware, makeRecord } from "./helpers.mjs";
@@ -313,6 +313,16 @@ test("Korg's blue original with BLECH: told by model 0x23 and its own signatures
   assert.ok(blech.every(m => m[5] === 0x23), "INFO and READ carry the blue's model byte");
 });
 
+test("Korg's blue original with BLECH: the LED mirror finds the table through the blue's own pointer", async () => {
+  const { session, sim } = await blueWithRecords();
+  const pointer = sim.work.find(w => w.start === 0xc0345bd0).bytes;
+  const table = readU32le(pointer) + 0x88c;
+  sim.work.find(w => w.start === table).bytes[9 * 8 + 2] = 255;
+  assert.deepEqual(await session.readLeds(), { 9: 255 });
+  assert.equal(session.ledAt, table);
+  assert.deepEqual(sim.faults, []);
+});
+
 test("Korg's blue original with BLECH: an effect record is written where the file's array puts it, and taken back", async () => {
   const { session, sim, file } = await blueWithRecords();
   const { ram } = recordOf(file, "ifx", 1);
@@ -341,4 +351,16 @@ test("Korg's blue original with BLECH: nothing but its effect records, neither b
   await assert.rejects(session.sender.blechWrite(0xc009898c, new Uint8Array(16)), e => e.kind === "protected", "the array of insert pointers");
   await assert.rejects(session.sender.blechWrite(0xc0092958 + RECORD - 8, new Uint8Array(16)), e => e.kind === "protected", "across two records");
   await assert.rejects(session.sender.blechWrite(DISPLAY, new Uint8Array(16)), e => e.kind === "protected", "the red display buffer");
+  await assert.rejects(session.sender.blechWrite(EXEC.stubAt + 0x4000000, new Uint8Array(16)), e => e.kind === "protected", "the stub buffer's mirror");
+  await assert.rejects(session.sender.blechWrite(EXEC.stubAt + EXEC.stubSize - 8, new Uint8Array(16)), e => e.kind === "protected", "across the stub buffer's end");
+});
+
+test("Korg's blue original with BLECH: the stub buffer takes a write, as on the red, for KORG.exec and the keys from the computer", async () => {
+  const { session, sim } = await blueWithRecords();
+  assert.ok(session.device.blech.flags & BLECH.FLAG_STUB, "INFO says so");
+  const before = sim.peek(EXEC.stubAt, 16);
+  await session.sender.blechWrite(EXEC.stubAt, Uint8Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.deepEqual(Array.from(sim.peek(EXEC.stubAt, 16)), Array.from({ length: 16 }, (_, i) => i + 1));
+  await session.sender.blechWrite(EXEC.stubAt, Uint8Array.from(before));
+  assert.deepEqual(sim.faults, []);
 });

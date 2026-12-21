@@ -1,8 +1,11 @@
 """A streaming canonical entry from the firmware parser's descriptor and an open WAV file."""
+PCM_MAX = 0x1900000 - 32     # the DSP's user bank (25 MiB) less the swap's guard, as SAMPLE_MAX in src/sample-file.mjs
+
+
 def source(*, state, file, descriptor, normalizer, prep, bits, file_bytes):
     values = dict(IMP_FIL=file, IMP_DESC=descriptor, IMP_NORMAL=normalizer,
                   IMP_PREP=state + prep, IMP_BITS=state + bits, IMP_BYTES=state + file_bytes,
-                  IMP_OPEN=0xC009DB60, IMP_READ=0xC009DD74,
+                  IMP_PCM_MAX=PCM_MAX, IMP_OPEN=0xC009DB60, IMP_READ=0xC009DD74,
                   IMP_SEEK=0xC009E404, IMP_PARSER=0xC0035B10, IMP_INIT=0xC004E1F4)
     return "".join(f".equ {name}, {value:#x}\n" for name, value in values.items()) + SOURCE
 
@@ -66,6 +69,9 @@ imp_entry:
     ldr r0, =IMP_BYTES
     ldr r7, [r0]
     str r7, [r8, #16]
+    ldr r0, =IMP_PCM_MAX
+    cmp r7, r0
+    bhi imp_full
     and r0, r7, #1
     adds r9, r7, r0
     bcs imp_close_error
@@ -132,6 +138,15 @@ imp_entry:
     bne imp_error
     mov r0, #0
     mov r1, r5
+    pop {r3-r11, pc}
+; More PCM than the DSP's user bank holds can never load: Korg's "Memory Full" (0x21) before anything is written.
+imp_full:
+    bl close_reader
+    mov r1, #0x21
+    cmp r0, #0
+    movne r1, #4
+    mov r0, r1
+    mvn r1, #0
     pop {r3-r11, pc}
 imp_close_error:
     bl close_reader

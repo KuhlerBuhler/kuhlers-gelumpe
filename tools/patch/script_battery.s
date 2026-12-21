@@ -2,7 +2,7 @@
 ; the battery symbol (page 0, columns 101 to 116, rows 1 to 7: hundreds, tens, ones and '%', each 3 columns and a blank one).
 ; While the percent is wanted (battery_model) the card symbol moves to 94 to 99 on the main screen (card_place, card_frame);
 ; without it (mains, Ni-MH, the switch off) it goes back to Korg's 109, which every other screen keeps. LOAD METER sits at
-; 86 to 93 either way (docs/messungen/2026-11-16-batterie-prozent.md). Shown only on battery
+; 76 to 83 either way (docs/messungen/2026-11-16-batterie-prozent.md). Shown only on battery
 ; (POWER_MODEL +0x308 is 0) with Global BATTERY TYPE Alkali (byte 0x20 of the Global values is 1); on mains power and with
 ; Ni-MH nothing is drawn. On by default: the stored bit FLAGS2_BATT_OFF means off, so a file with the default stays version 3.
 ; The reading is the battery model's (BATTERY_MODEL +0x320, from panel message 6). Empty is the last byte of its threshold

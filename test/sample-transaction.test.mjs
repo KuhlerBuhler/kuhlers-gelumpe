@@ -322,3 +322,37 @@ test("slot writes use full unsigned offsets beyond the old USB limits", async ()
     assert.equal(ranges.get("library").length, writes);
   }
 });
+
+test("a device journal for a factory slot recovers, one for the egg slot is refused", async () => {
+  const u32 = (b, at) => (b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24) >>> 0;
+  const put32 = (b, at, v) => { for (let i = 0; i < 4; i++) b[at + i] = (v >>> (8 * i)) & 255; };
+  const { crc32 } = await import("../src/script/blob.mjs");
+  const baseline = new Card();
+  await new SampleStore(baseline).put(500, source(entry()));
+  const journaled = baseline.events.findIndex(e => e.op === "flush" && e.role === "journal") + 2;
+  for (const [slot, ok] of [[330, true], [499, false]]) {
+    const card = new Card();
+    const before = card.files.get("library").slice();
+    card.cut = journaled;
+    await assert.rejects(new SampleStore(card).put(500, source(entry())), /power cut/);
+    card.powerCycle();
+    const journal = card.files.get("journal");
+    put32(journal, 16, slot);
+    const header = journal.slice(64);
+    put32(header, 16 + slot * 4, u32(journal, 28));
+    put32(journal, 44, crc32(header));
+    put32(journal, 60, 0);
+    put32(journal, 60, crc32(journal));
+    if (ok) {
+      await new SampleStore(card).recover();
+      assert.equal(card.files.has("journal"), false);
+      const library = card.files.get("library");
+      assert.equal(u32(library, 16 + 500 * 4), u32(before, 16 + 500 * 4));
+      assert.ok([0, u32(journal, 28)].includes(u32(library, 16 + slot * 4)));
+    } else {
+      await assert.rejects(new SampleStore(card).recover(), SampleStoreError);
+      const index = b => Buffer.from(b.subarray(0, 16 + 1000 * 4));
+      assert.ok(index(card.files.get("library")).equals(index(before)), "the egg slot's journal publishes nothing");
+    }
+  }
+});

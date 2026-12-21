@@ -3,6 +3,9 @@
  * plain words, save it. The file never leaves the browser.
  */
 import { PatternFile, Pattern, parseSinglePattern, toSinglePattern, FileError } from "../../src/pattern.mjs";
+import { getConsent, setAnalyticsContext, subscribeConsent, track } from "./analytics.mjs";
+import { offerAnalyticsConsent } from "./analytics-settings.mjs";
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { fieldsOf, field } from "../../src/map/index.mjs";
 import { control, el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -31,6 +34,7 @@ import { supportPage } from "./support.mjs";
 import { seenBefore, startPage } from "./start.mjs";
 import { changelogPage } from "./changelog.mjs";
 import { discordPage } from "./discord.mjs";
+import { accountPage } from "./account.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
@@ -42,7 +46,7 @@ import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
 import { watchForUpdate, showNews } from "./update.mjs";
-import { apply as applySettings, get as setting, holdAutoConnect, languageSwitch, reducedMotion, releaseAutoConnect, settingsButton, settingsPage } from "./settings.mjs";
+import { apply as applySettings, get as setting, reducedMotion, settingsButton, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { t } from "./i18n.mjs";
@@ -268,7 +272,7 @@ async function load(file) {
 }
 
 function save() {
-  saveFile(doc.bytes(), doc.fileName || "patterns.e2sallpat");
+  saveFile(doc.bytes(), doc.fileName || "patterns.e2sallpat", { analytics: { feature: "patterns", item_id: "all" } });
 }
 
 /** Fetching from and sending to the device's pattern buffer. */
@@ -324,23 +328,30 @@ function patternDevice(device) {
   });
 
   async function sendPattern(s) {
+    const finish = beginTransfer({ feature: "patterns", route: "usb", item_id: "custom" });
     let active = t("backup.unknown");
     try { active = new Pattern(await s.fetchPattern()).name || t("backup.noName"); } catch (e) {
+      finish("error", { error_code: "failed" });
       say(t("backup.noBackup", { error: e.message }), "error");
       return;
     }
     const edit = { kind: "patternSend", block: Uint8Array.from(doc.pattern.bytes) };
-    const checked = await s.check(edit);
-    if (checked.verdict === "blocked") { say(t("backup.blocked", { reasons: checked.reasons.map(r => r.message).join(" ") }), "error"); return; }
+    let checked;
+    try { checked = await s.check(edit); }
+    catch (error) { finish("error", { error_code: "failed" }); throw error; }
+    if (checked.verdict === "blocked") { finish("unavailable", { error_code: "unavailable" }); say(t("backup.blocked", { reasons: checked.reasons.map(r => r.message).join(" ") }), "error"); return; }
     const warnings = checked.reasons.map(r => t("backup.warning", { message: r.message })).join("\n");
     const yes = await window.ui.confirm({
       title: t("backup.send.title"),
       text: `${t("backup.send.text", { name: active })}${warnings ? `\n\n${warnings}` : ""}`,
       confirmLabel: t("backup.send.confirm"),
     });
-    if (!yes) return;
+    if (!yes) { finish("cancelled"); return; }
     say(t("backup.sending"));
-    const res = await s.apply(edit, { confirmed: checked.token });
+    let res;
+    try { res = await s.apply(edit, { confirmed: checked.token }); }
+    catch (error) { finish("error", { error_code: "failed" }); throw error; }
+    finish(res.ok ? "success" : "error", res.ok ? {} : { error_code: "failed" });
     if (res.ok) say(t("backup.sent", { name: active }), "ok");
     else if (res.needsConfirmation) say(t("backup.changed"), "error");
     else if (res.gate?.verdict === "blocked") say(t("backup.blocked", { reasons: res.gate.reasons.map(r => r.message).join(" ") }), "error");
@@ -380,11 +391,9 @@ async function startAfterDisconnect(device, emulator) {
 /** Pages that share one navbar title: a switch goes between the emulator and the real device. */
 const MODES = { emu: true, device: true };
 
-/** Navbar: the title of the open page, and whether a device is connected, as words. */
+/** Navbar: the title of the open page and the controls the pages put into it. */
 function navbar({ onMode }) {
   let page = "start";
-  let connectButton = null;
-  let device = false;
   let emuAction = null;
   let cardButton = null;
   let cardStatus = null;
@@ -393,18 +402,20 @@ function navbar({ onMode }) {
   let baukastenActions = [];
   const trails = {};
   const homes = {};
-  // One switch: off is the emulator, on the real device. onMode answers false when the device cannot be chosen.
+  // One switch: off is the emulator, on the real device and its connection. onMode answers false when the device cannot be chosen.
   const modeSwitch = $("#cee-mode-switch");
-  const menu = gearMenu($("#cee-emu-gear"), $("#cee-emu-menu"));
+  const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
   modeSwitch.addEventListener("change", () => {
     if (onMode(modeSwitch.checked ? "device" : "emu") === false) modeSwitch.checked = page === "device";
-    else menu.close(true);
   });
   function render() {
     const mode = page in MODES;
-    $("#cee-nav-title").hidden = mode;
+    // The start page carries its own big title, so the bar names no page there.
+    $("#cee-nav-title").hidden = mode || page === "start";
     $("#cee-mode").hidden = !mode;
-    $("#cee-emu-menu-box").hidden = !mode;
+    $("#cee-mode-switch-box").hidden = !mode;
+    $("#cee-sd-menu-box").hidden = page !== "emu";
+    if (page !== "emu") menu.close();
     if (mode) {
       modeSwitch.checked = page === "device";
       const title = $("#cee-mode-title");
@@ -425,21 +436,15 @@ function navbar({ onMode }) {
           : el("span", { className: "cee-crumb", textContent: text });
       }));
     }
-    // On the device page the navbar carries the device panel's button (it moves there from the page, so its handlers
-    // stay): connect while no device is attached, disconnect with the words "Gerät verbunden" once one is.
-    const link = connectButton ? [connectButton] : [];
-    // The emulator's card, its folder and its own window are rows of the gear menu, under the mode switch.
+    // The emulator's card, its folder and its own window are the rows of the SD card menu.
     $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
-    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : page !== "device" ? [] : device ? [el("span", { className: "cee-nav-fact", textContent: t("app.connected") }), ...link] : link;
+    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
     $("#cee-nav-state").replaceChildren(...state);
   }
   return {
     page(id) { page = id; render(); },
-    device(on) { device = on; render(); },
-    /** The device panel's connect and disconnect button. */
-    connect(node) { connectButton = node; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
     emu(node) { emuAction = node; render(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
@@ -456,12 +461,12 @@ function navbar({ onMode }) {
 }
 
 /**
- * The gear next to the mode title: a panel with the mode switch, the SD card, its folder and the emulator's own window.
+ * The SD card button next to the mode switch: a panel with the card switch, its folder and the emulator's own window.
  * A disclosure, not role=menu, since its rows are switches and buttons; Escape and a click outside close it, and a
  * button row closes it after it ran.
  */
-function gearMenu(button, panel) {
-  button.append(icon("settings"));
+function disclosureMenu(button, panel) {
+  button.append(icon("chevronDown"));
   const close = (refocus = false) => {
     if (panel.hidden) return;
     panel.hidden = true;
@@ -474,7 +479,7 @@ function gearMenu(button, panel) {
     button.setAttribute("aria-expanded", "true");
     panel.querySelector("input, button:not([hidden])")?.focus({ preventScroll: true });
   });
-  panel.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); close(true); } });
+  for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
   document.addEventListener("pointerdown", e => { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) close(); });
   return { close };
@@ -559,12 +564,14 @@ function fileLinks() {
     e.preventDefault();
     if (a.getAttribute("aria-busy") === "true") return;
     a.setAttribute("aria-busy", "true");
+    const finish = beginTransfer({ feature: a.dataset.analyticsFeature === "doom" ? "doom" : undefined, route: window.__GELUMPE_MOBILE ? "file_picker" : "download" });
     toast(t("app.downloading", { file: a.download }), "info");
     try {
       const res = await fetch(a.href);
       if (!res.ok) throw new Error(`${res.status}`);
-      saveFile(new Uint8Array(await res.arrayBuffer()), a.download);
+      await saveFile(new Uint8Array(await res.arrayBuffer()), a.download, { transfer: finish });
     } catch (err) {
+      finish("error", { error_code: "failed" });
       toast(t("app.downloadFailed", { file: a.download, error: err.message }), "error");
     } finally {
       a.removeAttribute("aria-busy");
@@ -579,34 +586,54 @@ function boot() {
   fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
+  const account = accountPage($("#cee-account"));
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
-  // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
-  // The mode picked in the navbar menu, kept across starts: only "Echtes Gerät" connects to a plugged-in Electribe by
-  // itself, with "Emulator" the device on the cable is left alone.
-  let mode = "emu";
-  try { if (localStorage.getItem("cee.mode") === "device") mode = "device"; } catch { /* blocked: the emulator stays the mode */ }
-  const pickMode = id => {
-    mode = id;
-    try { localStorage.setItem("cee.mode", id); } catch { /* blocked: the choice holds until the page closes */ }
-    if (id === "device") device.chosen();
+  let measuredPage = null;
+  let analysisOn = getConsent().app;
+  const recordPage = id => {
+    if (id && id !== measuredPage && track("page_viewed", { page: id })) measuredPage = id;
   };
-  const nav = navbar({
-    onMode: id => {
-      // Nothing on the cable: stay on the emulator. "unknown" (MIDI not granted yet) passes, the connect button asks for it.
-      if (id === "device" && usb.state === "absent") { toast(t("mode.none"), "info"); return false; }
-      pickMode(id);
-      if (id !== areas?.current) areas?.select(id, { focus: false });
-    },
+  subscribeConsent(choice => {
+    const wasOn = analysisOn;
+    analysisOn = choice.app;
+    if (!analysisOn) measuredPage = null;
+    else if (!wasOn) recordPage(areas?.current);
   });
+  // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
+  // The switch "Echtes Gerät" is the connection: on while a real Electribe is connected (or the app connects to it),
+  // off while none is. `want` is how it was last turned by hand, and every start begins off: once on, the app connects
+  // by itself whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
+  let mode = "emu";
+  let want = "emu";
+  const pickMode = id => {
+    mode = want = id;
+    if (id === "device") return device.chosen();
+    // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
+    else device.leaveReal();
+  };
+  /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
+  const onReal = on => {
+    const next = on ? "device" : "emu";
+    if (mode === next) return;
+    mode = next;
+    if (areas?.current === (on ? "emu" : "device")) areas.select(next, { focus: false });
+  };
+  const onMode = id => {
+    // Nothing on the cable: stay on the emulator. "unknown" (MIDI not granted yet) passes, the connect button asks for it.
+    if (id === "device" && usb.state === "absent") { toast(t("mode.none"), "info"); return false; }
+    pickMode(id);
+    if (id !== areas?.current) areas?.select(id, { focus: false });
+  };
+  const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
+  const accountButton = $("#cee-account-button");
+  accountButton.addEventListener("click", () => { areas?.select("account"); drawer.close(); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
-  usbIndicator($("#cee-nav-end"), usb);
-  languageSwitch($("#cee-nav-end"));
-  // The gear of the emulator sits in the right corner, after the language menu.
-  $("#cee-nav-end").append($("#cee-emu-menu-box"));
+  usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
+  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), accountButton);
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
@@ -632,24 +659,27 @@ function boot() {
   let sd = null;
   let sampleset = null;
   let doom = null;
+  let splash = null;
   let start = null;
   let scripts = null;
+  let patcher = null;
   // One session on the emulator's port, shared by the effect editor's probe and the terminal's rehearsal.
   const probe = sharedProbe(() => emulator?.port, () => emulator?.lack("sysex") ?? null);
   let restrictNow = () => {};
   const device = devicePanel($("#cee-device"), {
-    onSession: () => { start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port); },
+    onSession: () => {
+      const info = device?.session?.device;
+      setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+    },
     emulator: () => emulator?.port,
     view: () => emulator,
     probe,
     usb,
-    auto: () => mode === "device" && setting("autoConnect"),
+    auto: () => want === "device" && setting("autoConnect"),
     diagnose: () => { areas?.select("settings"); $("#cee-midi")?.scrollIntoView({ block: "start" }); $("#cee-midi-rescan")?.focus({ preventScroll: true }); },
-    onLink: on => nav.device(on),
-    autoOff: holdAutoConnect,
-    autoOn: releaseAutoConnect,
+    onReal,
   });
-  nav.connect(device.button);
   // "Echtes Gerät" shows the emulator's Electribe drawing; the connection controls sit above it in that mode only.
   $("#cee-emu").before($("#cee-device"));
   $("#cee-device").hidden = true;
@@ -681,33 +711,44 @@ function boot() {
   areas = window.ui?.tabs ? window.ui.tabs($("#cee-areas"), {
     persist: "cee.area",
     onChange: id => {
+      recordPage(id);
       // all pages scroll the window: without this the next page opens where the last one was scrolled to
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
+      accountButton.setAttribute("aria-current", id === "account" ? "page" : "false");
       startPages.select(id);
       $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
+      // The Emulator tab opens the mode that is kept: with "Echtes Gerät" chosen, that is the device page (switch on), never the emulator page with a device behind it.
+      if (id === "emu" && mode === "device") { queueMicrotask(() => { if (mode === "device") areas.select("device", { focus: false }); }); return; }
+      // The device page shows a connected Electribe only: reached by its address without one, the emulator opens.
+      if (id === "device" && mode !== "device") { queueMicrotask(() => { if (mode !== "device") areas.select("emu", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
+      if (id === "account") void account.opened();
       if (id === "start") start?.opened();
     },
   }) : null;
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
   if (areas) {
     nav.page(areas.current);
+    accountButton.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
     if (areas.current === "discord") discord.opened();
+    if (areas.current === "account") void account.opened();
     $("#cee-tab-emu").toggleAttribute("data-active", areas.current === "device");
     $("#cee-device").hidden = areas.current !== "device";
     if (areas.current === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
+    // No Electribe is connected at the start: the switch is off, so the emulator opens; it turns on once one connects.
+    if (areas.current === "device") areas.select("emu", { focus: false });
   }
   // The tab list stands vertically and skips the hidden tab; ui.tabs would walk into it.
   $("#cee-areas").addEventListener("keydown", e => {
@@ -785,11 +826,11 @@ function boot() {
   let target = null;
   // The patcher's last red test, for Blechy; it lasts until the app closes, a passed test clears it.
   let tested = null;
-  patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
+  patcher = patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, connect: () => pickMode("device"), onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
   // A session on the emulator's port is no Electribe, so the Rettung page only asks one on a cable.
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
   start = startPage($("#cee-start-page"), { storage, session: cabled, emulator: () => emulator });
-  usb.subscribe(() => start.sessionChanged());
+  usb.subscribe(() => { start.sessionChanged(); patcher?.update(); });
   rescuePage($("#cee-rescue"), {
     hardware: () => cabled()?.hardware?.() ?? null,
     firmware: () => (cabled()?.device?.blech ? "blech" : null),
@@ -802,18 +843,20 @@ function boot() {
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
   featuresPage($("#cee-features"));
-  splashPage($("#cee-splash"), { sub: options, trail: parts => nav.trail("splash", parts) });
+  splash = splashPage($("#cee-splash"), { sub: options, trail: parts => nav.trail("splash", parts), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });
   // The console always talks to the emulator; this switch in the navbar lets a script go on to a connected Electribe.
   const forward = el("input", { type: "checkbox", role: "switch", id: "cee-term-forward" });
   nav.console(el("label", { className: "ui-switch cee-term-forward" }, [forward, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("app.forward")]));
   terminal = terminalPanel($("#cee-terminal"), {
-    terminal: new Terminal({ device, emulator, probe, forward: () => forward.checked }),
+    terminal: new Terminal({ device, emulator, probe, forward: () => forward.checked, refusal: () => t("console.direct.writes") }),
     device, scripts, forward,
     lack: () => emulator.lack("sysex"),
     power: () => emulator.powerOn(),
   });
+  recordPage(areas?.current);
+  queueMicrotask(() => offerAnalyticsConsent());
   // The app always starts with the link in its address and opens on the start page; a link opened in the browser goes to the emulator.
   if (emu.fresh) areas?.select(window.__GELUMPE_APP ? "start" : "emu");
   else findLink(emu).then(found => {
@@ -851,8 +894,8 @@ function boot() {
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot, { once: true });
 else boot();
 
-watchForUpdate($("#cee-update"), undefined, toastFor("h:updates"));
+watchForUpdate($("#cee-update"), undefined, toastFor("h:updates"), () => !!setting("beta"));
 showNews(toast);
 
-// In the desktop app a new window goes nowhere: the donate, GitHub, Instagram and Korg links navigate in place and the app opens them in the browser (src-tauri).
+// Known external links use the desktop navigation handler.
 if (window.__GELUMPE_APP) for (const link of document.querySelectorAll("a[href^='https://www.paypal.me/'], a[href^='https://www.korg.com/'], a[href^='https://github.com/'], a[href^='https://www.instagram.com/']")) link.target = "_self";

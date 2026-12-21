@@ -56,6 +56,7 @@ const KEYED = [
   "src/modtable-rules.mjs",
   "src/sample-rules.mjs",
   "src/pattern-rules.mjs",
+  "tools/site-seo.mjs",
 ];
 const keyed = KEYED.map(f => [f, readFileSync(new URL(`../${f}`, import.meta.url), "utf8")]);
 // A literal like "nav.start" whose first part names a namespace of the table counts as a key, in t() or in a FIELDS label.
@@ -124,6 +125,8 @@ test("tNodes() puts nodes where the text names them", () => {
 const KEYS = ["Escape", "Enter", "Home", "End", "Backspace", "Delete", "Content-Type"];
 const AST = ["Array", "Assign", "Binary", "Block", "Break", "Call", "Cond", "Continue", "Func", "Ident", "Index", "Logical", "Member", "Program", "Return", "Unary", "While"];
 const ALLOWED = {
+  // HTTP authorization scheme, never rendered in the page.
+  "account-client.mjs": ["Bearer {}"],
   // The labels printed on the front of the Electribe, drawn as they are on the device.
   "panel.mjs": ["Volume", "Input Level", "Sample", "Filter", "Modulation", "Insert Fx"],
   // The default name of a sample as the device writes it.
@@ -147,6 +150,8 @@ const ALLOWED = {
   "src/firmware.mjs": ["Synth", "Sampler", "Bleched Hacktribe", "Hacktribe", "Blechtribe {}"],
   // Korg's product names, put into a sentence of the table as they are.
   "data/rescue.mjs": ["Electribe Sampler", "Electribe"],
+  // robots.txt, read by crawlers, not people.
+  "tools/site-seo.mjs": ["User-agent: *nAllow: /nnSitemap: {}sitemap.xmln"],
 };
 
 // The plugin catalog: names of plugins and of their makers stay as they are, and so does the plugin code (it holds korg.).

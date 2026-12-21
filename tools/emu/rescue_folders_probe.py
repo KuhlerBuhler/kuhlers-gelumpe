@@ -28,9 +28,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patch"))
 
-from hacktribe_blue_probe import FIRMWARE, device_flash, head_of, with_head  # noqa: E402
-import machine  # noqa: E402
-from synth_update_probe import Rig, boot_to_main, inside_repo, probe_empty_card  # noqa: E402
+from hacktribe_blue_probe import FIRMWARE, device_flash, head_of, with_head
+import machine
+from synth_update_probe import Rig, boot_to_main, inside_repo, probe_empty_card
 
 KORG = {"red": "electribe sampler", "blue": "electribe"}
 FOLDERS = {colour: [korg, "hacktribe", "blechtribe"] for colour, korg in KORG.items()}

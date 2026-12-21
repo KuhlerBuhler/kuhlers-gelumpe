@@ -145,6 +145,32 @@ blech_cec_fast (SIM_CPU *cpu, int op, bu32 value, bu32 *result)
 }
 '''
 
+# What the idle skip compares at its anchor (blackfin_hybrid.c.inc): the CEC's registers and the levels of its
+# system interrupt lines.
+CEC_STATE = r'''
+void blech_cec_state (SIM_CPU *, bu32 *);
+void
+blech_cec_state (SIM_CPU *cpu, bu32 *out)
+{
+  struct bfin_cec *cec = CEC_STATE (cpu);
+
+  out[0] = cec->evt_override;
+  out[1] = cec->imask;
+  out[2] = cec->ipend;
+  out[3] = cec->ilat;
+  out[4] = cec->iprio;
+  out[5] = cec->system_lines;
+}
+'''
+# A watched memory window counts every access of the CPU, so no round is passed over while one is set.
+IDLE_WATCHED = '''
+static bool
+blech_idle_watched (void)
+{
+  return blech_memory.begin < blech_memory.end;
+}
+'''
+
 
 # GNU's dsp32 ALU and shift decoders, called by QEMU for each such insn (HELPER(dsp32_gnu)). A probe
 # at translation time runs the decoder once, also for MAC and MULT, which QEMU computes itself; an
@@ -323,8 +349,10 @@ def patch_hybrid(source):
     check = '  if (kind >= 4 || begin >= end)\n    return;\n'
     if memory.count(check) != 1 or text.count(memory) != 1:
         raise ValueError('unexpected GNU memory observation')
-    hook = '  if ((kind == 1 || kind == 3) && blech_qemu && length)\n    blech_qemu->written (address, length);\n'
-    text = text.replace(memory, (DSP / 'blackfin_hybrid.c.inc').read_text() + '\n' + memory.replace(check, hook + check))
+    hook = ('  if (blech_idle.proving)\n    blech_idle_note (kind, address, length);\n'
+            '  if ((kind == 1 || kind == 3) && blech_qemu && length)\n    blech_qemu->written (address, length);\n')
+    text = text.replace(memory, (DSP / 'blackfin_hybrid.c.inc').read_text() + '\n' + memory.replace(check, hook + check)
+                        + IDLE_WATCHED)
     call = '  blech_bfin_engine (sd, STATE_CPU (sd, 0));\n'
     if text.count(call) != 1:
         raise ValueError('unexpected GNU Blackfin execution engine')
@@ -332,7 +360,10 @@ def patch_hybrid(source):
     cec = source / 'sim/bfin/dv-bfin_cec.c'
     text = cec.read_text()
     if CEC_FAST not in text:
-        cec.write_text(text + CEC_FAST)
+        text += CEC_FAST
+    if CEC_STATE not in text:
+        text += CEC_STATE
+    cec.write_text(text)
     patch_dsp32(source)
     patch_speed(source)
     shutil.copyfile(DSP / 'blackfin_hybrid.h', source / 'sim/bfin/blackfin_hybrid.h')

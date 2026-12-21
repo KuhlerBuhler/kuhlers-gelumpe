@@ -41,7 +41,7 @@ from firmware import identify  # noqa: E402
 from mfx_cases import DspLog  # noqa: E402
 from plugin_api24_cases import CUTOFF_ENCODER, KNOBS, World  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
-from splash_cases import Dev, SWITCH_SCREEN  # noqa: E402
+from splash_cases import Dev  # noqa: E402
 
 PATPTR = 0xC033E6A4
 LEDMGR = 0xC0345A1C
@@ -749,11 +749,7 @@ def import_wav(payload, flash, wav):
         dev.run(0.1)
         dev.m.press(hw.KEYS[k], False)
         dev.run(wait)
-    dev.call(SWITCH_SCREEN, 14, 0)
-    dev.run(0.4)
-    key("menu", 0.5)
-    for _ in range(8):
-        key("right", 0.25)
+    menu_cases.goto_du_function(dev, 8)
     key("menu", 1.5)
     screen = dev.m.screen()
     dev.turn(1, 0.8)
@@ -814,11 +810,7 @@ def export_dsp(payload, flash):
     dsp = DspModel.attach(dev.m)
     dev.m.insert_card(hc.card(payload, source))
     dev.run(10)
-    dev.call(SWITCH_SCREEN, 14, 0)
-    dev.run(0.4)
-    menu_cases.press(dev, "menu")
-    for _ in range(10):
-        menu_cases.press(dev, "edit_next")
+    menu_cases.goto_du_function(dev, 10)
     menu_cases.press(dev, "menu", wait=1.0)
     menu_cases.press(dev, "menu", wait=1.0)
     dev.run(30)

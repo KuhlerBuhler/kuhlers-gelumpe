@@ -53,8 +53,8 @@ network. https://codemirror.net/
 `sha1.c` GPL-3.0-or-later, linked with our adapter, AGPL-3.0-or-later, and with newlib and libgcc),
 its complete source, and `doom.wad` (Freedoom 0.13.0, BSD). Each part keeps its own licence; the
 texts, credits and the build recipe are in that folder and the reasoning is in `docs/doom-lizenz.md`.
-The AGPL-3.0 of this repository covers our own code only. Not yet cleared for redistribution, see the
-review in that folder.
+The AGPL-3.0 of this repository covers our own code only. Cleared for redistribution on 2026-10-16,
+see `distribution-review.json` in that folder.
 
 ## From Korg
 
@@ -64,7 +64,10 @@ workstations, mainly the M3 Parameter Guide; nothing is reproduced from them.
 
 `*.VSB` is gitignored, and so is `.e2/`, which holds value ranges derived from
 whichever firmware you point the tools at. Bring your own image, patched with
-Hacktribe.
+Hacktribe. The ESX-1 firmware files (`*.BFS`, `*.BSS`, `*.BDS`), its user data (`*.BUS`) and
+NAND images of the ESX-1 (`*.nand`) are gitignored as well. `data/korg-fingerprints.bin` holds
+nothing of Korg's files either, only truncated SHA-256 hashes of 64-byte windows of the Electribe 2
+files and of the three ESX-1 system files, with which `tools/korg-guard.mjs` refuses slices of them.
 
 ## Ours
 

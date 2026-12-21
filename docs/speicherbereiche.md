@@ -37,7 +37,7 @@ zu einem Protokoll mit Sperren und Handshakes.
 | VSB-Zuordnung `[0xC0000000, 0xC0200000)` | **Gemessen am Abbild:** 2 MiB gemischter Programmcode und statischer Daten hinter 0x100 Byte Dateikopf | Keine pauschale Schreibfreigabe für das Abbild |
 | `FF`-Block im Abbild `[0xC01A2100, 0xC01FFFF0)` | **Gemessen am Gerät:** im RAM-Dump vollständig `0xFF`, 375 KiB am Stück ([Plugin-Laufzeit](hintergrund/skript-laufzeit.md)). Der Code des MFX-2-Patches ab `0xC01A5000` läuft dort am Gerät ([MFX 2 am Gerät](messungen/2026-10-13-mfx-umschalter-geraet.md)) | Keine Freigabe für Schreibzugriffe des Editors (`allowedRegions()`); Patches des Patchers legen dort ihren Code ab ([Patcher](patcher.md)) |
 | Analysefenster `[0xC0000000, 0xC00A3290)` | **Gemessen offline:** Kernel-/ARM-Routinen untersucht, darunter Dateiverarbeitung und DSP-Zugriff; keine lückenlose Trennung von Code, Literalen und Daten | Code/Literale grundsätzlich schützen; Grenze ist eine Analysegrenze, keine bewiesene letzte Codeadresse |
-| Sprachbereich `[0xC016C000, 0xC0170000)` | **Gemessen am Abbild:** in allen drei Builds `0xFF` (Teil von MORE3, `0xC015027C` bis `0xC0170000`), kein Patch und der Emulator schreiben ihn. Reserviert für den optionalen Patch `lang-de` (Texte, Texttabellen, Glyphen; [Firmware-Sprache](firmware-sprache.md)); der Code der Laufzeit endet davor (`tools/patch/script_hooks.py:LANG`) | Statische Bytes von `lang-de`, kein Zustand; keine Freigabe für Schreibzugriffe des Editors |
+| Sprachbereich `[0xC016DC00, 0xC0170000)` | **Gemessen am Abbild:** in allen drei Builds `0xFF` (Teil von MORE3, `0xC015027C` bis `0xC0170000`), kein Patch und der Emulator schreiben ihn. Reserviert für den optionalen Patch `lang-de` (Texte, Texttabellen, Glyphen; [Firmware-Sprache](firmware-sprache.md)); der Code der Laufzeit endet davor (`tools/patch/script_hooks.py:LANG`) | Statische Bytes von `lang-de`, kein Zustand; keine Freigabe für Schreibzugriffe des Editors |
 | `[0xC0170540, 0xC0171FEC)` | **Gemessen offline:** untersuchter SysEx-Hook-/eingebetteter Loaderbereich mit Cache-/Startcode | Keine normalen Tabellenedits; keine Freigabe für Execute oder Bootloader |
 | IFX `[0xC00A80F0, 0xC00B4DA0)` | **Gemessen am Gerät:** 100 Records à 0x20C Byte | Bestehender FX-Plan plus Inhaltsprüfungen; unbekannte Recordbytes nicht neu erzeugen |
 | MFX `[0xC00B4F30, 0xC00C1BE0)` | **Gemessen am Gerät:** 100 Records à 0x20C Byte | Wie IFX; Indexgrenzen und Recordart prüfen |
@@ -159,8 +159,28 @@ Am Gerät gemessen (Hacktribe, Sample-Swap): Der DSP-Host-Port nimmt 64 KiB in 5
 einem Sample-Import, bei Aufnahmen und beim Verwerfen einer SAMPLE-EDIT-Änderung unverändert geblieben (Muster `Adresse XOR Wort`, 0 abweichende Seiten,
 Steuerregister `0x0005107D`). Das beweist keinen Besitz und keine Freigabe als Cache. Einzelheiten und Grenzen: [Sample-Speicher](hintergrund/sample-speicher.md).
 
+Belegung im BLECH-Satz: Sample-Swap `0xC274F000..0xC276F000` (Puffer, Index, Schutzdaten, LIST), Plugin-Pool der Laufzeit
+`0xC276F000..0xC278F000`, oberer Cache des Swaps `0xC278F000..0xC3FFD000`, Cluster je Slot `0xC3FFD000..0xC3FFF000`, Signaturen `0xC3FFF000..0xC4000000`.
+Im Abbild ist `0xC01D7000..0xC01F7000` (128 KiB) für Code gedacht; `voice-refresh` belegt `0xC01D7000..0xC01D7B00` (Code, Zustand, Tabelle), der Sample-Swap das letzte Stück `0xC01F6000..0xC01F7000` (`SEEK_CODE`, Sprungtabelle der Slots), dazwischen ist frei.
+
 Schutzlogik der Samples: Code im FF-Bereich `0xC019C400..0xC019E000`; 160 Byte Zustand bei `0xC276CE80..0xC276CF20` hinter den 1000 Cache-Indexsätzen
 vor LIST `0xC276D000`; Routinen des Speicherns ab `0xC0186800` bis vor `0xC0188000`; der DSP-Messbereich `0xC019E000` bleibt frei.
+
+## Die blaue Electribe 2
+
+Die Karte oben gilt für den Sampler. Von der blauen ist weniger vermessen; BLECHs Tabelle (`src/sysex-table.mjs`) sperrt dort
+das ganze RAM-Fenster bis auf ihre Effekt-Records und den Stub-Puffer.
+
+| Bereich | Stand | Folge |
+|---|---|---|
+| Arbeitspuffer `[0xC0B6BD00, 0xC176BE00)` (12 MiB und 256 Byte) | **Gemessen:** jeder Benutzer holt ihn mit `0xC0032A04`; beim Start liest die Firmware die Samplebank in zehn Stücken hinein und lässt die Kopie dort stehen, keine Tabelle zeigt hinein. Quelle: Messung, [Synth-Samples](messungen/2026-10-15-synth-samples.md) | Gesperrt bis auf den Stub-Puffer |
+| Stacks bis `0xC1780000`, Reset-SP `0xC177FDFC` | **Gemessen im Emulator:** benutzt bis `0xC1780000`, darüber in den Läufen nichts. Quelle: Messung, [Synth-Samples](messungen/2026-10-15-synth-samples.md) | Gesperrt |
+| Stub-Puffer `[0xC1000000, 0xC1000400)` | **Gemessen:** liegt im Arbeitspuffer bei Versatz `0x494300` und trägt nach dem Start Bytes der Bankkopie, wie beim Sampler (dort im Puffer `[0xC0D3A940, 0xC273AA40)`). Gut 7 MiB unter den Stacks. In der Firmware der blauen steht `0xC1000000` sonst nur sechsmal ab `0xC00DFB28` im Abstand von 8 Byte, als Wert einer Zahlentabelle, nicht als Adresse (Literalsuche im Abbild; dass es eine Zahlentabelle ist, ist hergeleitet). Quelle: Messung | Für Stubs frei, unter denselben Regeln wie beim Sampler: Originalbytes sichern, Stub schreiben und laufen lassen, Originalbytes zurück. Sein Spiegel `[0xC5000000, 0xC5000400)` bleibt gesperrt |
+| Effekt-Records (drei Läufe ab `0xC0092958`) | **Gemessen** ([BLECH-SysEx](messungen/2026-10-15-blech-sysex.md)) | Ganze Records frei |
+| Oberes RAM `0xC274F000` bis `0xC4000000` | **Gemessen im Emulator:** die blaue 2.02 liest und schreibt dort über Start, PLAY und STOP nichts ([Patcher](patcher.md)) | Für BLECHs eigene Bereiche (Sample-Swap, Plugin-Pool), nicht für SysEx-Schreiben |
+
+**Offen:** Heap, Patternbank und Task-Kontrollblöcke der blauen sind nicht vermessen; ob der Stub-Puffer am blauen Gerät
+so ruhig ist wie am roten, ist am Gerät nicht geprüft.
 
 ## Was der Editor bereits prüft
 

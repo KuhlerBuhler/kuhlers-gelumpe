@@ -35,7 +35,7 @@ def build(binutils):
             subprocess.run([str(binutils / 'gas/as-new'), *arguments, str(own_source), '-o', str(work / 'code.o')], check=True)
             script = work / 'code.ld'
             effect = 0xFFA0A258 if name == 'blue' else 0xFFA0A470
-            script.write_text(f'SECTIONS {{ .text 0x01f12000 : {{ *(.text) }} .monitor {cave:#x} : {{ *(.monitor) }} .effect {effect:#x} : {{ *(.effect) }} .metadata 0x01f13000 : {{ *(.metadata) }} }}')
+            script.write_text(f'SECTIONS {{ .text 0x01f18000 : {{ *(.text) }} .monitor {cave:#x} : {{ *(.monitor) }} .effect {effect:#x} : {{ *(.effect) }} .metadata 0x01f19000 : {{ *(.metadata) }} }}')
             subprocess.run([str(binutils / 'ld/ld-new'), '-T', str(script), '-o', str(work / 'code.elf'), str(work / 'code.o')], check=True)
             output[name] = {}
             for section, key in (('text', 'payload'), ('monitor', 'monitor'), ('effect', 'effect'), ('metadata', 'metadata')):

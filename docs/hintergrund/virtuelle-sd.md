@@ -116,6 +116,15 @@ genügt, sie liest dann je Interrupt 64 Byte.
   (find_volume sperrt nicht), Korgs Hüllen (`0xC0035440`) rufen es direkt.
   BLECH ruft es aus der SysEx-Task und aus der UI-Task; zwei Dateizugriffe
   gleichzeitig sind ungeschützt (im Emulator nie überlappend gesehen).
+- **offline gelesen + gemessen:** Aufbau der Objekte, in Hacktribe, Korgs Rot und Korgs Blau 2.02 gleich (f_open, f_read,
+  f_readdir, dir_next). Volume: Sektoren je Cluster `+0x02` (Byte), Kennung `+0x06`, Sektorgröße `+0x0A`, Sektor im Fenster
+  `+0x30`, Fenster `+0x34`. Ordner (DIR): Volume `+0x00`, Index des nächsten Eintrags `+0x06`, Cluster `+0x0C`, Sektor `+0x10`
+  (0 am Ende). Datei (FIL): Volume `+0x00`, Kennung `+0x04`, Flag `+0x06` (1 lesen), Fehler `+0x07`, Position `+0x08`,
+  Größe `+0x0C`, Startcluster `+0x10`, Cluster der Position `+0x14`, Sektor im Puffer `+0x18` (0 keiner), Sektor und
+  Zeiger des Ordnereintrags `+0x1C` und `+0x20`, Puffer `+0x24`. f_readdir lässt den gelesenen Eintrag im Fenster, außer
+  er war der letzte eines Clusters (dir_next liest dann die FAT). Die Plugin-Liste (`menu_list_entry` in
+  `tools/patch/script_menu.s`) füllt damit das FIL wie f_open zum Lesen, statt jede Datei über ihren Pfad zu suchen; im
+  Emulator gleiche Namen in gleicher Reihenfolge wie über den Pfad (`menu:list_titles_from_entries`).
 - **gelesen:** Status 6 von FILE READ und WRITE (`STATUS_FILE` in
   `tools/patch/blech_sysex.py`) steht für jedes Ergebnis ungleich 0 von
   f_open, f_lseek, f_read oder f_close. Den FatFs-Code selbst verwirft

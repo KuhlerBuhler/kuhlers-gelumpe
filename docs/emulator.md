@@ -46,7 +46,8 @@ Was er nicht ist:
   ausbleibende Rückkehr führen zum Fehler. Das ist keine Freigabe für
   Gerätezugriffe.
 - **Nicht nachgebildet:** an der SD-Karte Karten über 1 GiB und exFAT (CRC,
-  Schreibschutz, Fehlerfälle und SDSC siehe Virtuelle SD-Karte); bei USB ein Kabel;
+  Schreibschutz, Fehlerfälle und SDSC siehe Virtuelle SD-Karte); an USB nur EP0 und EP1,
+  wie die Firmware sie nutzt (siehe "USB" unten);
   der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
   am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
   Firmware am Netzteil nicht ausgeht.
@@ -111,6 +112,14 @@ Mit `npm start` findet die Seite den Emulator von selbst: einfach
 und vorne. Der Seitenserver gibt Port und Schlüssel dafür unter `/emu.json`
 aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 `PORT=9000 EMU_PORT=9001 npm start`.
+
+Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
+Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
+`#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
+laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"); ihre Bedienelemente gehen dann
+an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` in
+`site/app/emulator.mjs`, Tests in `test/e2e/nav.e2e.mjs`. Ein e2e-Test, der `/emu.json` auf 404 lenkt, muss den
+404-Fehler des Browsers in der Konsole ausnehmen und auf die Antwort von `/emu.json` warten.
 
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
@@ -185,6 +194,14 @@ IFX TYPE offen, öffnet sie diesen Effekt im Effekt-Editor, mit Türsteher,
 "Live ins RAM" und Zurücknehmen wie im Bereich "Effekte". Woher sie das
 weiß: [Menüzustand](messungen/2026-10-09-menuezustand.md).
 
+### USB
+
+`Machine.usb_connect()` steckt das USB-Kabel an einen Rechner: der meldet das Gerät an, sobald die Firmware SOFTCONN
+setzt, danach nehmen `usb_midi()` und `usb_midi_out()` MIDI und SysEx über USB wie `midi()` und `midi_out()` über DIN.
+Der Treiber der Firmware läuft dabei selbst, Paket für Paket ([USB](hintergrund/usb.md), "Im Emulator"). Ohne
+`usb_connect()` läuft eine Maschine wie zuvor. `tools/emu/usb_link.py` gibt Werkzeugen wie `tools/device/usbfile.py`
+ihre Ports über USB oder DIN, gewartet wird in Gerätezeit.
+
 Für Tests ohne Seite nimmt `machine.py` Panel-Nachrichten und SysEx mit
 Gerätezeit: `--send 0009010000@3 --send 0009000000@3.15` drückt MENU nach
 3 s, `--midi f042500000f7@3` schickt die Gerätesuche; die Antworten stehen
@@ -202,7 +219,7 @@ SAMPLE die `e2sSample.all` in denselben Ordner, EXPORT ALL PATTERN die Datei
 Firmware nur die `e2sSample.all`, keine einzelnen WAVs. Gemessen in
 [virtuelle SD-Karte](hintergrund/virtuelle-sd.md).
 
-Mit BLECH ([BLECHTRIBE](glossary.md#blechtribe), die Firmware-Erweiterung) öffnet MENU die Seite Pattern (1/32); DATA UTILITY (29/32) liegt vier Seiten links davon, dahinter Event, BLECH
+Mit BLECH ([BLECHTRIBE](glossary.md#blechtribe), die Firmware-Erweiterung) öffnet MENU die Seite Pattern (1/34); DATA UTILITY (31/34) liegt vier Seiten links davon, dahinter Event, BLECH
 und Blechys Seite. Korgs ungepatchte Firmware braucht zwei. Tests, die den Weg fest drücken, brechen, sobald eine Menüseite
 dazukommt (`toDataUtility` in `test/emulator-card.test.mjs`).
 
@@ -315,6 +332,7 @@ dem Weg.
 | Lesen mit falscher CRC | kein Kartenfehler: die Treiberfunktionen werten die CRC-Bits nie aus (`CRCRD`, `CRCWR`, `TOUTRD`), die Firmware arbeitet mit den beschädigten Bytes; bei der Sampledatei kommt später ihr eigener Fehler (Stock "Format Error", BLECH "bad WAV file") | gemessen, Treiber offline gelesen |
 | Schreiben mit falscher CRC oder abgelehnt | nichts im Treiber merkt es, FatFs findet die fehlenden Daten später: "Card Error" | gemessen |
 | Schreiben ohne Antwort | "Card Error" nach etwa 15 s | gemessen |
+| Zwei Tasks zugleich im Kartentreiber (der UI-Task liest 256 Blöcke, ein zweiter Task liest Block 1 oder ruft die Karteninit) | ohne Sperre hält der `SDCardDriverTask` mit der Assertion `SDCardDriver.cpp` Zeile 465 an (Zeile 205 am Gerät, blau); mit der Sperre (`tools/patch/script_card_lock.s`) wartet der zweite, bis die erste Anfrage durch ist, beide lesen die richtigen Blöcke; auf allen drei Firmwares | gemessen |
 
 Nur die Laufwerksfunktion der Firmware wertet das Schreibschutz-Pin aus
 (`disk_status` `0xC003FEB8` setzt STA_PROTECT, `chk_mounted` macht daraus
@@ -415,6 +433,11 @@ Nicht gesetzte Bildpunkte malt die Seite nicht, durch sie scheint die Farbe `--c
 (`site/app/emulator.mjs`, `backdrop`). Zurückgelesen sind sie `0,0,0,0`: Tests, die dunkle Bildpunkte zählen, müssen Alpha 0
 überspringen, sonst zählt ein leerer Canvas als gezeichnet (wie `test/e2e/support/scripts-suite.mjs`).
 
+Ein Fall, der prüft, ob ein Bild wirklich am Display ankommt, vergleicht das LCD mit dem Puffer, in den der Code gezeichnet hat,
+statt nur gesetzte Bildpunkte zu zählen: auch das Startbild setzt Bildpunkte, eine Zählung bestünde also, obwohl das neue Bild nie
+ankam. Beispiel: `shown` in `tools/emu/boot_menu_cases.py` vergleicht die oberste Zeile des LCD mit dem Displaypuffer der Firmware
+`0xC031B310`. Nur die oberste Zeile, weil die Zeilen darunter ein Bild hinterher sein können.
+
 ### Displaylicht
 
 Die Firmware treibt das Licht über drei GPIO-Pins, GPIO 6.3, 6.4 und 6.5 für
@@ -491,7 +514,8 @@ geprüft.
 
 ## Zeit und Takt
 
-Der Grundtakt ist 5 ns je Befehl. Eine Scheibe endet vor dem nächsten
+Der Grundtakt ist ein ARM-Takt (3,33 ns, 300 MHz) je Befehl, dazu die Zuschläge aus [Gerätetakt](#gerätetakt);
+`GELUMPE_PACE=flat` rechnet 5 ns je Befehl. Eine Scheibe endet vor dem nächsten
 Timer-Takt oder UART-Byte (`slice_length`), ein wartender Prozessor springt bis
 dorthin (`run_slice`); die Firmware bekommt so 1000 Timer-Interrupts und
 25 Bildschirm-Takte je Sekunde Gerätezeit, egal wie lang `SLICE` ist.
@@ -512,11 +536,13 @@ freigegebene Leitung wartet (`slice_length`; Test `tools/emu/test_aintc_nesting.
 
 ### Gerätetakt
 
-Gegen das Gerät verglichen ([Emulator-Zeit gegen Gerätezeit](messungen/2026-10-16-emulator-timing.md),
-`tools/device/timing_probe.py`): reine Rechenschleifen laufen am Gerät in 5 ns je Befehl, ein abhängiges
-Multiply kostet 6,7 ns mehr, Lesen 0,5 ns je Byte mehr, wenn der Daten-Cache trifft, 6,8 ns je Byte bei
-einem Durchlauf über mehr Speicher, als der Cache fasst, und 12,4 ns je Byte über den ungecachten Alias
-`0xC4000000`.
+Der ARM läuft mit 300 MHz (PLL0 24 MHz x 25 / 2, am Gerät gelesen), ein Takt sind 3,33 ns. Am Gerät gemessen
+(`tools/device/timing_probe.py`, [Emulator-Zeit gegen Gerätezeit](messungen/2026-10-16-emulator-timing.md), und
+Mikro-Benchmarks über EXEC am 25.11.2026): ein ALU-Befehl braucht einen Takt, ein genommener Sprung drei. Die
+Rechenschleife aus drei ALU-Befehlen und einem Sprung kommt so auf 20,0 ns je Runde, gemessen 20,15. Ein abhängiges
+Multiply kostet 6,7 ns mehr. Lesen kostet je Byte 0,91 ns mehr, wenn der Daten-Cache trifft, 7,09 ns bei einem Durchlauf
+über mehr Speicher, als der Cache fasst, und 12,76 ns über den ungecachten Alias `0xC4000000` (hergeleitet aus denselben
+Schleifen mit dem Takt als Grundwert). Quelle: Messung.
 
 Mit diesen Zuschlägen rechnet der Emulator die Zeit jeder Scheibe (`devicetime.Pace`, `Machine.device_rate`).
 Er sieht nicht jeden Speicherzugriff an, das wäre zu teuer, sondern nimmt eine Stichprobe: wo eine Scheibe
@@ -525,16 +551,46 @@ Rücksprung sie umschließt, sonst bis zum Ende des Blocks, und ihr Preis je Bef
 So sehen Timer-Interrupts, Bildschirm-Takte, die Echtzeit-Bremse und alle Fälle die Gerätezeit. Ein Ladezugriff,
 dessen Basisregister in einer Schleife durch den Speicher läuft, zählt als Cache-Fehlgriff, sobald zwei
 Stichproben derselben Schleife kurz nacheinander mehr als 16 KiB auseinander liegen. Die vier Schleifen der
-Messung kommen damit auf die Gerätewerte (`test_devicetime.py`). `GELUMPE_PACE=flat` schaltet zurück auf
-5 ns für jeden Befehl.
+Messung kommen damit auf die Gerätewerte (`test_devicetime.py`). Sprünge: eine Schleife springt einmal je Runde zurück,
+gerader Code springt einmal am Ende seines Blocks, die Blocklänge zählt vom letzten Sprung davor. `GELUMPE_PACE=flat`
+schaltet zurück auf 5 ns für jeden Befehl.
+
+**Caches und Sprünge in C (`devicetime.CacheSample`, `tools/emu/cache_sample.c`).** Wo ein C-Compiler da ist, ersetzt
+dieses Modell `Pace`. Ein Block-Hook in C läuft immer mit: ein Block, der nicht dort anfängt, wo der vorige endete, kam
+über einen genommenen Sprung (2 Takte mehr), und jede 32-Byte-Zeile des Blocks geht durch einen Befehls-Cache mit 16 KiB,
+4 Wegen und zufälliger Ersetzung (237 ns je Fehlgriff). Die Datenseite ist eine Stichprobe: alle 997,3 ms Gerätezeit
+öffnet sich für 10 ms ein Speicher-Hook. Die erste Millisekunde füllt nur den Daten-Cache (16 KiB, 4 Wege), danach kostet
+jeder Zugriff einen Takt, ein Lese-Fehlgriff 254 ns für die Zeile, ein Lesen über den ungecachten Alias 196 ns, ein
+Schreiben dorthin 75 ns (ein `ldm`/`stm` zahlt das nur für sein erstes Wort), ein abhängiges Multiply 6,7 ns. Diese Kosten
+werden je 256-Byte-Codeseite gemerkt. Außerhalb der Fenster zahlt jeder Block den Schnitt seiner Seite je Befehl, eine
+selten gesehene Seite den Schnitt aller Fenster. Quelle: Messung (EXEC-Mikro-Benchmarks am 25.11.2026: I-Zeile 237 ns,
+D-Zeile 254 ns, ungecacht 196 ns Lesen und 75 ns Schreiben).
+
+Warum so: ein Block-Hook in C kostet keine messbare Laufzeit, ein Speicher-Hook verdoppelt sie ungefähr, und jedes An- und
+Abhängen braucht `ctl_flush_tb` (rund 6,5 ms). Mit den Fenstern liegt der Zuschlag beim Spielen innerhalb von 3 % von dem,
+was ein Speicher-Hook auf jedem Zugriff ergibt (`test_devicetime.py`, `Cached`). Die Messschleifen von `timing_probe.py`
+treffen das Gerät auf 4 %, nur der Durchlauf über 256 KiB kommt 19 % zu teuer heraus (das Gerät überlappt dort das
+Füllen der nächsten Zeile). Quelle: Messung.
+
+Laufzeit: Boot, 2 s Leerlauf und 2 s Play mit `devpattern.bin` brauchen 25,9 statt 22,7 s CPU-Zeit (+14 %, bestes von drei
+Läufen; der Mac lief dabei unter Last 14 bis 16, die Zahl ist grob). Der Stand der Last gegen das Gerät steht in
+[Skript-Laufzeit](hintergrund/skript-laufzeit.md#14-rechenlast-und-wie-lange-ein-handler-laufen-darf). Quelle: Messung.
+
+Der Zustand beider Caches und der Seitentabellen gehört zum Snapshot. `GELUMPE_PACE=static` behält `Pace` auch mit
+Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und im App-Sidecar (dort liegt kein C-Quelltext)
+läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
 
 **Modellannahmen**, nicht gemessen:
 
 - Der Daten-Cache fasst 16 KiB (Datenblatt des AM1808). Gemessen ist nur: 4 KiB treffen, 256 KiB nicht.
 - Der Zuschlag ist linear in den gelesenen Bytes, auch für einzelne Bytes und Halbwörter.
 - Jedes Multiply kostet den Zuschlag, auch eins, dessen Ergebnis nicht gleich gebraucht wird.
-- Schreiben, der Befehls-Cache, falsch vorhergesagte und indirekte Sprünge, Lesen von Peripherie und
-  Thumb-Code kosten nichts extra.
+- Ein bedingter Sprung nach vorn wird jedes zweite Mal genommen.
+- Lesen anderer Peripherie (SPI, UART, Karte, Systemregister) kostet so viel wie GPIO, 197 ns.
+- Mit `Pace` kosten Schreiben in den Speicher und der Befehls-Cache nichts extra. Thumb-Code zählt in beiden Modellen
+  wie ARM-Code.
+- `CacheSample`: ein Zugriff, der trifft, kostet einen Takt mehr als der Befehl; ein Schreib-Fehlgriff legt keine Zeile
+  an, eine schmutzige Zeile kostet beim Verdrängen nichts extra.
 - Der erste Blick auf einen Durchlauf zählt als Treffer. Eine Kopie, die kürzer als eine Scheibe läuft, rechnet
   der Emulator deshalb zu schnell. Ein Lauf über 256 KiB kommt auf 126 statt 143 ns je Runde.
 - Ein Interrupt-Handler läuft im Preis des Codes, den er unterbricht. Seine Scheiben (`ISR_STEP`) enden jedes
@@ -549,6 +605,10 @@ Gerät, aber noch zu schnell für einen Interpreter.
 ### Tempo der Prüfungen
 
 Snapshots, gemerkte Ergebnisse, parallele Boots (`GELUMPE_JOBS`) und `GELUMPE_CACHE=off` stehen in [development.md](development.md#laufzeit-der-tests). `server.py --unthrottled` (nur für Tests) läuft ohne Echtzeit-Bremse und meldet die Gerätezeit alle 20 ms.
+
+Ein Fall darf nicht an der genauen Millisekunde nach `ready` hängen. Verschiebt neuer Code das Layout, landet zum
+Beispiel der DSP-Upload der Firmware beim Start ein paar ms später. Snapshots erst nach rund 0,5 s Pause nehmen, und
+nur die zeitkritische Eingabe verzögern (etwa einen Knopf direkt nach dem Start eines Plugins), nicht den ganzen Fall.
 
 ### Tempo des Emulators
 
@@ -569,6 +629,11 @@ als diese 44 s wird es nur, wenn die Firmware weniger rechnet.
 Zeitgeber-Zähler aus einer Tabelle, Prozessorregister direkt über `reg_read` (1,7 µs), Zeitgeber-Konfiguration zwischengespeichert.
 Anzeige-Hash, Panel-Nachrichten, Flash-Befehle, DSP-Ladungen und Gerätezeit bleiben dabei gleich. Ein neuer Code-Hook (`Dev.call`)
 braucht `ctl_flush_tb`, sonst feuert er nicht; mit gesetzten Exit-Adressen gilt `until` bei `uc.emu_start` nicht.
+Ein Aufruf über `dev.call` lässt die Firmware erst bis zum nächsten Bildschirm-Tick laufen und ruft dann die Probe. In
+dieser Zeit laufen die echten Tasks weiter, etwa der Swap. Darum Aufträge (etwa `J_STATE`) erst setzen, wenn die Probe
+beginnt, nicht vor `dev.call`, und in Code-Hooks nur zählen, was die Probe selbst tut (eigener Task oder eigener Stack):
+ein Firmware-Task, der gleichzeitig in `native_resource_take` wartet, zählt sonst mit (`swap_integrity_cases.py`,
+`native_dsp_owner_cases.py`, PR #857).
 Quelle: Messung 2026-10-13/emulator-tempo.
 
 **Poll-Vorlauf für den DSP-Worker.** Die Firmware wartet in `0xC001462C` auf den DSP und liest `DSP_CTRL` zweimal je Durchlauf.
@@ -928,6 +993,8 @@ Befehl, den `tools/patch/apply.mjs` ausgibt: ohne dessen `--allow` und
 als Fehler, auch wenn alle `dspswap:*`-Prüfungen grün sind. Der Befehl endet mit
 dem Platzhalter `[--flash dump.bin]`: weglassen oder ohne Klammern mit einem echten
 Flash-Dump angeben, die Klammern sind keine Shell-Syntax.
+Die `--allow`-Liste nicht in einer Shell-Variable weiterreichen: zsh teilt eine Variable ohne Anführungszeichen nicht in Wörter,
+`check.py` bekommt die ganze Liste dann als ein Argument (geprüft mit `zsh -c`). Den Befehl so übernehmen, wie er ausgegeben wird.
 
 Der QEMU-Worker rechnet die Befehle mit QEMU und lässt Geräte, Interrupts und
 Zeit beim GNU-Simulator. Er liefert in Registern, ASTAT, Speicher und Takten
@@ -936,6 +1003,10 @@ dieselben Ergebnisse wie GNU und ist schneller (Messung und Grenzen:
 bleibt Referenz für Vergleiche und Rückfall: `BFIN_WORKER=~/gelumpe-dsp/gnu/blackfin-worker`.
 Auf Windows läuft der GNU-Worker nur in WSL2; den QEMU-Worker dort hat noch
 niemand gebaut.
+
+Den Leerlauf des DSP überspringt der QEMU-Worker, ohne dass sich ein Ergebnis ändert (`BLECH_IDLE_ANCHOR=0` schaltet das ab).
+Last und Tempo des Workers allein misst `tools/dsp/worker_load.py` (`record`, `profile`, `time`, je mit `--help`). Beschreibung
+und Zahlen: [Blackfin](hintergrund/blackfin.md#last-des-dsp-und-leerlauf-sprung).
 
 Emulatorergebnisse sind keine Messung am Gerät. Als Beleg für die Gerätekarte
 taugt allenfalls `derived:` mit dokumentierter Herleitung, sichtbar als

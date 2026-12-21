@@ -129,7 +129,8 @@ Kartensymbol wieder bei 109 und 94 bis 99 sind frei:
 
 | Spalten | Inhalt |
 |---|---|
-| 86 bis 93 | LOAD METER (zwei Ziffern) |
+| 76 bis 83 | LOAD METER (zwei Ziffern) |
+| 84 bis 96 | Korgs Eingangspegel und `CLIP`, nur mit Signal am Eingang (gemessen im Emulator) |
 | 94 bis 99 | Kartensymbol |
 | 100 | frei |
 | 101 bis 115 | BATTERY %: vier Felder zu je 3 Spalten und einer leeren, rechtsbündig (Hunderter ab 101, Zehner ab 105, Einer ab 109, `%` ab 113), "100%" passt ganz hinein |

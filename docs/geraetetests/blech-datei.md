@@ -51,7 +51,7 @@ verarbeitet sie im Browser. Gemeldet werden nur Textausgaben und Prüfsummen.
 
    Die ersten 256 Byte sind der Global-Block ([Speicherbereiche](../speicherbereiche.md)). Nach dem Update dasselbe
    in eine zweite Datei schreiben und die ersten 256 Byte vergleichen.
-3. **Patterns sichern:** am Gerät EXPORT ALL PATTERN in DATA UTILITY, das legt eine `.e2sallpat`-Datei im
+3. **Patterns sichern:** am Gerät DATA UTILITY > PATTERN > EXPORT ALL PATTERN (ohne Gruppen direkt EXPORT ALL PATTERN), das legt eine `.e2sallpat`-Datei im
    Kartenordner ab. Die Samples liegen als `e2sSample.all` auf der Karte, also in der Kartenkopie.
 4. **Die laufende Firmwaredatei** sichern und ihre Prüfsumme notieren (`shasum -a 256`). Das ist die
    Rückkehr-Datei aus Abschnitt 5.
@@ -84,7 +84,7 @@ und Display notieren.
 | 1 | Datei bauen: Seite Patcher, oder `node tools/patch/apply.mjs --vsb <eigene SYSTEM.VSB> --set data/patches/blech.json --out BLECH.VSB` | `wrote BLECH.VSB`, SHA-256 notieren (sie hängt von deiner Ausgangsdatei ab) |
 | 2 | Im Emulator prüfen: die Seite Patcher macht es selbst und gibt den Download erst danach frei, `apply.mjs` druckt den Befehl für `tools/emu/check.py` | alle Prüfungen bestanden, das dauert einige Minuten |
 | 3 | `BLECH.VSB` als `SYSTEM.VSB` in den Ordner der laufenden Firmware auf der Karte, Prüfsumme der Kopie nachlesen | gleich der aus Schritt 1 |
-| 4 | Karte ins ausgeschaltete Gerät, Netzteil, DATA UTILITY, SOFTWARE UPDATE (davor steht FACTORY RESET, das nicht bestätigen), Version ansehen, bestätigen, "OK. Please Reboot." abwarten, ausschalten | das Update läuft durch |
+| 4 | Karte ins ausgeschaltete Gerät, Netzteil, DATA UTILITY, mit BLECHTRIBE 1.5 SYSTEM öffnen, SOFTWARE UPDATE (3/3; ohne Gruppen direkt in der flachen Liste; FACTORY RESET davor nicht bestätigen), Version ansehen, bestätigen, "OK. Please Reboot." abwarten, ausschalten | das Update läuft durch |
 | 5 | Einschalten, dann Global-Block erneut lesen und mit der Sicherung vergleichen | Blech-Startbild, Hauptbildschirm, Samples da, Globals unverändert |
 | 6 | Neustart mit gehaltenem EXIT | normaler Start ohne Menü BLECH (der Ring läuft von Global direkt zu Data Util), das Blech-Startbild erscheint trotzdem |
 
@@ -160,9 +160,9 @@ Melden: ok je Schritt, sonst welcher Oszillator anders klingt oder stumm ist (mi
 ### 7.4 CATEGORY in SAMPLE EDIT (rot und Hacktribe, nicht blau)
 
 Voraussetzung: der BLECH-Satz, Karte mit mindestens einem eigenen Sample. Im Emulator gemessen sind Seiten, Zähler,
-Rad, Export und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
+Rad, automatisches Speichern und ein Sample mit Slices ([Messung](../messungen/2026-11-21-sample-kategorie.md)).
 
-1. DATA UTILITY > SAMPLE EDIT, ein eigenes Sample wählen, EDIT rechts. Erwartet: Seite 3/11 heißt CATEGORY, der Wert ist
+1. Im Menü SAMPLE EDIT öffnen, ein eigenes Sample wählen, EDIT rechts. Erwartet: Seite 3/11 heißt CATEGORY, der Wert ist
    "[User]" (Hacktribe "[Wave]").
 2. Rad auf "[Kick]", EXIT. Erwartet: das Part-Bild zeigt beim Sample "[Kick]".
 3. SHIFT + OSC-Rad auf einem Part mit diesem Sample. Erwartet: es springt auf das Sample als eigene Kick-Folge, nicht zu
@@ -221,17 +221,19 @@ Hauptbildschirm zurück, auch wenn das Plugin die Taste nicht abfragt. Melden: o
 
 ### 7.7 Das Menü ansehen
 
-Hauptbildschirm, MENU, mit EDIT rechts bis Event ("30/32"), EDIT rechts:
-eine einzige Seite "BLECH 31/32" mit dem Titel BLECH und der Zeile "press  [ Enter ]", so wie Data Util,
-EDIT rechts: Blechy (32/32), EDIT rechts: die erste Seite des Pattern Menüs. Im Pattern Menü bis CHAIN REPEAT ("15/32"),
-EDIT rechts: SYNC GROUP ("Pattern 16/32"), EDIT rechts: die erste Seite des Part Menüs ("17/32"), und zurück.
-Auf der blauen: SYNC GROUP 16/31, BLECH 30/31, Blechy 31/31.
+Hauptbildschirm, MENU, mit EDIT rechts bis Event ("32/34"), EDIT rechts:
+eine einzige Seite "BLECH 33/34" mit dem Titel BLECH und der Zeile "press  [ Enter ]", so wie Data Util,
+EDIT rechts: Blechy (34/34), EDIT rechts: die erste Seite des Pattern Menüs. Im Pattern Menü bis CHAIN REPEAT ("15/34"),
+EDIT rechts: SYNC GROUP ("Pattern 16/34"), EDIT rechts: die erste Seite des Part Menüs ("17/34"), und zurück.
+Auf der blauen: SYNC GROUP 16/33, BLECH 32/33, Blechy 33/33.
 In Global (MENU auf "Global") auf der ersten Seite EDIT links: PLUGIN RUNTIME ("Global 21/21"), EDIT rechts wieder die
-erste Seite (TRIGGER MODE, "1/21"). In Data Util (MENU auf "Data Util") auf der ersten Funktion EDIT links:
-SET INIT PATTERN ("Data Util 18/18", auf der blauen 14/14), mit EDIT links weiter EXPORT ALL EFFECTS (17/18 auf der roten, auch auf der blauen),
-EXPORT ALL PLUGINS (16/18), EXPORT ALL CUSTOM (15/18), dann SOFTWARE UPDATE (14/18). EXPORT ALL CUSTOM schreibt
-`KORG/blechtribe/e2sCustom.all`, EXPORT ALL EFFECTS schreibt `KORG/blechtribe/Presets/e2sFx.all` neu (der Editor liest
-sie danach mit allen Einträgen und Texten). EXIT auf diesen Seiten geht auf "Global" bzw. "Data Util" zurück.
+erste Seite (TRIGGER MODE, "1/21"). MENU auf Data Util öffnet die Gruppen PATTERN, AUDIO, SAMPLE, BLECH und SYSTEM
+("Data Util 1/5" bis "5/5"). ENTER auf PATTERN zeigt sechs Einträge einschließlich SET INIT PATTERN (6/6).
+Unter BLECH stehen EXPORT ALL CUSTOM (1/3), EXPORT ALL PLUGINS (2/3) und EXPORT ALL EFFECTS (3/3).
+EXPORT ALL CUSTOM schreibt `KORG/blechtribe/e2sCustom.all`, EXPORT ALL EFFECTS schreibt
+`KORG/blechtribe/Presets/e2sFx.all` neu (der Editor liest sie danach mit allen Einträgen und Texten).
+EXIT geht zur Gruppenliste auf derselben Gruppe, nochmals EXIT zu Data Util. SYSTEM enthält SOFTWARE UPDATE als 3/3.
+Der vollständige Durchgang mit Rückwegen steht in [DATA UTILITY: Gruppen](data-utility-gruppen.md).
 Zurück auf BLECH: ENTER (die Taste MENU) öffnet die Liste der Gruppen: "BLECH 1/4" FEATURES, dann mit
 EDIT rechts PLUGINS, CUSTOMIZATION (GAMES und TOOLS kommen dazu, wenn eine App der Gruppe geladen ist, die Zähler zählen dann
 bis 6), zuletzt VERSION,
@@ -295,7 +297,8 @@ speichern (e2sPlugin.all)", die Datei nach `KORG/blechtribe/Plugin/` auf die Kar
 Erwartet: der Hauptbildschirm bleibt unverändert, die Patterns sind zu sehen (das Laden zeichnet nichts).
 Der Klicker ist eine App: im Menü steht unter TOOLS > "Klicker" ("ENTER=OPEN"), unter PLUGINS eine Seite
 "klicker" (ON, mit dem Hauptrad OFF und wieder ON), kein Blechy darunter. TOOLS, ENTER: der Bildschirm der App
-zeigt "Klicks 0", TAP zählt und leuchtet. EXIT: der normale Hauptbildschirm ist zurück, mit den Patterns.
+zeigt "Klicks 0", TAP zählt und leuchtet. EXIT: das Menü BLECH steht auf "Klicker", ENTER öffnet die App wieder, EXIT
+zurück ins Menü, noch ein EXIT: der normale Hauptbildschirm ist zurück, mit den Patterns.
 TAP zählt auch bei geschlossener App (die LED), ENTER öffnet sie wieder mit dem Stand.
 Melden: ok, sonst was passiert und was das Display zeigt.
 
@@ -313,8 +316,8 @@ Melden: ok, sonst was zu hören ist und bei welcher Tätigkeit.
 
 ### 7.14 EXPORT ALL PLUGINS
 
-Data Util, auf der ersten Funktion zweimal EDIT links (auf der blauen ebenso): Seite
-EXPORT ALL PLUGINS (sieht aus wie IMPORT SAMPLE: Titel, "press  [ Enter ]"), ENTER oder WRITE.
+Data Util, MENU, Gruppe BLECH, ENTER, EDIT rechts zu
+EXPORT ALL PLUGINS (2/3) (sieht aus wie IMPORT SAMPLE: Titel, "press  [ Enter ]"), ENTER oder WRITE.
 Erwartet: "1 exported" (oder die Zahl der Plugins) als Wert der Seite. Auf der Karte am Rechner ist `e2sPlugin.all`
 gleich groß und gleich dem, was vorher drauf war.
 Melden: ok, sonst die Meldung des Geräts und die Größen.
@@ -362,7 +365,7 @@ Melden: ok je Fall, sonst Anzeige oder Verhalten.
 ### 7.19 Blechy, die letzte Seite des Rings
 
 Mit der Karte aus 7.12 und ohne Karte (der Schritt gilt für beide).
-Hauptbildschirm, MENU, EDIT bis Event (30/31), EDIT rechts: Blechy steht da, ohne Titel, ohne "press  [ Enter ]", der Seitenzähler
+Hauptbildschirm, MENU, EDIT bis Event (32/33), EDIT rechts: Blechy steht da, ohne Titel, ohne "press  [ Enter ]", der Seitenzähler
 ist nicht zu sehen. Etwa eine Sekunde nach der Landung winkt er einmal (die Hand schwingt hin und her, gut anderthalb Sekunden),
 dann steht er und zuckt ab und zu. EDIT rechts: das Pattern Menü (erste Seite); dort EDIT links: wieder Blechy, er winkt wieder.
 EDIT links: Event. Wieder auf seine Seite, EXIT: der Hauptbildschirm. Auf der Seite: das Touchpad nahe an ihm antippen (wütend),

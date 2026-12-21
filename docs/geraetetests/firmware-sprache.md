@@ -54,7 +54,7 @@ mit EXIT abbrechen.
 | 1 | App, Patcher, Schritt 1: `ORIGINAL.BIN` wählen | Hacktribe erkannt |
 | 2 | Schritt 2: BLECHTRIBE, Häkchen "Gerätemenüs auf Deutsch" an | Planzeile nennt "Gerätemenüs auf Deutsch" |
 | 3 | Prüfung laufen lassen, speichern auf die Karte | Prüfung grün, Datei in `KORG/hacktribe/System/` |
-| 4 | DATA UTILITY, SOFTWARE UPDATE | Update läuft durch |
+| 4 | DATA UTILITY, SYSTEM, SOFTWARE UPDATE (3/3); ohne Gruppen direkt SOFTWARE UPDATE | Update läuft durch |
 | 5 | Neustart | Ladeanimation wie gewohnt, Hauptbildschirm |
 
 Schritt 4 läuft noch mit der alten Firmware und zeigt deren Texte. Die deutschen Update-Texte kommen erst beim
@@ -74,7 +74,7 @@ einem Dialogtext, Umlaute erkennbar. Bei jeder Auffälligkeit ein Foto vom Displ
 | 8 | GLOBAL PARAMETER, alle Seiten | Deutsch; MIDI-Clock-Werte zeigen "Extern USB", "Extern MIDI", "Extern Sync" |
 | 9 | DATA UTILITY, alle Seiten (nur ansehen) | Deutsch |
 | 10 | BLECH-Menü, alle Gruppen und Unterseiten | Deutsch; Umlaute in Schrift 0, 1, 3 |
-| 11 | IFX EDIT und MFX: einige Effekte, je Parameterseite | Namen der Parameter Deutsch und gleich lang wie vorher |
+| 11 | IFX EDIT und MFX: einige Effekte, je Parameterseite | Namen der Parameter Englisch wie ohne `lang-de` |
 
 ### 6.2 Texte, die nur am Gerät erscheinen
 

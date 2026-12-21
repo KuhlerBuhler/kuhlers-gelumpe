@@ -241,7 +241,7 @@ class DspModelTest(unittest.TestCase):
         self.assertIsNone(port.dsp.ifx_computes(0))
         port.send([0x106, 0, 0, 0x2C2 + 0x5C, 0])
         self.assertTrue(port.dsp.ifx_computes(0))                # original DSP program: IFX ON = 0 still runs the effect
-        port.send([1, 0], address=0x01F14030, block=2)            # the BLECH runtime arms the uploaded code
+        port.send([1, 0], address=0x01F1A030, block=2)            # the BLECH runtime arms the uploaded code
         self.assertFalse(port.dsp.ifx_computes(0))
         port.send([0x106, 0, 0, 0x2C2 + 0x5C, 0x7FFF])
         self.assertTrue(port.dsp.ifx_computes(0))

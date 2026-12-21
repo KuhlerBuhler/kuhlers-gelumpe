@@ -50,7 +50,7 @@ LANE_DATA = 0x134
 SWEEP = [(8 * k + 16) % 250 for k in range(16)]       # knob values sent in the steps 16 to 31
 SILENT = 0xFFFFFFFF
 RUNTIME = 0xC01AE000
-POOL = 0xC01D7000                # the plugin pool of the script runtime
+POOL = 0xC276F000                # the plugin pool of the script runtime
 RT_ARMED, RT_CAPTURE_MASK = RUNTIME + 0x60, RUNTIME + 0x94   # SCRIPT_CONTROL_ARMED and SCRIPT_CONTROL_CAPTURE_MASK of the script runtime
 WINDOW = range(16, 32)
 

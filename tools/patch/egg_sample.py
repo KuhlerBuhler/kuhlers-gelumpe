@@ -19,10 +19,13 @@ Once the egg is unlocked (Global byte 251, script_egg.s) the start loads it agai
 without a message. The sample never goes into e2sSample.all, so it cannot be passed on with the file: BLECH's card writer only
 takes 500 to 998, and EXPORT ALL SAMPLE asks 0xC004EBD4 for each slot twice (EXPORT_SITES: the pass that builds the file's
 index, then the pass that writes the samples), where egg_export answers "nothing to export" for 499 while it holds the egg's sample (the DSP address the import gave, kept at EGG_DSP_AT, and loaded).
+It answers the same for 498 while that holds the wave of DRAW WAVE (script_paint_osc.s keeps its DSP address at PAINT_DSP_AT),
+and egg_pick (PICK_SITE) steps the destination of IMPORT SAMPLE over samples 499 and 500, so no import lands on DRAW WAVE's slot or
+the egg's.
 
 The voice asks for a slot's entry at 0xC0099788, which gives nothing for 421 to 499. On Hacktribe this patch replaces its
-`cmp r0, #0x1A4` with egg_voice, which lets 499 through as well; on Korg's build ht-osc has that instruction already and its
-ho_voice lets 499 through (ht_osc.py). The blue Electribe 2 (synth) gets nothing: its runtime has an empty egg_sample_load.
+`cmp r0, #0x1A4` with egg_voice, which lets 498 and 499 through as well; on Korg's build ht-osc has that instruction already
+and its ho_voice lets them through (ht_osc.py). The blue Electribe 2 (synth) gets nothing: its runtime has an empty egg_sample_load.
 
     python3 tools/patch/egg_sample.py --vsb SYSTEM.VSB [--out data/patches/egg-sample.json]
 """
@@ -42,12 +45,14 @@ import arm  # noqa: E402
 HEADER = 0x100
 RAM = 0xC0000000
 HACKTRIBE_CODE = (0x170100, 0x40)    # erased in Korg's own build, same rule as src/firmware.mjs buildOf
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 WAV = ROOT / "data" / "egg" / "blech.wav"
 
 EGG_CODE = 0xC01AD200                # the entry the runtime calls (script_egg_sample.s), the same in both builds
 EGG_MAGIC = 0x53474745               # "EGGS" at EGG_CODE + 4
 SLOT = 499                           # sample 500
+DRAW_SLOT = 498                      # sample 499: DRAW WAVE (script_paint_osc.s)
+PAINT_DSP_AT = 0xC018F734            # word: DRAW WAVE's DSP byte address (script_hooks.py PAINT + 4), FF before its start
 RATE = 32000
 NAME = "BLECH"
 CATEGORY = 17                        # User (Hacktribe shows [Wave])
@@ -62,17 +67,19 @@ EXPORT_ENTRY = 0xC004EBD4            # (slot, record, ...) -> 0 when the slot ha
 
 VOICE_SITE = 0xC00997A4              # cmp r0, #0x1A4 in the voice's slot lookup 0xC0099788
 VOICE_WAS = 0xE3500F69
+PICK_SITE = 0xC006A25C               # str r1, [r4] in IMPORT SAMPLE's destination selector (import_slots.py): r1 the new display number
+PICK_WAS = 0xE5841000
 
 # The free runs the pieces go into, in this order: the run with the code first (it starts at EGG_CODE), then the largest. Measured
 # against the BLECH set with lang-de on develop (free runs of data/patch-ram.mjs minus what the set writes or declares); the area
-# 0xC016C000..0xC0170000 stays to lang-de. The set's overlap test (test/patch-ram.test.mjs) fails when a patch grows into one.
+# 0xC016DC00..0xC0170000 stays to lang-de. The set's overlap test (test/patch-ram.test.mjs) fails when a patch grows into one.
 RUNS = {
     "hacktribe": [(EGG_CODE, 0xC01ADF00), (0xC014F000, 0xC014FC00), (0xC01A4080, 0xC01A4A00), (0xC01A3220, 0xC01A3C00),
                   (0xC0181A50, 0xC0181F00), (0xC018BF90, 0xC018C400), (0xC01AC840, 0xC01ACC00), (0xC0183490, 0xC0183800),
                   (0xC01885D0, 0xC0188800), (0xC018FF00, 0xC0190100), (0xC01AC620, 0xC01AC800), (0xC0173E30, 0xC0174000)],
     "stock": [(EGG_CODE, 0xC01ADF00), (0xC0145E40, 0xC014EE00)],
 }
-LANG = (0xC016C000, 0xC0170000)
+LANG = (0xC016DC00, 0xC0170000)
 
 STEPS = (7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
          130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166,
@@ -275,31 +282,62 @@ egg_loaded:
 ; Replaces bl 0xC004EBD4 in EXPORT ALL SAMPLE's two loops (r0 the slot, r1 to r3 and one word on the stack its arguments): 499 while it
 ; holds the egg's sample has nothing to export, so e2sSample.all never carries it; every other slot goes to the firmware.
 egg_export:
-    push {{r0-r3, r12, lr}}
+    push {{r0-r4, lr}}
+    ldr r4, ={EGG_DSP_AT:#x}
     ldr r1, =SLOT
     cmp r0, r1
+    ldrne r4, ={PAINT_DSP_AT:#x}    ; 498: DRAW WAVE's wave
+    subne r1, r1, #{SLOT - DRAW_SLOT}
+    cmpne r0, r1
     bne egg_export_native
-    bl egg_loaded
+    bl egg_row
     cmp r0, #0
     beq egg_export_native
-    ldr r0, =NAMES + {SLOT * 32 + 0x12:#x}
-    ldrh r0, [r0]
-    sub r0, r0, #50
-    bl 0xC004E2F0
-    ldr r1, =0x45C
-    ldr r2, =META
-    mla r0, r1, r0, r2
     ldr r0, [r0]                    ; the row's DSP byte address
-    ldr r1, ={EGG_DSP_AT:#x}
-    ldr r1, [r1]
+    ldr r1, [r4]
     cmp r0, r1
     bne egg_export_native
-    pop {{r0-r3, r12, lr}}
+    pop {{r0-r4, lr}}
     mov r0, #0
     bx lr
 egg_export_native:
-    pop {{r0-r3, r12, lr}}
+    pop {{r0-r4, lr}}
     b {EXPORT_ENTRY:#x}
+
+; r0 = slot -> r0 the metadata row of its sample when that is loaded, else 0 (an oscillator, nothing loaded). Clobbers r1 to r3, r12.
+egg_row:
+    push {{lr}}
+    ldr r1, =NAMES + 0x12
+    add r1, r1, r0, lsl #5
+    ldrh r0, [r1]
+    cmp r0, #0x31
+    movls r0, #0
+    popls {{pc}}
+    sub r0, r0, #50
+    bl 0xC004E2F0                   ; (wave number minus 50) -> the physical index
+    ldr r1, =0x45C
+    ldr r2, =META
+    mla r0, r1, r0, r2
+    ldrb r1, [r0, #11]
+    cmp r1, #1
+    movne r0, #0
+    pop {{pc}}
+
+; replaces str r1, [r4] in IMPORT SAMPLE's destination selector (r1 the new display number after the wrap, [r4] the old one):
+; sample 499 is DRAW WAVE's and sample 500 the egg's, the selector steps over both in the direction it went, to 501 going up and
+; to 498 going down, also when a fast turn lands on either. r3 is free here (the selector loads it again at 0xC006A260).
+egg_pick:
+    ldr r12, ={DRAW_SLOT + 1}
+    sub r3, r1, r12
+    cmp r3, #1
+    bhi egg_pick_store              ; neither 499 nor 500
+    ldr r3, [r4]
+    cmp r3, r1
+    addlt r1, r12, #2               ; turned up: 501
+    subge r1, r12, #1               ; turned down: 498
+egg_pick_store:
+    str r1, [r4]
+    bx lr
 
 ; r0 = destination: the sample's 16-bit PCM decoded from the pieces of egg_table -> r0 0 when all SAMPLES are written. Keeps r4 to r11.
 egg_decode:
@@ -361,10 +399,12 @@ egg_nib:
     movgt r7, #88
     bx lr
 
-; replaces cmp r0, #0x1A4 in the voice's slot lookup (Hacktribe): the same flags, but 499 counts as a slot with an entry
+; replaces cmp r0, #0x1A4 in the voice's slot lookup (Hacktribe): the same flags, but 498 and 499 count as slots with an entry
 egg_voice:
     ldr r12, =SLOT
     cmp r0, r12
+    subne r12, r12, #{SLOT - DRAW_SLOT}
+    cmpne r0, r12
     cmpne r0, #0x1A4
     bx lr
 .pool
@@ -467,15 +507,21 @@ def build_patch(raw, build=None, wav=WAV):
                         "expect": sha(was(site, 4)), "note": "EXPORT ALL SAMPLE asks egg_export for each slot: the egg's sample on 499 stays out of the file"})
         patch["hooks"].append({"site": f"0x{site:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
                                "swallow": False, "note": "EXPORT ALL SAMPLE leaves the egg's sample on 499 out of e2sSample.all"})
+    if struct.unpack("<I", was(PICK_SITE, 4))[0] != PICK_WAS:
+        raise ValueError(f"IMPORT SAMPLE's destination selector is not where the patch expects it in this VSB ({PICK_SITE:#x})")
+    changes.append({"file": file_offset(PICK_SITE), "bytes": struct.pack("<I", bl_word(PICK_SITE, symbols["egg_pick"])).hex(),
+                    "expect": sha(was(PICK_SITE, 4)), "note": "IMPORT SAMPLE's destination selector calls egg_pick: it steps over samples 499 (DRAW WAVE) and 500 (the egg)"})
+    patch["hooks"].append({"site": f"0x{PICK_SITE:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
+                           "swallow": False, "note": "IMPORT SAMPLE's destination skips sample 499, the slot of DRAW WAVE"})
     patch["startPhase"] = [{"file": file_offset(EGG_CODE), "length": len(code),
                             "why": "once the egg is unlocked the start loads BLECH onto 499 right after e2sSample.all (egg_load)"}]
     if build == "hacktribe":
         if struct.unpack("<I", was(VOICE_SITE, 4))[0] != VOICE_WAS:
             raise ValueError(f"the voice's slot lookup is not where the patch expects it in this VSB ({VOICE_SITE:#x})")
         changes.append({"file": file_offset(VOICE_SITE), "bytes": struct.pack("<I", bl_word(VOICE_SITE, symbols["egg_voice"])).hex(),
-                        "expect": sha(was(VOICE_SITE, 4)), "note": "the voice's slot lookup calls egg_voice: 499 has an entry as well"})
+                        "expect": sha(was(VOICE_SITE, 4)), "note": "the voice's slot lookup calls egg_voice: 498 and 499 have an entry as well"})
         patch["hooks"][:0] = [{"site": f"0x{VOICE_SITE:08X}", "kind": "instruction", "chain": "egg-sample", "position": "replace",
-                           "swallow": False, "note": "the voice's slot lookup gives the entry of 499, the egg's sample"}]
+                           "swallow": False, "note": "the voice's slot lookup gives the entries of 498 and 499, DRAW WAVE's and the egg's samples"}]
         patch["startPhase"] = [
             {"file": file_offset(VOICE_SITE), "length": 4,
              "why": "the voice's slot lookup runs when the first pattern loads at start, which now calls egg_voice"},

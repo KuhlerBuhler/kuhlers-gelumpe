@@ -58,7 +58,7 @@ Die Laufzeit des Patches liegt an `0xC013A000` mit einem festen Sprungvektor, de
 den der Browser von IMPORT SAMPLE zeigt (`0xC013FA00`: 0x80 Bytes Ordner, dahinter 0x80 Bytes Pfad der gewählten Zeile). Fehlt die Marke, zeigt DATA UTILITY
 die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktribe bauen sich byte-gleich wie vorher.
 
-- **IMPORT SAMPLE** zeigt die Karte wie Korgs Dateibrowser: beim ersten Mal die Kartenwurzel (`SD:`), oben Upper Folder (nicht in
+- **IMPORT SAMPLE** zeigt zuerst "press  [ Enter ]" wie Korgs Seite, ENTER öffnet den Browser, EXIT schließt ihn wieder. Er zeigt die Karte wie Korgs Dateibrowser: beim ersten Mal die Kartenwurzel (`SD:`), oben Upper Folder (nicht in
   der Wurzel), dann die Ordner, dann die `.wav` ohne Endung, jeweils in der Reihenfolge des Ordners. Andere Dateien, versteckte
   Ordner und Namen über 31 Zeichen fehlen. ENTER auf einem Ordner öffnet ihn mit dem Cursor auf Upper Folder, ENTER auf Upper
   Folder geht eine Ebene hoch. Der Ordner bleibt bis zum Ausschalten; lässt er sich nicht mehr öffnen (andere Karte), zeigt der
@@ -67,11 +67,18 @@ die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktrib
   `0xC0085BB4` gelesen und im Emulator gezeichnet, `tools/emu/user_samples_cases.py` `import_folders_*`). ENTER auf einer WAV,
   dann wählt das Rad `[User]` 1 bis eins hinter dem letzten. Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
   mono (`fmt` darf hinter `LIST` stehen, 24 Bit behält die oberen 16, Stereo gemittelt), der Eintrag kommt mit einem frischen
-  `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
+  `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0x80000 Byte wäre (5,46 s bei 48 kHz), lehnt der Import mit
+  "memory full" ab, ohne die Karte anzufassen: mehr spielt eine Stimme der blauen nicht (gemessen im Emulator, `case_voice_max`). Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
   nächste Mal schreibt. Die Datei wird nur mit Lesen/Schreiben geöffnet, nie mit `FA_CREATE_ALWAYS` (das kürzt auf 0); fehlt sie,
   legt der Import Datei und Ordner an. Danach gehen PCM und Tabellen sofort in den DSP und den RAM.
-- **SAMPLE EDIT** hat 9 Seiten: SELECT SAMPLE, START POINT, LOOP START, END POINT, SAMPLE TUNE (-63 bis 63), PLAY LEVEL
-  (`+0dB`/`+12dB`), ONE SHOT (OFF/ON), REVERSE (OFF/ON), DECLICK (OFF/ON, Abschnitt "DECLICK auf der blauen"). Punkte stehen in Werten (Byte / 2) wie auf der roten. Punkte und TUNE gehen in die
+- **Vorhören:** im Browser von IMPORT SAMPLE spielen die Pads die gewählte WAV. Der erste Pad-Druck auf einer WAV lädt sie hinter
+  die Samples in den DSP (er selbst spielt noch nichts), danach spielt jeder Pad sie über seinen Part. Der Cursor auf einer anderen
+  Zeile, EXIT, ENTER und SHIFT+REC werfen sie weg, die Parts spielen wieder ihre Oszillatoren; die Nummer für ENTER bleibt die hinter
+  den Samples. Eine zu lange WAV zeigt "memory full" unter den Zeilen und die Pads bleiben bei ihren Oszillatoren. Die rote hat das
+  Vorhören seit PR #833, mit Pad-LEDs; die blaue hat keine (gemessen im Emulator, `case_preview`, `case_preview_menu`).
+- **SAMPLE EDIT** hat 10 Seiten: SELECT SAMPLE, START POINT, LOOP START, END POINT, SAMPLE TUNE (-63 bis 63), PLAY LEVEL
+  (`+0dB`/`+12dB`), ONE SHOT (OFF/ON), REVERSE (OFF/ON), DECLICK (OFF/ON, Abschnitt "DECLICK auf der blauen"), DELETE SAMPLE
+  (Abschnitt "DELETE SAMPLE auf der blauen"). Punkte stehen in Werten (Byte / 2) wie auf der roten. Punkte und TUNE gehen in die
   RAM-Tabellen und wirken ab der nächsten Note; in den `esli`-Satz kommen sie mit EXIT oder beim Wechsel auf ein anderes Sample.
   PLAY LEVEL und REVERSE schreiben den Satz sofort und laden das Sample an seinem Platz neu.
 - **REVERSE** ist `esli[54]` Bit 0. Die Punkte bleiben vorwärts gespeichert; der Lader schreibt die PCM umgedreht in den DSP, die
@@ -103,7 +110,7 @@ Emulator (`tools/emu/sample_category_cases.py` `case_one_shot`).
   nach WRITE nimmt die Firmware keine Tasten.
 - Das Gate (Note hält, solange das Pad gedrückt ist) folgt der Änderung erst, wenn SAMPLE EDIT verlassen ist. Innerhalb von SAMPLE
   EDIT verhält sich Korgs eigener LOOP START genauso.
-- Oszillatoren und leere Plätze zeigen `---`. Auf die Karte kommt ONE SHOT wie die Punkte mit EXPORT ALL SAMPLE.
+- Oszillatoren und leere Plätze zeigen `---`. Auf die Karte kommt ONE SHOT wie die Punkte mit WRITE (gemeinsamer Schreibweg des Sample-Swaps).
 
 ### TURN MONO in SAMPLE EDIT (rot und Hacktribe, ab 1.5)
 
@@ -123,9 +130,10 @@ nicht. Quelle: Messung im Emulator (`tools/emu/sample_category_cases.py` `case_t
   bleibt also auch ohne WRITE. Der Seitenring zählt danach wieder 14.
 - Solange der Sequencer läuft (`0xC06BC318` ungleich 0), wandelt ENTER nicht und die Seite zeigt `stop PLAY`. Solange
   `0xC0345EC4` belegt ist, auch nicht.
-- Auf die Karte kommt es wie die Punkte mit EXPORT ALL SAMPLE: ein Mono-WAV mit halber Datenlänge. Korgs Export schneidet jedes
-  Sample auf START POINT bis END POINT zu, START steht im Satz dann auf 0, Loop und Ende relativ dazu. Ohne Export lädt der nächste
-  Start wieder das Stereo-Sample von der Karte.
+- Die Bestätigung ist das WRITE der Seite: danach schreibt das automatische Speichern des Sample-Swaps das Sample auf die Karte, ein Mono-WAV mit
+  halber Datenlänge und der ganzen PCM, START steht im Satz wie im DSP, Loop und Ende zählen ab START (gemessen im Emulator,
+  `samplecat:turn_mono_saved_mono`). Mit EXIT beim Einschalten ist der Swap aus, dann schreibt nur Korgs EXPORT ALL SAMPLE; der
+  schneidet jedes Sample auf START POINT bis END POINT zu, START steht im Satz dann auf 0.
 - Grenze: eine Stimme, die das Sample gerade spielt (Pad in SAMPLE EDIT gedrückt), wird nicht vorher beendet. Sie kann für die
   Dauer der Wandlung Fremdes spielen. Nur im Emulator geprüft, am Gerät offen (`docs/geraetetests/offene-geraetetests.md` 3.3).
 - Die blaue braucht die Seite nicht: ihr IMPORT SAMPLE und die App (`src/sample-file.mjs` `entryFromWav` mit `blue`) schreiben
@@ -143,9 +151,11 @@ Messung im Emulator (`tools/emu/sample_category_cases.py` `case_declick`, rot un
   holt den alten Wert zurück. Dazu setzt die Seite bei jeder Änderung Korgs Byte `0xC0345A20` ("geändert"). Korgs EXIT auf den
   eigenen SAMPLE-EDIT-Seiten ruft `0xC0039420`, das bei gesetztem Byte aus der Sicherung zurückholt (`0xC004EFF4`); EXIT auf den
   BLECH-Seiten (CATEGORY, ONE SHOT, DECLICK, TURN MONO) ruft es jetzt genauso, vorher sprang es nur auf Bildschirm 37 und ließ
-  ungeschriebene Änderungen stehen. CATEGORY bleibt dabei auch ohne WRITE im RAM stehen; WRITE auf CATEGORY gibt wie die anderen
-  Seiten `0x25` aus und schreibt das Sample samt Kategorie auf die Karte. `0xC0039420` gibt außerdem Part 1 seinen eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt.
-  Auf die Karte kommt es mit EXPORT ALL SAMPLE.
+  ungeschriebene Änderungen stehen. CATEGORY bleibt dabei ohne WRITE bis zum nächsten Start im RAM stehen, die Karte behält die
+  alte Kategorie; WRITE auf CATEGORY gibt wie die anderen Seiten `0x25` aus und schreibt das Sample samt Kategorie auf die Karte, dazu
+  schreibt das automatische Speichern des Sample-Swaps das Sample in `e2sSample.all`. `0xC0039420` gibt außerdem Part 1 seinen
+  eigenen Oszillator zurück, über den SAMPLE EDIT das Sample abspielt. Auf die Karte kommt es mit WRITE; EXPORT ALL SAMPLE ist
+  gesperrt, solange der Swap an ist.
 - Ruhige Stelle: im Fenster von 128 Frames vor und hinter dem Punkt der nächste Frame, an dem alle Kanäle die Null kreuzen (Wert
   0 oder Vorzeichenwechsel zum Frame davor). Haben links und rechts dort keinen gemeinsamen Nulldurchgang, der Frame mit dem
   kleinsten |L| + |R|, bei Gleichstand der nähere. Keine Blende, auch bei Stereo nicht.
@@ -181,6 +191,35 @@ dem DSP-Modell; die Punkte gegen eine Rechnung in Python aus der PCM im DSP).
 - Keine Grenze bei 64 wie auf der roten: jedes `[User]`-Sample hat seinen Satz.
 - Nur im Emulator geprüft, am Gerät offen (`docs/geraetetests/offene-geraetetests.md` 3.1, Schritt 7).
 
+### DELETE SAMPLE auf der blauen (ab 1.5)
+
+Die letzte Seite von SAMPLE EDIT (10/10) nimmt das Sample, das SELECT SAMPLE gewählt hat, aus der Liste. In `e2sSample.all` wird es
+nur als gelöscht markiert: sein Offset im Kopf wird 0, ein einziger Schreibvorgang von 4 Byte. Die Bytes des Eintrags bleiben als
+toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App packt die Einträge dabei zusammen (`src/sample-file.mjs`
+`planChange`), wie schon beim Platz, den IMPORT SAMPLE beim Ersetzen hinterlässt. Quelle: Messung (Emulator),
+`tools/emu/user_samples_cases.py` `case_delete`, `case_delete_cut`, `case_delete_menu`, `case_delete_pattern`.
+
+- Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
+  `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
+  die Frage zurück. Danach steht "deleted" da und die Seite zeigt das Sample, das auf die Nummer
+  nachgerückt ist; war es das letzte, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
+- In der Datei: nur das Wort des Samples im Kopf ändert sich (auf 0), alles andere bleibt Byte für Byte. Der Lader überspringt einen
+  Kopfeintrag 0 wie einen leeren Platz. Vorher war die Datei sofort kleiner, dafür lief eine Kopie über eine Tauschdatei, zweimal
+  über die ganze Datei, grob 12 s je MB (Emulator).
+- Im RAM rückt die Liste sofort so nach, wie ein Neustart sie macht: die `[User]`-Sätze dahinter (Satz je Sample, Oszillatorsatz,
+  A/B je Part) eine Nummer nach vorn, der letzte Oszillatorsatz spielt wieder SAW. Die Werte des gelöschten Samples bleiben bis zum
+  Neustart im DSP. Weitere Löschungen, IMPORT SAMPLE und SAMPLE EDIT gehen ohne Neustart. Nach jedem einzelnen Löschen eines von drei
+  Samples und nach dem Löschen aller drei gemessen: die Liste nach einem Neustart ist dieselbe.
+- Pattern speichern die Oszillatornummer. Ein Pattern auf dem gelöschten Sample spielt nach dem Löschen das nachgerückte, ohne
+  nachgerücktes SAW; ein Pattern auf einem Sample dahinter spielt das Sample, das jetzt seine Nummer hat. Das gilt genauso, wenn die
+  App ein Sample entfernt. Pattern werden nicht umgeschrieben (das wären Schreibvorgänge in den Flash).
+- Abgelehnt, ohne die Karte anzufassen: eine Aufnahme, die noch nicht in der Datei ist, eine laufende Aufnahme, und ein Kopf, der
+  nicht dorthin zeigt, wo der Lader das Sample gefunden hat ("bad sample file"). Lässt sich die Datei nicht schreiben, steht
+  "card error" da und die Liste bleibt.
+- Eine Tauschdatei `e2sSample.del` aus einer älteren 1.5-Testfirmware macht der Lader beim Start weiter fertig (`del_recover`), neue
+  legt DELETE nicht mehr an.
+- Nur im Emulator geprüft, am Gerät offen (`docs/geraetetests/offene-geraetetests.md` 3.1, Schritte 10 bis 13).
+
 ### REVERSE in SAMPLE EDIT (rot und Hacktribe, ab 1.5)
 
 SAMPLE EDIT hat hinter ONE SHOT eine Seite REVERSE (12/14 mono, 12/15 stereo), Wert OFF oder ON. ON dreht die PCM des Samples im
@@ -197,8 +236,9 @@ Hacktribe).
 - Die Punkte bleiben stehen und zählen auf der umgedrehten PCM, wie auf der blauen. Wer genau den alten Abschnitt rückwärts hören
   will, stellt die Punkte danach neu.
 - Die Seite wirkt sofort, auch ohne WRITE: Korgs Sicherung von SAMPLE EDIT (`0xC0345A2C`, Byte 15 bei `0xC0345A61`) bekommt das
-  neue Bit mit, sonst holte EXIT ohne WRITE das alte Bit zur umgedrehten PCM zurück. Auf die Karte kommt es mit EXPORT ALL SAMPLE:
-  die umgedrehte PCM und das Bit.
+  neue Bit mit, sonst holte EXIT ohne WRITE das alte Bit zur umgedrehten PCM zurück. Auf die Karte kommt es mit WRITE auf
+  REVERSE: die umgedrehte PCM und das Bit; EXIT ohne WRITE lässt die Karte wie sie war, nach dem Neustart ist das Sample wieder
+  vorwärts (gemessen im Emulator, `samplecat:reverse_saved_pcm_and_bit`, `samplecat:reverse_not_saved_without_write`).
 - Solange `0xC0345EC4` belegt ist, dreht die Seite nicht. Oszillatoren und leere Plätze zeigen `---`.
 - Grenze wie bei TURN MONO: eine Stimme, die das Sample gerade spielt, wird nicht vorher beendet. Nur im Emulator geprüft, am Gerät
   offen (`docs/geraetetests/offene-geraetetests.md` 3.5).

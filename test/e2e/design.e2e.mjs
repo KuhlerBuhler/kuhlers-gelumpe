@@ -29,7 +29,7 @@ const PAGES = [
   ["rescue", page => page.click("#cee-tab-rescue")],
   ["patcher", page => page.click("#cee-tab-patcher")],
   ["splash", page => page.click("#cee-tab-splash")],
-  ["baukasten", async page => { await page.click("#cee-tab-baukasten"); await page.locator("#cee-bk-fx-catalog .cee-catalog-open").first().click(); await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor(); await page.click("#cee-bk-detail-own"); await page.locator("#cee-bk-blocks .cee-knob").first().waitFor(); }],
+  ["baukasten", async page => { await page.click("#cee-tab-baukasten"); await page.locator("#cee-bk-fx-catalog .ui-card-link").first().click(); await page.locator("#cee-bk-detail-blocks .cee-knob").first().waitFor(); await page.click("#cee-bk-detail-own"); await page.locator("#cee-bk-blocks .cee-knob").first().waitFor(); }],
   ["fx", async page => { await page.evaluate(() => { location.hash = "fx"; }); await page.locator("#cee-fx-slot").waitFor({ timeout: 15_000 }); }],
   ["mod", page => page.evaluate(() => { location.hash = "mod"; })],
   ["doom", page => page.click("#cee-tab-doom")],
@@ -37,7 +37,7 @@ const PAGES = [
   ["samples", page => page.click("#cee-tab-samples")],
   ["scripts catalog", async page => { await page.click("#cee-tab-scripts"); await page.click("#cee-scripts-page-catalog"); }],
   ["scripts editor", page => page.click("#cee-scripts-page-editor")],
-  ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .cee-catalog-open"); }],
+  ["plugin page", async page => { await page.click("#cee-scripts-page-catalog"); await page.click("#cee-catalog-snake .ui-card-link"); }],
   ["scripts docs", page => page.click("#cee-scripts-page-docs")],
   ["changelog", page => page.click("#cee-tab-changelog")],
   ["settings", page => page.click("#cee-settings-button")],
@@ -226,7 +226,12 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
   for (const [id, show] of PAGES) {
     await page.setViewportSize(VIEWPORTS[0]);
     await show(page);
+    // An intro still moving (the welcome's title) would count as an overlap: measure once it has settled. One that is
+    // cancelled meanwhile (its element redrawn) rejects with an AbortError, and it has stopped moving all the same.
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a => a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))));
     for (const f of await structure(page)) findings.push(`${id}: ${f}`);
+    // A card under the pointer is lifted and lighter: measure every card at rest.
+    await page.mouse.move(0, 0);
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));

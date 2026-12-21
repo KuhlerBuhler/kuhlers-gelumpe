@@ -36,8 +36,10 @@ The page [Blechy](glossary.en.md#blechy) in the editor asks for you: `Blechy -> 
    the only file there: Korg's update also looks for `BOOT.VSB`, `USER.VSB` and `PCM.VSB` in that folder, and what happens then is not measured.
    A running BLECHTRIBE does not look in `KORG/electribe/System/`, there you get "Error, No File".
 4. **Connect the power supply.** Without it the Electribe says "Battery Low" and writes nothing.
-5. **Start the update.** Switch on, `DATA UTILITY`, last page `SOFTWARE UPDATE`, ENTER (the MENU key), confirm "Are You Sure?", wait for "Working..."
+5. **Start the update.** Switch on, `DATA UTILITY`, MENU, `SYSTEM`, ENTER (the MENU key), `SOFTWARE UPDATE` (3/3), ENTER, confirm "Are You Sure?", wait for "Working..."
    (do not switch off), at "OK. Please Reboot." switch off and on again.
+   With older BLECHTRIBE, Korg’s original or EXIT held at power-on there are no groups: after MENU on
+   DATA UTILITY, page directly through the flat list to SOFTWARE UPDATE.
 6. **Afterwards.** Korg's firmware reads `KORG/electribe/`, not `KORG/blechtribe/`. Copy what you want to keep from `KORG/blechtribe/` to
    `KORG/electribe/` (on the red `KORG/electribe sampler/`). Patterns in the device stay (emulator, open on a device).
 

@@ -34,6 +34,10 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | Page | Content |
 |---|---|
 | [development.md](development.md) | Build, test, build the desktop app, release |
+| [konto.md](konto.md) | Discord account: sign-in, roles, sign-out, deletion and server setup (German) |
+| [analytics.md](analytics.md) | Optional app analytics: scope, configuration and checks before activation (German) |
+| [datenschutz-entwurf.md](datenschutz-entwurf.md) | Privacy notice draft to complete before publication (German) |
+| [impressum-entwurf.md](impressum-entwurf.md) | Legal notice draft and required operator details (German) |
 | [architektur.md](architektur.md) | Gatekeeper, send path, rehearsal, terminal, error catalog, design |
 | [patcher.en.md](patcher.en.md) | Patching the firmware: patch format, hooks, rules, emergency switch, patch table ([German](patcher.md)) |
 | [emulator.md](emulator.md) | The emulator: installation, service, card and flash, boot, check runs |
@@ -53,6 +57,7 @@ Deeper explanations of how the firmware works, used by the pages above.
 |---|---|
 | [hintergrund/skript-laufzeit.md](hintergrund/skript-laufzeit.md) | Firmware tasks, hooks and memory as the base of the plugin runtime |
 | [hintergrund/virtuelle-sd.md](hintergrund/virtuelle-sd.md) | File functions of the firmware, FatFs, the sample loader, the virtual card |
+| [hintergrund/huellkurve.en.md](hintergrund/huellkurve.en.md) | ATTACK, DECAY/RELEASE and AMP EG: structure, times, separating release |
 | [hintergrund/sample-datei.md](hintergrund/sample-datei.md) | The `e2sSample.all` format and the transfer over USB with a swap file |
 | [hintergrund/startbild-editor.md](hintergrund/startbild-editor.md) | The start image in flash and its editor |
 | [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md) | The file format of the loading animation and the GIF import |
@@ -67,9 +72,11 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: descriptor, endpoints, drivers, SysEx bottleneck |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korg's own SysEx commands, where their data lands, no path to the card |
 | [hintergrund/blackfin.md](hintergrund/blackfin.md) | The Blackfin DSP: boot, memory access, DMA, RTOS, QEMU and simulator |
+| [hintergrund/blackfin.en.md](hintergrund/blackfin.en.md) | DSP load, idle skip and device accesses in the QEMU worker |
 | [hintergrund/effekte.md](hintergrund/effekte.md) | Effects: effect file, levels, tube curve, TAP Motion, glide, synth start |
 | [hintergrund/firmware-extras.md](hintergrund/firmware-extras.md) | Hacktribe extras on red: grooves, scales, chords, Easter egg |
 | [hintergrund/blau.md](hintergrund/blau.md) | The blue Electribe: ID, update, effect port, red as blue |
+| [hintergrund/blau-resampling.en.md](hintergrund/blau-resampling.en.md) | Resampling on the blue: the red as model, DSP cycles, longest take |
 | [hintergrund/display.md](hintergrund/display.md) | Display and LEDs: calibration, brightness, meter, power saving, device name |
 | [hintergrund/patch-effizienz.md](hintergrund/patch-effizienz.md) | Patch efficiency: plugin check, decoder, work areas, SysEx buffer |
 

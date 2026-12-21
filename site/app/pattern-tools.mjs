@@ -5,6 +5,7 @@
  * davon verändert die geladene Datei, und ans Gerät geht nur, was Linter und Türsteher durchlassen
  * und du bestätigt hast.
  */
+import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -190,6 +191,7 @@ export function patternToolsPage(root, { device }) {
     const s = device.session;
     if (!s) return;
     const release = s.reserve();
+    const finish = beginTransfer({ feature: "patterns", route: "usb", item_id: "custom" });
     try {
       await s.idle();
       let active = t("backup.unknown");
@@ -209,6 +211,7 @@ export function patternToolsPage(root, { device }) {
       if (!yes) return;
       say(t("backup.sending"), "progress");
       const res = await s.apply(edit, { confirmed: checked.token });
+      finish(res.ok ? "success" : "error");
       if (res.ok) say(t("ptools.sent", { name: label, before: active }), "ok");
       else if (res.needsConfirmation) say(t("backup.changed"), "error");
       else if (res.gate?.verdict === "blocked") say(t("backup.blocked", { reasons: res.gate.reasons.map(r => r.message).join(" ") }), "error");
@@ -216,8 +219,10 @@ export function patternToolsPage(root, { device }) {
       device.log?.(res.ok ? t("backup.sentLog") : t("backup.failedLog", { error: res.error?.message ?? t("backup.locked") }), res.ok ? "ok" : "error");
       if (s.blocked) device.showDecision?.();
     } catch (e) {
+      finish("error", { error_code: "failed" });
       say(t("backup.aborted", { error: e.message }), "error");
     } finally {
+      finish("cancelled");
       release();
       sessionChanged();
     }
@@ -255,11 +260,11 @@ export function patternToolsPage(root, { device }) {
     const all = new PatternFile(pool.file.header.slice(), pool.file.blocks.map(b => b.slice()));
     for (const it of items) all.replace(it.slot, it.pattern);
     const name = `${fileStem(pool.fileName)}-neu.e2sallpat`;
-    saveFile(all.toBytes(), name);
+    saveFile(all.toBytes(), name, { analytics: { feature: "patterns", item_id: "all" } });
     say(t("ptools.saved.backup", { name, slots: items.map(i => i.slot).join(", ") }), "ok");
   }
 
-  const saveSingle = (pattern, name) => { saveFile(toSinglePattern(pattern), name); say(t("ptools.saved", { name }), "ok"); };
+  const saveSingle = (pattern, name) => { saveFile(toSinglePattern(pattern), name, { analytics: { feature: "patterns", item_id: "custom" } }); say(t("ptools.saved", { name }), "ok"); };
 
   /** Findings as a list; true when one of them stops the output. */
   function findingsList(findings) {

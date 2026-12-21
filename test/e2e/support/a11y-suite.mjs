@@ -84,14 +84,14 @@ export function a11ySuite(index, parts) {
     await page.click("#cee-scripts-page-editor");
     assert.deepEqual(await severeViolations(page), [], "plugins, editor");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.click("#cee-script-preview");
     await page.locator("#cee-sim-state", { hasText: "Lauf:" }).waitFor();
     assert.deepEqual(await severeViolations(page), [], "plugins, running in the preview");
     await page.click("#cee-plugin-run-close");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-snake .cee-catalog-open");
+    await page.click("#cee-catalog-snake .ui-card-link");
     await page.locator("#cee-sim-state", { hasText: "Lauf: snake" }).waitFor();
     assert.deepEqual(await severeViolations(page), [], "plugins, the page of a plugin");
     await page.click("#cee-detail-view-code");
@@ -142,7 +142,7 @@ export function a11ySuite(index, parts) {
     const page = await open();
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.click("#cee-script-preview");
     await page.locator("#cee-sim-state", { hasText: "Lauf:" }).waitFor();
@@ -211,7 +211,7 @@ export function a11ySuite(index, parts) {
     const page = await open({ width: 1280, height: 500 });
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.locator("#cee-script-name:not([disabled])").waitFor();
     await page.evaluate(() => document.activeElement?.blur());
@@ -234,7 +234,7 @@ export function a11ySuite(index, parts) {
     const page = await open();
     await page.click("#cee-tab-scripts");
     await page.click("#cee-scripts-page-catalog");
-    await page.click("#cee-catalog-blechclicker .cee-catalog-open");
+    await page.click("#cee-catalog-blechclicker .ui-card-link");
     await page.click("#cee-detail-copy");
     await page.locator("#cee-script-name:not([disabled])").waitFor();
     await page.evaluate(() => {

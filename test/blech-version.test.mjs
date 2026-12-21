@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { RELEASE_NOTES } from "../data/release-notes.mjs";
-import { VERSION_FILE, VERSION_PATCHES, VERSION_WIDTH, versionPatch } from "../tools/patch/blech_version.mjs";
+import { VERSION } from "../data/app-version.mjs";
+import { VERSION_FILE, VERSION_PATCHES, VERSION_WIDTH, versionPatch, versionText } from "../tools/patch/blech_version.mjs";
 
 const read = path => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));
 const { version } = read("package.json");
@@ -38,6 +39,10 @@ test("each set has the variant for its builds, and no other patch of it writes t
   }
 });
 
+test("data/app-version.mjs carries the version of package.json, so the page shows the version the build set", () => {
+  assert.equal(VERSION, version, "node tools/set-version.mjs writes both");
+});
+
 test("a version that does not fit is refused", () => {
   assert.throws(() => versionPatch("10.100.1000"), /does not fit/);
   assert.throws(() => versionPatch("v1.2"), /not a version/);
@@ -54,4 +59,12 @@ test("known-releases.json knows every released version from 1.3.3 on, so files w
   const num = v => v.split(".").map(Number).reduce((a, n) => a * 1000 + n, 0);
   const missing = RELEASE_NOTES.map(n => n.version).filter(v => num(v) >= num("1.3.3") && v !== version && !known.includes(v));
   assert.deepEqual(missing, [], "run tools/known-releases.mjs with these tags (docs/development.md, Release)");
+});
+
+test("a beta shows BETA behind its version and still fits", () => {
+  assert.equal(versionText("1.5.0", true), "BLECH 1.5 BETA");
+  assert.equal(versionText("1.5.2", true), "BLECH 1.5.2 BETA");
+  const [change] = JSON.parse(versionPatch("1.5.0", ["stock"], true)).changes;
+  assert.equal(Buffer.from(change.bytes, "hex").toString("latin1").replace(/\0+$/, ""), "BLECH 1.5 BETA");
+  assert.throws(() => versionPatch("1.15.10", ["stock"], true), /does not fit/);
 });

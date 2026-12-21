@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { FX_CATALOG } from "../data/fx/catalog.mjs";
 import { APPEND_FORMAT, appendPresets } from "../src/fx-append.mjs";
-import { addPreset, menuLength, recordOf, RECORD } from "../src/presets.mjs";
+import { addPreset, menuLength, setMenuLength, recordOf, RECORD } from "../src/presets.mjs";
 import { FxRecord } from "../src/record.mjs";
 import { makeFirmwareWithArrays, makeRecord } from "./helpers.mjs";
 
@@ -85,5 +85,18 @@ describe("Hacktribe's master effects on its own factory slots", () => {
     assert.equal(updated.ok, true, updated.reasons.join(" "));
     assert.deepEqual(updated.bytes, fresh.bytes);
     assert.deepEqual(updated.added, [], "nothing is written over");
+  });
+
+  test("an update keeps the catalog and a displaced Big Hall at the end", async () => {
+    const bytes = await makeFirmwareWithArrays([
+      { kind: "mfx", slot: 1, record: mfx("Werk") },
+      { kind: "mfx", slot: 10, record: mfx("Slicer") },
+      { kind: "mfx", slot: 33, record: mfx("Short Delay") },
+      { kind: "mfx", slot: 34, record: mfx("Big Hall") },
+    ], { patched: true });
+    setMenuLength(bytes, "mfx", 34);
+    const updated = appendPresets(bytes, { ...patch, first: { mfx: 33 }, presets: ["Big Hall", "Short Delay"].map(n => patch.presets.find(p => p.name === n)) });
+    assert.equal(updated.ok, true, updated.reasons.join(" "));
+    assert.deepEqual(updated.bytes, bytes);
   });
 });

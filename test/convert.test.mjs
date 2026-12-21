@@ -77,9 +77,15 @@ test("a value between table entries lands on the nearest one", () => {
 });
 
 test("envelope, glide and resonance follow the measurements", () => {
-  near(converter("envTime").fromRaw(64), 490, 0.01);
-  near(converter("envTime").fromRaw(127), 5300, 0.01);
-  assert.equal(converter("envTime").format(4), "unter 30 ms");
+  // Stage lengths from the firmware rate table, checked in the emulator at 32 and 64 (docs/hintergrund/huellkurve.md).
+  near(converter("envAttack").fromRaw(32), 200, 0.01);
+  near(converter("envAttack").fromRaw(64), 796, 0.01);
+  near(converter("envAttack").fromRaw(127), 30067, 0.01);
+  near(converter("envDecay").fromRaw(32), 400, 0.01);
+  near(converter("envDecay").fromRaw(64), 1592, 0.01);
+  near(converter("envDecay").fromRaw(127), 60350, 0.01);
+  assert.equal(converter("envAttack").fromRaw(0), 1.4);
+  assert.equal(converter("envDecay").toRaw(converter("envDecay").fromRaw(100)), 100);
   near(converter("glideMs").fromRaw(64), 321, 0.01);
   assert.equal(converter("glideMs").format(0), "aus");
   assert.equal(converter("resonanceDb").fromRaw(64), 12.5);

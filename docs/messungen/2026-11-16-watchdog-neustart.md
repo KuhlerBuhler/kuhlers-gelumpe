@@ -2,7 +2,7 @@
 
 Vorbereitung für einen Menüpunkt RESTART auf der Seite `Menü -> BLECH -> DEV MODE` (Idee
 [77 Neustart](../ideen/77-neustart.md)). Die blaue Electribe hat keine DEV-MODE-Seite und kein EXEC, sie bleibt außen vor.
-Stand: [Emulator](../glossary.md#emulator) und Stub fertig, **am Gerät noch nicht probiert**.
+Stand: [Emulator](../glossary.md#emulator) und Stub fertig. Am Gerät einmal probiert (10.12., rot, Hacktribe mit BLECH, DEV MODE an): die Electribe geht aus und bleibt aus.
 
 | Befund | Status |
 |---|---|
@@ -13,7 +13,7 @@ Stand: [Emulator](../glossary.md#emulator) und Stub fertig, **am Gerät noch nic
 | Hacktribe 163d1d8d startet im Emulator und läuft 8 s, ohne den Watchdog scharf zu machen | gemessen (Emulator), `test_watchdog.py` |
 | Der Stub über BLECH WRITE und EXEC macht ihn scharf, EXEC antwortet 1, der Chip setzt 85,4 ms nach der Antwort (100 ms nach dem Scharfmachen, die Antwort braucht auf der DIN-Leitung rund 15 ms) zurück | gemessen (Emulator) |
 | Nach dem Reset startet der Emulator aus seinem Flash neu, BLECH INFO antwortet wieder | gemessen (Emulator) |
-| Ob das Gerät nach dem Reset wieder hochfährt oder ausgeht | offen |
+| Am Gerät: `--arm` antwortet, der USB-Port verschwindet (Kernel: USB disconnect), nach über 60 s meldet sich keine Electribe wieder; die Electribe ist aus. Vermutlich hält der Reset die Stromhaltung (GPIO 7.11) nicht | gemessen (Gerät, einmal); Ursache hergeleitet |
 
 ## Das Modell im Emulator
 

@@ -371,8 +371,9 @@ store_validate:
     cmp r0, r5
     bne sv_bad
     ldr r6, [r4, #16]
-    cmp r6, #500
-    blo sv_bad
+    ldr r1, =499
+    cmp r6, r1
+    beq sv_bad
     ldr r1, =998
     cmp r6, r1
     bhi sv_bad
@@ -746,8 +747,9 @@ store_delete:
     mov r7, #0
     mov r10, #0
 sp_start:
-    cmp r6, #500
-    blo sp_bad
+    ldr r0, =499
+    cmp r6, r0
+    beq sp_bad
     ldr r0, =998
     cmp r6, r0
     bhi sp_bad

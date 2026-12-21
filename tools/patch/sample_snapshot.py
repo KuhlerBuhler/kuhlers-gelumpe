@@ -4,10 +4,14 @@ The caller owns the file lease, pins the sample and supplies 0x10600 bytes
 of scratch separate from sample_store's scratch and its output buffer.
 No hooks or firmware RAM are installed by this module.
 """
+from native_dsp_acquire import DELAY
+from sample_swap_io import BUSY
+
 SIZE = 0x10600
+BUSY_WAITS = 1000                # a transfer finding the DSP port held waits one tick and asks again, at most this often
 
 
-def source(context, *, native=0xC004EBD4, transfer='transfer', raw_descriptor=None):
+def source(context, *, native=0xC004EBD4, transfer='transfer', delay=DELAY, raw_descriptor=None, names=0xC047B080):
     if context & 3 or not 0 <= context <= 0xFFFFFFFF - SIZE:
         raise ValueError('word aligned snapshot scratch required')
     save_raw = ""
@@ -28,7 +32,8 @@ snap_raw:
 """
     values = dict(SNAP_CTX=context, SNAP_STREAM=context + 8,
                   SNAP_DESC=context + 0xA0, SNAP_BUFFER=context + 0x600,
-                  SNAP_NATIVE=native)
+                  SNAP_NATIVE=native, SNAP_NAMES=names, SNAP_DELAY=delay,
+                  SNAP_BUSY=BUSY, SNAP_BUSY_WAITS=BUSY_WAITS)
     if isinstance(transfer, int):
         values['SNAP_TRANSFER'] = transfer
         target = 'SNAP_TRANSFER'
@@ -58,15 +63,26 @@ store_snapshot:
     bl store_put
     pop {r4-r6, pc}
 
-; r0 logical slot. Returns zero with a complete descriptor and canonical header.
+; r0 logical slot. Returns zero with a complete descriptor and canonical header. A factory slot keeps the
+; firmware's own import number, which is not slot + 50 on Korg's build; 499 (the egg) and oscillators are refused.
 snapshot_prepare:
     push {r4-r8, lr}
     sub sp, sp, #8
-    cmp r0, #500
-    blo snap_bad
     ldr r1, =998
     cmp r0, r1
     bhi snap_bad
+    ldr r1, =499
+    cmp r0, r1
+    beq snap_bad
+    add r6, r0, #50
+    cmp r0, #500
+    bhs snap_number
+    ldr r1, =SNAP_NAMES + 30
+    add r1, r1, r0, lsl #5
+    ldrh r6, [r1]
+    cmp r6, #50
+    blo snap_bad
+snap_number:
     ldr r4, =SNAP_STREAM
     ldr r5, =SNAP_DESC
     str r0, [sp, #4]
@@ -82,9 +98,8 @@ snapshot_prepare:
     ldr r0, [sp, #4]
     strb r0, [r5]
     strb r0, [r5, #78]
-    add r1, r0, #50
-    strb r1, [r5, #20]
-    mov r1, r1, lsr #8
+    strb r6, [r5, #20]
+    mov r1, r6, lsr #8
     strb r1, [r5, #21]
     mov r0, r0, lsr #8
     strb r0, [r5, #1]
@@ -168,10 +183,13 @@ snap_out:
 .pool
 
 ; r0 stream, r1 entry byte offset, r2 destination, r3 requested bytes.
-; Returns status and completed bytes in r0/r1, including on partial failure.
+; Returns status and completed bytes in r0/r1, including on partial failure. The word at [sp] counts the waits
+; left for a DSP port the firmware's own DSP task holds (task context only, as the transfer itself).
 snapshot_read:
     push {r3-r11, lr}
     mov r4, r0
+    ldr r0, =SNAP_BUSY_WAITS
+    str r0, [sp]
     mov r5, r1
     mov r6, r2
     mov r7, r3
@@ -214,6 +232,8 @@ snr_pcm:
     mov r0, #0
     ldr r1, =SNAP_BUFFER
     bl SNAP_TRANSFER_CALL
+    cmp r0, #SNAP_BUSY
+    beq snr_busy
     cmp r0, #0
     bne snr_error
     add r2, r9, r11
@@ -253,6 +273,16 @@ snr_byte:
     add r8, r8, r9
     sub r7, r7, r9
     b snr_piece
+snr_busy:
+    ldr r0, [sp]
+    subs r0, r0, #1
+    bcc snr_error
+    str r0, [sp]
+    mov r0, #1
+    bl SNAP_DELAY
+    cmp r0, #0
+    bne snr_error
+    b snr_pcm
 snr_ok:
     mov r0, #0
     b snr_return

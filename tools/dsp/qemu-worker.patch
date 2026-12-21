@@ -1,5 +1,5 @@
 diff --git a/target/bfin/bfin-sim.c b/target/bfin/bfin-sim.c
-index c3d6162f55..7b85636574 100644
+index c3d6162f55..afcca77305 100644
 --- a/target/bfin/bfin-sim.c
 +++ b/target/bfin/bfin-sim.c
 @@ -29,6 +29,103 @@ unhandled_instruction(DisasContext *dc, const char *insn)
@@ -262,7 +262,20 @@ index c3d6162f55..7b85636574 100644
      } else {
          int issigned = opc < 3;
          uint32_t dst_imm = issigned ? imm3(y) : uimm3(y);
-@@ -868,63 +989,32 @@ decode_ALU2op_0(DisasContext *dc, uint16_t iw0)
+@@ -818,6 +939,12 @@ decode_REGMV_0(DisasContext *dc, uint16_t iw0)
+         tcg_gen_extrl_i64_i32(tmp, cpu_areg[src >> 1]);
+         reg_src = tmp;
+         istmp = true;
++    } else if (gs == 6 && src >= 6 && dc->blech_cycles) {
++        tmp = tcg_temp_new();
++        gen_helper_blech_cycles(tmp, tcg_env, tcg_constant_i32(src == 7),
++                                tcg_constant_i32(dc->blech_cost));
++        reg_src = tmp;
++        istmp = true;
+     } else if (gs == 6 && src == 6) {
+         /* Reads of CYCLES cascades changes w/CYCLES2. */
+         tmp = tcg_temp_new();
+@@ -868,63 +995,32 @@ decode_ALU2op_0(DisasContext *dc, uint16_t iw0)
      int src = ((iw0 >> ALU2op_src_bits) & ALU2op_src_mask);
      int opc = ((iw0 >> ALU2op_opc_bits) & ALU2op_opc_mask);
      int dst = ((iw0 >> ALU2op_dst_bits) & ALU2op_dst_mask);
@@ -338,7 +351,7 @@ index c3d6162f55..7b85636574 100644
      } else if (opc == 8) {
          /* DIVQ (Dreg, Dreg); */
          gen_divq(cpu_dreg[dst], cpu_dreg[src]);
-@@ -956,6 +1046,8 @@ decode_ALU2op_0(DisasContext *dc, uint16_t iw0)
+@@ -956,6 +1052,8 @@ decode_ALU2op_0(DisasContext *dc, uint16_t iw0)
          /* Dreg = ~Dreg; */
          tcg_gen_not_tl(cpu_dreg[dst], cpu_dreg[src]);
          astat_queue_state1(dc, ASTAT_OP_LOGICAL, cpu_dreg[dst]);
@@ -347,7 +360,7 @@ index c3d6162f55..7b85636574 100644
      }
  }
  
-@@ -978,6 +1070,8 @@ decode_PTR2op_0(DisasContext *dc, uint16_t iw0)
+@@ -978,6 +1076,8 @@ decode_PTR2op_0(DisasContext *dc, uint16_t iw0)
      } else if (opc == 1) {
          /* Preg{dst} = Preg{src} << 2; */
          tcg_gen_shli_tl(cpu_preg[dst], cpu_preg[src], 2);
@@ -356,7 +369,7 @@ index c3d6162f55..7b85636574 100644
      } else if (opc == 3) {
          /* Preg{dst} = Preg{src} >> 2; */
          tcg_gen_shri_tl(cpu_preg[dst], cpu_preg[src], 2);
-@@ -1120,11 +1214,12 @@ decode_COMPI2opD_0(DisasContext *dc, uint16_t iw0)
+@@ -1120,11 +1220,12 @@ decode_COMPI2opD_0(DisasContext *dc, uint16_t iw0)
          tcg_gen_movi_tl(cpu_dreg[dst], imm);
      } else {
          /* Dreg{dst} += imm{src}; */
@@ -373,7 +386,7 @@ index c3d6162f55..7b85636574 100644
      }
  }
  
-@@ -1301,7 +1396,7 @@ disalgnexcpt_ld32u(DisasContext *dc, TCGv ret, TCGv addr)
+@@ -1301,7 +1402,7 @@ disalgnexcpt_ld32u(DisasContext *dc, TCGv ret, TCGv addr)
      if (dc->disalgnexcpt) {
          TCGv tmp = tcg_temp_new();
          tcg_gen_andi_tl(tmp, addr, ~0x3);
@@ -382,7 +395,7 @@ index c3d6162f55..7b85636574 100644
      } else {
          gen_aligned_qemu_ld32u(dc, ret, addr);
      }
-@@ -1457,10 +1552,10 @@ decode_LDST_0(DisasContext *dc, uint16_t iw0)
+@@ -1457,10 +1558,10 @@ decode_LDST_0(DisasContext *dc, uint16_t iw0)
              gen_aligned_qemu_ld16s(dc, cpu_dreg[reg], cpu_preg[ptr]);
          } else if (sz == 2 && Z == 0) {
              /* Dreg{reg} = B[Preg{ptr}{aop}] (Z); */
@@ -395,7 +408,7 @@ index c3d6162f55..7b85636574 100644
          } else {
              illegal_instruction(dc);
              return;
-@@ -1477,7 +1572,7 @@ decode_LDST_0(DisasContext *dc, uint16_t iw0)
+@@ -1477,7 +1578,7 @@ decode_LDST_0(DisasContext *dc, uint16_t iw0)
              gen_aligned_qemu_st16(dc, cpu_dreg[reg], cpu_preg[ptr]);
          } else if (sz == 2 && Z == 0) {
              /* B[Preg{ptr}{aop}] = Dreg{reg}; */
@@ -404,7 +417,7 @@ index c3d6162f55..7b85636574 100644
          } else {
              illegal_instruction(dc);
              return;
-@@ -1517,10 +1612,10 @@ decode_LDSTiiFP_0(DisasContext *dc, uint16_t iw0)
+@@ -1517,10 +1618,10 @@ decode_LDSTiiFP_0(DisasContext *dc, uint16_t iw0)
      gen_align_check(dc, ea, 4, false);
      if (W == 0) {
          /* DPreg{reg} = [FP + imm{offset}]; */
@@ -417,7 +430,7 @@ index c3d6162f55..7b85636574 100644
      }
  }
  
-@@ -1741,10 +1836,10 @@ decode_LDSTidxI_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -1741,10 +1842,10 @@ decode_LDSTidxI_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
              gen_aligned_qemu_ld16s(dc, cpu_dreg[reg], ea);
          } else if (sz == 2 && Z == 0) {
              /* Dreg{reg} = B[Preg{ptr} + imm{offset}] (Z); */
@@ -430,7 +443,7 @@ index c3d6162f55..7b85636574 100644
          }
      } else {
          if (sz == 0 && Z == 0) {
-@@ -1758,7 +1853,7 @@ decode_LDSTidxI_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -1758,7 +1859,7 @@ decode_LDSTidxI_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
              gen_aligned_qemu_st16(dc, cpu_dreg[reg], ea);
          } else if (sz == 2 && Z == 0) {
              /* B[Preg{ptr} + imm{offset}] = Dreg{reg}; */
@@ -439,7 +452,7 @@ index c3d6162f55..7b85636574 100644
          } else {
              illegal_instruction(dc);
          }
-@@ -1789,18 +1884,18 @@ decode_linkage_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -1789,18 +1890,18 @@ decode_linkage_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
          /* LINK imm{framesize}; */
          int size = uimm16s4(framesize);
          tcg_gen_subi_tl(tmp_sp, tmp_sp, 4);
@@ -462,7 +475,7 @@ index c3d6162f55..7b85636574 100644
          tcg_gen_addi_tl(cpu_spreg, tmp_sp, 4);
      } else {
          illegal_instruction(dc);
-@@ -1837,6 +1932,9 @@ decode_dsp32mac_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -1837,6 +1938,9 @@ decode_dsp32mac_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
                    M, mmod, MM, P, w1, op1, h01, h11, w0, op0, h00, h10,
                    dst, src0, src1);
  
@@ -472,7 +485,7 @@ index c3d6162f55..7b85636574 100644
      /* Full semantics (GNU sim port) live in the helper.  */
      gen_astat_update(dc, true);
      gen_helper_dsp32mac(tcg_env, tcg_constant_i32(((uint32_t)iw0 << 16) | iw1));
-@@ -1933,6 +2031,9 @@ decode_dsp32alu_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -1933,6 +2037,9 @@ decode_dsp32alu_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
         | 1 | 1 | 0 | 0 |.M.| 1 | 0 | - | - | - |.HL|.aopcde............|
         |.aop...|.s.|.x.|.dst0......|.dst1......|.src0......|.src1......|
         +---+---+---+---|---+---+---+---|---+---+---+---|---+---+---+---+  */
@@ -482,7 +495,7 @@ index c3d6162f55..7b85636574 100644
      int s    = ((iw1 >> DSP32Alu_s_bits) & DSP32Alu_s_mask);
      int x    = ((iw1 >> DSP32Alu_x_bits) & DSP32Alu_x_mask);
      int aop  = ((iw1 >> DSP32Alu_aop_bits) & DSP32Alu_aop_mask);
-@@ -2301,25 +2402,29 @@ decode_dsp32alu_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -2301,25 +2408,29 @@ decode_dsp32alu_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
          astat_queue_state2(dc, ASTAT_OP_ABS, cpu_dreg[dst0], cpu_dreg[src0]);
      } else if (aop == 3 && aopcde == 7) {
          /* Dreg{dst0} = -Dreg{src0} (amod1(s,0)); */
@@ -530,7 +543,7 @@ index c3d6162f55..7b85636574 100644
      } else if (aop == 2 && aopcde == 6) {
          /* Dreg{dst0} = ABS Dreg{src0} (V); */
          TCGv tmp0;
-@@ -2482,6 +2587,9 @@ decode_dsp32shift_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -2482,6 +2593,9 @@ decode_dsp32shift_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
         | 1 | 1 | 0 | 0 |.M.| 1 | 1 | 0 | 0 | - | - |.sopcde............|
         |.sop...|.HLs...|.dst0......| - | - | - |.src0......|.src1......|
         +---+---+---+---|---+---+---+---|---+---+---+---|---+---+---+---+  */
@@ -540,7 +553,7 @@ index c3d6162f55..7b85636574 100644
      int HLs  = ((iw1 >> DSP32Shift_HLs_bits) & DSP32Shift_HLs_mask);
      int sop  = ((iw1 >> DSP32Shift_sop_bits) & DSP32Shift_sop_mask);
      int src0 = ((iw1 >> DSP32Shift_src0_bits) & DSP32Shift_src0_mask);
-@@ -2596,40 +2704,12 @@ decode_dsp32shift_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -2596,40 +2710,12 @@ decode_dsp32shift_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
      } else if ((sop == 0 || sop == 1 || sop == 2) && sopcde == 2) {
          /* Dreg{dst0} = [LA]SHIFT Dreg{src1} BY Dreg_lo{src0} (opt_S); */
          /* sop == 1 : opt_S */
@@ -584,7 +597,7 @@ index c3d6162f55..7b85636574 100644
      } else if (sop == 3 && sopcde == 2) {
          /* Dreg{dst0} = ROT Dreg{src1} BY Dreg_lo{src0}; */
          tmp = tcg_temp_new();
-@@ -2907,6 +2987,9 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -2907,6 +2993,9 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
         | 1 | 1 | 0 | 0 |.M.| 1 | 1 | 0 | 1 | - | - |.sopcde............|
         |.sop...|.HLs...|.dst0......|.immag.................|.src1......|
         +---+---+---+---|---+---+---+---|---+---+---+---|---+---+---+---+  */
@@ -594,7 +607,7 @@ index c3d6162f55..7b85636574 100644
      int src1     = ((iw1 >> DSP32ShiftImm_src1_bits) & DSP32ShiftImm_src1_mask);
      int sop      = ((iw1 >> DSP32ShiftImm_sop_bits) & DSP32ShiftImm_sop_mask);
      int bit8     = ((iw1 >> 8) & 0x1);
-@@ -2983,24 +3066,21 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -2983,24 +3072,21 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
          HLs = !!HLs;
  
          /* Areg{HLs} = Aregs{HLs} >>> imm{newimmag}; */
@@ -628,7 +641,7 @@ index c3d6162f55..7b85636574 100644
      } else if (sop == 1 && sopcde == 1 && bit8 == 0) {
          /* Dreg{dst0} = Dreg{src1} << imm{immag} (V, S); */
          unhandled_instruction(dc, "Dreg = Dreg << imm (V,S)");
-@@ -3052,19 +3132,15 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -3052,19 +3138,15 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
      } else if (sop == 1 && sopcde == 2) {
          /* Dreg{dst0} = Dreg{src1} << imm{count} (S); */
          int count = imm6(immag);
@@ -654,7 +667,7 @@ index c3d6162f55..7b85636574 100644
      } else if (sop == 3 && sopcde == 2) {
          /* Dreg{dst0} = ROT Dreg{src1} BY imm{shift}; */
          int shift = imm6(immag);
-@@ -3073,16 +3149,9 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
+@@ -3073,16 +3155,9 @@ decode_dsp32shiftimm_0(DisasContext *dc, uint16_t iw0, uint16_t iw1)
          /* Dreg{dst0} = Dreg{src1} >>> imm{count}; */
          int count = imm6(newimmag);
  
@@ -690,7 +703,7 @@ index 81c07eb2de..ee2986b8f9 100644
  
  static bool bfin_cpu_has_work(CPUState *cpu)
 diff --git a/target/bfin/cpu.h b/target/bfin/cpu.h
-index 66696b9c99..7a0b1af9f1 100644
+index 66696b9c99..e48d85058a 100644
 --- a/target/bfin/cpu.h
 +++ b/target/bfin/cpu.h
 @@ -19,6 +19,15 @@ struct DisasContext;
@@ -721,7 +734,7 @@ index 66696b9c99..7a0b1af9f1 100644
  } CPUBfinState;
  #define spreg preg[6]
  #define fpreg preg[7]
-@@ -164,6 +178,16 @@ extern const struct VMStateDescription vmstate_bfin_cpu;
+@@ -164,6 +178,18 @@ extern const struct VMStateDescription vmstate_bfin_cpu;
  
  void bfin_cpu_do_interrupt(CPUState *cpu);
  
@@ -734,11 +747,13 @@ index 66696b9c99..7a0b1af9f1 100644
 +extern bool (*bfin_blech_cec)(int op, uint32_t value, uint32_t *result);
 +extern int (*bfin_blech_dsp32)(int probe, uint32_t insn, uint32_t *regs);
 +extern int bfin_blech_dsp32_route;
++/* Rn = CYCLES (high 0) or CYCLES2 (1) on the GNU registers at the insn. */
++extern uint32_t (*bfin_blech_cycles)(int high, int32_t cycles, uint32_t cost);
 +
  void bfin_cpu_dump_state(CPUState *cs, FILE *f, int flags);
  hwaddr bfin_cpu_get_phys_page_debug(CPUState *cpu, vaddr addr);
  int bfin_cpu_gdb_read_register(CPUState *cpu, GByteArray *buf, int reg);
-@@ -247,7 +271,8 @@ static inline void cpu_get_tb_cpu_state(CPUArchState *env, vaddr *pc,
+@@ -247,7 +273,8 @@ static inline void cpu_get_tb_cpu_state(CPUArchState *env, vaddr *pc,
                                          uint64_t *cs_base, uint32_t *flags)
  {
      *pc = env->pc;
@@ -749,10 +764,10 @@ index 66696b9c99..7a0b1af9f1 100644
  }
  
 diff --git a/target/bfin/helper.c b/target/bfin/helper.c
-index e2bf7df46b..f052d2460e 100644
+index e2bf7df46b..994de643d6 100644
 --- a/target/bfin/helper.c
 +++ b/target/bfin/helper.c
-@@ -78,6 +78,14 @@ int cpu_handle_mmu_fault(CPUState *cs, target_ulong address,
+@@ -78,6 +78,15 @@ int cpu_handle_mmu_fault(CPUState *cs, target_ulong address,
     NULL, it means that the function was called in C code (i.e. not
     from generated code or from helper.c) */
  /* XXX: fix it to restore all registers */
@@ -760,6 +775,7 @@ index e2bf7df46b..f052d2460e 100644
 +bool (*bfin_blech_cec)(int op, uint32_t value, uint32_t *result);
 +int (*bfin_blech_dsp32)(int probe, uint32_t insn, uint32_t *regs);
 +int bfin_blech_dsp32_route;
++uint32_t (*bfin_blech_cycles)(int high, int32_t cycles, uint32_t cost);
 +bool (*bfin_blech_tlb_fill)(CPUState *cs, vaddr address, int size,
 +                            MMUAccessType access_type, int mmu_idx,
 +                            bool probe, uintptr_t retaddr);
@@ -767,7 +783,7 @@ index e2bf7df46b..f052d2460e 100644
  bool bfin_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
                         MMUAccessType access_type, int mmu_idx, bool probe,
                         uintptr_t retaddr)
-@@ -89,6 +97,10 @@ bool bfin_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
+@@ -89,6 +98,10 @@ bool bfin_cpu_tlb_fill(CPUState *cs, vaddr address, int size,
  #else
      int ret;
  
@@ -779,18 +795,19 @@ index e2bf7df46b..f052d2460e 100644
      if (likely(!ret)) {
          return true;
 diff --git a/target/bfin/helper.h b/target/bfin/helper.h
-index e7f31b075a..f7ac12dbfe 100644
+index e7f31b075a..d39e711b9b 100644
 --- a/target/bfin/helper.h
 +++ b/target/bfin/helper.h
-@@ -10,6 +10,7 @@
+@@ -10,6 +10,8 @@
  DEF_HELPER_FLAGS_3(raise_exception, TCG_CALL_NO_WG, void, env, i32, i32)
  DEF_HELPER_FLAGS_5(memalign, TCG_CALL_NO_WG, void, env, i32, i32, i32, i32)
  DEF_HELPER_FLAGS_2(require_supervisor, TCG_CALL_NO_WG, void, env, i32)
 +DEF_HELPER_FLAGS_3(blech_cec, TCG_CALL_NO_WG, i32, env, i32, i32)
++DEF_HELPER_FLAGS_3(blech_cycles, TCG_CALL_NO_WG, i32, env, i32, i32)
  
  DEF_HELPER_FLAGS_4(dbga_l, TCG_CALL_NO_WG, void, env, i32, i32, i32)
  DEF_HELPER_FLAGS_4(dbga_h, TCG_CALL_NO_WG, void, env, i32, i32, i32)
-@@ -30,6 +31,13 @@ DEF_HELPER_FLAGS_1(signbits_40, TCG_CALL_NO_RWG_SE, i32, i64)
+@@ -30,6 +32,13 @@ DEF_HELPER_FLAGS_1(signbits_40, TCG_CALL_NO_RWG_SE, i32, i64)
  DEF_HELPER_FLAGS_4(dagadd, TCG_CALL_NO_RWG_SE, i32, i32, i32, i32, i32)
  DEF_HELPER_FLAGS_4(dagsub, TCG_CALL_NO_RWG_SE, i32, i32, i32, i32, i32)
  DEF_HELPER_FLAGS_2(add_brev, TCG_CALL_NO_RWG_SE, i32, i32, i32)
@@ -806,13 +823,19 @@ index e7f31b075a..f7ac12dbfe 100644
 +DEF_HELPER_4(alu2op_shift_gnu, i32, env, i32, i32, i32)
  DEF_HELPER_2(dsp32mult, void, env, i32)
 diff --git a/target/bfin/op_helper.c b/target/bfin/op_helper.c
-index 445fa56979..abc0494a57 100644
+index 445fa56979..7d964468da 100644
 --- a/target/bfin/op_helper.c
 +++ b/target/bfin/op_helper.c
-@@ -15,6 +15,172 @@
+@@ -15,6 +15,178 @@
  #include "exec/exec-all.h"
  #include "sysemu/runstate.h"
  
++/* The cost of the insn is already taken from blech_cycles. */
++uint32_t HELPER(blech_cycles)(CPUArchState *env, uint32_t high, uint32_t cost)
++{
++    return bfin_blech_cycles(high, env->blech_cycles, cost);
++}
++
 +uint32_t HELPER(blech_cec)(CPUArchState *env, uint32_t op, uint32_t value)
 +{
 +    uint32_t result = 0;
@@ -982,7 +1005,7 @@ index 445fa56979..abc0494a57 100644
  void HELPER(raise_exception)(CPUArchState *env, uint32_t excp, uint32_t pc)
  {
      BlackfinCPU *cpu = bfin_env_get_cpu(env);
-@@ -279,38 +445,117 @@ uint32_t HELPER(add_brev)(uint32_t addend1, uint32_t addend2)
+@@ -279,38 +451,117 @@ uint32_t HELPER(add_brev)(uint32_t addend1, uint32_t addend2)
  }
  
  /* Dreg = ASHIFT Dreg BY Dreg_lo (S), as lshift ()/ashiftrt () in the GNU sim */
@@ -1125,7 +1148,7 @@ index 445fa56979..abc0494a57 100644
  }
  
  /*
-@@ -705,6 +950,7 @@ void HELPER(dsp32mac)(CPUArchState *env, uint32_t insn)
+@@ -705,6 +956,7 @@ void HELPER(dsp32mac)(CPUArchState *env, uint32_t insn)
      }
      if (P || w0 || w1) {
          env->astat[ASTAT_V] = v_0 | v_1;
@@ -1134,10 +1157,10 @@ index 445fa56979..abc0494a57 100644
              env->astat[ASTAT_VS] = 1;
          }
 diff --git a/target/bfin/translate.c b/target/bfin/translate.c
-index 0e0357e9e3..544dc19b79 100644
+index 0e0357e9e3..1a06fb2eba 100644
 --- a/target/bfin/translate.c
 +++ b/target/bfin/translate.c
-@@ -47,6 +47,12 @@ typedef struct DisasContext {
+@@ -47,6 +47,14 @@ typedef struct DisasContext {
      int disalgnexcpt;
  
      int mem_idx;
@@ -1147,10 +1170,12 @@ index 0e0357e9e3..544dc19b79 100644
 +    /* Worker build: cycle cost of the insn, and the extra cost when a
 +       conditional branch is taken. */
 +    int blech_cost, blech_taken;
++    /* Worker build: Dreg = CYCLES or CYCLES2 reads the GNU registers. */
++    bool blech_cycles;
  } DisasContext;
  
  /* only pc was modified dynamically */
-@@ -81,6 +87,7 @@ static TCGv cpu_emudat;
+@@ -81,6 +89,7 @@ static TCGv cpu_emudat;
  static TCGv cpu_pc;
  static TCGv cpu_cc;
  static TCGv cpu_astat_arg[3];
@@ -1158,7 +1183,7 @@ index 0e0357e9e3..544dc19b79 100644
  
  static inline void
  bfin_tcg_new_set3(TCGv *tcgv, unsigned int cnt, unsigned int offbase,
-@@ -113,6 +120,13 @@ void bfin_translate_init(void)
+@@ -113,6 +122,13 @@ void bfin_translate_init(void)
      cpu_astat_arg[2] = tcg_global_mem_new(tcg_env,
          offsetof(CPUArchState, astat_arg[2]), "astat_arg[2]");
  
@@ -1172,7 +1197,7 @@ index 0e0357e9e3..544dc19b79 100644
      cpu_areg[0] = tcg_global_mem_new_i64(tcg_env,
          offsetof(CPUArchState, areg[0]), "A0");
      cpu_areg[1] = tcg_global_mem_new_i64(tcg_env,
-@@ -217,22 +231,39 @@ static void gen_gotoi_tb(DisasContext *dc, int tb_num, target_ulong dest)
+@@ -217,22 +233,39 @@ static void gen_gotoi_tb(DisasContext *dc, int tb_num, target_ulong dest)
      gen_goto_tb(dc, tb_num, tmp);
  }
  
@@ -1222,7 +1247,7 @@ index 0e0357e9e3..544dc19b79 100644
  }
  
  static void gen_align_check(DisasContext *dc, TCGv addr, uint32_t len,
-@@ -255,31 +286,31 @@ static void gen_align_check(DisasContext *dc, TCGv addr, uint32_t len,
+@@ -255,31 +288,31 @@ static void gen_align_check(DisasContext *dc, TCGv addr, uint32_t len,
  static void gen_aligned_qemu_ld16u(DisasContext *dc, TCGv ret, TCGv addr)
  {
      gen_align_check(dc, addr, 2, false);
@@ -1259,7 +1284,7 @@ index 0e0357e9e3..544dc19b79 100644
  }
  
  /*
-@@ -331,6 +362,9 @@ static void gen_hwloop_br_pcrel_cc(DisasContext *dc, int loop)
+@@ -331,6 +364,9 @@ static void gen_hwloop_br_pcrel_cc(DisasContext *dc, int loop)
  
      l = gen_new_label();
      tcg_gen_brcondi_tl(TCG_COND_NE, cpu_cc, T, l);
@@ -1269,7 +1294,7 @@ index 0e0357e9e3..544dc19b79 100644
      gen_gotoi_tb(dc, 0, dc->pc + pcrel);
      gen_set_label(l);
      if (loop == -1) {
-@@ -930,6 +964,16 @@ static void _gen_astat_update_nz2(TCGv reg, TCGv reg2, TCGv tmp, uint32_t len)
+@@ -930,6 +966,16 @@ static void _gen_astat_update_nz2(TCGv reg, TCGv reg2, TCGv tmp, uint32_t len)
      _gen_astat_update_an2(reg, reg2, tmp, len);
  }
  
@@ -1286,7 +1311,7 @@ index 0e0357e9e3..544dc19b79 100644
  static void gen_astat_update(DisasContext *dc, bool clear)
  {
      TCGv tmp = tcg_temp_new();
-@@ -947,8 +991,15 @@ static void gen_astat_update(DisasContext *dc, bool clear)
+@@ -947,8 +993,15 @@ static void gen_astat_update(DisasContext *dc, bool clear)
          _gen_astat_update_nz2(cpu_astat_arg[0], cpu_astat_arg[1], tmp, len);
          break;
  
@@ -1304,7 +1329,7 @@ index 0e0357e9e3..544dc19b79 100644
          len = 32;
          tcg_gen_not_tl(tmp, cpu_astat_arg[1]);
          tcg_gen_setcond_tl(TCG_COND_LTU, tmp, tmp, cpu_astat_arg[2]);
-@@ -956,6 +1007,7 @@ static void gen_astat_update(DisasContext *dc, bool clear)
+@@ -956,6 +1009,7 @@ static void gen_astat_update(DisasContext *dc, bool clear)
          _gen_astat_store(ASTAT_AC0_COPY, tmp);
          _gen_astat_update_nz(cpu_astat_arg[0], tmp, 32);
          break;
@@ -1312,7 +1337,7 @@ index 0e0357e9e3..544dc19b79 100644
  
      case ASTAT_OP_ASHIFT32:
          len *= 2;
-@@ -1068,25 +1120,33 @@ static void gen_astat_update(DisasContext *dc, bool clear)
+@@ -1068,25 +1122,33 @@ static void gen_astat_update(DisasContext *dc, bool clear)
          _gen_astat_update_nz2(cpu_astat_arg[0], cpu_astat_arg[1], tmp, 16);
          break;
  
@@ -1353,7 +1378,7 @@ index 0e0357e9e3..544dc19b79 100644
  
      case ASTAT_OP_VECTOR_ADD_ADD:    /* [0][1] = [2] +|+ [3] */
      case ASTAT_OP_VECTOR_ADD_SUB:    /* [0][1] = [2] +|- [3] */
-@@ -1114,6 +1174,11 @@ static void
+@@ -1114,6 +1176,11 @@ static void
  _astat_queue_state(DisasContext *dc, enum astat_ops op, unsigned int num,
                     TCGv arg0, TCGv arg1, TCGv arg2)
  {
@@ -1365,7 +1390,7 @@ index 0e0357e9e3..544dc19b79 100644
      dc->astat_op = op;
  
      tcg_gen_mov_tl(cpu_astat_arg[0], arg0);
-@@ -1172,10 +1237,71 @@ static void bfin_tr_tb_start(DisasContextBase *dcbase, CPUState *cs)
+@@ -1172,10 +1239,76 @@ static void bfin_tr_tb_start(DisasContextBase *dcbase, CPUState *cs)
  {
  }
  
@@ -1382,6 +1407,7 @@ index 0e0357e9e3..544dc19b79 100644
 +    int cost = 1, taken = 0;
 +    bool gnu = false;
 +
++    dc->blech_cycles = false;
 +    if ((iw0 & 0xFF00) == 0x0000) {
 +        int prgfunc = (iw0 >> 4) & 0xf, poprnd = iw0 & 0xf;
 +        if (prgfunc == 0 && poprnd == 0) {
@@ -1415,6 +1441,10 @@ index 0e0357e9e3..544dc19b79 100644
 +        int dst = (iw0 >> 3) & 7, src = iw0 & 7;
 +        gnu = gd == 7 || gs == 7 || (gd == 6 && dst >= 6) ||
 +              (gs == 6 && src >= 6);
++        if (gnu && bfin_blech_cycles && gd == 0 && gs == 6 && src >= 6) {
++            gnu = false;
++            dc->blech_cycles = true;
++        }
 +    } else if ((iw0 & 0xFC00) == 0x4000 && ((iw0 >> 6) & 0xf) == 3) {
 +        cost = 3;
 +    } else if ((iw0 & 0xFE00) == 0xE200) {
@@ -1438,7 +1468,7 @@ index 0e0357e9e3..544dc19b79 100644
      BlackfinCPU *cpu = BFIN_CPU(cs);
      CPUArchState *env = &cpu->env;
  
-@@ -1189,15 +1315,60 @@ static void bfin_tr_insn_start(DisasContextBase *dcbase, CPUState *cs)
+@@ -1189,15 +1322,60 @@ static void bfin_tr_insn_start(DisasContextBase *dcbase, CPUState *cs)
      }
  #endif
  
@@ -1501,7 +1531,7 @@ index 0e0357e9e3..544dc19b79 100644
  
      gen_hwloop_check(ctx, cs);
  
-@@ -1222,6 +1393,7 @@ static void bfin_tr_tb_stop(DisasContextBase *dcbase, CPUState *cs)
+@@ -1222,6 +1400,7 @@ static void bfin_tr_tb_stop(DisasContextBase *dcbase, CPUState *cs)
      case DISAS_CALL:
      case DISAS_JUMP:
      case DISAS_TB_JUMP:

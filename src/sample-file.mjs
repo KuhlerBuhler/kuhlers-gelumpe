@@ -15,6 +15,8 @@ export const ESLI = 1172;
  * tools/emu/user_samples_cases.py stores tune 12 at byte 77). -12 is 0xF4. */
 export const ESLI_TUNE = 0x4d;
 export const NAME_MAX = 15;
+/** The DSP's user bank of the red (25 MiB, less the swap's guard): one sample with more PCM bytes can never be loaded. */
+export const SAMPLE_MAX = 0x1900000 - 32;
 const MAGIC = "e2s sample all\x1a\0";
 const WAV_FORMATS = new Set([16, 24]);
 
@@ -177,6 +179,7 @@ export function entryFromWav(wav, slot, name, { blue = false, tune } = {}) {
     d.channels = 1;
     d.bits = 16;
   }
+  if (pcm.length > SAMPLE_MAX) throw new SampleFileError("samplefile.tooBig", { size: Math.round(pcm.length / 1048576), max: 25 });
   const record = new Uint8Array(ESLI);
   const kept = d.esli !== null && c.korg.size >= 8 + ESLI;
   if (kept) record.set(wav.subarray(d.esli, d.esli + ESLI));

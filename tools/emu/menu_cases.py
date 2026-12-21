@@ -18,26 +18,27 @@ from pathlib import Path
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).parent))
-from tools.patch import load_bar, script_hooks  # noqa: E402
-from machine import load_flash  # noqa: E402
-from sdcard import MemoryMedium, SDCard  # noqa: E402
-import fat32  # noqa: E402
-import synthaddr  # noqa: E402
-import firmware  # noqa: E402
-from splash_cases import Dev, SWITCH_SCREEN, TICK, has_start_hook  # noqa: E402
-from unicorn import arm_const  # noqa: E402
-import cardstore  # noqa: E402
-import highram_watch as hw  # noqa: E402
-import lifetime  # noqa: E402
-import parallel  # noqa: E402
-import sampleset  # noqa: E402
-import splash_editor  # noqa: E402
-from machine import UART0  # noqa: E402
-from splash_cases import DESC13, bmp, display_of, image_of  # noqa: E402
-from tools.patch import arm  # noqa: E402
-import unicorn  # noqa: E402
-from mfx_cases import Box, S_BOOT, S_MODE  # noqa: E402
-from unicorn import UC_HOOK_CODE  # noqa: E402
+from tools.patch import load_bar, script_hooks
+from machine import load_flash
+from sdcard import MemoryMedium, SDCard
+import fat32
+import synthaddr
+import firmware
+from splash_cases import Dev, SWITCH_SCREEN, TICK, has_start_hook
+from unicorn import arm_const
+import cardstore
+import highram_watch as hw
+import lifetime
+import parallel
+import sampleset
+import splash_editor
+from splash_cases import DESC13, bmp, display_of, image_of
+from tools.patch import arm
+import unicorn
+import du_groups_cases
+from data_utility import goto_du_function
+from mfx_cases import Box, S_BOOT, S_MODE
+from unicorn import UC_HOOK_CODE
 # The case modules that import this one are imported inside the functions that use them: at the top they would be an import cycle.
 
 HEADER = 0x100
@@ -73,7 +74,7 @@ def for_build(payload):
     SYNC_GROUP = True                  # the page SYNC GROUP is in the ring on both (the synth since 24.10.)
     MENU = 37 if synth else 45
     BASE_RING = 28 if synth else 29
-    RING = BASE_RING + 2 + (1 if SYNC_GROUP else 0)
+    RING = BASE_RING + 2 + (1 if SYNC_GROUP else 0) + CUT_PAGES
 
 
 def card_image(files=None):
@@ -109,9 +110,9 @@ def keep_awake(dev):
     m.run_slice = awake
 
 
-def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False):
+def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seconds=1.2, idle=False, image=None):
     """A device booted to the main screen; with `adapter` on mains power (the bottom LEDs and the backlight show their normal state).
-    Without `idle` IDLE POWER SAVE is held awake (keep_awake)."""
+    Without `idle` IDLE POWER SAVE is held awake (keep_awake). `image` is the card's image instead of one made of `files`."""
     global INIT_PAGE, LAST_PAGE, STEREO_PAGE, TUBE_PAGE
     for_build(payload)
     INIT_PAGE = payload[INIT_CODE - 0xC0000000:INIT_CODE - 0xC0000000 + 4] != b"\xff" * 4
@@ -121,7 +122,7 @@ def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seco
     dev = Dev(payload, flash, held)
     dev.m.adapter = adapter
     if card:
-        dev.m.insert_card(SDCard(MemoryMedium(card_image(files))))
+        dev.m.insert_card(SDCard(MemoryMedium(card_image(files) if image is None else image)))
     dev.run(seconds)
     if not idle:
         keep_awake(dev)
@@ -235,9 +236,10 @@ def du_pages():
     return ["EXPORT ALL CUSTOM", "EXPORT ALL PLUGINS"] + ["EXPORT ALL EFFECTS"] * FX_EXPORT + ["SET INIT PATTERN"] * INIT_PAGE + ["IMPORT SAMPLE", "SAMPLE EDIT"] * US_PAGE
 TAB_LABELS = ["BLECH", "Plugins", "Games", "Tools", "Custom", "Feature", "Display", "LED", "Pads", "Power", "Splash", "Pattern", "Global"]
 FIRMWARE_TAB = "Data Util"                                            # the firmware's own label, already at the edge of its box: ours has to look the same, not have room to spare
-RING = 32                                                             # the total of the page counter with the page BLECH, the page of Blechy and SYNC GROUP in the ring
+RING = 34                                                             # the total of the page counter with the page BLECH, the page of Blechy, SYNC GROUP, CUT and CUT BY in the ring
 BASE_RING = 29
-SYNC_AT = 15                                                          # the counter's index of SYNC GROUP (16/32): behind CHAIN REPEAT, the Part menu moves up by one
+CUT_PAGES = 2                                                         # CUT and CUT BY behind the Part menu's last page (cut_groups_cases.py): every page from STEP EDIT on moves up by two
+SYNC_AT = 15                                                          # the counter's index of SYNC GROUP (16/34): behind CHAIN REPEAT, the Part menu moves up by one
 LEVEL_BLECHY = 3                                                      # level 3 of the screen: the page of Blechy, the last of the ring
 LEVEL_SYNC = 4                                                        # level 4: the page SYNC GROUP between the Pattern menu and the Part menu
 LEVEL_PLUGIN = 5                                                      # level 5: MANAGE PLUGINS, one page a plugin
@@ -285,6 +287,12 @@ def goto_top(dev, page=0):
 def goto_group(dev, group, page=0):
     """The pages of `group` (level 2) at `page`, entered fresh (what ENTER on the group's row and some EDIT presses reach)."""
     _enter(dev, 2, group, page)
+
+
+def open_splash(dev):
+    """SPLASH IMPORT with its browser open: the page shows "press  [ Enter ]" first, ENTER opens the list of the .bmp files."""
+    goto_group(dev, GROUP_SPLASH, 0)
+    press(dev, "menu", 0.6)
 
 
 def goto_plugin(dev, plugin=0, page=None):
@@ -504,8 +512,7 @@ def firmware_menu_cases(dev):
 
     pages = du_pages()
     total = DU_FUNCS + len(pages)
-    go(dev, 14)
-    press(dev, "menu", wait=0.5)
+    goto_du_function(dev, 0)
     first = here()
     firmware_tab = dark(frame(dev), TAB_ROWS, 0, 39)
     press(dev, "edit_prev", wait=0.6)
@@ -544,7 +551,7 @@ def blechy_ring_cases(dev):
     press(dev, "edit_next", wait=0.8)
     landed = here()
     picture = dev.fb()
-    add("blechy_follows_blech", landed == (MENU, LEVEL_BLECHY, (BASE_RING + 2, RING), True) and any(picture) and not dev.m.asserts, f"{landed}")
+    add("blechy_follows_blech", landed == (MENU, LEVEL_BLECHY, (BASE_RING + 2 + CUT_PAGES, RING), True) and any(picture) and not dev.m.asserts, f"{landed}")
     add("blechy_page_shows_him_alone", len(lit(picture, range(64))) > 300 and not lit(picture, range(64)) & {(x, y) for y in range(64) for x in range(70, 128)}, f"{len(lit(picture, range(64)))} pixels")
     dark = blechy_dark(dev)
     add("blechy_page_dark_either_way", dark["on"] == ("plain", True) and dark["off"] == ("complement", False) and not dev.m.asserts, f"{dark}")
@@ -593,7 +600,7 @@ def blechy_ring_cases(dev):
     add("blechy_pattern_left_comes_back", back == landed, f"{back}")
     press(dev, "edit_prev", wait=0.8)
     blech = (dev.screen()["number"], state(dev, S_LEVEL), counter(dev), open_app_entry(dev))
-    add("blechy_left_goes_to_blech", blech == (MENU, 0, (BASE_RING + 1, RING), 0), f"{blech}")
+    add("blechy_left_goes_to_blech", blech == (MENU, 0, (BASE_RING + 1 + CUT_PAGES, RING), 0), f"{blech}")
     goto_blechy(dev)
     dev.run(0.5)
     before = bytes(dev.m.mmc.card.medium.data) if dev.m.mmc.card else b""
@@ -608,6 +615,7 @@ def blechy_ring_cases(dev):
     uc, arm = dev.m.uc, dev.m.A
     redraw, ticks, sets = ui_redraw(dev), [], []
     code = (script_hooks.MORE3_START, script_hooks.MORE3_END)
+    code2 = (script_hooks.MORE4_START, script_hooks.MORE4_END)
     hooks = [uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d: ticks.append(u.reg_read(arm.UC_ARM_REG_R0)), begin=dev.a(TICK), end=dev.a(TICK)),
              uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, lambda u, acc, a, size, value, d: sets.append((u.reg_read(arm.UC_ARM_REG_PC), value & 0xFF)), begin=redraw, end=redraw)]
     uc.ctl_flush_tb()
@@ -619,7 +627,7 @@ def blechy_ring_cases(dev):
     add("blechy_exit_goes_to_main", main == (1, 0) and not dev.m.asserts, f"{main}")
     # The byte the runtime sets to have the main screen drawn whole is the one the tick reads: the tick's argument plus 0x4C. The
     # runtime takes it from the screen manager's pointer, never a fixed address (the manager moves with the flash content).
-    ours = [value for pc, value in sets if code[0] <= pc < code[1]]
+    ours = [value for pc, value in sets if code[0] <= pc < code[1] or code2[0] <= pc < code2[1]]
     add("blechy_exit_redraws_through_the_screen_manager", ticks and all(r0 + 0x4C == redraw for r0 in ticks) and 1 in ours,
         f"redraw byte {redraw:#x}, tick arguments {sorted({hex(r0) for r0 in ticks})}, runtime writes {ours}")
     bad = []
@@ -696,7 +704,7 @@ def ring_cases(payload, flash=None):
     press(dev, "edit_prev")
     again = here()
     press(dev, "edit_prev")
-    add("ring_forward", page == (MENU, 0, 0, (BASE_RING + 1, RING), ("BLECH", "", PRESS), "BLECH") and after == (MENU, LEVEL_BLECHY), f"{page}, then {after}")
+    add("ring_forward", page == (MENU, 0, 0, (BASE_RING + 1 + CUT_PAGES, RING), ("BLECH", "", PRESS), "BLECH") and after == (MENU, LEVEL_BLECHY), f"{page}, then {after}")
     add("ring_backward", again == page and dev.screen()["number"] == 10, f"{again}, then screen {dev.screen()['number']}")
     go(dev, 8)
     press(dev, "edit_next")
@@ -705,11 +713,11 @@ def ring_cases(payload, flash=None):
     add("global_and_data_util_are_neighbours", right == 14 and dev.screen()["number"] == 8, f"Global right {right}, then left {dev.screen()['number']}")
 
     go(dev, 14)
-    add("neighbour_counters", counter(dev) == (BASE_RING - 1, RING), f"Data Util {counter(dev)}")
+    add("neighbour_counters", counter(dev) == (BASE_RING - 1 + CUT_PAGES, RING), f"Data Util {counter(dev)}")
     go(dev, 8)
-    add("global_counter", counter(dev) == (BASE_RING - 2, RING), f"Global {counter(dev)}")
+    add("global_counter", counter(dev) == (BASE_RING - 2 + CUT_PAGES, RING), f"Global {counter(dev)}")
     go(dev, 10)
-    add("event_counter", counter(dev) == (BASE_RING, RING), f"Event {counter(dev)}")
+    add("event_counter", counter(dev) == (BASE_RING + CUT_PAGES, RING), f"Event {counter(dev)}")
     out.extend(firmware_menu_cases(dev))
 
     # the list opens on the group it was last left from, also after a trip through the other menus (device 18.10.)
@@ -760,7 +768,7 @@ def list_cases(payload, flash=None):
     dev.turn(1, wait=0.2)
     after = (dev.screen()["number"], state(dev, S_LEVEL), state(dev, S_PAGE), texts_of(dev), dev.screen()["window"])
     title = version_texts(payload)[0]
-    add("version_page", shown == (*version_texts(payload), "") and (title == "BLECH" or re.fullmatch(r"BLECH \d+\.\d+\.\d+", title))
+    add("version_page", shown == (*version_texts(payload), "") and (title == "BLECH" or re.fullmatch(r"BLECH \d+\.\d+\.\d+|BLECH \d+\.\d+(\.\d+)? BETA", title))
         and after == (MENU, 1, LIST_VERSION, shown, 0) and not dev.m.asserts, f"{shown}, after ENTER, WRITE and the dial {after}")
     # ENTER on PLUGINS opens the list of MANAGE PLUGINS straight away; without plugins its one page says so, EXIT goes back to the row
     goto_top(dev, LIST_PLUGINS)
@@ -1041,10 +1049,7 @@ def du_window_counter_part(payload, flash=None):
         made = []
         dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda uc, *_: made.append((uc.reg_read(arm_const.UC_ARM_REG_R1), uc.reg_read(arm_const.UC_ARM_REG_R2))),
                           begin=make, end=make)
-        go(dev, 14)
-        press(dev, "menu", wait=0.5)
-        for _ in range(index):
-            press(dev, "edit_next", wait=0.5)
+        goto_du_function(dev, index)
         made.clear()
         press(dev, "menu", wait=1.0)
         out.append({"id": f"menu:du_window_counter_{name}", "ok": made[:1] == [(index, DU_FUNCS)] and not dev.m.asserts,
@@ -1052,8 +1057,168 @@ def du_window_counter_part(payload, flash=None):
     return out
 
 
+def du_groups_part(payload, flash=None):
+    return du_groups_cases.navigation_cases(payload, flash)
+
+
+def du_groups_native_part(payload, flash=None):
+    return du_groups_cases.native_cases(payload, flash)
+
+
+def du_groups_fallback_part(payload, flash=None):
+    return du_groups_cases.fallback_cases(payload, flash)
+
+
+def du_groups_same_files_part(payload, flash=None):
+    return du_groups_cases.same_files_cases(payload, flash)
+
+
 # What cases_task(i) runs, in the order of cases(). Each boots its own device, so they run side by side.
-CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part)
+WORKING_INDEX = {"synth": 24}            # Korg's "Working..." window in the screen factory (script_hooks.py WK_INDEX), 25 on the Sampler
+
+
+def working_seen(dev):
+    """True while Korg's "Working..." window is the window open and its box is on the display (its top edge, rows 12 and 13)."""
+    mgr = dev.u32(SCREEN_MANAGER)
+    if not mgr or not dev.u32(mgr + 0x24) or dev.u32(mgr + 0x30) != WORKING_INDEX.get(dev.m.profile.build, 25):
+        return False
+    fb = dev.fb()
+    return any(all((fb[(y // 8) * 128 + x] >> (y % 8)) & 1 for x in range(6, 120)) for y in (12, 13))
+
+
+def watch_working(dev, do, settle):
+    """Runs `do` and then `settle` seconds -> (whether the window reached the display meanwhile, whether it is gone after)."""
+    seen = []
+    run_slice = dev.m.run_slice
+
+    def slice_(*args, **kwargs):
+        out = run_slice(*args, **kwargs)
+        if not seen and working_seen(dev):
+            seen.append(dev.m.time_ns)
+        return out
+    dev.m.run_slice = slice_
+    try:
+        do()
+        dev.run(settle)
+    finally:
+        dev.m.run_slice = run_slice
+    mgr = dev.u32(SCREEN_MANAGER)
+    gone = not (dev.u32(mgr + 0x24) and dev.u32(mgr + 0x30) == WORKING_INDEX.get(dev.m.profile.build, 25))
+    return bool(seen), gone
+
+
+def working_cases(payload, flash=None):
+    """Korg's "Working..." window (script_menu.s, menu_working) while the UI task reads or writes the card or the flash: opening the
+    plugin list reads the header of every plugin file, WRITE saves the settings, a card put in after the start is mounted and its
+    settings read. Each shows the firmware's window on the display while it runs and closes it after, and the screen then is the
+    one it would be without it."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:working_{name}", "ok": bool(ok), "detail": detail})
+
+    def blech(name):
+        block = bytearray(256)
+        struct.pack_into("<I", block, 0, 0x52435347)
+        block[36:52] = name.encode().ljust(16, b"\0")
+        return bytes(block)
+
+    files = {**CARD_FOLDER, **{f"/KORG/blechtribe/Plugin/file{i:02d}.blech": blech(f"file{i:02d}") for i in range(30)}}
+    dev = boot(payload, flash, files=files)
+    goto_top(dev, LIST_PLUGINS)
+    seen, gone = watch_working(dev, lambda: dev.press("menu", 0.05), 1.0)
+    listed = (state(dev, S_LEVEL), counter(dev), texts_of(dev))
+    add("plugin_list", seen and gone and listed == (LEVEL_PLUGIN, (0, 30), ("file00", "OFF", "")) and not dev.m.asserts,
+        f"window on the display {seen}, closed after {gone}, then {listed}")
+    goto_group(dev, GROUP_FEATURES, FEAT_PC)
+    dev.turn(-1, 0.3)
+    seen, gone = watch_working(dev, lambda: dev.press("write", 0.05), 1.0)
+    add("write", seen and gone and texts_of(dev)[0] == "PATTERN CONFIRM" and not dev.m.asserts, f"window on the display {seen}, closed after {gone}, then {texts_of(dev)}")
+    late = boot(payload, flash, files=files, card=False)
+    late.run(0.5)
+    seen, gone = watch_working(late, lambda: late.m.insert_card(SDCard(MemoryMedium(card_image(files)))), 2.5)
+    add("card_put_in", seen and gone and state(late, 0x1B0) == 0xFF and not late.m.asserts,
+        f"window on the display {seen}, closed after {gone}, card state {state(late, 0x1B0):#x} (0xff read)")
+    return out
+
+
+PLUGIN_MAGIC = 0x52435347
+LIST_TITLES_AT = script_hooks.CARD + 0x300   # the plugin names the list read, 16 bytes each (script_menu.s:LIST_TITLES)
+
+
+def plugin_file(name, size=256):
+    block = bytearray(size)
+    struct.pack_into("<I", block, 0, PLUGIN_MAGIC)
+    block[36:52] = name.encode().ljust(16, b"\0")
+    return bytes(block)
+
+
+def open_list_counted(payload, flash, image):
+    """Boots with the card `image`, opens MANAGE PLUGINS -> (device, the card blocks read meanwhile)."""
+    dev = boot(payload, flash, image=image)
+    goto_top(dev, LIST_PLUGINS)
+    dev.run(0.3)
+    before = dev.m.mmc.card.sectors_read
+    dev.press("menu", 0.05)
+    dev.run(2.0)
+    return dev, dev.m.mmc.card.sectors_read - before
+
+
+def list_reads_part(payload, flash=None):
+    """Opening MANAGE PLUGINS reads the header of every plugin file at the folder entry f_readdir has just read
+    (script_menu.s:menu_list_entry), not by its path: the block reads grow with the number of files, not with its square
+    (1.4.10: 9, 69, 314, 964 reads for 1, 10, 30, 60 files). A folder that holds names of every length, AppleDouble files, files
+    that are no plugin, gaps of deleted files and a fragmented plugin lists the same plugin names in the order of the folder."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:list_{name}", "ok": bool(ok), "detail": detail})
+
+    measured, ok = [], True
+    for n in (1, 10, 30, 60):
+        files = {**CARD_FOLDER, **{f"/KORG/blechtribe/Plugin/Plugin file {i:02d}.blech": plugin_file(f"file{i:02d}") for i in range(n)}}
+        dev, reads = open_list_counted(payload, flash, card_image(files))
+        names = [dev.read(LIST_TITLES_AT + 16 * i, 16).split(b"\0")[0].decode("latin-1") for i in range(n)]
+        ok = ok and counter(dev) == (0, n) and names == [f"file{i:02d}" for i in range(n)] and reads <= 10 + 3 * n and not dev.m.asserts
+        measured.append(f"{n} files {reads} reads")
+    add("reads_linear", ok, ", ".join(measured) + " (at most 10 + 3 per file)")
+
+    img = fat32.format_image(64 * 1024 * 1024)
+    volume = fat32.Volume(img)
+    for path, data in CARD_FOLDER.items():
+        volume.write(path, data)
+    folder = "/KORG/blechtribe/Plugin/"
+    for i in range(40):
+        name = (f"p{i:02d}" if i % 3 == 0 else f"Plugin with a rather long file name number {i:02d}" if i % 6 == 1 else f"Long plugin name {i:02d}" if i % 3 == 1 else f"PLUG{i:02d}") + ".blech"
+        volume.write(folder + (name.upper() if i % 5 == 0 else name), plugin_file(f"title{i:02d}"[:15], 256 + 512 * (i % 4)))
+        if i % 3 == 0:
+            volume.write(folder + f"gap{i:02d}.blech", plugin_file("gone", 1024))
+        if i % 7 == 0:
+            volume.write(folder + f"._x{i:02d}.blech", b"\0\5\x16\7" + bytes(4092))
+            volume.write(folder + f"notes{i:02d}.blech", b"no plugin" * 20)
+    for i in range(0, 40, 3):
+        volume.delete(folder + f"gap{i:02d}.blech")
+    volume.hint = 2                                     # the next file fills the gaps first: one in several pieces
+    volume.write(folder + "fragmented.blech", plugin_file("fragmented", 6000))
+    volume.write(folder + "readme.txt", b"text")
+    chain = volume.chain(volume.stat(folder + "fragmented.blech").cluster)
+    want = []
+    for e in volume.listdir(folder):
+        data = volume.read(folder + e.name) if not e.is_dir else b""
+        if (e.name.lower().endswith(".blech") and not e.name.startswith(".") and len(e.name) <= 31 and len(data) >= 52
+                and struct.unpack_from("<I", data)[0] == PLUGIN_MAGIC):
+            want.append(data[36:51].split(b"\0")[0].decode())
+    volume.close()
+    dev, reads = open_list_counted(payload, flash, img)
+    names = [dev.read(LIST_TITLES_AT + 16 * i, 16).split(b"\0")[0].decode("latin-1") for i in range(len(want))]
+    pieces = 1 + sum(b != a + 1 for a, b in zip(chain, chain[1:]))
+    add("titles_from_entries", counter(dev) == (0, len(want)) and names == want and pieces > 1 and not dev.m.asserts,
+        f"{len(want)} plugins in folder order {names == want} (first differing: {next((p for p in zip(names, want) if p[0] != p[1]), None)}), "
+        f"fragmented file in {pieces} pieces, {reads} reads")
+    return out
+
+
+CASES_PARTS = (ring_cases, blechy_ring_part, list_cases, page_cases, exit_held_cases, orig_cases, egg_part, du_window_counter_part, du_groups_part, du_groups_native_part, du_groups_fallback_part, du_groups_same_files_part, working_cases, list_reads_part)
 
 
 def cases(payload, flash=None, settings=True):
@@ -1825,9 +1990,22 @@ def splash_menu_cases(payload, flash=None):
     inside = (state(dev, S_LEVEL), state(dev, S_GROUP), counter(dev), tab(dev))
     press(dev, "exit", 0.4)
     out_again = (state(dev, S_GROUP), state(dev, S_PAGE), texts_of(dev)[0])
-    add("group_of_its_own", row == ("SPLASH", "", PRESS) and inside == (2, GROUP_SPLASH, (0, 1), "Splash") and out_again == (GROUP_CUSTOM, CUSTOM_SPLASH, "SPLASH")
+    pages = 3 + 2 * (dev.u32(load_bar.MEDIA_CODE) != 0xFFFFFFFF)   # IMPORT, DRAW, RESET, and LOADING ANIM and ANIM LOOP with the animation
+    add("group_of_its_own", row == ("SPLASH", "", PRESS) and inside == (2, GROUP_SPLASH, (0, pages), "Splash") and out_again == (GROUP_CUSTOM, CUSTOM_SPLASH, "SPLASH")
         and not dev.m.asserts, f"row {row}, ENTER {inside}, EXIT {out_again}")
     goto_group(dev, GROUP_SPLASH, 0)
+    entry = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0])
+    reads = dev.m.mmc.card.commands[18]
+    dev.run(0.4)
+    landed_reads = dev.m.mmc.card.commands[18] - reads
+    press(dev, "menu", 0.6)
+    opened = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0])
+    press(dev, "exit", 0.4)
+    closed = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0], state(dev, S_LEVEL), state(dev, S_GROUP), state(dev, S_PAGE))
+    add("import_entry_first", entry == (("SPLASH IMPORT", "", PRESS), 0) and landed_reads == 0 and opened == (("SPLASH IMPORT", "splash.bmp", ""), 1)
+        and closed == (("SPLASH IMPORT", "", PRESS), 0, 2, GROUP_SPLASH, 0) and not dev.m.asserts,
+        f"landed {entry}, card reads while on it {landed_reads}; ENTER {opened}; EXIT {closed}")
+    press(dev, "menu", 0.6)
     before = texts_of(dev)
     press(dev, "menu", 0.6)
     after = texts_of(dev)
@@ -1845,7 +2023,7 @@ def splash_menu_cases(payload, flash=None):
         and len(differ) <= 1 and not dev.m.asserts, f"{page}, screen {dev.screen()}, editor mode {st}, display bytes not the image (battery aside): {differ}")
     pic2 = [[1 if (x * 3 + y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
     media = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic), "/KORG/blechtribe/Media/mine.bmp": bmp(pic2)})
-    goto_group(media, GROUP_SPLASH, 0)
+    open_splash(media)
     listed = texts_of(media)
     press(media, "menu", 0.6)
     stored = media.read(splash_editor.RECBUF + 8, 1024) == image_of(pic2)
@@ -1855,11 +2033,12 @@ def splash_menu_cases(payload, flash=None):
     # the value row shows the value alone: no "press  [ Enter ]" on its row, nothing left of SPLASH DRAW's line from before the key
     goto_group(bare, GROUP_SPLASH, 1)
     press(bare, "edit_prev", 0.4)
+    press(bare, "menu", 0.6)
     nofile = texts_of(bare)
     extra, missing = value_row_leftovers(bare)
     add("no_file_value_clean", nofile == ("SPLASH IMPORT", "no .bmp file", "") and not extra and not missing and not bare.m.asserts,
         f"{nofile}, {len(extra)} pixels beside the value, {len(missing)} of it missing")
-    goto_group(bare, GROUP_SPLASH, 0)
+    open_splash(bare)
     press(bare, "menu", 0.6)
     add("import_without_file", texts_of(bare)[1] == "no .bmp file", str(texts_of(bare)))
     lit_rows = {y for y in range(10, 62) for x in range(3, 120) if (bare.fb()[(y // 8) * 128 + x] >> (y % 8)) & 1}
@@ -1875,7 +2054,7 @@ def splash_menu_cases(payload, flash=None):
     files = {**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic), "/KORG/blechtribe/._splash.bmp": b"\0" * 4096,
              "/KORG/blechtribe/notes.txt": b"x", "/KORG/blechtribe/splash (1).bmp": bmp(other)}
     dev = boot(payload, flash, files=files)
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     seen = [texts_of(dev)[1]]
     for step in (1, 1, -1, -1, -1):
         dev.turn(step, wait=0.3)
@@ -1887,9 +2066,11 @@ def splash_menu_cases(payload, flash=None):
     press(dev, "menu", 0.6)
     taken = texts_of(dev)[1]
     stored = shown in names and dev.read(splash_editor.RECBUF + 8, 1024) == image_of(names[shown])
-    dev.turn(-1, wait=0.3)
-    add("list", walked and taken == "loaded" and stored and texts_of(dev)[1] == seen[0] and not dev.m.asserts,
-        f"dial {seen}, ENTER on {shown!r} -> {taken!r}, image {'stored' if stored else 'not stored'}, then {texts_of(dev)[1]!r}")
+    closed = (texts_of(dev)[2], dev.read(STATE + S_BRW_ON, 1)[0])
+    add("list", walked and taken == "loaded" and stored and closed == ("", 0) and not dev.m.asserts,
+        f"dial {seen}, ENTER on {shown!r} -> {taken!r}, image {'stored' if stored else 'not stored'}, browser after it {closed}")
+    dev = boot(payload, flash, files=files)  # loaded closes the browser: the next check opens it again on a fresh card
+    open_splash(dev)
     clean = []
     for step in (0, 1):                      # a name, the next name over it, then what ENTER said over that
         if step:
@@ -1902,7 +2083,7 @@ def splash_menu_cases(payload, flash=None):
         and not dev.m.asserts, f"(texts, pixels beside the value, missing): {clean}")
     # a long name is cut to 11 characters (12 of the widest letter run into each other), ENTER still reads the file of that name
     dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/a-very-long-name-here.bmp": bmp(other)})
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     long_texts, long_crowded = texts_of(dev), page_overlap(dev)
     if dev.read(STATE + S_BRW_ON, 1)[0]:     # the browser row: ".." after the cut name, clear of the scrollbar (x 120 on)
         near_bar = {p for p in lit(frame(dev), range(10, 51)) if 108 <= p[0] < 120}
@@ -1915,7 +2096,7 @@ def splash_menu_cases(payload, flash=None):
     desc = lambda d: d.u32(DESC13)
     record_id = lambda d: struct.unpack_from("<I", d.m.flash.mem, splash_editor.FLASH_RECORD)[0]
     dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic)})
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     press(dev, "menu", 0.6)
     imported = (desc(dev), record_id(dev))
     press(dev, "edit_next", 0.4)
@@ -1997,7 +2178,7 @@ def wheel_cases(payload, flash=None):
     dev = boot(payload, flash, files={**CARD_FOLDER, **{f"/KORG/blechtribe/{n}.bmp": bmp(pic) for n in names}})
     if dev.u32(splash_editor.IMPORT_ENTRY) == 0xFFFFFFFF:
         return out
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     lag = wheel_burst(dev, 1)
     up = texts_of(dev)[1]
     lag_down = wheel_burst(dev, -1)
@@ -2007,7 +2188,7 @@ def wheel_cases(payload, flash=None):
     other = [[1 if (x * y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
     many = {f"/KORG/blechtribe/f{i:02d}.bmp": bmp(other if i == 66 else pic) for i in range(70)}
     dev = boot(payload, flash, files={**CARD_FOLDER, **many})
-    goto_group(dev, GROUP_SPLASH, 0)
+    open_splash(dev)
     for _ in range(66):
         dev.turn(1, wait=0.05)
     dev.run(0.5)
@@ -2040,14 +2221,11 @@ def browser_against_import_sample(payload, flash=None, turns=4):
             break
         ref.run(0.5)
     ref.run(2)
-    ref.call(SWITCH_SCREEN, 14, 0)
-    ref.run(0.4)
-    for key, count, wait in (("menu", 1, 0.5), ("right", 8, 0.25), ("menu", 1, 1.5)):
-        for _ in range(count):
-            ref.m.press(hw.KEYS[key], True)
-            ref.run(0.1)
-            ref.m.press(hw.KEYS[key], False)
-            ref.run(wait)
+    goto_du_function(ref, 8)                     # DATA UTILITY > IMPORT SAMPLE, through its group
+    ref.m.press(hw.KEYS["menu"], True)
+    ref.run(0.1)
+    ref.m.press(hw.KEYS["menu"], False)
+    ref.run(1.5)
     if ref.m.screen() != 39:
         return None
     for _ in range(turns):
@@ -2055,7 +2233,7 @@ def browser_against_import_sample(payload, flash=None, turns=4):
     pic = [[0] * 128 for _ in range(64)]
     files = {**CARD_FOLDER, "/KORG/blechtribe/KORG.bmp": bmp(pic), **{f"/KORG/blechtribe/{name}.bmp": bmp(pic) for name in names}}
     ours = boot(payload, flash, files=files)
-    goto_group(ours, GROUP_SPLASH, 0)
+    open_splash(ours)
     for _ in range(turns):
         ours.turn(1, wait=0.4)
     return len(rows(ref.fb()) ^ rows(ours.fb()))
@@ -2137,7 +2315,7 @@ def pad_colour_cases(payload, flash=None):
     held.run(wait + 0.8)
     add("exit_held_is_stock", pad(held, 0) == (0, 255) and not held.m.asserts, f"pad 1 {pad(held, 0)}")
 
-    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (75 percent when
+    # power save: while the firmware dims (its switch 0xC0028AB4 with 1), every LED goes out dimmed by LED DIMMING (stage 2 when
     # never set, pad_colors.led_dim), at once; back with 0
     def dimmed(d):
         before = dict(d.m.leds)
@@ -2151,21 +2329,22 @@ def pad_colour_cases(payload, flash=None):
     before, during, after = dimmed(plain)
     lit = {led: v for led, v in before.items() if v and not 0x4C <= led <= 0x57}   # the bottom RGB LEDs: power save switches them off itself
     quarter = {led: during.get(led, 0) for led in lit}
-    # every LED is dimmed by the default step, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
-    add("power_save_dims_every_led", lit and any(led <= 4 for led in lit) and all(quarter[led] == pad_colors.led_dim(v, 0) for led, v in lit.items())
+    # every LED is dimmed by the default stage, the knob LEDs too while KNOB LEDS is ON (device test 15.11.; until then they went out, 18.10.)
+    add("power_save_dims_every_led", lit and any(led <= 4 for led in lit) and all(quarter[led] == pad_colors.led_dim(v, pad_colors.LED_DIM_DEFAULT) for led, v in lit.items())
         and {led: after.get(led, 0) for led in lit} == lit
         and not plain.m.asserts, f"lit before {lit}, while dimmed {quarter}, after {({led: after.get(led, 0) for led in lit})}")
     before, during, after = dimmed(again)
-    add("power_save_with_colours", pad(again, 0) == (255, 0) and (during.get(0x2C, 0), during.get(0x2D, 0)) == (pad_colors.led_dim(255, 0), 0) and not again.m.asserts,
+    add("power_save_with_colours", pad(again, 0) == (255, 0) and (during.get(0x2C, 0), during.get(0x2D, 0)) == (pad_colors.led_dim(255, pad_colors.LED_DIM_DEFAULT), 0) and not again.m.asserts,
         f"pad 1 in RED while dimmed {(during.get(0x2C, 0), during.get(0x2D, 0))}, after {pad(again, 0)}")
     battery = boot(payload, flash, files=CARD_FOLDER, seconds=wait)
     dims = battery.read(pad_colors.DIM_FLAG, 1)[0] != 0      # whether the firmware dims on battery depends on POWER SAVE in the flash (Auto in the dump)
-    want = (0, pad_colors.led_dim(255, 0)) if dims else (0, 255)
+    want = (0, pad_colors.led_dim(255, pad_colors.LED_DIM_DEFAULT)) if dims else (0, 255)
     add("power_save_on_battery_from_the_start", pad(battery, 0) == want and not battery.m.asserts,
         f"on battery the firmware {'dims' if dims else 'does not dim (POWER SAVE of this flash)'} from power-on: pad 1 {pad(battery, 0)}, TAP LED {battery.m.leds.get(0x14, 0)}")
     before, during, after = dimmed(held)
     add("power_save_exit_held_is_stock", during.get(0x2D, 0) == 255 and not held.m.asserts, f"EXIT held: pad 1 blue while dimmed {during.get(0x2D, 0)}")
-    # POWER SAVE, LED DIMMING: 75 percent when never set; 0 percent leaves every LED (the knobs too), 100 percent puts all out (device wish 19.10.)
+    # POWER SAVE, LED DIMMING: stages 0 to 5, 2 when never set (Pascal's decision 08.12.: 5 the brightest, 1 the dimmest, 0 off);
+    # 5 leaves every LED (the knobs too), 1 is the dimmest stage that still lights them, 0 sends them dark
     goto_group(plain, GROUP_PSAVE, 1)
     first = texts_of(plain)
     # the base is what the firmware wants while dimmed (LED manager + 0x4E + 8 * LED): knob LED 1 follows the turned value
@@ -2180,40 +2359,41 @@ def pad_colour_cases(payload, flash=None):
         plain.run(0.3)
         shown = {led: v for led, v in want.items() if v}
         return texts_of(plain)[1], shown, {led: d.get(led, 0) for led in shown}
-    none, full, part = at(-8), at(11), at(-4)
-    # at 0 percent BLECH leaves every LED as the firmware sends it, the knob LEDs too
-    add("power_save_led_dimming", first == ("LED DIMMING", "75%", "") and none[0] == "0%" and none[1] and none[2] == none[1]
-        and full[0] == "100%" and set(full[2].values()) == {0}
-        and part[0] == "70%" and all(part[2][led] == pad_colors.led_dim(v, pad_colors.LED_DIM_PERCENT.index(70)) for led, v in part[1].items())
+    none, full, part = at(-8), at(11), at(-3)
+    # at stage 5 BLECH leaves every LED as the firmware sends it, the knob LEDs too; at 0 every LED is dark
+    add("power_save_led_dimming", first == ("LED DIMMING", str(pad_colors.LED_DIM_DEFAULT), "") and none[0] == "0" and none[1]
+        and all(v == 0 for v in none[2].values())
+        and full[0] == "5" and full[1] and full[2] == full[1]
+        and part[0] == "2" and all(part[2][led] == pad_colors.led_dim(v, 2) for led, v in part[1].items())
         and not plain.m.asserts,
-        f"page {first}; at {none[0]} {none[1]} -> {none[2]}; at {full[0]} -> {full[2]}; at {part[0]} {part[1]} -> {part[2]}")
-    # live (device test 15.11.: the LEDs took a new step only after the menu was left): while dimmed, each turn of the page sends
-    # every LED at once in the new step, without a change of the power save switch
-    plain.call(pad_colors.DIM_SWITCH, 0)                # the page stands at 70 percent; first what the firmware wants
+        f"page {first}; at {none[0]} {none[1]} -> {none[2]}; at {full[0]} {full[1]} -> {full[2]}; at {part[0]} {part[1]} -> {part[2]}")
+    # live (device test 15.11.: the LEDs took a new stage only after the menu was left): while dimmed, each turn of the page sends
+    # every LED at once in the new stage, without a change of the power save switch
+    plain.call(pad_colors.DIM_SWITCH, 0)                # the page stands at step 2; first what the firmware wants
     plain.run(0.3)
     full_now = {led: v for led, v in plain.m.leds.items() if v and not 0x4C <= led <= 0x57}
     plain.call(pad_colors.DIM_SWITCH, 1)
     plain.run(0.3)
     live = []
-    for turn, dims in ((-4, 30), (-3, 0), (11, 100), (-4, 70)):    # ends at 70 percent again for WRITE below
+    for turn, step in ((-1, 1), (-3, 0), (11, 5), (-1, 4)):
         plain.turn(turn, wait=0.4)
-        live.append((texts_of(plain)[1], dims, {led: plain.m.leds.get(led, 0) for led in full_now}))
-    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from 0 to 100 percent every step of the dial
-    # sends each lit LED darker than the one before, 0 percent leaves it, 100 percent puts it out
-    plain.turn(-7, wait=0.4)                            # 70 -> 0 percent
+        live.append((texts_of(plain)[1], step, {led: plain.m.leds.get(led, 0) for led in full_now}))
+    # the curve (device 01.12.: on a linear scale 0 to 50 percent looked undimmed): from stage 0 to 5 every step of the dial sends
+    # each lit LED brighter than the one before, 0 sends it dark, 1 still lights it, 5 leaves it
+    plain.turn(-7, wait=0.4)                            # 4 -> 0
     curve = [(texts_of(plain)[1], {led: plain.m.leds.get(led, 0) for led in full_now})]
-    for _ in range(11):
+    for _ in range(5):
         plain.turn(1, wait=0.4)
         curve.append((texts_of(plain)[1], {led: plain.m.leds.get(led, 0) for led in full_now}))
-    plain.turn(-4, wait=0.4)                            # 100 -> 70 percent again for WRITE below
+    plain.turn(-3, wait=0.4)                            # 5 -> 2 again for WRITE below
     back_at = texts_of(plain)[1]
     plain.call(pad_colors.DIM_SWITCH, 0)
     plain.run(0.3)
-    add("power_save_led_dimming_live", full_now and all(shown == f"{dims}%" and all(leds[led] == pad_colors.led_dim(v, pad_colors.LED_DIM_PERCENT.index(dims))
-        for led, v in full_now.items()) for shown, dims, leds in live) and not plain.m.asserts, f"lit {full_now}; while dimmed, at once after each turn: {live}")
+    add("power_save_led_dimming_live", full_now and all(shown == str(step) and all(leds[led] == pad_colors.led_dim(v, step)
+        for led, v in full_now.items()) for shown, step, leds in live) and not plain.m.asserts, f"lit {full_now}; while dimmed, at once after each turn: {live}")
     shown_steps = [s for s, _ in curve]
-    add("power_save_led_dimming_curve", full_now and shown_steps == [f"{p}%" for p in sorted(pad_colors.LED_DIM_PERCENT)] and back_at == "70%"
-        and all(curve[0][1][led] == v and curve[-1][1][led] == 0 and all(a[1][led] > b[1][led] for a, b in zip(curve, curve[1:]))
+    add("power_save_led_dimming_curve", full_now and shown_steps == [str(k) for k in range(6)] and back_at == "2"
+        and all(curve[0][1][led] == 0 and curve[1][1][led] > 0 and curve[-1][1][led] == v and all(a[1][led] < b[1][led] for a, b in zip(curve, curve[1:]))
                 for led, v in full_now.items())
         and not plain.m.asserts, f"lit {full_now}; per step of the dial {[(s, sorted(set(leds.values()))) for s, leds in curve]}")
     press(plain, "write", wait=0.6)
@@ -2223,7 +2403,27 @@ def pad_colour_cases(payload, flash=None):
     keep.m.insert_card(SDCard(MemoryMedium(bytearray(plain.m.mmc.card.medium.data))))
     keep.run(wait + 0.8)
     goto_group(keep, GROUP_PSAVE, 1)
-    add("power_save_led_dimming_kept", texts_of(keep)[1] == "70%" and not keep.m.asserts, f"after WRITE and a new start: {texts_of(keep)}, file {look}")
+    add("power_save_led_dimming_kept", texts_of(keep)[1] == "2" and not keep.m.asserts, f"after WRITE and a new start: {texts_of(keep)}, file {look}")
+    # a file of BLECH up to 1.4.x holds the percent it dimmed by (code: bits 6 and 7 and 31 of the flags, bit 31 of the look
+    # word): it shows the nearest stage and dims by it at once, and the file stays as it is until WRITE; 100 percent was dark in
+    # 1.4.x and is stage 0, 90 (the darkest step of 1.5 test builds, which still lit) is stage 1
+    for code, percent in ((3, 100), (6, 20), (2, 90)):
+        step = pad_colors.LED_DIM_STEP[code]
+        flags = 3 | (code & 3) << 6 | (code >> 2 & 1) << 31
+        file = settings_file_v3(2, flags, look_word() | (code >> 3 & 1) << 31)
+        old = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: file}, adapter=True, seconds=wait)
+        before = {led: v for led, v in old.m.leds.items() if v and not 0x4C <= led <= 0x57}
+        old.call(pad_colors.DIM_SWITCH, 1)
+        old.run(0.3)
+        during = {led: old.m.leds.get(led, 0) for led in before}
+        old.call(pad_colors.DIM_SWITCH, 0)
+        old.run(0.3)
+        goto_group(old, GROUP_PSAVE, 1)
+        shown = texts_of(old)[1]
+        add(f"power_save_led_dimming_from_{percent}_percent", shown == str(step) and before
+            and all(during[led] == pad_colors.led_dim(v, step) for led, v in before.items())
+            and settings_raw(old.m.mmc.card.medium.data).get("a") == file and not old.m.asserts,
+            f"file of 1.4.x with {percent} percent: page {shown} (want {step}), lit {before} -> dimmed {during}")
     out += chord_cases(payload, flash, add, pad, wait)
     return out
 
@@ -2249,107 +2449,129 @@ def chord_cases(payload, flash, add, pad, wait):
     held, lit = chords(KILL, 2)
     add("chord_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == [2, 4, 6, 8, 10, 12, 14] and not held.m.asserts,
         f"EXIT held at power-on, Poly 1: {lit}")
+    chord_start_cases(payload, flash, add, pad, wait)
+    chord_off_cases(payload, flash, add, pad, wait)
     tie_cases(payload, flash, add, pad, wait)
+    selected_pad_cases(payload, flash, add, pad, wait)
     return []
 
 
+def selected_pad_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode: the firmware lights the pad of the selected part in blue (Part < and Part > move it, a pad pressed in TRIGGER
+    mode selects its part), and the pads show that part's steps. On that pad the colours of a step swap (Pascal's wish 08.12.): an
+    empty step stays blue, one note goes purple (red and blue), a chord red; a step that holds a note tied from the step before
+    is one note, as in the firmware. Parts 1 to 6 Poly 1, each with its step on the pad of its own part: 1 empty, 2 one note, 3 a
+    chord, 4 empty, 5 tied from step 4, 6 in the middle of a tie over steps 5 to 7."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    first = dev.u32(0xC033E6A4) + 4 + 0x800
+    plans = ({}, {1: (60, [63])}, {2: (60, [61, 65])}, {}, {3: (127, [61]), 4: (60, [61])},
+             {4: (127, [61]), 5: (127, [61]), 6: (60, [61])})
+    for part, plan in enumerate(plans):
+        live = first + 0x330 * part
+        dev.m.uc.mem_write(live + 2, bytes([2]))
+        for step in range(64):
+            gate, notes = plan.get(step, (0, []))
+            dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    blue, purple, red = (0, 255), (255, 255), (255, 0)
+    walk = [pad(dev, 0)]
+    for part in range(1, 6):
+        press(dev, 0x0F, wait=0.4)                       # Part >
+        walk.append(pad(dev, part))
+    want = [blue, purple, red, blue, purple, purple]
+    add("selected_pad_swaps_colours", walk == want and not dev.m.asserts,
+        f"selected pad of parts 1 to 6 (empty, one note, chord, empty, tied, tied): {walk}, want {want}")
+    for _ in range(3):
+        press(dev, 0x0B, wait=0.4)                       # Part <
+    back = [pad(dev, n) for n in range(16)]
+    add("selected_pad_follows_part_keys", back[2] == red and all(back[n] == (0, 0) for n in range(16) if n != 2) and not dev.m.asserts,
+        f"Part < three times from part 6 to part 3 (its chord on the selected pad): {back}")
+    press(dev, 0x13, wait=0.4)                           # TRIGGER mode, pad 6 selects part 6
+    dev.m.send([4, 5, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 5, 0, 0, 0])
+    dev.run(0.3)
+    press(dev, 0x15, wait=0.5)
+    picked = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_trigger", picked[5] == purple and picked[4] == red and picked[6] == red and not dev.m.asserts,
+        f"pad 6 pressed in TRIGGER mode, then SEQUENCER: {picked}")
+    dev.m.send([0, 0x15, 1, 0, 0])                       # SEQUENCER held + pad 3 selects part 3 quietly (TRIGGER held would switch modes)
+    dev.run(0.2)
+    dev.m.send([4, 2, 0, 100, 1])
+    dev.run(0.15)
+    dev.m.send([4, 2, 0, 0, 0])
+    dev.run(0.2)
+    dev.m.send([0, 0x15, 0, 0, 0])
+    dev.run(0.4)
+    held = [pad(dev, n) for n in range(8)]
+    add("selected_pad_by_sequencer_held", held[2] == red and all(held[n] == (0, 0) for n in range(8) if n != 2) and not dev.m.asserts,
+        f"SEQUENCER held + pad 3 (part 3, its chord on pad 3): {held}")
+
+
+def chord_start_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1: only notes that start on a step count for the chord's pink, a note tied over from the step
+    before does not (user report on 1.4.10: legato played on a Poly part lit steps pink that start one note). Step 3 ties 61 into
+    step 4, which starts 65: red. Step 6 ties 61 into step 7, which starts 65 and 68: pink. Step 11 starts 61 and 65: pink."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    plan = {2: (127, [61]), 3: (60, [61, 65]), 5: (127, [61]), 6: (60, [61, 65, 68]), 10: (60, [61, 65])}
+    for step in range(16):
+        gate, notes = plan.get(step, (0, []))
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    lit = [pad(dev, n) for n in range(16)]
+    want = {2: (255, 0), 3: (255, 0), 5: (255, 0), 6: (255, 255), 10: (255, 255)}
+    add("chord_counts_only_started_notes", {n: lit[n] for n in want} == want and not dev.m.asserts,
+        f"Poly 1, legato 3 into 4, 6 into 7 with two new notes, 11 a chord: {lit}, want {want}")
+
+
+def chord_off_cases(payload, flash, add, pad, wait):
+    """SEQUENCER mode, part 1 Poly 1, a chord on steps 1 to 8: a step turned off goes dark on both LEDs, its chord's blue does not
+    stay lit (user report on 1.4.10: the blue of the last step turned off stayed on until the next one went off). Full blue was
+    taken for "nothing sent yet" and the blue was never cleared."""
+    dev = boot(payload, flash, files=CARD_FOLDER, adapter=True, seconds=wait)
+    live = dev.u32(0xC033E6A4) + 4 + 0x800
+    dev.m.uc.mem_write(live + 2, bytes([2]))
+    for step in range(16):
+        notes = [60, 64, 67] if step < 8 else []
+        dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, 60, 100, 1, *notes, *[0] * (4 - len(notes))]))
+    press(dev, 0x15, wait=0.5)
+    looks = []
+    for step in (7, 6):
+        dev.m.send([4, step, 0, 100, 1])
+        dev.run(0.15)
+        dev.m.send([4, step, 0, 0, 0])
+        dev.run(0.3)
+        looks.append([pad(dev, n) for n in range(8)])
+    ok = looks[0][6:] == [(255, 255), (0, 0)] and looks[1][6:] == [(0, 0), (0, 0)]
+    add("chord_step_off_goes_dark", ok and not dev.m.asserts, f"Poly 1, chords on 1 to 8, step 8 then 7 off: {looks}")
+
+
 def tie_cases(payload, flash, add, pad, wait):
-    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) shows its trigger as the firmware does
-    and the steps it is held through as a tail in pink that fades over the note's length, tails of notes that overlap add up (device
-    wishes 17.10. and 19.10.). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note (two triggers),
-    step 10 tied into nothing. Setting a tie on step 12 shows the tail on step 13 once the firmware sends pad 12 again (a press on it
-    twice). Poly 1: one note held over steps 1 to 4, a second from step 3 to 6."""
-    def steps(held, voice=0, plan=None):
+    """SEQUENCER mode: a note tied over several steps (TIE, gate 127, the note on both steps) lights every step it holds as the
+    firmware does, red, on the selected pad red and blue (Pascal's decision 08.12.: the dimmed tail of 1.5 test builds is gone,
+    it confused more than it helped). Part 1, Mono 1: steps 1 to 5 one tied note, step 7 tied into step 8 on another note, step
+    10 tied into nothing; Poly 1: one note held over steps 1 to 4, a second from step 3 to 6, which starts no chord. Each against
+    the same steps with EXIT held at power-on (the firmware's own LEDs)."""
+    def steps(held, voice, plan):
         dev = boot(payload, flash, held=held, files=CARD_FOLDER, adapter=True, seconds=wait)
         live = dev.u32(0xC033E6A4) + 4 + 0x800
         dev.m.uc.mem_write(live + 2, bytes([voice]))
-        plan = plan or {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
-                        9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
         for step in range(64):
             gate, notes = plan.get(step, (0, []))
             dev.m.uc.mem_write(live + 0x30 + 12 * step, bytes([1 if notes else 0, gate, 100, 1, *notes, *[0] * (4 - len(notes))]))
         press(dev, 0x15, wait=0.5)
-        return dev, live, [pad(dev, n) for n in range(16)]
-    dev, live, lit = steps(0)
-    want = {0: (255, 255), 1: (203, 203), 2: (152, 152), 3: (101, 101), 4: (50, 50), 6: (255, 0), 7: (255, 0), 9: (255, 0), 11: (255, 0), 12: (255, 0)}
-    # pad 1 is blue as well: the firmware's cursor on the first step while it stands
-    got = {n: lit[n] for n in want}
-    add("tie_tail_gets_darker", got == want and all(lit[n] == (0, 0) for n in range(16) if n not in want) and not dev.m.asserts,
-        f"Mono 1, tied 1 to 5, 7 into 8 on another note, 10 into nothing: {lit}")
-    dev.m.uc.mem_write(live + 0x30 + 12 * 11 + 1, bytes([127]))
-    for _ in range(2):
-        dev.m.send([4, 11, 0, 100, 1])
-        dev.run(0.1)
-        dev.m.send([4, 11, 0, 0, 0])
-        dev.run(0.3)
-    add("tie_tail_follows_an_edit", pad(dev, 12) == (127, 127) and pad(dev, 11) == (255, 0) and not dev.m.asserts,
-        f"step 12 tied, pad 12 sent again: pad 12 {pad(dev, 11)}, pad 13 {pad(dev, 12)}")
-    poly, _, lit = steps(0, 2, {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])})
-    added = [(255, 255), (191, 191), (255, 255), (255, 255), (127, 127), (63, 63)]
-    add("tie_tails_add_up", lit[:6] == added and not poly.m.asserts,
-        f"Poly 1, one note over steps 1 to 4, one over 3 to 6: {lit[:6]}, want {added} (step 3 a trigger, step 4 a quarter and three quarters)")
-    held, _, lit = steps(KILL)
-    add("tie_exit_held_is_stock", [n for n in range(16) if lit[n] == (255, 0)] == sorted(want)[1:] and lit[0] == (255, 255) and not held.m.asserts,
-        f"EXIT held at power-on: {lit}")
-    if synthaddr.is_synth(payload):
-        return      # the race below drives the Sampler's UART queue directly; the colour code it checks is the same on the synth
-    changing, live, _ = steps(0, 0, {i: (127, [61]) for i in range(64)})
-    manager = changing.u32(0xC0345A1C)
-    sent, full = [], []
-    producer = arm.assemble(f""".org 0x10000
-    push {{r4-r8, lr}}
-    mov r4, r0
-    mov r5, r1
-    mov r6, #4096
-    ldr r7, ={changing.a(0xC0087578):#x}
-    ldr r8, =0x10FF0
-produce:
-    mov r0, r4
-    mov r1, r5
-    mov lr, pc
-    bx r7
-    ldr r0, [r8]
-    cmp r0, #0
-    bne produced
-    subs r6, r6, #1
-    bne produce
-produced:
-    pop {{r4-r8, pc}}
-    .pool
-""").sections[0][1]
-    changing.m.uc.mem_map(0x10000, 0x1000)
-    changing.m.uc.mem_write(0x10000, producer)
-
-    def sending(uc, address, size, data):
-        if not sent:
-            uart = changing.m.uart[UART0]
-            uart["thre"], uart["busy"] = False, changing.m.time_ns + 2_000_000
-            sent.append("stalled")
-        message = changing.read(uc.reg_read(arm_const.UC_ARM_REG_R1), 3)
-        if message[0] == 0x2C and "edited" not in sent:
-            uc.mem_write(live + 0x30 + 16*12 + 1, bytes([126]))
-            sent.append("edited")
-
-    sender = changing.a(0xC0087578)        # the LED sender, the synth's from data/synth-map/
-    sender_hook = changing.m.uc.hook_add(UC_HOOK_CODE, sending, begin=sender, end=sender)
-    def queue_full(*args):
-        full.append(1)
-        changing.m.uc.mem_write(0x10FF0, struct.pack("<I", 1))
-
-    full_hook = changing.m.uc.hook_add(UC_HOOK_CODE, queue_full,
-                                      begin=changing.m.profile.tx_full, end=changing.m.profile.tx_full)
-    try:
-        changing.call(0x10000, changing.u32(manager+0xB54), 0x10FF4)
-        changing.m.uc.mem_write(0xC018BF3C, struct.pack("<I", 1))
-        changing.call(changing.a(0xC00875F4), manager, 0x2C, 1)
-        changing.run(0.3)
-    finally:
-        changing.m.uc.hook_del(sender_hook)
-        changing.m.uc.hook_del(full_hook)
-        changing.m.uc.ctl_flush_tb()
-    add("tie_unseen_edit_during_full_queue", sent == ["stalled", "edited"] and bool(full)
-        and pad(changing, 15) == (29, 29) and not changing.m.asserts,
-        f"edit outside the visible bar while sending: {sent}, full queue {len(full)}, pad 16 {pad(changing,15)}")
+        return dev, [pad(dev, n) for n in range(16)]
+    mono = {0: (127, [61]), 1: (127, [61]), 2: (127, [61]), 3: (127, [61]), 4: (60, [61]), 6: (127, [61]), 7: (60, [65]),
+            9: (127, [61]), 11: (60, [61]), 12: (60, [61])}
+    poly = {0: (127, [61]), 1: (127, [61]), 2: (127, [61, 65]), 3: (127, [61, 65]), 4: (127, [65]), 5: (60, [65])}
+    for name, voice, plan in (("mono", 0, mono), ("poly", 2, poly)):
+        dev, lit = steps(0, voice, plan)
+        _, stock = steps(KILL, voice, plan)
+        want = [((255, 255) if n == 0 else (255, 0)) if n in plan else (0, 0) for n in range(16)]
+        add(f"tie_no_tail_{name}", lit == stock == want and not dev.m.asserts,
+            f"{name}, tied steps: {lit}, EXIT held at power-on {stock}, want {want}")
 
 
 def invert_cases(payload, flash=None):
@@ -2912,8 +3134,8 @@ def knob_leds_cases(payload, flash=None):
     add("file_holds_on", extras == 1 and knobs(again)[1:] == stock[1:], f"byte 5 {extras:#x}, knob LEDs {knobs(again)}")
 
     # power save (device test 15.11.: dark in power save whatever KNOB LEDS said, ON did not bring them back): while the firmware
-    # dims, ON shows them dimmed like every other LED (75 percent when LED DIMMING was never set), OFF keeps them dark
-    quarter = lambda d: [pad_colors.led_dim(v, 0) for v in wanted(d)]
+    # dims, ON shows them dimmed like every other LED (step 3 when LED DIMMING was never set), OFF keeps them dark
+    quarter = lambda d: [pad_colors.led_dim(v, pad_colors.LED_DIM_DEFAULT) for v in wanted(d)]
     lit = boot(payload, flash, files=meter_file, adapter=True, seconds=wait)
     goto_group(lit, GROUP_LED, 8)
     lit.call(pad_colors.DIM_SWITCH, 1)
@@ -4205,12 +4427,26 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--patched", required=True)
     parser.add_argument("--flash", nargs="*")
+    parser.add_argument("--only", help="comma-separated case part names, or du_groups for all group cases")
     args = parser.parse_args()
     payload = Path(args.patched).read_bytes()[HEADER:]
     flash = load_flash(args.flash) if args.flash else None
     # The same tasks as in check.py (without the calibration), side by side and kept as there (taskcache.py)
     tasks = [("menu_cases", "cases_task", (i,)) for i in range(len(CASES_PARTS))] + [("menu_cases", "settings_cases_task", ())]
     tasks += [("menu_cases", "look_cases_task", (i,)) for i in range(LOOK_PARTS - 1)]
+    if args.only:
+        wanted = set(args.only.split(","))
+        known = {part.__name__: i for i, part in enumerate(CASES_PARTS)}
+        known.update({"settings_cases": "settings"})
+        unknown = wanted - set(known) - {"du_groups"}
+        if unknown:
+            parser.error("unknown case parts: " + ", ".join(sorted(unknown)))
+        selected = {i for name, i in known.items() if name in wanted and isinstance(i, int)}
+        if "du_groups" in wanted:
+            selected.update(i for name, i in known.items() if name.startswith("du_groups"))
+        tasks = [("menu_cases", "cases_task", (i,)) for i in sorted(selected)]
+        if "settings_cases" in wanted:
+            tasks.append(("menu_cases", "settings_cases_task", ()))
     data = {"payload": payload, "flash": flash, "base": Path(args.base).read_bytes()[HEADER:]}
     result = [c for part in parallel.run_tasks(tasks, data, cache="check") for c in part]
     print(json.dumps(result, indent=1))

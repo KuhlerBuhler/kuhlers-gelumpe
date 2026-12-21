@@ -35,10 +35,10 @@
 - **Is it safe?** The app checks the new firmware in the emulator before making it available. That catches many errors, but it cannot guarantee the result on every real device. Back up your original firmware and your data first. Hold **EXIT while powering on** (the [emergency switch](docs/glossary.en.md#notschalter)) to start without BLECHTRIBE and reinstall your original firmware.
 - **Do I need a computer?** Yes, once to patch the file. You can use the Electribe without the computer afterwards.
 - **Are samples included?** No. BLECHTRIBE contains no samples. Your own samples stay on your card. On the first start, the Electribe offers to take over your existing sample folder.
-- **Does it work on the blue Electribe?** Yes, with fewer features. See the table below.
+- **Does it work on the blue Electribe?** Yes, BLECHTRIBE runs on blue Electribes, with fewer features. See the table below. I own a red one myself: new features for the blue are checked in the emulator, and testers with a blue Electribe try them on the device.
 - **Blue Electribe: where are my exports?** In `KORG/blechtribe/`, no longer in `KORG/electribe/`. On the first start, the Electribe offers to copy `KORG/electribe/` there.
 - **Do I need [Hacktribe](docs/glossary.en.md#hacktribe)?** No. BLECHTRIBE runs directly on Korg's original. If you already run Hacktribe, you can install BLECHTRIBE on top of it and keep Hacktribe's own features. Patching Korg's original firmware does not add Hacktribe's features.
-- **How do I make my own effects?** Open the [**Baukasten**](docs/glossary.en.md#baukasten) in the app. Take a ready effect or build one from blocks, with names and real units. The export puts them on the SD card (red and blue), single ones also go live over USB (red and blue). Both need BLECHTRIBE. On the blue this is so far checked in the emulator only. An `.e2fx` file opens under BLECHTRIBE -> Baukasten -> Meine Effekte -> ".e2fx-Datei öffnen", or with a loaded firmware under BLECHTRIBE -> Presets -> "Preset-Datei laden".
+- **How do I make my own effects?** Open the [**Baukasten**](docs/glossary.en.md#baukasten) in the app. Take a ready effect or build one from blocks, with names and real units. The export puts them on the SD card (red and blue), single ones also go live over USB (red and blue), onto a slot of the menu or a free one past it up to 100, which the Electribe makes room for until it is switched off. Both need BLECHTRIBE. On the blue this is so far checked in the emulator only. An `.e2fx` file opens under BLECHTRIBE -> Baukasten -> Meine Effekte -> ".e2fx-Datei öffnen", or with a loaded firmware under BLECHTRIBE -> Presets -> "Preset-Datei laden".
 - **Windows: the app does not find my Electribe, although its MIDI ports are listed.** Korg's own USB-MIDI driver is probably installed; the Electribe's replies do not come through it. Remove it in Device Manager (the Electribe, "Uninstall device", with the driver) and restart Windows. Windows' own driver is enough. If the KORG Driver Setup Utility then offers to reinstall it, close it. The MIDI report in the settings says so too.
 - **I have an idea for the app or firmware.** [Write it down here](https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new?template=idea.yml). You need a GitHub account.
 
@@ -119,9 +119,11 @@ The main things in one sentence each. The table above shows which Electribe can 
 
 **Samples**
 
-- **Sample swap (new in 1.5, red):** very large sample libraries (over 25 MB) fit on the red Electribe. Only the samples the playing pattern needs are kept in memory, the rest stays on the card and is loaded when you switch patterns. Checked in the emulator, on a device only in part.
+- **Sample swap (new in 1.5, red):** very large sample libraries (over 25 MB) fit on the red Electribe. Only the samples the playing pattern needs are kept in memory, the rest stays on the card and is loaded when you switch patterns. This holds for small libraries too, the start loads only the first pattern. Checked in the emulator, on a device only in part.
 - **Sample category (new in 1.5, red):** in DATA UTILITY > SAMPLE EDIT you set one of 18 categories (kick, snare ...) for each sample, so SHIFT + OSC wheel jumps to it. The category reaches the card with EXPORT ALL SAMPLE. Checked in the emulator only.
 - **Samples on factory slots (new in 1.5, red):** IMPORT SAMPLE can now replace a factory sample: any slot from 19 up works as the target (from 275 with Hacktribe), not only 501 to 999.
+- **Draw a wave (new in 1.5, red):** sample 499 is called DRAWN WAVE and plays a wave you draw yourself. Pick it with the OSC wheel for a part, hold SHIFT and move your finger over the touchpad: the display shows the wave and you hear it right away. Each pattern has its own wave, WRITE saves it. While the selected part plays the drawn wave, the SHIFT key blinks. Without SHIFT the touchpad does what it always does. SHIFT + TAP rolls a random wave, the wave picture says "TAP: RANDOM" at the bottom. On 499, OSC EDIT is called WAVE BRIGHT and makes the wave brighter or darker: 32 keeps all overtones, 1 only the fundamental. The root note is C, and the wave starts as a sine. If your own sample is already on 499, it stays there. Checked in the emulator only.
+- **Preview while importing (new in 1.5, red):** in the file browser of DATA UTILITY > IMPORT SAMPLE every pad plays the WAV under the cursor while the sequencer is stopped. Red pads: not loaded yet, blue pads: loaded. Longer files play for at most 5 seconds. Only a pad press loads; turning on before it finishes cancels the load. When the sample memory is full, the sample swap makes room and loads what it moved out again later. The screen says DSP FULL only when everything loaded belongs to the running pattern. The pattern, the selected part and the card stay as they were.
 - **Your own samples on the blue (new in 1.5):** at power-on the blue Electribe loads your samples from the sample file on the card, and they show up as the oscillator group `[User]`. Up to 64 samples, about one minute in total. Add them on the Samples page of the app (switch to blue), or take a WAV on the device with DATA UTILITY > IMPORT SAMPLE, it then plays right away. DATA UTILITY > SAMPLE EDIT sets start, loop, end, tune, level and the new REVERSE. Checked in the emulator only.
 - **Stereo samples:** a stereo sample takes only one pad, so the pad next to it plays its own sample again (red, can be turned off under BLECH > FEATURES > STEREO 1 PAD).
 - **Samples in the app:** on the Samples page you see the samples on your Electribe, add WAV files and remove samples, either with a card reader or directly over the USB cable.
@@ -130,7 +132,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 
 - **Sync groups:** several patterns with the same group number play as one, for more than 128 steps. Long samples keep ringing across the switch, and live changes such as pitch or modulation carry over to the next pattern.
 - **Look at a pattern while one plays:** while playing, turning the wheel shows the next pattern with its tempo. You can play it and pull single parts into the running pattern before you confirm the switch with MENU.
-- **Patterns folder (new in 1.5, red):** patterns are exported and imported in `KORG/blechtribe/Patterns/`. If the backup `electribe_sampler_allpattern.e2sallpat` is in there, the Electribe loads it at every start. After saving on the device, export again, otherwise the next start brings back the state of the file. Checked in the emulator only.
+- **Patterns folder (new in 1.5, red):** patterns are exported and imported in `KORG/blechtribe/Patterns/`. The start loads no pattern file; to restore a backup, use DATA UTILITY > IMPORT ALL PATTERN. Checked in the emulator only.
 - **MFX 2:** each of the two master effects remembers its own MFX HOLD state and pad position (new in 1.5, red).
 
 **Effects**
@@ -170,7 +172,7 @@ On the sampler, BLECHTRIBE includes the BLECH menu, plugins, display and LED col
 
 ## For tinkerers
 
-GELUMPE is the app behind BLECHTRIBE: an editor, emulator and firmware patcher for the Electribe 2. The blue Electribe has a separate Synth set; its tested scope and remaining limits are in the [Synth measurement](docs/messungen/2026-10-16-blech-synth.md).
+GELUMPE is the app behind BLECHTRIBE: an editor, emulator and firmware patcher for the Electribe 2. The blue Electribe has its own Synth set; what it covers is on the page [The blue Electribe](docs/hintergrund/blau.md) (German).
 
 ## Who I am
 
@@ -214,6 +216,17 @@ xattr -dr com.apple.quarantine "/Applications/Kuhlers GELUMPE.app"
 
 On Windows, SmartScreen shows a warning: "More info", then "Run anyway". The `-setup.exe` carries
 WebView2 and installs it when it is missing (e.g. on Windows 10), without needing the internet.
+
+### Test the beta
+
+To try new things before everyone else, switch on "Install beta versions" in the app's settings. A beta is the newest
+test version before it is finished, and it can still have bugs. With the switch on, the app gets every new beta by
+itself, and the firmware patcher builds BLECHTRIBE as a beta (BLECH > VERSION then shows, for example, "BLECH 1.5
+BETA"). You no longer need patch files from Discord for this.
+
+- Install app 1.5 by hand once. From that version on it updates itself, to the betas too.
+- If you switch it off again, the beta stays until a finished version newer than it comes out. That one then comes by
+  itself. Going back to an older version only works by installing it by hand.
 
 ## Quick start from source
 
@@ -283,6 +296,12 @@ The emulator runs the real firmware as a local service, and the page shows an op
 virtual SD card. It produces no sound and does not replace listening, but you can try everything before a
 device sees it. More: [docs/emulator.md](docs/emulator.md) (German). The firmware's key combinations are in
 [docs/tastenkombinationen.md](docs/tastenkombinationen.md) (German).
+
+With your Electribe on the cable and connected, the drawing shows its display, and the drawing's keys, pads,
+knobs, encoders and touchpad go to your device, held keys such as SHIFT too. This needs BLECHTRIBE 1.3.8 or newer
+on the device; where it does not work (the blue Electribe, no BLECHTRIBE), the first press tells you why. The app reads the display again as
+soon as the last picture is in and right after every input; if it stops coming through, the page says so. Not yet
+checked on a device.
 
 ## Safety: before you put anything on the device
 

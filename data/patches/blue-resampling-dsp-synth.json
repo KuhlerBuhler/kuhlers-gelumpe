@@ -1,0 +1,61 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "blue-resampling-dsp",
+ "name": "Resampling blau: DSP schreibt die Aufnahme selbst in den Sample-Speicher",
+ "builds": [
+  "synth"
+ ],
+ "changes": [
+  {
+   "file": 1145078,
+   "bytes": "49e1f10109e100205100",
+   "expect": "b2f2913f334c2d9ad238f3f9f58ea2379d99365228120290727692921a2532da",
+   "note": "DSP 0xffa0185a: redirect to the resampling tap"
+  },
+  {
+   "file": 1145174,
+   "bytes": "49e1f10109e180205100",
+   "expect": "e6d7929a5d53d39578f86435ce9614d7afc01e4b90c4fef103b3251cccbb33a4",
+   "note": "DSP 0xffa018ba: redirect to the resampling tap"
+  },
+  {
+   "file": 1186020,
+   "bytes": "01005dad0020f1012001000000000000",
+   "expect": "ad2a259a8db0e75bc7445faaaebd004527746869b0e7724bcb64baa085dc5a82",
+   "note": "load descriptor for the own resampling DSP block"
+  },
+  {
+   "file": 1186036,
+   "bytes": "0bc43f0249e1f10109e10021089349b002900390079049e1a0ff09e16418510000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049e1f10109e1002128303130089149a010c0208683c688110bc43f0010c0218683c688110bc43f02084d094d085088b049024ca189a18c0906100432804d009660304cb105300e3044e1000004e10100605749e1a0ff09e1c41851000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000042524553000000000000000000000000018073ad0000a0ff0000000000000000",
+   "expect": "d7a0584afe942d1ce0065e1cd4ee75f2f33d12149886eab03463885a59250f3c",
+   "note": "own resampling DSP code, its control words, marker and the final boot header"
+  },
+  {
+   "file": 56832,
+   "bytes": "a41d0400",
+   "expect": "68b2ef72e7f393a32c374f21b9404d85e8bf8b3d9fe4ef1c2929b46253744e16",
+   "note": "the DSP upload length includes the resampling block"
+  }
+ ],
+ "startPhase": [
+  {
+   "file": 56832,
+   "length": 4,
+   "why": "the DSP uploader reads the upload length, with the own block, at start"
+  }
+ ],
+ "sources": {
+  "tools/patch/blue_resampling_dsp.py": "3c4f42d2af5075ff5d5b40113f7bc8067c49e612247a803f6861f22b54fbb4c3",
+  "tools/patch/blue_resampling_dsp.s": "52f4ef437609ed37d8793c2eb07f0144ce95b0e025baf70dbe056eca643363dd"
+ },
+ "ram": [],
+ "dspMemory": [
+  {
+   "at": "0x01F12000",
+   "length": 288,
+   "what": "resampling taps and one cache line of control words in DSP SDRAM",
+   "source": "tools/patch/blue_resampling_dsp.py:CODE"
+  }
+ ]
+}

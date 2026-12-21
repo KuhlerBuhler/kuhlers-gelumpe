@@ -99,10 +99,7 @@ class Run:
         self.dev.run(wait)
 
     def data_utility(self, n):
-        mc.go(self.dev, DATA_UTILITY)
-        self.press("menu")
-        for _ in range(n):
-            self.press("edit_next", 0.25)
+        mc.goto_du_function(self.dev, n)
 
 
 def pattern_page(r, screen, until):

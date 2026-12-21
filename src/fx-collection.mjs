@@ -259,3 +259,6 @@ export function firmwarePresets(vsb, units) {
   if (!pieces.length) return { ok: false, reason: "In dieser Datei sind keine Presets zu finden. Nimm eine SYSTEM.VSB der Electribe 2." };
   return { ok: true, pieces };
 }
+
+/** The ids already set on the other places of one kind, so a place offers only what is not used yet. */
+export const takenElsewhere = (slotMap, slot) => new Set(Object.entries(slotMap).filter(([s, id]) => Number(s) !== slot && id).map(([, id]) => id));

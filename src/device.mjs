@@ -14,9 +14,11 @@ import { syxEnc, syxDec, u32le, readU32le } from "./bytes.mjs";
 import { ramToFile, fileToRam, RAM_BASE } from "./layout.mjs";
 import { BLOCKS } from "./map/index.mjs";
 import EXEC from "../data/exec.mjs";
-import { BLECH, crc32 } from "./protocol.mjs";
+import { BLECH, crc32, pluginName } from "./protocol.mjs";
 import { refusal, RAM_WINDOW } from "./protect.mjs";
+import { allowedRegions } from "./plan.mjs";
 import { protectTable } from "./sysex-table.mjs";
+import { menuLength, presetRoom, setMenuLength } from "./presets.mjs";
 
 /** Where the emulator's firmware kept the LED table (measure:2026-10-14/led-zustand-ram); the stand-in starts with all LEDs dark. */
 const LED = BLOCKS.get("ledState");
@@ -31,6 +33,7 @@ const WORK_RAM = [
   ...SAMPLE_TABLES.map(t => ({ start: t.ram, size: t.count * t.stride })),
   { start: EXEC.stubAt, size: EXEC.stubSize },
   { start: LED.meta.pointer.at, size: 4 },
+  { start: LED.meta.synth.pointer.at, size: 4 },
   { start: LED_TABLE, size: LED.size },
 ];
 
@@ -103,10 +106,18 @@ export class SimDevice {
    * @param {boolean} [opts.doom] the firmware has the Doom files (FLAG_DOOM, bit 29 of a FILE offset); off, it is a BLECHTRIBE from before them
    * @param {boolean} [opts.fxWrite] FILE BEGIN takes e2sFx.all (FLAG_FX_WRITE); off, it is a BLECHTRIBE that only reads it
    * @param {boolean} [opts.pipeline] FILE READ STREAM and requests sent ahead (FLAG_PIPELINE); off, it is a BLECHTRIBE from before them
+   * @param {boolean} [opts.bootFiles] the firmware files of the boot menu (FLAG_BOOT_FILES): PLUGIN BEGIN with bit 31 writes "<name>.VSB" of the card map, FOLDER LIST lists the folder; off, a BLECHTRIBE from before them
+   * @param {boolean} [opts.mediaFiles] start images and loading animations (FLAG_MEDIA_FILES): PLUGIN BEGIN with bit 30 writes "Media/<name>.bmp" (bit 29: .blla) of the card map, FOLDER LIST with LIST_MEDIA lists them; off, a BLECHTRIBE from before them
+   * @param {boolean} [opts.fxSlot] FX SLOT grows the effect menus of the image on request (FLAG_FX_SLOT); off, a BLECHTRIBE from before it
+   * @param {boolean} [opts.stub] WRITE and EXEC reach the stub buffer (FLAG_STUB); off on the blue Electribe 2, a BLECHTRIBE from before it, whose table refuses the stub buffer
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, model = 0x24 } = {}) {
+  constructor({ image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, model = 0x24 } = {}) {
     this.model = model;
+    this.stub = stub || model !== 0x23;
+    this.fxSlot = fxSlot;
+    this.bootFiles = bootFiles && model !== 0x23;
+    this.mediaFiles = mediaFiles;
     this.pipeline = pipeline;
     /** The answers after the first one of a request that has several (FILE READ STREAM); a transport takes them with takeFollowUp() after handle(). */
     this.followUp = [];
@@ -124,7 +135,9 @@ export class SimDevice {
     this.faults = [];
     this.pendingWrite = null;
     this.work = WORK_RAM.map(w => ({ ...w, bytes: new Uint8Array(w.size) }));
-    this.work.find(w => w.start === LED.meta.pointer.at).bytes.set(u32le(LED_TABLE - LED.meta.offset));
+    // The blue Electribe 2 reaches the same LED table through its own pointer (data/map/screen.mjs).
+    const ledPointer = model === 0x23 ? LED.meta.synth.pointer.at : LED.meta.pointer.at;
+    this.work.find(w => w.start === ledPointer).bytes.set(u32le(LED_TABLE - LED.meta.offset));
     const leds = this.work.find(w => w.start === LED_TABLE).bytes;
     for (let i = 0; i < LED.meta.count; i++) leds[i * LED.meta.stride] = i;
     this.pattern = pattern ? Uint8Array.from(pattern) : blankPattern();
@@ -181,7 +194,7 @@ export class SimDevice {
     const cmd = body[5];
     const payload = syxDec(body.slice(6));
 
-    if ((cmd >= BLECH.INFO && cmd <= BLECH.FLASH) || cmd === BLECH.EXEC || (this.card && (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC || (this.pipeline && cmd === BLECH.FILE_READ_STREAM)))) return this.blech ? this.blechCommand(cmd, body.slice(6)) : null;
+    if ((cmd >= BLECH.INFO && cmd <= BLECH.FLASH) || cmd === BLECH.EXEC || (this.fxSlot && cmd === BLECH.FX_SLOT) || (this.card && (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC || (this.pipeline && cmd === BLECH.FILE_READ_STREAM) || ((this.bootFiles || this.mediaFiles) && (cmd === BLECH.PLUGIN_BEGIN || cmd === BLECH.FOLDER_LIST))))) return this.blech ? this.blechCommand(cmd, body.slice(6)) : null;
     // The firmware with BLECH drops Hacktribe's commands (tools/patch/blech_sysex.py); only EXIT at power-on lets them through.
     if (this.blech && cmd >= CMD.READ_RAM && cmd <= CMD.EXECUTE) return null;
     if (!this.hacktribe && cmd >= CMD.READ_RAM && cmd <= 0x58) return this.unknown(cmd);
@@ -223,7 +236,9 @@ export class SimDevice {
   blechStatus(op, addr, length) {
     // The firmware tests the window first, so the loader and the DSP ports, which lie outside it, are out of range rather than refused.
     if (length < 1 || length > this.blech.maxBlock || addr < RAM_WINDOW.start || addr + length > RAM_WINDOW.end) return BLECH.STATUS.RANGE;
-    return refusal({ space: "ram", op, addr, length }, { build: this.blech.build }) ? BLECH.STATUS.REFUSED : BLECH.STATUS.OK;
+    // A blue BLECHTRIBE from before FLAG_STUB: its table opened the effect records alone.
+    const declared = this.stub ? undefined : allowedRegions({ build: this.blech.build }).filter(r => r.what !== "stub buffer");
+    return refusal({ space: "ram", op, addr, length }, { build: this.blech.build, declared }) ? BLECH.STATUS.REFUSED : BLECH.STATUS.OK;
   }
 
   blechReply(func, ...values) {
@@ -239,13 +254,15 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.stub ? BLECH.FLAG_STUB : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
     }
     if (cmd === BLECH.FLASH) return this.blechFlash(payload);
     if (cmd === BLECH.EXEC) return this.blechExec(payload);
     if (cmd === BLECH.FILE_COPY || cmd === BLECH.FILE_DELETE || cmd === BLECH.FILE_CRC) return this.sampleCommand(cmd, payload);
     if (cmd === BLECH.FILE_READ_STREAM) return this.fileStream(payload);
+    if (cmd === BLECH.PLUGIN_BEGIN || cmd === BLECH.FOLDER_LIST) return this.bootCommand(cmd, payload);
+    if (cmd === BLECH.FX_SLOT) return this.fxSlotCommand(payload);
     if (cmd === BLECH.FILE_READ || cmd === BLECH.FILE_BEGIN || (cmd === BLECH.DATA && this.blechPending?.file)) return this.fileCommand(cmd, payload);
     if (!this.image) {
       this.fault("no-image", "the simulation was started without a firmware image, so BLECH's commands have no RAM to work on.");
@@ -391,6 +408,98 @@ export class SimDevice {
     next.set(bytes, addr);
     this.card.set(file, next);
     return this.blechReply(BLECH.R_DATA, BLECH.STATUS.OK, addr, length, crc32(next.subarray(addr, addr + length)));
+  }
+
+  /**
+   * The firmware files of the boot menu (tools/patch/blech_sysex.py boot_code), as "<name>.VSB" of the card map beside SYSTEM.VSB: PLUGIN BEGIN
+   * with bit 31 declares a write (a plugin name, never SYSTEM in any case, up to FILE_LIMIT), with length 0 it deletes the file; FOLDER LIST
+   * answers the folder's entries (".", "..", then the files) one at a time. A plugin file without bit 31 is no part of this stand-in.
+   */
+  bootCommand(cmd, payload) {
+    const word = i => readU32le(payload, i * 4);
+    const S = BLECH.STATUS;
+    if (cmd === BLECH.FOLDER_LIST) {
+      const index = word(0);
+      const media = this.mediaFiles && word(1) === BLECH.LIST_MEDIA;
+      if (!media && !this.bootFiles) return null;
+      const files = media
+        ? [...this.card.keys()].filter(k => /^Media\/[^/]+$/i.test(k)).map(k => [k.slice(6), this.card.get(k).length, 0x20])
+        : [...this.card.keys()].filter(k => /^(ORIGINAL\.BIN|[^/]+\.VSB)$/i.test(k)).map(k => [k, this.card.get(k).length, 0x20]);
+      if (media && !files.length && ![...this.card.keys()].some(k => /^Media\//i.test(k))) {
+        const out = new Uint8Array(16 + BLECH.LIST_NAME);
+        out.set([S.FILE, index, 0, 5].flatMap(u32le));   // FR_NO_PATH: the card has no Media folder yet
+        return [0xf0, ...this.head, BLECH.R_FOLDER_LIST, ...syxEnc([...out]), 0xf7];
+      }
+      const rows = [[".", 0, 0x10], ["..", 0, 0x10], ...files];
+      const out = new Uint8Array(16 + BLECH.LIST_NAME);
+      const row = rows[index];
+      const status = index >= 0x10000 || !row ? S.RANGE : S.OK;
+      out.set([status, index, row && !status ? row[1] : 0, row && !status ? row[2] : 0].flatMap(u32le));
+      if (!status) out.set(Array.from(row[0].slice(0, BLECH.LIST_NAME - 1), c => c.charCodeAt(0)), 16);
+      return [0xf0, ...this.head, BLECH.R_FOLDER_LIST, ...syxEnc([...out]), 0xf7];
+    }
+    this.blechPending = null;
+    const [offset, length, crc] = [word(0), word(1), word(2)];
+    const raw = payload.slice(12, 12 + BLECH.NAME_MAX);
+    const end = raw.indexOf(0);
+    const name = String.fromCharCode(...(end < 0 ? raw : raw.slice(0, end)));
+    if (this.mediaFiles && offset & BLECH.FILE_MEDIA) return this.mediaBegin(offset, length, crc, name, raw);
+    if (!this.bootFiles) return null;
+    const plain = (offset & ~BLECH.FILE_OTHER) >>> 0;
+    const ok = offset & BLECH.FILE_OTHER && pluginName(name) && raw.slice(name.length).every(b => b === 0) && name.toUpperCase() !== "SYSTEM" && plain + length <= BLECH.FILE_LIMIT;
+    if (!ok) return this.blechReply(BLECH.R_FILE_BEGIN, S.RANGE, plain, length);
+    const file = `${name}.VSB`;
+    if (length === 0) {
+      const had = [...this.card.keys()].find(k => k.toUpperCase() === file.toUpperCase());
+      if (had) this.card.delete(had);
+      return this.blechReply(BLECH.R_FILE_BEGIN, had ? S.OK : S.FILE, plain, 0);
+    }
+    if (length > this.blech.maxBlock) return this.blechReply(BLECH.R_FILE_BEGIN, S.RANGE, plain, length);
+    this.blechPending = { file, addr: plain, length, crc };
+    return this.blechReply(BLECH.R_FILE_BEGIN, S.OK, plain, length);
+  }
+
+  /**
+   * PLUGIN BEGIN with bit 30 (tools/patch/blech_sysex.py media_name): "Media/<name>.bmp", with bit 29 ".blla", of the card map; a plugin name,
+   * offset plus length up to MEDIA_LIMIT, never bit 31 as well. Length 0 deletes the file; on the blue Electribe 2, whose card code has no
+   * delete, the file is left empty instead (a missing one is made empty), as the firmware does.
+   */
+  mediaBegin(offset, length, crc, name, raw) {
+    const S = BLECH.STATUS;
+    const plain = (offset & ~(BLECH.FILE_MEDIA | BLECH.FILE_BLLA)) >>> 0;
+    if (!pluginName(name) || !raw.slice(name.length).every(b => b === 0)) return this.blechReply(BLECH.R_FILE_BEGIN, S.RANGE, offset, length);
+    // a range or bit 31 the firmware refuses ends in boot_name, which answers 0x7FFFFFFF as the offset
+    if (offset & BLECH.FILE_OTHER || plain + length > BLECH.MEDIA_LIMIT) return this.blechReply(BLECH.R_FILE_BEGIN, S.RANGE, 0x7fffffff, length);
+    const file = `Media/${name}${offset & BLECH.FILE_BLLA ? ".blla" : ".bmp"}`;
+    if (length === 0) {
+      const had = [...this.card.keys()].find(k => k.toUpperCase() === file.toUpperCase());
+      if (this.model === 0x23) {
+        this.card.set(had ?? file, new Uint8Array(0));
+        return this.blechReply(BLECH.R_FILE_BEGIN, S.OK, plain, 0);
+      }
+      if (had) this.card.delete(had);
+      return this.blechReply(BLECH.R_FILE_BEGIN, had ? S.OK : S.FILE, plain, 0);
+    }
+    if (length > this.blech.maxBlock) return this.blechReply(BLECH.R_FILE_BEGIN, S.RANGE, plain, length);
+    this.blechPending = { file, addr: plain, length, crc };
+    return this.blechReply(BLECH.R_FILE_BEGIN, S.OK, plain, length);
+  }
+
+  /**
+   * FX SLOT like tools/patch/fx_card.s fx_slot_request: kind 1 (inserts) or 2 (masters) and a place 1 to FX_SLOTS, else out of range; an
+   * image without the preset tables of the BLECH patch is refused; otherwise its menu grows to the place, never shorter. The answer carries the length now.
+   */
+  fxSlotCommand(payload) {
+    if (payload.length < 8) return null;
+    const [kind, slot] = [readU32le(payload, 0), readU32le(payload, 4)];
+    const name = { 1: "ifx", 2: "mfx" }[kind];
+    const room = name && this.image ? presetRoom(this.image.bytes, name) : null;
+    let status = BLECH.STATUS.OK;
+    if (!name || slot < 1 || slot > BLECH.FX_SLOTS) status = BLECH.STATUS.RANGE;
+    else if (!room?.agreed || !room.patched) status = BLECH.STATUS.REFUSED;
+    else if (slot > room.count) setMenuLength(this.image.bytes, name, slot);
+    const count = room ? menuLength(this.image.bytes, name).value : 0;
+    return this.blechReply(BLECH.R_FX_SLOT, status, kind, slot, count);
   }
 
   /**

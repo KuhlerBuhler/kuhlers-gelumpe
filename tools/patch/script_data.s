@@ -166,7 +166,7 @@ data_take_name:
     mov r1, sp
     mov r2, #1
     ldr r12, =FS_OPEN
-    blx r12
+    bl card_call
     mov r1, #0
     cmp r0, #FR_NO_FILE
     cmpne r0, #FR_NO_PATH
@@ -178,11 +178,11 @@ data_take_name:
     ldr r2, =SCRIPT_DATA_FILE_BYTES
     add r3, r7, #CARD_BR
     ldr r12, =FS_READ
-    blx r12
+    bl card_call
     mov r8, r0
     add r0, r7, #CARD_FIL
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r8, #0
     bne data_take_unknown
     ldr r1, [r7, #CARD_BR]
@@ -292,11 +292,11 @@ script_data_flush:
     ldr r2, [r5, #DF_SIZE]
     add r3, r7, #CARD_BR
     ldr r12, =FS_WRITE
-    blx r12
+    bl card_call
     mov r4, r0
     add r0, r7, #CARD_FIL
     ldr r12, =FS_CLOSE
-    blx r12
+    bl card_call
     cmp r4, #0
     bne data_flush_done
     ldr r0, [r7, #CARD_BR]

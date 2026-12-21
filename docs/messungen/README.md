@@ -30,7 +30,7 @@ Eingebaute Funktionen der Firmware: Pads, Tasten, Vorschau, Sync Group, Energie.
 - [Energiesparmodus: LEDs gedimmt](2026-10-18-energiesparen-leds.md)
 - [Ruhender Insert-Effekt (2026-10-18)](2026-10-18-ifx-ruht.md)
 - [EXIT-Shortcuts: speichern und Part zurücksetzen (19.10.)](2026-10-19-exit-shortcuts.md)
-- [Gate-Schweif: gehaltene Noten auf den Step-Pads (19.10.)](2026-10-19-gate-schweif.md)
+- [Gate-Schweif: gehaltene Noten auf den Step-Pads (19.10.), in 1.5 ausgebaut](2026-10-19-gate-schweif.md)
 - [Notenassistent: Helligkeit nach Passung, stehen lassen und ausblenden (19.10.)](2026-10-19-notenassistent-helligkeit.md)
 - [Poly-Steps mit mehreren Noten in Pink](2026-10-19-poly-pads-pink.md)
 - [Sync Groups: Patterns verketten, Live-Änderungen mitnehmen (19.10.)](2026-10-19-sync-groups.md)
@@ -88,7 +88,8 @@ Felder des Pattern-Blocks, der Parts und der Global-Einstellungen, wie sie die G
 - [Live-Schreibwege: Pattern, Parts und Global](2026-11-03-live-schreibwege.md)
 - [Plugin API 20: die Globals als Blätter von `korg.global`](2026-11-05-plugin-api20-globals.md)
 - [Step-Trigger (Byte 3): wann er zählt, mit Voice Assign, im Emulator](2026-11-06-step-trigger.md)
-- [Patterns-Ordner: Export, Import-Browser, Laden beim Start (14.11.)](2026-11-14-patterns-ordner.md)
+- [Patterns-Ordner: Export, Import-Browser (14.11.)](2026-11-14-patterns-ordner.md)
+- [CUT und CUT BY: eine Part beendet andere (Part-Bytes 46 und 47), im Emulator (07.12.)](2026-12-07-cut-gruppen.md)
 
 ## Effekte und DSP
 
@@ -132,6 +133,7 @@ Insert- und Master-Effekte, zweite Stufe, Pegel und der DSP selbst.
 - [DSP-SDRAM am roten Gerät: zwei vollständige Lesevergleiche](2026-11-22-dsp-sdram-am-geraet.md)
 - [IFX-Last im DSP: Zyklen je Part-Zustand, Schalter 0 spart den IFX, IFX ON = 0 nicht, im Simulator](2026-11-24-ifx-dsp-last.md)
 - [Looper: erster Griff nach dem MFX-Wechsel macht stumm, im Emulator nicht nachgestellt](2026-11-27-looper-erster-griff.md)
+- [Ruhe-Takt: ein Part, dessen Werte stehen, wird nur bei jedem 8. Besuch aufgefrischt, Last und DSP-Nachrichten im Emulator](2026-12-03-voice-refresh.md)
 
 ## SysEx, USB und Transport
 
@@ -188,6 +190,7 @@ Adressräume, Stacks, Flash-Aufbau, Samples und der Zustand im RAM.
 - [Kartentausch bringt die ganze Einstellungsdatei mit (12.11.)](2026-11-12-karte-spaeter-einstellungen.md)
 - [BLECH-Einstellungen ohne Karte im Flash (13.11.)](2026-11-13-einstellungen-flash.md)
 - [IMPORT SAMPLE auf Werks-Slots](2026-11-16-import-werks-slots.md)
+- [IMPORT SAMPLE: eigener Pfadzustand und KORG-Zugriff, im Emulator geprüft](2026-12-09-import-browser-pfad.md)
 - [Platz für weitere ARM- und DSP-Funktionen](2026-11-20-firmware-speicherbudget.md)
 - [Sample-Kategorie in SAMPLE EDIT](2026-11-21-sample-kategorie.md)
 
@@ -257,6 +260,8 @@ Boot, Bedienfeld, LEDs, Takt und Tempo des Emulators, Korgs Original und die bla
 ## BLECH-Menü und Funktionen
 
 Das BLECH-Menü und die eingebauten Funktionen der Firmware.
+
+- [DATA UTILITY: Gruppen, eingeschränkte Liste und Korgs Rückwege (01.12.)](2026-12-01-data-utility-gruppen.md)
 
 - [BLECH Anpassung: untere LEDs und Display-Licht](2026-10-14-blech-anpassung.md)
 - [BLECH Menü: eigener Bildschirm 0x2D im Edit Ring](2026-10-14-blech-menue.md)

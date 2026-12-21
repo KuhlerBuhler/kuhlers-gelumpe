@@ -29,8 +29,7 @@ runs:
         BUILD: ${{ inputs.build == 'true' && steps.cache.outputs.cache-hit != 'true' }}
       run: |
         if [ "$BUILD" = true ]; then
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq libglib2.0-dev libpixman-1-dev libzstd-dev pkg-config texinfo bison flex >/dev/null
+          sudo tools/ci/apt-install.sh -qq libglib2.0-dev libpixman-1-dev libzstd-dev pkg-config texinfo bison flex >/dev/null
           python3 tools/dsp/build_qemu.py ~/gelumpe-dsp/worker --jobs 4
         elif [ -x ~/gelumpe-dsp/worker/qemu-bfin-worker ]; then
           sudo apt-get install -y -qq libglib2.0-0t64 libpixman-1-0 >/dev/null

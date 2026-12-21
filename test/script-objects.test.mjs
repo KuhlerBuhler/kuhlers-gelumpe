@@ -156,7 +156,7 @@ test("the range of a leaf is the range the page's dial runs through", () => {
   assert.deepEqual(["still", "low", "mid", "loud"].map(top), [signed("METER_OFF"), 7, 7, signed("METER_RAINBOW")]);
   assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.features.tapMotion").max, 2);
   assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.features.initPattern").max, 250);
-  assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.customizations.powerSave.ledDimming").max, MENU_S.match(/^led_dim_percent:[^]*?\.byte ([^\n]+)/m)[1].split(",").length - 1);
+  assert.equal(OBJECT_BY_PATH.get("korg.menu.blech.customizations.powerSave.ledDimming").max, MENU_S.match(/^led_dim_code:[^]*?\.byte ([^\n]+)/m)[1].split(",").length - 1);
 });
 
 test("the bases of the table are the ones script_objects.s knows by number", () => {

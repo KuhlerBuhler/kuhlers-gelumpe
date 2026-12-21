@@ -6,7 +6,7 @@ name: Automerge
 
 on:
   workflow_run:
-    workflows: [Test, Verify patches, Korg data guard, Update pull requests, Build apps, Release, Container image, Discord release, Sync develop]
+    workflows: [Test, Verify patches, Korg data guard, Update pull requests, Build apps, Release, Container image, Discord release, Sync develop, Beta]
     types: [completed]
     branches-ignore: [main, develop, "release/**", "v[0-9]*"]
   check_run:
