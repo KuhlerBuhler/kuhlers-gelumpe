@@ -143,7 +143,8 @@ Link a technical term to the glossary on its first use in a page (`[VSB](glossar
 `glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
 languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
 index lists the `.en.md` twin where one exists, else the German page.
-They name no person other than in the sentence that explains the project name, and they carry no
+The privacy and provider-notice drafts may contain the explicitly approved public operator name and contact address.
+Other docs name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
 `korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.

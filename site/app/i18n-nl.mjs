@@ -2249,7 +2249,6 @@ export default {
   "usbupdate.noBlech": "Op de Electribe staat nog geen BLECHTRIBE. De eerste keer kan alleen met de SD-kaart: kaart in de computer, bestand patchen, terug op de kaart. Daarna gaat het via USB.",
   "usbupdate.tooOld": "De BLECHTRIBE op je Electribe is te oud voor updates via USB. Doe deze ene update nog met de SD-kaart, daarna gaat het via USB.",
   "usbupdate.notConnected": "De Electribe is niet verbonden. Sluit hem via USB aan en zet hem aan. Zet dan bovenaan in het gebied Emulator „Echt apparaat” aan, de app verbindt ermee.",
-  "usbupdate.noVsb": "Op de SD-kaart ontbreekt het bestand SYSTEM.VSB in de map KORG › jouw map › System. Zet je firmwarebestand daar één keer neer en probeer het nog eens.",
   "usbupdate.verify": "De firmware is niet volledig op de SD-kaart aangekomen. Het bestand daar is daarom leeggemaakt, zodat SOFTWARE UPDATE niets kapots installeert. Steek de USB-kabel goed in en probeer het opnieuw.",
   "usbupdate.pluginsTooOld": "De BLECHTRIBE op je Electribe is te oud voor plugins via USB. Zet één keer de nieuwe firmware erop, daarna werkt het.",
   "usbupdate.noPluginFolder": "De SD-kaart neemt het bestand niet aan. Maak op de kaart de map KORG › blechtribe › Plugin aan (de Electribe doet dat niet zelf) en probeer het nog eens.",

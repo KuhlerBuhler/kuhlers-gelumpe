@@ -1038,7 +1038,7 @@
       },
       "code3": {
         "at": "0xC0187800",
-        "length": 2024,
+        "length": 2044,
         "size": 2048
       },
       "store": {
@@ -1098,7 +1098,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109196,
+        "length": 109272,
         "size": 130304
       },
       "more4": {
@@ -1228,8 +1228,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 564,
-        "size": 564
+        "length": 560,
+        "size": 560
+      },
+      "state_write_clock": {
+        "at": "0xC018FEF4",
+        "length": 4,
+        "size": 4
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1298,7 +1303,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 101240,
+        "length": 101316,
         "size": 130304
       },
       "more4": {
@@ -1428,8 +1433,13 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 1992,
-        "size": 1992
+        "length": 1988,
+        "size": 1988
+      },
+      "state_write_clock": {
+        "at": "0xC018FEF4",
+        "length": 4,
+        "size": 4
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
@@ -1503,7 +1513,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109196,
+        "length": 109272,
         "size": 130304
       },
       "more4": {
@@ -1633,8 +1643,13 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 564,
-        "size": 564
+        "length": 560,
+        "size": 560
+      },
+      "state_write_clock": {
+        "at": "0xC018FEF4",
+        "length": 4,
+        "size": 4
       },
       "state_card_lock": {
         "at": "0xC018FEF8",

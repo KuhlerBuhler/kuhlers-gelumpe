@@ -193,7 +193,13 @@ is lost and counted. A knob that is turned again at once keeps only its last val
 frame may run 5 ms in total; a plugin that goes over is switched off. A single handler over 0.5 ms is a
 warning. The time `korg.file.frame`, `read`, `write`, `count`, `name` and `picture` spend reading the card counts neither
 against the 5 ms nor the warning, up to 50 ms of it per frame; beyond that it counts again (measured in the
-emulator: 9 ms for one picture in every frame, the plugin stays on). Only the plugin that runs over is switched off: the other plugins, the remaining inputs and the
+emulator: 9 ms for one picture in every frame, the plugin stays on). Neither does the time the firmware spends in its own
+path of a control in `korg.knob`, `korg.play`, `korg.stop`, `korg.pattern`, `korg.tempo`, `korg.part`, `korg.mute`,
+`korg.seq.setPartValue`, `korg.seq.setPatternValue`, `korg.set`, `korg.motion.clearLane`, `clearPart`, `clearMfx`,
+`korg.pattern.write` and `korg.part.copy`, up to 20 ms of it per frame. All plugins share these 20 ms, as they share the 50 ms of the card.
+Beyond that the time counts against the 5 ms again: when the writes of one frame take more than 20 ms the plugin is switched
+off, below that it is not (measured in the emulator with an empty pattern: at most 1 ms per call, `korg.part.copy` 0.96 ms,
+`korg.knob` 0.32 ms). Only the plugin that runs over is switched off: the other plugins, the remaining inputs and the
 frame handler carry on in the next frame, and events already delivered are not repeated. Handlers that
 have not started yet when the time runs out are postponed and stay on.
 

@@ -8,7 +8,7 @@ RUNTIME_FIELDS = dict(head=0, tail=4, arena=8, size=12, used=16, overflow=20,
     codeSize=52, lineCount=56, vars=60, started=64, ops=68, cost=72, offset=76,
     callDepth=80, event=84, entry=88, handled=92)
 
-def build(include, origin=0x100000, glue=None):
+def build(include, origin=0x100000, glue=None, write_timed=0):
     constants, tables = include.split('.align 4', 1)
     layout = '\n'.join(f'.equ RT_{k.upper()}, {v}' for k, v in RUNTIME_FIELDS.items())
     layout += '''
@@ -31,6 +31,8 @@ def build(include, origin=0x100000, glue=None):
 '''
     layout += '\n'+ '\n'.join(f'.equ RT_{name}, SCRIPT_CONTROL_{name}' for name in ['ARMED','READY','RING_HEAD','RING_TAIL','FRAME_START','FRAME_ACTIVE','CURSOR_ENTRY','CURSOR_EVENT','CURSOR_ARGS','CURSOR_RING_END','CURSOR_PHASE','CAPTURE_MASK','FRAMES','PAUSED'])+'\n'
     source = constants+'\n'+layout+'\n'+Path(__file__).with_suffix('.s').read_text()
+    # script_media.s:write_timed; a VM built without the hooks (or before them) runs the glue untimed (api_untimed)
+    source = source.replace('=GLUE_WRITE_TIMED', f'={write_timed:#x}' if write_timed else '=api_untimed')
     source += arithmetic_source()+errors_source()+'\n.align 4\n'+tables
     code = assemble(source, origin=origin)
     if glue:

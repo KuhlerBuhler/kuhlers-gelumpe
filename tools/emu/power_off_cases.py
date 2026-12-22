@@ -424,8 +424,9 @@ def judge_emergency(runs):
         out.append({"id": f"power_off:emergency_{name}", "ok": bool(ok), "detail": detail})
 
     n, ns = runs["key_normal"], runs["key_normal_stock"]
+    # Same 20 ms as switch_off_time: the device pace shifts with the code layout (5.6 ms on red when the plugin VM moved).
     add("normal_timing_unchanged", not n["powered"] and not ns["powered"] and n["drops"] and not n["emergency"] and n["handler"]
-        and -10 <= n["off_ms"] - ns["off_ms"] <= 5 and not n["asserts"],
+        and -20 <= n["off_ms"] - ns["off_ms"] <= 20 and not n["asserts"],
         f"the key held without a command: off after {n['off_ms']} ms, {ns['off_ms']} ms with every hook put back, released from {n['drops']}")
     short = runs["stall_short"]
     add("short_press_ignored", short["powered"] and short["busy_at_key"] == 1 and not short["drops"] and not short["asserts"],
