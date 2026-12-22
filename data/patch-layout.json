@@ -566,7 +566,7 @@
       ],
       "code": {
         "at": "0xC0181000",
-        "length": 2232,
+        "length": 2244,
         "size": 2640
       },
       "anim_default": {
@@ -586,7 +586,7 @@
       },
       "anim": {
         "at": "0xC01ABF00",
-        "length": 1784,
+        "length": 1796,
         "size": 1824
       },
       "media": {

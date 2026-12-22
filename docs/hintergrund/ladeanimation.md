@@ -71,12 +71,21 @@ Die Schleife spielt nach Zeit, ein Bild alle 96 ms, und beginnt jedes Mal bei ih
 der Fortschritt und das gezeigte Bild bei P Prozent sind, und beim Fertig; mit Byte 5 = 0, wenn der Fortschritt und das
 gezeigte Bild 500 ms standen (`load_bar.STALL_MS`).
 
-Ist das Laden fertig, bevor die Animation durch ist, bleibt sie über dem Hauptbildschirm stehen. Der Hauptbildschirm
-kommt erst, wenn beides erfüllt ist: geladen, das letzte Fortschritts-Bild stand 50 ms, und eine Schleife ab P Prozent
-(das Finale) hat einmal ganz gespielt. Eine Schleife beim Warten (Byte 5 = 0) gehört nicht dazu. Länger als 2 Sekunden
-nach dem Laden hält sie den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kommt er, auch wenn noch Bilder fehlen. Endet der Loader mit
-einem Fehler (Kartenfehler), geht die Animation wie bisher, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
+Ist das Laden fertig, bevor die Animation durch ist, bleibt sie über dem Hauptbildschirm stehen und läuft bis zum letzten
+Fortschritts-Bild weiter, im selben Takt wie beim Laden. Nach dem Laden geht sie je Schritt bis zu (N + 98) / 100 Bilder
+weiter, abgerundet: bei Blechy (N = 101) eines, bei 301 Bildern drei, so sind es höchstens 100 Schritte. Der Hauptbildschirm
+kommt, wenn das letzte Fortschritts-Bild stand: 50 ms ohne Schluss-Schleife, 1 Sekunde (`load_bar.END_MS`), wenn die Datei
+eine Schleife ab P Prozent hat (das Finale), die dann über dem letzten Bild spielt. Eine Schleife beim Warten (Byte 5 = 0)
+ist keine Schluss-Schleife. Das Laden selbst wartet nicht, nur der Wechsel des Bildes. Länger als 12 Sekunden nach dem
+Laden hält die Animation den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kommt er, auch wenn noch Bilder fehlen. Endet
+der Loader mit einem Fehler (Kartenfehler), geht die Animation, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
 das Boot-Menü bleiben, wie sie sind.
+
+Zeiten mit Blechy auf Hacktribe, Quelle: Messung (Emulator, `loadbar_cases.case_paced`), am Gerät nicht gemessen: ein Bild
+alle 80 ms (der Frame kommt alle 40 ms, ein neues Bild höchstens alle 50 ms). Mit Sample Swap (16 von 200 Samples) ist
+das Laden nach 2,5 s fertig, bei Bild 25; der Hauptbildschirm kommt bei 2,6 s, die Animation läuft bis Bild 100 (8,4 s),
+das Finale spielt 1,04 s darüber, bei 9,5 s ist der Hauptbildschirm zu sehen. Bei langsamem Laden (16 Samples zu 40 s)
+hält das Finale den Hauptbildschirm 1,03 s auf.
 
 Nach dem Wechsel auf den Hauptbildschirm zeigt der Emulator 40 bis 100 ms lang Mischbilder, Quelle: Messung (Emulator,
 PR #859), am Gerät nicht gemessen. `loadbar_cases.py` lässt dafür bis 150 ms nach dem Hauptbildschirm Bilder zu, die
@@ -160,7 +169,8 @@ beginnt transparent (wie im Browser). Geprüft gegen das bekannte 10 x 10 Beispi
 `test/loading-anim.test.mjs`, `test/gif.test.mjs`, `tools/patch/test_loading_anim.py` (Python gegen eine Datei aus dem
 JS-Encoder, braucht node; dazu Standard-Blechy Bild für Bild gegen `load_bar.compose_reference`). Die Emulator-Fälle
 stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`, `case_paced`: schneller Start mit Sample Swap zeigt
-jedes Bild der Reihe nach und hält den Hauptbildschirm bis zum Ende des Finales, höchstens 2 Sekunden, langsamer Start wie bisher).
+jedes Bild bis zum letzten der Reihe nach und hält den Hauptbildschirm, bis das Finale 1 Sekunde über dem letzten Bild gespielt
+hat; langsamer Start: dasselbe Finale nach dem Laden).
 
 ## In der App
 

@@ -28,6 +28,7 @@ import unicorn  # noqa: E402
 import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import firmware  # noqa: E402
+import load_bar  # noqa: E402
 import sample_seek_cases  # noqa: E402
 import sample_swap as spec  # noqa: E402
 from tools.patch.script_hooks import DRAWN_WAVE_AT  # noqa: E402
@@ -957,6 +958,15 @@ def case_corner_counter(payload, flash):
         box.m.uc.ctl_flush_tb()
         return calls
 
+    def booted():
+        """A Box whose display shows the main screen: the loading animation plays to its end over it first (load_bar.compose)."""
+        box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+        word = struct.unpack_from("<I", box.payload, load_bar.FLUSH - IMAGE)[0]
+        off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
+        if word >> 24 == 0xEA and load_bar.CODE_AT <= load_bar.FLUSH + 8 + (off << 2) < load_bar.CODE_END:
+            box.until(lambda: box.u32(load_bar.STATE) != 1, load_bar.HOLD_MS / 1000 + 1)
+        return box
+
     def lit(box):
         fb = box.dev.fb()
         return any((fb[(y // 8) * 128 + x] >> (y % 8)) & 1 for x in range(width) for y in range(height))
@@ -969,7 +979,7 @@ def case_corner_counter(payload, flash):
         return seen
 
     # nothing to load: nothing is drawn
-    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    box = booted()
     calls = watch(box)
     box.key("play", 0.2)
     box.run(2.0)
@@ -993,7 +1003,7 @@ def case_corner_counter(payload, flash):
                      dict(switched=switched, drawn=seen, last_is_clear=calls[-1][2] is None, lit_after=lit(box))))
 
     # stopped: the pattern is the playing one at once, the counter shows what its parts still wait for
-    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    box = booted()
     box.run(2.0)
     calls = watch(box)
     box.choose(2)
@@ -1007,7 +1017,7 @@ def case_corner_counter(payload, flash):
                      dict(drawn=seen, lit_after=lit(box))))
 
     # a menu: nothing is drawn while it is open though the swap goes on loading; back on the main screen the counter returns
-    box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
+    box = booted()
     box.run(2.0)
     calls = watch(box)
     box.dev.call(SWITCH_SCREEN, 14, 0)

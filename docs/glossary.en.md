@@ -251,7 +251,7 @@ See: [linter.md](linter.md)
 
 ## Loading animation
 
-The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays. It shows every picture even when the load is faster, and the main screen comes only after its end, at most 2 seconds after the load.
+The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays. It always runs to 100 %, even when the load is faster, then its end loop, if it has one, plays for 1 second; only then does the main screen come, at most 12 seconds after the load.
 
 See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
