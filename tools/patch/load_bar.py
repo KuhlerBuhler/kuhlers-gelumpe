@@ -60,7 +60,7 @@ RAM = 0xC0000000
 ART = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2]) / "assets" / "blechy" / "splash.bin"   # frozen: unpacked next to the code
 
 CODE_AT = 0xC0181000            # free (FF) in the image, behind the pattern switch
-CODE_END = 0xC0181F00
+CODE_END = 0xC0181A50            # egg_sample.py takes 0xC0181A50..0xC0181F00 on Hacktribe
 LOAD_AT = 0xC01A3D00            # the card pictures, written by the patch (free behind the start image editor's vtable)
 LOAD_END = 0xC01A4A00
 # The first code area of the plugin runtime until 1.3.7 (tools/patch/script_hooks.py:CODE_START), a reserve since; free (FF)
@@ -79,7 +79,7 @@ ANIM_BUF_END = 0xC01AD000
 # that reads the animation from the card lives here, its first instruction is the entry the start hook of the script runtime
 # calls (tools/patch/script_start_sampler.s); FF there means this patch is not in the set.
 MEDIA_CODE = 0xC01AD000
-MEDIA_CODE_END = 0xC01ADF00
+MEDIA_CODE_END = 0xC01AD200      # egg_sample.py:EGG_CODE, its entry the runtime calls
 MEDIA_PATH = "SD:KORG/blechtribe/Media/loading.blla"
 FS_OPEN = 0xC009DB60            # FatFs f_open (file, path, mode), as tools/patch/script_card.s
 FS_CLOSE = 0xC009E3DC           # FatFs f_close (file)
