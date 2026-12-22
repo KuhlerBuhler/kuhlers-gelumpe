@@ -187,7 +187,10 @@ export const CHAINS = {
   "type-set": [{ id: "setter", sites: [0xC0048A64] }],
   "filter-key": [{ id: "selection", sites: [0xC006FCE8] }],
   "filter-type-store": [{ id: "setter", sites: [0xC00495DC] }],
-  "midi-in": [{ id: "channel-message", sites: [0xC002B2D8, 0xC002843C] }],   // the second is the synth build's
+  "midi-in": [
+    { id: "received-message", sites: [0xC002B28C] },                   // the MIDI task's step for a message from its queue (load-bar)
+    { id: "channel-message", sites: [0xC002B2D8, 0xC002843C] },        // the second is the synth build's
+  ],
   "pcm-loaded": [{ id: "end", sites: [0xC00473D0] }],                // the synth's PCM load returns its result (user-samples)
   "user-sample-errors": [{ id: "window", sites: [0xC00595F8, 0xC005964C] }],   // the synth's error window: a skipped sample's two lines (user-samples)
   // DATA UTILITY > IMPORT SAMPLE: the destination selector's range test (import-slots, tools/patch/import_slots.py)

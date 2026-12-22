@@ -6,7 +6,8 @@ e2sSample.all Blechy draws the line while the samples load, whatever the start i
 picture of the loading animation (tools/patch/loading_anim.picture) for the key in the state, the progress counts up
 with the bytes read and never past them, from 95 percent the finale plays, no frame shows the window "Loading nnn%"
 and the display stays dark through the switch to DISPLAY INVERT. A custom animation in the slot is played when it
-passes the checks, a broken one leaves the default. Without a card, with EXIT held at power-on and on every rescue path nothing of it runs. The
+passes the checks, a broken one leaves the default. While it plays no key, pad, knob, touch or MIDI message changes anything
+(case_input_locked). Without a card, with EXIT held at power-on and on every rescue path nothing of it runs. The
 reference for "as it was" is the same copy with EXIT held at power-on, where no hook of the patch does anything.
 
     tools/emu/.venv/bin/python tools/emu/loadbar_cases.py cases --patched NEW.VSB [--flash dump.bin]
@@ -641,6 +642,113 @@ def case_power_while_loading(payload, flash):
     return out
 
 
+MENU_KEY, EXIT_KEY, TOUCH_KEY = 0x09, 0x0D, 34   # MENU opens the GLOBAL menu from the main screen; key 34 is the touch pad touched
+HW_PART = 0xC06B2428            # the selected part (cut_groups_cases.py)
+CC_CUTOFF = 74                  # a CC the parts take on the global channel: it edits the pattern in RAM
+SEARCH = bytes([0xF0, 0x42, 0x50, 0x00, 0x00, 0xF7])   # Korg's search device request (sysex_cases.SEARCH)
+
+
+def under_overlay(payload, flash, usb=False):
+    """A device with a fast start (16 of 200 samples, the progress jumps to the end): the overlay plays its pictures over the
+    main screen for several seconds, the window in which the main screen could take input. None when it never got there."""
+    dev = WatchedDev(bytes(payload), flash, 0)
+    dev.m.insert_card(card_with(cardstore.card_folder(payload), 200, 4))
+    livepattern.name(dev.m, sorted(sampleset.sized(200, 4 * 48000))[:livepattern.PARTS])
+    if usb:
+        dev.m.usb_connect()
+    for _ in range(1000):
+        dev.run(SAMPLE)
+        if dev.u32(spec.STATE) == 1 and dev.screen()["number"] == 1:
+            return dev
+    return None
+
+
+def device_state(dev):
+    """What an input on the main screen changes: the screen, the selected part and the pattern in RAM."""
+    obj = dev.u32(livepattern.PATTERN_IN_RAM)
+    return dev.screen()["number"], dev.u32(HW_PART), hashlib.sha256(dev.read(obj, 0x4004)).hexdigest()[:12]
+
+
+def case_input_locked(payload, flash):
+    """While the loading animation plays every panel input does nothing (Pascal: "Waehrend die Animation da spielt, soll man gar
+    nichts anderes machen koennen."): a key, the dial, a knob, a pad and the touch pad, also over the main screen while the last
+    pictures play (before, MENU opened the GLOBAL menu under the overlay, which then drew on over it). MIDI over DIN and USB does
+    nothing either (before, a CC edited the pattern). The power key keeps its own cases (case_power_while_loading). Once the
+    overlay is over input works at once; a key held across the end does nothing until it is let go and pressed again."""
+    out = []
+    dev = under_overlay(payload, flash, usb=True)
+    if dev is None:
+        return [entry("input_locked_under_the_overlay", False, "the overlay never stood over the main screen")]
+    m = dev.m
+    checks = []
+
+    def act(name, messages, wait=0.4):
+        before = device_state(dev)
+        for msg in messages:
+            if callable(msg):
+                msg()
+            else:
+                m.send(msg)
+            dev.run(0.05)
+        dev.run(wait)
+        checks.append((name, dev.u32(spec.STATE) == 1, before, device_state(dev)))
+
+    act("key", [[0, MENU_KEY, 1, 0, 0], [0, MENU_KEY, 0, 0, 0]])
+    act("dial", [[1, 0, 0, 3, 0]])
+    act("knob", [[2, 0, 0, 10, 0], [2, 0, 0, 240, 0]])
+    act("pad", [[4, 5, 0, 100, 1], [4, 5, 0, 0, 0]])
+    act("touch", [[0, TOUCH_KEY, 1, 0, 0], [5, 3, 0x20, 1, 0x90], [5, 3, 0x40, 1, 0x80], [0, TOUCH_KEY, 0, 0, 0]])
+    act("midi_din", [lambda ch=ch: m.midi(bytes([0xB0 | ch, CC_CUTOFF, 5])) for ch in range(16)])
+    act("midi_usb", [lambda: m.usb_midi(bytes(b for ch in range(16) for b in (0xB0 | ch, CC_CUTOFF, 9)))])
+    for name, drawn, before, after in checks:
+        out.append(entry(f"input_locked_{name}", drawn and before == after and before[0] == 1 and not m.asserts,
+                         f"under the overlay (still drawing: {drawn}): screen, selected part, pattern {before} before, {after} after"))
+    m.midi_out(), m.usb_midi_out()            # SysEx is the app's way to the device: it is answered under the overlay too
+    m.midi(SEARCH)
+    m.usb_midi(SEARCH)
+    dev.run(0.4)
+    din, usb = m.midi_out(), m.usb_midi_out()
+    out.append(entry("input_sysex_answered_under_the_overlay", dev.u32(spec.STATE) == 1 and len(din) == 1 and len(usb) == 1
+                     and not m.asserts, f"Korg's search request under the overlay: {len(din)} answer over DIN, {len(usb)} over USB"))
+    m.send([0, MENU_KEY, 1, 0, 0])            # held across the end of the overlay
+    dev.run(0.1)
+    for _ in range(int(spec.HOLD_MS / 1000 / SAMPLE) + 200):
+        if dev.u32(spec.STATE) != 1:
+            break
+        dev.run(SAMPLE)
+    over = dev.u32(spec.STATE)
+    dev.run(0.2)
+    m.send([0, MENU_KEY, 1, 0, 0])            # the panel's repeat of the held key, after the end
+    dev.run(0.4)
+    repeat = dev.screen()["number"]
+    m.send([0, MENU_KEY, 0, 0, 0])
+    dev.run(0.4)
+    released = dev.screen()["number"]
+    out.append(entry("input_held_across_the_end_does_nothing", over == 2 and repeat == 1 and released == 1 and not m.asserts,
+                     f"MENU pressed under the overlay and held: overlay state {over:#x} at the end; its repeat after the end leaves screen "
+                     f"{repeat}, its release screen {released}"))
+    before = device_state(dev)
+    m.midi(bytes(b for ch in range(16) for b in (0xB0 | ch, CC_CUTOFF, 100)))
+    dev.run(0.5)
+    midi = device_state(dev)
+    dev.press(MENU_KEY, wait=0.4)
+    menu = dev.screen()["number"]
+    out.append(entry("input_works_after_the_overlay", midi[2] != before[2] and menu not in (None, 1) and not m.asserts,
+                     f"after the overlay a CC edits the pattern ({before[2]} -> {midi[2]}) and MENU opens screen {menu}"))
+    held = WatchedDev(bytes(payload), flash, KILL)
+    held.m.insert_card(card_with(cardstore.card_folder(payload), 200, 4))
+    for _ in range(1000):
+        held.run(SAMPLE)
+        if held.screen()["number"] == 1:
+            break
+    held.run(0.3)
+    held.press(MENU_KEY, wait=0.4)
+    out.append(entry("input_exit_held_is_stock", held.u32(spec.STATE) not in (1, 2) and held.screen()["number"] not in (None, 1)
+                     and not held.m.asserts,
+                     f"EXIT held at power-on: overlay state {held.u32(spec.STATE):#x}, MENU on the main screen opens screen {held.screen()['number']}"))
+    return out
+
+
 # One large sample behind small ones: before, the bar jumped by its share of the file in one step and stood at 100 percent
 # while it loaded. Last, so the finale has reads of its own.
 SMOOTH_TABLE = {sampleset.FIRST_USER + i: (f"s{i + 1}", 480000 if i == 9 else 12000) for i in range(10)}
@@ -928,7 +1036,8 @@ def app_file(payload, flash, expect):
     return out
 
 
-GROUPS = (case_bar, case_off, case_rescue, case_custom_image, case_card_error, case_look, case_power_while_loading, case_smooth, case_custom, case_media, case_paced)
+GROUPS = (case_bar, case_off, case_rescue, case_custom_image, case_card_error, case_look, case_power_while_loading, case_smooth, case_custom, case_media, case_paced,
+          case_input_locked)
 
 
 def group_entries(payload, flash, i):
