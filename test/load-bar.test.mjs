@@ -18,7 +18,7 @@ const PATCH = read("../data/patches/load-bar.json");
 const SPLASH_DATA = read("../assets/blechy/splash.json");
 const OTHERS = ["splash-editor", "mfx-switch", "pattern-switch", "script-runtime", "blechtribe", "blech-theme"].map(id => read(`../data/patches/${id}.json`));
 const CODE = 0x181100;               // file offset of 0xC0181000
-const CODE_END = 0x182000;           // 0xC0181F00, where the run time state begins
+const CODE_END = 0x181b50;           // 0xC0181A50, where egg-sample's code begins
 const LOOK = 0x183a00;               // file offset of 0xC0183900: the rest of the look's code
 const LOOK_END = 0x184100;           // 0xC0184000
 const CARD = 0x1a3e00;               // file offset of 0xC01A3D00: the card pictures
@@ -27,11 +27,12 @@ const DEFAULT_BYTES = readFileSync(new URL("../assets/blechy/loading.blla", impo
 const ANIM = 0x1ac000;               // file offset of 0xC01ABF00: the animation's code
 const ANIM_END = 0x1ac900;           // 0xC01AC800, where its state begins
 const MEDIA = 0x1ad100;              // file offset of 0xC01AD000: media_load, media_get, media_set (Media/loading.blla on the card)
-const MEDIA_END = 0x1ae000;          // 0xC01ADF00
+const MEDIA_END = 0x1ad300;          // 0xC01AD200, egg-sample's entry
 // the replaced words: the stat call, the loader's text update, the parser's two PCM reads, the loader call, the frame
 // function's flush, the display send's page compare
 const WORDS = [[0x2af60, 0xeb, 0xc002ae60], [0x367d4, 0xeb, 0xc00366d4], [0x363fc, 0xeb, 0xc00362fc], [0x3645c, 0xeb, 0xc003635c],
-  [0x38e60, 0xeb, 0xc0038d60], [0x8380c, 0xea, 0xc008370c], [0x16184, 0xeb, 0xc0016084]];
+  [0x38e60, 0xeb, 0xc0038d60], [0x8380c, 0xea, 0xc008370c], [0x16184, 0xeb, 0xc0016084],
+  [0x2b38c, 0xea, 0xc002b28c]];
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
 const vsb = process.env.E2_VSB;
@@ -59,7 +60,7 @@ test("the loading bar has the v1 format, says what it replaces and names what ru
   }
 });
 
-test("it is our code in four places, the default animation, the card picture and seven replaced words, each a branch into the code, and every hook is declared", () => {
+test("it is our code in four places, the default animation, the card picture and eight replaced words, each a branch into the code, and every hook is declared", () => {
   assert.equal(PATCH.changes.length, 6 + WORDS.length);
   const [code, anim, card, look, animCode, media, ...words] = PATCH.changes;
   const n = fromHex(code.bytes).length, m = fromHex(animCode.bytes).length;
