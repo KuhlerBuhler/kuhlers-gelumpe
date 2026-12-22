@@ -81,6 +81,16 @@ Laden hält die Animation den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kom
 der Loader mit einem Fehler (Kartenfehler), geht die Animation, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
 das Boot-Menü bleiben, wie sie sind.
 
+Solange die Animation spielt, auch über dem Hauptbildschirm, tun Tasten, Rad, Regler, Pads und Touchpad nichts: der
+Eingangsfilter der Script-Laufzeit fragt `lb_input` (Eintrag +12), sobald die Fragen des Starts (Boot-Menü, Ordner
+übernehmen, SAVE TO FLASH?) die Nachricht nicht genommen haben. So öffnet sich kein Menü unter der Animation. Eine Taste oder
+ein Pad, das unter der Animation gedrückt wurde, bleibt danach ohne Wirkung, bis es losgelassen ist; das Touchpad ebenso,
+solange die Berührung dauert. MIDI über DIN und USB tut in der Zeit nichts (`lb_midi`, im MIDI-Task an `0xC002B28C` vor der
+Verarbeitung einer Nachricht), nur SysEx geht weiter: über SysEx spricht die App mit dem Gerät, es öffnet keinen Bildschirm.
+Die Ein/Aus-Taste ist ausgenommen: beim Laden schaltet sie nach 7 Sekunden Halten aus, ab dem Hauptbildschirm schaltet die
+Firmware selbst aus und speichert dabei die Global-Werte. Quelle: Messung (Emulator, `loadbar_cases.case_input_locked`), am
+Gerät nicht gemessen.
+
 Zeiten mit Blechy auf Hacktribe, Quelle: Messung (Emulator, `loadbar_cases.case_paced`), am Gerät nicht gemessen: ein Bild
 alle 80 ms (der Frame kommt alle 40 ms, ein neues Bild höchstens alle 50 ms). Mit Sample Swap (16 von 200 Samples) ist
 das Laden nach 2,5 s fertig, bei Bild 25; der Hauptbildschirm kommt bei 2,6 s, die Animation läuft bis Bild 100 (8,4 s),
@@ -115,7 +125,7 @@ blau bleibt er Reserve der Laufzeit:
 | `0xC01ABF00` bis `0xC01AC620` | Code: Prüfen, Abspielen, Zählen der Lesevorgänge (dahinter liegt ein Teil des Easter-Egg-Samples) |
 | `0xC01AC800` + 0x40 | RAM: welche Animation, gezeigtes Bild, gelesene Bytes, Rate, gezeigter Fortschritt |
 | `0xC01ACC00` + 0x400 | RAM: das Fortschritts-Bild auf dem Schirm |
-| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
+| `0xC01AD000` bis `0xC01AD200` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), der Sprung zu `lb_input` für die Eingaben während der Animation (Eintrag +12), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
 
 ## Von der Karte
 
@@ -170,7 +180,9 @@ beginnt transparent (wie im Browser). Geprüft gegen das bekannte 10 x 10 Beispi
 JS-Encoder, braucht node; dazu Standard-Blechy Bild für Bild gegen `load_bar.compose_reference`). Die Emulator-Fälle
 stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`, `case_paced`: schneller Start mit Sample Swap zeigt
 jedes Bild bis zum letzten der Reihe nach und hält den Hauptbildschirm, bis das Finale 1 Sekunde über dem letzten Bild gespielt
-hat; langsamer Start: dasselbe Finale nach dem Laden).
+hat; langsamer Start: dasselbe Finale nach dem Laden; `case_input_locked`: Taste, Rad, Regler, Pad, Touchpad und MIDI über
+DIN und USB ändern unter der Animation nichts, SysEx bekommt Antwort, eine über das Ende gehaltene Taste wirkt nicht, danach
+geht alles sofort).
 
 ## In der App
 

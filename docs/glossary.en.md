@@ -251,7 +251,7 @@ See: [linter.md](linter.md)
 
 ## Loading animation
 
-The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays. It always runs to 100 %, even when the load is faster, then its end loop, if it has one, plays for 1 second; only then does the main screen come, at most 12 seconds after the load.
+The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays. It always runs to 100 %, even when the load is faster, then its end loop, if it has one, plays for 1 second; only then does the main screen come, at most 12 seconds after the load. While it plays, keys, pads, knobs, the touch pad and MIDI do nothing; the power key works as always.
 
 See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
