@@ -335,6 +335,14 @@ Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware bei
 
 Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
+<a id="power-off-animation"></a>
+
+## Ausschaltanimation
+
+Die Datei KORG/blechtribe/Media/poweroff.blla (Format BLLA), die die Firmware einmal abspielt, wenn die Ein/Aus-Taste die Electribe ausschaltet, höchstens 3 Sekunden, auf der roten und der blauen. Ohne gültige Datei oder ohne Karte winkt Blechy.
+
+Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md#ausschaltanimation)
+
 <a id="mailbox"></a>
 
 ## Mailbox

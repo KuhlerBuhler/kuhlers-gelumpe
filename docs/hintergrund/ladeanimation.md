@@ -30,7 +30,7 @@ Alle Zahlen little endian.
 | 10 | 2 | Offset der Listentabelle (heute 1040) |
 | 12 | 2 | Größe der Datei |
 | 14 | 1 | Einstellungen: Bit 0 keine Schleife, Bit 1 aus (das Fenster der Firmware), Bit 2 Blechy statt der Datei |
-| 15 | 1 | 0 |
+| 15 | 1 | nur für die [Ausschaltanimation](#ausschaltanimation): Dauer in Zehntelsekunden, 1 bis 30; 0 oder mehr als 30 heißt 3 Sekunden. In der Ladeanimation 0 |
 | 16 | 1024 | Bild 0, voll |
 | Tabelle | 2 je Liste | N - 1 + M Offsets ab Dateianfang: erst Fortschritt 1 bis N - 1, dann Schleife 0 bis M - 1 |
 
@@ -160,7 +160,7 @@ der Ladeanimation, auf der blauen an denselben Adressen (`load-bar-synth`, gebau
 | `0xC01AC800` + 0x40 | RAM: welche Animation, gezeigtes Bild, gelesene Bytes, Rate, gezeigter Fortschritt |
 | `0xC01ACC00` + 0x400 | RAM: das Fortschritts-Bild auf dem Schirm |
 | `0xC0181F00` + 0x60 | RAM: Zustand der Animation und ihrer Uhr |
-| `0xC01D8000` bis `0xC01D8800` | Code für alle Builds: die Rahmen, die Uhr, das Laden aus dem Flash (`bar_load`, `bar_init`, `bar_step`, `bar_progress`), die Sperre der Eingaben (`lb_input`) und von MIDI (`lb_midi`) |
+| `0xC01D8000` bis `0xC01D8800` | Code für alle Builds: die Rahmen, die Uhr, das Laden aus dem Flash (`bar_load`, `bar_init`, `bar_step`, `bar_progress`), die Sperre der Eingaben (`lb_input`) und von MIDI (`lb_midi`); Einträge +0 `bar_progress`, +4 `validate`, +8 `apply` (die letzten beiden ruft die Ausschaltanimation) |
 | `0xC01AD000` bis `0xC01AD200` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), der Sprung zu `lb_input` für die Eingaben während der Animation (Eintrag +12), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
 
 ## Von der Karte
@@ -184,6 +184,31 @@ ist der Tick des Betriebssystems; im Emulator zählt er beim Lesen von einer Kar
 Standard-Blechy ist ein Fortschritts-Bild je Prozent 0 bis 99 mit der Zahl darin, dazu das Bild beim Fertig (N = 101), und
 das Finale als Schleife ab 95 Prozent (8 Bilder). `tools/art/loading/firmware_assets.py` baut die Datei aus den Teilen in
 `assets/blechy/loading.bin` und vergleicht jedes Bild mit dem Renderer.
+
+## Ausschaltanimation
+
+`KORG/blechtribe/Media/poweroff.blla` hat dasselbe Format und läuft einmal, wenn die Ein/Aus-Taste die Electribe ausschaltet,
+auf Hacktribe, rot und blau. Ohne gültige Datei, ohne Karte und mit Bit 2 in Byte 14 winkt Blechy eine Sekunde, mit Bit 1
+steht dort das Fenster "Power Off" der Firmware.
+
+- **Dauer:** Byte 15, höchstens 3 Sekunden (`power_off.PLAY_MAX_MS`). Die Fortschritts-Bilder teilen sich die Zeit gleichmäßig,
+  Schleifen-Bilder spielen nicht. Danach ist das Display dunkel, die Firmware speichert die Global-Werte und lässt die
+  Stromhaltung los, wie bei Blechy.
+- **Lesen:** beim Ausschalten liest die Firmware nichts von der Karte. `poweroff_frame` (`tools/patch/script_poweroff.s`, im
+  Rahmen der Oberfläche) liest und prüft die Datei vorher, sobald die Ladeanimation vorbei ist: nach dem Start, nach dem
+  Stecken einer Karte und rund 0,6 s, nachdem eine Datei per USB in den Ordner Media kam. Karte gezogen heißt Blechy.
+  Steht auf Hacktribe und rot das Fenster "Card Error" (hier Blechys Kartenbild), liest sie nicht: jedes Öffnen auf einer toten
+  Karte dauert 4 s, und so lange nähme das Fenster kein EXIT an. Dann winkt Blechy bis zur nächsten Karte.
+- **Speicher:** die Datei liegt im selben Platz wie die Ladeanimation (`0xC01A6000`, 16 KiB), das Bild auf dem Schirm bei
+  `0xC01ACC00`. Wer ausschaltet, solange die Ladeanimation noch spielt, sieht deshalb Blechy. Der Zustand steht in den Wörtern ab
+  `0xC01A5BF0`, der Code zum Abspielen bei `0xC01DE000` bis `0xC01DE200` (`tools/patch/power_off.py`).
+- **Notweg:** die Ein/Aus-Taste 8 s halten und EXIT beim Einschalten wirken unabhängig von der Datei.
+
+![Display im Emulator, eigene Ausschaltanimation](../images/power-off-display.png)
+
+Zeiten von der Taste bis zum Loslassen der Stromhaltung, Quelle: Messung (Emulator, `power_off_cases.OWN_RUNS`), am Gerät nicht
+gemessen: 3,07 s mit 3 Sekunden Dauer, 1,07 s mit 1 Sekunde. Was die Firmware dabei in den Flash schreibt, ist mit und ohne eigene Datei
+gleich.
 
 ## Im Image Viewer
 
@@ -254,5 +279,10 @@ geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und 
   [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach vergleicht sie die
   Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in `src/usb-update.mjs`). Die Seite
   Startbild hat denselben Knopf für ein Startbild (`<Name>.bmp`). Gemessen im Emulator, am Gerät offen.
+
+Der Tab Ausschaltanimation daneben hat dieselbe Galerie und denselben Editor, eine eigene Datei im Browser, statt der
+Warte-Schleife die Dauer (1, 2 oder 3 s, Standard 3) und schreibt `poweroff.blla`.
+
+![App, Design -> Ausschaltanimation](../images/power-off-app.png)
 
 Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.

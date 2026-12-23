@@ -622,6 +622,7 @@ class BuiltHooks:
         menu_hooks+=[dict(site='0xC0038D34',kind='instruction',chain='start',position='before',swallow=False)]
         menu_hooks+=[dict(site='0xC00289D8',kind='instruction',chain='start',position='before',swallow=False)]
         menu_hooks+=[dict(site='0xC0098604',kind='instruction',chain='part-note',position='before',swallow=False)]
+        load_bar='load-bar-synth' if self.profile.build == 'synth' else 'load-bar'
         return dict(format='gelumpe-patch',version=1,id='script-runtime',
             name='Plugin-Laufzeit mit Eingangsfilter und Rahmenhaken',builds=[self.profile.build],changes=changes,
             startPhase=[dict(file=start-RAM_BASE+0x100,length=end-start,why=why) for start,end,why in spans],
@@ -633,6 +634,12 @@ class BuiltHooks:
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
                 'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
+                share(self.symbols['OFF_ACTIVE'],8,'power-off',
+                "whether the power-off draws, and whether the user's power-off animation is in RAM",'tools/patch/script_poweroff.s:OFF_FILE'),
+                share(self.symbols['OFF_SLOT'],self.symbols['OFF_SLOT_BYTES'],load_bar,
+                "the user's power-off animation, read once the loading animation is over",'tools/patch/script_poweroff.s:OFF_SLOT'),
+                share(self.symbols['OFF_LOADING'],4,load_bar,
+                'read only: whether the loading animation still plays','tools/patch/script_poweroff.s:OFF_LOADING'),
                 *([share(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'sample-swap',
                 'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH'),
                 share(BOOTBLUE,BOOTBLUE_END-BOOTBLUE,'sample-swap',
@@ -797,12 +804,12 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s']
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s','script_poweroff.s']
     files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s','script_card_error.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s','script_bootblue_none.s','script_pcm_export.s']
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s','script_bootblue_none.s','script_pcm_export.s','script_card_error_none.s']
     files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s','script_card_lock.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3

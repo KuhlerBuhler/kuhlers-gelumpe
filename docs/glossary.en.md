@@ -255,6 +255,12 @@ The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware play
 
 See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 
+## Power-off animation
+
+The file KORG/blechtribe/Media/poweroff.blla (format BLLA) that the firmware plays once when the power key switches the Electribe off, at most 3 seconds, on the red and the blue. Without a valid file or without a card Blechy waves.
+
+See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md#ausschaltanimation)
+
 ## Mailbox
 
 The command channel from ARM to DSP: 64 word frames sent alternately to two mailbox addresses (0xFF900018, 0xFF900098); the ARM waits until the DSP clears bit 31 before the next frame.
