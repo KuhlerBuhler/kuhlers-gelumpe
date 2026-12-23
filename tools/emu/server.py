@@ -12,6 +12,7 @@ way out are http_service.py.
 
 import argparse
 import base64
+import collections
 import hashlib
 import json
 import os
@@ -55,6 +56,13 @@ FIRMWARE_AT = 0x20000       # where the flash holds the firmware image (machine.
 STEP_S = 0.02               # device time run between display checks
 UNPACED_STATUS_NS = 20_000_000   # without pacing the status carries the device time this often
 TOUCH_BUTTON = 0x22
+START_S = 0.6               # device time run before the page sees any of a start: cold code, about ten times slower than the device
+START_WAIT_S = 10.0         # but after this long the start is shown, as far as it is
+# Seen on the red device, 2026-12-23: about 2 s of white, empty display after the switch, then the start image for 1 to 2 s, then the
+# loading animation. The bootloader does not run here, and the emulated firmware shows the start image for only 0.3 s; what it waits
+# for on the device is open. The hold begins with the image, before the light dims for the first time: on the device that comes later.
+BOOTLOADER_S = 2.0
+START_IMAGE_HOLD_S = 1.2
 POWER_HOLD_S = 2.0          # the device switches off only after the switch is held this long
 MIDI_LIMIT = 0x10000        # a pattern dump is 18733 bytes, the whole MFX table in one write 59894
 # A running firmware refreshes the panel LEDs about 265 times a second; a hang
@@ -154,6 +162,9 @@ class Emulator(http_service.Events):
         self.thread = None
         self.running = False
         self.card_lock = threading.RLock()  # starting the device and changing a card exclude each other
+        self.start_events = None            # what a start shows, held with its device time until it is played (_play)
+        self.start_shift = 0                # ns the start image has stood longer than in the machine (_hold_start_image)
+        self.sent = {}                      # while it is held: the last of each kind the pages did get
         self.shade = None                   # the display levels last published, as the page gets them
         self.inputs = queue.Queue()
         self.midi_in = queue.Queue()
@@ -167,7 +178,9 @@ class Emulator(http_service.Events):
     def greeting(self):
         events = super().greeting()
         m = self.machine
-        if m is not None:
+        if self.start_events is not None:
+            events.extend(list(self.sent.items()))
+        elif m is not None:
             events.append(("display", self._display(m)))
             if self.shade is not None:
                 events.append(("shade", self.shade))
@@ -177,6 +190,36 @@ class Emulator(http_service.Events):
 
     def report(self):
         return {**self.status, "helpers": native_build.ways(), **({"selftest": self.selftest} if self.selftest else {})}
+
+    def publish(self, kind, data, table=None):
+        """An event to every page. While a start runs ahead, what the machine's thread shows waits for its device time; the
+        status never waits."""
+        if self.start_events is not None and kind != "status" and threading.current_thread() is self.thread:
+            self.start_events.append((self.machine.time_ns + self.start_shift, kind, data, table))
+            return
+        super().publish(kind, data, table)
+
+    def _play(self, until_ns=None):
+        """Send the held events up to a device time, None: all that are left."""
+        while self.start_events and (until_ns is None or self.start_events[0][0] <= until_ns):
+            kind, data, table = self.start_events.popleft()[1:]
+            if kind == "booted":
+                self.set_status(booted=True)
+                continue
+            if kind in ("display", "shade", "backlight"):
+                self.sent[kind] = data
+            super().publish(kind, data, table)
+        if not self.start_events:
+            self.start_events = None
+
+    def _hold_start_image(self, m, lcd):
+        """The start image stands START_IMAGE_HOLD_S longer than the emulated firmware shows it: everything after it moves back by
+        that, and the LCD follows meanwhile."""
+        end = self.start_shift + round(START_IMAGE_HOLD_S * 1e9)
+        while self.start_shift < end:
+            self.start_shift = min(end, self.start_shift + round(STEP_S * 1e9))
+            if lcd.update(m.fb, m.time_ns + self.start_shift, getattr(m, "lcd_reverse", False)):
+                self.publish_shade(lcd)
 
     @property
     def in_use(self):
@@ -419,12 +462,13 @@ class Emulator(http_service.Events):
             self.midi_in = queue.Queue()
             self.card_ops = queue.Queue()
             self.running = True
-            self.thread = threading.Thread(target=self._run, args=(self.machine,), daemon=True)
-            self.thread.start()
             self.midi_dropped = 0
             # booted: the firmware has shown its main screen (machine.py). Until then nothing sends it MIDI,
             # as on the device, where nothing can; the page reads this flag from the status.
+            # Said before the machine runs: what its thread says (a crash) comes after.
             self.set_status(state="running", booted=getattr(self.machine, "booted", True), error=None, device_ms=0, speed=None)
+            self.thread = threading.Thread(target=self._run, args=(self.machine,), daemon=True)
+            self.thread.start()
 
     def stop(self):
         self.running = False
@@ -525,15 +569,22 @@ class Emulator(http_service.Events):
 
     def _run(self, m):
         wall0, dev0 = time.monotonic(), m.time_ns
-        last_fb, last_leds, last_report, report_ns = None, None, wall0, dev0
+        last_fb, last_leds, last_report, report_ns = self._display(m), None, wall0, dev0
+        lcd, self.shade = LcdResponse(*self.lcd_tau), None
+        lcd.update(m.fb, m.time_ns, getattr(m, "lcd_reverse", False))
         last_light = self.light(m)
-        self.publish("backlight", last_light)      # a page may still hold the colour of the last run
+        self.publish("backlight", last_light)      # a page may still hold the light and the picture of the last run
+        self.publish("display", last_fb)
+        self.publish_shade(lcd)
+        self.sent = {"backlight": last_light, "display": last_fb, "shade": self.shade}
+        booted = self.status["booted"]
+        starting = self.pace
+        self.start_events, self.start_shift = collections.deque() if starting else None, 0
         trace = getattr(m, "panel_leds", None)     # every LED change with its device time (panel_leds.py); a stand-in has only the table
         led_seen = trace.count if trace is not None else 0
         status_ns = dev0
         alive_count, alive_ns = self.alive(m), dev0
         last_sd = None
-        lcd, self.shade = LcdResponse(*self.lcd_tau), None
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
@@ -547,12 +598,17 @@ class Emulator(http_service.Events):
                 m.run_until(m.time_ns / 1e9 + STEP_S)
                 for msg in m.midi_out():
                     self.publish("midi", msg.hex())
-                if not self.status["booted"] and getattr(m, "booted", True):
-                    self.set_status(booted=True)
+                if not booted and getattr(m, "booted", True):
+                    booted = True
+                    if self.start_events is not None:
+                        self.start_events.append((m.time_ns + self.start_shift, "booted", True, None))
+                    elif not self.status["booted"]:
+                        self.set_status(booted=True)
                 # A watchdog reset (machine.py) ends the run like switching off: whether the device stays on through it is
                 # open (docs/messungen/2026-11-16-watchdog-neustart.md); the power switch starts it again from the flash.
                 if not getattr(m, "powered", True) or getattr(m, "reset", None):
                     self.running = False
+                    self._play()
                     self.publish("display", self._display(m))
                     lcd.settle(m.fb, getattr(m, "lcd_reverse", False))
                     self.publish_shade(lcd)
@@ -564,8 +620,10 @@ class Emulator(http_service.Events):
                 if fb != last_fb:
                     self.publish("display", fb)
                     last_fb = fb
-                if lcd.update(m.fb, m.time_ns, getattr(m, "lcd_reverse", False)):
+                if lcd.update(m.fb, m.time_ns + self.start_shift, getattr(m, "lcd_reverse", False)):
                     self.publish_shade(lcd)
+                if starting and not self.start_shift and fb != self.sent["display"]:
+                    self._hold_start_image(m, lcd)
                 if trace is not None:
                     led_seen = self.publish_trace(m, trace, led_seen)
                 else:
@@ -593,9 +651,20 @@ class Emulator(http_service.Events):
                 if m.asserts:
                     a = m.asserts[0]
                     self.running = False
+                    self._play()
                     self.set_status(state="crashed", error=f"Firmware-Assertion in {a['file']}, Zeile {a['line']}.")
                     return
-                if self.pace:
+                if starting:
+                    if m.time_ns - dev0 >= START_S * 1e9 or time.monotonic() - wall0 >= START_WAIT_S:
+                        starting = False
+                        while self.running and time.monotonic() - wall0 < BOOTLOADER_S:
+                            time.sleep(0.005)
+                        wall0 = time.monotonic()      # the start is played from here, at the device's pace
+                        while self.running and self.start_events is not None:
+                            self._play(dev0 + (time.monotonic() - wall0) * 1e9)
+                            time.sleep(0.005)
+                        wall0, dev0 = time.monotonic(), m.time_ns
+                elif self.pace:
                     ahead = (m.time_ns - dev0) / 1e9 - (time.monotonic() - wall0)
                     if ahead > 0:
                         time.sleep(ahead)          # never faster than the device
@@ -612,8 +681,10 @@ class Emulator(http_service.Events):
                     last_report, report_ns = now, m.time_ns
         except Exception as error:             # the firmware or a model failed
             self.running = False
+            self._play()
             self.set_status(state="crashed", error=f"Emulator angehalten: {error}")
         finally:
+            self.start_events = None
             self.save_cards()                   # a card is written back whenever the device stops
             self.save_flash(m)
 
