@@ -5,6 +5,7 @@ import { posix } from "node:path";
 import { spawnSync } from "node:child_process";
 import { emuPython } from "./support/emu.mjs";
 import { fileURLToPath } from "node:url";
+import { data, modules as folders, native } from "../tools/emu/bundle-files.mjs";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
 // module puts on sys.path and the build leaves out is a module missing at run time, and every export check fails.
@@ -23,8 +24,7 @@ function folderOf(expr) {
 }
 
 test("build-sidecar gives PyInstaller every folder the bundled modules put on sys.path", () => {
-  const build = read(`${emu}/build-sidecar.mjs`);
-  const paths = new Set([...build.matchAll(/"--paths", path\("([^"]+)"\)/g)].map(m => posix.normalize(posix.join(emu, m[1])).replace(/\/$/, "")));
+  const paths = new Set(folders);
   const modules = [...readdirSync(`${root}${emu}`).filter(f => /_cases\.py$/.test(f)), "check.py", "server.py"];
   const missing = [];
   for (const file of modules) {
@@ -41,7 +41,7 @@ test("build-sidecar gives PyInstaller every folder the bundled modules put on sy
       }
     }
   }
-  assert.deepEqual(missing, [], "add these folders to --paths in tools/emu/build-sidecar.mjs");
+  assert.deepEqual(missing, [], "add these folders to modules in tools/emu/bundle-files.json");
 });
 
 test("the folder test reads the forms the case modules use", () => {
@@ -58,20 +58,27 @@ test("the folder test reads the forms the case modules use", () => {
 });
 
 test("build-sidecar bundles the answers the cases once got from Node, where node_json.py looks for them", () => {
-  const build = read(`${emu}/build-sidecar.mjs`);
   const helper = read(`${emu}/node_json.py`);
   assert.match(helper, /^DATA = Path\(getattr\(sys, "_MEIPASS", ""\) or REPO\)/m, "frozen, the file is read from the bundle");
   assert.match(helper, /^FILE = DATA \/ "data" \/ "emu" \/ "node-results\.json"$/m);
-  assert.match(build, /"--add-data", `\$\{path\("\.\.\/\.\.\/data\/emu\/node-results\.json"\)\}\$\{sep\}data\/emu`/);
+  assert.ok(data.some(([source, target]) => source === "data/emu/node-results.json" && target === "data/emu"));
 });
 
 test("build-sidecar bundles the assembler sources the runtime build reads next to its modules", () => {
-  const build = read(`${emu}/build-sidecar.mjs`);
-  assert.match(build, /readdirSync\(path\("\.\.\/patch"\)\)\.filter\(f => \/\\\.s\$\/\.test\(f\)\)\.flatMap\(f => \["--add-data", `\$\{path\(`\.\.\/patch\/\$\{f\}`\)\}\$\{sep\}tools\/patch`\]\)/);
+  const sources = readdirSync(`${root}tools/patch`).filter(f => f.endsWith(".s"));
+  assert.ok(sources.length);
+  for (const f of sources) assert.ok(data.some(([source, target]) => source === `tools/patch/${f}` && target === "tools/patch"), f);
   for (const [file, read_] of [["script_vm.py", /Path\(__file__\)\.with_suffix\('\.s'\)\.read_text\(\)/], ["script_hooks.py", /Path\(__file__\)\.with_name\(name\)\.read_text\(\)/]]) {
     assert.match(read(`tools/patch/${file}`), read_, `${file} reads its .s next to itself; the bundle puts it in tools/patch`);
   }
-  assert.match(build, /"--add-data", `\$\{path\("\.\.\/patch\/ifx_quiet_dsp-code\.json"\)\}\$\{sep\}tools\/patch`/);
+  assert.ok(data.some(([source, target]) => source === "tools/patch/ifx_quiet_dsp-code.json" && target === "tools/patch"));
+});
+
+test("build-sidecar passes the shared list on, and every file in it exists", () => {
+  const build = read(`${emu}/build-sidecar.mjs`);
+  assert.match(build, /\.\.\.modules\.flatMap\(folder => \["--paths", ROOT \+ folder\]\)/);
+  assert.match(build, /\.\.\.data\.flatMap\(\(\[source, target\]\) => \["--add-data", `\$\{ROOT\}\$\{source\}\$\{sep\}\$\{target\}`\]\)/);
+  for (const rel of [...folders, ...native, ...data.map(([source]) => source)]) assert.ok(existsSync(root + rel), rel);
 });
 
 // Frozen, a module's __file__ sits in PyInstaller's temporary folder (on Windows %LOCALAPPDATA%\Temp\_MEIxxxx\mod.py), so

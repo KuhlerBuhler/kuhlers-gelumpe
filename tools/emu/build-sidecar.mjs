@@ -14,6 +14,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync
 import { fileURLToPath } from "node:url";
 import { pythonEnv, targetTriple } from "./python-env.mjs";
 import { clearCfgInFile } from "./pe-flags.mjs";
+import { ROOT, data, modules } from "./bundle-files.mjs";
 import { ensureRuntimePatches } from "../patch/ensure-runtime.mjs";
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
@@ -68,35 +69,20 @@ run(...command(python, [
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
   // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): doom_loader_cases imports tools/doom,
   // sysex_cases tools/device (hot_patch.py), sample_store_probe_cases tools/device.
-  "--paths", path("."), "--paths", path("../patch"), "--paths", path("../doom"), "--paths", path("../dsp"), "--paths", path("../device"),
+  ...modules.flatMap(folder => ["--paths", ROOT + folder]),
   "--hidden-import", "machine", "--hidden-import", "check",
   // The check workers import their case modules by name at run time (parallel.py), where PyInstaller sees no import.
   ...readdirSync(path(".")).filter(f => /_cases\.py$/.test(f)).flatMap(f => ["--hidden-import", f.slice(0, -3)]),
   // Unicorn's modules (it imports its arch modules by name), its shared library and its version (bootcache.py).
   "--collect-submodules", "unicorn", "--copy-metadata", "unicorn",
   ...unicornLibs.flatMap(f => ["--add-binary", `${unicornDir}/lib/${f}${sep}unicorn/lib`]),
-  // Our own data the cases and builders read at run time (patch files, Blechy's block, the start image): no firmware.
-  "--add-data", `${path("../../data/patches")}${sep}data/patches`,
-  "--add-data", `${path("../../data/synth-map")}${sep}data/synth-map`,
-  // lang-de's Korg texts: check.py's dsp_stream knows its in-place effect names in the DSP stream from them.
-  "--add-data", `${path("../../data/lang/de")}${sep}data/lang/de`,
-  "--add-data", `${path("../../data/script/blechy-block.hex")}${sep}data/script`,
-  // The traced SysEx and flash paths DEV MODE keeps closed (sysex_trace.closed_regions) and the egg's sample (egg_sample.read_wav).
-  "--add-data", `${path("../../data/traces")}${sep}data/traces`,
-  "--add-data", `${path("../../data/egg/blech.wav")}${sep}data/egg`,
-  // What the cases once asked Node for (node_json.py): the app's users have no Node.
-  "--add-data", `${path("../../data/emu/node-results.json")}${sep}data/emu`,
-  "--add-data", `${path("../../assets/blechy/splash.bin")}${sep}assets/blechy`,
-  "--add-data", `${path("../../assets/blechy/loading.blla")}${sep}assets/blechy`,
+  // Our own data the cases and builders read at run time (bundle-files.json): no firmware. Among it lang-de's Korg texts
+  // (check.py's dsp_stream knows its in-place effect names from them), the traced SysEx and flash paths DEV MODE keeps closed
+  // (sysex_trace.closed_regions), the egg's sample, what the cases once asked Node for (node_json.py: the app's users have no
+  // Node), the layout build_bootstrap reads next to itself (frozen, that is the bundle's root), Blechy's sprites and the
+  // display font for the power-off and card-error pictures, and the runtime's assembler sources (script_hooks.build).
+  ...data.flatMap(([source, target]) => ["--add-data", `${ROOT}${source}${sep}${target}`]),
   "--add-data", `${work}/source-hash.txt${sep}.`,
-  // build_bootstrap reads its layout next to itself; frozen, that is the bundle's root.
-  "--add-data", `${path("../doom/layout.json")}${sep}.`,
-  // Blechy's sprites and the display font: the power-off and card-error pictures are drawn from them when a check builds them.
-  "--add-data", `${path("../../assets/blechy/sprites")}${sep}assets/blechy/sprites`,
-  "--add-data", `${path("../../data/script/font.mjs")}${sep}data/script`,
-  // The runtime's assembler sources: a case that builds its own runtime (script_hooks.build) reads them next to the modules.
-  ...readdirSync(path("../patch")).filter(f => /\.s$/.test(f)).flatMap(f => ["--add-data", `${path(`../patch/${f}`)}${sep}tools/patch`]),
-  "--add-data", `${path("../patch/ifx_quiet_dsp-code.json")}${sep}tools/patch`,
   path("server.py"),
 ]));
 

@@ -2,9 +2,9 @@
 folder sys._MEIPASS (on Windows %LOCALAPPDATA%\\Temp\\_MEIxxxx), so Path(__file__).resolve().parents[2] is %LOCALAPPDATA%
 and a data file read from there is missing (issue #782: the preset cases looked for AppData\\Local\\data\\patches\\fx-catalog.json).
 
-This test lays the modules and the --add-data files of build-sidecar.mjs out the same way, two folders below a stand-in for
+This test lays the modules and the data files of bundle-files.json out the same way, two folders below a stand-in for
 %LOCALAPPDATA%, and reads the data files the check's cases read, in a fresh interpreter that believes it is frozen."""
-import re
+import json
 import shutil
 import subprocess
 import sys
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EMU = ROOT / "tools" / "emu"
-FOLDERS = ("tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device")   # build-sidecar.mjs --paths
+FILES = json.loads((EMU / "bundle-files.json").read_text())      # what build-sidecar.mjs bundles
 
 PROBE = r"""
 import sys
@@ -33,23 +33,19 @@ print("ok")
 
 
 def bundle(mei):
-    """The onefile bundle's layout: the modules flat, the data where --add-data puts it."""
-    for folder in FOLDERS:
+    """The onefile bundle's layout: the modules flat, the data where the list puts it."""
+    for folder in FILES["modules"]:
         for f in sorted((ROOT / folder).glob("*.py")):
             if not (mei / f.name).exists():
                 shutil.copy(f, mei / f.name)
-    build = (EMU / "build-sidecar.mjs").read_text()
-    pairs = re.findall(r'"--add-data", `\$\{path\("([^"]+)"\)\}\$\{sep\}([^`]+)`', build)
-    if 'readdirSync(path("../patch")).filter(f => /\\.s$/.test(f))' in build:
-        pairs += [(f"../patch/{f.name}", "tools/patch") for f in (ROOT / "tools" / "patch").glob("*.s")]
-    assert any(src.endswith("data/patches") for src, _ in pairs), "the add-data list was not read"
-    for src, dst in pairs:
-        source, target = (EMU / src).resolve(), mei / dst
+    for src, dst in FILES["data"]:
+        target = mei / dst
         target.mkdir(parents=True, exist_ok=True)
-        if source.is_dir():
-            shutil.copytree(source, target, dirs_exist_ok=True)
-        else:
-            shutil.copy(source, target / source.name)
+        for source in ROOT.glob(src):
+            if source.is_dir():
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                shutil.copy(source, target / source.name)
 
 
 class FrozenBundleTest(unittest.TestCase):
