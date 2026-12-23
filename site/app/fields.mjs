@@ -19,6 +19,9 @@ const el = (tag, props = {}, children = []) => {
   return node;
 };
 
+/** `accept` of a file field for `extensions` and a zip. The Android app's chooser knows only the zip's type and would hide the rest, so there the zip is left out and every file can be chosen. */
+export const fileAccept = extensions => (window.__GELUMPE_MOBILE ? extensions : `${extensions},.zip`);
+
 const label = f => localize(f.label);
 
 /** Which control fits a field. */
