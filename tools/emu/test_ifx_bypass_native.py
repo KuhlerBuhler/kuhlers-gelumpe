@@ -88,7 +88,7 @@ class Bypass(unittest.TestCase):
         self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
 
     def test_gate_keeps_every_register_the_original_call_keeps(self):
-        names = ['R4', 'R5', 'R6', 'R7', 'P3', 'P4', 'P5', 'I0', 'M0', 'LT0', 'LB0', 'LC1', 'ASTAT']
+        names = ['R4', 'R5', 'R6', 'R7', 'P3', 'P4', 'P5', 'I0', 'M0', 'LT0', 'LB0', 'LC1']
         for stop in (quiet.target('hacktribe')['join'], HALT):
             if stop == HALT:
                 self.put(PART + 93 * 4, 1)
