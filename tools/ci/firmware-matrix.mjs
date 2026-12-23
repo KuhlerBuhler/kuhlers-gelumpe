@@ -5,8 +5,10 @@ const FIRMWARES = [
   { name: "hacktribe", secret: "E2_VSB_URL", sha256: HACKTRIBE_SHA256 },
   { name: "red", secret: "E2_VSB_STOCK_URL", sha256: STOCK_SHA256 },
   { name: "blue", secret: "E2_VSB_SYNTH_URL", sha256: SYNTH_SHA256 },
-  { name: "hacktribe-blue", secret: "E2_VSB_URL", sha256: HACKTRIBE_SHA256, blue_head: HACKTRIBE_BLUE_SHA256 },
 ];
+// Hacktribe for the blue gives the same patched copy as Hacktribe. Only its boot differs: the blue's user-data mark picks
+// other card folders and its flash has no red sample bank. One job runs the start scenarios (tools/verify-patches.mjs).
+const HACKTRIBE_BLUE = { name: "hacktribe-blue", secret: "E2_VSB_URL", sha256: HACKTRIBE_SHA256, blue_head: HACKTRIBE_BLUE_SHA256, kind: "quick" };
 
 /**
  * The ESX-1's three files, the one set its emulator is checked on (docs/esx-emulator.md): bootloader 1.01
@@ -25,8 +27,9 @@ export function firmwareMatrix(count, { full = true, cases = "all" } = {}) {
   if (typeof full !== "boolean" || typeof cases !== "string") throw new Error("full must be boolean and cases must be a string");
   const firmwares = FIRMWARES.map(f => ({ ...f, artifact: `firmware-shard-${f.name}--${count}` }));
   const editor = full || cases === "all" || cases.split(",").some(c => c.trim() === "fx_card_cases");
-  const smokes = firmwares.filter(f => f.name !== "hacktribe-blue").map(f => ({ ...f, kind: "start" }));
-  if (editor) smokes.push(...firmwares.filter(f => f.name !== "hacktribe-blue").map(f => ({ ...f, kind: "editor" })));
+  const smokes = firmwares.map(f => ({ ...f, kind: "start" }));
+  smokes.push(HACKTRIBE_BLUE);
+  if (editor) smokes.push(...firmwares.map(f => ({ ...f, kind: "editor" })));
   return { firmwares, parts: Array.from({ length: count }, (_, i) => i + 1), smokes };
 }
 

@@ -23,7 +23,9 @@
  *                       .github/workflows/verify-patches.yml joins its three jobs this way)
  *   --cases LIST        check only, write nothing: the start scenarios and the cases of the named modules (check.py
  *                       --cases, comma-separated, empty = --quick, "all" = every case); the workflow's runs on pull
- *                       requests into develop. Entries in verified.json always mean the full check.
+ *                       requests into develop. Entries in verified.json always mean the full check, except those with
+ *                       hardware "blue": Hacktribe for the blue gives the same copy as Hacktribe, so its cases run there
+ *                       and here only the start scenarios on the blue's flash, whatever --cases says.
  *   --shard I/N --output FILE   run one task partition and write its result, without updating verified.json
  *   --join-shards DIR          validate and combine every partition against this input; --cases still writes nothing
  *   --esx-set FILE      the ESX-1's set instead of data/patches/blech-esx.json; it has to be there
@@ -113,6 +115,9 @@ export function parseOptions(argv) {
   return out;
 }
 
+/** The --cases for one input (null = the full check): Hacktribe for the blue only needs the start scenarios. */
+export const casesFor = (selected, blue) => blue ? "" : selected;
+
 function validateShard(report) {
   if (report?.format !== "gelumpe-check-shard" || report.version !== 2 || report.passed !== true
     || !/^[a-f0-9]{64}$/.test(report.identity) || !Array.isArray(report.tasks)
@@ -171,7 +176,7 @@ export async function esxPair(folder, setPath = null, log = console.log) {
   return { files, res, metadata };
 }
 
-async function check(files, cases = null, options = {}) {
+async function check(files, selected = null, options = {}) {
   const { python, command } = pythonEnv();
   const readJson = url => JSON.parse(readFileSync(join(root, url), "utf8"));
   const span = ([at, n]) => `0x${at.toString(16)}:${n}`;
@@ -184,7 +189,7 @@ async function check(files, cases = null, options = {}) {
    * check.py (`script`) on the original and the patched image, written to the work folder: the entry, which goes into
    * the results, or null after a shard or when the copy did not pass (counted in `failed`).
    */
-  const verify = async ({ file, label, script, ext, base, res, metadata, extra }) => {
+  const verify = async ({ file, label, script, ext, base, res, metadata, extra, cases }) => {
     const basePath = join(work, `base.${ext}`);
     const patchedPath = join(work, `patched.${ext}`);
     writeFileSync(basePath, base);
@@ -242,7 +247,7 @@ async function check(files, cases = null, options = {}) {
           continue;
         }
         await verify({ file, label: "esx", script: "tools/esx/emu/check.py", ext: "bss", base: pair.files.BSS, res: pair.res,
-          metadata: pair.metadata, extra: ["--fw-dir", resolve(file)] });
+          metadata: pair.metadata, extra: ["--fw-dir", resolve(file)], cases: selected });
         continue;
       }
       const dropped = readFileSync(resolve(file));
@@ -250,6 +255,7 @@ async function check(files, cases = null, options = {}) {
       // Hacktribe for the blue: the page patches it with the Sampler head and checks it on the blue's flash
       const blue = build === "hacktribe" && hardwareOf(dropped) === "blue";
       const input = blue ? samplerHead(dropped) : dropped;
+      const cases = casesFor(selected, blue);
       const set = await loadBlechSet(readJson, build === "synth" ? BLECH_SYNTH_SET_URL : BLECH_SET_URL);
       const res = await applyPatches(input, set.patches);
       if (!res.ok) {
@@ -276,7 +282,7 @@ async function check(files, cases = null, options = {}) {
       }
       const entry = await verify({ file, label: `${build}${blue ? " for the blue" : ""}`, script: "tools/emu/check.py", ext: "vsb",
         base: input, res, metadata: { input: await sha256(input), output: await sha256(res.bytes), set: set.id, ...(blue ? { hardware: "blue" } : {}) },
-        extra: blue ? ["--hardware", "blue"] : [] });
+        extra: blue ? ["--hardware", "blue"] : [], cases });
       // Korg's red file with hacktribe-2.patch for the blue is the same copy with the blue head; the emulator runs only what
       // follows the head, and the header check compares the heads of input and result, so this check stands for it too
       if (entry && blue) results.push({ ...entry, input: await sha256(dropped), output: await sha256(withHead(res.bytes, "blue")) });

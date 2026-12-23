@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { applyPatches } from "../src/patch.mjs";
 import { ESX_PATHS } from "../tools/ci/verify-scope.mjs";
-import { ESX_SET, esxEntry, esxFiles, esxPair, joinResults, parseOptions, readResults, verifiedText } from "../tools/verify-patches.mjs";
+import { casesFor, ESX_SET, esxEntry, esxFiles, esxPair, joinResults, parseOptions, readResults, verifiedText } from "../tools/verify-patches.mjs";
 import { makeEsxPart } from "./helpers.mjs";
 
 const entry = (input, output, date = "2026-10-01") => ({ input, output, set: "blech", checks: 500, date });
@@ -50,6 +50,13 @@ test("the written file reads back, anything else is refused", () => {
   const results = [entry("aa", "11")];
   assert.deepEqual(readResults(verifiedText(results)), results);
   assert.throws(() => readResults(JSON.stringify({ format: "other", version: 1, results })), /not a gelumpe-verified file/);
+});
+
+test("Hacktribe for the blue only runs the start scenarios, whatever is selected", () => {
+  for (const selected of [null, "all", "menu_cases", ""]) {
+    assert.equal(casesFor(selected, true), "");
+    assert.equal(casesFor(selected, false), selected);
+  }
 });
 
 const root = fileURLToPath(new URL("../", import.meta.url));
