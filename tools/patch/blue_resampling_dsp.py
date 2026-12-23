@@ -159,8 +159,8 @@ def build_patch(vsb, program):
             'startPhase': [dict(file=length_at, length=4, why='the DSP uploader reads the upload length, with the own block, at start')],
             'sources': {path: hashlib.sha256((Path(__file__).parents[2] / path).read_bytes()).hexdigest() for path in SOURCES},
             'ram': [],
-            'dspMemory': [area(CODE, PROGRAM_SIZE, 'resampling taps and one cache line of control words in DSP SDRAM',
-                               'tools/patch/blue_resampling_dsp.py:CODE')]}
+            'dspRam': [area(CODE, PROGRAM_SIZE, 'resampling taps and one cache line of control words in DSP SDRAM',
+                            'tools/patch/blue_resampling_dsp.py:CODE')]}
 
 
 def main():

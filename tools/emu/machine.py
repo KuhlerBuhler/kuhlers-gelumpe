@@ -12,6 +12,7 @@ import ctypes
 import hashlib
 import json
 import math
+import mmap
 import os
 import pickle
 import struct
@@ -89,10 +90,10 @@ LOADING_SCREEN_BY_S = 0.3  # ... and it is up by then (measured: 0.07 s)
 STOCK_BOOT_LIMIT_S = 12.0  # ... which takes about 6 s with a used flash (finish_boot)
 PANEL_VERSION = 0x96       # what the panel reports; the panel is hardware, so this is not read out of the firmware under test
 
-# What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page.
-SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000), (0, 0x1000))
+# What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page (page 0 is 0xC0000000's).
+SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000))
 SNAP_SKIP = frozenset(("A", "uc", "_reg_read", "_uch", "_reg_buf", "_reg_ref", "_mem_read", "_word_buf",
-                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache"))     # the library's handles and the build's places, made again by __init__
+                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache", "_ram"))     # the library's handles and the build's places, made again by __init__
 SNAP_CHUNK = 0x100000
 PAGE = 0x1000
 ZERO_PAGE = bytes(PAGE)
@@ -300,14 +301,15 @@ class Machine:
         self._reg_ids = [getattr(arm_const, f"UC_ARM_REG_R{i}") for i in range(13)] + [arm_const.UC_ARM_REG_SP,
                          arm_const.UC_ARM_REG_LR, arm_const.UC_ARM_REG_PC]
         uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_926)
-        uc.mem_map(0xC0000000, 0x08000000, unicorn.UC_PROT_ALL)
+        # Page 0 is the first page of the RAM at 0xC0000000, one memory, as on the device: the reset path's write of the
+        # IRQ vector literal at 0x34 shows at 0xC0000034 (docs/messungen/2026-10-08-geraeteprotokoll.md, bytes +0x34/+0x35).
+        self._ram = mmap.mmap(-1, 0x08000000, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+        ram = ctypes.addressof(ctypes.c_char.from_buffer(self._ram))
+        uc.mem_map_ptr(0xC0000000, 0x08000000, unicorn.UC_PROT_ALL, ram)
+        uc.mem_map_ptr(0, 0x1000, unicorn.UC_PROT_ALL, ram)
         uc.mem_write(0xC0000000, payload)
         uc.mem_map(0xFFFF0000, 0x10000, unicorn.UC_PROT_ALL)
         uc.mem_map(0x80000000, 0x20000, unicorn.UC_PROT_ALL)
-        # Assumption: the bootloader leaves the image's vector page visible at 0,
-        # where the firmware reads its exception vectors.
-        uc.mem_map(0, 0x1000, unicorn.UC_PROT_ALL)
-        uc.mem_write(0, payload[:0x1000])
 
         self.regs = {}
         self.recent = collections.deque(maxlen=3000)
@@ -572,7 +574,6 @@ class Machine:
         if held_card is not None and (not card_in_memory(held_card) or len(held_card.medium.data) != blob["card"]["size"]):
             raise ValueError("the card in the slot is not the snapshot's")
         uc.mem_write(0xC0000000, bytes(self.image_size))  # what the machine was built with and the RAM then changed
-        uc.mem_write(0, bytes(0x1000))
         pages = zlib.decompress(blob["pages"])
         for i, at in enumerate(blob["index"]):
             uc.mem_write(at, pages[i * PAGE:(i + 1) * PAGE])
