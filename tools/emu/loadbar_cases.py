@@ -100,8 +100,8 @@ def file_size(folder, samples=16, seconds=4, table=None):
     return _card.get(("size", folder, samples, seconds, repr(table)))
 
 
-assert (machine.LOAD_BAR_STATE, machine.LOAD_BAR_CODE, machine.LOAD_BAR_READY) == (spec.STATE, spec.BAR_CODE, spec.ANIM_VARS + 56), \
-    "Machine.finish_boot and the splash boot cases look at the overlay"
+assert (machine.LOAD_BAR_STATE, machine.LOAD_BAR_CODE, machine.LOAD_BAR_READY) == (spec.STATE, spec.BAR_CODE, spec.ANIM_VARS + 56) \
+    and f".equ B_LAST, {machine.LOAD_BAR_B_LAST} " in spec.SOURCE, "Machine.finish_boot and the splash boot cases look at the overlay"
 
 
 class WatchedDev(Dev):

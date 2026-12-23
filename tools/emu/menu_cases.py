@@ -3562,20 +3562,29 @@ def card_later_cases(payload, flash=None):
     stuck.run(0.5)
     stuck.m.insert_card(SDCard(MemoryMedium(card_image(files_b))))
     stuck.run(1.5)
-    # busy at power-on: the start's own init locks out, the card is read once more after the start
+    # busy at power-on: the start's own init locks out, the card is read once more after the start. The card gets ready when
+    # the start arms that read (CARD_WAIT): the loading animation of the load from the flash may still cover the screen then.
     late = Dev(payload, flash, 0)
     late.m.adapter = True
     slow = SDCard(MemoryMedium(card_image(files_a)), never_ready=True)
     late.m.insert_card(slow)
+    armed = []
+
+    def arm(uc, access, address, size, value, user):
+        if value >= 0x100 and not armed:
+            armed.append((late.u32(SD_INIT_LOCK), value))
+            slow.never_ready = False
+    late.m.run_until(0.001)     # past bootcache.power_on: a kept run would skip the hook
+    watch = late.m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, arm, begin=late.a(STATE + S_CARD), end=late.a(STATE + S_CARD) + 3)
     for _ in range(300):
         late.run(0.1)
         if late.screen()["number"] == 1 and state(late, S_CARD) != 0xFFFFFFFF:
             break
-    at_start = late.u32(SD_INIT_LOCK), state(late, S_CARD)
-    slow.never_ready = False
+    late.m.uc.hook_del(watch)
+    at_start = armed[0] if armed else (late.u32(SD_INIT_LOCK), state(late, S_CARD))
     late.run(4.0)
     add("card_busy_at_start_read_after", at_start[0] == 1 and at_start[1] >= 0x100 and look(late) == ref_a and late.u32(SD_INIT_LOCK) == 0
-        and not late.m.asserts, f"at the main screen lock {at_start[0]}, card state {at_start[1]:#x}; read after {look(late)}; started with it {ref_a}")
+        and not late.m.asserts, f"when the read again was armed lock {at_start[0]}, card state {at_start[1]:#x}; read after {look(late)}; started with it {ref_a}")
     add("stuck_card_swapped_reads",look(stuck) == ref_b and stuck.u32(SD_INIT_LOCK) == 0 and not stuck.m.asserts, f"other card {look(stuck)}; started with it {ref_b}")
     press(stuck, "exit", wait=0.6)     # SAVE TO FLASH? covers the top row
     add("stuck_card_symbol_struck", struck == (True, True) and card_struck(stuck) == (True, False) and not stuck.m.asserts,

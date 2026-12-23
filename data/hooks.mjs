@@ -194,6 +194,7 @@ export const CHAINS = {
     { id: "received-message", sites: [0xC002B28C, 0xC00283F8] },       // the MIDI task's step for a message from its queue (load-bar), the second is the synth build's
     { id: "channel-message", sites: [0xC002B2D8, 0xC002843C] },        // the second is the synth build's
   ],
+  "ui-task-start": [{ id: "first-call", sites: [0xC00282E0] }],      // the synth's user interface task, its first call (load-bar-synth: ui_gate)
   "pcm-loaded": [{ id: "end", sites: [0xC00473D0] }],                // the synth's PCM load returns its result (user-samples)
   "user-sample-errors": [{ id: "window", sites: [0xC00595F8, 0xC005964C] }],   // the synth's error window: a skipped sample's two lines (user-samples)
   // DATA UTILITY > IMPORT SAMPLE: the destination selector's range test (import-slots, tools/patch/import_slots.py)
