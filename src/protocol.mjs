@@ -145,7 +145,7 @@ export const BLECH = {
   FILE_OTHER: 0x80000000,
   VERSION: 1,
 };
-const STATUS_TEXT = { 1: "sysex.status.crc", 2: "sysex.status.refused", 3: "sysex.status.range", 4: "sysex.status.flash", 5: "sysex.status.verify", 6: "sysex.status.card" };
+const STATUS_TEXT = { 1: "sysex.status.crc", 2: "sysex.status.refused", 3: "sysex.status.range", 4: "sysex.status.flash", 5: "sysex.status.verify", 6: "sysex.status.card", 7: "sysex.status.busy" };
 // The code FILE READ and the DATA of a file write carry with status 6: FatFs' result, or 0x80/0x81 of tools/patch/blech_sysex.py.
 const CARD_TEXT = { 1: "sysex.card.disk", 3: "sysex.card.notReady", 4: "sysex.card.noFile", 5: "sysex.card.noPath", 7: "sysex.card.denied", 13: "sysex.card.noFs", 0x80: "sysex.card.never", 0x81: "sysex.card.full" };
 const statusText = (status, code) => {

@@ -110,14 +110,16 @@ export class SimDevice {
    * @param {boolean} [opts.mediaFiles] start images and loading animations (FLAG_MEDIA_FILES): PLUGIN BEGIN with bit 30 writes "Media/<name>.bmp" (bit 29: .blla) of the card map, FOLDER LIST with LIST_MEDIA lists them; off, a BLECHTRIBE from before them
    * @param {boolean} [opts.fxSlot] FX SLOT grows the effect menus of the image on request (FLAG_FX_SLOT); off, a BLECHTRIBE from before it
    * @param {boolean} [opts.transfer] TRANSFER takes the total of a file write for the display (FLAG_TRANSFER), kept in `transfers`; off, a BLECHTRIBE from before it
+   * @param {Map<number, { bytes: Uint8Array, busy?: boolean }>} [opts.takes] the takes of the native recording by number (FLAG_REC); without it a BLECHTRIBE from before them
    * @param {boolean} [opts.stub] WRITE and EXEC reach the stub buffer (FLAG_STUB); off on the blue Electribe 2, a BLECHTRIBE from before it, whose table refuses the stub buffer
    * @param {number} [opts.model] the model byte of its frames: 0x24 the Sampler, 0x23 Korg's firmware of the blue Electribe 2 (with BLECH its table opens the effect records alone)
    */
-  constructor({ transfer = true, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, model = 0x24 } = {}) {
+  constructor({ takes = null, transfer = true, image = null, channel = 9, flash = null, pattern = null, global = null, version = [2, 2], execute = null, hacktribe = true, blech = false, card = null, doom = true, fxWrite = true, pipeline = true, bootFiles = true, mediaFiles = true, fxSlot = true, stub = true, model = 0x24 } = {}) {
     this.model = model;
     this.stub = stub || model !== 0x23;
     this.fxSlot = fxSlot;
     this.transfer = transfer;
+    this.takes = takes;
     this.transfers = [];
     this.bootFiles = bootFiles && model !== 0x23;
     this.mediaFiles = mediaFiles;
@@ -257,7 +259,7 @@ export class SimDevice {
     const payload = syxDec(encoded);
     const word = i => readU32le(payload, i * 4);
     if (cmd === BLECH.INFO) {
-      const flags = 7 | BLECH.FLAG_EXEC | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.stub ? BLECH.FLAG_STUB : 0);
+      const flags = 7 | BLECH.FLAG_EXEC | (this.takes ? BLECH.FLAG_REC : 0) | (this.flash ? BLECH.FLAG_FLASH : 0) | (this.card ? BLECH.FLAG_FILE | BLECH.FLAG_SAMPLE | (this.doom ? BLECH.FLAG_DOOM : 0) | (this.fxWrite ? BLECH.FLAG_FX_WRITE : 0) : 0) | (this.pipeline ? BLECH.FLAG_PIPELINE : 0) | (this.card && this.bootFiles ? BLECH.FLAG_BOOT_FILES : 0) | (this.card && this.mediaFiles ? BLECH.FLAG_MEDIA_FILES : 0) | (this.fxSlot ? BLECH.FLAG_FX_SLOT : 0) | (this.transfer ? BLECH.FLAG_TRANSFER : 0) | (this.stub ? BLECH.FLAG_STUB : 0);
       return this.blechReply(BLECH.R_INFO, 0, BLECH.VERSION, flags, this.blech.maxBlock, protectTable({ build: this.blech.build }).crc, BLECH.FLASH_MAX);
     }
     if (cmd === BLECH.FLASH) return this.blechFlash(payload);
@@ -371,6 +373,20 @@ export class SimDevice {
     return replies[0];
   }
 
+  /** FILE READ of a take or of their list (BLECH.FILE_REC), as the firmware does it (tools/patch/blech_sysex.py rec_fread). */
+  takeRead(selector, lengthWord) {
+    const offset = (selector & 0x1fffffff) * 8;
+    const [number, length] = [lengthWord >>> 16, lengthWord & 0xffff];
+    const no = (status, code = 0) => this.blechReply(BLECH.R_FILE_READ, status, offset, 0, code, 0);
+    if (number > 9999 || length > this.blech.maxBlock) return no(BLECH.STATUS.RANGE);
+    const take = this.takes.get(number);
+    if (number && !take) return no(BLECH.STATUS.FILE, 4);
+    if (take?.busy) return no(BLECH.STATUS.BUSY);
+    const file = number ? take.bytes : Uint8Array.from([...this.takes].flatMap(([n, t]) => [...u32le((n | (t.busy ? 0x80000000 : 0)) >>> 0), ...u32le(t.bytes.length)]));
+    const bytes = file.slice(offset, offset + length);
+    return [0xf0, ...this.head, BLECH.R_FILE_READ, ...syxEnc([...[0, offset, bytes.length, crc32(bytes), file.length].flatMap(u32le), ...bytes]), 0xf7];
+  }
+
   /**
    * BLECH's FILE commands on the card's update folder, as the firmware does them (tools/patch/blech_sysex.py): bit 31 of the offset
    * chooses ORIGINAL.BIN, bit 30 the sample files, bit 29 the Doom files, a first block at offset 0 makes the file anew, a read past
@@ -384,6 +400,7 @@ export class SimDevice {
     const name = offset => (fx(offset) ? FX_FILE : null) ?? sampleFileName(offset) ?? (this.doom ? doomFileName(offset) : null) ?? (offset & BLECH.FILE_OTHER ? "ORIGINAL.BIN" : "SYSTEM.VSB");
     const limit = offset => (fx(offset) && cmd === BLECH.FILE_READ ? BLECH.SAMPLE_LIMIT : fx(offset) && this.fxWrite ? BLECH.FX_LIMIT : both(offset) ? -1 : sampleFileName(offset) || (this.doom && doomFileName(offset)) ? BLECH.SAMPLE_LIMIT : BLECH.FILE_LIMIT);
     const plain = offset => offset & ~(BLECH.FILE_OTHER | BLECH.FILE_SAMPLE | (this.doom ? BLECH.FILE_DOOM : 0));
+    if (cmd === BLECH.FILE_READ && this.takes && word(0) >>> 29 === 7) return this.takeRead(word(0), word(1));
     if (cmd === BLECH.FILE_READ) {
       const offset = plain(word(0)) >>> 0;
       const length = word(1);

@@ -26,7 +26,7 @@ function nativeCard(invoke, name) {
 }
 
 /** The folder below `dir` named `name`, the exact name first, else in other letters (the card does not tell them apart). */
-async function child(dir, name) {
+export async function child(dir, name) {
   let near = null;
   for await (const [key, handle] of dir.entries()) {
     if (handle.kind !== "directory") continue;
@@ -127,7 +127,8 @@ export function filesCard(list) {
   };
 }
 
-function pickFiles(doc) {
+/** Asks for a folder through an input; `make` turns its files into the card. Null when the person cancels. */
+export function pickFiles(doc, make = filesCard) {
   return new Promise(resolve => {
     const input = doc.createElement("input");
     input.type = "file";
@@ -135,7 +136,7 @@ function pickFiles(doc) {
     input.hidden = true;
     input.id = "cee-rescue-card-input";
     const done = value => { input.remove(); resolve(value); };
-    input.addEventListener("change", () => done(input.files?.length ? filesCard(input.files) : null));
+    input.addEventListener("change", () => done(input.files?.length ? make(input.files) : null));
     input.addEventListener("cancel", () => done(null));
     doc.body.append(input);
     input.click();

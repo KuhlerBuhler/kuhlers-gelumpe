@@ -4816,6 +4816,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
 
+/* Recordings page: the player of an opened take takes a line of its own under the row. */
+.cee-rec-row { flex-wrap: wrap; }
+.cee-rec-player { flex: 1 0 100%; width: 100%; color-scheme: dark; }
+
 /* The loop cutter under the WAV import: a waveform with the loop marked, dragged sideways to move the loop. */
 .cee-loop-wave {
   display: block;

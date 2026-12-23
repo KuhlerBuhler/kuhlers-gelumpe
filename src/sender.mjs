@@ -554,6 +554,45 @@ export class Sender {
     return this.blechAttempts("write", async () => P.parseBlechFxSlot(await this.blechExchange(P.blechFxSlot(this.channel, kind, slot, model), "blech-fx-slot"), this.channel, model));
   }
 
+  /** One FILE READ of take `number` (0: the list) from byte `at`, a multiple of 8. */
+  async takeBlock(number, at, length, model) {
+    const r = await this.blechAttempts("read", async () =>
+      P.parseBlechFileRead(await this.blechExchange(P.blechFileRead(this.channel, (P.BLECH.FILE_REC | at / 8) >>> 0, ((number << 16) | length) >>> 0, model), "blech-file-read", length), this.channel, length, model));
+    if (r.offset !== at || r.bytes.length !== length) throw new SendError("reply", text("sender.fileRead", { got: r.bytes.length, offset: r.offset, want: length, at }));
+    return r;
+  }
+
+  /** The takes in SD:Recordings in folder order, `{ number, size, busy }`; empty when there is no such folder. */
+  async takeList(model) {
+    let size;
+    try { size = (await this.takeBlock(0, 0, 0, model)).size; }
+    catch (e) {
+      if (e instanceof SendError && e.status === P.BLECH.STATUS.FILE && (e.code === FR_NO_FILE || e.code === FR_NO_PATH)) return [];
+      throw e;
+    }
+    const rows = [];
+    for (let at = 0; at < size; at += this.blech.maxBlock) {
+      const { bytes } = await this.takeBlock(0, at, Math.min(this.blech.maxBlock, size - at), model);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      for (let i = 0; i < bytes.length; i += 8) {
+        const word = view.getUint32(i, true);
+        rows.push({ number: word & 0x7fffffff, size: view.getUint32(i + 4, true), busy: word >>> 31 === 1 });
+      }
+    }
+    return rows;
+  }
+
+  /** `length` bytes of take `number` from `at` (a multiple of 8), in blocks of the device's largest size, each checked against its CRC. */
+  async takeRead(number, at, length, model, onProgress) {
+    const out = new Uint8Array(length);
+    for (let got = 0; got < length; got += this.blech.maxBlock) {
+      const n = Math.min(this.blech.maxBlock, length - got);
+      out.set((await this.takeBlock(number, at + got, n, model)).bytes, got);
+      onProgress?.(got + n, length);
+    }
+    return out;
+  }
+
   /** A FILE offset of the Doom files (`wad`: doom.wad, else doom.bin) at `at`. */
   doomSelector(wad, at = 0) {
     return (P.BLECH.FILE_DOOM | (wad ? P.BLECH.FILE_OTHER : 0) | at) >>> 0;

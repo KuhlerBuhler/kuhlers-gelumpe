@@ -41,6 +41,15 @@ springen, in `file_path` einer für den Pfad. INFO meldet Bit 18 der Flags (`FLA
 `sel_decode` (FILE COPY, DELETE, CRC) lehnt jetzt jeden Selektor mit Bit 29 ab. Vorher hat es Bit 29 übersehen, so dass COPY auf
 `0x60000000` (die Effekt-Sammeldatei) bei `e2sSample.all` gelandet wäre.
 
+## In der App
+
+`GERÄT -> Aufnahmen` (`site/app/recordings.mjs`) listet die Takes der angeschlossenen Electribe oder der Karte im Rechner, neueste Nummer zuerst, mit Länge,
+Kanälen und Größe. Die Länge kommt aus den ersten 512 Byte der Datei und ihrer Größe (`src/recordings.mjs`, `takeInfo`), weil diese Bytes den ganzen WAV-Kopf
+enthalten. Anhören und Speichern lesen den Take ganz, in Blöcken mit CRC. Das Datum steht nicht dabei: die Firmware gibt jeder Datei den 1. Januar 2015
+(gemessen an zwei Takes auf der Karte, 23.12.2026). Löschen geht nur auf der Karte im Rechner und fragt vorher; über USB liest die Firmware nur.
+
+Die Desktop-App findet die Karte selbst (`blech_takes`, `blech_take_read`, `blech_take_delete` in `src-tauri/src/blech_card.rs`), im Browser wählt man ihren Ordner.
+
 ## Auf dem Rechner
 
 ```bash
@@ -54,6 +63,7 @@ python3 tools/device/usbfile.py get-rec 5 REC0005.WAV
 
 | Fall | Was er zeigt |
 |---|---|
+| `test/recordings.test.mjs`, `test/e2e/recordings.e2e.mjs` | die Seite gegen das simulierte Gerät und gegen eine Karte: Liste, Abspielen, Speichern, Abbruch, Löschen mit Rückfrage, alte Firmware |
 | `tools/patch/test_blech_sysex_buffer.py`, `test_recordings_read_list_busy_and_refusals` | Pfad, Offset in 8 Byte, Liste mit fremden Namen, busy für die laufende und höhere Nummern, kein Ordner, COPY, DELETE, CRC und BEGIN abgelehnt, keine Wache verletzt |
 | `sysex:rec_list`, `rec_read`, `rec_tail`, `rec_missing_take`, `rec_read_only`, `rec_no_folder` (`tools/emu/sysex_cases.py`, `rec_read_cases`) | dasselbe mit dem FatFs der Firmware auf einer FAT32-Karte im Emulator, rot, und als `synth_rec_*` auf der blauen |
 

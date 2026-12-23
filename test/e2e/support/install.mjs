@@ -25,6 +25,8 @@ const flash = new Uint8Array(FLASH_END).fill(0xff);
 flash.set(new TextEncoder().encode(hardwareOf(bytes) === "blue" ? "KORGelec2USR" : "KORGele2sUSR"), FLASH.userDataStart);
 // ?remote: BLECH's own commands and the runtime's remote (remote-runtime.mjs); what reaches the firmware is in window.__ceeRemote.
 const sim = installWebMidiStub({ image: q.has("noram") ? null : new VsbImage(bytes), hacktribe: !q.has("noram"), channel: 9, latencyMs: Number(q.get("latency") ?? 2), blech: q.has("card") || q.has("remote"), card, flash });
+// ?takes: the takes of the native recording, which the test fills (window.__ceeTakes, a Map of number to { bytes, busy }).
+if (q.has("takes")) sim.device.takes = window.__ceeTakes = new Map();
 if (q.has("remote")) {
   const runtime = remoteRuntime();
   window.__ceeRemote = runtime.got;

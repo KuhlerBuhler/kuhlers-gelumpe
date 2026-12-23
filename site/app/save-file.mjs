@@ -8,7 +8,7 @@ import { t } from "./i18n.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 
 /**
- * @param {Uint8Array|string} bytes
+ * @param {Uint8Array|Blob|string} bytes
  * @param {string} name file name the user gets
  * @param {{type?: string, note?: string, analytics?: object, transfer?: Function}} [options] note: what to do with the file, appended to the toast
  */
@@ -36,8 +36,8 @@ export function saveFile(bytes, name, { type = "application/octet-stream", note 
  */
 async function saveMobile(bytes, name, note, analytics, transfer) {
   const finish = transfer ?? beginTransfer({ ...analytics, route: "file_picker" });
-  const body = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
   try {
+    const body = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes;
     const saved = await globalThis.__TAURI__.core.invoke("file_save", body, { headers: { "x-file-name": encodeURIComponent(name) } });
     finish(saved ? "success" : "cancelled");
     if (saved) toast((note ? t("save.doneMobileNote", { name, note }) : t("save.doneMobile", { name })), "ok");

@@ -821,7 +821,10 @@ pub fn main() {
             kuhlers_gelumpe::save::save_card,
             kuhlers_gelumpe::save::save_pick,
             kuhlers_gelumpe::blech_card::blech_cards,
-            kuhlers_gelumpe::blech_card::blech_card_write
+            kuhlers_gelumpe::blech_card::blech_card_write,
+            kuhlers_gelumpe::blech_card::blech_takes,
+            kuhlers_gelumpe::blech_card::blech_take_read,
+            kuhlers_gelumpe::blech_card::blech_take_delete
         ])
         // A second launch focuses the window of the first and leaves.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
