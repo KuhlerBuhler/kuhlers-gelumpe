@@ -169,6 +169,7 @@ class Emulator:
         self.card_ops = queue.Queue()       # card changes for the running machine
         self.adapter = True                 # on mains power, as a device on the desk; on battery SOFTWARE UPDATE refuses ("Battery Low")
         self.midi_dropped = 0               # SysEx that came before the device had reached the main screen
+        self.selftest = None                # what selftest() found, in the Android app only
         self.status = {"state": "empty", "booted": False, "speed": None, "device_ms": 0, "error": None, "card": self.card_summary(), "firmware": None}
 
     # ---- events --------------------------------------------------------------
@@ -209,6 +210,11 @@ class Emulator:
     def set_status(self, **changes):
         self.status = {**self.status, **changes}
         self.publish("status", self.status)
+
+    @property
+    def in_use(self):
+        """The firmware runs, a check runs or a page listens."""
+        return self.live or self.checking.locked() or bool(self.clients)
 
     # ---- card ----------------------------------------------------------------
     def card_summary(self):
@@ -761,7 +767,7 @@ def make_handler(emu, token, origins):
             if path == "/sd" or path.startswith("/sd/"):
                 return self._sd("GET", path, parse_qs(urlparse(self.path).query))
             if path == "/status":
-                return self._send(200, {**emu.status, "helpers": native_build.ways()})
+                return self._send(200, {**emu.status, "helpers": native_build.ways(), **({"selftest": emu.selftest} if emu.selftest else {})})
             if path == "/events":
                 return self._events()
             if path == "/check/progress":
@@ -874,6 +880,40 @@ def watch_parent(pids):
     lifetime.watch(pids, stop)
 
 
+IDLE_S = 60                 # the Android app: the service ends this long after its last use
+
+
+def watch_idle(emu, seconds, step=1.0):
+    """Stop this service once nothing has used it for `seconds`; it leaves like after a SIGTERM."""
+    def run():
+        used = time.monotonic()
+        while time.monotonic() - used < seconds:
+            time.sleep(step)
+            if emu.in_use:
+                used = time.monotonic()
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def selftest():
+    """Whether Unicorn runs an ARM instruction in this process; also loads the C helpers, so that /status names their way."""
+    try:
+        import unicorn
+        from unicorn import arm_const
+        uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+        uc.mem_map(0x1000, 0x1000)
+        uc.mem_write(0x1000, (0xE3A0002A).to_bytes(4, "little"))     # mov r0, #42
+        uc.emu_start(0x1000, 0x1004)
+        ok = uc.reg_read(arm_const.UC_ARM_REG_R0) == 42
+        here = Path(__file__).resolve().parent
+        for source in (here / "arm_tick.c", here.parent / "dsp/blackfin_channel.c"):
+            native_build.library(source)
+        return {"ok": ok, "unicorn": unicorn.__version__, "error": None if ok else "Der ARM-Befehl lieferte ein falsches Ergebnis."}
+    except Exception as error:             # whatever fails here is what the page has to show
+        return {"ok": False, "unicorn": None, "error": f"{type(error).__name__}: {error}"}
+
+
 HARD_EXIT_S = 10
 
 
@@ -887,6 +927,17 @@ def hard_exit():
 def inside_temp(path):
     """Whether `path` is a folder below the system's temporary folder, not that folder itself."""
     return Path(tempfile.gettempdir()).resolve() in Path(path).resolve().parents
+
+
+def announce_service(path, port, token):
+    """Port and token for the desktop app, owner only, gone when we leave."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            # version: the desktop app that started us; another version does not reuse this service.
+            json.dump({"port": port, "token": token, "pid": os.getpid(), "version": os.environ.get("GELUMPE_APP_VERSION")}, f)
+    except OSError as error:
+        print(f"service.json: {error}", file=sys.stderr)
 
 
 def main():
@@ -914,6 +965,8 @@ def main():
                         help="for tests: delete the card folder and the flash folder when the service ends. "
                              "Needs --sd-dir inside the temporary folder; the flash then lives in <sd-dir>/flash")
     args = parser.parse_args()
+    # The Android app runs this in a process of its own and passes the key itself: it goes into no log and no file.
+    embedded = os.environ.get("GELUMPE_EMBEDDED") == "1"
     try:
         lcd_tau = taus(args.lcd_tau_on, args.lcd_tau_off)
     except ValueError as error:
@@ -951,24 +1004,23 @@ def main():
     print(f"Die Karte ist der Ordner {store.dir}")
     print(f"Der Flash ist die Datei {emu.flash_store.path}")
     print(f"Display-Trägheit: dunkel {lcd_tau[0]:g} s, hell {lcd_tau[1]:g} s")
-    print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
-    announce = store.root / "service.json"
-    try:                                   # port and token for the desktop app, owner only, gone when we leave
-        fd = os.open(announce, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            # version: the desktop app that started us; another version does not reuse this service.
-            json.dump({"port": args.port, "token": token, "pid": os.getpid(), "version": os.environ.get("GELUMPE_APP_VERSION")}, f)
-    except OSError as error:
-        print(f"service.json: {error}", file=sys.stderr)
+    if embedded:
+        emu.selftest = selftest()
+        print(f"Selbsttest: {emu.selftest}", flush=True)
+        watch_idle(emu, IDLE_S)
+    else:
+        print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
+        announce_service(store.root / "service.json", args.port, token)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        try:
-            announce.unlink()
-        except OSError:
-            pass
+        if not embedded:
+            try:
+                (store.root / "service.json").unlink()
+            except OSError:
+                pass
         emu.stop()                         # joins the machine thread, which writes the card back
         store.close()
         if args.ephemeral:
