@@ -9,7 +9,7 @@ import { toastFor } from "./toast.mjs";
 import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { devicePanel } from "./panel.mjs";
 import { LedPlayer } from "./led-trace.mjs";
-import { emuBase, parseEmuLink } from "./emu-link.mjs";
+import { emuBase, parseEmuLink, phoneEmulator } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
@@ -404,13 +404,23 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // In the desktop app the app starts the emulator itself (src-tauri); the page started by `npm start` finds it through
   // /emu.json. Nobody is asked to run a command: the power key looks for it, and what fails is said in a toast.
   const inApp = !!window.__GELUMPE_APP;
-  const START_HINT = inApp
-    ? t("emu.start.app")
-    : window.__GELUMPE_MOBILE ? t("emu.start.mobile") : t("emu.start.page");
+  const START_HINT = inApp ? t("emu.start.app") : t("emu.start.page");
+  // The Android app starts its service when the power key is pressed, not with the page: it costs battery and memory.
+  const phone = phoneEmulator(window);
+  async function startPhone() {
+    let next;
+    try {
+      next = await phone.start();
+    } catch (e) {
+      throw new Error(t("emu.start.mobile", { error: e?.message ?? e }));
+    }
+    try { sessionStorage.setItem(STORE, JSON.stringify(next)); } catch {}
+    return { link: next };
+  }
   /** Looks for the emulator service; false and a toast when there is none. */
   async function start() {
     try {
-      const found = await findLink({ link: null, fresh: false });
+      const found = phone ? await startPhone() : await findLink({ link: null, fresh: false });
       if (!found.link) throw new Error(START_HINT);
       link = found.link;
       listen();
@@ -478,7 +488,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
         method: "POST", body, headers: { "Content-Type": type, "X-Emu-Token": link.token },
       });
     } catch {
-      throw new Error(inApp ? t("emu.api.app") : t("emu.api.page", { port: link.port }));
+      throw new Error(phone ? t("emu.lost.mobile") : inApp ? t("emu.api.app") : t("emu.api.page", { port: link.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || t("emu.api.status", { status: res.status }));
@@ -518,6 +528,29 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     const levels = ledPlayer.frame(now);
     if (Object.keys(levels).length) device.showLeds(levels);
     if (ledPlayer.busy) ledFrame = requestAnimationFrame(drawLedFrame);
+  }
+
+  const REVIVE_MS = 60000;
+  let revived = -Infinity;
+  /** The Android app's service is gone and comes back on another port, if at all: what ended it decides. */
+  async function lostPhone() {
+    events.close();
+    const before = { link, pushed };
+    const ran = lastState === "running" || lastState === "hung";
+    link = pushed = null;
+    if (ran) showStatus({ state: "stopped" });
+    const why = await phone.ended().catch(() => "crashed");
+    if (link) return;                                      // the power key has started it again meanwhile
+    if (why === "running") { ({ link, pushed } = before); listen(); return; }
+    try { sessionStorage.removeItem(STORE); } catch {}
+    onConnect(null);
+    if (why === "stopped") { say("muted", t("emu.state.off"), t("emu.notStarted"), true); return; }
+    say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
+    // After a crash what ran is booted again, but not a firmware that takes the service down each time.
+    if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
+    revived = performance.now();
+    resume = true;
+    if (!await start()) resume = false;
   }
 
   function listen() {
@@ -565,6 +598,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       port.in.onmidimessage?.({ data: Uint8Array.from(hex.match(/../g), h => parseInt(h, 16)) });
     });
     events.addEventListener("error", () => {
+      if (phone) { lostPhone(); return; }
       if (events.readyState === EventSource.CLOSED || events.readyState === EventSource.CONNECTING) {
         // The app starts its service again on the same port (src-tauri), `npm start` too: whatever answers next
         // holds no firmware, and what ran is booted again once it is back.

@@ -2,9 +2,12 @@ package de.kbproductions.gelumpe
 
 import android.Manifest
 import android.app.Activity
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import app.tauri.annotation.Command
@@ -24,6 +27,7 @@ class StartArgs {
 @TauriPlugin
 class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
   private var asked = false
+  private var startedAt = 0L
 
   private fun service() = Intent(activity, EmulatorService::class.java)
 
@@ -40,6 +44,7 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
       asked = true
       activity.runOnUiThread { ActivityCompat.requestPermissions(activity, arrayOf(notify), 1) }
     }
+    startedAt = System.currentTimeMillis()
     ContextCompat.startForegroundService(activity, service().putExtra("port", args.port).putExtra("token", args.token))
     invoke.resolve(JSObject().put("log", EmulatorService.logFile(activity).path))
   }
@@ -48,5 +53,36 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
   fun stop(invoke: Invoke) {
     activity.startService(service().setAction(EmulatorService.STOP))
     invoke.resolve()
+  }
+
+  /** Why the service of the last start is gone: "stopped", "memory" or "crashed"; empty while Android does not know yet. */
+  @Command
+  fun ended(invoke: Invoke) {
+    val log = EmulatorService.logFile(activity)
+    val last = if (log.exists()) log.readLines().lastOrNull { it.startsWith(EmulatorService.ENDED) } else null
+    val why = when {
+      last != null -> if (last.endsWith(": 0")) "stopped" else "crashed"
+      Build.VERSION.SDK_INT < 30 -> "crashed"
+      else -> exitReason()
+    }
+    invoke.resolve(JSObject().put("why", why))
+  }
+
+  @RequiresApi(30)
+  private fun exitReason(): String {
+    val exit = activity.getSystemService(ActivityManager::class.java)
+      .getHistoricalProcessExitReasons(activity.packageName, 0, 10)
+      .firstOrNull { it.processName.endsWith(":emu") && it.timestamp >= startedAt } ?: return ""
+    return when {
+      exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY -> "memory"
+      // a phone that does not report low memory shows it as a plain kill
+      exit.reason == ApplicationExitInfo.REASON_SIGNALED && exit.status == SIGKILL -> "memory"
+      exit.reason == ApplicationExitInfo.REASON_EXIT_SELF -> "stopped"
+      else -> "crashed"
+    }
+  }
+
+  private companion object {
+    const val SIGKILL = 9
   }
 }

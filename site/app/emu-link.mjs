@@ -45,3 +45,12 @@ export function emuBase(link) {
 export function emuHash(link) {
   return `${link.path || link.port}:${link.token}`;
 }
+
+/**
+ * The emulator service of the Android app (src-tauri/src/emulator.rs), or null elsewhere. `start` gives its link and starts
+ * it when needed; `ended` says why it no longer answers: "stopped", "memory", "crashed", or "running" when it does.
+ */
+export function phoneEmulator(scope = globalThis) {
+  const invoke = scope.__GELUMPE_MOBILE ? scope.__TAURI__?.core?.invoke : null;
+  return invoke ? { start: () => invoke("emulator_start"), ended: () => invoke("emulator_ended") } : null;
+}

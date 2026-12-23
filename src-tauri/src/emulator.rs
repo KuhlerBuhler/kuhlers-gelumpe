@@ -12,6 +12,8 @@ use crate::midi::trusted_origin;
 
 const START: Duration = Duration::from_secs(30);
 const AGAIN: Duration = Duration::from_secs(1);
+/// Saving card and flash comes before the end of the process.
+const END: Duration = Duration::from_secs(10);
 
 #[derive(Clone, Serialize)]
 pub struct Access {
@@ -28,6 +30,11 @@ struct Emulator {
 #[derive(Deserialize)]
 struct Started {
     log: String,
+}
+
+#[derive(Deserialize)]
+struct Ended {
+    why: String,
 }
 
 pub fn init() -> TauriPlugin<Wry> {
@@ -132,6 +139,39 @@ pub async fn emulator_start(window: WebviewWindow, app: AppHandle) -> Result<Acc
         }
         *running = Some(access.clone());
         Ok(access)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Why the service no longer answers: "stopped", "memory" or "crashed"; "running" when it does answer.
+#[tauri::command]
+pub async fn emulator_ended(window: WebviewWindow, app: AppHandle) -> Result<String, String> {
+    let address = window.url().map_err(|e| e.to_string())?;
+    if !trusted_origin(window.label(), address.as_str()) {
+        return Err("Nur das lokale Hauptfenster darf nach dem Emulator fragen.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let emulator = app.state::<Emulator>();
+        let running = emulator.running.lock().map_err(|e| e.to_string())?;
+        let Some(access) = running.as_ref() else {
+            return Ok("stopped".into());
+        };
+        let deadline = Instant::now() + END;
+        while Instant::now() < deadline {
+            if status(access).is_some() {
+                return Ok("running".into());
+            }
+            let ended = emulator
+                .handle
+                .run_mobile_plugin::<Ended>("ended", ())
+                .map_err(|e| e.to_string())?;
+            if !ended.why.is_empty() {
+                return Ok(ended.why);
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        Ok("crashed".into())
     })
     .await
     .map_err(|e| e.to_string())?

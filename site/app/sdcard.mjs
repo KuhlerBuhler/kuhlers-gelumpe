@@ -60,7 +60,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
         method, body: method === "POST" ? "{}" : undefined, headers: { "X-Emu-Token": l.token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
       });
     } catch {
-      throw new Error(window.__GELUMPE_APP ? t("sd.appEmuSilent") : t("sd.emuSilent", { port: l.port }));
+      throw new Error(window.__GELUMPE_MOBILE ? t("emu.lost.mobile") : window.__GELUMPE_APP ? t("sd.appEmuSilent") : t("sd.emuSilent", { port: l.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || t("sd.emuStatus", { status: res.status })), { status: res.status });
@@ -75,6 +75,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   const open = bar
     ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" }, [icon("folder"), t("sd.openCard")])
     : el("button", { type: "button", className: "btn", id: "cee-sd-open", textContent: t("common.open") });
+  open.hidden = !!window.__GELUMPE_MOBILE;   // the card lies in the app's private storage, no file manager gets there
   let shownError = "";                       // the card's own error, toasted once when it comes up
 
   // What goes wrong in the background goes to a toast that goes away again; the line only says the state of the card.
@@ -167,10 +168,11 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   if (link()) { listen(); load().catch(e => say(e.message)); }
 
   return {
-    /** Use another link to the service, e.g. after the page found it. */
+    /** Use another link to the service, e.g. after the page found it; null once it has ended. */
     connect(next) {
       explicit = next;
       listen();
+      if (!link()) { state = { available: false }; render(); return; }
       load().catch(e => say(e.message));
     },
     refresh: () => load(),
