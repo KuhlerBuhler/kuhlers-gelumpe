@@ -24,9 +24,16 @@ CAPTURE = STATE + 8
 ENABLE = STATE + 12
 MAGIC_ADDRESS = STATE + 16
 MAGIC = 0x4345524E
-PROGRAM_SIZE = 0x114
+PLAY_POINTER = STATE + 20       # the player's read pointer and its count of frames the ring was empty, written by the DSP only
+PLAY_EMPTY = STATE + 24
+PROGRAM_SIZE = 0x11C
 AFTER_INPUT = CODE
-AFTER_GAIN = CODE + 0x80
+AFTER_GAIN = CODE + 0x90
+# The player's ring: 384 KiB (2.048 s of 48 kHz stereo) up to the end of the free SDRAM, its control word right below. This part
+# of the SDRAM is not cached by the DSP, so the ARM's host port writes are seen.
+PLAY_RING = 0x01CA0000
+PLAY_RING_END = 0x01D00000
+PLAY_CONTROL = PLAY_RING - 16
 FINAL_HEADER = 0xC013C0A0
 APPEND = FINAL_HEADER + 16
 RESERVE_START = FINAL_HEADER + 16   # the block's room behind Korg's stream, up to RESERVE_END (tools/patch-layout.mjs reads the pair)
@@ -78,10 +85,11 @@ def assemble_program(assembler, objcopy, build='hacktribe'):
         addresses = list(config['hooks'])
         constants = (f'.equ RECORD_CHANNELS, {config["channels"]}\n'
                      f'.equ RECORD_INPUT_RETURN, {addresses[0] + 10:#x}\n'
-                     f'.equ RECORD_GAIN_RETURN, {addresses[1] + 10:#x}\n')
+                     f'.equ RECORD_GAIN_RETURN, {addresses[1] + 10:#x}\n'
+                     f'.equ PLAYER_CONTROL, {PLAY_CONTROL:#x}\n.equ PLAYER_RING, {PLAY_RING:#x}\n')
         code = assemble(constants + Path(__file__).with_suffix('.s').read_text(), 'recording')
         if len(code) != PROGRAM_SIZE or struct.unpack_from('<I', code, MAGIC_ADDRESS - CODE)[0] != MAGIC:
-            raise ValueError('the recording program must end with its four state words')
+            raise ValueError('the recording program must end with its state words')
         hooks = []
         for address, destination in zip(addresses, (AFTER_INPUT, AFTER_GAIN)):
             hook = assemble(f'.text\nP1.H = {destination >> 16:#x}; P1.L = {destination & 65535:#x}; JUMP (P1);\n', f'hook_{address:x}')
@@ -115,8 +123,9 @@ def build_patch(vsb, program, build='hacktribe'):
     if blocks[-1][1] != file_offset(config['final']):
         raise ValueError('the DSP boot stream has a different final header')
     for _, _, flags, target, count, _, _ in blocks:
-        if not flags & dsp_extract.F_IGNORE and target < CODE + PROGRAM_SIZE and CODE < target + count:
-            raise ValueError('a DSP boot block already uses the recording program area')
+        for start, end in ((CODE, CODE + PROGRAM_SIZE), (PLAY_CONTROL, PLAY_RING_END)):
+            if not flags & dsp_extract.F_IGNORE and target < end and start < target + count:
+                raise ValueError('a DSP boot block already uses the recording program area')
     for index in range(16):
         offset = payload_offset(blocks, HEAP_TABLE + index * 12)
         if offset is None:
@@ -125,7 +134,7 @@ def build_patch(vsb, program, build='hacktribe'):
         if (base, length, ident) == (0, 0, 0):
             break
         # Include the terminal byte under either allocator length convention.
-        if base < CODE + PROGRAM_SIZE and CODE < base + length + 1:
+        if any(base < end and start < base + length + 1 for start, end in ((CODE, CODE + PROGRAM_SIZE), (PLAY_CONTROL, PLAY_RING_END))):
             raise ValueError('a DSP allocator heap overlaps the recording program area')
     else:
         raise ValueError('the DSP heap table has no terminator')
@@ -136,7 +145,8 @@ def build_patch(vsb, program, build='hacktribe'):
     payload = program['code']
     if len(payload) != PROGRAM_SIZE:
         raise ValueError('unexpected recording program size')
-    tail = boot_header(1, CODE, len(payload)) + payload + end_header
+    # SDRAM holds anything at power on: the boot ROM zeroes the player's control word (a fill block), which is "off".
+    tail = boot_header(1, CODE, len(payload)) + payload + boot_header(1 | dsp_extract.F_FILL, PLAY_CONTROL, 4) + end_header
     growth = len(tail) - 16
     if config['final'] + 16 + growth > config['reserve_end']:
         raise ValueError('the DSP boot append overlaps the preset table reserve')
@@ -161,7 +171,7 @@ def build_patch(vsb, program, build='hacktribe'):
             raise ValueError(f'the DSP instructions at {address:#x} do not match firmware 2.02')
         change(offset, data, f'DSP {address:#x}: recording tap redirect')
     change(start, tail[:16], 'load descriptor for the own recording DSP block')
-    change(start + 16, tail[16:], 'own recording DSP code, zeroed control words, marker and final boot header')
+    change(start + 16, tail[16:], 'own recording DSP code, zeroed control words, marker, the zeroed control word of the WAV player and final boot header')
     change(length_at, struct.pack('<I', old_length + growth), 'include the recording block in the DSP upload length')
     return {'format': 'gelumpe-patch', 'version': 1, 'id': config['id'],
             'name': 'Aufnahme-Abgriff nach THRU ohne Metronom', 'builds': config['builds'],
@@ -171,8 +181,10 @@ def build_patch(vsb, program, build='hacktribe'):
             'sources': {f'tools/patch/recording_dsp{suffix}': hashlib.sha256(Path(__file__).with_suffix(suffix).read_bytes()).hexdigest()
                         for suffix in ('.py', '.s')},
             'ram': [],
-            'dspRam': [area(CODE, PROGRAM_SIZE, 'recording code, four control words and a program marker in DSP SDRAM',
-                            'tools/patch/recording_dsp.py:CODE')]}
+            'dspRam': [area(CODE, PROGRAM_SIZE, 'recording and WAV player code, their state words and a program marker in DSP SDRAM',
+                            'tools/patch/recording_dsp.py:CODE'),
+                       area(PLAY_CONTROL, PLAY_RING_END - PLAY_CONTROL, 'the control word and the ring of the WAV player, written by the ARM over the host port',
+                            'tools/patch/recording_dsp.py:PLAY_CONTROL')]}
 
 
 def main():

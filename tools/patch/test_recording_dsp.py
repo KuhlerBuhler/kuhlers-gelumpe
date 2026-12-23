@@ -43,7 +43,7 @@ class RecordingDspTests(unittest.TestCase):
         _, target, count, _ = struct.unpack_from('<IIII', tail)
         self.assertEqual((target, count), (rec.CODE, rec.PROGRAM_SIZE))
         self.assertEqual(struct.unpack_from('<I', tail, 16 + rec.MAGIC_ADDRESS - rec.CODE)[0], rec.MAGIC)
-        self.assertEqual(len(tail), 32 + rec.PROGRAM_SIZE)
+        self.assertEqual(len(tail), 48 + rec.PROGRAM_SIZE)
 
     def test_runtime_looks_for_the_marker_where_the_patch_puts_it(self):
         for build, name in (('hacktribe', 'native-recording-dsp'), ('stock', 'native-recording-dsp'), ('synth', 'blue-resampling-dsp-synth')):
@@ -62,12 +62,16 @@ class RecordingDspTests(unittest.TestCase):
             out[offset:offset + len(data)] = data
         length = struct.unpack_from('<I', out, rec.file_offset(rec.LENGTH_WORD))[0]
         blocks = list(dsp_extract.parse(out, length=length))
-        self.assertEqual((blocks[-2][3], blocks[-2][4], blocks[-2][6]), (rec.CODE, rec.PROGRAM_SIZE, self.program['code']))
+        self.assertEqual((blocks[-3][3], blocks[-3][4], blocks[-3][6]), (rec.CODE, rec.PROGRAM_SIZE, self.program['code']))
+        self.assertEqual((blocks[-2][2] & dsp_extract.F_FILL, blocks[-2][3], blocks[-2][4]),
+                         (dsp_extract.F_FILL, rec.PLAY_CONTROL, 4), 'the player is off at power-on')
         self.assertEqual((blocks[-1][2], blocks[-1][3], blocks[-1][4]), (0x8001, 0xFFA00000, 0))
         self.assertEqual(manifest['ram'], [])
         self.assertEqual((manifest['dspRam'][0]['at'], manifest['dspRam'][0]['length']),
                          ('0x01F12000', rec.PROGRAM_SIZE))
-        self.assertLessEqual(rec.APPEND + rec.PROGRAM_SIZE + 16, rec.RESERVE_END)
+        self.assertEqual((int(manifest['dspRam'][1]['at'], 16), manifest['dspRam'][1]['length']),
+                         (rec.PLAY_CONTROL, rec.PLAY_RING_END - rec.PLAY_CONTROL))
+        self.assertLessEqual(rec.APPEND + rec.PROGRAM_SIZE + 32, rec.RESERVE_END)
         self.assertEqual(len(out), len(self.raw))
 
     def test_headers_have_a_valid_signature_checksum_and_count(self):
@@ -102,6 +106,21 @@ class RecordingDspTests(unittest.TestCase):
         raw[start:start + 16] = rec.boot_header(1, rec.CODE - 4, 60)
         with self.assertRaisesRegex(ValueError, 'already uses'):
             self.build(raw)
+
+    def test_the_player_ring_keeps_clear_of_other_blocks_and_heaps(self):
+        raw = bytearray(self.raw)
+        start = dsp_extract.file_offset(dsp_extract.STREAM_RAM) + 16 + 0x2000
+        raw[start:start + 16] = rec.boot_header(1, rec.PLAY_RING_END - 4, 60)
+        with self.assertRaisesRegex(ValueError, 'already uses'):
+            self.build(raw)
+        raw = bytearray(self.raw)
+        struct.pack_into('<III', raw, dsp_extract.vsb_offset(raw, 0x01F02438), rec.PLAY_CONTROL - 4, 8, 0)
+        with self.assertRaisesRegex(ValueError, 'heap'):
+            self.build(raw)
+
+    def test_the_ring_is_seen_uncached_and_wraps_on_one_address_bit(self):
+        self.assertEqual((rec.PLAY_RING_END, rec.PLAY_RING & 0xFFFF), (0x01D00000, 0))
+        self.assertLess((rec.PLAY_RING_END - rec.PLAY_RING) // 32, 0x10000)
 
     def test_allocator_heap_cannot_extend_into_the_recording_program(self):
         raw = bytearray(self.raw)
