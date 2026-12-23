@@ -30,9 +30,9 @@ Siehe: [esx-patcher.md](esx-patcher.md), [Wortsumme und Ausgleichswort](messunge
 
 <a id="baukasten"></a>
 
-## Baukasten
+## Studio
 
-Der Bereich im Editor (`BLECHTRIBE -> Baukasten`), in dem Effekte und Modulationen aus DSP-Bausteinen mit echten Einheiten gebaut, auf die Karte exportiert oder live per USB geschickt werden. Hier liegt auch der Effekt-Katalog.
+Der Bereich im Editor (`Gerät -> Studio`), in dem Effekte und Modulationen aus DSP-Bausteinen mit echten Einheiten gebaut, auf die Karte exportiert oder live per USB geschickt werden. Hier liegt auch der Effekt-Katalog.
 
 Siehe: [effekt-katalog.md](effekt-katalog.md), `README.md`
 

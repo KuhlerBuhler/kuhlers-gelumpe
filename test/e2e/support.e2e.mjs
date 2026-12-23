@@ -15,17 +15,17 @@ const colours = (page, id) => page.evaluate(id => {
   return new Set(Array.from({ length: d.length / 4 }, (_, i) => `${d[i * 4]},${d[i * 4 + 1]},${d[i * 4 + 2]}`)).size;
 }, id);
 
-test("the donate button opens the Unterstützen page: PayPal, an issue, a pull request, and pictures to share", async () => {
+test("the donate button opens the page Support me: PayPal, an issue, a pull request, and pictures to share", async () => {
   const page = await h.page();
   await page.goto(h.url);
-  await page.click("#cee-start-page-support");
+  await page.click("#cee-tab-support");
   await page.locator("#cee-support-page").waitFor();
-  assert.equal(await page.locator("#cee-nav-title").textContent(), "Unterstützen");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "Support me");
   assert.deepEqual(await page.locator("#cee-support-page h2").allTextContents(), ["Spenden", "Bug gefunden oder eine Idee?", "Dein Plugin für alle?", "Erzähl's weiter"]);
   assert.equal(await page.getAttribute("#cee-support-paypal", "href"), "https://www.paypal.me/kuhlerbuhler");
   assert.equal(await page.getAttribute("#cee-support-issues", "href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/issues/new");
   assert.equal(await page.getAttribute("#cee-support-pr", "href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/compare/develop");
-  assert.deepEqual(await severeViolations(page), [], "axe, the Unterstützen page");
+  assert.deepEqual(await severeViolations(page), [], "axe, the page Support me");
   assert.deepEqual(page.errors, []);
 });
 

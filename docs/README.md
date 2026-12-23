@@ -16,7 +16,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [tastenkombinationen.md](tastenkombinationen.md) | Tastenkombinationen der Firmware: SHIFT, Halten und Einschalten |
 | [test-modus.md](test-modus.md) | Test-Modus (das Gerät sieht ausgeschaltet aus) und Bedienung des Geräts über USB |
 | [plugins.md](plugins.md) | Plugins: Sprache, Ereignisse, Funktionen, Kartenformat, das BLECH-Menü, die Editor-Seite ([English](plugins.en.md), [Französisch](plugins.fr.md)) |
-| [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Baukasten-Katalogs und was ein Effekt nicht kann |
+| [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Studio-Katalogs und was ein Effekt nicht kann |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |
 | [geraetetests/](geraetetests/README.md) | Schritt-für-Schritt-Anleitungen, um BLECHTRIBE und die Kartenfunktionen am eigenen Gerät zu testen |

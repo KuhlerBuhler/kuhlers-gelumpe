@@ -46,7 +46,7 @@ import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
 import { watchForUpdate, showNews } from "./update.mjs";
-import { apply as applySettings, get as setting, reducedMotion, settingsButton, settingsPage } from "./settings.mjs";
+import { apply as applySettings, get as setting, reducedMotion, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { t } from "./i18n.mjs";
@@ -570,10 +570,9 @@ function boot() {
   // Before the tabs store the open page: a 1.4.x user's last page is one sign of having used the app.
   try { seenBefore(window.localStorage); } catch { /* blocked storage: a first visit */ }
   applySettings();
-  const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
+  const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-patcher"));
   const discord = discordPage($("#cee-discord"));
 
-  settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
   let measuredPage = null;
@@ -620,20 +619,22 @@ function boot() {
   const accountLogin = $("#cee-account-menu-login");
   const accountLogout = $("#cee-account-menu-logout");
   const accountAvatar = $("#cee-account-avatar");
-  const accountProfile = $("#cee-account-menu-profile");
-  let profileDialog, profileUser, loadingProfile = false, accountStateBusy = false;
+  const accountSettings = $("#cee-account-menu-settings");
+  const accountOwn = [accountManage, $("#cee-account-menu-plugins"), $("#cee-account-menu-effects"), $("#cee-account-menu-customizations"), accountLogout];
+  $("#cee-account-menu-customizations").title = t("nav.soon");
+  let profileDialog, profileUser, loadingProfile = false;
   const account = accountPage($("#cee-account"), {
     onDelete: forgetProfileDraft,
-    onState({ user, busy, canLogin }) {
-      accountStateBusy = busy;
+    onProfile: openProfile,
+    onSettings: () => areas?.select("settings"),
+    onState({ user, busy }) {
       $("#cee-account-identity").hidden = !user;
       $("#cee-account-menu-name").textContent = user?.display_name ?? "";
       accountAvatar.hidden = !user?.avatar_url;
       if (user?.avatar_url) accountAvatar.src = user.avatar_url;
       else accountAvatar.removeAttribute("src");
-      accountLogin.hidden = !!user || !canLogin;
-      accountLogout.hidden = accountProfile.hidden = !user;
-      accountProfile.disabled = busy || loadingProfile;
+      accountLogin.hidden = accountSettings.hidden = !!user;
+      for (const item of accountOwn) item.hidden = !user;
       if (profileDialog?.open && profileUser !== user?.id) profileDialog.close();
       accountLogin.disabled = accountLogout.disabled = busy;
     },
@@ -646,11 +647,15 @@ function boot() {
   };
   accountButton.addEventListener("click", () => drawer.close());
   accountManage.addEventListener("click", openAccount);
-  accountProfile.addEventListener("click", async () => {
+  /** Opens a page from the account menu. */
+  const openFromMenu = (tab, page) => { accountMenu.close(); areas?.select(tab); page?.(); drawer.close(); };
+  accountSettings.addEventListener("click", () => openFromMenu("settings"));
+  $("#cee-account-menu-plugins").addEventListener("click", () => openFromMenu("scripts", () => scripts?.page("mine")));
+  $("#cee-account-menu-effects").addEventListener("click", () => openFromMenu("baukasten", () => baukasten?.page("mine")));
+  async function openProfile() {
     const user = account.user();
     if (!user || loadingProfile || profileDialog?.open) return;
-    loadingProfile = accountProfile.disabled = true;
-    accountMenu.close(true);
+    loadingProfile = true;
     try {
       const profile = await account.ownProfile(user.id);
       if (account.user()?.id !== user.id) return;
@@ -663,9 +668,8 @@ function boot() {
       if (account.user()?.id === user.id) toast(t("profile.loadError"), "error");
     } finally {
       loadingProfile = false;
-      accountProfile.disabled = accountStateBusy;
     }
-  });
+  }
   accountLogin.addEventListener("click", () => { void account.login(); openAccount(); });
   accountLogout.addEventListener("click", () => { accountMenu.close(true); void account.logout(false); });
   const transport = createMidiTransport(window);
@@ -685,14 +689,20 @@ function boot() {
   usb.start();
   sidebarFold();
   const options = subnav();
-  // Über das Projekt and Unterstützen have no entry in the list: they are sub-items of Start.
-  const startPages = options.pages("start", {
-    id: "cee-start-pages",
-    label: t("nav.options", { area: t("nav.start") }),
-    items: [{ id: "about", title: t("nav.about"), icon: "info" }, { id: "support", title: t("nav.support"), icon: "heart" }],
-    pick: id => { areas?.select(id); drawer.close(); },
-    owns: ["about", "support"],
+  options.owns("start", ["about"]);
+  options.owns("emu", ["device"]);
+  // Changelogs and the console have no entry in the list: they are sub-items of the page they belong to.
+  const single = (tab, { id, title, icon }) => options.pages(tab, {
+    id: `cee-${tab}-pages`,
+    label: t("nav.options", { area: $(`#cee-tab-${tab} [data-i18n]`).textContent }),
+    items: [{ id, title, icon }],
+    pick: () => { areas?.select(id); drawer.close(); },
+    owns: [id],
   });
+  const ownedPages = [
+    single("patcher", { id: "changelog", title: t("nav.changelog"), icon: "clock" }),
+    single("emu", { id: "console", title: t("nav.console"), icon: "terminal" }),
+  ];
   let fx = null;
   let patterns = null;
   let ptools = null;
@@ -706,6 +716,7 @@ function boot() {
   let start = null;
   let scripts = null;
   let patcher = null;
+  let baukasten = null;
   // One session on the emulator's port, shared by the effect editor's probe and the terminal's rehearsal.
   const probe = sharedProbe(() => emulator?.port, () => emulator?.lack("sysex") ?? null);
   let restrictNow = () => {};
@@ -752,7 +763,6 @@ function boot() {
     }
     if (closed) areas.select("emu", { focus: false });
   };
-  const shown = id => (id === "device" ? "emu" : id);
   areas = window.ui?.tabs ? window.ui.tabs($("#cee-areas"), {
     persist: "cee.area",
     onChange: id => {
@@ -761,12 +771,10 @@ function boot() {
       window.scrollTo({ top: 0, behavior: "instant" });
       nav.page(id);
       options.page(id);
-      $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
       accountMenu.close();
       accountManage.setAttribute("aria-current", id === "account" ? "page" : "false");
-      startPages.select(id);
-      $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
-      $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
+      accountSettings.setAttribute("aria-current", id === "settings" ? "page" : "false");
+      for (const pages of ownedPages) pages.select(id);
       $("#cee-device").hidden = id !== "device";
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
       // The Emulator tab opens the mode that is kept: with "Echtes Gerät" chosen, that is the device page (switch on), never the emulator page with a device behind it.
@@ -782,15 +790,16 @@ function boot() {
     },
   }) : null;
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
+  // The Studio's catalog has no sub-item: the entry leads to it, also while another page of the Studio is open.
+  $("#cee-tab-baukasten").addEventListener("click", () => baukasten?.page("catalog"));
   if (areas) {
     nav.page(areas.current);
     accountManage.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
-    startPages.select(areas.current);
-    $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
+    accountSettings.setAttribute("aria-current", areas.current === "settings" ? "page" : "false");
+    for (const pages of ownedPages) pages.select(areas.current);
     if (areas.current === "discord") discord.opened();
     if (areas.current === "account") void account.opened();
-    $("#cee-tab-emu").toggleAttribute("data-active", areas.current === "device");
     $("#cee-device").hidden = areas.current !== "device";
     if (areas.current === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
     // No Electribe is connected at the start: the switch is off, so the emulator opens; it turns on once one connects.
@@ -803,7 +812,7 @@ function boot() {
     e.preventDefault();
     e.stopPropagation();
     const ids = listed();
-    const at = ids.indexOf(shown(areas.current));
+    const at = ids.indexOf(options.entry(areas.current));
     const to = keys[e.key] === "first" ? 0 : keys[e.key] === "last" ? ids.length - 1 : (at + keys[e.key] + ids.length) % ids.length;
     areas.select(ids[to], { focus: true });
   }, true);
@@ -839,7 +848,7 @@ function boot() {
     },
   });
   const modulations = modulationsPage($("#cee-mod"), { emulator });
-  const baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes) });
+  baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes) });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
   let fxFirmware = null;
@@ -907,7 +916,7 @@ function boot() {
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
   featuresPage($("#cee-features"));
-  splash = splashPage($("#cee-splash"), { sub: options, trail: parts => nav.trail("splash", parts), device });
+  splash = splashPage($("#cee-splash"), $("#cee-animations"), { sub: options, trail: parts => nav.trail("splash", parts), animTrail: parts => nav.trail("anim", parts), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });
   // The console always talks to the emulator; this switch in the navbar lets a script go on to a connected Electribe.

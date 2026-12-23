@@ -12,13 +12,13 @@ after(async () => { await h.tearDown(); });
 const GIF = new URL("../fixtures/gif/ffmpeg-moving.gif", import.meta.url).pathname;
 const KEY = "cee.loading.anim";
 
-/** The Design page on its Ladeanimation sub-page; `reduce` starts it with reduced motion, so the preview follows the gallery. */
+/** The page Animationen on its sub-page Loading; `reduce` starts it with reduced motion, so the preview follows the gallery. */
 async function designPage({ reduce = true } = {}) {
   const page = await h.page();
   if (reduce) await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(h.url);
-  await go(page, "splash");
-  await page.click("#cee-splash-page-anim");
+  await go(page, "anim");
+  await page.click("#cee-anim-page-anim");
   await page.locator("#cee-anim-slot-text:not(:empty)").waitFor();
   return page;
 }
@@ -59,21 +59,23 @@ const filled = page => page.locator("#cee-anim-slot-picture").isVisible();
 const lcdShot = page => page.locator("#cee-anim-preview").evaluate(c => c.toDataURL());
 const same = (a, b) => a.every((x, i) => x === b[i]);
 
-test("Design: sub-pages in the sidebar, Startbilder, Custom Design, Ladeanimation and Ausschaltanimation; the gallery stands with 100 empty slots from the start", async () => {
+test("Splash Screen has the sub-pages Katalog and Custom, Animationen has Loading and Power off; the gallery stands with 100 empty slots from the start", async () => {
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
   assert.equal(await page.locator("#cee-design-tabs").count(), 0, "no tab row above the page any more");
-  assert.deepEqual(await page.locator("#cee-splash-pages .cee-nav-subitem").allTextContents(), ["Startbilder", "Custom Design", "Ladeanimation", "Ausschaltanimation"]);
-  assert.equal(await page.locator("#cee-splash-page-gallery").isVisible(), true, "Startbilder first");
+  assert.deepEqual(await page.locator("#cee-splash-pages .cee-nav-subitem").allTextContents(), ["Katalog", "Custom"]);
+  assert.equal(await page.locator("#cee-splash-page-gallery").isVisible(), true, "the start images first");
   assert.equal(await page.locator("#cee-splash-page-images").getAttribute("aria-current"), "");
   await page.click("#cee-splash-page-make");
-  assert.equal(await page.locator("#cee-splash-page-editor").isVisible(), true, "Custom Design opens the editor");
+  assert.equal(await page.locator("#cee-splash-page-editor").isVisible(), true, "Custom opens the editor");
   assert.equal(await page.locator("#cee-splash-page-make").getAttribute("aria-current"), "");
   assert.equal(await page.locator("#cee-design-panel-pics").count(), 0, "no Image Viewer page: the plugin reads the .bmp files in Media/");
-  await page.click("#cee-splash-page-anim");
+  await go(page, "anim");
+  assert.deepEqual(await page.locator("#cee-anim-pages .cee-nav-subitem").allTextContents(), ["Loading", "Power off"]);
+  await page.click("#cee-anim-page-anim");
   assert.equal(await page.locator("#cee-design-panel-anim .ui-section-title").textContent(), "Ladeanimation");
-  assert.match(await page.locator("#cee-nav-title").textContent(), /Ladeanimation$/, "the navbar names the sub-page");
+  assert.match(await page.locator("#cee-nav-title").textContent(), /^AnimationenLoading$/, "the navbar names the sub-page");
   assert.equal(await page.locator("#cee-anim-gallery").isVisible(), true);
   assert.equal(await slotText(page), "Bild 1 von 100, 0 %. Leer, das Display bleibt hier leer.");
   assert.equal(await page.locator("#cee-anim-slot-drop").isVisible(), true, "an empty slot is a drop field with a plus");
@@ -313,7 +315,7 @@ test("Design: the waiting loop takes the slots from its percent on and comes bac
   assert.equal(anim.loop.length, 2);
   assert.equal(anim.loopFrom, 95);
   await page.reload();
-  await go(page, "splash");
+  await go(page, "anim");
   await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
   assert.equal(await page.locator("#cee-anim-loop").isChecked(), true);
   assert.equal(await page.locator("#cee-anim-loop-percent").inputValue(), "95");
@@ -332,7 +334,7 @@ test("Design: an older file with the loop on a stall (byte 5 = 0) shows 95 % and
   const old = encodeAnimation({ progress: [frame(0), frame(0x0f)], loop: [frame(0xff)], loopFrom: 0 }).bytes;
   await page.evaluate(([key, text]) => localStorage.setItem(key, text), [KEY, Buffer.from(old).toString("base64")]);
   await page.reload();
-  await go(page, "splash");
+  await go(page, "anim");
   await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
   assert.equal(await page.locator("#cee-anim-loop").isChecked(), true);
   assert.equal(await page.locator("#cee-anim-loop-percent").inputValue(), "95");
@@ -381,7 +383,7 @@ test("Design: Leeren empties the page, also after a reload; unsaved work is aske
   assert.equal(await page.locator("#cee-anim-reset").isVisible(), false);
   assert.equal(await page.locator("#cee-anim-save").isHidden(), true);
   await page.reload();
-  await go(page, "splash");
+  await go(page, "anim");
   await page.locator("#cee-anim-slot-text:not(:empty)").waitFor();
   assert.equal(await page.locator("#cee-anim-slot-drop").isVisible(), true);
   assert.deepEqual(page.errors, []);
@@ -420,7 +422,7 @@ test("Design: Beim Start sets byte 14 of the file and comes back after a reload"
     assert.equal(animationFlags(await stored(page)), flag, mode);
   }
   await page.reload();
-  await go(page, "splash");
+  await go(page, "anim");
   await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
   assert.equal(await page.locator("#cee-anim-start-off").isChecked(), true);
   assert.equal(await page.locator("#cee-anim-write").isVisible(), true);
@@ -433,8 +435,8 @@ test("Design: with a BLECHTRIBE on USB the animation goes straight onto its card
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
   await connectReal(page);
-  await go(page, "splash");
-  await page.click("#cee-splash-page-anim");
+  await go(page, "anim");
+  await page.click("#cee-anim-page-anim");
   await page.locator("#cee-anim-slot-text:not(:empty)").waitFor();
   await dropPictures(page, [["a.png", 10], ["b.png", 100]]);
   await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
@@ -457,7 +459,7 @@ test("Design: the power-off animation has its own page, a duration instead of th
   await keep(page);
   const loading = await stored(page);
 
-  await page.click("#cee-splash-page-off");
+  await page.click("#cee-anim-page-off");
   assert.equal(await page.locator("#cee-off").isVisible(), true);
   assert.equal(await page.locator("#cee-anim").isVisible(), false);
   assert.equal(await page.locator("#cee-off-slot-drop").isVisible(), true, "the loading animation's pictures are not here");
@@ -486,7 +488,7 @@ test("Design: the power-off animation has its own page, a duration instead of th
   await Promise.all([page.waitForEvent("download"), page.click("#cee-off-download")]);
   assert.equal(animationFlags(await storedOff(page)), FLAG_BLECHY);
   await page.reload();
-  await go(page, "splash");
+  await go(page, "anim");
   await page.locator("#cee-off-write").waitFor();
   assert.equal(await page.locator("#cee-off-duration-2").isChecked(), true);
   assert.equal(await page.locator("#cee-off-start-blechy").isChecked(), true);
@@ -497,7 +499,7 @@ test("Design: the power-off animation has its own page, a duration instead of th
 
 test("Design: the preview of the power-off animation runs in its seconds and ends dark", async () => {
   const page = await designPage({ reduce: false });
-  await page.click("#cee-splash-page-off");
+  await page.click("#cee-anim-page-off");
   await dropPictures(page, [["a.png", 10], ["b.png", 100]], "cee-off-file");
   await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
   await page.locator("#cee-off-duration-1").check({ force: true });
@@ -513,7 +515,7 @@ test("Design: the preview of the power-off animation runs in its seconds and end
 
 test("Design: Blechy and Off at power-off need no pictures, and the preview shows them", async () => {
   const page = await designPage();
-  await page.click("#cee-splash-page-off");
+  await page.click("#cee-anim-page-off");
   const shot = () => page.locator("#cee-off-preview").evaluate(c => c.toDataURL());
   assert.equal(await page.locator("#cee-off-write").isVisible(), false, "nothing to write yet");
   const looks = { card: await shot() };
@@ -530,7 +532,7 @@ test("Design: Blechy and Off at power-off need no pictures, and the preview show
   assert.equal(new Set(Object.values(looks)).size, 3, "own, Blechy and Off look different");
 
   await page.reload();
-  await go(page, "splash");
+  await go(page, "anim");
   await page.locator("#cee-off-write").waitFor();
   assert.equal(await page.locator("#cee-off-start-off").isChecked(), true);
   await page.locator("#cee-off-start-card").check({ force: true });
@@ -550,8 +552,8 @@ test("Design: with a BLECHTRIBE on USB the power-off animation goes onto its car
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
   await connectReal(page);
-  await go(page, "splash");
-  await page.click("#cee-splash-page-off");
+  await go(page, "anim");
+  await page.click("#cee-anim-page-off");
   await dropPictures(page, [["a.png", 10], ["b.png", 100]], "cee-off-file");
   await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
   await page.click("#cee-off-usb");

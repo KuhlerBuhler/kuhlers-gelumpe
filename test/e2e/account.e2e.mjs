@@ -213,7 +213,8 @@ test("profile saves and previews three links and serves the saved visibility to 
   await page.setViewportSize({ width: 1280, height: 900 });
   const open = async () => {
     await page.click("#cee-account-button");
-    await page.click("#cee-account-menu-profile");
+    await page.click("#cee-account-menu-manage");
+  await page.click("#cee-account-profile");
   };
   await page.goto(`${website}/#start`);
   await open();
@@ -324,7 +325,8 @@ test("profile preserves a local draft through a failed save and imports it priva
   await page.goto(`${website}/#start`);
   await page.evaluate(([key, draft]) => localStorage.setItem(key, JSON.stringify(draft)), [key, draft]);
   await page.click("#cee-account-button");
-  await page.click("#cee-account-menu-profile");
+  await page.click("#cee-account-menu-manage");
+  await page.click("#cee-account-profile");
   const dialog = page.locator("#cee-profile-dialog");
   assert.equal(await dialog.getByLabel("Kurzbeschreibung").inputValue(), draft.bio);
   assert.equal(await dialog.getByLabel("Sichtbarkeit").inputValue(), "private");
@@ -341,6 +343,25 @@ test("profile preserves a local draft through a failed save and imports it priva
   const [first, second] = requests.filter(request => request.path === "/profile" && request.method === "POST");
   assert.deepEqual(JSON.parse(first.body), { visibility: "private", ...draft });
   assert.equal(first.body, second.body);
+  f.assertErrors();
+});
+
+test("signed in, the account menu leads to the account, the own plugins and effects, and the account page to the settings", async () => {
+  const f = await configuredPage({ persisted: true }), { page } = f;
+  await page.goto(`${website}/#start`);
+  await page.click("#cee-account-button");
+  await page.locator("#cee-account-menu-manage").waitFor();
+  assert.deepEqual(await page.locator("#cee-account-menu button:visible").allTextContents(), ["Mein Account", "Meine Plugins", "Meine Effekte", "Meine Customizations", "Abmelden"]);
+  assert.equal(await page.locator("#cee-account-menu-customizations").isDisabled(), true);
+  await page.click("#cee-account-menu-plugins");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "PluginsMeine Plugins");
+  await page.click("#cee-account-button");
+  await page.click("#cee-account-menu-effects");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "StudioMeine Effekte");
+  await page.click("#cee-account-button");
+  await page.click("#cee-account-menu-manage");
+  await page.click("#cee-account-settings");
+  assert.equal(new URL(page.url()).hash, "#settings");
   f.assertErrors();
 });
 
@@ -420,7 +441,7 @@ for (const width of [1280, 860, 390]) test(`account opens from the rightmost hea
   await page.goto(`${h.url}#start`);
   const button = page.locator("#cee-account-button");
   assert.equal(await button.count(), 1);
-  assert.equal(await button.getAttribute("aria-label"), "Konto");
+  assert.equal(await button.getAttribute("aria-label"), "Mein Account");
   assert.equal((await button.textContent()).trim(), "");
   assert.equal(await button.locator("svg").count(), 1);
   assert.equal(await page.locator('#cee-areas [data-tab="account"]:visible').count(), 0);
@@ -446,7 +467,8 @@ for (const width of [1280, 860, 390]) test(`account opens from the rightmost hea
   await page.mouse.click(1, 1);
   assert.equal(await menu.isVisible(), false);
   await button.click();
-  await manage.click();
+  assert.equal(await manage.isVisible(), false, "Mein Account is for a signed-in person");
+  await page.click("#cee-account-menu-login");
   await page.locator("#cee-area-account").waitFor({ state: "visible" });
   assert.equal(await manage.getAttribute("aria-current"), "page");
   assert.equal(await page.locator("#cee-area-account").getAttribute("aria-labelledby"), "cee-account-button");
