@@ -430,8 +430,10 @@ export class Sender {
    * device read back from the card. Where INFO has FLAG_PIPELINE the BEGIN of the next block goes out right behind the DATA of this one, so
    * the device has it queued when it is done with the block; the answer to it is kept for the next round. A block with a wrong CRC is
    * sent again from its own BEGIN, which replaces the one that was sent ahead. `signal` (an AbortSignal) stops it between two blocks.
+   * `named`: the BEGIN is a PLUGIN BEGIN, which never goes ahead. The firmware takes a queued request into S_REQ, where the name lies over
+   * S_MODE and S_RAW, and the DATA it waits behind writes both: the name is lost and the BEGIN answers out of range (tools/patch/blech_sysex.py, S_REQ).
    */
-  async writeBlocks(begin, bytes, model, onProgress, signal) {
+  async writeBlocks(begin, bytes, model, onProgress, signal, named = false) {
     const max = this.blech.maxBlock;
     const blocks = [];
     for (let at = 0; at < bytes.length; at += max) {
@@ -446,7 +448,7 @@ export class Sender {
       await this.blechAttempts("write", async () => {
         if (declared !== k) P.parseBlechFileBegin(await this.blechExchange(begin(at, part, crc), "blech-file-begin"), this.channel, model);
         declared = -1;
-        if (!next || !this.blech.pipeline) {
+        if (!next || !this.blech.pipeline || named) {
           P.parseBlechData(await this.blechExchange(P.blechData(this.channel, part, model), "blech-data", part.length), this.channel, crc, model);
           return;
         }
@@ -476,7 +478,7 @@ export class Sender {
 
   /** The bytes as the plugin file `name` on the card (KORG/blechtribe/Plugin/<name>.blech), in blocks, each read back from the card. */
   async pluginWrite(bytes, name, model, onProgress) {
-    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, at, part.length, crc, name, model), bytes, model, onProgress);
+    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, at, part.length, crc, name, model), bytes, model, onProgress, undefined, true);
   }
 
   /**
@@ -484,7 +486,7 @@ export class Sender {
    * block makes the file anew (and the folder when it is missing), every block is read back from the card with its CRC. `signal` stops it between two blocks.
    */
   async bootFileWrite(bytes, name, model, onProgress, signal) {
-    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, (P.BLECH.FILE_OTHER | at) >>> 0, part.length, crc, name, model), bytes, model, onProgress, signal);
+    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, (P.BLECH.FILE_OTHER | at) >>> 0, part.length, crc, name, model), bytes, model, onProgress, signal, true);
   }
 
   /** Deletes KORG/blechtribe/System/<name>.VSB: PLUGIN BEGIN with FILE_OTHER and length 0. A file that is not there is a card error. */
@@ -498,7 +500,7 @@ export class Sender {
    */
   async mediaFileWrite(bytes, name, blla, model, onProgress, signal) {
     const selector = (P.BLECH.FILE_MEDIA | (blla ? P.BLECH.FILE_BLLA : 0)) >>> 0;
-    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, (selector | at) >>> 0, part.length, crc, name, model), bytes, model, onProgress, signal);
+    return this.writeBlocks((at, part, crc) => P.blechPluginBegin(this.channel, (selector | at) >>> 0, part.length, crc, name, model), bytes, model, onProgress, signal, true);
   }
 
   /** Deletes KORG/blechtribe/Media/<name>.bmp (`blla`: .blla): PLUGIN BEGIN with FILE_MEDIA and length 0. A file that is not there is a card error. */

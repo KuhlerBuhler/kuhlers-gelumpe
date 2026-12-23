@@ -11,25 +11,27 @@ import { BLECH, blechInfo, parseBlechInfo } from "../src/protocol.mjs";
 const bytesOf = n => Uint8Array.from({ length: n }, (_, i) => (i * 31 + (i >> 8)) & 255);
 
 /** A sender wired to a SimDevice; `sent` is every request in order, `tamper(msg, index)` may change what goes out, `drop(reply, index)` loses an answer. */
-function rig({ pipeline = true, flagged = pipeline, card = new Map(), drop = null, corruptReply = null, corruptOut = null } = {}) {
+function rig({ pipeline = true, flagged = pipeline, card = new Map(), drop = null, corruptReply = null, corruptOut = null, later = false } = {}) {
   const sim = new SimDevice({ blech: true, card, pipeline });
   const sent = [];
-  let answers = 0;
+  const outstanding = [];
+  let answers = 0, delivered = 0;
   const sender = new Sender({ channel: 9, timeouts: { search: 100, read: 100, ack: 40, quiet: 5, transport: 200, info: 100 }, send(msg) {
     const out = corruptOut ? corruptOut(msg, sent.length) ?? msg : msg;
     sent.push(Array.from(msg));
+    outstanding.push(answers - delivered);
     const first = sim.handle(out);
     const all = first ? [first, ...sim.takeFollowUp()] : [];
     all.forEach(reply => {
       const index = answers++;
       if (drop?.(index, reply)) return;
       const data = corruptReply?.(index, reply) ?? reply;
-      queueMicrotask(() => sender.receive(data));
+      (later ? setTimeout : queueMicrotask)(() => { delivered++; sender.receive(data); });
     });
   } });
   sender.blech = { maxBlock: 4096, pipeline: flagged };
   const functions = () => sent.map(m => m[6]);
-  return { sim, sender, sent, functions };
+  return { sim, sender, sent, functions, outstanding };
 }
 
 describe("FILE READ STREAM", () => {
@@ -106,6 +108,43 @@ describe("FILE READ STREAM", () => {
 
 describe("BEGIN sent behind the DATA before it", () => {
   const FILE_BEGIN = BLECH.FILE_BEGIN, DATA = BLECH.DATA;
+
+  test("a PLUGIN BEGIN (plugin, boot menu and media files) goes out only after the answer to the DATA before it", async () => {
+    // the firmware loses the name of a PLUGIN BEGIN queued behind a DATA and answers out of range (tools/patch/blech_sysex.py, S_REQ)
+    const data = bytesOf(4096 * 3 + 100);
+    for (const write of [
+      s => s.bootFileWrite(data, "testttt", undefined),
+      s => s.mediaFileWrite(data, "splash", true, undefined),
+    ]) {
+      const { sender, functions, outstanding } = rig({ later: true });
+      await write(sender);
+      const begins = functions().map((f, i) => [f, i]).filter(([f]) => f === BLECH.PLUGIN_BEGIN);
+      assert.equal(begins.length, 4);
+      assert.deepEqual(begins.map(([, i]) => outstanding[i]), [0, 0, 0, 0], "no answer was still on its way when a PLUGIN BEGIN went out");
+    }
+  });
+
+  test("a plugin file is written the same way", async () => {
+    const { sender } = rig();
+    let named;
+    sender.writeBlocks = async (...args) => { named = args[5]; };
+    await sender.pluginWrite(bytesOf(10), "Test-A", undefined);
+    assert.equal(named, true);
+  });
+
+  test("the boot menu file written over a device with FLAG_PIPELINE is on the card whole", async () => {
+    const data = bytesOf(4096 * 3 + 100);
+    const { sim, sender } = rig();
+    await sender.bootFileWrite(data, "testttt", undefined);
+    assert.deepEqual(sim.card.get("testttt.VSB"), data);
+  });
+
+  test("FILE BEGIN still goes ahead", async () => {
+    const { sender, functions, outstanding } = rig({ later: true });
+    await sender.fileWrite(bytesOf(4096 * 3), undefined, () => {});
+    const begins = functions().map((f, i) => [f, i]).filter(([f]) => f === FILE_BEGIN);
+    assert.ok(begins.slice(1).every(([, i]) => outstanding[i] > 0), `${begins.map(([, i]) => outstanding[i])}`);
+  });
 
   test("the next BEGIN follows each DATA at once, and the file on the card is what was sent", async () => {
     const data = bytesOf(4096 * 4 + 300);
