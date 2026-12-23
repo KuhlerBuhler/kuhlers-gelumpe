@@ -965,6 +965,19 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     modelSwitch,
     /** The ESX-1's files ({BFS, BSS, BDS}, each {name, bytes, version}), or null. */
     get esx() { return esx; },
+    /** Files of the ESX-1 another page took (as `esx`), kept while this area has none; true when it took them. */
+    keepEsx(files) {
+      if (esx) return false;
+      esx = files;
+      esxPushed = null;
+      keep.put("esx", files);
+      if (model === "esx") {
+        showInfo(describeEsx(files, false));
+        if (lastState === "empty") showStatus({ state: "loaded" });
+        renderOffer();
+      }
+      return true;
+    },
     /** "hacktribe" or "stock" for the loaded VSB, null while there is none; "esx" while the ESX-1 is shown. */
     get build() { return model === "esx" ? "esx" : build; },
     /** Why a function of Hacktribe's cannot be used with the loaded firmware, or null when it can (or none is loaded). */

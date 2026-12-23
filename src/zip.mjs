@@ -125,6 +125,12 @@ async function inflate(bytes) {
  * or null when there is none. Throws on an archive it cannot read.
  */
 export async function unzipEntry(zip, wanted = name => /(^|\/)SYSTEM\.VSB$/i.test(name) && !name.startsWith("__MACOSX/")) {
+  return (await unzipEntries(zip, wanted, 1))[0] ?? null;
+}
+
+/** Every entry whose path `wanted` accepts, at most `limit`, each {name, bytes}, in the archive's order. Throws like unzipEntry. */
+export async function unzipEntries(zip, wanted, limit = Infinity) {
+  const found = [];
   let end = -1;
   for (let at = zip.length - 22; at >= Math.max(0, zip.length - 22 - 0xffff); at--) {
     if (u32(zip, at) === 0x06054b50) { end = at; break; }
@@ -132,7 +138,7 @@ export async function unzipEntry(zip, wanted = name => /(^|\/)SYSTEM\.VSB$/i.tes
   if (end < 0) throw new Error("Das ist kein lesbares Zip-Archiv.");
   const count = u16(zip, end + 10);
   let at = u32(zip, end + 16);
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count && found.length < limit; i++) {
     if (at + 46 > zip.length || u32(zip, at) !== 0x02014b50) throw new Error("Das Inhaltsverzeichnis des Zip-Archivs ist beschädigt.");
     const method = u16(zip, at + 10), packed = u32(zip, at + 20), size = u32(zip, at + 24);
     const nameLength = u16(zip, at + 28), extra = u16(zip, at + 30), comment = u16(zip, at + 32), local = u32(zip, at + 42);
@@ -146,7 +152,7 @@ export async function unzipEntry(zip, wanted = name => /(^|\/)SYSTEM\.VSB$/i.tes
     const bytes = method === 0 ? Uint8Array.from(data) : method === 8 ? await inflate(data) : null;
     if (!bytes) throw new Error(`${name} ist im Zip-Archiv mit einem unbekannten Verfahren gepackt.`);
     if (bytes.length !== size) throw new Error(`${name} hat ausgepackt nicht die erwartete Größe.`);
-    return { name, bytes };
+    found.push({ name, bytes });
   }
-  return null;
+  return found;
 }
