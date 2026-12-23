@@ -4455,7 +4455,7 @@ def settings_newer_cases(payload, flash=None):
     v6 = record(6)
     base = bytes(boot(payload, flash, adapter=True, card=False, seconds=wait).m.flash.mem)
     for version in (7, 31):
-        dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: record(version)}, adapter=True, seconds=wait)
+        dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: record(version)}, adapter=True, seconds=wait, idle=True)   # keep_awake would set BATTERY ONLY to ON
         read = got(dev), idle(dev), state(dev, S_GEN)
         copy = write(dev)
         files = settings_raw(dev.m.mmc.card.medium.data)
@@ -4465,7 +4465,7 @@ def settings_newer_cases(payload, flash=None):
             f"after the start {read}, WRITE wrote bytes 4 to 7 {new[4:8].hex()} on the card, {copy[4:8].hex()} in the flash")
 
         image = flash_with(base, record(version), 1)
-        dev = boot(payload, image, adapter=True, card=False, seconds=wait)
+        dev = boot(payload, image, adapter=True, card=False, seconds=wait, idle=True)
         read = got(dev), idle(dev), state(dev, S_GEN)
         copy = write(dev)
         add(f"v{version}_from_the_flash", read == (want, 2, 7) and copy[4:8] == v6[4:8] and copy[12:-4] == v6[12:-4] and not dev.m.asserts,
