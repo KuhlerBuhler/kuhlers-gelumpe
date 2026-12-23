@@ -22,6 +22,8 @@ import {
   slotSource, slotsToAnimation, animationToSlots, animationFlags, animationTenths, SLOTS, MAX_BYTES, HEADER_BYTES, SPLASH_W, SPLASH_H,
   FLAG_OFF, FLAG_BLECHY,
 } from "../../src/loading-anim.mjs";
+import { Display, popupDisplay } from "../../src/script/display.mjs";
+import { BLECHY_OFF } from "../../data/blechy-off.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:splash");
 
@@ -48,6 +50,7 @@ const HOLD_MS = 2000;   // the preview stands this long at 100 % before it start
 const LOOP_FROM = 95;   // the loop's start percent when it is switched on
 
 const DARK_MS = 1000;   // the preview of the power-off animation stays dark this long before it starts again
+const WAIT_MS = 1000;   // how long Blechy waves, and the firmware's own box stands (tools/patch/power_off.py)
 
 const readStored = key => { try { return localStorage.getItem(key) || ""; } catch { return ""; } };
 const toBase64 = bytes => btoa(String.fromCharCode(...bytes));
@@ -63,6 +66,16 @@ export function storedAnimation(key = LOADING.key) {
     return null;
   }
 }
+
+/** What the display shows at power-off without an own animation: Blechy's pictures, or the firmware's box as one picture. */
+const atPowerOff = {
+  blechy: () => decodeAnimation(Uint8Array.from(atob(BLECHY_OFF), c => c.charCodeAt(0))).progress,
+  off: () => {
+    const text = new Display();
+    text.text("Power Off", 37, 27);
+    return [popupDisplay(text).bytes];
+  },
+};
 
 const kb = bytes => number(bytes / 1024, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const MAX_KB = number(MAX_BYTES / 1024);
@@ -226,7 +239,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   for (const input of duration?.inputs ?? []) { input.checked = Number(input.value) === target.seconds.at(-1); input.addEventListener("change", () => update()); }
   const durationField = duration && field(el("span", { className: "ui-field-label", textContent: t("splash.off.duration") }), [duration.node, durationHelp], { id: id("duration-field") });
   /** How long one run from the first to the last slot takes. */
-  const runMs = () => (duration ? 1000 * Number(duration.value()) : SLOTS * FRAME_MS);
+  const runMs = () => (instead() ? WAIT_MS : duration ? 1000 * Number(duration.value()) : SLOTS * FRAME_MS);
 
   // (e) Umwandlung
   const threshold = el("input", { type: "range", className: "ui-range", id: id("threshold"), min: 1, max: 254, value: 128 });
@@ -258,15 +271,23 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   const startMode = segmented(id("start"), [["card", t("splash.anim.start.card")], ["blechy", t("splash.anim.start.blechy")], ["off", t("splash.anim.start.off")]], t(target.start));
   const startHelp = el("p", { className: "ui-field-help", id: id("start-help"), textContent: t(target.startHelp) });
   startMode.node.setAttribute("aria-describedby", startHelp.id);
-  for (const input of startMode.inputs) input.addEventListener("change", () => update());
+  for (const input of startMode.inputs) input.addEventListener("change", () => { runStart = performance.now(); update(); });
   const startField = field(el("span", { className: "ui-field-label", textContent: t(target.start) }), [startMode.node, startHelp], { id: id("start-field") });
+  // At power-off the choice comes first: Blechy and Off need no pictures, so the page then shows only the preview and the
+  // buttons. The loading animation's choice is also in the BLECH menu and stays with the file.
+  /** "blechy" or "off" when the power-off page shows one of them in place of the own animation, else null. */
+  const instead = () => (duration && startMode.value() !== "card" ? startMode.value() : null);
+  const insteadFrames = {};
+  const offFrames = () => (instead() ? insteadFrames[instead()] ??= atPowerOff[instead()]() : anim.progress);
+  /** The toast after a write: the choice on the card, or that the own animation is there. */
+  const writtenText = key => (instead() ? t("splash.off.set", { choice: t(`splash.anim.start.${instead()}`) }) : t(key, { folder: MEDIA_FOLDER, file: target.file }));
 
   const write = el("button", { type: "button", className: "btn cee-primary", id: id("write") }, [icon("folder"), t("splash.anim.write")]);
   const download = el("button", { type: "button", className: "btn", id: id("download") }, [icon("download"), t("splash.anim.download")]);
   const reset = el("button", { type: "button", className: "btn", id: id("reset"), textContent: t("splash.anim.reset"), hidden: true });
   const state = el("p", { className: "ui-field-help", id: id("state"), textContent: t("splash.anim.where", { folder: MEDIA_FOLDER, file: target.file }) });
-  const usb = mediaUsbButton({ id: id("usb"), file: target.file, bytes: () => fileBytes(), session, enabled: () => !tooBig, toast, done: () => t(target.usbWritten) });
-  const save = el("div", { className: "cee-anim-save", hidden: true }, [startField, el("div", { className: "cee-anim-actions" }, [write, usb.node, download, reset]), state]);
+  const usb = mediaUsbButton({ id: id("usb"), file: target.file, bytes: () => fileBytes(), session, enabled: () => !tooBig, toast, done: () => writtenText(target.usbWritten) });
+  const save = el("div", { className: "cee-anim-save", hidden: true }, [duration ? null : startField, el("div", { className: "cee-anim-actions" }, [write, usb.node, download, reset]), state]);
 
   // (g) Der Editor: pen and eraser on the 128 x 64 pixels of one slot
   const tool = segmented(id("tool"), [["pen", t("splash.anim.tool.pen"), "pencil"], ["eraser", t("splash.anim.tool.eraser"), "eraser"]], t("splash.anim.tool"));
@@ -343,7 +364,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
     }
     if (String(progress.value) !== String(s)) { progress.value = String(s); sync(); }
     if (previewMoving()) return;
-    if (duration) drawOff(s * runMs() / SLOTS);
+    if (duration) drawOff(instead() ? 0 : s * runMs() / SLOTS);
     else drawPreview(Math.min(1000, Math.ceil(s * 1000 / (SLOTS - 1))), null);
   }
 
@@ -386,15 +407,16 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   let runStart = 0;
   let loopSince = null;
   let drawnKey = "";
-  /** The picture of the power-off animation `ms` after the key, null once it is over and the display dark. */
+  /** The picture at power-off `ms` after the key, null once it is over and the display dark. */
   function drawOff(ms) {
     if (!anim) return;
     const run = runMs();
-    const i = ms < run ? Math.floor(ms * SLOTS / run) : null;
+    const pictures = offFrames();
+    const i = ms < run ? Math.floor(ms * pictures.length / run) : null;
     lcdAt.textContent = t("splash.off.seconds", { n: number(Math.min(ms, run) / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
     if (drawnKey === String(i)) return;
     drawnKey = String(i);
-    drawDisplay(lcd, i === null ? new Uint8Array(anim.progress[0].length) : anim.progress[i]);
+    drawDisplay(lcd, i === null ? new Uint8Array(pictures[0].length) : pictures[i]);
   }
   /** What the device shows at `permille`, with loop picture `j` over it once the loop plays. */
   function drawPreview(permille, j) {
@@ -507,13 +529,16 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   /** Size, buttons, slot and preview after any change. */
   function update() {
     const k = source.length;
-    modeField.hidden = !(k > 1 && k < SLOTS);
+    if (instead()) pause();
+    for (const node of duration ? [dropZone, gallery, durationField, convert, invert.node] : []) node.hidden = !!instead();
+    modeField.hidden = !!instead() || !(k > 1 && k < SLOTS);
     if (!modeField.hidden) modeHelp.textContent = t("splash.anim.mode.help", { k });
     loopMode.hidden = !loopSwitch.input.checked;
     build();
     drawnKey = "";
     const filled = frames.some(Boolean);
-    size.hidden = !filled;
+    write.setAttribute("aria-describedby", id("state"));
+    download.setAttribute("aria-describedby", id("state"));
     if (!filled) {
       dirty = false;
       tooBig = false;
@@ -523,7 +548,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
       tooBig = bytes > MAX_BYTES;
       sizeText.textContent = t("splash.anim.size", { size: kb(bytes), max: MAX_KB });
       window.ui?.setMeter?.(meter, Math.min(100, bytes * 100 / MAX_BYTES), { label: t("splash.anim.size.label"), valueText: sizeText.textContent, tone: tooBig ? "error" : undefined, warnAt: 90 });
-      for (const b of [write, download]) b.setAttribute("aria-describedby", tooBig ? `${id("too-big")} ${id("state")}` : id("state"));
+      if (tooBig) for (const b of [write, download]) b.setAttribute("aria-describedby", `${id("too-big")} ${id("state")}`);
       thin.hidden = !tooBig || progressSlots().length < 3;
       tooBigText.hidden = !tooBig;
       if (tooBig) {
@@ -535,6 +560,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
       }
       dirty = tooBig || toBase64(encodeAnimation(anim).bytes) !== readStored(target.key);
     }
+    size.hidden = !filled || (!!instead() && !tooBig);
     showSave();
     showPreviewToggle();
     showSlot();
@@ -546,7 +572,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
 
   function showSave() {
     const filled = frames.some(Boolean);
-    save.hidden = !filled;
+    save.hidden = !filled && !instead();
     reset.hidden = !filled && !storedAnimation(target.key);
     // a file that does not fit cannot go to the card
     write.disabled = download.disabled = tooBig;
@@ -578,7 +604,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
     try {
       const done = await writeMedia(target.file, bytes);
       finish(done === "written" ? "success" : done === "cancelled" ? "cancelled" : "unavailable");
-      if (done === "written") toast(t(target.written, { folder: MEDIA_FOLDER, file: target.file }), "ok");
+      if (done === "written") toast(writtenText(target.written), "ok");
       else if (done === "readonly") { toast(t("splash.anim.readonly", { folder: MEDIA_FOLDER }), "info"); downloadFile(bytes); }
     } catch (e) {
       finish("error", { error_code: "failed" });
@@ -691,6 +717,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
   const section = el("section", { className: "ui-section cee-anim", id: target.id }, [
     el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", id: id("title"), textContent: t(target.title) })]),
     el("p", { className: "cee-splash-lead", textContent: t(target.lead) }),
+    duration ? startField : null,
     dropZone,
     loading,
     modeField,

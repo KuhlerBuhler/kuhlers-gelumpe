@@ -282,6 +282,10 @@ geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und 
 
 Der Tab Ausschaltanimation daneben hat dieselbe Galerie und denselben Editor, eine eigene Datei im Browser, statt der
 Warte-Schleife die Dauer (1, 2 oder 3 s, Standard 3) und schreibt `poweroff.blla`.
+Oben steht die Wahl **Beim Ausschalten** (Diese Animation, Blechy, Aus). Blechy und Aus brauchen keine Bilder: die Seite zeigt
+dann nur die Vorschau und die Knöpfe, die Datei hat ein leeres Bild und das Bit in Byte 14. Die Vorschau zeigt, was das Gerät
+zeigt: Blechys Bilder aus `data/blechy-off.mjs` (`tools/blechy-off-art.mjs` schreibt sie aus `power_off.sequence`) oder den Kasten
+"Power Off", dessen Schrift nur nachempfunden ist.
 
 ![App, Design -> Ausschaltanimation](../images/power-off-app.png)
 

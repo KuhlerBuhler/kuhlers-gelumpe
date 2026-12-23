@@ -630,6 +630,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} est dans {folder}. L'Electribe affiche l'animation quand tu l'éteins.",
   "splash.off.usbWritten": "L'animation est sur la carte de l'Electribe. Elle l'affiche quand tu l'éteins.",
+  "splash.off.set": "Enregistré sur la carte. À l'extinction : {choice}.",
   "splash.off.thin.help": "Éclaircir vide une image sur deux.",
   "steps.title": "Pas",
   "steps.range": "{from} à {to}",

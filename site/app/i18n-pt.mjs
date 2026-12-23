@@ -630,6 +630,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} está em {folder}. A Electribe mostra a animação ao desligar.",
   "splash.off.usbWritten": "A animação está no cartão da Electribe. Mostra-a ao desligar.",
+  "splash.off.set": "Guardado no cartão. Ao desligar: {choice}.",
   "splash.off.thin.help": "Reduzir esvazia uma imagem em cada duas.",
   "steps.title": "Steps",
   "steps.range": "{from} a {to}",

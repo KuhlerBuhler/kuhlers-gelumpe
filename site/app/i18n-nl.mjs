@@ -630,6 +630,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} staat in {folder}. De Electribe toont de animatie bij het uitzetten.",
   "splash.off.usbWritten": "De animatie staat op de kaart van de Electribe. Hij toont hem bij het uitzetten.",
+  "splash.off.set": "Opgeslagen op de kaart. Bij het uitzetten: {choice}.",
   "splash.off.thin.help": "Uitdunnen maakt elke tweede afbeelding leeg.",
   "steps.title": "Steps",
   "steps.range": "{from} tot {to}",
