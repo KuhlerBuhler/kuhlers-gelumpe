@@ -515,7 +515,10 @@ def high_key_cases(payload, worker):
                 before = set(voices(be))
                 first = r.frame()
                 r.m.midi(bytes([0x90, HIGH_KEY, 100]))
-                r.run(0.004)
+                for _ in range(12):   # the voice starts 1 to 6 ms after the note, depending on what the firmware is doing
+                    r.run(0.001)
+                    if set(voices(be)) - before:
+                        break
                 f1, a = r.frame(), voices(be)
                 r.run(0.004)
                 f2, b = r.frame(), voices(be)
