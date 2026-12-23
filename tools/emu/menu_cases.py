@@ -63,9 +63,10 @@ def has_menu(payload):
 
 
 def for_build(payload):
-    global MENU, RING, BASE_RING, SYNC_GROUP, DU_FUNCS, FX_EXPORT, US_PAGE, LIST_DEV, LIST_VERSION, LIST_COUNT
+    global MENU, RING, BASE_RING, SYNC_GROUP, DU_FUNCS, FX_EXPORT, US_PAGE, PCM_PAGE, LIST_DEV, LIST_VERSION, LIST_COUNT
     synth = synthaddr.is_synth(payload)
     US_PAGE = synth and payload[US_MAGIC_AT - IMAGE:US_MAGIC_AT - IMAGE + 4] == b"BLUS"   # IMPORT SAMPLE comes with the user samples (user_samples.py)
+    PCM_PAGE = synth and b"EXPORT PCM\0" in payload
     LIST_DEV = None if synth else len(LIST_PAGES)   # DEV MODE (BLECH's SysEx may write the image) is a Sampler row
     LIST_VERSION = len(LIST_PAGES) + (0 if synth else 1)
     LIST_COUNT = LIST_VERSION + 1
@@ -237,13 +238,15 @@ def feature_count():
 
 FX_EXPORT = True
 US_PAGE = False                                                       # set by for_build(): the blue's IMPORT SAMPLE, where the user samples are in the image
+PCM_PAGE = False                                                      # set by for_build(): the blue's EXPORT PCM (script_pcm_export.s)
 US_MAGIC_AT = 0xC013A00C                                              # user_samples.py: the vector at CODE2, its magic "BLUS" at +12
 
 
 def du_pages():
     """Our pages of DATA UTILITY, behind the firmware's functions: EXPORT ALL CUSTOMIZATIONS (its title is cut to fit), EXPORT ALL
-    PLUGINS, EXPORT ALL EFFECTS where the runtime has the collection on the card, and SET INIT PATTERN where the set has the patch."""
-    return ["EXPORT ALL CUSTOM", "EXPORT ALL PLUGINS"] + ["EXPORT ALL EFFECTS"] * FX_EXPORT + ["SET INIT PATTERN"] * INIT_PAGE + ["IMPORT SAMPLE", "SAMPLE EDIT"] * US_PAGE
+    PLUGINS, EXPORT ALL EFFECTS where the runtime has the collection on the card, SET INIT PATTERN where the set has the patch, and on
+    the blue IMPORT SAMPLE, SAMPLE EDIT and EXPORT PCM."""
+    return ["EXPORT ALL CUSTOM", "EXPORT ALL PLUGINS"] + ["EXPORT ALL EFFECTS"] * FX_EXPORT + ["SET INIT PATTERN"] * INIT_PAGE + ["IMPORT SAMPLE", "SAMPLE EDIT"] * US_PAGE + ["EXPORT PCM"] * PCM_PAGE
 TAB_LABELS = ["BLECH", "Plugins", "Games", "Tools", "Custom", "Feature", "Display", "LED", "Pads", "Power", "Splash", "Pattern", "Global"]
 FIRMWARE_TAB = "Data Util"                                            # the firmware's own label, already at the edge of its box: ours has to look the same, not have room to spare
 RING = 34                                                             # the total of the page counter with the page BLECH, the page of Blechy, SYNC GROUP, CUT and CUT BY in the ring
@@ -1081,7 +1084,7 @@ def du_groups_fallback_part(payload, flash=None):
 
 
 def du_groups_same_files_part(payload, flash=None):
-    return du_groups_cases.same_files_cases(payload, flash)
+    return du_groups_cases.same_files_cases(payload, flash) + du_groups_cases.pcm_export_cases(payload)
 
 
 # What cases_task(i) runs, in the order of cases(). Each boots its own device, so they run side by side.

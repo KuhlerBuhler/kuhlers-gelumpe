@@ -48,6 +48,9 @@ FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
 CODE = 0xF0000
 CODE_BLUE = 0xDE000             # the blue's start writes from 0xC00DEC38 on (emulator)
+BLUE_READ = 0x19DD4             # the blue's flash driver, read: offset in the image, its first two words, where script_bootblue.s sends it
+BLUE_ENTRY = (0xE92D4800, 0xE28DB004)
+BLUE_CODE = 0xC27FF000
 HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
 TITLE = b"START FROM CARD\0"
 TAIL = 0x7C                     # the image's word behind the call of main (bl to itself); the blue compares the image up to 0x78 only
@@ -140,8 +143,14 @@ def follow(dev):
     m = dev.m
 
     def jumped(u, a, s, d):
-        p = firmware.identify(bytes(u.mem_read(0xC0000000, 0x200000)))
+        image = bytearray(u.mem_read(0xC0000000, 0x200000))
+        locked = struct.unpack_from("<II", image, BLUE_READ) == (0xE51FF004, BLUE_CODE)
+        if locked:                  # the blue as script_bootblue.s changes it in RAM: known by the words that were there
+            image[BLUE_READ:BLUE_READ + 8] = struct.pack("<II", *BLUE_ENTRY)
+        p = firmware.identify(bytes(image))
         if p.build != m.profile.build:
+            if locked:
+                p.sites["flash_read"] = BLUE_CODE + 8   # behind the branch that serves the sounds from RAM
             m.profile, dev.synth = p, p.build == "synth"
             m.ENTRIES = (p.assert_handler, p.flash_read, p.dsp_upload, p.tx_full)
             u.ctl_set_exits(list(m.ENTRIES))

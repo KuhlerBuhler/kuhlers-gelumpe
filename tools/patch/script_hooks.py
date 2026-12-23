@@ -24,6 +24,7 @@ CODE_END = 0xC01AE000
 MORE_START = 0xC018D000          # the second code area, now a reserve; free (FF) in all three images, behind the idle insert effect
 MORE_END = 0xC018FF00
 BOOTMENU_AT = 0xE00              # the boot menu's state behind the folder copy's in MG_WORK (script_bootmenu.s:BM_AT)
+BOOTBLUE, BOOTBLUE_END = 0xC27FF000, 0xC3000000              # script_bootblue.s:BB_CODE to the end of BB_BANK, in the sample swap's upper RAM too
 BOOTMENU_HIGH, BOOTMENU_HIGH_END = 0xC3BF0000, 0xC3E20000   # script_bootmenu.s:BM_HIGH to BM_STACK, in the sample swap's upper RAM
 AUDIO_SERVICE = MORE_START       # korg.audio capture service (script_audio_service.s:AU_REQUEST): the heap context, the source asked for,
 AUDIO_SERVICE_END = AUDIO_SERVICE + 16   # the tick of the last call, the last status; FF at power-on is no context and off. MORE2 is full
@@ -449,7 +450,7 @@ def runtime_profile(build):
         # frame buffer, as Korg's PCM loader does for its bar (docs/messungen/2026-10-29-blau-ordner-uebernehmen.md)
         # LCD_FLUSH_ALL (MG_LCD, 1): every page sent, also where it equals the copy last sent, as the display's start does (0xC00117F4)
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
-        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
+        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=71, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
         HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6,
         # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
         WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
@@ -606,7 +607,9 @@ class BuiltHooks:
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
                 'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
                 *([share(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'sample-swap',
-                'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH')]
+                'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH'),
+                share(BOOTBLUE,BOOTBLUE_END-BOOTBLUE,'sample-swap',
+                'the boot menu starting a blue firmware file: the read of its flash driver and its sounds (PCM.VSB), used only before e2sSample.all loads; the blue then runs on them','tools/patch/script_bootblue.s:BB_CODE')]
                   if self.profile.build != 'synth' else [])],
             hooks=self.profile.hooks([dict(site='0xC002837C',kind='instruction',chain=['key-dispatch','pattern-set'],
                 position='before',swallow=True),dict(site='0xC00836FC',kind='instruction',
@@ -626,7 +629,8 @@ class BuiltHooks:
             area(layout['card'],layout['input']-layout['card'],'work area of the card loader: file object, state, plugin list of the import page, the key commands of KORG.press, the record of korg.remapKey and the word korg.seq marks a written frame with','tools/patch/script_hooks.py:CARD'),
             area(layout['input'],END-layout['input'],'block buffer for file reads, the two store images lie in it','tools/patch/script_hooks.py:INPUT'),
             area(layout['codeEnd'],LANG-layout['codeEnd'],'the rest of the code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:LANG'),
-            area(layout['code2End'],MORE4_END-layout['code2End'],'the rest of the second code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:MORE4_END'),
+            *([area(layout['code2End'],MORE4_END-layout['code2End'],'the rest of the second code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:MORE4_END')]
+              if layout['code2End']<MORE4_END else []),
             area(AUDIO_SERVICE,AUDIO_SERVICE_END-AUDIO_SERVICE,'korg.audio.capture, spectrum and wave: the heap context of the capture service (103424 bytes, taken on the first request and kept until power-off), the source asked for, the tick of the last call and the last status','tools/patch/script_audio_service.s:AU_REQUEST'),
             area(MENU_ITEMS,MENU_ITEMS_END-MENU_ITEMS,'pages of the plugins in the BLECH menu, 12 entries of 40 bytes','tools/patch/script_hooks.py:MENU_ITEMS'),
             area(TOUCH_LOCK_Y,TOUCH_LOCK_Y_END-TOUCH_LOCK_Y,'korg.touchLockY: the Y the input filter writes into touch messages, the plugin that locks it and the checksum of its block','tools/patch/script_hw.s:TL_RAW'),
@@ -665,7 +669,8 @@ class BuiltHooks:
             [area(self.profile.actions['MG_WORK'],BOOTMENU_AT,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE'),
              area(self.profile.actions['MG_WORK']+BOOTMENU_AT,0xF00-BOOTMENU_AT,'state of the boot menu (MENU held at power-on): active word, key, choice, count, phase, message, the buttons down','tools/patch/script_bootmenu.s:BM_AT')]
             if self.profile.actions.get('MG_WORK') else [])+(
-            [area(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code; the blue has no sample swap','tools/patch/script_bootmenu.s:BM_HIGH')]
+            [area(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code; the blue has no sample swap','tools/patch/script_bootmenu.s:BM_HIGH'),
+             area(BOOTBLUE,BOOTBLUE_END-BOOTBLUE,'the sounds and the flash read of a blue that a red\'s boot menu started; free on a blue Electribe','tools/patch/script_bootblue.s:BB_CODE')]
             if self.profile.build == 'synth' else [])
 
     def menu_copy_changes(self):
@@ -768,9 +773,9 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
              'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s']
     files.append('fx_card.s')
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s']
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s','script_bootblue_none.s','script_pcm_export.s']
     files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
@@ -784,7 +789,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)
     variant = 'synth' if build == 'synth' else 'sampler'
-    source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
+    source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,203,64,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
     source = source.replace('@OBJECT_ROWS@', object_rows(constants, build))
     source = source.replace('@START_WRAPPER@', read([f'script_start_{variant}.s', 'script_boot_light.s']))
     source = source.replace('@MENU_TOPLEVEL@', Path(__file__).with_name(f'script_toplevel_{variant}.s').read_text())
