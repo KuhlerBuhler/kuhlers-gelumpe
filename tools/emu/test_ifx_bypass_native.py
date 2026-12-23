@@ -113,6 +113,18 @@ class Bypass(unittest.TestCase):
         self.assertEqual(self.word(flag), 0)
         self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
 
+    def test_idle_loader_drops_the_cache_lines_the_arm_writes(self):
+        # The worker has no data cache; this checks the addresses: STATE + 0x1C, then one 32-byte line on.
+        target = quiet.target('hacktribe')
+        self.dsp.write(target['monitor_cave'], quiet.monitor_dispatcher('hacktribe'))
+        self.put(quiet.STATE + 0x20, 0)
+        dispatch, _ = quiet.loader_entries('hacktribe')
+        for name, value in (('SP', STACK), ('FP', STACK), ('RETS', HALT), ('PC', dispatch)):
+            self.dsp.set_register(REG[name], value)
+        self.assertTrue(self.dsp.run(100, until=target['loader'] + 4)['reached'])
+        lines = {at & ~31 for at in (self.dsp.register(REG['P0']) - 32, self.dsp.register(REG['P0']))}
+        self.assertEqual(lines, {quiet.STATE, quiet.MASK & ~31})
+
     def test_active_second_stage_keeps_original_ownership(self):
         self.dsp.write(0xFF9007CD, b'\x01')
         self.assertEqual(self.gate(), PART + 0xB0)

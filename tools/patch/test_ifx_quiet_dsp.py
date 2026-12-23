@@ -54,13 +54,15 @@ class Payload(unittest.TestCase):
         for build in ('hacktribe', 'stock', 'synth'):
             target = quiet.target(build)
             effect, monitor = quiet.effect_dispatcher(build), quiet.monitor_dispatcher(build)
-            unarmed = target['monitor_cave'] + len(monitor) - 8
+            unarmed = target['monitor_cave'] + len(monitor) - 12
             self.assertEqual(branch_target(target['effect_cave'] + len(effect) - 4, effect[-4:]), unarmed)
+            # FLUSHINV [P0++]; FLUSHINV [P0]: without them the DSP keeps reading its cached copy of the ARM's words
+            self.assertEqual(monitor[-12:-8], bytes.fromhex('68024802'))
             link, tail = monitor[-8:-4], monitor[-4:]
             self.assertEqual(link, target['loader_link'])
             self.assertEqual(tail[1] >> 4, 0xE)
             self.assertEqual(tail[1] & 0xF, 2)
-            self.assertEqual(branch_target(unarmed + 4, tail), target['loader'] + 4)
+            self.assertEqual(branch_target(unarmed + 8, tail), target['loader'] + 4)
 
     def test_branches_wrap_the_address_space_and_refuse_far_targets(self):
         self.assertEqual(branch_target(0x1859C, quiet.call(0x1859C, 0xFFA0B8BC)), 0xFFA0B8BC)

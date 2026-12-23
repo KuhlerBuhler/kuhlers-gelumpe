@@ -86,7 +86,12 @@ monitor_changed:
     // The ARM sends a nonzero mask only after it wrote and verified the entry words.
     P0 = [P1 - 0x100];
     JUMP (P0);
+// P0 = STATE + 0x1C. The DSP's CPLB table makes STATE write-through cacheable and the audio loop reads it every sample,
+// so a word the ARM writes over the host port stays unseen until its line is dropped. The entry words' line goes first:
+// the ARM writes them before it arms.
 loader_unarmed:
+    FLUSHINV [P0++];
+    FLUSHINV [P0];
     .if SYNTH
     LINK 0x10;
     .else
@@ -133,13 +138,14 @@ effect_dispatch_dry:
     IF CC JUMP effect_original;
 effect_gate_entry:
     P0 = [P0 - 0x1c];
-jump_p0:
     JUMP (P0);
 // STATE + 0x20 holds the background entry once the gate marked a field dirty.
 loader_armed:
-    P0 = [P0 + 4];
-    CC = P0 == 0;
-    IF !CC JUMP jump_p0;
+    P1 = [P0 + 4];
+    CC = P1 == 0;
+    IF CC JUMP loader_idle;
+    JUMP (P1);
+loader_idle:
     JUMP.L loader_unarmed;
 
 .section .text

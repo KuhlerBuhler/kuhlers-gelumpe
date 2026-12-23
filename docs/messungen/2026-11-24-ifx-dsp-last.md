@@ -301,3 +301,22 @@ prüft in den ersten zwei Samples einer Einschaltrampe Wort 92 und
 `STATE + 0x1c` wieder im L1. Über alle 18 Insert-Typen bleibt das
 ungünstigste Sample mindestens 250 Zyklen (HT/Rot) und 358 Zyklen (Blau) unter
 dem Budget von 10752; Typ 22 ist der teuerste.
+
+## Nachtrag 23. Dezember: Daten-Cache des DSP
+
+Am Gerät (rot, Hacktribe mit BLECH, gelesen über den Host-Port) stand die
+Schlafmaske `0xFF7F` bei `STATE + 0x34`, die zuletzt übernommene Maske bei
+`STATE + 0x14` und alle 16 Obergrenzen aber dauerhaft auf 0. Die Dispatcher
+in `0xFFA0A470` und `0xFFA0B89C` und ihre Einsprünge waren geladen.
+
+Die CPLB-Tabelle des DSP bei `0xFF803794` führt die Seite `0x01F00000` mit
+`0x2501D`, also write-through gecacht. Die Audio-Schleife liest die Zeilen
+`STATE` und `STATE + 0x20` bei jedem Sample, deshalb bleiben sie im Cache, und
+Worte, die der ARM über den Host-Port schreibt, sieht der DSP nicht. Der
+QEMU-Worker bildet keinen Daten-Cache nach.
+
+Die Ladeaufgabe des DSP verwirft beide Zeilen deshalb bei jedem Durchlauf ohne
+offenen Effekt-Reset (`FLUSHINV` in `loader_unarmed`), zuerst die mit den
+Einsprüngen. Die Audio-Schleife kostet das nichts: das Budget ist auf allen
+drei Builds gleich wie in der Tabelle oben. Quelle: Messung (Gerät für den
+Zustand, QEMU-Worker für die Zyklen; CPLB-Tabelle aus dem Startstrom gelesen).
