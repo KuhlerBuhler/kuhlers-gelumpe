@@ -15,7 +15,9 @@
  *                       .github/workflows/verify-patches.yml joins its three jobs this way)
  *   --cases LIST        check only, write nothing: the start scenarios and the cases of the named modules (check.py
  *                       --cases, comma-separated, empty = --quick, "all" = every case); the workflow's runs on pull
- *                       requests into develop. Entries in verified.json always mean the full check.
+ *                       requests into develop. Entries in verified.json always mean the full check, except those with
+ *                       hardware "blue": Hacktribe for the blue gives the same copy as Hacktribe, so its cases run there
+ *                       and here only the start scenarios on the blue's flash, whatever --cases says.
  *   --shard I/N --output FILE   run one task partition and write its result, without updating verified.json
  *   --join-shards DIR          validate and combine every partition against this input; --cases still writes nothing
  *
@@ -96,6 +98,9 @@ export function parseOptions(argv) {
   return out;
 }
 
+/** The --cases for one input (null = the full check): Hacktribe for the blue only needs the start scenarios. */
+export const casesFor = (selected, blue) => blue ? "" : selected;
+
 function validateShard(report) {
   if (report?.format !== "gelumpe-check-shard" || report.version !== 2 || report.passed !== true
     || !/^[a-f0-9]{64}$/.test(report.identity) || !Array.isArray(report.tasks)
@@ -124,7 +129,7 @@ function shardFiles(dir) {
     : e.isFile() && e.name.endsWith(".json") ? [join(dir, e.name)] : []).sort();
 }
 
-async function check(files, cases = null, options = {}) {
+async function check(files, selected = null, options = {}) {
   const { python, command } = pythonEnv();
   const readJson = url => JSON.parse(readFileSync(join(root, url), "utf8"));
   const span = ([at, n]) => `0x${at.toString(16)}:${n}`;
@@ -138,6 +143,7 @@ async function check(files, cases = null, options = {}) {
       // Hacktribe for the blue: the page patches it with the Sampler head and checks it on the blue's flash
       const blue = build === "hacktribe" && hardwareOf(dropped) === "blue";
       const input = blue ? samplerHead(dropped) : dropped;
+      const cases = casesFor(selected, blue);
       const set = await loadBlechSet(readJson, build === "synth" ? BLECH_SYNTH_SET_URL : BLECH_SET_URL);
       const res = await applyPatches(input, set.patches);
       if (!res.ok) {

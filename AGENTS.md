@@ -197,7 +197,7 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Runtime code that uses red or Hacktribe addresses with no blue twin goes into its own `tools/patch/script_*.s`
   with a `script_*_none.s` stub for the synth build (file list in `tools/patch/script_hooks.py`). In a shared
   file the synth build stops with "the synth build has no entry for".
-- `data/patches/verified.json` holds the checksums of patched copies that passed the full check. Do not
+- `data/patches/verified.json` holds the checksums of patched copies that passed the full check (`hardware: "blue"`: the start scenarios). Do not
   edit it by hand: the workflow Verify patches writes it on the release pull request. Locally
   `node tools/verify-patches.mjs <stock> <synth> <hacktribe>` does the same with the original files.
 
@@ -232,9 +232,9 @@ Docs state what holds now; before and after belong in commits and release notes.
   The label only acts on pull requests to `develop`; one to `release/X.Y.Z` is merged by hand once every check is
   green: `gh pr merge <n> --merge --admin --match-head-commit <sha>`.
   Leave the label off when the change waits for a device or listening test.
-- On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
-  `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
-  the release pull request.
+- On a pull request to `develop`, Verify patches runs `check.py --quick` on all four originals, plus the case modules that
+  `tools/ci/verify-scope.mjs` maps to the changed files on Hacktribe, red and blue. Hacktribe for the blue gives the same copy
+  as Hacktribe and runs only the start scenarios, also in the full check on the release pull request.
 - Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
   (`tools/emu/taskcache.py`, the cache `verify-tasks-v4-*`, one per original); a later run takes it while those files and the
   patched copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. All shards of a run
@@ -256,7 +256,7 @@ Docs state what holds now; before and after belong in commits and release notes.
   | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
   | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
   | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
-  | `patches` | Verify patches | `check.py --quick` plus scoped case modules on all four originals, start phase, fx card, DSP tube; full check on the release PR |
+  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, DSP tube; full check on the release PR |
   | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
 
   Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other

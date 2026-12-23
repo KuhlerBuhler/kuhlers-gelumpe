@@ -802,8 +802,10 @@ und Grenzen: [patcher.md](patcher.md), "Patch-Datei und bsdiff".
 
 **Geprüfte Kopien** (vor jedem Release mit geändertem Patch-Satz): `data/patches/verified.json` hält die SHA-256 von
 Eingabe und Ergebnis jeder Kopie, die den ganzen Check im Emulator (`tools/emu/check.py`) bestanden hat. Der Patcher
-überspringt die Prüfung für genau diese Kopien (Hacktribe für die blaue steht mit `"hardware": "blue"` darin, sie läuft
-im Emulator auf dem Flash der blauen), auf langsamen Rechnern dauert sie über eine Stunde. Jede andere Datei
+überspringt die Prüfung für genau diese Kopien, auf langsamen Rechnern dauert sie über eine Stunde. Hacktribe für die
+blaue steht mit `"hardware": "blue"` darin: ihre Kopie ist dieselbe wie die von Hacktribe, dort laufen alle Cases. Auf dem
+Flash der blauen laufen nur die Startszenarien, denn nur der Start ist anders (andere Kennung und damit andere
+Kartenordner, keine rote Sample-Bank). Jede andere Datei
 wird weiter ganz geprüft; eine Liste von einem alten Patch-Satz trifft nichts mehr und kostet nur die Zeit.
 
 Neu geschrieben wird sie in GitHub vom Workflow "Verify patches" (`.github/workflows/verify-patches.yml`). Er prüft den
@@ -817,19 +819,19 @@ oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow); sonst ist `patc
 Ein Entwurf (Draft) wird nie geprüft, auch dort ist `patches` nach dem ersten Job grün (Schritt `draft`). Die Prüfung
 läuft, sobald der PR als bereit markiert ist (`gh pr ready <n>`). Was dann läuft, hängt von der Basis ab:
 
-- **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien nur die Startszenarien (`check.py --quick`)
-  und die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
+- **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien die Startszenarien (`check.py --quick`), auf Hacktribe, rot und blau
+  dazu die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
   weitergereicht). Welche das sind, sagt `tools/ci/verify-scope.mjs` mit einer festen Tabelle: `tools/emu/<x>_cases.py`
   ist `<x>_cases` (plus die Module, die daraus importieren), Assembler und Patch-JSON gehen an die Cases, die sie
   testen (etwa `script_remote.s` an `remote_cases`, `data/patches/dice*.json` an `dice_cases`). Der gemeinsame Kern
   (`script_vm.s`, `script_hooks.s`, `src/patch.mjs`, `src/hooks.mjs`, `machine.py`, `bootmap.py`, `check.py`) und jede
   Datei, die nicht in der Tabelle steht, heißt alle Case-Module. Geschrieben oder committet wird dabei nichts: ein
-  Eintrag in `verified.json` heißt immer "ganz geprüft". Der Preis: bricht ein Case außerhalb der zugeordneten Module,
+  Eintrag in `verified.json` heißt "ganz geprüft". Der Preis: bricht ein Case außerhalb der zugeordneten Module,
   sieht man das erst am Release-PR nach `main` oder beim vollständigen Freigabelauf. Die Tabelle hält
   `test/verify-scope.test.mjs` mit `check.py` in Einklang.
 - **Pull Request nach `main`** (der Release-PR aus `release/X.Y.Z` oder `develop`) und jede andere Basis: der ganze
   Check, danach committet der letzte Job die neue `verified.json` auf den Branch des Pull Requests.
-- **Push auf `develop`** (ein gemergter PR, der die Pfade ändert): alle Case-Module auf allen vier Dateien mit den
+- **Push auf `develop`** (ein gemergter PR, der die Pfade ändert): alle Case-Module auf Hacktribe, rot und blau mit den
   gespeicherten Task-Ergebnissen, geschrieben wird nichts. Der Lauf hält den Task-Cache von `develop` aktuell. Jeder
   gezielte PR-Lauf nach `develop` oder `release/*` lädt den neuesten Cache von `develop` und seinen eigenen und nimmt beide zusammen: ein neuer PR startet
   nicht kalt, und nach einem Merge von `develop` in den PR fehlen die neuen Ergebnisse von `develop` nicht. Gerechnet
@@ -888,13 +890,13 @@ und schreibt nichts.
 ### Verteilte Firmwareprüfung
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
-`.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-acht Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
+`.github/workflows/firmware-check.yml`. Hacktribe, rot und blau werden standardmäßig in je
+acht Teile aufgeteilt, Hacktribe für die blaue ist ein einzelner Job (`quick hacktribe-blue`). Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
 dort 2:43, 4:34 und 4:38 min, auf x64 4:53, 5:34 und 5:58 min (gemessen). Die Runner sind verschieden schnell, viele
 kleine Teile halten den langsamsten kurz. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle acht Teile
-aller vier Varianten gleichzeitig.
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle 24 Teile
+gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.
 Andere PRs, manuell gestartete Prüfungen und manuell wiederholte Läufe bleiben unabhängig.
