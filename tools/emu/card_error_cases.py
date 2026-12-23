@@ -124,6 +124,7 @@ class Rig:
     def data_utility(self, n):
         """Function n of DATA UTILITY (page 28 of the pattern menu; BLECH adds pages behind it), up to its "press [Enter]" line."""
         menu_cases.for_build(self.payload)
+        menu_cases.after_loading_animation(self.dev)
         menu_cases.goto_du_function(self.dev, n - 1)
 
 

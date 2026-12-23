@@ -129,6 +129,16 @@ def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seco
     return dev
 
 
+def after_loading_animation(dev):
+    """Runs until the loading animation is over, as a user waits for it: while it plays every key, the wheel and the pads do
+    nothing (load_bar.lb_input). Returns at once where the set has no loading animation or no load was expected."""
+    if dev.u32(load_bar.MEDIA_CODE) == 0xFFFFFFFF:
+        return
+    end = dev.m.time_ns / 1e9 + load_bar.HOLD_MS / 1000 + 30
+    while dev.u32(load_bar.STATE) == 1 and dev.m.time_ns / 1e9 < end and not dev.m.asserts:
+        dev.run(0.05)
+
+
 def state(dev, offset):
     return dev.u32(STATE + offset)
 
