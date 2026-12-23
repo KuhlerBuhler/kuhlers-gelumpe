@@ -972,6 +972,199 @@ class Watch(unittest.TestCase):
                          (plain.regs.icount, plain.regs.pc, list(plain.r), plain.log))
 
 
+class Passes(unittest.TestCase):
+    """The passes of a loop the core replays instead of running them (sh3.c): nothing but the time may differ."""
+
+    # A main loop like the firmware's: two counters that go round (5 and 7 passes), a call that looks at one of five
+    # queues, and work when the queue is not empty. r15 is highest in the loop itself.
+    LOOP = """
+            mov.l   stack, r15
+            mov.l   data, r14
+    head:   mov.l   @r14, r1
+            add     #1, r1
+            mov     #5, r2
+            cmp/eq  r2, r1
+            bf      one
+            mov     #0, r1
+    one:    mov.l   r1, @r14
+            mov.l   @(4,r14), r3
+            add     #1, r3
+            mov     #7, r2
+            cmp/eq  r2, r3
+            bf      two
+            mov     #0, r3
+    two:    mov.l   r3, @(4,r14)
+            mov.l   poll_at, r0
+            jsr     @r0
+            nop
+            bra     head
+            nop
+    poll:   sts.l   pr, @-r15
+            mov     #40, r5
+    wait:   dt      r5
+            bf      wait
+            mov     r1, r0
+            shll2   r0
+            add     #16, r0
+            mov.l   @(r0,r14), r4
+            tst     r4, r4
+            bt      empty
+            mov     #0, r6
+            mov.l   r6, @(r0,r14)
+            mov.l   @(8,r14), r6
+            add     r4, r6
+            mov.l   r6, @(8,r14)
+    empty:  lds.l   @r15+, pr
+            rts
+            nop
+            .align 4
+    stack:  .long   0x0C00F000
+    data:   .long   0x0C008000
+    poll_at: .long  poll
+    """
+    HANDLER = """
+            mov.l   queue, r0
+            mov     #3, r1
+            mov.l   r1, @r0
+            mov.l   port, r0
+            mov.l   r1, @r0
+            rte
+            nop
+            .align 4
+    queue:  .long   0x0C00801C
+    port:   .long   0xA4000000
+    """
+
+    def machine(self, replay=True, loop=LOOP, sr=SR_MD):
+        m = Machine()
+        m.core.replay(replay)
+        code = sh.assemble(self.HANDLER, VBR + 0x600)
+        for address, data in code.sections:
+            m.core.write(address, data)
+        m.load(loop)
+        m.core.set_sr(sr)
+        m.on_write = lambda *_: setattr(m.regs, 'irq_level', 0)
+        return m
+
+    def pair(self):
+        return self.machine(), self.machine(replay=False)
+
+    def assertSame(self, a, b, what=''):
+        self.assertEqual(bytes(a.regs), bytes(b.regs), what)
+        self.assertEqual(a.core.trace(), b.core.trace(), what)
+        self.assertEqual(a.core.read(RAM, 0x20000), b.core.read(RAM, 0x20000), what)
+        self.assertEqual(a.log, b.log, what)
+
+    def test_a_loop_is_replayed_and_ends_in_the_same_state(self):
+        a, b = self.pair()
+        for m in (a, b):
+            self.assertEqual(m.run(count=400_000), sh3.STOP_LIMIT)
+        self.assertSame(a, b)
+        self.assertGreater(a.core.replayed, 300_000)
+        self.assertEqual(b.core.replayed, 0)
+
+    def test_every_split_of_a_run_and_every_interrupt_gives_the_same(self):
+        rng = random.Random(1)
+        a, b = self.pair()
+        for i in range(400):
+            count, irq = rng.choice((1, 2, 97, 1000, 5000, rng.randrange(1, 9000))), rng.random() < 0.3
+            for m in (a, b):
+                if irq:
+                    m.regs.irq_level, m.regs.irq_intevt = 5, 0x400
+                self.assertEqual(m.run(count=count), sh3.STOP_LIMIT)
+            self.assertSame(a, b, i)
+        self.assertGreater(a.core.replayed, 100_000)
+        self.assertGreater(a.core.read32(DATA + 8), 100, "the queue the interrupt fills was served")
+
+    def test_an_interrupt_the_loop_lets_in_halfway_comes_at_its_instruction(self):
+        loop = self.LOOP.replace("mov     #40, r5\n", """mov     #40, r5
+            stc     sr, r8
+            mov.l   open, r9
+            ldc     r9, sr
+            nop
+            ldc     r8, sr
+""").replace("poll_at: .long", f"open:   .long   {SR_MD:#x}\n    poll_at: .long")
+        a, b = (self.machine(on, loop, SR_MD | SR_IMASK) for on in (True, False))
+        rng = random.Random(2)
+        for i in range(200):
+            count = rng.randrange(1, 9000)
+            for m in (a, b):
+                if i % 3 == 0:
+                    m.regs.irq_level, m.regs.irq_intevt = 5, 0x400
+                m.run(count=count)
+            self.assertSame(a, b, i)
+        self.assertGreater(a.core.replayed, 100_000)
+
+    def test_a_short_pass_after_a_long_one_leaves_the_last_addresses_of_both(self):
+        loop = """
+                mov.l   data, r14
+        head:   mov.l   @r14, r1
+                mov     #1, r2
+                xor     r2, r1
+                mov.l   r1, @r14
+                mov     #25, r5
+                tst     r1, r1
+                bf      wait
+                mov     #127, r5
+        wait:   dt      r5
+                bf      wait
+                bra     head
+                nop
+                .align 4
+        data:   .long   0x0C008000
+        """
+        a, b = (self.machine(on, loop) for on in (True, False))
+        for i in range(100):
+            for m in (a, b):
+                m.run(count=20_000 + 7 * i)
+            self.assertSame(a, b, i)
+        self.assertGreater(a.core.replayed, 100_000)
+
+    def test_memory_the_host_changes_is_seen(self):
+        a, b = self.pair()
+        for m in (a, b):
+            m.run(count=300_000)
+            m.core.write32(DATA + 16 + 8, 1000)
+            m.run(count=5000)
+        self.assertSame(a, b)
+        self.assertEqual(a.core.read32(DATA + 8), 1000)
+
+    def test_code_the_host_changes_runs_as_changed(self):
+        a, b = self.pair()
+        for m in (a, b):
+            m.run(count=300_000)
+            m.core.write(m.symbols['wait'] - 2, b"\xe5\x14")        # mov #20, r5
+            m.run(count=5000)
+        self.assertSame(a, b)
+
+    def test_an_exit_added_inside_a_recorded_pass_stops_the_run(self):
+        a, b = self.pair()
+        for m in (a, b):
+            m.run(count=300_000)
+            m.core.add_exit(m.symbols['empty'])
+            for _ in range(3):
+                self.assertEqual(m.run(count=100_000), sh3.STOP_EXIT)
+                self.assertEqual(m.regs.pc, m.symbols['empty'])
+        self.assertSame(a, b)
+
+    def test_a_pass_with_an_access_to_the_host_always_runs(self):
+        m = self.machine()
+        m.core.write32(m.symbols['data'], 0xA4001000)                 # the counters and queues are registers now
+        m.run(count=100_000)
+        self.assertEqual(m.core.replayed, 0)
+        plain = self.machine(replay=False)
+        plain.core.write32(plain.symbols['data'], 0xA4001000)
+        plain.run(count=100_000)
+        self.assertSame(m, plain)
+
+    def test_a_watch_marks_what_runs_after_the_loop_was_learned(self):
+        m = self.machine()
+        m.run(count=300_000)
+        ran, _ = m.core.watch(CODE, 0x100)
+        m.run(count=2000)
+        self.assertEqual(ran[m.symbols['wait'] - CODE], 1)
+
+
 class InstructionSet(unittest.TestCase):
     def test_the_core_runs_exactly_the_opcodes_the_assembler_can_encode(self):
         """Two decoders written apart, the C switch and the form table of tools/esx/patch/sh.py, agree."""
