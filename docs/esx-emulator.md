@@ -421,7 +421,9 @@ startet `tools/esx/emu/server.py` mit
 
 In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") wählt das Menü "Einstellungen" oben rechts das Gerät,
 zuerst die Electribe 2. "ESX-1" zeigt ihre Front auch ohne ihre Dateien: Das Display bietet dann `.BFS .BSS .BDS`
-an, und der Ein/Aus-Taster zeigt einige Sekunden "NO FILES", wie die Electribe 2 ohne VSB "NO FIRMWARE". Die drei
+an, und der Ein/Aus-Taster zeigt einige Sekunden "NO FILES", wie die Electribe 2 ohne VSB "NO FIRMWARE". Davor öffnet
+sich bei beiden ein Dialog (`site/app/firmware-dialog.mjs`): In der App lädt er Korgs Original und schaltet das Gerät
+ein, im Browser lädt er Korgs Zip herunter, das man danach dort wählt. Die drei
 Dateien `.BFS`, `.BSS` und `.BDS` zusammen auf das Display ziehen oder es antippen und sie wählen, in beliebiger
 Reihenfolge: Die Seite prüft jede an ihrem Kopf (Typ, Modell `0x71`, Wortsumme; `src/firmware.mjs`, `esxPart`),
 behält sie in diesem Browser (IndexedDB) und zeigt die Front der ESX-1, auch wenn dort die Electribe 2
