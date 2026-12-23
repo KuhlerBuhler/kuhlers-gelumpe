@@ -497,6 +497,7 @@ export default {
   "sd.emuSilent": "De emulator op poort {port} reageert niet. Draait npm start nog?",
   "sd.emuStatus": "Emulator antwoordt met {status}.",
   "sd.openCard": "SD-kaart openen",
+  "sd.shareLog": "Logboek van de emulator delen",
   "sd.openReadOnly": "De kaart zit erin, de bestanden zijn nu alleen te lezen. Haal hem er eerst uit om ze te wijzigen.",
   "sd.cardIn": "Kaart geplaatst",
   "sd.title": "SD-kaart",

@@ -82,7 +82,7 @@ class EmulatorService : Service() {
   private fun python(port: Int, token: String) {
     val log = logFile(this)
     val code = try {
-      log.delete()
+      log.renameTo(previousLog(this))
       val home = unpacked()
       val data = folder(this)
       val env = mapOf(
@@ -149,5 +149,8 @@ class EmulatorService : Service() {
     fun cardFolder(context: Context) = File(folder(context), "sd/card")
 
     fun logFile(context: Context) = File(folder(context), "emu.log")
+
+    /** The log of the start before: after a crash the page starts the service again at once. */
+    fun previousLog(context: Context) = File(folder(context), "emu-previous.log")
   }
 }

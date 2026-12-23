@@ -75,6 +75,9 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   const open = bar
     ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" }, [icon("folder"), t("sd.openCard")])
     : el("button", { type: "button", className: "btn", id: "cee-sd-open", textContent: t("common.open") });
+  // The Android app keeps the emulator's log out of the user's reach, so it can be handed on from here, also after a crash.
+  const log = bar && phoneEmulator() && el("button", { type: "button", className: "cee-mode-item", id: "cee-emu-log" }, [icon("popout"), t("sd.shareLog")]);
+  log?.addEventListener("click", () => phoneEmulator().log().catch(e => toast(e?.message ?? e, "error")));
   let shownError = "";                       // the card's own error, toasted once when it comes up
 
   // What goes wrong in the background goes to a toast that goes away again; the line only says the state of the card.
@@ -159,6 +162,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     root.replaceChildren(
       el("label", { className: "ui-switch cee-sd-switch cee-emu-row" }, [inserted, el("span", { className: "ui-switch-track", ariaHidden: "true" }), t("sd.cardIn")]),
       open,
+      ...(log ? [log] : []),
       status,
     );
   } else root.replaceChildren(...[
