@@ -925,20 +925,48 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   fill: var(--color-bg-page-deep);
 }
 
+/* The tubes: every part has its own fill (panel-esx.mjs, TUBE_FILLS), and what glows fades in with the power. */
+.cee-esx-chassis stop {
+  stop-color: var(--color-text-primary);
+}
+
+.cee-esx-chassis .cee-esx-stop-dark {
+  stop-color: var(--color-bg-page-deep);
+}
+
+.cee-esx-chassis .cee-esx-stop-metal {
+  stop-color: var(--color-text-muted);
+}
+
+.cee-esx-chassis .cee-esx-stop-warm {
+  stop-color: var(--cee-tone-amber);
+}
+
+.cee-esx-chassis .cee-esx-stop-hot {
+  stop-color: color-mix(in srgb, var(--cee-tone-amber) 45%, var(--color-text-primary));
+}
+
 .cee-esx-tube {
+  stroke: none;
+}
+
+.cee-esx-tube-line {
+  stroke: var(--color-bg-page-deep);
+  stroke-width: 1;
+}
+
+.cee-esx-tube-wire {
   stroke: var(--color-text-muted);
-  stroke-width: 2;
+  stroke-width: 1.2;
 }
 
-.cee-esx-heater {
-  stroke: var(--color-border-strong);
-  stroke-width: 5;
-  stroke-linecap: round;
+.cee-esx-tube-glow {
+  opacity: 0;
+  transition: opacity 1.6s ease-in;
 }
 
-.cee-esx[data-power="on"] .cee-esx-heater {
-  stroke: var(--cee-tone-amber);
-  filter: drop-shadow(0 0 0.8cqw var(--cee-tone-amber));
+.cee-esx[data-power="on"] .cee-esx-tube-glow {
+  opacity: 1;
 }
 
 .cee-esx-print {
@@ -3720,11 +3748,11 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 }
 
 /* An Electribe drawn in lines in the colour of its case (data-device), as on the hub's and the patcher's cards. */
-[data-device="red"] { --cee-device-tone: var(--color-status-error); }
+[data-device="red"],
+[data-device="esx"] { --cee-device-tone: var(--color-status-error); }
 [data-device="blue"] { --cee-device-tone: var(--color-chart-blue); }
 [data-device="grey"] { --cee-device-tone: var(--color-text-secondary); }
 [data-device="black"] { --cee-device-tone: var(--color-text-muted); }
-[data-device="esx"] { --cee-device-tone: var(--color-text-primary); }
 
 .cee-e2-outline,
 .cee-esx-outline {
