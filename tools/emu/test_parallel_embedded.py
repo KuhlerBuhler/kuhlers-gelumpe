@@ -51,6 +51,18 @@ class ParallelEmbeddedTest(unittest.TestCase):
         self.assertEqual([r[0] for r in out], [parallel.CARD_CLOCK] * 2)
         self.assertEqual(done, [0, 1])
 
+    def test_without_semaphores_a_cancel_ends_the_run_before_the_next_task(self):
+        begun = []
+
+        def stop(index, _):
+            begun.append(index)
+            raise check_stop.Stopped
+
+        with unittest.mock.patch.object(parallel, "ProcessPoolExecutor", side_effect=NotImplementedError("sem_open")), \
+                self.assertRaises(check_stop.Stopped):
+            parallel.run_tasks([self.TASK] * 3, {}, jobs=2, on_done=stop)
+        self.assertEqual(begun, [0])
+
     @unittest.skipIf(sys.version_info < (3, 14), "interpreters as workers need Python 3.14")
     def test_the_app_spreads_the_tasks_over_interpreters_of_this_process(self):
         with unittest.mock.patch.dict(os.environ, {"GELUMPE_EMBEDDED": "1"}), \

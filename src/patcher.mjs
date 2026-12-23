@@ -296,6 +296,7 @@ const CHECK_NAMES = {
   update_offer: "patcher.checkName.updateOffer",
   panel_update: "patcher.checkName.panelUpdate",
   kill_switch: "patcher.checkName.killSwitch",
+  boot_crashed: "patcher.checkName.bootCrashed",
   start_phase: "patcher.checkName.startPhase",
   start_phase_exceptions: "patcher.checkName.startPhaseExceptions",
   verified: "patcher.checkName.verified",

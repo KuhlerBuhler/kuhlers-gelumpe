@@ -1858,6 +1858,7 @@ export default {
   "patcher.checkName.updateOffer": "Pytanie o aktualizację",
   "patcher.checkName.panelUpdate": "Aktualizacja panelu",
   "patcher.checkName.killSwitch": "Wyłącznik awaryjny (EXIT przy włączaniu)",
+  "patcher.checkName.bootCrashed": "Start bez awarii i restartu",
   "patcher.checkName.startPhase": "Faza startu bez zmian",
   "patcher.checkName.startPhaseExceptions": "Dozwolone zmiany w fazie startu",
   "patcher.checkName.verified": "Już sprawdzony",

@@ -50,7 +50,7 @@ def cache_dir(*parts):
 
 
 def source_hash(*folders):
-    """Hash of the Python source of the emulator (and of the given sibling folders of tools/): a change
+    """Hash of the Python and C source of the emulator (and of the given sibling folders of tools/): a change
     to the model makes every file derived from it unreachable."""
     global _source
     if getattr(sys, "frozen", False):
@@ -65,7 +65,7 @@ def source_hash(*folders):
         h = hashlib.sha256()
         h.update(sys.version.split()[0].encode())
         for folder in names:
-            for path in sorted(folder.glob("*.py")):
+            for path in sorted([*folder.glob("*.py"), *folder.glob("*.c")]):
                 h.update(path.name.encode())
                 h.update(path.read_bytes())
         _source = (key, h.hexdigest())
@@ -113,6 +113,8 @@ def model_hash(*modules):
         h = hashlib.sha256()
         h.update(sys.version.split()[0].encode())
         h.update(repr(_unicorn_version()).encode())
+        if getattr(sys, "frozen", False):
+            h.update(source_hash("patch").encode())     # no module has a file there
         for f in sorted(seen):
             h.update(f.name.encode())
             h.update(f.read_bytes())
