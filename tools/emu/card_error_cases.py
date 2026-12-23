@@ -246,6 +246,9 @@ def two_card_users(payload, second):
     B's result, [(task, ms)] of the requests posted to the driver and [(task, ms)] of those it served)."""
     rig = Rig(payload)
     rig.run(8)
+    while rig.dev.u32(spec.STATE) == 1 and rig.dev.m.time_ns < 20e9:     # the loading animation plays
+        rig.run(0.1)
+    rig.run(0.5)                    # right behind the loading animation the UI task looks for Media/poweroff.blla on the card
     dev, m, uc = rig.dev, rig.dev.m, rig.dev.m.uc
     current = dev.a(CURRENT_TASK)
     task = lambda: struct.unpack("<I", bytes(uc.mem_read(current, 4)))[0]

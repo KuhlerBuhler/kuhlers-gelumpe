@@ -48,6 +48,7 @@ PART_PREV, PART_NEXT = 0x0B, 0x0F
 KILL = menu_cases.KILL
 FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
+UPDATE_SCREEN = 44              # "SOFTWARE UPDATE / press ENTER", also the start's answer to a mark at flash 0x220000 it does not take
 CODE = 0xF0000
 CODE_BLUE = 0xDE000             # the blue's start writes from 0xC00DEC38 on (emulator)
 BLUE_READ = 0x19DD4             # the blue's flash driver, read: offset in the image, its first two words, where script_bootblue.s sends it
@@ -418,17 +419,18 @@ def red_blech():
 
 
 def case_red_from_blue(payload, flash=None):
-    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, set by test/emulator-boot-chain.test.mjs): one jump, the red image in RAM, its main screen,
-    no erase and no program command on the flash."""
+    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, set by test/emulator-boot-chain.test.mjs): one jump, the red image in RAM,
+    no erase and no program command on the flash. Hacktribe's comes to its main screen; Korg's red checks the mark at flash 0x220000 and
+    asks for SOFTWARE UPDATE over the blue's KORGelec2USR, from the menu as from power-on."""
     red = red_blech()
     if not blue(payload) or red is None:
         return []
     dev, chosen, hits, writes, at, t = start_chosen(payload, chosen=red, follows=True)
     shown, build = dev.screen()["number"], dev.m.profile.build
-    code = runs(dev, red)
-    return [entry("red_blech_starts_from_blue", len(hits) == 1 and code and shown == 1 and build != "synth"
+    code, want = runs(dev, red), UPDATE_SCREEN if firmware.identify(red).build == "stock" else 1
+    return [entry("red_blech_starts_from_blue", len(hits) == 1 and code and shown == want and build == firmware.identify(red).build
                   and flash_writes(dev) == writes and not dev.m.asserts,
-                  f"jump after {t} s ({len(hits)} reset path entries), red image in RAM {code}, build now {build}, screen {shown} "
+                  f"jump after {t} s ({len(hits)} reset path entries), red image in RAM {code}, build now {build}, screen {shown} (want {want}) "
                   f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}, asserts {dev.m.asserts[:2]}")]
 
 
