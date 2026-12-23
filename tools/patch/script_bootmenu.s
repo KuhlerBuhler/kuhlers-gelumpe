@@ -5,7 +5,8 @@
 ; firmware of 0x200100 bytes, an image whose vectors differ from the running one) shows a line for 1.5 s and the start goes on.
 ; Both builds take only the Sampler's head. The red builds compare the image's first 0x80 bytes with the running one, the blue
 ; (MG_BLUE 1) the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so the
-; blue BLECH starts a red BLECH file (on a red device running the blue, the way back without an update).
+; blue BLECH starts a red BLECH file (on a red device running the blue, the way back without an update). Both leave out the IRQ
+; vector's literal at 0x34: the reset path writes it at address 0, which on the device is 0xC0000000 (bm_same).
 ; EXIT held at power-on (with MENU or not) never sees the menu.
 ;
 ; bootmenu_start runs first in the early hook, in front of migrate_start, menu_arm_load's look already on and before anything of
@@ -433,11 +434,14 @@ bm_path_name:
 bm_load_out:
     pop {r6, r7, pc}
 
-; r0, r1, r2 bytes -> r0 = 1 when the same. Clobbers r3 and r12.
+; r0, r1, r2 bytes -> r0 = 1 when the same, bytes 0x34 to 0x37 left out (the IRQ vector's literal, see the head). Clobbers r3 and r12.
 bm_same:
     subs r2, r2, #1
     movmi r0, #1
     bxmi lr
+    sub r3, r2, #0x34
+    cmp r3, #4
+    bcc bm_same
     ldrb r3, [r0, r2]
     ldrb r12, [r1, r2]
     cmp r3, r12

@@ -956,6 +956,16 @@ Standard ist der QEMU-Worker. Gewählt wird an einer Stelle,
    `worker/`;
 3. sonst der GNU-Worker in `gnu/`, mit der Meldung, dass kein QEMU-Build da ist.
 
+Die Resampling-Fälle der blauen laufen ebenfalls mit dem Worker, auf einer gepatchten blauen Datei:
+
+```sh
+PYTHONPATH=.:tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched BLUE.VSB
+```
+
+Das Wurzelverzeichnis des Repositorys (`.`) gehört in `PYTHONPATH`, weil das Modul `tools.patch.script_hooks` und
+`tools.dsp` importiert; ohne es bricht der Start mit `ModuleNotFoundError: No module named 'tools'` ab (geprüft).
+`--worker` wählt auch hier einen Worker.
+
 Der Upload ist vom DSP-Start getrennt: `0xC0011AB8` bestätigt nur die SPI-Übertragung, ein kaputter Strom oder Workerfehler
 meldet keinen Upload-Erfolg, die Bereitschaft prüft eine eigene begrenzte Diagnose ([Blackfin](hintergrund/blackfin.md#start-des-dsp)).
 Der Bau des GNU-Workers auf macOS braucht die portable `sed`-Schreibweise und die System-zlib (ebenda, "Die beiden Simulatoren").
