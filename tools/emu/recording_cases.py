@@ -150,21 +150,22 @@ def source_cases(payload, flash=None):
         dev.m.press(0x0A, False)
         dev.run(0.05)
         dev.press(0x0C, 0.05)
-        screens = []
+        value = lambda: bytes(dev.px(x, y) for y in range(33, 47) for x in range(18, 100))   # the source's name; the frame's dots move
+        first, screens = value(), []
         for _ in range(3):
             dev.turn(1, 0.1)
-            screens.append(dev.read(DOT_VRAM, 1024))
+            screens.append(value())
         dev.turn(-1, 0.1)
-        back = dev.read(DOT_VRAM, 1024)
-        shown[tap] = screens, back, field('SELECTED'), len(dev.m.asserts)
+        back = value()
+        shown[tap] = first, screens, back, field('SELECTED'), len(dev.m.asserts)
         if not tap:
             dev.press(2, 0.1)
             started = field('PHASE') or field('REQUEST') or field('CONTEXT')
-    (one, two, three), back, _, asserts = shown[True]
-    out.append(entry('tap_adds_a_third_source', one != two and two == three and back == one and not asserts,
+    first, (one, two, three), back, _, asserts = shown[True]
+    out.append(entry('tap_adds_a_third_source', len({first, one, two}) == 3 and two == three and back == one and not asserts,
                      f'the dial steps to a third source {one != two}, stays there {two == three}, steps back {back == one}'))
-    (one, two, three), back, selected, asserts = shown[False]
-    out.append(entry('no_tap_keeps_the_firmware_sources', one == two == three and back != one and not selected and not started and not asserts,
+    first, (one, two, three), back, selected, asserts = shown[False]
+    out.append(entry('no_tap_keeps_the_firmware_sources', one == two == three and back == first != one and not selected and not started and not asserts,
                      f'the second source is the last {one == two == three}, RECORD chosen {selected}, a take started {started}'))
     return out
 
@@ -705,14 +706,14 @@ def full_card_cases(payload, flash=None):
     for name, value in (('RC_RING', RING), ('RC_CAPACITY', 131072), ('RC_CHANNELS', 2)):
         uc.mem_write(CONTEXT + code.symbols[name], struct.pack('<I', value))
     read = lambda name: dev.u32(CONTEXT + code.symbols[name])
-    call = lambda name, *args: dev.call(code.symbols[name], CONTEXT, *args, at=COMMAND_TICK)
+    call = lambda name, *args, **limit: dev.call(code.symbols[name], CONTEXT, *args, at=COMMAND_TICK, **limit)
     call('recorder_command', 1)
     started = call('recorder_pump') == 0 and read('RC_ACTIVE') == 1
     first = (dev.u32(CONTEXT + code.symbols['RC_READER'] + code.symbols['RR_CURSOR']) - 0x01C722A0) // 4
     result = 0
     for _ in range(80):
         dev.run(0.02)
-        result = call('recorder_pump')
+        result = call('recorder_pump', seconds=10)   # with no cluster free f_write reads the whole FAT: 2.2 s on this card
         if result:
             break
     volume = fat32.Volume(bytes(medium.data))
@@ -822,7 +823,7 @@ def status_dot_cases(payload, flash=None, png=None):
             break
         frames += 1
         state = columns()
-        if state != (bytes(5) if ticks() & 512 else DOT):
+        if ticks() & 511 >= 40 and state != (bytes(5) if ticks() & 512 else DOT):   # drawn once a UI frame, about 40 ms
             wrong += 1
         if png and state == DOT and DOT not in seen:
             dev.png(png)
@@ -836,7 +837,7 @@ def status_dot_cases(payload, flash=None, png=None):
     dev.press('exit', 0.05)
     dev.run(0.1)
     after = columns()
-    return [entry('status_dot_blinks_on_main_screen', running and seen == {DOT, bytes(5)} and wrong <= 2 and before == bytes(5),
+    return [entry('status_dot_blinks_on_main_screen', running and seen == {DOT, bytes(5)} and wrong == 0 and before == bytes(5),
                   f'{frames} samples while recording (phase {field("PHASE")}, error {field("ERROR")}), patterns {sorted(x.hex() for x in seen)}, off the blink {wrong} frames, before {before.hex()}'),
             entry('status_dot_gone_after_stop', field('PHASE') == 0 and after == bytes(5),
                   f'phase {field("PHASE")}, columns {after.hex()}')]

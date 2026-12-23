@@ -131,7 +131,7 @@ class Dev:
         self.m.send([0x01, 0x00, 0x00, delta & 0xFF, 0])
         self.run(wait)
 
-    def call(self, func, *args, at=TICK):
+    def call(self, func, *args, at=TICK, seconds=2):
         """Run a firmware function once, from inside the screen manager's tick (a safe place for UI code)."""
         import unicorn
         m, uc, arm = self.m, self.m.uc, self.m.A
@@ -156,7 +156,7 @@ class Dev:
         uc.reg_write(arm.UC_ARM_REG_SP, (saved[13] - 0x400) & ~7)
         uc.reg_write(arm.UC_ARM_REG_LR, TRAP)
         uc.reg_write(arm.UC_ARM_REG_PC, func)
-        end = m.time_ns + 2_000_000_000
+        end = m.time_ns + seconds * 1_000_000_000
         uc.ctl_set_exits([TRAP, *m.ENTRIES])
         try:
             while uc.reg_read(arm.UC_ARM_REG_PC) != TRAP and m.time_ns < end and not m.asserts:

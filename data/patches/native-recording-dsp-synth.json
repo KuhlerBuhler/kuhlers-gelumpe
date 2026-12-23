@@ -43,10 +43,15 @@
    "file": 56832,
    "length": 4,
    "why": "Der DSP-Uploader liest beim Start die Ladel\u00e4nge einschlie\u00dflich des eigenen Aufnahmeblocks."
+  },
+  {
+   "file": 1186308,
+   "length": 4,
+   "why": "Die BLECH-Runtime liest beim Start die Marke des Blocks und erkennt daran die Aufnahme."
   }
  ],
  "sources": {
-  "tools/patch/recording_dsp.py": "a0894ae3f6a91d84c8e5092b19333235ae4690f6459873179d1ad2755bc6d339",
+  "tools/patch/recording_dsp.py": "053c76a2e3831a1a11c10e3721df4164fcbdc0bc71da531fdb618203014e44ee",
   "tools/patch/recording_dsp.s": "be597378a3d444dab9d70f7befd16cc42babae13d58355ef5455de31cd260c4a"
  },
  "ram": [],

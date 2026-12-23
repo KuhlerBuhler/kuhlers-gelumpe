@@ -170,7 +170,8 @@ def build_patch(vsb, program, build='hacktribe'):
     return {'format': 'gelumpe-patch', 'version': 1, 'id': config['id'],
             'name': 'Aufnahme-Abgriff nach THRU ohne Metronom', 'builds': config['builds'],
             'changes': changes,
-            'startPhase': [dict(file=length_at, length=4, why='Der DSP-Uploader liest beim Start die Ladelänge einschließlich des eigenen Aufnahmeblocks.')],
+            'startPhase': [dict(file=length_at, length=4, why='Der DSP-Uploader liest beim Start die Ladelänge einschließlich des eigenen Aufnahmeblocks.'),
+                           dict(file=start + 16 + MAGIC_ADDRESS - CODE, length=4, why='Die BLECH-Runtime liest beim Start die Marke des Blocks und erkennt daran die Aufnahme.')],
             'sources': {f'tools/patch/recording_dsp{suffix}': hashlib.sha256(Path(__file__).with_suffix(suffix).read_bytes()).hexdigest()
                         for suffix in ('.py', '.s')},
             'ram': [],
