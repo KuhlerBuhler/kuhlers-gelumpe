@@ -340,8 +340,20 @@ test("disconnect invalidates an outstanding payload read and late bytes are disc
   assert.deepEqual(f.calls.find(c => c.command === "midi_ack").args, { sessionId: "session", sequence: 1 });
 });
 
-test("the Android app has no MIDI yet, even when its WebView offers Web MIDI", () => {
-  const scope = { __GELUMPE_MOBILE: { version: "1.4.2", platform: "android" }, navigator: { requestMIDIAccess: async () => ({}) } };
-  assert.equal(createMidiTransport(scope).supported, false);
-  assert.equal(createMidiTransport({ navigator: scope.navigator }).supported, true);
+test("the Android app uses its WebView's Web MIDI with SysEx, already granted; an old WebView has none", async () => {
+  const mobile = { version: "1.4.2", platform: "android" };
+  let asked;
+  const access = {};
+  const midi = createMidiTransport({ __GELUMPE_MOBILE: mobile, navigator: { requestMIDIAccess: async options => { asked = options; return access; } } });
+  assert.deepEqual([midi.supported, midi.native, midi.granted], [true, false, true]);
+  assert.equal(await midi.requestAccess(), access);
+  assert.deepEqual(asked, { sysex: true });
+  assert.equal(createMidiTransport({ __GELUMPE_MOBILE: mobile, navigator: {} }).supported, false);
+  assert.equal(createMidiTransport({ navigator: { requestMIDIAccess: async () => ({}) } }).granted, false, "a browser asks first");
+});
+
+test("Android names both jacks after the device: one pair, the first port of each direction", () => {
+  const port = id => [id, { id, name: "electribe2 sampler" }];
+  const pairs = electribePorts({ inputs: new Map([port("i0"), port("i1")]), outputs: new Map([port("o0"), port("o1")]) });
+  assert.deepEqual(pairs.map(p => [p.out.id, p.in.id]), [["o0", "i0"]]);
 });

@@ -33,6 +33,16 @@
       "by": "src/firmware.mjs"
     },
     {
+      "at": "0xC01D8000",
+      "size": 2048,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "src/session.mjs"
+    },
+    {
       "at": "0xC0174000",
       "size": 16384,
       "builds": [
@@ -559,6 +569,51 @@
         "size": 4
       }
     },
+    "data/patches/load-bar-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "anim_default": {
+        "at": "0xC01AA000",
+        "length": 7918,
+        "size": 7936
+      },
+      "anim": {
+        "at": "0xC01ABF00",
+        "length": 1812,
+        "size": 1824
+      },
+      "media": {
+        "at": "0xC01AD000",
+        "length": 476,
+        "size": 3840
+      },
+      "bar": {
+        "at": "0xC01D8000",
+        "length": 1304,
+        "size": 2048
+      },
+      "state": {
+        "at": "0xC0181F00",
+        "length": 96,
+        "size": 96
+      },
+      "state_anim_slot": {
+        "at": "0xC01A6000",
+        "length": 16384,
+        "size": 16384
+      },
+      "state_anim_vars": {
+        "at": "0xC01AC800",
+        "length": 64,
+        "size": 64
+      },
+      "state_anim_buf": {
+        "at": "0xC01ACC00",
+        "length": 1024,
+        "size": 1024
+      }
+    },
     "data/patches/load-bar.json": {
       "builds": [
         "stock",
@@ -566,7 +621,7 @@
       ],
       "code": {
         "at": "0xC0181000",
-        "length": 2244,
+        "length": 2024,
         "size": 2640
       },
       "anim_default": {
@@ -581,23 +636,28 @@
       },
       "look": {
         "at": "0xC0183900",
-        "length": 1708,
+        "length": 1580,
         "size": 1792
       },
       "anim": {
         "at": "0xC01ABF00",
-        "length": 1796,
+        "length": 1812,
         "size": 1824
       },
       "media": {
         "at": "0xC01AD000",
-        "length": 460,
+        "length": 476,
         "size": 512
+      },
+      "bar": {
+        "at": "0xC01D8000",
+        "length": 1080,
+        "size": 2048
       },
       "state": {
         "at": "0xC0181F00",
-        "length": 64,
-        "size": 64
+        "length": 96,
+        "size": 96
       },
       "state_look_back": {
         "at": "0xC018C400",
@@ -1107,7 +1167,7 @@
         "size": 14848
       },
       "iq_payload": {
-        "at": "0xC01D8000",
+        "at": "0xC01D8800",
         "length": 1228,
         "size": 2048
       },
@@ -1322,7 +1382,7 @@
         "size": 14848
       },
       "iq_payload": {
-        "at": "0xC01D8000",
+        "at": "0xC01D8800",
         "length": 1228,
         "size": 2048
       },
@@ -1365,11 +1425,6 @@
         "at": "0xC01F8000",
         "length": 32752,
         "size": 32752
-      },
-      "state_code": {
-        "at": "0xC01A6000",
-        "length": 32512,
-        "size": 32512
       },
       "state_audio_service": {
         "at": "0xC018D000",
@@ -1542,7 +1597,7 @@
         "size": 14848
       },
       "iq_payload": {
-        "at": "0xC01D8000",
+        "at": "0xC01D8800",
         "length": 1228,
         "size": 2048
       },
@@ -1897,7 +1952,7 @@
       ],
       "code": {
         "at": "0xC0128000",
-        "length": 3540,
+        "length": 3576,
         "size": 3840
       },
       "code2": {

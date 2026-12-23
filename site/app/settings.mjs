@@ -124,7 +124,7 @@ function midiSection({ transport, permissions, usb }, app) {
   let turn = 0;
   const read = async ask => {
     const mine = ++turn;
-    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app, agent: navigator.userAgent });
+    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app: app ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent });
     if (mine !== turn) return;
     last = report;
     text.textContent = midiReport(report);

@@ -68,6 +68,12 @@ def _outside():
     return tuple(os.path.realpath(p) + os.sep for p in paths if p)
 
 
+def _skipped(real, outside, temp):
+    """Whether a file lies in one of the folders `outside`. Termux has its temp folder below Python's prefix: a file in
+    it is no part of Python."""
+    return any(real.startswith(p) and not (temp.startswith(p) and real.startswith(temp)) for p in outside)
+
+
 def _name(real):
     """A path as it goes into the list: relative to the repository, so the checkouts of one repository share their results."""
     try:
@@ -114,7 +120,7 @@ def used():
     deps = {}
     for real in files:
         # __pycache__: an import writes its .pyc through a temporary file that is renamed at once
-        if real.startswith(outside) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
+        if _skipped(real, outside, temp) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
             continue
         sha = file_hash(real)
         if sha is None and real.startswith(temp):

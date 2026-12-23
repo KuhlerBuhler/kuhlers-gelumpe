@@ -1,0 +1,13 @@
+{
+ "entries": [
+  {"from": "0xC002AE90", "to": "0xC0028080", "kind": "code", "why": "bl of the load of the PCM from the flash at the start, before the scheduler (Sampler 0xC004D860 in the start task, synth 0xC0046E54 in main); read both"},
+  {"from": "0xC004D860", "to": "0xC0046E54", "kind": "code", "why": "the load of the PCM from the flash; both call the bar's begin, init 0 to 50 %, steps, init 50 to 100 %, steps and end on the object of 0xC004D598 (synth 0xC0046B9C); read both"},
+  {"from": "0xC006040C", "to": "0xC0056EC4", "kind": "code", "why": "the loading bar's init (object, start %, end %, steps): cmp r3, #0, moveq r3, #1, stmib, str, then step 0; the same 24 bytes in both"},
+  {"from": "0xC006038C", "to": "0xC0056E44", "kind": "code", "why": "the loading bar's step (object, n): the rectangle at (9, 54), width 113 * % / 100, then the display send (DISPLAY, 2, 0) and (DISPLAY, 3, 0); read both"},
+  {"from": "0xC004D8B4", "to": "0xC0046EA0", "kind": "code", "why": "bl of the bar's init 0 to 50 % in the load from the flash (the flash read); read both"},
+  {"from": "0xC004DCD0", "to": "0xC0047294", "kind": "code", "why": "bl of the bar's init 50 to 100 % in the load from the flash (into the DSP); read both"},
+  {"from": "0xC004D81C", "to": "0xC0046E10", "kind": "code", "why": "bl of the bar's step in the unpacking of the waves into the DSP; read both"},
+  {"from": "0xC004D928", "to": "0xC0046EFC", "kind": "code", "why": "bl of the bar's step after each piece of the flash read; read both"},
+  {"from": "0xC00022F0", "to": "0xC0001FBC", "kind": "code", "why": "the unsigned division with the remainder in r1 (cmp r1, #0, beq to the division by zero, push {r0, r1, lr}); 12 bytes equal behind the division at 0xC0001EC8"}
+ ]
+}

@@ -40,6 +40,27 @@ npm run release      # ein Release anlegen (siehe "Release")
 In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:8737 in Chrome
 (`.vscode/launch.json`, `.vscode/tasks.json`).
 
+## Auf Android (Termux)
+
+Seite, Emulator und Tests laufen auch auf einem Android-Handy in [Termux](https://termux.dev). Gemessen auf einem
+Galaxy S26 Ultra (arm64).
+
+```bash
+pkg install nodejs python cmake clang make   # Unicorn hat für Android kein fertiges Paket, das Setup baut es
+pkg install x11-repo && pkg install chromium # nur für die Browsertests
+npm ci
+npm run setup:emu
+npm start
+```
+
+- Termux im Vordergrund lassen: im Hintergrund und bei ausgeschaltetem Bildschirm gibt Android nur gedrosselte Kerne
+  frei. Der Start der Firmware lief im Vordergrund mit 0,36 der Gerätezeit, im Hintergrund mit 0,07. Ein Wakelock
+  hält das Handy wach, hebt die Drosselung aber nicht auf.
+- Android beendet Termux, wenn zu viele Prozesse laufen ("signal 9"). In den Entwickleroptionen lässt sich die
+  Einschränkung für untergeordnete Prozesse abschalten.
+- Android zeigt die CPU-Last nicht. Die Lastprüfung vor den Tests achtet dort nur auf den freien Speicher.
+- Die Browsertests nehmen Termux' Chromium, `E2E_CHANNEL` gibt es dort nicht.
+
 ## Im Container
 
 `docker compose up --build` baut die Seite und den Emulator in ein Abbild und
@@ -495,9 +516,10 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK, noch ohne MIDI und ohne Emulator. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK, noch ohne Emulator. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
-Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI gilt als nicht vorhanden, Speichern geht
+Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
+WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt den Sidecar weg.
 
