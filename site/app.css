@@ -4828,3 +4828,14 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: ew-resize;
   touch-action: pan-y;
 }
+
+.cee-analytics-privacy-frame {
+  display: block;
+  width: 100%;
+  height: 55vh;
+  border: 0;
+}
+.cee-analytics-privacy-notice {
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}

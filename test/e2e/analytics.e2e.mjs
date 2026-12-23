@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp } from "./harness.mjs";
+import { analyticsBuildConfig } from "../../tools/analytics-config.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -28,13 +29,17 @@ test("failed persistence warns honestly and withdrawal still stops the current s
   assert.deepEqual(page.errors, []);
 });
 
-async function configuredPage() {
+async function configuredPage({ bundled = false } = {}) {
   const page = await h.page();
   const requests = [];
+  const config = bundled ? analyticsBuildConfig({
+    GELUMPE_ANALYTICS_BETA_ENABLED: "true", GELUMPE_ANALYTICS_PROJECT_KEY: "phc_test",
+    GELUMPE_ANALYTICS_POLICY_VERSION: "analytics-test-v1", GELUMPE_ANALYTICS_GEOIP_READY: "true",
+  }, "1.5.0-beta.12") : { enabled: true, projectKey: "phc_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMN", privacyUrl: "https://example.invalid/privacy", policyVersion: "analytics-test-v1", geoipReady: true, appVersion: "test" };
   await page.route("**/app/analytics-config.mjs", route => route.fulfill({
     status: 200,
     contentType: "text/javascript",
-    body: `export const ANALYTICS_CONFIG = ${JSON.stringify({ enabled: true, projectKey: "phc_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMN", privacyUrl: "https://example.invalid/privacy", policyVersion: "analytics-test-v1", geoipReady: true, appVersion: "test" })};`,
+    body: `export const ANALYTICS_CONFIG = ${JSON.stringify(config)};`,
   }));
   await page.route("https://eu.i.posthog.com/**", async route => {
     if (route.request().method() === "POST") requests.push(route.request().postDataJSON());
@@ -207,3 +212,30 @@ for (const item of [
     assert.deepEqual(page.errors, []);
   });
 }
+
+test("beta consent opens the bundled notice before sharing and supports acceptance and withdrawal", async () => {
+  const { page, requests } = await configuredPage({ bundled: true });
+  await page.goto(h.url);
+  const consent = page.locator("#cee-analytics-consent");
+  await consent.waitFor();
+  await consent.getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
+  const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
+  await notice.waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzhinweise zur freiwilligen GELUMPE-Nutzungsanalyse" }).waitFor();
+  assert.equal(requests.length, 0);
+  await notice.getByRole("button", { name: "Schließen" }).click();
+  await consent.locator("label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();
+  await consent.locator("#cee-analytics-choice-save").click();
+  await consent.waitFor({ state: "detached" });
+  const captured = page.waitForResponse(response => response.url().includes("posthog.com") && response.request().method() === "POST");
+  await page.click("#cee-tab-scripts");
+  await captured;
+  assert.ok(requests.some(payload => payload.event === "page_viewed" && payload.properties.app_version === "1.5.0-beta.12"));
+  await page.click("#cee-settings-button");
+  await page.click("#cee-analytics-settings-reject");
+  const count = requests.length;
+  await page.click("#cee-tab-scripts");
+  assert.equal(requests.length, count);
+  assert.equal(await page.evaluate(() => localStorage.getItem("cee.analytics.id")), null);
+  assert.deepEqual(page.errors, []);
+});

@@ -112,7 +112,13 @@ jobs:
             npm run app:build -- --bundles "$BUNDLES"
           fi
           node tools/verify-account-build.mjs
+          node tools/verify-analytics-build.mjs
         env:
+          GELUMPE_ANALYTICS_BETA_ENABLED: ${{ vars.GELUMPE_ANALYTICS_BETA_ENABLED }}
+          GELUMPE_ANALYTICS_PROJECT_KEY: ${{ vars.GELUMPE_ANALYTICS_PROJECT_KEY }}
+          GELUMPE_ANALYTICS_POLICY_VERSION: ${{ vars.GELUMPE_ANALYTICS_POLICY_VERSION }}
+          GELUMPE_ANALYTICS_GEOIP_READY: ${{ vars.GELUMPE_ANALYTICS_GEOIP_READY }}
+          GELUMPE_ANALYTICS_PRIVACY_URL: ${{ vars.GELUMPE_ANALYTICS_PRIVACY_URL }}
           SIDECAR_CACHED: ${{ steps.sidecar.outputs.cache-hit }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}

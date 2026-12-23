@@ -119,9 +119,23 @@ Die Aktivierung verwendet folgende Umgebungsvariablen:
 | `GELUMPE_ANALYTICS_POLICY_VERSION` | Eindeutige Fassung der zugehörigen Einwilligungsinformation |
 | `GELUMPE_ANALYTICS_GEOIP_READY` | Nach der oben beschriebenen Betreiberprüfung `true` |
 
+Für Desktop- und Android-Beta-Builds gibt es zusätzlich die Repository-Variable
+`GELUMPE_ANALYTICS_BETA_ENABLED`. Ist sie `true`, wird die Analysekonfiguration nur für
+eine Version im Format `X.Y.Z-beta.N` übernommen. Reguläre Builds bleiben deaktiviert.
+Die Workflows übergeben den öffentlichen Projektschlüssel, die Einwilligungsfassung,
+die bestätigte Länderbegrenzung und gegebenenfalls eine externe Privacy-URL. Fehlt
+die externe URL, öffnet der Consent-Dialog die mitgelieferten Analyse-Datenschutzhinweise
+(DE/EN). Der Build prüft nach dem Erstellen der App die erzeugte Konfiguration und
+das Vorhandensein der mitgelieferten Hinweise. Die Fassung `2026-12-23` bezeichnet
+diese Hinweise. Ein leerer oder deaktivierter Beta-Schalter schaltet die Analyse aus.
+
+Der öffentliche Projektschlüssel ist in GitHub als Actions-Variable hinterlegt. Die
+Länderbegrenzung wurde am 19. Dezember 2026 mit gespeicherten Testereignissen geprüft.
+Bei einer Änderung der PostHog-Transformationen muss diese Prüfung wiederholt werden.
+
 Die Werte werden bei der Erstellung der Website/App übernommen. Ein öffentlicher Erfassungsschlüssel kann von Nutzern eingesehen werden und gewährt nicht die Berechtigungen eines persönlichen Verwaltungs-/Löschschlüssels. Persönliche Schlüssel gehören ausschließlich in eine geschützte Betreiberumgebung.
 
-Eine Privacy-URL ist kein Veröffentlichungsersatz: Zielseite und Version müssen zum ausgelieferten Datenfluss passen. Ein externer Link auf einen Entwurf oder eine Seite mit offenen Platzhaltern reicht nicht zur Aktivierung.
+Die mitgelieferten Hinweise betreffen nur die freiwillige App-Analyse. Die allgemeine Datenschutzerklärung mit den übrigen App- und Website-Datenwegen ist weiterhin als Entwurf dokumentiert. Bei Verwendung einer externen Privacy-URL müssen Zielseite und Fassung zum ausgelieferten Datenfluss passen.
 
 ## Einwilligung und Rechte
 

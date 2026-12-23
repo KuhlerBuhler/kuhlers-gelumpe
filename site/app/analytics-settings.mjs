@@ -1,3 +1,4 @@
+import { BUNDLED_PRIVACY_URL } from "../../src/analytics-config.mjs";
 import { el } from "./fields.mjs";
 import { language, t } from "./i18n.mjs";
 import { toast } from "./toast.mjs";
@@ -12,6 +13,28 @@ subscribeConsent(() => {
     panel.update();
   }
 });
+
+function privacyControl() {
+  const url = privacyUrl();
+  if (!url) return null;
+  if (url !== BUNDLED_PRIVACY_URL) return el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") });
+  const button = el("button", { type: "button", className: "btn", textContent: t("analytics.privacy") });
+  button.addEventListener("click", () => {
+    const title = el("h2", { id: "cee-analytics-privacy-title", className: "ui-dialog-title", textContent: t("analytics.privacy") });
+    const dialog = el("dialog", { className: "ui-dialog ui-dialog-wide" });
+    dialog.setAttribute("aria-labelledby", title.id);
+    const close = el("button", { type: "button", className: "btn", textContent: t("common.close"), onclick: () => dialog.close() });
+    const frame = el("iframe", { className: "cee-analytics-privacy-frame", title: t("analytics.privacy"), src: `${url}#${language() === "de" ? "de" : "en"}` });
+    dialog.append(el("div", { className: "ui-dialog-box" }, [
+      el("header", { className: "ui-dialog-head" }, [title, close]),
+      el("div", { className: "ui-dialog-body" }, frame),
+    ]));
+    dialog.addEventListener("close", () => dialog.remove(), { once: true });
+    document.body.append(dialog);
+    if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
+  });
+  return button;
+}
 
 function preferences(prefix, withIdentity = false) {
   const available = analyticsAvailable();
@@ -50,7 +73,7 @@ function preferences(prefix, withIdentity = false) {
     el("p", { className: "muted", textContent: t("analytics.exclusions") }),
     choice(device, "analytics.device.label", "analytics.device.hint", `${prefix}-device-help`),
     ...(!available ? [el("p", { className: "muted", textContent: t("analytics.unavailable") })] : []),
-    ...(privacyUrl() ? [el("a", { href: privacyUrl(), target: "_blank", rel: "noopener noreferrer", textContent: t("analytics.privacy") })] : []),
+    privacyControl(),
     ...(withIdentity ? [identityRow] : []),
   ]);
   const save = el("button", { type: "button", className: "btn", id: `${prefix}-save`, disabled: !available, textContent: t("analytics.save") });
