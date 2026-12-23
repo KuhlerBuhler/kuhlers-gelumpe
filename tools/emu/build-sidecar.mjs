@@ -70,7 +70,7 @@ const helpers = desktopNative.map(source => {
   const digest = createHash("sha256").update(readFileSync(ROOT + source)).digest("hex");
   // Marked for export on Windows: once arm_core.c marks its own functions, GCC exports nothing that is not marked.
   writeFileSync(stampFile, `${win ? "__declspec(dllexport) " : ""}const char gelumpe_source_sha256[] = "${digest}";\n`);
-  run(cc, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", ...ccFlags, "-o", library, ROOT + source, stampFile]);
+  run(cc, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", ...ccFlags, "-o", library, ROOT + source, stampFile, "-lm"]);
   return { source, library };
 });
 // Unicorn loads only its shared library (unicorn.dll, libunicorn.so.2, libunicorn.2.dylib) from unicorn/lib; the wheel also
