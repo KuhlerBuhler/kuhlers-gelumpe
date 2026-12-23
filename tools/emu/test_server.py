@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -95,9 +96,8 @@ class LightMachine(FakeMachine):
         super().run_until(seconds)
         if self.steps < 2 or not self.powered:
             return
-        for at in range(start, self.time_ns, 8_000_000):
-            self.backlight.write(at, 0)
-            self.backlight.write(at + 5_500_000, 0x08)
+        for at in range(start - start % 500_000 + 500_000, self.time_ns + 1, 500_000):
+            self.backlight.write(at, 0x08 if at % 8_000_000 >= 5_500_000 else 0)
 
     def send(self, msg):
         super().send(msg)
@@ -118,6 +118,14 @@ class FlickerMachine(FakeMachine):
         for at, v in {2: [(1_000_000, 255)], 3: [(4_000_000, 0), (9_000_000, 255)]}.get(self.steps, []):
             self.panel_leds.message(start + at, 0x2C, v)
         self.leds = {0x2C: self.panel_leds.value.get(0x2C, 0)}
+
+
+def setUpModule():
+    """No waiting for the bootloader and the start image: only the test of the start does."""
+    for name in ("BOOTLOADER_S", "START_IMAGE_HOLD_S"):
+        patch = unittest.mock.patch.object(server_module, name, 0)
+        patch.start()
+        unittest.addModuleCleanup(patch.stop)
 
 
 class ServiceTest(unittest.TestCase):
@@ -142,7 +150,7 @@ class ServiceTest(unittest.TestCase):
         self.server.server_close()
 
     def request(self, method, path, body=b"", headers=None, token=TOKEN, origin=ORIGIN, host=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         h = {"Host": host or f"127.0.0.1:{self.port}"}
         if origin: h["Origin"] = origin
         if token: h["X-Emu-Token"] = token
@@ -153,7 +161,7 @@ class ServiceTest(unittest.TestCase):
         conn.close()
         return r, json.loads(data) if data and r.getheader("Content-Type") == "application/json" else data
 
-    def events(self, wanted, timeout=3, then=None):
+    def events(self, wanted, timeout=20, then=None):
         """Read the event stream until `wanted(seen)`. `then` runs once the stream is open: an event that is
         sent once (a MIDI reply) is not replayed to a client that connects later, so what causes it must come after."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
@@ -258,7 +266,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((len(m.payload), m.flash), (VSB_SIZE - 0x100, None))
 
     def test_streams_the_display_light_colour(self):
-        """Nothing known before the firmware drives the light (the page keeps its colours), then red at 5 of 16 as the eye sees it,
+        """Dark before the firmware drives the light, then red at 5 of 16 as the eye sees it,
         and dark once the power is gone."""
         def factory(payload, flash):
             m = LightMachine(payload, flash)
@@ -269,7 +277,7 @@ class ServiceTest(unittest.TestCase):
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
         self.request("POST", "/start", body=b"{}")
         seen = self.events(lambda s: [80, 0, 0] in s.get("backlight", []))
-        self.assertIsNone(seen["backlight"][0])
+        self.assertEqual(seen["backlight"][0], [255, 255, 255], "lit by the bootloader")
         self.assertIn([80, 0, 0], seen["backlight"])
         self.emu.inputs.put([6, 0, 0, 0, 0])        # the firmware lets go of the power hold
         seen = self.events(lambda s: s.get("backlight", [None])[-1] == [0, 0, 0])
@@ -365,7 +373,56 @@ class ServiceTest(unittest.TestCase):
         time.sleep(0.5)
         self.request("POST", "/stop")
         device_s = self.machines[0].time_ns / 1e9
-        self.assertLessEqual(device_s, time.monotonic() - start + 0.05)
+        self.assertLessEqual(device_s, time.monotonic() - start + server_module.START_S + 0.05, "only the start runs ahead")
+
+    def test_a_slow_start_is_shown_at_the_pace_of_the_device(self):
+        """The first steps of a firmware take the emulator far longer than the device: the display is empty and lit until START_S of
+        device time have run and the bootloader's time is over, then every picture comes at its device time, the main screen's flag
+        with it, and the start image stands for its hold. A page that opens meanwhile sees the empty lit display."""
+        class SlowMachine(LightMachine):
+            def run_until(self, seconds):
+                super().run_until(seconds)
+                if self.steps <= 15:
+                    time.sleep(0.03)
+
+        def factory(payload, flash):
+            m = SlowMachine(payload, flash)
+            m.boot_after = 20
+            self.machines.append(m)
+            return m
+
+        for name, seconds in (("BOOTLOADER_S", 1.2), ("START_IMAGE_HOLD_S", 0.4)):
+            patch = unittest.mock.patch.object(server_module, name, seconds)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.emu.factory = factory
+        page = self.emu.subscribe()
+        self.emu.load_firmware(bytes(VSB_SIZE))
+        began = time.monotonic()
+        self.emu.start()
+        late = self.emu.subscribe()
+        shown, booted, deadline = {}, None, time.monotonic() + 20
+        while len(shown) < 29 and time.monotonic() < deadline:
+            kind, data = page.get(timeout=20)
+            now = time.monotonic()
+            if kind == "display":
+                step = base64.b64decode(data)[0]
+                if step == 1:
+                    self.assertGreaterEqual(self.machines[0].time_ns, server_module.START_S * 1e9)
+                    self.assertGreaterEqual(now - began, 1.2, "the bootloader's time")
+                shown[step] = now
+            elif kind == "status" and data["booted"] and booted is None:
+                booted = len(shown)
+        first = shown[1]
+        self.assertEqual(list(shown), list(range(29)), "the empty display, then every picture, in order")
+        for step, at in list(shown.items())[1:]:
+            hold = 0.4 if step > 1 else 0
+            self.assertGreaterEqual(at - first, (step - 1) * 0.02 + hold - 0.015, f"picture {step} is early")
+        self.assertIn(booted, (20, 21), "the main screen is reported when it shows")
+        seen = [late.get(timeout=1) for _ in range(4)]
+        self.assertEqual([kind for kind, _ in seen], ["status", "backlight", "display", "shade"])
+        self.assertEqual(seen[1][1], [255, 255, 255])
+        self.assertFalse(any(base64.b64decode(seen[2][1])), "empty")
 
     def test_a_missing_unicorn_is_named_instead_of_dropping_the_request(self):
         def missing(payload, flash):
@@ -388,7 +445,7 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("npm run setup:emu", body["error"])
         self.assertIn("ModuleNotFoundError", log.getvalue(), "the traceback goes to the log")
 
-    def wait_for(self, check, timeout=3):
+    def wait_for(self, check, timeout=20):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and not check():
             time.sleep(0.02)
@@ -994,6 +1051,88 @@ class AnnounceTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k != "GELUMPE_APP_VERSION"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertIsNone(self.announced({})["version"])
+
+
+class EmbeddedTest(unittest.TestCase):
+    """The service inside the Android app: no compiler, no multiprocessing, a home folder of its own."""
+
+    # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
+    START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
+             "import server; server.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
+
+    def start(self, tmp, idle, before=""):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GELUMPE_", "E2_"))}
+        env |= {"HOME": tmp, "TMPDIR": tmp, "CC": "/no/compiler", "GELUMPE_EMBEDDED": "1", "GELUMPE_JOBS": "1", "E2_EMU_TOKEN": TOKEN,
+                "GELUMPE_SD_DIR": f"{tmp}/sd", "GELUMPE_FLASH_DIR": f"{tmp}/flash", "GELUMPE_CACHE_DIR": f"{tmp}/cache"}
+        proc = subprocess.Popen([sys.executable, "-c", self.START.replace("sys.exit(", before + "sys.exit("), str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def get(self, path="/status", token=TOKEN, origin="http://tauri.localhost"):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("GET", path, headers={"Origin": origin, **({"X-Emu-Token": token} if token else {})})
+        return c, c.getresponse()
+
+    def ready(self):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                c, answer = self.get()
+                with contextlib.closing(c):
+                    return answer.status, json.loads(answer.read())
+            except OSError:
+                time.sleep(0.05)
+        self.fail("the service does not answer")
+
+    def test_it_answers_the_app_only_keeps_the_key_to_itself_and_leaves_on_sigterm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 60)
+            status, body = self.ready()
+            self.assertEqual(status, 200)
+            self.assertIn("ok", body["selftest"])
+            if body["selftest"]["ok"]:
+                self.assertEqual(body["helpers"], {"arm_tick": "python", "blackfin_channel": "python"})
+            for wrong, code in (({"token": None}, 401), ({"token": "x"}, 401), ({"origin": "https://example.com"}, 403)):
+                c, answer = self.get(**wrong)
+                c.close()
+                self.assertEqual(answer.status, code, wrong)
+            self.assertFalse((Path(tmp) / "sd" / "service.json").exists())
+            proc.terminate()
+            out = proc.communicate(timeout=30)[0]
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertNotIn(TOKEN, out)
+
+    def test_a_second_stop_does_not_break_off_the_save(self):
+        slow = ("import time; stop = server.Emulator.stop; "
+                "server.Emulator.stop = lambda emu: (print('SAVING', flush=True), time.sleep(2), stop(emu), print('SAVED', flush=True)); ")
+        for stop in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(stop), tempfile.TemporaryDirectory() as tmp:
+                proc = self.start(tmp, 60, slow)
+                self.ready()
+                proc.send_signal(stop)
+                for line in proc.stdout:
+                    if "SAVING" in line:
+                        break
+                proc.send_signal(stop)
+                out = proc.communicate(timeout=30)[0]
+                self.assertIn("SAVED", out)
+                self.assertEqual(proc.returncode, 0, out)
+
+    def test_it_ends_when_idle_but_not_while_a_page_listens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 3)
+            self.ready()
+            c, events = self.get("/events")
+            time.sleep(6)
+            self.assertIsNone(proc.poll(), "a page listens")
+            events.close()
+            c.close()
+            self.assertEqual(proc.wait(40), 0)
 
 
 if __name__ == "__main__":

@@ -800,6 +800,9 @@
   "str_tm": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_transfer": {
+   "keep": "Gerätewort, wie auf der Anzeige in beiden Sprachen"
+  },
   "str_tube": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
@@ -865,6 +868,36 @@
   },
   "str_writeerr": {
    "text": "Schreibfehler"
+  },
+  "transfer_blech": {
+   "keep": "Dateiendung"
+  },
+  "transfer_blla": {
+   "keep": "Dateiendung"
+  },
+  "transfer_bmp": {
+   "keep": "Dateiendung"
+  },
+  "transfer_doom_bin": {
+   "keep": "Dateiname"
+  },
+  "transfer_doom_wad": {
+   "keep": "Dateiname"
+  },
+  "transfer_fx": {
+   "keep": "Dateiname"
+  },
+  "transfer_original": {
+   "keep": "Dateiname"
+  },
+  "transfer_sample": {
+   "keep": "Dateiname"
+  },
+  "transfer_system": {
+   "keep": "Dateiname"
+  },
+  "transfer_vsb": {
+   "keep": "Dateiendung"
   }
  }
 }

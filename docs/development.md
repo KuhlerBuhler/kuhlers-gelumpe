@@ -516,7 +516,10 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK; der Emulator ist noch nicht angeschlossen. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK. Den Emulator startet die Ein-Taste der gezeichneten Electribe über `emulator_start`
+(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum. Unverschlüsseltes HTTP
+erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte zeigt `CardProvider.kt` in der Dateien-App des
+Handys, nur lesbar, solange sie eingelegt ist. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
@@ -886,9 +889,11 @@ und schreibt nichts.
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
 `.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-vier Teile aufgeteilt. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
+acht Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
+dort 2:43, 4:34 und 4:38 min, auf x64 4:53, 5:34 und 5:58 min (gemessen). Die Runner sind verschieden schnell, viele
+kleine Teile halten den langsamsten kurz. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 16 Teile parallel, also alle vier Teile
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle acht Teile
 aller vier Varianten gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.
@@ -911,6 +916,11 @@ in seinem Ergebnis die Aufgaben, die er als gemerkt gezählt hat, und der Abschl
 allen Teilen dieselbe Liste. Der Job `task-cache-save` legt danach die Ergebnisse aller Teile in
 den Cache für den nächsten Lauf. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
 Ungeteilte Prüfungen benötigen das Profil nicht.
+
+Nach einem Merge fragt der Push-Lauf auf develop mit `tools/ci/pr-results.mjs` nach dem Lauf der PR. Hat die PR dieselben
+Dateien schon mit allen Fallmodulen bestanden, entfällt die Prüfung. Sonst übernimmt der Job `adopt` ihre
+Aufgabenergebnisse in den Cache von develop, und nur Aufgaben ohne passendes Ergebnis laufen. Die Artefakte dafür
+bleiben 14 Tage. Findet sich kein Lauf der PR, läuft die Prüfung wie sonst.
 
 Jede Aufgabe gehört genau einem Teil. Alle Teile müssen zur selben Firmware,
 Gerätevariante, Konfiguration, Laufzeitversion und demselben Quellstand gehören. Der Abschluss

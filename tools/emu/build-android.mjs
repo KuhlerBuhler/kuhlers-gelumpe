@@ -6,7 +6,7 @@
  *
  * Needs the Android NDK, git, cmake, tar, zip and python3 with pip, on Linux or macOS. Writes into src-tauri/gen/android/app/src/main
  * (both gitignored):
- *   jniLibs/arm64-v8a/lib*.so   libpython, what it needs, libunicorn, libgelumpe_<helper>.so (native_build.py)
+ *   jniLibs/arm64-v8a/lib*.so   libpython, what it needs, libunicorn, libgelumpe_<helper>.so (native_build.py), libgelumpe_starter.so (cpp/starter.c)
  *   assets/emulator.zip         lib/ (standard library), site/ (Unicorn's Python part), app/ (bundle-files.json, laid out as here)
  * Downloads and the built Unicorn stay in build/android-emulator/cache. No firmware goes in.
  */
@@ -85,7 +85,7 @@ function helper(source) {
   const name = basename(source, ".c");
   const stamp = `${work}/${name}-hash.c`;
   writeFileSync(stamp, `const char gelumpe_source_sha256[] = "${sha256(readFileSync(ROOT + source))}";\n`);
-  run(`${bin}/aarch64-linux-android${API}-clang`, ["-O2", "-shared", "-fPIC", `-Wl,-z,max-page-size=${PAGE}`,
+  run(`${bin}/aarch64-linux-android${API}-clang`, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", `-Wl,-z,max-page-size=${PAGE}`,
     "-o", `${libs}/libgelumpe_${name}.so`, ROOT + source, stamp]);
 }
 
@@ -97,6 +97,8 @@ const major = PYTHON.version.split(".").slice(0, 2).join(".");
 for (const lib of [`libpython${major}.so`, "libcrypto_python.so", "libssl_python.so", "libsqlite3_python.so"]) cpSync(`${prefix}/lib/${lib}`, `${libs}/${lib}`);
 cpSync(unicorn(), `${libs}/libunicorn.so`);
 native.forEach(helper);
+run(`${bin}/aarch64-linux-android${API}-clang`, ["-O2", "-shared", "-fPIC", `-Wl,-z,max-page-size=${PAGE}`, "-I", `${prefix}/include/python${major}`,
+  "-o", `${libs}/libgelumpe_starter.so`, `${main}/cpp/starter.c`, "-L", libs, `-lpython${major}`]);
 
 const leftOut = new RegExp(`/python${major}/(test|idlelib|tkinter|turtledemo|ensurepip|config-[^/]+)(/|$)|/__pycache__(/|$)`);
 cpSync(`${prefix}/lib/python${major}`, `${stage}/lib/python${major}`, { recursive: true, filter: f => !leftOut.test(f) });

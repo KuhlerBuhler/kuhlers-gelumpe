@@ -241,7 +241,9 @@ Docs state what holds now; before and after belong in commits and release notes.
   read one copy of that cache (job `task-cache`) and give the kept tasks no weight, so the tasks that run are spread over the shards. A changed patch
   changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
   everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
-  case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes
+  case selection); the next run with the same key skips the check and `patches` still passes. The push run of develop
+  after a merge asks for both from the merged pull request (`tools/ci/pr-results.mjs`, artifacts kept for 14 days): the same
+  files with every case module passed there skips the check, else only the tasks without a kept result run. A file the run makes
   and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
   Forks never take or write either cache.
 - What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead

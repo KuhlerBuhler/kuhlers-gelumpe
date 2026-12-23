@@ -84,6 +84,7 @@ from grooves_scales_cases import GROUPS as GROOVES_GROUPS, has_hooks as has_groo
 from beat_eighth_cases import GROUPS as BEATEIGHTH_GROUPS, has_hooks as has_beateighth
 from touch_scale_zero_cases import GROUPS as TOUCHZERO_GROUPS, has_hooks as has_touchzero
 from value_popup_cases import GROUPS as VALUEPOPUP_GROUPS, has_hooks as has_valuepopup
+from transfer_cases import GROUPS as TRANSFER_GROUPS, has_hooks as has_transfer
 from voice_refresh_cases import GROUPS as VOICEREFRESH_GROUPS, has_hooks as has_voicerefresh
 from stage2_memory_check import dsp_stream as stage2_dsp_stream
 from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, case_whole as updateguard_whole, has_hooks as has_updateguard
@@ -306,6 +307,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("touch_scale_zero_cases", "cases_task", (i,)) for i in range(len(TOUCHZERO_GROUPS))]
     if want(has_valuepopup):
         tasks += [("value_popup_cases", "cases_task", (i,)) for i in range(len(VALUEPOPUP_GROUPS))]
+    if want(has_transfer):
+        tasks += [("transfer_cases", "cases_task", (i,)) for i in range(len(TRANSFER_GROUPS))]
     if want(has_voicerefresh):
         tasks += [("voice_refresh_cases", "cases_task", (i,)) for i in range(len(VOICEREFRESH_GROUPS))]
     if want(has_importslots):
@@ -410,6 +413,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     beateighth = [c for _ in range(len(BEATEIGHTH_GROUPS) if want(has_beateighth) else 0) for c in done.pop(0)]
     touchzero = [c for _ in range(len(TOUCHZERO_GROUPS) if want(has_touchzero) else 0) for c in done.pop(0)]
     valuepopup = [c for _ in range(len(VALUEPOPUP_GROUPS) if want(has_valuepopup) else 0) for c in done.pop(0)]
+    transfer = [c for _ in range(len(TRANSFER_GROUPS) if want(has_transfer) else 0) for c in done.pop(0)]
     voicerefresh = [c for _ in range(len(VOICEREFRESH_GROUPS) if want(has_voicerefresh) else 0) for c in done.pop(0)]
     importslots = [c for _ in range(len(IMPORTSLOTS_GROUPS) if want(has_importslots) else 0) for c in done.pop(0)]
     paint = [c for _ in range(len(PAINT_GROUPS) if want(has_paint) else 0) for c in done.pop(0)]
@@ -483,6 +487,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(beateighth)
     checks.extend(touchzero)
     checks.extend(valuepopup)
+    checks.extend(transfer)
     checks.extend(voicerefresh)
     checks.extend(importslots)
     checks.extend(paint)
@@ -508,7 +513,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
+                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
 
 
 def case_list(text):

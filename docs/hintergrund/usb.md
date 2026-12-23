@@ -49,6 +49,20 @@ dann aus dem Cache des Kernels, die Jack-Namen fehlen dort.
 | Gesendet wird aus einem Ring von 16 Paketen zu 512 Byte (ab `+0x28` des MIDI-Objekts, Lesen `+0x22D0`, Schreiben `+0x22C8`). Während ein Paket unterwegs ist, steht `+0x22DE`; erst der Sende-Interrupt (`0xC0022864`) löscht es. Geht dieser Interrupt verloren, sendet die Klasse nie wieder, eine Zeitgrenze dafür gibt es auf diesem Weg nicht | offline gelesen, im Emulator gemessen |
 | Sendet die Firmware über USB, ohne dass ein Rechner die Pakete abholt (Kabel draußen), gibt die Klasse nach 250 Versuchen auf (`+0x22DC` des MIDI-Objekts). Sie fängt erst wieder an, wenn sie UNDERRUN in `TXCSR` sieht, das der Controller setzt, sobald ein Rechner nach Daten fragt und keine bereitliegen (`0xC0022D28`) | offline gelesen, im Emulator gemessen |
 
+## <a id="verlorene-interrupts"></a>Verlorene Interrupts
+
+Korgs Handler liest `INTMASKEDR` und schreibt fünfzehn Befehle später `0xFFFFFFFF` nach `INTCLRR` (`0xC001F468`, blau `0xC001AD90`). Endet genau dazwischen ein Paket, ist sein Interrupt gelöscht, ohne dass der Handler ihn gesehen hat. **offline gelesen**
+
+| Verlorener Interrupt | Folge |
+|---|---|
+| gesendet (TX1) | die Klasse wartet für immer auf ihn (`+0x22DE`) und sendet nichts mehr, das Gerät antwortet nicht |
+| empfangen (RX1), nicht maskiert | das Paket bleibt im FIFO liegen, das Gerät hört nichts mehr |
+| empfangen (RX1), maskiert | keine: beim Freischalten sieht die Klasse selbst in `RXCSR` nach und setzt den Interrupt von Hand (`INTSETR`, `0xC00213E4`) |
+
+Danach steht die Verbindung, bis der Rechner das Gerät neu anmeldet (Kabel neu stecken). Alles **im Emulator gemessen**. Es trifft vor allem lange Übertragungen, bei denen das Gerät noch sendet, während der Rechner schon die nächsten Pakete schickt: `usbfile.py put` blieb im Emulator so bei Byte 362496 stehen.
+
+Der Patch `usb-interrupts` (`tools/patch/usb_interrupts.py`) schreibt stattdessen `INTCLRR = gelesen | ~INTMSKR`. Ein freigeschalteter Interrupt, den der Handler nicht gelesen hat, bleibt stehen, und das folgende `EOIR` löst ihn neu aus. Maskierte Quellen löscht er wie Korgs Code. Der Fall `usb_interrupt_cases` in `tools/emu/sysex_cases.py` legt je ein Paket genau in die Lücke. Am Gerät **offen**: wie oft es dort vorkommt und der Patch selbst.
+
 ## Was eine zweite Schnittstelle bräuchte
 
 Ziel wäre ein Bulk-Kanal für Samples neben MIDI, zum Beispiel Schnittstelle 1, Klasse `0xFF` (Vendor), EP2 OUT/IN Bulk
@@ -95,6 +109,38 @@ kommt im nächsten Mikroframe (125 µs) wieder, eine Anfrage der Anmeldung folgt
 Das ist **hergeleitet** aus der USB-2.0-Norm, nicht am Gerät gemessen.
 
 Ein `usbfile.py put` eines ganzen SYSTEM.VSB (2 MiB) braucht so 77 s Gerätezeit, mit Zurücklesen und SHA-256, rot (Hacktribe mit BLECH) wie blau; `get` 12 s. Über DIN schreibt derselbe `put` die 2 MiB in rund 850 s Gerätezeit, dann bricht das Zurücklesen ab: ein Block von 32 KiB ist als SysEx-Antwort 37480 Bytes lang und braucht bei 31250 Baud 12 s, `usbfile.py` wartet wie am Gerät höchstens 6 s. Die Firmware schickt den Block ganz und mit richtiger CRC; solange sie sendet, wartet die CentralServiceTask (Priorität 3) auf Platz im DIN-Sendepuffer und hält die CommandTask an. Am Gerät öffnet `usbfile.py` nur den USB-Port. **im Emulator gemessen**, 18.12.
+
+## Anzeige TRANSFER beim Schreiben
+
+Schreibt der Rechner eine Datei auf die Karte, füllt ein Kasten das ganze Display: `TRANSFER:`, darunter der Dateiname,
+ein rechteckiger Balken und die Prozent (`tools/patch/script_transfer.s`, rot, Hacktribe und blau). **im Emulator gemessen**, wo nichts anderes steht:
+
+- **Name:** aus den Merkbits von FILE BEGIN (`SYSTEM.VSB`, `ORIGINAL.BIN`, `e2sFx.all`, `e2sSample.all`, `doom.bin`, `doom.wad`)
+  oder aus PLUGIN BEGIN mit seiner Endung (`.blech`, `.VSB`, `.bmp`, `.blla`).
+  Platz sind 122 Pixel, ein breiterer Name endet am Rand.
+- **Prozent:** ein BEGIN trägt nur seinen Block. Die Gesamtgröße schickt der Rechner vorher mit TRANSFER (`0x77`, Antwort `0x7F`);
+  INFO meldet den Befehl mit Bit 17. Die App und `usbfile.py` schicken ihn nur, wenn das Bit gesetzt ist. Ohne Gesamtgröße läuft
+  ein kurzes Stück durch den Balken, ohne Prozent.
+- **Ende:** 0,5 s nach dem letzten Byte, sofort bei TRANSFER 0 (Abbruch), sonst nach 6 s ohne ein Byte vom Rechner, ohne
+  Gesamtgröße nach 2 s.
+- **Danach:** der Bildschirm von vorher kommt ganz zurück, mit Kopfzeile und Symbolen.
+- **Bedienung:** solange der Kasten steht, nimmt das Gerät keine neuen Tasten, Pads, Regler und Berührungen an. Eine vorher
+  gehaltene Taste wird noch losgelassen, POWER schaltet aus.
+- **Sequencer:** mit dem Kasten stoppt ein laufendes Pattern, eine Aufnahme oder RESAMPLING, wie mit STOP; die RESAMPLING-Aufnahme
+  bis dahin bleibt. Dafür läuft Korgs eigener Stopp mit Sperre, den auch DATA UTILITY nimmt (`0xC0082FE8`, blau `0xC00733A0`, die
+  Sperre ist das Byte `+0x30E` am Transportobjekt). BEGIN und FILE COPY antworten beziehungsweise schreiben erst, wenn die Sperre
+  gesetzt ist, höchstens 250 ms später. PLAY und ein MIDI-Start von außen (rot und Hacktribe gemessen) wirken nicht, solange der
+  Kasten steht. Danach bleibt der Sequencer gestoppt, auch wenn die MIDI-Clock weiterläuft; PLAY und der nächste MIDI-Start gehen
+  wieder. Klänge klingen aus wie nach STOP, Noten über MIDI spielen weiter.
+- **Task:** der CommandTask merkt sich nur Datei und Bytes, gezeichnet wird im UiTask am Ende des Rahmens, und nur Bytes, die sich
+  ändern.
+- **EXIT beim Einschalten:** kein Kasten, Schreiben geht wie immer; ein laufendes Pattern stoppt dann nicht.
+- **Zeit:** `usbfile.py` schreibt mit Blöcken zu 2 KiB; 32 KiB über USB brauchen so gestoppt 561 bis 564 ms statt 552 bis 555 ms ohne
+  den Kasten, also höchstens 2 % mehr. Lief vorher ein Pattern, sind es 566 bis 573 ms (384 KiB, rot, Hacktribe und blau).
+
+![Der Kasten TRANSFER: Anfang, Hälfte, Ende, ohne Gesamtgröße, langer Name, über dem Menü](../images/transfer-box.png)
+
+Quelle: Messung 2026-12-23 (`tools/emu/transfer_cases.py`, mit `--speed` für die Zeit)
 
 ## Treiber am Rechner
 

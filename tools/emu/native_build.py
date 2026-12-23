@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+# No fused multiply-add: GCC contracts a * b + c on arm64 but not on x86-64, and the device clock would then differ by host.
+FLAGS = ('-O2', '-ffp-contract=off', '-shared', '-fPIC')
 _LOADED = {}
 _WAY = {}
 
@@ -34,12 +36,12 @@ def _prebuilt(name, code):
 
 
 def _build(source, code):
-    digest = hashlib.sha1(code + platform.platform().encode()).hexdigest()[:12]
+    digest = hashlib.sha1(code + ' '.join(FLAGS).encode() + platform.platform().encode()).hexdigest()[:12]
     target = Path(tempfile.gettempdir()) / f'gelumpe-{source.stem}-{digest}.so'
     try:
         if not target.exists():
             partial = target.with_name(f'{target.name}.{os.getpid()}')
-            subprocess.run([os.environ.get('CC', 'cc'), '-O2', '-shared', '-fPIC', '-o', str(partial), str(source)],
+            subprocess.run([os.environ.get('CC', 'cc'), *FLAGS, '-o', str(partial), str(source)],
                            check=True, capture_output=True, timeout=120)
             os.replace(partial, target)
         return ctypes.CDLL(str(target))
