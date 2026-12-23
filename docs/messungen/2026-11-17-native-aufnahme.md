@@ -18,7 +18,7 @@ Rot und Hacktribe haben dasselbe DSP-Programm ([DSP-Modell](2026-11-12-dsp-model
 | Reicht die Karte? | Lesen 3,1 MiB/s (12,5 MHz) und 5,1 MiB/s (25 MHz) am Gerät. Aufnahme braucht 0,19 MB/s. Schreiben rund 1,1 MiB/s am Gerät (30.11., FILE COPY auf der Karte, [Schreibgeschwindigkeit](2026-10-26-sample-datei-sysex.md#am-gerät-schreibgeschwindigkeit)), etwa das 6-Fache des Bedarfs. Schreibpausen beim dauernden Schreiben in eine offene Datei sind nicht gemessen | gemessen (lesen), hergeleitet aus Messung (schreiben) |
 | WAV ohne `f_truncate`? | Ja: nur anhängen, am Ende mit `f_lseek` auf den Kopf und die zwei Längen überschreiben | hergeleitet |
 | RAM | Ring auf dem ARM 2 MiB (rund 10 s), Sample Swap belegt `0xC274F000..0xC4000000` | hergeleitet |
-| Abspielen | Ohne DSP-Patch nur über einen Sample-Platz und eine Stimme; sauber über einen kleinen DSP-Patch, der einen Ring in den Mix liest | hergeleitet |
+| Abspielen | Der DSP-Patch liest einen Ring und addiert ihn vor dem Abgriff der Aufnahme zum Ausgang: Ausgang gleich der Datei, Aufnahme gleich Pattern plus Datei | gemessen im Emulator |
 | Blau | Erfassung `0x37` da, aber kein gepacktes Stereo-Wort und kein `0x3B`: ohne DSP-Patch nur mono | gelesen |
 
 ## 1. Master-Abgriff
@@ -194,10 +194,10 @@ geleert werden, egal was die Karte tut.
 
 ## 4. Abspielen
 
-Reihenfolge (Entscheidung 17.11.): erst die Aufnahme. Der Player ist ein späterer Schritt und baut auf Sample Swap
-(#166, Zweig `feature/sample-swap-native-dsp`) auf.
+PLAY WAV nutzt Weg P2 ([Bedienung](../native-aufnahme.md#eine-wav-abspielen)): `tools/patch/recording_dsp.s` addiert den Ring,
+`tools/patch/player.s` füllt ihn.
 
-**Gelesen:** die CPU schickt heute kein Audio in den DSP; Samples liegen im DSP-Speicher und werden von Stimmen gespielt
+**Gelesen:** Korgs Firmware schickt kein Audio in den DSP; Samples liegen im DSP-Speicher und werden von Stimmen gespielt
 ([DSP im Simulator](2026-11-12-dsp-im-simulator.md), [DSP-Modell](2026-11-12-dsp-modell.md)). Eine Stimme bekommt ihre
 Startadresse als Wort 10 ihres Blocks, Stimmen werden reihum vergeben (24 Blöcke, hergeleitet).
 
@@ -207,7 +207,31 @@ Startadresse als Wort 10 ihres Blocks, Stimmen werden reihum vergeben (24 Blöck
 | P2: DSP-Patch, Ring in den Mix | Spiegel der Erfassung: die Audioschleife holt je Sample ein 32-Bit-Wort aus einem Ring im DSP-Speicher und addiert es vor oder nach dem Master-Effekt; der ARM füllt den Ring wie bei P1 | Patch am DSP-Programm (eigener Code, eigenes Zwischenwort statt `0xFF80004C`, damit Aufnahme und Wiedergabe gleichzeitig gehen); im QEMU-DSP-Kern bit-genau prüfbar; belegt keinen Part und keine Stimme |
 | P3: AUDIO IN ersetzen | Statt des Eingangs (`P4 + 0..0xC`) Ringdaten einspeisen | ist P2 an einer anderen Stelle; folgt dann AUDIO IN THRU und dessen Pegel |
 
-**Hergeleitet:** P2 ist der saubere Weg. P1 geht ohne DSP-Patch, ist aber kein Player, sondern ein Part, der so tut.
+### Kosten im DSP
+
+**Gemessen** mit [`player_probe.py`](../../tools/dsp/player_probe.py) (GNU-Simulator und QEMU-Worker, Ausgabe in beiden bitgleich
+mit dem Rechenmodell), Zyklen je Sample für Mischer und Abgriff zusammen:
+
+| Zustand | Zyklen |
+|---|---:|
+| Player aus | 40 |
+| Player spielt | 75 |
+| Ring leer | 67 |
+
+Ohne Mischer braucht der Abgriff 32 Zyklen. Das Budget sind 10 752 Zyklen je Sample, das teuerste gemessene Sample
+braucht 10 523 ([IFX-Last](2026-11-24-ifx-dsp-last.md)). Mit Abgriff und spielendem Player sind es höchstens 10 598 (hergeleitet).
+Wartezeiten des SDRAM sind darin nicht enthalten.
+
+### Am Ausgang
+
+**Gemessen** mit [`player_cases.py`](../../tools/emu/player_cases.py) am 24. Dezember 2026, Hacktribe und Korg rot. Der Ring im DSP
+ist dort ein Modell; den DSP-Code selbst prüft `player_probe.py`.
+
+- Der Ausgang ist Wort für Wort gleich der Datei, in Stereo und in Mono (beide Seiten), ohne Lücke.
+- Eine gleichzeitige Aufnahme enthält Pattern plus Datei, die Wiedergabe bleibt dabei unverändert und ohne Lücke.
+- 44,1 kHz, 24 Bit und eine Datei ohne WAV-Kopf werden abgelehnt, danach spielt eine passende Datei.
+- Wird die Karte gezogen, spielt der Ring aus, und nach 4,02 s endet die Wiedergabe mit `Card error`. Mit einer neuen Karte spielt die
+  nächste Datei.
 
 ## 5. Blaue Electribe
 
