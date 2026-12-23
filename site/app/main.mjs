@@ -39,7 +39,7 @@ import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
 import { baukastenPage } from "./baukasten.mjs";
-import { scriptsPanel } from "./scripts.mjs";
+import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
 import { loadBlechSet } from "../../src/patcher.mjs";
 import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
@@ -829,7 +829,13 @@ function boot() {
   patcher = patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, connect: () => pickMode("device"), onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
   // A session on the emulator's port is no Electribe, so the Rettung page only asks one on a cable.
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
-  start = startPage($("#cee-start-page"), { storage, session: cabled, emulator: () => emulator });
+  start = startPage($("#cee-start-page"), {
+    storage, session: cabled, emulator: () => emulator, drawPlugin: renderThumb,
+    openTry: (kind, id) => {
+      areas?.select(kind === "plugin" ? "scripts" : "baukasten");
+      (kind === "plugin" ? scripts : baukasten).open(id);
+    },
+  });
   usb.subscribe(() => { start.sessionChanged(); patcher?.update(); });
   rescuePage($("#cee-rescue"), {
     hardware: () => cabled()?.hardware?.() ?? null,

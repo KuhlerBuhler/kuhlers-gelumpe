@@ -1,12 +1,11 @@
 /**
  * A start image for the card: 128 x 64 pixels, 1 bit, as the BLECH menu's SPLASH IMPORT reads it
- * (KORG/blechtribe/splash.bmp, tools/patch/splash_editor.py, splash_import). Black is drawn: on the
+ * (KORG/blechtribe/Media/<name>.bmp, tools/patch/splash_editor.py, splash_import). Black is drawn: on the
  * device a set pixel is dark.
  */
 import { SPLASH_W, SPLASH_H } from "./patch.mjs";
 
 export { SPLASH_W, SPLASH_H };
-export const SPLASH_FILE = "splash.bmp";
 export const SPLASH_FOLDER = "KORG/blechtribe/Media/";
 
 /**
