@@ -456,7 +456,12 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
             if field('SETUP') == 1:
                 break
             dev.run(0.01)
-        tap(2, 0.015, 0.03 if synth else 0.01)   # the blue view leaves in the next UI frame
+        tap(2, 0.015, 0.01)
+        inject = lambda: dev.m.uc.mem_read(script_hooks.NATIVE_RECORDING + 74, 1)[0]   # recording_runtime.s:NR_PLAY_INJECT
+        for _ in range(15 if synth else 0): # the blue view closes within two UI frames, then its PLAY goes to the firmware
+            if field('SETUP') == inject() == 0:
+                break
+            dev.run(0.01)
         out.append(entry('no_second_take_while_busy', field('PHASE') == 1 and field('CONTEXT') == context and transport() not in (0, 11)
                          and field('SETUP') == 0 and not dev.m.asserts,
                          f'PLAY in RECORD during a take: phase {field("PHASE")}, same context {field("CONTEXT") == context}, transport {transport()}, setup {field("SETUP")}'))
