@@ -145,6 +145,21 @@ test("phone: a service the person or Android ended stays off until the power key
   }
 });
 
+test("phone: the firmware check starts the service by itself", async () => {
+  const { page, app, starts } = await phonePage();
+  const check = () => page.evaluate(async () => {
+    const { emulatorPanel } = await import("/app/emulator.mjs");
+    window.panel ??= emulatorPanel(document.createElement("div"));
+    return window.panel.check(new Uint8Array(4), new Uint8Array(4), [], [], () => {}).then(report => report.ok, e => e.message);
+  });
+  app.error = "kein Platz";
+  assert.match(await check(), /startet nicht: kein Platz/);
+  app.error = null;
+  assert.equal(await check(), true);
+  assert.equal(starts(), 2);
+  assert.equal(app.services[0].seen.check.length, 8);
+});
+
 test("phone: a start that fails says why", async () => {
   const { page, app } = await phonePage();
   app.error = "Diese App enthält keinen Emulator.";
