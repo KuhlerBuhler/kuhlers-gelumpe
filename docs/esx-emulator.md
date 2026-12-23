@@ -592,7 +592,7 @@ zwölf Drehregler mit Mausrad, Ziehen oder Pfeiltasten (die Seite zeigt 0 bis 12
 genauso, als Schieber gezeichnet; das Ribbon mit Ziehen oder Leertaste plus Pfeiltasten (berührt unten 0 bis oben
 832, losgelassen 1023); der Effect-Schalter in 16 Stellungen, die Namen der Effekte stehen um ihn herum, der gewählte hell; der Drehgeber endlos, ein
 Schritt je Rastung. MASTER VOLUME, TUBE GAIN und AUDIO IN LEVEL sind gezeichnet und schicken nichts: Keine Firmware
-liest sie. Die beiden Röhren im Fenster oben glühen, solange die ESX-1 läuft. Welche Zahl zu welchem Bedienelement gehört, steht in `data/panel-esx.mjs`. Die Seite schickt jedes
+liest sie. Die beiden Röhren im Fenster oben sind nur gezeichnet. Welche Zahl zu welchem Bedienelement gehört, steht in `data/panel-esx.mjs`. Die Seite schickt jedes
 Drücken und Loslassen in seiner Reihenfolge und verlängert nichts, wie bei der Electribe 2; dass ein Klick lang genug
 gedrückt ist, macht der Dienst (oben). **Gemessen im Emulator** über die Seite: ein Klick auf GLOBAL öffnet `Metronom`,
 PART MUTE eingerastet plus ein Part schaltet dessen Balken im Display um.
