@@ -4420,6 +4420,67 @@ def settings_v4_cases(payload, flash=None):
     return out
 
 
+def settings_newer_cases(payload, flash=None):
+    """Settings a newer BLECH wrote (version 7 to 31, the low five bits of byte 4): read as version 6 from the card and the flash, what
+    they have more is ignored, and the next WRITE leaves version 3 to 6 on both. The checks stay: a wrong CRC, a length that does not
+    fit the count and version 0 keep the defaults."""
+    out = []
+    wait = 10.0 if synthaddr.is_synth(payload) else 1.2
+    look = look_word(1, (15, 7, 0))
+    trusted = (0x2001, 0x2002, 0x2003)
+    defaults = 0, 0, 1, 0      # byte 7, TUBE ASYM, TAP MOTION, checksums
+
+    def add(name, ok, detail):
+        out.append({"id": f"menu:settings_newer_{name}", "ok": bool(ok), "detail": detail})
+
+    def record(version, count=len(trusted), bad_crc=False):
+        """TUBE ON at TUBE DRIVE 1, TUBE ASYM 3 (xor its default), TAP MOTION OFF, IDLE SAVE BATTERY ONLY and three checksums."""
+        head = struct.pack("<IBBBBIII", 0x54455347, version | 3 << 5, 0, count | 0x80, FLAGS2_TUBE_1, 7, TM_OFF_BIT, look) + struct.pack("<3I", *trusted)
+        return head + struct.pack("<I", (zlib.crc32(head) & 0xFFFFFFFF) ^ (1 if bad_crc else 0))
+
+    def got(dev):
+        return dev.read(MX_FLAGS2, 1)[0], dev.read(STATE + M_TUBE_ASYM, 1)[0], state(dev, S_TM), state(dev, 44)
+
+    def idle(dev):
+        return dev.read(STATE + M_IDLE, 1)[0]
+
+    def write(dev):
+        goto_group(dev, GROUP_FEATURES, FEAT_TM)
+        press(dev, "write", wait=0.6)
+        dev.run(3.0)
+        copies = [r for r in (flash_record(bytes(dev.m.flash.mem), at) for at in (FLASH_SET_A, FLASH_SET_B)) if r]
+        return max(copies, key=lambda r: r[0])[1] if copies else b""
+
+    want = FLAGS2_TUBE_1, 3, 0, 3
+    v6 = record(6)
+    base = bytes(boot(payload, flash, adapter=True, card=False, seconds=wait).m.flash.mem)
+    for version in (7, 31):
+        dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: record(version)}, adapter=True, seconds=wait)
+        read = got(dev), idle(dev), state(dev, S_GEN)
+        copy = write(dev)
+        files = settings_raw(dev.m.mmc.card.medium.data)
+        new = max((r for r in files.values() if r[4] & 0x1F <= 6), key=lambda r: struct.unpack_from("<I", r, 8)[0], default=b"")
+        add(f"v{version}_from_the_card", read == (want, 2, 7) and new[4:8] == v6[4:8] and new[12:-4] == v6[12:-4] and copy[4:8] == v6[4:8]
+            and len(read_settings_look(dev.m.mmc.card.medium.data)) >= 1 and not dev.m.asserts,
+            f"after the start {read}, WRITE wrote bytes 4 to 7 {new[4:8].hex()} on the card, {copy[4:8].hex()} in the flash")
+
+        image = flash_with(base, record(version), 1)
+        dev = boot(payload, image, adapter=True, card=False, seconds=wait)
+        read = got(dev), idle(dev), state(dev, S_GEN)
+        copy = write(dev)
+        add(f"v{version}_from_the_flash", read == (want, 2, 7) and copy[4:8] == v6[4:8] and copy[12:-4] == v6[12:-4] and not dev.m.asserts,
+            f"after the start {read}, WRITE without a change wrote bytes 4 to 7 {copy[4:8].hex()}")
+
+    refused = {}
+    for name, bad in (("crc", record(7, bad_crc=True)), ("count_above_the_length", record(7, count=4)), ("count_below_the_length", record(31, count=2)), ("version_0", record(0))):
+        dev = boot(payload, flash, files={**CARD_FOLDER, SETTINGS_PATHS[0]: bad}, adapter=True, seconds=wait)
+        bare = boot(payload, flash_with(base, bad, 1), adapter=True, card=False, seconds=wait)
+        refused[name] = got(dev), got(bare), len(dev.m.asserts) + len(bare.m.asserts)
+    add("broken_ones_refused", all(r == (defaults, defaults, 0) for r in refused.values()),
+        f"(byte 7, TUBE ASYM, TAP MOTION, checksums) from the card and from the flash, asserts: {refused}")
+    return out
+
+
 def look_rest():
     """The suites look_cases runs after its own cases, in that order."""
     return (invert_cases, confirm_cases, tap_motion_cases, note_assist_menu_cases, last_pattern_menu_cases, key_pads_menu_cases, filter_toggle_menu_cases, knob_leds_cases, auto_save_cases, default_level_cases, early_look_cases, card_later_cases)
@@ -4434,11 +4495,11 @@ def look_parts():
     from bpm_glide_cases import cases as bpm_glide_cases
     from battery_percent_cases import cases as battery_percent_cases
     return ((lambda payload, flash: look_cases(payload, flash, rest=False)), *look_rest(), splash_menu_cases, wheel_cases,
-            pad_colour_cases, calibration_cases, flash_settings_cases, settings_v4_cases, media_menu_cases, load_meter_cases,
+            pad_colour_cases, calibration_cases, flash_settings_cases, settings_v4_cases, settings_newer_cases, media_menu_cases, load_meter_cases,
             idle_save_cases, bpm_glide_cases, battery_percent_cases)
 
 
-LOOK_PARTS = 1 + len(look_rest()) + 11     # look_parts() without importing calibrate_cases, load_meter_cases, idle_save_cases, bpm_glide_cases and battery_percent_cases
+LOOK_PARTS = 1 + len(look_rest()) + 12     # look_parts() without importing calibrate_cases, load_meter_cases, idle_save_cases, bpm_glide_cases and battery_percent_cases
 
 
 def look_cases_task(i):
