@@ -13,7 +13,9 @@ spaces, an umlaut, digits only and a name longer than the menu keeps are listed 
 Both builds take only a file with the Sampler's head. Red and Hacktribe compare the first 0x80 bytes of the image with the running one,
 the blue only the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so a
 file whose image differs only behind 0x78 starts on the blue and is refused on the red. With E2_RED_BLECH_VSB set to a patched red
-BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (local only, like E2_VSB).
+BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (local only, like E2_VSB), and a
+red copy of the other red build starts it the same way (Korg's red BLECH from a Hacktribe BLECH and back). Both compares leave out
+the IRQ vector's literal at 0x34, which the running start rewrote: page 0 is 0xC0000000's first page (machine.py).
 
     tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
 """
@@ -419,6 +421,22 @@ def case_red_from_blue(payload, flash=None):
                   f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}, asserts {dev.m.asserts[:2]}")]
 
 
+def case_red_from_other_red(payload, flash=None):
+    """A red BLECH running starts the red BLECH copy of the other red build (E2_RED_BLECH_VSB, local only), e.g. Korg's red BLECH
+    from a Hacktribe BLECH: the IRQ vector's literal at 0x34, which the running start rewrote, does not count in the compare."""
+    red = red_blech()
+    if blue(payload) or red is None or firmware.identify(red).build == firmware.identify(payload).build:
+        return []
+    dev, chosen, hits, writes, at, t = start_chosen(payload, chosen=red, follows=True)
+    shown, build = dev.screen()["number"], dev.m.profile.build
+    code = runs(dev, red)
+    name = f"{firmware.identify(red).build}_blech_starts_from_{firmware.identify(payload).build}"
+    return [entry(name, len(hits) == 1 and code and shown == 1 and build == firmware.identify(red).build
+                  and flash_writes(dev) == writes and not dev.m.asserts,
+                  f"jump after {t} s ({len(hits)} reset path entries), the other image in RAM {code}, build now {build}, screen {shown} "
+                  f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}, asserts {dev.m.asserts[:2]}")]
+
+
 NINE = 9
 
 
@@ -531,7 +549,7 @@ def case_any_name(payload, flash=None):
 
 GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_menu, case_start_turning,
           case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high, case_tail,
-          case_red_from_blue, case_any_name)
+          case_red_from_blue, case_any_name, case_red_from_other_red)
 
 
 def group_entries(payload, flash, i):
