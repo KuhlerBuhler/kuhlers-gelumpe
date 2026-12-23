@@ -9,6 +9,8 @@ or the effect collection KORG/blechtribe/Presets/e2sFx.all.
     python3 usbfile.py boot put NAME FILE.VSB         # FILE.VSB onto the card as KORG/blechtribe/System/NAME.VSB, where the boot menu finds it
     python3 usbfile.py boot delete NAME               # deletes KORG/blechtribe/System/NAME.VSB
 
+While `put` and `boot put` write, the device shows the file's name and, from a firmware with FLAG_TRANSFER, the percent.
+
 With INFO's FLAG_PIPELINE (bit 12) `get` asks for up to eight blocks per request (FILE READ STREAM, 0x74) and `put` sends the BEGIN of the
 next block right behind the DATA of this one; without it, or when an answer goes missing, both go block by block as before.
 
@@ -36,13 +38,14 @@ import zlib
 from flash_dump import enc, dec
 from led_show import mido_ask
 
-INFO, FILE_READ, FILE_BEGIN, DATA, FILE_READ_STREAM, PLUGIN_BEGIN, FOLDER_LIST = 0x60, 0x65, 0x66, 0x63, 0x74, 0x67, 0x75
-R_INFO, R_FILE_READ, R_FILE_BEGIN, R_DATA, R_FOLDER_LIST = 0x68, 0x6D, 0x6E, 0x6B, 0x7D
+INFO, FILE_READ, FILE_BEGIN, DATA, FILE_READ_STREAM, PLUGIN_BEGIN, FOLDER_LIST, TRANSFER = 0x60, 0x65, 0x66, 0x63, 0x74, 0x67, 0x75, 0x77
+R_INFO, R_FILE_READ, R_FILE_BEGIN, R_DATA, R_FOLDER_LIST, R_TRANSFER = 0x68, 0x6D, 0x6E, 0x6B, 0x7D, 0x7F
 ORIGINAL = 0x80000000            # bit 31: ORIGINAL.BIN instead of SYSTEM.VSB
 FX = 0x60000000                  # bits 30 and 29: KORG/blechtribe/Presets/e2sFx.all
 FLAG_FX_WRITE = 0x800            # INFO: FILE BEGIN takes e2sFx.all
 FLAG_PIPELINE = 0x1000           # INFO: FILE READ STREAM, and a request right behind the one being answered is queued
 FLAG_BOOT_FILES = 0x2000         # INFO: PLUGIN BEGIN with BOOT writes and deletes KORG/blechtribe/System/<name>.VSB, FOLDER LIST lists that folder
+FLAG_TRANSFER = 0x20000          # INFO: TRANSFER takes the total of a write, for the percent on the device's display
 BOOT = 0x80000000                # bit 31 of a PLUGIN BEGIN offset: a firmware file of the boot menu instead of a plugin file
 NAME_MAX = 16                    # bytes of the name behind the three words of PLUGIN BEGIN
 LIST_NAME = 64                   # bytes of the name behind the four words of a FOLDER LIST answer
@@ -177,7 +180,27 @@ def read(link, select, total):
     return bytes(out)
 
 
+def announce(link, total):
+    """TRANSFER: tells the device how many bytes come, for the percent on its display, or 0 when the write ends early. Only the display
+    uses it, so a firmware without it gets none and a wrong answer stops nothing."""
+    if link.flags & FLAG_TRANSFER:
+        try:
+            link.call(TRANSFER, struct.pack("<I", total), R_TRANSFER)
+        except (SystemExit, IndexError):
+            pass
+
+
 def write(link, select, data, block=2048, name=None):
+    """`data` onto the card with its total announced before, and the end announced when it stops early (write_blocks)."""
+    announce(link, len(data))
+    try:
+        write_blocks(link, select, data, block, name)
+    except BaseException:
+        announce(link, 0)
+        raise
+
+
+def write_blocks(link, select, data, block, name):
     """With `name` every block is announced by PLUGIN BEGIN with the name behind the words, else by FILE BEGIN; both answer alike."""
     begin = PLUGIN_BEGIN if name else FILE_BEGIN
     tail = name.encode("ascii").ljust(NAME_MAX, b"\0") if name else b""

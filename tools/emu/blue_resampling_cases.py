@@ -30,6 +30,7 @@ import unicorn
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 import blackfin_worker
+import blech_sysex as sysex
 import blue_resampling_dsp as rec
 import fat32
 import fx_level_cases as fx
@@ -54,6 +55,7 @@ SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT = 10, 0x00, 0x01, 0x02, 0x0E, 0x
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
 PATTERN_BYTES = 0x4000
 PARTS, PART_STRIDE, ENGINE_OSC = 0xC0571C4C, 0x110, 0x34   # the sound engine's part objects (0xC0087B60), +0x34 the oscillator a note takes
+OS_TICKS = 0xC0573CE8            # script_load_meter.s:LM_OS_TICKS on the synth
 TRANSPORT = 0xC0583C98           # script_hw.s:HW_TRANSPORT on the synth: 0 stopped, 1 playing
 
 
@@ -233,6 +235,25 @@ def led_modes(r):
     lm = r.u32(LM)
     raw = bytes(r.m.uc.mem_read(lm, 0x100))
     return raw[PLAY_MODE], raw[REC_MODE], int(raw[PLAY_MODE + 1] != 0), int(raw[REC_MODE + 1] != 0)
+
+
+def transfer_case(r):
+    """TRANSFER's box (script_transfer.s) comes up while a take runs: take and pattern stop and the take is kept, as with STOP."""
+    shift_rec(r)
+    r.dev.press(PLAY, 0.4)
+    step = lambda: (r.m.uc.mem_read(RS_STATE + 2, 1)[0], r.u32(TRANSPORT))
+    ran = step()
+    r.m.uc.mem_write(sysex.TR_AT + 12, struct.pack("<I", r.u32(OS_TICKS)))   # as the runtime's transfer_note at a BEGIN
+    r.m.uc.mem_write(sysex.TR_AT, struct.pack("<I", 1))
+    r.run(0.4)
+    shown, in_box = r.u32(sysex.TR_AT + 16), step()
+    r.run(2.5)
+    gone, after = r.u32(sysex.TR_AT + 16), step()
+    r.dev.press(KEY_EXIT, 0.4)
+    thrown = step()
+    r.dev.press(KEY_EXIT, 0.4)
+    return entry("ends_with_a_file_transfer", ran == (1, 1) and shown == 1 and in_box == (2, 0) and gone == 0 and after == (2, 0) and thrown == (0, 0) and not r.m.asserts,
+                 f"(step, transport) with a take {ran}, with the box {in_box}, after it {after}, after EXIT {thrown}, asserts {r.m.asserts}")
 
 
 def ui_cases(r):
@@ -452,6 +473,7 @@ def cases(payload, worker=None):
                              and r.u32(spec.STATE + 8) == kept_next,
                              f"start {voice_start} at {kept_next:#x}: END {voice_end:#x}, want {kept_next + spec.VOICE_MAX:#x} "
                              f"(window end {spec.REC_END:#x})"))
+            out.append(transfer_case(r))
             out += ui_cases(r)   # last: its stock case takes the DSP's marker away
         finally:
             r.close()
@@ -493,7 +515,10 @@ def high_key_cases(payload, worker):
                 before = set(voices(be))
                 first = r.frame()
                 r.m.midi(bytes([0x90, HIGH_KEY, 100]))
-                r.run(0.004)
+                for _ in range(12):   # the voice starts 1 to 6 ms after the note, depending on what the firmware is doing
+                    r.run(0.001)
+                    if set(voices(be)) - before:
+                        break
                 f1, a = r.frame(), voices(be)
                 r.run(0.004)
                 f2, b = r.frame(), voices(be)
