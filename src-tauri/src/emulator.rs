@@ -221,6 +221,20 @@ pub async fn emulator_card(window: WebviewWindow, app: AppHandle) -> Result<(), 
         .map_err(|e| e.to_string())
 }
 
+/// Offers the service's log to the phone's other apps, for a bug report.
+#[tauri::command]
+pub async fn emulator_log(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    let address = window.url().map_err(|e| e.to_string())?;
+    if !trusted_origin(window.label(), address.as_str()) {
+        return Err("Nur das lokale Hauptfenster darf das Protokoll teilen.".into());
+    }
+    app.state::<Emulator>()
+        .handle
+        .run_mobile_plugin::<serde_json::Value>("log", ())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Ends the service; it saves card and flash first.
 #[tauri::command]
 pub async fn emulator_stop(window: WebviewWindow, app: AppHandle) -> Result<(), String> {

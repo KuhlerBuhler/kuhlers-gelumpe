@@ -60,6 +60,9 @@ test("phone: the power key starts the service, and nothing starts before it", as
   await page.click("#cee-sd-open");
   assert.equal(app.calls.at(-1), "emulator_card", "the phone's file manager shows the card");
   assert.deepEqual(app.services[0].seen.sdCalls, [], "the service has no file manager to open");
+  await page.click("#cee-settings-button");
+  await page.click("#cee-emu-log");
+  assert.equal(app.calls.at(-1), "emulator_log", "the log goes to another app");
 });
 
 test("phone: the device keeps its proportions, fits the width and no label runs into another", async () => {

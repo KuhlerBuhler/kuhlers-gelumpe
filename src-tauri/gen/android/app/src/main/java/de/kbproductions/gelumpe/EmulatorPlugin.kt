@@ -71,6 +71,22 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  /** Offers the end of the last two logs as text to the phone's other apps, for a bug report. */
+  @Command
+  fun log(invoke: Invoke) {
+    val logs = listOf(EmulatorService.previousLog(activity), EmulatorService.logFile(activity)).filter { it.exists() }
+    if (logs.isEmpty()) {
+      invoke.reject("Es gibt noch kein Protokoll, der Emulator lief noch nicht.")
+      return
+    }
+    val text = logs.joinToString("\n\n", "GELUMPE ${BuildConfig.VERSION_NAME}, ${Build.MODEL}, Android ${Build.VERSION.RELEASE}\n\n") {
+      it.readText().takeLast(LOG_CHARS)
+    }
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    activity.startActivity(Intent.createChooser(send, null))
+    invoke.resolve()
+  }
+
   /** Why the service of the last start is gone: "stopped", "memory" or "crashed"; empty while Android does not know yet. */
   @Command
   fun ended(invoke: Invoke) {
@@ -100,5 +116,7 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
 
   private companion object {
     const val SIGKILL = 9
+    /** Android passes about 1 MB between apps at most. */
+    const val LOG_CHARS = 50_000
   }
 }
