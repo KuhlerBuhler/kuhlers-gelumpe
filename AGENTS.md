@@ -60,6 +60,14 @@ Run `npm test` and `npm run test:e2e` before you call something done. Never mark
 done without a failing test that now passes or a check in the browser or emulator. On a loaded
 machine use `GELUMPE_JOBS=2 node --test --test-concurrency=1 "test/*.test.mjs"`.
 
+Before the first push of a change:
+
+- When the change alters behaviour, search `test/` and `tools/emu/*_cases.py` for cases that still expect the old
+  behaviour (old value, text or limit) and update them in the same commit.
+- Rebuild the generated files the change affects and commit the tracked ones: `node tools/patch-layout.mjs --write`
+  after a change in code length, `node tools/release-notes.mjs build` after a change in `release-notes/`.
+- Run the few test files that cover the change, not the whole suite; CI runs the rest.
+
 Firmware patches are checked in the emulator with your own original `SYSTEM.VSB` (never in the repo):
 
 ```bash
@@ -233,7 +241,9 @@ Docs state what holds now; before and after belong in commits and release notes.
   read one copy of that cache (job `task-cache`) and give the kept tasks no weight, so the tasks that run are spread over the shards. A changed patch
   changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
   everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
-  case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes
+  case selection); the next run with the same key skips the check and `patches` still passes. The push run of develop
+  after a merge asks for both from the merged pull request (`tools/ci/pr-results.mjs`, artifacts kept for 14 days): the same
+  files with every case module passed there skips the check, else only the tasks without a kept result run. A file the run makes
   and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
   Forks never take or write either cache.
 - What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead

@@ -38,7 +38,7 @@ See: `src/protocol.mjs` (BLECH command table), [emulator.md](emulator.md)
 
 ## BLECHTRIBE SysEx
 
-The extra SysEx commands that the patch `blech-sysex` adds: reading and writing RAM in blocks, reading flash, and reading and writing files on the card. They replace Hacktribe's commands `0x52` to `0x57`, which answer only with EXIT held at power-on. On the blue Electribe they write only the effect presets in RAM. With FX SLOT the Electribe makes a free effect slot past the menu on request, up to 100, before the app writes an effect there.
+The extra SysEx commands that the patch `blech-sysex` adds: reading and writing RAM in blocks, reading flash, and reading and writing files on the card. They replace Hacktribe's commands `0x52` to `0x57`, which answer only with EXIT held at power-on. On the blue Electribe they write only the effect presets in RAM. With FX SLOT the Electribe makes a free effect slot past the menu on request, up to 100, before the app writes an effect there. With TRANSFER the computer says how large the file it writes is; the display uses it to show the progress in percent.
 
 See: [patcher.md](patcher.md) (patch table), `data/patches/blech-sysex.json`
 
@@ -251,7 +251,7 @@ See: [linter.md](linter.md)
 
 ## Loading animation
 
-The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples; without a valid file Blechy plays. It always runs to 100 %, even when the load is faster, then its end loop, if it has one, plays for 1 second; only then does the main screen come, at most 12 seconds after the load.
+The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples, on the red and the blue, with or without a card; without a valid file Blechy plays. It always runs to 100 %, even when the load is faster, then its end loop, if it has one, plays for 1 second; only then does the main screen come, at most 12 seconds after the load. While it plays, keys, pads, knobs, the touch pad and MIDI do nothing; the power key works as always.
 
 See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 

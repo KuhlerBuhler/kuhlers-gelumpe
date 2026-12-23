@@ -88,6 +88,9 @@ python3 -m venv tools/emu/.venv
 tools/emu/.venv/bin/python -m pip install -r tools/emu/requirements.txt
 ```
 
+Android (Termux): vorher `cmake`, `clang` und `make` installieren, siehe
+[Entwicklung](development.md#auf-android-termux).
+
 Windows: `py -3 -m venv tools/emu/.venv`, anschließend
 `tools/emu/.venv/Scripts/python.exe -m pip install -r tools/emu/requirements.txt`.
 In PowerShell `$env:E2_VSB = 'C:\pfad\SYSTEM.VSB'` setzen; das bestehende
@@ -132,7 +135,11 @@ venv in `tools/emu/.venv`, sonst `python3`. Der Dienst hört nur auf
 `http://127.0.0.1:8737/#emu=8740:<Schlüssel>` aus. Der Link öffnet den
 Bereich "Emulator" verbunden; der Schlüssel bleibt nur in diesem Tab. Dort die
 VSB wählen und die Electribe einschalten: Die Firmware läuft in Gerätezeit,
-nie schneller als das Gerät, und das Display erscheint live. Andere Seite oder
+nie schneller als das Gerät, und das Display erscheint live. Der Start sieht aus wie am roten Gerät (am 23.12.
+beobachtet, geschätzt): rund 2 s leuchtet das Display weiß und leer (`BOOTLOADER_S` in `server.py`), dann steht 1 bis 2 s
+das Startbild, dann kommt die Ladeanimation. In der weißen Zeit rechnet der Dienst die ersten 0,6 s Gerätezeit voraus
+(`START_S`), auf einem ausgelasteten Rechner dauert sie länger. Das Startbild hält er 1,2 s fest
+(`START_IMAGE_HOLD_S`), weil die Firmware im Emulator schon nach 0,3 s weiter ist; worauf sie am Gerät wartet, ist offen. Andere Seite oder
 anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 8741`.
 
 Der Dienst nimmt nur Anfragen mit dem Schlüssel und von der Editor-Seite an,
@@ -453,8 +460,8 @@ fest an oder aus. Ausschalten macht das Licht dunkel.
 
 Der Dienst schickt das als Ereignis `backlight`, `[rot, grün, blau]` je 0 bis 255
 (Rot auf 5 von 16 ist `[80, 0, 0]`), bei jeder Änderung und beim Verbinden. Bevor
-die Firmware einen der Pins zum ersten Mal schreibt, und bei einer Maschine ohne
-Licht-Modell, ist es `null`. Die Seite multipliziert beide LCD-Farben je Kanal
+die Firmware einen der Pins zum ersten Mal schreibt, ist es weiß (`[255, 255, 255]`) wie am Gerät, bei einer
+Maschine ohne Licht-Modell `null`. Die Seite multipliziert beide LCD-Farben je Kanal
 mit dem Licht: Weiß (Werkszustand) lässt die Theme-Farben, wie sie sind, ein
 gedimmtes Rot färbt die hellen Bildpunkte dunkelrot, Licht aus macht das ganze
 Display schwarz. Bei `null`, im Fake-Start ohne Firmware und beim Spiegeln eines

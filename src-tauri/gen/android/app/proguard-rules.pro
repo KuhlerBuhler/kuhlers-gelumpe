@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# cpp/starter.c exports the native method under this name.
+-keepclasseswithmembers,includedescriptorclasses class de.kbproductions.gelumpe.EmulatorService {
+    native <methods>;
+}

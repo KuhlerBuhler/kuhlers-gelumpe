@@ -101,6 +101,14 @@ def wav_pcm(slot, frames, kind="pcm16"):
     return data
 
 
+def has_load_bar(payload):
+    """True when the frame function's flush branches into the loading animation's code (tools/patch/load_bar.py)."""
+    word = struct.unpack_from("<I", payload, load_bar.FLUSH - IMAGE)[0]
+    off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
+    target = (load_bar.FLUSH + 8 + (off << 2)) & 0xFFFFFFFF
+    return word >> 24 == 0xEA and (load_bar.CODE_AT <= target < load_bar.CODE_END or load_bar.BAR_CODE <= target < load_bar.BAR_CODE_END)
+
+
 class Box:
     """A booted copy with our samples and patterns. `live` are the part samples of the pattern in RAM at start,
     `bank` {pattern: part samples} the bank blocks."""
@@ -153,6 +161,8 @@ class Box:
         finally:
             self.m.uc.hook_del(hook)
             self.m.uc.ctl_flush_tb()
+        if has_load_bar(self.payload):    # the loading animation takes no input while it plays (load_bar.lb_input): wait as a user does
+            self.until(lambda: self.u32(load_bar.STATE) != 1, load_bar.HOLD_MS / 1000 + 1)
 
     def u32(self, addr):
         return struct.unpack("<I", bytes(self.m.uc.mem_read(addr, 4)))[0]
@@ -960,12 +970,7 @@ def case_corner_counter(payload, flash):
 
     def booted():
         """A Box whose display shows the main screen: the loading animation plays to its end over it first (load_bar.compose)."""
-        box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
-        word = struct.unpack_from("<I", box.payload, load_bar.FLUSH - IMAGE)[0]
-        off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
-        if word >> 24 == 0xEA and load_bar.CODE_AT <= load_bar.FLUSH + 8 + (off << 2) < load_bar.CODE_END:
-            box.until(lambda: box.u32(load_bar.STATE) != 1, load_bar.HOLD_MS / 1000 + 1)
-        return box
+        return Box(payload, flash, samples, [500], bank=bank, cap=0x200000)   # Box waits for the animation's end
 
     def lit(box):
         fb = box.dev.fb()

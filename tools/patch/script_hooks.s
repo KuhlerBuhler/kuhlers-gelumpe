@@ -82,6 +82,10 @@ input_power_no:
     cmp r0, #0
     ldr r0, [sp, #8]
     bne input_drop
+    bl loadbar_input             ; while the loading animation plays every key, the wheel, the knobs, the pads and the touch pad do nothing
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     ldr r4, =HOOK_RUNTIME
     ldr r1, [r4, #RT_ARMED]
     cmp r1, #1
@@ -337,6 +341,16 @@ input_pass:
     ldrb r3, [r0, #0x18]
     ldr pc, =0xC0028380
 
+; r0 = a panel message -> r0 = 1 to drop it: the loading animation (tools/patch/load_bar.py lb_input) takes it while it plays, and a key
+; or pad pressed under it until that is let go; 0 where the set has no loading animation. Clobbers r1 to r3 and r12.
+loadbar_input:
+    ldr r12, =LB_INPUT
+    ldr r1, [r12]
+    cmn r1, #1
+    bxne r12
+    mov r0, #0
+    bx lr
+
 ; IDLE POWER SAVE (script_idle.s): r0 = a panel message -> r0 = 1 to swallow it. Runs first, before the questions and menus
 ; take the keys. A touch notes the time. The first press of a key or pad, a turn of the encoder or a touchpad touch while the
 ; light is dimmed or dark (a stage shown and no touch since) wakes the device and is swallowed with all that belongs to it: the
@@ -368,6 +382,10 @@ idle_input:
     cmp r1, r2
     movge r6, #1                 ; r6 = 1: asleep (signed, a touch noted after the tick was read is no time at all)
 idle_in_kind:
+    ldr r1, =TR_AT               ; TRANSFER's box is up: a new press goes no further, as if it had to wake the device
+    ldr r1, [r1, #TR_SHOWN]
+    cmp r1, #1
+    moveq r6, #1
     ldrb r1, [r5, #0x0c]
     ldrb r2, [r5, #0x0d]
     cmp r1, #0
@@ -435,6 +453,10 @@ idle_in_turn:                    ; the encoder
     bne idle_in_wake
     b idle_in_seen
 idle_in_knob:
+    ldr r1, =TR_AT
+    ldr r1, [r1, #TR_SHOWN]
+    cmp r1, #1
+    beq idle_in_wake
     cmp r2, #IDLE_KNOBS
     bhs idle_in_out
     ldrb r1, [r5, #0x0f]
@@ -855,6 +877,7 @@ frame_finish:
     mov r0, r4
     bl script_display_blit
     bl display_calibrate
+    bl transfer_frame            ; TRANSFER: a file comes over USB, the box over everything else (script_transfer.s)
     mov r0, r4
     bl script_store_flush
     mov r0, r4

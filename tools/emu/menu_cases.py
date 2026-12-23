@@ -129,6 +129,16 @@ def boot(payload, flash=None, held=0, files=None, adapter=False, card=True, seco
     return dev
 
 
+def after_loading_animation(dev):
+    """Runs until the loading animation is over, as a user waits for it: while it plays every key, the wheel and the pads do
+    nothing (load_bar.lb_input). Returns at once where the set has no loading animation or no load was expected."""
+    if dev.u32(load_bar.MEDIA_CODE) == 0xFFFFFFFF:
+        return
+    end = dev.m.time_ns / 1e9 + load_bar.HOLD_MS / 1000 + 30
+    while dev.u32(load_bar.STATE) == 1 and dev.m.time_ns / 1e9 < end and not dev.m.asserts:
+        dev.run(0.05)
+
+
 def state(dev, offset):
     return dev.u32(STATE + offset)
 
@@ -249,6 +259,7 @@ LEVEL_DU = 8                                                          # level 8:
 GLOBAL_PAGES = 20                                                     # the firmware's pages of GLOBAL PARAMETERS (screen 9)
 S_PSEL = 0xFB                                                         # byte: the plugin the pages of level 6 are about (the page of level 5 it was opened from)
 S_BRW_ON = 0x154                                                      # byte: M_BRW_ON, nonzero while the page shows as the firmware's file browser
+S_BRW_N = 0x148                                                       # word: M_BRW_N, the rows of the browser
 PLUGIN_MANAGE = 0                                                     # the one page of PLUGINS: MANAGE PLUGINS
 PLUGIN_ACTIVE = 0                                                     # the first page of one plugin: ACTIVE, the dial switches it ON and OFF
 PLUGIN_DESCRIPTION = 1                                                # the second page; the pages it added follow, REMOVE is the last
@@ -1234,6 +1245,7 @@ RUNTIME = script_hooks.RUNTIME
 CARD_STATUS = 164
 SETTINGS_PATHS = ("/KORG/blechtribe/settings.a.bin", "/KORG/blechtribe/settings.b.bin")
 CARD_FOLDER = {"/KORG/blechtribe/Sample/placeholder": b"1"}
+MEDIA = "/KORG/blechtribe/Media/"     # the folder SPLASH IMPORT lists
 FS_OPEN = 0xC009DB60
 
 
@@ -1968,8 +1980,8 @@ def cases_task(i):
 
 
 def splash_menu_cases(payload, flash=None):
-    """CUSTOMIZATION, where the build has the splash editor: SPLASH IMPORT lists the .bmp files in KORG/blechtribe/Media (KORG/blechtribe without that folder), the dial picks one
-    and ENTER reads it into the start image; the value row shows the name alone (a name of more than 11 characters without ".bmp", cut
+    """CUSTOMIZATION, where the build has the splash editor: SPLASH IMPORT lists the .bmp files in KORG/blechtribe/Media but splash.bmp (the
+    card's copy of the start image in use), never those in KORG/blechtribe; the dial picks one and ENTER reads it into the start image; the value row shows the name alone (a name of more than 11 characters without ".bmp", cut
     to 11), SPLASH DRAW opens the editor (Global, page SPLASH SCREEN), SPLASH RESET drops the stored image and the VSB's own comes back; the
     three are a group of their own, the row SPLASH of CUSTOMIZATION opens it.
     Without the editor (the synth) the group keeps its 8 pages."""
@@ -1979,7 +1991,7 @@ def splash_menu_cases(payload, flash=None):
         out.append({"id": f"menu:splash_{name}", "ok": bool(ok), "detail": detail})
 
     pic = [[1 if (x + 2 * y) % 7 == 0 else 0 for x in range(128)] for y in range(64)]
-    dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic)})
+    dev = boot(payload, flash, files={**CARD_FOLDER, MEDIA + "start.bmp": bmp(pic)})
     if dev.u32(splash_editor.IMPORT_ENTRY) == 0xFFFFFFFF:
         goto_group(dev, GROUP_CUSTOM, 0)
         add("no_pages_without_the_editor", counter(dev) is not None and counter(dev)[1] == 2 + custom_extra(dev), f"counter {counter(dev)}")
@@ -2002,7 +2014,7 @@ def splash_menu_cases(payload, flash=None):
     opened = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0])
     press(dev, "exit", 0.4)
     closed = (texts_of(dev), dev.read(STATE + S_BRW_ON, 1)[0], state(dev, S_LEVEL), state(dev, S_GROUP), state(dev, S_PAGE))
-    add("import_entry_first", entry == (("SPLASH IMPORT", "", PRESS), 0) and landed_reads == 0 and opened == (("SPLASH IMPORT", "splash.bmp", ""), 1)
+    add("import_entry_first", entry == (("SPLASH IMPORT", "", PRESS), 0) and landed_reads == 0 and opened == (("SPLASH IMPORT", "start.bmp", ""), 1)
         and closed == (("SPLASH IMPORT", "", PRESS), 0, 2, GROUP_SPLASH, 0) and not dev.m.asserts,
         f"landed {entry}, card reads while on it {landed_reads}; ENTER {opened}; EXIT {closed}")
     press(dev, "menu", 0.6)
@@ -2010,7 +2022,7 @@ def splash_menu_cases(payload, flash=None):
     press(dev, "menu", 0.6)
     after = texts_of(dev)
     stored = dev.read(splash_editor.RECBUF + 8, 1024) == image_of(pic)
-    add("import", before == ("SPLASH IMPORT", "splash.bmp", "") and after[:2] == ("SPLASH IMPORT", "loaded") and stored and not dev.m.asserts,
+    add("import", before == ("SPLASH IMPORT", "start.bmp", "") and after[:2] == ("SPLASH IMPORT", "loaded") and stored and not dev.m.asserts,
         f"{before} -> {after}, image {'stored' if stored else 'not stored'}")
     press(dev, "edit_next", 0.4)
     page = texts_of(dev)
@@ -2022,13 +2034,23 @@ def splash_menu_cases(payload, flash=None):
     add("draw_opens_the_editor", page == ("SPLASH DRAW", "", PRESS) and dev.screen()["number"] == 9 and dev.screen()["page"] == splash_editor.PAGE and st == 1
         and len(differ) <= 1 and not dev.m.asserts, f"{page}, screen {dev.screen()}, editor mode {st}, display bytes not the image (battery aside): {differ}")
     pic2 = [[1 if (x * 3 + y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
-    media = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic), "/KORG/blechtribe/Media/mine.bmp": bmp(pic2)})
+    # Media/splash.bmp is the card's copy of the start image in use and a .bmp in KORG/blechtribe is not read: mine.bmp is the only name
+    media = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/old.bmp": bmp(pic), MEDIA + "splash.bmp": bmp(pic), MEDIA + "mine.bmp": bmp(pic2)})
     open_splash(media)
-    listed = texts_of(media)
+    listed = [texts_of(media)[1]]
+    for step in (1, -1, -1):
+        media.turn(step, wait=0.3)
+        listed.append(texts_of(media)[1])
     press(media, "menu", 0.6)
     stored = media.read(splash_editor.RECBUF + 8, 1024) == image_of(pic2)
-    add("import_lists_media", listed[:2] == ("SPLASH IMPORT", "mine.bmp") and texts_of(media)[1] == "loaded" and stored and not media.m.asserts,
-        f"{listed}, image {'stored' if stored else 'not stored'}")
+    add("import_lists_media", listed == ["mine.bmp"] * 4 and media.u32(STATE + S_BRW_N) == 1 and texts_of(media)[1] == "loaded" and stored
+        and not media.m.asserts, f"dial {listed}, {media.u32(STATE + S_BRW_N)} listed, image {'stored' if stored else 'not stored'}")
+    root = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/old.bmp": bmp(pic)})
+    open_splash(root)
+    shown = (texts_of(root)[1], root.u32(STATE + S_BRW_N))
+    press(root, "menu", 0.6)
+    add("import_not_from_blechtribe", shown[1] == 0 and texts_of(root)[1] == "no .bmp file" and not root.m.asserts,
+        f"KORG/blechtribe/old.bmp, no Media folder: browser {shown}, ENTER -> {texts_of(root)[1]!r}")
     bare = boot(payload, flash, files=CARD_FOLDER)
     # the value row shows the value alone: no "press  [ Enter ]" on its row, nothing left of SPLASH DRAW's line from before the key
     goto_group(bare, GROUP_SPLASH, 1)
@@ -2051,15 +2073,15 @@ def splash_menu_cases(payload, flash=None):
     # the list: only .bmp files, no names starting with a dot (macOS ._ files), the dial walks them and stops at the ends, ENTER takes
     # the one shown; a name like Windows gives a second download
     other = [[1 if (x * y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
-    files = {**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic), "/KORG/blechtribe/._splash.bmp": b"\0" * 4096,
-             "/KORG/blechtribe/notes.txt": b"x", "/KORG/blechtribe/splash (1).bmp": bmp(other)}
+    files = {**CARD_FOLDER, MEDIA + "start.bmp": bmp(pic), MEDIA + "._start.bmp": b"\0" * 4096,
+             MEDIA + "notes.txt": b"x", MEDIA + "start (1).bmp": bmp(other)}
     dev = boot(payload, flash, files=files)
     open_splash(dev)
     seen = [texts_of(dev)[1]]
     for step in (1, 1, -1, -1, -1):
         dev.turn(step, wait=0.3)
         seen.append(texts_of(dev)[1])
-    names = {"splash.bmp": pic, "splash (1)": other}   # a name of more than 11 characters is shown without ".bmp"
+    names = {"start.bmp": pic, "start (1)": other}     # a name of more than 11 characters is shown without ".bmp"
     walked = sorted(seen[:2]) == sorted(names) and seen[2] == seen[1] and seen[3] == seen[0] and seen[4] == seen[5] == seen[0]
     dev.turn(1, wait=0.3)
     shown = texts_of(dev)[1]
@@ -2082,7 +2104,7 @@ def splash_menu_cases(payload, flash=None):
     add("list_value_clean", [c[0][1:] for c in clean] == [(seen[0], ""), (seen[1], ""), ("loaded", "")] and all(c[1:] == (0, 0) for c in clean)
         and not dev.m.asserts, f"(texts, pixels beside the value, missing): {clean}")
     # a long name is cut to 11 characters (12 of the widest letter run into each other), ENTER still reads the file of that name
-    dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/a-very-long-name-here.bmp": bmp(other)})
+    dev = boot(payload, flash, files={**CARD_FOLDER, MEDIA + "a-very-long-name-here.bmp": bmp(other)})
     open_splash(dev)
     long_texts, long_crowded = texts_of(dev), page_overlap(dev)
     if dev.read(STATE + S_BRW_ON, 1)[0]:     # the browser row: ".." after the cut name, clear of the scrollbar (x 120 on)
@@ -2095,7 +2117,7 @@ def splash_menu_cases(payload, flash=None):
         and not dev.m.asserts, f"{long_texts}, {long_crowded}, ENTER -> {texts_of(dev)[1]!r}, image {'stored' if stored else 'not stored'}")
     desc = lambda d: d.u32(DESC13)
     record_id = lambda d: struct.unpack_from("<I", d.m.flash.mem, splash_editor.FLASH_RECORD)[0]
-    dev = boot(payload, flash, files={**CARD_FOLDER, "/KORG/blechtribe/splash.bmp": bmp(pic)})
+    dev = boot(payload, flash, files={**CARD_FOLDER, MEDIA + "start.bmp": bmp(pic)})
     open_splash(dev)
     press(dev, "menu", 0.6)
     imported = (desc(dev), record_id(dev))
@@ -2175,7 +2197,7 @@ def wheel_cases(payload, flash=None):
     add("plugin_active_page", page == ("ACTIVE", "OFF", "") and state(dev, S_LEVEL) == LEVEL_PSUB and counter(dev) == (0, 3), f"{page}, then dial up {texts_of(dev)}, counter {counter(dev)}")
 
     pic = [[0] * 128 for _ in range(64)]
-    dev = boot(payload, flash, files={**CARD_FOLDER, **{f"/KORG/blechtribe/{n}.bmp": bmp(pic) for n in names}})
+    dev = boot(payload, flash, files={**CARD_FOLDER, **{f"{MEDIA}{n}.bmp": bmp(pic) for n in names}})
     if dev.u32(splash_editor.IMPORT_ENTRY) == 0xFFFFFFFF:
         return out
     open_splash(dev)
@@ -2186,7 +2208,7 @@ def wheel_cases(payload, flash=None):
         f"20 steps up -> {up!r}, lag {lag:.0f} ms; 20 down -> {texts_of(dev)[1]!r}, lag {lag_down:.0f} ms (bound {WHEEL_LAG_MS})")
     # past the 64 names kept in the list the name is read from the card, ENTER loads that file
     other = [[1 if (x * y) % 5 == 0 else 0 for x in range(128)] for y in range(64)]
-    many = {f"/KORG/blechtribe/f{i:02d}.bmp": bmp(other if i == 66 else pic) for i in range(70)}
+    many = {f"{MEDIA}f{i:02d}.bmp": bmp(other if i == 66 else pic) for i in range(70)}
     dev = boot(payload, flash, files={**CARD_FOLDER, **many})
     open_splash(dev)
     for _ in range(66):
@@ -2231,7 +2253,7 @@ def browser_against_import_sample(payload, flash=None, turns=4):
     for _ in range(turns):
         ref.turn(1, 0.8)
     pic = [[0] * 128 for _ in range(64)]
-    files = {**CARD_FOLDER, "/KORG/blechtribe/KORG.bmp": bmp(pic), **{f"/KORG/blechtribe/{name}.bmp": bmp(pic) for name in names}}
+    files = {**CARD_FOLDER, MEDIA + "KORG.bmp": bmp(pic), **{f"{MEDIA}{name}.bmp": bmp(pic) for name in names}}
     ours = boot(payload, flash, files=files)
     open_splash(ours)
     for _ in range(turns):
@@ -3540,20 +3562,29 @@ def card_later_cases(payload, flash=None):
     stuck.run(0.5)
     stuck.m.insert_card(SDCard(MemoryMedium(card_image(files_b))))
     stuck.run(1.5)
-    # busy at power-on: the start's own init locks out, the card is read once more after the start
+    # busy at power-on: the start's own init locks out, the card is read once more after the start. The card gets ready when
+    # the start arms that read (CARD_WAIT): the loading animation of the load from the flash may still cover the screen then.
     late = Dev(payload, flash, 0)
     late.m.adapter = True
     slow = SDCard(MemoryMedium(card_image(files_a)), never_ready=True)
     late.m.insert_card(slow)
+    armed = []
+
+    def arm(uc, access, address, size, value, user):
+        if value >= 0x100 and not armed:
+            armed.append((late.u32(SD_INIT_LOCK), value))
+            slow.never_ready = False
+    late.m.run_until(0.001)     # past bootcache.power_on: a kept run would skip the hook
+    watch = late.m.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, arm, begin=late.a(STATE + S_CARD), end=late.a(STATE + S_CARD) + 3)
     for _ in range(300):
         late.run(0.1)
         if late.screen()["number"] == 1 and state(late, S_CARD) != 0xFFFFFFFF:
             break
-    at_start = late.u32(SD_INIT_LOCK), state(late, S_CARD)
-    slow.never_ready = False
+    late.m.uc.hook_del(watch)
+    at_start = armed[0] if armed else (late.u32(SD_INIT_LOCK), state(late, S_CARD))
     late.run(4.0)
     add("card_busy_at_start_read_after", at_start[0] == 1 and at_start[1] >= 0x100 and look(late) == ref_a and late.u32(SD_INIT_LOCK) == 0
-        and not late.m.asserts, f"at the main screen lock {at_start[0]}, card state {at_start[1]:#x}; read after {look(late)}; started with it {ref_a}")
+        and not late.m.asserts, f"when the read again was armed lock {at_start[0]}, card state {at_start[1]:#x}; read after {look(late)}; started with it {ref_a}")
     add("stuck_card_swapped_reads",look(stuck) == ref_b and stuck.u32(SD_INIT_LOCK) == 0 and not stuck.m.asserts, f"other card {look(stuck)}; started with it {ref_b}")
     press(stuck, "exit", wait=0.6)     # SAVE TO FLASH? covers the top row
     add("stuck_card_symbol_struck", struck == (True, True) and card_struck(stuck) == (True, False) and not stuck.m.asserts,

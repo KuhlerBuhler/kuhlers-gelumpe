@@ -37,6 +37,7 @@ export const BLECH_WRITE = 0x1000;
 const ELECTRIBE = /electribe/i;
 /** The model byte Korg's firmware of the blue Electribe 2 answers the search with. */
 const SYNTH_MODEL = 0x23;
+const LOAD_BAR_SECTION = 0xC01D8000;   // tools/patch/load_bar.py:BAR_CODE, `b bar_progress` where the firmware has the loading animation
 
 /** Windows names a device's second MIDI jack "MIDIOUT2 (name)" and "MIDIIN2 (name)"; both become "MIDI2 (name)". */
 const pairKey = name => name.replace(/^MIDI(?:IN|OUT)(\d+)/i, "MIDI$1");
@@ -214,7 +215,7 @@ export class DeviceSession {
       const synth = model === SYNTH_MODEL;
       const info = sampler || synth ? await this.sender.blechInfo(model) : null;
       const usable = info && info.version === BLECH.VERSION && (info.flags & 3) === 3 && info.maxBlock >= 256;
-      if (usable) this.sender.blech = { maxBlock: info.maxBlock, flash: !!(info.flags & BLECH.FLAG_FLASH), exec: !!(info.flags & BLECH.FLAG_EXEC), pipeline: !!(info.flags & BLECH.FLAG_PIPELINE), model };
+      if (usable) this.sender.blech = { maxBlock: info.maxBlock, flash: !!(info.flags & BLECH.FLAG_FLASH), exec: !!(info.flags & BLECH.FLAG_EXEC), pipeline: !!(info.flags & BLECH.FLAG_PIPELINE), transfer: !!(info.flags & BLECH.FLAG_TRANSFER), model };
       const candidates = sampler || synth ? this.known.filter(k => k.version[0] === version[0] && k.version[1] === version[1] && (k.build === "synth") === synth) : [];
       const profile = candidates.find(k => (k.build ?? "hacktribe") === "hacktribe");
       let hacktribe = false;
@@ -243,12 +244,19 @@ export class DeviceSession {
       }
       this.sender.build = build;
       const blech = usable ? { ...info, tableMatches: info.tableCrc === protectTable({ build: build ?? undefined }).crc } : null;
-      this.device = { channel, version, versionKnown: (sampler || synth) && fingerprintVerified, fingerprintVerified, sampler, model, hacktribe, blech, build, ram: usable ? "blech" : hacktribe ? "hacktribe" : null };
+      const loadingAnim = usable && synth ? await this.blueLoadingAnim() : undefined;
+      this.device = { channel, version, loadingAnim, versionKnown: (sampler || synth) && fingerprintVerified, fingerprintVerified, sampler, model, hacktribe, blech, build, ram: usable ? "blech" : hacktribe ? "hacktribe" : null };
       if (!this.twin) this.twin = new SimDevice({ channel });
       // A pattern is read back with Korg's own request, which needs no Hacktribe.
       if (this.pending && (this.device.ram || this.pending.pattern)) this.pending.now = await this.readBack(this.pending);
       return this.device;
     });
+  }
+
+  /** True when the blue's firmware carries the loading animation: the first word of its bar section is a branch. */
+  async blueLoadingAnim() {
+    try { return (await this.sender.blechRead(LOAD_BAR_SECTION, 4))[3] === 0xea; }
+    catch { return false; }
   }
 
   /**

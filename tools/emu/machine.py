@@ -88,6 +88,10 @@ LOADING_SCREEN = 46        # Korg's own build shows this screen while it loads t
 LOADING_SCREENS = {"stock": LOADING_SCREEN, "synth": 38}
 LOADING_SCREEN_BY_S = 0.3  # ... and it is up by then (measured: 0.07 s)
 STOCK_BOOT_LIMIT_S = 12.0  # ... which takes about 6 s with a used flash (finish_boot)
+# The loading animation (load_bar.STATE, load_bar.BAR_CODE) plays over the main screen to its end, about 9 s after power-on.
+LOAD_BAR_STATE, LOAD_BAR_CODE, LOAD_BAR_LIMIT_S = 0xC0181F00, 0xC01D8000, 15.0
+LOAD_BAR_B_LAST = 88          # load_bar.B_LAST: written only by the load from the flash (bar_load, bar_step)
+LOAD_BAR_READY = 0xC01AC838  # load_bar.ANIM_VARS + A_READY: 2 once the animation drew
 PANEL_VERSION = 0x96       # what the panel reports; the panel is hardware, so this is not read out of the firmware under test
 
 # What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page (page 0 is 0xC0000000's).
@@ -1369,7 +1373,8 @@ class Machine:
 
     def finish_boot(self, limit_s=STOCK_BOOT_LIMIT_S):
         """Wait through the Korg builds' loading screens, at most `limit_s` in total,
-        then run one second past the main screen so its state is ready for interaction."""
+        then run one second past the main screen so its state is ready for interaction, and to the end of the loading animation
+        over it, which drops every input (also for a caller that ran past the loading screen before)."""
         if self.profile.build not in LOADING_SCREENS:
             return
         if self.time_ns < LOADING_SCREEN_BY_S * 1e9:
@@ -1380,6 +1385,21 @@ class Machine:
             loaded = True
         if loaded:
             self.run_until(self.time_ns / 1e9 + 1.0)
+        end = self.time_ns / 1e9 + LOAD_BAR_LIMIT_S
+        while self.load_bar_playing() and self.time_ns < end * 1e9 and not self.asserts and self.powered and self.reset is None:
+            self.run_until(self.time_ns / 1e9 + 0.05)
+
+    def load_bar_playing(self):
+        """True while BLECHTRIBE's loading animation of the load from the flash still covers the screen after the load. The one
+        over the load of e2sSample.all (B_LAST stays FF) is not waited for: the cases run with it on screen."""
+        code, state, bar = (struct.unpack("<I", bytes(self.uc.mem_read(a, 4)))[0]
+                            for a in (LOAD_BAR_CODE, LOAD_BAR_STATE, LOAD_BAR_STATE + LOAD_BAR_B_LAST))
+        return code >> 24 == 0xEA and state == 1 and bar != 0xFFFFFFFF
+
+    def load_bar_drew(self):
+        """True once BLECHTRIBE's loading animation has drawn over the start image."""
+        code, ready = (struct.unpack("<I", bytes(self.uc.mem_read(a, 4)))[0] for a in (LOAD_BAR_CODE, LOAD_BAR_READY))
+        return code >> 24 == 0xEA and ready == 2
 
     def _look_booted(self):
         screen = self.screen()

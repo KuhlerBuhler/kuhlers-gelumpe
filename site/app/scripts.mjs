@@ -49,6 +49,28 @@ const EXIT_KEY = KEY_NAMES.find(n => n.name === "EXIT").value;
 
 const ask = async (options, fallback) => (window.ui?.prompt ? window.ui.prompt(options) : fallback);
 
+const THUMB_FRAMES = 40;
+const noStore = { load: () => null, save: () => {} };
+
+/** The display of a plugin after a few frames as the panel shows it (DISPLAY INVERT, SimDevice.lcd), drawn with the LCD drawing of the emulator page; a catalog plugin that
+ * leaves the display alone shows its picture (site/img/plugins, tools/plugin-art.mjs), an own one its pads. */
+export function renderThumb(canvas, preset) {
+  const result = compile(preset.source, { name: validName(preset.id) ? preset.id : "plugin" });
+  drawDisplay(canvas, new Uint8Array(1024));
+  if (!result.ok) return;
+  const { device, drawn, picture } = thumbnail(result.blob, THUMB_FRAMES, noStore);
+  if (drawn) { drawDisplay(canvas, picture, null, { ground: true }); return; }
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--cee-lcd-on");
+  for (const pad of PADS) {
+    const level = Math.max(device.leds[pad.ledRed] ?? 0, device.leds[pad.ledBlue] ?? 0) / 255;
+    ctx.globalAlpha = 0.12 + 0.88 * level;
+    ctx.fillRect(8 + (pad.index % 8) * 14, 18 + Math.floor(pad.index / 8) * 16, 11, 11);
+  }
+  ctx.globalAlpha = 1;
+  if (PRESETS.includes(preset) && PLUGIN_PICTURES.includes(preset.id)) drawFeature(canvas, `img/plugins/${preset.id}.svg`);
+}
+
 /** The second step of "Neues Plugin": which kind to start from. Resolves to a template id, or null when the user cancels. */
 function askKind() {
   if (!window.ui?.openDialog) return Promise.resolve(TEMPLATES[0].id);
@@ -969,28 +991,6 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     if (id === "docs") loadDocs();
   }
 
-  const THUMB_FRAMES = 40;
-  const noStore = { load: () => null, save: () => {} };
-
-  /** The display of a plugin after a few frames as the panel shows it (DISPLAY INVERT, SimDevice.lcd), drawn with the LCD drawing of the emulator page; a catalog plugin that
-   * leaves the display alone shows its picture (site/img/plugins, tools/plugin-art.mjs), an own one its pads. */
-  function renderThumb(canvas, preset) {
-    const result = compile(preset.source, { name: validName(preset.id) ? preset.id : "plugin" });
-    drawDisplay(canvas, new Uint8Array(1024));
-    if (!result.ok) return;
-    const { device, drawn, picture } = thumbnail(result.blob, THUMB_FRAMES, noStore);
-    if (drawn) { drawDisplay(canvas, picture, null, { ground: true }); return; }
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--cee-lcd-on");
-    for (const pad of PADS) {
-      const level = Math.max(device.leds[pad.ledRed] ?? 0, device.leds[pad.ledBlue] ?? 0) / 255;
-      ctx.globalAlpha = 0.12 + 0.88 * level;
-      ctx.fillRect(8 + (pad.index % 8) * 14, 18 + Math.floor(pad.index / 8) * 16, 11, 11);
-    }
-    ctx.globalAlpha = 1;
-    if (PRESETS.includes(preset) && PLUGIN_PICTURES.includes(preset.id)) drawFeature(canvas, `img/plugins/${preset.id}.svg`);
-  }
-
   /** Herunterladen and Aufs Gerät for a plugin of the catalog; `text` gives them words besides the icon. */
   function packButtons(preset, text = false) {
     const make = (name, label, onclick, primary = false) => {
@@ -1067,6 +1067,8 @@ export function scriptsPanel(root, { storage = null, sub = null, session = () =>
     },
     stop,
     page,
+    /** Opens the page of a catalog plugin. */
+    open(id) { const preset = PRESETS.find(p => p.id === id); if (preset) openDetail(preset); },
     /** A device came or went: the send buttons say Aufs Gerät or Auf die Karte. */
     sessionChanged() { relabel(); scanCards(); },
     get running() { return !!live; },

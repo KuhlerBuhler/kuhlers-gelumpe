@@ -239,16 +239,10 @@
   "settings_path_b": {
    "keep": "Dateipfad"
   },
-  "splash_folder": {
-   "keep": "Dateipfad"
-  },
   "splash_media": {
    "keep": "Dateipfad"
   },
   "splash_media_prefix": {
-   "keep": "Dateipfad"
-  },
-  "splash_prefix": {
    "keep": "Dateipfad"
   },
   "store_path_a": {
@@ -725,6 +719,9 @@
   "str_splash": {
    "text": "STARTBILD"
   },
+  "str_splash_bmp": {
+   "keep": "Dateipfad"
+  },
   "str_splash_draw": {
    "text": "STARTBILD MALEN"
   },
@@ -800,6 +797,9 @@
   "str_tm": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_transfer": {
+   "keep": "Gerätewort, wie auf der Anzeige in beiden Sprachen"
+  },
   "str_tube": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
@@ -865,6 +865,36 @@
   },
   "str_writeerr": {
    "text": "Schreibfehler"
+  },
+  "transfer_blech": {
+   "keep": "Dateiendung"
+  },
+  "transfer_blla": {
+   "keep": "Dateiendung"
+  },
+  "transfer_bmp": {
+   "keep": "Dateiendung"
+  },
+  "transfer_doom_bin": {
+   "keep": "Dateiname"
+  },
+  "transfer_doom_wad": {
+   "keep": "Dateiname"
+  },
+  "transfer_fx": {
+   "keep": "Dateiname"
+  },
+  "transfer_original": {
+   "keep": "Dateiname"
+  },
+  "transfer_sample": {
+   "keep": "Dateiname"
+  },
+  "transfer_system": {
+   "keep": "Dateiname"
+  },
+  "transfer_vsb": {
+   "keep": "Dateiendung"
   }
  }
 }

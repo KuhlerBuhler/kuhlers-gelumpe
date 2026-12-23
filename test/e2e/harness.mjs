@@ -7,7 +7,7 @@ import { afterEach } from "node:test";
 import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { launchBrowser } from "./support/browser.mjs";
 import { startServer } from "../../tools/serve.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 
@@ -46,7 +46,7 @@ export async function setUp(routes = () => [], { realDevices = false, emu = null
   }
   let browser;
   try {
-    browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || "chrome" });
+    browser = await launchBrowser();
   } catch (error) {
     server.close();
     throw error;

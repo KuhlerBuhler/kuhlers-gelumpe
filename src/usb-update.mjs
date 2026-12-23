@@ -112,10 +112,12 @@ export function storeDoom(session, { bin, wad }, onProgress, signal) {
  * file itself, which the device refuses in any case.
  */
 export function bootFileName(input) {
-  const name = String(input ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").trim()
-    .replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, BLECH.NAME_MAX);
+  const name = cardFileName(input);
   return name && name.toUpperCase() !== "SYSTEM" ? name : null;
 }
+
+const cardFileName = input => String(input ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").trim()
+  .replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, BLECH.NAME_MAX);
 
 /** The device's INFO, refused with a text when it keeps no firmware files for the boot menu (an older BLECH, or the blue Electribe 2). */
 async function bootFilesReady(session) {
@@ -176,6 +178,16 @@ export function deleteBootFile(session, name) {
   });
 }
 
+/**
+ * The file a start image named `title` gets in KORG/blechtribe/Media: "<name>.bmp", the name cleaned as bootFileName does. Never splash.bmp,
+ * the card's copy of the start image in use that the start takes into the flash (tools/patch/splash_editor.py, splash_sync): that name gets
+ * "-1", and "picture" stands in when nothing is left.
+ */
+export function splashFileName(title) {
+  const name = cardFileName(title) || "picture";
+  return `${name.toLowerCase() === "splash" ? `${name}-1` : name}.bmp`;
+}
+
 /** "<name>.bmp" or "<name>.blla" as `{ name, blla }`, the parts PLUGIN BEGIN takes for a file of KORG/blechtribe/Media; null for any other. */
 export function mediaFileParts(file) {
   const m = new RegExp(`^([A-Za-z0-9_-]{1,${BLECH.NAME_MAX}})\\.(bmp|blla)$`, "i").exec(String(file ?? ""));
@@ -190,13 +202,14 @@ export function mediaOverUsb(session, file) {
   const parts = mediaFileParts(file);
   const blech = session?.device?.blech;
   if (!parts || !blech || session.sender?.disconnected || !(blech.flags & BLECH.FLAG_MEDIA_FILES)) return false;
-  return !parts.blla || session.device.model !== 0x23;
+  return !parts.blla || session.device.model !== 0x23 || !!session.device.loadingAnim;
 }
 
 /**
  * `bytes` as KORG/blechtribe/Media/<file> on the card of the connected device, where the start reads the start image (splash.bmp) and the
- * loading animation (loading.blla); a file of that name is replaced, a missing folder is made. Every block is read back by the device; at the
- * end the size is asked from the folder. On any failure the file is deleted again, so the start never reads half a file.
+ * loading animation (loading.blla) and SPLASH IMPORT lists the other .bmp files; a file of that name is replaced, a missing folder is made.
+ * Every block is read back by the device; at the end the size is asked from the folder. On any failure the file is deleted again, so the start
+ * never reads half a file.
  */
 export function storeMediaFile(session, file, bytes, onProgress) {
   return session.exclusive(async () => {

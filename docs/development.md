@@ -40,6 +40,27 @@ npm run release      # ein Release anlegen (siehe "Release")
 In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:8737 in Chrome
 (`.vscode/launch.json`, `.vscode/tasks.json`).
 
+## Auf Android (Termux)
+
+Seite, Emulator und Tests laufen auch auf einem Android-Handy in [Termux](https://termux.dev). Gemessen auf einem
+Galaxy S26 Ultra (arm64).
+
+```bash
+pkg install nodejs python cmake clang make   # Unicorn hat für Android kein fertiges Paket, das Setup baut es
+pkg install x11-repo && pkg install chromium # nur für die Browsertests
+npm ci
+npm run setup:emu
+npm start
+```
+
+- Termux im Vordergrund lassen: im Hintergrund und bei ausgeschaltetem Bildschirm gibt Android nur gedrosselte Kerne
+  frei. Der Start der Firmware lief im Vordergrund mit 0,36 der Gerätezeit, im Hintergrund mit 0,07. Ein Wakelock
+  hält das Handy wach, hebt die Drosselung aber nicht auf.
+- Android beendet Termux, wenn zu viele Prozesse laufen ("signal 9"). In den Entwickleroptionen lässt sich die
+  Einschränkung für untergeordnete Prozesse abschalten.
+- Android zeigt die CPU-Last nicht. Die Lastprüfung vor den Tests achtet dort nur auf den freien Speicher.
+- Die Browsertests nehmen Termux' Chromium, `E2E_CHANNEL` gibt es dort nicht.
+
 ## Im Container
 
 `docker compose up --build` baut die Seite und den Emulator in ein Abbild und
@@ -337,19 +358,20 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber steht in beiden der Hero
 (`#cee-start-hero`): Titel, ein Satz und zwei Knöpfe ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu
 ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
-Emulator-Electribe (`img/start/electribe.webp`).
+Emulator-Electribe (`img/start/electribe.webp`), auf deren Display Blechy tanzt; ihre Power-Taste schaltet ihn aus und
+wieder an.
 
-Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
-die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
-übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
-gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
-Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
-(`html[data-motion="reduce"]`) wechseln die Sätze genauso, einzeln und im selben Takt, aber sofort, ohne
-Einblenden oder Bewegung.
+Der Titel hat mehrere kurze Sätze (`start.title.*`). Beim Öffnen der App zeigt er immer "Wir bauen die Electribe 3.
+Gemeinsam.", bei jedem weiteren Besuch der Startseite den nächsten (`titleTurns` in `site/app/start-hero.mjs`). Nur
+der gezeigte Satz nimmt Platz ein, der Text darunter schließt direkt an. Jeder Satz kommt in Teilen herein: der Text
+steigt auf, der blaue Teil (`<em class="cee-start-hl">`) leuchtet auf. Ein Satzzeichen direkt hinter dem blauen Teil
+gehört mit ins `<em>`, sonst kann es allein in die nächste Zeile rutschen. Screenreader hören nur den ersten Satz
+(`aria-label` der Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) steht der Satz sofort da.
 
 `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
 Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
-Schaltzentrale die Karte von Gerät oder Emulator) und bleibt dort stehen. Er hängt am `body` und verschwindet,
+Schaltzentrale die Karte des Geräts) und bleibt dort stehen. Er hängt am `body` und verschwindet,
 sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Blechy fällt ohne Drehung.
 
 - **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: unter dem Hero die Karten "Das steckt im GELUMPE"
@@ -360,6 +382,12 @@ sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Ble
   Start ohne Merker zählen Spuren aus 1.4.x einmal mit (`cee.area` außer `start`, `cee.changelog.seen`,
   `cee.scripts.v1`).
 
+Oben in der Schaltzentrale stehen "Dein Gerät" und "Probier mal" (`site/app/start-try.mjs`): bei jedem Öffnen der
+Startseite abwechselnd ein Plugin aus `data/script/presets.mjs` und ein Effekt aus `data/fx/catalog.mjs`, der letzte
+Eintrag steht in `localStorage` (`cee.start.try`). Ein Klick öffnet die Seite des Plugins oder Effekts. Ein Plugin
+zeigt sein Display, ein Effekt ein gezeichnetes Bild nach seinem ersten Baustein; ein Effekt mit einem neuen Baustein
+braucht einen Eintrag in `SHAPES`, sonst wird `test/start-try.test.mjs` rot.
+
 Die Schaltzentrale liest vom Gerät nur: erst die BLECHTRIBE-Version (16 Bytes RAM an `0xC014FCF0`, Patch
 `blech-version`), dann rot oder blau (Flash). Jeder Lesevorgang wartet höchstens `READ_WAIT` (8 s), danach steht
 "Version unbekannt". Die Version wird mit `RELEASE_NOTES[0].version` verglichen: älter gibt den Update-Hinweis und
@@ -367,7 +395,7 @@ die Update-Karte zuerst, gleich "Aktuell", neuer "Neuer als diese App". "Neu in 
 Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im DOM: in der Schaltzentrale wandern sie
 in die eingeklappte "Installationsanleitung".
 
-Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-hero.test.mjs` (Blechys Fall,
+Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-try.test.mjs` (Probier mal), `test/start-hero.test.mjs` (Blechys Fall,
 Reihenfolge der Titelsätze), `test/e2e/start.e2e.mjs` (beide Ansichten mit dem Hero, Titelwechsel und wenig
 Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
@@ -392,9 +420,9 @@ fehlende Modul. CI macht das nach jedem Sidecar-Build.
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
 geschehen in Issue #782 mit `fx-catalog.json`). Ein Modul, das der Dienst lädt, sucht seine Daten deshalb über
-`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht als `--add-data`
-in `tools/emu/build-sidecar.mjs`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
-`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft `--paths`, die
+`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht unter `data`
+in `tools/emu/bundle-files.json`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
+`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft die Modulordner, die
 Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut. Ausgenommen ist `tools/device/remote_press.py`, das nur die
 Kommandozeile am Gerät benutzt.
 
@@ -488,9 +516,11 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK, noch ohne MIDI und ohne Emulator. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK; den Emulator startet `emulator_start` (`src-tauri/src/emulator.rs`, `EmulatorService.kt`), die
+Seite nutzt ihn noch nicht. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
-Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI gilt als nicht vorhanden, Speichern geht
+Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
+WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt den Sidecar weg.
 
@@ -502,7 +532,13 @@ cargo tauri android build --debug --apk --target aarch64
 ```
 
 Die APK liegt unter `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Auf GitHub baut
-der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
+der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt.
+
+Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
+Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
+Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`. Die C-Helfer tragen
+den SHA-256 ihrer Quelle; passt er nicht, nimmt `native_build.py` sie nicht. Ohne diesen Schritt baut die APK
+ohne Emulator, so auch "Android beta".
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
@@ -851,9 +887,11 @@ und schreibt nichts.
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
 `.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-vier Teile aufgeteilt. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
+acht Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
+dort 2:43, 4:34 und 4:38 min, auf x64 4:53, 5:34 und 5:58 min (gemessen). Die Runner sind verschieden schnell, viele
+kleine Teile halten den langsamsten kurz. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 16 Teile parallel, also alle vier Teile
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle acht Teile
 aller vier Varianten gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.
@@ -876,6 +914,11 @@ in seinem Ergebnis die Aufgaben, die er als gemerkt gezählt hat, und der Abschl
 allen Teilen dieselbe Liste. Der Job `task-cache-save` legt danach die Ergebnisse aller Teile in
 den Cache für den nächsten Lauf. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
 Ungeteilte Prüfungen benötigen das Profil nicht.
+
+Nach einem Merge fragt der Push-Lauf auf develop mit `tools/ci/pr-results.mjs` nach dem Lauf der PR. Hat die PR dieselben
+Dateien schon mit allen Fallmodulen bestanden, entfällt die Prüfung. Sonst übernimmt der Job `adopt` ihre
+Aufgabenergebnisse in den Cache von develop, und nur Aufgaben ohne passendes Ergebnis laufen. Die Artefakte dafür
+bleiben 14 Tage. Findet sich kein Lauf der PR, läuft die Prüfung wie sonst.
 
 Jede Aufgabe gehört genau einem Teil. Alle Teile müssen zur selben Firmware,
 Gerätevariante, Konfiguration, Laufzeitversion und demselben Quellstand gehören. Der Abschluss

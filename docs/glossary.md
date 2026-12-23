@@ -48,7 +48,7 @@ Siehe: `src/protocol.mjs` (BLECH-Befehlstabelle), [emulator.md](emulator.md)
 
 ## BLECHTRIBE SysEx
 
-Die zusätzlichen SysEx-Befehle, die der Patch `blech-sysex` einbaut: RAM blockweise lesen und schreiben, Flash lesen, Dateien auf der Karte lesen und schreiben. Sie ersetzen Hacktribes Befehle `0x52` bis `0x57`, die nur mit gehaltenem EXIT beim Einschalten antworten. Auf der blauen Electribe schreiben sie im RAM nur die Effekt-Presets. Mit FX SLOT macht die Electribe auf Anfrage einen freien Effektplatz hinter dem Menü frei, bis 100, bevor die App dort einen Effekt hinschreibt.
+Die zusätzlichen SysEx-Befehle, die der Patch `blech-sysex` einbaut: RAM blockweise lesen und schreiben, Flash lesen, Dateien auf der Karte lesen und schreiben. Sie ersetzen Hacktribes Befehle `0x52` bis `0x57`, die nur mit gehaltenem EXIT beim Einschalten antworten. Auf der blauen Electribe schreiben sie im RAM nur die Effekt-Presets. Mit FX SLOT macht die Electribe auf Anfrage einen freien Effektplatz hinter dem Menü frei, bis 100, bevor die App dort einen Effekt hinschreibt. Mit TRANSFER nennt der Rechner die Größe der Datei, die er schreibt; das Display zeigt damit den Fortschritt in Prozent.
 
 Siehe: [patcher.md](patcher.md) (Patch-Tabelle), `data/patches/blech-sysex.json`
 
@@ -331,7 +331,7 @@ Siehe: [linter.md](linter.md)
 
 ## Ladeanimation
 
-Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt. Ohne gültige Datei spielt Blechy. Sie läuft immer bis 100 %, auch wenn das Laden schneller ist, danach spielt ihre Schluss-Schleife, wenn sie eine hat, 1 Sekunde; erst dann kommt der Hauptbildschirm, höchstens 12 Sekunden nach dem Laden.
+Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt, auf der roten und der blauen, mit und ohne Karte. Ohne gültige Datei spielt Blechy. Sie läuft immer bis 100 %, auch wenn das Laden schneller ist, danach spielt ihre Schluss-Schleife, wenn sie eine hat, 1 Sekunde; erst dann kommt der Hauptbildschirm, höchstens 12 Sekunden nach dem Laden. Solange sie spielt, tun Tasten, Pads, Regler, Touchpad und MIDI nichts; die Ein/Aus-Taste wirkt wie immer.
 
 Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 

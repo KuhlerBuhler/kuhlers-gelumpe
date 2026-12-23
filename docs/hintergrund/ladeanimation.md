@@ -3,7 +3,7 @@
 Die Ladeanimation ist das Bild, das die Firmware beim Laden der Samples zeigt (zuerst [Blechy](../glossary.md#blechy), die eigene
 Figur des Projekts). Gebaut sind Kodieren, Dekodieren, Prüfen
 (`src/loading-anim.mjs`), der Dekoder in Python für die Emulator-Fälle (`tools/patch/loading_anim.py`), ein GIF-Dekoder für
-den Import (`src/gif.mjs`) und das Abspielen in der Firmware (`tools/patch/load_bar.py`, Hacktribe und rot). Die Datei liegt
+den Import (`src/gif.mjs`) und das Abspielen in der Firmware (`tools/patch/load_bar.py`, Hacktribe, rot und blau). Die Datei liegt
 auf der Karte, `KORG/blechtribe/Media/loading.blla`, die Firmware liest sie bei jedem Start (siehe unten). Die App
 macht die Datei im Bereich Design und schreibt sie auf die Karte oder als Download.
 
@@ -81,11 +81,55 @@ Laden hält die Animation den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kom
 der Loader mit einem Fehler (Kartenfehler), geht die Animation, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
 das Boot-Menü bleiben, wie sie sind.
 
+Solange die Animation spielt, auch über dem Hauptbildschirm, tun Tasten, Rad, Regler, Pads und Touchpad nichts: der
+Eingangsfilter der Script-Laufzeit fragt `lb_input` (Eintrag +12), sobald die Fragen des Starts (Boot-Menü, Ordner
+übernehmen, SAVE TO FLASH?) die Nachricht nicht genommen haben. So öffnet sich kein Menü unter der Animation. Eine Taste oder
+ein Pad, das unter der Animation gedrückt wurde, bleibt danach ohne Wirkung, bis es losgelassen ist; das Touchpad ebenso,
+solange die Berührung dauert. MIDI über DIN und USB tut in der Zeit nichts (`lb_midi`, im MIDI-Task an `0xC002B28C`, auf der blauen `0xC00283F8`, vor der
+Verarbeitung einer Nachricht), nur SysEx geht weiter: über SysEx spricht die App mit dem Gerät, es öffnet keinen Bildschirm.
+Die Ein/Aus-Taste ist ausgenommen: beim Laden schaltet sie nach 7 Sekunden Halten aus, ab dem Hauptbildschirm schaltet die
+Firmware selbst aus und speichert dabei die Global-Werte. Quelle: Messung (Emulator, `loadbar_cases.case_input_locked`), am
+Gerät nicht gemessen.
+
 Zeiten mit Blechy auf Hacktribe, Quelle: Messung (Emulator, `loadbar_cases.case_paced`), am Gerät nicht gemessen: ein Bild
 alle 80 ms (der Frame kommt alle 40 ms, ein neues Bild höchstens alle 50 ms). Mit Sample Swap (16 von 200 Samples) ist
 das Laden nach 2,5 s fertig, bei Bild 25; der Hauptbildschirm kommt bei 2,6 s, die Animation läuft bis Bild 100 (8,4 s),
 das Finale spielt 1,04 s darüber, bei 9,5 s ist der Hauptbildschirm zu sehen. Bei langsamem Laden (16 Samples zu 40 s)
 hält das Finale den Hauptbildschirm 1,03 s auf.
+
+## Ohne Karte und auf der blauen
+
+Ohne Karte oder ohne `e2sSample.all` lädt Korgs rote Firmware ihre Samples aus dem Flash, die blaue lädt ihre Wellen immer
+aus dem Flash, mit und ohne Karte, und ihre eigenen Samples aus `e2sSample.all` mitten in diesem Laden. Beides läuft vor dem
+Scheduler, also bevor die Oberfläche ihre Rahmen zeichnet. Die Animation spielt dort nach denselben Regeln wie oben: das
+Startbild steht noch 80 ms nach dem Beginn des Ladens (`START_MS`), dann kommt das erste Bild, ein neues Bild höchstens alle 50 ms, Schluss-Schleife, Halten über dem Hauptbildschirm,
+EXIT beim Einschalten lässt alles wie bei Korg. Hacktribe lädt ohne `e2sSample.all` nichts aus dem Flash, dort gibt es
+nichts zu zeigen.
+
+Wie: `bar_load` ersetzt den Aufruf des Flash-Laders im Start (rot `0xC002AE90`, blau `0xC0028080`). Korgs eigener Balken
+meldet seinen Fortschritt über zwei Starts (0 bis 50 und 50 bis 100 Prozent) und seine Schritte; diese vier Aufrufe gehen
+an `bar_init` und `bar_step`, die daraus Promille machen und statt des Balkens das Bild der Animation senden, alle 10 ms
+höchstens einmal. Die Zeit vor dem Scheduler kommt aus dem Timer 64P3 (TIM12, `0x01F0D010`, 150 Zählschritte je
+Mikrosekunde), denn der Tick des Betriebssystems steht dort noch; nach dem Laden läuft dieselbe Uhr mit dem Tick weiter
+(`C_OFF`). Auf der blauen zählen die eigenen Samples mit: der Fortschritt teilt durch das Gewicht des Flash-Ladens plus die
+Größe von `e2sSample.all`, die `user_samples` nach jedem Block meldet (`bar_progress`, Einsprung am Anfang des Abschnitts).
+Quelle: Messung im Emulator; am Gerät nicht gemessen, ob der Timer vor dem Scheduler genauso läuft (abgeleitet: die
+Firmware wartet beim Laden selbst über ihn, `0xC0011FF8`).
+
+Auf der roten liest der Start ohne `e2sSample.all` die Karte nicht vor dem Scheduler (dort hängt das Lesen, siehe unten),
+also spielt dann Blechy, auch wenn `Media/loading.blla` auf der Karte liegt. Die blaue liest die Datei am Beginn des
+Flash-Ladens (`bar_card`, rund 26 ms mit dem Einbinden der Karte, Quelle: Messung im Emulator). Während der Start
+dabei auf die Karte wartet, hält die Oberfläche ihren ersten Bildschirm zurück, bis das Flash-Laden durch ist (`ui_gate` an
+`0xC00282E0`), wie in Korgs Ablauf: so zeigen die LEDs des Parts, etwa MFX SEND, das Pattern, das der Start danach
+einsetzt (Quelle: Messung im Emulator, `plugin_api23:mfxSend_like_the_key`). Das Fenster der blauen für ein
+übersprungenes eigenes Sample wartet deshalb, bis die Bildschirme der Oberfläche stehen (`ui_built` an `0xC0028324`),
+und geht dann auf (Quelle: Messung im Emulator, `user_samples_cases`, Fälle `window_*`).
+
+Zeiten im Emulator (Quelle: Messung, `loadbar_cases.case_no_card`, `loadbar_synth_cases`, `splash_cases`): dort ist das
+Flash-Laden nach etwa 1 ms durch, das erste Bild kommt deshalb erst mit den Rahmen der Oberfläche. Rot ohne Karte steht das
+Startbild von 91 bis 433 ms, Hauptbildschirm nach 634 ms, mit 350 Wellen im Flash nach 3,2 s; blau ohne Karte erstes Bild
+nach 312 ms, mit Karte nach 352 ms. Mit Karte und `e2sSample.all` steht das Startbild auf der roten bis 482 ms. Wie lange
+das Flash-Laden am Gerät dauert, ist nicht gemessen.
 
 Nach dem Wechsel auf den Hauptbildschirm zeigt der Emulator 40 bis 100 ms lang Mischbilder, Quelle: Messung (Emulator,
 PR #859), am Gerät nicht gemessen. `loadbar_cases.py` lässt dafür bis 150 ms nach dem Hauptbildschirm Bilder zu, die
@@ -105,8 +149,8 @@ Die Prüfung läuft einmal über alle Listen, ihre Kosten wachsen höchstens mit
 
 ## In der Firmware
 
-Der Bereich `0xC01A6000` bis `0xC01ADF00` ist `FF` in allen drei Abbildern (Sample Swap nutzt ihn nicht). Auf Hacktribe und rot gehört er dem Ladebalken, auf
-blau bleibt er Reserve der Laufzeit:
+Der Bereich `0xC01A6000` bis `0xC01ADF00` ist `FF` in allen drei Abbildern (Sample Swap nutzt ihn nicht) und gehört auf allen
+der Ladeanimation, auf der blauen an denselben Adressen (`load-bar-synth`, gebaut mit `load_bar.py --build synth`):
 
 | Bereich | Inhalt |
 |---|---|
@@ -115,7 +159,9 @@ blau bleibt er Reserve der Laufzeit:
 | `0xC01ABF00` bis `0xC01AC620` | Code: Prüfen, Abspielen, Zählen der Lesevorgänge (dahinter liegt ein Teil des Easter-Egg-Samples) |
 | `0xC01AC800` + 0x40 | RAM: welche Animation, gezeigtes Bild, gelesene Bytes, Rate, gezeigter Fortschritt |
 | `0xC01ACC00` + 0x400 | RAM: das Fortschritts-Bild auf dem Schirm |
-| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
+| `0xC0181F00` + 0x60 | RAM: Zustand der Animation und ihrer Uhr |
+| `0xC01D8000` bis `0xC01D8800` | Code für alle Builds: die Rahmen, die Uhr, das Laden aus dem Flash (`bar_load`, `bar_init`, `bar_step`, `bar_progress`), die Sperre der Eingaben (`lb_input`) und von MIDI (`lb_midi`) |
+| `0xC01AD000` bis `0xC01AD200` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), der Sprung zu `lb_input` für die Eingaben während der Animation (Eintrag +12), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
 
 ## Von der Karte
 
@@ -170,7 +216,10 @@ beginnt transparent (wie im Browser). Geprüft gegen das bekannte 10 x 10 Beispi
 JS-Encoder, braucht node; dazu Standard-Blechy Bild für Bild gegen `load_bar.compose_reference`). Die Emulator-Fälle
 stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`, `case_paced`: schneller Start mit Sample Swap zeigt
 jedes Bild bis zum letzten der Reihe nach und hält den Hauptbildschirm, bis das Finale 1 Sekunde über dem letzten Bild gespielt
-hat; langsamer Start: dasselbe Finale nach dem Laden).
+hat; langsamer Start: dasselbe Finale nach dem Laden; `case_input_locked`: Taste, Rad, Regler, Pad, Touchpad und MIDI über
+DIN und USB ändern unter der Animation nichts, SysEx bekommt Antwort, eine über das Ende gehaltene Taste wirkt nicht, danach
+geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und für die blaue in
+`tools/emu/loadbar_synth_cases.py` (mit Karte, ohne Karte, ohne Datei, EXIT, eigene Datei, gesperrte Eingaben).
 
 ## In der App
 
@@ -199,11 +248,11 @@ hat; langsamer Start: dasselbe Finale nach dem Laden).
   kann der Browser nicht in Ordner schreiben, kommt die Datei als Download. "Herunterladen" gibt sie direkt. Beides merkt sich
   die Datei im Browser, damit die Seite sie beim nächsten Mal wieder zeigt. "Leeren" leert die Seite und vergisst die Datei,
   die Datei auf der Karte bleibt.
-- **Über USB:** ist eine rote Electribe mit BLECHTRIBE am Kabel (INFO-Flag `0x8000`), steht daneben "Per USB auf die
-  Electribe". Die App schreibt `loading.blla` blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit Bit 30 und 29,
+- **Über USB:** ist eine Electribe mit BLECHTRIBE am Kabel (INFO-Flag `0x8000`), steht daneben "Per USB auf die
+  Electribe"; auf der blauen nur, wenn ihre Firmware die Ladeanimation hat (die App liest beim Verbinden das erste Wort bei
+  `0xC01D8000`, ein Sprung heißt ja). Die App schreibt `loading.blla` blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit Bit 30 und 29,
   [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach vergleicht sie die
   Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in `src/usb-update.mjs`). Die Seite
-  Startbild hat denselben Knopf für `splash.bmp`, auch auf der blauen; die blaue spielt keine Ladeanimation, dort fehlt er
-  hier. Gemessen im Emulator, am Gerät offen.
+  Startbild hat denselben Knopf für ein Startbild (`<Name>.bmp`). Gemessen im Emulator, am Gerät offen.
 
 Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.
