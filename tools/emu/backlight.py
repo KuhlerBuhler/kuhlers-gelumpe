@@ -52,6 +52,10 @@ class Backlight:
         for pin, bit in zip(self.pins, PINS):
             pin.change(t_ns, bool(state & bit))
 
+    def state(self):
+        """The bits of MASK as last written."""
+        return sum(bit for pin, bit in zip(self.pins, PINS) if pin.level)
+
     def off(self, t_ns):
         """Power gone: the light is dark."""
         self.pins = [Pin(False, t_ns) for _ in PINS]

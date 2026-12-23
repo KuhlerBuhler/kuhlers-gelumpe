@@ -415,7 +415,8 @@ und packt die App nach `src-tauri/target/release/bundle/`. PyInstaller kann nich
 Ziel wird auf seinem eigenen System gebaut, mit der Version aus `npm run release -- prepare`.
 `node tools/emu/sidecar-smoke.mjs` startet das gebaute Sidecar und schickt ihm eine Kurzprüfung mit
 zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500 nennt das
-fehlende Modul. CI macht das nach jedem Sidecar-Build.
+fehlende Modul. Dazu verlangt es den Selbsttest des Dienstes und die Emulator-Schleife aus der mitgelieferten C-Bibliothek.
+CI macht das nach jedem Sidecar-Build.
 
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
@@ -427,7 +428,8 @@ Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut
 Kommandozeile am Gerät benutzt.
 
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
-Python 3.10+ (die venv und PyInstaller legt der Build selbst an).
+Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und ein C-Compiler (`cc` oder `gcc`, sonst der aus `CC`) für die
+Schleife des Emulators ([Tempo des Emulators](emulator.md#tempo-des-emulators)).
 
 | System | Zusätzlich einmalig | Befehl | Datei |
 |---|---|---|---|

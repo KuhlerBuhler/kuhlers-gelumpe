@@ -74,7 +74,7 @@ jobs:
           apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
           ls -l "$apk"
           unzip -l "$apk" > "$RUNNER_TEMP/apk.txt"
-          for f in assets/emulator.zip lib/arm64-v8a/lib{python3.14,unicorn,gelumpe_arm_tick,gelumpe_blackfin_channel,gelumpe_starter}.so; do
+          for f in assets/emulator.zip lib/arm64-v8a/lib{python3.14,unicorn,gelumpe_arm_core,gelumpe_arm_tick,gelumpe_blackfin_channel,gelumpe_starter}.so; do
             grep -F "$f" "$RUNNER_TEMP/apk.txt"
           done
       - uses: actions/upload-artifact@v7
