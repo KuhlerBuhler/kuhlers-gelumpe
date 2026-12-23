@@ -179,6 +179,64 @@ test("an existing cookie restores on startup and reopening a tab without trustin
   f.assertErrors();
 });
 
+test("profile draft saves three links and previews them in one row on wide screens", async () => {
+  const f = await configuredPage({ persisted: true }), { page } = f;
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const open = async () => {
+    await page.click("#cee-account-button");
+    await page.click("#cee-account-menu-profile");
+  };
+  await page.goto(`${website}/#start`);
+  await open();
+  const dialog = page.locator("#cee-profile-dialog");
+  const bio = dialog.getByLabel("Kurzbeschreibung");
+  const add = dialog.getByRole("button", { name: "Link hinzufügen" });
+  await bio.fill("Electribe und Live-Sets");
+  for (const [index, title] of ["Musik", "Plugins", "Live-Sets"].entries()) {
+    await add.click();
+    await dialog.getByLabel("Linktitel").nth(index).fill(title);
+    await dialog.getByLabel("Linkadresse").nth(index).fill(`https://example.com/${index}`);
+  }
+  assert.equal(await add.isDisabled(), true);
+  assert.equal(await dialog.locator("form").evaluate(form => (
+    Boolean(form.querySelector("textarea").compareDocumentPosition(form.querySelector("ul")) & Node.DOCUMENT_POSITION_FOLLOWING)
+  )), true);
+  const previewTab = dialog.getByRole("tab", { name: "Vorschau" });
+  const preview = dialog.locator("#cee-profile-preview");
+  await previewTab.click();
+  assert.equal(await preview.locator(".cee-profile-name").textContent(), "PRIVATE-CREATOR");
+  assert.equal(await preview.locator(".cee-profile-bio").textContent(), "Electribe und Live-Sets");
+  const links = preview.getByRole("link");
+  assert.deepEqual(await links.allTextContents(), ["Musik", "Plugins", "Live-Sets"]);
+  const positions = await links.evaluateAll(nodes => nodes.map(node => {
+    const { x, y } = node.closest("li").getBoundingClientRect();
+    return { x, y };
+  }));
+  assert.equal(new Set(positions.map(({ y }) => y)).size, 1);
+  assert.ok(positions[0].x < positions[1].x && positions[1].x < positions[2].x);
+  assert.equal(await preview.evaluate(panel => (
+    Boolean(panel.querySelector("p").compareDocumentPosition(panel.querySelector("ul")) & Node.DOCUMENT_POSITION_FOLLOWING)
+  )), true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), true);
+  assert.equal(await links.evaluateAll(nodes => new Set(nodes.map(node => node.closest("li").getBoundingClientRect().y)).size), 3);
+  await dialog.getByRole("tab", { name: "Bearbeiten" }).click();
+  await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.reload();
+  await open();
+  assert.equal(await bio.inputValue(), "Electribe und Live-Sets");
+  await previewTab.click();
+  assert.deepEqual(await links.allTextContents(), ["Musik", "Plugins", "Live-Sets"]);
+  await dialog.getByRole("button", { name: "Schließen", exact: true }).click();
+  await page.click("#cee-account-button");
+  await page.click("#cee-account-menu-manage");
+  await page.click("#cee-account-delete");
+  await page.locator("dialog[open]").getByRole("button", { name: "Konto löschen", exact: true }).click();
+  await page.locator("#cee-account-login").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("cee.profile.draft.1563936335411019856")), null);
+  f.assertErrors();
+});
+
 test("the account menu signs out in place and starts the Discord login flow", async () => {
   const f = await configuredPage({ persisted: true }), { page, requests } = f;
   await page.goto(`${website}/#start`);
