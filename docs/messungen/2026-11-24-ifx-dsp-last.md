@@ -276,3 +276,28 @@ dieselbe Ausgabe wie ein frisch geladener Effekt, ohne Rest-Echo (HT und
 Blau, je rund 3020 Hintergrund-Aufrufe). Längere Beobachtungen scheitern im
 Worker schon am unveränderten Programm: mit Typ 17 erreicht dessen
 Rahmenaufruf nach rund 5170 Null-Samples den Eingangs-Haltepunkt nicht mehr.
+
+## Nachtrag 23. Dezember: kürzerer Pfad je Part und Sample
+
+Alle Werte aus dem QEMU-Worker, kein Gerät, mit der BLECH-Röhrenkurve
+(`tube-curve.json`, blau `tube-curve-synth.json`), 16 Parts mit Typ 22.
+Quelle: Messung (`tools/dsp/ifx_quiet_qemu.py`, Budget-Ablauf).
+
+| | HT/Rot | Blau |
+|---|---|---|
+| Original | 9454 | 9346 |
+| gepatcht, alle Ruhezähler gesättigt | 10110 | 10002 |
+| gepatcht, ungünstigstes Sample (Einschaltrampe und neue Maske) | 10502 | 10394 |
+| Maskenwechsel | bis 10230 | bis 10122 |
+| alle IFX aus | 7124 | 7048 |
+
+Der Monitor läuft ganz im L1-Code: ein Vergleich der ARM-Maske mit der
+zuletzt übernommenen, dann ein Zählerschritt gegen eine Obergrenze je Part
+(`STATE + 0x180`, 240000 bei gesetztem Bit, sonst 0). Nur ein Maskenwechsel
+springt in den SDRAM-Code, der neue Zähler zurücksetzt und die Obergrenzen
+neu schreibt. Beide Einsprünge sichern ASTAT nicht mehr: an beiden Stellen
+schreibt der Originalcode CC, bevor er es wieder liest. Der Effekt-Dispatcher
+prüft in den ersten zwei Samples einer Einschaltrampe Wort 92 und
+`STATE + 0x1c` wieder im L1. Über alle 18 Insert-Typen bleibt das
+ungünstigste Sample mindestens 250 Zyklen (HT/Rot) und 358 Zyklen (Blau) unter
+dem Budget von 10752; Typ 22 ist der teuerste.
