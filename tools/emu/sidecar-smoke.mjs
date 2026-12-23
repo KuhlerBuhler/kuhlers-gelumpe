@@ -5,7 +5,8 @@
  *   node tools/emu/sidecar-smoke.mjs [binary]
  *
  * Two all-zero files, no Korg bytes: check.py and its case modules load first, then zeros are no firmware (400).
- * A module the freeze left out is a 500 (server.py).
+ * A module the freeze left out is a 500 (server.py). GELUMPE_EMBEDDED makes the service test itself at the start: Unicorn has
+ * to run, and the emulator's inner loop has to come from the C library in the bundle (arm_core.c), else it is several times slower.
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -21,7 +22,7 @@ const binary = process.argv[2] || join(dir, readdirSync(dir).find(f => f.startsW
 const temp = mkdtempSync(join(tmpdir(), "gelumpe-sidecar-"));
 let log = "";
 const service = spawn(binary, ["--port", String(PORT), "--sd-dir", join(temp, "sd"), "--ephemeral", "--parent-pid", String(process.pid)],
-  { env: { ...process.env, E2_EMU_TOKEN: TOKEN } });
+  { env: { ...process.env, E2_EMU_TOKEN: TOKEN, GELUMPE_EMBEDDED: "1" } });
 service.stdout.on("data", d => { log += d; });
 service.stderr.on("data", d => { log += d; });
 let exited = null;
@@ -46,5 +47,9 @@ const r = await fetch(`http://127.0.0.1:${PORT}/check?quick=1`, {
   method: "POST", headers: { "X-Emu-Token": TOKEN }, body: new Uint8Array(2 * VSB_SIZE),
 });
 const text = await r.text();
-done(r.status === 400, `POST /check?quick=1 with zeros: ${r.status} ${text}` +
-  (r.status === 400 ? "\nThe check and its case modules load." : "\nExpected 400 (no firmware) after the imports."));
+if (r.status !== 400) done(false, `POST /check?quick=1 with zeros: ${r.status} ${text}\nExpected 400 (no firmware) after the imports.`);
+
+const { selftest, helpers } = await (await fetch(`http://127.0.0.1:${PORT}/status`, { headers: { "X-Emu-Token": TOKEN } })).json();
+const ok = selftest?.ok === true && helpers?.arm_core === "prebuilt";
+done(ok, `POST /check?quick=1 with zeros: 400. The check and its case modules load.\n` +
+  `Self-test ${JSON.stringify(selftest)}, C helpers ${JSON.stringify(helpers)}${ok ? "" : "\nExpected ok and arm_core prebuilt."}`);

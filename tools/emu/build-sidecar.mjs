@@ -8,13 +8,16 @@
  * (tools/emu/requirements-build.txt; installed here if missing). The result
  * is src-tauri/binaries/Gelumpe Emulator-<target triple>, the name Tauri expects
  * for an external binary. No firmware goes in: the binary is only the code.
+ * Needs a C compiler for the emulator's inner loop (arm_core.c): CC, else cc or gcc.
  */
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pythonEnv, targetTriple } from "./python-env.mjs";
 import { clearCfgInFile } from "./pe-flags.mjs";
-import { ROOT, data, modules } from "./bundle-files.mjs";
+import { ROOT, data, desktopNative, modules } from "./bundle-files.mjs";
 import { ensureRuntimePatches } from "../patch/ensure-runtime.mjs";
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
@@ -53,6 +56,23 @@ if (stamp.error || stamp.status !== 0 || !/^[0-9a-f]{64}$/.test(stamp.stdout.tri
   process.exit(1);
 }
 writeFileSync(`${work}/source-hash.txt`, stamp.stdout.trim());
+// The C helpers, built here because the user's computer has no compiler; the source's SHA-256 inside tells native_build.py that
+// the library belongs to the source beside it.
+const cc = process.env.CC || ["cc", "gcc"].find(name => !spawnSync(name, ["--version"]).error);
+if (!cc) {
+  console.error("Kein C-Compiler gefunden (cc oder gcc). Mit CC einen angeben.");
+  process.exit(1);
+}
+const ccFlags = win ? ["-static-libgcc"]
+  : process.platform === "darwin" ? (triple.startsWith("x86_64") ? ["-arch", "x86_64", "-mmacosx-version-min=10.13"] : ["-arch", "arm64", "-mmacosx-version-min=11.0"]) : [];
+const helpers = desktopNative.map(source => {
+  const name = basename(source, ".c"), stampFile = `${work}/${name}-hash.c`, library = `${work}/libgelumpe_${name}.so`;
+  const digest = createHash("sha256").update(readFileSync(ROOT + source)).digest("hex");
+  // Marked for export on Windows: once arm_core.c marks its own functions, GCC exports nothing that is not marked.
+  writeFileSync(stampFile, `${win ? "__declspec(dllexport) " : ""}const char gelumpe_source_sha256[] = "${digest}";\n`);
+  run(cc, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", ...ccFlags, "-o", library, ROOT + source, stampFile]);
+  return { source, library };
+});
 // Unicorn loads only its shared library (unicorn.dll, libunicorn.so.2, libunicorn.2.dylib) from unicorn/lib; the wheel also
 // carries the static library (unicorn.lib 48 MB on Windows, libunicorn.a 31 MB on Linux), which stays out.
 // --collect-binaries misses libunicorn.so.2: its patterns know lib*.so, not a versioned name.
@@ -83,6 +103,7 @@ run(...command(python, [
   // display font for the power-off and card-error pictures, and the runtime's assembler sources (script_hooks.build).
   ...data.flatMap(([source, target]) => ["--add-data", `${ROOT}${source}${sep}${target}`]),
   "--add-data", `${work}/source-hash.txt${sep}.`,
+  ...helpers.flatMap(({ source, library }) => ["--add-data", `${ROOT}${source}${sep}.`, "--add-binary", `${library}${sep}.`]),
   path("server.py"),
 ]));
 

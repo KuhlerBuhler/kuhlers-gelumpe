@@ -5,7 +5,7 @@ import { posix } from "node:path";
 import { spawnSync } from "node:child_process";
 import { emuPython } from "./support/emu.mjs";
 import { fileURLToPath } from "node:url";
-import { data, modules as folders, native } from "../tools/emu/bundle-files.mjs";
+import { data, desktopNative, modules as folders, native } from "../tools/emu/bundle-files.mjs";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
 // module puts on sys.path and the build leaves out is a module missing at run time, and every export check fails.
@@ -78,7 +78,18 @@ test("build-sidecar passes the shared list on, and every file in it exists", () 
   const build = read(`${emu}/build-sidecar.mjs`);
   assert.match(build, /\.\.\.modules\.flatMap\(folder => \["--paths", ROOT \+ folder\]\)/);
   assert.match(build, /\.\.\.data\.flatMap\(\(\[source, target\]\) => \["--add-data", `\$\{ROOT\}\$\{source\}\$\{sep\}\$\{target\}`\]\)/);
-  for (const rel of [...folders, ...native, ...data.map(([source]) => source)]) assert.ok(existsSync(root + rel), rel);
+  for (const rel of [...folders, ...native, ...desktopNative, ...data.map(([source]) => source)]) assert.ok(existsSync(root + rel), rel);
+});
+
+// Without arm_core.c in the bundle the app's emulator falls back to the Python loop, several times slower, and nothing says so.
+test("build-sidecar compiles the emulator's inner loop and bundles it with its source", () => {
+  assert.ok(desktopNative.includes(`${emu}/arm_core.c`));
+  assert.ok(native.includes(`${emu}/arm_core.c`), "the Android app ships it too");
+  const build = read(`${emu}/build-sidecar.mjs`);
+  assert.match(build, /desktopNative\.map\(source =>/);
+  assert.match(build, /"--add-data", `\$\{ROOT\}\$\{source\}\$\{sep\}\.`, "--add-binary", `\$\{library\}\$\{sep\}\.`/);
+  assert.match(build, /win \? "__declspec\(dllexport\) " : ""\}const char gelumpe_source_sha256/, "on Windows the checksum is exported like the functions");
+  assert.match(read(`${emu}/sidecar-smoke.mjs`), /helpers\?\.arm_core === "prebuilt"/);
 });
 
 // Frozen, a module's __file__ sits in PyInstaller's temporary folder (on Windows %LOCALAPPDATA%\Temp\_MEIxxxx\mod.py), so

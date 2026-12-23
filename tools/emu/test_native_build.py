@@ -48,6 +48,14 @@ class NativeBuild(unittest.TestCase):
         self.assertEqual(native_build.ways(), {"toy": "prebuilt"})
 
     @unittest.skipUnless(CC, "no C compiler")
+    def test_the_frozen_service_loads_the_helper_from_its_bundle(self):
+        self.prebuild(self.digest())
+        del os.environ["GELUMPE_NATIVE_DIR"]            # setUp's patch puts the environment back
+        with mock.patch.dict(os.environ, {"CC": "/nonexistent/cc"}), mock.patch.object(sys, "_MEIPASS", str(self.native), create=True):
+            self.assertEqual(native_build.library(self.source).toy(), 2)
+        self.assertEqual(native_build.ways(), {"toy": "prebuilt"})
+
+    @unittest.skipUnless(CC, "no C compiler")
     def test_a_prebuilt_helper_of_another_source_is_not_used(self):
         self.prebuild("0" * 64)
         self.assertEqual(native_build.library(self.source).toy(), 1)
