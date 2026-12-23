@@ -3253,7 +3253,7 @@ export default {
   "rescue.help.write.1": "Was du am Gerät im Menü BLECH änderst, gilt sofort, liegt aber erst im Arbeitsspeicher. Damit es nach dem Ausschalten bleibt, drück auf der Seite WRITE.",
   "rescue.help.write.2": "Die Einstellungen schreibt BLECHTRIBE auf die SD-Karte, sie muss dafür in der Electribe stecken.",
   "rescue.help.splash.1": "Unter {splash} machst du aus einem Bild ein Startbild: 128 mal 64 Pixel, schwarz und weiß. Schreib es dort direkt auf die Karte, oder lade die Datei herunter und leg sie in diesen Ordner:",
-  "rescue.help.splash.2": "Zum Startbild machst du es am Gerät unter Menü -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT, zu sehen ist es ab dem nächsten Start. Die Ladeanimation der roten Electribe liegt als loading.blla im selben Ordner.",
+  "rescue.help.splash.2": "Zum Startbild machst du es am Gerät unter Menü -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT, zu sehen ist es ab dem nächsten Start. Die Ladeanimation liegt als loading.blla im selben Ordner.",
   "rescue.help.done.1": "Super. Meld dich einfach nochmal, wenn was hakt.",
   "rescue.answer.whichFolder": "In welchen Ordner kommt die Datei?",
   "rescue.answer.emuNotRunning": "Der Emulator läuft nicht",

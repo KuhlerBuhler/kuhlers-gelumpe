@@ -18,6 +18,7 @@ export const CHAINS = {
     { id: "after-rescue-paths", sites: [0xC002ADAC] },
     { id: "card-mount", sites: [0xC002AE60] },
     { id: "doom-select", sites: [0xC002AE64] },
+    { id: "flash-load", sites: [0xC002AE90] },                       // the load of the PCM from the flash (synth 0xC0028080)
     { id: "first-pattern", sites: [0xC002AF40] },
     { id: "before-sample-load", sites: [0xC0038D34] },
     { id: "sample-load", sites: [0xC0038D60, 0xC00366D4, 0xC00362FC, 0xC003635C] },
@@ -177,6 +178,8 @@ export const CHAINS = {
   "note-capacity": [{ id: "voice-mode", sites: [0xC005A884] }],
   "pad-input": [{ id: "busy-gate", sites: [0xC0044888] }],
   "command-end": [{ id: "busy-clear", sites: [0xC002D81C] }],
+  // the loading bar's init and step in the load from the flash (tools/patch/load_bar.py:bar_init, bar_step)
+  "load-bar": [{ id: "init", sites: [0xC004D8B4, 0xC004DCD0] }, { id: "step", sites: [0xC004D81C, 0xC004D928] }],
   "frame": [
     { id: "frame-call", sites: [0xC00836F0] },
     { id: "screen-tick", sites: [0xC00836F8] },

@@ -3197,7 +3197,7 @@ export default {
   "rescue.help.write.1": "Wat je op het apparaat in het menu BLECH wijzigt, geldt meteen, maar staat alleen in het geheugen. Om het na uitzetten te houden druk je op de pagina op WRITE.",
   "rescue.help.write.2": "BLECHTRIBE schrijft de instellingen naar de SD-kaart, die moet dus in de Electribe zitten.",
   "rescue.help.splash.1": "Onder {splash} maak je van een afbeelding een startscherm: 128 bij 64 pixels, zwart-wit. Schrijf hem daar direct naar de kaart, of download het bestand en zet het in deze map:",
-  "rescue.help.splash.2": "Om er het startscherm van te maken, ga je op het apparaat naar Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT; je ziet hem vanaf de volgende start. De laadanimatie van de rode Electribe hoort in dezelfde map als loading.blla.",
+  "rescue.help.splash.2": "Om er het startscherm van te maken, ga je op het apparaat naar Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT; je ziet hem vanaf de volgende start. De laadanimatie hoort in dezelfde map als loading.blla.",
   "rescue.help.done.1": "Mooi. Kom gewoon terug als er iets hapert.",
   "rescue.answer.whichFolder": "In welke map komt het bestand?",
   "rescue.answer.emuNotRunning": "De emulator draait niet",

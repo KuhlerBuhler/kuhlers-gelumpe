@@ -3197,7 +3197,7 @@ export default {
   "rescue.help.write.1": "To, co zmienisz w urządzeniu w menu BLECH, działa od razu, ale jest tylko w pamięci. Żeby zostało po wyłączeniu, naciśnij na stronie WRITE.",
   "rescue.help.write.2": "BLECHTRIBE zapisuje ustawienia na karcie SD, więc musi być w Electribe.",
   "rescue.help.splash.1": "W {splash} zamieniasz obraz w ekran startowy: 128 na 64 piksele, czarno-biały. Zapisz go tam prosto na kartę albo pobierz plik i włóż go do tego folderu:",
-  "rescue.help.splash.2": "Aby był ekranem startowym, wejdź na urządzeniu w Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT; zobaczysz go od następnego startu. Animacja ładowania czerwonej Electribe trafia do tego samego folderu jako loading.blla.",
+  "rescue.help.splash.2": "Aby był ekranem startowym, wejdź na urządzeniu w Menu -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT; zobaczysz go od następnego startu. Animacja ładowania trafia do tego samego folderu jako loading.blla.",
   "rescue.help.done.1": "Super. Wróć, gdy coś będzie nie tak.",
   "rescue.answer.whichFolder": "Do którego folderu trafia plik?",
   "rescue.answer.emuNotRunning": "Emulator nie działa",

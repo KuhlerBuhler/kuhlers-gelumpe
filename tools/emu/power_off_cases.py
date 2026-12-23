@@ -91,10 +91,14 @@ def has_emergency(payload):
 
 
 def has_load_bar(payload):
-    """True when the frame function's tail call goes into the loading animation's code (load_bar.FLUSH)."""
-    word = struct.unpack_from("<I", payload, load_bar.FLUSH - IMAGE)[0]
-    off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
-    return word >> 24 == 0xEA and load_bar.CODE_AT <= load_bar.FLUSH + 8 + (off << 2) < load_bar.CODE_END
+    """True when the frame function's tail call goes into the loading animation's code (load_bar.FLUSH, on the blue its twin)."""
+    for flush in (load_bar.FLUSH, synthaddr.tr(load_bar.FLUSH)):
+        word = struct.unpack_from("<I", payload, flush - IMAGE)[0]
+        off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
+        target = (flush + 8 + (off << 2)) & 0xFFFFFFFF
+        if word >> 24 == 0xEA and (load_bar.CODE_AT <= target < load_bar.CODE_END or load_bar.BAR_CODE <= target < load_bar.BAR_CODE_END):
+            return True
+    return False
 
 
 def reverted(payload):

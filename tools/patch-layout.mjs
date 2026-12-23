@@ -142,6 +142,7 @@ function pinnedPlaces(windows) {
     reserved("script_hooks", "MORE3_START", "src/remote.mjs"),
     reserved("script_hooks", "MORE_START", "src/remote.mjs"),
     reserved("blech_sysex", "CODE_AT", "src/firmware.mjs"),
+    reserved("load_bar", "BAR_CODE", "src/session.mjs"),
     { at: "0xC0174000", size: 0x4000, builds: BUILDS, by: "data/map/firmware.mjs" },
     { at: "0xC0178000", size: 0x4000, builds: BUILDS, by: "data/map/firmware.mjs" },
     { at: "0xC017C000", size: 0x200, builds: BUILDS, by: "data/map/firmware.mjs" },
