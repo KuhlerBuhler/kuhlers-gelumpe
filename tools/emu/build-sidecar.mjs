@@ -68,7 +68,8 @@ const ccFlags = win ? ["-static-libgcc"]
 const helpers = desktopNative.map(source => {
   const name = basename(source, ".c"), stampFile = `${work}/${name}-hash.c`, library = `${work}/libgelumpe_${name}.so`;
   const digest = createHash("sha256").update(readFileSync(ROOT + source)).digest("hex");
-  writeFileSync(stampFile, `const char gelumpe_source_sha256[] = "${digest}";\n`);
+  // Marked for export on Windows: once arm_core.c marks its own functions, GCC exports nothing that is not marked.
+  writeFileSync(stampFile, `${win ? "__declspec(dllexport) " : ""}const char gelumpe_source_sha256[] = "${digest}";\n`);
   run(cc, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", ...ccFlags, "-o", library, ROOT + source, stampFile]);
   return { source, library };
 });

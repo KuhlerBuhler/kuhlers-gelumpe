@@ -87,6 +87,7 @@ test("build-sidecar compiles the emulator's inner loop and bundles it with its s
   const build = read(`${emu}/build-sidecar.mjs`);
   assert.match(build, /desktopNative\.map\(source =>/);
   assert.match(build, /"--add-data", `\$\{ROOT\}\$\{source\}\$\{sep\}\.`, "--add-binary", `\$\{library\}\$\{sep\}\.`/);
+  assert.match(build, /win \? "__declspec\(dllexport\) " : ""\}const char gelumpe_source_sha256/, "on Windows the checksum is exported like the functions");
   assert.match(read(`${emu}/sidecar-smoke.mjs`), /helpers\?\.arm_core === "prebuilt"/);
 });
 
