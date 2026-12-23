@@ -664,6 +664,30 @@ test("patcher: while the check runs the bar and the groups follow the service's 
   }
 });
 
+test("patcher: a cancelled check leaves no result and can be run again", async () => {
+  const page = await patcherPage();
+  fake.hooks.checkDelayMs = 60_000;
+  try {
+    await drop(page, await makeFirmware());
+    await page.click("#cee-patch-next");
+    await ackHt(page);
+    await page.click("#cee-patch-next");
+    assert.equal(await page.locator("#cee-patch-cancel").isVisible(), false, "nothing to cancel yet");
+    await page.click("#cee-patch-run");
+    await page.click("#cee-patch-cancel");
+    await page.locator("#cee-patch-cancel").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#cee-patch-bar").isVisible(), false);
+    assert.equal(await page.locator("#app-toasts .cee-toast").count(), 0, "no red result");
+    assert.equal(await page.isDisabled("#cee-patch-download"), true, "an unchecked copy is not offered");
+    fake.hooks.checkDelayMs = 0;
+    await page.click("#cee-patch-run");
+    await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    fake.hooks.checkDelayMs = 0;
+  }
+});
+
 test("patcher: with no emulator service the check cannot run and the reason is shown", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu=1:${TOKEN}`);

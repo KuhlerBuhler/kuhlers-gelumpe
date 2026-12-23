@@ -18,6 +18,11 @@ bestätigte Rolle. Jeder hat ein eigenes Konto. Ein Moderator ist nicht automati
 Der Administrator wird über eine Liste von Discord-Kennungen in der Server-Konfiguration festgelegt;
 eine Einstellung im Browser kann diese Berechtigung nicht erteilen.
 
+„Mein Profil“ öffnet den privaten Profilentwurf. Der Name kommt von Discord. Kurzbeschreibung und
+bis zu drei Links bleiben im lokalen App-Speicher. In der Vorschau stehen die Linkkarten unter
+der Kurzbeschreibung, bei genügend Platz nebeneinander. Abmelden blendet den Entwurf aus.
+Beim Löschen des Kontos entfernt die App auch den Entwurf auf diesem Gerät.
+
 Die Sitzung gilt höchstens 30 Tage ab Anmeldung. Benutzung und Neuladen verlängern diese Frist
 nicht. Beim Start stellt die App die Anmeldung wieder her und lässt Identität und Rechte erneut
 vom Server bestätigen. Eine abgelaufene oder widerrufene Sitzung wird verworfen; bei einem

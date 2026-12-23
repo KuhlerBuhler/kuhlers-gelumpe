@@ -293,6 +293,15 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   ]);
   const bar = el("div", { className: "ui-progress cee-patch-bar", id: "cee-patch-bar", hidden: true });
   const groupList = el("ul", { className: "cee-patch-groups", id: "cee-patch-groups", hidden: true });
+  const cancel = el("button", { type: "button", className: "btn", id: "cee-patch-cancel", textContent: t("common.cancel"), hidden: true });
+  cancel.addEventListener("click", async () => {
+    cancel.disabled = true;
+    // again until the check is over: the first one may come before the service has the files
+    while (flow.phase === "checking") {
+      await emulator.cancelCheck().catch(() => {});
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  });
   const checkList = el("ul", { className: "ui-list", id: "cee-patch-checks" });
   // a red test keeps its way to the Blechy page after the toast is gone
   const failRescue = el("a", { className: "cee-text-link", id: "cee-patch-fail-rescue", href: "#rescue", textContent: t("nav.rescue") });
@@ -430,7 +439,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const panels = [
     [sourceBox, korg, fetchHtBox, drop, ownHint, goalHint, verdictBox],
     [htWarn, blechBox, routeBox, deviceBox, plan, synthSet, blueHacktribe],
-    [testBox, bar, note, groupList, failHelp, checksBox],
+    [testBox, bar, note, cancel, groupList, failHelp, checksBox],
     [target, cardBox, result, usbNote, saveNote, bootBox, done],
   ].map((children, i) => el("div", { className: "cee-patch-panel", id: `cee-patch-step-${i + 1}`, tabIndex: -1, hidden: i > 0 }, children));
   const back = el("button", { type: "button", className: "btn", id: "cee-patch-back", textContent: t("patcher.back"), hidden: true });
@@ -649,6 +658,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   function renderProgress(can) {
     const checking = flow.phase === "checking";
     if (checking && !clockTimer) startClock();
+    cancel.hidden = !checking;
+    if (!checking) cancel.disabled = false;
     if (!checking) { stopClock(); groupList.hidden = true; }
     // an untested copy has no bar and no "bestanden": nothing ran; Korg's original is no copy of the patcher at all
     const passed_ = (flow.phase === "passed" || flow.phase === "downloaded") && !flow.untested && !flow.original;
@@ -1151,6 +1162,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       const hardware = hardwareOfFlow(flow);
       const report = (testChoice === "quick" ? await verifiedReport(from, res.bytes, await loadVerified(), hardware) : null)
         ?? await emulator.check(from, res.bytes, res.allow, res.allowCode, snapshot => { latest = snapshot; showProgress(); }, { quick: testChoice === "quick", hardware, foreign: isForeign(ownPatch) });
+      if (report.cancelled) {
+        dispatch({ type: "cancelled" });
+        return;
+      }
       if (report.ok) passed = res.bytes;
       // a red check no group knows still is a red test: Blechy then asks which kind it was
       failure = report.ok ? null : testFailure(report) ?? { group: null };

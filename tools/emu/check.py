@@ -39,7 +39,7 @@ import bootcache
 import parallel
 import progress as progress_lib
 import taskcache
-from bootmap import IMAGE, KILL_SWITCH, START_MODES, combine, scenario_names
+from bootmap import IMAGE, KILL_SWITCH, START_MODES, combine, cpu_error, scenario_names
 from loadbar_cases import GROUPS as LOADBAR_GROUPS, has_hooks as has_loadbar
 from loadbar_synth_cases import GROUPS as LOADBARSYNTH_GROUPS, has_hooks as has_loadbarsynth
 from machine import hardware_flash, load_flash
@@ -464,6 +464,9 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     add("dsp_boot_once", all(len(t) == 1 for t in boots.values()),
         "das DSP-Programm wird auf jedem Startweg genau einmal geladen" if all(len(t) == 1 for t in boots.values())
         else {name: t for name, t in boots.items() if len(t) != 1})
+    crashes = [f"{name}: {cpu_error(r['asserts'])}" for name, r in report.items() if cpu_error(r["asserts"])]
+    if crashes:
+        add("boot_crashed", False, "die CPU bleibt beim Start stehen: " + ", ".join(crashes))
     checks.extend(start_phase_checks(runs, ranges, allow, allow_code, foreign))
     checks.extend(splash)
     checks.extend(mfx)

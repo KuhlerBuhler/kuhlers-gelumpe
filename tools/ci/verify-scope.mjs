@@ -34,7 +34,7 @@ const ESX_OWN = ["tools/esx/**", "test/esx-*.test.mjs", ".github/workflows/esx-f
  * starts it; workflowPaths() reads that one list, which holds the Electribe 2's as well, so the ESX-1's own list is here.
  */
 export const ESX_PATHS = [...ESX_OWN,
-  "tools/emu/cachefiles.py", "tools/emu/check_shards.py", "tools/emu/fat32.py", "tools/emu/flashstore.py",
+  "tools/emu/cachefiles.py", "tools/emu/check_shards.py", "tools/emu/check_stop.py", "tools/emu/fat32.py", "tools/emu/flashstore.py",
   "tools/emu/http_service.py", "tools/emu/lifetime.py", "tools/emu/parallel.py", "tools/emu/progress.py",
   "tools/emu/shard_weights.py", "tools/emu/taskcache.py", "tools/emu/requirements.txt", "tools/ci/firmware-matrix.mjs",
   ".github/workflows/verify-patches.yml"];

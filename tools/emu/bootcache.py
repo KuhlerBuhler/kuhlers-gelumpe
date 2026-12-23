@@ -95,6 +95,11 @@ def model_now(*modules):
     return cachefiles.values_now(_models[modules][1])
 
 
+def forget():
+    """Drop what this process holds in memory; the files stay."""
+    _memory.clear()
+
+
 def _unicorn_version():
     try:
         return version("unicorn")

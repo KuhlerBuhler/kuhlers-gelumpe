@@ -4739,6 +4739,47 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   border-radius: var(--radius-pill);
 }
 
+.cee-profile-avatar {
+  border-radius: var(--radius-pill);
+}
+.cee-profile-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.cee-profile-bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cee-profile-link-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.cee-profile-link-list:empty {
+  display: none;
+}
+.cee-profile-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+.cee-profile-link-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .cee-profile-link-row,
+  .cee-profile-link-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cee-profile-link-row > button {
+    justify-self: start;
+  }
+}
+
 /* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
    next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {

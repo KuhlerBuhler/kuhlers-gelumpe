@@ -31,6 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cardstore import CardError, CardStore, card_folder, default_dir  # noqa: E402
 from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa: E402
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
+import check_stop  # noqa: E402
 import http_service  # noqa: E402
 from http_service import Conflict  # noqa: E402
 import native_build  # noqa: E402
@@ -152,6 +153,8 @@ class Emulator(http_service.Events):
         self.hang_s = hang_s
         self.checker = checker
         self.checking = threading.Lock()
+        self.pause_for_check = False        # the Android app: the check runs in this process, so the device waits meanwhile
+        self.held = False
         self.check_progress = {"state": "idle"}     # GET /check/progress: the last snapshot of check.py's progress, see progress.py
         self.power_hold = power_hold
         self.power_timer = None
@@ -525,19 +528,39 @@ class Emulator(http_service.Events):
         if not self.checking.acquire(blocking=False):
             raise ValueError("Es läuft schon eine Prüfung.")
         self.check_progress = {"state": "running"}
+        check_stop.request(False)
+        self.held = self.pause_for_check
+
+        def progress(snapshot):
+            check_stop.check()
+            self.check_progress = {"state": "running", **snapshot}
+
         try:
             hardware, payload = hardware or hardware_of(pair[:VSB_SIZE]), bytes(pair[0x100:VSB_SIZE])
             result = self.checker(bytes(pair[:VSB_SIZE]), bytes(pair[VSB_SIZE:]), blank_for(hardware, payload), allow, allow_code,
                                   boot_flash=self.current_flash(hardware, payload),
-                                  progress=lambda snapshot: setattr(self, "check_progress", {"state": "running", **snapshot}),
+                                  progress=progress,
                                   **({"quick": True} if quick else {}), **({"foreign": True} if foreign else {}))
             self.check_progress = {**self.check_progress, "state": "done"}
             return result
+        except check_stop.Stopped:
+            self.check_progress = {**self.check_progress, "state": "cancelled"}
+            return {"ok": False, "cancelled": True, "checks": [], "changed": []}
         except BaseException:
             self.check_progress = {**self.check_progress, "state": "failed"}
             raise
         finally:
+            if self.pause_for_check:
+                import bootcache             # the snapshots of the boots are a lot of memory for a phone
+                bootcache.forget()
+            self.held = False
             self.checking.release()
+
+    def cancel_check(self):
+        """End the running check at the next place that looks (check_stop.check); without one nothing happens."""
+        if self.checking.locked():
+            check_stop.request()
+        return self.check_progress
 
     def midi(self, data):
         """One SysEx message into the DIN input of the running device. False when the device has not
@@ -595,6 +618,11 @@ class Emulator(http_service.Events):
                     change, done = self.card_ops.get_nowait()
                     change(m)
                     done.set()
+                if self.held:                       # the device stands still, its time too
+                    time.sleep(0.05)
+                    wall0, dev0 = time.monotonic(), m.time_ns
+                    last_report, report_ns = wall0, dev0
+                    continue
                 m.run_until(m.time_ns / 1e9 + STEP_S)
                 for msg in m.midi_out():
                     self.publish("midi", msg.hex())
@@ -774,6 +802,9 @@ def make_handler(emu):
                         raise ValueError("hardware ist red oder blue.")
                     return self._send(200, emu.check(body, spans["allow"], spans["allowCode"], quick=query.get("quick", [""])[0] == "1", hardware=hardware,
                                                          foreign=query.get("foreign", [""])[0] == "1"))
+                elif path == "/check/cancel":
+                    if self._body(1024) is None: return
+                    return self._send(200, emu.cancel_check())
                 elif path == "/input":
                     body = self._body(1024)
                     if body is None: return
@@ -881,6 +912,7 @@ def main():
         print(f"Kartenordner: {error}", file=sys.stderr)
         return 1
     server, token, emu = serve(args.port, token=os.environ.get("E2_EMU_TOKEN"), origins=origins, host=args.host, emulator=Emulator(cards=store, lcd_tau=lcd_tau, flash_store=FlashStore(args.flash_dir or (store.root / "flash" if args.ephemeral else default_flash_dir(store.root))), pace=not args.unthrottled))
+    emu.pause_for_check = embedded
     http_service.leave_on_signals()
     if args.parent_pid:
         http_service.watch_parent(args.parent_pid)

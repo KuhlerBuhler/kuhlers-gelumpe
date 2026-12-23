@@ -240,6 +240,17 @@ test("flow: download and emulator test open only after the emulator check passed
   assert.equal(allowed(flow).download, true);
 });
 
+test("flow: a cancelled check leaves no result and the copy can be patched again", () => {
+  let flow = step(newFlow(), { type: "input", input: hacktribe });
+  assert.equal(step(flow, { type: "cancelled" }), flow, "only a running check can be cancelled");
+  const read = flow.steps;
+  flow = step(flow, { type: "patching", patches: BLECH });
+  for (const p of BLECH) flow = step(flow, { type: "patch", id: p.id, ok: true, detail: "" });
+  flow = step(step(flow, { type: "checking" }), { type: "cancelled" });
+  assert.deepEqual([flow.phase, flow.report, flow.error, flow.steps], ["ready", null, null, read]);
+  assert.deepEqual([allowed(flow).patch, allowed(flow).download, allowed(flow).busy], [true, false, false]);
+});
+
 test("flow: a failed check or patch blocks the download and can be run again", () => {
   let flow = step(newFlow(), { type: "input", input: hacktribe });
   flow = step(flow, { type: "patching", patches: BLECH });

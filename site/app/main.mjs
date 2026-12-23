@@ -35,6 +35,7 @@ import { seenBefore, startPage } from "./start.mjs";
 import { changelogPage } from "./changelog.mjs";
 import { discordPage } from "./discord.mjs";
 import { accountPage } from "./account.mjs";
+import { forgetProfileDraft, openProfileDraft } from "./profile.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
@@ -647,7 +648,10 @@ function boot() {
   const accountLogin = $("#cee-account-menu-login");
   const accountLogout = $("#cee-account-menu-logout");
   const accountAvatar = $("#cee-account-avatar");
+  const accountProfile = $("#cee-account-menu-profile");
+  let profileDialog, profileUser;
   const account = accountPage($("#cee-account"), {
+    onDelete: forgetProfileDraft,
     onState({ user, busy, canLogin }) {
       $("#cee-account-identity").hidden = !user;
       $("#cee-account-menu-name").textContent = user?.display_name ?? "";
@@ -655,7 +659,9 @@ function boot() {
       if (user?.avatar_url) accountAvatar.src = user.avatar_url;
       else accountAvatar.removeAttribute("src");
       accountLogin.hidden = !!user || !canLogin;
-      accountLogout.hidden = !user;
+      accountLogout.hidden = accountProfile.hidden = !user;
+      accountProfile.disabled = busy;
+      if (profileDialog?.open && profileUser !== user?.id) profileDialog.close();
       accountLogin.disabled = accountLogout.disabled = busy;
     },
   });
@@ -667,6 +673,13 @@ function boot() {
   };
   accountButton.addEventListener("click", () => drawer.close());
   accountManage.addEventListener("click", openAccount);
+  accountProfile.addEventListener("click", () => {
+    const user = account.user();
+    if (!user || profileDialog?.open) return;
+    accountMenu.close(true);
+    profileUser = user.id;
+    profileDialog = openProfileDraft(user, account.user);
+  });
   accountLogin.addEventListener("click", () => { void account.login(); openAccount(); });
   accountLogout.addEventListener("click", () => { accountMenu.close(true); void account.logout(false); });
   const transport = createMidiTransport(window);
