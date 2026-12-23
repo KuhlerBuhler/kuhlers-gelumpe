@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Exclusive file leases and catalogue recovery state for ARM task callers.
 
 State contains current token, last token, uncertain catalogue and lease kind.

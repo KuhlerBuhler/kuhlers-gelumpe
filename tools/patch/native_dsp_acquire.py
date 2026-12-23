@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Task-only resource-1 acquisition with bounded retries and a locked handoff."""
 import hashlib
 

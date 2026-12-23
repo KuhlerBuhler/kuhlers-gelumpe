@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the Doom loader patch (docs/doom-lizenz.md, docs/messungen/2026-10-15-doom-sd-lader.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 SHIFT + TAP held at power-on starts Doom from the card, everything else starts the sampler. The loader is our own code

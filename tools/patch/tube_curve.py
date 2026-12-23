@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the tube curve patch: a DSP routine that runs the tube curve of tools/dsp/tube_model.py in place of Korg's soft
 clipper on the master output, red (Hacktribe and Korg's 2.02) and blue (docs/messungen/2026-11-20-roehrenkurve.md).
 

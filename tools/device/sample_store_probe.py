@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Test slot transactions in a generated root-level card file, independently of installed swap code.
 
 Default is a plan with no MIDI. --execute requires the own VSB and

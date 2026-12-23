@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the import-slots patch (IMPORT SAMPLE onto the factory sample slots, docs/messungen/2026-11-16-import-werks-slots.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 DATA UTILITY > IMPORT SAMPLE asks for the destination in a selector (0xC006A224) that keeps the number in 0xC00F9CCC

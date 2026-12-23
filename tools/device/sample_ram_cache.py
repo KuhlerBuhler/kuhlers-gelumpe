@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Bounded cache-aware upper-RAM observations, offline unless explicitly executed.
 
 Seeding overwrites the upper arena on a test device. Checks observe physical

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Sticky physical-row protection and resumable signature scans."""
 import hashlib
 import struct

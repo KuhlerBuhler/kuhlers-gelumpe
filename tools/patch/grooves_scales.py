@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the grooves-scales patch: 62 grooves and 70 scales on Korg's red build, like Hacktribe has them
 (docs/messungen/2026-11-28-grooves-skalen-rot.md).
 

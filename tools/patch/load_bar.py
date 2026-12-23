@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the loading animation patch (docs/ideen/41-startbild-ausbauen.md, tools/art/loading) for firmware 2.02
 with Hacktribe.
 

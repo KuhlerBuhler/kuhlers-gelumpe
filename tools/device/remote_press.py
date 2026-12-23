@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Operate an Electribe with the BLECH runtime from a computer over USB: every key, the encoders, the knobs, the pads, the
 touchpad and the test mode, and read back where it is and what the display shows.
 

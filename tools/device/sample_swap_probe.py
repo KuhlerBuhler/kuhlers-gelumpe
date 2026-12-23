@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Time a reversible rewrite of one loaded synthetic user sample.
 
 Default is an offline plan without MIDI. Hardware requires --execute, the own

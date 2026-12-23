@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the pad colour patch for firmware 2.02 (Hacktribe and Korg's build): the pads' red and blue get colours of the user's choice.
 
 The firmware lights a pad with two LEDs, red (0x2C + 2n) and blue (0x2D + 2n). Red is what the pad shows (the part plays, the
