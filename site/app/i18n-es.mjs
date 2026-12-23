@@ -495,6 +495,7 @@ export default {
   "sd.emuSilent": "El emulador en el puerto {port} no responde. ¿Sigue en marcha npm start?",
   "sd.emuStatus": "El emulador responde con {status}.",
   "sd.openCard": "Abrir tarjeta SD",
+  "sd.openReadOnly": "La tarjeta está insertada, ahora sus archivos son de solo lectura. Para cambiarlos, sácala primero.",
   "sd.cardIn": "Tarjeta insertada",
   "sd.title": "Tarjeta SD",
   "sd.insert": "Insertar tarjeta",

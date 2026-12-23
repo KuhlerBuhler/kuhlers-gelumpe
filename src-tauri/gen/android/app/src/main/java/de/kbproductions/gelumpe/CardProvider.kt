@@ -14,7 +14,8 @@ import java.io.FileNotFoundException
 
 /**
  * The emulator's SD card in the phone's file manager. It is the folder tools/emu/cardstore.py keeps; while the card is in the
- * emulated Electribe that folder is write-protected, and here it is read-only then. A document's id is its path below the card.
+ * emulated Electribe that folder is write-protected, and here it is read-only then. A document's id is its path below the card,
+ * with ROOT in front: Android drops an empty id from the address.
  */
 class CardProvider : DocumentsProvider() {
   private val card get() = EmulatorService.cardFolder(context!!).canonicalFile
@@ -22,15 +23,21 @@ class CardProvider : DocumentsProvider() {
   override fun onCreate() = true
 
   private fun file(id: String): File {
+    if (id != ROOT && !id.startsWith("$ROOT/")) throw FileNotFoundException(id)
     val card = card
-    val file = File(card, id).canonicalFile
+    val file = File(card, id.removePrefix(ROOT)).canonicalFile
     if (file != card && !file.path.startsWith("${card.path}/")) throw FileNotFoundException(id)
     return file
   }
 
   private fun existing(id: String) = file(id).also { if (!it.exists()) throw FileNotFoundException(id) }
 
-  private fun id(file: File) = file.canonicalFile.relativeTo(card).path
+  private fun id(file: File) = "$ROOT/${file.canonicalFile.relativeTo(card).path}".removeSuffix("/")
+
+  private fun listing(parent: String) = DocumentsContract.buildChildDocumentsUri("${context!!.packageName}.card", parent)
+
+  /** An open file manager reads the folder again. */
+  private fun changed(folder: File) = context!!.contentResolver.notifyChange(listing(id(folder)), null)
 
   /** A name from the file manager is one name, not a path. */
   private fun child(parent: File, name: String): File {
@@ -64,7 +71,7 @@ class CardProvider : DocumentsProvider() {
     // The service makes the folder on its first start.
     if (card.isDirectory) rows.newRow()
       .add(Root.COLUMN_ROOT_ID, ROOT)
-      .add(Root.COLUMN_DOCUMENT_ID, "")
+      .add(Root.COLUMN_DOCUMENT_ID, ROOT)
       .add(Root.COLUMN_TITLE, context!!.getString(R.string.card_name))
       .add(Root.COLUMN_ICON, R.mipmap.ic_launcher)
       .add(Root.COLUMN_FLAGS, Root.FLAG_SUPPORTS_CREATE or Root.FLAG_LOCAL_ONLY or Root.FLAG_SUPPORTS_IS_CHILD)
@@ -75,7 +82,10 @@ class CardProvider : DocumentsProvider() {
     MatrixCursor(projection ?: DOCUMENTS).also { add(it, existing(documentId)) }
 
   override fun queryChildDocuments(parentDocumentId: String, projection: Array<out String>?, sortOrder: String?): Cursor =
-    MatrixCursor(projection ?: DOCUMENTS).also { rows -> existing(parentDocumentId).listFiles()?.forEach { add(rows, it) } }
+    MatrixCursor(projection ?: DOCUMENTS).also { rows ->
+      existing(parentDocumentId).listFiles()?.forEach { add(rows, it) }
+      rows.setNotificationUri(context!!.contentResolver, listing(parentDocumentId))
+    }
 
   override fun isChildDocument(parentDocumentId: String, documentId: String) =
     file(documentId).path.startsWith("${file(parentDocumentId).path}/")
@@ -87,6 +97,7 @@ class CardProvider : DocumentsProvider() {
     val target = child(existing(parentDocumentId), displayName)
     val made = if (mimeType == Document.MIME_TYPE_DIR) target.mkdir() else target.createNewFile()
     if (!made) throw FileNotFoundException(displayName)
+    changed(target.parentFile!!)
     return id(target)
   }
 
@@ -94,12 +105,14 @@ class CardProvider : DocumentsProvider() {
     val from = existing(documentId)
     val to = child(from.parentFile!!, displayName)
     if (from == card || to.exists() || !from.renameTo(to)) throw FileNotFoundException(displayName)
+    changed(to.parentFile!!)
     return id(to)
   }
 
   override fun deleteDocument(documentId: String) {
     val file = existing(documentId)
     if (file == card || !file.deleteRecursively()) throw FileNotFoundException(documentId)
+    changed(file.parentFile!!)
   }
 
   companion object {
