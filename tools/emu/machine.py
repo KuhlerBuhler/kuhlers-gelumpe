@@ -1373,7 +1373,8 @@ class Machine:
 
     def finish_boot(self, limit_s=STOCK_BOOT_LIMIT_S):
         """Wait through the Korg builds' loading screens, at most `limit_s` in total,
-        then run one second past the main screen so its state is ready for interaction."""
+        then run one second past the main screen so its state is ready for interaction, and to the end of the loading animation
+        over it, which drops every input (also for a caller that ran past the loading screen before)."""
         if self.profile.build not in LOADING_SCREENS:
             return
         if self.time_ns < LOADING_SCREEN_BY_S * 1e9:
@@ -1385,7 +1386,7 @@ class Machine:
         if loaded:
             self.run_until(self.time_ns / 1e9 + 1.0)
         end = self.time_ns / 1e9 + LOAD_BAR_LIMIT_S
-        while loaded and self.load_bar_playing() and self.time_ns < end * 1e9 and not self.asserts and self.powered and self.reset is None:
+        while self.load_bar_playing() and self.time_ns < end * 1e9 and not self.asserts and self.powered and self.reset is None:
             self.run_until(self.time_ns / 1e9 + 0.05)
 
     def load_bar_playing(self):
