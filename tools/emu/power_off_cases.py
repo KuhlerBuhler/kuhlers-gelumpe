@@ -499,6 +499,20 @@ def has_own(payload):
     return payload[spec.PLAY_AT - IMAGE:spec.PLAY_AT - IMAGE + 4] != b"\xff" * 4 and menu_cases.has_menu(payload) and has_load_bar(payload)
 
 
+def half_sent(fb, pictures):
+    """Every page of the display is a page of one of the pictures. A look can fall into the transfer of a page: that one page
+    starts as one picture and ends as another."""
+    split = 0
+    for at in range(0, len(fb), 128):
+        page, pages = fb[at:at + 128], [pic[at:at + 128] for pic in pictures]
+        if page in pages:
+            continue
+        split += 1
+        if split > 1 or not any(page == new[:n] + old[n:] for n in range(1, 128) for new in pages if new[:n] == page[:n] for old in pages):
+            return False
+    return True
+
+
 def own_case(payload, flash, name):
     """One switch-off with the user's own animation on the card (OWN_RUNS). Returns plain data."""
     for_build(payload)
@@ -545,7 +559,6 @@ def own_case(payload, flash, name):
     flip = 0xFF if kind == "invert_off" else 0
     pictures = [bytes(b ^ flip for b in pic) for pic in loading_anim.decode(good)[0]]
     blechy = sequence_of(payload)
-    ours_pages = lambda fb, pics: all(any(fb[i * 128:(i + 1) * 128] == pic[i * 128:(i + 1) * 128] for pic in pics) for i in range(8))
     dark = {}
     light_off = m.backlight.off
 
@@ -565,7 +578,7 @@ def own_case(payload, flash, name):
         dev.run(STEP_S)
         fb = dev.fb()
         label = ("main" if fb == main else "blank" if fb == bytes([flip]) * 1024 or not any(fb) else pictures.index(fb) if fb in pictures else "blechy" if fb in blechy
-                 else "torn" if ours_pages(fb, pictures) or ours_pages(fb, blechy) else "fb:" + sha(fb))
+                 else "torn" if half_sent(fb, pictures) or half_sent(fb, blechy) else "fb:" + sha(fb))
         if not timeline or timeline[-1][1] != label:
             timeline.append([round((m.time_ns - t0) / 1e6, 1), label])
     return {
