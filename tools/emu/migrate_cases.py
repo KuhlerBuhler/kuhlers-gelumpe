@@ -105,7 +105,7 @@ def blue(payload):
 
 
 ALLPAT = "KORG/electribe/electribe_allpattern.e2allpat"     # where Korg's blue writes EXPORT ALL PATTERN (measured 2026-11-09)
-RED_FOLDERS = ("Plugin", "Presets", "Gif", "Doom", "Sample", "System")
+RED_FOLDERS = ("Plugin", "Presets", "Gif", "Sample", "System")
 BLUE_FOLDERS = ("Plugin", "Gif", "System")
 
 

@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { classify, convertStock, samplerHead, withHead, headFor, runsHacktribe, runningFolder, goalsFor, goalMismatch, folderOf, choosesDevice, hardwareOfFlow, HACKTRIBE_BLUE_SHA256, cardFolder, sampleFolder, loadBlechSet, itemsFor, hasDoom, DOOM_FILES, DOOM_FOLDER, BLECH_SET_URL, BLECH_FOLDER, checkName, checkDetail, checkProgress, clock, CHECK_HOLD, newFlow, step, allowed, verifiedReport, VERIFIED_URL, STOCK_SHA256, HACKTRIBE_SHA256, HACKTRIBE_PATCH_URL, VSB_SIZE, USB_NAME_URLS, optionFor, patchLabel, restoreOriginal, canRestore, KNOWN_ORIGINALS, oldHacktribe, ESX_SHA256, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE } from "../src/patcher.mjs";
+import { classify, convertStock, samplerHead, withHead, headFor, runsHacktribe, runningFolder, goalsFor, goalMismatch, folderOf, choosesDevice, hardwareOfFlow, HACKTRIBE_BLUE_SHA256, cardFolder, sampleFolder, loadBlechSet, itemsFor, BLECH_SET_URL, BLECH_FOLDER, checkName, checkDetail, checkProgress, clock, CHECK_HOLD, newFlow, step, allowed, verifiedReport, VERIFIED_URL, STOCK_SHA256, HACKTRIBE_SHA256, HACKTRIBE_PATCH_URL, VSB_SIZE, USB_NAME_URLS, optionFor, patchLabel, restoreOriginal, canRestore, KNOWN_ORIGINALS, oldHacktribe, ESX_SHA256, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE } from "../src/patcher.mjs";
 import { KILL_SWITCH } from "../data/hooks-esx.mjs";
 import { applyPatches, splashPatch, patchesPresent, SPLASH_W, SPLASH_H } from "../src/patch.mjs";
 import { sha256, esxPart, esxUpload } from "../src/firmware.mjs";
@@ -109,18 +109,11 @@ const readFile = path => JSON.parse(readFileSync(new URL(`../${path}`, import.me
 const BLECH_SET = await loadBlechSet(async url => readFile(url));
 const BLECH = BLECH_SET.items;
 
-test("Doom's files are offered when the set carries the loader, and they exist in third_party/doom", () => {
-  assert.equal(hasDoom(BLECH_SET), true);
-  assert.equal(hasDoom({ items: [{ id: "mfx-switch" }] }), false);
-  assert.equal(DOOM_FOLDER, "KORG/blechtribe/Doom/");
-  for (const file of DOOM_FILES) assert.ok(existsSync(new URL(`../${file}`, import.meta.url)), file);
-});
-
 test("itemsFor: the items of a set that apply to a build, one per id", () => {
   const set = { items: [{ id: "a" }, { id: "f" }, { id: "f" }], patches: [{ id: "a", builds: ["hacktribe", "stock"] }, { id: "f", builds: ["hacktribe"] }, { id: "f", builds: ["stock"] }] };
   assert.deepEqual(itemsFor(set, "hacktribe"), [set.items[0], set.items[1]]);
   assert.deepEqual(itemsFor(set, "stock"), [set.items[0], set.items[2]]);
-  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ifx-quiet", "ht-osc", "grooves-scales", "beat-eighth", "touch-scale-zero", "value-popup", "stage2-memory", "voice-refresh", "update-guard", "usb-interrupts", "blech-version", "doom-loader", "import-slots", "egg-sample", "blech-sysex"]);
+  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ifx-quiet", "ht-osc", "grooves-scales", "beat-eighth", "touch-scale-zero", "value-popup", "stage2-memory", "voice-refresh", "update-guard", "usb-interrupts", "blech-version", "import-slots", "egg-sample", "blech-sysex"]);
   assert.equal(itemsFor(BLECH_SET, "stock").length, itemsFor(BLECH_SET, "hacktribe").length + 3, "the synth filters, the Hacktribe oscillators and the grooves and scales are for Korg's build only");
 });
 

@@ -1,8 +1,7 @@
-# Schalter LAST PATTERN und Doom ohne Dateien
+# Schalter LAST PATTERN
 
 Nur [Emulator](../glossary.md#emulator) ([Hacktribe](../glossary.md#hacktribe) 2.02, Korgs Original 2.02 rot und blau), kein Gerät. Zu
-[Letztes Pattern beim Einschalten](2026-10-28-letztes-pattern.md) und dem Doom-Lader
-(`data/patches/doom-loader.json`, `tools/doom/bootstrap.c`).
+[Letztes Pattern beim Einschalten](2026-10-28-letztes-pattern.md).
 
 ## Wann was beim Start passiert
 
@@ -12,7 +11,6 @@ BLECH-Satz auf Hacktribe 2.02, Karte mit `KORG/blechtribe`, Zeit seit dem Einsch
 |---|---|---|
 | 73 ms | `0xC003FD20(1)`, die Karte wird angemeldet | gemessen (Emulator) |
 | 99 ms | `0xC00005A0(8)`, die SD-Task läuft | gemessen (Emulator) |
-| 117 ms | `0xC002AE64`, der Haken des Doom-Laders | gemessen (Emulator) |
 | 140 ms | `0xC002AF40`, die Startfunktion lädt ihr erstes Pattern (`lp_boot`) | gemessen (Emulator) |
 | 144 ms | `0xC0025754(0)`, `0xC00005A0(2 bis 10)`, `0xC0025A14(1)`: der normale Start | gemessen (Emulator) |
 | 346 ms | `settings.a.bin`, `settings.b.bin` werden gelesen | gemessen (Emulator) |
@@ -32,24 +30,6 @@ BLECH-Satz auf Hacktribe 2.02, Karte mit `KORG/blechtribe`, Zeit seit dem Einsch
 - Die Seite in BLECH > FEATURES, WRITE, Neustart und EXIT beim Einschalten: `tools/emu/menu_cases.py`,
   `last_pattern_menu_cases`. **gemessen (Emulator)**
 
-## Doom ohne Dateien
-
-SHIFT + TAP beim Einschalten startet den Doom-Lader. Er öffnet `doom.wad` und `doom.bin`, bevor er den Systemtakt für Doom umschaltet (`0xC0025754(1)`, `0xC00005A0(8)`, `0xC0025A14(1)`, `0xC003FD20()`); danach startet kein Sampler mehr. Die Karte ist an der Stelle schon lesbar
-(siehe 73 ms und 99 ms oben). Antwortet FatFs mit "keine Datei", "kein Pfad", "kein Laufwerk" oder "kein
-Dateisystem" (4, 5, 11, 13), oder ist keine Karte angemeldet, kehrt der Lader zurück und der Start läuft weiter wie
-ohne SHIFT + TAP. Andere Fehler (Karte noch nicht bereit) gehen den alten Weg mit sechs Versuchen und `DOOM ERROR`.
-
-| Karte | Ergebnis | Marker |
-|---|---|---|
-| ohne `KORG/blechtribe/Doom` | Hauptbildschirm, Sampler | gemessen (Emulator) |
-| nur `doom.bin` | Hauptbildschirm, Sampler | gemessen (Emulator) |
-| keine Karte | Hauptbildschirm, Sampler | gemessen (Emulator) |
-| `doom.bin` und `doom.wad` | Doom startet, lädt die WAD | gemessen (Emulator) |
-
-Fälle: `tools/emu/doom_loader_cases.py`; die Fehlercodes mit nachgebautem FatFs: `tools/doom/bootstrap_tests.py`.
-
 ## Offen
 
-- Am Gerät nicht geprüft, beides nicht.
-- Ob die Karte am Gerät zu diesem Zeitpunkt immer schon antwortet. Antwortet sie noch nicht, bleibt es beim alten
-  Weg mit `DOOM ERROR`.
+- Am Gerät nicht geprüft.

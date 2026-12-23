@@ -122,7 +122,6 @@ const PATCH_LABELS = {
   "update-guard": "patcher.patch.updateGuard",
   "usb-interrupts": "patcher.patch.usbInterrupts",
   "blech-version": "patcher.patch.version",
-  "doom-loader": "features.doom.title",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },
   "ifx-idle": "patcher.patch.ifxIdle",
   "blue-resampling-dsp": "patcher.patch.blueResampling",
@@ -282,11 +281,6 @@ export async function restoreOriginal(patched, korg, patches, { hashes = KNOWN_O
 /** The folder below KORG/ the firmware of this kind keeps its files in (the stock firmware's has a space). Hacktribe on the blue reads KORG/hacktribe like on the red. */
 const FOLDER = { stock: "electribe sampler", synth: "electribe" };
 export const BLECH_FOLDER = "blechtribe";
-
-/** Doom for the card (third_party/doom, docs/doom-lizenz.md): offered when the set carries the loader that reads it. */
-export const DOOM_FOLDER = `KORG/${BLECH_FOLDER}/Doom/`;
-export const DOOM_FILES = ["third_party/doom/doom.bin", "third_party/doom/doom.wad"];
-export const hasDoom = blech => blech.items.some(p => p.id === "doom-loader");
 
 /** Where the firmware that runs on the device when it updates looks for SYSTEM.VSB on the card. */
 export function cardFolder(kind) {
