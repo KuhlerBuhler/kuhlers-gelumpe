@@ -17,7 +17,6 @@ on:
       - "data/dsp-ram.mjs"
       - "data/hooks.mjs"
       - "data/originals.mjs"
-      - "data/dsp-ram.mjs"
       - "data/emu/**"
       - "data/synth-sites.mjs"
       - "data/map/**"
