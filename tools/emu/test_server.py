@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -1053,17 +1054,18 @@ class EmbeddedTest(unittest.TestCase):
     def test_a_second_stop_does_not_break_off_the_save(self):
         slow = ("import time; stop = server.Emulator.stop; "
                 "server.Emulator.stop = lambda emu: (print('SAVING', flush=True), time.sleep(2), stop(emu), print('SAVED', flush=True)); ")
-        with tempfile.TemporaryDirectory() as tmp:
-            proc = self.start(tmp, 60, slow)
-            self.ready()
-            proc.terminate()
-            for line in proc.stdout:
-                if "SAVING" in line:
-                    break
-            proc.terminate()
-            out = proc.communicate(timeout=30)[0]
-            self.assertIn("SAVED", out)
-            self.assertEqual(proc.returncode, 0, out)
+        for stop in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(stop), tempfile.TemporaryDirectory() as tmp:
+                proc = self.start(tmp, 60, slow)
+                self.ready()
+                proc.send_signal(stop)
+                for line in proc.stdout:
+                    if "SAVING" in line:
+                        break
+                proc.send_signal(stop)
+                out = proc.communicate(timeout=30)[0]
+                self.assertIn("SAVED", out)
+                self.assertEqual(proc.returncode, 0, out)
 
     def test_it_ends_when_idle_but_not_while_a_page_listens(self):
         with tempfile.TemporaryDirectory() as tmp:
