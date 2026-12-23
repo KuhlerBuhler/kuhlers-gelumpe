@@ -54,6 +54,7 @@ from tools.patch.script_hooks import NATIVE_RECORDING, PREVIEW as RS_STATE, runt
 
 START, STOP, POS, WRITE = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x20, spec.CODE2 + 0x24
 FIRST_SLOT = spec.FIRST_USER     # the file slot a first new sample gets (sample number 501)
+KEY_MENU = 0x09
 SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT, KEY_EDIT = 10, 0x00, 0x01, 0x02, 0x0E, 0x0D, 0x0C
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
 PATTERN_BYTES = 0x4000
@@ -295,7 +296,7 @@ def ui_cases(r):
     kept_leds = led_modes(r)
     dev.press(KEY_EXIT, 0.5)
     after_leds = led_modes(r)
-    dev.press(0x09, 0.5)
+    dev.press(KEY_MENU, 0.5)
     menu_after = dev.screen()["number"]
     dev.press(KEY_EXIT, 0.5)
     out.append(entry("ui_memory_page", first_page == ((0, 3), ("RESAMPLING", "PRESS PLAY", ""))
@@ -505,9 +506,19 @@ def source_cases(r, osc):
                     and chosen[1][1] == "REC0001", tx, more=f"; SHIFT + REC {opened}, dial right {chosen}")
     out.append(entry("source_no_resampling_while_recording", seen[0].startswith("REC ") and seen[1].startswith("REC ") and seen[2:] == (1, 0, 1),
                      f"SHIFT + REC while it records {seen[0]!r}, dial left {seen[1]!r}, phase, step, source {seen[2:]}"))
-    # the choice back, for the cases behind
+    # MENU after the RECORD view opens the firmware's menu, as after RESAMPLING (ui_menu_after_exit)
     if dev.screen()["number"] == main:
         shift_rec(r)
+    view, setup = dev.screen()["number"], field("SETUP")
+    dev.press(KEY_EXIT, 0.5)
+    left_to = dev.screen()["number"]
+    dev.press(KEY_MENU, 0.5)
+    menu_after = dev.screen()["number"]
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("source_menu_after_record", view == RS_SCREEN and setup == 1 and left_to == main and menu_after not in (main, RS_SCREEN),
+                     f"RECORD's view: screen {view}, setup {setup}, EXIT: screen {left_to}, MENU: screen {menu_after} (view {RS_SCREEN}, main {main})"))
+    # the choice back, for the cases behind
+    shift_rec(r)
     left = turned(-1)
     dev.press(KEY_EXIT, 0.5)
     r.encoder(fx.SAMPLE_ENCODER, own - osc)

@@ -461,6 +461,7 @@ rs_open:
     ldr r1, =MENU_STATE
     ldr r0, [r1, #M_LEVEL]      ; what MENU shows after the view: the level and page the BLECH menu had (rs_back)
     cmp r0, #M_LEVEL_RS
+    cmpne r0, #M_LEVEL_RECORD
     strne r0, [r4, #RS_BACK]
     ldrne r0, [r1, #M_PAGE]
     strne r0, [r4, #RS_BACK_PAGE]
@@ -568,6 +569,7 @@ rs_back:
     ldr r2, =MENU_STATE
     ldr r0, [r2, #M_LEVEL]
     cmp r0, #M_LEVEL_RS
+    cmpne r0, #M_LEVEL_RECORD   ; the native recording's view (recording_ui_synth.s:nr_view_publish)
     bne rs_back_leds
     ldr r0, [r4, #RS_BACK]
     cmp r0, #M_LEVEL_RS         ; never seen (FF at power-on): level 0, the page BLECH

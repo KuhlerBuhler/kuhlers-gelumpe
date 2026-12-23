@@ -116,6 +116,13 @@ nr_view_frame:
     bl nr_enabled
     cmp r0, #0
     beq nr_view_screen
+    ldr r0, [r5, #M_LEVEL]           ; what MENU shows after the view (script_resample.s:rs_back)
+    cmp r0, #M_LEVEL_RS
+    cmpne r0, #M_LEVEL_RECORD
+    ldrne r1, =RS_STATE
+    strne r0, [r1, #RS_BACK]
+    ldrne r0, [r5, #M_PAGE]
+    strne r0, [r1, #RS_BACK_PAGE]
     mov r0, #M_LEVEL_RECORD
     str r0, [r5, #M_LEVEL]
     mov r0, #0
@@ -143,12 +150,17 @@ nr_view_screen:
     cmp r0, #M_LEVEL_RECORD
     moveq r6, #1
 nr_view_publish:
+    ldr r1, [r4, #NR_SETUP]
     cmp r6, #1
     moveq r0, #1
     movne r0, #0
     str r0, [r4, #NR_SETUP]
     cmp r0, #0
-    beq nr_view_done
+    bne nr_view_up
+    cmp r1, #0
+    blne rs_back                     ; the view went
+    b nr_view_done
+nr_view_up:
     cmp r8, #2
     bne nr_view_leave
     bl nr_busy
