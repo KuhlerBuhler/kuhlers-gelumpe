@@ -239,6 +239,7 @@
   /* lifts Weiter and Zurück above the toasts instead of leaving them under the bubble at the bottom right */
   position: sticky;
   bottom: var(--toast-room, 0px);
+  background: var(--color-bg-page);
 }
 
 .cee-patch-nav > :not(#cee-patch-back) { margin-left: auto; }
