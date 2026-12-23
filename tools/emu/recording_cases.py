@@ -373,6 +373,10 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
                      f'REC closes the view as the firmware does: phase {field("PHASE")}, capture {dsp.active}, setup {field("SETUP")}, transport {transport()}'))
     open_view()
     dev.press(2, 0.01)                      # PLAY
+    for _ in range(15):                     # take and pattern each start within 90 ms of PLAY, in either order (measured)
+        if field('PHASE') == 1 and transport() == 1:
+            break
+        dev.run(0.01)
     started = field('PHASE') == 1 and field('CONTEXT') != 0
     capacity = field('CAPACITY')
     playing, leds, sampling = set(), set(), set()
