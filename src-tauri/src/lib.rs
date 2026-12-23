@@ -6,5 +6,7 @@ pub mod midi;
 pub mod save;
 pub mod update;
 
+#[cfg(target_os = "android")]
+mod emulator;
 #[cfg(mobile)]
 mod mobile;

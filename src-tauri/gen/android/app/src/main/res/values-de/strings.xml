@@ -1,0 +1,4 @@
+<resources>
+    <string name="emulator_running">Der Emulator läuft</string>
+    <string name="emulator_stop">Beenden</string>
+</resources>
