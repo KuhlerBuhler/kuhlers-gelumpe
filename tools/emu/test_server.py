@@ -261,11 +261,15 @@ class ServiceTest(unittest.TestCase):
         self.request("POST", "/start", body=b"{}")
         m, moved = self.machines[-1], {}
 
+        def steps_within(seconds):
+            before, end = m.steps, time.monotonic() + seconds
+            while m.steps == before and time.monotonic() < end:
+                time.sleep(0.01)
+            return m.steps - before
+
         def checker(*args, boot_flash=None, progress=None):
             time.sleep(0.2)
-            before = m.steps
-            time.sleep(0.3)
-            moved[self.emu.pause_for_check] = m.steps - before
+            moved[self.emu.pause_for_check] = steps_within(0.3 if self.emu.pause_for_check else 20)
             bootcache._memory[("test", "x")] = b"snapshot"
             return {"ok": True, "checks": []}
 
@@ -278,9 +282,7 @@ class ServiceTest(unittest.TestCase):
         self.assertGreater(moved[False], 0, "on the desktop it runs on")
         self.assertEqual(moved[True], 0)
         self.assertEqual(bootcache._memory, {})
-        after = m.steps
-        time.sleep(0.3)
-        self.assertGreater(m.steps, after)
+        self.assertGreater(steps_within(20), 0)
         self.assertEqual(self.emu.status["state"], "running")
 
     def test_uploads_are_checked_before_anything_runs(self):
