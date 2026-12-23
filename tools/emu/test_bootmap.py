@@ -1,9 +1,12 @@
 """The start trace ends before main-screen frame work."""
+import importlib.util
+import struct
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import bootmap
+import machine
 
 
 class BoundaryMachine:
@@ -49,6 +52,35 @@ class TraceBoundary(unittest.TestCase):
         self.assertGreaterEqual(m.time_ns, 100_000_000)
         self.assertTrue(m.pre_main_seen)
         self.assertNotIn('screen_1', m.events)
+
+
+# Places no code of the bare image reaches (as in test_watchdog.py)
+PROFILE = SimpleNamespace(build='bare', assert_handler=0xC7F00000, flash_read=0xC7F00010, dsp_upload=0xC7F00020, tx_full=0xC7F00030,
+                          user_mark=machine.SAMPLER_USER_MARK, screens=0xC0F00100, site=lambda name: 0xC7F00040, value=lambda name: 0xC0F00100)
+MARK = 0xC0F00000
+
+
+@unittest.skipUnless(importlib.util.find_spec('unicorn'), 'Unicorn not installed')
+class ResetVector(unittest.TestCase):
+    def boot(self, vector):
+        """An image whose start code at 0xC0000070 writes 1 to MARK and then waits for interrupts."""
+        image = bytearray(0x1000)
+        struct.pack_into('<I', image, 0, vector)
+        struct.pack_into('<I', image, 0x20, 0xC0000070)
+        struct.pack_into('<6I', image, 0x70, 0xE59F000C, 0xE3A01001, 0xE5801000, 0xEE070F90, 0xEAFFFFFD, MARK)
+        with patch.object(machine, 'identify', return_value=PROFILE):
+            m = bootmap.run(bytes(image), None, seconds=0.01)
+        return m, m.u32(MARK)
+
+    def test_the_start_goes_through_the_reset_vector(self):
+        m, mark = self.boot(0xE59FF018)                     # ldr pc, [pc, #0x18]
+        self.assertEqual((m.asserts, mark), ([], 1))
+        self.assertIn(0xC0000000, m.blocks)
+
+    def test_a_reset_vector_that_is_no_instruction_fails_the_start(self):
+        m, mark = self.boot(0xE7F000F0)
+        self.assertEqual((len(m.asserts), mark), (1, 0))
+        self.assertIn('0xc0000000', m.asserts[0]['file'])
 
 
 if __name__ == '__main__':

@@ -44,13 +44,21 @@ class Probe(Machine):
     def __init__(self, payload, flash):
         import unicorn
         super().__init__(payload, flash)
-        self.blocks, self.events = {}, {}
+        self.blocks, self.events = {IMAGE: 4}, {}     # the reset vector: the first block of a boot has no edge
         self.image_read = bytearray(IMAGE_SIZE)
         self.main = False
         self.uc.hook_add(unicorn.UC_HOOK_EDGE_GENERATED, self._edge)
         check = self.profile.site("user_check")
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self._user_check, begin=check, end=check)
         self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=IMAGE, end=IMAGE + IMAGE_SIZE - 1)
+
+    def run_until(self, seconds):
+        """A crash of the firmware ends the boot like an assertion: the check reports it as failed and goes on."""
+        from unicorn import UcError
+        try:
+            super().run_until(seconds)
+        except UcError as error:
+            self.asserts.append({"file": f"{error} at 0x{self.reg(self.A.UC_ARM_REG_PC):08x}", "line": 0, "polled": []})
 
     def note(self, name):
         self.events.setdefault(name, round(self.time_ns / 1e6, 1))

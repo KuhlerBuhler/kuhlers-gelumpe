@@ -1340,7 +1340,7 @@ class Machine:
         uc, A = self.uc, self.A
         if self.insns == 0:
             uc.reg_write(A.UC_ARM_REG_CPSR, 0xD3)
-            uc.reg_write(A.UC_ARM_REG_PC, 0xC0000070)
+            uc.reg_write(A.UC_ARM_REG_PC, 0xC0000000)     # the reset vector, it leads to 0xC0000070
         while self.time_ns < seconds * 1e9 and not self.asserts and self.powered and self.reset is None:
             start = self.run_slice(seconds * 1e9)
             if self.time_ns >= self.wd_expire:
