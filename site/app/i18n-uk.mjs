@@ -1858,6 +1858,7 @@ export default {
   "patcher.checkName.updateOffer": "Запит оновлення",
   "patcher.checkName.panelUpdate": "Оновлення панелі",
   "patcher.checkName.killSwitch": "Аварійний вимикач (EXIT під час вмикання)",
+  "patcher.checkName.bootCrashed": "Запуск без збою та перезапуску",
   "patcher.checkName.startPhase": "Фаза запуску без змін",
   "patcher.checkName.startPhaseExceptions": "Допустимі зміни у фазі запуску",
   "patcher.checkName.verified": "Уже перевірено",

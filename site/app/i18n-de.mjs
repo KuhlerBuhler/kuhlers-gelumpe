@@ -1902,6 +1902,7 @@ export default {
   "patcher.checkName.updateOffer": "Update-Abfrage",
   "patcher.checkName.panelUpdate": "Panel-Update",
   "patcher.checkName.killSwitch": "Notschalter (EXIT beim Einschalten)",
+  "patcher.checkName.bootCrashed": "Start ohne Absturz oder Neustart",
   "patcher.checkName.startPhase": "Startphase unverändert",
   "patcher.checkName.startPhaseExceptions": "Erlaubte Änderungen in der Startphase",
   "patcher.checkName.verified": "Schon geprüft",

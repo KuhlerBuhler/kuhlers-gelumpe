@@ -1858,6 +1858,7 @@ export default {
   "patcher.checkName.updateOffer": "Запрос обновления",
   "patcher.checkName.panelUpdate": "Обновление панели",
   "patcher.checkName.killSwitch": "Аварийный выключатель (EXIT при включении)",
+  "patcher.checkName.bootCrashed": "Запуск без сбоя и перезапуска",
   "patcher.checkName.startPhase": "Фаза запуска без изменений",
   "patcher.checkName.startPhaseExceptions": "Допустимые изменения в фазе запуска",
   "patcher.checkName.verified": "Уже проверено",

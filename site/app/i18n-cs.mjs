@@ -1858,6 +1858,7 @@ export default {
   "patcher.checkName.updateOffer": "Dotaz na aktualizaci",
   "patcher.checkName.panelUpdate": "Aktualizace panelu",
   "patcher.checkName.killSwitch": "Nouzový vypínač (EXIT při zapnutí)",
+  "patcher.checkName.bootCrashed": "Start bez pádu a restartu",
   "patcher.checkName.startPhase": "Fáze startu beze změny",
   "patcher.checkName.startPhaseExceptions": "Povolené změny ve fázi startu",
   "patcher.checkName.verified": "Už zkontrolováno",
