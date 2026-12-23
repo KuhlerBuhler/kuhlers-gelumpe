@@ -963,7 +963,8 @@ def case_corner_counter(payload, flash):
         box = Box(payload, flash, samples, [500], bank=bank, cap=0x200000)
         word = struct.unpack_from("<I", box.payload, load_bar.FLUSH - IMAGE)[0]
         off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
-        if word >> 24 == 0xEA and load_bar.CODE_AT <= load_bar.FLUSH + 8 + (off << 2) < load_bar.CODE_END:
+        target = (load_bar.FLUSH + 8 + (off << 2)) & 0xFFFFFFFF
+        if word >> 24 == 0xEA and (load_bar.CODE_AT <= target < load_bar.CODE_END or load_bar.BAR_CODE <= target < load_bar.BAR_CODE_END):
             box.until(lambda: box.u32(load_bar.STATE) != 1, load_bar.HOLD_MS / 1000 + 1)
         return box
 
