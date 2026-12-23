@@ -88,6 +88,9 @@ python3 -m venv tools/emu/.venv
 tools/emu/.venv/bin/python -m pip install -r tools/emu/requirements.txt
 ```
 
+Android (Termux): vorher `cmake`, `clang` und `make` installieren, siehe
+[Entwicklung](development.md#auf-android-termux).
+
 Windows: `py -3 -m venv tools/emu/.venv`, anschließend
 `tools/emu/.venv/Scripts/python.exe -m pip install -r tools/emu/requirements.txt`.
 In PowerShell `$env:E2_VSB = 'C:\pfad\SYSTEM.VSB'` setzen; das bestehende

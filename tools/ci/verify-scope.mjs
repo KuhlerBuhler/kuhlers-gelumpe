@@ -20,7 +20,7 @@ export const ALL = "all";
 /** The case modules check.py runs (CASE_MODULES there; test/verify-scope.test.mjs keeps both the same). */
 export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases",
   "note_assist_cases", "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases",
-  "remote_cases", "loadbar_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
+  "remote_cases", "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
   "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases"];
 
 // The case modules other case modules import helpers from: a change there runs the importers too
@@ -58,6 +58,7 @@ export const TABLE = [
   [/^tools\/emu\/ht_osc_cases\.py$/, ["ht_osc_cases", "sample_category_cases", "shortcut_cases", "ifx_idle_cases", "remote_cases", "paint_osc_cases"]],
   [/^tools\/emu\/tube_cases\.py$/, ["tube_cases", "remote_cases"]],   // remote_cases: plugin_api41_cases imports it
   [/^tools\/emu\/user_samples_cases\.py$/, ["user_samples_cases", "blue_resampling_cases"]],
+  [/^tools\/emu\/loadbar_cases\.py$/, ["loadbar_cases", "loadbar_synth_cases"]],
   [/^tools\/emu\/update_guard_cases\.py$/, ["update_guard_cases", "power_off_cases"]],
   [/^tools\/emu\/card_error_cases\.py$/, ["card_error_cases", "power_off_cases"]],
   [/^tools\/emu\/import_slots_cases\.py$/, ["import_slots_cases", "paint_osc_cases", "import_preview_cases"]],
@@ -129,7 +130,7 @@ export const TABLE = [
   [/^tools\/patch\/note_assist\.py$|^data\/patches\/note-assistant[^/]*\.json$/, ["note_assist_cases"]],
   [/^tools\/patch\/dice\.py$|^data\/patches\/dice[^/]*\.json$/, ["dice_cases"]],
   [/^tools\/patch\/ifx_idle\.py$|^data\/patches\/ifx-idle[^/]*\.json$/, ["ifx_idle_cases"]],
-  [/^tools\/patch\/(load_bar|loading_anim)\.py$|^data\/patches\/load-bar[^/]*\.json$/, ["loadbar_cases", "card_error_cases", "swap_cases", "power_off_cases"]],
+  [/^tools\/patch\/(load_bar|loading_anim)\.py$|^data\/patches\/load-bar[^/]*\.json$/, ["loadbar_cases", "loadbar_synth_cases", "card_error_cases", "swap_cases", "power_off_cases"]],
   [/^tools\/patch\/sample_errors\.py$|^data\/patches\/sample-errors[^/]*\.json$/, ["sample_error_cases"]],
   [/^tools\/patch\/synth_filters\.py$|^data\/patches\/synth-filters[^/]*\.json$/, ["synth_filter_cases"]],
   [/^tools\/patch\/blech_sysex\.(py|mjs)$|^data\/patches\/blech-sysex[^/]*\.json$/, ["sysex_cases", "dev_mode_cases", "fx_card_cases"]],   // fx_card_cases writes e2sFx.all over the cable
@@ -153,7 +154,7 @@ export const TABLE = [
   [/^tools\/patch\/update_guard\.py$|^data\/patches\/update-guard[^/]*\.json$|^data\/synth-map\/update-guard\.json$/, ["update_guard_cases"]],
   [/^tools\/patch\/doom_loader\.py$|^data\/patches\/doom-loader\.json$/, ["doom_loader_cases"]],
   [/^tools\/patch\/power_off\.py$|^data\/patches\/power-off[^/]*\.json$|^data\/synth-map\/power-off\.json$/, ["power_off_cases"]],
-  [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases", "blue_resampling_cases"]],
+  [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases", "blue_resampling_cases", "loadbar_synth_cases"]],
   [/^tools\/patch\/blue_resampling_dsp\.(py|s)$|^data\/patches\/blue-resampling[^/]*\.json$|^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],
   [/^tools\/patch\/preset_tables\.py$|^data\/patches\/preset-tables[^/]*\.json$/, ["preset_cases"]],
   [/^data\/patches\/fx-catalog\.json$/, ["preset_cases", "fx_card_cases"]],   // the catalog's effects behind the presets, and the card loader that reads the same records

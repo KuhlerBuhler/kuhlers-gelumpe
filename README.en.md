@@ -70,7 +70,7 @@ If something goes wrong, the app tells you what happened. If you are still stuck
 | Own USB commands for the app (card, plugins, RAM; on the blue they write only the effect presets in RAM) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Use the red sampler's unchanged factory sample bank | ✅ | ➖ | ❌ | ✅ | ➖ | ❌ |
 | Custom start image, fonts and shutdown image | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Loading animation with progress | ❌ | ➖ | ❌ | ✅ | ➖ | ✅ |
+| Loading animation with progress | ❌ | ➖ | ❌ | ✅ | ✅ | ✅ |
 | Draw your own start image on the device | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Synth filters (MS20, Acid, ...) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit effects freely in the app | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
@@ -146,7 +146,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 - **BATTERY % (new in 1.5):** shows the charge as a number when you play on battery and BATTERY TYPE in the global settings is set to Alkali.
 - **LOAD METER:** shows the processor load at the top of the display (off by default).
 - **KNOB LEDS:** turns off the lights behind the knobs.
-- **Start image and loading animation (new in 1.5, red):** you put them as files into `KORG/blechtribe/Media/` on the card, without rebuilding the firmware. The Image Viewer app shows all pictures there.
+- **Start image and loading animation (new in 1.5, red, the loading animation on the blue too):** you put them as files into `KORG/blechtribe/Media/` on the card, without rebuilding the firmware. The Image Viewer app shows all pictures there.
 
 **App and plugins**
 

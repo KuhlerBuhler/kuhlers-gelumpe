@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
+import { launchBrowser } from "./support/browser.mjs";
 import { startAccountPreview } from "../../tools/serve-account-preview.mjs";
 
 test("localhost preview keeps an HttpOnly Secure session across reload and reopening, then clears logout", async () => {
@@ -23,7 +23,7 @@ test("localhost preview keeps an HttpOnly Secure session across reload and reope
     throw new Error("unexpected upstream route");
   } });
   const url = `http://localhost:${server.address().port}/#account`;
-  const browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || "chrome" });
+  const browser = await launchBrowser();
   let context;
   async function configure(options = {}) {
     const ctx = await browser.newContext(options);

@@ -1,6 +1,6 @@
-// The Android app: the page in one window, without the emulator service and without MIDI. Patching, the pattern tools
-// and the editor work on files; the page learns from `window.__GELUMPE_MOBILE` that it runs here (site/app/midi.mjs,
-// site/app/save-file.mjs).
+// The Android app: the page in one window, without the emulator service. MIDI is the WebView's own Web MIDI, which
+// wry grants; the native commands below have no driver here (midi/none.rs). The page learns from
+// `window.__GELUMPE_MOBILE` that it runs here (site/app/midi.mjs, site/app/save-file.mjs).
 use std::io::Write;
 use std::sync::Arc;
 

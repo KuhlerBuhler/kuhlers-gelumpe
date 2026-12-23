@@ -6,8 +6,10 @@ e2sSample.all Blechy draws the line while the samples load, whatever the start i
 picture of the loading animation (tools/patch/loading_anim.picture) for the key in the state, the progress counts up
 with the bytes read and never past them, from 95 percent the finale plays, no frame shows the window "Loading nnn%"
 and the display stays dark through the switch to DISPLAY INVERT. A custom animation in the slot is played when it
-passes the checks, a broken one leaves the default. While it plays no key, pad, knob, touch or MIDI message changes anything
-(case_input_locked). Without a card, with EXIT held at power-on and on every rescue path nothing of it runs. The
+passes the checks, a broken one leaves the default. While it plays no key, pad, knob, touch or MIDI message changes
+anything (case_input_locked). Without a card or without e2sSample.all Korg's build loads the PCM from
+the flash, and the animation plays over that load by the same rules (case_no_card); on Hacktribe, which loads nothing there,
+with EXIT held at power-on and on every rescue path nothing of it runs. The
 reference for "as it was" is the same copy with EXIT held at power-on, where no hook of the patch does anything.
 
     tools/emu/.venv/bin/python tools/emu/loadbar_cases.py cases --patched NEW.VSB [--flash dump.bin]
@@ -32,7 +34,9 @@ import fat32  # noqa: E402
 import load_bar as spec  # noqa: E402
 import loading_anim  # noqa: E402
 import sampleset  # noqa: E402
-from machine import load_flash  # noqa: E402
+import synth_probe  # noqa: E402
+import machine  # noqa: E402
+from machine import blank_flash, load_flash  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import SPLASH, Dev, display_of  # noqa: E402
 from frame_match import matches_pages  # noqa: E402
@@ -52,6 +56,8 @@ VARS = ((0, "A_FILE"), (20, "A_SHOWN"), (24, "R_POS"), (28, "R_NEXT"), (44, "P_S
 A_FILE, A_SHOWN, R_POS, R_NEXT, P_SHOWN = range(9, 14)
 SAMPLE = 0.01                   # seconds of device time between two looks at the display
 LOADER = spec.LOAD_FUNC
+PCM_BANK, PCM_BANK_SIZE = 0x800000, 0x800000   # the PCM in the flash the start loads without e2sSample.all; no_card_pcm fills it with 350 sines
+FLASH_SKIP = 0xC002AE74         # the start's branch past the load from the flash when e2sSample.all is there
 _card = {}
 
 
@@ -61,7 +67,14 @@ def has_hooks(payload):
     if word >> 24 != 0xEA:
         return False
     off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
-    return spec.CODE_AT <= spec.FLUSH + 8 + (off << 2) < spec.CODE_END
+    target = (spec.FLUSH + 8 + (off << 2)) & 0xFFFFFFFF
+    return spec.CODE_AT <= target < spec.CODE_END or spec.BAR_CODE <= target < spec.BAR_CODE_END
+
+
+def flash_loads(payload):
+    """True when the start loads the PCM from the flash without a card or e2sSample.all (Korg's build; Hacktribe skips it with
+    a b at FLASH_SKIP)."""
+    return struct.unpack_from("<I", payload, FLASH_SKIP - IMAGE)[0] >> 28 != 0xE
 
 
 def card_with(folder, samples=16, seconds=4, table=None, media=None):
@@ -87,6 +100,10 @@ def file_size(folder, samples=16, seconds=4, table=None):
     return _card.get(("size", folder, samples, seconds, repr(table)))
 
 
+assert (machine.LOAD_BAR_STATE, machine.LOAD_BAR_CODE, machine.LOAD_BAR_READY) == (spec.STATE, spec.BAR_CODE, spec.ANIM_VARS + 56), \
+    "Machine.finish_boot and the splash boot cases look at the overlay"
+
+
 class WatchedDev(Dev):
     """Runs the machine on exactly as asked. Dev.run first lets Korg's own build load its user data unseen (Machine.finish_boot,
     300 ms with a card and e2sSample.all, 6 s without a card), which would hide the start image, the first overlay frames and
@@ -103,7 +120,9 @@ def without_overlay(payload):
     out = bytearray(payload)
     for site, func, link in ((spec.STAT_CALL, spec.STAT_FUNC, True), (spec.PROGRESS_CALL, spec.PROGRESS_FUNC, True),
                              *((site, spec.READ_FUNC, True) for site in spec.READ_CALLS),
-                             (spec.LOAD_CALL, spec.LOAD_FUNC, True), (spec.FLUSH, spec.FLUSH_FUNC, False)):
+                             (spec.LOAD_CALL, spec.LOAD_FUNC, True), (spec.FLUSH, spec.FLUSH_FUNC, False), (spec.PCM_CALL, spec.PCM_FUNC, True),
+                             *((site, spec.BAR_INIT_FUNC, True) for site in spec.BAR_INIT_CALLS),
+                             *((site, spec.BAR_STEP_FUNC, True) for site in spec.BAR_STEP_CALLS)):
         word = (0xEB000000 if link else 0xEA000000) | (((func - (site + 8)) >> 2) & 0xFFFFFF)
         struct.pack_into("<I", out, site - IMAGE, word)
     return bytes(out)
@@ -113,6 +132,8 @@ class Run:
     """A device booted with a card (or none), watched every 10 ms of device time until the main screen has been up for a while.
     The live pattern uses the card's first 16 samples: the sample swap starts with the live pattern's samples only, so with
     16 samples or fewer the start loads the whole file, as the progress cases need."""
+
+    PCM_FUNC = spec.PCM_FUNC        # the load of the PCM from the flash at the start (bar_start)
 
     def __init__(self, payload, flash=None, held=0, card=True, samples=16, seconds=4, panel_version=None, limit=9.0, table=None, fail_at=None, media=None):
         self.payload = bytes(payload)
@@ -131,6 +152,8 @@ class Run:
             self.m.insert_card(sd)
         self.loader = []            # (start, end) of the loader in ms of device time
         self.hook_loader()
+        self.bar_start = None       # ms of device time when the start's load from the flash began
+        self.m.uc.hook_add(unicorn.UC_HOOK_CODE, self.note_bar, begin=self.PCM_FUNC, end=self.PCM_FUNC)
         self.frames = []            # (ms, display bytes, state words, screen number)
         self.lcd_positions = {}
         self.main_at = None
@@ -149,6 +172,10 @@ class Run:
                 self.over_at = now
             if self.over_at is not None and now > max(self.main_at, self.over_at) + 300:
                 break
+
+    def note_bar(self, u, a, s, d):
+        if self.bar_start is None:
+            self.bar_start = self.m.time_ns / 1e6
 
     def hook_loader(self):
         """Notes when the sample loader starts and when it returns (the instruction after its caller's call)."""
@@ -336,17 +363,24 @@ def case_bar(payload, flash):
 
 
 def case_off(payload, flash):
-    """Without a card, with EXIT held, and without e2sSample.all: nothing is expected, nothing is drawn."""
+    """With EXIT held nothing is expected, nothing is drawn. Without a card or without e2sSample.all Korg's build loads the PCM
+    from the flash: the animation plays over that load by the same rules as over the card's (case_no_card); Hacktribe loads
+    nothing there, so nothing is expected and nothing is drawn."""
     out = []
-    none = Run(payload, flash, card=False)
-    bare = Run(without_overlay(payload), flash, card=False)
-    held = Run(payload, flash, KILL)
-    empty = Run(payload, flash, samples=0)
-    for name, run in (("no_card", none), ("exit_held", held), ("no_sample_file", empty)):
+    runs = [("exit_held", Run(payload, flash, KILL))]
+    if flash_loads(payload):
+        runs.append(("exit_held_no_card", Run(payload, flash, KILL, card=False)))
+    else:
+        none = Run(payload, flash, card=False)
+        bare = Run(without_overlay(payload), flash, card=False)
+        runs += [("no_card", none), ("no_sample_file", Run(payload, flash, samples=0))]
+    for name, run in runs:
         untouched = run.dev.read(spec.ANIM_VARS, spec.ANIM_VARS_END - spec.ANIM_VARS) == b"\xff" * (spec.ANIM_VARS_END - spec.ANIM_VARS)
         out.append(entry(f"{name}_is_stock", run.state()[0] != 1 and run.state()[0] != 2 and run.main_at is not None and not run.m.asserts and untouched,
                          f"the patch never expects a load (state {run.state()[0]:#x}), the animation's state is untouched (FF: {untouched}), "
                          f"so no read is counted and nothing is checked or drawn, and the main screen comes at {run.main_at and round(run.main_at, 1)} ms"))
+    if flash_loads(payload):
+        return out
     # Korg's own build draws its own loading bar over the start image while it loads the user data (about 6 s without a card), so
     # "only the start image" holds on Hacktribe alone; what holds on both is that the overlay changes nothing: every look equals the one
     # of the same copy with the overlay's four calls put back (the last frame of a run may be missing in one of them: the end
@@ -663,10 +697,10 @@ def under_overlay(payload, flash, usb=False):
     return None
 
 
-def device_state(dev):
+def device_state(dev, part=HW_PART):
     """What an input on the main screen changes: the screen, the selected part and the pattern in RAM."""
     obj = dev.u32(livepattern.PATTERN_IN_RAM)
-    return dev.screen()["number"], dev.u32(HW_PART), hashlib.sha256(dev.read(obj, 0x4004)).hexdigest()[:12]
+    return dev.screen()["number"], dev.u32(part), hashlib.sha256(dev.read(obj, 0x4004)).hexdigest()[:12]
 
 
 def case_input_locked(payload, flash):
@@ -676,6 +710,7 @@ def case_input_locked(payload, flash):
     nothing either (before, a CC edited the pattern). The power key keeps its own cases (case_power_while_loading). Once the
     overlay is over input works at once; a key held across the end does nothing until it is let go and pressed again."""
     out = []
+    part = synthaddr.tr(HW_PART) if synthaddr.is_synth(payload) else HW_PART
     dev = under_overlay(payload, flash, usb=True)
     if dev is None:
         return [entry("input_locked_under_the_overlay", False, "the overlay never stood over the main screen")]
@@ -683,7 +718,7 @@ def case_input_locked(payload, flash):
     checks = []
 
     def act(name, messages, wait=0.4):
-        before = device_state(dev)
+        before = device_state(dev, part)
         for msg in messages:
             if callable(msg):
                 msg()
@@ -691,7 +726,7 @@ def case_input_locked(payload, flash):
                 m.send(msg)
             dev.run(0.05)
         dev.run(wait)
-        checks.append((name, dev.u32(spec.STATE) == 1, before, device_state(dev)))
+        checks.append((name, dev.u32(spec.STATE) == 1, before, device_state(dev, part)))
 
     act("key", [[0, MENU_KEY, 1, 0, 0], [0, MENU_KEY, 0, 0, 0]])
     act("dial", [[1, 0, 0, 3, 0]])
@@ -727,10 +762,10 @@ def case_input_locked(payload, flash):
     out.append(entry("input_held_across_the_end_does_nothing", over == 2 and repeat == 1 and released == 1 and not m.asserts,
                      f"MENU pressed under the overlay and held: overlay state {over:#x} at the end; its repeat after the end leaves screen "
                      f"{repeat}, its release screen {released}"))
-    before = device_state(dev)
+    before = device_state(dev, part)
     m.midi(bytes(b for ch in range(16) for b in (0xB0 | ch, CC_CUTOFF, 100)))
     dev.run(0.5)
-    midi = device_state(dev)
+    midi = device_state(dev, part)
     dev.press(MENU_KEY, wait=0.4)
     menu = dev.screen()["number"]
     out.append(entry("input_works_after_the_overlay", midi[2] != before[2] and menu not in (None, 1) and not m.asserts,
@@ -892,7 +927,7 @@ def with_slot(payload, data):
 def counted_run(payload, flash, **kw):
     """A Run that also counts the instructions of the animation's code from one call of compose to the next."""
     import unicorn
-    compose = spec.build_code()[2]["compose"]
+    compose = spec.build_code()[1]["compose"]
     counts, n = [], [0, None]
 
     class Counted(Run):
@@ -1036,7 +1071,38 @@ def app_file(payload, flash, expect):
     return out
 
 
-GROUPS = (case_bar, case_off, case_rescue, case_custom_image, case_card_error, case_look, case_power_while_loading, case_smooth, case_custom, case_media, case_paced,
+def case_no_card(payload, flash):
+    """Korg's build without a card and without e2sSample.all loads the PCM from the flash before the scheduler runs: the
+    start image stays START_MS after that load's start, then the animation's first picture comes before the main screen, every picture in order behind the progress (at most one further
+    per FRAME_MS, so a load shorter than the pictures ends with them behind), the finale plays,
+    and the overlay ends over the main screen as with a card. Hacktribe does not load there (case_off)."""
+    if not flash_loads(payload):
+        return [entry("no_card_skipped", True, "this copy does not load the PCM from the flash at the start (Hacktribe): case_off covers it")]
+    out = []
+    bank = bytearray(flash or blank_flash())
+    bank[PCM_BANK:PCM_BANK + PCM_BANK_SIZE] = synth_probe.build_bank([(f"W{i:03d}", synth_probe.sine(10000, 1 + i % 50)) for i in range(350)])
+    for name, kw in (("no_card", {"card": False}), ("no_sample_file", {"samples": 0}), ("no_card_pcm", {"card": False, "flash": bytes(bank)})):
+        run = Run(payload, kw.pop("flash", flash), limit=20.0, **kw)
+        if run.state()[0] not in (1, 2):
+            out.append(entry(f"{name}_from_the_load_start", False, f"the overlay never expected the load from the flash (state {run.state()[0]:#x}), "
+                             f"main screen at {run.main_at and round(run.main_at)} ms with Korg's own bar"))
+            continue
+        checks, frames, behind = paced(run, name, cut=True)
+        out += checks
+        _, first, _ = mismatches(run, held=True)
+        start = run.bar_start
+        end, _ = end_hold(run, frames, struct.unpack_from("<H", run.anim(), 6)[0])
+        out.append(entry(f"{name}_from_the_load_start", first is not None and start is not None and start + spec.START_MS <= first
+                         and run.main_at is not None and first <= run.main_at and run.main_at is not None and run.over_at is not None and run.state()[0] == 2 and not run.m.asserts
+                         and run.over_at <= run.main_at + spec.HOLD_MS + 200 and end is not None and spec.END_MS - 60 <= end <= spec.END_MS + 200,
+                         f"the load from the flash began at {start and round(start)} ms, the first picture came at {first and round(first)} ms "
+                         f"(the start image stays {spec.START_MS} ms, the picture comes before the main screen); "
+                         f"at most {max(behind, default=None)} pictures behind the progress; main screen at {run.main_at and round(run.main_at)} ms, "
+                         f"the overlay over at {run.over_at and round(run.over_at)} ms (state {run.state()[0]:#x}), the last picture stood {end and round(end)} ms"))
+    return out
+
+
+GROUPS = (case_bar, case_off, case_no_card, case_rescue, case_custom_image, case_card_error, case_look, case_power_while_loading, case_smooth, case_custom, case_media, case_paced,
           case_input_locked)
 
 

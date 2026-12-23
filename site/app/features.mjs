@@ -85,7 +85,7 @@ export const FEATURES = [
   { group: "features.group.look", id: "splash", title: "features.splash.title", where: BOTH, image: "img/features/splash.png",
     text: "features.splash.text",
     how: "features.splash.how" },
-  { group: "features.group.look", id: "loading", title: "features.loading.title", where: RED, image: "img/features/loading.png",
+  { group: "features.group.look", id: "loading", title: "features.loading.title", where: BOTH, image: "img/features/loading.png",
     text: "features.loading.text",
     how: "features.loading.how" },
   { group: "features.group.look", id: "colors", title: "features.colors.title", where: BOTH, image: "img/features/colors.svg",

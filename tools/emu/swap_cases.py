@@ -105,7 +105,8 @@ def has_load_bar(payload):
     """True when the frame function's flush branches into the loading animation's code (tools/patch/load_bar.py)."""
     word = struct.unpack_from("<I", payload, load_bar.FLUSH - IMAGE)[0]
     off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
-    return word >> 24 == 0xEA and load_bar.CODE_AT <= (load_bar.FLUSH + 8 + (off << 2)) & 0xFFFFFFFF < load_bar.CODE_END
+    target = (load_bar.FLUSH + 8 + (off << 2)) & 0xFFFFFFFF
+    return word >> 24 == 0xEA and (load_bar.CODE_AT <= target < load_bar.CODE_END or load_bar.BAR_CODE <= target < load_bar.BAR_CODE_END)
 
 
 class Box:

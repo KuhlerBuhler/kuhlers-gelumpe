@@ -92,6 +92,7 @@ PANEL = 0xC033E8F8              # pointer to the panel object, +0x18 the keys he
 KILL_SWITCH = 0x2000            # EXIT held at power-on
 FOLDER = 0xC003256C             # (string object, id): the card folder the update reads from (0xC0035308 calls it)
 FOLDER_ID = 0x123
+ANIM_ENTRY = 0xC01D8000         # tools/patch/load_bar.py:BAR_CODE, `b bar_progress` where the set has the loading animation
 STRING_FREE = 0xC008CF4C        # frees that string object (0xC003531C)
 F_OPEN, F_READ, F_CLOSE, F_LSEEK = 0xC008A6B8, 0xC008A8CC, 0xC008AF34, 0xC008AF5C
 DSP_PORT = 0xC0011554           # () -> the object of the DSP host port
@@ -469,6 +470,17 @@ t_other:
 .align 2
 .pool
 
+; The loading animation's progress (tools/patch/load_bar.py:bar_progress, its entry at ANIM_ENTRY) with the file's position,
+; when the set has it (FF without). Keeps every register.
+us_progress:
+    push {{r0, r1, r2, r3, r12, lr}}
+    ldr r12, ={ANIM_ENTRY:#x}
+    ldr r0, [r12]
+    cmn r0, #1
+    ldrne r0, =FIL
+    blxne r12
+    pop {{r0, r1, r2, r3, r12, pc}}
+
 ; PATH = the update's folder (the firmware's own function) + "Sample/e2sSample.all"
 make_path:
     push {{r4, lr}}
@@ -778,6 +790,7 @@ lo_write:
     mov r3, r8, lsr #1
     bl dsp_put
     add r5, r5, r8
+    bl us_progress
     cmp r9, #0
     bne lo_block
     bl add_tables

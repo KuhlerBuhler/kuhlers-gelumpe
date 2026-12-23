@@ -8,7 +8,8 @@ import { compile, formatError } from "../src/script/compiler.mjs";
 import { decodeBlob } from "../src/script/blob.mjs";
 import { SimDevice, probe, FRAME_MS } from "../src/script/sim.mjs";
 import { Display } from "../src/script/display.mjs";
-import { build, loadFrames } from "../tools/blechy-build.mjs";
+import { build, isCurrent, loadFrames } from "../tools/blechy-build.mjs";
+import { pixelPng } from "../tools/blechy-png.mjs";
 import { blechyInputs } from "./support/blechy-inputs.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -72,8 +73,13 @@ test("the source, the fixtures and the preview are what the frame tables make", 
   const { files } = build();
   assert.equal(source, files["test/fixtures/scripts/blechy.js"].toString());
   for (const [path, data] of Object.entries(files)) {
-    assert.ok(readFileSync(new URL(path, root)).equals(Buffer.from(data)), `${path} is stale: run node tools/blechy-build.mjs`);
+    assert.ok(isCurrent(path, readFileSync(new URL(path, root)), Buffer.from(data)), `${path} is stale: run node tools/blechy-build.mjs`);
   }
+});
+
+test("a preview with one other pixel is not current", () => {
+  assert.equal(isCurrent("a.png", pixelPng(["#."]), pixelPng(["#."])), true);
+  assert.equal(isCurrent("a.png", pixelPng(["#."]), pixelPng(["##"])), false);
 });
 
 test("Blechy fits the code and constant limits with room to spare, and the frames are plain tables", () => {

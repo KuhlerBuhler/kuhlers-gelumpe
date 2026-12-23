@@ -40,6 +40,27 @@ npm run release      # ein Release anlegen (siehe "Release")
 In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:8737 in Chrome
 (`.vscode/launch.json`, `.vscode/tasks.json`).
 
+## Auf Android (Termux)
+
+Seite, Emulator und Tests laufen auch auf einem Android-Handy in [Termux](https://termux.dev). Gemessen auf einem
+Galaxy S26 Ultra (arm64).
+
+```bash
+pkg install nodejs python cmake clang make   # Unicorn hat für Android kein fertiges Paket, das Setup baut es
+pkg install x11-repo && pkg install chromium # nur für die Browsertests
+npm ci
+npm run setup:emu
+npm start
+```
+
+- Termux im Vordergrund lassen: im Hintergrund und bei ausgeschaltetem Bildschirm gibt Android nur gedrosselte Kerne
+  frei. Der Start der Firmware lief im Vordergrund mit 0,36 der Gerätezeit, im Hintergrund mit 0,07. Ein Wakelock
+  hält das Handy wach, hebt die Drosselung aber nicht auf.
+- Android beendet Termux, wenn zu viele Prozesse laufen ("signal 9"). In den Entwickleroptionen lässt sich die
+  Einschränkung für untergeordnete Prozesse abschalten.
+- Android zeigt die CPU-Last nicht. Die Lastprüfung vor den Tests achtet dort nur auf den freien Speicher.
+- Die Browsertests nehmen Termux' Chromium, `E2E_CHANNEL` gibt es dort nicht.
+
 ## Im Container
 
 `docker compose up --build` baut die Seite und den Emulator in ein Abbild und
@@ -399,9 +420,9 @@ fehlende Modul. CI macht das nach jedem Sidecar-Build.
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
 geschehen in Issue #782 mit `fx-catalog.json`). Ein Modul, das der Dienst lädt, sucht seine Daten deshalb über
-`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht als `--add-data`
-in `tools/emu/build-sidecar.mjs`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
-`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft `--paths`, die
+`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht unter `data`
+in `tools/emu/bundle-files.json`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
+`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft die Modulordner, die
 Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut. Ausgenommen ist `tools/device/remote_press.py`, das nur die
 Kommandozeile am Gerät benutzt.
 
@@ -495,9 +516,10 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK, noch ohne MIDI und ohne Emulator. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK; der Emulator ist noch nicht angeschlossen. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
-Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI gilt als nicht vorhanden, Speichern geht
+Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
+WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt den Sidecar weg.
 
@@ -509,7 +531,13 @@ cargo tauri android build --debug --apk --target aarch64
 ```
 
 Die APK liegt unter `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Auf GitHub baut
-der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
+der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt.
+
+Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
+Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
+Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`. Die C-Helfer tragen
+den SHA-256 ihrer Quelle; passt er nicht, nimmt `native_build.py` sie nicht. Ohne diesen Schritt baut die APK
+ohne Emulator, so auch "Android beta".
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
