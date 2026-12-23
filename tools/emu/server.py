@@ -855,10 +855,17 @@ def make_handler(emu, token, origins):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        # A page that went away is no error, and its traceback could hit the end of the process and abort it.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
+
 def serve(port=8740, token=None, origins=(), emulator=None, host="127.0.0.1"):
     token = token or secrets.token_urlsafe(16)
     emu = emulator or Emulator()
-    server = ThreadingHTTPServer((host, port), make_handler(emu, token, set(origins)))
+    server = Server((host, port), make_handler(emu, token, set(origins)))
     server.daemon_threads = True
     return server, token, emu
 
@@ -992,6 +999,10 @@ def main():
     def leave(*_):
         # If the way out below hangs (a stuck machine thread), do not stay behind as a process nobody owns.
         hard_exit()
+        # A second signal, such as "stop" tapped twice, must not break off the save below.
+        for name in ("SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), signal.SIG_IGN)
         raise KeyboardInterrupt            # unwinds to the save below, also for kill and a closed terminal
 
     for name in ("SIGTERM", "SIGHUP"):
