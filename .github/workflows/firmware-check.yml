@@ -230,7 +230,8 @@ jobs:
           path: ${{ runner.temp }}/used
           if-no-files-found: ignore
           overwrite: true
-          retention-days: 3
+          # The push run after the merge takes these (tools/ci/pr-results.mjs), also when the pull request waited for a while.
+          retention-days: 14
 
   # Joins what the shards kept into the next run's cache, also after a failed or cancelled shard.
   task-cache-save:

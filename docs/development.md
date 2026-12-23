@@ -914,6 +914,11 @@ allen Teilen dieselbe Liste. Der Job `task-cache-save` legt danach die Ergebniss
 den Cache für den nächsten Lauf. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
 Ungeteilte Prüfungen benötigen das Profil nicht.
 
+Nach einem Merge fragt der Push-Lauf auf develop mit `tools/ci/pr-results.mjs` nach dem Lauf der PR. Hat die PR dieselben
+Dateien schon mit allen Fallmodulen bestanden, entfällt die Prüfung. Sonst übernimmt der Job `adopt` ihre
+Aufgabenergebnisse in den Cache von develop, und nur Aufgaben ohne passendes Ergebnis laufen. Die Artefakte dafür
+bleiben 14 Tage. Findet sich kein Lauf der PR, läuft die Prüfung wie sonst.
+
 Jede Aufgabe gehört genau einem Teil. Alle Teile müssen zur selben Firmware,
 Gerätevariante, Konfiguration, Laufzeitversion und demselben Quellstand gehören. Der Abschluss
 bindet auch Algorithmus und Laufzeitgewichte an die Identität, plant die erwarteten Aufgaben
