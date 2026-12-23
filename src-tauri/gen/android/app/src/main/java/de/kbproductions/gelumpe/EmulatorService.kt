@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 package de.kbproductions.gelumpe
 
 import android.app.NotificationChannel

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Which Blackfin worker runs.
 
 An explicit choice wins (an argument, else BFIN_WORKER). Without one the QEMU worker built by

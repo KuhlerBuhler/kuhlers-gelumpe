@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Compare whole audio blocks of the coupled ARM/DSP run in two BFIN9 workers.
 
 record: runs the coupled emulator session (tools/emu/blackfin_cases.py) on the
