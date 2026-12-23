@@ -80,10 +80,37 @@ test("phone: the device keeps its proportions, fits the width and no label runs 
       return { ratio: body.width / body.height, share: body.width / innerWidth, covered, over: document.documentElement.scrollWidth - innerWidth };
     });
     assert.ok(Math.abs(ratio - 1021 / 568) < 0.02, `${width}: ${ratio}`);
-    assert.ok(share > 0.85, `${width}: the device takes ${share} of the width`);
+    if (width < height) assert.ok(share > 0.85, `${width}: the device takes ${share} of the width`);
     assert.deepEqual(covered, [], `${width}`);
     assert.ok(over <= 0, `${width}: the page is ${over} px too wide`);
   }
+});
+
+test("phone: held sideways the whole device is on the screen, larger with the top bar folded away", async () => {
+  const { page } = await phonePage();
+  await page.setViewportSize({ width: 860, height: 380 });
+  const device = async () => {
+    await page.waitForTimeout(300);
+    return page.evaluate(() => {
+      const r = document.querySelector("#cee-e2 .cee-e2-body").getBoundingClientRect();
+      const pad = getComputedStyle(document.querySelector("#cee-e2 .cee-e2-pad"));
+      return { top: r.top, bottom: r.bottom, width: r.width, bar: document.querySelector("#cee-navbar").offsetHeight, scrolls: document.documentElement.scrollHeight > innerHeight, round: parseFloat(pad.borderRadius) / parseFloat(pad.width) };
+    });
+  };
+  const open = await device();
+  assert.ok(open.top >= open.bar && open.bottom <= 380 && !open.scrolls, JSON.stringify(open));
+  // The empty test file earns an error message, and that lies above the button.
+  await page.evaluate(() => document.querySelector("#app-toasts").replaceChildren());
+  await page.click("#cee-nav-fold");
+  const folded = await device();
+  assert.equal(folded.bar, 0);
+  assert.ok(folded.top >= 0 && folded.bottom <= 380 && !folded.scrolls && folded.width > open.width * 1.15, JSON.stringify({ open, folded }));
+  assert.ok(folded.round < 0.25, `the pads stay rounded squares: ${folded.round}`);
+  await page.click("#cee-nav-fold");
+  assert.deepEqual(await device(), open);
+  await page.setViewportSize({ width: 380, height: 860 });
+  assert.ok((await device()).round < 0.25);
+  assert.equal(await page.locator("#cee-nav-fold").isVisible(), false);
 });
 
 test("phone: a crashed service is started again on its new port with the same firmware, once", async () => {

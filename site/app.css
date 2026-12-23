@@ -550,7 +550,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 .cee-e2-section {
   border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   pointer-events: none;
 }
 
@@ -625,7 +625,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   min-height: 0;
   padding: 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  /* scales with the drawing, else the keys of a small one turn round */
+  border-radius: min(var(--radius-sm), 0.7cqw);
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
@@ -684,7 +685,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-e2-pad {
   --cee-e2-base: color-mix(in srgb, var(--color-bg-page-deep) 80%, transparent);
   position: absolute;
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--cee-e2-base);
 }
 
@@ -795,7 +796,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-e2-x: 0.5;
   --cee-e2-y: 0.5;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--color-bg-page-deep);
   cursor: crosshair;
   touch-action: none;
@@ -827,10 +828,56 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   }
 }
 
-/* A phone on its side: the whole width counts, the page scrolls. */
+/* A phone on its side: the whole device fits below the top bar, and the bar folds away for more room. */
+.cee-nav-fold {
+  display: none;
+}
+
 @media (min-width: 40.01rem) and (max-height: 30rem) {
   .cee-e2-body {
-    width: 100%;
+    --cee-e2-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-2));
+  }
+
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+
+  .cee-app .cee-main.ui-page {
+    padding-block: var(--space-2);
+  }
+
+  .ui-section:has(.cee-emu-device) {
+    gap: 0;
+  }
+
+  .cee-emu-device,
+  .cee-emu-bar {
+    margin: 0;
+  }
+
+  .cee-emu-bar:has(.cee-emu-status:not(.ui-sr-only)) {
+    margin-bottom: var(--space-2);
+  }
+
+  .cee-nav-fold {
+    display: inline-flex;
+    position: fixed;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 12;
+  }
+
+  .cee-app .cee-navbar {
+    padding-block: var(--space-2);
+    padding-inline-end: calc(var(--control-target-min) + var(--space-6));
+  }
+
+  .cee-app[data-bar-folded] .cee-navbar {
+    display: none;
+  }
+
+  .cee-app[data-bar-folded] .cee-nav-fold .cee-icon {
+    rotate: 180deg;
   }
 }
 

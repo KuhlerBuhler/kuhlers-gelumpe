@@ -21,6 +21,7 @@ export default {
   "language.name": "English",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Collapse/expand sidebar",
+  "nav.fold": "Collapse/expand top bar",
   "nav.areas": "Areas",
   "nav.update": "New version available",
   "nav.start": "Start",
