@@ -10,7 +10,8 @@ use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 
 use crate::midi::trusted_origin;
 
-const START: Duration = Duration::from_secs(30);
+/// The first start unpacks Python, and a service from before may have to save and leave first.
+const START: Duration = Duration::from_secs(60);
 const AGAIN: Duration = Duration::from_secs(1);
 /// Saving card and flash comes before the end of the process.
 const END: Duration = Duration::from_secs(10);
@@ -69,6 +70,28 @@ fn status(access: &Access) -> Option<serde_json::Value> {
     serde_json::from_str(&text).ok()
 }
 
+/// Whether the service still answers. One that is only busy for a moment must not be given up: a new start would end it.
+fn alive(access: &Access) -> bool {
+    (0..3).any(|again| {
+        if again > 0 {
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        status(access).is_some()
+    })
+}
+
+/// Why a start failed. `Ended`: the service came up and left at once, so another port may help.
+enum Failed {
+    Ended(String),
+    Other(String),
+}
+
+impl From<String> for Failed {
+    fn from(why: String) -> Self {
+        Failed::Other(why)
+    }
+}
+
 /// The last lines of the service's log, for the message when it does not come up.
 fn log_tail(path: &str) -> String {
     let text = std::fs::read_to_string(path).unwrap_or_default();
@@ -76,7 +99,7 @@ fn log_tail(path: &str) -> String {
     lines[lines.len().saturating_sub(6)..].join("\n")
 }
 
-fn start_once(handle: &PluginHandle<Wry>) -> Result<(Access, serde_json::Value), String> {
+fn start_once(handle: &PluginHandle<Wry>) -> Result<(Access, serde_json::Value), Failed> {
     let port = TcpListener::bind("127.0.0.1:0")
         .and_then(|l| l.local_addr())
         .map_err(|e| format!("Kein freier Port für den Emulator: {e}"))?
@@ -94,13 +117,19 @@ fn start_once(handle: &PluginHandle<Wry>) -> Result<(Access, serde_json::Value),
     let ended = format!("Dienst beendet (Port {port})");
     let deadline = Instant::now() + START;
     let mut asked = Instant::now();
+    let why = || {
+        format!(
+            "Der Emulator-Dienst antwortet nicht.\n\n{}",
+            log_tail(&started.log)
+        )
+    };
     while Instant::now() < deadline {
         if let Some(status) = status(&access) {
             return Ok((access, status));
         }
         // written by EmulatorService.kt after Python has ended
         if log_tail(&started.log).contains(&ended) {
-            break;
+            return Err(Failed::Ended(why()));
         }
         // A service that is just ending takes the request along with it; a running one ignores the repeated request.
         if asked.elapsed() > AGAIN {
@@ -109,10 +138,7 @@ fn start_once(handle: &PluginHandle<Wry>) -> Result<(Access, serde_json::Value),
         }
         std::thread::sleep(Duration::from_millis(100));
     }
-    Err(format!(
-        "Der Emulator-Dienst antwortet nicht.\n\n{}",
-        log_tail(&started.log)
-    ))
+    Err(Failed::Other(why()))
 }
 
 /// Port and key of the running service; starts it when none answers. After a crash the page calls this again.
@@ -125,13 +151,17 @@ pub async fn emulator_start(window: WebviewWindow, app: AppHandle) -> Result<Acc
     tauri::async_runtime::spawn_blocking(move || {
         let emulator = app.state::<Emulator>();
         let mut running = emulator.running.lock().map_err(|e| e.to_string())?;
-        if let Some(access) = running.as_ref().filter(|a| status(a).is_some()) {
+        if let Some(access) = running.as_ref().filter(|a| alive(a)) {
             return Ok(access.clone());
         }
         *running = None;
-        // A second try with a new port: another app may have taken the first one in between.
-        let (access, status) =
-            start_once(&emulator.handle).or_else(|_| start_once(&emulator.handle))?;
+        let (access, status) = start_once(&emulator.handle)
+            .or_else(|failed| match failed {
+                // A second try with a new port: another app may have taken the first one in between.
+                Failed::Ended(_) => start_once(&emulator.handle),
+                slow => Err(slow),
+            })
+            .map_err(|(Failed::Ended(why) | Failed::Other(why))| why)?;
         if let Some(error) = status["selftest"]["error"].as_str() {
             return Err(format!(
                 "Der Emulator läuft auf diesem Gerät nicht: {error}"
