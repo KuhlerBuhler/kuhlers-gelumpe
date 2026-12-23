@@ -8,7 +8,8 @@ of on-time over the last WINDOW_NS, for a fast PWM cut to whole periods (from ri
 level is steady. A light switched on or off is there within that time, and a PWM that begins or ends shows no colour the
 firmware did not set.
 
-Until the firmware first writes one of the pins the display is dark: nothing has lit it yet.
+Until the firmware first writes one of the pins the display is lit white, as the bootloader leaves it: seen on the red device,
+an empty white display between the power switch and the start image.
 """
 
 import math
@@ -49,7 +50,7 @@ class Pin:
 
 class Backlight:
     def __init__(self):
-        self.pins = [Pin(False) for _ in PINS]
+        self.pins = [Pin(True) for _ in PINS]
 
     def write(self, t_ns, state):
         """The pins after a write of the firmware that touched them, `state` the bits of MASK."""

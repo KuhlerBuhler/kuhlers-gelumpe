@@ -21,8 +21,8 @@ def pwm(light, start_ms, periods, edges, period_ms=8):
 
 
 class BacklightTest(unittest.TestCase):
-    def test_dark_before_the_firmware_drives_the_pins(self):
-        self.assertEqual(Backlight().levels(5 * MS), [0, 0, 0])
+    def test_white_before_the_firmware_drives_the_pins(self):
+        self.assertEqual(Backlight().levels(5 * MS), [255, 255, 255])
 
     def test_the_start_dims_without_a_colour_of_its_own(self):
         """The pins of a start with POWER SAVE on, as the emulator runs it (Hacktribe with BLECH): white at 63 ms, from 118 ms red and
@@ -38,7 +38,7 @@ class BacklightTest(unittest.TestCase):
                 at, pins = edges.pop(0)
                 light.write(at * MS, pins)
             seen.append(light.levels(t * MS))
-        self.assertEqual(seen[60], [0, 0, 0])
+        self.assertEqual(seen[60], [255, 255, 255])
         self.assertEqual(seen[100], [255, 255, 255])
         self.assertLess(max(max(s) for s in seen[150:290]), 30, "dimmed")
         self.assertEqual(seen[322], [255, 255, 255])
