@@ -1,6 +1,6 @@
 /**
- * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the next sentence each
- * time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
+ * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the first sentence when
+ * the app opens and the next one each time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
  * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
  * only while he falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked
  * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
@@ -71,18 +71,44 @@ export function nextTitle(index, count) {
   return count < 2 ? 0 : (index + 1) % count;
 }
 
+/** When a sentence's parts come in, in ms, like the three parts of the first sentence in app.css. */
+const PART_AT = [100, 600, 1300];
+
 /**
- * The title's sentences (`.cee-start-title-line`, the one shown carries `is-on`): each time the page comes into view
- * again the next one shows, with the intro's animation; while the page stays open the sentence stays. Returns
- * `seen(shown)`, to call with whether the page is in view now.
+ * Cuts a sentence into the parts of its intro, in reading order: the text before the blue part, the blue part, the
+ * text after it. Every word gets its own box, so the lines break as in plain text.
+ */
+function cutParts(line) {
+  const text = line.querySelector("[data-i18n-html]");
+  if (!text || text.querySelector(".cee-start-word")) return;
+  [...text.childNodes].filter(node => node.textContent.trim()).forEach((node, part) => {
+    const words = node.textContent.split(/(\s+)/).filter(Boolean).map(word => {
+      if (!word.trim()) return word;
+      const box = document.createElement("span");
+      box.className = "cee-start-word";
+      box.style.animationDelay = `${PART_AT[Math.min(part, PART_AT.length - 1)]}ms`;
+      box.textContent = word;
+      return box;
+    });
+    if (node.nodeType === Node.ELEMENT_NODE) node.replaceChildren(...words);
+    else node.replaceWith(...words);
+  });
+}
+
+/**
+ * The title's sentences (`.cee-start-title-line`, the one shown carries `is-on`): the first time the page comes into
+ * view it is the first one, whatever page the app opened with, and each time after that the next one, with the
+ * intro's animation; while the page stays open the sentence stays. Returns `seen(shown)`, to call with whether the
+ * page is in view now.
  */
 function titleTurns(title) {
   const lines = [...(title?.querySelectorAll(".cee-start-title-line") ?? [])];
-  let at = 0;
-  let was = true;
+  let at = -1;
+  let was = false;
   return shown => {
     if (shown && !was && lines.length > 1) {
       at = nextTitle(at, lines.length);
+      cutParts(lines[at]);
       lines.forEach((line, i) => line.classList.toggle("is-on", i === at));
     }
     was = shown;

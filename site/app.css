@@ -1757,27 +1757,23 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: inline-block;
 }
 
-/* The title's sentences share one spot, a new one each time the page is opened (start-hero.mjs): the spot keeps the
-   room of the tallest, nothing below jumps. Only the shown one is visible, never two at once, so nothing covers
-   another; it comes in with the intro's animation. The heading's aria-label names it by the first sentence. */
-.cee-start-title {
-  display: grid;
-  align-items: start;
-}
-
+/* One of the title's sentences shows, a new one each time the page is opened (start-hero.mjs), and the title is as
+   tall as that one, so the lead follows right below it. It comes in with the intro's animation. The heading's
+   aria-label names it by the first sentence. */
 .cee-start-title-line {
-  grid-area: 1 / 1;
-  visibility: hidden;
-  /* A switch is instant: no transition, not even the reduce rule's short one, may keep two sentences visible. */
-  transition: none;
+  display: none;
 }
 
 .cee-start-title-line.is-on {
-  visibility: visible;
+  display: block;
 }
 
-/* Reduced motion: still one sentence at a time in the same spot, but it shows at once, no intro. */
-html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
+.cee-start-word {
+  display: inline-block;
+}
+
+/* Reduced motion: still one sentence at a time, but it shows at once, no intro. */
+html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
   animation: none;
 }
 
@@ -1999,12 +1995,19 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
 }
 
 /* The intro plays once: title parts in turn, then lead, buttons and Blechy; cards rise as they scroll in. Each title
-   sentence plays its part of it again when its turn comes. */
+   sentence plays its parts of it when its turn comes. */
 @keyframes cee-start-up { from { opacity: 0; transform: translateY(18px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
 @keyframes cee-start-reveal {
   0% { opacity: 0; filter: blur(16px); transform: scale(1.12); letter-spacing: 0.08em; }
   55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
   100% { opacity: 1; filter: blur(0); transform: none; letter-spacing: -0.022em; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
+}
+/* The same for a word inside a running sentence: it stretches instead of spacing its letters, as a wider word would
+   break the line and move everything below. */
+@keyframes cee-start-reveal-word {
+  0% { opacity: 0; filter: blur(16px); transform: scale(1.2, 1.12); }
+  55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
+  100% { opacity: 1; filter: blur(0); transform: none; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
 }
 @keyframes cee-start-dev-in { from { opacity: 0; transform: translateX(80px); } to { opacity: 1; transform: none; } }
 @keyframes cee-start-float {
@@ -2017,6 +2020,9 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
 .cee-start-anim .is-on > .cee-start-in1 { animation: cee-start-up 700ms var(--ease-out) 100ms both; }
 .cee-start-anim .is-on > .cee-start-in2 { animation: cee-start-reveal 900ms var(--ease-out) 600ms both; }
 .cee-start-anim .is-on > .cee-start-in3 { animation: cee-start-up 700ms var(--ease-out) 1300ms both; }
+/* The other sentences, cut into words (start-hero.mjs sets when each part comes in): text rises, the blue part lights up. */
+.cee-start-anim .is-on .cee-start-word { animation: cee-start-up 700ms var(--ease-out) both; }
+.cee-start-anim .is-on .cee-start-hl > span { animation: cee-start-reveal-word 900ms var(--ease-out) both; }
 .cee-start-anim .cee-start-in4 { animation: cee-start-up 600ms ease-out 1800ms both; }
 .cee-start-anim .cee-start-dev { animation: cee-start-dev-in 1100ms var(--ease-out) 600ms both; }
 .cee-start-anim .cee-start-dev-float { animation: cee-start-float 9s ease-in-out infinite; }

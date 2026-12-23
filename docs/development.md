@@ -339,13 +339,13 @@ fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber st
 ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
 Emulator-Electribe (`img/start/electribe.webp`).
 
-Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
-die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
-übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
-gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
-Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
-(`html[data-motion="reduce"]`) wechseln die Sätze genauso, einzeln und im selben Takt, aber sofort, ohne
-Einblenden oder Bewegung.
+Der Titel hat mehrere kurze Sätze (`start.title.*`). Beim Öffnen der App zeigt er immer "Wir bauen die Electribe 3.
+Gemeinsam.", bei jedem weiteren Besuch der Startseite den nächsten (`titleTurns` in `site/app/start-hero.mjs`). Nur
+der gezeigte Satz nimmt Platz ein, der Text darunter schließt direkt an. Jeder Satz kommt in Teilen herein: der Text
+steigt auf, der blaue Teil (`<em class="cee-start-hl">`) leuchtet auf. Ein Satzzeichen direkt hinter dem blauen Teil
+gehört mit ins `<em>`, sonst kann es allein in die nächste Zeile rutschen. Screenreader hören nur den ersten Satz
+(`aria-label` der Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) steht der Satz sofort da.
 
 `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
 Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
