@@ -79,6 +79,8 @@ from paint_osc_cases import GROUPS as PAINT_GROUPS, has_paint
 from paint_osc_dsp_cases import has_paint_dsp
 from import_preview_cases import GROUPS as PREVIEW_GROUPS, has_hooks as has_preview
 from tube_cases import GROUPS as TUBE_GROUPS, has_hooks as has_tube
+from ifx_quiet_cases import GROUPS as IFX_QUIET_GROUPS, has_hooks as has_ifx_quiet
+from native_ifx_quiet_cases import MODES as NATIVE_IFX_MODES, has_native_ifx_quiet
 from ht_osc_cases import GROUPS as HTOSC_GROUPS, has_hooks as has_htosc
 from grooves_scales_cases import GROUPS as GROOVES_GROUPS, has_hooks as has_grooves
 from beat_eighth_cases import GROUPS as BEATEIGHTH_GROUPS, has_hooks as has_beateighth
@@ -101,7 +103,7 @@ SYNTH_DSP_STREAM = slice(0xDFC80, 0x1218F4)
 
 # DSP patches whose stream change is checked in the QEMU DSP core (tools/dsp/tube_qemu.py, docs/messungen/2026-11-20-roehrenkurve.md;
 # blue_resampling_cases.py for the blue resampling tap).
-DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json", "blue-resampling-dsp-synth.json")
+DSP_PATCHES = ("tube-curve.json", "tube-curve-synth.json", "blue-resampling-dsp-synth.json", "ifx-quiet.json", "ifx-quiet-synth.json")
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 
 
@@ -297,6 +299,10 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("stereo_pad_cases", "cases_task", (i,)) for i in range(len(STEREOPAD_GROUPS))]
     if want(has_tube):
         tasks += [("tube_cases", "cases_task", (i,)) for i in range(len(TUBE_GROUPS))]
+    if want(has_ifx_quiet):
+        tasks += [("ifx_quiet_cases", "cases_task", (i,)) for i in range(len(IFX_QUIET_GROUPS))]
+    if want(has_native_ifx_quiet):
+        tasks += [("native_ifx_quiet_cases", "cases_task", (i,)) for i in range(len(NATIVE_IFX_MODES))]
     if want(has_htosc):
         tasks += [("ht_osc_cases", "cases_task", (i,)) for i in range(len(HTOSC_GROUPS))]
     if want(has_grooves):
@@ -408,6 +414,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     initpattern = [c for _ in range(len(INITPATTERN_GROUPS) if want(has_initpattern) else 0) for c in done.pop(0)]
     stereopad = [c for _ in range(len(STEREOPAD_GROUPS) if want(has_stereopad) else 0) for c in done.pop(0)]
     tube = [c for _ in range(len(TUBE_GROUPS) if want(has_tube) else 0) for c in done.pop(0)]
+    ifxquiet = [c for _ in range(len(IFX_QUIET_GROUPS) if want(has_ifx_quiet) else 0) for c in done.pop(0)]
+    ifxquiet += [c for _ in range(len(NATIVE_IFX_MODES) if want(has_native_ifx_quiet) else 0) for c in done.pop(0)]
     htosc = [c for _ in range(len(HTOSC_GROUPS) if want(has_htosc) else 0) for c in done.pop(0)]
     grooves = [c for _ in range(len(GROOVES_GROUPS) if want(has_grooves) else 0) for c in done.pop(0)]
     beateighth = [c for _ in range(len(BEATEIGHTH_GROUPS) if want(has_beateighth) else 0) for c in done.pop(0)]
@@ -482,6 +490,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(initpattern)
     checks.extend(stereopad)
     checks.extend(tube)
+    checks.extend(ifxquiet)
     checks.extend(htosc)
     checks.extend(grooves)
     checks.extend(beateighth)
@@ -513,7 +522,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
+                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
 
 
 def case_list(text):
