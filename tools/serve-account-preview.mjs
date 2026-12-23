@@ -2,6 +2,7 @@
 import { createServer, request as httpRequest } from "node:http";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PROFILE_BODY_LIMIT, PROFILE_ID, validProfileDraft } from "../src/account-profile.mjs";
 import { startServer } from "./serve.mjs";
 
 const API_BASE = "https://morgenschiss.de/api/blechtribe";
@@ -34,17 +35,18 @@ function responseCookies(headers) {
   });
 }
 async function readRequest(req, path) {
+  const limit = path === "/profile" ? PROFILE_BODY_LIMIT : 4096;
   const length = req.headers["content-length"];
-  if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > 4096)) throw new PreviewError(413);
+  if (length !== undefined && (!/^\d+$/.test(length) || Number(length) > limit)) throw new PreviewError(413);
   let size = 0;
   const chunks = [];
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 4096) throw new PreviewError(413);
+    if (size > limit) throw new PreviewError(413);
     chunks.push(chunk);
   }
   const text = Buffer.concat(chunks).toString("utf8");
-  if (path === "/session" || path === "/logout" || path === "/account") {
+  if (req.method === "GET" || path === "/logout" || path === "/account") {
     if (text.trim()) throw new PreviewError(400);
     return undefined;
   }
@@ -52,7 +54,9 @@ async function readRequest(req, path) {
   try { body = JSON.parse(text); } catch { throw new PreviewError(400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new PreviewError(400);
   const keys = Object.keys(body);
-  if (path === "/auth/start") {
+  if (path === "/profile") {
+    if (!validProfileDraft(body)) throw new PreviewError(400);
+  } else if (path === "/auth/start") {
     if (keys.length !== 1 || keys[0] !== "mode" || body.mode !== "cookie") throw new PreviewError(400);
   } else if (keys.length !== 2 || !keys.every(key => key === "request_id" || key === "poll_secret") || typeof body.request_id !== "string" || typeof body.poll_secret !== "string" || !OPAQUE.test(body.request_id) || !OPAQUE.test(body.poll_secret)) throw new PreviewError(400);
   return JSON.stringify(body);
@@ -74,10 +78,12 @@ async function readResponse(response) {
   return data;
 }
 async function relay(req, res, path, send) {
-  if (!METHODS.has(path)) throw new PreviewError(404);
-  if (req.method !== METHODS.get(path)) throw new PreviewError(405);
+  const visitor = path.startsWith("/profiles/") && PROFILE_ID.test(path.slice("/profiles/".length));
+  const methods = visitor ? ["GET"] : path === "/profile" ? ["GET", "POST"] : METHODS.has(path) ? [METHODS.get(path)] : [];
+  if (!methods.length) throw new PreviewError(404);
+  if (!methods.includes(req.method)) throw new PreviewError(405);
   if (req.headers.authorization !== undefined) throw new PreviewError(403);
-  const cookie = sessionCookie(req.headers.cookie);
+  const cookie = visitor ? null : sessionCookie(req.headers.cookie);
   const body = await readRequest(req, path);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -91,7 +97,7 @@ async function relay(req, res, path, send) {
     if (body !== undefined) headers["Content-Type"] = "application/json";
     const response = await send(`${API_BASE}${path}`, { method: req.method, headers, body, credentials: "omit", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal });
     const data = await readResponse(response);
-    const cookies = responseCookies(response.headers);
+    const cookies = visitor ? [] : responseCookies(response.headers);
     const output = { "Content-Type": "application/json", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
     if (cookies.length) output["Set-Cookie"] = cookies;
     res.writeHead(response.status, output);

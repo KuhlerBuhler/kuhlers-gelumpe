@@ -92,5 +92,5 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   globalThis.document?.addEventListener("visibilitychange", () => { if (!document.hidden) void restore(); });
   render();
   void restore();
-  return { opened: restore, login, logout, user: () => client.session()?.user };
+  return { opened: restore, login, logout, user: () => client.session()?.user, ownProfile: client.ownProfile, visitorProfile: client.visitorProfile };
 }
