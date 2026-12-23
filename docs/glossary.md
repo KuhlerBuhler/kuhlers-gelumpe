@@ -64,7 +64,7 @@ Siehe: [patcher.md](patcher.md) (Patches `power-off`, `load-bar`), [rettung.md](
 
 ## Boot-Menü
 
-MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/System` (jeder Name), WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot ab 1.5, auch auf der blauen; die blaue startet so eine rote BLECHTRIBE-Datei.
+MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/System` (jeder Name), WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot ab 1.5, auch auf der blauen; die blaue startet so eine rote BLECHTRIBE-Datei, die rote auch eine blaue Firmware, wenn deren Klänge als `KORG/blechtribe/PCM/PCM.VSB` auf der Karte liegen.
 
 Siehe: [hintergrund/boot-menue.md](hintergrund/boot-menue.md), `tools/patch/script_bootmenu.s`
 
