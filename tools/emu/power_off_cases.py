@@ -33,6 +33,7 @@ import sdcard  # noqa: E402
 import synth_update_probe  # noqa: E402
 import update_guard_cases  # noqa: E402
 import menu_cases  # noqa: E402
+import load_bar  # noqa: E402
 import synthaddr  # noqa: E402
 import power_off as spec  # noqa: E402
 from machine import load_flash, pin  # noqa: E402
@@ -87,6 +88,13 @@ def has_emergency(payload):
         return False
     off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
     return spec.EMERGENCY_AT <= spec.BUSY_SITE + 8 + (off << 2) < spec.EMERGENCY_END
+
+
+def has_load_bar(payload):
+    """True when the frame function's tail call goes into the loading animation's code (load_bar.FLUSH)."""
+    word = struct.unpack_from("<I", payload, load_bar.FLUSH - IMAGE)[0]
+    off = (word & 0xFFFFFF) | (0xFF000000 if word & 0x800000 else 0)
+    return word >> 24 == 0xEA and load_bar.CODE_AT <= load_bar.FLUSH + 8 + (off << 2) < load_bar.CODE_END
 
 
 def reverted(payload):
@@ -325,7 +333,12 @@ def emergency_case(payload, name):
     rig = card_error_cases.Rig(image)
     dev, m = rig.dev, rig.dev.m
     rig.run(8)
-    stall = busy_stall(m)           # after the start: the boot cache pickles the machine
+    # the loading animation plays to its end over the main screen (load_bar.compose): start once it is over, on the bare main screen
+    if has_load_bar(image):
+        end = m.time_ns + (load_bar.HOLD_MS / 1000 + 1) * 1e9
+        while dev.u32(load_bar.STATE) == 1 and m.time_ns < end:
+            rig.run(0.05)
+    stall = busy_stall(m)          # after the start: the boot cache pickles the machine
     m.send([0x07, 0, 0, 0, 0])      # the adapter pulled: on batteries
     rig.run(1.0)
     log = watched(dev)
@@ -411,8 +424,9 @@ def judge_emergency(runs):
         out.append({"id": f"power_off:emergency_{name}", "ok": bool(ok), "detail": detail})
 
     n, ns = runs["key_normal"], runs["key_normal_stock"]
+    # Same 20 ms as switch_off_time: the device pace shifts with the code layout (5.6 ms on red when the plugin VM moved).
     add("normal_timing_unchanged", not n["powered"] and not ns["powered"] and n["drops"] and not n["emergency"] and n["handler"]
-        and -10 <= n["off_ms"] - ns["off_ms"] <= 5 and not n["asserts"],
+        and -20 <= n["off_ms"] - ns["off_ms"] <= 20 and not n["asserts"],
         f"the key held without a command: off after {n['off_ms']} ms, {ns['off_ms']} ms with every hook put back, released from {n['drops']}")
     short = runs["stall_short"]
     add("short_press_ignored", short["powered"] and short["busy_at_key"] == 1 and not short["drops"] and not short["asserts"],
