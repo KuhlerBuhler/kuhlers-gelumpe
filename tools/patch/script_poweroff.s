@@ -39,6 +39,9 @@ poweroff_frame:
     ldr r0, [r4]                 ; is never written while it plays
     cmp r0, #1
     beq poweroff_out
+    bl card_error_box            ; a card that stopped answering holds each open for 4 s, and the box would not take EXIT
+    cmp r0, #1                   ; meanwhile: Blechy until the next card
+    beq poweroff_out
     ldr r5, =HOOK_CARD
     add r0, r5, #CARD_FIL
     ldr r1, =poweroff_path

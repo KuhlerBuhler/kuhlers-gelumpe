@@ -197,6 +197,8 @@ steht dort das Fenster "Power Off" der Firmware.
 - **Lesen:** beim Ausschalten liest die Firmware nichts von der Karte. `poweroff_frame` (`tools/patch/script_poweroff.s`, im
   Rahmen der Oberfläche) liest und prüft die Datei vorher, sobald die Ladeanimation vorbei ist: nach dem Start, nach dem
   Stecken einer Karte und rund 0,6 s, nachdem eine Datei per USB in den Ordner Media kam. Karte gezogen heißt Blechy.
+  Steht auf Hacktribe und rot das Fenster "Card Error" (hier Blechys Kartenbild), liest sie nicht: jedes Öffnen auf einer toten
+  Karte dauert 4 s, und so lange nähme das Fenster kein EXIT an. Dann winkt Blechy bis zur nächsten Karte.
 - **Speicher:** die Datei liegt im selben Platz wie die Ladeanimation (`0xC01A6000`, 16 KiB), das Bild auf dem Schirm bei
   `0xC01ACC00`. Wer ausschaltet, solange die Ladeanimation noch spielt, sieht deshalb Blechy. Der Zustand steht in den Wörtern ab
   `0xC01A5BF0`, der Code zum Abspielen bei `0xC01DE000` bis `0xC01DE200` (`tools/patch/power_off.py`).
