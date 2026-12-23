@@ -1147,7 +1147,7 @@ class EmbeddedTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("ok", body["selftest"])
             if body["selftest"]["ok"]:
-                self.assertEqual(body["helpers"], {"arm_tick": "python", "blackfin_channel": "python"})
+                self.assertEqual(body["helpers"], {"arm_core": "python", "arm_tick": "python", "blackfin_channel": "python"})
             for wrong, code in (({"token": None}, 401), ({"token": "x"}, 401), ({"origin": "https://example.com"}, 403)):
                 c, answer = self.get(**wrong)
                 c.close()

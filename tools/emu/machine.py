@@ -30,6 +30,7 @@ import musb
 from sdcard import IRQ as MMC_IRQ, MMCController
 import lifetime
 import native_build
+import native_core
 from sdcard import MemoryMedium, SDCard
 # bootcache is imported inside main: it imports this module (import cycle).
 
@@ -94,10 +95,13 @@ LOAD_BAR_B_LAST = 88          # load_bar.B_LAST: written only by the load from t
 LOAD_BAR_READY = 0xC01AC838  # load_bar.ANIM_VARS + A_READY: 2 once the animation drew
 PANEL_VERSION = 0x96       # what the panel reports; the panel is hardware, so this is not read out of the firmware under test
 
+MMIO_REGIONS = ((0x01C00000, 0x400000), (AINTC, 0x2000), (DSP_DATA, 0x10000), (0x62000000, 0x10000), (0x64000000, 0x10000),
+                (0x66000000, 0x10000), (0x68000000, 0x8000), (0xB0000000, 0x8000), (0x11800000, 0x100000))
+
 # What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page (page 0 is 0xC0000000's).
 SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000))
 SNAP_SKIP = frozenset(("A", "uc", "_reg_read", "_uch", "_reg_buf", "_reg_ref", "_mem_read", "_word_buf",
-                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache", "_ram"))     # the library's handles and the build's places, made again by __init__
+                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache", "_ram", "_core"))     # the library's handles and the build's places, made again by __init__
 SNAP_CHUNK = 0x100000
 PAGE = 0x1000
 ZERO_PAGE = bytes(PAGE)
@@ -388,10 +392,16 @@ class Machine:
         self.boot_ms = None        # device time of that look, in ms
         self.midi_dropped = 0      # messages that came before the device had started
 
-        for base, size in [(0x01C00000, 0x400000), (AINTC, 0x2000), (DSP_DATA, 0x10000),
-                           (0x62000000, 0x10000), (0x64000000, 0x10000), (0x66000000, 0x10000),
-                           (0x68000000, 0x8000), (0xB0000000, 0x8000), (0x11800000, 0x100000)]:
-            self._mmio_map(base, size)
+        # The loop in C (native_core.py) for the plain machine; a subclass, a DSP worker or the flat rate keeps the Python loop.
+        core = native_core.library() if type(self) is Machine and dsp_backend is None and self.pace else None
+        if core is not None:
+            self.__class__ = _NativeMachine
+            self._start_core(core, _lib.uclib, ram, MMIO_REGIONS, TIMERS.values(), {
+                "flat_ns": NS_PER_INSN, "poll_ns": POLL_NS, "cycle_ns": devicetime.CYCLE_NS, "mmc_event": MMC_IRQ,
+                "light_pins": BACKLIGHT_PINS, "flash_pin": pin(2, 14)[1], "hold_pin": pin(7, 11)[1]})
+        else:
+            for base, size in MMIO_REGIONS:
+                self._mmio_map(base, size)
         # Four firmware entry points are handled here, not by code hooks: a code hook with a Python
         # callback makes every instruction of the run cost about 20 ns more (measured, 2026-10-13).
         # An exit address costs nothing while the code runs; the run stops in front of it.
@@ -518,7 +528,7 @@ class Machine:
         if card is not None:
             card.medium.data = b""              # its pages are kept next to the RAM's
         try:
-            state = {k: v for k, v in self.__dict__.items()
+            state = {k: v for k, v in self.model_state().items()
                      if k not in SNAP_SKIP and not isinstance(v, (types.FunctionType, types.MethodType))}
             flash = state.pop("flash")
             state["flash"] = {k: v for k, v in flash.__dict__.items() if k != "mem"}
@@ -587,7 +597,7 @@ class Machine:
         mmc = state.pop("mmc")
         cache = state.pop("cache", None)
         for k, v in state.items():
-            _put(self.__dict__, k, v)
+            self.put_state(k, v)
         if self._cache is not None and cache is not None:
             self._cache.restore(cache)
         self.flash.__dict__.update(flash_state)
@@ -602,6 +612,13 @@ class Machine:
             for i, at in enumerate(blob["card"]["index"]):
                 data[at:at + PAGE] = changed[i * PAGE:(i + 1) * PAGE]
 
+    def model_state(self):
+        """The machine's attributes by name, each a plain value of the model (native_core.py keeps some of them in C)."""
+        return self.__dict__
+
+    def put_state(self, name, value):
+        _put(self.__dict__, name, value)
+
     # ---- register access ---------------------------------------------------
     def _rd(self, uc, off, size, base):
         a = base + off
@@ -615,6 +632,10 @@ class Machine:
             return self.timer_count(*timer) & 0xFFFFFFFF
         if self.pace and not self._dsp_clocked:
             self.time_ns += self.read_ns(a)
+        return self._model_read(a, size)
+
+    def _model_read(self, a, size):
+        """What the register at `a` answers, its time already spent."""
         if MMC <= a < MMC + 0x100:
             return self.mmc.read(a - MMC, size) & 0xFFFFFFFF
         if musb.BASE <= a < musb.BASE + musb.SIZE and self.usb.connected:
@@ -627,6 +648,9 @@ class Machine:
         self.recent.append(a)
         if self.pace and not self._dsp_clocked:
             self.time_ns += self.write_ns(a)
+        self._model_write(a, value, size)
+
+    def _model_write(self, a, value, size):
         if MMC <= a < MMC + 0x100:
             self.mmc.write(a - MMC, value, size)
             return
@@ -951,7 +975,7 @@ class Machine:
         complement after 0xA7 (reverse display); nothing after 0xAE (display off)."""
         if not self.lcd_on:
             return bytes(1024)
-        flat = bytes(b for row in self.fb for b in row)
+        flat = b"".join(map(bytes, self.fb))
         return bytes(b ^ 0xFF for b in flat) if self.lcd_reverse else flat
 
     def png(self, path, scale=4):
@@ -1340,11 +1364,25 @@ class Machine:
             self.ns_per_insn = self.device_rate(self.reg(A.UC_ARM_REG_CPSR))
         return start
 
-    def run_until(self, seconds):
-        uc, A = self.uc, self.A
+    @staticmethod
+    def slice_lengths():
+        return SLICE, ISR_STEP
+
+    def start_registers(self):
+        """The CPU as the bootloader leaves it, before the first instruction."""
         if self.insns == 0:
-            uc.reg_write(A.UC_ARM_REG_CPSR, 0xD3)
-            uc.reg_write(A.UC_ARM_REG_PC, 0xC0000070)
+            self.uc.reg_write(self.A.UC_ARM_REG_CPSR, 0xD3)
+            self.uc.reg_write(self.A.UC_ARM_REG_PC, 0xC0000070)
+
+    def look_display(self):
+        shot = self.shown()
+        if shot != self._seen:
+            self.screens += 1
+            self._seen = shot
+        self._look_booted()
+
+    def run_until(self, seconds):
+        self.start_registers()
         while self.time_ns < seconds * 1e9 and not self.asserts and self.powered and self.reset is None:
             start = self.run_slice(seconds * 1e9)
             if self.time_ns >= self.wd_expire:
@@ -1353,11 +1391,7 @@ class Machine:
             self.lines()
             self.irq()
             if self.time_ns // 100_000_000 != start // 100_000_000:
-                shot = self.shown()
-                if shot != self._seen:
-                    self.screens += 1
-                    self._seen = shot
-                self._look_booted()
+                self.look_display()
         self._look_booted()
 
     def loading(self):
@@ -1408,6 +1442,16 @@ class Machine:
             self._saw_loading = True
         if not self.booted and screen == MAIN_SCREEN:
             self.booted, self.boot_ms = True, round(self.time_ns / 1e6, 1)
+
+
+class _NativeMachine(native_core.NativeLoop, Machine):
+    """A Machine whose loop runs in C (arm_core.c); see Machine.__init__."""
+    COUNTERS, UART_EVENTS, BYTE_TIMES, USB_LINE = TIMER_COUNTERS, EV_UART, BYTE_NS, musb.IRQ
+
+    @staticmethod
+    def uc_error(status):
+        from unicorn import UcError
+        return UcError(status)
 
 
 NO_BUDGET = (1 << 64) - 1

@@ -5,7 +5,9 @@
  *   node tools/emu/sidecar-smoke.mjs [binary] [esx-binary]
  *
  * The Electribe 2's: two all-zero files, no Korg bytes: check.py and its case modules load first, then zeros are no
- * firmware (400). A module the freeze left out is a 500 (server.py).
+ * firmware (400). A module the freeze left out is a 500 (server.py). GELUMPE_EMBEDDED makes the service test itself at the start:
+ * Unicorn has to run, and the emulator's inner loop has to come from the C library in the bundle (arm_core.c), else it is several
+ * times slower.
  *
  * The ESX-1's: a firmware made here, no Korg bytes: the three heads firmware.py reads ("KORG", model 0x71, the type,
  * version 1.02, the 32-bit words of each file add up to 0) and two instructions of our own at the reset vector. The
@@ -16,7 +18,7 @@
  * (tools/esx/emu/native.py) or it does not load there.
  *
  * A server.py instead of a binary runs unfrozen with the venv's Python (python-env.mjs), to try this without a build;
- * it has no core built ahead and builds its own as usual, so the core check is the frozen binary's.
+ * it has no C library and no core built ahead and builds its own as usual, so those checks are the frozen binary's.
  */
 import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -67,15 +69,18 @@ async function answers(it, port) {
 
 async function e2() {
   const it = start(binary, ["--port", String(PORT), "--sd-dir", join(temp, "sd"), "--ephemeral", "--parent-pid", String(process.pid)],
-    { E2_EMU_TOKEN: TOKEN });
+    { E2_EMU_TOKEN: TOKEN, GELUMPE_EMBEDDED: "1" });
   const down = await answers(it, PORT);
   if (down) return [it, false, down];
   const r = await fetch(`http://127.0.0.1:${PORT}/check?quick=1`, {
     method: "POST", headers: { "X-Emu-Token": TOKEN }, body: new Uint8Array(2 * VSB_SIZE),
   });
   const text = await r.text();
-  return [it, r.status === 400, `POST /check?quick=1 with zeros: ${r.status} ${text}` +
-    (r.status === 400 ? "\nThe check and its case modules load." : "\nExpected 400 (no firmware) after the imports.")];
+  if (r.status !== 400) return [it, false, `POST /check?quick=1 with zeros: ${r.status} ${text}\nExpected 400 (no firmware) after the imports.`];
+  const { selftest, helpers } = await (await fetch(`http://127.0.0.1:${PORT}/status`, { headers: { "X-Emu-Token": TOKEN } })).json();
+  const ok = selftest?.ok === true && (it.unfrozen || helpers?.arm_core === "prebuilt");
+  return [it, ok, `POST /check?quick=1 with zeros: 400. The check and its case modules load.\n` +
+    `Self-test ${JSON.stringify(selftest)}, C helpers ${JSON.stringify(helpers)}${ok ? "" : "\nExpected ok and arm_core prebuilt."}`];
 }
 
 /** The ESX-1's three files made here: each a head as Korg's ("KORG", model 0x71, the type, version 1.02 as digits), then

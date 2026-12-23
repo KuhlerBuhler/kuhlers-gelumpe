@@ -457,7 +457,8 @@ keinen Compiler. PyInstaller kann nicht quer bauen: jedes
 Ziel wird auf seinem eigenen System gebaut, mit der Version aus `npm run release -- prepare`.
 `node tools/emu/sidecar-smoke.mjs` startet die gebauten Sidecars. Das der Electribe 2 bekommt eine
 Kurzprüfung mit zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500
-nennt das fehlende Modul. Das der ESX-1 läuft ohne Compiler (`CC` nennt kein Programm) und lädt beim Start
+nennt das fehlende Modul. Dazu verlangt es den Selbsttest des Dienstes und die Emulator-Schleife aus der
+mitgelieferten C-Bibliothek. Das der ESX-1 läuft ohne Compiler (`CC` nennt kein Programm) und lädt beim Start
 den vorab gebauten Kern aus dem Bündel, wie der Dienst der Electribe 2 beim Start Unicorn lädt; eine Warnung
 über den Kern ("Achtung: Der SH-3-Kern ...") hieße, dass er im Sidecar fehlt oder sich dort nicht laden lässt.
 Dann bekommt es eine selbst gebaute Firmware ohne ein Byte von Korg: zwei eigene Befehle am Resetvektor unter
@@ -465,7 +466,7 @@ den drei Köpfen, die `firmware.py` liest, Wortsumme 0. Der Dienst nimmt sie an 
 scheitert am [Profil](esx-emulator.md#profil-wo-die-stellen-sitzen) mit 400. Weiter kommt keine selbst gebaute
 Firmware, denn das Profil erkennt die Stellen an Hashes von Korgs Code. Mit `tools/emu/server.py` und
 `tools/esx/emu/server.py` statt der Binärdateien läuft dieselbe Prüfung ungefroren mit dem Python der venv, ohne
-den Teil über den vorab gebauten Kern (der Dienst baut ihn dann wie sonst). CI macht das nach jedem Sidecar-Build.
+die Teile über die C-Bibliothek und den vorab gebauten Kern (die Dienste bauen sie dann wie sonst). CI macht das nach jedem Sidecar-Build.
 
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
@@ -477,7 +478,8 @@ Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut
 Kommandozeile am Gerät benutzt.
 
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
-Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und für den SH-3-Kern ein C-Compiler, wie ihn
+Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und ein C-Compiler (`cc` oder `gcc`, sonst der aus `CC`) für die
+Schleife des Emulators ([Tempo des Emulators](emulator.md#tempo-des-emulators)) und den SH-3-Kern der ESX-1, wie ihn
 Rust ohnehin braucht (Xcode Command Line Tools, Visual Studio mit den C++-Werkzeugen, gcc).
 
 | System | Zusätzlich einmalig | Befehl | Datei |

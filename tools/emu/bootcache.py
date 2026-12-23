@@ -162,7 +162,7 @@ def _power_on_key(m, how):
     if card is not None:
         card.medium.data = b""
     try:
-        state = {k: v for k, v in m.__dict__.items() if k not in emu.SNAP_SKIP and k != "flash"}
+        state = {k: v for k, v in m.model_state().items() if k not in emu.SNAP_SKIP and k != "flash"}
         state["flash"] = {k: v for k, v in m.flash.__dict__.items() if k != "mem"}
         model = pickle.dumps(state, pickle.HIGHEST_PROTOCOL)
     finally:

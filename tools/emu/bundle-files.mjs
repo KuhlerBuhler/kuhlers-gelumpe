@@ -7,6 +7,7 @@ const list = JSON.parse(readFileSync(new URL("bundle-files.json", import.meta.ur
 
 export const modules = list.modules;
 export const native = list.native;
+export const desktopNative = list.desktopNative;
 /** [source, folder in the frozen bundle] */
 export const data = list.data.flatMap(([source, target]) => {
   const glob = /^(.+)\/\*(\.\w+)$/.exec(source);
