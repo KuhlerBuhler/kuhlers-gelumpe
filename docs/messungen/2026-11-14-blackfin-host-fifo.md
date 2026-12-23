@@ -71,6 +71,10 @@ Geprüft werden insbesondere:
 - Quittierung gibt den Kanalbesitz frei. Spätere Registerprogrammierung gehört einem neuen Auftrag, auch bei identischen Werten.
 - Moduswechsel während aktiver oder wartender Arbeit brechen vor der Änderung ab; ein ausdrücklicher Reset bleibt möglich.
 - Ungültige Größen, MMIO-Ziele, falsche Richtung und nicht unterstützte Datenzugriffe brechen ab.
+- Schreibaufträge dürfen kürzer sein als der FIFO, 2, 8 und 18 Wörter ändern nur ihre Zieladressen. So schreibt der Leser der
+  nativen Aufnahme. Am Gerät (rot, 24.11.) stand nach einem Auftrag über zwei Wörter der Quellenzeiger auf dem Abgriff, und der
+  Take hatte Ton ([native Aufnahme](2026-11-17-native-aufnahme.md), Abschnitt 14). Leseaufträge gehen nur in ganzen
+  Gruppen zu 16 Wörtern.
 
 Der Kanalbesitzer wird beim nativen Programmieren eines neuen DMA-Auftrags
 ungültig. Ein alter Host-Auftrag darf einen inzwischen ersetzten
@@ -127,7 +131,7 @@ Ohne gemeinsame Modellzeit ist `fifo` ein eigenständiger DSP-Prüfpfad. Die Kop
 ## Offen
 
 - Die Kompatibilitätsvorgabe bleibt erhalten, bis gekoppelte Fälle auf Hacktribe, roter und blauer Originalfirmware bestehen.
-- Unterstützt sind zunächst 16 Bit, Little Endian, lineare A9/AB-Aufträge und Vielfache von 16 Wörtern bei Schrittweite zwei.
+- Unterstützt sind zunächst 16 Bit, Little Endian, lineare A9/AB-Aufträge mit Schrittweite zwei, Leseaufträge in Vielfachen von 16 Wörtern.
 - Aktives lesendes `DMA FINISH`, Burst-Timing, aktiviertes Bus-Timeout und andere Datenformate werden ausdrücklich abgewiesen.
 - Die aus Host-Aufträgen erzeugten DMA-MMR-Werte sind hergeleitet und wurden nicht am Gerät rückgelesen.
 - Noch kein Audio-, Durchsatz-, Stimmenende- oder vollständiger Effekt-Nachweis. Kein Gerät wurde angesprochen.
