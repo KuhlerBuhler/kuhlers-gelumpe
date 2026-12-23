@@ -58,7 +58,8 @@ android {
             }
         }
         getByName("release") {
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".miditest"
             optimization {
                enable = true
             }
