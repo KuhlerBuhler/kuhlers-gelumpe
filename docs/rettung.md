@@ -298,7 +298,7 @@ Kleinschreibung nicht unterscheidet, ist hergeleitet. Wo die Karte steckt:
 |---|---|---|
 | Ports, die auf ` PAD/KNOB` oder ` SOUND` enden, unter Windows | Korgs USB-MIDI-Treiber entfernen, Windows' eigener reicht (Wortlaut wie `settings.midi.korgDriver`) | gemessen (Windows, 28.10.) |
 | dieselben Ports auf einem anderen System | noch nicht geprüft, MIDI-Bericht ins Discord, keine Ursache genannt | offen (Mac) |
-| eine Electribe erkannt, "Echtes Gerät" aus | oben "Echtes Gerät" einschalten; nur dann verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
+| eine Electribe erkannt, "Echtes Gerät" aus | im Bereich Emulator oben unter "Einstellungen" "Echtes Gerät" einschalten; nur dann verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
 | eine Electribe erkannt, "Echtes Gerät" an | Schalter verbindet, automatisches Verbinden in den Einstellungen | offline (Code) |
 | ein Port mit "electribe", aber kein Paar | MIDI-Bericht ins Discord | offen |
 | kein Port mit "electribe" | einschalten, Datenkabel, anderer USB-Anschluss | hergeleitet |

@@ -267,7 +267,9 @@ export function startPage(root, { storage = null, session = () => null, emulator
   const render = () => {
     const s = session();
     const device = s && !s.sender?.disconnected ? s.device : null;
-    const firmware = !!emulator()?.firmware;
+    // The ESX-1's files count as a loaded firmware too; nothing of the editor reads them (emulator.mjs).
+    const esx = emulator()?.model === "esx" ? emulator().esx : null;
+    const firmware = !!emulator()?.firmware || !!esx;
     if ((device?.blech || firmware) && !seen) { seen = true; markDone(storage); }
     const state = startView({ device, emulator: firmware, seen });
     if (state.view !== shown) {

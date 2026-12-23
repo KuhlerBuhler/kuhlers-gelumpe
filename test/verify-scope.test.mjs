@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { ALL, CASE_MODULES, TABLE, scope, scopeOf } from "../tools/ci/verify-scope.mjs";
+import { ALL, CASE_MODULES, ESX_PATHS, TABLE, e2Paths, esxPaths, scope, scopeOf, workflowPaths } from "../tools/ci/verify-scope.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const read = f => readFileSync(`${root}${f}`, "utf8");
@@ -88,4 +88,54 @@ test("every emulator case file has a runner", () => {
     || tests.includes(`tools/emu/${m}.py"`);
   const orphans = files.filter(m => !research.includes(m) && !runner(m));
   assert.deepEqual(orphans, []);
+});
+
+test("the ESX-1's own files start its check, and no case and no check of the Electribe 2", () => {
+  const own = ["tools/esx/emu/machine.py", "tools/esx/emu/sh3.c", "tools/esx/emu/check.py", "tools/esx/patch/sh.py",
+    "test/esx-emulator.test.mjs", ".github/workflows/esx-firmware-check.yml", ".github/actions/esx-firmware-input/action.yml"];
+  const starts = workflowPaths(), e2 = e2Paths(), esx = esxPaths();
+  for (const f of own) {
+    assert.ok(starts(f), `${f} starts the workflow`);
+    assert.ok(esx(f), f);
+    assert.ok(!e2(f), f);
+    assert.deepEqual(scopeOf(f), [], f);
+  }
+  assert.deepEqual(scope(own), []);
+  assert.deepEqual(scope([...own, "tools/patch/script_remote.s"]), ["remote_cases"]);
+  // what both checks are made of starts both, the workflow that calls them too; the Electribe 2's own files only its
+  // check; the rest neither
+  for (const f of ["tools/emu/parallel.py", "tools/emu/taskcache.py", "tools/emu/requirements.txt", "tools/ci/firmware-matrix.mjs",
+    ".github/workflows/verify-patches.yml"]) {
+    assert.ok(e2(f) && esx(f), f);
+  }
+  for (const f of ["tools/emu/machine.py", "tools/emu/check.py", "tools/patch/script_remote.s", "data/patches/blech.json",
+    "data/hooks-esx.mjs", "src/patch.mjs", ".github/workflows/firmware-check.yml"]) assert.ok(e2(f) && !esx(f), f);
+  // the ESX-1's patch core and its patches: src/hooks.mjs and src/patch.mjs load them, so the Electribe 2's check runs
+  // its start scenarios, but no case module tests them
+  const core = ["data/hooks-esx.mjs", "data/patch-ram-esx.mjs", "data/patches/kill-switch-esx.json"];
+  for (const f of core) assert.deepEqual(scopeOf(f), [], f);
+  assert.deepEqual(scope(core), []);
+  assert.deepEqual(scope([...core, "data/patches/dice.json"]), ["dice_cases"]);
+  for (const f of ["docs/esx-emulator.md", "site/app/panel-esx.mjs", "data/panel-esx.mjs", "test/panel-esx.test.mjs"]) {
+    assert.ok(!e2(f) && !esx(f), f);
+  }
+});
+
+test("the ESX-1's list holds every module of tools/emu its tools load, and no other", () => {
+  // tools/esx/emu comes first in their search path and tools/emu after it: a module in both is the ESX-1's own
+  const at = name => existsSync(`${root}tools/esx/emu/${name}.py`) ? `tools/esx/emu/${name}.py`
+    : existsSync(`${root}tools/emu/${name}.py`) ? `tools/emu/${name}.py` : null;
+  const imported = file => [...read(file).matchAll(/^\s*(?:from (\w+) import|import (\w+(?:\s*,\s*\w+)*))/gm)]
+    .flatMap(m => m[1] ? [m[1]] : m[2].split(",").map(s => s.trim())).map(at).filter(Boolean);
+  const own = dir => readdirSync(`${root}${dir}`).filter(f => f.endsWith(".py")).map(f => `${dir}/${f}`);
+  const seen = new Set();
+  for (const todo = [...own("tools/esx/emu"), ...own("tools/esx/patch")]; todo.length;) {
+    const file = todo.pop();
+    if (!seen.has(file)) { seen.add(file); todo.push(...imported(file)); }
+  }
+  const shared = [...seen].filter(f => f.startsWith("tools/emu/")).sort();
+  assert.ok(shared.includes("tools/emu/parallel.py") && shared.includes("tools/emu/http_service.py"), shared.join(" "));
+  const runs = esxPaths();
+  assert.deepEqual(shared.filter(f => !runs(f)), []);
+  assert.deepEqual(ESX_PATHS.filter(g => /^tools\/emu\/\w+\.py$/.test(g) && !shared.includes(g)), []);
 });

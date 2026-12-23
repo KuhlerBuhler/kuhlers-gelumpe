@@ -44,9 +44,18 @@ data/patches/script-runtime-synth.json
 
 # Card images can hold Korg samples. They live outside the repository.
 *.img
+# The card folders of docker-compose.yaml (./SD, and ./SM for the ESX-1) hold Korg samples and files, and the
+# services' service.json with their keys.
+/SD/
+/SM/
 
 # Tauri app and frozen emulator service.
 build/
+# The ESX-1's SH-3 core built ahead next to its source, as the container and build-sidecar.mjs build it
+# (tools/esx/emu/native.py, prebuilt_name): built for each system, never committed.
+tools/esx/emu/sh3-*.dll
+tools/esx/emu/sh3-*.so
+tools/esx/emu/sh3-*.dylib
 # Built apps collected for tools/release.mjs.
 dist-release/
 ak-init.json

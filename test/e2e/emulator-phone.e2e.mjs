@@ -2,6 +2,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { setUp, go } from "./harness.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
+import { makeEsxPart } from "../helpers.mjs";
 
 // The page in the Android app: the service comes from the app's commands (src-tauri/src/emulator.rs), stood in for here.
 const open = [];
@@ -168,4 +169,12 @@ test("phone: a start that fails says why", async () => {
   app.error = "Diese App enthält keinen Emulator.";
   await page.click("#cee-e2-power");
   await page.getByText("Der Emulator startet nicht: Diese App enthält keinen Emulator.").first().waitFor();
+});
+
+test("phone: the ESX-1 says that it runs in the app on a computer, and the Electribe 2's service stays off", async () => {
+  const { page, starts } = await phonePage();
+  await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, makeEsxPart(kind, { size: 512 }))));
+  await page.click("#cee-esx-power");
+  await page.getByText("Die ESX-1 läuft im Emulator nur in der App am Rechner.").first().waitFor();
+  assert.equal(starts(), 0);
 });

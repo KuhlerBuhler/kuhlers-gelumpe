@@ -101,10 +101,11 @@
             <button type="button" class="cee-mode-item" id="cee-account-menu-logout" data-i18n="account.logout" hidden>Abmelden</button>
           </div>
         </div>
-        <label class="ui-switch cee-mode-switch" id="cee-mode-switch-box" hidden><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label>
         <div class="cee-sd-menu-box" id="cee-sd-menu-box" hidden>
-          <button type="button" class="cee-mode-button cee-sd-menu-button" id="cee-sd-menu-button" aria-expanded="false" aria-controls="cee-sd-menu"><span data-i18n="sd.title">SD-Karte</span></button>
+          <button type="button" class="cee-mode-button cee-sd-menu-button" id="cee-sd-menu-button" aria-expanded="false" aria-controls="cee-sd-menu"><span data-i18n="nav.settings">Einstellungen</span></button>
           <div class="cee-mode-menu cee-sd-menu" id="cee-sd-menu" hidden>
+            <div id="cee-emu-model-row"></div>
+            <label class="ui-switch cee-emu-row cee-mode-switch" id="cee-mode-switch-row"><input type="checkbox" role="switch" id="cee-mode-switch"><span class="ui-switch-track" aria-hidden="true"></span><span data-i18n="mode.device">Echtes Gerät</span></label>
             <div class="cee-emu-rows" id="cee-emu-rows"></div>
           </div>
         </div>
@@ -446,7 +447,7 @@
             <div class="actions">
               <button type="button" class="btn" id="cee-doom-usb" disabled data-i18n="doom.usb.send">Per USB auf die Electribe</button>
             </div>
-            <p class="ui-field-help" id="cee-doom-usb-help" data-i18n="doom.usb.connect">Dafür erst oben „Echtes Gerät“ einschalten, dann verbindet sich die Electribe.</p>
+            <p class="ui-field-help" id="cee-doom-usb-help" data-i18n="doom.usb.connect">Dafür erst im Bereich Emulator oben unter „Einstellungen“ „Echtes Gerät“ einschalten, dann verbindet sich die Electribe.</p>
             <div class="ui-job" id="cee-doom-job" hidden></div>
           </div>
 

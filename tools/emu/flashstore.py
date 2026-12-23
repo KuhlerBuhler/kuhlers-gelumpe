@@ -6,7 +6,8 @@ file and every change the firmware makes to the flash is written back, so what a
 import or WRITE stores is there after a restart. The file holds user data and stays out of
 the repository: ~/.gelumpe/flash/flash.bin, or GELUMPE_FLASH_DIR, or --flash-dir. Without a
 file the emulator starts from an erased flash that the firmware initialises itself
-(machine.blank_flash).
+(machine.blank_flash). The ESX-1 emulator keeps its internal NAND with the same store, in a file of
+another size (tools/esx/emu/machine.py).
 """
 
 import os
@@ -27,14 +28,15 @@ def default_dir(sd_root=None):
 
 
 class FlashStore:
-    def __init__(self, folder, name="flash.bin"):
+    def __init__(self, folder, name="flash.bin", size=FLASH_SIZE):
         self.dir = Path(folder)
         self.path = self.dir / name
+        self.size = size                # bytes the file must have
         self.dir.mkdir(parents=True, exist_ok=True)
 
     def other(self, name):
         """The store of another file in the same folder (the synth's user data is not the Sampler's)."""
-        return FlashStore(self.dir, name)
+        return FlashStore(self.dir, name, self.size)
 
     def load(self):
         """The saved flash, or None when there is none yet (the emulator then starts from an erased one)."""
@@ -42,8 +44,8 @@ class FlashStore:
             data = self.path.read_bytes()
         except FileNotFoundError:
             return None
-        if len(data) != FLASH_SIZE:
-            raise FlashError(f"Die Flash-Datei {self.path} hat {len(data)} Byte, ein Flash hat {FLASH_SIZE}. "
+        if len(data) != self.size:
+            raise FlashError(f"Die Flash-Datei {self.path} hat {len(data)} Byte, ein Flash hat {self.size}. "
                              "Sie wird nicht überschrieben; verschiebe sie, dann startet ein leerer Flash.")
         return data
 

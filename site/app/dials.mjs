@@ -66,8 +66,11 @@ export class WheelGovernor {
   }
 }
 
-/** The panel number for a shown value; 127 reaches the top stop, 255. */
-export const rawOf = value => (value >= FREE_MAX ? 255 : value * 2);
+/**
+ * The panel number for a shown value; 127 reaches the top stop, `max`. The Electribe 2's panel sends 0 to 255, the
+ * ESX-1's knobs are read by a 10-bit converter, 0 to 1023.
+ */
+export const rawOf = (value, max = 255) => (value >= FREE_MAX ? max : value * ((max + 1) / (FREE_MAX + 1)));
 
 /** Inside CATCH_UNITS either side of the centre a moving control reads the centre. */
 export function withCatch(position, center = FREE_CENTER, width = CATCH_UNITS) {

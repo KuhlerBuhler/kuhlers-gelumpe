@@ -56,11 +56,11 @@ test("Pattern-Werkzeuge and Samples are not offered: no tab, and #ptools and #sa
   assert.deepEqual(await page.locator("#cee-areas [role=tab]:visible").allTextContents(), ["Start", "Emulator", "Design", "Samples", "Konsole", "Blechy", "Firmware Patcher", "Changelogs", "Plugins", "Baukasten", "Doom", "Features", "Discord", "Pattern-Werkzeuge", "Samples"]);
 });
 
-test("the start page names no page in the navbar; the other pages do, and only the emulator has the SD card button", async () => {
+test("the start page names no page in the navbar; the other pages do, and only the emulator has the settings button", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#start`);
   assert.equal(await page.locator("#cee-nav-title").isVisible(), false, "the start page has its own big title");
-  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the settings are in the sidebar");
+  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the app's settings are in the sidebar");
   await page.click("#cee-tab-patcher");
   assert.equal(await page.locator("#cee-nav-title").isVisible(), true);
   assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false);
@@ -68,51 +68,57 @@ test("the start page names no page in the navbar; the other pages do, and only t
   await page.waitForFunction(() => document.querySelector("#cee-tab-settings")?.getAttribute("aria-selected") === "true");
 });
 
-test("the navbar of the emulator page has a mode switch and an SD card button: off is the emulator, on the real device", async () => {
+test("the settings menu of the emulator page has the mode switch: off is the emulator, on the real device", async () => {
   const page = await h.page({ device: true });
   await page.goto(`${h.url}#emu`);
   await page.evaluate(() => window.__ceeStubReady);
   assert.equal(await page.locator("#cee-nav-title").isVisible(), false);
   assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), true);
-  assert.equal(await page.locator("#cee-sd-menu-button").textContent(), "SD-Karte");
+  assert.equal(await page.locator("#cee-sd-menu-button").textContent(), "Einstellungen");
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Emulator");
-  assert.equal(await page.locator("#cee-mode-switch").isVisible(), true, "the mode switch sits in the bar, not in a menu");
+  assert.equal(await page.locator("#cee-sd-menu #cee-mode-switch").count(), 1, "the mode switch sits in the settings menu, not in the bar");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
   assert.equal(await page.locator("#cee-mode-menu").count(), 0, "no menu any more");
-  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "the SD card menu starts shut");
-  assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "the emulator page has no controls of its own in the bar, they are in the SD card menu");
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "the settings menu starts shut");
+  assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "the emulator page has no controls of its own in the bar, they are in the settings menu");
   await page.focus("#cee-sd-menu-button");
   await page.keyboard.press("Enter");
   assert.equal(await page.getAttribute("#cee-sd-menu-button", "aria-expanded"), "true", "the button opens the menu");
   assert.deepEqual(await page.locator("#cee-sd-menu").getByRole("button").allTextContents(), ["SD-Karte öffnen", "Eigenes Fenster"], "under it the SD card's folder and the emulator's own window");
   assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and the card's switch");
+  assert.deepEqual(await page.locator("#cee-sd-menu").getByRole("radio").evaluateAll(all => all.map(r => [r.value, r.checked])), [["e2", true], ["esx", false]], "on top the choice of the emulated device");
+  assert.equal(await page.evaluate(() => document.activeElement.value), "e2", "the focus goes to the device that is shown");
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "Escape shuts it");
   assert.equal(await page.evaluate(() => document.activeElement.id), "cee-sd-menu-button", "and gives the focus back to the button");
   await page.click("#cee-sd-menu-button");
   await page.mouse.click(5, 300);
   assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "a click outside shuts it");
+  await page.click("#cee-sd-menu-button");
   await page.focus("#cee-mode-switch");
   await page.keyboard.press("Space");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true);
+  assert.equal(await page.locator("#cee-sd-menu").isVisible(), false, "the menu shuts, so the device is in view");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-sd-menu-button", "the focus stays at the menu");
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Echtes Gerät", "the title says the mode");
-  assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the SD card belongs to the emulator");
   await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "attached" });
   assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "no connect or disconnect button: the switch is the connection");
   assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the real device is shown in the emulator's drawing");
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), "", "the sidebar still marks the emulator entry");
-  assert.equal(await page.locator("#cee-mode-switch").isVisible(), true, "the switch stays to go back");
-  await page.focus("#cee-mode-switch");
+  await page.click("#cee-sd-menu-button");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "cee-mode-switch", "the switch stays to go back");
+  assert.equal(await page.locator("#cee-sd-menu").getByRole("button").count(), 0, "the SD card belongs to the emulator");
+  assert.equal(await page.locator("#cee-sd-menu").getByRole("radio").count(), 0, "and so does the choice of the device");
   await page.keyboard.press("Space");
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), null, "off is the emulator again");
 });
 
-test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card opens from the SD card menu", async () => {
+test("the emulator page has no options in the sidebar: the firmware goes on its display, the SD card opens from the settings menu", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu`);
   assert.equal(await page.locator("#cee-sub-emu").count(), 0, "nothing folds out under the entry");
-  assert.equal(await page.locator("#cee-sd-menu #cee-sd-open").textContent(), "SD-Karte öffnen", "the SD card opens from the SD card menu");
+  assert.equal(await page.locator("#cee-sd-menu #cee-sd-open").textContent(), "SD-Karte öffnen", "the SD card opens from the settings menu");
   assert.equal(await page.locator("#cee-sd-menu #cee-sd-inserted").count(), 1, "and its switch sits above it");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), true, "the power key stays in the page");
   assert.equal(await page.locator(".cee-main #cee-emu-offer").isVisible(), true, "a switched-off device offers the firmware on its display");
@@ -143,6 +149,8 @@ test("on a static host (the website) the emulator page points to the app instead
   assert.equal(await link.getAttribute("href"), "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest");
   assert.equal(await page.locator("#cee-emu-device").isVisible(), false, "no device drawing and no power key");
   assert.equal(await page.locator(".cee-main #cee-e2-power").isVisible(), false);
+  await sdMenu(page);
+  assert.equal(await page.locator("#cee-emu-model").isVisible(), false, "no device to choose either");
   // The browser itself logs the 404 of /emu.json, as it does on the website; nothing else may fail.
   const errors = page.errors.filter(e => !/status of 404/.test(e));
   assert.equal(errors.length, 0, errors.join("\n"));
@@ -158,6 +166,8 @@ test("the page started by npm start keeps the device: its server answers /emu.js
   await page.evaluate(() => new Promise(r => setTimeout(r, 200)));
   assert.equal(await page.locator("#cee-emu-web").isVisible(), false);
   assert.equal(await page.locator("#cee-emu-device").isVisible(), true);
+  await sdMenu(page);
+  assert.equal(await page.locator("#cee-sd-menu #cee-emu-model").isVisible(), true, "the switch between the Electribe 2 and the ESX-1");
 });
 
 test("the sidebar stays put while the page scrolls", async () => {
@@ -390,7 +400,7 @@ test("the emulator opens in a window of its own; the page shows a note, and Hier
   // what is seen, not the attribute: a display rule can show an element that is hidden
   const shown = async () => ({ device: await page.locator("#cee-emu-device").isVisible(), note: await page.locator("#cee-emu-away").isVisible() });
   assert.deepEqual(await shown(), { device: true, note: false }, "before the window opens, only the device");
-  assert.equal(await page.locator(".cee-navbar #cee-sd-menu #cee-emu-pop").isVisible(), true, "the button sits in the SD card menu of the navbar");
+  assert.equal(await page.locator(".cee-navbar #cee-sd-menu #cee-emu-pop").isVisible(), true, "the button sits in the settings menu of the navbar");
   const [win] = await Promise.all([page.context().waitForEvent("page"), page.click("#cee-emu-pop")]);
   await win.locator("#cee-emu-device").waitFor();
   assert.deepEqual(await shown(), { device: false, note: true });

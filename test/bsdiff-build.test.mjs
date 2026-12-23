@@ -7,6 +7,8 @@ import { spawnSync } from "node:child_process";
 import { applyPatches, selectFor } from "../src/patch.mjs";
 import { BSDIFF_MAGIC, applyBsdiff, blocks, buildBsdiff, copyMatches, getOfft, parseBsdiff, putOfft, segments } from "../tools/patch/bsdiff.mjs";
 import { COPY_FROM, COPY_TO, fixture } from "./support/patch-set.mjs";
+import { makeEsxPart } from "./helpers.mjs";
+import { sha256 } from "../src/firmware.mjs";
 
 const has = program => !spawnSync(program, ["--help"]).error;
 const skip = has("bzip2") ? false : "no bzip2 program";
@@ -119,4 +121,30 @@ test("the BLECH set as bsdiff gives the same image as the set, with the user's f
   const file = buildBsdiff(vsb, applied.bytes, copyMatches(selectFor(patches, "hacktribe").patches, applied.spans));
   assert.deepEqual(applyBsdiff(vsb, file), applied.bytes);
   assert.ok(parseBsdiff(file).diff.every(b => b === 0));
+});
+
+// ---- the ESX-1's OS (.BSS): the compensation word is the last span, behind the changes it pairs by index ------------------
+test("a bsdiff for a .BSS rebuilds the patched OS with its compensation word and stores only the patch's own bytes", { skip }, async () => {
+  const base = makeEsxPart("BSS", { size: 0x200000 });    // made up (test/helpers.mjs), nothing of it is Korg's
+  const [CODE_AT, COPY_AT, SOURCE] = [0x150000, 0x150100, 0x100003];
+  const hash = (at, n) => sha256(base.subarray(at, at + n));
+  const patch = {
+    format: "gelumpe-patch", version: 1, id: "esx", builds: ["esx"],
+    changes: [
+      { file: CODE_AT, bytes: "0009000b", expect: await hash(CODE_AT, 4), note: "our code" },
+      { file: COPY_AT, copy: { file: SOURCE, length: 64, expect: await hash(SOURCE, 64) }, over: [{ at: 8, bytes: "aabbccdd" }], expect: await hash(COPY_AT, 64) },
+    ],
+  };
+  const applied = await applyPatches(base, [patch]);
+  assert.equal(applied.ok, true, applied.reasons.join(" "));
+  assert.deepEqual(applied.spans.map(s => s.patch), ["esx", "esx", "word-sum"]);
+  const matches = copyMatches([patch], applied.spans);
+  assert.deepEqual(matches, [{ at: COPY_AT, from: SOURCE, length: 8 }, { at: COPY_AT + 12, from: SOURCE + 12, length: 52 }],
+    "the word-sum span, last, pairs with no change");
+  const file = buildBsdiff(base, applied.bytes, matches);
+  assert.deepEqual(applyBsdiff(base, file), applied.bytes);
+  const { diff, extra } = parseBsdiff(file);
+  assert.ok(diff.every(b => b === 0), "nothing of the old image is stored as a difference");
+  assert.ok(extra.length <= 4 + 4 + 4, `extra block ${extra.length}: the code, the copy's over and the compensation word`);
+  assert.equal(Buffer.from(extra).indexOf(Buffer.from(base.subarray(SOURCE, SOURCE + 8))), -1, "the copy source is not in the extra block");
 });
