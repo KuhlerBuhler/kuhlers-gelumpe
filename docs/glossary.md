@@ -568,7 +568,7 @@ Siehe: [hintergrund/sample-datei.md](hintergrund/sample-datei.md)
 
 ## Sync Group
 
-Eine Einstellung pro Pattern (OFF oder 1 bis 999), die BLECHTRIBE hinzufügt. Patterns derselben Gruppe wechseln am Ende der Sequenz ohne MENU-Bestätigung, und Live-Änderungen (Tonhöhe, Modulation) gehen im RAM ins nächste Pattern mit, es gibt also keinen Sprung.
+Eine Einstellung pro Pattern (OFF oder 1 bis 999), die BLECHTRIBE hinzufügt. Patterns derselben Gruppe wechseln am Ende der Sequenz ohne MENU-Bestätigung, und Live-Änderungen (Tonhöhe, Modulation) gehen im RAM ins nächste Pattern mit, es gibt also keinen Sprung. Sind die Patterns dazu mit CHAIN TO verkettet, läuft auch eine Aufnahme über den Wechsel weiter; ein WRITE speichert danach alle aufgenommenen Patterns.
 
 Siehe: [messungen/2026-10-19-sync-groups.md](messungen/2026-10-19-sync-groups.md)
 

@@ -437,7 +437,7 @@ See: [hintergrund/sample-datei.md](hintergrund/sample-datei.md)
 
 ## Sync Group
 
-A per-pattern setting (OFF or 1 to 999) added by BLECHTRIBE. Patterns of the same group switch at the end of the sequence without MENU confirmation, and live changes (pitch, modulation) carry over to the next pattern in RAM, so there is no jump.
+A per-pattern setting (OFF or 1 to 999) added by BLECHTRIBE. Patterns of the same group switch at the end of the sequence without MENU confirmation, and live changes (pitch, modulation) carry over to the next pattern in RAM, so there is no jump. When the patterns are also chained with CHAIN TO, a recording keeps running across the switch; one WRITE then saves every recorded pattern.
 
 See: [messungen/2026-10-19-sync-groups.md](messungen/2026-10-19-sync-groups.md)
 

@@ -393,3 +393,22 @@ Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`)
 8. Gefallen 3 Sekunden, oder ist das zu lang?
 
 Quelle: Emulator 2026-12-23
+
+## 8. Aufnahme über eine Kette
+
+Emulator: `tools/emu/rec_chain_cases.py`, Hacktribe, Korg rot und blau. Rot und blau, jeweils mit Patterns, die man verlieren darf
+(vorher sichern):
+
+1. Drei Patterns nebeneinander wählen, etwa 201 bis 203. In allen SYNC GROUP auf 5, CHAIN TO bei 201 auf 202, bei 202 auf 203, bei 203 auf
+   201, jedes mit WRITE speichern.
+2. 201 wählen, REC und PLAY, eine Melodie über alle drei Patterns auf den Pads spielen. **Erwartet:** am Ende jedes Patterns wechselt es, REC
+   bleibt an, kein Aussetzer. Danach STOP und PLAY: die Melodie läuft über alle drei.
+3. Dabei auch genau auf die Eins des nächsten Patterns spielen und eine Note über den Wechsel halten. **Erwartet:** die Note auf der Eins
+   steht im neuen Pattern auf Step 1, keine Note hängt.
+4. Noch einmal REC und PLAY, in jedem Pattern an CUTOFF drehen. **Erwartet:** jedes Pattern hat danach seine eigene Bewegung.
+5. Nach STOP: die WRITE-Taste atmet, auch in einem anderen Pattern. Einmal WRITE drücken und bestätigen: danach ist sie dunkel. Aus-
+   und einschalten: alle drei Patterns sind noch da.
+6. Bei 201 CHAIN TO an lassen und SYNC GROUP auf OFF stellen, aufnehmen. **Erwartet:** die Aufnahme bleibt in 201.
+7. Schritt 2 mit Samples aus dem Sample Swap (nur rot) und mit vollen Patterns: kein Knacksen und kein Stottern beim Wechsel.
+
+Quelle: Emulator 2026-12-24
