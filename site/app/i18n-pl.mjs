@@ -61,6 +61,7 @@ export default {
   "settings.emulator.title": "Emulator",
   "settings.emulator.hint": "Jeśli emulator się zawiesza lub nie startuje, wyślij nam jego dziennik. Jest w nim przyczyna.",
   "settings.emulator.share": "Udostępnij dziennik",
+  "settings.licences": "Źródła i licencje",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "Aplikacja nie znajduje twojego Electribe? Tutaj widać, jakie porty MIDI widzi. Skopiuj raport i wrzuć go na Discord.",
   "settings.midi.rescan": "Odczytaj ponownie",

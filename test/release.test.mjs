@@ -77,6 +77,10 @@ test("BLECH.patch and BLECH.bsdiff are optional assets: listed when present, no 
   assert.equal(both.files.length, 5);
 });
 
+test("the source of Unicorn goes up with a release", () => {
+  assert.deepEqual(checkFiles(["unicorn-2.1.4-source.tar.gz"], "1.2.3").optional.map(a => a.name), ["unicorn-2.1.4-source.tar.gz"]);
+});
+
 test("the ESX-1's BLECH-ESX.patch and BLECH-ESX-for-<sha8>.bsdiff are optional assets beside the Electribe 2's", () => {
   const all = checkFiles([...set("1.0.0"), "BLECH.patch", "BLECH-ESX.patch", "BLECH-ESX-for-0a1b2c3d.bsdiff", "BLECH-ESX.bsdiff", "BLECH-ESX-for-0A1B2C3D.bsdiff"], "1.0.0");
   assert.deepEqual(all.problems, []);

@@ -61,6 +61,7 @@ export default {
   "settings.emulator.title": "Emulátor",
   "settings.emulator.hint": "Když emulátor spadne nebo se nespustí, pošli nám jeho protokol. Je v něm důvod.",
   "settings.emulator.share": "Sdílet protokol",
+  "settings.licences": "Zdroje a licence",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "Aplikace nenašla tvůj Electribe? Tady vidíš, které MIDI porty vidí. Zkopíruj zprávu a pošli ji na Discord.",
   "settings.midi.rescan": "Načíst znovu",

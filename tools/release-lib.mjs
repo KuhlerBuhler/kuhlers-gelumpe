@@ -13,6 +13,9 @@ export const TARGETS = [
   { id: "linux-deb", label: "Linux (.deb)", ext: "deb", arch: "amd64", setup: false },
 ];
 
+/** The archive of tools/emu/unicorn-source.mjs. */
+export const UNICORN_SOURCE = /^unicorn-[\d.]+-source\.tar\.gz$/;
+
 /**
  * Built from the user's own SYSTEM.VSB, and the ESX-1's from the user's own .BSS, by tools/build-blech-patch.mjs; they go
  * up when they are in the folder and are no problem when not. BLECH-ESX is a working name (docs/esx-patcher.md).
@@ -22,6 +25,7 @@ export const OPTIONAL_ASSETS = [
   { match: /^BLECH-for-[0-9a-f]{8}\.bsdiff$/, label: "BLECH bsdiff (bspatch), fits one exact SYSTEM.VSB" },
   { match: /^BLECH-ESX\.patch$/, label: "BLECH-ESX patch file for the ESX-1" },
   { match: /^BLECH-ESX-for-[0-9a-f]{8}\.bsdiff$/, label: "BLECH-ESX bsdiff (bspatch), fits one exact .BSS of the ESX-1" },
+  { match: UNICORN_SOURCE, label: "source of Unicorn, which the emulator ships" },
 ];
 
 /** The patch files among them, the Electribe 2's and the ESX-1's: each has to be built for the version that is due. */

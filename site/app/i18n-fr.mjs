@@ -61,6 +61,7 @@ export default {
   "settings.emulator.title": "Émulateur",
   "settings.emulator.hint": "Si l'émulateur plante ou ne démarre pas, envoie-nous son journal. La raison y est indiquée.",
   "settings.emulator.share": "Partager le journal",
+  "settings.licences": "Sources et licences",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "L'application ne trouve pas ton Electribe ? Ici, tu vois quels ports MIDI elle détecte. Copie le rapport et poste-le sur Discord.",
   "settings.midi.rescan": "Relire",

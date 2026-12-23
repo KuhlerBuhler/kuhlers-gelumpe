@@ -63,6 +63,7 @@ export default {
   "settings.emulator.title": "Emulator",
   "settings.emulator.hint": "Stürzt der Emulator ab oder startet nicht, schick uns sein Protokoll. Darin steht der Grund.",
   "settings.emulator.share": "Protokoll teilen",
+  "settings.licences": "Quellen und Lizenzen",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "Findet die App deine Electribe nicht? Hier steht, welche MIDI-Ports sie sieht. Kopier den Bericht und poste ihn im Discord.",
   "settings.midi.rescan": "Neu einlesen",
