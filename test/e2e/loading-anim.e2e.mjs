@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setUp, go, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
-import { decodeAnimation, encodeAnimation, frameToPixels, animationFlags, animationTenths, MAX_BYTES, FRAME_BYTES, FLAG_OFF, FLAG_BLECHY } from "../../src/loading-anim.mjs";
+import { decodeAnimation, encodeAnimation, frameToPixels, animationFlags, animationTenths, validateAnimation, MAX_BYTES, FRAME_BYTES, FLAG_OFF, FLAG_BLECHY } from "../../src/loading-anim.mjs";
 
 let h;
 before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
@@ -487,9 +487,11 @@ test("Design: the power-off animation has its own page, a duration instead of th
   assert.equal(animationFlags(await storedOff(page)), FLAG_BLECHY);
   await page.reload();
   await go(page, "splash");
-  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
+  await page.locator("#cee-off-write").waitFor();
   assert.equal(await page.locator("#cee-off-duration-2").isChecked(), true);
   assert.equal(await page.locator("#cee-off-start-blechy").isChecked(), true);
+  await page.locator("#cee-off-start-card").check({ force: true });
+  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
   assert.deepEqual(page.errors, []);
 });
 
@@ -506,6 +508,39 @@ test("Design: the preview of the power-off animation runs in its seconds and end
   }, [moment, colours]);
   await looks("^1,0 s$", 1);       // dark once the time is over
   await looks("^0,[2-7] s$", 2);   // and again from the first picture
+  assert.deepEqual(page.errors, []);
+});
+
+test("Design: Blechy and Off at power-off need no pictures, and the preview shows them", async () => {
+  const page = await designPage();
+  await page.click("#cee-splash-page-off");
+  const shot = () => page.locator("#cee-off-preview").evaluate(c => c.toDataURL());
+  assert.equal(await page.locator("#cee-off-write").isVisible(), false, "nothing to write yet");
+  const looks = { card: await shot() };
+  for (const [mode, flag] of [["blechy", FLAG_BLECHY], ["off", FLAG_OFF]]) {
+    await page.locator(`#cee-off-start-${mode}`).check({ force: true });
+    looks[mode] = await shot();
+    assert.equal(await page.locator("#cee-off-gallery").isVisible(), false, `${mode}: no gallery`);
+    assert.equal(await page.locator("#cee-off-duration").isVisible(), false, `${mode}: the time is the firmware's`);
+    await Promise.all([page.waitForEvent("download"), page.click("#cee-off-download")]);
+    const file = await storedOff(page);
+    assert.equal(validateAnimation(file), null);
+    assert.equal(animationFlags(file), flag, mode);
+  }
+  assert.equal(new Set(Object.values(looks)).size, 3, "own, Blechy and Off look different");
+
+  await page.reload();
+  await go(page, "splash");
+  await page.locator("#cee-off-write").waitFor();
+  assert.equal(await page.locator("#cee-off-start-off").isChecked(), true);
+  await page.locator("#cee-off-start-card").check({ force: true });
+  await dropPictures(page, [["a.png", 10], ["b.png", 100]], "cee-off-file");
+  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
+  const own = await shot();
+  await page.locator("#cee-off-start-off").check({ force: true });
+  assert.equal(await shot(), looks.off, "Off with pictures loaded shows Off");
+  await page.locator("#cee-off-start-card").check({ force: true });
+  assert.equal(await shot(), own, "the pictures are still there");
   assert.deepEqual(page.errors, []);
 });
 

@@ -4,6 +4,8 @@ import {
   encodeAnimation, decodeAnimation, validateAnimation, thinAnimation, costPerFrame, pixelsToFrame, frameToPixels,
   progressIndex, shownPicture, loopPicture, MAX_BYTES, FRAME_BYTES, animationFlags, animationTenths, withAnimationFlags, FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY,
 } from "../src/loading-anim.mjs";
+import { BLECHY_OFF } from "../data/blechy-off.mjs";
+import { patchFrames } from "../tools/blechy-off-art.mjs";
 
 // A block 16 columns wide and all 8 pages high, at a place that never overlaps the one before.
 function sprite(k) {
@@ -222,4 +224,10 @@ test("the preview's loop picture equals the file's for every progress picture an
     assert.deepEqual(shownPicture(bytes, k), progress[k]);
     frames.loop.forEach((l, j) => assert.deepEqual(loopPicture(progress[k], base, l), shownPicture(bytes, k, j), `progress ${k}, loop ${j}`));
   }
+});
+
+test("the app's preview of Blechy at power-off is what the patch draws", () => {
+  const file = Uint8Array.from(Buffer.from(BLECHY_OFF, "base64"));
+  assert.equal(validateAnimation(file), null);
+  assert.deepEqual(decodeAnimation(file).progress, patchFrames(), "run node tools/blechy-off-art.mjs");
 });

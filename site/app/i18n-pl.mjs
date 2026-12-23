@@ -636,6 +636,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} jest w {folder}. Electribe pokazuje animację przy wyłączaniu.",
   "splash.off.usbWritten": "Animacja jest na karcie Electribe. Pokazuje ją przy wyłączaniu.",
+  "splash.off.set": "Zapisano na karcie. Przy wyłączaniu: {choice}.",
   "splash.off.thin.help": "Przerzedź opróżnia co drugi obraz.",
   "steps.title": "Stepy",
   "steps.range": "{from} do {to}",

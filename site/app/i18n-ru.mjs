@@ -636,6 +636,7 @@ export default {
   "splash.off.seconds": "{n} с",
   "splash.off.written": "{file} лежит в {folder}. Electribe показывает анимацию при выключении.",
   "splash.off.usbWritten": "Анимация лежит на карте Electribe. Она показывает её при выключении.",
+  "splash.off.set": "Сохранено на карте. При выключении: {choice}",
   "splash.off.thin.help": "Проредить очищает каждую вторую картинку.",
   "steps.title": "Steps",
   "steps.range": "{from} - {to}",

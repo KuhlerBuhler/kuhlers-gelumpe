@@ -636,6 +636,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} je v {folder}. Electribe ukáže animaci při vypnutí.",
   "splash.off.usbWritten": "Animace je na kartě Electribe. Ukáže ji při vypnutí.",
+  "splash.off.set": "Uloženo na kartu. Při vypnutí: {choice}.",
   "splash.off.thin.help": "Prořídit vyprázdní každý druhý obrázek.",
   "steps.title": "Stepy",
   "steps.range": "{from} až {to}",
