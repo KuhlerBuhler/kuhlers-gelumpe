@@ -112,7 +112,7 @@ export default {
   "start.title.better": "Tutto come al solito, ma <em class=\"cee-start-hl\">meglio.</em>",
   "start.lead": "GELUMPE porta tutto ciò che manca alla Electribe: gestore di sample e pattern, effetti insert e master tuoi e il meglio: creare plugin ed estendere il dispositivo come vuoi, grazie al firmware BLECHTRIBE. Tutto open source, dalla community per la community.",
   "start.what.go": "Che cos'è?",
-  "start.get.install": "Installa BLECHTRIBE",
+  "start.get.install": "Installa BLECHTRIBE {version}",
   "start.get.mac": "App per Mac",
   "start.get.app": "Scarica l'app",
   "start.features.title": "Cosa c'è in GELUMPE",

@@ -10,10 +10,13 @@
 
 import { appFiles, systemOf } from "./changelog.mjs";
 import { t } from "./i18n.mjs";
+import { VERSION } from "../../data/app-version.mjs";
 
 /** The newest release on GitHub, for a computer whose file could not be looked up. */
 export const RELEASE_PAGE = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
 const API_LATEST = "https://api.github.com/repos/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
+/** The BLECHTRIBE version this app installs, short: "1.5" for 1.5.0 and its betas, "1.4.11" as it is. */
+export const shortVersion = version => version.replace(/-.*$/, "").replace(/\.0$/, "");
 const FETCHED = ["windows", "linux", "android"];
 
 /**
@@ -45,8 +48,9 @@ export function startGet(link, {
     link.hidden = !get;
     if (!get) return;
     link.href = get.href;
-    text.dataset.i18n = get.key;
-    text.textContent = t(get.key);
+    // translate() fills in no version, so the text with one keeps no key
+    if (inApp) delete text.dataset.i18n; else text.dataset.i18n = get.key;
+    text.textContent = t(get.key, { version: shortVersion(VERSION) });
     const away = get.href.startsWith("https:") && !get.file;
     if (away) { link.target = "_blank"; link.rel = "noopener noreferrer"; } else { link.removeAttribute("target"); link.removeAttribute("rel"); }
   };
