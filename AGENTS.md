@@ -256,7 +256,7 @@ Docs state what holds now; before and after belong in commits and release notes.
   | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
   | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
   | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
-  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, DSP tube; full check on the release PR |
+  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; full check on the release PR |
   | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
 
   Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other

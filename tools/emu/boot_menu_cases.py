@@ -13,8 +13,8 @@ spaces, an umlaut, digits only and a name longer than the menu keeps are listed 
 Both builds take only a file with the Sampler's head. Red and Hacktribe compare the first 0x80 bytes of the image with the running one,
 the blue only the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so a
 file whose image differs only behind 0x78 starts on the blue and is refused on the red. With E2_RED_BLECH_VSB set to a patched red
-BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (local only, like E2_VSB), and a
-red copy of the other red build starts it the same way (Korg's red BLECH from a Hacktribe BLECH and back). Both compares leave out
+BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (test/emulator-boot-chain.test.mjs
+runs it in CI), and a red copy of the other red build starts it the same way (Korg's red BLECH from a Hacktribe BLECH and back). Both compares leave out
 the IRQ vector's literal at 0x34, which the running start rewrote: page 0 is 0xC0000000's first page (machine.py).
 
     tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
@@ -418,7 +418,7 @@ def red_blech():
 
 
 def case_red_from_blue(payload, flash=None):
-    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, local only): one jump, the red image in RAM, its main screen,
+    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, set by test/emulator-boot-chain.test.mjs): one jump, the red image in RAM, its main screen,
     no erase and no program command on the flash."""
     red = red_blech()
     if not blue(payload) or red is None:
@@ -653,8 +653,8 @@ def case_blue_start(payload, flash=None):
 
 
 def blue_chain(payload, blue_file, pcm):
-    """The whole way with real files, local only (Korg's data): the red's boot menu starts the blue, which comes up with every
-    instrument of the bank and leaves the flash and the card as they are."""
+    """The whole way with a real blue file (test/emulator-boot-chain.test.mjs): the red's boot menu starts the blue, which comes up
+    with every instrument of the bank and leaves the flash as it is."""
     dev = boot(payload, {f"{FOLDER}/BLUE.VSB": blue_file, PCM_FILE: pcm})
     follow(dev)
     up(dev, MENU)
@@ -706,11 +706,12 @@ def main():
     p.add_argument("--patched", required=True, type=Path)
     p.add_argument("--only", type=int, help="run one group")
     p.add_argument("--blue", type=Path, help="with `blue`: the blue firmware file the red starts")
-    p.add_argument("--pcm", type=Path, help="with `blue`: PCM.VSB or a flash dump of a blue Electribe")
+    p.add_argument("--pcm", type=Path, help="with `blue`: PCM.VSB or a flash dump of a blue Electribe (default: the synthetic bank)")
     a = p.parse_args()
     payload = a.patched.read_bytes()[0x100:]
     if a.what == "blue":
-        entries = blue_chain(payload, a.blue.read_bytes(), PCM_HEADER + synth_probe.bank_of(a.pcm.read_bytes()))
+        pcm = PCM_HEADER + synth_probe.bank_of(a.pcm.read_bytes()) if a.pcm else pcm_file()
+        entries = blue_chain(payload, a.blue.read_bytes(), pcm)
     else:
         entries = group_entries(payload, None, a.only) if a.only is not None else cases(payload, None)
     print(json.dumps(entries, indent=1))

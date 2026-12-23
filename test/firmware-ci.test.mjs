@@ -70,14 +70,27 @@ test("a rerun with fewer parts selects only its own count and hardware artifacts
 test("start and editor checks occupy independent jobs with the original hardware and case coverage", () => {
   const kinds = options => firmwareMatrix(4, options).smokes.map(f => [f.name, f.kind]);
   const starts = [["hacktribe", "start"], ["red", "start"], ["blue", "start"], ["hacktribe-blue", "quick"]];
-  const full = [...starts, ["hacktribe", "editor"], ["red", "editor"], ["blue", "editor"]];
+  const editor = [["hacktribe", "editor"], ["red", "editor"], ["blue", "editor"]];
+  const chain = [["hacktribe", "boot-chain"], ["red", "boot-chain"]];
+  const full = [...starts, ...editor, ...chain];
   assert.deepEqual(kinds(), full);
   assert.deepEqual(kinds({ full: false, cases: "" }), starts);
   assert.deepEqual(kinds({ full: false, cases: "remote_cases,menu_cases" }), starts);
-  assert.deepEqual(kinds({ full: false, cases: "remote_cases,fx_card_cases" }), full);
+  assert.deepEqual(kinds({ full: false, cases: "remote_cases,fx_card_cases" }), [...starts, ...editor]);
+  assert.deepEqual(kinds({ full: false, cases: "boot_menu_cases,menu_cases" }), [...starts, ...chain]);
   assert.deepEqual(kinds({ full: false, cases: "all" }), full);
   assert.deepEqual(kinds({ full: true, cases: "" }), full);
   assert.deepEqual(kinds({ full: false, cases: "not_fx_card_cases" }), starts);
+});
+
+test("the boot chain jobs load the blue original next to their own", () => {
+  const { firmwares, smokes } = firmwareMatrix(4);
+  const blue = firmwares.find(f => f.name === "blue");
+  for (const f of smokes) {
+    const chain = f.kind === "boot-chain";
+    assert.equal(f.blue_secret, chain ? blue.secret : undefined, `${f.kind} ${f.name}`);
+    assert.equal(f.blue_sha256, chain ? blue.sha256 : undefined, `${f.kind} ${f.name}`);
+  }
 });
 
 test("shared verification sources are part of the firmware scope", () => {
@@ -113,6 +126,8 @@ test("PR and publication use one shared firmware execution with mandatory joins 
   assert.match(shared, /if: matrix\.firmware\.kind == 'editor'/);
   assert.match(shared, /if: matrix\.firmware\.kind == 'start'/);
   assert.match(shared, /if: matrix\.firmware\.kind == 'quick'/);
+  assert.match(shared, /if: matrix\.firmware\.kind == 'boot-chain'/);
+  assert.match(shared, /test\/emulator-boot-chain\.test\.mjs/);
   assert.match(shared, /name: \$\{\{ matrix\.firmware\.artifact \}\}-\$\{\{ matrix\.part \}\}/);
   assert.match(shared, /pattern: \$\{\{ matrix\.firmware\.artifact \}\}-\*/);
   assert.doesNotMatch(shared, /^\s+concurrency:/m);
