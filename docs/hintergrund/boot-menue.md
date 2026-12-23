@@ -99,13 +99,13 @@ Durch diese zwei Funktionen geht jeder Flash-Zugriff der blauen. Gelesen in Korg
 
 **Die Karte ist nicht gesperrt.** Was die blaue auf die Karte schreibt, bleibt dort: gespeicherte Einstellungen aus dem BLECH-Menü (`settings.a.bin`, `settings.b.bin`), Exporte und Änderungen an `e2sSample.all` aus SAMPLE EDIT. Die rote benutzt dieselben Dateien, sie startet danach mit den Einstellungen der blauen (gemessen im Emulator). Willst du das nicht, nimm eine eigene Karte. Von selbst schreibt die blaue beim Start keine Datei auf die Karte (gemessen im Emulator).
 
-Gemessen im Emulator mit Korgs blauer 2.02 und der BLECHTRIBE für die blaue, gestartet von einer Hacktribe-BLECHTRIBE, die BLECHTRIBE für die blaue auch von einer BLECHTRIBE auf Korgs roter: der Hauptbildschirm kommt, alle 362 Instrumente der Bank sind da, der Flash ist danach Byte für Byte derselbe. Das Laden dauert dort 24 s, davon 19 s für `PCM.VSB`, auf dem Display steht `LOADING...`. Der ganze Weg läuft nur lokal, mit eigenen Dateien:
+Gemessen im Emulator mit Korgs blauer 2.02 und der BLECHTRIBE für die blaue, gestartet von einer Hacktribe-BLECHTRIBE, die BLECHTRIBE für die blaue auch von einer BLECHTRIBE auf Korgs roter: der Hauptbildschirm kommt, alle 362 Instrumente der Bank sind da, der Flash ist danach Byte für Byte derselbe. Das Laden dauert dort 24 s, davon 19 s für `PCM.VSB`, auf dem Display steht `LOADING...`. Mit eigenen Dateien läuft der ganze Weg so, ohne `--pcm` mit einer selbst gebauten Bank:
 
 ```bash
 cd tools/emu && PYTHONPATH=../patch .venv/bin/python boot_menu_cases.py blue --patched ROT.VSB --blue BLAU.VSB --pcm PCM.VSB
 ```
 
-CI prüft die Ablehnungen, die geänderten Worte, die Bank im RAM und das Lesen daraus mit einer selbst gebauten Bank (`blue_starts_with_its_sounds`, `blue_reads_its_sounds_from_ram`). Klang, Ladezeit und Bedienung am Gerät sind **offen**.
+CI prüft die Ablehnungen, die geänderten Worte, die Bank im RAM und das Lesen daraus mit einer selbst gebauten Bank (`blue_starts_with_its_sounds`, `blue_reads_its_sounds_from_ram`). Den ganzen Weg prüft CI mit derselben Bank in eigenen Jobs (`boot-chain`, `test/emulator-boot-chain.test.mjs`): Hacktribe-BLECHTRIBE und BLECHTRIBE auf Korgs roter starten die BLECHTRIBE für die blaue bis zu ihrem Hauptbildschirm, und die blaue startet beide. Klang, Ladezeit und Bedienung am Gerät sind **offen**.
 
 <a id="auf-der-blauen"></a>
 

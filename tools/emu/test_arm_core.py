@@ -232,6 +232,28 @@ class ArmCore(unittest.TestCase):
         self.assertEqual(*counts)
         self.same(native, python)
 
+    def test_entries_changed_while_it_runs_are_the_places_it_stops_at(self):
+        code = arm.assemble(PROGRAM, 0xC0000070).bytes
+        place = 0xC0000070 + code.index(struct.pack("<I", 0xE8B0000E))      # next: ldmia r0!, {r1, r2, r3}
+        native, python = boot(10), boot(10, False)
+        stops = []
+        for m in (native, python):
+            m.run_until(0.02)
+            seen_at = []
+
+            def service(m=m, seen_at=seen_at):
+                seen_at.append(m.time_ns)
+                m.step_over(place)
+                return False
+            m.service, m.ENTRIES = service, (place, *m.ENTRIES[1:])
+            m.uc.ctl_set_exits(list(m.ENTRIES))
+            m.uc.ctl_flush_tb()
+            m.run_until(0.03)
+            stops.append(len(seen_at))
+        self.assertGreater(stops[0], 0)
+        self.assertEqual(*stops)
+        self.same(native, python)
+
     def test_an_error_in_a_model_function_reaches_the_caller(self):
         m = boot(8)
 

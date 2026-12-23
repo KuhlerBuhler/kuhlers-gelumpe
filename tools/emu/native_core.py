@@ -305,7 +305,7 @@ class NativeLoop:
     NUMBERS = ("time_ns", "deadline", "ns_per_insn", "wd_expire", "insns", "idle_waits", "nest_level", "handshake", "poll_stop",
                "tx_idle", "mmc_irq_ns", "mmc_cell", "pace")
     VIEWS = ("raw", "enabled", "cmr", "gpio", "regs", "inputs", "dsp_mem")
-    SHARED = (*NUMBERS, *VIEWS, "dsp_ctl", "dsp_xfer", "recent", "timer_last")
+    SHARED = (*NUMBERS, *VIEWS, "dsp_ctl", "dsp_xfer", "recent", "timer_last", "ENTRIES")
 
     for _name in ("time_ns", "deadline", "ns_per_insn", "wd_expire", "insns", "idle_waits", "nest_level", "handshake"):
         locals()[_name] = _number(_name)
@@ -359,6 +359,15 @@ class NativeLoop:
         for page, t in zip(PAGES, self._core.s.timer):
             t.seen, t.last = (page << 12) in last, last.get(page << 12, 0)
 
+    @property
+    def ENTRIES(self):
+        """The four firmware places the loop stops at; a machine that starts another build in RAM sets that build's."""
+        return tuple(self._core.s.entries)
+
+    @ENTRIES.setter
+    def ENTRIES(self, places):
+        self._core.s.entries[:] = places
+
     def _start_core(self, lib, uclib, ram, regions, timers, constants):
         """Move the shared state into C and map the register regions to it. The class of the machine is this one already."""
         state = {name: self.__dict__.pop(name) for name in self.SHARED}
@@ -369,7 +378,6 @@ class NativeLoop:
             setattr(s, name, ctypes.cast(getattr(uclib, f"uc_{name}"), ptr).value)
         for name, value in constants.items():
             setattr(s, name, value)
-        s.entries[:] = self.ENTRIES
         s.r_pc, s.r_cpsr = self.A.UC_ARM_REG_PC, self.A.UC_ARM_REG_CPSR
         s.r_spsr, s.r_lr = self.A.UC_ARM_REG_SPSR, self.A.UC_ARM_REG_LR
         s.light = -1
@@ -587,7 +595,7 @@ class NativeLoop:
         state.update({name: getattr(self, name) for name in self.NUMBERS})
         state.update({name: set(getattr(self, name)) for name in ("raw", "enabled")})
         state.update({name: dict(getattr(self, name).items()) for name in ("cmr", "gpio", "inputs", "dsp_mem")})
-        state.update(regs=self.regs.plain(), dsp_ctl=self.dsp_ctl[:], recent=self.recent, timer_last=self.timer_last,
+        state.update(ENTRIES=self.ENTRIES, regs=self.regs.plain(), dsp_ctl=self.dsp_ctl[:], recent=self.recent, timer_last=self.timer_last,
                      dsp_xfer=None if self.dsp_xfer is None else list(self.dsp_xfer))
         return state
 

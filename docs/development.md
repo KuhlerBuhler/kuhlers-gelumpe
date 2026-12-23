@@ -218,7 +218,7 @@ blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VS
 
 Den Firmware-Test dieser Datei (`fault-status`, er startet `tools/emu/script_cases.py`) führt kein CI-Job aus: `unit` setzt
 kein `E2_EMU_REQUIRED`, `npm run test:emu` nimmt die Datei nicht mit, und `firmware-check.yml` startet nur die Tests der
-Effektsammlung und der Startphase. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
+Effektsammlung, der Startphase und des Boot-Menüs. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
 Firmware, gemessen an Hacktribe, rot und blau):
 
 ```bash
@@ -908,7 +908,9 @@ Der aufrufende Workflow steuert den Abbruch des gesamten Laufs; die gemeinsamen
 Firmwarejobs haben keine zusätzlichen Abbruchgruppen.
 Pro Rechenjob gelten vier Python-Worker. Die besondere Startprüfung läuft daneben auf drei
 eigenen Jobs für Hacktribe, rot und blau. Die Editor-Effektsammlung bekommt zwei weitere Jobs
-für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. So warten diese Prüfungen
+für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. Zwei weitere Jobs (`boot-chain`)
+laden zu Hacktribe oder rot auch das blaue Original und starten im Boot-Menü die blaue von der roten und die rote von der
+blauen, wenn `boot_menu_cases` zur Auswahl gehört. So warten diese Prüfungen
 weder auf die Hauptprüfung noch aufeinander.
 
 Die Aufgaben werden nach ihrer geschätzten Dauer absteigend sortiert und jeweils dem bisher
