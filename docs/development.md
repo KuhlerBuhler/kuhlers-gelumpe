@@ -519,7 +519,9 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 ### Android (Entwurf)
 
 Dieselbe Seite als APK. Den Emulator startet die Ein-Taste der gezeichneten Electribe über `emulator_start`
-(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum. Unverschlüsseltes HTTP
+(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum.
+Im Hintergrund läuft er weiter; wer die App aus der Übersicht wischt, beendet ihn, Karte und Flash sichert er vorher. Sein
+Protokoll leert er ab 1 MB. Unverschlüsseltes HTTP
 erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte zeigt `CardProvider.kt` in der Dateien-App des
 Handys, nur lesbar, solange sie eingelegt ist. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).

@@ -49,6 +49,11 @@ class EmulatorService : Service() {
     return START_NOT_STICKY
   }
 
+  /** The app was swiped away in the overview: the emulator goes with it. */
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    if (serving != null) leave() else stopSelf()
+  }
+
   /** Python's handler saves card and flash and leaves (server.py, leave). */
   private fun leave() {
     if (leaving) return
