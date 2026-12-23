@@ -302,7 +302,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     choose.hidden = true;
     choose.replaceChildren();
     if (!ports.length) {
-      say("warn", t("device.state.notFound"), t("device.notFound"));
+      say("warn", t("device.state.notFound"), t(window.__GELUMPE_MOBILE ? "device.notFoundMobile" : "device.notFound"));
       onReal(false);
       return;
     }
@@ -404,9 +404,9 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   /** Detection lists ports without opening them; browser permission is never requested here. */
   let seen = false;
   async function detect() {
-    if (session || document.hidden || !midi.supported || (!midi.native && !navigator.permissions)) return;
+    if (session || document.hidden || !midi.supported || (!midi.granted && !navigator.permissions)) return;
     try {
-      if (!midi.native && (await navigator.permissions.query({ name: "midi", sysex: true })).state !== "granted") return;
+      if (!midi.granted && (await navigator.permissions.query({ name: "midi", sysex: true })).state !== "granted") return;
       const found = electribePorts(await midi.requestAccess()).length > 0;
       if (found === seen || session) return;
       seen = found;
