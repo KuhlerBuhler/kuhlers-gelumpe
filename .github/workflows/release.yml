@@ -152,6 +152,7 @@ jobs:
           41fc5f1c33209ef381d1c9fef21a72380bcd8d3431c9c1350a964f5c619ab8b8  $RUNNER_TEMP/BLUE.VSB
           EOF
       - run: npm run -s build:blech-patch -- --vsb "$RUNNER_TEMP/SYSTEM.VSB" --stock "$RUNNER_TEMP/RED.VSB" --synth "$RUNNER_TEMP/BLUE.VSB" --version "$VERSION"
+      - run: node tools/emu/unicorn-source.mjs dist-release
       - run: ls -l dist-release
       - run: node tools/release.mjs dist-release --ci "--notes=release-notes/$VERSION.md" --yes
         env:

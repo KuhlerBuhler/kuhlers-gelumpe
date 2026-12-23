@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* The inner loop of machine.Machine in C: slices, interrupt lines, timers, and the registers the firmware uses most
    (interrupt controller, timers, GPIO, the DSP host port). The same arithmetic as the Python code, step by step and in
    doubles like Python floats, so both give the same device time and the same machine state; test_arm_core.py holds that.

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The machine's inner loop in C (arm_core.c): what machine.Machine needs around it.
 
 `NativeLoop` is mixed into Machine (machine._NativeMachine). The state the loop works on lives in the C struct and shows under

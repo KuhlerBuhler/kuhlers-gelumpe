@@ -60,6 +60,7 @@ export default {
   "settings.emulator.title": "Emulatore",
   "settings.emulator.hint": "Se l'emulatore si blocca o non parte, mandaci il suo registro. Lì c'è il motivo.",
   "settings.emulator.share": "Condividi registro",
+  "settings.licences": "Fonti e licenze",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "L'app non trova la tua Electribe? Qui vedi quali porte MIDI rileva. Copia il rapporto e pubblicalo su Discord.",
   "settings.midi.rescan": "Rileggi",

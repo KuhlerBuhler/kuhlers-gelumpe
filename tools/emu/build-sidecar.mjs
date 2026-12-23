@@ -20,7 +20,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pythonEnv, targetTriple } from "./python-env.mjs";
 import { clearCfgInFile } from "./pe-flags.mjs";
-import { ROOT, data, desktopNative, modules } from "./bundle-files.mjs";
+import { ROOT, data, desktopNative, modules, withoutOpenssl } from "./bundle-files.mjs";
 import { ensureRuntimePatches } from "../patch/ensure-runtime.mjs";
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
@@ -99,6 +99,7 @@ if (!unicornLibs.length) {
 }
 run(...command(python, [
   "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
+  ...withoutOpenssl.flatMap(name => ["--exclude-module", name]),
   "--name", "gelumpe-emu",
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
   // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): doom_loader_cases imports tools/doom,
@@ -142,6 +143,7 @@ writeFileSync(`${work}/esx/source-hash.txt`, ask("Quellhash der ESX-1", STAMP, e
 const core = ask("SH-3-Kern", "import sys, native; print(native.prebuild('sh3.c', sys.argv[1]))", esx, existsSync, `${work}/esx`);
 run(...command(python, [
   "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
+  ...withoutOpenssl.flatMap(name => ["--exclude-module", name]),
   "--name", "gelumpe-esx-emu",
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
   // Every folder a module of tools/esx/emu puts on sys.path, in that order (test/sidecar-build.test.mjs holds that).

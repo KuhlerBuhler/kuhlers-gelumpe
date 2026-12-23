@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Shared-memory byte channel between blackfin_backend.py and the Blackfin worker.
    Two single-producer rings carry the same byte stream as the request and reply pipes. A reader
    spins for a short while and then sleeps on the old pipe, which now only rings a bell: the writer

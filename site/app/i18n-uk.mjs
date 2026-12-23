@@ -61,6 +61,7 @@ export default {
   "settings.emulator.title": "Емулятор",
   "settings.emulator.hint": "Якщо емулятор вилітає або не запускається, надішли нам його журнал. У ньому вказано причину.",
   "settings.emulator.share": "Поділитися журналом",
+  "settings.licences": "Джерела і ліцензії",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "Застосунок не знаходить твій Electribe? Тут видно, які MIDI-порти він бачить. Скопіюй звіт і виклади його в Discord.",
   "settings.midi.rescan": "Прочитати знову",
