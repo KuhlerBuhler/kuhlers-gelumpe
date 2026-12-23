@@ -12,6 +12,10 @@ The emergency exit's runs press the real key (GPIO 7.15, not the panel's 06 01) 
 that stops answering: held 8 s the device goes dark and off without the save, held 3 s nothing happens, and it never
 fires while the flash is written (SOFTWARE UPDATE with the key held, and each guard of the code held back on its own).
 
+The user's own animation (OWN_RUNS, KORG/blechtribe/Media/poweroff.blla) plays once in the time its byte 15 names, at most
+PLAY_MAX_MS, right with DISPLAY INVERT ON and OFF; without the card, with a broken file, after a swap to a card without it and
+with its Blechy flag Blechy shows, with its no-picture flag the firmware's box. The save is the same as with the hooks put back.
+
     tools/emu/.venv/bin/python tools/emu/power_off_cases.py cases --patched NEW.VSB [--flash dump.bin]
     tools/emu/.venv/bin/python tools/emu/power_off_cases.py shots --patched NEW.VSB --png-dir DIR [--flash dump.bin]
 """
@@ -34,6 +38,9 @@ import synth_update_probe  # noqa: E402
 import update_guard_cases  # noqa: E402
 import menu_cases  # noqa: E402
 import load_bar  # noqa: E402
+import loadbar_cases  # noqa: E402
+import loading_anim  # noqa: E402
+import sysex_cases  # noqa: E402
 import synthaddr  # noqa: E402
 import power_off as spec  # noqa: E402
 from machine import load_flash, pin  # noqa: E402
@@ -53,6 +60,10 @@ STEP_S = 0.005
 RUNS = ["plain", "plain_stock", "edit", "edit_stock", "exit", "exit_stock", "mains", "blechy", "unplug"]
 EMERGENCY_RUNS = ["key_normal", "key_normal_stock", "stall_short", "stall_no_response", "stall_read_timeout", "stall_busy",
                   "stall_busy_stock", "stall_guards", "update_hold"]
+OWN_RUNS = ["own", "own_stock", "own_invert_off", "own_short", "own_flag_blechy", "own_flag_off", "own_broken", "own_cut", "own_no_card",
+            "own_late", "own_swapped", "own_usb"]
+OWN_PATH = "/KORG/blechtribe/Media/poweroff.blla"
+OWN_PICTURES = 21
 KEY = pin(7, 15)        # the power key, low while held
 COMMAND = {"hacktribe": 0xC033E708, "synth": 0xC033E908}     # pointer to CommandTask's state, +0x10 its busy byte
 DATA_UTILITY = {"hacktribe": 28, "synth": 27}                # its page in the pattern menu
@@ -128,7 +139,8 @@ def sha(data):
 
 def traced(dev):
     """Logs of what the device writes: flash commands with their data, and card blocks. Returns (flash log, card log)."""
-    flash, medium = dev.m.flash, dev.m.mmc.card.medium
+    flash = dev.m.flash
+    medium = dev.m.mmc.card.medium if dev.m.mmc.card else MemoryMedium(bytearray(512))
     ops, card = {"erase": [], "program": hashlib.sha256(), "bytes": 0}, []
     erase, byte, write = flash.erase, flash.byte, medium.write
 
@@ -459,8 +471,157 @@ def judge_emergency(runs):
     return out
 
 
+def own_file(tenths=0, flags=0):
+    """A power-off animation of OWN_PICTURES pictures: a frame around the display and a bar that grows by 6 columns a picture."""
+    edge = bytearray(1024)
+    for x in range(128):
+        edge[x] |= 0x01
+        edge[7 * 128 + x] |= 0x80
+    for page in range(8):
+        edge[page * 128] = edge[page * 128 + 127] = 0xFF
+    lists = [[(page * 128 + 4 + 6 * (k - 1), bytes([0x7E] * 5)) for page in (3, 4)] for k in range(1, OWN_PICTURES)]
+    blob = bytearray(loadbar_cases.blla(lists, OWN_PICTURES, frame0=edge, flags=flags))
+    blob[loading_anim.TENTHS_AT] = tenths
+    return bytes(blob)
+
+
+def own_card(blob=None):
+    """A card with the BLECH folder and `blob` as the power-off animation."""
+    files = dict(menu_cases.CARD_FOLDER)
+    if blob is not None:
+        files[OWN_PATH] = blob
+    return SDCard(MemoryMedium(bytearray(menu_cases.card_image(files))))
+
+
+def has_own(payload):
+    """True when the copy plays the user's own animation: the section of power_off.py, the runtime that reads the file (its BLECH
+    menu) and the file checks of the loading animation."""
+    return payload[spec.PLAY_AT - IMAGE:spec.PLAY_AT - IMAGE + 4] != b"\xff" * 4 and menu_cases.has_menu(payload) and has_load_bar(payload)
+
+
+def own_case(payload, flash, name):
+    """One switch-off with the user's own animation on the card (OWN_RUNS). Returns plain data."""
+    for_build(payload)
+    kind = name.removeprefix("own_") if name != "own" else "own"
+    good = own_file()
+    files = {"short": own_file(tenths=10), "flag_blechy": own_file(flags=loading_anim.BLECHY), "flag_off": own_file(flags=loading_anim.OFF),
+             "broken": b"BLLX" + good[4:], "cut": good[:-100], "late": good, "swapped": good, "usb": None, "no_card": None}
+    blob = files.get(kind, good)
+    dev = Dev(reverted(payload) if kind == "stock" else payload, flash, 0)
+    m = dev.m
+    m.adapter = kind == "usb"           # the transfer takes longer than the battery's power save
+    if kind not in ("no_card", "late"):
+        m.insert_card(own_card(blob))
+    dev.run(1.5)
+    end = m.time_ns + 12e9              # the loading animation plays to its end over the main screen, then the file is read
+    while dev.u32(load_bar.STATE) == 1 and m.time_ns < end:
+        dev.run(0.05)
+    dev.run(1.0)
+    loaded = [dev.u32(spec.OFF_FILE)]
+    if kind == "late":
+        m.insert_card(own_card(blob))
+        dev.run(4.0)
+    elif kind == "swapped":
+        m.eject_card()
+        dev.run(1.0)
+        loaded.append(dev.u32(spec.OFF_FILE))
+        m.insert_card(own_card())
+        dev.run(4.0)
+    elif kind == "usb":
+        model, sysex_cases.MODEL = sysex_cases.MODEL, 0x23 if synthaddr.is_synth(payload) else 0x24
+        link = sysex_cases.Link(dev)
+        link.find_channel()
+        begin, done = link.plugin_write("poweroff", good, offset=sysex_cases.spec.FILE_MEDIA | sysex_cases.spec.FILE_BLLA)
+        sysex_cases.MODEL = model
+        loaded.append([begin and begin["status"], done and done["status"]])
+        dev.run(2.0)
+        m.adapter = False
+        m.send([0x07, 0, 0, 0, 0])
+        dev.run(1.0)
+    elif kind == "invert_off":
+        m.uc.mem_write(menu_cases.STATE + menu_cases.S_INVERT, struct.pack("<I", 0))
+        dev.run(0.5)
+    loaded.append(dev.u32(spec.OFF_FILE))
+    flip = 0xFF if kind == "invert_off" else 0
+    pictures = [bytes(b ^ flip for b in pic) for pic in loading_anim.decode(good)[0]]
+    blechy = sequence_of(payload)
+    ours_pages = lambda fb, pics: all(any(fb[i * 128:(i + 1) * 128] == pic[i * 128:(i + 1) * 128] for pic in pics) for i in range(8))
+    dark = {}
+    light_off = m.backlight.off
+
+    def at_drop(t_ns):
+        dark["leds"] = sorted(k for k, v in m.leds.items() if v)
+        dark["light_pins"] = [int(pin.level) for pin in m.backlight.pins] if m.backlight.pins else None
+        return light_off(t_ns)
+    m.backlight.off = at_drop
+    ops, card = traced(dev)
+    main, reads = dev.fb(), [0]
+    if m.mmc.card:
+        read = m.mmc.card.medium.read
+        m.mmc.card.medium.read = lambda *a: (reads.__setitem__(0, reads[0] + 1), read(*a))[1]
+    m.send(POWER_KEY)
+    t0, timeline = m.time_ns, []
+    while m.powered and (m.time_ns - t0) / 1e9 < 6.0:
+        dev.run(STEP_S)
+        fb = dev.fb()
+        label = ("main" if fb == main else "blank" if fb == bytes([flip]) * 1024 or not any(fb) else pictures.index(fb) if fb in pictures else "blechy" if fb in blechy
+                 else "torn" if ours_pages(fb, pictures) or ours_pages(fb, blechy) else "fb:" + sha(fb))
+        if not timeline or timeline[-1][1] != label:
+            timeline.append([round((m.time_ns - t0) / 1e6, 1), label])
+    return {
+        "name": name, "powered": bool(m.powered), "off_ms": None if m.powered else round((m.time_ns - t0) / 1e6, 1), "loaded": loaded,
+        "timeline": timeline, "flash_erases": ops["erase"], "flash_programmed": ops["bytes"], "flash_program_sha": ops["program"].hexdigest()[:16],
+        "flash_sha": sha(user_flash(m)), "card_writes": card, "card_reads": reads[0], "asserts": list(m.asserts),
+        "leds_at_drop": dark.get("leds"), "light_at_drop": dark.get("light_pins"), "reversed": m.lcd_reverse,
+    }
+
+
+def plays_own(run, total_ms):
+    """Every look at the display is a picture of the file, in their order and at their time, up to the last one. A display frame is
+    40 ms, one that is half sent counts as torn; the firmware's box may show one frame before the first picture (shows_picture)
+    and one after the dark end."""
+    shown = [(t, k) for t, k in run["timeline"] if isinstance(k, int)]
+    order = [k for _, k in shown]
+    late = [t - k * total_ms / OWN_PICTURES for t, k in shown]
+    other = [t for t, k in run["timeline"] if isinstance(k, str) and k.startswith("fb:")]
+    return (bool(shown) and order == sorted(order) and order[0] == 0 and order[-1] == OWN_PICTURES - 1 and shown[0][0] <= 100
+            and all(-20 <= d <= 100 for d in late) and all(t <= 100 or t >= total_ms for t in other)
+            and "blechy" not in [k for _, k in run["timeline"]] and run["timeline"][-1][1] == "blank")
+
+
+def judge_own(runs):
+    """The check.py entries of OWN_RUNS."""
+    out = []
+
+    def add(name, ok, detail):
+        out.append({"id": f"power_off:own_{name}", "ok": bool(ok), "detail": detail})
+
+    stock, cap = runs["own_stock"], spec.PLAY_MAX_MS
+    save = lambda r: (r["flash_sha"], r["flash_erases"], r["flash_programmed"], r["flash_program_sha"], r["card_writes"])
+    short_line = lambda r: f"file state {r['loaded']}, off after {r['off_ms']} ms, display {r['timeline']}"
+    off_at = lambda r, ms: not r["powered"] and -20 <= r["off_ms"] - (stock["off_ms"] - 1000 + ms) <= 40 and not r["asserts"]
+    dark = lambda r: r["leds_at_drop"] == [] and r["light_at_drop"] == [0, 0, 0]
+    for name, ms, what in (("own", cap, "played"), ("own_invert_off", cap, "played_with_invert_off"), ("own_short", 1000, "played_in_one_second"),
+                           ("own_late", cap, "played_from_a_card_put_in_later"), ("own_usb", cap, "played_after_usb_transfer")):
+        r = runs[name]
+        add(what, plays_own(r, ms) and off_at(r, ms) and dark(r) and r["card_reads"] == 0, short_line(r) + f", card reads {r['card_reads']}")
+    for name in ("own_flag_blechy", "own_broken", "own_cut", "own_no_card", "own_swapped"):
+        r = runs[name]
+        labels = [k for _, k in r["timeline"]]
+        add(f"blechy_{name.removeprefix('own_')}", "blechy" in labels and not any(isinstance(k, int) for k in labels) and off_at(r, 1000) and dark(r), short_line(r))
+    r = runs["own_flag_off"]
+    labels = [k for _, k in r["timeline"]]
+    add("no_picture_flag", "blechy" not in labels and not any(isinstance(k, int) for k in labels) and off_at(r, 1000) and dark(r), short_line(r))
+    r = runs["own"]
+    add("save_identical", save(r) == save(stock) and stock["flash_programmed"] > 0,
+        f"flash {len(r['flash_erases'])} erases, {r['flash_programmed']} bytes, card {len(r['card_writes'])} writes; the same with the hooks put back: {save(r) == save(stock)}")
+    return out
+
+
 def run_task(name):
-    """run_case or emergency_case in a worker (parallel.py)."""
+    """run_case, own_case or emergency_case in a worker (parallel.py)."""
+    if name in OWN_RUNS:
+        return own_case(parallel.shared["payload"], parallel.shared["flash"], name)
     if name in EMERGENCY_RUNS:
         return emergency_case(parallel.shared["payload"], name)
     return run_case(parallel.shared["payload"], parallel.shared["flash"], name)
@@ -549,6 +710,8 @@ def judge(runs):
     a = runs["mains"]
     add("mains_power_ignores_the_key", a["powered"] and "ours" not in [k for _, k in a["timeline"]] and not a["asserts"],
         "on mains power the firmware ignores the power key, nothing of the patch shows and the device keeps running")
+    if "own" in runs:
+        out += judge_own(runs)
     if "key_normal" in runs:
         out += judge_emergency(runs)
     return out
@@ -558,14 +721,14 @@ def runs_for(payload):
     """The runs a copy can do: the ones that edit a setting or open Blechy's page need the BLECH menu in the copy, the
     emergency exit's need its hooks."""
     if payload is None:
-        return RUNS + EMERGENCY_RUNS
+        return RUNS + OWN_RUNS + EMERGENCY_RUNS
     runs = RUNS if menu_cases.has_menu(payload) else [name for name in RUNS if not name.startswith(("edit", "blechy"))]
-    return runs + (EMERGENCY_RUNS if has_emergency(payload) else [])
+    return runs + (OWN_RUNS if has_own(payload) else []) + (EMERGENCY_RUNS if has_emergency(payload) else [])
 
 
 def cases(payload, flash=None):
     """All cases for a patched copy, run one after the other. Returns the check.py entries."""
-    return judge({name: emergency_case(payload, name) if name in EMERGENCY_RUNS else run_case(payload, flash, name)
+    return judge({name: emergency_case(payload, name) if name in EMERGENCY_RUNS else own_case(payload, flash, name) if name in OWN_RUNS else run_case(payload, flash, name)
                   for name in runs_for(payload)})
 
 

@@ -156,6 +156,8 @@ LIST_MEDIA = 1                  # the second word of FOLDER LIST: KORG/blechtrib
 FILE_MEDIA = 0x40000000         # bit 30 of a PLUGIN BEGIN offset: SD:KORG/blechtribe/Media/<name>.bmp, with bit 29 as well <name>.blla
 FILE_BLLA = 0x20000000
 MEDIA_BMP, MEDIA_BLLA = 9, 10   # which file of file_path for the two (sel_file never makes 9 or more)
+OFF_FILE = 0xC01A5BF4           # tools/patch/power_off.py:OFF_FILE, whether the user's power-off animation is in RAM
+OFF_WAIT = 16                   # frames until the runtime reads Media/poweroff.blla again (tools/patch/script_poweroff.s), 0.6 s
 MEDIA_LIMIT = 0x4000            # offset plus length of a Media file: MAX_BYTES of a .blla (tools/patch/loading_anim.py)
 FL_DIR = FILE_FIL2              # FOLDER LIST: the FatFs folder object, the FILINFO and the long name it fills, in the second file object's room
 FL_INFO = FILE_FIL2 + 0x40      # (FILE COPY is the only other user; one command runs at a time)
@@ -445,7 +447,11 @@ media_path:
     ldr r1, =media_prefix
     ldr r2, =media_bmp
     cmp r0, #{MEDIA_BLLA}
-    ldreq r2, =media_blla
+    bne named_path
+    ldr r2, =media_blla
+    ldr r3, =OFF_FILE           ; written, read back or deleted now: the runtime looks for poweroff.blla again a moment later
+    mvn r0, #{OFF_WAIT - 1}
+    str r0, [r3]
     b named_path
 
 ; file_path for {BOOT_FILE}: SD:KORG/blechtribe/System/<FILE_NAME>.VSB into FILE_PATH, the folder the boot menu lists. Touches r0 to r3.
@@ -637,6 +643,7 @@ def source():
 .equ FILE_BR, {FILE_AREA + 0x240:#x}
 .equ FILE_PATH, {FILE_AREA + 0x280:#x}
 .equ FILE_NAME, {FILE_AREA + 0x300:#x}
+.equ OFF_FILE, {OFF_FILE:#x}
 .equ FILE_FR, {FILE_AREA + 0x244:#x}
 .equ FR_SHORT, {FR_SHORT:#x}
 .equ NAME_MAX, {NAME_MAX}
@@ -2293,6 +2300,7 @@ def build_patch(vsb, table, build):
             ramdecl.area(BUF, BUF_END - BUF, "the buffer a message is decoded into and a reply is packed in, up to MAX_BLOCK bytes of data", "tools/patch/blech_sysex.py:BUF"),
             ramdecl.area(FILE_AREA, FILE_AREA_END - FILE_AREA, "the FatFs file object, the byte count, the FatFs result, the path of the FILE commands and the CRC-32 table", "tools/patch/blech_sysex.py:FILE_AREA"),
         ],
+        "shares": [ramdecl.share(OFF_FILE, 4, "power-off", "set when a .blla in Media was written or deleted: the runtime reads poweroff.blla again", "tools/patch/blech_sysex.py:OFF_FILE")],
     }
 
 

@@ -233,6 +233,9 @@
   "sample_prefix": {
    "keep": "Dateipfad"
   },
+  "poweroff_path": {
+   "keep": "Dateipfad"
+  },
   "settings_path_a": {
    "keep": "Dateipfad"
   },

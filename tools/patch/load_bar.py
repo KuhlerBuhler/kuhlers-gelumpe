@@ -2241,9 +2241,12 @@ media_path:
 
 .org @BAR_CODE@
 ; ===================================================== shared by every build: the frames, the clock, the load from the flash
-; The entries other patches call (BAR_CODE + 0; FF where the set has no loading animation).
+; The entries other patches call (BAR_CODE + 0, 4, 8; FF where the set has no loading animation): validate and apply are for the
+; power-off animation (tools/patch/script_poweroff.s, power_off.py).
 bar_entry:
     b bar_progress
+    b validate
+    b apply
 
 ; ===================================================== frame
 ; Replaces the tail call that sends the frame to the display (r0, r1, r2 are its arguments, lr the caller's).
