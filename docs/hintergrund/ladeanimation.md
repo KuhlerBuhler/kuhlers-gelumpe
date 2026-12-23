@@ -200,6 +200,8 @@ steht dort das Fenster "Power Off" der Firmware.
   `0xC01A5BF0`, der Code zum Abspielen bei `0xC01DE000` bis `0xC01DE200` (`tools/patch/power_off.py`).
 - **Notweg:** die Ein/Aus-Taste 8 s halten und EXIT beim Einschalten wirken unabhängig von der Datei.
 
+![Display im Emulator, eigene Ausschaltanimation](../images/power-off-display.png)
+
 Zeiten von der Taste bis zum Loslassen der Stromhaltung, Quelle: Messung (Emulator, `power_off_cases.OWN_RUNS`), am Gerät nicht
 gemessen: 3,07 s mit 3 Sekunden Dauer, 1,07 s mit 1 Sekunde. Was die Firmware dabei in den Flash schreibt, ist mit und ohne eigene Datei
 gleich.
@@ -276,5 +278,7 @@ geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und 
 
 Der Tab Ausschaltanimation daneben hat dieselbe Galerie und denselben Editor, eine eigene Datei im Browser, statt der
 Warte-Schleife die Dauer (1, 2 oder 3 s, Standard 3) und schreibt `poweroff.blla`.
+
+![App, Design -> Ausschaltanimation](../images/power-off-app.png)
 
 Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.
