@@ -103,14 +103,11 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   assert.equal(await page.locator("#cee-start-hero").isVisible(), true);
   assert.equal(await page.locator("#cee-start-what-go").isHidden(), true);
   assert.equal(await titled(page), 1, "the hero's title is the page's one h1");
-  assert.equal(await page.locator("#cee-start-hub h2").first().textContent(), "Deine BLECHTRIBE");
+  assert.equal(await page.locator("#cee-start-hub h2").first().textContent(), "Dein Gerät");
   await page.waitForFunction(() => !document.querySelector(".cee-bly-fall").hidden);
-  await page.waitForFunction(() => document.querySelector("#cee-start-emu-state")?.textContent === "Firmware geladen");
-  assert.match(await text(page, "#cee-start-emu-name"), /Sampler$/);
-  assert.equal(await text(page, "#cee-start-emu-go"), "Emulator öffnen");
-  await page.locator("#cee-start-emu-go").scrollIntoViewIfNeeded();
-  assert.equal(await page.locator("#cee-start-emu-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
-  assert.equal(await page.locator("#cee-start-emu-card").getAttribute("data-device"), "red");
+  assert.deepEqual(await page.locator(".cee-start-pair h2").allTextContents(), ["Dein Gerät", "Probier mal"]);
+  await page.locator("#cee-start-try").scrollIntoViewIfNeeded();
+  assert.equal(await page.locator("#cee-start-try-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
   assert.equal(await text(page, "#cee-start-device-state"), "Keine Electribe verbunden");
   assert.equal(await page.locator("#cee-start-next-update").isHidden(), true, "nothing to update without a device");
   assert.deepEqual(await page.locator("#cee-start-next a").evaluateAll(a => a.filter(n => !n.closest("[hidden]")).map(n => n.getAttribute("href"))), ["#scripts", "#baukasten", "#splash", "#sampleset", "#patcher"]);
@@ -128,6 +125,27 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   await page.reload();
   await page.locator("#cee-start-hub").waitFor();
   assert.equal(await view(page), "hub", "the merker keeps the hub without the firmware");
+  assert.deepEqual(page.errors, []);
+});
+
+test("Probier mal: a plugin and an effect in turn, each with a picture, and the card opens its page", async () => {
+  const page = await returning(await h.page());
+  const card = page.locator("#cee-start-try");
+  const kinds = [];
+  for (let visit = 0; visit < 2; visit++) {
+    const [kind, name] = await card.evaluate(n => [n.dataset.kind, n.querySelector("#cee-start-try-name").textContent]);
+    kinds.push(kind);
+    assert.ok(await text(page, "#cee-start-try-text"));
+    assert.equal(await text(page, "#cee-start-try-go"), kind === "plugin" ? "Plugin ansehen" : "Effekt ansehen");
+    assert.ok(await card.locator("canvas").evaluate(c => c.getContext("2d").getImageData(0, 0, 128, 64).data.some(v => v)), `${name} has a picture`);
+    await card.click();
+    const title = page.locator(kind === "plugin" ? "#cee-detail-title" : "#cee-bk-detail-title");
+    await title.waitFor();
+    assert.equal(await title.textContent(), name);
+    await page.click("#cee-tab-start");
+    await card.waitFor();
+  }
+  assert.deepEqual(kinds.sort(), ["fx", "plugin"]);
   assert.deepEqual(page.errors, []);
 });
 

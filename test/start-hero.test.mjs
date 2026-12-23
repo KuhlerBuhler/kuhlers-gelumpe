@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle } from "../site/app/start-hero.mjs";
+import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle, shortVersion } from "../site/app/start-hero.mjs";
+import { VERSION } from "../data/app-version.mjs";
 import { LANGUAGES } from "../site/app/i18n.mjs";
 
 const start = { x: 600, y: 500 };
@@ -90,6 +91,8 @@ test("the button looks the newest release up and links its file; a failed lookup
   const app = fakeLink();
   await startGet(app, { inApp: true, system: "mac", fetchImpl: async () => assert.fail("the app needs no lookup") });
   assert.equal(app.href, "#patcher");
+  assert.ok(app.text.textContent.includes(`BLECHTRIBE ${shortVersion(VERSION)}`), "the button names the version it installs");
+  assert.deepEqual(["1.5.0", "1.5.0-beta.131", "1.4.11", "1.10.0"].map(shortVersion), ["1.5", "1.5", "1.4.11", "1.10"]);
 
   const phone = fakeLink();
   await startGet(phone, { inApp: false, system: "ios", fetchImpl: async () => assert.fail("an iPhone needs no lookup") });

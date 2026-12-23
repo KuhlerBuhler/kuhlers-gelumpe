@@ -1680,12 +1680,30 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-/* The hub's state: the Electribe and the emulator side by side, sharing the row. */
-.cee-start-status {
+/* The top of the hub: the Electribe and something to try side by side, each under its title, the cards equally high. */
+.cee-start-pair {
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-8) var(--space-4);
 }
 
-.cee-start-status .cee-state[hidden],
+.cee-start-pair .ui-card-grid {
+  flex: 1;
+  grid-template-columns: 1fr;
+}
+
+#cee-start-try-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.cee-start-try-go {
+  color: var(--color-text-accent);
+}
+
+#cee-start-status .cee-state[hidden],
 #cee-start-news[hidden] {
   display: none;
 }

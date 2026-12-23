@@ -234,26 +234,33 @@
         </section>
 
         <section class="cee-home cee-start-view" id="cee-start-hub" data-no-reveal hidden>
-          <div class="cee-sec">
-            <h2 data-i18n="start.hub.title">Deine BLECHTRIBE</h2>
-            <ul class="ui-card-grid cee-start-status" id="cee-start-status">
-              <li><a class="ui-card ui-card--media" href="#device" id="cee-start-device" data-media="side" data-device="grey">
-                <span class="ui-card-body">
-                  <strong class="ui-card-title" id="cee-start-device-name"></strong>
-                  <span id="cee-start-device-state"></span>
-                  <span id="cee-start-device-facts" hidden></span>
-                  <span id="cee-start-device-version" hidden></span>
-                </span>
-              </a></li>
-              <li><a class="ui-card ui-card--media" href="#emu" id="cee-start-emu-card" data-media="side" data-device="grey">
-                <span class="ui-card-body">
-                  <strong class="ui-card-title" data-i18n="start.hub.emu">Emulator</strong>
-                  <span id="cee-start-emu-state"></span>
-                  <span id="cee-start-emu-name" hidden></span>
-                  <span id="cee-start-emu-go"></span>
-                </span>
-              </a></li>
-            </ul>
+          <div class="cee-start-pair">
+            <div class="cee-sec">
+              <h2 data-i18n="start.hub.title">Dein Gerät</h2>
+              <ul class="ui-card-grid" id="cee-start-status">
+                <li><a class="ui-card ui-card--media" href="#device" id="cee-start-device" data-media="side" data-device="grey">
+                  <span class="ui-card-body">
+                    <strong class="ui-card-title" id="cee-start-device-name"></strong>
+                    <span id="cee-start-device-state"></span>
+                    <span id="cee-start-device-facts" hidden></span>
+                    <span id="cee-start-device-version" hidden></span>
+                  </span>
+                </a></li>
+              </ul>
+            </div>
+            <div class="cee-sec">
+              <h2 data-i18n="start.hub.try">Probier mal</h2>
+              <ul class="ui-card-grid">
+                <li><a class="ui-card ui-card--media" href="#scripts" id="cee-start-try" data-media="side">
+                  <canvas class="cee-lcd cee-catalog-thumb" width="128" height="64" aria-hidden="true"></canvas>
+                  <span class="ui-card-body">
+                    <strong class="ui-card-title" id="cee-start-try-name"></strong>
+                    <span id="cee-start-try-text"></span>
+                    <span class="cee-start-try-go" id="cee-start-try-go"></span>
+                  </span>
+                </a></li>
+              </ul>
+            </div>
           </div>
 
           <div class="cee-sec">
