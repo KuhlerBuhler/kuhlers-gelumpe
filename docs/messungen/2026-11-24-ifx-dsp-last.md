@@ -356,4 +356,5 @@ Hauptschleife der Auftrag auf 0 und das Trigger-Sample lief ungelöscht durch.
 Mit dem neuen Stand startet der Reset im ersten Durchlauf und braucht für
 Hall und Delay rund 3020 Durchläufe; im gekoppelten Start von ARM und DSP
 löscht die laufende Hauptschleife einen ausgeschalteten Part innerhalb einer
-Sekunde. Am Gerät ist der neue Stand noch nicht geprüft.
+Sekunde. Am Gerät (rot, Hacktribe mit BLECH) kommt das alte Echo mit dem
+neuen Stand nicht mehr zurück.
