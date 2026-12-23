@@ -76,7 +76,9 @@ Zähler hinter `#` zeigt es an; die Stille verdeckt den Fehler also nicht.
 
 Die endgültige Ringwahl wartet auf die Schreib- und Laufzeitmessungen am Gerät. Der Schreiber schreibt in Stücken von
 8 KiB, und neben dem CommandTask liest auch der UI-Frame den DSP-Ring; im Emulator übersteht eine Aufnahme so eine Karte,
-die 400 ms hängt (`native_stall_*`). Am Gerät ist das noch nicht geprüft. Die Kartenzugriffe von Sample Swap werden nach
+die 400 ms hängt (`native_stall_*`). Korgs Kartentreiber schläft dabei, statt die CPU zu belegen, sonst bliebe die Sperre des DSP
+bei einer angehaltenen Task liegen und beide Leser warteten auf sie
+([SDCardDriverTask](hintergrund/skript-laufzeit.md), "Warten auf die Karte"). Am Gerät ist das noch nicht geprüft. Die Kartenzugriffe von Sample Swap werden nach
 dessen Integration geprüft. Plugins lesen den Stand der Aufnahme über `korg.record` (läuft, Sekunden, Lücken, API 42);
 starten oder stoppen können sie sie nicht. Der spätere WAV-Player gehört nicht zu diesem Aufnahmestand. Die geplante neue Röhrenkurve ist ebenfalls noch nicht enthalten.
 

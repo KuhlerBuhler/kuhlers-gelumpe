@@ -14,6 +14,11 @@
 .equ CL_RW, 0xC003FC64
 .equ CL_INIT, 0xC003FD38
 .equ CL_CURRENT_TASK, 0xC06A289C
+.equ CB_DELAY, 0xC0018368      ; Korg's (controller, us): counts the CPU through the microseconds
+.equ CB_COMMAND, 0xC00178E0    ; the two calls of it that branch here
+.equ CB_DONE, 0xC0018310
+.equ CB_SPIN, 200              ; rounds of 1 us at Korg's pace before the first sleep: most blocks are done by then
+.equ CB_SLEPT, 999             ; what one sleep of 1 ms adds to the round count; Korg's loop adds the last one itself
 .align 4
 
 ; The two entries: Korg's first instruction is push {r4, r5, lr} in both. It runs here with lr pointing at cl_back, so the
@@ -57,5 +62,36 @@ cl_back:
     movne r1, #0
     strne r1, [r4]
     pop {r4, r5, r12, pc}
+
+; In place of the 1 us delay in the two loops of Korg's driver that wait for a busy card: the end of a block transfer (DATDNE,
+; 0xC00182C8) and the line before a command (0xC0017890). A card may stay busy for 250 ms on a write. Task 8 (priority 5) counted
+; the CPU through it, so CommandTask (6) and VoiceTask (7) stood still, and so did every task that waited for a lock one of
+; them held: VoiceTask in the middle of a DSP transfer kept the DSP lock, and the recording's reader in the UiTask missed the ring
+; (case native_stall_tasks_keep_running). After CB_SPIN rounds the task sleeps 1 ms per round instead. r11 is the frame of
+; Korg's loop, its round count is at -8; it counts on by the time slept, so the 5,000,000 rounds stay a timeout of about 5 s.
+card_busy_command:
+    ldr lr, =CB_COMMAND + 4
+    b cb_wait
+card_busy_done:
+    ldr lr, =CB_DONE + 4
+cb_wait:
+    ldr r12, [r11, #-8]
+    cmp r12, #CB_SPIN
+    blt cb_delay
+    ldr r2, =CL_CURRENT_TASK
+    ldr r2, [r2]
+    cmp r2, #0
+    beq cb_delay
+    .word 0xE10F2000 ; mrs r2, cpsr
+    tst r2, #0x80
+    bne cb_delay
+    ldr r2, =CB_SLEPT
+    add r12, r12, r2
+    str r12, [r11, #-8]
+    mov r0, #1
+    b OS_WAIT
+cb_delay:
+    ldr r12, =CB_DELAY
+    bx r12
 .pool
 card_drv_end:

@@ -31,6 +31,7 @@ DOT_VRAM, DOT_COL = 0xC031B310, 78
 DOT = bytes((0x38, 0x7C, 0x7C, 0x7C, 0x38))
 OS_TICKS = 0xC06A292C
 HW_TRANSPORT, HW_TRANSPORT_SYNTH = 0xC06BC318, 0xC0583C98   # the sequencer's state word (script_hooks.s:nr_transport_frame)
+CURRENT_TASK, VOICE_TASK = 0xC06A289C, 0xC06A25E4            # the running task's control block, and VoiceTask's (priority 7, the lowest)
 NR_PLAY_BOUND = 73                  # recording_runtime.s: 1 a take PLAY started waits for the transport, 2 it runs with it
 REC_LED = 0x12
 M_LEVEL_RS = 12                     # script_menu.s: the level of the blue's RESAMPLING view
@@ -315,6 +316,7 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
     longer than the 250 ms an SD card may stay busy on a write. The UiTask frame reads the ring while CommandTask waits on the
     card, so the take must still be complete (before it ended with a gap: REC on the red, 24.11.2026, status 20 after 1.1 s)."""
     from tools.patch import synthaddr
+    from unicorn import UC_HOOK_MEM_WRITE
     synth = synthaddr.is_synth(payload)
     channels = 1 if synth else 2
     site = (0xC0027898 if synth else 0xC006B694) - 0xC0000000
@@ -477,8 +479,23 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
             stalls.append(dev.m.time_ns)
             return 400_000_000
         dev.m.mmc.write_busy = stall
-        dev.run(0.6)
+        runs = []
+        def switched(uc, access, address, size, value, data):
+            if value == voice:
+                runs.append(dev.m.time_ns)
+        current, voice = (synthaddr.tr(a) if synth else a for a in (CURRENT_TASK, VOICE_TASK))
+        hook = dev.m.uc.hook_add(UC_HOOK_MEM_WRITE, switched, begin=current, end=current + 3)
+        for _ in range(12):                 # the blue's mono take fills a block half as often
+            dev.run(0.1)
+            if stalls:
+                break
+        dev.run(0.45)
+        dev.m.uc.hook_del(hook)
         dev.m.mmc.write_busy = None
+        runs = stalls + [t for t in runs if stalls and t > stalls[0]] + [dev.m.time_ns]
+        longest = max((b - a for a, b in zip(runs, runs[1:])), default=0) / 1e6
+        out.append(entry('native_stall_tasks_keep_running', len(stalls) == 1 and longest < 20,
+                         f'the card busy for 400 ms on a write: VoiceTask ran {len(runs) - 2} times, longest pause {longest:.1f} ms'))
     else:
         dev.run(0.1)
     stop()
@@ -890,7 +907,7 @@ def cases(payload, flash=None, png=None):
     from tools.patch import synthaddr
     if synthaddr.is_synth(payload):
         return (blue_worker_cases(payload, flash) + blue_play_cases(payload, flash) + runtime_cases(payload, flash, png=png)
-                + runtime_cases(payload, flash, transport_play=True) + fault_cases(payload, flash)
+                + runtime_cases(payload, flash, card_stall=True) + runtime_cases(payload, flash, transport_play=True) + fault_cases(payload, flash)
                 + checkpoint_cases(payload, flash) + checkpoint_cases(payload, flash, fail_sync=True)
                 + status_dot_cases(payload, flash))
     return (source_cases(payload, flash) + worker_cases(payload, flash) + runtime_cases(payload, flash)

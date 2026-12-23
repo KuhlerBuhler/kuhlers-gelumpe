@@ -198,7 +198,10 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC006BCAC,0xE92D4038,'cut_step_left'),
          # the card driver lock (script_card_lock.s): Korg's card read and write and its card init, push {r4, r5, lr}
          (0xC003FC64,0xE92D4030,'card_drv_rw'),
-         (0xC003FD38,0xE92D4030,'card_drv_init'))
+         (0xC003FD38,0xE92D4030,'card_drv_init'),
+         # the driver's two loops on a busy card (script_card_lock.s): their bl 0xC0018368, the delay of 1 us
+         (0xC0018310,0xEB000014,'card_busy_done'),
+         (0xC00178E0,0xEB0002A0,'card_busy_command'))
 FILTER_TOGGLE_HACKTRIBE = 0xC01501F0
 # The parameter window per build: the three calls above and the functions they call, and the observers of the window that a
 # message {code, value} opens with (docs/messungen/2026-11-07-key-pads-eingebaut.md). Red has the Sampler's addresses.
@@ -592,7 +595,7 @@ class BuiltHooks:
             ('lang_arm','lang_end','menu_arm_load ruft lang_arm: es liest den Kopf von lang-de und setzt LANG_TEXTS auf die deutsche oder die englische Tabelle, die das Menü ab dann liest.'),
             ('card_frame_out','batt_percent_glyph','Literale des Kartensymbol-Platzes, die der Bildschirmwechsel beim Start liest.'),
             ('card_call','card_call_end','Jeder FatFs-Aufruf der Laufzeit geht über card_call, auch die beim Start (Boot-Menü, Einstellungen, Plugins, Pattern-Sicherung): vor dem Scheduler ruft es die Funktion direkt; danach setzt es eine Marke in den Bildschirmwörtern des Sample Swap und wartet höchstens, solange eine Swap-Runde die Karte hat (auf der blauen nur der Sprung).'),
-            ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch.'),
+            ('card_drv_rw','card_drv_end','Korgs Lesen, Schreiben und Karteninit verzweigen in die Treibersperre, auch beim Start: ein Task zur Zeit gibt dem Kartentreiber eine Anfrage, vor dem Scheduler und mit gesperrten Interrupts läuft der Aufruf durch. Ist die Karte länger beschäftigt, schläft der Treiber je Runde 1 ms.'),
         ]:
             if start in self.symbols and end in self.symbols:
                 spans.append((self.symbols[start],self.symbols[end],why))
