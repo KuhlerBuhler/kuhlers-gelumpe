@@ -138,7 +138,8 @@ the binary `Gelumpe ESX Emulator`: this GPL-2.0-only program with the core built
 system, the core's source `sh3.c` and the `tools/emu` modules above, and nothing else of
 the repository. The app (`src-tauri/src/desktop.rs`, AGPL-3.0) starts it by command line
 and talks to it over HTTP. The container image carries the same core, built in its own
-stage, next to its source. The core
+stage, next to its source. The Android app carries the service as Python source with the
+core built for the phone and its source; `EmulatorService.kt` runs it in a process of its own. The core
 was written from Hitachi's SH-3 programming manual; no code of another
 emulator was copied. It needs no third-party library, only a C compiler.
 Capstone, when installed, is used by one optional test to cross-check the

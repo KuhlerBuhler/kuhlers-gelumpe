@@ -572,13 +572,15 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK. Den Emulator startet die Ein-Taste der gezeichneten Electribe über `emulator_start`
-(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum.
+Dieselbe Seite als APK. Den Emulator startet die Ein-Taste des gezeichneten Geräts über `emulator_start`
+(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum. Die Electribe 2 und die
+ESX-1 haben je einen Dienst in einem eigenen Prozess (`:emu`, `:esx`) mit eigenem Ordner für Karte, Speicher und
+Protokoll (`EmulatedDevice` in `EmulatorService.kt`); die Befehle nennen das Gerät (`device`: `e2` oder `esx`).
 Im Hintergrund läuft er weiter; wer die App aus der Übersicht wischt, beendet ihn, Karte und Flash sichert er vorher. Sein
-Protokoll leert er ab 1 MB, das des Starts davor bleibt liegen; "Protokoll teilen" in den Einstellungen gibt beide an
+Protokoll leert er ab 1 MB, das des Starts davor bleibt liegen; "Protokoll teilen" in den Einstellungen gibt die beider Geräte an
 eine andere App. Unverschlüsseltes HTTP
-erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte zeigt `CardProvider.kt` in der Dateien-App des
-Handys, nur lesbar, solange sie eingelegt ist. Der Rust-Teil startet dort aus der
+erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte und die SmartMedia-Karte der ESX-1 zeigt
+`CardProvider.kt` in der Dateien-App des Handys, nur lesbar, solange sie eingelegt sind. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
@@ -597,8 +599,9 @@ der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe
 
 Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
 Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
-Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`. Die C-Helfer tragen
-den SHA-256 ihrer Quelle; passt er nicht, nimmt `native_build.py` sie nicht. Ohne diesen Schritt baut die APK
+Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`; `androidModules` sind die Module der ESX-1, die der Desktop
+als eigenes Programm einfriert. Die C-Helfer tragen
+den SHA-256 ihrer Quelle; passt er nicht, nehmen `native_build.py` und das `native.py` der ESX-1 sie nicht. Ohne diesen Schritt baut die APK
 ohne Emulator.
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest

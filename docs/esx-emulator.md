@@ -116,7 +116,9 @@ LF-Zeilenenden wie bei `sh3.core_id`, dahinter etwa `win32-amd64`, `linux-x86_64
 Bündels, wo auch `sh3.c` liegt. Eine geänderte Quelle oder ein anderes System hat einen anderen Namen, den nichts lädt.
 So bringen die [App](development.md#die-app) und der [Container](development.md#im-container) ihren Kern mit:
 `tools/emu/build-sidecar.mjs` und das `Dockerfile` bauen ihn mit `native.prebuild`. Eine solche Datei gehört nie ins
-Repository (`.gitignore`).
+Repository (`.gitignore`). In der Android-App heißt der Kern `libgelumpe_sh3.so` und liegt in der APK
+(`GELUMPE_NATIVE_DIR`, gebaut von `tools/emu/build-android.mjs`); `native.py` nimmt ihn nur, wenn der SHA-256 darin der
+der Quelle ist.
 
 ```python
 import sh3
@@ -379,6 +381,11 @@ Compiler ist dort nicht nötig. Für die Prüfung (`POST /check`) startet es sei
 das der Electribe 2 (`multiprocessing.freeze_support()` in `server.py`), und `tools/emu/build-sidecar.mjs` gibt dem
 Bündel `check.py` und die Module mit, die die Arbeitsprozesse nach Namen laden (`test/sidecar-build.test.mjs`;
 hergeleitet: im eingefrorenen Bündel lief die Prüfung noch nicht).
+
+In der [Android-App](development.md#android-entwurf) läuft derselbe Dienst in einem eigenen Prozess (`:esx`,
+`EmulatorService.kt`), gestartet von der Ein-Taste der gezeichneten ESX-1. Mit `GELUMPE_EMBEDDED=1` prüft er beim Start
+seinen Kern mit einem Befehl (`selftest` in `/status`), schreibt den Schlüssel in kein Protokoll und keine Datei, endet
+60 s nach der letzten Nutzung und hält die laufende ESX-1 während einer Prüfung an, das NAND vorher gesichert.
 
 Im [Container](development.md#im-container) (`mkdir SD SM`, dann `docker compose up --build`) hört er auf Port 8741,
 die Karte ist der Ordner `SM` neben `docker-compose.yaml` (die Dateien unter `SM/card/`), das NAND liegt im Volume
