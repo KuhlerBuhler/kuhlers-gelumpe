@@ -82,6 +82,10 @@ input_power_no:
     cmp r0, #0
     ldr r0, [sp, #8]
     bne input_drop
+    bl loadbar_input             ; while the loading animation plays every key, the wheel, the knobs, the pads and the touch pad do nothing
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     ldr r4, =HOOK_RUNTIME
     ldr r1, [r4, #RT_ARMED]
     cmp r1, #1
@@ -336,6 +340,16 @@ input_pass:
     pop {r0-r12, lr}
     ldrb r3, [r0, #0x18]
     ldr pc, =0xC0028380
+
+; r0 = a panel message -> r0 = 1 to drop it: the loading animation (tools/patch/load_bar.py lb_input) takes it while it plays, and a key
+; or pad pressed under it until that is let go; 0 where the set has no loading animation. Clobbers r1 to r3 and r12.
+loadbar_input:
+    ldr r12, =LB_INPUT
+    ldr r1, [r12]
+    cmn r1, #1
+    bxne r12
+    mov r0, #0
+    bx lr
 
 ; IDLE POWER SAVE (script_idle.s): r0 = a panel message -> r0 = 1 to swallow it. Runs first, before the questions and menus
 ; take the keys. A touch notes the time. The first press of a key or pad, a turn of the encoder or a touchpad touch while the

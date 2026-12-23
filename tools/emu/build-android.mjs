@@ -85,7 +85,7 @@ function helper(source) {
   const name = basename(source, ".c");
   const stamp = `${work}/${name}-hash.c`;
   writeFileSync(stamp, `const char gelumpe_source_sha256[] = "${sha256(readFileSync(ROOT + source))}";\n`);
-  run(`${bin}/aarch64-linux-android${API}-clang`, ["-O2", "-shared", "-fPIC", `-Wl,-z,max-page-size=${PAGE}`,
+  run(`${bin}/aarch64-linux-android${API}-clang`, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", `-Wl,-z,max-page-size=${PAGE}`,
     "-o", `${libs}/libgelumpe_${name}.so`, ROOT + source, stamp]);
 }
 

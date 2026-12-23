@@ -68,7 +68,7 @@ jobs:
       ref: ${{ github.sha }}
       branch: ${{ github.ref_name }}
       full: true
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
     secrets: inherit
 
   verified-pairs:
