@@ -96,6 +96,7 @@ SET_PARAMS = 0                  # command: set DSP parameters
 COMMANDS = {"sampler": 0x3C, "synth": 0x3A}     # mailbox commands the DSP's jump table takes (0xFFA04F0A, blue 0xFFA04E6A)
 PART_ON = {"sampler": 0x2C2, "synth": 0x2A8}   # the part's switch at the DSP, parameter of part 0
 PART_STRIDE = 0x6D              # parameters per part
+SAMPLE_END = 0x1C65EC0          # end of the sample memory (tools/patch/sample_swap_io.py DSP_END); patch state lies above
 IFX_QUIET_ARM = 0x01F1A030      # 1 once the runtime verified its uploaded IFX quiet code (tools/patch/ifx_quiet_dsp.s, STATE + 0x30)
 PARTS = 16
 READ, WRITE, CTRL_WORDS = 0xA9, 0xAB, 7
@@ -224,8 +225,8 @@ class DspModel:
         return [w - 0x10000 if w & 0x8000 else w for w in (self.mem.get(addr + 2 * i, 0) for i in range(count))]
 
     def uploaded(self, since=0):
-        """(start, end) byte span of the uploads after index `since` into `uploads`, or None."""
-        spans = [(a, a + 2 * n) for _, a, n in self.uploads[since:]]
+        """(start, end) byte span of the sample memory uploads after index `since` into `uploads`, or None."""
+        spans = [(a, a + 2 * n) for _, a, n in self.uploads[since:] if a < SAMPLE_END]
         return (min(a for a, _ in spans), max(b for _, b in spans)) if spans else None
 
     def answers(self, addr):
