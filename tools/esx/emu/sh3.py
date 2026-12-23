@@ -71,7 +71,8 @@ def load():
                                 ('sh3_map', ctypes.c_int, [vp, u32, u32, vp, u32]), ('sh3_set_mmio', None, [vp, MMIO, vp]),
                                 ('sh3_run', u32, [vp, ctypes.c_uint64]), ('sh3_add_exit', ctypes.c_int, [vp, u32]),
                                 ('sh3_clear_exits', None, [vp]), ('sh3_set_sr', None, [vp, u32]),
-                                ('sh3_watch', None, [vp, u32, u32, vp, vp])):
+                                ('sh3_watch', None, [vp, u32, u32, vp, vp]),
+                                ('sh3_replay', None, [vp, u32]), ('sh3_replayed', ctypes.c_uint64, [vp])):
             fn = getattr(lib, name)
             fn.restype = res
             fn.argtypes = args
@@ -198,6 +199,16 @@ class Core:
         self.lib.sh3_watch(self.c, base & 0x1FFFFFFF, size, *masks)
         self.watched = masks
         return masks
+
+    def replay(self, on):
+        """Whether the core replays the passes of a loop it has seen before (sh3.c, "the passes of a loop"); on from the
+        start. It changes no result, only how long a run takes."""
+        self.lib.sh3_replay(self.c, bool(on))
+
+    @property
+    def replayed(self):
+        """How many of the instructions so far (icount) were replayed."""
+        return self.lib.sh3_replayed(self.c)
 
     def run(self, count):
         """Runs up to `count` instructions; returns why it stopped (STOP_*)."""
