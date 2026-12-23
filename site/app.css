@@ -4592,6 +4592,16 @@ button.cee-text-link:hover {
   color: var(--color-text-secondary);
 }
 
+.cee-emu-firmware-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cee-emu-firmware-body > p {
+  margin: 0;
+}
+
 .cee-bk-palette .ui-dialog-body {
   display: flex;
   flex-direction: column;
