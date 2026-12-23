@@ -1106,6 +1106,21 @@ class AnnounceTest(unittest.TestCase):
 class EmbeddedTest(unittest.TestCase):
     """The service inside the Android app: no compiler, no multiprocessing, a home folder of its own."""
 
+    def test_a_log_past_its_limit_is_emptied_and_written_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emu.log"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+            os.write(fd, b"x" * 100)
+            server_module.watch_log(fd, 100, step=0.01)
+            time.sleep(0.1)
+            self.assertEqual(path.stat().st_size, 100, "at the limit it stays")
+            os.write(fd, b"y")
+            deadline = time.monotonic() + 20
+            while b"geleert" not in path.read_bytes() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            os.write(fd, b"weiter")
+            self.assertEqual(path.read_text(), "Protokoll geleert, es war 101 Bytes groß\nweiter")
+
     # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
     START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
              "import server; server.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
