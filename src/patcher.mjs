@@ -119,6 +119,7 @@ const PATCH_LABELS = {
   "egg-sample": "patcher.patch.eggSample",
   "stage2-memory": "patcher.patch.stage2Memory",
   "voice-refresh": "patcher.patch.voiceRefresh",
+  "sample-wave": "patcher.patch.sampleWave",
   "update-guard": "patcher.patch.updateGuard",
   "usb-interrupts": "patcher.patch.usbInterrupts",
   "blech-version": "patcher.patch.version",

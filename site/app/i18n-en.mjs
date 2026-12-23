@@ -1745,6 +1745,7 @@ export default {
   "patcher.patch.valuePopup": "Keys close the value window",
   "patcher.patch.stage2Memory": "Own memory for insert effect stage 2",
   "patcher.patch.voiceRefresh": "Less processor load when many parts sound",
+  "patcher.patch.sampleWave": "Waveform while cutting a sample",
   "patcher.patch.eggSample": "The Easter egg's sample 500",
   "patcher.patch.tubeCurve": "Tube curve on the output",
   "patcher.patch.ifxQuiet": "DSP rest for silent parts and IFX off",
