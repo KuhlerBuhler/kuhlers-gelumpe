@@ -22,7 +22,9 @@ import kotlin.system.exitProcess
  * along, and server.py ends its process. It is a foreground service from start to end, and server.py ends 60 s after its last use.
  */
 class EmulatorService : Service() {
-  private var started = false
+  /** The key of the start this process serves, null before. */
+  private var serving: String? = null
+  private var leaving = false
 
   private external fun run(home: String, script: String, port: String, log: String): Int
 
@@ -30,17 +32,28 @@ class EmulatorService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == STOP) {
-      // Python's handler saves card and flash and leaves (server.py, leave)
-      if (started) Process.sendSignal(Process.myPid(), SIGTERM) else stopSelf()
+      if (serving != null) leave() else stopSelf()
       return START_NOT_STICKY
     }
     showNotification()
     val port = intent?.getIntExtra("port", 0) ?: 0
     val token = intent?.getStringExtra("token")
-    if (started || port == 0 || token == null) return START_NOT_STICKY
-    started = true
+    if (port == 0 || token == null) return START_NOT_STICKY
+    if (serving != null) {
+      // Another key: the app was closed meanwhile and no longer knows this service. It saves and makes room; the app asks again.
+      if (serving != token) leave()
+      return START_NOT_STICKY
+    }
+    serving = token
     Thread(null, { python(port, token) }, "python", 16L shl 20).start()
     return START_NOT_STICKY
+  }
+
+  /** Python's handler saves card and flash and leaves (server.py, leave). */
+  private fun leave() {
+    if (leaving) return
+    leaving = true
+    Process.sendSignal(Process.myPid(), SIGTERM)
   }
 
   private fun showNotification() {
@@ -76,7 +89,7 @@ class EmulatorService : Service() {
         "GELUMPE_EMBEDDED" to "1",
         "GELUMPE_JOBS" to "1",
         "GELUMPE_APP_VERSION" to BuildConfig.VERSION_NAME,
-        "GELUMPE_SD_DIR" to "$data/sd",
+        "GELUMPE_SD_DIR" to cardFolder(this).parent!!,
         "GELUMPE_FLASH_DIR" to "$data/flash",
         "GELUMPE_CACHE_DIR" to "$cacheDir/emu",
         // the libraries stay inside the APK; the linker takes this form of a path
@@ -125,6 +138,9 @@ class EmulatorService : Service() {
 
     /** Card, flash and log: private to the app and left out of its backup. */
     fun folder(context: Context) = File(context.noBackupFilesDir, "emulator").apply { mkdirs() }
+
+    /** The card's files, laid out by tools/emu/cardstore.py. */
+    fun cardFolder(context: Context) = File(folder(context), "sd/card")
 
     fun logFile(context: Context) = File(folder(context), "emu.log")
   }

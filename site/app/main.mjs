@@ -636,6 +636,12 @@ function boot() {
   $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), accountButton);
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
+  // On a phone held sideways the bar can be folded away (app.css): the drawn Electribe then gets its height.
+  const fold = $("#cee-nav-fold");
+  fold.addEventListener("click", () => {
+    const folded = $(".cee-app").toggleAttribute("data-bar-folded");
+    fold.setAttribute("aria-expanded", String(!folded));
+  });
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
   settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
   usb.start();
