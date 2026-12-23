@@ -95,11 +95,11 @@ Das Menü prüft, bevor es etwas überschreibt: Kopf und Startcode der blauen, d
 
 Durch diese zwei Funktionen geht jeder Flash-Zugriff der blauen. Gelesen in Korgs blauer 2.02 und in der BLECHTRIBE für die blaue.
 
-**Was du in der gestarteten blauen hast:** ihre Oszillatoren mit ihren Klängen. Die Patterns kommen aus dem Flash der roten. Der Flash ist gesperrt: WRITE für ein Pattern endet mit "Unknown Error", nach dem Ausschalten ist die Änderung weg.
+**Was du in der gestarteten blauen hast:** ihre Oszillatoren mit ihren Klängen. Die Patterns kommen aus dem Flash der roten. Der Flash ist gesperrt: WRITE für ein Pattern endet mit "Unknown Error", nach dem Ausschalten ist die Änderung weg. SOFTWARE UPDATE endet mit "Card Verify Error" und ändert nichts. Beides gemessen im Emulator.
 
-**Die Karte ist nicht gesperrt.** Was die blaue auf die Karte schreibt, bleibt dort: gespeicherte Einstellungen aus dem BLECH-Menü (`settings.a.bin`, `settings.b.bin`), Exporte und Änderungen an `e2sSample.all` aus SAMPLE EDIT. Die rote benutzt dieselben Dateien, sie startet danach mit den Einstellungen der blauen. Willst du das nicht, nimm eine eigene Karte. Von selbst schreibt die blaue beim Start keine Datei auf die Karte (gemessen im Emulator).
+**Die Karte ist nicht gesperrt.** Was die blaue auf die Karte schreibt, bleibt dort: gespeicherte Einstellungen aus dem BLECH-Menü (`settings.a.bin`, `settings.b.bin`), Exporte und Änderungen an `e2sSample.all` aus SAMPLE EDIT. Die rote benutzt dieselben Dateien, sie startet danach mit den Einstellungen der blauen (gemessen im Emulator). Willst du das nicht, nimm eine eigene Karte. Von selbst schreibt die blaue beim Start keine Datei auf die Karte (gemessen im Emulator).
 
-Gemessen im Emulator mit Korgs blauer 2.02 und der BLECHTRIBE für die blaue, gestartet von einer Hacktribe-BLECHTRIBE: der Hauptbildschirm kommt, alle 362 Instrumente der Bank sind da, der Flash ist danach Byte für Byte derselbe. Das Laden dauert dort 24 s, davon 19 s für `PCM.VSB`, auf dem Display steht `LOADING...`. Der ganze Weg läuft nur lokal, mit eigenen Dateien:
+Gemessen im Emulator mit Korgs blauer 2.02 und der BLECHTRIBE für die blaue, gestartet von einer Hacktribe-BLECHTRIBE, die BLECHTRIBE für die blaue auch von einer BLECHTRIBE auf Korgs roter: der Hauptbildschirm kommt, alle 362 Instrumente der Bank sind da, der Flash ist danach Byte für Byte derselbe. Das Laden dauert dort 24 s, davon 19 s für `PCM.VSB`, auf dem Display steht `LOADING...`. Der ganze Weg läuft nur lokal, mit eigenen Dateien:
 
 ```bash
 cd tools/emu && PYTHONPATH=../patch .venv/bin/python boot_menu_cases.py blue --patched ROT.VSB --blue BLAU.VSB --pcm PCM.VSB
