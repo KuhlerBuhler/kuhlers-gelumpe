@@ -1374,7 +1374,7 @@ class Machine:
         """The CPU as the bootloader leaves it, before the first instruction."""
         if self.insns == 0:
             self.uc.reg_write(self.A.UC_ARM_REG_CPSR, 0xD3)
-            self.uc.reg_write(self.A.UC_ARM_REG_PC, 0xC0000070)
+            self.uc.reg_write(self.A.UC_ARM_REG_PC, 0xC0000000)     # the reset vector, it leads to 0xC0000070
 
     def look_display(self):
         shot = self.shown()

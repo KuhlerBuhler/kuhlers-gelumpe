@@ -303,7 +303,8 @@ Beim Einschalten:
 
 1. ROM-Bootloader im Chip (fest) lädt das Startprogramm aus dem Flash.
 2. Startprogramm `0x000000` bis `0x005E74` lädt die Firmware.
-3. Firmware startet bei `0xC0000070`.
+3. Firmware startet bei `0xC0000070`. Der erste Befehl der Datei (`0xC0000000`) springt dorthin; der Emulator führt ihn mit
+   aus, ein kaputter fällt in der Prüfung durch. Ob das Startprogramm über ihn geht, ist **offen**.
 
 Die Rettungswege liegen in der Firmware selbst ([Messung](messungen/2026-10-08-emulator-boot.md)):
 
