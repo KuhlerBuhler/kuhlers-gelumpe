@@ -95,6 +95,17 @@ den Prozessor und nichts von der ESX-1:
   sonst die Kopie ohne Marken, die dafür nichts prüft. Ein Fenster, das der Rückruf in einem Lauf ohne Fenster setzt,
   gilt darum erst ab dem nächsten Lauf. Befehle und Takte sind mit und ohne Fenster dieselben ([Tempo des
   Emulators](#tempo-des-emulators)). Das braucht die [Startphase](#startphase-und-prüfung-vor-dem-export).
+- Durchläufe einer Schleife, die er schon kennt, rechnet der Kern nicht noch einmal. Die Hauptschleife des OS fragt
+  zwischen zwei Interrupts immer wieder dieselben Warteschlangen ab, ein Durchlauf sind rund 970 Befehle, und zwei
+  Zähler darin laufen im Kreis (15 und 14 Schritte), also kommt derselbe Zustand nach 210 Durchläufen wieder
+  (**gemessen**). Der Kern merkt sich bis zu 256 Durchläufe: die Register am Anfang, jedes Byte, das der Durchlauf las,
+  bevor er es schrieb (sein Code zählt mit), was er schrieb und wie viele Befehle er brauchte. Sind Register und Bytes
+  am Anfang der Schleife wieder dieselben, übernimmt er das Ergebnis samt Befehlszahl und Ringpuffer. Den Anfang findet
+  er selbst, er kennt keine Adresse der Firmware. Immer gerechnet wird ein Durchlauf mit einem Zugriff über den
+  Rückruf, einem Interrupt, einer Ausnahme, einem Wechsel der Registerbank oder `sleep`, einer, der über das Ende des
+  Laufs ginge, und jeder, solange ein Interrupt ansteht oder ein Fenster gesetzt ist. `Core.replay(False)` schaltet es
+  ab, `Core.replayed` zählt die übernommenen Befehle. Register, Ringpuffer und der ganze Speicher sind mit und ohne
+  dieselben (**gemessen** mit Korgs Firmware bis 8,5 s Gerätezeit, mit PLAY, in Läufen verschiedener Länge).
 
 Eine Regel nimmt der Kern aus der Firmware: Ein PC-relativer Ladebefehl in einem
 [Verzögerungsslot](glossary.md#delay-slot) rechnet von der Adresse des Slot-Befehls aus, wie außerhalb eines
@@ -1000,7 +1011,11 @@ Schreibzugriff auf TCR. Ein DMA-Schreibzugriff plant nur neu, wenn danach eine �
 schon lief. Im Kern sucht `find` zuerst im Speicherbereich des letzten Treffers (je für Abruf, Lesen und Schreiben;
 14 % auf dem Hauptbild), und eine Tabelle zeigt von jedem der 65536 Opcodes auf einen von 361 Handlern; die Handler
 rufen den einen Dekoder mit Konstanten auf, so dass der Compiler seine Weichen wegfaltet (die Bedingung dafür war
-mindestens 5 % Gewinn auf dem Hauptbild, es sind 22 %). `cl` baut mit `/O2 /GS- /Ob3 /Oi` (20 % auf dem Hauptbild),
+mindestens 5 % Gewinn auf dem Hauptbild, es sind 22 %). Auf dem Hauptbild übernimmt der Kern über 80 % der
+Befehle aus bekannten Durchläufen der Hauptschleife ([SH-3-Kern](#der-sh-3-kern)): auf einem Mac mit M5 0,31 s statt
+0,67 s CPU-Zeit je Gerätesekunde, nach PLAY 0,33 s statt 0,66 s (**gemessen** im Wechsel, Median aus fünf, andere
+Programme rechneten daneben). Die Zahlen vom Ryzen auf dieser Seite sind ohne das gemessen. `cl` baut mit
+`/O2 /GS- /Ob3 /Oi` (20 % auf dem Hauptbild),
 gcc und clang bleiben bei `-O2`. Anzeige, Bericht, NAND, MIDI, DSP-Wörter und Gerätezeit bleiben dabei gleich, Takt
 für Takt: verglichen über 3 s mit neuem NAND und über "All Init" mit einem Zeitplan aus Tasten, Reglern, Drehgeber,
 Effect-Schalter und MIDI danach. Nicht übernommen: die Befehlsschleife außerhalb der Funktion mit `setjmp` (kein

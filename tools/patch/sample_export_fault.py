@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Propagate latched DSP errors through native single-sample export on red 2.02."""
 import hashlib
 

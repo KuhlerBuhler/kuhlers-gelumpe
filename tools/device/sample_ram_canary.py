@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Observe writes to the upper RAM on a red Sampler without installing a cache.
 
 Offline by default. Execution fills only 0xC274F000..0xC4000000, outside the

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Reads a custom loading animation (docs/hintergrund/ladeanimation.md), the same as src/loading-anim.mjs, for the emulator cases.
 
     decode(blob) -> (progress, loop), lists of 1024-byte frame buffers

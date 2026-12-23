@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Recovery for FP-based native void DSP transactions after resource 1 is taken.
 
 The caller supplies initialized state and a frame with saved FP at FP-4

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A small ARM (32-bit, v5) assembler for firmware patches.
 
 The Electribe's firmware is ARM code, and a patch that adds a menu page is

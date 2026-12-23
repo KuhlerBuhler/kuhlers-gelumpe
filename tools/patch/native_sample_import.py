@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """WAV import from the native command handler on both red builds: a user slot is written to the card library only, and
 the sample swap loads it when the live pattern plays that slot or a part selects it. A factory slot (below 500) goes to
 Korg's import alone."""

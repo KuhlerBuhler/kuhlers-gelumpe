@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Check on the own device that the screen state and display sit where the
 emulator has them (docs/messungen/2026-10-09-menuezustand.md). Read only:
 device search and RAM reads (0x52), nothing is written.

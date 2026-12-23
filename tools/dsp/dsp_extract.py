@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Extract the Blackfin DSP boot stream from an electribe sampler SYSTEM.VSB.
 
 The stream is in the ADI BF52x boot format: 16-byte headers

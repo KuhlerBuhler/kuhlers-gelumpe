@@ -270,6 +270,15 @@ test("nothing that runs in the emulator's process is under GPL-3.0, and OpenSSL 
   assert.doesNotMatch(read(`${emu}/build-android.mjs`), /libcrypto|libssl/);
 });
 
+test("the modules the emulator loads from other folders say that they are GPL-2.0", () => {
+  const patch = readdirSync(`${root}tools/patch`).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `tools/patch/${f}`);
+  const loaded = [...serviceModules().filter(rel => !rel.startsWith(`${emu}/`)), ...patch];
+  assert.ok(loaded.includes("tools/patch/synthaddr.py"), "the module walk reaches tools/patch");
+  // artifacts.py: NOTICE, "Other GPL files outside tools/emu".
+  const wrong = loaded.filter(rel => rel !== "tools/doom/artifacts.py" && !/^# SPDX-License-Identifier: GPL-2\.0-(only|or-later)$/m.test(read(rel)));
+  assert.deepEqual(wrong, []);
+});
+
 test("the licence page names the Unicorn the apps ship, and every beta and release brings its source", () => {
   const page = read("site/licences.txt");
   assert.ok(page.includes(`Unicorn Engine ${unicorn.version}, unmodified`) && page.includes(`unicorn-${unicorn.version}-source.tar.gz`));

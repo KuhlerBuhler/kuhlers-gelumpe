@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds BLECH's sample swap (docs/ideen/25-mehr-sample-speicher.md) for the red Sampler 2.02, Korg's build and Hacktribe.
 
 An e2sSample.all larger than the DSP's user bank (25 MiB) no longer stops the load at "Memory Full". At start the loader

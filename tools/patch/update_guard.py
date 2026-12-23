@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the update-guard patch: SOFTWARE UPDATE refuses a SYSTEM.VSB that is not whole (docs/messungen/2026-11-13-update-schutz.md).
 
 Korg's update reads the file's 0x100 byte header, checks it ("SYSTEM", the image size equal to the flash block's) and then

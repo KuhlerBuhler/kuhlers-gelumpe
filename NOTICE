@@ -108,6 +108,12 @@ are compatible within a linked program. No Korg data is included.
 
 These files carry a GPL header on purpose and are not AGPL-3.0:
 
+- the modules in `tools/patch`, and those in `tools/doom`, `tools/dsp` and
+  `tools/device` that the emulator program loads (GPL-2.0-or-later), so it
+  links no AGPL module. `tools/doom/artifacts.py` keeps its AGPL header,
+  because the Doom source archive carries it byte for byte; it may be used
+  under GPL-2.0-or-later as well. The capture and spectrum code in
+  `tools/patch/spectrum` comes from Spettro by Luigi (GitHub reflectiveboi).
 - `tools/patch/project_contract.py` and `tools/patch/test_projects.py`
   (GPL-2.0-only): research contracts for the project import idea, loaded by
   the emulator case `tools/emu/project_cases.py`. They stay GPL-2.0-only so

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Measure bounded RAM to DSP and card to DSP paths on an expendable loaded sample.
 
 Default is offline. --execute needs an own original Sampler VSB, an explicitly

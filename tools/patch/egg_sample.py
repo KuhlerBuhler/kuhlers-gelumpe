@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the egg-sample patch: the sample BLECH that the egg on the page VERSION (script_egg.s) loads onto sample 500 (index 499)
 for firmware 2.02, Hacktribe and Korg's own build (docs/hintergrund/firmware-extras.md, Sample 500).
 

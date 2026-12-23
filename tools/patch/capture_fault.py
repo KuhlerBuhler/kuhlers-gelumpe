@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Refuse native capture completion after a latched DSP error, on red 2.02."""
 import hashlib
 

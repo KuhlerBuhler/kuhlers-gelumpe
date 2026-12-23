@@ -228,6 +228,17 @@ BETA"). You no longer need patch files from Discord for this.
 - If you switch it off again, the beta stays until a finished version newer than it comes out. That one then comes by
   itself. Going back to an older version only works by installing it by hand.
 
+### Android (beta)
+
+For Android the app comes as a beta: on the Releases page, under the version "beta", take the file ending in
+`_arm64.apk`. The first time, Android asks whether you want to install apps from this source. The patcher, the firmware
+check and the emulator run on the phone, no computer needed.
+
+- You need a phone or tablet with a 64-bit ARM processor. So far it has only been tried on one Samsung phone with
+  Android 17.
+- The Electribe connected to the phone by USB is not tested yet.
+- Install a new beta by hand over the old one; the emulator's card and flash stay. Uninstalling the app deletes them.
+
 ## Quick start from source
 
 **In the browser.** You need Node.js 20 or later, and for the emulator Python 3.10 or later.

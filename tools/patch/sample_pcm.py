@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Native PCM range protection and sample/parser result propagation."""
 import hashlib
 
