@@ -2,6 +2,18 @@
  "format": "gelumpe-lang-blech",
  "version": 1,
  "texts": {
+  "px_path": {
+   "keep": "Dateipfad"
+  },
+  "bb_path": {
+   "keep": "Dateipfad"
+  },
+  "bb_t_none": {
+   "text": "PCM.VSB FEHLT"
+  },
+  "bb_t_wrong": {
+   "text": "FALSCHE PCM.VSB"
+  },
   "bm_ext": {
    "keep": "Dateiendung"
   },
@@ -412,6 +424,9 @@
   },
   "str_export_fx": {
    "text": "EFFEKT-EXPORT"
+  },
+  "str_export_pcm": {
+   "text": "PCM-EXPORT"
   },
   "str_exported": {
    "text": " exportiert"
@@ -832,6 +847,9 @@
   },
   "str_ue_loop": {
    "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_pcm_none": {
+   "text": "kein blauer Klang"
   },
   "str_ue_none": {
    "text": "kein User-Sample"
