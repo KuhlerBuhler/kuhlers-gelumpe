@@ -21,6 +21,7 @@ export default {
   "language.name": "Nederlands",
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Zijbalk in/uitklappen",
+  "nav.fold": "Bovenbalk in-/uitklappen",
   "nav.areas": "Onderdelen",
   "nav.update": "Nieuwe versie beschikbaar",
   "nav.start": "Start",

@@ -22,6 +22,7 @@ export default {
 
   "nav.brand": "Kuhler's GELUMPE",
   "nav.collapse": "Seitenleiste ein/ausklappen",
+  "nav.fold": "Kopfleiste ein/ausklappen",
   "nav.areas": "Bereiche",
   "nav.update": "Neue Version verfügbar",
   "nav.start": "Start",
