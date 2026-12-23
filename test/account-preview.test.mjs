@@ -87,3 +87,20 @@ test("relay does not expose an upstream token body or weaken an upstream cookie"
   const unsafeCookie = await fixture(async () => new Response("{}", { headers: { "Set-Cookie": `__Host-blechtribe_session=${TOKEN}; Path=/; HttpOnly; SameSite=Lax` } }));
   assert.equal((await unsafeCookie.send(`${BASE}/session`)).status, 502);
 });
+
+test("profile preview relays only valid owner writes and never forwards cookies for visitors", async () => {
+  const h = await fixture();
+  const id = "a".repeat(32);
+  const cookie = `__Host-blechtribe_session=${TOKEN}`;
+  const draft = { visibility: "private", bio: "Beschreibung", links: [{ title: "Musik", url: "https://example.com" }] };
+  assert.equal((await h.send(`${BASE}/profile`, { method: "POST", body: { ...draft, owner: id } })).status, 400);
+  assert.equal((await h.send(`${BASE}/profile`, { method: "POST", origin: null, body: draft })).status, 403);
+  assert.equal((await h.send(`${BASE}/profiles/bad-id`)).status, 404);
+  assert.equal((await h.send(`${BASE}/profiles/${id}`, { method: "POST", body: draft })).status, 405);
+  assert.equal(h.requests.length, 0);
+  assert.equal((await h.send(`${BASE}/profile`, { method: "POST", body: draft, headers: { Cookie: cookie } })).status, 200);
+  assert.equal(h.requests[0].options.headers.Cookie, cookie);
+  assert.deepEqual(JSON.parse(h.requests[0].options.body), draft);
+  assert.equal((await h.send(`${BASE}/profiles/${id}`, { headers: { Cookie: cookie } })).status, 200);
+  assert.equal(h.requests[1].options.headers.Cookie, undefined);
+});

@@ -99,5 +99,6 @@ test("only the Android app has a service of its own to start", async () => {
   assert.equal(phoneEmulator({ __TAURI__ }), null, "the desktop app starts its service itself");
   assert.deepEqual(await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).start(), { port: 1, token: "k" });
   await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).ended();
-  assert.deepEqual(asked, ["emulator_start", "emulator_ended"]);
+  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).log();
+  assert.deepEqual(asked, ["emulator_start", "emulator_ended", "emulator_log"]);
 });

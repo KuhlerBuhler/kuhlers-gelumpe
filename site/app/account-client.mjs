@@ -1,3 +1,4 @@
+import { PROFILE_ID, validProfile, validProfileDraft } from "../../src/account-profile.mjs";
 import { accountReady } from "../../src/account-config.mjs";
 import { nativeAccountStorage } from "./account-storage.mjs";
 
@@ -25,6 +26,7 @@ export function createAccountClient({ config = {}, scope = globalThis, storage =
     } catch { proxyValid = false; }
   }
   const available = accountReady(config) && proxyValid && (!native || !!storage);
+  const visitorAvailable = accountReady({ ...config, enabled: true }) && proxyValid;
   let flow = null, auth = null, bearer = null, epoch = 0, restoring = null, pendingCancel = null, restoreController = null;
   let storeTail = Promise.resolve(), cleanupTail = Promise.resolve(), revokeTail = Promise.resolve();
   function withStore(run) {
@@ -35,8 +37,8 @@ export function createAccountClient({ config = {}, scope = globalThis, storage =
   async function storeCall(method, value) {
     try { return await storage[method](value); } catch { throw failure("storage_unavailable"); }
   }
-  async function request(path, { method = "GET", body, token, signal } = {}) {
-    if (!available || !send) throw failure("unavailable");
+  async function request(path, { method = "GET", body, token, signal, visitor = false } = {}) {
+    if (!(visitor ? visitorAvailable : available) || !send) throw failure("unavailable");
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal?.aborted) throw failure("cancelled");
@@ -48,10 +50,10 @@ export function createAccountClient({ config = {}, scope = globalThis, storage =
       if (native && token) headers.Authorization = `Bearer ${token}`;
       const response = await send(`${requestBase}${path}`, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: native ? "omit" : "include", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal,
+        credentials: native || visitor ? "omit" : "include", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer", signal: controller.signal,
       });
       if (signal?.aborted) throw failure("cancelled");
-      if (!response.ok) throw failure(({ 401: "unauthorized", 403: "denied", 410: "expired", 503: "unavailable" })[response.status] ?? "failed");
+      if (!response.ok) throw failure(({ 401: "unauthorized", 403: "denied", 404: "not_found", 410: "expired", 503: "unavailable" })[response.status] ?? "failed");
       return { status: response.status, data: response.status === 204 ? null : await response.json() };
     } finally { clearTimeout(timer); signal?.removeEventListener("abort", abort); }
   }
@@ -204,6 +206,22 @@ export function createAccountClient({ config = {}, scope = globalThis, storage =
     revokeTail = work.catch(() => {});
     return work;
   }
-  return { available: () => available, begin, complete, cancel, session, restore, refresh,
+  async function ownProfile(id, body) {
+    await revokeTail;
+    const stamp = epoch;
+    if (!id || session()?.user.id !== id) throw failure("unauthorized");
+    if (body !== undefined && !validProfileDraft(body)) throw failure("invalid_request");
+    const { data } = await request("/profile", { method: body === undefined ? "GET" : "POST", body, token: bearer });
+    if (stamp !== epoch || session()?.user.id !== id) throw failure("unauthorized");
+    if (!validProfile(data) || body !== undefined && data.profile_id === null) throw failure("invalid_response");
+    return data;
+  }
+  async function visitorProfile(id) {
+    if (typeof id !== "string" || !PROFILE_ID.test(id)) throw failure("not_found");
+    const { data } = await request(`/profiles/${id}`, { visitor: true });
+    if (!validProfile(data, true) || data.visibility === "public" && data.profile_id !== id) throw failure("invalid_response");
+    return data.visibility === "private" ? { display_name: data.display_name, visibility: "private" } : data;
+  }
+  return { available: () => available, begin, complete, cancel, session, restore, refresh, ownProfile, visitorProfile,
     logout: () => revoke("/logout", "POST"), deleteAccount: () => revoke("/account", "DELETE") };
 }

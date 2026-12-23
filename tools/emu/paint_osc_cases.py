@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4, UC_ARM_REG_SP
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -50,6 +50,7 @@ HEAD, LOW, HIGH = 0x3B03, 0x3B04, 0x3B42      # the pattern block's bytes: heade
 META = 0xC036AD88
 ROW_OF = 0xC004E2F0
 CURSOR, NATIVE_FREE = 0xC00F9C80, 0xC004E218     # the DSP allocation pointer, Korg's free count (DSP limit minus it)
+QUEUE_PUT, QUEUE_PUT_END = 0xC0070978, 0xC00709BC     # Korg's event queue: (queue, event) at the end of it, from reading the end to its return
 TOUCHPAD, SHIFT, SHIFT_LED, MASTER_FX = 0x22, 0x0A, 10, 6
 STROKE = ((100, 100), (400, 500), (900, 900), (600, 200))     # raw touchpad X, Y
 OVER = ((50, 1000), (1000, 20))                                # a second stroke over the whole width
@@ -189,12 +190,35 @@ def ready(payload, flash, part_slot=SLOT, part=0):
     return box
 
 
+def lost_events(dev):
+    """Records the events Korg's queue loses: its put has no lock, so a task that puts one while another task is inside the put
+    takes the same place (the 40 ms tick against a step of the start, which then never goes on). -> [time in ms]"""
+    lost, inside = [], {}
+
+    def put(uc, addr, size, _):
+        queue, sp = uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_SP)
+        if addr == QUEUE_PUT_END:
+            inside.pop(queue, None)
+        elif inside.setdefault(queue, sp) != sp:      # the same task again is a run slice that ended here
+            lost.append(round(dev.m.time_ns / 1e6, 1))
+    for at in (QUEUE_PUT, QUEUE_PUT_END):
+        dev.m.uc.hook_add(UC_HOOK_CODE, put, None, at, at)
+    return lost
+
+
 def modelled(payload, flash):
-    """A start without a card that the DSP model sees from power-on (a kept snapshot would hold no model state): (box, model)."""
-    box = hc.Box.__new__(hc.Box)
-    box.dev = Dev(payload, flash, 0, adapter=True)
-    dsp = DspModel.attach(box.dev.m)
-    box.dev.run(10)
+    """A start without a card that the DSP model sees from power-on (a kept snapshot would hold no model state): (box, model).
+    A start in which Korg's queue loses an event is done again with other run slices, so the tick meets the start elsewhere."""
+    for step in (10, 0.005, 0.003, 0.007):
+        box = hc.Box.__new__(hc.Box)
+        box.dev = Dev(payload, flash, 0, adapter=True)
+        dsp = DspModel.attach(box.dev.m)
+        lost = lost_events(box.dev)
+        while box.dev.m.time_ns < 1e9 and step < 1:
+            box.dev.m.run_until(box.dev.m.time_ns / 1e9 + step)
+        box.dev.run(10)
+        if not lost:
+            break
     return box, dsp
 
 

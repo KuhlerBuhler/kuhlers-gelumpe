@@ -238,7 +238,7 @@ blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VS
 
 Den Firmware-Test dieser Datei (`fault-status`, er startet `tools/emu/script_cases.py`) führt kein CI-Job aus: `unit` setzt
 kein `E2_EMU_REQUIRED`, `npm run test:emu` nimmt die Datei nicht mit, und `firmware-check.yml` startet nur die Tests der
-Effektsammlung und der Startphase. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
+Effektsammlung, der Startphase und des Boot-Menüs. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
 Firmware, gemessen an Hacktribe, rot und blau):
 
 ```bash
@@ -572,7 +572,10 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 ### Android (Entwurf)
 
 Dieselbe Seite als APK. Den Emulator startet die Ein-Taste der gezeichneten Electribe über `emulator_start`
-(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum. Unverschlüsseltes HTTP
+(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum.
+Im Hintergrund läuft er weiter; wer die App aus der Übersicht wischt, beendet ihn, Karte und Flash sichert er vorher. Sein
+Protokoll leert er ab 1 MB, das des Starts davor bleibt liegen; "Protokoll teilen" in den Einstellungen gibt beide an
+eine andere App. Unverschlüsseltes HTTP
 erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte zeigt `CardProvider.kt` in der Dateien-App des
 Handys, nur lesbar, solange sie eingelegt ist. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
@@ -1003,7 +1006,9 @@ Der aufrufende Workflow steuert den Abbruch des gesamten Laufs; die gemeinsamen
 Firmwarejobs haben keine zusätzlichen Abbruchgruppen.
 Pro Rechenjob gelten vier Python-Worker. Die besondere Startprüfung läuft daneben auf drei
 eigenen Jobs für Hacktribe, rot und blau. Die Editor-Effektsammlung bekommt zwei weitere Jobs
-für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. So warten diese Prüfungen
+für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. Zwei weitere Jobs (`boot-chain`)
+laden zu Hacktribe oder rot auch das blaue Original und starten im Boot-Menü die blaue von der roten und die rote von der
+blauen, wenn `boot_menu_cases` zur Auswahl gehört. So warten diese Prüfungen
 weder auf die Hauptprüfung noch aufeinander.
 
 Die Aufgaben werden nach ihrer geschätzten Dauer absteigend sortiert und jeweils dem bisher

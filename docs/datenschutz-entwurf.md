@@ -76,6 +76,12 @@ Das Profil mit Discord-Kennung, Anzeigename und öffentlicher Profilbildadresse 
 
 Sitzungen werden spätestens 30 Tage nach Anmeldung ungültig. Abgelaufene Datensätze werden beim Zugriff entfernt und bei neuen Anmeldungen höchstens stündlich gesammelt bereinigt. Die Gültigkeitsfrist ist daher keine Garantie, dass jeder unbenutzte abgelaufene Datensatz sofort physisch gelöscht wird. Offene Anmeldevorgänge und kurzfristige Übergaben sind höchstens fünf Minuten gültig und liegen im Prozessspeicher. Die technische Beschreibung steht in [konto.md](konto.md).
 
+Wenn Sie „Mein Profil“ speichern, verarbeitet der Kontodienst zusätzlich Ihre Kurzbeschreibung,
+bis zu drei Links, die eingestellte Sichtbarkeit und eine zufällige Profilkennung. Jeder mit dem
+Profil-Link kann Ihren Discord-Anzeigenamen sehen. Bei öffentlicher Sichtbarkeit sind auch die
+Kurzbeschreibung und die Links abrufbar. Besucher brauchen dafür kein Konto. Sie können die
+Sichtbarkeit jederzeit in „Mein Profil“ ändern. Die Kontolöschung entfernt auch dieses Profil.
+
 Für die neuen Kontodaten konnte bei der Prüfung keine laufende automatische Sicherung oder Wiederherstellungsprüfung nachgewiesen werden. Ein vorhandener alter STDB-Sicherungsordner enthielt keine Sicherung dieser Kontotabellen. Für diesen selbst betriebenen Kontodienst bestehen nach Bestätigung des Betreibers keine externen Sicherungen. Diese Aussage betrifft nicht die eigenständigen Systeme von GitHub, Cloudflare oder PostHog. [SICHERUNGSKONZEPT, WIEDERHERSTELLBARKEIT UND DEN UMGANG MIT GELÖSCHTEN KONTEN BEI EINER KÜNFTIGEN WIEDERHERSTELLUNG VOR VERÖFFENTLICHUNG FESTLEGEN.]
 
 Für die Kontofunktionen sind die tatsächlichen Rechtsgrundlagen und die Discord-Übermittlungen einschließlich Garantien noch abschließend festzulegen. [KONTODIENST: RECHTSGRUNDLAGEN, EMPFÄNGER UND ANBIETERFRISTEN VOR VERÖFFENTLICHUNG PRÜFEN.]

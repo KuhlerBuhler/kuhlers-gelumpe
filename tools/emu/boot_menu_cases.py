@@ -13,8 +13,8 @@ spaces, an umlaut, digits only and a name longer than the menu keeps are listed 
 Both builds take only a file with the Sampler's head. Red and Hacktribe compare the first 0x80 bytes of the image with the running one,
 the blue only the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so a
 file whose image differs only behind 0x78 starts on the blue and is refused on the red. With E2_RED_BLECH_VSB set to a patched red
-BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (local only, like E2_VSB), and a
-red copy of the other red build starts it the same way (Korg's red BLECH from a Hacktribe BLECH and back). Both compares leave out
+BLECH copy the blue's cases also start that file from the menu and follow it to its main screen (test/emulator-boot-chain.test.mjs
+runs it in CI), and a red copy of the other red build starts it the same way (Korg's red BLECH from a Hacktribe BLECH and back). Both compares leave out
 the IRQ vector's literal at 0x34, which the running start rewrote: page 0 is 0xC0000000's first page (machine.py).
 
     tools/emu/.venv/bin/python tools/emu/boot_menu_cases.py cases --patched NEW.VSB [--only N]
@@ -28,6 +28,7 @@ import sys
 from pathlib import Path
 
 import unicorn
+import unicorn.arm_const as arm
 
 import fat32
 import firmware
@@ -36,6 +37,7 @@ import machine
 import menu_cases
 import parallel
 import sampleset
+import synth_probe
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 
@@ -46,8 +48,12 @@ PART_PREV, PART_NEXT = 0x0B, 0x0F
 KILL = menu_cases.KILL
 FOLDER = "KORG/blechtribe/System"
 RESET = 0xC0000070
+UPDATE_SCREEN = 44              # "SOFTWARE UPDATE / press ENTER", also the start's answer to a mark at flash 0x220000 it does not take
 CODE = 0xF0000
 CODE_BLUE = 0xDE000             # the blue's start writes from 0xC00DEC38 on (emulator)
+BLUE_READ = 0x19DD4             # the blue's flash driver, read: offset in the image, its first two words, where script_bootblue.s sends it
+BLUE_ENTRY = (0xE92D4800, 0xE28DB004)
+BLUE_CODE = 0xC27FF000
 HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
 TITLE = b"START FROM CARD\0"
 TAIL = 0x7C                     # the image's word behind the call of main (bl to itself); the blue compares the image up to 0x78 only
@@ -140,8 +146,14 @@ def follow(dev):
     m = dev.m
 
     def jumped(u, a, s, d):
-        p = firmware.identify(bytes(u.mem_read(0xC0000000, 0x200000)))
+        image = bytearray(u.mem_read(0xC0000000, 0x200000))
+        locked = struct.unpack_from("<II", image, BLUE_READ) == (0xE51FF004, BLUE_CODE)
+        if locked:                  # the blue as script_bootblue.s changes it in RAM: known by the words that were there
+            image[BLUE_READ:BLUE_READ + 8] = struct.pack("<II", *BLUE_ENTRY)
+        p = firmware.identify(bytes(image))
         if p.build != m.profile.build:
+            if locked:
+                p.sites["flash_read"] = BLUE_CODE + 8   # behind the branch that serves the sounds from RAM
             m.profile, dev.synth = p, p.build == "synth"
             m.ENTRIES = (p.assert_handler, p.flash_read, p.dsp_upload, p.tx_full)
             u.ctl_set_exits(list(m.ENTRIES))
@@ -256,14 +268,14 @@ def case_no_folder(payload, flash=None):
     return out
 
 
-def bad_file(payload, data, text, name):
-    dev = boot(payload, {f"{FOLDER}/Bad.VSB": data})
+def bad_file(payload, data, text, name, more=None, limit=150):
+    dev = boot(payload, {f"{FOLDER}/Bad.VSB": data, **(more or {})})
     up(dev, MENU)
     hits = resets(dev)
     dev.press(MENU)
     dev.press(WRITE, 0.1)
     seen = None
-    for _ in range(150):
+    for _ in range(limit):
         s = state(dev)
         if s[4] == 3:
             seen = s
@@ -407,17 +419,18 @@ def red_blech():
 
 
 def case_red_from_blue(payload, flash=None):
-    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, local only): one jump, the red image in RAM, its main screen,
-    no erase and no program command on the flash."""
+    """The blue's menu starts a red BLECH copy (E2_RED_BLECH_VSB, set by test/emulator-boot-chain.test.mjs): one jump, the red image in RAM,
+    no erase and no program command on the flash. Hacktribe's comes to its main screen; Korg's red checks the mark at flash 0x220000 and
+    asks for SOFTWARE UPDATE over the blue's KORGelec2USR, from the menu as from power-on."""
     red = red_blech()
     if not blue(payload) or red is None:
         return []
     dev, chosen, hits, writes, at, t = start_chosen(payload, chosen=red, follows=True)
     shown, build = dev.screen()["number"], dev.m.profile.build
-    code = runs(dev, red)
-    return [entry("red_blech_starts_from_blue", len(hits) == 1 and code and shown == 1 and build != "synth"
+    code, want = runs(dev, red), UPDATE_SCREEN if firmware.identify(red).build == "stock" else 1
+    return [entry("red_blech_starts_from_blue", len(hits) == 1 and code and shown == want and build == firmware.identify(red).build
                   and flash_writes(dev) == writes and not dev.m.asserts,
-                  f"jump after {t} s ({len(hits)} reset path entries), red image in RAM {code}, build now {build}, screen {shown} "
+                  f"jump after {t} s ({len(hits)} reset path entries), red image in RAM {code}, build now {build}, screen {shown} (want {want}) "
                   f"{(dev.m.time_ns - at) / 1e9:.1f} s later, flash writes {writes} -> {flash_writes(dev)}, asserts {dev.m.asserts[:2]}")]
 
 
@@ -547,9 +560,130 @@ def case_any_name(payload, flash=None):
     return out
 
 
+# The words script_bootblue.s looks for in a blue file and puts there: offset in the image -> (Korg's word, ours)
+BLUE_WORDS = {0x27114: (0x03A00F49, 0x059F000C), BLUE_READ: (BLUE_ENTRY[0], 0xE51FF004), BLUE_READ + 4: (BLUE_ENTRY[1], BLUE_CODE),
+              0x19EA4: (0xE92D4800, 0xE3A00000), 0x19EA8: (0xE28DB004, 0xE12FFF1E)}
+BLUE_BANK = 0xC2800000
+PCM_FILE = "KORG/blechtribe/PCM/PCM.VSB"
+PCM_HEADER = (b"KORG SYSTEM FILE" + b"E2" + bytes(14) + b"PCM" + bytes(25) + struct.pack("<I", synth_probe.BANK_SIZE)).ljust(0x100, b"\0")
+
+
+def blue_like(payload):
+    """A file the red's boot menu takes for a blue firmware: the blue's head, the running image with Korg's words of the blue at the
+    five places. It is no firmware that runs, the cases stop at the jump (the whole way needs Korg's blue: `blue` below)."""
+    image = bytearray(payload)
+    for at, (old, _) in BLUE_WORDS.items():
+        struct.pack_into("<I", image, at, old)
+    return vsb(bytes(image), HEADER[:18] + bytes(14) + b"SYSTEM\0\0" + HEADER[40:])
+
+
+def pcm_file():
+    return PCM_HEADER + synth_probe.build_bank(synth_probe.synthetic_waves())
+
+
+def case_blue_refused(payload, flash=None):
+    """A blue file without its sounds on the card, with a file of the wrong length there, and one whose driver is another."""
+    if blue(payload):
+        return []
+    file = blue_like(payload)
+    other = bytearray(file)
+    other[0x100 + BLUE_READ] ^= 1
+    return [bad_file(payload, file, "NO PCM.VSB ON CARD", "blue_without_pcm"),
+            bad_file(payload, file, "WRONG PCM.VSB", "blue_with_a_short_pcm", {PCM_FILE: pcm_file()[:0x8000]}),
+            bad_file(payload, bytes(other), "WRONG FIRMWARE FILE", "blue_with_another_driver", {PCM_FILE: pcm_file()})]
+
+
+def case_blue_damaged_pcm(payload, flash=None):
+    if blue(payload):
+        return []
+    damaged = bytearray(pcm_file())
+    damaged[0x400000] ^= 1
+    return [bad_file(payload, blue_like(payload), "WRONG PCM.VSB", "blue_with_a_damaged_pcm", {PCM_FILE: bytes(damaged)}, limit=400)]
+
+
+def flash_read_copy(code, bank, address, length):
+    """What the read in the started blue hands out: runs the code at BLUE_CODE on its own -> (r0, the bytes, one byte behind them)."""
+    uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+    uc.mem_map(BLUE_CODE, 0x1000 + synth_probe.BANK_SIZE)
+    uc.mem_map(0x10000, 0x20000)
+    uc.mem_write(BLUE_CODE, code)
+    uc.mem_write(BLUE_BANK, bank)
+    for reg, value in ((arm.UC_ARM_REG_R0, 0), (arm.UC_ARM_REG_R1, address), (arm.UC_ARM_REG_R2, length), (arm.UC_ARM_REG_R3, 0x10000),
+                       (arm.UC_ARM_REG_LR, 0x2FFF0)):
+        uc.reg_write(reg, value)
+    uc.emu_start(BLUE_CODE, 0x2FFF0)
+    return uc.reg_read(arm.UC_ARM_REG_R0), bytes(uc.mem_read(0x10000, length)), uc.mem_read(0x10000 + length, 1)[0]
+
+
+def case_blue_start(payload, flash=None):
+    """The jump into a blue file: the image as in the file but for the five words, the sounds at BLUE_BANK, no flash write. Behind the
+    jump the running image goes back into RAM, since the file is no firmware that runs."""
+    if blue(payload):
+        return []
+    file, pcm, seen = blue_like(payload), pcm_file(), {}
+    dev = boot(payload, {f"{FOLDER}/Blue.VSB": file, PCM_FILE: pcm})
+    up(dev, MENU)
+    dev.press(MENU)
+    writes = flash_writes(dev)
+
+    def jumped(u, a, s, d):
+        if not seen:
+            seen.update(image=bytes(u.mem_read(0xC0000000, len(payload))), bank=bytes(u.mem_read(BLUE_BANK, synth_probe.BANK_SIZE)),
+                        code=bytes(u.mem_read(BLUE_CODE, 0x100)), writes=flash_writes(dev))
+            u.mem_write(0xC0000000, payload)
+            u.ctl_flush_tb()
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, jumped, begin=RESET, end=RESET)
+    dev.m.uc.ctl_flush_tb()
+    dev.press(WRITE, 0.05)
+    t = 0.0
+    while not seen and t < 40.0:
+        dev.run(0.25)
+        t += 0.25
+    want = bytearray(file[0x100:])
+    for at, (_, new) in BLUE_WORDS.items():
+        struct.pack_into("<I", want, at, new)
+    same = bool(seen) and seen["image"][:0xF0000] == bytes(want[:0xF0000])
+    sounds = bool(seen) and seen["bank"] == pcm[0x100:]
+    out = [entry("blue_starts_with_its_sounds", same and sounds and seen["writes"] == writes and not dev.m.asserts,
+                 f"jump after {t} s, image as the file with the five words {same}, bank in RAM {sounds}, flash writes {writes} -> {seen.get('writes')}")]
+    reads = {}
+    for name, at, length in (("aligned", 0, 0x1000), ("odd", 0x101, 0x333), ("last", synth_probe.BANK_SIZE - 7, 7)):
+        got = flash_read_copy(seen["code"], pcm[0x100:], synth_probe.BANK_FLASH + at, length) if seen else None
+        reads[name] = got == (1, pcm[0x100 + at:0x100 + at + length], 0)
+    out.append(entry("blue_reads_its_sounds_from_ram", all(reads.values()), reads))
+    return out
+
+
+def blue_chain(payload, blue_file, pcm):
+    """The whole way with a real blue file (test/emulator-boot-chain.test.mjs): the red's boot menu starts the blue, which comes up
+    with every instrument of the bank and leaves the flash as it is."""
+    dev = boot(payload, {f"{FOLDER}/BLUE.VSB": blue_file, PCM_FILE: pcm})
+    follow(dev)
+    up(dev, MENU)
+    dev.press(MENU)
+    hits, before = resets(dev), bytes(dev.m.flash.mem)
+    dev.press(WRITE, 0.05)
+    t = 0.0
+    while not hits and t < 40.0:
+        dev.run(0.25)
+        t += 0.25
+    up_after = 0.0
+    while dev.screen()["number"] != 1 and up_after < 15.0:
+        dev.run(0.5)
+        up_after += 0.5
+    dev.run(1.0)
+    instruments = dev.m.u32(0xC0353E68)
+    want = synth_probe.parse_bank(synth_probe.bank_of(pcm))["sections"]["MSVS"]["count"]
+    same = bytes(dev.m.flash.mem) == before
+    return [entry("blue_chain", len(hits) == 1 and dev.m.profile.build == "synth" and dev.screen()["number"] == 1 and instruments == want
+                  and same and not dev.m.asserts, f"jump after {t} s, main screen {up_after} s later, {instruments} of {want} instruments, "
+                  f"flash unchanged {same}, {dev.m.asserts}")]
+
+
 GROUPS = (case_without_key, case_kill_switch, case_list, case_no_folder, case_bad_files, case_start, case_start_menu, case_start_turning,
           case_with_samples, case_start_between_messages, case_choose_limits, case_start_each_low, case_start_each_high, case_tail,
-          case_red_from_blue, case_any_name, case_red_from_other_red)
+          case_red_from_blue, case_any_name, case_red_from_other_red,
+          case_blue_refused, case_blue_damaged_pcm, case_blue_start)
 
 
 def group_entries(payload, flash, i):
@@ -570,12 +704,18 @@ def main():
     lifetime.load_gate()
     lifetime.exit_with_parent()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("what", choices=("cases",))
+    p.add_argument("what", choices=("cases", "blue"))
     p.add_argument("--patched", required=True, type=Path)
     p.add_argument("--only", type=int, help="run one group")
+    p.add_argument("--blue", type=Path, help="with `blue`: the blue firmware file the red starts")
+    p.add_argument("--pcm", type=Path, help="with `blue`: PCM.VSB or a flash dump of a blue Electribe (default: the synthetic bank)")
     a = p.parse_args()
     payload = a.patched.read_bytes()[0x100:]
-    entries = group_entries(payload, None, a.only) if a.only is not None else cases(payload, None)
+    if a.what == "blue":
+        pcm = PCM_HEADER + synth_probe.bank_of(a.pcm.read_bytes()) if a.pcm else pcm_file()
+        entries = blue_chain(payload, a.blue.read_bytes(), pcm)
+    else:
+        entries = group_entries(payload, None, a.only) if a.only is not None else cases(payload, None)
     print(json.dumps(entries, indent=1))
     return 0 if all(e["ok"] for e in entries) else 1
 

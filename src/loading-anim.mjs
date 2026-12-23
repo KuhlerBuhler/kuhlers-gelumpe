@@ -12,7 +12,7 @@
  *   12    u16 size of the file (at most MAX_BYTES)
  *   14    u8 flags, the device's settings of the animation (BLECH menu, app): bit 0 no loop, bit 1 no animation (the
  *         firmware's window), bit 2 Blechy instead of this file
- *   15    unused (0)
+ *   15    u8 how long a power-off animation (poweroff.blla) plays, in tenths of a second; 0: as long as the firmware lets it
  *   16    picture 0, 1024 bytes
  *   table N - 1 + M u16 offsets of the lists: progress 1 to N - 1, then loop 0 to M - 1
  *   list  u16 run count, then runs: u16 head (bits 0-9 offset, bits 10-15 length - 1), length bytes
@@ -30,6 +30,7 @@ export const MAX_BYTES = 16384;
 export const FRAME_BYTES = 1024;
 export const HEADER_BYTES = 16;
 export const FLAGS_AT = 14;
+export const TENTHS_AT = 15;
 export const FLAG_NO_LOOP = 1, FLAG_OFF = 2, FLAG_BLECHY = 4;
 const RUN_MAX = 64;
 
@@ -106,6 +107,7 @@ export function encodeAnimation(frames) {
   v.setUint16(10, table, true);
   v.setUint16(12, size, true);
   bytes[FLAGS_AT] = frames.flags ?? 0;
+  bytes[TENTHS_AT] = frames.tenths ?? 0;
   bytes.set(frames.progress[0], HEADER_BYTES);
   let at = table + 2 * parts.length;
   parts.forEach((l, i) => { v.setUint16(table + 2 * i, at, true); bytes.set(l, at); at += l.length; });
@@ -115,6 +117,11 @@ export function encodeAnimation(frames) {
 /** Byte 14 of a file: FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY. */
 export function animationFlags(bytes) {
   return bytes[FLAGS_AT];
+}
+
+/** Byte 15 of a file: how long a power-off animation plays, in tenths of a second. */
+export function animationTenths(bytes) {
+  return bytes[TENTHS_AT];
 }
 
 /** A copy of the file with byte 14 set to `flags`, as the BLECH menu writes it. */

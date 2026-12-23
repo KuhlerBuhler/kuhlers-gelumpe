@@ -30,6 +30,11 @@ export function firmwareMatrix(count, { full = true, cases = "all" } = {}) {
   const smokes = firmwares.map(f => ({ ...f, kind: "start" }));
   smokes.push(HACKTRIBE_BLUE);
   if (editor) smokes.push(...firmwares.map(f => ({ ...f, kind: "editor" })));
+  // The boot menu's whole way between a red and a blue copy needs both originals in one job (test/emulator-boot-chain.test.mjs).
+  if (full || cases === "all" || cases.split(",").some(c => c.trim() === "boot_menu_cases")) {
+    const blue = firmwares.find(f => f.name === "blue");
+    smokes.push(...firmwares.filter(f => f !== blue).map(f => ({ ...f, kind: "boot-chain", blue_secret: blue.secret, blue_sha256: blue.sha256 })));
+  }
   return { firmwares, parts: Array.from({ length: count }, (_, i) => i + 1), smokes };
 }
 

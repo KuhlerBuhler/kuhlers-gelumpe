@@ -337,6 +337,8 @@ jobs:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
           blue-head: ${{ matrix.firmware.blue_head }}
+          blue-url: ${{ matrix.firmware.blue_secret && secrets[matrix.firmware.blue_secret] || '' }}
+          blue-sha256: ${{ matrix.firmware.blue_sha256 }}
           save-cache: ${{ inputs.save-cache }}
       # Both tests load blech.json, which names the runtime patches; they are built, not committed
       # (tools/patch/ensure-runtime.mjs), and node --test alone does not build them.
@@ -355,6 +357,14 @@ jobs:
           E2_STOCK_VSB: ${{ matrix.firmware.name == 'red' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
           E2_BLUE_VSB: ${{ matrix.firmware.name == 'blue' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
         run: node --test --test-timeout=3600000 test/emulator-start-phase.test.mjs
+      - name: The boot menu starts the blue from the red and the red from the blue
+        if: matrix.firmware.kind == 'boot-chain'
+        env:
+          E2_EMU_REQUIRED: "1"
+          E2_VSB: ${{ matrix.firmware.name == 'hacktribe' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
+          E2_STOCK_VSB: ${{ matrix.firmware.name == 'red' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
+          E2_BLUE_VSB: ${{ runner.temp }}/BLUE.VSB
+        run: node --test --test-timeout=3600000 test/emulator-boot-chain.test.mjs
       - name: The start scenarios on the blue's flash
         if: matrix.firmware.kind == 'quick'
         env:

@@ -12,7 +12,8 @@ VERSION = 1
 MAX_BYTES = 16384
 FRAME_BYTES = 1024
 HEADER_BYTES = 16
-FLAGS_AT = 14                   # the size is a u16 at 12 (at most MAX_BYTES), byte 14 the flags, byte 15 unused
+FLAGS_AT = 14                   # the size is a u16 at 12 (at most MAX_BYTES), byte 14 the flags
+TENTHS_AT = 15                  # how long a power-off animation plays in tenths of a second, 0: the longest time (tools/patch/power_off.py)
 NO_LOOP, OFF, BLECHY = 1, 2, 4
 
 

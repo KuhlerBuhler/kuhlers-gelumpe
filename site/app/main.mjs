@@ -649,10 +649,11 @@ function boot() {
   const accountLogout = $("#cee-account-menu-logout");
   const accountAvatar = $("#cee-account-avatar");
   const accountProfile = $("#cee-account-menu-profile");
-  let profileDialog, profileUser;
+  let profileDialog, profileUser, loadingProfile = false, accountStateBusy = false;
   const account = accountPage($("#cee-account"), {
     onDelete: forgetProfileDraft,
     onState({ user, busy, canLogin }) {
+      accountStateBusy = busy;
       $("#cee-account-identity").hidden = !user;
       $("#cee-account-menu-name").textContent = user?.display_name ?? "";
       accountAvatar.hidden = !user?.avatar_url;
@@ -660,7 +661,7 @@ function boot() {
       else accountAvatar.removeAttribute("src");
       accountLogin.hidden = !!user || !canLogin;
       accountLogout.hidden = accountProfile.hidden = !user;
-      accountProfile.disabled = busy;
+      accountProfile.disabled = busy || loadingProfile;
       if (profileDialog?.open && profileUser !== user?.id) profileDialog.close();
       accountLogin.disabled = accountLogout.disabled = busy;
     },
@@ -673,12 +674,25 @@ function boot() {
   };
   accountButton.addEventListener("click", () => drawer.close());
   accountManage.addEventListener("click", openAccount);
-  accountProfile.addEventListener("click", () => {
+  accountProfile.addEventListener("click", async () => {
     const user = account.user();
-    if (!user || profileDialog?.open) return;
+    if (!user || loadingProfile || profileDialog?.open) return;
+    loadingProfile = accountProfile.disabled = true;
     accountMenu.close(true);
-    profileUser = user.id;
-    profileDialog = openProfileDraft(user, account.user);
+    try {
+      const profile = await account.ownProfile(user.id);
+      if (account.user()?.id !== user.id) return;
+      profileUser = user.id;
+      profileDialog = openProfileDraft(user, profile, account);
+      profileDialog.addEventListener("close", () => {
+        if (!profileDialog?.open) { profileDialog = null; profileUser = null; }
+      }, { once: true });
+    } catch {
+      if (account.user()?.id === user.id) toast(t("profile.loadError"), "error");
+    } finally {
+      loadingProfile = false;
+      accountProfile.disabled = accountStateBusy;
+    }
   });
   accountLogin.addEventListener("click", () => { void account.login(); openAccount(); });
   accountLogout.addEventListener("click", () => { accountMenu.close(true); void account.logout(false); });
