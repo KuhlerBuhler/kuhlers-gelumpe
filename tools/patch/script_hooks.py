@@ -632,8 +632,7 @@ class BuiltHooks:
             area(layout['card'],layout['input']-layout['card'],'work area of the card loader: file object, state, plugin list of the import page, the key commands of KORG.press, the record of korg.remapKey and the word korg.seq marks a written frame with','tools/patch/script_hooks.py:CARD'),
             area(layout['input'],END-layout['input'],'block buffer for file reads, the two store images lie in it','tools/patch/script_hooks.py:INPUT'),
             area(layout['codeEnd'],LANG-layout['codeEnd'],'the rest of the code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:LANG'),
-            *([area(layout['code2End'],MORE4_END-layout['code2End'],'the rest of the second code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:MORE4_END')]
-              if layout['code2End']<MORE4_END else []),
+            area(layout['code2End'],MORE4_END-layout['code2End'],'the rest of the second code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:MORE4_END'),
             area(AUDIO_SERVICE,AUDIO_SERVICE_END-AUDIO_SERVICE,'korg.audio.capture, spectrum and wave: the heap context of the capture service (103424 bytes, taken on the first request and kept until power-off), the source asked for, the tick of the last call and the last status','tools/patch/script_audio_service.s:AU_REQUEST'),
             area(MENU_ITEMS,MENU_ITEMS_END-MENU_ITEMS,'pages of the plugins in the BLECH menu, 12 entries of 40 bytes','tools/patch/script_hooks.py:MENU_ITEMS'),
             area(TOUCH_LOCK_Y,TOUCH_LOCK_Y_END-TOUCH_LOCK_Y,'korg.touchLockY: the Y the input filter writes into touch messages, the plugin that locks it and the checksum of its block','tools/patch/script_hw.s:TL_RAW'),
@@ -779,12 +778,11 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s']
     else:
         files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s','script_bootblue_none.s','script_pcm_export.s']
-    files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
+    files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s','script_card_lock.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
     code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
-    code2_files.append('script_card_lock.s')
     source = constants+'\n'+read(files)+f'\n.org {MORE4_START:#x}\n'+read(code2_files)
     if build != 'synth':
         source += '\n'+spectrum.source()

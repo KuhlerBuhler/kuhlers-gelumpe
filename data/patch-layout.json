@@ -1158,12 +1158,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 110944,
+        "length": 111908,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14832,
+        "length": 14700,
         "size": 14848
       },
       "blechy_block": {
@@ -1363,12 +1363,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 103020,
+        "length": 103724,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9952,
+        "length": 9812,
         "size": 14848
       },
       "blechy_block": {
@@ -1560,6 +1560,11 @@
         "at": "0xC3BF0000",
         "length": 2293760,
         "size": 2293760
+      },
+      "state_bb_code": {
+        "at": "0xC27FF000",
+        "length": 8392704,
+        "size": 8392704
       }
     },
     "data/patches/script-runtime.json": {
@@ -1568,12 +1573,12 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 110944,
+        "length": 111908,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14832,
+        "length": 14700,
         "size": 14848
       },
       "blechy_block": {
