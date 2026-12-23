@@ -1,13 +1,13 @@
 /**
  * The start page follows the situation: the hero stands on top for everyone; below it a first visit sees the welcome
- * (what BLECHTRIBE is, how to install it), whoever has BLECHTRIBE sees the hub (device and emulator state, next steps). The decision is a pure function; the page
+ * (what BLECHTRIBE is, how to install it), whoever has BLECHTRIBE sees the hub (the device, something to try, next steps). The decision is a pure function; the page
  * listens to the device session and the emulator and switches at most once while they load.
  */
 import { t, language } from "./i18n.mjs";
 import { setStateText } from "./state.mjs";
 import { e2Outline } from "./e2-art.mjs";
 import { startHero } from "./start-hero.mjs";
-import { firmwareName, hardwareOf } from "../../src/firmware.mjs";
+import { tryCard } from "./start-try.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { VERSION } from "../../data/app-version.mjs";
 
@@ -231,21 +231,6 @@ function paintDevice(hub, session, current) {
   });
 }
 
-/** The hub's emulator card: whether a firmware is loaded, which one, and the way there. */
-function paintEmulator(hub, firmware) {
-  const card = hub.querySelector("#cee-start-emu-card");
-  if (!card) return;
-  const [state, name, go] = ["state", "name", "go"].map(id => card.querySelector(`#cee-start-emu-${id}`));
-  let label = null;
-  try { label = firmware ? firmwareName(firmware) : null; } catch { label = null; }
-  card.dataset.device = firmware ? hardwareOf(firmware) : "grey";
-  outline(card, t("start.hub.emu"));
-  stateLine(state, firmware ? "ok" : "neutral", t(firmware ? "start.hub.emu.loaded" : "start.hub.emu.none"));
-  name.hidden = !label;
-  name.textContent = label ?? "";
-  go.textContent = t(firmware ? "start.hub.emu.open" : "start.hub.emu.load");
-}
-
 /** The hub's "new in this version" from the newest release notes; without points the block stays away. */
 function paintNews(hub) {
   const box = hub?.querySelector("#cee-start-news");
@@ -259,10 +244,10 @@ function paintNews(hub) {
 /**
  * The start page. `session()` gives the Electribe on the cable (never the emulator's port), `emulator()` the emulator
  * panel. Call `sessionChanged()` when the session changes, `firmwareChanged()` when the emulator's firmware may have,
- * and `opened()` when the page comes into view.
+ * and `opened()` when the page comes into view. `drawPlugin` and `openTry` belong to the card "Probier mal" (start-try.mjs).
  * The view starts from the merker, so a returning visitor does not see the welcome flash by while things load.
  */
-export function startPage(root, { storage = null, session = () => null, emulator = () => null, paint = () => {} } = {}) {
+export function startPage(root, { storage = null, session = () => null, emulator = () => null, paint = () => {}, drawPlugin, openTry } = {}) {
   let seen = seenBefore(storage);
   let shown = null;
   const views = { welcome: root.querySelector("#cee-start-welcome"), hub: root.querySelector("#cee-start-hub") };
@@ -275,7 +260,9 @@ export function startPage(root, { storage = null, session = () => null, emulator
   const what = root.querySelector("#cee-start-what-go");
   paintNews(views.hub);
   const hero = startHero(root);
-  let painted = null;
+  const tries = tryCard(root.querySelector("#cee-start-try"), { storage, drawPlugin, open: openTry });
+  let inHub = false;
+  let painted;
   let current = null;
   const render = () => {
     const s = session();
@@ -297,12 +284,14 @@ export function startPage(root, { storage = null, session = () => null, emulator
     const visible = !root.closest("[hidden]");
     if (found && visible) paintFound(found, state, s);
     current = device ? s : null;
-    const fw = emulator()?.firmware ?? null;
-    if (views.hub && visible && shown === "hub" && (painted?.session !== current || painted?.fw !== fw)) {
-      painted = { session: current, fw };
+    const hubOpen = !!views.hub && visible && shown === "hub";
+    if (hubOpen && painted !== current) {
+      painted = current;
       paintDevice(views.hub, current, () => current);
-      paintEmulator(views.hub, fw);
     }
+    // Every time the page opens the hub has something else to try.
+    if (hubOpen && !inHub) tries.next();
+    inHub = hubOpen;
     hero.update();
     paint(state, { session: device ? s : null, emulator: emulator() });
     return state;
@@ -312,7 +301,7 @@ export function startPage(root, { storage = null, session = () => null, emulator
     sessionChanged: render,
     firmwareChanged: render,
     /** The start page came into view. */
-    opened: render,
+    opened() { inHub = false; return render(); },
     /** The patcher saved a file or sent it to the Electribe. */
     done() { seen = true; markDone(storage); render(); },
     get view() { return shown; },

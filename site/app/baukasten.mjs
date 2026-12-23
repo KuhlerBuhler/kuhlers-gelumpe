@@ -1321,5 +1321,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
       if (units && shownFrom() !== factoryShown) renderExport();
     },
     page,
+    /** Opens the page of a catalog effect. */
+    open(id) { const item = FX_CATALOG.find(x => x.id === id); if (item) { shelf("fx"); openDetail(item); } },
   };
 }
