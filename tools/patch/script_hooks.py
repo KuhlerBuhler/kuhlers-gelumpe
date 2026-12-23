@@ -427,6 +427,8 @@ def runtime_profile(build):
                                               DEV_FLAG=0xC01910FC,
                                               # FX SLOT: where the runtime leaves the address of fx_slot_request for BLECH's SysEx code (blech_sysex.py FX_SLOT_VEC)
                                               FX_SLOT_VEC=0xC01910F4,
+                                              # TRANSFER (script_transfer.s): its state and the entry of transfer_note in the state of BLECH's SysEx code (blech_sysex.py TR_AT, TR_VEC)
+                                              TR_AT=0xC01910B0, TR_VEC=0xC01910EC,
                                               PO_DSP_TOP=DRAWN_WAVE_AT, PO_CURSOR=0xC00F9C80,
                                               # Korg's "Working..." window (script_menu.s, menu_working): the screen manager's window open
                                               # (object + 0x10, index, argument) and close (object + 0x10), the window's index in the screen factory
@@ -477,7 +479,7 @@ def runtime_profile(build):
         # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
         WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)
-        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), FX_SLOT_VEC=0xC01910F4, **ifx_quiet_actions(build), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
+        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), FX_SLOT_VEC=0xC01910F4, TR_AT=0xC01910B0, TR_VEC=0xC01910EC, **ifx_quiet_actions(build), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
 
 
 def blechy_block():
@@ -559,6 +561,7 @@ class BuiltHooks:
             ('script_card_hook','script_card_wrapper_end','Start-Wrapper erhält Register und Flags, prüft den Notschalter vor Menü und Plugins und führt den verdrängten nativen Befehl aus.'),
             ('script_card_load','script_card_load_end','Kartenlader prüft Panel und EXIT, öffnet die Plugin-Datei und kehrt ohne Karte oder Datei zurück.'),
             ('fx_card_load','fx_card_load_end','Der Lader der Sammeldatei e2sFx.all trägt zuerst Kennwort und Adresse von fx_slot_request für SysEx FX SLOT ein, prüft dann Panel und EXIT, liest die Datei erst ganz zur Prüfung und schreibt nur dann Presets und Modulationen ins RAM; ohne Karte, Datei oder bei einem Fehler kehrt er zurück, ohne Presets zu schreiben.'),
+            ('transfer_arm','transfer_arm_end','fx_card_load ruft beim Start transfer_arm: legt Kennwort und Adresse von transfer_note für die Anzeige TRANSFER ab und leert ihren Zustand; rechnet nur im eigenen RAM.'),
             ('menu_arm','menu_arm_end','Das Menü prüft Panel, EXIT und Panel-Update, bevor es seinen Zustand initialisiert und sich scharf schaltet.'),
             ('menu_arm_load','menu_arm_load_end','Schaltet das Menü scharf und liest die Einstellungen genau einmal.'),
             ('menu_settings_load','menu_settings_end','Die Einstellungsdatei wird vor den Plugins gelesen; fehlt sie oder ist sie beschädigt, gelten die Voreinstellungen.'),
@@ -790,7 +793,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s']
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s']
     files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
         files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s']

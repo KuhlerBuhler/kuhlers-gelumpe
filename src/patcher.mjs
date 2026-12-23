@@ -116,6 +116,7 @@ const PATCH_LABELS = {
   "stage2-memory": "patcher.patch.stage2Memory",
   "voice-refresh": "patcher.patch.voiceRefresh",
   "update-guard": "patcher.patch.updateGuard",
+  "usb-interrupts": "patcher.patch.usbInterrupts",
   "blech-version": "patcher.patch.version",
   "doom-loader": "features.doom.title",
   "blech-sysex": { synth: "patcher.patch.sysexSynth", other: "patcher.patch.sysex" },

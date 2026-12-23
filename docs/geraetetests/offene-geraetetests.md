@@ -340,3 +340,23 @@ Emulator prüft noch kein Fall die Namen, die der Rechner bei der Anmeldung lies
 4. Windows: zeigt es nach dem Umstecken den neuen Namen, oder erst nach dem Entfernen im Geräte-Manager?
 
 Quelle: Idee 69
+
+## 5. Anzeige TRANSFER beim Schreiben über USB
+
+Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/transfer_cases.py`). Rot und blau, jeweils:
+
+1. In der App ein Startbild per USB senden: Der Kasten mit `TRANSFER:` und `<Name>.bmp` füllt das ganze Display, der Balken füllt sich, der Kasten geht zu.
+2. Eine große Datei senden (rot `e2sSample.all` oder ein Firmware-Update, blau ein Firmware-Update): Die Prozent laufen gleichmäßig
+   bis 100. Danach ist der vorige Bildschirm wieder ganz da, auch Tempo, Karten- und Akkusymbol.
+3. Währenddessen MENU, EXIT, Pads und Regler bewegen: nichts passiert, auch nicht nach dem Ende.
+4. Ein zweites Mal senden und in der App abbrechen: Der Kasten geht sofort zu.
+5. Ein drittes Mal senden und das USB-Kabel ziehen: Der Kasten geht nach etwa 6 s zu, die Tasten gehen wieder.
+6. POWER während des Sendens eines Startbilds: Das Gerät schaltet aus.
+7. PLAY, dann ein Startbild senden: Das Pattern stoppt, wenn der Kasten kommt, und bleibt danach gestoppt. PLAY startet es wieder.
+8. Dasselbe mit einer laufenden Aufnahme (REC und PLAY) und mit laufendem RESAMPLING: Beides endet wie mit STOP, die
+   RESAMPLING-Aufnahme bleibt.
+9. CLOCK MODE auf externe Clock, am Sender START, dann eine Datei senden und am Sender noch einmal START: Das Gerät bleibt gestoppt,
+   bis nach dem Kasten ein neuer START kommt.
+10. Zeit von `usbfile.py put` eines SYSTEM.VSB mit und ohne Kasten vergleichen.
+
+Quelle: Emulator 2026-12-23
