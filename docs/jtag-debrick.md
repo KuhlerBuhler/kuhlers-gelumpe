@@ -96,6 +96,8 @@ Findet das Skript keinen Pi, fragt es nach seiner Adresse (steht im Router). `--
 
 - Bildschirm zeigt "00": die Firmware wartet auf das Bedienfeld. Kabel C272 zum Bedienfeld prüfen (saß am 13.11.
   schief).
+- Display bleibt nach dem Einschalten dunkel: die CPU hängt im Boot-ROM (**gemessen** an der roten, PC `0xFFFD45E0`).
+  Ausschalten, 5 s warten, wieder einschalten.
 - BLECH 1.4.6 schaltet aus, wenn beim Start 5 s lang die Taste gehalten wird. Dafür braucht es einen RAM-Patch über
   `PATCH=...` (README). Andere Builds haben das woanders oder gar nicht.
 - Nie Firmware-Funktionen aus dem Debugger mit IRQs an aufrufen, das hat das Gerät abstürzen lassen.
