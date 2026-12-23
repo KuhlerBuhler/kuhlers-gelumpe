@@ -282,8 +282,9 @@ Ein kompletter Lauf mit eigener Firmware (`test:local`) dauert kalt einige Minut
   Methode umhängt, läuft frisch. Damit eine Karte bei jedem Lauf gleich aussieht, steht die Uhr, mit der `fat32` Dateien und
   Volume-ID datiert, während eines Tasks auf dem 1. Januar 2026 (`parallel.CARD_CLOCK`).
 - **Nebeneinander.** `tools/emu/parallel.py` verteilt unabhängige Boots auf Prozesse. Standard: Kerne minus einer (mindestens 1),
-  2 bei einem Lastmittel über der Kernzahl, 1 bei über der doppelten Kernzahl. `GELUMPE_JOBS` überschreibt das, im
-  eingefrorenen Dienst läuft ein Prozess. Die Emulator-Tests starten ihre Python-Läufe über `test/support/spawn.mjs`, ohne den
+  2 bei einem Lastmittel über der Kernzahl, 1 bei über der doppelten Kernzahl. `GELUMPE_JOBS` überschreibt das.
+  In der Android-App sind es Interpreter im Prozess des Dienstes statt eigener Prozesse. Starten die Helfer nicht, läuft alles
+  nacheinander in einem Prozess, und das Protokoll sagt es. Die Emulator-Tests starten ihre Python-Läufe über `test/support/spawn.mjs`, ohne den
   Event-Loop zu blockieren.
 - **Gemerkte Ergebnisse je Task.** `check.py` und `menu_cases.py cases` merken sich das Ergebnis jedes Tasks (eine Gruppe von
   Fällen oder ein Boot) mit den Dateien, die er benutzt hat (`tools/emu/taskcache.py`): den Quelltext jedes geladenen Moduls und
