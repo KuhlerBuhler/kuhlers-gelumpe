@@ -417,14 +417,20 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     try { sessionStorage.setItem(STORE, JSON.stringify(next)); } catch {}
     return { link: next };
   }
-  /** Looks for the emulator service; false and a toast when there is none. */
+  /** Looks for the emulator service and connects to it; throws when there is none. */
+  async function attach() {
+    const found = phone ? await startPhone() : await findLink({ link: null, fresh: false });
+    if (!found.link) throw new Error(START_HINT);
+    link = found.link;
+    listen();
+    onConnect(link);
+  }
+  /** The Android app's service for work that does not begin with the power key, such as the firmware check. */
+  const needed = async () => { if (phone && !link) await attach(); };
+  /** attach() with a toast; false when there is no service. */
   async function start() {
     try {
-      const found = phone ? await startPhone() : await findLink({ link: null, fresh: false });
-      if (!found.link) throw new Error(START_HINT);
-      link = found.link;
-      listen();
-      onConnect(link);
+      await attach();
       return true;
     } catch (e) {
       toast(e.message, "error");
@@ -481,7 +487,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   }
 
   const api = async (path, body, type = "application/octet-stream") => {
-    if (!link) throw new Error(START_HINT);
+    if (!link) throw new Error(phone ? t("emu.notStarted") : START_HINT);
     let res;
     try {
       res = await fetch(`${emuBase(link)}${path}`, {
@@ -548,6 +554,9 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
     // After a crash what ran is booted again, but not a firmware that takes the service down each time.
     if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
+    // Android starts no service for an app in the background.
+    if (document.hidden) await new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
+    if (link) return;
     revived = performance.now();
     resume = true;
     if (!await start()) resume = false;
@@ -680,7 +689,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     webNote.hidden = !note;
     if (note) root.dataset.web = ""; else delete root.dataset.web;
   };
-  // The desktop app starts the emulator itself, the Android app says why it has none, a link names the service.
+  // The desktop app starts the emulator itself, the Android app does so with the power key, a link names the service.
   if (!window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !link) {
     served().then(ok => { if (!ok && !link) { web = true; renderWeb(); } });
   }
@@ -728,13 +737,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       body.set(patched, original.length);
       const spans = list => list.map(([at, n]) => `0x${at.toString(16)}:${n}`).join(",");
       const query = [["allow", spans(allow)], ["allowCode", spans(allowCode)], ["quick", quick ? "1" : ""], ["hardware", hardware ?? ""], ["foreign", foreign ? "1" : ""]].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&");
-      const run = api(`/check${query ? `?${query}` : ""}`, body);
-      if (!onProgress || !link) return run;
+      const run = needed().then(() => api(`/check${query ? `?${query}` : ""}`, body));
+      if (!onProgress) return run;
       let over = false;
       (async () => {
         while (!over) {
           await new Promise(r => setTimeout(r, 1000));
           if (over) break;
+          if (!link) continue;
           try {
             const res = await fetch(`${emuBase(link)}/check/progress?token=${encodeURIComponent(link.token)}`);
             if (res.ok) {
@@ -751,6 +761,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
      * tries SOFTWARE UPDATE. Returns the folder below KORG/ the file went to, the one the running firmware reads.
      */
     async rehearseUpdate(running, update) {
+      await needed();
       showStatus(await api("/stop", "{}", "application/json"));     // the page sends no MIDI to a firmware that is about to restart
       await api("/firmware", running);
       pushed = running;
@@ -765,6 +776,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {
+      await needed();
       await api("/firmware", bytes);
       pushed = bytes;
       base = base ?? vsb;
