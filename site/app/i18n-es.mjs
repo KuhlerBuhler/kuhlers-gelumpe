@@ -1713,6 +1713,7 @@ export default {
   "patcher.patch.voiceRefresh": "Menos carga del procesador cuando suenan muchas partes",
   "patcher.patch.eggSample": "Sample 500 del huevo de Pascua",
   "patcher.patch.tubeCurve": "Curva de válvula en la salida",
+  "patcher.patch.ifxQuiet": "Descanso del DSP para parts en silencio e IFX apagado",
   "patcher.patch.version": "Versión de BLECHTRIBE en el menú (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE rechaza un SYSTEM.VSB incompleto",
   "patcher.patch.usbInterrupts": "Conexión USB estable durante las transferencias",

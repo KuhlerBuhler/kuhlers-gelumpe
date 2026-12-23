@@ -4,7 +4,7 @@ import { toast } from "./toast.mjs";
 import { ACCOUNT_CONFIG } from "./account-config.mjs";
 import { createAccountClient } from "./account-client.mjs";
 
-export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }) } = {}) {
+export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {} } = {}) {
   let busy = false, loginUrl = "", polling = false, revision = 0;
   const button = (id, key, run, danger = false) => el("button", { id, type: "button", className: `btn${danger ? " danger" : ""}`, textContent: t(key), disabled: busy, onclick: run });
   function errorToast(error) {
@@ -22,6 +22,14 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
         if (focus !== false) root.querySelector(focus ?? "#cee-account-login, #cee-account-logout")?.focus();
       }
     }
+  }
+  function login() {
+    if (busy || loginUrl || polling || client.session() || !client.available()) return;
+    return act(async () => { loginUrl = (await client.begin()).login_url; }, "#cee-account-continue");
+  }
+  function logout(focus) {
+    if (busy || !client.session()) return;
+    return act(() => client.logout(), focus);
   }
   async function cancel() {
     loginUrl = ""; polling = false;
@@ -56,19 +64,20 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
       identity.append(el("p", { id: "cee-account-name", textContent: t("account.signedIn", { name: session.user.display_name }) }));
       const key = session.permissions.admin ? "account.admin" : session.permissions.moderator ? "account.moderator" : "account.member";
       body.append(identity, el("p", { id: "cee-account-role", textContent: t(key) }), el("p", { className: "muted", textContent: t("account.sessionHint") }),
-        el("div", { className: "ui-page-actions" }, [button("cee-account-logout", "account.logout", () => act(() => client.logout())), button("cee-account-delete", "account.delete", remove, true)]));
+        el("div", { className: "ui-page-actions" }, [button("cee-account-logout", "account.logout", () => logout()), button("cee-account-delete", "account.delete", remove, true)]));
     } else if (loginUrl) {
       const link = el("a", { id: "cee-account-continue", className: "btn", href: loginUrl, target: "_blank", rel: "noopener noreferrer", textContent: t("account.continue"), onclick: () => { void finish(); } });
       body.append(el("p", { role: "status", textContent: t("account.waiting") }), el("div", { className: "ui-page-actions" }, [link, button("cee-account-cancel", "common.cancel", cancel)]));
     } else {
-      const login = button("cee-account-login", "account.login", () => act(async () => { loginUrl = (await client.begin()).login_url; }, "#cee-account-continue"));
-      login.disabled = busy || !client.available();
-      body.append(el("p", { textContent: t("account.privacy") }), el("p", { className: "muted", textContent: t("account.sessionHint") }), login);
+      const loginButton = button("cee-account-login", "account.login", login);
+      loginButton.disabled = busy || !client.available();
+      body.append(el("p", { textContent: t("account.privacy") }), el("p", { className: "muted", textContent: t("account.sessionHint") }), loginButton);
       if (!client.available()) body.append(el("p", { className: "muted", textContent: t("account.unavailable") }));
     }
     root.replaceChildren(head, intro, body);
     if (busy && !loginUrl) body.append(el("p", { role: "status", textContent: t("account.checking") }));
     root.setAttribute("aria-busy", String(busy));
+    onState({ user: session?.user, busy, canLogin: client.available() && !loginUrl && !polling });
   }
   async function restore() {
     if (!client.available() || busy || loginUrl || polling) return;
@@ -79,5 +88,5 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   globalThis.document?.addEventListener("visibilitychange", () => { if (!document.hidden) void restore(); });
   render();
   void restore();
-  return { opened: restore };
+  return { opened: restore, login, logout };
 }

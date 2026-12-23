@@ -29,6 +29,7 @@
   "data/patches/init-pattern.json",
   "data/patches/stereo-pad.json",
   "data/patches/tube-curve.json",
+  "data/patches/ifx-quiet.json",
   "data/patches/ht-osc.json",
   "data/patches/grooves-scales.json",
   "data/patches/beat-eighth.json",
