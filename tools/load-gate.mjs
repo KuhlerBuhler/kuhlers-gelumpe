@@ -17,10 +17,10 @@ import { fileURLToPath } from "node:url";
 
 export const DEFAULTS = { max: 0.8, memoryFreeMin: 10, waitSeconds: 1200, pollSeconds: 15, sampleMs: 2000 };
 
-/** Pure decision. `cpuBusy` is the busy share of all CPUs (0 to 1), `memoryFree` a percentage or null when unknown.
+/** Pure decision. `cpuBusy` is the busy share of all CPUs (0 to 1), `memoryFree` a percentage; null when unknown, which never counts as busy.
  * Returns null when quiet, else the reason. */
 export function busyReason({ cpuBusy, cores, max = DEFAULTS.max, memoryFree = null, memoryFreeMin = DEFAULTS.memoryFreeMin }) {
-  if (cpuBusy >= max) return `CPU ${Math.round(cpuBusy * 100)}% busy on ${cores} cores, limit ${Math.round(max * 100)}%`;
+  if (cpuBusy !== null && cpuBusy >= max) return `CPU ${Math.round(cpuBusy * 100)}% busy on ${cores} cores, limit ${Math.round(max * 100)}%`;
   if (memoryFree !== null && memoryFree < memoryFreeMin) return `free memory ${memoryFree}%, limit ${memoryFreeMin}%`;
   return null;
 }
@@ -53,17 +53,17 @@ function memoryFree() {
   return total > 0 && available >= 0 ? Math.round(100 * available / total) : null;
 }
 
-/** { cpuBusy, cores, memoryFree } of this machine over a sample of `sampleMs`, or null when it cannot be read (then there is no gate). */
+/** { cpuBusy, cores, memoryFree } of this machine over a sample of `sampleMs`, each share null when it cannot be read
+ * (Android hides the CPU times), or null without both (then there is no gate). */
 export async function readMachine({ sampleMs = DEFAULTS.sampleMs } = {}) {
   try {
     const before = cpus();
     await new Promise(r => setTimeout(r, sampleMs));
     const after = cpus();
     const cpuBusy = cpuBusyBetween(before, after);
-    if (cpuBusy === null) return null;
     let free = null;
     try { free = memoryFree(); } catch {}
-    return { cpuBusy, cores: after.length, memoryFree: free };
+    return cpuBusy === null && free === null ? null : { cpuBusy, cores: after.length, memoryFree: free };
   } catch {
     return null;
   }
