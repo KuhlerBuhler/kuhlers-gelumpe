@@ -95,7 +95,7 @@ Das Menü prüft, bevor es etwas überschreibt: Kopf und Startcode der blauen, d
 
 Durch diese zwei Funktionen geht jeder Flash-Zugriff der blauen. Gelesen in Korgs blauer 2.02 und in der BLECHTRIBE für die blaue.
 
-**Was du in der gestarteten blauen hast:** ihre Oszillatoren mit ihren Klängen. Die Patterns kommen aus dem Flash der roten. Der Flash ist gesperrt: WRITE für ein Pattern endet mit "Unknown Error", nach dem Ausschalten ist die Änderung weg. SOFTWARE UPDATE endet mit "Card Verify Error" und ändert nichts. Beides gemessen im Emulator.
+**Was du in der gestarteten blauen hast:** ihre Oszillatoren mit ihren Klängen. Die Patterns kommen aus dem Flash der roten. Der Flash ist gesperrt: WRITE für ein Pattern endet mit "Unknown Error". Die Taste WRITE leuchtet danach nicht mehr, weil die Firmware das Pattern vor dem Flash in ihre Bank im RAM kopiert; bis zum Ausschalten bleibt die Änderung da, danach ist sie weg. SOFTWARE UPDATE endet mit "Card Verify Error" und ändert nichts. Beides gemessen im Emulator.
 
 **Die Karte ist nicht gesperrt.** Was die blaue auf die Karte schreibt, bleibt dort: gespeicherte Einstellungen aus dem BLECH-Menü (`settings.a.bin`, `settings.b.bin`), Exporte und Änderungen an `e2sSample.all` aus SAMPLE EDIT. Die rote benutzt dieselben Dateien, sie startet danach mit den Einstellungen der blauen (gemessen im Emulator). Willst du das nicht, nimm eine eigene Karte. Von selbst schreibt die blaue beim Start keine Datei auf die Karte (gemessen im Emulator).
 
