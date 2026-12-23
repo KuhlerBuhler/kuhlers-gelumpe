@@ -43,12 +43,12 @@ export const ESX_PATHS = [...ESX_OWN,
 export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases",
   "note_assist_cases", "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases",
   "remote_cases", "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases"];
+  "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases"];
 
 // The case modules other case modules import helpers from: a change there runs the importers too
 // (test/verify-scope.test.mjs reads the imports and fails when one is missing).
 const MENU_USERS = ["menu_cases", "update_guard_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
-  "last_pattern_cases", "init_pattern_cases", "power_off_cases", "doom_loader_cases", "stereo_pad_cases", "tube_cases", "beat_eighth_cases", "ht_osc_cases", "grooves_scales_cases", "card_error_cases", "dev_mode_cases", "import_slots_cases", "lang_cases", "sample_category_cases", "sysex_cases", "ifx_idle_cases", "synth_filter_cases",
+  "last_pattern_cases", "init_pattern_cases", "power_off_cases", "stereo_pad_cases", "tube_cases", "beat_eighth_cases", "ht_osc_cases", "grooves_scales_cases", "card_error_cases", "dev_mode_cases", "import_slots_cases", "lang_cases", "sample_category_cases", "sysex_cases", "ifx_idle_cases", "synth_filter_cases",
   "tap_motion_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases", "cut_groups_cases", "paint_osc_cases", "import_preview_cases", "transfer_cases"];
 const PSWITCH_USERS = ["pswitch_cases", "tap_motion_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases",
   "synth_filter_cases", "beat_eighth_cases", "menu_cases", "remote_cases", "value_popup_cases", "cut_groups_cases", "paint_osc_cases"];
@@ -185,7 +185,6 @@ export const TABLE = [
   // the DSP stream check runs with the start scenarios on every copy
   [/^tools\/patch\/stage2_memory\.py$|^data\/patches\/stage2-memory[^/]*\.json$|^tools\/emu\/stage2_memory_check\.py$/, []],
   [/^tools\/patch\/update_guard\.py$|^data\/patches\/update-guard[^/]*\.json$|^data\/synth-map\/update-guard\.json$/, ["update_guard_cases"]],
-  [/^tools\/patch\/doom_loader\.py$|^data\/patches\/doom-loader\.json$/, ["doom_loader_cases"]],
   [/^tools\/patch\/power_off\.py$|^tools\/patch\/script_poweroff\.s$|^data\/patches\/power-off[^/]*\.json$|^data\/synth-map\/power-off\.json$/, ["power_off_cases"]],
   [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases", "blue_resampling_cases", "loadbar_synth_cases"]],
   [/^tools\/patch\/blue_resampling_dsp\.(py|s)$|^data\/patches\/blue-resampling[^/]*\.json$|^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],

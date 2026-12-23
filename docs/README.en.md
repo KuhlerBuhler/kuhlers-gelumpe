@@ -26,7 +26,6 @@ parts is in [NOTICE](../NOTICE), the rules for agents and contributors in [AGENT
 | [effekt-katalog.md](effekt-katalog.md) | The effects and modulations of the Baukasten catalog and what an effect cannot do |
 | [original-zurueck.en.md](original-zurueck.en.md) | Going back to Korg's original firmware, red and blue ([German](original-zurueck.md)) |
 | [rettung.md](rettung.md) | The Blechy page: the documented way back when a device does not start |
-| [doom-lizenz.md](doom-lizenz.md) | Doom on the card: parts, licences and what is missing for redistribution |
 | [geraetetests/](geraetetests/README.md) | Step-by-step guides to test BLECHTRIBE and the card functions on your own device |
 
 ## How it is built
@@ -70,7 +69,6 @@ Deeper explanations of how the firmware works, used by the pages above.
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Confirming a pattern change and the gap that a change has |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: voices, DSP requests, eviction, waits, checks |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample memory: upper RAM, import, PCM write paths and protection, file ownership, journal |
-| [hintergrund/doom.md](hintergrund/doom.md) | Doom on the device: start, picture, pads, sound, runtime |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: descriptor, endpoints, drivers, SysEx bottleneck |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korg's own SysEx commands, where their data lands, no path to the card |
 | [hintergrund/blackfin.md](hintergrund/blackfin.md) | The Blackfin DSP: boot, memory access, DMA, RTOS, QEMU and simulator |

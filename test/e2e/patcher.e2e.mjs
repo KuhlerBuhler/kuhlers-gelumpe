@@ -38,7 +38,7 @@ before(async () => {
     await raw("mfx-switch", "MFX 2", FREE + 0x100, "e3a00000"),
     await raw("blechtribe", "Kartenordner blechtribe", FREE + 0x200, "626c6563", true),
     { ...splashPatch(checker), name: "Blech-Startbild" },
-    await raw("doom-loader", "Doom-Lader", FREE + 0x300, "e3a00001"),
+    await raw("update-guard", "Update-Schutz", FREE + 0x300, "e3a00001"),
     await raw("script-runtime", "Plugin-Laufzeit", FREE + 0x500, "e3a00002"),
   ];
   h = await setUp(dir => {
@@ -48,11 +48,11 @@ before(async () => {
     writeFileSync(join(dir, "patches", "mfx-switch.json"), JSON.stringify(patches[1]));
     writeFileSync(join(dir, "patches", "blechtribe.json"), JSON.stringify(patches[2]));
     writeFileSync(join(dir, "blechy", "splash.json"), JSON.stringify(patches[3]));
-    writeFileSync(join(dir, "patches", "doom-loader.json"), JSON.stringify(patches[4]));
+    writeFileSync(join(dir, "patches", "update-guard.json"), JSON.stringify(patches[4]));
     writeFileSync(join(dir, "patches", "script-runtime.json"), JSON.stringify(patches[5]));
     writeFileSync(join(dir, "patches", "blech.json"), JSON.stringify({
       format: "gelumpe-patch-set", version: 1, id: "blech", name: "BLECH",
-      patches: ["data/patches/splash-editor.json", "data/patches/mfx-switch.json", "data/patches/blechtribe.json", "assets/blechy/splash.json", "data/patches/doom-loader.json", "data/patches/script-runtime.json"],
+      patches: ["data/patches/splash-editor.json", "data/patches/mfx-switch.json", "data/patches/blechtribe.json", "assets/blechy/splash.json", "data/patches/update-guard.json", "data/patches/script-runtime.json"],
     }));
     const synthPatch = { ...patches[1], id: "synth-test", name: "Synth-Testpatch", builds: ["synth"] };
     writeFileSync(join(dir, "patches", "synth-test.json"), JSON.stringify(synthPatch));
@@ -320,9 +320,6 @@ test("patcher: patching, the emulator check, then the download and the guide", a
   assert.match(await guide.locator("#cee-patch-guide-copy").textContent(), /Kopieren musst du nichts: Beim ersten Start nach dem Update fragt BLECHTRIBE, ob es deinen Ordner KORG\/hacktribe\/ nach KORG\/blechtribe\/ übernehmen soll\. MENU kopiert, EXIT startet ohne/);
   assert.match(await guide.locator("#cee-patch-guide-vsb").textContent(), /nach KORG\/hacktribe\/System\/, also in den Ordner der Firmware, die jetzt auf dem Gerät läuft, nicht nach blechtribe/);
   assert.match(await guide.locator("#cee-patch-guide-vsb").textContent(), /genau SYSTEM\.VSB heißen: Hat dein Browser sie SYSTEM \(1\)\.VSB genannt, benenn sie um\. Fehlt der Ordner System, leg ihn an, aber benenn keinen Ordner um/, "the exact file name and the folder System");
-  const doom = guide.locator("#cee-patch-guide-doom");
-  assert.match(await doom.textContent(), /Für Doom \(SHIFT \+ TAP beim Einschalten\): doom\.bin und doom\.wad laden und auf der Karte nach KORG\/blechtribe\/Doom\/ legen\./);
-  assert.deepEqual(await doom.locator("a[download]").evaluateAll(links => links.map(a => [a.getAttribute("href"), a.getAttribute("download")])), [["third_party/doom/doom.bin", "doom.bin"], ["third_party/doom/doom.wad", "doom.wad"]]);
   assert.match(text, /Sichere vorher die SD-Karte/);
   assert.ok(text.indexOf("Sichere vorher die SD-Karte") < text.indexOf("SYSTEM.VSB") && text.indexOf("DATA UTILITY") < text.indexOf("Kopieren musst du nichts"), "backup, then the file and the update, then the question at the first start");
   assert.match(text, /DATA UTILITY/);

@@ -53,7 +53,6 @@
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-changelog" data-tab="changelog" aria-controls="cee-area-changelog" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h9l4 4v14H6Z"/><path d="M14 3v5h5"/><path d="M9 12h7"/><path d="M9 16h7"/></svg><span data-i18n="nav.changelog">Changelogs</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-scripts" data-tab="scripts" aria-controls="cee-area-scripts" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 7l9-4 9 4-9 4Z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg><span data-i18n="nav.scripts">Plugins</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-baukasten" data-tab="baukasten" aria-controls="cee-area-baukasten" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 13h8v8H3Z"/><path d="M13 13h8v8h-8Z"/><path d="M8 3h8v8H8Z"/></svg><span data-i18n="nav.baukasten">Baukasten</span></button>
-          <button type="button" class="cee-nav-item" role="tab" id="cee-tab-doom" data-tab="doom" aria-controls="cee-area-doom" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 8h12a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4h-1l-2-2H9l-2 2H6a4 4 0 0 1-4-4v-1a4 4 0 0 1 4-4Z"/><path d="M7 11v3"/><path d="M5.5 12.5h3"/><path d="M16 12h.01"/><path d="M18 14h.01"/></svg><span data-i18n="nav.doom">Doom</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-features" data-tab="features" aria-controls="cee-area-features" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg><span data-i18n="nav.features">Features</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-account" hidden data-tab="account" aria-controls="cee-area-account" aria-selected="false" tabindex="-1"><span data-i18n="nav.account">Konto</span></button>
           <button type="button" class="cee-nav-item" role="tab" id="cee-tab-discord" data-tab="discord" aria-controls="cee-area-discord" aria-selected="false" tabindex="-1"><svg class="cee-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v11H9l-5 4Z"/><path d="M9 10h.01"/><path d="M15 10h.01"/></svg><span data-i18n="nav.discord">Discord</span></button>
@@ -427,53 +426,6 @@
 
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-rescue" aria-labelledby="cee-tab-rescue" tabindex="0" hidden>
         <section class="ui-section" id="cee-rescue" data-no-reveal></section>
-      </div>
-
-      <div class="ui-tabpanel" role="tabpanel" id="cee-area-doom" aria-labelledby="cee-tab-doom" tabindex="0" hidden>
-        <section class="cee-home" id="cee-doom-page" data-no-reveal>
-          <div class="cee-sec">
-            <h1 class="cee-home-title" data-i18n="doom.title">Doom</h1>
-            <p data-i18n="doom.intro">Ja, wirklich. Doom läuft auf der roten Electribe mit BLECHTRIBE, gestartet von der SD-Karte. Das Spiel ist Freedoom, die freie Fassung mit eigenen Levels und Grafiken.</p>
-          </div>
-
-          <div class="cee-sec" id="cee-doom-files">
-            <h2 data-i18n="doom.files.title">1. Dateien auf die Karte</h2>
-            <p data-i18n-html="doom.files.text">Lade beide Dateien und leg sie auf der SD-Karte in den Ordner <code>KORG/blechtribe/Doom/</code>. Gibt es den Ordner noch nicht, leg ihn an.</p>
-            <div class="actions">
-              <a class="btn cee-primary" id="cee-doom-bin" href="third_party/doom/doom.bin" download="doom.bin" data-analytics-feature="doom" data-i18n="doom.files.bin">doom.bin laden</a>
-              <a class="btn" id="cee-doom-wad" href="third_party/doom/doom.wad" download="doom.wad" data-analytics-feature="doom" data-i18n="doom.files.wad">doom.wad laden (28 MB)</a>
-            </div>
-            <p data-i18n="doom.usb.text">Ohne Kartenleser geht es auch: Ist die Electribe per USB verbunden, schreibt die App beide Dateien direkt auf ihre Karte. Das dauert ein paar Minuten.</p>
-            <div class="actions">
-              <button type="button" class="btn" id="cee-doom-usb" disabled data-i18n="doom.usb.send">Per USB auf die Electribe</button>
-            </div>
-            <p class="ui-field-help" id="cee-doom-usb-help" data-i18n="doom.usb.connect">Dafür erst im Bereich Emulator oben unter „Einstellungen“ „Echtes Gerät“ einschalten, dann verbindet sich die Electribe.</p>
-            <div class="ui-job" id="cee-doom-job" hidden></div>
-          </div>
-
-          <div class="cee-sec" id="cee-doom-start">
-            <h2 data-i18n="doom.start.title">2. Starten</h2>
-            <p data-i18n-html="doom.start.text">Karte bei ausgeschaltetem Gerät einlegen, SHIFT und TAP gedrückt halten und einschalten. Ohne die beiden Tasten startet die Electribe ganz normal. Doom braucht BLECHTRIBE aus dem <a class="cee-text-link" href="#patcher">Firmware Patcher</a>, auf der blauen Electribe gibt es Doom nicht.</p>
-          </div>
-
-          <div class="cee-sec" id="cee-doom-keys">
-            <h2 data-i18n="doom.keys.title">3. Spielen</h2>
-            <p data-i18n="doom.keys.text">Gesteuert wird mit den Pads:</p>
-            <ul>
-              <li data-i18n="doom.keys.move">Pad 2 vor, Pad 10 zurück</li>
-              <li data-i18n="doom.keys.turn">Pad 9 und 11 drehen, Pad 1 und 3 seitwärts</li>
-              <li data-i18n="doom.keys.fire">Pad 16 schießen, Pad 8 Türen und Schalter</li>
-              <li data-i18n="doom.keys.run">Pad 15 rennen, Pad 7 nächste Waffe</li>
-            </ul>
-            <p data-i18n="doom.keys.quit">Beenden: Am Gerät schaltet Ein/Aus Doom bisher nicht aus, das kommt mit dem nächsten Update. Bis dahin Netzteil ziehen oder Batterien raus, beim nächsten Einschalten ohne SHIFT und TAP startet die Electribe ganz normal.</p>
-          </div>
-
-          <div class="cee-sec" id="cee-doom-error">
-            <h2 data-i18n="doom.error.title">Wenn DOOM ERROR kommt</h2>
-            <p data-i18n-html="doom.error.text">Dann fehlt eine Datei, sie ist unvollständig oder die Karte ist nicht lesbar. Ausschalten, die Dateien nochmal laden und auf die Karte kopieren, dann neu starten. Mehr dazu bei <a class="cee-text-link" href="#rescue">Blechy</a>.</p>
-            <p><a class="cee-text-link" id="cee-doom-licences" href="third_party/doom/README.md" target="_blank" rel="noopener noreferrer" data-i18n="doom.licences">Quellen und Lizenzen</a></p>
-          </div>
-        </section>
       </div>
 
       <div class="ui-tabpanel" role="tabpanel" id="cee-area-about" aria-labelledby="cee-tab-about" tabindex="0" hidden>

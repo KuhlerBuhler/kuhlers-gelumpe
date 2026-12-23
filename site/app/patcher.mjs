@@ -21,7 +21,7 @@ import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
 import { isZip, unzipEntry } from "../../src/zip.mjs";
-import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, DOOM_FOLDER, DOOM_FILES, hasDoom, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
+import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
 import { testFailure } from "../../data/rescue.mjs";
 import { RESCUE_EVENT } from "./rescue.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -1224,22 +1224,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     const copy = (key) => el("li", { id: "cee-patch-guide-copy" }, tNodes(key, {
       from: el("code", { textContent: old }), to: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }), reads: el("code", { textContent: `KORG/${BLECH_FOLDER}/` }),
     }));
-    const doomFile = file => {
-      const link = el("a", { className: "cee-text-link", href: file, download: file.split("/").pop(), textContent: file.split("/").pop() });
-      link.dataset.analyticsFeature = "doom";
-      return link;
-    };
     done.replaceChildren(
       el("h2", { textContent: t("patcher.done.title") }),
       ...[saved].filter(Boolean),
       el("ol", { className: "cee-patch-guide" }, [
         backup,
         moves && !asks ? copy("patcher.done.copy") : null,
-        blech && hasDoom(blech) ? el("li", { id: "cee-patch-guide-doom" }, tNodes("patcher.done.doom", {
-          files: DOOM_FILES.flatMap((file, i) => [i ? t("patcher.done.doom.and") : "", doomFile(file)]),
-          folder: el("code", { textContent: DOOM_FOLDER }),
-          licences: el("a", { className: "cee-text-link", id: "cee-patch-doom-licences", href: "third_party/doom/README.md", target: "_blank", rel: "noopener noreferrer", textContent: t("patcher.done.doom.licences") }),
-        })) : null,
         el("li", { id: "cee-patch-guide-vsb" }, way === "sd" ? onCard() : tNodes(way === "usb" ? "patcher.done.usb.vsb" : moves ? "patcher.done.vsb.moved" : "patcher.done.vsb", { file: el("code", { textContent: "SYSTEM.VSB" }), folder: el("code", { textContent: folder }) })),
         way === "usb" ? null : el("li", { textContent: t("patcher.done.insert") }),
         way !== "usb" && folder === "KORG/electribe/System/" ? el("li", { textContent: t("patcher.done.only") }) : null,

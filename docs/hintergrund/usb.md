@@ -115,7 +115,7 @@ Ein `usbfile.py put` eines ganzen SYSTEM.VSB (2 MiB) braucht so 77 s Gerätezeit
 Schreibt der Rechner eine Datei auf die Karte, füllt ein Kasten das ganze Display: `TRANSFER:`, darunter der Dateiname,
 ein rechteckiger Balken und die Prozent (`tools/patch/script_transfer.s`, rot, Hacktribe und blau). **im Emulator gemessen**, wo nichts anderes steht:
 
-- **Name:** aus den Merkbits von FILE BEGIN (`SYSTEM.VSB`, `ORIGINAL.BIN`, `e2sFx.all`, `e2sSample.all`, `doom.bin`, `doom.wad`)
+- **Name:** aus den Merkbits von FILE BEGIN (`SYSTEM.VSB`, `ORIGINAL.BIN`, `e2sFx.all`, `e2sSample.all`)
   oder aus PLUGIN BEGIN mit seiner Endung (`.blech`, `.VSB`, `.bmp`, `.blla`).
   Platz sind 122 Pixel, ein breiterer Name endet am Rand.
 - **Prozent:** ein BEGIN trägt nur seinen Block. Die Gesamtgröße schickt der Rechner vorher mit TRANSFER (`0x77`, Antwort `0x7F`);

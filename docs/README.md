@@ -19,7 +19,6 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | [effekt-katalog.md](effekt-katalog.md) | Die Effekte und Modulationen des Baukasten-Katalogs und was ein Effekt nicht kann |
 | [original-zurueck.md](original-zurueck.md) | Zurück zu Korgs Original-Firmware, rot und blau ([English](original-zurueck.en.md)) |
 | [rettung.md](rettung.md) | Die Blechy-Seite: der dokumentierte Rückweg, wenn ein Gerät nicht startet |
-| [doom-lizenz.md](doom-lizenz.md) | Doom auf der Karte: Teile, Lizenzen und was für eine Weitergabe fehlt |
 | [geraetetests/](geraetetests/README.md) | Schritt-für-Schritt-Anleitungen, um BLECHTRIBE und die Kartenfunktionen am eigenen Gerät zu testen |
 
 ## Wie es gebaut ist
@@ -63,7 +62,6 @@ Tiefere Erklärungen dazu, wie die Firmware arbeitet. Die Seiten oben stützen s
 | [hintergrund/patternwechsel.md](hintergrund/patternwechsel.md) | Einen Pattern-Wechsel bestätigen und die Lücke, die ein Wechsel hat |
 | [hintergrund/sample-swap.md](hintergrund/sample-swap.md) | Sample Swap: Stimmen, DSP-Anfragen, Verdrängen, Warten, Prüfungen |
 | [hintergrund/sample-speicher.md](hintergrund/sample-speicher.md) | Sample-Speicher: oberes RAM, Import, PCM-Schreibwege und Schutz, Dateibesitz, Journal |
-| [hintergrund/doom.md](hintergrund/doom.md) | Doom auf dem Gerät: Start, Bild, Pads, Ton, Laufzeit |
 | [hintergrund/usb.md](hintergrund/usb.md) | USB: Deskriptor, Endpoints, Treiber, Engpass SysEx |
 | [hintergrund/korg-sysex.md](hintergrund/korg-sysex.md) | Korgs eigene SysEx-Befehle, wohin ihre Daten gehen, kein Weg auf die Karte |
 | [hintergrund/blackfin.md](hintergrund/blackfin.md) | Der Blackfin-DSP: Boot, Speicherzugriffe, DMA, RTOS, QEMU und Simulator |

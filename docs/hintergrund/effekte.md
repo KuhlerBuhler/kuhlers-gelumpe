@@ -21,9 +21,9 @@ Die App liest die Effekt-Sammeldatei `KORG/blechtribe/Presets/e2sFx.all` von der
   Fehlt die Datei: Status 6.
 - **gemessen (Emulator, Hacktribe und Korg Original, `fx_read_cases` in `tools/emu/sysex_cases.py`):** `fx_read` (66313 Byte, Größe stimmt,
   in 3 Blöcken gleich zurückgelesen), `fx_read_tail` (READ über das Ende gibt die letzten 100 Byte), `fx_write_refused` (Status 3, Datei
-  unverändert), `fx_missing` (Status 6). `doom_refusals` liest mit den Bits 31, 30 und 29, weiter Status 3.
+  unverändert), `fx_missing` (Status 6). `bit29_refusals` liest mit Bit 29 allein, mit 31 und 29 und mit 31, 30 und 29: Status 3.
 - **Code-Bereiche:** der zweite Code-Bereich (Sample-Befehle ab `0xC017B950`) ist auf der blauen bis `0xC017C000` voll, dort beginnen die
-  Preset-Tabellen. `doom_path`, die Doom-Namen und der neue Pfad liegen im Hauptbereich: der endet bei `0xC0172F0C` (`0xe0c` von `0xf00`
+  Preset-Tabellen. Der Pfad von `e2sFx.all` liegt im Hauptbereich: der endet bei `0xC0172F0C` (`0xe0c` von `0xf00`
   Byte), der zweite bei `0xC017BF6C`, auf der blauen bei `0xC017BF90`.
 - **Offen:** am Gerät lesen, sobald eine Firmware mit dem Patch auf der Karte ist. Blau: gleicher Code, nicht ausgeführt. Die App hat
   noch keinen Knopf dafür.
@@ -221,8 +221,7 @@ Die Karte dieser Stellen kann auch in `data/synth-map` stehen.
 Einstellungen, Blechy, Kartenplugins, Seitenzahl. Der Wrapper stellt Register und Flags wieder her, führt den verschobenen Befehl
 `ldrb r3,[r4,#4]` aus und setzt bei `0xC0028174` fort.
 
-**Warum der Doom-Lader nicht auf blau läuft:** der native Aufruf bei der Sampler-Adresse `0xC00005A0` ist auf blau nicht bestätigt, und das
-geladene Programm enthält Sampler-Adressen und den Ordner `blechtribe`. Die Ladebalken- und Sample-Fehler-Funktionen sind dort nicht nötig,
+Die Ladebalken- und Sample-Fehler-Funktionen sind dort nicht nötig,
 weil die blaue Firmware keinen Sample-Lader hat (sie hat einen eigenen PCM-Ladebalken); die Synth-Filter sind schon da.
 
 Quelle: Messung 2026-10-16/synth-start-haken, Messung 2026-10-16/blech-synth

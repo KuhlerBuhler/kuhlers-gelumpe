@@ -17,7 +17,7 @@ const esx = "tools/esx/emu";
 const read = rel => readFileSync(`${root}${rel}`, "utf8");
 const folder = rel => posix.normalize(rel).replace(/\/$/, "");
 
-/** The repository folder a sys.path expression of a module in `dir` names, e.g. ROOT / "tools" / "doom". ROOT is the
+/** The repository folder a sys.path expression of a module in `dir` names, e.g. ROOT / "tools" / "patch". ROOT is the
  * repository. */
 function folderOf(expr, dir = emu) {
   const m = /^(ROOT|Path\(__file__\)(?:\.resolve\(\))?\.(?:parent|parents\[(\d)\]))((?:\s*\/\s*(?:"[^"]+"|'[^']+'))*)$/.exec(expr.trim());
@@ -149,7 +149,7 @@ test("the smoke's ESX-1 firmware has the sizes the service takes, and the smoke 
 });
 
 test("the folder test reads the forms the case modules use", () => {
-  assert.equal(folderOf('ROOT / "tools" / "doom"'), "tools/doom");
+  assert.equal(folderOf('ROOT / "tools" / "patch"'), "tools/patch");
   assert.equal(folderOf('ROOT / "tools/patch"'), "tools/patch");
   assert.equal(folderOf("ROOT"), ".");
   assert.equal(folderOf("Path(__file__).parent"), "tools/emu");
@@ -204,7 +204,7 @@ test("build-sidecar compiles the emulator's inner loop and bundles it with its s
 // Frozen, a module's __file__ sits in PyInstaller's temporary folder (on Windows %LOCALAPPDATA%\Temp\_MEIxxxx\mod.py), so
 // Path(__file__).resolve().parents[2] is %LOCALAPPDATA% and a data file read from there is missing (issue #782: the
 // preset cases looked for AppData\Local\data\patches\fx-catalog.json). The bundle's data files sit under sys._MEIPASS.
-const FOLDERS = ["tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device"];
+const FOLDERS = ["tools/emu", "tools/patch", "tools/dsp", "tools/device"];
 // Reached through an import, never called by the service: remote_press.panel_names serves the device command line only.
 const DEVICE_ONLY = new Set(['tools/device/remote_press.py: text = (Path(__file__).resolve().parents[2] / "data" / "panel.mjs").read_text()']);
 
@@ -272,8 +272,7 @@ test("the modules the emulator loads from other folders say that they are GPL-2.
   const patch = readdirSync(`${root}tools/patch`).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `tools/patch/${f}`);
   const loaded = [...serviceModules().filter(rel => !rel.startsWith(`${emu}/`)), ...patch];
   assert.ok(loaded.includes("tools/patch/synthaddr.py"), "the module walk reaches tools/patch");
-  // artifacts.py: NOTICE, "Other GPL files outside tools/emu".
-  const wrong = loaded.filter(rel => rel !== "tools/doom/artifacts.py" && !/^# SPDX-License-Identifier: GPL-2\.0-(only|or-later)$/m.test(read(rel)));
+  const wrong = loaded.filter(rel => !/^# SPDX-License-Identifier: GPL-2\.0-(only|or-later)$/m.test(read(rel)));
   assert.deepEqual(wrong, []);
 });
 
