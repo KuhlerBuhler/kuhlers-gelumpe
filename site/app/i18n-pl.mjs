@@ -1589,7 +1589,6 @@ export default {
   "emu.running": "Firmware działa.",
   "emu.off": "Electribe jest wyłączona.",
   "emu.esx.off": "ESX-1 jest wyłączona.",
-  "emu.esx.mobile": "ESX-1 działa tylko w emulatorze aplikacji na komputerze.",
   "emu.notStarted": "Emulator jeszcze nie wystartował.",
   "emu.lost.app": "Emulator już nie odpowiada. Aplikacja uruchamia go ponownie, zaraz pójdzie dalej.",
   "emu.lost.page": "Emulator już nie odpowiada. Gdy znów ruszy, tu pójdzie dalej samo. Czy npm start nadal działa?",

@@ -1589,7 +1589,6 @@ export default {
   "emu.running": "Firmware běží.",
   "emu.off": "Electribe je vypnutá.",
   "emu.esx.off": "ESX-1 je vypnutá.",
-  "emu.esx.mobile": "ESX-1 běží v emulátoru jen v aplikaci na počítači.",
   "emu.notStarted": "Emulátor ještě nenastartoval.",
   "emu.lost.app": "Emulátor už neodpovídá. Aplikace ho spouští znovu, za chvíli to půjde dál.",
   "emu.lost.page": "Emulátor už neodpovídá. Jakmile znovu poběží, tady to půjde dál samo. Běží npm start ještě?",

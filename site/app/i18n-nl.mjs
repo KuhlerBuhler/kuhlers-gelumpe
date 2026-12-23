@@ -1589,7 +1589,6 @@ export default {
   "emu.running": "De firmware draait.",
   "emu.off": "De Electribe is uit.",
   "emu.esx.off": "De ESX-1 is uit.",
-  "emu.esx.mobile": "De ESX-1 draait alleen in de emulator van de app op de computer.",
   "emu.notStarted": "De emulator is nog niet gestart.",
   "emu.lost.app": "De emulator antwoordt niet meer. De app start hem opnieuw, zo gaat het verder.",
   "emu.lost.page": "De emulator antwoordt niet meer. Zodra hij weer draait, gaat het hier vanzelf verder. Draait npm start nog?",

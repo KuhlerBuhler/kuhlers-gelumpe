@@ -1588,7 +1588,6 @@ export default {
   "emu.running": "Il firmware gira.",
   "emu.off": "L'Electribe è spenta.",
   "emu.esx.off": "L'ESX-1 è spenta.",
-  "emu.esx.mobile": "La ESX-1 funziona solo nell'emulatore dell'app sul computer.",
   "emu.notStarted": "L'emulatore non è ancora stato avviato.",
   "emu.lost.app": "L'emulatore non risponde più. L'app lo riavvia, tra poco si riparte.",
   "emu.lost.page": "L'emulatore non risponde più. Appena riparte, qui si riprende da solo. npm start è ancora in esecuzione?",
