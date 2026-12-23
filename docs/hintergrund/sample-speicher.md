@@ -433,8 +433,8 @@ Quelle: Messung 2026-11-17/sample-kategorie-wave. Weiteres zu freien Plätzen: [
 
 ## 11. Ordner Media
 
-(Gemessen im Emulator, Quelle: Messung 2026-11-14/media-ordner; Näheres zur Ladeanimation in [ladeanimation.md](ladeanimation.md).) Das
-IMPORT-Menü listet zuerst `Media/`, dann das Wurzelverzeichnis. `media_write` schreibt einen 62-Byte-Kopf und legt fehlende Ordner mit
+(Gemessen im Emulator, Quelle: Messung 2026-11-14/media-ordner; Näheres zur Ladeanimation in [ladeanimation.md](ladeanimation.md).) SPLASH
+IMPORT listet die `.bmp`-Dateien in `Media/` außer `splash.bmp`, das Wurzelverzeichnis nicht ([startbild-editor.md](startbild-editor.md)). `media_write` schreibt einen 62-Byte-Kopf und legt fehlende Ordner mit
 `f_mkdir` an. `media_get` und `media_set` (`+4`/`+8`) lesen und schreiben Byte 14 über `f_open`, `f_lseek` und `f_write` von einem Byte,
 ohne die Datei neu zu schreiben (das 2.02-FatFs hat kein `f_truncate`).
 

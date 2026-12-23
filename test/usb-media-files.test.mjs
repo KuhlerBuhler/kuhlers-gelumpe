@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeviceSession } from "../src/session.mjs";
-import { mediaFileParts, mediaOverUsb, storeMediaFile } from "../src/usb-update.mjs";
+import { mediaFileParts, mediaOverUsb, splashFileName, storeMediaFile } from "../src/usb-update.mjs";
 import { BLECH, blechFolderList } from "../src/protocol.mjs";
 import { simPort } from "./helpers.mjs";
 
@@ -22,6 +22,22 @@ test("only a plain name with .bmp or .blla is a file of the Media folder", () =>
   assert.deepEqual(mediaFileParts("splash.bmp"), { name: "splash", blla: false });
   assert.deepEqual(mediaFileParts("loading.BLLA"), { name: "loading", blla: true });
   for (const bad of ["SYSTEM.VSB", "../splash.bmp", "a.b.bmp", "splash", ".bmp", `${"x".repeat(17)}.bmp`, "e2sSample.all"]) assert.equal(mediaFileParts(bad), null, bad);
+});
+
+test("a start image is named after its picture, as the device takes a Media file, and never splash.bmp", () => {
+  assert.equal(splashFileName("BLECHTRIBE"), "BLECHTRIBE.bmp");
+  assert.equal(splashFileName("hardtekk"), "hardtekk.bmp");
+  assert.equal(splashFileName("Rules for Terror"), "Rules-for-Terror.bmp");
+  assert.equal(splashFileName("Blechy winkt"), "Blechy-winkt.bmp");
+  assert.equal(splashFileName("Grüße"), "Grusse.bmp");
+  assert.equal(splashFileName("blechtribe EMX/ESX"), "blechtribe-EMXES.bmp");
+  assert.equal(splashFileName("x".repeat(30)), `${"x".repeat(BLECH.NAME_MAX)}.bmp`);
+  assert.equal(splashFileName("splash"), "splash-1.bmp");
+  assert.equal(splashFileName("SPLASH"), "SPLASH-1.bmp");
+  assert.equal(splashFileName("  "), "picture.bmp");
+  assert.equal(splashFileName("日本"), "picture.bmp");
+  assert.equal(splashFileName(undefined), "picture.bmp");
+  for (const title of ["BLECHTRIBE", "splash", "x".repeat(30), "日本", "a.b/c d"]) assert.ok(mediaFileParts(splashFileName(title)), title);
 });
 
 test("the start image and the loading animation go into Media, the folder is made, nothing else of the card changes", async () => {

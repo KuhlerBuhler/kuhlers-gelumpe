@@ -1,11 +1,12 @@
-/** The Startbild page: any picture to splash.bmp in the card's Media folder, which the firmware takes at the start. Logic: src/splash-bmp.mjs. */
+/** The Startbild page: any picture to <name>.bmp in the card's Media folder, where SPLASH IMPORT on the device takes it. Logic: src/splash-bmp.mjs. */
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
 import { saveFile } from "./save-file.mjs";
 import { writeMedia } from "./card-access.mjs";
 import { mediaUsbButton } from "./media-usb.mjs";
 import { toastFor } from "./toast.mjs";
-import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FILE, SPLASH_FOLDER } from "../../src/splash-bmp.mjs";
+import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FOLDER } from "../../src/splash-bmp.mjs";
+import { splashFileName } from "../../src/usb-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { loadingAnimSection } from "./loading-anim.mjs";
 import { icon } from "./icons.mjs";
@@ -47,7 +48,7 @@ export const unpackBits = text => Uint8Array.from({ length: SPLASH_W * SPLASH_H 
 const readOwn = () => { try { return JSON.parse(localStorage.getItem(OWN) ?? "[]"); } catch { return []; } };
 const writeOwn = list => { try { localStorage.setItem(OWN, JSON.stringify(list)); return true; } catch { return false; } };
 
-function saveBmp(pixels, name = SPLASH_FILE) {
+function saveBmp(pixels, name) {
   saveFile(encodeBmp(pixels), name, { type: "image/bmp", analytics: { feature: "splash", item_id: "custom" } });
 }
 
@@ -152,27 +153,29 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   dither.input.addEventListener("change", render);
   invert.input.addEventListener("change", render);
 
-  const download = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-download", textContent: t("common.download", { file: SPLASH_FILE }), disabled: true });
-  download.addEventListener("click", () => { if (pixels) saveBmp(pixels); });
+  let pictureName = "";
+  const editorFile = () => splashFileName(pictureName);
+  const download = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-download", textContent: t("common.download", { file: editorFile() }), disabled: true });
+  download.addEventListener("click", () => { if (pixels) saveBmp(pixels, editorFile()); });
   const toCard = el("button", { type: "button", className: "btn", id: "cee-splash-write", disabled: true }, [icon("folder"), t("splash.write")]);
   toCard.addEventListener("click", async () => {
     if (!pixels) return;
     const bytes = encodeBmp(pixels);
+    const file = editorFile();
     const finish = beginTransfer({ feature: "splash", route: "sd" });
     try {
-      const done = await writeMedia(SPLASH_FILE, bytes);
+      const done = await writeMedia(file, bytes);
       finish(done === "written" ? "success" : done === "cancelled" ? "cancelled" : "unavailable");
-      if (done === "written") toast(t("splash.written", { file: SPLASH_FILE, folder: SPLASH_FOLDER }), "ok");
-      else if (done === "readonly") { toast(t("splash.readonly", { folder: SPLASH_FOLDER }), "info"); saveBmp(pixels); }
+      if (done === "written") toast(t("splash.written", { file, folder: SPLASH_FOLDER }), "ok");
+      else if (done === "readonly") { toast(t("splash.readonly", { folder: SPLASH_FOLDER }), "info"); saveBmp(pixels, file); }
     } catch (e) {
       finish("error", { error_code: "failed" });
       toast(t("splash.writeFailed", { error: e?.message ?? String(e) }), "error");
     }
   });
-  const usb = mediaUsbButton({ id: "cee-splash-usb", file: SPLASH_FILE, bytes: () => (pixels ? encodeBmp(pixels) : null), session, enabled: () => !toCard.disabled, toast, done: () => t("splash.usbWritten", { file: SPLASH_FILE }) });
+  const usb = mediaUsbButton({ id: "cee-splash-usb", file: editorFile, bytes: () => (pixels ? encodeBmp(pixels) : null), session, enabled: () => !toCard.disabled, toast, done: file => t("splash.usbWritten", { file }) });
   let detailUsb = null;
   const keep = el("button", { type: "button", className: "btn", id: "cee-splash-keep", textContent: t("splash.keep"), disabled: true });
-  let pictureName = "";
   keep.addEventListener("click", () => {
     if (!pixels) return;
     const list = readOwn();
@@ -223,6 +226,7 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   const dropZone = dropzoneClear(fileInput, () => {
     picture = null;
     pictureName = "";
+    download.textContent = t("common.download", { file: editorFile() });
     document.getElementById("cee-splash-work").hidden = true;
     download.disabled = true;
     toCard.disabled = true;
@@ -234,7 +238,7 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   const back = id => el("button", { type: "button", className: "cee-text-link cee-detail-back", id, textContent: t("splash.back"), onclick: () => show("gallery") });
   const makeOwn = el("button", { type: "button", className: "btn", id: "cee-splash-make", textContent: t("splash.make"), onclick: () => show("editor") });
   const steps = () => el("ol", { className: "cee-splash-steps" }, [
-    el("li", {}, tNodes("splash.step.copy", { file: el("code", { textContent: SPLASH_FILE }), folder: el("code", { textContent: SPLASH_FOLDER }) })),
+    el("li", {}, tNodes("splash.step.copy", { folder: el("code", { textContent: SPLASH_FOLDER }) })),
     el("li", { textContent: t("splash.step.import") }),
     el("li", { textContent: t("splash.step.see") }),
     el("li", {}, tNodes("splash.step.viewer", { folder: el("code", { textContent: SPLASH_FOLDER }) })),
@@ -281,8 +285,9 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   function openDetail(item, own) {
     const big = thumb(item);
     big.classList.add("cee-splash-big");
-    const get = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-detail-download", textContent: t("common.download", { file: SPLASH_FILE }) });
-    get.addEventListener("click", async () => saveBmp(await ready(item)));
+    const file = splashFileName(item.title);
+    const get = el("button", { type: "button", className: "btn cee-primary", id: "cee-splash-detail-download", textContent: t("common.download", { file }) });
+    get.addEventListener("click", async () => saveBmp(await ready(item), file));
     const edit = el("button", { type: "button", className: "btn", id: "cee-splash-detail-edit", textContent: t("common.edit") });
     edit.addEventListener("click", async () => {
       const p = await ready(item);
@@ -293,7 +298,7 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
       g.putImageData(img, 0, 0);
       open(c, item.title);
     });
-    detailUsb = mediaUsbButton({ id: "cee-splash-detail-usb", file: SPLASH_FILE, bytes: async () => encodeBmp(await ready(item)), session, toast, done: () => t("splash.usbWritten", { file: SPLASH_FILE }) });
+    detailUsb = mediaUsbButton({ id: "cee-splash-detail-usb", file, bytes: async () => encodeBmp(await ready(item)), session, toast, done: () => t("splash.usbWritten", { file }) });
     const actions = [get, detailUsb.node, edit];
     if (own) {
       const remove = el("button", { type: "button", className: "btn", id: "cee-splash-detail-remove", textContent: t("common.remove") });
@@ -306,7 +311,7 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
       el("dl", { className: "cee-detail-facts" }, [
         el("dt", { textContent: t("plugins.by") }), el("dd", {}, creatorName(item.creator) ?? (own ? t("splash.ownTag") : "?")),
         ...(tag && !own ? [el("dt", { textContent: t("splash.fact.kind") }), el("dd", { textContent: tag })] : []),
-        el("dt", { textContent: t("splash.fact.size") }), el("dd", { textContent: t("splash.fact.sizeValue", { file: SPLASH_FILE }) }),
+        el("dt", { textContent: t("splash.fact.size") }), el("dd", { textContent: t("splash.fact.sizeValue", { file }) }),
       ]),
       el("div", { className: "actions" }, actions),
     ]));
@@ -322,6 +327,7 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   function open(img, name) {
     picture = img;
     pictureName = name;
+    download.textContent = t("common.download", { file: editorFile() });
     editorTitle.textContent = name;
     show("editor");
     files.textContent = name;
