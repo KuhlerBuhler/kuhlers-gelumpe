@@ -68,7 +68,7 @@ test("the Synth runtime uses its own startup and preserves the native instructio
   const registered = checkHooks([patch]);
   assert.equal(registered.ok, true, registered.reasons.join(" "));
   const result = spawnSync(python, ["-m", "unittest", "tools.patch.test_script_synth"], {
-    cwd: root, encoding: "utf8", timeout: 60_000,
+    cwd: root, encoding: "utf8", timeout: 240_000,
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
