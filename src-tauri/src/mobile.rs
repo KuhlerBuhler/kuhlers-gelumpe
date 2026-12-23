@@ -113,7 +113,8 @@ pub fn run() {
             crate::emulator::emulator_start,
             crate::emulator::emulator_stop,
             crate::emulator::emulator_ended,
-            crate::emulator::emulator_card
+            crate::emulator::emulator_card,
+            crate::emulator::emulator_log
         ])
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())

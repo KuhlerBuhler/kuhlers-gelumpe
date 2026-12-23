@@ -497,6 +497,7 @@ export default {
   "sd.emuSilent": "Emulátor na portu {port} neodpovídá. Běží npm start ještě?",
   "sd.emuStatus": "Emulátor odpovídá: {status}.",
   "sd.openCard": "Otevřít SD kartu",
+  "sd.shareLog": "Sdílet protokol emulátoru",
   "sd.openReadOnly": "Karta je vložená, její soubory lze teď jen číst. Pro změny ji nejdřív vyjmi.",
   "sd.cardIn": "Karta vložena",
   "sd.title": "SD karta",
