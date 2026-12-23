@@ -41,7 +41,8 @@ Die ESX-1 hat ihre eigenen Ordner, in derselben Form wie die Werkzeuge der Elect
 | `test/esx-emulator-service.test.mjs` | der Dienst mit der eigenen Firmware, in `npm run test:emu` | `test/emulator-session.test.mjs`, `test/emulator-flash.test.mjs` |
 | `test/esx-emulator-update.test.mjs` | die Probe eines Updates über den Dienst mit der eigenen Firmware, in `npm run test:emu` | `test/emulator-update.test.mjs` |
 | `site/app/panel-esx.mjs` | die Front der ESX-1 in der Seite, die Seite selbst in `site/app/emulator.mjs` | `site/app/panel.mjs` |
-| `site/app/esx-art.mjs` | die ESX-1 in Linien für die Karte des Emulators auf der Startseite | `site/app/e2-art.mjs` |
+| `site/app/esx-layout.mjs` | wo auf der Zeichnung was sitzt, für die Front und für `esx-art.mjs` | die Zahlen in `site/app/panel.mjs` |
+| `site/app/esx-art.mjs` | die ESX-1 in Linien für die Wahl des Geräts im Patcher | `site/app/e2-art.mjs` |
 | `data/panel-esx.mjs` | Tasten, LEDs, Regler und Symbole des Displays mit ihren Belegen | `data/panel.mjs` |
 | `test/panel-esx.test.mjs`, `test/e2e/emulator-esx.e2e.mjs` | die Tabelle der Front, die Seite gegen einen nachgestellten Dienst | `test/panel.test.mjs`, `test/e2e/support/emulator-suite.mjs` |
 | `site/app/patcher-esx.mjs`, `test/e2e/patcher-esx.e2e.mjs` | der Weg der ESX-1 auf der Seite Patcher ([Die Seite Patcher](esx-patcher.md#die-seite-patcher)) und sein Test gegen die nachgestellten Dienste | `site/app/patcher.mjs`, `test/e2e/patcher.e2e.mjs` |
@@ -589,9 +590,9 @@ werden, während ein Part oder ein Step dazukommt (eine Maus hält nur eine Tast
 gehalten wirken sie wie am Gerät. Die
 zwölf Drehregler mit Mausrad, Ziehen oder Pfeiltasten (die Seite zeigt 0 bis 127 und schickt 0 bis 1023), ein Klick öffnet das Feld für den Wert; der Slider
 genauso, als Schieber gezeichnet; das Ribbon mit Ziehen oder Leertaste plus Pfeiltasten (berührt unten 0 bis oben
-832, losgelassen 1023); der Effect-Schalter in 16 Stellungen, sein Name steht darunter; der Drehgeber endlos, ein
+832, losgelassen 1023); der Effect-Schalter in 16 Stellungen, die Namen der Effekte stehen um ihn herum, der gewählte hell; der Drehgeber endlos, ein
 Schritt je Rastung. MASTER VOLUME, TUBE GAIN und AUDIO IN LEVEL sind gezeichnet und schicken nichts: Keine Firmware
-liest sie. Welche Zahl zu welchem Bedienelement gehört, steht in `data/panel-esx.mjs`. Die Seite schickt jedes
+liest sie. Die beiden Röhren im Fenster oben glühen, solange die ESX-1 läuft. Welche Zahl zu welchem Bedienelement gehört, steht in `data/panel-esx.mjs`. Die Seite schickt jedes
 Drücken und Loslassen in seiner Reihenfolge und verlängert nichts, wie bei der Electribe 2; dass ein Klick lang genug
 gedrückt ist, macht der Dienst (oben). **Gemessen im Emulator** über die Seite: ein Klick auf GLOBAL öffnet `Metronom`,
 PART MUTE eingerastet plus ein Part schaltet dessen Balken im Display um.
@@ -1021,8 +1022,8 @@ mit seinen Symbolen, Tasten, Regler, Drehgeber, Effect-Schalter und Ribbon, LEDs
 Ausschalten kommt dort wie beim Dienst nach dem Ereignis `status`), PART MUTE, SOLO und PATTERN SET eingerastet mit
 einem Part oder Step, Tasten, die bei ausgeschalteter ESX-1 für den Start gehalten werden (`held`, SHIFT und die
 einrastenden Tasten bleiben danach Schalter mit `aria-pressed`), eine fehlende, beschädigte oder falsche Datei, die geschlossenen Seiten des Editors, die
-SmartMedia-Karte im Zahnrad-Menü, das Neuladen, ein Link mit nur einem der beiden Dienste, eine angeschlossene
-Electribe 2 und die Karte des Emulators auf der Startseite; dazu `test/e2e/patcher-esx.e2e.mjs`, die ESX-1 auf der Seite
+SmartMedia-Karte im Zahnrad-Menü, das Neuladen, ein Link mit nur einem der beiden Dienste und eine angeschlossene
+Electribe 2; dazu `test/e2e/patcher-esx.e2e.mjs`, die ESX-1 auf der Seite
 Patcher ([Die Seite Patcher](esx-patcher.md#die-seite-patcher)). Dass ein Klick das OS erreicht und das Loslassen von
 Ein/Aus nie scheitert, prüft `tools/esx/emu/test_server.py`.
 
@@ -1295,8 +1296,8 @@ Kern braucht. In der CI (`CI=true`) und mit `ESX_EMU_REQUIRED=1` ist ein fehlend
 In GitHub laufen die drei Testdateien mit Firmware (der zweite Befehl oben) und `check.py` mit Korgs OS als eigener
 Kopie im Workflow "Verify patches", Job `verify-esx` (`.github/workflows/esx-firmware-check.yml`), wie die Prüfung der
 Electribe 2 in `firmware-check.yml`: bei jedem Pull Request, der etwas ändert, woraus diese Prüfung besteht
-(`ESX_PATHS` in `tools/ci/verify-scope.mjs`, mit den Bausteinen aus `tools/emu`, die ihre Werkzeuge laden), bei jedem
-Push nach `develop`, der den Workflow startet, und vor jedem Release ([Entwicklung](development.md#release)). Die drei
+(`ESX_PATHS` in `tools/ci/verify-scope.mjs`, mit den Bausteinen aus `tools/emu`, die ihre Werkzeuge laden), bei einem
+Push nach `develop`, dessen Pull Request nicht schon dieselben Dateien geprüft hat, und vor jedem Release ([Entwicklung](development.md#release)). Die drei
 Dateien lädt er über die Secrets `ESX_BFS_URL`, `ESX_BSS_URL` und `ESX_BDS_URL` und prüft sie gegen ihre SHA-256 in
 `tools/ci/firmware-matrix.mjs` (Bootloader 1.01, OS 1.02, DSP-Programm 1.02); in ein Artefakt oder einen Cache geht
 keine. Ohne die drei Secrets scheitert der Job mit "firmware download secret is

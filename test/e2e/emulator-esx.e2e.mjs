@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, sdMenu, go } from "./harness.mjs";
+import { setUp, sdMenu, connectReal, disconnectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, fakeEsxService, TOKEN, ESX_TOKEN } from "./support/fake-emu.mjs";
 import { makeEsxPart, makeFirmware } from "../helpers.mjs";
@@ -372,17 +372,14 @@ test("esx: with a real Electribe 2 connected, the ESX-1's front still runs the e
   const page = await h.page({ device: true });
   await page.goto(link());
   await page.evaluate(() => window.__ceeStubReady);
-  await go(page, "device");
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
-  await go(page, "emu");
+  await connectReal(page);
+  await disconnectReal(page);
   await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
   await page.locator("#cee-esx").waitFor();
   await page.click("#cee-esx-power");
   await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power === "on");
   assert.deepEqual([...esx.seen.firmwareBody], [...FILES.BFS, ...FILES.BSS, ...FILES.BDS]);
-  await go(page, "device");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();                    // the switch to the emulator ended the real session, connecting is offered again
+  assert.equal(await page.locator("#cee-mode-switch").isChecked(), false, "the real device stays disconnected");
   assert.deepEqual(page.errors, []);
 });
 
@@ -403,12 +400,21 @@ test("esx: without the ESX-1's service the card says how to start it", async () 
   }
 });
 
-test("esx: the start page's emulator card draws the ESX-1, not the Electribe 2", async () => {
+test("esx: on a phone and on a computer every control of the front can be hit, none lies over another", async () => {
   const page = await esxPage();
-  await go(page, "start");
-  await page.waitForFunction(() => document.querySelector("#cee-start-emu-card")?.dataset.device === "esx");
-  assert.equal(await page.locator("#cee-start-emu-card .cee-esx-outline").count(), 1);
-  assert.equal(await page.locator("#cee-start-emu-card .cee-e2-outline").count(), 0);
+  for (const width of [390, 1280]) {
+    // Loaded at this width: the menu of a computer would stay open over the page.
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    await page.locator("#cee-esx").waitFor();
+    const covered = await page.evaluate(() => [...document.querySelectorAll("#cee-esx :is(button, [role=slider], [role=spinbutton], [role=application])")]
+      .filter(node => {
+        const r = node.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !node.contains(hit);
+      }).map(node => node.id));
+    assert.deepEqual(covered, [], `${width} px wide`);
+  }
   assert.deepEqual(page.errors, []);
 });
 

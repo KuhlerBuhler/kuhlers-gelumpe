@@ -2,7 +2,7 @@
 const NS = "http://www.w3.org/2000/svg";
 
 /** Transport symbols are filled shapes, as printed on the device. */
-const SOLID = new Set(["rec", "stop", "play", "pause"]);
+const SOLID = new Set(["rec", "stop", "play", "pause", "skipBack"]);
 
 const PATHS = {
   chevronDown: ["m6 9 6 6 6-6"],
@@ -26,6 +26,7 @@ const PATHS = {
   rec: ["M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14Z"],
   stop: ["M7 7h10v10H7Z"],
   play: ["M8 5v14l11-7Z"],
+  skipBack: ["M19 5v14L8 12Z", "M4 5h3v14H4Z"],
   pause: ["M6 5h4v14H6Z", "M14 5h4v14h-4Z"],
   trash: ["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
   grip: ["M9 5h.01", "M9 12h.01", "M9 19h.01", "M15 5h.01", "M15 12h.01", "M15 19h.01"],

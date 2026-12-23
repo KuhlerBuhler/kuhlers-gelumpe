@@ -5,6 +5,7 @@ import {
   KEYS, LEDS, DARK_LEDS, KNOBS, ANALOG, DIAL, POWER, EFFECT_SWITCH, EFFECTS, SYMBOLS, PART_BARS, ledOf, effectStep, KNOB_MAX, KNOB_MID,
   KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../data/panel-esx.mjs";
+import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE } from "../site/app/esx-layout.mjs";
 import { rawOf, FREE_CENTER } from "../site/app/dials.mjs";
 
 const measured = evidence => {
@@ -75,7 +76,9 @@ test("what is printed on and beside the controls stands in the measurement page"
   const page = readFileSync(new URL("../docs/messungen/2026-12-02-esx-front.md", import.meta.url), "utf8");
   for (const k of KEYS) if (k.alt) assert.ok(page.includes(k.alt), `${k.id}: ${k.alt}`);
   for (const name of EFFECTS) assert.ok(page.includes(name), name);
-  for (const l of LEDS) if (!/^(green|red)\d$/.test(l.id)) assert.ok(page.includes(l.label), `${l.id}: ${l.label}`);
+  // Beside these the front has a shape or a line instead of a name (panel-esx.mjs).
+  const drawn = /^(green|red)\d$|^chain|^mod|^ampEg/;
+  for (const l of LEDS) if (!drawn.test(l.id)) assert.ok(page.includes(l.label), `${l.id}: ${l.label}`);
   const dark = KEYS.filter(k => k.dark).map(k => k.label);
   assert.ok(page.includes(`dunkel sind ${dark.join(", ")}`), `the dark step keys ${dark}`);
 });
@@ -90,19 +93,31 @@ test("the display symbols are dots of CGRAM bytes 0 to 14, each used once, one b
 
 test("the drawing places every key, LED beside a key, knob, analog knob and display symbol of the table", () => {
   const drawing = readFileSync(new URL("../site/app/panel-esx.mjs", import.meta.url), "utf8");
-  // The part keys go in a row from their list, the 16 step keys and the two select rows of eight in a loop.
-  const parts = /const PARTS = \[([^\]]*)\]/.exec(drawing)?.[1] ?? "";
-  const loops = { step: [16, /keyAt\(K\[`step\$\{n \+ 1\}`\]/], green: [8, /lamp\(L\[`green\$\{n \+ 1\}`\]/], red: [8, /lamp\(L\[`red\$\{n \+ 1\}`\]/] };
+  assert.deepEqual(Object.keys(KEY_PLACES).sort(), KEYS.map(k => k.id).sort());
+  assert.deepEqual(Object.keys(KNOB_PLACES).sort(), [...KNOBS, ...ANALOG, DIAL, EFFECT_SWITCH].map(k => k.id).sort());
+  // Every id is named where the front is built; the part keys come from PARTS, the step keys and the two select rows of eight from a loop.
+  const loops = { step: [16, /keyAt\(`step\$\{n \+ 1\}`/], green: [8, /lamp\(L\[`green\$\{n \+ 1\}`\]/], red: [8, /lamp\(L\[`red\$\{n \+ 1\}`\]/] };
   const looped = id => Object.entries(loops).some(([name, [count, re]]) => new RegExp(`^${name}(\\d+)$`).test(id)
     && Number(id.slice(name.length)) <= count && re.test(drawing) && new RegExp(`length: ${count} \\}`).test(drawing));
-  for (const k of KEYS) {
-    assert.ok(new RegExp(`\\bkeyAt\\(K\\.${k.id}\\b`).test(drawing) || parts.includes(`"${k.id}"`) || looped(k.id), `key ${k.id} missing`);
-  }
-  for (const l of LEDS) assert.ok(new RegExp(`\\blamp\\(L\\.${l.id}\\b`).test(drawing) || looped(l.id), `LED ${l.id} missing`);
-  for (const k of KNOBS) assert.match(drawing, new RegExp(`\\b(knob|slider|ribbon)\\(N\\.${k.id}\\b`), `knob ${k.id} missing`);
-  for (const a of ANALOG) assert.match(drawing, new RegExp(`\\bdummy\\(A\\.${a.id}\\b`), `analog knob ${a.id} missing`);
-  for (const s of SYMBOLS) assert.match(drawing, new RegExp(`\\bsymbol\\(S\\.${s.id}\\b`), `symbol ${s.id} missing`);
-  assert.match(drawing, /PART_BARS\.map\(bar\)/);
-  assert.match(drawing, /effectSwitch\(\)/);
-  assert.match(drawing, /dial\(\)/);
+  const built = drawing.slice(drawing.indexOf("build(lcd)"));
+  const named = (id, table) => built.includes(`"${id}"`) || new RegExp(`\\b${table}\\.${id}\\b`).test(built);
+  for (const k of KEYS) assert.ok(named(k.id, "K") || PARTS.includes(k.id) || looped(k.id), `key ${k.id} missing`);
+  assert.match(built, /PARTS\.flatMap\(id => keyAt\(id/);
+  for (const l of LEDS) assert.ok(named(l.id, "L") || looped(l.id), `LED ${l.id} missing`);
+  for (const k of KNOBS) assert.ok(named(k.id, "N"), `knob ${k.id} missing`);
+  for (const a of ANALOG) assert.ok(named(a.id, "A"), `analog knob ${a.id} missing`);
+  for (const s of SYMBOLS) assert.ok(named(s.id, "S"), `symbol ${s.id} missing`);
+  assert.match(built, /PART_BARS\.map\(bar\)/);
+  assert.match(built, /effectSwitch\(\)/);
+  assert.match(built, /endlessDial\(front, DIAL, send\)/);
+});
+
+test("no key, knob or display lies over another, and all of them lie on the drawing", () => {
+  const places = Object.entries({ ...KEY_PLACES, ...KNOB_PLACES, power: POWER_PLACE, screen: SCREEN_PLACE });
+  for (const [id, [x, y, w, h]] of places) assert.ok(x >= 0 && y >= 0 && x + w <= SPACE.width && y + h <= SPACE.height, id);
+  places.forEach(([id, [x, y, w, h]], n) => {
+    for (const [other, [x2, y2, w2, h2]] of places.slice(n + 1)) {
+      assert.ok(x + w <= x2 || x2 + w2 <= x || y + h <= y2 || y2 + h2 <= y, `${id} and ${other}`);
+    }
+  });
 });

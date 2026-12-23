@@ -12,6 +12,7 @@ import {
   KEYS, LEDS, KNOBS, ANALOG, DIAL, SYMBOLS, PART_BARS, EFFECTS, EFFECT_SWITCH, effectStep, KNOB_MAX, KNOB_OFF_ANGLE, KNOB_RELEASED, RIBBON_TOUCHED_MAX,
 } from "../../data/panel-esx.mjs";
 import { t } from "./i18n.mjs";
+import { SPACE, PARTS, KEY_PLACES, KNOB_PLACES, POWER_PLACE, SCREEN_PLACE, SECTIONS, WINDOW, PLATE, TRANSPORT, column } from "./esx-layout.mjs";
 
 const byId = list => Object.fromEntries(list.map(c => [c.id, c]));
 const K = byId(KEYS);
@@ -20,8 +21,8 @@ const N = byId(KNOBS);
 const A = byId(ANALOG);
 const S = byId(SYMBOLS);
 
-/** The part keys left to right, as on the front. */
-const PARTS = ["drum1", "drum2", "drum3", "drum4", "drum5", "drum6a", "drum6b", "drum7a", "drum7b", "accent", "keyboard1", "keyboard2", "stretch1", "stretch2", "slice", "audioInPart"];
+/** The parts whose names are too long for the row under the display. */
+const BAR_NAMES = { slice: "SL", audioInPart: "AU" };
 
 /** Brighter than this an LED counts as lit for the screen reader. */
 const LIT = 0.1;
@@ -43,6 +44,46 @@ function showHeld(node, on, was = null) {
   else if (was === null) node.removeAttribute("aria-pressed");
   else node.setAttribute("aria-pressed", was);
 }
+
+/** The shapes printed beside the LEDs of MODULATION TYPE and AMP EG, in a box of 20 x 12. */
+const SHAPES = {
+  modSaw: "M1 11 8 1V11L15 1V11", modSquare: "M1 11V1H6V11H11V1H16V11", modTriangle: "M1 11 5 1 10 11 15 1 19 11",
+  modSampleHold: "M1 8H5V3H9V11H13V5H18", modEg: "M1 11 4 1C6 8 11 11 18 11", ampEgDecay: "M1 11 4 1C6 8 11 11 18 11", ampEgGate: "M1 11V1H14V11H18",
+};
+
+const NS = "http://www.w3.org/2000/svg";
+function drawing(cls, width, height, inner) {
+  const node = document.createElementNS(NS, "svg");
+  set(node, { viewBox: `0 0 ${width} ${height}`, class: cls, "aria-hidden": "true", focusable: "false" });
+  node.innerHTML = inner;
+  return node;
+}
+const shape = id => drawing("cee-esx-shape", 20, 12, `<path d="${SHAPES[id]}"/>`);
+
+/** One of the two tubes behind the window, its middle at `x`: glass, plate and the heater that glows while the ESX-1 runs. */
+const tube = x => `<path class="cee-esx-tube" d="M${x - 22} 176V66C${x - 22} 34 ${x + 22} 34 ${x + 22} 66V176"/>`
+  + `<path class="cee-esx-heater" d="M${x - 5} 78V150M${x + 5} 78V150"/>`
+  + `<path class="cee-esx-tube" d="M${x - 15} 88H${x + 15}V140H${x - 15}ZM${x - 9} 88V140M${x + 9} 88V140M${x - 9} 88V76H${x + 9}V88M${x - 11} 140V160H${x + 11}V140"/>`;
+
+/** Everything printed on the case itself: the face plate, the tubes, the transport plate, the effect chain, the fader's scale. */
+const chassis = () => {
+  const [tx, ty, tw, th] = TRANSPORT;
+  const [sx, sy, sw, sh] = KNOB_PLACES.slider;
+  const scale = Array.from({ length: 11 }, (_, n) => {
+    const y = sy + 10 + n * (sh - 20) / 10;
+    const long = n % 5 ? 8 : 14;
+    return `M${sx - 6} ${y}h${-long}M${sx + sw + 6} ${y}h${long}`;
+  }).join("");
+  const box = n => `<rect x="652" y="${496 + n * 24}" width="34" height="16" rx="4"/><text x="669" y="${508 + n * 24}">FX${n + 1}</text>`;
+  return drawing("cee-esx-chassis", SPACE.width, SPACE.height,
+    `<path class="cee-esx-plate" d="${PLATE}"/>`
+    + `<clipPath id="cee-esx-window"><ellipse cx="${WINDOW.cx}" cy="${WINDOW.cy}" rx="${WINDOW.rx}" ry="${WINDOW.ry}"/></clipPath>`
+    + `<ellipse class="cee-esx-window" cx="${WINDOW.cx}" cy="${WINDOW.cy}" rx="${WINDOW.rx}" ry="${WINDOW.ry}"/>`
+    + `<g clip-path="url(#cee-esx-window)">${WINDOW.tubes.map(tube).join("")}</g>`
+    + `<rect class="cee-esx-transport" x="${tx}" y="${ty}" width="${tw}" height="${th}" rx="12"/>`
+    + `<path class="cee-esx-print" d="${scale}M686 504H712V528H686M686 528H712V552H686"/>`
+    + `<g class="cee-esx-print">${[0, 1, 2].map(box).join("")}</g>`);
+};
 
 function set(node, attrs) {
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
@@ -72,7 +113,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   const popup = valuePopup(pre, cls);
   const front = { pre, cls, popup, restings, powered: () => powered, offAngle: KNOB_OFF_ANGLE };
 
-  // Positions in a 1280 x 740 space, the layout of the front in the owner's manual; CSS scales the space.
+  // Positions in the space of esx-layout.mjs; CSS scales it.
   const at = (node, x, y, w, h) => {
     node.classList.add("cee-esx-at");
     node.style.cssText += `--x:${x};--y:${y};--w:${w};--h:${h}`;
@@ -86,15 +127,15 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   };
 
   // The transport keys carry the symbols printed on the device; the name is for the pointer and the screen reader.
-  const SYMBOL_KEYS = { rec: "rec", stop: "stop", play: "play" };
+  const SYMBOL_KEYS = { reset: ["skipBack"], rec: ["rec"], stop: ["stop"], play: ["play", "pause"] };
   /** A key of the matrix. Its LEDs light it; PLAY's three together are as bright as the brightest. */
-  const key = (c, { name = c.label, fit = false } = {}) => {
-    const symbol = SYMBOL_KEYS[c.id];
-    const b = el("button", { type: "button", className: "cee-esx-btn", id: `${pre}-${c.id}` }, [
-      symbol ? icon(symbol) : el("span", { className: "cee-esx-label", textContent: c.label }),
-    ]);
-    if (symbol) b.title = name;
+  const key = (c, { name = c.label, fit = false, large = false, stacked = false } = {}) => {
+    const symbols = SYMBOL_KEYS[c.id];
+    const b = el("button", { type: "button", className: "cee-esx-btn", id: `${pre}-${c.id}` },
+      symbols ? symbols.map(icon) : [el("span", { className: "cee-esx-label", textContent: stacked ? c.label.replace(" ", "\n") : c.label })]);
+    if (symbols) b.title = name;
     if (fit) b.classList.add("cee-esx-btn-fit");
+    if (large) b.classList.add("cee-esx-btn-large");
     if (c.dark) b.dataset.dark = "";
     b.dataset.row = String(c.row);
     b.dataset.column = String(c.column);
@@ -130,26 +171,34 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     }
     return holdable(b, press);
   };
-  /** A key at its place, with what is printed above it for SHIFT or a second function; under the step keys it is below. */
-  const keyAt = (c, x, y, w, h, { below = false, ...options } = {}) => [
-    at(key(c, options), x, y, w, h),
-    ...(c.alt ? [at(set(el("span", { className: "cee-esx-alt", textContent: c.alt }), { "aria-hidden": "true" }), x - 6, below ? y + h + 2 : y - 13, w + 12, 11)] : []),
-  ];
+  /** A key at its place, with what is printed above it for SHIFT or a second function; under the step keys it is below, a word a line. */
+  const keyAt = (id, { below = false, ...options } = {}) => {
+    const c = K[id];
+    const [x, y, w, h] = KEY_PLACES[id];
+    const alt = c.alt && set(el("span", { className: "cee-esx-alt", textContent: below ? c.alt.replace(" ", "\n") : c.alt }), { "aria-hidden": "true" });
+    if (below) alt.classList.add("cee-esx-alt-below");
+    return [
+      at(key(c, options), x, y, w, h),
+      ...(alt ? [below ? at(alt, x - 2, y + h + 4, w + 4, 20) : at(alt, x - 5, y - 14, w + 10, 11)] : []),
+    ];
+  };
 
-  /** An LED beside a key, with its printed name; the green row lights green. `w` the width of LED and name. */
-  const lamp = (c, x, y, { text = c.label, side = "right", green = false, w = 70 } = {}) => {
+  /** An LED beside a key with what is printed next to it, a name or a shape; `below` puts the name under it. */
+  const lamp = (c, x, y, { print = c.label, below = false, green = false } = {}) => {
     const dot = el("span", { className: "cee-esx-led" });
     if (green) dot.dataset.color = "green";
-    const node = set(el("span", { className: `cee-esx-lamp cee-esx-lamp-${side}`, id: `${pre}-${c.id}` }, [
-      dot, ...(text ? [el("span", { className: "cee-esx-lamp-name", textContent: text })] : []),
+    const node = set(el("span", { className: `cee-esx-lamp${below ? " cee-esx-lamp-below" : ""}`, id: `${pre}-${c.id}` }, [
+      dot, ...(print ? [typeof print === "string" ? el("span", { className: "cee-esx-lamp-name", textContent: print }) : print] : []),
     ]), { "aria-hidden": "true" });
     node.dataset.lit = "off";
     onLed(c.led, v => {
       dot.style.setProperty("--cee-esx-glow", String(v));
       node.dataset.lit = v > LIT ? "on" : "off";
     });
-    return at(node, x, y, side === "below" ? 30 : w, side === "below" ? 26 : 14);
+    return at(node, x, y, below ? 32 : 76, below ? 26 : 14);
   };
+  /** LEDs under each other, the first one's top left at `x`, `y`. */
+  const lamps = (ids, x, y, step = 18) => ids.map((id, n) => lamp(L[id], x, y + n * step, id in SHAPES ? { print: shape(id) } : {}));
 
   /** A potentiometer on the converter: 0 to 127 on the page, 0 to 1023 to the service. */
   const knob = c => freeControl(front, c, {
@@ -212,10 +261,24 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
     return labelled(area, c.label, cls);
   };
 
+  /** A control the front prints no name at: its name stays for the pointer and the screen reader. */
+  const unnamed = control => { control.classList.add("cee-esx-unnamed"); return control; };
+
   /** The Effect TYPE switch: 16 positions, one message `{kind: "effect", value}` per position, the FX type. */
   const effectSwitch = () => {
     let type = 0;                          // the emulator starts with no column closed: FX type 0, REVERB
-    const name = el("span", { className: "cee-esx-effect-name", ariaHidden: "true" });
+    const [x, y, size] = KNOB_PLACES.effect;
+    const names = EFFECTS.map((text, n) => {
+      const turn = effectStep(n) * EFFECT_DEG * Math.PI / 180;
+      const side = Math.abs(Math.sin(turn)) < 0.1 ? "middle" : Math.sin(turn) > 0 ? "right" : "left";
+      const px = x + size / 2 + Math.sin(turn) * (size / 2 + 11);
+      const py = y + size / 2 - Math.cos(turn) * (size / 2 + (side === "middle" ? 19 : 12));
+      const node = el("span", { className: "cee-esx-effect-name", textContent: text, ariaHidden: "true" });
+      node.dataset.side = side;
+      // On the left the names end at the switch and keep clear of the edge of EFFECT: a long one takes two lines.
+      const width = side === "left" ? px - SECTIONS[0][1][0] - 4 : 80;
+      return at(node, side === "right" ? px : side === "left" ? px - width : px - width / 2, py - 10, width, 20);
+    });
     const dial = set(el("div", { className: "cee-esx-dial cee-esx-switch", id: `${pre}-effect`, tabIndex: 0 }, [el("span", { className: "cee-esx-mark" })]), {
       role: "slider", "aria-label": t("panel.esx.effect"), "aria-valuemin": 0, "aria-valuemax": EFFECTS.length - 1,
     });
@@ -223,7 +286,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
       dial.style.setProperty("--cee-esx-angle", String(effectStep(type) * EFFECT_DEG));
       dial.setAttribute("aria-valuenow", String(effectStep(type)));
       dial.setAttribute("aria-valuetext", EFFECTS[type]);
-      name.textContent = EFFECTS[type];
+      names.forEach((node, n) => { node.dataset.on = String(n === type); });
     };
     // Clockwise is one position on: the next name printed around the switch.
     const turn = steps => {
@@ -244,19 +307,14 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
       if (d) { e.preventDefault(); turn(d); }
     });
     show();
-    const control = labelled(dial, EFFECT_SWITCH.label, cls);
-    control.append(name);
-    return control;
+    return [...names, unnamed(at(labelled(dial, EFFECT_SWITCH.label, cls), ...KNOB_PLACES.effect))];
   };
 
-  /** The endless dial right of the display. */
-  const dial = () => endlessDial(front, DIAL, send);
-
   /** Master Volume, Tube Gain and Audio In Level are analog only: drawn, they send nothing. */
-  const dummy = (c, x, y, w, h) => at(set(el("span", { className: "cee-esx-control" }, [
+  const dummy = c => at(set(el("span", { className: "cee-esx-control" }, [
     el("span", { className: "cee-esx-label", textContent: c.label }),
     el("span", { className: "cee-esx-dial cee-esx-fixed", style: `--cee-esx-angle:${KNOB_OFF_ANGLE[c.id]}` }, [el("span", { className: "cee-esx-mark" })]),
-  ]), { "aria-hidden": "true" }), x, y, w, h);
+  ]), { "aria-hidden": "true" }), ...KNOB_PLACES[c.id]);
 
   /** A symbol of the display: a dot of the two hidden character cells (data/panel-esx.mjs SYMBOLS). */
   const symbol = (c, content = c.label) => {
@@ -278,11 +336,9 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
   const power = holdable(el("button", { type: "button", className: "btn icon cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }), down => send({ kind: "power", down }));
   power.setAttribute("aria-label", t("panel.power"));
 
-  const section = (name, x, y, w, h) => at(set(el("span", { className: "cee-esx-section" }, name ? [el("span", { className: "cee-esx-section-name", textContent: name })] : []), { "aria-hidden": "true" }), x, y, w, h);
+  const section = ([name, place]) => at(set(el("span", { className: `cee-esx-section${place[3] ? "" : " cee-esx-section-line"}` }, [el("span", { className: "cee-esx-section-name", textContent: name })]), { "aria-hidden": "true" }), ...place);
+  const knobAt = id => at(id === "slider" ? unnamed(slider(N[id])) : id === "ribbon" ? unnamed(ribbon(N[id])) : knob(N[id]), ...KNOB_PLACES[id]);
 
-  // The part keys and the step keys share one pitch, 16 across, right of the arpeggiator.
-  const PITCH = 61;
-  const col = n => 280 + PITCH * n;
   const PART_NAMES = { drum: "DRUM PART", keyboard: "KEYBOARD PART", stretch: "STRETCH PART" };
   const partName = id => {
     const group = Object.keys(PART_NAMES).find(g => id.startsWith(g) && id !== "keyboard");
@@ -296,85 +352,56 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
         el("div", { className: "cee-esx-glass" }, [
           lcd,
           // The symbols are what the glass shows; a screen reader hears the two lines of text instead.
-          el("div", { className: "cee-esx-modes", ariaHidden: "true" }, [symbol(S.pattern), symbol(S.song), symbol(S.sample)]),
-          el("div", { className: "cee-esx-flags", ariaHidden: "true" }, [
-            symbol(S.card, icon("folder")), symbol(S.knob, icon("sliders")), symbol(S.original),
+          el("div", { className: "cee-esx-modes", ariaHidden: "true" }, [
+            symbol(S.card, icon("folder")), symbol(S.pattern), symbol(S.song), symbol(S.sample), symbol(S.knob, icon("sliders")), symbol(S.original),
           ]),
-          el("div", { className: "cee-esx-status", ariaHidden: "true" }, [
-            el("div", { className: "cee-esx-status-names" }, [symbol(S.play), symbol(S.swing), symbol(S.accent), symbol(S.output)]),
-            el("div", { className: "cee-esx-bars" }, PART_BARS.map(bar)),
-          ]),
+          el("div", { className: "cee-esx-status", ariaHidden: "true" }, [symbol(S.play), symbol(S.swing), symbol(S.accent), symbol(S.output)]),
+          el("div", { className: "cee-esx-bars", ariaHidden: "true" }, PART_BARS.map(bar)),
         ]),
+        el("div", { className: "cee-esx-bar-names", ariaHidden: "true" }, PART_BARS.map(({ part }) => el("span", { textContent: BAR_NAMES[part] ?? K[part].label }))),
       ]);
-      // The left half: the analog knobs, the display with the key column, BEAT and the dial right of it, the cursor keys
-      // and the mode keys under it, the transport row. The right half: EFFECT under the tubes, PART COMMON, MODULATION
-      // with FILTER under it. Along the bottom: ARPEGGIATOR on the left, the part keys, the row with SHIFT and the two
-      // select rows, the step keys.
+      const [powerX, powerY, powerW] = POWER_PLACE;
       const body = el("div", { className: "cee-esx-body" }, [
-        at(power, 24, 46, 40, 40),
-        at(set(el("span", { className: "cee-esx-label cee-esx-power-label" }, [icon("power")]), { "aria-hidden": "true" }), 24, 30, 40, 12),
-        dummy(A.masterVolume, 104, 42, 46, 46), dummy(A.tubeGain, 196, 42, 46, 46), dummy(A.audioInLevel, 324, 42, 46, 46),
-        at(screen, 24, 112, 392, 150),
-        ...keyAt(K.audioInThru, 430, 112, 98, 28, { fit: true }),
-        ...keyAt(K.tempoLock, 430, 148, 98, 28, { fit: true }),
-        ...keyAt(K.bpmScan, 430, 184, 98, 28, { fit: true }),
-        ...keyAt(K.write, 430, 234, 98, 28),
-        lamp(L.beat, 534, 150, { side: "below" }),
-        at(dial(), 566, 126, 74, 74),
-        ...keyAt(K.cursorUp, 24, 274, 56, 30, { name: t("panel.esx.up") }),
-        ...keyAt(K.cursorDown, 24, 316, 56, 30, { name: t("panel.esx.down") }),
-        ...keyAt(K.pattern, 90, 358, 84, 26), ...keyAt(K.partEdit, 182, 358, 84, 26), ...keyAt(K.stepEdit, 274, 358, 84, 26),
-        ...keyAt(K.song, 366, 358, 84, 26), ...keyAt(K.sample, 458, 358, 84, 26), ...keyAt(K.global, 550, 358, 84, 26),
-        ...keyAt(K.reset, 24, 410, 72, 50, { fit: true }), ...keyAt(K.rec, 104, 410, 72, 50, { name: t("panel.rec") }),
-        ...keyAt(K.stop, 184, 410, 72, 50, { name: "STOP/CANCEL" }), ...keyAt(K.play, 264, 410, 110, 50, { name: t("panel.play") }),
-        ...keyAt(K.tap, 382, 410, 70, 50), ...keyAt(K.partMute, 460, 410, 80, 50, { fit: true }), ...keyAt(K.solo, 548, 410, 80, 50),
+        chassis(),
+        ...SECTIONS.map(section),
+        at(power, ...POWER_PLACE),
+        at(set(el("span", { className: "cee-esx-label cee-esx-power-label" }, [icon("power")]), { "aria-hidden": "true" }), powerX, powerY - 20, powerW, 14),
+        dummy(A.masterVolume), dummy(A.tubeGain), dummy(A.audioInLevel),
+        at(screen, ...SCREEN_PLACE),
+        ...["audioInThru", "tempoLock", "bpmScan"].flatMap(id => keyAt(id, { fit: true })), ...keyAt("write"),
+        lamp(L.beat, 456, 266, { below: true }),
+        unnamed(at(endlessDial(front, DIAL, send), ...KNOB_PLACES.dial)),
+        ...keyAt("cursorUp", { name: t("panel.esx.up") }), ...keyAt("cursorDown", { name: t("panel.esx.down") }),
+        ...["pattern", "partEdit", "stepEdit", "song", "sample", "global"].flatMap(id => keyAt(id)),
+        ...keyAt("reset"), ...keyAt("rec", { name: t("panel.rec") }), ...keyAt("stop"), ...keyAt("play", { name: t("panel.play") }),
+        ...keyAt("tap"), ...keyAt("partMute", { stacked: true }), ...keyAt("solo"),
 
-        section("EFFECT", 652, 112, 178, 356),
-        at(effectSwitch(), 706, 132, 70, 70),
-        at(knob(N.fxEdit1), 672, 246, 44, 44), at(knob(N.fxEdit2), 766, 246, 44, 44),
-        lamp(L.chain12, 664, 310, { w: 80 }), lamp(L.chain23, 664, 328, { w: 80 }),
-        lamp(L.fx1, 756, 302), lamp(L.fx2, 756, 318), lamp(L.fx3, 756, 334),
-        ...keyAt(K.editSelect, 748, 362, 76, 24, { fit: true }),
-        ...keyAt(K.fxChain, 660, 428, 78, 24, { fit: true }), ...keyAt(K.fxMotionSeq, 748, 428, 76, 24, { name: "EFFECT MOTION SEQ", fit: true }),
+        ...effectSwitch(), knobAt("fxEdit1"), knobAt("fxEdit2"),
+        lamp(L.chain12, 707, 509, { print: "" }), lamp(L.chain23, 707, 533, { print: "" }),
+        ...lamps(["fx1", "fx2", "fx3"], 762, 478, 14),
+        ...keyAt("editSelect", { fit: true }), ...keyAt("fxChain"), ...keyAt("fxMotionSeq", { name: "EFFECT MOTION SEQ", fit: true }),
 
-        section("PART COMMON", 842, 24, 222, 444),
-        at(knob(N.pitch), 866, 56, 48, 48), at(knob(N.pan), 990, 56, 48, 48),
-        at(knob(N.egTime), 866, 134, 48, 48), at(knob(N.level), 990, 134, 48, 48),
-        at(knob(N.startPoint), 866, 212, 48, 48),
-        lamp(L.smooth, 956, 212), lamp(L.trigHold, 956, 228),
-        ...keyAt(K.motionSeq, 952, 250, 100, 24, { name: "PART COMMON MOTION SEQ", fit: true }),
-        lamp(L.ampEgDecay, 858, 294), lamp(L.ampEgGate, 858, 310),
-        lamp(L.partFx1, 958, 288), lamp(L.partFx2, 958, 304), lamp(L.partFx3, 958, 320),
-        ...keyAt(K.ampEg, 852, 340, 94, 24), ...keyAt(K.fxSelect, 952, 340, 100, 24, { fit: true }),
-        ...keyAt(K.roll, 852, 378, 94, 24), ...keyAt(K.fxSend, 952, 378, 100, 24, { fit: true }),
-        ...keyAt(K.reverse, 852, 416, 94, 24, { fit: true }),
+        ...["pitch", "pan", "egTime", "level", "startPoint"].map(knobAt),
+        ...lamps(["smooth", "trigHold"], 960, 254), ...keyAt("motionSeq", { name: "PART COMMON MOTION SEQ", fit: true }),
+        ...lamps(["ampEgDecay", "ampEgGate"], 878, 372), ...lamps(["partFx1", "partFx2", "partFx3"], 972, 354),
+        ...["ampEg", "fxSelect", "roll", "fxSend", "reverse"].flatMap(id => keyAt(id)),
 
-        section("MODULATION", 1076, 24, 180, 270),
-        at(knob(N.speed), 1094, 56, 48, 48), at(knob(N.depth), 1190, 56, 48, 48),
-        lamp(L.modSaw, 1086, 124), lamp(L.modSquare, 1086, 140), lamp(L.modTriangle, 1086, 156), lamp(L.modSampleHold, 1086, 172), lamp(L.modEg, 1086, 188),
-        lamp(L.destPitch, 1176, 140), lamp(L.destCutoff, 1176, 156), lamp(L.destAmp, 1176, 172), lamp(L.destPan, 1176, 188),
-        ...keyAt(K.modType, 1086, 214, 74, 24, { name: "MODULATION TYPE" }),
-        ...keyAt(K.bpmSync, 1086, 254, 74, 24, { fit: true }), ...keyAt(K.modDest, 1172, 254, 74, 24, { name: "MODULATION DEST" }),
+        ...["speed", "depth"].map(knobAt),
+        ...lamps(["modSaw", "modSquare", "modTriangle", "modSampleHold", "modEg"], 1086, 150),
+        ...lamps(["destPitch", "destCutoff", "destAmp", "destPan"], 1176, 168),
+        ...keyAt("modType", { name: "MODULATION TYPE" }), ...keyAt("bpmSync"), ...keyAt("modDest", { name: "MODULATION DEST" }),
 
-        section("FILTER", 1076, 316, 180, 160),
-        at(knob(N.cutoff), 1096, 340, 40, 40), at(knob(N.resonance), 1194, 340, 40, 40),
-        at(knob(N.egInt), 1146, 398, 40, 40),
-        ...keyAt(K.filterType, 1084, 446, 60, 22, { name: "FILTER TYPE" }),
-        lamp(L.lpf, 1150, 442, { w: 50 }), lamp(L.hpf, 1202, 442, { w: 50 }), lamp(L.bpf, 1150, 458, { w: 50 }), lamp(L.bpfPlus, 1202, 458, { w: 50 }),
+        ...["cutoff", "resonance", "egInt"].map(knobAt),
+        ...keyAt("filterType", { name: "FILTER TYPE" }), ...lamps(["lpf", "bpf"], 1156, 564), ...lamps(["hpf", "bpfPlus"], 1204, 564),
 
-        section("ARPEGGIATOR", 24, 500, 236, 226),
-        at(ribbon(N.ribbon), 52, 530, 72, 184), at(slider(N.slider), 174, 530, 40, 184),
+        knobAt("ribbon"), knobAt("slider"),
+        ...PARTS.flatMap(id => keyAt(id, { name: partName(id), large: K[id].label.length < 3, stacked: true })),
 
-        section("DRUM PART", col(0) - 4, 500, PITCH * 10, 76), section("KEYBOARD PART", col(10) - 4, 500, PITCH * 2, 76),
-        section("STRETCH PART", col(12) - 4, 500, PITCH * 2, 76),
-        ...PARTS.flatMap((id, n) => keyAt(K[id], col(n), 512, PITCH - 6, 56, { name: partName(id), fit: id === "accent" || id === "audioInPart" })),
-
-        ...keyAt(K.shift, 280, 588, 38, 38),
-        ...keyAt(K.patternSet, 326, 594, 76, 26, { fit: true }), ...keyAt(K.keyboard, 408, 594, 76, 26, { fit: true }),
-        ...keyAt(K.left, 492, 594, 42, 26, { name: t("panel.esx.left") }), ...keyAt(K.right, 540, 594, 42, 26, { name: t("panel.esx.right") }),
-        ...Array.from({ length: 8 }, (_, n) => lamp(L[`green${n + 1}`], 600 + n * 46, 588, { text: "", green: true })),
-        ...Array.from({ length: 8 }, (_, n) => lamp(L[`red${n + 1}`], 600 + n * 46, 606, { text: String(n + 1) })),
-        ...Array.from({ length: 16 }, (_, n) => keyAt(K[`step${n + 1}`], col(n), 636, PITCH - 6, 64, { name: t("panel.esx.step", { label: n + 1 }), below: true })).flat(),
+        ...keyAt("shift"), ...keyAt("patternSet"), ...keyAt("keyboard"),
+        ...keyAt("left", { name: t("panel.esx.left") }), ...keyAt("right", { name: t("panel.esx.right") }),
+        ...Array.from({ length: 8 }, (_, n) => lamp(L[`green${n + 1}`], 672 + n * 48, 728, { print: "", below: true, green: true })),
+        ...Array.from({ length: 8 }, (_, n) => lamp(L[`red${n + 1}`], 672 + n * 48, 744, { below: true })),
+        ...Array.from({ length: 16 }, (_, n) => keyAt(`step${n + 1}`, { name: t("panel.esx.step", { label: n + 1 }), below: true, large: true })).flat(),
         popup.node,
       ]);
       root.append(el("div", { className: "cee-esx-viewport" }, [body]));
