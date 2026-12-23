@@ -45,6 +45,11 @@ class CardProvider : DocumentsProvider() {
     return File(parent, name)
   }
 
+  /** The name itself, or with a number when it is taken: copying a file again must not fail. */
+  private fun free(file: File) = generateSequence(0) { it + 1 }
+    .map { if (it == 0) file else File(file.parentFile, "${file.nameWithoutExtension} ($it)${file.extension.let { e -> if (e.isEmpty()) "" else ".$e" }}") }
+    .first { !it.exists() }
+
   private fun type(file: File) = if (file.isDirectory) Document.MIME_TYPE_DIR else
     MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
 
@@ -94,7 +99,7 @@ class CardProvider : DocumentsProvider() {
     ParcelFileDescriptor.open(existing(documentId), ParcelFileDescriptor.parseMode(mode))
 
   override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
-    val target = child(existing(parentDocumentId), displayName)
+    val target = free(child(existing(parentDocumentId), displayName))
     val made = if (mimeType == Document.MIME_TYPE_DIR) target.mkdir() else target.createNewFile()
     if (!made) throw FileNotFoundException(displayName)
     changed(target.parentFile!!)
