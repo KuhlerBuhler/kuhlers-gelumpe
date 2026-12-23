@@ -21,9 +21,8 @@ vier auf den Werksplätzen, sein Katalog beginnt weiter bei 33. Das gilt für di
 Master-Effekten. Es gibt auch Hacktribe-Dateien mit mehr eigenen Plätzen, Inserts bis 64 und Master-Effekte bis 50; dort
 beginnt der Katalog bei 65 und 51.
 
-Ein Patch-Update einer schon gepatchten Datei gibt dieselben Plätze wie ein Patch der Originaldatei, egal von welcher
-Version (siehe [Patcher](patcher.md#eine-datei-auf-der-schon-blechtribe-ist)): die App nimmt die Katalog-Plätze der älteren Version zuerst heraus und legt den Katalog neu an. Sie erkennt
-sie am Inhalt. Steht hinter dem Katalog ein eigenes Preset, bleibt es stehen, und mit ihm alles davor. Patterns, die einen
+Gepatcht wird immer die Originaldatei ([Patcher](patcher.md#eine-datei-auf-der-schon-blechtribe-ist)), der Katalog liegt also bei
+jeder Datei derselben Version auf denselben Plätzen. Patterns, die einen
 Katalog-Effekt nutzen, zeigen nach einem Update, das die Plätze verschiebt, auf einen anderen Effekt; sie werden nicht
 umgeschrieben.
 

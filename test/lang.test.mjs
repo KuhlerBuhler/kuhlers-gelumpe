@@ -3,9 +3,6 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import "./support/runtime.mjs";
 import { applyPatches } from "../src/patch.mjs";
-import { addRelease, emptyKnown, recogniseBlech } from "../src/blech-update.mjs";
-import { buildOf } from "../src/firmware.mjs";
-import { LANG_DE_URLS, optionFor } from "../src/patcher.mjs";
 import {
   badCharacters, englishKeys, entryProblems, langFileProblems, placeholders, samePlaceholders, termForms, unknownAbbreviations,
 } from "../src/lang.mjs";
@@ -181,27 +178,3 @@ function readFontsLoose(vsb) {
   });
 }
 
-for (const [label, env, set] of [["Hacktribe", "E2_VSB", "blech"], ["Korg's red 2.02", "E2_STOCK_VSB", "blech"], ["Korg's blue 2.02", "E2_BLUE_VSB", "blech-synth"]]) {
-  const skip = process.env[env] && existsSync(process.env[env]) ? false : `set ${env}`;
-  test(`an update of your ${label} file keeps its language: English stays English, German stays German`, { skip }, async () => {
-    const base = new Uint8Array(readFileSync(process.env[env]));
-    const build = buildOf(base);
-    const patches = load(`data/patches/${set}.json`).patches.map(load);
-    const de = optionFor(LANG_DE_URLS.map(load), build);
-    assert.ok(de, `a lang-de variant for ${build}`);
-    const known = emptyKnown();
-    await addRelease(known, "develop", build, base, patches);
-    await addRelease(known, "develop", build, base, [de]);
-    for (const [name, options] of [["English", []], ["German", [de]]]) {
-      const file = await applyPatches(base, [...patches, ...options]);
-      assert.equal(file.ok, true, file.reasons.join(" "));
-      const rec = await recogniseBlech(file.bytes, known);
-      assert.equal(rec.ok, true, `${name}: ${rec.why}`);
-      assert.equal(rec.present.includes("lang-de"), options.length > 0, `${name}: lang-de ${options.length ? "found" : "not found"}`);
-      // the app puts lang-de back on exactly when it found it (site/app/patcher.mjs)
-      const again = await applyPatches(rec.bytes, [...patches, ...(rec.present.includes("lang-de") ? [de] : [])], rec.options);
-      assert.equal(again.ok, true, again.reasons.join(" "));
-      assert.deepEqual(again.bytes, file.bytes, `${name}: the update gives the same file`);
-    }
-  });
-}

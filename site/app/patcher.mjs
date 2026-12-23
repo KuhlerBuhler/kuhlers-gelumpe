@@ -17,11 +17,10 @@ import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypa
 import { VERSION } from "../../data/app-version.mjs";
 import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
 import { buildOf, hardwareOf } from "../../src/firmware.mjs";
-import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
 import { isZip, unzipEntry } from "../../src/zip.mjs";
-import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, HACKTRIBE_SHA256, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, restoreOriginal, canRestore, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
+import { wayOf, classify, convertStock, KORG_DOWNLOADS, withHead, headFor, folderOf, choosesDevice, hardwareOfFlow, sampleFolder, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, VERIFIED_URL, BLECH_FOLDER, VSB_SIZE, STOCK_SHA256, HACKTRIBE_PATCH_URL, HACKTRIBE_PATCH_RAW, BLECH_SET_URL, BLECH_SYNTH_SET_URL, USB_NAME_URLS, LANG_DE_URLS, optionFor, patchLabel, runsHacktribe, runningFolder, goalsFor, goalMismatch, korgBlueForSampler } from "../../src/patcher.mjs";
 import { testFailure } from "../../data/rescue.mjs";
 import { RESCUE_EVENT } from "./rescue.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
@@ -54,11 +53,8 @@ function verdictText(input, items, waiting) {
     case "hacktribe":
     case "synth":
     case "stock": return null;
-    case "blech": return { tone: "ok", word: t("patcher.verdict.blech"), text: t(waiting ? "patcher.restore.needKorg" : "patcher.verdict.blech.text") };
-    case "partial": if (waiting) return { tone: "warn", word: t("patcher.verdict.partial"), text: t("patcher.restore.needKorg") };
-      // an older BLECH on Hacktribe: the app cannot rebuild Hacktribe's original, the user's backup or Korg's file can
-      if (input.oldOnHacktribe) return { tone: "warn", word: t("patcher.verdict.partial"), text: t("patcher.verdict.oldHacktribe", { sha: HACKTRIBE_SHA256.slice(0, 8) }) };
-      return { tone: "warn", word: t("patcher.verdict.partial"), text: t("patcher.verdict.partial.text", { patches: input.present.map(id => t(items.find(p => p.id === id)?.label ?? id)).join(", ") }) };
+    case "blech":
+    case "partial": return { tone: "warn", word: t("patcher.verdict.blech"), text: t(input.onHacktribe ? "patcher.verdict.blech.hacktribe" : waiting ? "patcher.verdict.blech.licence" : "patcher.verdict.blech.text") };
     case "wrong-size": return { tone: "error", word: t("patcher.verdict.size"), text: t("patcher.verdict.size.text", { size, expected: number(VSB_SIZE) }) };
     default: return { tone: "error", word: t("patcher.verdict.unknown"), text: t("patcher.verdict.unknown.text", { reason: input.reasons[0] ?? t("patcher.verdict.unknown.reason") }) };
   }
@@ -96,9 +92,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let usbNames = null;          // the variants of the optional patch usb-name, once loaded
   let langDes = null;           // the variants of the optional patch lang-de, once loaded
   let hint = null;
-  let updating = null;          // the file already carries BLECH of a known release: { present, options }, the set goes over it (src/blech-update.mjs)
-  let knownReleases;            // data/known-releases.json, loaded when a file with BLECH is taken; null when it cannot be had
-  let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes }
+  let pending = null;          // a changed or patched file of Korg's, waiting for the licence so Korg's original can take its place: { bytes }
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
 
   const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: fileAccept(".VSB,.vsb") });
@@ -281,7 +275,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const htWizWarn = el("p", { className: "cee-patch-warn-line", id: "cee-patch-wiz-ht-warn", textContent: t("patcher.htWarn.wiz"), hidden: true });
   /** A copy with Hacktribe goes onto an Electribe that does not run it yet: Korg's original or BLECH, or a dropped Hacktribe file the wizard did not name. */
   const installsHt = () => {
-    if (updating) return false;
     if (flow.origin === "stock") return flow.route === "hacktribe" && !hasHt();
     return flow.origin === "hacktribe" && !hasHt();
   };
@@ -744,12 +737,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     planList.replaceChildren(...planItems().map(p => el("li", { textContent: t(p.label) })));
     blechInput.disabled = patchSource === "latest" || can.busy;
     blechDrop.hidden = patchSource === "latest";
-    const locked = !!updating?.present.includes("usb-name");
-    usbName.disabled = can.busy || locked;
-    usbNameNote.textContent = t(locked ? "patcher.update.locked" : "patcher.usbName.note");
-    const langLocked = !!updating?.present.includes("lang-de");
-    for (const radio of [langEn, langDe]) radio.disabled = can.busy || langLocked;
-    langNote.textContent = t(langLocked ? "patcher.update.locked" : "patcher.lang.note");
+    usbName.disabled = can.busy;
+    for (const radio of [langEn, langDe]) radio.disabled = can.busy;
     blechInfo.textContent = ownPatch ? t(ownPatch.label) : "";
     blechDrop.toggleAttribute("data-filled", !!ownPatch);
     // The field says which file it holds and what it is; pick() empties the input, so ui.js cannot show the name.
@@ -765,7 +754,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if ((v?.text ?? "") !== toldVerdict) { closeVerdict(); closeVerdict = v ? toast(v.text, v.tone === "error" ? "error" : "info", { stay: true, ...toRescue("normal:patch") }) : () => {}; }
     toldVerdict = v?.text ?? "";
     // the goal decides whether Hacktribe goes on: then only the field for hacktribe-2.patch is left of the route
-    routeBox.hidden = flow.origin !== "stock" || !!updating || (!!goal && flow.route !== "hacktribe");
+    routeBox.hidden = flow.origin !== "stock" || (!!goal && flow.route !== "hacktribe");
     routePick.hidden = !!goal;
     routeNote.hidden = !!goal;
     htWarn.hidden = !installsHt();
@@ -903,35 +892,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     }
   }
 
-  /** The unpatched original of `patched`, rebuilt from Korg's file `korgBytes`; null when it is not made from it. */
-  async function restoreWith(patched, korgBytes) {
-    try {
-      const res = await restoreOriginal(patched, korgBytes, (await loadPatches(buildOf(korgBytes))).patches);
-      return res.ok ? res.bytes : null;
-    } catch {
-      return null;
-    }
-  }
-
-  /** Without the accepted licence (or the app) the file waits in `pending` and the verdict asks for Korg's file. */
-  async function restoreFromKorg(patched) {
-    if (!licence.checked || !native()) { pending = { bytes: patched }; return null; }
-    const close = toast(t("patcher.korg.loading"), "info", { stay: true });
-    try {
-      const zip = new Uint8Array(await native()("korg_firmware", { device: hardwareOf(patched) }));
-      const entry = isZip(zip) ? await unzipEntry(zip) : null;
-      close();
-      return entry ? await restoreWith(patched, entry.bytes) : null;
-    } catch (e) {
-      close();
-      toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
-      pending = { bytes: patched };
-      return null;
-    }
-  }
-
   /**
-   * A file of Korg's 2.02 that is not byte-identical to the one in Korg's zip (`kind.changed`, "stock" or "synth"): the app
+   * A file of Korg's 2.02 that is changed or has BLECH on it (`changed`, "stock" or "synth"): the app
    * loads Korg's own file for that Electribe and goes on with it. Hacktribe is never loaded. null without the app or the
    * licence (the file then waits in `pending` for the licence), or when what came is not Korg's original.
    */
@@ -954,59 +916,26 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     return null;
   }
 
-  async function loadKnown() {
-    if (knownReleases === undefined) {
-      try {
-        const res = await fetch("data/known-releases.json");
-        knownReleases = res.ok ? await res.json() : null;
-      } catch { knownReleases = null; }
-    }
-    return knownReleases;
-  }
-
   async function take(bytes) {
-    const waiting = pending;
     pending = null;
-    updating = null;
     let kind = await classifyFile(bytes);
-    let restored = null;
-    if (waiting && (kind.kind === "stock" || kind.kind === "synth")) {
-      restored = await restoreWith(waiting.bytes, bytes);
-    } else if (kind.kind === "blech" || kind.kind === "partial") {
-      const known = await recogniseBlech(bytes, await loadKnown());
-      if (known.ok) {
-        updating = known;
-        bytes = known.bytes;
-        kind = { kind: buildOf(bytes), size: bytes.length, sha256: kind.sha256, reasons: [], present: [], hardware: hardwareOf(bytes) };
-        usbName.checked = usbName.checked || known.present.includes("usb-name");
-        // an update keeps the language the file has: German stays German
-        if (known.present.includes("lang-de")) langDe.checked = true;
-        toast(t("patcher.update.found"), "info");
-      } else if (canRestore(bytes)) {
-        restored = await restoreFromKorg(bytes);
-      } else if (kind.kind === "partial") {
-        // Hacktribe's original is in no file the app can load: the user's backup, or Korg's 2.02 with hacktribe-2.patch
-        kind = { ...kind, oldOnHacktribe: true };
-      }
-    }
-    if (kind.changed && !waiting) {
-      const fetched = await fetchOriginal(kind.changed, bytes);
+    // a patched file is no base: Korg's original takes its place, and a Hacktribe one waits for the user's own original
+    const patched = kind.kind === "blech" || kind.kind === "partial";
+    if (patched && buildOf(bytes) === "hacktribe") kind = { ...kind, onHacktribe: true };
+    const korgs = kind.changed ?? (patched && !kind.onHacktribe ? buildOf(bytes) : null);
+    if (korgs) {
+      const fetched = await fetchOriginal(korgs, bytes);
       if (fetched) {
         bytes = fetched.bytes;
         kind = fetched.kind;
         toast(t("patcher.korg.fetched"), "ok");
-      } else if (!native() || !licence.checked) {
+      } else if (kind.changed && (!native() || !licence.checked)) {
         kind = { ...kind, reasons: [t("patcher.reason.withFetch", { reason: kind.reasons[0] })] };
       }
     }
-    if (restored) {
-      bytes = restored;
-      kind = await classifyFile(bytes);
-      toast(t("patcher.restore.done"), "ok");
-    }
     input = bytes;
     original = bytes;
-    stockFile = kind.kind === "stock" && !updating ? { bytes, kind } : null;
+    stockFile = kind.kind === "stock" ? { bytes, kind } : null;
     passed = null;
     taken = kind;
     wiz.step = WAY;
@@ -1104,7 +1033,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // X on the three fields: each forgets only what its own file brought in
   dropzoneClear(fileInput, () => {
     if (allowed(flow).busy) { render(); return; }
-    pending = null; updating = null; input = null; original = null; stockFile = null; passed = null; taken = null;
+    pending = null; input = null; original = null; stockFile = null; passed = null; taken = null;
     fileName = ""; patchName = "";
     htAck.checked = false;
     dispatch({ type: "reset" });
@@ -1131,7 +1060,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       await tick();
       const from = base();
       const extra = await options();
-      let res = ownPatch ? await applyAnyPatch(from, ownPatch) : await applyPatches(from, [...(await loadPatches()).patches, ...extra], updating?.options);
+      let res = ownPatch ? await applyAnyPatch(from, ownPatch) : await applyPatches(from, [...(await loadPatches()).patches, ...extra]);
       // a BLECH.patch is checked against its own hashes first; the optional patches go on top of its result
       if (ownPatch && res.ok && extra.length) {
         const more = await applyPatches(res.bytes, extra);
