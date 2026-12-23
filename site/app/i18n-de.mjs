@@ -518,6 +518,7 @@ export default {
   "sd.emuSilent": "Der Emulator auf Port {port} antwortet nicht. Läuft npm start noch?",
   "sd.emuStatus": "Emulator antwortet mit {status}.",
   "sd.openCard": "SD-Karte öffnen",
+  "sd.openReadOnly": "Die Karte ist eingelegt, ihre Dateien lassen sich jetzt nur lesen. Zum Ändern nimm sie erst heraus.",
   "sd.cardIn": "Karte eingelegt",
   "sd.title": "SD-Karte",
   "sd.insert": "Karte einlegen",

@@ -145,7 +145,13 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     run(() => api("POST", want ? "/sd/insert" : "/sd/eject"));
   });
 
-  open.addEventListener("click", () => run(() => phoneEmulator()?.card() ?? api("POST", "/sd/open")));
+  open.addEventListener("click", () => run(async () => {
+    const phone = phoneEmulator();
+    if (!phone) return api("POST", "/sd/open");
+    // The phone's file manager only hides what it cannot do, so the page says why.
+    if (state.inserted) toast(t("sd.openReadOnly"), "info");
+    return phone.card();
+  }));
 
   // ---- layout --------------------------------------------------------------------
   if (bar) {
