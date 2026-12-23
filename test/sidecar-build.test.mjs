@@ -180,6 +180,7 @@ test("build-sidecar bundles the assembler sources the runtime build reads next t
   for (const [file, read_] of [["script_vm.py", /Path\(__file__\)\.with_suffix\('\.s'\)\.read_text\(\)/], ["script_hooks.py", /Path\(__file__\)\.with_name\(name\)\.read_text\(\)/]]) {
     assert.match(read(`tools/patch/${file}`), read_, `${file} reads its .s next to itself; the bundle puts it in tools/patch`);
   }
+  assert.ok(data.some(([source, target]) => source === "tools/patch/ifx_quiet_dsp-code.json" && target === "tools/patch"));
 });
 
 test("build-sidecar passes the shared list on, and every file in it exists", () => {

@@ -1732,6 +1732,7 @@ export default {
   "patcher.patch.voiceRefresh": "Menší zátěž procesoru, když zní hodně partů",
   "patcher.patch.eggSample": "Sample 500 z velikonočního vajíčka",
   "patcher.patch.tubeCurve": "Elektronková křivka na výstupu",
+  "patcher.patch.ifxQuiet": "Odpočinek DSP pro tiché party a vypnutý IFX",
   "patcher.patch.version": "Verze BLECHTRIBE v menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE odmítne neúplný SYSTEM.VSB",
   "patcher.patch.usbInterrupts": "Stabilní připojení USB při přenosu",

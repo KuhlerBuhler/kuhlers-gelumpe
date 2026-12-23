@@ -474,12 +474,12 @@ function navbar({ onMode }) {
 }
 
 /**
- * The settings button in the navbar: a panel with the emulated device, the mode switch, the card switch, its folder and the emulator's own window.
+ * A navbar button with a panel under it: the emulator's settings, the account.
  * A disclosure, not role=menu, since its rows are switches and buttons; Escape and a click outside close it, and a
  * button row closes it after it ran.
  */
-function disclosureMenu(button, panel) {
-  button.append(icon("chevronDown"));
+function disclosureMenu(button, panel, { chevron = true } = {}) {
+  if (chevron) button.append(icon("chevronDown"));
   const close = (refocus = false) => {
     if (panel.hidden) return;
     panel.hidden = true;
@@ -490,7 +490,7 @@ function disclosureMenu(button, panel) {
     if (!panel.hidden) { close(); return; }
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button")].find(n => n.getClientRects().length)?.focus({ preventScroll: true });
+    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button:not(:disabled)")].find(n => n.getClientRects().length)?.focus({ preventScroll: true });
   });
   for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
@@ -599,7 +599,7 @@ function boot() {
   fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
-  const account = accountPage($("#cee-account"));
+
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
@@ -642,11 +642,37 @@ function boot() {
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
   const accountButton = $("#cee-account-button");
-  accountButton.addEventListener("click", () => { areas?.select("account"); drawer.close(); });
+  const accountMenu = disclosureMenu(accountButton, $("#cee-account-menu"), { chevron: false });
+  const accountManage = $("#cee-account-menu-manage");
+  const accountLogin = $("#cee-account-menu-login");
+  const accountLogout = $("#cee-account-menu-logout");
+  const accountAvatar = $("#cee-account-avatar");
+  const account = accountPage($("#cee-account"), {
+    onState({ user, busy, canLogin }) {
+      $("#cee-account-identity").hidden = !user;
+      $("#cee-account-menu-name").textContent = user?.display_name ?? "";
+      accountAvatar.hidden = !user?.avatar_url;
+      if (user?.avatar_url) accountAvatar.src = user.avatar_url;
+      else accountAvatar.removeAttribute("src");
+      accountLogin.hidden = !!user || !canLogin;
+      accountLogout.hidden = !user;
+      accountLogin.disabled = accountLogout.disabled = busy;
+    },
+  });
+  const openAccount = () => {
+    accountMenu.close();
+    areas?.select("account");
+    drawer.close();
+    $("#cee-area-account").focus({ preventScroll: true });
+  };
+  accountButton.addEventListener("click", () => drawer.close());
+  accountManage.addEventListener("click", openAccount);
+  accountLogin.addEventListener("click", () => { void account.login(); openAccount(); });
+  accountLogout.addEventListener("click", () => { accountMenu.close(true); void account.logout(false); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-sd-menu-box"), accountButton);
+  $("#cee-nav-end").append($("#cee-sd-menu-box"), $("#cee-account-box"));
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   // On a phone held sideways the bar can be folded away (app.css): the drawn Electribe then gets its height.
@@ -738,7 +764,8 @@ function boot() {
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
-      accountButton.setAttribute("aria-current", id === "account" ? "page" : "false");
+      accountMenu.close();
+      accountManage.setAttribute("aria-current", id === "account" ? "page" : "false");
       startPages.select(id);
       $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
@@ -759,7 +786,7 @@ function boot() {
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
   if (areas) {
     nav.page(areas.current);
-    accountButton.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
+    accountManage.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
