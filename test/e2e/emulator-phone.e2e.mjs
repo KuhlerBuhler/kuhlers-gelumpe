@@ -52,11 +52,34 @@ test("phone: the power key starts the service, and nothing starts before it", as
   const { page, app, starts, running } = await phonePage();
   assert.equal(starts(), 0);
   assert.equal(await page.locator("#cee-emu-pop").evaluate(n => n.hidden), true, "no second window on a phone");
-  assert.equal(await page.locator("#cee-sd-open").evaluate(n => n.hidden), true, "the card folder is private to the app");
   await page.click("#cee-e2-power");
   await running();
   assert.equal(starts(), 1);
   assert.equal(app.services[0].seen.firmware, 0x200100);
+  await page.click("#cee-sd-menu-button");
+  await page.click("#cee-sd-open");
+  assert.equal(app.calls.at(-1), "emulator_card", "the phone's file manager shows the card");
+  assert.deepEqual(app.services[0].seen.sdCalls, [], "the service has no file manager to open");
+});
+
+test("phone: held upright, no key of the device is under 22 px and none covers another", async () => {
+  const { page } = await phonePage();
+  for (const width of [360, 412]) {
+    await page.setViewportSize({ width, height: 800 });
+    const { small, covered, over } = await page.evaluate(() => {
+      const nodes = [...document.querySelectorAll("#cee-e2 .cee-e2-at")].filter(n => n.matches("button, .cee-e2-control, .cee-e2-touchpad") && n.offsetParent);
+      const box = nodes.map(n => n.getBoundingClientRect());
+      const name = n => n.id || n.textContent;
+      const covered = [];
+      box.forEach((a, i) => box.forEach((b, j) => {
+        if (i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) covered.push(`${name(nodes[i])} / ${name(nodes[j])}`);
+      }));
+      return { small: nodes.filter((n, i) => Math.min(box[i].width, box[i].height) < 22).map(name), covered, over: document.documentElement.scrollWidth - innerWidth, count: nodes.length };
+    });
+    assert.deepEqual(small, [], `${width}`);
+    assert.deepEqual(covered, [], `${width}`);
+    assert.ok(over <= 0, `${width}: the page is ${over} px too wide`);
+  }
 });
 
 test("phone: a crashed service is started again on its new port with the same firmware, once", async () => {
@@ -70,7 +93,8 @@ test("phone: a crashed service is started again on its new port with the same fi
   assert.equal(starts(), 2);
   assert.equal(app.services[1].seen.firmware, 0x200100, "the new service gets the firmware again");
   end(app.services[1]);
-  await page.locator("#cee-emu-status", { hasText: "getrennt" }).waitFor();
+  while (app.calls.filter(c => c === "emulator_ended").length < 2) await page.waitForTimeout(50);
+  await page.waitForTimeout(500);
   assert.equal(starts(), 2, "a firmware that takes the service down again is not started a third time");
 });
 

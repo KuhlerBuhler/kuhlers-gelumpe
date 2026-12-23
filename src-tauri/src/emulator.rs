@@ -177,6 +177,20 @@ pub async fn emulator_ended(window: WebviewWindow, app: AppHandle) -> Result<Str
     .map_err(|e| e.to_string())?
 }
 
+/// Shows the emulator's SD card in the phone's file manager.
+#[tauri::command]
+pub async fn emulator_card(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    let address = window.url().map_err(|e| e.to_string())?;
+    if !trusted_origin(window.label(), address.as_str()) {
+        return Err("Nur das lokale Hauptfenster darf die Karte öffnen.".into());
+    }
+    app.state::<Emulator>()
+        .handle
+        .run_mobile_plugin::<serde_json::Value>("card", ())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 /// Ends the service; it saves card and flash first.
 #[tauri::command]
 pub async fn emulator_stop(window: WebviewWindow, app: AppHandle) -> Result<(), String> {

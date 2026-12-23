@@ -76,7 +76,7 @@ class EmulatorService : Service() {
         "GELUMPE_EMBEDDED" to "1",
         "GELUMPE_JOBS" to "1",
         "GELUMPE_APP_VERSION" to BuildConfig.VERSION_NAME,
-        "GELUMPE_SD_DIR" to "$data/sd",
+        "GELUMPE_SD_DIR" to cardFolder(this).parent!!,
         "GELUMPE_FLASH_DIR" to "$data/flash",
         "GELUMPE_CACHE_DIR" to "$cacheDir/emu",
         // the libraries stay inside the APK; the linker takes this form of a path
@@ -125,6 +125,9 @@ class EmulatorService : Service() {
 
     /** Card, flash and log: private to the app and left out of its backup. */
     fun folder(context: Context) = File(context.noBackupFilesDir, "emulator").apply { mkdirs() }
+
+    /** The card's files, laid out by tools/emu/cardstore.py. */
+    fun cardFolder(context: Context) = File(folder(context), "sd/card")
 
     fun logFile(context: Context) = File(folder(context), "emu.log")
   }
