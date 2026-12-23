@@ -137,3 +137,37 @@ test("a new login waits for an older cookie response before starting", async () 
   finish(); await restoring; await beginning;
   assert.equal(started, true);
 });
+
+test("native profile saves use the restored bearer and visitor reads never send credentials", async () => {
+  const storage = vault({ token, api_base: apiBase, expires_at: profile.expires_at });
+  const draft = { visibility: "private", bio: "Private draft", links: [] };
+  const id = "a".repeat(32);
+  const privateResponse = { display_name: "Owner", visibility: "private", bio: "Do not render" };
+  const { account, requests } = client([
+    { body: profile },
+    { body: { ...draft, profile_id: id, display_name: "Owner", avatar_url: "" } },
+    { body: privateResponse },
+  ], storage);
+  await account.restore();
+  await assert.rejects(account.ownProfile("123456789012345678", draft), /unauthorized/);
+  const saved = await account.ownProfile(profile.user.id, draft);
+  assert.equal(saved.profile_id, id);
+  assert.equal(requests[1].headers.Authorization, `Bearer ${token}`);
+  assert.equal(requests[1].credentials, "omit");
+  assert.deepEqual(JSON.parse(requests[1].body), draft);
+  assert.deepEqual(await account.visitorProfile(id), { display_name: "Owner", visibility: "private" });
+  assert.equal(requests[2].headers.Authorization, undefined);
+  assert.equal(requests[2].credentials, "omit");
+});
+
+test("visitor profiles work with account login disabled and reject mismatched profile IDs", async () => {
+  const id = "a".repeat(32);
+  const { account, requests } = client([
+    { body: { profile_id: "b".repeat(32), display_name: "Elsewhere", visibility: "public", bio: "", links: [] } },
+  ], null, { config: { ...config, enabled: false } });
+  assert.equal(account.available(), false);
+  await assert.rejects(account.visitorProfile("bad-id"), /not_found/);
+  await assert.rejects(account.visitorProfile(id), /invalid_response/);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].credentials, "omit");
+});

@@ -9,11 +9,12 @@ const website = "https://gelumpe.morgenschiss.de";
 const base = "https://morgenschiss.de/api/blechtribe";
 const cookieName = "__Host-blechtribe_session";
 const cookieValue = "c".repeat(64);
+const profileId = "a".repeat(32);
 
 async function configuredPage({ admin = false, moderator = false, pending = false, persisted = false, blockedPersistence = false } = {}) {
   const page = await h.page();
   const context = page.context(), requests = [], observations = [];
-  let finish = !pending, activeSession = persisted, grant = null, serial = 0;
+  let finish = !pending, activeSession = persisted, grant = null, serial = 0, savedProfile = null, failNextProfileSave = false;
   const profile = { expires_at: new Date(Date.now() + 30 * 24 * 3600000).toISOString(), user: { id: "1563936335411019856", display_name: "PRIVATE-CREATOR", avatar_url: "" }, permissions: { admin, moderator } };
   function observe(target) {
     if (!target.errors) {
@@ -23,7 +24,11 @@ async function configuredPage({ admin = false, moderator = false, pending = fals
     }
     const expected = [];
     target.on("console", message => {
-      if (message.type() === "error" && message.location().url === `${base}/session` && /status of 401\b/.test(message.text())) expected.push(message.text());
+      if (message.type() !== "error") return;
+      const path = message.location().url;
+      if (path === `${base}/session` && /status of 401\b/.test(message.text())
+        || path === `${base}/profile` && /status of 503\b/.test(message.text())
+        || path === `${base}/profiles/${profileId}` && /status of 404\b/.test(message.text())) expected.push(message.text());
     });
     observations.push({ page: target, expected });
     return target;
@@ -73,7 +78,31 @@ async function configuredPage({ admin = false, moderator = false, pending = fals
       if (activeSession && hasSessionCookie) return route.fulfill({ headers, json: profile });
       return route.fulfill({ headers: { ...headers, "set-cookie": cookie("", 0) }, status: 401, json: { error: "unauthorized" } });
     }
+    if (path === "/profile") {
+      assert.ok(activeSession && hasSessionCookie);
+      const identity = { display_name: profile.user.display_name, avatar_url: profile.user.avatar_url };
+      if (request.method() === "GET") return route.fulfill({ headers, json: savedProfile ?? { ...identity, profile_id: null, visibility: "private", bio: "", links: [] } });
+      assert.equal(request.method(), "POST");
+      const draft = request.postDataJSON();
+      assert.deepEqual(Object.keys(draft).sort(), ["bio", "links", "visibility"]);
+      assert.ok(draft.links.length <= 3);
+      if (failNextProfileSave) {
+        failNextProfileSave = false;
+        return route.fulfill({ headers, status: 503, json: { error: "unavailable" } });
+      }
+      savedProfile = { ...identity, ...draft, profile_id: profileId };
+      return route.fulfill({ headers, json: savedProfile });
+    }
+    if (path === `/profiles/${profileId}`) {
+      assert.equal(request.method(), "GET");
+      assert.equal(hasSessionCookie, false, "visitor requests omit cookies even for an authenticated owner");
+      if (!savedProfile) return route.fulfill({ headers, status: 404, json: { error: "not_found" } });
+      const { display_name, visibility, bio, links } = savedProfile;
+      const visitor = { display_name, visibility };
+      return route.fulfill({ headers, json: visibility === "private" ? visitor : { ...visitor, profile_id: profileId, bio, links } });
+    }
     if (["/logout", "/account"].includes(path)) {
+      if (path === "/account") savedProfile = null;
       assert.equal(hasSessionCookie, true, "mutations use the real browser cookie");
       activeSession = false;
       return route.fulfill({ headers: { ...headers, "set-cookie": cookie("", 0) }, status: 204 });
@@ -81,7 +110,7 @@ async function configuredPage({ admin = false, moderator = false, pending = fals
     throw new Error(`unexpected account route ${path}`);
   });
   if (persisted) await context.addCookies([{ name: cookieName, value: cookieValue, url: "https://morgenschiss.de", httpOnly: true, secure: true, sameSite: "Lax", expires: Math.floor(Date.now() / 1000) + 30 * 24 * 3600 }]);
-  return { page, context, requests, finish: () => { finish = true; }, revoke: () => { activeSession = false; }, openPage: async () => observe(await context.newPage()), assertErrors: () => { for (const item of observations) assert.deepEqual(item.page.errors, item.expected); } };
+  return { page, context, requests, failProfileSave: () => { failNextProfileSave = true; }, finish: () => { finish = true; }, revoke: () => { activeSession = false; }, openPage: async () => observe(await context.newPage()), assertErrors: () => { for (const item of observations) assert.deepEqual(item.page.errors, item.expected); } };
 }
 
 async function signIn(page) {
@@ -179,7 +208,7 @@ test("an existing cookie restores on startup and reopening a tab without trustin
   f.assertErrors();
 });
 
-test("profile draft saves three links and previews them in one row on wide screens", async () => {
+test("profile saves and previews three links and serves the saved visibility to visitors", async () => {
   const f = await configuredPage({ persisted: true }), { page } = f;
   await page.setViewportSize({ width: 1280, height: 900 });
   const open = async () => {
@@ -220,20 +249,98 @@ test("profile draft saves three links and previews them in one row on wide scree
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth), true);
   assert.equal(await links.evaluateAll(nodes => new Set(nodes.map(node => node.closest("li").getBoundingClientRect().y)).size), 3);
-  await dialog.getByRole("tab", { name: "Bearbeiten" }).click();
-  await dialog.getByRole("button", { name: "Speichern", exact: true }).click();
+  const editTab = dialog.getByRole("tab", { name: "Bearbeiten" });
+  const visibility = dialog.getByLabel("Sichtbarkeit");
+  const save = dialog.getByRole("button", { name: "Speichern", exact: true });
+  const visitorTab = dialog.getByRole("tab", { name: "Besucheransicht" });
+  const visitor = dialog.locator("#cee-profile-visitor");
+  async function saveProfile() {
+    const saved = page.waitForResponse(response => response.url() === `${base}/profile` && response.request().method() === "POST");
+    await save.click();
+    assert.equal((await saved).status(), 200);
+  }
+  await visitorTab.click();
+  await visitor.getByText("Speichere dein Profil, um die Besucheransicht zu öffnen.").waitFor();
+  await editTab.click();
+  assert.equal(await visibility.inputValue(), "private");
+  await saveProfile();
   await page.reload();
   await open();
   assert.equal(await bio.inputValue(), "Electribe und Live-Sets");
   await previewTab.click();
   assert.deepEqual(await links.allTextContents(), ["Musik", "Plugins", "Live-Sets"]);
+  await visitorTab.click();
+  await visitor.getByText("Dieses Profil ist privat.").waitFor();
+  assert.equal(await visitor.locator(".cee-profile-name").textContent(), "PRIVATE-CREATOR");
+  assert.equal(await visitor.locator(".cee-profile-bio, .cee-profile-link-grid").count(), 0);
+
+  const shareUrl = await visitor.getByRole("link", { name: "Besucherlink öffnen" }).getAttribute("href");
+  assert.equal(shareUrl, `${website}/profile.html#${profileId}`);
+  const guest = await f.openPage();
+  await guest.goto(shareUrl);
+  const guestView = guest.locator("#cee-visitor-profile");
+  await guestView.getByText("Dieses Profil ist privat.").waitFor();
+  assert.equal(await guestView.locator(".cee-profile-name").textContent(), "PRIVATE-CREATOR");
+  assert.equal(await guestView.getByRole("link").count(), 0);
+
+  await editTab.click();
+  await visibility.selectOption("public");
+  await bio.fill("Öffentliche Beschreibung");
+  await previewTab.click();
+  assert.equal(await preview.locator(".cee-profile-bio").textContent(), "Öffentliche Beschreibung");
+  await visitorTab.click();
+  await visitor.getByText("Dieses Profil ist privat.").waitFor();
+  await editTab.click();
+  await saveProfile();
+  await visitorTab.click();
+  await visitor.getByText("Öffentliche Beschreibung").waitFor();
+  assert.deepEqual(await visitor.locator(".cee-profile-link-grid a").allTextContents(), ["Musik", "Plugins", "Live-Sets"]);
+  await guest.reload();
+  await guestView.getByText("Öffentliche Beschreibung").waitFor();
+  assert.deepEqual(await guestView.getByRole("link").allTextContents(), ["Musik", "Plugins", "Live-Sets"]);
+
+  await editTab.click();
+  await visibility.selectOption("private");
+  await saveProfile();
+  await guest.reload();
+  await guestView.getByText("Dieses Profil ist privat.").waitFor();
+  assert.equal(await guestView.locator(".cee-profile-bio, .cee-profile-link-grid").count(), 0);
+
   await dialog.getByRole("button", { name: "Schließen", exact: true }).click();
   await page.click("#cee-account-button");
   await page.click("#cee-account-menu-manage");
   await page.click("#cee-account-delete");
   await page.locator("dialog[open]").getByRole("button", { name: "Konto löschen", exact: true }).click();
   await page.locator("#cee-account-login").waitFor();
-  assert.equal(await page.evaluate(() => localStorage.getItem("cee.profile.draft.1563936335411019856")), null);
+  await guest.reload();
+  await guestView.getByText("Profil nicht gefunden.").waitFor();
+  f.assertErrors();
+});
+
+test("profile preserves a local draft through a failed save and imports it privately on retry", async () => {
+  const f = await configuredPage({ persisted: true }), { page, requests } = f;
+  const key = "cee.profile.draft.1563936335411019856";
+  const draft = { bio: "Lokal begonnen", links: [{ title: "Musik", url: "https://example.com/music" }] };
+  await page.goto(`${website}/#start`);
+  await page.evaluate(([key, draft]) => localStorage.setItem(key, JSON.stringify(draft)), [key, draft]);
+  await page.click("#cee-account-button");
+  await page.click("#cee-account-menu-profile");
+  const dialog = page.locator("#cee-profile-dialog");
+  assert.equal(await dialog.getByLabel("Kurzbeschreibung").inputValue(), draft.bio);
+  assert.equal(await dialog.getByLabel("Sichtbarkeit").inputValue(), "private");
+  assert.equal(requests.filter(request => request.path === "/profile" && request.method === "POST").length, 0);
+  const button = dialog.getByRole("button", { name: "Speichern", exact: true });
+  f.failProfileSave();
+  await button.click();
+  await page.getByText("Der Profilentwurf konnte nicht gespeichert werden.").waitFor();
+  assert.equal(await dialog.getByLabel("Kurzbeschreibung").inputValue(), draft.bio);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), key), JSON.stringify(draft));
+  await button.click();
+  await page.getByText("Profilentwurf gespeichert.").waitFor();
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), key), null);
+  const [first, second] = requests.filter(request => request.path === "/profile" && request.method === "POST");
+  assert.deepEqual(JSON.parse(first.body), { visibility: "private", ...draft });
+  assert.equal(first.body, second.body);
   f.assertErrors();
 });
 
