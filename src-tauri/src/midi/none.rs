@@ -1,9 +1,9 @@
-//! Android has no MIDI backend yet: listing and opening say so, nothing else happens.
+//! Android has no native backend, its page uses the WebView's Web MIDI: listing and opening say so, nothing else happens.
 use super::service::{Connection, Driver, InputCallback, Ports};
 
 pub struct NativeDriver;
 
-const NONE: &str = "Die Android-App hat noch kein MIDI.";
+const NONE: &str = "Die Android-App hat kein natives MIDI.";
 
 impl Driver for NativeDriver {
     fn list(&self) -> Result<Ports, String> {

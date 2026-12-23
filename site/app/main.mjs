@@ -843,7 +843,7 @@ function boot() {
     target: () => target,
     test: () => tested,
     read: {
-      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP, agent: navigator.userAgent }), mode),
+      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent }), mode),
       version: () => checkVerdict(window.__GELUMPE_APP?.version),
     },
   });
