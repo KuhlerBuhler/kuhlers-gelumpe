@@ -134,6 +134,10 @@ def real_check(base, patched, flash, allow, allow_code=(), boot_flash=None, prog
     return check(base, patched, flash, allow, allow_code, progress=progress, quick=quick, boot_flash=boot_flash, foreign=foreign)
 
 
+class CheckCancelled(Exception):
+    """Raised between two tasks of a check that the user ended."""
+
+
 class Emulator:
     """One emulated device, run on its own thread, paced to device time."""
 
@@ -150,6 +154,9 @@ class Emulator:
         self.hang_s = hang_s
         self.checker = checker
         self.checking = threading.Lock()
+        self.check_cancelled = False        # POST /check/cancel: the check ends after the task that runs
+        self.pause_for_check = False        # the Android app: the check runs in this process, so the device waits meanwhile
+        self.held = False
         self.check_progress = {"state": "idle"}     # GET /check/progress: the last snapshot of check.py's progress, see progress.py
         self.power_hold = power_hold
         self.power_timer = None
@@ -514,19 +521,39 @@ class Emulator:
         if not self.checking.acquire(blocking=False):
             raise ValueError("Es läuft schon eine Prüfung.")
         self.check_progress = {"state": "running"}
+        self.check_cancelled, self.held = False, self.pause_for_check
+
+        def progress(snapshot):
+            if self.check_cancelled:
+                raise CheckCancelled
+            self.check_progress = {"state": "running", **snapshot}
+
         try:
             hardware, payload = hardware or hardware_of(pair[:VSB_SIZE]), bytes(pair[0x100:VSB_SIZE])
             result = self.checker(bytes(pair[:VSB_SIZE]), bytes(pair[VSB_SIZE:]), blank_for(hardware, payload), allow, allow_code,
                                   boot_flash=self.current_flash(hardware, payload),
-                                  progress=lambda snapshot: setattr(self, "check_progress", {"state": "running", **snapshot}),
+                                  progress=progress,
                                   **({"quick": True} if quick else {}), **({"foreign": True} if foreign else {}))
             self.check_progress = {**self.check_progress, "state": "done"}
             return result
+        except CheckCancelled:
+            self.check_progress = {**self.check_progress, "state": "cancelled"}
+            return {"ok": False, "cancelled": True, "checks": [], "changed": []}
         except BaseException:
             self.check_progress = {**self.check_progress, "state": "failed"}
             raise
         finally:
+            if self.pause_for_check:
+                import bootcache             # the snapshots of the boots are a lot of memory for a phone
+                bootcache.forget()
+            self.held = False
             self.checking.release()
+
+    def cancel_check(self):
+        """End the running check after the task it is at; without one nothing happens."""
+        if self.checking.locked():
+            self.check_cancelled = True
+        return self.check_progress
 
     def midi(self, data):
         """One SysEx message into the DIN input of the running device. False when the device has not
@@ -577,6 +604,11 @@ class Emulator:
                     change, done = self.card_ops.get_nowait()
                     change(m)
                     done.set()
+                if self.held:                       # the device stands still, its time too
+                    time.sleep(0.05)
+                    wall0, dev0 = time.monotonic(), m.time_ns
+                    last_report, report_ns = wall0, dev0
+                    continue
                 m.run_until(m.time_ns / 1e9 + STEP_S)
                 for msg in m.midi_out():
                     self.publish("midi", msg.hex())
@@ -812,6 +844,9 @@ def make_handler(emu, token, origins):
                         raise ValueError("hardware ist red oder blue.")
                     return self._send(200, emu.check(body, spans["allow"], spans["allowCode"], quick=query.get("quick", [""])[0] == "1", hardware=hardware,
                                                          foreign=query.get("foreign", [""])[0] == "1"))
+                elif path == "/check/cancel":
+                    if self._body(1024) is None: return
+                    return self._send(200, emu.cancel_check())
                 elif path == "/input":
                     body = self._body(1024)
                     if body is None: return
@@ -995,6 +1030,7 @@ def main():
         print(f"Kartenordner: {error}", file=sys.stderr)
         return 1
     server, token, emu = serve(args.port, token=os.environ.get("E2_EMU_TOKEN"), origins=origins, host=args.host, emulator=Emulator(cards=store, lcd_tau=lcd_tau, flash_store=FlashStore(args.flash_dir or (store.root / "flash" if args.ephemeral else default_flash_dir(store.root))), pace=not args.unthrottled))
+    emu.pause_for_check = embedded
 
     def leave(*_):
         # If the way out below hangs (a stuck machine thread), do not stay behind as a process nobody owns.

@@ -235,6 +235,54 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)[0].status, 500)
         self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "failed")
 
+    def test_a_cancelled_check_ends_between_two_tasks_without_a_result(self):
+        self.assertEqual(self.request("POST", "/check/cancel")[1], {"state": "idle"}, "nothing runs, nothing happens")
+        begun = []
+
+        def checker(*args, boot_flash=None, progress=None):
+            for n in range(3):
+                begun.append(n)
+                if n == 1:
+                    self.assertEqual(self.request("POST", "/check/cancel")[0].status, 200)
+                progress({"total": 3, "done": n + 1})
+            return {"ok": True, "checks": []}
+
+        self.emu.checker = checker
+        r, body = self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertEqual((r.status, body), (200, {"ok": False, "cancelled": True, "checks": [], "changed": []}))
+        self.assertEqual(begun, [0, 1])
+        self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "cancelled")
+        self.emu.checker = lambda *args, boot_flash=None, progress=None: progress({"total": 1}) or {"ok": True, "checks": []}
+        self.assertEqual(self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)[1]["ok"], True, "the next one runs again")
+
+    def test_in_the_app_the_device_waits_for_the_check_and_goes_on_after_it(self):
+        import bootcache
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        self.request("POST", "/start", body=b"{}")
+        m, moved = self.machines[-1], {}
+
+        def checker(*args, boot_flash=None, progress=None):
+            time.sleep(0.2)
+            before = m.steps
+            time.sleep(0.3)
+            moved[self.emu.pause_for_check] = m.steps - before
+            bootcache._memory[("test", "x")] = b"snapshot"
+            return {"ok": True, "checks": []}
+
+        self.addCleanup(bootcache.forget)
+        self.emu.checker = checker
+        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertIn(("test", "x"), bootcache._memory)
+        self.emu.pause_for_check = True
+        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertGreater(moved[False], 0, "on the desktop it runs on")
+        self.assertEqual(moved[True], 0)
+        self.assertEqual(bootcache._memory, {})
+        after = m.steps
+        time.sleep(0.3)
+        self.assertGreater(m.steps, after)
+        self.assertEqual(self.emu.status["state"], "running")
+
     def test_uploads_are_checked_before_anything_runs(self):
         r, body = self.request("POST", "/firmware", body=b"\0" * 100)
         self.assertEqual(r.status, 400)
