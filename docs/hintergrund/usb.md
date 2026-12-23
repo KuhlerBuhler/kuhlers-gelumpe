@@ -49,6 +49,20 @@ dann aus dem Cache des Kernels, die Jack-Namen fehlen dort.
 | Gesendet wird aus einem Ring von 16 Paketen zu 512 Byte (ab `+0x28` des MIDI-Objekts, Lesen `+0x22D0`, Schreiben `+0x22C8`). Während ein Paket unterwegs ist, steht `+0x22DE`; erst der Sende-Interrupt (`0xC0022864`) löscht es. Geht dieser Interrupt verloren, sendet die Klasse nie wieder, eine Zeitgrenze dafür gibt es auf diesem Weg nicht | offline gelesen, im Emulator gemessen |
 | Sendet die Firmware über USB, ohne dass ein Rechner die Pakete abholt (Kabel draußen), gibt die Klasse nach 250 Versuchen auf (`+0x22DC` des MIDI-Objekts). Sie fängt erst wieder an, wenn sie UNDERRUN in `TXCSR` sieht, das der Controller setzt, sobald ein Rechner nach Daten fragt und keine bereitliegen (`0xC0022D28`) | offline gelesen, im Emulator gemessen |
 
+## <a id="verlorene-interrupts"></a>Verlorene Interrupts
+
+Korgs Handler liest `INTMASKEDR` und schreibt fünfzehn Befehle später `0xFFFFFFFF` nach `INTCLRR` (`0xC001F468`, blau `0xC001AD90`). Endet genau dazwischen ein Paket, ist sein Interrupt gelöscht, ohne dass der Handler ihn gesehen hat. **offline gelesen**
+
+| Verlorener Interrupt | Folge |
+|---|---|
+| gesendet (TX1) | die Klasse wartet für immer auf ihn (`+0x22DE`) und sendet nichts mehr, das Gerät antwortet nicht |
+| empfangen (RX1), nicht maskiert | das Paket bleibt im FIFO liegen, das Gerät hört nichts mehr |
+| empfangen (RX1), maskiert | keine: beim Freischalten sieht die Klasse selbst in `RXCSR` nach und setzt den Interrupt von Hand (`INTSETR`, `0xC00213E4`) |
+
+Danach steht die Verbindung, bis der Rechner das Gerät neu anmeldet (Kabel neu stecken). Alles **im Emulator gemessen**. Es trifft vor allem lange Übertragungen, bei denen das Gerät noch sendet, während der Rechner schon die nächsten Pakete schickt: `usbfile.py put` blieb im Emulator so bei Byte 362496 stehen.
+
+Der Patch `usb-interrupts` (`tools/patch/usb_interrupts.py`) schreibt stattdessen `INTCLRR = gelesen | ~INTMSKR`. Ein freigeschalteter Interrupt, den der Handler nicht gelesen hat, bleibt stehen, und das folgende `EOIR` löst ihn neu aus. Maskierte Quellen löscht er wie Korgs Code. Der Fall `usb_interrupt_cases` in `tools/emu/sysex_cases.py` legt je ein Paket genau in die Lücke. Am Gerät **offen**: wie oft es dort vorkommt und der Patch selbst.
+
 ## Was eine zweite Schnittstelle bräuchte
 
 Ziel wäre ein Bulk-Kanal für Samples neben MIDI, zum Beispiel Schnittstelle 1, Klasse `0xFF` (Vendor), EP2 OUT/IN Bulk
