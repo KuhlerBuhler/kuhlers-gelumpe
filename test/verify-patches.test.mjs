@@ -194,8 +194,10 @@ test("the ESX-1's check runs beside the Electribe 2's, each for its own paths, a
   const condition = name => job(name).match(/\n    if: >-\n((?:      .*\n)+)/)[1].replace(/\s+/g, " ").trim();
   // GitHub's expressions as JavaScript: strings in double quotes, == and != strict
   const evaluate = (expr, ctx) => runInNewContext(expr.replace(/'/g, '"').replace(/\.cache-matched-key/g, '["cache-matched-key"]').replace(/ != /g, " !== ").replace(/ == /g, " === "), ctx);
-  // the fork rule of verify, on the ESX-1's own answer
-  assert.equal(condition("verify-esx"), condition("verify").replace("needs.ref.outputs.run ==", "needs.ref.outputs.run_esx =="));
+  // the fork rule of verify, on the ESX-1's own answer; verify also waits for adopt, which a pull request skips
+  assert.match(job("verify-esx"), /^    needs: ref\n/);
+  assert.equal(`!cancelled() && needs.ref.result == 'success' && ${condition("verify-esx")}`,
+    condition("verify").replace("needs.ref.outputs.run ==", "needs.ref.outputs.run_esx =="));
   for (const [run_esx, event_name, fork, expected] of [
     ["true", "pull_request", false, true],
     ["true", "pull_request", true, false],
@@ -220,8 +222,8 @@ test("the ESX-1's check runs beside the Electribe 2's, each for its own paths, a
   const output = name => job("ref").match(new RegExp(`\\n      ${name}: \\$\\{\\{ (.*) \\}\\}\\n`))[1];
   for (const [event_name, run, run_esx] of [["push", "true", "true"], ["workflow_dispatch", "true", "false"]]) {
     const github = { event_name };
-    // no marker of an earlier passed check (tools/ci/verify-key.mjs) is there: that one skips the Electribe 2's check only
-    const known = { draft: { outputs: {} }, own: { outputs: {} }, paths: { outputs: {} }, marker: { outputs: {} }, passed: { outputs: {} } };
+    // no earlier passed check of the same files is there (tools/ci/verify-key.mjs, tools/ci/pr-results.mjs)
+    const known = { draft: { outputs: {} }, own: { outputs: {} }, paths: { outputs: {} }, marker: { outputs: {} }, passed: { outputs: {} }, pr: { outputs: {} } };
     const narrows = steps.filter(s => /\brun(_esx)?=false/.test(s) && evaluate(s.match(/(?:^|\n\s+)if: (.*)\n/)?.[1] ?? "true", { github, steps: known }));
     assert.deepEqual(narrows, [], `no step narrows a ${event_name}`);
     const ctx = { github, steps: known };
