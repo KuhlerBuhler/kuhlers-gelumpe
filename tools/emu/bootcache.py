@@ -148,6 +148,11 @@ def model_now(*modules):
     return digest(*parts)
 
 
+def forget():
+    """Drop what this process holds in memory; the files stay."""
+    _memory.clear()
+
+
 def _unicorn_version():
     try:
         return version("unicorn")

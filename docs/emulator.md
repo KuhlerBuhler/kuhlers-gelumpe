@@ -893,6 +893,8 @@ den Stand (`state`, `total`, `done`, `ok`, `fail` und je Gruppe Name, Zustand un
 `progress.py`); `check.py` schreibt dieselben Schnappschüsse als JSON-Zeilen nach stderr.
 Die Seite zeigt daraus Balken und Gruppenliste. Ein gemerktes Ergebnis (Cache) meldet keinen
 Fortschritt.
+`POST /check/cancel` beendet die Prüfung nach dem Teil, der gerade läuft: Das Ergebnis trägt dann `cancelled`, der Stand
+`state: cancelled`. In der Android-App läuft die Prüfung im Prozess des Dienstes; die laufende Firmware steht so lange still.
 
 Unterstützter Untersuchungsstand: Sampler 2.02 mit dem dokumentierten
 Hacktribe-Build. Größenprüfung allein identifiziert keine Firmwareversion;

@@ -87,7 +87,8 @@ class EmulatorService : Service() {
         "PYTHONDONTWRITEBYTECODE" to "1",
         "E2_EMU_TOKEN" to token,
         "GELUMPE_EMBEDDED" to "1",
-        "GELUMPE_JOBS" to "1",
+        // the firmware check: each part has a machine with its own memory, and two cores stay for the page
+        "GELUMPE_JOBS" to (Runtime.getRuntime().availableProcessors() - 2).coerceIn(1, 4).toString(),
         "GELUMPE_APP_VERSION" to BuildConfig.VERSION_NAME,
         "GELUMPE_SD_DIR" to cardFolder(this).parent!!,
         "GELUMPE_FLASH_DIR" to "$data/flash",
