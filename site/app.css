@@ -820,53 +820,10 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   opacity: 1;
 }
 
-/* A phone held upright: the parts stack at the width of a thumb (PHONE in panel.mjs). */
+/* A phone held upright: the frames' titles shrink with the drawing like every other label. */
 @media (max-width: 40rem) {
-  .cee-e2-body {
-    width: 100%;
-    aspect-ratio: 400 / 824;
-  }
-
-  .cee-e2-at,
-  .btn.cee-e2-at.cee-e2-power {
-    left: calc(var(--px) / 400 * 100%);
-    top: calc(var(--py) / 824 * 100%);
-    width: calc(var(--pw) / 400 * 100%);
-    height: calc(var(--ph) / 824 * 100%);
-  }
-
-  .cee-e2-wide-only {
-    display: none;
-  }
-
-  .cee-e2-label,
-  .cee-e2-btn-fit .cee-e2-label {
-    font-size: 2.3cqw;
-    white-space: normal;
-  }
-
-  .cee-e2-control .cee-e2-label {
-    width: 15cqw;
-    white-space: normal;
-  }
-
   .cee-e2-section-name {
-    font-size: 2.3cqw;
-  }
-
-  .cee-e2-btn .cee-icon {
-    width: 5cqw;
-    height: 5cqw;
-  }
-
-  .cee-e2-mark {
-    left: calc(50% - 0.35cqw);
-    width: 0.7cqw;
-  }
-
-  .cee-e2-touchpoint {
-    width: 4cqw;
-    height: 4cqw;
+    font-size: 1.2cqw;
   }
 }
 
@@ -874,11 +831,6 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 @media (min-width: 40.01rem) and (max-height: 30rem) {
   .cee-e2-body {
     width: 100%;
-  }
-
-  .cee-e2-label,
-  .cee-e2-btn-fit .cee-e2-label {
-    font-size: 0.95cqw;
   }
 }
 

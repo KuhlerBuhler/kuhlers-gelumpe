@@ -62,21 +62,25 @@ test("phone: the power key starts the service, and nothing starts before it", as
   assert.deepEqual(app.services[0].seen.sdCalls, [], "the service has no file manager to open");
 });
 
-test("phone: held upright, no key of the device is under 22 px and none covers another", async () => {
+test("phone: the device keeps its proportions, fits the width and no label runs into another", async () => {
   const { page } = await phonePage();
-  for (const width of [360, 412]) {
-    await page.setViewportSize({ width, height: 800 });
-    const { small, covered, over } = await page.evaluate(() => {
-      const nodes = [...document.querySelectorAll("#cee-e2 .cee-e2-at")].filter(n => n.matches("button, .cee-e2-control, .cee-e2-touchpad") && n.offsetParent);
-      const box = nodes.map(n => n.getBoundingClientRect());
-      const name = n => n.id || n.textContent;
+  for (const [width, height] of [[360, 780], [412, 892], [892, 412]]) {
+    await page.setViewportSize({ width, height });
+    const { ratio, share, covered, over } = await page.evaluate(() => {
+      const body = document.querySelector("#cee-e2 .cee-e2-body").getBoundingClientRect();
+      const labels = [...document.querySelectorAll("#cee-e2 :is(.cee-e2-control .cee-e2-label, .cee-e2-section-name)")].map(n => {
+        const range = document.createRange();
+        range.selectNodeContents(n);
+        return [n.textContent, range.getBoundingClientRect()];
+      });
       const covered = [];
-      box.forEach((a, i) => box.forEach((b, j) => {
-        if (i < j && a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) covered.push(`${name(nodes[i])} / ${name(nodes[j])}`);
+      labels.forEach(([a, p], i) => labels.forEach(([b, q], j) => {
+        if (i < j && p.left < q.right && q.left < p.right && p.top < q.bottom - 1 && q.top < p.bottom - 1) covered.push(`${a} / ${b}`);
       }));
-      return { small: nodes.filter((n, i) => Math.min(box[i].width, box[i].height) < 22).map(name), covered, over: document.documentElement.scrollWidth - innerWidth, count: nodes.length };
+      return { ratio: body.width / body.height, share: body.width / innerWidth, covered, over: document.documentElement.scrollWidth - innerWidth };
     });
-    assert.deepEqual(small, [], `${width}`);
+    assert.ok(Math.abs(ratio - 1021 / 568) < 0.02, `${width}: ${ratio}`);
+    assert.ok(share > 0.85, `${width}: the device takes ${share} of the width`);
     assert.deepEqual(covered, [], `${width}`);
     assert.ok(over <= 0, `${width}: the page is ${over} px too wide`);
   }
