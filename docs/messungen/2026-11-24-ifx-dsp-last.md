@@ -132,3 +132,232 @@ Disassembliert aus dem DSP-Code der Firmware:
 - Lader und Scratchpad-Init wurden von Hand getrieben, nicht vom ARM ausgelöst.
 - Offen: warum der gekoppelte Lauf den Hauptbildschirm nicht erreicht, und warum
   Flanger mit beiden Feldern den Worker beendet.
+
+## Nachtrag 1. Dezember: Vorprüfung für IFX-Ruhe
+
+Die folgenden Ergebnisse stammen aus dem QEMU-Worker und dem ARM-Emulator,
+ohne Gerätezugriff. Referenzen waren die drei bekannten Originale, keine schon
+gepatchte Kopie. Die ursprünglichen GNU-Zahlen oben bleiben eine eigene Messung.
+
+### Signal und Zustand
+
+Der Effekt verarbeitet einen eigenen Puffer: das erste Wort des Feldkontexts
+zeigt darauf, Eingang bei `+0`, Ausgang bei `+8`. Die Part-Schleife mischt den
+Effektausgang mit dem trockenen Signal. Wort 92 ist der Zielwert des IFX-Schalters,
+Wort 93 sein laufender Wert und Wort 94 die Trockenverstärkung daneben: nach der
+Mischung aus Wort 38 (nass) und 39 (trocken) rechnet die Schleife
+`93 · Mischung + 94 · trocken`. Wort 38 und 39 folgen Wort 37, nicht dem Schalter.
+Ein Bypass darf erst greifen, wenn **Wort 92 und Wort 93 null sind**, damit die
+vorhandene Rampe ausklingen kann. Mit IFX ON aus erreicht Wort 93 nach 141
+Rahmen null, im selben Rahmen steht Wort 94 auf seinem Endwert `0x7FB90000`
+(Quelle: Messung, QEMU-Worker, HT und blau).
+
+Auf Hacktribe wurden für alle 18 Insert-Prozessfunktionen jeweils 32
+Zufallseingänge vor der Feldverarbeitung eingesetzt. Mit Wort 92 und Wort 38
+null war das Signal vor dem Part-Pegel beim Überspringen beider
+Feldaufrufe immer bitgleich. Das ist ein Bypass-Spike, noch kein Nachweis eines
+fertigen Patches. Der gemessene Ausschnitt kostete mit Punch 131 statt 67,
+mit Ring Mod 329 statt 67 QEMU-Zyklen. Die Differenz enthält die Aufrufkosten;
+sie ist keine Nettoersparnis einer neuen Routine.
+
+Die Init-Adresse steht im Deskriptor bei `+0x20`, die Prozessfunktion bei
+`+0x18`; `+0x1C` ist das exklusive Ende des Prozesscodes. Die Init löscht nicht
+den vollständigen Delay-Puffer und verändert bei vielen Typen auch die
+Koeffizienten. Ein Reset muss die eingestellten Koeffizienten erhalten und
+große Puffer über mehrere Samples leeren. Ein bloßer Init-Aufruf beim
+Wiedereinschalten wäre daher unzureichend. Noch offen bleiben der Nachweis
+eines solchen Resets und sein Zeitbudget bei kurzem Aus- und Einschalten.
+
+### Noten, Mute und Stimmen
+
+Auf HT, Rot und Blau senden MIDI, Pads und Sequenzer auch bei stummem Part
+weiter Noten an den DSP. Der normale Notenweg schaltet den Part wieder an;
+Entstummen ohne neue Note tut das nicht. Der Abschaltaufruf lässt offene
+Stimmen bestehen. Ruhe darf deshalb zusätzlich nur ohne aktive DSP-Stimme
+erkannt werden. Die Stimmenschleife spart durch den Part-Schalter selbst
+keine weitere Arbeit.
+
+| Stelle | HT und Rot | Blau |
+|---|---|---|
+| Noten-Setup | `0xC0098604` | `0xC0085B80` |
+| Part einschalten | `0xC0093988` | `0xC0081650` |
+| Part ausschalten | `0xC0093A20` | `0xC0081680` |
+| DSP-Rahmen | `0xFFA0141A` | `0xFFA01406` |
+| Part-Basis, Abstand `0x1B4` | `0xFF800B08` | `0xFF800AA0` |
+| Filteraufruf | `0xFFA01A72` | `0xFFA019EE` |
+| Feldaufrufe | `0xFFA01B26`, `0xFFA01B74` | `0xFFA01AA2`, `0xFFA01AF0` |
+| Gemischtes Signal vor Part-Pegel | `0xFFA01BB6` | `0xFFA01B32` |
+| Deskriptortabelle | `0x4C30` | `0x4C74` |
+
+Die 24 DSP-Stimmen beginnen bei `0xFF900EAC`, Abstand `0x68`: Wort 0
+entscheidet, ob der Generator läuft; Wort 25 ist das Routing, zweimal die
+Partnummer. Ein Monitor muss vor dem Mute-Pegel messen und aktive Stimmen
+ausschließen. Bei Sampler-Stereopaaren müssen beide Parts die Ruhebedingungen
+erfüllen; abgeschaltet wird über den Eigentümer mit gesetztem Paarargument.
+
+### Platz und Start
+
+Die beiden unreferenzierten Bibliotheks-Wrapper `0xFFA0A470..0xFFA0A4B8`
+und `0xFFA0B89C..0xFFA0B8E4`, blau jeweils `-0x218`, blieben im gekoppelten
+Start mit laufendem Audio-Leerlauf unberührt: an beiden Eintritten gesetzte
+Ausnahmen wurden in drei Sekunden Modellzeit auf keinem Build ausgeführt.
+Das ist ein begrenzter Startnachweis, kein Beleg für sämtliche Betriebsarten.
+
+Der gemeinsame [SDRAM-Kandidat](2026-11-20-dsp-sdram-freiraum.md) ab
+`0x01F12000` bietet Platz für eigenen Code und Zustand. Ein neuer Ladeweg
+kann die vorhandenen Dateioffsets des DSP-Stroms erhalten: dessen großer
+Null-Füllblock vor den oberen Codeblöcken wird bis zum Ende des eigenen Bereichs erweitert (heute `0x01F1B000`: Code ab `0x01F18000`, Zustand ab `0x01F1A000`, hinter dem blauen Resampling-Abgriff ab `0x01F12000`).
+Alle späteren Originalblöcke werden danach unverändert geladen. Im nativen
+Start mit dieser Füllgrenze und den beiden Ausnahmen erreichten alle drei
+Builds den Hauptbildschirm, ohne ARM-Assertion oder DSP-Ausnahme; der neue
+Zustandsbereich blieb null. Kleine Dispatcher können so bis zum vollständig
+geprüften ARM-Upload des eigenen Codes den Originalpfad benutzen.
+
+Ein zunächst untersuchtes Fenster in Datenbank A war trotz fehlender direkter
+Referenzen nach dem Start beschrieben und wurde verworfen. Unbeschriebene
+Bytes allein sind kein hinreichender Freiraumnachweis.
+
+Der Host-Schreibweg `0xC0014284` (blau `0xC000FB44`) überträgt nichts, wenn
+weniger als 16 Halbwörter geschrieben werden: sein Kern `0xC0014C34` (blau
+`0xC00104F0`) kehrt bei `count <= 15` ohne Transfer zurück. Erst der gekoppelte
+Start mit ARM und QEMU-DSP zeigte das: die Laufzeit lud den Code korrekt hoch,
+der Kopf mit 4 Halbwörtern kam aber nie an, die Aktivierung scheiterte auf
+allen drei Builds. Die Laufzeit schreibt deshalb nur ganze 16-Halbwort-Blöcke:
+den Kopf bei `STATE` (Einsprünge, danach Nullen) und ihren eigenen Block bei
+`STATE + 0x30` (Scharf-Halbwort, Schlafmaske bei `+0x34`). Danach meldeten
+alle drei Builds im gekoppelten Start Laufzeit bereit, DSP scharf, Code und
+Einsprünge korrekt, ohne Assertion. Quelle: Messung (Disassembly und
+gekoppelter Emulatorstart, kein Gerät).
+
+## Nachtrag 2. Dezember: IFX aus im QEMU-Worker
+
+Alle Werte aus dem QEMU-Worker, kein Gerät; Budget 516096000 / 48000 = 10752
+Zyklen je Sample. Quelle: Messung (`tools/dsp/ifx_quiet_qemu.py`).
+
+Ein Part mit IFX ON aus kostet nach der Rampe von Wort 93 für alle 18
+Insert-Typen gleich viel: HT und Rot 1531 Zyklen statt 1551 (Typ 4) bis 1749
+(Typ 22), Blau 1515 statt 1535 bis 1731. Mit IFX an bleibt das Signal
+bit-gleich zum Original, ebenso beim Abschalten, Rampen und Kaltstart (je 18
+Typen, HT und Blau).
+
+16 Parts mit Typ 22, alle IFX an, alle 16 Ruhezähler gesättigt:
+
+| | HT/Rot | Blau |
+|---|---|---|
+| Original | 9444 | 9336 |
+| gepatcht, Dauerzustand | 10468 | 10360 |
+| gepatcht, Einschaltrampe, Ruhezähler kommen einzeln dazu | bis 10745 | bis 10637 |
+| alle Ruhezähler aus (Maske 0) | 10116 | 10008 |
+| alle IFX aus | 6308 bis 7460 | 6232 bis 7384 |
+| während des Effekt-Resets im Hintergrund | bis 10325 | bis 10219 |
+| nach dem Reset | bis 10551 | bis 10443 |
+
+Der Effekt-Dispatcher prüft im Dauerzustand nur Wort 93 im L1 des Parts. Ist
+es unter `0x08000000`, also in den ersten zwei Samples einer Einschaltrampe,
+liest er zusätzlich Wort 92 und das Aus-Wort in `STATE + 0x1c`. Der Monitor
+kostet je Part einen Zähler-Schritt; ein Part, der neu in die Maske kommt,
+kostet zusätzlich einen Speicherzugriff. Kamen alle 16 im selben Sample wie
+die Rampe dazu, lag dieses Sample auf HT bei 10820 Zyklen, also über dem Budget.
+Deshalb gibt die ARM-Seite je Tick (40 ms) höchstens einen neuen Part frei
+(`IQ_NEW_BITS` in `tools/patch/script_ifx_quiet.s`); alle 16 ruhen dann 640 ms
+nach Ablauf der 5 s. Der Budget-Lauf setzt die Maske genauso schrittweise,
+jeweils ein Sample auseinander, was enger ist als am Gerät. Der Abstand zum
+Budget bleibt mit 7 Zyklen knapp.
+
+Wort 93 schreibt nur der Glätter der Firmware (`0xFFA01D5A` auf HT/Rot,
+`0xFFA01CCA` auf Blau): ein Watch auf Wort 93 von Part 0 über alle 18
+Insert-Typen, mit IFX an und aus vor dem Laden, Umschalten und
+Hintergrund-Aufrufen, sah keinen anderen Schreiber. Am Gerät springt das Wort
+beim Antriggern trotzdem auf den Zielwert (siehe unten, "Reset in der
+Hauptschleife"). Der Schreiber bei DSP
+`0x13114` (aufgerufen von `0x134f6`) schreibt eine andere Struktur.
+
+Der Effekt-Reset nach dem Wiedereinschalten liefert für die Hall- und
+Delay-Typen 17, 18 und 24 über 4096 Null-Samples und 256 Signal-Samples
+dieselbe Ausgabe wie ein frisch geladener Effekt, ohne Rest-Echo (HT und
+Blau, je rund 3020 Hintergrund-Aufrufe). Längere Beobachtungen scheitern im
+Worker schon am unveränderten Programm: mit Typ 17 erreicht dessen
+Rahmenaufruf nach rund 5170 Null-Samples den Eingangs-Haltepunkt nicht mehr.
+
+## Nachtrag 23. Dezember: kürzerer Pfad je Part und Sample
+
+Alle Werte aus dem QEMU-Worker, kein Gerät, mit der BLECH-Röhrenkurve
+(`tube-curve.json`, blau `tube-curve-synth.json`), 16 Parts mit Typ 22.
+Quelle: Messung (`tools/dsp/ifx_quiet_qemu.py`, Budget-Ablauf).
+
+| | HT/Rot | Blau |
+|---|---|---|
+| Original | 9454 | 9346 |
+| gepatcht, Dauerzustand | 10174 | 10066 |
+| gepatcht, ungünstigstes Sample (Rampe zurück nach dem Reset) | 10523 | 10415 |
+| Maskenwechsel | bis 10297 | bis 10189 |
+| alle 16 IFX blenden gleichzeitig aus | bis 10478 | bis 10370 |
+| während des Effekt-Resets | bis 10251 | bis 10145 |
+| alle IFX aus | bis 6794 | bis 6718 |
+
+Der Monitor läuft ganz im L1-Code: ein Vergleich der ARM-Maske mit der
+zuletzt übernommenen, dann ein Zählerschritt gegen eine Obergrenze je Part
+(`STATE + 0x180`, 240000 bei gesetztem Bit, sonst 0). Nur ein Maskenwechsel
+springt in den SDRAM-Code, der neue Zähler zurücksetzt und die Obergrenzen
+neu schreibt. Beide Einsprünge sichern ASTAT nicht: an beiden Stellen
+schreibt der Originalcode CC, bevor er es wieder liest. Der Effekt-Dispatcher
+liest im L1 das Aus-Wort `STATE + 0x1c` und Wort 92; erst wenn Wort 92 auf 0
+steht, auch Wort 93. Das ungünstigste Sample bleibt 229 Zyklen (HT/Rot) und
+337 Zyklen (Blau) unter dem Budget von 10752.
+
+## Nachtrag 23. Dezember: Daten-Cache des DSP
+
+Am Gerät (rot, Hacktribe mit BLECH, gelesen über den Host-Port) stand die
+Schlafmaske `0xFF7F` bei `STATE + 0x34`, die zuletzt übernommene Maske bei
+`STATE + 0x14` und alle 16 Obergrenzen aber dauerhaft auf 0. Die Dispatcher
+in `0xFFA0A470` und `0xFFA0B89C` und ihre Einsprünge waren geladen.
+
+Die CPLB-Tabelle des DSP bei `0xFF803794` führt die Seite `0x01F00000` mit
+`0x2501D`, also write-through gecacht. Die Audio-Schleife liest die Zeilen
+`STATE` und `STATE + 0x20` bei jedem Sample, deshalb bleiben sie im Cache, und
+Worte, die der ARM über den Host-Port schreibt, sieht der DSP nicht. Der
+QEMU-Worker bildet keinen Daten-Cache nach.
+
+Die Hauptschleife des DSP verwirft beide Zeilen deshalb selbst (`FLUSHINV`),
+zuerst die mit den Einsprüngen: bei jedem Durchlauf, solange `STATE + 0x20`
+leer ist, danach bei jedem 256. Durchlauf. Jede verworfene Zeile kostet die
+Audio-Schleife einmal einen SDRAM-Zugriff; diese Zeit rechnet der QEMU-Worker
+nicht mit. Quelle: Messung (Gerät für den Zustand; CPLB-Tabelle am Gerät
+gelesen).
+
+## Nachtrag 23. Dezember: Reset in der Hauptschleife
+
+Am Gerät (rot, Hacktribe mit BLECH) kam nach IFX ON aus, kurz warten, IFX ON
+an und neuem Antriggern das alte Echo zurück. Gelesen über den Host-Port:
+die Parts 8 und 12 waren zum Löschen vorgemerkt (`STATE + 0x18` = `0x880`),
+der Lösch-Auftrag bei `STATE + 0x200` stand aber auf 0, und Part 8 lief schon
+wieder mit voller Verstärkung.
+
+- **Aufruf:** Der Reset hing an der Ladeaufgabe `0x1859C`. Die Hauptschleife
+  `0x1F0E6D2..0x1F0E75E` ruft sie nur auf, solange ein Effekt geladen werden
+  soll (Aufgabenblock `0xFF803CF8`: Byte 0 beschäftigt, Byte 2 angefordert),
+  und setzt vorher Byte 0. Ohne Ladevorgang lief der Reset nie, und während
+  eines Ladevorgangs lehnte er sich selbst ab.
+- **Verstärkung:** Wort 93 stand am Gerät auf `0x7FED01EA`. Das ist der
+  Endwert des Glätters, wenn er bei `0x7FFF0000` beginnt; von 0 aus endet er
+  bei `0x7FDCF57E` (hergeleitet aus seinen Koeffizienten in den Wörtern 102
+  und 103). Beim Antriggern springt die Verstärkung also auf den Zielwert.
+  Der schreibende Code ist nicht gefunden.
+
+Der Reset läuft jetzt in der Hauptschleife: sie lädt an `0x1F0E6D2` (blau
+`0x1F0E636`) die Adresse von `idle_poll` statt der des Abgebens (`0xFFA0B94C`,
+blau `0xFFA0B734`), und `idle_poll` springt am Ende dorthin. Pro Durchlauf
+macht er einen Schritt und wartet, solange die Ladeaufgabe beschäftigt oder
+angefordert ist. Ein als aus vorgemerkter Part geht unabhängig von Wort 93 in
+das Gate und bleibt trocken, bis sein Effekt gelöscht ist.
+
+Im QEMU-Worker blieb mit dem alten Stand nach 200 Durchläufen der
+Hauptschleife der Auftrag auf 0 und das Trigger-Sample lief ungelöscht durch.
+Mit dem neuen Stand startet der Reset im ersten Durchlauf und braucht für
+Hall und Delay rund 3020 Durchläufe; im gekoppelten Start von ARM und DSP
+löscht die laufende Hauptschleife einen ausgeschalteten Part innerhalb einer
+Sekunde. Am Gerät (rot, Hacktribe mit BLECH) kommt das alte Echo mit dem
+neuen Stand nicht mehr zurück. Ein volles Pattern mit schweren
+Insert-Effekten lief dort rund eine Minute ohne hörbare Aussetzer.
+Parts, die mindestens 6 s stumm waren, kommen mit vollständigem erstem Ton zurück.
+Die blaue Firmware ist nur im Emulator geprüft.

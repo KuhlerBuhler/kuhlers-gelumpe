@@ -54,7 +54,7 @@ export const BLECH = {
   INFO: 0x60, READ: 0x61, BEGIN: 0x62, DATA: 0x63, FLASH: 0x64, FILE_READ: 0x65, FILE_BEGIN: 0x66, PLUGIN_BEGIN: 0x67, EXEC: 0x6f,
   R_INFO: 0x68, R_READ: 0x69, R_BEGIN: 0x6a, R_DATA: 0x6b, R_FLASH: 0x6c, R_FILE_READ: 0x6d, R_FILE_BEGIN: 0x6e, R_EXEC: 0x70,
   FILE_COPY: 0x71, FILE_DELETE: 0x72, FILE_CRC: 0x73, FILE_READ_STREAM: 0x74, R_FILE_COPY: 0x79, R_FILE_DELETE: 0x7a, R_FILE_CRC: 0x7b,
-  FOLDER_LIST: 0x75, R_FOLDER_LIST: 0x7d, FX_SLOT: 0x76, R_FX_SLOT: 0x7e,
+  FOLDER_LIST: 0x75, R_FOLDER_LIST: 0x7d, FX_SLOT: 0x76, R_FX_SLOT: 0x7e, TRANSFER: 0x77, R_TRANSFER: 0x7f,
   /**
    * INFO flag: FX SLOT asks for a place of the insert (kind 1) or master effect menu (kind 2) up to FX_SLOTS. The firmware grows that menu
    * in RAM to the place, never shorter, and says ok or why not; a record is written there afterwards. The next power-on has the
@@ -80,6 +80,12 @@ export const BLECH = {
    * every build; a BLECHTRIBE of the blue Electribe 2 from before it refuses both there, the red one always took them.
    */
   FLAG_STUB: 0x10000,
+  /**
+   * INFO flag: TRANSFER takes the number of bytes the coming file writes and copies put onto the card, so that the box on the device's
+   * display (tools/patch/script_transfer.s) shows a percent; 0 takes the box away when the write ends early. Without it the box has the
+   * file's name alone.
+   */
+  FLAG_TRANSFER: 0x20000,
   /** bit 30 of a PLUGIN BEGIN offset: a file in KORG/blechtribe/Media, <name>.bmp */
   FILE_MEDIA: 0x40000000,
   /** bit 29 as well: <name>.blla */
@@ -120,7 +126,7 @@ export const BLECH = {
   /** INFO flag: FILE BEGIN takes e2sFx.all (bits 30 and 29), offset 0 makes the file anew and its folder when missing */
   FLAG_FX_WRITE: 0x800,
   /** INFO flag: FILE READ reads the native recording's takes, SD:Recordings/REC0001.WAV to REC9999.WAV, and lists them (FILE_REC) */
-  FLAG_REC: 0x20000,
+  FLAG_REC: 0x40000,
   /** bits 31, 30 and 29 of a FILE READ offset: a take, read only. The rest of the offset counts in 8 bytes; the length word carries
    *  the take's number in bits 16 and up (0 lists the folder, 8 bytes per take: number with bit 31 while written, size). STATUS.BUSY
    *  for the take being written. docs/hintergrund/aufnahmen-lesen.md */
@@ -208,7 +214,7 @@ export function classify(msg, channel) {
     [BLECH.R_INFO]: "blech-info", [BLECH.R_READ]: "blech-read", [BLECH.R_BEGIN]: "blech-begin", [BLECH.R_DATA]: "blech-data",
     [BLECH.R_FILE_READ]: "blech-file-read", [BLECH.R_FILE_BEGIN]: "blech-file-begin", [BLECH.R_FLASH]: "blech-flash", [BLECH.R_EXEC]: "blech-exec",
     [BLECH.R_FILE_COPY]: "blech-file-copy", [BLECH.R_FILE_DELETE]: "blech-file-delete", [BLECH.R_FILE_CRC]: "blech-file-crc",
-    [BLECH.R_FOLDER_LIST]: "blech-folder-list", [BLECH.R_FX_SLOT]: "blech-fx-slot" }[d[6]] ?? "other";
+    [BLECH.R_FOLDER_LIST]: "blech-folder-list", [BLECH.R_FX_SLOT]: "blech-fx-slot", [BLECH.R_TRANSFER]: "blech-transfer" }[d[6]] ?? "other";
 }
 
 function checkHead(d, channel, func, model = DEVICE_ID) {
@@ -330,6 +336,8 @@ export function blechFxSlot(channel, kind, slot, model = DEVICE_ID) {
   if (!FX_SLOT_KIND[kind]) throw new RangeError(`effect kind ${kind}`);
   return blechFrame(channel, BLECH.FX_SLOT, words(FX_SLOT_KIND[kind], slot), model);
 }
+/** The number of bytes the coming file writes put onto the card (FLAG_TRANSFER), 0 when they end early. */
+export const blechTransfer = (channel, total, model = DEVICE_ID) => blechFrame(channel, BLECH.TRANSFER, words(total), model);
 
 /** The names of BLECH's commands in its reply errors. */
 const READ = text("sysex.op.blechRead");

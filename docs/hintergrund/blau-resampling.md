@@ -8,14 +8,14 @@ denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
 Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
-1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt die freie Zeit für eine Aufnahme, höchstens `PLAY 5.4s free` (mehr spielt eine Stimme nicht, siehe unten). Weiß die Firmware sie nicht, steht dort "press PLAY". Die Tasten EDIT blättern auf "Sampling Source" und auf "Memory" mit dem freien Platz, wie das Fenster der roten. Auf "Sampling Source" wechselt das Drehrad zwischen Resampling und RECORD, der [nativen Aufnahme](../native-aufnahme.md) auf die Karte. SHIFT + REC öffnet die zuletzt gewählte Quelle. Solange eine der beiden läuft, lässt sich die andere nicht wählen.
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü, die Zeile zeigt "PRESS PLAY". REC und PLAY blinken wie im Sampling-Fenster der roten. Die Tasten EDIT blättern auf "Sampling Source" und auf "Memory": belegter und ganzer Platz der `[User]`-Samples in MB, etwa `0.4/5.3 [MB]` (die Einheit der roten), vom Anfang des ersten `[User]`-Samples bis dahin, wo eine Aufnahme anhält. Auf "Sampling Source" wechselt das Drehrad zwischen Resampling und RECORD, der [nativen Aufnahme](../native-aufnahme.md) auf die Karte. SHIFT + REC öffnet die zuletzt gewählte Quelle. Solange eine der beiden läuft, lässt sich die andere nicht wählen.
 2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und der Platz bei
-   Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter.
+   Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter. PLAY und REC leuchten, wie auf der roten.
 3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 5,46 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
 4. Das Drehrad wählt den Platz `[User] n`, die Zeile zeigt `n:` und den Namen dort, etwa `1:RES0501`, oder `2:(new)` für
    die nächste freie Nummer. Eine belegte wird ersetzt.
 5. WRITE speichert die Aufnahme als `RESnnnn` in `Sample/e2sSample.all`, sie ist nach dem Neustart wieder da. EXIT
-   verwirft sie und gibt den Speicher frei.
+   verwirft sie und gibt den Speicher frei. Danach öffnet MENU wieder das Menü, das vor SHIFT + REC offen war, nicht RESAMPLING.
 
 Aufgenommen wird der Master-Ausgang mono, ohne Metronom. Ohne die Patches `user-samples` und `blue-resampling-dsp` macht
 SHIFT + REC, was Korgs Firmware macht.
@@ -27,6 +27,10 @@ Gemessen im Emulator (Hacktribe 2.02 mit BLECH), Quelle: Messung (Emulator):
 - SHIFT+REC öffnet das Sampling-Fenster. Seiten: "Sampling Mode" (Mono/Stereo), "Sampling Source" (Audio In/Resampling),
   "Memory" (freier Speicher). Das Drehrad ändert den Wert.
 - Mit Quelle Resampling startet PLAY Pattern und Aufnahme zugleich, die Anzeige zeigt "Now Sampling!".
+- LEDs (Korgs `0xC008939C`, Zustand der Transportsteuerung): im offenen Fenster (Zustand 10) blinken REC und PLAY im
+  Wechsel, etwa 120 ms an und 120 ms aus; beim Sampling (Zustand 11) leuchten beide. Die blaue hat diese Zustände nicht
+  (ihre `0xC0079064` kennt 0 bis 9) und setzt beim Aufnehmen ihren Zustand 5 (PLAY an, REC blinkt); RESAMPLING schaltet REC dann ganz an.
+- Das Fenster ist kein Menü, zu dem MENU zurückkehrt.
 - REC vor dem Start schließt das Fenster. STOP beendet die Aufnahme und zeigt "New Sample" mit dem nächsten freien Platz.
 - WRITE speichert, EXIT verwirft ("Working...") und gibt den Speicher wieder frei.
 - Der DSP schreibt jedes Sample selbst linear an ein Ziel bis zu einem Ende, das die CPU setzt (gelesen, Befehl `0x3B`).
@@ -110,4 +114,4 @@ Eine Stimme spielt höchstens 0x80000 Bytes eines Samples (5,46 s bei 48 kHz mon
 vorzeichenbehafteten Schieben aus der Phase, bei 0x80000000 endet die Stimme, Quelle: Messung (Emulator, ein 8-s-One-Shot
 endet nach 5,46 s). Deshalb endet eine Aufnahme dort (`us_rec_start` setzt das Ende auf höchstens Anfang plus 0x80000,
 Fall `blueresampling:take_ends_at_voice_max`), und IMPORT SAMPLE lehnt längere WAVs mit "memory full" ab. Die Seite Memory zeigt
-weiter den ganzen freien Platz.
+weiter den ganzen Platz.

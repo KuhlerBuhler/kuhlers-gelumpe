@@ -38,6 +38,8 @@ NAMES = {
     "init_pattern_cases": "Init-Pattern",
     "stereo_pad_cases": "Stereo auf einem Pad",
     "tube_cases": "Röhrenkurve",
+    "ifx_quiet_cases": "IFX-Ruhe",
+    "native_ifx_quiet_cases": "IFX-Ruhe im DSP",
     "ht_osc_cases": "Hacktribe-Oszillatoren",
     "grooves_scales_cases": "Grooves und Skalen",
     "beat_eighth_cases": "BEAT 8",
@@ -53,6 +55,7 @@ NAMES = {
     "card_error_cases": "Kartenfehler",
     "preset_cases": "Presets",
     "dsp_cases": "DSP-Schnittstelle",
+    "kill_switch_cases": "Notschalter",
 }
 
 

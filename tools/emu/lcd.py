@@ -53,7 +53,7 @@ class LcdResponse:
     @staticmethod
     def _flat(fb, reverse=False):
         """The display as bytes, page-major; with `reverse` (the controller got 0xA7) dark and clear swapped."""
-        flat = bytes(b for row in fb for b in row)
+        flat = b"".join(map(bytes, fb))
         return bytes(b ^ 0xFF for b in flat) if reverse else flat
 
     @staticmethod

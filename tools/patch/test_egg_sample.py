@@ -136,13 +136,14 @@ class ArmDecoder(unittest.TestCase):
             z, c = bool(cpsr >> 30 & 1), bool(cpsr >> 29 & 1)
             self.assertEqual((not c) or z, ls, slot)
 
-    def test_pick_steps_over_499(self):
+    def test_pick_steps_over_499_and_500(self):
         code, symbols, _ = egg_sample.place(egg_sample.encode(egg_sample.read_wav()), "hacktribe", 32000)
         mu = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
         mu.mem_map(0xC0100000, 0x200000)
         mu.mem_write(egg_sample.EGG_CODE, code)
         mu.mem_map(0x30000000, 0x1000)
-        for old, new, want in ((498, 499, 500), (500, 499, 498), (489, 499, 500), (509, 499, 498), (275, 999, 999), (498, 497, 497), (500, 501, 501)):
+        for old, new, want in ((498, 499, 501), (498, 500, 501), (497, 500, 501), (501, 500, 498), (501, 499, 498), (502, 500, 498), (489, 499, 501),
+                               (509, 499, 498), (275, 999, 999), (498, 497, 497), (501, 502, 502), (498, 501, 501)):
             mu.mem_write(0x30000100, struct.pack("<I", old))
             mu.reg_write(arm_const.UC_ARM_REG_R1, new)
             mu.reg_write(arm_const.UC_ARM_REG_R4, 0x30000100)

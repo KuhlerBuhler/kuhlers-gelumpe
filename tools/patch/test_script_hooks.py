@@ -18,7 +18,7 @@ from tools.patch.script_hooks import BLECHY_BLOCK, DUG_STATE, KEY_HOLD, KEY_PASS
 READY_SENT=next(f['offset'] for f in contract_data()['pool']['fields'] if f['name']=='readySent')
 try:
     from unicorn import UC_HOOK_CODE
-    from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
+    from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
 except ModuleNotFoundError:
     pass
 
@@ -92,6 +92,7 @@ class HookTests(unittest.TestCase):
         machine.uc.mem_write(MENU_STATE,b'\xff'*0x200)    # an unarmed menu reads FF, as in the image
         machine.uc.mem_write(KEY_PASS,b'\xff'*(SIM_INPUT_END-KEY_PASS))    # FF as in the image: keys at their defaults, no lock, hold, press or key down
         machine.uc.mem_write(TOUCH_LOCK_Y,b'\xff'*(TOUCH_LOCK_Y_END-TOUCH_LOCK_Y))    # no Y lock, FF as in the image
+        machine.uc.mem_write(0xC01AD000,b'\xff'*16)    # the loading animation's entries (load_bar.py:MEDIA_CODE), FF: no load-bar in the set
         machine.uc.mem_map(0xC0028000,4096)
         machine.uc.mem_map(0xC0083000,4096)
         machine.write(0xC0083710,0xC031BB2C)
@@ -100,7 +101,7 @@ class HookTests(unittest.TestCase):
         machine.uc.mem_map(0xC0345000,4096)    # the LED manager's pointer (0xC0345A1C), 0: the unsaved WRITE LED stays out
         machine.uc.mem_map(0xC0310000,0x10000)
         machine.uc.mem_map(0x01E26000,4096)
-        machine.uc.mem_map(0xC0131000,4096)    # the DSP program's clipper call (TUBE_MARK 0xC0131F90), 0: no tube-curve patch, tube_tick sends nothing
+        machine.uc.mem_map(0xC0131000,8192)    # DSP patch markers, zero without the matching DSP patches
         recording_tap(machine,False)
         machine.uc.mem_map(0xC0362000,0x5000)    # the play table (0xC0362EE8, 999 rows of 16), 0: no sample with DECLICK, declick_frame computes nothing
         machine.write(0x01E26070,2)    # the card switch (GPIO 4.1) high: no card, menu_card_watch reads nothing
@@ -298,6 +299,36 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(len(machine.calls),3)
                 self.assertEqual(machine.read(entries[2]+12),2)
                 self.assertEqual(machine.read(machine.runtime+144),3)
+
+    def test_a_firmware_write_moves_the_frame_start_by_its_time_up_to_the_cap(self):
+        """write_timed (FIRMWARE_WRITES): the glue's r0 and r1 come back, the ticks it took move RT_FRAME_START and RT_STARTED
+        forward until WRITE_CLOCK holds SCRIPT_WRITE_TICKS in the frame, then the time counts; the card clock stays as it is."""
+        cap, period = hook_runtime().symbols['SCRIPT_WRITE_TICKS'], 150000000
+        for start in [1000, period - 2000000]:
+            with self.subTest(start=start):
+                machine,_=self.machine()
+                glue = 0x700000 + 0xFF0000
+                machine.uc.mem_write(glue, struct.pack('<I', 0xE12FFF1E))     # bx lr
+                took = [0]
+                def slow(uc,address,size,_):
+                    machine.write(machine.timer,(machine.read(machine.timer)+took[0])%period)
+                    uc.reg_write(UC_ARM_REG_R0,0xAB0000|uc.reg_read(UC_ARM_REG_R0)); uc.reg_write(UC_ARM_REG_R1,0)
+                machine.uc.hook_add(UC_HOOK_CODE,slow,begin=glue,end=glue)
+                frame, started = machine.symbols['RT_FRAME_START'], machine.symbols['RT_STARTED']
+                machine.write(machine.timer,start)
+                machine.write(machine.runtime+frame,start); machine.write(machine.runtime+started,start)
+                machine.write(script_hooks.WRITE_CLOCK,0); machine.write(script_hooks.CARD_CLOCK,0)
+                used = 0
+                for ticks in [1000000,1500000,1000000,500000]:
+                    took[0] = ticks
+                    machine.uc.reg_write(UC_ARM_REG_R12,glue)
+                    self.assertEqual(machine.call('write_timed',0x12,0x34,0x56,0x78),(0xAB0012,0))
+                    used = min(cap, used + ticks)
+                    self.assertEqual(machine.read(script_hooks.WRITE_CLOCK),used)
+                    self.assertEqual(machine.read(machine.runtime+frame),(start+used)%period)
+                    self.assertEqual(machine.read(machine.runtime+started),(start+used)%period)
+                self.assertEqual(used,cap)
+                self.assertEqual(machine.read(script_hooks.CARD_CLOCK),0)
 
     def test_ring_interrupt_window_and_cpsr_restore(self):
         machine,_=self.machine()
@@ -995,7 +1026,7 @@ class HookTests(unittest.TestCase):
             self.assertEqual(change['file'],address-RAM_BASE+0x100)
             self.assertEqual(change['expect'],hashlib.sha256(struct.pack('<I',word)).hexdigest())
             self.assertEqual(int.from_bytes(bytes.fromhex(change['bytes']),'little')>>24,0xea)
-        self.assertEqual(len(patch['hooks']),39)
+        self.assertEqual(len(patch['hooks']),40)
         self.assertEqual((patch['hooks'][3]['site'],patch['hooks'][3]['chain']),('0xC004C1B4','save'))
         self.assertEqual(patch['hooks'][0]['chain'],['key-dispatch','pattern-set'])
         self.assertEqual(patch['hooks'][0]['swallow'],True)
@@ -1003,12 +1034,12 @@ class HookTests(unittest.TestCase):
         self.assertEqual(patch['hooks'][1]['position'],'after')
         self.assertEqual((patch['hooks'][2]['site'],patch['hooks'][2]['chain']),('0xC0038D68','start'))
         card=sum(built.symbols[end]-built.symbols[start] for start,end in [('script_early_hook','script_early_end'),('boot_light_hook','boot_light_end'),('script_card_hook','script_card_wrapper_end'),('script_card_load','script_card_load_end'),('script_save_hook','script_save_hook_end'),('script_write_hook','script_write_hook_end')])
-        self.assertEqual(len(patch['startPhase']),127)
+        self.assertEqual(len(patch['startPhase']),129)
         pairs=[('script_input_hook','script_input_pass_end'),('script_input_literals','script_input_literals_end'),
             ('script_frame_hook','script_frame_wrapper_end'),('script_frame_run','frame_gate_open'),('frame_return','script_frame_return_end'),
             ('script_ring_post','script_frame_hook'),('script_clock_update','script_play_glue'),('script_app_glue','script_display_take_glue')]
         pairs+=[('blechy_boot','blechy_boot_end'),('menu_arm','menu_arm_end'),('menu_arm_load','menu_arm_load_end'),('menu_settings_load','menu_settings_end'),('menu_needs_confirm','menu_confirm'),('menu_recount','menu_recount_end'),('menu_event_right','menu_hooks_end'),('card_widget','card_frame'),('battery_model','battery_put'),('batt_put_pool','card_widget'),('card_frame_out','batt_percent_glyph'),('led_meter_hook','look_hooks_end'),
-            ('shortcut_input','shortcut_tick'),('pv_where','preview_input_end'),('rs_input','rs_input_end'),('preview_command','pvc_idle_end'),('pvc_pool','pvc_pool_end'),('kp_input','kp_tick'),('shortcut_pool','shortcut_end'),('egg_sample_load','egg_sample_boot_end'),('bootmenu_start','bootmenu_end'),('migrate_start','migrate_end'),('fx_card_load','fx_card_load_end'),('script_popup_input','script_popup_frame'),('remap_input','events_post'),('objects_row','objects_end'),('audio_service','audio_columns'),('load_idle_hook','load_meter_frame'),('se_has_sample','se_has_end'),('lang_arm','lang_end'),('card_call','card_call_end'),('card_drv_rw','card_drv_end'),('paint_boot','paint_frame'),('paint_pool','paint_end'),('paint_input','paint_input_end'),('pi_pass','paint_line')]
+            ('shortcut_input','shortcut_tick'),('pv_where','preview_input_end'),('rs_input','rs_input_end'),('preview_command','pvc_idle_end'),('pvc_pool','pvc_pool_end'),('kp_input','kp_tick'),('shortcut_pool','shortcut_end'),('egg_sample_load','egg_sample_boot_end'),('bootmenu_start','bootmenu_end'),('migrate_start','migrate_end'),('fx_card_load','fx_card_load_end'),('transfer_arm','transfer_arm_end'),('script_popup_input','script_popup_frame'),('remap_input','events_post'),('objects_row','objects_end'),('audio_service','audio_columns'),('load_idle_hook','load_meter_frame'),('se_has_sample','se_has_end'),('lang_arm','lang_end'),('card_call','card_call_end'),('card_drv_rw','card_drv_end'),('paint_boot','paint_frame'),('paint_pool','paint_end'),('paint_input','paint_input_end'),('pi_pass','paint_line')]
         pairs+=[('rec_writer_open','nr_runtime_end'),('nr_format','nr_format_end'),('nr_requires_capture','nr_capture_apps_end'),('audio_command_hook','nr_command_end'),('nr_setup_enter','nr_ui_end'),('nr_defer','nr_card_code_end'),('nr_frame','nr_frame_end')]   # native recording (recording_*.s)
         spans=sum(built.symbols[end]-built.symbols[start] for start,end in pairs)
         self.assertEqual(sum(span['length'] for span in patch['startPhase']),spans+len(SITES)*4+2*4+184+4+card+len(built.sections[-1][1])+len(built.sections[0][1]))

@@ -21,6 +21,7 @@ Where the code lives:
 | Device knowledge | `data/map/` (fields), `data/findings.mjs` (behaviour), `data/patches/*.json` (built patches) |
 | Firmware patches (ARM assembler and Python builders) | `tools/patch/` (`script_*.s` is the runtime: menu, VM, plugin API) |
 | Emulator and its cases | `tools/emu/`, cases in `tools/emu/*_cases.py` |
+| ESX-1 emulator (SH-3 core, board, service, start phase and check) and its assembler | `tools/esx/emu/` (the service shares `tools/emu/http_service.py`, the check `taskcache.py`, `progress.py`, `check_shards.py` and `shard_weights.py`), assembler in `tools/esx/patch/` |
 | CI helpers | `tools/ci/`, `.github/workflows/` |
 | Desktop app (Tauri) | `src-tauri/` |
 | Release notes | `release-notes/X.Y.Z.md`, built into `data/release-notes.mjs` |
@@ -50,6 +51,7 @@ npm run test:e2e     # the page in Chrome against the simulated device
 npm run test:all     # unit and browser tests side by side
 npm run test:emu     # emulator tests, need E2_VSB (E2_STOCK_VSB, E2_BLUE_VSB for the other builds)
 E2_VSB=/path/SYSTEM.VSB E2_PATTERNS=/path/backup.e2sallpat npm run test:local   # own files
+ESX_FW_DIR=/path/folder ESX_EMU_REQUIRED=1 node --test test/esx-emu.test.mjs test/esx-emulator.test.mjs test/esx-emulator-service.test.mjs test/esx-emulator-update.test.mjs   # ESX-1 emulator and its service with its own .BFS, .BSS, .BDS
 node --test test/docs.test.mjs   # after a change to README*, AGENTS.md or docs/
 ```
 
@@ -60,12 +62,21 @@ Run `npm test` and `npm run test:e2e` before you call something done. Never mark
 done without a failing test that now passes or a check in the browser or emulator. On a loaded
 machine use `GELUMPE_JOBS=2 node --test --test-concurrency=1 "test/*.test.mjs"`.
 
+Before the first push of a change:
+
+- When the change alters behaviour, search `test/` and `tools/emu/*_cases.py` for cases that still expect the old
+  behaviour (old value, text or limit) and update them in the same commit.
+- Rebuild the generated files the change affects and commit the tracked ones: `node tools/patch-layout.mjs --write`
+  after a change in code length, `node tools/release-notes.mjs build` after a change in `release-notes/`.
+- Run the few test files that cover the change, not the whole suite; CI runs the rest.
+
 Firmware patches are checked in the emulator with your own original `SYSTEM.VSB` (never in the repo):
 
 ```bash
 node tools/patch/apply.mjs --vsb SYSTEM.VSB --set data/patches/blech.json --out BLECH.VSB   # prints the check.py command
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --quick   # start scenarios only, minutes
 tools/emu/.venv/bin/python tools/emu/check.py --base SYSTEM.VSB --patched BLECH.VSB --cases menu_cases   # start scenarios plus these case modules
+tools/emu/.venv/bin/python tools/esx/emu/check.py --base ESX0102N.BSS --patched NEW.BSS --fw-dir /path/folder   # ESX-1: a changed OS, start ways, start phase, DSP
 ```
 
 Cases on the executed DSP code (`blackfin_swap_cases`, `blackfin_cases`) need a Blackfin worker built outside the
@@ -143,7 +154,8 @@ Link a technical term to the glossary on its first use in a page (`[VSB](glossar
 `glossary.en.md`), and add a term to both glossaries when a new page needs one. The anchor ids are the same in both
 languages, German headings carry an explicit `<a id="...">`, so keep the id when you rename a heading. The English
 index lists the `.en.md` twin where one exists, else the German page.
-They name no person other than in the sentence that explains the project name, and they carry no
+The privacy and provider-notice drafts may contain the explicitly approved public operator name and contact address.
+Other docs name no person other than in the sentence that explains the project name, and they carry no
 agent working vocabulary. No em or en dashes anywhere, no absolute personal paths, relative links only.
 `test/docs.test.mjs` fails on dead links, absolute user paths, those names and dashes, and on a
 `korg.*` call that `docs/plugins.md` names but `docs/plugins.en.md` does not.
@@ -188,7 +200,7 @@ Docs state what holds now; before and after belong in commits and release notes.
 - Runtime code that uses red or Hacktribe addresses with no blue twin goes into its own `tools/patch/script_*.s`
   with a `script_*_none.s` stub for the synth build (file list in `tools/patch/script_hooks.py`). In a shared
   file the synth build stops with "the synth build has no entry for".
-- `data/patches/verified.json` holds the checksums of patched copies that passed the full check. Do not
+- `data/patches/verified.json` holds the checksums of patched copies that passed the full check (`hardware: "blue"`: the start scenarios). Do not
   edit it by hand: the workflow Verify patches writes it on the release pull request. Locally
   `node tools/verify-patches.mjs <stock> <synth> <hacktribe>` does the same with the original files.
 
@@ -223,15 +235,18 @@ Docs state what holds now; before and after belong in commits and release notes.
   The label only acts on pull requests to `develop`; one to `release/X.Y.Z` is merged by hand once every check is
   green: `gh pr merge <n> --merge --admin --match-head-commit <sha>`.
   Leave the label off when the change waits for a device or listening test.
-- On a pull request to `develop`, Verify patches runs `check.py --quick` plus the case modules that
-  `tools/ci/verify-scope.mjs` maps to the changed files, on all four originals. The full check runs on
-  the release pull request.
+- On a pull request to `develop`, Verify patches runs `check.py --quick` on all four originals, plus the case modules that
+  `tools/ci/verify-scope.mjs` maps to the changed files on Hacktribe, red and blue. Hacktribe for the blue gives the same copy
+  as Hacktribe and runs only the start scenarios, also in the full check on the release pull request.
 - Verify patches does not run a check twice. Each task of `check.py` keeps its result with the files it used
-  (`tools/emu/taskcache.py`, the cache `verify-tasks-v3-*`); a later run takes it while those files and the patched
-  copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. A changed patch
+  (`tools/emu/taskcache.py`, the cache `verify-tasks-v4-*`, one per original); a later run takes it while those files and the
+  patched copy are the same, so a merge of develop runs only the tasks whose files or firmware changed. All shards of a run
+  read one copy of that cache (job `task-cache`) and give the kept tasks no weight, so the tasks that run are spread over the shards. A changed patch
   changes the patched copy and runs every task of that original. On top, a passed check leaves a marker keyed by
   everything the check is made of (`tools/ci/verify-key.mjs`: the workflow's `paths:` plus the lock files, and the
-  case selection); the next run with the same key skips the check and `patches` still passes. A file the run makes
+  case selection); the next run with the same key skips the check and `patches` still passes. The push run of develop
+  after a merge asks for both from the merged pull request (`tools/ci/pr-results.mjs`, artifacts kept for 14 days): the same
+  files with every case module passed there skips the check, else only the tasks without a kept result run. A file the run makes
   and deletes in the temp directory is no task input; any other file a task opened that is gone keeps no result.
   Forks never take or write either cache.
 - What GitHub runs on every pull request. Do not run these on the Mac, push and read the PR checks instead
@@ -244,7 +259,7 @@ Docs state what holds now; before and after belong in commits and release notes.
   | `dsp` | Test | `tools/dsp/qemu_worker_tests.sh alle` against a freshly built QEMU worker, when DSP files change |
   | `docker` | Test | `docker compose up --build`, checks page, emulator and card folder answer |
   | `native-midi` | Test | sidecar build and smoke, `cargo fmt`/`test`/`clippy` in `src-tauri/`, Linux and macOS |
-  | `patches` | Verify patches | `check.py --quick` plus scoped case modules on all four originals, start phase, fx card, DSP tube; full check on the release PR |
+  | `patches` | Verify patches | `check.py --quick` on all four originals, scoped case modules on Hacktribe, red and blue, start phase, fx card, boot menu between red and blue, DSP tube; full check on the release PR |
   | `guard` | Korg data guard | `tools/korg-guard.mjs` over the changed files |
 
   Fork pull requests run the firmware check only after the label `safe-to-test` (Fork firmware check). The other

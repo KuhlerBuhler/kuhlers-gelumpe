@@ -2,9 +2,9 @@
 folder sys._MEIPASS (on Windows %LOCALAPPDATA%\\Temp\\_MEIxxxx), so Path(__file__).resolve().parents[2] is %LOCALAPPDATA%
 and a data file read from there is missing (issue #782: the preset cases looked for AppData\\Local\\data\\patches\\fx-catalog.json).
 
-This test lays the modules and the --add-data files of build-sidecar.mjs out the same way, two folders below a stand-in for
+This test lays the modules and the data files of bundle-files.json out the same way, two folders below a stand-in for
 %LOCALAPPDATA%, and reads the data files the check's cases read, in a fresh interpreter that believes it is frozen."""
-import re
+import json
 import shutil
 import subprocess
 import sys
@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EMU = ROOT / "tools" / "emu"
-FOLDERS = ("tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device")   # build-sidecar.mjs --paths
+FILES = json.loads((EMU / "bundle-files.json").read_text())      # what build-sidecar.mjs bundles
 
 PROBE = r"""
 import sys
@@ -33,23 +33,19 @@ print("ok")
 
 
 def bundle(mei):
-    """The onefile bundle's layout: the modules flat, the data where --add-data puts it."""
-    for folder in FOLDERS:
+    """The onefile bundle's layout: the modules flat, the data where the list puts it."""
+    for folder in FILES["modules"]:
         for f in sorted((ROOT / folder).glob("*.py")):
             if not (mei / f.name).exists():
                 shutil.copy(f, mei / f.name)
-    build = (EMU / "build-sidecar.mjs").read_text()
-    pairs = re.findall(r'"--add-data", `\$\{path\("([^"]+)"\)\}\$\{sep\}([^`]+)`', build)
-    if 'readdirSync(path("../patch")).filter(f => /\\.s$/.test(f))' in build:
-        pairs += [(f"../patch/{f.name}", "tools/patch") for f in (ROOT / "tools" / "patch").glob("*.s")]
-    assert any(src.endswith("data/patches") for src, _ in pairs), "the add-data list was not read"
-    for src, dst in pairs:
-        source, target = (EMU / src).resolve(), mei / dst
+    for src, dst in FILES["data"]:
+        target = mei / dst
         target.mkdir(parents=True, exist_ok=True)
-        if source.is_dir():
-            shutil.copytree(source, target, dirs_exist_ok=True)
-        else:
-            shutil.copy(source, target / source.name)
+        for source in ROOT.glob(src):
+            if source.is_dir():
+                shutil.copytree(source, target, dirs_exist_ok=True)
+            else:
+                shutil.copy(source, target / source.name)
 
 
 class FrozenBundleTest(unittest.TestCase):
@@ -63,6 +59,23 @@ class FrozenBundleTest(unittest.TestCase):
                                timeout=120)
             self.assertEqual(r.returncode, 0, r.stderr.replace(tmp, "<tmp>")[-2000:])
             self.assertEqual(r.stdout.strip(), "ok")
+
+    def test_the_check_loads_from_the_files_the_android_app_gets(self):
+        """build-android.mjs keeps every file's own place; a folder missing in the list shows up here, not on the phone."""
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            for folder in FILES["modules"]:
+                (app / folder).mkdir(parents=True)
+                for f in (ROOT / folder).glob("*.py"):
+                    if not f.name.startswith("test_"):
+                        shutil.copy(f, app / folder / f.name)
+            for src, _ in FILES["data"]:
+                for source in ROOT.glob(src):
+                    target = app / source.relative_to(ROOT)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    (shutil.copytree if source.is_dir() else shutil.copy)(source, target)
+            r = subprocess.run([sys.executable, "-B", "-c", "import check"], cwd=app / "tools" / "emu", capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
 
 
 if __name__ == "__main__":

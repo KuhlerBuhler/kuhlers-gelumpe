@@ -1,6 +1,6 @@
 # App-Analyse: Betrieb und Freigabe
 
-Stand: 9. Dezember 2026. Diese Seite beschreibt die optionale Analyse der App-Funktionen und die nötigen Schritte vor ihrer Aktivierung. Die [Datenschutzhinweise](datenschutz-entwurf.md) und die [Anbieterkennzeichnung](impressum-entwurf.md) sind auszufüllende Entwürfe. Ihre bloße Existenz schaltet keine Analyse frei.
+Stand: 19. Dezember 2026. Diese Seite beschreibt die optionale Analyse der App-Funktionen und die nötigen Schritte vor ihrer Aktivierung. Die [Datenschutzhinweise](datenschutz-entwurf.md) und die [Anbieterkennzeichnung](impressum-entwurf.md) sind weiterhin Entwürfe mit gekennzeichneten offenen Punkten. Ihre bloße Existenz schaltet keine Analyse frei.
 
 ## Umfang
 
@@ -15,6 +15,55 @@ Die Ausbaustufe beobachtet keine physisch gespielten Pads, Noten oder tatsächli
 Die eingecheckte Konfiguration ist ausgeschaltet und enthält keinen echten Projektschlüssel. Die Analyse wird nur verfügbar, wenn die freigegebene Build-Konfiguration vollständig ist. Vor Zustimmung wird keine Analysekennung erzeugt und keine Analyseanfrage gesendet. Ablehnen und späterer Widerruf müssen weiterhin eine normale App-Nutzung erlauben.
 
 Das betrifft die neue Analyse, nicht sämtliche Netzwerkanfragen der App. Die öffentliche Website benötigt ihren Host; Release-/Downloadfunktionen und die Discord-Serveransicht haben eigene Verbindungen. Diese müssen in den endgültigen Hinweisen anhand der tatsächlich ausgelieferten Version beschrieben werden.
+
+## Geprüfter Betriebsstand
+
+Das PostHog-Projekt heißt GELUMPE, hat die Projekt-ID `407385` und liegt in der EU Cloud. Die folgende Konfiguration wurde am 19. Dezember 2026 im Dienst geprüft. Diese Einstellungen liegen bei PostHog; ein Git-Merge übernimmt oder überwacht sie nicht automatisch.
+
+| Einstellung | Geprüfter Wert |
+| --- | --- |
+| App-Konfiguration im Repository | Analyse ausgeschaltet; kein echter Projektschlüssel eingecheckt |
+| Einwilligungsdialog | Nur bei vollständiger, freigegebener Analysekonfiguration; zunächst keine Auswahl |
+| Ereignisse | Direkte Capture API; keine automatische Klickerfassung, Web Vitals, Dead Clicks oder Heatmaps |
+| Sitzungsaufnahmen | Ausgeschaltet |
+| Personenprofile | Werden mit dieser Integration nicht angelegt |
+| IP und Ort | IP-Verwerfen eingeschaltet; zuerst GeoIP, danach die Länderbegrenzung; nur der Ländercode bleibt in Analyseereignissen |
+| Externe KI-Dienste und internes KI-Training | Ausgeschaltet; zusätzliche Desktop-Beta-Bedingungen nicht angenommen |
+| Ereignisaufbewahrung | Explizit ein Jahr; monatliche Löschung ganzer Monate, dadurch bis etwa einen Monat länger |
+| Begründung der Aufbewahrung | Zeitliche und saisonale Vergleiche der App-, Katalog- und Übertragungsnutzung |
+| Auswertungen | Nur der Betreiber als Organisationsmitglied; Dashboard nicht öffentlich freigegeben |
+| Vertrag | AV-Vertrag mit PostHog Inc. abgeschlossen; Status im Dienst `Signed` |
+| Kosten | Kostenloser Tarif; eine Million Analytics-Ereignisse pro Monatszyklus als Nutzungsgrenze; kein kostenpflichtiges Upgrade |
+
+Die synthetische Capture-Prüfung mit dem vorhandenen App-Client ergab elf angenommene und anschließend gespeicherte Testereignisse. IP, Stadt, Koordinaten, zusätzliche GeoIP-Testfelder sowie verschachtelte Profilfelder waren in den gespeicherten Testdaten nicht vorhanden; die automatische Länderzuordnung und manuelle Korrektur blieben erhalten. Es entstanden keine Personenprofile. Die Testereignisse tragen den Präfix `gelumpe_setup_test_` und werden von den auf konkrete App-Ereignisnamen begrenzten Auswertungen nicht mitgezählt. Es wurden dabei keine echten USB-/SD-Übertragungen ausgeführt.
+
+Sieben lokale Chrome-Browsertests und 19 Analyse-/Konfigurationsprüfungen waren erfolgreich. Der Browserlauf fing Anbieteranfragen ab und prüfte unter anderem Ablehnen, Schließen ohne Zustimmung und Widerrufen, einschließlich gespeicherter Ablehnung nach Neuladen. Der Capture-Lauf prüfte getrennt davon den echten Anbieter-Datenweg. Eine Prüfung der ausgelieferten Desktop-/Mobilfassung und ihrer Browser-/Netzwerkbedingungen ist damit nicht ersetzt.
+
+Das private Dashboard enthält eine tägliche Nutzungskurve, Katalogaufrufe, Transferergebnisse nach Weg, Länder und Ergebnisse einzelner App-Schritte. Die SQL-Auswertungen sind fest auf die letzten 30 Tage begrenzt; ein Dashboard-Datumsfilter ändert dieses Fenster nicht. Kennungen zählen teilnehmende Installationen, keine sicher eindeutigen Personen.
+
+### Hosting, Protokolle und Sicherungen
+
+Die Betriebsprüfung vom 19. Dezember 2026 unterscheidet folgende Datenwege:
+
+| Bereich | Nachgewiesener Stand | Noch offen |
+| --- | --- | --- |
+| Website | GitHub-Pages-Konfiguration mit eigener Domain und HTTPS; Auslieferungsantwort von GitHub | Zuständige Vertragsgesellschaft, Anbieterprotokolle, Fristen und Drittlandgarantien |
+| Kontodienst | Eigener Server im Privathaushalt des Betreibers in Oederan, Deutschland, vom Betreiber bestätigt; nginx und Interface, öffentliche API über Cloudflare | Cloudflare-Verträge, Anbietereinstellungen und Übermittlungsgrundlagen |
+| nginx-Zugriffslogs | Konto-/Sonderanfragen aktiv minimiert auf Zeitpunkt, feste Routenklasse, Status und Dauer; keine vollständige Zweitkopie; andere Anfragen weiterhin `combined` | Nächsten tatsächlichen Rotationslauf der neuen Datei beobachten; Frist begründen |
+| nginx-Fehlerlogs und Archive | Fehlerlogs separat, können Anfrageadressen enthalten; alte Archive unverändert; tägliche Rotation mit 14 Archiven | Inhalte, historische Daten und Löschverfahren prüfen |
+| Prozessausgaben | PM2-Dateien für Interface, STDB und Cloudflare-Verbindung | Keine feste Rotation/Löschfrist nachgewiesen; keine Gleichsetzung mit nginx |
+| Kontodaten | Lokale STDB-Tabellen für Profile und Sitzungen; Profile bis Kontolöschung, Sitzungen 30 Tage gültig und zugriffs-/anmeldeabhängig bereinigt | Löschlauf für unbenutzte abgelaufene Datensätze und Inaktivitätskonzept |
+| Sicherungen | Kein Konto-Backupjob nachgewiesen; alter Backupordner ohne Kontotabellen; Betreiber bestätigt keine externen Sicherungen des Kontodienstes | Sicherungskonzept, Wiederherstellungstest und Löschbehandlung festlegen |
+
+Die aktive Zugriffskonfiguration wurde am 19. Dezember 2026 nach erfolgreicher Syntaxprüfung ohne Neustart neu geladen. Die ursprüngliche Konfiguration wurde vorab gesichert. Die bisherige unbedingte globale Logdirektive wurde durch zwei gegenseitig ausschließende Ziele ersetzt. Die Erkennung nutzt ursprüngliche Anfrageadresse und Referrer; unbekannte oder vorsorglich minimierte Anfragen erhalten eine feste Routenklasse. Nicht betroffene Anfragen bleiben im normalen Zugriffslog.
+
+Die öffentliche Live-Prüfung mit sechs künstlichen Konto-/Sonderanfragen bestätigte das minimale Schema und keine Testwerte im minimalen oder normalen Zugriffslog. Eine zusätzliche normale Anfrage blieb im normalen Log. Website und nicht angemeldete Sitzungsabfrage antworteten korrekt; eine vollständige Discord-Anmeldung wurde dabei nicht durchgeführt. Der nginx-Hauptprozess blieb bestehen. Dateirechte und Einbeziehung der neuen Logdatei in die vorhandene Rotation wurden geprüft; die nächste tatsächliche zeitgesteuerte Rotation der neuen Datei ist damit noch nicht beobachtet.
+
+Die getrennte vorbereitende Prüfung mit echtem nginx umfasste 16 Datenschutzfälle und eine normale Anfrage, darunter kodierte Pfade, Anmelde-Referrer und interne Fehlerseitenwechsel. Keine dieser Prüfungen garantiert eine Redaktion der nginx-Fehlerlogs oder der Cloudflare-/PM2-Ausgaben. In der Live-Prüfung wurden zwar keine Testwerte in neuen Fehlerlogeinträgen gefunden; fehlerhafte Anfragen oder Upstreamfehler können dort weiterhin vollständige Adressen erzeugen. Historische Protokolle wurden nicht gelöscht. Die Datenschutzhinweise behalten diese Einschränkungen ausdrücklich bei.
+
+Die Bestätigung fehlender externer Sicherungen bezieht sich auf den selbst betriebenen Kontodienst, nicht auf die Systeme von GitHub, Cloudflare oder PostHog. Eine erfolgreiche Logrotation sagt nichts über Wiederherstellbarkeit oder Anbieterbackups aus. Die offenen Angaben bleiben in den [Datenschutzhinweisen](datenschutz-entwurf.md) ausdrücklich markiert.
+
+Offen bleiben insbesondere die endgültige Veröffentlichung der Hinweise, Hosting-/Protokoll-/Backupangaben, die Prüfung der tatsächlich einschlägigen Drittlandgarantien und ein praktisch geprüftes Auskunfts-/Löschverfahren. IP-Minimierung in Analyseereignissen sagt nichts über gesonderte Betriebsprotokolle des Anbieters aus. Die Analyse bleibt bis zur vollständigen Freigabe ausgeschaltet.
 
 ## Benötigte Betreiberangaben
 
@@ -78,7 +127,7 @@ Eine Privacy-URL ist kein Veröffentlichungsersatz: Zielseite und Version müsse
 
 Die App-Einstellungen müssen die aktuelle Wahl, den erklärten Umfang und den Link zu den veröffentlichten Hinweisen erreichbar machen. Ablehnen darf nicht schwieriger sein als Erlauben. Ein geschlossener Dialog ist keine Zustimmung. Eine neue wesentliche Zweckbeschreibung darf nicht ungefragt eine alte Zustimmung weiterverwenden.
 
-Die zufällige Gastkennung erlaubt Wiedererkennung einer Installation, nicht automatisch einer natürlichen Person. Mehrere Installationen können zur selben Person gehören. Ein späterer Discord-Login darf nicht stillschweigend die Analyse einschalten oder bisher getrennte Verläufe zusammenführen.
+Die zufällige Gastkennung erlaubt Wiedererkennung einer Installation, nicht automatisch einer natürlichen Person. Mehrere Installationen können zur selben Person gehören. Der vorhandene [Discord-Login](konto.md) schaltet keine Analyse ein und führt getrennte Verläufe nicht mit dem Konto zusammen.
 
 Die lokale Speicherung verwendet `cee.analytics.consent` für Auswahl, Informationsfassung, Zeitpunkt und gegebenenfalls freiwillige Länderangabe; `cee.analytics.id` enthält die nach Zustimmung erzeugte zufällige Kennung. Bei Widerruf werden die Kennung und die Länderangabe entfernt und laufende Anfragen nach Möglichkeit abgebrochen. Es gibt keine dauerhafte Ereigniswarteschlange und keine automatischen Wiederholungen: Ausfälle oder Offline-Nutzung können daher Messlücken erzeugen. Eine geänderte Informationsfassung verlangt eine erneute Wahl. Die lokale Auswahl und die mit Ereignissen übermittelte Einwilligungsfassung ersetzen keinen vollständig eingerichteten Nachweis- und Rechteprozess.
 
@@ -141,10 +190,10 @@ Die Integration und lokale Tests ersetzen weder die Betreiberangaben noch die Pr
 
 ## Quellen
 
-Geprüft am 9. Dezember 2026:
+Abgeglichen am 19. Dezember 2026:
 
 - [§ 25 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html), [§ 5 DDG](https://www.gesetze-im-internet.de/ddg/__5.html) und [DSGVO](https://eur-lex.europa.eu/legal-content/DE/TXT/?uri=CELEX:32016R0679).
 - [DSK: Orientierungshilfe Digitale Dienste](https://www.datenschutzkonferenz-online.de/media/oh/OH_Digitale_Dienste.pdf).
 - [PostHog: Capture API](https://posthog.com/docs/api/capture-v1), [Datenerfassung](https://posthog.com/docs/privacy/data-collection) und [Datenspeicherung](https://posthog.com/docs/privacy/data-storage).
 - [PostHog: Transformationen](https://posthog.com/docs/data-pipelines/transformations) und [Pipelineoberfläche](https://posthog.com/docs/data-pipelines/surfaces/web-app).
-- [PostHog: DPA](https://posthog.com/dpa), [Unterauftragsverarbeiter](https://posthog.com/sub-processors) und [Preise](https://posthog.com/pricing).
+- [PostHog: DPA](https://posthog.com/dpa), [Unterauftragsverarbeiter](https://posthog.com/subprocessors) und [Preise](https://posthog.com/pricing).

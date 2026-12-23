@@ -170,8 +170,8 @@ def build_patch(vsb, program, build='hacktribe'):
             'sources': {f'tools/patch/recording_dsp{suffix}': hashlib.sha256(Path(__file__).with_suffix(suffix).read_bytes()).hexdigest()
                         for suffix in ('.py', '.s')},
             'ram': [],
-            'dspMemory': [area(CODE, PROGRAM_SIZE, 'recording code, four control words and a program marker in DSP SDRAM',
-                               'tools/patch/recording_dsp.py:CODE')]}
+            'dspRam': [area(CODE, PROGRAM_SIZE, 'recording code, four control words and a program marker in DSP SDRAM',
+                            'tools/patch/recording_dsp.py:CODE')]}
 
 
 def main():

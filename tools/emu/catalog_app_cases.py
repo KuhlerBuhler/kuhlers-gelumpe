@@ -110,7 +110,7 @@ def cases(vsb, flash=None):
         check(f"{app_id}_opens_with_the_simulator_start_screen", shown == start and not dev.m.asserts,
               f"{sum(a != b for a, b in zip(shown, start))} of 1024 bytes differ, asserts {dev.m.asserts}")
         own(dev, check)
-        dev.press("exit", 0.5)
+        script_cases.close_app(dev)
         screen = dev.screen()
         check(f"{app_id}_exit_gives_the_main_screen_back", screen["number"] == 1 and not dev.m.asserts, screen)
     return out

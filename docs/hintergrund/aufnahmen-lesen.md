@@ -36,7 +36,7 @@ FILE READ und der Schreiber der Aufnahme laufen beide im CommandTask, ihre FatFs
 Die zwei Abschnitte von BLECH SysEx sind voll (`0xC0172100` hat noch 0x24 Byte, `0xC017B950` noch 0x90). Der Code für die Aufnahmen
 liegt deshalb als dritter Abschnitt in der Arbeitsfläche der FILE-Befehle, bei `0xC019F700` bis `0xC01A0000` (740 Byte), hinter dem
 zweiten Dateiobjekt; erklärt bleibt als RAM nur `0xC019F000` bis `0xC019F700`. Im ersten Abschnitt stehen zwei Befehle, die zu ihm
-springen, in `file_path` einer für den Pfad. INFO meldet Bit 12 der Flags (`FLAG_REC`).
+springen, in `file_path` einer für den Pfad. INFO meldet Bit 18 der Flags (`FLAG_REC`).
 
 `sel_decode` (FILE COPY, DELETE, CRC) lehnt jetzt jeden Selektor mit Bit 29 ab. Vorher hat es Bit 29 übersehen, so dass COPY auf
 `0x60000000` (die Effekt-Sammeldatei) bei `e2sSample.all` gelandet wäre.

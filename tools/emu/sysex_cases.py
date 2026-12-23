@@ -44,6 +44,7 @@ import lifetime  # noqa: E402
 import machine  # noqa: E402
 import make_hot_fixtures  # noqa: E402
 import menu_cases as mc  # noqa: E402
+import musb  # noqa: E402
 import parallel  # noqa: E402
 import sysex_trace  # noqa: E402
 import unicorn  # noqa: E402
@@ -927,6 +928,71 @@ def usb_file_cases(payload, flash):
     return out
 
 
+class HostAtTheRead:
+    """The host of musb.py with one packet put at the worst moment: it holds back its next transaction of `kind` ("in1": it fetches the
+    device's packet, "out1": it sends one) and does it right after the interrupt handler read `seen` from INTMASKEDR, before the handler
+    clears INTSRCR. On a device any packet can end there, the window is the fifteen instructions between the two accesses."""
+
+    def __init__(self, usb, seen, kind):
+        self.usb, self.seen, self.kind, self.hit = usb, seen, kind, False
+        self.read, self.pick = usb.read, usb._pick
+        usb.read, usb._pick = self._read, self._hold
+
+    def _hold(self):
+        usb, sending = self.usb, self.kind == "out1"
+        if self.hit:
+            return self.pick()
+        held = usb.out if sending else usb.txcsr[1]
+        if sending:
+            usb.out = bytearray()
+        else:
+            usb.txcsr[1] &= ~musb.TXPKTRDY
+        try:
+            return self.pick()
+        finally:
+            if sending:
+                usb.out = held
+            else:
+                usb.txcsr[1] = held
+
+    def _read(self, off, size, now):
+        value, usb = self.read(off, size, now), self.usb
+        ready = usb.out and not usb.rxcsr[1] & musb.RXPKTRDY and usb.msk & musb.SRC_RX1 if self.kind == "out1" else usb.txcsr[1] & musb.TXPKTRDY
+        if off == musb.INTMASKEDR and value == self.seen and ready and usb.flight is None and not self.hit:
+            self.hit = True
+            usb._complete(self.kind, now)
+            usb.kick(now)
+        return value
+
+
+def usb_interrupt_cases(payload, flash):
+    """A USB packet that ends between the interrupt handler's read of the pending interrupts and its clear (tools/patch/usb_interrupts.py).
+    Korg's handler clears that interrupt unseen and the link is dead: after a lost "sent" the device answers nothing any more, after a lost
+    "received" it hears nothing any more. The BLECH firmware has to answer both requests and the next one."""
+    out = []
+    for name, seen, kind, what in (("usb_sent_at_receive", musb.SRC_RX1, "in1", "the host fetches the first answer while the handler starts for the second request"),
+                                   ("usb_received_at_sent", musb.SRC_TX1, "out1", "the second request arrives while the handler starts for the sent first answer")):
+        dev = Dev(payload, flash)
+        dev.run(1.0)
+        line = Line(dev, "usb")
+        link = usbfile.Link(line.ask, line.pipe())
+        dev.run(0.2)
+        line.queue.clear()
+        request, usb, end = link.frame(spec.FUNC_INFO, b""), dev.m.usb, dev.m.time_ns + 1e9
+        host = HostAtTheRead(usb, seen, kind) if kind == "in1" else None
+        line.send(request)
+        while (not usb.txcsr[1] & musb.TXPKTRDY if host else usb.out) and dev.m.time_ns < end:   # the answer lies ready, or the request is out
+            dev.run(0.0001)
+        host = host or HostAtTheRead(usb, seen, kind)
+        line.send(request)
+        both = [link.reply(2.0, spec.REPLY_INFO) is not None for _ in range(2)]
+        line.send(request)
+        after = link.reply(2.0, spec.REPLY_INFO) is not None
+        out.append(entry(name, host.hit and all(both) and after and not dev.m.asserts,
+                         f"{what} (hit {host.hit}): both requests answered {both}, the next one {after}, assertions {dev.m.asserts}"))
+    return out
+
+
 def media_file_cases(payload, flash):
     """Start images and loading animations over USB: PLUGIN BEGIN with bit 30 of the offset writes KORG/blechtribe/Media/<name>.bmp (bit 29
     as well: .blla) in blocks read back from the card, makes the folder on a card without it, refuses a write past MEDIA_LIMIT, bit 31 as
@@ -1078,7 +1144,9 @@ def sample_cases(payload, flash, held_only=False):
     system = blob(3000)
     if held_only:
         held, lk3 = device({sample: old}, held=KILL)
-        answers = [lk3.file_read(ALL | 0, 0), lk3.file_copy(ALL | 0, TMP | 0, 10), lk3.file_delete(ALL), lk3.file_crc(ALL | 0, 10)]
+        # Without EXIT held each of the four answers after 0.05 s of model time; 10 s is ample for "no answer".
+        answers = [lk3.file_read(ALL | 0, 0, wait=10.0), lk3.file_copy(ALL | 0, TMP | 0, 10, wait=10.0), lk3.file_delete(ALL, wait=10.0),
+                   lk3.file_crc(ALL | 0, 10, wait=10.0)]
         out.append(entry("sample_kill_switch_silent", all(a is None for a in answers) and on_card(held, sample) == old,
                          "with EXIT held at power-on READ, COPY, DELETE and CRC get no answer and the file is still there"))
         return out
@@ -1240,9 +1308,11 @@ def doom_cases(payload, flash, part=None):
                          f"the real doom.bin, {len(program)} bytes in {(len(program) + spec.MAX_BLOCK - 1) // spec.MAX_BLOCK} blocks, each read back from the card with its CRC: {wrote}; "
                          f"a card without a Doom folder gets it, the file {bin_path} equals third_party/doom/doom.bin: {card == program}"))
         size = lk.file_read(BIN | 0, 0)
-        back = read_all(lk, BIN, len(program))
-        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back == program,
-                         f"size {size and size['size']}, read back over SysEx equal: {back == program}"))
+        # the card file is compared whole above; over SysEx the first block and the short last one show the reads and their offsets
+        last = (len(program) - 1) // spec.MAX_BLOCK * spec.MAX_BLOCK
+        back = read_all(lk, BIN, spec.MAX_BLOCK) == program[:spec.MAX_BLOCK] and read_all(lk, BIN, len(program) - last, last) == program[last:]
+        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back,
+                         f"size {size and size['size']}, first and last block read back over SysEx equal: {back}"))
     if part in (None, "wad"):
         far = 0x300000                  # past FILE_LIMIT, the size of a VSB, that SYSTEM.VSB may not pass
         head, tail = wad[:3 * spec.MAX_BLOCK], wad[far:far + spec.MAX_BLOCK]
@@ -1565,7 +1635,7 @@ def rec_read_cases(payload, flash, prefix="rec"):
 
 
 def sample_kill_switch_cases(payload, flash):
-    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 120 s for no answer."""
+    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 10 s for no answer."""
     return sample_cases(payload, flash, held_only=True)
 
 
@@ -1667,7 +1737,7 @@ def case_dev_mode(payload, flash, vectors=None):
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
           case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases,
-          media_file_cases, usb_file_cases, rec_read_cases)   # each its own task in check.py
+          media_file_cases, usb_file_cases, usb_interrupt_cases, rec_read_cases)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
@@ -1805,7 +1875,7 @@ def synth_cases(payload, flash):
 def group_entries(payload, flash, i, vectors=None):
     """check.py entries of case group i; each boots its own device, so they can run side by side."""
     if synthaddr.is_synth(payload):
-        return synth_cases(payload, flash) if i == 0 else usb_file_cases(payload, flash) if GROUPS[i] is usb_file_cases else []
+        return synth_cases(payload, flash) if i == 0 else GROUPS[i](payload, flash) if GROUPS[i] in (usb_file_cases, usb_interrupt_cases) else []
     return GROUPS[i](payload, flash, vectors) if GROUPS[i] in VECTOR_GROUPS else GROUPS[i](payload, flash)
 
 

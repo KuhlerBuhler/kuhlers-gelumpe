@@ -7,7 +7,7 @@ import { afterEach } from "node:test";
 import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { launchBrowser } from "./support/browser.mjs";
 import { startServer } from "../../tools/serve.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 
@@ -46,7 +46,7 @@ export async function setUp(routes = () => [], { realDevices = false, emu = null
   }
   let browser;
   try {
-    browser = await chromium.launch({ channel: process.env.E2E_CHANNEL || "chrome" });
+    browser = await launchBrowser();
   } catch (error) {
     server.close();
     throw error;
@@ -104,16 +104,29 @@ export async function pickPreset(page, slot, prefix = "cee") {
   { prefix, name });
 }
 
-/** Open the SD card menu of the emulator in the navbar, unless it is open already. */
+/** Open the settings menu of the emulator in the navbar, unless it is open already. */
 export async function sdMenu(page) {
   if (await page.locator("#cee-sd-menu").isHidden()) await page.click("#cee-sd-menu-button");
 }
 
-/** Open a page the way a person does: the sidebar entry, or the mode switch in the navbar. */
+/** Choose the emulated device, "e2" or "esx", in the settings menu, and shut the menu again. */
+export async function pickModel(page, id) {
+  await sdMenu(page);
+  await page.click(`#cee-emu-model-${id}`);
+  await page.keyboard.press("Escape");
+}
+
+/** Click "Echtes Gerät" in the settings menu; the menu shuts itself after it. */
+export async function flipMode(page) {
+  await sdMenu(page);
+  await page.locator("#cee-mode-switch").click({ force: true });
+}
+
+/** Open a page the way a person does: the sidebar entry, or the switch "Echtes Gerät" in the settings menu. */
 export async function go(page, id) {
   if (id !== "device") {
     if (id === "emu" && await page.locator("#cee-mode").isVisible()) {
-      await page.locator("#cee-mode-switch").uncheck({ force: true });
+      if (await page.locator("#cee-mode-switch").isChecked()) await flipMode(page);
       return;
     }
     // Presets and Modulationen have no sidebar entry any more, only their address
@@ -123,17 +136,17 @@ export async function go(page, id) {
   }
   if (!(await page.locator("#cee-mode").isVisible())) await page.click("#cee-tab-emu");
   // On, the switch connects; a connect that fails turns it off again at once, so it is clicked, not checked.
-  if (!(await page.locator("#cee-mode-switch").isChecked())) await page.locator("#cee-mode-switch").click({ force: true });
+  if (!(await page.locator("#cee-mode-switch").isChecked())) await flipMode(page);
 }
 
-/** Turn on "Echtes Gerät" as a person does: the app connects to the Electribe; resolves once the navbar says "Gerät verbunden". */
+/** Turn on "Echtes Gerät" as a person does: the app connects to the Electribe; resolves once the device page shows the connection. */
 export async function connectReal(page) {
   await go(page, "device");
-  await page.locator("#cee-nav-state .cee-nav-fact").waitFor();
+  await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "attached" });
 }
 
 /** Turn "Echtes Gerät" off: the connection ends and the emulator page opens. */
 export async function disconnectReal(page) {
-  await page.locator("#cee-mode-switch").uncheck({ force: true });
-  await page.locator("#cee-nav-state .cee-nav-fact").waitFor({ state: "detached" });
+  await flipMode(page);
+  await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "detached" });
 }

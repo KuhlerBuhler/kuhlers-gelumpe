@@ -115,6 +115,7 @@ def boot(payload, flash, data, held=0, seconds=4.0):
     probe = sp.Probe(payload, flash, card=card(data))
     probe.m.held = held
     probe.run_to(seconds)
+    probe.m.finish_boot()
     return probe
 
 
@@ -220,6 +221,7 @@ def window_boot(payload, flash, data, held=0):
         at = symbols[name] + 8
         probe.m.uc.hook_add(UC_HOOK_CODE, lambda uc, a, n, u, name=name, reg=reg: seen.__setitem__(name, line(probe, uc.reg_read(reg))), begin=at, end=at)
     probe.run_to(4.0)
+    probe.m.finish_boot()
     return probe, seen
 
 
@@ -307,6 +309,7 @@ def restarted(payload, saved, data, held=0):
     p = sp.Probe(payload, saved, card=card(data))
     p.m.held = held
     p.run_to(4.0)
+    p.m.finish_boot()
     osc = p.u16(p.u32(PATTERN_PTR) + PART_OSC)
     played = p.press_pad()["call"]
     name = record(p, osc)["name"]
@@ -373,6 +376,7 @@ def boot_image(payload, flash, img, seconds=4.0, dsp=False):
     if dsp:
         DspModel.attach(probe.m)
     probe.run_to(seconds)
+    probe.m.finish_boot()
     return probe
 
 

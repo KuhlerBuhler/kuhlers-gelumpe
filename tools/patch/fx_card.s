@@ -71,6 +71,7 @@ fx_card_load:
     ldr r1, =FX_SLOT_MAGIC
     ldr r2, =fx_slot_request
     stmia r0, {r1, r2}
+    bl transfer_arm             ; and the file commands find transfer_note (script_transfer.s)
     mov r0, #0                  ; [sp] the insert slots the file fills, [sp, #4] the master slots
     push {r0}
     push {r0}

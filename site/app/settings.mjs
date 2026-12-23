@@ -4,6 +4,7 @@
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
+import { phoneEmulator } from "./emu-link.mjs";
 import { LANGUAGES, language, loadLanguage, setLanguage, systemLanguage, t, translate } from "./i18n.mjs";
 import { collectMidi, midiReport } from "./midi-report.mjs";
 import { toast } from "./toast.mjs";
@@ -111,8 +112,22 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
     el("div", { className: "cee-settings" }, rows),
     ...(app?.version ? [el("p", { className: "muted cee-version", id: "cee-version", textContent: t("settings.version", { version: app.version }) })] : []),
     ...(midi ? [midiSection(midi, app)] : []),
+    ...(phoneEmulator() ? [emulatorSection(phoneEmulator())] : []),
     createAnalyticsSettings(),
   );
+}
+
+/** The Android app keeps the emulator's log out of the user's reach, so it is handed to another app from here. */
+function emulatorSection(phone) {
+  const share = el("button", { type: "button", className: "btn sm", id: "cee-emu-log", textContent: t("settings.emulator.share") });
+  share.addEventListener("click", () => phone.log().catch(e => toast(e?.message ?? e, "error")));
+  const section = el("section", { className: "cee-settings cee-midi", id: "cee-emu-settings" }, [
+    el("h2", { id: "cee-emu-settings-title", textContent: t("settings.emulator.title") }),
+    el("p", { className: "muted", textContent: t("settings.emulator.hint") }),
+    el("div", { className: "cee-midi-actions" }, [share]),
+  ]);
+  section.setAttribute("aria-labelledby", "cee-emu-settings-title");
+  return section;
 }
 
 /** What the app sees of MIDI, to copy into Discord when the Electribe is not found. */
@@ -124,7 +139,7 @@ function midiSection({ transport, permissions, usb }, app) {
   let turn = 0;
   const read = async ask => {
     const mine = ++turn;
-    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app, agent: navigator.userAgent });
+    const report = await collectMidi({ transport, permissions, ask, usb: usb?.state, app: app ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent });
     if (mine !== turn) return;
     last = report;
     text.textContent = midiReport(report);

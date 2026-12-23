@@ -1,0 +1,24 @@
+{
+  "about": "What the app's emulator is made of, from the repository's root: the frozen desktop service (build-sidecar.mjs) and the Android app (build-android.mjs) both read this list. modules: folders whose Python modules go in, every folder a case module puts on sys.path. data: [source, folder in the frozen bundle]; Android keeps the source's own place. native: C helpers Android ships prebuilt (native_build.py). desktopNative: those of the desktop service, at the bundle's root beside its modules.",
+  "modules": ["tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device"],
+  "data": [
+    ["data/patches", "data/patches"],
+    ["data/synth-map", "data/synth-map"],
+    ["data/lang/de", "data/lang/de"],
+    ["data/script/blechy-block.hex", "data/script"],
+    ["data/traces", "data/traces"],
+    ["data/egg/blech.wav", "data/egg"],
+    ["data/emu/node-results.json", "data/emu"],
+    ["assets/blechy/splash.bin", "assets/blechy"],
+    ["assets/blechy/loading.blla", "assets/blechy"],
+    ["tools/doom/layout.json", "."],
+    ["assets/blechy/sprites", "assets/blechy/sprites"],
+    ["data/script/font.mjs", "data/script"],
+    ["tools/patch/*.s", "tools/patch"],
+    ["tools/patch/recording_dsp.py", "tools/patch"],
+    ["tools/patch/ifx_quiet_dsp-code.json", "tools/patch"],
+    ["tools/patch/spectrum", "tools/patch/spectrum"]
+  ],
+  "native": ["tools/emu/arm_core.c", "tools/emu/arm_tick.c", "tools/dsp/blackfin_channel.c"],
+  "desktopNative": ["tools/emu/arm_core.c"]
+}

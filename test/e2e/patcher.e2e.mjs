@@ -2,10 +2,10 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { setUp, connectReal } from "./harness.mjs";
+import { setUp, connectReal, disconnectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
-import { makeFirmware, makeFirmwareWithArrays, makeRecord, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
+import { makeFirmware, makeZip, withHacktribeRun, asStock } from "../helpers.mjs";
 import { applyPatches, splashPatch, SPLASH_W, SPLASH_H } from "../../src/patch.mjs";
 import { sha256 } from "../../src/firmware.mjs";
 import { buildPatchFile } from "../../src/patchfile.mjs";
@@ -112,28 +112,6 @@ async function closeToasts(page) {
 }
 
 const drop = (page, bytes) => page.setInputFiles("#cee-patch-file", h.file("SYSTEM.VSB", bytes));
-
-test("patcher: an additional factory file can be selected for a Hacktribe firmware", async () => {
-  const source = await makeFirmwareWithArrays([{ kind: "mfx", slot: 10, record: makeRecord("mfx", { name: "Slicer" }) }]);
-  const target = withHacktribeRun(await makeFirmwareWithArrays([{ kind: "mfx", slot: 10, record: makeRecord("mfx", { name: "Big Hall" }) }]));
-  const hash = await sha256(source);
-  const page = await h.page();
-  await page.route(/\/src\/patcher\.mjs$/, async route => {
-    const res = await route.fetch();
-    await route.fulfill({ response: res, body: (await res.text()).replace(STOCK_SHA256, hash) });
-  });
-  await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
-  await page.click("#cee-tab-patcher");
-  await page.locator(".cee-patch-title").waitFor();
-  await wizard(page, "red", "blechHt", "ht");
-  await page.click("#cee-patch-source-own");
-  await drop(page, target);
-  await page.click("#cee-patch-next");
-  await page.locator("#cee-patch-master:not([hidden])").waitFor();
-  await page.setInputFiles("#cee-patch-master-file", h.file("original.vsb", source));
-  await page.locator("#cee-patch-master-name", { hasText: "original.vsb" }).waitFor();
-  assert.deepEqual(page.errors, []);
-});
 
 async function patched(page, vsb) {
   await drop(page, vsb);
@@ -686,6 +664,32 @@ test("patcher: while the check runs the bar and the groups follow the service's 
   }
 });
 
+test("patcher: a cancelled check leaves no result and can be run again", async () => {
+  const page = await patcherPage();
+  fake.hooks.checkDelayMs = 60_000;
+  try {
+    await drop(page, await makeFirmware());
+    await page.click("#cee-patch-next");
+    await ackHt(page);
+    await page.click("#cee-patch-next");
+    assert.equal(await page.locator("#cee-patch-cancel").isVisible(), false, "nothing to cancel yet");
+    await page.click("#cee-patch-run");
+    await page.click("#cee-patch-cancel");
+    await page.locator("#cee-patch-cancel").waitFor({ state: "hidden" });
+    assert.equal(await page.locator("#cee-patch-bar").isVisible(), false);
+    assert.equal(await page.locator("#app-toasts .cee-toast").count(), 0, "no red result");
+    assert.equal(await page.isDisabled("#cee-patch-download"), true, "an unchecked copy is not offered");
+    fake.hooks.checkDelayMs = 2500;
+    const { cancels } = fake.seen;
+    await page.click("#cee-patch-run");
+    await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
+    assert.equal(fake.seen.cancels, cancels, "the cancel of the first check leaves the second alone");
+    assert.deepEqual(page.errors, []);
+  } finally {
+    fake.hooks.checkDelayMs = 0;
+  }
+});
+
 test("patcher: with no emulator service the check cannot run and the reason is shown", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#emu=1:${TOKEN}`);
@@ -1050,7 +1054,8 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.equal(await page.locator("#cee-patch-wiz-1 h2").textContent(), "Welche Electribe hast du?");
   assert.deepEqual(await page.locator("#cee-patch-wiz-devices .ui-card").evaluateAll(l => l.map(b => [b.id, b.dataset.device, b.getAttribute("role")])), [
     ["cee-patch-wiz-blue", "blue", "radio"], ["cee-patch-wiz-red", "red", "radio"], ["cee-patch-wiz-grey", "grey", "radio"], ["cee-patch-wiz-black", "black", "radio"],
-  ], "four Electribes, each drawn in the colour of its case, one to choose");
+    ["cee-patch-wiz-esx", "esx", "radio"],
+  ], "four Electribes and the ESX-1 (its own way, test/e2e/patcher-esx.e2e.mjs), each drawn in the colour of its case, one to choose");
   assert.equal(await page.getAttribute("#cee-patch-wiz-devices", "role"), "radiogroup");
   assert.match(await page.locator("#cee-patch-wiz-grey").textContent(), /^Electribe \(grau\)Synth$/, "the first ones carry no extra line");
   assert.match(await page.locator("#cee-patch-wiz-black").textContent(), /^Electribe Sampler \(schwarz\)Sampler$/);
@@ -1387,10 +1392,34 @@ test("patcher: BLECH that runs is built anew from Korg's red file and goes over 
   await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor();
   assert.match(await page.locator("#cee-patch-guide-vsb").textContent(), /liegt schon auf der Karte, in KORG\/blechtribe\/System\//);
   assert.match(await page.locator("#cee-patch-done").textContent(), /SOFTWARE UPDATE/, "the guide names the update on the device");
-  assert.deepEqual(await cardFile(page, "ORIGINAL.BIN"), original, "Korg's file beside it, the first time");
+  assert.equal(await cardFile(page, "ORIGINAL.BIN"), null, "only SYSTEM.VSB goes onto the card");
   const downloaded = await h.download(page, () => page.click("#cee-patch-download"));
   assert.deepEqual(await cardFile(page, "SYSTEM.VSB"), downloaded, "the same copy over USB as in the download");
   assert.notDeepEqual(downloaded, original);
+  assert.deepEqual(page.errors, []);
+});
+
+test("patcher: with the Electribe on the cable and the switch off, the USB button shows and connects first", async () => {
+  const original = asStock(await makeFirmware());
+  const page = await devicePatcherPage(await sha256(original));
+  await page.click("#cee-tab-emu");
+  await disconnectReal(page);
+  // MIDI is allowed once the app has asked: the watch then sees the plugged-in Electribe
+  await page.evaluate(() => {
+    const query = navigator.permissions.query.bind(navigator.permissions);
+    navigator.permissions.query = async d => (d.name === "midi" ? { state: "granted" } : query(d));
+  });
+  await page.waitForFunction(() => document.querySelector("#cee-usb")?.dataset.state === "present");
+  await page.click("#cee-tab-patcher");
+  await wizard(page, "red", "original", "blech");
+  await drop(page, original);
+  await page.waitForFunction(() => !document.querySelector("#cee-patch-next").disabled);
+  await page.click("#cee-patch-next");
+  await page.locator("#cee-patch-step-4:not([hidden])").waitFor();
+  assert.equal(await page.isVisible("#cee-patch-usb-put"), true, "no session, but the Electribe is plugged in");
+  await page.click("#cee-patch-usb-put");
+  await page.locator("#app-toasts .cee-toast", { hasText: "Fertig, die neue Firmware liegt auf der Karte" }).waitFor();
+  assert.deepEqual(await cardFile(page, "SYSTEM.VSB"), original, "connected by the click, then written");
   assert.deepEqual(page.errors, []);
 });
 

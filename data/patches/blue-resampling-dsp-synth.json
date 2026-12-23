@@ -51,11 +51,11 @@
   }
  ],
  "sources": {
-  "tools/patch/blue_resampling_dsp.py": "fc51e8a72c1a87f792b5ac532ec80db4cde04f61eb4be1ea055b62fb5fb38d8b",
+  "tools/patch/blue_resampling_dsp.py": "5addfcf83a24245c0ec5158daf06e9c1fc3f14ce14c19160b3587b84e6f052d5",
   "tools/patch/blue_resampling_dsp.s": "c7443b852252781860b2b638f8555761254b2942bfd274ce50de0ffa03cd1545"
  },
  "ram": [],
- "dspMemory": [
+ "dspRam": [
   {
    "at": "0x01F12000",
    "length": 288,

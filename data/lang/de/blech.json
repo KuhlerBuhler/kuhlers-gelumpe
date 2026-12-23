@@ -2,6 +2,18 @@
  "format": "gelumpe-lang-blech",
  "version": 1,
  "texts": {
+  "px_path": {
+   "keep": "Dateipfad"
+  },
+  "bb_path": {
+   "keep": "Dateipfad"
+  },
+  "bb_t_none": {
+   "text": "PCM.VSB FEHLT"
+  },
+  "bb_t_wrong": {
+   "text": "FALSCHE PCM.VSB"
+  },
   "bm_ext": {
    "keep": "Dateiendung"
   },
@@ -233,22 +245,19 @@
   "sample_prefix": {
    "keep": "Dateipfad"
   },
+  "poweroff_path": {
+   "keep": "Dateipfad"
+  },
   "settings_path_a": {
    "keep": "Dateipfad"
   },
   "settings_path_b": {
    "keep": "Dateipfad"
   },
-  "splash_folder": {
-   "keep": "Dateipfad"
-  },
   "splash_media": {
    "keep": "Dateipfad"
   },
   "splash_media_prefix": {
-   "keep": "Dateipfad"
-  },
-  "splash_prefix": {
    "keep": "Dateipfad"
   },
   "store_path_a": {
@@ -418,6 +427,9 @@
   },
   "str_export_fx": {
    "text": "EFFEKT-EXPORT"
+  },
+  "str_export_pcm": {
+   "text": "PCM-EXPORT"
   },
   "str_exported": {
    "text": " exportiert"
@@ -665,8 +677,8 @@
   "str_rejected": {
    "text": "abgelehnt"
   },
-  "str_rs_free": {
-   "text": " frei"
+  "str_rs_mb": {
+   "keep": "Einheit wie Korgs Memory-Zeile der roten (sample_free.py)"
   },
   "str_rs_memory": {
    "text": "Speicher"
@@ -679,9 +691,6 @@
   },
   "str_rs_play": {
    "text": "PLAY drücken"
-  },
-  "str_rs_playfree": {
-   "keep": "Taste PLAY bleibt Englisch"
   },
   "str_rs_short": {
    "text": "zu kurz"
@@ -730,6 +739,9 @@
   },
   "str_splash": {
    "text": "STARTBILD"
+  },
+  "str_splash_bmp": {
+   "keep": "Dateipfad"
   },
   "str_splash_draw": {
    "text": "STARTBILD MALEN"
@@ -806,6 +818,9 @@
   "str_tm": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
+  "str_transfer": {
+   "keep": "Gerätewort, wie auf der Anzeige in beiden Sprachen"
+  },
   "str_tube": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
@@ -838,6 +853,9 @@
   },
   "str_ue_loop": {
    "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "str_pcm_none": {
+   "text": "kein blauer Klang"
   },
   "str_ue_none": {
    "text": "kein User-Sample"
@@ -946,6 +964,36 @@
   },
   "nr_saving_text": {
    "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "transfer_blech": {
+   "keep": "Dateiendung"
+  },
+  "transfer_blla": {
+   "keep": "Dateiendung"
+  },
+  "transfer_bmp": {
+   "keep": "Dateiendung"
+  },
+  "transfer_doom_bin": {
+   "keep": "Dateiname"
+  },
+  "transfer_doom_wad": {
+   "keep": "Dateiname"
+  },
+  "transfer_fx": {
+   "keep": "Dateiname"
+  },
+  "transfer_original": {
+   "keep": "Dateiname"
+  },
+  "transfer_sample": {
+   "keep": "Dateiname"
+  },
+  "transfer_system": {
+   "keep": "Dateiname"
+  },
+  "transfer_vsb": {
+   "keep": "Dateiendung"
   }
  }
 }

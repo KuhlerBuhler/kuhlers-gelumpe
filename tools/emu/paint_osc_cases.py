@@ -8,7 +8,7 @@ and a touch paints it into the pattern (points 0x3B04.. and 0x3B82.., header 0x3
 the DSP memory then holding the render of the drawn points; releasing SHIFT gives the firmware screen back; SHIFT with
 another part selected, or a touch without SHIFT, stays the firmware's; the SHIFT LED blinks while the selected part plays
 498; WRITE keeps the points and a new start renders them; EXIT + pad leaves the wave, loading the pattern again brings the
-stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499; OSC EDIT on a part playing 498
+stored one back; SAMPLE EDIT's slot test hides 499; IMPORT SAMPLE's destination steps over 499 and 500; OSC EDIT on a part playing 498
 shows WAVE BRIGHT with 1 to 32 harmonics, the DSP memory holds the render with that many and the voice ignores it as a start
 point, another sample keeps the firmware's window; SHIFT + TAP on 498 rolls a random wave (header 1, a new one each press, also when Timer3 reads the same at both presses) that the
 firmware never sees, while TAP alone and SHIFT + TAP on another sample stay the firmware's; the picture carries the hint "TAP: RANDOM".
@@ -25,7 +25,7 @@ import sys
 from pathlib import Path
 
 from unicorn import UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R4, UC_ARM_REG_SP
 
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
@@ -50,6 +50,7 @@ HEAD, LOW, HIGH = 0x3B03, 0x3B04, 0x3B42      # the pattern block's bytes: heade
 META = 0xC036AD88
 ROW_OF = 0xC004E2F0
 CURSOR, NATIVE_FREE = 0xC00F9C80, 0xC004E218     # the DSP allocation pointer, Korg's free count (DSP limit minus it)
+QUEUE_PUT, QUEUE_PUT_END = 0xC0070978, 0xC00709BC     # Korg's event queue: (queue, event) at the end of it, from reading the end to its return
 TOUCHPAD, SHIFT, SHIFT_LED, MASTER_FX = 0x22, 0x0A, 10, 6
 STROKE = ((100, 100), (400, 500), (900, 900), (600, 200))     # raw touchpad X, Y
 OVER = ((50, 1000), (1000, 20))                                # a second stroke over the whole width
@@ -189,12 +190,35 @@ def ready(payload, flash, part_slot=SLOT, part=0):
     return box
 
 
+def lost_events(dev):
+    """Records the events Korg's queue loses: its put has no lock, so a task that puts one while another task is inside the put
+    takes the same place (the 40 ms tick against a step of the start, which then never goes on). -> [time in ms]"""
+    lost, inside = [], {}
+
+    def put(uc, addr, size, _):
+        queue, sp = uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_SP)
+        if addr == QUEUE_PUT_END:
+            inside.pop(queue, None)
+        elif inside.setdefault(queue, sp) != sp:      # the same task again is a run slice that ended here
+            lost.append(round(dev.m.time_ns / 1e6, 1))
+    for at in (QUEUE_PUT, QUEUE_PUT_END):
+        dev.m.uc.hook_add(UC_HOOK_CODE, put, None, at, at)
+    return lost
+
+
 def modelled(payload, flash):
-    """A start without a card that the DSP model sees from power-on (a kept snapshot would hold no model state): (box, model)."""
-    box = hc.Box.__new__(hc.Box)
-    box.dev = Dev(payload, flash, 0, adapter=True)
-    dsp = DspModel.attach(box.dev.m)
-    box.dev.run(10)
+    """A start without a card that the DSP model sees from power-on (a kept snapshot would hold no model state): (box, model).
+    A start in which Korg's queue loses an event is done again with other run slices, so the tick meets the start elsewhere."""
+    for step in (10, 0.005, 0.003, 0.007):
+        box = hc.Box.__new__(hc.Box)
+        box.dev = Dev(payload, flash, 0, adapter=True)
+        dsp = DspModel.attach(box.dev.m)
+        lost = lost_events(box.dev)
+        while box.dev.m.time_ns < 1e9 and step < 1:
+            box.dev.m.run_until(box.dev.m.time_ns / 1e9 + step)
+        box.dev.run(10)
+        if not lost:
+            break
     return box, dsp
 
 
@@ -459,16 +483,30 @@ def case_sample_edit(payload, flash):
 
 
 def case_import_pick(payload, flash):
-    """IMPORT SAMPLE's destination: up from 498 lands on 500, down from 500 on 498 (499 is DRAW WAVE's)."""
+    """IMPORT SAMPLE's destination never shows 499 (DRAW WAVE's) or 500 (the egg's sample): one detent at a time from 495 up to
+    504 and back down passes the same numbers both ways, 498 and 501 next to each other; a fast turn over them (two or three
+    detents in one message) lands on 501 going up and on 498 going down."""
     dev = isc.boot(payload, flash, isc.card())
     isc.destination_screen(dev)
-    reached = isc.step_to(dev, 498)
-    dev.turn(1, 0.3)
-    up = isc.dest(dev)
-    dev.turn(-1, 0.3)
-    down = isc.dest(dev)
-    return [entry("import-ueberspringt-499", reached and up == 500 and down == 498 and not dev.m.asserts,
-                  f"on 498 {reached}, one up {up}, one down {down}")]
+    reached = isc.step_to(dev, 495)
+    up = [isc.dest(dev)]
+    while up[-1] < 504 and len(up) < 12:
+        dev.turn(1, 0.1)
+        up.append(isc.dest(dev))
+    down = [up[-1]]
+    while down[-1] > 495 and len(down) < 12:
+        dev.turn(-1, 0.1)
+        down.append(isc.dest(dev))
+    fast = []
+    for start, delta, want in ((497, 2, 501), (497, 3, 501), (498, 2, 501), (502, -2, 498), (502, -3, 498), (501, -2, 498)):
+        isc.step_to(dev, start)
+        dev.turn(delta, 0.2)
+        fast.append((start, delta, isc.dest(dev), want))
+    want_up = [495, 496, 497, 498, 501, 502, 503, 504]
+    return [entry("import-ueberspringt-499-500", reached and up == want_up and down == want_up[::-1] and not dev.m.asserts,
+                  f"up {up}, down {down}"),
+            entry("import-schneller-dreh", all(got == want for _, _, got, want in fast) and not dev.m.asserts,
+                  f"(from, detents, landed, wanted) {fast}")]
 
 
 def case_osc_edit(payload, flash):
@@ -513,15 +551,15 @@ def case_osc_edit(payload, flash):
 def timer3_held(dev, value=0x1234567):
     """Every load of Timer3's counter by the runtime's code (ldr rd, [rn] with rn holding TIM12) gives `value`, as if each press
     came at the same Timer3 reading; the firmware's own reads keep the running counter. -> the hook, for hook_del."""
-    pending = []
+    pending = {}   # the address behind a load -> its rd: a slice that ends at the load calls the hook for it twice, and an interrupt can run code in between
 
     def hook(uc, addr, size, _):
-        if pending:
-            uc.reg_write(UC_ARM_REG_R0 + pending.pop(), value)
+        if addr in pending:
+            uc.reg_write(UC_ARM_REG_R0 + pending.pop(addr), value)
         word = struct.unpack("<I", bytes(uc.mem_read(addr, 4)))[0]
         rn, rd = word >> 16 & 15, word >> 12 & 15
         if word & 0x0FFF0FFF == 0x05900000 and max(rn, rd) <= 12 and uc.reg_read(UC_ARM_REG_R0 + rn) == TIM12:
-            pending.append(rd)
+            pending[addr + 4] = rd
     return dev.m.uc.hook_add(UC_HOOK_CODE, hook, None, mc.script_hooks.MORE3_START, mc.script_hooks.MORE3_END)
 
 

@@ -298,7 +298,7 @@ Kleinschreibung nicht unterscheidet, ist hergeleitet. Wo die Karte steckt:
 |---|---|---|
 | Ports, die auf ` PAD/KNOB` oder ` SOUND` enden, unter Windows | Korgs USB-MIDI-Treiber entfernen, Windows' eigener reicht (Wortlaut wie `settings.midi.korgDriver`) | gemessen (Windows, 28.10.) |
 | dieselben Ports auf einem anderen System | noch nicht geprüft, MIDI-Bericht ins Discord, keine Ursache genannt | offen (Mac) |
-| eine Electribe erkannt, "Echtes Gerät" aus | oben "Echtes Gerät" einschalten; nur dann verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
+| eine Electribe erkannt, "Echtes Gerät" aus | im Bereich Emulator oben unter "Einstellungen" "Echtes Gerät" einschalten; nur dann verbindet die App, auch automatisch | offline (Code), Fall im Discord gelöst |
 | eine Electribe erkannt, "Echtes Gerät" an | Schalter verbindet, automatisches Verbinden in den Einstellungen | offline (Code) |
 | ein Port mit "electribe", aber kein Paar | MIDI-Bericht ins Discord | offen |
 | kein Port mit "electribe" | einschalten, Datenkabel, anderer USB-Anschluss | hergeleitet |
@@ -319,7 +319,7 @@ meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, di
 |---|---|---|
 | Patchen | kein Bericht, `patcher.patch.failed` (`src/patch.mjs`) | An einer Patch-Stelle stehen andere Bytes als in Korgs 2.02 oder Hacktribe 2.02 |
 | Start | `header`, `dsp_stream`, `start_phase` | Ein Patch hat etwas geändert, das beim Einschalten läuft |
-| Rettungswege | `boot:*`, `update_offer`, `panel_update`, `start_mode:*`, `kill_switch`, `dsp_boot_once` | Der Start oder ein Rettungsweg geht nicht mehr |
+| Rettungswege | `boot:*`, `update_offer`, `panel_update`, `start_mode:*`, `kill_switch`, `dsp_boot_once`, `boot_crashed` | Der Start oder ein Rettungsweg geht nicht mehr |
 | Funktion | Kennung mit Präfix eines Fall-Moduls, `menu:`, `pswitch:` usw. (`TEST_AREAS`) | Ein Fall von BLECHTRIBE ist rot |
 | Lauf | der Emulator startet nicht oder antwortet nicht | Die Datei kann nichts dafür |
 

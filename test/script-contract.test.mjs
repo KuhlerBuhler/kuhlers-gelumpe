@@ -147,6 +147,21 @@ test("the generated timer deadline uses Timer3 at 150 MHz and the frame budget",
   assert.equal(equ.SCRIPT_EVENT_COUNT, EVENTS.length);
 });
 
+test("the firmware writes leave their time out of the frame budget, up to FIRMWARE_WRITES.writeMs a frame", () => {
+  const equ = Object.fromEntries([...asmInclude().matchAll(/^\.equ (\w+), (\w+)$/gm)].map(m => [m[1], Number(m[2])]));
+  const { calls, writeMs } = contract.FIRMWARE_WRITES;
+  assert.equal(writeMs, 20);
+  assert.equal(equ.SCRIPT_WRITE_TICKS, writeMs * contract.TIMER3.hz / 1000);
+  assert.equal(equ.SCRIPT_API_FIRMWARE_WRITE, tables.API_FIRMWARE_WRITE);
+  assert.equal(new Set(calls).size, calls.length);
+  for (const name of calls) assert.ok(API.some(a => a.name === name), `${name} is a call of the API`);
+  // hartBlech stopped with TIME right after korg.knob on a busy pattern
+  assert.ok(calls.includes("korg.knob"));
+  // a call that only queues a panel message for the firmware's own task spends no firmware time
+  for (const name of ["korg.pressKey", "korg.keyDown", "korg.padDown", "korg.encoder", "korg.touch"]) assert.ok(!calls.includes(name), name);
+  for (const name of contract.CARD_READS.calls) assert.ok(!calls.includes(name), `${name} is a card read`);
+});
+
 test("opcode numbers are pinned: they are in every blob ever exported", () => {
   const pinned = "HALT PUSHB PUSHK PUSHS LOAD STORE ALOAD ASTORE DUP DROP ADD SUB MUL DIV MOD AND OR XOR SHL SHR NEG NOT EQ NE LT LE GT GE JMP JZ JNZ CALL RET CALLAPI".split(" ");
   assert.deepEqual(OPCODES.map(o => o.name), pinned);
@@ -308,7 +323,7 @@ test("the generated ARM tables say what the contract says", () => {
     const o = id * API_ENTRY_SIZE;
     const a = API.find(x => x.id === id);
     if (!a) { assert.ok(t.apiTable.subarray(o, o + API_ENTRY_SIZE).every(b => b === 0), `id ${id} is empty`); continue; }
-    assert.equal(t.apiTable[o], 1);
+    assert.equal(t.apiTable[o], contract.FIRMWARE_WRITES.calls.includes(a.name) ? 3 : 1, `${a.name} flags`);
     assert.equal(t.apiTable[o + 1], a.args.length, `${a.name} argc`);
     assert.equal(t.apiTable[o + 2], a.perItem, `${a.name} fuel for each array slot`);
     assert.equal(dv.getUint16(o + 10, true), a.since);

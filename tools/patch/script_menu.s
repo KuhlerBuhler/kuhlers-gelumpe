@@ -68,7 +68,7 @@
 .equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE (menu_brw_mode)
 .equ US_MAX, 64               ; the [User] group's records (tools/patch/user_samples.py USER_MAX)
 .equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
-.equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe
+.equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe/Media
 .equ M_SPLASH_OPEN, 0x10E     ; byte: 1 while SPLASH IMPORT shows the browser of the .bmp files (ENTER opened it), 0 "press [ Enter ]"
 .equ M_TM, 0x15C              ; the other word of that gap: the page TAP MOTION, 1 on (the default), 0 off, 2 once
 .equ TM_SETTING, 0xC0188F00   ; the setting word of the patch tap-motion: never written (FFFFFFFF) or 1 is on, 0 is off, 2 is once
@@ -195,6 +195,7 @@
 .equ MEDIA_CODE, 0xC01AD000    ; the loading animation's card entries (tools/patch/load_bar.py media_entry), FF where the set has no loading animation:
 .equ MEDIA_GET, MEDIA_CODE + 4  ; -> byte 14 of Media/loading.blla as the start read it, -1 without a valid file
 .equ MEDIA_SET, MEDIA_CODE + 8  ; (byte 14, FatFs file, &written) -> 0 written, -1 no file at the start, else FatFs's code
+.equ LB_INPUT, MEDIA_CODE + 12 ; (panel message) -> 1 when the loading animation takes it (load_bar.py lb_input)
 ; DEV MODE (kind 56): the word DEV_FLAG (build profile, 0 where the build has no page) holds DEV_MAGIC while it is on; BLECH's
 ; SysEx code then lets a WRITE into the firmware image pass (tools/patch/blech_sysex.py). The image has FF there, so every start
 ; begins with it off; nothing saves it.
@@ -3652,6 +3653,7 @@ menu_texts_clear:
     cmp r0, #42
     beq menu_text_export
     cmp r0, #43
+    cmpne r0, #75
     beq menu_text_export
     cmp r0, #45
     beq menu_text_lp
@@ -3802,14 +3804,6 @@ menu_brw_mode:
     strbne r2, [r1, #M_SPLASH_CACHE]
     pop {r2}
     bx lr
-; -> r0 = the suffix the browser lists (menu_brw_mode). Clobbers r1.
-menu_brw_suffix:
-    ldr r1, =MENU_STATE
-    ldrb r0, [r1, #M_BRW_WAV]
-    cmp r0, #0
-    ldreq r0, =str_bmp
-    ldrne r0, =str_wav
-    bx lr
 .pool
 ; the page BLECH in the ring and the groups of the list look like Data Util: the name as the title, "press  [ Enter ]" under it
 menu_text_ring:
@@ -3827,13 +3821,15 @@ menu_text_press:
     ldr r1, =str_press
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; EXPORT ALL CUSTOMIZATIONS, PLUGINS or EFFECTS (kind 42, 3, 43), "press  [ Enter ]" or what ENTER did
+; EXPORT ALL CUSTOMIZATIONS, PLUGINS or EFFECTS or EXPORT PCM (kind 42, 3, 43, 75), "press  [ Enter ]" or what ENTER did
 menu_text_export:
     ldr r1, =str_export
     cmp r0, #42
     ldreq r1, =str_export_custom
     cmp r0, #43
     ldreq r1, =str_export_fx
+    cmp r0, #75
+    ldreq r1, =str_export_pcm
     add r0, r5, #M_TITLE
     bl menu_copy
     ldr r1, [r5, #M_STATUS]
@@ -4103,7 +4099,7 @@ menu_text_colour:
     bl menu_copy
     b menu_text_look_line3
 
-; SPLASH IMPORT (22): "press [ Enter ]" first, ENTER opens the browser of the .bmp files in KORG/blechtribe (M_SPLASH_OPEN), the dial
+; SPLASH IMPORT (22): "press [ Enter ]" first, ENTER opens the browser of the .bmp files in KORG/blechtribe/Media (M_SPLASH_OPEN), the dial
 ; picks one, ENTER reads it into the start image; SPLASH DRAW (23): ENTER opens the editor; SPLASH RESET (35): ENTER drops the stored
 ; image, the start image of the firmware comes back
 menu_text_splash:
@@ -4727,6 +4723,9 @@ menu_text_status_more:
     cmp r1, #0x54
     ldreq r1, =str_fx_bad
     beq menu_text_status_go
+    cmp r1, #PX_NONE
+    ldreq r1, =str_pcm_none
+    beq menu_text_status_go
     ldr r1, =str_writeerr
 menu_text_status_go:
     bl menu_copy
@@ -5085,7 +5084,7 @@ menu_confirm_add:
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
 ; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
-; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
+; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
     push {r4, r5, lr}
     ldr r4, =MENU_STATE
@@ -5388,7 +5387,7 @@ tube_asym:
 
 ; Our pages of DATA UTILITY, in this order where the build has them: EXPORT ALL CUSTOMIZATIONS, EXPORT ALL PLUGINS, EXPORT ALL
 ; EFFECTS (the Sampler builds, they have the effect collection), SET INIT PATTERN (where the set has the patch init-pattern),
-; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code).
+; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code), EXPORT PCM (the blue).
 ; -> r0 = a mask, bit n set when the page of du_kinds[n] is there. Clobbers r1.
 menu_du_mask:
     push {lr}
@@ -6175,10 +6174,8 @@ str_suffix:
     .asciz ".blech"
 str_bmp:
     .asciz ".bmp"
-splash_folder:
-    .asciz "SD:KORG/blechtribe"
-splash_prefix:
-    .asciz "SD:KORG/blechtribe/"
+str_splash_bmp:
+    .asciz "splash.bmp"
 splash_media:
     .asciz "SD:KORG/blechtribe/Media"
 splash_media_prefix:
@@ -6296,8 +6293,8 @@ menu_dir_next_end:
     pop {r4-r7, pc}
 .pool
 
-; -> r0 = the FatFs result of opening the folder of SPLASH IMPORT at LIST_DIR, r1 = its path with the slash: KORG/blechtribe/Media,
-; or KORG/blechtribe when there is no Media folder (cards from before 1.5). Clobbers r2, r3 and r12.
+; -> r0 = the FatFs result of opening the folder of SPLASH IMPORT at LIST_DIR, r1 = its path with the slash: KORG/blechtribe/Media.
+; Clobbers r2, r3 and r12.
 splash_open:
     push {lr}
     ldr r0, =MENU_STATE
@@ -6311,13 +6308,34 @@ splash_open:
 splash_open_bmp:
     ldr r0, =splash_media
     bl menu_dir_open
-    cmp r0, #0
-    ldreq r1, =splash_media_prefix
-    popeq {pc}
-    ldr r0, =splash_folder
-    bl menu_dir_open
-    ldr r1, =splash_prefix
+    ldr r1, =splash_media_prefix
     pop {pc}
+
+; -> r0 = the next .bmp file of the folder open at LIST_DIR (menu_dir_next), 0 at its end. splash.bmp is left out: it is the card's copy
+; of the start image in use (splash_editor.py, media_write). Clobbers r1 to r3 and r12.
+splash_dir_next:
+    push {lr}
+splash_dir_next_entry:
+    ldr r0, =str_bmp
+    bl menu_dir_next
+    cmp r0, #0
+    popeq {pc}
+    ldr r1, =str_splash_bmp
+    mov r2, #0
+splash_dir_next_char:
+    ldrb r3, [r0, r2]
+    ldrb r12, [r1, r2]
+    cmp r12, #0
+    beq splash_dir_next_end
+    orr r3, r3, #0x20
+    cmp r3, r12
+    popne {pc}
+    add r2, r2, #1
+    b splash_dir_next_char
+splash_dir_next_end:
+    cmp r3, #0
+    popne {pc}
+    b splash_dir_next_entry
 
 ; r0 = a place among the .bmp files of SPLASH IMPORT's folder (splash_open), in the order of the folder -> r0 = how many there are,
 ; r1 = the place taken (the last file where r0 is past it, 0 without files), r2 = the name in LIST_PATH, the path of that file,
@@ -6339,8 +6357,7 @@ splash_pick:
     cmp r1, #0
     bne splash_pick_out
 splash_pick_next:
-    bl menu_brw_suffix
-    bl menu_dir_next
+    bl splash_dir_next
     cmp r0, #0
     beq splash_pick_close
     cmp r5, r4
@@ -6388,8 +6405,7 @@ splash_cache_bmp:
     cmp r0, #0
     bne splash_cache_done
 splash_cache_next:
-    bl menu_brw_suffix
-    bl menu_dir_next
+    bl splash_dir_next
     cmp r0, #0
     beq splash_cache_close
     cmp r5, #SPLASH_CACHED
@@ -8471,6 +8487,7 @@ menu_slot_keys:
     beq menu_keys_pdel
     cmp r0, #42
     cmpne r0, #43
+    cmpne r0, #75
     beq menu_keys_export
     cmp r0, #39
     cmpne r0, #41
@@ -8588,18 +8605,23 @@ menu_keys_pdel:
     bl menu_remove
     bl menu_working_end
     b menu_keys_done
-menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), with ENTER or WRITE
+menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), EXPORT PCM (75), with ENTER or WRITE
     mov r5, r0
     bl menu_working             ; the file is written on the card
     cmp r5, #42
     beq menu_keys_export_custom
     cmp r5, #43
     beq menu_keys_export_fx
+    cmp r5, #75
+    beq menu_keys_export_pcm
     mov r0, #0
     bl menu_export
     b menu_keys_exported
 menu_keys_export_custom:
     bl menu_export_custom
+    b menu_keys_exported
+menu_keys_export_pcm:
+    bl menu_export_pcm
     b menu_keys_exported
 menu_keys_export_fx:
     bl menu_export_fx
@@ -8878,7 +8900,7 @@ menu_exit_ue:                    ; out of SAMPLE EDIT's pages: what the dial cha
     mov r3, #M_LEVEL_DU
     str r3, [r2, #M_LEVEL]
     bl menu_du_count
-    sub r0, r0, #1              ; SAMPLE EDIT is the last of our pages there
+    sub r0, r0, #2              ; SAMPLE EDIT is the last but one of our pages there, EXPORT PCM (always built on the blue) the last
     ldr r2, =MENU_STATE
     str r0, [r2, #M_PAGE]
     str r0, [r2, #M_ENTER]
@@ -9091,6 +9113,10 @@ str_export_custom:              ; EXPORT ALL CUSTOMIZATIONS does not fit the tit
     .asciz "EXPORT ALL CUSTOM"
 str_export_fx:
     .asciz "EXPORT ALL EFFECTS"
+str_export_pcm:                 ; the blue's sounds (script_pcm_export.s)
+    .asciz "EXPORT PCM"
+str_pcm_none:
+    .asciz "no blue sounds"
 str_fx_exported:                ; EXPORT ALL CUSTOMIZATIONS and EFFECTS
     .asciz "exported"
 str_fx_nofile:
@@ -9276,8 +9302,8 @@ tab_names:
     .word str_blech, str_tab_plugins, str_tab_games, str_tab_tools, str_tab_custom, str_tab_features, str_tab_display, str_tab_led, str_tab_pads, str_tab_psave, str_tab_splash
 group_names:
     .word str_scripts, str_group_games, str_group_tools, str_custom, str_features, str_display, str_tab_led, str_pads, str_psave, str_splash
-du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT
-    .byte 42, 3, 43, 40, 68, 69
+du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT, EXPORT PCM
+    .byte 42, 3, 43, 40, 68, 69, 75
 custom_kinds:                   ; the rows of CUSTOMIZATION: DISPLAY, LED, PAD COLOR, POWER SAVE, SPLASH (groups 5 to 9)
     .byte 16, 16, 16, 16, 16
 .align 4

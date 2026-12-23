@@ -2,8 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   encodeAnimation, decodeAnimation, validateAnimation, thinAnimation, costPerFrame, pixelsToFrame, frameToPixels,
-  progressIndex, shownPicture, loopPicture, MAX_BYTES, FRAME_BYTES, animationFlags, withAnimationFlags, FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY,
+  progressIndex, shownPicture, loopPicture, MAX_BYTES, FRAME_BYTES, animationFlags, animationTenths, withAnimationFlags, FLAG_NO_LOOP, FLAG_OFF, FLAG_BLECHY,
 } from "../src/loading-anim.mjs";
+import { BLECHY_OFF } from "../data/blechy-off.mjs";
+import { patchFrames } from "../tools/blechy-off-art.mjs";
 
 // A block 16 columns wide and all 8 pages high, at a place that never overlaps the one before.
 function sprite(k) {
@@ -117,6 +119,15 @@ test("byte 14 holds the flags and leaves the file valid and its pictures the sam
   assert.equal(animationFlags(b), 0);
 });
 
+test("byte 15 holds the time of a power-off animation in tenths of a second, 0 without one", () => {
+  assert.equal(animationTenths(good()), 0);
+  const { progress } = decodeAnimation(good());
+  const f = encodeAnimation({ progress, tenths: 20 }).bytes;
+  assert.equal(animationTenths(f), 20);
+  assert.equal(validateAnimation(f), null);
+  assert.deepEqual(decodeAnimation(f).progress, progress);
+});
+
 test("a list table past the end is rejected", () => {
   const b = good();
   new DataView(b.buffer).setUint16(8, 5000, true);
@@ -213,4 +224,10 @@ test("the preview's loop picture equals the file's for every progress picture an
     assert.deepEqual(shownPicture(bytes, k), progress[k]);
     frames.loop.forEach((l, j) => assert.deepEqual(loopPicture(progress[k], base, l), shownPicture(bytes, k, j), `progress ${k}, loop ${j}`));
   }
+});
+
+test("the app's preview of Blechy at power-off is what the patch draws", () => {
+  const file = Uint8Array.from(Buffer.from(BLECHY_OFF, "base64"));
+  assert.equal(validateAnimation(file), null);
+  assert.deepEqual(decodeAnimation(file).progress, patchFrames(), "run node tools/blechy-off-art.mjs");
 });

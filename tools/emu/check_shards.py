@@ -7,17 +7,22 @@ import json
 import subprocess
 
 FORMAT = "gelumpe-check-shard"
-VERSION = 1
+VERSION = 2
 
 
-def indices(total, index, count, weights=None):
+def indices(total, index, count, weights=None, kept=()):
+    """The tasks of shard I/N. `kept` lists the tasks whose result the task cache (taskcache.py) already holds: they
+    count as 1 ms, so the shards share the tasks that really run instead of one shard getting all of them."""
     if type(index) is not int or type(count) is not int or not 1 <= count <= 64 or not 1 <= index <= count:
         raise ValueError("a shard is I/N with 1 <= I <= N <= 64")
     if weights is None:
+        if kept:
+            raise ValueError("kept tasks need task weights")
         return list(range(index - 1, total, count))
     if (not isinstance(weights, (tuple, list)) or len(weights) != total
             or any(type(value) is not int or value <= 0 for value in weights)):
         raise ValueError("a partition needs one positive integer weight per task")
+    weights = cost(weights, kept)
     groups = [[] for _ in range(count)]
     pool = [(0, 0, i) for i in range(count)]
     for task in sorted(range(total), key=lambda i: (-weights[i], i)):
@@ -25,6 +30,15 @@ def indices(total, index, count, weights=None):
         groups[part].append(task)
         heapq.heappush(pool, (load + weights[task], size + 1, part))
     return groups[index - 1]
+
+
+def cost(weights, kept):
+    """Task weights with every kept task at 1 ms."""
+    if (not isinstance(kept, (tuple, list)) or any(type(i) is not int for i in kept)
+            or list(kept) != sorted(set(kept)) or any(not 0 <= i < len(weights) for i in kept)):
+        raise ValueError("kept tasks are distinct task indices in ascending order")
+    kept = set(kept)
+    return [1 if i in kept else value for i, value in enumerate(weights)]
 
 
 def _json(value):
@@ -117,20 +131,20 @@ def _passed(task, result):
     return all(e["ok"] for e in entries)
 
 
-def report(fingerprint, tasks, index, count, results, *, weights=None):
-    assigned = indices(len(tasks), index, count, weights=weights)
+def report(fingerprint, tasks, index, count, results, *, weights=None, kept=()):
+    assigned = indices(len(tasks), index, count, weights=weights, kept=kept)
     if len(results) != len(assigned):
         raise ValueError("a shard needs exactly its assigned results")
     passed = all(_passed(tasks[i], r) for i, r in zip(assigned, results))
     return {"format": FORMAT, "version": VERSION, "identity": fingerprint, "shard": {"index": index, "count": count},
-            "tasks": [{"index": i, "task": _json(tasks[i]), "result": _encode(tasks[i], r)} for i, r in zip(assigned, results)],
+            "kept": list(kept), "tasks": [{"index": i, "task": _json(tasks[i]), "result": _encode(tasks[i], r)} for i, r in zip(assigned, results)],
             "passed": passed}
 
 
 def join(fingerprint, tasks, reports, read_size=None, *, weights=None):
     if not reports:
         raise ValueError("no shard results")
-    out, seen, count = [None] * len(tasks), set(), None
+    out, seen, count, kept = [None] * len(tasks), set(), None, None
     for part in reports:
         if not isinstance(part, dict) or part.get("format") != FORMAT or type(part.get("version")) is not int or part["version"] != VERSION:
             raise ValueError("invalid shard format or version")
@@ -142,7 +156,11 @@ def join(fingerprint, tasks, reports, read_size=None, *, weights=None):
         if not isinstance(shard, dict):
             raise ValueError("missing shard partition")
         index, total = shard.get("index"), shard.get("count")
-        assigned = indices(len(tasks), index, total, weights=weights)
+        if kept is None:
+            kept = part.get("kept")
+        if part.get("kept") != kept:
+            raise ValueError("the shards planned with different task caches")
+        assigned = indices(len(tasks), index, total, weights=weights, kept=kept)
         if count is None:
             count = total
         if total != count or index in seen:

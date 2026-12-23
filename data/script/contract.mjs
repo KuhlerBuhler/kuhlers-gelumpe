@@ -55,6 +55,19 @@ export const BUDGET = Object.freeze({ frameMs: 5, handlerWarnMs: 0.5, ring: 64, 
  * that answers slowly switches the plugin off instead of holding every frame (tools/patch/script_media.s:card_timed).
  */
 export const CARD_READS = Object.freeze({ calls: Object.freeze(["korg.file.frame", "korg.file.read", "korg.file.write", "korg.file.count", "korg.file.name", "korg.file.picture"]), cardMs: 50 });
+/**
+ * These calls run the firmware's own path of a control (the knob handler, the keys, a part edit, a pattern change, a menu
+ * value): time spent inside them does not count against `frameMs` nor `handlerWarnMs`, as a card read does not. At most
+ * `writeMs` of it per frame is left out, one allowance shared by all plugins of the frame (like `cardMs`); beyond that it
+ * counts again, so a plugin whose writes take more than `writeMs` in one frame is switched off, one below it is not. The slowest of them took up to 1 ms each in the emulator with an empty pattern (korg.part.copy 0.96 ms, korg.part 0.58
+ * ms, korg.knob 0.32 ms); `writeMs` leaves twenty times that (tools/patch/script_media.s:write_timed, the flag
+ * SCRIPT_API_FIRMWARE_WRITE in the API table).
+ */
+export const FIRMWARE_WRITES = Object.freeze({
+  calls: Object.freeze(["korg.knob", "korg.play", "korg.stop", "korg.pattern", "korg.tempo", "korg.part", "korg.mute", "korg.seq.setPartValue",
+    "korg.seq.setPatternValue", "korg.set", "korg.motion.clearLane", "korg.motion.clearPart", "korg.motion.clearMfx", "korg.pattern.write", "korg.part.copy"]),
+  writeMs: 20,
+});
 /** Timer3 counts at 150 MHz and the firmware runs it with a period of one second (PRD 0x8F0D17F), so it wraps there, not at 2^32. */
 export const TIMER3 = Object.freeze({ address: 0x01F0D010, hz: 150000000, period: 150000000 });
 

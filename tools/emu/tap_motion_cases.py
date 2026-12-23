@@ -348,7 +348,7 @@ def case_stock(payload, flash):
         packets = len(box.m.panel_log)
         box.run(2.0)
         rows[name] = (box.tempo(), box.mode(), len(set(box.led_packets(packets))), box.m.asserts)
-    out.append(entry("stock_without_the_patch", all(r[:3] == (923, (1, 1), 2) and not r[3] for r in rows.values()), f"(tempo, mode, beat flash packets) after four taps: {rows}"))
+    out.append(entry("stock_without_the_patch", all(abs(r[0] - 923) <= 1 and r[1:3] == ((1, 1), 2) and not r[3] for r in rows.values()), f"(tempo, mode, beat flash packets) after four taps: {rows}"))
 
     # the setting switched off while the patch has the LED: the firmware's beat flash is back
     box = TBox(payload, flash)

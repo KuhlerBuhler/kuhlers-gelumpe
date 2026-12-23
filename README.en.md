@@ -72,7 +72,7 @@ For 1.6, [native master-mix recording to SD](docs/native-aufnahme.md) is impleme
 | Own USB commands for the app (card, plugins, RAM; on the blue they write only the effect presets in RAM) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Use the red sampler's unchanged factory sample bank | ✅ | ➖ | ❌ | ✅ | ➖ | ❌ |
 | Custom start image, fonts and shutdown image | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Loading animation with progress | ❌ | ➖ | ❌ | ✅ | ➖ | ✅ |
+| Loading animation with progress | ❌ | ➖ | ❌ | ✅ | ✅ | ✅ |
 | Draw your own start image on the device | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Synth filters (MS20, Acid, ...) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Edit effects freely in the app | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
@@ -148,7 +148,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 - **BATTERY % (new in 1.5):** shows the charge as a number when you play on battery and BATTERY TYPE in the global settings is set to Alkali.
 - **LOAD METER:** shows the processor load at the top of the display (off by default).
 - **KNOB LEDS:** turns off the lights behind the knobs.
-- **Start image and loading animation (new in 1.5, red):** you put them as files into `KORG/blechtribe/Media/` on the card, without rebuilding the firmware. The Image Viewer app shows all pictures there.
+- **Start image and loading animation (new in 1.5, red, the loading animation on the blue too):** you put them as files into `KORG/blechtribe/Media/` on the card, without rebuilding the firmware. The Image Viewer app shows all pictures there.
 
 **App and plugins**
 
@@ -244,16 +244,17 @@ npm start           # page and emulator together
 the emulator `npm run serve` is enough and `setup:emu` is not needed. To talk to the device you need
 Chrome or Edge on a desktop computer: the page uses Web MIDI with [SysEx](docs/glossary.en.md#sysex), which Safari does not have.
 
-**In a container.** Without Node and Python on the machine the same pair runs in Docker:
+**In a container.** Without Node and Python on the machine the same page and emulators as with `npm start` run
+in Docker:
 
 ```bash
-mkdir SD
+mkdir SD SM
 docker compose up --build
 ```
 
-Then open http://localhost:8737/. The emulator's card lives in the folder `SD`, and a new container keeps
-it. How to take the image a release published instead of building one:
-[development](docs/development.md#im-container) (German).
+Then open http://localhost:8737/. The emulator's card lives in the folder `SD`, the
+[ESX-1](docs/glossary.en.md#esx-1)'s in the folder `SM`, and a new container keeps both. How to take the image
+a release published instead of building one: [development](docs/development.md#im-container) (German).
 
 The desktop app uses native MIDI ports on macOS and Linux. It needs no additional browser
 or separately installed MIDI helper. On Windows the app keeps its existing Web MIDI path.
@@ -271,8 +272,9 @@ npm run app:build -- --bundles nsis           # Windows
 npm run app:build -- --bundles appimage,deb   # Linux
 ```
 
-The build compiles the page, freezes the emulator service into a [sidecar](docs/glossary.en.md#sidecar) with PyInstaller
-(`npm run build:sidecar` does just that) and packs the app. The result lands in
+The build compiles the page, freezes the emulator services of the Electribe 2 and the ESX-1 into one
+[sidecar](docs/glossary.en.md#sidecar) each with PyInstaller (`npm run build:sidecar` does just that) and packs
+the app. The result lands in
 `src-tauri/target/release/bundle/`: `dmg/*.dmg` (macOS), `nsis/*-setup.exe` (Windows),
 `appimage/*.AppImage` and `deb/*.deb` (Linux). Each system builds its own, cross-building does not
 work. More (Intel Mac, Windows on ARM): [development](docs/development.md) (German).

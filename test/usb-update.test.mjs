@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DeviceSession } from "../src/session.mjs";
-import { fetchUpdateFile, storeUpdateFile, storeDoom, VOID_SIZE } from "../src/usb-update.mjs";
+import { storeUpdateFile, storeDoom, VOID_SIZE } from "../src/usb-update.mjs";
 import { BLECH } from "../src/protocol.mjs";
 import { simPort } from "./helpers.mjs";
 
@@ -18,57 +18,31 @@ async function device(card, options = {}) {
   return { ...rig, session };
 }
 
-test("the first update over USB reads SYSTEM.VSB, writes the patched file and keeps the unpatched one beside it", async () => {
-  const unpatched = fill(70000, 1);
-  const card = new Map([["SYSTEM.VSB", unpatched]]);
+test("a USB write puts only the patched file on the card, as SYSTEM.VSB", async () => {
+  const card = new Map([["SYSTEM.VSB", fill(70000, 1)]]);
   const { session } = await device(card);
   const seen = [];
-  const got = await fetchUpdateFile(session, (done, total) => seen.push([done, total]));
-  assert.equal(got.fromOriginal, false);
-  assert.deepEqual(got.bytes, unpatched);
-  assert.deepEqual(seen.at(-1), [70000, 70000]);
-  assert.ok(seen.length >= 3, "read in blocks");
   const patched = fill(70000, 2);
-  await storeUpdateFile(session, patched, got.bytes);
+  await storeUpdateFile(session, patched, (done, total) => seen.push([done, total]));
   assert.deepEqual(card.get("SYSTEM.VSB"), patched);
-  assert.deepEqual(card.get("ORIGINAL.BIN"), unpatched);
+  assert.deepEqual([...card.keys()], ["SYSTEM.VSB"], "no ORIGINAL.BIN beside it");
+  assert.deepEqual(seen.at(-1), [70000, 70000]);
+  assert.ok(seen.length >= 3, "written in blocks");
 });
 
-test("a later update starts from ORIGINAL.BIN and leaves it as it is", async () => {
-  const unpatched = fill(5000, 3);
-  const card = new Map([["SYSTEM.VSB", fill(5000, 4)], ["ORIGINAL.BIN", unpatched]]);
+test("a USB write leaves a file beside SYSTEM.VSB as it is, and a shorter file replaces the longer one whole", async () => {
+  const beside = fill(5000, 3);
+  const card = new Map([["SYSTEM.VSB", fill(5000, 4)], ["ORIGINAL.BIN", beside]]);
   const { session } = await device(card);
-  const got = await fetchUpdateFile(session);
-  assert.equal(got.fromOriginal, true);
-  assert.deepEqual(got.bytes, unpatched);
   const patched = fill(4000, 5);
-  await storeUpdateFile(session, patched, null);
-  assert.deepEqual(card.get("SYSTEM.VSB"), patched, "a shorter file replaces the longer one whole");
-  assert.deepEqual(card.get("ORIGINAL.BIN"), unpatched);
+  await storeUpdateFile(session, patched);
+  assert.deepEqual(card.get("SYSTEM.VSB"), patched);
+  assert.deepEqual(card.get("ORIGINAL.BIN"), beside);
 });
 
-test("without SYSTEM.VSB on the card, or without the FILE commands on the device, the page is told why", async () => {
-  const { session } = await device(new Map());
-  await assert.rejects(fetchUpdateFile(session), /fehlt die Datei SYSTEM\.VSB/);
+test("without the FILE commands on the device the page is told why", async () => {
   const old = await device(null);
-  await assert.rejects(fetchUpdateFile(old.session), /zu alt für Updates über USB/);
-});
-
-test("a firmware from before 1.4.6, which sends no FatFs result, still starts the first update from SYSTEM.VSB", async () => {
-  const unpatched = fill(5000, 1);
-  const card = new Map([["SYSTEM.VSB", unpatched]]);
-  card.noCodes = true; // status 6 with 0 in the CRC word for the missing ORIGINAL.BIN
-  const { session } = await device(card);
-  const got = await fetchUpdateFile(session);
-  assert.equal(got.fromOriginal, false);
-  assert.deepEqual(got.bytes, unpatched);
-});
-
-test("a card error on reading ORIGINAL.BIN stops the update instead of starting from the patched SYSTEM.VSB", async () => {
-  const card = new Map([["SYSTEM.VSB", fill(5000, 4)], ["ORIGINAL.BIN", fill(5000, 3)]]);
-  card.errors = { "ORIGINAL.BIN": 1 }; // FatFs FR_DISK_ERR instead of the file
-  const { session } = await device(card);
-  await assert.rejects(fetchUpdateFile(session), e => e.code === 1);
+  await assert.rejects(storeUpdateFile(old.session, fill(70000, 2)), /zu alt für Updates über USB/);
 });
 
 /** At the DATA message to `file` after `blocks` good ones the device misbehaves once: `how(sim, reply)` gives what it answers instead (null for silence). */
@@ -85,31 +59,26 @@ function failAfter(sim, file, blocks, how) {
 
 const zeros = new Uint8Array(VOID_SIZE);
 
-test("every file of the update is read back and checked before it counts", async () => {
-  const unpatched = fill(70000, 1);
-  const card = new Map([["SYSTEM.VSB", unpatched]]);
+test("SYSTEM.VSB is read back and checked before it counts", async () => {
+  const card = new Map([["SYSTEM.VSB", fill(70000, 1)]]);
   const { session, sent } = await device(card);
-  const got = await fetchUpdateFile(session);
   const before = sent.length;
-  await storeUpdateFile(session, fill(70000, 2), got.bytes);
+  await storeUpdateFile(session, fill(70000, 2));
   const reads = sent.slice(before).filter(m => m[6] === BLECH.FILE_READ || m[6] === BLECH.FILE_READ_STREAM).length;
-  assert.ok(reads >= 4, `sizes and the bytes of both files read back, ${reads} requests`);
+  assert.ok(reads >= 2, `size and bytes read back, ${reads} requests`);
   assert.deepEqual(card.get("SYSTEM.VSB"), fill(70000, 2));
 });
 
 test("a card error in the middle of SYSTEM.VSB leaves no half file: it is made zero bytes that no update takes", async () => {
-  const card = new Map([["SYSTEM.VSB", fill(70000, 1)], ["ORIGINAL.BIN", fill(70000, 3)]]);
+  const card = new Map([["SYSTEM.VSB", fill(70000, 1)]]);
   const { session, sim } = await device(card);
   failAfter(sim, "SYSTEM.VSB", 1, s => {
     const now = s.card.get("SYSTEM.VSB");
     s.card.set("SYSTEM.VSB", now.subarray(0, now.length - 100));        // the card took the block only in part
     return s.blechReply(BLECH.R_DATA, BLECH.STATUS.FILE, 0, 0, 0x81);
   });
-  await assert.rejects(storeUpdateFile(session, fill(70000, 2), null), e => e.status === BLECH.STATUS.FILE);
-  sim.fileCommand = Object.getPrototypeOf(sim).fileCommand.bind(sim);
+  await assert.rejects(storeUpdateFile(session, fill(70000, 2)), e => e.status === BLECH.STATUS.FILE);
   assert.deepEqual(card.get("SYSTEM.VSB"), zeros);
-  assert.deepEqual(card.get("ORIGINAL.BIN"), fill(70000, 3), "ORIGINAL.BIN stays for the next try");
-  assert.equal((await fetchUpdateFile(session)).fromOriginal, true, "the next update starts from ORIGINAL.BIN");
 });
 
 test("a line that goes dead in the middle leaves SYSTEM.VSB short, which update-guard refuses by its size", async () => {
@@ -119,39 +88,20 @@ test("a line that goes dead in the middle leaves SYSTEM.VSB short, which update-
   failAfter(sim, "SYSTEM.VSB", 2, () => { dead = true; return null; });
   const own = sim.handle.bind(sim);
   sim.handle = data => (dead ? null : own(data));
-  await assert.rejects(storeUpdateFile(session, fill(0x200100, 2), null));
+  await assert.rejects(storeUpdateFile(session, fill(0x200100, 2)));
   const left = card.get("SYSTEM.VSB");
   assert.ok(left.length < 0x200100, `${left.length} bytes left on the card`);
 });
 
 test("a SYSTEM.VSB that reads back with other bytes than were sent is made zero bytes and the page is told", async () => {
-  const card = new Map([["SYSTEM.VSB", fill(70000, 1)], ["ORIGINAL.BIN", fill(70000, 3)]]);
+  const card = new Map([["SYSTEM.VSB", fill(70000, 1)]]);
   const { session, sim } = await device(card);
   failAfter(sim, "SYSTEM.VSB", 2, (s, reply) => {
     s.card.get("SYSTEM.VSB")[40000] ^= 0xff;                           // a block landed wrong, its own CRC was fine
     return reply;
   });
-  await assert.rejects(storeUpdateFile(session, fill(70000, 2), null), /nicht vollständig auf der SD-Karte/);
+  await assert.rejects(storeUpdateFile(session, fill(70000, 2)), /nicht vollständig auf der SD-Karte/);
   assert.deepEqual(card.get("SYSTEM.VSB"), zeros);
-  assert.deepEqual(card.get("ORIGINAL.BIN"), fill(70000, 3));
-});
-
-test("an ORIGINAL.BIN that does not come back whole stops the update before SYSTEM.VSB is touched", async () => {
-  const unpatched = fill(70000, 1);
-  const card = new Map([["SYSTEM.VSB", unpatched]]);
-  const { session, sim } = await device(card);
-  const got = await fetchUpdateFile(session);
-  failAfter(sim, "ORIGINAL.BIN", 2, (s, reply) => {
-    const now = s.card.get("ORIGINAL.BIN");
-    s.card.set("ORIGINAL.BIN", now.subarray(0, now.length - 1));
-    return reply;
-  });
-  await assert.rejects(storeUpdateFile(session, fill(70000, 2), got.bytes), /nicht vollständig/);
-  assert.deepEqual(card.get("SYSTEM.VSB"), unpatched, "SYSTEM.VSB untouched");
-  assert.deepEqual(card.get("ORIGINAL.BIN"), zeros);
-  const again = await fetchUpdateFile(session);
-  assert.equal(again.fromOriginal, false, "the voided ORIGINAL.BIN counts as missing");
-  assert.deepEqual(again.bytes, unpatched);
 });
 
 test("Doom goes onto the card as KORG/blechtribe/Doom/doom.wad and doom.bin, the wad first, the update file stays", async () => {
@@ -184,8 +134,7 @@ test("an empty or void-sized file is refused before the card is touched", async 
   const card = new Map([["SYSTEM.VSB", fill(0x200100, 1)]]);
   const { session } = await device(card);
   for (const bad of [new Uint8Array(0), new Uint8Array(VOID_SIZE)]) {
-    await assert.rejects(storeUpdateFile(session, bad, null), /keine ganze Firmware-Datei/);
-    await assert.rejects(storeUpdateFile(session, fill(70000, 2), bad), /keine ganze Firmware-Datei/);
+    await assert.rejects(storeUpdateFile(session, bad), /keine ganze Firmware-Datei/);
   }
   assert.deepEqual(card.get("SYSTEM.VSB"), fill(0x200100, 1), "SYSTEM.VSB on the card is untouched");
 });

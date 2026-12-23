@@ -77,7 +77,7 @@ Für 1.6 ist die [native Aufnahme des Mastermixes auf SD](docs/native-aufnahme.m
 | Eigene USB-Befehle für die App (Karte, Plugins, RAM; auf der blauen schreiben sie im RAM nur die Effekt-Presets) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Unveränderte Werks-Samplebank der roten Electribe nutzen | ✅ | ➖ | ❌ | ✅ | ➖ | ❌ |
 | Anpassbare Oberfläche (Startbild, Schrift, Ausschaltbild) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Ladeanimation mit Fortschritt | ❌ | ➖ | ❌ | ✅ | ➖ | ✅ |
+| Ladeanimation mit Fortschritt | ❌ | ➖ | ❌ | ✅ | ✅ | ✅ |
 | Startbild selbst malen | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Synth-Filter (MS20, Acid, ...) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Effekte frei bearbeiten (App) | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
@@ -160,7 +160,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **BATTERY % (neu in 1.5):** Zeigt den Ladestand als Zahl, wenn du mit Batterie spielst und in den Global-Einstellungen BATTERY TYPE auf Alkali steht.
 - **LOAD METER:** Zeigt die Prozessorlast oben im Display (standardmäßig aus).
 - **KNOB LEDS:** Schaltet die Lichter hinter den Reglern aus.
-- **Startbild und Ladeanimation (neu in 1.5, rot):** Du legst sie als Datei in `KORG/blechtribe/Media/` auf die Karte, ohne die Firmware neu zu bauen. Die App Image Viewer zeigt alle Bilder dort.
+- **Startbild und Ladeanimation (neu in 1.5, rot, die Ladeanimation auch blau):** Du legst sie als Datei in `KORG/blechtribe/Media/` auf die Karte, ohne die Firmware neu zu bauen. Die App Image Viewer zeigt alle Bilder dort.
 
 **App und Plugins**
 
@@ -303,15 +303,17 @@ Ohne Emulator reicht `npm run serve`, dann entfällt `setup:emu`. Für die Kommu
 brauchst du Chrome oder Edge auf einem Desktopcomputer, die Seite nutzt Web MIDI mit [SysEx](docs/glossary.md#sysex), das Safari
 nicht kann.
 
-**Im Container.** Ohne Node und Python auf dem Rechner läuft dasselbe Paar in Docker:
+**Im Container.** Ohne Node und Python auf dem Rechner läuft dasselbe wie mit `npm start` in Docker, die Seite
+und beide Emulatoren:
 
 ```bash
-mkdir SD
+mkdir SD SM
 docker compose up --build
 ```
 
-Danach http://localhost:8737/ öffnen. Die Karte des Emulators liegt im Ordner `SD`, ein neuer Container
-behält sie. Wie du das Abbild nimmst, das ein Release veröffentlicht hat, statt selbst zu bauen, steht in
+Danach http://localhost:8737/ öffnen. Die Karte des Emulators liegt im Ordner `SD`, die der
+[ESX-1](docs/glossary.md#esx-1) im Ordner `SM`, ein neuer Container behält beide. Wie du das Abbild nimmst,
+das ein Release veröffentlicht hat, statt selbst zu bauen, steht in
 [Entwicklung](docs/development.md#im-container).
 
 Die Desktop-App spricht auf macOS und Linux nativ mit den MIDI-Ports. Dafür braucht sie
@@ -331,8 +333,9 @@ npm run app:build -- --bundles nsis           # Windows
 npm run app:build -- --bundles appimage,deb   # Linux
 ```
 
-Der Build baut die Seite, friert den Emulator-Dienst per PyInstaller zu einem [Sidecar](docs/glossary.md#sidecar) ein
-(`npm run build:sidecar` macht nur das) und packt die App. Das Ergebnis liegt unter
+Der Build baut die Seite, friert die Emulator-Dienste der Electribe 2 und der ESX-1 per PyInstaller zu je einem
+[Sidecar](docs/glossary.md#sidecar) ein (`npm run build:sidecar` macht nur das) und packt die App. Das Ergebnis
+liegt unter
 `src-tauri/target/release/bundle/`: `dmg/*.dmg` (macOS), `nsis/*-setup.exe` (Windows),
 `appimage/*.AppImage` und `deb/*.deb` (Linux). Gebaut wird auf dem jeweiligen System, quer geht
 nicht. Mehr dazu (Intel-Mac, Windows auf ARM): [Entwicklung](docs/development.md).

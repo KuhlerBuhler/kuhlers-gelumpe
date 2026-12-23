@@ -51,6 +51,8 @@ Was er nicht ist:
   der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
   am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
   Firmware am Netzteil nicht ausgeht.
+- **Keine ESX-1.** Die [ESX-1](glossary.md#esx-1) hat einen eigenen Emulator mit eigenem Kern:
+  [ESX-1-Emulator](esx-emulator.md).
 - Keine eingebauten Firmwaredaten und keine Hardwareverbindung. Der Emulator
   braucht keine Node-Laufzeit, nur Python. Was einige Fälle aus dem
   JavaScript des Repositorys brauchen (übersetzte Plugins, Feldlisten,
@@ -88,6 +90,9 @@ python3 -m venv tools/emu/.venv
 tools/emu/.venv/bin/python -m pip install -r tools/emu/requirements.txt
 ```
 
+Android (Termux): vorher `cmake`, `clang` und `make` installieren, siehe
+[Entwicklung](development.md#auf-android-termux).
+
 Windows: `py -3 -m venv tools/emu/.venv`, anschließend
 `tools/emu/.venv/Scripts/python.exe -m pip install -r tools/emu/requirements.txt`.
 In PowerShell `$env:E2_VSB = 'C:\pfad\SYSTEM.VSB'` setzen; das bestehende
@@ -114,7 +119,7 @@ aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 `PORT=9000 EMU_PORT=9001 npm start`.
 
 Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
-Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
+Satz und den Link zum App-Download (`releases/latest`), und der Umschalter zwischen Electribe 2 und ESX-1 fehlt. Das gilt nur ohne Desktop-App, ohne Android-App und ohne
 `#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
 laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"); ihre Bedienelemente gehen dann
 an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` in
@@ -124,6 +129,9 @@ an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` i
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
 
+`npm start` startet daneben den Dienst der [ESX-1](esx-emulator.md#start) auf 8741 (`ESX_EMU_PORT`). Der Umschalter
+über der Zeichnung wechselt zwischen Electribe 2 (zuerst) und ESX-1, und ihre drei Dateien gehen auf dasselbe Display.
+
 ### Der Dienst
 
 `npm run emu` startet `tools/emu/server.py` mit `E2_EMU_PYTHON`, sonst der
@@ -132,12 +140,19 @@ venv in `tools/emu/.venv`, sonst `python3`. Der Dienst hört nur auf
 `http://127.0.0.1:8737/#emu=8740:<Schlüssel>` aus. Der Link öffnet den
 Bereich "Emulator" verbunden; der Schlüssel bleibt nur in diesem Tab. Dort die
 VSB wählen und die Electribe einschalten: Die Firmware läuft in Gerätezeit,
-nie schneller als das Gerät, und das Display erscheint live. Andere Seite oder
-anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 8741`.
+nie schneller als das Gerät, und das Display erscheint live. Der Start sieht aus wie am roten Gerät (am 23.12.
+beobachtet, geschätzt): rund 2 s leuchtet das Display weiß und leer (`BOOTLOADER_S` in `server.py`), dann steht 1 bis 2 s
+das Startbild, dann kommt die Ladeanimation. In der weißen Zeit rechnet der Dienst die ersten 0,6 s Gerätezeit voraus
+(`START_S`), auf einem ausgelasteten Rechner dauert sie länger. Das Startbild hält er 1,2 s fest
+(`START_IMAGE_HOLD_S`), weil die Firmware im Emulator schon nach 0,3 s weiter ist; worauf sie am Gerät wartet, ist offen. Andere Seite oder
+anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 9001`.
 
 Der Dienst nimmt nur Anfragen mit dem Schlüssel und von der Editor-Seite an,
-denn jede Webseite im Browser kann `127.0.0.1` erreichen. Seine Tests laufen
-ohne Firmware und ohne Unicorn (`test_server.py`, auch in `npm test`).
+denn jede Webseite im Browser kann `127.0.0.1` erreichen. Diese Prüfung, die
+Antworten, der Ereignisstrom und der Weg nach draußen stehen in
+`tools/emu/http_service.py`, den der [Dienst der ESX-1](esx-emulator.md#der-dienst)
+mitbenutzt. Die Tests des Dienstes der Electribe 2 laufen ohne Firmware und ohne
+Unicorn (`tools/emu/test_server.py`, auch in `npm test`).
 
 Der Dienst endet mit dem Prozess, der ihn gestartet hat, auch wenn der hart beendet
 wird: `--parent-pid <pid>` (mehrfach möglich) wird einmal pro Sekunde geprüft, danach
@@ -453,8 +468,8 @@ fest an oder aus. Ausschalten macht das Licht dunkel.
 
 Der Dienst schickt das als Ereignis `backlight`, `[rot, grün, blau]` je 0 bis 255
 (Rot auf 5 von 16 ist `[80, 0, 0]`), bei jeder Änderung und beim Verbinden. Bevor
-die Firmware einen der Pins zum ersten Mal schreibt, und bei einer Maschine ohne
-Licht-Modell, ist es `null`. Die Seite multipliziert beide LCD-Farben je Kanal
+die Firmware einen der Pins zum ersten Mal schreibt, ist es weiß (`[255, 255, 255]`) wie am Gerät, bei einer
+Maschine ohne Licht-Modell `null`. Die Seite multipliziert beide LCD-Farben je Kanal
 mit dem Licht: Weiß (Werkszustand) lässt die Theme-Farben, wie sie sind, ein
 gedimmtes Rot färbt die hellen Bildpunkte dunkelrot, Licht aus macht das ganze
 Display schwarz. Bei `null`, im Fake-Start ohne Firmware und beim Spiegeln eines
@@ -577,8 +592,8 @@ Läufen; der Mac lief dabei unter Last 14 bis 16, die Zahl ist grob). Der Stand 
 [Skript-Laufzeit](hintergrund/skript-laufzeit.md#14-rechenlast-und-wie-lange-ein-handler-laufen-darf). Quelle: Messung.
 
 Der Zustand beider Caches und der Seitentabellen gehört zum Snapshot. `GELUMPE_PACE=static` behält `Pace` auch mit
-Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und im App-Sidecar (dort liegt kein C-Quelltext)
-läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
+Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und in der App (dort liegt
+`cache_sample.c` nicht bei) läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
 
 **Modellannahmen**, nicht gemessen:
 
@@ -635,6 +650,34 @@ beginnt, nicht vor `dev.call`, und in Code-Hooks nur zählen, was die Probe selb
 ein Firmware-Task, der gleichzeitig in `native_resource_take` wartet, zählt sonst mit (`swap_integrity_cases.py`,
 `native_dsp_owner_cases.py`, PR #857).
 Quelle: Messung 2026-10-13/emulator-tempo.
+
+**Die Schleife in C (`tools/emu/arm_core.c`, `native_core.py`).** Scheiben, Interrupts, Zeitgeber, GPIO, der Host-Port des DSP
+und die Leerlauf-Sprünge laufen in C, alles andere (Karte, USB, UART, Flash, Display) ruft die Python-Methoden von `machine.py`.
+Die ganze Emulation läuft in einem Thread, sie kann also höchstens einen Kern auslasten: auf einem Rechner mit vier Kernen zeigt
+die Anzeige dann rund 25 bis 30 %. Schneller wird sie nur, wenn sie je Gerätesekunde weniger rechnet.
+
+- Die Schleife in C liefert denselben Zustand wie die in Python, bis auf das letzte Bit der Gerätezeit: `test_arm_core.py`
+  vergleicht beide an zufälligen Registerzugriffen, ohne Firmware. Die Fälle in `check.py` nutzen diese genaue Fassung.
+- Die Startwege in `check.py` laufen mit der Python-Schleife (`bootmap.Probe` ist eine Unterklasse). Welche Bytes des Abbilds sie
+  lesen, merkt sich ein Haken in C (`arm_tick.c`); `GELUMPE_ARM_TICK=python` nimmt dafür und für die Befehlsuhr die Python-Fassung.
+- Der Dienst der App (`server.py`) schaltet mit `Machine.slices_by_block()` auf Scheiben um, die zwischen zwei Code-Blöcken enden
+  statt auf den Befehl genau. Berechnet wird die Zeit der Befehle, die wirklich liefen, ein Interrupt kommt höchstens einen Block später.
+  Mit der genauen Fassung ist das nicht mehr bitgleich, zwei gleiche Läufe sind es untereinander.
+- Die Python-Schleife läuft weiter in Unterklassen von `Machine`, mit dem DSP-Worker, mit `GELUMPE_PACE=flat`, ohne C-Compiler
+  und mit `GELUMPE_CORE=python`. Wer `m.read`, `m.write` oder `m.run_slice` ersetzt, bekommt weiter jeden Aufruf.
+- App und Android bringen die Bibliothek fertig gebaut mit. `/status` nennt unter `helpers`, ob `arm_core` `prebuilt`, `built`
+  oder `python` ist.
+
+CPU-Sekunden je Gerätesekunde auf einem Mac M5 mit BLECHTRIBE auf Hacktribe, `GELUMPE_PACE=static` wie in der App:
+
+| | Python | C, genau | C, blockweise |
+|---|---:|---:|---:|
+| Start | 0,56 | 0,19 | 0,12 |
+| Leerlauf | 0,54 | 0,15 | 0,07 |
+| Play | 1,09 | 0,39 | 0,20 |
+
+Der ganze Dienst mit Display-Strom braucht 0,13 statt 0,57 im Leerlauf und 0,27 statt 1,38 beim Spielen. Der Mac lief dabei unter
+Last 8 bis 12, die Zahlen sind grob. Auf einem Telefon ist es nicht gemessen. Quelle: Messung.
 
 **Poll-Vorlauf für den DSP-Worker.** Die Firmware wartet in `0xC001462C` auf den DSP und liest `DSP_CTRL` zweimal je Durchlauf.
 Der Vorlauf (`POLL_READS = 4096`, `POLL_READS = 0` schaltet ihn ab) überspringt gleichförmige Durchläufe, Beschreibung in
@@ -862,15 +905,15 @@ mit Fehlertext.
 
 ### Startphase und Prüfung vor dem Export
 
-`bootmap.py` bootet eine VSB auf 17 Startwegen (normal, Update-Abfrage,
+`bootmap.py` bootet eine VSB auf 16 Startwegen (normal, Update-Abfrage,
 Panel-Update, jeder Startmodus, Notschalter) und listet den Code, der bis
 zum ersten Hauptbildschirm läuft, und die Bytes des Abbilds, die dabei
 gelesen werden. Die Startphase endet genau dort, wo die Firmware den
-Hauptbildschirm setzt, nicht erst am Ende der 20-ms-Zeitscheibe, in der das
+Hauptbildschirm setzt, nicht erst am Ende der 2-ms-Zeitscheibe, in der das
 passiert: Code, der erst auf dem Hauptbildschirm läuft (etwa der Bildhaken der
 Skript-Laufzeit hinter seinem Tor), zählt nicht mit, egal wie der Bildtakt zum
 Hauptbildschirm liegt. `check.py` macht daraus die Prüfung für eine gepatchte
-Kopie: alle Startwege müssen ankommen, und kein geändertes Byte darf in
+Kopie: alle Startwege müssen ankommen, ohne Absturz und ohne Neustart durch den Watchdog, und kein geändertes Byte darf in
 Code oder Daten der Startphase liegen, außer Daten, die die Karte kennt
 (`--allow`, etwa das Startbild). Ein Lauf dauert rund anderthalb Minuten.
 
@@ -886,6 +929,8 @@ den Stand (`state`, `total`, `done`, `ok`, `fail` und je Gruppe Name, Zustand un
 `progress.py`); `check.py` schreibt dieselben Schnappschüsse als JSON-Zeilen nach stderr.
 Die Seite zeigt daraus Balken und Gruppenliste. Ein gemerktes Ergebnis (Cache) meldet keinen
 Fortschritt.
+`POST /check/cancel` beendet die Prüfung nach dem Teil, der gerade läuft: Das Ergebnis trägt dann `cancelled`, der Stand
+`state: cancelled`. In der Android-App läuft die Prüfung im Prozess des Dienstes; die laufende Firmware steht so lange still.
 
 Unterstützter Untersuchungsstand: Sampler 2.02 mit dem dokumentierten
 Hacktribe-Build. Größenprüfung allein identifiziert keine Firmwareversion;
@@ -955,6 +1000,16 @@ Standard ist der QEMU-Worker. Gewählt wird an einer Stelle,
 2. sonst `qemu-bfin-worker` unter `GELUMPE_DSP` (Vorgabe `~/gelumpe-dsp`) in
    `worker/`;
 3. sonst der GNU-Worker in `gnu/`, mit der Meldung, dass kein QEMU-Build da ist.
+
+Die Resampling-Fälle der blauen laufen ebenfalls mit dem Worker, auf einer gepatchten blauen Datei:
+
+```sh
+PYTHONPATH=.:tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched BLUE.VSB
+```
+
+Das Wurzelverzeichnis des Repositorys (`.`) gehört in `PYTHONPATH`, weil das Modul `tools.patch.script_hooks` und
+`tools.dsp` importiert; ohne es bricht der Start mit `ModuleNotFoundError: No module named 'tools'` ab (geprüft).
+`--worker` wählt auch hier einen Worker.
 
 Der Upload ist vom DSP-Start getrennt: `0xC0011AB8` bestätigt nur die SPI-Übertragung, ein kaputter Strom oder Workerfehler
 meldet keinen Upload-Erfolg, die Bereitschaft prüft eine eigene begrenzte Diagnose ([Blackfin](hintergrund/blackfin.md#start-des-dsp)).

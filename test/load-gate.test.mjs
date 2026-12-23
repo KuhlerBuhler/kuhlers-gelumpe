@@ -16,13 +16,20 @@ test("the busy share counts every CPU time but idle, over all cores", () => {
 
 test("reads this machine", async () => {
   const m = await readMachine({ sampleMs: 200 });
-  assert.ok(m && m.cpuBusy >= 0 && m.cpuBusy <= 1 && m.cores > 0, JSON.stringify(m));
+  if (process.platform === "android") assert.ok(m && m.cpuBusy === null && m.memoryFree > 0, JSON.stringify(m));
+  else assert.ok(m && m.cpuBusy >= 0 && m.cpuBusy <= 1 && m.cores > 0, JSON.stringify(m));
 });
 
 test("busy when free memory is below the minimum, unknown memory does not block", () => {
   assert.match(busyReason({ cpuBusy: 0.1, cores: 10, memoryFree: 5 }), /free memory 5%/);
   assert.equal(busyReason({ cpuBusy: 0.1, cores: 10, memoryFree: 40 }), null);
   assert.equal(busyReason({ cpuBusy: 0.1, cores: 10, memoryFree: null }), null);
+});
+
+test("unknown CPU times do not block, the memory still counts", () => {
+  assert.match(busyReason({ cpuBusy: null, cores: 8, memoryFree: 5 }), /free memory 5%/);
+  assert.equal(busyReason({ cpuBusy: null, cores: 8, max: 0, memoryFree: 40 }), null);
+  assert.equal(busyReason({ cpuBusy: null, cores: 8, memoryFree: null }), null);
 });
 
 const busy = { cpuBusy: 0.95, cores: 10, memoryFree: 50 };

@@ -102,3 +102,10 @@ test("two electribes still count as present, an unsupported browser is unknown",
   await none.check();
   assert.equal(none.state, "unknown");
 });
+
+test("the Android app needs no permission lookup, its WebView has none to ask", async () => {
+  const transport = { native: false, granted: true, supported: true, requestAccess: async () => access("electribe2 sampler") };
+  const watch = createUsbWatch({ transport, permissions: undefined, timers: quietTimers });
+  await watch.check();
+  assert.equal(watch.state, "present");
+});

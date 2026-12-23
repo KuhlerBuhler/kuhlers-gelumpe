@@ -95,6 +95,8 @@ If the script finds no Pi, it asks for its address (your router shows it). `--dr
 ## Pitfalls
 
 - Display shows "00": the firmware waits for the panel. Check cable C272 to the panel board (it sat crooked on 13.11.).
+- Display stays dark after power on: the CPU hangs in the boot ROM (**measured** on the red, PC `0xFFFD45E0`).
+  Switch off, wait 5 s, switch on again.
 - BLECH 1.4.6 switches off when the key is held 5 s at start. That needs a RAM patch through `PATCH=...` (README).
   Other builds have it elsewhere or not at all.
 - Never call firmware functions from the debugger with IRQs on, that crashed the device.

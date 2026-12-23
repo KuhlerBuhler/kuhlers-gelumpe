@@ -11,25 +11,27 @@ import { BLECH, blechInfo, parseBlechInfo } from "../src/protocol.mjs";
 const bytesOf = n => Uint8Array.from({ length: n }, (_, i) => (i * 31 + (i >> 8)) & 255);
 
 /** A sender wired to a SimDevice; `sent` is every request in order, `tamper(msg, index)` may change what goes out, `drop(reply, index)` loses an answer. */
-function rig({ pipeline = true, flagged = pipeline, card = new Map(), drop = null, corruptReply = null, corruptOut = null } = {}) {
+function rig({ pipeline = true, flagged = pipeline, card = new Map(), drop = null, corruptReply = null, corruptOut = null, later = false } = {}) {
   const sim = new SimDevice({ blech: true, card, pipeline });
   const sent = [];
-  let answers = 0;
+  const outstanding = [];
+  let answers = 0, delivered = 0;
   const sender = new Sender({ channel: 9, timeouts: { search: 100, read: 100, ack: 40, quiet: 5, transport: 200, info: 100 }, send(msg) {
     const out = corruptOut ? corruptOut(msg, sent.length) ?? msg : msg;
     sent.push(Array.from(msg));
+    outstanding.push(answers - delivered);
     const first = sim.handle(out);
     const all = first ? [first, ...sim.takeFollowUp()] : [];
     all.forEach(reply => {
       const index = answers++;
       if (drop?.(index, reply)) return;
       const data = corruptReply?.(index, reply) ?? reply;
-      queueMicrotask(() => sender.receive(data));
+      (later ? setTimeout : queueMicrotask)(() => { delivered++; sender.receive(data); });
     });
   } });
   sender.blech = { maxBlock: 4096, pipeline: flagged };
   const functions = () => sent.map(m => m[6]);
-  return { sim, sender, sent, functions };
+  return { sim, sender, sent, functions, outstanding };
 }
 
 describe("FILE READ STREAM", () => {
@@ -107,6 +109,43 @@ describe("FILE READ STREAM", () => {
 describe("BEGIN sent behind the DATA before it", () => {
   const FILE_BEGIN = BLECH.FILE_BEGIN, DATA = BLECH.DATA;
 
+  test("a PLUGIN BEGIN (plugin, boot menu and media files) goes out only after the answer to the DATA before it", async () => {
+    // the firmware loses the name of a PLUGIN BEGIN queued behind a DATA and answers out of range (tools/patch/blech_sysex.py, S_REQ)
+    const data = bytesOf(4096 * 3 + 100);
+    for (const write of [
+      s => s.bootFileWrite(data, "testttt", undefined),
+      s => s.mediaFileWrite(data, "splash", true, undefined),
+    ]) {
+      const { sender, functions, outstanding } = rig({ later: true });
+      await write(sender);
+      const begins = functions().map((f, i) => [f, i]).filter(([f]) => f === BLECH.PLUGIN_BEGIN);
+      assert.equal(begins.length, 4);
+      assert.deepEqual(begins.map(([, i]) => outstanding[i]), [0, 0, 0, 0], "no answer was still on its way when a PLUGIN BEGIN went out");
+    }
+  });
+
+  test("a plugin file is written the same way", async () => {
+    const { sender } = rig();
+    let named;
+    sender.writeBlocks = async (...args) => { named = args[5]; };
+    await sender.pluginWrite(bytesOf(10), "Test-A", undefined);
+    assert.equal(named, true);
+  });
+
+  test("the boot menu file written over a device with FLAG_PIPELINE is on the card whole", async () => {
+    const data = bytesOf(4096 * 3 + 100);
+    const { sim, sender } = rig();
+    await sender.bootFileWrite(data, "testttt", undefined);
+    assert.deepEqual(sim.card.get("testttt.VSB"), data);
+  });
+
+  test("FILE BEGIN still goes ahead", async () => {
+    const { sender, functions, outstanding } = rig({ later: true });
+    await sender.fileWrite(bytesOf(4096 * 3), undefined, () => {});
+    const begins = functions().map((f, i) => [f, i]).filter(([f]) => f === FILE_BEGIN);
+    assert.ok(begins.slice(1).every(([, i]) => outstanding[i] > 0), `${begins.map(([, i]) => outstanding[i])}`);
+  });
+
   test("the next BEGIN follows each DATA at once, and the file on the card is what was sent", async () => {
     const data = bytesOf(4096 * 4 + 300);
     const { sim, sender, functions } = rig();
@@ -173,4 +212,49 @@ describe("BEGIN sent behind the DATA before it", () => {
 test("tools/device/usbfile.py reads in streams, writes with the BEGIN ahead and falls back to block by block", () => {
   const run = spawnSync("python3", ["-m", "unittest", "test_usbfile"], { cwd: new URL("../tools/device/", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
+});
+
+describe("TRANSFER, the total for the box on the device's display", () => {
+  const announced = (options = {}) => {
+    const r = rig(options);
+    r.sender.blech.transfer = true;
+    return r;
+  };
+
+  test("the total goes out before the first block, once, and not to a device without FLAG_TRANSFER", async () => {
+    const flags = transfer => parseBlechInfo(new SimDevice({ blech: true, card: new Map(), transfer }).handle(blechInfo(9)), 9).flags;
+    assert.ok(flags(true) & BLECH.FLAG_TRANSFER);
+    assert.equal(flags(false) & BLECH.FLAG_TRANSFER, 0);
+    const data = bytesOf(4096 * 3 + 5);
+    const now = announced();
+    await now.sender.fileWrite(data, undefined, () => {});
+    assert.deepEqual(now.sim.transfers, [data.length]);
+    assert.equal(now.functions()[0], BLECH.TRANSFER);
+    assert.deepEqual(now.sim.card.get("SYSTEM.VSB"), data);
+    const before = rig();
+    await before.sender.fileWrite(data, undefined, () => {});
+    assert.ok(!before.functions().includes(BLECH.TRANSFER));
+  });
+
+  test("a write that is stopped says 0, and several writes in one transfer announce one total", async () => {
+    const { sim, sender } = announced();
+    const abort = new AbortController();
+    await assert.rejects(() => sender.doomFileWrite(bytesOf(4096 * 5), undefined, () => abort.abort(), false, abort.signal), e => e.name === "AbortError");
+    assert.deepEqual(sim.transfers, [4096 * 5, 0]);
+    sim.transfers.length = 0;
+    await sender.transfer(700, undefined, async () => {
+      await sender.sampleFileWrite(0, bytesOf(400), undefined);
+      await sender.sampleFileWrite(400, bytesOf(300), undefined);
+    });
+    assert.deepEqual(sim.transfers, [700]);
+    await sender.sampleFileWrite(0, bytesOf(10), undefined);
+    assert.deepEqual(sim.transfers, [700, 10], "the next write announces its own again");
+  });
+
+  test("a lost answer to it does not stop the write", async () => {
+    const data = bytesOf(5000);
+    const { sim, sender } = announced({ drop: index => index === 0 });
+    await sender.fileWrite(data, undefined, () => {});
+    assert.deepEqual(sim.card.get("SYSTEM.VSB"), data);
+  });
 });

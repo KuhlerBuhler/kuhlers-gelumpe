@@ -64,10 +64,15 @@ workstations, mainly the M3 Parameter Guide; nothing is reproduced from them.
 
 `*.VSB` is gitignored, and so is `.e2/`, which holds value ranges derived from
 whichever firmware you point the tools at. Bring your own image, patched with
-Hacktribe. The ESX-1 firmware files (`*.BFS`, `*.BSS`, `*.BDS`), its user data (`*.BUS`) and
-NAND images of the ESX-1 (`*.nand`) are gitignored as well. `data/korg-fingerprints.bin` holds
-nothing of Korg's files either, only truncated SHA-256 hashes of 64-byte windows of the Electribe 2
-files and of the three ESX-1 system files, with which `tools/korg-guard.mjs` refuses slices of them.
+Hacktribe. The ESX-1 firmware files (`*.BFS`, `*.BSS`, `*.BDS`) and its user data (`*.BUS`) are gitignored
+as well; the ESX-1 tools read your own copies and keep nothing of them, unless
+you ask the emulator to keep its NAND (`--nand`, `--nand-dir`), run its service,
+whose NAND file (`~/.gelumpe/nand/esx.nand`) then holds the OS and DSP program,
+or make a card image with your files (`fat12.py`): those images hold the
+firmware and are gitignored too (`*.nand`). `data/korg-fingerprints.bin` holds nothing of Korg's files either,
+only truncated SHA-256 hashes of 64-byte windows of the Electribe 2 files and of
+the three ESX-1 system files, with which `tools/korg-guard.mjs` refuses slices
+of them.
 
 ## Ours
 
@@ -109,3 +114,27 @@ These files carry a GPL header on purpose and are not AGPL-3.0:
 - `tools/jtag/am1802.cfg` (GPL-2.0-or-later): based on OpenOCD's
   `tcl/target/omapl138.cfg`, which is GPL-2.0-or-later. Licence text:
   `tools/emu/LICENSE` (GPL-2.0), https://openocd.org for the upstream file.
+
+## ESX-1 emulator and tools
+
+Everything in `tools/esx/` is GPL-2.0-only, with the full licence in
+`tools/esx/LICENSE`: the SH-3 core (`sh3.c`), its Python binding and build
+helper, and the SH-3 assembler in `tools/esx/patch/`, which the emulator's
+tests load, so the whole folder is one program and links no AGPL module.
+Its tools also load `lifetime.py`, `parallel.py`, `flashstore.py`, `cachefiles.py`,
+`http_service.py`, `taskcache.py`, `progress.py`, `check_shards.py` and
+`shard_weights.py` from `tools/emu` (with what `parallel.py` imports there), which
+are GPL-2.0-only as well. `test/esx-emu.test.mjs`, `test/esx-emulator.test.mjs` and
+`test/esx-emulator-service.test.mjs` (AGPL-3.0) run it by command line only and talk
+to its service over HTTP; `tools/emu/start.mjs` (`npm run emu:esx`, `npm start`) starts
+the service by command line as well, and the editor page talks to it over HTTP. The
+desktop app ships the service frozen by PyInstaller (`tools/emu/build-sidecar.mjs`) as
+the binary `Gelumpe ESX Emulator`: this GPL-2.0-only program with the core built for its
+system, the core's source `sh3.c` and the `tools/emu` modules above, and nothing else of
+the repository. The app (`src-tauri/src/desktop.rs`, AGPL-3.0) starts it by command line
+and talks to it over HTTP. The container image carries the same core, built in its own
+stage, next to its source. The core
+was written from Hitachi's SH-3 programming manual; no code of another
+emulator was copied. It needs no third-party library, only a C compiler.
+Capstone, when installed, is used by one optional test to cross-check the
+assembler and is not part of the program. No Korg data is included.

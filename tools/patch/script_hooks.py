@@ -11,12 +11,13 @@ from .script_vm import build as build_vm
 from . import spectrum
 from . import lang_texts
 from . import synthaddr
+from . import ifx_quiet_dsp
 
 BLECHY_BLOCK = 0xC0184000
 BLECHY_BLOCK_END = 0xC0186800
 BLECHY_FILE = Path(getattr(sys, '_MEIPASS', '') or Path(__file__).resolve().parents[2]) / 'data' / 'script' / 'blechy-block.hex'   # frozen: unpacked next to the code
-CODE_START = 0xC01A6000         # the first code area, now a reserve: only the menu copies at its end (MENU_TABLE) are written; on
-                                # the Sampler the loading animation (tools/patch/load_bar.py:ANIM_SLOT) uses it up to MENU_TABLE
+CODE_START = 0xC01A6000         # the first code area: only the menu copies at its end (MENU_TABLE) are written; the loading
+                                # animation (tools/patch/load_bar.py:ANIM_SLOT) uses it up to MENU_TABLE
 CODE_AT = CODE_START
 INPUT = 0xC01F8000
 CARD = 0xC01F7000
@@ -24,6 +25,7 @@ CODE_END = 0xC01AE000
 MORE_START = 0xC018D000          # the second code area, now a reserve; free (FF) in all three images, behind the idle insert effect
 MORE_END = 0xC018FF00
 BOOTMENU_AT = 0xE00              # the boot menu's state behind the folder copy's in MG_WORK (script_bootmenu.s:BM_AT)
+BOOTBLUE, BOOTBLUE_END = 0xC27FF000, 0xC3000000              # script_bootblue.s:BB_CODE to the end of BB_BANK, in the sample swap's upper RAM too
 BOOTMENU_HIGH, BOOTMENU_HIGH_END = 0xC3BF0000, 0xC3E20000   # script_bootmenu.s:BM_HIGH to BM_STACK, in the sample swap's upper RAM
 AUDIO_SERVICE = MORE_START       # korg.audio capture service (script_audio_service.s:AU_REQUEST): the heap context, the source asked for,
 AUDIO_SERVICE_END = AUDIO_SERVICE + 16   # the tick of the last call, the last status; FF at power-on is no context and off. MORE2 is full
@@ -91,15 +93,18 @@ PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random stat
 NATIVE_RECORDING = PAINT_END     # native recording (recording_runtime.s:NR_*): requests, phase, time, byte and gap counts, name, source;
 NATIVE_RECORDING_END = NATIVE_RECORDING + 152  # 72 bytes of context (NR_SIZE), then an unused byte, NR_PLAY_BOUND and NR_PLAY_INJECT
                                  # (recording_runtime.s), then the reader faults from 76 (recording_runtime.py NR_FAULTS). The same address on every build
+IFX_QUIET = MORE_END - 12 - 160  # IFX sleep's state (script_ifx_quiet.s:IQ_BYTES), the end of the reserve, right before WRITE_CLOCK
+WRITE_CLOCK = MORE_END - 12       # the firmware write time left out of the frame budget in this frame (script_media.s:write_timed); FF at
+WRITE_CLOCK_END = MORE_END - 8    # power-on is the whole allowance used. The reserve behind PAINT_END (PREVIEW_END on the synth) ends at IFX_QUIET
 CARD_LOCK = MORE_END - 8          # the card driver lock (script_card_lock.s:CARD_LOCK): the task that is in Korg's card driver, 0 or FF
-CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free. The reserve behind NATIVE_RECORDING_END ends here
+CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free
 MORE3_START = 0xC0150300         # the code area of the runtime: the VM and all our code; 0xC015027C to 0xC0170000 is FF in all three images,
 MORE3_END = 0xC0170000           # no patch touches it and the emulator never writes it (measured 2026-10-28)
 MORE4_START = 0xC014B400         # the second code section of the runtime: the rarely run files of the runtime (code2_files in build())
 MORE4_END = 0xC014EE00           # sit here; 0xC014B300 to 0xC014EE00 is FF in all three images (Hacktribe, red, blue), the update guard's code starts at the
                                  # end; Hacktribe's groove table (file 0x143C00, 96 slots of 0x140) is user data up to 0xC014B300, its empty slots are FF too
-MORE5_START = 0xC01D8000         # the third code section of the runtime: the native recording (recording_*.s, recording_runtime.py), in the
-MORE5_END = 0xC01DC000           # 128 KiB kept for code behind voice-refresh (FREED, docs/patcher.md); FF in all three images
+MORE5_START = 0xC01E0000         # the third code section of the runtime: the native recording (recording_*.s, recording_runtime.py), in the
+MORE5_END = 0xC01E4000           # 128 KiB kept for code behind the power-off animation (power_off.py:PLAY_END); FF in all three images
 LANG = 0xC016DC00                # the top 9 KiB of MORE3 hold the texts and glyphs of the optional patch lang-de (tools/lang/),
 LANG_END = MORE3_END             # so the runtime's code stops below it; lang-de uses 7760 bytes on Hacktribe (measured 2026-12-14),
                                  # tools/lang/lang_patch.mjs stops the build when it runs past LANG_END
@@ -108,6 +113,8 @@ POOL = 0xC276F000                # the plugin pool, in RAM above the image (data
                                  # LIST and its upper cache (sample_swap.py:PLUGIN_POOL); the loader zeroes entries and variables
 POOL_END = POOL + 0x20000
 FREED = 0xC01D7000               # the pool's old place up to CARD, FF in the image and free for code (docs/patcher.md)
+IQ_PAYLOAD_AT = 0xC01D8800       # the DSP program IFX sleep uploads (script_ifx_quiet.s), in the 128 KiB kept for code behind
+IQ_PAYLOAD_END = 0xC01D9000      # the loading animation (load_bar.py:BAR_CODE_END)
 END = 0xC01FFFF0
 RAM_BASE = 0xC0000000
 LITERALS = ((0xC0083710,0xC031BB2C),)
@@ -187,6 +194,7 @@ SITES = ((0xC002837C,0xE5D03018,'script_input_hook'),
          (0xC001AEB4,0xEB00070B,'acmd41_round_hook'),
          # DECLICK (script_sample_edit.s): the voice start's sub r0, r0, #1 behind its read of the play table row; the synth has none
          (0xC0099BC8,0xE2400001,'dc_note_hook'),
+         (0xC0098604,0xE92D4070,'ifx_quiet_note_hook'),
          # SAMPLE EDIT (script_sample_edit.s): the firmware's test whether a slot holds a sample, mov r1, r1, lsl #16; the egg's
          # sample on 500 counts as empty there; the synth has none
          (0xC007DEAC,0xE1A01801,'se_has_sample'),
@@ -387,6 +395,22 @@ class RuntimeProfile:
                 for hook in hooks if int(hook['site'],16) in places]
 
 
+def ifx_quiet_actions(build):
+    payload = ifx_quiet_dsp.payload(build)
+    marker, word = ifx_quiet_dsp.arm_marker(build)
+    if len(payload) % 4 or IQ_PAYLOAD_AT + len(payload) > IQ_PAYLOAD_END:
+        raise ValueError('the IFX payload exceeds its code area')
+    return dict(IFX_QUIET=IFX_QUIET, IQ_PAYLOAD=IQ_PAYLOAD_AT, IQ_PAYLOAD_BYTES=len(payload),
+                IQ_DSP_CODE=ifx_quiet_dsp.CODE, IQ_DSP_STATE=ifx_quiet_dsp.STATE,
+                IQ_MARK=marker, IQ_MARK_WORD=word, IQ_SYNTH=int(build == 'synth'),
+                IQ_PARTNO=0x30 if build == 'synth' else 0x31,
+                IQ_DSP_READ=0xC000FAB4 if build == 'synth' else 0xC00141F8,
+                IQ_PART_OFF=0xC0081680 if build == 'synth' else 0xC0093A20,
+                IQ_NOTE_BACK=0xC0085B84 if build == 'synth' else 0xC0098608,
+                IQ_OWNS=0 if build == 'synth' else 0xC009B138,
+                IQ_PAIRED=0 if build == 'synth' else 0xC009B124)
+
+
 def runtime_profile(build):
     if build not in ('hacktribe', 'stock', 'synth'):
         raise ValueError(f'unknown runtime build: {build}')
@@ -419,10 +443,12 @@ def runtime_profile(build):
                                               DEV_FLAG=0xC01910FC,
                                               # FX SLOT: where the runtime leaves the address of fx_slot_request for BLECH's SysEx code (blech_sysex.py FX_SLOT_VEC)
                                               FX_SLOT_VEC=0xC01910F4,
+                                              # TRANSFER (script_transfer.s): its state and the entry of transfer_note in the state of BLECH's SysEx code (blech_sysex.py TR_AT, TR_VEC)
+                                              TR_AT=0xC01910B0, TR_VEC=0xC01910EC,
                                               PO_DSP_TOP=DRAWN_WAVE_AT, PO_CURSOR=0xC00F9C80,
                                               # Korg's "Working..." window (script_menu.s, menu_working): the screen manager's window open
                                               # (object + 0x10, index, argument) and close (object + 0x10), the window's index in the screen factory
-                                              WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
+                                              WK_OPEN=0xC006E9A0, WK_CLOSE=0xC006EFD0, WK_INDEX=25, **ifx_quiet_actions(build), **KEY_PADS_SAMPLER, **pattern_setter_actions(build), **part_setter_actions(build)))   # the value of BLECH > VERSION, an offset into base_names
     sites = []
     for address, expected, name in SITES:
         if name.startswith('nr_') or name in ('script_early_hook', 'pat_export_hook', 'pat_export_all_hook', 'pat_browse_hook', 'se_prev', 'se_next', 'dc_note_hook', 'se_has_sample', 'paint_first_sample'):
@@ -441,6 +467,8 @@ def runtime_profile(build):
             address, expected = synthaddr.tr(address), 0xEBFED795   # bl 0xC002A1AC, the synth's screen manager getter
         elif name == 'script_midi_in_hook':
             address, expected = synthaddr.tr(address), 0xEB00383F   # bl 0xC0036540, the synth's handler of a channel message
+        elif name == 'ifx_quiet_note_hook':
+            address = 0xC0085B80
         elif name in KEY_PADS_SYNTH_WORDS:
             address, expected = KEY_PADS_SYNTH[name.replace('kp_', 'KP_').replace('_hook', '_AT').upper()], KEY_PADS_SYNTH_WORDS[name]
         else:
@@ -464,12 +492,12 @@ def runtime_profile(build):
         # frame buffer, as Korg's PCM loader does for its bar (docs/messungen/2026-10-29-blau-ordner-uebernehmen.md)
         # LCD_FLUSH_ALL (MG_LCD, 1): every page sent, also where it equals the copy last sent, as the display's start does (0xC00117F4)
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
-        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
+        MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=71, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
         HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6, NR_TAP_MARK=0xC0121910,
         # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
         WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)
-        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), FX_SLOT_VEC=0xC01910F4, **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
+        FX_BUILD=3, FX_MODS=synthaddr.tr(0xC00D81EC), FX_SLOT_VEC=0xC01910F4, TR_AT=0xC01910B0, TR_VEC=0xC01910EC, **ifx_quiet_actions(build), **KEY_PADS_SYNTH, **pattern_setter_actions(build), **part_setter_actions(build)))   # power hold is not measured on the synth; the EXIT shortcuts are (docs/messungen/2026-10-24-blau-shortcuts-akkorde.md)
 
 
 def blechy_block():
@@ -551,6 +579,7 @@ class BuiltHooks:
             ('script_card_hook','script_card_wrapper_end','Start-Wrapper erhält Register und Flags, prüft den Notschalter vor Menü und Plugins und führt den verdrängten nativen Befehl aus.'),
             ('script_card_load','script_card_load_end','Kartenlader prüft Panel und EXIT, öffnet die Plugin-Datei und kehrt ohne Karte oder Datei zurück.'),
             ('fx_card_load','fx_card_load_end','Der Lader der Sammeldatei e2sFx.all trägt zuerst Kennwort und Adresse von fx_slot_request für SysEx FX SLOT ein, prüft dann Panel und EXIT, liest die Datei erst ganz zur Prüfung und schreibt nur dann Presets und Modulationen ins RAM; ohne Karte, Datei oder bei einem Fehler kehrt er zurück, ohne Presets zu schreiben.'),
+            ('transfer_arm','transfer_arm_end','fx_card_load ruft beim Start transfer_arm: legt Kennwort und Adresse von transfer_note für die Anzeige TRANSFER ab und leert ihren Zustand; rechnet nur im eigenen RAM.'),
             ('menu_arm','menu_arm_end','Das Menü prüft Panel, EXIT und Panel-Update, bevor es seinen Zustand initialisiert und sich scharf schaltet.'),
             ('menu_arm_load','menu_arm_load_end','Schaltet das Menü scharf und liest die Einstellungen genau einmal.'),
             ('menu_settings_load','menu_settings_end','Die Einstellungsdatei wird vor den Plugins gelesen; fehlt sie oder ist sie beschädigt, gelten die Voreinstellungen.'),
@@ -619,6 +648,8 @@ class BuiltHooks:
             dict(site='0xC006E68C',kind='literal',chain='menu-ring',position='replace',swallow=False)]
         menu_hooks+=[dict(site='0xC0038D34',kind='instruction',chain='start',position='before',swallow=False)]
         menu_hooks+=[dict(site='0xC00289D8',kind='instruction',chain='start',position='before',swallow=False)]
+        menu_hooks+=[dict(site='0xC0098604',kind='instruction',chain='part-note',position='before',swallow=False)]
+        load_bar='load-bar-synth' if self.profile.build == 'synth' else 'load-bar'
         return dict(format='gelumpe-patch',version=1,id='script-runtime',
             name='Plugin-Laufzeit mit Eingangsfilter und Rahmenhaken',builds=[self.profile.build],changes=changes,
             startPhase=[dict(file=start-RAM_BASE+0x100,length=end-start,why=why) for start,end,why in spans],
@@ -630,8 +661,16 @@ class BuiltHooks:
                 'the TAP motion setting word the BLECH menu writes, in the state of the TAP motion patch','tools/patch/script_menu.s:TM_SETTING'),
                 share(self.symbols['NA_SETTING'],4,'note-assistant',
                 'the note assistant setting word the BLECH menu writes, in the state of the note assistant','tools/patch/script_menu.s:NA_SETTING'),
+                share(self.symbols['OFF_ACTIVE'],8,'power-off',
+                "whether the power-off draws, and whether the user's power-off animation is in RAM",'tools/patch/script_poweroff.s:OFF_FILE'),
+                share(self.symbols['OFF_SLOT'],self.symbols['OFF_SLOT_BYTES'],load_bar,
+                "the user's power-off animation, read once the loading animation is over",'tools/patch/script_poweroff.s:OFF_SLOT'),
+                share(self.symbols['OFF_LOADING'],4,load_bar,
+                'read only: whether the loading animation still plays','tools/patch/script_poweroff.s:OFF_LOADING'),
                 *([share(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'sample-swap',
-                'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH')]
+                'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code, used only before e2sSample.all loads','tools/patch/script_bootmenu.s:BM_HIGH'),
+                share(BOOTBLUE,BOOTBLUE_END-BOOTBLUE,'sample-swap',
+                'the boot menu starting a blue firmware file: the read of its flash driver and its sounds (PCM.VSB), used only before e2sSample.all loads; the blue then runs on them','tools/patch/script_bootblue.s:BB_CODE')]
                   if self.profile.build != 'synth' else [])],
             hooks=self.profile.hooks([dict(site='0xC002837C',kind='instruction',chain=['key-dispatch','pattern-set'],
                 position='before',swallow=True),dict(site='0xC00836FC',kind='instruction',
@@ -652,8 +691,6 @@ class BuiltHooks:
             area(layout['input'],END-layout['input'],'block buffer for file reads, the two store images lie in it','tools/patch/script_hooks.py:INPUT'),
             area(layout['codeEnd'],LANG-layout['codeEnd'],'the rest of the code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:LANG'),
             area(layout['code2End'],MORE4_END-layout['code2End'],'the rest of the second code area, kept free for the code of the plugin API to grow into','tools/patch/script_hooks.py:MORE4_END'),
-            *([area(CODE_START,MENU_TABLE-CODE_START,'the first code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:CODE_START')]
-              if self.profile.build == 'synth' else []),
             area(AUDIO_SERVICE,AUDIO_SERVICE_END-AUDIO_SERVICE,'korg.audio.capture, spectrum and wave: the heap context of the capture service (103424 bytes, taken on the first request and kept until power-off), the source asked for, the tick of the last call and the last status','tools/patch/script_audio_service.s:AU_REQUEST'),
             area(MENU_ITEMS,MENU_ITEMS_END-MENU_ITEMS,'pages of the plugins in the BLECH menu, 12 entries of 40 bytes','tools/patch/script_hooks.py:MENU_ITEMS'),
             area(TOUCH_LOCK_Y,TOUCH_LOCK_Y_END-TOUCH_LOCK_Y,'korg.touchLockY: the Y the input filter writes into touch messages, the plugin that locks it and the checksum of its block','tools/patch/script_hw.s:TL_RAW'),
@@ -679,8 +716,10 @@ class BuiltHooks:
               if self.profile.build != 'synth' else
               [area(PREVIEW_END,NATIVE_RECORDING-PREVIEW_END,'the DRAW WAVE state the synth does not have, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
             area(NATIVE_RECORDING,NATIVE_RECORDING_END-NATIVE_RECORDING,'native recording: public requests, resource phase, elapsed time, byte and gap counts, filename and source selection, the PLAY bytes, the reader faults','tools/patch/recording_runtime.s:NR_CONTEXT'),
-            area(NATIVE_RECORDING_END,CARD_LOCK-NATIVE_RECORDING_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:NATIVE_RECORDING_END'),
+            area(NATIVE_RECORDING_END,IFX_QUIET-NATIVE_RECORDING_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:NATIVE_RECORDING_END'),
+            area(WRITE_CLOCK,WRITE_CLOCK_END-WRITE_CLOCK,'the firmware write time left out of the frame budget in this frame (FIRMWARE_WRITES in data/script/contract.mjs)','tools/patch/script_media.s:write_timed'),
             area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
+            area(self.symbols['IFX_QUIET'],self.symbols['IQ_BYTES'],'IFX sleep: note timestamps, pattern, sleep mask and host read buffer','tools/patch/script_ifx_quiet.s:IQ_BYTES'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
             area(LIST_WORK,LIST_WORK_END-LIST_WORK,'work area of the list of MANAGE PLUGINS: folder object, file info, long name, path, the place of each listed file in the folder, the flag of more files than the list holds','tools/patch/script_menu.s:LIST_WORK'),
             area(KNOB_HOLD,KNOB_HOLD_END-KNOB_HOLD,'korg.knobHold: a bit per knob that reaches the firmware, folded from the plugins\' holds; the other two words are unused since API 19','tools/patch/script_hw.s:KH_FREE'),
@@ -693,7 +732,8 @@ class BuiltHooks:
             [area(self.profile.actions['MG_WORK'],BOOTMENU_AT,'work area of the folder copy at the first start: state, file and folder objects, paths','tools/patch/script_migrate.s:MG_ACTIVE'),
              area(self.profile.actions['MG_WORK']+BOOTMENU_AT,0xF00-BOOTMENU_AT,'state of the boot menu (MENU held at power-on): active word, key, choice, count, phase, message, the buttons down','tools/patch/script_bootmenu.s:BM_AT')]
             if self.profile.actions.get('MG_WORK') else [])+(
-            [area(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code; the blue has no sample swap','tools/patch/script_bootmenu.s:BM_HIGH')]
+            [area(BOOTMENU_HIGH,BOOTMENU_HIGH_END-BOOTMENU_HIGH,'the boot menu (MENU held at power-on): folder objects, names, the firmware file and the start code; the blue has no sample swap','tools/patch/script_bootmenu.s:BM_HIGH'),
+             area(BOOTBLUE,BOOTBLUE_END-BOOTBLUE,'the sounds and the flash read of a blue that a red\'s boot menu started; free on a blue Electribe','tools/patch/script_bootblue.s:BB_CODE')]
             if self.profile.build == 'synth' else [])
 
     def menu_copy_changes(self):
@@ -711,7 +751,7 @@ class BuiltHooks:
             offset=address-RAM_BASE+0x100
             if offset+4>len(output) or struct.unpack_from('<I',output,offset)[0]!=expected:
                 raise ValueError(f'original hook instruction differs at {address:#x}')
-        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(MORE5_START,self.layout['code3End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
+        for start,end in [(MENU_TABLE,CODE_END),(MORE_START,MORE_END),(MORE2_START,MORE2_END),(MORE3_START,self.layout['codeEnd']),(MORE4_START,self.layout['code2End']),(MORE5_START,self.layout['code3End']),(RUNTIME,self.layout['runtimeEnd']),(self.layout['runtimeEnd'],FREED),(IQ_PAYLOAD_AT,IQ_PAYLOAD_END),(CARD,END),(BLECHY_BLOCK,BLECHY_BLOCK+len(self.sections[-1][1]))]:
             offset=start-RAM_BASE+0x100
             if offset<0 or offset+end-start>len(output) or any(value!=255 for value in output[offset:offset+end-start]):
                 raise ValueError(f'script area is not FF at {start:#x}')
@@ -769,8 +809,9 @@ def object_rows(constants, build='hacktribe'):
     return '\n'.join(row(i) for i in range(count))
 
 # RESAMPLING (script_resample.s) names addresses of the synth itself: its HW_DSP_READ, user-samples' S_NEXT, and for the pads on a
-# kept take the part objects (0xC0087B60), the part's oscillator setter and one-shot flag, the wave id and the DSP's oscillator block
-RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008, 0xC0087B60, 0xC0086EF8, 0xC0086F20, 0xC0086BD0, 0xC00828C4]
+# kept take the part objects (0xC0087B60), the part's oscillator setter and one-shot flag, the wave id and the DSP's oscillator block,
+# and the synth's transport LEDs (0xC0079064, the Sampler's 0xC008939C has states 10 to 12 for sampling)
+RESAMPLE_SYNTH = [0xC000FAB4, 0xC0133008, 0xC0087B60, 0xC0086EF8, 0xC0086F20, 0xC0086BD0, 0xC00828C4, 0xC0079064]
 
 def build(include, glue=None, blechy=None, build='hacktribe'):
     profile = runtime_profile(build)
@@ -786,25 +827,24 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += f'\n.equ VM_CRC_UPDATE, {vm.symbols["crc_update"]}'
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
-    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n'
+    constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n.equ WRITE_CLOCK, {WRITE_CLOCK}\n'
     constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n.equ NATIVE_RECORDING, {NATIVE_RECORDING}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'
     constants += f'.equ MENU_RING_FIRST, {profile.ring_first}\n.equ MENU_RING_TOTAL, {profile.ring_total}\n'
     files = ['script_hooks.s','script_card.s','script_builtin.s','script_menu.s','script_du_groups.s',
-             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s']
-    files.append('fx_card.s')
+             'script_display.s','script_store.s','script_hw.s','script_events.s','script_app.s','script_shortcuts.s','script_remote.s','script_bootmenu.s','script_migrate.s','script_file.s','script_media.s','script_calibrate.s','script_egg.s','script_load_meter.s','script_idle.s','script_glide.s','script_battery.s','script_cut.s','script_transfer.s','script_poweroff.s']
+    files += ['script_ifx_quiet.s', 'fx_card.s']
     if build != 'synth':
-        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s']
+        files += ['script_sample.s','script_sample_edit.s','script_audio_service.s','script_patterns.s','script_egg_sample.s','script_preview.s','script_resample_none.s','script_ue_delete_none.s','script_paint_render.s','script_paint_osc.s','script_bootblue.s','script_pcm_export_none.s','script_card_error.s']
     else:
-        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s']
-    files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
+        files += ['script_sample_none.s','script_sample_edit_none.s','script_audio_service_none.s','script_egg_sample_none.s','script_preview_none.s','script_resample.s','script_ue_delete.s','script_paint_osc_none.s','script_bootblue_none.s','script_pcm_export.s','script_card_error_none.s']
+    files += ['script_data.s','script_timer.s','script_motion.s','script_midi.s','script_card_lock.s']  # back in section 1: Hacktribe's groove table leaves section 2 only 0x3A00 bytes
     read = lambda names: '\n'.join(Path(__file__).with_name(name).read_text() for name in names)
     # What runs rarely or only on a call from a plugin goes into the second code section (MORE4_START); a file added to the first list grows MORE3
     code2_files = ['script_hsv.s','script_seq.s','script_init.s','script_objects.s','script_led.s','script_audio.s']
     code2_files.append('script_card_gate_none.s' if build == 'synth' else 'script_card_gate.s')
-    code2_files.append('script_card_lock.s')
     # The native recording has a third code section of its own (MORE5_START)
     code3_files = ['recording_card.s','recording_format.s','recording_capture_apps.s','recording_command.s','recording_ui_synth.s' if build == 'synth' else 'recording_ui.s']
     from . import recording_runtime
@@ -816,7 +856,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
         source = '\n'.join(line for line in source.splitlines() if not line.lstrip().startswith(';'))
         source = synthaddr.source(source, own=[(synthaddr.FREE_FROM,0xC0200000)], keep=[0xC07FFC00,0xC07FFFF8]+RESAMPLE_SYNTH)
     variant = 'synth' if build == 'synth' else 'sampler'
-    source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
+    source = source.replace('@DUG_SAMPLE@', '.byte 196,16,197,32,203,64,255' if build == 'synth' else '.byte 8,0,9,0,10,0,255')
     source = source.replace('@OBJECT_ROWS@', object_rows(constants, build))
     source = source.replace('@START_WRAPPER@', read([f'script_start_{variant}.s', 'script_boot_light.s']))
     source = source.replace('@MENU_TOPLEVEL@', Path(__file__).with_name(f'script_toplevel_{variant}.s').read_text())
@@ -826,7 +866,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     hooks=assemble(actions+'\n'+source,origin=origin)
     linked_glue={**(glue or {}),'API_KORG_LED':hooks.symbols['script_led_glue'],'API_KORG_MILLIS':hooks.symbols['script_clock_millis_glue'],**{f'API_KORG_{name}':hooks.symbols[f'script_{name.lower()}_glue'] for name in ['PLAY','STOP','PATTERN','TEMPO','PART','MUTE','BACKLIGHT']},'API_KORG_LED_HOLD':hooks.symbols['script_led_hold_glue'],'API_KORG_PAD_HOLD':hooks.symbols['script_pad_hold_glue'],'API_KORG_KNOB_HOLD':hooks.symbols['script_knob_hold_glue'],'API_KORG_KNOB':hooks.symbols['script_knob_glue'],'API_KORG_PASS_KEYS':hooks.symbols['script_pass_keys_glue'],'API_KORG_TOUCH_LOCK_X':hooks.symbols['script_touch_lock_x_glue'],'API_KORG_TOUCH_LOCK_Y':hooks.symbols['script_touch_lock_y_glue'],'API_KORG_KEY_HOLD':hooks.symbols['script_key_hold_glue'],'API_KORG_KEY_MASK':hooks.symbols['script_key_mask_glue'],'API_KORG_PRESS_KEY':hooks.symbols['script_press_key_glue'],**{f'API_KORG_{name}':hooks.symbols[f'script_{name.lower()}_glue'] for name in ['KEY_DOWN','KEY_UP','PAD_DOWN','PAD_UP','ENCODER','TOUCH']},'API_KORG_READ_PATTERN_BYTES':hooks.symbols['script_read_pattern_bytes_glue'],'API_KORG_MENU_ADD':hooks.symbols['script_menu_add_glue'],'API_KORG_APP':hooks.symbols['script_app_glue'],'API_KORG_FILE_FRAME':hooks.symbols['script_file_frame_timed'],**{f'API_KORG_FILE_{name}':hooks.symbols[f'script_file_{name.lower()}_timed'] for name in ['COUNT','NAME','PICTURE']},'API_KORG_GET':hooks.symbols['script_object_get_glue'],'API_KORG_SET':hooks.symbols['script_object_set_glue'],**{f'API_KORG_{name}':hooks.symbols[f'script_timer_{name.lower()}_glue'] for name in ['AFTER','EVERY','AFTER_STEPS','CANCEL']},**{f'API_KORG_READ_{name}':hooks.symbols[f'script_read_{name.lower()}_glue'] for name in ['TRANSPORT','TEMPO','PATTERN','PART','STEP','MUTE','KNOB']},'API_KORG_READ_CHAIN_MODE':hooks.symbols['script_read_chain_mode_glue'],'API_KORG_READ_VIEWED_PATTERN':hooks.symbols['script_read_viewed_pattern_glue'],'API_KORG_READ_NEXT_PATTERN':hooks.symbols['script_read_next_pattern_glue'],'API_KORG_READ_PATTERN_VALUE':hooks.symbols['script_read_pattern_value_glue'],'API_KORG_REMAP_KEY':hooks.symbols['script_remap_key_glue'],**{f'API_KORG_SEQ_{name}':hooks.symbols[f'script_seq_{name.lower()}_glue'] for name in ['SET_STEP','SET_GATE','CLEAR_PART','SET_PART_VALUE','WRITE_STEPS','SET_PATTERN_VALUE','GET_ON','GET_GATE','GET_NOTE','GET_VELOCITY']},**{f'API_KORG_STORE_{name}':hooks.symbols[f'script_store_{label}_glue'] for name,label in [('GET','get'),('SET','set'),('SAVE','save')]},**{f'API_KORG_DISPLAY_{name}':hooks.symbols[f'script_display_{label}_glue']
         for name,label in [('CLEAR','clear'),('TEXT','text'),('NUMBER','number'),('PIXEL','pixel'),('RECT','rect'),('CLEAR_RECT','clear_rect'),('TAKE','take'),('RELEASE','release'),('BITMAP','bitmap'),('TEXT_NUMBER','text_number'),('POPUPS','popups'),('CHARS','chars'),('POPUP_BEGIN','popup_begin'),('POPUP_TIMEOUT','popup_timeout'),('POPUP_SHOW','popup_show')]},'API_KORG_READ_POPUPS':hooks.symbols['script_read_popups_glue'],'API_KORG_READ_PATTERN_NAME':hooks.symbols['script_read_pattern_name_glue'],**{f'API_KORG_MOTION_{name}':hooks.symbols[f'script_motion_{name.lower()}_glue'] for name in ['LANE','DESTINATION','VALUE','SET_VALUE','CLEAR_LANE','CLEAR_PART','CLEAR_MFX','OUTPUT']},**{f'API_KORG_MIDI_{name}':hooks.symbols[f'script_midi_{name.lower()}_glue'] for name in ['CC','NOTE_ON','NOTE_OFF','PROGRAM','HOLD']},'API_KORG_AUDIO_LEVEL':hooks.symbols['script_audio_level_glue'],**{f'API_KORG_AUDIO_{name}':hooks.symbols[f'script_audio_{name.lower()}_glue'] for name in ['CAPTURE','SPECTRUM','WAVE']},'API_KORG_FILE_READ':hooks.symbols['script_file_read_timed'],'API_KORG_FILE_WRITE':hooks.symbols['script_file_write_timed'],'API_KORG_READ_SAMPLE_NAME':hooks.symbols['script_read_sample_name_glue'],'API_KORG_READ_SAMPLE_INFO':hooks.symbols['script_read_sample_info_glue'],'API_KORG_PATTERN_WRITE':hooks.symbols['script_pattern_write_glue'],'API_KORG_PART_COPY':hooks.symbols['script_part_copy_glue'],'API_KORG_READ_LED':hooks.symbols['script_read_led_glue']}
-    vm=build_vm(include,origin=MORE3_START,glue=linked_glue)
+    vm=build_vm(include,origin=MORE3_START,glue=linked_glue,write_timed=hooks.symbols['write_timed'])
     runtime_end=RUNTIME+vm.symbols['SCRIPT_RUNTIME_SIZE']
     pool_end=POOL+vm.symbols['SCRIPT_POOL_BYTES']
     (first_at,first),(second_at,second),(third_at,third)=hooks.sections
@@ -851,7 +891,8 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     symbols={**vm.symbols,**hooks.symbols}
     layout=dict(code=MORE3_START,codeEnd=origin+len(first),code2=MORE4_START,code2End=second_at+len(second),code3=MORE5_START,code3End=third_at+len(third),runtime=RUNTIME,
         runtimeEnd=runtime_end,runtimeSize=vm.symbols['SCRIPT_RUNTIME_SIZE'],pool=POOL,poolEnd=pool_end,card=CARD,input=INPUT)
-    built=BuiltHooks(vm,vm.sections+hooks.sections+[(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)
+    payload = ifx_quiet_dsp.payload(build)
+    built=BuiltHooks(vm,vm.sections+hooks.sections+[(symbols['IQ_PAYLOAD'],payload),(BLECHY_BLOCK,block)],symbols,layout,profile,hooks)
     built.source=source
     built.lang_labels=lang_labels
     return built

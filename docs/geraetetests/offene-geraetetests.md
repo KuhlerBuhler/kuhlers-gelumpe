@@ -253,7 +253,8 @@ Firmware und wird nicht weitergegeben. Vorher im Emulator mit dem eigenen Flash-
     andere Pads: die WAV spielt. Cursor eine Zeile weiter: die Pads spielen wieder ihre eigenen Klänge. EXIT: ebenso.
 15. Eine WAV länger als 5,4 s wählen: ein Pad zeigt "memory full", ENTER und Import zeigen ebenfalls "memory full", die Liste
     bleibt wie sie war.
-16. RESAMPLING (Seite PLAY): zeigt höchstens "5.4s free". Aufnahme starten und laufen lassen: sie hört bei 5,4 s von selbst auf.
+16. RESAMPLING: SHIFT + REC zeigt "PRESS PLAY", REC und PLAY blinken. EDIT rechts: "Memory" zeigt belegt/ganz in MB. PLAY:
+    PLAY und REC leuchten, die Aufnahme hört bei 5,4 s von selbst auf. EXIT, dann MENU: Korgs Menü kommt, nicht RESAMPLING.
 
 **Zurück:** wie in Abschnitt 3, dann den Test-Ordner `KORG/blechtribe/Sample/` löschen und `Sample-rot` wieder
 `Sample` nennen (oder die Datei aus Sicherung 3 zurück). BLECH der roten (auf `ORIGINAL.BIN`, Hacktribe `163d1d8d`)
@@ -339,3 +340,56 @@ Emulator prüft noch kein Fall die Namen, die der Rechner bei der Anmeldung lies
 4. Windows: zeigt es nach dem Umstecken den neuen Namen, oder erst nach dem Entfernen im Geräte-Manager?
 
 Quelle: Idee 69
+
+## 5. Anzeige TRANSFER beim Schreiben über USB
+
+Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/transfer_cases.py`). Rot und blau, jeweils:
+
+1. In der App ein Startbild per USB senden: Der Kasten mit `TRANSFER:` und `<Name>.bmp` füllt das ganze Display, der Balken füllt sich, der Kasten geht zu.
+2. Eine große Datei senden (rot `e2sSample.all` oder ein Firmware-Update, blau ein Firmware-Update): Die Prozent laufen gleichmäßig
+   bis 100. Danach ist der vorige Bildschirm wieder ganz da, auch Tempo, Karten- und Akkusymbol.
+3. Währenddessen MENU, EXIT, Pads und Regler bewegen: nichts passiert, auch nicht nach dem Ende.
+4. Ein zweites Mal senden und in der App abbrechen: Der Kasten geht sofort zu.
+5. Ein drittes Mal senden und das USB-Kabel ziehen: Der Kasten geht nach etwa 6 s zu, die Tasten gehen wieder.
+6. POWER während des Sendens eines Startbilds: Das Gerät schaltet aus.
+7. PLAY, dann ein Startbild senden: Das Pattern stoppt, wenn der Kasten kommt, und bleibt danach gestoppt. PLAY startet es wieder.
+8. Dasselbe mit einer laufenden Aufnahme (REC und PLAY) und mit laufendem RESAMPLING: Beides endet wie mit STOP, die
+   RESAMPLING-Aufnahme bleibt.
+9. CLOCK MODE auf externe Clock, am Sender START, dann eine Datei senden und am Sender noch einmal START: Das Gerät bleibt gestoppt,
+   bis nach dem Kasten ein neuer START kommt.
+10. Zeit von `usbfile.py put` eines SYSTEM.VSB mit und ohne Kasten vergleichen.
+
+Quelle: Emulator 2026-12-23
+
+## 6. Blaue Firmware aus dem Boot-Menü der roten
+
+Klärt, was der Emulator nicht zeigt: Klang, Ladezeit und Bedienung der blauen auf der roten Hardware. Erwartung aus
+[Boot-Menü, Die blaue auf der roten](../hintergrund/boot-menue.md#blau-auf-rot).
+
+Vorher auf die Karte: eine blaue Firmware als `KORG/blechtribe/System/BLUE.VSB` und die Klänge der blauen als
+`KORG/blechtribe/PCM/PCM.VSB`. Auf der roten läuft eine BLECHTRIBE mit diesem Boot-Menü.
+
+1. Auf der blauen: DATA UTILITY, SAMPLE, EXPORT PCM. Es erscheint "exported", die Datei hat 8388864 Byte. Zeit notieren.
+2. Rote mit gehaltenem MENU einschalten, BLUE wählen, bestätigen: `LOADING...`, dann der Hauptbildschirm der blauen. Zeit notieren.
+3. Mehrere Oszillatoren aus verschiedenen Gruppen spielen: Sie klingen wie auf der blauen.
+4. Pads, Regler, Touchpad und PLAY probieren.
+5. Ein Pattern ändern, WRITE: "Unknown Error".
+6. Aus- und ohne MENU wieder einschalten: Die rote startet, ihre Patterns sind unverändert.
+7. `PCM.VSB` umbenennen und BLUE noch einmal wählen: `NO PCM.VSB ON CARD`, danach startet die rote.
+
+## 7. Eigene Ausschaltanimation
+
+Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`). Rot und blau, jeweils:
+
+1. In der App unter Design -> Ausschaltanimation Bilder oder ein GIF laden, 3 s wählen, auf die Karte schreiben. Karte in die Electribe,
+   einschalten, warten, bis der Hauptbildschirm da ist, ausschalten: die eigene Animation läuft einmal, dann ist das Display dunkel
+   und die Electribe aus.
+2. Vorher einen Wert in GLOBAL PARAMETERS ändern (ohne WRITE), ausschalten, einschalten: der Wert ist noch da.
+3. DISPLAY INVERT umstellen und wieder ausschalten: helle Zeichnung auf dunklem Grund, wie vorher.
+4. Karte im Betrieb ziehen, ausschalten: Blechy winkt. Karte im Betrieb wieder stecken, ausschalten: die eigene Animation.
+5. Mit der App am USB-Kabel eine andere Animation senden, ohne Neustart ausschalten: die neue läuft.
+6. Ausschalten, solange die Ladeanimation noch spielt: Blechy winkt, die Electribe geht aus.
+7. Mit Batterien statt Netzteil ausschalten: die Animation läuft bis zum Ende.
+8. Gefallen 3 Sekunden, oder ist das zu lang?
+
+Quelle: Emulator 2026-12-23

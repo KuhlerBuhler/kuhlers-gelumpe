@@ -57,6 +57,7 @@ Plugin-Code läuft deshalb nur in der UiTask, und die höher priorisierten Tasks
 (Taste `0xC0042BB8(key, down)`, Drehgeber `0xC00419B4(idx, delta)`, Regler `0xC0040A50(idx, wert16)`, Pad `0xC0044874(idx, an, wert16, 1)`, Touchpad (Typ 5, Zweig bei `0xC00284B4`), Ausschalt-Taste Typ 6, Netzteil Typ 7 über `0xC0083AAC`). **Der Regler-Handler `0xC00423A0` setzt den Parameter schon in der CsTask**
 und meldet nur danach über `0xC0083B2C` an die UI. Ein Haken auf den Posting-Funktionen `0xC00839F0` bis `0xC0083C9C` verschluckt deshalb den Parameter nicht (gemessen: Parameterblock änderte sich trotz Haken). Der Haken auf `0xC002837C` verschluckt alles.
 Die UiTask bekommt Tasten über `0xC0083FE8` (Queue) und ruft dann `0xC00700D8(this, key, down)` und die vtable-Slots des aktuellen Bildschirms.
+Das Einstellen in diese Queue (`0xC0070978`) hat keine Sperre, die Sperrfunktionen ihrer vtable sind leer: Stellt eine Task ein Ereignis ein, während eine andere mittendrin ist, belegen beide denselben Platz und eins geht verloren (im Emulator gemessen: der 40-ms-Takt gegen einen Schritt des Starts, der dann im Startbild stehen bleibt).
 
 ### 1.2 Die Ereignisse
 

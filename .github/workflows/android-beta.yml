@@ -1,4 +1,4 @@
-# Signs a release APK of the Android app (no MIDI yet, no emulator) and puts it next to the files of the beta.
+# Signs a release APK of the Android app, with the emulator in it, and puts it next to the files of the beta.
 # Starts when the workflow "Beta" has published a beta on develop, or by hand (Actions > Android beta > Run workflow on
 # develop). GitHub starts a workflow_run only from the default branch's copy of this file, so until it is on main it
 # runs by hand after a beta. It builds the commit of the published beta with the beta's version.
@@ -77,6 +77,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: android-release
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - run: npm ci
       # Tauri's own prebuilt cargo-tauri, as in build-apps.yml.
       - name: Tauri CLI
@@ -92,6 +93,12 @@ jobs:
           }
           prebuilt || cargo install tauri-cli --version "$TAURI_CLI_VERSION" --locked
           cargo tauri --version
+      - uses: actions/cache@v6
+        with:
+          path: build/android-emulator/cache
+          key: android-emulator-${{ hashFiles('tools/emu/build-android.mjs') }}
+      - name: Emulator for arm64
+        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" node tools/emu/build-android.mjs
       - run: node tools/set-version.mjs "$VERSION"
         env:
           VERSION: ${{ steps.beta.outputs.version }}
@@ -134,6 +141,22 @@ jobs:
           mkdir -p dist-android
           cp "$apk" "dist-android/$name"
           echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Check size and contents
+        env:
+          APK: dist-android/${{ steps.apk.outputs.name }}
+          MAX_BYTES: 95000000
+        run: |
+          size=$(stat -c %s "$APK")
+          echo "$size of at most $MAX_BYTES bytes"
+          [ "$size" -le "$MAX_BYTES" ] || { echo "::error::The APK is too large"; exit 1; }
+          apk="$RUNNER_TEMP/apk"
+          unzip -q "$APK" -d "$apk"
+          for f in assets/emulator.zip lib/arm64-v8a/lib{python3.14,unicorn,gelumpe_arm_core,gelumpe_arm_tick,gelumpe_blackfin_channel,gelumpe_starter}.so; do
+            [ -s "$apk/$f" ] || { echo "::error::$f is not in the APK"; exit 1; }
+          done
+          unzip -q "$apk/assets/emulator.zip" -d "$apk/emulator"
+          # The page is compressed inside the Rust library, so its files are checked where the build took them from.
+          find "$apk" dist -type f -print0 | xargs -0 -P 4 -n 400 node tools/korg-guard.mjs
       - uses: actions/upload-artifact@v7
         with:
           name: gelumpe-android-beta

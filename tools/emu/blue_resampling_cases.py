@@ -32,6 +32,7 @@ import unicorn
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
 
 import blackfin_worker
+import blech_sysex as sysex
 import blue_resampling_dsp as rec
 import fat32
 import fx_level_cases as fx
@@ -57,6 +58,7 @@ SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT, KEY_EDIT = 10, 0x00, 0x01, 0x02
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
 PATTERN_BYTES = 0x4000
 PARTS, PART_STRIDE, ENGINE_OSC = 0xC0571C4C, 0x110, 0x34   # the sound engine's part objects (0xC0087B60), +0x34 the oscillator a note takes
+OS_TICKS = 0xC0573CE8            # script_load_meter.s:LM_OS_TICKS on the synth
 TRANSPORT = 0xC0583C98           # script_hw.s:HW_TRANSPORT on the synth: 0 stopped, 1 playing
 
 
@@ -227,6 +229,36 @@ def pad_wave(r, pad):
     return calls[0] if calls else None
 
 
+RS_SCREEN = 37                   # the BLECH menu's screen on the synth, where the view stands
+LM, PLAY_MODE, REC_MODE = 0xC0345BD0, 0x95, 0xDD   # the synth's LED manager; mode bytes of PLAY and REC (script_resample.s)
+
+
+def led_modes(r):
+    """(PLAY's mode, REC's mode, PLAY lit, REC lit) as the LED manager wants them."""
+    lm = r.u32(LM)
+    raw = bytes(r.m.uc.mem_read(lm, 0x100))
+    return raw[PLAY_MODE], raw[REC_MODE], int(raw[PLAY_MODE + 1] != 0), int(raw[REC_MODE + 1] != 0)
+
+
+def transfer_case(r):
+    """TRANSFER's box (script_transfer.s) comes up while a take runs: take and pattern stop and the take is kept, as with STOP."""
+    shift_rec(r)
+    r.dev.press(PLAY, 0.4)
+    step = lambda: (r.m.uc.mem_read(RS_STATE + 2, 1)[0], r.u32(TRANSPORT))
+    ran = step()
+    r.m.uc.mem_write(sysex.TR_AT + 12, struct.pack("<I", r.u32(OS_TICKS)))   # as the runtime's transfer_note at a BEGIN
+    r.m.uc.mem_write(sysex.TR_AT, struct.pack("<I", 1))
+    r.run(0.4)
+    shown, in_box = r.u32(sysex.TR_AT + 16), step()
+    r.run(2.5)
+    gone, after = r.u32(sysex.TR_AT + 16), step()
+    r.dev.press(KEY_EXIT, 0.4)
+    thrown = step()
+    r.dev.press(KEY_EXIT, 0.4)
+    return entry("ends_with_a_file_transfer", ran == (1, 1) and shown == 1 and in_box == (2, 0) and gone == 0 and after == (2, 0) and thrown == (0, 0) and not r.m.asserts,
+                 f"(step, transport) with a take {ran}, with the box {in_box}, after it {after}, after EXIT {thrown}, asserts {r.m.asserts}")
+
+
 def ui_cases(r):
     """The view: SHIFT + REC, PLAY, STOP or REC, the pads on a kept take, the dial, WRITE and EXIT, the end of the room, and
     SHIFT + REC without the DSP's marker."""
@@ -239,10 +271,13 @@ def ui_cases(r):
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
     take = min(spec.REC_END - nxt, spec.VOICE_MAX)   # a take gets at most what a voice plays
     room = f"/{take * 10 // 96000 // 10}.{take * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
-    # the ready view has the pages Sampling Source and Memory, as the red's sampling window; a take runs on the first
-    tenths = (spec.REC_END - nxt) * 10 // 96000
+    # the ready view has the page Sampling Source and a page with the room of the [User] samples, used and all of it in MB (the red's sampling window
+    # has Memory in MB); a take runs on the first
+    low = min([user(dev, k)["base"] for k in range(1, loaded + 1)] + [nxt])
+    mb = lambda n: f"{(n * 10 >> 20) // 10}.{(n * 10 >> 20) % 10}"
     shift_rec(r)
     first_page = (counter(dev), texts_of(dev))
+    ready_leds = led_modes(r)
     dev.press(KEY_EDIT, 0.3)
     source = (counter(dev), texts_of(dev))
     dev.press(KEY_EDIT, 0.3)
@@ -253,14 +288,29 @@ def ui_cases(r):
     r.pad(True)
     dev.press(PLAY, 0.2)
     taking = (counter(dev), texts_of(dev)[0])
+    r.run(0.3)
+    taking_leds = led_modes(r)
     dev.press(KEY_STOP, 0.4)
     r.pad(False)
+    kept_leds = led_modes(r)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_memory_page", first_page == ((0, 3), ("RESAMPLING", f"PLAY {room[1:]} free", ""))
+    after_leds = led_modes(r)
+    dev.press(0x09, 0.5)
+    menu_after = dev.screen()["number"]
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("ui_memory_page", first_page == ((0, 3), ("RESAMPLING", "PRESS PLAY", ""))
                      and source == ((1, 3), ("Sampling Source", "Resampling", ""))
-                     and memory == ((2, 3), ("Memory", f"{tenths // 10}.{tenths % 10}s free", "")) and wrapped == first_page
+                     and memory == ((2, 3), ("Memory", f"{mb(nxt - low)}/{mb(spec.REC_END - low)} [MB]", "")) and wrapped == first_page
                      and taking == ((0, 1), "Now Sampling!") and dev.screen()["number"] == main,
                      f"ready {first_page}, EDIT {source}, {memory}, {wrapped}, PLAY on the source page {taking}"))
+    # REC and PLAY as the red's sampling (Korg's 0xC008939C): ready both blink (mode 2), a take both lit (its state 11), kept
+    # and gone what the transport says (stopped: mode 1, dark)
+    out.append(entry("ui_leds", ready_leds[:2] == (2, 2) and taking_leds == (1, 1, 1, 1) and kept_leds == (1, 1, 0, 0)
+                     and after_leds == (1, 1, 0, 0),
+                     f"(PLAY mode, REC mode, PLAY, REC): ready {ready_leds}, take {taking_leds}, kept {kept_leds}, EXIT {after_leds}"))
+    # MENU after EXIT opens the firmware's menu, not the view again (Pascal: the view caught him)
+    out.append(entry("ui_menu_after_exit", menu_after not in (main, RS_SCREEN),
+                     f"MENU after EXIT: screen {menu_after} (view {RS_SCREEN}, main {main})"))
     opened, running, kept = ui_take(r, 0.3)
     crowded = r.crowded
     kept_as = r.u32(spec.STATE)
@@ -293,7 +343,7 @@ def ui_cases(r):
                      f"after WRITE the parts play their own oscillators again {engine_oscs(r) == own}, "
                      f"pattern unchanged {pattern() == before}"))
     out += [
-        entry("ui_open", opened[0] == ("RESAMPLING", f"PLAY {room[1:]} free", "") and opened[1] != main,
+        entry("ui_open", opened[0] == ("RESAMPLING", "PRESS PLAY", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
         entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
               and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and kept_as == loaded + 1,
@@ -562,6 +612,7 @@ def cases(payload, worker=None):
                              f"start {voice_start} at {kept_next:#x}: END {voice_end:#x}, want {kept_next + spec.VOICE_MAX:#x} "
                              f"(window end {spec.REC_END:#x})"))
             out += source_cases(r, osc)
+            out.append(transfer_case(r))
             out += ui_cases(r)   # last: its stock case takes the DSP's marker away
         finally:
             r.close()
@@ -603,7 +654,10 @@ def high_key_cases(payload, worker):
                 before = set(voices(be))
                 first = r.frame()
                 r.m.midi(bytes([0x90, HIGH_KEY, 100]))
-                r.run(0.004)
+                for _ in range(12):   # the voice starts 1 to 6 ms after the note, depending on what the firmware is doing
+                    r.run(0.001)
+                    if set(voices(be)) - before:
+                        break
                 f1, a = r.frame(), voices(be)
                 r.run(0.004)
                 f2, b = r.frame(), voices(be)

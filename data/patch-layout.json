@@ -33,6 +33,16 @@
       "by": "src/firmware.mjs"
     },
     {
+      "at": "0xC01D8000",
+      "size": 2048,
+      "builds": [
+        "stock",
+        "hacktribe",
+        "synth"
+      ],
+      "by": "src/session.mjs"
+    },
+    {
       "at": "0xC0174000",
       "size": 16384,
       "builds": [
@@ -129,17 +139,17 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3800,
+        "length": 3820,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1696,
+        "length": 1668,
         "size": 1712
       },
       "rec": {
         "at": "0xC01F5800",
-        "length": 752,
+        "length": 808,
         "size": 1024
       },
       "table": {
@@ -154,7 +164,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 900,
+        "length": 1020,
         "size": 1024
       },
       "state": {
@@ -179,17 +189,17 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3724,
+        "length": 3744,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1696,
+        "length": 1668,
         "size": 1712
       },
       "rec": {
         "at": "0xC01F5800",
-        "length": 752,
+        "length": 808,
         "size": 1024
       },
       "table": {
@@ -204,7 +214,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 900,
+        "length": 1020,
         "size": 1024
       },
       "state": {
@@ -229,17 +239,17 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3800,
+        "length": 3820,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1696,
+        "length": 1668,
         "size": 1712
       },
       "rec": {
         "at": "0xC01F5800",
-        "length": 752,
+        "length": 808,
         "size": 1024
       },
       "table": {
@@ -254,7 +264,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 900,
+        "length": 1020,
         "size": 1024
       },
       "state": {
@@ -429,18 +439,18 @@
       ],
       "code": {
         "at": "0xC01AD200",
-        "length": 1088,
-        "size": 1088
+        "length": 1092,
+        "size": 1092
       },
       "code2": {
-        "at": "0xC01AD640",
-        "length": 2240,
-        "size": 2240
+        "at": "0xC01AD644",
+        "length": 2236,
+        "size": 2236
       },
       "code3": {
         "at": "0xC0145E40",
-        "length": 13760,
-        "size": 13760
+        "length": 13764,
+        "size": 13764
       }
     },
     "data/patches/egg-sample.json": {
@@ -449,13 +459,13 @@
       ],
       "code": {
         "at": "0xC01AD200",
-        "length": 1168,
-        "size": 1168
+        "length": 1172,
+        "size": 1172
       },
       "code2": {
-        "at": "0xC01AD690",
-        "length": 2160,
-        "size": 2160
+        "at": "0xC01AD694",
+        "length": 2156,
+        "size": 2156
       },
       "code3": {
         "at": "0xC014F000",
@@ -509,8 +519,8 @@
       },
       "code13": {
         "at": "0xC0173E30",
-        "length": 80,
-        "size": 80
+        "length": 84,
+        "size": 84
       }
     },
     "data/patches/grooves-scales.json": {
@@ -595,6 +605,51 @@
         "size": 4
       }
     },
+    "data/patches/load-bar-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "anim_default": {
+        "at": "0xC01AA000",
+        "length": 7918,
+        "size": 7936
+      },
+      "anim": {
+        "at": "0xC01ABF00",
+        "length": 1812,
+        "size": 1824
+      },
+      "media": {
+        "at": "0xC01AD000",
+        "length": 480,
+        "size": 512
+      },
+      "bar": {
+        "at": "0xC01D8000",
+        "length": 1752,
+        "size": 2048
+      },
+      "state": {
+        "at": "0xC0181F00",
+        "length": 96,
+        "size": 96
+      },
+      "state_anim_slot": {
+        "at": "0xC01A6000",
+        "length": 16384,
+        "size": 16384
+      },
+      "state_anim_vars": {
+        "at": "0xC01AC800",
+        "length": 64,
+        "size": 64
+      },
+      "state_anim_buf": {
+        "at": "0xC01ACC00",
+        "length": 1024,
+        "size": 1024
+      }
+    },
     "data/patches/load-bar.json": {
       "builds": [
         "stock",
@@ -602,7 +657,7 @@
       ],
       "code": {
         "at": "0xC0181000",
-        "length": 2232,
+        "length": 2036,
         "size": 2640
       },
       "anim_default": {
@@ -617,23 +672,28 @@
       },
       "look": {
         "at": "0xC0183900",
-        "length": 1708,
+        "length": 1580,
         "size": 1792
       },
       "anim": {
         "at": "0xC01ABF00",
-        "length": 1784,
+        "length": 1812,
         "size": 1824
       },
       "media": {
         "at": "0xC01AD000",
-        "length": 460,
+        "length": 480,
         "size": 512
+      },
+      "bar": {
+        "at": "0xC01D8000",
+        "length": 1456,
+        "size": 2048
       },
       "state": {
         "at": "0xC0181F00",
-        "length": 64,
-        "size": 64
+        "length": 96,
+        "size": 96
       },
       "state_look_back": {
         "at": "0xC018C400",
@@ -877,7 +937,7 @@
       ],
       "code": {
         "at": "0xC01A5800",
-        "length": 912,
+        "length": 960,
         "size": 1008
       },
       "frame": {
@@ -890,10 +950,15 @@
         "length": 348,
         "size": 496
       },
-      "state_off_active": {
+      "play": {
+        "at": "0xC01DE000",
+        "length": 344,
+        "size": 512
+      },
+      "state_off_end": {
         "at": "0xC01A5BF0",
-        "length": 4,
-        "size": 4
+        "length": 16,
+        "size": 16
       },
       "state_e_state": {
         "at": "0xC01A4BF0",
@@ -908,7 +973,7 @@
       ],
       "code": {
         "at": "0xC01A5800",
-        "length": 912,
+        "length": 960,
         "size": 1008
       },
       "frame": {
@@ -921,10 +986,15 @@
         "length": 348,
         "size": 496
       },
-      "state_off_active": {
+      "play": {
+        "at": "0xC01DE000",
+        "length": 344,
+        "size": 512
+      },
+      "state_off_end": {
         "at": "0xC01A5BF0",
-        "length": 4,
-        "size": 4
+        "length": 16,
+        "size": 16
       },
       "state_e_state": {
         "at": "0xC01A4BF0",
@@ -1085,7 +1155,7 @@
       },
       "code3": {
         "at": "0xC0187800",
-        "length": 2024,
+        "length": 2044,
         "size": 2048
       },
       "store": {
@@ -1145,18 +1215,23 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 110520,
+        "length": 115452,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14444,
+        "length": 14200,
         "size": 14848
       },
       "more5": {
-        "at": "0xC01D8000",
-        "length": 9780,
+        "at": "0xC01E0000",
+        "length": 9796,
         "size": 16384
+      },
+      "iq_payload": {
+        "at": "0xC01D8800",
+        "length": 1132,
+        "size": 2048
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1285,13 +1360,23 @@
       },
       "state_more17": {
         "at": "0xC018FD5C",
-        "length": 412,
-        "size": 412
+        "length": 248,
+        "size": 248
+      },
+      "state_write_clock": {
+        "at": "0xC018FEF4",
+        "length": 4,
+        "size": 4
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
+      },
+      "state_more18": {
+        "at": "0xC018FE54",
+        "length": 160,
+        "size": 160
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1355,18 +1440,23 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 102048,
+        "length": 107260,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9492,
+        "length": 9248,
         "size": 14848
       },
       "more5": {
-        "at": "0xC01D8000",
-        "length": 9500,
+        "at": "0xC01E0000",
+        "length": 9504,
         "size": 16384
+      },
+      "iq_payload": {
+        "at": "0xC01D8800",
+        "length": 1132,
+        "size": 2048
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1407,11 +1497,6 @@
         "at": "0xC01F8000",
         "length": 32752,
         "size": 32752
-      },
-      "state_code": {
-        "at": "0xC01A6000",
-        "length": 32512,
-        "size": 32512
       },
       "state_audio_service": {
         "at": "0xC018D000",
@@ -1500,13 +1585,23 @@
       },
       "state_more17": {
         "at": "0xC018FD5C",
-        "length": 412,
-        "size": 412
+        "length": 248,
+        "size": 248
+      },
+      "state_write_clock": {
+        "at": "0xC018FEF4",
+        "length": 4,
+        "size": 4
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
+      },
+      "state_more18": {
+        "at": "0xC018FE54",
+        "length": 160,
+        "size": 160
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1567,6 +1662,11 @@
         "at": "0xC3BF0000",
         "length": 2293760,
         "size": 2293760
+      },
+      "state_bb_code": {
+        "at": "0xC27FF000",
+        "length": 8392704,
+        "size": 8392704
       }
     },
     "data/patches/script-runtime.json": {
@@ -1575,18 +1675,23 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 110520,
+        "length": 115452,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14444,
+        "length": 14200,
         "size": 14848
       },
       "more5": {
-        "at": "0xC01D8000",
-        "length": 9780,
+        "at": "0xC01E0000",
+        "length": 9796,
         "size": 16384
+      },
+      "iq_payload": {
+        "at": "0xC01D8800",
+        "length": 1132,
+        "size": 2048
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1715,13 +1820,23 @@
       },
       "state_more17": {
         "at": "0xC018FD5C",
-        "length": 412,
-        "size": 412
+        "length": 248,
+        "size": 248
+      },
+      "state_write_clock": {
+        "at": "0xC018FEF4",
+        "length": 4,
+        "size": 4
       },
       "state_card_lock": {
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
+      },
+      "state_more18": {
+        "at": "0xC018FE54",
+        "length": 160,
+        "size": 160
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1934,7 +2049,7 @@
       ],
       "code": {
         "at": "0xC0128000",
-        "length": 3540,
+        "length": 3660,
         "size": 3840
       },
       "code2": {

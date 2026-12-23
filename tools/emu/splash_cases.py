@@ -216,7 +216,8 @@ def boot_case(payload, flash, held=0, limit=2.0):
     the start image is up), whether the main screen came, the state.
 
     How long the start image stays depends on what the firmware does at start, which depends on the flash
-    (a used flash takes a few ms longer than an erased one). So no probe time is fixed; the window is found."""
+    (a used flash takes a few ms longer than an erased one). So no probe time is fixed; the window is found. Where the loading
+    animation plays over the load from the flash (load_bar.bar_load), its first picture ends the window."""
     vsb, mine = display_of(vsb_image(payload)), None
     dev = Dev(payload, flash, held)
     stock = dev.m.profile.build == "stock"
@@ -228,6 +229,8 @@ def boot_case(payload, flash, held=0, limit=2.0):
         t += SAMPLE
         dev.m.run_until(t)
         frame = dev.fb()
+        if shown and dev.m.load_bar_drew():
+            break
         if any(frame):
             shown.append(frame)
         elif shown:

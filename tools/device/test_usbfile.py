@@ -16,6 +16,7 @@ class Device:
         self.file = bytearray(data)
         self.flags, self.block, self.lose = flags, block, lose
         self.sent, self.outbox, self.pending, self.answers = [], [], None, 0
+        self.totals = []                            # what TRANSFER announced
         self.on_data, self.datas = on_data, 0       # on_data(device, k): called after the k-th DATA was taken; a status it returns is answered instead
 
     def frame(self, func, words):
@@ -40,6 +41,9 @@ class Device:
             offset, n, count = struct.unpack_from("<III", words)
             for k in range(count):
                 out.append(self.read(offset + k * n, n))
+        elif func == 0x77:
+            self.totals.append(struct.unpack_from("<I", words)[0])
+            out.append(self.frame(0x7F, struct.pack("<2I", 0, self.totals[-1])))
         elif func == 0x66:
             self.pending = struct.unpack_from("<3I", words)
             out.append(self.frame(0x6E, struct.pack("<3I", 0, self.pending[0], self.pending[1])))
@@ -125,6 +129,20 @@ class UsbFile(unittest.TestCase):
         u.write(link(device), 0, self.data, block=4096)
         self.assertEqual(bytes(device.file), self.data)
 
+    def test_the_total_is_announced_where_the_firmware_takes_it(self):
+        device = Device(flags=0x21BFF)
+        u.write(link(device), 0, self.data, block=4096)
+        self.assertEqual((device.totals, device.sent[1]), ([len(self.data)], 0x77))
+        self.assertEqual(bytes(device.file), self.data)
+        old = Device(flags=0x1BFF)
+        u.write(link(old), 0, self.data, block=4096)
+        self.assertEqual(old.totals, [])
+
+    def test_a_write_that_stops_announces_the_end(self):
+        device = Device(flags=0x21BFF, on_data=lambda d, k: 6 if k == 2 else 0)
+        with self.assertRaises(SystemExit):
+            u.write(link(device), 0, self.data, block=4096)
+        self.assertEqual(device.totals, [len(self.data), 0])
 
 
 class Put(unittest.TestCase):
@@ -271,6 +289,16 @@ class Boot(unittest.TestCase):
             self.assertNotIn(0x66, device.sent)                # never FILE BEGIN: that writes SYSTEM.VSB or ORIGINAL.BIN
             self.assertNotIn(0x65, device.sent)                # never FILE READ: with bit 31 it reads ORIGINAL.BIN
             self.assertIn(0x75, device.sent)
+
+    def test_put_never_sends_a_plugin_begin_ahead(self):
+        # the firmware loses the name of a PLUGIN BEGIN queued behind a DATA and answers out of range (tools/patch/blech_sysex.py, S_REQ)
+        device = BootDevice(self.system)
+        lk = link(device)
+        ahead = []
+        lk.ahead = lambda message: ahead.append(message)
+        u.boot_put(lk, "Test-A", self.data)
+        self.assertEqual(ahead, [])
+        self.assertEqual(bytes(device.files["Test-A.VSB"]), self.data)
 
     def test_put_on_the_command_line_takes_a_whole_vsb(self):
         device = BootDevice(self.system)

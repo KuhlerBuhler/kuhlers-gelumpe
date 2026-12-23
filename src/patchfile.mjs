@@ -10,11 +10,14 @@
  *       32    32  fingerprint of the SYSTEM.VSB the set is made for (below)
  *       64    32  fingerprint of the SYSTEM.VSB it produces
  *       96    32  sha256 of the payload
- *      128     n  payload: JSON { format: "gelumpe-patch-file", id, name, userData: [[file, length], ...], patches: [...],
+ *      128     n  payload: JSON { format: "gelumpe-patch-file", id, name, head, userData: [[file, length], ...], patches: [...],
  *                      alternates: { stock: { input, output }, "hacktribe-blue": { input, output },
  *                                    synth: { input, output, patches: [...] } } }
  *
- * The two fingerprints in the head are for Hacktribe 2.02. `alternates` names the other firmwares the file takes, each
+ * The two fingerprints in the head are for Hacktribe 2.02, or for the firmware the payload's `head` names: "esx" is
+ * Korg's OS 1.02 of the ESX-1 (its .BSS, docs/esx-patcher.md); a file without `head` is Hacktribe's, as every file made
+ * before the ESX-1. A file for the ESX-1 has no user data (`userData: []`: nothing users edit lives in a .BSS, so its
+ * fingerprint is the sha256 of the whole file) and no `alternates`. `alternates` names the other firmwares the file takes, each
  * with the same two fingerprints for that firmware: Korg's own 2.02 (`stock`, the same patches, which carry a variant per
  * build, `builds` in src/patch.mjs), Hacktribe with the blue Electribe's head (`hacktribe-blue`, the same patches; only
  * the head is different, and the fingerprint covers it) and the blue Electribe's own 2.02 (`synth`, with its own list:
@@ -37,7 +40,7 @@
  * carry, namely our own code and the displaced instruction words our hook code
  * replays at a hook site.
  */
-import { applyPatches, fromHex, selectFor, toHex } from "./patch.mjs";
+import { IMAGES, applyPatches, fromHex, imageOf, selectFor, toHex } from "./patch.mjs";
 import { buildOf, hardwareOf, sha256 } from "./firmware.mjs";
 import { FIELDS, TABLES, byteSpans } from "./map/index.mjs";
 import { tableEntry } from "./map/address.mjs";
@@ -48,6 +51,8 @@ export const PATCH_FILE_FORMAT = "gelumpe-patch-file";
 export const PATCH_FILE_HEADER = 128;
 /** The firmwares a patch file can name besides Hacktribe 2.02 (the head), as keys of `alternates`. */
 export const ALTERNATES = ["stock", "hacktribe-blue", "synth"];
+/** The firmwares the head's two fingerprints can be for, as the payload's `head`; without one they are Hacktribe's. */
+export const HEADS = ["hacktribe", "esx"];
 const VERSION_WIDTH = 16;
 const IMAGE = 0x200100;
 const FIRST = 0x100;
@@ -120,17 +125,40 @@ export function userDataRanges() {
 
 const asRanges = list => list.map(([file, length]) => [file, file + length]);
 
+/** The file: its head with the two fingerprints (hex) and the payload. */
+async function written(payload, input, output, version) {
+  const out = new Uint8Array(PATCH_FILE_HEADER + payload.length);
+  const view = new DataView(out.buffer);
+  out.set(MAGIC, 0);
+  view.setUint16(8, PATCH_FILE_VERSION, true);
+  view.setUint32(12, payload.length, true);
+  out.set(ascii(version), 16);
+  out.set(fromHex(input), 32);
+  out.set(fromHex(output), 64);
+  out.set(await sha(payload), 96);
+  out.set(payload, PATCH_FILE_HEADER);
+  return out;
+}
+
 /**
  * The patch file for a set: applies it to `vsb` first, so the output
  * fingerprint is the real one and a set that does not apply is never written.
- * @param {Uint8Array} vsb a firmware the set is made for
+ * @param {Uint8Array} vsb a firmware the set is made for: Hacktribe 2.02, or the ESX-1's .BSS (the file's head is then "esx")
  * @param {object[]} patches the patches in the order they are applied
  * @param {{version: string, id?: string, name?: string, userData?: number[][], stock?: Uint8Array, synth?: Uint8Array, synthPatches?: object[]}} meta
  *   `stock` is Korg's own 2.02, `synth` the blue Electribe's own 2.02 with `synthPatches`, its set; Hacktribe with the
- *   blue head is always named, made from `vsb`
+ *   blue head is always named, made from `vsb`. A file for the ESX-1 takes none of them and no user data.
  */
-export async function buildPatchFile(vsb, patches, { version, id = "patch-set", name = id, userData = userDataRanges(), stock, synth, synthPatches } = {}) {
+export async function buildPatchFile(vsb, patches, { version, id = "patch-set", name = id, userData, stock, synth, synthPatches } = {}) {
   if (typeof version !== "string" || !/^[\x21-\x7e]{1,16}$/.test(version)) throw new TypeError("version is 1 to 16 printable characters");
+  if (imageOf(vsb) === IMAGES.bss) {
+    if (stock || synth || synthPatches || userData?.length) throw new TypeError("a file for the ESX-1's .BSS names no other firmware and no user data");
+    const applied = await applyPatches(vsb, patches);
+    if (!applied.ok) throw new Error(`the set does not apply:\n${applied.reasons.join("\n")}`);
+    const payload = new TextEncoder().encode(JSON.stringify({ format: PATCH_FILE_FORMAT, id, name, head: "esx", userData: [], patches }));
+    return written(payload, await sha256(vsb), await sha256(applied.bytes), version);
+  }
+  userData ??= userDataRanges();
   if (buildOf(vsb) !== "hacktribe" || hardwareOf(vsb) !== "red") throw new TypeError("the head names Hacktribe 2.02 with the Sampler head, give Korg's own as `stock` or `synth`");
   const applied = await applyPatches(vsb, patches);
   if (!applied.ok) throw new Error(`the set does not apply:\n${applied.reasons.join("\n")}`);
@@ -153,22 +181,13 @@ export async function buildPatchFile(vsb, patches, { version, id = "patch-set", 
     alternates.synth = { ...await pair(synth, synthPatches, "the blue Electribe's own 2.02"), patches: synthPatches };
   }
   const payload = new TextEncoder().encode(JSON.stringify({ format: PATCH_FILE_FORMAT, id, name, userData, patches, ...(Object.keys(alternates).length ? { alternates } : {}) }));
-  const out = new Uint8Array(PATCH_FILE_HEADER + payload.length);
-  const view = new DataView(out.buffer);
-  out.set(MAGIC, 0);
-  view.setUint16(8, PATCH_FILE_VERSION, true);
-  view.setUint32(12, payload.length, true);
-  out.set(ascii(version), 16);
-  out.set(fromHex(await fingerprint(vsb, asRanges(userData))), 32);
-  out.set(fromHex(await fingerprint(applied.bytes, without(asRanges(userData), applied.spans))), 64);
-  out.set(await sha(payload), 96);
-  out.set(payload, PATCH_FILE_HEADER);
-  return out;
+  return written(payload, await fingerprint(vsb, asRanges(userData)),
+    await fingerprint(applied.bytes, without(asRanges(userData), applied.spans)), version);
 }
 
 /**
  * Reads and checks a patch file. Throws an Error that says what is wrong.
- * @returns {Promise<{formatVersion: number, version: string, input: string, output: string, id: string, name: string, userData: number[][], patches: object[], alternates: object}>}
+ * @returns {Promise<{formatVersion: number, version: string, input: string, output: string, id: string, name: string, head: string, userData: number[][], patches: object[], alternates: object}>}
  */
 export async function parsePatchFile(bytes) {
   if (!isPatchFile(bytes)) throw new Error("keine Patch-Datei (die Kennung am Anfang fehlt)");
@@ -187,8 +206,11 @@ export async function parsePatchFile(bytes) {
   let body;
   try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(payload)); } catch { throw new Error("der Inhalt der Patch-Datei ist kein JSON"); }
   if (body?.format !== PATCH_FILE_FORMAT || !Array.isArray(body.patches) || !body.patches.length) throw new Error("der Inhalt ist kein Patch-Satz");
+  const head = body.head ?? "hacktribe";
+  if (!HEADS.includes(head)) throw new Error(`head nennt ${JSON.stringify(body.head)}, diese Version kennt nur ${HEADS.join(" und ")}`);
   const ok = r => Array.isArray(r) && r.length === 2 && r.every(Number.isInteger) && r[0] >= FIRST && r[1] > 0 && r[0] + r[1] <= IMAGE;
   if (!Array.isArray(body.userData) || !body.userData.every(ok)) throw new Error("userData ist eine Liste von [Datei, Länge] im Abbild");
+  if (head === "esx" && (body.userData.length || body.alternates !== undefined)) throw new Error("eine Patch-Datei für die ESX-1 nennt keine userData und keine alternates");
   const alternates = body.alternates ?? {};
   const hex64 = h => typeof h === "string" && /^[0-9a-f]{64}$/.test(h);
   const fits = ([k, v]) => ALTERNATES.includes(k) && hex64(v?.input) && hex64(v?.output)
@@ -200,13 +222,13 @@ export async function parsePatchFile(bytes) {
     formatVersion, version,
     input: toHex(bytes.subarray(32, 64)),
     output: toHex(bytes.subarray(64, 96)),
-    id: body.id, name: body.name, userData: body.userData, patches: body.patches, alternates,
+    id: body.id, name: body.name, head, userData: body.userData, patches: body.patches, alternates,
   };
 }
 
-const FIRMWARE_NAMES = { hacktribe: "Hacktribe 2.02", stock: "Korgs Original 2.02", "hacktribe-blue": "Hacktribe 2.02 für die blaue Electribe", synth: "Korgs 2.02 der blauen Electribe" };
+const FIRMWARE_NAMES = { hacktribe: "Hacktribe 2.02", stock: "Korgs Original 2.02", "hacktribe-blue": "Hacktribe 2.02 für die blaue Electribe", synth: "Korgs 2.02 der blauen Electribe", esx: "Korgs OS 1.02 der ESX-1" };
 
-/** Which of the head's firmware or of `alternates` a VSB is. */
+/** Which of the head's firmware or of `alternates` a VSB is; "esx" for a file of the ESX-1. */
 const firmwareKey = vsb => {
   const build = buildOf(vsb);
   return build === "hacktribe" && hardwareOf(vsb) === "blue" ? "hacktribe-blue" : build;
@@ -230,12 +252,16 @@ export async function applyPatchFile(vsb, bytes) {
   const none = reasons => ({ ok: false, reasons, dependencies: [], spans: [], allow: [], allowCode: [] });
   let file;
   try { file = await parsePatchFile(bytes); } catch (error) { return none([error.message]); }
-  if (vsb.length !== IMAGE) return none([`Die Datei ist ${vsb.length} Byte groß; eine SYSTEM.VSB für 2.02 hat ${IMAGE}.`]);
-  const userData = asRanges(file.userData);
   const key = firmwareKey(vsb);
-  const target = key === "hacktribe" ? { input: file.input, output: file.output } : file.alternates[key];
+  if (key !== "esx" && vsb.length !== IMAGE) return none([`Die Datei ist ${vsb.length} Byte groß; eine SYSTEM.VSB für 2.02 hat ${IMAGE}.`]);
+  const userData = asRanges(file.userData);
+  // the head's fingerprints are for the firmware `head` names; only Hacktribe's file names others in `alternates`
+  const target = key === file.head ? { input: file.input, output: file.output } : file.head === "hacktribe" ? file.alternates[key] : null;
   if (!target) return none([`${file.name} ${file.version} ist nicht für ${FIRMWARE_NAMES[key]} gebaut.`]);
   const input = await fingerprint(vsb, userData);
+  if (input !== target.input && key === "esx") {
+    return none([`Das ist keine .BSS, auf die ${file.name} ${file.version} passt: Sie weicht von ${FIRMWARE_NAMES.esx} ab (Fingerabdruck der ganzen Datei: erwartet ${target.input}, gefunden ${input}).`]);
+  }
   if (input !== target.input) {
     return none([`Das ist keine SYSTEM.VSB, auf die ${file.name} ${file.version} passt: Code oder feste Daten weichen von ${FIRMWARE_NAMES[key]} ab (Fingerabdruck ohne FX-Presets, Menülängen, Startbild und Tabellen: erwartet ${target.input}, gefunden ${input}).`]);
   }

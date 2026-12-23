@@ -14,6 +14,7 @@ class BoundaryMachine:
         self.time_ns = 0
         self.asserts = []
         self.powered = True
+        self.reset = None
         self.pre_main_seen = False
         self.main_frame_seen = False
         self.events = {}
@@ -49,6 +50,20 @@ class TraceBoundary(unittest.TestCase):
         self.assertGreaterEqual(m.time_ns, 100_000_000)
         self.assertTrue(m.pre_main_seen)
         self.assertNotIn('screen_1', m.events)
+
+    def test_a_watchdog_reset_in_a_start_mode_is_a_crash_of_that_start(self):
+        class Resets(BoundaryMachine):
+            main_at = None
+
+            def run_until(self, seconds):
+                super().run_until(seconds)
+                if self.time_ns >= 30_000_000:
+                    self.reset = {"cause": "timeout", "ms": 30.0}
+
+        with patch.object(bootmap, 'Probe', Resets):
+            m = bootmap.run(b'hacktribe', None, seconds=0.1)
+        self.assertLess(m.time_ns, 100_000_000)
+        self.assertEqual(bootmap.cpu_error(m.asserts), 'watchdog reset (timeout)')
 
 
 if __name__ == '__main__':

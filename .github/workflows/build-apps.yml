@@ -54,13 +54,15 @@ jobs:
         with:
           python-version: "3.12"
       - uses: dtolnay/rust-toolchain@stable
-      # Dependencies compiled once stay in the cache; only the app's own crate is compiled again.
+      # Dependencies compiled once stay in the cache; only the app's own crate is compiled again. Only develop and main
+      # save: a pull request's cache serves no other branch and crowded out develop's under the 10 GB limit.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - name: Linux libraries
         if: runner.os == 'Linux'
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev libdbus-1-dev
       - run: npm ci
       - name: Tauri CLI
@@ -86,13 +88,14 @@ jobs:
       - run: node tools/set-version.mjs "$VERSION"
         env:
           VERSION: ${{ inputs.version }}
-      # The frozen emulator depends only on these files, the Python version and the pinned packages. Same inputs, same
-      # sidecar: it comes from the cache and the build skips PyInstaller.
-      - uses: actions/cache@v6
+      # The frozen emulators depend only on these files, the Python version and the pinned packages (the ESX-1's on
+      # tools/esx, its SH-3 core built with the runner's compiler). Same inputs, same sidecars: they come from the cache
+      # and the build skips PyInstaller.
+      - uses: actions/cache/restore@v6
         id: sidecar
         with:
           path: src-tauri/binaries
-          key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/patch/**', 'tools/doom/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
+          key: sidecar-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('tools/emu/**', 'tools/esx/**', 'tools/patch/**', 'tools/doom/**', 'data/patches/**', 'data/synth-map/**', 'data/script/**', 'src/script/**', 'data/emu/**', 'assets/blechy/**') }}
       - run: npm run setup:emu
         if: steps.sidecar.outputs.cache-hit != 'true'
       # With the secret TAURI_SIGNING_PRIVATE_KEY the build signs the updater files (.sig beside each bundle, the Mac
@@ -116,6 +119,11 @@ jobs:
           # With CI=true the dmg bundler skips the Finder script and the dmg has neither background nor icon positions.
           TAURI_BUNDLER_DMG_IGNORE_CI: "true"
           BUNDLES: ${{ fromJSON('{"windows":"nsis","linux":"appimage,deb","macos":"app,dmg","macos-intel":"app,dmg"}')[matrix.target] }}
+      - uses: actions/cache/save@v6
+        if: steps.sidecar.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main')
+        with:
+          path: src-tauri/binaries
+          key: ${{ steps.sidecar.outputs.cache-primary-key }}
       - name: Check the Debian MIDI dependency
         if: runner.os == 'Linux'
         run: |
@@ -123,7 +131,7 @@ jobs:
             dpkg-deb --field "$package" Depends | grep -E 'libasound2(t64)?'
           done
       # Answering on its port is not enough: the 1.3.8 sidecar did that and lacked a case module, so every export check failed.
-      - name: Start the frozen emulator service as the app does and run a quick check
+      - name: Start the frozen emulator services as the app does and run a quick check on each
         run: node tools/emu/sidecar-smoke.mjs
       - name: Collect the files
         run: |
@@ -152,8 +160,8 @@ jobs:
           path: out/*
           if-no-files-found: error
 
-  # The native tests and clippy, next to the build instead of after it. They need the page and a file under the sidecar's
-  # name for tauri-build, not the frozen service itself: no test starts it.
+  # The native tests and clippy, next to the build instead of after it. They need the page and a file under each sidecar's
+  # name for tauri-build, not the frozen services themselves: no test starts them.
   check:
     strategy:
       fail-fast: false
@@ -169,21 +177,41 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      # The same crates, toolchain and profile as native-midi in test.yml: one cache for both.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: tauri
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - name: Linux libraries
         if: runner.os == 'Linux'
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: sudo tools/ci/apt-install.sh libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libasound2-dev libdbus-1-dev
       - run: node tools/build-site.mjs
-      - name: Stand-in for the sidecar
+      - name: Stand-in for the sidecars
         run: |
           triple=$(rustc -vV | sed -n 's/^host: //p')
           mkdir -p src-tauri/binaries
           touch "src-tauri/binaries/Gelumpe Emulator-$triple$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+          touch "src-tauri/binaries/Gelumpe ESX Emulator-$triple$([ "$RUNNER_OS" = Windows ] && echo .exe)"
       - run: cargo test --manifest-path src-tauri/Cargo.toml
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+  # A new key leaves the cache under the old key behind; on develop and main this job deletes the replaced ones.
+  prune-caches:
+    needs: [build, check]
+    if: ${{ !cancelled() && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: tools/ci
+      - run: node tools/ci/cache-prune.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   # Build and checks run side by side, so the files are uploaded before a failing check is known. A red run must leave
   # nothing behind that could be released by mistake: then this job deletes the run's artifacts.

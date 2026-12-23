@@ -37,6 +37,9 @@ test("timeouts, patterns and local-required flags survive planning", () => {
   assert.equal(emu.env.E2_EMU_REQUIRED, "1");
   assert.ok(emu.args.includes("test/emulator-fxcard.test.mjs"));
   assert.ok(emu.args.includes("test/emu-service.test.mjs"));
+  assert.ok(emu.args.includes("test/esx-emu.test.mjs"));
+  assert.ok(emu.args.includes("test/esx-emulator.test.mjs"));
+  assert.ok(emu.args.includes("test/esx-emulator-service.test.mjs"));
 });
 
 test("additional Node test options are placed before the file patterns", () => {
@@ -53,6 +56,11 @@ test("test:all divides the budget and chooses sequential execution on one core",
   }
   assert.equal(planAll({ cores: 4, env: { E2_VSB: "own", E2_PATTERNS: "own" } }).suites[0].env.E2_LOCAL_REQUIRED, "1");
   assert.equal(planAll({ cores: 4, env: { E2_VSB: "own" } }).suites[0].env.E2_EMU_REQUIRED, "1");
+  const esx = planAll({ cores: 4, env: { ESX_FW_DIR: "own" } }).suites[0];
+  assert.equal(esx.env.ESX_EMU_REQUIRED, "1");
+  assert.equal(esx.env.E2_EMU_REQUIRED, undefined);
+  assert.equal(esx.name, "unit + ESX-1 emulator");
+  assert.equal(planAll({ cores: 4, env: {} }).suites[0].env.ESX_EMU_REQUIRED, undefined);
 });
 
 test("the launcher forwards a child failure and reports a launch error", async () => {
@@ -75,4 +83,15 @@ test("the package routes the normal test commands through the shared budget plan
   for (const name of ["test", "test:ci", "test:local", "test:e2e", "test:emu"]) {
     assert.match(pkg.scripts[name], /^node tools\/test-runner\.mjs /, name);
   }
+});
+
+test("the package starts each emulator service through the one launcher, the ESX-1's with --esx", () => {
+  const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+  assert.equal(pkg.scripts.emu, "node tools/emu/start.mjs");
+  assert.equal(pkg.scripts["emu:esx"], "node tools/emu/start.mjs --esx");
+  const launcher = readFileSync(new URL("../tools/emu/start.mjs", import.meta.url), "utf8");
+  assert.match(launcher, /"\.\.\/esx\/emu\/server\.py"/, "the ESX-1's service is started by its path, tools/esx keeps no launcher");
+  const start = readFileSync(new URL("../tools/start.mjs", import.meta.url), "utf8");
+  assert.match(start, /ESX_EMU_PORT/);
+  assert.match(start, /ESX_EMU_TOKEN/);
 });

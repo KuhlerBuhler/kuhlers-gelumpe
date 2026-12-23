@@ -86,6 +86,10 @@ input_power_no:
     cmp r0, #0
     ldr r0, [sp, #8]
     bne input_drop
+    bl loadbar_input             ; while the loading animation plays every key, the wheel, the knobs, the pads and the touch pad do nothing
+    cmp r0, #0
+    ldr r0, [sp, #8]
+    bne input_drop
     ldr r4, =HOOK_RUNTIME
     ldr r1, [r4, #RT_ARMED]
     cmp r1, #1
@@ -181,6 +185,12 @@ input_button:
     beq input_pass
     mov r0, r4
     bl script_app_close
+    ldr r1, =SCREEN_MANAGER        ; an app from the BLECH menu draws on the main screen: EXIT goes on as MENU, so the firmware
+    ldr r1, [r1]                   ; shows the menu at the app again (as MENU there does) and ENTER opens it once more
+    ldr r1, [r1, #0x2c]
+    cmp r1, #1
+    moveq r1, #0x09
+    strbeq r1, [r5, #0x0d]
     b input_pass
 input_button_go:
     cmp r2, #34
@@ -335,6 +345,16 @@ input_pass:
     ldrb r3, [r0, #0x18]
     ldr pc, =0xC0028380
 
+; r0 = a panel message -> r0 = 1 to drop it: the loading animation (tools/patch/load_bar.py lb_input) takes it while it plays, and a key
+; or pad pressed under it until that is let go; 0 where the set has no loading animation. Clobbers r1 to r3 and r12.
+loadbar_input:
+    ldr r12, =LB_INPUT
+    ldr r1, [r12]
+    cmn r1, #1
+    bxne r12
+    mov r0, #0
+    bx lr
+
 ; IDLE POWER SAVE (script_idle.s): r0 = a panel message -> r0 = 1 to swallow it. Runs first, before the questions and menus
 ; take the keys. A touch notes the time. The first press of a key or pad, a turn of the encoder or a touchpad touch while the
 ; light is dimmed or dark (a stage shown and no touch since) wakes the device and is swallowed with all that belongs to it: the
@@ -366,6 +386,10 @@ idle_input:
     cmp r1, r2
     movge r6, #1                 ; r6 = 1: asleep (signed, a touch noted after the tick was read is no time at all)
 idle_in_kind:
+    ldr r1, =TR_AT               ; TRANSFER's box is up: a new press goes no further, as if it had to wake the device
+    ldr r1, [r1, #TR_SHOWN]
+    cmp r1, #1
+    moveq r6, #1
     ldrb r1, [r5, #0x0c]
     ldrb r2, [r5, #0x0d]
     cmp r1, #0
@@ -433,6 +457,10 @@ idle_in_turn:                    ; the encoder
     bne idle_in_wake
     b idle_in_seen
 idle_in_knob:
+    ldr r1, =TR_AT
+    ldr r1, [r1, #TR_SHOWN]
+    cmp r1, #1
+    beq idle_in_wake
     cmp r2, #IDLE_KNOBS
     bhs idle_in_out
     ldrb r1, [r5, #0x0f]
@@ -615,7 +643,9 @@ script_frame_guard_end:
     str r1, [r4, #RT_READY]
 frame_gate_open:
     bl menu_card_watch           ; only past the first main screen: the start phase reads the card at menu_arm_load
+    bl poweroff_frame            ; the user's power-off animation from the card into RAM (script_poweroff.s)
     bl tube_tick                 ; the TUBE block to the DSP when it changed (script_menu.s)
+    bl ifx_quiet_tick
     bl menu_ask_frame            ; the question of a card put in after the start
     bl rs_frame                  ; RESAMPLING on the blue (script_resample.s)
     bl blechy_follow
@@ -667,6 +697,8 @@ frame_app_ok:
     mov r1, #0
     str r1, [r4, #RT_PAUSED]
     ldr r2, =CARD_CLOCK
+    str r1, [r2]
+    ldr r2, =WRITE_CLOCK
     str r1, [r2]
     mov r1, #1
     str r1, [r4, #RT_FRAME_ACTIVE]
@@ -853,6 +885,7 @@ frame_finish:
     mov r0, r4
     bl script_display_blit
     bl display_calibrate
+    bl transfer_frame            ; TRANSFER: a file comes over USB, the box over everything else (script_transfer.s)
     mov r0, r4
     bl script_store_flush
     mov r0, r4

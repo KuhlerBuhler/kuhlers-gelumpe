@@ -46,7 +46,7 @@ test("the power-off patch has the v1 format, says what it replaces, copies nothi
 });
 
 test("it is our code, our picture and one hooked word: a branch with link into the code, in a free run clear of the other patches", () => {
-  assert.equal(PATCH.changes.length, 3 + 1 + EMERGENCY_SITES.length);
+  assert.equal(PATCH.changes.length, 3 + 1 + 1 + EMERGENCY_SITES.length);
   const [code, frame, hook] = PATCH.changes;
   const n = fromHex(code.bytes).length;
   assert.equal(code.file, CODE);
@@ -95,6 +95,26 @@ const EMERGENCY_SITES = [
 const fileOf = addr => addr - 0xc0000000 + 0x100;
 const branchTarget = (site, word) => site + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
 
+// The user's own animation: the player in the free run behind the loading animation, the file and its picture in that patch's RAM
+const PLAY = 0xc01de000;
+const PLAY_END = 0xc01de200;
+
+for (const [name, patch, owner] of [["red and Hacktribe", PATCH, "load-bar"], ["blue", SYNTH, "load-bar-synth"]]) {
+  test(`the user's own animation (${name}): its code in the free run, the loading animation's RAM shared with that patch`, () => {
+    const code = patch.changes.find(c => c.file === fileOf(PLAY));
+    assert.ok(code, "a code change at 0xC01DE000");
+    const n = fromHex(code.bytes).length;
+    assert.ok(PLAY + n <= PLAY_END, `${n} bytes of code, room for ${PLAY_END - PLAY}`);
+    const shares = patch.shares.map(({ at, length, with: other }) => [at, length, other]);
+    assert.deepEqual(shares, [["0xC01A6000", 0x4000, owner], ["0xC01ACC00", 1024, owner]]);
+    const animation = read(`data/patches/${owner}.json`).ram;
+    for (const [at, length] of shares) {
+      const from = parseInt(at, 16);
+      assert.ok(animation.some(r => parseInt(r.at, 16) <= from && from + length <= parseInt(r.at, 16) + r.length), `${at} lies in the RAM of ${owner}`);
+    }
+  });
+}
+
 for (const [name, patch, column] of [["red and Hacktribe", PATCH, 0], ["blue", SYNTH, 1]]) {
   test(`the emergency exit (${name}): its code in the free run, its RAM declared, every site a branch into it`, () => {
     const code = patch.changes.find(c => c.file === fileOf(EMERGENCY));
@@ -142,7 +162,7 @@ test("applied to the own firmware it changes only what it names and goes with th
   for (let i = 0; i < original.length; i++) {
     if (original[i] !== res.bytes[i]) assert.ok(named.some(([at, n]) => i >= at && i < at + n), `0x${i.toString(16)} changed without being named`);
   }
-  assert.equal(res.allowCode.length, 0, "nothing of it runs at start");
+  assert.equal(res.allowCode.length, PATCH.startPhase.length, "only the declared flash write counter runs at start");
   const whole = await applyPatches(original, SET.patches.map(read));
   assert.equal(whole.ok, true, whole.reasons.join(" "));
   assert.ok(whole.spans.some(s => s.patch === "power-off"));

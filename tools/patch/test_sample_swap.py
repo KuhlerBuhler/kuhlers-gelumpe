@@ -17,6 +17,8 @@ PART_BASE, VOICE_BASE, VOICE_FLAGS = 0xC069EA44, 0xC06916A0, 0xC1004000
 MANAGER, TRANSPORT_OBJECT = 0xC1008000, 0xC1009000
 SELECTOR, LOWER_LINE = 0xC100A000, 0xC100B000
 MOUNT = 0xC100C000
+WINDOW = 0xC100D000                 # an open window: its first word is its class (here the sampling window's)
+VALUE_WINDOWS = (0xC100D010, 0xC100D020)  # the knob's value windows, OSC/sample name and parameter
 CODE_SECTIONS, CODE_SYMBOLS = p.build_code(SCREENS)
 
 
@@ -58,6 +60,9 @@ class Swap:
         self.uc.mem_write(p.STATE + p.FAILED, bytes(128))
         self.uc.mem_write(SCREENS, word(MANAGER))
         self.uc.mem_write(MANAGER + 0x2C, word(1))
+        self.uc.mem_write(WINDOW, word(0xC00E3AA8))
+        self.uc.mem_write(VALUE_WINDOWS[0], word(F["VALUE_WINDOW"]))
+        self.uc.mem_write(VALUE_WINDOWS[1], word(F["VALUE_WINDOW"] + 0x48))
         self.call("aux_init")
 
     def valid_header(self):
@@ -276,6 +281,14 @@ class StepContext(unittest.TestCase):
         self.assertEqual(s.entered, ["player", "chunk"])
         self.assertEqual(s.owner(), (0, 1, 0, 0))
 
+    def test_a_knob_value_window_keeps_the_step_running(self):
+        for window in VALUE_WINDOWS:
+            with self.subTest(window=hex(window)):
+                s = self.setup_step(window=window)
+                s.call("ss_step")
+                self.assertEqual(s.entered, ["player", "chunk"])
+                self.assertEqual(s.state("GEN"), 7)
+
     def test_a_card_error_blocks_another_step_until_checked_recovery(self):
         s = self.setup_step()
         s.uc.mem_write(s.sym["chunk"], arm.assemble(
@@ -289,7 +302,7 @@ class StepContext(unittest.TestCase):
         self.assertEqual(s.entered, [])
 
     def test_other_modes_cancel_staged_work_before_any_dsp_or_card_step(self):
-        for values in (dict(screen=37), dict(window=1), dict(transport=11), dict(transport=1, sampling=1)):
+        for values in (dict(screen=37), dict(window=WINDOW), dict(transport=11), dict(transport=1, sampling=1)):
             with self.subTest(**values):
                 s = self.setup_step(**values)
                 s.call("ss_step")
@@ -1443,7 +1456,7 @@ class FramePosting(unittest.TestCase):
     def test_an_inflight_transfer_defers_without_latching_a_swap_error(self):
         s = Swap()
         s.set_state('TSTATE', 1)
-        s.uc.mem_write(MANAGER + 0x24, word(1))
+        s.uc.mem_write(MANAGER + 0x24, word(WINDOW))
         s.call('ss_step')
         self.assertEqual(s.state('MODE'), 1)
         self.assertEqual(s.state('TSTATE'), 1)
@@ -1986,7 +1999,7 @@ class CacheJob(unittest.TestCase):
         def read(uc, *_):
             uc.mem_write(p.STAGE, bytes(range(32)))
             s.set_state("GOT", 32)
-            uc.mem_write(MANAGER + 0x24, word(1))
+            uc.mem_write(MANAGER + 0x24, word(WINDOW))
 
         s.uc.hook_add(unicorn.UC_HOOK_CODE, read, begin=F["F_READ"], end=F["F_READ"])
         s.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, lambda uc, access, at, size, value, data: writes.append(at),

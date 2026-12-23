@@ -10,10 +10,12 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fat32  # noqa: E402
 import parallel  # noqa: E402
+import taskcache  # noqa: E402
 
 TOY_A = '''
 import uuid
@@ -101,6 +103,13 @@ class TaskCacheTest(unittest.TestCase):
         self.assertEqual(self.nonces()[0], first)
         self.assertEqual(self.nonces(jobs=1)[0], first, "the same with the tasks in this process")
 
+    def test_a_task_that_asks_for_the_temp_folder_is_kept(self):
+        # The first tempfile.gettempdir() of a worker tries the folder with a file it deletes at once; that file is
+        # no file the task used
+        tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
+        first, _ = self.nonces(tasks=tasks)
+        self.assertEqual(self.nonces(tasks=tasks)[0], first)
+
     def test_a_changed_file_runs_only_the_task_that_used_it(self):
         first, _ = self.nonces()
         (self.code / "toy_data.txt").write_text("two")
@@ -122,6 +131,14 @@ class TaskCacheTest(unittest.TestCase):
         self.assertTrue(all(a != b for a, b in zip(first, off)))
         os.environ.pop("GELUMPE_CACHE")
         self.assertEqual(self.nonces()[0], first, "with the cache back on the kept results are there again")
+
+    def test_the_variables_of_both_devices_are_in_the_key_and_quiet_ones_are_not(self):
+        base = taskcache.inputs("test", self.data)
+        for name in ("E2_VSB", "ESX_FW_DIR"):
+            with self.subTest(name=name), mock.patch.dict(os.environ, {name: "/somewhere/else"}):
+                self.assertNotEqual(taskcache.inputs("test", self.data), base)
+        with mock.patch.dict(os.environ, {"GELUMPE_JOBS": "7"}):
+            self.assertEqual(taskcache.inputs("test", self.data), base)
 
     def test_what_the_main_script_imports_is_not_what_a_worker_used(self):
         # check.py imports every case module; a worker started by spawn would run it again and list them all
@@ -151,6 +168,13 @@ class TaskCacheTest(unittest.TestCase):
         tasks = [("toy_d", "cases_task", ()), ("toy_b", "cases_task", ())]
         first, _ = self.nonces(tasks=tasks)
         self.assertEqual(self.nonces(tasks=tasks)[0], first)
+
+    def test_a_temp_folder_inside_the_python_prefix_is_no_part_of_python(self):
+        outside, temp = ("/usr/", "/usr/tmp/run/cache/"), "/usr/tmp/"
+        self.assertTrue(taskcache._skipped("/usr/lib/python3/os.py", outside, temp))
+        self.assertFalse(taskcache._skipped("/usr/tmp/run/toy_data.txt", outside, temp))
+        self.assertTrue(taskcache._skipped("/usr/tmp/run/cache/task/x", outside, temp), "the cache in the temp folder")
+        self.assertTrue(taskcache._skipped("/tmp/copy/venv/lib/x.py", ("/tmp/copy/venv/",), "/tmp/"), "a venv in the temp folder")
 
     def test_a_task_that_stopped_with_an_exception_is_not_kept(self):
         tasks = [("toy_c", "cases_task", ())]

@@ -3,17 +3,17 @@
  * the card of the connected Electribe, the patcher puts BLECH on it, and the result goes back as KORG/<folder>/System/SYSTEM.VSB.
  * The flash is written by Korg's own update afterwards, started on the device; nothing here writes the flash.
  *
- * A patched file cannot be patched again, so the unpatched one is kept beside it as ORIGINAL.BIN the first time; every later
- * update starts from that. A file that already has BLECH is updated in place (src/blech-update.mjs) or its original rebuilt (restoreOriginal in src/patcher.mjs).
+ * Every build starts from the original firmware the patcher downloads or the user picks, never from a file on the card. A file that
+ * already has BLECH is updated in place (src/blech-update.mjs) or its original rebuilt (restoreOriginal in src/patcher.mjs).
  */
 import { BLECH } from "./protocol.mjs";
 import { text, TextError } from "./text.mjs";
 import { sha256 } from "./firmware.mjs";
 
 /**
- * What SYSTEM.VSB or ORIGINAL.BIN is made when its copy did not come back whole: this many zero bytes. The firmware has no rename and no
- * delete for these two files and FILE BEGIN cannot make an empty one, so this is the nearest to no file: Korg's own header check (no
- * "KORG") refuses it on every firmware, update-guard by its size too, and fetchUpdateFile takes it for a missing file.
+ * What SYSTEM.VSB is made when its copy did not come back whole: this many zero bytes. The firmware has no rename and no delete for
+ * this file and FILE BEGIN cannot make an empty one, so this is the nearest to no file: Korg's own header check (no "KORG") refuses it
+ * on every firmware, update-guard by its size too.
  */
 export const VOID_SIZE = 0x100;
 
@@ -36,52 +36,31 @@ export async function prepare(session) {
 }
 
 /**
- * The file the update starts from: ORIGINAL.BIN when the card has one, else SYSTEM.VSB.
- * @returns {Promise<{bytes: Uint8Array, fromOriginal: boolean}>}
- */
-export function fetchUpdateFile(session, onProgress) {
-  return session.exclusive(async () => {
-    const model = await prepare(session);
-    const kept = await session.sender.fileSize(model, true);
-    if (kept && kept !== VOID_SIZE) return { bytes: await session.sender.fileRead(kept, model, onProgress, true), fromOriginal: true };
-    const size = await session.sender.fileSize(model);
-    if (!size || size === VOID_SIZE) throw new TextError("usbupdate.noVsb");
-    return { bytes: await session.sender.fileRead(size, model, onProgress), fromOriginal: false };
-  });
-}
-
-/**
- * `bytes` as SYSTEM.VSB (`other`: ORIGINAL.BIN), then read back whole and checked by size and SHA-256. The firmware reads every block back
+ * `bytes` as SYSTEM.VSB, then read back whole and checked by size and SHA-256. The firmware reads every block back
  * already, this catches what that cannot: a send that stops halfway, a block that went to the wrong place. On any failure the file is made
  * VOID_SIZE zero bytes, so SOFTWARE UPDATE finds nothing to flash instead of a broken file, and the error goes on. There is no temp file and
  * rename: the firmware has neither (tools/patch/blech_sysex.py), and the first block at offset 0 makes the file anew anyway.
  */
-async function writeChecked(sender, bytes, model, onProgress, other = false) {
+async function writeChecked(sender, bytes, model, onProgress) {
   try {
-    await sender.fileWrite(bytes, model, onProgress, other);
-    const size = await sender.fileSize(model, other);
+    await sender.fileWrite(bytes, model, onProgress);
+    const size = await sender.fileSize(model);
     if (size !== bytes.length) throw new TextError("usbupdate.verify");
-    if (await sha256(await sender.fileRead(size, model, undefined, other)) !== await sha256(bytes)) throw new TextError("usbupdate.verify");
+    if (await sha256(await sender.fileRead(size, model)) !== await sha256(bytes)) throw new TextError("usbupdate.verify");
   } catch (e) {
-    try { await sender.fileWrite(new Uint8Array(VOID_SIZE), model, undefined, other); }
+    try { await sender.fileWrite(new Uint8Array(VOID_SIZE), model); }
     catch { /* the line is gone: the file stays short, which update-guard refuses by its size */ }
     throw e;
   }
 }
 
-/**
- * The patched file as SYSTEM.VSB; with `original` (the first time) the unpatched one goes beside it as ORIGINAL.BIN first. Each is read
- * back and checked before the next step; SYSTEM.VSB is not touched when ORIGINAL.BIN did not come back whole.
- */
-export function storeUpdateFile(session, patched, original, onProgress) {
+/** The patched file as SYSTEM.VSB, read back and checked; nothing else on the card is written. */
+export function storeUpdateFile(session, patched, onProgress) {
   return session.exclusive(async () => {
     // nothing at or under VOID_SIZE is a firmware: refused before the card is touched, so an old SYSTEM.VSB is not emptied for it
-    if (!(patched?.length > VOID_SIZE) || (original && !(original.length > VOID_SIZE))) throw new TextError("usbboot.notVsb");
+    if (!(patched?.length > VOID_SIZE)) throw new TextError("usbboot.notVsb");
     const model = await prepare(session);
-    const total = patched.length + (original?.length ?? 0);
-    if (original) await writeChecked(session.sender, original, model, done => onProgress?.(done, total), true);
-    const base = original?.length ?? 0;
-    await writeChecked(session.sender, patched, model, done => onProgress?.(base + done, total));
+    await writeChecked(session.sender, patched, model, done => onProgress?.(done, patched.length));
   });
 }
 
@@ -133,10 +112,12 @@ export function storeDoom(session, { bin, wad }, onProgress, signal) {
  * file itself, which the device refuses in any case.
  */
 export function bootFileName(input) {
-  const name = String(input ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").trim()
-    .replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, BLECH.NAME_MAX);
+  const name = cardFileName(input);
   return name && name.toUpperCase() !== "SYSTEM" ? name : null;
 }
+
+const cardFileName = input => String(input ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ß/g, "ss").trim()
+  .replace(/\s+/g, "-").replace(/[^A-Za-z0-9_-]/g, "").slice(0, BLECH.NAME_MAX);
 
 /** The device's INFO, refused with a text when it keeps no firmware files for the boot menu (an older BLECH, or the blue Electribe 2). */
 async function bootFilesReady(session) {
@@ -197,6 +178,16 @@ export function deleteBootFile(session, name) {
   });
 }
 
+/**
+ * The file a start image named `title` gets in KORG/blechtribe/Media: "<name>.bmp", the name cleaned as bootFileName does. Never splash.bmp,
+ * the card's copy of the start image in use that the start takes into the flash (tools/patch/splash_editor.py, splash_sync): that name gets
+ * "-1", and "picture" stands in when nothing is left.
+ */
+export function splashFileName(title) {
+  const name = cardFileName(title) || "picture";
+  return `${name.toLowerCase() === "splash" ? `${name}-1` : name}.bmp`;
+}
+
 /** "<name>.bmp" or "<name>.blla" as `{ name, blla }`, the parts PLUGIN BEGIN takes for a file of KORG/blechtribe/Media; null for any other. */
 export function mediaFileParts(file) {
   const m = new RegExp(`^([A-Za-z0-9_-]{1,${BLECH.NAME_MAX}})\\.(bmp|blla)$`, "i").exec(String(file ?? ""));
@@ -211,13 +202,14 @@ export function mediaOverUsb(session, file) {
   const parts = mediaFileParts(file);
   const blech = session?.device?.blech;
   if (!parts || !blech || session.sender?.disconnected || !(blech.flags & BLECH.FLAG_MEDIA_FILES)) return false;
-  return !parts.blla || session.device.model !== 0x23;
+  return !parts.blla || session.device.model !== 0x23 || !!session.device.loadingAnim;
 }
 
 /**
  * `bytes` as KORG/blechtribe/Media/<file> on the card of the connected device, where the start reads the start image (splash.bmp) and the
- * loading animation (loading.blla); a file of that name is replaced, a missing folder is made. Every block is read back by the device; at the
- * end the size is asked from the folder. On any failure the file is deleted again, so the start never reads half a file.
+ * loading animation (loading.blla) and SPLASH IMPORT lists the other .bmp files; a file of that name is replaced, a missing folder is made.
+ * Every block is read back by the device; at the end the size is asked from the folder. On any failure the file is deleted again, so the start
+ * never reads half a file.
  */
 export function storeMediaFile(session, file, bytes, onProgress) {
   return session.exclusive(async () => {

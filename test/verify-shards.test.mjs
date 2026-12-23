@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { parseOptions, shardReport, shardText } from "../tools/verify-patches.mjs";
 
 const expected = { input: "a".repeat(64), output: "b".repeat(64), set: "blech", hardware: "blue", source: "c".repeat(40) };
-const report = { format: "gelumpe-check-shard", version: 1, identity: "d".repeat(64), shard: { index: 1, count: 4 }, tasks: [], passed: true };
+const report = { format: "gelumpe-check-shard", version: 2, identity: "d".repeat(64), shard: { index: 1, count: 4 }, tasks: [], passed: true };
 
 test("a shard requires one input and an explicit result destination", () => {
   assert.deepEqual(parseOptions(["--shard", "1/4", "--output", "part.json", "input.vsb"]), {
-    files: ["input.vsb"], cases: null, merge: false, fromResults: false, shard: "1/4", output: "part.json", joinShards: null,
+    files: ["input.vsb"], cases: null, merge: false, fromResults: false, shard: "1/4", output: "part.json", joinShards: null, esxSet: null,
   });
   for (const args of [["--shard", "1/4", "input.vsb"], ["--shard", "1/4", "--output", "p", "a", "b"],
     ["--output", "p", "a"], ["--shard", "0/4", "--output", "p", "a"], ["--shard", "5/4", "--output", "p", "a"]]) {
@@ -17,7 +17,7 @@ test("a shard requires one input and an explicit result destination", () => {
 
 test("joining shard reports can check a limited case set without granting full verification", () => {
   assert.deepEqual(parseOptions(["--cases", "all", "--join-shards", "parts", "input.vsb"]), {
-    files: ["input.vsb"], cases: "all", merge: false, fromResults: false, shard: null, output: null, joinShards: "parts",
+    files: ["input.vsb"], cases: "all", merge: false, fromResults: false, shard: null, output: null, joinShards: "parts", esxSet: null,
   });
   for (const args of [["--join-shards", "parts", "a", "b"], ["--results", "--join-shards", "parts", "a"],
     ["--cases", "all", "--results", "a"], ["--shard", "1/4", "--output", "p", "--join-shards", "parts", "a"],

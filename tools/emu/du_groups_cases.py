@@ -17,7 +17,7 @@ from data_utility import DUG_STATE, SET_TITLE, goto_du_function, native_state
 LEVEL = 11
 NAMES = ('PATTERN', 'AUDIO', 'SAMPLE', 'BLECH', 'SYSTEM')
 KINDS = {42: 'EXPORT ALL CUSTOM', 3: 'EXPORT ALL PLUGINS', 43: 'EXPORT ALL EFFECTS',
-         40: 'SET INIT PATTERN', 68: 'IMPORT SAMPLE', 69: 'SAMPLE EDIT'}
+         40: 'SET INIT PATTERN', 68: 'IMPORT SAMPLE', 69: 'SAMPLE EDIT', 75: 'EXPORT PCM'}
 NATIVE_TITLES = ('EXPORT PATTERN', 'EXPORT ALL PATTERN', 'IMPORT PATTERN', 'IMPORT ALL PATTERN',
                  'INITIALIZE PATTERN', 'EXPORT AUDIO', 'EXPORT P.SET AUDIO', 'EXPORT CHAIN AUDIO',
                  'IMPORT SAMPLE', 'EXPORT SAMPLE', 'EXPORT ALL SAMPLE', 'CARD FORMAT', 'FACTORY RESET', 'SOFTWARE UPDATE')
@@ -30,7 +30,7 @@ def entry(name, ok, detail):
 def groups():
     pages = mc.du_pages()
     return [list(range(5)) + ([128 | 40] if 'SET INIT PATTERN' in pages else []),
-            [5, 6, 7], [128 | 68, 128 | 69] if mc.US_PAGE else [8, 9, 10],
+            [5, 6, 7], [128 | 68, 128 | 69] + [128 | 75] * mc.PCM_PAGE if mc.US_PAGE else [8, 9, 10],
             [128 | kind for kind in (42, 3, 43) if KINDS[kind] in pages],
             [mc.DU_FUNCS - 3, mc.DU_FUNCS - 2, mc.DU_FUNCS - 1]]
 
@@ -152,6 +152,7 @@ def native_cases(payload, flash=None):
                  'INITIALIZE PATTERN', 'EXPORT AUDIO', 'EXPORT P.SET AUDIO',
                  'EXPORT CHAIN AUDIO', 'CARD FORMAT', 'FACTORY RESET', 'SOFTWARE UPDATE') + (() if synth else ('IMPORT SAMPLE', 'EXPORT SAMPLE')):
         dev = mc.boot(payload, flash, adapter=True, seconds=4.0 if synth else 1.2, files={**mc.CARD_FOLDER, '/KORG/blechtribe/Sample/e2sSample.all': sampleset.build({500: ('ONE', 120), 501: ('TWO', 160)})})
+        mc.after_loading_animation(dev)
         titles = Titles(dev)
         code = native_state(dev, name)
         group, index = next((g, codes.index(code)) for g, codes in enumerate(groups()) if code in codes)
@@ -197,6 +198,7 @@ def native_cases(payload, flash=None):
     if synth:
         sample_flash = flash if flash is not None else sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
         dev = mc.boot(payload, sample_flash, adapter=True, seconds=4.0, files={**mc.CARD_FOLDER, '/KORG/blechtribe/Sample/e2sSample.all': sampleset.build({500: ('ONE', 120), 501: ('TWO', 160)})})
+        mc.after_loading_animation(dev)
         titles = Titles(dev)
         reached = open_entry(dev, 2, 1)
         mc.press(dev, 'menu', wait=.4)
@@ -209,7 +211,7 @@ def native_cases(payload, flash=None):
         up = current(dev, titles)
         out.append(entry('blue_sample_edit', reached and inside == (mc.MENU, 10, (0, 10), 'SELECT SAMPLE')
                          and next_page == (mc.MENU, 10, (1, 10), 'START POINT')
-                         and back == (mc.MENU, mc.LEVEL_DU, (1, 2), 'SAMPLE EDIT')
+                         and back == (mc.MENU, mc.LEVEL_DU, (1, len(groups()[2])), 'SAMPLE EDIT')
                          and up == (mc.MENU, LEVEL, (2, 5), 'SAMPLE') and not dev.m.asserts,
                          (inside, next_page, back, up, dev.m.asserts)))
     return out
@@ -310,6 +312,7 @@ def same_files_cases(payload, flash=None):
         refused = []
         for grouped in (False, True):
             dev = mc.boot(payload, flash, files=files, adapter=True, seconds=4.0 if synthaddr.is_synth(payload) else 1.2)
+            mc.after_loading_animation(dev)
             if name == 'EXPORT ALL CUSTOM':
                 if grouped:
                     open_entry(dev, 3, 0)
@@ -336,4 +339,37 @@ def same_files_cases(payload, flash=None):
         done = all(writes) or (name == 'EXPORT ALL SAMPLE' and all(refused) and not any(writes))
         out.append(entry('same_files_' + name.lower().replace(' ', '_'), results[0][0] == results[1][0] and done and not results[0][1] and not results[1][1],
                          {'files': results, 'write_calls': writes, 'refused': refused}))
+    return out
+
+
+PCM_FILE = '/KORG/blechtribe/PCM/PCM.VSB'
+
+
+def pcm_export_cases(payload):
+    """EXPORT PCM (the blue): the file is the bank of the flash behind Korg's header, as the red's boot menu reads it
+    (boot_menu_cases.py), a flash without a bank and a missing card write nothing, and the flash stays as it was."""
+    mc.for_build(payload)
+    if not mc.PCM_PAGE:
+        return []
+    out = []
+    bank = sp.build_bank(sp.synthetic_waves())
+    for name, sounds, card, said in (('writes_the_bank', bank, True, 'exported'), ('without_a_bank', None, True, 'no blue sounds')):
+        dev = mc.boot(payload, sp.blank_synth_flash(machine, sounds), adapter=True, seconds=4.0, card=card)
+        mc.after_loading_animation(dev)
+        opened = open_entry(dev, 2, 2)
+        page = (mc.text(dev, mc.S_TITLE), mc.text(dev, mc.S_LINE3))
+        before = bytes(dev.m.flash.mem)
+        mc.press(dev, 'menu', wait=.5)
+        waited = .5
+        while not mc.text(dev, mc.S_VALUE) and waited < 60:      # "Working..." stands meanwhile, the 8 MiB take their time on the card
+            dev.run(.5)
+            waited += .5
+        shown = mc.text(dev, mc.S_VALUE)
+        volume = fat32.Volume(bytes(dev.m.mmc.card.medium.data))
+        files = {path: volume.read(path) for path, item in volume.walk() if not item.is_dir and '/PCM/' in path}
+        volume.close()
+        wrote = files.get(PCM_FILE)
+        same = wrote is not None and sp.bank_of(wrote) == bank and wrote[:18] == b'KORG SYSTEM FILEE2' and wrote[0x3C:0x40] == struct.pack('<I', len(bank))
+        out.append(entry('export_pcm_' + name, opened and page == ('EXPORT PCM', mc.PRESS) and shown == said and (same if sounds else not files)
+                         and bytes(dev.m.flash.mem) == before and not dev.m.asserts, (page, shown, waited, {k: len(v) for k, v in files.items()}, same, dev.m.asserts)))
     return out

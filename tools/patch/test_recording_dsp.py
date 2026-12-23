@@ -65,7 +65,7 @@ class RecordingDspTests(unittest.TestCase):
         self.assertEqual((blocks[-2][3], blocks[-2][4], blocks[-2][6]), (rec.CODE, rec.PROGRAM_SIZE, self.program['code']))
         self.assertEqual((blocks[-1][2], blocks[-1][3], blocks[-1][4]), (0x8001, 0xFFA00000, 0))
         self.assertEqual(manifest['ram'], [])
-        self.assertEqual((manifest['dspMemory'][0]['at'], manifest['dspMemory'][0]['length']),
+        self.assertEqual((manifest['dspRam'][0]['at'], manifest['dspRam'][0]['length']),
                          ('0x01F12000', rec.PROGRAM_SIZE))
         self.assertLessEqual(rec.APPEND + rec.PROGRAM_SIZE + 16, rec.RESERVE_END)
         self.assertEqual(len(out), len(self.raw))

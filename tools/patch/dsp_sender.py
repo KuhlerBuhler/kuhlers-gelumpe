@@ -47,7 +47,7 @@ HEADER = 0x100
 RAM = 0xC0000000
 VSB_SIZE = 0x200100
 
-CODE_AT = 0xC01DC000            # FF in all three builds, in the 128 KiB kept for code (docs/patcher.md), behind the runtime's third code area (MORE5_END)
+CODE_AT = 0xC01DC000            # FF in all three builds, in the 128 KiB kept for code (docs/patcher.md), in front of the power-off animation (power_off.py:PLAY_AT)
 CODE_END = 0xC01DC300
 
 SENDER = 0xC00146B4             # Korg's sender: push {fp, lr}

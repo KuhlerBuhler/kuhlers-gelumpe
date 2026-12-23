@@ -52,11 +52,11 @@
   }
  ],
  "sources": {
-  "tools/patch/recording_dsp.py": "6ca2b1c89343f950ead0ee5fa3f2b0d250ada11cf5289f6a73db655fbc9f20f9",
+  "tools/patch/recording_dsp.py": "4f6e9f90010abc7d1d7b2c62b461c800f22602e1587802c2adff8772aee7bafe",
   "tools/patch/recording_dsp.s": "be597378a3d444dab9d70f7befd16cc42babae13d58355ef5455de31cd260c4a"
  },
  "ram": [],
- "dspMemory": [
+ "dspRam": [
   {
    "at": "0x01F12000",
    "length": 276,

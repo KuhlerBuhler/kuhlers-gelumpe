@@ -6,7 +6,8 @@ This page is the English edition of [patcher.md](patcher.md). The German page is
 reference and carries the developer detail: the full patch table, the hook registry, the start sequence and
 the measurements. This page covers what a user needs and links to the German page for the rest. The
 editor is in German, so button labels appear here in German with a translation. Evidence lives in
-[`docs/messungen/`](messungen/README.md) (German); what is only derived is marked as such.
+[`docs/messungen/`](messungen/README.md) (German); what is only derived is marked as such. Patches for the OS of the
+[ESX-1](glossary.en.md#esx-1) are in [esx-patcher.md](esx-patcher.md) (German).
 
 ## What the patcher does
 
@@ -17,11 +18,6 @@ on the card ([plugins](plugins.en.md)), not as part of the firmware file.
 
 The "Patcher" page in the editor does all of it in the browser. You drop your own `SYSTEM.VSB` on it, choose
 what to patch, wait for the check and download the result.
-
-For Hacktribe, the patcher can restore Slicer to master slot 10 when you also select the original red
-`SYSTEM.VSB` 2.02. Big Hall is kept at the end of the master effects. Patterns using slot 10 will play
-Slicer instead; they are not rewritten. The files stay on your computer. The exchange is covered by tests,
-but has not been tested on a device.
 
 ### What is built, and where it was tested
 
@@ -94,7 +90,8 @@ The set is `data/patches/blech.json` (for Korg's blue 2.02: `blech-synth.json`).
 | User samples on the blue | the card's `Sample/e2sSample.all` is loaded at power-on as oscillators in the group `[User]` on the blue, up to 64 samples, plus DATA UTILITY > SAMPLE > IMPORT SAMPLE (folders like Korg's browser) and SAMPLE EDIT with ONE SHOT and REVERSE. From 1.5, no device test |
 | KNOB LEDS | BLECH menu CUSTOMIZATION > LED > KNOB LEDS turns off the LEDs behind the knobs. |
 | Patterns folder | EXPORT/IMPORT PATTERN and ALL PATTERN work in `KORG/blechtribe/Patterns/`; IMPORT SAMPLE keeps its own [WAV folder](messungen/2026-12-09-import-browser-pfad.md) (German); the start loads no pattern file, a backup comes back only through IMPORT ALL PATTERN. Red, from 1.5, no device test |
-| Media folder | the loading animation `Media/loading.blla` is read from `KORG/blechtribe/Media/` at start, so changing it no longer needs a new `SYSTEM.VSB`. With the Electribe on USB the app writes `splash.bmp` and `loading.blla` there without a card reader (INFO flag `0x8000`; the blue takes only `splash.bmp`). Red; from 1.5, USB checked in the emulator only |
+| Media folder | the loading animation `Media/loading.blla` is read from `KORG/blechtribe/Media/` at start, so changing it no longer needs a new `SYSTEM.VSB`. With the Electribe on USB the app writes start images (`<name>.bmp`, picked on the device with SPLASH IMPORT) and `loading.blla` there without a card reader (INFO flag `0x8000`; the blue takes `loading.blla` when its firmware has the loading animation). Red and blue; from 1.5, USB checked in the emulator only |
+| Power-off animation | the device plays `KORG/blechtribe/Media/poweroff.blla` once when it is switched off, at most 3 seconds; without the file or without a card Blechy waves for 1 second. The app makes it under Design ([format, German](hintergrund/ladeanimation.md#ausschaltanimation)). Red and blue; from 1.5, no device test |
 | Card folder `blechtribe` | the device reads `KORG/blechtribe/` instead of `KORG/hacktribe/` (or `KORG/electribe sampler/` on Korg's original) |
 | BLECHTRIBE start image | the BLECHTRIBE splash screen |
 | Theme | own fonts and symbols for the display ([background, German](hintergrund/blech-theme.md)); a data-only patch |
@@ -104,7 +101,8 @@ All of them apply together. The page applies them in the browser, and the result
 
 ### Which firmware you can start from
 
-The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black),
+The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black; a fifth card below, the ESX-1, leads to its own way, see
+[esx-patcher.md](esx-patcher.md#die-seite-patcher), German),
 "Which firmware runs on it?" (Original, Hacktribe, BLECHTRIBE, BLECHTRIBE + Hacktribe) and "What do you want?" with the
 goals that can be reached from there (`goalsFor` in `src/patcher.mjs`). From the original: BLECHTRIBE or BLECHTRIBE +
 Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, the same BLECHTRIBE (with or
@@ -264,12 +262,12 @@ The runtime's code sits in two sections that `tools/patch/script_hooks.py` build
 |---|---|---|---:|---:|
 | MORE3, section 1 | `0xC0150300` to `LANG` (`0xC016DC00`) | VM, hooks, card, menu, display, store, hardware, sample edit and everything not in section 2 | 10,316 bytes | 19,076 bytes |
 | MORE4, section 2 | `0xC014B400` to `0xC014EE00` | the rarely run files: `script_hsv`, `script_seq`, `script_init`, `script_objects`, `script_led`, `script_audio` and the spectrum code (`code2_files` in `build()`) | 500 bytes | 5,452 bytes |
-| MORE5, section 3 | `0xC01D8000` to `0xC01DC000` | the native recording: `recording_card`, `recording_format`, `recording_capture_apps`, `recording_command`, `recording_ui` (blue `recording_ui_synth`) and the recording hook (`code3_files` in `build()`) | 6,612 bytes | 6,948 bytes |
+| MORE5, section 3 | `0xC01E0000` to `0xC01E4000` | the native recording: `recording_card`, `recording_format`, `recording_capture_apps`, `recording_command`, `recording_ui` (blue `recording_ui_synth`) and the recording hook (`code3_files` in `build()`) | 6,612 bytes | 6,948 bytes |
 | Language window `LANG` | `0xC016DC00` to `0xC0170000` | `lang-de`, 9 KiB, 7,760 bytes used (Hacktribe) | | |
 
 New code goes into the source that needs it; the file list `files` in `build()` fills section 1, `code2_files` section 2, `code3_files` section 3. When one runs over, the build stops with "the code area runs over", "the second code area runs over" or "the third code area runs over". `0xC0148880` to `0xC014EE00` is `FF` in all three originals (runs in `data/patch-ram.mjs`); the update guard's code starts at `0xC014EE00`. The start of the run is not free, though: on Hacktribe it holds the groove table (file `0x143C00`, 96 slots of `0x140`, up to `0xC014B300`), whose empty slots are only `FF` and which users fill (`userDataRanges()`), and on red `grooves-scales` and `egg-sample` fill the run up to `0xC0149398`. So section 2 starts at `0xC014B400`; `test/patch-file.test.mjs` checks that no patch writes into user data. The same neighbourhood already runs code on the device (`ht-osc`, `beat-eighth`, `last-pattern` from `0xC014F000`). Not touched: `CODE_START` (`0xC01A6000`, owned by the loading animation) and the 19 KiB `0xC019A400` to `0xC019F000` (sample swap and SysEx).
 
-RAM state behind DECLICK (state only, no code), one slot per feature so no two take the same address: `DUG_STATE` (64 bytes, DATA UTILITY groups) and `PREVIEW` (256 bytes, IMPORT SAMPLE preview), then the rest up to `0xC018FEF8` as a reserve (`ram_areas()`); the last 8 bytes up to `0xC018FF00` hold the card driver lock (`CARD_LOCK`, `script_card_lock.s`). A feature replaces its slot in `ram_areas()` with its own `area()` entry at the same address and the same end or shorter; it only grows by moving the reserve behind it, never over the neighbouring slot.
+RAM state behind DECLICK (state only, no code), one slot per feature so no two take the same address: `DUG_STATE` (64 bytes, DATA UTILITY groups) and `PREVIEW` (256 bytes, IMPORT SAMPLE preview), then the rest up to `0xC018FE54` as a reserve (`ram_areas()`), then the state of IFX sleep (`IFX_QUIET`, 160 bytes, `script_ifx_quiet.s`), then one word for the firmware write time of a frame that does not count against a plugin's time budget (`WRITE_CLOCK`, `script_media.s`); the last 8 bytes up to `0xC018FF00` hold the card driver lock (`CARD_LOCK`, `script_card_lock.s`). A feature replaces its slot in `ram_areas()` with its own `area()` entry at the same address and the same end or shorter; it only grows by moving the reserve behind it, never over the neighbouring slot.
 
 ### RAM of the patches
 
@@ -283,6 +281,10 @@ patch names it next to `changes` (fields in `src/patch.mjs`):
 - `shares`: a word inside another patch's area that this one reads or writes (`with` is the owner's id). It has to lie
   wholly in an area the owner lists in `ram`; without the owner (the patch is applied alone) it only has to stay clear of
   other areas and written bytes. Today `mfx-switch` and `load-bar` share words of the plugin runtime's menu state.
+- `dspRam`: memory of the patch in the DSP address space, also with `at`, `length`, `what` and `source`. It is checked
+  apart from the ARM RAM. An area has to lie wholly in a measured free run from `data/dsp-ram.mjs` and must not overlap
+  another DSP owner. The fixed state of the tube curve and of stage 2 is listed there with its owner; the gaps between
+  them are not reserved by that.
 
 RAM above the image is used by two patches, both in `0xC274F000` to `0xC4000000` (`HIGH_RUNS` in
 `data/patch-ram.mjs`): the sample swap (buffers up to `0xC276F000`, upper cache from `0xC278F000`) and, between them,
@@ -291,7 +293,7 @@ firmware keeps its stacks lower (SP `0xC177FDFC`), and in the emulator the blue 
 `0xC274F000` over start, PLAY and STOP (source: measured in the emulator, not checked on a blue device). The pool needs
 no start value: the runtime fills every entry and all variables with zero when it loads a plugin.
 
-`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. From `0xC01D8000` lies the third code section of the runtime (up to `0xC01DC000`), behind it the DSP sender (`0xC01DC000` to `0xC01DC300`, `tools/patch/dsp_sender.py`). In front of `BOOT_AT` sits the code with which the SysEx commands read the recordings (`REC_AT`, `0xC01F5800` to `0xC01F5C00`). The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and of the Media files, and FOLDER LIST (`tools/patch/blech_sysex.py`). The space between is free.
+`0xC01D7000` to `0xC01F7000` (128 KiB in the FF block of the image) is meant for code. `voice-refresh` uses its start: code up to `0xC01D7240`, behind it its state (`0xC01D7240`, 64 bytes) and its table (`0xC01D7400`, `0x700` bytes), both listed in `ram`. From `0xC01D8800` sits the DSP program of IFX sleep (1228 bytes, bytes the `script-runtime` writes and uploads to the DSP at start). From `0xC01DC000` lies the DSP sender (`0xC01DC000` to `0xC01DC300`, `tools/patch/dsp_sender.py`). In front of `BOOT_AT` sits the code with which the SysEx commands read the recordings (`REC_AT`, `0xC01F5800` to `0xC01F5C00`). From `0xC01E0000` lies the third code section of the runtime, the native recording (up to `0xC01E4000`). The sample swap takes its end, `0xC01F6000` to `0xC01F7000` (`SEEK_CODE`), and lists the unused rest of that piece in `ram`. Right before it sits the fourth section of the SysEx commands (`BOOT_AT`, `0xC01F5C00` to `0xC01F6000`): name and path of the extra firmware and of the Media files, and FOLDER LIST (`tools/patch/blech_sysex.py`). Between them lies the loading animation's section for every build (`0xC01D8000` to `0xC01D8800`, `BAR_CODE` in `tools/patch/load_bar.py`) and the player of the power-off animation (`0xC01DE000` to `0xC01DE200`, `tools/patch/power_off.py`), the rest is free.
 
 The block of Blechy at `0xC0184000` is not in `ram`: it is among the bytes the file writes (`changes`), and the runtime only reads it.
 What a patch writes into firmware objects it does not own (the display buffer, the ring to the panel) is not
@@ -350,12 +352,13 @@ power-on) is your first resort.
 
 **Over USB.** With an Electribe running BLECHTRIBE on the cable, step 4 offers "Über USB aufs Gerät schreiben" (write to
 the device over USB) next to saving and the download, for every goal, back to the original too. `storeUpdateFile` in
-`src/usb-update.mjs` puts the copy as `SYSTEM.VSB` into the running firmware's folder, the first time Korg's unpatched
-file as `ORIGINAL.BIN` beside it, reads both back and checks size and SHA-256. The message then names the way to
+`src/usb-update.mjs` puts the copy as `SYSTEM.VSB` into the running firmware's folder, reads it back and checks size
+and SHA-256. Nothing else goes onto the card: every build starts from the original firmware the patcher downloads or
+you pick. The message then names the way to
 SOFTWARE UPDATE on the device. When the wizard says Korg's firmware or Hacktribe runs, the button is not there: that
 firmware takes no file over USB.
 
-**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The name rule holds only for writing and deleting over USB: the boot menu starts every `.VSB` in the folder whatever its name, also one copied with a card reader. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device. Without the app and without a card reader the same works from the command line: `python3 tools/device/usbfile.py boot put NAME FILE.VSB` puts the file there as `<NAME>.VSB`, `boot list` shows the VSB files of the folder, `boot delete NAME` deletes one. Like the app it checks the name, the size (exactly 0x200100 bytes) and the INFO flag, and deletes the file again on any error (test: `tools/device/test_usbfile.py`).
+**As an extra firmware for the boot menu.** With a red Electribe running BLECHTRIBE on the cable, step 4 can also put the checked copy on the card under a name, as `KORG/blechtribe/System/<NAME>.VSB` next to `SYSTEM.VSB`. The name has 1 to 16 letters, digits, `-` or `_`, and is never `SYSTEM`. The list below shows the firmware files on the card with their size, and deletes them; `SYSTEM.VSB` always stays. Every block is read back from the card, then the app compares the size and deletes the file again on any error. Hold MENU at power-on and the [boot menu](hintergrund/boot-menue.md) (German) starts it in RAM, the installed firmware stays. The red also starts a blue firmware there when the sounds of the blue are on the card as `KORG/blechtribe/PCM/PCM.VSB`. The name rule holds only for writing and deleting over USB: the boot menu starts every `.VSB` in the folder whatever its name, also one copied with a card reader. The blue has no boot menu, so the section stays hidden there. Measured in the emulator (`sysex_cases.py`, group `boot_file_cases`), open on the device. Without the app and without a card reader the same works from the command line: `python3 tools/device/usbfile.py boot put NAME FILE.VSB` puts the file there as `<NAME>.VSB`, `boot list` shows the VSB files of the folder, `boot delete NAME` deletes one. Like the app it checks the name, the size (exactly 0x200100 bytes) and the INFO flag, and deletes the file again on any error (test: `tools/device/test_usbfile.py`).
 
 **Trying it first in the emulator.** The button "Ich hab angst dass mein Gerät kaputt geht" ("I am afraid my device will break") puts your copy on the
 virtual card as the update file and inserts the card; your own file (Hacktribe) runs in the emulator. In

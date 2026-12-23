@@ -65,6 +65,8 @@ class NativeSysex:
         boot_at, boot_code = b.build_boot_code()   # path_high, which the takes' path goes through
         self.uc.mem_write(boot_at, boot_code)
         self.rec_at, self.rec_code = b.build_rec_code()
+        boot_at, boot_code = b.build_boot_code()
+        self.uc.mem_write(boot_at, boot_code)
         self.uc.mem_write(b.TABLE_AT, table if table is not None else protection(build))
         self.build = build
         self.message, self.panel, self.folder_at = 0xc0100000, 0xc0101000, 0xc0102000
