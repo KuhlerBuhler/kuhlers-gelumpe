@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the splash editor patch (docs/ideen.md idea 35) for firmware 2.02 with Hacktribe.
 
 The patch adds a page SPLASH SCREEN to the Global screen, index 20, behind

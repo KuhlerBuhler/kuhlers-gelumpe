@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A streaming canonical entry from the firmware parser's descriptor and an open WAV file."""
 PCM_MAX = 0x1900000 - 32     # the DSP's user bank (25 MiB) less the swap's guard, as SAMPLE_MAX in src/sample-file.mjs
 

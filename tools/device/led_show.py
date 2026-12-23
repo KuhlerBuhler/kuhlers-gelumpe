@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Light Electribe LEDs through the firmware's own LED function.
 
 RAM only: a 60-byte stub goes to 0xC1000000 (the Hacktribe upload area), runs

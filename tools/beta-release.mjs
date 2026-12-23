@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { BETA_TAG, betaVersion, updaterFiles, updaterManifest } from "./release-lib.mjs";
+import { BETA_TAG, UNICORN_SOURCE, betaVersion, updaterFiles, updaterManifest } from "./release-lib.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -119,7 +119,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       process.exit(1);
     }
     const dir = resolve(folder);
-    const names = readdirSync(dir).filter(n => n.includes(`_${version}_`));
+    const names = readdirSync(dir).filter(n => n.includes(`_${version}_`) || UNICORN_SOURCE.test(n));
     const updater = updaterFiles(names, version);
     for (const f of updater.found) console.log(`  ok  ${f.name}  (Update ${f.platform})`);
     if (updater.missing.length) {

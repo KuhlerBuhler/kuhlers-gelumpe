@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """BLECH's FILE READ and FILE BEGIN over USB (tools/patch/blech_sysex.py): the update file on the card, or ORIGINAL.BIN beside it,
 or the effect collection KORG/blechtribe/Presets/e2sFx.all, and the native recording's takes in SD:Recordings (read only).
 

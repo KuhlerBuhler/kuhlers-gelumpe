@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the ht-osc patch (Hacktribe oscillators on the free slots, docs/messungen/2026-11-08-ht-osc-freie-plaetze.md) for Korg's own 2.02.
 
 Korg's red firmware names its slots from a table of 421 entries (0xC00D9AB0, slots 0 to 420); the slots 421 to 499 (display

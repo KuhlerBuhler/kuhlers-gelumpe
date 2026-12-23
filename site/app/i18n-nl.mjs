@@ -62,6 +62,7 @@ export default {
   "settings.emulator.title": "Emulator",
   "settings.emulator.hint": "Crasht de emulator of start hij niet, stuur ons dan zijn logboek. Daarin staat waarom.",
   "settings.emulator.share": "Logboek delen",
+  "settings.licences": "Bronnen en licenties",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "Vindt de app je Electribe niet? Hier zie je welke MIDI-poorten hij ziet. Kopieer het rapport en post het op Discord.",
   "settings.midi.rescan": "Opnieuw inlezen",

@@ -15,11 +15,10 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { ROOT, data, modules, native } from "./bundle-files.mjs";
+import { ROOT, data, modules, native, unicorn as UNICORN, withoutOpenssl } from "./bundle-files.mjs";
 import { ensureRuntimePatches } from "../patch/ensure-runtime.mjs";
 
 const PYTHON = { version: "3.14.11", sha256: "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4" };
-const UNICORN = { version: "2.1.4", commit: "8028ec436f2d9376525352dd38ed9ed6b9f6be10" };
 const API = 24;             // minSdk of the app, and what python.org's package is built for
 const PAGE = 16384;         // Android devices with 16 KB pages load nothing aligned to less
 
@@ -94,13 +93,13 @@ const files = dir => readdirSync(dir, { recursive: true, withFileTypes: true }).
 ensureRuntimePatches({ log: message => console.log(message) });
 const prefix = await python();
 const major = PYTHON.version.split(".").slice(0, 2).join(".");
-for (const lib of [`libpython${major}.so`, "libcrypto_python.so", "libssl_python.so", "libsqlite3_python.so"]) cpSync(`${prefix}/lib/${lib}`, `${libs}/${lib}`);
+for (const lib of [`libpython${major}.so`, "libsqlite3_python.so"]) cpSync(`${prefix}/lib/${lib}`, `${libs}/${lib}`);
 cpSync(unicorn(), `${libs}/libunicorn.so`);
 native.forEach(helper);
 run(`${bin}/aarch64-linux-android${API}-clang`, ["-O2", "-shared", "-fPIC", `-Wl,-z,max-page-size=${PAGE}`, "-I", `${prefix}/include/python${major}`,
   "-o", `${libs}/libgelumpe_starter.so`, `${main}/cpp/starter.c`, "-L", libs, `-lpython${major}`]);
 
-const leftOut = new RegExp(`/python${major}/(test|idlelib|tkinter|turtledemo|ensurepip|config-[^/]+)(/|$)|/__pycache__(/|$)`);
+const leftOut = new RegExp(`/python${major}/(test|idlelib|tkinter|turtledemo|ensurepip|config-[^/]+)(/|$)|/__pycache__(/|$)|/lib-dynload/(${withoutOpenssl.join("|")})\\.`);
 cpSync(`${prefix}/lib/python${major}`, `${stage}/lib/python${major}`, { recursive: true, filter: f => !leftOut.test(f) });
 
 // Unicorn's Python part from its wheel; the library in it is for this computer and stays out.
@@ -115,7 +114,7 @@ for (const dir of modules) readdirSync(ROOT + dir).filter(f => f.endsWith(".py")
 data.forEach(([source]) => put(source));
 native.forEach(put);
 
-const shared = [...files(libs).filter(f => /lib(python|crypto_|ssl_|sqlite3_|unicorn|gelumpe_)[^/]*\.so$/.test(f)), ...files(`${stage}/lib`).filter(f => f.endsWith(".so"))];
+const shared = [...files(libs).filter(f => /lib(python|sqlite3_|unicorn|gelumpe_)[^/]*\.so$/.test(f)), ...files(`${stage}/lib`).filter(f => f.endsWith(".so"))];
 run(`${bin}/llvm-strip`, ["--strip-unneeded", ...shared]);
 for (const lib of shared) {
   const loads = read(`${bin}/llvm-readelf`, ["-lW", lib]).split("\n").filter(l => /^\s+LOAD\s/.test(l)).map(l => Number(l.trim().split(/\s+/).at(-1)));

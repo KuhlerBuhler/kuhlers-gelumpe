@@ -372,6 +372,14 @@ test("the settings page names the app's version in the app, and has no such line
   assert.equal(await app.locator("#cee-version").textContent(), "App-Version 1.2.0");
 });
 
+test("the settings page shows the licences inside the page", async () => {
+  const page = await h.page();
+  await page.goto(`${h.url}#settings`);
+  await page.click("#cee-licences summary");
+  await page.waitForFunction(() => document.getElementById("cee-licence-text").textContent.includes("Unicorn Engine"));
+  assert.match(await page.locator("#cee-licence-text").textContent(), /GNU GENERAL PUBLIC LICENSE[\s\S]*Version 2, June 1991/);
+});
+
 test("the welcome: title and its two ways on in the first screen, cards to what GELUMPE holds", async () => {
   const page = await h.page();
   await page.setViewportSize({ width: 1280, height: 800 });

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Stream a native sample snapshot into the journalled slot writer.
 
 The caller owns the file lease, pins the sample and supplies 0x10600 bytes

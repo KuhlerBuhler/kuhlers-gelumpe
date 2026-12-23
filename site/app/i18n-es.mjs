@@ -61,6 +61,7 @@ export default {
   "settings.emulator.title": "Emulador",
   "settings.emulator.hint": "Si el emulador se cierra solo o no arranca, envíanos su registro. Ahí está el motivo.",
   "settings.emulator.share": "Compartir registro",
+  "settings.licences": "Fuentes y licencias",
   "settings.midi.title": "MIDI",
   "settings.midi.hint": "¿La app no encuentra tu Electribe? Aquí ves qué puertos MIDI detecta. Copia el informe y publícalo en Discord.",
   "settings.midi.rescan": "Volver a leer",

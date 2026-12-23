@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the pattern switch patch (docs/ideen/46-patternwechsel-bestaetigung.md) for firmware 2.02 with Hacktribe.
 
 While a pattern plays, the wheel only browses: the firmware already shows the chosen pattern as

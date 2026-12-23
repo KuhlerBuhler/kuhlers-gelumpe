@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the dice patch (docs/messungen/2026-10-16-wuerfeln.md, docs/ideen/29-wuerfeln.md) for firmware 2.02 with Hacktribe and Korg's own 2.02.
 
 SHIFT + PART ERASE writes a new melody into the part that is selected, on the device, in the pattern in RAM:

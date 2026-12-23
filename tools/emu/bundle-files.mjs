@@ -8,6 +8,10 @@ const list = JSON.parse(readFileSync(new URL("bundle-files.json", import.meta.ur
 export const modules = list.modules;
 export const native = list.native;
 export const desktopNative = list.desktopNative;
+/** { version, commit } */
+export const unicorn = list.unicorn;
+/** OpenSSL's modules stay out of every bundle: its Apache licence does not go with GPL-2.0-only. hashlib has its own code for our hashes. */
+export const withoutOpenssl = ["_ssl", "_hashlib"];
 /** [source, folder in the frozen bundle] */
 export const data = list.data.flatMap(([source, target]) => {
   const glob = /^(.+)\/\*(\.\w+)$/.exec(source);

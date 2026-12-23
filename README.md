@@ -288,6 +288,18 @@ VERSION steht dann zum Beispiel "BLECH 1.5 BETA"). Patch-Dateien aus dem Discord
 - Schaltest du den Schalter wieder aus, bleibt die Beta drauf, bis eine fertige Version erscheint, die neuer ist. Die
   kommt dann von selbst. Zurück auf eine ältere Version geht es nur, wenn du sie von Hand installierst.
 
+### Android (Beta)
+
+Für Android gibt es die App als Beta: auf der Releases-Seite bei der Version "beta" die Datei, die auf `_arm64.apk` endet.
+Android fragt beim ersten Mal, ob du Apps aus dieser Quelle installieren willst. Patcher, Firmware-Prüfung und Emulator
+laufen auf dem Handy, ein Rechner ist dafür nicht nötig.
+
+- Du brauchst ein Handy oder Tablet mit 64-Bit-ARM-Prozessor. Ausprobiert ist es bisher nur auf einem Samsung-Handy mit
+  Android 17.
+- Die Electribe per USB am Handy ist noch nicht getestet.
+- Eine neue Beta installierst du von Hand über die alte, Karte und Flash des Emulators bleiben dabei. Deinstallierst du
+  die App, sind sie weg.
+
 ## Schnellstart aus den Quellen
 
 **Im Browser.** Du brauchst Node.js 20 oder neuer, für den Emulator Python 3.10 oder neuer.

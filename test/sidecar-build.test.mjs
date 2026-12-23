@@ -5,7 +5,7 @@ import { posix } from "node:path";
 import { spawnSync } from "node:child_process";
 import { emuPython } from "./support/emu.mjs";
 import { fileURLToPath } from "node:url";
-import { data, desktopNative, modules as folders, native } from "../tools/emu/bundle-files.mjs";
+import { data, desktopNative, modules as folders, native, unicorn, withoutOpenssl } from "../tools/emu/bundle-files.mjs";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
 // module puts on sys.path and the build leaves out is a module missing at run time, and every export check fails.
@@ -257,4 +257,30 @@ test("the cases read their data from a bundle laid out as PyInstaller's onefile 
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("nothing that runs in the emulator's process is under GPL-3.0, and OpenSSL stays out of both builds", () => {
+  const shipped = [...folders.flatMap(folder => readdirSync(root + folder).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `${folder}/${f}`)),
+    ...native, "src-tauri/gen/android/app/src/main/cpp/starter.c", "src-tauri/gen/android/app/src/main/java/de/kbproductions/gelumpe/EmulatorService.kt"];
+  assert.deepEqual(shipped.filter(rel => /SPDX-License-Identifier: GPL-3/.test(read(rel))), [], "parts of Unicorn are GPL-2.0-only");
+  assert.deepEqual(withoutOpenssl, ["_ssl", "_hashlib"]);
+  assert.equal(read(`${emu}/build-sidecar.mjs`).split('...withoutOpenssl.flatMap(name => ["--exclude-module", name])').length, 3, "both sidecars");
+  assert.doesNotMatch(read(`${emu}/build-android.mjs`), /libcrypto|libssl/);
+});
+
+test("the modules the emulator loads from other folders say that they are GPL-2.0", () => {
+  const patch = readdirSync(`${root}tools/patch`).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `tools/patch/${f}`);
+  const loaded = [...serviceModules().filter(rel => !rel.startsWith(`${emu}/`)), ...patch];
+  assert.ok(loaded.includes("tools/patch/synthaddr.py"), "the module walk reaches tools/patch");
+  // artifacts.py: NOTICE, "Other GPL files outside tools/emu".
+  const wrong = loaded.filter(rel => rel !== "tools/doom/artifacts.py" && !/^# SPDX-License-Identifier: GPL-2\.0-(only|or-later)$/m.test(read(rel)));
+  assert.deepEqual(wrong, []);
+});
+
+test("the licence page names the Unicorn the apps ship, and every beta and release brings its source", () => {
+  const page = read("site/licences.txt");
+  assert.ok(page.includes(`Unicorn Engine ${unicorn.version}, unmodified`) && page.includes(`unicorn-${unicorn.version}-source.tar.gz`));
+  assert.match(read(`${emu}/requirements.txt`), new RegExp(`^unicorn==${unicorn.version.replaceAll(".", "\\.")}$`, "m"));
+  assert.match(read(".github/workflows/beta.yml"), /unicorn-source\.mjs dist-beta\n[\s\S]*beta-release\.mjs publish dist-beta/);
+  assert.match(read(".github/workflows/release.yml"), /unicorn-source\.mjs dist-release\n[\s\S]*release\.mjs dist-release/);
 });

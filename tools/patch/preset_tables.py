@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the preset-tables patch: room for 128 insert and 128 master FX presets (docs/messungen/2026-10-15-preset-tabellen.md).
 
 The firmware finds an FX preset through two small getters (0xC003E738 insert, 0xC003E750 master). Each reads a

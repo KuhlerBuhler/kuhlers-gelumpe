@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the note assistant patch (docs/messungen/2026-10-15-note-assistant.md) for firmware 2.02 with Hacktribe and Korg's own 2.02.
 
 In KEYBOARD mode, right after a note was played on a pad, the pads of the notes that fit light up in a dim pink

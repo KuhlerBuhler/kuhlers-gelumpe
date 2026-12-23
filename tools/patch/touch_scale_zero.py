@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the touch-scale-zero patch: a value 0 on the page TOUCH SCALE RANGE of the Global menu, the touch pad's X then plays
 the pattern's key note in the octave of the keyboard (docs/messungen/2026-10-30-touch-scale-null.md).
 

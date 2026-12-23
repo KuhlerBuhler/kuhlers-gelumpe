@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Native SysEx command fixture with modeled firmware ABI calls and guarded RAM."""
 import hashlib
 import importlib.util

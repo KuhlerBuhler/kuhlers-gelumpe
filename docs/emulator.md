@@ -1072,7 +1072,11 @@ Emulatorbefund benannt; Gerätetests bleiben `measure:`.
 Das Python-Programm in `tools/emu/` steht unter GPL-2.0-only, der vollständige
 Text liegt in [tools/emu/LICENSE](../tools/emu/LICENSE). Node-Testanbindung und
 Editor bleiben AGPL-3.0-only. Beide sprechen über Dateipfad und einen kleinen
-Ergebnisbericht miteinander, ohne gemeinsam genutzte Laufzeitobjekte. Unicorn
-wird nicht mitgeliefert, die Abhängigkeit wird selbst installiert; ein
-Browserbundle enthält kein Unicorn. Version, Herkunft und Lizenzgrenze stehen
-in [NOTICE](../NOTICE).
+Ergebnisbericht miteinander, ohne gemeinsam genutzte Laufzeitobjekte. Die
+Desktop-App, die Android-App und das Container-Image liefern Unicorn mit, die
+Webseite nicht; aus dem Repository installiert man es selbst. Die Lizenztexte
+zeigt die App unter Einstellungen > Quellen und Lizenzen (`site/licences.txt`),
+den Quellcode von Unicorn trägt jedes Release und jede Beta als
+`unicorn-<Version>-source.tar.gz`. Was im Prozess des Emulators läuft, darf nicht
+unter GPL-3.0 stehen, weil Teile von Unicorn nur unter GPL-2.0 stehen. Version,
+Herkunft und Lizenzgrenze stehen in [NOTICE](../NOTICE).

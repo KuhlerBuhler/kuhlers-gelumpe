@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Build the relocatable bare ARM script runtime from generated contract tables."""
 from pathlib import Path
 import struct

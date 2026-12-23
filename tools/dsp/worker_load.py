@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Where the DSP worker's time goes in a coupled ARM/DSP scene, and how fast it runs against real time.
 
 record   boots the firmware in the coupled emulator (ARM and BFIN9 worker) up to the main screen, sets the

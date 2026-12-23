@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Tube curve for the master output: curve, DRIVE steps, DSP parameter block and a bit-exact model of the DSP routine
 that tools/patch/tube_curve.py puts in place of Korg's soft clipper (docs/messungen/2026-11-20-roehrenkurve.md).
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the usb-interrupts patch: the USB interrupt handler no longer loses an interrupt that comes in while it starts
 (docs/hintergrund/usb.md, "Verlorene Interrupts").
 

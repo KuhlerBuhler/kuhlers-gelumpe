@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Bounded, process-isolated access to the GNU Blackfin simulator worker."""
 import ctypes
 import mmap

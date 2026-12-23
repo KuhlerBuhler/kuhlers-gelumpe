@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Link input and UI frame hooks with the native VM into an isolated FF area."""
 from dataclasses import dataclass
 import sys
