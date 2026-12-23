@@ -331,7 +331,7 @@ Siehe: [linter.md](linter.md)
 
 ## Ladeanimation
 
-Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt, auf der roten und der blauen, mit und ohne Karte. Ohne gültige Datei spielt Blechy. Sie läuft immer bis 100 %, auch wenn das Laden schneller ist, danach spielt ihre Schluss-Schleife, wenn sie eine hat, 1 Sekunde; erst dann kommt der Hauptbildschirm, höchstens 12 Sekunden nach dem Laden.
+Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt, auf der roten und der blauen, mit und ohne Karte. Ohne gültige Datei spielt Blechy. Sie läuft immer bis 100 %, auch wenn das Laden schneller ist, danach spielt ihre Schluss-Schleife, wenn sie eine hat, 1 Sekunde; erst dann kommt der Hauptbildschirm, höchstens 12 Sekunden nach dem Laden. Solange sie spielt, tun Tasten, Pads, Regler, Touchpad und MIDI nichts; die Ein/Aus-Taste wirkt wie immer.
 
 Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
 

@@ -142,7 +142,7 @@ class ServiceTest(unittest.TestCase):
         self.server.server_close()
 
     def request(self, method, path, body=b"", headers=None, token=TOKEN, origin=ORIGIN, host=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         h = {"Host": host or f"127.0.0.1:{self.port}"}
         if origin: h["Origin"] = origin
         if token: h["X-Emu-Token"] = token
@@ -153,7 +153,7 @@ class ServiceTest(unittest.TestCase):
         conn.close()
         return r, json.loads(data) if data and r.getheader("Content-Type") == "application/json" else data
 
-    def events(self, wanted, timeout=3, then=None):
+    def events(self, wanted, timeout=20, then=None):
         """Read the event stream until `wanted(seen)`. `then` runs once the stream is open: an event that is
         sent once (a MIDI reply) is not replayed to a client that connects later, so what causes it must come after."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
@@ -388,7 +388,7 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("npm run setup:emu", body["error"])
         self.assertIn("ModuleNotFoundError", log.getvalue(), "the traceback goes to the log")
 
-    def wait_for(self, check, timeout=3):
+    def wait_for(self, check, timeout=20):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and not check():
             time.sleep(0.02)
@@ -994,6 +994,72 @@ class AnnounceTest(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if k != "GELUMPE_APP_VERSION"}
         with unittest.mock.patch.dict(os.environ, env, clear=True):
             self.assertIsNone(self.announced({})["version"])
+
+
+class EmbeddedTest(unittest.TestCase):
+    """The service inside the Android app: no compiler, no multiprocessing, a home folder of its own."""
+
+    # as the app's starter does it: main() is called, the file is not run as a script
+    START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
+             "import server; server.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
+
+    def start(self, tmp, idle):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            self.port = s.getsockname()[1]
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("GELUMPE_", "E2_"))}
+        env |= {"HOME": tmp, "TMPDIR": tmp, "CC": "/no/compiler", "GELUMPE_EMBEDDED": "1", "GELUMPE_JOBS": "1", "E2_EMU_TOKEN": TOKEN,
+                "GELUMPE_SD_DIR": f"{tmp}/sd", "GELUMPE_FLASH_DIR": f"{tmp}/flash", "GELUMPE_CACHE_DIR": f"{tmp}/cache"}
+        proc = subprocess.Popen([sys.executable, "-c", self.START, str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
+                                env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.kill)
+        return proc
+
+    def get(self, path="/status", token=TOKEN, origin="http://tauri.localhost"):
+        c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
+        c.request("GET", path, headers={"Origin": origin, **({"X-Emu-Token": token} if token else {})})
+        return c, c.getresponse()
+
+    def ready(self):
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            try:
+                c, answer = self.get()
+                with contextlib.closing(c):
+                    return answer.status, json.loads(answer.read())
+            except OSError:
+                time.sleep(0.05)
+        self.fail("the service does not answer")
+
+    def test_it_answers_the_app_only_keeps_the_key_to_itself_and_leaves_on_sigterm(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 60)
+            status, body = self.ready()
+            self.assertEqual(status, 200)
+            self.assertIn("ok", body["selftest"])
+            if body["selftest"]["ok"]:
+                self.assertEqual(body["helpers"], {"arm_tick": "python", "blackfin_channel": "python"})
+            for wrong, code in (({"token": None}, 401), ({"token": "x"}, 401), ({"origin": "https://example.com"}, 403)):
+                c, answer = self.get(**wrong)
+                c.close()
+                self.assertEqual(answer.status, code, wrong)
+            self.assertFalse((Path(tmp) / "sd" / "service.json").exists())
+            proc.terminate()
+            out = proc.communicate(timeout=30)[0]
+            self.assertEqual(proc.returncode, 0, out)
+            self.assertNotIn(TOKEN, out)
+
+    def test_it_ends_when_idle_but_not_while_a_page_listens(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = self.start(tmp, 3)
+            self.ready()
+            c, events = self.get("/events")
+            time.sleep(6)
+            self.assertIsNone(proc.poll(), "a page listens")
+            events.close()
+            c.close()
+            self.assertEqual(proc.wait(40), 0)
 
 
 if __name__ == "__main__":

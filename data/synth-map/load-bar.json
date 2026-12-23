@@ -8,6 +8,11 @@
   {"from": "0xC004DCD0", "to": "0xC0047294", "kind": "code", "why": "bl of the bar's init 50 to 100 % in the load from the flash (into the DSP); read both"},
   {"from": "0xC004D81C", "to": "0xC0046E10", "kind": "code", "why": "bl of the bar's step in the unpacking of the waves into the DSP; read both"},
   {"from": "0xC004D928", "to": "0xC0046EFC", "kind": "code", "why": "bl of the bar's step after each piece of the flash read; read both"},
-  {"from": "0xC00022F0", "to": "0xC0001FBC", "kind": "code", "why": "the unsigned division with the remainder in r1 (cmp r1, #0, beq to the division by zero, push {r0, r1, lr}); 12 bytes equal behind the division at 0xC0001EC8"}
+  {"from": "0xC00022F0", "to": "0xC0001FBC", "kind": "code", "why": "the unsigned division with the remainder in r1 (cmp r1, #0, beq to the division by zero, push {r0, r1, lr}); 12 bytes equal behind the division at 0xC0001EC8"},
+  {"from": "0xC002B278", "to": "0xC00283E4", "kind": "code", "why": "the MIDI task's look into its queue for the next message (ldr r0, add r1, sp, #0x10, bl); the loop of 0xC002B2D8 (synth 0xC002843C), read both"},
+  {"from": "0xC002B28C", "to": "0xC00283F8", "kind": "code", "why": "the first instruction of the MIDI task's step for a message from its queue, ldr r4 of its object's literal; read both"},
+  {"from": "0xC002B290", "to": "0xC00283FC", "kind": "code", "why": "the instruction behind it, add r0, sp, #0x10; read both"},
+  {"from": "0xC002B364", "to": "0xC00284C8", "kind": "code", "why": "the literal of that ldr r4"},
+  {"from": "0xC0340298", "to": "0xC0340490", "kind": "ram", "why": "the MIDI task's object, the value of that literal in both"}
  ]
 }

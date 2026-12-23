@@ -527,15 +527,15 @@ def case_osc_edit(payload, flash):
 def timer3_held(dev, value=0x1234567):
     """Every load of Timer3's counter by the runtime's code (ldr rd, [rn] with rn holding TIM12) gives `value`, as if each press
     came at the same Timer3 reading; the firmware's own reads keep the running counter. -> the hook, for hook_del."""
-    pending = []
+    pending = {}   # the address behind a load -> its rd: a slice that ends at the load calls the hook for it twice, and an interrupt can run code in between
 
     def hook(uc, addr, size, _):
-        if pending:
-            uc.reg_write(UC_ARM_REG_R0 + pending.pop(), value)
+        if addr in pending:
+            uc.reg_write(UC_ARM_REG_R0 + pending.pop(addr), value)
         word = struct.unpack("<I", bytes(uc.mem_read(addr, 4)))[0]
         rn, rd = word >> 16 & 15, word >> 12 & 15
         if word & 0x0FFF0FFF == 0x05900000 and max(rn, rd) <= 12 and uc.reg_read(UC_ARM_REG_R0 + rn) == TIM12:
-            pending.append(rd)
+            pending[addr + 4] = rd
     return dev.m.uc.hook_add(UC_HOOK_CODE, hook, None, mc.script_hooks.MORE3_START, mc.script_hooks.MORE3_END)
 
 
