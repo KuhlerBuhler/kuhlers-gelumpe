@@ -81,6 +81,16 @@ Laden hält die Animation den Hauptbildschirm nie (`load_bar.HOLD_MS`), dann kom
 der Loader mit einem Fehler (Kartenfehler), geht die Animation, sobald der Hauptbildschirm kommt. EXIT beim Einschalten und
 das Boot-Menü bleiben, wie sie sind.
 
+Solange die Animation spielt, auch über dem Hauptbildschirm, tun Tasten, Rad, Regler, Pads und Touchpad nichts: der
+Eingangsfilter der Script-Laufzeit fragt `lb_input` (Eintrag +12), sobald die Fragen des Starts (Boot-Menü, Ordner
+übernehmen, SAVE TO FLASH?) die Nachricht nicht genommen haben. So öffnet sich kein Menü unter der Animation. Eine Taste oder
+ein Pad, das unter der Animation gedrückt wurde, bleibt danach ohne Wirkung, bis es losgelassen ist; das Touchpad ebenso,
+solange die Berührung dauert. MIDI über DIN und USB tut in der Zeit nichts (`lb_midi`, im MIDI-Task an `0xC002B28C`, auf der blauen `0xC00283F8`, vor der
+Verarbeitung einer Nachricht), nur SysEx geht weiter: über SysEx spricht die App mit dem Gerät, es öffnet keinen Bildschirm.
+Die Ein/Aus-Taste ist ausgenommen: beim Laden schaltet sie nach 7 Sekunden Halten aus, ab dem Hauptbildschirm schaltet die
+Firmware selbst aus und speichert dabei die Global-Werte. Quelle: Messung (Emulator, `loadbar_cases.case_input_locked`), am
+Gerät nicht gemessen.
+
 Zeiten mit Blechy auf Hacktribe, Quelle: Messung (Emulator, `loadbar_cases.case_paced`), am Gerät nicht gemessen: ein Bild
 alle 80 ms (der Frame kommt alle 40 ms, ein neues Bild höchstens alle 50 ms). Mit Sample Swap (16 von 200 Samples) ist
 das Laden nach 2,5 s fertig, bei Bild 25; der Hauptbildschirm kommt bei 2,6 s, die Animation läuft bis Bild 100 (8,4 s),
@@ -108,7 +118,12 @@ Firmware wartet beim Laden selbst über ihn, `0xC0011FF8`).
 
 Auf der roten liest der Start ohne `e2sSample.all` die Karte nicht vor dem Scheduler (dort hängt das Lesen, siehe unten),
 also spielt dann Blechy, auch wenn `Media/loading.blla` auf der Karte liegt. Die blaue liest die Datei am Beginn des
-Flash-Ladens (`bar_card`, rund 26 ms mit dem Einbinden der Karte, Quelle: Messung im Emulator).
+Flash-Ladens (`bar_card`, rund 26 ms mit dem Einbinden der Karte, Quelle: Messung im Emulator). Während der Start
+dabei auf die Karte wartet, hält die Oberfläche ihren ersten Bildschirm zurück, bis das Flash-Laden durch ist (`ui_gate` an
+`0xC00282E0`), wie in Korgs Ablauf: so zeigen die LEDs des Parts, etwa MFX SEND, das Pattern, das der Start danach
+einsetzt (Quelle: Messung im Emulator, `plugin_api23:mfxSend_like_the_key`). Das Fenster der blauen für ein
+übersprungenes eigenes Sample wartet deshalb, bis die Bildschirme der Oberfläche stehen (`ui_built` an `0xC0028324`),
+und geht dann auf (Quelle: Messung im Emulator, `user_samples_cases`, Fälle `window_*`).
 
 Zeiten im Emulator (Quelle: Messung, `loadbar_cases.case_no_card`, `loadbar_synth_cases`, `splash_cases`): dort ist das
 Flash-Laden nach etwa 1 ms durch, das erste Bild kommt deshalb erst mit den Rahmen der Oberfläche. Rot ohne Karte steht das
@@ -145,8 +160,8 @@ der Ladeanimation, auf der blauen an denselben Adressen (`load-bar-synth`, gebau
 | `0xC01AC800` + 0x40 | RAM: welche Animation, gezeigtes Bild, gelesene Bytes, Rate, gezeigter Fortschritt |
 | `0xC01ACC00` + 0x400 | RAM: das Fortschritts-Bild auf dem Schirm |
 | `0xC0181F00` + 0x60 | RAM: Zustand der Animation und ihrer Uhr |
-| `0xC01D8000` bis `0xC01D8800` | Code für alle Builds: die Rahmen, die Uhr, das Laden aus dem Flash (`bar_load`, `bar_init`, `bar_step`, `bar_progress`) |
-| `0xC01AD000` bis `0xC01ADF00` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
+| `0xC01D8000` bis `0xC01D8800` | Code für alle Builds: die Rahmen, die Uhr, das Laden aus dem Flash (`bar_load`, `bar_init`, `bar_step`, `bar_progress`), die Sperre der Eingaben (`lb_input`) und von MIDI (`lb_midi`) |
+| `0xC01AD000` bis `0xC01AD200` | Code: die Datei von der Karte lesen, Byte 14 für das BLECH-Menü lesen und schreiben (Einträge +0, +4, +8), der Sprung zu `lb_input` für die Eingaben während der Animation (Eintrag +12), dazu `list_at` aus Platzgründen; ab `0xC01AD200` liegt das Easter-Egg-Sample |
 
 ## Von der Karte
 
@@ -201,8 +216,10 @@ beginnt transparent (wie im Browser). Geprüft gegen das bekannte 10 x 10 Beispi
 JS-Encoder, braucht node; dazu Standard-Blechy Bild für Bild gegen `load_bar.compose_reference`). Die Emulator-Fälle
 stehen in `tools/emu/loadbar_cases.py` (`case_smooth`, `case_custom`, `case_paced`: schneller Start mit Sample Swap zeigt
 jedes Bild bis zum letzten der Reihe nach und hält den Hauptbildschirm, bis das Finale 1 Sekunde über dem letzten Bild gespielt
-hat; langsamer Start: dasselbe Finale nach dem Laden; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und für die
-blaue in `tools/emu/loadbar_synth_cases.py` (mit Karte, ohne Karte, ohne Datei, EXIT, eigene Datei).
+hat; langsamer Start: dasselbe Finale nach dem Laden; `case_input_locked`: Taste, Rad, Regler, Pad, Touchpad und MIDI über
+DIN und USB ändern unter der Animation nichts, SysEx bekommt Antwort, eine über das Ende gehaltene Taste wirkt nicht, danach
+geht alles sofort; `case_no_card`: rot ohne Karte und ohne `e2sSample.all`) und für die blaue in
+`tools/emu/loadbar_synth_cases.py` (mit Karte, ohne Karte, ohne Datei, EXIT, eigene Datei, gesperrte Eingaben).
 
 ## In der App
 

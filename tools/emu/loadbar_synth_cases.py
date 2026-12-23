@@ -5,7 +5,8 @@ check.py runs `cases` on every patched copy whose frame flush (0xC0073D10) branc
 PCM from the flash before the scheduler runs, with or without a card, and the user samples of e2sSample.all inside that load: the
 animation plays from that load's start, with a card, without one and without the file, every picture in order behind the progress,
 the finale, and the main screen as it is after the overlay. With a card the progress covers the user samples too. A Media/loading.blla
-on the card is played. With EXIT held at power-on nothing of it runs.
+on the card is played. While it plays no key, pad, knob, touch or MIDI message changes anything (case_input). With EXIT held at
+power-on nothing of it runs.
 
     tools/emu/.venv/bin/python tools/emu/loadbar_synth_cases.py cases --patched NEW.VSB [--flash dump.bin] [--only N]
 """
@@ -27,7 +28,7 @@ import lifetime  # noqa: E402
 import machine  # noqa: E402
 import parallel  # noqa: E402
 from machine import load_flash  # noqa: E402
-from loadbar_cases import (A_FILE, KILL, P_SHOWN, S_DONE, S_MAX, Run, blla, end_hold, mismatches, paced, small_lists)  # noqa: E402
+from loadbar_cases import (A_FILE, KILL, P_SHOWN, S_DONE, S_MAX, Run, blla, case_input_locked, end_hold, mismatches, paced, small_lists)  # noqa: E402
 
 IMAGE = 0xC0000000
 FLUSH, FLUSH_FUNC = synthaddr.tr(spec.FLUSH), synthaddr.tr(spec.FLUSH_FUNC)
@@ -148,7 +149,15 @@ def case_media(payload, flash):
     return out
 
 
-GROUPS = (case_card, case_no_card, case_exit, case_media)
+def case_input(payload, flash):
+    """Under the animation panel input and MIDI do nothing, as on the red (loadbar_cases.case_input_locked)."""
+    out = case_input_locked(payload, pcm_flash(flash))
+    for e in out:
+        e["id"] = e["id"].replace("loadbar:", "loadbarsynth:")
+    return out
+
+
+GROUPS = (case_card, case_no_card, case_exit, case_media, case_input)
 
 
 def group_entries(payload, flash, i):
