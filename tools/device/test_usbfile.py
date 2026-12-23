@@ -257,6 +257,77 @@ class BootDevice(Device):
         return super().handle(message)
 
 
+class MediaDevice(BootDevice):
+    """The Media folder as the firmware keeps it: PLUGIN BEGIN with bit 30 (.bmp), bit 29 as well (.blla), at most MEDIA_LIMIT bytes."""
+
+    def __init__(self, files=None, **kw):
+        super().__init__(files, flags=kw.pop("flags", 0x3BFF | u.FLAG_MEDIA_FILES), **kw)
+
+    def handle(self, message):
+        if message[:3] == [0xF0, 0x42, 0x50]:
+            return super().handle(message)
+        func, words = message[6], dec(message[7:-1])
+        if func == 0x75:
+            assert struct.unpack_from("<I", words, 4)[0] == u.MEDIA_FOLDER
+        if func != 0x67:
+            return super().handle(message)
+        self.sent.append(func)
+        offset, n, crc = struct.unpack_from("<3I", words)
+        plain = offset & 0x1FFFFFFF
+        file = bytes(words[12:28]).rstrip(b"\0").decode("latin1") + (".blla" if offset & u.BLLA else ".bmp")
+        if not offset & u.MEDIA or offset & u.BOOT or plain + n > u.MEDIA_LIMIT:
+            return [self.frame(0x6E, struct.pack("<3I", 3, plain, n))]
+        if n == 0:
+            return [self.frame(0x6E, struct.pack("<3I", 0 if self.files.pop(file, None) is not None else 6, plain, 0))]
+        self.pending = (file, plain, n, crc)
+        return [self.frame(0x6E, struct.pack("<3I", 0, plain, n))]
+
+
+class Media(unittest.TestCase):
+    """media put, list and delete as the app's mediaFileWrite does them (src/usb-update.mjs)."""
+
+    def setUp(self):
+        self.data = b"BLLA" + bytes(i & 255 for i in range(5000))
+        self._sleep, u.time.sleep = u.time.sleep, lambda s: None
+        u.print = lambda *a, **k: None
+
+    def tearDown(self):
+        u.time.sleep = self._sleep
+        del u.print
+
+    def test_put_list_and_delete(self):
+        for name in ("loading.blla", "splash.bmp"):
+            device = MediaDevice({"other.bmp": b"x"})
+            u.media_put(link(device), name, self.data)
+            self.assertEqual(bytes(device.files[name]), self.data)
+            self.assertEqual(u.media_list(link(device)), [("other.bmp", 1), (name, len(self.data))])
+            u.media_delete(link(device), name)
+            self.assertEqual(list(device.files), ["other.bmp"])
+
+    def test_an_old_file_stays_without_replace(self):
+        device = MediaDevice({"loading.blla": b"old"})
+        with self.assertRaises(SystemExit):
+            u.media_put(link(device), "LOADING.blla", self.data)
+        self.assertEqual(bytes(device.files["loading.blla"]), b"old")
+        u.media_put(link(device), "loading.blla", self.data, replace=True)
+        self.assertEqual(bytes(device.files["loading.blla"]), self.data)
+
+    def test_refused_before_anything_is_sent(self):
+        for name, data in (("a.txt", self.data), ("a/b.blla", self.data), ("a.blla", b"BMxx"), ("a.bmp", b""), ("a.bmp", bytes(u.MEDIA_LIMIT + 1))):
+            device = MediaDevice()
+            with self.assertRaises(SystemExit):
+                u.media_put(link(device), name, data)
+            self.assertNotIn(0x67, device.sent)
+        with self.assertRaises(SystemExit):
+            u.media_put(link(MediaDevice(flags=0x3BFF)), "a.blla", self.data)
+
+    def test_a_failed_write_deletes_the_half_file(self):
+        device = MediaDevice(on_data=lambda d, n: 1 if n == 2 else 0)
+        with self.assertRaises(SystemExit):
+            u.media_put(link(device), "loading.blla", self.data)
+        self.assertEqual(device.files, {})
+
+
 class Boot(unittest.TestCase):
     """boot put, list and delete as the app's storeBootFile, listBootFiles and deleteBootFile (src/usb-update.mjs) do them."""
 

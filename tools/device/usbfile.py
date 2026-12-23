@@ -8,6 +8,9 @@ or the effect collection KORG/blechtribe/Presets/e2sFx.all.
     python3 usbfile.py boot list                      # the firmware files of the boot menu, KORG/blechtribe/System/*.VSB, with their sizes
     python3 usbfile.py boot put NAME FILE.VSB         # FILE.VSB onto the card as KORG/blechtribe/System/NAME.VSB, where the boot menu finds it
     python3 usbfile.py boot delete NAME               # deletes KORG/blechtribe/System/NAME.VSB
+    python3 usbfile.py media list                     # the pictures and animations in KORG/blechtribe/Media, with their sizes
+    python3 usbfile.py media put NAME.blla FILE       # FILE onto the card as KORG/blechtribe/Media/NAME.blla (or .bmp); --replace over an old one
+    python3 usbfile.py media delete NAME.blla         # deletes KORG/blechtribe/Media/NAME.blla
 
 While `put` and `boot put` write, the device shows the file's name and, from a firmware with FLAG_TRANSFER, the percent.
 
@@ -26,6 +29,10 @@ length of 0 deletes it, FOLDER LIST (0x75) answers that folder one entry at a ti
 SYSTEM (the device refuses it in any case), and FILE.VSB has exactly the size of a VSB. Every block is read back by the device with its
 CRC, then the size is asked from the folder; FILE READ reaches no file of that folder, so there is no read back by SHA-256. On any
 failure, Ctrl-C too, the file is deleted again, so the boot menu never lists half a firmware.
+
+`media` does the same for KORG/blechtribe/Media (the app's mediaFileWrite) with bit 30, and bit 29 for a .blla; it needs INFO's
+FLAG_MEDIA_FILES, red and blue. No command reads a file of that folder back to the computer, so an old file cannot be saved first:
+`media put` refuses to write over one without --replace.
 """
 import argparse
 import hashlib
@@ -45,8 +52,12 @@ FX = 0x60000000                  # bits 30 and 29: KORG/blechtribe/Presets/e2sFx
 FLAG_FX_WRITE = 0x800            # INFO: FILE BEGIN takes e2sFx.all
 FLAG_PIPELINE = 0x1000           # INFO: FILE READ STREAM, and a request right behind the one being answered is queued
 FLAG_BOOT_FILES = 0x2000         # INFO: PLUGIN BEGIN with BOOT writes and deletes KORG/blechtribe/System/<name>.VSB, FOLDER LIST lists that folder
+FLAG_MEDIA_FILES = 0x8000        # INFO: PLUGIN BEGIN with MEDIA writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists it
 FLAG_TRANSFER = 0x20000          # INFO: TRANSFER takes the total of a write, for the percent on the device's display
 BOOT = 0x80000000                # bit 31 of a PLUGIN BEGIN offset: a firmware file of the boot menu instead of a plugin file
+MEDIA, BLLA = 0x40000000, 0x20000000   # bit 30: a .bmp of the Media folder, with bit 29 as well a .blla
+MEDIA_LIMIT = 0x4000             # the largest file of the Media folder the device takes
+MEDIA_FOLDER = 1                 # the folder word of FOLDER LIST: Media instead of System
 NAME_MAX = 16                    # bytes of the name behind the three words of PLUGIN BEGIN
 LIST_NAME = 64                   # bytes of the name behind the four words of a FOLDER LIST answer
 LIST_MAX = 256                   # entries `folder_list` asks for at most
@@ -281,11 +292,11 @@ def boot_ready(link):
         raise SystemExit(f"INFO flags {link.flags:#x}: this firmware keeps no firmware files for the boot menu, update it first")
 
 
-def folder_list(link):
-    """The entries of KORG/blechtribe/System as (name, size, folder) in folder order; empty when there is no such folder."""
+def folder_list(link, folder=0):
+    """The entries of KORG/blechtribe/System (`folder` MEDIA_FOLDER: Media) as (name, size, folder) in folder order; empty when there is no such folder."""
     rows = []
     for index in range(LIST_MAX):
-        raw = link.call(FOLDER_LIST, struct.pack("<II", index, 0), R_FOLDER_LIST)
+        raw = link.call(FOLDER_LIST, struct.pack("<II", index, folder), R_FOLDER_LIST)
         status, _, length, attribute = struct.unpack_from("<4I", raw)
         if status == 3:
             break
@@ -360,6 +371,82 @@ def boot_main(argv):
         print(f"deleted KORG/blechtribe/System/{a.name}.VSB")
 
 
+def media_parts(file):
+    """(name, the offset's bits) of a file of the Media folder, or an error."""
+    m = re.fullmatch(f"([A-Za-z0-9_-]{{1,{NAME_MAX}}})\\.(bmp|blla)", file, re.IGNORECASE)
+    if not m:
+        raise SystemExit(f"{file}: 1 to {NAME_MAX} letters, digits, _ or - and then .bmp or .blla")
+    return m[1], MEDIA | (BLLA if m[2].lower() == "blla" else 0)
+
+
+def media_list(link):
+    """The files of KORG/blechtribe/Media as (file, size) in folder order."""
+    if not link.flags & FLAG_MEDIA_FILES:
+        raise SystemExit(f"INFO flags {link.flags:#x}: this firmware takes no files for the Media folder, update it first")
+    return [(name, length) for name, length, folder in folder_list(link, MEDIA_FOLDER) if not folder and not name.startswith(".")]
+
+
+def media_delete(link, file):
+    name, bits = media_parts(file)
+    status = struct.unpack_from("<I", link.call(PLUGIN_BEGIN, struct.pack("<3I", bits, 0, 0) + name.encode("ascii").ljust(NAME_MAX, b"\0"), R_FILE_BEGIN))[0]
+    if status:
+        raise SystemExit(f"delete {file}: {STATUS.get(status, status)}")
+
+
+def media_put(link, file, data, replace=False):
+    """`data` onto the card as KORG/blechtribe/Media/<file>, every block read back by the device with its CRC, then its size from the
+    folder. A file that is there stays unless `replace`. Any failure on the way deletes the half file."""
+    name, bits = media_parts(file)
+    if not 0 < len(data) <= MEDIA_LIMIT:
+        raise SystemExit(f"{file}: {len(data)} bytes, the device takes 1 to {MEDIA_LIMIT}")
+    if bits & BLLA and data[:4] != b"BLLA":
+        raise SystemExit(f"{file}: no animation (BLLA) in the file")
+    there_already = any(there.lower() == file.lower() for there, _ in media_list(link))
+    if there_already and not replace:
+        raise SystemExit(f"{file} is on the card already and cannot be read back over USB; --replace writes over it")
+    try:
+        write(link, bits, data, name=name)
+        sizes = [length for there, length in media_list(link) if there.lower() == file.lower()]
+        if sizes != [len(data)]:
+            raise SystemExit(f"read back: {file} has {sizes[0] if sizes else 'no'} bytes on the card, {len(data)} sent")
+    except BaseException:
+        try:
+            media_delete(link, file)
+            print(f"deleted {file} again")
+        except BaseException:
+            print(f"could not delete {file}; the device checks a file before it shows it")
+        raise
+
+
+def media_main(argv):
+    p = argparse.ArgumentParser(prog="usbfile.py media", description="The pictures and animations in KORG/blechtribe/Media")
+    sub = p.add_subparsers(dest="what", required=True)
+    sub.add_parser("list")
+    put_args = sub.add_parser("put")
+    put_args.add_argument("name")
+    put_args.add_argument("file")
+    put_args.add_argument("--replace", action="store_true", help="write over a file of that name")
+    sub.add_parser("delete").add_argument("name")
+    a = p.parse_args(argv)
+    if a.what != "list":
+        media_parts(a.name)
+    data = None
+    if a.what == "put":
+        with open(a.file, "rb") as f:
+            data = f.read()
+    link = Link(mido_ask(), mido_pipe())
+    if a.what == "list":
+        for file, length in media_list(link):
+            print(f"{file:24s} {length:9d}")
+    elif a.what == "put":
+        media_put(link, a.name, data, a.replace)
+        print(f"wrote {len(data)} bytes as KORG/blechtribe/Media/{a.name}, every block read back")
+    else:
+        media_list(link)
+        media_delete(link, a.name)
+        print(f"deleted KORG/blechtribe/Media/{a.name}")
+
+
 def bench(link, select):
     """Read only. Seconds from the request to the whole answer for single reads of 1 to 32 KiB, and the rate of a stream of eight blocks."""
     total = size(link, select)
@@ -388,6 +475,8 @@ def bench(link, select):
 def main():
     if sys.argv[1:2] == ["boot"]:
         return boot_main(sys.argv[2:])
+    if sys.argv[1:2] == ["media"]:
+        return media_main(sys.argv[2:])
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("what", choices=("sizes", "get", "put", "bench"))
     p.add_argument("file", nargs="?")
