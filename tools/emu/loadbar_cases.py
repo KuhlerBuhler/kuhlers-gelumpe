@@ -34,6 +34,7 @@ import load_bar as spec  # noqa: E402
 import loading_anim  # noqa: E402
 import sampleset  # noqa: E402
 import synth_probe  # noqa: E402
+import machine  # noqa: E402
 from machine import blank_flash, load_flash  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from splash_cases import SPLASH, Dev, display_of  # noqa: E402
@@ -96,6 +97,9 @@ def card_with(folder, samples=16, seconds=4, table=None, media=None):
 def file_size(folder, samples=16, seconds=4, table=None):
     """The size of the e2sSample.all card_with made."""
     return _card.get(("size", folder, samples, seconds, repr(table)))
+
+
+assert (machine.LOAD_BAR_STATE, machine.LOAD_BAR_CODE) == (spec.STATE, spec.BAR_CODE), "Machine.finish_boot waits on the overlay"
 
 
 class WatchedDev(Dev):
