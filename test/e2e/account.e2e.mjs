@@ -164,6 +164,10 @@ test("an existing cookie restores on startup and reopening a tab without trustin
   await page.goto(`${website}/#start`);
   await startupSession;
   await page.click("#cee-account-button");
+  const name = page.locator("#cee-account-menu-name");
+  await name.filter({ hasText: "PRIVATE-CREATOR" }).waitFor();
+  assert.equal(new URL(page.url()).hash, "#start");
+  await page.click("#cee-account-menu-manage");
   await page.locator("#cee-account-name").waitFor();
   assert.equal(requests.some(request => request.path === "/auth/start"), false);
   assert.ok(requests.some(request => request.path === "/session" && request.hasSessionCookie));
@@ -172,6 +176,21 @@ test("an existing cookie restores on startup and reopening a tab without trustin
   await reopened.goto(`${website}/#account`);
   await reopened.locator("#cee-account-name").waitFor();
   assert.match(await reopened.locator("#cee-account-name").textContent(), /PRIVATE-CREATOR/);
+  f.assertErrors();
+});
+
+test("the account menu signs out in place and starts the Discord login flow", async () => {
+  const f = await configuredPage({ persisted: true }), { page, requests } = f;
+  await page.goto(`${website}/#start`);
+  await page.click("#cee-account-button");
+  await page.click("#cee-account-menu-logout");
+  assert.equal(new URL(page.url()).hash, "#start");
+  assert.equal(await page.locator("#cee-account-menu").isVisible(), false);
+  await page.click("#cee-account-button");
+  await page.click("#cee-account-menu-login");
+  await page.locator("#cee-account-continue").waitFor();
+  assert.equal(new URL(page.url()).hash, "#account");
+  assert.deepEqual(requests.filter(({ path }) => ["/logout", "/auth/start"].includes(path)).map(({ path }) => path), ["/logout", "/auth/start"]);
   f.assertErrors();
 });
 
@@ -245,18 +264,31 @@ for (const width of [1280, 860, 390]) test(`account opens from the rightmost hea
     const bar = document.querySelector(".cee-navbar"), bounds = bar.getBoundingClientRect();
     return r.left >= 0 && r.right <= innerWidth && r.top >= bounds.top && r.bottom <= bounds.bottom
       && Math.abs(bounds.right - parseFloat(getComputedStyle(bar).paddingRight) - r.right) <= 1
-      && b.parentElement.lastElementChild === b && document.documentElement.scrollWidth <= innerWidth;
+      && b.parentElement.parentElement.lastElementChild === b.parentElement && document.documentElement.scrollWidth <= innerWidth;
   });
   assert.equal(await rightmost(), true);
   await button.focus();
   await page.keyboard.press("Enter");
+  const menu = page.locator("#cee-account-menu");
+  const manage = page.locator("#cee-account-menu-manage");
+  await menu.waitFor();
+  assert.equal(await page.locator("#cee-area-account").isVisible(), false);
+  assert.equal(await button.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  assert.equal(await menu.isVisible(), false);
+  assert.equal(await button.evaluate(el => el === document.activeElement), true);
+  await button.click();
+  await page.mouse.click(1, 1);
+  assert.equal(await menu.isVisible(), false);
+  await button.click();
+  await manage.click();
   await page.locator("#cee-area-account").waitFor({ state: "visible" });
-  assert.equal(await button.getAttribute("aria-current"), "page");
+  assert.equal(await manage.getAttribute("aria-current"), "page");
   assert.equal(await page.locator("#cee-area-account").getAttribute("aria-labelledby"), "cee-account-button");
   assert.equal(await page.locator("#cee-account-login").isDisabled(), true);
   await page.goto(`${h.url}#emu`);
   await page.locator("#cee-area-emu").waitFor({ state: "visible" });
-  assert.equal(await button.getAttribute("aria-current"), "false");
+  assert.equal(await manage.getAttribute("aria-current"), "false");
   assert.equal(await rightmost(), true);
   assert.deepEqual(page.errors, []);
 });
