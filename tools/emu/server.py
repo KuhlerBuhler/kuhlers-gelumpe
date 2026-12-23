@@ -35,6 +35,7 @@ from cardstore import CardError, CardStore, card_folder, default_dir  # noqa: E4
 from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa: E402
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
 import lifetime  # noqa: E402
+import native_build  # noqa: E402
 from lcd import LcdResponse, taus  # noqa: E402
 from sdcard import SDCard  # noqa: E402
 from machine import Machine, hardware_flash  # noqa: E402
@@ -760,7 +761,7 @@ def make_handler(emu, token, origins):
             if path == "/sd" or path.startswith("/sd/"):
                 return self._sd("GET", path, parse_qs(urlparse(self.path).query))
             if path == "/status":
-                return self._send(200, emu.status)
+                return self._send(200, {**emu.status, "helpers": native_build.ways()})
             if path == "/events":
                 return self._events()
             if path == "/check/progress":

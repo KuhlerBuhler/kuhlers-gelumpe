@@ -420,9 +420,9 @@ fehlende Modul. CI macht das nach jedem Sidecar-Build.
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
 geschehen in Issue #782 mit `fx-catalog.json`). Ein Modul, das der Dienst lädt, sucht seine Daten deshalb über
-`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht als `--add-data`
-in `tools/emu/build-sidecar.mjs`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
-`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft `--paths`, die
+`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht unter `data`
+in `tools/emu/bundle-files.json`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
+`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft die Modulordner, die
 Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut. Ausgenommen ist `tools/device/remote_press.py`, das nur die
 Kommandozeile am Gerät benutzt.
 
@@ -516,7 +516,7 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK, noch ohne Emulator. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK; der Emulator ist noch nicht angeschlossen. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
@@ -531,7 +531,13 @@ cargo tauri android build --debug --apk --target aarch64
 ```
 
 Die APK liegt unter `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Auf GitHub baut
-der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
+der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt.
+
+Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
+Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
+Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`. Die C-Helfer tragen
+den SHA-256 ihrer Quelle; passt er nicht, nimmt `native_build.py` sie nicht. Ohne diesen Schritt baut die APK
+ohne Emulator, so auch "Android beta".
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
