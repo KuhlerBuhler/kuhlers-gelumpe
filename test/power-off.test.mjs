@@ -162,7 +162,7 @@ test("applied to the own firmware it changes only what it names and goes with th
   for (let i = 0; i < original.length; i++) {
     if (original[i] !== res.bytes[i]) assert.ok(named.some(([at, n]) => i >= at && i < at + n), `0x${i.toString(16)} changed without being named`);
   }
-  assert.equal(res.allowCode.length, 0, "nothing of it runs at start");
+  assert.equal(res.allowCode.length, PATCH.startPhase.length, "only the declared flash write counter runs at start");
   const whole = await applyPatches(original, SET.patches.map(read));
   assert.equal(whole.ok, true, whole.reasons.join(" "));
   assert.ok(whole.spans.some(s => s.patch === "power-off"));
