@@ -18,7 +18,7 @@ const PATCH = read("../data/patches/load-bar.json");
 const SPLASH_DATA = read("../assets/blechy/splash.json");
 const OTHERS = ["splash-editor", "mfx-switch", "pattern-switch", "script-runtime", "blechtribe", "blech-theme"].map(id => read(`../data/patches/${id}.json`));
 const CODE = 0x181100;               // file offset of 0xC0181000
-const CODE_END = 0x182000;           // 0xC0181F00, where the run time state begins
+const CODE_END = 0x181b50;           // 0xC0181A50, where egg-sample's code begins
 const LOOK = 0x183a00;               // file offset of 0xC0183900: the rest of the look's code
 const LOOK_END = 0x184100;           // 0xC0184000
 const CARD = 0x1a3e00;               // file offset of 0xC01A3D00: the card pictures
@@ -27,18 +27,20 @@ const DEFAULT_BYTES = readFileSync(new URL("../assets/blechy/loading.blla", impo
 const ANIM = 0x1ac000;               // file offset of 0xC01ABF00: the animation's code
 const ANIM_END = 0x1ac900;           // 0xC01AC800, where its state begins
 const MEDIA = 0x1ad100;              // file offset of 0xC01AD000: media_load, media_get, media_set (Media/loading.blla on the card)
-const MEDIA_END = 0x1ae000;          // 0xC01ADF00
+const MEDIA_END = 0x1ad300;          // 0xC01AD200, egg-sample's entry
 const BAR = 0x1d8100;                // file offset of 0xC01D8000: the frames, the clock and the load from the flash, every build
 const BAR_END = 0x1d8900;            // 0xC01D8800
 // the replaced words: the stat call, the loader's text update, the parser's two PCM reads, the loader call, the frame
-// function's flush, the display send's page compare, the start's load from the flash, the two inits and the two steps of its bar
+// function's flush, the display send's page compare, the MIDI task's step for a received message, the start's load from the flash, the two inits and the two steps of its bar
 const WORDS = [[0x2af60, 0xeb, 0xc002ae60], [0x367d4, 0xeb, 0xc00366d4], [0x363fc, 0xeb, 0xc00362fc], [0x3645c, 0xeb, 0xc003635c],
-  [0x38e60, 0xeb, 0xc0038d60], [0x8380c, 0xea, 0xc008370c], [0x16184, 0xeb, 0xc0016084], [0x2af90, 0xeb, 0xc002ae90],
+  [0x38e60, 0xeb, 0xc0038d60], [0x8380c, 0xea, 0xc008370c], [0x16184, 0xeb, 0xc0016084], [0x2b38c, 0xea, 0xc002b28c],
+  [0x2af90, 0xeb, 0xc002ae90],
   [0x4d9b4, 0xeb, 0xc004d8b4], [0x4ddd0, 0xeb, 0xc004dcd0], [0x4d91c, 0xeb, 0xc004d81c], [0x4da28, 0xeb, 0xc004d928]];
 const SYNTH = read("../data/patches/load-bar-synth.json");
-// the blue's words: the start's load from the flash, the two inits and the two steps of its bar, the frame function's flush
+// the blue's words: the start's load from the flash, the two inits and the two steps of its bar, the frame function's flush, the MIDI task's step, the user interface task's first call
 const SYNTH_WORDS = [[0x28180, 0xeb, 0xc0028080], [0x46fa0, 0xeb, 0xc0046ea0], [0x47394, 0xeb, 0xc0047294], [0x46f10, 0xeb, 0xc0046e10],
-  [0x46ffc, 0xeb, 0xc0046efc], [0x73e10, 0xea, 0xc0073d10]];
+  [0x46ffc, 0xeb, 0xc0046efc], [0x73e10, 0xea, 0xc0073d10], [0x284f8, 0xea, 0xc00283f8],
+  [0x283e0, 0xeb, 0xc00282e0]];
 const target = (address, word) => address + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
@@ -67,7 +69,7 @@ test("the loading bar has the v1 format, says what it replaces and names what ru
   }
 });
 
-test("it is our code in five places, the default animation, the card picture and twelve replaced words, each a branch into the code, and every hook is declared", () => {
+test("it is our code in five places, the default animation, the card picture and thirteen replaced words, each a branch into the code, and every hook is declared", () => {
   assert.equal(PATCH.changes.length, 7 + WORDS.length);
   const [code, anim, card, look, animCode, media, ...rest] = PATCH.changes;
   const bar = rest.find(c => c.file === BAR);
@@ -98,7 +100,7 @@ test("it is our code in five places, the default animation, the card picture and
   assert.equal(res.ok, true, res.reasons.join(" "));
 });
 
-test("the blue's file shares the code and the places, branches its six words into it and declares every hook", () => {
+test("the blue's file shares the code and the places, branches its seven words into it and declares every hook", () => {
   assert.equal(SYNTH.format, PATCH_FORMAT);
   assert.equal(SYNTH.id, "load-bar-synth");
   assert.deepEqual(SYNTH.builds, ["synth"]);
@@ -114,7 +116,7 @@ test("the blue's file shares the code and the places, branches its six words int
     const to = target(address, word);
     assert.ok(to >= 0xc01d8000 && to < 0xc01d8000 + fromHex(bar.bytes).length, `0x${address.toString(16)} goes into the bar section`);
   }
-  assert.equal(SYNTH.startPhase.length, 10);
+  assert.equal(SYNTH.startPhase.length, 11);
   const blue = read("../data/patches/blech-synth.json").patches;
   assert.ok(blue.indexOf("data/patches/load-bar-synth.json") < blue.indexOf("data/patches/user-samples-synth.json"), "in the blue's set, before the user samples");
 });

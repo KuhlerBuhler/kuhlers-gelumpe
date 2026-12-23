@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import pickle
+import platform
 import sys
 import sysconfig
 import tempfile
@@ -139,10 +140,10 @@ def _unicorn():
 
 
 def inputs(kind, data):
-    """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn
-    and the environment."""
+    """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn,
+    the CPU architecture of the host and the environment."""
     env = sorted((k, v) for k, v in os.environ.items() if k.startswith(("E2_", "GELUMPE_")) and k not in QUIET)
-    parts = ["task-v1", kind, sys.version, _unicorn(), env]
+    parts = ["task-v1", kind, sys.version, platform.machine(), _unicorn(), env]
     for name in sorted(data):
         value = data[name]
         parts += [name, hashlib.sha256(value).hexdigest() if isinstance(value, (bytes, bytearray, memoryview)) else repr(value)]
