@@ -570,7 +570,7 @@ Hat das Release kein `latest.json` oder keinen Eintrag für das System (Windows 
 die App wie früher den Installer in den Downloads-Ordner und startet ihn. Scheitert beides, öffnet die Seite die
 Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
-### Android (Entwurf)
+### Android (Beta)
 
 Dieselbe Seite als APK. Den Emulator startet die Ein-Taste der gezeichneten Electribe über `emulator_start`
 (`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum.
