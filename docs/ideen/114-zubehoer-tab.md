@@ -39,4 +39,4 @@ funktioniert, wenn ein Angebot verschwindet.
 - Ersatz-Drehknöpfe: Maß der Achse unbekannt.
 - Partner-Links ja oder nein.
 
-Stand: gebaut, Aussehen wartet auf Pascals OK.
+Stand: gebaut.
