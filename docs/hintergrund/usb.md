@@ -96,6 +96,30 @@ Das ist **hergeleitet** aus der USB-2.0-Norm, nicht am Gerät gemessen.
 
 Ein `usbfile.py put` eines ganzen SYSTEM.VSB (2 MiB) braucht so 77 s Gerätezeit, mit Zurücklesen und SHA-256, rot (Hacktribe mit BLECH) wie blau; `get` 12 s. Über DIN schreibt derselbe `put` die 2 MiB in rund 850 s Gerätezeit, dann bricht das Zurücklesen ab: ein Block von 32 KiB ist als SysEx-Antwort 37480 Bytes lang und braucht bei 31250 Baud 12 s, `usbfile.py` wartet wie am Gerät höchstens 6 s. Die Firmware schickt den Block ganz und mit richtiger CRC; solange sie sendet, wartet die CentralServiceTask (Priorität 3) auf Platz im DIN-Sendepuffer und hält die CommandTask an. Am Gerät öffnet `usbfile.py` nur den USB-Port. **im Emulator gemessen**, 18.12.
 
+## Anzeige TRANSFER beim Schreiben
+
+Schreibt der Rechner eine Datei auf die Karte, liegt über jedem Bildschirm ein Kasten: `TRANSFER: SYSTEM.VSB`, ein Balken und
+die Prozent (`tools/patch/script_transfer.s`, rot, Hacktribe und blau). **im Emulator gemessen**, wo nichts anderes steht:
+
+- **Name:** aus den Merkbits von FILE BEGIN (`SYSTEM.VSB`, `ORIGINAL.BIN`, `e2sFx.all`, `e2sSample.all`, `doom.bin`, `doom.wad`)
+  oder aus PLUGIN BEGIN mit seiner Endung (`.blech`, `.VSB`, `.bmp`, `.blla`).
+- **Prozent:** ein BEGIN trägt nur seinen Block. Die Gesamtgröße schickt der Rechner vorher mit TRANSFER (`0x77`, Antwort `0x7F`);
+  INFO meldet den Befehl mit Bit 17. Die App und `usbfile.py` schicken ihn nur, wenn das Bit gesetzt ist. Ohne Gesamtgröße läuft
+  ein kurzes Stück durch den Balken, ohne Prozent.
+- **Ende:** 0,5 s nach dem letzten Byte, sofort bei TRANSFER 0 (Abbruch), sonst nach 6 s ohne ein Byte vom Rechner, ohne
+  Gesamtgröße nach 2 s.
+- **Bedienung:** solange der Kasten steht, nimmt das Gerät keine neuen Tasten, Pads, Regler und Berührungen an. Eine vorher
+  gehaltene Taste wird noch losgelassen, POWER schaltet aus.
+- **Task:** der CommandTask merkt sich nur Datei und Bytes, gezeichnet wird im UiTask am Ende des Rahmens, und nur Bytes, die sich
+  ändern.
+- **EXIT beim Einschalten:** kein Kasten, Schreiben geht wie immer.
+- **Zeit:** `usbfile.py` schreibt mit Blöcken zu 2 KiB; 32 KiB über USB brauchen so gestoppt 563 bis 566 ms statt 552 bis 555 ms ohne
+  den Kasten, beim Spielen 585 bis 599 ms statt 578 bis 584 ms, also höchstens 3,4 % mehr (384 KiB, rot, Hacktribe und blau).
+
+![Der Kasten TRANSFER: Anfang, Hälfte, Ende, ohne Gesamtgröße, langer Name, über dem Menü](../images/transfer-box.png)
+
+Quelle: Messung 2026-12-23 (`tools/emu/transfer_cases.py`, mit `--speed` für die Zeit)
+
 ## Treiber am Rechner
 
 | System und Treiber | Was der Rechner sieht | SysEx-Antworten | Stand |

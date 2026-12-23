@@ -368,6 +368,10 @@ idle_input:
     cmp r1, r2
     movge r6, #1                 ; r6 = 1: asleep (signed, a touch noted after the tick was read is no time at all)
 idle_in_kind:
+    ldr r1, =TR_AT               ; TRANSFER's box is up: a new press goes no further, as if it had to wake the device
+    ldr r1, [r1, #TR_SHOWN]
+    cmp r1, #1
+    moveq r6, #1
     ldrb r1, [r5, #0x0c]
     ldrb r2, [r5, #0x0d]
     cmp r1, #0
@@ -435,6 +439,10 @@ idle_in_turn:                    ; the encoder
     bne idle_in_wake
     b idle_in_seen
 idle_in_knob:
+    ldr r1, =TR_AT
+    ldr r1, [r1, #TR_SHOWN]
+    cmp r1, #1
+    beq idle_in_wake
     cmp r2, #IDLE_KNOBS
     bhs idle_in_out
     ldrb r1, [r5, #0x0f]
@@ -855,6 +863,7 @@ frame_finish:
     mov r0, r4
     bl script_display_blit
     bl display_calibrate
+    bl transfer_frame            ; TRANSFER: a file comes over USB, the box over everything else (script_transfer.s)
     mov r0, r4
     bl script_store_flush
     mov r0, r4
