@@ -599,7 +599,7 @@ Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` v
 Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
 Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`. Die C-Helfer tragen
 den SHA-256 ihrer Quelle; passt er nicht, nimmt `native_build.py` sie nicht. Ohne diesen Schritt baut die APK
-ohne Emulator, so auch "Android beta".
+ohne Emulator.
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
@@ -609,7 +609,8 @@ und `ANDROID_KEYSTORE_PASSWORD`. Geht der Keystore verloren, nimmt kein Handy ei
 der installierten an; er braucht deshalb eine Sicherung außerhalb von GitHub.
 
 Der Workflow "Android beta" (`.github/workflows/android-beta.yml`) baut daraus die signierte APK
-`Kuhlers.GELUMPE_<Version>_arm64.apk` und hängt sie an die Beta. Er startet, wenn "Beta" auf develop
+`Kuhlers.GELUMPE_<Version>_arm64.apk` mit Emulator und hängt sie an die Beta. Vorher prüft er, dass sie höchstens
+95.000.000 Bytes hat, der Emulator vollständig ist und `tools/korg-guard.mjs` darin nichts von Korg findet. Er startet, wenn "Beta" auf develop
 veröffentlicht hat, und baut den Commit und die Version dieser Beta. GitHub startet so einen
 Workflow nur aus der Datei auf `main`; bis sie dort ist, startet man ihn nach einer Beta von Hand auf
 develop. Ein Pull Request, der die Datei ändert, baut dieselbe APK nur als Artefakt.
