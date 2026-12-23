@@ -4,9 +4,11 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.DocumentsContract
 import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -53,6 +55,20 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
   fun stop(invoke: Invoke) {
     activity.startService(service().setAction(EmulatorService.STOP))
     invoke.resolve()
+  }
+
+  /** Shows the emulator's SD card (CardProvider) in the phone's file manager. */
+  @Command
+  fun card(invoke: Invoke) {
+    val show = Intent(Intent.ACTION_VIEW)
+      .setDataAndType(CardProvider.root(activity.packageName), DocumentsContract.Root.MIME_TYPE_ITEM)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+    try {
+      activity.startActivity(show)
+      invoke.resolve()
+    } catch (error: ActivityNotFoundException) {
+      invoke.reject("Keine Dateien-App gefunden, die die Karte zeigen kann.")
+    }
   }
 
   /** Why the service of the last start is gone: "stopped", "memory" or "crashed"; empty while Android does not know yet. */

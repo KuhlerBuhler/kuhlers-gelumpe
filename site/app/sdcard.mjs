@@ -17,7 +17,7 @@
  */
 import { el } from "./fields.mjs";
 import { toast } from "./toast.mjs";
-import { emuBase } from "./emu-link.mjs";
+import { emuBase, phoneEmulator } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
 
@@ -75,7 +75,6 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   const open = bar
     ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" }, [icon("folder"), t("sd.openCard")])
     : el("button", { type: "button", className: "btn", id: "cee-sd-open", textContent: t("common.open") });
-  open.hidden = !!window.__GELUMPE_MOBILE;   // the card lies in the app's private storage, no file manager gets there
   let shownError = "";                       // the card's own error, toasted once when it comes up
 
   // What goes wrong in the background goes to a toast that goes away again; the line only says the state of the card.
@@ -108,7 +107,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     try {
       await action();
     } catch (e) {
-      toast(e.message, "error");
+      toast(e?.message ?? e, "error");
     } finally {
       working = false;
       try { await load(); } catch (e) { say(e.message); }
@@ -146,7 +145,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     run(() => api("POST", want ? "/sd/insert" : "/sd/eject"));
   });
 
-  open.addEventListener("click", () => run(() => api("POST", "/sd/open")));
+  open.addEventListener("click", () => run(() => phoneEmulator()?.card() ?? api("POST", "/sd/open")));
 
   // ---- layout --------------------------------------------------------------------
   if (bar) {
