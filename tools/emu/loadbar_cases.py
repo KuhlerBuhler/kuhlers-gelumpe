@@ -99,7 +99,8 @@ def file_size(folder, samples=16, seconds=4, table=None):
     return _card.get(("size", folder, samples, seconds, repr(table)))
 
 
-assert (machine.LOAD_BAR_STATE, machine.LOAD_BAR_CODE) == (spec.STATE, spec.BAR_CODE), "Machine.finish_boot waits on the overlay"
+assert (machine.LOAD_BAR_STATE, machine.LOAD_BAR_CODE, machine.LOAD_BAR_READY) == (spec.STATE, spec.BAR_CODE, spec.ANIM_VARS + 56), \
+    "Machine.finish_boot and the splash boot cases look at the overlay"
 
 
 class WatchedDev(Dev):
@@ -963,7 +964,7 @@ def app_file(payload, flash, expect):
 
 def case_no_card(payload, flash):
     """Korg's build without a card and without e2sSample.all loads the PCM from the flash before the scheduler runs: the
-    animation's first picture comes at that load's start, every picture after it in order behind the progress (at most one further
+    start image stays START_MS after that load's start, then the animation's first picture comes before the main screen, every picture in order behind the progress (at most one further
     per FRAME_MS, so a load shorter than the pictures ends with them behind), the finale plays,
     and the overlay ends over the main screen as with a card. Hacktribe does not load there (case_off)."""
     if not flash_loads(payload):
@@ -982,10 +983,11 @@ def case_no_card(payload, flash):
         _, first, _ = mismatches(run, held=True)
         start = run.bar_start
         end, _ = end_hold(run, frames, struct.unpack_from("<H", run.anim(), 6)[0])
-        out.append(entry(f"{name}_from_the_load_start", first is not None and start is not None and first - start <= FIRST_MS
-                         and run.main_at is not None and run.over_at is not None and run.state()[0] == 2 and not run.m.asserts
+        out.append(entry(f"{name}_from_the_load_start", first is not None and start is not None and start + spec.START_MS <= first
+                         and run.main_at is not None and first <= run.main_at and run.main_at is not None and run.over_at is not None and run.state()[0] == 2 and not run.m.asserts
                          and run.over_at <= run.main_at + spec.HOLD_MS + 200 and end is not None and spec.END_MS - 60 <= end <= spec.END_MS + 200,
-                         f"the load from the flash began at {start and round(start)} ms, the first picture came at {first and round(first)} ms; "
+                         f"the load from the flash began at {start and round(start)} ms, the first picture came at {first and round(first)} ms "
+                         f"(the start image stays {spec.START_MS} ms, the picture comes before the main screen); "
                          f"at most {max(behind, default=None)} pictures behind the progress; main screen at {run.main_at and round(run.main_at)} ms, "
                          f"the overlay over at {run.over_at and round(run.over_at)} ms (state {run.state()[0]:#x}), the last picture stood {end and round(end)} ms"))
     return out

@@ -35,7 +35,6 @@ PCM_CALL, PCM_FUNC = synthaddr.tr(spec.PCM_CALL), synthaddr.tr(spec.PCM_FUNC)
 BAR_INIT_FUNC, BAR_STEP_FUNC = synthaddr.tr(spec.BAR_INIT_FUNC), synthaddr.tr(spec.BAR_STEP_FUNC)
 BAR_INIT_CALLS = tuple(synthaddr.tr(a) for a in spec.BAR_INIT_CALLS)
 BAR_STEP_CALLS = tuple(synthaddr.tr(a) for a in spec.BAR_STEP_CALLS)
-FIRST_MS = 100                  # the first picture after the load's start: Media/loading.blla is read before it
 
 
 def has_hooks(payload):
@@ -84,10 +83,12 @@ def played(run, name):
     _, first, bad = mismatches(run, held=True)
     end, _ = end_hold(run, frames, struct.unpack_from("<H", run.anim(), 6)[0])
     start = run.bar_start
-    out.append(entry(f"{name}_plays", first is not None and start is not None and first - start <= FIRST_MS and not bad and run.main_at is not None
+    out.append(entry(f"{name}_plays", first is not None and start is not None and start + spec.START_MS <= first and not bad and run.main_at is not None
+                     and first <= run.main_at
                      and run.over_at is not None and run.state()[0] == 2 and run.over_at <= run.main_at + spec.HOLD_MS + 200
                      and end is not None and (spec.END_MS - 60 if loops else 0) <= end <= spec.END_MS + 200 and not run.m.asserts,
-                     f"the load began at {start and round(start)} ms, the first picture came at {first and round(first)} ms; main screen at "
+                     f"the load began at {start and round(start)} ms, the first picture came at {first and round(first)} ms (the start image "
+                     f"stays {spec.START_MS} ms); main screen at "
                      f"{run.main_at and round(run.main_at)} ms, the overlay over at {run.over_at and round(run.over_at)} ms (state {run.state()[0]:#x}), "
                      f"the last picture stood {end and round(end)} ms" + (f"; frames that differ at {bad[:5]} ms" if bad else "")))
     return out

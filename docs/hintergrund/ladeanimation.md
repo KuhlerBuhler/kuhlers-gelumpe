@@ -91,8 +91,8 @@ hält das Finale den Hauptbildschirm 1,03 s auf.
 
 Ohne Karte oder ohne `e2sSample.all` lädt Korgs rote Firmware ihre Samples aus dem Flash, die blaue lädt ihre Wellen immer
 aus dem Flash, mit und ohne Karte, und ihre eigenen Samples aus `e2sSample.all` mitten in diesem Laden. Beides läuft vor dem
-Scheduler, also bevor die Oberfläche ihre Rahmen zeichnet. Die Animation spielt dort nach denselben Regeln wie oben: erstes
-Bild beim Beginn des Ladens, ein neues Bild höchstens alle 50 ms, Schluss-Schleife, Halten über dem Hauptbildschirm,
+Scheduler, also bevor die Oberfläche ihre Rahmen zeichnet. Die Animation spielt dort nach denselben Regeln wie oben: das
+Startbild steht noch 80 ms nach dem Beginn des Ladens (`START_MS`), dann kommt das erste Bild, ein neues Bild höchstens alle 50 ms, Schluss-Schleife, Halten über dem Hauptbildschirm,
 EXIT beim Einschalten lässt alles wie bei Korg. Hacktribe lädt ohne `e2sSample.all` nichts aus dem Flash, dort gibt es
 nichts zu zeigen.
 
@@ -110,9 +110,11 @@ Auf der roten liest der Start ohne `e2sSample.all` die Karte nicht vor dem Sched
 also spielt dann Blechy, auch wenn `Media/loading.blla` auf der Karte liegt. Die blaue liest die Datei am Beginn des
 Flash-Ladens (`bar_card`, rund 26 ms mit dem Einbinden der Karte, Quelle: Messung im Emulator).
 
-Zeiten im Emulator (Quelle: Messung, `loadbar_cases.case_no_card`, `loadbar_synth_cases`): rot ohne Karte erstes Bild 7 ms
-nach dem Beginn des Ladens, mit 350 Wellen im Flash Hauptbildschirm nach 3,2 s; blau mit Karte erstes Bild 2 ms nach dem
-Beginn, ohne Karte 6 ms.
+Zeiten im Emulator (Quelle: Messung, `loadbar_cases.case_no_card`, `loadbar_synth_cases`, `splash_cases`): dort ist das
+Flash-Laden nach etwa 1 ms durch, das erste Bild kommt deshalb erst mit den Rahmen der Oberfläche. Rot ohne Karte steht das
+Startbild von 91 bis 433 ms, Hauptbildschirm nach 634 ms, mit 350 Wellen im Flash nach 3,2 s; blau ohne Karte erstes Bild
+nach 312 ms, mit Karte nach 352 ms. Mit Karte und `e2sSample.all` steht das Startbild auf der roten bis 482 ms. Wie lange
+das Flash-Laden am Gerät dauert, ist nicht gemessen.
 
 Nach dem Wechsel auf den Hauptbildschirm zeigt der Emulator 40 bis 100 ms lang Mischbilder, Quelle: Messung (Emulator,
 PR #859), am Gerät nicht gemessen. `loadbar_cases.py` lässt dafür bis 150 ms nach dem Hauptbildschirm Bilder zu, die

@@ -138,6 +138,7 @@ HOLD_MS = 12000                 # the overlay stays at most this long over the m
                                 # pictures, at most 100 steps of 80 ms in the emulator, and END_MS): a bound, not a pace
 END_MS = 1000                   # the last picture stands this long, with the end loop over it when the animation has one
 PCM_WEIGHT = 1000 << 13         # the progress word at the end of the load from the flash (permille << 13)
+START_MS = 80                   # the start image stays this long after the load from the flash began, then the first picture
 STALL_MS = 500                  # an animation that loops while waiting starts its loop when the progress stood this long
 PCT_RIGHT, PCT_Y = 123, 58              # the percent, right-aligned, in the 3 x 5 font
 GLYPHS = "0123456789%"
@@ -424,6 +425,7 @@ SOURCE = """
 .equ DISPLAY, 0xC031BB2C        ; the display object the bar's step sends with (FLUSH (DISPLAY, 2, 0), then (DISPLAY, 3, 0))
 .equ PCM_WEIGHT, @PCM_WEIGHT@   ; S_CUR at the end of the load from the flash (1000 << 13); e2sSample.all counts by its bytes behind it
 .equ BAR_MS, 10                ; a bar step draws at most every BAR_MS (compose takes a new picture at most every FRAME_MS)
+.equ START_MS, @START_MS@      ; the start image stays this long after the load from the flash began, then the first picture
 .equ PCM_LOAD, @PCM_LOAD@        ; the start's load from the flash (r0, r1; the bar's object and steps)
 .equ BAR_INIT, @BAR_INIT@        ; the bar's init (object, start %, end %, count)
 .equ BAR_STEP, @BAR_STEP@        ; the bar's step (object, n): Korg's line, then the display send
@@ -1856,6 +1858,9 @@ compose:
     mov r1, #100
     bl UDIV                      ; loaded: (N + 98) / 100 pictures at once, so the rest takes at most 100 steps
 cp_step:
+    ldr r1, [r4, #S_DRAWN]
+    cmp r1, #0
+    moveq r0, #0                 ; the first picture drawn is picture 0, also when the load got done before it
     ldr r1, [r5, #A_SHOWN]
     add r0, r0, r1
     cmp r7, r0
@@ -2388,7 +2393,7 @@ bar_load:
     ldr r0, =TICKS
     ldr r0, [r0]
     str r0, [r6, #C_NOW]
-    sub r0, r0, #BAR_MS          ; the first step draws at once
+    add r0, r0, #START_MS - BAR_MS
     str r0, [r6, #B_LAST]
     ldr r0, =TIMER_COUNT
     ldr r0, [r0]
@@ -2511,7 +2516,7 @@ bar_frame:
     ldr r1, [r4, #B_LAST]
     sub r1, r0, r1
     cmp r1, #BAR_MS
-    blo bf_out
+    blt bf_out                   ; signed: B_LAST lies START_MS ahead at the start
     str r0, [r4, #B_LAST]
     ldr r0, =VARS
     mov r1, #2
@@ -2656,7 +2661,7 @@ def source(build="hacktribe"):
     for key, value in {
         "STAT_FUNC": f"{STAT_FUNC:#x}", "LOAD_FUNC": f"{LOAD_FUNC:#x}", "PROGRESS_FUNC": f"{PROGRESS_FUNC:#x}", "FLUSH_FUNC": f"{FLUSH_FUNC:#x}",
         "KILL": f"{KILL_SWITCH:#x}", "STATE": f"{STATE:#x}", "CAP": str(FRAME_CAP),
-        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS), "HOLD_MS": str(HOLD_MS), "PCM_WEIGHT": str(PCM_WEIGHT), "END_MS": str(END_MS),
+        "CODE_AT": f"{CODE_AT:#x}", "TICKS": f"{TICKS:#x}", "MENU_STATE": f"{MENU_STATE:#x}", "FRAME_MS": str(FRAME_MS), "HOLD_MS": str(HOLD_MS), "PCM_WEIGHT": str(PCM_WEIGHT), "START_MS": str(START_MS), "END_MS": str(END_MS),
         "SLOT": f"{ANIM_SLOT:#x}", "DEFAULT": f"{ANIM_DEFAULT:#x}", "MAX_BYTES": str(loading_anim.MAX_BYTES), "PBUF": f"{ANIM_BUF:#x}",
         "VARS": f"{ANIM_VARS:#x}", "LOOP_MS": str(TICK_MS), "STALL_MS": str(STALL_MS), "F_READ": f"{READ_FUNC:#x}",
         "UDIV": f"{UDIV:#x}", "UDIVMOD": f"{UDIVMOD:#x}", "ANIM_CODE": f"{ANIM_CODE:#x}",
