@@ -60,6 +60,14 @@ Run `npm test` and `npm run test:e2e` before you call something done. Never mark
 done without a failing test that now passes or a check in the browser or emulator. On a loaded
 machine use `GELUMPE_JOBS=2 node --test --test-concurrency=1 "test/*.test.mjs"`.
 
+Before the first push of a change:
+
+- When the change alters behaviour, search `test/` and `tools/emu/*_cases.py` for cases that still expect the old
+  behaviour (old value, text or limit) and update them in the same commit.
+- Rebuild the generated files the change affects and commit the tracked ones: `node tools/patch-layout.mjs --write`
+  after a change in code length, `node tools/release-notes.mjs build` after a change in `release-notes/`.
+- Run the few test files that cover the change, not the whole suite; CI runs the rest.
+
 Firmware patches are checked in the emulator with your own original `SYSTEM.VSB` (never in the repo):
 
 ```bash
