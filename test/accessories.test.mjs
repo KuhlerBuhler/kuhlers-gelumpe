@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ACCESSORIES } from "../data/accessories.mjs";
+import { ACCESSORIES, PARTNER_LINKS } from "../data/accessories.mjs";
 import de from "../site/app/i18n-de.mjs";
 
 const GROUPS = ["computer", "audio", "sync", "power", "storage", "other"].map(g => `accessories.group.${g}`);
@@ -20,6 +20,14 @@ test("every entry says what it is good for and what to look out for, with an ico
   }
 });
 
-test("no entry has a shop link yet: that needs a partner account and Pascal's decision", () => {
-  assert.deepEqual(ACCESSORIES.filter(e => e.link !== null).map(e => e.id), []);
+test("a product and its page come together, and the page is Thomann's for every country", () => {
+  for (const e of ACCESSORIES) {
+    assert.equal(e.product === null, e.link === null, e.id);
+    if (e.link) assert.match(e.link, /^https:\/\/www\.thomann\.de\/intl\/[\w.-]+\.htm$/, e.id);
+  }
+});
+
+test("no link carries a partner code while the page does not call them advertising", () => {
+  assert.equal(PARTNER_LINKS, false);
+  assert.deepEqual(ACCESSORIES.filter(e => e.link && new URL(e.link).search).map(e => e.id), []);
 });

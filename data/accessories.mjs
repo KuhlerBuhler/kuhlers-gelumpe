@@ -3,43 +3,61 @@
  * The facts behind each entry come from Korg's owner's manual (sockets on page 7, power and cards on page 8,
  * specifications on page 19) and its specification page; what neither proves has no entry (docs/ideen/114-zubehoer-tab.md).
  *
- * `text` says what it is good for, `care` what to look out for. `link` is the place for an offer: an https address there
- * shows a button in the card and the ad notice at the top of the page. As long as every `link` is null, neither shows.
+ * `text` says what it is good for, `care` what to look out for. `product` is one thing in the shop that fits, checked
+ * against its product page (list in docs/ideen/114-zubehoer-tab.md), `link` its page; both are null where none is sure.
+ * Thomann's /intl/ address leads to the shop of the reader's country.
  */
+
+/** True once the links carry a partner code: then every button says it is advertising and the page shows the notice. */
+export const PARTNER_LINKS = false;
+
 export const ACCESSORIES = [
-  { group: "accessories.group.computer", id: "usb", icon: "usb", link: null,
+  { group: "accessories.group.computer", id: "usb", icon: "usb", product: "the sssnake USB 2.0 Type A/Micro (2 m)",
+    link: "https://www.thomann.de/intl/the_sssnake_usb_2.0_cable_type_a_micro_2m.htm",
     title: "accessories.usb.title", text: "accessories.usb.text", care: "accessories.usb.care" },
-  { group: "accessories.group.computer", id: "usb-c", icon: "usb", link: null,
+  { group: "accessories.group.computer", id: "usb-c", icon: "usb", product: "the sssnake USB 2.0 Typ C/Micro B (1 m)",
+    link: "https://www.thomann.de/intl/the_sssnake_usb_2.0_typ_c_micro_b_cable_1m.htm",
     title: "accessories.usbC.title", text: "accessories.usbC.text", care: "accessories.usbC.care" },
-  { group: "accessories.group.computer", id: "phone-jack", icon: "phone", link: null,
+  { group: "accessories.group.computer", id: "phone-jack", icon: "phone", product: null, link: null,
     title: "accessories.phoneJack.title", text: "accessories.phoneJack.text", care: "accessories.phoneJack.care" },
 
-  { group: "accessories.group.audio", id: "out", icon: "jack", link: null,
+  { group: "accessories.group.audio", id: "out", icon: "jack", product: "2 × the sssnake IPP1030 (3 m)",
+    link: "https://www.thomann.de/intl/the_sssnake_sk3613_kabel.htm",
     title: "accessories.out.title", text: "accessories.out.text", care: "accessories.out.care" },
-  { group: "accessories.group.audio", id: "rca", icon: "speaker", link: null,
+  { group: "accessories.group.audio", id: "rca", icon: "speaker", product: "the sssnake SPR2015 (1.5 m)",
+    link: "https://www.thomann.de/intl/the_sssnake_spr2015.htm",
     title: "accessories.rca.title", text: "accessories.rca.text", care: "accessories.rca.care" },
-  { group: "accessories.group.audio", id: "in", icon: "jack", link: null,
+  { group: "accessories.group.audio", id: "in", icon: "jack", product: "the sssnake 3.5 mm TRS Cable (2.5 m)",
+    link: "https://www.thomann.de/intl/the_sssnake_kabel_ministereoklinke.htm",
     title: "accessories.in.title", text: "accessories.in.text", care: "accessories.in.care" },
 
-  { group: "accessories.group.sync", id: "sync", icon: "clock", link: null,
+  { group: "accessories.group.sync", id: "sync", icon: "clock", product: "the sssnake DD1060 (6 × 60 cm)",
+    link: "https://www.thomann.de/intl/the_sssnake_dd1060.htm",
     title: "accessories.sync.title", text: "accessories.sync.text", care: "accessories.sync.care" },
-  { group: "accessories.group.sync", id: "midi-adapter", icon: "midi", link: null,
+  { group: "accessories.group.sync", id: "midi-adapter", icon: "midi", product: "Befaco TRS-MIDI Cable A (3 × 1.5 m)",
+    link: "https://www.thomann.de/intl/befaco_trs_midi_cable_a.htm",
     title: "accessories.midiAdapter.title", text: "accessories.midiAdapter.text", care: "accessories.midiAdapter.care" },
-  { group: "accessories.group.sync", id: "midi-cable", icon: "midi", link: null,
+  { group: "accessories.group.sync", id: "midi-cable", icon: "midi", product: "the sssnake SK366-2 (2 m)",
+    link: "https://www.thomann.de/intl/the_sssnake_sk366-2_red_midi_kabel.htm",
     title: "accessories.midiCable.title", text: "accessories.midiCable.text", care: "accessories.midiCable.care" },
 
-  { group: "accessories.group.power", id: "mains", icon: "plug", link: null,
+  { group: "accessories.group.power", id: "mains", icon: "plug", product: "Korg KA-350",
+    link: "https://www.thomann.de/intl/korg_ka350_power_supply.htm",
     title: "accessories.mains.title", text: "accessories.mains.text", care: "accessories.mains.care" },
-  { group: "accessories.group.power", id: "battery", icon: "battery", link: null,
+  { group: "accessories.group.power", id: "battery", icon: "battery", product: "Ansmann maxE AA 2100 mAh (3 × 2)",
+    link: "https://www.thomann.de/intl/ansmann_aa_mignon_akku_2100mah_maxe.htm",
     title: "accessories.battery.title", text: "accessories.battery.text", care: "accessories.battery.care" },
 
-  { group: "accessories.group.storage", id: "card", icon: "sdCard", link: null,
+  { group: "accessories.group.storage", id: "card", icon: "sdCard", product: "Thomann SD Card 32 GB Class 10 (SDHC)",
+    link: "https://www.thomann.de/intl/thomann_sd_card_32_gb_class_10.htm",
     title: "accessories.card.title", text: "accessories.card.text", care: "accessories.card.care" },
-  { group: "accessories.group.storage", id: "reader", icon: "cardReader", link: null,
+  { group: "accessories.group.storage", id: "reader", icon: "cardReader", product: null, link: null,
     title: "accessories.reader.title", text: "accessories.reader.text", care: "accessories.reader.care" },
 
-  { group: "accessories.group.other", id: "headphones", icon: "headphones", link: null,
+  { group: "accessories.group.other", id: "headphones", icon: "headphones", product: "Superlux HD-681",
+    link: "https://www.thomann.de/intl/superlux_hd681.htm",
     title: "accessories.headphones.title", text: "accessories.headphones.text", care: "accessories.headphones.care" },
-  { group: "accessories.group.other", id: "bag", icon: "bag", link: null,
+  { group: "accessories.group.other", id: "bag", icon: "bag", product: "UDG Creator Korg Electribe Hardcase",
+    link: "https://www.thomann.de/intl/udg_creator_korgelectribe_hardcase.htm",
     title: "accessories.bag.title", text: "accessories.bag.text", care: "accessories.bag.care" },
 ];
