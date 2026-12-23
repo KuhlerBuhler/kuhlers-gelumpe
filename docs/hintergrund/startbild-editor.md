@@ -17,7 +17,13 @@ geprüft](../messungen/2026-10-10-startbild-editor.md). Am Gerät ist von den Me
 - Die Karte spiegelt das Bild: `KORG/blechtribe/Media/splash.bmp` wird beim Start (`splash_sync`, Eintrag `0xC01A250C`,
   aus den Start-Haken der Script-Laufzeit) mit dem gezeigten Bild verglichen. Weicht es ab, schreibt der UI-Tick es in
   den Flash (`save_image`), zu sehen ist es ab dem Start danach. SPLASH IMPORT liest ein BMP (128 x 64, 1 Bit,
-  unkomprimiert), WRITE im Editor schreibt auch die Karte.
+  unkomprimiert) aus `KORG/blechtribe/Media/` und speichert es so, WRITE im Editor schreibt auch die Karte.
+- SPLASH IMPORT listet die `.bmp`-Dateien in `KORG/blechtribe/Media/` außer `splash.bmp`, der Kopie des Bilds, das gerade
+  gilt; `.bmp`-Dateien direkt in `KORG/blechtribe/` liest es nicht (`splash_open` und `splash_dir_next` in
+  `tools/patch/script_menu.s`, **gemessen** im Emulator auf Hacktribe, Korgs roter 2.02 und der blauen:
+  `menu:splash_import_lists_media`, `menu:splash_import_not_from_blechtribe` in `tools/emu/menu_cases.py`). Die App legt
+  ein Bild dort unter seinem eigenen Namen ab (`<Name>.bmp`, nie `splash.bmp`), so bleibt das Startbild am Gerät, bis
+  SPLASH IMPORT ein anderes lädt.
 - Im Editor bewegt das Hauptrad einen blinkenden Cursor, MENU kippt das Pixel darunter, WRITE speichert, EXIT verlässt.
   Mit SHIFT gehalten springt das Rad zeilenweise, mit MENU gehalten malt es (Abschnitt 7).
 

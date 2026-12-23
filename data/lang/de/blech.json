@@ -239,16 +239,10 @@
   "settings_path_b": {
    "keep": "Dateipfad"
   },
-  "splash_folder": {
-   "keep": "Dateipfad"
-  },
   "splash_media": {
    "keep": "Dateipfad"
   },
   "splash_media_prefix": {
-   "keep": "Dateipfad"
-  },
-  "splash_prefix": {
    "keep": "Dateipfad"
   },
   "store_path_a": {
@@ -724,6 +718,9 @@
   },
   "str_splash": {
    "text": "STARTBILD"
+  },
+  "str_splash_bmp": {
+   "keep": "Dateipfad"
   },
   "str_splash_draw": {
    "text": "STARTBILD MALEN"

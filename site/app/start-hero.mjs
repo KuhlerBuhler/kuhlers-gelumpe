@@ -1,8 +1,8 @@
 /**
- * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the next sentence each
- * time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
+ * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the first sentence when
+ * the app opens and the next one each time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
  * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
- * only while he falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked
+ * only while he falls. Another Blechy dances on the drawn Electribe's display, its power key switches him off and on, and links marked
  * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
  * the CSS stops every animation, the title's sentence shows without its intro and Blechy falls without
  * spinning.
@@ -10,10 +10,13 @@
 
 import { appFiles, systemOf } from "./changelog.mjs";
 import { t } from "./i18n.mjs";
+import { VERSION } from "../../data/app-version.mjs";
 
 /** The newest release on GitHub, for a computer whose file could not be looked up. */
 export const RELEASE_PAGE = "https://github.com/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
 const API_LATEST = "https://api.github.com/repos/KuhlerBuhler/kuhlers-gelumpe/releases/latest";
+/** The BLECHTRIBE version this app installs, short: "1.5" for 1.5.0 and its betas, "1.4.11" as it is. */
+export const shortVersion = version => version.replace(/-.*$/, "").replace(/\.0$/, "");
 const FETCHED = ["windows", "linux", "android"];
 
 /**
@@ -45,8 +48,9 @@ export function startGet(link, {
     link.hidden = !get;
     if (!get) return;
     link.href = get.href;
-    text.dataset.i18n = get.key;
-    text.textContent = t(get.key);
+    // translate() fills in no version, so the text with one keeps no key
+    if (inApp) delete text.dataset.i18n; else text.dataset.i18n = get.key;
+    text.textContent = t(get.key, { version: shortVersion(VERSION) });
     const away = get.href.startsWith("https:") && !get.file;
     if (away) { link.target = "_blank"; link.rel = "noopener noreferrer"; } else { link.removeAttribute("target"); link.removeAttribute("rel"); }
   };
@@ -61,9 +65,6 @@ export function startGet(link, {
 /** How strongly he speeds up while falling, per pixel scrolled. */
 export const GRAVITY = 0.0015;
 
-/** How long the display stays lit after the power key, in ms. */
-export const DISPLAY_ON = 5000;
-
 const reduced = () => document.documentElement.dataset.motion === "reduce";
 
 /** The sentence after `index` of `count`: round and round. */
@@ -71,18 +72,44 @@ export function nextTitle(index, count) {
   return count < 2 ? 0 : (index + 1) % count;
 }
 
+/** When a sentence's parts come in, in ms, like the three parts of the first sentence in app.css. */
+const PART_AT = [100, 600, 1300];
+
 /**
- * The title's sentences (`.cee-start-title-line`, the one shown carries `is-on`): each time the page comes into view
- * again the next one shows, with the intro's animation; while the page stays open the sentence stays. Returns
- * `seen(shown)`, to call with whether the page is in view now.
+ * Cuts a sentence into the parts of its intro, in reading order: the text before the blue part, the blue part, the
+ * text after it. Every word gets its own box, so the lines break as in plain text.
+ */
+function cutParts(line) {
+  const text = line.querySelector("[data-i18n-html]");
+  if (!text || text.querySelector(".cee-start-word")) return;
+  [...text.childNodes].filter(node => node.textContent.trim()).forEach((node, part) => {
+    const words = node.textContent.split(/(\s+)/).filter(Boolean).map(word => {
+      if (!word.trim()) return word;
+      const box = document.createElement("span");
+      box.className = "cee-start-word";
+      box.style.animationDelay = `${PART_AT[Math.min(part, PART_AT.length - 1)]}ms`;
+      box.textContent = word;
+      return box;
+    });
+    if (node.nodeType === Node.ELEMENT_NODE) node.replaceChildren(...words);
+    else node.replaceWith(...words);
+  });
+}
+
+/**
+ * The title's sentences (`.cee-start-title-line`, the one shown carries `is-on`): the first time the page comes into
+ * view it is the first one, whatever page the app opened with, and each time after that the next one, with the
+ * intro's animation; while the page stays open the sentence stays. Returns `seen(shown)`, to call with whether the
+ * page is in view now.
  */
 function titleTurns(title) {
   const lines = [...(title?.querySelectorAll(".cee-start-title-line") ?? [])];
-  let at = 0;
-  let was = true;
+  let at = -1;
+  let was = false;
   return shown => {
     if (shown && !was && lines.length > 1) {
       at = nextTitle(at, lines.length);
+      cutParts(lines[at]);
       lines.forEach((line, i) => line.classList.toggle("is-on", i === at));
     }
     was = shown;
@@ -152,7 +179,7 @@ export function startHero(page) {
   if (!hero || !lead || !source) return { update() {} };
   page.classList.add("cee-start-anim");
   const narrow = matchMedia("(max-width: 820px)");
-  // He lands on what comes first below the hero: the welcome's feature cards or the hub's state cards.
+  // He lands on what comes first below the hero: the welcome's feature cards or the hub's device card.
   const cards = page.querySelectorAll("#cee-start-cards .ui-card, #cee-start-status .ui-card");
 
   const bly = source.cloneNode(true);
@@ -200,12 +227,7 @@ export function startHero(page) {
   frame();
 
   const display = page.querySelector(".cee-start-dev-display");
-  let lit = 0;
-  page.querySelector("#cee-start-power")?.addEventListener("click", () => {
-    display?.classList.add("is-on");
-    clearTimeout(lit);
-    lit = setTimeout(() => display?.classList.remove("is-on"), DISPLAY_ON);
-  });
+  page.querySelector("#cee-start-power")?.addEventListener("click", () => display?.classList.toggle("is-on"));
 
   page.addEventListener("click", event => {
     const link = event.target.closest?.("a[data-scroll]");
