@@ -120,6 +120,13 @@ jobs:
         run: |
           NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo tauri android build --apk --target aarch64 --ci
           node tools/verify-account-build.mjs
+          node tools/verify-analytics-build.mjs
+        env:
+          GELUMPE_ANALYTICS_BETA_ENABLED: ${{ vars.GELUMPE_ANALYTICS_BETA_ENABLED }}
+          GELUMPE_ANALYTICS_PROJECT_KEY: ${{ vars.GELUMPE_ANALYTICS_PROJECT_KEY }}
+          GELUMPE_ANALYTICS_POLICY_VERSION: ${{ vars.GELUMPE_ANALYTICS_POLICY_VERSION }}
+          GELUMPE_ANALYTICS_GEOIP_READY: ${{ vars.GELUMPE_ANALYTICS_GEOIP_READY }}
+          GELUMPE_ANALYTICS_PRIVACY_URL: ${{ vars.GELUMPE_ANALYTICS_PRIVACY_URL }}
       - name: Check the signature
         id: apk
         env:
