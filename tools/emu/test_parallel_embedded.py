@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """parallel.py as the Android app runs it: one process, next to a service that dates the files of the user's card."""
 
+import os
 import sys
 import threading
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_stop  # noqa: E402
 import fat32  # noqa: E402
 import parallel  # noqa: E402
 
@@ -21,6 +24,16 @@ def clocks():
     t.start()
     t.join()
     return fat32.clock(), other[0]
+
+
+def where(n):
+    return n, os.getpid(), parallel.shared["firmware"], id(parallel)
+
+
+def endless():
+    for _ in range(3000):
+        check_stop.check()
+        time.sleep(0.01)
 
 
 class ParallelEmbeddedTest(unittest.TestCase):
@@ -37,6 +50,23 @@ class ParallelEmbeddedTest(unittest.TestCase):
             out = parallel.run_tasks([self.TASK] * 2, {}, jobs=2, on_done=lambda i, _: done.append(i))
         self.assertEqual([r[0] for r in out], [parallel.CARD_CLOCK] * 2)
         self.assertEqual(done, [0, 1])
+
+    @unittest.skipIf(sys.version_info < (3, 14), "interpreters as workers need Python 3.14")
+    def test_the_app_spreads_the_tasks_over_interpreters_of_this_process(self):
+        with unittest.mock.patch.dict(os.environ, {"GELUMPE_EMBEDDED": "1"}), \
+                unittest.mock.patch.object(parallel, "multiprocessing", None):
+            out = parallel.run_tasks([("test_parallel_embedded", "where", (n,)) for n in range(4)], {"firmware": b"x"}, jobs=2)
+        self.assertEqual([r[:3] for r in out], [(n, os.getpid(), b"x") for n in range(4)])
+        self.assertNotIn(id(parallel), {r[3] for r in out}, "not in the interpreter of the service")
+
+    @unittest.skipIf(sys.version_info < (3, 14), "interpreters as workers need Python 3.14")
+    def test_a_stop_reaches_the_tasks_that_run(self):
+        self.addCleanup(check_stop.request, False)
+        threading.Timer(0.5, check_stop.request).start()
+        start = time.monotonic()
+        with unittest.mock.patch.dict(os.environ, {"GELUMPE_EMBEDDED": "1"}), self.assertRaises(check_stop.Stopped):
+            parallel.run_tasks([("test_parallel_embedded", "endless", ())] * 3, {}, jobs=2)
+        self.assertLess(time.monotonic() - start, 10)
 
     def test_an_exception_of_on_done_ends_the_run_before_the_next_task(self):
         done = []

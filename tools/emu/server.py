@@ -34,6 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cardstore import CardError, CardStore, card_folder, default_dir  # noqa: E402
 from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa: E402
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
+import check_stop  # noqa: E402
 import lifetime  # noqa: E402
 import native_build  # noqa: E402
 from lcd import LcdResponse, taus  # noqa: E402
@@ -134,10 +135,6 @@ def real_check(base, patched, flash, allow, allow_code=(), boot_flash=None, prog
     return check(base, patched, flash, allow, allow_code, progress=progress, quick=quick, boot_flash=boot_flash, foreign=foreign)
 
 
-class CheckCancelled(Exception):
-    """Raised between two tasks of a check that the user ended."""
-
-
 class Emulator:
     """One emulated device, run on its own thread, paced to device time."""
 
@@ -154,7 +151,6 @@ class Emulator:
         self.hang_s = hang_s
         self.checker = checker
         self.checking = threading.Lock()
-        self.check_cancelled = False        # POST /check/cancel: the check ends after the task that runs
         self.pause_for_check = False        # the Android app: the check runs in this process, so the device waits meanwhile
         self.held = False
         self.check_progress = {"state": "idle"}     # GET /check/progress: the last snapshot of check.py's progress, see progress.py
@@ -521,11 +517,11 @@ class Emulator:
         if not self.checking.acquire(blocking=False):
             raise ValueError("Es läuft schon eine Prüfung.")
         self.check_progress = {"state": "running"}
-        self.check_cancelled, self.held = False, self.pause_for_check
+        check_stop.request(False)
+        self.held = self.pause_for_check
 
         def progress(snapshot):
-            if self.check_cancelled:
-                raise CheckCancelled
+            check_stop.check()
             self.check_progress = {"state": "running", **snapshot}
 
         try:
@@ -536,7 +532,7 @@ class Emulator:
                                   **({"quick": True} if quick else {}), **({"foreign": True} if foreign else {}))
             self.check_progress = {**self.check_progress, "state": "done"}
             return result
-        except CheckCancelled:
+        except check_stop.Stopped:
             self.check_progress = {**self.check_progress, "state": "cancelled"}
             return {"ok": False, "cancelled": True, "checks": [], "changed": []}
         except BaseException:
@@ -550,9 +546,9 @@ class Emulator:
             self.checking.release()
 
     def cancel_check(self):
-        """End the running check after the task it is at; without one nothing happens."""
+        """End the running check at the next place that looks (check_stop.check); without one nothing happens."""
         if self.checking.locked():
-            self.check_cancelled = True
+            check_stop.request()
         return self.check_progress
 
     def midi(self, data):

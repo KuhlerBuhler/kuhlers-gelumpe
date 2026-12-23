@@ -11,13 +11,15 @@ device starts, including its ways back (docs/patcher.md, rule 2). Facts: docs/me
 """
 
 import argparse
+import ctypes
 import hashlib
 import json
 import struct
 import sys
 from pathlib import Path
 
-from machine import FLASH_SIZE, STOCK_BOOT_LIMIT_S, Machine, blank_flash_like, load_flash
+from machine import FLASH_SIZE, STOCK_BOOT_LIMIT_S, Machine, _arm_tick_library, blank_flash_like, load_flash
+import check_stop
 import lifetime
 import parallel
 
@@ -39,6 +41,11 @@ START_MODES = {
 KILL_SWITCH = 0x00002000    # EXIT, no start mode of its own
 
 
+class _ReadMarks(ctypes.Structure):
+    """struct read_marks of arm_tick.c."""
+    _fields_ = [("seen", ctypes.c_void_p), ("base", ctypes.c_uint64), ("size", ctypes.c_uint64), ("off", ctypes.c_uint8)]
+
+
 class Probe(Machine):
     """Machine that notes when the start decisions happen."""
 
@@ -51,7 +58,27 @@ class Probe(Machine):
         self.uc.hook_add(unicorn.UC_HOOK_EDGE_GENERATED, self._edge)
         check = self.profile.site("user_check")
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self._user_check, begin=check, end=check)
-        self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=IMAGE, end=IMAGE + IMAGE_SIZE - 1)
+        self._marks = None
+        library = _arm_tick_library()
+        if library is None:
+            self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=IMAGE, end=IMAGE + IMAGE_SIZE - 1)
+        else:
+            self._mark_reads(library)
+            self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=SPLASH, end=SPLASH + 1023)
+
+    def _mark_reads(self, library):
+        """The read hook in C: a firmware that waits in a loop reads its constants millions of times a second."""
+        from unicorn.unicorn_py3 import unicorn as u
+        seen = (ctypes.c_char * IMAGE_SIZE).from_buffer(self.image_read)
+        self._marks = _ReadMarks(ctypes.addressof(seen), IMAGE, IMAGE_SIZE, 0)
+        handle = u.uc_hook_h()
+        status = u.uclib.uc_hook_add(self._uch, ctypes.byref(handle), u.uc.UC_HOOK_MEM_READ,
+                                     ctypes.cast(library.blech_mark_read, ctypes.c_void_p),
+                                     ctypes.c_void_p(ctypes.addressof(self._marks)), ctypes.c_uint64(IMAGE),
+                                     ctypes.c_uint64(IMAGE + IMAGE_SIZE - 1))
+        if status:
+            raise u.UcError(status)
+        self._marks_kept = library, seen          # Unicorn holds only their addresses
 
     def note(self, name):
         self.events.setdefault(name, round(self.time_ns / 1e6, 1))
@@ -63,6 +90,8 @@ class Probe(Machine):
         if self.main or self.screen() == 1:
             if not self.main:
                 self.main = True
+                if self._marks is not None:
+                    self._marks.off = 1
                 self.note("main_screen")
             return
         self.blocks.setdefault(cur.pc, cur.size)
@@ -107,6 +136,7 @@ def run(payload, flash, held=0, panel_version=None, seconds=1.5):
     if panel_version is not None:
         m.panel_version = panel_version
     while (m.time_ns < seconds * 1e9 or (m.loading() and m.time_ns < STOCK_BOOT_LIMIT_S * 1e9)) and not m.asserts and m.powered and m.reset is None:
+        check_stop.check()
         try:
             m.run_until(m.time_ns / 1e9 + SLICE_S)
         except UcError as error:         # an instruction or address the CPU does not know: a broken copy, not a broken check

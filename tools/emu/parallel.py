@@ -10,7 +10,8 @@ and the flash, goes to each worker once as `shared`.
 A task is (module, function, args): the function is looked up by name in the worker and
 called with `args`; it finds `parallel.shared` there. GELUMPE_JOBS sets the number of
 workers (default: one less than the cores, so the machine stays usable; 2 while the 1-minute load average is above the core count, 1 above twice
-that); 1 runs everything in this process, in order. A worker ends with the process that started the pool
+that); 1 runs everything in this process, in order. The Android app can start no processes: there the workers are
+interpreters of this one, each with a lock of its own. A worker ends with the process that started the pool
 (lifetime.py), also when that one is killed.
 
 With `cache`, a task whose inputs and used files are unchanged is not run again (taskcache.py); each task that does run
@@ -29,10 +30,10 @@ import sys
 import threading
 import time
 import traceback
-from concurrent.futures import ProcessPoolExecutor, as_completed
-from concurrent.futures.process import BrokenProcessPool
+from concurrent.futures import BrokenExecutor, ProcessPoolExecutor, as_completed
 from pathlib import Path
 
+import check_stop
 import lifetime
 import fat32
 import taskcache
@@ -65,14 +66,43 @@ def workers(tasks):
     return max(1, min(wanted, tasks))
 
 
+_worker = False
+
+# Runs in each new interpreter, which knows neither this process's sys.path nor its modules.
+INTERPRETER_START = """
+import sys
+sys.path[:] = path
+import check_stop, parallel
+check_stop.attach(stop)
+parallel._init(data, None, track)
+"""
+
+
+def _pool(n, data, keep):
+    if os.environ.get("GELUMPE_EMBEDDED") == "1":
+        try:
+            from concurrent.futures import InterpreterPoolExecutor     # Python 3.14
+        except ImportError as error:
+            raise NotImplementedError("no interpreters") from error
+        return InterpreterPoolExecutor(n, initializer=exec, initargs=(INTERPRETER_START, {
+            "path": sys.path, "stop": check_stop.address(), "data": data, "track": keep}))
+    # spawn: the workers start clean, with no Unicorn state of this process copied into them. A worker per task
+    # while results are kept, so that what a task used is all its process loaded (Python 3.11 and newer).
+    fresh = {"max_tasks_per_child": 1} if keep and sys.version_info >= (3, 11) else {}
+    return ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn"), initializer=_init,
+                               initargs=(data, os.getpid(), keep), **fresh)
+
+
 def _init(data, owner, track=False):
-    global shared
+    global shared, _worker
+    _worker = True
     if track:
         taskcache.watch()
     shared = data
     # A worker whose pool owner was killed would finish its task and then wait for work that never comes.
     # The owner is passed in: a worker that starts after that has no parent left to ask.
-    lifetime.exit_with_parent(owner)
+    if owner:
+        lifetime.exit_with_parent(owner)
 
 
 # Tasks that return check.py entries: a list of them, or (boot_case_task) one. An exception inside such a case must not take the
@@ -109,7 +139,7 @@ def _run(module, name, args):
             return [crashed(module, name, args, error)], False
         if name in ENTRY_ONE:
             return crashed(module, name, args, error), False
-        if multiprocessing.parent_process() is not None and not _picklable(error):
+        if _worker and not _picklable(error):
             # Unicorn's UcError cannot be rebuilt from a pickle: the pool would only report a broken process
             raise RuntimeError(f"{type(error).__name__}: {error}") from error
         raise
@@ -223,26 +253,23 @@ def run_tasks(tasks, data, jobs=None, on_done=None, cache=None, on_queue=None, o
             shared = before
             if keep:
                 taskcache.note_durations(seconds)
-    # spawn: the workers start clean, with no Unicorn state of this process copied into them. A worker per task
-    # while results are kept, so that what a task used is all its process loaded (Python 3.11 and newer).
-    fresh = {"max_tasks_per_child": 1} if keep and sys.version_info >= (3, 11) else {}
     try:
-        with _without_main(keep), ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("spawn"), initializer=_init,
-                                                      initargs=(data, os.getpid(), keep), **fresh) as pool:
+        with _without_main(keep), _pool(n, data, keep) as pool:
             futures = {pool.submit(run, *tasks[i]): i for i in todo}
             try:
                 for f in as_completed(futures):
                     finish(futures[f], f.result())
             except BaseException:
                 pool.shutdown(wait=False, cancel_futures=True)       # a cancelled check does not wait for the tasks not begun
+                check_stop.check()
                 raise
             finally:
                 if keep:
                     taskcache.note_durations(seconds)
             return out
-    except (BrokenProcessPool, NotImplementedError):
-        # Workers that cannot start (a frozen build without worker support) end the pool at once, and Android has no
-        # semaphores for a pool at all: do it in this process.
+    except (BrokenExecutor, NotImplementedError):
+        # Workers that cannot start (a frozen build without worker support) end the pool at once, and a platform without
+        # semaphores has no pool at all: do it in this process.
         rest = [i for i in todo if out[i] is None]
         left = run_tasks([tasks[i] for i in rest], data, 1, None, cache, on_metrics=on_metrics)
         for i, value in zip(rest, left):
