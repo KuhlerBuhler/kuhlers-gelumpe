@@ -60,6 +60,11 @@ test("unconfigured analytics offers no consent prompt or enabled sharing control
   assert.equal(await page.locator("#cee-analytics-consent").count(), 0);
   assert.equal(await page.locator("#cee-analytics-settings-device").isDisabled(), true);
   assert.equal(await page.locator("#cee-analytics-settings-device").isChecked(), false);
+  await page.locator("#cee-analytics-settings").getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
+  const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Discord-Konto und Profile" }).waitFor();
+  await notice.getByRole("button", { name: "Schließen" }).click();
   assert.deepEqual(requests, []);
   assert.deepEqual(page.errors, []);
 });
@@ -221,7 +226,7 @@ test("beta consent opens the bundled notice before sharing and supports acceptan
   await consent.getByRole("button", { name: "Datenschutzerklärung lesen" }).click();
   const notice = page.locator('dialog[aria-labelledby="cee-analytics-privacy-title"]');
   await notice.waitFor();
-  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzhinweise zur freiwilligen GELUMPE-Nutzungsanalyse" }).waitFor();
+  await notice.frameLocator("iframe").getByRole("heading", { name: "Datenschutzerklärung für GELUMPE" }).waitFor();
   assert.equal(requests.length, 0);
   await notice.getByRole("button", { name: "Schließen" }).click();
   await consent.locator("label").filter({ has: page.locator("#cee-analytics-choice-app") }).click();

@@ -38,6 +38,7 @@ import { forgetProfileDraft, openProfileDraft } from "./profile.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
+import { accessoriesPage } from "./accessories.mjs";
 import { baukastenPage } from "./baukasten.mjs";
 import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
@@ -916,6 +917,7 @@ function boot() {
   });
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
   featuresPage($("#cee-features"));
+  accessoriesPage($("#cee-accessories"));
   splash = splashPage($("#cee-splash"), $("#cee-animations"), { sub: options, trail: parts => nav.trail("splash", parts), animTrail: parts => nav.trail("anim", parts), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });

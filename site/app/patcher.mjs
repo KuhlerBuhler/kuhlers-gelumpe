@@ -3,7 +3,7 @@ import { e2Outline } from "./e2-art.mjs";
 import { esxOutline } from "./esx-art.mjs";
 import { esxPatcher } from "./patcher-esx.mjs";
 import { mark, choiceGroup, choiceCard, choiceItem, markChoices, cardText } from "./patcher-cards.mjs";
-import { el } from "./fields.mjs";
+import { el, fileAccept } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
 import { toastFor } from "./toast.mjs";
@@ -101,7 +101,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes }
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
 
-  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: ".VSB,.vsb,.zip" });
+  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: fileAccept(".VSB,.vsb") });
   const fileInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-file-info" });
   let fileName = "";            // the name of the file the page holds, said in the field
   const dropHint = el("span", { className: "ui-dropzone-hint" });

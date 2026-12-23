@@ -28,7 +28,7 @@ const docs = [
 ].filter(p => /\.(md|txt)$/.test(p) && existsSync(p));
 const prose = docs.filter(p => !top.includes(p));
 const rel = p => relative(ROOT, p);
-const LEGAL_NOTICES = new Set(["docs/datenschutz-entwurf.md", "docs/impressum-entwurf.md"]);
+const LEGAL_NOTICES = new Set(["docs/impressum-entwurf.md"]);
 
 function withoutPublicLegalContact(file, text) {
   return LEGAL_NOTICES.has(rel(file))
@@ -38,7 +38,7 @@ function withoutPublicLegalContact(file, text) {
 }
 
 test("legal contact exceptions are limited to the approved notices and exact contact", () => {
-  const notice = join(ROOT, "docs/datenschutz-entwurf.md");
+  const notice = join(ROOT, "docs/impressum-entwurf.md");
   const contact = "Pascal Fritzsche pascal.fritzsche@morgenschiss.de";
   assert.equal(withoutPublicLegalContact(notice, contact).trim(), "");
   assert.equal(withoutPublicLegalContact(join(ROOT, "docs/analytics.md"), contact), contact);
