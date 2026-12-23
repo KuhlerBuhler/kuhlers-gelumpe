@@ -434,6 +434,29 @@ export class Sender {
    * S_MODE and S_RAW, and the DATA it waits behind writes both: the name is lost and the BEGIN answers out of range (tools/patch/blech_sysex.py, S_REQ).
    */
   async writeBlocks(begin, bytes, model, onProgress, signal, named = false) {
+    return this.transfer(bytes.length, model, () => this.sendBlocks(begin, bytes, model, onProgress, signal, named));
+  }
+
+  /**
+   * Runs `write`, which puts `total` bytes onto the card, with the total announced to the device's display before (TRANSFER, where INFO has
+   * FLAG_TRANSFER) and the end when it stops early. A write inside another one announces nothing of its own. Only the display uses
+   * it, so no answer or a wrong one stops nothing; a line that went quiet is left alone, the display gives up on its own.
+   */
+  async transfer(total, model, write) {
+    if (!this.blech?.transfer || this.announced) return write();
+    const announce = n => this.blechExchange(P.blechTransfer(this.channel, n, model), "blech-transfer").catch(() => {});
+    this.announced = true;
+    try {
+      await announce(total);
+      return await write();
+    } catch (e) {
+      if (e.kind !== "timeout") await announce(0);
+      throw e;
+    } finally { this.announced = false; }
+  }
+
+  /** The blocks of writeBlocks, one after the other. */
+  async sendBlocks(begin, bytes, model, onProgress, signal, named) {
     const max = this.blech.maxBlock;
     const blocks = [];
     for (let at = 0; at < bytes.length; at += max) {

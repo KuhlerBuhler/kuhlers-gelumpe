@@ -1,0 +1,16 @@
+{
+ "entries": [
+  {
+   "from": "0xC00200D0",
+   "to": "0xC001B9F8",
+   "kind": "code",
+   "why": "USB0's interrupt handler, the same words up to the branch targets; the only caller of the routine below"
+  },
+  {
+   "from": "0xC001F468",
+   "to": "0xC001AD90",
+   "kind": "code",
+   "why": "writes INTCLRR = 0xFFFFFFFF, the same 10 words, once in the image"
+  }
+ ]
+}

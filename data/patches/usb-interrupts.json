@@ -1,0 +1,19 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "usb-interrupts",
+ "name": "USB interrupts",
+ "builds": [
+  "hacktribe",
+  "stock"
+ ],
+ "changes": [
+  {
+   "file": 128360,
+   "bytes": "2c2090e50c101be50220e0e1012082e1282080e51eff2fe1",
+   "expect": "2d648fc716c9f1a8b34c953937a58e2554dab0c463c0a42252232e1e290ee86b",
+   "note": "USB interrupt handler: clears only the interrupts it has read and the masked ones (INTCLRR = read | ~INTMSKR), one that comes in between stays pending"
+  }
+ ],
+ "ram": []
+}

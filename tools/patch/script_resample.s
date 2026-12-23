@@ -302,6 +302,17 @@ rs_draw:
     bxeq lr
     b menu_show
 
+; From TRANSFER's box (script_transfer.s, UI task): a running take is stopped at the next frame, as with STOP. Clobbers r1 and r2.
+rs_halt:
+    ldr r1, =RS_STATE
+    ldrb r2, [r1, #RS_ON]
+    cmp r2, #1
+    ldrbeq r2, [r1, #RS_STEP]
+    cmpeq r2, #1
+    moveq r2, #3
+    strbeq r2, [r1, #RS_REQ]
+    bx lr
+
 ; the frame (UI task): the requests of rs_input, the end of the room, the view kept up to date
 rs_frame:
     push {r4, r5, r6, lr}
