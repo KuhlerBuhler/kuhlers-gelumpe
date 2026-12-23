@@ -3623,6 +3623,7 @@ menu_texts_clear:
     cmp r0, #42
     beq menu_text_export
     cmp r0, #43
+    cmpne r0, #75
     beq menu_text_export
     cmp r0, #45
     beq menu_text_lp
@@ -3790,13 +3791,15 @@ menu_text_press:
     ldr r1, =str_press
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; EXPORT ALL CUSTOMIZATIONS, PLUGINS or EFFECTS (kind 42, 3, 43), "press  [ Enter ]" or what ENTER did
+; EXPORT ALL CUSTOMIZATIONS, PLUGINS or EFFECTS or EXPORT PCM (kind 42, 3, 43, 75), "press  [ Enter ]" or what ENTER did
 menu_text_export:
     ldr r1, =str_export
     cmp r0, #42
     ldreq r1, =str_export_custom
     cmp r0, #43
     ldreq r1, =str_export_fx
+    cmp r0, #75
+    ldreq r1, =str_export_pcm
     add r0, r5, #M_TITLE
     bl menu_copy
     ldr r1, [r5, #M_STATUS]
@@ -4684,6 +4687,9 @@ menu_text_status_more:
     cmp r1, #0x54
     ldreq r1, =str_fx_bad
     beq menu_text_status_go
+    cmp r1, #PX_NONE
+    ldreq r1, =str_pcm_none
+    beq menu_text_status_go
     ldr r1, =str_writeerr
 menu_text_status_go:
     bl menu_copy
@@ -5042,7 +5048,7 @@ menu_confirm_add:
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
 ; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
-; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
+; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
     push {r4, r5, lr}
     ldr r4, =MENU_STATE
@@ -5342,7 +5348,7 @@ tube_asym:
 
 ; Our pages of DATA UTILITY, in this order where the build has them: EXPORT ALL CUSTOMIZATIONS, EXPORT ALL PLUGINS, EXPORT ALL
 ; EFFECTS (the Sampler builds, they have the effect collection), SET INIT PATTERN (where the set has the patch init-pattern),
-; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code).
+; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code), EXPORT PCM (the blue).
 ; -> r0 = a mask, bit n set when the page of du_kinds[n] is there. Clobbers r1.
 menu_du_mask:
     push {lr}
@@ -8395,6 +8401,7 @@ menu_slot_keys:
     beq menu_keys_pdel
     cmp r0, #42
     cmpne r0, #43
+    cmpne r0, #75
     beq menu_keys_export
     cmp r0, #39
     cmpne r0, #41
@@ -8508,18 +8515,23 @@ menu_keys_pdel:
     bl menu_remove
     bl menu_working_end
     b menu_keys_done
-menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), with ENTER or WRITE
+menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), EXPORT PCM (75), with ENTER or WRITE
     mov r5, r0
     bl menu_working             ; the file is written on the card
     cmp r5, #42
     beq menu_keys_export_custom
     cmp r5, #43
     beq menu_keys_export_fx
+    cmp r5, #75
+    beq menu_keys_export_pcm
     mov r0, #0
     bl menu_export
     b menu_keys_exported
 menu_keys_export_custom:
     bl menu_export_custom
+    b menu_keys_exported
+menu_keys_export_pcm:
+    bl menu_export_pcm
     b menu_keys_exported
 menu_keys_export_fx:
     bl menu_export_fx
@@ -9001,6 +9013,10 @@ str_export_custom:              ; EXPORT ALL CUSTOMIZATIONS does not fit the tit
     .asciz "EXPORT ALL CUSTOM"
 str_export_fx:
     .asciz "EXPORT ALL EFFECTS"
+str_export_pcm:                 ; the blue's sounds (script_pcm_export.s)
+    .asciz "EXPORT PCM"
+str_pcm_none:
+    .asciz "no blue sounds"
 str_fx_exported:                ; EXPORT ALL CUSTOMIZATIONS and EFFECTS
     .asciz "exported"
 str_fx_nofile:
@@ -9186,8 +9202,8 @@ tab_names:
     .word str_blech, str_tab_plugins, str_tab_games, str_tab_tools, str_tab_custom, str_tab_features, str_tab_display, str_tab_led, str_tab_pads, str_tab_psave, str_tab_splash
 group_names:
     .word str_scripts, str_group_games, str_group_tools, str_custom, str_features, str_display, str_tab_led, str_pads, str_psave, str_splash
-du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT
-    .byte 42, 3, 43, 40, 68, 69
+du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT, EXPORT PCM
+    .byte 42, 3, 43, 40, 68, 69, 75
 custom_kinds:                   ; the rows of CUSTOMIZATION: DISPLAY, LED, PAD COLOR, POWER SAVE, SPLASH (groups 5 to 9)
     .byte 16, 16, 16, 16, 16
 .align 4

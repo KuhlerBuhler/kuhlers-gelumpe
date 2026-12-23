@@ -361,7 +361,23 @@ Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/transfer_cases.py`).
 
 Quelle: Emulator 2026-12-23
 
-## 6. Eigene Ausschaltanimation
+## 6. Blaue Firmware aus dem Boot-Menü der roten
+
+Klärt, was der Emulator nicht zeigt: Klang, Ladezeit und Bedienung der blauen auf der roten Hardware. Erwartung aus
+[Boot-Menü, Die blaue auf der roten](../hintergrund/boot-menue.md#blau-auf-rot).
+
+Vorher auf die Karte: eine blaue Firmware als `KORG/blechtribe/System/BLUE.VSB` und die Klänge der blauen als
+`KORG/blechtribe/PCM/PCM.VSB`. Auf der roten läuft eine BLECHTRIBE mit diesem Boot-Menü.
+
+1. Auf der blauen: DATA UTILITY, SAMPLE, EXPORT PCM. Es erscheint "exported", die Datei hat 8388864 Byte. Zeit notieren.
+2. Rote mit gehaltenem MENU einschalten, BLUE wählen, bestätigen: `LOADING...`, dann der Hauptbildschirm der blauen. Zeit notieren.
+3. Mehrere Oszillatoren aus verschiedenen Gruppen spielen: Sie klingen wie auf der blauen.
+4. Pads, Regler, Touchpad und PLAY probieren.
+5. Ein Pattern ändern, WRITE: "Unknown Error".
+6. Aus- und ohne MENU wieder einschalten: Die rote startet, ihre Patterns sind unverändert.
+7. `PCM.VSB` umbenennen und BLUE noch einmal wählen: `NO PCM.VSB ON CARD`, danach startet die rote.
+
+## 7. Eigene Ausschaltanimation
 
 Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`). Rot und blau, jeweils:
 

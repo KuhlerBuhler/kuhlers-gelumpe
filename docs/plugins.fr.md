@@ -1289,7 +1289,7 @@ reprennent le style de Data Util : police, positions et indication `press  [ Ent
   cinq groupes ou le nombre de fonctions du groupe. Les navigateurs, confirmations et pages de progression de Korg
   gardent leurs retours : IMPORT PATTERN revient à sa fonction ; EXIT depuis SELECT TYPE d’EXPORT AUDIO revient
   à la page DATA UTILITY de l’anneau. SET INIT PATTERN appartient à PATTERN, les trois exports
-  de personnalisation, plugins et effets à BLECH. Sur bleu, SAMPLE contient IMPORT SAMPLE et SAMPLE EDIT ; sur rouge
+  de personnalisation, plugins et effets à BLECH. Sur bleu, SAMPLE contient IMPORT SAMPLE, SAMPLE EDIT et EXPORT PCM ; sur rouge
   et Hacktribe, IMPORT SAMPLE, EXPORT SAMPLE et EXPORT ALL SAMPLE. SYSTEM contient CARD FORMAT (1/3), FACTORY RESET
   (2/3) et SOFTWARE UPDATE (3/3). Les groupes exigent le menu BLECH actif et la liste complète. Sans carte, la liste simple limitée de Korg garde
   IMPORT PATTERN, INITIALIZE PATTERN et FACTORY RESET (1/3 à 3/3), même avec le menu BLECH actif. EXIT maintenu à l’allumage garde la liste
@@ -1332,6 +1332,7 @@ pages sont détaillées ci-dessous.
 | DATA UTILITY, BLECH, EXPORT ALL CUSTOMIZATIONS | Titre abrégé EXPORT ALL CUSTOM. ENTER ou WRITE enregistre `KORG/blechtribe/e2sCustom.all`, même structure que les réglages sans liste de CRC de plugins, puis exported. Aucun chargeur dédié ne le lit au démarrage ; le copier comme `settings.a.bin` restaure la personnalisation |
 | DATA UTILITY, BLECH, EXPORT ALL EFFECTS | ENTER ou WRITE réécrit les presets IFX/MFX et modulations actuellement en RAM dans `KORG/blechtribe/Presets/e2sFx.all`, avec positions et textes `.e2fx` conservés, puis nouveau CRC. Sans collection, crée des entrées sans texte, que l’[Atelier](glossary.en.md#baukasten) ignore à l’import. Une collection existante doit avoir été chargée au démarrage : fichier remplacé ou invalide depuis lors, bad e2sFx.all et aucune écriture. Rouge et bleu (2.02 de Korg avec le jeu BLECH) |
 | DATA UTILITY, BLECH, EXPORT ALL PLUGINS | ENTER ou WRITE exporte tous les plugins chargés dans `e2sPlugin.all`, à l’octet près comme le navigateur, puis sauvegarde leurs réglages, y compris les désactivations |
+| DATA UTILITY, SAMPLE, EXPORT PCM (bleu) | ENTER ou WRITE enregistre les sons de la bleue depuis sa flash dans `KORG/blechtribe/PCM/PCM.VSB` (8 Mio), puis exported ; le menu de démarrage de la rouge en a besoin pour lancer un firmware bleu. no blue sounds si la flash n’en contient pas |
 | GAMES ou TOOLS, application | ENTER=OPEN ; ENTER ou WRITE ouvre. Un plugin désactivé ou en erreur indique OFF ou FAULT |
 | CUSTOMIZATION, DISPLAY | ENTER ouvre le rétroéclairage ; EXIT revient à DISPLAY |
 | DISPLAY, BACKLIGHT HUE, SAT, BRIGHT | HUE 0 à 95, SAT/BRIGHT 0 à 15. Le cercle des teintes comprend six intervalles de 16 pas entre rouge, jaune, vert, cyan, bleu et magenta. Stockage en RGB 0 à 15. Absence de réglage ou luminosité maximale sans saturation : STOCK, blanc d’origine. Un pas de même couleur est sauté. Effet immédiat. Après WRITE, les canaux s’allument au démarrage s’ils atteignent au moins la moitié du canal le plus fort : HUE 15, SAT 13, BRIGHT 14 démarre jaune. Rouge : avant l’image ; bleu : peu après son apparition ; niveaux intermédiaires après chargement du menu. [Mesure](messungen/2026-10-29-hintergrundlicht-beim-start.md) |

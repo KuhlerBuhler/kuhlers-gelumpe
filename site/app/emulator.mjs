@@ -756,6 +756,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       })();
       return run.finally(() => { over = true; });
     },
+    /** Ends the running check after the part it is at; check() then gives a report with `cancelled`. */
+    cancelCheck: () => api("/check/cancel", new Uint8Array(0)),
     /**
      * Run `running` (the user's own file, as it is) with `update` on the virtual card as SYSTEM.VSB, the way a person
      * tries SOFTWARE UPDATE. Returns the folder below KORG/ the file went to, the one the running firmware reads.
