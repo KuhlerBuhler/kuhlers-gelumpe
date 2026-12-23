@@ -108,7 +108,10 @@ Firmware wartet beim Laden selbst über ihn, `0xC0011FF8`).
 
 Auf der roten liest der Start ohne `e2sSample.all` die Karte nicht vor dem Scheduler (dort hängt das Lesen, siehe unten),
 also spielt dann Blechy, auch wenn `Media/loading.blla` auf der Karte liegt. Die blaue liest die Datei am Beginn des
-Flash-Ladens (`bar_card`, rund 26 ms mit dem Einbinden der Karte, Quelle: Messung im Emulator).
+Flash-Ladens (`bar_card`, rund 26 ms mit dem Einbinden der Karte, Quelle: Messung im Emulator). Während der Start
+dabei auf die Karte wartet, hält die Oberfläche ihren ersten Bildschirm zurück, bis das Flash-Laden durch ist (`ui_gate` an
+`0xC00282E0`), wie in Korgs Ablauf: so zeigen die LEDs des Parts, etwa MFX SEND, das Pattern, das der Start danach
+einsetzt (Quelle: Messung im Emulator, `plugin_api23:mfxSend_like_the_key`).
 
 Zeiten im Emulator (Quelle: Messung, `loadbar_cases.case_no_card`, `loadbar_synth_cases`, `splash_cases`): dort ist das
 Flash-Laden nach etwa 1 ms durch, das erste Bild kommt deshalb erst mit den Rahmen der Oberfläche. Rot ohne Karte steht das

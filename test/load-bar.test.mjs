@@ -38,7 +38,7 @@ const WORDS = [[0x2af60, 0xeb, 0xc002ae60], [0x367d4, 0xeb, 0xc00366d4], [0x363f
 const SYNTH = read("../data/patches/load-bar-synth.json");
 // the blue's words: the start's load from the flash, the two inits and the two steps of its bar, the frame function's flush
 const SYNTH_WORDS = [[0x28180, 0xeb, 0xc0028080], [0x46fa0, 0xeb, 0xc0046ea0], [0x47394, 0xeb, 0xc0047294], [0x46f10, 0xeb, 0xc0046e10],
-  [0x46ffc, 0xeb, 0xc0046efc], [0x73e10, 0xea, 0xc0073d10]];
+  [0x46ffc, 0xeb, 0xc0046efc], [0x73e10, 0xea, 0xc0073d10], [0x283e0, 0xeb, 0xc00282e0]];
 const target = (address, word) => address + 8 + (((word & 0xffffff) << 8) >> 8) * 4;
 
 const local = process.env.E2_LOCAL_REQUIRED === "1" || process.env.E2_EMU_REQUIRED === "1";
@@ -98,7 +98,7 @@ test("it is our code in five places, the default animation, the card picture and
   assert.equal(res.ok, true, res.reasons.join(" "));
 });
 
-test("the blue's file shares the code and the places, branches its six words into it and declares every hook", () => {
+test("the blue's file shares the code and the places, branches its seven words into it and declares every hook", () => {
   assert.equal(SYNTH.format, PATCH_FORMAT);
   assert.equal(SYNTH.id, "load-bar-synth");
   assert.deepEqual(SYNTH.builds, ["synth"]);
@@ -114,7 +114,7 @@ test("the blue's file shares the code and the places, branches its six words int
     const to = target(address, word);
     assert.ok(to >= 0xc01d8000 && to < 0xc01d8000 + fromHex(bar.bytes).length, `0x${address.toString(16)} goes into the bar section`);
   }
-  assert.equal(SYNTH.startPhase.length, 10);
+  assert.equal(SYNTH.startPhase.length, 11);
   const blue = read("../data/patches/blech-synth.json").patches;
   assert.ok(blue.indexOf("data/patches/load-bar-synth.json") < blue.indexOf("data/patches/user-samples-synth.json"), "in the blue's set, before the user samples");
 });

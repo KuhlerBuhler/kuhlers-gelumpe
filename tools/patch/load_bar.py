@@ -86,6 +86,7 @@ BAR_CODE = 0xC01D8000           # in the 128 KiB kept for code (docs/patcher.md)
 BAR_CODE_END = 0xC01D8800
 # The start's load from the flash (the PCM, before the scheduler) and its bar, whose steps draw the animation (bar_load). On the
 # red it runs without e2sSample.all (Hacktribe branches past it, 0xC002AE74); on the blue at every start, user-samples behind it.
+UI_GATE_CALL = 0xC00282E0       # synth only: the user interface task's first call (bl 0xC002827C), now bl ui_gate
 PCM_CALL = 0xC002AE90           # bl 0xC004D860, the start task's load from the flash
 PCM_FUNC = 0xC004D860
 BAR_INIT_FUNC = 0xC006040C      # the bar's init (object, start %, end %, steps): stores them, then its step 0
@@ -2651,6 +2652,34 @@ bc_media:
 bc_name:
     .asciz "Sample/e2sSample.all"
 .align 4
+
+; ===================================================== the user interface task waits for the load from the flash (blue)
+; bar_card's card reads block the start, and the user interface task would build its first screen in that gap, before the
+; start has put the pattern in: the part's LEDs would show the pattern before it (measured in the emulator). Its first call
+; waits here, as the stock firmware's order has it, while the load from the flash runs, at most UI_WAIT polls. Keeps r4 to r11.
+.equ UI_FIRST, 0xC002827C       ; the user interface task's first call: its screen manager, built on the first call
+.equ OS_DELAY, 0xC0000684       ; (ticks): the wait of the user interface task's own loop
+.equ UI_WAIT, 1250              ; 4 ms each: 5 s
+ui_gate:
+    push {r4, lr}
+    ldr r4, =UI_WAIT
+ug_poll:
+    ldr r0, =STATE
+    ldr r1, [r0, #S_EXPECT]
+    cmp r1, #1
+    bne ug_go
+    ldr r1, [r0, #S_DONE]
+    cmp r1, #0
+    bne ug_go
+    subs r4, r4, #1
+    beq ug_go
+    mov r0, #4
+    bl OS_DELAY
+    b ug_poll
+ug_go:
+    pop {r4, lr}
+    b UI_FIRST
+.pool
 """
 
 
@@ -2909,7 +2938,8 @@ def build_synth(vsb):
     expected = (*bar_expected("synth"),
                 (flush, word_of(flush, flush_func, False), "the frame function does not end in the display flush where the patch expects it"),
                 (udiv, UDIV_WORD, "the firmware's division is not where the patch expects it"),
-                (udivmod, UDIVMOD_WORD, "the firmware's division with remainder is not where the patch expects it"))
+                (udivmod, UDIVMOD_WORD, "the firmware's division with remainder is not where the patch expects it"),
+                (UI_GATE_CALL, word_of(UI_GATE_CALL, 0xC002827C, True), "the user interface task does not start where the patch expects it"))
     for addr, want, why in expected:
         if struct.unpack("<I", was(addr, 4))[0] != want:
             raise SystemExit(f"{why} in this VSB")
@@ -2935,16 +2965,20 @@ def build_synth(vsb):
             {"file": file_offset(BAR_CODE), "bytes": bar.hex(), "expect": free(BAR_CODE, len(bar)), "note": BAR_NOTE},
             *bar_hooks(hook, "synth"),
             hook(flush, "lb_frame", False, "the frame function's flush goes through the hook"),
+            hook(UI_GATE_CALL, "ui_gate", True, "the user interface task's first call waits for the load from the flash"),
         ],
         "hooks": [
             *bar_declares(declare, "synth"),
             declare(flush, "instruction", "frame", "before", False, "while a load is expected the hook puts the image over the frame, then the original flush runs"),
+            declare(UI_GATE_CALL, "call", "ui-task-start", "replace", False,
+                    "waits while the load from the flash runs with the animation, then the task's own first call"),
         ],
         "startPhase": [
             *bar_start_phase(len(bar), "the start loads the PCM from the flash before the scheduler, about 90 ms in, and now calls bar_load", "synth"),
             {"file": file_offset(ANIM_CODE), "length": len(anim_code), "why": "the animation, drawn by the bar's steps and the frames only while a load is expected"},
             {"file": file_offset(MEDIA_CODE), "length": len(media), "why": "media_load, called by bar_load: reads Media/loading.blla once"},
             {"file": file_offset(flush), "length": 4, "why": "every frame of the user interface task ends in this flush and now calls lb_frame"},
+            {"file": file_offset(UI_GATE_CALL), "length": 4, "why": "the user interface task starts during the load from the flash and now calls ui_gate first"},
         ],
         "ram": [
             ramdecl.area(STATE, STATE_END - STATE, "run time state of the overlay and its clock", "tools/patch/load_bar.py:STATE"),
