@@ -120,7 +120,8 @@ pub fn run() {
             let version = app.package_info().version.to_string();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .initialization_script(format!(
-                    "window.__GELUMPE_MOBILE = {{ version: \"{version}\", platform: \"android\" }};"
+                    "window.__GELUMPE_MOBILE = {{ version: \"{version}\", platform: \"android\" }};{}",
+                    include_str!("spike.js")
                 ))
                 .build()?;
             Ok(())

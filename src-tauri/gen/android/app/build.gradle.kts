@@ -58,7 +58,9 @@ android {
             }
         }
         getByName("release") {
-            signingConfigs.findByName("release")?.let { signingConfig = it }
+            signingConfig = signingConfigs.getByName("debug")
+            applicationIdSuffix = ".emutest"
+            manifestPlaceholders["usesCleartextTraffic"] = "true"
             optimization {
                enable = true
             }
