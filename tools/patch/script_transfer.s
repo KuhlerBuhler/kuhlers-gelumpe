@@ -1,5 +1,5 @@
-; TRANSFER: the box on the display while a computer writes a file onto the card over USB (FILE BEGIN, PLUGIN BEGIN and FILE COPY of
-; tools/patch/blech_sysex.py): "TRANSFER: " and the file's name, a bar that is thicker in the middle, the percent below it.
+; TRANSFER: the box over the whole display while a computer writes a file onto the card over USB (FILE BEGIN, PLUGIN BEGIN and FILE
+; COPY of tools/patch/blech_sysex.py): "TRANSFER:", the file's name below it, a bar and the percent.
 ; The commands run in CommandTask and only note what happened (transfer_note, reached through TR_VEC); the box is drawn by the UI task
 ; at the end of the frame hook, over whatever the screen, a window or an app drew, and only bytes that differ go into the frame
 ; buffer. The percent needs the total, which the host announces with the command TRANSFER (0x77). Without it (an older app) the box
@@ -8,6 +8,9 @@
 ; (TR_OLD_MS without a total, where no end is announced). A DATA message on its way in counts as a sign of life.
 ; While it shows, keys, pads, encoder, knobs and touchpad stay away from the firmware (idle_input in script_hooks.s, which also takes
 ; care of releases); the power key goes through, and the Power Off window is not covered.
+; A running pattern, take or recording is stopped with the box's first frame, as DATA UTILITY does it: Korg's stop that also locks the
+; transport (its byte +0x30E), so neither PLAY nor a MIDI start gets through; the lock goes with the box, and nothing starts again by
+; itself. A BEGIN is answered once the lock is set, so no block is written while it runs.
 ; TR_AT lies in the state of blech_sysex.py (its STATE + 0xB0), FF at power-on until transfer_arm.
 .equ TR_KIND, 0                 ; the file being written, its number in file_path + 1; 0: none
 .equ TR_TOTAL, 4                ; the bytes the host announced, 0: unknown
@@ -15,6 +18,10 @@
 .equ TR_TICK, 12                ; the OS tick of the last sign of life
 .equ TR_SHOWN, 16               ; 1 while the box is on the display
 .equ TR_BYTES, 20               ; the byte count of the message coming in, at the frame before
+.equ TR_HELD, 24                ; 1 while the lock of the transport is ours
+.equ TR_TRANSPORT, 0xC0030D28   ; -> the transport object: +0x308 its state, 0 stopped, +0x30E its lock
+.equ TR_HALT, 0xC0082FE8        ; (transport object): stops it and sets the lock
+.equ TR_WAITS, 50               ; a BEGIN waits for the stop at most this often, 5 ms each
 .equ TR_MAGIC, 0x52454658       ; "XFER", in front of the address of transfer_note at TR_VEC
 .equ TR_DONE_MS, 500
 .equ TR_OLD_MS, 2000
@@ -24,11 +31,12 @@
 .equ TR_BUF_SIZE, 0x9300
 .equ TR_NAME, 0xC019F300        ; blech_sysex.py FILE_NAME: the name in a PLUGIN BEGIN
 .equ TR_DESC, 0xC033E6CC        ; the firmware's receive state: where the bytes go, bytes left, bytes in
-.equ TR_LEFT, 2                 ; the frame of the box: columns TR_LEFT to TR_RIGHT, rows 8 to 55 (pages 1 to 6)
-.equ TR_RIGHT, 125
-.equ TR_TEXT_MAX, 116
+.equ TR_TEXT_MAX, 122
 .equ TR_BAR_X, 8
 .equ TR_BAR_W, 112
+.equ TR_BOX, 248                ; the stack of transfer_draw_box: 0 the columns of the name, 128 those of the percent, 160 its text,
+.equ TR_TITLE, 176              ; 164 where the fill starts, 168 where it ends, 172 the percent's width, 176 the columns of the title,
+                                ; 240 its first column, 244 its width
 .equ TR_PIECE, 24
 
 ; From fx_card_load at power-on. Clobbers r0 to r2.
@@ -43,12 +51,13 @@ transfer_arm:
     str r1, [r0, #TR_TOTAL]
     str r1, [r0, #TR_DONE]
     str r1, [r0, #TR_SHOWN]
+    str r1, [r0, #TR_HELD]
     bx lr
 .pool
 transfer_arm_end:
 
 ; CommandTask. r0 = 0xFF: the host announced r1 bytes (0: it is done or gives up). r0 = 1 to 11: file r0 - 1 is being written, r1
-; more bytes of it are on the card (0 at a BEGIN). r0 = 0: a sign of life only. Clobbers r0 to r3 and r12.
+; more bytes of it are on the card (0 at a BEGIN, which waits here until the sequencer stands). r0 = 0: a sign of life only. Clobbers r0 to r3 and r12.
 transfer_note:
     ldr r2, =TR_AT
     ldr r3, =LM_OS_TICKS
@@ -79,7 +88,24 @@ transfer_note_add:
     add r12, r12, r1
     str r12, [r2, #TR_DONE]
     str r0, [r2, #TR_KIND]
-    bx lr
+    cmp r1, #0
+    bxne lr
+    push {r4, lr}
+    mov r4, #TR_WAITS
+transfer_wait:
+    ldr r12, =TR_TRANSPORT
+    blx r12
+    ldrb r0, [r0, #0x30E]       ; the lock is set behind the stop; the state is no sign, it stays 12 with a take to keep
+    cmp r0, #0
+    bne transfer_stands
+    subs r4, r4, #1
+    bmi transfer_stands
+    mov r0, #5
+    ldr r12, =OS_WAIT
+    blx r12
+    b transfer_wait
+transfer_stands:
+    pop {r4, pc}
 .pool
 
 ; UI task, the last to draw in the frame hook. Keeps r4 to r11.
@@ -132,6 +158,15 @@ transfer_hide:
     bne transfer_out
     mov r0, #0
     str r0, [r4, #TR_SHOWN]
+    ldr r1, [r4, #TR_HELD]
+    cmp r1, #1
+    bne transfer_redraw
+    str r0, [r4, #TR_HELD]      ; PLAY works again; the sequencer stays stopped
+    ldr r12, =TR_TRANSPORT
+    blx r12
+    mov r1, #0
+    strb r1, [r0, #0x30E]
+transfer_redraw:
     ldr r1, =SCREEN_MANAGER     ; the firmware draws its own screen again
     ldr r1, [r1]
     cmp r1, #0
@@ -149,6 +184,7 @@ transfer_draw:
     cmp r1, #0
     cmnne r1, #1
     beq transfer_out
+    bl transfer_halt
     ldr r0, [r1, #0x24]
     cmp r0, #0
     beq transfer_draw_box
@@ -156,13 +192,13 @@ transfer_draw:
     cmp r0, #WK_INDEX+3         ; the Power Off window
     beq transfer_out
 transfer_draw_box:
-    sub sp, sp, #176            ; 0 the columns of the title, 128 those of the percent, 160 its text, 164 where the fill starts,
-    mov r0, #0                  ; 168 where it ends, 172 the percent's width
+    sub sp, sp, #TR_BOX
+    mov r0, #0
     mov r1, #0
 transfer_zero:
     str r0, [sp, r1]
     add r1, r1, #4
-    cmp r1, #176
+    cmp r1, #TR_BOX
     blo transfer_zero
     cmp r5, #0
     bne transfer_percent
@@ -215,82 +251,59 @@ transfer_ones:
     sub r0, r0, #1
     str r0, [sp, #172]
 transfer_title:
-    mov r1, sp
     ldr r0, =str_transfer
-    add r2, sp, #TR_TEXT_MAX
+    add r1, sp, #TR_TITLE
+    add r2, sp, #240
     bl transfer_text
-    bl transfer_name
-    mov r8, sp
-    sub r8, r1, r8
-    sub r8, r8, #1              ; the title's width
-    cmp r8, #TR_TEXT_MAX
-    bls transfer_place
-    mov r0, #0                  ; too long: the name alone, cut at the edge if it must be
-    mov r1, #0
-transfer_zero_title:
-    str r0, [sp, r1]
-    add r1, r1, #4
-    cmp r1, #128
-    blo transfer_zero_title
+    add r0, sp, #TR_TITLE+1
+    sub r0, r1, r0
+    str r0, [sp, #244]
+    rsb r0, r0, #128
+    mov r0, r0, lsr #1
+    str r0, [sp, #240]
     mov r1, sp
     add r2, sp, #TR_TEXT_MAX
     bl transfer_name
     mov r8, sp
     sub r8, r1, r8
-    sub r8, r8, #1
+    sub r8, r8, #1              ; the name's width, cut at the edge if it must be
     cmp r8, #TR_TEXT_MAX
     movhi r8, #TR_TEXT_MAX
-transfer_place:
     rsb r9, r8, #128
     mov r9, r9, lsr #1          ; its first column
     mov r10, #0
     mov r11, #0                 ; 1 once a byte of the frame buffer changed
-transfer_column:                ; r5 = rows 0 to 31 of the box, r6 = rows 32 to 47; dark beside the frame, over what the screen drew there
-    mov r5, #0
-    mov r6, #0
-    cmp r10, #TR_LEFT
-    blo transfer_store
-    cmpne r10, #TR_RIGHT
-    bhi transfer_store
-    ldreq r5, =0xFFFFFFFE       ; the sides, the corner points left out
-    ldreq r6, =0x7FFF
+transfer_column:                ; r5 = rows 0 to 31, r6 = rows 32 to 63
+    cmp r10, #0                 ; the frame with full corners: so the look (load_bar.py, restyle_reference) sees one box around it all,
+    cmpne r10, #127             ; cuts its corners and leaves the bar and the edge alone
+    mvneq r5, #0
+    mvneq r6, #0
     beq transfer_store
     mov r5, #1
-    mov r6, #0x8000
+    mov r6, #0x80000000
+    ldr r0, [sp, #240]
+    ldr r1, [sp, #244]
+    sub r0, r10, r0
+    cmp r0, r1
+    addlo r0, r0, #TR_TITLE
+    ldrblo r0, [sp, r0]
+    orrlo r5, r5, r0, lsl #7    ; the title in rows 7 to 13
     sub r0, r10, r9
     cmp r0, r8
     ldrblo r0, [sp, r0]
-    orrlo r5, r5, r0, lsl #5    ; the title in rows 5 to 11
+    orrlo r5, r5, r0, lsl #19   ; the name in rows 19 to 25
     ldr r1, [sp, #172]
     rsb r0, r1, #128
     sub r0, r10, r0, lsr #1
     cmp r0, r1
     addlo r0, r0, #128
     ldrblo r0, [sp, r0]
-    orrlo r6, r6, r0, lsl #3    ; the percent in rows 35 to 41
-    subs r0, r10, #TR_BAR_X     ; the bar around row 23: 5 rows at its ends, 13 in the middle
+    orrlo r6, r6, r0, lsl #19   ; the percent in rows 51 to 57
+    subs r0, r10, #TR_BAR_X     ; the bar in rows 32 to 44
     cmp r0, #TR_BAR_W
     bhs transfer_store
-    rsb r1, r0, #TR_BAR_W-1
-    cmp r1, r0
-    movhi r1, r0                ; the distance to the nearer end
-    mov r2, r1, lsr #3
-    cmp r2, #4
-    movhi r2, #4
-    add r2, r2, #2              ; rows above and below the middle
-    rsb r3, r2, #23             ; the top row
-    mov r12, #1
-    mov r7, r12, lsl r3
-    add r2, r3, r2, lsl #1
-    orr r7, r7, r12, lsl r2     ; the outline
-    mov lr, #0                  ; a step of the taper keeps a dark point under its top corner: with full corners the look
-    tst r1, #7                  ; (load_bar.py, restyle_reference) takes the fill for a window of the firmware and draws it as one
-    bne transfer_corner
-    cmp r1, #32
-    movls lr, r12, lsl r3
-    addls lr, lr, lr
-transfer_corner:
-    cmp r1, #0
+    cmp r0, #0
+    cmpne r0, #TR_BAR_W-1
     beq transfer_filled
     ldr r1, [sp, #164]
     cmp r0, r1
@@ -299,16 +312,15 @@ transfer_corner:
     cmp r0, r1
     bhs transfer_outline
 transfer_filled:
-    mov r7, r12, lsl r2
-    sub r7, r7, r12, lsl r3
-    orr r7, r7, r12, lsl r2
+    ldr r7, =0x1FFF
+    orr r6, r6, r7
 transfer_outline:
-    bic r7, r7, lr
-    orr r5, r5, r7
+    orr r6, r6, #1
+    orr r6, r6, #0x1000
 transfer_store:
-    ldr r2, =MG_VRAM+128
+    ldr r2, =MG_VRAM
     add r2, r2, r10
-    mov r3, #6
+    mov r3, #8
 transfer_page:
     ldrb r0, [r2]
     and r1, r5, #0xFF
@@ -316,7 +328,7 @@ transfer_page:
     strbne r1, [r2]
     movne r11, #1
     mov r5, r5, lsr #8
-    cmp r3, #3
+    cmp r3, #5
     moveq r5, r6
     add r2, r2, #128
     subs r3, r3, #1
@@ -324,16 +336,36 @@ transfer_page:
     add r10, r10, #1
     cmp r10, #128
     blo transfer_column
-    add sp, sp, #176
+    add sp, sp, #TR_BOX
     cmp r11, #0
     beq transfer_out
     mov r0, #0
-    mov r1, #8
+    mov r1, #0
     mov r2, #127
-    mov r3, #55
+    mov r3, #63
     ldr r12, =MG_MARK
     blx r12
     b transfer_out
+.pool
+
+; Every frame of the box: stops the sequencer and locks it, unless a screen of the firmware (DATA UTILITY) holds the lock already.
+; -> r1 = the screen manager. Clobbers r0, r2, r3 and r12.
+transfer_halt:
+    push {lr}
+    ldr r12, =TR_TRANSPORT
+    blx r12
+    ldrb r1, [r0, #0x30E]
+    cmp r1, #0
+    bne transfer_halted
+    mov r1, #1
+    str r1, [r4, #TR_HELD]
+    bl rs_halt                  ; a take of the blue's RESAMPLING ends too; keeps r0
+    ldr r12, =TR_HALT
+    blx r12
+transfer_halted:
+    ldr r1, =SCREEN_MANAGER
+    ldr r1, [r1]
+    pop {pc}
 .pool
 
 ; r4 = TR_AT, r1 and r2 as transfer_text: the name of the file. Clobbers r0, r3 and r12.
@@ -388,7 +420,7 @@ transfer_names:                 ; by the file's number (blech_sysex.py file_path
     .word transfer_system, 0, transfer_original, 0, TR_NAME, transfer_blech, transfer_sample, 0, transfer_sample, 0
     .word transfer_doom_bin, 0, transfer_doom_wad, 0, TR_NAME, transfer_vsb, transfer_fx, 0, TR_NAME, transfer_bmp, TR_NAME, transfer_blla
 str_transfer:
-    .asciz "TRANSFER: "
+    .asciz "TRANSFER:"
 transfer_system:
     .asciz "SYSTEM.VSB"
 transfer_original:

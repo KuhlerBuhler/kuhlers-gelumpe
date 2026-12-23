@@ -51,7 +51,7 @@ that left no entry at FX_SLOT_VEC). Nothing is written to the flash; the next st
 TRANSFER is for the box the display shows while a file is written (tools/patch/script_transfer.s): the host says before the first
 block how many bytes the whole write has, so the box can show percent, and 0 when it gives up. Every BEGIN names the file to the
 runtime, every WRITE DATA, FILE COPY chunk and FILE CRC chunk counts, through the address the runtime leaves behind TR_MAGIC at
-TR_VEC at power-on. A host that never sends TRANSFER gets the box without percent. Bit 17 of the INFO flags says it is there.
+TR_VEC at power-on. A BEGIN and the start of a FILE COPY return only once the runtime stopped the sequencer. A host that never sends TRANSFER gets the box without percent. Bit 17 of the INFO flags says it is there.
 
 The two FILE commands reach exactly two files of the card, chosen by bit 31 of the offset: the update file
 KORG/<folder>/System/SYSTEM.VSB (bit clear) and beside it ORIGINAL.BIN (bit set), where the editor keeps the unpatched file the
@@ -196,7 +196,7 @@ DEV_FLAG = STATE + 0xFC         # DEV_MAGIC while DEV MODE is on; the image hold
 DEV_MAGIC = 0x4D564544          # "DEVM"
 FX_SLOT_VEC = STATE + 0xF4      # the runtime puts FX_SLOT_MAGIC and the address of fx_slot_request here at power-on (fx_card.s); FF in the image
 FX_SLOT_MAGIC = 0x544F4C53      # "SLOT"
-TR_AT = STATE + 0xB0            # the state of the TRANSFER box, 24 bytes, kept by the runtime (script_transfer.s)
+TR_AT = STATE + 0xB0            # the state of the TRANSFER box, 28 bytes, kept by the runtime (script_transfer.s)
 TR_VEC = STATE + 0xEC           # the runtime puts TR_MAGIC and the address of transfer_note here at power-on; FF in the image
 TR_MAGIC = 0x52454658           # "XFER"
 DEV_OPEN = 0x200                # region flag bit 9: with DEV MODE on, a write may go into this region (firmware image only)
@@ -1896,7 +1896,15 @@ do_fcopy:
     cmp r0, #0
     bne copy_close2
     str r9, [sp, #16]
-copy_loop:
+    mov r10, #0                 ; first with no byte, as a BEGIN: the sequencer stops before the first write
+copy_note:
+    ldr r0, [sp, #8]            ; the chunk counts for the box on the display
+    add r0, r0, #1
+    mov r1, r10
+    bl transfer_note
+    ldr r0, [sp, #16]
+    sub r0, r0, r10
+    str r0, [sp, #16]
     ldr r10, [sp, #16]
     cmp r10, #0
     beq copy_done
@@ -1934,14 +1942,7 @@ copy_loop:
     ldr r0, [sp, #24]
     add r0, r0, r10
     str r0, [sp, #24]
-    ldr r0, [sp, #8]            ; the chunk counts for the box on the display
-    add r0, r0, #1
-    mov r1, r10
-    bl transfer_note
-    ldr r0, [sp, #16]
-    sub r0, r0, r10
-    str r0, [sp, #16]
-    b copy_loop
+    b copy_note
 copy_done:
     ldr r0, =FILE_FIL2
     bl FS_CLOSE

@@ -98,23 +98,31 @@ Ein `usbfile.py put` eines ganzen SYSTEM.VSB (2 MiB) braucht so 77 s Gerätezeit
 
 ## Anzeige TRANSFER beim Schreiben
 
-Schreibt der Rechner eine Datei auf die Karte, liegt über jedem Bildschirm ein Kasten: `TRANSFER: SYSTEM.VSB`, ein Balken und
-die Prozent (`tools/patch/script_transfer.s`, rot, Hacktribe und blau). **im Emulator gemessen**, wo nichts anderes steht:
+Schreibt der Rechner eine Datei auf die Karte, füllt ein Kasten das ganze Display: `TRANSFER:`, darunter der Dateiname,
+ein rechteckiger Balken und die Prozent (`tools/patch/script_transfer.s`, rot, Hacktribe und blau). **im Emulator gemessen**, wo nichts anderes steht:
 
 - **Name:** aus den Merkbits von FILE BEGIN (`SYSTEM.VSB`, `ORIGINAL.BIN`, `e2sFx.all`, `e2sSample.all`, `doom.bin`, `doom.wad`)
   oder aus PLUGIN BEGIN mit seiner Endung (`.blech`, `.VSB`, `.bmp`, `.blla`).
+  Platz sind 122 Pixel, ein breiterer Name endet am Rand.
 - **Prozent:** ein BEGIN trägt nur seinen Block. Die Gesamtgröße schickt der Rechner vorher mit TRANSFER (`0x77`, Antwort `0x7F`);
   INFO meldet den Befehl mit Bit 17. Die App und `usbfile.py` schicken ihn nur, wenn das Bit gesetzt ist. Ohne Gesamtgröße läuft
   ein kurzes Stück durch den Balken, ohne Prozent.
 - **Ende:** 0,5 s nach dem letzten Byte, sofort bei TRANSFER 0 (Abbruch), sonst nach 6 s ohne ein Byte vom Rechner, ohne
   Gesamtgröße nach 2 s.
+- **Danach:** der Bildschirm von vorher kommt ganz zurück, mit Kopfzeile und Symbolen.
 - **Bedienung:** solange der Kasten steht, nimmt das Gerät keine neuen Tasten, Pads, Regler und Berührungen an. Eine vorher
   gehaltene Taste wird noch losgelassen, POWER schaltet aus.
+- **Sequencer:** mit dem Kasten stoppt ein laufendes Pattern, eine Aufnahme oder RESAMPLING, wie mit STOP; die RESAMPLING-Aufnahme
+  bis dahin bleibt. Dafür läuft Korgs eigener Stopp mit Sperre, den auch DATA UTILITY nimmt (`0xC0082FE8`, blau `0xC00733A0`, die
+  Sperre ist das Byte `+0x30E` am Transportobjekt). BEGIN und FILE COPY antworten beziehungsweise schreiben erst, wenn die Sperre
+  gesetzt ist, höchstens 250 ms später. PLAY und ein MIDI-Start von außen (rot und Hacktribe gemessen) wirken nicht, solange der
+  Kasten steht. Danach bleibt der Sequencer gestoppt, auch wenn die MIDI-Clock weiterläuft; PLAY und der nächste MIDI-Start gehen
+  wieder. Klänge klingen aus wie nach STOP, Noten über MIDI spielen weiter.
 - **Task:** der CommandTask merkt sich nur Datei und Bytes, gezeichnet wird im UiTask am Ende des Rahmens, und nur Bytes, die sich
   ändern.
-- **EXIT beim Einschalten:** kein Kasten, Schreiben geht wie immer.
-- **Zeit:** `usbfile.py` schreibt mit Blöcken zu 2 KiB; 32 KiB über USB brauchen so gestoppt 563 bis 566 ms statt 552 bis 555 ms ohne
-  den Kasten, beim Spielen 585 bis 599 ms statt 578 bis 584 ms, also höchstens 3,4 % mehr (384 KiB, rot, Hacktribe und blau).
+- **EXIT beim Einschalten:** kein Kasten, Schreiben geht wie immer; ein laufendes Pattern stoppt dann nicht.
+- **Zeit:** `usbfile.py` schreibt mit Blöcken zu 2 KiB; 32 KiB über USB brauchen so gestoppt 561 bis 564 ms statt 552 bis 555 ms ohne
+  den Kasten, also höchstens 2 % mehr. Lief vorher ein Pattern, sind es 566 bis 573 ms (384 KiB, rot, Hacktribe und blau).
 
 ![Der Kasten TRANSFER: Anfang, Hälfte, Ende, ohne Gesamtgröße, langer Name, über dem Menü](../images/transfer-box.png)
 

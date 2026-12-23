@@ -120,7 +120,7 @@ export const TABLE = [
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],
   [/^tools\/patch\/script_card_lock\.s$|^data\/synth-map\/card-driver-lock\.json$/, ["card_error_cases", "swap_cases"]],
-  [/^tools\/patch\/script_transfer\.s$/, ["transfer_cases"]],
+  [/^tools\/patch\/script_transfer\.s$/, ["transfer_cases", "blue_resampling_cases"]],
   [/^tools\/patch\/script_bootmenu\.s$/, ["boot_menu_cases"]],
   [/^tools\/patch\/script_cut\.s$|^data\/synth-map\/cut-groups\.json$/, ["cut_groups_cases", "menu_cases"]],
   [/^tools\/patch\/script_patterns\.s$|^tools\/emu\/patterns_cases\.py$/, ["migrate_cases"]],

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Emulator cases of the TRANSFER box (tools/patch/script_transfer.s, command 0x77 of tools/patch/blech_sysex.py): while a computer
-writes a file onto the card over USB, a box in the middle of the display shows "TRANSFER: " and the file's name, a bar that is thicker in
-the middle and the percent. The whole box is compared with a picture drawn here from the same rules and the firmware's font.
+writes a file onto the card over USB, a box over the whole display shows "TRANSFER:", the file's name, a bar and the percent. The whole
+display is compared with a picture drawn here from the same rules and the firmware's font.
 
     tools/emu/.venv/bin/python tools/emu/transfer_cases.py --vsb PATCHED.VSB [--only N] [--png DIR]
     tools/emu/.venv/bin/python tools/emu/transfer_cases.py --vsb PATCHED.VSB --speed      # device ms a 32 KiB block over USB, stopped and playing
@@ -34,11 +34,16 @@ from sysex_cases import Link, frame  # noqa: E402
 from usb_link import Line  # noqa: E402
 
 IMAGE = 0xC0000000
-LEFT, RIGHT = 2, 125                       # the frame's columns, rows 8 to 55; dark beside it
 BAR_X, BAR_W, PIECE = 8, 112, 24
+TEXT_MAX = 122
 SHOWN = spec.TR_AT + 16
 FRAME = 0xC031B310                         # the firmware's frame buffer, the same address in every build
 MENU, EXIT, SHIFT = 0x09, 0x0D, 0x0A
+REC, STOP, PLAY = 0, 1, 2
+TRANSPORT_PTR = 0xC03405BC                 # -> the transport object: +0x308 its state (0 stopped, 1 PLAY, 4 recording), +0x30E its lock
+GLOBAL_PTR = 0xC033E6A0                    # -> the global settings: +44 the clock mode (3 external MIDI)
+START_TAKE = 0xC0082F1C                    # (transport object, 0): RESAMPLING starts a take, state 11
+CLOCK_MODE_CHANGED = 0xC009A860            # (mode), what the GLOBAL menu calls after a change; no address known for the blue
 OK = 0
 png_dir = None
 
@@ -70,44 +75,33 @@ def text_columns(font, text):
 
 
 def picture(font, name, percent, piece=None):
-    """The box as {(x, y): lit} for `percent`, or with the running piece (first, end) when no total is known."""
-    lit = set()
-    for x in range(LEFT, RIGHT + 1):
-        lit |= {(x, 8), (x, 55)}
-    for y in range(8, 56):
-        lit |= {(LEFT, y), (RIGHT, y)}
-    lit -= {(x, y) for x in (LEFT, RIGHT) for y in (8, 55)}
+    """The frame buffer's lit points {(x, y)} for `percent`, or with the running piece (first, end) when no total is known."""
+    lit = {(x, y) for x in range(128) for y in (0, 63)} | {(x, y) for x in (0, 127) for y in range(64)}
 
     def put(columns, y):
         x0 = (128 - len(columns)) // 2
         for i, column in enumerate(columns):
             lit.update((x0 + i, y + bit) for bit in range(8) if column >> bit & 1)
 
-    title = text_columns(font, "TRANSFER: " + name)
-    put(title if len(title) <= 116 else text_columns(font, name)[:116], 13)
+    put(text_columns(font, "TRANSFER:"), 7)
+    put(text_columns(font, name)[:TEXT_MAX], 19)
     first, end = piece if piece else (0, percent * BAR_W // 100)
     for i in range(BAR_W):
-        edge = min(i, BAR_W - 1 - i)
-        half = 2 + min(4, edge // 8)
-        x, top, bottom = BAR_X + i, 31 - half, 31 + half
-        full = edge == 0 or first <= i < end
-        dark = top + 1 if edge % 8 == 0 and edge <= 32 else None      # the points that keep the look (load_bar.py) off the fill
-        lit.update((x, y) for y in range(top, bottom + 1) if (full or y in (top, bottom)) and y != dark)
+        full = i in (0, BAR_W - 1) or first <= i < end
+        lit.update((BAR_X + i, y) for y in range(32, 45) if full or y in (32, 44))
     if percent is not None:
-        put(text_columns(font, f"{percent}%"), 43)
+        put(text_columns(font, f"{percent}%"), 51)
     return lit
 
 
-def box(dev, fb=None):
-    """The points lit on the display inside the frame (beside it the look of load_bar.py may draw its rim)."""
-    fb = fb or dev.fb()
-    return {(x, y) for y in range(8, 56) for x in range(LEFT, RIGHT + 1) if fb[(y // 8) * 128 + x] >> (y % 8) & 1}
+def with_look(lit):
+    """The same on the display of the red: the look of load_bar.py cuts the corners of the frame (the blue shows the frame buffer)."""
+    corners = {(x, y) for x in (0, 127) for y in (0, 63)}
+    return lit - corners | {(x, y) for x in (1, 126) for y in (1, 62)}
 
 
-def outside(dev):
-    """The rows above and below the box in the firmware's frame buffer (the display has the look's rim there as well)."""
-    fb = dev.read(FRAME, 1024)
-    return fb[:128] + fb[896:]
+def points(fb):
+    return {(x, y) for y in range(64) for x in range(128) if fb[(y // 8) * 128 + x] >> (y % 8) & 1}
 
 
 # ------------------------------------------------------------------------------------------------- the device
@@ -134,7 +128,11 @@ class Rig:
         self.dev.run(seconds)
 
     def is_box(self, name, percent):
-        return self.shown() and box(self.dev) == picture(self.font, name, percent)
+        return self.shown() and self.covers(name, percent)
+
+    def covers(self, name, percent):
+        lit = picture(self.font, name, percent)
+        return points(self.dev.fb()) == (lit if self.build == "synth" else with_look(lit))
 
     def block(self, offset, data, name=None):
         begin, done = self.link.plugin_write(name, data, offset) if name else self.link.file_write(offset, data)
@@ -160,15 +158,14 @@ def case_progress(payload, flash):
     r, out = Rig(payload, flash), []
     dev, data = r.dev, bytes(range(256)) * 4
     info = r.link.info()
-    before, around = dev.fb(), outside(dev)
+    before = dev.fb()
     out.append(entry("info_flag", info and info["flags"] & spec.FLAG_TRANSFER and r.announce(4096) == (OK, 4096) and not r.shown(),
                      f"build {r.build}: INFO flags {info and hex(info['flags'])}; the total alone shows nothing yet"))
     started = r.begin(0, data)
     r.settle()
     at0 = r.is_box("SYSTEM.VSB", 0)
-    same = outside(dev) == around
     r.png("0")
-    out.append(entry("start", started and at0 and same, f"build {r.build}: after the first BEGIN the box with SYSTEM.VSB and 0%: {at0}, the rest of the display untouched: {same}"))
+    out.append(entry("start", started and at0, f"build {r.build}: after the first BEGIN the box with SYSTEM.VSB and 0% over the whole display: {at0}"))
     steps = []
     for i in range(4):
         good = r.block(i * 1024, data)
@@ -221,7 +218,7 @@ def case_old_host(payload, flash):
     ends = []
     for _ in range(4):
         r.settle(0.13)
-        ends.append(pieces.get(frozenset(box(dev, dev.read(FRAME, 1024)))))       # the frame the firmware drew: the display takes it page by page
+        ends.append(pieces.get(frozenset(points(dev.read(FRAME, 1024)))))       # the frame the firmware drew: the display takes it page by page
     r.png("old-host")
     gone = r.gone_after(4)
     r.settle(0.3)
@@ -230,13 +227,14 @@ def case_old_host(payload, flash):
 
 
 def case_names(payload, flash):
-    """Every file the commands write shows its name, a name too long for the line stands alone, a copy on the card counts too."""
+    """Every file the commands write shows its name, the longest names fit or are cut at the edge, a copy on the card counts too."""
     r, out = Rig(payload, flash), []
     dev, data = r.dev, bytes(range(256))
     shown = []
     targets = [(None, spec.FILE_OTHER, "ORIGINAL.BIN"), (None, spec.FILE_FX, "e2sFx.all"), (None, spec.FILE_SAMPLE, "e2sSample.all"),
                (None, spec.FILE_SAMPLE | spec.FILE_OTHER, "e2sSample.all"), ("Plug-1", 0, "Plug-1.blech"),
-               ("ABCDEFGHWMWMWM_9", spec.FILE_MEDIA, "ABCDEFGHWMWMWM_9.bmp"), ("intro", spec.FILE_MEDIA | spec.FILE_BLLA, "intro.blla")]
+               ("ABCDEFGHWMWMWM_9", spec.FILE_MEDIA, "ABCDEFGHWMWMWM_9.bmp"), ("intro", spec.FILE_MEDIA | spec.FILE_BLLA, "intro.blla"),
+               ("W" * 16, 0, "W" * 16 + ".blech")]
     if r.build != "synth":
         targets += [(None, spec.FILE_DOOM, "doom.bin"), (None, spec.FILE_DOOM | spec.FILE_OTHER, "doom.wad"), ("Mine", spec.FILE_OTHER, "Mine.VSB")]
     for name, offset, want in targets:
@@ -313,7 +311,7 @@ def case_power(payload, flash):
     while dev.m.powered and dev.m.time_ns - t0 < 4e9:
         dev.run(0.02)
         if dev.m.time_ns - t0 > 0.2e9:
-            covered += box(dev) == picture(r.font, "SYSTEM.VSB", 25)
+            covered += r.covers("SYSTEM.VSB", 25)
     return [entry("power_key", had and not dev.m.powered and covered == 0 and not dev.m.asserts,
                   f"build {r.build}: box {had}, off after {(dev.m.time_ns - t0) / 1e9:.2f} s: {not dev.m.powered}, pictures with the box over it: {covered}")]
 
@@ -346,6 +344,111 @@ def case_over_menu(payload, flash):
                   f"build {r.build}: one block took {took:.1f} s on the line, box missing at {lost[:5]}, then 50%: {half}; the menu's page is back: {dev.fb() == before}")]
 
 
+def transport(dev, synth):
+    """(state, lock) of the sequencer."""
+    at = dev.u32(synthaddr.tr(TRANSPORT_PTR) if synth else TRANSPORT_PTR)
+    return dev.u32(at + 0x308), dev.read(at + 0x30E, 1)[0]
+
+
+def external_clock(dev, seconds, start=False):
+    """MIDI clock at 120 BPM on DIN, with a START in front."""
+    if start:
+        dev.m.midi(bytes([0xFA]))
+    for _ in range(int(seconds * 48)):
+        dev.m.midi(bytes([0xF8]))
+        dev.run(1 / 48)
+
+
+def case_playing(payload, flash):
+    """A running pattern and a recording stop before the first BEGIN is answered, PLAY does nothing while the box shows, nothing
+    starts again by itself, and PLAY works afterwards."""
+    r, out = Rig(payload, flash), []
+    dev, data, synth = r.dev, bytes(range(256)), r.build == "synth"
+    for name, keys, want in (("play", (PLAY,), 1), ("recording", (REC, PLAY), 4)):
+        for key in keys:
+            dev.press(key, 0.4)
+        ran = transport(dev, synth)
+        r.announce(512)
+        begun = r.begin(0, data)
+        at_begin = transport(dev, synth)
+        r.block(0, data)
+        dev.press(PLAY, 0.3)
+        in_box = r.shown(), transport(dev, synth)
+        r.block(256, data)
+        gone = r.gone_after(3)
+        dev.run(1.0)
+        after = transport(dev, synth)
+        dev.press(PLAY, 0.4)
+        again = transport(dev, synth)
+        dev.press(STOP, 0.4)
+        out.append(entry(f"stops_{name}", ran == (want, 0) and begun and at_begin == (0, 1) and in_box == (True, (0, 1)) and gone is not None
+                         and after == (0, 0) and again == (1, 0) and transport(dev, synth) == (0, 0) and not dev.m.asserts,
+                         f"build {r.build}: (state, lock) before {ran}, when the BEGIN is answered {at_begin}, PLAY pressed in the box {in_box}, "
+                         f"1 s after the box {after}, PLAY after it {again}, asserts {dev.m.asserts}"))
+    dev.press(PLAY, 0.4)
+    r.block(spec.FILE_SAMPLE | spec.FILE_OTHER, data)
+    r.gone_after(3)
+    dev.press(PLAY, 0.4)
+    ran = transport(dev, synth)
+    copied = r.link.file_copy(spec.FILE_SAMPLE | spec.FILE_OTHER, spec.FILE_SAMPLE, 256)
+    at_copy = transport(dev, synth)
+    out.append(entry("copy_stops", ran == (1, 0) and copied and copied["status"] == OK and at_copy == (0, 1), f"build {r.build}: before {ran}, FILE COPY {copied}, after it {at_copy}"))
+    r.gone_after(3)
+    at = dev.u32(synthaddr.tr(TRANSPORT_PTR) if synth else TRANSPORT_PTR)
+    dev.m.uc.mem_write(at + 0x30E, b"\x01")       # as a screen of the firmware that keeps PLAY away (DATA UTILITY)
+    r.block(0, data)
+    r.settle()
+    in_box = r.shown(), transport(dev, synth)
+    r.gone_after(3)
+    out.append(entry("keeps_the_firmware's_lock", in_box == (True, (0, 1)) and transport(dev, synth) == (0, 1), f"build {r.build}: in the box {in_box}, after it {transport(dev, synth)}"))
+    return out
+
+
+def case_resampling(payload, flash):
+    """Korg's own RESAMPLING on the Sampler: a running take ends with the box and is kept, and the blocks after it come at full speed."""
+    r = Rig(payload, flash)
+    dev, data = r.dev, bytes(range(256))
+    if r.build == "synth":
+        return []                          # blue_resampling_cases.py has the blue's, with the DSP
+    at = dev.u32(TRANSPORT_PTR)
+    dev.call(START_TAKE, at, 0)
+    ran = transport(dev, False)
+    r.announce(1024)
+    r.block(0, data)
+    in_box = r.shown(), transport(dev, False)
+    _, begin_ms = r.link.ask(spec.FUNC_FBEGIN, struct.pack("<III", 256, len(data), zlib.crc32(data)))
+    r.announce(0)
+    dev.run(0.5)
+    after = r.shown(), transport(dev, False)
+    return [entry("stops_a_take", ran == (11, 0) and in_box[0] and in_box[1][0] in (0, 12) and in_box[1][1] == 1 and begin_ms < 150
+                  and after == (False, (in_box[1][0], 0)) and not dev.m.asserts,
+                  f"build {r.build}: (state, lock) with a take {ran}, in the box {in_box}, the next BEGIN took {begin_ms:.0f} ms, after the box {after}, asserts {dev.m.asserts}")]
+
+
+def case_midi_start(payload, flash):
+    """External MIDI clock: a START while the box shows is ignored, the clock that goes on after it starts nothing, the next START does."""
+    r = Rig(payload, flash)
+    dev, data = r.dev, bytes(range(256))
+    if r.build == "synth":
+        return []
+    dev.m.uc.mem_write(dev.u32(GLOBAL_PTR) + 44, bytes([3]))
+    dev.call(CLOCK_MODE_CHANGED, 3)
+    external_clock(dev, 0.5, start=True)
+    ran = transport(dev, False)
+    r.announce(1024)
+    r.block(0, data)
+    stopped = transport(dev, False)
+    external_clock(dev, 1.0, start=True)
+    in_box = r.shown(), transport(dev, False)
+    r.announce(0)
+    external_clock(dev, 1.0)
+    after = r.shown(), transport(dev, False)
+    external_clock(dev, 0.5, start=True)
+    again = transport(dev, False)
+    return [entry("midi_start_waits", ran == (1, 0) and stopped == (0, 1) and in_box == (True, (0, 1)) and after == (False, (0, 0)) and again == (1, 0) and not dev.m.asserts,
+                  f"build {r.build}: (state, lock) started by MIDI {ran}, with the box {stopped}, START in the box {in_box}, the clock goes on after it {after}, a new START {again}, asserts {dev.m.asserts}")]
+
+
 def case_kill_switch(payload, flash):
     """EXIT held at power-on: no command, no box."""
     r = Rig(payload, flash, held=mc.KILL)
@@ -355,7 +458,7 @@ def case_kill_switch(payload, flash):
     return [entry("kill_switch", said is None and r.dev.fb() == before and not r.dev.m.asserts, f"build {r.build}: TRANSFER answered {said}, the picture unchanged: {r.dev.fb() == before}")]
 
 
-GROUPS = (case_progress, case_abort, case_old_host, case_names, case_keys, case_power, case_over_menu, case_kill_switch)
+GROUPS = (case_progress, case_abort, case_old_host, case_names, case_keys, case_power, case_over_menu, case_kill_switch, case_playing, case_midi_start, case_resampling)
 
 
 def group_entries(payload, flash, i):
