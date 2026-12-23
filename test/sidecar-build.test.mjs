@@ -5,7 +5,7 @@ import { posix } from "node:path";
 import { spawnSync } from "node:child_process";
 import { emuPython } from "./support/emu.mjs";
 import { fileURLToPath } from "node:url";
-import { data, desktopNative, modules as folders, native, unicorn, withoutOpenssl } from "../tools/emu/bundle-files.mjs";
+import { androidModules, data, desktopNative, modules as folders, native, unicorn, withoutOpenssl } from "../tools/emu/bundle-files.mjs";
 
 // The frozen emulator finds a module only in a folder build-sidecar.mjs gives PyInstaller with --paths. A folder a case
 // module puts on sys.path and the build leaves out is a module missing at run time, and every export check fails.
@@ -92,6 +92,8 @@ test("build-sidecar freezes the ESX-1's service with its own folder first and ev
   // A folder put first is searched before one put last, in the frozen binary as in the source.
   for (const f of first) for (const l of last) if (paths.indexOf(f) > paths.indexOf(l)) wrong.push(`${f} must come before ${l}`);
   assert.deepEqual(wrong, [], "fix the --paths of gelumpe-esx-emu in tools/emu/build-sidecar.mjs");
+  const missing = [...first, ...last].filter(f => ![...androidModules, ...folders].includes(f));
+  assert.deepEqual(missing, [], "add these folders to androidModules in tools/emu/bundle-files.json");
 });
 
 test("the ESX-1's binary names every module its service loads from tools/esx/emu as a hidden import", () => {
@@ -260,7 +262,7 @@ test("the cases read their data from a bundle laid out as PyInstaller's onefile 
 });
 
 test("nothing that runs in the emulator's process is under GPL-3.0, and OpenSSL stays out of both builds", () => {
-  const shipped = [...folders.flatMap(folder => readdirSync(root + folder).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `${folder}/${f}`)),
+  const shipped = [...[...folders, ...androidModules].flatMap(folder => readdirSync(root + folder).filter(f => f.endsWith(".py") && !f.startsWith("test_")).map(f => `${folder}/${f}`)),
     ...native, "src-tauri/gen/android/app/src/main/cpp/starter.c", "src-tauri/gen/android/app/src/main/java/de/kbproductions/gelumpe/EmulatorService.kt"];
   assert.deepEqual(shipped.filter(rel => /SPDX-License-Identifier: GPL-3/.test(read(rel))), [], "parts of Unicorn are GPL-2.0-only");
   assert.deepEqual(withoutOpenssl, ["_ssl", "_hashlib"]);

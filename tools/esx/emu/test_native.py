@@ -141,6 +141,32 @@ class Prebuilt(unittest.TestCase):
                         mock.patch.object(native, "_build", side_effect=AssertionError("built")):
                     self.assertEqual(native.library(source), ready)
 
+    @unittest.skipIf(os.name == "nt", "the Android app's libraries are .so files")
+    def test_in_the_android_app_the_library_is_the_apps_and_belongs_to_the_source(self):
+        """GELUMPE_NATIVE_DIR names a path inside the APK, so nothing looks for a file there; the source's SHA-256 in the
+        library says what it was built from."""
+        def build(folder, digest):
+            stamped = Path(folder) / "stamped.c"
+            stamped.write_text(f'const char gelumpe_source_sha256[] = "{digest}";\nint answer(void) {{ return 42; }}\n')
+            native._build(stamped, Path(folder) / "libgelumpe_part.so", folder)
+
+        with tempfile.TemporaryDirectory() as work:
+            source = Path(work).resolve() / "part.c"
+            source.write_text("the source the library is built from\n")
+            with mock.patch.dict(os.environ, {"GELUMPE_NATIVE_DIR": work}):
+                for digest, says in ((None, "libgelumpe_part.so"), ("0" * 64, "another part.c")):
+                    if digest:
+                        build(work, digest)
+                    with mock.patch.dict(native._LOADED, clear=True), self.assertRaisesRegex(native.BuildError, says):
+                        native.library(source)
+            other = Path(work) / "app"
+            other.mkdir()
+            build(other, native.hashlib.sha256(source.read_bytes()).hexdigest())
+            with mock.patch.dict(os.environ, {"GELUMPE_NATIVE_DIR": str(other)}), mock.patch.dict(native._LOADED, clear=True):
+                lib = native.library(source)
+                self.assertEqual(lib.answer(), 42)
+                unload(lib)
+
     def test_a_name_of_another_source_or_platform_is_ignored(self):
         built = []
 

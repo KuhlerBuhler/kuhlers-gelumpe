@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync, constants } from "node:zlib";
-import { inflateRaw, isZip, unzipEntry } from "../src/zip.mjs";
+import { inflateRaw, isZip, unzipEntry, unzipEntries } from "../src/zip.mjs";
 import { makeZip as zip } from "./helpers.mjs";
 
 const vsb = Uint8Array.from({ length: 70000 }, (_, i) => (i * 7) & 0xff);
@@ -37,4 +37,10 @@ test("inflateRaw unpacks what zlib packs, for web views without DecompressionStr
     }
   }
   assert.throws(() => inflateRaw(deflateRawSync(vsb).subarray(0, 100)), /unvollständig/);
+});
+
+test("unzipEntries gives every wanted file in the archive's order, none for an archive without one", async () => {
+  const archive = zip([{ name: "a/1.BFS", bytes: Uint8Array.of(1) }, { name: "a/readme.pdf", bytes: Uint8Array.of(2) }, { name: "a/2.BSS", bytes: vsb, method: 8 }]);
+  assert.deepEqual(await unzipEntries(archive, name => /\.B.S$/.test(name)), [{ name: "a/1.BFS", bytes: Uint8Array.of(1) }, { name: "a/2.BSS", bytes: vsb }]);
+  assert.deepEqual(await unzipEntries(archive, name => name === "x"), []);
 });

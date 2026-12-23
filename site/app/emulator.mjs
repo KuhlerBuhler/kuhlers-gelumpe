@@ -14,7 +14,7 @@ import { esxPanel } from "./panel-esx.mjs";
 import { LCD_WIDTH } from "../../data/panel-esx.mjs";
 import { FONT, FONT_FIRST } from "../../data/script/font.mjs";
 import { LedPlayer } from "./led-trace.mjs";
-import { appLog, emuBase, parseEmuLink, phoneEmulator } from "./emu-link.mjs";
+import { appLog, emuBase, parseEmuLink, phoneEmulator, withService } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
@@ -499,25 +499,27 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   const inApp = !!window.__GELUMPE_APP;
   // In the app each device's service writes its own log (appLog).
   const startHint = (which = model) => inApp ? t("emu.start.app", { log: appLog(which) }) : t("emu.start.page");
-  // The Android app starts its service when the power key is pressed, not with the page: it costs battery and memory.
+  // The Android app starts a device's service when its power key is pressed, not with the page: it costs battery and memory.
   const phone = phoneEmulator(window);
-  async function startPhone() {
-    let next;
+  function setPhoneLink(which, to) {
+    link = withService(link, which, to);
+    try { sessionStorage.setItem(STORE, JSON.stringify(link)); } catch {}
+  }
+  async function startPhone(which) {
     try {
-      next = await phone.start();
+      setPhoneLink(which, await phone.start(which));
     } catch (e) {
       throw new Error(t("emu.start.mobile", { error: e?.message ?? e }));
     }
-    try { sessionStorage.setItem(STORE, JSON.stringify(next)); } catch {}
-    return { link: next };
   }
   /** Looks for the emulator service of `which` device and connects to it; throws when there is none. */
   async function attach(which = model) {
-    // The Android app has a service for the Electribe 2 only.
-    if (phone && which === "esx") throw new Error(t("emu.esx.mobile"));
-    const found = phone ? await startPhone() : await findLink({ link: null, fresh: false });
-    if (!found.link) throw new Error(startHint(which));
-    link = { ...link, ...found.link };
+    if (phone) await startPhone(which);
+    else {
+      const found = await findLink({ link: null, fresh: false });
+      if (!found.link) throw new Error(startHint(which));
+      link = { ...link, ...found.link };
+    }
     listen();
     onConnect(link);
   }
@@ -606,7 +608,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   };
   const api = async (path, body, type = "application/octet-stream", which = model) => {
     const to = linkOf(which);
-    if (!to) throw new Error(phone ? t(which === "esx" ? "emu.esx.mobile" : "emu.notStarted") : startHint(which));
+    if (!to) throw new Error(phone ? t("emu.notStarted") : startHint(which));
     let res;
     try {
       res = await fetch(`${emuBase(to)}${path}`, {
@@ -658,25 +660,32 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
 
   const REVIVE_MS = 60000;
   let revived = -Infinity;
-  /** The Android app's service is gone and comes back on another port, if at all: what ended it decides. */
+  /** The Android app's service of the shown device is gone and comes back on another port, if at all: what ended it decides. */
   async function lostPhone() {
     events.close();
-    const before = { link, pushed };
+    const which = model;
+    const before = { service: linkOf(which), pushed, esxPushed };
     const ran = lastState === "running" || lastState === "hung";
-    link = pushed = null;
+    setPhoneLink(which, null);
+    if (which === "esx") esxPushed = null; else pushed = null;
     if (ran) showStatus({ state: "stopped" });
-    const why = await phone.ended().catch(() => "crashed");
-    if (link) return;                                      // the power key has started it again meanwhile
-    if (why === "running") { ({ link, pushed } = before); listen(); return; }
-    try { sessionStorage.removeItem(STORE); } catch {}
-    onConnect(null);
+    const why = await phone.ended(which).catch(() => "crashed");
+    if (linkOf(which)) return;                             // the power key has started it again meanwhile
+    if (why === "running") {
+      setPhoneLink(which, before.service);
+      if (which === "esx") ({ esxPushed } = before); else ({ pushed } = before);
+      if (model === which) listen();
+      return;
+    }
+    onConnect(link);
+    if (model !== which) return;
     if (why === "stopped") { say("muted", t("emu.state.off"), t("emu.notStarted"), true); return; }
     say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
     // After a crash what ran is booted again, but not a firmware that takes the service down each time.
     if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
     // Android starts no service for an app in the background.
     if (document.hidden) await new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
-    if (link) return;
+    if (model !== which || linkOf(which)) return;
     revived = performance.now();
     resume = true;
     if (!await start()) resume = false;
@@ -956,6 +965,19 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     modelSwitch,
     /** The ESX-1's files ({BFS, BSS, BDS}, each {name, bytes, version}), or null. */
     get esx() { return esx; },
+    /** Files of the ESX-1 another page took (as `esx`), kept while this area has none; true when it took them. */
+    keepEsx(files) {
+      if (esx) return false;
+      esx = files;
+      esxPushed = null;
+      keep.put("esx", files);
+      if (model === "esx") {
+        showInfo(describeEsx(files, false));
+        if (lastState === "empty") showStatus({ state: "loaded" });
+        renderOffer();
+      }
+      return true;
+    },
     /** "hacktribe" or "stock" for the loaded VSB, null while there is none; "esx" while the ESX-1 is shown. */
     get build() { return model === "esx" ? "esx" : build; },
     /** Why a function of Hacktribe's cannot be used with the loaded firmware, or null when it can (or none is loaded). */

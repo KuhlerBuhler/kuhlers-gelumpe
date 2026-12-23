@@ -62,7 +62,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
 
   const api = async (method, path) => {
     const l = link();
-    if (!l) throw new Error(window.__GELUMPE_MOBILE && model() === "esx" ? t("emu.esx.mobile") : window.__GELUMPE_APP ? t("sd.appEmuDown", { log: appLog(model()) }) : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
+    if (!l) throw new Error(window.__GELUMPE_MOBILE ? t("emu.notStarted") : window.__GELUMPE_APP ? t("sd.appEmuDown", { log: appLog(model()) }) : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
     let res;
     try {
       res = await fetch(`${emuBase(l)}${path}`, {
@@ -170,7 +170,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     if (!phone) return api("POST", "/sd/open");
     // The phone's file manager only hides what it cannot do, so the page says why.
     if (state.inserted) toast(t("sd.openReadOnly"), "info");
-    return phone.card();
+    return phone.card(model());
   }));
 
   // ---- layout --------------------------------------------------------------------

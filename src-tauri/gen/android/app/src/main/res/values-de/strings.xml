@@ -1,5 +1,7 @@
 <resources>
     <string name="emulator_running">Der Emulator läuft</string>
+    <string name="emulator_running_esx">Die ESX-1 läuft im Emulator</string>
     <string name="emulator_stop">Beenden</string>
     <string name="card_name">Electribe SD-Karte</string>
+    <string name="card_name_esx">ESX-1 SmartMedia-Karte</string>
 </resources>
