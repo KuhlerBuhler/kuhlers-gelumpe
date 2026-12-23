@@ -841,38 +841,6 @@ def serve(port=8740, token=None, origins=(), emulator=None, host="127.0.0.1"):
     return http_service.serve(make_handler(emu), emu, port, token, origins, host)
 
 
-IDLE_S = 60                 # the Android app: the service ends this long after its last use
-
-
-def watch_idle(emu, seconds, step=1.0):
-    """Stop this service once nothing has used it for `seconds`; it leaves like after a SIGTERM."""
-    def run():
-        used = time.monotonic()
-        while time.monotonic() - used < seconds:
-            time.sleep(step)
-            if emu.in_use:
-                used = time.monotonic()
-        os.kill(os.getpid(), signal.SIGTERM)
-
-    threading.Thread(target=run, daemon=True).start()
-
-
-LOG_MAX = 1 << 20           # bytes of the Android app's log
-
-
-def watch_log(fd, limit, step=10.0):
-    """Empty the log behind `fd` (opened with O_APPEND) whenever it has grown past `limit` bytes."""
-    def run():
-        while True:
-            time.sleep(step)
-            size = os.fstat(fd).st_size
-            if size > limit:
-                os.ftruncate(fd, 0)
-                os.write(fd, f"Protokoll geleert, es war {size} Bytes groß\n".encode())
-
-    threading.Thread(target=run, daemon=True).start()
-
-
 def selftest():
     """Whether Unicorn runs an ARM instruction in this process; also loads the C helpers, so that /status names their way."""
     try:
@@ -952,8 +920,8 @@ def main():
     if embedded:
         emu.selftest = selftest()
         print(f"Selbsttest: {emu.selftest}", flush=True)
-        watch_idle(emu, IDLE_S)
-        watch_log(1, LOG_MAX)
+        http_service.watch_idle(emu, http_service.IDLE_S)
+        http_service.watch_log(1, http_service.LOG_MAX)
     else:
         print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
         announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
