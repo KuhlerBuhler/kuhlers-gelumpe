@@ -140,6 +140,11 @@ class BlueRecordingTests(unittest.TestCase):
         page = b.symbols['SCREEN_MANAGER'] & ~4095
         if page != b.symbols['PANEL'] & ~4095:
             m.uc.mem_map(page, 4096)
+        for page in {b.symbols['RS_LM'] & ~4095, b.symbols['RS_STATE'] & ~4095}:    # rs_back: no LED manager (0), the menu's level
+            if not any(lo <= page <= hi for lo, hi, _ in m.uc.mem_regions()):
+                m.uc.mem_map(page, 4096)
+        m.write(MENU_STATE + b.symbols['M_LEVEL'], 0)
+        m.write(MENU_STATE + b.symbols['M_PAGE'], 3)
         manager = m.input + 8192
         m.write(b.symbols['SCREEN_MANAGER'], manager)
         m.write(manager + 0x20, m.input + 12288)
@@ -174,6 +179,7 @@ class BlueRecordingTests(unittest.TestCase):
         self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_SETUP']), 1)    # the PLAY waits for the frame that sees the new screen
         m.call('nr_view_frame')
         self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_SETUP']), 0)
+        self.assertEqual([m.read(MENU_STATE + b.symbols[name]) for name in ('M_LEVEL', 'M_PAGE')], [0, 3])   # what MENU shows is back
         self.packet(m, key=2, pressed=0)
         m.uc.mem_write(MENU_STATE + b.symbols['KP_SHIFT'], bytes([1]))
         self.packet(m)
