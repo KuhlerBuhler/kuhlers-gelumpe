@@ -144,6 +144,7 @@ export const TABLE = [
   [/^tools\/patch\/touch_scale_zero\.py$|^data\/patches\/touch-scale-zero[^/]*\.json$/, ["touch_scale_zero_cases"]],
   [/^tools\/patch\/value_popup\.py$|^data\/patches\/value-popup[^/]*\.json$|^data\/synth-map\/value-popup\.json$/, ["value_popup_cases"]],
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
+  [/^tools\/patch\/usb_interrupts\.py$|^data\/patches\/usb-interrupts[^/]*\.json$|^data\/synth-map\/usb-interrupts\.json$/, ["sysex_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],
   // DRAW WAVE: its runtime code (in the sampler's runtime, a stub in the synth's) and the reference of its render
   [/^tools\/patch\/(paint_osc\.py|script_paint_(osc|osc_none|render)\.s)$/, ["paint_osc_cases", "paint_osc_dsp_cases"]],

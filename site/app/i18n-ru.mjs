@@ -1701,6 +1701,7 @@ export default {
   "patcher.patch.tubeCurve": "Ламповая кривая на выходе",
   "patcher.patch.version": "Версия BLECHTRIBE в меню (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE отклоняет неполный SYSTEM.VSB",
+  "patcher.patch.usbInterrupts": "Стабильное USB-соединение во время передачи",
   "patcher.usbName": "Имя устройства: Electribe 3",
   "patcher.usbName.note": "Компьютер будет показывать Electribe как Electribe 3. Назначения в DAW, привязанные к старому имени порта, придётся связать заново. Windows может сохранять старое имя, пока ты один раз не удалишь устройство в Диспетчере устройств.",
   "patcher.langDe": "Меню устройства на немецком",
