@@ -190,7 +190,7 @@ export function mediaOverUsb(session, file) {
   const parts = mediaFileParts(file);
   const blech = session?.device?.blech;
   if (!parts || !blech || session.sender?.disconnected || !(blech.flags & BLECH.FLAG_MEDIA_FILES)) return false;
-  return !parts.blla || session.device.model !== 0x23;
+  return !parts.blla || session.device.model !== 0x23 || !!session.device.loadingAnim;
 }
 
 /**

@@ -3197,7 +3197,7 @@ export default {
   "rescue.help.write.1": "Co v přístroji v menu BLECH změníš, platí hned, ale je jen v paměti. Aby to zůstalo i po vypnutí, stiskni na stránce WRITE.",
   "rescue.help.write.2": "BLECHTRIBE zapisuje nastavení na SD kartu, takže v Electribe musí být.",
   "rescue.help.splash.1": "V {splash} uděláš z obrázku úvodní obrazovku: 128 na 64 pixelů, černobílá. Zapiš tam splash.bmp rovnou na kartu, nebo soubor stáhni a dej ho do této složky:",
-  "rescue.help.splash.2": "Při příštím startu Electribe obrázek převezme, uvidíš ho od dalšího startu. Animace načítání červené Electribe patří do stejné složky jako loading.blla.",
+  "rescue.help.splash.2": "Při příštím startu Electribe obrázek převezme, uvidíš ho od dalšího startu. Animace načítání patří do stejné složky jako loading.blla.",
   "rescue.help.done.1": "Super. Ozvi se, kdyby se něco zadrhlo.",
   "rescue.answer.whichFolder": "Do které složky patří soubor?",
   "rescue.answer.emuNotRunning": "Emulátor neběží",

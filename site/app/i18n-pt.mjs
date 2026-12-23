@@ -3197,7 +3197,7 @@ export default {
   "rescue.help.write.1": "O que mudas no aparelho no menu BLECH vale logo, mas só fica na memória. Para ficar depois de desligar, carrega em WRITE na página.",
   "rescue.help.write.2": "O BLECHTRIBE escreve as definições no cartão SD, por isso tem de estar na Electribe.",
   "rescue.help.splash.1": "Em {splash} transformas uma imagem no ecrã de arranque: 128 por 64 píxeis, preto e branco. Escreve splash.bmp diretamente no cartão, ou descarrega o ficheiro e põe-no nesta pasta:",
-  "rescue.help.splash.2": "No próximo arranque a Electribe fica com a imagem, vês-a a partir do arranque seguinte. A animação de carregamento da Electribe vermelha vai na mesma pasta como loading.blla.",
+  "rescue.help.splash.2": "No próximo arranque a Electribe fica com a imagem, vês-a a partir do arranque seguinte. A animação de carregamento vai na mesma pasta como loading.blla.",
   "rescue.help.done.1": "Ótimo. Volta se alguma coisa encravar.",
   "rescue.answer.whichFolder": "Em que pasta vai o ficheiro?",
   "rescue.answer.emuNotRunning": "O emulador não corre",

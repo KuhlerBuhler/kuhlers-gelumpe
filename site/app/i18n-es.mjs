@@ -3196,7 +3196,7 @@ export default {
   "rescue.help.write.1": "Lo que cambias en el aparato en el menú BLECH se aplica al instante, pero solo queda en la memoria. Para conservarlo tras apagar, pulsa WRITE en la página.",
   "rescue.help.write.2": "BLECHTRIBE escribe los ajustes en la tarjeta SD, así que tiene que estar en la Electribe.",
   "rescue.help.splash.1": "En {splash} conviertes una imagen en la pantalla de inicio: 128 por 64 píxeles, blanco y negro. Escribe splash.bmp directamente en la tarjeta, o descarga el archivo y ponlo en esta carpeta:",
-  "rescue.help.splash.2": "En el próximo arranque la Electribe toma la imagen, la verás desde el arranque siguiente. La animación de carga de la Electribe roja va en la misma carpeta como loading.blla.",
+  "rescue.help.splash.2": "En el próximo arranque la Electribe toma la imagen, la verás desde el arranque siguiente. La animación de carga va en la misma carpeta como loading.blla.",
   "rescue.help.done.1": "Genial. Vuelve si algo se atasca.",
   "rescue.answer.whichFolder": "¿En qué carpeta va el archivo?",
   "rescue.answer.emuNotRunning": "El emulador no funciona",

@@ -3197,7 +3197,7 @@ export default {
   "rescue.help.write.1": "Ce que tu changes sur l'appareil dans le menu BLECH s'applique tout de suite, mais reste seulement en mémoire. Pour le garder après l'extinction, appuie sur WRITE sur la page.",
   "rescue.help.write.2": "BLECHTRIBE écrit les réglages sur la carte SD, elle doit donc être dans l'Electribe.",
   "rescue.help.splash.1": "Sous {splash}, tu transformes une image en écran de démarrage : 128 sur 64 pixels, noir et blanc. Écris splash.bmp directement sur la carte, ou télécharge le fichier et mets-le dans ce dossier :",
-  "rescue.help.splash.2": "Au prochain démarrage, l'Electribe reprend l'image, tu la vois dès le démarrage suivant. L'animation de chargement de l'Electribe rouge va dans le même dossier, sous le nom loading.blla.",
+  "rescue.help.splash.2": "Au prochain démarrage, l'Electribe reprend l'image, tu la vois dès le démarrage suivant. L'animation de chargement va dans le même dossier, sous le nom loading.blla.",
   "rescue.help.done.1": "Super. Reviens simplement si quelque chose coince.",
   "rescue.answer.whichFolder": "Dans quel dossier va le fichier ?",
   "rescue.answer.emuNotRunning": "L'émulateur ne tourne pas",

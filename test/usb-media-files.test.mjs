@@ -62,7 +62,18 @@ test("a BLECHTRIBE from before the Media files shows no USB way and writes nothi
   assert.equal([...card.keys()].some(k => k.startsWith("Media/")), false);
 });
 
-test("the blue Electribe 2 takes the start image but is offered no loading animation, which it does not play", async () => {
+test("the blue Electribe 2 with the loading animation is offered loading.blla and takes it", async () => {
+  const withAnim = new Uint8Array(0x200100);
+  withAnim.set([0x00, 0x00, 0x00, 0xea], 0x1d8100);     // 0xC01D8000: the bar section's first word, a branch
+  const card = new Map([["SYSTEM.VSB", bytes(100, 1)]]);
+  const { session } = await device(card, { model: 0x23, bytes: withAnim });
+  assert.equal(session.device.loadingAnim, true);
+  assert.equal(mediaOverUsb(session, "loading.blla"), true);
+  await storeMediaFile(session, "loading.blla", bytes(2000, 6));
+  assert.deepEqual(card.get("Media/loading.blla"), bytes(2000, 6));
+});
+
+test("a blue Electribe 2 without the loading animation takes the start image but is offered no loading animation", async () => {
   const card = new Map([["SYSTEM.VSB", bytes(100, 1)]]);
   const { session } = await device(card, { model: 0x23 });
   assert.equal(mediaOverUsb(session, "splash.bmp"), true);

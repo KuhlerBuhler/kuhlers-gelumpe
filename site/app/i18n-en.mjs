@@ -3197,7 +3197,7 @@ export default {
   "rescue.help.write.1": "What you change on the device in the BLECH menu applies at once, but only sits in memory. To keep it after switching off, press WRITE on the page.",
   "rescue.help.write.2": "BLECHTRIBE writes the settings to the SD card, so it has to be in the Electribe.",
   "rescue.help.splash.1": "Under {splash} you turn a picture into the start screen: 128 by 64 pixels, black and white. Write splash.bmp straight to the card there, or download the file and put it in this folder:",
-  "rescue.help.splash.2": "At the next start the Electribe takes the picture, you see it from the start after that. The loading animation of the red Electribe goes in the same folder as loading.blla.",
+  "rescue.help.splash.2": "At the next start the Electribe takes the picture, you see it from the start after that. The loading animation goes in the same folder as loading.blla.",
   "rescue.help.done.1": "Great. Just come back if something sticks.",
   "rescue.answer.whichFolder": "Which folder does the file go in?",
   "rescue.answer.emuNotRunning": "The emulator does not run",
