@@ -133,7 +133,7 @@ jobs:
       branch: pull/${{ github.event.pull_request.number }}
       full: false
       cases: ${{ needs.start.outputs.cases }}
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
       save-cache: false
     secrets:
       E2_VSB_URL: ${{ secrets.E2_VSB_URL }}

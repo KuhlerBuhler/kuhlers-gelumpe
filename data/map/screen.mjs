@@ -8,6 +8,12 @@ const FIRMWARE = "sampler-2.02-hacktribe";
 const MEASURE = "measure:2026-10-09/menuezustand";
 const l = (de, en = de) => ({ de, en });
 const AT = 0xc03404c0;
+/**
+ * The blue Electribe 2 (synth 2.02 with BLECH) keeps the same objects with the same layout, behind its own pointers
+ * (`synth`; tools/patch/synthaddr.py has the same addresses). Its screen numbers are the Sampler's, but it has no Sample
+ * menu: `missing` lists the numbers that mean something else there (measure:2026-10-09/menuezustand, "Blaue Electribe").
+ */
+const SYNTH_AT = 0xc03406b0;
 
 const f = (id, label, offset, rest = {}) => ({
   id, label, area: "screen", where: { offset }, type: "u32le", transport: ["ram"],
@@ -43,7 +49,7 @@ export default [
     size: 0x34,
     firmware: FIRMWARE,
     label: l("Bildschirm-Verwalter", "Screen manager"),
-    meta: { pointer: { at: AT, then: [] }, modes: MODES, overlays: OVERLAYS, effects: EFFECTS },
+    meta: { pointer: { at: AT, then: [] }, synth: { pointer: { at: SYNTH_AT, then: [] }, missing: [37], evidence: MEASURE }, modes: MODES, overlays: OVERLAYS, effects: EFFECTS },
     fields: [
       f("screen.current", l("Aktueller Bildschirm", "Current screen"), 0x20, { note: "Zeiger" }),
       f("screen.overlay", l("Eingeblendetes Fenster", "Overlay window"), 0x24, { note: "Zeiger, 0 ohne Fenster" }),
@@ -66,7 +72,7 @@ export default [
     size: 0x18,
     firmware: FIRMWARE,
     label: l("Bearbeitungsstand", "Edit state"),
-    meta: { pointer: { at: 0xc0348880, then: [] } },
+    meta: { pointer: { at: 0xc0348880, then: [] }, synth: { pointer: { at: 0xc0348584, then: [] }, evidence: MEASURE } },
     fields: [
       f("edit.part", l("Gewählter Part", "Selected part"), 0x14, { note: "0 bis 15" }),
     ],
@@ -77,7 +83,7 @@ export default [
     firmware: FIRMWARE,
     label: l("LED-Zustand", "LED state"),
     // The four RGB lights (0x4c and up) are left out: the front drawing has none.
-    meta: { pointer: { at: 0xc0345a1c, then: [] }, offset: 0x88c, stride: 8, count: 0x4c, brightness: 2 },
+    meta: { pointer: { at: 0xc0345a1c, then: [] }, synth: { pointer: { at: 0xc0345bd0, then: [] }, evidence: "measure:2026-10-14/led-zustand-ram" }, offset: 0x88c, stride: 8, count: 0x4c, brightness: 2 },
     fields: [
       f("led.sent", l("Zuletzt gesendete LEDs", "LEDs as last sent"), 0, { type: "bytes:603", evidence: "measure:2026-10-14/led-zustand-ram", note: "je LED 8 Byte, Byte 0 Nummer, Byte 2 Helligkeit" }),
     ],
@@ -87,7 +93,7 @@ export default [
     size: 0x30,
     firmware: FIRMWARE,
     label: l("Aktueller Bildschirm", "Current screen"),
-    meta: { pointer: { at: AT, then: [0x20] } },
+    meta: { pointer: { at: AT, then: [0x20] }, synth: { pointer: { at: SYNTH_AT, then: [0x20] }, evidence: MEASURE } },
     fields: [
       f("screen.class", l("Klasse", "Class"), 0x00, { note: "vtable-Zeiger" }),
       f("screen.page", l("Menüseite", "Menu page"), 0x2c, { note: "zählt nur in den Menüs Pattern und Part" }),

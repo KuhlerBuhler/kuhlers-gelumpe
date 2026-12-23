@@ -239,16 +239,10 @@
   "settings_path_b": {
    "keep": "Dateipfad"
   },
-  "splash_folder": {
-   "keep": "Dateipfad"
-  },
   "splash_media": {
    "keep": "Dateipfad"
   },
   "splash_media_prefix": {
-   "keep": "Dateipfad"
-  },
-  "splash_prefix": {
    "keep": "Dateipfad"
   },
   "store_path_a": {
@@ -665,8 +659,8 @@
   "str_rejected": {
    "text": "abgelehnt"
   },
-  "str_rs_free": {
-   "text": " frei"
+  "str_rs_mb": {
+   "keep": "Einheit wie Korgs Memory-Zeile der roten (sample_free.py)"
   },
   "str_rs_memory": {
    "text": "Speicher"
@@ -679,9 +673,6 @@
   },
   "str_rs_play": {
    "text": "PLAY drücken"
-  },
-  "str_rs_playfree": {
-   "keep": "Taste PLAY bleibt Englisch"
   },
   "str_rs_short": {
    "text": "zu kurz"
@@ -727,6 +718,9 @@
   },
   "str_splash": {
    "text": "STARTBILD"
+  },
+  "str_splash_bmp": {
+   "keep": "Dateipfad"
   },
   "str_splash_draw": {
    "text": "STARTBILD MALEN"

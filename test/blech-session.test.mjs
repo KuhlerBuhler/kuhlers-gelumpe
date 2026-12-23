@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { DeviceSession, BLECH_WRITE } from "../src/session.mjs";
 import { sha256 } from "../src/firmware.mjs";
 import { BLECH, head, crc32 } from "../src/protocol.mjs";
-import { syxEnc, u32le } from "../src/bytes.mjs";
+import { syxEnc, u32le, readU32le } from "../src/bytes.mjs";
 import { BLOCKS } from "../src/map/index.mjs";
 import { readUnits } from "../src/node.mjs";
 import { simPort, makeStockLikeFirmware, makeFirmwareWithArrays, makeSynthLikeFirmware, makeRecord } from "./helpers.mjs";
@@ -311,6 +311,16 @@ test("Korg's blue original with BLECH: told by model 0x23 and its own signatures
   const blech = sent.filter(m => m[1] === 0x42 && m[2] !== 0x50);
   assert.ok(blech.some(m => func(m) === BLECH.INFO) && blech.some(m => func(m) === BLECH.READ));
   assert.ok(blech.every(m => m[5] === 0x23), "INFO and READ carry the blue's model byte");
+});
+
+test("Korg's blue original with BLECH: the LED mirror finds the table through the blue's own pointer", async () => {
+  const { session, sim } = await blueWithRecords();
+  const pointer = sim.work.find(w => w.start === 0xc0345bd0).bytes;
+  const table = readU32le(pointer) + 0x88c;
+  sim.work.find(w => w.start === table).bytes[9 * 8 + 2] = 255;
+  assert.deepEqual(await session.readLeds(), { 9: 255 });
+  assert.equal(session.ledAt, table);
+  assert.deepEqual(sim.faults, []);
 });
 
 test("Korg's blue original with BLECH: an effect record is written where the file's array puts it, and taken back", async () => {

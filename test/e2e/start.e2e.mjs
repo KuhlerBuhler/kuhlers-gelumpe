@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp } from "./harness.mjs";
+import { setUp, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { VERSION_FILE } from "../../tools/patch/blech_version.mjs";
@@ -44,8 +44,7 @@ async function connected(version) {
   const page = await h.page({ device: true });
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-start");
   await page.locator("#cee-start-hub").waitFor();
   return page;
@@ -104,14 +103,11 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   assert.equal(await page.locator("#cee-start-hero").isVisible(), true);
   assert.equal(await page.locator("#cee-start-what-go").isHidden(), true);
   assert.equal(await titled(page), 1, "the hero's title is the page's one h1");
-  assert.equal(await page.locator("#cee-start-hub h2").first().textContent(), "Deine BLECHTRIBE");
+  assert.equal(await page.locator("#cee-start-hub h2").first().textContent(), "Dein Gerät");
   await page.waitForFunction(() => !document.querySelector(".cee-bly-fall").hidden);
-  await page.waitForFunction(() => document.querySelector("#cee-start-emu-state")?.textContent === "Firmware geladen");
-  assert.match(await text(page, "#cee-start-emu-name"), /Sampler$/);
-  assert.equal(await text(page, "#cee-start-emu-go"), "Emulator öffnen");
-  await page.locator("#cee-start-emu-go").scrollIntoViewIfNeeded();
-  assert.equal(await page.locator("#cee-start-emu-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
-  assert.equal(await page.locator("#cee-start-emu-card").getAttribute("data-device"), "red");
+  assert.deepEqual(await page.locator(".cee-start-pair h2").allTextContents(), ["Dein Gerät", "Probier mal"]);
+  await page.locator("#cee-start-try").scrollIntoViewIfNeeded();
+  assert.equal(await page.locator("#cee-start-try-go").evaluate(n => { const r = n.getBoundingClientRect(); return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }), true, "the cards stand above the floating Electribe");
   assert.equal(await text(page, "#cee-start-device-state"), "Keine Electribe verbunden");
   assert.equal(await page.locator("#cee-start-next-update").isHidden(), true, "nothing to update without a device");
   assert.deepEqual(await page.locator("#cee-start-next a").evaluateAll(a => a.filter(n => !n.closest("[hidden]")).map(n => n.getAttribute("href"))), ["#scripts", "#baukasten", "#splash", "#sampleset", "#patcher"]);
@@ -129,6 +125,27 @@ test("a firmware in the emulator turns the start page into the hub, and it stays
   await page.reload();
   await page.locator("#cee-start-hub").waitFor();
   assert.equal(await view(page), "hub", "the merker keeps the hub without the firmware");
+  assert.deepEqual(page.errors, []);
+});
+
+test("Probier mal: a plugin and an effect in turn, each with a picture, and the card opens its page", async () => {
+  const page = await returning(await h.page());
+  const card = page.locator("#cee-start-try");
+  const kinds = [];
+  for (let visit = 0; visit < 2; visit++) {
+    const [kind, name] = await card.evaluate(n => [n.dataset.kind, n.querySelector("#cee-start-try-name").textContent]);
+    kinds.push(kind);
+    assert.ok(await text(page, "#cee-start-try-text"));
+    assert.equal(await text(page, "#cee-start-try-go"), kind === "plugin" ? "Plugin ansehen" : "Effekt ansehen");
+    assert.ok(await card.locator("canvas").evaluate(c => c.getContext("2d").getImageData(0, 0, 128, 64).data.some(v => v)), `${name} has a picture`);
+    await card.click();
+    const title = page.locator(kind === "plugin" ? "#cee-detail-title" : "#cee-bk-detail-title");
+    await title.waitFor();
+    assert.equal(await title.textContent(), name);
+    await page.click("#cee-tab-start");
+    await card.waitFor();
+  }
+  assert.deepEqual(kinds.sort(), ["fx", "plugin"]);
   assert.deepEqual(page.errors, []);
 });
 
@@ -174,25 +191,86 @@ test("the hub's hero: the title shows the next sentence each time the page is op
   assert.equal(await view(page), "hub");
   assert.equal(await page.locator("#cee-start-title").getAttribute("aria-live"), "off");
   const lines = page.locator(".cee-start-title-line");
-  assert.equal(await lines.count(), 9);
-  assert.deepEqual(await lines.evaluateAll(l => l.map(n => n.getAttribute("aria-hidden"))), [null, ...Array(8).fill("true")], "only the first sentence is read out");
-  // whole pixels: the intro's letter-spacing leaves sub-pixel noise, a jump is a line or more
-  const height = () => page.locator("#cee-start-title").evaluate(n => Math.round(n.getBoundingClientRect().height));
-  const first = await height();
+  assert.equal(await lines.count(), 10);
+  assert.deepEqual(await lines.evaluateAll(l => l.map(n => n.getAttribute("aria-hidden"))), [null, ...Array(9).fill("true")], "only the first sentence is read out");
+  // the room below the sentence shown, in whole pixels, over the whole intro: a change is a jump of what stands below
+  const room = () => page.locator("#cee-start-title").evaluate(title => {
+    const line = title.querySelector(".is-on");
+    const intro = title.getAnimations({ subtree: true });
+    intro.forEach(a => a.pause());
+    const heights = [0, 300, 700, 1000, 1400, 2300].map(at => {
+      intro.forEach(a => { a.currentTime = at; });
+      return Math.round(title.getBoundingClientRect().height);
+    });
+    intro.forEach(a => a.finish());
+    return { heights: [...new Set(heights)], below: Math.round(title.getBoundingClientRect().bottom - line.getBoundingClientRect().bottom) };
+  });
+  const tight = async name => {
+    const { heights, below } = await room();
+    assert.equal(heights.length, 1, `${name}: nothing below jumps during the intro (${heights})`);
+    assert.equal(below, 0, `${name}: the lead follows right below the sentence`);
+    return heights[0];
+  };
+  const first = await tight("sentence 1");
   assert.equal(await turn(page), 0);
   await page.clock.fastForward(60_000);
   assert.equal(await turn(page), 0, "the sentence stays while the page stays open");
   await revisit(page);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
-  assert.equal(await height(), first, "the room of the tallest sentence is kept, nothing below jumps");
-  assert.deepEqual(await lines.evaluateAll(l => l.map(n => getComputedStyle(n).visibility === "visible")), [false, true, ...Array(7).fill(false)], "only the shown sentence is visible, none covers another");
+  await tight("sentence 2");
+  assert.deepEqual(await lines.evaluateAll(l => l.map(n => n.checkVisibility())), [false, true, ...Array(8).fill(false)], "only the shown sentence is visible, none covers another");
   assert.equal(await titled(page), 1, "the heading keeps its name while another sentence shows");
-  for (let i = 2; i <= 9; i++) {
+  for (let i = 2; i <= 10; i++) {
     await revisit(page);
-    await page.waitForFunction(at => document.querySelectorAll(".cee-start-title-line")[at].classList.contains("is-on"), i % 9);
-    assert.equal(await height(), first, `sentence ${i % 9 + 1}`);
+    await page.waitForFunction(at => document.querySelectorAll(".cee-start-title-line")[at].classList.contains("is-on"), i % 10);
+    const height = await tight(`sentence ${i % 10 + 1}`);
+    if (i === 2) assert.ok(height < first, "a short sentence takes less room than a long one");
   }
   assert.equal(await turn(page), 0, "round and round");
+  assert.deepEqual(page.errors, []);
+});
+
+test("the app opens with the first sentence, also when it opened on another page", async () => {
+  const page = await h.page();
+  await page.addInitScript(() => localStorage.setItem("cee.start.done", "1"));
+  await page.goto(`${h.url}#patcher`);
+  await page.locator("#cee-area-patcher").waitFor();
+  await page.click("#cee-tab-start");
+  await page.locator("#cee-start-title").waitFor();
+  assert.equal(await turn(page), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("every other sentence comes in part by part, like the first: the text rises, the blue part lights up", async () => {
+  const page = await returning(await h.page());
+  const parts = () => page.locator(".cee-start-title-line.is-on .cee-start-word").evaluateAll(words => words.map(n => {
+    const { animationName, animationDelay } = getComputedStyle(n);
+    return `${n.textContent} ${animationName.replace("cee-start-", "")} ${animationDelay}`;
+  }));
+  await revisit(page);
+  assert.deepEqual(await parts(), ["Custom-Effekte reveal-word 0.1s", "für up 0.6s", "richtigen up 0.6s", "Fasching. up 0.6s"]);
+  await revisit(page);
+  await revisit(page);
+  assert.deepEqual(await parts(), ["Für up 0.1s", "Plugins reveal-word 0.6s", "fällt up 1.3s", "mir up 1.3s", "nichts up 1.3s", "ein. up 1.3s"]);
+  assert.equal(await text(page, ".cee-start-title-line.is-on"), "Für Plugins fällt mir nichts ein.", "the text stays whole");
+  assert.deepEqual(page.errors, []);
+});
+
+test("the drawn Electribe keeps its place under every sentence, its display is lit and the power key switches it", async () => {
+  const page = await returning(await h.page());
+  const place = () => page.locator(".cee-start-dev").evaluate(n => n.offsetTop);
+  const tall = () => page.locator("#cee-start-hero").evaluate(n => n.offsetHeight);
+  const [at, long] = [await place(), await tall()];
+  await revisit(page);
+  await revisit(page);
+  assert.ok(await tall() < long, "Be Unique.: the hero is only as tall as its text");
+  assert.equal(await place(), at);
+  const lit = () => page.locator(".cee-start-dev-display").evaluate(n => n.classList.contains("is-on"));
+  assert.equal(await lit(), true);
+  await page.locator("#cee-start-power").evaluate(n => n.click());
+  assert.equal(await lit(), false);
+  await page.locator("#cee-start-power").evaluate(n => n.click());
+  assert.equal(await lit(), true);
   assert.deepEqual(page.errors, []);
 });
 
@@ -204,39 +282,33 @@ test("every sentence of the title has a part in the accent blue, like the Electr
   }));
   const blue = colors[0];
   assert.ok(blue, "the first sentence marks Electribe 3");
-  assert.deepEqual(colors, Array(9).fill(blue), "each sentence has a marked part in the same blue");
+  assert.deepEqual(colors, Array(10).fill(blue), "each sentence has a marked part in the same blue");
   const style = await page.locator(".cee-start-hl").first().evaluate(n => getComputedStyle(n).fontStyle);
   assert.equal(style, "normal", "marked, not slanted");
   assert.deepEqual(page.errors, []);
 });
 
-test("with reduced motion the title still shows one sentence at a time and the next one on the next visit, at once, in the same room", async () => {
-  const normal = await returning(await h.page());
-  const room = await normal.locator("#cee-start-title").evaluate(n => Math.round(n.getBoundingClientRect().height));
+test("with reduced motion the title still shows one sentence at a time and the next one on the next visit, at once", async () => {
   const page = await h.page();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await returning(page);
   const state = () => page.locator("#cee-start-title").evaluate(title => ({
-    height: Math.round(title.getBoundingClientRect().height),
-    visible: [...title.querySelectorAll(".cee-start-title-line")].map(n => getComputedStyle(n).visibility === "visible"),
+    visible: [...title.querySelectorAll(".cee-start-title-line")].map(n => n.checkVisibility()),
     // The reduce rule shortens every animation and transition to 0.01 ms, and one that has just started still counts as running until
     // the next frame settles it. That is the instant switch, not an intro: only one that lasts longer is one.
     running: title.getAnimations({ subtree: true }).filter(a => a.playState === "running" && a.effect.getComputedTiming().endTime > 50)
       .map(a => `${a.animationName ?? a.transitionProperty} on ${a.effect.target.className || a.effect.target.tagName}, ${a.effect.getComputedTiming().endTime} ms`),
-    animated: [...title.querySelectorAll(".cee-start-title-line > span")].filter(n => getComputedStyle(n).animationName !== "none").length,
+    animated: [...title.querySelectorAll(".cee-start-title-line span")].filter(n => getComputedStyle(n).animationName !== "none").length,
   }));
-  const one = at => [...Array(9)].map((_, i) => i === at);
+  const one = at => [...Array(10)].map((_, i) => i === at);
   let now = await state();
   assert.deepEqual(now.visible, one(0), "only the first sentence");
-  assert.equal(now.height, room, "the same room as without reduced motion");
   await revisit(page);
   await page.waitForFunction(() => document.querySelector(".cee-start-title-line:nth-child(2)").classList.contains("is-on"));
   now = await state();
   assert.deepEqual(now.visible, one(1), "the next visit, the next sentence, still one at a time");
-  assert.equal(now.height, room);
   assert.deepEqual(now.running, [], "no intro, no fade: it shows at once");
   assert.equal(now.animated, 0);
   assert.equal(await titled(page), 1);
   assert.deepEqual(page.errors, []);
-  assert.deepEqual(normal.errors, []);
 });

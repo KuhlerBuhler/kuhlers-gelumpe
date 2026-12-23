@@ -168,7 +168,7 @@ def keys_cases(vsb, flash, programs):
     stopped = dev.u32(TRANSPORT)
     out.append(entry("pass_keys_part_mute_reaches_play_kept", muted and stopped == 0 and not dev.m.asserts,
                      f"mute byte {mute}, part {part} to {dev.u32(PART)}, transport after PLAY {stopped}"))
-    dev.press("exit", 0.5)
+    script_cases.close_app(dev)
     screen = dev.screen()["number"]
     record = dev.read(script_hooks.KEY_PASS, 8)
     tap_key(dev, 2, 0.3)

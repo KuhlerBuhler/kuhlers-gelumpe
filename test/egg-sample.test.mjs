@@ -13,7 +13,7 @@ const STOCK = read("data/patches/egg-sample-stock.json");
 const EGG_CODE = 0xc01ad200;
 const VOICE_SITE = 0xc00997a4;
 const EXPORT_SITES = [0xc0039ee8, 0xc003a020]; // EXPORT ALL SAMPLE: index pass, sample pass
-const IMPORT_SITE = 0xc006a25c; // IMPORT SAMPLE's destination selector steps over 499 (DRAW WAVE)
+const IMPORT_SITE = 0xc006a25c; // IMPORT SAMPLE's destination selector steps over 499 (DRAW WAVE) and 500 (the egg)
 const LANG = [0xc016dc00, 0xc0170000];
 const ram = file => file - 0x100 + 0xc0000000;
 

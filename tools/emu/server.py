@@ -17,6 +17,7 @@ import json
 import os
 import queue
 import shutil
+import signal
 import sys
 import threading
 import time
@@ -31,6 +32,7 @@ from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa:
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
 import http_service  # noqa: E402
 from http_service import Conflict  # noqa: E402
+import native_build  # noqa: E402
 from lcd import LcdResponse, taus  # noqa: E402
 from sdcard import SDCard  # noqa: E402
 from machine import Machine, hardware_flash  # noqa: E402
@@ -158,6 +160,7 @@ class Emulator(http_service.Events):
         self.card_ops = queue.Queue()       # card changes for the running machine
         self.adapter = True                 # on mains power, as a device on the desk; on battery SOFTWARE UPDATE refuses ("Battery Low")
         self.midi_dropped = 0               # SysEx that came before the device had reached the main screen
+        self.selftest = None                # what selftest() found, in the Android app only
         self.status = {"state": "empty", "booted": False, "speed": None, "device_ms": 0, "error": None, "card": self.card_summary(), "firmware": None}
 
     # ---- events --------------------------------------------------------------
@@ -171,6 +174,14 @@ class Emulator(http_service.Events):
             events.append(("leds", dict(m.leds)))
             events.append(("backlight", self.light(m)))
         return events
+
+    def report(self):
+        return {**self.status, "helpers": native_build.ways(), **({"selftest": self.selftest} if self.selftest else {})}
+
+    @property
+    def in_use(self):
+        """The firmware runs, a check runs or a page listens."""
+        return self.live or self.checking.locked() or bool(self.clients)
 
     # ---- card ----------------------------------------------------------------
     def card_summary(self):
@@ -717,6 +728,40 @@ def serve(port=8740, token=None, origins=(), emulator=None, host="127.0.0.1"):
     return http_service.serve(make_handler(emu), emu, port, token, origins, host)
 
 
+IDLE_S = 60                 # the Android app: the service ends this long after its last use
+
+
+def watch_idle(emu, seconds, step=1.0):
+    """Stop this service once nothing has used it for `seconds`; it leaves like after a SIGTERM."""
+    def run():
+        used = time.monotonic()
+        while time.monotonic() - used < seconds:
+            time.sleep(step)
+            if emu.in_use:
+                used = time.monotonic()
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+def selftest():
+    """Whether Unicorn runs an ARM instruction in this process; also loads the C helpers, so that /status names their way."""
+    try:
+        import unicorn
+        from unicorn import arm_const
+        uc = unicorn.Uc(unicorn.UC_ARCH_ARM, unicorn.UC_MODE_ARM)
+        uc.mem_map(0x1000, 0x1000)
+        uc.mem_write(0x1000, (0xE3A0002A).to_bytes(4, "little"))     # mov r0, #42
+        uc.emu_start(0x1000, 0x1004)
+        ok = uc.reg_read(arm_const.UC_ARM_REG_R0) == 42
+        here = Path(__file__).resolve().parent
+        for source in (here / "arm_tick.c", here.parent / "dsp/blackfin_channel.c"):
+            native_build.library(source)
+        return {"ok": ok, "unicorn": unicorn.__version__, "error": None if ok else "Der ARM-Befehl lieferte ein falsches Ergebnis."}
+    except Exception as error:             # whatever fails here is what the page has to show
+        return {"ok": False, "unicorn": None, "error": f"{type(error).__name__}: {error}"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8740)
@@ -742,6 +787,8 @@ def main():
                         help="for tests: delete the card folder and the flash folder when the service ends. "
                              "Needs --sd-dir inside the temporary folder; the flash then lives in <sd-dir>/flash")
     args = parser.parse_args()
+    # The Android app runs this in a process of its own and passes the key itself: it goes into no log and no file.
+    embedded = os.environ.get("GELUMPE_EMBEDDED") == "1"
     try:
         lcd_tau = taus(args.lcd_tau_on, args.lcd_tau_off)
     except ValueError as error:
@@ -771,14 +818,21 @@ def main():
     print(f"Die Karte ist der Ordner {store.dir}")
     print(f"Der Flash ist die Datei {emu.flash_store.path}")
     print(f"Display-Trägheit: dunkel {lcd_tau[0]:g} s, hell {lcd_tau[1]:g} s")
-    print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
-    announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
+    announce = None
+    if embedded:
+        emu.selftest = selftest()
+        print(f"Selbsttest: {emu.selftest}", flush=True)
+        watch_idle(emu, IDLE_S)
+    else:
+        print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
+        announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        http_service.withdraw(announce)
+        if announce:
+            http_service.withdraw(announce)
         emu.stop()                         # joins the machine thread, which writes the card back
         store.close()
         if args.ephemeral:

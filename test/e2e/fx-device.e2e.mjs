@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go } from "./harness.mjs";
+import { setUp, go, connectReal } from "./harness.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { makeFirmwareWithArrays, makeRecord } from "../helpers.mjs";
 import { readUnits } from "../../src/node.mjs";
@@ -47,8 +47,7 @@ test("Vom Gerät lesen: the device's build and preset names, e2sFx.all from its 
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
   await page.evaluate(b => { window.__ceeCard.set("e2sFx.all", Uint8Array.from(b)); window.__ceeCard.set("e2sSample.all", new Uint8Array(4096)); }, Array.from(card.bytes));
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await page.click("#cee-tab-baukasten");
   await page.click("#cee-baukasten-page-export");
   await page.locator("#cee-bk-device-read:not([disabled])").waitFor();
@@ -93,9 +92,7 @@ test("Aufs Gerät: a firmware that makes room (FX SLOT) offers the free places p
     // A change goes through the emulator first: it runs behind the connected device.
     await page.click("#cee-e2-power");
     await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
-    await go(page, "device");
-    await page.click("#cee-connect");
-    await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+    await connectReal(page);
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ state: "attached", timeout: 15_000 });
     await page.click("#cee-tab-baukasten");
     await page.locator("#cee-bk-fx-catalog li", { hasText: hall.name }).locator(".ui-card-link").click();

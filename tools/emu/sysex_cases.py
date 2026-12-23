@@ -15,6 +15,7 @@ SysEx and the panel unaffected, and with EXIT held at power-on no answer at all.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import random
@@ -49,6 +50,8 @@ import unicorn  # noqa: E402
 from remote_press import Blech, KEY as RM_KEY, remote_of, stub as remote_stub, word as remote_word  # noqa: E402
 from sdcard import MemoryMedium, SDCard  # noqa: E402
 from unicorn.arm_const import UC_ARM_REG_PC  # noqa: E402
+from usb_link import Line  # noqa: E402
+import usbfile  # noqa: E402
 
 IMAGE = 0xC0000000
 KILL = spec.KILL_SWITCH
@@ -868,6 +871,62 @@ def boot_file_cases(payload, flash):
     return out
 
 
+def usb_file_cases(payload, flash):
+    """tools/device/usbfile.py over USB (musb.py, usb_link.py), as on a computer: the host enumerates the device at High Speed,
+    then `sizes`, `get` and `put` of a whole SYSTEM.VSB go through the firmware's own USB driver as USB-MIDI packets of up to 512
+    bytes. The file on the card image is compared byte for byte, and no assertion may fire."""
+    folder = cardstore.card_folder(bytes(payload))
+    path = f"KORG/{folder}/System/SYSTEM.VSB"
+    rng = random.Random(20261218)
+    old = bytes(rng.getrandbits(8) for _ in range(usbfile.VSB_SIZE))
+    new = bytes(rng.getrandbits(8) for _ in range(usbfile.VSB_SIZE))
+    img = fat32.format_image(64 * 1024 * 1024)
+    vol = fat32.Volume(img)
+    vol.write(path, old)
+    vol.close()
+    dev = Dev(payload, flash)
+    dev.m.insert_card(SDCard(MemoryMedium(bytearray(img))))
+    dev.run(1.0)
+    out = []
+    line = Line(dev, "usb")
+    usb = dev.m.usb
+    descs, at = [], 0
+    while usb.config_desc and at < len(usb.config_desc):
+        descs.append(usb.config_desc[at:at + usb.config_desc[at]])
+        at += usb.config_desc[at] or len(usb.config_desc)
+    eps = [d for d in descs if d[1:2] == b"\x05"]              # endpoints (9 bytes in the audio class)
+    out.append(entry("usb_enumerated", usb.phase == "configured" and usb.hs and usb.device_desc[8:10] == b"\x44\x09"
+                     and sorted(e[2] for e in eps) == [0x01, 0x81] and all(e[3] == 2 and e[4:6] == b"\x00\x02" for e in eps),
+                     f"the host configured the device at {'High' if usb.hs else 'Full'} Speed, Korg's VID 0944 with PID {usb.device_desc and usb.device_desc[10:12][::-1].hex()}, "
+                     f"endpoints {[e.hex() for e in eps]} (bulk 0x01 and 0x81, 512 bytes)"))
+    t0 = dev.m.time_ns
+    link = usbfile.Link(line.ask, line.pipe())
+    sizes = (usbfile.size(link, 0), usbfile.size(link, usbfile.ORIGINAL))
+    out.append(entry("usb_sizes", sizes == (len(old), 0) and link.pipeline and not dev.m.asserts,
+                     f"usbfile.py sizes: SYSTEM.VSB {sizes[0]}, ORIGINAL.BIN {sizes[1]} bytes; pipeline {link.pipeline}"))
+    t1 = dev.m.time_ns
+    got = usbfile.read(link, 0, sizes[0])
+    t2 = dev.m.time_ns
+    out.append(entry("usb_get", got == old and not dev.m.asserts,
+                     f"usbfile.py get: {len(got)} bytes equal to the card's {got == old}, {(t2 - t1) / 1e9:.1f} s of device time"))
+    failed = None
+    try:
+        with contextlib.redirect_stdout(sys.stderr):      # its progress lines, not into the JSON on stdout
+            usbfile.put(link, 0, new)
+    except SystemExit as e:
+        failed = str(e)
+    t3 = dev.m.time_ns
+    try:
+        card = fat32.Volume(dev.m.mmc.card.medium.data).read(path)
+    except Exception:
+        card = None
+    out.append(entry("usb_put", failed is None and card == new and not dev.m.asserts,
+                     f"usbfile.py put: {failed or 'written and read back by SHA-256'}, the card holds the new file {card == new}, "
+                     f"{(t3 - t2) / 1e9:.1f} s of device time, {usb.packets_out} packets out and {usb.packets_in} in since the start, "
+                     f"assertions {dev.m.asserts}, {(t3 - t0) / 1e9:.1f} s in all"))
+    return out
+
+
 def media_file_cases(payload, flash):
     """Start images and loading animations over USB: PLUGIN BEGIN with bit 30 of the offset writes KORG/blechtribe/Media/<name>.bmp (bit 29
     as well: .blla) in blocks read back from the card, makes the folder on a card without it, refuses a write past MEDIA_LIMIT, bit 31 as
@@ -1019,7 +1078,9 @@ def sample_cases(payload, flash, held_only=False):
     system = blob(3000)
     if held_only:
         held, lk3 = device({sample: old}, held=KILL)
-        answers = [lk3.file_read(ALL | 0, 0), lk3.file_copy(ALL | 0, TMP | 0, 10), lk3.file_delete(ALL), lk3.file_crc(ALL | 0, 10)]
+        # Without EXIT held each of the four answers after 0.05 s of model time; 10 s is ample for "no answer".
+        answers = [lk3.file_read(ALL | 0, 0, wait=10.0), lk3.file_copy(ALL | 0, TMP | 0, 10, wait=10.0), lk3.file_delete(ALL, wait=10.0),
+                   lk3.file_crc(ALL | 0, 10, wait=10.0)]
         out.append(entry("sample_kill_switch_silent", all(a is None for a in answers) and on_card(held, sample) == old,
                          "with EXIT held at power-on READ, COPY, DELETE and CRC get no answer and the file is still there"))
         return out
@@ -1180,9 +1241,11 @@ def doom_cases(payload, flash, part=None):
                          f"the real doom.bin, {len(program)} bytes in {(len(program) + spec.MAX_BLOCK - 1) // spec.MAX_BLOCK} blocks, each read back from the card with its CRC: {wrote}; "
                          f"a card without a Doom folder gets it, the file {bin_path} equals third_party/doom/doom.bin: {card == program}"))
         size = lk.file_read(BIN | 0, 0)
-        back = read_all(lk, BIN, len(program))
-        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back == program,
-                         f"size {size and size['size']}, read back over SysEx equal: {back == program}"))
+        # the card file is compared whole above; over SysEx the first block and the short last one show the reads and their offsets
+        last = (len(program) - 1) // spec.MAX_BLOCK * spec.MAX_BLOCK
+        back = read_all(lk, BIN, spec.MAX_BLOCK) == program[:spec.MAX_BLOCK] and read_all(lk, BIN, len(program) - last, last) == program[last:]
+        out.append(entry("doom_bin_read_back", size and size["status"] == OK and size["size"] == len(program) and back,
+                         f"size {size and size['size']}, first and last block read back over SysEx equal: {back}"))
     if part in (None, "wad"):
         far = 0x300000                  # past FILE_LIMIT, the size of a VSB, that SYSTEM.VSB may not pass
         head, tail = wad[:3 * spec.MAX_BLOCK], wad[far:far + spec.MAX_BLOCK]
@@ -1446,7 +1509,7 @@ def fx_read_cases(payload, flash):
 
 
 def sample_kill_switch_cases(payload, flash):
-    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 120 s for no answer."""
+    """sample_cases with EXIT held at power-on, a group of its own: each of its four requests waits 10 s for no answer."""
     return sample_cases(payload, flash, held_only=True)
 
 
@@ -1548,7 +1611,7 @@ def case_dev_mode(payload, flash, vectors=None):
 
 GROUPS = (case_protocol, case_kill_switch, case_other_sysex, case_flash, file_cases, sample_cases, sample_kill_switch_cases,
           case_stream, doom_bin_cases, doom_wad_cases, fx_read_cases, case_dev_mode, case_pipeline, boot_file_cases,
-          media_file_cases)   # each its own task in check.py
+          media_file_cases, usb_file_cases)   # each its own task in check.py
 VECTOR_GROUPS = (case_protocol, case_dev_mode)
 
 
@@ -1685,7 +1748,7 @@ def synth_cases(payload, flash):
 def group_entries(payload, flash, i, vectors=None):
     """check.py entries of case group i; each boots its own device, so they can run side by side."""
     if synthaddr.is_synth(payload):
-        return synth_cases(payload, flash) if i == 0 else []
+        return synth_cases(payload, flash) if i == 0 else usb_file_cases(payload, flash) if GROUPS[i] is usb_file_cases else []
     return GROUPS[i](payload, flash, vectors) if GROUPS[i] in VECTOR_GROUPS else GROUPS[i](payload, flash)
 
 

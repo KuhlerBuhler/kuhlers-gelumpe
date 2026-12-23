@@ -114,7 +114,7 @@ export function parseOptions(argv) {
 }
 
 function validateShard(report) {
-  if (report?.format !== "gelumpe-check-shard" || report.version !== 1 || report.passed !== true
+  if (report?.format !== "gelumpe-check-shard" || report.version !== 2 || report.passed !== true
     || !/^[a-f0-9]{64}$/.test(report.identity) || !Array.isArray(report.tasks)
     || !Number.isSafeInteger(report.shard?.index) || !Number.isSafeInteger(report.shard?.count)
     || report.shard.index < 1 || report.shard.index > report.shard.count || report.shard.count > 64) {

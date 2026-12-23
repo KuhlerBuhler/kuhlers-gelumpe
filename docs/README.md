@@ -27,6 +27,7 @@ Alles Gemessene gilt für den Korg Electribe 2 Sampler mit Firmware 2.02, mit un
 | Seite | Inhalt |
 |---|---|
 | [development.md](development.md) | Bauen, Testen, die Desktop-App bauen, Release |
+| [konto.md](konto.md) | Discord-Konto: Anmeldung, Rollen, Abmelden, Löschen und Server-Einrichtung |
 | [analytics.md](analytics.md) | Freiwillige App-Analyse: Umfang, Konfiguration und Prüfung vor Aktivierung |
 | [datenschutz-entwurf.md](datenschutz-entwurf.md) | Auszufüllender Entwurf der Datenschutzhinweise, keine veröffentlichungsfertige Erklärung |
 | [impressum-entwurf.md](impressum-entwurf.md) | Auszufüllende Anbieterkennzeichnung und noch benötigte Betreiberangaben |

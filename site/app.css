@@ -2145,12 +2145,30 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: none;
 }
 
-/* The hub's state: the Electribe and the emulator side by side, sharing the row. */
-.cee-start-status {
+/* The top of the hub: the Electribe and something to try side by side, each under its title, the cards equally high. */
+.cee-start-pair {
+  display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-8) var(--space-4);
 }
 
-.cee-start-status .cee-state[hidden],
+.cee-start-pair .ui-card-grid {
+  flex: 1;
+  grid-template-columns: 1fr;
+}
+
+#cee-start-try-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.cee-start-try-go {
+  color: var(--color-text-accent);
+}
+
+#cee-start-status .cee-state[hidden],
 #cee-start-news[hidden] {
   display: none;
 }
@@ -2180,13 +2198,12 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 /* The hero on top of both views (title, lead, two ways on) beside the tilted Electribe. */
 .cee-start-hero {
   position: relative;
-  min-height: min(37rem, 80vh);
   display: flex;
   align-items: center;
   overflow-x: clip;
   container-type: inline-size;
   margin-inline: calc(-1 * var(--page-gutter));
-  padding: var(--space-8) var(--page-gutter);
+  padding: var(--space-16) var(--page-gutter) var(--space-10);
 }
 
 /* The cards below the hero sit above the floating Electribe, which reaches down into them. */
@@ -2222,27 +2239,23 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   display: inline-block;
 }
 
-/* The title's sentences share one spot, a new one each time the page is opened (start-hero.mjs): the spot keeps the
-   room of the tallest, nothing below jumps. Only the shown one is visible, never two at once, so nothing covers
-   another; it comes in with the intro's animation. The heading's aria-label names it by the first sentence. */
-.cee-start-title {
-  display: grid;
-  align-items: start;
-}
-
+/* One of the title's sentences shows, a new one each time the page is opened (start-hero.mjs), and the title is as
+   tall as that one, so the lead follows right below it. It comes in with the intro's animation. The heading's
+   aria-label names it by the first sentence. */
 .cee-start-title-line {
-  grid-area: 1 / 1;
-  visibility: hidden;
-  /* A switch is instant: no transition, not even the reduce rule's short one, may keep two sentences visible. */
-  transition: none;
+  display: none;
 }
 
 .cee-start-title-line.is-on {
-  visibility: visible;
+  display: block;
 }
 
-/* Reduced motion: still one sentence at a time in the same spot, but it shows at once, no intro. */
-html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
+.cee-start-word {
+  display: inline-block;
+}
+
+/* Reduced motion: still one sentence at a time, but it shows at once, no intro. */
+html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
   animation: none;
 }
 
@@ -2324,9 +2337,12 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
   position: absolute;
   z-index: 1;
   left: 54%;
-  top: 50%;
+  /* From the hero's top edge, not its middle: the hero is as tall as its sentence, the Electribe keeps its place. */
+  top: 0;
   width: 78%;
-  translate: 0 -58%;
+  /* On a wide screen it would reach far down behind the cards. */
+  max-width: 56rem;
+  translate: 0 -15%;
   pointer-events: none;
 }
 
@@ -2464,12 +2480,19 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
 }
 
 /* The intro plays once: title parts in turn, then lead, buttons and Blechy; cards rise as they scroll in. Each title
-   sentence plays its part of it again when its turn comes. */
+   sentence plays its parts of it when its turn comes. */
 @keyframes cee-start-up { from { opacity: 0; transform: translateY(18px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
 @keyframes cee-start-reveal {
   0% { opacity: 0; filter: blur(16px); transform: scale(1.12); letter-spacing: 0.08em; }
   55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
   100% { opacity: 1; filter: blur(0); transform: none; letter-spacing: -0.022em; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
+}
+/* The same for a word inside a running sentence: it stretches instead of spacing its letters, as a wider word would
+   break the line and move everything below. */
+@keyframes cee-start-reveal-word {
+  0% { opacity: 0; filter: blur(16px); transform: scale(1.2, 1.12); }
+  55% { opacity: 1; text-shadow: 0 0 48px var(--color-accent-primary); }
+  100% { opacity: 1; filter: blur(0); transform: none; text-shadow: 0 0 18px var(--color-accent-primary-ring); }
 }
 @keyframes cee-start-dev-in { from { opacity: 0; transform: translateX(80px); } to { opacity: 1; transform: none; } }
 @keyframes cee-start-float {
@@ -2482,6 +2505,9 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
 .cee-start-anim .is-on > .cee-start-in1 { animation: cee-start-up 700ms var(--ease-out) 100ms both; }
 .cee-start-anim .is-on > .cee-start-in2 { animation: cee-start-reveal 900ms var(--ease-out) 600ms both; }
 .cee-start-anim .is-on > .cee-start-in3 { animation: cee-start-up 700ms var(--ease-out) 1300ms both; }
+/* The other sentences, cut into words (start-hero.mjs sets when each part comes in): text rises, the blue part lights up. */
+.cee-start-anim .is-on .cee-start-word { animation: cee-start-up 700ms var(--ease-out) both; }
+.cee-start-anim .is-on .cee-start-hl > span { animation: cee-start-reveal-word 900ms var(--ease-out) both; }
 .cee-start-anim .cee-start-in4 { animation: cee-start-up 600ms ease-out 1800ms both; }
 .cee-start-anim .cee-start-dev { animation: cee-start-dev-in 1100ms var(--ease-out) 600ms both; }
 .cee-start-anim .cee-start-dev-float { animation: cee-start-float 9s ease-in-out infinite; }
@@ -2499,7 +2525,6 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
 @media (max-width: 820px) {
   .cee-start-hero {
     display: block;
-    min-height: 0;
     padding-top: calc(var(--space-16) * 4.5);
     padding-bottom: var(--space-8);
   }
@@ -2522,6 +2547,8 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line > span {
     left: 18%;
     top: -30px;
     width: 150%;
+    /* As large as on a phone, so the text below never runs over its display. */
+    max-width: 37rem;
     translate: none;
   }
 
@@ -3571,11 +3598,17 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
 .cee-doc-toc .cee-text-link:hover { color: var(--color-text-primary); }
 .cee-doc-toc .cee-text-link[aria-current] { color: var(--color-accent-primary); text-decoration: underline; }
 
-/* The device area above the drawing: with the connect button in the navbar it is often empty (hidden fields,
+/* The device area above the drawing: with the switch in the navbar as the connection it is often empty (hidden fields,
    empty notes, an actions row whose buttons are all hidden). Then it takes no room, so the drawing sits where
    it sits on the emulator page. */
 #cee-device:not(:has(> :is(p, div):not([hidden]):not(:empty):not(.actions), > .actions > :not([hidden]))) {
   display: none;
+}
+
+/* While a device is connected it often holds only lines for screen readers: out of the flow, so the drawing does not
+   move down, but still read out. */
+#cee-device:not(:has(> :is(p, div):not([hidden]):not(:empty):not(.actions):not(.ui-sr-only), > .actions > :not([hidden]))) {
+  position: absolute;
 }
 
 /* An Electribe drawn in lines in the colour of its case (data-device), as on the hub's and the patcher's cards. */
@@ -4451,6 +4484,10 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   margin-left: auto;
 }
 
+.cee-account-button {
+  margin-block: calc(var(--space-1) * -1);
+}
+
 /* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe
    next to the plug then. A button to the device page; it reaches into the navbar's padding so the bar keeps its height. */
 .cee-usb {
@@ -4478,14 +4515,6 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-usb-button:hover { border-color: var(--color-border-strong); color: var(--color-text-primary); }
 .cee-usb[data-tone="ok"] .cee-usb-button { color: var(--color-status-ok-text); }
 
-.cee-e2-icon {
-  flex: none;
-  width: auto;
-  height: 1.125em;
-}
-
-.cee-e2-icon[hidden] { display: none; }
-
 /* Samples page: one ui-row per sample of e2sSample.all, the slot number in the row's icon box. */
 .cee-sf-nr { font-variant-numeric: tabular-nums; font-size: var(--text-sm); }
 .cee-sf-row[data-state="removed"] .cee-sf-name { text-decoration: line-through; color: var(--color-text-muted); }
@@ -4501,4 +4530,3 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   cursor: ew-resize;
   touch-action: pan-y;
 }
-

@@ -254,7 +254,7 @@ dort frei wie vorher.
   hinein, legt dahinter einen Sample-Datensatz (1172 Byte, Felder wie beim Import einer WAV) an und ruft den Import der Firmware
   (`0xC004EDF0`) wie der Lader für eine Datei aus `e2sSample.all`. Danach schreibt der DSP-Schreiber (`0xC004EF28`) das PCM an die Adresse,
   die der Import vergeben hat. Name `BLECH`, Kategorie User (Hacktribe zeigt `[Wave]`), One Shot, 32.000 Hz.
-- **Wann nicht geladen wird:** liegt auf 499 schon ein geladenes Sample (das vom letzten Mal oder ein eigenes über `import-slots`), lädt
+- **Wann nicht geladen wird:** liegt auf 499 schon ein geladenes Sample (das vom letzten Mal oder eines aus `e2sSample.all`), lädt
   der Code nichts und die Show läuft. Läuft der Sequencer oder ist SAMPLE EDIT beschäftigt, steht `NEW SAMPLE 500` / `stop PLAY` auf der
   Seite. Hat der DSP-Speicher weniger als 64.000 Byte frei (`0xC004E218`), steht vier Sekunden `NOT ENOUGH STORAGE` / `free up space` /
   `and try again` (deutsch `ZU WENIG SPEICHER` / `Platz schaffen` / `und neu versuchen`). In beiden Fällen läuft keine Show, es wird nichts
@@ -358,7 +358,7 @@ Durchlass der Stimme, das Auslassen beim Export und der Sprung beim Import; Fäl
   Einschalten lässt 498 leer, ein Nutzer-Sample auf 498 bleibt, Malen setzt die Punkte wie die Referenz und das Bild folgt, MFX-Bytes und
   DSP sehen nichts außer dem neuen Loop, SHIFT los zeigt wieder den alten Bildschirm, anderer Part oder ohne SHIFT geht zur Firmware, der
   gewählte Part zählt (`0xC06B2428`), die SHIFT-LED blinkt nur auf 499, WRITE und Neustart rendern die Punkte, IMPORT SAMPLE springt
-  über 499, EXPORT ALL SAMPLE schreibt 498 nicht (`ht_osc_cases.py`), das OSC-Rad hält auf 499.
+  über 499 und 500 (in beide Richtungen und bei schnellem Drehen, `paint-osc:import-schneller-dreh`), EXPORT ALL SAMPLE schreibt 498 nicht (`ht_osc_cases.py`), das OSC-Rad hält auf 499.
 - **gemessen (Unicorn, `test_paint_osc.py`):** die ARM-Rechnung ist bitgleich zur Referenz, 444.888 Befehle für den Sinus.
 - **gemessen (Korgs DSP-Code im Blackfin-Worker, `paint_osc_dsp_cases.py`, rot und Hacktribe gleich):** Part 1 über das OSC-Rad auf
   499, Pad 1: die Stimme liest den Loop bei `0x1C65AC0`, der Ton ist 262,11 Hz. Die Stimme bekommt als Loop die Adresse des letzten

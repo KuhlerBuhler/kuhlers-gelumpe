@@ -169,6 +169,13 @@ class TaskCacheTest(unittest.TestCase):
         first, _ = self.nonces(tasks=tasks)
         self.assertEqual(self.nonces(tasks=tasks)[0], first)
 
+    def test_a_temp_folder_inside_the_python_prefix_is_no_part_of_python(self):
+        outside, temp = ("/usr/", "/usr/tmp/run/cache/"), "/usr/tmp/"
+        self.assertTrue(taskcache._skipped("/usr/lib/python3/os.py", outside, temp))
+        self.assertFalse(taskcache._skipped("/usr/tmp/run/toy_data.txt", outside, temp))
+        self.assertTrue(taskcache._skipped("/usr/tmp/run/cache/task/x", outside, temp), "the cache in the temp folder")
+        self.assertTrue(taskcache._skipped("/tmp/copy/venv/lib/x.py", ("/tmp/copy/venv/",), "/tmp/"), "a venv in the temp folder")
+
     def test_a_task_that_stopped_with_an_exception_is_not_kept(self):
         tasks = [("toy_c", "cases_task", ())]
         for _ in range(2):

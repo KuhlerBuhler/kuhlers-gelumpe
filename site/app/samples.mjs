@@ -7,7 +7,7 @@ import { toastFor } from "./toast.mjs";
 import { el } from "./fields.mjs";
 import { stateText, setStateText } from "./state.mjs";
 import { field, typeOf } from "../../src/map/index.mjs";
-import { SAMPLE_COUNT } from "../../src/samples.mjs";
+import { SAMPLE_COUNT, categoryName } from "../../src/samples.mjs";
 import { lintSample, TUNE_SEEN } from "../../src/sample-rules.mjs";
 import { ensureFirmware } from "../../src/korg.mjs";
 import { t } from "./i18n.mjs";
@@ -22,7 +22,7 @@ const SEVERITY = {
 const NAME = typeOf(field("sample.name"));
 
 export function samplesPage(root, { device, emulator, probe }) {
-  const state = { index: null, entry: null, name: "", tune: 0, nameError: null, tuneError: false, names: [], opening: 0 };
+  const state = { index: null, entry: null, name: "", tune: 0, nameError: null, tuneError: false, names: [], opening: 0, build: null };
 
   const intro = el("div", { className: "cee-sample-intro" }, [
     el("p", { textContent: t("samples.intro") }),
@@ -116,7 +116,7 @@ export function samplesPage(root, { device, emulator, probe }) {
 
   async function openSample(index) {
     const mine = ++state.opening;
-    const entry = await withSession(s => s.readSample(index).then(e => { state.source = where(s); return e; }));
+    const entry = await withSession(s => s.readSample(index).then(e => { state.source = where(s); state.build = s.firmware?.build; return e; }));
     if (!entry || mine !== state.opening) return;
     Object.assign(state, { index, entry, name: entry.name, tune: entry.tune, nameError: null, tuneError: false });
     number.value = String(index + 1);
@@ -196,7 +196,7 @@ export function samplesPage(root, { device, emulator, probe }) {
         ...fact(t("samples.fact.rate"), `${e.rate} Hz`),
         ...fact(t("samples.fact.length"), t("samples.fact.lengthValue", { bytes: e.pcmBytes })),
         ...fact(t("samples.fact.channels"), e.stereo ? t("sampleset.stereo") : t("sampleset.mono")),
-        ...fact(t("samples.fact.category"), String(e.category)),
+        ...fact(t("samples.fact.category"), categoryName(e, state.build)),
         ...fact(t("samples.fact.import"), String(e.importNumber)),
         ...fact(t("samples.fact.oneShot"), e.oneShot ? t("common.yes") : t("common.no")),
       ]),

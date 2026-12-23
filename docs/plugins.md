@@ -14,7 +14,8 @@ Menü BLECH, die Electribe läuft weiter.
 Alle Plugins werden beim Start geladen und laufen sofort: ein Plugin, das nur LEDs
 setzt oder Tasten umbelegt, braucht keinen Menüschritt. Das **Display** gehört dem
 Gerät. Ein Plugin mit eigenem Bildschirm ist eine [**App**](glossary.md#app): sie steht im Menü BLECH
-unter GAMES oder TOOLS, erst ENTER öffnet sie, und EXIT schließt sie immer. Wer
+unter GAMES oder TOOLS, erst ENTER öffnet sie, und EXIT schließt sie immer und führt zurück ins Menü BLECH auf ihren
+Eintrag, wo ENTER sie wieder öffnet. Wer
 unbedingt direkt aufs Display will, nimmt es mit `korg.display.take()` und gibt es
 mit EXIT zurück. Das Laden eines Plugins zeichnet nie etwas (Abschnitt "Apps und das
 Display").
@@ -213,6 +214,12 @@ kommt, wird abgeschaltet. Ein einzelner Handler über 0,5 ms ist eine Warnung.
 Die Zeit, die `korg.file.frame`, `read`, `write`, `count`, `name` und `picture` auf der Karte lesen, zählt
 weder für die 5 ms noch für die Warnung, höchstens 50 ms davon je Rahmen; was darüber geht, zählt wieder
 (im Emulator gemessen: 9 ms für ein Bild je Rahmen, das Plugin bleibt an).
+Ebenso zählt die Zeit nicht, die die Firmware in ihrem eigenen Weg eines Bedienelements verbringt, bei `korg.knob`, `korg.play`,
+`korg.stop`, `korg.pattern`, `korg.tempo`, `korg.part`, `korg.mute`, `korg.seq.setPartValue`, `korg.seq.setPatternValue`, `korg.set`,
+`korg.motion.clearLane`, `clearPart`, `clearMfx`, `korg.pattern.write` und `korg.part.copy`, höchstens 20 ms davon je Rahmen. Die 20 ms
+teilen sich alle Plugins, wie die 50 ms der Karte. Was darüber geht, zählt wieder gegen die 5 ms: brauchen die Schreibaufrufe eines Rahmens
+mehr als 20 ms, wird das Plugin abgeschaltet, darunter nicht (im Emulator mit leerem Pattern gemessen: höchstens 1 ms je Aufruf,
+`korg.part.copy` 0,96 ms, `korg.knob` 0,32 ms).
 Der Status hält die höchsten Kosten und den höchsten Zeitverbrauch getrennt
 für jeden Handler. In der JS Referenzlaufzeit nennt `maxMs` diese Zeiten in
 Millisekunden; der ARM Eintrag hält [Timer3](glossary.md#timer3) Ticks je Ereignis.
@@ -1457,7 +1464,7 @@ Die Seiten der Gruppen:
 | PAD COLOR, SELECT COLOR | RED, BLUE, PINK | die Farbe des gewählten Parts, nie die von PAD COLOR; leuchten beide, zeigt das Pad die Farbe von OVERLAP; BLUE ist die Vorgabe. Im SEQUENCER-Modus tauscht das Pad des gewählten Parts die Farben seines Steps: leer in SELECT COLOR, eine Note in der Farbe von OVERLAP, ein Akkord in PAD COLOR ([Messung](messungen/2026-10-19-poly-pads-pink.md)) |
 | PAD COLOR, OVERLAP | AUTO, RED, BLUE, PINK | die Farbe eines Pads, das zugleich leuchtet und gewählt ist; AUTO ist die dritte Farbe, die weder PAD COLOR noch SELECT COLOR ist |
 | CUSTOMIZATION, SPLASH | ENTER | öffnet die drei Seiten des Startbilds; EXIT führt zurück auf SPLASH. Nur wo der Satz den Startbild-Editor hat |
-| SPLASH, SPLASH IMPORT | ENTER, Rad, ENTER, EXIT | zeigt erst nur den Eintrag (`press  [ Enter ]`), so wie SPLASH RESET; ENTER öffnet den Dateibrowser, EXIT schließt ihn wieder und bleibt auf SPLASH IMPORT. Der Browser zeigt die `.bmp`-Dateien direkt in `KORG/blechtribe/` wie der Dateibrowser von IMPORT SAMPLE (drei Zeilen, Name ohne `.bmp`, ein Name mit mehr als 11 Zeichen auf 11 gekürzt mit "..", der Zähler im Kopf zählt die Dateien, ohne Datei steht NO .BMP FILE; keine Unterordner, keine Namen mit Punkt vorn wie die `._` von macOS), das Rad blättert in der Reihenfolge des Ordners. ENTER liest die gezeigte Datei (128 x 64 Pixel, 1 Bit je Pixel, unkomprimiert; gezeichnet wird die dunklere Farbe) und speichert sie als Startbild wie WRITE im Startbild-Editor; ab dem nächsten Start zu sehen; danach schließt der Browser und der Eintrag zeigt "loaded". Meldet "loaded", "no .bmp file" oder "not 128x64 1 bit" (dann bleibt alles, wie es war). Nur wo der Satz den Startbild-Editor hat, also nicht auf der blauen |
+| SPLASH, SPLASH IMPORT | ENTER, Rad, ENTER, EXIT | zeigt erst nur den Eintrag (`press  [ Enter ]`), so wie SPLASH RESET; ENTER öffnet den Dateibrowser, EXIT schließt ihn wieder und bleibt auf SPLASH IMPORT. Der Browser zeigt die `.bmp`-Dateien in `KORG/blechtribe/Media/` außer `splash.bmp` (der Kopie des Startbilds, das gerade gilt) wie der Dateibrowser von IMPORT SAMPLE (drei Zeilen, Name ohne `.bmp`, ein Name mit mehr als 11 Zeichen auf 11 gekürzt mit "..", der Zähler im Kopf zählt die Dateien, ohne Datei steht NO .BMP FILE; keine Unterordner, keine Namen mit Punkt vorn wie die `._` von macOS), das Rad blättert in der Reihenfolge des Ordners. ENTER liest die gezeigte Datei (128 x 64 Pixel, 1 Bit je Pixel, unkomprimiert; gezeichnet wird die dunklere Farbe) und speichert sie als Startbild wie WRITE im Startbild-Editor; ab dem nächsten Start zu sehen; danach schließt der Browser und der Eintrag zeigt "loaded". Meldet "loaded", "no .bmp file" oder "not 128x64 1 bit" (dann bleibt alles, wie es war). Auf der roten und der blauen Electribe |
 | SPLASH, SPLASH DRAW | ENTER | öffnet den Startbild-Editor (eine Seite des Global-Bildschirms, die nur von hier aus erreichbar ist): Rad bewegt den Cursor nach links und rechts, mit gehaltenem SHIFT hoch und runter, MENU kippt das Pixel, gehalten malt es dessen neue Farbe überall hin, wo der Cursor langläuft, WRITE speichert, EXIT verlässt den Editor. Nur wo der Satz den Startbild-Editor hat |
 | SPLASH, SPLASH RESET | ENTER | verwirft das gespeicherte Startbild (Import oder Editor), ab sofort und bei jedem weiteren Start kommt wieder das Startbild der Firmware; die Seite sagt "original back". Nur wo der Satz den Startbild-Editor hat |
 | FEATURES, PATTERN CONFIRM | ON, OFF | ON: ein anderes Pattern, das am Rad gewählt wird, wartet beim Spielen auf MENU (ENTER) und startet am Sequenzende; OFF: die Firmware wie ohne den Patch Patternwechsel; gilt sofort, ON ist die Vorgabe (auch ohne Datei); OFF steht als Bit 2 der Flags in der Einstellungsdatei Die Taste MENU zeigt, wo man drücken muss: sie blinkt, solange ein Pattern nur angesehen ist (VIEW:, auch gestoppt mit ungespeicherten Änderungen), und leuchtet, sobald es bestätigt ist (NEXT:), bis zum Wechsel; danach ist sie wieder so, wie die Firmware sie hatte. Dabei zeigen die Pads und, nach EDIT, die Info-Texte (OSC, Pitch und so weiter) das Pattern, das angesehen oder bestätigt ist ([Messung](messungen/2026-10-25-pattern-ansicht.md)). Die Pads gehören dann diesem Pattern und haben eine eigene Farbe: PART MUTE schaltet seine Mutes, die es beim Wechsel mitnimmt ([Messung](messungen/2026-10-29-vorschau-pads.md)). Der erste Druck auf ein Pad holt den Part mit Copy Part sofort ins laufende Pattern, nicht stumm, ohne Wechsel; danach schaltet sein Pad ihn dort ([Messung](messungen/2026-10-30-vorschau-part-reinholen.md)). |
@@ -1947,8 +1954,8 @@ virtueller Karte oder in [Unicorn](glossary.md#unicorn) ohne Firmware, nicht am 
   ([Messung](messungen/2026-10-14-skript-snake.md), [Apps](messungen/2026-10-14-plugin-apps.md)).
 - Apps und Display (`tools/patch/script_app.s`, [Messung](messungen/2026-10-14-plugin-apps.md)):
   das Laden ändert das Display nicht, eine App öffnet im Menü unter GAMES oder TOOLS und
-  zeichnet erst dann, EXIT schließt sie und der Hauptbildschirm ist danach Pixel für Pixel
-  der eines Geräts ohne App, EXIT lässt sich nicht abfangen (App und `korg.display.take()`),
+  zeichnet erst dann, EXIT schließt sie und zeigt das Menü BLECH auf ihrem Eintrag (ENTER öffnet sie wieder), ein
+  zweites EXIT den Hauptbildschirm, Pixel für Pixel der eines Geräts ohne App, EXIT lässt sich nicht abfangen (App und `korg.display.take()`),
   ein Plugin ohne Display zeichnet nichts.
 - Blechy ist in BLECHTRIBE eingebaut, die letzte Seite des Rings: im Emulator ohne Karte geladen, winkt nach etwa einer
   Sekunde einmal je Landung, geht dann über das Display, redet an den Rändern, antippen, streicheln, bei PLAY in die Mitte,

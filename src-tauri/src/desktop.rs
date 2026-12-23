@@ -800,6 +800,9 @@ pub fn main() {
         ))
         .manage(kuhlers_gelumpe::card::CardRoot::default())
         .invoke_handler(tauri::generate_handler![
+            kuhlers_gelumpe::account::account_session_read,
+            kuhlers_gelumpe::account::account_session_write,
+            kuhlers_gelumpe::account::account_session_clear,
             midi::midi_list,
             midi::midi_open,
             midi::midi_send,

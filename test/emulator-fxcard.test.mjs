@@ -64,7 +64,8 @@ test("a collection the editor built loads into RAM at power-on; broken ones and 
     assert.equal(back.ok, true, back.reason);
     assert.equal(back.build, buildOf(base));
     assert.deepEqual(back.entries.map(e => [e.kind, e.index, hex(e.data), e.text]), [fx.entry, mod.entry].map(e => [e.kind, e.index, hex(e.data), e.text]));
-    const cases = await run(python, ["tools/emu/fx_card_cases.py", "cases", "--patched", firmware], { cwd: root, timeout: 900_000 });
+    // every stock or blue boot plays the loading animation to its end (Machine.finish_boot, about 9 s): 1040 s on a Mac, 815 s without
+    const cases = await run(python, ["tools/emu/fx_card_cases.py", "cases", "--patched", firmware], { cwd: root, timeout: 1_500_000 });
     assert.equal(cases.status, 0, cases.stdout.slice(-3000) + cases.stderr.slice(-3000));
     assert.deepEqual(JSON.parse(cases.stdout).filter(c => !c.ok), []);
   } finally {

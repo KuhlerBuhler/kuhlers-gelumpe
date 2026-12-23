@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { parseOptions, shardReport, shardText } from "../tools/verify-patches.mjs";
 
 const expected = { input: "a".repeat(64), output: "b".repeat(64), set: "blech", hardware: "blue", source: "c".repeat(40) };
-const report = { format: "gelumpe-check-shard", version: 1, identity: "d".repeat(64), shard: { index: 1, count: 4 }, tasks: [], passed: true };
+const report = { format: "gelumpe-check-shard", version: 2, identity: "d".repeat(64), shard: { index: 1, count: 4 }, tasks: [], passed: true };
 
 test("a shard requires one input and an explicit result destination", () => {
   assert.deepEqual(parseOptions(["--shard", "1/4", "--output", "part.json", "input.vsb"]), {

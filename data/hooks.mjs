@@ -18,6 +18,7 @@ export const CHAINS = {
     { id: "after-rescue-paths", sites: [0xC002ADAC] },
     { id: "card-mount", sites: [0xC002AE60] },
     { id: "doom-select", sites: [0xC002AE64] },
+    { id: "flash-load", sites: [0xC002AE90] },                       // the load of the PCM from the flash (synth 0xC0028080)
     { id: "first-pattern", sites: [0xC002AF40] },
     { id: "before-sample-load", sites: [0xC0038D34] },
     { id: "sample-load", sites: [0xC0038D60, 0xC00366D4, 0xC00362FC, 0xC003635C] },
@@ -148,6 +149,7 @@ export const CHAINS = {
     { id: "import-refusal", sites: [0xC00362A4] },
     { id: "osc-select", sites: [0xC0040D64] },
     { id: "voice-slot", sites: [0xC00997A4] },
+    { id: "osc-edit", sites: [0xC00787DC, 0xC0078AB8, 0xC00802E0] },
   ],
   // egg-sample (tools/patch/egg_sample.py): on Hacktribe the voice's slot lookup lets 498 and 499 through (ht-osc does it on Korg's
   // build), on both EXPORT ALL SAMPLE leaves the egg's sample on 499 and DRAW WAVE's on 498 out of e2sSample.all, and IMPORT
@@ -176,6 +178,8 @@ export const CHAINS = {
   "note-capacity": [{ id: "voice-mode", sites: [0xC005A884] }],
   "pad-input": [{ id: "busy-gate", sites: [0xC0044888] }],
   "command-end": [{ id: "busy-clear", sites: [0xC002D81C] }],
+  // the loading bar's init and step in the load from the flash (tools/patch/load_bar.py:bar_init, bar_step)
+  "load-bar": [{ id: "init", sites: [0xC004D8B4, 0xC004DCD0] }, { id: "step", sites: [0xC004D81C, 0xC004D928] }],
   "frame": [
     { id: "frame-call", sites: [0xC00836F0] },
     { id: "screen-tick", sites: [0xC00836F8] },
@@ -186,7 +190,14 @@ export const CHAINS = {
   "type-set": [{ id: "setter", sites: [0xC0048A64] }],
   "filter-key": [{ id: "selection", sites: [0xC006FCE8] }],
   "filter-type-store": [{ id: "setter", sites: [0xC00495DC] }],
-  "midi-in": [{ id: "channel-message", sites: [0xC002B2D8, 0xC002843C] }],   // the second is the synth build's
+  "midi-in": [
+    { id: "received-message", sites: [0xC002B28C, 0xC00283F8] },       // the MIDI task's step for a message from its queue (load-bar), the second is the synth build's
+    { id: "channel-message", sites: [0xC002B2D8, 0xC002843C] },        // the second is the synth build's
+  ],
+  "ui-task-start": [                                                  // the synth's user interface task
+    { id: "first-call", sites: [0xC00282E0] },                       // its first call (load-bar-synth: ui_gate)
+    { id: "screens-built", sites: [0xC0028324] },                    // the call behind its screens (user-samples: ui_built)
+  ],
   "pcm-loaded": [{ id: "end", sites: [0xC00473D0] }],                // the synth's PCM load returns its result (user-samples)
   "user-sample-errors": [{ id: "window", sites: [0xC00595F8, 0xC005964C] }],   // the synth's error window: a skipped sample's two lines (user-samples)
   // DATA UTILITY > IMPORT SAMPLE: the destination selector's range test (import-slots, tools/patch/import_slots.py)

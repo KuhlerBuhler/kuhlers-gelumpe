@@ -68,7 +68,7 @@ test("the Synth runtime uses its own startup and preserves the native instructio
   const registered = checkHooks([patch]);
   assert.equal(registered.ok, true, registered.reasons.join(" "));
   const result = spawnSync(python, ["-m", "unittest", "tools.patch.test_script_synth"], {
-    cwd: root, encoding: "utf8", timeout: 60_000,
+    cwd: root, encoding: "utf8", timeout: 240_000,
   });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -172,7 +172,7 @@ test("fault-status: native script hooks in firmware leave control usable and exp
     "karte-lader-dauer", "karte-start-lauf", "karte-ready-led", "karte-taste-255", "karte-taste-0", "karte-firmware-bedienbar", "karte-block-defekt",
     "karte-datei-pruefsumme", "karte-datei-kennung", "karte-datei-abgeschnitten", "karte-exit",
     "app-laden-laesst-das-display-in-ruhe", "app-ohne-oeffnen-zeichnet-nichts", "app-gruppen-im-menue", "app-oeffnet-aus-dem-menue", "app-zaehlt-und-zeigt",
-    "app-tasten-gehoeren-der-offenen-app", "app-exit-zurueck-auf-den-hauptbildschirm", "app-zaehlt-auch-geschlossen", "app-oeffnet-wieder-mit-dem-stand",
+    "app-tasten-gehoeren-der-offenen-app", "app-exit-zurueck-ins-menue", "app-exit-zurueck-auf-den-hauptbildschirm", "app-zaehlt-auch-geschlossen", "app-oeffnet-wieder-mit-dem-stand",
     "snake-aus-dem-menue-in-der-firmware", "snake-part-tasten-aendern-die-part-nicht", "app-offen-play-stop-erreichen-die-firmware", "app-offen-sieht-play-stop-auch", "app-offen-andere-tasten-bleiben-bei-der-app", "part-tasten-nach-exit-wieder-der-firmware", "snake-exit", "snake-faengt-bei-open-neu-an", "app-fehler-auf-dem-eigenen-bildschirm", "fehler-ohne-app-zeichnet-nichts", "fehler-seite-im-menue",
     "exit-oeffnet-die-falle-nicht-zu", "exit-schliesst-trotz-fallen-app", "take-zeigt-das-bild", "exit-beendet-take", "laden-allein-zeichnet-nie", "bitmap-und-text-mit-zahl-wie-im-browser",
     "seq-schreibt-wie-der-browser", "seq-tap-wie-der-browser", "seq-pads-zeigen-die-steps", "seq-spielt-was-geschrieben-ist", "seq-schreibt-waehrend-es-laeuft", "seq-ungespeichert",

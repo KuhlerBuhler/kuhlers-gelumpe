@@ -34,7 +34,7 @@ env:
 
 jobs:
   plan:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     outputs:
       firmware: ${{ steps.matrix.outputs.firmware }}
@@ -52,7 +52,7 @@ jobs:
   # phase and the DSP interface.
   check:
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -74,7 +74,7 @@ jobs:
   # (runner.py), the start, the check of a copy and the service.
   smoke:
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -98,7 +98,7 @@ jobs:
   complete:
     needs: [check, smoke]
     if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     steps:
       - env:
           CHECK: ${{ needs.check.result }}

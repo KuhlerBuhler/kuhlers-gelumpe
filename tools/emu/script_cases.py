@@ -362,7 +362,7 @@ def pad_hold_cases(programs, built, patched, flash, check):
     check("pad-halten-0-gibt-die-pads-zurueck", released == 6 and pads() == 4 and mask() & 0x10 == 0, dict(part=released, pads=pads(), mask=mask()))
     pad(14)
     again = pad(7)
-    dev.press("exit", 0.5)
+    close_app(dev)
     closed = pad(8)
     check("pad-halten-endet-mit-der-app", again == 14 and closed == 8 and pads() == 7 and mask() & 0x10 == 0 and dev.screen()["number"] == 1 and not dev.m.asserts,
           dict(held=again, closed=closed, pads=pads(), mask=mask(), screen=dev.screen()))
@@ -741,7 +741,8 @@ def settings_v3_cases(programs, built, patched, flash, check, restart):
     back = restart(many)
     states = [back.u32(plugin_entry(back, runtime, i) + 12) for i in range(40)]
     markers = sorted(~struct.unpack_from("<I", block, 12)[0] & 0xffffffff for block in blocks)
-    check("menu-40-plugins-aus-nach-neustart", all(entries) and saved[1] == "saved" and files.get(menu_cases.SETTINGS_PATHS[1], (0, 0))[:2] == (3, 40)
+    # IDLE SAVE defaults to BATTERY ONLY, which writes a version 6 file with bit 7 of the count byte set (script_menu.s, menu_settings_write)
+    check("menu-40-plugins-aus-nach-neustart", all(entries) and saved[1] == "saved" and files.get(menu_cases.SETTINGS_PATHS[1], (0, 0))[:2] == (6, 40 | 128)
           and states == [1] * 40 and sorted(listed(back)) == markers and not back.m.asserts,
           dict(entries=sum(1 for entry in entries if entry), saved=saved, files=files, states=states, listed=len(listed(back))))
     # a version 1 file (BLECH before 1.2) is still read: its checksums, its generation and its flags
@@ -1184,6 +1185,15 @@ def open_app(dev, group, page=0):
     menu_cases.press(dev, "menu", wait=0.4)
 
 
+def close_app(dev):
+    """EXIT closes an app onto its page in the BLECH menu; EXIT there goes up the menu until the main screen is back."""
+    dev.press("exit", 0.5)
+    for _ in range(6):
+        if dev.screen()["number"] == 1:
+            break
+        dev.press("exit", 0.5)
+
+
 def tap(dev, key=3, hold=0.12):
     dev.m.send([0, key, 1, 0, 0])
     dev.run(hold)
@@ -1217,7 +1227,7 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
         top.append(menu_cases.text(apps, menu_cases.S_TITLE))
         menu_cases.press(apps, "edit_next")
     check("app-gruppen-im-menue", pages["games"] == (("Snake", "", menu_cases.PRESS), "Games", (0, 1), None) and pages["tools"] == (("Klicker", "", menu_cases.PRESS), "Tools", (0, 1), None)
-          and top == ["FEATURES", "PLUGINS", "CUSTOMIZATION", "GAMES", "TOOLS", menu_cases.version_texts(patched)[0]], dict(pages=pages, top=top))
+          and top == ["FEATURES", "PLUGINS", "CUSTOMIZATION", "GAMES", "TOOLS", "DEV MODE" if menu_cases.LIST_DEV is not None else menu_cases.version_texts(patched)[0]], dict(pages=pages, top=top))
 
     open_app(apps, menu_cases.GROUP_TOOLS)
     check("app-oeffnet-aus-dem-menue", apps.screen()["number"] == 1 and shows(apps, "klickerReady") and control(apps, "READY") == 1 and not apps.m.asserts,
@@ -1229,6 +1239,18 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
     apps.press("menu", 0.3)
     check("app-tasten-gehoeren-der-offenen-app", apps.screen()["number"] == 1 and shows(apps, "klickerOne"), dict(screen=apps.screen()))
     apps.press("exit", 0.5)
+    closed = (apps.screen()["number"], menu_cases.texts_of(apps))
+    apps.press("menu", 0.5)
+    again = (apps.screen()["number"], shows(apps, "klickerOne"))
+    apps.press("exit", 0.5)
+    closed_again = (apps.screen()["number"], menu_cases.texts_of(apps))
+    # EXIT closes the app onto the BLECH menu at its page, as MENU there does, and ENTER opens it again (Pascal: like any other option)
+    check("app-exit-zurueck-ins-menue", closed == (menu_cases.MENU, ("Klicker", "", menu_cases.PRESS)) and again == (1, True)
+          and closed_again == closed and not apps.m.asserts, dict(closed=closed, again=again, closed_again=closed_again))
+    for _ in range(6):
+        if apps.screen()["number"] == 1:
+            break
+        apps.press("exit", 0.5)
     check("app-exit-zurueck-auf-den-hauptbildschirm", apps.screen()["number"] == 1 and footprint(apps)["display"] == main_display and not apps.m.asserts,
           dict(screen=apps.screen()))
     before = len(apps.m.panel_log)
@@ -1266,7 +1288,7 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
           dict(frames=frames_of(snake) - first, asserts=snake.m.asserts, equal=drawn == displays["snake150"]))
     part_in_app = part_of(snake)
     check("snake-part-tasten-aendern-die-part-nicht", part_in_app == part_before and drawn == displays["snake150"], dict(before=part_before, in_app=part_in_app, turned=drawn == displays["snake150"]))
-    snake.press("exit", 0.5)
+    close_app(snake)
     check("snake-exit", snake.screen()["number"] == 1 and footprint(snake)["display"] == main_display and not snake.m.asserts, dict(screen=snake.screen()))
     for _ in range(3):
         snake.press(0x0F, 0.4)
@@ -1309,7 +1331,7 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
     open_app(broken, menu_cases.GROUP_GAMES)
     broken.run(0.2)
     check("app-fehler-auf-dem-eigenen-bildschirm", shows(broken, "appFault") and not broken.m.asserts, dict(screen=broken.screen()))
-    broken.press("exit", 0.5)
+    close_app(broken)
     tap(broken, 24)
     check("fehler-ohne-app-zeichnet-nichts", footprint(broken)["display"] == main_display and not broken.m.asserts, "the fault of a plugin that is no app")
     menu_cases.goto_plugin(broken, 1)
@@ -1322,7 +1344,7 @@ def app_cases(programs, built, patched, flash, check, reference, displays):
     entry = plugin_entry(trap, runtime)
     open_app(trap, menu_cases.GROUP_GAMES)
     check("exit-oeffnet-die-falle-nicht-zu", trap.screen()["number"] == 1 and trap.read(0xC031B310, 1024) != reference.fb(), "the trap draws its picture")
-    trap.press("exit", 0.5)
+    close_app(trap)
     trap_vars = variables(trap, entry, programs["trap"])
     check("exit-schliesst-trotz-fallen-app", trap.screen()["number"] == 1 and footprint(trap)["display"] == main_display and trap_vars["exits"] == 0 and trap_vars["closes"] == 1,
           trap_vars)

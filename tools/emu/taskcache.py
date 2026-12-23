@@ -27,6 +27,7 @@ import hashlib
 import json
 import os
 import pickle
+import platform
 import sys
 import sysconfig
 import tempfile
@@ -70,6 +71,12 @@ def _outside():
     """Folders whose files are not listed: Python, its packages (the version is in the key) and the cache itself."""
     paths = {sys.prefix, sys.base_prefix, sys.exec_prefix, *sysconfig.get_paths().values(), str(cachefiles.cache_dir())}
     return tuple(os.path.realpath(p) + os.sep for p in paths if p)
+
+
+def _skipped(real, outside, temp):
+    """Whether a file lies in one of the folders `outside`. Termux has its temp folder below Python's prefix: a file in
+    it is no part of Python."""
+    return any(real.startswith(p) and not (temp.startswith(p) and real.startswith(temp)) for p in outside)
 
 
 def _name(real):
@@ -118,7 +125,7 @@ def used():
     deps = {}
     for real in files:
         # __pycache__: an import writes its .pyc through a temporary file that is renamed at once
-        if real.startswith(outside) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
+        if _skipped(real, outside, temp) or f"{os.sep}__pycache__{os.sep}" in real or os.path.isdir(real):
             continue
         sha = file_hash(real)
         if sha is None and real.startswith(temp):
@@ -137,10 +144,10 @@ def _unicorn():
 
 
 def inputs(kind, data):
-    """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn
-    and the environment."""
+    """The part of the key that all tasks of one run share: `kind`, the shared data (parallel.shared), Python, Unicorn,
+    the CPU architecture of the host and the environment."""
     env = sorted((k, v) for k, v in os.environ.items() if k.startswith(("E2_", "ESX_", "GELUMPE_")) and k not in QUIET)
-    parts = ["task-v1", kind, sys.version, _unicorn(), env]
+    parts = ["task-v1", kind, sys.version, platform.machine(), _unicorn(), env]
     for name in sorted(data):
         value = data[name]
         parts += [name, hashlib.sha256(value).hexdigest() if isinstance(value, (bytes, bytearray, memoryview)) else repr(value)]

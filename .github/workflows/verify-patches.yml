@@ -2,7 +2,7 @@
 # All four hardware variants use the shared sharded emulator workflow. Only full checks
 # write verified.json; unchanged UI pull requests still report the patches gate immediately.
 # The ESX-1's check (esx-firmware-check.yml) runs beside it on a pull request that touches what it is made of and on
-# every push.
+# every push whose pull request has not passed on the same files.
 name: Verify patches
 
 on:
@@ -17,6 +17,7 @@ on:
       - "data/patches/**"
       - "!data/patches/verified.json"
       - "data/findings.mjs"
+      - "data/dsp-ram.mjs"
       - "data/hooks.mjs"
       - "data/hooks-esx.mjs"
       - "data/originals.mjs"
@@ -51,6 +52,7 @@ on:
       - "test/esx-*.test.mjs"
       - "tools/ci/verify-scope.mjs"
       - "tools/ci/verify-key.mjs"
+      - "tools/ci/pr-results.mjs"
       - "tools/device/**"
       - "tools/dsp/**"
       - "tools/ci/firmware-matrix.mjs"
@@ -93,13 +95,15 @@ jobs:
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
       branch: ${{ steps.sha.outputs.branch }}
-      run: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || 'true' }}
+      run: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run || steps.passed.outputs.run || (steps.pr.outputs.passed && 'false') || 'true' }}
       # a run by hand is there for the Electribe 2's verified.json, which the ESX-1 has no part in: only the Electribe 2's
-      run_esx: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run_esx || (github.event_name == 'workflow_dispatch' && 'false') || 'true' }}
+      run_esx: ${{ steps.draft.outputs.run || steps.own.outputs.run || steps.paths.outputs.run_esx || steps.passed.outputs.run || (steps.pr.outputs.passed && 'false') || (github.event_name == 'workflow_dispatch' && 'false') || 'true' }}
       full: ${{ steps.scope.outputs.full || steps.push.outputs.full || 'true' }}
       cases: ${{ steps.scope.outputs.cases || steps.push.outputs.cases }}
       key: ${{ steps.key.outputs.key }}
+      results: ${{ steps.pr.outputs.results }}
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -137,8 +141,8 @@ jobs:
       # A pull request that changes none of the paths above has nothing to check; "patches" passes without a check.
       # Each device has its own check: the ESX-1's runs for ESX_PATHS (esxPaths), the Electribe 2's for the list without
       # the files only the ESX-1's is made of (e2Paths), so a pull request of one device never waits for the other. When
-      # the files are not known (too many), both run, and so they do on every push: a newer push cancels the run of an
-      # older one, and its own run checks all of it again.
+      # the files are not known (too many), both run, and so they do on a push, unless the steps passed or pr below find
+      # the same files checked: the marker is written once every check the pull request needed has passed.
       - id: paths
         if: github.event_name == 'pull_request'
         env:
@@ -203,11 +207,69 @@ jobs:
         run: |
           echo "::notice::the same check on the same files passed before ($MATCHED), nothing to check."
           echo "run=false" >> "$GITHUB_OUTPUT"
+      # A push to develop is mostly a merge its pull request has just checked, but the marker above stays in the pull
+      # request's own cache. Its artifacts are readable: the same files with every case module passed there means nothing
+      # is left to check, and the job adopt keeps its task results for develop. Without an answer the check runs.
+      - id: pr
+        if: github.event_name == 'push' && steps.passed.outputs.run != 'false' && steps.key.outputs.all
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KEY: ${{ steps.key.outputs.all }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          node tools/ci/pr-results.mjs "$SHA" "$KEY" > "$RUNNER_TEMP/pr-results"
+          cat "$RUNNER_TEMP/pr-results" >> "$GITHUB_OUTPUT"
+          run=$(sed -n 's/^passed=//p' "$RUNNER_TEMP/pr-results")
+          [ -z "$run" ] || echo "::notice::the pull request passed the same check on the same files (run $run), nothing to check."
+
+  # Puts the task results of the merged pull request into develop's cache, from where the job task-cache of
+  # firmware-check.yml and the next pull requests take them. It also runs when nothing is left to check.
+  adopt:
+    needs: ref
+    if: github.event_name == 'push' && needs.ref.outputs.results
+    name: Take over task results ${{ matrix.firmware }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    permissions:
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [hacktribe, red, blue, hacktribe-blue]
+    steps:
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/gelumpe/task
+            ~/.cache/gelumpe/task-time
+          key: verify-tasks-v4-${{ matrix.firmware }}.develop.${{ github.run_id }}-${{ github.run_attempt }}-pr
+          restore-keys: verify-tasks-v4-${{ matrix.firmware }}.develop.
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: task-done-${{ matrix.firmware }}--*
+          path: ${{ runner.temp }}/done
+          run-id: ${{ needs.ref.outputs.results }}
+          github-token: ${{ github.token }}
+      - run: |
+          mkdir -p ~/.cache/gelumpe/task ~/.cache/gelumpe/task-time
+          shopt -s nullglob
+          for f in "$RUNNER_TEMP"/done/*/task/*; do cp -f "$f" ~/.cache/gelumpe/task/; done
+          times=(~/.cache/gelumpe/task-time/times "$RUNNER_TEMP"/done/*/task-time/times)
+          [ -e "${times[0]}" ] || times=("${times[@]:1}")
+          [ ${#times[@]} -eq 0 ] || { jq -s add "${times[@]}" > "$RUNNER_TEMP/times" && mv "$RUNNER_TEMP/times" ~/.cache/gelumpe/task-time/times; }
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/gelumpe/task
+            ~/.cache/gelumpe/task-time
+          key: verify-tasks-v4-${{ matrix.firmware }}.develop.${{ github.run_id }}-${{ github.run_attempt }}-pr
 
   verify:
-    needs: ref
+    needs: [ref, adopt]
     if: >-
-      needs.ref.outputs.run == 'true' &&
+      !cancelled() && needs.ref.result == 'success' && needs.ref.outputs.run == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: ./.github/workflows/firmware-check.yml
     with:
@@ -215,7 +277,7 @@ jobs:
       branch: ${{ needs.ref.outputs.branch }}
       full: ${{ needs.ref.outputs.full == 'true' }}
       cases: ${{ needs.ref.outputs.cases }}
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
     secrets: inherit
 
   # The ESX-1's check on its three files (tools/esx/emu/check.py and the tests with its firmware). It needs the secrets
@@ -262,6 +324,15 @@ jobs:
         with:
           path: ${{ runner.temp }}/verify-passed
           key: verify-passed-${{ needs.ref.outputs.key }}
+      # The same marker for the push run after the merge, which cannot read this pull request's cache (pr-results.mjs).
+      - if: github.event_name == 'pull_request' && needs.ref.outputs.key && needs.ref.outputs.run == 'true' && needs.verify.result == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: verify-passed-${{ needs.ref.outputs.key }}
+          path: ${{ runner.temp }}/verify-passed
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   join:
     needs: [ref, verify]

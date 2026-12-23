@@ -75,7 +75,7 @@ Klappt etwas nicht? Die App sagt dir, was los ist. Wenn du trotzdem nicht weiter
 | Eigene USB-Befehle für die App (Karte, Plugins, RAM; auf der blauen schreiben sie im RAM nur die Effekt-Presets) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Unveränderte Werks-Samplebank der roten Electribe nutzen | ✅ | ➖ | ❌ | ✅ | ➖ | ❌ |
 | Anpassbare Oberfläche (Startbild, Schrift, Ausschaltbild) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
-| Ladeanimation mit Fortschritt | ❌ | ➖ | ❌ | ✅ | ➖ | ✅ |
+| Ladeanimation mit Fortschritt | ❌ | ➖ | ❌ | ✅ | ✅ | ✅ |
 | Startbild selbst malen | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Synth-Filter (MS20, Acid, ...) | ❌ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Effekte frei bearbeiten (App) | ❌ | ❌ | ✅ | ✅ | ❌ | ✅ |
@@ -158,7 +158,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **BATTERY % (neu in 1.5):** Zeigt den Ladestand als Zahl, wenn du mit Batterie spielst und in den Global-Einstellungen BATTERY TYPE auf Alkali steht.
 - **LOAD METER:** Zeigt die Prozessorlast oben im Display (standardmäßig aus).
 - **KNOB LEDS:** Schaltet die Lichter hinter den Reglern aus.
-- **Startbild und Ladeanimation (neu in 1.5, rot):** Du legst sie als Datei in `KORG/blechtribe/Media/` auf die Karte, ohne die Firmware neu zu bauen. Die App Image Viewer zeigt alle Bilder dort.
+- **Startbild und Ladeanimation (neu in 1.5, rot, die Ladeanimation auch blau):** Du legst sie als Datei in `KORG/blechtribe/Media/` auf die Karte, ohne die Firmware neu zu bauen. Die App Image Viewer zeigt alle Bilder dort.
 
 **App und Plugins**
 

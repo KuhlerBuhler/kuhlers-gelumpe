@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, sdMenu } from "./harness.mjs";
+import { setUp, sdMenu, connectReal } from "./harness.mjs";
 
 let h;
 before(async () => { h = await setUp(); });
@@ -29,6 +29,11 @@ test("the sidebar lists only the entries, the navbar names the open page, up and
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await selectedTab(page), "rescue");
+  await page.click("#cee-account-button");
+  assert.equal(await selectedTab(page), "account");
+  assert.equal(await page.locator("#cee-nav-title").textContent(), "Konto");
+  assert.equal(await page.locator("#cee-account-login").isDisabled(), true);
+  assert.equal(await page.locator("#cee-account-button").getAttribute("aria-current"), "page");
   await page.click("#cee-brand");
   await page.waitForFunction(() => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === "start");
 });
@@ -62,8 +67,9 @@ test("the start page names no page in the navbar; the other pages do, and only t
 });
 
 test("the navbar of the emulator page has a mode switch and an SD card button: off is the emulator, on the real device", async () => {
-  const page = await h.page();
+  const page = await h.page({ device: true });
   await page.goto(`${h.url}#emu`);
+  await page.evaluate(() => window.__ceeStubReady);
   assert.equal(await page.locator("#cee-nav-title").isVisible(), false);
   assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), true);
   assert.equal(await page.locator("#cee-sd-menu-button").textContent(), "SD-Karte");
@@ -89,10 +95,10 @@ test("the navbar of the emulator page has a mode switch and an SD card button: o
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), true);
   assert.equal(await page.locator(".cee-mode-title").textContent(), "Echtes Gerät", "the title says the mode");
   assert.equal(await page.locator("#cee-sd-menu-button").isVisible(), false, "the SD card belongs to the emulator");
-  assert.equal(await page.locator("#cee-device").isVisible(), false, "with nothing to say, the area above the drawing takes no room (the connect button is in the navbar)");
+  await page.locator("#cee-usb[data-state=connected]").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#cee-nav-state").getByRole("button").count(), 0, "no connect or disconnect button: the switch is the connection");
   assert.equal(await page.locator("#cee-area-emu #cee-e2").isVisible(), true, "the real device is shown in the emulator's drawing");
   assert.equal(await page.getAttribute("#cee-tab-emu", "data-active"), "", "the sidebar still marks the emulator entry");
-  assert.equal(await page.locator("#cee-nav-state #cee-connect").isVisible(), true, "on the device page the navbar carries the connect button instead of a not-connected text");
   assert.equal(await page.locator("#cee-mode-switch").isVisible(), true, "the switch stays to go back");
   await page.focus("#cee-mode-switch");
   await page.keyboard.press("Space");
@@ -273,17 +279,20 @@ test("the device drawing fits its box: no sideways scrollbar under the electribe
 });
 
 
-test("the drawing sits at the same height on the emulator page and on the real device page while nothing is connected", async () => {
-  const page = await h.page();
+test("the drawing sits at the same height on the emulator page and on the real device page", async () => {
+  const page = await h.page({ device: true });
   await page.setViewportSize({ width: 1440, height: 900 });
-  const top = async hash => {
-    await page.goto(`${h.url}${hash}`);
-    await page.waitForFunction(id => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === id, hash.slice(1));
+  await page.goto(`${h.url}#emu`);
+  await page.evaluate(() => window.__ceeStubReady);
+  const top = async id => {
+    await page.waitForFunction(id => document.querySelector("#cee-areas [aria-selected='true']")?.dataset.tab === id, id);
     await page.locator(".cee-e2-body").first().waitFor();
-    await page.locator("#cee-area-emu").evaluate(n => Promise.all(n.getAnimations().map(a => a.finished.catch(() => {}))));
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))));
     return page.evaluate(() => Math.round([...document.querySelectorAll(".cee-e2-body")].find(n => n.getBoundingClientRect().height > 0).getBoundingClientRect().top));
   };
-  assert.equal(await top("#device"), await top("#emu"));
+  const emu = await top("emu");
+  await connectReal(page);
+  assert.equal(await top("device"), emu, "the lines for screen readers above it take no room");
 });
 
 test("the welcome has its sections in heading order and the donate link opens outside the app", async () => {

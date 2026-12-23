@@ -92,6 +92,7 @@ PANEL = 0xC033E8F8              # pointer to the panel object, +0x18 the keys he
 KILL_SWITCH = 0x2000            # EXIT held at power-on
 FOLDER = 0xC003256C             # (string object, id): the card folder the update reads from (0xC0035308 calls it)
 FOLDER_ID = 0x123
+ANIM_ENTRY = 0xC01D8000         # tools/patch/load_bar.py:BAR_CODE, `b bar_progress` where the set has the loading animation
 STRING_FREE = 0xC008CF4C        # frees that string object (0xC003531C)
 F_OPEN, F_READ, F_CLOSE, F_LSEEK = 0xC008A6B8, 0xC008A8CC, 0xC008AF34, 0xC008AF5C
 DSP_PORT = 0xC0011554           # () -> the object of the DSP host port
@@ -134,10 +135,13 @@ S_IX = 0xD4                     # u16 each: the SMPR, MSRL, MSPR and instrument 
 S_FLAGS = 0xDC                  # byte 0 bit 0 REVERSE (esli[54]), byte 1 PLAY LEVEL +12 dB (esli[66]), byte 2 TUNE (esli[77], i8)
 S_DECLICK = 0xE0                # byte: DECLICK (esli[53] bit 0)
 ERR = 0xC0133600                # the first sample left out and the two lines of the error window, 0x80
-E_SLOT, E_WHY, E_VAL, E_TITLE, E_TEXT = 0x00, 0x04, 0x08, 0x20, 0x40
+E_SLOT, E_WHY, E_VAL, E_OPEN, E_TITLE, E_TEXT = 0x00, 0x04, 0x08, 0x0C, 0x20, 0x40   # E_OPEN: 1 while the window waits for the screens
 ERR_TITLE, ERR_TEXT = ERR + E_TITLE, ERR + E_TEXT
 R_READ, R_WAV, R_TAG, R_CHANNELS, R_BITS, R_RATE, R_BIG, R_FULL = 1, 2, 3, 4, 5, 6, 7, 8
 OPEN_WINDOW = 0xC0074384        # (window, value): opens a firmware window; the red's 0xC0083DB0
+WINDOW_LISTENER = 0xC056B614    # -> what takes the open messages, 0 before the user interface task built its screens; +0x70 a byte, not 0 when it listens
+UI_BUILT = 0xC0028324           # the user interface task, its screens built: bl UI_NEXT
+UI_NEXT = 0xC00012A8
 ERROR_WINDOW = 0x1A             # the error window (the red's 0x1B); its class 0xC0059578 takes the code as value
 OUR_CODE = 0x40                 # the code we open it with; the class knows codes up to 30 and would say "Unknown Error."
 OUR_CODE_TEXT = OUR_CODE - 1     # what r7 holds at the line: the class steps it down by one first
@@ -328,6 +332,8 @@ ld_out:
 
 ; ===================================================== the error window: the first sample left out, as on the red (sample_errors.py)
 ; Builds "Sample <n>" and the reason, then opens the firmware's error window with our code; the window stays until EXIT.
+; The user interface task may still wait for the end of this load (load_bar.py:ui_gate): the firmware drops an open message nobody
+; listens to and refuses every later one, so the window then opens in ui_built.
 err_window:
     push {{r4, lr}}
     ldr r4, =ERR
@@ -355,10 +361,37 @@ err_window:
     add r1, r4, #{E_TEXT}
     ldr r2, [r4, #{E_VAL}]
     bl fill
-    mov r0, #{ERROR_WINDOW:#x}
-    mov r1, #{OUR_CODE:#x}
-    bl {OPEN_WINDOW:#x}
+    mov r0, #1
+    str r0, [r4, #{E_OPEN}]
+    bl err_open
     pop {{r4, pc}}
+
+; Opens the window that waits, once the screens listen. The start and the user interface task both come here, the swap lets one of
+; them open it.
+err_open:
+    push {{r4, lr}}
+    ldr r1, ={WINDOW_LISTENER:#x}
+    ldr r1, [r1]
+    cmp r1, #0
+    ldrbne r1, [r1, #0x70]
+    cmpne r1, #0
+    beq eo_out
+    ldr r1, =ERR
+    add r1, r1, #{E_OPEN}
+    mov r0, #0
+    .word 0xE1010090            ; swp r0, r0, [r1]
+    cmp r0, #1                  ; the image holds 0xFF there
+    moveq r0, #{ERROR_WINDOW:#x}
+    moveq r1, #{OUR_CODE:#x}
+    bleq {OPEN_WINDOW:#x}
+eo_out:
+    pop {{r4, pc}}
+
+ui_built:                       ; the call behind the user interface task's screens (r0 = its argument)
+    push {{r0, lr}}
+    bl err_open
+    pop {{r0, lr}}
+    b {UI_NEXT:#x}
 
 ; r0 = a template, r1 = where to write it, r2 = a number: the template is copied, a # becomes the number
 fill:
@@ -468,6 +501,17 @@ t_other:
     .asciz "cannot be loaded"
 .align 2
 .pool
+
+; The loading animation's progress (tools/patch/load_bar.py:bar_progress, its entry at ANIM_ENTRY) with the file's position,
+; when the set has it (FF without). Keeps every register.
+us_progress:
+    push {{r0, r1, r2, r3, r12, lr}}
+    ldr r12, ={ANIM_ENTRY:#x}
+    ldr r0, [r12]
+    cmn r0, #1
+    ldrne r0, =FIL
+    blxne r12
+    pop {{r0, r1, r2, r3, r12, pc}}
 
 ; PATH = the update's folder (the firmware's own function) + "Sample/e2sSample.all"
 make_path:
@@ -778,6 +822,7 @@ lo_write:
     mov r3, r8, lsr #1
     bl dsp_put
     add r5, r5, r8
+    bl us_progress
     cmp r9, #0
     bne lo_block
     bl add_tables
@@ -3452,6 +3497,8 @@ def build_patch(vsb):
                              (WINDOW_TEXT, "window_text", "the line of the error window: our code gets the reason")):
         need(site, struct.unpack("<I", branch(site, ALLOC, True))[0], "the call that makes a text object of the error window")
         changes.append(raw(site, branch(site, symbols[stub], True), note))
+    need(UI_BUILT, struct.unpack("<I", branch(UI_BUILT, UI_NEXT, True))[0], "the user interface task's call behind its screens")
+    changes.append(raw(UI_BUILT, branch(UI_BUILT, symbols["ui_built"], True), "the user interface task opens the error window that waits for its screens"))
 
     return {
         "format": "gelumpe-patch", "version": 1, "id": "user-samples", "builds": ["synth"],
@@ -3466,11 +3513,14 @@ def build_patch(vsb):
              "note": "the list ends at the last sample"},
             *({"site": hex_addr(site), "kind": "instruction", "chain": "user-sample-errors", "position": "before", "swallow": False,
                "note": "the error window of a skipped sample gets our two lines"} for site in (WINDOW_TITLE, WINDOW_TEXT)),
+            {"site": hex_addr(UI_BUILT), "kind": "call", "chain": "ui-task-start", "position": "before", "swallow": False,
+             "note": "the error window of a skipped sample opens when the screens are built after the load"},
             {"site": hex_addr(STEP), "kind": "instruction", "chain": "osc-step", "position": "replace", "swallow": True,
              "note": "the knob wraps at the last sample"},
         ],
         "startPhase": [
             {"file": file_offset(HOOK), "length": 4, "why": "the end of the PCM load at start now calls the loader"},
+            {"file": file_offset(UI_BUILT), "length": 4, "why": "the user interface task opens the window of a skipped sample once its screens are built"},
             {"file": file_offset(CODE_AT), "length": len(code), "why": "the loader runs at start: it reads e2sSample.all, writes the DSP and the wave tables, reads the held keys"},
             {"file": file_offset(CODE2), "length": len(code2), "why": "the loader calls the run time code's helpers at start: table index, REVERSE, PLAY LEVEL, the DSP writer, the record per sample"},
             {"file": file_offset(OSC_TABLE), "length": (OSC_COUNT + USER_MAX) * OSC_STRIDE,

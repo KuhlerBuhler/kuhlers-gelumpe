@@ -41,6 +41,27 @@ npm run release      # ein Release anlegen (siehe "Release")
 In VS Code startet F5 `npm start` und öffnet den Editor unter http://127.0.0.1:8737 in Chrome
 (`.vscode/launch.json`, `.vscode/tasks.json`).
 
+## Auf Android (Termux)
+
+Seite, Emulator und Tests laufen auch auf einem Android-Handy in [Termux](https://termux.dev). Gemessen auf einem
+Galaxy S26 Ultra (arm64).
+
+```bash
+pkg install nodejs python cmake clang make   # Unicorn hat für Android kein fertiges Paket, das Setup baut es
+pkg install x11-repo && pkg install chromium # nur für die Browsertests
+npm ci
+npm run setup:emu
+npm start
+```
+
+- Termux im Vordergrund lassen: im Hintergrund und bei ausgeschaltetem Bildschirm gibt Android nur gedrosselte Kerne
+  frei. Der Start der Firmware lief im Vordergrund mit 0,36 der Gerätezeit, im Hintergrund mit 0,07. Ein Wakelock
+  hält das Handy wach, hebt die Drosselung aber nicht auf.
+- Android beendet Termux, wenn zu viele Prozesse laufen ("signal 9"). In den Entwickleroptionen lässt sich die
+  Einschränkung für untergeordnete Prozesse abschalten.
+- Android zeigt die CPU-Last nicht. Die Lastprüfung vor den Tests achtet dort nur auf den freien Speicher.
+- Die Browsertests nehmen Termux' Chromium, `E2E_CHANNEL` gibt es dort nicht.
+
 ## Im Container
 
 `docker compose up --build` baut die Seite und beide Emulatoren in ein Abbild und
@@ -145,8 +166,11 @@ in zwei, die Browsertests in vier Teilen nebeneinander (`--test-shard`), die Pr�
 Workflows, laufen nur die Einheitstests, die Dokumente lesen, und keine Browsertests (ausgenommen
 `DESIGN.md`, `docs/plugins*.md` und `third_party/`, die die Seite und die Tests lesen).
 Die Zeile "ESX-1-Emulator mit Firmware" läuft dazu im Workflow "Verify patches" (Job `verify-esx`), mit Korgs drei
-Dateien der ESX-1 aus Secrets: bei einem Pull Request, der etwas ändert, woraus diese Prüfung besteht, bei jedem Push
-nach `develop`, der den Workflow startet, und vor jedem Release (unter [Release](#release), "Geprüfte Kopien").
+Dateien der ESX-1 aus Secrets: bei einem Pull Request, der etwas ändert, woraus diese Prüfung besteht, bei einem Push
+nach `develop`, dessen Pull Request nicht schon dieselben Dateien geprüft hat, und vor jedem Release (unter [Release](#release), "Geprüfte Kopien").
+Ein Browserteil startet über `tools/ci/e2e-retry.mjs`: fehlgeschlagene Tests laufen im selben Job
+einmal neu. Besteht ein Test dann, bleibt der Job grün und eine Warnung nennt ihn; scheitert er
+zweimal, ist der Job rot. Mehr als fünf Fehler laufen nicht neu.
 
 `npm run test:e2e` startet die Testdateien nacheinander, damit nicht
 für jeden CPU-Kern eine eigene Chrome-Instanz um denselben Rechner konkurriert.
@@ -211,6 +235,17 @@ Tests, die auf einem echten Flash-Abbild aufsetzen, gibt es `E2_FLASH`. In CI st
 `test/script-runtime.test.mjs` wendet die Laufzeit der Hacktribe auf `E2_VSB` an. Zeigt `E2_VSB` auf die rote oder
 blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VSB` auf die Hacktribe-Datei stellen und
 `E2_STOCK_VSB` und `E2_BLUE_VSB` für die anderen nehmen.
+
+Den Firmware-Test dieser Datei (`fault-status`, er startet `tools/emu/script_cases.py`) führt kein CI-Job aus: `unit` setzt
+kein `E2_EMU_REQUIRED`, `npm run test:emu` nimmt die Datei nicht mit, und `firmware-check.yml` startet nur die Tests der
+Effektsammlung und der Startphase. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
+Firmware, gemessen an Hacktribe, rot und blau):
+
+```bash
+E2_EMU_REQUIRED=1 E2_VSB=<original> node --test --test-name-pattern fault-status test/script-runtime.test.mjs
+```
+
+Anders als der erste Test der Datei nimmt dieser jede der drei 2.02 als `E2_VSB` (gemessen).
 
 Browsertests mit Animation oder Hänger-Wächter (`test/e2e/background.e2e.mjs`, `discord.e2e.mjs`) pausieren die Uhr:
 `page.clock.install({ time })` allein lässt die Zeit real weiterlaufen, und auf einem ausgelasteten Rechner löst ein
@@ -354,19 +389,20 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber steht in beiden der Hero
 (`#cee-start-hero`): Titel, ein Satz und zwei Knöpfe ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu
 ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
-Emulator-Electribe (`img/start/electribe.webp`).
+Emulator-Electribe (`img/start/electribe.webp`), auf deren Display Blechy tanzt; ihre Power-Taste schaltet ihn aus und
+wieder an.
 
-Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
-die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
-übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
-gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
-Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
-(`html[data-motion="reduce"]`) wechseln die Sätze genauso, einzeln und im selben Takt, aber sofort, ohne
-Einblenden oder Bewegung.
+Der Titel hat mehrere kurze Sätze (`start.title.*`). Beim Öffnen der App zeigt er immer "Wir bauen die Electribe 3.
+Gemeinsam.", bei jedem weiteren Besuch der Startseite den nächsten (`titleTurns` in `site/app/start-hero.mjs`). Nur
+der gezeigte Satz nimmt Platz ein, der Text darunter schließt direkt an. Jeder Satz kommt in Teilen herein: der Text
+steigt auf, der blaue Teil (`<em class="cee-start-hl">`) leuchtet auf. Ein Satzzeichen direkt hinter dem blauen Teil
+gehört mit ins `<em>`, sonst kann es allein in die nächste Zeile rutschen. Screenreader hören nur den ersten Satz
+(`aria-label` der Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) steht der Satz sofort da.
 
 `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
 Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
-Schaltzentrale die Karte von Gerät oder Emulator) und bleibt dort stehen. Er hängt am `body` und verschwindet,
+Schaltzentrale die Karte des Geräts) und bleibt dort stehen. Er hängt am `body` und verschwindet,
 sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Blechy fällt ohne Drehung.
 
 - **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: unter dem Hero die Karten "Das steckt im GELUMPE"
@@ -377,6 +413,12 @@ sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Ble
   Start ohne Merker zählen Spuren aus 1.4.x einmal mit (`cee.area` außer `start`, `cee.changelog.seen`,
   `cee.scripts.v1`).
 
+Oben in der Schaltzentrale stehen "Dein Gerät" und "Probier mal" (`site/app/start-try.mjs`): bei jedem Öffnen der
+Startseite abwechselnd ein Plugin aus `data/script/presets.mjs` und ein Effekt aus `data/fx/catalog.mjs`, der letzte
+Eintrag steht in `localStorage` (`cee.start.try`). Ein Klick öffnet die Seite des Plugins oder Effekts. Ein Plugin
+zeigt sein Display, ein Effekt ein gezeichnetes Bild nach seinem ersten Baustein; ein Effekt mit einem neuen Baustein
+braucht einen Eintrag in `SHAPES`, sonst wird `test/start-try.test.mjs` rot.
+
 Die Schaltzentrale liest vom Gerät nur: erst die BLECHTRIBE-Version (16 Bytes RAM an `0xC014FCF0`, Patch
 `blech-version`), dann rot oder blau (Flash). Jeder Lesevorgang wartet höchstens `READ_WAIT` (8 s), danach steht
 "Version unbekannt". Die Version wird mit `RELEASE_NOTES[0].version` verglichen: älter gibt den Update-Hinweis und
@@ -384,7 +426,7 @@ die Update-Karte zuerst, gleich "Aktuell", neuer "Neuer als diese App". "Neu in 
 Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im DOM: in der Schaltzentrale wandern sie
 in die eingeklappte "Installationsanleitung".
 
-Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-hero.test.mjs` (Blechys Fall,
+Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-try.test.mjs` (Probier mal), `test/start-hero.test.mjs` (Blechys Fall,
 Reihenfolge der Titelsätze), `test/e2e/start.e2e.mjs` (beide Ansichten mit dem Hero, Titelwechsel und wenig
 Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
@@ -428,9 +470,9 @@ den Teil über den vorab gebauten Kern (der Dienst baut ihn dann wie sonst). CI 
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
 geschehen in Issue #782 mit `fx-catalog.json`). Ein Modul, das der Dienst lädt, sucht seine Daten deshalb über
-`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht als `--add-data`
-in `tools/emu/build-sidecar.mjs`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
-`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft `--paths`, die
+`ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])`, und jede solche Datei steht unter `data`
+in `tools/emu/bundle-files.json`. `tools/emu/test_frozen_bundle.py` baut die Anordnung ohne PyInstaller nach (Module flach kopiert,
+`sys.frozen` und `sys._MEIPASS` gesetzt) und liest die Daten der Fälle, `test/sidecar-build.test.mjs` prüft die Modulordner, die
 Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut. Ausgenommen ist `tools/device/remote_press.py`, das nur die
 Kommandozeile am Gerät benutzt.
 
@@ -443,7 +485,7 @@ Rust ohnehin braucht (Xcode Command Line Tools, Visual Studio mit den C++-Werkze
 | macOS Apple Silicon | Xcode Command Line Tools | `npm run app:build -- --bundles dmg` | `bundle/dmg/*_aarch64.dmg` |
 | macOS Intel (auf Apple Silicon) | siehe unten | `GELUMPE_X64_PYTHON=<x86_64-python> npm run app:build -- --target x86_64-apple-darwin --bundles dmg` | `target/x86_64-apple-darwin/release/bundle/dmg/*_x64.dmg` |
 | Windows x64 | siehe unten | `npm run app:build -- --bundles nsis` | `bundle/nsis/*_x64-setup.exe` |
-| Linux x64 | `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev` | `npm run app:build -- --bundles appimage,deb` | `bundle/appimage/*.AppImage`, `bundle/deb/*.deb` |
+| Linux x64 | `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev patchelf python3-venv libasound2-dev libdbus-1-dev` | `npm run app:build -- --bundles appimage,deb` | `bundle/appimage/*.AppImage`, `bundle/deb/*.deb` |
 
 Pfade ab `src-tauri/target/release/`, außer wo `target/<Triple>/` steht. Die fertigen Dateien
 kommen alle in den Ordner `dist-release/` im Repo auf dem Rechner, der das Release anlegt (in
@@ -455,10 +497,25 @@ System. Die Dateien liegen danach als Artefakte am Lauf; schlägt ein Build oder
 letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und die eingefrorenen
 Sidecars kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
 sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
+Gespeichert werden der Rust- und der Sidecar-Cache nur von Läufen auf `develop` und `main`; ein Pull Request liest sie,
+speichert aber keinen eigenen. Der Job `check` von "Build apps" und `native-midi` in "Test" teilen sich den Rust-Cache
+(`shared-key: tauri`). Ein neues `Cargo.lock` oder eine neue Toolchain legt einen neuen Cache an; der Job `prune-caches`
+in "Test" (`tools/ci/cache-prune.mjs`) löscht nach jedem Push auf `develop` und `main` die ersetzten, damit GitHubs Grenze
+von 10 GB nicht die neuesten verdrängt.
+
+Die Checks eines Pull Requests starten "Build apps" nicht. Einen Branch damit prüfen:
+`gh workflow run build-apps.yml --ref <branch> -f version=<X.Y.Z> -f macos=false` (Version `X.Y.Z` oder `X.Y.Z-beta.N`,
+siehe `tools/set-version.mjs`).
 
 Für MIDI braucht das Linux-Paket zur Laufzeit ALSA (`libasound.so.2`, auf Debian und Ubuntu
 das Paket `libasound2` beziehungsweise `libasound2t64`). Das deb-Paket nennt die Abhängigkeit;
 beim AppImage muss sie auf dem Rechner vorhanden sein.
+
+Die dauerhafte Konto-Anmeldung verwendet auf Linux den D-Bus Secret Service, zum Beispiel GNOME
+Keyring oder KWallet mit eingeschalteter Secret-Service-Schnittstelle. Der Tresor muss für den
+angemeldeten Benutzer erreichbar und entsperrt sein. Ohne diesen Dienst funktioniert die Speicherung
+nicht; die App legt keine ungeschützte Ersatzdatei an. Zum Bauen werden die D-Bus-Header benötigt
+(`libdbus-1-dev` auf Debian/Ubuntu). Die nativen Kontotests verwenden einen simulierten Tresor.
 
 Die nativen MIDI-Tests laufen ohne Gerät und ohne Korg-Daten:
 
@@ -512,9 +569,11 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK, noch ohne MIDI und ohne Emulator. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK; den Emulator startet `emulator_start` (`src-tauri/src/emulator.rs`, `EmulatorService.kt`), die
+Seite nutzt ihn noch nicht. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
-Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI gilt als nicht vorhanden, Speichern geht
+Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
+WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
 über den Speichern-Dialog des Systems (`file_save`, Plugin fs für die content-URI). Das Android-Projekt
 liegt in `src-tauri/gen/android/`, `src-tauri/tauri.android.conf.json` lässt die Sidecars weg.
 
@@ -526,7 +585,13 @@ cargo tauri android build --debug --apk --target aarch64
 ```
 
 Die APK liegt unter `src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Auf GitHub baut
-der Workflow "Build Android" (von Hand starten) dieselbe Debug-APK als Artefakt.
+der Workflow "Build Android" (von Hand und in PRs an App oder Emulator) dieselbe Debug-APK als Artefakt.
+
+Die Dateien des Emulators legt `NDK_HOME=... node tools/emu/build-android.mjs` vor dem Bauen ins Android-Projekt:
+Python von python.org, Unicorn, die C-Helfer und den Emulator selbst, Versionen und Prüfsummen stehen im Skript.
+Was vom Emulator mitkommt, steht für Desktop und Android in `tools/emu/bundle-files.json`. Die C-Helfer tragen
+den SHA-256 ihrer Quelle; passt er nicht, nimmt `native_build.py` sie nicht. Ohne diesen Schritt baut die APK
+ohne Emulator, so auch "Android beta".
 
 Signieren für ein Release: ein eigener Keystore, der nie ins Repo kommt. Der Build liest
 `src-tauri/gen/android/keystore.properties` (in `.gitignore`) mit `storeFile`, `keyAlias` und
@@ -669,8 +734,8 @@ Secrets scheitert der Job `verify-esx` mit
 bei jedem Pull Request, der eine Datei aus `ESX_PATHS` (`tools/ci/verify-scope.mjs`) ändert, auch nur einen der
 Bausteine aus `tools/emu`, die beide Geräte laden (etwa `progress.py`, `parallel.py`, `taskcache.py`),
 `tools/emu/requirements.txt`, `tools/ci/firmware-matrix.mjs` oder `verify-patches.yml`; bei einem Pull Request, dessen
-Dateien GitHub nicht alle nennt (3000 und mehr); bei jedem Push nach `develop`, der den Workflow startet; und bei jedem
-Release, auch einem nur für die Electribe 2. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS`
+Dateien GitHub nicht alle nennt (3000 und mehr); bei einem Push nach `develop`, dessen Pull Request nicht schon
+dieselben Dateien geprüft hat; und bei jedem Release, auch einem nur für die Electribe 2. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS`
 ändert, braucht sie nicht.
 
 **Öffentliche Beta:** Eine Beta wird aus `develop` gebaut, wo noch die Version des letzten Releases steht. Vor dem Bauen
@@ -816,7 +881,9 @@ Electribe 2; die der ESX-1 bleiben ([esx-patcher.md](esx-patcher.md#geprüfte-ko
 Er startet bei jedem Pull Request, damit der Check `patches` immer erscheint und "Automerge" auf ihn warten kann.
 Geprüft wird nur, wenn der PR den Patch-Satz (`data/patches/`), etwas, das `verify-patches.mjs` lädt, `tools/patch/`
 oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow, ohne die, aus denen nur die Prüfung der ESX-1 besteht,
-siehe unten); sonst ist `patches` nach dem ersten Job grün. Was dann läuft, hängt von der Basis ab:
+siehe unten); sonst ist `patches` nach dem ersten Job grün. Ein Entwurf (Draft) wird nie geprüft, auch dort ist
+`patches` nach dem ersten Job grün (Schritt `draft`). Die Prüfung läuft, sobald der PR als bereit markiert ist
+(`gh pr ready <n>`). Was dann läuft, hängt von der Basis ab:
 
 - **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien nur die Startszenarien (`check.py --quick`)
   und die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
@@ -850,9 +917,8 @@ Eine Datei, aus der nur die Prüfung der ESX-1 besteht, startet weder ein Case-M
 Electribe 2; was beide laden (etwa `tools/emu/parallel.py`), startet beide. Der Patch-Kern der ESX-1
 (`data/hooks-esx.mjs`, `data/patch-ram-esx.mjs`) und ihre Patches (`data/patches/*-esx.json`) starten bei der
 Electribe 2 nur die Startszenarien: `src/hooks.mjs` und `src/patch.mjs` laden sie, kein Case-Modul prüft sie. Kennt
-der erste Job die Dateien nicht (3000 und mehr), laufen beide. Bei einem Push nach `develop` laufen beide immer, wie
-die Prüfung der Electribe 2 schon zuvor: ein neuer Push bricht den Lauf des alten ab, und sein eigener prüft alles
-wieder. `patches` ist grün, wenn jede Prüfung, die die Änderung braucht, bestanden hat; eine, die sie nicht braucht,
+der erste Job die Dateien nicht (3000 und mehr), laufen beide. Bei einem Push nach `develop` laufen beide, außer der
+Pull Request dazu hat schon dieselben Dateien geprüft: dann läuft keine. `patches` ist grün, wenn jede Prüfung, die die Änderung braucht, bestanden hat; eine, die sie nicht braucht,
 wird übersprungen und zählt nicht. Ein Pull Request mit weniger als 3000 Dateien, der keine aus `ESX_PATHS` ändert,
 wird also nie wegen der ESX-1 rot; jeder andere braucht ihre drei Secrets (oben unter [Release](#release)): ohne sie
 scheitert `verify-esx` beim Herunterladen.
@@ -879,8 +945,8 @@ gets only its own), writes no cache and reports the check `patches` on that comm
 passed. A new push removes the label. Pull requests that change `.github/` are not run; they are checked by hand. The
 ESX-1's check needs the secrets `ESX_BFS_URL`, `ESX_BSS_URL` and `ESX_BDS_URL`. Without
 them, `patches` fails on every pull request that touches `ESX_PATHS` in `tools/ci/verify-scope.mjs` (the
-modules of `tools/emu` both devices load included) and on every push to `develop` that starts Verify patches, and
-every release fails, also one for the Electribe 2 alone.
+modules of `tools/emu` both devices load included) and on every push to `develop` whose pull request did not already
+check the same files, and every release fails, also one for the Electribe 2 alone.
 
 Von Hand, für einen beliebigen Branch:
 
@@ -918,10 +984,12 @@ und schreibt nichts.
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
 `.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-vier Teile aufgeteilt. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
+acht Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
+dort 2:43, 4:34 und 4:38 min, auf x64 4:53, 5:34 und 5:58 min (gemessen). Die Runner sind verschieden schnell, viele
+kleine Teile halten den langsamsten kurz. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen vollständige Prüfungen mit bis zu 16 parallelen
-Teilen, gecachte PR- und Develop-Prüfungen weiterhin mit bis zu acht.
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle acht Teile
+aller vier Varianten gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.
 Andere PRs, manuell gestartete Prüfungen und manuell wiederholte Läufe bleiben unabhängig.
@@ -936,9 +1004,18 @@ Die Aufgaben werden nach ihrer geschätzten Dauer absteigend sortiert und jeweil
 leichtesten Teil zugeordnet. Das versionierte Profil `tools/emu/shard-weights.json` enthält
 Medianzeiten eigener Testaufgaben in ganzen Millisekunden. Neue Aufgaben erhalten zunächst
 die längste bekannte Schätzung. Gleichstände werden über Aufgabenindex, Aufgabenanzahl und
-Teilenummer entschieden. So berechnet jeder Runner denselben Plan, unabhängig von seinem
-lokalen Ergebniscache. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
+Teilenummer entschieden. Aufgaben, deren Ergebnis der Ergebniscache schon hält, zählen nur
+1 ms, damit sich die Aufgaben, die wirklich laufen, auf alle Teile verteilen. Dafür lädt der Job
+`task-cache` den Cache einmal je Variante und gibt allen Teilen dieselbe Kopie; jeder Teil nennt
+in seinem Ergebnis die Aufgaben, die er als gemerkt gezählt hat, und der Abschluss verlangt bei
+allen Teilen dieselbe Liste. Der Job `task-cache-save` legt danach die Ergebnisse aller Teile in
+den Cache für den nächsten Lauf. Ein fehlendes oder ungültiges Profil bricht die geteilte Prüfung ab.
 Ungeteilte Prüfungen benötigen das Profil nicht.
+
+Nach einem Merge fragt der Push-Lauf auf develop mit `tools/ci/pr-results.mjs` nach dem Lauf der PR. Hat die PR dieselben
+Dateien schon mit allen Fallmodulen bestanden, entfällt die Prüfung. Sonst übernimmt der Job `adopt` ihre
+Aufgabenergebnisse in den Cache von develop, und nur Aufgaben ohne passendes Ergebnis laufen. Die Artefakte dafür
+bleiben 14 Tage. Findet sich kein Lauf der PR, läuft die Prüfung wie sonst.
 
 Jede Aufgabe gehört genau einem Teil. Alle Teile müssen zur selben Firmware,
 Gerätevariante, Konfiguration, Laufzeitversion und demselben Quellstand gehören. Der Abschluss

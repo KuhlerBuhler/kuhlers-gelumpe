@@ -4,6 +4,12 @@ every frame handler keep a plugin on, because the time inside a card read does n
 time a frame may leave out (CARD_READS.cardMs) and end in TIME, as a card that answers slowly would. korg.file.write reads the card at its first call
 and counts as a card read too.
 
+The firmware writes of the plugin API (FIRMWARE_WRITES in data/script/contract.mjs, korg.knob among them) stop the same clock while
+the firmware's own path of the control runs, up to FIRMWARE_WRITES.writeMs a frame. hartBlech (a knob held from the firmware and
+passed on with korg.knob while SHIFT is down) stopped with TIME on a red Electribe with a busy pattern, right after korg.knob; the
+cases slow the knob's glue down by a fixed time to stand in for that pattern: the plugin stays on, a few slow writes in one frame
+too, and as many as pass FIRMWARE_WRITES.writeMs end in TIME.
+
 The Image Viewer (catalog app bmpviewer) on a card with pictures and animations in Media/: the screens and variables at each
 step equal the browser's simulator (src/script/sim.mjs) byte for byte, in the display memory and on the panel (Machine.shown),
 with DISPLAY INVERT ON and OFF; IMAGES pages and wraps, ANIMATIONS steps, plays, changes the speed and pauses; NO IMAGES,
@@ -40,6 +46,11 @@ BOOT_SETTLED = 2.0                       # seconds after power-on: the loading b
 FRAME_TICKS = 750000                     # BUDGET.frameMs, 5 ms of Timer3: a handler over it stops the plugin
 MEDIA = "/KORG/blechtribe/Media/"
 GIF = "/KORG/blechtribe/Gif/GIF00.E2G"
+WRITE_MS = 20                            # FIRMWARE_WRITES.writeMs: the firmware write time a frame leaves out
+SLOW_KNOB_MS = 6                         # the knob's glue slowed down past the frame budget (5 ms) on its own, as a busy pattern does
+SLOW_WRITE_MS = 3                        # the glue of each write of writes_few and writes_many
+FEW_WRITES, MANY_WRITES = 4, 10          # 12 ms of writes in a frame stay under WRITE_MS, 30 ms go past it
+SHIFT, KNOB = 10, 9                      # the panel's SHIFT key and OSC EDIT knob (data/panel.mjs)
 
 PROGRAMS = {
     "picture": """const pic = new Array(1024);
@@ -62,7 +73,32 @@ korg.onEvent("frame", () => {
 let got = 99;
 let writes = 0;
 korg.onEvent("frame", () => { got = korg.file.write(data, 0, 0); writes = writes + 1; });""",
+    # hartBlech as its author wrote it, without its app page: knob 9 reaches the firmware only through korg.knob, with SHIFT down
+    "hart": """const KNOB = 9;
+let shift = 0;
+let last = -1;
+let blocked = 0;
+korg.onEvent("ready", () => { korg.knobHold(KNOB, 1); });
+korg.onEvent("buttonPress", (key) => { if (key == korg.key.SHIFT) shift = 1; });
+korg.onEvent("buttonRelease", (key) => { if (key == korg.key.SHIFT) shift = 0; });
+korg.onEvent("knob", (index, value) => {
+  if (index != KNOB) return;
+  if (shift) {
+    korg.knob(KNOB, value);
+    last = value;
+  } else {
+    blocked += 1;
+  }
+});""",
 }
+# korg.knob WRITES times in one frame handler, each slowed down by SLOW_WRITE_MS (write_time_cases)
+SLOW_WRITE = """let v = 0;
+let writes = 0;
+korg.onEvent("frame", () => {
+  for (let i = 0; i < WRITES; i = i + 1) { v = (v + 7) & 255; korg.knob(0, v); writes = writes + 1; }
+});"""
+PROGRAMS["writes_few"] = SLOW_WRITE.replace("WRITES", str(FEW_WRITES))
+PROGRAMS["writes_many"] = SLOW_WRITE.replace("WRITES", str(MANY_WRITES))
 
 
 def node_requests():
@@ -95,14 +131,24 @@ def gif_file():
     return b"GGIF" + struct.pack("<HH", 1, 1) + struct.pack("<H", 100) + b"\0\0" + bytes(1024)
 
 
-def boot(vsb, flash, request, names, seconds=6.0):
+def slow_glue(dev, built, symbol, ms):
+    """Every call of the glue `symbol` takes `ms` longer, as if the firmware's own path of the control were that slow."""
+    def stall(*_):
+        dev.m.time_ns += int(ms * 1e6)
+    dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, stall, begin=built.symbols[symbol], end=built.symbols[symbol])
+
+
+def boot(vsb, flash, request, names, seconds=6.0, slow=None, inputs=None):
     """A device with Media/marker.bmp and GIF00.E2G on the card and the given plugins, run for some seconds; per plugin its
-    variables, state, fault and the ticks of its slowest handler."""
+    variables, state, fault and the ticks of its slowest handler. `slow` (ms) slows korg.knob's glue down, `inputs(dev)` works
+    the panel once the boot has settled."""
     payload = vsb[0x100:]
     built = script_hooks.build(request["include"], build=identify(payload).build)
     blobs = [bytes.fromhex(request["programs"][n]["blob"]) for n in names]
     dev = script_cases.with_card(vsb, flash, {**menu_cases.CARD_FOLDER, MEDIA + "marker.bmp": marker_bmp(), GIF: gif_file(),
                                               script_cases.CARD_FILE: script_cases.archive(blobs)})
+    if slow:
+        slow_glue(dev, built, "script_knob_glue", slow)
     # The slowest handler is measured on the timer, so it also holds the time other firmware tasks take while a handler
     # runs; during the boot the loading bar can cut into the first frame handler (about 2 ms), which is not card time.
     # Whether it does depends on the boot timing, so the slowest handler counts only from a settled boot on.
@@ -111,6 +157,8 @@ def boot(vsb, flash, request, names, seconds=6.0):
         at = script_cases.plugin_entry(dev, built.layout["runtime"], i)
         if at:
             dev.m.uc.mem_write(at + 40, bytes(4))
+    if inputs:
+        inputs(dev)
     dev.run(seconds - BOOT_SETTLED)
     out = {}
     for i, name in enumerate(names):
@@ -140,6 +188,34 @@ def budget_cases(vsb, flash, request):
     out.append(entry("write_every_frame", w["state"] == STATE_ARMED and w["fault"] == 0 and w["vars"].get("got") == 1024
                      and w["vars"].get("writes", 0) > 20 and w["ticks"] is not None and w["ticks"] < WARN_TICKS
                      and not r["asserts"], w))
+    return out
+
+
+def turn_with_shift(dev):
+    """SHIFT down, then knob 9 turned a step every 40 ms for two seconds, as a hand does."""
+    dev.m.press(SHIFT, True)
+    dev.run(0.1)
+    for i in range(50):
+        dev.m.send([2, KNOB, 0, (i * 5) & 0xFF, 0])
+        dev.run(0.04)
+
+
+def write_time_cases(vsb, flash, request):
+    r = boot(vsb, flash, request, ["hart"], seconds=5.0, slow=SLOW_KNOB_MS, inputs=turn_with_shift)
+    hart = r["hart"]
+    out = [entry("hartblech_slow_knob", hart["state"] == STATE_ARMED and hart["fault"] == 0 and hart["vars"].get("shift") == 1
+                 and hart["vars"].get("last", -1) >= 0 and hart["vars"].get("blocked") == 0 and hart["ticks"] is not None
+                 and hart["ticks"] < WARN_TICKS and not r["asserts"],
+                 f"korg.knob's glue {SLOW_KNOB_MS} ms each: {hart}")]
+    r = boot(vsb, flash, request, ["writes_few"], seconds=4.0, slow=SLOW_WRITE_MS)
+    few = r["writes_few"]
+    out.append(entry("write_time_not_counted", few["state"] == STATE_ARMED and few["fault"] == 0
+                     and few["vars"].get("writes", 0) > 20 * FEW_WRITES and not r["asserts"],
+                     f"{FEW_WRITES} writes of {SLOW_WRITE_MS} ms a frame: {few}"))
+    r = boot(vsb, flash, request, ["writes_many"], seconds=4.0, slow=SLOW_WRITE_MS)
+    many = r["writes_many"]
+    out.append(entry("write_time_capped", many["state"] == STATE_DISABLED and many["fault"] == ERR_TIME,
+                     f"{MANY_WRITES} writes of {SLOW_WRITE_MS} ms a frame, {WRITE_MS} ms left out: {many}"))
     return out
 
 
@@ -258,13 +334,13 @@ def viewer_sim(card, invert, steps):
 
 
 class Probe:
-    """Times taken in the emulator: each card read (card_timed, from the call of the glue to its return) by its glue, and each
+    """Times taken in the emulator: each card read (clock_timed behind card_timed, from the call of the glue to its return) by its glue, and each
     run of the runtime's frame hook (script_frame_hook, all plugins of one frame), in ns of the emulator's clock."""
 
     def __init__(self, dev, symbols):
         self.dev, self.reads, self.frames, self.mark = dev, [], [], "start"
         glue = {symbols[f"script_file_{n}_glue"]: n for n in ("count", "name", "picture", "frame", "read", "write")}
-        timed, hook = symbols["card_timed"], symbols["script_frame_hook"]
+        timed, hook = symbols["clock_timed"], symbols["script_frame_hook"]
         pending = {}
         m, arm = dev.m, dev.m.A
 
@@ -286,7 +362,7 @@ class Probe:
 
         uc = m.uc
         uc.hook_add(unicorn.UC_HOOK_CODE, card_in, begin=timed, end=timed)
-        uc.hook_add(unicorn.UC_HOOK_CODE, card_out, begin=timed + 16, end=timed + 16)      # behind blx r12
+        uc.hook_add(unicorn.UC_HOOK_CODE, card_out, begin=timed + 12, end=timed + 12)      # behind blx r12
         uc.hook_add(unicorn.UC_HOOK_CODE, frame_in, begin=hook, end=hook)
         uc.hook_add(unicorn.UC_HOOK_CODE, frame_out, begin=hook + 20, end=hook + 20)       # behind bl script_frame_run
 
@@ -444,7 +520,7 @@ def viewer_cases(vsb, flash):
     check("plays_loading_blla_at_48_ms_and_stays_on", state == STATE_ARMED and fault == 0 and v()["playing"] == 1
           and v()["ms"] == 48 and reads >= 80 and ticks < FRAME_TICKS and not dev.m.asserts,
           f"{reads} pictures read in 5 s, state {state}, fault {fault}, slowest handler {ticks} ticks; timing {timing}")
-    dev.press("exit", 0.5)
+    script_cases.close_app(dev)
     check("exit_gives_the_main_screen_back", dev.screen()["number"] == 1 and not dev.m.asserts, dev.screen())
 
     for card, invert, steps in VIEWER_RUNS[1:]:
@@ -458,7 +534,7 @@ def viewer_cases(vsb, flash):
 def cases(vsb, flash=None):
     menu_cases.for_build(vsb[0x100:])
     request = edit.compiled(PROGRAMS)
-    return budget_cases(vsb, flash, request) + viewer_cases(vsb, flash)
+    return budget_cases(vsb, flash, request) + write_time_cases(vsb, flash, request) + viewer_cases(vsb, flash)
 
 
 def main():

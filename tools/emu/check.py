@@ -26,7 +26,7 @@ checked at all; every other check, the boots included, stays. Every copy, also w
 start reaches the DSP, a pad and the pattern open and close voices, every transfer to the DSP is well formed. While it runs, check.py writes one JSON line {"progress": ...} per finished task to stderr (progress.py); stdout is only the result. A copy that carries the splash editor's start
 hook also has to pass its storage and kill switch cases (splash_cases.py); one with the MFX 2
 switch's key hook has to pass its switch, DSP and kill switch cases (mfx_cases.py); one with the BLECH menu has to pass the menu, settings and look
-cases (menu_cases.py); one with the pattern switch has to pass its browse, confirm, EXIT, STOP, chain and stock cases (pswitch_cases.py); one with the TAP motion patch has to pass its toggle, memory, LED, stock, SHIFT, REC, pattern, Master FX and app cases (tap_motion_cases.py); one with the note assistant has to pass its hint, timing, new note, firmware, mode, stock, value and lock cases (note_assist_cases.py); one with the dice has to pass its roll, scale, length, play, LED, key, screen and stock cases (dice_cases.py); one with the cut groups has to pass its step, pad, Gate Arp, OFF, same-step, menu and WRITE cases (cut_groups_cases.py); one with the idle insert effect has to pass its switch, screen and kill switch cases (ifx_idle_cases.py); a copy with the BLECH menu has to pass the save, reset and kill switch cases of the EXIT shortcuts (shortcut_cases.py) and the copy, skip, choice and no-question cases of the folder copy at the first start (migrate_cases.py), the list, choice, EXIT, no-folder, bad-file and start cases of the boot menu (boot_menu_cases.py), every copy with the BLECH menu the cases of the device from the computer, of the test mode, of the plugin timers, of the plugin edits, of the live write paths, of the touchpad and key calls and of the object tree (remote_cases.py, testmode_cases.py, timer_cases.py, plugin_edit_cases.py, live_write_cases.py, plugin_api15_cases.py, objects_cases.py, plugin_api18_cases.py, plugin_api19_cases.py, global_cases.py, pattern_parts_cases.py, plugin_api22_cases.py, plugin_api23_cases.py, plugin_api24_cases.py, plugin_api25_cases.py, plugin_api26_cases.py, plugin_api27_cases.py, plugin_api28_cases.py, plugin_api29_cases.py, plugin_api30_cases.py, plugin_api31_cases.py, plugin_api31_spectrum_cases.py, plugin_api32_cases.py, plugin_api33_cases.py, plugin_api34_cases.py, plugin_catalog_api_cases.py, plugin_catalog15_cases.py, meter_led_cases.py); one with the loading bar has to pass its overlay, rescue path and stock cases (loadbar_cases.py); one with the sample error patch has to pass its skip, reason, clean, kill switch and factory slot cases (sample_error_cases.py); one with the synth filters has to pass its key, name, LED, pattern load, round trip and EXIT-at-power-on cases (synth_filter_cases.py); one with the power-off picture's hook has to pass the picture, kill switch and save cases (power_off_cases.py); one with BLECH's SysEx hooks has to pass the protocol, refusal, kill switch and other-SysEx cases (sysex_cases.py); one with the BEAT 8 table entry has to pass its step, clock, menu, WRITE, Gate Arp, export, slice and REC cases (beat_eighth_cases.py); one with TOUCH SCALE RANGE 0 has to pass its menu, note, octave, key, Gate Arp and power-on cases (touch_scale_zero_cases.py); one whose value window lets keys through has to pass its MENU, WRITE, key, SHIFT + key, filter, knob, pad, dial, sample window and menu dial cases (value_popup_cases.py); one with CATEGORY in SAMPLE EDIT has to pass its page, dial, auto-save, sliced sample, factory slot, guard and EXIT-at-power-on cases (sample_category_cases.py); one with the tube curve has to pass its page, live write, TUBE DRIVE, WRITE, start and no-patch cases (tube_cases.py); one with the import destination range has to pass its wrap, factory slot import and restart cases (import_slots_cases.py); one with DRAW WAVE has to pass its load, EXIT, user sample, paint, firmware touch, selected part, LED, WRITE, import, OSC EDIT and random wave cases (paint_osc_cases.py), and where a Blackfin worker is built (in CI always) its pitch, loop seam and live paint cases with Korg's own DSP code (paint_osc_dsp_cases.py); one with the import preview has to pass its load, restart, unload, LED, pad mode, selection, five second, STOP, swap and DSP FULL cases (import_preview_cases.py); one with the update guard has to refuse a cut short, an empty and a too long SYSTEM.VSB at each read and still update from a whole one (update_guard_cases.py); one with the Hacktribe oscillators has to pass its name, card, knob, voice, pattern, export, EXIT and FEATURES page cases (ht_osc_cases.py); one with the grooves and scales has to pass its factory groove, groove setter, groove menu, scale and scale menu cases (grooves_scales_cases.py); every copy with the BLECH menu the cases of a card that stops answering, a locked card, an SDSC card, a card that damages data, a dead card at the start and two tasks in Korg's card driver at once (card_error_cases.py). one with the user samples of the synth has to pass its load, PCM, loop, pitch, pad, skip, kill switch and no-file cases (user_samples_cases.py), and where a Blackfin worker is built (in CI always) the start, stop, take, window, pad and full cases of resampling with Korg's own DSP code (blue_resampling_cases.py); every copy with the BLECH menu the page, no-row and hot-text cases of DEV MODE (dev_mode_cases.py) and the text table, Korg's pointer words and, with lang-de, the German pages, umlauts and Korg screens (lang_cases.py); one with the sample swap has to pass its start, switch, chain, budget, cache and cache owner cases (swap_cases.py), and where a Blackfin worker is built (in CI always) the PCM transport, voice address and sample reads of the executed DSP code (blackfin_swap_cases.py).
+cases (menu_cases.py); one with the pattern switch has to pass its browse, confirm, EXIT, STOP, chain and stock cases (pswitch_cases.py); one with the TAP motion patch has to pass its toggle, memory, LED, stock, SHIFT, REC, pattern, Master FX and app cases (tap_motion_cases.py); one with the note assistant has to pass its hint, timing, new note, firmware, mode, stock, value and lock cases (note_assist_cases.py); one with the dice has to pass its roll, scale, length, play, LED, key, screen and stock cases (dice_cases.py); one with the cut groups has to pass its step, pad, Gate Arp, OFF, same-step, menu and WRITE cases (cut_groups_cases.py); one with the idle insert effect has to pass its switch, screen and kill switch cases (ifx_idle_cases.py); a copy with the BLECH menu has to pass the save, reset and kill switch cases of the EXIT shortcuts (shortcut_cases.py) and the copy, skip, choice and no-question cases of the folder copy at the first start (migrate_cases.py), the list, choice, EXIT, no-folder, bad-file and start cases of the boot menu (boot_menu_cases.py), every copy with the BLECH menu the cases of the device from the computer, of the test mode, of the plugin timers, of the plugin edits, of the live write paths, of the touchpad and key calls and of the object tree (remote_cases.py, testmode_cases.py, timer_cases.py, plugin_edit_cases.py, live_write_cases.py, plugin_api15_cases.py, objects_cases.py, plugin_api18_cases.py, plugin_api19_cases.py, global_cases.py, pattern_parts_cases.py, plugin_api22_cases.py, plugin_api23_cases.py, plugin_api24_cases.py, plugin_api25_cases.py, plugin_api26_cases.py, plugin_api27_cases.py, plugin_api28_cases.py, plugin_api29_cases.py, plugin_api30_cases.py, plugin_api31_cases.py, plugin_api31_spectrum_cases.py, plugin_api32_cases.py, plugin_api33_cases.py, plugin_api34_cases.py, plugin_catalog_api_cases.py, plugin_catalog15_cases.py, meter_led_cases.py); one with the loading bar has to pass its overlay, no-card, rescue path and stock cases (loadbar_cases.py), on the blue its card, no-card, EXIT and Media cases (loadbar_synth_cases.py); one with the sample error patch has to pass its skip, reason, clean, kill switch and factory slot cases (sample_error_cases.py); one with the synth filters has to pass its key, name, LED, pattern load, round trip and EXIT-at-power-on cases (synth_filter_cases.py); one with the power-off picture's hook has to pass the picture, kill switch and save cases (power_off_cases.py); one with BLECH's SysEx hooks has to pass the protocol, refusal, kill switch and other-SysEx cases (sysex_cases.py); one with the BEAT 8 table entry has to pass its step, clock, menu, WRITE, Gate Arp, export, slice and REC cases (beat_eighth_cases.py); one with TOUCH SCALE RANGE 0 has to pass its menu, note, octave, key, Gate Arp and power-on cases (touch_scale_zero_cases.py); one whose value window lets keys through has to pass its MENU, WRITE, key, SHIFT + key, filter, knob, pad, dial, sample window and menu dial cases (value_popup_cases.py); one with CATEGORY in SAMPLE EDIT has to pass its page, dial, auto-save, sliced sample, factory slot, guard and EXIT-at-power-on cases (sample_category_cases.py); one with the tube curve has to pass its page, live write, TUBE DRIVE, WRITE, start and no-patch cases (tube_cases.py); one with the import destination range has to pass its wrap, factory slot import and restart cases (import_slots_cases.py); one with DRAW WAVE has to pass its load, EXIT, user sample, paint, firmware touch, selected part, LED, WRITE, import, OSC EDIT and random wave cases (paint_osc_cases.py), and where a Blackfin worker is built (in CI always) its pitch, loop seam and live paint cases with Korg's own DSP code (paint_osc_dsp_cases.py); one with the import preview has to pass its load, restart, unload, LED, pad mode, selection, five second, STOP, swap and DSP FULL cases (import_preview_cases.py); one with the update guard has to refuse a cut short, an empty and a too long SYSTEM.VSB at each read and still update from a whole one (update_guard_cases.py); one with the Hacktribe oscillators has to pass its name, card, knob, voice, OSC EDIT, pattern, export, EXIT and FEATURES page cases (ht_osc_cases.py); one with the grooves and scales has to pass its factory groove, groove setter, groove menu, scale and scale menu cases (grooves_scales_cases.py); every copy with the BLECH menu the cases of a card that stops answering, a locked card, an SDSC card, a card that damages data, a dead card at the start and two tasks in Korg's card driver at once (card_error_cases.py). one with the user samples of the synth has to pass its load, PCM, loop, pitch, pad, skip, kill switch and no-file cases (user_samples_cases.py), and where a Blackfin worker is built (in CI always) the start, stop, take, window, pad and full cases of resampling with Korg's own DSP code (blue_resampling_cases.py); every copy with the BLECH menu the page, no-row and hot-text cases of DEV MODE (dev_mode_cases.py) and the text table, Korg's pointer words and, with lang-de, the German pages, umlauts and Korg screens (lang_cases.py); one with the sample swap has to pass its start, switch, chain, budget, cache and cache owner cases (swap_cases.py), and where a Blackfin worker is built (in CI always) the PCM transport, voice address and sample reads of the executed DSP code (blackfin_swap_cases.py).
 """
 
 import argparse
@@ -41,12 +41,13 @@ import progress as progress_lib
 import taskcache
 from bootmap import IMAGE, KILL_SWITCH, START_MODES, combine, scenario_names
 from loadbar_cases import GROUPS as LOADBAR_GROUPS, has_hooks as has_loadbar
+from loadbar_synth_cases import GROUPS as LOADBARSYNTH_GROUPS, has_hooks as has_loadbarsynth
 from machine import hardware_flash, load_flash
 from firmware import HARDWARE_MARKS, is_synth
 from menu_cases import CASES_PARTS, LOOK_PARTS, has_menu
 from mfx_cases import has_key_hook
 from pswitch_cases import GROUPS as PSWITCH_GROUPS, has_hooks as has_pswitch
-from power_off_cases import cases_tasks as power_off_tasks, has_hook as has_power_off_hook
+from power_off_cases import cases_tasks as power_off_tasks, has_emergency as has_power_off_emergency, has_hook as has_power_off_hook
 from preset_cases import has_patch as has_presets
 from sample_error_cases import GROUPS as SAMPLEERR_GROUPS, has_hooks as has_sampleerr
 from sample_category_cases import GROUPS as SAMPLECAT_GROUPS, has_hooks as has_samplecat
@@ -85,7 +86,7 @@ from touch_scale_zero_cases import GROUPS as TOUCHZERO_GROUPS, has_hooks as has_
 from value_popup_cases import GROUPS as VALUEPOPUP_GROUPS, has_hooks as has_valuepopup
 from voice_refresh_cases import GROUPS as VOICEREFRESH_GROUPS, has_hooks as has_voicerefresh
 from stage2_memory_check import dsp_stream as stage2_dsp_stream
-from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, has_hooks as has_updateguard
+from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, case_whole as updateguard_whole, has_hooks as has_updateguard
 from doom_loader_cases import GROUPS as DOOM_GROUPS, has_hooks as has_doom
 import check_shards
 import lifetime
@@ -271,6 +272,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("remote_cases", "cases_task", (i,)) for i in range(len(REMOTE_GROUPS))]
     if want(has_loadbar):
         tasks += [("loadbar_cases", "cases_task", (i,)) for i in range(len(LOADBAR_GROUPS))]
+    if want(has_loadbarsynth):
+        tasks += [("loadbar_synth_cases", "cases_task", (i,)) for i in range(len(LOADBARSYNTH_GROUPS))]
     if want(has_sampleerr):
         tasks += [("sample_error_cases", "cases_task", (i,)) for i in range(len(SAMPLEERR_GROUPS))]
     if want(has_samplecat):
@@ -313,8 +316,11 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks.append(("paint_osc_dsp_cases", "cases_task", ()))
     if want(has_preview):
         tasks += [("import_preview_cases", "cases_task", (i,)) for i in range(len(PREVIEW_GROUPS))]
-    if want(has_updateguard):
-        tasks += [("update_guard_cases", "cases_task", (i,)) for i in range(len(UPDATEGUARD_GROUPS))]
+    # power_off's update_hold flashes the same whole SYSTEM.VSB and checks the written image, so case_whole runs only without it
+    whole_elsewhere = want(has_power_off_hook) and has_power_off_emergency(payload)
+    updateguard_groups = [i for i, group in enumerate(UPDATEGUARD_GROUPS)
+                          if not (whole_elsewhere and group is updateguard_whole)] if want(has_updateguard) else []
+    tasks += [("update_guard_cases", "cases_task", (i,)) for i in updateguard_groups]
     if want(has_doom):
         tasks += [("doom_loader_cases", "cases_task", (i,)) for i in range(len(DOOM_GROUPS))]
     if want(has_usersamples):
@@ -338,14 +344,17 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         weights = shard_weights.weights_for(tasks)
         config = {"allow": sorted(map(tuple, allow)), "allow_code": sorted(map(tuple, allow_code)), "quick": quick, "cases": cases,
                   **({"foreign": True} if foreign else {}),
-                  "partition": {"algorithm": "lpt-v1", "weights": weights},
+                  "partition": {"algorithm": "lpt-kept-v1", "weights": weights},
                   "runtime": taskcache.inputs("check-shard", {}), "header": base[:HEADER].hex(), "patched_header": patched[:HEADER].hex()}
         fingerprint = check_shards.identity(data, tasks, config, check_shards.source_identity(Path(__file__).resolve().parents[2]))
         if shard is not None:
             if reports is not None:
                 raise ValueError("a check cannot run and join shards together")
             index, count = shard
-            assigned = check_shards.indices(len(tasks), index, count, weights=weights)
+            # Every shard and the join have to plan from the same task cache: CI hands all of them one copy of it.
+            kept = parallel.kept(tasks, data, "check")
+            assigned = check_shards.indices(len(tasks), index, count, weights=weights, kept=kept)
+            cost = check_shards.cost(weights, kept)
             selected = [tasks[i] for i in assigned]
             tracker = progress_lib.Tracker(selected, parallel.workers(len(selected)) if jobs is None else jobs, progress) if progress else None
             measured = []
@@ -355,12 +364,12 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
                 if metrics:
                     metrics(event)
 
-            measured_task({"kind": "partition", "algorithm": "lpt-v1", "index": index, "count": count,
-                           "tasks": len(assigned), "estimated_ms": sum(weights[i] for i in assigned)})
+            measured_task({"kind": "partition", "algorithm": "lpt-kept-v1", "index": index, "count": count,
+                           "tasks": len(assigned), "kept": len(kept), "estimated_ms": sum(cost[i] for i in assigned)})
             result = parallel.run_tasks(selected, data, jobs, tracker.done if tracker else None,
                                         cache="check", on_queue=tracker.queued if tracker else None,
                                         on_metrics=measured_task)
-            part = check_shards.report(fingerprint, tasks, index, count, result, weights=weights)
+            part = check_shards.report(fingerprint, tasks, index, count, result, weights=weights, kept=kept)
             part["metrics"] = measured
             return part
         done = check_shards.join(fingerprint, tasks, reports, read_size=PAYLOAD, weights=weights)
@@ -384,6 +393,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     fxcard = [c for _ in range(len(FXCARD_GROUPS) if want(has_fxcard) else 0) for c in done.pop(0)]
     remote = [c for _ in range(len(REMOTE_GROUPS) if want(has_remote) else 0) for c in done.pop(0)]
     loadbar = [c for _ in range(len(LOADBAR_GROUPS) if want(has_loadbar) else 0) for c in done.pop(0)]
+    loadbar += [c for _ in range(len(LOADBARSYNTH_GROUPS) if want(has_loadbarsynth) else 0) for c in done.pop(0)]
     sampleerr = [c for _ in range(len(SAMPLEERR_GROUPS) if want(has_sampleerr) else 0) for c in done.pop(0)]
     samplecat = [c for _ in range(len(SAMPLECAT_GROUPS) if want(has_samplecat) else 0) for c in done.pop(0)]
     synth = [c for _ in range(len(SYNTH_GROUPS) if want(has_synth) else 0) for c in done.pop(0)]
@@ -405,7 +415,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     paint = [c for _ in range(len(PAINT_GROUPS) if want(has_paint) else 0) for c in done.pop(0)]
     paint += done.pop(0) if want(has_paint_dsp) else []
     preview = [c for _ in range(len(PREVIEW_GROUPS) if want(has_preview) else 0) for c in done.pop(0)]
-    updateguard = [c for _ in range(len(UPDATEGUARD_GROUPS) if want(has_updateguard) else 0) for c in done.pop(0)]
+    updateguard = [c for _ in updateguard_groups for c in done.pop(0)]
     doom = [c for _ in range(len(DOOM_GROUPS) if want(has_doom) else 0) for c in done.pop(0)]
     usersamples = [c for _ in range(len(USERSAMPLES_GROUPS) if want(has_usersamples) else 0) for c in done.pop(0)]
     usersamples += done.pop(0) if want(has_resampling) else []
@@ -497,7 +507,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 # The modules whose cases _check runs, one has_* test each; its __module__ is the name --cases takes.
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
-                "loadbar_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
+                "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
                 "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
 
 

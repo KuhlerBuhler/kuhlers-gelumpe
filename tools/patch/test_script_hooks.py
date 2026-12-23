@@ -18,7 +18,7 @@ from tools.patch.script_hooks import BLECHY_BLOCK, DUG_STATE, KEY_HOLD, KEY_PASS
 READY_SENT=next(f['offset'] for f in contract_data()['pool']['fields'] if f['name']=='readySent')
 try:
     from unicorn import UC_HOOK_CODE
-    from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
+    from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
 except ModuleNotFoundError:
     pass
 
@@ -86,6 +86,7 @@ class HookTests(unittest.TestCase):
         machine.uc.mem_write(MENU_STATE,b'\xff'*0x200)    # an unarmed menu reads FF, as in the image
         machine.uc.mem_write(KEY_PASS,b'\xff'*(SIM_INPUT_END-KEY_PASS))    # FF as in the image: keys at their defaults, no lock, hold, press or key down
         machine.uc.mem_write(TOUCH_LOCK_Y,b'\xff'*(TOUCH_LOCK_Y_END-TOUCH_LOCK_Y))    # no Y lock, FF as in the image
+        machine.uc.mem_write(0xC01AD000,b'\xff'*16)    # the loading animation's entries (load_bar.py:MEDIA_CODE), FF: no load-bar in the set
         machine.uc.mem_map(0xC0028000,4096)
         machine.uc.mem_map(0xC0083000,4096)
         machine.write(0xC0083710,0xC031BB2C)
@@ -291,6 +292,36 @@ class HookTests(unittest.TestCase):
                 self.assertEqual(len(machine.calls),3)
                 self.assertEqual(machine.read(entries[2]+12),2)
                 self.assertEqual(machine.read(machine.runtime+144),3)
+
+    def test_a_firmware_write_moves_the_frame_start_by_its_time_up_to_the_cap(self):
+        """write_timed (FIRMWARE_WRITES): the glue's r0 and r1 come back, the ticks it took move RT_FRAME_START and RT_STARTED
+        forward until WRITE_CLOCK holds SCRIPT_WRITE_TICKS in the frame, then the time counts; the card clock stays as it is."""
+        cap, period = hook_runtime().symbols['SCRIPT_WRITE_TICKS'], 150000000
+        for start in [1000, period - 2000000]:
+            with self.subTest(start=start):
+                machine,_=self.machine()
+                glue = 0x700000 + 0xFF0000
+                machine.uc.mem_write(glue, struct.pack('<I', 0xE12FFF1E))     # bx lr
+                took = [0]
+                def slow(uc,address,size,_):
+                    machine.write(machine.timer,(machine.read(machine.timer)+took[0])%period)
+                    uc.reg_write(UC_ARM_REG_R0,0xAB0000|uc.reg_read(UC_ARM_REG_R0)); uc.reg_write(UC_ARM_REG_R1,0)
+                machine.uc.hook_add(UC_HOOK_CODE,slow,begin=glue,end=glue)
+                frame, started = machine.symbols['RT_FRAME_START'], machine.symbols['RT_STARTED']
+                machine.write(machine.timer,start)
+                machine.write(machine.runtime+frame,start); machine.write(machine.runtime+started,start)
+                machine.write(script_hooks.WRITE_CLOCK,0); machine.write(script_hooks.CARD_CLOCK,0)
+                used = 0
+                for ticks in [1000000,1500000,1000000,500000]:
+                    took[0] = ticks
+                    machine.uc.reg_write(UC_ARM_REG_R12,glue)
+                    self.assertEqual(machine.call('write_timed',0x12,0x34,0x56,0x78),(0xAB0012,0))
+                    used = min(cap, used + ticks)
+                    self.assertEqual(machine.read(script_hooks.WRITE_CLOCK),used)
+                    self.assertEqual(machine.read(machine.runtime+frame),(start+used)%period)
+                    self.assertEqual(machine.read(machine.runtime+started),(start+used)%period)
+                self.assertEqual(used,cap)
+                self.assertEqual(machine.read(script_hooks.CARD_CLOCK),0)
 
     def test_ring_interrupt_window_and_cpsr_restore(self):
         machine,_=self.machine()

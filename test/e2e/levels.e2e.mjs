@@ -68,7 +68,6 @@ async function open({ connected = true, running = true } = {}) {
   }
   if (connected) {
     await go(page, "device");
-    await page.click("#cee-connect");
     await page.locator(".cee-device-status .cee-state").filter({ hasNotText: "getrennt" }).waitFor();
     await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
   }

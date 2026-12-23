@@ -58,8 +58,9 @@ export function createMidiTransport(scope = globalThis, { sendTimeout = bytes =>
   };
   return {
     native,
-    // The Android app has no MIDI yet (src-tauri/src/mobile.rs); its WebView must not be asked either.
-    get supported() { return !scope.__GELUMPE_MOBILE && (native || !!scope.navigator?.requestMIDIAccess); },
+    // The Android app uses the Web MIDI of its WebView. wry grants it without a question, so there is no permission to look up.
+    granted: native || !!scope.__GELUMPE_MOBILE,
+    get supported() { return native || !!scope.navigator?.requestMIDIAccess; },
     async requestAccess() {
       if (!native) return scope.navigator.requestMIDIAccess({ sysex: true });
       const ports = await api().invoke("midi_list");

@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go } from "./harness.mjs";
+import { setUp, go, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
 
 let h;
@@ -28,7 +28,7 @@ async function dropPicture(page) {
   await page.locator("#cee-splash-work:not([hidden])").waitFor();
 }
 
-test("Startbild: a picture becomes splash.bmp, black is drawn, the guide names the menu", async () => {
+test("Startbild: a picture becomes <its name>.bmp, black is drawn, the guide names the menu", async () => {
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
@@ -41,16 +41,17 @@ test("Startbild: a picture becomes splash.bmp, black is drawn, the guide names t
   const download = page.waitForEvent("download");
   await page.locator("#cee-splash-download").click();
   const file = await download;
-  assert.equal(file.suggestedFilename(), "splash.bmp");
+  assert.equal(file.suggestedFilename(), "half.bmp", "named after the picture, never splash.bmp, the card's copy of the start image in use");
+  assert.equal(await page.locator("#cee-splash-download").textContent(), "half.bmp herunterladen");
   const bytes = await (await file.createReadStream()).toArray().then(parts => Buffer.concat(parts));
   assert.equal(bytes.length, 1086);
   assert.equal(bytes.subarray(0, 2).toString(), "BM");
-  assert.match(await page.locator("#app-toasts .cee-toast").last().textContent(), /„splash\.bmp“ gespeichert/, "every download says that it happened");
+  assert.match(await page.locator("#app-toasts .cee-toast").last().textContent(), /„half\.bmp“ gespeichert/, "every download says that it happened");
   // top row, bottom-up file: the last row of pixel data; left 64 pixels drawn (bit 1), right 64 empty
   const top = bytes.subarray(62 + 63 * 16, 62 + 64 * 16);
   assert.deepEqual([...top], [...Array(8).fill(0xff), ...Array(8).fill(0)]);
   assert.match(await page.locator("#cee-splash-steps").textContent(), /KORG\/blechtribe\/Media\//, "the file goes to the Media folder");
-  assert.match(await page.locator("#cee-splash-steps").textContent(), /SPLASH IMPORT/);
+  assert.match(await page.locator("#cee-splash-steps").textContent(), /Menü -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT/);
   assert.equal(await page.locator("#cee-splash-write").isEnabled(), true, "and can go straight to the card");
   assert.deepEqual(page.errors, []);
 });
@@ -68,19 +69,20 @@ test("Startbild: with a BLECHTRIBE on USB the picture goes straight onto its car
   const page = await h.page({ device: true });
   await page.goto(`${h.url}?card#device`);
   await page.evaluate(() => window.__ceeStubReady);
-  await page.click("#cee-connect");
-  await page.locator("#cee-nav-state #cee-disconnect").waitFor();
+  await connectReal(page);
   await go(page, "splash");
   await page.click("#cee-splash-make");
   assert.equal(await page.locator("#cee-splash-usb").isDisabled(), true, "nothing to send before a picture");
   await dropPicture(page);
   assert.equal(await page.locator("#cee-splash-usb").isEnabled(), true);
   await page.click("#cee-splash-usb");
-  await page.locator("#app-toasts .cee-toast", { hasText: "ist auf der Karte der Electribe" }).waitFor();
-  const file = await page.evaluate(() => Array.from(window.__ceeCard.get("Media/splash.bmp") ?? []));
+  const toast = page.locator("#app-toasts .cee-toast", { hasText: "ist auf der Karte der Electribe" });
+  await toast.waitFor();
+  assert.match(await toast.textContent(), /half\.bmp .*Menü -> BLECH -> CUSTOMIZATION -> SPLASH -> SPLASH IMPORT/, "says how it becomes the start image");
+  const file = await page.evaluate(() => Array.from(window.__ceeCard.get("Media/half.bmp") ?? []));
   assert.equal(file.length, 1086);
   assert.equal(String.fromCharCode(file[0], file[1]), "BM");
-  assert.deepEqual([...await page.evaluate(() => [...window.__ceeCard.keys()])], ["Media/splash.bmp"], "nothing else of the card is written");
+  assert.deepEqual([...await page.evaluate(() => [...window.__ceeCard.keys()])], ["Media/half.bmp"], "nothing else of the card is written, splash.bmp neither");
   assert.deepEqual(page.errors, []);
 });
 
@@ -102,7 +104,7 @@ test("Startbild: a stored Image Viewer page from before 1.5 opens Startbilder, w
   assert.deepEqual(page.errors, []);
 });
 
-test("Startbild: the gallery has the sixteen pictures of the app as cards with their maker, a card opens its page with splash.bmp and Bearbeiten, an own picture stays in this browser", async () => {
+test("Startbild: the gallery has the sixteen pictures of the app as cards with their maker, a card opens its page with <title>.bmp and Bearbeiten, an own picture stays in this browser", async () => {
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
@@ -117,7 +119,7 @@ test("Startbild: the gallery has the sixteen pictures of the app as cards with t
   const download = page.waitForEvent("download");
   await page.click("#cee-splash-detail-download");
   const file = await download;
-  assert.equal(file.suggestedFilename(), "splash.bmp");
+  assert.equal(file.suggestedFilename(), "BLECHTRIBE.bmp");
   const bytes = await (await file.createReadStream()).toArray().then(parts => Buffer.concat(parts));
   assert.equal(bytes.length, 1086);
   assert.ok(bytes.subarray(62).some(b => b !== 0) && bytes.subarray(62).some(b => b !== 0xff), "a picture, not an empty card");

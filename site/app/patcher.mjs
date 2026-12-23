@@ -16,8 +16,7 @@ import { applyPatches } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { VERSION } from "../../data/app-version.mjs";
 import { storeUpdateFile, storeBootFile, listBootFiles, deleteBootFile, bootFileName } from "../../src/usb-update.mjs";
-import { buildOf, hardwareOf, sha256 } from "../../src/firmware.mjs";
-import { restoreMasterEffects, RED_MASTER_EFFECTS } from "../../src/restore-master.mjs";
+import { buildOf, hardwareOf } from "../../src/firmware.mjs";
 import { recogniseBlech } from "../../src/blech-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
 import { number } from "../../src/text.mjs";
@@ -71,7 +70,7 @@ export function notConnectedKey(state) {
   return state === "present" ? "patcher.usb.notSession" : "patcher.usb.notConnected";
 }
 
-export function patcherPage(root, { emulator, show = () => {}, session = () => null, usbState = () => "unknown", onTarget = () => {}, onTest = () => {} }) {
+export function patcherPage(root, { emulator, show = () => {}, session = () => null, usbState = () => "unknown", connect = async () => {}, onTarget = () => {}, onTest = () => {} }) {
   if (!document.querySelector("link[data-cee-patcher]")) {
     const css = el("link", { rel: "stylesheet", href: STYLE });
     css.setAttribute("data-cee-patcher", "");
@@ -99,10 +98,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   let hint = null;
   let updating = null;          // the file already carries BLECH of a known release: { present, options }, the set goes over it (src/blech-update.mjs)
   let knownReleases;            // data/known-releases.json, loaded when a file with BLECH is taken; null when it cannot be had
-  let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes, usb }
-  let usb = null;               // { fromOriginal: true } once ORIGINAL.BIN is on the card from this file; null: the next USB write puts it there
+  let pending = null;          // a file with BLECH on it, waiting for Korg's own to rebuild the original from: { bytes }
   let taken = null;             // what classify made of the file taken last, to take it anew when the goal changes
-  let masterSource = null;
 
   const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-file", accept: ".VSB,.vsb,.zip" });
   const fileInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-file-info" });
@@ -136,7 +133,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (!licence.checked || !pending || !native()) return;
     const waiting = pending;
     pending = null;
-    usb = waiting.usb;
     take(waiting.bytes);
   });
   // Opt-in, under Korg's licence: hacktribe-2.patch straight from Hacktribe's repository, ticked when the wizard's target
@@ -225,32 +221,11 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const langBox = el("div", { className: "cee-patch-lang-box", id: "cee-patch-lang-box" }, [
     el("p", { className: "cee-patch-lang-title", textContent: t("patcher.lang.title") }), langGroup, langNote,
   ]);
-  const masterInput = el("input", { type: "file", id: "cee-patch-master-file", accept: ".VSB,.vsb", className: "cee-visually-hidden" });
-  const masterName = el("span", { id: "cee-patch-master-name" });
-  const masterClear = el("button", { type: "button", className: "btn", textContent: t("patcher.master.clear"), hidden: true });
-  const masterBox = el("div", { id: "cee-patch-master", hidden: true }, [
-    el("p", { textContent: t("patcher.master.help") }),
-    el("label", { className: "btn", htmlFor: "cee-patch-master-file", textContent: t("patcher.master.pick") }), masterInput, masterName, masterClear,
-  ]);
-  masterClear.addEventListener("click", () => { masterSource = null; masterName.textContent = ""; masterClear.hidden = true; passed = null; dispatch({ type: "options" }); });
-  masterInput.addEventListener("change", async () => {
-    const file = masterInput.files?.[0];
-    masterInput.value = "";
-    if (!file) return;
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    if (await sha256(bytes) !== STOCK_SHA256) { toast(t("patcher.master.invalid"), "error"); return; }
-    masterSource = bytes;
-    masterName.textContent = file.name;
-    masterClear.hidden = false;
-    passed = null;
-    dispatch({ type: "options" });
-  });
   const blechBox = el("section", { className: "cee-patch-choice", id: "cee-patch-blech" }, [
     blechDrop,
     el("label", { className: "cee-check", id: "cee-patch-usb-name-box" }, [usbName, el("span", { textContent: t("patcher.usbName") })]),
     usbNameNote,
     langBox,
-    masterBox,
   ]);
   const withHacktribe = el("input", { type: "checkbox", id: "cee-patch-hacktribe-use" });
   withHacktribe.addEventListener("change", () => chooseRoute(withHacktribe.checked ? "hacktribe" : "direct"));
@@ -755,9 +730,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     if (mismatch()) goalHint.textContent = `${t(mismatch(), { device: t(`patcher.device.${korgDevice()}`) })} ${t(loadsKorg() ? "patcher.goal.hintKorg" : "patcher.goal.hint")}`;
     planList.replaceChildren(...planItems().map(p => el("li", { textContent: t(p.label) })));
     blechInput.disabled = patchSource === "latest" || can.busy;
-    masterBox.hidden = !input || buildOf(input) !== "hacktribe" || patchSource !== "latest";
-    masterInput.disabled = can.busy;
-    masterClear.disabled = can.busy;
     blechDrop.hidden = patchSource === "latest";
     const locked = !!updating?.present.includes("usb-name");
     usbName.disabled = can.busy || locked;
@@ -833,10 +805,10 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
     result.hidden = !can.download;
     // the ways out side by side: the card the app finds, the Electribe on the cable, the download
-    usbPut.hidden = !session() || !takesUsb();
+    usbPut.hidden = !onCable() || !takesUsb();
     usbPut.disabled = !can.download || !htReady();
     // the boot menu is the red's (and Hacktribe's): the blue one starts no file from the card
-    bootBox.hidden = !can.download || !session() || hwOf() === "blue";
+    bootBox.hidden = !can.download || !onCable() || hwOf() === "blue";
     bootPut.disabled = !can.download || !htReady() || bootBusy;
     download.disabled = !can.download || !htReady() || saving;
     // in the app the card it finds comes first; it looks for one only while this step is on screen
@@ -875,7 +847,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   });
 
   async function pick(file) {
-    usb = null;
     fileInput.value = "";           // choosing the same path again, after it changed, must still fire
     taking++;
     render();
@@ -898,7 +869,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** Korg's zip for `device`, loaded by the app itself after the licence was accepted, straight into the field. */
   async function fromKorg(device) {
-    usb = null;
     const close = toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
       const zip = new Uint8Array(await native()("korg_firmware", { device }));
@@ -932,7 +902,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   /** Without the accepted licence (or the app) the file waits in `pending` and the verdict asks for Korg's file. */
   async function restoreFromKorg(patched) {
-    if (!licence.checked || !native()) { pending = { bytes: patched, usb }; return null; }
+    if (!licence.checked || !native()) { pending = { bytes: patched }; return null; }
     const close = toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
       const zip = new Uint8Array(await native()("korg_firmware", { device: hardwareOf(patched) }));
@@ -942,7 +912,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     } catch (e) {
       close();
       toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
-      pending = { bytes: patched, usb };
+      pending = { bytes: patched };
       return null;
     }
   }
@@ -954,7 +924,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
    */
   async function fetchOriginal(changed, dropped) {
     if (!native()) return null;
-    if (!licence.checked) { pending = { bytes: dropped, usb }; return null; }
+    if (!licence.checked) { pending = { bytes: dropped }; return null; }
     const device = changed === "synth" ? "blue" : "red";
     const close = toast(t("patcher.korg.loading"), "info", { stay: true });
     try {
@@ -989,14 +959,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     let restored = null;
     if (waiting && (kind.kind === "stock" || kind.kind === "synth")) {
       restored = await restoreWith(waiting.bytes, bytes);
-      if (restored) usb = waiting.usb;
     } else if (kind.kind === "blech" || kind.kind === "partial") {
       const known = await recogniseBlech(bytes, await loadKnown());
       if (known.ok) {
         updating = known;
         bytes = known.bytes;
         kind = { kind: buildOf(bytes), size: bytes.length, sha256: kind.sha256, reasons: [], present: [], hardware: hardwareOf(bytes) };
-        if (usb) usb = { fromOriginal: true };
         usbName.checked = usbName.checked || known.present.includes("usb-name");
         // an update keeps the language the file has: German stays German
         if (known.present.includes("lang-de")) langDe.checked = true;
@@ -1123,7 +1091,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   // X on the three fields: each forgets only what its own file brought in
   dropzoneClear(fileInput, () => {
     if (allowed(flow).busy) { render(); return; }
-    pending = null; updating = null; usb = null; input = null; original = null; stockFile = null; passed = null; taken = null;
+    pending = null; updating = null; input = null; original = null; stockFile = null; passed = null; taken = null;
     fileName = ""; patchName = "";
     htAck.checked = false;
     dispatch({ type: "reset" });
@@ -1154,10 +1122,6 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
       if (ownPatch && res.ok && extra.length) {
         const more = await applyPatches(res.bytes, extra);
         res = more.ok ? { ...more, spans: [...res.spans, ...more.spans], allow: [...res.allow, ...more.allow], allowCode: [...res.allowCode, ...more.allowCode] } : more;
-      }
-      if (res.ok && masterSource && !masterBox.hidden) {
-        const restored = restoreMasterEffects(res.bytes, masterSource, RED_MASTER_EFFECTS);
-        res = restored.ok ? { ...res, bytes: restored.bytes, allow: [...res.allow, ...restored.allow], allowCode: [...res.allowCode, ...restored.allowCode] } : { ...res, ok: false, reasons: [t("patcher.master.failed")] };
       }
       if (!res.ok) {
         for (const p of items) {
@@ -1271,13 +1235,12 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
 
   const percent = (done, total) => Math.round(done * 100 / total);
 
-  /** The checked copy onto the card; the first time the unpatched file goes beside it as ORIGINAL.BIN. */
+  /** The checked copy onto the card as SYSTEM.VSB. */
   async function storeToDevice(s) {
     const finish = beginTransfer({ feature: "firmware", route: "usb" });
     try {
-      await storeUpdateFile(s, passed, usb?.fromOriginal ? null : original, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
+      await storeUpdateFile(s, passed, (done, total) => { usbNote.textContent = t("patcher.usb.writing", { percent: percent(done, total) }); });
       usbNote.hidden = true;
-      usb = { fromOriginal: true };
       toast(t("patcher.usb.done"), "ok", { stay: true });
       dispatch({ type: "downloaded" });
       buildDone("usb");
@@ -1308,12 +1271,30 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
     }));
   }
 
+  /** The Electribe is plugged in or connected: its USB ways show, a click connects first when no session runs. */
+  const onCable = () => !!session() || usbState() === "present";
+
+  /** The session, after connecting as the switch "Echtes Gerät" does when only the cable is there. */
+  async function cableSession() {
+    if (!session() && usbState() === "present") {
+      try { await connect(); } finally { render(); }
+    }
+    return session();
+  }
+
   /** One USB job of the boot box, then the list again; errors as a toast. */
   async function bootRun(job) {
-    const s = session();
-    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
+    if (bootBusy) return;
     bootBusy = true;
     bootPut.disabled = bootLoad.disabled = true;
+    const s = await cableSession();
+    if (!s) {
+      bootBusy = false;
+      bootLoad.disabled = false;
+      bootPut.disabled = !passed || !allowed(flow).download || !htReady();
+      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      return;
+    }
     const release = s.reserve({ wait: true });
     try {
       await job(s);
@@ -1352,10 +1333,14 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   });
 
   usbPut.addEventListener("click", async () => {
-    const s = session();
     if (!passed || !allowed(flow).download || !htReady()) return;
-    if (!s) { toast(t(notConnectedKey(usbState())), "error", { help: "notfound" }); return; }
     usbPut.disabled = true;
+    const s = await cableSession();
+    if (!s) {
+      usbPut.disabled = !allowed(flow).download || !htReady();
+      toast(t(notConnectedKey(usbState())), "error", { help: "notfound" });
+      return;
+    }
     usbNote.hidden = false;
     // A background read (the screen follow polls every second) may be on the line: wait for it, do not be refused as "busy".
     const release = s.reserve({ wait: true });
@@ -1487,4 +1472,5 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   });
 
   render();
+  return { update: render };
 }

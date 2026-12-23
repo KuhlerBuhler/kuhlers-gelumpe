@@ -74,7 +74,7 @@ einem Dialogtext, Umlaute erkennbar. Bei jeder Auffälligkeit ein Foto vom Displ
 | 8 | GLOBAL PARAMETER, alle Seiten | Deutsch; MIDI-Clock-Werte zeigen "Extern USB", "Extern MIDI", "Extern Sync" |
 | 9 | DATA UTILITY, alle Seiten (nur ansehen) | Deutsch |
 | 10 | BLECH-Menü, alle Gruppen und Unterseiten | Deutsch; Umlaute in Schrift 0, 1, 3 |
-| 11 | IFX EDIT und MFX: einige Effekte, je Parameterseite | Namen der Parameter Deutsch und gleich lang wie vorher |
+| 11 | IFX EDIT und MFX: einige Effekte, je Parameterseite | Namen der Parameter Englisch wie ohne `lang-de` |
 
 ### 6.2 Texte, die nur am Gerät erscheinen
 

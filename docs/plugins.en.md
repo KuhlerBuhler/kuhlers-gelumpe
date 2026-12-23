@@ -16,7 +16,8 @@ switches the plugin off and shows a message in the BLECH menu. The Electribe kee
 
 All plugins are loaded at start and run at once: a plugin that only sets LEDs or remaps keys needs no
 menu step. The **display** belongs to the device. A plugin with a screen of its own is an [**app**](glossary.en.md#app): it
-appears in the BLECH menu under GAMES or TOOLS, ENTER opens it and EXIT always closes it. If you really
+appears in the BLECH menu under GAMES or TOOLS, ENTER opens it and EXIT always closes it and goes back to its entry in
+the BLECH menu, where ENTER opens it again. If you really
 want to draw on the display directly, take it with `korg.display.take()` and give it back with EXIT.
 Loading a plugin never draws anything (section "Apps and the display").
 
@@ -192,7 +193,13 @@ is lost and counted. A knob that is turned again at once keeps only its last val
 frame may run 5 ms in total; a plugin that goes over is switched off. A single handler over 0.5 ms is a
 warning. The time `korg.file.frame`, `read`, `write`, `count`, `name` and `picture` spend reading the card counts neither
 against the 5 ms nor the warning, up to 50 ms of it per frame; beyond that it counts again (measured in the
-emulator: 9 ms for one picture in every frame, the plugin stays on). Only the plugin that runs over is switched off: the other plugins, the remaining inputs and the
+emulator: 9 ms for one picture in every frame, the plugin stays on). Neither does the time the firmware spends in its own
+path of a control in `korg.knob`, `korg.play`, `korg.stop`, `korg.pattern`, `korg.tempo`, `korg.part`, `korg.mute`,
+`korg.seq.setPartValue`, `korg.seq.setPatternValue`, `korg.set`, `korg.motion.clearLane`, `clearPart`, `clearMfx`,
+`korg.pattern.write` and `korg.part.copy`, up to 20 ms of it per frame. All plugins share these 20 ms, as they share the 50 ms of the card.
+Beyond that the time counts against the 5 ms again: when the writes of one frame take more than 20 ms the plugin is switched
+off, below that it is not (measured in the emulator with an empty pattern: at most 1 ms per call, `korg.part.copy` 0.96 ms,
+`korg.knob` 0.32 ms). Only the plugin that runs over is switched off: the other plugins, the remaining inputs and the
 frame handler carry on in the next frame, and events already delivered are not repeated. Handlers that
 have not started yet when the time runs out are postponed and stay on.
 
@@ -1284,7 +1291,7 @@ The pages of the groups:
 | PAD COLOR, SELECT COLOR | RED, BLUE, PINK | the colour of the selected part, never the one of PAD COLOR; when both light, the pad shows the third colour; BLUE is the default. In SEQUENCER mode the pad of the selected part swaps the colours of its step: empty in SELECT COLOR, one note in the colour of OVERLAP, a chord in PAD COLOR |
 | PAD COLOR, OVERLAP | AUTO, RED, BLUE, PINK | the colour of a pad that is lit and selected at once; AUTO is the third colour, neither PAD COLOR nor SELECT COLOR |
 | CUSTOMIZATION, SPLASH | ENTER | opens the three pages of the start image; EXIT goes back to SPLASH. Only where the set has the splash editor |
-| SPLASH, SPLASH IMPORT | ENTER, dial, ENTER, EXIT | first shows only the entry (`press  [ Enter ]`), like SPLASH RESET; ENTER opens the file browser, EXIT closes it and stays on SPLASH IMPORT. The browser shows the `.bmp` files directly in `KORG/blechtribe/` like the file browser of IMPORT SAMPLE (three rows, the name without `.bmp`, a name of more than 11 characters cut to 11 with "..", the counter in the header counts the files, without a file it says NO .BMP FILE; no subfolders, no names starting with a dot like the `._` files of macOS), the dial steps through them in the order of the folder. ENTER reads the file shown (128 x 64 pixels, 1 bit per pixel, not compressed; the darker colour is drawn) and stores it as the start image like WRITE in the splash editor; shown from the next start; then the browser closes and the entry says "loaded". Says "loaded", "no .bmp file" or "not 128x64 1 bit" (then nothing changes). Only where the set has the splash editor, so not on the blue one |
+| SPLASH, SPLASH IMPORT | ENTER, dial, ENTER, EXIT | first shows only the entry (`press  [ Enter ]`), like SPLASH RESET; ENTER opens the file browser, EXIT closes it and stays on SPLASH IMPORT. The browser shows the `.bmp` files in `KORG/blechtribe/Media/` except `splash.bmp` (the copy of the start image in use) like the file browser of IMPORT SAMPLE (three rows, the name without `.bmp`, a name of more than 11 characters cut to 11 with "..", the counter in the header counts the files, without a file it says NO .BMP FILE; no subfolders, no names starting with a dot like the `._` files of macOS), the dial steps through them in the order of the folder. ENTER reads the file shown (128 x 64 pixels, 1 bit per pixel, not compressed; the darker colour is drawn) and stores it as the start image like WRITE in the splash editor; shown from the next start; then the browser closes and the entry says "loaded". Says "loaded", "no .bmp file" or "not 128x64 1 bit" (then nothing changes). On the red and the blue Electribe |
 | SPLASH, SPLASH DRAW | ENTER | opens the splash editor (a page of the Global screen that only this page reaches): the dial moves the cursor left and right, with SHIFT held up and down, MENU flips the pixel and, held, paints its new colour wherever the cursor goes, WRITE saves, EXIT leaves the editor. Only where the set has the splash editor |
 | SPLASH, SPLASH RESET | ENTER | drops the stored start image (import or editor); from now on and at every later start the firmware's own start image comes back, the page says "original back". Only where the set has the splash editor |
 | FEATURES, PATTERN CONFIRM | ON, OFF | ON: a pattern chosen with the dial while playing waits for MENU (ENTER) and starts at the end of the sequence; OFF: the firmware as without the pattern switch patch; applies at once, ON is the default (also without a file); OFF is bit 2 of the flags in the settings file The MENU key shows where to press: it blinks while a pattern is only viewed (VIEW:, also stopped with unsaved changes) and is lit once it is confirmed (NEXT:), up to the switch; then it is as the firmware had it. While a pattern is viewed or confirmed, the pads and, after EDIT, the info texts (OSC, Pitch and so on) show that pattern ([measurement](messungen/2026-10-25-pattern-ansicht.md)). The pads then belong to that pattern and have their own colour: PART MUTE switches its mutes, which it takes along at the switch ([measurement](messungen/2026-10-29-vorschau-pads.md)). The first press on a pad copies the part into the playing pattern with Copy Part, unmuted, without a switch; from then on its pad mutes it there ([measurement](messungen/2026-10-30-vorschau-part-reinholen.md)). |
@@ -1678,8 +1685,8 @@ All of this ran in the real firmware (2.02 with Hacktribe) in the emulator with 
   byte equal to the browser model, `frame` takes at most 0.103 ms
   ([measurement](messungen/2026-10-14-skript-snake.md), [apps](messungen/2026-10-14-plugin-apps.md)).
 - Apps and display ([measurement](messungen/2026-10-14-plugin-apps.md)): loading does not change the
-  display, an app opens in the menu under GAMES or TOOLS and draws only then, EXIT closes it and the main
-  screen is afterwards pixel for pixel that of a device without an app, EXIT cannot be caught (app and
+  display, an app opens in the menu under GAMES or TOOLS and draws only then, EXIT closes it and shows the BLECH menu
+  at its entry (ENTER opens it again), a second EXIT the main screen, pixel for pixel that of a device without an app, EXIT cannot be caught (app and
   `korg.display.take()`), a plugin without the display draws nothing.
 - Blechy is built into BLECHTRIBE, the last page of the ring: loaded without a card in the emulator, waves after about
   a second once per landing, tapping, stroking, dancing while playing, the speech bubble at STOP, EDIT and EXIT page

@@ -12,6 +12,7 @@ import ctypes
 import hashlib
 import json
 import math
+import mmap
 import os
 import pickle
 import struct
@@ -25,6 +26,7 @@ import factorybank
 from backlight import Backlight, MASK as BACKLIGHT_PINS
 from firmware import HARDWARE_MARKS, SAMPLER_USER_MARK, identify
 from panel_leds import PanelLeds
+import musb
 from sdcard import IRQ as MMC_IRQ, MMCController
 import lifetime
 import native_build
@@ -86,12 +88,16 @@ LOADING_SCREEN = 46        # Korg's own build shows this screen while it loads t
 LOADING_SCREENS = {"stock": LOADING_SCREEN, "synth": 38}
 LOADING_SCREEN_BY_S = 0.3  # ... and it is up by then (measured: 0.07 s)
 STOCK_BOOT_LIMIT_S = 12.0  # ... which takes about 6 s with a used flash (finish_boot)
+# The loading animation (load_bar.STATE, load_bar.BAR_CODE) plays over the main screen to its end, about 9 s after power-on.
+LOAD_BAR_STATE, LOAD_BAR_CODE, LOAD_BAR_LIMIT_S = 0xC0181F00, 0xC01D8000, 15.0
+LOAD_BAR_B_LAST = 88          # load_bar.B_LAST: written only by the load from the flash (bar_load, bar_step)
+LOAD_BAR_READY = 0xC01AC838  # load_bar.ANIM_VARS + A_READY: 2 once the animation drew
 PANEL_VERSION = 0x96       # what the panel reports; the panel is hardware, so this is not read out of the firmware under test
 
-# What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page.
-SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000), (0, 0x1000))
+# What a snapshot keeps (Machine.snapshot): the RAM the model maps, read in chunks, kept per non-zero page (page 0 is 0xC0000000's).
+SNAP_REGIONS = ((0xC0000000, 0x08000000), (0xFFFF0000, 0x10000), (0x80000000, 0x20000))
 SNAP_SKIP = frozenset(("A", "uc", "_reg_read", "_uch", "_reg_buf", "_reg_ref", "_mem_read", "_word_buf",
-                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache"))     # the library's handles and the build's places, made again by __init__
+                       "_pace", "_reg_ids", "profile", "ENTRIES", "_read_ns", "_write_ns", "_cache", "_ram"))     # the library's handles and the build's places, made again by __init__
 SNAP_CHUNK = 0x100000
 PAGE = 0x1000
 ZERO_PAGE = bytes(PAGE)
@@ -299,14 +305,15 @@ class Machine:
         self._reg_ids = [getattr(arm_const, f"UC_ARM_REG_R{i}") for i in range(13)] + [arm_const.UC_ARM_REG_SP,
                          arm_const.UC_ARM_REG_LR, arm_const.UC_ARM_REG_PC]
         uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_926)
-        uc.mem_map(0xC0000000, 0x08000000, unicorn.UC_PROT_ALL)
+        # Page 0 is the first page of the RAM at 0xC0000000, one memory, as on the device: the reset path's write of the
+        # IRQ vector literal at 0x34 shows at 0xC0000034 (docs/messungen/2026-10-08-geraeteprotokoll.md, bytes +0x34/+0x35).
+        self._ram = mmap.mmap(-1, 0x08000000, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+        ram = ctypes.addressof(ctypes.c_char.from_buffer(self._ram))
+        uc.mem_map_ptr(0xC0000000, 0x08000000, unicorn.UC_PROT_ALL, ram)
+        uc.mem_map_ptr(0, 0x1000, unicorn.UC_PROT_ALL, ram)
         uc.mem_write(0xC0000000, payload)
         uc.mem_map(0xFFFF0000, 0x10000, unicorn.UC_PROT_ALL)
         uc.mem_map(0x80000000, 0x20000, unicorn.UC_PROT_ALL)
-        # Assumption: the bootloader leaves the image's vector page visible at 0,
-        # where the firmware reads its exception vectors.
-        uc.mem_map(0, 0x1000, unicorn.UC_PROT_ALL)
-        uc.mem_write(0, payload[:0x1000])
 
         self.regs = {}
         self.recent = collections.deque(maxlen=3000)
@@ -357,6 +364,10 @@ class Machine:
         self.mmc = MMCController()  # no card until insert_card()
         self.mmc_irq_ns = MMC_IRQ_NS   # a check may look at the card interrupt more often (migrate_cases.py)
         self.mmc_cell = -1         # the mmc_irq_ns interval in which the card interrupt was last looked at
+        # USB0 (musb.py). It follows every register write; reads and its interrupt only count once a cable is in
+        # (usb_connect), so a machine without one runs as before.
+        self.usb = musb.MUSB()
+        self.usb_sysex = SysexReader()
         self.dsp_ctl, self.dsp_xfer = [], None
         self.dsp_uploads = []      # device time in ms of every DSP program upload, i.e. every DSP boot
         self.dsp_mem = {INPUT_LEVEL: 0, INPUT_LEVEL + 2: 0}     # nothing plugged into the input
@@ -567,7 +578,6 @@ class Machine:
         if held_card is not None and (not card_in_memory(held_card) or len(held_card.medium.data) != blob["card"]["size"]):
             raise ValueError("the card in the slot is not the snapshot's")
         uc.mem_write(0xC0000000, bytes(self.image_size))  # what the machine was built with and the RAM then changed
-        uc.mem_write(0, bytes(0x1000))
         pages = zlib.decompress(blob["pages"])
         for i, at in enumerate(blob["index"]):
             uc.mem_write(at, pages[i * PAGE:(i + 1) * PAGE])
@@ -607,6 +617,8 @@ class Machine:
             self.time_ns += self.read_ns(a)
         if MMC <= a < MMC + 0x100:
             return self.mmc.read(a - MMC, size) & 0xFFFFFFFF
+        if musb.BASE <= a < musb.BASE + musb.SIZE and self.usb.connected:
+            return self.usb.read(a - musb.BASE, size, self.time_ns) & 0xFFFFFFFF
         v = self.read(a)
         return (self.regs.get(a, 0) if v is None else v) & 0xFFFFFFFF
 
@@ -617,7 +629,13 @@ class Machine:
             self.time_ns += self.write_ns(a)
         if MMC <= a < MMC + 0x100:
             self.mmc.write(a - MMC, value, size)
-        elif not self.write(a, value):
+            return
+        if musb.BASE <= a < musb.BASE + musb.SIZE:
+            self.usb.write(a - musb.BASE, value, size, self.time_ns)
+            if self.usb.connected:
+                self.deadline = min(self.deadline, self.usb.wake)
+                return
+        if not self.write(a, value):
             self.regs[a] = value
             if a & ~0xFFF in TIMERS:             # the timers' configuration is read far more often than it is written
                 self._tcfg.clear()
@@ -892,6 +910,21 @@ class Machine:
         new, self.midi_seen = bytes(tx[self.midi_seen:]), len(tx)
         return self.sysex.feed(new)
 
+    def usb_connect(self):
+        """Plug the USB cable into a computer. It enumerates the device as soon as the firmware connects (SOFTCONN)."""
+        self.usb.connect(self.time_ns)
+
+    def usb_midi(self, data):
+        """MIDI messages from the computer over USB, as USB-MIDI event packets on endpoint 1. They wait in the host
+        until the device is configured and takes them, up to 512 bytes a packet."""
+        self.usb.send(musb.midi_events(data), self.time_ns)
+
+    def usb_midi_out(self):
+        """SysEx messages the firmware sent to the computer over USB since the last call."""
+        new = musb.midi_bytes(self.usb.received)
+        del self.usb.received[:len(self.usb.received) // 4 * 4]
+        return self.usb_sysex.feed(new)
+
     def press(self, button, down=True):
         self.send([0x00, button, 1 if down else 0, 0, 0])
 
@@ -1070,6 +1103,8 @@ class Machine:
         # far more often, and SOFTWARE UPDATE read SYSTEM.VSB at a third of the speed.
         if self.mmc.irq():
             at.append((self.time_ns // self.mmc_irq_ns + 1) * self.mmc_irq_ns)
+        if self.usb.connected:
+            at.append(self.usb.wake)
         return min(at)
 
     def slice_length(self, in_isr):
@@ -1140,6 +1175,11 @@ class Machine:
             if self.mmc.irq():
                 self.raw.add(MMC_IRQ)
                 self.mmc.raised()
+        if self.usb.connected:
+            if self.time_ns >= self.usb.wake:
+                self.usb.service(self.time_ns)
+            if self.usb.irq():
+                self.raw.add(musb.IRQ)
 
     def _irq_line(self):
         return bool(self.regs.get(AINTC + 0x10, 0) & 1
@@ -1333,7 +1373,8 @@ class Machine:
 
     def finish_boot(self, limit_s=STOCK_BOOT_LIMIT_S):
         """Wait through the Korg builds' loading screens, at most `limit_s` in total,
-        then run one second past the main screen so its state is ready for interaction."""
+        then run one second past the main screen so its state is ready for interaction, and to the end of the loading animation
+        over it, which drops every input (also for a caller that ran past the loading screen before)."""
         if self.profile.build not in LOADING_SCREENS:
             return
         if self.time_ns < LOADING_SCREEN_BY_S * 1e9:
@@ -1344,6 +1385,21 @@ class Machine:
             loaded = True
         if loaded:
             self.run_until(self.time_ns / 1e9 + 1.0)
+        end = self.time_ns / 1e9 + LOAD_BAR_LIMIT_S
+        while self.load_bar_playing() and self.time_ns < end * 1e9 and not self.asserts and self.powered and self.reset is None:
+            self.run_until(self.time_ns / 1e9 + 0.05)
+
+    def load_bar_playing(self):
+        """True while BLECHTRIBE's loading animation of the load from the flash still covers the screen after the load. The one
+        over the load of e2sSample.all (B_LAST stays FF) is not waited for: the cases run with it on screen."""
+        code, state, bar = (struct.unpack("<I", bytes(self.uc.mem_read(a, 4)))[0]
+                            for a in (LOAD_BAR_CODE, LOAD_BAR_STATE, LOAD_BAR_STATE + LOAD_BAR_B_LAST))
+        return code >> 24 == 0xEA and state == 1 and bar != 0xFFFFFFFF
+
+    def load_bar_drew(self):
+        """True once BLECHTRIBE's loading animation has drawn over the start image."""
+        code, ready = (struct.unpack("<I", bytes(self.uc.mem_read(a, 4)))[0] for a in (LOAD_BAR_CODE, LOAD_BAR_READY))
+        return code >> 24 == 0xEA and ready == 2
 
     def _look_booted(self):
         screen = self.screen()

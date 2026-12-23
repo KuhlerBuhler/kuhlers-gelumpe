@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, go } from "./harness.mjs";
+import { setUp, go, disconnectReal } from "./harness.mjs";
 import { makeFirmware, asStock } from "../helpers.mjs";
 import { fakeService, TOKEN } from "./support/fake-emu.mjs";
 import { signRemote } from "./support/remote-runtime.mjs";
@@ -23,7 +23,8 @@ after(async () => {
 });
 
 const toast = (page, text, kind) => page.locator(`#app-toasts .cee-toast${kind ? `[data-kind=${kind}]` : ""}`, { hasText: text });
-const connected = page => page.locator("#cee-nav-state #cee-disconnect");
+const connected = page => page.locator("#cee-usb[data-state=connected]");
+const switchedOff = page => page.locator("#cee-mode-switch:not(:checked)").waitFor({ state: "attached" });
 
 /** The real device (the Web MIDI stand-in); with `emulator` the page also gets the stand-in service. */
 async function open({ emulator = false, run = false, query = "" } = {}) {
@@ -41,16 +42,15 @@ async function open({ emulator = false, run = false, query = "" } = {}) {
 
 async function connect(page) {
   await go(page, "device");
-  await page.click("#cee-connect");
   await connected(page).waitFor();
 }
 
-test("connected without an emulator: the navbar offers Trennen, it ends the connection and Verbinden is back", async () => {
+test("connected without an emulator: the switch off ends the connection and the emulator page is back", async () => {
   const page = await open();
   await connect(page);
-  assert.equal(await page.locator("#cee-nav-state .cee-nav-fact").textContent(), "Gerät verbunden");
-  await page.click("#cee-disconnect");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  assert.equal(await connected(page).count(), 1);
+  assert.equal(await page.locator("#cee-nav-state").textContent(), "", "the bar says nothing about the connection, the switch shows it");
+  await disconnectReal(page);
   assert.equal(await connected(page).count(), 0);
   await toast(page, "Die Electribe ist getrennt.").waitFor();
   assert.equal(await page.evaluate(() => document.querySelector("#cee-rehearse-state").textContent), "", "the rehearsal line is gone with the connection");
@@ -58,25 +58,21 @@ test("connected without an emulator: the navbar offers Trennen, it ends the conn
   assert.deepEqual(page.errors, []);
 });
 
-test("after Trennen the same device connects again", async () => {
+test("after switching off, the same device connects again with the switch", async () => {
   const page = await open();
   await connect(page);
-  await page.click("#cee-disconnect");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
-  await page.click("#cee-connect");
-  await connected(page).waitFor();
-  await page.click("#cee-disconnect");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await disconnectReal(page);
+  await connect(page);
+  await disconnectReal(page);
   assert.deepEqual(page.errors, []);
 });
 
-test("no firmware while connected: the hint asks for SYSTEM.VSB and Trennen still works", async () => {
+test("no firmware while connected: the hint asks for SYSTEM.VSB and switching off still works", async () => {
   const page = await open();
   await connect(page);
   await page.locator("#cee-rehearse-state", { hasText: "noch keine Firmware" }).waitFor({ state: "attached" });
   assert.match(await page.locator("#cee-rehearse-state").textContent(), /SYSTEM\.VSB/);
-  await page.click("#cee-disconnect");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await disconnectReal(page);
 });
 
 test("connected: the drawing shows the real device's display only while the switch is on", async () => {
@@ -100,17 +96,15 @@ test("connected: the drawing shows the real device's display only while the swit
   assert.deepEqual(page.errors, []);
 });
 
-test("a start on the Emulator page with the mode kept from an earlier start: the real device stays out of the panel", async () => {
+test("a start after a connected session: the switch is off and the real device stays out of the panel", async () => {
   const page = await open();
   await connect(page);
-  assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "device");
   await page.evaluate(() => history.replaceState(null, "", "#emu"));
   await page.reload();
   await page.evaluate(() => window.__ceeStubReady);
   await page.evaluate(() => { window.__ceeReads = 0; const d = window.__ceeSim.device; const locate = d.locate.bind(d); d.locate = (...a) => { window.__ceeReads++; return locate(...a); }; });
   await page.waitForTimeout(2500);
   assert.equal(await page.locator("#cee-mode-switch").isChecked(), false);
-  assert.equal(await page.evaluate(() => localStorage.getItem("cee.mode")), "emu");
   assert.equal(await page.evaluate(() => window.__ceeReads), 0, "no reads of the real device on the Emulator page");
   assert.equal(await connected(page).count(), 0);
   assert.deepEqual(page.errors, []);
@@ -169,8 +163,7 @@ test("the power key while connected: Trennen und starten ends the connection and
   await page.click("#cee-e2-power");
   await page.getByRole("button", { name: "Trennen und starten" }).click();
   await page.locator("#cee-emu-status", { hasText: "läuft" }).waitFor();
-  await go(page, "device");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await switchedOff(page);
   assert.equal(await page.locator("#cee-emu-lcd").isVisible(), true, "the display is there, not blank");
   assert.deepEqual(page.errors, []);
 });
@@ -193,23 +186,21 @@ test("no emulator service at all: starting after Trennen says why it cannot star
   await page.click("#cee-e2-power");
   await page.getByRole("button", { name: "Trennen und starten" }).click();
   await toast(page, "Der Emulator läuft nicht", "error").waitFor();
-  await go(page, "device");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await switchedOff(page);
 });
 
-test("with a running emulator, Trennen ends the rehearsal too and a new connection rehearses again", async () => {
+test("with a running emulator, switching off ends the rehearsal too and a new connection rehearses again", async () => {
   const page = await open({ emulator: true, run: true });
   await connect(page);
   await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
-  await page.click("#cee-disconnect");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await disconnectReal(page);
   assert.equal(await page.locator("#cee-rehearse-state").textContent(), "");
-  await page.click("#cee-connect");
+  await go(page, "device");
   await page.locator("#cee-rehearse-state", { hasText: "Probe im Emulator: an" }).waitFor({ timeout: 15_000 });
   assert.equal(await page.locator("#cee-emu-status", { hasText: "läuft" }).count(), 1, "the emulator kept running");
 });
 
-test("unplugging while connected still ends in a state with a way forward", async () => {
+test("unplugging while connected turns the switch off", async () => {
   const page = await open();
   await connect(page);
   await page.evaluate(() => {
@@ -217,7 +208,7 @@ test("unplugging while connected still ends in a state with a way forward", asyn
     out.state = "disconnected";
     window.__ceeSim.access.onstatechange?.({ port: out });
   });
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await switchedOff(page);
   assert.equal(await connected(page).count(), 0);
 });
 
@@ -230,8 +221,7 @@ test("a device whose display cannot be read: the drawing says so instead of stay
   await offer.click();
   await page.getByRole("button", { name: "Trennen und starten" }).click();
   await page.locator("#cee-emu-offer", { hasText: "SYSTEM.VSB" }).waitFor();
-  await go(page, "device");
-  await page.locator("#cee-nav-state #cee-connect").waitFor();
+  await switchedOff(page);
 });
 
 test("a device with the BLECH runtime: keys, pads, the dial and the touchpad of the drawing reach it in order", async () => {

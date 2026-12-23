@@ -77,6 +77,7 @@ jobs:
         with:
           workspaces: src-tauri
           key: android-release
+          save-if: ${{ github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main' }}
       - run: npm ci
       # Tauri's own prebuilt cargo-tauri, as in build-apps.yml.
       - name: Tauri CLI
@@ -110,7 +111,9 @@ jobs:
             > src-tauri/gen/android/keystore.properties
       # Only arm64, as in build-android.yml.
       - name: Build the APK
-        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo tauri android build --apk --target aarch64 --ci
+        run: |
+          NDK_HOME="$ANDROID_NDK_LATEST_HOME" cargo tauri android build --apk --target aarch64 --ci
+          node tools/verify-account-build.mjs
       - name: Check the signature
         id: apk
         env:

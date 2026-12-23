@@ -70,7 +70,7 @@ jobs:
       ref: ${{ github.sha }}
       branch: ${{ github.ref_name }}
       full: true
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
     secrets: inherit
 
   # The ESX-1's check (tools/esx/emu/check.py and the tests with its firmware) on its three files, beside the build.

@@ -45,6 +45,10 @@ class Events:
         """What a page gets first when it starts listening: the status, then what the device shows (a service adds it)."""
         return [("status", self.status)]
 
+    def report(self):
+        """What GET /status answers: the status; a service may add what only a request asks for."""
+        return self.status
+
     def subscribe(self):
         q = queue.Queue(maxsize=256)
         with self.lock:
@@ -153,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         if path == "/status":
-            return self._send(200, self.server.service.status)
+            return self._send(200, self.server.service.report())
         if path == "/events":
             return self._events()
         self.get(path)

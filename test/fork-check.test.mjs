@@ -98,7 +98,11 @@ test("the shared firmware check writes no cache for unmerged code", () => {
   const shared = read(".github/workflows/firmware-check.yml");
   assert.match(shared, /save-cache:\n\s+type: boolean\n\s+default: true/);
   assert.equal([...shared.matchAll(/save-cache: \$\{\{ inputs\.save-cache \}\}/g)].length, 4, "every firmware input");
-  assert.match(shared, /if: \$\{\{ always\(\) && !inputs\.full && inputs\.save-cache \}\}\n\s+uses: actions\/cache\/save@v6/);
+  const keep = shared.slice(shared.indexOf("\n  task-cache-save:\n"), shared.indexOf("\n  join:\n"));
+  assert.match(keep, /if: \$\{\{ always\(\) && needs\.plan\.result == 'success' && !inputs\.full && inputs\.save-cache \}\}/);
+  assert.equal([...shared.matchAll(/actions\/cache\/save@v6/g)].length, 1, "one task cache save");
+  assert.match(keep, /actions\/cache\/save@v6/);
+  assert.match(shared, /if: \$\{\{ always\(\) && !inputs\.full && inputs\.save-cache \}\}\n\s+uses: actions\/upload-artifact@v7\n\s+with:\n\s+name: task-done-/);
   assert.equal([...shared.matchAll(/save: \$\{\{ inputs\.save-cache \}\}/g)].length, 3, "every Blackfin worker");
   assert.match(read(".github/actions/dsp-worker/action.yml"), /inputs\.build == 'true' && inputs\.save == 'true'/);
   assert.match(read(".github/actions/firmware-input/action.yml"), /cache: \$\{\{ inputs\.save-cache == 'true' && 'npm' \|\| '' \}\}/);

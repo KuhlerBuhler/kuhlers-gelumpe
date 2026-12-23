@@ -34,18 +34,19 @@ import { supportPage } from "./support.mjs";
 import { seenBefore, startPage } from "./start.mjs";
 import { changelogPage } from "./changelog.mjs";
 import { discordPage } from "./discord.mjs";
+import { accountPage } from "./account.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
 import { baukastenPage } from "./baukasten.mjs";
-import { scriptsPanel } from "./scripts.mjs";
+import { scriptsPanel, renderThumb } from "./scripts.mjs";
 import { Terminal } from "../../src/terminal.mjs";
 import { loadBlechSet } from "../../src/patcher.mjs";
 import { hasBlechSysex, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { patchesPresent, selectFor } from "../../src/patch.mjs";
 import { sharedProbe } from "./probe.mjs";
 import { watchForUpdate, showNews } from "./update.mjs";
-import { apply as applySettings, get as setting, holdAutoConnect, reducedMotion, releaseAutoConnect, settingsButton, settingsPage } from "./settings.mjs";
+import { apply as applySettings, get as setting, reducedMotion, settingsButton, settingsPage } from "./settings.mjs";
 import { toast, toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { t } from "./i18n.mjs";
@@ -390,11 +391,9 @@ async function startAfterDisconnect(device, emulator) {
 /** Pages that share one navbar title: a switch goes between the emulator and the real device. */
 const MODES = { emu: true, device: true };
 
-/** Navbar: the title of the open page, and whether a device is connected, as words. */
+/** Navbar: the title of the open page and the controls the pages put into it. */
 function navbar({ onMode }) {
   let page = "start";
-  let connectButton = null;
-  let device = false;
   let emuAction = null;
   let cardButton = null;
   let cardStatus = null;
@@ -403,7 +402,7 @@ function navbar({ onMode }) {
   let baukastenActions = [];
   const trails = {};
   const homes = {};
-  // One switch: off is the emulator, on the real device. onMode answers false when the device cannot be chosen.
+  // One switch: off is the emulator, on the real device and its connection. onMode answers false when the device cannot be chosen.
   const modeSwitch = $("#cee-mode-switch");
   const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
   modeSwitch.addEventListener("change", () => {
@@ -437,21 +436,15 @@ function navbar({ onMode }) {
           : el("span", { className: "cee-crumb", textContent: text });
       }));
     }
-    // On the device page the navbar carries the device panel's button (it moves there from the page, so its handlers
-    // stay): connect while no device is attached, disconnect with the words "Gerät verbunden" once one is.
-    const link = connectButton ? [connectButton] : [];
     // The emulator's card, its folder and its own window are the rows of the SD card menu.
     $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
-    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : page !== "device" ? [] : device ? [el("span", { className: "cee-nav-fact", textContent: t("app.connected") }), ...link] : link;
+    const state = page === "emu" ? [cardStatus].filter(Boolean) : page === "console" ? [consoleAction].filter(Boolean) : page === "scripts" ? pluginActions : page === "baukasten" ? baukastenActions : [];
     $("#cee-nav-state").replaceChildren(...state);
   }
   return {
     page(id) { page = id; render(); },
-    device(on) { device = on; render(); },
-    /** The device panel's connect and disconnect button. */
-    connect(node) { connectButton = node; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
     emu(node) { emuAction = node; render(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
@@ -593,6 +586,7 @@ function boot() {
   fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
+  const account = accountPage($("#cee-account"));
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
@@ -608,16 +602,23 @@ function boot() {
     else if (!wasOn) recordPage(areas?.current);
   });
   // Picking the mode that is open already changes nothing; ui.tabs would show the empty device panel instead of the drawing.
-  // The mode picked in the navbar menu, kept across starts: only "Echtes Gerät" connects to a plugged-in Electribe by
-  // itself, with "Emulator" the device on the cable is left alone.
+  // The switch "Echtes Gerät" is the connection: on while a real Electribe is connected (or the app connects to it),
+  // off while none is. `want` is how it was last turned by hand, and every start begins off: once on, the app connects
+  // by itself whenever the Electribe comes back ("Automatisch verbinden"), also after a pull turned the switch off.
   let mode = "emu";
-  try { if (localStorage.getItem("cee.mode") === "device") mode = "device"; } catch { /* blocked: the emulator stays the mode */ }
+  let want = "emu";
   const pickMode = id => {
-    mode = id;
-    try { localStorage.setItem("cee.mode", id); } catch { /* blocked: the choice holds until the page closes */ }
-    if (id === "device") device.chosen();
+    mode = want = id;
+    if (id === "device") return device.chosen();
     // The panel shows and drives the emulator only: a real device's mirror and inputs belong to "Echtes Gerät".
     else device.leaveReal();
+  };
+  /** A real Electribe connected (also by itself) or went away: the switch and the page follow, the hand choice stays. */
+  const onReal = on => {
+    const next = on ? "device" : "emu";
+    if (mode === next) return;
+    mode = next;
+    if (areas?.current === (on ? "emu" : "device")) areas.select(next, { focus: false });
   };
   const onMode = id => {
     // Nothing on the cable: stay on the emulator. "unknown" (MIDI not granted yet) passes, the connect button asks for it.
@@ -627,12 +628,12 @@ function boot() {
   };
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
+  const accountButton = $("#cee-account-button");
+  accountButton.addEventListener("click", () => { areas?.select("account"); drawer.close(); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
-  // The right end of the navbar: the USB state (a click leads to the device page), then on the emulator and the device
-  // page the mode switch and, on the emulator, the SD card menu.
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"));
+  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), accountButton);
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
@@ -661,6 +662,7 @@ function boot() {
   let splash = null;
   let start = null;
   let scripts = null;
+  let patcher = null;
   // One session on the emulator's port, shared by the effect editor's probe and the terminal's rehearsal.
   const probe = sharedProbe(() => emulator?.port, () => emulator?.lack("sysex") ?? null);
   let restrictNow = () => {};
@@ -668,19 +670,16 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
     probe,
     usb,
-    auto: () => mode === "device" && setting("autoConnect"),
+    auto: () => want === "device" && setting("autoConnect"),
     diagnose: () => { areas?.select("settings"); $("#cee-midi")?.scrollIntoView({ block: "start" }); $("#cee-midi-rescan")?.focus({ preventScroll: true }); },
-    onLink: on => nav.device(on),
-    autoOff: holdAutoConnect,
-    autoOn: releaseAutoConnect,
+    onReal,
   });
-  nav.connect(device.button);
   // "Echtes Gerät" shows the emulator's Electribe drawing; the connection controls sit above it in that mode only.
   $("#cee-emu").before($("#cee-device"));
   $("#cee-device").hidden = true;
@@ -720,6 +719,7 @@ function boot() {
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
+      accountButton.setAttribute("aria-current", id === "account" ? "page" : "false");
       startPages.select(id);
       $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
@@ -727,23 +727,30 @@ function boot() {
       if (id === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
       // The Emulator tab opens the mode that is kept: with "Echtes Gerät" chosen, that is the device page (switch on), never the emulator page with a device behind it.
       if (id === "emu" && mode === "device") { queueMicrotask(() => { if (mode === "device") areas.select("device", { focus: false }); }); return; }
+      // The device page shows a connected Electribe only: reached by its address without one, the emulator opens.
+      if (id === "device" && mode !== "device") { queueMicrotask(() => { if (mode !== "device") areas.select("emu", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
+      if (id === "account") void account.opened();
       if (id === "start") start?.opened();
     },
   }) : null;
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
   if (areas) {
     nav.page(areas.current);
+    accountButton.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");
     if (areas.current === "discord") discord.opened();
+    if (areas.current === "account") void account.opened();
     $("#cee-tab-emu").toggleAttribute("data-active", areas.current === "device");
     $("#cee-device").hidden = areas.current !== "device";
     if (areas.current === "device") { $("#cee-area-emu").hidden = false; $("#cee-area-device").hidden = true; }
+    // No Electribe is connected at the start: the switch is off, so the emulator opens; it turns on once one connects.
+    if (areas.current === "device") areas.select("emu", { focus: false });
   }
   // The tab list stands vertically and skips the hidden tab; ui.tabs would walk into it.
   $("#cee-areas").addEventListener("keydown", e => {
@@ -821,24 +828,28 @@ function boot() {
   sd = sdcardPanel(cardBar(nav), emulator, { bar: true });
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");
-  // A start on the Emulator page with "Echtes Gerät" kept from before: the page decides, the device on the cable is left alone.
-  if (areas?.current === "emu" && mode !== "emu") { mode = "emu"; try { localStorage.setItem("cee.mode", "emu"); } catch { /* blocked: held until the page closes */ } }
   // The folder the patcher named for its last copy, for the Rettung page; it lasts until the app closes.
   let target = null;
   // The patcher's last red test, for Blechy; it lasts until the app closes, a passed test clears it.
   let tested = null;
-  patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
+  patcher = patcherPage($("#cee-patcher"), { emulator, show: id => areas?.select(id), session: () => device.session ?? null, usbState: () => usb.state, connect: () => pickMode("device"), onTarget: folder => { target = folder; start?.done(); }, onTest: failure => { tested = failure; } });
   // A session on the emulator's port is no Electribe, so the Rettung page only asks one on a cable.
   const cabled = () => (device.session && device.session.port !== emulator?.port && !device.session.sender.disconnected ? device.session : null);
-  start = startPage($("#cee-start-page"), { storage, session: cabled, emulator: () => emulator });
-  usb.subscribe(() => start.sessionChanged());
+  start = startPage($("#cee-start-page"), {
+    storage, session: cabled, emulator: () => emulator, drawPlugin: renderThumb,
+    openTry: (kind, id) => {
+      areas?.select(kind === "plugin" ? "scripts" : "baukasten");
+      (kind === "plugin" ? scripts : baukasten).open(id);
+    },
+  });
+  usb.subscribe(() => { start.sessionChanged(); patcher?.update(); });
   rescuePage($("#cee-rescue"), {
     hardware: () => cabled()?.hardware?.() ?? null,
     firmware: () => (cabled()?.device?.blech ? "blech" : null),
     target: () => target,
     test: () => tested,
     read: {
-      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP, agent: navigator.userAgent }), mode),
+      midi: async () => midiVerdict(await collectMidi({ transport, permissions: navigator.permissions, usb: usb.state, app: window.__GELUMPE_APP ?? window.__GELUMPE_MOBILE, agent: navigator.userAgent }), mode),
       version: () => checkVerdict(window.__GELUMPE_APP?.version),
     },
   });

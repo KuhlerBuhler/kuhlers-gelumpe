@@ -12,10 +12,10 @@ import { createAutoConnect } from "./auto-connect.mjs";
 
 /**
  * `usb`, `auto` and `diagnose`: the USB watch, whether to connect by itself, and how to open the MIDI report.
- * `onLink`: whether a session runs, at once when that changes. `autoOff` and `autoOn`: the button's disconnect switches
- * connecting by itself off (true when it did), its connect back on.
+ * `onLink`: whether a session runs, at once when that changes. `onReal`: true when a real Electribe is connected, false
+ * when it is gone again or a try to connect ended without one (the navbar's switch "Echtes Gerät" follows it).
  */
-export function devicePanel(root, { onSession, emulator = () => null, probe, view = () => null, usb = null, auto = () => false, diagnose = () => {}, onLink = () => {}, autoOff = () => false, autoOn = () => {} }) {
+export function devicePanel(root, { onSession, emulator = () => null, probe, view = () => null, usb = null, auto = () => false, diagnose = () => {}, onLink = () => {}, onReal = () => {} }) {
   let session = null;
   const midi = createMidiTransport(window);
   let connection = 0;
@@ -26,7 +26,6 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   const decide = el("div", { className: "cee-decide", id: "cee-decide", role: "alert", hidden: true });
   const facts = el("dl", { className: "cee-facts" });
   const choose = el("div", { className: "ui-field", hidden: true });
-  const button = el("button", { type: "button", className: "btn cee-primary", id: "cee-connect", textContent: t("device.connect") });
   const emuButton = el("button", { type: "button", className: "btn", id: "cee-connect-emu", textContent: t("device.connectEmu"), hidden: true });
   const rehearseState = el("p", { className: "ui-sr-only", id: "cee-rehearse-state", "aria-live": "polite" });
   const ledNote = el("p", { className: "ui-sr-only", id: "cee-led-note", "aria-live": "polite" });
@@ -40,27 +39,12 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   };
   const clear = () => { status.hidden = true; status.replaceChildren(); };
 
-  /** One button: connect while no session runs, disconnect while one does. */
+  /** The switch "Echtes Gerät" in the navbar connects and disconnects; here only whether a session runs. */
   const linked = () => !!session && !session.sender.disconnected;
   function sync() {
-    const on = linked();
-    button.id = on ? "cee-disconnect" : "cee-connect";
-    button.textContent = t(on ? "app.disconnect" : "device.connect");
-    button.classList.toggle("cee-primary", !on);
-    syncButton();
-    onLink(on);
+    onLink(linked());
   }
-
-  // With "Automatisch verbinden" on, connecting by hand only shows while the app cannot do it by itself: MIDI is not
-  // allowed yet (a click asks the browser, so the button says "USB erlauben"), or the automatic series skipped or gave
-  // up. Nothing on the cable or a connect underway: no button. Disconnect always shows.
   let autoConnect = null;
-  function syncButton() {
-    if (linked()) { button.hidden = false; return; }
-    const ask = usb?.state === "unknown";
-    button.textContent = t(ask ? "device.allowUsb" : "device.connect");
-    button.hidden = !ask && !!autoConnect && auto() && (usb.state === "absent" || autoConnect.pending);
-  }
 
   function fact(term, value) {
     facts.append(el("dt", { textContent: term }), el("dd", {}, value));
@@ -195,8 +179,9 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       }
       if (attempt !== connection) { candidate.lost(); await midi.closePort(port); return "skip"; }
       session = candidate;
-      // The button turns now, not once the rehearsal is attached, which can take as long as the emulator boots.
+      // The switch turns now, not once the rehearsal is attached, which can take as long as the emulator boots.
       sync();
+      if (port !== emulator()) onReal(true);
       showDevice(session.device);
       await attachRehearsal();
       if (attempt !== connection) return "skip";
@@ -215,6 +200,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       session = null;
       sync();
       onSession(null);
+      if (port !== emulator()) onReal(false);
       return "failed";
     }
   }
@@ -231,8 +217,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   }
 
   /** Ends the connection to a real device or to the emulator; always possible, also while a request is in flight. `note` follows the message. */
-  async function disconnect({ note = "", hold = true } = {}) {
-    if (hold) autoConnect?.manualDisconnect();
+  async function disconnect({ note = "" } = {}) {
     connection++;
     const lost = session;
     if (!lost) return false;
@@ -255,6 +240,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       ? t("device.disconnected.quarantined")
       : real ? t("device.disconnected") : t("device.disconnected.emu");
     say("neutral", t("device.state.disconnected"), note ? `${text} ${note}` : text);
+    if (real) onReal(false);
     return true;
   }
 
@@ -287,35 +273,37 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
         sync();
         onSession(lost);
         view()?.external(false);
+        onReal(false);
         say("error", t("device.state.disconnected"), t(e.quarantined ? "device.unplugged.quarantined" : "device.unplugged", { detail: e.message ? ` (${e.message})` : "" }));
       }
     };
   }
 
+  /** The switch was turned on: connect, asking for MIDI first when needed. Ending without a device turns it off again. */
   async function connect() {
     autoConnect?.manualConnect();
     if (!midi.supported) {
       say("error", t("device.state.impossible"), t(window.__GELUMPE_MOBILE ? "device.noMidiMobile" : "device.noMidi"));
+      onReal(false);
       return;
     }
     let access;
     try {
-      window.ui?.busy(button, true);
       access = await midi.requestAccess();
     } catch (e) {
       say("error", t("device.state.impossible"), midi.native
         ? t("device.midiFailed", { error: e.message ?? e })
         : t("device.midiDenied"));
+      onReal(false);
       return;
-    } finally {
-      window.ui?.busy(button, false);
     }
     watchPorts(access);
     const ports = electribePorts(access);
     choose.hidden = true;
     choose.replaceChildren();
     if (!ports.length) {
-      say("warn", t("device.state.notFound"), t("device.notFound"));
+      say("warn", t("device.state.notFound"), t(window.__GELUMPE_MOBILE ? "device.notFoundMobile" : "device.notFound"));
+      onReal(false);
       return;
     }
     if (ports.length > 1) {
@@ -360,8 +348,7 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
       ledsOffFor = null;
       ledNote.textContent = displayNote.textContent = "";
     }
-    // Korg's blue firmware keeps its display elsewhere (its RAM map is not measured): nothing to draw from there.
-    if (!s || s.port === emulator() || !s.device?.ram || s.device.build === "synth") return mirrorSoon(MIRROR_IDLE_MS);
+    if (!s || s.port === emulator() || !s.device?.ram) return mirrorSoon(MIRROR_IDLE_MS);
     if (s.busy || s.reserved || document.hidden) return mirrorSoon(MIRROR_GAP_MS);
     mirroring = true;
     mirrorAgain = false;
@@ -417,9 +404,9 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   /** Detection lists ports without opening them; browser permission is never requested here. */
   let seen = false;
   async function detect() {
-    if (session || document.hidden || !midi.supported || (!midi.native && !navigator.permissions)) return;
+    if (session || document.hidden || !midi.supported || (!midi.granted && !navigator.permissions)) return;
     try {
-      if (!midi.native && (await navigator.permissions.query({ name: "midi", sysex: true })).state !== "granted") return;
+      if (!midi.granted && (await navigator.permissions.query({ name: "midi", sysex: true })).state !== "granted") return;
       const found = electribePorts(await midi.requestAccess()).length > 0;
       if (found === seen || session) return;
       seen = found;
@@ -429,15 +416,6 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
   }
   setInterval(detect, 4000);
 
-  button.addEventListener("click", async () => {
-    if (!linked()) {
-      autoOn();
-      await connect();
-      return;
-    }
-    const off = session.port !== emulator() && autoOff();
-    await disconnect({ note: off ? t("device.autoOff") : "" });
-  });
   emuButton.addEventListener("click", () => {
     const port = emulator();
     if (!port?.running) {
@@ -458,13 +436,11 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
     };
     connectPort(port);
   });
-  autoConnect = usb ? createAutoConnect({ usb, attempt: connectQuietly, enabled: auto, toast, diagnose, onChange: () => syncButton() }) : null;
-  usb?.subscribe(() => syncButton());
-  globalThis.window?.addEventListener("cee:setting", e => { if (e.detail?.id === "autoConnect") syncButton(); });
+  autoConnect = usb ? createAutoConnect({ usb, attempt: connectQuietly, enabled: auto, toast, diagnose }) : null;
   clear();
   sync();
   root.replaceChildren(
-    el("div", { className: "actions" }, [button, emuButton]),
+    el("div", { className: "actions" }, [emuButton]),
     rehearseState,
     ledNote,
     displayNote,
@@ -476,15 +452,13 @@ export function devicePanel(root, { onSession, emulator = () => null, probe, vie
 
   return {
     get session() { return session; },
-    /** Connect or disconnect; the navbar shows it on the device page. */
-    button,
     /** The same as the button in this area: connect to the running emulator. */
     connectEmulator: () => emuButton.click(),
-    /** The mode menu chose the real device. */
-    chosen: () => autoConnect?.chosen(),
+    /** The switch "Echtes Gerät" was turned on: connect to the Electribe on the cable, unless one is connected already. */
+    chosen: () => (linked() && session.port !== emulator() ? onReal(true) : connect()),
     disconnect,
-    /** "Emulator" was chosen: a real device's session ends (its display mirror, LEDs and inputs with it); the emulator's own stays. */
-    leaveReal: () => (session && session.port !== emulator() ? disconnect({ hold: false }) : false),
+    /** The switch was turned off: a real device's session ends (its display mirror, LEDs and inputs with it); the emulator's own stays. */
+    leaveReal: () => (session && session.port !== emulator() ? disconnect() : false),
     showDecision,
     /** A firmware came in: a real device still waiting for its rehearsal gets it now. */
     firmwareChanged() {

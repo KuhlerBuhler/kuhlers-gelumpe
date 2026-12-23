@@ -272,6 +272,16 @@ class Boot(unittest.TestCase):
             self.assertNotIn(0x65, device.sent)                # never FILE READ: with bit 31 it reads ORIGINAL.BIN
             self.assertIn(0x75, device.sent)
 
+    def test_put_never_sends_a_plugin_begin_ahead(self):
+        # the firmware loses the name of a PLUGIN BEGIN queued behind a DATA and answers out of range (tools/patch/blech_sysex.py, S_REQ)
+        device = BootDevice(self.system)
+        lk = link(device)
+        ahead = []
+        lk.ahead = lambda message: ahead.append(message)
+        u.boot_put(lk, "Test-A", self.data)
+        self.assertEqual(ahead, [])
+        self.assertEqual(bytes(device.files["Test-A.VSB"]), self.data)
+
     def test_put_on_the_command_line_takes_a_whole_vsb(self):
         device = BootDevice(self.system)
         vsb = bytes((i * 5) & 255 for i in range(u.VSB_SIZE))
