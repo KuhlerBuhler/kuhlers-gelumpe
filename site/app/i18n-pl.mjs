@@ -1699,6 +1699,7 @@ export default {
   "patcher.patch.voiceRefresh": "Mniejsze obciążenie procesora, gdy gra wiele partów",
   "patcher.patch.eggSample": "Sample 500 z easter egga",
   "patcher.patch.tubeCurve": "Krzywa lampowa na wyjściu",
+  "patcher.patch.ifxQuiet": "Odpoczynek DSP dla cichych partii i wyłączonego IFX",
   "patcher.patch.version": "Wersja BLECHTRIBE w menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE odrzuca niekompletny SYSTEM.VSB",
   "patcher.usbName": "Nazwa urządzenia: Electribe 3",

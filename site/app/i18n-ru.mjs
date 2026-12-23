@@ -1699,6 +1699,7 @@ export default {
   "patcher.patch.voiceRefresh": "Меньше нагрузка на процессор, когда звучит много партий",
   "patcher.patch.eggSample": "Сэмпл 500 из пасхалки",
   "patcher.patch.tubeCurve": "Ламповая кривая на выходе",
+  "patcher.patch.ifxQuiet": "Отдых DSP для тихих партий и выключенного IFX",
   "patcher.patch.version": "Версия BLECHTRIBE в меню (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE отклоняет неполный SYSTEM.VSB",
   "patcher.usbName": "Имя устройства: Electribe 3",

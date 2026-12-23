@@ -1742,6 +1742,7 @@ export default {
   "patcher.patch.voiceRefresh": "Weniger Rechenlast, wenn viele Parts klingen",
   "patcher.patch.eggSample": "Sample 500 des Ostereis",
   "patcher.patch.tubeCurve": "Röhrenkurve am Ausgang",
+  "patcher.patch.ifxQuiet": "DSP-Ruhe für stille Parts und IFX aus",
   "patcher.patch.version": "BLECHTRIBE-Version im Menü (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE lehnt eine unvollständige SYSTEM.VSB ab",
   "patcher.usbName": "Gerätename: Electribe 3",

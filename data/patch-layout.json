@@ -1098,13 +1098,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109272,
+        "length": 110980,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
         "length": 14832,
         "size": 14848
+      },
+      "iq_payload": {
+        "at": "0xC01D8000",
+        "length": 1048,
+        "size": 2048
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1228,8 +1233,8 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 560,
-        "size": 560
+        "length": 400,
+        "size": 400
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1240,6 +1245,11 @@
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
+      },
+      "state_more17": {
+        "at": "0xC018FE54",
+        "length": 160,
+        "size": 160
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1303,13 +1313,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 101316,
+        "length": 103024,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
         "length": 9952,
         "size": 14848
+      },
+      "iq_payload": {
+        "at": "0xC01D8000",
+        "length": 1048,
+        "size": 2048
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1433,8 +1448,8 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 1988,
-        "size": 1988
+        "length": 1828,
+        "size": 1828
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1445,6 +1460,11 @@
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
+      },
+      "state_more16": {
+        "at": "0xC018FE54",
+        "length": 160,
+        "size": 160
       },
       "state_more22": {
         "at": "0xC0188A00",
@@ -1513,13 +1533,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109272,
+        "length": 110980,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
         "length": 14832,
         "size": 14848
+      },
+      "iq_payload": {
+        "at": "0xC01D8000",
+        "length": 1048,
+        "size": 2048
       },
       "blechy_block": {
         "at": "0xC0184000",
@@ -1643,8 +1668,8 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 560,
-        "size": 560
+        "length": 400,
+        "size": 400
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1655,6 +1680,11 @@
         "at": "0xC018FEF8",
         "length": 8,
         "size": 8
+      },
+      "state_more17": {
+        "at": "0xC018FE54",
+        "length": 160,
+        "size": 160
       },
       "state_more22": {
         "at": "0xC0188A00",

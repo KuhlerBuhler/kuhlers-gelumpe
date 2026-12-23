@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def build(binutils):
     source = ROOT / 'tools/patch/ifx_quiet_dsp.s'
-    output = dict(sourceSha256=hashlib.sha256(source.read_bytes()).hexdigest())
+    output = dict(sourceSha256=hashlib.sha256(source.read_bytes().replace(b'\r\n', b'\n')).hexdigest())
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for name, cave in (('red', 0xFFA0B89C), ('blue', 0xFFA0B684)):

@@ -14,7 +14,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / 'tools' / 'patch'), str(Path(__file__).par
 
 from tools.patch import ifx_quiet_dsp, script_hooks
 from dsp_model import DspModel
-from firmware import identify
+from firmware import ProfileError, identify
 from machine import load_flash
 from splash_cases import Dev
 import lifetime
@@ -24,7 +24,10 @@ IMAGE = 0xC0000000
 
 
 def has_hooks(payload):
-    build = identify(payload).build
+    try:
+        build = identify(payload).build
+    except ProfileError:
+        return False
     marker, expected = ifx_quiet_dsp.arm_marker(build)
     note = 0xC0085B80 if build == 'synth' else 0xC0098604
     branch = struct.unpack_from('<I', payload, note - IMAGE)[0]

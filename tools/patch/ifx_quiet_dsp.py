@@ -49,7 +49,8 @@ def jump(at, destination):
 
 def own_code(build):
     compiled = json.loads((HERE / 'ifx_quiet_dsp-code.json').read_text())
-    if compiled['sourceSha256'] != hashlib.sha256((HERE / 'ifx_quiet_dsp.s').read_bytes()).hexdigest():
+    source = (HERE / 'ifx_quiet_dsp.s').read_bytes().replace(b'\r\n', b'\n')   # a Windows checkout has CRLF
+    if compiled['sourceSha256'] != hashlib.sha256(source).hexdigest():
         raise ValueError('rebuild the IFX DSP code after changing its assembly source')
     return compiled['blue' if build == 'synth' else 'red']
 

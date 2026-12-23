@@ -105,6 +105,7 @@ const PATCH_LABELS = {
   "init-pattern": "features.initPattern.title",
   "stereo-pad": "features.stereoPad.title",
   "tube-curve": "patcher.patch.tubeCurve",
+  "ifx-quiet": "patcher.patch.ifxQuiet",
   "ht-osc": "features.htOsc.title",
   "grooves-scales": "features.groovesScales.title",
   "beat-eighth": "features.beatEighth.title",

@@ -1699,6 +1699,7 @@ export default {
   "patcher.patch.voiceRefresh": "Less processor load when many parts sound",
   "patcher.patch.eggSample": "The Easter egg's sample 500",
   "patcher.patch.tubeCurve": "Tube curve on the output",
+  "patcher.patch.ifxQuiet": "DSP rest for silent parts and IFX off",
   "patcher.patch.version": "BLECHTRIBE version in the menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE refuses an incomplete SYSTEM.VSB",
   "patcher.usbName": "Device name: Electribe 3",

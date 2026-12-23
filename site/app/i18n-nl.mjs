@@ -1699,6 +1699,7 @@ export default {
   "patcher.patch.voiceRefresh": "Minder processorbelasting als veel parts klinken",
   "patcher.patch.eggSample": "Sample 500 van het paasei",
   "patcher.patch.tubeCurve": "Buizencurve op de uitgang",
+  "patcher.patch.ifxQuiet": "DSP-rust voor stille parts en IFX uit",
   "patcher.patch.version": "BLECHTRIBE-versie in het menu (BLECH > VERSION)",
   "patcher.patch.updateGuard": "SOFTWARE UPDATE weigert een onvolledige SYSTEM.VSB",
   "patcher.usbName": "Apparaatnaam: Electribe 3",
