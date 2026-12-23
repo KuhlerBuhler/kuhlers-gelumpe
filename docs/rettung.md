@@ -319,7 +319,7 @@ meldet, in fünf Gruppen (`testGroup` und `testFailure` in `data/rescue.mjs`, di
 |---|---|---|
 | Patchen | kein Bericht, `patcher.patch.failed` (`src/patch.mjs`) | An einer Patch-Stelle stehen andere Bytes als in Korgs 2.02 oder Hacktribe 2.02 |
 | Start | `header`, `dsp_stream`, `start_phase` | Ein Patch hat etwas geändert, das beim Einschalten läuft |
-| Rettungswege | `boot:*`, `update_offer`, `panel_update`, `start_mode:*`, `kill_switch`, `dsp_boot_once` | Der Start oder ein Rettungsweg geht nicht mehr |
+| Rettungswege | `boot:*`, `update_offer`, `panel_update`, `start_mode:*`, `kill_switch`, `dsp_boot_once`, `boot_crashed` | Der Start oder ein Rettungsweg geht nicht mehr |
 | Funktion | Kennung mit Präfix eines Fall-Moduls, `menu:`, `pswitch:` usw. (`TEST_AREAS`) | Ein Fall von BLECHTRIBE ist rot |
 | Lauf | der Emulator startet nicht oder antwortet nicht | Die Datei kann nichts dafür |
 

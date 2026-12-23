@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+import check_stop
 import lifetime
 
 HARD_EXIT_S = 10
@@ -257,6 +258,7 @@ def leave_on_signals():
     def leave(*_):
         # If the way out hangs (a stuck machine thread), do not stay behind as a process nobody owns.
         hard_exit()
+        check_stop.request()               # the exit waits for the workers of a running check
         # A second signal, such as "stop" tapped twice or Ctrl+C passed on by the starter, must not break off the save below.
         for name in ("SIGINT", "SIGTERM", "SIGHUP"):
             if hasattr(signal, name):

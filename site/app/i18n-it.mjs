@@ -1926,6 +1926,7 @@ export default {
   "patcher.checkName.updateOffer": "Richiesta di aggiornamento",
   "patcher.checkName.panelUpdate": "Aggiornamento del pannello",
   "patcher.checkName.killSwitch": "Interruttore di emergenza (EXIT all'accensione)",
+  "patcher.checkName.bootCrashed": "Avvio senza blocchi né riavvii",
   "patcher.checkName.startPhase": "Fase di avvio inalterata",
   "patcher.checkName.startPhaseExceptions": "Modifiche consentite nella fase di avvio",
   "patcher.checkName.verified": "Già controllato",

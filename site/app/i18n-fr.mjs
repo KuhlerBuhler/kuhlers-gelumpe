@@ -1927,6 +1927,7 @@ export default {
   "patcher.checkName.updateOffer": "Proposition de mise à jour",
   "patcher.checkName.panelUpdate": "Mise à jour du panneau",
   "patcher.checkName.killSwitch": "Coupe-circuit (EXIT à l'allumage)",
+  "patcher.checkName.bootCrashed": "Démarrage sans plantage ni redémarrage",
   "patcher.checkName.startPhase": "Phase de démarrage inchangée",
   "patcher.checkName.startPhaseExceptions": "Changements autorisés dans la phase de démarrage",
   "patcher.checkName.verified": "Déjà vérifié",

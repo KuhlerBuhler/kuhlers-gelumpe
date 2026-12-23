@@ -1927,6 +1927,7 @@ export default {
   "patcher.checkName.updateOffer": "Pergunta de atualização",
   "patcher.checkName.panelUpdate": "Atualização do painel",
   "patcher.checkName.killSwitch": "Interruptor de emergência (EXIT ao ligar)",
+  "patcher.checkName.bootCrashed": "Arranque sem falha nem reinício",
   "patcher.checkName.startPhase": "Fase de arranque inalterada",
   "patcher.checkName.startPhaseExceptions": "Alterações permitidas na fase de arranque",
   "patcher.checkName.verified": "Já verificado",

@@ -657,7 +657,9 @@ Die ganze Emulation läuft in einem Thread, sie kann also höchstens einen Kern 
 die Anzeige dann rund 25 bis 30 %. Schneller wird sie nur, wenn sie je Gerätesekunde weniger rechnet.
 
 - Die Schleife in C liefert denselben Zustand wie die in Python, bis auf das letzte Bit der Gerätezeit: `test_arm_core.py`
-  vergleicht beide an zufälligen Registerzugriffen, ohne Firmware. `check.py` und die Fälle nutzen diese genaue Fassung.
+  vergleicht beide an zufälligen Registerzugriffen, ohne Firmware. Die Fälle in `check.py` nutzen diese genaue Fassung.
+- Die Startwege in `check.py` laufen mit der Python-Schleife (`bootmap.Probe` ist eine Unterklasse). Welche Bytes des Abbilds sie
+  lesen, merkt sich ein Haken in C (`arm_tick.c`); `GELUMPE_ARM_TICK=python` nimmt dafür und für die Befehlsuhr die Python-Fassung.
 - Der Dienst der App (`server.py`) schaltet mit `Machine.slices_by_block()` auf Scheiben um, die zwischen zwei Code-Blöcken enden
   statt auf den Befehl genau. Berechnet wird die Zeit der Befehle, die wirklich liefen, ein Interrupt kommt höchstens einen Block später.
   Mit der genauen Fassung ist das nicht mehr bitgleich, zwei gleiche Läufe sind es untereinander.
@@ -903,15 +905,15 @@ mit Fehlertext.
 
 ### Startphase und Prüfung vor dem Export
 
-`bootmap.py` bootet eine VSB auf 17 Startwegen (normal, Update-Abfrage,
+`bootmap.py` bootet eine VSB auf 16 Startwegen (normal, Update-Abfrage,
 Panel-Update, jeder Startmodus, Notschalter) und listet den Code, der bis
 zum ersten Hauptbildschirm läuft, und die Bytes des Abbilds, die dabei
 gelesen werden. Die Startphase endet genau dort, wo die Firmware den
-Hauptbildschirm setzt, nicht erst am Ende der 20-ms-Zeitscheibe, in der das
+Hauptbildschirm setzt, nicht erst am Ende der 2-ms-Zeitscheibe, in der das
 passiert: Code, der erst auf dem Hauptbildschirm läuft (etwa der Bildhaken der
 Skript-Laufzeit hinter seinem Tor), zählt nicht mit, egal wie der Bildtakt zum
 Hauptbildschirm liegt. `check.py` macht daraus die Prüfung für eine gepatchte
-Kopie: alle Startwege müssen ankommen, und kein geändertes Byte darf in
+Kopie: alle Startwege müssen ankommen, ohne Absturz und ohne Neustart durch den Watchdog, und kein geändertes Byte darf in
 Code oder Daten der Startphase liegen, außer Daten, die die Karte kennt
 (`--allow`, etwa das Startbild). Ein Lauf dauert rund anderthalb Minuten.
 

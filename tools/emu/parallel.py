@@ -267,13 +267,12 @@ def run_tasks(tasks, data, jobs=None, on_done=None, cache=None, on_queue=None, o
                 if keep:
                     taskcache.note_durations(seconds)
             return out
-    except (BrokenExecutor, NotImplementedError):
+    except (BrokenExecutor, NotImplementedError) as error:
         # Workers that cannot start (a frozen build without worker support) end the pool at once, and a platform without
         # semaphores has no pool at all: do it in this process.
         rest = [i for i in todo if out[i] is None]
-        left = run_tasks([tasks[i] for i in rest], data, 1, None, cache, on_metrics=on_metrics)
+        print(f"Prüfung ohne Helfer: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+        left = run_tasks([tasks[i] for i in rest], data, 1, on_done and (lambda j, value: on_done(rest[j], value)), cache, on_metrics=on_metrics)
         for i, value in zip(rest, left):
             out[i] = value
-            if on_done:
-                on_done(i, value)
         return out

@@ -267,7 +267,7 @@ class ServiceTest(unittest.TestCase):
         import bootcache
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
         self.request("POST", "/start", body=b"{}")
-        m, moved = self.machines[-1], {}
+        m, moved, saved, saves = self.machines[-1], {}, {}, []
 
         def steps_within(seconds):
             before, end = m.steps, time.monotonic() + seconds
@@ -278,6 +278,7 @@ class ServiceTest(unittest.TestCase):
         def checker(*args, boot_flash=None, progress=None):
             time.sleep(0.2)
             moved[self.emu.pause_for_check] = steps_within(0.3 if self.emu.pause_for_check else 20)
+            saved[self.emu.pause_for_check] = len(saves)
             bootcache._memory[("test", "x")] = b"snapshot"
             return {"ok": True, "checks": []}
 
@@ -286,7 +287,9 @@ class ServiceTest(unittest.TestCase):
         self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
         self.assertIn(("test", "x"), bootcache._memory)
         self.emu.pause_for_check = True
-        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        with unittest.mock.patch.object(self.emu, "save_flash", saves.append):
+            self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertGreater(saved[True], 0, "the flash is on disk before the check")
         self.assertGreater(moved[False], 0, "on the desktop it runs on")
         self.assertEqual(moved[True], 0)
         self.assertEqual(bootcache._memory, {})

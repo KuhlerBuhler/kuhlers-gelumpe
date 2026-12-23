@@ -1927,6 +1927,7 @@ export default {
   "patcher.checkName.updateOffer": "Updatevraag",
   "patcher.checkName.panelUpdate": "Paneelupdate",
   "patcher.checkName.killSwitch": "Noodschakelaar (EXIT bij het inschakelen)",
+  "patcher.checkName.bootCrashed": "Start zonder crash of herstart",
   "patcher.checkName.startPhase": "Startfase ongewijzigd",
   "patcher.checkName.startPhaseExceptions": "Toegestane wijzigingen in de startfase",
   "patcher.checkName.verified": "Al gecontroleerd",
