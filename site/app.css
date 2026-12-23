@@ -3892,6 +3892,11 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-text-primary);
 }
 
+/* Zubehör (accessories.mjs): what to look out for, set like the line above. */
+.ui-card .cee-accessory-care {
+  color: var(--color-text-primary);
+}
+
 /* Which Electribe has it, at the foot of the card: a chip each, drawn in the colour of its case. */
 .cee-feature-where {
   display: flex;

@@ -49,6 +49,7 @@ const KEYED = [
   "data/script/names.mjs",
   "data/news.mjs",
   "data/rescue.mjs",
+  "data/accessories.mjs",
   "src/finding.mjs",
   "src/rules.mjs",
   "src/gain.mjs",
