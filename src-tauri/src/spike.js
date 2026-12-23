@@ -15,7 +15,13 @@ addEventListener("load", async () => {
   await step("Ohne Schlüssel (401)", async () => { const s = (await status(a, {})).status; if (s !== 401) throw s; return s; });
   await step("Falscher Schlüssel (401)", async () => { const s = (await status(a, { "X-Emu-Token": "x" })).status; if (s !== 401) throw s; return s; });
   await step("Zweiter Start, gleicher Dienst", async () => { const b = await call("emulator_start"); if (b.port !== a.port) throw "anderer Port"; return b.port; });
-  await step("Beenden", async () => { await call("emulator_stop"); for (let i = 0; i < 100; i++) { try { await status(a, { "X-Emu-Token": a.token }); } catch { return "beendet"; } await new Promise(r => setTimeout(r, 100)); } throw "läuft noch"; });
-  await step("Neustart", async () => { a = await call("emulator_start"); return "Port " + a.port; });
-  say("\nFertig. Der Dienst endet 60 s nach der letzten Nutzung von selbst, die Benachrichtigung verschwindet dann.");
+  const gone = async seconds => { for (let i = 0; i < seconds * 10; i++) { try { await status(a, { "X-Emu-Token": a.token }); } catch { return "beendet"; } await new Promise(r => setTimeout(r, 100)); } throw "läuft noch"; };
+  for (let n = 1; n <= 5; n++) {
+    await step("Beenden " + n, async () => { await call("emulator_stop"); return gone(10); });
+    await step("Neustart " + n, async () => { a = await call("emulator_start"); return "Port " + a.port; });
+  }
+  say("\nBitte noch gut eine Minute offen lassen ...");
+  await step("Ende nach 60 s ohne Nutzung", () => gone(90));
+  await step("Start danach", async () => { a = await call("emulator_start"); return "Port " + a.port; });
+  say("\nFertig.");
 });
