@@ -37,14 +37,14 @@ class Payload(unittest.TestCase):
 
     def test_effect_dispatcher_returns_through_the_replaced_instructions(self):
         for build in ('hacktribe', 'stock', 'synth'):
-            # ASTAT = [SP++]; R0 = P1; P0 = [P2++]; RTS
-            self.assertIn(bytes.fromhex('2601' + '41305090' + '1000'), quiet.effect_dispatcher(build))
+            # R0 = P1; P0 = [P2++]; RTS
+            self.assertIn(bytes.fromhex('41305090' + '1000'), quiet.effect_dispatcher(build))
 
-    def test_loader_entry_jumps_into_the_monitor_cave_and_back(self):
+    def test_loader_entry_jumps_into_the_effect_cave_and_back(self):
         for build in ('hacktribe', 'stock', 'synth'):
             target = quiet.target(build)
             dispatch, background = quiet.loader_entries(build)
-            self.assertTrue(target['monitor_cave'] <= dispatch < target['monitor_cave'] + len(quiet.monitor_dispatcher(build)))
+            self.assertTrue(target['effect_cave'] <= dispatch < target['effect_cave'] + len(quiet.effect_dispatcher(build)))
             self.assertTrue(quiet.CODE + 8 <= background < quiet.CODE + len(quiet.payload(build)))
             self.assertEqual(branch_target(target['loader'], quiet.jump(target['loader'], dispatch)), dispatch)
             self.assertEqual(quiet.jump(target['loader'], dispatch)[1] >> 4, 0xE)
@@ -52,10 +52,15 @@ class Payload(unittest.TestCase):
 
     def test_unarmed_loader_continues_after_its_replaced_link(self):
         for build in ('hacktribe', 'stock', 'synth'):
-            loader = quiet.target(build)['loader'] + 4
-            tail = quiet.monitor_dispatcher(build)[-10:]
-            self.assertEqual(tail[:2] + tail[4:6] + tail[8:], bytes.fromhex('08e148e15000'))
-            self.assertEqual(struct.unpack('<H', tail[2:4])[0] | struct.unpack('<H', tail[6:8])[0] << 16, loader)
+            target = quiet.target(build)
+            effect, monitor = quiet.effect_dispatcher(build), quiet.monitor_dispatcher(build)
+            unarmed = target['monitor_cave'] + len(monitor) - 8
+            self.assertEqual(branch_target(target['effect_cave'] + len(effect) - 4, effect[-4:]), unarmed)
+            link, tail = monitor[-8:-4], monitor[-4:]
+            self.assertEqual(link, target['loader_link'])
+            self.assertEqual(tail[1] >> 4, 0xE)
+            self.assertEqual(tail[1] & 0xF, 2)
+            self.assertEqual(branch_target(unarmed + 4, tail), target['loader'] + 4)
 
     def test_branches_wrap_the_address_space_and_refuse_far_targets(self):
         self.assertEqual(branch_target(0x1859C, quiet.call(0x1859C, 0xFFA0B8BC)), 0xFFA0B8BC)

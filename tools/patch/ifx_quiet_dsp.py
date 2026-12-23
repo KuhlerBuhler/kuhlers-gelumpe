@@ -98,7 +98,7 @@ def build_patch(vsb, build):
     code = monitor_dispatcher(build)
     if len(code) > 72:
         raise ValueError('monitor dispatcher exceeds its code area')
-    change(offset(t['monitor_cave'], len(code)), code, 'DSP silence monitor and background loader dispatcher')
+    change(offset(t['monitor_cave'], len(code)), code, 'DSP silence monitor')
     at = offset(t['effect_site'], 4)
     effect = effect_dispatcher(build)
     if vsb[at:at + 4] != EFFECT_SETUP or EFFECT_SETUP not in effect:
@@ -106,7 +106,7 @@ def build_patch(vsb, build):
     if len(effect) > 72:
         raise ValueError('effect dispatcher exceeds its code area')
     change(at, call(t['effect_site'], t['effect_cave']), f"DSP {t['effect_site']:#x}: skip both Insert field calls while IFX ON is 0")
-    change(offset(t['effect_cave'], len(effect)), effect, 'DSP IFX off gate dispatcher')
+    change(offset(t['effect_cave'], len(effect)), effect, 'DSP IFX off gate and background loader dispatchers')
     dispatch, _ = loader_entries(build)
     at = offset(t['loader'], 4)
     if vsb[at:at + 4] != t['loader_link']:

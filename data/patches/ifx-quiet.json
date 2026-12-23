@@ -16,9 +16,9 @@
   },
   {
    "file": 1292868,
-   "bytes": "660109e100a049e1f10149a3010c031849ac510049b1260128e1a800100008e100a048e1f10140e41800000c061808e1b28148e1f101500000e8060008e1a08548e101005000",
-   "expect": "83402bba7307081d5224b12507edfcac1bde174451efeb3cefd4ec43c0e11986",
-   "note": "DSP silence monitor and background loader dispatcher"
+   "bytes": "09e104a149e1f10109e4ccff0ae4c4ff11081110803340440144c9a30ae42f00096407c40a420260000c0a06c9b328e1a800100008e5c0ff500000e8060030e26366",
+   "expect": "03669d52e2d8f68fbdbe330048f1db18f4d3adbe260b3ee1344458c074405e27",
+   "note": "DSP silence monitor"
   },
   {
    "file": 1254494,
@@ -28,13 +28,13 @@
   },
   {
    "file": 1287704,
-   "bytes": "660110e43200d84e000c0518260141305090100010e43100000c08e100a048e1f1010818c0a1000c0510260141305090100040e41800080cea1340915000",
-   "expect": "c5484361ca795488ac163c849e902d8300539edf2648adde48deef513b57a904",
-   "note": "DSP IFX off gate dispatcher"
+   "bytes": "10e43200d84e000c0518413050901000800808e11ca048e1f10111100091000c0b1010e43100000c041841305090100080a6000cfb1b00e5f9ff500040ac400cfd1300e2120a",
+   "expect": "b98bfac48818919006bac9bc6b69c1934be1632eda4cf0a19b6328b4c47fefc1",
+   "note": "DSP IFX off gate and background loader dispatchers"
   },
   {
    "file": 1123840,
-   "bytes": "cfe28f99",
+   "bytes": "cfe2728f",
    "expect": "1f47a907f17a1911e29cfc2548822ba40906590eb46b303241ae24458ec17c31",
    "note": "DSP 0x1859c: clear an Insert field in the background task before IFX ON runs it again"
   },

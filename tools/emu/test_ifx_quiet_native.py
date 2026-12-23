@@ -61,10 +61,23 @@ class Monitor(unittest.TestCase):
         self.assertEqual(self.run_monitor(), 0)
         self.assertEqual(self.run_monitor(part=3), 2)
 
-    def test_monitor_preserves_registers_flags_and_loop_state(self):
+    def test_several_new_parts_restart_together_and_a_cleared_mask_stops_all(self):
+        for part in (0, 2, 5, 15, 7):
+            self.put(quiet.STATE + 0x100 + 4 * part, 240000)
+        self.put(quiet.MASK, 0x8025)
+        for part in (0, 2, 5, 15):
+            self.assertEqual(self.run_monitor(part=part), 1)
+        self.assertEqual(self.run_monitor(part=7), 0)
+        self.assertEqual(self.run_monitor(part=15), 2)
+        self.put(quiet.MASK, 0)
+        for part in (0, 2, 5, 15):
+            self.assertEqual(self.run_monitor(part=part), 0)
+
+    def test_monitor_preserves_registers_and_loop_state(self):
+        # ASTAT is free at the mixer site: the loop writes CC before it reads it again.
         self.put(quiet.MASK, 1)
         names = ['R4', 'R5', 'R6', 'R7', 'P2', 'P3', 'P4', 'P5',
-                 'I0', 'I1', 'M0', 'M1', 'LT0', 'LB0', 'LC1', 'LT1', 'LB1', 'ASTAT']
+                 'I0', 'I1', 'M0', 'M1', 'LT0', 'LB0', 'LC1', 'LT1', 'LB1']
         for i, name in enumerate(names):
             self.dsp.set_register(REG[name], 0x42 + i)
         before = {name: self.dsp.register(REG[name]) for name in names}

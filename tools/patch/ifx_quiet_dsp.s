@@ -1,93 +1,90 @@
 .equ STATE, 0x01f1a000
 .equ VOICES, 0xff900eac
 
+// STATE + 0x14 is the mask the limits below were last built from, STATE + 0x34 the ARM's current mask.
+// STATE + 0x100 + 4 * part counts the part's silent samples, STATE + 0x180 + 4 * part caps it:
+// 240000 while the part's bit is set, 0 otherwise, so a part outside the mask always reads 0.
+// No ASTAT is saved at either hook: both sites only write CC before they read it again (the effect site runs a
+// field call next, the mixer site sets CC at the loop's next compare).
+
 .section .text
 .global payload_start
 payload_start:
     .long effect_gate
-    .long monitor
+    .long monitor_sync
 
-// Entered from monitor_dispatch with the caller's ASTAT on the stack, R1 = the nonzero mask and LC0 = 16 - part.
-// The common case (bit set and seen) runs without a taken branch; the counter saturates with MIN.
-monitor:
-    P0.L = 0xa100;
+// Entered from monitor_dispatch with R1 = the new mask, R2 = the old one. Only R1-R3, P0 and P1 are free.
+// A newly set bit restarts its counter; the caps follow the mask. Then the per-part step runs again.
+monitor_sync:
+    P0.L = 0xa000;
     P0.H = 0x01f1;
-    R2 = LC0;
-    R3 = 16;
-    R2 = R3 - R2;
-    P1 = R2;
-    P1 = P0 + (P1 << 2);
-    R3 = 1;
-    R3 = LSHIFT R3 BY R2.L;
-    R1 = R1 & R3;
-    CC = R1 == 0;
-    IF CC JUMP mask_off;
-    R1 = [P0 - 0xec];
-    R2 = R1 & R3;
+    [P0 + 0x14] = R1;
+    R2 = ~R2;
+    R2 = R1 & R2;
     CC = R2 == 0;
-    IF CC JUMP mask_new;
-mask_same:
-    R1 = [P1];
-    R1 += 1;
+    IF CC JUMP monitor_sync_caps;
+monitor_sync_new:
+    R3 = -R2;
+    R3 = R2 & R3;
+    R2 = R2 ^ R3;
+    // R3 holds one bit below 16, so SIGNBITS gives 30 - part and leaves the high half zero.
+    R3.L = SIGNBITS R3;
+    R3 = -R3;
+    R3 += 30;
+    P1 = R3;
+    P1 = P0 + (P1 << 2);
+    R3 = 0;
+    [P1 + 0x100] = R3;
+    CC = R2 == 0;
+    IF !CC JUMP monitor_sync_new;
+monitor_sync_caps:
+    P1 = 0;
+    CC = R1 == 0;
+    IF CC JUMP monitor_sync_none;
     R2.L = 0xa980;
     R2.H = 3;
+    .irp part, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+    R3 = P1;
+    CC = BITTST(R1, \part);
+    IF CC R3 = R2;
+    [P0 + (0x180 + 4 * \part)] = R3;
+    .endr
+    JUMP monitor_sync_out;
+monitor_sync_none:
+    .irp part, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+    [P0 + (0x180 + 4 * \part)] = P1;
+    .endr
+monitor_sync_out:
+    P0.L = monitor_dispatch;
+    P0.H = monitor_dispatch;
+    JUMP (P0);
+
+// Per part and sample: R0 is the mixed signal, LC0 = 16 - part. Silence counts up to the part's cap, sound resets.
+.section .monitor,"ax"
+.global monitor_dispatch
+monitor_dispatch:
+    P1.L = 0xa104;
+    P1.H = 0x01f1;
+    R1 = [P1 - 0xd0];
+    R2 = [P1 - 0xf0];
+    CC = R1 == R2;
+    IF !CC JUMP monitor_changed;
+    P0 = LC0;
+    P0 = P0 << 2;
+    P1 -= P0;
+    R1 = [P1 + 0x3c];
+    R2 = [P1 + 0xbc];
+    R1 += 1;
     R1 = MIN(R1, R2);
     R2 = 0;
     CC = R0 == 0;
     IF !CC R1 = R2;
-    [P1] = R1;
-    ASTAT = [SP++];
+    [P1 + 0x3c] = R1;
     P0 = 0xa8;
     RTS;
-mask_new:
-    // A newly enabled part starts counting at this sample.
-    R1 = R1 | R3;
-    [P0 - 0xec] = R1;
-    R1 = 1;
-    R2 = 0;
-    CC = R0 == 0;
-    IF !CC R1 = R2;
-    [P1] = R1;
-    ASTAT = [SP++];
-    P0 = 0xa8;
-    RTS;
-mask_off:
-    R1 = [P0 - 0xec];
-    R3 = ~R3;
-    R1 = R1 & R3;
-    [P0 - 0xec] = R1;
-    R1 = 0;
-    [P1] = R1;
-    ASTAT = [SP++];
-    P0 = 0xa8;
-    RTS;
-
-.section .monitor,"ax"
-.global monitor_dispatch
-monitor_dispatch:
-    [--SP] = ASTAT;
-    P1.L = 0xa000;
-    P1.H = 0x01f1;
-    R1 = [P1 + 0x34];
-    CC = R1 == 0;
-    IF CC JUMP monitor_idle;
-    P1 = [P1 + 4];
-    JUMP (P1);
-monitor_idle:
-    [P1 + 0x14] = R1;
-monitor_return:
-    ASTAT = [SP++];
-    P0 = 0xa8;
-    RTS;
-.global loader_dispatch
-loader_dispatch:
-    P0.L = 0xa000;
-    P0.H = 0x01f1;
-    R0 = W[P0 + 0x30] (Z);
-    CC = R0 == 0;
-    IF CC JUMP loader_unarmed;
-    P0.L = background;
-    P0.H = background;
+monitor_changed:
+    // The ARM sends a nonzero mask only after it wrote and verified the entry words.
+    P0 = [P1 - 0x100];
     JUMP (P0);
 loader_unarmed:
     .if SYNTH
@@ -95,50 +92,58 @@ loader_unarmed:
     .else
     LINK 0x18;
     .endif
-    // A pc-relative JUMP.L cannot reach the low loader from L1 (the linker does not wrap the address space).
-    P0.L = (LOADER + 4) & 0xffff;
-    P0.H = (LOADER + 4) >> 16;
-    JUMP (P0);
+    // JUMP.L to LOADER + 4, encoded by hand: the 32-bit address wrap from L1 down to the loader is beyond the linker.
+loader_resume:
+    .short 0xe200 | ((((LOADER + 4) - (MONITOR_CAVE + (loader_resume - monitor_dispatch))) >> 17) & 0xff)
+    .short ((((LOADER + 4) - (MONITOR_CAVE + (loader_resume - monitor_dispatch))) >> 1) & 0xffff)
 
 .section .effect,"ax"
 .global effect_dispatch
-// Word 93 at or above 0x08000000 skips the STATE loads: while a part's off or dirty bit is set the gate pins word 93
-// to 0, and the firmware raises it by one ramp step (0x0728F1AE) a frame after the effect call. Below that, IFX ON
-// without a pending bit still runs the original without the gate.
+// Word 93 at or above 0x08000000 runs the original fields at once. Below that the fields run unless the part is
+// marked off (STATE + 0x1C) or IFX ON (word 92) is 0; those go to the gate once the ARM armed it.
 effect_dispatch:
-    [--SP] = ASTAT;
     R0 = [P2 + 0xc8];
     R0 >>= 27;
     CC = R0 == 0;
     IF CC JUMP effect_dispatch_ramp;
-effect_original:
-    ASTAT = [SP++];
     R0 = P1;
     P0 = [P2++];
     RTS;
+// Shares the STATE base with the ramp path; CC tells the two apart.
+.global loader_dispatch
+loader_dispatch:
+    CC = R0 < R0;
 effect_dispatch_ramp:
+    P0.L = 0xa01c;
+    P0.H = 0x01f1;
+    IF !CC JUMP loader_armed;
+    R0 = [P0];
+    CC = R0 == 0;
+    IF !CC JUMP effect_gate_entry;
     R0 = [P2 + 0xc4];
     CC = R0 == 0;
-    P0.L = 0xa000;
-    P0.H = 0x01f1;
-    IF CC JUMP effect_dispatch_slow;
-    // A dirty bit (STATE + 0x18) is only ever set together with the part's off bit and cleared before it.
-    R0 = [P0 + 0x1c];
-    CC = R0 == 0;
-    IF !CC JUMP effect_dispatch_slow;
-    ASTAT = [SP++];
+    IF CC JUMP effect_dispatch_dry;
+effect_original:
     R0 = P1;
     P0 = [P2++];
     RTS;
-effect_dispatch_slow:
-    R0 = W[P0 + 0x30] (Z);
-    CC = R0 == 1;
-    IF !CC JUMP effect_original;
-    P0 = [P0];
+effect_dispatch_dry:
+    R0 = W[P0 + 0x14] (Z);
+    CC = R0 == 0;
+    IF CC JUMP effect_original;
+effect_gate_entry:
+    P0 = [P0 - 0x1c];
+jump_p0:
     JUMP (P0);
+// STATE + 0x20 holds the background entry once the gate marked a field dirty.
+loader_armed:
+    P0 = [P0 + 4];
+    CC = P0 == 0;
+    IF !CC JUMP jump_p0;
+    JUMP.L loader_unarmed;
 
 .section .text
-// Entered from effect_dispatch with the caller's ASTAT on the stack, P2 = part + 0xAC and LC0 = 16 - part.
+// Entered from effect_dispatch with P2 = part + 0xAC and LC0 = 16 - part.
 // The original call clobbers R0-R3 and P0 here, so only those are used; P1 is saved, P2 kept.
 // Words: 92 (P2 + 0xC4) IFX ON target, 93 (+0xC8) its running gain, 94 (+0xCC) the dry gain next to it.
 // STATE + 0x300 + 4 * LC0 mirrors the part's bit in STATE + 0x1C, so a dry field skips with one load.
@@ -158,7 +163,6 @@ effect_gate:
     R0 = [P0];
     CC = R0 == 0;
     IF CC JUMP gate_slow;
-    ASTAT = [SP++];
     JUMP gate_leave_dry;
 gate_slow:
     [--SP] = P1;
@@ -217,6 +221,9 @@ second_empty:
     R0 = [P1 + 0x18];
     R0 = R0 | R3;
     [P1 + 0x18] = R0;
+    R0.L = background;
+    R0.H = background;
+    [P1 + 0x20] = R0;
     R0 = R2 << 2;
     R1 = P1;
     R0 = R0 + R1;
@@ -252,7 +259,6 @@ gate_wait:
     [P2 + 0xcc] = R0;
 gate_dry:
     P1 = [SP++];
-    ASTAT = [SP++];
 gate_leave_dry:
     R0 = 0;
     P0 = 0x20;
@@ -276,7 +282,6 @@ gate_unsupported:
     [P1 + 0x1c] = R0;
 gate_original:
     P1 = [SP++];
-    ASTAT = [SP++];
     R0 = P1;
     P0 = [P2++];
     RTS;

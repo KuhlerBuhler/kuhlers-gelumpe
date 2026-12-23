@@ -16,7 +16,7 @@ def build(binutils):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for name, cave in (('red', 0xFFA0B89C), ('blue', 0xFFA0B684)):
-            constants = dict(SYNTH=int(name == 'blue'), UNIT_BASE=0xFF9007CC,
+            constants = dict(SYNTH=int(name == 'blue'), UNIT_BASE=0xFF9007CC, MONITOR_CAVE=cave,
                              MIX_JOIN=0xFFA01B16 if name == 'blue' else 0xFFA01B9A,
                              LOADER=0x18414 if name == 'blue' else 0x1859C,
                              PART_BASE=0xFF800AA0 if name == 'blue' else 0xFF800B08,
