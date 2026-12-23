@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """The spectrum service behind korg.audio (API 31) on the Sampler builds.
 
 Capture, ring reader, FFT and the column tables come from Spettro by Luigi (GitHub reflectiveboi, PR #429). The runtime

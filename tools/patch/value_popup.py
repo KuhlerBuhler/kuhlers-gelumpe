@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the value-popup patch: a key pressed while the value window of a knob is on the screen closes the window and does
 what it does without the window (docs/hintergrund/display.md, "Werte-Fenster nach einem Regler").
 

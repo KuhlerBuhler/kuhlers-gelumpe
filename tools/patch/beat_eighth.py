@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the beat-eighth patch: a fifth value "8" on the page BEAT of the Pattern menu, steps as eighth notes
 (docs/messungen/2026-10-29-beat-achtel.md).
 

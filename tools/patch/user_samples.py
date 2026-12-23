@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the user samples patch for the blue Electribe 2, Korg's synth firmware 2.02
 (docs/messungen/2026-11-12-blau-sample-import.md, docs/messungen/2026-10-15-synth-samples.md).
 

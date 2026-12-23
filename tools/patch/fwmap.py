@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Where a place of the Sampler firmware 2.02 sits in the blue Electribe 2's (the synth's) 2.02.
 
 Both builds come from the same sources, so most of the code is word for word the same and only sits somewhere else. This

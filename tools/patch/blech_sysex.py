@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the BLECH SysEx patch (docs/messungen/2026-10-15-blech-sysex.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 BLECH's own commands for reading and writing RAM over MIDI, in large blocks, each block with a CRC-32 and an answer that

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the Blechy power-off patch (docs/messungen/2026-10-15-blechy-power-off.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 When the device switches off (the power key held about 2 s, or Auto Power Off), the firmware opens its window 0x1C,

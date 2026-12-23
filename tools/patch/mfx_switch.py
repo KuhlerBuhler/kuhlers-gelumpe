@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the MFX 2 patch (docs/messungen/2026-10-10-mfx-umschalter.md) for firmware 2.02 with Hacktribe.
 
 TOUCH SCALE becomes a second MASTER FX button. MASTER FX puts the touch pad in

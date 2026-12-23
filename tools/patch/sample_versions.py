@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Physical-row tags for verified file entries within one sample collection.
 
 Zero means unregistered. The caller clears tags when replacing the library,

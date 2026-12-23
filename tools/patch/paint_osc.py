@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Reference of DRAW WAVE's render (tools/patch/script_paint_render.s), bit for bit: 128 points drawn on the touchpad become one
 loop of 512 samples on sample 499 (index 498).
 

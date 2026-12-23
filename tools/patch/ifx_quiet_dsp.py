@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """DSP part-silence monitor, loaded once by the BLECH runtime."""
 import argparse
 import hashlib

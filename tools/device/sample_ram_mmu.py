@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Read ARM926 MMU context without changing MMU or data cache configuration.
 
 CPU capture uses the first KiB of the existing scratch window, then restores it.

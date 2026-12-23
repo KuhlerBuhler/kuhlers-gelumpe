@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Connect confirmed sample WRITE and deletion to the checked card catalogue."""
 import hashlib
 

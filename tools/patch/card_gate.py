@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Assembler guards for the card switch, on the Sampler builds also the mounted volume.
 
 The card switch (GPIO 4.1) is what tells a card inserted after the power-on: FatFs mounts the volume lazily, so a Sampler that

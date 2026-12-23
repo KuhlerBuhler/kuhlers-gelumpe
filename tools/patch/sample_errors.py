@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the sample error patch (docs/messungen/2026-10-15-sample-fehler.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 When the firmware loads e2sSample.all (at start, and again for a restore from the card), it stops at the first sample it

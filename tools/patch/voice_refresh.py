@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the voice-refresh patch (rest rate for steady parts, docs/messungen/2026-12-03-voice-refresh.md) for firmware 2.02 red, Hacktribe and Korg's own build.
 
 The VoiceTask's round robin service visits every sounding part in turn, a single one every 0.5 ms: it asks the DSP
