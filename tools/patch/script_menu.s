@@ -8804,7 +8804,7 @@ menu_exit_ue:                    ; out of SAMPLE EDIT's pages: what the dial cha
     mov r3, #M_LEVEL_DU
     str r3, [r2, #M_LEVEL]
     bl menu_du_count
-    sub r0, r0, #1              ; SAMPLE EDIT is the last of our pages there
+    sub r0, r0, #2              ; SAMPLE EDIT is the last but one of our pages there, EXPORT PCM (always built on the blue) the last
     ldr r2, =MENU_STATE
     str r0, [r2, #M_PAGE]
     str r0, [r2, #M_ENTER]
