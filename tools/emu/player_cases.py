@@ -275,7 +275,7 @@ def card_cases(payload, flash=None, png=None):
     box.start()
     dev.run(0.3)
     dev.m.eject_card()
-    ended = box.wait_end(4)
+    ended = box.wait_end(6)                             # the card driver gives up on a read after 4 s
     dev.run(0.1)
     clean = box.healthy()
     heard = bytes(box.dsp.heard).lstrip(b'\0').rstrip(b'\0')
