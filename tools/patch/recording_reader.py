@@ -1,18 +1,21 @@
 """Assemble the task-context recording reader and capture command adapter."""
 from pathlib import Path
 from .arm import assemble
-from . import recording_dsp, synthaddr
+from . import blue_resampling_dsp, recording_dsp, synthaddr
 
 
 def source(build='hacktribe', retarget=True):
     if build not in ('hacktribe', 'stock', 'synth'):
         raise ValueError(f'unknown recording reader build: {build}')
     synth = build == 'synth'
+    tap = (dict(RR_CAPTURE=blue_resampling_dsp.CAPTURE, RR_ENABLE=blue_resampling_dsp.RECORD_ENABLE,
+                RR_MAGIC_ADDRESS=blue_resampling_dsp.RECORD_MAGIC_ADDRESS, RR_MAGIC=blue_resampling_dsp.RECORD_MAGIC,
+                RR_TAP_STATE=blue_resampling_dsp.STATE) if synth else
+           dict(RR_CAPTURE=recording_dsp.CAPTURE, RR_ENABLE=recording_dsp.ENABLE, RR_MAGIC_ADDRESS=recording_dsp.MAGIC_ADDRESS,
+                RR_MAGIC=recording_dsp.MAGIC, RR_TAP_STATE=recording_dsp.STATE))
     constants = dict(RR_HOST=0x60000000, RR_GPIO_IN=0x01E26098, RR_FW_WRITE_RAW=0xC00146B4,
                      RR_FW_GET=0xC0015C98, RR_FW_LOCK=0xC0000D80, RR_FW_UNLOCK=0xC0000CA8,
-                     RR_TICKS=0xC06A292C, RR_CAPTURE=recording_dsp.CAPTURE,
-                     RR_ENABLE=recording_dsp.ENABLE, RR_MAGIC_ADDRESS=recording_dsp.MAGIC_ADDRESS,
-                     RR_MAGIC=recording_dsp.MAGIC, RR_TAP_STATE=recording_dsp.STATE,
+                     RR_TICKS=0xC06A292C, **tap,
                      RR_CHANNELS=1 if synth else 2, RR_HAS_SAMPLING=0 if synth else 1,
                      RR_INFO_HALFWORDS=8 if synth else 22,
                      RR_DSP_STATE=0xFF9031C8 if synth else 0xFF9031D0,

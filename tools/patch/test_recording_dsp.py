@@ -11,39 +11,12 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.dsp import dsp_extract
+from tools.patch import blue_resampling_dsp as blue
 from tools.patch import recording_dsp as rec
 from tools.patch.script_hooks import runtime_profile
 
 
 class RecordingDspTests(unittest.TestCase):
-    def test_synth_stream_has_its_own_mono_profile_and_authenticated_append(self):
-        stream_start, length, final, length_word = 0xC00DFB80, 0x41C74, 0xC01217E4, 0xC000DD00
-        raw = bytearray(b'\xFF' * 0x200100)
-        first = rec.boot_header(1, 0xFFA00000, 0x2000) + bytes(0x2000)
-        heaps = rec.boot_header(1, 0x01F02438, 60) + bytes(60)
-        remaining = length - len(first) - len(heaps) - 32
-        stream = first + heaps + rec.boot_header(1, 0x00100000, remaining) + bytes(remaining) + rec.boot_header(0x8001, 0xFFA00000)
-        start = rec.file_offset(stream_start)
-        raw[start:start + len(stream)] = stream
-        struct.pack_into('<I', raw, rec.file_offset(length_word), length)
-        hooks = {a: hashlib.sha256(bytes(10)).hexdigest() for a in (0xFFA0185A, 0xFFA018BA)}
-        program = {'code': bytes(rec.PROGRAM_SIZE), 'hooks': [(a, b'\x11' * 10) for a in hooks]}
-        with patch.object(rec, 'SYNTH_HOOK_HASHES', hooks, create=True):
-            manifest = rec.build_patch(raw, program, build='synth')
-            self.assertEqual(manifest['builds'], ['synth'])
-            out = bytearray(raw)
-            for change in manifest['changes']:
-                data, offset = bytes.fromhex(change['bytes']), change['file']
-                self.assertEqual(change['expect'], hashlib.sha256(out[offset:offset + len(data)]).hexdigest())
-                out[offset:offset + len(data)] = data
-            expanded = struct.unpack_from('<I', out, rec.file_offset(length_word))[0]
-            blocks = list(dsp_extract.parse(out, start=stream_start, length=expanded))
-            self.assertEqual((blocks[-2][3], blocks[-2][4]), (rec.CODE, rec.PROGRAM_SIZE))
-            self.assertEqual(blocks[-1][1], rec.file_offset(final) + 16 + rec.PROGRAM_SIZE)
-            raw[rec.file_offset(final) + 16] = 0
-            with self.assertRaisesRegex(ValueError, 'occupied'):
-                rec.build_patch(raw, program, build='synth')
-
     def setUp(self):
         self.raw = bytearray(b'\xFF' * 0x200100)
         first = rec.boot_header(1, 0xFFA00000, 0x2000) + bytes(0x2000)
@@ -73,7 +46,7 @@ class RecordingDspTests(unittest.TestCase):
         self.assertEqual(len(tail), 32 + rec.PROGRAM_SIZE)
 
     def test_runtime_looks_for_the_marker_where_the_patch_puts_it(self):
-        for build, name in (('hacktribe', 'native-recording-dsp'), ('stock', 'native-recording-dsp'), ('synth', 'native-recording-dsp-synth')):
+        for build, name in (('hacktribe', 'native-recording-dsp'), ('stock', 'native-recording-dsp'), ('synth', 'blue-resampling-dsp-synth')):
             mark = rec.file_offset(runtime_profile(build).actions['NR_TAP_MARK'])
             manifest = json.loads((ROOT / f'data/patches/{name}.json').read_text())
             hits = [c for c in manifest['changes'] if c['file'] <= mark < c['file'] + len(c['bytes']) // 2]
@@ -155,11 +128,11 @@ class RecordingDspTests(unittest.TestCase):
         self.assertEqual(rec.host_word_loads(gate), [2])
         self.assertEqual(rec.host_word_loads(struct.pack('<H', 0xA0C8)), [0])
         self.assertEqual(rec.host_word_loads(struct.pack('<H', 0xA08F)), [])   # R7 = [P1 + 8], the capture word
-        for name in ('native-recording-dsp.json', 'native-recording-dsp-synth.json'):
+        for name, block in (('native-recording-dsp.json', rec), ('blue-resampling-dsp-synth.json', blue)):
             manifest = json.loads((ROOT / 'data' / 'patches' / name).read_text())
-            change = next(c for c in manifest['changes'] if c['note'].startswith('own recording DSP code'))
-            code = bytes.fromhex(change['bytes'])[:rec.PROGRAM_SIZE]
-            self.assertEqual(code[rec.MAGIC_ADDRESS - rec.CODE:rec.MAGIC_ADDRESS - rec.CODE + 4], struct.pack('<I', rec.MAGIC), name)
+            change = next(c for c in manifest['changes'] if ' DSP code' in c['note'])
+            code = bytes.fromhex(change['bytes'])[:block.PROGRAM_SIZE]
+            self.assertEqual(code[block.MAGIC_ADDRESS - block.CODE:block.MAGIC_ADDRESS - block.CODE + 4], struct.pack('<I', block.MAGIC), name)
             self.assertEqual(rec.host_word_loads(code), [], name)
 
 if __name__ == '__main__':

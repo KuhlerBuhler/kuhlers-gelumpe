@@ -114,7 +114,6 @@ const PATCH_LABELS = {
   "egg-sample": "patcher.patch.eggSample",
   "stage2-memory": "patcher.patch.stage2Memory",
   "native-recording-dsp": "patcher.patch.nativeRecording",
-  "native-recording-dsp-synth": "patcher.patch.nativeRecording",
   "dsp-sender": "patcher.patch.dspSender",
   "voice-refresh": "patcher.patch.voiceRefresh",
   "update-guard": "patcher.patch.updateGuard",

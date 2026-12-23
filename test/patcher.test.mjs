@@ -705,5 +705,5 @@ test("flow: back to the original passes Korg's own file without patches or test"
 });
 
 test("the mono recording patch shares the translated recording label", () => {
-  assert.equal(render(patchLabel({ id: "native-recording-dsp-synth", builds: ["synth"] })), "Native Aufnahme");
+  assert.equal(render(patchLabel({ id: "blue-resampling-dsp", builds: ["synth"] })), "Resampling und Aufnahme auf der blauen Electribe");
 });

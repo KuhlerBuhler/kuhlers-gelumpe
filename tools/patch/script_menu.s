@@ -258,9 +258,9 @@
 .equ M_LEVEL_DU, 8            ; level 8: our pages of DATA UTILITY, shown behind the firmware's last function (screen 15)
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
-.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
+.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s)
 .equ M_LEVEL_CUT, 13          ; level 13: the pages CUT and CUT BY of the selected part, behind the Part menu's last page (script_cut.s)
-.equ M_LEVEL_RECORD, 14       ; level 14: the native recording screen (recording_ui.s, recording_ui_synth.s), no settings page
+.equ M_LEVEL_RECORD, 14       ; level 14: the blue's RECORD view, the native recording (recording_ui_synth.s)
 .equ UE_PAGES, 10             ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK, DELETE SAMPLE
 .equ UE_DELETE, 9             ; the page DELETE SAMPLE: M_STATUS SE_ASK while it asks "Are You Sure ?" (US_SURE, the synth's literal of Korg's text)
 .equ UE_DELETED, 0x5B          ; M_STATUS after DELETE SAMPLE: "deleted"
@@ -3547,7 +3547,8 @@ menu_tab_go:
     ldreq r1, =se_tab
     ldreq r1, [r1]
     cmp r2, #M_LEVEL_UE         ; the blue's SAMPLE EDIT, as the red's says Sample
-    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING
+    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING and RECORD
+    cmpne r2, #M_LEVEL_RECORD
     ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
@@ -7666,7 +7667,7 @@ menu_slot_value:
     ldr r6, =MENU_STATE
     ldr r0, [r6, #M_LEVEL]
     cmp r0, #M_LEVEL_RECORD
-    popeq {r4, r5, r6, pc}
+    beq menu_value_record
     cmp r0, #M_LEVEL_DUG
     bne menu_value_not_dug
     ldr r1, [r6, #M_PAGE]

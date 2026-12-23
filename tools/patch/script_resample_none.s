@@ -9,6 +9,7 @@ rs_ip_drop:
 menu_text_rs:
     b menu_text_done
 menu_value_rs:
+menu_value_record:
     b menu_value_done
 menu_keys_rs:
     b menu_keys_done

@@ -1,4 +1,4 @@
-"""Build the sampler and synth DSP recording taps from own Blackfin source.
+"""Build the sampler's DSP recording tap from own Blackfin source (the synth's is in blue_resampling_dsp.py).
 
 The user's VSB is only read to locate and authenticate the replaced ranges.
 The manifest contains own code and hashes. GNU Blackfin binutils assemble the
@@ -36,14 +36,9 @@ HOOK_HASHES = {
     0xFFA018DC: 'b2f2913f334c2d9ad238f3f9f58ea2379d99365228120290727692921a2532da',
     0xFFA0193E: 'e6d7929a5d53d39578f86435ce9614d7afc01e4b90c4fef103b3251cccbb33a4',
 }
-SYNTH_HOOK_HASHES = {0xFFA0185A: HOOK_HASHES[0xFFA018DC], 0xFFA018BA: HOOK_HASHES[0xFFA0193E]}
 
 
 def configuration(build='hacktribe'):
-    if build == 'synth':
-        return dict(stream=0xC00DFB80, length=0x41C74, final=0xC01217E4,
-                    length_word=0xC000DD00, reserve_end=0xC0121A00, hooks=SYNTH_HOOK_HASHES,
-                    channels=1, builds=['synth'], id='native-recording-dsp-synth')
     if build not in ('hacktribe', 'stock'):
         raise ValueError(f'unknown recording DSP build: {build}')
     return dict(stream=dsp_extract.STREAM_RAM, length=dsp_extract.STREAM_LEN, final=FINAL_HEADER,
@@ -182,7 +177,7 @@ def build_patch(vsb, program, build='hacktribe'):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--vsb', type=Path, required=True)
-    ap.add_argument('--build', choices=('hacktribe', 'stock', 'synth'), default='hacktribe')
+    ap.add_argument('--build', choices=('hacktribe', 'stock'), default='hacktribe')
     ap.add_argument('--as', dest='assembler', default=os.environ.get('BFIN_AS', 'bfin-elf-as'))
     ap.add_argument('--objcopy', default=os.environ.get('BFIN_OBJCOPY', 'bfin-elf-objcopy'))
     ap.add_argument('--out', type=Path, required=True)

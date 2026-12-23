@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Build the DSP half of resampling on the blue Electribe 2 (Korg's synth 2.02) from own Blackfin source.
+"""Build the DSP half of resampling and of the native recording on the blue Electribe 2 (Korg's synth 2.02) from own Blackfin source.
 
 The blue's DSP has no command that writes the output into the sample memory (the red's 0x3A/0x3B), so two redirects in
 its audio loop jump to own code that writes the take itself (blue_resampling_dsp.s): the ARM sets where it starts and
 where it must end, the DSP writes one 16-bit mono value per frame and moves the position on, the ARM only reads the
-position (docs/hintergrund/blau-resampling.md, way A).
+position (docs/hintergrund/blau-resampling.md, way A). The native recording (recording_reader.py) captures the same mono
+value, so one block serves both; each finds its own marker in the control line.
 
 The own code is a DSP boot block appended behind the last one of the stream, before Korg's final header, and the
 upload length grows by it. The user's VSB is only read to locate and authenticate the replaced ranges; the manifest holds
 own code and hashes. GNU Blackfin binutils assemble the code in a temporary directory outside the repository.
-
-The tap's first form came from the native recording branch (#675, tools/patch/recording_dsp.py there).
 
     python3 -m tools.patch.blue_resampling_dsp --vsb SYSTEM.VSB [--out data/patches/blue-resampling-dsp-synth.json]
 """
@@ -34,6 +33,9 @@ MAGIC_ADDRESS = STATE + 16
 MAGIC = 0x53455242              # "BRES"
 POS = STATE + 20                # where the next value goes (the DSP moves it on)
 END = STATE + 24                # the take stops when POS reaches it; 0 stops it at once
+RECORD_ENABLE = STATE + 12      # written by the recording's reader, read by nobody
+RECORD_MAGIC_ADDRESS = STATE + 28
+RECORD_MAGIC = 0x4345524E       # "NREC", the marker recording_dsp.py has on the red
 PROGRAM_SIZE = 0x120
 AFTER_INPUT = CODE
 AFTER_GAIN = CODE + 0x80
@@ -82,7 +84,8 @@ def assemble_program(assembler, objcopy):
         addresses = list(HOOK_HASHES)
         constants = f'.equ INPUT_RETURN, {addresses[0] + 10:#x}\n.equ GAIN_RETURN, {addresses[1] + 10:#x}\n'
         code = assemble(constants + Path(__file__).with_suffix('.s').read_text(), 'resampling')
-        if len(code) != PROGRAM_SIZE or struct.unpack_from('<I', code, MAGIC_ADDRESS - CODE)[0] != MAGIC:
+        marks = [struct.unpack_from('<I', code, at - CODE)[0] for at in (MAGIC_ADDRESS, RECORD_MAGIC_ADDRESS)] if len(code) == PROGRAM_SIZE else []
+        if marks != [MAGIC, RECORD_MAGIC]:
             raise ValueError('the program must end with its cache line of control words')
         hooks = []
         for address, destination in zip(addresses, (AFTER_INPUT, AFTER_GAIN)):
@@ -150,16 +153,17 @@ def build_patch(vsb, program):
         if offset is None or len(data) != 10 or hashlib.sha256(vsb[offset:offset + 10]).hexdigest() != HOOK_HASHES[address]:
             raise ValueError(f'the DSP instructions at {address:#x} do not match the synth firmware 2.02')
         change(offset, data, f'DSP {address:#x}: redirect to the resampling tap')
-    change(start, tail[:16], 'load descriptor for the own resampling DSP block')
-    change(start + 16, tail[16:], 'own resampling DSP code, its control words, marker and the final boot header')
-    change(length_at, struct.pack('<I', old_length + growth), 'the DSP upload length includes the resampling block')
+    change(start, tail[:16], 'load descriptor for the own DSP block of resampling and recording')
+    change(start + 16, tail[16:], 'own DSP code of resampling and recording, its control words, markers and the final boot header')
+    change(length_at, struct.pack('<I', old_length + growth), 'the DSP upload length includes the own block')
     return {'format': 'gelumpe-patch', 'version': 1, 'id': 'blue-resampling-dsp',
-            'name': 'Resampling blau: DSP schreibt die Aufnahme selbst in den Sample-Speicher', 'builds': ['synth'],
+            'name': 'Resampling und Aufnahme blau: ein Abgriff im DSP, das Resampling schreibt er selbst in den Sample-Speicher', 'builds': ['synth'],
             'changes': changes,
-            'startPhase': [dict(file=length_at, length=4, why='the DSP uploader reads the upload length, with the own block, at start')],
+            'startPhase': [dict(file=length_at, length=4, why='the DSP uploader reads the upload length, with the own block, at start'),
+                           dict(file=start + 16 + RECORD_MAGIC_ADDRESS - CODE, length=4, why='the BLECH runtime reads the marker of the recording at start')],
             'sources': {path: hashlib.sha256((Path(__file__).parents[2] / path).read_bytes()).hexdigest() for path in SOURCES},
             'ram': [],
-            'dspMemory': [area(CODE, PROGRAM_SIZE, 'resampling taps and one cache line of control words in DSP SDRAM',
+            'dspMemory': [area(CODE, PROGRAM_SIZE, 'the taps of resampling and recording and one cache line of control words in DSP SDRAM',
                                'tools/patch/blue_resampling_dsp.py:CODE')]}
 
 

@@ -3,6 +3,9 @@
 ; [User] number, WRITE puts the take into the sample file there and EXIT throws it away. The DSP writes the take itself
 ; (tools/patch/blue_resampling_dsp.py); user-samples' run time code starts, stops, writes and drops it (US_API +0x18 to +0x24).
 ; Without that code, or without the DSP's marker, SHIFT + REC stays the firmware's.
+; With the native recording there, the ready view has the page Sampling Source: the dial goes from Resampling to RECORD, whose view is
+; recording_ui_synth.s's, and back. SHIFT + REC opens the source chosen last. One runs at a time: the page is only there while no
+; take runs or waits, and a running recording keeps its view.
 ; The input task only posts requests (RS_REQ); the frame (UI task) acts on them, as only it may switch screens.
 ; While a take is kept and the sequencer stands, the 16 parts of the sound engine play it: each part's oscillator (+0x34 of the
 ; part object, which a note takes, 0xC00858D4) is the take's, set the way the firmware's own setter 0xC0086EF8 sets it, so the
@@ -266,6 +269,24 @@ rs_ip_drop:
     blxne r12
     pop {r4, r5, pc}
 .pool
+
+; -> r0 = 1 when SHIFT + REC is RESAMPLING's: it is there and has a take, or RECORD is not the chosen source. The input task calls it.
+rs_has_rec:
+    ldr r1, =RS_STATE
+    ldrb r0, [r1, #RS_ON]
+    cmp r0, #1
+    movne r0, #0
+    bxne lr
+    ldrb r0, [r1, #RS_STEP]
+    cmp r0, #0
+    movne r0, #1
+    bxne lr
+    ldr r1, =NATIVE_RECORDING
+    ldr r0, [r1, #NR_SELECTED]
+    cmp r0, #0
+    moveq r0, #1
+    movne r0, #0
+    bx lr
 
 ; -> r0 = the screen object when the BLECH menu shows RESAMPLING, else 0
 rs_view:
@@ -604,10 +625,15 @@ menu_text_rs:
     bl menu_copy
     ldr r4, =RS_STATE
     ldrb r6, [r4, #RS_STEP]
+    bl menu_count_rs
     ldr r1, [r5, #M_PAGE]
-    cmp r6, #0
-    cmpeq r1, #1
-    beq menu_text_rs_memory     ; the second page of the ready view, as the red's sampling window has Memory
+    cmp r1, #0
+    beq menu_text_rs_first
+    add r1, r1, #1
+    cmp r1, r0
+    beq menu_text_rs_memory     ; the last page of the ready view, as the red's sampling window has Memory
+    blo menu_text_rs_source
+menu_text_rs_first:
     ldr r1, [r5, #M_STATUS]
     cmp r1, #0
     bne menu_text_status_value
@@ -634,6 +660,13 @@ menu_text_rs:
 menu_text_rs_play:
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
+menu_text_rs_source:            ; the red's page Sampling Source; RECORD there is the view of recording_format.s:nr_menu_text
+    add r0, r5, #M_TITLE
+    ldr r1, =nr_source_text
+    bl menu_copy
+    add r0, r5, #M_VALUE
+    ldr r1, =str_rs_source
+    b menu_text_rs_play
 menu_text_rs_memory:            ; "Memory" and what is left: "57.7s free", "---" when user-samples does not know
     add r0, r5, #M_TITLE
     ldr r1, =str_rs_memory
@@ -716,21 +749,68 @@ rs_sec_ten:
     strb r1, [r0]
     pop {r4, r5, pc}
 
-; -> r0 = how many pages the view has: two while it is ready (RESAMPLING and Memory), one with a take running or kept. Keeps r1 to r3.
+; -> r0 = how many pages the view has: two while it is ready (RESAMPLING and Memory), three with the native recording there (Sampling
+; Source between them), one with a take running or kept. Keeps r1 to r3.
 menu_count_rs:
     ldr r0, =RS_STATE
     ldrb r0, [r0, #RS_STEP]
     cmp r0, #0
-    moveq r0, #2
     movne r0, #1
-    bx lr
+    bxne lr
+    push {r1, lr}
+    bl nr_enabled
+    add r0, r0, #2
+    pop {r1, pc}
+
+; the dial on Sampling Source: right goes to RECORD, the view of the native recording
+menu_value_rs_source:
+    cmp r5, #0
+    ble menu_value_done
+    bl menu_count_rs            ; three only while no take runs
+    ldr r1, [r6, #M_PAGE]
+    cmp r0, #3
+    cmpeq r1, #1
+    bne menu_value_done
+    ldr r2, =RS_STATE
+    mov r0, #0
+    strb r0, [r2, #RS_OPEN]
+    str r0, [r6, #M_PAGE]
+    str r0, [r6, #M_STATUS]
+    mov r0, #M_LEVEL_RECORD
+    str r0, [r6, #M_LEVEL]
+    ldr r2, =NATIVE_RECORDING
+    mov r0, #1
+    str r0, [r2, #NR_SELECTED]
+    b menu_value_done
+; the dial on RECORD (menu_slot_value): left goes back to Resampling, not while a recording runs
+menu_value_record:
+    cmp r5, #0
+    bge menu_value_done
+    ldr r2, =RS_STATE
+    ldrb r0, [r2, #RS_ON]
+    cmp r0, #1
+    bne menu_value_done
+    bl nr_busy
+    cmp r0, #0
+    bne menu_value_done
+    ldr r2, =NATIVE_RECORDING
+    str r0, [r2, #NR_SELECTED]
+    str r0, [r2, #NR_SETUP]     ; PLAY is RESAMPLING's from here
+    str r0, [r6, #M_STATUS]
+    mov r0, #M_LEVEL_RS
+    str r0, [r6, #M_LEVEL]
+    mov r0, #1
+    str r0, [r6, #M_PAGE]
+    ldr r2, =RS_STATE
+    strb r0, [r2, #RS_OPEN]
+    b menu_value_done
 
 ; the dial on a kept take: the [User] number, 1 to the take's own (the last)
 menu_value_rs:
     ldr r2, =RS_STATE
     ldrb r0, [r2, #RS_STEP]
     cmp r0, #2
-    bne menu_value_done
+    bne menu_value_rs_source
     mov r0, #0
     bl menu_us_info             ; r1 = how many [User] samples
     ldr r2, =RS_STATE
@@ -782,6 +862,8 @@ str_rs_free:
     .asciz " free"
 str_rs_now:
     .asciz "Now Sampling!"
+str_rs_source:
+    .asciz "Resampling"
 str_rs_memory:
     .asciz "Memory"
 str_rs_nomem:

@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.patch import recording_dsp
+from tools.patch import blue_resampling_dsp, recording_dsp
 from native_recording_probe import call, load, store, run_probe, RESULT
 
 CASES = [
@@ -58,7 +58,8 @@ def main():
     ap.add_argument('--run', required=True)
     ap.add_argument('--build', choices=('hacktribe', 'stock', 'synth'), default='hacktribe')
     args = ap.parse_args()
-    program = recording_dsp.assemble_program(args.assembler, args.objcopy, args.build)
+    program = (blue_resampling_dsp.assemble_program(args.assembler, args.objcopy) if args.build == 'synth' else
+               recording_dsp.assemble_program(args.assembler, args.objcopy, args.build))
     original = measure(args)
     no_click = measure(args, mute_click=True)
     off = measure(args, program, enabled=0)

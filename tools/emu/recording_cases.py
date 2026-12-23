@@ -21,8 +21,9 @@ import fat32
 from dsp_model import DspModel
 from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev, user_flash
+import menu_cases as mc
 from menu_cases import card_image
-from tools.patch import recording_dsp as dsp_spec, recording_service, recording_runtime, recording_writer, script_hooks
+from tools.patch import blue_resampling_dsp as blue_spec, recording_dsp as dsp_spec, recording_service, recording_runtime, recording_writer, script_hooks
 
 CODE, CONTEXT, RING = 0xC3F00000, 0xC3F10000, 0xC3F20000
 COMMAND_TICK = 0xC002A628
@@ -32,12 +33,16 @@ OS_TICKS = 0xC06A292C
 HW_TRANSPORT, HW_TRANSPORT_SYNTH = 0xC06BC318, 0xC0583C98   # the sequencer's state word (script_hooks.s:nr_transport_frame)
 NR_PLAY_BOUND = 73                  # recording_runtime.s: 1 a take PLAY started waits for the transport, 2 it runs with it
 REC_LED = 0x12
+M_LEVEL_RS = 12                     # script_menu.s: the level of the blue's RESAMPLING view
 
 
 def has_hooks(payload):
     from tools.patch.synthaddr import is_synth
-    config = dsp_spec.configuration('synth' if is_synth(payload) else 'hacktribe')
-    offset = config['final'] + 16 - 0xC0000000 + dsp_spec.MAGIC_ADDRESS - dsp_spec.CODE
+    if is_synth(payload):
+        code, marker = blue_spec.FINAL_HEADER + 16, blue_spec.RECORD_MAGIC_ADDRESS - blue_spec.CODE
+    else:
+        code, marker = dsp_spec.configuration()['final'] + 16, dsp_spec.MAGIC_ADDRESS - dsp_spec.CODE
+    offset = code - 0xC0000000 + marker
     return payload[offset:offset + 4] == struct.pack('<I', dsp_spec.MAGIC)
 
 
@@ -66,11 +71,16 @@ class CaptureModel(DspModel):
         self.put(self.state + 12, self.input)
         if not self.synth:
             self.put(self.state + 40, 0)
-        self.put(dsp_spec.MAGIC_ADDRESS, dsp_spec.MAGIC)
+        if self.synth:                      # the blue's one block has both markers
+            self.put(blue_spec.MAGIC_ADDRESS, blue_spec.MAGIC)
+            self.put(blue_spec.RECORD_MAGIC_ADDRESS, blue_spec.RECORD_MAGIC)
+        else:
+            self.put(dsp_spec.MAGIC_ADDRESS, dsp_spec.MAGIC)
         # The taps see only what the DSP itself wrote: a tap gated on the word the ARM writes at STATE+12 reads the
         # stale cached line forever (recording_dsp.host_word_loads), so the loaded program decides, not the ARM.
-        config = dsp_spec.configuration('synth' if self.synth else 'hacktribe')
-        code = bytes(machine.uc.mem_read(config['final'] + 16, dsp_spec.PROGRAM_SIZE))
+        final, size = ((blue_spec.FINAL_HEADER, blue_spec.PROGRAM_SIZE) if self.synth else
+                       (dsp_spec.configuration()['final'], dsp_spec.PROGRAM_SIZE))
+        code = bytes(machine.uc.mem_read(final + 16, size))
         self.tap_live = not dsp_spec.host_word_loads(code)
 
     def advance(self):
@@ -116,6 +126,16 @@ class CaptureModel(DspModel):
             self.put(self.state + 8, self.ring)
 
 
+def choose_record(dev, synth):
+    """After SHIFT+REC: EDIT to the source page and the dial to RECORD. The blue keeps the choice and opens RECORD the next time."""
+    if synth and dev.u32(script_hooks.MENU_STATE + mc.S_LEVEL) != M_LEVEL_RS:
+        return
+    dev.press(0x0C, 0.05)
+    dev.turn(1, 0.03)
+    if not synth:
+        dev.turn(1, 0.03)
+
+
 def entry(name, ok, detail):
     return {'id': 'native_recording:' + name, 'ok': bool(ok), 'detail': str(detail)}
 
@@ -123,7 +143,6 @@ def entry(name, ok, detail):
 def source_cases(payload, flash=None):
     """The recording needs no switch: FEATURES has no page for it and SHIFT+REC offers RECORD from the first start. Without the
     marker of its DSP block (another DSP patch in its place, or none) the sampler's setup keeps the firmware's two sources."""
-    import menu_cases as mc
     from tools.patch import synthaddr
     if not has_hooks(payload) or synthaddr.is_synth(payload):
         return []
@@ -315,12 +334,9 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
     dev.press(0, 0.05)
     dev.m.press(0x0A, False)
     dev.run(0.05)
-    if not synth:
-        dev.press(0x0C, 0.05)
-        dev.turn(1, 0.03)
-        dev.turn(1, 0.03)
+    choose_record(dev, synth)
     out.append(entry('native_stall_record_source' if card_stall else 'native_record_source', field('SETUP') == 1 and field('SELECTED') == 1,
-                     'SHIFT+REC opens RECORD directly on the synth; the sampler selects its third source'))
+                     'SHIFT+REC, EDIT and the dial choose RECORD on the source page'))
     transport = lambda: dev.u32(HW_TRANSPORT_SYNTH if synth else HW_TRANSPORT)
     bound = lambda: dev.m.uc.mem_read(script_hooks.NATIVE_RECORDING + NR_PLAY_BOUND, 1)[0]
     prefix = 'native_stall_' if card_stall else ''
@@ -418,7 +434,6 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
     stalls = []
     if defer_settings:
         from splash_cases import SWITCH_SCREEN
-        import menu_cases as mc
         dev.m.uc.mem_write(script_hooks.MENU_STATE + mc.S_LEVEL, struct.pack('<II', 2, mc.GROUP_FEATURES))
         dev.m.uc.mem_write(script_hooks.MENU_STATE + mc.S_ENTER, bytes(4))
         dev.call(SWITCH_SCREEN, 45, 0)
@@ -467,7 +482,6 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
     if synth:
         open_view()                         # the view shows how the take ended
         dev.run(0.12)
-        import menu_cases as mc
         shown = mc.texts_of(dev)
         out.append(entry('blue_finished_view', shown[0].startswith('Saved ') and shown[1] == 'REC0001',
                          f'phase {field("PHASE")}, texts {shown}'))
@@ -547,10 +561,8 @@ def fault_cases(payload, flash=None):
         dev.press(0, 0.05)
         dev.m.press(0x0A, False)
         dev.run(0.05)
-        if not synth and field('SELECTED') != 1:
-            dev.press(0x0C, 0.05)
-            dev.turn(1, 0.03)
-            dev.turn(1, 0.03)
+        if field('SELECTED') != 1:
+            choose_record(dev, synth)
         for _ in range(20):
             if field('SETUP') == 1:
                 break
@@ -806,10 +818,7 @@ def status_dot_cases(payload, flash=None, png=None):
 
     before = columns()
     open_record()
-    if not synth:
-        dev.press(0x0C, 0.05)
-        dev.turn(1, 0.03)
-        dev.turn(1, 0.03)
+    choose_record(dev, synth)
     ticks = lambda: dev.u32(OS_TICKS)
     for _ in range(200):                    # start so that the blink turns within the window the capture model holds
         if 200 <= ticks() & 511 < 260:

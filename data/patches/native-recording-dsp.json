@@ -52,7 +52,7 @@
   }
  ],
  "sources": {
-  "tools/patch/recording_dsp.py": "053c76a2e3831a1a11c10e3721df4164fcbdc0bc71da531fdb618203014e44ee",
+  "tools/patch/recording_dsp.py": "6ca2b1c89343f950ead0ee5fa3f2b0d250ada11cf5289f6a73db655fbc9f20f9",
   "tools/patch/recording_dsp.s": "be597378a3d444dab9d70f7befd16cc42babae13d58355ef5455de31cd260c4a"
  },
  "ram": [],

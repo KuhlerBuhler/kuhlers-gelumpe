@@ -29,11 +29,11 @@ Built means: the code is in the repository and was checked in the emulator or in
 
 For 1.6, native recording is implemented on both sampler builds and the blue synth: source RECORD in SHIFT+REC, a private DSP tap excluding
 the metronome, stereo WAV on the sampler and mono WAV on the synth, visible failures and continuation at the WAV limit.
-The blue synth opens its own RECORD view directly with SHIFT+REC. Recording needs no setting: it is always there once
+On the blue synth, SHIFT+REC has the page "Sampling Source", where the dial picks Resampling or RECORD. Recording needs no setting: it is always there once
 the set carries its DSP tap. Device timing, the final ring choice and long-set acceptance remain open;
 a blue-device tester is available, with the hardware report still pending. The [recording guide](native-aufnahme.md) and
-[measurement record](messungen/2026-11-17-native-aufnahme.md) are in German. The blue set does not carry the recording's DSP tap yet,
-because `blue-resampling-dsp` uses the same place in the DSP boot stream; there SHIFT+REC opens the resampling.
+[measurement record](messungen/2026-11-17-native-aufnahme.md) are in German. In the blue set,
+`blue-resampling-dsp` carries the tap for resampling and recording in one block.
 
 - The patch format (version 1) with field, raw and copy changes, the hook registry, and the start-phase
   exceptions (see below).

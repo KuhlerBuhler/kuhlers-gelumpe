@@ -74,11 +74,40 @@ class BlueRecordingTests(unittest.TestCase):
         self.assertEqual(field('NR_VIEW_REQUEST'), 2)
 
     def test_without_the_tap_shift_record_goes_on_to_resampling_and_the_firmware(self):
-        from tools.patch.script_hooks import MENU_STATE
+        from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         m, b = self.machine()
-        m.write(b.symbols['NR_TAP_MARK'], 0x53455242)    # the marker of the resampling's block, at the same place
+        m.write(b.symbols['NR_TAP_MARK'], 0)
         m.uc.mem_write(MENU_STATE + b.symbols['KP_SHIFT'], bytes([1]))
         self.assertEqual(self.packet(m), 0)
+        self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_VIEW_REQUEST']), 0)
+
+    def resampling(self, m, b, step=0, selected=0):
+        """RESAMPLING there and looked at, `step` of a take (script_resample.s:RS_STEP) and the source chosen last."""
+        from tools.patch.script_hooks import NATIVE_RECORDING, PREVIEW
+        m.call('nr_init')
+        m.uc.mem_write(PREVIEW, bytes(64))
+        m.uc.mem_write(PREVIEW + b.symbols['RS_ON'], bytes([1]))
+        m.uc.mem_write(PREVIEW + b.symbols['RS_STEP'], bytes([step]))
+        m.write(NATIVE_RECORDING + b.symbols['NR_SELECTED'], selected)
+
+    def test_shift_record_opens_the_source_chosen_last_and_a_resampling_take_keeps_it(self):
+        from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
+        for step, selected, record in ((0, 0, False), (0, 1, True), (1, 1, False), (2, 1, False)):
+            with self.subTest(step=step, selected=selected):
+                m, b = self.machine()
+                self.resampling(m, b, step, selected)
+                m.uc.mem_write(MENU_STATE + b.symbols['KP_SHIFT'], bytes([1]))
+                self.assertEqual(self.packet(m), int(record))
+                self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_VIEW_REQUEST']), int(record))
+
+    def test_source_page_stands_between_resampling_and_memory_only_with_the_tap_and_no_take(self):
+        for step, tap, pages in ((0, True, 3), (0, False, 2), (1, True, 1), (2, True, 1)):
+            with self.subTest(step=step, tap=tap):
+                m, b = self.machine()
+                self.resampling(m, b, step)
+                if not tap:
+                    m.write(b.symbols['NR_TAP_MARK'], 0)
+                self.assertEqual(m.call('menu_count_rs')[0], pages)
 
     def test_mono_duration_and_recording_page(self):
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING

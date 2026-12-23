@@ -4,8 +4,9 @@
 Korg 2.02 und Hacktribe, sowie auf Korgs blauer Electribe 2 als Mono-Aufnahme. **Offen:** Geräteabnahme,
 Kartenschreibzeiten und lange Sets. Ein Tester für die blaue Electribe ist vorhanden; sein Bericht steht aus.
 Dieser Stand ist noch keine Freigabe für das Gerät.
-Der blaue BLECHTRIBE-Satz enthält den DSP-Abgriff der Aufnahme zurzeit nicht, weil das Resampling der blauen dieselbe
-Stelle im DSP-Bootstrom belegt; SHIFT+REC öffnet dort das Resampling. **Offen:** beide Abgriffe in einem Block.
+Auf der blauen teilen sich die Aufnahme und das [Resampling](hintergrund/blau-resampling.md) einen Block im DSP
+(`blue-resampling-dsp`). Mit Korgs DSP-Code im Emulator geprüft: Aufnahme, Resampling danach und noch eine Aufnahme,
+jede mit dem Ton des Ausgangs.
 
 ## Passender App-Prüfer
 
@@ -20,7 +21,8 @@ Aufnahme-DSP-Prüfer. Ein bloßes Laden der Patch-Datei aktualisiert ihn nicht. 
 Die Aufnahme ist immer da, sobald der Patch-Satz ihren DSP-Abgriff enthält.
 
 1. SHIFT+REC öffnet beim Sampler die Sampling-Ansicht. Mit EDIT rechts zur Quelle wechseln und RECORD wählen.
-   Auf Korgs blauer Electribe öffnet SHIFT+REC mit dem Abgriff direkt die eigene RECORD-Ansicht im BLECH-Menü.
+   Auf Korgs blauer Electribe öffnet SHIFT+REC das Resampling im BLECH-Menü. EDIT blättert auf "Sampling Source", das
+   Drehrad wechselt dort zwischen Resampling und RECORD. SHIFT+REC öffnet danach die zuletzt gewählte Quelle.
 2. PLAY startet das Pattern und die Aufnahme. Die Ansicht schließt sich, Korgs eigenes Sampling startet nicht.
 3. STOP beendet das Pattern und die Aufnahme und schließt die WAV. Vor dem Herausnehmen der Karte den Abschluss abwarten.
 
@@ -85,11 +87,13 @@ Belege und offene Messwerte: [native Aufnahme](messungen/2026-11-17-native-aufna
 Nur nach eigener Freigabe des Teststands am Gerät prüfen. Die bisherigen Fälle verwenden die eigene Originaldatei
 im Emulator. Sie belegen weder Schreibzeiten der Karte noch die tatsächliche DSP- und Task-Laufzeit.
 
-1. Mit SHIFT+REC die RECORD-Ansicht öffnen. REC allein darf keine WAV erzeugen.
+1. Mit SHIFT+REC, EDIT und dem Drehrad die Quelle RECORD wählen. REC allein darf keine WAV erzeugen.
 2. Mit PLAY starten, links und rechts gepannte Klänge sowie AUDIO IN/THRU spielen. Die REC-LED bleibt aus. Mit STOP
    beenden; SHIFT+REC zeigt dann `Saved`.
 3. Die WAV am Rechner prüfen: ein Kanal, 48 kHz, 16 Bit, hörbare linke und rechte Klänge, kein Metronom.
 4. Bei laufender Aufnahme PLAY (Pause), REC und EXIT verwenden. Die Aufnahme muss weiterlaufen. Mit STOP beenden.
-5. Gerätetyp, Firmware, Karte, Aufnahmedauer, angezeigte Fehler und hörbare Aussetzer in der
+5. Mit dem Drehrad zurück auf Resampling, eine Aufnahme machen und mit EXIT verwerfen, dann wieder RECORD wählen und
+   aufnehmen. Beide müssen klingen.
+6. Gerätetyp, Firmware, Karte, Aufnahmedauer, angezeigte Fehler und hörbare Aussetzer in der
    [Messdatei](messungen/2026-11-17-native-aufnahme.md) festhalten. Einen langen Lauf erst nach den offenen
    Schreib- und Leserzeitmessungen bewerten.

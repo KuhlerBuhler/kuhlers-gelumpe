@@ -686,6 +686,9 @@
   "str_rs_short": {
    "text": "zu kurz"
   },
+  "str_rs_source": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_rs_title": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },

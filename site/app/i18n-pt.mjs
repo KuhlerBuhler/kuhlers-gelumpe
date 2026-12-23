@@ -1699,7 +1699,7 @@ export default {
   "patcher.patch.sysex": "BLECHTRIBE SysEx: ler e escrever a RAM",
   "patcher.patch.sysexSynth": "BLECHTRIBE SysEx: ler RAM e flash",
   "patcher.patch.ifxIdle": "Efeito de inserção em repouso",
-  "patcher.patch.blueResampling": "Resampling na Electribe azul",
+  "patcher.patch.blueResampling": "Resampling e gravação na Electribe azul",
   "patcher.patch.valuePopup": "As teclas fecham a janela de valor",
   "patcher.patch.stage2Memory": "Memória própria para o estágio 2 dos efeitos de inserção",
   "patcher.patch.nativeRecording": "Gravação nativa",

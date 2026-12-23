@@ -1,6 +1,8 @@
 ; CsTask posts view requests; only UiTask switches screens. Keys of class 0: REC 0, PLAY 2; NR_HELD holds the key number + 1
-; of a swallowed press. SHIFT+REC opens the RECORD view (request 1). In the view PLAY starts a take bound to the transport,
-; leaves the view (request 4) and goes on to the firmware, which plays the pattern; with a take running PLAY only leaves.
+; of a swallowed press. SHIFT+REC opens the RECORD view (request 1) while RECORD is the chosen source; else it is
+; RESAMPLING's (script_resample.s:rs_has_rec). The dial goes from one source to the other: menu_value_rs and menu_value_record
+; there. In the view PLAY starts a take bound to the transport, leaves the view (request 4) and goes on to the firmware, which
+; plays the pattern; with a take running PLAY only leaves.
 ; REC in the view stops a running take (2) and, idle, leaves the view (4), as REC leaves the Sampler's setup.
 nr_input:
     push {r4-r7, lr}
@@ -40,6 +42,9 @@ nr_input_press:
     ldrb r0, [r0, #KP_SHIFT]
     cmp r0, #1
     bne nr_input_record
+    bl rs_has_rec
+    cmp r0, #0
+    bne nr_input_pass
     mov r0, #1
     str r0, [r5, #NR_VIEW_REQUEST]
     b nr_input_take
@@ -155,6 +160,6 @@ nr_view_draw:
 nr_view_done:
     pop {r4-r8, pc}
 .pool
-nr_source_text: .asciz "RECORD"
+nr_source_text: .asciz "Sampling Source"
 .align 4
 nr_blue_ui_end:

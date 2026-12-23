@@ -1,7 +1,9 @@
 .text
-/* Resampling on the blue (Korg's synth 2.02): its DSP has no linear sampling command, so these taps write the take
-   themselves. Two redirects in the audio loop (blue_resampling_dsp.py): after THRU's right channel the sum of both
-   channels, after the output gain the take's mono value.
+/* Resampling and the native recording on the blue (Korg's synth 2.02). Its DSP has no linear sampling command, so these
+   taps write a resampling take themselves; the recording takes the mono value at STATE + 8, which every frame leaves
+   there, through Korg's own capture command 0x37 (recording_reader.s). Two redirects in the audio loop
+   (blue_resampling_dsp.py): after THRU's right channel the sum of both channels, after the output gain the take's mono
+   value.
 
    The control words sit at 0x01F12100, which the DSP's data CPLB table makes write-through cacheable: a word the ARM
    writes over the host port does not reach a line the DSP holds, so the tap invalidates the line before it reads it.
@@ -51,6 +53,7 @@ after_gain:
     JUMP (P1);
 
 .org 0x100
-/* left, right, the mono value, a spare word, the marker, POS, END, a spare word: one cache line */
+/* left, right, the mono value, the word the recording's reader writes (the taps never read it), the marker of the
+   resampling "BRES", POS, END, the marker of the recording "NREC": one cache line */
 state:
-    .long 0, 0, 0, 0, 0x53455242, 0, 0, 0
+    .long 0, 0, 0, 0, 0x53455242, 0, 0, 0x4345524e

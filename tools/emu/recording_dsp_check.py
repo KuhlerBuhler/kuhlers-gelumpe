@@ -10,9 +10,8 @@ from tools.dsp import dsp_extract
 from tools.patch import recording_dsp as spec
 
 
-def load_manifest(build='hacktribe'):
-    suffix = '-synth' if build == 'synth' else ''
-    manifest = json.loads((ROOT / f'data/patches/native-recording-dsp{suffix}.json').read_text())
+def load_manifest():
+    manifest = json.loads((ROOT / 'data/patches/native-recording-dsp.json').read_text())
     for name in ('tools/patch/recording_dsp.py', 'tools/patch/recording_dsp.s'):
         if manifest.get('sources', {}).get(name) != hashlib.sha256((ROOT / name).read_bytes()).hexdigest():
             raise ValueError('the recording DSP program is stale')
@@ -21,7 +20,7 @@ def load_manifest(build='hacktribe'):
 
 def canonical_patch(base, build='hacktribe'):
     config = spec.configuration(build)
-    manifest = load_manifest(build)
+    manifest = load_manifest()
     blocks = list(dsp_extract.parse(base, start=config['stream'], length=config['length']))
     changes = {change['file']: change for change in manifest['changes']}
     program = dict(code=bytes.fromhex(changes[spec.file_offset(config['final'] + 16)]['bytes'])[:spec.PROGRAM_SIZE],

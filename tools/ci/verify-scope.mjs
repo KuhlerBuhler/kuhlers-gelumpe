@@ -109,7 +109,7 @@ export const TABLE = [
   // the DSP interface cases run with the start scenarios on every copy
   [/^tools\/emu\/dsp_cases\.py$/, []],
 
-  [/^tools\/emu\/recording_cases\.py$|^tools\/patch\/recording_[^/]*\.(py|s)$|^data\/patches\/native-recording-dsp(?:-synth)?\.json$/, ["recording_cases"]],
+  [/^tools\/emu\/recording_cases\.py$|^tools\/patch\/recording_[^/]*\.(py|s)$|^data\/patches\/native-recording-dsp\.json$/, ["recording_cases"]],
   [/^tools\/emu\/recording_dsp_check\.py$/, []],
 
   // the patches and the code they build, to the cases that test them (check.py's docstring, each has_hooks)
@@ -118,7 +118,7 @@ export const TABLE = [
   [/^tools\/patch\/script_(menu|du_groups)\.s$/, ["menu_cases", "shortcut_cases", "migrate_cases", "init_pattern_cases", "last_pattern_cases", "stereo_pad_cases", "tube_cases", "ht_osc_cases", "dev_mode_cases", "sample_category_cases", "cut_groups_cases", "recording_cases"]],
   [/^tools\/patch\/script_sample_edit(_none)?\.s$/, ["sample_category_cases", "swap_cases"]],
   [/^tools\/patch\/script_preview(_none)?\.s$/, ["import_preview_cases"]],
-  [/^tools\/patch\/script_resample(_none)?\.s$/, ["blue_resampling_cases"]],
+  [/^tools\/patch\/script_resample(_none)?\.s$/, ["blue_resampling_cases", "recording_cases"]],
   [/^tools\/patch\/blech_version\.mjs$|^data\/patches\/blech-version[^/]*\.json$/, ["menu_cases"]],
   [/^tools\/patch\/script_shortcuts\.s$/, ["shortcut_cases"]],
   [/^tools\/patch\/script_migrate\.s$/, ["migrate_cases", "card_error_cases"]],
@@ -159,7 +159,8 @@ export const TABLE = [
   [/^tools\/patch\/doom_loader\.py$|^data\/patches\/doom-loader\.json$/, ["doom_loader_cases"]],
   [/^tools\/patch\/power_off\.py$|^data\/patches\/power-off[^/]*\.json$|^data\/synth-map\/power-off\.json$/, ["power_off_cases"]],
   [/^tools\/patch\/user_samples\.py$|^data\/patches\/user-samples[^/]*\.json$/, ["user_samples_cases", "blue_resampling_cases"]],
-  [/^tools\/patch\/blue_resampling_dsp\.(py|s)$|^data\/patches\/blue-resampling[^/]*\.json$|^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],
+  [/^tools\/patch\/blue_resampling_dsp\.(py|s)$|^data\/patches\/blue-resampling[^/]*\.json$/, ["blue_resampling_cases", "recording_cases"]],
+  [/^tools\/emu\/blue_resampling_cases\.py$/, ["blue_resampling_cases"]],
   [/^tools\/patch\/preset_tables\.py$|^data\/patches\/preset-tables[^/]*\.json$/, ["preset_cases"]],
   [/^data\/patches\/fx-catalog\.json$/, ["preset_cases", "fx_card_cases"]],   // the catalog's effects behind the presets, and the card loader that reads the same records
 

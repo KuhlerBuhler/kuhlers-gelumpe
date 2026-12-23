@@ -406,7 +406,7 @@ def runtime_profile(build):
                                               # TUBE (script_menu.s): the host port write, the caller's P0.L halfword in the DSP boot stream in RAM and
                                               # its value with the patch tube-curve (tools/patch/tube_curve.py; test_tube_curve.py checks both)
                                               HW_DSP_WRITE=0xC0014284, TUBE_MARK=0xC0131F90, TUBE_MARK_ON=0x2186,
-                                              # the native recording: where the marker of its DSP block is in the boot stream in RAM (recording_dsp.py; test_recording_dsp.py checks it)
+                                              # the native recording: where the marker of its DSP block is in the boot stream in RAM (recording_dsp.py, blue_resampling_dsp.py; their tests check it)
                                               NR_TAP_MARK=0xC013C1C0,
                                               # DATA UTILITY's list: its functions (counter "n/14"), and the bits of our pages there the build has (script_menu.s, menu_du_mask)
                                               DU_PAGES=14, DU_BUILT=7, US_STATE=0, US_API=0, US_SURE=0, FT_BACK=ft_at+4,
@@ -462,7 +462,7 @@ def runtime_profile(build):
         # LCD_FLUSH_ALL (MG_LCD, 1): every page sent, also where it equals the copy last sent, as the display's start does (0xC00117F4)
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
         MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
-        HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6, NR_TAP_MARK=0xC0121904,
+        HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6, NR_TAP_MARK=0xC0121910,
         # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
         WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)

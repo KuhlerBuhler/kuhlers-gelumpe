@@ -8,7 +8,7 @@ denen der Weg beruht. Englisch: [blau-resampling.en.md](blau-resampling.en.md).
 
 Gebaut für 1.5, im Emulator geprüft, noch nicht an einer blauen Electribe:
 
-1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt die freie Zeit für eine Aufnahme, höchstens `PLAY 5.4s free` (mehr spielt eine Stimme nicht, siehe unten). Weiß die Firmware sie nicht, steht dort "press PLAY". Die Tasten EDIT blättern auf die zweite Seite "Memory" mit dem freien Platz, wie das Fenster der roten.
+1. SHIFT + REC öffnet RESAMPLING im BLECH-Menü. Die Zeile zeigt die freie Zeit für eine Aufnahme, höchstens `PLAY 5.4s free` (mehr spielt eine Stimme nicht, siehe unten). Weiß die Firmware sie nicht, steht dort "press PLAY". Die Tasten EDIT blättern auf "Sampling Source" und auf "Memory" mit dem freien Platz, wie das Fenster der roten. Auf "Sampling Source" wechselt das Drehrad zwischen Resampling und RECORD, der [nativen Aufnahme](../native-aufnahme.md) auf die Karte. SHIFT + REC öffnet die zuletzt gewählte Quelle. Solange eine der beiden läuft, lässt sich die andere nicht wählen.
 2. PLAY startet das Pattern und die Aufnahme, die Anzeige zeigt "Now Sampling!", darunter die Länge und der Platz bei
    Beginn der Aufnahme, etwa `2.3s/5.4s`. Die zweite Zahl zählt nicht herunter.
 3. STOP beendet Aufnahme und Pattern, REC nur die Aufnahme. Nach 5,46 s oder wenn der Speicher voll ist, hält die Aufnahme dort selbst an.
@@ -47,6 +47,10 @@ Schreibpuffer, nicht gemessen). Der Weg über den Ring braucht zusätzlich einen
 roten riss genau diese Frist am Gerät. Darum schreibt der DSP selbst. Damit der DSP Werte sieht, die die CPU über den
 Host-Port schreibt, macht der Abgriff die Zeile vorher ungültig (`FLUSHINV`), weil `0x01F00000` im DSP cachebar ist.
 
+Der ganze Umweg über den eigenen Block, mit Sprüngen und dem ersetzten Originalcode, kostet je Sample 63 Zyklen im
+Leerlauf und während der nativen Aufnahme und 60 beim Resampling (Korgs Abschnitt 57, mit dem Block 120 und 117), rund
+0,6 % des Budgets. Während der Aufnahme kommen 14 Zyklen von Korgs Befehl `0x37` dazu, Quelle: Messung (QEMU-Worker).
+
 Werkzeug: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
 
 ## Abgriff und Steuerzeile
@@ -57,7 +61,8 @@ Gelesen in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` und `to
   Code führt `R1 = (A0 += A1)` und das Laden über `[P0++]` selbst aus) und `0xFFA018BA` nach der Ausgangsverstärkung (danach
   `R4 = 1; R5 = R0 | R4`). Der Code liegt ab `0x01F12000`, als eigener DSP-Bootblock hinter dem letzten des Stroms.
 - Die Steuerzeile ist eine Cache-Zeile bei `0x01F12100`: `+8` der Monowert, `+16` die Marke `BRES` (der DSP-Code ist
-  geladen), `+20` die Position, `+24` das Ende. Der DSP schreibt, solange die Position unter dem Ende liegt; Ende 0 hält
+  geladen), `+20` die Position, `+24` das Ende, `+28` die Marke `NREC` der nativen Aufnahme. Die Aufnahme liest den
+  Monowert über Korgs Befehl `0x37` und schreibt nur `+0` bis `+15`, das Resampling nur Position und Ende. Der DSP schreibt, solange die Position unter dem Ende liegt; Ende 0 hält
   die Aufnahme sofort an.
 - Laut CPLB-Tabelle des DSP ist die Steuerzeile write-through gecacht, darum `FLUSHINV` vor dem Lesen. Die Aufnahme
   selbst liegt unter `0x01E00000`, dort cacht der DSP keine Daten: Stimmen und ARM sehen jeden Wert sofort.
