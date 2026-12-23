@@ -407,6 +407,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     initpattern = [c for _ in range(len(INITPATTERN_GROUPS) if want(has_initpattern) else 0) for c in done.pop(0)]
     stereopad = [c for _ in range(len(STEREOPAD_GROUPS) if want(has_stereopad) else 0) for c in done.pop(0)]
     tube = [c for _ in range(len(TUBE_GROUPS) if want(has_tube) else 0) for c in done.pop(0)]
+    ifxquiet = [c for _ in range(len(IFX_QUIET_GROUPS) if want(has_ifx_quiet) else 0) for c in done.pop(0)]
+    ifxquiet += [c for _ in range(len(NATIVE_IFX_MODES) if want(has_native_ifx_quiet) else 0) for c in done.pop(0)]
     htosc = [c for _ in range(len(HTOSC_GROUPS) if want(has_htosc) else 0) for c in done.pop(0)]
     grooves = [c for _ in range(len(GROOVES_GROUPS) if want(has_grooves) else 0) for c in done.pop(0)]
     beateighth = [c for _ in range(len(BEATEIGHTH_GROUPS) if want(has_beateighth) else 0) for c in done.pop(0)]
@@ -480,6 +482,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(initpattern)
     checks.extend(stereopad)
     checks.extend(tube)
+    checks.extend(ifxquiet)
     checks.extend(htosc)
     checks.extend(grooves)
     checks.extend(beateighth)
