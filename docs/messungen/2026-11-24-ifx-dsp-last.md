@@ -360,3 +360,4 @@ Sekunde. Am Gerät (rot, Hacktribe mit BLECH) kommt das alte Echo mit dem
 neuen Stand nicht mehr zurück. Ein volles Pattern mit schweren
 Insert-Effekten lief dort rund eine Minute ohne hörbare Aussetzer.
 Parts, die mindestens 6 s stumm waren, kommen mit vollständigem erstem Ton zurück.
+Die blaue Firmware ist nur im Emulator geprüft.
