@@ -26,6 +26,7 @@ import multiprocessing
 import os
 import pickle
 import sys
+import threading
 import time
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -98,10 +99,9 @@ def _picklable(error):
 
 def _run(module, name, args):
     """(result, finished): finished is False when an exception became a failed entry."""
-    frozen_here = getattr(sys, "frozen", False) and multiprocessing.parent_process() is None
-    clock = fat32.clock
-    if not frozen_here:                  # the app's service dates the files of the user's card with this clock too
-        fat32.clock = lambda: CARD_CLOCK
+    clock, here = fat32.clock, threading.get_ident()
+    # Only for the thread of the task: a service that runs the check itself dates the files of the user's card with this clock too.
+    fat32.clock = lambda: CARD_CLOCK if threading.get_ident() == here else clock()
     try:
         return getattr(importlib.import_module(module), name)(*args), True
     except Exception as error:
@@ -233,12 +233,16 @@ def run_tasks(tasks, data, jobs=None, on_done=None, cache=None, on_queue=None, o
             try:
                 for f in as_completed(futures):
                     finish(futures[f], f.result())
+            except BaseException:
+                pool.shutdown(wait=False, cancel_futures=True)       # a cancelled check does not wait for the tasks not begun
+                raise
             finally:
                 if keep:
                     taskcache.note_durations(seconds)
             return out
-    except BrokenProcessPool:
-        # Workers that cannot start (a frozen build without worker support) end the pool at once: do it in this process.
+    except (BrokenProcessPool, NotImplementedError):
+        # Workers that cannot start (a frozen build without worker support) end the pool at once, and Android has no
+        # semaphores for a pool at all: do it in this process.
         rest = [i for i in todo if out[i] is None]
         left = run_tasks([tasks[i] for i in rest], data, 1, None, cache, on_metrics=on_metrics)
         for i, value in zip(rest, left):
