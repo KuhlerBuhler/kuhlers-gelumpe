@@ -152,6 +152,7 @@ def native_cases(payload, flash=None):
                  'INITIALIZE PATTERN', 'EXPORT AUDIO', 'EXPORT P.SET AUDIO',
                  'EXPORT CHAIN AUDIO', 'CARD FORMAT', 'FACTORY RESET', 'SOFTWARE UPDATE') + (() if synth else ('IMPORT SAMPLE', 'EXPORT SAMPLE')):
         dev = mc.boot(payload, flash, adapter=True, seconds=4.0 if synth else 1.2, files={**mc.CARD_FOLDER, '/KORG/blechtribe/Sample/e2sSample.all': sampleset.build({500: ('ONE', 120), 501: ('TWO', 160)})})
+        mc.after_loading_animation(dev)
         titles = Titles(dev)
         code = native_state(dev, name)
         group, index = next((g, codes.index(code)) for g, codes in enumerate(groups()) if code in codes)
@@ -197,6 +198,7 @@ def native_cases(payload, flash=None):
     if synth:
         sample_flash = flash if flash is not None else sp.blank_synth_flash(machine, sp.build_bank(sp.synthetic_waves()))
         dev = mc.boot(payload, sample_flash, adapter=True, seconds=4.0, files={**mc.CARD_FOLDER, '/KORG/blechtribe/Sample/e2sSample.all': sampleset.build({500: ('ONE', 120), 501: ('TWO', 160)})})
+        mc.after_loading_animation(dev)
         titles = Titles(dev)
         reached = open_entry(dev, 2, 1)
         mc.press(dev, 'menu', wait=.4)
@@ -310,6 +312,7 @@ def same_files_cases(payload, flash=None):
         refused = []
         for grouped in (False, True):
             dev = mc.boot(payload, flash, files=files, adapter=True, seconds=4.0 if synthaddr.is_synth(payload) else 1.2)
+            mc.after_loading_animation(dev)
             if name == 'EXPORT ALL CUSTOM':
                 if grouped:
                     open_entry(dev, 3, 0)
