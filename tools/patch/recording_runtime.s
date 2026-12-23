@@ -5,7 +5,7 @@
 .equ NR_DISABLED, 32
 .equ NR_OOM, 33
 .equ NR_NO_CARD, 34
-; A byte right behind NR_SETTING (script_menu.s), inside the 76 bytes of NATIVE_RECORDING (script_hooks.py): a take started by PLAY
+; Byte 72 of NATIVE_RECORDING (script_hooks.py) is unused. The byte behind it: a take started by PLAY
 ; in the setup (recording_ui.s) waits for the transport to run (1), then runs with it (2); STOP ends it (nr_transport_frame).
 ; Any other value, FF at power-on included, binds nothing.
 .equ NR_PLAY_BOUND, 73
@@ -55,16 +55,21 @@ nr_ui_ack:
     str r1, [r0, #NR_UI_READY]
     pop {pc}
 
+; -> r0 = 1 while the BLECH runtime is on and the set has the recording's DSP tap, else 0: the marker word of the tap's block in the
+; DSP boot stream in RAM (NR_TAP_MARK, script_hooks.py) is RR_MAGIC. Another patch at that place, the blue's resampling, has its own
+; marker there, an image without either has FF. One read of the ARM's own RAM, no host port. Clobbers r1.
 nr_enabled:
     ldr r1, =MENU_STATE
     ldr r0, [r1, #M_ON]
     cmp r0, #1
     movne r0, #0
     bxne lr
-    ldr r1, =NATIVE_RECORDING        ; NATIVE RECORDING (script_menu.s:NR_SETTING), only 1 is ON (FF at power-on)
-    ldrb r0, [r1, #NR_SETTING]
-    cmp r0, #1
+    ldr r1, =NR_TAP_MARK
+    ldr r0, [r1]
+    ldr r1, =RR_MAGIC
+    cmp r0, r1
     movne r0, #0
+    moveq r0, #1
     bx lr
 
 nr_busy:

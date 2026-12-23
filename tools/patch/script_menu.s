@@ -175,9 +175,7 @@
 .equ SETTINGS_SIZE, 24
 .equ SETTINGS_SIZE_V1, 20
 .equ SETTINGS_MAX, 24+4*MENU_MAX_TRUST    ; the size of each settings buffer, MENU_FILE_A and MENU_FILE_B
-.equ SETTINGS_VERSION, 7      ; the newest version read; 7 written only when NATIVE RECORDING is ON, else 6 with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
-.equ SETTINGS_NR_VERSION, 7   ; a version 7 settings file is a version 6 one with NATIVE RECORDING ON (FEATURES, recording_runtime.s): byte 6 and 7 are full
-.equ NR_SETTING, 72            ; byte behind the recording context at NATIVE_RECORDING (script_hooks.py): 1 NATIVE RECORDING ON, else OFF (FF at power-on)
+.equ SETTINGS_VERSION, 6      ; the newest version read; 6 written only with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
 .equ M_STATE_WORDS, 128
 .equ SWITCH_SCREEN, 0xC0083D28
 .equ PC_CODE, 0xC018B000        ; the patch pad-colors (tools/patch/pad_colors.py), FF where the set does not have it; its entries:
@@ -640,18 +638,16 @@ acmd41_round:
 .pool
 
 ; ---- settings file: settings.a.bin and settings.b.bin alternate, the newer valid one is read.
-; magic, version u16 (1 to 7), count u16 (version 4 to 7: byte 6 alone, version 6 and 7 with bit 7 IDLE SAVE BATTERY ONLY, byte 7 the second flag byte FLAGS2_*; the checksums of the foreign scripts the user allowed), generation u32, flags u32 (bit 0 scripts,
+; magic, version u16 (1 to 6), count u16 (version 4 to 6: byte 6 alone, version 6 with bit 7 IDLE SAVE BATTERY ONLY, byte 7 the second flag byte FLAGS2_*; the checksums of the foreign scripts the user allowed), generation u32, flags u32 (bit 0 scripts,
 ; bit 1 MFX 2, bit 2 the pattern confirmation is OFF, bit 3 TAP MOTION is OFF, bit 5 TAP MOTION is ONCE (only when bit 3 is clear), bit 4 NOTE ASSIST is OFF: a file without the bit, or no file, means ON; byte 5: bit 0 METER LOUD RAINBOW, bit 1 METER STILL OFF, bit 2 STEREO 1 PAD OFF, bit 3 LAST PATTERN OFF, bit 4 KEY PADS OFF, bit 5 FILTER TOGGLE OFF, bit 6 KNOB LEDS OFF (it was HT OSC OFF on develop for half a day before 1.4.5, no release wrote it), bit 7 AUTO SAVE OFF), version 2 to 4 only: look u32 (bits 0 to 1 bottom LED mode 0 METER 1 COLOR 2 OFF, bits 4 to 15 LED red, green, blue
 ; level 0 to 15 each, all zero means the stock colours, bits 16 to 27 backlight red, green, blue level 0 to 15 each, all zero
 ; means the stock white, bit 28 the display inverted (no file or a version 1 file: inverted), bits 2 to 3 and 29 to 30 the pad colours (tools/patch/pad_colors.py); the pages show an all-zero triple as 15 each: a missing file or a zero word is the stock state, which is what the device shows, full light), count checksums u32, CRC-32 of
 ; everything before it: version 1 20 to 84 bytes, version 2 24 to 88 bytes (both up to 16 checksums), version 3 24 to 280 bytes (up to
 ; 64, MENU_MAX_TRUST), version 4 the same as 3, version 5 the same as 4 with TUBE ASYM xor 4 (1 to 7) in bits 5 to 7 of byte 4 (the version is
-; bits 0 to 4), version 6 the same as 5 with IDLE SAVE BATTERY ONLY in bit 7 of byte 6, version 7 the same as 6 with NATIVE RECORDING ON
-; (the version alone says it: bytes 5 to 7 have no bit left). Written as version 7 while NATIVE RECORDING is ON, else as version 6 with
-; BATTERY ONLY, else as version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions
-; 1 to 7 are read. A BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one up to
-; 1.4.8 not version 6, one up to 1.5 not version 7 (it takes the other copy or the defaults). IDLE SAVE in a file without the bits of
-; version 6 is ON or OFF: a file from before keeps it.
+; bits 0 to 4), version 6 the same as 5 with IDLE SAVE BATTERY ONLY in bit 7 of byte 6. Written as version 6 with BATTERY ONLY, else as
+; version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions 1 to 6 are read. A
+; BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one up to 1.4.8 not version 6
+; (it takes the other copy or the defaults). IDLE SAVE in a file without the bits of version 6 is ON or OFF: a file from before keeps it.
 ; Called from the card hook wrapper after menu_arm, before the script loader reads M_EFF_RUN.
 menu_settings_load:
     push {r4-r8, lr}
@@ -719,11 +715,10 @@ menu_load_apply:
     ldrbhs r1, [r0, #7]
     movlo r1, #0
     and r1, r1, #FLAGS2_KNOWN
-    mov r2, #IDLE_ON            ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of version 6 and 7, else ON
+    mov r2, #IDLE_ON            ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of version 6, else ON
     ldrb r3, [r0, #4]
     and r3, r3, #0x1F
     cmp r3, #6
-    cmpne r3, #7
     bne menu_load_idle
     ldrb r3, [r0, #6]
     tst r3, #IDLE_BATT_BIT
@@ -736,16 +731,9 @@ menu_load_idle:
     strb r1, [r4, #MX_FLAGS2]
     movs r1, r1, lsr #FLAGS2_TUBE_SHIFT   ; TUBE ON: its TUBE DRIVE; OFF keeps the one of this power-on
     strbne r1, [r4, #M_TUBE_DRIVE]
-    ldrb r1, [r0, #4]           ; TUBE ASYM: bits 5 to 7 of byte 4 of version 5 and 6 (menu_record_check let only those versions have them)
+    ldrb r1, [r0, #4]           ; TUBE ASYM: bits 5 to 7 of byte 4 of version 5 (menu_record_check let only that version have them)
     mov r1, r1, lsr #TUBE_ASYM_SHIFT
     strb r1, [r4, #M_TUBE_ASYM]
-    ldrb r1, [r0, #4]           ; NATIVE RECORDING: ON in a version 7 file (SETTINGS_NR_VERSION), OFF in older versions
-    and r1, r1, #0x1F
-    cmp r1, #SETTINGS_NR_VERSION
-    moveq r1, #1
-    movne r1, #0
-    ldr r2, =NATIVE_RECORDING
-    strb r1, [r2, #NR_SETTING]
     ldr r1, [r0, #12]
     and r2, r1, #1
     str r2, [r4, #M_SET_RUN]
@@ -873,7 +861,7 @@ menu_load_meter:
     bl menu_pc_call
     pop {r0-r3}
     ldrb r1, [r0, #6]
-    and r1, r1, #0x7F           ; bit 7 of a version 6 or 7 file is IDLE SAVE BATTERY ONLY, the count is at most 64
+    and r1, r1, #0x7F           ; bit 7 of a version 6 file is IDLE SAVE BATTERY ONLY, the count is at most 64
     str r1, [r4, #M_TRUST_N]
     ldr r2, =MENU_TRUST
     ldrb r3, [r0, #4]
@@ -999,20 +987,20 @@ menu_flash_read_take:
 menu_flash_read_out:
     pop {r6-r8, pc}
 
-; r0 = a copy of FLASH_SET_LEN bytes from the flash -> r0 = 0x10000 | its generation when it is a whole record of version 3 to 7
+; r0 = a copy of FLASH_SET_LEN bytes from the flash -> r0 = 0x10000 | its generation when it is a whole record of version 3 to 6
 ; with tag and checksum, 0 otherwise (erased flash, a torn write). r5 = card scratch. Keeps r4 to r11.
 menu_flash_check:
     push {r4, r6, r7, lr}
     mov r7, r0
     ldrb r0, [r7, #4]
-    and r0, r0, #0x1F           ; version 5 to 7: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
+    and r0, r0, #0x1F           ; version 5 and 6: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
     sub r0, r0, #3
-    cmp r0, #4
+    cmp r0, #3
     bhi menu_flash_check_fail
-    ldrb r1, [r7, #7]           ; version 3: the high byte of the count; version 4 to 7: the second flag byte, the count is byte 6 alone
+    ldrb r1, [r7, #7]           ; version 3: the high byte of the count; version 4 to 6: the second flag byte, the count is byte 6 alone
     ldrb r2, [r7, #6]
-    cmp r0, #3                  ; version 6 and 7: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY
-    andhs r2, r2, #0x7F
+    cmp r0, #3                  ; version 6: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY
+    andeq r2, r2, #0x7F
     cmp r0, #0
     movne r1, #0
     orr r0, r2, r1, lsl #8
@@ -1090,27 +1078,27 @@ menu_record_body:
     ldrb r1, [r7, #5]
     bics r1, r1, #0xFF          ; byte 5: only bit 0 (LOUD RAINBOW), bit 1 (STILL OFF), bit 2 (STEREO 1 PAD OFF), bit 3 (LAST PATTERN OFF), bit 4 (KEY PADS OFF), bit 5 (FILTER TOGGLE OFF), bit 6 (KNOB LEDS OFF) and bit 7 (AUTO SAVE OFF) may be set
     bne menu_read_fail
-    movs r1, r0, lsr #TUBE_ASYM_SHIFT   ; bits 5 to 7 of byte 4: TUBE ASYM, only in version 5 to 7
+    movs r1, r0, lsr #TUBE_ASYM_SHIFT   ; bits 5 to 7 of byte 4: TUBE ASYM, only in version 5 and 6
     and r0, r0, #0x1F
     beq menu_record_version
     cmp r0, #5
     blo menu_read_fail
 menu_record_version:
-    sub r0, r0, #1              ; version 1 to 7
+    sub r0, r0, #1              ; version 1 to 6
     cmp r0, #SETTINGS_VERSION-1
     bhi menu_read_fail
     cmp r0, #0
     moveq r2, #SETTINGS_SIZE_V1
     movne r2, #SETTINGS_SIZE
-    cmp r0, #2                  ; version 3 to 7: up to 64 checksums
+    cmp r0, #2                  ; version 3 to 6: up to 64 checksums
     movhs r3, #MENU_MAX_TRUST
     movlo r3, #MENU_MAX_TRUST_V2
     ldrb r1, [r7, #7]
-    cmp r0, #3                  ; version 4 to 7: byte 7 is the second flag byte, the count is byte 6 alone
+    cmp r0, #3                  ; version 4 to 6: byte 7 is the second flag byte, the count is byte 6 alone
     movhs r1, #0
-    cmp r0, #5                  ; version 6 and 7: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY (IDLE_BATT_BIT)
+    cmp r0, #5                  ; version 6: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY (IDLE_BATT_BIT)
     ldrb r0, [r7, #6]
-    andhs r0, r0, #0x7F
+    andeq r0, r0, #0x7F
     orr r0, r0, r1, lsl #8
     cmp r0, r3
     bhi menu_read_fail
@@ -1229,7 +1217,7 @@ menu_save_sp_done:
     cmp r11, #1
     cmpne r11, #2
     moveq r9, #0
-    ldrb r12, [r4, #M_IDLE]     ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of a version 6 or 7 file, ON neither
+    ldrb r12, [r4, #M_IDLE]     ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of a version 6 file, ON neither
     mov r0, r9
     cmp r12, #IDLE_BATT
     orreq r0, r0, #IDLE_BATT_BIT
@@ -1246,10 +1234,6 @@ menu_save_sp_done:
     movne r0, #5
     cmp r12, #IDLE_BATT         ; version 6 only with BATTERY ONLY (a BLECH up to 1.4.8 does not read it)
     moveq r0, #6
-    ldr r2, =NATIVE_RECORDING   ; version 7 only with NATIVE RECORDING ON (a BLECH up to 1.5 does not read it)
-    ldrb r2, [r2, #NR_SETTING]
-    cmp r2, #1
-    moveq r0, #SETTINGS_NR_VERSION
     orr r0, r0, r1, lsl #TUBE_ASYM_SHIFT
     strb r0, [r7, #4]
     ldr r8, [r4, #M_GEN]
@@ -2899,8 +2883,6 @@ menu_orig_flag:
     sub r0, r4, #64
     cmp r0, #2
     bls menu_orig_tube
-    cmp r4, #75
-    beq menu_orig_nr
     ldr r5, =orig_masks
 menu_orig_find:
     ldrb r0, [r5]
@@ -2976,19 +2958,6 @@ menu_orig_tube_asym:
     mov r3, r3, lsr #TUBE_ASYM_SHIFT
     ldr r1, =MENU_STATE
     ldrb r2, [r1, #M_TUBE_ASYM]
-    b menu_orig_tube_cmp
-; NATIVE RECORDING (75): NR_SETTING against the version of the file, 7 is ON (SETTINGS_NR_VERSION)
-menu_orig_nr:
-    ldr r1, =MENU_FILE_B
-    ldrb r3, [r1, #4]
-    and r3, r3, #0x1F
-    cmp r3, #SETTINGS_NR_VERSION
-    moveq r3, #1
-    movne r3, #0
-    ldr r1, =NATIVE_RECORDING
-    ldrb r2, [r1, #NR_SETTING]
-    cmp r2, #1
-    movne r2, #0
 menu_orig_tube_cmp:
     cmp r2, r3
     moveq r0, #1
@@ -3695,8 +3664,6 @@ menu_texts_clear:
     cmp r0, #61
     cmpne r0, #62
     beq menu_text_glide
-    cmp r0, #75
-    beq menu_text_nr
     cmp r0, #57
     cmpne r0, #58
     beq menu_text_anim
@@ -4491,20 +4458,6 @@ menu_text_glide:
     add r0, r5, #M_VALUE
     bl menu_copy
     b menu_text_look_line3
-; NATIVE RECORDING (r0 = 75): SHIFT + REC offers RECORD (recording_ui.s), NR_SETTING, a version 7 file
-menu_text_nr:
-    mov r0, #3
-    bl menu_title_prefix
-    ldr r1, =str_native_recording
-    bl menu_copy
-    ldr r2, =NATIVE_RECORDING
-    ldrb r2, [r2, #NR_SETTING]
-    cmp r2, #1
-    ldrne r1, =str_off
-    ldreq r1, =str_on
-    add r0, r5, #M_VALUE
-    bl menu_copy
-    b menu_text_look_line3
 ; LOADING ANIM (r0 = 57: CARD plays the card's Media/loading.blla, BLECHY plays Blechy, OFF leaves the firmware's window) and
 ; ANIM LOOP (58): byte 14 of that file (tools/patch/load_bar.py media_set), "no file" without a valid one at the start
 menu_text_anim:
@@ -5238,14 +5191,6 @@ menu_kind_sub:
 menu_kind_features:
     bl menu_page_count          ; KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH are the last pages, behind LAST PATTERN and STEREO 1 PAD where the set has them, and TUBE, TUBE DRIVE and TUBE ASYM right before them where it has tube-curve
     mov r1, #0
-    mov r2, #NR_SUPPORTED
-    cmp r2, #0
-    beq menu_kind_glide
-    sub r0, r0, #1
-    cmp r5, r0
-    moveq r0, #75
-    beq menu_kind_done
-menu_kind_glide:
     sub r0, r0, #1
     cmp r5, r0
     moveq r0, #62
@@ -5583,7 +5528,7 @@ menu_count_led:
 menu_count_list:
     cmp r1, #3
     bls menu_count_apps
-    mov r0, #9+NR_SUPPORTED     ; FEATURES: the four switches, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, NATIVE RECORDING where the runtime has it, LAST PATTERN and STEREO 1 PAD where the set has their patches, TUBE, TUBE DRIVE and TUBE ASYM (before KEY PADS) where it has tube-curve
+    mov r0, #9                  ; FEATURES: the four switches, KEY PADS, FILTER TOGGLE, AUTO SAVE, GLIDE CHAIN and GLIDE SWITCH, LAST PATTERN and STEREO 1 PAD where the set has their patches, TUBE, TUBE DRIVE and TUBE ASYM (before KEY PADS) where it has tube-curve
     mov r1, r0
     bl tube_patched
     addeq r1, r1, #3
@@ -7771,8 +7716,6 @@ menu_value_not_dug:
     cmp r0, #61
     cmpne r0, #62
     beq menu_value_glide
-    cmp r0, #75
-    beq menu_value_nr
     cmp r0, #56
     beq menu_value_dev
     cmp r0, #57
@@ -8225,16 +8168,6 @@ menu_value_glide:
     orrgt r1, r1, r2
     bicle r1, r1, r2
     strb r1, [r6, #MX_FLAGS2]
-    mov r3, #0
-    str r3, [r6, #M_STATUS]
-    b menu_value_done
-; NATIVE RECORDING (75): ON up, OFF down, a start reads it (recording_runtime.s:nr_enabled); WRITE keeps it as a version 7 file
-menu_value_nr:
-    ldr r1, =NATIVE_RECORDING
-    cmp r5, #0
-    movgt r2, #1
-    movle r2, #0
-    strb r2, [r1, #NR_SETTING]
     mov r3, #0
     str r3, [r6, #M_STATUS]
     b menu_value_done
@@ -9298,8 +9231,6 @@ str_knob:
     .asciz "KNOB LEDS"
 str_lm:
     .asciz "LOAD METER"
-str_native_recording:
-    .asciz "NATIVE RECORDING"
 str_glide_chain:
     .asciz "GLIDE CHAIN"
 str_glide_switch:

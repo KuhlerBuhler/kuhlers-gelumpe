@@ -106,7 +106,7 @@ Befehle: auf der nackten CPU mit 16 Halbwörtern und sofort bereiter Leitung 151
 damit von 13 % auf etwa 17 % beim Pattern mit 6 Parts (hergeleitet, nicht neu gemessen).
 
 Befehle pro emulierter Sekunde, BLECH-Satz ohne und mit `dsp-sender`, sonst gleich. Szenen: 2 s Leerlauf, 2 s Pattern
-mit 6 Parts, 1 s Reglerdrehen beim Spielen, 2 s Aufnahme (NATIVE RECORDING, SHIFT+REC) beim Spielen (gemessen,
+mit 6 Parts, 1 s Reglerdrehen beim Spielen, 2 s Aufnahme (SHIFT+REC, RECORD) beim Spielen (gemessen,
 `sndtrace.py` im Scratch, nicht im Repo).
 
 | Build | Szene | vorher | nachher | Änderung | Sender-Aufrufe/s | Befehle pro Aufruf vorher/nachher | Anteil Sender vorher/nachher |

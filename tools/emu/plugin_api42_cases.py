@@ -27,7 +27,6 @@ WRITE_RAW = 0xC00146B4          # the DSP host write the recording reader uses (
 INPUT = 0xFF802878              # the source BEGIN(0) points the capture at
 MASTER = 0xFF802888             # script_audio_service.s AU_MASTER_WORD
 FIELDS = recording_runtime.PUBLIC_FIELDS
-NR_SETTING = 72                 # script_menu.s: NATIVE RECORDING ON
 
 PROGRAMS = {
     "master": """const s = new Array(32); let st = -9; let ss = -9; let top = -1; let at = -1; let rr = -9; let rs = -9; let rg = -9;
@@ -72,8 +71,6 @@ class World(spectrum.World):
     def record(self, seconds, gaps=0, capture=True):
         """A running take as the recording keeps it, with the recording's capture on its tap (capture=False: the take has
         begun, its reader not yet)."""
-        base = self.dev.a(script_hooks.NATIVE_RECORDING)
-        self.dev.m.uc.mem_write(base + NR_SETTING, b"\x01")
         channels = 1 if self.build == "synth" else 2
         self.nr("BYTES", seconds * 48000 * 2 * channels)
         self.nr("GAPS", gaps)

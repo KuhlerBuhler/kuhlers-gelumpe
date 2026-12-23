@@ -5,7 +5,7 @@ Korg 2.02 und Hacktribe, sowie auf Korgs blauer Electribe 2 als Mono-Aufnahme. *
 Kartenschreibzeiten und lange Sets. Ein Tester für die blaue Electribe ist vorhanden; sein Bericht steht aus.
 Dieser Stand ist noch keine Freigabe für das Gerät.
 Der blaue BLECHTRIBE-Satz enthält den DSP-Abgriff der Aufnahme zurzeit nicht, weil das Resampling der blauen dieselbe
-Stelle im DSP-Bootstrom belegt; dort meldet RECORD, dass der Patch fehlt. **Offen:** beide Abgriffe in einem Block.
+Stelle im DSP-Bootstrom belegt; SHIFT+REC öffnet dort das Resampling. **Offen:** beide Abgriffe in einem Block.
 
 ## Passender App-Prüfer
 
@@ -17,11 +17,12 @@ Aufnahme-DSP-Prüfer. Ein bloßes Laden der Patch-Datei aktualisiert ihn nicht. 
 
 ## Aufnehmen
 
-1. In Menü -> BLECH -> FEATURES -> NATIVE RECORDING auf ON stellen. Die Vorgabe ist OFF; WRITE behält die Einstellung.
-2. SHIFT+REC öffnet beim Sampler die Sampling-Ansicht. Mit EDIT rechts zur Quelle wechseln und RECORD wählen.
-   Auf Korgs blauer Electribe öffnet SHIFT+REC direkt die eigene RECORD-Ansicht im BLECH-Menü.
-3. PLAY startet das Pattern und die Aufnahme. Die Ansicht schließt sich, Korgs eigenes Sampling startet nicht.
-4. STOP beendet das Pattern und die Aufnahme und schließt die WAV. Vor dem Herausnehmen der Karte den Abschluss abwarten.
+Die Aufnahme ist immer da, sobald der Patch-Satz ihren DSP-Abgriff enthält.
+
+1. SHIFT+REC öffnet beim Sampler die Sampling-Ansicht. Mit EDIT rechts zur Quelle wechseln und RECORD wählen.
+   Auf Korgs blauer Electribe öffnet SHIFT+REC mit dem Abgriff direkt die eigene RECORD-Ansicht im BLECH-Menü.
+2. PLAY startet das Pattern und die Aufnahme. Die Ansicht schließt sich, Korgs eigenes Sampling startet nicht.
+3. STOP beendet das Pattern und die Aufnahme und schließt die WAV. Vor dem Herausnehmen der Karte den Abschluss abwarten.
 
 Pause (PLAY während das Pattern läuft) und REC während der Aufnahme lassen sie weiterlaufen. REC bleibt dabei die normale
 Pattern- und Motion-Aufnahme, die REC-LED gehört ihr: die Aufnahme lässt die LED aus, ihr Zeichen ist der Punkt auf dem
@@ -84,12 +85,11 @@ Belege und offene Messwerte: [native Aufnahme](messungen/2026-11-17-native-aufna
 Nur nach eigener Freigabe des Teststands am Gerät prüfen. Die bisherigen Fälle verwenden die eigene Originaldatei
 im Emulator. Sie belegen weder Schreibzeiten der Karte noch die tatsächliche DSP- und Task-Laufzeit.
 
-1. Mit NATIVE RECORDING OFF muss SHIFT+REC weiterhin das ursprüngliche Verhalten behalten.
-2. Auf ON stellen, mit SHIFT+REC die RECORD-Ansicht öffnen. REC allein darf keine WAV erzeugen.
-3. Mit PLAY starten, links und rechts gepannte Klänge sowie AUDIO IN/THRU spielen. Die REC-LED bleibt aus. Mit STOP
+1. Mit SHIFT+REC die RECORD-Ansicht öffnen. REC allein darf keine WAV erzeugen.
+2. Mit PLAY starten, links und rechts gepannte Klänge sowie AUDIO IN/THRU spielen. Die REC-LED bleibt aus. Mit STOP
    beenden; SHIFT+REC zeigt dann `Saved`.
-4. Die WAV am Rechner prüfen: ein Kanal, 48 kHz, 16 Bit, hörbare linke und rechte Klänge, kein Metronom.
-5. Bei laufender Aufnahme PLAY (Pause), REC und EXIT verwenden. Die Aufnahme muss weiterlaufen. Mit STOP beenden.
-6. Gerätetyp, Firmware, Karte, Aufnahmedauer, angezeigte Fehler und hörbare Aussetzer in der
+3. Die WAV am Rechner prüfen: ein Kanal, 48 kHz, 16 Bit, hörbare linke und rechte Klänge, kein Metronom.
+4. Bei laufender Aufnahme PLAY (Pause), REC und EXIT verwenden. Die Aufnahme muss weiterlaufen. Mit STOP beenden.
+5. Gerätetyp, Firmware, Karte, Aufnahmedauer, angezeigte Fehler und hörbare Aussetzer in der
    [Messdatei](messungen/2026-11-17-native-aufnahme.md) festhalten. Einen langen Lauf erst nach den offenen
    Schreib- und Leserzeitmessungen bewerten.

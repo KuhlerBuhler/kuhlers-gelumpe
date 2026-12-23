@@ -57,6 +57,12 @@ def redraw(machine):
 
 
 @unittest.skipUnless(UNICORN_AVAILABLE,'Unicorn is required for native hook tests')
+def recording_tap(machine,present=True):
+    """The marker of the recording's DSP block in the boot stream (NR_TAP_MARK), which nr_enabled looks for; without it the word another block or an empty image has."""
+    at=machine.symbols['NR_TAP_MARK']
+    if not any(begin<=at<=last for begin,last,_ in machine.uc.mem_regions()): machine.uc.mem_map(at&~0xFFF,0x1000)
+    machine.write(at,machine.symbols['RR_MAGIC'] if present else 0xFFFFFFFF)
+
 class HookTests(unittest.TestCase):
     def test_group_counter_constructor_only_uses_the_selected_entry_with_an_armed_active_group(self):
         machine, _ = self.machine()
@@ -95,6 +101,7 @@ class HookTests(unittest.TestCase):
         machine.uc.mem_map(0xC0310000,0x10000)
         machine.uc.mem_map(0x01E26000,4096)
         machine.uc.mem_map(0xC0131000,4096)    # the DSP program's clipper call (TUBE_MARK 0xC0131F90), 0: no tube-curve patch, tube_tick sends nothing
+        recording_tap(machine,False)
         machine.uc.mem_map(0xC0362000,0x5000)    # the play table (0xC0362EE8, 999 rows of 16), 0: no sample with DECLICK, declick_frame computes nothing
         machine.write(0x01E26070,2)    # the card switch (GPIO 4.1) high: no card, menu_card_watch reads nothing
         for at,size in [(0xC0690000,0x2000),(0xC06A2000,0x1000),(0xC06B2000,0x5000),(0xC06BC000,0x1000),(0xC06C2000,0x1000)]: machine.uc.mem_map(at,size)   # 0xC06A292C the OS tick count the clock reads

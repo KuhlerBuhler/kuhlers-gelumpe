@@ -89,7 +89,7 @@ PREVIEW_END = PREVIEW + 4 * RESERVE_SLOTS
 PAINT = PREVIEW_END              # DRAW WAVE (script_paint_render.s:PO_*): its state, the touch, the DSP address of its wave, the points drawn,
 PAINT_END = PAINT + 0x594        # the coefficients, the PCM and the random state; FF at power-on is "not started". The Sampler's builds only
 NATIVE_RECORDING = PAINT_END     # native recording (recording_runtime.s:NR_*): requests, phase, time, byte and gap counts, name, source;
-NATIVE_RECORDING_END = NATIVE_RECORDING + 152  # 72 bytes of context (NR_SIZE), then NR_SETTING (script_menu.s), NR_PLAY_BOUND and NR_PLAY_INJECT
+NATIVE_RECORDING_END = NATIVE_RECORDING + 152  # 72 bytes of context (NR_SIZE), then an unused byte, NR_PLAY_BOUND and NR_PLAY_INJECT
                                  # (recording_runtime.s), then the reader faults from 76 (recording_runtime.py NR_FAULTS). The same address on every build
 CARD_LOCK = MORE_END - 8          # the card driver lock (script_card_lock.s:CARD_LOCK): the task that is in Korg's card driver, 0 or FF
 CARD_LOCK_END = MORE_END          # (power-on) when free, and a word kept free. The reserve behind NATIVE_RECORDING_END ends here
@@ -406,6 +406,8 @@ def runtime_profile(build):
                                               # TUBE (script_menu.s): the host port write, the caller's P0.L halfword in the DSP boot stream in RAM and
                                               # its value with the patch tube-curve (tools/patch/tube_curve.py; test_tube_curve.py checks both)
                                               HW_DSP_WRITE=0xC0014284, TUBE_MARK=0xC0131F90, TUBE_MARK_ON=0x2186,
+                                              # the native recording: where the marker of its DSP block is in the boot stream in RAM (recording_dsp.py; test_recording_dsp.py checks it)
+                                              NR_TAP_MARK=0xC013C1C0,
                                               # DATA UTILITY's list: its functions (counter "n/14"), and the bits of our pages there the build has (script_menu.s, menu_du_mask)
                                               DU_PAGES=14, DU_BUILT=7, US_STATE=0, US_API=0, US_SURE=0, FT_BACK=ft_at+4,
                                               # SAMPLE EDIT's pages (screen 38) and their counter "n/10"; CATEGORY is one more (script_menu.s)
@@ -460,7 +462,7 @@ def runtime_profile(build):
         # LCD_FLUSH_ALL (MG_LCD, 1): every page sent, also where it equals the copy last sent, as the display's start does (0xC00117F4)
         MG_WORK=0xC0190100, MG_MKDIR=0xC008B510, FS_UNLINK=0, MG_GETFREE=0xC008B3B4, MG_ALLOC=0xC0026240, MG_FREE=0xC0026248,
         MG_VRAM=0xC031B310, MG_MARK=0xC0010BD8, MG_BLUE=1, MG_LCD=0xC031BB2C, MG_FLUSH=0xC001168C, LCD_FLUSH_ALL=0xC001185C, SYNC_GROUP_AT=0x3B80, BUILD_BASE=8, DU_PAGES=11, DU_BUILT=7, US_STATE=0xC0133000, US_API=0xC013A000, US_SURE=0xC0058774, FT_BACK=0xC0062F18, DEV_FLAG=0, SE_SCREEN=0, SE_PAGES=10,
-        HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6,
+        HW_DSP_WRITE=0xC000FB44, TUBE_MARK=0xC01176D6, TUBE_MARK_ON=0x20F6, NR_TAP_MARK=0xC0121904,
         # Korg's "Working..." window: the synth's window open and close, its index (24: the factory has one screen less there)
         WK_OPEN=0xC0061E4C, WK_CLOSE=0xC0061EB4, WK_INDEX=24,
         # the collection on the card (fx_card.s): Korg's red modulation table, at the synth's address (data/synth-map/preset-tables.json)
@@ -673,7 +675,7 @@ class BuiltHooks:
               ]
               if self.profile.build != 'synth' else
               [area(PREVIEW_END,NATIVE_RECORDING-PREVIEW_END,'the DRAW WAVE state the synth does not have, kept free as a reserve','tools/patch/script_hooks.py:PREVIEW_END')]),
-            area(NATIVE_RECORDING,NATIVE_RECORDING_END-NATIVE_RECORDING,'native recording: public requests, resource phase, elapsed time, byte and gap counts, filename and source selection, the setting and PLAY bytes, the reader faults','tools/patch/recording_runtime.s:NR_CONTEXT'),
+            area(NATIVE_RECORDING,NATIVE_RECORDING_END-NATIVE_RECORDING,'native recording: public requests, resource phase, elapsed time, byte and gap counts, filename and source selection, the PLAY bytes, the reader faults','tools/patch/recording_runtime.s:NR_CONTEXT'),
             area(NATIVE_RECORDING_END,CARD_LOCK-NATIVE_RECORDING_END,'the second code area of the runtime, empty since its code moved to MORE3_START, kept free as a reserve','tools/patch/script_hooks.py:NATIVE_RECORDING_END'),
             area(CARD_LOCK,CARD_LOCK_END-CARD_LOCK,'the card driver lock: the task that is in Korg\'s card driver (read, write or card init), and a word kept free','tools/patch/script_card_lock.s:CARD_LOCK'),
             area(SETTINGS_RAM,SETTINGS_RAM_END-SETTINGS_RAM,'the two buffers of the settings file of the BLECH menu and its checksum list (allowed plugins, plugins switched off)','tools/patch/script_hooks.py:SETTINGS_RAM'),
@@ -782,7 +784,7 @@ def build(include, glue=None, blechy=None, build='hacktribe'):
     constants += ''.join(f'\n.equ {name.upper()}, {vm.symbols[name]}' for name in ['script_font','script_error_names'])
     constants += f'\n.equ MENU_ITEMS, {MENU_ITEMS}\n.equ MENU_STATE, {MENU_STATE}\n.equ MENU_FILE_A, {SETTINGS_RAM}\n.equ MENU_FILE_B, {SETTINGS_RAM+0x120}\n.equ MENU_TRUST, {SETTINGS_RAM+0x240}\n.equ LIST_WORK, {LIST_WORK}\n.equ KNOB_HOLD, {KNOB_HOLD}\n.equ KEY_PASS, {KEY_PASS}\n.equ TOUCH_LOCK, {TOUCH_LOCK}\n.equ TOUCH_LOCK_Y, {TOUCH_LOCK_Y}\n.equ KEY_HOLD, {KEY_HOLD}\n.equ PRESS_KEY, {PRESS_KEY}\n.equ SIM_INPUT, {SIM_INPUT}\n.equ EGG_WORK, {EGG_WORK}\n.equ DATA_FILE, {DATA_FILE}\n.equ METER_SENT, {METER_SENT}\n.equ LOAD_METER, {LOAD_METER}\n.equ IDLE, {IDLE}\n.equ GLIDE, {GLIDE}\n.equ MEDIA_LIST, {MEDIA_LIST}\n.equ MEDIA_WORK, {MEDIA_WORK}\n.equ MEDIA_BUF, {MEDIA_BUF}\n.equ MEDIA_BUF_BYTES, {MEDIA_BUF_BYTES}\n.equ MEDIA_TBUF, {MEDIA_TBUF}\n.equ MEDIA_TBUF_BYTES, {MEDIA_TBUF_BYTES}\n.equ MEDIA_STATE, {MEDIA_STATE}\n.equ CARD_CLOCK, {CARD_CLOCK}\n.equ BATT, {BATT}\n.equ DECLICK, {DECLICK}\n.equ PREVIEW, {PREVIEW}\n.equ PAINT, {PAINT}\n.equ AUDIO_SERVICE, {AUDIO_SERVICE}\n.equ MENU_TABLE, {MENU_TABLE}\n.equ MENU_VTABLE, {MENU_VTABLE}\n.equ HOOK_RUNTIME, {RUNTIME}\n.equ HOOK_POOL, {POOL}\n.equ HOOK_CARD, {CARD}\n.equ HOOK_INPUT, {INPUT}\n.equ PANEL, 0xC033E6F8\n.equ SCREEN_MANAGER, 0xC03404C0\n.equ BLECHY_BLOCK, {BLECHY_BLOCK}\n.equ BLECHY_SIZE, {len(block)}\n'
     constants += f'\n.equ DUG_STATE, {DUG_STATE}\n.equ CARD_LOCK, {CARD_LOCK}\n'
-    constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n.equ NATIVE_RECORDING, {NATIVE_RECORDING}\n.equ NR_SUPPORTED, 1\n'
+    constants += f'\n.equ MENU_SCREEN, {profile.screen}\n.equ LANG, {LANG}\n.equ LANG_TEXTS, {LANG_TEXTS}\n.equ NATIVE_RECORDING, {NATIVE_RECORDING}\n'
     # korg.system.device and korg.system.limits.samples (data/script/objects.mjs, INFO): the build this runtime is made for
     constants += f'.equ MFX2_ENTRY, {MFX2_ENTRY:#x}\n.equ MFX2_RECORD_ID, {MFX2_RECORD_ID:#x}\n.equ MFX2_TABLE, {MFX2_TABLE:#x}\n.equ MFX2_STATE, {MFX2_STATE:#x}\n'
     constants += f'.equ BUILD_DEVICE, {BUILD_DEVICES[build]}\n.equ BUILD_SAMPLES, {0 if build == "synth" else 1000}\n'

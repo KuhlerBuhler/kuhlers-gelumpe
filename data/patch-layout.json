@@ -1145,7 +1145,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 110772,
+        "length": 110484,
         "size": 130304
       },
       "more4": {
@@ -1155,7 +1155,7 @@
       },
       "more5": {
         "at": "0xC01D8000",
-        "length": 9772,
+        "length": 9780,
         "size": 16384
       },
       "blechy_block": {
@@ -1355,7 +1355,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 102012,
+        "length": 101724,
         "size": 130304
       },
       "more4": {
@@ -1365,7 +1365,7 @@
       },
       "more5": {
         "at": "0xC01D8000",
-        "length": 9436,
+        "length": 9444,
         "size": 16384
       },
       "blechy_block": {
@@ -1575,7 +1575,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 110772,
+        "length": 110484,
         "size": 130304
       },
       "more4": {
@@ -1585,7 +1585,7 @@
       },
       "more5": {
         "at": "0xC01D8000",
-        "length": 9772,
+        "length": 9780,
         "size": 16384
       },
       "blechy_block": {

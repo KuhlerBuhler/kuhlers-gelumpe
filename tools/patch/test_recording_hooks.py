@@ -10,29 +10,54 @@ class RecordingHookTests(unittest.TestCase):
     def machine(self):
         m = hooks.HookTests().machine()
         m[0].write(SD_INPUT, 0)    # a card is in: recording may start
+        hooks.recording_tap(m[0])
         return m
 
-    def test_default_off_and_exit_bypass_never_post_or_allocate(self):
+    def test_recording_needs_the_runtime_and_the_dsp_tap_and_nothing_else(self):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
-        for armed, setting in ((0xFFFFFFFF, 0xFF), (0, 1), (1, 0), (1, 0xFF)):
+        m.uc.mem_write(NATIVE_RECORDING, b'\xff' * 76)    # as at power-on
+        for armed, tap in ((0xFFFFFFFF, True), (0, True), (1, False)):
             m.write(MENU_STATE, armed)
-            m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], bytes([setting]))
+            hooks.recording_tap(m, tap)
             self.assertEqual(m.call('nr_enabled')[0], 0)
             self.assertEqual(m.call('nr_post', 1)[0], b.symbols['NR_DISABLED'])
             self.assertEqual(m.call('nr_service')[0], 0)
             self.assertEqual(m.call('nr_busy')[0], 0)
-        m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
-        self.assertEqual(m.call('nr_enabled')[0], 1)
+        hooks.recording_tap(m)
+        for spare in (0xFF, 0, 1):    # the byte behind the context has no meaning
+            m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SIZE'], bytes([spare]))
+            self.assertEqual(m.call('nr_enabled')[0], 1)
         self.assertEqual(m.call('nr_post', 1)[0], 0)
         self.assertEqual(m.call('nr_busy')[0], 1)
+
+    def test_without_the_tap_the_sampling_setup_is_the_firmwares(self):
+        from unicorn import UC_HOOK_CODE
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
+        m, b = self.machine()
+        from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
+        m.write(MENU_STATE, 1)
+        hooks.recording_tap(m, False)
+        m.uc.mem_map(0xC006B000, 4096)
+        calls = []
+        m.uc.mem_write(0xC006B444, struct.pack('<I', 0xE8BD8007))    # pop {r0-r2, pc}: what nr_source_native pushed for it
+        m.uc.hook_add(UC_HOOK_CODE, lambda uc, at, size, data: calls.append((uc.reg_read(UC_ARM_REG_R0), uc.reg_read(UC_ARM_REG_R1))),
+                      begin=0xC006B444, end=0xC006B444)
+        obj = m.input + 0x6000
+        m.call('nr_source_hook', obj, 1)
+        self.assertEqual(calls, [(obj, 1)])
+        m.call('nr_init')
+        m.write(NATIVE_RECORDING + b.symbols['NR_SETUP'], 1)
+        packet = m.input + 0x5000
+        for key in (0, 2):
+            m.uc.mem_write(packet, bytes(12) + bytes([0, key, 1, 0]) + bytes(8))
+            self.assertEqual(m.call('nr_input', packet)[0], 0)
+        self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_REQUEST']), 0)
 
     def test_recording_request_keeps_idle_timer_awake(self):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, IDLE, NATIVE_RECORDING
         m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
         m.write(b.symbols['OS_TICKS'], 123456)
         m.write(b.symbols['APO_TIMER'], 0)
         m.call('nr_post', 1)
@@ -45,7 +70,7 @@ class RecordingHookTests(unittest.TestCase):
         m.call('nr_frame')
         self.assertEqual(m.read(IDLE + b.symbols['IS_LAST']), 123456)
 
-    def test_sampler_features_end_with_native_recording_and_keep_existing_order(self):
+    def test_recording_has_no_page_under_features(self):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE
         m.write(MENU_STATE + b.symbols['M_LEVEL'], 2)
@@ -54,14 +79,13 @@ class RecordingHookTests(unittest.TestCase):
         m.uc.mem_write(0xC014F000, b'\xff' * 4096)
         count = m.call('menu_page_count')[0]
         kinds = [m.call('menu_kind', i)[0] for i in range(count)]
-        self.assertEqual(kinds[-3:], [61, 62, 75])
-        self.assertEqual(kinds.count(75), 1)
+        self.assertEqual(kinds[-2:], [61, 62])
+        self.assertNotIn(75, kinds)
 
     def test_play_in_record_setup_starts_once_and_record_stops_with_its_release_swallowed(self):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
         m.call('nr_init')
         field = lambda name: m.read(NATIVE_RECORDING + b.symbols[name])
         byte = lambda name: m.uc.mem_read(NATIVE_RECORDING + b.symbols[name], 1)[0]
@@ -153,7 +177,6 @@ class RecordingHookTests(unittest.TestCase):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
         obj, engine = m.input + 0x6000, m.input + 0x7000
         m.write(obj + 0x24, engine)
         m.write(engine + 0x708, 0)
@@ -175,7 +198,6 @@ class RecordingHookTests(unittest.TestCase):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
         entry, block = m.input + 0x6000, m.input + 0x7000
         m.write(entry + b.symbols['SCRIPT_ENTRY_BLOB'], block)
         for code, requires in (([1, 33, 1, 129, 0], 0), ([33, 121, 0, 0], 0), ([33, 129, 1, 0], 1), ([1, 0, 0, 33, 129, 1, 0], 1)):
@@ -214,10 +236,9 @@ class RecordingHookTests(unittest.TestCase):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
         m.call('nr_post', 1)
         m.write(NATIVE_RECORDING + b.symbols['NR_SETUP'], 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x00')   # NATIVE RECORDING OFF
+        m.write(MENU_STATE, 0)    # the runtime goes off
         packet = m.input + 0x5000
         m.uc.mem_write(packet, bytes(12) + bytes([0, 0, 1, 0]) + bytes(8))
         self.assertEqual(m.call('nr_input', packet)[0], 1)
@@ -228,7 +249,6 @@ class RecordingHookTests(unittest.TestCase):
         m, b = self.machine()
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
         m.write(MENU_STATE, 1)
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], b'\x01')   # NATIVE RECORDING ON
         m.call('nr_init')
         m.write(NATIVE_RECORDING + b.symbols['NR_SELECTED'], 1)
         m.call('nr_post', 1)
@@ -264,11 +284,3 @@ class RecordingHookTests(unittest.TestCase):
             m.write(NATIVE_RECORDING + b.symbols['NR_GAPS'], gaps)
             m.call('nr_format', title, value)
             self.assertEqual(bytes(m.uc.mem_read(title, 32)).split(b'\0', 1)[0], shown)
-
-    def test_emulator_menu_model_includes_the_sampler_recording_feature(self):
-        from tools.emu import menu_cases as menu
-        from unittest.mock import patch
-        with patch.object(menu, 'LAST_PAGE', False), patch.object(menu, 'STEREO_PAGE', False), patch.object(menu, 'NATIVE_RECORDING_PAGE', True, create=True):
-            self.assertEqual(menu.feature_pages()[-3:], ['GLIDE CHAIN', 'GLIDE SWITCH', 'NATIVE RECORDING'])
-        with patch.object(menu, 'NATIVE_RECORDING_PAGE', False, create=True):
-            self.assertNotIn('NATIVE RECORDING', menu.feature_pages())

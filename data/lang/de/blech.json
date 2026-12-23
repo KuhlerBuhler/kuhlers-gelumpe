@@ -869,9 +869,6 @@
   "str_writeerr": {
    "text": "Schreibfehler"
   },
-  "str_native_recording": {
-   "text": "NATIVE AUFNAHME"
-  },
   "str_record_busy": {
    "text": "Aufnahme läuft"
   },

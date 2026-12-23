@@ -31,9 +31,9 @@ Am Gerät geprüft sind zwei Dinge: der Weg mit einem Datenpatch (Startbild) hin
 Für 1.6 ist die [native Aufnahme](native-aufnahme.md) auf den Sampler-Builds und Korgs blauem Synth gebaut: Quelle RECORD in SHIFT+REC beim Sampler,
 eigene RECORD-Ansicht auf blau, DSP-Abgriff ohne Metronom, Stereo-WAV beim Sampler und Mono-WAV auf blau.
 Sichtbare Abbruchmeldungen und Folgedateien an der WAV-Grenze gehören dazu.
-NATIVE RECORDING in Menü -> BLECH -> FEATURES ist zunächst OFF. Signalweg, Dateischreiber und Bedienung sind
+Die Aufnahme ist ohne Einstellung immer da, sobald der Satz ihren DSP-Abgriff enthält. Signalweg, Dateischreiber und Bedienung sind
 offline geprüft; Gerätezeiten, endgültige Ringwahl und Langzeitabnahme sind offen. Für blau ist ein Tester vorhanden; der Gerätebericht steht aus. Der blaue Satz enthält den DSP-Abgriff der Aufnahme noch nicht,
-weil `blue-resampling-dsp` dieselbe Stelle im DSP-Bootstrom belegt; dort meldet die Aufnahme, dass ihr Patch fehlt.
+weil `blue-resampling-dsp` dieselbe Stelle im DSP-Bootstrom belegt; dort öffnet SHIFT+REC das Resampling.
 
 ### Patches mit eigener Datei in `data/patches/`
 
@@ -68,7 +68,7 @@ weil `blue-resampling-dsp` dieselbe Stelle im DSP-Bootstrom belegt; dort meldet 
 | `import-slots` | der Zielwähler von DATA UTILITY > SAMPLE > IMPORT SAMPLE läuft ab der ersten annehmbaren Nummer bis 999 | rot | [Messung](messungen/2026-11-16-import-werks-slots.md) |
 | `egg-sample` | das Osterei lädt das Sample BLECH auf Platz 500 (4-Bit-ADPCM im Image, über freie Bereiche verteilt); ohne Platz im DSP-Speicher eine Meldung statt der Show. Dazu für DRAW WAVE auf 499: die Stimme findet 499, EXPORT ALL SAMPLE lässt es aus, IMPORT SAMPLE springt darüber ([DRAW WAVE](hintergrund/firmware-extras.md#draw-wave-sample-499)) | rot | [Sample 500](hintergrund/firmware-extras.md#sample-500) |
 | `stage2-memory` | eigener Speicher für Stufe 2 der Insert-Effekte im DSP-Programm (Korgs Stufen überschreiben sich sonst gegenseitig) | rot | [Messung](messungen/2026-11-13-stufe2-speicher.md) |
-| `native-recording-dsp` | Native Aufnahme (1.6): der Abgriff des Master-Ausgangs ohne Metronom im DSP-Bootstrom, für SHIFT+REC > RECORD; Bedienung und Dateischreiber im Laufzeitcode, NATIVE RECORDING in BLECH > FEATURES, Vorgabe OFF; ohne Gerätetest. Nicht im blauen Satz: dort belegt `blue-resampling-dsp` denselben Abgriff | rot | [Native Aufnahme](native-aufnahme.md), [Messung](messungen/2026-11-17-native-aufnahme.md) |
+| `native-recording-dsp` | Native Aufnahme (1.6): der Abgriff des Master-Ausgangs ohne Metronom im DSP-Bootstrom, für SHIFT+REC > RECORD; Bedienung und Dateischreiber im Laufzeitcode, der den Abgriff an der Marke seines Blocks erkennt; ohne Gerätetest. Nicht im blauen Satz: dort belegt `blue-resampling-dsp` denselben Abgriff | rot | [Native Aufnahme](native-aufnahme.md), [Messung](messungen/2026-11-17-native-aufnahme.md) |
 | `dsp-sender` | DSP-Sender mit weniger Befehlen (1.6, ohne Gerätetest): Korgs Sender der DSP-Nachrichten (`0xC00146B4`, blau `0xC000FF70`) geht nach seinem `push {fp, lr}` in eigenem Code bei `0xC01DC000` weiter, mit denselben Lese- und Schreibzugriffen auf Host-Port und Bereitschaftsleitung in derselben Reihenfolge; mit Sample-Swap ruft er dessen Tick an denselben Stellen wie Korgs Sender; sieht er andere Wörter als Korgs oder die von Sample-Swap, oder ist EXIT beim Einschalten gehalten, läuft Korgs Sender | rot, blau | [Messung](messungen/2026-11-29-dsp-sender.md) |
 | `voice-refresh` | Ruhe-Takt: einen klingenden Part, dessen Werte stehen, frischt die Stimmverwaltung nur bei jedem 8. Besuch auf statt bei jedem; das senkt die Rechenlast, wenn viele Parts klingen (im Emulator gemessen, am Gerät offen) | rot | [Messung](messungen/2026-12-03-voice-refresh.md) |
 | `update-guard` | SOFTWARE UPDATE lehnt eine `SYSTEM.VSB` ab, die nicht ganz ist (eine abgebrochene Kopie würde sonst den Flash löschen) | rot, blau | [Messung](messungen/2026-11-13-update-schutz.md) |

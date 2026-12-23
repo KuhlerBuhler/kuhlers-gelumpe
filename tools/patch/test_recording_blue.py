@@ -2,6 +2,7 @@
 import unittest
 from functools import lru_cache
 from tools.patch.test_script_vm import BareMachine, contract_data, UNICORN_AVAILABLE
+from tools.patch.test_script_hooks import recording_tap
 from tools.patch.card_gate import SD_INPUT
 
 
@@ -26,7 +27,8 @@ class BlueRecordingTests(unittest.TestCase):
             m.uc.mem_write(at, data)
         m.symbols.update(b.symbols)
         m.uc.mem_write(MENU_STATE, bytes(512))
-        m.uc.mem_write(NATIVE_RECORDING, b'\xff' * 72 + bytes([1]))    # NR_SETTING: NATIVE RECORDING ON
+        m.uc.mem_write(NATIVE_RECORDING, b'\xff' * 76)    # as at power-on
+        recording_tap(m)
         m.write(MENU_STATE + b.symbols['M_ON'], 1)
         m.uc.mem_map(b.symbols['PANEL'] & ~4095, 4096)
         m.write(b.symbols['PANEL'], m.input + 4096)
@@ -71,10 +73,10 @@ class BlueRecordingTests(unittest.TestCase):
         self.assertEqual(self.packet(m), 1)                     # REC in the view stops the take
         self.assertEqual(field('NR_VIEW_REQUEST'), 2)
 
-    def test_feature_off_passes_shift_record_to_the_firmware(self):
-        from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING
+    def test_without_the_tap_shift_record_goes_on_to_resampling_and_the_firmware(self):
+        from tools.patch.script_hooks import MENU_STATE
         m, b = self.machine()
-        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_SETTING'], bytes([0]))
+        m.write(b.symbols['NR_TAP_MARK'], 0x53455242)    # the marker of the resampling's block, at the same place
         m.uc.mem_write(MENU_STATE + b.symbols['KP_SHIFT'], bytes([1]))
         self.assertEqual(self.packet(m), 0)
 
@@ -92,7 +94,6 @@ class BlueRecordingTests(unittest.TestCase):
         self.assertEqual(read('M_TITLE'), b'REC 00:01:01')
         self.assertEqual(read('M_VALUE'), b'REC0042')
         self.assertEqual(b.symbols['RR_CHANNELS'], 1)
-        self.assertEqual(b.symbols['NR_SUPPORTED'], 1)
 
     def test_ui_frame_opens_view_and_clears_setup_when_play_leaves_it(self):
         from tools.patch.script_hooks import MENU_STATE, NATIVE_RECORDING

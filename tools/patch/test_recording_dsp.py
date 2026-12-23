@@ -12,6 +12,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from tools.dsp import dsp_extract
 from tools.patch import recording_dsp as rec
+from tools.patch.script_hooks import runtime_profile
 
 
 class RecordingDspTests(unittest.TestCase):
@@ -70,6 +71,14 @@ class RecordingDspTests(unittest.TestCase):
         self.assertEqual((target, count), (rec.CODE, rec.PROGRAM_SIZE))
         self.assertEqual(struct.unpack_from('<I', tail, 16 + rec.MAGIC_ADDRESS - rec.CODE)[0], rec.MAGIC)
         self.assertEqual(len(tail), 32 + rec.PROGRAM_SIZE)
+
+    def test_runtime_looks_for_the_marker_where_the_patch_puts_it(self):
+        for build, name in (('hacktribe', 'native-recording-dsp'), ('stock', 'native-recording-dsp'), ('synth', 'native-recording-dsp-synth')):
+            mark = rec.file_offset(runtime_profile(build).actions['NR_TAP_MARK'])
+            manifest = json.loads((ROOT / f'data/patches/{name}.json').read_text())
+            hits = [c for c in manifest['changes'] if c['file'] <= mark < c['file'] + len(c['bytes']) // 2]
+            self.assertEqual(len(hits), 1, build)
+            self.assertEqual(struct.unpack_from('<I', bytes.fromhex(hits[0]['bytes']), mark - hits[0]['file'])[0], rec.MAGIC, build)
 
     def test_extended_stream_loads_own_code_before_the_same_final_entry(self):
         manifest = self.build()

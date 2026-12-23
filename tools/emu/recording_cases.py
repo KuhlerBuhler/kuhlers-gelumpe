@@ -120,26 +120,53 @@ def entry(name, ok, detail):
     return {'id': 'native_recording:' + name, 'ok': bool(ok), 'detail': str(detail)}
 
 
-def feature_cases(payload, flash=None):
-    if not has_hooks(payload):
-        return []
+def source_cases(payload, flash=None):
+    """The recording needs no switch: FEATURES has no page for it and SHIFT+REC offers RECORD from the first start. Without the
+    marker of its DSP block (another DSP patch in its place, or none) the sampler's setup keeps the firmware's two sources."""
     import menu_cases as mc
+    from tools.patch import synthaddr
+    if not has_hooks(payload) or synthaddr.is_synth(payload):
+        return []
     dev = mc.boot(payload, flash, files=mc.CARD_FOLDER, adapter=True)
-    from tools.patch.script_hooks import NATIVE_RECORDING
-    setting = NATIVE_RECORDING + 72   # script_menu.s:NR_SETTING, 1 is ON
-    flags = dev.read(mc.MX_FLAGS2, 1)[0]
-    start = dev.read(setting, 1)[0]
-    index = mc.feature_count() - 1
-    mc.goto_group(dev, mc.GROUP_FEATURES, index)
-    off = mc.texts_of(dev)
-    dev.turn(1, wait=0.1)
-    enabled = mc.texts_of(dev), dev.read(setting, 1)[0], dev.read(mc.MX_FLAGS2, 1)[0]
-    dev.turn(-1, wait=0.1)
-    disabled = mc.texts_of(dev), dev.read(setting, 1)[0], dev.read(mc.MX_FLAGS2, 1)[0]
-    return [entry('feature_default_off_and_last', start != 1 and off == ('NATIVE RECORDING', 'OFF', '')
-                  and mc.counter(dev) == (index, index + 1), f'page {index}, setting {start}, text {off}'),
-            entry('feature_toggle_preserves_other_flags', enabled == (('NATIVE RECORDING', 'ON', ''), 1, flags)
-                  and disabled == (off, 0, flags) and not dev.m.asserts, f'on {enabled}, off {disabled}, assertions {dev.m.asserts}')]
+    mc.goto_group(dev, mc.GROUP_FEATURES, 0)
+    titles = []
+    for _ in range(mc.feature_count()):
+        titles.append(mc.texts_of(dev)[0])
+        mc.press(dev, 'edit_next')
+    out = [entry('no_page_under_features', titles == mc.feature_pages() and not dev.m.asserts, f'pages {titles}')]
+    shown = {}
+    for tap in (True, False):
+        dev = Dev(payload, flash, adapter=True)
+        dev.m.insert_card(SDCard(MemoryMedium(card_image())))
+        dsp = CaptureModel.attach(dev.m)
+        if not tap:
+            mark = script_hooks.runtime_profile(dev.m.profile.build).actions['NR_TAP_MARK']
+            dev.m.uc.mem_write(mark, b'\xff' * 4)
+        dev.run(0.8)
+        field = lambda name: dev.u32(script_hooks.NATIVE_RECORDING + recording_runtime.PUBLIC_FIELDS[name])
+        dev.m.press(0x0A, True)
+        dev.run(0.03)
+        dev.press(0, 0.05)
+        dev.m.press(0x0A, False)
+        dev.run(0.05)
+        dev.press(0x0C, 0.05)
+        screens = []
+        for _ in range(3):
+            dev.turn(1, 0.1)
+            screens.append(dev.read(DOT_VRAM, 1024))
+        dev.turn(-1, 0.1)
+        back = dev.read(DOT_VRAM, 1024)
+        shown[tap] = screens, back, field('SELECTED'), len(dev.m.asserts)
+        if not tap:
+            dev.press(2, 0.1)
+            started = field('PHASE') or field('REQUEST') or field('CONTEXT')
+    (one, two, three), back, _, asserts = shown[True]
+    out.append(entry('tap_adds_a_third_source', one != two and two == three and back == one and not asserts,
+                     f'the dial steps to a third source {one != two}, stays there {two == three}, steps back {back == one}'))
+    (one, two, three), back, selected, asserts = shown[False]
+    out.append(entry('no_tap_keeps_the_firmware_sources', one == two == three and back != one and not selected and not started and not asserts,
+                     f'the second source is the last {one == two == three}, RECORD chosen {selected}, a take started {started}'))
+    return out
 
 
 def blue_worker_cases(payload, flash=None):
@@ -282,7 +309,6 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
     before_flash = user_flash(dev.m)
     field = lambda name: dev.u32(script_hooks.NATIVE_RECORDING + recording_runtime.PUBLIC_FIELDS[name])
     out = []
-    dev.m.uc.mem_write(script_hooks.NATIVE_RECORDING + 72, b'\x01')   # script_menu.s:NR_SETTING, NATIVE RECORDING ON
     dev.m.press(0x0A, True)
     dev.run(0.03)
     dev.press(0, 0.05)
@@ -485,7 +511,7 @@ def runtime_cases(payload, flash=None, png=None, card_stall=False, defer_setting
         records = mc.settings_raw(medium.data)
         saved = [r for r in records.values() if len(r) >= 24 and r[:4] == b'GSET']
         # after the take the flash, the settings' main store, may follow the card file (script_menu.s menu_settings_save_card)
-        out.append(entry('settings_saved_after_release', field('DEFERRED') == 0 and len(saved) == 1 and saved[0][4] & 0x1F == 7,   # version 7: NATIVE RECORDING ON (script_menu.s SETTINGS_NR_VERSION)
+        out.append(entry('settings_saved_after_release', field('DEFERRED') == 0 and len(saved) == 1 and saved[0][4] & 0x1F in (3, 4, 5, 6),
                          f'pending {field("DEFERRED")}, SD copies {len(saved)}, user flash written after the take {before_flash != user_flash(dev.m)}'))
         for result in out:
             result['id'] = result['id'].replace('native_recording:', 'native_recording:deferred_')
@@ -513,7 +539,6 @@ def fault_cases(payload, flash=None):
     base = script_hooks.NATIVE_RECORDING
     field = lambda name: dev.u32(base + recording_runtime.PUBLIC_FIELDS[name])
     fault = lambda name: [dev.u32(base + recording_runtime.PUBLIC_FIELDS[name] + 4 * n) for n in range(8)]
-    dev.m.uc.mem_write(base + 72, b'\x01')   # script_menu.s:NR_SETTING, NATIVE RECORDING ON
 
     def take(during=0.05, spoil=False):
         dev.m.press(0x0A, True)
@@ -778,7 +803,6 @@ def status_dot_cases(payload, flash=None, png=None):
         dev.m.press(0x0A, False)
         dev.run(0.05)
 
-    dev.m.uc.mem_write(script_hooks.NATIVE_RECORDING + 72, b'\x01')   # script_menu.s:NR_SETTING, NATIVE RECORDING ON
     before = columns()
     open_record()
     if not synth:
@@ -821,11 +845,11 @@ def status_dot_cases(payload, flash=None, png=None):
 def cases(payload, flash=None, png=None):
     from tools.patch import synthaddr
     if synthaddr.is_synth(payload):
-        return (feature_cases(payload, flash) + blue_worker_cases(payload, flash) + runtime_cases(payload, flash, png=png)
+        return (blue_worker_cases(payload, flash) + runtime_cases(payload, flash, png=png)
                 + runtime_cases(payload, flash, transport_play=True) + fault_cases(payload, flash)
                 + checkpoint_cases(payload, flash) + checkpoint_cases(payload, flash, fail_sync=True)
                 + status_dot_cases(payload, flash))
-    return (feature_cases(payload, flash) + worker_cases(payload, flash) + runtime_cases(payload, flash)
+    return (source_cases(payload, flash) + worker_cases(payload, flash) + runtime_cases(payload, flash)
             + runtime_cases(payload, flash, png=png, card_stall=True) + runtime_cases(payload, flash, slow_card=True)
             + runtime_cases(payload, flash, defer_settings=True) + checkpoint_cases(payload, flash)
             + checkpoint_cases(payload, flash, fail_sync=True) + runtime_cases(payload, flash, remove_card=True)
