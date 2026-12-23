@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Build a bounded, explicitly fallible DSP sample transport for Sampler 2.02.
 
 transfer(op, ARM pointer, DSP byte offset, halfword count) returns status in r0

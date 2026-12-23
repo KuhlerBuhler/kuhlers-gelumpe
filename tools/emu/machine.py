@@ -311,7 +311,9 @@ class Machine:
         uc.ctl_set_cpu_model(arm_const.UC_CPU_ARM_926)
         # Page 0 is the first page of the RAM at 0xC0000000, one memory, as on the device: the reset path's write of the
         # IRQ vector literal at 0x34 shows at 0xC0000034 (docs/messungen/2026-10-08-geraeteprotokoll.md, bytes +0x34/+0x35).
-        self._ram = mmap.mmap(-1, 0x08000000, flags=mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS)
+        # Windows has no such flags; its mmap of no file is this process's own memory anyway.
+        private = {"flags": mmap.MAP_PRIVATE | mmap.MAP_ANONYMOUS} if hasattr(mmap, "MAP_PRIVATE") else {}
+        self._ram = mmap.mmap(-1, 0x08000000, **private)
         ram = ctypes.addressof(ctypes.c_char.from_buffer(self._ram))
         uc.mem_map_ptr(0xC0000000, 0x08000000, unicorn.UC_PROT_ALL, ram)
         uc.mem_map_ptr(0, 0x1000, unicorn.UC_PROT_ALL, ram)

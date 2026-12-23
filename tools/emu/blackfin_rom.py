@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """BF52x ROM API models, limited to normal clock control and healthy OTP.
 
 BF52x Hardware Reference 18-31 to 18-33 and 4-25; Linux asm/bfrom.h.

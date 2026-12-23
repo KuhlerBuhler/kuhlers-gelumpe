@@ -466,7 +466,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         else {name: t for name, t in boots.items() if len(t) != 1})
     crashes = [f"{name}: {cpu_error(r['asserts'])}" for name, r in report.items() if cpu_error(r["asserts"])]
     if crashes:
-        add("boot_crashed", False, "die CPU bleibt beim Start stehen: " + ", ".join(crashes))
+        add("boot_crashed", False, "die CPU bleibt beim Start stehen oder startet neu: " + ", ".join(crashes))
     checks.extend(start_phase_checks(runs, ranges, allow, allow_code, foreign))
     checks.extend(splash)
     checks.extend(mfx)

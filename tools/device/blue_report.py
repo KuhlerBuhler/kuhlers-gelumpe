@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Collect what we need from a blue Electribe 2 (the synth) that runs BLECH, into one zip file to send us. Read only.
 
 Over USB-MIDI it asks the device search and BLECH's INFO, reads the RAM 0xC0000000 to 0xC1000000 once and the whole flash

@@ -328,6 +328,7 @@ test("the patcher's test: every red check has a group, every case module an area
   assert.equal(testGroup("boot:normal"), "boot");
   assert.equal(testGroup("start_mode:00000001"), "boot");
   assert.equal(testGroup("kill_switch"), "boot");
+  assert.equal(testGroup("boot_crashed"), "boot");
   assert.equal(testGroup("menu:open"), "feature");
   assert.equal(testGroup("verified"), null);
   assert.equal(testFailure({ ok: true, checks: [] }), null);

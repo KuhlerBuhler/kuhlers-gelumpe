@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Runs the emulator service (tools/emu/server.py) in the embedded Python, on the calling thread: that thread becomes Python's
  * main thread, the only one that may set signal handlers. tools/emu/build-android.mjs builds it as libgelumpe_starter.so. */
 #include <Python.h>

@@ -74,6 +74,7 @@ jobs:
           pattern: app-*
           path: dist-beta
           merge-multiple: true
+      - run: node tools/emu/unicorn-source.mjs dist-beta
       - run: ls -l dist-beta
       - name: Publish the beta (a dry run prints what it would do)
         env:

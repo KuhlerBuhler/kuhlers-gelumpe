@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the stage 2 memory patch: seven instructions, the heap 1 length and one boot block of the DSP program of the red builds (Hacktribe and Korg's 2.02),
 docs/messungen/2026-11-13-stufe2-speicher.md.
 

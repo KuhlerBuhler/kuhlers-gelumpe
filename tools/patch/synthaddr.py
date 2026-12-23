@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Where the places of the Sampler firmware 2.02 sit in the blue Electribe 2's (the synth's) 2.02, as recorded entries.
 
 The patches and the emulator's cases name firmware places by their Sampler address. For the synth build each place needs

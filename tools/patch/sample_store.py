@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """ARM recovery for the single-slot journal of src/sample-transaction.mjs.
 
 The caller owns the command task and supplies 0x13000 bytes of scratch RAM.

@@ -679,9 +679,11 @@ test("patcher: a cancelled check leaves no result and can be run again", async (
     assert.equal(await page.locator("#cee-patch-bar").isVisible(), false);
     assert.equal(await page.locator("#app-toasts .cee-toast").count(), 0, "no red result");
     assert.equal(await page.isDisabled("#cee-patch-download"), true, "an unchecked copy is not offered");
-    fake.hooks.checkDelayMs = 0;
+    fake.hooks.checkDelayMs = 2500;
+    const { cancels } = fake.seen;
     await page.click("#cee-patch-run");
     await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
+    assert.equal(fake.seen.cancels, cancels, "the cancel of the first check leaves the second alone");
     assert.deepEqual(page.errors, []);
   } finally {
     fake.hooks.checkDelayMs = 0;
@@ -1052,7 +1054,8 @@ test("patcher: the wizard asks for the Electribe and its firmware, then offers o
   assert.equal(await page.locator("#cee-patch-wiz-1 h2").textContent(), "Welche Electribe hast du?");
   assert.deepEqual(await page.locator("#cee-patch-wiz-devices .ui-card").evaluateAll(l => l.map(b => [b.id, b.dataset.device, b.getAttribute("role")])), [
     ["cee-patch-wiz-blue", "blue", "radio"], ["cee-patch-wiz-red", "red", "radio"], ["cee-patch-wiz-grey", "grey", "radio"], ["cee-patch-wiz-black", "black", "radio"],
-  ], "four Electribes, each drawn in the colour of its case, one to choose");
+    ["cee-patch-wiz-esx", "esx", "radio"],
+  ], "four Electribes and the ESX-1 (its own way, test/e2e/patcher-esx.e2e.mjs), each drawn in the colour of its case, one to choose");
   assert.equal(await page.getAttribute("#cee-patch-wiz-devices", "role"), "radiogroup");
   assert.match(await page.locator("#cee-patch-wiz-grey").textContent(), /^Electribe \(grau\)Synth$/, "the first ones carry no extra line");
   assert.match(await page.locator("#cee-patch-wiz-black").textContent(), /^Electribe Sampler \(schwarz\)Sampler$/);

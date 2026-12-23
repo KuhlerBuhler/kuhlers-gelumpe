@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 /**
- * Freeze the emulator service into one binary for the Tauri app.
+ * Freeze the emulator services into one binary each for the Tauri app.
  *
  *   npm run build:sidecar
  *
  * Needs the venv from `npm run setup:emu` with PyInstaller in it
- * (tools/emu/requirements-build.txt; installed here if missing). The result
- * is src-tauri/binaries/Gelumpe Emulator-<target triple>, the name Tauri expects
- * for an external binary. No firmware goes in: the binary is only the code.
- * Needs a C compiler for the emulator's inner loop (arm_core.c): CC, else cc or gcc.
+ * (tools/emu/requirements-build.txt; installed here if missing). The results
+ * are src-tauri/binaries/Gelumpe Emulator-<target triple> (the Electribe 2's,
+ * tools/emu/server.py) and Gelumpe ESX Emulator-<target triple> (the ESX-1's,
+ * tools/esx/emu/server.py), the names Tauri expects for an external binary.
+ * The ESX-1's SH-3 core is built here with the target's C compiler
+ * (tools/esx/emu/native.py), and so is the inner loop of the Electribe 2's emulator
+ * (arm_core.c): CC, else cc or gcc. No firmware goes in: the binaries are only the code.
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -17,7 +20,7 @@ import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pythonEnv, targetTriple } from "./python-env.mjs";
 import { clearCfgInFile } from "./pe-flags.mjs";
-import { ROOT, data, desktopNative, modules } from "./bundle-files.mjs";
+import { ROOT, data, desktopNative, modules, withoutOpenssl } from "./bundle-files.mjs";
 import { ensureRuntimePatches } from "../patch/ensure-runtime.mjs";
 
 const path = rel => fileURLToPath(new URL(rel, import.meta.url));
@@ -48,14 +51,25 @@ ensureRuntimePatches({ log: message => console.log(message) });
 const work = path("../../build/sidecar");
 rmSync(work, { recursive: true, force: true });
 mkdirSync(work, { recursive: true });
-// The frozen bundle holds no .py file to hash, so the boot and result caches get the source's hash from this stamp (bootcache.py).
-const [cmd, args] = command(python, ["-c", "import bootcache; print(bootcache.source_hash('patch'))"]);
-const stamp = spawnSync(cmd, args, { cwd: path("."), encoding: "utf8" });
-if (stamp.error || stamp.status !== 0 || !/^[0-9a-f]{64}$/.test(stamp.stdout.trim())) {
-  console.error(`Quellhash fehlgeschlagen: ${stamp.stderr || stamp.error?.message || stamp.stdout}`);
-  process.exit(1);
+
+/** What `python -c code` prints in the folder `cwd`, trimmed; `what` names it when it fails or `valid` refuses it.
+ * Python prints in UTF-8 here: on a pipe it would take the system's code page (cp1252 on Windows before Python 3.15), and
+ * a path with an umlaut would come back broken. */
+function ask(what, code, cwd, valid, ...argv) {
+  const [cmd, args] = command(python, ["-c", code, ...argv]);
+  const r = spawnSync(cmd, args, { cwd, encoding: "utf8", env: { ...process.env, PYTHONUTF8: "1" } });
+  const said = (r.stdout || "").trim();
+  if (r.error || r.status !== 0 || !valid(said)) {
+    console.error(`${what} fehlgeschlagen: ${r.stderr || r.error?.message || r.stdout}`);
+    process.exit(1);
+  }
+  return said;
 }
-writeFileSync(`${work}/source-hash.txt`, stamp.stdout.trim());
+
+const STAMP = "import bootcache; print(bootcache.source_hash('patch'))";
+const sha256 = said => /^[0-9a-f]{64}$/.test(said);
+// The frozen bundle holds no .py file to hash, so the boot and result caches get the source's hash from this stamp (bootcache.py).
+writeFileSync(`${work}/source-hash.txt`, ask("Quellhash", STAMP, path("."), sha256));
 // The C helpers, built here because the user's computer has no compiler; the source's SHA-256 inside tells native_build.py that
 // the library belongs to the source beside it.
 const cc = process.env.CC || ["cc", "gcc"].find(name => !spawnSync(name, ["--version"]).error);
@@ -70,7 +84,7 @@ const helpers = desktopNative.map(source => {
   const digest = createHash("sha256").update(readFileSync(ROOT + source)).digest("hex");
   // Marked for export on Windows: once arm_core.c marks its own functions, GCC exports nothing that is not marked.
   writeFileSync(stampFile, `${win ? "__declspec(dllexport) " : ""}const char gelumpe_source_sha256[] = "${digest}";\n`);
-  run(cc, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", ...ccFlags, "-o", library, ROOT + source, stampFile]);
+  run(cc, ["-O2", "-ffp-contract=off", "-shared", "-fPIC", ...ccFlags, "-o", library, ROOT + source, stampFile, "-lm"]);
   return { source, library };
 });
 // Unicorn loads only its shared library (unicorn.dll, libunicorn.so.2, libunicorn.2.dylib) from unicorn/lib; the wheel also
@@ -85,6 +99,7 @@ if (!unicornLibs.length) {
 }
 run(...command(python, [
   "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
+  ...withoutOpenssl.flatMap(name => ["--exclude-module", name]),
   "--name", "gelumpe-emu",
   "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
   // Every folder a case module puts on sys.path (test/sidecar-build.test.mjs holds that): doom_loader_cases imports tools/doom,
@@ -114,3 +129,38 @@ const target = `${out}/Gelumpe Emulator-${triple}${win ? ".exe" : ""}`;
 copyFileSync(`${work}/dist/gelumpe-emu${win ? ".exe" : ""}`, target);
 if (win) clearCfgInFile(target);   // otherwise Windows 10 kills the emulator at the first firmware instruction (pe-flags.mjs)
 console.log(`Sidecar: ${target}`);
+
+// The ESX-1's service, a program of its own (GPL-2.0-only, tools/esx). Its folder comes first: it has a machine.py,
+// firmware.py, cardstore.py, check.py and server.py of its own, and its server.py appends tools/emu for what the two
+// share (http_service.py, lifetime.py, flashstore.py, cachefiles.py).
+const esx = path("../esx/emu");
+mkdirSync(`${work}/esx`, { recursive: true });
+// Frozen, its bootcache.py takes the stamp of its own source, tools/esx/emu (.py and sh3.c) and tools/esx/patch, for the
+// source it cannot read (source_hash); the service keeps no starts, only the results of its checks (check.py).
+writeFileSync(`${work}/esx/source-hash.txt`, ask("Quellhash der ESX-1", STAMP, esx, sha256));
+// The SH-3 core, built here for the target with its C compiler under the name native.py looks for next to sh3.c; frozen,
+// that is the bundle's root, where the core and its source go. The app's users need no compiler.
+const core = ask("SH-3-Kern", "import sys, native; print(native.prebuild('sh3.c', sys.argv[1]))", esx, existsSync, `${work}/esx`);
+run(...command(python, [
+  "-m", "PyInstaller", "--noconfirm", "--clean", "--onefile",
+  ...withoutOpenssl.flatMap(name => ["--exclude-module", name]),
+  "--name", "gelumpe-esx-emu",
+  "--distpath", `${work}/dist`, "--workpath", `${work}/work`, "--specpath", work,
+  // Every folder a module of tools/esx/emu puts on sys.path, in that order (test/sidecar-build.test.mjs holds that).
+  "--paths", path("../esx/emu"), "--paths", path("../esx/patch"), "--paths", path("."),
+  // What the service loads from its own folder, by name: found on --paths, tools/esx/emu before tools/emu.
+  "--hidden-import", "machine", "--hidden-import", "firmware", "--hidden-import", "cardstore", "--hidden-import", "ssfdc",
+  "--hidden-import", "native", "--hidden-import", "sh3", "--hidden-import", "startmodes",
+  // The export check (POST /check) loads check.py when it runs, and its workers import the start scenarios and the case
+  // modules by name (parallel.py), where PyInstaller sees no import, as for the Electribe 2.
+  "--hidden-import", "check", "--hidden-import", "bootmap",
+  ...readdirSync(esx).filter(f => /_cases\.py$/.test(f)).flatMap(f => ["--hidden-import", f.slice(0, -3)]),
+  "--add-binary", `${core}${sep}.`,
+  "--add-data", `${path("../esx/emu/sh3.c")}${sep}.`,
+  "--add-data", `${work}/esx/source-hash.txt${sep}.`,
+  path("../esx/emu/server.py"),
+]));
+// No CFG to clear: the ESX-1's core is ahead-of-time C, no code made at run time as with Unicorn.
+const esxTarget = `${out}/Gelumpe ESX Emulator-${triple}${win ? ".exe" : ""}`;
+copyFileSync(`${work}/dist/gelumpe-esx-emu${win ? ".exe" : ""}`, esxTarget);
+console.log(`Sidecar: ${esxTarget}`);

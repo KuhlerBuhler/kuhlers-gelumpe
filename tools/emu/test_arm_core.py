@@ -219,6 +219,14 @@ class ArmCore(unittest.TestCase):
             self.assertEqual(len(log), count)
         self.same(native, python)
 
+    def test_a_machine_starts_where_mmap_knows_no_flags(self):
+        import mmap
+        windows = SimpleNamespace(mmap=lambda fileno, length: mmap.mmap(fileno, length))
+        with mock.patch.object(machine, "mmap", windows):
+            m = boot(5)
+        m.run_until(0.01)
+        self.assertGreater(m.time_ns, 0)
+
     def test_a_replaced_slice_runs_the_python_loop(self):
         native, python = boot(7), boot(7, False)
         counts = []

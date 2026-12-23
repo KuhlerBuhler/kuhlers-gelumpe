@@ -6,27 +6,23 @@ the firmware and receives the display as a stream of server-sent events.
 Only the Python standard library is used. The service listens on 127.0.0.1
 (GELUMPE_HOST or --host, a container needs 0.0.0.0) and answers only requests
 that carry the token printed at start and come from an allowed origin, because
-any web page in the browser can reach 127.0.0.1.
+any web page in the browser can reach 127.0.0.1. That guard, the answers and the
+way out are http_service.py.
 """
 
-import _thread
 import argparse
 import base64
 import collections
 import hashlib
-import hmac
 import json
 import os
 import queue
-import secrets
 import shutil
 import signal
 import sys
-import tempfile
 import threading
 import time
 import traceback
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -36,7 +32,8 @@ from cardstore import CardError, CardStore, card_folder, default_dir  # noqa: E4
 from firmware import ProfileError, hardware_of_head, identify, is_synth  # noqa: E402
 from flashstore import FlashError, FlashStore, default_dir as default_flash_dir  # noqa: E402
 import check_stop  # noqa: E402
-import lifetime  # noqa: E402
+import http_service  # noqa: E402
+from http_service import Conflict  # noqa: E402
 import native_build  # noqa: E402
 from lcd import LcdResponse, taus  # noqa: E402
 from sdcard import SDCard  # noqa: E402
@@ -92,10 +89,6 @@ def folder_of(vsb):
     return card_folder(vsb)
 
 
-class Conflict(Exception):
-    """Fine request, wrong moment: the answer is 409 and the message says what to do first."""
-
-
 def panel_message(cmd):
     """One control used on the page, as the 5-byte panel message (data/panel.mjs)."""
     kind = cmd.get("kind")
@@ -147,10 +140,11 @@ def real_check(base, patched, flash, allow, allow_code=(), boot_flash=None, prog
     return check(base, patched, flash, allow, allow_code, progress=progress, quick=quick, boot_flash=boot_flash, foreign=foreign)
 
 
-class Emulator:
+class Emulator(http_service.Events):
     """One emulated device, run on its own thread, paced to device time."""
 
     def __init__(self, factory=real_machine, power_hold=POWER_HOLD_S, checker=real_check, hang_s=HANG_S, cards=None, lcd_tau=(None, None), flash_store=None, pace=True):
+        super().__init__()
         self.factory = factory
         self.pace = pace                    # False: as fast as the CPU goes (tests), device time is then what a client waits on
         self.lcd_tau = taus(*lcd_tau)         # seconds a pixel takes to follow, dark and clear (lcd.py)
@@ -174,10 +168,7 @@ class Emulator:
         self.ran = None                     # (machine, payload) of the last run, to see whether SOFTWARE UPDATE rewrote the firmware
         self.thread = None
         self.running = False
-        self.lock = threading.Lock()
         self.card_lock = threading.RLock()  # starting the device and changing a card exclude each other
-        self.clients = []
-        self.lagging = set()                # clients that lost an LED change: they get the whole table before the next one
         self.start_events = None            # what a start shows, held with its device time until it is played (_play)
         self.start_shift = 0                # ns the start image has stood longer than in the machine (_hold_start_image)
         self.sent = {}                      # while it is held: the last of each kind the pages did get
@@ -191,37 +182,29 @@ class Emulator:
         self.status = {"state": "empty", "booted": False, "speed": None, "device_ms": 0, "error": None, "card": self.card_summary(), "firmware": None}
 
     # ---- events --------------------------------------------------------------
-    def subscribe(self):
-        q = queue.Queue(maxsize=256)
-        with self.lock:
-            self.clients.append(q)
-        q.put(("status", self.status))
+    def greeting(self):
+        events = super().greeting()
         m = self.machine
         if self.start_events is not None:
-            for kind, data in list(self.sent.items()):
-                q.put((kind, data))
+            events.extend(list(self.sent.items()))
         elif m is not None:
-            q.put(("display", self._display(m)))
+            events.append(("display", self._display(m)))
             if self.shade is not None:
-                q.put(("shade", self.shade))
-            q.put(("leds", dict(m.leds)))
-            q.put(("backlight", self.light(m)))
-        return q
+                events.append(("shade", self.shade))
+            events.append(("leds", dict(m.leds)))
+            events.append(("backlight", self.light(m)))
+        return events
 
-    def unsubscribe(self, q):
-        with self.lock:
-            if q in self.clients:
-                self.clients.remove(q)
-            self.lagging.discard(q)
+    def report(self):
+        return {**self.status, "helpers": native_build.ways(), **({"selftest": self.selftest} if self.selftest else {})}
 
     def publish(self, kind, data, table=None):
-        """An event to every page. A slow page skips frames; one that missed LED changes gets `table`, the whole LED table,
-        before the next ones, so it never shows a state the firmware did not send. While a start runs ahead, what the machine's
-        thread shows waits for its device time; the status never waits."""
+        """An event to every page. While a start runs ahead, what the machine's thread shows waits for its device time; the
+        status never waits."""
         if self.start_events is not None and kind != "status" and threading.current_thread() is self.thread:
             self.start_events.append((self.machine.time_ns + self.start_shift, kind, data, table))
             return
-        self._deliver(kind, data, table)
+        super().publish(kind, data, table)
 
     def _play(self, until_ns=None):
         """Send the held events up to a device time, None: all that are left."""
@@ -232,7 +215,7 @@ class Emulator:
                 continue
             if kind in ("display", "shade", "backlight"):
                 self.sent[kind] = data
-            self._deliver(kind, data, table)
+            super().publish(kind, data, table)
         if not self.start_events:
             self.start_events = None
 
@@ -244,22 +227,6 @@ class Emulator:
             self.start_shift = min(end, self.start_shift + round(STEP_S * 1e9))
             if lcd.update(m.fb, m.time_ns + self.start_shift, getattr(m, "lcd_reverse", False)):
                 self.publish_shade(lcd)
-
-    def _deliver(self, kind, data, table=None):
-        with self.lock:
-            for q in self.clients:
-                try:
-                    if table is not None and q in self.lagging:
-                        q.put_nowait(("leds", table))
-                        self.lagging.discard(q)
-                    q.put_nowait((kind, data))
-                except queue.Full:
-                    if table is not None:
-                        self.lagging.add(q)
-
-    def set_status(self, **changes):
-        self.status = {**self.status, **changes}
-        self.publish("status", self.status)
 
     @property
     def in_use(self):
@@ -587,11 +554,13 @@ class Emulator:
             self.check_progress = {**self.check_progress, "state": "failed"}
             raise
         finally:
-            if self.pause_for_check:
-                import bootcache             # the snapshots of the boots are a lot of memory for a phone
-                bootcache.forget()
-            self.held = False
-            self.checking.release()
+            try:
+                if self.pause_for_check:
+                    import bootcache         # the snapshots of the boots are a lot of memory for a phone
+                    bootcache.forget()
+            finally:
+                self.held = False
+                self.checking.release()
 
     def cancel_check(self):
         """End the running check at the next place that looks (check_stop.check); without one nothing happens."""
@@ -645,6 +614,7 @@ class Emulator:
         status_ns = dev0
         alive_count, alive_ns = self.alive(m), dev0
         last_sd = None
+        paused = False
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
@@ -656,10 +626,14 @@ class Emulator:
                     change(m)
                     done.set()
                 if self.held:                       # the device stands still, its time too
+                    if not paused:                  # Android may end the process during the check
+                        paused = True
+                        self.save_flash(m)
                     time.sleep(0.05)
                     wall0, dev0 = time.monotonic(), m.time_ns
                     last_report, report_ns = wall0, dev0
                     continue
+                paused = False
                 m.run_until(m.time_ns / 1e9 + STEP_S)
                 for msg in m.midi_out():
                     self.publish("midi", msg.hex())
@@ -754,75 +728,9 @@ class Emulator:
             self.save_flash(m)
 
 
-def make_handler(emu, token, origins):
-    class Handler(BaseHTTPRequestHandler):
-        protocol_version = "HTTP/1.1"
-
-        def log_message(self, fmt, *args):
-            pass
-
-        # ---- checks ----------------------------------------------------------
-        def _origin(self):
-            return self.headers.get("Origin")
-
-        def _allowed(self, need_token=True):
-            port = self.server.server_address[1]
-            if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
-                return self._fail(403, "Falscher Host.")
-            origin = self._origin()
-            if origin is not None and origin not in origins:
-                return self._fail(403, "Diese Seite darf den Emulator nicht steuern.")
-            if need_token:
-                given = parse_qs(urlparse(self.path).query).get("token", [""])[0] or self.headers.get("X-Emu-Token", "")
-                if not hmac.compare_digest(given.encode(), token.encode()):
-                    return self._fail(401, "Schlüssel fehlt oder ist falsch.")
-            return True
-
-        def _cors(self):
-            origin = self._origin()
-            if origin in origins:
-                self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Vary", "Origin")
-
-        def _send(self, code, body, ctype="application/json", headers=None):
-            data = body if isinstance(body, bytes) else json.dumps(body).encode()
-            self.send_response(code)
-            self._cors()
-            for k, v in (headers or {}).items():
-                self.send_header(k, v)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _fail(self, code, message):
-            self._send(code, {"error": message})
-            return False
-
-        def _body(self, limit):
-            try:
-                n = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
-                n = -1
-            if n < 0 or n > limit:
-                self.close_connection = True       # the unread body would be parsed as the next request
-                self._fail(413, "Die Datei ist zu groß.")
-                return None
-            return self.rfile.read(n)
-
-        # ---- routes ----------------------------------------------------------
-        def do_OPTIONS(self):
-            if not self._allowed(need_token=False):
-                return
-            self.send_response(204)
-            self._cors()
-            self.send_header("Access-Control-Allow-Methods", "GET, POST")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Emu-Token")
-            self.send_header("Access-Control-Allow-Private-Network", "true")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-
+def make_handler(emu):
+    """The Electribe's routes, behind the checks of http_service.Handler (host, origin, token)."""
+    class Handler(http_service.Handler):
         # ---- virtual SD card ---------------------------------------------------
         def _sd(self, method, path, query):
             """Everything under /sd. Errors of the card layers become the status codes a page can act on."""
@@ -863,24 +771,14 @@ def make_handler(emu, token, origins):
                 return self._send(200, {"folder": cards.open_folder()})
             self._fail(404, "Unbekannter Pfad.")
 
-        def do_GET(self):
-            if not self._allowed():
-                return
-            path = urlparse(self.path).path
+        def get(self, path):
             if path == "/sd" or path.startswith("/sd/"):
                 return self._sd("GET", path, parse_qs(urlparse(self.path).query))
-            if path == "/status":
-                return self._send(200, {**emu.status, "helpers": native_build.ways(), **({"selftest": emu.selftest} if emu.selftest else {})})
-            if path == "/events":
-                return self._events()
             if path == "/check/progress":
                 return self._send(200, emu.check_progress)
             self._fail(404, "Unbekannter Pfad.")
 
-        def do_POST(self):
-            if not self._allowed():
-                return
-            path = urlparse(self.path).path
+        def post(self, path):
             if path.startswith("/sd/"):
                 return self._sd("POST", path, parse_qs(urlparse(self.path).query))
             try:
@@ -935,62 +833,12 @@ def make_handler(emu, token, origins):
                 return self._fail(500, f"Emulator konnte nicht starten: {error}")
             self._send(200, emu.status)
 
-        def _events(self):
-            q = emu.subscribe()                  # before the headers: a client that has them is already on the list and misses no event
-            try:
-                self.send_response(200)
-                self._cors()
-                self.send_header("Content-Type", "text/event-stream")
-                self.send_header("Cache-Control", "no-store")
-                self.send_header("Connection", "keep-alive")
-                self.end_headers()
-                while True:
-                    try:
-                        kind, data = q.get(timeout=15)
-                        chunk = f"event: {kind}\ndata: {json.dumps(data)}\n\n"
-                    except queue.Empty:
-                        chunk = ": keep-alive\n\n"
-                    self.wfile.write(chunk.encode())
-                    self.wfile.flush()
-            except ConnectionError:           # the page went away: a broken pipe, a reset, or on Windows an abort
-                pass
-            finally:
-                emu.unsubscribe(q)
-                self.close_connection = True
-
     return Handler
 
 
-class Server(ThreadingHTTPServer):
-    def handle_error(self, request, client_address):
-        # A page that went away is no error, and its traceback could hit the end of the process and abort it.
-        if not isinstance(sys.exc_info()[1], ConnectionError):
-            super().handle_error(request, client_address)
-
-
 def serve(port=8740, token=None, origins=(), emulator=None, host="127.0.0.1"):
-    token = token or secrets.token_urlsafe(16)
     emu = emulator or Emulator()
-    server = Server((host, port), make_handler(emu, token, set(origins)))
-    server.daemon_threads = True
-    return server, token, emu
-
-
-def watch_parent(pids):
-    """Stop this service when any of the processes that started it (the desktop app, a test run, the
-    launcher script) is gone, however it ended."""
-    def stop():
-        # Both end in the KeyboardInterrupt path of main(), which saves card and flash. SIGTERM has a
-        # handler of ours; interrupt_main does nothing when the parent started us with SIGINT ignored.
-        # On Windows nothing else ends a way out that hangs, and a service left behind is what the next app
-        # finds in service.json, so the same hard exit as leave() in main().
-        if sys.platform == "win32":
-            hard_exit()
-            _thread.interrupt_main()
-        else:
-            os.kill(os.getpid(), signal.SIGTERM)
-
-    lifetime.watch(pids, stop)
+    return http_service.serve(make_handler(emu), emu, port, token, origins, host)
 
 
 IDLE_S = 60                 # the Android app: the service ends this long after its last use
@@ -1043,32 +891,6 @@ def selftest():
         return {"ok": False, "unicorn": None, "error": f"{type(error).__name__}: {error}"}
 
 
-HARD_EXIT_S = 10
-
-
-def hard_exit():
-    """Ends the process after HARD_EXIT_S, for when the way out (saving card and flash) hangs."""
-    timer = threading.Timer(HARD_EXIT_S, os._exit, (1,))
-    timer.daemon = True
-    timer.start()
-
-
-def inside_temp(path):
-    """Whether `path` is a folder below the system's temporary folder, not that folder itself."""
-    return Path(tempfile.gettempdir()).resolve() in Path(path).resolve().parents
-
-
-def announce_service(path, port, token):
-    """Port and token for the desktop app, owner only, gone when we leave."""
-    try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        with os.fdopen(fd, "w") as f:
-            # version: the desktop app that started us; another version does not reuse this service.
-            json.dump({"port": port, "token": token, "pid": os.getpid(), "version": os.environ.get("GELUMPE_APP_VERSION")}, f)
-    except OSError as error:
-        print(f"service.json: {error}", file=sys.stderr)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8740)
@@ -1105,12 +927,12 @@ def main():
         import unicorn  # noqa: F401
     except ImportError:
         print(f"Achtung: {MISSING_UNICORN}", file=sys.stderr, flush=True)
-    if args.ephemeral and not (args.sd_dir and inside_temp(args.sd_dir) and (not args.flash_dir or inside_temp(args.flash_dir))):
+    if args.ephemeral and not (args.sd_dir and http_service.inside_temp(args.sd_dir)
+                               and (not args.flash_dir or http_service.inside_temp(args.flash_dir))):
         print("--ephemeral deletes folders, so --sd-dir (and --flash-dir) must be given and lie inside the temporary folder.", file=sys.stderr)
         return 1
     page = args.page.rstrip("/")
-    # The desktop app attaches to a running service (service.json) from its own origin; the token still guards it.
-    origins = {page, page.replace("127.0.0.1", "localhost"), "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost", *args.allow_origin}
+    origins = http_service.allowed_origins(page, args.allow_origin)
     try:
         store = CardStore(args.sd_dir or default_dir())
     except (CardError, OSError) as error:
@@ -1118,27 +940,15 @@ def main():
         return 1
     server, token, emu = serve(args.port, token=os.environ.get("E2_EMU_TOKEN"), origins=origins, host=args.host, emulator=Emulator(cards=store, lcd_tau=lcd_tau, flash_store=FlashStore(args.flash_dir or (store.root / "flash" if args.ephemeral else default_flash_dir(store.root))), pace=not args.unthrottled))
     emu.pause_for_check = embedded
-
-    def leave(*_):
-        # If the way out below hangs (a stuck machine thread), do not stay behind as a process nobody owns.
-        hard_exit()
-        # A second signal, such as "stop" tapped twice or Ctrl+C passed on by the starter, must not break off the save below.
-        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
-            if hasattr(signal, name):
-                signal.signal(getattr(signal, name), signal.SIG_IGN)
-        raise KeyboardInterrupt            # unwinds to the save below, also for kill and a closed terminal
-
-    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
-        # A service started in the background ignores Ctrl+C, and that stays so.
-        if hasattr(signal, name) and not (name == "SIGINT" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN):
-            signal.signal(getattr(signal, name), leave)
+    http_service.leave_on_signals()
     if args.parent_pid:
-        watch_parent(args.parent_pid)
+        http_service.watch_parent(args.parent_pid)
     shown = args.host if args.host not in ("0.0.0.0", "::") else "127.0.0.1"
     print(f"Emulator läuft auf http://{shown}:{args.port}" + (f" (App {os.environ['GELUMPE_APP_VERSION']})" if os.environ.get("GELUMPE_APP_VERSION") else ""))
     print(f"Die Karte ist der Ordner {store.dir}")
     print(f"Der Flash ist die Datei {emu.flash_store.path}")
     print(f"Display-Trägheit: dunkel {lcd_tau[0]:g} s, hell {lcd_tau[1]:g} s")
+    announce = None
     if embedded:
         emu.selftest = selftest()
         print(f"Selbsttest: {emu.selftest}", flush=True)
@@ -1146,17 +956,14 @@ def main():
         watch_log(1, LOG_MAX)
     else:
         print(f"Editor öffnen: {page}/#emu={args.port}:{token}", flush=True)
-        announce_service(store.root / "service.json", args.port, token)
+        announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        if not embedded:
-            try:
-                (store.root / "service.json").unlink()
-            except OSError:
-                pass
+        if announce:
+            http_service.withdraw(announce)
         emu.stop()                         # joins the machine thread, which writes the card back
         store.close()
         if args.ephemeral:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Compare DSP functions of the electribe sampler in two BFIN9 workers.
 
 Loads the DSP boot stream of a SYSTEM.VSB into each worker, fills a synthetic

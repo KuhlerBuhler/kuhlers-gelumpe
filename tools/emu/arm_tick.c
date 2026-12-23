@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Per-instruction device clock for the ARM/DSP coupled machine (machine.py, _dsp_arm_tick).
    A Unicorn code hook in C: the same arithmetic as the Python hook, in doubles like Python floats,
    without a Python call per instruction. It also ends a slice after `budget` instructions, the way

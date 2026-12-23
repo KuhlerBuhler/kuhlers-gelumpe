@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Small C helpers (arm_core.c, arm_tick.c, tools/dsp/blackfin_channel.c), loaded with ctypes: prebuilt from GELUMPE_NATIVE_DIR
 (the Android app loads code only from its library folder) or from the frozen desktop service's own folder, as a user's computer
 has no C compiler, else built once per source and host into the temp directory. Callers keep a Python path for when neither works."""

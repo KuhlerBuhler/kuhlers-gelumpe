@@ -114,7 +114,23 @@ export function settingsPage(root, app = window.__GELUMPE_APP, midi = null) {
     ...(midi ? [midiSection(midi, app)] : []),
     ...(phoneEmulator() ? [emulatorSection(phoneEmulator())] : []),
     createAnalyticsSettings(),
+    licenceSection(),
   );
+}
+
+/** Read inside the page: the desktop app opens no second window for a file of its own (new_window in desktop.rs). */
+function licenceSection() {
+  const text = el("pre", { className: "cee-doc-code cee-licence-text", id: "cee-licence-text", tabIndex: 0 });
+  const box = el("details", { className: "cee-settings", id: "cee-licences" }, [el("summary", { textContent: t("settings.licences") }), text]);
+  box.addEventListener("toggle", async () => {
+    if (!box.open || text.textContent) return;
+    try {
+      const reply = await fetch("licences.txt");
+      if (!reply.ok) throw new Error(`licences.txt: ${reply.status}`);
+      text.textContent = await reply.text();
+    } catch (e) { toast(e?.message ?? e, "error"); }
+  });
+  return box;
 }
 
 /** The Android app keeps the emulator's log out of the user's reach, so it is handed to another app from here. */

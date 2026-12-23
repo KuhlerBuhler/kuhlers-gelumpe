@@ -286,6 +286,18 @@ VERSION steht dann zum Beispiel "BLECH 1.5 BETA"). Patch-Dateien aus dem Discord
 - Schaltest du den Schalter wieder aus, bleibt die Beta drauf, bis eine fertige Version erscheint, die neuer ist. Die
   kommt dann von selbst. Zurück auf eine ältere Version geht es nur, wenn du sie von Hand installierst.
 
+### Android (Beta)
+
+Für Android gibt es die App als Beta: auf der Releases-Seite bei der Version "beta" die Datei, die auf `_arm64.apk` endet.
+Android fragt beim ersten Mal, ob du Apps aus dieser Quelle installieren willst. Patcher, Firmware-Prüfung und Emulator
+laufen auf dem Handy, ein Rechner ist dafür nicht nötig.
+
+- Du brauchst ein Handy oder Tablet mit 64-Bit-ARM-Prozessor. Ausprobiert ist es bisher nur auf einem Samsung-Handy mit
+  Android 17.
+- Die Electribe per USB am Handy ist noch nicht getestet.
+- Eine neue Beta installierst du von Hand über die alte, Karte und Flash des Emulators bleiben dabei. Deinstallierst du
+  die App, sind sie weg.
+
 ## Schnellstart aus den Quellen
 
 **Im Browser.** Du brauchst Node.js 20 oder neuer, für den Emulator Python 3.10 oder neuer.
@@ -301,15 +313,17 @@ Ohne Emulator reicht `npm run serve`, dann entfällt `setup:emu`. Für die Kommu
 brauchst du Chrome oder Edge auf einem Desktopcomputer, die Seite nutzt Web MIDI mit [SysEx](docs/glossary.md#sysex), das Safari
 nicht kann.
 
-**Im Container.** Ohne Node und Python auf dem Rechner läuft dasselbe Paar in Docker:
+**Im Container.** Ohne Node und Python auf dem Rechner läuft dasselbe wie mit `npm start` in Docker, die Seite
+und beide Emulatoren:
 
 ```bash
-mkdir SD
+mkdir SD SM
 docker compose up --build
 ```
 
-Danach http://localhost:8737/ öffnen. Die Karte des Emulators liegt im Ordner `SD`, ein neuer Container
-behält sie. Wie du das Abbild nimmst, das ein Release veröffentlicht hat, statt selbst zu bauen, steht in
+Danach http://localhost:8737/ öffnen. Die Karte des Emulators liegt im Ordner `SD`, die der
+[ESX-1](docs/glossary.md#esx-1) im Ordner `SM`, ein neuer Container behält beide. Wie du das Abbild nimmst,
+das ein Release veröffentlicht hat, statt selbst zu bauen, steht in
 [Entwicklung](docs/development.md#im-container).
 
 Die Desktop-App spricht auf macOS und Linux nativ mit den MIDI-Ports. Dafür braucht sie
@@ -329,8 +343,9 @@ npm run app:build -- --bundles nsis           # Windows
 npm run app:build -- --bundles appimage,deb   # Linux
 ```
 
-Der Build baut die Seite, friert den Emulator-Dienst per PyInstaller zu einem [Sidecar](docs/glossary.md#sidecar) ein
-(`npm run build:sidecar` macht nur das) und packt die App. Das Ergebnis liegt unter
+Der Build baut die Seite, friert die Emulator-Dienste der Electribe 2 und der ESX-1 per PyInstaller zu je einem
+[Sidecar](docs/glossary.md#sidecar) ein (`npm run build:sidecar` macht nur das) und packt die App. Das Ergebnis
+liegt unter
 `src-tauri/target/release/bundle/`: `dmg/*.dmg` (macOS), `nsis/*-setup.exe` (Windows),
 `appimage/*.AppImage` und `deb/*.deb` (Linux). Gebaut wird auf dem jeweiligen System, quer geht
 nicht. Mehr dazu (Intel-Mac, Windows auf ARM): [Entwicklung](docs/development.md).

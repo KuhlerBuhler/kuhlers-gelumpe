@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the init-pattern patch (Set Init Pattern, docs/messungen/2026-10-28-init-pattern.md) for firmware 2.02, Hacktribe and Korg's own build.
 
 DATA UTILITY 5 INITIALIZE PATTERN fills the pattern from the firmware's template (0xC00CFF58, data/map/firmware.mjs

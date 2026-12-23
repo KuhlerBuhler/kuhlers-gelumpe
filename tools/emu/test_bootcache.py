@@ -33,6 +33,21 @@ class SourceHashTest(unittest.TestCase):
         (self.here / "machine.py").write_text("a = 2\n")
         self.assertNotEqual(self.hash(), before)
 
+    def test_a_change_to_the_c_source_changes_the_hash(self):
+        (self.here / "arm_core.c").write_text("int a = 1;")
+        before = self.hash()
+        (self.here / "arm_core.c").write_text("int a = 2;")
+        self.assertNotEqual(self.hash(), before)
+
+    def test_frozen_a_new_build_gives_the_kept_boots_new_keys(self):
+        seen = set()
+        for stamp in ("ab" * 32, "cd" * 32):
+            (self.here / bootcache.STAMP).write_text(stamp)
+            bootcache._source = None
+            with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(bootcache, "_models", {}):
+                seen.add(bootcache.model_hash())
+        self.assertEqual(len(seen), 2)
+
     def test_frozen_the_hash_is_the_stamp_of_the_build(self):
         (self.here / bootcache.STAMP).write_text("ab" * 32 + "\n")
         with mock.patch.object(sys, "frozen", True, create=True):
@@ -57,7 +72,7 @@ class PruneTest(unittest.TestCase):
         env = mock.patch.dict("os.environ", {"GELUMPE_CACHE_DIR": self.folder.name, "GELUMPE_CACHE": ""})
         env.start()
         self.addCleanup(env.stop)
-        mem = mock.patch.object(bootcache, "_memory", {})
+        mem = mock.patch.dict(bootcache._memory, clear=True)   # the dict cachefiles.read and write use
         mem.start()
         self.addCleanup(mem.stop)
         self.now = 100 * self.DAY

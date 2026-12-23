@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """A read-only FatFs cursor checkpoint owned by one sample parser frame."""
 
 PARSER = 0xC0035B10

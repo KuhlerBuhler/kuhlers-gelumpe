@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server as server_module  # noqa: E402
+import http_service  # noqa: E402
 from server import Emulator, serve, VSB_SIZE, FIRMWARE_AT  # noqa: E402
 from firmware import ProfileError  # noqa: E402
 from machine import SysexReader  # noqa: E402
@@ -266,7 +267,7 @@ class ServiceTest(unittest.TestCase):
         import bootcache
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
         self.request("POST", "/start", body=b"{}")
-        m, moved = self.machines[-1], {}
+        m, moved, saved, saves = self.machines[-1], {}, {}, []
 
         def steps_within(seconds):
             before, end = m.steps, time.monotonic() + seconds
@@ -277,6 +278,7 @@ class ServiceTest(unittest.TestCase):
         def checker(*args, boot_flash=None, progress=None):
             time.sleep(0.2)
             moved[self.emu.pause_for_check] = steps_within(0.3 if self.emu.pause_for_check else 20)
+            saved[self.emu.pause_for_check] = len(saves)
             bootcache._memory[("test", "x")] = b"snapshot"
             return {"ok": True, "checks": []}
 
@@ -285,7 +287,9 @@ class ServiceTest(unittest.TestCase):
         self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
         self.assertIn(("test", "x"), bootcache._memory)
         self.emu.pause_for_check = True
-        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        with unittest.mock.patch.object(self.emu, "save_flash", saves.append):
+            self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertGreater(saved[True], 0, "the flash is on disk before the check")
         self.assertGreater(moved[False], 0, "on the desktop it runs on")
         self.assertEqual(moved[True], 0)
         self.assertEqual(bootcache._memory, {})
@@ -405,7 +409,7 @@ class ServiceTest(unittest.TestCase):
                 finally:
                     done.set()
 
-            with unittest.mock.patch.object(server_module, "json", Dropped), \
+            with unittest.mock.patch.object(http_service, "json", Dropped), \
                     unittest.mock.patch.object(self.server, "finish_request", finish_request), \
                     contextlib.redirect_stderr(io.StringIO()):
                 conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
@@ -1042,16 +1046,16 @@ class RestartAfterUpdateTest(unittest.TestCase):
 
 
 class LeaveTest(unittest.TestCase):
-    """How the service ends when the app that started it is gone."""
+    """How the service ends when the app that started it is gone (http_service.py)."""
 
     def stop_on(self, platform):
         seen = {}
-        with unittest.mock.patch.object(server_module.lifetime, "watch", lambda pids, stop: seen.setdefault("stop", stop)), \
-                unittest.mock.patch.object(server_module.sys, "platform", platform), \
-                unittest.mock.patch.object(server_module, "hard_exit") as hard, \
-                unittest.mock.patch.object(server_module._thread, "interrupt_main") as interrupt, \
-                unittest.mock.patch.object(server_module.os, "kill") as kill:
-            server_module.watch_parent([1])
+        with unittest.mock.patch.object(http_service.lifetime, "watch", lambda pids, stop: seen.setdefault("stop", stop)), \
+                unittest.mock.patch.object(http_service.sys, "platform", platform), \
+                unittest.mock.patch.object(http_service, "hard_exit") as hard, \
+                unittest.mock.patch.object(http_service._thread, "interrupt_main") as interrupt, \
+                unittest.mock.patch.object(http_service.os, "kill") as kill:
+            http_service.watch_parent([1])
             seen["stop"]()
         return hard, interrupt, kill
 

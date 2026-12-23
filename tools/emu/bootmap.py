@@ -145,6 +145,8 @@ def run(payload, flash, held=0, panel_version=None, seconds=1.5):
         if m.screen() == 1:
             m.note("screen_1")
             break
+    if m.reset is not None:              # no way to start restarts the device: the scenario is red, whatever the panel says
+        m.asserts.append({"file": f"{CPU_ERROR}watchdog reset ({m.reset['cause']})", "line": 0, "polled": []})
     return m
 
 

@@ -51,6 +51,8 @@ Was er nicht ist:
   der Batteriestand (das Symbol zeigt immer das Netzteil). Der Emulator steckt immer
   am Netzteil (Panel-Nachricht 7); nur beim Ausschalten meldet er Batterie, weil die
   Firmware am Netzteil nicht ausgeht.
+- **Keine ESX-1.** Die [ESX-1](glossary.md#esx-1) hat einen eigenen Emulator mit eigenem Kern:
+  [ESX-1-Emulator](esx-emulator.md).
 - Keine eingebauten Firmwaredaten und keine Hardwareverbindung. Der Emulator
   braucht keine Node-Laufzeit, nur Python. Was einige Fälle aus dem
   JavaScript des Repositorys brauchen (übersetzte Plugins, Feldlisten,
@@ -117,7 +119,7 @@ aus, nur an Anfragen für seinen eigenen Host. Andere Ports:
 `PORT=9000 EMU_PORT=9001 npm start`.
 
 Ohne `/emu.json` (statischer Host wie GitHub Pages, dort 404) zeigt der Bereich "Emulator" statt der Gerätezeichnung einen
-Satz und den Link zum App-Download (`releases/latest`). Das gilt nur ohne Desktop-App, ohne Android-App und ohne
+Satz und den Link zum App-Download (`releases/latest`), und der Umschalter zwischen Electribe 2 und ESX-1 fehlt. Das gilt nur ohne Desktop-App, ohne Android-App und ohne
 `#emu=`-Link; `npm start` und docker-compose antworten immer auf `/emu.json` und behalten die Zeichnung, auch ohne
 laufenden Emulator. Hängt ein echtes Gerät am Kabel, bleibt die Zeichnung ("Echtes Gerät"); ihre Bedienelemente gehen dann
 an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` in
@@ -126,6 +128,9 @@ an das Gerät ([Fernbedienung](test-modus.md#fernbedienung)). Code: `served()` i
 
 Einzeln geht es mit `npm run serve` (Seite unter `http://127.0.0.1:8737/`)
 und `npm run emu` (Emulator-Dienst).
+
+`npm start` startet daneben den Dienst der [ESX-1](esx-emulator.md#start) auf 8741 (`ESX_EMU_PORT`). Der Umschalter
+über der Zeichnung wechselt zwischen Electribe 2 (zuerst) und ESX-1, und ihre drei Dateien gehen auf dasselbe Display.
 
 ### Der Dienst
 
@@ -140,11 +145,14 @@ beobachtet, geschätzt): rund 2 s leuchtet das Display weiß und leer (`BOOTLOAD
 das Startbild, dann kommt die Ladeanimation. In der weißen Zeit rechnet der Dienst die ersten 0,6 s Gerätezeit voraus
 (`START_S`), auf einem ausgelasteten Rechner dauert sie länger. Das Startbild hält er 1,2 s fest
 (`START_IMAGE_HOLD_S`), weil die Firmware im Emulator schon nach 0,3 s weiter ist; worauf sie am Gerät wartet, ist offen. Andere Seite oder
-anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 8741`.
+anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 9001`.
 
 Der Dienst nimmt nur Anfragen mit dem Schlüssel und von der Editor-Seite an,
-denn jede Webseite im Browser kann `127.0.0.1` erreichen. Seine Tests laufen
-ohne Firmware und ohne Unicorn (`test_server.py`, auch in `npm test`).
+denn jede Webseite im Browser kann `127.0.0.1` erreichen. Diese Prüfung, die
+Antworten, der Ereignisstrom und der Weg nach draußen stehen in
+`tools/emu/http_service.py`, den der [Dienst der ESX-1](esx-emulator.md#der-dienst)
+mitbenutzt. Die Tests des Dienstes der Electribe 2 laufen ohne Firmware und ohne
+Unicorn (`tools/emu/test_server.py`, auch in `npm test`).
 
 Der Dienst endet mit dem Prozess, der ihn gestartet hat, auch wenn der hart beendet
 wird: `--parent-pid <pid>` (mehrfach möglich) wird einmal pro Sekunde geprüft, danach
@@ -649,7 +657,9 @@ Die ganze Emulation läuft in einem Thread, sie kann also höchstens einen Kern 
 die Anzeige dann rund 25 bis 30 %. Schneller wird sie nur, wenn sie je Gerätesekunde weniger rechnet.
 
 - Die Schleife in C liefert denselben Zustand wie die in Python, bis auf das letzte Bit der Gerätezeit: `test_arm_core.py`
-  vergleicht beide an zufälligen Registerzugriffen, ohne Firmware. `check.py` und die Fälle nutzen diese genaue Fassung.
+  vergleicht beide an zufälligen Registerzugriffen, ohne Firmware. Die Fälle in `check.py` nutzen diese genaue Fassung.
+- Die Startwege in `check.py` laufen mit der Python-Schleife (`bootmap.Probe` ist eine Unterklasse). Welche Bytes des Abbilds sie
+  lesen, merkt sich ein Haken in C (`arm_tick.c`); `GELUMPE_ARM_TICK=python` nimmt dafür und für die Befehlsuhr die Python-Fassung.
 - Der Dienst der App (`server.py`) schaltet mit `Machine.slices_by_block()` auf Scheiben um, die zwischen zwei Code-Blöcken enden
   statt auf den Befehl genau. Berechnet wird die Zeit der Befehle, die wirklich liefen, ein Interrupt kommt höchstens einen Block später.
   Mit der genauen Fassung ist das nicht mehr bitgleich, zwei gleiche Läufe sind es untereinander.
@@ -895,15 +905,15 @@ mit Fehlertext.
 
 ### Startphase und Prüfung vor dem Export
 
-`bootmap.py` bootet eine VSB auf 17 Startwegen (normal, Update-Abfrage,
+`bootmap.py` bootet eine VSB auf 16 Startwegen (normal, Update-Abfrage,
 Panel-Update, jeder Startmodus, Notschalter) und listet den Code, der bis
 zum ersten Hauptbildschirm läuft, und die Bytes des Abbilds, die dabei
 gelesen werden. Die Startphase endet genau dort, wo die Firmware den
-Hauptbildschirm setzt, nicht erst am Ende der 20-ms-Zeitscheibe, in der das
+Hauptbildschirm setzt, nicht erst am Ende der 2-ms-Zeitscheibe, in der das
 passiert: Code, der erst auf dem Hauptbildschirm läuft (etwa der Bildhaken der
 Skript-Laufzeit hinter seinem Tor), zählt nicht mit, egal wie der Bildtakt zum
 Hauptbildschirm liegt. `check.py` macht daraus die Prüfung für eine gepatchte
-Kopie: alle Startwege müssen ankommen, und kein geändertes Byte darf in
+Kopie: alle Startwege müssen ankommen, ohne Absturz und ohne Neustart durch den Watchdog, und kein geändertes Byte darf in
 Code oder Daten der Startphase liegen, außer Daten, die die Karte kennt
 (`--allow`, etwa das Startbild). Ein Lauf dauert rund anderthalb Minuten.
 
@@ -1062,7 +1072,11 @@ Emulatorbefund benannt; Gerätetests bleiben `measure:`.
 Das Python-Programm in `tools/emu/` steht unter GPL-2.0-only, der vollständige
 Text liegt in [tools/emu/LICENSE](../tools/emu/LICENSE). Node-Testanbindung und
 Editor bleiben AGPL-3.0-only. Beide sprechen über Dateipfad und einen kleinen
-Ergebnisbericht miteinander, ohne gemeinsam genutzte Laufzeitobjekte. Unicorn
-wird nicht mitgeliefert, die Abhängigkeit wird selbst installiert; ein
-Browserbundle enthält kein Unicorn. Version, Herkunft und Lizenzgrenze stehen
-in [NOTICE](../NOTICE).
+Ergebnisbericht miteinander, ohne gemeinsam genutzte Laufzeitobjekte. Die
+Desktop-App, die Android-App und das Container-Image liefern Unicorn mit, die
+Webseite nicht; aus dem Repository installiert man es selbst. Die Lizenztexte
+zeigt die App unter Einstellungen > Quellen und Lizenzen (`site/licences.txt`),
+den Quellcode von Unicorn trägt jedes Release und jede Beta als
+`unicorn-<Version>-source.tar.gz`. Was im Prozess des Emulators läuft, darf nicht
+unter GPL-3.0 stehen, weil Teile von Unicorn nur unter GPL-2.0 stehen. Version,
+Herkunft und Lizenzgrenze stehen in [NOTICE](../NOTICE).
