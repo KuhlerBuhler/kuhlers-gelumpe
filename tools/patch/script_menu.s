@@ -64,7 +64,7 @@
 .equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE (menu_brw_mode)
 .equ US_MAX, 64               ; the [User] group's records (tools/patch/user_samples.py USER_MAX)
 .equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
-.equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe
+.equ M_SPLASH_SEL, 0x100      ; the page SPLASH IMPORT: the place of the .bmp file it shows among those in KORG/blechtribe/Media
 .equ M_SPLASH_OPEN, 0x10E     ; byte: 1 while SPLASH IMPORT shows the browser of the .bmp files (ENTER opened it), 0 "press [ Enter ]"
 .equ M_TM, 0x15C              ; the other word of that gap: the page TAP MOTION, 1 on (the default), 0 off, 2 once
 .equ TM_SETTING, 0xC0188F00   ; the setting word of the patch tap-motion: never written (FFFFFFFF) or 1 is on, 0 is off, 2 is once
@@ -3764,14 +3764,6 @@ menu_brw_mode:
     strbne r2, [r1, #M_SPLASH_CACHE]
     pop {r2}
     bx lr
-; -> r0 = the suffix the browser lists (menu_brw_mode). Clobbers r1.
-menu_brw_suffix:
-    ldr r1, =MENU_STATE
-    ldrb r0, [r1, #M_BRW_WAV]
-    cmp r0, #0
-    ldreq r0, =str_bmp
-    ldrne r0, =str_wav
-    bx lr
 .pool
 ; the page BLECH in the ring and the groups of the list look like Data Util: the name as the title, "press  [ Enter ]" under it
 menu_text_ring:
@@ -4065,7 +4057,7 @@ menu_text_colour:
     bl menu_copy
     b menu_text_look_line3
 
-; SPLASH IMPORT (22): "press [ Enter ]" first, ENTER opens the browser of the .bmp files in KORG/blechtribe (M_SPLASH_OPEN), the dial
+; SPLASH IMPORT (22): "press [ Enter ]" first, ENTER opens the browser of the .bmp files in KORG/blechtribe/Media (M_SPLASH_OPEN), the dial
 ; picks one, ENTER reads it into the start image; SPLASH DRAW (23): ENTER opens the editor; SPLASH RESET (35): ENTER drops the stored
 ; image, the start image of the firmware comes back
 menu_text_splash:
@@ -6103,10 +6095,8 @@ str_suffix:
     .asciz ".blech"
 str_bmp:
     .asciz ".bmp"
-splash_folder:
-    .asciz "SD:KORG/blechtribe"
-splash_prefix:
-    .asciz "SD:KORG/blechtribe/"
+str_splash_bmp:
+    .asciz "splash.bmp"
 splash_media:
     .asciz "SD:KORG/blechtribe/Media"
 splash_media_prefix:
@@ -6219,8 +6209,8 @@ menu_dir_next_end:
     pop {r4-r7, pc}
 .pool
 
-; -> r0 = the FatFs result of opening the folder of SPLASH IMPORT at LIST_DIR, r1 = its path with the slash: KORG/blechtribe/Media,
-; or KORG/blechtribe when there is no Media folder (cards from before 1.5). Clobbers r2, r3 and r12.
+; -> r0 = the FatFs result of opening the folder of SPLASH IMPORT at LIST_DIR, r1 = its path with the slash: KORG/blechtribe/Media.
+; Clobbers r2, r3 and r12.
 splash_open:
     push {lr}
     ldr r0, =MENU_STATE
@@ -6234,13 +6224,34 @@ splash_open:
 splash_open_bmp:
     ldr r0, =splash_media
     bl menu_dir_open
-    cmp r0, #0
-    ldreq r1, =splash_media_prefix
-    popeq {pc}
-    ldr r0, =splash_folder
-    bl menu_dir_open
-    ldr r1, =splash_prefix
+    ldr r1, =splash_media_prefix
     pop {pc}
+
+; -> r0 = the next .bmp file of the folder open at LIST_DIR (menu_dir_next), 0 at its end. splash.bmp is left out: it is the card's copy
+; of the start image in use (splash_editor.py, media_write). Clobbers r1 to r3 and r12.
+splash_dir_next:
+    push {lr}
+splash_dir_next_entry:
+    ldr r0, =str_bmp
+    bl menu_dir_next
+    cmp r0, #0
+    popeq {pc}
+    ldr r1, =str_splash_bmp
+    mov r2, #0
+splash_dir_next_char:
+    ldrb r3, [r0, r2]
+    ldrb r12, [r1, r2]
+    cmp r12, #0
+    beq splash_dir_next_end
+    orr r3, r3, #0x20
+    cmp r3, r12
+    popne {pc}
+    add r2, r2, #1
+    b splash_dir_next_char
+splash_dir_next_end:
+    cmp r3, #0
+    popne {pc}
+    b splash_dir_next_entry
 
 ; r0 = a place among the .bmp files of SPLASH IMPORT's folder (splash_open), in the order of the folder -> r0 = how many there are,
 ; r1 = the place taken (the last file where r0 is past it, 0 without files), r2 = the name in LIST_PATH, the path of that file,
@@ -6262,8 +6273,7 @@ splash_pick:
     cmp r1, #0
     bne splash_pick_out
 splash_pick_next:
-    bl menu_brw_suffix
-    bl menu_dir_next
+    bl splash_dir_next
     cmp r0, #0
     beq splash_pick_close
     cmp r5, r4
@@ -6311,8 +6321,7 @@ splash_cache_bmp:
     cmp r0, #0
     bne splash_cache_done
 splash_cache_next:
-    bl menu_brw_suffix
-    bl menu_dir_next
+    bl splash_dir_next
     cmp r0, #0
     beq splash_cache_close
     cmp r5, #SPLASH_CACHED

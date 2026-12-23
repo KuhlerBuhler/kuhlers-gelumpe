@@ -337,19 +337,20 @@ außerhalb von `src/node.mjs`, `bin/`, `tools/` und `test/`.
 fest im HTML (mit `data-i18n`) und werden per `hidden` umgeschaltet. Darüber steht in beiden der Hero
 (`#cee-start-hero`): Titel, ein Satz und zwei Knöpfe ("Was ist das hier?" gleitet zu den Karten, ohne den Hash zu
 ändern, und gibt es nur im Willkommen; der zweite holt die App oder führt zum Patcher), daneben die schräge
-Emulator-Electribe (`img/start/electribe.webp`).
+Emulator-Electribe (`img/start/electribe.webp`), auf deren Display Blechy tanzt; ihre Power-Taste schaltet ihn aus und
+wieder an.
 
-Der Titel wechselt zwischen kurzen Sätzen (`start.title.*`): erst "Wir bauen die Electribe 3. Gemeinsam.", dann
-die übrigen, jeder ein paar Sekunden (`TITLE_FIRST`, `TITLE_HOLD` in `site/app/start-hero.mjs`). Alle Sätze liegen
-übereinander in einer Zelle, die Höhe richtet sich nach dem längsten, darunter springt nichts. Sichtbar ist nur der
-gerade gezeigte, so überdeckt keiner den anderen. Screenreader hören nur den ersten Satz (`aria-label` der
-Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
-(`html[data-motion="reduce"]`) wechseln die Sätze genauso, einzeln und im selben Takt, aber sofort, ohne
-Einblenden oder Bewegung.
+Der Titel hat mehrere kurze Sätze (`start.title.*`). Beim Öffnen der App zeigt er immer "Wir bauen die Electribe 3.
+Gemeinsam.", bei jedem weiteren Besuch der Startseite den nächsten (`titleTurns` in `site/app/start-hero.mjs`). Nur
+der gezeigte Satz nimmt Platz ein, der Text darunter schließt direkt an. Jeder Satz kommt in Teilen herein: der Text
+steigt auf, der blaue Teil (`<em class="cee-start-hl">`) leuchtet auf. Ein Satzzeichen direkt hinter dem blauen Teil
+gehört mit ins `<em>`, sonst kann es allein in die nächste Zeile rutschen. Screenreader hören nur den ersten Satz
+(`aria-label` der Überschrift, `start.title.label`), die anderen sind `aria-hidden`. Mit wenig Bewegung
+(`html[data-motion="reduce"]`) steht der Satz sofort da.
 
 `site/app/start-hero.mjs` bewegt Blechy: er steht am Ende des Satzes, fährt beim Scrollen mit, bis er die
 Bildschirmmitte erreicht, fällt dann drehend auf die erste Karte unter ihm (im Willkommen eine Feature-Karte, in der
-Schaltzentrale die Karte von Gerät oder Emulator) und bleibt dort stehen. Er hängt am `body` und verschwindet,
+Schaltzentrale die Karte des Geräts) und bleibt dort stehen. Er hängt am `body` und verschwindet,
 sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Blechy fällt ohne Drehung.
 
 - **Willkommen** (`#cee-start-welcome`) für einen ersten Besuch: unter dem Hero die Karten "Das steckt im GELUMPE"
@@ -360,6 +361,12 @@ sobald die Seite versteckt ist. Mit wenig Bewegung laufen keine Animationen, Ble
   Start ohne Merker zählen Spuren aus 1.4.x einmal mit (`cee.area` außer `start`, `cee.changelog.seen`,
   `cee.scripts.v1`).
 
+Oben in der Schaltzentrale stehen "Dein Gerät" und "Probier mal" (`site/app/start-try.mjs`): bei jedem Öffnen der
+Startseite abwechselnd ein Plugin aus `data/script/presets.mjs` und ein Effekt aus `data/fx/catalog.mjs`, der letzte
+Eintrag steht in `localStorage` (`cee.start.try`). Ein Klick öffnet die Seite des Plugins oder Effekts. Ein Plugin
+zeigt sein Display, ein Effekt ein gezeichnetes Bild nach seinem ersten Baustein; ein Effekt mit einem neuen Baustein
+braucht einen Eintrag in `SHAPES`, sonst wird `test/start-try.test.mjs` rot.
+
 Die Schaltzentrale liest vom Gerät nur: erst die BLECHTRIBE-Version (16 Bytes RAM an `0xC014FCF0`, Patch
 `blech-version`), dann rot oder blau (Flash). Jeder Lesevorgang wartet höchstens `READ_WAIT` (8 s), danach steht
 "Version unbekannt". Die Version wird mit `RELEASE_NOTES[0].version` verglichen: älter gibt den Update-Hinweis und
@@ -367,7 +374,7 @@ die Update-Karte zuerst, gleich "Aktuell", neuer "Neuer als diese App". "Neu in 
 Punkte aus `RELEASE_NOTES[0]`. Die Installationsschritte gibt es nur einmal im DOM: in der Schaltzentrale wandern sie
 in die eingeklappte "Installationsanleitung".
 
-Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-hero.test.mjs` (Blechys Fall,
+Tests: `test/start-view.test.mjs` (Entscheidung, Versionen, Merker), `test/start-try.test.mjs` (Probier mal), `test/start-hero.test.mjs` (Blechys Fall,
 Reihenfolge der Titelsätze), `test/e2e/start.e2e.mjs` (beide Ansichten mit dem Hero, Titelwechsel und wenig
 Bewegung, Blechy und der Knopf zu den Karten, Gerät mit älterer, gleicher und neuerer Version).
 
