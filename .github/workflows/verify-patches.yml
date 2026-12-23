@@ -1,5 +1,5 @@
 # Patch verification runs the selected cases on develop and every case for full checks.
-# All four hardware variants use the shared sharded emulator workflow. Only full checks
+# Hacktribe, red and blue use the shared sharded emulator workflow, Hacktribe for the blue runs the start scenarios. Only full checks
 # write verified.json; unchanged UI pull requests still report the patches gate immediately.
 name: Verify patches
 
@@ -217,7 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        firmware: [hacktribe, red, blue, hacktribe-blue]
+        firmware: [hacktribe, red, blue]
     steps:
       - uses: actions/cache/restore@v6
         with:

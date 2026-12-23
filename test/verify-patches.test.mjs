@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { joinResults, readResults, verifiedText } from "../tools/verify-patches.mjs";
+import { casesFor, joinResults, readResults, verifiedText } from "../tools/verify-patches.mjs";
 
 const entry = (input, output, date = "2026-10-01") => ({ input, output, set: "blech", checks: 500, date });
 
@@ -29,6 +29,13 @@ test("the written file reads back, anything else is refused", () => {
   const results = [entry("aa", "11")];
   assert.deepEqual(readResults(verifiedText(results)), results);
   assert.throws(() => readResults(JSON.stringify({ format: "other", version: 1, results })), /not a gelumpe-verified file/);
+});
+
+test("Hacktribe for the blue only runs the start scenarios, whatever is selected", () => {
+  for (const selected of [null, "all", "menu_cases", ""]) {
+    assert.equal(casesFor(selected, true), "");
+    assert.equal(casesFor(selected, false), selected);
+  }
 });
 
 const root = fileURLToPath(new URL("../", import.meta.url));

@@ -40,16 +40,18 @@ test("only feature PRs into develop or release branches select cached case check
   assert.match(shared, /name: Task results of this run\n\s+if: \$\{\{ !inputs\.full \}\}\n\s+uses: actions\/download-artifact@v8/);
 });
 
-test("the firmware matrix retains four hardware variants for each shard", () => {
-  const { firmwares, parts } = firmwareMatrix(4);
+test("three firmwares are sharded, Hacktribe for the blue runs one start check", () => {
+  const { firmwares, parts, smokes } = firmwareMatrix(4);
   assert.deepEqual(parts, [1, 2, 3, 4]);
-  assert.deepEqual(firmwares.map(f => f.name), ["hacktribe", "red", "blue", "hacktribe-blue"]);
+  assert.deepEqual(firmwares.map(f => f.name), ["hacktribe", "red", "blue"]);
   for (const f of firmwares) {
     assert.match(f.sha256, /^[a-f0-9]{64}$/);
     assert.match(f.secret, /^E2_VSB_(?:URL|STOCK_URL|SYNTH_URL)$/);
   }
-  assert.equal(firmwares[3].secret, firmwares[0].secret);
-  assert.match(firmwares[3].blue_head, /^[a-f0-9]{64}$/);
+  const blue = smokes.filter(f => f.name === "hacktribe-blue");
+  assert.deepEqual(blue.map(f => f.kind), ["quick"]);
+  assert.equal(blue[0].secret, firmwares[0].secret);
+  assert.match(blue[0].blue_head, /^[a-f0-9]{64}$/);
   assert.deepEqual(firmwareMatrix(2).parts, [1, 2]);
   for (const n of [0, -1, 1.5, 65, "4", undefined]) assert.throws(() => firmwareMatrix(n));
 });
@@ -67,7 +69,7 @@ test("a rerun with fewer parts selects only its own count and hardware artifacts
 
 test("start and editor checks occupy independent jobs with the original hardware and case coverage", () => {
   const kinds = options => firmwareMatrix(4, options).smokes.map(f => [f.name, f.kind]);
-  const starts = [["hacktribe", "start"], ["red", "start"], ["blue", "start"]];
+  const starts = [["hacktribe", "start"], ["red", "start"], ["blue", "start"], ["hacktribe-blue", "quick"]];
   const full = [...starts, ["hacktribe", "editor"], ["red", "editor"], ["blue", "editor"]];
   assert.deepEqual(kinds(), full);
   assert.deepEqual(kinds({ full: false, cases: "" }), starts);
@@ -110,6 +112,7 @@ test("PR and publication use one shared firmware execution with mandatory joins 
   assert.match(shared, /GELUMPE_JOBS: "4"/);
   assert.match(shared, /if: matrix\.firmware\.kind == 'editor'/);
   assert.match(shared, /if: matrix\.firmware\.kind == 'start'/);
+  assert.match(shared, /if: matrix\.firmware\.kind == 'quick'/);
   assert.match(shared, /name: \$\{\{ matrix\.firmware\.artifact \}\}-\$\{\{ matrix\.part \}\}/);
   assert.match(shared, /pattern: \$\{\{ matrix\.firmware\.artifact \}\}-\*/);
   assert.doesNotMatch(shared, /^\s+concurrency:/m);

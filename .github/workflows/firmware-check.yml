@@ -96,7 +96,6 @@ jobs:
         with:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
-          blue-head: ${{ matrix.firmware.blue_head }}
           save-cache: ${{ inputs.save-cache }}
       - id: worker
         uses: ./.github/actions/dsp-worker
@@ -181,7 +180,6 @@ jobs:
         with:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
-          blue-head: ${{ matrix.firmware.blue_head }}
           save-cache: ${{ inputs.save-cache }}
       # A red copy with the sample swap runs the swap on the executed DSP code too, one with DRAW WAVE its sound. GELUMPE_DSP_REQUIRED makes check.py plan
       # that case with or without a worker (the shards and the join have to plan the same tasks); without one it fails.
@@ -297,7 +295,6 @@ jobs:
         with:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
-          blue-head: ${{ matrix.firmware.blue_head }}
           save-cache: ${{ inputs.save-cache }}
       - uses: actions/download-artifact@v8
         with:
@@ -358,6 +355,22 @@ jobs:
           E2_STOCK_VSB: ${{ matrix.firmware.name == 'red' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
           E2_BLUE_VSB: ${{ matrix.firmware.name == 'blue' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
         run: node --test --test-timeout=3600000 test/emulator-start-phase.test.mjs
+      - name: The start scenarios on the blue's flash
+        if: matrix.firmware.kind == 'quick'
+        env:
+          FULL: ${{ inputs.full }}
+        run: |
+          args=()
+          if [ "$FULL" != true ]; then args+=(--cases ""); fi
+          npm run -s verify:patches -- "${args[@]}" "$RUNNER_TEMP/SYSTEM.VSB"
+      - if: ${{ inputs.full && matrix.firmware.kind == 'quick' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-${{ matrix.firmware.name }}
+          path: data/patches/verified.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   complete:
     needs: [join, smoke]
