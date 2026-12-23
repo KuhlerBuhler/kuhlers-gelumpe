@@ -587,11 +587,13 @@ class Emulator:
             self.check_progress = {**self.check_progress, "state": "failed"}
             raise
         finally:
-            if self.pause_for_check:
-                import bootcache             # the snapshots of the boots are a lot of memory for a phone
-                bootcache.forget()
-            self.held = False
-            self.checking.release()
+            try:
+                if self.pause_for_check:
+                    import bootcache         # the snapshots of the boots are a lot of memory for a phone
+                    bootcache.forget()
+            finally:
+                self.held = False
+                self.checking.release()
 
     def cancel_check(self):
         """End the running check at the next place that looks (check_stop.check); without one nothing happens."""
@@ -645,6 +647,7 @@ class Emulator:
         status_ns = dev0
         alive_count, alive_ns = self.alive(m), dev0
         last_sd = None
+        paused = False
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
@@ -656,10 +659,14 @@ class Emulator:
                     change(m)
                     done.set()
                 if self.held:                       # the device stands still, its time too
+                    if not paused:                  # Android may end the process during the check
+                        paused = True
+                        self.save_flash(m)
                     time.sleep(0.05)
                     wall0, dev0 = time.monotonic(), m.time_ns
                     last_report, report_ns = wall0, dev0
                     continue
+                paused = False
                 m.run_until(m.time_ns / 1e9 + STEP_S)
                 for msg in m.midi_out():
                     self.publish("midi", msg.hex())
@@ -1122,6 +1129,7 @@ def main():
     def leave(*_):
         # If the way out below hangs (a stuck machine thread), do not stay behind as a process nobody owns.
         hard_exit()
+        check_stop.request()               # the exit waits for the workers of a running check
         # A second signal, such as "stop" tapped twice or Ctrl+C passed on by the starter, must not break off the save below.
         for name in ("SIGINT", "SIGTERM", "SIGHUP"):
             if hasattr(signal, name):

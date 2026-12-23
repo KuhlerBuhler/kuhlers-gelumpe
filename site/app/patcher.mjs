@@ -299,11 +299,13 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   ]);
   const bar = el("div", { className: "ui-progress cee-patch-bar", id: "cee-patch-bar", hidden: true });
   const groupList = el("ul", { className: "cee-patch-groups", id: "cee-patch-groups", hidden: true });
+  let checkRun = 0;             // counts the checks, so that a cancel ends only its own
   const cancel = el("button", { type: "button", className: "btn", id: "cee-patch-cancel", textContent: t("common.cancel"), hidden: true });
   cancel.addEventListener("click", async () => {
     cancel.disabled = true;
+    const mine = checkRun;
     // again until the check is over: the first one may come before the service has the files
-    while (flow.phase === "checking") {
+    while (flow.phase === "checking" && checkRun === mine) {
       await emulator.cancelCheck().catch(() => {});
       await new Promise(r => setTimeout(r, 1000));
     }
@@ -1154,6 +1156,7 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** Applies the set to the input and checks the copy in the emulator; afterwards `passed` holds it when it passed. */
   async function patchAndCheck() {
     if (!allowed(flow).patch) return;
+    checkRun++;
     dispatch({ type: "patching", patches: planItems(), runs: wiz.firmware });
     passed = null;
     failure = null;

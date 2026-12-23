@@ -679,9 +679,11 @@ test("patcher: a cancelled check leaves no result and can be run again", async (
     assert.equal(await page.locator("#cee-patch-bar").isVisible(), false);
     assert.equal(await page.locator("#app-toasts .cee-toast").count(), 0, "no red result");
     assert.equal(await page.isDisabled("#cee-patch-download"), true, "an unchecked copy is not offered");
-    fake.hooks.checkDelayMs = 0;
+    fake.hooks.checkDelayMs = 2500;
+    const { cancels } = fake.seen;
     await page.click("#cee-patch-run");
     await page.waitForFunction(() => !document.querySelector("#cee-patch-download").disabled);
+    assert.equal(fake.seen.cancels, cancels, "the cancel of the first check leaves the second alone");
     assert.deepEqual(page.errors, []);
   } finally {
     fake.hooks.checkDelayMs = 0;
