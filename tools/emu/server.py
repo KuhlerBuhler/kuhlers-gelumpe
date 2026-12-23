@@ -999,14 +999,15 @@ def main():
     def leave(*_):
         # If the way out below hangs (a stuck machine thread), do not stay behind as a process nobody owns.
         hard_exit()
-        # A second signal, such as "stop" tapped twice, must not break off the save below.
-        for name in ("SIGTERM", "SIGHUP"):
+        # A second signal, such as "stop" tapped twice or Ctrl+C passed on by the starter, must not break off the save below.
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
             if hasattr(signal, name):
                 signal.signal(getattr(signal, name), signal.SIG_IGN)
         raise KeyboardInterrupt            # unwinds to the save below, also for kill and a closed terminal
 
-    for name in ("SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        # A service started in the background ignores Ctrl+C, and that stays so.
+        if hasattr(signal, name) and not (name == "SIGINT" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN):
             signal.signal(getattr(signal, name), leave)
     if args.parent_pid:
         watch_parent(args.parent_pid)
