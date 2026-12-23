@@ -880,7 +880,8 @@ und schreibt nichts.
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
 `.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-vier Teile aufgeteilt. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
+vier Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`), dort brauchen die
+Emulatorfälle weniger als halb so lang wie auf x64. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
 Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 16 Teile parallel, also alle vier Teile
 aller vier Varianten gleichzeitig.

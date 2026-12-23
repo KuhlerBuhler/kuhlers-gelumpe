@@ -89,7 +89,7 @@ test("every firmware job uses the same pinned hosted runner", () => {
   const runners = [...jobs.matchAll(/^    runs-on: (.+)$/gm)].map(m => m[1]);
   assert.ok(jobNames.length > 0);
   assert.equal(runners.length, jobNames.length);
-  assert.deepEqual([...new Set(runners)], ["ubuntu-24.04"]);
+  assert.deepEqual([...new Set(runners)], ["ubuntu-24.04-arm"]);
 });
 
 test("the shared environment pins Python and reports its complete build identity", () => {
