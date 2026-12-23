@@ -344,12 +344,12 @@ def _power_on_key(m, how):
 
 def _ram(m):
     """What the RAM holds before the first run. Mostly just what the machine was made with (the payload at 0xC0000000,
-    its first page at 0, zeros elsewhere): then the payload's hash stands for it, found by comparing, which is quicker
+    which page 0 shows too, zeros elsewhere): then the payload's hash stands for it, found by comparing, which is quicker
     than hashing 128 MiB. RAM that someone wrote to before the run is hashed whole."""
     image = bytes(m.uc.mem_read(0xC0000000, m.image_size))
-    plain = hashlib.sha256(image).digest() == m.image_sha and bytes(m.uc.mem_read(0, 0x1000)) == image[:0x1000]
+    plain = hashlib.sha256(image).digest() == m.image_sha
     for base, size in emu.SNAP_REGIONS:
-        start = m.image_size if base == 0xC0000000 else 0x1000 if base == 0 else 0
+        start = m.image_size if base == 0xC0000000 else 0
         for chunk in range(start, size, emu.SNAP_CHUNK):
             if not plain:
                 break

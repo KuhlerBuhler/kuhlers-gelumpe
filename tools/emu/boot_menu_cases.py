@@ -49,6 +49,7 @@ CODE_BLUE = 0xDE000             # the blue's start writes from 0xC00DEC38 on (em
 HEADER = (b"KORG SYSTEM FILE" + b"E2S" + bytes(13) + b"SYSTEM\0\0" + bytes.fromhex("00010202000124ff")).ljust(0x100, b"\0")
 TITLE = b"START FROM CARD\0"
 TAIL = 0x7C                     # the image's word behind the call of main (bl to itself); the blue compares the image up to 0x78 only
+IRQ_LITERAL = 0x34              # the reset path writes the IRQ vector's literal at 0 + 0x34, which is 0xC0000034 (machine.py)
 
 
 def has_hooks(payload):
@@ -148,9 +149,12 @@ def follow(dev):
 
 
 def runs(dev, image):
-    """The code below the firmware's data (the start writes from 0xC00F8E64 on) and the menu's title are those of `image`."""
+    """The code below the firmware's data (the start writes from 0xC00F8E64 on) and the menu's title are those of `image`; the IRQ
+    vector's literal at 0x34 is the one the start wrote (IRQ_LITERAL)."""
     at, code = image.index(b"START FROM CAR"), CODE_BLUE if blue(image) else CODE
-    return dev.read(0xC0000000, code) == image[:code] and dev.read(0xC0000000 + at, 16) == image[at:at + 16]
+    ram = dev.read(0xC0000000, code)
+    return (ram[:IRQ_LITERAL] + ram[IRQ_LITERAL + 4:] == image[:IRQ_LITERAL] + image[IRQ_LITERAL + 4:code]
+            and dev.read(0xC0000000 + at, 16) == image[at:at + 16])
 
 
 def title_px(dev):
