@@ -886,10 +886,11 @@ und schreibt nichts.
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
 `.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-vier Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`), dort brauchen die
-Emulatorfälle weniger als halb so lang wie auf x64. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
+acht Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
+dort 2:43, 4:34 und 4:38 min, auf x64 4:53, 5:34 und 5:58 min (gemessen). Die Runner sind verschieden schnell, viele
+kleine Teile halten den langsamsten kurz. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 16 Teile parallel, also alle vier Teile
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle acht Teile
 aller vier Varianten gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.

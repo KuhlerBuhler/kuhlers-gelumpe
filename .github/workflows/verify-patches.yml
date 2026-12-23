@@ -196,7 +196,7 @@ jobs:
       branch: ${{ needs.ref.outputs.branch }}
       full: ${{ needs.ref.outputs.full == 'true' }}
       cases: ${{ needs.ref.outputs.cases }}
-      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '4') }}
+      shards: ${{ fromJSON(vars.FIRMWARE_SHARDS || '8') }}
     secrets: inherit
 
   # One check for the four firmware jobs, which automerge.yml waits for: the check passed, or there was nothing to

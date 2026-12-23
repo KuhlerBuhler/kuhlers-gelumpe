@@ -1,4 +1,4 @@
-# Every job runs on the arm64 runners: the emulator cases take less than half the time there that they take on x64.
+# Every job runs on the arm64 runners: the emulator cases took 3 to 5 minutes there that took 5 to 6 on x64.
 name: Firmware check
 
 on:
@@ -18,7 +18,7 @@ on:
         default: all
       shards:
         type: number
-        default: 4
+        default: 8
       # false for code that is not merged yet (fork-check.yml): no cache is written, so nothing it builds reaches the
       # runs of develop. The Blackfin worker is then built in each job that needs it when the cache has none.
       save-cache:
@@ -169,7 +169,7 @@ jobs:
     timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: ${{ fromJSON(vars.FIRMWARE_MAX_PARALLEL || '16') }}
+      max-parallel: ${{ fromJSON(vars.FIRMWARE_MAX_PARALLEL || '32') }}
       matrix:
         firmware: ${{ fromJSON(needs.plan.outputs.firmwares) }}
         part: ${{ fromJSON(needs.plan.outputs.parts) }}
