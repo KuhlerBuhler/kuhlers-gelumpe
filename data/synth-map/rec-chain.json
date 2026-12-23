@@ -1,0 +1,58 @@
+{
+ "entries": [
+  {
+   "from": "0xC00799A4",
+   "to": "0xC006C330",
+   "kind": "code",
+   "why": "the chain step: ldrb r3, [r0, #0x321]; 63 instructions of the function in the same order (synthfind, ratio 0.99)"
+  },
+  {
+   "from": "0xC00799A8",
+   "to": "0xC006C334",
+   "kind": "code",
+   "why": "the chain step's second instruction, push {r4, r5, r6, lr}"
+  },
+  {
+   "from": "0xC00799CC",
+   "to": "0xC006C358",
+   "kind": "code",
+   "why": "the chain step behind its two tests, ldr r5, [pc, #0xc8]"
+  },
+  {
+   "from": "0xC0079A78",
+   "to": "0xC006C404",
+   "kind": "code",
+   "why": "the chain step marks its switch: strb r5, [r4, #0x320]; the same function as 0xC00799A4, instruction for instruction (synthfind)"
+  },
+  {
+   "from": "0xC002A0F4",
+   "to": "0xC00273F4",
+   "kind": "code",
+   "why": "the end of the flash write of patterns, b 0xC0026E24 (the synth's 0xC0029AB8); 16 instructions equal (synthfind, ratio 1.00)"
+  },
+  {
+   "from": "0xC0082A20",
+   "to": "0xC0073288",
+   "kind": "code",
+   "why": "sets the transport's state and tells the display: 30 instructions equal (synthfind, ratio 1.00)"
+  },
+  {
+   "from": "0xC005D918",
+   "to": "0xC005441C",
+   "kind": "code",
+   "why": "turns the engine's recording on or off: 28 instructions equal (synthfind, ratio 1.00)"
+  },
+  {
+   "from": "0xC06900A4",
+   "to": "0xC056A384",
+   "kind": "ram",
+   "why": "the engine's recording flag: the literal of the matched 0xC005D918 / 0xC005441C (ldr r2, [pc, #0x108])"
+  },
+  {
+   "from": "0xC00383E0",
+   "to": "0xC00344BC",
+   "kind": "code",
+   "why": "the WRITE command's call of the pattern write 0xC004C28C / 0xC0046090, the third of its three calls in both"
+  }
+ ]
+}

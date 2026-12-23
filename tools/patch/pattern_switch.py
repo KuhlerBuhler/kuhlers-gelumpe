@@ -57,7 +57,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import arm  # noqa: E402
+import mfx_switch  # noqa: E402
 import ramdecl  # noqa: E402
+import rec_chain  # noqa: E402
 import synthaddr  # noqa: E402
 import card_gate  # noqa: E402
 
@@ -189,6 +191,7 @@ def use_build(build):
     global SYNTH, LABEL_WORD, COPY_PART_WORD
     SYNTH = build == "synth"
     synthaddr.use(globals(), FIRMWARE_PLACES, build)
+    synthaddr.use(vars(rec_chain), rec_chain.FIRMWARE_PLACES, build)
     LABEL_WORD = SYNTH_LABEL_WORD if SYNTH else _SAMPLER_LABEL_WORD
     COPY_PART_WORD = SYNTH_COPY_PART_WORD if SYNTH else _SAMPLER_COPY_PART_WORD
 
@@ -482,6 +485,7 @@ copy_hook:
     cmp r4, r12
     bne ch_copy
     mov r7, #2
+    bl @REC_KEEP@               ; a recording the chain takes along: the pattern it left goes back into its block
     mov r12, #(PANEL & 0xFF000000)
     orr r12, r12, #(PANEL & 0x00FF0000)
     orr r12, r12, #(PANEL & 0x0000FF00)
@@ -514,7 +518,7 @@ ch_copy:
     mov r0, r4
     mov r1, r5
     mov r2, r6
-    bl @MEMCPY@
+    bl @REC_COPY@
     cmp r7, #1
     moveq r10, #1
     bleq sg_walk
@@ -866,8 +870,8 @@ pd_word:
     subs r3, r3, #1
     bne pd_word
 pd_clean:
-    mov r0, #0
-    pop {r4, pc}
+    pop {r4, lr}
+    b @REC_UNSAVED@
 pd_dirty:
     mov r0, #1
     pop {r4, pc}
@@ -1411,7 +1415,8 @@ wrap_local:                     ; (value, 0, 249) like the firmware's, the range
 """
 
 
-def source():
+def source(rec=None):
+    rec = rec or {name: rec_chain.CODE_AT for name in ("rec_keep", "rec_copy", "rec_unsaved")}
     text = SOURCE.replace("@CARD_CHECK@", card_gate.source("synth" if SYNTH else "hacktribe", "pa_no", STATE + card_gate.LATCH_OFFSET))
     if SYNTH:
         text = synthaddr.source(text, own=[(STATE, STATE_END)], keep={0xC0040D24}).replace("bl WRAP", "bl wrap_local").replace("\nview_text:", WRAP_LOCAL + "\nview_text:")
@@ -1425,15 +1430,29 @@ def source():
         "PGATE_CONT": f"{PGATE_CONT:#x}", "PGATE_SKIP": f"{PGATE_SKIP:#x}", "PAD_HANDLER": f"{PAD_HANDLER:#x}", "CMD_BUSY": f"{CMD_BUSY:#x}",
         "VOICE_BEGIN_ORIG": f"{VOICE_BEGIN_ORIG:#x}",
         "VOICE_CONT": f"{VOICE_CONT:#x}", "VIEW_CODE": f"{VIEW_CODE:#x}", "BLINK_CODE": f"{BLINK_CODE:#x}",
+        "REC_KEEP": f"{rec['rec_keep']:#x}", "REC_COPY": f"{rec['rec_copy']:#x}", "REC_UNSAVED": f"{rec['rec_unsaved']:#x}",
     }.items():
         text = text.replace(f"@{key}@", value)
     return text
 
 
 def build_code():
-    code = arm.assemble(source())
+    code = arm.assemble(source(build_rec_code().symbols))
     (at, data), = code.sections
     return at, data, code.symbols
+
+
+def build_rec_code():
+    """tools/patch/rec_chain.py: a recording goes on over a chain. It reads sg_head_at, whose address does not depend on the targets of the calls."""
+    text = rec_chain.SOURCE
+    if SYNTH:
+        text = synthaddr.source(text)
+    for key, value in {"RAM": rec_chain.RAM_AT, "CODE": rec_chain.CODE_AT, "KILL": KILL_SWITCH, "SGNUM": VIEW_W + V_SGNUM, "SG_BUF": SG_BUF,
+                       "SG_HEAD_AT": arm.assemble(source()).symbols["sg_head_at"], "MEMCPY": MEMCPY, "GATE_BACK": rec_chain.GATE_BACK, "GATE_GO": rec_chain.GATE_GO, "REC_SET": rec_chain.REC_SET,
+                       "TRANSPORT_SET": rec_chain.TRANSPORT_SET, "FLASH_WRITE": rec_chain.FLASH_WRITE, "PATTERN_WRITE": rec_chain.PATTERN_WRITE,
+                       "MFX_STATE": mfx_switch.STATE}.items():
+        text = text.replace(f"@{key}@", f"{value:#x}")
+    return arm.assemble(text)
 
 
 def build_voice_code():
@@ -1478,7 +1497,8 @@ voice_end:
     ldr r12, =STATE
     mov r4, #0
     str r4, [r12, #S_VOICES]
-    pop {{r4, pc}}
+    pop {{r4, lr}}
+    b {build_rec_code().symbols['rec_resume']:#x}
 .pool
 """)
 
@@ -2273,6 +2293,11 @@ def build_patch(vsb, build="hacktribe"):
     if blink_at != BLINK_CODE or blink_at + len(blink_code) > BLINK_CODE_END:
         raise SystemExit(f"the blink's code exceeds its area: {blink_at:#x} {len(blink_code):#x} of {BLINK_CODE_END - BLINK_CODE:#x}")
     symbols.update(blink.symbols)
+    rec = build_rec_code()
+    (rec_at, rec_code), = rec.sections
+    if rec_at != rec_chain.CODE_AT or rec_at + len(rec_code) > rec_chain.CODE_END:
+        raise SystemExit(f"the chain recording's code exceeds its area: {len(rec_code):#x} of {rec_chain.CODE_END - rec_chain.CODE_AT:#x}")
+    symbols.update(rec.symbols)
 
     def was(addr, n):
         return vsb[file_offset(addr):file_offset(addr) + n]
@@ -2313,7 +2338,12 @@ def build_patch(vsb, build="hacktribe"):
          (COPY_PART, COPY_PART_WORD, "Copy Part does not start as the patch expects"),
          (MUTE_ALL_HOOK, MUTE_ALL_WORD, "the mode keys' function does not read SHIFT at PART MUTE where the patch expects it"),
          (TICK_HOOK, TICK_WORD, "the LED manager's tick does not clear its LED counter with mov r5, #0 where the patch expects it"),
-         (TEMPO_SET, TEMPO_SET_WORD, "the tempo widget's setter does not start with str r1, [r0, #0x48]"))
+         (TEMPO_SET, TEMPO_SET_WORD, "the tempo widget's setter does not start with str r1, [r0, #0x48]"),
+         (rec_chain.GATE_HOOK, rec_chain.GATE_WORD, "the chain step does not start as the patch expects"),
+         (rec_chain.ARM_HOOK, rec_chain.ARM_WORD, "the chain step does not mark its switch where the patch expects it"),
+         (rec_chain.REC_HOOK, rec_chain.REC_WORD, "the engine's recording is not switched where the patch expects it"),
+         (rec_chain.SAVED_HOOK, branch_word(rec_chain.SAVED_HOOK, rec_chain.FLASH_WRITE), "the flash write of patterns does not end in the branch the patch expects"),
+         (rec_chain.WRITE_HOOK, bl_word(rec_chain.WRITE_HOOK, rec_chain.PATTERN_WRITE), "the WRITE command does not call the pattern write where the patch expects it"))
     for addr, want, why in expected:
         if word(addr) != want:
             raise SystemExit(f"{why} in this VSB")
@@ -2325,6 +2355,7 @@ def build_patch(vsb, build="hacktribe"):
     free(STATE, STATE_END - STATE)
     free(SG_BUF, SG_SIZE)
     free(VIEW_W, VIEW_SIZE)
+    free(rec_chain.RAM_AT, rec_chain.RAM_SIZE)
 
     def hook(addr, name, link, note):
         return {"file": file_offset(addr), "bytes": branch(addr, symbols[name], link).hex(), "expect": sha(was(addr, 4)), "note": note}
@@ -2347,6 +2378,13 @@ def build_patch(vsb, build="hacktribe"):
              "note": "view: the viewed pattern's pads take the part mute presses, its mutes go along at the switch"},
             {"file": file_offset(BLINK_CODE), "bytes": blink_code.hex(), "expect": free(BLINK_CODE, len(blink_code)),
              "note": "view: the pads of the parts that are on in the viewed pattern blink until a press brings them in"},
+            {"file": file_offset(rec_chain.CODE_AT), "bytes": rec_code.hex(), "expect": free(rec_chain.CODE_AT, len(rec_code)),
+             "note": "chain recording: the recording goes on in the next pattern of the chain, the one it left goes back into the pattern bank in RAM"},
+            hook(rec_chain.GATE_HOOK, "rec_gate", False, "the chain step also runs while a recording runs, for a pattern chained to one of its sync group"),
+            hook(rec_chain.ARM_HOOK, "rec_arm", True, "the chain step notes the pattern it leaves for the copy back"),
+            hook(rec_chain.REC_HOOK, "rec_on", True, "the switch of the engine's recording notes that something is recorded"),
+            hook(rec_chain.SAVED_HOOK, "rec_saved", False, "the flash write of patterns clears the marks of the blocks it wrote"),
+            hook(rec_chain.WRITE_HOOK, "rec_write", True, "WRITE also saves the patterns a recording over a chain left behind"),
             hook(TICK_HOOK, "view_tick", True, "the LED manager's tick runs the blink of the view's pads, then clears its counter as before"),
             hook(MUTE_GET, "view_mute", False, "first instruction of the part mute getter jumps to the view (the display's mutes of the viewed pattern)"),
             hook(MUTE_SET_CALL, "view_copy", True, "the main screen's PART MUTE pad: a part unmuted on the viewed pattern's pads is copied into the playing pattern (Copy Part) first"),
@@ -2376,6 +2414,11 @@ def build_patch(vsb, build="hacktribe"):
             hook(TEMPO_SET, "tempo_view", False, "first instruction of the tempo widget's setter jumps to the hook (the browsed pattern's tempo in the status bar)"),
         ],
         "hooks": [
+            declare(rec_chain.GATE_HOOK, "instruction", "chain-step", "before", True, "while a recording runs the chain step goes on when CHAIN TO is in the running pattern's sync group; otherwise the firmware's step decides"),
+            declare(rec_chain.ARM_HOOK, "instruction", "chain-step", "before", False, "the pattern the chain leaves is noted, so its recording goes back into the pattern bank in RAM before the load"),
+            declare(rec_chain.REC_HOOK, "instruction", "record-switch", "before", False, "a flag that something is recorded in the running pattern"),
+            declare(rec_chain.SAVED_HOOK, "instruction", "pattern-flash-write", "after", False, "a pattern written to the flash is no longer marked as only in RAM"),
+            declare(rec_chain.WRITE_HOOK, "call", "pattern-write", "after", False, "the firmware's write runs first, then the same function writes every pattern that is only in RAM"),
             declare(TICK_HOOK, "instruction", "led-tick-body", "before", False, "every 40 ms the pads of the parts that are on in the viewed pattern go dark or lit in the half of the blink; without a preview only a state read"),
             declare(MUTE_ALL_HOOK, "instruction", "part-mute-shift", "replace", False, "SHIFT + PART MUTE while a pattern is viewed turns the pads between the viewed pattern and the playing one instead of unmuting all parts; without a view the firmware unmutes all as before"),
             declare(VOICE_BEGIN_CALL, "call", "pattern-load-voices", "replace", False, "same-group voice protection begins at the load"),
@@ -2405,6 +2448,9 @@ def build_patch(vsb, build="hacktribe"):
             declare(MUTE_SET_CALL, "call", "part-mute-pad", "replace", False, "a part unmuted on the viewed pattern's pads is first copied from its bank block into the playing pattern with the firmware's Copy Part, then set unmuted; every other press sets the mute as before"),
         ],
         "startPhase": [
+            {"file": file_offset(symbols["rec_keep"]), "length": symbols["rec_keep_go"] - symbols["rec_keep"], "why": "rec_keep from copy_hook: the note of the chain step read (FF at start: none), then the way back; no literal"},
+            {"file": file_offset(symbols["rec_resume"]), "length": symbols["rec_resume_go"] - symbols["rec_resume"], "why": "rec_resume from voice_end: the pause mark read (FF at start: none), then the way back; no literal"},
+            {"file": file_offset(symbols["rec_copy"]), "length": symbols["rec_copy_go"] - symbols["rec_copy"], "why": "copy_hook's memcpy, then the recording flag read (FF at start: none) and the way back; no literal"},
             {"file": file_offset(VOICE_BEGIN_CALL), "length": 4, "why": "the first pattern load goes through the voice guard; stopped, the original initializer runs"},
             {"file": file_offset(VOICE_SILENCE_CALL), "length": 4, "why": "the first pattern load retains the pre-copy silencing"},
             {"file": file_offset(NOTE_CLEAR_HOOK), "length": 4, "why": "note source cleanup also runs during startup, without group protection"},
@@ -2429,7 +2475,11 @@ def build_patch(vsb, build="hacktribe"):
             {"file": file_offset(symbols["info_hook"]), "length": symbols["pad_gate"] - symbols["info_hook"], "why": "info_hook: the label flag read, the view state read when it is set (FF at start: no view), the way back, no literal"},
             {"file": file_offset(symbols["pad_replay"]), "length": symbols["view_text"] - symbols["pad_replay"], "why": "pad_replay and sync_hook, one span (check.py allows a run of changed bytes only inside one span): pad_replay clears the busy byte and reads the two counters (FF, equal: nothing kept), sync_hook is one load, a compare, then the replaced instruction and the way back; no literal in either"},
         ],
+        "shares": [
+            ramdecl.share(mfx_switch.STATE, 8, "mfx-switch", "MFX 2 on, and the pattern's own MFX type, read when a recording's pattern goes back into the bank", "tools/patch/mfx_switch.py:STATE"),
+        ],
         "ram": [
+            ramdecl.area(rec_chain.RAM_AT, rec_chain.RAM_SIZE, "chain recording: the pattern the chain leaves, the recording flag, sample numbers changed live, and from +0x40 one bit per pattern whose block in RAM is newer than the flash (0 is newer)", "tools/patch/rec_chain.py:RAM_SIZE"),
             ramdecl.area(STATE, STATE_END - STATE, "run time state: browse, armed, armed number, PS_SETTING at +0x10 for the BLECH menu, the stopped browse at +0x14, the loaded bank block at +0x1C, MENU's LED at +0x20, the kept pad presses at +0x24, the voice-load guard at +0x38", "tools/patch/pattern_switch.py:STATE"),
             ramdecl.area(SG_BUF, SG_SIZE, "sync group: the values carried into the new pattern during one pattern load", "tools/patch/pattern_switch.py:SG_BUF"),
             ramdecl.area(VIEW_W, VIEW_SIZE, "view: the accessor the display reads the browsed or confirmed pattern through, the number shown, the info line's index, the bank block of a sync group's carry, and the part mutes set on the viewed pattern's pads (pattern, touched, muted, taken at the switch, copy waiting, brought into the playing pattern, its own part waiting to come back), the side the pads are on (SHIFT + PART MUTE), the blink of its pads (timer, half, pads held dark) and the held back redraw of its pads (ticks, due), and the tempo the status bar's BPM shows while a pattern is browsed", "tools/patch/pattern_switch.py:VIEW_W"),
