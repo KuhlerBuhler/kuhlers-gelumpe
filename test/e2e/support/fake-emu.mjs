@@ -78,14 +78,19 @@ export function fakeService(origin, { sdDir = "" } = {}) {
           send(s, "leds", { 35: 255, 45: 128 });       // SEQUENCER, blue LED of pad 1
         }
       }
+      if (url.pathname === "/check/cancel") { seen.cancels = (seen.cancels ?? 0) + 1; endCheck?.(); }
       const finish = () => {
         res.writeHead(200, { ...cors, "Content-Type": "application/json" });
         res.end(JSON.stringify(status));
       };
-      if (url.pathname === "/check" && hooks.checkDelayMs) setTimeout(finish, hooks.checkDelayMs);
+      if (url.pathname === "/check" && hooks.checkDelayMs) {
+        const timer = setTimeout(() => { endCheck = null; finish(); }, hooks.checkDelayMs);
+        endCheck = () => { clearTimeout(timer); endCheck = null; status = { ok: false, cancelled: true, checks: [], changed: [] }; finish(); };
+      }
       else finish();
     });
   });
+  let endCheck = null;                  // answers the delayed check as a cancelled one
   function readRam(body) {
     const q = syxDec(Array.from(body.subarray(7, -1)));
     const addr = readU32le(q, 0);

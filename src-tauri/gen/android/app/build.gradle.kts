@@ -27,7 +27,6 @@ android {
     compileSdk = 37
     namespace = "de.kbproductions.gelumpe"
     defaultConfig {
-        manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = "de.kbproductions.gelumpe"
         minSdk = 24
         targetSdk = 37
@@ -46,7 +45,6 @@ android {
     }
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
             isDebuggable = true
             isJniDebuggable = true
             isMinifyEnabled = false

@@ -171,7 +171,7 @@
 .equ SETTINGS_SIZE, 24
 .equ SETTINGS_SIZE_V1, 20
 .equ SETTINGS_MAX, 24+4*MENU_MAX_TRUST    ; the size of each settings buffer, MENU_FILE_A and MENU_FILE_B
-.equ SETTINGS_VERSION, 6      ; the newest version read; 6 written only with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
+.equ SETTINGS_VERSION, 6      ; the newest version known, a newer one is read as this one; 6 written only with IDLE SAVE BATTERY ONLY, else 5 when TUBE ASYM is not its default, else 4 when byte 7 is not 0, else 3 (a BLECH up to 1.4.6 reads that)
 .equ M_STATE_WORDS, 128
 .equ SWITCH_SCREEN, 0xC0083D28
 .equ PC_CODE, 0xC018B000        ; the patch pad-colors (tools/patch/pad_colors.py), FF where the set does not have it; its entries:
@@ -639,7 +639,8 @@ acmd41_round:
 ; everything before it: version 1 20 to 84 bytes, version 2 24 to 88 bytes (both up to 16 checksums), version 3 24 to 280 bytes (up to
 ; 64, MENU_MAX_TRUST), version 4 the same as 3, version 5 the same as 4 with TUBE ASYM xor 4 (1 to 7) in bits 5 to 7 of byte 4 (the version is
 ; bits 0 to 4), version 6 the same as 5 with IDLE SAVE BATTERY ONLY in bit 7 of byte 6. Written as version 6 with BATTERY ONLY, else as
-; version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions 1 to 6 are read. A
+; version 5 while TUBE ASYM is not its default 4, else as version 4 while byte 7 is not 0, else as version 3; versions 1 to 6 are read,
+; 7 to 31 (a newer BLECH's) as version 6: what they have more is ignored, length and CRC have to be right. A
 ; BLECH up to 1.3.7 does not read version 3, one up to 1.4.6 not version 4, one up to 1.4.7 not version 5, one up to 1.4.8 not version 6
 ; (it takes the other copy or the defaults). IDLE SAVE in a file without the bits of version 6 is ON or OFF: a file from before keeps it.
 ; Called from the card hook wrapper after menu_arm, before the script loader reads M_EFF_RUN.
@@ -709,11 +710,13 @@ menu_load_apply:
     ldrbhs r1, [r0, #7]
     movlo r1, #0
     and r1, r1, #FLAGS2_KNOWN
-    mov r2, #IDLE_ON            ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 of version 6, else ON
+    mov r2, #IDLE_ON            ; IDLE SAVE: OFF is bit 1 of byte 7, BATTERY ONLY bit 7 of byte 6 from version 6, else ON
     ldrb r3, [r0, #4]
     and r3, r3, #0x1F
-    cmp r3, #6
-    bne menu_load_idle
+    cmp r3, #SETTINGS_VERSION
+    mov r8, #0                  ; r8 = 1: a newer version than this BLECH writes (menu_load_flash_mark)
+    movhi r8, #1
+    blo menu_load_idle
     ldrb r3, [r0, #6]
     tst r3, #IDLE_BATT_BIT
     movne r2, #IDLE_BATT
@@ -725,7 +728,7 @@ menu_load_idle:
     strb r1, [r4, #MX_FLAGS2]
     movs r1, r1, lsr #FLAGS2_TUBE_SHIFT   ; TUBE ON: its TUBE DRIVE; OFF keeps the one of this power-on
     strbne r1, [r4, #M_TUBE_DRIVE]
-    ldrb r1, [r0, #4]           ; TUBE ASYM: bits 5 to 7 of byte 4 of version 5 (menu_record_check let only that version have them)
+    ldrb r1, [r0, #4]           ; TUBE ASYM: bits 5 to 7 of byte 4 from version 5 (menu_record_check lets no older version have them)
     mov r1, r1, lsr #TUBE_ASYM_SHIFT
     strb r1, [r4, #M_TUBE_ASYM]
     ldr r1, [r0, #12]
@@ -917,6 +920,7 @@ menu_load_none:                 ; no settings file: the copy in the flash, else 
     movne r7, #0
     bne menu_load_apply
     mov r7, #0
+    mov r8, #0
     bl boot_light_settle
     bl menu_orig_snap           ; the defaults are what is stored then
     b menu_load_flash_mark
@@ -928,6 +932,9 @@ menu_load_pulled:               ; a held card pulled (menu_card_watch): the copy
     b menu_load_apply
 menu_load_flash_mark:           ; what runs now is what the flash holds (r7 = 0), or it came from a card and stays out of the flash (r7 = 1)
     bl menu_settings_crc
+    cmp r8, #1                  ; the flash's copy has a newer version: another checksum, so the next save writes it as this BLECH does
+    cmpeq r7, #0
+    mvneq r0, r0
     str r0, [r4, #M_FL_CRC]
     ldr r0, [r4, #M_FL]
     cmp r7, #0
@@ -981,17 +988,18 @@ menu_flash_read_take:
 menu_flash_read_out:
     pop {r6-r8, pc}
 
-; r0 = a copy of FLASH_SET_LEN bytes from the flash -> r0 = 0x10000 | its generation when it is a whole record of version 3 to 6
+; r0 = a copy of FLASH_SET_LEN bytes from the flash -> r0 = 0x10000 | its generation when it is a whole record of version 3 or newer
 ; with tag and checksum, 0 otherwise (erased flash, a torn write). r5 = card scratch. Keeps r4 to r11.
 menu_flash_check:
     push {r4, r6, r7, lr}
     mov r7, r0
     ldrb r0, [r7, #4]
-    and r0, r0, #0x1F           ; version 5 and 6: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
-    sub r0, r0, #3
-    cmp r0, #3
-    bhi menu_flash_check_fail
-    ldrb r1, [r7, #7]           ; version 3: the high byte of the count; version 4 to 6: the second flag byte, the count is byte 6 alone
+    and r0, r0, #0x1F           ; from version 5: TUBE ASYM in bits 5 to 7 (menu_record_check checks them)
+    subs r0, r0, #3
+    bmi menu_flash_check_fail
+    cmp r0, #SETTINGS_VERSION-3 ; a newer version as version 6
+    movhi r0, #SETTINGS_VERSION-3
+    ldrb r1, [r7, #7]           ; version 3: the high byte of the count; from version 4: the second flag byte, the count is byte 6 alone
     ldrb r2, [r7, #6]
     cmp r0, #3                  ; version 6: bit 7 of byte 6 is IDLE SAVE BATTERY ONLY
     andeq r2, r2, #0x7F
@@ -1072,15 +1080,16 @@ menu_record_body:
     ldrb r1, [r7, #5]
     bics r1, r1, #0xFF          ; byte 5: only bit 0 (LOUD RAINBOW), bit 1 (STILL OFF), bit 2 (STEREO 1 PAD OFF), bit 3 (LAST PATTERN OFF), bit 4 (KEY PADS OFF), bit 5 (FILTER TOGGLE OFF), bit 6 (KNOB LEDS OFF) and bit 7 (AUTO SAVE OFF) may be set
     bne menu_read_fail
-    movs r1, r0, lsr #TUBE_ASYM_SHIFT   ; bits 5 to 7 of byte 4: TUBE ASYM, only in version 5 and 6
+    movs r1, r0, lsr #TUBE_ASYM_SHIFT   ; bits 5 to 7 of byte 4: TUBE ASYM, only from version 5
     and r0, r0, #0x1F
     beq menu_record_version
     cmp r0, #5
     blo menu_read_fail
 menu_record_version:
-    sub r0, r0, #1              ; version 1 to 6
-    cmp r0, #SETTINGS_VERSION-1
-    bhi menu_read_fail
+    subs r0, r0, #1
+    bmi menu_read_fail
+    cmp r0, #SETTINGS_VERSION-1 ; a newer version as version 6
+    movhi r0, #SETTINGS_VERSION-1
     cmp r0, #0
     moveq r2, #SETTINGS_SIZE_V1
     movne r2, #SETTINGS_SIZE
@@ -3614,6 +3623,7 @@ menu_texts_clear:
     cmp r0, #42
     beq menu_text_export
     cmp r0, #43
+    cmpne r0, #75
     beq menu_text_export
     cmp r0, #45
     beq menu_text_lp
@@ -3781,13 +3791,15 @@ menu_text_press:
     ldr r1, =str_press
     bl menu_copy
     pop {r4, r5, r6, r7, pc}
-; EXPORT ALL CUSTOMIZATIONS, PLUGINS or EFFECTS (kind 42, 3, 43), "press  [ Enter ]" or what ENTER did
+; EXPORT ALL CUSTOMIZATIONS, PLUGINS or EFFECTS or EXPORT PCM (kind 42, 3, 43, 75), "press  [ Enter ]" or what ENTER did
 menu_text_export:
     ldr r1, =str_export
     cmp r0, #42
     ldreq r1, =str_export_custom
     cmp r0, #43
     ldreq r1, =str_export_fx
+    cmp r0, #75
+    ldreq r1, =str_export_pcm
     add r0, r5, #M_TITLE
     bl menu_copy
     ldr r1, [r5, #M_STATUS]
@@ -4675,6 +4687,9 @@ menu_text_status_more:
     cmp r1, #0x54
     ldreq r1, =str_fx_bad
     beq menu_text_status_go
+    cmp r1, #PX_NONE
+    ldreq r1, =str_pcm_none
+    beq menu_text_status_go
     ldr r1, =str_writeerr
 menu_text_status_go:
     bl menu_copy
@@ -5033,7 +5048,7 @@ menu_confirm_add:
 ; added, 7 bottom LED mode, 8 LED red, 9 green, 10 blue, 11 backlight red, 12 green, 13 blue, 14 display invert, 15 an app,
 ; 16 a group in the list of level 1, 17 the page BLECH of level 0, 18 pattern confirm, 19 the page of Blechy, 20 TAP MOTION, 21 NOTE ASSIST, 33 SYNC GROUP of level 4, 73 CUT and 74 CUT BY of level 13,
 ; 36 a plugin of MANAGE PLUGINS, 37 REMOVE, 38 MANAGE PLUGINS, 39 DESCRIPTION, 40 SET INIT PATTERN, 41 VERSION, 42 EXPORT ALL
-; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
+; CUSTOMIZATIONS, 43 EXPORT ALL EFFECTS, 44 STEREO 1 PAD, 45 LAST PATTERN, 47 LIST FULL, 48 KEY PADS, 49 FILTER TOGGLE, 51 AUTO SAVE, 52 ACTIVE, 53 KNOB LEDS, 55 USER SAMPLES, 56 DEV MODE, 57 LOADING ANIM, 58 ANIM LOOP, 59 LOAD METER, 60 IDLE SAVE, 61 GLIDE CHAIN, 62 GLIDE SWITCH, 63 BATTERY %, 64 TUBE, 65 TUBE DRIVE, 66 TUBE ASYM, 67 CATEGORY of level 9, 75 EXPORT PCM; 50 was HT OSC, 54 the row SAVE TO FLASH (taken out, the flash takes the settings by itself), 46 the page OFF of a plugin), r1 = its index (the plugin, the page, the app's table index, the group). Keeps r4 to r8.
 menu_kind:
     push {r4, r5, lr}
     ldr r4, =MENU_STATE
@@ -5333,7 +5348,7 @@ tube_asym:
 
 ; Our pages of DATA UTILITY, in this order where the build has them: EXPORT ALL CUSTOMIZATIONS, EXPORT ALL PLUGINS, EXPORT ALL
 ; EFFECTS (the Sampler builds, they have the effect collection), SET INIT PATTERN (where the set has the patch init-pattern),
-; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code).
+; IMPORT SAMPLE and SAMPLE EDIT (the blue, where the set has user-samples' run time code), EXPORT PCM (the blue).
 ; -> r0 = a mask, bit n set when the page of du_kinds[n] is there. Clobbers r1.
 menu_du_mask:
     push {lr}
@@ -8386,6 +8401,7 @@ menu_slot_keys:
     beq menu_keys_pdel
     cmp r0, #42
     cmpne r0, #43
+    cmpne r0, #75
     beq menu_keys_export
     cmp r0, #39
     cmpne r0, #41
@@ -8499,18 +8515,23 @@ menu_keys_pdel:
     bl menu_remove
     bl menu_working_end
     b menu_keys_done
-menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), with ENTER or WRITE
+menu_keys_export:               ; r0 = kind: EXPORT ALL PLUGINS (3), CUSTOMIZATIONS (42), EFFECTS (43), EXPORT PCM (75), with ENTER or WRITE
     mov r5, r0
     bl menu_working             ; the file is written on the card
     cmp r5, #42
     beq menu_keys_export_custom
     cmp r5, #43
     beq menu_keys_export_fx
+    cmp r5, #75
+    beq menu_keys_export_pcm
     mov r0, #0
     bl menu_export
     b menu_keys_exported
 menu_keys_export_custom:
     bl menu_export_custom
+    b menu_keys_exported
+menu_keys_export_pcm:
+    bl menu_export_pcm
     b menu_keys_exported
 menu_keys_export_fx:
     bl menu_export_fx
@@ -8783,7 +8804,7 @@ menu_exit_ue:                    ; out of SAMPLE EDIT's pages: what the dial cha
     mov r3, #M_LEVEL_DU
     str r3, [r2, #M_LEVEL]
     bl menu_du_count
-    sub r0, r0, #1              ; SAMPLE EDIT is the last of our pages there
+    sub r0, r0, #2              ; SAMPLE EDIT is the last but one of our pages there, EXPORT PCM (always built on the blue) the last
     ldr r2, =MENU_STATE
     str r0, [r2, #M_PAGE]
     str r0, [r2, #M_ENTER]
@@ -8992,6 +9013,10 @@ str_export_custom:              ; EXPORT ALL CUSTOMIZATIONS does not fit the tit
     .asciz "EXPORT ALL CUSTOM"
 str_export_fx:
     .asciz "EXPORT ALL EFFECTS"
+str_export_pcm:                 ; the blue's sounds (script_pcm_export.s)
+    .asciz "EXPORT PCM"
+str_pcm_none:
+    .asciz "no blue sounds"
 str_fx_exported:                ; EXPORT ALL CUSTOMIZATIONS and EFFECTS
     .asciz "exported"
 str_fx_nofile:
@@ -9177,8 +9202,8 @@ tab_names:
     .word str_blech, str_tab_plugins, str_tab_games, str_tab_tools, str_tab_custom, str_tab_features, str_tab_display, str_tab_led, str_tab_pads, str_tab_psave, str_tab_splash
 group_names:
     .word str_scripts, str_group_games, str_group_tools, str_custom, str_features, str_display, str_tab_led, str_pads, str_psave, str_splash
-du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT
-    .byte 42, 3, 43, 40, 68, 69
+du_kinds:                       ; our pages of DATA UTILITY (menu_du_mask): EXPORT ALL CUSTOMIZATIONS, PLUGINS, EFFECTS, SET INIT PATTERN, IMPORT SAMPLE, SAMPLE EDIT, EXPORT PCM
+    .byte 42, 3, 43, 40, 68, 69, 75
 custom_kinds:                   ; the rows of CUSTOMIZATION: DISPLAY, LED, PAD COLOR, POWER SAVE, SPLASH (groups 5 to 9)
     .byte 16, 16, 16, 16, 16
 .align 4

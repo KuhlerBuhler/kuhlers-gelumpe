@@ -584,8 +584,8 @@ Läufen; der Mac lief dabei unter Last 14 bis 16, die Zahl ist grob). Der Stand 
 [Skript-Laufzeit](hintergrund/skript-laufzeit.md#14-rechenlast-und-wie-lange-ein-handler-laufen-darf). Quelle: Messung.
 
 Der Zustand beider Caches und der Seitentabellen gehört zum Snapshot. `GELUMPE_PACE=static` behält `Pace` auch mit
-Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und im App-Sidecar (dort liegt kein C-Quelltext)
-läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
+Compiler, `GELUMPE_PACE=flat` rechnet weiter 5 ns je Befehl. Ohne Compiler und in der App (dort liegt
+`cache_sample.c` nicht bei) läuft `Pace`; der DSP-getaktete Modus (Blackfin-Kopplung) rechnet ohne diese Kosten.
 
 **Modellannahmen**, nicht gemessen:
 
@@ -642,6 +642,32 @@ beginnt, nicht vor `dev.call`, und in Code-Hooks nur zählen, was die Probe selb
 ein Firmware-Task, der gleichzeitig in `native_resource_take` wartet, zählt sonst mit (`swap_integrity_cases.py`,
 `native_dsp_owner_cases.py`, PR #857).
 Quelle: Messung 2026-10-13/emulator-tempo.
+
+**Die Schleife in C (`tools/emu/arm_core.c`, `native_core.py`).** Scheiben, Interrupts, Zeitgeber, GPIO, der Host-Port des DSP
+und die Leerlauf-Sprünge laufen in C, alles andere (Karte, USB, UART, Flash, Display) ruft die Python-Methoden von `machine.py`.
+Die ganze Emulation läuft in einem Thread, sie kann also höchstens einen Kern auslasten: auf einem Rechner mit vier Kernen zeigt
+die Anzeige dann rund 25 bis 30 %. Schneller wird sie nur, wenn sie je Gerätesekunde weniger rechnet.
+
+- Die Schleife in C liefert denselben Zustand wie die in Python, bis auf das letzte Bit der Gerätezeit: `test_arm_core.py`
+  vergleicht beide an zufälligen Registerzugriffen, ohne Firmware. `check.py` und die Fälle nutzen diese genaue Fassung.
+- Der Dienst der App (`server.py`) schaltet mit `Machine.slices_by_block()` auf Scheiben um, die zwischen zwei Code-Blöcken enden
+  statt auf den Befehl genau. Berechnet wird die Zeit der Befehle, die wirklich liefen, ein Interrupt kommt höchstens einen Block später.
+  Mit der genauen Fassung ist das nicht mehr bitgleich, zwei gleiche Läufe sind es untereinander.
+- Die Python-Schleife läuft weiter in Unterklassen von `Machine`, mit dem DSP-Worker, mit `GELUMPE_PACE=flat`, ohne C-Compiler
+  und mit `GELUMPE_CORE=python`. Wer `m.read`, `m.write` oder `m.run_slice` ersetzt, bekommt weiter jeden Aufruf.
+- App und Android bringen die Bibliothek fertig gebaut mit. `/status` nennt unter `helpers`, ob `arm_core` `prebuilt`, `built`
+  oder `python` ist.
+
+CPU-Sekunden je Gerätesekunde auf einem Mac M5 mit BLECHTRIBE auf Hacktribe, `GELUMPE_PACE=static` wie in der App:
+
+| | Python | C, genau | C, blockweise |
+|---|---:|---:|---:|
+| Start | 0,56 | 0,19 | 0,12 |
+| Leerlauf | 0,54 | 0,15 | 0,07 |
+| Play | 1,09 | 0,39 | 0,20 |
+
+Der ganze Dienst mit Display-Strom braucht 0,13 statt 0,57 im Leerlauf und 0,27 statt 1,38 beim Spielen. Der Mac lief dabei unter
+Last 8 bis 12, die Zahlen sind grob. Auf einem Telefon ist es nicht gemessen. Quelle: Messung.
 
 **Poll-Vorlauf für den DSP-Worker.** Die Firmware wartet in `0xC001462C` auf den DSP und liest `DSP_CTRL` zweimal je Durchlauf.
 Der Vorlauf (`POLL_READS = 4096`, `POLL_READS = 0` schaltet ihn ab) überspringt gleichförmige Durchläufe, Beschreibung in
@@ -893,6 +919,8 @@ den Stand (`state`, `total`, `done`, `ok`, `fail` und je Gruppe Name, Zustand un
 `progress.py`); `check.py` schreibt dieselben Schnappschüsse als JSON-Zeilen nach stderr.
 Die Seite zeigt daraus Balken und Gruppenliste. Ein gemerktes Ergebnis (Cache) meldet keinen
 Fortschritt.
+`POST /check/cancel` beendet die Prüfung nach dem Teil, der gerade läuft: Das Ergebnis trägt dann `cancelled`, der Stand
+`state: cancelled`. In der Android-App läuft die Prüfung im Prozess des Dienstes; die laufende Firmware steht so lange still.
 
 Unterstützter Untersuchungsstand: Sampler 2.02 mit dem dokumentierten
 Hacktribe-Build. Größenprüfung allein identifiziert keine Firmwareversion;

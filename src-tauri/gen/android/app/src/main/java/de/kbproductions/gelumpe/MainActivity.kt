@@ -2,6 +2,7 @@ package de.kbproductions.gelumpe
 
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -17,5 +18,11 @@ class MainActivity : TauriActivity() {
       view.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
       WindowInsetsCompat.CONSUMED
     }
+  }
+
+  override fun onWebViewCreate(webView: WebView) {
+    // Android draws no text below 8 px by default; on the small drawn Electribe the labels would then run into each other.
+    webView.settings.minimumFontSize = 1
+    webView.settings.minimumLogicalFontSize = 1
   }
 }

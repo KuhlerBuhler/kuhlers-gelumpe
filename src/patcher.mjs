@@ -105,6 +105,7 @@ const PATCH_LABELS = {
   "init-pattern": "features.initPattern.title",
   "stereo-pad": "features.stereoPad.title",
   "tube-curve": "patcher.patch.tubeCurve",
+  "ifx-quiet": "patcher.patch.ifxQuiet",
   "ht-osc": "features.htOsc.title",
   "grooves-scales": "features.groovesScales.title",
   "beat-eighth": "features.beatEighth.title",
@@ -494,6 +495,10 @@ export function step(flow, event) {
       // the thorough check of a copy that passed the quick one
       if (flow.phase !== "passed" && flow.phase !== "downloaded") return flow;
       return { ...flow, phase: "checking", report: null, error: null, steps: mark(flow.steps, "check", "todo") };
+    case "cancelled":
+      // the user ended the check: no result, the copy can be patched and checked again
+      if (flow.phase !== "checking") return flow;
+      return { ...flow, phase: "ready", report: null, error: null, steps: flow.steps.filter(s => s.id === "read" || s.id === "convert") };
     case "checked": {
       if (flow.phase !== "checking") return flow;
       const bad = event.report.checks.filter(c => !c.ok).length;

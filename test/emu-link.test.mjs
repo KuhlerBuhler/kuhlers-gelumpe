@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { emuBase, emuHash, emuOwnPath, parseEmuLink } from "../site/app/emu-link.mjs";
+import { emuBase, emuHash, emuOwnPath, parseEmuLink, phoneEmulator } from "../site/app/emu-link.mjs";
 
 const withPage = (origin, work) => {
   globalThis.location = { origin };
@@ -45,4 +45,15 @@ test("a link is a port or a path on this page, nothing else", () => {
 test("the emulator's own window carries the path when there is one, else the port", () => {
   assert.equal(emuHash({ port: 8740, token: "k" }), "8740:k");
   assert.equal(emuHash({ port: 8740, token: "k", path: "/emu-service" }), "/emu-service:k");
+});
+
+test("only the Android app has a service of its own to start", async () => {
+  const asked = [];
+  const __TAURI__ = { core: { invoke: async command => { asked.push(command); return { port: 1, token: "k" }; } } };
+  assert.equal(phoneEmulator({}), null);
+  assert.equal(phoneEmulator({ __TAURI__ }), null, "the desktop app starts its service itself");
+  assert.deepEqual(await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).start(), { port: 1, token: "k" });
+  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).ended();
+  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).log();
+  assert.deepEqual(asked, ["emulator_start", "emulator_ended", "emulator_log"]);
 });

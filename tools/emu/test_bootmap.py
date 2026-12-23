@@ -17,6 +17,7 @@ class BoundaryMachine:
         self.time_ns = 0
         self.asserts = []
         self.powered = True
+        self.reset = None
         self.pre_main_seen = False
         self.main_frame_seen = False
         self.events = {}

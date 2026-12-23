@@ -61,10 +61,10 @@ jobs:
           CASES: ${{ inputs.cases }}
         run: node tools/ci/firmware-matrix.mjs "$SHARDS" "$FULL" "$CASES" >> "$GITHUB_OUTPUT"
 
-  # The QEMU Blackfin worker of blackfin_swap_cases, paint_osc_dsp_cases and dsp-tube, built once per tools/dsp/ state and kept in the cache for the
+  # The QEMU Blackfin worker of blackfin_swap_cases, paint_osc_dsp_cases, native_ifx_quiet_cases and dsp-tube, built once per tools/dsp/ state and kept in the cache for the
   # shards.
   dsp-worker:
-    if: (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',tube_cases,'))
+    if: (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,') || contains(format(',{0},', inputs.cases), ',tube_cases,'))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     steps:
@@ -96,7 +96,6 @@ jobs:
         with:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
-          blue-head: ${{ matrix.firmware.blue_head }}
           save-cache: ${{ inputs.save-cache }}
       - id: worker
         uses: ./.github/actions/dsp-worker
@@ -181,12 +180,11 @@ jobs:
         with:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
-          blue-head: ${{ matrix.firmware.blue_head }}
           save-cache: ${{ inputs.save-cache }}
       # A red copy with the sample swap runs the swap on the executed DSP code too, one with DRAW WAVE its sound. GELUMPE_DSP_REQUIRED makes check.py plan
       # that case with or without a worker (the shards and the join have to plan the same tasks); without one it fails.
       - id: dsp
-        if: (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,'))
+        if: (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,'))
         uses: ./.github/actions/dsp-worker
         with:
           build: ${{ !inputs.save-cache }}
@@ -206,7 +204,7 @@ jobs:
           CASES: ${{ inputs.cases }}
           PART: ${{ matrix.part }}/${{ inputs.shards }}
           GELUMPE_NODE_RESULTS: ${{ !inputs.full && 'strict' || '' }}
-          GELUMPE_DSP_REQUIRED: ${{ (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,')) && '1' || '' }}
+          GELUMPE_DSP_REQUIRED: ${{ (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,')) && '1' || '' }}
         run: |
           args=(--shard "$PART" --output "$RUNNER_TEMP/shard.json")
           if [ "$FULL" != true ]; then args+=(--cases "$CASES"); fi
@@ -297,7 +295,6 @@ jobs:
         with:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
-          blue-head: ${{ matrix.firmware.blue_head }}
           save-cache: ${{ inputs.save-cache }}
       - uses: actions/download-artifact@v8
         with:
@@ -308,7 +305,7 @@ jobs:
           FULL: ${{ inputs.full }}
           CASES: ${{ inputs.cases }}
           GELUMPE_NODE_RESULTS: ${{ !inputs.full && 'strict' || '' }}
-          GELUMPE_DSP_REQUIRED: ${{ (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,')) && '1' || '' }}
+          GELUMPE_DSP_REQUIRED: ${{ (matrix.firmware.name == 'hacktribe' || matrix.firmware.name == 'red') && (inputs.full || inputs.cases == 'all' || contains(format(',{0},', inputs.cases), ',blackfin_swap_cases,') || contains(format(',{0},', inputs.cases), ',paint_osc_dsp_cases,') || contains(format(',{0},', inputs.cases), ',native_ifx_quiet_cases,')) && '1' || '' }}
         run: |
           args=(--join-shards "$RUNNER_TEMP/shards")
           if [ "$FULL" != true ]; then args+=(--cases "$CASES"); fi
@@ -340,6 +337,8 @@ jobs:
           url: ${{ secrets[matrix.firmware.secret] }}
           sha256: ${{ matrix.firmware.sha256 }}
           blue-head: ${{ matrix.firmware.blue_head }}
+          blue-url: ${{ matrix.firmware.blue_secret && secrets[matrix.firmware.blue_secret] || '' }}
+          blue-sha256: ${{ matrix.firmware.blue_sha256 }}
           save-cache: ${{ inputs.save-cache }}
       # Both tests load blech.json, which names the runtime patches; they are built, not committed
       # (tools/patch/ensure-runtime.mjs), and node --test alone does not build them.
@@ -358,6 +357,30 @@ jobs:
           E2_STOCK_VSB: ${{ matrix.firmware.name == 'red' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
           E2_BLUE_VSB: ${{ matrix.firmware.name == 'blue' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
         run: node --test --test-timeout=3600000 test/emulator-start-phase.test.mjs
+      - name: The boot menu starts the blue from the red and the red from the blue
+        if: matrix.firmware.kind == 'boot-chain'
+        env:
+          E2_EMU_REQUIRED: "1"
+          E2_VSB: ${{ matrix.firmware.name == 'hacktribe' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
+          E2_STOCK_VSB: ${{ matrix.firmware.name == 'red' && format('{0}/SYSTEM.VSB', runner.temp) || '' }}
+          E2_BLUE_VSB: ${{ runner.temp }}/BLUE.VSB
+        run: node --test --test-timeout=3600000 test/emulator-boot-chain.test.mjs
+      - name: The start scenarios on the blue's flash
+        if: matrix.firmware.kind == 'quick'
+        env:
+          FULL: ${{ inputs.full }}
+        run: |
+          args=()
+          if [ "$FULL" != true ]; then args+=(--cases ""); fi
+          npm run -s verify:patches -- "${args[@]}" "$RUNNER_TEMP/SYSTEM.VSB"
+      - if: ${{ inputs.full && matrix.firmware.kind == 'quick' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-${{ matrix.firmware.name }}
+          path: data/patches/verified.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
 
   complete:
     needs: [join, smoke]

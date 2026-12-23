@@ -50,7 +50,7 @@ See: [patcher.md](patcher.md) (patches `power-off`, `load-bar`), [rettung.md](re
 
 ## Boot menu
 
-Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System` (any name), WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red from 1.5, the blue as well; on the blue it starts a red BLECHTRIBE file.
+Hold MENU alone at power-on: the display lists the VSB files in `KORG/blechtribe/System` (any name), WRITE starts the chosen one from RAM only. The flash stays untouched, the next power-on starts from the flash again. Red from 1.5, the blue as well; on the blue it starts a red BLECHTRIBE built on Hacktribe, on the red also a blue firmware when its sounds are on the card as `KORG/blechtribe/PCM/PCM.VSB`.
 
 See: [hintergrund/boot-menue.md](hintergrund/boot-menue.md) (German), `tools/patch/script_bootmenu.s`
 
@@ -254,6 +254,12 @@ See: [linter.md](linter.md)
 The file KORG/blechtribe/Media/loading.blla (format BLLA) that the firmware plays while it loads the samples, on the red and the blue, with or without a card; without a valid file Blechy plays. It always runs to 100 %, even when the load is faster, then its end loop, if it has one, plays for 1 second; only then does the main screen come, at most 12 seconds after the load. While it plays, keys, pads, knobs, the touch pad and MIDI do nothing; the power key works as always.
 
 See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
+
+## Power-off animation
+
+The file KORG/blechtribe/Media/poweroff.blla (format BLLA) that the firmware plays once when the power key switches the Electribe off, at most 3 seconds, on the red and the blue. Without a valid file or without a card Blechy waves.
+
+See: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md#ausschaltanimation)
 
 ## Mailbox
 

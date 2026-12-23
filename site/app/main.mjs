@@ -35,6 +35,7 @@ import { seenBefore, startPage } from "./start.mjs";
 import { changelogPage } from "./changelog.mjs";
 import { discordPage } from "./discord.mjs";
 import { accountPage } from "./account.mjs";
+import { forgetProfileDraft, openProfileDraft } from "./profile.mjs";
 import { splashPage } from "./splash.mjs";
 import { terminalPanel } from "./terminal.mjs";
 import { featuresPage } from "./features.mjs";
@@ -460,13 +461,8 @@ function navbar({ onMode }) {
   };
 }
 
-/**
- * The SD card button next to the mode switch: a panel with the card switch, its folder and the emulator's own window.
- * A disclosure, not role=menu, since its rows are switches and buttons; Escape and a click outside close it, and a
- * button row closes it after it ran.
- */
-function disclosureMenu(button, panel) {
-  button.append(icon("chevronDown"));
+function disclosureMenu(button, panel, { chevron = true } = {}) {
+  if (chevron) button.append(icon("chevronDown"));
   const close = (refocus = false) => {
     if (panel.hidden) return;
     panel.hidden = true;
@@ -477,7 +473,7 @@ function disclosureMenu(button, panel) {
     if (!panel.hidden) { close(); return; }
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    panel.querySelector("input, button:not([hidden])")?.focus({ preventScroll: true });
+    panel.querySelector("input, button:not([hidden]):not(:disabled)")?.focus({ preventScroll: true });
   });
   for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
@@ -586,7 +582,7 @@ function boot() {
   fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
-  const account = accountPage($("#cee-account"));
+
   settingsButton($("#cee-settings-button"), () => { areas?.select("settings"); drawer.close(); });
   const emu = takeLink();
   let areas = null;
@@ -629,13 +625,71 @@ function boot() {
   const nav = navbar({ onMode });
   const drawer = sidebarDrawer();
   const accountButton = $("#cee-account-button");
-  accountButton.addEventListener("click", () => { areas?.select("account"); drawer.close(); });
+  const accountMenu = disclosureMenu(accountButton, $("#cee-account-menu"), { chevron: false });
+  const accountManage = $("#cee-account-menu-manage");
+  const accountLogin = $("#cee-account-menu-login");
+  const accountLogout = $("#cee-account-menu-logout");
+  const accountAvatar = $("#cee-account-avatar");
+  const accountProfile = $("#cee-account-menu-profile");
+  let profileDialog, profileUser, loadingProfile = false, accountStateBusy = false;
+  const account = accountPage($("#cee-account"), {
+    onDelete: forgetProfileDraft,
+    onState({ user, busy, canLogin }) {
+      accountStateBusy = busy;
+      $("#cee-account-identity").hidden = !user;
+      $("#cee-account-menu-name").textContent = user?.display_name ?? "";
+      accountAvatar.hidden = !user?.avatar_url;
+      if (user?.avatar_url) accountAvatar.src = user.avatar_url;
+      else accountAvatar.removeAttribute("src");
+      accountLogin.hidden = !!user || !canLogin;
+      accountLogout.hidden = accountProfile.hidden = !user;
+      accountProfile.disabled = busy || loadingProfile;
+      if (profileDialog?.open && profileUser !== user?.id) profileDialog.close();
+      accountLogin.disabled = accountLogout.disabled = busy;
+    },
+  });
+  const openAccount = () => {
+    accountMenu.close();
+    areas?.select("account");
+    drawer.close();
+    $("#cee-area-account").focus({ preventScroll: true });
+  };
+  accountButton.addEventListener("click", () => drawer.close());
+  accountManage.addEventListener("click", openAccount);
+  accountProfile.addEventListener("click", async () => {
+    const user = account.user();
+    if (!user || loadingProfile || profileDialog?.open) return;
+    loadingProfile = accountProfile.disabled = true;
+    accountMenu.close(true);
+    try {
+      const profile = await account.ownProfile(user.id);
+      if (account.user()?.id !== user.id) return;
+      profileUser = user.id;
+      profileDialog = openProfileDraft(user, profile, account);
+      profileDialog.addEventListener("close", () => {
+        if (!profileDialog?.open) { profileDialog = null; profileUser = null; }
+      }, { once: true });
+    } catch {
+      if (account.user()?.id === user.id) toast(t("profile.loadError"), "error");
+    } finally {
+      loadingProfile = false;
+      accountProfile.disabled = accountStateBusy;
+    }
+  });
+  accountLogin.addEventListener("click", () => { void account.login(); openAccount(); });
+  accountLogout.addEventListener("click", () => { accountMenu.close(true); void account.logout(false); });
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), accountButton);
+  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), $("#cee-account-box"));
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
+  // On a phone held sideways the bar can be folded away (app.css): the drawn Electribe then gets its height.
+  const fold = $("#cee-nav-fold");
+  fold.addEventListener("click", () => {
+    const folded = $(".cee-app").toggleAttribute("data-bar-folded");
+    fold.setAttribute("aria-expanded", String(!folded));
+  });
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
   settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
   usb.start();
@@ -717,7 +771,8 @@ function boot() {
       nav.page(id);
       options.page(id);
       $("#cee-settings-button").toggleAttribute("aria-current", id === "settings");
-      accountButton.setAttribute("aria-current", id === "account" ? "page" : "false");
+      accountMenu.close();
+      accountManage.setAttribute("aria-current", id === "account" ? "page" : "false");
       startPages.select(id);
       $("#cee-tab-start").toggleAttribute("data-active", id === "about" || id === "support");
       $("#cee-tab-emu").toggleAttribute("data-active", id === "device");
@@ -738,7 +793,7 @@ function boot() {
   $("#cee-areas").addEventListener("click", e => { if (e.target.closest("[role=tab]")) drawer.close(); });
   if (areas) {
     nav.page(areas.current);
-    accountButton.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
+    accountManage.setAttribute("aria-current", areas.current === "account" ? "page" : "false");
     options.page(areas.current);
     startPages.select(areas.current);
     $("#cee-tab-start").toggleAttribute("data-active", areas.current === "about" || areas.current === "support");

@@ -50,7 +50,7 @@ menu_keys_ue_sure:
     mov r0, #0
     str r0, [r5, #M_LISTED]
     bl menu_du_count
-    sub r0, r0, #1
+    sub r0, r0, #2              ; the last but one, as at menu_exit_ue
     str r0, [r5, #M_PAGE]
     str r0, [r5, #M_ENTER]
     b menu_keys_done

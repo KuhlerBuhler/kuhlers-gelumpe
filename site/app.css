@@ -550,7 +550,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 .cee-e2-section {
   border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   pointer-events: none;
 }
 
@@ -625,7 +625,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   min-height: 0;
   padding: 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  /* scales with the drawing, else the keys of a small one turn round */
+  border-radius: min(var(--radius-sm), 0.7cqw);
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
@@ -684,7 +685,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-e2-pad {
   --cee-e2-base: color-mix(in srgb, var(--color-bg-page-deep) 80%, transparent);
   position: absolute;
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--cee-e2-base);
 }
 
@@ -795,7 +796,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-e2-x: 0.5;
   --cee-e2-y: 0.5;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--color-bg-page-deep);
   cursor: crosshair;
   touch-action: none;
@@ -818,6 +819,66 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-e2-touchpad[data-down="true"] .cee-e2-touchpoint {
   border-color: var(--color-accent-primary);
   opacity: 1;
+}
+
+/* A phone held upright: the frames' titles shrink with the drawing like every other label. */
+@media (max-width: 40rem) {
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+}
+
+/* A phone on its side: the whole device fits below the top bar, and the bar folds away for more room. */
+.cee-nav-fold {
+  display: none;
+}
+
+@media (min-width: 40.01rem) and (max-height: 30rem) {
+  .cee-e2-body {
+    --cee-e2-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-2));
+  }
+
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+
+  .cee-app .cee-main.ui-page {
+    padding-block: var(--space-2);
+  }
+
+  .ui-section:has(.cee-emu-device) {
+    gap: 0;
+  }
+
+  .cee-emu-device,
+  .cee-emu-bar {
+    margin: 0;
+  }
+
+  .cee-emu-bar:has(.cee-emu-status:not(.ui-sr-only)) {
+    margin-bottom: var(--space-2);
+  }
+
+  .cee-nav-fold {
+    display: inline-flex;
+    position: fixed;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 12;
+  }
+
+  .cee-app .cee-navbar {
+    padding-block: var(--space-2);
+    padding-inline-end: calc(var(--control-target-min) + var(--space-6));
+  }
+
+  .cee-app[data-bar-folded] .cee-navbar {
+    display: none;
+  }
+
+  .cee-app[data-bar-folded] .cee-nav-fold .cee-icon {
+    rotate: 180deg;
+  }
 }
 
 .cee-e2-pop {
@@ -2142,6 +2203,22 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
   /* The bar is narrow: the USB state keeps its icons, its word goes. */
   .cee-usb-word {
     display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .cee-nav-end {
+    gap: var(--space-1);
+  }
+
+  .cee-mode-switch,
+  .cee-mode-button {
+    font-size: var(--text-sm);
+  }
+
+  .cee-mode-button {
+    padding-inline: var(--space-2);
+    white-space: nowrap;
   }
 }
 
@@ -4019,6 +4096,80 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 
 .cee-account-button {
   margin-block: calc(var(--space-1) * -1);
+}
+
+.cee-account-box {
+  position: relative;
+}
+
+.cee-account-menu {
+  left: auto;
+  right: 0;
+  min-width: min(13rem, calc(100vw - var(--space-6) * 2));
+}
+
+.cee-account-menu .cee-mode-item[hidden] {
+  display: none;
+}
+
+.cee-account-identity:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-muted);
+  overflow-wrap: anywhere;
+}
+
+.cee-account-identity img {
+  flex: none;
+  border-radius: var(--radius-pill);
+}
+
+.cee-visitor-profile {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  padding: var(--space-6);
+}
+.cee-profile-avatar {
+  border-radius: var(--radius-pill);
+}
+.cee-profile-name {
+  overflow-wrap: anywhere;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.cee-profile-bio {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cee-profile-link-list {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.cee-profile-link-list:empty {
+  display: none;
+}
+.cee-profile-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+  align-items: end;
+  gap: var(--space-3);
+}
+.cee-profile-link-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .cee-profile-link-row,
+  .cee-profile-link-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cee-profile-link-row > button {
+    justify-self: start;
+  }
 }
 
 /* USB state in the navbar: the plug and a short word, lit while an Electribe is on the USB port, with a small Electribe

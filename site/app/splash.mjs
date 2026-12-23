@@ -8,7 +8,7 @@ import { toastFor } from "./toast.mjs";
 import { toMono, grayOf, encodeBmp, SPLASH_W, SPLASH_H, SPLASH_FOLDER } from "../../src/splash-bmp.mjs";
 import { splashFileName } from "../../src/usb-update.mjs";
 import { t, tNodes } from "./i18n.mjs";
-import { loadingAnimSection } from "./loading-anim.mjs";
+import { loadingAnimSection, POWER_OFF } from "./loading-anim.mjs";
 import { icon } from "./icons.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { creatorLine, creatorName } from "./creator.mjs";
@@ -106,11 +106,12 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   }
   let picture = null;
   let pixels = null;
-  // The sub-pages in the sidebar: the start images, the editor that makes one, the loading animation.
+  // The sub-pages in the sidebar: the start images, the editor that makes one, the loading and the power-off animation.
   const SUB = [
     { id: "images", title: t("splash.page.images"), icon: "image", panel: 0 },
     { id: "make", title: t("splash.page.make"), icon: "pencil", panel: 0 },
     { id: "anim", title: t("splash.anim.title"), icon: "film", panel: 1 },
+    { id: "off", title: t("splash.off.title"), icon: "power", panel: 2 },
   ];
   let subPages = null;
   /** Marks the open sub-page in the sidebar and the navbar, and keeps it for the next start. */
@@ -219,9 +220,9 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
     gallery.replaceChildren(...GALLERY.map(item => card(item, false)), ...readOwn().map(item => card(item, true)));
   }
 
-  // Two sections, each a sub-page in the sidebar like the ones of Plugins: the start images for the card (the gallery
-  // and, as a page of its own, the editor that makes one) and the loading animation for the Patcher.
-  const panels = ["splash", "anim"].map((id, i) => el("div", { className: "cee-design-panel", id: `cee-design-panel-${id}`, hidden: i > 0 }));
+  // Three sections, each a sub-page in the sidebar like the ones of Plugins: the start images for the card (the gallery
+  // and, as a page of its own, the editor that makes one), the loading animation and the power-off animation.
+  const panels = ["splash", "anim", "off"].map((id, i) => el("div", { className: "cee-design-panel", id: `cee-design-panel-${id}`, hidden: i > 0 }));
 
   const dropZone = dropzoneClear(fileInput, () => {
     picture = null;
@@ -321,6 +322,8 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
   panels[0].append(el("section", { className: "ui-section", id: "cee-splash-section" }, [galleryPage, detailPage, editorPage]));
   const anim = loadingAnimSection({ session });
   panels[1].append(anim);
+  const off = loadingAnimSection({ session, target: POWER_OFF });
+  panels[2].append(off);
   root.replaceChildren(el("h1", { className: "ui-sr-only", textContent: t("nav.splash") }), ...panels);
 
   /** Puts a picture into the editor: a dropped file or one of the gallery. */
@@ -384,6 +387,6 @@ export function splashPage(root, { sub = null, trail = () => {}, device = null }
 
   return {
     /** The USB buttons follow the connected Electribe. */
-    sessionChanged() { usb.render(); detailUsb?.render(); anim.sessionChanged(); },
+    sessionChanged() { usb.render(); detailUsb?.render(); anim.sessionChanged(); off.sessionChanged(); },
   };
 }

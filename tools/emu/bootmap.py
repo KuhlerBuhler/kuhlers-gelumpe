@@ -11,13 +11,15 @@ device starts, including its ways back (docs/patcher.md, rule 2). Facts: docs/me
 """
 
 import argparse
+import ctypes
 import hashlib
 import json
 import struct
 import sys
 from pathlib import Path
 
-from machine import FLASH_SIZE, STOCK_BOOT_LIMIT_S, Machine, blank_flash_like, load_flash
+from machine import FLASH_SIZE, STOCK_BOOT_LIMIT_S, Machine, _arm_tick_library, blank_flash_like, load_flash
+import check_stop
 import lifetime
 import parallel
 
@@ -26,6 +28,7 @@ import parallel
 SPLASH = 0xC00F9854         # start image, 1024 bytes (VSB 0xF9954)
 IMAGE, IMAGE_SIZE = 0xC0000000, 0x200000
 SLICE_S = 0.002
+CPU_ERROR = "CPU: "         # starts the `file` of an assert entry that is no firmware assertion but a run the CPU ended
 
 # Held-button masks with their own start mode (0xC002882C) and what the display shows.
 START_MODES = {
@@ -36,6 +39,11 @@ START_MODES = {
     0x00000400: (0, "normal, Merker +0x21"),
 }
 KILL_SWITCH = 0x00002000    # EXIT, no start mode of its own
+
+
+class _ReadMarks(ctypes.Structure):
+    """struct read_marks of arm_tick.c."""
+    _fields_ = [("seen", ctypes.c_void_p), ("base", ctypes.c_uint64), ("size", ctypes.c_uint64), ("off", ctypes.c_uint8)]
 
 
 class Probe(Machine):
@@ -50,15 +58,27 @@ class Probe(Machine):
         self.uc.hook_add(unicorn.UC_HOOK_EDGE_GENERATED, self._edge)
         check = self.profile.site("user_check")
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self._user_check, begin=check, end=check)
-        self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=IMAGE, end=IMAGE + IMAGE_SIZE - 1)
+        self._marks = None
+        library = _arm_tick_library()
+        if library is None:
+            self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=IMAGE, end=IMAGE + IMAGE_SIZE - 1)
+        else:
+            self._mark_reads(library)
+            self.uc.hook_add(unicorn.UC_HOOK_MEM_READ, self._read, begin=SPLASH, end=SPLASH + 1023)
 
-    def run_until(self, seconds):
-        """A crash of the firmware ends the boot like an assertion: the check reports it as failed and goes on."""
-        from unicorn import UcError
-        try:
-            super().run_until(seconds)
-        except UcError as error:
-            self.asserts.append({"file": f"{error} at 0x{self.reg(self.A.UC_ARM_REG_PC):08x}", "line": 0, "polled": []})
+    def _mark_reads(self, library):
+        """The read hook in C: a firmware that waits in a loop reads its constants millions of times a second."""
+        from unicorn.unicorn_py3 import unicorn as u
+        seen = (ctypes.c_char * IMAGE_SIZE).from_buffer(self.image_read)
+        self._marks = _ReadMarks(ctypes.addressof(seen), IMAGE, IMAGE_SIZE, 0)
+        handle = u.uc_hook_h()
+        status = u.uclib.uc_hook_add(self._uch, ctypes.byref(handle), u.uc.UC_HOOK_MEM_READ,
+                                     ctypes.cast(library.blech_mark_read, ctypes.c_void_p),
+                                     ctypes.c_void_p(ctypes.addressof(self._marks)), ctypes.c_uint64(IMAGE),
+                                     ctypes.c_uint64(IMAGE + IMAGE_SIZE - 1))
+        if status:
+            raise u.UcError(status)
+        self._marks_kept = library, seen          # Unicorn holds only their addresses
 
     def note(self, name):
         self.events.setdefault(name, round(self.time_ns / 1e6, 1))
@@ -70,6 +90,8 @@ class Probe(Machine):
         if self.main or self.screen() == 1:
             if not self.main:
                 self.main = True
+                if self._marks is not None:
+                    self._marks.off = 1
                 self.note("main_screen")
             return
         self.blocks.setdefault(cur.pc, cur.size)
@@ -109,11 +131,17 @@ def run(payload, flash, held=0, panel_version=None, seconds=1.5):
     """Boot once; stop when screen 1 appears, else after `seconds`. Korg's own build is given the time it needs
     while it is still loading its user data (Machine.loading)."""
     m = Probe(payload, flash)
+    from unicorn import UcError          # here, as in Probe: without Unicorn the service still loads
     m.held = held
     if panel_version is not None:
         m.panel_version = panel_version
-    while (m.time_ns < seconds * 1e9 or (m.loading() and m.time_ns < STOCK_BOOT_LIMIT_S * 1e9)) and not m.asserts and m.powered:
-        m.run_until(m.time_ns / 1e9 + SLICE_S)
+    while (m.time_ns < seconds * 1e9 or (m.loading() and m.time_ns < STOCK_BOOT_LIMIT_S * 1e9)) and not m.asserts and m.powered and m.reset is None:
+        check_stop.check()
+        try:
+            m.run_until(m.time_ns / 1e9 + SLICE_S)
+        except UcError as error:         # an instruction or address the CPU does not know: a broken copy, not a broken check
+            m.asserts.append({"file": f"{CPU_ERROR}{error} at 0x{m.reg(m.A.UC_ARM_REG_PC):08x}", "line": 0, "polled": []})
+            break
         if m.screen() == 1:
             m.note("screen_1")
             break
@@ -144,12 +172,18 @@ def flash_for(kind, own):
     return {"own": own, "erased": b"\xff" * FLASH_SIZE}[kind]
 
 
+def cpu_error(asserts):
+    """What the CPU ended a run with, None for a run it did not end."""
+    return next((a["file"][len(CPU_ERROR):] for a in asserts if a["file"].startswith(CPU_ERROR)), None)
+
+
 def scenario_task(name):
     """One scenario in a worker (parallel.py): what start_phase takes from it. Picklable. The own flash is `boot_flash`
     when the run has one (check.py: the cases there run on a blank flash), else `flash`."""
     opts = dict(dict(scenarios())[name])
     m = run(parallel.shared["payload"], flash_for(opts.pop("flash"), parallel.shared.get("boot_flash", parallel.shared["flash"])), **opts)
-    return {"blocks": m.blocks, "image_read": bytes(m.image_read), "events_ms": m.events, "panel": m.panel_state(),
+    return {"blocks": m.blocks, "image_read": bytes(m.image_read), "events_ms": m.events,
+            "panel": None if cpu_error(m.asserts) else m.panel_state(),      # after a crash its pointer may lead nowhere
             "asserts": m.asserts, "dsp_uploads_ms": m.dsp_uploads}
 
 

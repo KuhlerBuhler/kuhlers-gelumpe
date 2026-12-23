@@ -119,7 +119,7 @@ test("itemsFor: the items of a set that apply to a build, one per id", () => {
   const set = { items: [{ id: "a" }, { id: "f" }, { id: "f" }], patches: [{ id: "a", builds: ["hacktribe", "stock"] }, { id: "f", builds: ["hacktribe"] }, { id: "f", builds: ["stock"] }] };
   assert.deepEqual(itemsFor(set, "hacktribe"), [set.items[0], set.items[1]]);
   assert.deepEqual(itemsFor(set, "stock"), [set.items[0], set.items[2]]);
-  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ht-osc", "grooves-scales", "beat-eighth", "touch-scale-zero", "value-popup", "stage2-memory", "voice-refresh", "update-guard", "usb-interrupts", "blech-version", "doom-loader", "import-slots", "egg-sample", "blech-sysex"]);
+  assert.deepEqual(itemsFor(BLECH_SET, "stock").map(p => p.id), ["splash-editor", "mfx-switch", "pattern-switch", "tap-motion", "note-assistant", "dice", "pad-colors", "load-bar", "sample-errors", "sample-swap", "script-runtime", "blechtribe", "splash", "blech-theme", "preset-tables", "fx-catalog", "synth-filters", "power-off", "last-pattern", "init-pattern", "stereo-pad", "tube-curve", "ifx-quiet", "ht-osc", "grooves-scales", "beat-eighth", "touch-scale-zero", "value-popup", "stage2-memory", "voice-refresh", "update-guard", "usb-interrupts", "blech-version", "doom-loader", "import-slots", "egg-sample", "blech-sysex"]);
   assert.equal(itemsFor(BLECH_SET, "stock").length, itemsFor(BLECH_SET, "hacktribe").length + 3, "the synth filters, the Hacktribe oscillators and the grooves and scales are for Korg's build only");
 });
 
@@ -237,6 +237,17 @@ test("flow: download and emulator test open only after the emulator check passed
   flow = step(flow, { type: "downloaded" });
   assert.equal(flow.phase, "downloaded");
   assert.equal(allowed(flow).download, true);
+});
+
+test("flow: a cancelled check leaves no result and the copy can be patched again", () => {
+  let flow = step(newFlow(), { type: "input", input: hacktribe });
+  assert.equal(step(flow, { type: "cancelled" }), flow, "only a running check can be cancelled");
+  const read = flow.steps;
+  flow = step(flow, { type: "patching", patches: BLECH });
+  for (const p of BLECH) flow = step(flow, { type: "patch", id: p.id, ok: true, detail: "" });
+  flow = step(step(flow, { type: "checking" }), { type: "cancelled" });
+  assert.deepEqual([flow.phase, flow.report, flow.error, flow.steps], ["ready", null, null, read]);
+  assert.deepEqual([allowed(flow).patch, allowed(flow).download, allowed(flow).busy], [true, false, false]);
 });
 
 test("flow: a failed check or patch blocks the download and can be run again", () => {

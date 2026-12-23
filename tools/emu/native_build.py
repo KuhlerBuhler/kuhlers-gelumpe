@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Small C helpers (arm_tick.c, tools/dsp/blackfin_channel.c), loaded with ctypes: prebuilt from GELUMPE_NATIVE_DIR (the
-Android app has no C compiler and loads code only from its library folder), else built once per source and host into the
-temp directory. Callers keep a Python path for when neither works."""
+"""Small C helpers (arm_core.c, arm_tick.c, tools/dsp/blackfin_channel.c), loaded with ctypes: prebuilt from GELUMPE_NATIVE_DIR
+(the Android app loads code only from its library folder) or from the frozen desktop service's own folder, as a user's computer
+has no C compiler, else built once per source and host into the temp directory. Callers keep a Python path for when neither works."""
 import ctypes
 import hashlib
 import os
 import platform
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 # No fused multiply-add: GCC contracts a * b + c on arm64 but not on x86-64, and the device clock would then differ by host.
 FLAGS = ('-O2', '-ffp-contract=off', '-shared', '-fPIC')
+LIBS = ('-lm',)   # after the source; Android's linker finds the math functions only when the library names libm
 _LOADED = {}
 _WAY = {}
 
@@ -22,9 +24,9 @@ def ways():
 
 
 def _prebuilt(name, code):
-    """libgelumpe_<name>.so from GELUMPE_NATIVE_DIR, or None unless it was built from this source: build-android.mjs
-    compiles the source's SHA-256 into it."""
-    folder = os.environ.get('GELUMPE_NATIVE_DIR')
+    """libgelumpe_<name>.so from GELUMPE_NATIVE_DIR or the frozen service (sys._MEIPASS), or None unless it was built from this
+    source: build-android.mjs and build-sidecar.mjs compile the source's SHA-256 into it."""
+    folder = os.environ.get('GELUMPE_NATIVE_DIR') or getattr(sys, '_MEIPASS', None)
     if not folder:
         return None
     try:
@@ -36,12 +38,12 @@ def _prebuilt(name, code):
 
 
 def _build(source, code):
-    digest = hashlib.sha1(code + ' '.join(FLAGS).encode() + platform.platform().encode()).hexdigest()[:12]
+    digest = hashlib.sha1(code + ' '.join(FLAGS + LIBS).encode() + platform.platform().encode()).hexdigest()[:12]
     target = Path(tempfile.gettempdir()) / f'gelumpe-{source.stem}-{digest}.so'
     try:
         if not target.exists():
             partial = target.with_name(f'{target.name}.{os.getpid()}')
-            subprocess.run([os.environ.get('CC', 'cc'), *FLAGS, '-o', str(partial), str(source)],
+            subprocess.run([os.environ.get('CC', 'cc'), *FLAGS, '-o', str(partial), str(source), *LIBS],
                            check=True, capture_output=True, timeout=120)
             os.replace(partial, target)
         return ctypes.CDLL(str(target))

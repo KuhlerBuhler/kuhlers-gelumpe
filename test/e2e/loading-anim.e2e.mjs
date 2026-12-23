@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { setUp, go, connectReal } from "./harness.mjs";
 import { makeFirmware } from "../helpers.mjs";
-import { decodeAnimation, encodeAnimation, frameToPixels, animationFlags, MAX_BYTES, FRAME_BYTES, FLAG_OFF, FLAG_BLECHY } from "../../src/loading-anim.mjs";
+import { decodeAnimation, encodeAnimation, frameToPixels, animationFlags, animationTenths, MAX_BYTES, FRAME_BYTES, FLAG_OFF, FLAG_BLECHY } from "../../src/loading-anim.mjs";
 
 let h;
 before(async () => { h = await setUp(); h.file("system.vsb", await makeFirmware()); });
@@ -59,12 +59,12 @@ const filled = page => page.locator("#cee-anim-slot-picture").isVisible();
 const lcdShot = page => page.locator("#cee-anim-preview").evaluate(c => c.toDataURL());
 const same = (a, b) => a.every((x, i) => x === b[i]);
 
-test("Design: sub-pages in the sidebar, Startbilder, Custom Design and Ladeanimation; the gallery stands with 100 empty slots from the start", async () => {
+test("Design: sub-pages in the sidebar, Startbilder, Custom Design, Ladeanimation and Ausschaltanimation; the gallery stands with 100 empty slots from the start", async () => {
   const page = await h.page();
   await page.goto(h.url);
   await go(page, "splash");
   assert.equal(await page.locator("#cee-design-tabs").count(), 0, "no tab row above the page any more");
-  assert.deepEqual(await page.locator("#cee-splash-pages .cee-nav-subitem").allTextContents(), ["Startbilder", "Custom Design", "Ladeanimation"]);
+  assert.deepEqual(await page.locator("#cee-splash-pages .cee-nav-subitem").allTextContents(), ["Startbilder", "Custom Design", "Ladeanimation", "Ausschaltanimation"]);
   assert.equal(await page.locator("#cee-splash-page-gallery").isVisible(), true, "Startbilder first");
   assert.equal(await page.locator("#cee-splash-page-images").getAttribute("aria-current"), "");
   await page.click("#cee-splash-page-make");
@@ -444,5 +444,85 @@ test("Design: with a BLECHTRIBE on USB the animation goes straight onto its card
   const file = Uint8Array.from(await page.evaluate(() => Array.from(window.__ceeCard.get("Media/loading.blla") ?? [])));
   assert.ok(file.length > 0 && file.length <= MAX_BYTES);
   assert.deepEqual(file, await stored(page), "the same file the page keeps");
+  assert.deepEqual(page.errors, []);
+});
+
+const OFF_KEY = "cee.poweroff.anim";
+const storedOff = async page => Uint8Array.from(Buffer.from(await page.evaluate(key => localStorage.getItem(key), OFF_KEY), "base64"));
+
+test("Design: the power-off animation has its own page, a duration instead of the loop, and its own store", async () => {
+  const page = await designPage();
+  await dropPictures(page, [["l.png", 64]]);
+  await page.locator("#cee-anim-slot-picture:not([hidden])").waitFor();
+  await keep(page);
+  const loading = await stored(page);
+
+  await page.click("#cee-splash-page-off");
+  assert.equal(await page.locator("#cee-off").isVisible(), true);
+  assert.equal(await page.locator("#cee-anim").isVisible(), false);
+  assert.equal(await page.locator("#cee-off-slot-drop").isVisible(), true, "the loading animation's pictures are not here");
+  assert.equal(await page.locator("#cee-off-loop").count(), 0, "it plays once, no waiting loop");
+  assert.equal(await page.locator("#cee-off-duration-3").isChecked(), true, "3 seconds first");
+  assert.equal(await page.locator("#cee-off-title").textContent(), "Ausschaltanimation");
+  assert.match(await page.locator("#cee-off .cee-splash-lead").textContent(), /ausschaltest/);
+  await dropPictures(page, [["a.png", 10], ["b.png", 100]], "cee-off-file");
+  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
+  assert.equal(await page.locator("#cee-off-state").textContent(), "Die Datei heißt poweroff.blla und liegt auf der Karte in KORG/blechtribe/Media.");
+  await page.locator("#cee-off-progress").fill("50");
+  assert.equal(await page.locator("#cee-off-preview-at").textContent(), "1,5 s", "the moment of the slot within 3 s");
+  await page.locator("#cee-off-duration-2").check({ force: true });
+  assert.equal(await page.locator("#cee-off-preview-at").textContent(), "1,0 s");
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#cee-off-download")]);
+  assert.equal(download.suggestedFilename(), "poweroff.blla");
+  const file = await storedOff(page);
+  assert.equal(animationTenths(file), 20);
+  assert.equal(decodeAnimation(file).progress.length, 100);
+  assert.equal(decodeAnimation(file).loop.length, 0);
+  assert.deepEqual(await stored(page), loading, "the loading animation stays as it is");
+  assert.equal(animationTenths(loading), 0);
+
+  await page.locator("#cee-off-start-blechy").check({ force: true });
+  await Promise.all([page.waitForEvent("download"), page.click("#cee-off-download")]);
+  assert.equal(animationFlags(await storedOff(page)), FLAG_BLECHY);
+  await page.reload();
+  await go(page, "splash");
+  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
+  assert.equal(await page.locator("#cee-off-duration-2").isChecked(), true);
+  assert.equal(await page.locator("#cee-off-start-blechy").isChecked(), true);
+  assert.deepEqual(page.errors, []);
+});
+
+test("Design: the preview of the power-off animation runs in its seconds and ends dark", async () => {
+  const page = await designPage({ reduce: false });
+  await page.click("#cee-splash-page-off");
+  await dropPictures(page, [["a.png", 10], ["b.png", 100]], "cee-off-file");
+  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
+  await page.locator("#cee-off-duration-1").check({ force: true });
+  // the moment in the text and the number of colours on the display, looked at together
+  const looks = (moment, colours) => page.waitForFunction(([moment, colours]) => {
+    const px = document.querySelector("#cee-off-preview").getContext("2d").getImageData(0, 0, 128, 64).data;
+    return new RegExp(moment).test(document.querySelector("#cee-off-preview-at").textContent) && new Set(new Uint32Array(px.buffer)).size === colours;
+  }, [moment, colours]);
+  await looks("^1,0 s$", 1);       // dark once the time is over
+  await looks("^0,[2-7] s$", 2);   // and again from the first picture
+  assert.deepEqual(page.errors, []);
+});
+
+test("Design: with a BLECHTRIBE on USB the power-off animation goes onto its card as Media/poweroff.blla", async () => {
+  const page = await h.page({ device: true });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`${h.url}?card#device`);
+  await page.evaluate(() => window.__ceeStubReady);
+  await connectReal(page);
+  await go(page, "splash");
+  await page.click("#cee-splash-page-off");
+  await dropPictures(page, [["a.png", 10], ["b.png", 100]], "cee-off-file");
+  await page.locator("#cee-off-slot-picture:not([hidden])").waitFor();
+  await page.click("#cee-off-usb");
+  await page.locator("#app-toasts .cee-toast", { hasText: "Sie zeigt sie beim Ausschalten" }).waitFor();
+  const card = await page.evaluate(() => ({ off: Array.from(window.__ceeCard.get("Media/poweroff.blla") ?? []), loading: window.__ceeCard.has("Media/loading.blla") }));
+  assert.deepEqual(Uint8Array.from(card.off), await storedOff(page));
+  assert.equal(card.loading, false);
   assert.deepEqual(page.errors, []);
 });

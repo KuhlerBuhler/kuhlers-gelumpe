@@ -1,7 +1,8 @@
 /**
  * The loading animation on the Design page: 100 slots, slot n for n percent, filled from a GIF, several pictures or one
  * picture per slot, edited pixel by pixel, to the BLLA file the firmware reads from the card's Media folder
- * (loading.blla). Logic: src/loading-anim.mjs.
+ * (loading.blla). The power-off animation (poweroff.blla) is made with the same editor: it plays once in the seconds it
+ * names, so it has a duration and no loop. Logic: src/loading-anim.mjs.
  */
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { el } from "./fields.mjs";
@@ -18,29 +19,43 @@ import { number } from "../../src/text.mjs";
 import { decodeGif } from "../../src/gif.mjs";
 import {
   encodeAnimation, decodeAnimation, validateAnimation, costPerFrame, progressIndex, loopPicture, pixelsToFrame, frameToPixels,
-  slotSource, slotsToAnimation, animationToSlots, animationFlags, SLOTS, MAX_BYTES, HEADER_BYTES, SPLASH_W, SPLASH_H,
+  slotSource, slotsToAnimation, animationToSlots, animationFlags, animationTenths, SLOTS, MAX_BYTES, HEADER_BYTES, SPLASH_W, SPLASH_H,
   FLAG_OFF, FLAG_BLECHY,
 } from "../../src/loading-anim.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:splash");
 
-const KEY = "cee.loading.anim";
-/** The file the firmware reads from the Media folder (tools/patch/load_bar.py). */
-const FILE = "loading.blla";
-/** What plays at the start, byte 14 of the file; the BLECH menu changes the same byte. */
+/**
+ * The two animations: `id` the prefix of the page's ids, `key` the browser's store, `file` the name in the Media folder
+ * (tools/patch/load_bar.py, tools/patch/script_poweroff.s), `item` its id in the usage data, the rest are text keys.
+ */
+export const LOADING = {
+  id: "cee-anim", key: "cee.loading.anim", file: "loading.blla", item: "custom",
+  title: "splash.anim.title", lead: "splash.anim.lead", preview: "splash.anim.preview", start: "splash.anim.start", startHelp: "splash.anim.start.help",
+  written: "splash.anim.written", usbWritten: "splash.anim.usbWritten", thinHelp: "splash.anim.thin.help",
+};
+export const POWER_OFF = {
+  id: "cee-off", key: "cee.poweroff.anim", file: "poweroff.blla", item: "custom-power-off",
+  title: "splash.off.title", lead: "splash.off.lead", preview: "splash.off.preview", start: "splash.off.start", startHelp: "splash.off.start.help",
+  written: "splash.off.written", usbWritten: "splash.off.usbWritten", thinHelp: "splash.off.thin.help",
+  seconds: [1, 2, 3],   // the firmware plays at most 3 s (tools/patch/power_off.py PLAY_MAX_MS)
+};
+/** What plays, byte 14 of the file; the BLECH menu changes the same byte of the loading animation. */
 const START = { card: 0, blechy: FLAG_BLECHY, off: FLAG_OFF };
 const LOOP_MS = 96;     // the firmware's loop picture time (tools/patch/load_bar.py)
 const FRAME_MS = 50;    // load_bar.FRAME_MS: at most one new picture every 50 ms, so one slot per 50 ms
 const HOLD_MS = 2000;   // the preview stands this long at 100 % before it starts again, the loop playing
 const LOOP_FROM = 95;   // the loop's start percent when it is switched on
 
-const readStored = () => { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } };
+const DARK_MS = 1000;   // the preview of the power-off animation stays dark this long before it starts again
+
+const readStored = key => { try { return localStorage.getItem(key) || ""; } catch { return ""; } };
 const toBase64 = bytes => btoa(String.fromCharCode(...bytes));
 
 /** The animation last written or downloaded in this browser, as the file the firmware reads, or null. */
-export function storedAnimation() {
+export function storedAnimation(key = LOADING.key) {
   try {
-    const text = readStored();
+    const text = readStored(key);
     if (!text) return null;
     const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
     return validateAnimation(bytes) ? null : bytes;
@@ -101,8 +116,9 @@ const iconButton = (id, glyph, label) => {
   return b;
 };
 
-/** The section of the Ladeanimation tab (splash.mjs); `session()` the connected Electribe or null. Its `sessionChanged()` shows or hides the USB button. */
-export function loadingAnimSection({ session = () => null } = {}) {
+/** The section of the Ladeanimation or Ausschaltanimation page (splash.mjs), by `target`; `session()` the connected Electribe or null. Its `sessionChanged()` shows or hides the USB button. */
+export function loadingAnimSection({ session = () => null, target = LOADING } = {}) {
+  const id = name => `${target.id}-${name}`;
   // The gallery: the imported pictures, spread over the slots by the mode, and what a slot got of its own (a picture,
   // an edit, or null for emptied). An item is { name, picture } from a file or { name, pixels } drawn or kept.
   let source = [];
@@ -114,7 +130,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
   let tooBig = false;
 
   // (a) Laden: a GIF or several pictures replace the gallery
-  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-anim-file", accept: "image/*", multiple: true });
+  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: id("file"), accept: "image/*", multiple: true });
   const files = el("span", { className: "ui-dropzone-files" });
   const drop = el("label", { className: "ui-dropzone" }, [
     fileInput,
@@ -123,135 +139,144 @@ export function loadingAnimSection({ session = () => null } = {}) {
     el("span", { className: "ui-dropzone-hint", textContent: t("splash.anim.drop.hint") }),
     files,
   ]);
-  const loading = el("div", { className: "ui-progress", id: "cee-anim-loading", hidden: true }, [el("span", { className: "ui-progress-bar" })]);
+  const loading = el("div", { className: "ui-progress", id: id("loading"), hidden: true }, [el("span", { className: "ui-progress-bar" })]);
   loading.setAttribute("role", "progressbar");
   loading.setAttribute("aria-valuemin", "0");
   loading.setAttribute("aria-valuemax", "100");
   loading.setAttribute("aria-label", t("splash.anim.loading"));
 
-  const mode = segmented("cee-anim-mode", [["stretch", t("splash.anim.mode.stretch")], ["repeat", t("splash.anim.mode.repeat")]], t("splash.anim.mode"));
-  const modeHelp = el("p", { className: "ui-field-help", id: "cee-anim-mode-help" });
+  const mode = segmented(id("mode"), [["stretch", t("splash.anim.mode.stretch")], ["repeat", t("splash.anim.mode.repeat")]], t("splash.anim.mode"));
+  const modeHelp = el("p", { className: "ui-field-help", id: id("mode-help") });
   mode.node.setAttribute("aria-describedby", modeHelp.id);
-  const modeField = field(el("span", { className: "ui-field-label", textContent: t("splash.anim.mode") }), [mode.node, modeHelp], { id: "cee-anim-mode-field", hidden: true });
+  const modeField = field(el("span", { className: "ui-field-label", textContent: t("splash.anim.mode") }), [mode.node, modeHelp], { id: id("mode-field"), hidden: true });
   for (const input of mode.inputs) input.addEventListener("change", () => update());
 
   // (b) Galerie: one slot at a time, arrows, slider and play
-  const slotCanvas = el("canvas", { className: "cee-splash-preview cee-anim-slot-picture", id: "cee-anim-slot-picture", width: SPLASH_W, height: SPLASH_H });
+  const slotCanvas = el("canvas", { className: "cee-splash-preview cee-anim-slot-picture", id: id("slot-picture"), width: SPLASH_W, height: SPLASH_H });
   slotCanvas.setAttribute("role", "img");
-  const slotInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-anim-slot-file", accept: "image/*" });
+  const slotInput = el("input", { type: "file", className: "ui-dropzone-input", id: id("slot-file"), accept: "image/*" });
   const slotHint = el("span", { className: "ui-dropzone-hint" });
-  const slotDrop = el("label", { className: "ui-dropzone cee-anim-slot-drop", id: "cee-anim-slot-drop" }, [
+  const slotDrop = el("label", { className: "ui-dropzone cee-anim-slot-drop", id: id("slot-drop") }, [
     slotInput,
     icon("plus"),
     el("span", { className: "ui-dropzone-title" }, [el("span", { className: "ui-dropzone-drag", textContent: t("splash.drop.drag") }), t("common.pick")]),
     slotHint,
   ]);
-  const edit = iconButton("cee-anim-edit", "pencil", "");
-  const remove = iconButton("cee-anim-remove", "trash", "");
-  const prev = iconButton("cee-anim-prev", "chevronLeft", t("splash.anim.prev"));
-  const next = iconButton("cee-anim-next", "chevronRight", t("splash.anim.next"));
-  const slotText = el("p", { className: "ui-field-help", id: "cee-anim-slot-text" });
+  const edit = iconButton(id("edit"), "pencil", "");
+  const remove = iconButton(id("remove"), "trash", "");
+  const prev = iconButton(id("prev"), "chevronLeft", t("splash.anim.prev"));
+  const next = iconButton(id("next"), "chevronRight", t("splash.anim.next"));
+  const slotText = el("p", { className: "ui-field-help", id: id("slot-text") });
   slotText.setAttribute("aria-live", "polite");
   const stage = el("div", { className: "cee-anim-stage" }, [
     prev,
-    el("div", { className: "cee-anim-slot", id: "cee-anim-slot" }, [slotCanvas, slotDrop, el("div", { className: "cee-anim-slot-tools" }, [edit, remove])]),
+    el("div", { className: "cee-anim-slot", id: id("slot") }, [slotCanvas, slotDrop, el("div", { className: "cee-anim-slot-tools" }, [edit, remove])]),
     next,
   ]);
-  const play = el("button", { type: "button", className: "btn icon", id: "cee-anim-play" });
-  const progress = el("input", { type: "range", className: "ui-range", id: "cee-anim-progress", min: 0, max: SLOTS - 1, value: 0 });
-  const progressOut = el("output", { className: "ui-range-value", id: "cee-anim-progress-value", htmlFor: "cee-anim-progress", textContent: "0 %" });
+  const play = el("button", { type: "button", className: "btn icon", id: id("play") });
+  const progress = el("input", { type: "range", className: "ui-range", id: id("progress"), min: 0, max: SLOTS - 1, value: 0 });
+  const progressOut = el("output", { className: "ui-range-value", id: id("progress-value"), htmlFor: id("progress"), textContent: "0 %" });
   progressOut.dataset.unit = " %";
-  const gallery = el("div", { className: "cee-anim-gallery", id: "cee-anim-gallery" }, [
+  const gallery = el("div", { className: "cee-anim-gallery", id: id("gallery") }, [
     stage,
     slotText,
     el("div", { className: "cee-anim-player" }, [
       play,
-      field(el("label", { className: "ui-field-label", htmlFor: "cee-anim-progress" }, [t("splash.anim.progress"), " ", progressOut]), [progress]),
+      field(el("label", { className: "ui-field-label", htmlFor: id("progress") }, [t("splash.anim.progress"), " ", progressOut]), [progress]),
     ]),
   ]);
   gallery.setAttribute("role", "group");
   gallery.setAttribute("aria-label", t("splash.anim.frames"));
 
   // (c) Vorschau: the animation as the display shows it, always running
-  const lcd = el("canvas", { className: "cee-lcd cee-catalog-thumb", id: "cee-anim-preview", width: SPLASH_W, height: SPLASH_H });
+  const lcd = el("canvas", { className: "cee-lcd cee-catalog-thumb", id: id("preview"), width: SPLASH_W, height: SPLASH_H });
   lcd.setAttribute("role", "img");
-  lcd.setAttribute("aria-label", t("splash.anim.preview"));
-  const lcdAt = el("span", { className: "muted", id: "cee-anim-preview-at" });
+  lcd.setAttribute("aria-label", t(target.preview));
+  const lcdAt = el("span", { className: "muted", id: id("preview-at") });
   // the running preview can be stopped (WCAG 2.2.2); stopped, it follows the gallery as with reduced motion
-  const previewToggle = el("button", { type: "button", className: "btn icon", id: "cee-anim-preview-toggle" });
-  const invert = switchOf("cee-anim-invert", t("splash.invert"));
+  const previewToggle = el("button", { type: "button", className: "btn icon", id: id("preview-toggle") });
+  const invert = switchOf(id("invert"), t("splash.invert"));
   invert.input.addEventListener("change", () => update());
   const preview = field(el("span", { className: "ui-field-label", textContent: t("splash.anim.preview.title") }), [
     el("div", { className: "cee-lcd-frame cee-anim-lcd" }, [lcd]),
     el("div", { className: "cee-anim-preview-row" }, [previewToggle, el("p", { className: "ui-field-help" }, [lcdAt])]),
     invert.node,
-  ], { id: "cee-anim-preview-field" });
+  ], { id: id("preview-field") });
 
   // (d) Warte-Schleife: the slots from a percent on play in a circle while the loading stands
-  const loopSwitch = switchOf("cee-anim-loop", t("splash.anim.loop"));
+  const loopSwitch = switchOf(id("loop"), t("splash.anim.loop"));
   loopSwitch.input.addEventListener("change", () => update());
-  const percent = el("input", { type: "number", id: "cee-anim-loop-percent", min: 1, max: SLOTS - 1, value: LOOP_FROM });
-  percent.setAttribute("aria-describedby", "cee-anim-loop-help");
+  const percent = el("input", { type: "number", id: id("loop-percent"), min: 1, max: SLOTS - 1, value: LOOP_FROM });
+  percent.setAttribute("aria-describedby", id("loop-help"));
   percent.addEventListener("change", () => update());
   const percentBox = el("div", { className: "ui-input cee-anim-percent" }, [percent, el("span", { className: "ui-input-suffix", textContent: "%" })]);
-  const loopMode = field(el("label", { className: "ui-field-label", htmlFor: "cee-anim-loop-percent", textContent: t("splash.anim.loop.percent") }), [percentBox], { id: "cee-anim-loop-mode", hidden: true });
+  const loopMode = field(el("label", { className: "ui-field-label", htmlFor: id("loop-percent"), textContent: t("splash.anim.loop.percent") }), [percentBox], { id: id("loop-mode"), hidden: true });
   const loopFrom = () => Math.min(SLOTS - 1, Math.max(1, Math.round(Number(percent.value)) || LOOP_FROM));
   const loopCut = () => (loopSwitch.input.checked ? loopFrom() : SLOTS);
   const loop = el("div", { className: "cee-anim-loop" }, [
     loopSwitch.node,
     loopMode,
-    el("p", { className: "ui-field-help", id: "cee-anim-loop-help", textContent: t("splash.anim.loop.help") }),
+    el("p", { className: "ui-field-help", id: id("loop-help"), textContent: t("splash.anim.loop.help") }),
   ]);
 
+  // the power-off animation instead: how long it plays
+  const duration = target.seconds && segmented(id("duration"), target.seconds.map(s => [String(s), t("splash.off.seconds", { n: s })]), t("splash.off.duration"));
+  const durationHelp = el("p", { className: "ui-field-help", id: id("duration-help"), textContent: t("splash.off.duration.help") });
+  duration?.node.setAttribute("aria-describedby", durationHelp.id);
+  for (const input of duration?.inputs ?? []) { input.checked = Number(input.value) === target.seconds.at(-1); input.addEventListener("change", () => update()); }
+  const durationField = duration && field(el("span", { className: "ui-field-label", textContent: t("splash.off.duration") }), [duration.node, durationHelp], { id: id("duration-field") });
+  /** How long one run from the first to the last slot takes. */
+  const runMs = () => (duration ? 1000 * Number(duration.value()) : SLOTS * FRAME_MS);
+
   // (e) Umwandlung
-  const threshold = el("input", { type: "range", className: "ui-range", id: "cee-anim-threshold", min: 1, max: 254, value: 128 });
-  const thresholdOut = el("output", { className: "ui-range-value", htmlFor: "cee-anim-threshold", textContent: "128" });
+  const threshold = el("input", { type: "range", className: "ui-range", id: id("threshold"), min: 1, max: 254, value: 128 });
+  const thresholdOut = el("output", { className: "ui-range-value", htmlFor: id("threshold"), textContent: "128" });
   threshold.addEventListener("input", () => { thresholdOut.textContent = threshold.value; update(); });
-  const dither = switchOf("cee-anim-dither", t("splash.dither"));
+  const dither = switchOf(id("dither"), t("splash.dither"));
   dither.input.addEventListener("change", () => update());
-  const convert = el("details", { className: "ui-details", id: "cee-anim-convert" }, [
+  const convert = el("details", { className: "ui-details", id: id("convert") }, [
     el("summary", { textContent: t("splash.anim.convert") }),
     el("div", { className: "ui-details-body" }, [
-      field(el("label", { className: "ui-field-label", htmlFor: "cee-anim-threshold" }, tNodes("splash.threshold", { value: thresholdOut })), [threshold]),
+      field(el("label", { className: "ui-field-label", htmlFor: id("threshold") }, tNodes("splash.threshold", { value: thresholdOut })), [threshold]),
       dither.node,
     ]),
   ]);
 
   // (f) Größe und Speichern
-  const meter = el("div", { className: "ui-meter", id: "cee-anim-size" });
-  const sizeText = el("p", { className: "ui-field-help", id: "cee-anim-size-text" });
-  const tooBigText = el("p", { className: "ui-field-error", id: "cee-anim-too-big", hidden: true });
-  const thin = el("button", { type: "button", className: "btn sm", id: "cee-anim-thin", textContent: t("splash.anim.thin"), hidden: true });
-  thin.setAttribute("aria-describedby", "cee-anim-too-big");
+  const meter = el("div", { className: "ui-meter", id: id("size") });
+  const sizeText = el("p", { className: "ui-field-help", id: id("size-text") });
+  const tooBigText = el("p", { className: "ui-field-error", id: id("too-big"), hidden: true });
+  const thin = el("button", { type: "button", className: "btn sm", id: id("thin"), textContent: t("splash.anim.thin"), hidden: true });
+  thin.setAttribute("aria-describedby", id("too-big"));
   const size = field(el("span", { className: "ui-field-label", textContent: t("splash.anim.size.label") }), [
     el("div", { className: "cee-anim-meter-row" }, [meter, thin]),
     sizeText,
     tooBigText,
-  ], { id: "cee-anim-size-field" });
+  ], { id: id("size-field") });
 
   // what plays at the start: this animation, Blechy, or nothing
-  const startMode = segmented("cee-anim-start", [["card", t("splash.anim.start.card")], ["blechy", t("splash.anim.start.blechy")], ["off", t("splash.anim.start.off")]], t("splash.anim.start"));
-  const startHelp = el("p", { className: "ui-field-help", id: "cee-anim-start-help", textContent: t("splash.anim.start.help") });
+  const startMode = segmented(id("start"), [["card", t("splash.anim.start.card")], ["blechy", t("splash.anim.start.blechy")], ["off", t("splash.anim.start.off")]], t(target.start));
+  const startHelp = el("p", { className: "ui-field-help", id: id("start-help"), textContent: t(target.startHelp) });
   startMode.node.setAttribute("aria-describedby", startHelp.id);
   for (const input of startMode.inputs) input.addEventListener("change", () => update());
-  const startField = field(el("span", { className: "ui-field-label", textContent: t("splash.anim.start") }), [startMode.node, startHelp], { id: "cee-anim-start-field" });
+  const startField = field(el("span", { className: "ui-field-label", textContent: t(target.start) }), [startMode.node, startHelp], { id: id("start-field") });
 
-  const write = el("button", { type: "button", className: "btn cee-primary", id: "cee-anim-write" }, [icon("folder"), t("splash.anim.write")]);
-  const download = el("button", { type: "button", className: "btn", id: "cee-anim-download" }, [icon("download"), t("splash.anim.download")]);
-  const reset = el("button", { type: "button", className: "btn", id: "cee-anim-reset", textContent: t("splash.anim.reset"), hidden: true });
-  const state = el("p", { className: "ui-field-help", id: "cee-anim-state", textContent: t("splash.anim.where", { folder: MEDIA_FOLDER, file: FILE }) });
-  const usb = mediaUsbButton({ id: "cee-anim-usb", file: FILE, bytes: () => fileBytes(), session, enabled: () => !tooBig, toast, done: () => t("splash.anim.usbWritten") });
+  const write = el("button", { type: "button", className: "btn cee-primary", id: id("write") }, [icon("folder"), t("splash.anim.write")]);
+  const download = el("button", { type: "button", className: "btn", id: id("download") }, [icon("download"), t("splash.anim.download")]);
+  const reset = el("button", { type: "button", className: "btn", id: id("reset"), textContent: t("splash.anim.reset"), hidden: true });
+  const state = el("p", { className: "ui-field-help", id: id("state"), textContent: t("splash.anim.where", { folder: MEDIA_FOLDER, file: target.file }) });
+  const usb = mediaUsbButton({ id: id("usb"), file: target.file, bytes: () => fileBytes(), session, enabled: () => !tooBig, toast, done: () => t(target.usbWritten) });
   const save = el("div", { className: "cee-anim-save", hidden: true }, [startField, el("div", { className: "cee-anim-actions" }, [write, usb.node, download, reset]), state]);
 
   // (g) Der Editor: pen and eraser on the 128 x 64 pixels of one slot
-  const tool = segmented("cee-anim-tool", [["pen", t("splash.anim.tool.pen"), "pencil"], ["eraser", t("splash.anim.tool.eraser"), "eraser"]], t("splash.anim.tool"));
-  const board = el("canvas", { className: "cee-splash-preview cee-anim-board", id: "cee-anim-board", width: SPLASH_W, height: SPLASH_H });
+  const tool = segmented(id("tool"), [["pen", t("splash.anim.tool.pen"), "pencil"], ["eraser", t("splash.anim.tool.eraser"), "eraser"]], t("splash.anim.tool"));
+  const board = el("canvas", { className: "cee-splash-preview cee-anim-board", id: id("board"), width: SPLASH_W, height: SPLASH_H });
   board.setAttribute("role", "img");
-  const editorTitle = el("h2", { className: "ui-dialog-title", id: "cee-anim-editor-title" });
-  const editorClose = iconButton("cee-anim-editor-close", "x", t("common.close"));
+  const editorTitle = el("h2", { className: "ui-dialog-title", id: id("editor-title") });
+  const editorClose = iconButton(id("editor-close"), "x", t("common.close"));
   editorClose.classList.add("ui-dialog-close");
   editorClose.setAttribute("data-ui-dialog-close", "");
-  const editor = el("dialog", { className: "ui-dialog ui-dialog-wide cee-anim-editor", id: "cee-anim-editor" });
+  const editor = el("dialog", { className: "ui-dialog ui-dialog-wide cee-anim-editor", id: id("editor") });
   editor.setAttribute("aria-labelledby", editorTitle.id);
   editor.setAttribute("data-ui-static", "");
   editor.append(el("form", { method: "dialog", className: "ui-dialog-box" }, [
@@ -263,7 +288,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
     ]),
     el("footer", { className: "ui-dialog-foot" }, [
       el("button", { type: "submit", className: "btn", value: "cancel", textContent: t("common.cancel") }),
-      el("button", { type: "submit", className: "btn primary", id: "cee-anim-editor-apply", value: "ok", textContent: t("splash.anim.editor.apply") }),
+      el("button", { type: "submit", className: "btn primary", id: id("editor-apply"), value: "ok", textContent: t("splash.anim.editor.apply") }),
     ]),
   ]));
 
@@ -289,6 +314,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
     });
     anim = slotsToAnimation(frames, { loopFrom: loopSwitch.input.checked ? loopFrom() : 0, invert: invert.input.checked });
     anim.flags = START[startMode.value()] ?? 0;
+    anim.tenths = duration ? 10 * Number(duration.value()) : 0;
   }
 
   /** The slider's fill and value after a value set by code, which fires no input event. */
@@ -316,7 +342,9 @@ export function loadingAnimSection({ session = () => null } = {}) {
       paint(slotCanvas, shownPixels(basePixels(item)));
     }
     if (String(progress.value) !== String(s)) { progress.value = String(s); sync(); }
-    if (!previewMoving()) drawPreview(Math.min(1000, Math.ceil(s * 1000 / (SLOTS - 1))), null);
+    if (previewMoving()) return;
+    if (duration) drawOff(s * runMs() / SLOTS);
+    else drawPreview(Math.min(1000, Math.ceil(s * 1000 / (SLOTS - 1))), null);
   }
 
   function go(s) {
@@ -341,7 +369,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
     playTimer = setInterval(() => {
       if (!gallery.isConnected || current >= SLOTS - 1) { pause(); return; }
       go(current + 1);
-    }, FRAME_MS);
+    }, runMs() / SLOTS);
   }
   function pause() {
     playing = false;
@@ -358,6 +386,16 @@ export function loadingAnimSection({ session = () => null } = {}) {
   let runStart = 0;
   let loopSince = null;
   let drawnKey = "";
+  /** The picture of the power-off animation `ms` after the key, null once it is over and the display dark. */
+  function drawOff(ms) {
+    if (!anim) return;
+    const run = runMs();
+    const i = ms < run ? Math.floor(ms * SLOTS / run) : null;
+    lcdAt.textContent = t("splash.off.seconds", { n: number(Math.min(ms, run) / 1000, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) });
+    if (drawnKey === String(i)) return;
+    drawnKey = String(i);
+    drawDisplay(lcd, i === null ? new Uint8Array(anim.progress[0].length) : anim.progress[i]);
+  }
   /** What the device shows at `permille`, with loop picture `j` over it once the loop plays. */
   function drawPreview(permille, j) {
     if (!anim) return;
@@ -374,7 +412,12 @@ export function loadingAnimSection({ session = () => null } = {}) {
   function tick(now) {
     raf = 0;
     if (!lcd.isConnected || !(lcd.checkVisibility?.() ?? true) || !previewMoving()) return;
-    const run = SLOTS * FRAME_MS;
+    const run = runMs();
+    if (duration) {
+      drawOff(Math.max(0, now - runStart) % (run + DARK_MS));
+      raf = requestAnimationFrame(tick);
+      return;
+    }
     // a frame's time can lie just before the start taken with performance.now()
     const at = Math.max(0, now - runStart) % (run + HOLD_MS);
     const permille = at >= run ? 1000 : Math.floor(at * 1000 / run);
@@ -480,7 +523,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
       tooBig = bytes > MAX_BYTES;
       sizeText.textContent = t("splash.anim.size", { size: kb(bytes), max: MAX_KB });
       window.ui?.setMeter?.(meter, Math.min(100, bytes * 100 / MAX_BYTES), { label: t("splash.anim.size.label"), valueText: sizeText.textContent, tone: tooBig ? "error" : undefined, warnAt: 90 });
-      for (const b of [write, download]) b.setAttribute("aria-describedby", tooBig ? "cee-anim-too-big cee-anim-state" : "cee-anim-state");
+      for (const b of [write, download]) b.setAttribute("aria-describedby", tooBig ? `${id("too-big")} ${id("state")}` : id("state"));
       thin.hidden = !tooBig || progressSlots().length < 3;
       tooBigText.hidden = !tooBig;
       if (tooBig) {
@@ -488,9 +531,9 @@ export function loadingAnimSection({ session = () => null } = {}) {
         const slotOf = c => (c.kind === "progress" ? c.index : loopSlots[c.index]);
         const named = c => itemAt(slotOf(c))?.name ?? t("splash.anim.frame", { n: slotOf(c) + 1 });
         const worst = costs.slice(1).sort((a, b) => b.bytes - a.bytes).slice(0, 3).map(c => t("splash.anim.cost", { name: named(c), size: kb(c.bytes) }));
-        tooBigText.textContent = t("splash.anim.tooBig", { size: kb(bytes), max: MAX_KB, frames: worst.join(", ") }) + (thin.hidden ? "" : ` ${t("splash.anim.thin.help")}`);
+        tooBigText.textContent = t("splash.anim.tooBig", { size: kb(bytes), max: MAX_KB, frames: worst.join(", ") }) + (thin.hidden ? "" : ` ${t(target.thinHelp)}`);
       }
-      dirty = tooBig || toBase64(encodeAnimation(anim).bytes) !== readStored();
+      dirty = tooBig || toBase64(encodeAnimation(anim).bytes) !== readStored(target.key);
     }
     showSave();
     showPreviewToggle();
@@ -504,7 +547,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
   function showSave() {
     const filled = frames.some(Boolean);
     save.hidden = !filled;
-    reset.hidden = !filled && !storedAnimation();
+    reset.hidden = !filled && !storedAnimation(target.key);
     // a file that does not fit cannot go to the card
     write.disabled = download.disabled = tooBig;
     usb.render();
@@ -521,21 +564,21 @@ export function loadingAnimSection({ session = () => null } = {}) {
     const { bytes } = encodeAnimation(anim);
     const bad = validateAnimation(bytes);
     if (bad) { toast(t("splash.anim.invalid", { reason: bad }), "error"); return null; }
-    try { localStorage.setItem(KEY, toBase64(bytes)); } catch { /* the file still goes out, only the page forgets it */ }
+    try { localStorage.setItem(target.key, toBase64(bytes)); } catch { /* the file still goes out, only the page forgets it */ }
     dirty = false;
     showSave();
     return bytes;
   }
-  const downloadFile = bytes => saveFile(bytes, FILE, { analytics: { feature: "loading_animation", item_id: "custom" }, note: t("splash.anim.downloadNote", { folder: MEDIA_FOLDER }) });
+  const downloadFile = bytes => saveFile(bytes, target.file, { analytics: { feature: "loading_animation", item_id: target.item }, note: t("splash.anim.downloadNote", { folder: MEDIA_FOLDER }) });
 
   write.addEventListener("click", async () => {
     const bytes = fileBytes();
     if (!bytes) return;
     const finish = beginTransfer({ feature: "loading_animation", route: "sd" });
     try {
-      const done = await writeMedia(FILE, bytes);
+      const done = await writeMedia(target.file, bytes);
       finish(done === "written" ? "success" : done === "cancelled" ? "cancelled" : "unavailable");
-      if (done === "written") toast(t("splash.anim.written", { folder: MEDIA_FOLDER, file: FILE }), "ok");
+      if (done === "written") toast(t(target.written, { folder: MEDIA_FOLDER, file: target.file }), "ok");
       else if (done === "readonly") { toast(t("splash.anim.readonly", { folder: MEDIA_FOLDER }), "info"); downloadFile(bytes); }
     } catch (e) {
       finish("error", { error_code: "failed" });
@@ -552,12 +595,13 @@ export function loadingAnimSection({ session = () => null } = {}) {
       ? await (window.ui?.confirm?.({ title: t("splash.anim.reset.title"), text: t("splash.anim.reset.text"), danger: true, confirmLabel: t("splash.anim.reset"), cancelLabel: t("common.cancel") }) ?? true)
       : true;
     if (!ok) return;
-    try { localStorage.removeItem(KEY); } catch { /* nothing kept */ }
+    try { localStorage.removeItem(target.key); } catch { /* nothing kept */ }
     source = [];
     own.clear();
     loopSwitch.input.checked = false;
     invert.input.checked = false;
     startMode.inputs[0].checked = true;
+    if (duration) duration.inputs.at(-1).checked = true;
     files.textContent = "";
     pause();
     go(0);
@@ -630,7 +674,7 @@ export function loadingAnimSection({ session = () => null } = {}) {
   remove.addEventListener("click", () => { own.set(current, null); update(); });
 
   // the kept animation comes back as it is in the file: its slots and the loop start
-  const kept = storedAnimation();
+  const kept = storedAnimation(target.key);
   if (kept) {
     const back = animationToSlots(decodeAnimation(kept));
     source = back.slots.map((f, s) => (f ? { name: t("splash.anim.frame", { n: s + 1 }), pixels: frameToPixels(f) } : null));
@@ -638,20 +682,21 @@ export function loadingAnimSection({ session = () => null } = {}) {
     const flags = animationFlags(kept);
     const mode = Object.entries(START).find(([, f]) => f && flags & f)?.[0] ?? "card";
     for (const input of startMode.inputs) input.checked = input.value === mode;
+    for (const input of duration?.inputs ?? []) if (10 * Number(input.value) === animationTenths(kept)) input.checked = true;
   }
   showPlay();
   // the page builds the section before it is in the document: the first drawing waits for the colours of the display
   queueMicrotask(() => { update(); sync(); });
 
-  const section = el("section", { className: "ui-section cee-anim", id: "cee-anim" }, [
-    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", id: "cee-anim-title", textContent: t("splash.anim.title") })]),
-    el("p", { className: "cee-splash-lead", textContent: t("splash.anim.lead") }),
+  const section = el("section", { className: "ui-section cee-anim", id: target.id }, [
+    el("div", { className: "ui-section-head" }, [el("h2", { className: "ui-section-title", id: id("title"), textContent: t(target.title) })]),
+    el("p", { className: "cee-splash-lead", textContent: t(target.lead) }),
     dropZone,
     loading,
     modeField,
     gallery,
     preview,
-    loop,
+    durationField ?? loop,
     convert,
     size,
     save,

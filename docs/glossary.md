@@ -64,7 +64,7 @@ Siehe: [patcher.md](patcher.md) (Patches `power-off`, `load-bar`), [rettung.md](
 
 ## Boot-Menü
 
-MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/System` (jeder Name), WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot ab 1.5, auch auf der blauen; die blaue startet so eine rote BLECHTRIBE-Datei.
+MENU allein beim Einschalten halten: das Display listet die VSB-Dateien in `KORG/blechtribe/System` (jeder Name), WRITE startet die gewählte nur aus dem RAM. Der Flash bleibt unberührt, der nächste Start kommt wieder aus dem Flash. Rot ab 1.5, auch auf der blauen; die blaue startet so eine rote BLECHTRIBE auf Hacktribe, die rote auch eine blaue Firmware, wenn deren Klänge als `KORG/blechtribe/PCM/PCM.VSB` auf der Karte liegen.
 
 Siehe: [hintergrund/boot-menue.md](hintergrund/boot-menue.md), `tools/patch/script_bootmenu.s`
 
@@ -334,6 +334,14 @@ Siehe: [linter.md](linter.md)
 Die Datei KORG/blechtribe/Media/loading.blla (Format BLLA), die die Firmware beim Laden der Samples abspielt, auf der roten und der blauen, mit und ohne Karte. Ohne gültige Datei spielt Blechy. Sie läuft immer bis 100 %, auch wenn das Laden schneller ist, danach spielt ihre Schluss-Schleife, wenn sie eine hat, 1 Sekunde; erst dann kommt der Hauptbildschirm, höchstens 12 Sekunden nach dem Laden. Solange sie spielt, tun Tasten, Pads, Regler, Touchpad und MIDI nichts; die Ein/Aus-Taste wirkt wie immer.
 
 Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md)
+
+<a id="power-off-animation"></a>
+
+## Ausschaltanimation
+
+Die Datei KORG/blechtribe/Media/poweroff.blla (Format BLLA), die die Firmware einmal abspielt, wenn die Ein/Aus-Taste die Electribe ausschaltet, höchstens 3 Sekunden, auf der roten und der blauen. Ohne gültige Datei oder ohne Karte winkt Blechy.
+
+Siehe: [hintergrund/ladeanimation.md](hintergrund/ladeanimation.md#ausschaltanimation)
 
 <a id="mailbox"></a>
 

@@ -6,7 +6,7 @@ Anmelden schaltet keine Analyse ein und verbindet keine bisherigen Analysekennun
 
 ## In der App
 
-Das Konto-Symbol oben rechts in der Kopfzeile öffnet die Konto-Seite. Dort startet „Mit Discord anmelden“ den Vorgang. „Im Browser mit Discord fortfahren“
+Das Konto-Symbol oben rechts öffnet ein kleines Menü über der aktuellen Ansicht. „Konto“ öffnet die Kontoseite mit Sitzungsdetails und Kontolöschung. „Mit Discord anmelden“ startet den Vorgang und öffnet die Kontoseite für die weiteren Schritte. Nach der Anmeldung zeigt das Menü den Discord-Namen und das Profilbild an und bietet „Abmelden“ an. „Im Browser mit Discord fortfahren“
 öffnet die Anmeldung außerhalb der App. Die App wartet höchstens fünf Minuten auf die Antwort.
 Die Zustimmung bei Discord umfasst Identität, Mitgliedschaft und Beitritt zum BLECHTRIBE-Discord.
 Abbrechen beendet das Warten und widerruft den offenen Anmeldevorgang beim Server. Eine spätere
@@ -17,6 +17,18 @@ Nach erfolgreicher Anmeldung zeigt die Seite den Discord-Namen, das Profilbild u
 bestätigte Rolle. Jeder hat ein eigenes Konto. Ein Moderator ist nicht automatisch Administrator.
 Der Administrator wird über eine Liste von Discord-Kennungen in der Server-Konfiguration festgelegt;
 eine Einstellung im Browser kann diese Berechtigung nicht erteilen.
+
+„Mein Profil“ lädt den Entwurf des angemeldeten Kontos aus dem Kontodienst. Der Name kommt von
+Discord. Beim Speichern wird die Kurzbeschreibung mit bis zu drei Links und der gewählten
+Sichtbarkeit übertragen. Ein alter lokaler Entwurf wird beim Öffnen vorausgefüllt, wenn noch
+kein Profil auf dem Server gespeichert ist. Nach erfolgreichem Speichern wird die lokale Kopie
+entfernt.
+
+„Vorschau“ zeigt auch ungespeicherte Änderungen. „Besucheransicht“ lädt den gespeicherten Stand
+und bietet nach dem ersten Speichern einen Profil-Link. Besucher brauchen kein GELUMPE-Konto.
+Bei „Privat“ sehen sie nur den Namen. Bei „Öffentlich“ sehen sie auch Kurzbeschreibung und Links.
+Die Linkkarten stehen unter der Kurzbeschreibung, bei genügend Platz bis zu drei nebeneinander.
+Beim Löschen des Kontos werden das gespeicherte Profil und ein etwaiger lokaler Entwurf entfernt.
 
 Die Sitzung gilt höchstens 30 Tage ab Anmeldung. Benutzung und Neuladen verlängern diese Frist
 nicht. Beim Start stellt die App die Anmeldung wieder her und lässt Identität und Rechte erneut

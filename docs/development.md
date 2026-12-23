@@ -218,7 +218,7 @@ blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VS
 
 Den Firmware-Test dieser Datei (`fault-status`, er startet `tools/emu/script_cases.py`) führt kein CI-Job aus: `unit` setzt
 kein `E2_EMU_REQUIRED`, `npm run test:emu` nimmt die Datei nicht mit, und `firmware-check.yml` startet nur die Tests der
-Effektsammlung und der Startphase. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
+Effektsammlung, der Startphase und des Boot-Menüs. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
 Firmware, gemessen an Hacktribe, rot und blau):
 
 ```bash
@@ -415,7 +415,8 @@ und packt die App nach `src-tauri/target/release/bundle/`. PyInstaller kann nich
 Ziel wird auf seinem eigenen System gebaut, mit der Version aus `npm run release -- prepare`.
 `node tools/emu/sidecar-smoke.mjs` startet das gebaute Sidecar und schickt ihm eine Kurzprüfung mit
 zwei leeren Dateien: eine 400 heißt, `check.py` und alle Fälle sind mit eingefroren, eine 500 nennt das
-fehlende Modul. CI macht das nach jedem Sidecar-Build.
+fehlende Modul. Dazu verlangt es den Selbsttest des Dienstes und die Emulator-Schleife aus der mitgelieferten C-Bibliothek.
+CI macht das nach jedem Sidecar-Build.
 
 Eingefroren liegen alle Module flach im temporären Ordner `sys._MEIPASS` (unter Windows in `%LOCALAPPDATA%\Temp\_MEI...`).
 `Path(__file__).resolve().parents[2]` zeigt dort nicht aufs Repository, eine Datei aus `data/` oder `assets/` fehlt dann (so
@@ -427,7 +428,8 @@ Datendateien und jede Stelle, die `data/` oder `assets/` von `__file__` aus baut
 Kommandozeile am Gerät benutzt.
 
 Einmalig überall: Node 20+, Rust (`rustup`), `cargo install tauri-cli --version "^2" --locked`,
-Python 3.10+ (die venv und PyInstaller legt der Build selbst an).
+Python 3.10+ (die venv und PyInstaller legt der Build selbst an) und ein C-Compiler (`cc` oder `gcc`, sonst der aus `CC`) für die
+Schleife des Emulators ([Tempo des Emulators](emulator.md#tempo-des-emulators)).
 
 | System | Zusätzlich einmalig | Befehl | Datei |
 |---|---|---|---|
@@ -516,8 +518,13 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK; den Emulator startet `emulator_start` (`src-tauri/src/emulator.rs`, `EmulatorService.kt`), die
-Seite nutzt ihn noch nicht. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK. Den Emulator startet die Ein-Taste der gezeichneten Electribe über `emulator_start`
+(`src-tauri/src/emulator.rs`, `EmulatorService.kt`); endet er, sagt `emulator_ended`, warum.
+Im Hintergrund läuft er weiter; wer die App aus der Übersicht wischt, beendet ihn, Karte und Flash sichert er vorher. Sein
+Protokoll leert er ab 1 MB, das des Starts davor bleibt liegen; "Protokoll teilen" in den Einstellungen gibt beide an
+eine andere App. Unverschlüsseltes HTTP
+erlaubt `network_security_config.xml` nur zu 127.0.0.1. Die SD-Karte zeigt `CardProvider.kt` in der Dateien-App des
+Handys, nur lesbar, solange sie eingelegt ist. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
@@ -800,8 +807,10 @@ und Grenzen: [patcher.md](patcher.md), "Patch-Datei und bsdiff".
 
 **Geprüfte Kopien** (vor jedem Release mit geändertem Patch-Satz): `data/patches/verified.json` hält die SHA-256 von
 Eingabe und Ergebnis jeder Kopie, die den ganzen Check im Emulator (`tools/emu/check.py`) bestanden hat. Der Patcher
-überspringt die Prüfung für genau diese Kopien (Hacktribe für die blaue steht mit `"hardware": "blue"` darin, sie läuft
-im Emulator auf dem Flash der blauen), auf langsamen Rechnern dauert sie über eine Stunde. Jede andere Datei
+überspringt die Prüfung für genau diese Kopien, auf langsamen Rechnern dauert sie über eine Stunde. Hacktribe für die
+blaue steht mit `"hardware": "blue"` darin: ihre Kopie ist dieselbe wie die von Hacktribe, dort laufen alle Cases. Auf dem
+Flash der blauen laufen nur die Startszenarien, denn nur der Start ist anders (andere Kennung und damit andere
+Kartenordner, keine rote Sample-Bank). Jede andere Datei
 wird weiter ganz geprüft; eine Liste von einem alten Patch-Satz trifft nichts mehr und kostet nur die Zeit.
 
 Neu geschrieben wird sie in GitHub vom Workflow "Verify patches" (`.github/workflows/verify-patches.yml`). Er prüft den
@@ -815,19 +824,19 @@ oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow); sonst ist `patc
 Ein Entwurf (Draft) wird nie geprüft, auch dort ist `patches` nach dem ersten Job grün (Schritt `draft`). Die Prüfung
 läuft, sobald der PR als bereit markiert ist (`gh pr ready <n>`). Was dann läuft, hängt von der Basis ab:
 
-- **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien nur die Startszenarien (`check.py --quick`)
-  und die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
+- **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien die Startszenarien (`check.py --quick`), auf Hacktribe, rot und blau
+  dazu die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`
   weitergereicht). Welche das sind, sagt `tools/ci/verify-scope.mjs` mit einer festen Tabelle: `tools/emu/<x>_cases.py`
   ist `<x>_cases` (plus die Module, die daraus importieren), Assembler und Patch-JSON gehen an die Cases, die sie
   testen (etwa `script_remote.s` an `remote_cases`, `data/patches/dice*.json` an `dice_cases`). Der gemeinsame Kern
   (`script_vm.s`, `script_hooks.s`, `src/patch.mjs`, `src/hooks.mjs`, `machine.py`, `bootmap.py`, `check.py`) und jede
   Datei, die nicht in der Tabelle steht, heißt alle Case-Module. Geschrieben oder committet wird dabei nichts: ein
-  Eintrag in `verified.json` heißt immer "ganz geprüft". Der Preis: bricht ein Case außerhalb der zugeordneten Module,
+  Eintrag in `verified.json` heißt "ganz geprüft". Der Preis: bricht ein Case außerhalb der zugeordneten Module,
   sieht man das erst am Release-PR nach `main` oder beim vollständigen Freigabelauf. Die Tabelle hält
   `test/verify-scope.test.mjs` mit `check.py` in Einklang.
 - **Pull Request nach `main`** (der Release-PR aus `release/X.Y.Z` oder `develop`) und jede andere Basis: der ganze
   Check, danach committet der letzte Job die neue `verified.json` auf den Branch des Pull Requests.
-- **Push auf `develop`** (ein gemergter PR, der die Pfade ändert): alle Case-Module auf allen vier Dateien mit den
+- **Push auf `develop`** (ein gemergter PR, der die Pfade ändert): alle Case-Module auf Hacktribe, rot und blau mit den
   gespeicherten Task-Ergebnissen, geschrieben wird nichts. Der Lauf hält den Task-Cache von `develop` aktuell. Jeder
   gezielte PR-Lauf nach `develop` oder `release/*` lädt den neuesten Cache von `develop` und seinen eigenen und nimmt beide zusammen: ein neuer PR startet
   nicht kalt, und nach einem Merge von `develop` in den PR fehlen die neuen Ergebnisse von `develop` nicht. Gerechnet
@@ -886,13 +895,13 @@ und schreibt nichts.
 ### Verteilte Firmwareprüfung
 
 Die Workflows für Prüfung und Veröffentlichung benutzen gemeinsam
-`.github/workflows/firmware-check.yml`. Jede der vier Gerätevarianten wird standardmäßig in
-acht Teile aufgeteilt. Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
+`.github/workflows/firmware-check.yml`. Hacktribe, rot und blau werden standardmäßig in je
+acht Teile aufgeteilt, Hacktribe für die blaue ist ein einzelner Job (`quick hacktribe-blue`). Alle Jobs laufen auf den ARM-Runnern von GitHub (`ubuntu-24.04-arm`): dieselben Fälle brauchten
 dort 2:43, 4:34 und 4:38 min, auf x64 4:53, 5:34 und 5:58 min (gemessen). Die Runner sind verschieden schnell, viele
 kleine Teile halten den langsamsten kurz. Die Repositoryvariable `FIRMWARE_SHARDS` ändert diese Zahl;
 `FIRMWARE_MAX_PARALLEL` legt eine ausdrückliche Obergrenze für die gleichzeitig laufenden
-Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle acht Teile
-aller vier Varianten gleichzeitig.
+Rechenjobs fest. Ohne diese Vorgabe laufen bis zu 32 Teile parallel, also alle 24 Teile
+gleichzeitig.
 Ein neuer automatischer Lauf von `Verify patches` beendet den älteren Lauf derselben PR
 beziehungsweise desselben Push-Branches. PR- und Push-Ereignisse haben getrennte Gruppen.
 Andere PRs, manuell gestartete Prüfungen und manuell wiederholte Läufe bleiben unabhängig.
@@ -900,7 +909,9 @@ Der aufrufende Workflow steuert den Abbruch des gesamten Laufs; die gemeinsamen
 Firmwarejobs haben keine zusätzlichen Abbruchgruppen.
 Pro Rechenjob gelten vier Python-Worker. Die besondere Startprüfung läuft daneben auf drei
 eigenen Jobs für Hacktribe, rot und blau. Die Editor-Effektsammlung bekommt zwei weitere Jobs
-für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. So warten diese Prüfungen
+für Hacktribe und rot, wenn sie zur gewählten Fallauswahl gehört. Zwei weitere Jobs (`boot-chain`)
+laden zu Hacktribe oder rot auch das blaue Original und starten im Boot-Menü die blaue von der roten und die rote von der
+blauen, wenn `boot_menu_cases` zur Auswahl gehört. So warten diese Prüfungen
 weder auf die Hauptprüfung noch aufeinander.
 
 Die Aufgaben werden nach ihrer geschätzten Dauer absteigend sortiert und jeweils dem bisher

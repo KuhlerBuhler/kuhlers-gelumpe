@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -240,6 +241,56 @@ class ServiceTest(unittest.TestCase):
         self.emu.checker = broken
         self.assertEqual(self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)[0].status, 500)
         self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "failed")
+
+    def test_a_cancelled_check_ends_between_two_tasks_without_a_result(self):
+        self.assertEqual(self.request("POST", "/check/cancel")[1], {"state": "idle"}, "nothing runs, nothing happens")
+        begun = []
+
+        def checker(*args, boot_flash=None, progress=None):
+            for n in range(3):
+                begun.append(n)
+                if n == 1:
+                    self.assertEqual(self.request("POST", "/check/cancel")[0].status, 200)
+                progress({"total": 3, "done": n + 1})
+            return {"ok": True, "checks": []}
+
+        self.emu.checker = checker
+        r, body = self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertEqual((r.status, body), (200, {"ok": False, "cancelled": True, "checks": [], "changed": []}))
+        self.assertEqual(begun, [0, 1])
+        self.assertEqual(self.request("GET", "/check/progress")[1]["state"], "cancelled")
+        self.emu.checker = lambda *args, boot_flash=None, progress=None: progress({"total": 1}) or {"ok": True, "checks": []}
+        self.assertEqual(self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)[1]["ok"], True, "the next one runs again")
+
+    def test_in_the_app_the_device_waits_for_the_check_and_goes_on_after_it(self):
+        import bootcache
+        self.request("POST", "/firmware", body=bytes(VSB_SIZE))
+        self.request("POST", "/start", body=b"{}")
+        m, moved = self.machines[-1], {}
+
+        def steps_within(seconds):
+            before, end = m.steps, time.monotonic() + seconds
+            while m.steps == before and time.monotonic() < end:
+                time.sleep(0.01)
+            return m.steps - before
+
+        def checker(*args, boot_flash=None, progress=None):
+            time.sleep(0.2)
+            moved[self.emu.pause_for_check] = steps_within(0.3 if self.emu.pause_for_check else 20)
+            bootcache._memory[("test", "x")] = b"snapshot"
+            return {"ok": True, "checks": []}
+
+        self.addCleanup(bootcache.forget)
+        self.emu.checker = checker
+        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertIn(("test", "x"), bootcache._memory)
+        self.emu.pause_for_check = True
+        self.request("POST", "/check", body=bytes(VSB_SIZE) * 2)
+        self.assertGreater(moved[False], 0, "on the desktop it runs on")
+        self.assertEqual(moved[True], 0)
+        self.assertEqual(bootcache._memory, {})
+        self.assertGreater(steps_within(20), 0)
+        self.assertEqual(self.emu.status["state"], "running")
 
     def test_uploads_are_checked_before_anything_runs(self):
         r, body = self.request("POST", "/firmware", body=b"\0" * 100)
@@ -1055,18 +1106,33 @@ class AnnounceTest(unittest.TestCase):
 class EmbeddedTest(unittest.TestCase):
     """The service inside the Android app: no compiler, no multiprocessing, a home folder of its own."""
 
-    # as the app's starter does it: main() is called, the file is not run as a script
+    def test_a_log_past_its_limit_is_emptied_and_written_on(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "emu.log"
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+            os.write(fd, b"x" * 100)
+            server_module.watch_log(fd, 100, step=0.01)
+            time.sleep(0.1)
+            self.assertEqual(path.stat().st_size, 100, "at the limit it stays")
+            os.write(fd, b"y")
+            deadline = time.monotonic() + 20
+            while b"geleert" not in path.read_bytes() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            os.write(fd, b"weiter")
+            self.assertEqual(path.read_text(), "Protokoll geleert, es war 101 Bytes groß\nweiter")
+
+    # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
     START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
              "import server; server.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
 
-    def start(self, tmp, idle):
+    def start(self, tmp, idle, before=""):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GELUMPE_", "E2_"))}
         env |= {"HOME": tmp, "TMPDIR": tmp, "CC": "/no/compiler", "GELUMPE_EMBEDDED": "1", "GELUMPE_JOBS": "1", "E2_EMU_TOKEN": TOKEN,
                 "GELUMPE_SD_DIR": f"{tmp}/sd", "GELUMPE_FLASH_DIR": f"{tmp}/flash", "GELUMPE_CACHE_DIR": f"{tmp}/cache"}
-        proc = subprocess.Popen([sys.executable, "-c", self.START, str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
+        proc = subprocess.Popen([sys.executable, "-c", self.START.replace("sys.exit(", before + "sys.exit("), str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.kill)
@@ -1095,7 +1161,7 @@ class EmbeddedTest(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("ok", body["selftest"])
             if body["selftest"]["ok"]:
-                self.assertEqual(body["helpers"], {"arm_tick": "python", "blackfin_channel": "python"})
+                self.assertEqual(body["helpers"], {"arm_core": "python", "arm_tick": "python", "blackfin_channel": "python"})
             for wrong, code in (({"token": None}, 401), ({"token": "x"}, 401), ({"origin": "https://example.com"}, 403)):
                 c, answer = self.get(**wrong)
                 c.close()
@@ -1105,6 +1171,22 @@ class EmbeddedTest(unittest.TestCase):
             out = proc.communicate(timeout=30)[0]
             self.assertEqual(proc.returncode, 0, out)
             self.assertNotIn(TOKEN, out)
+
+    def test_a_second_stop_does_not_break_off_the_save(self):
+        slow = ("import time; stop = server.Emulator.stop; "
+                "server.Emulator.stop = lambda emu: (print('SAVING', flush=True), time.sleep(2), stop(emu), print('SAVED', flush=True)); ")
+        for stop in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(stop), tempfile.TemporaryDirectory() as tmp:
+                proc = self.start(tmp, 60, slow)
+                self.ready()
+                proc.send_signal(stop)
+                for line in proc.stdout:
+                    if "SAVING" in line:
+                        break
+                proc.send_signal(stop)
+                out = proc.communicate(timeout=30)[0]
+                self.assertIn("SAVED", out)
+                self.assertEqual(proc.returncode, 0, out)
 
     def test_it_ends_when_idle_but_not_while_a_page_listens(self):
         with tempfile.TemporaryDirectory() as tmp:

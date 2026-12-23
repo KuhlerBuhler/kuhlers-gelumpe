@@ -3,7 +3,8 @@
 ; in the list, starts the firmware from flash. Nothing here writes the flash: the next power-on starts the firmware from flash.
 ; Every error before the running image is overwritten (no card, no folder, no file, a read error, a file that is not a sampler
 ; firmware of 0x200100 bytes, an image whose vectors differ from the running one) shows a line for 1.5 s and the start goes on.
-; Both builds take only the Sampler's head. The red builds compare the image's first 0x80 bytes with the running one, the blue
+; Both builds take the Sampler's head. A file with the blue's head goes to bm_blue: the red builds change it in RAM and start it
+; with its sounds from the card (script_bootblue.s), the blue refuses it. The red builds compare the image's first 0x80 bytes with the running one, the blue
 ; (MG_BLUE 1) the first 0x78: the word at 0x78 calls the build's main and differs between the blue and the Sampler builds, so the
 ; blue BLECH starts a red BLECH file (on a red device running the blue, the way back without an update). Both leave out the IRQ
 ; vector's literal at 0x34: the reset path writes it at address 0, which on the device is 0xC0000000 (bm_same).
@@ -421,8 +422,12 @@ bm_path_name:
     mov r2, #0x28
     bl bm_same
     cmp r0, #0
-    ldreq r0, =bm_t_kind
-    beq bm_load_out
+    bne bm_load_image
+    bl bm_blue                  ; the red builds start a blue file too (script_bootblue.s): r0 = 0 ready, else the message
+    cmp r0, #0
+    beq bm_go
+    b bm_load_out
+bm_load_image:
     ldr r0, =BM_BUF+0x100       ; vectors and reset path as in the running image; the blue stops in front of the call of main
     ldr r1, =BM_IMAGE
     mov r2, #0x80-8*MG_BLUE
