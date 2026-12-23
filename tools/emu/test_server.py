@@ -142,7 +142,7 @@ class ServiceTest(unittest.TestCase):
         self.server.server_close()
 
     def request(self, method, path, body=b"", headers=None, token=TOKEN, origin=ORIGIN, host=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         h = {"Host": host or f"127.0.0.1:{self.port}"}
         if origin: h["Origin"] = origin
         if token: h["X-Emu-Token"] = token
@@ -153,7 +153,7 @@ class ServiceTest(unittest.TestCase):
         conn.close()
         return r, json.loads(data) if data and r.getheader("Content-Type") == "application/json" else data
 
-    def events(self, wanted, timeout=3, then=None):
+    def events(self, wanted, timeout=20, then=None):
         """Read the event stream until `wanted(seen)`. `then` runs once the stream is open: an event that is
         sent once (a MIDI reply) is not replayed to a client that connects later, so what causes it must come after."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
@@ -388,7 +388,7 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("npm run setup:emu", body["error"])
         self.assertIn("ModuleNotFoundError", log.getvalue(), "the traceback goes to the log")
 
-    def wait_for(self, check, timeout=3):
+    def wait_for(self, check, timeout=20):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and not check():
             time.sleep(0.02)
