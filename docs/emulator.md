@@ -135,7 +135,9 @@ venv in `tools/emu/.venv`, sonst `python3`. Der Dienst hört nur auf
 `http://127.0.0.1:8737/#emu=8740:<Schlüssel>` aus. Der Link öffnet den
 Bereich "Emulator" verbunden; der Schlüssel bleibt nur in diesem Tab. Dort die
 VSB wählen und die Electribe einschalten: Die Firmware läuft in Gerätezeit,
-nie schneller als das Gerät, und das Display erscheint live. Andere Seite oder
+nie schneller als das Gerät, und das Display erscheint live. Nur der Start läuft voraus: Die ersten
+0,6 s Gerätezeit (`START_S` in `server.py`) rechnet der Dienst viel langsamer als das Gerät, solange bleibt das
+Display dunkel, danach spielt er Display, Licht und LEDs im Takt des Geräts ab. Andere Seite oder
 anderer Port: `npm run emu -- --page http://127.0.0.1:9000 --port 8741`.
 
 Der Dienst nimmt nur Anfragen mit dem Schlüssel und von der Editor-Seite an,
@@ -456,8 +458,8 @@ fest an oder aus. Ausschalten macht das Licht dunkel.
 
 Der Dienst schickt das als Ereignis `backlight`, `[rot, grün, blau]` je 0 bis 255
 (Rot auf 5 von 16 ist `[80, 0, 0]`), bei jeder Änderung und beim Verbinden. Bevor
-die Firmware einen der Pins zum ersten Mal schreibt, und bei einer Maschine ohne
-Licht-Modell, ist es `null`. Die Seite multipliziert beide LCD-Farben je Kanal
+die Firmware einen der Pins zum ersten Mal schreibt, ist es dunkel (`[0, 0, 0]`), bei einer
+Maschine ohne Licht-Modell `null`. Die Seite multipliziert beide LCD-Farben je Kanal
 mit dem Licht: Weiß (Werkszustand) lässt die Theme-Farben, wie sie sind, ein
 gedimmtes Rot färbt die hellen Bildpunkte dunkelrot, Licht aus macht das ganze
 Display schwarz. Bei `null`, im Fake-Start ohne Firmware und beim Spiegeln eines

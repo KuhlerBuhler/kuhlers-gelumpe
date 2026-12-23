@@ -95,9 +95,8 @@ class LightMachine(FakeMachine):
         super().run_until(seconds)
         if self.steps < 2 or not self.powered:
             return
-        for at in range(start, self.time_ns, 8_000_000):
-            self.backlight.write(at, 0)
-            self.backlight.write(at + 5_500_000, 0x08)
+        for at in range(start - start % 500_000 + 500_000, self.time_ns + 1, 500_000):
+            self.backlight.write(at, 0x08 if at % 8_000_000 >= 5_500_000 else 0)
 
     def send(self, msg):
         super().send(msg)
@@ -142,7 +141,7 @@ class ServiceTest(unittest.TestCase):
         self.server.server_close()
 
     def request(self, method, path, body=b"", headers=None, token=TOKEN, origin=ORIGIN, host=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
         h = {"Host": host or f"127.0.0.1:{self.port}"}
         if origin: h["Origin"] = origin
         if token: h["X-Emu-Token"] = token
@@ -153,7 +152,7 @@ class ServiceTest(unittest.TestCase):
         conn.close()
         return r, json.loads(data) if data and r.getheader("Content-Type") == "application/json" else data
 
-    def events(self, wanted, timeout=3, then=None):
+    def events(self, wanted, timeout=20, then=None):
         """Read the event stream until `wanted(seen)`. `then` runs once the stream is open: an event that is
         sent once (a MIDI reply) is not replayed to a client that connects later, so what causes it must come after."""
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
@@ -258,7 +257,7 @@ class ServiceTest(unittest.TestCase):
         self.assertEqual((len(m.payload), m.flash), (VSB_SIZE - 0x100, None))
 
     def test_streams_the_display_light_colour(self):
-        """Nothing known before the firmware drives the light (the page keeps its colours), then red at 5 of 16 as the eye sees it,
+        """Dark before the firmware drives the light, then red at 5 of 16 as the eye sees it,
         and dark once the power is gone."""
         def factory(payload, flash):
             m = LightMachine(payload, flash)
@@ -269,7 +268,7 @@ class ServiceTest(unittest.TestCase):
         self.request("POST", "/firmware", body=bytes(VSB_SIZE))
         self.request("POST", "/start", body=b"{}")
         seen = self.events(lambda s: [80, 0, 0] in s.get("backlight", []))
-        self.assertIsNone(seen["backlight"][0])
+        self.assertEqual(seen["backlight"][0], [0, 0, 0])
         self.assertIn([80, 0, 0], seen["backlight"])
         self.emu.inputs.put([6, 0, 0, 0, 0])        # the firmware lets go of the power hold
         seen = self.events(lambda s: s.get("backlight", [None])[-1] == [0, 0, 0])
@@ -365,7 +364,48 @@ class ServiceTest(unittest.TestCase):
         time.sleep(0.5)
         self.request("POST", "/stop")
         device_s = self.machines[0].time_ns / 1e9
-        self.assertLessEqual(device_s, time.monotonic() - start + 0.05)
+        self.assertLessEqual(device_s, time.monotonic() - start + server_module.START_S + 0.05, "only the start runs ahead")
+
+    def test_a_slow_start_is_shown_at_the_pace_of_the_device(self):
+        """The first steps of a firmware take the emulator far longer than the device: nothing is shown until START_S of device time
+        have run, then every picture comes at its device time, the main screen's flag with it, and a page that opens meanwhile sees
+        a dark display."""
+        class SlowMachine(LightMachine):
+            def run_until(self, seconds):
+                super().run_until(seconds)
+                if self.steps <= 15:
+                    time.sleep(0.03)
+
+        def factory(payload, flash):
+            m = SlowMachine(payload, flash)
+            m.boot_after = 20
+            self.machines.append(m)
+            return m
+
+        self.emu.factory = factory
+        page = self.emu.subscribe()
+        self.emu.load_firmware(bytes(VSB_SIZE))
+        self.emu.start()
+        late = self.emu.subscribe()
+        shown, booted, deadline = {}, None, time.monotonic() + 20
+        while len(shown) < 28 and time.monotonic() < deadline:
+            kind, data = page.get(timeout=20)
+            now = time.monotonic()
+            if kind == "display":
+                step = base64.b64decode(data)[0]
+                if not shown:
+                    self.assertGreaterEqual(self.machines[0].time_ns, server_module.START_S * 1e9)
+                shown[step] = now
+            elif kind == "status" and data["booted"] and booted is None:
+                booted = len(shown)
+        first = shown[1]
+        self.assertEqual(list(shown), list(range(1, 29)), "every picture, in order")
+        for step, at in shown.items():
+            self.assertGreaterEqual(at - first, (step - 1) * 0.02 - 0.015, f"picture {step} is early")
+        self.assertIn(booted, (19, 20), "the main screen is reported when it shows")
+        kinds = [late.get(timeout=1) for _ in range(2)]
+        self.assertEqual(kinds[0][0], "status")
+        self.assertEqual(kinds[1], ("backlight", [0, 0, 0]))
 
     def test_a_missing_unicorn_is_named_instead_of_dropping_the_request(self):
         def missing(payload, flash):
@@ -388,7 +428,7 @@ class ServiceTest(unittest.TestCase):
         self.assertNotIn("npm run setup:emu", body["error"])
         self.assertIn("ModuleNotFoundError", log.getvalue(), "the traceback goes to the log")
 
-    def wait_for(self, check, timeout=3):
+    def wait_for(self, check, timeout=20):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline and not check():
             time.sleep(0.02)

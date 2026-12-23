@@ -21,15 +21,35 @@ def pwm(light, start_ms, periods, edges, period_ms=8):
 
 
 class BacklightTest(unittest.TestCase):
-    def test_nothing_is_known_before_the_firmware_drives_the_pins(self):
-        self.assertIsNone(Backlight().levels(5 * MS))
+    def test_dark_before_the_firmware_drives_the_pins(self):
+        self.assertEqual(Backlight().levels(5 * MS), [0, 0, 0])
+
+    def test_the_start_dims_without_a_colour_of_its_own(self):
+        """The pins of a start with POWER SAVE on, as the emulator runs it (Hacktribe with BLECH): white at 63 ms, from 118 ms red and
+        green in turn for 1 ms, white again at 291 ms. The one long period before and after is no PWM: it must not light the
+        display green or purple."""
+        light, seen = Backlight(), []
+        edges = [(63, R | G | B), (118, R), (119, 0)]
+        for n in range(6):
+            edges += [(136 + 27 * n, G), (137 + 27 * n, 0), (154 + 27 * n, R), (155 + 27 * n, 0)]
+        edges = [e for e in edges if e[0] < 291] + [(291, R | G | B)]
+        for t in range(0, 400, 1):
+            while edges and edges[0][0] <= t:
+                at, pins = edges.pop(0)
+                light.write(at * MS, pins)
+            seen.append(light.levels(t * MS))
+        self.assertEqual(seen[60], [0, 0, 0])
+        self.assertEqual(seen[100], [255, 255, 255])
+        self.assertLess(max(max(s) for s in seen[150:290]), 30, "dimmed")
+        self.assertEqual(seen[322], [255, 255, 255])
+        self.assertLess(max(max(s) - min(s) for s in seen), 30, "never a colour")
 
     def test_plain_pins_are_full_or_dark(self):
         light = Backlight()
         light.write(0, R | G | B)
         self.assertEqual(light.levels(500 * MS), [255, 255, 255], "stock: white")
         light.write(500 * MS, G)
-        self.assertEqual(light.levels(510 * MS), [0, 255, 0])
+        self.assertEqual(light.levels(531 * MS), [0, 255, 0])
 
     def test_a_pwm_level_is_its_share_of_the_period(self):
         """Red at 5 of 16 as the emulator runs it: on 5.5 ms into each 8 ms period, off at its end (2.5 ms lit)."""
