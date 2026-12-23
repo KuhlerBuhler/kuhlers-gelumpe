@@ -80,7 +80,8 @@ Satz und Wort. Geschrieben wird immer in den Sektor, in dem die neuere Kopie nic
 also nur die ältere, die neuere bleibt ganz. Beim Start liest `menu_flash_read` beide Sektoren, prüft Version, Kennung, beide
 CRCs und den Satz selbst wie eine Datei (`menu_record_check`) und nimmt die neuere gültige (16-Bit-Abstand, zählt über den
 Überlauf). Den Stand des Flash merkt sich die Laufzeit auch dann, wenn die Karte gewinnt, damit ein späteres Schreiben die ältere
-Kopie überschreibt.
+Kopie überschreibt. Eine Kopie mit einer Version über 6 liest sie wie Version 6 (Fälle `menu:settings_newer_*`); das nächste
+Speichern schreibt sie auch ohne Änderung neu, in der Version, die BLECHTRIBE selbst schreibt.
 
 Geschrieben wird wie mit Karte: `autosave_leave` beim Verlassen des BLECH-Menüs, wenn sich die Prüfsumme der Einstellungen
 (`menu_settings_crc`) seit dem Betreten geändert hat und AUTO SAVE an ist, ruft `menu_settings_save`; ohne Karte und ohne Sperre
