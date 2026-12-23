@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Assemble the command-task worker with its private reader and WAV writer."""
 from pathlib import Path
 from .arm import assemble

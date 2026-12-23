@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Assemble the task-context recording reader and capture command adapter."""
 from pathlib import Path
 from .arm import assemble

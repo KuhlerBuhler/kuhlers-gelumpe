@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Native recording controller and its task-owned reader/writer."""
 from pathlib import Path
 from . import recording_service

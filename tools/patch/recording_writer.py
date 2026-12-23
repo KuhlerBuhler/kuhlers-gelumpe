@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Assemble the native recording file writer without firmware data."""
 from pathlib import Path
 from .arm import assemble

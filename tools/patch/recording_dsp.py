@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Build the sampler's DSP recording tap from own Blackfin source (the synth's is in blue_resampling_dsp.py).
 
 The user's VSB is only read to locate and authenticate the replaced ranges.

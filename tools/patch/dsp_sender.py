@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Builds the dsp-sender patch: Korg's DSP host-port sender in fewer instructions, with the same bus accesses
 (docs/messungen/2026-11-29-dsp-sender.md).
 
