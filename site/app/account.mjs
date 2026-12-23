@@ -4,7 +4,7 @@ import { toast } from "./toast.mjs";
 import { ACCOUNT_CONFIG } from "./account-config.mjs";
 import { createAccountClient } from "./account-client.mjs";
 
-export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {} } = {}) {
+export function accountPage(root, { client = createAccountClient({ config: ACCOUNT_CONFIG }), onState = () => {}, onDelete = () => {} } = {}) {
   let busy = false, loginUrl = "", polling = false, revision = 0;
   const button = (id, key, run, danger = false) => el("button", { id, type: "button", className: `btn${danger ? " danger" : ""}`, textContent: t(key), disabled: busy, onclick: run });
   function errorToast(error) {
@@ -51,7 +51,11 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   }
   async function remove() {
     if (!window.ui?.confirm || !(await window.ui.confirm({ title: t("account.deleteTitle"), text: t("account.deleteText"), confirmLabel: t("account.delete"), danger: true }))) return;
-    await act(() => client.deleteAccount());
+    const id = client.session()?.user.id;
+    await act(async () => {
+      await client.deleteAccount();
+      if (id) onDelete(id);
+    });
   }
   function render() {
     const session = client.session();
@@ -88,5 +92,5 @@ export function accountPage(root, { client = createAccountClient({ config: ACCOU
   globalThis.document?.addEventListener("visibilitychange", () => { if (!document.hidden) void restore(); });
   render();
   void restore();
-  return { opened: restore, login, logout };
+  return { opened: restore, login, logout, user: () => client.session()?.user };
 }
