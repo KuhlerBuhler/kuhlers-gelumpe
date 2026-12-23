@@ -357,4 +357,5 @@ Mit dem neuen Stand startet der Reset im ersten Durchlauf und braucht für
 Hall und Delay rund 3020 Durchläufe; im gekoppelten Start von ARM und DSP
 löscht die laufende Hauptschleife einen ausgeschalteten Part innerhalb einer
 Sekunde. Am Gerät (rot, Hacktribe mit BLECH) kommt das alte Echo mit dem
-neuen Stand nicht mehr zurück.
+neuen Stand nicht mehr zurück. Ein volles Pattern mit schweren
+Insert-Effekten lief dort rund eine Minute ohne hörbare Aussetzer.
