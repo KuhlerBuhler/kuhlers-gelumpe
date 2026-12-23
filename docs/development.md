@@ -195,6 +195,17 @@ Tests, die auf einem echten Flash-Abbild aufsetzen, gibt es `E2_FLASH`. In CI st
 blaue Datei, schlägt sein erster Test fehl; das ist kein Regress. Dafür `E2_VSB` auf die Hacktribe-Datei stellen und
 `E2_STOCK_VSB` und `E2_BLUE_VSB` für die anderen nehmen.
 
+Den Firmware-Test dieser Datei (`fault-status`, er startet `tools/emu/script_cases.py`) führt kein CI-Job aus: `unit` setzt
+kein `E2_EMU_REQUIRED`, `npm run test:emu` nimmt die Datei nicht mit, und `firmware-check.yml` startet nur die Tests der
+Effektsammlung und der Startphase. `npm run test:local` nimmt ihn mit. Allein je Firmware starten (rund 4 Minuten je
+Firmware, gemessen an Hacktribe, rot und blau):
+
+```bash
+E2_EMU_REQUIRED=1 E2_VSB=<original> node --test --test-name-pattern fault-status test/script-runtime.test.mjs
+```
+
+Anders als der erste Test der Datei nimmt dieser jede der drei 2.02 als `E2_VSB` (gemessen).
+
 Browsertests mit Animation oder Hänger-Wächter (`test/e2e/background.e2e.mjs`, `discord.e2e.mjs`) pausieren die Uhr:
 `page.clock.install({ time })` allein lässt die Zeit real weiterlaufen, und auf einem ausgelasteten Rechner löst ein
 echtes spätes Bild den Wächter aus. Mit `page.clock.pauseAt(...)` steht die Uhr zwischen den Schritten, `runFor` und
@@ -407,6 +418,15 @@ System. Die Dateien liegen danach als Artefakte am Lauf; schlägt ein Build oder
 letzte Job sie wieder, damit aus einem roten Lauf nichts veröffentlicht wird. Rust-Abhängigkeiten und das eingefrorene
 Sidecar kommen aus dem Cache von GitHub, solange sich ihre Quellen nicht geändert haben; ein Cache, der
 sieben Tage nicht benutzt wurde, ist weg, dann dauert der nächste Lauf länger.
+Gespeichert werden der Rust- und der Sidecar-Cache nur von Läufen auf `develop` und `main`; ein Pull Request liest sie,
+speichert aber keinen eigenen. Der Job `check` von "Build apps" und `native-midi` in "Test" teilen sich den Rust-Cache
+(`shared-key: tauri`). Ein neues `Cargo.lock` oder eine neue Toolchain legt einen neuen Cache an; der Job `prune-caches`
+in "Test" (`tools/ci/cache-prune.mjs`) löscht nach jedem Push auf `develop` und `main` die ersetzten, damit GitHubs Grenze
+von 10 GB nicht die neuesten verdrängt.
+
+Die Checks eines Pull Requests starten "Build apps" nicht. Einen Branch damit prüfen:
+`gh workflow run build-apps.yml --ref <branch> -f version=<X.Y.Z> -f macos=false` (Version `X.Y.Z` oder `X.Y.Z-beta.N`,
+siehe `tools/set-version.mjs`).
 
 Für MIDI braucht das Linux-Paket zur Laufzeit ALSA (`libasound.so.2`, auf Debian und Ubuntu
 das Paket `libasound2` beziehungsweise `libasound2t64`). Das deb-Paket nennt die Abhängigkeit;
@@ -755,8 +775,9 @@ jede Datei in einem eigenen Job nebeneinander, und schreibt die Einträge in ein
 
 Er startet bei jedem Pull Request, damit der Check `patches` immer erscheint und "Automerge" auf ihn warten kann.
 Geprüft wird nur, wenn der PR den Patch-Satz (`data/patches/`), etwas, das `verify-patches.mjs` lädt, `tools/patch/`
-oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow); sonst ist `patches` nach dem ersten Job grün. Was
-dann läuft, hängt von der Basis ab:
+oder `tools/emu/` ändert (die Pfade unter `push:` im Workflow); sonst ist `patches` nach dem ersten Job grün.
+Ein Entwurf (Draft) wird nie geprüft, auch dort ist `patches` nach dem ersten Job grün (Schritt `draft`). Die Prüfung
+läuft, sobald der PR als bereit markiert ist (`gh pr ready <n>`). Was dann läuft, hängt von der Basis ab:
 
 - **Pull Request nach `develop` oder `release/*`** (Feature-Branches): auf allen vier Dateien nur die Startszenarien (`check.py --quick`)
   und die Case-Module, die zu den geänderten Dateien gehören (`verify-patches.mjs --cases`, an `check.py --cases`

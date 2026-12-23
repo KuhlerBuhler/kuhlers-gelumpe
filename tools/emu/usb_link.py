@@ -47,7 +47,12 @@ class Line:
                 return list(self.queue.pop(0))
             if self.m.time_ns >= end:
                 return None
+            before = self.m.time_ns
             self.dev.run(min(poll, (end - self.m.time_ns) / 1e9))
+            # A rest shorter than the float clock can step (1.9e-15 s at 15.25 s: run_until's target rounds back onto time_ns)
+            # or a device that stopped lets no time pass; the wait ends there instead of looping forever.
+            if self.m.time_ns == before:
+                end = before
 
     def ask(self, message):
         self._poll()

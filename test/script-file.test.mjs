@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { API_BY_NAME, BUDGET, CARD_READS, ERROR, SCRIPT_GIF, SCRIPT_MEDIA } from "../data/script/contract.mjs";
+import { API_BY_NAME, BUDGET, CARD_READS, ERROR, FIRMWARE_WRITES, SCRIPT_GIF, SCRIPT_MEDIA } from "../data/script/contract.mjs";
 import { PRESETS } from "../data/script/presets.mjs";
 import { KEY_NAMES } from "../data/script/names.mjs";
 import { compile, formatError } from "../src/script/compiler.mjs";
@@ -488,5 +488,27 @@ korg.onEvent("frame", () => { got = korg.file.picture(pic, 0, 0, 0); korg.file.f
   const many = run(`const pic = new Array(1024);
 korg.onEvent("frame", () => { for (let i = 0; i < 10; i = i + 1) { korg.file.picture(pic, 0, 0, 0); } });`);
   assert.equal(many.state, "disabled", `90 ms of card reads in one frame, ${CARD_READS.cardMs} ms left out`);
+  assert.equal(many.fault.name, "TIME");
+});
+
+test("a firmware write does not count against the frame budget, up to FIRMWARE_WRITES.writeMs a frame", () => {
+  let ms = 0;
+  const api = Object.fromEntries(FIRMWARE_WRITES.calls.map(name => [name, () => { ms += 6; return 0; }]));
+  const run = source => {
+    const rt = new ScriptRuntime({ api, now: () => ms });
+    const r = compile(source, { name: "budget" });
+    assert.ok(r.ok, r.errors?.map(formatError).join("\n"));
+    assert.ok(rt.add(r.blob).ok);
+    for (let i = 0; i < 30; i++) rt.frame();
+    return rt.status().scripts[0];
+  };
+  // hartBlech hands a knob to the firmware; on a busy pattern the firmware's knob path took longer than the frame budget
+  const knob = run(`let v = 0; korg.onEvent("frame", () => { v = (v + 7) & 255; korg.knob(9, v); });`);
+  assert.equal(knob.state, "armed", "6 ms in the firmware's knob path in each frame, 5 ms budget");
+  assert.equal(knob.slowHandlers, 0, `nothing over ${BUDGET.handlerWarnMs} ms`);
+  const few = run(`korg.onEvent("frame", () => { korg.tempo(1200); korg.part(1); korg.mute(2, 1); });`);
+  assert.equal(few.state, "armed", "18 ms of firmware writes in each frame");
+  const many = run(`let v = 0; korg.onEvent("frame", () => { for (let i = 0; i < 10; i = i + 1) { v = v + 1; korg.knob(0, v & 255); } });`);
+  assert.equal(many.state, "disabled", `60 ms of firmware writes in one frame, ${FIRMWARE_WRITES.writeMs} ms left out`);
   assert.equal(many.fault.name, "TIME");
 });

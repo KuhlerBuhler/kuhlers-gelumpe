@@ -9,13 +9,13 @@
  * Tables of OPCODE_SLOTS entries are indexed by opcode; slots at and above
  * OPCODE_COUNT are zero, the VM refuses those opcodes before it looks them
  * up. API entries are API_ENTRY_SIZE bytes, indexed by id up to the highest id:
- *   +0 present, +1 argc, +2 fuel for each slot of an array argument, +3 cost, +4 u32 event mask (bit = event id),
+ *   +0 flags (bit 0 present, API_FIRMWARE_WRITE a call of FIRMWARE_WRITES), +1 argc, +2 fuel for each slot of an array argument, +3 cost, +4 u32 event mask (bit = event id),
  *   +8 text mask (bit i: argument i is a text), +9 array mask (bit i: argument i is an array), +10 u16 since,
  *   +12 u32 glue pointer (0 here),
  *   +16 i32 min x4, +32 i32 max x4.
  */
 import {
-  FORMAT_VERSION, API_VERSION, MAGIC, LIMITS, HEADER, SECTION, OPCODES, OPCODE_COUNT, EVENTS, API, ERRORS, BUDGET, CARD_READS, SCRIPT_ENTRY, SCRIPT_STATE, TIMER3, TIMERS,
+  FORMAT_VERSION, API_VERSION, MAGIC, LIMITS, HEADER, SECTION, OPCODES, OPCODE_COUNT, EVENTS, API, ERRORS, BUDGET, CARD_READS, FIRMWARE_WRITES, SCRIPT_ENTRY, SCRIPT_STATE, TIMER3, TIMERS,
   BLOCK_FLAGS, SCRIPT_CONTROL, SCRIPT_PHASE, SCRIPT_EVENT_RECORD, SCRIPT_LED, SCRIPT_LED_VALID, SCRIPT_DISPLAY, SCRIPT_GIF, SCRIPT_DATA_FILE, SCRIPT_MEDIA, SAMPLE_INFO, SCRIPT_KNOBS, SCRIPT_APPS, PATTERN_FIELDS, PART_FIELDS, PART_WRITES, PATTERN_WRITES, PATTERN_FIELD_KINDS, PATTERN_PARTS, PATTERN_STEPS, STORE, ARCHIVE, DESC_TRAILER, CARD_STATUS,
 } from "../../data/script/contract.mjs";
 import { FONT } from "../../data/script/font.mjs";
@@ -26,6 +26,8 @@ const ERROR_NAME_SIZE = 16;
 const GLYPH_BYTES = 5;
 export const API_ENTRY_SIZE = 48;
 export const API_SINCE_OFFSET = 10;
+/** Bit of the first byte of an API entry (whose bit 0 says the entry is there): a call of FIRMWARE_WRITES, the VM runs its glue through write_timed. */
+export const API_FIRMWARE_WRITE = 2;
 export const FLOWS = ["next", "jump", "branch", "call", "end"];
 export const OPERAND_KINDS = ["none", "byte", "const", "string", "var", "arrayBase", "arrayLength", "target", "argc", "api"];
 /** Value in the pop table for "taken from the argc operand". */
@@ -42,7 +44,7 @@ export function apiTable(entries = API) {
     if (a.cost > 255) throw new RangeError(`${a.name}: cost ${a.cost} does not fit a byte`);
     if (!Number.isInteger(a.since) || a.since < 1 || a.since > 65535) throw new RangeError(`${a.name}: since ${a.since} does not fit a version word`);
     const o = a.id * API_ENTRY_SIZE;
-    out[o] = 1;
+    out[o] = 1 | (FIRMWARE_WRITES.calls.includes(a.name) ? API_FIRMWARE_WRITE : 0);
     out[o + 1] = a.args.length;
     if (!Number.isInteger(a.perItem ?? 0) || a.perItem < 0 || a.perItem > 255) throw new RangeError(`${a.name}: perItem ${a.perItem} does not fit a byte`);
     out[o + 2] = a.perItem ?? 0;
@@ -135,6 +137,8 @@ export function asmInclude() {
   eq("SCRIPT_TIMER_TICKS_PER_MS", TIMER3.hz / 1000);
   eq("SCRIPT_FRAME_TICKS", Math.round(BUDGET.frameMs * TIMER3.hz / 1000));
   eq("SCRIPT_CARD_TICKS", Math.round(CARD_READS.cardMs * TIMER3.hz / 1000));
+  eq("SCRIPT_WRITE_TICKS", Math.round(FIRMWARE_WRITES.writeMs * TIMER3.hz / 1000));
+  eq("SCRIPT_API_FIRMWARE_WRITE", API_FIRMWARE_WRITE);
   eq("SCRIPT_ENTRY_SIZE", SCRIPT_ENTRY.size);
   for (const f of SCRIPT_ENTRY.fields) eq(`SCRIPT_ENTRY_${sym(f.name)}`, f.offset);
   for (const [name, value] of Object.entries(SCRIPT_STATE)) eq(`SCRIPT_STATE_${name}`, value);

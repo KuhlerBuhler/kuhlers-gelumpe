@@ -25,6 +25,7 @@ ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 sys.path.insert(0, str(Path(__file__).parent))
 
+import unicorn  # noqa: E402
 import cardstore  # noqa: E402
 import fat32  # noqa: E402
 import load_bar as spec  # noqa: E402
@@ -288,7 +289,7 @@ def case_bar(payload, flash):
     """Blechy draws the line, the percent counts up with the bytes read, the finale from 95, at most 20 pictures a second, the
     display stays dark, no frame shows the window; the loader is no slower than without the patch."""
     out = []
-    run = Run(payload, flash)
+    run = Run(payload, flash, limit=15.0)     # the overlay plays the rest of the animation over the main screen (about 8 s here)
     ref = Run(payload, flash, KILL)
     off = Run(without_overlay(payload), flash)
     frames, first, bad = mismatches(run)
@@ -566,28 +567,56 @@ def synthaddr_is_synth(payload):
     return synthaddr.is_synth(payload)
 
 
+def flash_writes(flash):
+    """Counts what is erased in the flash ({"erase": [(address, size)]}) and how many bytes are programmed ("bytes")."""
+    ops, erase, byte = {"erase": [], "bytes": 0}, flash.erase, flash.byte
+
+    def erase_(size):
+        ops["erase"].append((flash.addr & ~(size - 1), size))
+        return erase(size)
+
+    def byte_(b, *now):
+        if flash.cmd == 0x02 and flash.wel and len(flash.buf) >= 3:
+            ops["bytes"] += 1
+        return byte(b, *now)
+
+    flash.erase, flash.byte = erase_, byte_
+    return ops
+
+
 def case_power_while_loading(payload, flash):
     """The power key while the samples load (device 25.10.: held 30 s, the device stayed on): the panel's report of the key does
     not come in this phase, so only the pin goes down here. Held 7 s the overlay lets the power go; let go after 3 s the device
-    stays on and the load goes on."""
+    stays on and the load goes on. Held on past the main screen while the animation still covers it, the firmware's own
+    power-off switches off and saves the Global values to the flash first; the overlay does not let the power go."""
     out = []
 
-    def run(release):
+    def run(release, seconds=40):
         at_release = None
         dev = WatchedDev(bytes(payload), flash, 0)
         # 40 s of audio: the load still runs at 7 s at the device's pace too. With 6 s it was over at about 5.5 s and the
         # firmware's own power path switched off, about 2.5 s after the main screen, not the overlay. 16 samples, all of them
         # in the live pattern (the sample swap starts with the live pattern's samples only); 400 smaller ones with 30 s read
         # longer for their headers, 16 need 40 s to still load at 7 s.
-        dev.m.insert_card(card_with(cardstore.card_folder(payload), 16, 40))
-        livepattern.name(dev.m, sorted(sampleset.sized(16, 40 * 48000)))
+        dev.m.insert_card(card_with(cardstore.card_folder(payload), 16, seconds))
+        livepattern.name(dev.m, sorted(sampleset.sized(16, seconds * 48000)))
         dev.run(0.8)
-        t0 = dev.m.time_ns / 1e9
+        dev.window, dev.main_at = [], None    # the firmware's power-off handler reached its one-second wait; the main screen came
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d, dev=dev: dev.window.append(dev.m.time_ns / 1e9),
+                          begin=power_off.WAIT_CALL, end=power_off.WAIT_CALL)
+        dev.drops = []                        # the firmware's own release of the power hold
+        dev.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda u, a, s, d, dev=dev: dev.drops.append(dev.m.time_ns / 1e9),
+                          begin=power_off.HOLD_OFF, end=power_off.HOLD_OFF)
+        dev.m.uc.ctl_flush_tb()               # the start already ran the release: its translated block would skip the new hook
+        dev.ops = flash_writes(dev.m.flash)
+        t0 = dev.t0 = dev.m.time_ns / 1e9
         dev.m.inputs[pin(7, 15)] = 0
         while dev.m.powered and dev.m.time_ns / 1e9 - t0 < 10:
             if release is not None and at_release is None and dev.m.time_ns / 1e9 - t0 >= release:
                 dev.m.inputs[pin(7, 15)] = 1
                 at_release = dev.u32(spec.STATE)
+            if dev.main_at is None and dev.screen()["number"] == 1:
+                dev.main_at = (round(dev.m.time_ns / 1e9 - t0, 2), dev.u32(spec.STATE))
             dev.run(0.1)
         return dev, round(dev.m.time_ns / 1e9 - t0, 1), at_release
 
@@ -598,6 +627,17 @@ def case_power_while_loading(payload, flash):
                      and at_release == 1 and short.u32(spec.STATE) in (1, 2) and not held.m.asserts and not short.m.asserts,
                      f"held: off {t} s after the key went down (the overlay still drawing); let go after 3 s: on {short.m.powered}, "
                      f"overlay state {at_release:#x} at the release, {short.u32(spec.STATE):#x} after"))
+    # 20 s of audio: the main screen comes about 5 s after the key went down, the firmware's power-off and its flash save about
+    # 3 s later. The overlay's own 7 s count falls between the two: had it let the power go, the save would not have run (with
+    # 17 s of audio it cut in after the erase of the settings sector, before a byte was written).
+    late, t_late, _ = run(None, 20)
+    erased = sum(size for _, size in late.ops["erase"])
+    out.append(entry("power_key_past_the_main_screen", late.main_at is not None and late.main_at[0] < 7 and late.main_at[1] == 1
+                     and not late.m.powered and t_late > 7 and late.window and late.drops and erased > 0
+                     and late.ops["bytes"] == erased and not late.m.asserts,
+                     f"held: main screen at {late.main_at} (s after the key, overlay state), off {t_late} s after the key; the firmware's "
+                     f"power-off wait at {[round(w - late.t0, 2) for w in late.window]} s, its hold releases {len(late.drops)}; flash erased "
+                     f"{erased} bytes, written {late.ops['bytes']}"))
     return out
 
 
@@ -650,28 +690,43 @@ def paced(run, name, cut=False):
     return out, frames, behind
 
 
+def end_hold(run, frames, n):
+    """(ms the last progress picture stood before the overlay was over, the loop pictures drawn over it)."""
+    last = [(t, loop_of(st[7])) for t, _, st, _, _ in frames if index(st[7]) == n - 1]
+    if not last or run.over_at is None:
+        return None, []
+    return run.over_at - last[0][0], sorted({j - 1 for _, j in last if j})
+
+
 def case_paced(payload, flash):
     """A fast start (the sample swap loads only the live pattern's 16 of 200 samples, the progress jumps to the end): every
-    picture is shown in turn, the overlay stays over the main screen until the finale has played (at most HOLD_MS), then the main screen as it
-    is. A slow start (16 samples of 40 s): the pictures keep up with the progress and the main screen comes as before."""
+    picture up to the last is shown in turn, the overlay stays over the main screen until the last picture has stood END_MS with the
+    finale's loop over it (at most HOLD_MS), then the main screen as it is. A slow start (16 samples of 40 s): the pictures keep up with
+    the progress and the main screen comes after the same END_MS of the finale."""
     out = []
     fast = Run(payload, flash, samples=200, seconds=4, limit=20.0)
     off = Run(without_overlay(payload), flash, samples=200, seconds=4, limit=20.0)
-    checks, frames, behind = paced(fast, "fast", cut=True)
+    checks, frames, behind = paced(fast, "fast")
     out += checks
     at_done = [index(st[7]) for _, _, st, _, _ in frames if st[S_DONE // 4] == 1][:1]
     n = struct.unpack_from("<H", fast.anim(), 6)[0]
     clean = [f for f in fast.frames if f[3] == 1][-1][1] == [f for f in off.frames if f[3] == 1][-1][1]
+    end, end_loops = end_hold(fast, frames, n)
     out.append(entry("fast_main_screen_waits", at_done and at_done[0] < n - 10 and fast.main_at is not None and fast.over_at is not None
-                     and fast.main_at + 500 < fast.over_at <= fast.main_at + spec.HOLD_MS + 200 and clean and fast.state()[0] == 2,
+                     and end is not None and spec.END_MS - 60 <= end <= spec.END_MS + 200 and len(end_loops) >= 2
+                     and fast.over_at <= fast.main_at + spec.HOLD_MS + 200 and clean and fast.state()[0] == 2,
                      f"the load was done at picture {at_done} of {n}; the main screen came at {fast.main_at and round(fast.main_at)} ms, the overlay stayed until "
-                     f"{fast.over_at and round(fast.over_at)} ms, then the display equals the copy without the overlay: {clean}"))
+                     f"{fast.over_at and round(fast.over_at)} ms; the last picture stood {end and round(end)} ms (want {spec.END_MS}) with loop pictures {end_loops}, "
+                     f"then the display equals the copy without the overlay: {clean}"))
     slow = Run(payload, flash, samples=16, seconds=40, limit=30.0)
     checks, frames, behind = paced(slow, "slow")
     out += checks
     late = slow.over_at - slow.main_at if slow.over_at is not None and slow.main_at is not None else None
-    out.append(entry("slow_keeps_up", frames and max(behind) <= 3 and late is not None and late <= 500,
-                     f"at most {max(behind, default=None)} pictures behind the progress; the overlay was over {late and round(late)} ms after the main screen"))
+    end, _ = end_hold(slow, frames, struct.unpack_from("<H", slow.anim(), 6)[0])
+    out.append(entry("slow_keeps_up", frames and max(behind) <= 3 and late is not None and late <= spec.END_MS + 500
+                     and end is not None and spec.END_MS - 60 <= end <= spec.END_MS + 200,
+                     f"at most {max(behind, default=None)} pictures behind the progress; the overlay was over {late and round(late)} ms after the main screen, "
+                     f"the last picture stood {end and round(end)} ms (want {spec.END_MS})"))
     return out
 
 
@@ -757,12 +812,16 @@ def case_custom(payload, flash):
     run, counts = counted_run(payload, flash, media=big, limit=25.0)
     frames, first, bad = mismatches(run, held=True)
     idx = [index(st[7]) for _, _, st, _, _ in frames]
+    loading = [index(st[7]) for _, _, st, _, _ in frames if st[S_DONE // 4] != 1]
     jumps = [b - a for a, b in zip(idx, idx[1:])]
+    step = (301 + 98) // 100     # once loaded the rest runs in at most 100 steps (load_bar.compose)
     out.append(entry("custom_at_the_limit", run.state()[A_FILE] == spec.ANIM_SLOT and len(frames) >= 30 and first is not None and not bad and not run.m.asserts
-                     and idx == sorted(idx) and idx[0] <= 1 and sorted(set(idx)) == list(range(idx[0], (301 if not held_over(run) else idx[-1] + 1)))
-                     and max(jumps) == 1 and run.over_at is not None and run.over_at - run.main_at <= spec.HOLD_MS + 200,
+                     and idx == sorted(idx) and idx[0] <= 1 and loading and sorted(set(loading)) == list(range(idx[0], loading[-1] + 1)) and idx[-1] == 300
+                     and max(b - a for a, b in zip(loading, loading[1:])) == 1 and max(jumps) <= step
+                     and run.over_at is not None and run.over_at - run.main_at <= spec.HOLD_MS + 200,
                      f"a file of {len(big)} bytes with 301 pictures on the card is played (animation at {run.state()[A_FILE]:#x}): {len(frames)} looks, each its picture, "
-                     f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, {len(set(idx))} of them seen, at most {max(jumps) if jumps else None} further at once; "
+                     f"pictures {idx[0] if idx else '?'} to {idx[-1] if idx else '?'}, {len(set(idx))} of them seen, one at a time while loading up to {loading[-1] if loading else '?'}, "
+                     f"then at most {max(jumps) if jumps else None} further at once (limit {step}); "
                      f"main screen at {run.main_at and round(run.main_at)} ms, overlay over at {run.over_at and round(run.over_at)} ms"
                      + (f"; frames that differ at {bad[:5]} ms" if bad else "")))
     out.append(entry("custom_frame_cost", counts and max(counts) < 200000,
