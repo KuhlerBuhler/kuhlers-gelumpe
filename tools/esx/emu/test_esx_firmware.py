@@ -195,6 +195,29 @@ class Boot(unittest.TestCase):
         m.run(0.1)
         self.assertEqual(m.time(), at, "nothing runs after the halt")
 
+    def test_a_nand_without_patterns_gets_the_ones_of_all_init(self):
+        """Also one that was started before: the Recovery writes no patterns. The OS then shows an empty pattern at its
+        own values and not the erased sectors, which it reads as tempo 300 with ROLL (row 1, bit 6) on."""
+        fw = fw_or_skip(self)
+        def leds(m):
+            m.leds()
+            m.run(0.1)
+            return m.leds()
+        old, _ = bootcache.booted(fw, seconds=2.5)
+        self.assertEqual(old.lcd.lines(), ("--------", "A.01  "))
+        self.assertIn((1, 6), leds(old))
+        before = bytes(old.internal.image.raw)
+        made = machine.with_patterns(old.internal.image, fw)
+        self.assertEqual(bytes(old.internal.image.raw), before, "the image given stays as it was")
+        self.assertEqual(int.from_bytes(made.read(machine.PATTERN_SECTOR)[8:10], "big"), 120 * 128, "tempo 120")
+        self.assertEqual(made.read(0, machine.PATTERN_SECTOR), old.internal.image.read(0, machine.PATTERN_SECTOR),
+                         "OS, DSP program and globals")
+        m = machine.Machine(fw, internal=made)
+        m.run(1.0)
+        self.assertTrue(730 <= m.boot_ms <= 750, f"no Recovery: {m.boot_ms}")
+        self.assertEqual(m.lcd.lines(), ("        ", "A.01  "))
+        self.assertNotIn((1, 6), leds(m))
+
     def test_all_init_writes_the_user_area_and_the_next_start_is_a_normal_one(self):
         """WRITE + SOLO at power on, confirmed with row 9 column 2 (0x0C0096CA): the OS writes the user area
         with its header (0x0C097550). Started again from that NAND, it checks the header (0x0C0A7510) and
@@ -207,6 +230,9 @@ class Boot(unittest.TestCase):
         self.assertEqual(m.lcd.lines()[1], "A.01  ")
         head = m.internal.image.read(0x3000)
         self.assertEqual((head[:4], head[7]), (b"KORG", firmware.MODEL_ESX1), "the user area has its header")
+        kept = bytes(m.internal.image.raw)
+        self.assertIs(machine.with_patterns(m.internal.image, fw), m.internal.image, "patterns that are there stay")
+        self.assertEqual(bytes(m.internal.image.raw), kept)
         again = machine.Machine(fw, internal=ssfdc.Image.load(bytes(m.internal.image.raw)))
         again.add_exit(again.profile.site("recovery"))
         self.assertEqual(again.run(1.0), sh3.STOP_LIMIT, "no Recovery")

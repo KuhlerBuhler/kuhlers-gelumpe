@@ -125,6 +125,12 @@ KNOBS = {(0, 0): "EG Time", (0, 1): "Depth", (0, 2): "Slider", (0, 3): "Cutoff",
 # nothing of them is in this repository (an image kept with --nand holds them like the OS).
 GLOBAL_SECTOR = 0x17E0
 GLOBAL_DEFAULTS_SIZE = 0xC0
+# The patterns and after them, from 0x2800, the songs, up to the samples' header.
+PATTERN_SECTOR, SAMPLE_SECTOR = 0x1800, 0x3000
+# "All Init", Korg's factory reset: WRITE + SOLO at power on, then PLAY confirms. The main loop begins after 4.7 s.
+ALL_INIT = ((0, ((9, 0), (11, 3))), (0.3, ()), (0.5, ((9, 2),)), (0.8, ()))
+ALL_INIT_S = 5.2
+ALL_INIT_SUM_END = 0x12680000                 # its sum over the samples reads up to here, far behind the SDRAM
 # The Effect switch: the OS reads a 4-bit code on columns 0, 1, 4 and 5 of scan row 14 and turns it into a
 # position with the table at 0x0C0E046A (the profile's rotary_table, read by 0x0C0CA70C); 0x0C09EAB2 adds 8
 # (mod 16): the FX type. With no column closed (code 1111) it reads FX type 0. The OS decodes row 15 the same
@@ -1035,6 +1041,23 @@ def run_keys(m, seconds, keys, knobs=(), midi=(), dial=(), effect=()):
                 return stop
         take(m, kind, what)
     return m.run_until(end)
+
+
+def with_patterns(image, fw):
+    """`image`, or while its patterns and songs are all erased, a copy with the ones the OS starts out with. None of
+    the three files holds them: the OS makes them in "All Init", which runs here once. Without them the OS reads the
+    erased sectors as a pattern: tempo 300, roll on, beat 16 Tri."""
+    count = SAMPLE_SECTOR - PATTERN_SECTOR
+    if image.read(PATTERN_SECTOR, count) != b"\xff" * (count * ssfdc.PAGE):
+        return image
+    m = Machine(fw, internal=ssfdc.Image.load(image.raw))
+    # Nothing is there on the bus and reads as 0; as memory the sum over it needs no call for every word.
+    behind = SDRAM + SDRAM_SIZE
+    m.core.map(behind, ALL_INIT_SUM_END - behind, writable=False)
+    run_keys(m, ALL_INIT_S, ALL_INIT)
+    made = m.internal.image if m.booted and not m.asserts else image      # a changed OS may not get through
+    m.core.close()
+    return made
 
 
 def main(argv=None):
