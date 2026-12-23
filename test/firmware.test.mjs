@@ -136,7 +136,7 @@ describe("the ESX-1's files", () => {
     await no(makeEsxPart("BDS"), "Das ist die .BDS-Datei der ESX-1. Die Patches gehen auf ihr OS, die .BSS-Datei.");
     await no(makeEsxPart("BSS"), "Die .BSS ist 1024 Byte groß; das OS der ESX-1 hat 2097152.");
     await no(makeEsxPart("BSS", { size: 0x200100 }), "Die .BSS ist 2097408 Byte groß; das OS der ESX-1 hat 2097152.");
-    await no(makeEsxPart("BSS", { size: 0x200000, sum: false }), "Die 32-Bit-Wörter der .BSS ergeben nicht 0: Die Datei ist beschädigt.");
+    await no(makeEsxPart("BSS", { size: 0x200000, sum: false }), "Die .BSS ist beschädigt.");
     await no(makeEsxPart("BSS", { size: 0x200000, model: 0x70 }), "Diese .BSS ist nicht für die ESX-1 (Modell 0x70 statt 0x71).");
     await no(makeEsxPart("BSS", { size: 0x200000, version: "01010000" }), "Diese .BSS ist das OS 1.01; die Patches sind für Korgs OS 1.02 der ESX-1.");
     const blank = await identifyBase(new Uint8Array(0x200000));
