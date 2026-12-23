@@ -8,6 +8,7 @@ import http.client
 import io
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -1055,18 +1056,18 @@ class AnnounceTest(unittest.TestCase):
 class EmbeddedTest(unittest.TestCase):
     """The service inside the Android app: no compiler, no multiprocessing, a home folder of its own."""
 
-    # as the app's starter does it: main() is called, the file is not run as a script
+    # Calls main() instead of running the file as the app's starter does, so that a test can change the module first.
     START = ("import sys; sys.modules['multiprocessing'] = None; sys.path.insert(0, sys.argv.pop(1)); "
              "import server; server.IDLE_S = float(sys.argv.pop(1)); sys.exit(server.main())")
 
-    def start(self, tmp, idle):
+    def start(self, tmp, idle, before=""):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GELUMPE_", "E2_"))}
         env |= {"HOME": tmp, "TMPDIR": tmp, "CC": "/no/compiler", "GELUMPE_EMBEDDED": "1", "GELUMPE_JOBS": "1", "E2_EMU_TOKEN": TOKEN,
                 "GELUMPE_SD_DIR": f"{tmp}/sd", "GELUMPE_FLASH_DIR": f"{tmp}/flash", "GELUMPE_CACHE_DIR": f"{tmp}/cache"}
-        proc = subprocess.Popen([sys.executable, "-c", self.START, str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
+        proc = subprocess.Popen([sys.executable, "-c", self.START.replace("sys.exit(", before + "sys.exit("), str(Path(server_module.__file__).parent), str(idle), "--port", str(self.port)],
                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         self.addCleanup(proc.stdout.close)
         self.addCleanup(proc.kill)
@@ -1105,6 +1106,22 @@ class EmbeddedTest(unittest.TestCase):
             out = proc.communicate(timeout=30)[0]
             self.assertEqual(proc.returncode, 0, out)
             self.assertNotIn(TOKEN, out)
+
+    def test_a_second_stop_does_not_break_off_the_save(self):
+        slow = ("import time; stop = server.Emulator.stop; "
+                "server.Emulator.stop = lambda emu: (print('SAVING', flush=True), time.sleep(2), stop(emu), print('SAVED', flush=True)); ")
+        for stop in (signal.SIGTERM, signal.SIGINT):
+            with self.subTest(stop), tempfile.TemporaryDirectory() as tmp:
+                proc = self.start(tmp, 60, slow)
+                self.ready()
+                proc.send_signal(stop)
+                for line in proc.stdout:
+                    if "SAVING" in line:
+                        break
+                proc.send_signal(stop)
+                out = proc.communicate(timeout=30)[0]
+                self.assertIn("SAVED", out)
+                self.assertEqual(proc.returncode, 0, out)
 
     def test_it_ends_when_idle_but_not_while_a_page_listens(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -213,3 +213,48 @@ test("tools/device/usbfile.py reads in streams, writes with the BEGIN ahead and 
   const run = spawnSync("python3", ["-m", "unittest", "test_usbfile"], { cwd: new URL("../tools/device/", import.meta.url), encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
 });
+
+describe("TRANSFER, the total for the box on the device's display", () => {
+  const announced = (options = {}) => {
+    const r = rig(options);
+    r.sender.blech.transfer = true;
+    return r;
+  };
+
+  test("the total goes out before the first block, once, and not to a device without FLAG_TRANSFER", async () => {
+    const flags = transfer => parseBlechInfo(new SimDevice({ blech: true, card: new Map(), transfer }).handle(blechInfo(9)), 9).flags;
+    assert.ok(flags(true) & BLECH.FLAG_TRANSFER);
+    assert.equal(flags(false) & BLECH.FLAG_TRANSFER, 0);
+    const data = bytesOf(4096 * 3 + 5);
+    const now = announced();
+    await now.sender.fileWrite(data, undefined, () => {});
+    assert.deepEqual(now.sim.transfers, [data.length]);
+    assert.equal(now.functions()[0], BLECH.TRANSFER);
+    assert.deepEqual(now.sim.card.get("SYSTEM.VSB"), data);
+    const before = rig();
+    await before.sender.fileWrite(data, undefined, () => {});
+    assert.ok(!before.functions().includes(BLECH.TRANSFER));
+  });
+
+  test("a write that is stopped says 0, and several writes in one transfer announce one total", async () => {
+    const { sim, sender } = announced();
+    const abort = new AbortController();
+    await assert.rejects(() => sender.doomFileWrite(bytesOf(4096 * 5), undefined, () => abort.abort(), false, abort.signal), e => e.name === "AbortError");
+    assert.deepEqual(sim.transfers, [4096 * 5, 0]);
+    sim.transfers.length = 0;
+    await sender.transfer(700, undefined, async () => {
+      await sender.sampleFileWrite(0, bytesOf(400), undefined);
+      await sender.sampleFileWrite(400, bytesOf(300), undefined);
+    });
+    assert.deepEqual(sim.transfers, [700]);
+    await sender.sampleFileWrite(0, bytesOf(10), undefined);
+    assert.deepEqual(sim.transfers, [700, 10], "the next write announces its own again");
+  });
+
+  test("a lost answer to it does not stop the write", async () => {
+    const data = bytesOf(5000);
+    const { sim, sender } = announced({ drop: index => index === 0 });
+    await sender.fileWrite(data, undefined, () => {});
+    assert.deepEqual(sim.card.get("SYSTEM.VSB"), data);
+  });
+});

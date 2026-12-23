@@ -9,7 +9,7 @@ import { toastFor } from "./toast.mjs";
 import { identify, buildOf, lackOf, hasBlechSysex, firmwareName, BLECH_SYSEX_HOOKS_SYNTH } from "../../src/firmware.mjs";
 import { devicePanel } from "./panel.mjs";
 import { LedPlayer } from "./led-trace.mjs";
-import { emuBase, parseEmuLink } from "./emu-link.mjs";
+import { emuBase, parseEmuLink, phoneEmulator } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
@@ -404,17 +404,33 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // In the desktop app the app starts the emulator itself (src-tauri); the page started by `npm start` finds it through
   // /emu.json. Nobody is asked to run a command: the power key looks for it, and what fails is said in a toast.
   const inApp = !!window.__GELUMPE_APP;
-  const START_HINT = inApp
-    ? t("emu.start.app")
-    : window.__GELUMPE_MOBILE ? t("emu.start.mobile") : t("emu.start.page");
-  /** Looks for the emulator service; false and a toast when there is none. */
+  const START_HINT = inApp ? t("emu.start.app") : t("emu.start.page");
+  // The Android app starts its service when the power key is pressed, not with the page: it costs battery and memory.
+  const phone = phoneEmulator(window);
+  async function startPhone() {
+    let next;
+    try {
+      next = await phone.start();
+    } catch (e) {
+      throw new Error(t("emu.start.mobile", { error: e?.message ?? e }));
+    }
+    try { sessionStorage.setItem(STORE, JSON.stringify(next)); } catch {}
+    return { link: next };
+  }
+  /** Looks for the emulator service and connects to it; throws when there is none. */
+  async function attach() {
+    const found = phone ? await startPhone() : await findLink({ link: null, fresh: false });
+    if (!found.link) throw new Error(START_HINT);
+    link = found.link;
+    listen();
+    onConnect(link);
+  }
+  /** The Android app's service for work that does not begin with the power key, such as the firmware check. */
+  const needed = async () => { if (phone && !link) await attach(); };
+  /** attach() with a toast; false when there is no service. */
   async function start() {
     try {
-      const found = await findLink({ link: null, fresh: false });
-      if (!found.link) throw new Error(START_HINT);
-      link = found.link;
-      listen();
-      onConnect(link);
+      await attach();
       return true;
     } catch (e) {
       toast(e.message, "error");
@@ -471,14 +487,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   }
 
   const api = async (path, body, type = "application/octet-stream") => {
-    if (!link) throw new Error(START_HINT);
+    if (!link) throw new Error(phone ? t("emu.notStarted") : START_HINT);
     let res;
     try {
       res = await fetch(`${emuBase(link)}${path}`, {
         method: "POST", body, headers: { "Content-Type": type, "X-Emu-Token": link.token },
       });
     } catch {
-      throw new Error(inApp ? t("emu.api.app") : t("emu.api.page", { port: link.port }));
+      throw new Error(phone ? t("emu.lost.mobile") : inApp ? t("emu.api.app") : t("emu.api.page", { port: link.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || t("emu.api.status", { status: res.status }));
@@ -518,6 +534,32 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     const levels = ledPlayer.frame(now);
     if (Object.keys(levels).length) device.showLeds(levels);
     if (ledPlayer.busy) ledFrame = requestAnimationFrame(drawLedFrame);
+  }
+
+  const REVIVE_MS = 60000;
+  let revived = -Infinity;
+  /** The Android app's service is gone and comes back on another port, if at all: what ended it decides. */
+  async function lostPhone() {
+    events.close();
+    const before = { link, pushed };
+    const ran = lastState === "running" || lastState === "hung";
+    link = pushed = null;
+    if (ran) showStatus({ state: "stopped" });
+    const why = await phone.ended().catch(() => "crashed");
+    if (link) return;                                      // the power key has started it again meanwhile
+    if (why === "running") { ({ link, pushed } = before); listen(); return; }
+    try { sessionStorage.removeItem(STORE); } catch {}
+    onConnect(null);
+    if (why === "stopped") { say("muted", t("emu.state.off"), t("emu.notStarted"), true); return; }
+    say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
+    // After a crash what ran is booted again, but not a firmware that takes the service down each time.
+    if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
+    // Android starts no service for an app in the background.
+    if (document.hidden) await new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
+    if (link) return;
+    revived = performance.now();
+    resume = true;
+    if (!await start()) resume = false;
   }
 
   function listen() {
@@ -565,6 +607,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       port.in.onmidimessage?.({ data: Uint8Array.from(hex.match(/../g), h => parseInt(h, 16)) });
     });
     events.addEventListener("error", () => {
+      if (phone) { lostPhone(); return; }
       if (events.readyState === EventSource.CLOSED || events.readyState === EventSource.CONNECTING) {
         // The app starts its service again on the same port (src-tauri), `npm start` too: whatever answers next
         // holds no firmware, and what ran is booted again once it is back.
@@ -646,7 +689,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     webNote.hidden = !note;
     if (note) root.dataset.web = ""; else delete root.dataset.web;
   };
-  // The desktop app starts the emulator itself, the Android app says why it has none, a link names the service.
+  // The desktop app starts the emulator itself, the Android app does so with the power key, a link names the service.
   if (!window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !link) {
     served().then(ok => { if (!ok && !link) { web = true; renderWeb(); } });
   }
@@ -694,13 +737,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       body.set(patched, original.length);
       const spans = list => list.map(([at, n]) => `0x${at.toString(16)}:${n}`).join(",");
       const query = [["allow", spans(allow)], ["allowCode", spans(allowCode)], ["quick", quick ? "1" : ""], ["hardware", hardware ?? ""], ["foreign", foreign ? "1" : ""]].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&");
-      const run = api(`/check${query ? `?${query}` : ""}`, body);
-      if (!onProgress || !link) return run;
+      const run = needed().then(() => api(`/check${query ? `?${query}` : ""}`, body));
+      if (!onProgress) return run;
       let over = false;
       (async () => {
         while (!over) {
           await new Promise(r => setTimeout(r, 1000));
           if (over) break;
+          if (!link) continue;
           try {
             const res = await fetch(`${emuBase(link)}/check/progress?token=${encodeURIComponent(link.token)}`);
             if (res.ok) {
@@ -717,6 +761,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
      * tries SOFTWARE UPDATE. Returns the folder below KORG/ the file went to, the one the running firmware reads.
      */
     async rehearseUpdate(running, update) {
+      await needed();
       showStatus(await api("/stop", "{}", "application/json"));     // the page sends no MIDI to a firmware that is about to restart
       await api("/firmware", running);
       pushed = running;
@@ -731,6 +776,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     },
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {
+      await needed();
       await api("/firmware", bytes);
       pushed = bytes;
       base = base ?? vsb;

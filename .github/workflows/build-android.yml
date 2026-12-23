@@ -1,4 +1,4 @@
-# Builds a debug APK of the Android app (no MIDI yet) with the emulator in it, which the page does not start yet: by hand, and
+# Builds a debug APK of the Android app (no MIDI yet) with the emulator in it: by hand, and
 # for a pull request that changes the app or the emulator. docs/development.md, "Android".
 # Debug only: the signed release APK for the beta comes from android-beta.yml.
 name: Build Android
