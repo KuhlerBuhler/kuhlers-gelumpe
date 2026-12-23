@@ -585,12 +585,12 @@
       },
       "media": {
         "at": "0xC01AD000",
-        "length": 476,
-        "size": 3840
+        "length": 480,
+        "size": 512
       },
       "bar": {
         "at": "0xC01D8000",
-        "length": 1304,
+        "length": 1744,
         "size": 2048
       },
       "state": {
@@ -621,7 +621,7 @@
       ],
       "code": {
         "at": "0xC0181000",
-        "length": 2024,
+        "length": 2036,
         "size": 2640
       },
       "anim_default": {
@@ -646,12 +646,12 @@
       },
       "media": {
         "at": "0xC01AD000",
-        "length": 476,
+        "length": 480,
         "size": 512
       },
       "bar": {
         "at": "0xC01D8000",
-        "length": 1080,
+        "length": 1448,
         "size": 2048
       },
       "state": {
@@ -1158,7 +1158,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109272,
+        "length": 109316,
         "size": 130304
       },
       "more4": {
@@ -1363,7 +1363,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 101316,
+        "length": 101360,
         "size": 130304
       },
       "more4": {
@@ -1568,7 +1568,7 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 109272,
+        "length": 109316,
         "size": 130304
       },
       "more4": {
@@ -1922,7 +1922,7 @@
       ],
       "code": {
         "at": "0xC0128000",
-        "length": 3576,
+        "length": 3660,
         "size": 3840
       },
       "code2": {

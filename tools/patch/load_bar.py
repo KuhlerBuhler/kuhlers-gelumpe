@@ -22,6 +22,11 @@ Five hooks:
   load      the call of the loader, 0xC0038D60: remembers that it is done
   frame     the tail call that sends the frame to the display, 0xC008370C: while a load is expected it puts the
             image over the frame before it goes out, so the window never reaches the display
+  midi      the MIDI task's step for a received message, 0xC002B28C: while the overlay draws every message but SysEx is
+            left out
+
+While the overlay draws, keys, the wheel, the knobs, the pads and the touch pad do nothing either: the script runtime's input
+filter asks lb_input (MEDIA_CODE + 12) for every panel message. The power key is not one of them.
 
 The picture is drawn into the frame buffer every frame (the firmware's window would show otherwise), but only a new
 picture is marked as changed, so the display gets pages only then. The firmware's own draw of a whole image takes 2.5
@@ -62,7 +67,7 @@ RAM = 0xC0000000
 ART = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2]) / "assets" / "blechy" / "splash.bin"   # frozen: unpacked next to the code
 
 CODE_AT = 0xC0181000            # free (FF) in the image, behind the pattern switch
-CODE_END = 0xC0181F00
+CODE_END = 0xC0181A50            # egg_sample.py takes 0xC0181A50..0xC0181F00 on Hacktribe
 LOAD_AT = 0xC01A3D00            # the card pictures, written by the patch (free behind the start image editor's vtable)
 LOAD_END = 0xC01A4A00
 # The first code area of the plugin runtime until 1.3.7 (tools/patch/script_hooks.py:CODE_START), a reserve since; free (FF)
@@ -81,11 +86,12 @@ ANIM_BUF_END = 0xC01AD000
 # that reads the animation from the card lives here, its first instruction is the entry the start hook of the script runtime
 # calls (tools/patch/script_start_sampler.s); FF there means this patch is not in the set.
 MEDIA_CODE = 0xC01AD000
-MEDIA_CODE_END = 0xC01ADF00
+MEDIA_CODE_END = 0xC01AD200      # egg_sample.py:EGG_CODE, its entry the runtime calls
 BAR_CODE = 0xC01D8000           # in the 128 KiB kept for code (docs/patcher.md), the same in every build: the frames, the clock, the load from the flash
 BAR_CODE_END = 0xC01D8800
 # The start's load from the flash (the PCM, before the scheduler) and its bar, whose steps draw the animation (bar_load). On the
 # red it runs without e2sSample.all (Hacktribe branches past it, 0xC002AE74); on the blue at every start, user-samples behind it.
+UI_GATE_CALL = 0xC00282E0       # synth only: the user interface task's first call (bl 0xC002827C), now bl ui_gate
 PCM_CALL = 0xC002AE90           # bl 0xC004D860, the start task's load from the flash
 PCM_FUNC = 0xC004D860
 BAR_INIT_FUNC = 0xC006040C      # the bar's init (object, start %, end %, steps): stores them, then its step 0
@@ -118,6 +124,13 @@ UDIV = 0xC00021FC               # the firmware's unsigned division: r0 = r0 / r1
 UDIV_WORD = 0xE2512001          # its first instruction, subs r2, r1, #1
 UDIVMOD = 0xC00022F0            # the same with the remainder in r1
 UDIVMOD_WORD = 0xE3510000       # cmp r1, #0
+MIDI_STEP = 0xC002B28C          # ldr r4, [pc, #0xD0] in the MIDI task: the first instruction of its step for a received message
+MIDI_STEP_WORD = 0xE59F40D0
+MIDI_STEP_WORD_SYNTH = 0xE59F40C8   # the same load on the blue, its literal is 8 bytes nearer
+MIDI_ON = 0xC002B290            # the instruction behind it, where lb_midi goes on
+MIDI_OBJ_LIT = 0xC002B364       # the literal it loads: MIDI_OBJ
+MIDI_OBJ = 0xC0340298
+MIDI_NEXT = 0xC002B278          # the task's look into its queue for the next message
 
 
 
@@ -407,6 +420,9 @@ SOURCE = """
 .equ S_KEY, 28                 ; the picture drawn: the progress picture | the loop's picture + 1 << 16 (0 no loop) | done << 24
 .equ S_LAST, 32                ; NOW when that key was taken
 .equ S_PWR, 36                 ; NOW when the power key was first seen held while the samples load (bit 0 set), 0 not held
+.equ S_KEYS, 40                ; the keys 0 to 31 last pressed while the overlay drew and not let go since
+.equ S_KEYS_HI, 44             ; the same for the keys 32 to 63
+.equ S_PADS, 48                ; the same for the pads 0 to 15
 .equ S_DT, 52                  ; NOW when the progress picture shown last moved on (anim_start: when the animation was picked)
 .equ S_LT, 56                  ; NOW when the loop began, bit 0 set; 0 while it does not play
 .equ S_FIN, 60                 ; 1 once the load is done and the animation has played to its end or HOLD_MS have passed: the main screen may come; else NOW when the load got done (bit 1 set, bit 0 clear), 0 before
@@ -451,6 +467,9 @@ SOURCE = """
 .equ HOLD_MS, @HOLD_MS@
 .equ END_MS, @END_MS@
 .equ F_READ, @F_READ@
+.equ MIDI_OBJ, @MIDI_OBJ@
+.equ MIDI_NEXT, @MIDI_NEXT@
+.equ MIDI_BACK, @MIDI_BACK@
 .equ UDIV, @UDIV@               ; r0 = r0 / r1
 .equ UDIVMOD, @UDIVMOD@         ; r1 = r0 % r1
 .equ A_FILE, 0                 ; the animation shown: SLOT when it passed the checks, else DEFAULT
@@ -542,6 +561,9 @@ ls_have:
     str r2, [r1, #S_KEY]
     str r2, [r1, #S_LAST]
     str r2, [r1, #S_PWR]
+    str r2, [r1, #S_KEYS]
+    str r2, [r1, #S_KEYS_HI]
+    str r2, [r1, #S_PADS]
     mov r2, #1
     str r2, [r1, #S_MODE]
     str r2, [r1, #S_EXPECT]
@@ -2089,11 +2111,12 @@ lb_read:
 ; after the settings are read. Only while a load is expected: the file goes into SLOT (FF in the image, the patcher no longer
 ; writes it), anim_start picks the animation again by its checks and flags, and the overlay draws from now on. Byte 14 bit 1
 ; (no animation) ends the overlay: the firmware's own window shows the load. Keeps r4 to r11.
-; The entries the script runtime calls (MEDIA_CODE + 0, 4, 8; FF where the set has no loading animation).
+; The entries the script runtime calls (MEDIA_CODE + 0, 4, 8, 12; FF where the set has no loading animation).
 media_entry:
     b media_load
     b media_get
     b media_set
+    b lb_input
 
 media_load:
     push {r4, r5, r6, lr}
@@ -2370,6 +2393,117 @@ clock_ticks:
     str r0, [r3, #C_OFF]
     b clock
 
+; ===================================================== input while the overlay draws
+; r0 = a panel message (type at +0x0C, data from +0x0D) -> r0 = 1 when it is to do nothing. The script runtime's input filter
+; (script_hooks.s, loadbar_input) asks for every message once the start's own questions (boot menu, folder copy, SAVE TO FLASH?)
+; have left it. While the overlay draws, over the start image and over the main screen alike, every key, the wheel, the knobs, the
+; pads and the touch pad do nothing, so no menu or other screen opens under the pictures. The power key, the battery and mains
+; (type 6 and up) go on as before: lb_power while the samples load, the firmware's power-off from the main screen on. A key or pad
+; pressed under the overlay is noted; after the overlay its repeats and its release do nothing too, and the touch pad's positions
+; while the touch held across the end, so a key held over the end never acts late. Clobbers r1 to r3 and r12.
+lb_input:
+    ldrb r1, [r0, #0x0c]
+    cmp r1, #5
+    movhi r0, #0
+    bxhi lr
+    ldr r12, =STATE
+    ldr r2, [r12, #S_EXPECT]
+    cmp r2, #1
+    beq li_kind
+    cmp r2, #2                   ; not started (FF) or the boot menu (0): as always
+    movne r0, #0
+    bxne lr
+    ldr r2, [r12, #S_KEYS]
+    ldr r3, [r12, #S_KEYS_HI]
+    orr r2, r2, r3
+    ldr r3, [r12, #S_PADS]
+    orrs r2, r2, r3
+    moveq r0, #0                 ; the overlay is over and nothing it took is still held
+    bxeq lr
+li_kind:
+    cmp r1, #0
+    beq li_key
+    cmp r1, #4
+    beq li_pad
+    cmp r1, #5
+    beq li_touch
+li_other:                        ; the wheel and the knobs: nothing while the overlay draws, as always after it
+    ldr r2, [r12, #S_EXPECT]
+    cmp r2, #1
+    moveq r0, #1
+    movne r0, #0
+    bx lr
+li_touch:                        ; a position: nothing while the overlay draws, nor after it while the touch is held from then
+    ldr r2, [r12, #S_EXPECT]
+    cmp r2, #1
+    moveq r0, #1
+    bxeq lr
+    ldr r2, [r12, #S_KEYS_HI]
+    tst r2, #4                   ; key 34, the touch pad touched
+    moveq r0, #0
+    movne r0, #1
+    bx lr
+li_key:
+    ldrb r2, [r0, #0x0d]
+    cmp r2, #64
+    bhs li_other
+    ldrb r3, [r0, #0x0e]         ; not 0 for a press
+    add r1, r12, #S_KEYS
+    cmp r2, #32
+    addhs r1, r1, #4
+    and r2, r2, #31
+    b li_bit
+li_pad:
+    ldrb r2, [r0, #0x0d]
+    cmp r2, #16
+    bhs li_other
+    ldrb r3, [r0, #0x10]         ; not 0 for a press
+    add r1, r12, #S_PADS
+li_bit:                          ; r1 = the word, r2 = the bit number, r3 not 0 for a press
+    mov r0, #1
+    mov r2, r0, lsl r2
+    ldr r0, [r12, #S_EXPECT]
+    cmp r0, #1
+    ldr r0, [r1]
+    bne li_after
+    cmp r3, #0                   ; the overlay draws: a press is noted, a release forgets it, and both do nothing
+    orrne r0, r0, r2
+    biceq r0, r0, r2
+    str r0, [r1]
+    mov r0, #1
+    bx lr
+li_after:
+    tst r0, r2
+    moveq r0, #0                 ; not pressed under the overlay: as always
+    bxeq lr
+    cmp r3, #0                   ; pressed under it: its repeats do nothing, its release does nothing and ends it
+    biceq r0, r0, r2
+    streq r0, [r1]
+    mov r0, #1
+    bx lr
+
+; ===================================================== midi
+; Replaces the first instruction of the MIDI task's step for a message it took from its queue (0xC002B28C, ldr r4, [pc, #0xD0];
+; the message at sp + 0x10, its status first), the same on DIN and USB. While the overlay draws the step is left out for every
+; message but SysEx, and the task waits for the next one: a CC edited the pattern under the pictures. SysEx (F0, F7 and the
+; data bytes between) goes on, it is the app's way to the device and opens no screen.
+lb_midi:
+    ldr r12, =STATE
+    ldr r12, [r12, #S_EXPECT]
+    cmp r12, #1
+    bne lm_go
+    ldrb r12, [sp, #0x10]
+    cmp r12, #0x80
+    blo lm_go
+    cmp r12, #0xF0
+    cmpne r12, #0xF7
+    ldrne r12, =MIDI_NEXT
+    bxne r12
+lm_go:
+    ldr r4, =MIDI_OBJ
+    ldr r12, =MIDI_BACK
+    bx r12
+
 ; ===================================================== the load from the flash
 ; Replaces the start's call of the load from the flash (r0, r1 its arguments, r0 its result). It runs before the scheduler:
 ; no frame of the user interface and no tick, the display gets only what the bar's steps send. Unless EXIT was held at
@@ -2408,6 +2542,9 @@ bar_load:
     str r0, [r6, #S_KEY]
     str r0, [r6, #S_LAST]
     str r0, [r6, #S_PWR]
+    str r0, [r6, #S_KEYS]
+    str r0, [r6, #S_KEYS_HI]
+    str r0, [r6, #S_PADS]
     str r0, [r6, #B_SIZE]
     ldr r1, =VARS                ; media_load looks at the card only before the animation was picked
     str r0, [r1, #A_READY]
@@ -2651,6 +2788,34 @@ bc_media:
 bc_name:
     .asciz "Sample/e2sSample.all"
 .align 4
+
+; ===================================================== the user interface task waits for the load from the flash (blue)
+; bar_card's card reads block the start, and the user interface task would build its first screen in that gap, before the
+; start has put the pattern in: the part's LEDs would show the pattern before it (measured in the emulator). Its first call
+; waits here, as the stock firmware's order has it, while the load from the flash runs, at most UI_WAIT polls. Keeps r4 to r11.
+.equ UI_FIRST, 0xC002827C       ; the user interface task's first call: its screen manager, built on the first call
+.equ OS_DELAY, 0xC0000684       ; (ticks): the wait of the user interface task's own loop
+.equ UI_WAIT, 1250              ; 4 ms each: 5 s
+ui_gate:
+    push {r4, lr}
+    ldr r4, =UI_WAIT
+ug_poll:
+    ldr r0, =STATE
+    ldr r1, [r0, #S_EXPECT]
+    cmp r1, #1
+    bne ug_go
+    ldr r1, [r0, #S_DONE]
+    cmp r1, #0
+    bne ug_go
+    subs r4, r4, #1
+    beq ug_go
+    mov r0, #4
+    bl OS_DELAY
+    b ug_poll
+ug_go:
+    pop {r4, lr}
+    b UI_FIRST
+.pool
 """
 
 
@@ -2665,6 +2830,7 @@ def source(build="hacktribe"):
         "SLOT": f"{ANIM_SLOT:#x}", "DEFAULT": f"{ANIM_DEFAULT:#x}", "MAX_BYTES": str(loading_anim.MAX_BYTES), "PBUF": f"{ANIM_BUF:#x}",
         "VARS": f"{ANIM_VARS:#x}", "LOOP_MS": str(TICK_MS), "STALL_MS": str(STALL_MS), "F_READ": f"{READ_FUNC:#x}",
         "UDIV": f"{UDIV:#x}", "UDIVMOD": f"{UDIVMOD:#x}", "ANIM_CODE": f"{ANIM_CODE:#x}",
+        "MIDI_OBJ": f"{MIDI_OBJ:#x}", "MIDI_NEXT": f"{MIDI_NEXT:#x}", "MIDI_BACK": f"{MIDI_ON:#x}",
         "MEDIA_CODE": f"{MEDIA_CODE:#x}", "MEDIA_PATH": MEDIA_PATH, "FS_OPEN": f"{FS_OPEN:#x}", "FS_CLOSE": f"{FS_CLOSE:#x}", "FS_WRITE": f"{FS_WRITE:#x}", "FS_LSEEK": f"{FS_LSEEK:#x}",
         "LOOK_CODE": f"{LOOK_CODE:#x}", "LOOK_BACK": f"{LOOK_BACK:#x}", "LOOK_OUT": f"{LOOK_OUT:#x}", "SHADOW": f"{SHADOW:#x}", "LOOK_VARS": f"{LOOK_VARS:#x}", "LOOK_BOXES": f"{LOOK_BOXES:#x}", "LOOK_BOX": str(LOOK_BOX),
         "LOOK_NBOX": str(LOOK_NBOX), "APP_PICTURE": f"{APP_PICTURE:#x}", "OFF_ACTIVE": f"{OFF_ACTIVE:#x}",
@@ -2728,7 +2894,7 @@ def sections_in_room(build):
 
 
 BAR_NOTE = ("the frames of the overlay, the clock, and the load from the flash at the start: its bar's steps draw the animation "
-            "(bar_load, bar_init, bar_step; on the blue also user-samples' reads through bar_entry)")
+            "(bar_load, bar_init, bar_step), and what drops keys, pads and MIDI while it draws (lb_input, lb_midi; on the blue also user-samples' reads through bar_entry)")
 
 
 def tr(address, build):
@@ -2803,6 +2969,8 @@ def build_patch(vsb, build="hacktribe"):
         *((site, word_of(site, READ_FUNC, True), "the sample parser does not read its PCM data where the patch expects it") for site in READ_CALLS),
         (UDIV, UDIV_WORD, "the firmware's division is not where the patch expects it"),
         (UDIVMOD, UDIVMOD_WORD, "the firmware's division with remainder is not where the patch expects it"),
+        (MIDI_STEP, MIDI_STEP_WORD, "the MIDI task does not take its messages where the patch expects it"),
+        (MIDI_OBJ_LIT, MIDI_OBJ, "the MIDI task does not use the object the patch expects"),
         *bar_expected(),
     )
     for addr, want, why in expected:
@@ -2845,6 +3013,7 @@ def build_patch(vsb, build="hacktribe"):
             hook(LOAD_CALL, "lb_load", True, "the call of the loader goes through the hook"),
             hook(FLUSH, "lb_frame", False, "the frame function's flush goes through the hook"),
             hook(PAGE_CALL, "lb_page", True, "the display send's page compare goes through the hook"),
+            hook(MIDI_STEP, "lb_midi", False, "the MIDI task's step for a received message goes through the hook"),
             {"file": file_offset(BAR_CODE), "bytes": bar.hex(), "expect": free(BAR_CODE, len(bar)), "note": BAR_NOTE},
             *bar_hooks(hook),
         ],
@@ -2856,6 +3025,7 @@ def build_patch(vsb, build="hacktribe"):
             declare(LOAD_CALL, "call", "start", "after", False, "the loader runs, then the hook notes that it is done"),
             declare(FLUSH, "instruction", "frame", "before", False, "while a load is expected the hook puts the image over the frame, then the original flush runs"),
             declare(PAGE_CALL, "call", "display-send", "replace", False, "compares and copies the page as the firmware does, from the frame with the look when DISPLAY INVERT is ON"),
+            declare(MIDI_STEP, "instruction", "midi-in", "before", True, "while the overlay draws every received MIDI message but SysEx is left out, then the original step runs"),
             *bar_declares(declare),
         ],
         "startPhase": [
@@ -2893,10 +3063,10 @@ def build_patch(vsb, build="hacktribe"):
 
 def build_synth(vsb):
     """The blue's patch (load-bar-synth): the animation, the card reader and the shared section at the red's places, the hooks
-    on the load from the flash, its bar and the frame's flush; no look, no card pictures, no load from e2sSample.all of its own."""
+    on the load from the flash, its bar, the frame's flush and the MIDI task; no look, no card pictures, no load from e2sSample.all of its own."""
     sections, symbols = sections_in_room("synth")
     (_, anim_code), (_, media), (_, bar) = (sections[n] for n in ("anim", "media", "bar"))
-    flush, flush_func, udiv, udivmod = (synthaddr.tr(a) for a in (FLUSH, FLUSH_FUNC, UDIV, UDIVMOD))
+    flush, flush_func, udiv, udivmod, midi = (synthaddr.tr(a) for a in (FLUSH, FLUSH_FUNC, UDIV, UDIVMOD, MIDI_STEP))
 
     def was(addr, n):
         return vsb[file_offset(addr):file_offset(addr) + n]
@@ -2909,7 +3079,10 @@ def build_synth(vsb):
     expected = (*bar_expected("synth"),
                 (flush, word_of(flush, flush_func, False), "the frame function does not end in the display flush where the patch expects it"),
                 (udiv, UDIV_WORD, "the firmware's division is not where the patch expects it"),
-                (udivmod, UDIVMOD_WORD, "the firmware's division with remainder is not where the patch expects it"))
+                (udivmod, UDIVMOD_WORD, "the firmware's division with remainder is not where the patch expects it"),
+                (midi, MIDI_STEP_WORD_SYNTH, "the MIDI task does not take its messages where the patch expects it"),
+                (synthaddr.tr(MIDI_OBJ_LIT), synthaddr.tr(MIDI_OBJ), "the MIDI task does not use the object the patch expects"),
+                (UI_GATE_CALL, word_of(UI_GATE_CALL, 0xC002827C, True), "the user interface task does not start where the patch expects it"))
     for addr, want, why in expected:
         if struct.unpack("<I", was(addr, 4))[0] != want:
             raise SystemExit(f"{why} in this VSB")
@@ -2935,16 +3108,22 @@ def build_synth(vsb):
             {"file": file_offset(BAR_CODE), "bytes": bar.hex(), "expect": free(BAR_CODE, len(bar)), "note": BAR_NOTE},
             *bar_hooks(hook, "synth"),
             hook(flush, "lb_frame", False, "the frame function's flush goes through the hook"),
+            hook(midi, "lb_midi", False, "the MIDI task's step for a received message goes through the hook"),
+            hook(UI_GATE_CALL, "ui_gate", True, "the user interface task's first call waits for the load from the flash"),
         ],
         "hooks": [
             *bar_declares(declare, "synth"),
             declare(flush, "instruction", "frame", "before", False, "while a load is expected the hook puts the image over the frame, then the original flush runs"),
+            declare(midi, "instruction", "midi-in", "before", True, "while the overlay draws every received MIDI message but SysEx is left out, then the original step runs"),
+            declare(UI_GATE_CALL, "call", "ui-task-start", "replace", False,
+                    "waits while the load from the flash runs with the animation, then the task's own first call"),
         ],
         "startPhase": [
             *bar_start_phase(len(bar), "the start loads the PCM from the flash before the scheduler, about 90 ms in, and now calls bar_load", "synth"),
             {"file": file_offset(ANIM_CODE), "length": len(anim_code), "why": "the animation, drawn by the bar's steps and the frames only while a load is expected"},
             {"file": file_offset(MEDIA_CODE), "length": len(media), "why": "media_load, called by bar_load: reads Media/loading.blla once"},
             {"file": file_offset(flush), "length": 4, "why": "every frame of the user interface task ends in this flush and now calls lb_frame"},
+            {"file": file_offset(UI_GATE_CALL), "length": 4, "why": "the user interface task starts during the load from the flash and now calls ui_gate first"},
         ],
         "ram": [
             ramdecl.area(STATE, STATE_END - STATE, "run time state of the overlay and its clock", "tools/patch/load_bar.py:STATE"),
