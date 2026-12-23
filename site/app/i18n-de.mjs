@@ -657,6 +657,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} liegt in {folder}. Die Electribe zeigt die Animation beim Ausschalten.",
   "splash.off.usbWritten": "Die Animation ist auf der Karte der Electribe. Sie zeigt sie beim Ausschalten.",
+  "splash.off.set": "Auf der Karte gespeichert. Beim Ausschalten: {choice}.",
   "splash.off.thin.help": "Ausdünnen leert jedes zweite Bild.",
 
   "steps.title": "Steps",

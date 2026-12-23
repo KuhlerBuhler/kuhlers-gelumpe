@@ -632,6 +632,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} è in {folder}. La Electribe mostra l'animazione quando la spegni.",
   "splash.off.usbWritten": "L'animazione è sulla scheda della Electribe. La mostra quando la spegni.",
+  "splash.off.set": "Salvato sulla scheda. Allo spegnimento: {choice}.",
   "splash.off.thin.help": "Sfoltisci svuota un'immagine su due.",
   "steps.title": "Step",
   "steps.range": "da {from} a {to}",

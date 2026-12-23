@@ -632,6 +632,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} está en {folder}. La Electribe muestra la animación al apagarla.",
   "splash.off.usbWritten": "La animación está en la tarjeta de la Electribe. La muestra al apagarla.",
+  "splash.off.set": "Guardado en la tarjeta. Al apagar: {choice}.",
   "splash.off.thin.help": "Aclarar vacía una de cada dos imágenes.",
   "steps.title": "Steps",
   "steps.range": "{from} a {to}",

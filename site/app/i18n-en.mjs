@@ -633,6 +633,7 @@ export default {
   "splash.off.seconds": "{n} s",
   "splash.off.written": "{file} is in {folder}. The Electribe shows the animation when you switch it off.",
   "splash.off.usbWritten": "The animation is on the Electribe's card. It shows it when you switch it off.",
+  "splash.off.set": "Saved on the card. At power-off: {choice}.",
   "splash.off.thin.help": "Thin out empties every second picture.",
   "steps.title": "Steps",
   "steps.range": "{from} to {to}",

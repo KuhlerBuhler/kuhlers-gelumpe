@@ -127,6 +127,8 @@ const AST = ["Array", "Assign", "Binary", "Block", "Break", "Call", "Cond", "Con
 const ALLOWED = {
   // HTTP authorization scheme, never rendered in the page.
   "account-client.mjs": ["Bearer {}"],
+  // The text of the firmware's own power-off window, drawn as it is on the device.
+  "loading-anim.mjs": ["Power Off"],
   // The labels printed on the front of the Electribe, drawn as they are on the device.
   "panel.mjs": ["Volume", "Input Level", "Sample", "Filter", "Modulation", "Insert Fx"],
   // The default name of a sample as the device writes it.
