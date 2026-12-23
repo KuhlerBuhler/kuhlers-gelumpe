@@ -1,8 +1,9 @@
 ; CsTask posts view requests; only UiTask switches screens. Keys of class 0: REC 0, PLAY 2; NR_HELD holds the key number + 1
 ; of a swallowed press. SHIFT+REC opens the RECORD view (request 1) while RECORD is the chosen source; else it is
 ; RESAMPLING's (script_resample.s:rs_has_rec). The dial goes from one source to the other: menu_value_rs and menu_value_record
-; there. In the view PLAY starts a take bound to the transport, leaves the view (request 4) and goes on to the firmware, which
-; plays the pattern; with a take running PLAY only leaves.
+; there. In the view PLAY starts a take bound to the transport and leaves the view (request 4); a PLAY of our own follows through the
+; panel queue once the view is gone (nr_play_inject_frame, as on the Sampler), and the firmware plays the pattern. The firmware
+; drops a PLAY it handles while the screen changes. With a take running PLAY does the same without a second take.
 ; REC in the view stops a running take (2) and, idle, leaves the view (4), as REC leaves the Sampler's setup.
 nr_input:
     push {r4-r7, lr}
@@ -16,6 +17,17 @@ nr_input:
     bne nr_input_pass
     bl nr_init
     mov r5, r0
+    cmp r7, #2                       ; the PLAY sent after the view goes to the firmware untouched
+    bne nr_input_own
+    ldrb r0, [r4, #0x13]
+    cmp r0, #PK_MARK
+    bne nr_input_own
+    ldrb r0, [r5, #NR_PLAY_INJECT]
+    sub r0, r0, #1
+    cmp r0, #1
+    strbls r0, [r5, #NR_PLAY_INJECT]
+    bls nr_input_pass
+nr_input_own:
     ldrb r0, [r4, #14]
     cmp r0, #0
     bne nr_input_press
@@ -74,7 +86,8 @@ nr_input_play:
 nr_input_leave:
     mov r0, #4
     str r0, [r5, #NR_VIEW_REQUEST]
-    b nr_input_pass
+    mov r0, #NR_PLAY_PENDING
+    strb r0, [r5, #NR_PLAY_INJECT]
 nr_input_take:
     add r0, r7, #1
     str r0, [r5, #NR_HELD]
@@ -145,9 +158,7 @@ nr_view_publish:
     b nr_view_draw
 nr_view_leave:
     cmp r8, #4
-    bne nr_view_draw
-    mov r0, #0
-    str r0, [r4, #NR_SETUP]
+    bne nr_view_draw                 ; NR_SETUP stays 1 until the next frame sees the new screen: the PLAY waits for that
     mov r0, #1                       ; the screen EXIT goes to from the RECORD view (script_menu.s:menu_slot_exit)
     mov r1, #0
     ldr r12, =SWITCH_SCREEN

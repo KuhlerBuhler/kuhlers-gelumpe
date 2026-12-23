@@ -895,7 +895,7 @@ nr_frame_idle:
 nr_frame_done:
     pop {r4, pc}
 .pool
-; The PLAY the Sampler's setup took (recording_ui.s:nr_input) goes to the firmware once the setup closed, as a press of our own
+; The PLAY the setup took (nr_input in recording_ui.s and recording_ui_synth.s) goes to the firmware once the setup closed, as a press of our own
 ; (korg.pressKey's path, the release follows a frame later); the firmware then plays the pattern instead of sampling.
 nr_play_inject_frame:
     ldr r1, =NATIVE_RECORDING

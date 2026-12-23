@@ -35,8 +35,8 @@ class BlueRecordingTests(unittest.TestCase):
         m.uc.mem_map(SD_INPUT & ~4095, 4096)    # 0: a card is in, recording may start
         return m, b
 
-    def packet(self, m, key=0, pressed=1):
-        m.uc.mem_write(m.input, bytes(12) + bytes([0, key, pressed, 0]))    # byte 12 the class (0: transport), 13 the key
+    def packet(self, m, key=0, pressed=1, mark=0):
+        m.uc.mem_write(m.input, bytes(12) + bytes([0, key, pressed, 0, 0, 0, 0, mark]))    # byte 12 the class (0: transport), 13 the key
         return m.call('nr_input', m.input)[0]
 
     def test_shift_record_posts_view_without_starting_or_calling_ui_from_input(self):
@@ -63,13 +63,21 @@ class BlueRecordingTests(unittest.TestCase):
         self.assertEqual(field('NR_REQUEST'), 0)
         self.assertEqual(self.packet(m, pressed=0), 1)
         self.assertEqual(self.packet(m, key=1), 0)              # STOP is never ours
-        self.assertEqual(self.packet(m, key=2), 0)              # PLAY in the view: start, leave, the firmware plays
+        self.assertEqual(self.packet(m, key=2), 1)              # PLAY in the view: start, leave, a PLAY of our own follows
+        inject = lambda: m.uc.mem_read(NATIVE_RECORDING + b.symbols['NR_PLAY_INJECT'], 1)[0]
+        self.assertEqual(inject(), b.symbols['NR_PLAY_PENDING'])
         self.assertEqual(field('NR_REQUEST'), 1)
         self.assertEqual(field('NR_VIEW_REQUEST'), 4)
         self.assertEqual(bound(), b.symbols['NR_PLAY_WAIT'])
-        self.assertEqual(self.packet(m, key=2, pressed=0), 0)
-        self.assertEqual(self.packet(m, key=2), 0)              # busy: no second take
+        m.uc.mem_write(NATIVE_RECORDING + b.symbols['NR_PLAY_INJECT'], bytes([2]))    # sent (script_hooks.s:nr_play_inject_frame)
+        for pressed in (1, 0):                                  # it reaches the firmware while the key is still held
+            self.assertEqual(self.packet(m, key=2, pressed=pressed, mark=b.symbols['PK_MARK']), 0)
+        self.assertEqual(inject(), 0)
+        self.assertEqual(self.packet(m, key=2, pressed=0), 1)
+        self.assertEqual(self.packet(m, key=2), 1)              # busy: no second take
         self.assertEqual(field('NR_REQUEST'), 1)
+        self.assertEqual(inject(), b.symbols['NR_PLAY_PENDING'])
+        self.assertEqual(self.packet(m, key=2, pressed=0), 1)
         self.assertEqual(self.packet(m), 1)                     # REC in the view stops the take
         self.assertEqual(field('NR_VIEW_REQUEST'), 2)
 
@@ -159,10 +167,12 @@ class BlueRecordingTests(unittest.TestCase):
         m.uc.mem_write(MENU_STATE + b.symbols['KP_SHIFT'], bytes([0]))
         self.packet(m, pressed=0)
         calls.clear()
-        self.assertEqual(self.packet(m, key=2), 0)              # PLAY posts the take in the input, before the firmware plays
+        self.assertEqual(self.packet(m, key=2), 1)              # PLAY posts the take in the input, before the view closes
         self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_REQUEST']), 1)
         m.call('nr_view_frame')
         self.assertEqual(calls, [('screen', 1, 0)])
+        self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_SETUP']), 1)    # the PLAY waits for the frame that sees the new screen
+        m.call('nr_view_frame')
         self.assertEqual(m.read(NATIVE_RECORDING + b.symbols['NR_SETUP']), 0)
         self.packet(m, key=2, pressed=0)
         m.uc.mem_write(MENU_STATE + b.symbols['KP_SHIFT'], bytes([1]))

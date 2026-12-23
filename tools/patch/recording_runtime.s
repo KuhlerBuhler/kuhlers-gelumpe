@@ -11,7 +11,7 @@
 .equ NR_PLAY_BOUND, 73
 .equ NR_PLAY_WAIT, 1
 .equ NR_PLAY_RUN, 2
-; The byte after it: 3 a PLAY the Sampler's setup took waits for the setup to close (recording_ui.s), 2 and 1 how many of its
+; The byte after it: 3 a PLAY the setup took waits for the setup to close (recording_ui.s, recording_ui_synth.s), 2 and 1 how many of its
 ; packets (press, release), sent through the panel queue, still go past nr_input untouched. Other values, FF at power-on
 ; included, mean none.
 .equ NR_PLAY_INJECT, 74

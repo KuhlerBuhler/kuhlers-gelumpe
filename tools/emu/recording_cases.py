@@ -695,6 +695,35 @@ def checkpoint_cases(payload, flash=None, fail_sync=False):
                   f'saved {saved}, statuses {[first, checkpoint, second, checkpoint2, finished]}, assertions {dev.m.asserts}')]
 
 
+def blue_play_cases(payload, flash=None):
+    """PLAY in the blue's RECORD view plays the pattern and STOP ends the recording, eight times in a row and each time later within
+    the UI frame: the firmware drops a PLAY it handles while the view closes."""
+    dev = Dev(payload, flash, adapter=True)
+    dev.m.insert_card(SDCard(MemoryMedium(card_image())))
+    CaptureModel.attach(dev.m)
+    dev.run(0.8)
+    field = lambda name: dev.u32(script_hooks.NATIVE_RECORDING + recording_runtime.PUBLIC_FIELDS[name])
+    playing = lambda: dev.u32(0xC06BC318)     # script_hw.s:HW_TRANSPORT, 1 plays
+    seen = []
+    for k in range(8):
+        dev.m.press(0x0A, True)
+        dev.run(0.05)
+        dev.press(0, 0.05)
+        dev.m.press(0x0A, False)
+        dev.run(0.3)
+        if not k:
+            choose_record(dev, True)
+            dev.run(0.2)
+        dev.run(0.007 * k)
+        dev.press(2, 0.15)
+        ran = field('PHASE'), playing()
+        dev.press(1, 0.3)
+        dev.run(0.3)
+        seen.append((*ran, field('PHASE'), playing()))
+    return [entry('blue_play_starts_the_pattern_every_time', seen == [(1, 1, 0, 0)] * 8 and not dev.m.asserts,
+                  f'(recording, transport) after PLAY and after STOP: {seen}, assertions {dev.m.asserts}')]
+
+
 def full_card_cases(payload, flash=None):
     if not has_hooks(payload):
         return []
@@ -855,7 +884,7 @@ def status_dot_cases(payload, flash=None, png=None):
 def cases(payload, flash=None, png=None):
     from tools.patch import synthaddr
     if synthaddr.is_synth(payload):
-        return (blue_worker_cases(payload, flash) + runtime_cases(payload, flash, png=png)
+        return (blue_worker_cases(payload, flash) + blue_play_cases(payload, flash) + runtime_cases(payload, flash, png=png)
                 + runtime_cases(payload, flash, transport_play=True) + fault_cases(payload, flash)
                 + checkpoint_cases(payload, flash) + checkpoint_cases(payload, flash, fail_sync=True)
                 + status_dot_cases(payload, flash))
