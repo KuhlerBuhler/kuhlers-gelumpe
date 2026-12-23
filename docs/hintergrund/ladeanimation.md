@@ -234,6 +234,6 @@ blaue in `tools/emu/loadbar_synth_cases.py` (mit Karte, ohne Karte, ohne Datei, 
   `0xC01D8000`, ein Sprung heißt ja). Die App schreibt `loading.blla` blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit Bit 30 und 29,
   [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach vergleicht sie die
   Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in `src/usb-update.mjs`). Die Seite
-  Startbild hat denselben Knopf für `splash.bmp`. Gemessen im Emulator, am Gerät offen.
+  Startbild hat denselben Knopf für ein Startbild (`<Name>.bmp`). Gemessen im Emulator, am Gerät offen.
 
 Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.

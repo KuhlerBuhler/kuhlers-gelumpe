@@ -191,7 +191,8 @@ def write(link, select, data, block=2048, name=None):
                 raise SystemExit(f"{'PLUGIN' if name else 'FILE'} BEGIN at {at}: {STATUS.get(status, status)}")
         declared = None
         following = data[at + block:at + 2 * block]
-        if link.pipeline and following:
+        # a PLUGIN BEGIN never goes ahead: queued, its name lies over S_MODE and S_RAW, which the DATA before it writes (out of range)
+        if link.pipeline and following and not name:
             link.ahead(link.frame(DATA, chunk))
             link.ahead(link.frame(begin, struct.pack("<3I", select | (at + block), len(following), zlib.crc32(following)) + tail))
             words = link.reply(12.0, R_DATA)

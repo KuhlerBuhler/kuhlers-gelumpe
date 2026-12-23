@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle } from "../site/app/start-hero.mjs";
+import { fallAt, getFor, startGet, RELEASE_PAGE, nextTitle, shortVersion } from "../site/app/start-hero.mjs";
+import { VERSION } from "../data/app-version.mjs";
+import { LANGUAGES } from "../site/app/i18n.mjs";
 
 const start = { x: 600, y: 500 };
 const end = { x: 640, y: 1100 };
@@ -89,6 +91,8 @@ test("the button looks the newest release up and links its file; a failed lookup
   const app = fakeLink();
   await startGet(app, { inApp: true, system: "mac", fetchImpl: async () => assert.fail("the app needs no lookup") });
   assert.equal(app.href, "#patcher");
+  assert.ok(app.text.textContent.includes(`BLECHTRIBE ${shortVersion(VERSION)}`), "the button names the version it installs");
+  assert.deepEqual(["1.5.0", "1.5.0-beta.131", "1.4.11", "1.10.0"].map(shortVersion), ["1.5", "1.5", "1.4.11", "1.10"]);
 
   const phone = fakeLink();
   await startGet(phone, { inApp: false, system: "ios", fetchImpl: async () => assert.fail("an iPhone needs no lookup") });
@@ -96,7 +100,16 @@ test("the button looks the newest release up and links its file; a failed lookup
 });
 
 test("the title's sentences come round and round, one per visit", () => {
-  assert.deepEqual([0, 1, 2, 8].map(i => nextTitle(i, 9)), [1, 2, 3, 0]);
+  assert.deepEqual([-1, 0, 1, 9].map(i => nextTitle(i, 10)), [0, 1, 2, 0]);
+});
+
+test("in every language the blue part ends with its word, so no punctuation can slip onto a line of its own", async () => {
+  for (const [id] of LANGUAGES) {
+    const table = (await import(`../site/app/i18n-${id}.mjs`)).default;
+    const sentences = Object.entries(table).filter(([key, value]) => key.startsWith("start.title.") && value.includes("cee-start-hl"));
+    assert.equal(sentences.length, 9, id);
+    for (const [key, value] of sentences) assert.match(value, /<\/em>( |$)/, `${id} ${key}`);
+  }
 });
 
 test("a single sentence stays where it is", () => {
