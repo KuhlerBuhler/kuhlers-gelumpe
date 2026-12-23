@@ -16,9 +16,10 @@ def build(binutils):
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         for name, cave in (('red', 0xFFA0B89C), ('blue', 0xFFA0B684)):
-            constants = dict(SYNTH=int(name == 'blue'), UNIT_BASE=0xFF9007CC, MONITOR_CAVE=cave,
+            constants = dict(UNIT_BASE=0xFF9007CC, MONITOR_CAVE=cave,
                              MIX_JOIN=0xFFA01B16 if name == 'blue' else 0xFFA01B9A,
-                             LOADER=0x18414 if name == 'blue' else 0x1859C,
+                             LOADER_STATE=0xFF803C84 if name == 'blue' else 0xFF803CF8,
+                             YIELD=0xFFA0B734 if name == 'blue' else 0xFFA0B94C,
                              PART_BASE=0xFF800AA0 if name == 'blue' else 0xFF800B08,
                              DESCRIPTORS=0x4C74 if name == 'blue' else 0x4C30,
                              PARAMETER=0x17E04 if name == 'blue' else 0x17DC4,
@@ -27,8 +28,6 @@ def build(binutils):
             source_text = source.read_text()
             for symbol, value in constants.items():
                 source_text = source_text.replace(f'{symbol} & 0xffff', str(value & 0xFFFF)).replace(f'{symbol} >> 16', str(value >> 16))
-                source_text = source_text.replace(f'(LOADER + 4) & 0xffff', str((constants['LOADER'] + 4) & 0xFFFF))
-                source_text = source_text.replace(f'(LOADER + 4) >> 16', str((constants['LOADER'] + 4) >> 16))
             own_source = work / 'code.s'
             own_source.write_text(source_text)
             arguments = [argument for key, value in constants.items() for argument in ('--defsym', f'{key}={value}')]

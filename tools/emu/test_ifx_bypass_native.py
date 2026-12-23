@@ -75,7 +75,7 @@ class Bypass(unittest.TestCase):
         self.assertEqual(self.word(PART + 38 * 4), 0x40000000)
 
     def test_quick_on_holds_the_off_gains_until_the_reset_ends(self):
-        self.put(PART + 94 * 4, 0x7FB90000)
+        self.put(PART + 104 * 4, 0x7FB90000)
         self.gate(stop=quiet.target('hacktribe')['join'])
         self.put(PART + 92 * 4, 0x7FFF0000)
         self.put(PART + 93 * 4, 0x01000000)
@@ -91,7 +91,8 @@ class Bypass(unittest.TestCase):
         names = ['R4', 'R5', 'R6', 'R7', 'P3', 'P4', 'P5', 'I0', 'M0', 'LT0', 'LB0', 'LC1']
         for stop in (quiet.target('hacktribe')['join'], HALT):
             if stop == HALT:
-                self.put(PART + 93 * 4, 1)
+                self.dsp.write(quiet.STATE + 0x18, bytes(4))
+                self.put(PART + 92 * 4, 0x7FFF0000)
             for i, name in enumerate(names):
                 self.dsp.set_register(REG[name], 0x40 + 4 * i)
             before = {name: self.dsp.register(REG[name]) for name in names}
@@ -101,29 +102,58 @@ class Bypass(unittest.TestCase):
             self.assertEqual(self.dsp.register(REG['LC0']), 16)
             self.assertEqual(self.dsp.register(REG['SP']), STACK)
 
-    def test_dry_flag_follows_the_off_bit_and_skips_the_unit_checks(self):
-        flag = quiet.STATE + 0x300 + 4 * 16
+    def test_part_marked_off_skips_the_unit_checks_until_ifx_on(self):
         self.gate(stop=quiet.target('hacktribe')['join'])
-        self.assertEqual(self.word(flag), 1)
         self.dsp.write(0xFF9007CD, b'\x01')          # a two-stage type loaded while dry stays dry
         self.assertEqual(self.gate(stop=quiet.target('hacktribe')['join']), PART + 0xCC)
         self.dsp.write(quiet.STATE + 0x18, bytes(4))
         self.put(PART + 92 * 4, 0x7FFF0000)
         self.assertEqual(self.gate(), PART + 0xB0)
-        self.assertEqual(self.word(flag), 0)
         self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
 
-    def test_idle_loader_drops_the_cache_lines_the_arm_writes(self):
-        # The worker has no data cache; this checks the addresses: STATE + 0x1C, then one 32-byte line on.
+    def test_trigger_that_sets_the_full_gain_still_waits_for_the_reset(self):
+        # A trigger moves word 93 to its target in one step, past every ramp value.
+        self.gate(stop=quiet.target('hacktribe')['join'])
+        self.put(PART + 92 * 4, 0x7FFF0000)
+        self.put(PART + 93 * 4, 0x7FFF0000)
+        self.assertEqual(self.gate(stop=quiet.target('hacktribe')['join']), PART + 0xCC)
+        self.assertEqual(self.word(PART + 93 * 4), 0)
+        self.dsp.write(quiet.STATE + 0x18, bytes(4))
+        self.put(PART + 93 * 4, 0x7FFF0000)
+        self.assertEqual(self.gate(), PART + 0xB0)
+        self.assertEqual(self.word(quiet.STATE + 0x1C), 0)
+
+    def test_other_parts_run_while_one_is_off(self):
+        self.put(quiet.STATE + 0x18, 0xFFFE)
+        self.put(quiet.STATE + 0x1C, 0xFFFE)
+        self.put(PART + 92 * 4, 0x7FFF0000)
+        self.put(PART + 93 * 4, 0x7FFF0000)
+        self.assertEqual(self.gate(), PART + 0xB0)
+        self.assertEqual(self.word(quiet.STATE + 0x1C), 0xFFFE)
+
+    def poll(self, background):
         target = quiet.target('hacktribe')
         self.dsp.write(target['monitor_cave'], quiet.monitor_dispatcher('hacktribe'))
-        self.put(quiet.STATE + 0x20, 0)
-        dispatch, _ = quiet.loader_entries('hacktribe')
-        for name, value in (('SP', STACK), ('FP', STACK), ('RETS', HALT), ('PC', dispatch)):
+        self.put(quiet.STATE + 0x20, background)
+        for name, value in (('SP', STACK), ('FP', STACK), ('RETS', HALT), ('PC', quiet.poll_entries('hacktribe')[0])):
             self.dsp.set_register(REG[name], value)
-        self.assertTrue(self.dsp.run(100, until=target['loader'] + 4)['reached'])
-        lines = {at & ~31 for at in (self.dsp.register(REG['P0']) - 32, self.dsp.register(REG['P0']))}
-        self.assertEqual(lines, {quiet.STATE, quiet.MASK & ~31})
+        self.assertTrue(self.dsp.run(200, until=target['yield_call'])['reached'])
+        self.assertEqual(self.dsp.register(REG['SP']), STACK)
+        self.assertEqual(self.dsp.register(REG['RETS']), HALT)
+
+    def test_main_loop_poll_drops_the_cache_lines_the_arm_writes(self):
+        # The worker has no data cache; this checks the address: P1 moved from STATE to the next 32-byte line.
+        self.poll(0)
+        self.assertEqual(self.dsp.register(REG['P1']), quiet.MASK & ~31)
+
+    def test_background_drops_the_cache_lines_every_256th_pass(self):
+        background = quiet.poll_entries('hacktribe')[1]
+        self.put(quiet.STATE + 0x24, 0xFE)
+        self.dsp.set_register(REG['P0'], 0)
+        self.poll(background)
+        self.assertEqual(self.word(quiet.STATE + 0x24), 0xFF)
+        self.poll(background)
+        self.assertEqual(self.word(quiet.STATE + 0x24), 0x100)
 
     def test_active_second_stage_keeps_original_ownership(self):
         self.dsp.write(0xFF9007CD, b'\x01')

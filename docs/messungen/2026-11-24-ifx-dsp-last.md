@@ -267,7 +267,9 @@ Budget bleibt mit 7 Zyklen knapp.
 Wort 93 schreibt nur der Glätter der Firmware (`0xFFA01D5A` auf HT/Rot,
 `0xFFA01CCA` auf Blau): ein Watch auf Wort 93 von Part 0 über alle 18
 Insert-Typen, mit IFX an und aus vor dem Laden, Umschalten und
-Hintergrund-Aufrufen, sah keinen anderen Schreiber. Der Schreiber bei DSP
+Hintergrund-Aufrufen, sah keinen anderen Schreiber. Am Gerät springt das Wort
+beim Antriggern trotzdem auf den Zielwert (siehe unten, "Reset in der
+Hauptschleife"). Der Schreiber bei DSP
 `0x13114` (aufgerufen von `0x134f6`) schreibt eine andere Struktur.
 
 Der Effekt-Reset nach dem Wiedereinschalten liefert für die Hall- und
@@ -286,21 +288,22 @@ Quelle: Messung (`tools/dsp/ifx_quiet_qemu.py`, Budget-Ablauf).
 | | HT/Rot | Blau |
 |---|---|---|
 | Original | 9454 | 9346 |
-| gepatcht, alle Ruhezähler gesättigt | 10110 | 10002 |
-| gepatcht, ungünstigstes Sample (Einschaltrampe und neue Maske) | 10502 | 10394 |
-| Maskenwechsel | bis 10230 | bis 10122 |
-| alle IFX aus | 7124 | 7048 |
+| gepatcht, Dauerzustand | 10174 | 10066 |
+| gepatcht, ungünstigstes Sample (Rampe zurück nach dem Reset) | 10523 | 10415 |
+| Maskenwechsel | bis 10297 | bis 10189 |
+| alle 16 IFX blenden gleichzeitig aus | bis 10478 | bis 10370 |
+| während des Effekt-Resets | bis 10251 | bis 10145 |
+| alle IFX aus | bis 6794 | bis 6718 |
 
 Der Monitor läuft ganz im L1-Code: ein Vergleich der ARM-Maske mit der
 zuletzt übernommenen, dann ein Zählerschritt gegen eine Obergrenze je Part
 (`STATE + 0x180`, 240000 bei gesetztem Bit, sonst 0). Nur ein Maskenwechsel
 springt in den SDRAM-Code, der neue Zähler zurücksetzt und die Obergrenzen
-neu schreibt. Beide Einsprünge sichern ASTAT nicht mehr: an beiden Stellen
+neu schreibt. Beide Einsprünge sichern ASTAT nicht: an beiden Stellen
 schreibt der Originalcode CC, bevor er es wieder liest. Der Effekt-Dispatcher
-prüft in den ersten zwei Samples einer Einschaltrampe Wort 92 und
-`STATE + 0x1c` wieder im L1. Über alle 18 Insert-Typen bleibt das
-ungünstigste Sample mindestens 250 Zyklen (HT/Rot) und 358 Zyklen (Blau) unter
-dem Budget von 10752; Typ 22 ist der teuerste.
+liest im L1 das Aus-Wort `STATE + 0x1c` und Wort 92; erst wenn Wort 92 auf 0
+steht, auch Wort 93. Das ungünstigste Sample bleibt 229 Zyklen (HT/Rot) und
+337 Zyklen (Blau) unter dem Budget von 10752.
 
 ## Nachtrag 23. Dezember: Daten-Cache des DSP
 
@@ -315,8 +318,42 @@ Die CPLB-Tabelle des DSP bei `0xFF803794` führt die Seite `0x01F00000` mit
 Worte, die der ARM über den Host-Port schreibt, sieht der DSP nicht. Der
 QEMU-Worker bildet keinen Daten-Cache nach.
 
-Die Ladeaufgabe des DSP verwirft beide Zeilen deshalb bei jedem Durchlauf ohne
-offenen Effekt-Reset (`FLUSHINV` in `loader_unarmed`), zuerst die mit den
-Einsprüngen. Die Audio-Schleife kostet das nichts: das Budget ist auf allen
-drei Builds gleich wie in der Tabelle oben. Quelle: Messung (Gerät für den
-Zustand, QEMU-Worker für die Zyklen; CPLB-Tabelle aus dem Startstrom gelesen).
+Die Hauptschleife des DSP verwirft beide Zeilen deshalb selbst (`FLUSHINV`),
+zuerst die mit den Einsprüngen: bei jedem Durchlauf, solange `STATE + 0x20`
+leer ist, danach bei jedem 256. Durchlauf. Jede verworfene Zeile kostet die
+Audio-Schleife einmal einen SDRAM-Zugriff; diese Zeit rechnet der QEMU-Worker
+nicht mit. Quelle: Messung (Gerät für den Zustand; CPLB-Tabelle am Gerät
+gelesen).
+
+## Nachtrag 23. Dezember: Reset in der Hauptschleife
+
+Am Gerät (rot, Hacktribe mit BLECH) kam nach IFX ON aus, kurz warten, IFX ON
+an und neuem Antriggern das alte Echo zurück. Gelesen über den Host-Port:
+die Parts 8 und 12 waren zum Löschen vorgemerkt (`STATE + 0x18` = `0x880`),
+der Lösch-Auftrag bei `STATE + 0x200` stand aber auf 0, und Part 8 lief schon
+wieder mit voller Verstärkung.
+
+- **Aufruf:** Der Reset hing an der Ladeaufgabe `0x1859C`. Die Hauptschleife
+  `0x1F0E6D2..0x1F0E75E` ruft sie nur auf, solange ein Effekt geladen werden
+  soll (Aufgabenblock `0xFF803CF8`: Byte 0 beschäftigt, Byte 2 angefordert),
+  und setzt vorher Byte 0. Ohne Ladevorgang lief der Reset nie, und während
+  eines Ladevorgangs lehnte er sich selbst ab.
+- **Verstärkung:** Wort 93 stand am Gerät auf `0x7FED01EA`. Das ist der
+  Endwert des Glätters, wenn er bei `0x7FFF0000` beginnt; von 0 aus endet er
+  bei `0x7FDCF57E` (hergeleitet aus seinen Koeffizienten in den Wörtern 102
+  und 103). Beim Antriggern springt die Verstärkung also auf den Zielwert.
+  Der schreibende Code ist nicht gefunden.
+
+Der Reset läuft jetzt in der Hauptschleife: sie lädt an `0x1F0E6D2` (blau
+`0x1F0E636`) die Adresse von `idle_poll` statt der des Abgebens (`0xFFA0B94C`,
+blau `0xFFA0B734`), und `idle_poll` springt am Ende dorthin. Pro Durchlauf
+macht er einen Schritt und wartet, solange die Ladeaufgabe beschäftigt oder
+angefordert ist. Ein als aus vorgemerkter Part geht unabhängig von Wort 93 in
+das Gate und bleibt trocken, bis sein Effekt gelöscht ist.
+
+Im QEMU-Worker blieb mit dem alten Stand nach 200 Durchläufen der
+Hauptschleife der Auftrag auf 0 und das Trigger-Sample lief ungelöscht durch.
+Mit dem neuen Stand startet der Reset im ersten Durchlauf und braucht für
+Hall und Delay rund 3020 Durchläufe; im gekoppelten Start von ARM und DSP
+löscht die laufende Hauptschleife einen ausgeschalteten Part innerhalb einer
+Sekunde. Am Gerät ist der neue Stand noch nicht geprüft.

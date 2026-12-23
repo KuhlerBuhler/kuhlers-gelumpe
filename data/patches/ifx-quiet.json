@@ -16,7 +16,7 @@
   },
   {
    "file": 1292868,
-   "bytes": "09e104a149e1f10109e4ccff0ae4c4ff11081110803340440144c9a30ae42f00096407c40a420260000c0a06c9b328e1a800100008e5c0ff50006802480200e8060030e26166",
+   "bytes": "09e104a149e1f10109e4ccff0ae4c4ff11081110803340440144c9a30ae42f00096407c40a420260000c0a06c9b328e1a800100008e5c0ff500008ae400cfd13690249023620",
    "expect": "83402bba7307081d5224b12507edfcac1bde174451efeb3cefd4ec43c0e11986",
    "note": "DSP silence monitor"
   },
@@ -28,15 +28,15 @@
   },
   {
    "file": 1287704,
-   "bytes": "10e43200d84e000c0518413050901000800808e11ca048e1f10111100091000c0b1010e43100000c041841305090100080a6000cfb1b00e5f9ff500041ac410c0218510000e2110a",
+   "bytes": "08e11ca048e1f10110e431000191010c1010000c041841305090100010e43200000cfa1380a6000cf71b00e5f9ff5000903102c611828149ed13f82f09e100a049e1f10100e2110a",
    "expect": "0411abe424a750586caad801c4efcefe3897b524e05e77a17d02e83d5e3fa5d9",
-   "note": "DSP IFX off gate and background loader dispatchers"
+   "note": "DSP IFX off gate and main loop poll"
   },
   {
-   "file": 1123840,
-   "bytes": "cfe2728f",
-   "expect": "1f47a907f17a1911e29cfc2548822ba40906590eb46b303241ae24458ec17c31",
-   "note": "DSP 0x1859c: clear an Insert field in the background task before IFX ON runs it again"
+   "file": 1232318,
+   "bytes": "09e1aca449e1a0ff",
+   "expect": "93debe364631a7789d97c29d9bfb4248edd802b69bc59a3df26cce08c374c95e",
+   "note": "DSP 0x1f0e6d2: clear an Insert field in the main loop before IFX ON runs it again"
   },
   {
    "file": 1131288,

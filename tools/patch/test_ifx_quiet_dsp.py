@@ -40,29 +40,22 @@ class Payload(unittest.TestCase):
             # R0 = P1; P0 = [P2++]; RTS
             self.assertIn(bytes.fromhex('41305090' + '1000'), quiet.effect_dispatcher(build))
 
-    def test_loader_entry_jumps_into_the_effect_cave_and_back(self):
-        for build in ('hacktribe', 'stock', 'synth'):
-            target = quiet.target(build)
-            dispatch, background = quiet.loader_entries(build)
-            self.assertTrue(target['effect_cave'] <= dispatch < target['effect_cave'] + len(quiet.effect_dispatcher(build)))
-            self.assertTrue(quiet.CODE + 8 <= background < quiet.CODE + len(quiet.payload(build)))
-            self.assertEqual(branch_target(target['loader'], quiet.jump(target['loader'], dispatch)), dispatch)
-            self.assertEqual(quiet.jump(target['loader'], dispatch)[1] >> 4, 0xE)
-            self.assertEqual(quiet.jump(target['loader'], dispatch)[1] & 0xF, 2)
-
-    def test_unarmed_loader_continues_after_its_replaced_link(self):
+    def test_main_loop_polls_in_the_effect_cave_and_goes_on_to_its_yield(self):
         for build in ('hacktribe', 'stock', 'synth'):
             target = quiet.target(build)
             effect, monitor = quiet.effect_dispatcher(build), quiet.monitor_dispatcher(build)
-            unarmed = target['monitor_cave'] + len(monitor) - 12
-            self.assertEqual(branch_target(target['effect_cave'] + len(effect) - 4, effect[-4:]), unarmed)
-            # FLUSHINV [P0++]; FLUSHINV [P0]: without them the DSP keeps reading its cached copy of the ARM's words
-            self.assertEqual(monitor[-12:-8], bytes.fromhex('68024802'))
-            link, tail = monitor[-8:-4], monitor[-4:]
-            self.assertEqual(link, target['loader_link'])
-            self.assertEqual(tail[1] >> 4, 0xE)
-            self.assertEqual(tail[1] & 0xF, 2)
-            self.assertEqual(branch_target(unarmed + 8, tail), target['loader'] + 4)
+            poll, background = quiet.poll_entries(build)
+            self.assertTrue(target['effect_cave'] <= poll < target['effect_cave'] + len(effect))
+            self.assertTrue(quiet.CODE + 8 <= background < quiet.CODE + len(quiet.payload(build)))
+            # P1.L = poll; P1.H = poll >> 16
+            self.assertEqual(struct.unpack('<4H', quiet.set_p1(poll)), (0xE109, poll & 0xFFFF, 0xE149, poll >> 16))
+            state = target['monitor_cave'] + len(monitor) - 12
+            self.assertEqual(branch_target(target['effect_cave'] + len(effect) - 4, effect[-4:]), state)
+            # FLUSHINV [P1++]; FLUSHINV [P1]: without them the DSP keeps reading its cached copy of the ARM's words
+            self.assertEqual(monitor[-6:-2], bytes.fromhex('69024902'))
+            short, = struct.unpack('<H', monitor[-2:])
+            self.assertEqual(short >> 12, 2)
+            self.assertEqual(state + 10 + 2 * (short & 0xFFF), target['yield_call'])
 
     def test_branches_wrap_the_address_space_and_refuse_far_targets(self):
         self.assertEqual(branch_target(0x1859C, quiet.call(0x1859C, 0xFFA0B8BC)), 0xFFA0B8BC)

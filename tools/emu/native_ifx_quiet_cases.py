@@ -52,13 +52,22 @@ def start(payload, flash, worker, seconds=4):
         while m.time_ns < seconds * 1e9 and not m.asserts and m.powered:
             m.run_until(min(seconds, m.time_ns / 1e9 + .005))
         dsp = port.backend
-        row = dict(booted=m.booted, assertions=m.asserts,
+        # IFX ON off on a sounding part: the audio loop marks its field dirty, the DSP's own main loop has to clear it.
+        at = probe.TARGETS['blue' if build == 'synth' else 'red']['part']
+        dsp.write(at, struct.pack('<I', 1))
+        dsp.write(at + 4 * probe.IFX_ON, bytes(8))
+        end = m.time_ns / 1e9 + 1
+        while m.time_ns < end * 1e9 and not m.asserts and m.powered:
+            m.run_until(min(end, m.time_ns / 1e9 + .005))
+        dirty, off = struct.unpack('<II', dsp.read(ifx_quiet_dsp.STATE + 0x18, 8))
+        row = dict(dirty=dirty, off=off,
+                   booted=m.booted, assertions=m.asserts,
                    ready=struct.unpack('<I', bytes(m.uc.mem_read(runtime, 4)))[0],
                    armed=struct.unpack('<H', dsp.read(ifx_quiet_dsp.STATE + 0x30, 2))[0],
                    entries=dsp.read(ifx_quiet_dsp.STATE, 8) == own[:8],
                    code=dsp.read(ifx_quiet_dsp.CODE, len(own)) == own)
     row['ok'] = bool(row['booted'] and not row['assertions'] and row['ready'] == 1 and row['armed'] == 1
-                     and row['entries'] and row['code'])
+                     and row['entries'] and row['code'] and row['off'] & 1 and not row['dirty'])
     return row
 
 

@@ -14,13 +14,14 @@ MASK = STATE + 0x34                       # the sleep mask; STATE + 0x30 to + 0x
 HERE = Path(__file__).resolve().parent
 EFFECT_SETUP = bytes.fromhex('41305090')  # R0 = P1; P0 = [P2++], which the effect dispatcher repeats before it returns
 MIXER_LEVEL = bytes.fromhex('28e1a800')   # P0 = 0xA8 (X), which the monitor dispatcher repeats before it returns
+CALL_P1 = bytes.fromhex('6100')              # CALL (P1), which stays behind the replaced address
 TARGETS = {
     'red': dict(stream=(0xC00F9E10, 0x422A0), monitor_site=0xFFA01BB6, monitor_cave=0xFFA0B89C,
-                effect_cave=0xFFA0A470, effect_site=0xFFA01B16, join=0xFFA01B9A, loader=0x1859C,
-                monitor_arm=0xC01323FE, fill=(0x1A2B8, 0x1C5CAE8), loader_link=bytes.fromhex('00e80600')),
+                effect_cave=0xFFA0A470, effect_site=0xFFA01B16, join=0xFFA01B9A, poll_site=0x01F0E6D2, yield_call=0xFFA0B94C,
+                monitor_arm=0xC01323FE, fill=(0x1A2B8, 0x1C5CAE8)),
     'blue': dict(stream=(0xC00DFB80, 0x41C74), monitor_site=0xFFA01B32, monitor_cave=0xFFA0B684,
-                 effect_cave=0xFFA0A258, effect_site=0xFFA01A92, join=0xFFA01B16, loader=0x18414,
-                 monitor_arm=0xC0117ACE, fill=(0x19ED8, 0x135CAE8), loader_link=bytes.fromhex('00e80400')),
+                 effect_cave=0xFFA0A258, effect_site=0xFFA01A92, join=0xFFA01B16, poll_site=0x01F0E636, yield_call=0xFFA0B734,
+                 monitor_arm=0xC0117ACE, fill=(0x19ED8, 0x135CAE8)),
 }
 
 
@@ -68,9 +69,14 @@ def effect_dispatcher(build):
     return bytes.fromhex(own_code(build)['effect'])
 
 
-def loader_entries(build):
-    """The loader dispatcher in the monitor cave and the background reset routine in the payload."""
+def poll_entries(build):
+    """The main loop's poll in the effect cave and the background reset routine in the payload."""
     return struct.unpack('<II', bytes.fromhex(own_code(build)['metadata']))
+
+
+def set_p1(address):
+    """P1.L = address; P1.H = address >> 16"""
+    return struct.pack('<4H', 0xE109, address & 0xFFFF, 0xE149, address >> 16)
 
 
 def arm_marker(build):
@@ -106,12 +112,12 @@ def build_patch(vsb, build):
     if len(effect) > 72:
         raise ValueError('effect dispatcher exceeds its code area')
     change(at, call(t['effect_site'], t['effect_cave']), f"DSP {t['effect_site']:#x}: skip both Insert field calls while IFX ON is 0")
-    change(offset(t['effect_cave'], len(effect)), effect, 'DSP IFX off gate and background loader dispatchers')
-    dispatch, _ = loader_entries(build)
-    at = offset(t['loader'], 4)
-    if vsb[at:at + 4] != t['loader_link']:
-        raise ValueError('expected loader entry instruction not found')
-    change(at, jump(t['loader'], dispatch), f"DSP {t['loader']:#x}: clear an Insert field in the background task before IFX ON runs it again")
+    change(offset(t['effect_cave'], len(effect)), effect, 'DSP IFX off gate and main loop poll')
+    poll, _ = poll_entries(build)
+    at = offset(t['poll_site'], 10)
+    if vsb[at:at + 10] != set_p1(t['yield_call']) + CALL_P1:
+        raise ValueError('expected yield call of the DSP main loop not found')
+    change(at, set_p1(poll), f"DSP {t['poll_site']:#x}: clear an Insert field in the main loop before IFX ON runs it again")
     for i, pos, flags, at, n, arg, _ in blocks:
         if flags & dsp_extract.F_FILL and (at, n) == t['fill'] and arg == 0:
             if any(j < i and a < END and CODE < a + size for j, _, f, a, size, _, _ in blocks if not f & dsp_extract.F_IGNORE):

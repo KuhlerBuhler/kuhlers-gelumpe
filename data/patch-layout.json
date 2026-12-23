@@ -1168,7 +1168,7 @@
       },
       "iq_payload": {
         "at": "0xC01D8800",
-        "length": 1228,
+        "length": 1132,
         "size": 2048
       },
       "blechy_block": {
@@ -1383,7 +1383,7 @@
       },
       "iq_payload": {
         "at": "0xC01D8800",
-        "length": 1228,
+        "length": 1132,
         "size": 2048
       },
       "blechy_block": {
@@ -1598,7 +1598,7 @@
       },
       "iq_payload": {
         "at": "0xC01D8800",
-        "length": 1228,
+        "length": 1132,
         "size": 2048
       },
       "blechy_block": {

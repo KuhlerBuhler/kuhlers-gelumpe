@@ -27,11 +27,11 @@ TARGETS = {
     'red': dict(stream=(0xC00F9E10, 0x422A0), init=(0x01F0BD20, 0x01F0BD48, 0x01F0C8D4, 0x01F0C140),
                 loader=0x1859C, loader_state=0xFF803CF8, frame=0xFFA0141A, part=0xFF800B08,
                 input=0xFFA01AE8, mixed=0xFFA01BB6, descriptors=0x4C30,
-                parameter=0x17DC4, commit=0x01F0E468, drain=0x01F0E48C),
+                parameter=0x17DC4, commit=0x01F0E468, drain=0x01F0E48C, event=0xFFA0B6F8),
     'blue': dict(stream=(0xC00DFB80, 0x41C74), init=(0x01F0BCB4, 0x01F0BCDC, 0x01F0C83C, 0x01F0C0D4),
                  loader=0x18414, loader_state=0xFF803C84, frame=0xFFA01406, part=0xFF800AA0,
                  input=0xFFA01A64, mixed=0xFFA01B32, descriptors=0x4C74,
-                 parameter=0x17E04, commit=0x01F0E3CC, drain=0x01F0E3F0),
+                 parameter=0x17E04, commit=0x01F0E3CC, drain=0x01F0E3F0, event=0xFFA0B4E0),
 }
 
 
@@ -77,8 +77,8 @@ def staging_defaults(read, descriptor):
     return values + [0] * (24 - len(values)) + [127 << 8, 127 << 8]
 
 
-def ramp_off(boxes, parts=(0,), limit=4096):
-    """Switch IFX ON off and run frames until the firmware's own ramp has brought word 93 to zero."""
+def ramp_off(boxes, parts=(0,), limit=4096, cycles=None):
+    """Switch IFX ON off and run frames until the firmware's own ramp has brought word 93 to zero; cycles collects the last box's frames."""
     if not isinstance(limit, int) or not 1 <= limit <= 65536:
         raise ValueError('IFX ramp wait requires a bounded frame count')
     for box in boxes:
@@ -89,7 +89,9 @@ def ramp_off(boxes, parts=(0,), limit=4096):
             return frames
         if frames < limit:
             for box in boxes:
-                box.frame()
+                spent = box.frame()
+            if cycles is not None:
+                cycles.append(spent)
     raise RuntimeError(f'IFX ON ramp did not reach zero in {limit} frames')
 
 
@@ -107,6 +109,8 @@ def finish_reset(box, limit=8192):
 class Dsp:
     def __init__(self, worker, vsb, target, payload=None):
         self.target = target
+        main_loop = ifx_quiet_dsp.TARGETS['red' if target is TARGETS['red'] else 'blue']
+        self.poll_site, self.yield_call = main_loop['poll_site'], main_loop['yield_call']
         self.port = tube_qemu.Dsp(blackfin_backend, worker, vsb, target['stream'])
         self.dsp, self.reg = self.port.dsp, self.port.reg
         self.dsp.write(HALT, b'\0\0')
@@ -152,8 +156,16 @@ class Dsp:
         return self.call(self.target['frame'], 0xFF900EAC, 0xFF800748)
 
     def background(self):
-        self.dsp.write(0xFF900010, bytes(2))
-        return self.call(self.target['loader'])
+        """One poll of the DSP's main loop, from its yield call to the yield routine."""
+        return self.call(self.poll_site, stop=self.yield_call)
+
+    def main_loop_pass(self):
+        """The firmware's main loop once around with no event pending and no effect load requested."""
+        self.call(self.poll_site, stop=self.yield_call)
+        for stop in (self.target['event'], self.target['event'], self.poll_site):   # events 15 and 5 answer "not set"
+            self.set_register('R0', 0)
+            self.set_register('PC', self.register('RETS'))
+            self.run(stop)
 
     def load(self, unit, field=0, parameter_step=None):
         if not isinstance(field, int) or not 0 <= field < 32:
@@ -178,7 +190,8 @@ class Dsp:
         for _ in range(128):
             if self.dsp.read(state, 1) == bytes(1) and self.dsp.read(state + 12, 2) == b'\x01\0':
                 break
-            self.background()
+            self.dsp.write(0xFF900010, bytes(2))
+            self.call(self.target['loader'])
             self.call(self.target['commit'])
             self.call(self.target['drain'])
         else:
@@ -306,7 +319,12 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
             patched.put(part + 4 * IFX_ON, 0x7FFF0000)
             quick_on = patched.signal_frame(0)
             held = patched.word(part + 4 * IFX_GAIN)
-            calls = finish_reset(patched)
+            patched.put(part + 4 * IFX_GAIN, 0x7FFF0000)      # a trigger sets the gain to its target in one step
+            triggered = patched.signal_frame(0)
+            held = max(held, patched.word(part + 4 * IFX_GAIN))
+            patched.main_loop_pass()
+            started = patched.word(ifx_quiet_dsp.STATE + 0x18) == 0 or patched.word(ifx_quiet_dsp.STATE + 0x200) != 0
+            calls = 1 + finish_reset(patched)
             for box in (fresh, patched):
                 for index, value in ((92, 0x7FFF0000), (93, 0x7FFF0000), (94, 0), (38, 0x7FFFFFFF), (39, 0)):
                     box.put(part + 4 * index, value)
@@ -326,15 +344,20 @@ def reset(vsb, patch, build, worker, units=(17, 18, 24), zero_samples=ZERO_SAMPL
             signal_differences = [i for i, (a, b) in enumerate(zip(fresh_signal, reset_signal))
                                   if (a['mixed'], a['wet'], a['wet_right']) != (b['mixed'], b['wet'], b['wet_right'])]
             signal_nonzero = sum(value['wet'] != 0 or value['wet_right'] != 0 for value in fresh_signal)
+            ramp_off((patched,))
+            patched.frame()
+            dirty_again = patched.word(ifx_quiet_dsp.STATE + 0x18)
             row = dict(unit=unit, history_samples=len(history), history_wet_nonzero=wet_nonzero,
                        zero_samples=observe, parameter_step=37, off_mixed=off['mixed'], quick_on_mixed=quick_on['mixed'],
-                       quick_on_post=quick_on['post'], quick_on_gain=held,
+                       quick_on_post=quick_on['post'], quick_on_gain=held, triggered_mixed=triggered['mixed'], triggered_post=triggered['post'],
+                       main_loop_starts_reset=started, dirty_after_second_off=dirty_again,
                        dirty_after_off=dirty, reset_background_calls=calls, fresh_nonzero=fresh_nonzero,
                        reset_nonzero=stale, differences=len(differences), first_differences=differences[:3],
                        signal_samples=len(signal), signal_nonzero=signal_nonzero,
                        signal_differences=len(signal_differences), first_signal_differences=signal_differences[:3],
                        ok=wet_nonzero > 0 and (unit == 4 or bool(dirty & 1)) and off['mixed'] == 0 and quick_on['mixed'] == 0
-                          and quick_on['post'] == 0 and (unit == 4 or held <= FIRST_RAMP_STEP)
+                          and quick_on['post'] == 0 and (unit == 4 or (held <= FIRST_RAMP_STEP and triggered['mixed'] == triggered['post'] == 0))
+                          and (unit == 4 or (started and bool(dirty_again & 1)))
                           and (unit == 4 or calls > 0) and not differences and not signal_differences and signal_nonzero > 0
                           and (unit not in (17, 18, 24) or (not stale and not fresh_nonzero)))
             rows.append(row)
@@ -395,7 +418,8 @@ def budget(vsb, patch, build, worker):
             mask = new
             transitions.append(dict(mask=mask, cycles=cycles + [patched.frame() for _ in range(4)]))
         off, quick_on, cleanup_audio, background_cycles, restored = [], [], [], [], []
-        ramp_off((original, patched), parts=range(16))
+        ramp_down = []
+        ramp_off((original, patched), parts=range(16), cycles=ramp_down)
         off_original = [original.frame() for _ in range(64)]
         off = [patched.frame() for _ in range(64)]
         dirty_after_off = patched.word(ifx_quiet_dsp.STATE + 0x18)
@@ -412,7 +436,7 @@ def budget(vsb, patch, build, worker):
                 cleanup_audio.extend(patched.frame() for _ in range(4))
         restored = [patched.frame() for _ in range(64)]
     limit = 516096000 // 48000
-    all_patched = after + threshold + [value for row in transitions for value in row['cycles']] + off + quick_on + cleanup_audio + restored
+    all_patched = after + threshold + [value for row in transitions for value in row['cycles']] + ramp_down + off + quick_on + cleanup_audio + restored
     return dict(build=build, worker=Path(worker).name, hardware_contact=False, parts=16, unit=22,
                 frames=64, monitor_mask=0xFFFF, core_hz=516096000, clock_source='derived',
                 sample_rate=48000, budget_per_sample=limit,
@@ -424,7 +448,7 @@ def budget(vsb, patch, build, worker):
                 cycles_patched_threshold=spread(threshold),
                 cycles_patched_saturated=spread(threshold[2:]), counters_saturated=all(value == 240000 for value in saturated),
                 mask_transitions=transitions,
-                cycles_off_original=spread(off_original), cycles_off=spread(off), cycles_quick_on=spread(quick_on),
+                cycles_off_original=spread(off_original), cycles_off=spread(off), cycles_ramp_down=spread(ramp_down), cycles_quick_on=spread(quick_on),
                 dirty_after_off=dirty_after_off,
                 reset_background_calls=len(background_cycles), background_step_cycles=spread(background_cycles) if background_cycles else None,
                 cycles_during_background_reset=spread(cleanup_audio) if cleanup_audio else None,
