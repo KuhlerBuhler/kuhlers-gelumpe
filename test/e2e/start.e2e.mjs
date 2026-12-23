@@ -238,6 +238,24 @@ test("every other sentence comes in part by part, like the first: the text rises
   assert.deepEqual(page.errors, []);
 });
 
+test("the drawn Electribe keeps its place under every sentence, its display is lit and the power key switches it", async () => {
+  const page = await returning(await h.page());
+  const place = () => page.locator(".cee-start-dev").evaluate(n => n.offsetTop);
+  const tall = () => page.locator("#cee-start-hero").evaluate(n => n.offsetHeight);
+  const [at, long] = [await place(), await tall()];
+  await revisit(page);
+  await revisit(page);
+  assert.ok(await tall() < long, "Be Unique.: the hero is only as tall as its text");
+  assert.equal(await place(), at);
+  const lit = () => page.locator(".cee-start-dev-display").evaluate(n => n.classList.contains("is-on"));
+  assert.equal(await lit(), true);
+  await page.locator("#cee-start-power").evaluate(n => n.click());
+  assert.equal(await lit(), false);
+  await page.locator("#cee-start-power").evaluate(n => n.click());
+  assert.equal(await lit(), true);
+  assert.deepEqual(page.errors, []);
+});
+
 test("every sentence of the title has a part in the accent blue, like the Electribe 3 of the first", async () => {
   const page = await returning(await h.page());
   const colors = await page.locator(".cee-start-title-line").evaluateAll(lines => lines.map(line => {

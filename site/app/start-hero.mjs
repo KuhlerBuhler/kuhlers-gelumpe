@@ -2,7 +2,7 @@
  * The start page's hero in motion, on top of the welcome and the hub alike: the title shows the first sentence when
  * the app opens and the next one each time the page is opened again, Blechy stands at the end of the lead, rides up with the page until he reaches the middle of the screen, then falls spinning
  * onto the first card below him (a feature card in the welcome, a state card in the hub) and stands there. He dances
- * only while he falls. The power key on the drawn Electribe lights its display for a few seconds, and links marked
+ * only while he falls. Another Blechy dances on the drawn Electribe's display, its power key switches him off and on, and links marked
  * `data-scroll` glide to their section instead of changing the page. With reduced motion (html[data-motion="reduce"])
  * the CSS stops every animation, the title's sentence shows without its intro and Blechy falls without
  * spinning.
@@ -60,9 +60,6 @@ export function startGet(link, {
 
 /** How strongly he speeds up while falling, per pixel scrolled. */
 export const GRAVITY = 0.0015;
-
-/** How long the display stays lit after the power key, in ms. */
-export const DISPLAY_ON = 5000;
 
 const reduced = () => document.documentElement.dataset.motion === "reduce";
 
@@ -226,12 +223,7 @@ export function startHero(page) {
   frame();
 
   const display = page.querySelector(".cee-start-dev-display");
-  let lit = 0;
-  page.querySelector("#cee-start-power")?.addEventListener("click", () => {
-    display?.classList.add("is-on");
-    clearTimeout(lit);
-    lit = setTimeout(() => display?.classList.remove("is-on"), DISPLAY_ON);
-  });
+  page.querySelector("#cee-start-power")?.addEventListener("click", () => display?.classList.toggle("is-on"));
 
   page.addEventListener("click", event => {
     const link = event.target.closest?.("a[data-scroll]");
