@@ -26,13 +26,15 @@ Jeder Fehler vor dem Sprung zeigt kurz eine Meldung und startet dann die laufend
 | Karte liest nicht | `CARD READ ERROR` |
 | Datei nicht genau `0x200100` Byte (Kopf `0x100` plus 2 MiB) | `FILE HAS WRONG SIZE` |
 | Kopf (`0x00` bis `0x27`) nicht der einer roten Sampler-Firmware, etwa eine blaue VSB | `WRONG FIRMWARE FILE` |
-| die ersten `0x80` Byte des Abbilds (Vektoren und Startcode) anders als im laufenden Abbild, auf der blauen die ersten `0x78` | `WRONG FIRMWARE FILE` |
+| die ersten `0x80` Byte des Abbilds (Vektoren und Startcode) anders als im laufenden Abbild, auf der blauen die ersten `0x78`; die Byte `0x34` bis `0x37` zählen nicht | `WRONG FIRMWARE FILE` |
 
 Die ersten `0x80` Byte sind bei Hacktribe 2.02, Korgs roter 2.02 und BLECHTRIBE gleich. Korgs blaue 2.02 hat dieselben ersten `0x78` Byte, nur das Wort bei `0x78` ist anders: es ruft die Hauptfunktion der Firmware auf, und die liegt in der blauen woanders. Gemessen an den vier Dateien.
 
+Die Byte `0x34` bis `0x37` vergleicht das Menü nicht. Dort steht die Adresse des IRQ-Handlers, die der Startcode der laufenden Firmware selbst neu schreibt (Befehl bei `0xC00001D0`, rot und Hacktribe `0xC0001560`, blau `0xC0001380`). Er schreibt sie an Adresse `0x34`, und Adresse `0` zeigt am Gerät auf denselben Speicher wie `0xC0000000`: im laufenden RAM unterscheiden sich die Byte `+0x34`/`+0x35` vom Abbild. Gemessen am Gerät ([Geräteprotokoll](../messungen/2026-10-08-geraeteprotokoll.md)). Mit diesen Byte im Vergleich lehnte das Menü am Gerät jede Datei ab, auch eine Kopie der laufenden Firmware. Der Emulator bildet Seite `0` deshalb als dieselbe Speicherseite wie `0xC0000000` ab (`tools/emu/machine.py`).
+
 Daraus folgt, was jede Seite nimmt (gemessen im Emulator, `other_tail_starts_on_blue`, `other_tail_red`):
 
-- **Rot und Hacktribe:** nur eine Datei mit Sampler-Kopf und denselben ersten `0x80` Byte, also eine rote Firmware. Eine blaue Firmware lehnt das Menü ab, auch mit Sampler-Kopf.
+- **Rot und Hacktribe:** nur eine Datei mit Sampler-Kopf und denselben ersten `0x80` Byte, also eine rote Firmware. Eine blaue Firmware lehnt das Menü ab, auch mit Sampler-Kopf. Eine Hacktribe-BLECHTRIBE startet eine BLECHTRIBE auf Korgs roter und umgekehrt (`stock_blech_starts_from_hacktribe`, `hacktribe_blech_starts_from_stock`, nur lokal mit `E2_RED_BLECH_VSB`).
 - **Blau:** nur eine Datei mit Sampler-Kopf und denselben ersten `0x78` Byte. Das sind die rote BLECHTRIBE, Hacktribe, Korgs rote und eine blaue mit Sampler-Kopf. Eine Datei mit blauem Kopf lehnt sie ab.
 
 ## Der Weg in die neue Firmware
