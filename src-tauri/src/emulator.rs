@@ -1,0 +1,141 @@
+// The emulator service of the Android app: EmulatorService.kt runs tools/emu/server.py in a process of its own. Port and
+// key are chosen here and handed to the page, as desktop.rs does for the desktop service.
+use std::net::TcpListener;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+use tauri::plugin::{Builder, PluginHandle, TauriPlugin};
+use tauri::{AppHandle, Manager, WebviewWindow, Wry};
+
+use crate::midi::trusted_origin;
+
+const START: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Serialize)]
+pub struct Access {
+    port: u16,
+    token: String,
+}
+
+struct Emulator {
+    handle: PluginHandle<Wry>,
+    /// Held while a start runs, so a second call waits for it and gets the same service.
+    running: Mutex<Option<Access>>,
+}
+
+#[derive(Deserialize)]
+struct Started {
+    log: String,
+}
+
+pub fn init() -> TauriPlugin<Wry> {
+    Builder::<Wry>::new("emulator")
+        .setup(|app, api| {
+            let handle =
+                api.register_android_plugin("de.kbproductions.gelumpe", "EmulatorPlugin")?;
+            app.manage(Emulator {
+                handle,
+                running: Mutex::new(None),
+            });
+            Ok(())
+        })
+        .build()
+}
+
+fn token() -> Result<String, String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|e| format!("Keine Zufallszahlen vom System: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// What the service says about itself, or None while it does not answer.
+fn status(access: &Access) -> Option<serde_json::Value> {
+    let text = ureq::get(&format!("http://127.0.0.1:{}/status", access.port))
+        .set("X-Emu-Token", &access.token)
+        .timeout(Duration::from_secs(2))
+        .call()
+        .ok()?
+        .into_string()
+        .ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+/// The last lines of the service's log, for the message when it does not come up.
+fn log_tail(path: &str) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(6)..].join("\n")
+}
+
+fn start_once(handle: &PluginHandle<Wry>) -> Result<(Access, serde_json::Value), String> {
+    let port = TcpListener::bind("127.0.0.1:0")
+        .and_then(|l| l.local_addr())
+        .map_err(|e| format!("Kein freier Port für den Emulator: {e}"))?
+        .port();
+    let access = Access {
+        port,
+        token: token()?,
+    };
+    let started: Started = handle
+        .run_mobile_plugin("start", &access)
+        .map_err(|e| format!("Der Emulator-Dienst ließ sich nicht starten: {e}"))?;
+    let deadline = Instant::now() + START;
+    while Instant::now() < deadline {
+        if let Some(status) = status(&access) {
+            return Ok((access, status));
+        }
+        // written by EmulatorService.kt after Python has ended
+        if log_tail(&started.log).contains("Dienst beendet") {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err(format!(
+        "Der Emulator-Dienst antwortet nicht.\n\n{}",
+        log_tail(&started.log)
+    ))
+}
+
+/// Port and key of the running service; starts it when none answers. After a crash the page calls this again.
+#[tauri::command]
+pub async fn emulator_start(window: WebviewWindow, app: AppHandle) -> Result<Access, String> {
+    let address = window.url().map_err(|e| e.to_string())?;
+    if !trusted_origin(window.label(), address.as_str()) {
+        return Err("Nur das lokale Hauptfenster darf den Emulator starten.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let emulator = app.state::<Emulator>();
+        let mut running = emulator.running.lock().map_err(|e| e.to_string())?;
+        if let Some(access) = running.as_ref().filter(|a| status(a).is_some()) {
+            return Ok(access.clone());
+        }
+        *running = None;
+        // A second try with a new port: another app may have taken the first one in between.
+        let (access, status) =
+            start_once(&emulator.handle).or_else(|_| start_once(&emulator.handle))?;
+        if let Some(error) = status["selftest"]["error"].as_str() {
+            return Err(format!(
+                "Der Emulator läuft auf diesem Gerät nicht: {error}"
+            ));
+        }
+        *running = Some(access.clone());
+        Ok(access)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Ends the service; it saves card and flash first.
+#[tauri::command]
+pub async fn emulator_stop(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    let address = window.url().map_err(|e| e.to_string())?;
+    if !trusted_origin(window.label(), address.as_str()) {
+        return Err("Nur das lokale Hauptfenster darf den Emulator beenden.".into());
+    }
+    app.state::<Emulator>()
+        .handle
+        .run_mobile_plugin::<serde_json::Value>("stop", ())
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}

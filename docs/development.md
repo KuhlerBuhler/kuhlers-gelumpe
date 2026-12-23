@@ -516,7 +516,8 @@ Release-Seite. Wie die Update-Dateien signiert werden, steht unter "Release".
 
 ### Android (Entwurf)
 
-Dieselbe Seite als APK; der Emulator ist noch nicht angeschlossen. Der Rust-Teil startet dort aus der
+Dieselbe Seite als APK; den Emulator startet `emulator_start` (`src-tauri/src/emulator.rs`, `EmulatorService.kt`), die
+Seite nutzt ihn noch nicht. Der Rust-Teil startet dort aus der
 Bibliothek (`src-tauri/src/mobile.rs`), die Desktop-App bleibt das Binary (`src-tauri/src/desktop.rs`).
 Die Seite erkennt die App an `window.__GELUMPE_MOBILE`: MIDI läuft über das Web MIDI des
 WebViews (wry gibt SysEx ohne Rückfrage frei; mit der Electribe am Handy noch nicht gemessen), Speichern geht
