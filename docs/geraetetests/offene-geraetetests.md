@@ -340,3 +340,20 @@ Emulator prüft noch kein Fall die Namen, die der Rechner bei der Anmeldung lies
 4. Windows: zeigt es nach dem Umstecken den neuen Namen, oder erst nach dem Entfernen im Geräte-Manager?
 
 Quelle: Idee 69
+
+## 5. Eigene Ausschaltanimation
+
+Emulator grün auf Hacktribe, Korg rot und blau (`tools/emu/power_off_cases.py`). Rot und blau, jeweils:
+
+1. In der App unter Design -> Ausschaltanimation Bilder oder ein GIF laden, 3 s wählen, auf die Karte schreiben. Karte in die Electribe,
+   einschalten, warten, bis der Hauptbildschirm da ist, ausschalten: die eigene Animation läuft einmal, dann ist das Display dunkel
+   und die Electribe aus.
+2. Vorher einen Wert in GLOBAL PARAMETERS ändern (ohne WRITE), ausschalten, einschalten: der Wert ist noch da.
+3. DISPLAY INVERT umstellen und wieder ausschalten: helle Zeichnung auf dunklem Grund, wie vorher.
+4. Karte im Betrieb ziehen, ausschalten: Blechy winkt. Karte im Betrieb wieder stecken, ausschalten: die eigene Animation.
+5. Mit der App am USB-Kabel eine andere Animation senden, ohne Neustart ausschalten: die neue läuft.
+6. Ausschalten, solange die Ladeanimation noch spielt: Blechy winkt, die Electribe geht aus.
+7. Mit Batterien statt Netzteil ausschalten: die Animation läuft bis zum Ende.
+8. Gefallen 3 Sekunden, oder ist das zu lang?
+
+Quelle: Emulator 2026-12-23
