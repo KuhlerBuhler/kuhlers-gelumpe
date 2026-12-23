@@ -203,7 +203,7 @@ hat; langsamer Start: dasselbe Finale nach dem Laden).
   Electribe". Die App schreibt `loading.blla` blockweise nach `KORG/blechtribe/Media/` (PLUGIN BEGIN mit Bit 30 und 29,
   [SysEx](../messungen/2026-10-15-blech-sysex.md)), jeder Block wird von der Karte zurückgelesen, danach vergleicht sie die
   Größe über FOLDER LIST und löscht die Datei bei einem Fehler wieder (`storeMediaFile` in `src/usb-update.mjs`). Die Seite
-  Startbild hat denselben Knopf für `splash.bmp`, auch auf der blauen; die blaue spielt keine Ladeanimation, dort fehlt er
+  Startbild hat denselben Knopf für ein Startbild (`<Name>.bmp`), auch auf der blauen; die blaue spielt keine Ladeanimation, dort fehlt er
   hier. Gemessen im Emulator, am Gerät offen.
 
 Tests: `test/loading-anim.test.mjs`, `test/e2e/loading-anim.e2e.mjs`.
