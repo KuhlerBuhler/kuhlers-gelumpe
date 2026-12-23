@@ -109,7 +109,7 @@ export const TEST_GROUPS = ["patch", "start", "boot", "feature", "run"];
 
 /** The checks of tools/emu/check.py by their group; every id with a module prefix ("menu:...") is a function test. */
 const START_CHECKS = ["header", "dsp_stream", "start_phase"];
-const BOOT_CHECKS = ["boot:normal", "boot:normal_blank", "update_offer", "panel_update", "kill_switch", "dsp_boot_once"];
+const BOOT_CHECKS = ["boot:normal", "boot:normal_blank", "update_offer", "panel_update", "kill_switch", "dsp_boot_once", "boot_crashed"];
 
 /**
  * The key of the area of a function test by the prefix of its id (the `id` the cases in tools/emu/*_cases.py report), so Blechy

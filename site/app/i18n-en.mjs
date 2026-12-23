@@ -1855,6 +1855,7 @@ export default {
   "patcher.checkName.updateOffer": "Update prompt",
   "patcher.checkName.panelUpdate": "Panel update",
   "patcher.checkName.killSwitch": "Kill switch (EXIT at power-on)",
+  "patcher.checkName.bootCrashed": "Start without a crash or restart",
   "patcher.checkName.startPhase": "Start phase unchanged",
   "patcher.checkName.startPhaseExceptions": "Allowed changes in the start phase",
   "patcher.checkName.verified": "Already checked",
