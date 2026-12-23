@@ -67,12 +67,21 @@ export function emuFragment(link) {
   return [emuBase(link) ? `emu=${emuHash(link)}` : "", link.esx && emuBase(link.esx) ? `esx=${emuHash(link.esx)}` : ""].filter(Boolean).join("&");
 }
 
+/** `link` with the service `to` of `which` device in place of the one it had; null for `to` takes it out. */
+export function withService(link, which, to) {
+  const { esx = null, ...e2 } = link ?? {};
+  const next = which === "esx" ? { ...e2, ...(to && { esx: to }) } : { ...to, ...(esx && { esx }) };
+  return Object.keys(next).length ? next : null;
+}
+
 /**
- * The emulator service of the Android app (src-tauri/src/emulator.rs), or null elsewhere. `start` gives its link and starts
- * it when needed; `ended` says why it no longer answers: "stopped", "memory", "crashed", or "running" when it does.
- * `card` shows the SD card in the phone's file manager, `log` offers the service's log to other apps.
+ * The emulator services of the Android app (src-tauri/src/emulator.rs), or null elsewhere; `which` is "e2" or "esx". `start`
+ * gives the link of its service and starts it when needed; `ended` says why it no longer answers: "stopped", "memory",
+ * "crashed", or "running" when it does. `card` shows its card in the phone's file manager, `log` offers the logs to other apps.
  */
 export function phoneEmulator(scope = globalThis) {
   const invoke = scope.__GELUMPE_MOBILE ? scope.__TAURI__?.core?.invoke : null;
-  return invoke ? { start: () => invoke("emulator_start"), ended: () => invoke("emulator_ended"), card: () => invoke("emulator_card"), log: () => invoke("emulator_log") } : null;
+  if (!invoke) return null;
+  const forDevice = command => which => invoke(command, { device: which });
+  return { start: forDevice("emulator_start"), ended: forDevice("emulator_ended"), card: forDevice("emulator_card"), log: () => invoke("emulator_log") };
 }

@@ -7,6 +7,7 @@
 import { el } from "./fields.mjs";
 import { stateText } from "./state.mjs";
 import { icon } from "./icons.mjs";
+import { esxOutline } from "./esx-art.mjs";
 import { toast } from "./toast.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { saveFile } from "./save-file.mjs";
@@ -14,10 +15,11 @@ import { saveAs, saveWay } from "./save-target.mjs";
 import { applyPatches, patchesPresent } from "../../src/patch.mjs";
 import { readAnyPatch, applyAnyPatch, itemsOf, isForeign } from "../../src/anypatch.mjs";
 import { esxPart, esxUpload, ESX_KINDS, ESX_MODEL } from "../../src/firmware.mjs";
+import { isZip, unzipEntries } from "../../src/zip.mjs";
 import { RELEASE_NOTES } from "../../data/release-notes.mjs";
 import { number } from "../../src/text.mjs";
 import { t, tNodes } from "./i18n.mjs";
-import { wayOf, classify, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, goalsFor, goalMismatch, patchLabel, VERIFIED_URL, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE } from "../../src/patcher.mjs";
+import { wayOf, classify, loadBlechSet, itemsFor, checkName, checkDetail, checkProgress, clock, newFlow, step, allowed, verifiedReport, goalsFor, goalMismatch, patchLabel, VERIFIED_URL, ESX_SET_URL, ESX_KILL_SWITCH_URL, ESX_SYSTEM, ESX_OS_SIZE, KORG_DOWNLOADS } from "../../src/patcher.mjs";
 import { mark, choiceItem, choiceGroup, choiceCard, markChoices, cardText } from "./patcher-cards.mjs";
 
 const tick = () => new Promise(r => setTimeout(r, 0));
@@ -59,6 +61,8 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   let setLoad = null;           // the one request for it, which every caller of loadSet waits for
   let ownPatch = null;          // a patch the user brought (readAnyPatch)
   let patchSource = "own";      // "latest" once BLECH-ESX loads with patches for the ESX-1
+  let source = "original";      // step 1: Korg's firmware loaded for the user, or "own" files
+  let downloadStarted = false;  // the browser started Korg's zip: the field for it opens
   let testChoice = "quick";
   let taking = 0;
   let saving = false;
@@ -81,9 +85,20 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.goal") }), goalGroup,
   ]);
 
-  // Step 1: the three files, as the emulator takes them (emulator.mjs takeEsx).
+  // Step 1: Korg's firmware, loaded on Weiter as on the Electribe 2's way (patcher.mjs), or the user's own three files,
+  // as the emulator takes them (emulator.mjs takeEsx).
+  const native = () => globalThis.__TAURI__?.core?.invoke;
+  const sourceGroup = choiceGroup("cee-patch-esx-source", t("patcher.source.ask"));
+  const pickOrigin = value => { source = value; render(); };
+  sourceGroup.replaceChildren(
+    choiceCard("cee-patch-esx-source-original", "original", [esxOutline(t("patcher.wiz.esx")), el("span", { className: "ui-card-body" }, cardText("patcher.source.original", native() ? "patcher.korg.native" : "patcher.korg.zip"))], pickOrigin, { device: "esx" }),
+    choiceCard("cee-patch-esx-source-own", "own", cardText("patcher.source.own", "patcher.esx.source.own.note"), pickOrigin));
+  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-esx-source-box" }, [el("h2", { className: "cee-patch-ask", textContent: t("patcher.source.ask") }), sourceGroup]);
+  const licenceNote = el("p", { className: "muted", id: "cee-patch-esx-licence-note" }, tNodes("patcher.korg.licence.weiter", {
+    link: el("a", { className: "cee-text-link", id: "cee-patch-esx-licence-link", href: KORG_DOWNLOADS.esx.page, target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer", textContent: t("patcher.korg.licence.link") }),
+  }));
   const lead = el("p", { className: "cee-patch-lead", id: "cee-patch-esx-lead" });
-  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-esx-file", multiple: true, accept: ".BFS,.bfs,.BSS,.bss,.BDS,.bds" });
+  const fileInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-patch-esx-file", multiple: true, accept: ".BFS,.bfs,.BSS,.bss,.BDS,.bds,.ZIP,.zip" });
   const fileInfo = el("span", { className: "ui-dropzone-files", id: "cee-patch-esx-file-info" });
   const drop = el("label", { className: "ui-dropzone" }, [
     fileInput,
@@ -159,7 +174,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     el("h2", { className: "cee-patch-ask", textContent: t("patcher.patch.ask") }), patchGroup, noSet, blechField,
   ]);
   const panels = [
-    [lead, fileField, goalHint, verdictBox],
+    [sourceBox, licenceNote, lead, fileField, goalHint, verdictBox],
     [blechBox, plan],
     [testBox, bar, note, groupList, checksBox],
     [target, result, saveNote, done],
@@ -183,6 +198,9 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     if (p === "ready" || p === "failed" || p === "patching" || p === "checking") return (patchSource === "latest" && hasSet()) || ownPatch ? 2 : 1;
     return 0;
   }
+
+  /** Weiter on step 1 loads Korg's file, never over files that already lead on. */
+  const loadsKorg = () => view === 0 && source === "original" && reach() === 0;
 
   function goTo(to) {
     view = to;
@@ -233,9 +251,37 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     const at = views().indexOf(view);
     goTo(at > 0 ? views()[at - 1] : -1);
   });
-  next.addEventListener("click", () => {
+  /**
+   * Korg's zip for the ESX-1: the app loads it and takes the files, which the emulator gets as well while it has none; a
+   * browser only downloads it, since Korg's server does not hand it to the page, and the user drops it into the field.
+   */
+  async function fromKorg() {
+    if (!native()) {
+      el("a", { href: KORG_DOWNLOADS.esx.file, target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer" }).click();
+      downloadStarted = true;
+      toast(t("patcher.korg.started"), "info");
+      return;
+    }
+    const close = toast(t("patcher.korg.loading"), "info", { stay: true });
+    try {
+      const zip = new Uint8Array(await native()("korg_firmware", { device: "esx" }));
+      if (await take([{ name: "ESX_V102.zip", bytes: zip }]) && emulator.keepEsx?.(files)) toast(t("patcher.esx.korg.kept"), "info");
+    } catch (e) {
+      toast(t("patcher.korg.failed", { error: e?.message ?? e }), "error");
+    } finally {
+      close();
+    }
+  }
+
+  next.addEventListener("click", async () => {
     if (view < 0) { if (goal) goTo(0); return; }
     if (allowed(flow).busy || taking) return;
+    if (loadsKorg()) {
+      taking++;
+      render();
+      try { await fromKorg(); } finally { taking--; render(); }
+      if (reach() === 0) return;
+    }
     const to = views()[views().indexOf(view) + 1];
     if (to !== undefined && to <= reach()) goTo(to);
   });
@@ -268,8 +314,22 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     }
   }
 
-  /** The three files in any order, each by its head; the .BSS is classified, the other two go to the emulator as they are. */
-  async function take(list) {
+  /** The ESX-1's files out of a zip, the macOS copies left aside; any other file as it is. */
+  async function unpacked({ name, bytes }) {
+    if (!isZip(bytes)) return [{ name, bytes }];
+    const entries = await unzipEntries(bytes, path => /\.(BFS|BSS|BDS)$/i.test(path) && !path.startsWith("__MACOSX/"));
+    return entries.map(entry => ({ name: entry.name.split("/").pop(), bytes: entry.bytes }));
+  }
+
+  /**
+   * The three files in any order, or a zip with them, each by its head; the .BSS is classified, the other two go to the
+   * emulator as they are. True when the .BSS is Korg's OS 1.02.
+   */
+  async function take(chosen) {
+    const list = [];
+    for (const file of chosen) {
+      try { list.push(...await unpacked(file)); } catch (e) { toast(t("patcher.zip.error", { file: file.name, error: e.message }), "error"); return false; }
+    }
     const parts = {};
     for (const { name, bytes } of list) {
       const part = esxPart(bytes);
@@ -277,11 +337,11 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
         : part.model !== ESX_MODEL ? t("emu.esx.model", { name, model: `0x${part.model.toString(16)}` })
           : part.kind !== "BSS" && !part.sumOk ? t("emu.esx.sum", { name })
             : parts[part.kind] ? t("emu.esx.twice", { kind: part.kind }) : null;
-      if (wrong) { toast(wrong, "error"); return; }
+      if (wrong) { toast(wrong, "error"); return false; }
       parts[part.kind] = { name, bytes, version: part.version };
     }
     const missing = ESX_KINDS.filter(kind => !parts[kind]);
-    if (missing.length) { toast(t("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), "error"); return; }
+    if (missing.length) { toast(t("emu.esx.missing", { missing: missing.map(kind => `.${kind}`).join(", ") }), "error"); return false; }
     const input = await classify(parts.BSS.bytes, (await loadSet())?.patches ?? []);
     files = parts;
     passed = null;
@@ -289,6 +349,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     if (isOriginal()) makeOriginal();
     const wrong = mismatch();
     if (wrong) toast(t(wrong), "error");
+    return input.kind === "esx";
   }
 
   fileInput.addEventListener("change", async () => {
@@ -390,6 +451,11 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     }));
     panels.forEach((p, i) => { p.hidden = inGoal || i !== view; });
 
+    markChoices(sourceGroup, source);
+    const ownSource = source === "own";
+    licenceNote.hidden = ownSource;
+    lead.hidden = !ownSource;
+    drop.hidden = !ownSource && !downloadStarted && !flow.input;
     lead.textContent = t(isOriginal() ? "patcher.esx.original.lead" : "patcher.esx.lead");
     // the field says which files it holds and what the .BSS is; the change handler empties the input
     const held = files && flow.input ? t("patcher.held", { file: ESX_KINDS.map(kind => files[kind].name).join(", "), found: flow.origin === "esx" ? t("patcher.esx.found") : t("patcher.found.none") }) : "";
@@ -419,7 +485,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
 
     back.disabled = can.busy;
     next.hidden = !inGoal && (view === 3 || (view === 2 && reach() < 3));
-    next.disabled = inGoal ? !goal : can.busy || taking > 0 || view >= reach();
+    next.disabled = inGoal ? !goal : can.busy || taking > 0 || (view >= reach() && !loadsKorg());
     run.hidden = inGoal || view !== 2;
     run.disabled = !can.patch || (patchSource === "latest" ? !hasSet() : !ownPatch) || (testChoice === "none" && !consent.checked);
     run.textContent = t(flow.phase === "failed" || flow.phase === "passed" || flow.phase === "downloaded" ? "patcher.run.again" : testChoice === "none" ? "patcher.run.untested" : "patcher.run");

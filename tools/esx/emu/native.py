@@ -175,11 +175,31 @@ def prebuild(source, folder):
     return target
 
 
+def _app_library(source, folder):
+    """The library the Android app brings for the C file `source`: libgelumpe_<stem>.so in `folder`, a path inside the
+    APK that only the loader can open. build-android.mjs compiles the SHA-256 of the source into it. Raises BuildError
+    when it does not load or was built from another source: a phone has no compiler."""
+    name = f'libgelumpe_{source.stem}.so'
+    try:
+        lib = ctypes.CDLL(str(Path(folder) / name))
+        built_from = (ctypes.c_char * 65).in_dll(lib, 'gelumpe_source_sha256').value.decode('ascii', 'replace')
+    except (OSError, ValueError) as error:
+        raise BuildError(f'{name}: {error}') from error
+    if built_from != hashlib.sha256(source.read_bytes()).hexdigest():
+        raise BuildError(f'{name} was built from another {source.name}')
+    return lib
+
+
 def library(source):
     """The loaded library for the C file `source`: the one built ahead (prebuilt_path) when it is there, else the one
-    built on this host, built now if need be. Raises BuildError without a compiler."""
+    built on this host, built now if need be. Raises BuildError without a compiler. In the Android app it is the one in
+    GELUMPE_NATIVE_DIR (_app_library)."""
     source = Path(source).resolve()
     if source not in _LOADED:
+        app = os.environ.get('GELUMPE_NATIVE_DIR')
+        if app:
+            _LOADED[source] = _app_library(source, app)
+            return _LOADED[source]
         ready = prebuilt_path(source)
         if ready.is_file():
             _LOADED[source] = ctypes.CDLL(str(ready))

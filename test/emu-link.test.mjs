@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { appLog, emuBase, emuFragment, emuHash, emuOwnPath, parseEmuLink, phoneEmulator } from "../site/app/emu-link.mjs";
+import { appLog, emuBase, emuFragment, emuHash, emuOwnPath, parseEmuLink, phoneEmulator, withService } from "../site/app/emu-link.mjs";
 
 const withPage = (origin, work) => {
   globalThis.location = { origin };
@@ -92,13 +92,23 @@ test("the app's messages name the log the app writes for that device's service",
   }
 });
 
-test("only the Android app has a service of its own to start", async () => {
+test("only the Android app has services of its own to start", async () => {
   const asked = [];
-  const __TAURI__ = { core: { invoke: async command => { asked.push(command); return { port: 1, token: "k" }; } } };
+  const __TAURI__ = { core: { invoke: async (command, args) => { asked.push([command, args?.device]); return { port: 1, token: "k" }; } } };
   assert.equal(phoneEmulator({}), null);
   assert.equal(phoneEmulator({ __TAURI__ }), null, "the desktop app starts its service itself");
-  assert.deepEqual(await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).start(), { port: 1, token: "k" });
-  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).ended();
+  assert.deepEqual(await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).start("e2"), { port: 1, token: "k" });
+  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).ended("esx");
+  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).card("esx");
   await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).log();
-  assert.deepEqual(asked, ["emulator_start", "emulator_ended", "emulator_log"]);
+  assert.deepEqual(asked, [["emulator_start", "e2"], ["emulator_ended", "esx"], ["emulator_card", "esx"], ["emulator_log", undefined]]);
+});
+
+test("the link takes and loses the service of one device and keeps the other's", () => {
+  const e2 = { port: 1, token: "a" }, esx = { port: 2, token: "b" };
+  assert.deepEqual(withService(null, "esx", esx), { esx });
+  assert.deepEqual(withService({ esx }, "e2", e2), { ...e2, esx });
+  assert.deepEqual(withService({ ...e2, esx }, "e2", null), { esx });
+  assert.deepEqual(withService({ ...e2, esx }, "esx", null), e2);
+  assert.equal(withService(e2, "e2", null), null);
 });

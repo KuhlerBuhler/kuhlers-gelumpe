@@ -23,9 +23,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-# http_service.py, lifetime.py and flashstore.py from tools/emu
+# http_service.py, lifetime.py, cachefiles.py and flashstore.py from tools/emu
 sys.path.append(str(Path(__file__).resolve().parents[2] / "emu"))
 
+import cachefiles  # noqa: E402
 from cardstore import CARD_MB, SYSTEM, CardError, CardStore, default_dir  # noqa: E402
 from firmware import MODEL_ESX1, Firmware, ProfileError, identify, read_part  # noqa: E402
 from flashstore import FlashError  # noqa: E402
@@ -67,7 +68,10 @@ def build_failure(error):
 
 def core_missing():
     """Neither a built SH-3 core (one built ahead, as the app and the container bring it, or one built here before)
-    nor a compiler to build it (native.library): a CC that names no program is none."""
+    nor a compiler to build it (native.library): a CC that names no program is none. The Android app always brings one;
+    whether it works is what selftest finds."""
+    if os.environ.get("GELUMPE_NATIVE_DIR"):
+        return False
     if native.prebuilt_path(sh3.SOURCE).is_file() or native.library_path(sh3.SOURCE).exists():
         return False
     cc = os.environ.get("CC")
@@ -197,6 +201,8 @@ class Emulator(http_service.Events):
         self.leds = {}                      # the LED table last published, as the page has it
         self.inputs = queue.Queue()
         self.card_ops = queue.Queue()       # card changes for the running machine
+        self.pause_for_check = False        # the Android app: the device stands still while a check has the processor
+        self.selftest = None                # what selftest() found, in the Android app only
         self.status = {"state": "empty", "booted": False, "speed": None, "device_ms": 0, "error": None, "card": self.card_summary(), "firmware": None}
 
     # ---- events --------------------------------------------------------------
@@ -207,6 +213,9 @@ class Emulator(http_service.Events):
             events.append(("display", self._display(m, powered=self.status["state"] != "off")))
             events.append(("leds", dict(self.leds)))
         return events
+
+    def report(self):
+        return {**self.status, **({"selftest": self.selftest} if self.selftest else {})}
 
     @staticmethod
     def _display(m, powered=True):
@@ -233,6 +242,11 @@ class Emulator(http_service.Events):
     @property
     def live(self):
         return self.status["state"] in ("running", "hung")
+
+    @property
+    def in_use(self):
+        """The firmware runs, a check runs or a page listens (http_service.watch_idle)."""
+        return self.live or self.checking.locked() or bool(self.clients)
 
     def card_busy(self):
         """The firmware wrote to the inserted card a moment ago, so the folder may be between two writes."""
@@ -422,7 +436,11 @@ class Emulator(http_service.Events):
             self.check_progress = {**self.check_progress, "state": "failed"}
             raise
         finally:
-            self.checking.release()
+            try:
+                if self.pause_for_check:
+                    cachefiles.forget()      # the snapshots of the boots are a lot of memory for a phone
+            finally:
+                self.checking.release()
 
     def start(self, held=()):
         """Start the loaded firmware. `held` are keys (scan row, column) held from power on, let go after HOLD_S as
@@ -485,6 +503,7 @@ class Emulator(http_service.Events):
         waiting = collections.deque()           # inputs taken from the page, in their order, not yet given to the machine
         changed = {key: m.time_ns for key in held}     # key -> device time (ns) its state last changed
         held = set(held)                        # held from power on until HOLD_S, unless the page changed them before
+        paused = False
         try:
             while self.running and m is self.machine:
                 while not self.inputs.empty():
@@ -511,6 +530,15 @@ class Emulator(http_service.Events):
                     change, done = self.card_ops.get_nowait()
                     change(m)
                     done.set()
+                if self.pause_for_check and self.checking.locked():     # the device stands still, its time too
+                    if not paused:              # Android may end the process during the check
+                        paused = True
+                        self.save_nand(m)
+                    time.sleep(0.05)
+                    wall0, dev0 = time.monotonic(), m.time_ns
+                    last_report, report_ns = wall0, dev0
+                    continue
+                paused = False
                 end = m.time_ns / 1e9 + STEP_S
                 if held and end >= HOLD_S:
                     m.run_until(HOLD_S)         # the keys held from power on go at HOLD_S, as in startmodes.py
@@ -671,6 +699,21 @@ def serve(port=8741, token=None, origins=(), emulator=None, host="127.0.0.1"):
     return http_service.serve(make_handler(emu), emu, port, token, origins, host)
 
 
+def selftest():
+    """Whether the SH-3 core loads in this process and runs an instruction."""
+    try:
+        core = sh3.Core()
+        ram = 0x0C000000
+        core.map(ram, 1 << 16, data=(0xE02A).to_bytes(2, "big") + (0x0009).to_bytes(2, "big") * 8)     # mov #42, r0; nop
+        core.regs.pc = ram
+        core.run(4)
+        ok = core.regs.r[0] == 42
+        core.close()
+        return {"ok": ok, "core": sh3.core_id(), "error": None if ok else "Der SH-3-Befehl lieferte ein falsches Ergebnis."}
+    except Exception as error:             # whatever fails here is what the page has to show
+        return {"ok": False, "core": None, "error": f"{type(error).__name__}: {error}"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--port", type=int, default=8741)
@@ -692,6 +735,8 @@ def main():
                         help="for tests: delete the card folder and the NAND folder when the service ends. "
                              "Needs --sm-dir inside the temporary folder; the NAND then lives in <sm-dir>/nand")
     args = parser.parse_args()
+    # The Android app runs this in a process of its own and passes the key itself: it goes into no log and no file.
+    embedded = os.environ.get("GELUMPE_EMBEDDED") == "1"
     warning = core_warning()
     if warning:
         print(f"Achtung: {warning}", file=sys.stderr, flush=True)
@@ -714,6 +759,7 @@ def main():
         return 1
     server, token, emu = serve(args.port, token=os.environ.get("ESX_EMU_TOKEN"), origins=origins, host=args.host,
                                emulator=Emulator(cards=store, nand_store=nand, pace=not args.unthrottled))
+    emu.pause_for_check = embedded
     http_service.leave_on_signals()
     if args.parent_pid:
         http_service.watch_parent(args.parent_pid)
@@ -721,15 +767,23 @@ def main():
     print(f"ESX-1-Emulator läuft auf http://{shown}:{args.port}" + (f" (App {os.environ['GELUMPE_APP_VERSION']})" if os.environ.get("GELUMPE_APP_VERSION") else ""))
     print(f"Die Karte ist der Ordner {store.dir}")
     print(f"Das NAND ist die Datei {nand.path}")
-    # The ESX-1's part of the page's link (site/app/emu-link.mjs), next to the Electribe 2's `emu=`.
-    print(f"Editor öffnen: {page}/#esx={args.port}:{token}", flush=True)
-    announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
+    announce = None
+    if embedded:
+        emu.selftest = selftest()
+        print(f"Selbsttest: {emu.selftest}", flush=True)
+        http_service.watch_idle(emu, http_service.IDLE_S)
+        http_service.watch_log(1, http_service.LOG_MAX)
+    else:
+        # The ESX-1's part of the page's link (site/app/emu-link.mjs), next to the Electribe 2's `emu=`.
+        print(f"Editor öffnen: {page}/#esx={args.port}:{token}", flush=True)
+        announce = http_service.announce(store.root, args.port, token)   # port and token for the desktop app, gone when we leave
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
-        http_service.withdraw(announce)
+        if announce:
+            http_service.withdraw(announce)
         emu.stop()                         # joins the machine thread, which writes the card and the NAND back
         store.close()
         if args.ephemeral:

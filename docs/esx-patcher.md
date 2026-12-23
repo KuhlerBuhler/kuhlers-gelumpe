@@ -305,8 +305,8 @@ Patch `kill-switch` (`tools/esx/patch/kill_switch.py`, `data/patches/kill-switch
 ## Die Seite Patcher
 
 Gebaut in `site/app/patcher-esx.mjs`, die Logik ohne Seite in `src/patcher.mjs`, in der Form der Seite der Electribe 2
-([Die Seite Patcher](patcher.md#die-seite-patcher)); hier steht, was anders ist. Wer sie benutzt, legt seine eigenen drei
-Dateien ab; ausgeliefert wird nie eine Firmware. Gepatcht und gespeichert wird nur das OS, die `.BSS`.
+([Die Seite Patcher](patcher.md#die-seite-patcher)); hier steht, was anders ist. Die
+drei Dateien kommen direkt von Korg oder vom Benutzer; ausgeliefert wird nie eine Firmware. Gepatcht und gespeichert wird nur das OS, die `.BSS`.
 
 ### Ablauf
 
@@ -314,7 +314,11 @@ Dateien ab; ausgeliefert wird nie eine Firmware. Gepatcht und gespeichert wird n
   einer Zeile für sich und im Ton ihres Gehäuses. Sie führt auf den Weg der ESX-1 mit zwei Zielen: "BLECH-ESX" (ein
   Arbeitsname, [Offen](#offen)) und "Zurück zum Original". Zurück auf der Zielseite führt wieder zu den Karten. Eine
   Datei der ESX-1 auf dem Weg der Electribe 2 lehnt die Seite ab und sagt, dass die ESX-1 ihren eigenen Weg hat.
-- **Schritt 1, die Dateien:** Das Feld nimmt `.BFS`, `.BSS` und `.BDS` zusammen, in jeder Reihenfolge, mit den Prüfungen
+- **Schritt 1, die Dateien:** Vorgewählt ist "Original Firmware". "Weiter" nimmt Korgs Lizenz an und lädt in der App
+  Korgs Zip `ESX_V102.zip` von Korgs Server (`korg_firmware` mit `esx`, `src-tauri/src/korg.rs`); die drei Dateien
+  bekommt auch der Emulator, wenn er noch keine der ESX-1 hat (`keepEsx` in `site/app/emulator.mjs`). Im Browser lädt
+  "Weiter" das Zip nur herunter, man zieht es dann ins Feld. Mit "Eigene Firmware" ist das Feld gleich da.
+  Das Feld nimmt `.BFS`, `.BSS` und `.BDS` zusammen oder ein Zip mit ihnen, in jeder Reihenfolge, mit den Prüfungen
   der Seite Emulator: jede Datei an ihrem Kopf, das Modell der ESX-1, die Wortsumme von `.BFS` und `.BDS`, jede Art
   einmal; fehlt eine, nennt die Meldung sie. Korgs unverändertes OS 1.02 erkennt `classify` an der SHA-256 der `.BSS`
   (`68fab1b9...`, `ESX_SHA256`). Eine andere `.BSS` von OS 1.02 trägt entweder alle Patches des Satzes ("Schon

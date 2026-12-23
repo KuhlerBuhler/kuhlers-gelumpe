@@ -36,6 +36,15 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Runs the emulated device the user started" />
         </service>
+        <service
+            android:name=".EsxEmulatorService"
+            android:process=":esx"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs the emulated device the user started" />
+        </service>
 
         <!-- The permission is the system's: only its file manager and picker get in. -->
         <provider
