@@ -134,7 +134,11 @@ def panel_message(cmd):
 
 
 def real_machine(payload, flash):
-    return Machine(payload, flash)
+    m = Machine(payload, flash)
+    by_block = getattr(m, "slices_by_block", None)      # only with the loop in C (native_core.py)
+    if by_block:
+        by_block()
+    return m
 
 
 def real_check(base, patched, flash, allow, allow_code=(), boot_flash=None, progress=None, quick=False, foreign=False):
@@ -358,7 +362,7 @@ class Emulator:
 
     @staticmethod
     def _display(m):
-        shown = m.shown() if hasattr(m, "shown") else bytes(b for row in m.fb for b in row)
+        shown = m.shown() if hasattr(m, "shown") else b"".join(map(bytes, m.fb))
         return base64.b64encode(shown).decode("ascii")
 
     @staticmethod
@@ -978,7 +982,7 @@ def selftest():
         uc.emu_start(0x1000, 0x1004)
         ok = uc.reg_read(arm_const.UC_ARM_REG_R0) == 42
         here = Path(__file__).resolve().parent
-        for source in (here / "arm_tick.c", here.parent / "dsp/blackfin_channel.c"):
+        for source in (here / "arm_core.c", here / "arm_tick.c", here.parent / "dsp/blackfin_channel.c"):
             native_build.library(source)
         return {"ok": ok, "unicorn": unicorn.__version__, "error": None if ok else "Der ARM-Befehl lieferte ein falsches Ergebnis."}
     except Exception as error:             # whatever fails here is what the page has to show

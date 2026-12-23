@@ -1,5 +1,5 @@
 {
-  "about": "What the app's emulator is made of, from the repository's root: the frozen desktop service (build-sidecar.mjs) and the Android app (build-android.mjs) both read this list. modules: folders whose Python modules go in, every folder a case module puts on sys.path. data: [source, folder in the frozen bundle]; Android keeps the source's own place. native: C helpers Android ships prebuilt (native_build.py).",
+  "about": "What the app's emulator is made of, from the repository's root: the frozen desktop service (build-sidecar.mjs) and the Android app (build-android.mjs) both read this list. modules: folders whose Python modules go in, every folder a case module puts on sys.path. data: [source, folder in the frozen bundle]; Android keeps the source's own place. native: C helpers Android ships prebuilt (native_build.py). desktopNative: those of the desktop service, at the bundle's root beside its modules.",
   "modules": ["tools/emu", "tools/patch", "tools/doom", "tools/dsp", "tools/device"],
   "data": [
     ["data/patches", "data/patches"],
@@ -16,5 +16,6 @@
     ["data/script/font.mjs", "data/script"],
     ["tools/patch/*.s", "tools/patch"]
   ],
-  "native": ["tools/emu/arm_tick.c", "tools/dsp/blackfin_channel.c"]
+  "native": ["tools/emu/arm_core.c", "tools/emu/arm_tick.c", "tools/dsp/blackfin_channel.c"],
+  "desktopNative": ["tools/emu/arm_core.c"]
 }
