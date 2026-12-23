@@ -76,7 +76,7 @@ Die Firmware hat eine Datei gefunden, die nicht zu ihr passt, und schreibt nicht
 
 ## Die App findet meine Electribe nicht
 
-- **Oben "Echtes Gerät" gewählt?** Nur in diesem Modus verbindet die App, auch automatisch (**offline**, Code).
+- **Im Bereich Emulator oben unter "Einstellungen" "Echtes Gerät" eingeschaltet?** Nur in diesem Modus verbindet die App, auch automatisch (**offline**, Code).
 - **Ports, die auf `PAD/KNOB` oder `SOUND` enden** (Einstellungen, MIDI-Bericht): Das ist Korgs eigener
   USB-MIDI-Treiber. Unter Windows kommen über ihn die Antworten der Electribe nicht an, entfern ihn im Geräte-Manager
   (**gemessen**, Windows, 28.10.). Am Mac ist das **offen**: dann den MIDI-Bericht ins Discord posten.

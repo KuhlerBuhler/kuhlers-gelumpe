@@ -395,6 +395,7 @@ const MODES = { emu: true, device: true };
 function navbar({ onMode }) {
   let page = "start";
   let emuAction = null;
+  let emulated = "e2";
   let cardButton = null;
   let cardStatus = null;
   let consoleAction = null;
@@ -406,16 +407,22 @@ function navbar({ onMode }) {
   const modeSwitch = $("#cee-mode-switch");
   const menu = disclosureMenu($("#cee-sd-menu-button"), $("#cee-sd-menu"));
   modeSwitch.addEventListener("change", () => {
+    menu.close(true);
     if (onMode(modeSwitch.checked ? "device" : "emu") === false) modeSwitch.checked = page === "device";
   });
+  /** The ESX-1 has no USB port: while it is shown, neither the switch to the real device nor the USB state is for it. */
+  function renderUsb() {
+    const esx = page === "emu" && emulated === "esx";
+    $("#cee-mode-switch-row").hidden = esx;
+    $("#cee-usb").hidden = esx;
+  }
   function render() {
     const mode = page in MODES;
     // The start page carries its own big title, so the bar names no page there.
     $("#cee-nav-title").hidden = mode || page === "start";
     $("#cee-mode").hidden = !mode;
-    $("#cee-mode-switch-box").hidden = !mode;
-    $("#cee-sd-menu-box").hidden = page !== "emu";
-    if (page !== "emu") menu.close();
+    $("#cee-sd-menu-box").hidden = !mode;
+    if (!mode) menu.close();
     if (mode) {
       modeSwitch.checked = page === "device";
       const title = $("#cee-mode-title");
@@ -436,7 +443,9 @@ function navbar({ onMode }) {
           : el("span", { className: "cee-crumb", textContent: text });
       }));
     }
-    // The emulator's card, its folder and its own window are the rows of the SD card menu.
+    renderUsb();
+    $("#cee-emu-model-row").hidden = page !== "emu";
+    // Under them the card's switch, its folder and the emulator's own window.
     $("#cee-emu-rows").replaceChildren(...(page === "emu" ? [cardButton, emuAction].filter(Boolean) : []));
     // The card's state line (for screen readers) stays in the bar: a live region in the shut menu would say nothing.
     cardStatus ??= cardButton?.querySelector("#cee-sd-status") ?? null;
@@ -447,6 +456,10 @@ function navbar({ onMode }) {
     page(id) { page = id; render(); },
     /** A control the emulator page puts into the navbar (the button for its own window). */
     emu(node) { emuAction = node; render(); },
+    /** The choice of the emulated device: Electribe 2 or ESX-1. */
+    model(node) { $("#cee-emu-model-row").replaceChildren(node); },
+    /** Which device the emulator shows, "e2" or "esx". */
+    emulates(id) { emulated = id; renderUsb(); },
     /** The emulator's SD card: its switch and the button that opens its folder. */
     card(node) { cardButton = node; render(); },
     /** The console's switch that lets scripts go on to the real device. */
@@ -461,7 +474,7 @@ function navbar({ onMode }) {
 }
 
 /**
- * The SD card button next to the mode switch: a panel with the card switch, its folder and the emulator's own window.
+ * The settings button in the navbar: a panel with the emulated device, the mode switch, the card switch, its folder and the emulator's own window.
  * A disclosure, not role=menu, since its rows are switches and buttons; Escape and a click outside close it, and a
  * button row closes it after it ran.
  */
@@ -477,7 +490,7 @@ function disclosureMenu(button, panel) {
     if (!panel.hidden) { close(); return; }
     panel.hidden = false;
     button.setAttribute("aria-expanded", "true");
-    panel.querySelector("input, button:not([hidden])")?.focus({ preventScroll: true });
+    [...panel.querySelectorAll("input:not([type=radio]), input[type=radio]:checked, button")].find(n => n.getClientRects().length)?.focus({ preventScroll: true });
   });
   for (const part of [button, panel]) part.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); close(true); } });
   panel.addEventListener("click", e => { if (e.target.closest("button")) close(); });
@@ -633,9 +646,15 @@ function boot() {
   const transport = createMidiTransport(window);
   const usb = createUsbWatch({ transport, permissions: navigator.permissions, hidden: () => document.hidden });
   usbIndicator($("#cee-nav-end"), usb, () => onMode("device"));
-  $("#cee-nav-end").append($("#cee-mode-switch-box"), $("#cee-sd-menu-box"), accountButton);
+  $("#cee-nav-end").append($("#cee-sd-menu-box"), accountButton);
   // The navbar wraps on narrow screens, so anchors and scrollIntoView keep clear of its real height (app.css).
   const navBox = $(".cee-navbar");
+  // On a phone held sideways the bar can be folded away (app.css): the drawn Electribe then gets its height.
+  const fold = $("#cee-nav-fold");
+  fold.addEventListener("click", () => {
+    const folded = $(".cee-app").toggleAttribute("data-bar-folded");
+    fold.setAttribute("aria-expanded", String(!folded));
+  });
   new ResizeObserver(() => document.documentElement.style.setProperty("--cee-navbar-real", `${navBox.offsetHeight}px`)).observe(navBox);
   settingsPage($("#cee-settings"), window.__GELUMPE_APP, { transport, permissions: navigator.permissions, usb });
   usb.start();
@@ -785,7 +804,14 @@ function boot() {
   emulator = emulatorPanel($("#cee-emu"), emu.link, {
     deviceArea: device, onConnect: next => sd?.connect(next), onBlocked: () => startAfterDisconnect(device, () => emulator), onFirmware: () => device.firmwareChanged(),
     // The card in the navbar is the shown device's: the Electribe 2's SD card or the ESX-1's SmartMedia card.
-    onModel: () => { if (emulator?.link) sd?.connect(emulator.link); restrict(); start?.firmwareChanged(); },
+    onModel: id => {
+      nav.emulates(id);
+      // A switch out of sight must not turn itself on when an Electribe 2 is plugged in again.
+      if (id === "esx") want = "emu";
+      if (emulator?.link) sd?.connect(emulator.link);
+      restrict();
+      start?.firmwareChanged();
+    },
   });
   const modulations = modulationsPage($("#cee-mod"), { emulator });
   const baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes) });
@@ -825,6 +851,8 @@ function boot() {
   // Shut from the first frame, not a second later: before that a click still opened a page without its tables.
   noFirmware = !emulator.firmware;
   restrict();
+  nav.model(emulator.modelSwitch);
+  nav.emulates(emulator.model);
   sd = sdcardPanel(cardBar(nav), emulator, { bar: true });
   popout = emulatorWindow(emulator, { place: node => nav.emu(node) });
   popout.realDevice(areas?.current === "device");

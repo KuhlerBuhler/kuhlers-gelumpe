@@ -66,3 +66,13 @@ export function emuFragment(link) {
   if (!link) return "";
   return [emuBase(link) ? `emu=${emuHash(link)}` : "", link.esx && emuBase(link.esx) ? `esx=${emuHash(link.esx)}` : ""].filter(Boolean).join("&");
 }
+
+/**
+ * The emulator service of the Android app (src-tauri/src/emulator.rs), or null elsewhere. `start` gives its link and starts
+ * it when needed; `ended` says why it no longer answers: "stopped", "memory", "crashed", or "running" when it does.
+ * `card` shows the SD card in the phone's file manager.
+ */
+export function phoneEmulator(scope = globalThis) {
+  const invoke = scope.__GELUMPE_MOBILE ? scope.__TAURI__?.core?.invoke : null;
+  return invoke ? { start: () => invoke("emulator_start"), ended: () => invoke("emulator_ended"), card: () => invoke("emulator_card") } : null;
+}

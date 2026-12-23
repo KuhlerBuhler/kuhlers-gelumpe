@@ -410,14 +410,13 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   margin: var(--space-6) 0;
 }
 
-/* The website has no emulator: the note stands where the device would be, and no device is chosen. */
+/* The website has no emulator: the note stands where the device would be. */
 .cee-emu-web {
   margin: var(--space-6) 0;
 }
 
 .cee-emu-web[hidden],
-[data-web] > .cee-emu-device,
-[data-web] .cee-emu-model {
+[data-web] > .cee-emu-device {
   display: none;
 }
 
@@ -551,7 +550,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 
 .cee-e2-section {
   border: 1px solid var(--color-border-muted);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   pointer-events: none;
 }
 
@@ -626,7 +625,8 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   min-height: 0;
   padding: 0;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
+  /* scales with the drawing, else the keys of a small one turn round */
+  border-radius: min(var(--radius-sm), 0.7cqw);
   color: var(--color-text-primary);
   font: inherit;
   cursor: pointer;
@@ -685,7 +685,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-e2-pad {
   --cee-e2-base: color-mix(in srgb, var(--color-bg-page-deep) 80%, transparent);
   position: absolute;
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--cee-e2-base);
 }
 
@@ -796,7 +796,7 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-e2-x: 0.5;
   --cee-e2-y: 0.5;
   border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
+  border-radius: min(var(--radius-md), 1.4cqw);
   background: var(--color-bg-page-deep);
   cursor: crosshair;
   touch-action: none;
@@ -819,6 +819,66 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
 .cee-e2-touchpad[data-down="true"] .cee-e2-touchpoint {
   border-color: var(--color-accent-primary);
   opacity: 1;
+}
+
+/* A phone held upright: the frames' titles shrink with the drawing like every other label. */
+@media (max-width: 40rem) {
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+}
+
+/* A phone on its side: the whole device fits below the top bar, and the bar folds away for more room. */
+.cee-nav-fold {
+  display: none;
+}
+
+@media (min-width: 40.01rem) and (max-height: 30rem) {
+  .cee-e2-body {
+    --cee-e2-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-2));
+  }
+
+  .cee-e2-section-name {
+    font-size: 1.2cqw;
+  }
+
+  .cee-app .cee-main.ui-page {
+    padding-block: var(--space-2);
+  }
+
+  .ui-section:has(.cee-emu-device) {
+    gap: 0;
+  }
+
+  .cee-emu-device,
+  .cee-emu-bar {
+    margin: 0;
+  }
+
+  .cee-emu-bar:has(.cee-emu-status:not(.ui-sr-only)) {
+    margin-bottom: var(--space-2);
+  }
+
+  .cee-nav-fold {
+    display: inline-flex;
+    position: fixed;
+    top: var(--space-3);
+    right: var(--space-3);
+    z-index: 12;
+  }
+
+  .cee-app .cee-navbar {
+    padding-block: var(--space-2);
+    padding-inline-end: calc(var(--control-target-min) + var(--space-6));
+  }
+
+  .cee-app[data-bar-folded] .cee-navbar {
+    display: none;
+  }
+
+  .cee-app[data-bar-folded] .cee-nav-fold .cee-icon {
+    rotate: 180deg;
+  }
 }
 
 .cee-e2-pop,
@@ -894,6 +954,37 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   --cee-esx-chrome: calc(2 * var(--space-3));
 }
 
+/* The ESX-1's front is taller than the Electribe 2's, so the height limits it: it takes all of it below the navbar. */
+@media (min-height: 30.01rem) {
+  .cee-app .cee-esx-body {
+    --cee-esx-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-6));
+  }
+
+  .cee-main.ui-page:has(> #cee-area-emu:not([hidden]) [data-model="esx"]) {
+    padding-block: var(--space-6);
+  }
+
+  .ui-section[data-model="esx"] {
+    gap: 0;
+  }
+
+  [data-model="esx"] > .cee-emu-device,
+  [data-model="esx"] > .cee-emu-bar {
+    margin: 0;
+  }
+
+  [data-model="esx"] > .cee-emu-bar:has(.cee-emu-status:not(.ui-sr-only)) {
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* A phone on its side: as much of the height as the Electribe 2 gets (above). */
+@media (min-width: 40.01rem) and (max-height: 30rem) {
+  .cee-esx-body {
+    --cee-esx-chrome: calc(var(--cee-navbar-real, var(--cee-navbar-h)) + 2 * var(--space-2));
+  }
+}
+
 .cee-esx-at {
   position: absolute;
   left: calc(var(--x) / 1280 * 100%);
@@ -925,48 +1016,12 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   fill: var(--color-bg-page-deep);
 }
 
-/* The tubes: every part has its own fill (panel-esx.mjs, TUBE_FILLS), and what glows fades in with the power. */
-.cee-esx-chassis stop {
-  stop-color: var(--color-text-primary);
-}
-
-.cee-esx-chassis .cee-esx-stop-dark {
-  stop-color: var(--color-bg-page-deep);
-}
-
-.cee-esx-chassis .cee-esx-stop-metal {
-  stop-color: var(--color-text-muted);
-}
-
-.cee-esx-chassis .cee-esx-stop-warm {
-  stop-color: var(--cee-tone-amber);
-}
-
-.cee-esx-chassis .cee-esx-stop-hot {
-  stop-color: color-mix(in srgb, var(--cee-tone-amber) 45%, var(--color-text-primary));
-}
-
 .cee-esx-tube {
-  stroke: none;
+  fill: var(--color-surface-panel-alt);
 }
 
-.cee-esx-tube-line {
-  stroke: var(--color-bg-page-deep);
-  stroke-width: 1;
-}
-
-.cee-esx-tube-wire {
-  stroke: var(--color-text-muted);
-  stroke-width: 1.2;
-}
-
-.cee-esx-tube-glow {
-  opacity: 0;
-  transition: opacity 1.6s ease-in;
-}
-
-.cee-esx[data-power="on"] .cee-esx-tube-glow {
-  opacity: 1;
+.cee-esx-anode {
+  fill: var(--color-surface-item);
 }
 
 .cee-esx-print {
@@ -2106,6 +2161,23 @@ label.btn:has(+ .cee-visually-hidden:focus-visible) {
   padding: var(--space-2) var(--space-3);
 }
 
+.cee-mode-switch {
+  display: flex;
+}
+
+.cee-mode-switch[hidden],
+.cee-usb[hidden] {
+  display: none;
+}
+
+.cee-emu-model {
+  margin: var(--space-2);
+}
+
+.cee-emu-model[hidden] {
+  display: none;
+}
+
 .cee-sd-menu .cee-emu-row,
 .cee-sd-menu .cee-mode-item {
   font-size: var(--text-sm);
@@ -2743,6 +2815,21 @@ html[data-motion="reduce"] .cee-start-anim .cee-start-title-line span {
   /* The bar is narrow: the USB state keeps its icons, its word goes. */
   .cee-usb-word {
     display: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  .cee-nav-end {
+    gap: var(--space-1);
+  }
+
+  .cee-mode-button {
+    font-size: var(--text-sm);
+  }
+
+  .cee-mode-button {
+    padding-inline: var(--space-2);
+    white-space: nowrap;
   }
 }
 

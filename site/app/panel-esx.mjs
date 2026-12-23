@@ -60,41 +60,10 @@ function drawing(cls, width, height, inner) {
 }
 const shape = id => drawing("cee-esx-shape", 20, 12, `<path d="${SHAPES[id]}"/>`);
 
-/** A gradient of the tubes; each stop is [offset, colour class, opacity]. */
-const gradient = (kind, id, attrs, stops) => `<${kind}Gradient id="cee-esx-${id}" ${attrs}>`
-  + stops.map(([offset, tone, opacity]) => `<stop offset="${offset}" class="cee-esx-stop-${tone}" stop-opacity="${opacity}"/>`).join("") + `</${kind}Gradient>`;
-const DOWN = 'x1="0" y1="0" x2="0" y2="1"';
-const TUBE_FILLS = gradient("linear", "glass", "", [[0, "light", 0.34], [0.14, "light", 0.08], [0.5, "light", 0.02], [0.86, "light", 0.06], [1, "light", 0.26]])
-  + gradient("linear", "getter", DOWN, [[0, "light", 0.62], [0.45, "metal", 0.5], [1, "metal", 0]])
-  + gradient("linear", "metal", "", [[0, "dark", 1], [0.28, "metal", 0.8], [0.5, "metal", 0.4], [0.75, "metal", 0.7], [1, "dark", 1]])
-  + gradient("linear", "metal-shade", DOWN, [[0, "dark", 0.1], [0.55, "dark", 0.25], [1, "dark", 0.6]])
-  + gradient("linear", "heat", DOWN, [[0, "warm", 1], [0.5, "hot", 1], [1, "warm", 1]])
-  + gradient("radial", "halo", "", [[0, "warm", 0.6], [0.45, "warm", 0.22], [1, "warm", 0]])
-  + gradient("linear", "shine", DOWN, [[0, "light", 0.75], [0.6, "light", 0.25], [1, "light", 0]]);
-
-/**
- * One of the two tubes behind the window, a double triode with its middle at `x`: the glass with its tip and the silver
- * getter in the dome, the two anodes between two mica plates, and the heaters that glow while the ESX-1 runs.
- */
-const tube = x => {
-  const glass = `M${x - 27} 200V74C${x - 27} 52 ${x - 16} 45 ${x - 4} 43L${x} 36L${x + 4} 43C${x + 16} 45 ${x + 27} 52 ${x + 27} 74V200Z`;
-  const anode = dx => `<rect x="${x + dx - 9}" y="84" width="18" height="66" rx="2" fill="url(#cee-esx-metal)"/>`
-    + `<rect x="${x + dx - 9}" y="84" width="18" height="66" rx="2" fill="url(#cee-esx-metal-shade)"/>`
-    + `<path class="cee-esx-tube-line" d="M${x + dx - 9} 100h18M${x + dx - 9} 134h18"/>`
-    + `<rect x="${x + dx - 2}" y="104" width="4" height="26" rx="2" fill="var(--color-bg-page-deep)"/>`;
-  const heater = dx => `<path d="M${x + dx - 1.5} 82V77a1.5 1.5 0 0 1 3 0V82ZM${x + dx - 1.5} 154V160a1.5 1.5 0 0 0 3 0V154Z" fill="url(#cee-esx-heat)"/>`
-    + `<ellipse cx="${x + dx}" cy="117" rx="11" ry="24" fill="url(#cee-esx-halo)"/><rect x="${x + dx - 1.5}" y="105" width="3" height="24" rx="1.5" fill="url(#cee-esx-heat)"/>`;
-  const mica = y => `<ellipse cx="${x}" cy="${y}" rx="24" ry="3.2" fill="var(--color-surface-item)"/><ellipse cx="${x}" cy="${y - 1}" rx="23" ry="2.2" fill="var(--color-text-muted)" opacity="0.7"/>`;
-  return `<g class="cee-esx-tube">`
-    + `<ellipse class="cee-esx-tube-glow" cx="${x}" cy="120" rx="52" ry="86" fill="url(#cee-esx-halo)"/>`
-    + `<path class="cee-esx-tube-wire" d="M${x - 14} 153V200M${x - 7} 153V200M${x + 7} 153V200M${x + 14} 153V200"/>`
-    + `${anode(-11)}${anode(11)}${mica(82)}${mica(152)}`
-    + `<g class="cee-esx-tube-glow">${heater(-11)}${heater(11)}`
-    + `<ellipse cx="${x}" cy="80" rx="24" ry="16" fill="url(#cee-esx-halo)"/><ellipse cx="${x}" cy="156" rx="27" ry="24" fill="url(#cee-esx-halo)"/></g>`
-    + `<path d="M${x - 26} 72C${x - 26} 52 ${x - 16} 46 ${x - 4} 44L${x} 37L${x + 4} 44C${x + 16} 46 ${x + 26} 52 ${x + 26} 72Z" fill="url(#cee-esx-getter)"/>`
-    + `<path d="${glass}" fill="url(#cee-esx-glass)"/>`
-    + `<path d="M${x - 21} 74C${x - 21} 62 ${x - 17} 56 ${x - 12} 53C${x - 16} 60 ${x - 17} 66 ${x - 17} 76V168H${x - 21}Z" fill="url(#cee-esx-shine)"/></g>`;
-};
+/** One of the two tubes behind the window, a double triode with its middle at `x`: the glass with its tip, the two anodes between two plates, the wires to the socket. */
+const tube = x => `<path class="cee-esx-tube" d="M${x - 27} 200V76C${x - 27} 54 ${x - 16} 47 ${x - 4} 45L${x} 38L${x + 4} 45C${x + 16} 47 ${x + 27} 54 ${x + 27} 76V200"/>`
+  + `<rect class="cee-esx-anode" x="${x - 18}" y="84" width="14" height="60" rx="3"/><rect class="cee-esx-anode" x="${x + 4}" y="84" width="14" height="60" rx="3"/>`
+  + `<path d="M${x - 21} 78H${x + 21}M${x - 21} 150H${x + 21}M${x - 11} 150V200M${x} 150V200M${x + 11} 150V200"/>`;
 
 /** Everything printed on the case itself: the face plate, the tubes, the transport plate, the effect chain, the fader's scale. */
 const chassis = () => {
@@ -107,7 +76,7 @@ const chassis = () => {
   }).join("");
   const box = n => `<rect x="652" y="${496 + n * 24}" width="34" height="16" rx="4"/><text x="669" y="${508 + n * 24}">FX${n + 1}</text>`;
   return drawing("cee-esx-chassis", SPACE.width, SPACE.height,
-    `<defs>${TUBE_FILLS}</defs><path class="cee-esx-plate" d="${PLATE}"/>`
+    `<path class="cee-esx-plate" d="${PLATE}"/>`
     + `<clipPath id="cee-esx-window"><ellipse cx="${WINDOW.cx}" cy="${WINDOW.cy}" rx="${WINDOW.rx}" ry="${WINDOW.ry}"/></clipPath>`
     + `<ellipse class="cee-esx-window" cx="${WINDOW.cx}" cy="${WINDOW.cy}" rx="${WINDOW.rx}" ry="${WINDOW.ry}"/>`
     + `<g clip-path="url(#cee-esx-window)">${WINDOW.tubes.map(tube).join("")}</g>`

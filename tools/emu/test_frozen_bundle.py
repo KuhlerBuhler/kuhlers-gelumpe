@@ -60,6 +60,23 @@ class FrozenBundleTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr.replace(tmp, "<tmp>")[-2000:])
             self.assertEqual(r.stdout.strip(), "ok")
 
+    def test_the_check_loads_from_the_files_the_android_app_gets(self):
+        """build-android.mjs keeps every file's own place; a folder missing in the list shows up here, not on the phone."""
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp)
+            for folder in FILES["modules"]:
+                (app / folder).mkdir(parents=True)
+                for f in (ROOT / folder).glob("*.py"):
+                    if not f.name.startswith("test_"):
+                        shutil.copy(f, app / folder / f.name)
+            for src, _ in FILES["data"]:
+                for source in ROOT.glob(src):
+                    target = app / source.relative_to(ROOT)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    (shutil.copytree if source.is_dir() else shutil.copy)(source, target)
+            r = subprocess.run([sys.executable, "-B", "-c", "import check"], cwd=app / "tools" / "emu", capture_output=True, text=True, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -209,6 +209,11 @@ class Server(ThreadingHTTPServer):
         self.service, self.token, self.origins = service, token, set(origins)
         super().__init__(address, handler)
 
+    def handle_error(self, request, client_address):
+        # A page that went away is no error, and its traceback could hit the end of the process and abort it.
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
+
 
 def serve(handler, service, port, token=None, origins=(), host="127.0.0.1"):
     """The server of `service` with the routes of `handler`, not serving yet. Returns it, the token (a new one when none
@@ -247,15 +252,20 @@ def withdraw(path):
 
 
 def leave_on_signals():
-    """SIGTERM and SIGHUP end the service through the KeyboardInterrupt path of its main(), which saves what the device
+    """SIGINT, SIGTERM and SIGHUP end the service through the KeyboardInterrupt path of its main(), which saves what the device
     keeps (its card and its storage)."""
     def leave(*_):
         # If the way out hangs (a stuck machine thread), do not stay behind as a process nobody owns.
         hard_exit()
+        # A second signal, such as "stop" tapped twice or Ctrl+C passed on by the starter, must not break off the save below.
+        for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), signal.SIG_IGN)
         raise KeyboardInterrupt            # unwinds to the save in main(), also for kill and a closed terminal
 
-    for name in ("SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
+    for name in ("SIGINT", "SIGTERM", "SIGHUP"):
+        # A service started in the background ignores Ctrl+C, and that stays so.
+        if hasattr(signal, name) and not (name == "SIGINT" and signal.getsignal(signal.SIGINT) == signal.SIG_IGN):
             signal.signal(getattr(signal, name), leave)
 
 

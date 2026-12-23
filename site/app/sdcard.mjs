@@ -20,7 +20,7 @@
  */
 import { el } from "./fields.mjs";
 import { toast } from "./toast.mjs";
-import { appLog, emuBase } from "./emu-link.mjs";
+import { appLog, emuBase, phoneEmulator } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 import { icon } from "./icons.mjs";
 
@@ -62,14 +62,14 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
 
   const api = async (method, path) => {
     const l = link();
-    if (!l) throw new Error(window.__GELUMPE_APP ? t("sd.appEmuDown", { log: appLog(model()) }) : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
+    if (!l) throw new Error(window.__GELUMPE_MOBILE && model() === "esx" ? t("emu.esx.mobile") : window.__GELUMPE_APP ? t("sd.appEmuDown", { log: appLog(model()) }) : t(model() === "esx" ? "sd.esx.noLink" : "sd.noLink"));
     let res;
     try {
       res = await fetch(`${emuBase(l)}${path}`, {
         method, body: method === "POST" ? "{}" : undefined, headers: { "X-Emu-Token": l.token, ...(method === "POST" ? { "Content-Type": "application/json" } : {}) },
       });
     } catch {
-      throw new Error(window.__GELUMPE_APP ? t("sd.appEmuSilent", { log: appLog(model()) }) : t("sd.emuSilent", { port: l.port }));
+      throw new Error(window.__GELUMPE_MOBILE ? t("emu.lost.mobile") : window.__GELUMPE_APP ? t("sd.appEmuSilent", { log: appLog(model()) }) : t("sd.emuSilent", { port: l.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || t("sd.emuStatus", { status: res.status })), { status: res.status });
@@ -80,7 +80,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   const status = el("p", { className: "muted", id: "cee-sd-status", role: "status", ariaLive: "polite" });
   const inserted = el("input", { type: "checkbox", id: "cee-sd-inserted" });
   inserted.setAttribute("role", "switch");
-  // In the navbar it is a row of the SD card menu, with the folder in front.
+  // In the navbar it is a row of the settings menu, with the folder in front.
   const open = bar
     ? el("button", { type: "button", className: "cee-mode-item", id: "cee-sd-open" })
     : el("button", { type: "button", className: "btn", id: "cee-sd-open", textContent: t("common.open") });
@@ -127,7 +127,7 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     try {
       await action();
     } catch (e) {
-      toast(e.message, "error");
+      toast(e?.message ?? e, "error");
     } finally {
       working = false;
       try { await load(); } catch (e) { say(e.message); }
@@ -165,7 +165,13 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
     run(() => api("POST", want ? "/sd/insert" : "/sd/eject"));
   });
 
-  open.addEventListener("click", () => run(() => api("POST", "/sd/open")));
+  open.addEventListener("click", () => run(async () => {
+    const phone = phoneEmulator();
+    if (!phone) return api("POST", "/sd/open");
+    // The phone's file manager only hides what it cannot do, so the page says why.
+    if (state.inserted) toast(t("sd.openReadOnly"), "info");
+    return phone.card();
+  }));
 
   // ---- layout --------------------------------------------------------------------
   if (bar) {
@@ -187,10 +193,16 @@ export function sdcardPanel(root, emulator = null, { heading = true, bar = false
   if (link()) { listen(); load().catch(e => say(e.message)); }
 
   return {
-    /** Use another link to the service, e.g. after the page found it. */
+    /** Use another link to the service, e.g. after the page found it; null once it has ended. */
     connect(next) {
       explicit = next;
       listen();
+      if (!link()) {
+        state = { available: false };
+        render();
+        // The Electribe 2's service runs and the ESX-1's does not: load() says how to start it.
+        if (!next || model() !== "esx") return;
+      }
       load().catch(e => say(e.message));
     },
     refresh: () => load(),

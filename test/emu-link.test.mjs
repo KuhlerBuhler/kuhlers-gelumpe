@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { appLog, emuBase, emuFragment, emuHash, emuOwnPath, parseEmuLink } from "../site/app/emu-link.mjs";
+import { appLog, emuBase, emuFragment, emuHash, emuOwnPath, parseEmuLink, phoneEmulator } from "../site/app/emu-link.mjs";
 
 const withPage = (origin, work) => {
   globalThis.location = { origin };
@@ -90,4 +90,14 @@ test("the app's messages name the log the app writes for that device's service",
     assert.match(de[key], /~\/\.gelumpe\/\{log\}\.$/, key);
     assert.match(page, new RegExp(`t\\("${key.replace(/\./g, "\\.")}", \\{ log: appLog\\(`), `${key} gets its log`);
   }
+});
+
+test("only the Android app has a service of its own to start", async () => {
+  const asked = [];
+  const __TAURI__ = { core: { invoke: async command => { asked.push(command); return { port: 1, token: "k" }; } } };
+  assert.equal(phoneEmulator({}), null);
+  assert.equal(phoneEmulator({ __TAURI__ }), null, "the desktop app starts its service itself");
+  assert.deepEqual(await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).start(), { port: 1, token: "k" });
+  await phoneEmulator({ __TAURI__, __GELUMPE_MOBILE: {} }).ended();
+  assert.deepEqual(asked, ["emulator_start", "emulator_ended"]);
 });

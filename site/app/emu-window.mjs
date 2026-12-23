@@ -44,11 +44,12 @@ export function emulatorWindow(emulator, { place }) {
   // The firmware shown: the VSB, or the ESX-1's files while the emulator shows the ESX-1.
   const chosen = () => (emulator.model === "esx" ? emulator.esx : emulator.firmware);
   let firmware = chosen();
+  let model = emulator.model;
 
   const render = () => {
     emulator.front.hidden = away && !real;
     note.hidden = !away || real;
-    open.hidden = away;
+    open.hidden = away || !!window.__GELUMPE_MOBILE;       // a phone has no second window
   };
   const leave = () => {
     away = true;
@@ -86,9 +87,10 @@ export function emulatorWindow(emulator, { place }) {
   setInterval(() => {
     if (!away) return;
     if (win?.closed || Date.now() - seen > GONE_MS) { home(); return; }
-    // A new firmware chosen here: the window reads it again, so its power key starts the same file.
-    if (chosen() !== firmware) {
+    // Another device or a new firmware chosen here: the window reads both again, so its power key starts the same file.
+    if (chosen() !== firmware || emulator.model !== model) {
       firmware = chosen();
+      model = emulator.model;
       channel.postMessage({ type: "firmware" });
     }
   }, BEAT_MS);

@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { setUp, sdMenu, connectReal, disconnectReal } from "./harness.mjs";
+import { setUp, sdMenu, pickModel, connectReal, disconnectReal } from "./harness.mjs";
 import { tempDir } from "../support/lifetime.mjs";
 import { fakeService, fakeEsxService, TOKEN, ESX_TOKEN } from "./support/fake-emu.mjs";
 import { makeEsxPart, makeFirmware } from "../helpers.mjs";
@@ -152,7 +152,7 @@ test("esx: the LEDs show what the service lights, in the keys and beside them, a
   assert.deepEqual(page.errors, []);
 });
 
-test("esx: the switch over the device shows the Electribe 2 first and the ESX-1 before its files, which its power key asks for", async () => {
+test("esx: the switch in the settings menu shows the Electribe 2 first and the ESX-1 before its files, which its power key asks for", async () => {
   for (const context of h.browser.contexts()) await context.close();
   esx.reset();
   const page = await h.page();
@@ -162,7 +162,7 @@ test("esx: the switch over the device shows the Electribe 2 first and the ESX-1 
   assert.equal(await page.getAttribute("#cee-emu-model", "aria-label"), "Emuliertes Gerät");
   assert.equal(await page.locator("#cee-esx").isVisible(), false);
 
-  await page.click("#cee-emu-model-esx");
+  await pickModel(page, "esx");
   await page.locator("#cee-esx").waitFor();
   assert.equal(await page.locator("#cee-e2").isVisible(), false, "the Electribe 2's front is away");
   assert.equal(await page.locator("#cee-esx #cee-emu-offer strong").textContent(), ".BFS .BSS .BDS", "its display asks for the three files");
@@ -175,10 +175,31 @@ test("esx: the switch over the device shows the Electribe 2 first and the ESX-1 
   assert.equal(esx.seen.firmware, firmware, "nothing went to the service");
 
   // Back to the Electribe 2: the ESX-1's display goes off with it, and the switch is the one way back as well.
-  await page.click("#cee-emu-model-e2");
+  await pickModel(page, "e2");
   await page.locator("#cee-e2").waitFor();
   assert.equal(await page.getAttribute("#cee-esx", "data-power"), "off");
   assert.equal(await page.locator("#cee-e2 #cee-emu-offer strong").textContent(), "SYSTEM.VSB");
+  assert.deepEqual(page.errors, []);
+});
+
+test("esx: a reload shows the ESX-1 again without its files, and the emulator's own window follows the choice", async () => {
+  for (const context of h.browser.contexts()) await context.close();
+  esx.reset();
+  const page = await h.page();
+  await page.goto(link());
+  await page.locator("#cee-e2").waitFor();
+  await pickModel(page, "esx");
+  await page.locator("#cee-esx").waitFor();
+  await page.reload();
+  await page.locator("#cee-esx").waitFor();
+  await pickModel(page, "e2");
+
+  await sdMenu(page);
+  const [win] = await Promise.all([page.context().waitForEvent("page"), page.click("#cee-emu-pop")]);
+  await win.locator("#cee-e2").waitFor();
+  assert.equal(await win.locator("#cee-emu-model").count(), 0, "the window shows the device only");
+  await pickModel(page, "esx");
+  await win.locator("#cee-esx").waitFor();
   assert.deepEqual(page.errors, []);
 });
 
@@ -383,6 +404,22 @@ test("esx: with a real Electribe 2 connected, the ESX-1's front still runs the e
   assert.deepEqual(page.errors, []);
 });
 
+test("esx: the ESX-1 has no USB port, so its page offers no real device and no USB state; the Electribe 2's does", async () => {
+  const page = await esxPage();
+  await sdMenu(page);
+  assert.equal(await page.locator("#cee-mode-switch-row").isVisible(), false);
+  assert.equal(await page.locator("#cee-usb").isVisible(), false);
+  await page.click("#cee-emu-model-e2");
+  assert.equal(await page.locator("#cee-mode-switch-row").isVisible(), true);
+  assert.equal(await page.locator("#cee-usb").isVisible(), true);
+  await page.click("#cee-emu-model-esx");
+  assert.equal(await page.evaluate(() => document.activeElement.value), "esx", "the focus stays on the choice");
+  await page.keyboard.press("Escape");
+  await page.click("#cee-tab-patcher");
+  assert.equal(await page.locator("#cee-usb").isVisible(), true, "other pages keep the USB state");
+  assert.deepEqual(page.errors, []);
+});
+
 test("esx: without the ESX-1's service the card says how to start it", async () => {
   for (const context of h.browser.contexts()) await context.close();
   esx.reset();
@@ -391,6 +428,7 @@ test("esx: without the ESX-1's service the card says how to start it", async () 
   try {
     const page = await h.page();
     await page.goto(`${h.url}#emu=${e2.port}:${TOKEN}`);
+    await page.waitForTimeout(1000);   // past the reading of the Electribe 2's card, which would say it as well
     await page.setInputFiles("#cee-emu-vsb", ["BFS", "BSS", "BDS"].map(kind => h.file(`ESX0102.${kind}`, FILES[kind])));
     await page.locator("#cee-esx").waitFor();
     await page.locator("#app-toasts .cee-toast", { hasText: "npm run emu:esx" }).first().waitFor();

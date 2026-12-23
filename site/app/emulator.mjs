@@ -14,7 +14,7 @@ import { esxPanel } from "./panel-esx.mjs";
 import { LCD_WIDTH } from "../../data/panel-esx.mjs";
 import { FONT, FONT_FIRST } from "../../data/script/font.mjs";
 import { LedPlayer } from "./led-trace.mjs";
-import { appLog, emuBase, parseEmuLink } from "./emu-link.mjs";
+import { appLog, emuBase, parseEmuLink, phoneEmulator } from "./emu-link.mjs";
 import { t } from "./i18n.mjs";
 /** An error of this page opens Blechy at its topic (data/rescue.mjs). */
 const toast = toastFor("h:emulator:fix");
@@ -498,17 +498,35 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   // /emu.json. Nobody is asked to run a command: the power key looks for it, and what fails is said in a toast.
   const inApp = !!window.__GELUMPE_APP;
   // In the app each device's service writes its own log (appLog).
-  const startHint = (which = model) => inApp
-    ? t("emu.start.app", { log: appLog(which) })
-    : window.__GELUMPE_MOBILE ? t("emu.start.mobile") : t("emu.start.page");
-  /** Looks for the emulator service; false and a toast when there is none. */
+  const startHint = (which = model) => inApp ? t("emu.start.app", { log: appLog(which) }) : t("emu.start.page");
+  // The Android app starts its service when the power key is pressed, not with the page: it costs battery and memory.
+  const phone = phoneEmulator(window);
+  async function startPhone() {
+    let next;
+    try {
+      next = await phone.start();
+    } catch (e) {
+      throw new Error(t("emu.start.mobile", { error: e?.message ?? e }));
+    }
+    try { sessionStorage.setItem(STORE, JSON.stringify(next)); } catch {}
+    return { link: next };
+  }
+  /** Looks for the emulator service of `which` device and connects to it; throws when there is none. */
+  async function attach(which = model) {
+    // The Android app has a service for the Electribe 2 only.
+    if (phone && which === "esx") throw new Error(t("emu.esx.mobile"));
+    const found = phone ? await startPhone() : await findLink({ link: null, fresh: false });
+    if (!found.link) throw new Error(startHint(which));
+    link = { ...link, ...found.link };
+    listen();
+    onConnect(link);
+  }
+  /** The Android app's service for work that does not begin with the power key, such as the firmware check. */
+  const needed = async (which = model) => { if (phone && !linkOf(which)) await attach(which); };
+  /** attach() with a toast; false when there is no service. */
   async function start() {
     try {
-      const found = await findLink({ link: null, fresh: false });
-      if (!found.link) throw new Error(startHint());
-      link = { ...link, ...found.link };
-      listen();
-      onConnect(link);
+      await attach();
       return true;
     } catch (e) {
       toast(e.message, "error");
@@ -530,6 +548,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     return el("label", { className: "ui-segmented-option", id: `cee-emu-model-${id}` }, [modelInputs[id], el("span", { textContent: t(key) })]);
   }));
   modelSwitch.setAttribute("aria-label", t("emu.model"));
+  modelSwitch.dataset.fill = "";
 
   // Which build the loaded VSB is (src/firmware.mjs); the places that need Hacktribe's functions ask `lack()`.
   let build = null;
@@ -587,14 +606,14 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   };
   const api = async (path, body, type = "application/octet-stream", which = model) => {
     const to = linkOf(which);
-    if (!to) throw new Error(startHint(which));
+    if (!to) throw new Error(phone ? t(which === "esx" ? "emu.esx.mobile" : "emu.notStarted") : startHint(which));
     let res;
     try {
       res = await fetch(`${emuBase(to)}${path}`, {
         method: "POST", body, headers: { "Content-Type": type, "X-Emu-Token": to.token },
       });
     } catch {
-      throw new Error(inApp ? t("emu.api.app", { log: appLog(which) }) : t("emu.api.page", { port: to.port }));
+      throw new Error(phone ? t("emu.lost.mobile") : inApp ? t("emu.api.app", { log: appLog(which) }) : t("emu.api.page", { port: to.port }));
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || t("emu.api.status", { status: res.status }));
@@ -635,6 +654,32 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     const levels = ledPlayer.frame(now);
     if (Object.keys(levels).length) device.showLeds(levels);
     if (ledPlayer.busy) ledFrame = requestAnimationFrame(drawLedFrame);
+  }
+
+  const REVIVE_MS = 60000;
+  let revived = -Infinity;
+  /** The Android app's service is gone and comes back on another port, if at all: what ended it decides. */
+  async function lostPhone() {
+    events.close();
+    const before = { link, pushed };
+    const ran = lastState === "running" || lastState === "hung";
+    link = pushed = null;
+    if (ran) showStatus({ state: "stopped" });
+    const why = await phone.ended().catch(() => "crashed");
+    if (link) return;                                      // the power key has started it again meanwhile
+    if (why === "running") { ({ link, pushed } = before); listen(); return; }
+    try { sessionStorage.removeItem(STORE); } catch {}
+    onConnect(null);
+    if (why === "stopped") { say("muted", t("emu.state.off"), t("emu.notStarted"), true); return; }
+    say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
+    // After a crash what ran is booted again, but not a firmware that takes the service down each time.
+    if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
+    // Android starts no service for an app in the background.
+    if (document.hidden) await new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
+    if (link) return;
+    revived = performance.now();
+    resume = true;
+    if (!await start()) resume = false;
   }
 
   function listen() {
@@ -695,6 +740,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       port.in.onmidimessage?.({ data: Uint8Array.from(hex.match(/../g), h => parseInt(h, 16)) });
     });
     events.addEventListener("error", () => {
+      if (phone) { lostPhone(); return; }
       if (events.readyState === EventSource.CLOSED || events.readyState === EventSource.CONNECTING) {
         // The app starts its service again on the same port (src-tauri), `npm start` too: whatever answers next
         // holds no firmware, and what ran is booted again once it is back.
@@ -839,15 +885,16 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     }
   }
 
-  const bar = el("div", { className: "cee-emu-bar" }, [status, modelSwitch, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
+  const bar = el("div", { className: "cee-emu-bar" }, [status, el("div", { className: "cee-emu-file" }, [vsbInput, vsbInfo])]);
   root.replaceChildren(bar, deviceBox, webNote, where, esxWhere);
   // A real device on the cable still shows on the drawing ("Echtes Gerät"), also on the website.
   const renderWeb = () => {
     const note = web && !external;
     webNote.hidden = !note;
+    modelSwitch.hidden = note;
     if (note) root.dataset.web = ""; else delete root.dataset.web;
   };
-  // The desktop app starts the emulator itself, the Android app says why it has none, a link names the service.
+  // The desktop app starts the emulator itself, the Android app does so with the power key, a link names the service.
   if (!window.__GELUMPE_APP && !window.__GELUMPE_MOBILE && !link) {
     served().then(ok => { if (!ok && !link) { web = true; renderWeb(); } });
   }
@@ -887,12 +934,12 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   });
   // The ESX-1's files the same way, and its front again when it was the device shown last.
   Promise.all([keep.get("esx"), keep.get("model")]).then(([saved, shown]) => {
-    if (!ESX_KINDS.every(kind => saved?.[kind]?.bytes) || esx) return;
-    esx = saved;
+    if (esx) return;
+    if (ESX_KINDS.every(kind => saved?.[kind]?.bytes)) esx = saved;
     if (shown !== "esx" || model === "esx") return;
-    showInfo(describeEsx(esx, true));
+    if (esx) showInfo(describeEsx(esx, true));
     useModel("esx");
-    if (lastState === "empty") showStatus({ state: "loaded" });
+    if (esx && lastState === "empty") showStatus({ state: "loaded" });
     renderOffer();
     onFirmware();
   });
@@ -905,6 +952,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     get firmware() { return model === "e2" ? vsb : null; },
     /** "e2" or "esx": the device the area shows and talks to. */
     get model() { return model; },
+    /** The choice between the two devices, for the settings menu in the navbar. */
+    modelSwitch,
     /** The ESX-1's files ({BFS, BSS, BDS}, each {name, bytes, version}), or null. */
     get esx() { return esx; },
     /** "hacktribe" or "stock" for the loaded VSB, null while there is none; "esx" while the ESX-1 is shown. */
@@ -926,14 +975,15 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       body.set(patched, original.length);
       const spans = list => list.map(([at, n]) => `0x${at.toString(16)}:${n}`).join(",");
       const query = [["allow", spans(allow)], ["allowCode", spans(allowCode)], ["quick", quick ? "1" : ""], ["hardware", hardware ?? ""], ["foreign", foreign ? "1" : ""]].filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join("&");
-      const run = api(`/check${query ? `?${query}` : ""}`, body, undefined, device);
-      const to = linkOf(device);
-      if (!onProgress || !to) return run;
+      const run = needed(device).then(() => api(`/check${query ? `?${query}` : ""}`, body, undefined, device));
+      if (!onProgress) return run;
       let over = false;
       (async () => {
         while (!over) {
           await new Promise(r => setTimeout(r, 1000));
           if (over) break;
+          const to = linkOf(device);
+          if (!to) continue;
           try {
             const res = await fetch(`${emuBase(to)}/check/progress?token=${encodeURIComponent(to.token)}`);
             if (res.ok) {
@@ -951,6 +1001,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
      */
     async rehearseUpdate(running, update) {
       useModel("e2");
+      await needed();
       showStatus(await api("/stop", "{}", "application/json"));     // the page sends no MIDI to a firmware that is about to restart
       await api("/firmware", running);
       pushed = running;
@@ -984,6 +1035,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     /** Boot the emulator with other firmware bytes, such as an export. */
     async bootWith(bytes) {
       useModel("e2");
+      await needed();
       await api("/firmware", bytes);
       pushed = bytes;
       base = base ?? vsb;

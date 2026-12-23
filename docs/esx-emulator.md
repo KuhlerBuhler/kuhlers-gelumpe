@@ -401,16 +401,16 @@ startet `tools/esx/emu/server.py` mit
 `E2_EMU_PYTHON`, sonst der venv in `tools/emu/.venv`, sonst `python3` (unter Windows
 `tools/emu/.venv/Scripts/python.exe`).
 
-In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") wählt der Umschalter über der Zeichnung das Gerät,
+In der Seite (`http://127.0.0.1:8737/`, Bereich "Emulator") wählt das Menü "Einstellungen" oben rechts das Gerät,
 zuerst die Electribe 2. "ESX-1" zeigt ihre Front auch ohne ihre Dateien: Das Display bietet dann `.BFS .BSS .BDS`
 an, und der Ein/Aus-Taster zeigt einige Sekunden "NO FILES", wie die Electribe 2 ohne VSB "NO FIRMWARE". Die drei
 Dateien `.BFS`, `.BSS` und `.BDS` zusammen auf das Display ziehen oder es antippen und sie wählen, in beliebiger
 Reihenfolge: Die Seite prüft jede an ihrem Kopf (Typ, Modell `0x71`, Wortsumme; `src/firmware.mjs`, `esxPart`),
-behält sie in diesem Browser (IndexedDB) und zeigt die Front der ESX-1, auch wenn der Umschalter auf der Electribe 2
-stand; er folgt. Der Ein/Aus-Taster der Zeichnung schickt sie in der Reihenfolge `.BFS`, `.BSS`, `.BDS` an den Dienst
-und schaltet sie ein; bis der Dienst geantwortet hat, wartet der Umschalter. Eine VSB bringt die Electribe 2 zurück;
+behält sie in diesem Browser (IndexedDB) und zeigt die Front der ESX-1, auch wenn dort die Electribe 2
+gewählt war; die Wahl folgt. Der Ein/Aus-Taster der Zeichnung schickt sie in der Reihenfolge `.BFS`, `.BSS`, `.BDS` an den Dienst
+und schaltet sie ein; bis der Dienst geantwortet hat, bleibt die Wahl gesperrt. Eine VSB bringt die Electribe 2 zurück;
 jedes Gerät behält seine Dateien, und nach einem Neuladen zeigt die Seite die ESX-1 wieder, wenn sie zuletzt gezeigt
-war und ihre Dateien in diesem Browser liegen. Eine Datei, die keines von beiden ist, ändert an der gezeigten ESX-1
+war. Ein eigenes Fenster des Emulators folgt der Wahl. Eine Datei, die keines von beiden ist, ändert an der gezeigten ESX-1
 nichts. Die Dateien gehen nur an den Dienst auf diesem Rechner. Hängt an der Seite eine echte Electribe 2, zeigt die
 Zeichnung der Electribe 2 sie; die Front der ESX-1 bleibt die des Emulators.
 
