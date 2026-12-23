@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager, WebviewWindow, Wry};
 use crate::midi::trusted_origin;
 
 const START: Duration = Duration::from_secs(30);
+const AGAIN: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Serialize)]
 pub struct Access {
@@ -77,17 +78,27 @@ fn start_once(handle: &PluginHandle<Wry>) -> Result<(Access, serde_json::Value),
         port,
         token: token()?,
     };
-    let started: Started = handle
-        .run_mobile_plugin("start", &access)
-        .map_err(|e| format!("Der Emulator-Dienst ließ sich nicht starten: {e}"))?;
+    let ask = || {
+        handle
+            .run_mobile_plugin::<Started>("start", &access)
+            .map_err(|e| format!("Der Emulator-Dienst ließ sich nicht starten: {e}"))
+    };
+    let started = ask()?;
+    let ended = format!("Dienst beendet (Port {port})");
     let deadline = Instant::now() + START;
+    let mut asked = Instant::now();
     while Instant::now() < deadline {
         if let Some(status) = status(&access) {
             return Ok((access, status));
         }
         // written by EmulatorService.kt after Python has ended
-        if log_tail(&started.log).contains("Dienst beendet") {
+        if log_tail(&started.log).contains(&ended) {
             break;
+        }
+        // A service that is just ending takes the request along with it; a running one ignores the repeated request.
+        if asked.elapsed() > AGAIN {
+            ask()?;
+            asked = Instant::now();
         }
         std::thread::sleep(Duration::from_millis(100));
     }

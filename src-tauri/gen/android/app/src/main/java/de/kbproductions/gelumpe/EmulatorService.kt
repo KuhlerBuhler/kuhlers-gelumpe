@@ -88,7 +88,7 @@ class EmulatorService : Service() {
     } catch (error: Throwable) {
       error.toString()
     }
-    log.appendText("\n$ENDED ($code)\n")
+    log.appendText("\n$ENDED (Port $port): $code\n")
     exitProcess(0)
   }
 
@@ -118,7 +118,7 @@ class EmulatorService : Service() {
   companion object {
     const val STOP = "de.kbproductions.gelumpe.STOP_EMULATOR"
     const val ARCHIVE = "emulator.zip"
-    /** The last line of the log; src-tauri/src/emulator.rs looks for it. */
+    /** Starts the last line of the log; src-tauri/src/emulator.rs looks for it with the port of its own start. */
     const val ENDED = "Dienst beendet"
     private const val CHANNEL = "emulator"
     private const val SIGTERM = 15

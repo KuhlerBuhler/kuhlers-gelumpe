@@ -23,6 +23,8 @@ class StartArgs {
 /** Starts and stops EmulatorService for src-tauri/src/emulator.rs. */
 @TauriPlugin
 class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
+  private var asked = false
+
   private fun service() = Intent(activity, EmulatorService::class.java)
 
   @Command
@@ -34,7 +36,8 @@ class EmulatorPlugin(private val activity: Activity) : Plugin(activity) {
     }
     // Without the permission the service runs just the same, only without its notification.
     val notify = Manifest.permission.POST_NOTIFICATIONS
-    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(activity, notify) != PackageManager.PERMISSION_GRANTED) {
+    if (!asked && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(activity, notify) != PackageManager.PERMISSION_GRANTED) {
+      asked = true
       activity.runOnUiThread { ActivityCompat.requestPermissions(activity, arrayOf(notify), 1) }
     }
     ContextCompat.startForegroundService(activity, service().putExtra("port", args.port).putExtra("token", args.token))
