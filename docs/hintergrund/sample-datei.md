@@ -3,7 +3,7 @@
 Die Datei [`e2sSample.all`](../glossary.md#e2ssampleall) sammelt alle Samples der Karte. Das Format ist aus dem Export der Firmware und aus eigenen Dateien im Emulator belegt
 ([virtuelle-sd.md](virtuelle-sd.md), [Sample-Fehler](../messungen/2026-10-15-sample-fehler.md),
 [Metadaten](../messungen/2026-10-07-sample-metadaten-ram.md)). Die Samples in den Tests sind eine Formel, kein Korg-Sample.
-Der Code dazu steht in `src/sample-file.mjs`, die Seite in `site/app/sampleset.mjs` (`Sample Manager -> Dateien`).
+Der Code dazu steht in `src/sample-file.mjs` (Datei) und `src/sample-edits.mjs` (vorgemerkte Änderungen), die Seite in `site/app/sampleset.mjs` (`Sample Manager -> Dateien`).
 
 ## Das Format (gemessen)
 
@@ -12,23 +12,36 @@ Der Code dazu steht in `src/sample-file.mjs`, die Seite in `site/app/sampleset.m
 | Kopf, 4096 Byte | 16 Byte `e2s sample all`, `0x1A`, `0`; danach 1020 Offsets (32 Bit, little endian), einer je Platz, 0 heißt leer |
 | Plätze | 0 bis 499 sind Werks-Plätze, 500 bis 998 Nutzerplätze (am Gerät je eins höher). Die Datei kann beide enthalten, ein Werks-Platz trägt dann die Importnummer der Firmware (siehe [Sample-Swap](sample-swap.md#werks-plätze-aus-der-datei)) |
 | Eintrag | eine RIFF/WAVE-Datei je Sample: `fmt `, `data` und `korg` |
-| `korg` | `esli` und der 1172 Byte lange Satz der Firmware: Platz (Byte 0 und 78), Name (Byte 2, 16 Byte), Kategorie, Loop, Ende, One-Shot, Rate (Byte 72), Slices |
+| `korg` | `esli` und der 1172 Byte lange Satz der Firmware: Platz (Byte 0 und 78), Name (Byte 2, 16 Byte), Kategorie (Byte 18), Loop (Byte 44), Ende (Byte 48), One-Shot (Byte 52), +12 dB (Byte 66), Rate (Byte 72), Tune (Byte 77, mit Vorzeichen, Halbtöne), Slices |
 
 Die Länge eines Eintrags steht nicht im Kopf, sie ist die RIFF-Größe plus 8. Ein Eintrag, den der Lader nicht nehmen kann (kein PCM, nicht 16
 oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLECHTRIBE den Patch `sample-errors` hat.
 
 ## Was die Seite tut
 
-- Liest die Datei, zeigt Platz, Name, Format, Länge und Größe je Sample. Ein Eintrag, den sie nicht lesen kann, steht mit dem
-  Grund da und lässt sich entfernen.
-- **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den ersten freien Platz ab 501.
+- Liest die Datei und zeigt sie als Tabelle: eine Zeile je Platz mit Wellenform, Platz, Name, Kategorie,
+  Tune, +12 dB, One Shot, Format, Länge und Größe. Freie Plätze ab 501 sind eigene Zeilen, lange Lücken zusammengefasst. Ein Eintrag, den sie nicht
+  lesen kann, steht mit dem Grund da und lässt sich entfernen. Suche, Kategorie und Sortierung gelten nur für die Anzeige.
+- Der Balken zeigt, was die Samples als 16 Bit im Speicher brauchen, für die rote gegen 25 MB (`SAMPLE_MAX`), mit einer blauen gegen ihren eigenen Platz.
+- **Werte ändern** geht in der Zeile oder in einem Fenster, das ein Klick auf die Zeile öffnet; auf dem Handy nur im Fenster. Name, Kategorie, Tune, +12 dB und One Shot stehen in den ersten 80 Byte des `esli`-Satzes, über USB
+  wird nur dieses Stück geschrieben (`planChange`, `edit`). One Shot stellt den Loop-Anfang auf das Ende, aus stellt ihn auf den Anfang, wie SAMPLE EDIT auf der roten.
+- **Anhören** spielt das Sample mit seinem Tune. Über USB lädt die Seite den Ton eines Samples erst dann, die Wellenform erscheint danach.
+- **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den freien Platz, dessen Plus man drückt oder auf den man sie zieht. Mehrere
+  Dateien füllen die freien Plätze dahinter.
   Hat die WAV einen eigenen `esli`-Satz, bleibt er und bekommt nur Platz und Name. Sonst baut die Seite den Satz, den
-  `tools/emu/sampleset.py` baut. 24 Bit und Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
+  `tools/emu/sampleset.py` baut. Aus 24 Bit wird 16 Bit (die oberen 16, `to16Bit`): mehr behält auch der Lader der roten nicht, und die blaue
+  überspringt 24 Bit. Stereo bleibt Stereo. Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
 - **Entfernen** lässt keine Lücke: die Einträge dahinter rücken auf, der Kopf bekommt die neuen Offsets, die Datei endet beim
   letzten Eintrag. Es gibt keinen Knopf zum Aufräumen. Ein neuer Eintrag kommt ans Ende.
-- Änderungen stehen erst als Vorschlag da (`wird entfernt`, `neu`) und lassen sich zurücknehmen. **Speichern** schreibt alles
-  auf einmal.
-- Die Electribe liest `e2sSample.all` nur beim Start. Die Seite sagt es vor dem Speichern und im Hinweis danach.
+- **Mehrere auswählen**: eine Zeile gedrückt halten, danach nimmt Antippen weitere dazu oder heraus. Am Computer gehen auch die Kästchen vorn.
+- **Verschieben**: die Zeile am Griff auf einen anderen Platz ziehen oder die Platznummer ändern, 501 bis 999. Ist der Platz belegt, tauschen die beiden. Ein Sample von unter 501 braucht einen freien Platz. So kommt auch ein Sample von
+  einem Platz unter 501 auf die blaue. Der Ton bleibt, wo er in der Datei liegt: neu sind die Offsets im Kopf und im `esli`-Satz der Platz
+  (Byte 0 und 78) und die Importnummer (Byte 20, Platz + 50 wie in den Dateien einer roten, siehe [Sample-Swap](sample-swap.md#werks-plätze-aus-der-datei)).
+  Patterns behalten ihre Nummer, die Seite sagt es nach dem Verschieben. Ein Eintrag ohne `esli`-Satz lässt sich nicht verschieben.
+- **Als WAV speichern** gibt den Eintrag mit seinem `esli`-Satz heraus, die Einstellungen kommen beim Hinzufügen also zurück. Mehrere Samples kommen als eine Zip-Datei.
+- **Speicher halbieren** rechnet ein Sample auf die halbe Länge um und stellt Tune um 12 tiefer (`src/sample-optimize.mjs`).
+- Änderungen sind erst vorgemerkt, Rückgängig und Wiederholen gehen Schritt für Schritt. **Speichern** schreibt alles auf einmal.
+- Die Electribe liest `e2sSample.all` nur beim Start. Die Seite sagt es, solange keine Datei offen ist, und im Hinweis nach dem Speichern.
 - **Als Datei speichern** holt die ganze Datei der Karte über USB auf den Rechner, mit Audio, als Sicherung oder zum Bearbeiten
   ohne Gerät. Jeder Block kommt mit seinem CRC-32, die Größe wird am Ende nochmal gefragt, und die Bytes müssen sich als Sample-Datei
   lesen lassen. Abbrechen geht zwischen zwei Stücken von 256 KiB. Eine volle Datei (26,8 MB) dauert rund zwei Minuten
@@ -38,22 +51,21 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
 
 Mit dem Patch `user-samples-synth.json` (im BLECHTRIBE-Satz der blauen) lädt die blaue dieselbe Datei aus ihrem Ordner
 (`KORG/blechtribe/Sample/` mit dem Satz) bei jedem Start als Oszillatoren der Gruppe `[User]`
-([Messung](../messungen/2026-11-12-blau-sample-import.md)). Ihr Lader nimmt weniger als der der roten, deshalb hat die Seite oben
-einen Schalter rot/blau. Er stellt sich auf das angeschlossene Gerät (Modellbyte `0x23` der blauen) und bleibt sonst gespeichert.
+([Messung](../messungen/2026-11-12-blau-sample-import.md)). Die Datei ist für beide dieselbe, und die Seite sieht für beide gleich
+aus. Der Lader der blauen nimmt weniger als der der roten: ist eine blaue verbunden (Modellbyte `0x23`), sagt die Seite, was sie nicht lädt.
 
-**Die Nummer ist der Platz:** Platz 501 der Datei ist immer `[User]` 1, Platz 502 ist `[User]` 2, Platz 999 ist `[User]` 499
-(`blueNumber`). Ein Pattern spielt also dasselbe Sample, solange es auf seinem Platz liegt. Ein leerer Platz hat keinen Namen und
+**Die Nummer ist der Platz:** die App, das BLECH-Menü und die Seite OSC TYPE der blauen zeigen dieselbe Nummer wie auf der roten, 501 bis 999
+(`script_menu.s` `menu_us_pick`, `user_samples.py` `page_number`). In der Firmware ist Platz 500 + n der Oszillator `[User]` n. Ein Pattern spielt also dasselbe Sample, solange es auf seinem Platz liegt. Ein leerer Platz hat keinen Namen und
 ist still, der OSC-Regler und die Gruppenwahl gehen an ihm vorbei. Quelle: Messung (Emulator), `tools/emu/user_samples_cases.py`
 `case_fixed`, `case_knob`.
 
-- **Hinzufügen** für die blaue macht aus der WAV 16 Bit mono bei ihrer Rate: von 24 Bit bleiben die oberen 16, Stereo wird
-  gemittelt und abgerundet wie im Lader (`toMono16`). Ein `esli`-Satz der WAV bleibt, nur das Stereo-Bit geht weg. Eine schon
-  hinzugefügte WAV wird beim Umschalten neu gebaut.
+- Stereo mittelt der Lader der blauen beim Start zu mono. **Speicher halbieren** gibt es mit einer verbundenen blauen nicht; eine schon
+  hinzugefügte WAV wird dann ohne neu gebaut.
 - Die Liste sagt, was die blaue beim nächsten Start nicht lädt (`blueLoad`, derselbe Gang wie der Lader: Plätze aufsteigend):
   Platz unter 501; kein 16 Bit oder anders aufgebaut als `fmt`, `data`, `korg`; kein Platz mehr hinter den Werkswellen; mehr als
   64. Was die blaue nicht lädt, ändert keine andere Nummer; sein Platz gilt am Gerät als belegt und zeigt "not loaded"
-  (`case_limit`). Bei jedem Sample, das sie lädt, steht seine Nummer in der Liste, etwa `[User] 3`.
-- Die Zusammenfassung zeigt den freien Platz in MB und in Sekunden mono bei 48 kHz. Der Platz ist **geschätzt**: Fensterende
+  (`case_limit`). Der Grund steht beim Sample und mit der Anzahl über der Liste. Zwei Gründe behebt dort ein Knopf: Samples von unter 501 kommen auf die ersten freien Plätze, ein falsches Format wird aus dem Ton des Samples neu gebaut.
+- Eine Zeile über der Liste zeigt, wie viele Samples sie lädt und wie viel Platz in MB frei bleibt. Der Platz ist **geschätzt**: Fensterende
   `0x1365AE0` minus `0xE03E60`, wo die Werkswellen im Emulator enden (5 643 392 Byte). Am Gerät rechnet der Lader ihn aus den
   eigenen Tabellen. Ein Sample braucht seine Werte, 64 Byte Nullen und das auf 32 Byte aufgerundet.
 - Samples aus der App spielt die blaue erst nach einem Neustart, wie die rote. Ein Import am Gerät (unten) spielt sofort.
@@ -72,7 +84,7 @@ die beiden Seiten nicht. Die Seiten zeigt nur das Profil synth; rot und Hacktrib
   Browser die Wurzel. Ein Ordner mit mehr als 95 Zeichen Pfad öffnet nicht. Die Icons sind die Glyphen der Firmware wie in Korgs
   Liste: 7 Upper Folder (Pfeil), 9 Ordner (ein Pixel tiefer als die Datei), 8 Datei (Quelle: Messung, Korgs Liste der roten bei
   `0xC0085BB4` gelesen und im Emulator gezeichnet, `tools/emu/user_samples_cases.py` `import_folders_*`). ENTER auf einer WAV,
-  dann wählt das Rad `[User]` 1 bis 499; vorgeschlagen ist die erste freie Nummer (`n:(new)`). Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
+  dann wählt das Rad den Platz 501 bis 999; vorgeschlagen ist der erste freie (`501:(new)`). Ein vorhandenes Sample wird ersetzt, sonst kommt ein neues dazu. Die WAV wird wie in der App 16 Bit
   mono (`fmt` darf hinter `LIST` stehen, 24 Bit behält die oberen 16, Stereo gemittelt), der Eintrag kommt mit einem frischen
   `esli`-Satz ans Ende der Datei, der Kopf bekommt den Offset. Eine WAV, die als 16 Bit mono länger als 0x80000 Byte wäre (5,46 s bei 48 kHz), lehnt der Import mit
   "memory full" ab, ohne die Karte anzufassen: mehr spielt eine Stimme der blauen nicht (gemessen im Emulator, `case_voice_max`). Der alte Eintrag bleibt als toter Platz, bis die App die Datei das
@@ -207,7 +219,7 @@ toter Platz in der Datei, bis die App sie das nächste Mal schreibt; die App pac
 `planChange`), wie schon beim Platz, den IMPORT SAMPLE beim Ersetzen hinterlässt. Quelle: Messung (Emulator),
 `tools/emu/user_samples_cases.py` `case_delete`, `case_delete_cut`, `case_delete_menu`, `case_delete_pattern`.
 
-- Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt `n:` und den Namen, ENTER oder WRITE fragt mit Korgs eigenem
+- Bedienung wie Korgs DELETE SAMPLE der roten: die Seite zeigt den Platz und den Namen (`501:KICK`), ENTER oder WRITE fragt mit Korgs eigenem
   `Are You Sure ?` (über Korgs Zeigerwort `0xC0058774`, mit `lang-de` steht dort "Ganz sicher?"), ein zweites ENTER oder WRITE löscht, EXIT oder das Rad nimmt
   die Frage zurück. Danach steht "deleted" da und die Seite zeigt das nächste Sample; war es das einzige, geht es zurück auf die Seite SAMPLE EDIT von DATA UTILITY.
 - In der Datei: nur das Wort des Samples im Kopf ändert sich (auf 0), alles andere bleibt Byte für Byte. Der Lader überspringt einen

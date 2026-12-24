@@ -34,16 +34,13 @@
 .cee-patch-needs[hidden],
 .cee-patch-route[hidden],
 .cee-patch-way[hidden],
-.cee-patch-usb[hidden],
 .cee-patch-korg[hidden],
 .cee-check[hidden],
 .cee-patch-verdict[hidden],
 .cee-patch-bar[hidden],
 .cee-patch-groups[hidden],
 .cee-patch-result[hidden],
-.cee-patch-sd[hidden],
-.cee-patch-sd-pick[hidden],
-.cee-patch-done[hidden] {
+.cee-patch-sd[hidden] {
   display: none;
 }
 
@@ -51,59 +48,8 @@
   color: var(--color-text-danger);
 }
 
-.cee-patch-usb,
-.cee-patch-done {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border-accent-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface-panel-alt);
-}
-
-.cee-patch-usb {
-  border-color: var(--color-border-muted);
-}
-
-.cee-patch-usb-title {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
-  margin: 0;
-}
-
-.cee-patch-usb .actions {
-  margin: 0;
-}
-
 .cee-patch-boot-field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
   max-width: 24rem;
-}
-
-.cee-patch-boot-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cee-patch-boot-list[hidden] {
-  display: none;
-}
-
-.cee-patch-boot-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.cee-patch-boot-row .btn {
-  margin-left: auto;
 }
 
 .cee-patch-guide {
@@ -126,10 +72,6 @@
   align-items: flex-start;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border-accent-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-item-muted);
   line-height: 1.6;
 }
 
@@ -265,21 +207,11 @@
   margin: 0;
 }
 
-.cee-patch-consent {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-}
-
-.cee-patch-consent[hidden] {
-  display: none;
-}
-
-/* Step 4: the download is the main action, a row of its own across the full width. A width, not a flex-basis: on
-   phones the design system turns .actions into a column. */
-.cee-patch-download {
+/* Step 4: the download is the main action, a row of its own across the full width, also where a phone puts two buttons
+   on a line. */
+.cee-patch-result > .btn.cee-patch-download {
   box-sizing: border-box;
+  flex-basis: 100%;
   width: 100%;
 }
 
@@ -317,20 +249,6 @@
 
 .cee-patch-sd > * {
   margin: 0;
-}
-
-.cee-patch-sd-pick {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.cee-patch-sd-choice {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-family: var(--font-mono);
-  overflow-wrap: anywhere;
 }
 
 /* Korg's System Updater: the sentence and the two device cards, one block. */
@@ -385,14 +303,6 @@
   display: none;
 }
 
-/* The wizard in front of the way: one question, big choices. */
-.cee-patch-ask {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--text-2xl);
-  line-height: 1.25;
-}
-
 /* Four devices: two per row, one per row on a narrow window. */
 #cee-patch-wiz-devices {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -432,8 +342,6 @@
 }
 
 .cee-patch-warn-title {
-  font-family: var(--font-display);
-  font-size: var(--text-xl);
   color: var(--color-text-danger);
 }
 

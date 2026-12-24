@@ -309,7 +309,7 @@ export function loadingAnimSection({ session = () => null, target = LOADING } = 
     ]),
     el("footer", { className: "ui-dialog-foot" }, [
       el("button", { type: "submit", className: "btn", value: "cancel", textContent: t("common.cancel") }),
-      el("button", { type: "submit", className: "btn primary", id: id("editor-apply"), value: "ok", textContent: t("splash.anim.editor.apply") }),
+      el("button", { type: "submit", className: "btn cee-primary", id: id("editor-apply"), value: "ok", textContent: t("splash.anim.editor.apply") }),
     ]),
   ]));
 

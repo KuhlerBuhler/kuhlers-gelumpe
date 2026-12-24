@@ -28,6 +28,11 @@ const TYPES = {
   ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml",
   ".woff2": "font/woff2", ".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8",
 };
+/** Pages for working on the app, kept out of ROUTES so that no build publishes them. */
+export const DEV_ROUTES = [
+  ["/designsystem", join(ROOT, "tools/designsystem/index.html")],
+  ["/designsystem/", "tools/designsystem/"],
+];
 /** Where the emulator sits below the page when a reverse proxy serves it. */
 export const EMU_PATH = "/emu-service";
 /** Where the ESX-1's emulator sits below the page then. */
@@ -43,7 +48,7 @@ const HOP = ["connection", "keep-alive", "transfer-encoding", "upgrade", "te", "
  */
 export function resolvePath(urlPath, extra = []) {
   const clean = decodeURIComponent(urlPath.split("?")[0]);
-  for (const [prefix, dir] of [...extra, ...ROUTES]) {
+  for (const [prefix, dir] of [...extra, ...DEV_ROUTES, ...ROUTES]) {
     if (!(clean === prefix || clean.startsWith(prefix.endsWith("/") ? prefix : `${prefix}\0`))) continue;
     if (!prefix.endsWith("/")) return dir;
     const base = resolve(ROOT, dir);
