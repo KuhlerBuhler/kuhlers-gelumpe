@@ -3,8 +3,8 @@
  * the card of the connected Electribe, the patcher puts BLECH on it, and the result goes back as KORG/<folder>/System/SYSTEM.VSB.
  * The flash is written by Korg's own update afterwards, started on the device; nothing here writes the flash.
  *
- * Every build starts from the original firmware the patcher downloads or the user picks, never from a file on the card. A file that
- * already has BLECH is updated in place (src/blech-update.mjs) or its original rebuilt (restoreOriginal in src/patcher.mjs).
+ * Every build starts from the original firmware the patcher downloads or the user picks, never from a file on the card or one that
+ * already has BLECH.
  */
 import { BLECH } from "./protocol.mjs";
 import { text, TextError } from "./text.mjs";

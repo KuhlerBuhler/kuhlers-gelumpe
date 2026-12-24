@@ -53,14 +53,6 @@ test("the newest release notes are the version of package.json, so the patcher o
   assert.equal(RELEASE_NOTES[0].version, version, "write release-notes/<version>.md and run node tools/release-notes.mjs build");
 });
 
-test("known-releases.json knows every released version from 1.3.3 on, so files with it can be updated in place", () => {
-  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  const known = JSON.parse(readFileSync(new URL("../data/known-releases.json", import.meta.url), "utf8")).releases;
-  const num = v => v.split(".").map(Number).reduce((a, n) => a * 1000 + n, 0);
-  const missing = RELEASE_NOTES.map(n => n.version).filter(v => num(v) >= num("1.3.3") && v !== version && !known.includes(v));
-  assert.deepEqual(missing, [], "run tools/known-releases.mjs with these tags (docs/development.md, Release)");
-});
-
 test("a beta shows BETA behind its version and still fits", () => {
   assert.equal(versionText("1.5.0", true), "BLECH 1.5 BETA");
   assert.equal(versionText("1.5.2", true), "BLECH 1.5.2 BETA");
