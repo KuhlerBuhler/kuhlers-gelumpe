@@ -3,18 +3,19 @@
 ; (tools/patch/sample_wave.py, which writes the .equ lines of the firmware's addresses in front).
 ;
 ; All of it runs in the UI task, once a frame, after the firmware drew its screen and before the display is sent. The picture's
-; section follows START and END, so it goes in and out while they are set. The peaks are read from the DSP while a picture is
-; open: one pair (lowest, highest sample) a column, in short reads. Until the peaks of a new section are good enough
-; (sw_ready), the ones of the section before are drawn at their new place.
+; section follows START and END, so it goes in and out while they are set. The peaks (lowest, highest sample of a cell of 2^n
+; frames) of the whole sample are read from the DSP once, when a picture opens, and every section is drawn from them: setting a
+; point reads nothing. A section too short for those cells gets cells of its own after it stood still for STAND frames.
 
 .equ COLUMNS, 112
 .equ LEFT, 8                    ; the display column of the picture's first one: the rim of the look (load_bar.py) needs clear pixels beside it
 .equ MARGIN_SHIFT, 4            ; the section shows a 16th of START to END on either side of it
-.equ GOOD, 4                    ; passes after which a section's peaks are good enough to be shown
-.equ BLOCK_SHIFT, 5             ; a read has 32 bytes, the 16 words the DSP's port takes at least
-.equ READS, 16                  ; reads a frame that refine a section
-.equ BURST, COLUMNS             ; reads a frame until sw_ready: every column once, so a new section shows its own peaks after GOOD frames
-.equ TRIES_SHIFT, 6             ; a column with more than 64 blocks is read in 64 places
+.equ CHUNK_SHIFT, 11            ; a read has at most 2048 bytes
+.equ CHUNK, 1 << CHUNK_SHIFT
+.equ READS, 8                   ; reads a frame at most
+.equ CELLS_SHIFT, 11            ; at most 2048 cells for the whole sample, and as many reads
+.equ DETAIL_SHIFT, 10           ; at most 1024 for the section
+.equ STAND, 5
 .equ FLOOR, 1024                ; a sample quieter than this (of 32768) is not drawn at full height
 .equ NOTHING, 0x80007FFF        ; a column without a value: lowest 0x7FFF, highest 0x8000
 
@@ -25,26 +26,31 @@
 .equ FRAMES, 24
 .equ SHIFT, 28                  ; bytes of a frame as a shift: 1 mono, 2 stereo
 .equ POINTS, 32                 ; START, END, LOOP in frames, in the order of the pages
-.equ PASS, 44                   ; the scan reads block after block of every column: which one is next, and of which column
-.equ COL, 48
-.equ PER_COL, 52                ; SPAN / COLUMNS and the rest of it
-.equ REST, 56
-.equ BLOCKS, 60                 ; blocks a column, and the next power of two
-.equ PASSES, 64                 ; at most 1 << TRIES_SHIFT
-.equ SPAN, 68
-.equ DIRTY, 72                  ; 1: the picture has to be drawn again
-.equ DRAWN, 76                  ; what it was drawn for: view, the marker, START, END, LOOP, ORIG
-.equ ACTIVE, 100                ; the marker being set, 0 START, 1 END, 2 LOOP
-.equ GAIN, 104                  ; pixels a sample value, << 20
-.equ MARKS, 108                 ; START, END, LOOP in columns
-.equ ORIG, 120                  ; bit 0: the firmware's page has its ORIG badge; from bit 1 on the digit the dial turns, 1 the last, 0 none
-.equ OLD_FIRST, 124             ; the section OLD belongs to; a length of 0: none
-.equ OLD_SPAN, 128
-.equ WAVE, 0x90                 ; the section's peaks
-.equ OLD, WAVE+COLUMNS*4        ; the ones of the section before
-.equ SHOWN, OLD+COLUMNS*4       ; the ones drawn
-.equ CANVAS, 0x600              ; the picture, laid out as the display's memory
-.equ BUFFER, 0xA00
+.equ PER_COL, 44                ; SPAN / COLUMNS and the rest of it
+.equ REST, 48
+.equ SPAN, 52
+.equ STILL, 56                  ; frames the section has not changed, up to STAND
+.equ DIRTY, 60                  ; 1: the picture has to be drawn again
+.equ DRAWN, 64                  ; what it was drawn for: view, the marker, START, END, LOOP, ORIG
+.equ ACTIVE, 88                 ; the marker being set, 0 START, 1 END, 2 LOOP
+.equ GAIN, 92                   ; pixels a sample value, << 20
+.equ MARKS, 96                  ; START, END, LOOP in columns
+.equ ORIG, 108                  ; bit 0: the firmware's page has its ORIG badge; from bit 1 on the digit the dial turns, 1 the last, 0 none
+.equ OVERVIEW, 0x70             ; the cells of the whole sample
+.equ DETAIL, 0x88               ; and of the section, a length of 0: none
+.equ WAVE, 0xA0                 ; the section's peaks, one a column
+.equ CANVAS, 0x280              ; the picture, laid out as the display's memory
+.equ BUFFER, 0x680
+.equ CELLS, 0x1000
+.equ DETAIL_CELLS, 0x3000
+
+; OVERVIEW and DETAIL
+.equ L_FIRST, 0                 ; the first frame and the length
+.equ L_SPAN, 4
+.equ L_CELL, 8                  ; frames of a cell as a shift
+.equ L_STRIDE, 12               ; bytes from one read to the next as a shift
+.equ L_ORDER, 16                ; the reads, up to the next power of two
+.equ L_NEXT, 20                 ; the next one; L_ORDER: all done
 
 ; takes the place of the frame function's `pop {r4, lr}`; r0 to r2 hold the arguments of the display's send
 sw_hook:
@@ -254,21 +260,43 @@ sl_none:
     mov r0, #0
     pop {r5-r11, pc}
 
-; r0 = 1 for another sample: the section round START and END
+; r0 = 1 for another sample: the section round START and END, and which cells have to be read
 sw_section:
     push {r5-r9, lr}
-    mov r9, r0
+    movs r9, r0
+    bne ss_overview
+    ldr r0, [r4, #VIEW]
+    cmp r0, #0
+    bne ss_points
+ss_overview:                        ; also when a picture opens again: the cells there stay in use until they are read once more
+    add r5, r4, #OVERVIEW
+    mov r6, #0
+    ldr r7, [r4, #FRAMES]
+    mov r8, #CELLS_SHIFT
+    bl sw_level
+    mov r0, #0
+    str r0, [r4, #SPAN]
+    cmp r9, #0
+    beq ss_points
+    add r0, r4, #CELLS
+    ldr r1, =NOTHING
+    mov r2, #1 << CELLS_SHIFT
+ss_empty:
+    str r1, [r0], #4
+    subs r2, r2, #1
+    bne ss_empty
+ss_points:
     ldr r0, [r4, #POINTS]
     ldr r1, [r4, #POINTS+4]
     subs r2, r1, r0
     movlt r2, #0
     mov r3, r2, lsr #MARGIN_SHIFT
     add r3, r3, #2
-    mov r12, #1                     ; its ends move in steps shorter than a column, so a slow turn rarely starts the scan again
+    mov r12, #1                     ; its ends move in steps shorter than a column
 ss_step:
-    cmp r2, r12, lsl #8
-    movge r12, r12, lsl #1
-    bge ss_step
+    cmp r12, r2, lsr #8
+    movls r12, r12, lsl #1
+    bls ss_step
     sub r12, r12, #1
     sub r5, r0, r3
     bic r5, r5, r12
@@ -283,50 +311,75 @@ ss_step:
     subs r6, r6, r5
     movle r5, #0
     movle r6, r7
-    cmp r9, #0
-    movne r0, #0
-    strne r0, [r4, #OLD_SPAN]
-    bne ss_start
     ldr r7, [r4, #FIRST]
     ldr r8, [r4, #SPAN]
     cmp r7, r5
     cmpeq r8, r6
-    bne ss_other
-    ldr r0, [r4, #VIEW]
-    cmp r0, #0
-    bne ss_out
-ss_other:
-    bl sw_ready
-    bhs ss_other_kept
-    ldr r1, [r4, #OLD_SPAN]         ; not good yet, but better than nothing once every column has a value
-    cmp r1, #0
-    cmpeq r0, #1                    ; PASS
-    bne ss_start
-ss_other_kept:
-    str r7, [r4, #OLD_FIRST]
-    str r8, [r4, #OLD_SPAN]
-    add r0, r4, #WAVE
-    add r1, r4, #OLD
-    mov r2, #COLUMNS
-ss_keep:
-    ldr r3, [r0], #4
-    str r3, [r1], #4
-    subs r2, r2, #1
-    bne ss_keep
-ss_start:
+    beq ss_same
     str r5, [r4, #FIRST]
     str r6, [r4, #SPAN]
     bl sw_columns
-    bl sw_restart
-ss_out:
+    mov r0, #0
+    str r0, [r4, #STILL]
+    str r0, [r4, #DETAIL+L_SPAN]
+    mov r0, #1
+    str r0, [r4, #DIRTY]
+    pop {r5-r9, pc}
+ss_same:
+    ldr r0, [r4, #STILL]
+    cmp r0, #STAND
+    pophs {r5-r9, pc}
+    add r0, r0, #1
+    str r0, [r4, #STILL]
+    cmp r0, #STAND
+    popne {r5-r9, pc}
+    ldr r0, [r4, #PER_COL]          ; a column has two of the sample's cells or more: they are good enough
+    ldr r1, [r4, #OVERVIEW+L_CELL]
+    cmp r1, #0
+    popeq {r5-r9, pc}
+    mov r0, r0, lsr r1
+    movs r0, r0, lsr #1
+    popne {r5-r9, pc}
+    add r5, r4, #DETAIL
+    ldr r6, [r4, #FIRST]
+    ldr r7, [r4, #SPAN]
+    and r0, r6, #15                 ; reads start on whole blocks from the sample's start, as the firmware's do
+    sub r6, r6, r0
+    add r7, r7, r0
+    mov r8, #DETAIL_SHIFT
+    bl sw_level
     pop {r5-r9, pc}
 
-; -> flags: hs when the section's peaks are good enough to be shown; r0 PASS. Clobbers r1.
-sw_ready:
-    ldr r0, [r4, #PASS]
-    ldr r1, [r4, #PASSES]
-    cmp r0, #GOOD
-    cmplo r0, r1
+; r5 = OVERVIEW or DETAIL, r6 = its first frame, r7 = its length, r8 = its cells at most as a shift. Clobbers r0 to r3.
+sw_level:
+    str r6, [r5, #L_FIRST]
+    str r7, [r5, #L_SPAN]
+    sub r0, r7, #1
+    mov r1, #0
+sv_cell:
+    mov r2, r0, lsr r1
+    movs r2, r2, lsr r8
+    addne r1, r1, #1
+    bne sv_cell
+    str r1, [r5, #L_CELL]
+    ldr r1, [r4, #SHIFT]
+    mov r0, r7, lsl r1
+    sub r0, r0, #1
+    mov r1, #CHUNK_SHIFT            ; a long sample is not read whole: a chunk a cell
+sv_stride:
+    mov r2, r0, lsr r1
+    movs r3, r2, lsr #CELLS_SHIFT
+    addne r1, r1, #1
+    bne sv_stride
+    str r1, [r5, #L_STRIDE]
+    mov r1, #1
+sv_order:
+    cmp r1, r2                      ; the last read
+    movls r1, r1, lsl #1
+    bls sv_order
+    str r1, [r5, #L_ORDER]
+    mov r0, #0
+    str r0, [r5, #L_NEXT]
     bx lr
 
 ; r0 = frames from the start of a section, r1 = its length -> r0 the column, less than 0 in front of it
@@ -355,36 +408,6 @@ sw_columns:
     str r2, [r4, #REST]
     pop {r5, pc}
 
-; the scan starts again
-sw_restart:
-    ldr r0, [r4, #PER_COL]
-    ldr r1, [r4, #SHIFT]
-    rsb r1, r1, #BLOCK_SHIFT        ; a block's frames as a shift
-    mov r2, #1
-    add r0, r0, r2, lsl r1
-    mov r0, r0, lsr r1
-    str r0, [r4, #BLOCKS]
-sr_double:
-    cmp r2, r0
-    movlo r2, r2, lsl #1
-    blo sr_double
-    cmp r2, #1 << TRIES_SHIFT
-    movhi r2, #1 << TRIES_SHIFT
-    str r2, [r4, #PASSES]
-    mov r0, #0
-    str r0, [r4, #PASS]
-    str r0, [r4, #COL]
-    mov r0, #1
-    str r0, [r4, #DIRTY]
-    add r0, r4, #WAVE               ; no value yet
-    ldr r1, =NOTHING
-    mov r2, #COLUMNS
-sr_empty:
-    str r1, [r0], #4
-    subs r2, r2, #1
-    bne sr_empty
-    bx lr
-
 ; r0 = a column (0 to COLUMNS) -> r0 its first frame. Clobbers r1, r2, r12.
 sw_first:
     ldr r1, [r4, #REST]
@@ -398,46 +421,7 @@ sw_first:
     add r0, r0, r1
     bx lr
 
-; r0 = a column, r1 = one of its blocks: reads it into BUFFER -> r0 its frames, 0 when the column ends before it
-sw_block:
-    push {r5, r6, r7, lr}
-    mov r5, r0
-    mov r6, r1
-    bl sw_first
-    mov r7, r0
-    add r0, r5, #1
-    bl sw_first
-    ldr r3, [r4, #SHIFT]
-    rsb r3, r3, #BLOCK_SHIFT
-    add r7, r7, r6, lsl r3
-    sub r5, r0, r7
-    cmp r6, #0
-    cmpeq r5, #0
-    moveq r5, #1                    ; fewer frames than columns: a frame stands in several
-    cmp r5, #0
-    movle r0, #0
-    pople {r5, r6, r7, pc}
-    mov r1, #1
-    mov r1, r1, lsl r3
-    cmp r5, r1
-    movgt r5, r1
-    add r0, r4, #BUFFER
-    mov r1, r7
-    mov r2, r5
-    bl sw_read
-    mov r0, r5
-    pop {r5, r6, r7, pc}
-
-; r0 = buffer, r1 = first frame, r2 = frames: through the firmware's DSP read, which takes the lock of the DSP's port
-sw_read:
-    ldr r3, [r4, #SHIFT]
-    ldr r12, [r4, #KEY]
-    add r1, r12, r1, lsl r3
-    mov r2, r2, lsl r3
-    mov r2, r2, lsr #1
-    b DSP_READ
-
-; r0 = frames in memory, r1 = how many, r2 = a column's peaks -> r2 with them. Clobbers r0, r1, r3, r12.
+; r0 = frames in memory, r1 = how many, r2 = peaks -> r2 with them, r0 behind the frames. Clobbers r1, r3, r12.
 sw_peaks:
     push {r5, lr}
     ldr r3, [r4, #SHIFT]
@@ -458,18 +442,35 @@ sk_next:
     orr r2, r2, r12, lsr #16
     pop {r5, pc}
 
-; the next blocks: one near the start of every column, then one near the middle, then the quarters, and so on
+; the next reads, the section's before the sample's: the first, the one in the middle, the quarters and so on, so the picture is
+; there early and gets finer
 sw_scan:
-    push {r5-r9, lr}
-    bl sw_ready
-    movhs r5, #READS
-    movlo r5, #BURST
+    push {r5-r11, lr}
+    mov r11, #READS
 sc_next:
-    ldr r6, [r4, #PASS]
-    ldr r0, [r4, #PASSES]
+    add r5, r4, #DETAIL
+    add r10, r4, #DETAIL_CELLS
+    ldr r0, [r5, #L_SPAN]
+    cmp r0, #0
+    beq sc_sample
+    ldr r6, [r5, #L_NEXT]
+    ldr r0, [r5, #L_ORDER]
     cmp r6, r0
-    pophs {r5-r9, pc}
-    mov r7, #0                      ; r7 = the pass with its bits turned round
+    blo sc_found
+sc_sample:
+    add r5, r4, #OVERVIEW
+    add r10, r4, #CELLS
+    ldr r6, [r5, #L_NEXT]
+    ldr r0, [r5, #L_ORDER]
+    cmp r6, r0
+    pophs {r5-r11, pc}
+sc_found:
+    add r1, r6, #1
+    str r1, [r5, #L_NEXT]
+    tst r1, r6
+    moveq r2, #1                    ; drawing costs more than reading: only after 1, 2, 4, 8 reads and so on
+    streq r2, [r4, #DIRTY]
+    mov r7, #0                      ; r7 = the number with its bits turned round
     mov r1, r6
 sc_turn:
     movs r0, r0, lsr #1
@@ -479,43 +480,103 @@ sc_turn:
     mov r1, r1, lsr #1
     b sc_turn
 sc_turned:
-    ldr r0, [r4, #BLOCKS]
-    cmp r0, #1 << TRIES_SHIFT
-    addhi r7, r6, r7, lsl #TRIES_SHIFT      ; the pass moves the place inside its 64th of the column: even steps miss tones of their length
-    mulhi r1, r7, r0
-    movhi r7, r1, lsr #2*TRIES_SHIFT
-    cmp r7, r0
-    bhs sc_pass
-    ldr r8, [r4, #COL]
-    mov r0, r8
-    mov r1, r7
-    bl sw_block
-    movs r1, r0
-    beq sc_column
-    add r9, r4, #WAVE
-    add r9, r9, r8, lsl #2
-    ldr r2, [r9]
+    ldr r1, [r5, #L_STRIDE]
+    mov r7, r7, lsl r1              ; the read's first byte
+    ldr r8, [r4, #SHIFT]
+    ldr r0, [r5, #L_SPAN]
+    rsbs r6, r7, r0, lsl r8
+    bls sc_next
+    cmp r6, #CHUNK
+    movhi r6, #CHUNK
+    ldr r0, [r5, #L_FIRST]
+    ldr r1, [r4, #KEY]
+    add r1, r1, r0, lsl r8
+    add r1, r1, r7
     add r0, r4, #BUFFER
+    mov r2, r6, lsr #1
+    bl DSP_READ                     ; takes the lock of the DSP's port
+    ldr r9, [r5, #L_CELL]
+    mov r6, r6, lsr r8
+    mov r7, r7, lsr r8
+    mov r7, r7, lsr r9
+    add r10, r10, r7, lsl #2
+    mov r8, #1
+    mov r8, r8, lsl r9
+    add r0, r4, #BUFFER
+sc_cell:
+    mov r1, r8
+    cmp r1, r6
+    movgt r1, r6
+    ldr r2, =NOTHING
     bl sw_peaks
-    str r2, [r9]
-sc_column:
-    add r8, r8, #1
-    str r8, [r4, #COL]
-    cmp r8, #COLUMNS
-    blo sc_more
-sc_pass:
-    mov r0, #0
-    str r0, [r4, #COL]
-    add r6, r6, #1
-    str r6, [r4, #PASS]
-    sub r0, r6, #1
-    tst r0, r6
-    moveq r0, #1                    ; drawing costs more than reading: only after passes 1, 2, 4, 8 and so on
-    streq r0, [r4, #DIRTY]
-sc_more:
-    subs r5, r5, #1
+    str r2, [r10], #4
+    subs r6, r6, r8
+    bgt sc_cell
+    subs r11, r11, #1
     bne sc_next
-    pop {r5-r9, pc}
+    pop {r5-r11, pc}
+
+; the columns' peaks into WAVE, from the section's cells once they are all read, else from the sample's
+sw_gather:
+    push {r5-r11, lr}
+    add r5, r4, #DETAIL
+    add r10, r4, #DETAIL_CELLS
+    ldr r0, [r5, #L_SPAN]
+    cmp r0, #0
+    beq sg_sample
+    ldr r0, [r5, #L_NEXT]
+    ldr r1, [r5, #L_ORDER]
+    cmp r0, r1
+    bhs sg_cells
+sg_sample:
+    add r5, r4, #OVERVIEW
+    add r10, r4, #CELLS
+sg_cells:
+    ldr r9, [r5, #L_CELL]
+    ldr r5, [r5, #L_FIRST]
+    ldr r11, =NOTHING
+    mov r8, #0
+    ldr r6, [r4, #FIRST]
+sg_column:
+    add r0, r8, #1
+    bl sw_first
+    mov r7, r0
+    sub r1, r7, #1                  ; the column's last frame
+    cmp r1, r6
+    movlt r1, r6                    ; fewer frames than columns: a frame stands in several
+    sub r0, r6, r5
+    sub r1, r1, r5
+    mov r0, r0, lsr r9
+    rsb r3, r0, r1, lsr r9
+    add r0, r10, r0, lsl #2
+    ldr r2, =NOTHING
+    mov r12, r2, lsl #16
+    mov r12, r12, asr #16           ; lowest
+    mov r2, r2, asr #16             ; highest
+sg_cell:
+    ldrsh r1, [r0], #2
+    cmp r1, r12
+    movlt r12, r1
+    ldrsh r1, [r0], #2
+    cmp r1, r2
+    movgt r2, r1
+    subs r3, r3, #1
+    bpl sg_cell
+    cmp r2, r12
+    movlt r2, r11                   ; not read yet: as the column before
+    blt sg_keep
+    mov r12, r12, lsl #16
+    mov r2, r2, lsl #16
+    orr r2, r2, r12, lsr #16
+sg_keep:
+    mov r11, r2
+    add r0, r4, #WAVE
+    str r2, [r0, r8, lsl #2]
+    mov r6, r7
+    add r8, r8, #1
+    cmp r8, #COLUMNS
+    blo sg_column
+    pop {r5-r11, pc}
 
 ; the whole picture into CANVAS, r6 = the layout, r7 = the marker's frame
 sw_draw:
@@ -527,32 +588,8 @@ sd_clear:
     str r1, [r0], #4
     subs r2, r2, #1
     bne sd_clear
-    mov r8, #0
-    add r9, r4, #WAVE
-    add r10, r4, #SHOWN
-    bl sw_ready
-    movhs r11, #0
-    ldrlo r11, [r4, #OLD_SPAN]
-sd_shown:
-    ldr r2, [r9, r8, lsl #2]
-    cmp r11, #0
-    beq sd_keep
-    mov r0, r8
-    bl sw_first
-    ldr r1, [r4, #OLD_FIRST]
-    sub r0, r0, r1
-    mov r1, r11
-    bl sw_column
-    ldr r2, [r9, r8, lsl #2]
-    cmp r0, #COLUMNS
-    addlo r1, r4, #OLD
-    ldrlo r2, [r1, r0, lsl #2]
-sd_keep:
-    str r2, [r10, r8, lsl #2]
-    add r8, r8, #1
-    cmp r8, #COLUMNS
-    blo sd_shown
-    add r0, r4, #SHOWN              ; the loudest value fills the height
+    bl sw_gather
+    add r0, r4, #WAVE               ; the loudest value fills the height
     mov r1, #COLUMNS
     ldr r2, =FLOOR
 sd_loudest:
@@ -605,6 +642,8 @@ sd_mark:
     movne r0, #LEFT+34
     blne sw_text
     mov r8, #LEFT+COLUMNS-5
+    cmp r7, #0
+    movlt r7, #0
 sd_digit:                           ; the frame number from its last digit on, at least up to the one the dial turns
     subs r10, r10, #1
     bleq sw_cursor
@@ -617,6 +656,8 @@ sd_digit:                           ; the frame number from its last digit on, a
     mov r0, r8
     bl sw_glyph
     sub r8, r8, #6
+    cmp r8, #LEFT                   ; never in front of the picture, whatever digit the firmware names
+    blt sd_done
     cmp r7, #0
     cmpeq r10, #0
     bgt sd_digit
@@ -638,12 +679,12 @@ cu_next:
     bne cu_next
     pop {r5, r8, pc}
 
-; r1 = the wave's top row: SHOWN with MARKS, in the layout's half height
+; r1 = the wave's top row: WAVE with MARKS, in the layout's half height
 sw_wave:
     push {r5, r7-r11, lr}
     sub sp, sp, #8
     str r1, [sp]
-    add r7, r4, #SHOWN
+    add r7, r4, #WAVE
     ldrb r11, [r6, #5]              ; half the height
     mov r5, #0                      ; the column
 wv_column:
