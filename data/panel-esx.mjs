@@ -16,7 +16,8 @@ export const ledOf = (row, bit) => row * 8 + bit;
 
 /**
  * A key of the matrix. `leds` are the LEDs inside the key (PLAY has three), `alt` what is printed above it (below a step
- * key) for SHIFT or a second function, `dark` a step key that is a black key of the keyboard.
+ * key) for SHIFT or a second function, `dark` a step key that is a black key of the keyboard, `print` what stands on the key
+ * where that is more than its name (ST. and -: a stereo sample takes both parts).
  */
 const key = (id, label, [row, column], leds = [], extra = {}) => ({
   id, label, row, column, leds: leds.map(([r, b]) => ledOf(r, b)), kind: "key", source: "measured", evidence: FRONT, ...extra,
@@ -42,10 +43,10 @@ export const KEYS = [
   key("step15", "15", [7, 5], [[12, 6]], { alt: "MIDI UTILITY" }),
   key("step16", "16", [7, 4], [[12, 7]], { alt: "CARD" }),
   // The part keys, left to right as on the front.
-  key("drum1", "1", [0, 3], [[5, 0]]),
-  key("drum2", "2", [0, 2], [[5, 1]]),
-  key("drum3", "3", [1, 3], [[6, 0]]),
-  key("drum4", "4", [1, 2], [[6, 1]]),
+  key("drum1", "1", [0, 3], [[5, 0]], { print: "1/ST." }),
+  key("drum2", "2", [0, 2], [[5, 1]], { print: "2/-" }),
+  key("drum3", "3", [1, 3], [[6, 0]], { print: "3/ST." }),
+  key("drum4", "4", [1, 2], [[6, 1]], { print: "4/-" }),
   key("drum5", "5", [2, 3], [[7, 0]]),
   key("drum6a", "6A", [2, 2], [[7, 1]]),
   key("drum6b", "6B", [3, 3], [[8, 0]]),
@@ -54,8 +55,8 @@ export const KEYS = [
   key("accent", "ACCENT", [4, 2], [[9, 1]]),
   key("keyboard1", "1", [5, 3], [[10, 0]]),
   key("keyboard2", "2", [5, 2], [[10, 1]]),
-  key("stretch1", "1", [6, 3], [[11, 0]]),
-  key("stretch2", "2", [6, 2], [[11, 1]]),
+  key("stretch1", "1", [6, 3], [[11, 0]], { print: "1/ST." }),
+  key("stretch2", "2", [6, 2], [[11, 1]], { print: "2/-" }),
   key("slice", "SLICE", [7, 3], [[12, 0]]),
   key("audioInPart", "AUDIO IN", [7, 2], [[12, 1]]),
   // The row above the step keys; the LEDs of ◄ and ► are the two select rows (LEDS).
@@ -104,6 +105,18 @@ export const KEYS = [
   key("fxMotionSeq", "MOTION SEQ", [11, 0], [[0, 7]]),
 ];
 
+/** The pages of each mode, printed above its key in the order ▲ and ▼ step through them. */
+export const MODE_PAGES = {
+  pattern: ["PATTERN", "TEMPO", "SWING", "ROLL TYPE", "LENGTH", "BEAT", "ARPEGGIO SCALE"],
+  partEdit: ["SAMPLE", "SLICE NO.", "OUTPUT BUS", "SWING SW", "ACCENT SW"],
+  stepEdit: ["MOTION DEST", "MOTION VALUE", "GATE TIME", "NOTE NO.", "STEP REC"],
+  song: ["SONG", "TEMPO", "POSITION", "PATTERN", "NOTE OFFSET", "MUTE HOLD", "NEXT SONG"],
+  sample: ["SAMPLE", "START", "END", "LOOP START", "SAMPLE TUNE", "STRETCH STEP", "AUTO SAMPLING"],
+  global: ["METRONOME", "AUDIO IN MODE", "ARP CONTROL", "CLOCK", "MIDI CH", "MEMORY", "PROTECT"],
+};
+/** The brackets under the step keys: what the SHIFT functions of these steps, first to last, are for. */
+export const STEP_GROUPS = [["PATTERN", 1, 7], ["SONG", 8, 10], ["SAMPLE", 11, 14], ["GLOBAL", 15, 16]];
+
 /** An LED outside a key: `near` is the key it shows a state of, `label` what is printed next to it. */
 const lamp = (id, label, [row, bit], near) => ({ id, label, led: ledOf(row, bit), near, kind: "led", source: "measured", evidence: FRONT });
 
@@ -130,21 +143,21 @@ export const DARK_LEDS = [[4, 0], [4, 1], [4, 2], [8, 3], [9, 3], [10, 3], [11, 
 
 /**
  * Knobs on the A/D converter, 10 bits (0 to 1023): `index` is group * 4 + channel, the knob input of the service.
- * `center` knobs have a centre mark. The ribbon reads 1023 untouched (KNOB_RELEASED).
+ * `center` knobs have a centre mark, `ends` is printed at the left and the right stop. The ribbon reads 1023 untouched (KNOB_RELEASED).
  */
 const knob = (id, label, [group, channel], kind = "knob", extra = {}) => ({
   id, label, group, channel, index: group * 4 + channel, kind, source: "measured", evidence: FRONT, ...extra,
 });
 export const KNOBS = [
   knob("egTime", "EG TIME", [0, 0]),
-  knob("depth", "DEPTH", [0, 1], "knob", { center: true }),
+  knob("depth", "DEPTH", [0, 1], "knob", { center: true, ends: ["-", "+"] }),
   knob("slider", "SLIDER", [0, 2], "slider", { center: true }),
   knob("cutoff", "CUTOFF", [0, 3]),
   knob("pitch", "PITCH/GLIDE", [1, 0], "knob", { center: true }),
   knob("speed", "SPEED", [1, 1]),
   knob("ribbon", "RIBBON", [1, 2], "ribbon"),
   knob("egInt", "EG INT", [1, 3], "knob", { center: true }),
-  knob("pan", "PAN", [2, 0], "knob", { center: true }),
+  knob("pan", "PAN", [2, 0], "knob", { center: true, ends: ["L/3", "R/4"] }),
   knob("fxEdit1", "FX EDIT 1", [2, 1]),
   knob("startPoint", "START POINT", [2, 2]),
   knob("resonance", "RESONANCE", [2, 3]),
@@ -218,3 +231,5 @@ export const PART_BARS = [
   ["drum1", 7], ["drum2", 6], ["drum3", 5], ["drum4", 4], ["drum5", 3], ["drum6a", 2], ["drum6b", 1], ["drum7a", 0],
   ["drum7b", 8], ["keyboard1", 9], ["keyboard2", 10], ["stretch1", 11], ["stretch2", 12], ["slice", 13], ["audioInPart", 14],
 ].map(([part, row]) => dot(`bar-${part}`, part, row, 0, { part }));
+/** The brackets under the names of the bars, each for this many of them. */
+export const BAR_GROUPS = [["DRUM PART", 9], ["KBD", 2], ["STR", 2]];
