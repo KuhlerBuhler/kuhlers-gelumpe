@@ -47,14 +47,14 @@ test("the Studio's home: three rows of three cards, a card opens its page, what 
     await page.click("#cee-tab-baukasten");
     await page.locator("#cee-bk-page-home").waitFor();
   }
-  // Splash Screen is a page of the Studio in the sidebar too, its own pages open below it; the breadcrumb leads back.
+  // Splash Screen is a page of the Studio in the sidebar too; the breadcrumb leads back.
   await go(page, "splash");
   assert.equal(await page.getAttribute("#cee-tab-baukasten", "data-active"), "");
-  assert.deepEqual(await page.locator("#cee-sub-baukasten button:visible").evaluateAll(l => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(b => b.textContent)), ["Splash Screen", "Katalog", "Custom", "Animationen", "IFX Creator", "MFX Creator", "Modulation Creator", "Aufs Gerät"]);
-  assert.deepEqual(await page.locator("#cee-sub-baukasten [aria-current]:visible").allTextContents(), ["Katalog"], "one mark");
+  assert.deepEqual(await page.locator("#cee-sub-baukasten button:visible").evaluateAll(l => l.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(b => b.textContent)), ["Splash Screen", "Animationen", "IFX Creator", "MFX Creator", "Modulation Creator", "Aufs Gerät"]);
+  assert.deepEqual(await page.locator("#cee-sub-baukasten [aria-current]:visible").allTextContents(), ["Splash Screen"], "one mark");
   await page.locator("#cee-nav-title .cee-crumb-link", { hasText: "Studio" }).click();
   await page.locator("#cee-bk-page-home").waitFor();
-  assert.equal(await page.locator("#cee-sub-baukasten button:visible").count(), 6, "the pages of Splash Screen are folded again");
+  assert.equal(await page.locator("#cee-sub-baukasten button:visible").count(), 6);
   assert.equal(await page.locator("#cee-sub-baukasten [aria-current]:visible").count(), 0);
   // The same creator from the card and from the sidebar; the export opens at its places.
   for (const [id, title, mine] of [["ifx", "IFX Creator", "Meine Effekte"], ["mfx", "MFX Creator", "Meine Effekte"], ["mod", "Modulation Creator", "Meine Modulationen"]]) {

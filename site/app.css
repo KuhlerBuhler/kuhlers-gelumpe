@@ -3815,6 +3815,10 @@ select,
   gap: var(--space-3);
 }
 
+.cee-catalog-group > .muted {
+  margin: 0;
+}
+
 .cee-catalog-group[hidden] {
   display: none;
 }

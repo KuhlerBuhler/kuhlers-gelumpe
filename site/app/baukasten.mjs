@@ -11,6 +11,7 @@ import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
 import { beginTransfer } from "./analytics-transfer.mjs";
 import { icon } from "./icons.mjs";
+import { nameField, startCard, trashButton } from "./controls.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
 import { knob } from "./fx-knob.mjs";
 import { catalogBrowse } from "./catalog-browse.mjs";
@@ -77,12 +78,6 @@ function choices(id, label, options, pick) {
   });
   group.append(...buttons);
   return { node: group, set(value) { for (const b of buttons) b.setAttribute("aria-checked", String(b.dataset.value === String(value))); } };
-}
-
-/** The name of an effect or modulation, edited in place: a pencil before it, the field as wide as the longest name. */
-function nameField(input) {
-  input.style.setProperty("--cee-name-length", input.maxLength);
-  return el("label", { className: "ui-input cee-bk-name-field" }, [icon("pencil"), input]);
 }
 
 /** The values a parameter takes on the device (data/map/fx-params.mjs); 0 to 127 where the map does not know. */
@@ -175,11 +170,11 @@ function ownList() {
 
 /**
  * @param {HTMLElement} root
- * @param {{presets?: object, sub?: object, trail?: (parts: string[]) => void, navbar?: (nodes: Node[]) => void}} [options]
+ * @param {{presets?: object, sub?: object, trail?: (parts: string[]) => void, navbar?: (nodes: Node[]) => void, openArea?: (id: string) => void}} [options]
  *   presets: the panel of the Presets page (fx.mjs), which knows the slots and writes a record live
  *   device: the device panel (device.mjs); with a BLECHTRIBE session the export reads the effects from the device
  */
-export function baukastenPage(root, { presets = null, device = null, sub = null, trail: setTrail = () => {}, navbar = () => {} } = {}) {
+export function baukastenPage(root, { presets = null, device = null, sub = null, trail: setTrail = () => {}, navbar = () => {}, openArea = id => { location.hash = id; } } = {}) {
   // The title in the breadcrumb leads to the home.
   const trail = parts => setTrail(parts, () => page("home"));
   let raw = null;            // data/units.json as it is, for the defaults of a block
@@ -218,7 +213,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
 
   // ---- Home ---------------------------------------------------------------------------
   function homeCard({ id, title, text, icon: symbol, area, creator }) {
-    const go = area ? () => { location.hash = area; } : creator ? () => create(creator) : null;
+    const go = area ? () => openArea(area) : creator ? () => create(creator) : null;
     const name = go ? el("button", { type: "button", className: "ui-card-link", textContent: t(title), onclick: go }) : t(title);
     return el("li", { className: `ui-card${go ? "" : " ui-card--dashed"}`, id: `cee-studio-card-${id}` }, [
       el("div", { className: "ui-card-head" }, [icon(symbol), el("h3", {}, name)]),
@@ -830,8 +825,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     mineEmpty.textContent = t(kind === "mod" ? "bk.mine.empty.mod" : "bk.mine.empty.fx");
     mine.replaceChildren(...list.map(o => {
       const p = parse(o);
-      const trash = el("button", { type: "button", className: "btn icon sm cee-bk-trash", title: t("bk.remove", { name: p.name }), onclick: () => remove(o.id, p.name) }, [icon("trash")]);
-      trash.setAttribute("aria-label", t("bk.remove", { name: p.name }));
+      const trash = trashButton(t("bk.remove", { name: p.name }), () => remove(o.id, p.name));
       return card(p, { onOpen: () => openPiece(p, o.id), extra: trash, id: `cee-bk-own-${o.id}` });
     }));
   }
@@ -917,19 +911,15 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
 
   // ---- Creator: how to begin, and the own pieces --------------------------------------
-  const startCard = (id, symbol, title, text, onclick) => el("li", { className: "ui-card" }, [
-    el("div", { className: "ui-card-head" }, [icon(symbol), el("h3", {}, el("button", { type: "button", className: "ui-card-link", id, textContent: t(title), onclick }))]),
-    el("p", { textContent: t(text) }),
-  ]);
   const creatorTitle = el("h1", { className: "cee-home-title", id: "cee-bk-creator-title" });
   const creatorText = el("p", { id: "cee-bk-creator-text" });
   const creatorPage = el("div", { className: "cee-home", id: "cee-bk-page-creator" }, [
     el("div", { className: "cee-sec" }, [
       creatorTitle, creatorText,
       el("ul", { className: "ui-card-grid cee-grid-three", id: "cee-bk-start" }, [
-        startCard("cee-bk-new", "plus", "bk.create.new", "bk.create.new.text", async () => { if (await mayReplace(editorOf())) startNew(); }),
-        startCard("cee-bk-from-presets", "grid", "bk.create.preset", "bk.create.preset.text", () => page("presets")),
-        startCard("cee-bk-import", "folder", "bk.create.import", "bk.create.import.text", () => importInput.click()),
+        startCard("cee-bk-new", "plus", t("bk.create.new"), t("bk.create.new.text"), async () => { if (await mayReplace(editorOf())) startNew(); }),
+        startCard("cee-bk-from-presets", "grid", t("bk.create.preset"), t("bk.create.preset.text"), () => page("presets")),
+        startCard("cee-bk-import", "folder", t("bk.create.import"), t("bk.create.import.text"), () => importInput.click()),
       ]),
       importInput,
     ]),
@@ -1312,7 +1302,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   }
   /** A page out of the sidebar or the home. A creator with unsaved changes in its editor goes on there. */
   function create(id) {
-    if (id === "splash" || id === "anim") { location.hash = id; return; }
+    if (id === "splash" || id === "anim") { openArea(id); return; }
     if (id === "export") {
       if (["creator", "presets", "editor", "detail"].includes(shown)) pickExport(kind);   // the places of the kind one comes from
       page(id);

@@ -858,7 +858,7 @@ function boot() {
     },
   });
   const modulations = modulationsPage($("#cee-mod"), { emulator });
-  baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes) });
+  baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; if (id === "splash") splash?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
   let fxFirmware = null;
@@ -927,7 +927,7 @@ function boot() {
   supportPage({ avatar: $("#cee-support-avatar"), wallpaper: $("#cee-support-wallpaper") });
   featuresPage($("#cee-features"));
   accessoriesPage($("#cee-accessories"));
-  splash = splashPage($("#cee-splash"), $("#cee-animations"), { sub: options, trail: parts => nav.trail("splash", parts), animTrail: parts => nav.trail("anim", parts), device });
+  splash = splashPage($("#cee-splash"), $("#cee-animations"), { sub: options, trail: (parts, home) => nav.trail("splash", parts, home), animTrail: parts => nav.trail("anim", parts), device });
   // A run from the console opens the Plugins page, where the run area shows it.
   scripts = scriptsPanel($("#cee-scripts"), { storage, sub: options, session: () => device.session ?? null, onRun: () => areas?.select("scripts", { focus: false }), trail: (parts, home) => nav.trail("scripts", parts, home), navbar: nodes => nav.plugins(nodes) });
   // The console always talks to the emulator; this switch in the navbar lets a script go on to a connected Electribe.
