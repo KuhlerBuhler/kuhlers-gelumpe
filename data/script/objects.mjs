@@ -35,9 +35,10 @@ import globalMap from "../map/global.mjs";
 export const OBJECT_BASES = Object.freeze(["menu", "runtime", "abs", "global", "pad", "info", "touchpad", "motion", "state", "flags2", "tube"]);
 /**
  * What a leaf of the base "state" reads, by its offset. powerSave and idle are bytes the runtime reads itself: the firmware's
- * dim flag of POWER SAVE and the stage of IDLE POWER SAVE (tools/patch/script_idle.s).
+ * dim flag of POWER SAVE and the stage of IDLE POWER SAVE (tools/patch/script_idle.s). recordRunning, recordSeconds and
+ * recordGaps read the public state of the native recording (tools/patch/recording_runtime.s, NR_PHASE, NR_BYTES and NR_GAPS).
  */
-export const STATE_WORDS = Object.freeze({ padMode: 0, bar: 1, screen: 2, power: 3, battery: 4, powerSave: 5, idle: 6 });
+export const STATE_WORDS = Object.freeze({ padMode: 0, bar: 1, screen: 2, power: 3, battery: 4, powerSave: 5, idle: 6, recordRunning: 7, recordSeconds: 8, recordGaps: 9 });
 /**
  * What a leaf of the base "tube" reads, by its offset (tools/patch/script_objects.s, objects_tube_get): TUBE 0 OFF or 1 ON (the
  * field of bits 5 to 7 of byte 7 is not 0), TUBE DRIVE 1 to 7 (also while TUBE is OFF), TUBE ASYM 0 to 7.
@@ -336,6 +337,20 @@ export const OBJECTS = Object.freeze([
   leaf(69, "korg.menu.blech.features.tubeAsym", {
     base: "tube", offset: TUBE.asym, type: "u8", min: 0, max: 7, factory: 4, write: true, since: 41,
     unit: "0 even to 7 the most uneven", text: text("api.object.features.tubeAsym"),
+  }),
+
+  // API 42: the native recording, read only
+  leaf(70, "korg.record.running", {
+    base: "state", offset: STATE_WORDS.recordRunning, type: "u32", min: 0, max: 1, factory: 0, write: false, since: 42,
+    unit: "0 no, 1 yes", text: text("api.object.record.running"),
+  }),
+  leaf(71, "korg.record.seconds", {
+    base: "state", offset: STATE_WORDS.recordSeconds, type: "u32", min: 0, max: 2147483647, factory: 0, write: false, since: 42,
+    unit: "s", text: text("api.object.record.seconds"),
+  }),
+  leaf(72, "korg.record.gaps", {
+    base: "state", offset: STATE_WORDS.recordGaps, type: "u32", min: 0, max: 2147483647, factory: 0, write: false, since: 42,
+    unit: "count", text: text("api.object.record.gaps"),
   }),
 ]);
 

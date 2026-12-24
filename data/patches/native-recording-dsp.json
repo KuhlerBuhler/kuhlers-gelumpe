@@ -1,0 +1,73 @@
+{
+ "format": "gelumpe-patch",
+ "version": 1,
+ "id": "native-recording-dsp",
+ "name": "Aufnahme-Abgriff nach THRU ohne Metronom",
+ "builds": [
+  "hacktribe",
+  "stock"
+ ],
+ "changes": [
+  {
+   "file": 1253924,
+   "bytes": "49e1f10109e100205100",
+   "expect": "b2f2913f334c2d9ad238f3f9f58ea2379d99365228120290727692921a2532da",
+   "note": "DSP 0xffa018dc: recording tap redirect"
+  },
+  {
+   "file": 1254022,
+   "bytes": "49e1f10109e190205100",
+   "expect": "e6d7929a5d53d39578f86435ce9614d7afc01e4b90c4fef103b3251cccbb33a4",
+   "note": "DSP 0xffa0193e: recording tap redirect"
+  },
+  {
+   "file": 1294752,
+   "bytes": "010061ad0020f1011c01000000000000",
+   "expect": "ad2a259a8db0e75bc7445faaaebd004527746869b0e7724bcb64baa085dc5a82",
+   "note": "load descriptor for the own recording DSP block"
+  },
+  {
+   "file": 1294768,
+   "bytes": "0bc43f0249e1c90109e1f0ff0a9149e1f10109e10021820c101843e1ca0103e100004bb1089349b002900390079049e1a0ff09e1e61851004ba182c6db891459e442040c13180b320c905930a349031043e1ca0109c4002009c408a00ec022f249e1f10109e10021dd2f8ca10c648cb1da2f00000000000000000000000000000000000000000000000000000000000049e1f10109e1002128303130089149a010c0208683c688110bc43f0010c0218683c688110bc43f0200e1000082c6818341e10000085688b005300e3044e1000004e10100605749e1a0ff09e1481951000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004e5245430000ca010000000001016eadf0ffc9010400000000000000018073ad0000a0ff0000000000000000",
+   "expect": "6b880372558aa42114039458cbb35c09af6ed5f8247383b43548e20ee0a174fe",
+   "note": "own recording DSP code, zeroed control words, marker, the zeroed control word of the WAV player and final boot header"
+  },
+  {
+   "file": 72624,
+   "bytes": "dc230400",
+   "expect": "1bdc72b966fe0f164b3f0eddd2c568d7517bfc67d903cd47f93c489315579c1b",
+   "note": "include the recording block in the DSP upload length"
+  }
+ ],
+ "startPhase": [
+  {
+   "file": 72624,
+   "length": 4,
+   "why": "Der DSP-Uploader liest beim Start die Ladel\u00e4nge einschlie\u00dflich des eigenen Aufnahmeblocks."
+  },
+  {
+   "file": 1295040,
+   "length": 4,
+   "why": "Die BLECH-Runtime liest beim Start die Marke des Blocks und erkennt daran die Aufnahme."
+  }
+ ],
+ "sources": {
+  "tools/patch/recording_dsp.py": "c699cdcb3b722670fe3d963a82914b518ab22b67de99b3df755163a240bcaed3",
+  "tools/patch/recording_dsp.s": "29c66857836c5fb3fb00f98481ec1cff2de4fc51f3231702c903205c4139bca0"
+ },
+ "ram": [],
+ "dspRam": [
+  {
+   "at": "0x01F12000",
+   "length": 284,
+   "what": "recording and WAV player code, their state words and a program marker in DSP SDRAM",
+   "source": "tools/patch/recording_dsp.py:CODE"
+  },
+  {
+   "at": "0x01C9FFF0",
+   "length": 393232,
+   "what": "the control word and the ring of the WAV player, written by the ARM over the host port",
+   "source": "tools/patch/recording_dsp.py:PLAY_CONTROL"
+  }
+ ]
+}

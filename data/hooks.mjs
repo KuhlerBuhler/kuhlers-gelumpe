@@ -11,7 +11,7 @@
  * two built patches.
  */
 export const CHAINS = {
-  // korg.audio (tools/patch/script_audio_service.s): CommandTask's call of its command handler, the service runs after it
+  // Audio capture and recording (tools/patch/recording_command.s) run after the native CommandTask handler
   "command-task": [{ id: "task-service", sites: [0xC002A628] }],
   // IFX quiet (tools/patch/script_ifx_quiet.s): the note setup of a part notes the time of its last note; the second is the synth build's
   "part-note": [{ id: "note-setup", sites: [0xC0098604, 0xC0085B80] }],
@@ -113,6 +113,8 @@ export const CHAINS = {
     { id: "export-entry", sites: [0xC0039CC4] },
     { id: "export-write", sites: [0xC0039B2C, 0xC0039C30] },
   ],
+  // Korg's DSP host-port sender 0xC00146B4 (tools/patch/dsp_sender.py): its entry is sample-swap's pcm-write-range, its body the next stage
+  "dsp-send": [{ id: "sender-body", sites: [0xC00146B8] }],
   "start-image": [{ id: "early-draw", sites: [0xC002AC38] }],
   "global-screen": [
     { id: "vtable-literal", sites: [0xC0064D3C] },

@@ -130,6 +130,7 @@ Kartensymbol wieder bei 109 und 94 bis 99 sind frei:
 | Spalten | Inhalt |
 |---|---|
 | 76 bis 83 | LOAD METER (zwei Ziffern) |
+| 78 bis 82 | native Aufnahme: blinkender Punkt, solange eine Aufnahme läuft (`recording_cases.py:status_dot_*`); liegt mit LOAD METER an in dessen Ziffern |
 | 84 bis 96 | Korgs Eingangspegel und `CLIP`, nur mit Signal am Eingang (gemessen im Emulator) |
 | 94 bis 99 | Kartensymbol |
 | 100 | frei |

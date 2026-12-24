@@ -695,6 +695,9 @@
   "str_rs_short": {
    "text": "zu kurz"
   },
+  "str_rs_source": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
   "str_rs_title": {
    "keep": "Fachwort oder Name bleibt Englisch"
   },
@@ -887,6 +890,81 @@
   "str_writeerr": {
    "text": "Schreibfehler"
   },
+  "str_record_busy": {
+   "text": "Aufnahme läuft"
+  },
+  "str_record_wait": {
+   "text": "nach der Aufnahme"
+  },
+  "nr_file_prefix": {
+   "keep": "Dateipfad"
+  },
+  "rec_directory": {
+   "keep": "Dateipfad"
+  },
+  "rec_path_template": {
+   "keep": "Dateipfad"
+  },
+  "rec_marker_gap": {
+   "keep": "Marker in der WAV-Datei"
+  },
+  "rec_marker_lost": {
+   "keep": "Marker in der WAV-Datei"
+  },
+  "rec_marker_overflow": {
+   "keep": "Marker in der WAV-Datei"
+  },
+  "nr_record_text": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "nr_source_text": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "nr_running_text": {
+   "keep": "Fachwort oder Name bleibt Englisch"
+  },
+  "nr_busy_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_card_error_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_error_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_full_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_gap_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_limit_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_lost_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_no_card_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_oom_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_opening_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_overflow_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_patch_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_saved_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
+  "nr_saving_text": {
+   "keep": "Aufnahmebildschirm setzt die Zeile in einen festen Puffer, deutsche Fassung erst nach Messung der Länge"
+  },
   "transfer_blech": {
    "keep": "Dateiendung"
   },
@@ -910,6 +988,51 @@
   },
   "transfer_vsb": {
    "keep": "Dateiendung"
+  },
+  "pl_str_page": {
+   "text": "WAV ABSPIELEN"
+  },
+  "pl_str_level": {
+   "text": "PEGEL "
+  },
+  "pl_str_opening": {
+   "text": "Öffne..."
+  },
+  "pl_str_stop": {
+   "text": "Stopp "
+  },
+  "pl_str_card": {
+   "text": "Kartenfehler"
+  },
+  "pl_str_no_card": {
+   "text": "keine Karte"
+  },
+  "pl_str_not_wav": {
+   "text": "keine WAV"
+  },
+  "pl_str_rate": {
+   "text": "nur 48 kHz"
+  },
+  "pl_str_bits": {
+   "text": "nur 16 Bit"
+  },
+  "pl_str_channels": {
+   "text": "Mono/Stereo"
+  },
+  "pl_str_empty": {
+   "text": "Datei leer"
+  },
+  "pl_str_memory": {
+   "text": "kein Speicher"
+  },
+  "pl_str_dsp": {
+   "text": "kein DSP-Teil"
+  },
+  "pl_str_folder": {
+   "keep": "Dateipfad"
+  },
+  "pl_str_prefix": {
+   "keep": "Dateipfad"
   }
  }
 }

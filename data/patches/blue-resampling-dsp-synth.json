@@ -2,7 +2,7 @@
  "format": "gelumpe-patch",
  "version": 1,
  "id": "blue-resampling-dsp",
- "name": "Resampling blau: DSP schreibt die Aufnahme selbst in den Sample-Speicher",
+ "name": "Resampling und Aufnahme blau: ein Abgriff im DSP, das Resampling schreibt er selbst in den Sample-Speicher",
  "builds": [
   "synth"
  ],
@@ -23,19 +23,19 @@
    "file": 1186020,
    "bytes": "01005dad0020f1012001000000000000",
    "expect": "ad2a259a8db0e75bc7445faaaebd004527746869b0e7724bcb64baa085dc5a82",
-   "note": "load descriptor for the own resampling DSP block"
+   "note": "load descriptor for the own DSP block of resampling and recording"
   },
   {
    "file": 1186036,
-   "bytes": "0bc43f0249e1f10109e10021089349b002900390079049e1a0ff09e16418510000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049e1f10109e1002128303130089149a010c0208683c688110bc43f0010c0218683c688110bc43f02084d094d085088b049024ca189a18c0906100432804d009660304cb105300e3044e1000004e10100605749e1a0ff09e1c41851000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000042524553000000000000000000000000018073ad0000a0ff0000000000000000",
+   "bytes": "0bc43f0249e1f10109e10021089349b002900390079049e1a0ff09e16418510000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000049e1f10109e1002128303130089149a010c0208683c688110bc43f0010c0218683c688110bc43f02084d094d085088b049024ca189a18c0906100432804d009660304cb105300e3044e1000004e10100605749e1a0ff09e1c4185100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004252455300000000000000004e524543018073ad0000a0ff0000000000000000",
    "expect": "d7a0584afe942d1ce0065e1cd4ee75f2f33d12149886eab03463885a59250f3c",
-   "note": "own resampling DSP code, its control words, marker and the final boot header"
+   "note": "own DSP code of resampling and recording, its control words, markers and the final boot header"
   },
   {
    "file": 56832,
    "bytes": "a41d0400",
    "expect": "68b2ef72e7f393a32c374f21b9404d85e8bf8b3d9fe4ef1c2929b46253744e16",
-   "note": "the DSP upload length includes the resampling block"
+   "note": "the DSP upload length includes the own block"
   }
  ],
  "startPhase": [
@@ -43,18 +43,23 @@
    "file": 56832,
    "length": 4,
    "why": "the DSP uploader reads the upload length, with the own block, at start"
+  },
+  {
+   "file": 1186320,
+   "length": 4,
+   "why": "the BLECH runtime reads the marker of the recording at start"
   }
  ],
  "sources": {
-  "tools/patch/blue_resampling_dsp.py": "69b312852c9020d4eaa8b7ac0fd2e4525a91101496c151b39ae99005ea4e9d28",
-  "tools/patch/blue_resampling_dsp.s": "52f4ef437609ed37d8793c2eb07f0144ce95b0e025baf70dbe056eca643363dd"
+  "tools/patch/blue_resampling_dsp.py": "5addfcf83a24245c0ec5158daf06e9c1fc3f14ce14c19160b3587b84e6f052d5",
+  "tools/patch/blue_resampling_dsp.s": "c7443b852252781860b2b638f8555761254b2942bfd274ce50de0ffa03cd1545"
  },
  "ram": [],
  "dspRam": [
   {
    "at": "0x01F12000",
    "length": 288,
-   "what": "resampling taps and one cache line of control words in DSP SDRAM",
+   "what": "the taps of resampling and recording and one cache line of control words in DSP SDRAM",
    "source": "tools/patch/blue_resampling_dsp.py:CODE"
   }
  ]

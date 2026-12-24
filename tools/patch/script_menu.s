@@ -56,12 +56,16 @@
 .equ FLAGS2_TUBE_SHIFT, 5     ; bits 5 to 7: TUBE (FEATURES, script_tube.s), 0 OFF (Korg's clipper), 1 to 7 ON at TUBE DRIVE 1 to 7
 .equ FLAGS2_TUBE, 0xE0
 .equ FLAGS2_KNOWN, 0xFF        ; the bits this firmware keeps: 0 to 4 and FLAGS2_TUBE; a bit a newer one set is dropped at the next save
+.equ NR_DEFER_SETTINGS, 1
+.equ NR_DEFER_CUSTOM, 2
+.equ M_STATUS_RECORDING, 0x58
+.equ M_STATUS_CARD_BUSY, 0x59
 .equ M_PC, 0x158              ; a word between where the two settings buffers were up to 1.3.7 (now at MENU_FILE_A, MENU_FILE_B)
 .equ PS_SETTING, 0xC0180F10
 .equ M_IS_STEP, 0xDC          ; byte: IMPORT SAMPLE (kind 68, the blue): 0 the browser of the .wav files, 1 the [User] number the file goes to
 .equ M_IS_K, -0x0C            ; 2 bytes: that number, 1 to US_NUMBERS
 .equ M_UE, -0x0A             ; 2 bytes: SAMPLE EDIT (kind 69, the blue): the [User] sample it edits, UE_DIRTY set while a point or TUNE changed since the file has it
-.equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE (menu_brw_mode)
+.equ M_BRW_WAV, 0xDE          ; byte: 1 while SPLASH IMPORT's browser lists the .wav files of IMPORT SAMPLE, 2 the takes of PLAY WAV (menu_brw_mode)
 .equ UE_DIRTY, 0x8000
 .equ US_NUMBERS, 499          ; [User] 1 to 499, the slots 501 to 999 of the sample file (tools/patch/user_samples.py USER_NUMBERS)
 .equ US_MAGIC, 0x53554C42     ; "BLUS" behind the three branches at US_API
@@ -256,8 +260,9 @@
 .equ M_LEVEL_DU, 8            ; level 8: our pages of DATA UTILITY, shown behind the firmware's last function (screen 15)
 .equ M_LEVEL_SE, 9            ; level 9: the page CATEGORY, shown as page 3 of the firmware's SAMPLE EDIT (screen 38), behind RENAME
 .equ M_LEVEL_UE, 10           ; level 10: the pages of the blue's SAMPLE EDIT, opened by ENTER on its page of DATA UTILITY
-.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s), one page
+.equ M_LEVEL_RS, 12           ; level 12: the blue's RESAMPLING view, opened by SHIFT + REC (script_resample.s)
 .equ M_LEVEL_CUT, 13          ; level 13: the pages CUT and CUT BY of the selected part, behind the Part menu's last page (script_cut.s)
+.equ M_LEVEL_RECORD, 14       ; level 14: the blue's RECORD view, the native recording (recording_ui_synth.s)
 .equ UE_PAGES, 10             ; SELECT SAMPLE, START POINT, END POINT, LOOP START, SAMPLE TUNE, PLAY LEVEL, ONE SHOT, REVERSE, DECLICK, DELETE SAMPLE
 .equ UE_DELETE, 9             ; the page DELETE SAMPLE: M_STATUS SE_ASK while it asks "Are You Sure ?" (US_SURE, the synth's literal of Korg's text)
 .equ UE_DELETED, 0x5B          ; M_STATUS after DELETE SAMPLE: "deleted"
@@ -420,6 +425,8 @@ menu_card_watch:
     ldr r0, [r0]
     tst r0, #SD_DETECT
     bne card_watch_gone
+    bl nr_card_busy
+    bne card_watch_out
     ldr r0, [r4, #M_CARD]
     cmp r0, #CARD_DONE
     beq card_watch_locked
@@ -1134,6 +1141,10 @@ menu_settings_crc:
     mov r0, #2
     b menu_settings_write
 menu_settings_save:
+    push {lr}
+    bl nr_card_busy
+    pop {lr}
+    bne menu_settings_save_card
     ldr r0, =SD_INPUT           ; no card: the flash takes them (M_STATUS 0x45 written, 0x46 not); held settings of a pulled card try the
     ldr r0, [r0]                ; card first, as with a card
     tst r0, #SD_DETECT
@@ -1150,6 +1161,8 @@ menu_settings_save_card:
     push {r4-r6, lr}
     mov r0, #0
     bl menu_settings_write
+    bl nr_card_busy             ; a native recording holds the card: the flash waits with the file (nr_card_flush), a flash write
+    popne {r4-r6, pc}           ; would stall the recording's reader
     ldr r4, =MENU_STATE
     ldr r5, [r4, #M_STATUS]
     ldr r0, [r4, #M_FL]
@@ -1177,6 +1190,20 @@ menu_save_card_flash:
 menu_settings_write:
     push {r4-r11, lr}
     mov r11, r0
+    cmp r11, #2
+    bhs menu_settings_build
+    bl nr_card_busy
+    beq menu_settings_build
+    cmp r11, #1
+    moveq r0, #NR_DEFER_CUSTOM
+    movne r0, #NR_DEFER_SETTINGS
+    bl nr_defer
+    ldr r1, =MENU_STATE
+    mov r0, #M_STATUS_RECORDING
+    str r0, [r1, #M_STATUS]
+    mov r0, #0
+    pop {r4-r11, pc}
+menu_settings_build:
     cmp r11, #2
     blne menu_off_sync
     ldr r4, =MENU_STATE
@@ -3049,6 +3076,7 @@ menu_brw_fill:
     b menu_brw_off
 menu_brw_not_splash:
     cmp r0, #68                 ; IMPORT SAMPLE while it lists the .wav files (ENTER opened it, M_SPLASH_OPEN)
+    cmpne r0, #77               ; PLAY WAV while it lists the takes
     bne menu_brw_off
     ldrb r0, [r5, #M_SPLASH_OPEN]
     cmp r0, #0
@@ -3056,7 +3084,7 @@ menu_brw_not_splash:
     ldrb r0, [r5, #M_IS_STEP]
     cmp r0, #0
     beq menu_brw_splash
-    b menu_brw_off_keep         ; on the number the browser stays open behind it
+    b menu_brw_off_keep         ; on the number, or in the view of the player, the browser stays open behind it
 menu_brw_off:
     mov r0, #0
     strb r0, [r5, #M_SPLASH_OPEN]   ; any other page closes the browser of SPLASH IMPORT and IMPORT SAMPLE
@@ -3522,7 +3550,8 @@ menu_tab_go:
     ldreq r1, =se_tab
     ldreq r1, [r1]
     cmp r2, #M_LEVEL_UE         ; the blue's SAMPLE EDIT, as the red's says Sample
-    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING
+    cmpne r2, #M_LEVEL_RS       ; and its RESAMPLING and RECORD
+    cmpne r2, #M_LEVEL_RECORD
     ldreq r1, =str_tab_sample
     cmp r2, #M_LEVEL_SYNC       ; SYNC GROUP is a page of the pattern: its tab says so
     ldreq r1, =str_tab_pattern
@@ -3544,7 +3573,11 @@ menu_texts_clear:
     subs r2, r2, #1
     bpl menu_texts_clear
     bl menu_kind
+    cmp r0, #76
+    beq nr_menu_text
     mov r7, r1
+    cmp r0, #77
+    beq pl_text
     cmp r0, #71
     beq dug_text
     cmp r0, #0
@@ -3792,7 +3825,7 @@ menu_us_dial:
     cmp r0, r1
     movhi r0, r1
     bx lr
-; r0 = 1 for the .wav files of IMPORT SAMPLE, 0 for the .bmp files of SPLASH IMPORT: what the browser lists (splash_open, splash_pick,
+; r0 = 1 for the .wav files of IMPORT SAMPLE, 2 for the takes of PLAY WAV, 0 for the .bmp files of SPLASH IMPORT: what the browser lists (splash_open, splash_pick,
 ; splash_cache); a change drops the names kept. Clobbers r1.
 menu_brw_mode:
     ldr r1, =MENU_STATE
@@ -4608,6 +4641,12 @@ menu_text_done:
 menu_text_status:
 menu_text_status_value:
     add r0, r5, #M_VALUE
+    cmp r1, #M_STATUS_CARD_BUSY
+    ldreq r1, =str_record_busy
+    beq menu_text_status_go
+    cmp r1, #M_STATUS_RECORDING
+    ldreq r1, =str_record_wait
+    beq menu_text_status_go
     cmp r1, #1
     ldreq r1, =str_saved
     beq menu_text_status_go
@@ -5085,6 +5124,9 @@ menu_kind:
     ldr r2, [r4, #M_LEVEL]
     mov r5, r0
     mov r1, #0
+    cmp r2, #M_LEVEL_RECORD
+    moveq r0, #76
+    beq menu_kind_done
     cmp r2, #M_LEVEL_BLECHY
     moveq r0, #19
     beq menu_kind_done
@@ -5140,10 +5182,20 @@ menu_kind:
     beq menu_kind_done
     sub r0, r0, #1              ; DEV MODE (the Sampler) in front of it
     cmp r5, r0
-    bne menu_kind_rows
+    bne menu_kind_player
     bl menu_dev_on
     cmp r0, #0
     movne r0, #56
+    movne r1, #0
+    bne menu_kind_done
+    b menu_kind_rows
+menu_kind_player:               ; PLAY WAV (the Sampler with the recording) in front of DEV MODE
+    sub r0, r0, #1
+    cmp r5, r0
+    bne menu_kind_rows
+    bl pl_row
+    cmp r0, #0
+    movne r0, #77
     movne r1, #0
     bne menu_kind_done
 menu_kind_rows:
@@ -5454,6 +5506,7 @@ menu_count_not_rs:
     cmp r1, #M_LEVEL_BLECHY
     cmpne r1, #M_LEVEL_SYNC
     cmpne r1, #M_LEVEL_GLOBAL
+    cmpne r1, #M_LEVEL_RECORD
     cmpne r1, #0
     bne menu_count_level1
     mov r0, #1
@@ -5483,6 +5536,8 @@ menu_count_level1:
     cmp r0, #0
     addne r4, r4, #1
     bl menu_dev_on              ; and DEV MODE on the Sampler
+    add r4, r4, r0
+    bl pl_row                   ; and PLAY WAV
     add r4, r4, r0
     mov r0, r4
     pop {r4, pc}
@@ -5738,6 +5793,10 @@ menu_delete:
 ; ACTIVE OFF), its block is marked in RAM so the lists and EXPORT leave it out, and e2sPlugin.all is written again without it, also
 ; when none is left; the block stays in the pool until the next start. Clobbers r0 to r3 and r12.
 menu_drop:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4, r5, lr}
     mov r5, r1
     ldr r1, [r0, #SCRIPT_ENTRY_STATE]
@@ -5762,6 +5821,10 @@ menu_drop:
 ; ACTIVE turned up on a plugin that is not loaded: loads and starts it from its file (menu_load_psel), then writes e2sPlugin.all with
 ; it, so it is on again over a restart, the way ACTIVE OFF took it out. M_STATUS: 0, or what went wrong. Clobbers r0 to r3 and r12.
 menu_pon:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4, r5, r6, lr}
     ldr r4, =MENU_STATE
     ldr r5, [r4, #M_NSCRIPTS]
@@ -5782,6 +5845,10 @@ menu_pon:
 ; OFF and the dial up loads it again. A plugin without a file (only in e2sPlugin.all) would be gone for good, so it is only switched
 ; off; the settings keep it off over a restart (menu_off_sync). M_STATUS: 0, or the error of the write. Clobbers r0 to r3 and r12.
 menu_poff:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4-r8, lr}
     ldr r4, =MENU_STATE
     mov r6, r0
@@ -5831,6 +5898,10 @@ menu_to_manage:
 ; stays (the blue Electribe 2's FatFs has no f_unlink), 0x57 the folder changed since the list was read, 0x20 + the FatFs code when the
 ; card refuses; when e2sPlugin.all could not be written, that error and the file stays. Clobbers r0 to r3 and r12.
 menu_remove:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4-r6, lr}
     ldr r4, =MENU_STATE
     ldrb r0, [r4, #M_PSEL]
@@ -5910,6 +5981,10 @@ menu_recount_end:
 ; r0 = 1 writes the file also with no block (DELETE PLUGIN of the last one), 0 refuses that (EXPORT).
 ; Sets M_STATUS: 2 written, 0x30 nothing loaded, 0x20 + code of the failing FatFs call otherwise.
 menu_export:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4-r11, lr}
     mov r11, r0
     ldr r4, =MENU_STATE
@@ -6085,6 +6160,10 @@ menu_working_end:
 ; places among the names menu_dir_next passes to LIST_ORD, up to LIST_MAX files. The file names are not kept: menu_find_listed reads
 ; the folder again to the place. A folder with more plugin files than that sets LIST_MORE.
 menu_list:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4-r6, lr}
     ldr r4, =MENU_STATE
     ldr r5, =HOOK_CARD
@@ -6163,6 +6242,11 @@ import_prefix:
 
 ; r0 = a folder -> r0 = the FatFs result of opening it at LIST_DIR, long names into LIST_LFN. Clobbers r1 to r3 and r12.
 menu_dir_open:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    movne r0, #0x39
+    bxne lr
     push {lr}
     ldr r1, =LIST_INFO
     ldr r2, =LIST_LFN
@@ -6262,9 +6346,16 @@ splash_open:
     ldrb r0, [r0, #M_BRW_WAV]
     cmp r0, #0
     beq splash_open_bmp
+    cmp r0, #2                  ; PLAY WAV: Recordings at the root of the card
+    beq splash_open_takes
     ldr r0, =sample_folder      ; IMPORT SAMPLE: KORG/blechtribe/Sample
     bl menu_dir_open
     ldr r1, =sample_prefix
+    pop {pc}
+splash_open_takes:
+    ldr r0, =pl_str_folder
+    bl menu_dir_open
+    ldr r1, =pl_str_prefix
     pop {pc}
 splash_open_bmp:
     ldr r0, =splash_media
@@ -6273,11 +6364,15 @@ splash_open_bmp:
     pop {pc}
 
 ; -> r0 = the next .bmp file of the folder open at LIST_DIR (menu_dir_next), 0 at its end. splash.bmp is left out: it is the card's copy
-; of the start image in use (splash_editor.py, media_write). Clobbers r1 to r3 and r12.
+; of the start image in use (splash_editor.py, media_write). For PLAY WAV (M_BRW_WAV 2) the next .wav file. Clobbers r1 to r3 and r12.
 splash_dir_next:
     push {lr}
 splash_dir_next_entry:
-    ldr r0, =str_bmp
+    ldr r0, =MENU_STATE
+    ldrb r0, [r0, #M_BRW_WAV]
+    cmp r0, #2
+    ldreq r0, =str_wav
+    ldrne r0, =str_bmp
     bl menu_dir_next
     cmp r0, #0
     popeq {pc}
@@ -6300,12 +6395,12 @@ splash_dir_next_end:
 
 ; r0 = a place among the .bmp files of SPLASH IMPORT's folder (splash_open), in the order of the folder -> r0 = how many there are,
 ; r1 = the place taken (the last file where r0 is past it, 0 without files), r2 = the name in LIST_PATH, the path of that file,
-; r3 = 0. For IMPORT SAMPLE (M_BRW_WAV) it is wav_walk's list: folders and .wav files. Clobbers r12.
+; r3 = 0. For IMPORT SAMPLE (M_BRW_WAV 1) it is wav_walk's list: folders and .wav files. Clobbers r12.
 splash_pick:
     ldr r12, =MENU_STATE
     ldrb r12, [r12, #M_BRW_WAV]
-    cmp r12, #0
-    bne wav_walk
+    cmp r12, #1
+    beq wav_walk
     push {r4, r5, r6, lr}
     mov r4, r0
     mov r5, #0
@@ -6355,8 +6450,8 @@ splash_cache:
     ldrne r0, [r4, #M_BRW_N]
     popne {r4, r5, pc}
     ldrb r0, [r4, #M_BRW_WAV]
-    cmp r0, #0
-    beq splash_cache_bmp
+    cmp r0, #1
+    bne splash_cache_bmp
     bl wav_walk                 ; r0 = 0: the first entry's path, the one ENTER would take on an empty list
     mov r5, r0
     b splash_cache_done
@@ -6688,6 +6783,10 @@ menu_find_listed_out:
 ; Sets M_STATUS: 0 loaded, 0x31 nothing to import, 0x32 scripts are off, 0x33 not a script file, 0x34 rejected,
 ; 0x35 name already loaded, 0x36 memory full, 0x37 loaded but no app place left (korg.app sets it), 0x20 + code of the failing FatFs call.
 menu_import:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4-r11, lr}
     ldr r4, =MENU_STATE
     ldr r5, =HOOK_CARD
@@ -6828,6 +6927,11 @@ menu_import_status:
 ; r1 = the name of a file in KORG/blechtribe/Plugin -> r0 = the FatFs result of opening it for reading, at CARD_FIL.
 ; Clobbers r0 to r3 and r12.
 menu_open_listed:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    movne r0, #0x39
+    bxne lr
     push {r4, lr}
     mov r4, r1
     ldr r0, =LIST_PATH
@@ -7189,6 +7293,10 @@ menu_load_psel:
 ; The page DESCRIPTION of the plugin SELECT PLUGIN chose: its file (a plugin that is only in e2sPlugin.all has none, its description
 ; is empty) is read by menu_desc_open. Clobbers r0 to r3 and r12.
 menu_desc_load:
+    push {lr}
+    bl nr_card_action
+    pop {lr}
+    bxne lr
     push {r4, lr}
     ldr r4, =MENU_STATE
     ldrb r0, [r4, #M_PSEL]
@@ -7630,6 +7738,8 @@ menu_slot_value:
     mov r5, r1
     ldr r6, =MENU_STATE
     ldr r0, [r6, #M_LEVEL]
+    cmp r0, #M_LEVEL_RECORD
+    beq menu_value_record
     cmp r0, #M_LEVEL_DUG
     bne menu_value_not_dug
     ldr r1, [r6, #M_PAGE]
@@ -7661,6 +7771,8 @@ menu_value_not_dug:
     beq menu_value_ue
     cmp r0, #72
     beq menu_value_rs
+    cmp r0, #77
+    beq pl_value
     cmp r0, #20
     beq menu_value_tm
     cmp r0, #21
@@ -8129,6 +8241,8 @@ menu_value_glide:
 ; LOADING ANIM steps CARD, BLECHY, OFF with the dial and stops at the ends; ANIM LOOP is ON up, OFF down. A write that fails
 ; shows FatFs's code as the other card pages do (0x20 + code) and keeps the value as it was.
 menu_value_anim:
+    bl nr_card_action
+    bne menu_value_done
     mov r3, r0
     ldr r12, =MEDIA_GET
     blx r12
@@ -8403,6 +8517,8 @@ menu_slot_keys:
     beq menu_keys_ue_delete
     cmp r0, #72
     beq menu_keys_rs
+    cmp r0, #77
+    beq pl_keys
     cmp r0, #23
     beq menu_keys_splash_draw
     cmp r0, #35
@@ -8463,6 +8579,8 @@ menu_keys_group:
     bl menu_go_in
     pop {r4, r5, r6, pc}
 menu_keys_plugins:              ; in the group PLUGINS (level 2) as menu_go_in goes in, then as ENTER on MANAGE PLUGINS
+    bl nr_card_action
+    bne menu_keys_done
     ldr r2, =MENU_STATE
     ldr r3, [r2, #M_PAGE]
     str r3, [r2, #M_TOP]
@@ -8489,6 +8607,8 @@ menu_keys_pedit:
     cmp r6, #0x09
     bne menu_keys_save
 menu_keys_pedit_go:
+    bl nr_card_action
+    bne menu_keys_done
     bl menu_working             ; every plugin file's header is read: Working... while it takes
     bl menu_list
     bl menu_working_end
@@ -8563,6 +8683,9 @@ menu_keys_splash_import:
     str r0, [r1, #M_STATUS]
     b menu_keys_done
 menu_keys_splash_pick:
+    bl nr_card_action
+    bne menu_keys_done
+    ldr r1, =MENU_STATE
     ldr r0, [r1, #M_SPLASH_SEL]
     bl splash_pick
     cmp r0, #0
@@ -8729,6 +8852,9 @@ menu_slot_exit:
     cmpne r3, #M_LEVEL_CUT
     beq menu_exit_stock_pop
     mov r4, r0
+    cmp r3, #M_LEVEL_RECORD
+    moveq r0, #1
+    beq menu_exit_screen
     cmp r3, #M_LEVEL_DUG
     moveq r0, #14
     beq menu_exit_screen
@@ -8777,6 +8903,10 @@ menu_exit_se_not:
     beq menu_exit_psub
     cmp r3, #M_LEVEL_PLUGIN
     beq menu_exit_plugin
+    cmp r3, #1                  ; the view of the player (PLAY WAV): back to the files
+    ldrbeq r12, [r2, #M_SPLASH_OPEN]
+    cmpeq r12, #1
+    beq menu_exit_import_step
     cmp r3, #2
     bne menu_exit_up
     ldr r12, [r2, #M_GROUP]
@@ -8999,6 +9129,10 @@ str_on_restart:
     .asciz "ON, RESTART"
 str_off_restart:
     .asciz "OFF, RESTART"
+str_record_wait:
+    .asciz "after recording"
+str_record_busy:
+    .asciz "recording"
 str_saved:
     .asciz "saved"
 str_flash_saved:

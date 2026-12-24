@@ -53,7 +53,7 @@ test("a changed module of tools/emu with a row runs at least every case module t
 });
 
 test("assembly and patch files map to the cases that test them", () => {
-  assert.deepEqual(scope(["tools/patch/script_menu.s"]), ["cut_groups_cases", "dev_mode_cases", "ht_osc_cases", "init_pattern_cases", "last_pattern_cases", "menu_cases", "migrate_cases", "sample_category_cases", "shortcut_cases", "stereo_pad_cases", "tube_cases"]);
+  assert.deepEqual(scope(["tools/patch/script_menu.s"]), ["cut_groups_cases", "dev_mode_cases", "ht_osc_cases", "init_pattern_cases", "last_pattern_cases", "menu_cases", "migrate_cases", "player_cases", "recording_cases", "sample_category_cases", "shortcut_cases", "stereo_pad_cases", "tube_cases"]);
   assert.deepEqual(scope(["tools/patch/script_sample_edit.s", "tools/patch/script_sample_edit_none.s"]), ["sample_category_cases", "swap_cases"]);
   assert.deepEqual(scope(["tools/patch/script_remote.s"]), ["remote_cases"]);
   assert.deepEqual(scope(["tools/patch/fx_card.s"]), ["fx_card_cases"]);
@@ -88,6 +88,18 @@ test("every emulator case file has a runner", () => {
     || tests.includes(`tools/emu/${m}.py"`);
   const orphans = files.filter(m => !research.includes(m) && !runner(m));
   assert.deepEqual(orphans, []);
+});
+
+test("native recording runs for its ARM and DSP sources and its card cases", () => {
+  for (const path of ["tools/patch/recording_writer.s", "tools/patch/recording_reader.py", "tools/patch/recording_runtime.s", "tools/patch/recording_ui.s", "tools/patch/recording_dsp.py", "data/patches/native-recording-dsp.json", "tools/patch/recording_ui_synth.s", "tools/emu/recording_cases.py"]) {
+    assert.deepEqual(scope([path]), ["player_cases", "recording_cases"], path);
+  }
+  for (const path of ["tools/patch/player.s", "tools/patch/player.py", "tools/patch/player_none.s", "tools/emu/player_cases.py"]) {
+    assert.deepEqual(scope([path]), ["player_cases"], path);
+  }
+  for (const path of ["tools/patch/blue_resampling_dsp.s", "data/patches/blue-resampling-dsp-synth.json", "tools/patch/script_resample.s"]) {
+    assert.deepEqual(scope([path]), ["blue_resampling_cases", "recording_cases"], path);
+  }
 });
 
 test("the ESX-1's own files start its check, and no case and no check of the Electribe 2", () => {

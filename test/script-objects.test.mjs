@@ -167,6 +167,8 @@ test("the bases of the table are the ones script_objects.s knows by number", () 
   assert.equal(Number(objects.match(/^\.equ OBJ_FLAGS2_INVERT, (0x[0-9A-Fa-f]+)/m)[1]), FLAGS2_INVERT);
   assert.equal(Number(objects.match(/^\.equ STATE_POWER_SAVE, (\d+)/m)[1]), STATE_WORDS.powerSave);
   assert.equal(STATE_WORDS.idle, STATE_WORDS.powerSave + 1, "objects_state_own reads the stage for the word after powerSave");
+  assert.equal(Number(objects.match(/^\.equ STATE_RECORD, (\d+)/m)[1]), STATE_WORDS.recordRunning);
+  assert.deepEqual([STATE_WORDS.recordSeconds, STATE_WORDS.recordGaps], [STATE_WORDS.recordRunning + 1, STATE_WORDS.recordRunning + 2], "objects_state_record reads them in this order");
 });
 
 test("a plugin sets a page and the simulated device keeps it inside the range", () => {
@@ -469,4 +471,16 @@ test("a plugin sets the three tube pages and the simulated device keeps them ins
   ${tube} = 1; ${drive} = v; ${asym} = 0;
   korg.store.set(3, ${tube}); korg.store.set(4, ${drive}); korg.store.set(5, ${asym}); korg.store.set(6, korg.system.repairs); });`);
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => stored(device, i)), [0, 5, 4, 1, 7, 0, 1]);
+});
+
+test("korg.record.running, seconds and gaps need API 42, are read only and read the simulator's 0", () => {
+  const leaves = ["korg.record.running", "korg.record.seconds", "korg.record.gaps"].map(path => OBJECT_BY_PATH.get(path));
+  assert.deepEqual(leaves.map(o => [o.id, o.base, o.offset, o.factory, o.write, o.since]),
+    [[70, "state", 7, 0, false, 42], [71, "state", 8, 0, false, 42], [72, "state", 9, 0, false, 42]]);
+  for (const o of leaves) {
+    assert.equal(decodeBlob(build(`korg.onEvent("ready", () => { let v = ${o.path}; });`)).header.apiVersion, 42, o.path);
+    assert.match(refused(`korg.onEvent("ready", () => { ${o.path} = 1; });`), new RegExp(o.path.replace(/\./g, "\\.")));
+  }
+  const device = run(`korg.onEvent("ready", () => { korg.store.set(0, korg.record.running); korg.store.set(1, korg.record.seconds); korg.store.set(2, korg.record.gaps); });`);
+  assert.deepEqual([0, 1, 2].map(i => stored(device, i)), [0, 0, 0]);
 });

@@ -144,6 +144,14 @@ FILE_OTHER = 0x80000000         # bit 31 of a FILE offset: ORIGINAL.BIN instead 
 FILE_SAMPLE = 0x40000000        # bit 30 of a FILE offset: the sample file Sample/e2sSample.all, with bit 31 as well Sample/e2sSample.tmp
 FILE_FX = 0x60000000            # bits 30 and 29 of a FILE offset: the effect collection KORG/blechtribe/Presets/e2sFx.all
 FX_LIMIT = 0x500000             # offset plus length of a FILE write of e2sFx.all: 255 + 255 + 72 entries with their longest text (src/fx-collection.mjs MAX_FILE)
+FILE_REC = 0xE0000000           # bits 31, 30 and 29 of a FILE READ offset: a take in SD:Recordings (number in the length word), read only
+REC_AT = 0xC01F5800             # the recordings' code: free (FF) in the 128 KiB kept for code (docs/patcher.md), right in front of BOOT_AT
+REC_END = 0xC01F5C00
+REC_FILE = 11                   # which file of file_path: the take REC_NUM (sel_file never makes 11, its 9 is the bits of FILE_REC)
+REC_NUM = 0xC019F6F0            # the number of the take a FILE READ reads, for its path
+REC_MAX = 9999                  # REC0001.WAV to REC9999.WAV (tools/patch/recording_writer.s)
+NATIVE_RECORDING = 0xC018FCC4   # the native recording's public state (tools/patch/script_hooks.py, recording_runtime.py PUBLIC_FIELDS)
+NR_MAGIC, NR_CONTEXT, NR_NUMBER = 0x3152434E, 4, 28   # its marker, the context of a running take (0 when none), the number it writes
 FILE_FX_BIT = 0x20000000        # bit 29 of a FILE offset: with bit 30 e2sFx.all (FILE_FX), without it no file
 SAMPLE_LIMIT = 0x10000000       # offset plus length of a FILE command on the sample file (256 MiB)
 COPY_MAX = 0x40000              # bytes one FILE COPY or FILE CRC works on
@@ -177,9 +185,9 @@ FUNC_INFO, FUNC_READ, FUNC_BEGIN, FUNC_DATA, FUNC_FLASH, FUNC_FREAD, FUNC_FBEGIN
 FUNC_COPY, FUNC_DELETE, FUNC_CRC, FUNC_STREAM, FUNC_LIST, FUNC_SLOT, FUNC_TRANSFER = 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77
 REPLY_INFO, REPLY_READ, REPLY_BEGIN, REPLY_DATA, REPLY_FLASH, REPLY_FREAD, REPLY_FBEGIN, REPLY_EXEC = 0x68, 0x69, 0x6A, 0x6B, 0x6C, 0x6D, 0x6E, 0x70
 REPLY_COPY, REPLY_DELETE, REPLY_CRC, REPLY_LIST, REPLY_SLOT, REPLY_TRANSFER = 0x79, 0x7A, 0x7B, 0x7D, 0x7E, 0x7F
-STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE = 0, 1, 2, 3, 4, 5, 6
+STATUS_OK, STATUS_BAD_CRC, STATUS_REFUSED, STATUS_RANGE, STATUS_FLASH, STATUS_VERIFY, STATUS_FILE, STATUS_BUSY = 0, 1, 2, 3, 4, 5, 6, 7
 PROTOCOL_VERSION = 1
-FLAGS = 0x3FBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER (bit 10 is FLAG_DEV_ON)
+FLAGS = 0x7FBFF                 # bit 0 read, bit 1 write, bit 2 CRC-32, bit 3 FLASH READ (read only, no flash write exists), bit 4 the update file, bit 5 plugin files, bit 6 EXEC, bit 7 the sample file (FILE COPY, DELETE, CRC), bit 8 e2sFx.all is read, bit 9 DEV MODE, bit 11 e2sFx.all is written, bit 12 requests may be sent ahead, bit 13 the firmware files of the boot menu, bit 14 FX SLOT, bit 15 the Media files, bit 16 the stub buffer takes WRITE and EXEC, bit 17 TRANSFER, bit 18 the recordings are read (bit 10 is FLAG_DEV_ON)
 FLAG_FX_READ = 0x100            # FILE READ knows bit 29 (FILE_FX); the blue Electribe 2 does not set it, its FLAG_FX_WRITE says the same
 FLAG_DEV = 0x200                # the build has DEV MODE (the Sampler's BLECH menu); FLAG_DEV_ON, set in INFO at run time, says it is on
 FLAG_DEV_ON = 0x400
@@ -189,6 +197,7 @@ FLAG_BOOT_FILES = 0x2000        # PLUGIN BEGIN with bit 31 writes and deletes KO
 FLAG_FX_SLOT = 0x4000           # FX SLOT (0x76) grows the effect menus on request
 FLAG_MEDIA_FILES = 0x8000       # PLUGIN BEGIN with bit 30 writes and deletes KORG/blechtribe/Media/<name>.bmp or .blla, FOLDER LIST lists Media; on the blue too, whose start reads Media/splash.bmp
 FLAG_STUB = 0x10000             # WRITE and EXEC reach the stub buffer (EXEC_START): the keys from the computer; set on every build, missing in a synth BLECH from before, whose table opened nothing there
+FLAG_REC = 0x40000              # FILE READ reads the takes in SD:Recordings and lists them (FILE_REC)
 FLAG_TRANSFER = 0x20000         # TRANSFER (0x77) takes the total of a file write, for the percent of the box on the display (tools/patch/script_transfer.s)
 STREAM_MAX = 8                  # blocks one FILE READ STREAM answers; not in INFO, whose reply stays 24 bytes for the tools that unpack it whole
 DEV = True                      # False on the blue Electribe 2: its menu has no DEV MODE page, so its code is left out
@@ -444,13 +453,15 @@ media_name:
     b bn_unlink
 
 ; file_path for 7 and up: 8 e2sFx.all (path_copy copies it), {BOOT_FILE} the boot menu's folder, {MEDIA_BMP} and {MEDIA_BLLA} SD:KORG/blechtribe/Media/<FILE_NAME>
-; with .bmp or .blla. Touches r0 to r3.
+; with .bmp or .blla, {REC_FILE} a take of the native recording (rec_path, which touches r12 too). Touches r0 to r3.
 path_high:
     cmp r0, #8
     ldreq r1, =fx_name
     beq path_copy
     cmp r0, #{BOOT_FILE}
     beq boot_path
+    cmp r0, #{REC_FILE}
+    beq rec_path
 media_path:
     ldr r1, =media_prefix
     ldr r2, =media_bmp
@@ -696,6 +707,13 @@ def source():
 .equ COPY_MAX, {COPY_MAX:#x}
 .equ COPY_CHUNK, {COPY_CHUNK:#x}
 .equ FILE_FIL2, {FILE_FIL2:#x}
+.equ REC_NUM, {REC_NUM:#x}
+.equ REC_MAX, {REC_MAX}
+.equ NATIVE_RECORDING, {NATIVE_RECORDING:#x}
+.equ NR_MAGIC, {NR_MAGIC:#x}
+.equ NR_CONTEXT, {NR_CONTEXT}
+.equ NR_NUMBER, {NR_NUMBER}
+.equ REC_FILE, {REC_FILE}
 .equ S_MODE, {S_MODE}
 .equ FLASH_MAX, {FLASH_MAX:#x}
 .equ FLASH_LIMIT, {FLASH_LIMIT:#x}
@@ -1367,6 +1385,8 @@ fread_go:
     str r9, [r6, #S_SLEN]
     bl sel_file                 ; which file, the offset into r8
     mov r11, r5
+    cmp r11, #9
+    beq rec_fread               ; bits 31, 30 and 29: a take in SD:Recordings
     mov r4, #{STATUS_RANGE}
     mov r5, #0
     ldr r3, =MAX_BLOCK
@@ -1379,11 +1399,13 @@ fread_go:
     ldrhs r2, =SAMPLE_LIMIT
     cmp r3, r2
     bhi fread_failed
+fread_file:
     mov r0, r8
     mov r1, r9
     mov r2, r11
     mov r10, r9                 ; the length asked for: S_REQ may hold the next request by the time the card has answered
     bl file_read_back
+fread_back:
     mov r4, r0
     ldr r5, =FILE_FIL
     ldr r5, [r5, #FIL_SIZE]
@@ -1821,6 +1843,9 @@ upload_crc_args:
 ; r1 = the offset; r0 = 0 when the word names no sample file. Touches r0 and r1.
 sel_decode:
     bic r1, r0, #0xC0000000
+    tst r0, #{FILE_FX_BIT}       ; with bit 29 it is e2sFx.all or a take, never a sample file
+    movne r0, #0
+    bxne lr
     tst r0, #{FILE_SAMPLE}
     moveq r0, #0
     bxeq lr
@@ -2109,7 +2134,7 @@ fcrc_reply:
 ; r0 = which: FILE_PATH = the update's folder (the firmware's own function, as the update builds it) + "System/SYSTEM.VSB", or
 ; "System/ORIGINAL.BIN" for 1, "Sample/e2sSample.all" for 3 and "Sample/e2sSample.tmp" for 4; for 2 the plugin file
 ; SD:KORG/blechtribe/Plugin/<FILE_NAME>.blech, for 8 the effect collection the start loads, SD:KORG/blechtribe/Presets/e2sFx.all
-; (tools/patch/fx_card.s). Keeps r4 to r11.
+; (tools/patch/fx_card.s), for REC_FILE the take REC_NUM, SD:Recordings/REC<4 digits>.WAV (FILE READ only). Keeps r4 to r11.
 file_path:
     cmp r0, #2
     beq plugin_path
@@ -2169,23 +2194,6 @@ pp_suffix:
     cmp r3, #0
     bne pp_suffix
     bx lr
-; f_mkdir of every folder on the way to the file in FILE_PATH, cut at each "/" in place; an existing one answers FR_EXIST.
-make_folders:
-    push {{r4, lr}}
-    ldr r4, =FILE_PATH
-mf_next:
-    ldrb r0, [r4], #1
-    cmp r0, #0
-    popeq {{r4, pc}}
-    cmp r0, #0x2F
-    bne mf_next
-    mov r0, #0
-    strb r0, [r4, #-1]
-    ldr r0, =FILE_PATH
-    bl FS_MKDIR
-    mov r0, #0x2F
-    strb r0, [r4, #-1]
-    b mf_next
 plugin_prefix:
     .asciz "SD:KORG/blechtribe/Plugin/"
 plugin_suffix:
@@ -2203,6 +2211,221 @@ sample_tmp_name:
 .pool
 {fast_code()}
 {boot_code()}
+
+; The takes of the native recording, read only, and make_folders. A fifth section, in front of the boot menu's: the others have no room left.
+.org {REC_AT:#x}
+; FILE READ with bits 31, 30 and 29 of the offset: the rest of the offset counts in 8 bytes (takes reach 4 GiB), the length word
+; carries the take's number in bits 16 and up. Number 1 to REC_MAX reads SD:Recordings/REC<number>.WAV like the update file, with
+; STATUS_BUSY for the take being written; number 0 reads the list of the folder instead, 8 bytes per take: its number (bit 31 set
+; while it is being written) and its size, offset and length in whole entries. The file size of the answer is the list's.
+rec_fread:
+    mov r0, #0
+    str r0, [r6, #S_STREAM]      ; a take is read one block a request: FILE READ STREAM would count the next offset in bytes
+    ldr r8, [r6, #S_SOFF]
+    bic r8, r8, #0xE0000000
+    mov r8, r8, lsl #3
+    ldr r9, [r6, #S_SLEN]
+    mov r10, r9, lsr #16
+    bic r9, r9, #0xFF000000
+    bic r9, r9, #0x00FF0000      ; the length alone
+    mov r4, #{STATUS_RANGE}
+    mov r5, #0
+    ldr r3, =MAX_BLOCK
+    cmp r9, r3
+    bhi fread_failed
+    adds r3, r8, r9
+    bcs fread_failed
+    ldr r3, =REC_MAX
+    cmp r10, r3
+    bhi fread_failed
+    cmp r10, #0
+    beq rec_list
+    mov r0, r10
+    bl rec_busy
+    cmp r0, #0
+    movne r4, #{STATUS_BUSY}
+    bne fread_failed
+    ldr r0, =REC_NUM
+    str r10, [r0]
+    mov r11, #{REC_FILE}
+    b fread_file
+
+; r0 = a take's number -> r0 = 1 while a take runs and the number is the one it writes or above (the writer counts up from the
+; published number, recording_writer.s rec_open_next), else 0. Clobbers r1 to r3.
+rec_busy:
+    ldr r1, =NATIVE_RECORDING
+    ldr r2, [r1]
+    ldr r3, =NR_MAGIC
+    cmp r2, r3
+    bne rb_idle
+    ldr r2, [r1, #NR_CONTEXT]
+    cmp r2, #0
+    beq rb_idle
+    ldr r2, [r1, #NR_NUMBER]
+    cmp r0, r2
+    movhs r0, #1
+    bxhs lr
+rb_idle:
+    mov r0, #0
+    bx lr
+
+; The list: SD:Recordings read with the firmware's f_opendir and f_readdir, the folder object in FILE_FIL, the file info in
+; FILE_FIL2 (short names: REC0001.WAV is one), every entry named REC<4 digits>.WAV but REC0000 counted.
+rec_list:
+    tst r9, #7
+    bne fread_failed
+    ldr r0, =FILE_FIL2
+    mov r1, #0
+    str r1, [r0, #0x18]          ; no long name
+    str r1, [r0, #0x1C]
+    ldr r0, =FILE_FIL
+    ldr r1, =rec_folder
+    ldr r12, =FS_OPENDIR
+    blx r12
+    cmp r0, #0
+    bne rl_failed
+    ldr r10, =BUF_END
+    sub r10, r10, r9
+    bic r10, r10, #3             ; where the answer takes the bytes from (do_fread)
+    mov r4, #0                   ; bytes of the list so far (r7 is the port)
+rl_next:
+    ldr r0, =FILE_FIL
+    ldr r1, =FILE_FIL2
+    ldr r12, =FS_READDIR
+    blx r12
+    cmp r0, #0
+    bne rl_close_failed
+    ldr r1, =FILE_FIL2
+    ldrb r0, [r1, #9]
+    cmp r0, #0
+    beq rl_end
+    add r1, r1, #9
+    ldr r2, =rec_pattern
+    mov r3, #0
+rl_char:
+    ldrb r12, [r2], #1
+    ldrb r0, [r1], #1
+    cmp r12, #0x23               ; "#": a digit
+    bne rl_fixed
+    sub r0, r0, #0x30
+    cmp r0, #9
+    bhi rl_next
+    add r3, r3, r3, lsl #2
+    add r3, r0, r3, lsl #1
+    b rl_char
+rl_fixed:
+    cmp r0, r12
+    bne rl_next
+    cmp r12, #0
+    bne rl_char
+    cmp r3, #0
+    beq rl_next
+    subs r5, r4, r8              ; its place in the window asked for
+    blo rl_count
+    cmp r5, r9
+    bhs rl_count
+    add r5, r10, r5
+    mov r11, r3
+    mov r0, r3
+    bl rec_busy
+    orr r0, r11, r0, lsl #31
+    ldr r1, =FILE_FIL2
+    ldr r1, [r1]                 ; the size in the file info
+    stmia r5, {{r0, r1}}
+rl_count:
+    add r4, r4, #8
+    b rl_next
+rl_end:
+    ldr r0, =FILE_FIL
+    ldr r12, =FS_CLOSEDIR
+    blx r12
+    subs r0, r4, r8
+    movlo r0, #0
+    cmp r0, r9
+    movhi r0, r9
+    ldr r1, =FILE_BR
+    str r0, [r1]
+    ldr r1, =FILE_FIL
+    str r4, [r1, #FIL_SIZE]
+    mov r10, r9                  ; the length asked for, from which the answer finds the bytes (do_fread)
+    mov r0, #0
+    b fread_back
+rl_close_failed:
+    ldr r1, =FILE_FR
+    str r0, [r1]
+    ldr r0, =FILE_FIL
+    ldr r12, =FS_CLOSEDIR
+    blx r12
+    b rl_status
+rl_failed:
+    ldr r1, =FILE_FR
+    str r0, [r1]
+rl_status:
+    mov r4, #{STATUS_FILE}
+    mov r5, #0
+    b fread_failed
+
+; file_path for {REC_FILE}: SD:Recordings/REC<REC_NUM in four digits>.WAV, the path recording_writer.s gives a take. Keeps r4 to r11.
+rec_path:
+    ldr r0, =FILE_PATH
+    ldr r1, =rec_prefix
+rp_prefix:
+    ldrb r3, [r1], #1
+    cmp r3, #0
+    strbne r3, [r0], #1
+    bne rp_prefix
+    ldr r1, =REC_NUM
+    ldr r1, [r1]
+    ldr r2, =rec_places
+rp_place:
+    ldr r3, [r2], #4
+    mov r12, #0x30
+rp_digit:
+    cmp r1, r3
+    subhs r1, r1, r3
+    addhs r12, r12, #1
+    bhs rp_digit
+    strb r12, [r0], #1
+    cmp r3, #1
+    bne rp_place
+    ldr r1, =rec_suffix
+rp_suffix:
+    ldrb r3, [r1], #1
+    strb r3, [r0], #1
+    cmp r3, #0
+    bne rp_suffix
+    bx lr
+; f_mkdir of every folder on the way to the file in FILE_PATH, cut at each "/" in place; an existing one answers FR_EXIST.
+make_folders:
+    push {{r4, lr}}
+    ldr r4, =FILE_PATH
+mf_next:
+    ldrb r0, [r4], #1
+    cmp r0, #0
+    popeq {{r4, pc}}
+    cmp r0, #0x2F
+    bne mf_next
+    mov r0, #0
+    strb r0, [r4, #-1]
+    ldr r0, =FILE_PATH
+    bl FS_MKDIR
+    mov r0, #0x2F
+    strb r0, [r4, #-1]
+    b mf_next
+.align 4
+rec_places:
+    .word 1000, 100, 10, 1
+rec_folder:
+    .asciz "SD:Recordings"
+rec_prefix:
+    .asciz "SD:Recordings/REC"
+rec_suffix:
+    .asciz ".WAV"
+rec_pattern:
+    .asciz "REC####.WAV"
+.align 4
+.pool
+
 """
 
 
@@ -2245,28 +2468,35 @@ def use_build(build, ref=None, vsb=None):
 
 def build_code():
     code = arm.assemble(source())
-    (at, data), _, _, _ = code.sections
+    (at, data), _, _, _, _ = code.sections
     return at, data, code.symbols
 
 
 def build_sample_code():
     """The second section: the sample file commands."""
     code = arm.assemble(source())
-    _, (at, data), _, _ = code.sections
+    _, (at, data), _, _, _ = code.sections
     return at, data
 
 
 def build_fast_code():
     """The third section: the 7-bit packing and the CRC-32."""
     code = arm.assemble(source())
-    _, _, (at, data), _ = code.sections
+    _, _, (at, data), _, _ = code.sections
     return at, data
 
 
 def build_boot_code():
     """The fourth section: the firmware files of the boot menu."""
     code = arm.assemble(source())
-    _, _, _, (at, data) = code.sections
+    _, _, _, (at, data), _ = code.sections
+    return at, data
+
+
+def build_rec_code():
+    """The fifth section: FILE READ of the takes in SD:Recordings."""
+    code = arm.assemble(source())
+    _, _, _, _, (at, data) = code.sections
     return at, data
 
 
@@ -2294,6 +2524,9 @@ def build_patch(vsb, table, build):
         raise SystemExit(f"the firmware files of the boot menu are {len(boot_bytes):#x} bytes, room for {BOOT_END - BOOT_AT:#x}")
     if len(table) % 4 or TABLE_AT + len(table) > CODE3_AT:
         raise SystemExit(f"the table is {len(table)} bytes, room for {CODE3_AT - TABLE_AT}")
+    rec_at, rec_code = build_rec_code()
+    if rec_at != REC_AT or rec_at + len(rec_code) > REC_END:
+        raise SystemExit(f"the recordings' code is {len(rec_code):#x} bytes, room for {REC_END - REC_AT:#x}")
     if BUF_END - BUF < BUFFER_REQUIRED:
         raise SystemExit("the buffer is too small for the largest block packed in place")
 
@@ -2321,6 +2554,8 @@ def build_patch(vsb, table, build):
              "note": "BLECH SysEx: the two hooks, the CRC-32, the packing, the range check and the commands"},
             {"file": file_offset(SAMPLE_AT), "bytes": sample_code.hex(), "expect": free(SAMPLE_AT, len(sample_code)),
              "note": "BLECH SysEx: FILE COPY, FILE DELETE and FILE CRC on the sample file, the paths of the FILE commands and their helpers"},
+            {"file": file_offset(REC_AT), "bytes": rec_code.hex(), "expect": free(REC_AT, len(rec_code)),
+             "note": "BLECH SysEx: FILE READ of the takes in SD:Recordings and their list, read only"},
             {"file": file_offset(TABLE_AT), "bytes": bytes(table).hex(), "expect": free(TABLE_AT, len(table)),
              "note": "the protection table, cut from data/protected.mjs by src/sysex-table.mjs"},
             {"file": file_offset(CODE3_AT), "bytes": fast_code_bytes.hex(), "expect": free(CODE3_AT, len(fast_code_bytes)),
@@ -2375,6 +2610,8 @@ def main():
         print(f"section {fast_at:#x} + {len(fast_bytes):#x} bytes, room for {CODE3_END - CODE3_AT:#x}")
         boot_at, boot_bytes = build_boot_code()
         print(f"section {boot_at:#x} + {len(boot_bytes):#x} bytes, room for {BOOT_END - BOOT_AT:#x}")
+        rec_at, rec_code = build_rec_code()
+        print(f"section {rec_at:#x} + {len(rec_code):#x} bytes, room for {REC_END - REC_AT:#x}")
         for name, addr in sorted(symbols.items(), key=lambda kv: kv[1]):
             print(f"  {addr:#010x} {name}")
     text = json.dumps(patch, indent=1) + "\n"

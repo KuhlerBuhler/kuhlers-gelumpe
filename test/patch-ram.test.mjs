@@ -27,6 +27,19 @@ const hex = n => `0x${n.toString(16).toUpperCase()}`;
 const IMAGE = PROTECTED.regions.find(r => r.id === "firmware-image");
 const where = { free: [...FREE_RUNS, ...HIGH_RUNS], regions: PROTECTED.regions, window: PROTECTED.ram.window, image: IMAGE };
 
+// On the blue one DSP block serves RESAMPLING and the recording (blue-resampling-dsp-synth).
+test("native recording DSP boot data fits both red patch sets, the blue set has its one block for resampling and recording", () => {
+  for (const build of BUILDS) {
+    const set = chosen(build);
+    assert.ok(set.some(patch => patch.id === "native-recording-dsp"), build);
+    assert.deepEqual(checkRam(set), [], build);
+    assert.deepEqual(checkRamPlacement(set, { ...where, free: [...freeRunsOf(build), ...HIGH_RUNS] }), [], build);
+  }
+  const synth = read("data/patches/blech-synth.json").patches.map(read);
+  assert.deepEqual(synth.filter(patch => patch.dspRam?.some(area => area.at === "0x01F12000")).map(patch => patch.id), ["blue-resampling-dsp"]);
+  assert.deepEqual(checkRam(synth), []);
+});
+
 const dspArea = (at, length, extra = {}) => ({ at: hex(at), length, what: "DSP buffer", source: "test:BUFFER", ...extra });
 const dspPatch = (id, areas) => ({ id, changes: [], dspRam: areas });
 const checkDsp = patches => {

@@ -16,6 +16,7 @@
     ["assets/blechy/sprites", "assets/blechy/sprites"],
     ["data/script/font.mjs", "data/script"],
     ["tools/patch/*.s", "tools/patch"],
+    ["tools/patch/recording_dsp.py", "tools/patch"],
     ["tools/patch/ifx_quiet_dsp-code.json", "tools/patch"],
     ["tools/patch/spectrum", "tools/patch/spectrum"]
   ],

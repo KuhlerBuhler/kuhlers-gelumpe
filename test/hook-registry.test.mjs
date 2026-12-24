@@ -168,6 +168,13 @@ test("the built splash editor and MFX 2 patch the own firmware together", { skip
   assert.deepEqual(res.dependencies, []);
 });
 
+test("the recording worker uses the native CommandTask site on both hardware builds", () => {
+  for (const site of [0xC002A628, 0xC0027898]) {
+    const p = { ...patch("recorder", hook(`0x${site.toString(16)}`, "command-task", "after", false, "call")), builds: [site === 0xC0027898 ? "synth" : "stock"] };
+    assert.equal(checkHooks([p]).ok, true);
+  }
+});
+
 // ---- the ESX-1's OS: the device follows from builds, its chains are data/hooks-esx.mjs -----------------------------------
 const KEY_INIT = "0x0C0CB69C";
 const esxHook = (site = KEY_INIT, chain = "start") => ({ site, kind: "literal", chain, position: "after", swallow: false });

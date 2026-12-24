@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 from tools.dsp import dsp_extract
 from tools.patch import blue_resampling_dsp as rec
+from tools.patch import recording_dsp as red
+from tools.patch import recording_reader
 from tools.patch import script_hooks
 from tools.patch import user_samples as us
 
@@ -83,6 +85,19 @@ class BlueResamplingDspTests(unittest.TestCase):
         self.assertEqual(len(line), 32)                     # one cache line, the ARM writes it whole
         self.assertEqual(struct.unpack_from('<I', line, rec.MAGIC_ADDRESS - rec.STATE)[0], rec.MAGIC)
         self.assertEqual(struct.unpack_from('<II', line, rec.POS - rec.STATE), (0, 0))    # no take before the ARM starts one
+        self.assertEqual(struct.unpack_from('<I', line, rec.RECORD_MAGIC_ADDRESS - rec.STATE)[0], rec.RECORD_MAGIC)
+
+    def test_resampling_and_recording_share_the_line_without_a_word_in_common(self):
+        self.assertEqual(rec.RECORD_MAGIC, red.MAGIC)
+        resampling = {rec.MAGIC_ADDRESS, rec.POS, rec.END}
+        # what the recording's reader writes: the four words at STATE at its start, the enable word at its end (recording_reader.s)
+        written = {rec.STATE + 4 * i for i in range(4)}
+        self.assertIn(rec.RECORD_ENABLE, written)
+        self.assertFalse((written | {rec.RECORD_MAGIC_ADDRESS}) & resampling)
+        text = recording_reader.source('synth')
+        equ = {m.group(1): int(m.group(2), 16) for m in re.finditer(r'^\.equ (RR_\w+), (0x[0-9a-f]+)', text, re.M)}
+        self.assertEqual((equ['RR_TAP_STATE'], equ['RR_CAPTURE'], equ['RR_ENABLE'], equ['RR_MAGIC_ADDRESS'], equ['RR_MAGIC']),
+                         (rec.STATE, rec.CAPTURE, rec.RECORD_ENABLE, rec.RECORD_MAGIC_ADDRESS, rec.RECORD_MAGIC))
 
     def test_the_arm_side_uses_the_same_control_line(self):
         self.assertEqual((us.REC_LINE, us.REC_MAGIC), (rec.STATE, rec.MAGIC))

@@ -129,17 +129,22 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3760,
+        "length": 3768,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1676,
+        "length": 1632,
         "size": 1712
+      },
+      "rec": {
+        "at": "0xC01F5800",
+        "length": 808,
+        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1584,
+        "length": 1320,
         "size": 1680
       },
       "code3": {
@@ -149,7 +154,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1020,
         "size": 1024
       },
       "state": {
@@ -174,13 +179,18 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3684,
+        "length": 3692,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1676,
+        "length": 1632,
         "size": 1712
+      },
+      "rec": {
+        "at": "0xC01F5800",
+        "length": 808,
+        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
@@ -194,7 +204,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1020,
         "size": 1024
       },
       "state": {
@@ -219,17 +229,22 @@
       ],
       "code": {
         "at": "0xC0172100",
-        "length": 3760,
+        "length": 3768,
         "size": 3840
       },
       "sample": {
         "at": "0xC017B950",
-        "length": 1676,
+        "length": 1632,
         "size": 1712
+      },
+      "rec": {
+        "at": "0xC01F5800",
+        "length": 808,
+        "size": 1024
       },
       "table": {
         "at": "0xC0173800",
-        "length": 1576,
+        "length": 1300,
         "size": 1584
       },
       "code3": {
@@ -239,7 +254,7 @@
       },
       "boot": {
         "at": "0xC01F5C00",
-        "length": 1012,
+        "length": 1020,
         "size": 1024
       },
       "state": {
@@ -307,6 +322,27 @@
         "at": "0xC018AF00",
         "length": 64,
         "size": 64
+      }
+    },
+    "data/patches/dsp-sender-synth.json": {
+      "builds": [
+        "synth"
+      ],
+      "code": {
+        "at": "0xC01DC000",
+        "length": 744,
+        "size": 768
+      }
+    },
+    "data/patches/dsp-sender.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "code": {
+        "at": "0xC01DC000",
+        "length": 768,
+        "size": 768
       }
     },
     "data/patches/egg-sample-stock.json": {
@@ -409,12 +445,12 @@
         "size": 20032
       },
       "code": {
-        "at": "0xC013E040",
+        "at": "0xC013E140",
         "length": 11840,
         "size": 11840
       },
       "state_grooves": {
-        "at": "0xC013C100",
+        "at": "0xC013C200",
         "length": 8000,
         "size": 8000
       }
@@ -651,6 +687,17 @@
         "at": "0xC01A5D00",
         "length": 288,
         "size": 288
+      }
+    },
+    "data/patches/native-recording-dsp.json": {
+      "builds": [
+        "stock",
+        "hacktribe"
+      ],
+      "reserve": {
+        "at": "0xC013C0B0",
+        "length": 316,
+        "size": 336
       }
     },
     "data/patches/note-assistant-synth.json": {
@@ -1080,13 +1127,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114044,
+        "length": 115596,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14700,
+        "length": 14200,
         "size": 14848
+      },
+      "more5": {
+        "at": "0xC01E0000",
+        "length": 12972,
+        "size": 16384
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1215,8 +1267,18 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 400,
-        "size": 400
+        "length": 152,
+        "size": 152
+      },
+      "state_more17": {
+        "at": "0xC018FD5C",
+        "length": 112,
+        "size": 112
+      },
+      "state_more18": {
+        "at": "0xC018FDCC",
+        "length": 136,
+        "size": 136
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1228,7 +1290,7 @@
         "length": 8,
         "size": 8
       },
-      "state_more17": {
+      "state_more19": {
         "at": "0xC018FE54",
         "length": 160,
         "size": 160
@@ -1295,13 +1357,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 105772,
+        "length": 107348,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 9812,
+        "length": 9248,
         "size": 14848
+      },
+      "more5": {
+        "at": "0xC01E0000",
+        "length": 9584,
+        "size": 16384
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1425,8 +1492,23 @@
       },
       "state_more15": {
         "at": "0xC018F730",
-        "length": 1828,
-        "size": 1828
+        "length": 1428,
+        "size": 1428
+      },
+      "state_more16": {
+        "at": "0xC018FCC4",
+        "length": 152,
+        "size": 152
+      },
+      "state_more17": {
+        "at": "0xC018FD5C",
+        "length": 112,
+        "size": 112
+      },
+      "state_more18": {
+        "at": "0xC018FDCC",
+        "length": 136,
+        "size": 136
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1438,7 +1520,7 @@
         "length": 8,
         "size": 8
       },
-      "state_more16": {
+      "state_more19": {
         "at": "0xC018FE54",
         "length": 160,
         "size": 160
@@ -1515,13 +1597,18 @@
       ],
       "more3": {
         "at": "0xC0150300",
-        "length": 114044,
+        "length": 115596,
         "size": 130304
       },
       "more4": {
         "at": "0xC014B400",
-        "length": 14700,
+        "length": 14200,
         "size": 14848
+      },
+      "more5": {
+        "at": "0xC01E0000",
+        "length": 12972,
+        "size": 16384
       },
       "iq_payload": {
         "at": "0xC01D8800",
@@ -1650,8 +1737,18 @@
       },
       "state_more16": {
         "at": "0xC018FCC4",
-        "length": 400,
-        "size": 400
+        "length": 152,
+        "size": 152
+      },
+      "state_more17": {
+        "at": "0xC018FD5C",
+        "length": 112,
+        "size": 112
+      },
+      "state_more18": {
+        "at": "0xC018FDCC",
+        "length": 136,
+        "size": 136
       },
       "state_write_clock": {
         "at": "0xC018FEF4",
@@ -1663,7 +1760,7 @@
         "length": 8,
         "size": 8
       },
-      "state_more17": {
+      "state_more19": {
         "at": "0xC018FE54",
         "length": 160,
         "size": 160

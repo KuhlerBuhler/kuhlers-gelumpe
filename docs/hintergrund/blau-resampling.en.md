@@ -8,7 +8,7 @@ on. German: [blau-resampling.md](blau-resampling.md).
 
 Built for 1.5, checked in the emulator, not yet on a blue Electribe:
 
-1. SHIFT + REC opens RESAMPLING in the BLECH menu, the line shows "PRESS PLAY". REC and PLAY blink as in the red's sampling window. The EDIT keys turn to a second page "Memory": the room of the `[User]` samples used and all of it in MB, for example `0.4/5.3 [MB]` (the red's unit), from the start of the first `[User]` sample to where a recording stops.
+1. SHIFT + REC opens RESAMPLING in the BLECH menu, the line shows "PRESS PLAY". REC and PLAY blink as in the red's sampling window. The EDIT keys turn to "Sampling Source" and to "Memory": the room of the `[User]` samples used and all of it in MB, for example `0.4/5.3 [MB]` (the red's unit), from the start of the first `[User]` sample to where a recording stops. On "Sampling Source" the dial changes between Resampling and RECORD, the [native recording](../native-aufnahme.md) to the card (page in German). SHIFT + REC opens the source chosen last. While one of them runs, the other cannot be chosen.
 2. PLAY starts the pattern and the recording, the display shows "Now Sampling!", under it the length and how much room
    the recording had when it began, such as `2.3s/5.4s`. The second number does not count down. PLAY and REC are lit, as on the red.
 3. STOP ends the recording and the pattern, REC only the recording. After 5.46 s or when the memory is full, the recording
@@ -52,6 +52,10 @@ measured). The ring way also needs a reader that runs every 100 ms; on the red e
 device. So the DSP writes itself. To see words the CPU writes over the host port, the tap invalidates the line first
 (`FLUSHINV`), because `0x01F00000` is cacheable on the DSP.
 
+The whole detour through the own block, with its jumps and the replaced original code, costs 63 cycles per sample when idle
+and during the native recording and 60 while resampling (Korg's section 57, with the block 120 and 117), about 0.6 % of
+the budget. While recording, Korg's command `0x37` adds 14 cycles, source: measurement (QEMU worker).
+
 Tool: `PYTHONPATH=tools/emu tools/emu/.venv/bin/python -m tools.dsp.tap_cycles`.
 
 ## Tap and control line
@@ -62,7 +66,8 @@ Read in `tools/patch/blue_resampling_dsp.py`, `blue_resampling_dsp.s` and `tools
   runs `R1 = (A0 += A1)` and the loads through `[P0++]` itself) and `0xFFA018BA` after the output gain (then
   `R4 = 1; R5 = R0 | R4`). The code sits from `0x01F12000`, as an own DSP boot block behind the last one of the stream.
 - The control line is one cache line at `0x01F12100`: `+8` the mono value, `+16` the marker `BRES` (the DSP code is
-  loaded), `+20` the position, `+24` the end. The DSP writes while the position is below the end; an end of 0 stops the
+  loaded), `+20` the position, `+24` the end, `+28` the marker `NREC` of the native recording. The recording reads the
+  mono value through Korg's command `0x37` and writes only `+0` to `+15`, resampling only the position and the end. The DSP writes while the position is below the end; an end of 0 stops the
   take at once.
 - The DSP's CPLB table makes the control line write-through cacheable, hence `FLUSHINV` before the read. The take itself
   goes below `0x01E00000`, where the DSP caches no data: the voices and the ARM see each value at once.

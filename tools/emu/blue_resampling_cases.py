@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Emulator checks for resampling on the blue (tools/patch/blue_resampling_dsp.py, user_samples.py us_rec_*), with Korg's own
-DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
+"""Emulator checks for resampling on the blue (tools/patch/blue_resampling_dsp.py, user_samples.py us_rec_*) and for the change
+between it and the native recording, which share one DSP block, with Korg's own DSP code in the Blackfin worker (QEMU, tools/emu/blackfin_worker.py).
 
 A pad plays the init oscillator; a take of about half a second is recorded by the DSP tap and written to [User] 1. Checked: the take
 equals the DSP's output (the DSP sends it negated), nothing in the sample window outside the take and its zeros changes, the
@@ -18,6 +18,7 @@ key 127 at its full step (high_key_*), the loop does not hold the pitch back.
     PYTHONPATH=tools/emu:tools/patch tools/emu/.venv/bin/python tools/emu/blue_resampling_cases.py cases --patched NEW.VSB
 """
 import argparse
+import io
 import json
 import math
 import os
@@ -25,6 +26,7 @@ from pathlib import Path
 import struct
 import sys
 import tempfile
+import wave
 
 import unicorn
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
@@ -47,11 +49,13 @@ from sdcard import MemoryMedium, SDCard
 from splash_cases import Dev
 from user_samples_cases import SAMPLE_PATH, SINE, boot_image, card, card_file, entry_of, has_hooks as has_user_samples, last_dsp, \
     sample_file, user, wav
-from tools.patch.script_hooks import PREVIEW as RS_STATE   # script_resample.s:RS_STATE on the synth
+from tools.patch import recording_runtime
+from tools.patch.script_hooks import NATIVE_RECORDING, PREVIEW as RS_STATE, runtime_profile   # PREVIEW: script_resample.s:RS_STATE on the synth
 
 START, STOP, POS, WRITE = spec.CODE2 + 0x18, spec.CODE2 + 0x1C, spec.CODE2 + 0x20, spec.CODE2 + 0x24
 FIRST_SLOT = spec.FIRST_USER     # the file slot a first new sample gets (sample number 501)
-SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT = 10, 0x00, 0x01, 0x02, 0x0E, 0x0D
+KEY_MENU = 0x09
+SHIFT, REC, KEY_STOP, PLAY, KEY_WRITE, KEY_EXIT, KEY_EDIT = 10, 0x00, 0x01, 0x02, 0x0E, 0x0D, 0x0C
 PATTERN_PTR, PART_OSC = 0xC033E6A4, 0x80C
 PATTERN_BYTES = 0x4000
 PARTS, PART_STRIDE, ENGINE_OSC = 0xC0571C4C, 0x110, 0x34   # the sound engine's part objects (0xC0087B60), +0x34 the oscillator a note takes
@@ -278,18 +282,20 @@ def ui_cases(r):
     loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
     take = min(spec.REC_END - nxt, spec.VOICE_MAX)   # a take gets at most what a voice plays
     room = f"/{take * 10 // 96000 // 10}.{take * 10 // 96000 % 10}s"   # rs_seconds: tenths cut
-    # the ready view has a second page with the room of the [User] samples, used and all of it in MB (the red's sampling window
+    # the ready view has the page Sampling Source and a page with the room of the [User] samples, used and all of it in MB (the red's sampling window
     # has Memory in MB); a take runs on the first
     low = min([user(dev, k)["base"] for k in range(1, loaded + 1)] + [nxt])
     mb = lambda n: f"{(n * 10 >> 20) // 10}.{(n * 10 >> 20) % 10}"
     shift_rec(r)
     first_page = (counter(dev), texts_of(dev))
     ready_leds = led_modes(r)
-    dev.press(0x0C, 0.3)
+    dev.press(KEY_EDIT, 0.3)
+    source = (counter(dev), texts_of(dev))
+    dev.press(KEY_EDIT, 0.3)
     memory = (counter(dev), texts_of(dev))
-    dev.press(0x0C, 0.3)
+    dev.press(KEY_EDIT, 0.3)
     wrapped = (counter(dev), texts_of(dev))
-    dev.press(0x0C, 0.3)
+    dev.press(KEY_EDIT, 0.3)
     r.pad(True)
     dev.press(PLAY, 0.2)
     taking = (counter(dev), texts_of(dev)[0])
@@ -300,13 +306,14 @@ def ui_cases(r):
     kept_leds = led_modes(r)
     dev.press(KEY_EXIT, 0.5)
     after_leds = led_modes(r)
-    dev.press(0x09, 0.5)
+    dev.press(KEY_MENU, 0.5)
     menu_after = dev.screen()["number"]
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_memory_page", first_page == ((0, 2), ("RESAMPLING", "PRESS PLAY", ""))
-                     and memory == ((1, 2), ("Memory", f"{mb(nxt - low)}/{mb(spec.REC_END - low)} [MB]", "")) and wrapped == first_page
+    out.append(entry("ui_memory_page", first_page == ((0, 3), ("RESAMPLING", "PRESS PLAY", ""))
+                     and source == ((1, 3), ("Sampling Source", "Resampling", ""))
+                     and memory == ((2, 3), ("Memory", f"{mb(nxt - low)}/{mb(spec.REC_END - low)} [MB]", "")) and wrapped == first_page
                      and taking == ((0, 1), "Now Sampling!") and dev.screen()["number"] == main,
-                     f"ready {first_page}, EDIT {memory}, EDIT again {wrapped}, PLAY on the second page {taking}"))
+                     f"ready {first_page}, EDIT {source}, {memory}, {wrapped}, PLAY on the source page {taking}"))
     # REC and PLAY as the red's sampling (Korg's 0xC008939C): ready both blink (mode 2), a take both lit (its state 11), kept
     # and gone what the transport says (stopped: mode 1, dark)
     out.append(entry("ui_leds", ready_leds[:2] == (2, 2) and taking_leds == (1, 1, 1, 1) and kept_leds == (1, 1, 0, 0)
@@ -379,12 +386,154 @@ def ui_cases(r):
     out.append(entry("ui_full", full[1] == f"{loaded + 1}:(new)" and r.u32(spec.STATE) == loaded
                      and r.u32(spec.STATE + 8) == spec.REC_END - 0x400,
                      f"a take 0x400 bytes before the end: {full[1:]} without STOP, EXIT gives the room back"))
-    # without the DSP's marker SHIFT + REC stays the firmware's
+    # without the resampling's marker SHIFT + REC opens RECORD (its view shows source_cases' last recording), without the recording's too it stays the firmware's
     r.port.backend.write(spec.REC_LINE + spec.REC_MARK, bytes(4))
     r.m.uc.mem_write(RS_STATE, b"\xff")
     shift_rec(r)
+    record = texts_of(dev)[:2]
+    dev.turn(-1, 0.3)
+    stays = texts_of(dev)[:2]
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("ui_record_only", record == stays and record[1] == "REC0002" and rs()[0] == 2,
+                     f"no resampling marker: SHIFT + REC {record}, dial left {stays}, RESAMPLING off ({rs()[0]})"))
+    r.m.uc.mem_write(runtime_profile("synth").actions["NR_TAP_MARK"], bytes(4))
+    shift_rec(r)
     out.append(entry("ui_stock", dev.screen()["number"] == main and rs()[0] == 2,
                      f"no marker: SHIFT + REC leaves screen {dev.screen()['number']}, RESAMPLING off ({rs()[0]})"))
+    return out
+
+
+def recorded(r, number):
+    """/Recordings/RECnnnn.WAV -> ((channels, rate, bytes a sample), its values), or (None, ())."""
+    data = card_file(r.card, f"/Recordings/REC{number:04d}.WAV")
+    if not data:
+        return None, ()
+    with wave.open(io.BytesIO(data)) as w:
+        n = w.getnframes()
+        return (w.getnchannels(), w.getframerate(), w.getsampwidth()), struct.unpack(f"<{n}h", w.readframes(n))
+
+
+def output_fit(values, tx):
+    """The best correlation of a stretch of `values` with the DSP's output (sent negated: -1 is the same sound)."""
+    part = values[4000:4800]
+    return min((correlation(part, tx[k:k + len(part)]) for k in range(0, max(1, min(len(tx) - len(part), 14400)))), default=0.0)
+
+
+def source_cases(r, osc):
+    """The page Sampling Source: the dial between Resampling and RECORD, a recording, a resampling take after it and a recording
+    after that, each with the DSP's output in it; the other source cannot be chosen while one runs. Part 1 plays the oscillator
+    `osc` meanwhile, which sounds as long as the pad is held."""
+    out, dev = [], r.dev
+    own = engine_oscs(r)[0]
+    r.encoder(fx.SAMPLE_ENCODER, osc - own)
+    main = dev.screen()["number"]
+    field = lambda name: r.u32(NATIVE_RECORDING + recording_runtime.PUBLIC_FIELDS[name])
+    step = lambda: r.m.uc.mem_read(RS_STATE + 2, 1)[0]
+    control = lambda: r.port.backend.read(spec.REC_LINE, 32)
+    page = lambda: (counter(dev), texts_of(dev)[:2])
+    resampling, record = ((1, 3), ("Sampling Source", "Resampling")), ("Sampling Source", "RECORD")
+
+    def turned(by):
+        dev.turn(by, 0.3)
+        return page()
+
+    def record_take(during=None):
+        """PLAY in the RECORD view with the pad held, STOP after half a second -> (it ran, the DSP's output, during())."""
+        r.pad(True)
+        first = r.frame()
+        dev.press(PLAY, 0.1)
+        ran = field("PHASE") == 1
+        seen = during() if during else None
+        r.run(0.4)
+        dev.press(KEY_STOP, 0.3)
+        r.pad(False)
+        for _ in range(20):
+            if field("PHASE") == 0:
+                break
+            r.run(0.05)
+        return ran, [(a + b) / 2 for a, b in r.frames(first, r.frame())], seen
+
+    def recording_entry(name, number, ran, tx, extra=True, more=""):
+        shape, values = recorded(r, number)
+        fit = output_fit(values, tx) if len(values) > 4800 else 0.0
+        out.append(entry(name, ran and shape == (1, 48000, 2) and max(map(abs, values), default=0) > 1000 and fit < -0.9999 and field("ERROR") == 0 and field("GAPS") == 0 and extra,
+                         f"REC{number:04d}.WAV {shape}, {len(values)} frames, peak {max(map(abs, values), default=0)}, correlation with the "
+                         f"DSP's output {fit:.6f}, error {field('ERROR')}, gaps {field('GAPS')}{more}"))
+
+    loaded, nxt = r.u32(spec.STATE), r.u32(spec.STATE + 8)
+    shift_rec(r)
+    dev.press(KEY_EDIT, 0.3)
+    at_first = page()
+    down = turned(-1)
+    right, further = turned(1), turned(1)
+    back = turned(-1)
+    again = turned(1)
+    out.append(entry("source_dial", at_first == down == back == resampling and right == further == again and right[1] == record,
+                     f"EDIT {at_first}, dial left {down}, right {right}, right {further}, left {back}, right {again}"))
+    before = control()[16:]
+    ran, tx, _ = record_take()
+    recording_entry("source_record", 1, ran, tx, control()[16:] == before and (r.u32(spec.STATE), r.u32(spec.STATE + 8)) == (loaded, nxt),
+                    f", resampling's words {control()[16:].hex()} (before {before.hex()})")
+
+    # SHIFT + REC opens the source chosen last; resampling after a recording
+    shift_rec(r)
+    kept_choice = texts_of(dev)
+    chosen = turned(-1)
+    r.pad(True)
+    first = r.frame()
+    dev.press(PLAY, 0.2)
+    running = step()
+    shift_rec(r)
+    still = step(), field("PHASE"), field("SETUP"), texts_of(dev)[0]
+    if step() == 1:                 # REC ends a take that runs, with SHIFT or not
+        dev.press(KEY_STOP, 0.4)
+    r.pad(False)
+    tx = [(a + b) / 2 for a, b in r.frames(first, r.frame())]
+    base, size = r.u32(spec.RT + spec.RT_TAKE), r.u32(spec.RT + spec.RT_TAKEB)
+    values = struct.unpack(f"<{size // 2}h", r.port.backend.read(base, size)) if step() == 2 else ()
+    fit = output_fit(values, tx) if len(values) > 4800 else 0.0
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("source_resampling_after_record", kept_choice[1].startswith("REC") and chosen == resampling and running == 1
+                     and base == nxt and max(map(abs, values), default=0) > 1000 and fit < -0.9999 and (r.u32(spec.STATE), r.u32(spec.STATE + 8)) == (loaded, nxt),
+                     f"SHIFT + REC {kept_choice}, dial left {chosen}, PLAY step {running}; {size} bytes at {base:#x}, peak "
+                     f"{max(map(abs, values), default=0)}, correlation with the DSP's output {fit:.6f}"))
+    out.append(entry("source_no_record_while_resampling", still[0] == 2 and still[1] == still[2] == 0 and still[3] == "RESAMPLING",
+                     f"SHIFT + REC during a take ends it and stays in RESAMPLING: step, recording phase, setup, title {still}"))
+
+    # a recording after resampling, looked at while it runs: the dial does not leave it
+    shift_rec(r)
+    opened = texts_of(dev)
+    dev.press(KEY_EDIT, 0.3)
+    chosen, selected = turned(1), field("SELECTED")
+
+    def look():
+        shift_rec(r)
+        a = texts_of(dev)[0]
+        return a, turned(-1)[1][0], field("PHASE"), step(), field("SELECTED")
+    ran, tx, seen = record_take(look)
+    # the RECORD view shows the last recording until the next one starts
+    recording_entry("source_record_after_resampling", 2, ran and opened[0] == "RESAMPLING" and selected == 1
+                    and chosen[1][1] == "REC0001", tx, more=f"; SHIFT + REC {opened}, dial right {chosen}")
+    out.append(entry("source_no_resampling_while_recording", seen[0].startswith("REC ") and seen[1].startswith("REC ") and seen[2:] == (1, 0, 1),
+                     f"SHIFT + REC while it records {seen[0]!r}, dial left {seen[1]!r}, phase, step, source {seen[2:]}"))
+    # MENU after the RECORD view opens the firmware's menu, as after RESAMPLING (ui_menu_after_exit)
+    if dev.screen()["number"] == main:
+        shift_rec(r)
+    view, setup = dev.screen()["number"], field("SETUP")
+    dev.press(KEY_EXIT, 0.5)
+    left_to = dev.screen()["number"]
+    dev.press(KEY_MENU, 0.5)
+    menu_after = dev.screen()["number"]
+    dev.press(KEY_EXIT, 0.5)
+    out.append(entry("source_menu_after_record", view == RS_SCREEN and setup == 1 and left_to == main and menu_after not in (main, RS_SCREEN),
+                     f"RECORD's view: screen {view}, setup {setup}, EXIT: screen {left_to}, MENU: screen {menu_after} (view {RS_SCREEN}, main {main})"))
+    # the choice back, for the cases behind
+    shift_rec(r)
+    left = turned(-1)
+    dev.press(KEY_EXIT, 0.5)
+    r.encoder(fx.SAMPLE_ENCODER, own - osc)
+    out.append(entry("source_back", left == resampling and dev.screen()["number"] == main and not r.m.asserts,
+                     f"dial left {left}, EXIT: screen {dev.screen()['number']} (main {main}), assertions {r.m.asserts}"))
     return out
 
 
@@ -483,6 +632,7 @@ def cases(payload, worker=None):
                              and r.u32(spec.STATE + 8) == kept_next,
                              f"start {voice_start} at {kept_next:#x}: END {voice_end:#x}, want {kept_next + spec.VOICE_MAX:#x} "
                              f"(window end {spec.REC_END:#x})"))
+            out += source_cases(r, osc)
             out.append(transfer_case(r))
             out += ui_cases(r)   # last: its stock case takes the DSP's marker away
         finally:

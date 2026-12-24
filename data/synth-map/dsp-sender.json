@@ -1,0 +1,16 @@
+{
+ "entries": [
+  {"from": "0xC00146B8", "to": "0xC000FF74", "kind": "code", "why": "add fp, sp, #4, the sender's second instruction; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC00146BC", "to": "0xC000FF78", "kind": "code", "why": "sub sp, sp, #0x28, the sender's third instruction; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC00145F0", "to": "0xC000FEAC", "kind": "code", "why": "the ready test the sender calls four times (bl at 0xC00146F8, synth 0xC000FFB4): three calls, the last one reads IN_DATA67 0x01E26098 bit 1 in both"},
+  {"from": "0xC00146F8", "to": "0xC000FFB4", "kind": "code", "why": "bl to the ready test in W1; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC0014710", "to": "0xC000FFCC", "kind": "code", "why": "ldrh r3, [r3] of the status poll in W2; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC00147A8", "to": "0xC0010064", "kind": "code", "why": "bl to the ready test in W3; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC00147C0", "to": "0xC001007C", "kind": "code", "why": "ldrh r3, [r3] of the status poll in W3; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC0014810", "to": "0xC00100CC", "kind": "code", "why": "bl to the ready test in W4; Korg's DSP host-port sender (Sampler 0xC00146B4, synth 0xC000FF70): the 0x1D8 bytes read in both, equal but for branch offsets"},
+  {"from": "0xC0014558", "to": "0xC000FE14", "kind": "code", "why": "the first of the host port helpers in front of the sender (data, status and control register, ready test, wait), the same six functions in both"},
+  {"from": "0xC001198C", "to": "0xC000DBDC", "kind": "code", "why": "the first call of the ready test: returns the GPIO object (pool word 0xC031BB20 in both)"},
+  {"from": "0xC0016568", "to": "0xC0011E24", "kind": "code", "why": "the second call of the ready test: returns the GPIO base 0x01E26000 in both"},
+  {"from": "0xC001716C", "to": "0xC0012A28", "kind": "code", "why": "the third call of the ready test: ldr r3, [r3, #0x98], and bit 1, in both"}
+ ]
+}

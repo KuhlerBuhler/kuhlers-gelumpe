@@ -128,6 +128,7 @@ Insert- und Master-Effekte, zweite Stufe, Pegel und der DSP selbst.
 - [Hacktribes Master-Effekte auf der roten 2.02 (17.11.)](2026-11-17-hacktribe-master-rot.md)
 - [Natives Aufnehmen und Abspielen: Master-Abgriff im DSP, Kartenrate, RAM, blau, offline](2026-11-17-native-aufnahme.md)
 - [Time Stretch: offline auf dem ARM, live im DSP](2026-11-17-time-stretch.md)
+- [DSP-Sender mit weniger Befehlen: gleiche Buszugriffe, ARM-Last beim Spielen und Aufnehmen, im Emulator](2026-11-29-dsp-sender.md)
 - [DSP-SDRAM: Belegung, Grenzprüfung und geprüfte Kandidaten](2026-11-20-dsp-sdram-freiraum.md)
 - [Röhrenkurve statt Soft-Clipper am Ausgang, im QEMU-DSP-Kern und im Emulator](2026-11-20-roehrenkurve.md)
 - [DSP-SDRAM am roten Gerät: zwei vollständige Lesevergleiche](2026-11-22-dsp-sdram-am-geraet.md)

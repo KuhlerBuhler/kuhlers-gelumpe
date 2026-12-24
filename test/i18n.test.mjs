@@ -39,6 +39,7 @@ const KEYED = [
   "src/pattern.mjs",
   "src/sample-file.mjs",
   "src/usb-sample-file.mjs",
+  "src/recordings.mjs",
   "src/usb-update.mjs",
   "src/firmware.mjs",
   "data/script/presets.mjs",
@@ -139,6 +140,8 @@ const ALLOWED = {
     "PART COMMON", "FILTER", "MODULATION", "EFFECT", "ARPEGGIATOR", "DRUM PART", "KEYBOARD PART", "STRETCH PART",
     "STOP/CANCEL", "PART COMMON MOTION SEQ", "EFFECT MOTION SEQ", "FILTER TYPE", "MODULATION TYPE", "MODULATION DEST",
   ],
+  // The folder the native recording writes its takes to.
+  "src/recordings.mjs": ["Recordings"],
   // The default name of a sample as the device writes it.
   "sampleset.mjs": ["Sample{}"],
   "samples.mjs": ["Sample{}"],
