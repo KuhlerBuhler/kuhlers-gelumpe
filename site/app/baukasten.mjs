@@ -5,7 +5,7 @@
  * collection e2sFx.all for the card (src/fx-collection.mjs). Single ones go out as .e2fx v2 files (src/fx-v2.mjs).
  * Needs no firmware until the export.
  */
-import { el } from "./fields.mjs";
+import { el, fileAccept } from "./fields.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { track } from "./analytics.mjs";
@@ -848,7 +848,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (preset.kind === "mod") openMod(preset, id); else openFx(preset, id);
     return true;
   }
-  const importInput = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-bk-open", accept: ".e2fx,.json,.VSB,.vsb", tabIndex: -1 });
+  const importInput = el("input", { type: "file", className: "cee-visually-hidden", id: "cee-bk-open", accept: fileAccept(".e2fx,.VSB,.vsb", ".json"), tabIndex: -1 });
   importInput.setAttribute("aria-label", t("bk.create.import"));
   importInput.addEventListener("change", async () => {
     const file = importInput.files?.[0];
@@ -942,7 +942,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   });
   const firmwareSwitch = el("div", { className: "ui-segmented cee-bk-firmware-switch", role: "radiogroup", id: "cee-bk-firmware" }, firmwareTabs);
   firmwareSwitch.setAttribute("aria-label", t("bk.device"));
-  const firmwareInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-bk-firmware-file", accept: ".zip,.VSB,.vsb" });
+  const firmwareInput = el("input", { type: "file", className: "ui-dropzone-input", id: "cee-bk-firmware-file", accept: fileAccept(".VSB,.vsb") });
   const firmwareFiles = el("span", { className: "ui-dropzone-files" });
   const firmwareDrop = el("label", { className: "ui-dropzone" }, [
     firmwareInput,
