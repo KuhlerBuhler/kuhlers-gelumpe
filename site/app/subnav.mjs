@@ -1,6 +1,7 @@
 /**
  * The sidebar's order: its groups with their headings, and the options of a page as sub-items of its entry, shown only
- * while that page is open. A page without options adds nothing and its entry stays a single line.
+ * while that page is open. A page without options adds nothing and its entry stays a single line. A sub-item can be a page
+ * with options of its own (Splash Screen in the Studio): they open right below it.
  */
 import { el } from "./fields.mjs";
 import { icon } from "./icons.mjs";
@@ -8,12 +9,11 @@ import { t } from "./i18n.mjs";
 
 /**
  * The groups from top to bottom. A string is the id of a tab in index.html (the tabs stand there in this order, for the
- * keyboard); an entry with `soon` is a page that is not built yet, listed but not to be opened.
+ * keyboard; a hidden one, splash and anim, is a sub-item of the Studio); an entry with `soon` is a page that is not built yet, listed but not to be opened.
  */
 export const GROUPS = [
   { title: "nav.groupWelcome", items: ["start", "features", "rescue"] },
-  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "card", { soon: "recordings", title: "nav.recordings", icon: "rec" }, { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
-  { title: "nav.groupDesign", items: ["splash", "anim", { soon: "font", title: "nav.font", icon: "type" }, { soon: "theme", title: "nav.theme", icon: "palette" }] },
+  { title: "nav.groupDevice", items: ["patcher", "emu", "scripts", "baukasten", "splash", "anim", "card", { soon: "recordings", title: "nav.recordings", icon: "rec" }, { soon: "backups", title: "nav.backups", icon: "archive" }, "accessories"] },
   { title: "nav.groupSamples", items: [
     { soon: "sample-catalog", title: "plugins.page.catalog", icon: "grid" }, "sampleset", { soon: "stems", title: "nav.stems", icon: "layers" },
     { soon: "bpm", title: "nav.bpm", icon: "gauge" }, { soon: "sample-editor", title: "plugins.page.editor", icon: "scissors" }, { soon: "sample-ai", title: "nav.sampleAi", icon: "sparkles" },
@@ -24,6 +24,8 @@ export const GROUPS = [
 export function subnav() {
   let current = null;
   const hosts = new Map();
+  // Each entry's list of sub-pages: its buttons by page id, and the sub-page it says is open.
+  const lists = new Map();
   // Pages without an entry of their own that open under another entry's sub-items (Changelogs under Firmware Patcher).
   const owners = new Map();
   // A tablist holds tabs only: the headings, the entries to come and the options sit beside it in the same flex column
@@ -56,7 +58,19 @@ export function subnav() {
 
   const show = () => {
     const open = owners.get(current) ?? current;
-    for (const [tab, node] of hosts) node.hidden = tab !== open;
+    for (const [tab, node] of hosts) {
+      node.hidden = tab !== current && tab !== open;
+      const parent = lists.get(owners.get(tab))?.buttons.get(tab);
+      if (parent && parent.nextSibling !== node) { node.style.order = ""; parent.after(node); }
+    }
+    for (const [tab, list] of lists) {
+      const at = tab === open && list.buttons.has(current) ? current : list.open;
+      for (const [page, button] of list.buttons) {
+        // With options of its own below it, the open one of those carries the mark.
+        button.toggleAttribute("aria-current", page === at && !hosts.has(page));
+        button.toggleAttribute("data-active", page === at && hosts.has(page));
+      }
+    }
     for (const tab of new Set(owners.values())) document.getElementById(`cee-tab-${tab}`).toggleAttribute("data-active", tab === open && tab !== current);
     // ui.tabs leaves only the open page's tab in the Tab order; when that one is hidden, its entry stands in for it.
     if (!document.getElementById(`cee-tab-${current}`)?.hidden) return;
@@ -87,18 +101,18 @@ export function subnav() {
       for (const page of owns) owners.set(page, tab);
       const list = el("div", { className: "cee-nav-pages", id, role: "group" });
       list.setAttribute("aria-label", label);
-      const buttons = items.map(item => {
+      const buttons = new Map(items.map(item => {
         const button = el("button", { type: "button", className: "cee-nav-subitem", id: `cee-${tab}-page-${item.id}` }, [item.icon ? icon(item.icon) : null, el("span", { textContent: item.title })]);
         button.dataset.page = item.id;
         button.addEventListener("click", () => pick(item.id));
-        return button;
-      });
-      list.append(...buttons);
+        return [item.id, button];
+      }));
+      list.append(...buttons.values());
       host(tab).append(list);
+      const state = { buttons, open: null };
+      lists.set(tab, state);
       show();
-      return {
-        select(open) { for (const b of buttons) b.toggleAttribute("aria-current", b.dataset.page === open); },
-      };
+      return { select(open) { state.open = open; show(); } };
     },
     /** Pages reached by a link only (Über das Projekt): `tab` stays marked while one of them is open. */
     owns(tab, pages) { for (const page of pages) owners.set(page, tab); },

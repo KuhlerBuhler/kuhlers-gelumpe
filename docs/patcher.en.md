@@ -94,8 +94,8 @@ All of them apply together. The page applies them in the browser, and the result
 
 ### Which firmware you can start from
 
-The page starts with three questions before the four steps: "Which Electribe do you have?" (blue, red, grey, black; a fifth card below, the ESX-1, leads to its own way, see
-[esx-patcher.md](esx-patcher.md#die-seite-patcher), German),
+The page starts with four questions before the four steps; a click on a card leads straight to the next one: "Which Electribe do you have?" (Electribe 2 or ESX-1; the ESX-1 leads to its own way, see
+[esx-patcher.md](esx-patcher.md#die-seite-patcher), German), "What color is your Electribe 2?" (blue, red, grey, black),
 "Which firmware runs on it?" (Original, Hacktribe, BLECHTRIBE, BLECHTRIBE + Hacktribe) and "What do you want?" with the
 goals that can be reached from there (`goalsFor` in `src/patcher.mjs`). From the original: BLECHTRIBE or BLECHTRIBE +
 Hacktribe. From Hacktribe: also back to the original. With BLECHTRIBE already on it, the same BLECHTRIBE (with or

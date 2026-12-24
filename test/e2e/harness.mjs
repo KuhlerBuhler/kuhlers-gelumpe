@@ -133,13 +133,23 @@ const WAYS = {
   settings: ["#cee-account-button", "#cee-account-menu-settings"],
   "own-plugins": ["#cee-tab-scripts", "#cee-scripts-page-catalog", "#cee-plugins-mine"],
   "plugin-docs": ["#cee-tab-scripts", "#cee-scripts-page-editor", "#cee-docs-open"],
-  "own-fx": ["#cee-tab-baukasten", "#cee-bk-tab-fx", "#cee-bk-mine"],
-  "own-mod": ["#cee-tab-baukasten", "#cee-bk-tab-mod", "#cee-bk-mine"],
+  splash: ["#cee-tab-baukasten", "#cee-baukasten-page-splash"],
+  anim: ["#cee-tab-baukasten", "#cee-baukasten-page-anim"],
+  "own-ifx": ["#cee-tab-baukasten", "#cee-studio-card-ifx .ui-card-link"],
+  "own-mfx": ["#cee-tab-baukasten", "#cee-studio-card-mfx .ui-card-link"],
+  "own-mod": ["#cee-tab-baukasten", "#cee-studio-card-mod .ui-card-link"],
+  "ifx-presets": ["#cee-tab-baukasten", "#cee-studio-card-ifx .ui-card-link", "#cee-bk-from-presets"],
+  "mfx-presets": ["#cee-tab-baukasten", "#cee-studio-card-mfx .ui-card-link", "#cee-bk-from-presets"],
+  "mod-presets": ["#cee-tab-baukasten", "#cee-studio-card-mod .ui-card-link", "#cee-bk-from-presets"],
 };
 
 /** Open a page the way a person does: the sidebar entry, or the switch "Echtes Gerät" in the settings menu. */
 export async function go(page, id) {
-  if (WAYS[id]) { for (const step of WAYS[id]) await page.click(step); return; }
+  if (WAYS[id]) {
+    for (const step of WAYS[id]) await page.click(step);
+    if (id === "splash" || id === "anim") await page.locator(`#cee-area-${id}`).waitFor();   // these change the address, the page follows
+    return;
+  }
   if (id !== "device") {
     if (id === "emu" && await page.locator("#cee-mode").isVisible()) {
       if (await page.locator("#cee-mode-switch").isChecked()) await flipMode(page);

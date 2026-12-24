@@ -188,6 +188,7 @@
 /* Zurück at the left, the rest at the right, on both ways (patcher-esx.mjs has its own ids). */
 .cee-patch-nav > :not(#cee-patch-back, #cee-patch-esx-back) { margin-left: auto; }
 
+.cee-patch-nav[hidden],
 .cee-patch-nav > [hidden] { display: none; }
 
 .cee-patch-plan {
@@ -303,18 +304,14 @@
   display: none;
 }
 
-/* Four devices: two per row, one per row on a narrow window. */
+/* Two models, then four cases: two per row, one per row on a narrow window. */
+#cee-patch-wiz-models,
 #cee-patch-wiz-devices {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-/* The ESX-1 is no Electribe 2: its card takes a row of its own under the four, drawn in the tone of its case
-   (app.css, [data-device="esx"]); its way is patcher-esx.mjs. */
-#cee-patch-wiz-devices > li:has(> [data-device="esx"]) {
-  grid-column: 1 / -1;
-}
-
 @media (max-width: 720px) {
+  #cee-patch-wiz-models,
   #cee-patch-wiz-devices {
     grid-template-columns: 1fr;
   }

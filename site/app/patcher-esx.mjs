@@ -78,8 +78,8 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   const way = el("ol", { className: "cee-patch-way", id: "cee-patch-esx-way" });
   way.setAttribute("aria-label", t("patcher.way"));
 
-  // The goal: BLECH-ESX, or Korg's OS back; a card only chooses, Weiter goes on.
-  const goalGroup = choiceGroup("cee-patch-esx-goals", t("patcher.wiz.goal"));
+  // The goal: BLECH-ESX, or Korg's OS back; a card chooses and goes on.
+  const goalGroup = choiceGroup("cee-patch-esx-goals", t("patcher.wiz.goal"), { leads: true });
   goalGroup.replaceChildren(...goalsFor(null, "esx").map(({ id }) => choiceCard(`cee-patch-esx-goal-${id}`, id, cardText(...GOALS[id]), pickGoal)));
   const goalPanel = el("div", { className: "cee-patch-panel", id: "cee-patch-esx-goal", tabIndex: -1 }, [
     el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), goalGroup,
@@ -226,9 +226,9 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   }
 
   function pickGoal(value) {
-    if (allowed(flow).busy || value === goal) return;
-    goal = value;
-    anew();
+    if (allowed(flow).busy) return;
+    if (value !== goal) { goal = value; anew(); }
+    goTo(0);
   }
 
   function pickSource(value) {
@@ -477,8 +477,9 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     planList.replaceChildren(...planItems().map(p => el("li", { textContent: t(p.label) })));
 
     back.disabled = can.busy;
-    next.hidden = !inGoal && (view === 3 || (view === 2 && reach() < 3));
-    next.disabled = inGoal ? !goal : can.busy || taking > 0 || (view >= reach() && !loadsKorg());
+    // the goal's cards go on by themselves; back on that page Weiter keeps the goal
+    next.hidden = inGoal ? !goal : view === 3 || (view === 2 && reach() < 3);
+    next.disabled = !inGoal && (can.busy || taking > 0 || (view >= reach() && !loadsKorg()));
     run.hidden = inGoal || view !== 2;
     run.disabled = !can.patch || (patchSource === "latest" ? !hasSet() : !ownPatch) || (testChoice === "none" && !consent.checked);
     run.textContent = t(flow.phase === "failed" || flow.phase === "passed" || flow.phase === "downloaded" ? "patcher.run.again" : testChoice === "none" ? "patcher.run.untested" : "patcher.run");
