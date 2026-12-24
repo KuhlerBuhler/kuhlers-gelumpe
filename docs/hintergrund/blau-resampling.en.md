@@ -13,7 +13,7 @@ Built for 1.5, checked in the emulator, not yet on a blue Electribe:
    the recording had when it began, such as `2.3s/5.4s`. The second number does not count down. PLAY and REC are lit, as on the red.
 3. STOP ends the recording and the pattern, REC only the recording. After 5.46 s or when the memory is full, the recording
    stops there by itself.
-4. The dial picks the slot `[User] n` from 1 to 499, the line shows `n:` and the name there, such as `1:RES0501`, or `2:(new)`
+4. The dial picks the slot from 501 to 999 as on the red, the line shows it and the name there, such as `501:RES0501`, or `502:(new)`
    for a free one. The first free number is suggested, a used one is replaced.
 5. WRITE saves the recording as `RESnnnn` in `Sample/e2sSample.all`, and it is back after a restart. EXIT throws it away
    and frees the memory. After that MENU opens the menu that was open before SHIFT + REC again, not RESAMPLING.
