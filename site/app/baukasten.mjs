@@ -1309,9 +1309,9 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
     if (shown === "detail") { trail([{ text: t("plugins.page.catalog"), go: () => page("catalog") }, view.name]); return; }
     trail(shown === "editor" ? [t(shelfKind === "mod" ? "bk.page.editorMod" : "bk.page.editor"), ...(name ? [name] : [])] : [shown in MINE ? mineTitle.textContent : t(shown === "export" ? "bk.page.export" : "plugins.page.catalog")]);
   }
-  /** The word "editor" inside a sentence, opening the same page as the sidebar entry. */
+  /** The word "editor" inside a sentence, opening the same page as the sidebar entry. A link, not a button: a button lets the full stop after it wrap onto its own line. */
   function editorLink() {
-    return el("button", { type: "button", className: "cee-text-link cee-bk-editor-link", textContent: t("bk.editor.link"), onclick: () => page("editor") });
+    return el("a", { className: "cee-text-link cee-bk-editor-link", href: "#baukasten", textContent: t("bk.editor.link"), onclick: e => { e.preventDefault(); page("editor"); } });
   }
   function page(id) {
     if (!PAGE_NODES[id]) id = "catalog";

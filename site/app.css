@@ -4081,15 +4081,8 @@ h5.cee-doc-heading { font-size: var(--text-sm); color: var(--color-text-secondar
   color: var(--color-accent-primary);
 }
 
-/* Buttons that read as words (the breadcrumbs, text links) take no button look from the design, also not on hover; they
-   get underlined like a link. */
-button.cee-text-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-}
-
+/* Buttons that read as words (the breadcrumbs, text links) take no button background on hover from the design; they get
+   underlined like a link. */
 .cee-crumb-link:hover,
 button.cee-text-link:hover {
   background: none;

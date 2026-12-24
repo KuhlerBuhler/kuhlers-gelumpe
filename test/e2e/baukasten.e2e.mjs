@@ -59,8 +59,8 @@ test("the effect catalog filters by category and search, by keyboard too, and fi
   assert.ok(await top("#cee-bk-page-catalog h1") < await top("#cee-bk-tab-fx"), "the switch is below the title");
   assert.equal(await page.locator("#cee-navbar #cee-bk-mine-open").count(), 0, "Meine Effekte is not in the top bar");
   assert.equal(await page.locator("#cee-bk-page-catalog .cee-catalog-head #cee-bk-mine-open").textContent(), "Meine Effekte");
-  const link = await page.locator("#cee-bk-page-catalog .cee-bk-editor-link").evaluate(n => { const c = getComputedStyle(n), p = getComputedStyle(n.parentElement); return [c.borderTopWidth, c.paddingLeft, c.fontSize === p.fontSize]; });
-  assert.deepEqual(link, ["0px", "0px", true], "Editor in the sentence is a link, not a button");
+  const link = await page.locator("#cee-bk-page-catalog .cee-bk-editor-link").evaluate(n => { const c = getComputedStyle(n), p = getComputedStyle(n.parentElement); return [c.display, c.borderTopWidth, c.paddingLeft, c.fontSize === p.fontSize]; });
+  assert.deepEqual(link, ["inline", "0px", "0px", true], "Editor in the sentence is a link, not a button");
 
   // Mehr anzeigen by keyboard: the rest of the group, the focus on the first new card.
   const echo = page.locator("#cee-bk-fx-catalog .cee-catalog-group", { has: page.locator("#cee-bk-fx-catalog-group-Echo") });
