@@ -16,7 +16,7 @@ memory to (L + R) / 2 with the points on the same frame (case_turn_mono, with th
 turns the PCM round in the DSP, the points stay (case_reverse, with the DSP model). DECLICK sits behind REVERSE: a
 note of a sample with it starts, loops and ends on the nearest common zero crossing within 128 frames, else on the quietest
 frame, while the stored points stay (case_declick, with the DSP model, against a reference in Python). The added pages light
-every pad as Korg's pages do, show ORIG against the firmware's snapshot of the sample, and "saved" after WRITE goes 2 s after
+every pad as Korg's pages do, show ORIG while the sample holds the value as stored, also a sample picked later (case_orig_other_sample), and "saved" after WRITE goes 2 s after
 "Working..." (case_look). The synth has no SAMPLE EDIT and no hooks for it.
 
     tools/emu/.venv/bin/python tools/emu/sample_category_cases.py --vsb PATCHED.VSB [--flash FLASH.BIN] [--only case_page,...]
@@ -58,6 +58,7 @@ MANAGER = 0xC03404C0
 CATEGORY_TEXTS = (0xC00A6E06, 0xC00A6E0F, 0xC00A6E1A, 0xC00A6E21, 0xC00A6E29, 0xC00A6E30, 0xC00A6E38, 0xC00A6E41, 0xC00A6E48,
                   0xC00A6E50, 0xC00A6E58, 0xC00A6E5D, 0xC00A6E62, 0xC00A6E68, 0xC00A6E70, 0xC00A6E79, 0xC00A6E80, 0xC00A6E86)
 USER, FACTORY = 500, 100          # display 501, and a factory slot (101) a card sample can take on the Sampler (not on Hacktribe)
+CATEGORY_AT = 18                  # esli: the category
 STEPS_AT = 1168                   # esli: the slice step count; with it a mono sample skips START POINT to LOOP START in SAMPLE EDIT
 LOOP_AT, END_AT, ONE_SHOT_AT = 44, 48, 52   # esli: loop start, end (frames), the one-shot byte
 PLAY = 0xC0362EE8                 # the firmware's play table, 16 bytes a sample index: +14 one-shot
@@ -120,9 +121,9 @@ def in_file(data):
 
 class Edit:
     """A device with a card, on SAMPLE EDIT's first page. The live pattern uses the card's samples, so the sample swap's
-    start loads them (it starts with the live pattern's samples only)."""
+    start loads them (it starts with the live pattern's samples only); with `live` it uses only those slots."""
 
-    def __init__(self, payload, flash, slots=(USER,), data=None, held=0, dsp=False):
+    def __init__(self, payload, flash, slots=(USER,), data=None, held=0, dsp=False, live=None):
         mc.for_build(payload)
         self.payload = payload
         if data is None and slots:
@@ -131,7 +132,7 @@ class Edit:
         self.box.dev = hc.Dev(payload, flash, held)
         self.box.dev.m.adapter = True
         if data is not None:
-            livepattern.name(self.box.dev.m, in_file(data))
+            livepattern.name(self.box.dev.m, in_file(data) if live is None else live)
         if dsp:                   # the model of the DSP listens from power-on, so it holds the PCM the start loads
             self.dsp = DspModel.attach(self.box.dev.m)
         if data is not None:
@@ -833,6 +834,47 @@ def case_look(payload, flash):
             entry("saved_goes_after_2_s", ok_saved and not f.asserts(), dict(write=write, look=look))]
 
 
+def case_orig_other_sample(payload, flash):
+    """The ORIG badge for a sample SELECT SAMPLE's dial picks after SAMPLE EDIT was opened with another one: CATEGORY, ONE SHOT,
+    REVERSE and DECLICK compare with what that sample holds as stored. The third sample is not loaded at the start, the sample
+    swap brings it in; for it Korg's own page START POINT has the badge too."""
+    others = (USER + 1, USER + 2)
+    data = bytearray(looped(hc.bank([USER, *others]), USER))
+    for slot in others:
+        at = esli_of(data, slot)
+        data[at + CATEGORY_AT] = 9
+        data[at + DECLICK_AT] |= 1
+    e = Edit(payload, flash, data=bytes(data), live=[USER, others[0]])
+    found, pages, start = [e.select(USER)], {}, {}
+    e.key("exit")
+    e.key("menu")                 # opened again: the firmware's snapshot is the first sample's
+    for slot in others:
+        found.append(e.select(slot))
+        e.dev.run(2)
+        seen = pages[slot] = {}
+
+        def look(shown, step):
+            seen[shown[2][0]] = (shown[2][1], mc.orig_shown(e.dev), step and (e.turn(step), mc.orig_shown(e.dev), e.turn(-step), mc.orig_shown(e.dev)))
+
+        e.key("edit_next")
+        look(e.key("edit_next"), 1)
+        e.key("edit_next")
+        start[slot] = (e.page(), len(mc.orig_pixels(e.dev)) > 20)
+        for _ in range(3):
+            e.key("edit_prev")
+        e.key("edit_prev")
+        for step in (-1, 0, -1):
+            look(e.key("edit_prev"), step)
+        for _ in range(4):
+            e.key("edit_next")
+    category = lambda n: text_at(payload, CATEGORY_TEXTS[n])
+    expected = {"CATEGORY": (category(9), True, (category(10), False, category(9), True)), "DECLICK": ("ON", True, ("OFF", False, "ON", True)),
+                "REVERSE": ("OFF", True, 0), "ONE SHOT": ("ON", True, ("OFF", False, "ON", True))}
+    return [entry(name, all(found) and pages[slot] == expected and start[slot] == (2, True) and not e.asserts(),
+                  dict(found=found, pages=pages[slot], start=start[slot]))
+            for name, slot in zip(("orig_of_the_picked_sample", "orig_of_a_swapped_in_sample"), others)]
+
+
 def case_factory_slot(payload, flash):
     """A card sample on a factory slot (the Sampler: 101) has the page; on Hacktribe that slot is an oscillator the loader refuses."""
     e = Edit(payload, flash, slots=(FACTORY, USER))
@@ -879,7 +921,7 @@ def case_without(payload, flash):
 
 
 GROUPS = (case_page, case_wheel, case_saved, case_sliced, case_one_shot, case_factory_slot, case_no_sample, case_without, case_turn_mono,
-          case_declick, case_reverse, case_no_save_start, case_look)
+          case_declick, case_reverse, case_no_save_start, case_look, case_orig_other_sample)
 
 
 def group_entries(payload, flash, i):

@@ -23,7 +23,8 @@
 .equ SE_TEXT_STEREO, 0xC00A733C ; "Stereo"
 .equ SE_BUSY, 0xC0345EC4       ; byte: the firmware's SAMPLE EDIT is busy (its WRITE waits for it, as ONE SHOT's does)
 .equ SE_SAVE, 0xC2767E20       ; 1024 bits, a slot the sample swap saves to e2sSample.all (sample_swap.SAVE_REQUESTS)
-.equ SE_SNAP, 0xC0345A2C       ; the firmware's snapshot of SAMPLE EDIT's sample as stored (esli layout): +18 category, +52 one shot
+.equ SE_STORED, 0xC034C7CC     ; the firmware's table of what each slot's sample holds as stored, 16 bytes a slot: +0 START, +4 END,
+                               ; +8 LOOP START, +12 tune, +13 level; ours (se_stored_hook): +14 the category, +15 byte 15 of the play table
 .equ SE_EDITED, 0xC0345A20     ; byte: the firmware's "edited" byte, EXIT gives the snapshot back when it is set (0xC0039420)
 .equ SE_MODE, 0xC0691288       ; the pad mode screen 38's constructor keeps and its destructor sets again (0xC0069F98, 0xC0069440)
 .equ SE_PAD_MODE, 13           ; the pad mode of screen 38: every pad lit, every pad plays the sample
@@ -1014,12 +1015,34 @@ se_frame:
     ldr r0, [r4, #0x20]
     bl menu_show
     pop {r4, pc}
-; The ORIG badge on level 9 (menu_orig_flag, kind 67): 1 when the page shows what the firmware's snapshot of the sample holds, the
-; sample as SAMPLE EDIT opened it or as WRITE stored it (SE_SNAP, the same that EXIT without WRITE gives back), as Korg's pages show
-; it against that snapshot. REVERSE writes its bit into the snapshot with the PCM (se_reverse), so it always shows ORIG; TURN MONO
-; shows no setting. 0 without a sample. Clobbers r1 to r3, r12.
+; Behind the last value 0xC004CC50 puts into the firmware's table of stored values (strb r0, [r6, #0xD]): the category and byte 15
+; of the play table of the same sample go into the two bytes of the entry the firmware leaves free. The firmware fills an entry
+; when a sample is loaded at start or imported and at WRITE, the sample swap when it has loaded one (sample_swap.py:ck_publish).
+; r4 the slot, r6 its entry; ends the firmware's function.
+se_stored_hook:
+    strb r0, [r6, #0xD]
+    ldr r1, =SE_NAMES
+    add r1, r1, r4, lsl #5
+    ldrb r1, [r1, #0x10]
+    strb r1, [r6, #14]
+    mov r0, r4
+    bl 0xC004E4EC
+    mov r0, r0, lsl #16
+    mov r0, r0, lsr #16
+    bl 0xC004E2F0
+    ldr r1, =SE_PLAY
+    add r1, r1, r0, lsl #4
+    ldrb r1, [r1, #15]
+    strb r1, [r6, #15]
+    pop {r3, r4, r5, r6, r7, r8, r9, pc}
+.pool
+se_stored_end:
+; The ORIG badge on level 9 (menu_orig_flag, kind 67): 1 when the page shows what the sample holds as stored (SE_STORED), as Korg's
+; own pages compare theirs. The firmware's snapshot of SAMPLE EDIT (0xC0345A2C) does not serve: it stays with the sample SAMPLE EDIT
+; was opened with when SELECT SAMPLE picks another. REVERSE holds at once, without WRITE, so it always shows ORIG; TURN MONO shows
+; no setting. 0 without a sample. Clobbers r1 to r3, r12.
 se_orig:
-    push {r4, lr}
+    push {r4, r5, r6, lr}
     ldr r0, =MENU_STATE
     ldr r4, [r0, #M_PAGE]
     cmp r4, #SE_MONO
@@ -1027,11 +1050,15 @@ se_orig:
     bl se_slot
     cmp r0, #0
     beq se_orig_no
+    mov r6, r0
+    bl 0xC0035AD8
+    ldr r0, [r0, #0x3FC]
+    ldr r5, =SE_STORED
+    add r5, r5, r0, lsl #4
     cmp r4, #0
     bne se_orig_oneshot
-    ldrb r1, [r0, #0x10]
-    ldr r2, =SE_SNAP
-    ldrb r2, [r2, #18]
+    ldrb r1, [r6, #0x10]
+    ldrb r2, [r5, #14]
     b se_orig_cmp
 se_orig_oneshot:
     cmp r4, #1
@@ -1041,30 +1068,31 @@ se_orig_oneshot:
     cmp r0, #0
     movne r1, #1
     moveq r1, #0
-    ldr r2, =SE_SNAP
-    ldrb r2, [r2, #52]
-    cmp r2, #0
-    movne r2, #1
+    ldr r2, [r5, #4]
+    ldr r3, [r5, #8]
+    cmp r2, r3                      ; one-shot: LOOP START on END POINT
+    moveq r2, #1
+    movne r2, #0
     b se_orig_cmp
 se_orig_bits:
     bl se_row
     cmp r0, #0
     beq se_orig_no
     cmp r4, #SE_REVERSE
-    moveq r3, #2
-    movne r3, #1
+    beq se_orig_yes
     ldrb r1, [r0, #15]
-    and r1, r1, r3
-    ldr r2, =SE_SNAP15
-    ldrb r2, [r2]
-    and r2, r2, r3
+    ldrb r2, [r5, #15]
+    and r1, r1, #1
+    and r2, r2, #1
 se_orig_cmp:
     cmp r1, r2
-    moveq r0, #1
-    popeq {r4, pc}
+    bne se_orig_no
+se_orig_yes:
+    mov r0, #1
+    pop {r4, r5, r6, pc}
 se_orig_no:
     mov r0, #0
-    pop {r4, pc}
+    pop {r4, r5, r6, pc}
 ; Called from the frame hook (UI task, as SAMPLE EDIT's pages): up to DC_ROWS rows from where the last frame stopped; the first
 ; row with DECLICK whose entry is missing or old is computed (dc_update) and ends this frame's look. Clobbers r0 to r3, r12.
 declick_frame:
