@@ -141,7 +141,8 @@ const ALLOWED = {
     "STOP/CANCEL", "PART COMMON MOTION SEQ", "EFFECT MOTION SEQ", "FILTER TYPE", "MODULATION TYPE", "MODULATION DEST",
   ],
   // The default name of a sample as the device writes it.
-  "sampleset.mjs": ["Sample{}"],
+  // The type of a drag that carries files (DataTransfer.types) as well.
+  "sampleset.mjs": ["Sample{}", "Files"],
   "samples.mjs": ["Sample{}"],
   // The type name a drag carries when it holds files (DataTransfer.types).
   "card-files.mjs": ["Files"],

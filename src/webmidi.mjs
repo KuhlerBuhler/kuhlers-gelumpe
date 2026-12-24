@@ -32,17 +32,18 @@ function makePort(id, name, type) {
  *   common reason a device looks like it has no extended commands.
  * @param {number} [opts.latencyMs] how long a reply takes to come back
  * @param {boolean} [opts.hacktribe] answers Hacktribe's commands 0x52 to 0x57
+ * @param {number} [opts.model] 0x23 for Korg's firmware of the blue
  * @param {boolean|number} [opts.blech] answers BLECH's own commands
  * @param {Uint8Array} [opts.flash] the flash the flash reads answer from; without it they get no answer
  * @param {object} [opts.target] where to install; defaults to globalThis.navigator
  */
-export function installWebMidiStub({ image = null, channel = 9, latencyMs = 2, target = null, pattern = null, hacktribe = true, blech = false, card = null, cardFiles = null, flash = null } = {}) {
+export function installWebMidiStub({ image = null, channel = 9, latencyMs = 2, target = null, pattern = null, hacktribe = true, blech = false, card = null, cardFiles = null, flash = null, model } = {}) {
   const nav = target || globalThis.navigator;
   if (!nav) throw new Error("no navigator to install on");
 
   // The simulation writes into its image. Give it a copy, or every dry run
   // would quietly edit the firmware the user loaded.
-  const device = new SimDevice({ image: image ? new VsbImage(image.bytes) : null, channel, pattern, hacktribe, blech, card, cardFiles, flash });
+  const device = new SimDevice({ image: image ? new VsbImage(image.bytes) : null, channel, pattern, hacktribe, blech, card, cardFiles, flash, model });
   const input = makePort("sim-in", PORT_NAME, "input");
   const output = makePort("sim-out", PORT_NAME, "output");
   input.onmidimessage = null;

@@ -66,17 +66,14 @@ export class WheelGovernor {
   }
 }
 
-/**
- * The panel number for a shown value; 127 reaches the top stop, `max`. The Electribe 2's panel sends 0 to 255, the
- * ESX-1's knobs are read by a 10-bit converter, 0 to 1023.
- */
-export const rawOf = (value, max = 255) => (value >= FREE_MAX ? max : value * ((max + 1) / (FREE_MAX + 1)));
+/** The Electribe 2's panel number, 0 to 255, for a shown value; 127 reaches the top stop. */
+export const rawOf = value => (value >= FREE_MAX ? 255 : value * 2);
 
 /** Inside CATCH_UNITS either side of the centre a moving control reads the centre. */
-export function withCatch(position, center = FREE_CENTER, width = CATCH_UNITS) {
-  const v = clamp(Math.round(position), 0, FREE_MAX);
+export function withCatch(position, center = FREE_CENTER, width = CATCH_UNITS, min = 0, max = FREE_MAX) {
+  const v = clamp(Math.round(position), min, max);
   return Math.abs(v - center) <= width ? center : v;
 }
 
 /** Marker angle of a free control in degrees, 0 pointing up. */
-export const angleOfValue = value => (value / FREE_MAX - 0.5) * SWEEP_DEG;
+export const angleOfValue = (value, min = 0, max = FREE_MAX) => ((value - min) / (max - min) - 0.5) * SWEEP_DEG;

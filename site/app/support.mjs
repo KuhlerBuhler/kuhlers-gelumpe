@@ -229,7 +229,7 @@ function maker(root, { id, title, formats, figures, state, textLabel, textMax, p
     draw(canvas, state, figure);
     canvas.dataset.format = state.format;
   };
-  const text = el("textarea", { className: "input", id: `${id}-text`, rows: 2, maxLength: textMax, spellcheck: false, autocomplete: "off", placeholder });
+  const text = el("textarea", { className: "textarea", id: `${id}-text`, rows: 2, maxLength: textMax, spellcheck: false, autocomplete: "off", placeholder });
   text.addEventListener("input", () => { state.text = text.value; render(); });
   const colour = (key, label) => {
     const input = el("input", { type: "color", className: "cee-support-colour", id: `${id}-${key}`, value: state[key] });

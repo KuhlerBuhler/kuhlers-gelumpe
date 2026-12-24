@@ -13,7 +13,7 @@ Was entschieden ist und warum. Gilt, bis hier etwas anderes steht.
 | Unbekannte Felder | Expertenmodus hinter einem Schalter, Änderungen gehen zuerst den flüchtigsten Weg ([Gerätekarte](geraetekarte.md)). |
 | Pattern-Parser | Aus Electribe Studio übernommen, soweit er passt (Container-Werte, Hülle der Einzelpattern-Datei, nur geänderte Felder über die Originalbytes schreiben). Die festen Feld-Konstanten ersetzt die Karte. |
 | Sprache der Oberfläche | Klartext und echte Einheiten, keine Bytes. |
-| Design | Eigenes Design in `site/design/`, unter AGPL veröffentlicht. Der Editor bekommt keine Design-System-Seite. |
+| Design | Eigenes Design in `site/design/`, unter AGPL veröffentlicht. Die Übersicht der Bausteine liegt in `tools/designsystem/` und läuft nur auf dem lokalen Server. |
 | Eigene Patterns und Dateien | Der Editor hat keinen eigenständigen Datei- oder Pattern-Editor. Patterns kommen über die Karte in die Firmware und werden an der emulierten Electribe bedient. Parser und Datenprüfungen bleiben im Kern. |
 | Pattern-Werkzeuge | Die Seite Pattern-Werkzeuge ist kein Pattern-Editor: sie würfelt einen Part in eine Kopie eines vorhandenen Patterns und gibt sie als Datei, als Kopie einer Sicherung oder durch den Türsteher (der Schutz vor falschen Schreibzugriffen, siehe [Glossar](glossary.md#tuersteher)) und Bestätigung ans Gerät. Sie liest dafür eine Sicherung oder Einzeldatei, die der Nutzer auswählt, und verändert sie nie. Der Bereich Patterns bleibt aus der Navigation. |
 

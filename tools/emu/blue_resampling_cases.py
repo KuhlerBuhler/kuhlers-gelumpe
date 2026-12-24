@@ -350,11 +350,11 @@ def ui_cases(r):
         entry("ui_open", opened[0] == ("RESAMPLING", "PRESS PLAY", "") and opened[1] != main,
               f"SHIFT + REC: screen {opened[1]} (main {main}), {opened[0]}"),
         entry("ui_record", running[0] == "Now Sampling!" and running[1].endswith(room) and running[2] == ""
-              and kept == ("RESAMPLING", f"{loaded + 1}:(new)", "") and was_kept and during == loaded,
+              and kept == ("RESAMPLING", f"{loaded + 501}:(new)", "") and was_kept and during == loaded,
               f"PLAY: {running}, STOP: {kept}, kept {was_kept}, [User] {during}"),
         # the firmware draws the third line on the value's row: a text there runs into the value (the tester's photo)
         entry("ui_clean", crowded == [None] * 3, f"ready, running, kept: {crowded}"),
-        entry("ui_dial_write", picked[1:] == ("1:RES0501", "") and dev.screen()["number"] == main and u["base"] == nxt
+        entry("ui_dial_write", picked[1:] == ("501:RES0501", "") and dev.screen()["number"] == main and u["base"] == nxt
               and r.u32(spec.STATE) == loaded and r.u32(spec.RT + spec.RT_TAKEK) == 0,
               f"dial down: {picked[1:]}, WRITE: screen {dev.screen()['number']}, [User] 1 at {u['base']:#x} (take at {nxt:#x}), "
               f"[User] {r.u32(spec.STATE)}"),
@@ -363,7 +363,7 @@ def ui_cases(r):
     nxt = r.u32(spec.STATE + 8)
     _, _, kept = ui_take(r, 0.2, stop=REC)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_exit", kept[1] == f"{loaded + 1}:(new)" and dev.screen()["number"] == main
+    out.append(entry("ui_exit", kept[1] == f"{loaded + 501}:(new)" and dev.screen()["number"] == main
                      and r.u32(spec.STATE) == loaded and r.u32(spec.STATE + 8) == nxt and rs()[2] == 0
                      and engine_oscs(r) == own,
                      f"REC: {kept[1:]}, EXIT: screen {dev.screen()['number']}, [User] {r.u32(spec.STATE)}, "
@@ -376,7 +376,7 @@ def ui_cases(r):
     r.pad(False)
     full = texts_of(dev)
     dev.press(KEY_EXIT, 0.5)
-    out.append(entry("ui_full", full[1] == f"{loaded + 1}:(new)" and r.u32(spec.STATE) == loaded
+    out.append(entry("ui_full", full[1] == f"{loaded + 501}:(new)" and r.u32(spec.STATE) == loaded
                      and r.u32(spec.STATE + 8) == spec.REC_END - 0x400,
                      f"a take 0x400 bytes before the end: {full[1:]} without STOP, EXIT gives the room back"))
     # without the DSP's marker SHIFT + REC stays the firmware's

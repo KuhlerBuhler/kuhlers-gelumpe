@@ -28,6 +28,9 @@ const offers = async (page, name) => {
 };
 const act = async (page, name, what) => (await offers(page, name)).locator(`[data-act=${what}]`).click();
 const make = async (page, what) => { await page.click("#cee-card-new"); await page.locator(`#cee-card-make [data-act=${what}]`).click(); };
+/** The Samples page: the names in its list, and removing the sample on a slot as the page shows it. */
+const sampleNames = page => page.locator(".cee-sf-row .cee-sf-name input").evaluateAll(all => all.map(i => i.value));
+const dropSample = async (page, slot) => { await page.locator(`.cee-sf-table tr[data-slot="${slot - 1}"] .cee-sf-menu-cell button`).click(); await page.getByRole("menuitem", { name: "Entfernen" }).click(); };
 const said = (page, part) => page.locator("#app-toasts .cee-toast", { hasText: part }).first().waitFor();
 const dialog = page => page.locator("dialog[open]").last();
 const answer = (page, label) => dialog(page).getByRole("button", { name: label, exact: true }).click();
@@ -258,27 +261,27 @@ test("what the device lives from is guarded: samples have their page, a firmware
   await samples.locator("[data-act=open]").click();
   assert.equal(await page.locator("#cee-area-sampleset").isVisible(), true);
   await page.locator(".cee-sf-row").first().waitFor();
-  assert.deepEqual(await page.locator(".cee-sf-row .cee-sf-name").allTextContents(), ["Kick", "Snare"]);
+  assert.deepEqual(await sampleNames(page), ["Kick", "Snare"]);
 
   await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
-  await page.click("[data-slot='501']");
+  await dropSample(page, 501);
   await page.click("#cee-tab-card");
   await act(page, "e2sSample.all", "open");
   assert.equal(await page.locator("#cee-sf-job").isVisible(), false);
-  assert.equal(await page.locator(".cee-sf-row[data-state=removed]").count(), 1, "a change that is not written yet stays");
+  assert.deepEqual(await sampleNames(page), ["Snare"], "a change that is not written yet stays");
 });
 
 test("a copy of the sample file opens on the Samples page and is written back to its own place", async () => {
   const COPY = "Backup/e2sSample alt.all";
   const page = await open({ files: { [SAMPLES]: text("samples"), [COPY]: Array.from(file({ 500: "Kick", 501: "Snare" })), "Backup/e2sSample leer.all": text("nothing") }, folder: "Backup" });
   await page.evaluate(b => window.__ceeCard.set("e2sSample.all", Uint8Array.from(b)), Array.from(file({ 500: "Hat" })));
-  const shown = () => page.locator(".cee-sf-row .cee-sf-name").allTextContents();
+  const shown = () => sampleNames(page);
   assert.deepEqual(await (await offers(page, "e2sSample alt.all")).locator("[data-act]").evaluateAll(all => all.map(b => b.dataset.act)), ["open", "download", "rename", "delete"]);
   await page.locator("#cee-card-actions [data-act=open]").click();
   await page.locator("#cee-area-sampleset .cee-sf-row").first().waitFor();
   assert.deepEqual(await shown(), ["Kick", "Snare"]);
   assert.match(await page.locator("#cee-sf-summary").textContent(), /^Backup\/e2sSample alt\.all: 2 Samples/);
-  await page.click("[data-slot='501']");
+  await dropSample(page, 501);
   await page.click("#cee-sf-save");
   assert.match(await dialog(page).textContent(), /Backup\/e2sSample alt\.all auf der Karte speichern/);
   await answer(page, "Schreiben");
@@ -286,7 +289,7 @@ test("a copy of the sample file opens on the Samples page and is written back to
   assert.deepEqual(parseSampleFile(Uint8Array.from(await onCard(page, COPY))).samples.map(s => s.name), ["Snare"]);
   assert.equal(await page.evaluate(() => window.__ceeCard.get("e2sSample.all").length), file({ 500: "Hat" }).length, "the file of the device is left alone");
 
-  await page.click("[data-slot='502']");
+  await dropSample(page, 502);
   await page.click("#cee-tab-card");
   await page.locator("#cee-card-path button").first().click();
   for (const f of ["KORG", "blechtribe", "Sample"]) await press(page, f);
@@ -295,7 +298,7 @@ test("a copy of the sample file opens on the Samples page and is written back to
   assert.equal(await page.locator("#cee-area-card").isVisible(), true, "a change to the copy is not lost without a question");
   await act(page, "e2sSample.all", "open");
   await answer(page, "Verwerfen");
-  await page.waitForFunction(() => [...document.querySelectorAll(".cee-sf-name")].map(n => n.textContent).join() === "Hat");
+  await page.waitForFunction(() => [...document.querySelectorAll(".cee-sf-name input")].map(i => i.value).join() === "Hat");
   await page.locator("#cee-sf-job").waitFor({ state: "hidden" });
 
   await page.click("#cee-tab-card");

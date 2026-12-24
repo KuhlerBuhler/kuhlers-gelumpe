@@ -724,7 +724,7 @@ menu_exit_rs:
     b menu_exit_screen
 
 ; RESAMPLING (72): ready says press PLAY, or PLAY and the room a take may take when user-samples knows it; a running take says so in the title and its length and how long it may get in the value;
-; a kept one "n:" and the sample there now, or that the number is new (script_menu.s:menu_us_pick). The firmware draws the
+; a kept one "501:" and the sample there now, or that the slot is new (script_menu.s:menu_us_pick). The firmware draws the
 ; third line on the value's row from column 28 (script_menu.s:menu_texts), so it stays empty. What user-samples said stands in
 ; place of the value.
 menu_text_rs:

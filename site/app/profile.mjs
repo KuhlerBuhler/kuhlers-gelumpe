@@ -50,7 +50,7 @@ export function openProfileDraft(user, saved, account) {
   }
 
   const bio = el("textarea", { className: "textarea", rows: 4, maxLength: MAX_BIO, value: initial.bio });
-  const visibility = el("select", { className: "input" }, [
+  const visibility = el("select", { className: "select" }, [
     el("option", { value: "private", textContent: t("profile.private") }),
     el("option", { value: "public", textContent: t("profile.public") }),
   ]);
@@ -58,7 +58,7 @@ export function openProfileDraft(user, saved, account) {
   const list = el("ul", { className: "cee-profile-link-list" });
   const add = button("profile.addLink", () => addRow({ title: "", url: "" }).focus());
   const form = el("form", { id: "cee-profile-edit", className: "ui-tabpanel ui-section", tabIndex: 0 });
-  const submit = el("button", { type: "submit", className: "btn primary", textContent: t("common.save") });
+  const submit = el("button", { type: "submit", className: "btn cee-primary", textContent: t("common.save") });
   submit.setAttribute("form", form.id);
   const preview = el("div", { id: "cee-profile-preview", className: "ui-tabpanel ui-section", tabIndex: 0, hidden: true });
   const visitor = el("div", { id: "cee-profile-visitor", className: "ui-tabpanel ui-section", tabIndex: 0, hidden: true });
