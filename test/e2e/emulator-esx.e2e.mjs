@@ -229,7 +229,7 @@ test("esx: the switch in the settings menu shows the Electribe 2 first and the E
   // "NO" centred on line 1: N in cell 3, whose left column is set; cell 0 is a space
   assert.notDeepEqual(await pixel(page, ...dot(0, 3, 0, 0)), await pixel(page, ...dot(0, 0, 0, 0)), "NO FILES on its display");
   assert.equal(esx.seen.firmware, firmware, "nothing went to the service");
-  assert.match(await page.locator("#cee-emu-firmware").textContent(), /Firmware fehlt.*Firmware der ESX-1/s);
+  assert.match(await page.locator("#cee-emu-firmware").textContent(), /Firmware fehlt.*Firmware deiner ESX-1/s);
   await page.keyboard.press("Escape");
   await page.locator("#cee-emu-firmware").waitFor({ state: "hidden" });
 
