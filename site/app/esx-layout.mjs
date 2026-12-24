@@ -47,8 +47,8 @@ export const KNOB_PLACES = {
 };
 
 /** The power switch on the back stands out over the upper edge of the case; its print lies below that edge. */
-export const POWER_PLACE = [1064, -24, 104, 40];
-export const POWER_PRINT_PLACE = [1064, 1, 104, 13];
+export const POWER_PLACE = [1020, -24, 104, 40];
+export const POWER_PRINT_PLACE = [1046, 19, 52, 20];
 export const SCREEN_PLACE = [68, 180, 232, 160];
 /** The pages of a mode, printed above its key. */
 export const pagesPlace = id => [KEY_PLACES[id][0], 380, 84, 72];

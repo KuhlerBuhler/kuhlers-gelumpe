@@ -336,7 +336,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
 
   // Pressed in the switch stays in, as a ballpoint pen does, and the ESX-1 is on.
   const power = holdable(el("button", { type: "button", className: "btn cee-esx-power", id: `${pre}-power`, title: t("panel.esx.power.hint") }, [
-    el("span", { className: "cee-esx-power-well" }, [el("span", { className: "cee-esx-power-cap" }, [icon("power")])]),
+    el("span", { className: "cee-esx-power-well" }, [el("span", { className: "cee-esx-power-cap" })]),
   ]), down => send({ kind: "power", down }));
   power.setAttribute("aria-pressed", "false");
   power.setAttribute("aria-label", t("panel.power"));
@@ -382,7 +382,7 @@ export function esxPanel(send, { prefix = "cee-esx" } = {}) {
         chassis(),
         ...SECTIONS.map(section),
         at(power, ...POWER_PLACE),
-        at(set(el("span", { className: "cee-esx-power-print" }, [shape("switchOut"), "STANDBY", shape("switchIn"), "ON"]), { "aria-hidden": "true" }), ...POWER_PRINT_PLACE),
+        at(set(el("span", { className: "cee-esx-power-print" }, [shape("switchOut"), el("span", { textContent: "STANDBY" }), shape("switchIn"), el("span", { textContent: "ON" })]), { "aria-hidden": "true" }), ...POWER_PRINT_PLACE),
         dummy(A.masterVolume), dummy(A.tubeGain), dummy(A.audioInLevel),
         at(screen, ...SCREEN_PLACE),
         ...["audioInThru", "tempoLock", "bpmScan"].flatMap(id => keyAt(id, { fit: true })), ...keyAt("write"),

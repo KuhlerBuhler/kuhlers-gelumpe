@@ -72,7 +72,6 @@ test("esx: the three files go to the ESX-1's service as BFS, BSS, BDS, the front
   assert.equal(await page.isChecked("#cee-emu-model-esx input"), true, "the switch follows the files");
   assert.equal(await page.locator("#cee-emu-offer").isVisible(), true, "the switched-off display offers the firmware");
   assert.match(await page.locator("#cee-emu-offer").textContent(), /ESX-1/);
-  assert.equal(await page.locator("#cee-esx .cee-esx-power .lucide-power").count(), 1, "the power symbol on the switch");
   assert.equal(await page.getAttribute("#cee-esx-power", "aria-pressed"), "false", "the switch stands out");
   assert.equal(await page.getAttribute("#cee-esx-left", "aria-label"), "Pfeil nach links");
   assert.equal(await page.getAttribute("#cee-esx-right", "aria-label"), "Pfeil nach rechts");
