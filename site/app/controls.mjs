@@ -5,7 +5,7 @@ import { icon } from "./icons.mjs";
 /** A ui-segmented choice; `options` as [value, text, icon?], the first one is chosen. */
 export function segmented(name, options, label) {
   const inputs = options.map(([value], i) => el("input", { type: "radio", name, value, id: `${name}-${value}`, checked: i === 0 }));
-  const node = el("div", { className: "ui-segmented", id: name }, options.map(([, text, glyph], i) => el("label", { className: "ui-segmented-option" }, [inputs[i], el("span", {}, [glyph ? icon(glyph) : null, text])])));
+  const node = el("div", { className: "ui-segmented", id: name }, options.map(([, text, glyph], i) => el("label", { className: "ui-segmented-option", title: glyph ? text : "" }, [inputs[i], el("span", {}, glyph ? [icon(glyph), el("span", { textContent: text })] : text)])));
   node.setAttribute("role", "radiogroup");
   node.setAttribute("aria-label", label);
   return { node, inputs, value: () => inputs.find(i => i.checked)?.value };

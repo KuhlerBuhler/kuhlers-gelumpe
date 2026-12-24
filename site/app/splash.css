@@ -54,7 +54,7 @@
   line-height: 1.6;
 }
 
-/* The drawing board (pixel-editor.mjs): the tools, below them the pixels as wide as there is room. */
+/* The drawing board (pixel-editor.mjs): undo and the clipboard, the pixels as wide as there is room, below them the tools. */
 .cee-draw {
   display: flex;
   flex-direction: column;
@@ -68,22 +68,61 @@
   gap: var(--space-2);
 }
 
-.cee-draw-undo {
+/* On a low window the board leaves room for the tools below it. */
+:is(.cee-draw-bar, .cee-draw-stage) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 110svh;
+}
+
+:is(.cee-draw-bar, .cee-anim-pager) {
   display: flex;
+  align-items: center;
   gap: var(--space-2);
 }
 
-.cee-draw-tools > .actions {
-  margin: 0;
+:is(.cee-draw-bar, .cee-anim-pager) > .btn.icon {
+  width: var(--control-target-min);
+  height: var(--control-target-min);
 }
 
+.cee-draw-bar > :nth-child(2) {
+  margin-right: auto;
+}
+
+/* On a phone the tools are only their symbols, so that all of them stand in one row under the board. */
 @media (max-width: 640px) {
-  .cee-draw-tools > .actions {
-    flex: 1 1 100%;
+  .cee-draw-kinds {
+    display: flex;
+    width: auto;
+    flex-wrap: nowrap;
   }
 
-  .cee-draw-tools > .actions > .btn:first-child {
-    flex-basis: 100%;
+  .cee-draw-kinds > .ui-segmented-option {
+    flex: 1 1 0;
+  }
+
+  .cee-draw-kinds > .ui-segmented-option > span {
+    padding: 0;
+  }
+
+  .cee-draw-kinds svg {
+    width: var(--space-5);
+    height: var(--space-5);
+  }
+
+  .cee-draw-kinds > .ui-segmented-option > span > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .cee-draw-tools > .btn {
+    flex: 1 1 26%;
+    white-space: nowrap;
+    padding-inline: var(--space-2);
   }
 }
 
@@ -128,13 +167,18 @@
   flex: 1 1 14rem;
 }
 
+.cee-draw-piece > .cee-draw-font {
+  flex: 0 0 auto;
+}
+
 .cee-draw-piece > .actions {
   flex: 1 1 100%;
   margin: 0;
 }
 
 :is(.cee-draw-piece, .cee-draw-frame)[hidden],
-.cee-draw-piece > [hidden] {
+.cee-draw-piece > [hidden],
+.cee-draw-tools > [hidden] {
   display: none;
 }
 
@@ -146,7 +190,7 @@
   cursor: crosshair;
 }
 
-/* The animation editor (animations.mjs): how it runs, the drawing board, below it the pictures in their order. */
+/* The animation editor (animations.mjs): below the drawing board the pictures in their order, then how it runs. */
 .cee-anim-settings {
   display: flex;
   flex-wrap: wrap;
@@ -184,10 +228,33 @@
   gap: var(--space-2);
 }
 
+.cee-anim-pager > .cee-anim-at {
+  min-width: 9rem;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .cee-anim-tools {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .cee-anim-pager > .cee-anim-at {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .cee-anim-tools > .btn {
+    flex: 1 1 26%;
+    padding-inline: var(--space-2);
+  }
+
+  .cee-anim-tools > .btn:nth-child(n + 4) {
+    flex-basis: 40%;
+  }
 }
 
 .cee-anim-strip {
@@ -224,7 +291,10 @@
 
 .cee-anim-picture[aria-current] {
   border-color: var(--color-accent-primary);
-  color: var(--color-text-primary);
+  box-shadow: inset 0 0 0 1px var(--color-accent-primary);
+  background: var(--color-accent-primary-ring-soft);
+  color: var(--color-text-accent);
+  font-weight: 600;
 }
 
 .cee-anim-picture:focus-visible {

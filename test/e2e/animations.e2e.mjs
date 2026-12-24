@@ -163,6 +163,32 @@ test("Animationen: several pictures come in by name; they are duplicated, moved 
   assert.deepEqual(page.errors, []);
 });
 
+test("Animationen: the arrows beside the number open another picture, a part goes from one picture into the next", async () => {
+  const page = await openPage();
+  await importPictures(page, [["1.png", 20], ["2.png", 100]]);
+  const at = page.locator("#cee-anim-at");
+  const saved = async () => decodeAnimation((await download(page)).bytes).progress.map(f => dark(frameToPixels(f)));
+  const before = await saved();
+  assert.equal(await at.textContent(), "Bild 1 von 2");
+  assert.equal(await page.locator("#cee-anim-prev").isDisabled(), true);
+  await page.click("#cee-anim-next");
+  assert.deepEqual([await at.textContent(), await current(page), await page.locator("#cee-anim-next").isDisabled()], ["Bild 2 von 2", "2", true]);
+  assert.deepEqual(await saved(), before, "the order stays");
+  await page.click("#cee-anim-prev");
+
+  // Without a selection the scissors take up the selection tool; a click on the picture takes all of it.
+  await page.click("#cee-anim-cut");
+  assert.equal(await page.locator("#cee-anim-tool-select").isChecked(), true);
+  assert.equal(await page.locator("#cee-anim-select-help").isVisible(), true);
+  await page.locator("#cee-anim-board").click({ position: { x: 60, y: 60 } });
+  await page.click("#cee-anim-cut");
+  await page.click("#cee-anim-next");
+  await page.click("#cee-anim-paste");
+  const after = await saved();
+  assert.deepEqual([after[0], after[1]], [0, before[0]], "cut out of the first, laid over the second");
+  assert.deepEqual(page.errors, []);
+});
+
 test("Animationen: at power-off the file carries the duration, a circle is written out", async () => {
   const page = await openPage();
   await importPictures(page, [["1.png", 20], ["2.png", 50]]);

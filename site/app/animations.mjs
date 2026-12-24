@@ -316,6 +316,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   // A picture of the list is { pixels, node }, and { source } while it is as imported, so the settings for all can cut it anew.
   let items = [];
   let at = 0;
+  let keepTool = false;
 
   const name = el("input", { className: "cee-bk-name", id: "cee-anim-name", type: "text", maxLength: NAME_MAX, spellcheck: false, autocomplete: "off", placeholder: t("anim.own") });
   name.setAttribute("aria-label", t("anim.name"));
@@ -328,15 +329,21 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   board.stage.append(screen);
   const plays = player(screen, index => mark(index));
   const play = playButton("cee-anim-play", plays, () => { screen.hidden = false; return clipNow(); }, () => { screen.hidden = true; mark(at); });
-  screen.addEventListener("pointerdown", e => { e.preventDefault(); plays.stop(); });
+  screen.addEventListener("pointerdown", e => e.preventDefault());
+  board.node.addEventListener("pointerdown", () => plays.stop());
 
   const strip = el("div", { className: "cee-anim-strip", id: "cee-anim-strip", role: "group" });
   strip.setAttribute("aria-label", t("splash.anim.frames"));
-  const add = iconButton("cee-anim-add", "plus", t("anim.add"));
-  const copy = iconButton("cee-anim-copy", "layers", t("anim.copy"));
-  const left = iconButton("cee-anim-left", "chevronLeft", t("anim.left"));
-  const right = iconButton("cee-anim-right", "chevronRight", t("anim.right"));
-  const cut = iconButton("cee-anim-delete", "trash", t("anim.delete"));
+  const prev = iconButton("cee-anim-prev", "chevronLeft", t("anim.prev"));
+  const next = iconButton("cee-anim-next", "chevronRight", t("anim.next"));
+  const where = el("span", { className: "cee-anim-at", id: "cee-anim-at" });
+  const act = (id, glyph, text) => el("button", { type: "button", className: "btn", id }, [icon(glyph), text]);
+  const add = act("cee-anim-add", "plus", t("anim.add"));
+  const copy = act("cee-anim-copy", "layers", t("anim.copy"));
+  const cut = act("cee-anim-delete", "trash", t("anim.delete"));
+  const left = act("cee-anim-left", "arrowLeft", t("anim.left"));
+  const right = act("cee-anim-right", "arrowRight", t("anim.right"));
+  for (const [button, by] of [[prev, -1], [next, 1]]) button.addEventListener("click", () => { plays.stop(); if (items[at + by]) select(at + by); });
   add.addEventListener("click", () => insertAfter(blankPicture()));
   copy.addEventListener("click", () => insertAfter(items[at].pixels));
   left.addEventListener("click", () => move(-1));
@@ -387,12 +394,13 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
   const ways = deviceButtons("cee-anim", async () => clipNow(), () => when.value());
   const editorPage = el("div", { className: "cee-bk-page", id: "cee-anim-page-editor" }, [
     el("div", { className: "cee-bk-head" }, nameField(name)),
-    el("div", { className: "cee-anim-settings" }, [field(t("anim.when"), when.node), field(t("anim.run"), run.node), fromField, secondsField, runHelp]),
     board.node,
     el("div", { className: "cee-anim-list" }, [
-      el("div", { className: "cee-anim-tools" }, [play.node, add, copy, left, right, cut]),
+      el("div", { className: "cee-anim-pager" }, [play.node, prev, where, next]),
       strip,
+      el("div", { className: "cee-anim-tools" }, [add, copy, cut, left, right]),
     ]),
+    el("div", { className: "cee-anim-settings" }, [field(t("anim.when"), when.node), field(t("anim.run"), run.node), fromField, secondsField, runHelp]),
     tune,
     tooBig,
     el("div", { className: "actions" }, [
@@ -445,14 +453,16 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     });
     const node = items[index]?.node;
     if (!node) return;
+    where.textContent = t("anim.at", { n: index + 1, count: items.length });
     const over = node.offsetLeft + node.offsetWidth - strip.clientWidth - strip.scrollLeft;
     if (over > 0) strip.scrollLeft += over; else if (node.offsetLeft < strip.scrollLeft) strip.scrollLeft = node.offsetLeft;
   }
   function select(index) {
     at = index;
-    board.open(items[at].pixels, t("splash.anim.editor.canvas", { n: at + 1 }));
-    left.disabled = !at;
-    right.disabled = at === items.length - 1;
+    board.open(items[at].pixels, t("splash.anim.editor.canvas", { n: at + 1 }), { keepTool });
+    keepTool = true;
+    prev.disabled = left.disabled = !at;
+    next.disabled = right.disabled = at === items.length - 1;
     mark(at);
   }
   /** After pictures came, went or moved: the list, what depends on their number, and the picture that is open. */
@@ -539,6 +549,7 @@ export function animationsPage(root, { trail: setTrail = () => {}, device = null
     for (const [choice, value] of [[when, how.when], [run, how.run], [seconds, String(how.seconds)]]) choice.inputs.find(i => i.value === value).checked = true;
     from.value = how.from + 1;
     editing = true;
+    keepTool = false;
     show("editor");
     listChanged(0);
     kept = sources ? null : snapshot();
