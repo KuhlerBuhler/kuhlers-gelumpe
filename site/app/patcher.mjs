@@ -359,8 +359,8 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   const WAY = 4;
   // the ESX-1 has a way of its own (patcher-esx.mjs); each is drawn in the colour of a case
   const WIZ_MODELS = [
-    ["e2", "blue", "emu.model.e2", "patcher.wiz.e2.note"],
-    ["esx", "esx", "patcher.wiz.esx", "patcher.wiz.sampler"],
+    ["e2", "emu.model.e2", "patcher.wiz.e2.note"],
+    ["esx", "patcher.wiz.esx", "patcher.wiz.sampler"],
   ];
   // the first Electribes (grey synth, black sampler) take the same firmware as the blue and the red
   const WIZ_DEVICES = [
@@ -399,9 +399,9 @@ export function patcherPage(root, { emulator, show = () => {}, session = () => n
   /** A card of the wizard: the answer opens the next question. */
   const wizCard = (id, value, children, onPick, options) => choiceCard(id, value, children, v => { onPick(v); wizNext(); }, options);
   const wizModels = choiceGroup("cee-patch-wiz-models", t("patcher.wiz.device"), { leads: true });
-  wizModels.replaceChildren(...WIZ_MODELS.map(([id, device, name, sub]) => wizCard(`cee-patch-wiz-${id}`, id,
+  wizModels.replaceChildren(...WIZ_MODELS.map(([id, name, sub]) => wizCard(`cee-patch-wiz-${id}`, id,
     [(id === "esx" ? esxOutline : e2Outline)(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],
-    value => { wiz.model = value; }, { device })));
+    value => { wiz.model = value; }, { device: "neutral" })));
   const wizDevices = choiceGroup("cee-patch-wiz-devices", t("patcher.wiz.color"), { leads: true });
   wizDevices.replaceChildren(...WIZ_DEVICES.map(([id, , name, sub]) => wizCard(`cee-patch-wiz-${id}`, id,
     [e2Outline(t(name)), el("span", { className: "ui-card-body" }, cardText(name, sub))],

@@ -168,7 +168,7 @@ async function closeToasts(page) {
 
 test("patcher-esx: the wizard's first question leads to the ESX-1, its way has its own two goals, and Zurück goes back to the wizard", async () => {
   const page = await esxWay();
-  assert.equal(await page.locator("#cee-patch-wiz-esx").getAttribute("data-device"), "esx");
+  assert.equal(await page.locator("#cee-patch-wiz-esx").getAttribute("data-device"), "neutral");
   assert.equal(await page.locator("#cee-patch-nav").isVisible(), false, "the Electribe 2's way is away");
   assert.equal(await page.locator("#cee-area-patcher h1").count(), 1, "one title for both ways");
   assert.deepEqual(await page.locator("#cee-patch-esx-goals [role=radio]").evaluateAll(l => l.map(b => b.id)), ["cee-patch-esx-goal-blech", "cee-patch-esx-goal-original"]);

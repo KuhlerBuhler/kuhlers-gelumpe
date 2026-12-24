@@ -310,8 +310,8 @@ drei Dateien kommen direkt von Korg oder vom Benutzer; ausgeliefert wird nie ein
 
 ### Ablauf
 
-- **Start:** Die erste Frage "Welche Electribe hast du?" hat zwei Karten, Electribe 2 und ESX-1, jede im Ton eines
-  Gehäuses. Die zweite führt auf den Weg der ESX-1 mit zwei Zielen: "BLECH-ESX" (ein
+- **Start:** Die erste Frage "Welche Electribe hast du?" hat zwei Karten, Electribe 2 und ESX-1, beide in einem
+  neutralen Ton. Die zweite führt auf den Weg der ESX-1 mit zwei Zielen: "BLECH-ESX" (ein
   Arbeitsname, [Offen](#offen)) und "Zurück zum Original". Zurück auf der Zielseite führt wieder zu den Karten. Eine
   Datei der ESX-1 auf dem Weg der Electribe 2 lehnt die Seite ab und sagt, dass die ESX-1 ihren eigenen Weg hat.
 - **Schritt 1, die Dateien:** Vorgewählt ist "Original Firmware". "Weiter" nimmt Korgs Lizenz an und lädt in der App
