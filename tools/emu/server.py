@@ -474,7 +474,8 @@ class Emulator(http_service.Events):
             # as on the device, where nothing can; the page reads this flag from the status.
             # Said before the machine runs: what its thread says (a crash) comes after.
             self.set_status(state="running", booted=getattr(self.machine, "booted", True), error=None, device_ms=0, speed=None)
-            self.thread = threading.Thread(target=self._run, args=(self.machine,), daemon=True)
+            lcd = self._show_switched_on(self.machine)
+            self.thread = threading.Thread(target=self._run, args=(self.machine, lcd), daemon=True)
             self.thread.start()
 
     def stop(self):
@@ -596,19 +597,25 @@ class Emulator(http_service.Events):
         self.publish("ledtrace", data, table)
         return changes[-1][0]
 
-    def _run(self, m):
-        wall0, dev0 = time.monotonic(), m.time_ns
-        last_fb, last_leds, last_report, report_ns = self._display(m), None, wall0, dev0
+    def _show_switched_on(self, m):
+        """The light and the picture a start begins with. It runs before the machine's thread, so a page that opens right after
+        start() already gets the held start."""
         lcd, self.shade = LcdResponse(*self.lcd_tau), None
         lcd.update(m.fb, m.time_ns, getattr(m, "lcd_reverse", False))
-        last_light = self.light(m)
-        self.publish("backlight", last_light)      # a page may still hold the light and the picture of the last run
-        self.publish("display", last_fb)
+        light, display = self.light(m), self._display(m)
+        self.publish("backlight", light)           # a page may still hold the light and the picture of the last run
+        self.publish("display", display)
         self.publish_shade(lcd)
-        self.sent = {"backlight": last_light, "display": last_fb, "shade": self.shade}
+        self.sent = {"backlight": light, "display": display, "shade": self.shade}
+        self.start_events, self.start_shift = collections.deque() if self.pace else None, 0
+        return lcd
+
+    def _run(self, m, lcd):
+        wall0, dev0 = time.monotonic(), m.time_ns
+        last_fb, last_leds, last_report, report_ns = self.sent["display"], None, wall0, dev0
+        last_light = self.sent["backlight"]
         booted = self.status["booted"]
         starting = self.pace
-        self.start_events, self.start_shift = collections.deque() if starting else None, 0
         trace = getattr(m, "panel_leds", None)     # every LED change with its device time (panel_leds.py); a stand-in has only the table
         led_seen = trace.count if trace is not None else 0
         status_ns = dev0
