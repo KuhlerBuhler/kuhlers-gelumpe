@@ -38,7 +38,8 @@ Hooks (the same addresses in both builds, checked byte for byte):
   0xC00364F4  after the library loader's prologue: a latched DSP fault refuses the load before clearing sample metadata
   0xC0036510  the loader's f_open: the swap goes on unless EXIT is held, the path is kept
   0xC00366D8  the loader's loop, before the seek of a slot: samples the current pattern does not use are skipped
-  0xC003621C  the sample parser after the format checks: for the swap's own reads it returns with the slot's descriptor
+  0xC003621C  the sample parser after the format checks: for the swap's own reads it returns with the slot's descriptor;
+              a slot of the file keeps its DECLICK and REVERSE byte
   0xC00369F0  the work buffer giver: drops the cache
   0xC00836F4  the UI task's frame (25 Hz): drops the cache off the main screen or under a window on it (the sampling
               mode is one), starts a fill session at PLAY, posts a step
@@ -619,8 +620,12 @@ sk_load:
     b 0xC00366DC
 
 ; Replaces ldr r1, [sp, #8] in the sample parser, after its format checks (r8 descriptor, r6 PCM bytes in the DSP). For the
-; swap's own reads it keeps the lengths and returns 0x7E before anything of the slot or the DSP changes.
+; swap's own reads it keeps the lengths and returns 0x7E before anything of the slot or the DSP changes. A slot of the file
+; (r5 < 0) also gets esli byte 53, DECLICK and REVERSE: Korg's parser copies byte 52 alone, its import takes both.
 ss_parse:
+    cmp r5, #0
+    ldrblt r1, [sp, #0x69]
+    strblt r1, [r8, #0x35]
     ldr r12, =ST
     ldr r1, [r12, #PREP]
     cmp r1, #1

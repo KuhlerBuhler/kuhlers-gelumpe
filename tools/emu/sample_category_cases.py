@@ -843,7 +843,7 @@ def case_orig_other_sample(payload, flash):
     for slot in others:
         at = esli_of(data, slot)
         data[at + CATEGORY_AT] = 9
-        data[at + DECLICK_AT] |= 1
+        data[at + DECLICK_AT] |= 3      # DECLICK and REVERSE
     e = Edit(payload, flash, data=bytes(data), live=[USER, others[0]])
     found, pages, start = [e.select(USER)], {}, {}
     e.key("exit")
@@ -869,7 +869,7 @@ def case_orig_other_sample(payload, flash):
             e.key("edit_next")
     category = lambda n: text_at(payload, CATEGORY_TEXTS[n])
     expected = {"CATEGORY": (category(9), True, (category(10), False, category(9), True)), "DECLICK": ("ON", True, ("OFF", False, "ON", True)),
-                "REVERSE": ("OFF", True, 0), "ONE SHOT": ("ON", True, ("OFF", False, "ON", True))}
+                "REVERSE": ("ON", True, 0), "ONE SHOT": ("ON", True, ("OFF", False, "ON", True))}
     return [entry(name, all(found) and pages[slot] == expected and start[slot] == (2, True) and not e.asserts(),
                   dict(found=found, pages=pages[slot], start=start[slot]))
             for name, slot in zip(("orig_of_the_picked_sample", "orig_of_a_swapped_in_sample"), others)]
