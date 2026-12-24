@@ -42,7 +42,7 @@ that the recording does not fit even then.
 The address where the DSP stops a recording is the DSP word `0xFF903208`
 ([recording in the DSP](../messungen/2026-11-17-native-aufnahme.md), German).
 
-- **Measured in the emulator** (Korg's DSP code executed, Hacktribe 2.02): with start + 19,200 bytes there, the recording stops at
+- **Measured in the emulator** (Korg's DSP code executed, Hacktribe and Korg's red 2.02): with start + 19,200 bytes there, the recording stops at
   exactly 19,200 bytes. The recording after it runs normally once the word has been put back.
 - **Measured in the emulator:** at power-on the word is `0x1C65EBC`, which is `[0xC004E238] - 4`. It keeps its value over several
   recordings, the firmware does not set it again.
@@ -50,5 +50,12 @@ The address where the DSP stops a recording is the DSP word `0xFF903208`
   therefore reads 16 halfwords, changes the first word and writes all 16 back.
 
 Build Mode puts Korg's end back after every recording, otherwise Korg's RESAMPLING would later stop too early.
+
+## Start and metronome
+
+- **Measured in the emulator** (both firmwares): the first step sounds 54 to 106 frames after the recording starts. Build Mode cuts
+  48 frames off the front (`TAKE_LEAD`), so at most 58 frames of silence remain, about 1 ms.
+- **Measured in the emulator** (both firmwares): the click of the metronome is heard at the output, while the recording of a silent
+  pattern stays completely silent.
 
 Source: measurement (`tools/emu/build_mode_probe.py`, `resample_bf`)

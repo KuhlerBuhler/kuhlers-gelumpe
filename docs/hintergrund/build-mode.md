@@ -46,7 +46,7 @@ verschwinden. `TOO LONG` heißt, dass die Aufnahme auch dann nicht passt.
 Die Adresse, an der der DSP eine Aufnahme anhält, steht im DSP-Wort `0xFF903208`
 ([Aufnahme im DSP](../messungen/2026-11-17-native-aufnahme.md)).
 
-- **Gemessen im Emulator** (Korgs DSP-Code ausgeführt, Hacktribe 2.02): Steht dort Anfang + 19.200 Byte, hält die Aufnahme bei
+- **Gemessen im Emulator** (Korgs DSP-Code ausgeführt, Hacktribe und Korgs rote 2.02): Steht dort Anfang + 19.200 Byte, hält die Aufnahme bei
   genau 19.200 Byte an. Die Aufnahme danach läuft normal, wenn das Wort vorher zurückgesetzt wurde.
 - **Gemessen im Emulator:** Beim Start steht dort `0x1C65EBC`, also `[0xC004E238] - 4`. Über mehrere Aufnahmen bleibt das Wort
   stehen, die Firmware setzt es nicht neu.
@@ -54,5 +54,12 @@ Die Adresse, an der der DSP eine Aufnahme anhält, steht im DSP-Wort `0xFF903208
   bekommt. Build Mode liest deshalb 16 Halbwörter, ändert das erste Wort und schreibt alle 16 zurück.
 
 Nach jeder Aufnahme setzt Build Mode Korgs Ende wieder ein, sonst hielte Korgs RESAMPLING später zu früh an.
+
+## Anfang und Metronom
+
+- **Gemessen im Emulator** (beide Firmwares): Der erste Step klingt 54 bis 106 Frames nach dem Start der Aufnahme. Build Mode
+  schneidet vorn 48 Frames ab (`TAKE_LEAD`), davor bleiben also höchstens 58 Frames Stille, gut 1 ms.
+- **Gemessen im Emulator** (beide Firmwares): Der Klick des Metronoms ist am Ausgang zu hören, die Aufnahme eines stillen Patterns
+  bleibt dabei ganz still.
 
 Quelle: Messung (`tools/emu/build_mode_probe.py`, `resample_bf`)

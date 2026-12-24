@@ -85,6 +85,7 @@ If something goes wrong, the app tells you what happened. If you are still stuck
 | Sync groups (patterns play as one) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Quick save (EXIT + WRITE), reset a part (EXIT + Pad) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | End every sound (hold STOP) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
+| Record a sound layer by layer (Build Mode, 1.6) | ❌ | ❌ | ❌ | ✅ | ❌ | ✅ |
 | KEY from the pads (KEYBOARD + Pad) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Filter off and on (SHIFT + filter key) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
 | Settings save themselves when you leave the menu (AUTO SAVE) | ❌ | ❌ | ❌ | ✅ | ✅ | ✅ |
