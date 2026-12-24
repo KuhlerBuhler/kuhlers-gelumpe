@@ -130,7 +130,7 @@ const ALLOWED = {
   // HTTP authorization scheme, never rendered in the page.
   "account-client.mjs": ["Bearer {}"],
   // The text of the firmware's own windows while loading and at power-off, drawn as it is on the device.
-  "animations.mjs": ["Loading 42%", "Power Off"],
+  "animations.mjs": ["Blechy", "Loading 42%", "Power Off"],
   // The labels printed on the front of the Electribe, drawn as they are on the device.
   "panel.mjs": ["Volume", "Input Level", "Sample", "Filter", "Modulation", "Insert Fx"],
   // The same for the ESX-1's front: its sections and the names of keys that are printed twice (TYPE, MOTION SEQ); the
