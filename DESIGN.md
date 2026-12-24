@@ -181,7 +181,7 @@ Jeder Abstand gehört zu genau einer Ebene.
 | Seite | zwischen Abschnitten einer Seite | `--space-14` (56) | `--space-8` (32) | `.ui-page` gap |
 | Abschnitt | zwischen Blöcken in einem Abschnitt: Kopf, Absatz, Feld, Liste, Knopfleiste | `--space-5` (20) | `--space-3` (12) | `.ui-section` gap |
 | Block | innerhalb eines Blocks: Label und Feld, Titel und Text einer Karte, Zeilen einer Liste | `--space-2` (8) bis `--space-3` (12) | gleich | `.ui-field`, `.ui-row`, `.ui-list` |
-| Reihe | Knöpfe nebeneinander, Chips, Icon und Text | `--space-2` (8) | gleich | `.ui-page-actions`, `.ui-chipgroup` |
+| Reihe | Knöpfe nebeneinander, Chips, Icon und Text | `--space-2` (8) | gleich | `.ui-page-actions`, `.actions`, `.ui-chipgroup` |
 
 Innenabstand von Flächen: Karte `--space-4` (16), Dropzone `--space-6` / `--space-5`,
 Dialog `--space-6` seitlich, `--space-4` bis `--space-5` oben und unten, Aufklapper `--space-4`.
@@ -197,13 +197,15 @@ Seitenrand: `--page-gutter` (32, mobil 16).
    Eine eigene Klasse für einen Abschnitt (`cee-sec`, `cee-patch-panel`) übernimmt dieselben Werte:
    `display: flex; flex-direction: column; gap: var(--space-5)`, mobil `--space-3`.
 3. **Abschnitte bekommen keinen Kasten.** Überschrift und Abstand trennen sie. Eine Fläche nur für
-   wiederholte Objekte (Karten im Raster), Dialoge und einen Medienrahmen.
+   wiederholte Objekte (Karten im Raster), Dialoge, einen Medienrahmen und eine einzelne
+   `ui-card--static` für ein Ergebnis oder ein Werkzeug neben dem Ablauf.
 4. **Karten im Raster:** `ui-card` im Raster `ui-card-grid`, `gap` `--space-4`, Innenabstand
    `--space-4`, Titel und Text darin `--space-2`. Drei Karten, die zusammengehören (Startseite und
    Creator im Studio), bekommen dazu `cee-grid-three`: sie stehen auch neben der offenen Seitenleiste
    in einer Reihe.
 5. **Knopfleiste am Ende eines Ablaufs:** eigene Reihe, oben durch den Abschnitts-Abstand getrennt,
-   Zurück links, Weiter rechts.
+   Zurück links, Weiter rechts. Mehrere Knöpfe stehen in einer gemeinsamen `.actions`, nie einzeln
+   untereinander: auf dem Handy teilen sich zwei eine Zeile, ein langer Text bricht im Knopf um.
 6. **Nichts überlappt.** Kein negatives Margin, kein `position: absolute` für Inhalt im Fluss. Ein
    absolut gesetztes Icon in einer Karte bekommt seinen Platz als `padding` reserviert.
 
@@ -227,8 +229,10 @@ in `test/e2e/support/design-map.mjs`; `test/e2e/design.e2e.mjs` misst damit jede
 - **Seite** (`.cee-main.ui-page`, Startseite `.cee-home`): Abschnitte im Abstand der Seiten-Ebene.
 - **Abschnitt** (`.ui-section`, `.cee-sec`, `.cee-patch-panel`): Blöcke im Abstand der Abschnitts-Ebene.
 - **Karte** (`.ui-card` aus `site/design/`, Varianten `--media`, `--dashed`, `--selected`, `--static`): die
-  einzige Karte der App, nur im Raster `.ui-card-grid`. Aufbau und Varianten stehen in
+  einzige Karte der App, im Raster `.ui-card-grid` oder allein als `--static`. Aufbau und Varianten stehen in
   `site/design/COMPONENTS.md`. Eigene `cee-*`-Kartenstile gibt es nicht.
+- **Unterüberschrift** (`.cee-subtitle`): Titel eines Teils in einem Abschnitt, eine Stufe unter
+  `.ui-section-title`. In einer Karte ist es `.ui-card-title`.
 - **Hinweis** (`.cee-note`): ein Satz, der nicht übersehen werden darf. Kein Abschnitt im Kasten.
 - **Ablauf-Leiste** (`.cee-patch-nav`): Zurück links, Weiter rechts.
 

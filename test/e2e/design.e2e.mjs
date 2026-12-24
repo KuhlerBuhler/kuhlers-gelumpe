@@ -261,3 +261,15 @@ test("every page keeps DESIGN.md: spacing levels, no overlap, components as spec
   assert.deepEqual(unique, [], `${unique.length} findings against DESIGN.md:\n${unique.join("\n")}`);
   assert.deepEqual(page.errors, []);
 });
+
+test("two buttons of a row share a line on a phone", async () => {
+  const page = await open();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const [a, b] = await page.evaluate(() => {
+    const row = Object.assign(document.createElement("div"), { className: "actions" });
+    row.innerHTML = '<button class="btn">Auf die Karte legen</button><button class="btn">Firmware auf der Karte zeigen</button>';
+    document.querySelector("main").prepend(row);
+    return [...row.children].map(x => { const { top, width, height } = x.getBoundingClientRect(); return { top, width, height }; });
+  });
+  assert.deepEqual(a, b, "same line, width and height");
+});

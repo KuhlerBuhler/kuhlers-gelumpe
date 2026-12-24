@@ -82,7 +82,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   const goalGroup = choiceGroup("cee-patch-esx-goals", t("patcher.wiz.goal"), { leads: true });
   goalGroup.replaceChildren(...goalsFor(null, "esx").map(({ id }) => choiceCard(`cee-patch-esx-goal-${id}`, id, cardText(...GOALS[id]), pickGoal)));
   const goalPanel = el("div", { className: "cee-patch-panel", id: "cee-patch-esx-goal", tabIndex: -1 }, [
-    el("h2", { className: "cee-patch-ask", textContent: t("patcher.wiz.goal") }), goalGroup,
+    el("h2", { className: "ui-section-title", textContent: t("patcher.wiz.goal") }), goalGroup,
   ]);
 
   // Step 1: Korg's firmware, loaded on Weiter as on the Electribe 2's way (patcher.mjs), or the user's own three files,
@@ -93,7 +93,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   sourceGroup.replaceChildren(
     choiceCard("cee-patch-esx-source-original", "original", [esxOutline(t("patcher.wiz.esx")), el("span", { className: "ui-card-body" }, cardText("patcher.source.original", native() ? "patcher.korg.native" : "patcher.korg.zip"))], pickOrigin, { device: "esx" }),
     choiceCard("cee-patch-esx-source-own", "own", cardText("patcher.source.own", "patcher.esx.source.own.note"), pickOrigin));
-  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-esx-source-box" }, [el("h2", { className: "cee-patch-ask", textContent: t("patcher.source.ask") }), sourceGroup]);
+  const sourceBox = el("section", { className: "cee-patch-choice", id: "cee-patch-esx-source-box" }, [el("h2", { className: "ui-section-title", textContent: t("patcher.source.ask") }), sourceGroup]);
   const licenceNote = el("p", { className: "muted", id: "cee-patch-esx-licence-note" }, tNodes("patcher.korg.licence.weiter", {
     link: el("a", { className: "cee-text-link", id: "cee-patch-esx-licence-link", href: KORG_DOWNLOADS.esx.page, target: window.__GELUMPE_APP ? "_self" : "_blank", rel: "noopener noreferrer", textContent: t("patcher.korg.licence.link") }),
   }));
@@ -142,8 +142,8 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   testGroup.setAttribute("aria-label", t("patcher.test.title"));
   const consent = el("input", { type: "checkbox", id: "cee-patch-esx-consent" });
   consent.addEventListener("change", () => render());
-  const consentBox = el("label", { className: "cee-patch-consent", id: "cee-patch-esx-consent-box", hidden: true }, [consent, el("span", { textContent: t("patcher.esx.consent") })]);
-  const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-esx-test-box" }, [el("h2", { className: "cee-patch-usb-title", textContent: t("patcher.test.title") }), testGroup, consentBox]);
+  const consentBox = el("label", { className: "cee-check", id: "cee-patch-esx-consent-box", hidden: true }, [consent, el("span", { textContent: t("patcher.esx.consent") })]);
+  const testBox = el("div", { className: "cee-patch-test-box", id: "cee-patch-esx-test-box" }, [el("h2", { className: "cee-subtitle", textContent: t("patcher.test.title") }), testGroup, consentBox]);
   const bar = el("div", { className: "ui-progress cee-patch-bar", id: "cee-patch-esx-bar", hidden: true });
   const note = el("p", { className: "muted", id: "cee-patch-esx-note", role: "status", hidden: true });
   const groupList = el("ul", { className: "cee-patch-groups", id: "cee-patch-esx-groups", hidden: true });
@@ -162,7 +162,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   const afraid = el("button", { type: "button", className: "btn", id: "cee-patch-esx-afraid", textContent: t("patcher.afraid"), disabled: true });
   const result = el("div", { className: "actions cee-patch-result", id: "cee-patch-esx-result", hidden: true }, [download, afraid]);
   const saveNote = el("p", { className: "muted", id: "cee-patch-esx-save-note", role: "status", hidden: true });
-  const done = el("section", { className: "cee-patch-done", id: "cee-patch-esx-done", hidden: true });
+  const done = el("section", { className: "ui-card ui-card--static", id: "cee-patch-esx-done", hidden: true });
 
   const fileField = dropzoneClear(fileInput, () => {
     if (allowed(flow).busy) { render(); return; }
@@ -171,7 +171,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   }).node;
   const blechField = dropzoneClear(blechInput, () => { ownPatch = null; anew(); }).node;
   const blechBox = el("section", { className: "cee-patch-choice", id: "cee-patch-esx-blech" }, [
-    el("h2", { className: "cee-patch-ask", textContent: t("patcher.patch.ask") }), patchGroup, noSet, blechField,
+    el("h2", { className: "ui-section-title", textContent: t("patcher.patch.ask") }), patchGroup, noSet, blechField,
   ]);
   const panels = [
     [sourceBox, licenceNote, lead, fileField, goalHint, verdictBox],
@@ -568,7 +568,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
   function buildDone(where, exit) {
     const file = () => el("code", { textContent: ESX_SYSTEM });
     done.replaceChildren(
-      el("h2", { textContent: t(flow.original ? "patcher.done.original.title" : "patcher.esx.done.title") }),
+      el("h2", { className: "ui-card-title", textContent: t(flow.original ? "patcher.done.original.title" : "patcher.esx.done.title") }),
       el("p", { id: "cee-patch-esx-saved" }, where ? tNodes("patcher.done.savedAt", { path: el("code", { textContent: where }) }) : [t("patcher.done.saved")]),
       el("ol", { className: "cee-patch-guide" }, [
         el("li", { id: "cee-patch-esx-guide-backup", textContent: t("patcher.esx.done.backup") }),
@@ -609,7 +609,7 @@ export function esxPatcher({ emulator, show = () => {}, onBack = () => {} }) {
     hint?.remove();
     document.getElementById("cee-patch-hint")?.remove();
     const close = el("button", { type: "button", className: "btn icon", id: "cee-patch-hint-close", ariaLabel: t("patcher.hint.close"), title: t("patcher.hint.close") }, [icon("x")]);
-    hint = el("div", { className: "cee-patch-hint", id: "cee-patch-hint", role: "note" }, [el("p", { textContent: t("patcher.esx.hint") }), close]);
+    hint = el("div", { className: "cee-note cee-patch-hint", id: "cee-patch-hint", role: "note" }, [el("p", { textContent: t("patcher.esx.hint") }), close]);
     close.addEventListener("click", () => { hint.remove(); hint = null; });
     document.getElementById("cee-area-emu").prepend(hint);
   }

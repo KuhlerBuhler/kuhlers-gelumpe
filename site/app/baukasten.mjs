@@ -82,7 +82,7 @@ function choices(id, label, options, pick) {
 /** The name of an effect or modulation, edited in place: a pencil before it, the field as wide as the longest name. */
 function nameField(input) {
   input.style.setProperty("--cee-name-length", input.maxLength);
-  return el("label", { className: "cee-bk-name-field" }, [icon("pencil"), input]);
+  return el("label", { className: "ui-input cee-bk-name-field" }, [icon("pencil"), input]);
 }
 
 /** The values a parameter takes on the device (data/map/fx-params.mjs); 0 to 127 where the map does not know. */
@@ -1291,7 +1291,7 @@ export function baukastenPage(root, { presets = null, device = null, sub = null,
   const exportButton = el("button", { type: "button", className: "btn cee-primary", id: "cee-bk-collection" }, [icon("download"), t("bk.export")]);
   exportButton.addEventListener("click", exportAll);
   const exportPage = el("div", { className: "cee-bk-page", id: "cee-bk-page-export" }, [
-    el("h2", { className: "cee-bk-title", textContent: t("bk.export.title", { file: COLLECTION_FILE }) }),
+    el("h2", { className: "cee-subtitle", textContent: t("bk.export.title", { file: COLLECTION_FILE }) }),
     el("p", { className: "muted", textContent: t("bk.export.lead", { folder: COLLECTION_FOLDER }) }),
     el("h3", { textContent: t("bk.device") }),
     firmwareSwitch,

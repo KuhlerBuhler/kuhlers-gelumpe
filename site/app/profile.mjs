@@ -50,7 +50,7 @@ export function openProfileDraft(user, saved, account) {
   }
 
   const bio = el("textarea", { className: "textarea", rows: 4, maxLength: MAX_BIO, value: initial.bio });
-  const visibility = el("select", { className: "input" }, [
+  const visibility = el("select", { className: "select" }, [
     el("option", { value: "private", textContent: t("profile.private") }),
     el("option", { value: "public", textContent: t("profile.public") }),
   ]);
