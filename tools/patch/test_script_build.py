@@ -1,0 +1,491 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Build Mode's steps, takes and bookkeeping (script_build.s, script_build_take.s) against a model of the sampler around them."""
+import hashlib
+import re
+import struct
+import unittest
+from pathlib import Path
+
+from tools.patch import build_bench, build_mode
+
+HEAD = 0x4A0
+W, T = 998, 997
+EXIT, STOP, MENU, WRITE, BACK, LEFT, RIGHT, PLAY = range(8)
+LEAVE, CONTINUE, NAME, CLEAR = range(1, 5)
+NOTES = dict(LONG=1, STEPLONG=2, FULL=3, LOCKED=4, FAILED=5, NOTLOADED=6, SAVEFAILED=7)
+IDLE = 0xFF
+CODE = None
+
+
+def assembled():
+    global CODE
+    CODE = CODE or build_bench.assemble_alone()
+    return CODE
+
+
+class Sampler:
+    """The firmware's sampler and the swap's orders. A take's sound depends on what slot W holds and on the live pattern, so a
+    result shows from which input it was made."""
+
+    def __init__(self, peak=8000, free=0x1900000, tail=700):
+        self.peak, self.free, self.tail = peak, free, tail
+        self.loaded, self.saved, self.log = {}, {}, []
+        self.fail = {}          # order -> how many more times it fails
+        self.limit = self.window = 0
+        self.source = 0xC1020000
+        stubs = {
+            build_mode.FIRMWARE["TRANSPORT"]: lambda b, *_: b.symbols["HW_TRANSPORT"],
+            build_mode.FIRMWARE["STOP"]: self.stop, build_mode.FIRMWARE["START_TAKE"]: self.start,
+            build_mode.FIRMWARE["SOURCE_MANAGER"]: lambda b, *_: self.source,
+            build_mode.FIRMWARE["DSP_WRITE"]: lambda b, at, buffer, *_: setattr(self, "limit", b.read(buffer)),
+            build_mode.FIRMWARE["FREE_NATIVE"]: lambda b, *_: self.free,
+            build_mode.FIRMWARE["SET_LENGTH"]: lambda b, pattern, bars, *_: b.write(pattern + 4 + 37, bars, 1),
+            "SC_LOAD": lambda b, _, source, *__: b.uc.mem_write(build_bench.PATTERN_OBJECT + 4, bytes(b.uc.mem_read(source, 0x4000))),
+            "script_press_key_glue": self.press,
+        }
+        self.b = b = build_bench.Bench(assembled(), stubs=stubs)
+        template = bytearray(0x4000)
+        template[34:36], template[38] = struct.pack("<H", 1200), 0
+        b.uc.mem_write(build_mode.FIRMWARE["TEMPLATE"], bytes(template))
+        b.open()
+        b.uc.mem_write(build_bench.PATTERN_OBJECT + 4, bytes(template))
+        b.call("bld_keep_live")
+        b.write(b.symbols["LM_OS_TICKS"], 1000)
+        b.write(build_mode.FIRMWARE["CURSOR_AT"], 0x100000)
+
+    # ---- the firmware
+    def transport(self, value=None):
+        at = self.b.symbols["HW_TRANSPORT"]
+        if value is None:
+            return self.b.read(at)
+        self.b.write(at, value)
+
+    def screen(self, window):
+        self.window = window
+        self.b.write(build_bench.SCREENS + 0x24, window)
+
+    def start(self, b, transport, variant, *_):
+        assert variant == 1 and b.read(self.source + 0x708) == 1
+        self.stereo = b.read(self.source + 0x704)
+        self.sound = self.render(self.limit - 0x100000)
+        self.log.append(("take", b.word("STEP")))
+        self.transport(11)
+        return 1
+
+    def render(self, size):
+        """Noise with silence before and behind it, from what plays: slot W and the live pattern without the bytes of its name."""
+        b = self.b
+        live = bytearray(b.uc.mem_read(build_bench.PATTERN_OBJECT + 4, 0x4000))
+        live[0x10:0x20], live[0x3C:0x40] = bytes(16), bytes(4)
+        key = hashlib.sha256(bytes(live) + self.loaded.get(W, b"")).digest()
+        frame = 4 if self.stereo else 2
+        frames = size // frame
+        noise = (hashlib.shake_128(key).digest(4096) * (size // 4096 + 1))[:size]
+        values = [int(v * self.peak / 32768) for v in struct.unpack(f"<{size // 2}h", noise)]
+        lead, tail = 500 * frame // 2, (frames - self.tail) * frame // 2
+        values[:lead] = [0] * lead
+        values[tail:] = [0] * (len(values) - tail)
+        return struct.pack(f"<{size // 2}h", *values)
+
+    def stop(self, b, *_):
+        if self.transport() == 11:
+            self.transport(12)
+            self.screen(0x2A)
+        elif self.transport() != 12:
+            self.transport(0)
+
+    def press(self, b, key, *_):
+        assert key == 0x0D and b.word("PRESS") == 1
+        if self.window:
+            self.screen(0)
+            self.transport(0)
+
+    # ---- the card task
+    def orders(self):
+        b = self.b
+        order = b.word("ORDER")
+        if not 1 <= order <= 8 or b.word("RESULT"):
+            return
+        if order in (2, 5) and self.window:
+            return
+        self.log.append((order, b.word("OSLOT")))
+        if self.fail.get(order):
+            self.fail[order] -= 1
+            b.set(RESULT=2)
+            return
+        slot, entry = b.word("OSLOT"), b.word("OENTRY")
+        if order == 1:
+            assert self.transport() == 12 and len(self.sound) + HEAD <= b.word("TALLOC")
+            b.uc.mem_write(entry, bytes(HEAD) + self.sound)
+            b.set(TPCM=len(self.sound), TSTART=0x100000)
+        elif order == 2:
+            assert slot not in self.loaded, "an order 2 needs an empty slot"
+            self.loaded[slot] = bytes(b.uc.mem_read(entry, HEAD + b.word("TPCM")))
+        elif order == 3:
+            self.loaded.pop(slot, None)
+        elif order == 4:
+            name = bytes(b.uc.mem_read(build_mode.at("NAME"), 16)).split(b"\0")[0].decode()
+            self.saved[slot] = (name, self.loaded[slot])
+        elif order == 5:
+            self.free = 0x1900000
+        elif order == 7:
+            b.set(LOW=-1)
+        elif order == 8 and entry & 2:
+            b.uc.mem_write(build_mode.at("NAME"), b"SAMPLE001".ljust(16, b"\0"))
+        elif order == 8:
+            taken = set(self.saved) | {W, T}
+            wanted = range(slot, 499, -1) if entry & 1 else range(slot, 999)
+            b.set(OSLOT=next((s for s in wanted if s not in taken), 0xFFFF))
+        b.set(RESULT=1)
+
+    def frame(self, count=1):
+        b = self.b
+        for _ in range(count):
+            b.write(b.symbols["LM_OS_TICKS"], b.read(b.symbols["LM_OS_TICKS"]) + 40)
+            self.orders()
+            b.call("build_frame")
+
+    def settle(self, frames=3000):
+        """Runs until Build Mode waits for a key again."""
+        self.frame()
+        for _ in range(frames):
+            if self.b.word("WSTEP") == IDLE and not self.b.word("REST") % 255:
+                return self
+            self.frame()
+        raise AssertionError(f"WSTEP {self.b.word('WSTEP')} did not end: {self.log[-5:]}")
+
+    def key(self, which, settle=True):
+        at = build_mode.at("EVIN") + which
+        self.b.write(at, self.b.read(at, 1) + 1, 1)
+        return self.settle() if settle else self.frame()
+
+    def turn(self, clicks):
+        self.b.set(WHEELIN=self.b.word("WHEELIN") + clicks)
+        self.frame()
+        return self.settle()
+
+    # ---- looking at it
+    def edit(self, value):
+        self.b.pattern_byte(0x900, value)
+
+    def result(self, step):
+        """The entry of a step's result."""
+        row = self.b.row(step - 1 + self.b.word("HASBASE"))
+        return bytes(self.b.uc.mem_read(row[0], HEAD + row[1])) if row[0] else None
+
+    def steps(self, count):
+        """Records `count` steps, each with a pattern of its own, and opens the one behind them."""
+        for n in range(count):
+            self.edit(10 + self.b.word("STEP"))
+            self.key(WRITE)
+            assert self.b.word("PROMPT") == CONTINUE, self.b.word("NOTE")
+            self.key(WRITE)
+        return self
+
+    def check_lease(self, test):
+        """No two things in the lease share a byte, and every one lies in it."""
+        b, spans = self.b, []
+        for i in range(b.word("COUNT") + 1 + b.word("HASBASE")):
+            row = b.row(i)
+            if row[2]:
+                spans.append((row[2], row[2] + 0x4000, f"pattern {i}"))
+            if row[0]:
+                spans.append((row[0], row[0] + row[9], f"entry {i}"))
+                test.assertLessEqual(HEAD + row[1], row[9])
+        spans.sort()
+        for (_, end, a), (start, _, c) in zip(spans, spans[1:]):
+            test.assertLessEqual(end, start, f"{a} reaches into {c}")
+        test.assertGreaterEqual(spans[0][0], build_mode.LEASE)
+        test.assertLessEqual(spans[-1][1], build_mode.TABLE)
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildSteps(unittest.TestCase):
+    def test_write_records_the_step_and_asks(self):
+        s = Sampler()
+        s.key(WRITE)
+        self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT"), s.b.word("BUSY"), s.b.word("CHOICE")), (4, CONTINUE, 0, 1))
+        self.assertEqual(s.loaded[W], s.result(1))
+        self.assertEqual(s.transport(), 0)
+        s.check_lease(self)
+        # 4 steps at 120 BPM and 6 24ths a step: half a second, and the spare frames the DSP needs
+        self.assertEqual(s.b.row(0)[1], (24000 + 2) * 2)
+
+    def test_continue_opens_an_empty_step_on_the_result(self):
+        s = Sampler().steps(1)
+        self.assertEqual((s.b.word("STEP"), s.b.word("COUNT"), s.b.word("ACTIVE"), s.b.word("PROMPT")), (2, 1, 1, 0))
+        self.assertEqual(s.b.pattern_byte(0x808, size=2), W)
+        self.assertEqual((s.b.pattern_byte(0x830), s.b.pattern_byte(0x833), s.b.pattern_byte(0x801), s.b.pattern_byte(37)), (1, 1, 0, 3))
+        self.assertEqual(s.b.pattern_byte(0x900), 0)
+        self.assertEqual(s.b.pattern_byte(34, size=2), 1200)
+        s.check_lease(self)
+
+    def test_exit_at_the_question_drops_the_take(self):
+        s = Sampler().steps(1)
+        first = s.result(1)
+        s.key(WRITE)
+        s.key(EXIT)
+        self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT"), s.b.word("STEP"), s.b.word("COUNT")), (1, 0, 2, 1))
+        self.assertEqual(s.loaded[W], first)
+        self.assertIsNone(s.result(2))
+        s.key(WRITE)
+        self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+
+    def test_dropping_the_first_take_leaves_the_slot_empty(self):
+        s = Sampler()
+        s.key(WRITE)
+        s.key(EXIT)
+        self.assertNotIn(W, s.loaded)
+        self.assertEqual(s.b.word("INW"), 0)
+
+    def test_save_takes_the_name_and_a_free_number(self):
+        s = Sampler().steps(1)
+        s.saved[500] = s.saved[502] = ("", b"")
+        s.edit(77)
+        s.key(WRITE)
+        s.turn(1)
+        self.assertEqual(s.b.word("CHOICE"), 0)
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.word("TARGET")), (NAME, 501))
+        s.key(LEFT)
+        self.assertEqual(s.b.word("CURSOR"), 16)
+        s.turn(1)
+        self.assertEqual(s.b.word("TARGET"), 503)
+        s.turn(-1)
+        self.assertEqual(s.b.word("TARGET"), 501)
+        s.key(RIGHT)
+        s.turn(1)
+        for _ in range(9):
+            s.key(RIGHT)
+        s.key(RIGHT)
+        s.turn(2)
+        result = s.result(2)
+        s.key(WRITE)
+        self.assertEqual(s.saved[501], ("TAMPLE001 B", result))
+        self.assertNotIn(W, s.loaded)
+        self.assertEqual((s.b.word("ACTIVE"), s.b.word("LOW")), (0xFFFFFFFF, 0xFFFFFFFF))
+
+    def test_a_failed_save_brings_the_result_back(self):
+        s = Sampler()
+        s.key(WRITE)
+        s.turn(1)
+        s.key(WRITE)
+        s.fail[4] = 1
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.word("NOTE")), (NAME, NOTES["SAVEFAILED"]))
+        self.assertEqual(s.loaded, {W: s.result(1)})
+        s.key(WRITE)
+        self.assertIn(500, s.saved)
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildFailures(unittest.TestCase):
+    def test_a_key_calls_the_take_off(self):
+        for which in (EXIT, STOP):
+            s = Sampler()
+            s.key(WRITE, settle=False)
+            s.b.until(lambda: s.transport() == 11 or s.orders())
+            s.key(which)
+            self.assertEqual((s.b.word("ACTIVE"), s.b.word("PROMPT"), s.b.word("NOTE") % 255, s.transport(), s.window), (1, 0, 0, 0, 0))
+            self.assertIsNone(s.result(1))
+
+    def test_a_take_that_cannot_be_read(self):
+        s = Sampler()
+        s.fail[1] = 1
+        s.key(WRITE)
+        self.assertEqual((s.b.word("ACTIVE"), s.b.word("NOTE"), s.b.word("BUSY")), (1, NOTES["FAILED"], 0))
+
+    def test_one_failed_install_is_tried_again_and_two_are_told(self):
+        s = Sampler()
+        s.fail[2] = 1
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.word("NOTE") % 255), (CONTINUE, 0))
+        s = Sampler()
+        s.fail[2] = 2
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.word("NOTE")), (CONTINUE, NOTES["NOTLOADED"]))
+        self.assertIsNotNone(s.result(1))
+
+    def test_too_little_sample_memory_unloads_once(self):
+        s = Sampler(free=1000)
+        s.key(WRITE)
+        self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+        self.assertEqual(sum(order == 5 for order, _ in s.log), 1)
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildHistory(unittest.TestCase):
+    def test_going_back_shows_the_step_and_menu_loads_its_input(self):
+        s = Sampler().steps(3)
+        s.edit(14)
+        s.turn(-2)
+        self.assertEqual((s.b.word("STEP"), s.b.pattern_byte(0x900)), (2, 12))
+        s.key(MENU)
+        self.assertEqual(s.loaded[W], s.result(1))
+        s.turn(2)
+        self.assertEqual(s.b.pattern_byte(0x900), 14)
+        s.key(MENU)
+        self.assertEqual(s.loaded[W], s.result(3))
+        s.check_lease(self)
+
+    def test_a_changed_step_is_recorded_again_with_all_behind_it(self):
+        s = Sampler().steps(3)
+        s.edit(14)
+        clean = Sampler()
+        for value in (11, 99, 13):
+            clean.edit(value)
+            clean.key(WRITE)
+            clean.key(WRITE)
+        before = [s.result(n) for n in (1, 2, 3)]
+        s.turn(-2)
+        s.edit(99)
+        s.turn(2)
+        self.assertEqual(s.b.word("FLAGS") & 1, 1)
+        self.assertEqual([s.result(n) for n in (1, 2, 3)], before)
+        s.key(WRITE)
+        self.assertEqual([entry for entry in s.log if entry[0] == "take"][-2:], [("take", 2), ("take", 3)])
+        self.assertEqual([s.result(n) for n in (1, 2, 3)], [clean.result(n) for n in (1, 2, 3)])
+        self.assertEqual((s.b.word("STEP"), s.b.pattern_byte(0x900), s.b.word("FLAGS") & 1, s.b.word("ACTIVE")), (4, 14, 0, 1))
+        self.assertEqual(s.loaded[W], s.result(3))
+        s.check_lease(self)
+
+    def test_a_longer_and_a_shorter_step_move_what_lies_below(self):
+        for clicks in (4, -2):
+            s = Sampler().steps(3)
+            s.edit(14)
+            s.turn(-2)
+            s.b.set(SEL=s.b.word("SEL") + clicks)
+            s.key(WRITE)
+            s.turn(2)
+            s.key(WRITE)
+            s.check_lease(self)
+            self.assertEqual(s.b.pattern_byte(0x900), 14)
+            for step, value in ((2, 12), (1, 11), (3, 13)):
+                s.turn(step - s.b.word("STEP"))
+                self.assertEqual(s.b.pattern_byte(0x900), value)
+            self.assertEqual(s.b.row(1)[1], ((4 + clicks) * 6000 + 2) * 2)
+
+    def test_exit_in_a_chain_keeps_what_is_done(self):
+        s = Sampler().steps(3)
+        s.turn(-3)
+        s.edit(99)
+        s.turn(3)
+        s.key(WRITE, settle=False)
+        for _ in range(500):
+            if s.transport() == 11 and s.b.word("STEP") == 2:
+                break
+            s.frame()
+        s.key(EXIT)
+        self.assertEqual((s.b.word("ACTIVE"), s.b.word("STEP"), s.b.word("FLAGS") & 1), (1, 4, 1))
+        self.assertEqual([bool(s.b.row(i)[5]) for i in range(3)], [False, True, False])
+        self.assertEqual(s.loaded[W], s.result(3))
+        s.check_lease(self)
+        s.key(WRITE)
+        self.assertEqual(s.b.word("FLAGS") & 1, 0)
+
+    def test_a_full_history_asks_and_starts_over_on_the_last_result(self):
+        s = Sampler()
+        s.b.set(SEL=1)
+        s.steps(15)
+        s.edit(40)
+        s.key(WRITE)
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.word("CONFIRM")), (CLEAR, 2))
+        s.key(EXIT)
+        self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+        last = s.result(16)
+        s.key(WRITE)
+        s.key(WRITE)
+        self.assertEqual((s.b.word("PROMPT"), s.b.word("HASBASE"), s.b.word("STEP"), s.b.word("COUNT")), (0, 1, 1, 0))
+        self.assertEqual((s.loaded[W], s.b.word("INW")), (last, 1))
+        self.assertEqual(s.b.pattern_byte(0x808, size=2), W)
+        self.assertEqual(bytes(s.b.uc.mem_read(s.b.row(0)[0], len(last))), last)
+        s.check_lease(self)
+        s.steps(2)
+        s.turn(-2)
+        s.key(MENU)
+        self.assertEqual(s.loaded[W], last)
+        s.check_lease(self)
+
+    def test_no_room_asks_before_the_take(self):
+        s = Sampler()
+        s.b.set(SEL=32, SET=3)
+        s.steps(1)
+        for n in range(20):
+            s.key(WRITE)
+            if s.b.word("PROMPT") == CLEAR:
+                break
+            self.assertEqual(s.b.word("PROMPT"), CONTINUE)
+            s.key(WRITE)
+            if s.b.word("PROMPT") == CLEAR:
+                break
+        self.assertEqual(s.b.word("PROMPT"), CLEAR)
+        s.check_lease(self)
+        s.key(MENU)
+        self.assertEqual(s.b.word("HASBASE"), 1)
+        s.check_lease(self)
+
+
+@unittest.skipUnless(build_bench.Uc, "needs unicorn")
+class BuildShape(unittest.TestCase):
+    def shaped(self, tail=700, **words):
+        s = Sampler(tail=tail)
+        s.b.set(**words)
+        s.key(WRITE)
+        entry = s.result(1)
+        stereo = words.get("SET", 2) & 1
+        return s, struct.unpack_from("<4I", entry, 0x28), struct.unpack(f"<{(len(entry) - HEAD) // 2}h", entry[HEAD:]), 2 + 2 * stereo, entry[0x34]
+
+    def test_level_fade_and_points(self):
+        frames = 24000
+        for stereo in (0, 1):
+            s, points, pcm, size, one_shot = self.shaped(tail=0, SET=2 | stereo, FADE=10, LOOP=-1)
+            raw = struct.unpack(f"<{len(s.sound) // 2}h", s.sound)
+            channels = 1 + stereo
+            peak = max(abs(v) for v in raw[:frames * channels])
+            gain = (32393 << 16) // peak
+            for i in (0, 500, 4000, 23000, 23290, 23295, frames - 480, frames - 100, frames - 1):
+                want = raw[i * channels] * gain >> 16
+                if i >= frames - 480:
+                    want = want * ((frames - 1 - i) * ((1 << 24) // 480) >> 8) >> 16
+                self.assertAlmostEqual(pcm[i * channels], want, delta=1, msg=i)
+            self.assertLessEqual(max(map(abs, pcm[:frames * channels])), 32393)
+            self.assertEqual((points[0], points[2], points[1], one_shot), (0, (frames - 1) * size, (frames - 1) * size, 1))
+
+    def test_cut_silence(self):
+        _, points, *_ = self.shaped(SET=2 | 3 << 2)
+        self.assertAlmostEqual(points[0] // 2, 500, delta=3)
+        self.assertAlmostEqual((points[0] + points[2]) // 2, 24002 - 700 - 1, delta=3)
+
+    def test_loop_keeps_the_end_free_of_the_fade(self):
+        s, points, pcm, _, one_shot = self.shaped(SET=0, LOOP=12000)
+        self.assertEqual((points[0], points[1], one_shot), (0, 24000, 0))
+        self.assertEqual(struct.pack(f"<{len(pcm)}h", *pcm), s.sound)
+
+    def test_a_silent_take_stays_as_it_is(self):
+        s = Sampler(peak=0)
+        s.b.set(SET=2 | 3 << 2)
+        s.key(WRITE)
+        self.assertEqual(s.b.row(0)[6:8], [0, 24000])
+        self.assertFalse(any(s.result(1)[HEAD:]))
+
+
+class BuildWords(unittest.TestCase):
+    def test_the_words_of_the_block_are_apart_and_inside_it(self):
+        spans = sorted((offset, offset + width, name) for name, (offset, width) in build_mode.WORDS.items())
+        for (_, end, a), (start, _, b) in zip(spans, spans[1:]):
+            self.assertLessEqual(end, start, f"{a} reaches into {b}")
+        self.assertLessEqual(spans[-1][1], build_mode.BLOCK_BYTES)
+        for offset, end, name in spans:
+            self.assertEqual(offset % min(end - offset, 4), 0, name)
+
+    def test_the_swaps_words_are_where_the_swap_has_them(self):
+        text = Path(build_mode.__file__).with_name("sample_swap.py").read_text()
+        fields = re.search(r'FIELDS = """(.*?)"""', text, re.S).group(1).split()
+        self.assertEqual(int(re.search(r"^STATE, STATE_END = (\w+),", text, re.M)[1], 16), build_mode.SWAP_STATE)
+        for name, offset in build_mode.SWAP_WORDS.items():
+            self.assertEqual(4 * fields.index(name), offset, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

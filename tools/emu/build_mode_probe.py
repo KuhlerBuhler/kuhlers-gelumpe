@@ -10,7 +10,10 @@ import json
 import math
 import os
 import struct
+import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 import blackfin_swap_cases
@@ -149,6 +152,15 @@ def correlation(a, b):
     return sum(x * y for x, y in zip(a, b)) / norm if norm else 0.0
 
 
+def show_boot(box):
+    """Prints the model time while the machine starts: with the executed DSP that takes minutes."""
+    def watch():
+        while box.m.screen() != 1:
+            print(f"boot {box.now():.2f} s, screen {box.m.screen()}", file=sys.stderr, flush=True)
+            time.sleep(20)
+    threading.Thread(target=watch, daemon=True).start()
+
+
 def probe_resample_bf(payload):
     """Korg's resampling in the executed DSP: the end word, the click, the offset of step 1 and a take of fixed length."""
     out = {}
@@ -156,11 +168,12 @@ def probe_resample_bf(payload):
         capture = Path(work) / "tx.raw"
         os.environ["BLECH_SPORT_TX_CAPTURE"] = str(capture)
         with BlackfinPort(blackfin_worker.find(), operating=True, timeout=60, rom=SysControl(),
-                          sport=dict(core_hz=blackfin_swap_cases.CORE_HZ, input="silence"), host_transport="fifo") as port:
-            dsp = port.backend
+                          sport=dict(core_hz=blackfin_swap_cases.CORE_HZ, input="lcg"), host_transport="fifo") as port:
             word = lambda at: int.from_bytes(dsp.read(at, 4), "little")
             regs = lambda: {hex(at): hex(word(at)) for at in (0xFF9031F8, 0xFF9031FC, 0xFF903200, 0xFF903204, 0xFF903208, 0xFF90320C, 0xFF903210)}
-            box = rig.Box(payload, blackfin_swap_cases.blank_flash(), {500: ("first", 12000), 501: ("second", 4001)}, [500], dsp_backend=port)
+            box = rig.Box(payload, blackfin_swap_cases.blank_flash(), {500: ("first", 12000), 501: ("second", 4001)}, [500] + [0] * 15,
+                          cap=blackfin_swap_cases.CAP, before_boot=show_boot, dsp_backend=port, boot_limit_s=60)
+            dsp = port.backend     # there once the firmware has sent the DSP its program
             uc, live = box.m.uc, box.u32(c.PATPTR) + 4
             out["booted"] = dict(seconds=box.now(), regs=regs())
             show = lambda: print(json.dumps(out, default=str), flush=True)

@@ -7,7 +7,11 @@ audio runs. `build_mode_probe.py resample_bf` runs the executed DSP core.
 
 import struct
 
+import unicorn
+
+import menu_cases
 import swap_cases as c
+from tools.patch import build_mode
 
 START_TAKE, STOP_TAKE = 0xC0082F1C, 0xC0082D40
 TRANSPORT = 0xC0030D28              # returns the transport object
@@ -19,7 +23,7 @@ DSP_LIMIT, DSP_TARGET, DSP_END = 0xFF903208, 0xFF903204, 0xFF903210
 SAMPLING_WINDOW = 0x2A
 TASK_AT = "save_requested"          # runs in the CommandTask once per swap round, before any owner is taken
 LEASE = 0xC27A0000
-KEY = dict(c.KEYS, write=0x0E, left=0x08, part_left=0x0B, part_right=0x0F, bar1=0x1C, bar2=0x1D, bar3=0x1E, bar4=0x1F)
+KEY = dict(c.KEYS, write=0x0E, left=0x08, right=0x0C, part_left=0x0B, part_right=0x0F, bar1=0x1C, bar2=0x1D, bar3=0x1E, bar4=0x1F, pattern_set=0x1B)
 
 
 def tone(frames, channels=1, peak=12000, silence=(0, 0)):
@@ -36,6 +40,12 @@ def tone(frames, channels=1, peak=12000, silence=(0, 0)):
 
 class Box(c.Box):
     """swap_cases.Box with the transport, the windows and a synthetic take."""
+
+    def tap(self, name, wait=0.4, hold=0.1):
+        self.m.press(KEY[name], True)
+        self.run(hold)
+        self.m.press(KEY[name], False)
+        self.run(wait)
 
     def transport(self):
         return self.dev.call(TRANSPORT)
@@ -125,3 +135,134 @@ back:""", slot)
         """The play table's row: DSP start, length to the end, loop."""
         row = self.meta_index(slot)
         return [self.u32(c.PLAYBACK + row * 16 + 4 * i) for i in range(4)]
+
+    # ---- Build Mode's block (tools/patch/build_mode.py:WORDS)
+    def word(self, name):
+        offset, width = build_mode.WORDS[name]
+        return int.from_bytes(self.m.uc.mem_read(build_mode.BLOCK + offset, width), "little")
+
+    def set_word(self, name, value):
+        offset, width = build_mode.WORDS[name]
+        self.m.uc.mem_write(build_mode.BLOCK + offset, (value & (1 << 8 * width) - 1).to_bytes(width, "little"))
+
+    def post_order(self, order, slot=0, entry=0):
+        """Post an order in the order script_build.s writes the words."""
+        assert self.word("ORDER") in (0, 0xFF), "an order is still open"
+        for name in ("ODONE", "OWAIT", "TRIES", "OSUM", "OPHASE", "RESULT", "CANCEL"):
+            self.set_word(name, 0)
+        self.set_word("OSLOT", slot)
+        self.set_word("OENTRY", entry)
+        self.set_word("OSEQ", self.word("OSEQ") + 1)
+        self.set_word("ORDER", order)
+
+    def take_result(self, limit=8.0):
+        """Wait for the open order's result and close it; 0 when none came."""
+        self.until(lambda: self.word("RESULT") != 0, limit, 0.02)
+        result = self.word("RESULT")
+        if result:
+            self.set_word("ORDER", 0)
+            self.set_word("RESULT", 0)
+        return result
+
+    def order(self, order, slot=0, entry=0, limit=8.0):
+        self.post_order(order, slot, entry)
+        return self.take_result(limit)
+
+    def save_locked(self, slot):
+        """True when the automatic saving leaves the slot alone."""
+        return bool(self.m.uc.mem_read(c.spec.NO_SAVE + slot // 8, 1)[0] >> slot % 8 & 1)
+
+    # ---- its surface
+    def live(self):
+        """The live pattern block."""
+        return bytes(self.m.uc.mem_read(self.u32(c.PATPTR) + 4, build_mode.PATTERN_BYTES))
+
+    def open_menu_page(self):
+        """BLECH > FEATURES > BUILD MODE, its last page."""
+        menu_cases.for_build(self.payload)
+        menu_cases.goto_group(self.dev, menu_cases.GROUP_FEATURES, 0)
+        self.tap("left", 0.3)
+        return menu_cases.texts_of(self.dev)
+
+    def enter(self, limit=15.0):
+        """Open Build Mode from its page; True when the surface is ready."""
+        self.open_menu_page()
+        self.tap("menu", 0.1)
+        return self.until(lambda: self.word("ACTIVE") == 1 and self.word("WSTEP") == 0xFF, limit)
+
+    def leave(self, limit=15.0):
+        """EXIT to the start page, EXIT, MENU; True when everything is given back."""
+        for _ in range(3):
+            if self.word("PROMPT") == 1:
+                break
+            self.tap("exit", 0.4)
+        self.tap("menu", 0.1)
+        return self.until(lambda: self.word("ACTIVE") == self.word("LOW") == 0xFFFFFFFF, limit)
+
+    def counted(self, address):
+        """A list that grows by one at every run of the code at `address`."""
+        hits = []
+        self.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: hits.append(self.now()), begin=address, end=address)
+        self.m.uc.ctl_flush_tb()
+        return hits
+
+    def turn(self, clicks, wait=0.3):
+        self.dev.turn(clicks, wait)
+
+    def pad(self, index, wait=0.3, hold=0.1):
+        self.m.send([4, index, 0, 100, 1])
+        self.run(hold)
+        self.m.send([4, index, 0, 0, 0])
+        self.run(wait)
+
+    def chord(self, held, name, wait=0.4):
+        """`name` pressed while `held` is down."""
+        self.m.press(KEY[held], True)
+        self.run(0.1)
+        self.tap(name, 0.1)
+        self.m.press(KEY[held], False)
+        self.run(wait)
+
+    def picture(self, path):
+        self.dev.png(str(path))
+
+    # ---- a take of Build Mode
+    def idle(self, limit=15.0):
+        """True when no step of Build Mode runs any more."""
+        return self.until(lambda: self.word("WSTEP") == 0xFF and self.word("BUSY") == 0, limit)
+
+    def recording(self, limit=5.0):
+        """Wait until the transport records; False when it does not."""
+        return self.until(lambda: self.tword() == RECORDS, limit, 0.01)
+
+    def feed_recording(self, number=0):
+        """What the DSP leaves behind when it stops at the end address the take gave it. Returns the PCM, another one per `number`."""
+        start, stereo = self.u32(c.CURSOR), self.word("SET") & 1
+        end = self.m.dsp_mem[DSP_LIMIT] | self.m.dsp_mem[DSP_LIMIT + 2] << 16
+        frames = (end - start) // (4 if stereo else 2)
+        pcm = tone(frames, 2 if stereo else 1, 9000 + 500 * number, (300 + number, 500))
+        self.feed_take(pcm, start)
+        return pcm
+
+    def record(self, number=0, limit=20.0):
+        """WRITE, the take, and what comes behind it; returns the take's PCM, or None when none started."""
+        self.tap("write", 0.0)
+        if not self.recording():
+            return None
+        pcm = self.feed_recording(number)
+        self.idle(limit)
+        return pcm
+
+    def row(self, step):
+        """(entry, PCM bytes, pattern, flags, start, end, loop, room) of a step in the table in the lease."""
+        at = build_mode.TABLE + 64 * (step - 1 + self.word("HASBASE"))
+        words = struct.unpack("<16I", self.m.uc.mem_read(at, 64))
+        return words[0], words[1], words[2], words[5], words[6], words[7], words[8], words[9]
+
+    def result(self, step):
+        """The PCM of a step's result in the lease, None without one."""
+        entry, size = self.row(step)[:2]
+        return bytes(self.m.uc.mem_read(entry + 0x4A0, size)) if entry else None
+
+    def on_dsp(self, slot, size):
+        return self.dsp_bytes(self.extent(slot)[0], size) if self.resident(slot) else None

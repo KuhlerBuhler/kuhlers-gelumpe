@@ -56,6 +56,7 @@ from synth_filter_cases import GROUPS as SYNTH_GROUPS, has_hooks as has_synth
 from user_samples_cases import GROUPS as USERSAMPLES_GROUPS, has_hooks as has_usersamples
 from dev_mode_cases import GROUPS as DEVMODE_GROUPS, has_page as has_devmode
 from lang_cases import GROUPS as LANG_GROUPS, has_page as has_lang
+from build_mode_cases import GROUPS as BUILDMODE_GROUPS, has_hooks as has_buildmode
 from sysex_cases import GROUPS as SYSEX_GROUPS, has_hooks as has_sysex
 from tap_motion_cases import GROUPS as TAPMOTION_GROUPS, has_hooks as has_tapmotion
 from note_assist_cases import GROUPS as NOTEASSIST_GROUPS, has_hooks as has_noteassist
@@ -340,6 +341,8 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
         tasks += [("dev_mode_cases", "cases_task", (i,)) for i in range(len(DEVMODE_GROUPS))]
     if want(has_lang):
         tasks += [("lang_cases", "cases_task", (i,)) for i in range(len(LANG_GROUPS))]
+    if want(has_buildmode):
+        tasks += [("build_mode_cases", "cases_task", (i,)) for i in range(len(BUILDMODE_GROUPS))]
     power_off, combine_power_off = power_off_tasks(payload) if want(has_power_off_hook) else ([], None)
     tasks += power_off
     if want(has_presets):
@@ -433,6 +436,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     usersamples += done.pop(0) if want(has_resampling) else []
     devmode = [c for _ in range(len(DEVMODE_GROUPS) if want(has_devmode) else 0) for c in done.pop(0)]
     lang = [c for _ in range(len(LANG_GROUPS) if want(has_lang) else 0) for c in done.pop(0)]
+    buildmode = [c for _ in range(len(BUILDMODE_GROUPS) if want(has_buildmode) else 0) for c in done.pop(0)]
     power_off_done = [done.pop(0) for _ in power_off]
     presets = done.pop(0) if want(has_presets) else []
     dsp = done.pop(0)
@@ -509,6 +513,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(usersamples)
     checks.extend(devmode)
     checks.extend(lang)
+    checks.extend(buildmode)
     if power_off:
         checks.extend(combine_power_off(power_off_done))
     checks.extend(presets)
@@ -525,7 +530,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
+                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases", "build_mode_cases")
 
 
 def case_list(text):
