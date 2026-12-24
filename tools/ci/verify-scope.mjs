@@ -49,7 +49,7 @@ export const CASE_MODULES = ["mfx_cases", "splash_cases", "menu_cases", "pswitch
 // (test/verify-scope.test.mjs reads the imports and fails when one is missing).
 const MENU_USERS = ["menu_cases", "update_guard_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
   "last_pattern_cases", "init_pattern_cases", "power_off_cases", "stereo_pad_cases", "tube_cases", "beat_eighth_cases", "ht_osc_cases", "grooves_scales_cases", "card_error_cases", "dev_mode_cases", "import_slots_cases", "lang_cases", "sample_category_cases", "sysex_cases", "ifx_idle_cases", "synth_filter_cases",
-  "tap_motion_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases", "cut_groups_cases", "paint_osc_cases", "import_preview_cases", "transfer_cases"];
+  "tap_motion_cases", "user_samples_cases", "blue_resampling_cases", "voice_refresh_cases", "cut_groups_cases", "paint_osc_cases", "import_preview_cases", "transfer_cases", "build_mode_cases"];
 const PSWITCH_USERS = ["pswitch_cases", "tap_motion_cases", "note_assist_cases", "ifx_idle_cases", "shortcut_cases",
   "synth_filter_cases", "beat_eighth_cases", "menu_cases", "remote_cases", "value_popup_cases", "cut_groups_cases", "paint_osc_cases"];
 const MFX_USERS = [...new Set(["mfx_cases", "preset_cases", "stereo_pad_cases", "tube_cases", "touch_scale_zero_cases", "ht_osc_cases", "grooves_scales_cases", "sample_category_cases",
@@ -176,7 +176,7 @@ export const TABLE = [
   [/^tools\/patch\/touch_scale_zero\.py$|^data\/patches\/touch-scale-zero[^/]*\.json$/, ["touch_scale_zero_cases"]],
   [/^tools\/patch\/value_popup\.py$|^data\/patches\/value-popup[^/]*\.json$|^data\/synth-map\/value-popup\.json$/, ["value_popup_cases"]],
   [/^tools\/patch\/voice_refresh\.py$|^data\/patches\/voice-refresh[^/]*\.json$/, ["voice_refresh_cases"]],
-  [/^tools\/patch\/(build_mode\.py|script_build(_none)?\.s)$|^data\/patches\/build-mode\.json$|^tools\/emu\/build_mode_rig\.py$/, ["build_mode_cases"]],
+  [/^tools\/patch\/(build_(mode|orders|bench)\.py|script_build(_take|_none)?\.s)$|^data\/patches\/build-mode\.json$|^tools\/emu\/build_mode_rig\.py$/, ["build_mode_cases"]],
   [/^tools\/patch\/usb_interrupts\.py$|^data\/patches\/usb-interrupts[^/]*\.json$|^data\/synth-map\/usb-interrupts\.json$/, ["sysex_cases"]],
   [/^tools\/patch\/import_slots\.py$|^data\/patches\/import-slots[^/]*\.json$/, ["import_slots_cases"]],
   // DRAW WAVE: its runtime code (in the sampler's runtime, a stub in the synth's) and the reference of its render

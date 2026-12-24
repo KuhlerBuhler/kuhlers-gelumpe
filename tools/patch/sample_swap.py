@@ -4258,7 +4258,7 @@ def build_patch(vsb, build=None):
         "startPhase": start,
         "hooks": hooks,
         "ram": ram,
-        "shares": [ramdecl.share(build_mode.BLOCK, build_mode.BLOCK_BYTES, "build-mode", "Build Mode's orders, their results, the leased part of the upper cache and its two slots", "tools/patch/build_orders.py")],
+        "shares": [ramdecl.share(build_mode.BLOCK, build_mode.BLOCK_BYTES, "build-mode", "Build Mode's orders, their results, the leased part of the upper cache and its two slots", "tools/patch/build_orders.py:source")],
     }
 
 

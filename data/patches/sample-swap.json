@@ -3047,7 +3047,7 @@
    "at": "0xC018FCD0",
    "length": 252,
    "what": "Build Mode's orders, their results, the leased part of the upper cache and its two slots",
-   "source": "tools/patch/build_orders.py",
+   "source": "tools/patch/build_orders.py:source",
    "with": "build-mode"
   }
  ]
