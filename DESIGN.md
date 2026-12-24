@@ -14,7 +14,7 @@ colors:
   on-surface: "#f4f4f5"
   surface-navbar: "#0e0e10"
   surface-popover: "#121212f1"
-  surface-card: "#2b2b2c"
+  surface-card: "#252526cc"
   surface-panel: "#ffffff0f"
   surface-panel-alt: "#ffffff0a"
   surface-item-muted: "#ffffff14"
@@ -150,9 +150,9 @@ App selbst und zeigt unter jedem Beispiel sein Markup oder seinen Code.
 
 Ein Farbschema, aus dem Interface übernommen. Hintergrund fast schwarz (`{colors.background}`),
 Text `{colors.on-background}`, Eisblau `{colors.primary}` als einziger Akzent. Flächen sind weiß
-mit wenig Deckkraft (`{colors.surface-panel}`), Rahmen ebenso. Karten sind deckend
-(`{colors.surface-card}`, im Code `--cee-card`), damit das Pixelmuster der Seite nicht durch ihren
-Text läuft; eine gestrichelte Karte hat die Farbe der Seite. Statusfarben nur für Status.
+mit wenig Deckkraft (`{colors.surface-panel}`), Rahmen ebenso. Karten sind fast deckend
+(`{colors.surface-card}`, im Code `--cee-card`), damit das Pixelmuster der Seite ihren Text nicht stört;
+eine gestrichelte Karte hat die Farbe der Seite. Statusfarben nur für Status.
 Im Code immer `var(--color-…)`, nie der Wert.
 
 ## Typography

@@ -4,8 +4,9 @@
   --cee-navbar-h: var(--space-16);
   /* Room the folded sidebar's toggle takes in the navbar row: the navbar's own inset, the toggle, a gap. */
   --cee-folded-title: calc(var(--space-6) + var(--space-10) + var(--space-3));
-  --cee-card: #2b2b2c;
-  --cee-card-hover: #353536;
+  --cee-card: #252526cc;
+  --cee-card-hover: #313132cc;
+  --cee-card-dashed: color-mix(in srgb, var(--color-bg-page) 80%, transparent);
 }
 
 /* Anchors and scrollIntoView land below the sticky navbar; main.mjs sets its real height, which grows when it wraps. */
@@ -65,7 +66,7 @@ html {
   image-rendering: pixelated;
 }
 
-/* The design's card is a see-through tint; over the pixel background it needs a solid ground to be readable. */
+/* The design's card is a faint white tint; over the pixel background it needs a denser ground to be readable. */
 .ui-card {
   background-color: var(--cee-card);
 }
@@ -80,7 +81,7 @@ html {
 
 .ui-card.ui-card--dashed,
 .ui-card.ui-card--dashed:hover {
-  background-color: var(--color-bg-page);
+  background-color: var(--cee-card-dashed);
 }
 
 .cee-visually-hidden {
