@@ -126,6 +126,7 @@ The main things in one sentence each. The table above shows which Electribe can 
 - **Your own samples on the blue (new in 1.5):** at power-on the blue Electribe loads your samples from the sample file on the card, and they show up as the oscillator group `[User]`. Up to 64 samples, about one minute in total. Add them on the Samples page of the app (switch to blue), or take a WAV on the device with DATA UTILITY > IMPORT SAMPLE, it then plays right away. DATA UTILITY > SAMPLE EDIT sets start, loop, end, tune, level and the new REVERSE. Checked in the emulator only.
 - **Stereo samples:** a stereo sample takes only one pad, so the pad next to it plays its own sample again (red, can be turned off under BLECH > FEATURES > STEREO 1 PAD).
 - **Samples in the app:** on the Samples page you see the samples on your Electribe, add WAV files and remove samples, either with a card reader or directly over the USB cable.
+- **SD card in the app (new in 1.6):** the SD card page shows every folder and file on the card in your Electribe; over the USB cable you can download, upload, edit, rename and delete them. In the app only, not on the website. Checked in the emulator only.
 
 **Patterns**
 

@@ -138,6 +138,7 @@ Das Wichtigste in einem Satz je Sache. Welche Electribe was kann, zeigt die Tabe
 - **Eigene Samples auf der blauen (neu in 1.5):** Die blaue Electribe lädt deine Samples beim Einschalten aus der Sample-Datei auf der Karte, sie erscheinen als Oszillatorgruppe `[User]`. Bis zu 64 Samples, zusammen etwa eine Minute. Du legst sie in der App auf der Seite Samples auf die Karte (Schalter auf blau) oder holst eine WAV direkt am Gerät mit DATA UTILITY > IMPORT SAMPLE, sie spielt dann sofort. DATA UTILITY > SAMPLE EDIT stellt Start, Loop, Ende, Tune, Pegel und neu REVERSE ein. Nur im Emulator geprüft.
 - **Stereo-Samples:** Ein Stereo-Sample belegt nur noch ein Pad, das Pad daneben spielt wieder sein eigenes Sample (rot, abschaltbar unter BLECH > FEATURES > STEREO 1 PAD).
 - **Samples in der App:** Auf der Seite Samples siehst du die Samples deiner Electribe, fügst WAV-Dateien hinzu und entfernst Samples, per Kartenleser oder direkt über das USB-Kabel.
+- **SD-Karte in der App (neu in 1.6):** Auf der Seite SD-Karte siehst du alle Ordner und Dateien auf der Karte in deiner Electribe und kannst sie über das USB-Kabel herunterladen, hochladen, bearbeiten, umbenennen und löschen. Nur in der App, nicht auf der Website. Nur im Emulator geprüft.
 
 **Patterns**
 
