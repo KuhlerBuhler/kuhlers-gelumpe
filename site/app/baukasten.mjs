@@ -125,7 +125,7 @@ const HOME = [
   ] },
   { id: "workflow", title: "studio.workflow", cards: [
     { id: "plugins", title: "nav.scripts", text: "studio.plugins.text", icon: "code", area: "scripts" },
-    { id: "tools", title: "studio.tools", text: "studio.tools.text", icon: "settings" },
+    { id: "tools", title: "studio.tools", text: "studio.tools.text", icon: "settings", area: "loop" },
     { id: "samples", title: "nav.samples", text: "start.card.samples.hint", icon: "speaker", area: "sampleset" },
   ] },
 ];

@@ -39,9 +39,9 @@ test("the Studio's home: three rows of three cards, a card opens its page, what 
     ["Redefine your Workflow", "Plugins", "Tools", "Samples"],
   ]);
   for (const id of ["design", "sound", "workflow"]) assert.equal(await page.locator(`#cee-studio-${id} .ui-card`).evaluateAll(l => new Set(l.map(c => c.getBoundingClientRect().top)).size), 1, `${id}: one row at 1280 px`);
-  assert.deepEqual(await page.locator("#cee-bk-page-home .ui-card--dashed").evaluateAll(l => l.map(c => [c.id, c.querySelectorAll("a, button").length, c.lastElementChild.textContent])), [["cee-studio-card-theme", 0, "Kommt noch"], ["cee-studio-card-tools", 0, "Kommt noch"]]);
+  assert.deepEqual(await page.locator("#cee-bk-page-home .ui-card--dashed").evaluateAll(l => l.map(c => [c.id, c.querySelectorAll("a, button").length, c.lastElementChild.textContent])), [["cee-studio-card-theme", 0, "Kommt noch"]]);
   assert.deepEqual(await severeViolations(page), [], "axe, the home");
-  for (const [id, area] of [["splash", "splash"], ["anim", "anim"], ["plugins", "scripts"], ["samples", "sampleset"]]) {
+  for (const [id, area] of [["splash", "splash"], ["anim", "anim"], ["plugins", "scripts"], ["tools", "loop"], ["samples", "sampleset"]]) {
     await page.locator(`#cee-studio-card-${id} .ui-card-link`).click();
     await page.locator(`#cee-area-${area}`).waitFor();
     await page.click("#cee-tab-baukasten");

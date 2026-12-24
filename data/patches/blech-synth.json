@@ -32,6 +32,7 @@
   "data/patches/blue-resampling-dsp-synth.json",
   "data/patches/script-runtime-synth.json",
   "data/patches/load-bar-synth.json",
-  "data/patches/user-samples-synth.json"
+  "data/patches/user-samples-synth.json",
+  "data/patches/sample-wave-synth.json"
  ]
 }

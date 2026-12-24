@@ -16,6 +16,7 @@ import { levelsPanel } from "./levels.mjs";
 import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
+import { loopPage } from "./loop-page.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -724,6 +725,7 @@ function boot() {
   let terminal = null;
   let sd = null;
   let sampleset = null;
+  let loops = null;
   let card = null;
   let splash = null;
   let animations = null;
@@ -797,6 +799,7 @@ function boot() {
       if (id === "device" && mode !== "device") { queueMicrotask(() => { if (mode !== "device") areas.select("emu", { focus: false }); }); return; }
       popout?.realDevice(id === "device");
       if (id === "console") terminal?.update();
+      if (id !== "loop") loops?.stop();
       if (id === "changelog") changelog.opened();
       if (id === "discord") discord.opened();
       if (id === "account") void account.opened();
@@ -866,6 +869,7 @@ function boot() {
   baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes), openArea: id => { location.hash = id; ({ splash, anim: animations })[id]?.home(); } });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
+  loops = loopPage($("#cee-loop"), { toSamples: file => { areas?.select("sampleset"); sampleset.addFromLoop(file); } });
   let fxFirmware = null;
   let modFirmware = null;
   let plainFor = null;
