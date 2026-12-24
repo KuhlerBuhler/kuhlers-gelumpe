@@ -57,8 +57,29 @@ test("a loop goes into the open sample file, or waits for the next one that is o
 test("a file that holds no audio is refused with a toast and the upload field stays", async () => {
   const page = await h.page();
   await page.goto(`${h.url}#loop`);
+  assert.equal(await page.locator("#cee-loop-other").isVisible(), false);
   await page.setInputFiles("#cee-loop-file", h.file("bad.wav", new Uint8Array(5000)));
   await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "bad.wav" }).waitFor();
   assert.equal(await page.locator("#cee-loop .ui-dropzone").isVisible(), true);
   assert.equal(await page.locator("#cee-loop-result").isVisible(), false);
+  assert.equal(await page.locator("#cee-loop-name").textContent(), "BPM & Loops");
+});
+
+test("the track's name is the title, and the button next to it takes another track", async () => {
+  const page = await open(125, 10);
+  const title = page.locator("#cee-loop h1");
+  assert.equal(await title.textContent(), "Mein Track.wav");
+  const swapTo = async (name, bytes) => {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.click("#cee-loop-other")]);
+    await chooser.setFiles(h.file(name, bytes));
+  };
+  await swapTo("bad.wav", new Uint8Array(5000));
+  await page.locator("#app-toasts .cee-toast[data-kind=error]", { hasText: "bad.wav" }).waitFor();
+  assert.equal(await title.textContent(), "Mein Track.wav", "a file that does not open leaves the track as it was");
+  assert.equal(await page.locator("#cee-loop-result").isVisible(), true);
+  await swapTo("Zweiter.wav", toWav16(drumTrack(100, 10, 1)));
+  await page.locator("#cee-loop-result").waitFor();
+  assert.equal(await title.textContent(), "Zweiter.wav");
+  assert.ok(Math.abs(Number(await page.inputValue("#cee-loop-bpm")) - 100) < 0.3);
+  assert.deepEqual(page.errors, []);
 });

@@ -4,6 +4,7 @@
  */
 import { el } from "./fields.mjs";
 import { t } from "./i18n.mjs";
+import { iconButton } from "./controls.mjs";
 import { toastFor } from "./toast.mjs";
 import { saveFile } from "./save-file.mjs";
 import { dropzoneClear } from "./dropzone-clear.mjs";
@@ -86,7 +87,11 @@ export function loopPage(root, { toSamples }) {
     return { input, node: el("label", { className: "ui-switch" }, [input, el("span", { className: "ui-switch-track" }), text]) };
   };
 
-  const title = el("h2", { className: "cee-subtitle cee-loop-name", id: "cee-loop-name" });
+  const title = el("h1", { className: "cee-home-title cee-loop-name", id: "cee-loop-name" });
+  const other = iconButton("cee-loop-other", "swap", t("backup.other"));
+  other.addEventListener("click", () => pick.click());
+  const showName = name => { title.textContent = name || t("nav.bpm"); other.hidden = !name; };
+  showName("");
   const bpmInput = el("input", { className: "input", type: "number", id: "cee-loop-bpm", min: String(BPM_MIN), max: String(BPM_MAX), step: "0.1", onchange: () => setBpm(Number(bpmInput.value)) });
   const halve = button("cee-loop-halve", "/2", () => setBpm(bpm() / 2));
   const double = button("cee-loop-double", "x2", () => setBpm(bpm() * 2));
@@ -114,12 +119,11 @@ export function loopPage(root, { toSamples }) {
     ]),
   ]);
   const result = el("div", { className: "cee-sec", id: "cee-loop-result", hidden: true }, [
-    el("div", { className: "cee-loop-head" }, [title, button("cee-loop-other", t("backup.other"), () => pick.click())]),
     el("div", { className: "cee-loop-row" }, [field(t("loop.bpm"), el("div", { className: "toolbar" }, [bpmInput, halve, double]), { htmlFor: "cee-loop-bpm" }), keyField]),
     loop,
   ]);
   const intro = el("p", { textContent: t("loop.intro") });
-  root.replaceChildren(el("div", { className: "cee-sec" }, [el("h1", { className: "cee-home-title", textContent: t("nav.bpm") }), intro, pickZone, job, result]));
+  root.replaceChildren(el("div", { className: "cee-sec" }, [el("div", { className: "cee-loop-head" }, [title, other]), intro, pickZone, job, result]));
 
   const bpm = () => 60 / grid.period;
   /** The loop as it is now: the picked stretch moved by the offset. */
@@ -319,9 +323,10 @@ export function loopPage(root, { toSamples }) {
     const mine = token = {};
     const step = (text, percent = null) => { jobMeta.textContent = text; window.ui?.setProgress(jobBar, percent, t("loop.analysing")); };
     const run = (steps, text) => runChunked(steps, { onProgress: p => { if (token === mine) step(text, Math.round(p * 100)); } });
-    const fail = text => { job.hidden = true; pickZone.hidden = intro.hidden = false; toast(text, "error"); };
+    const fail = text => { job.hidden = true; pickZone.hidden = intro.hidden = Boolean(mono); result.hidden = !mono; showName(fileName); toast(text, "error"); };
     pickZone.hidden = intro.hidden = result.hidden = true;
     job.hidden = false;
+    showName(file.name);
     step(t("loop.step.read"));
     let samples;
     try { samples = await decode(file); } catch { samples = undefined; }
@@ -333,7 +338,7 @@ export function loopPage(root, { toSamples }) {
     const key = await run(detectKeySteps(samples, RATE), t("loop.step.key"));
     if (token !== mine) return;
     mono = samples;
-    fileName = title.textContent = file.name;
+    fileName = file.name;
     keyField.hidden = !key;
     keyOut.textContent = key ? keyName(key) : "";
     job.hidden = true;

@@ -5277,7 +5277,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 }
 
 /* BPM & Loops: what the track is on top, the loop and its picture below. */
-.cee-loop-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.cee-loop-head { display: flex; align-items: center; gap: var(--space-3); }
 .cee-loop-name { min-width: 0; overflow-wrap: anywhere; }
 .cee-loop-head .btn { flex: none; }
 .cee-loop-row { display: flex; flex-wrap: wrap; gap: var(--space-5) var(--space-8); }
