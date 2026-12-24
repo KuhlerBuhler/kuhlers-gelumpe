@@ -4992,9 +4992,19 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-menu-cell { grid-area: more; }
 .cee-sf-note { padding-inline: var(--space-2); color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
 .cee-sf-note:empty { display: none; }
-.cee-sf-brief, .cee-sf-fold-cell { display: none; }
+.cee-sf-title, .cee-sf-nr-text { display: none; }
+.cee-sf-row { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.cee-sf-row .input { user-select: text; -webkit-user-select: text; }
+.cee-sf-table tbody tr[data-selected] { background: var(--color-accent-primary-ring-soft); }
 #cee-sf-page-menu, #cee-sf-filters { display: none; }
-.cee-sf-check { display: flex; align-items: center; width: fit-content; }
+.cee-sf-check { display: flex; align-items: center; gap: var(--space-2); width: fit-content; }
+.cee-sf-listen { display: flex; align-items: center; gap: var(--space-3); }
+.cee-sf-listen canvas { display: block; flex: 1; min-width: 0; height: var(--space-16); color: var(--color-accent-primary); }
+.cee-sf-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.cee-sf-field-wide { grid-column: 1 / -1; }
+#cee-sf-detail :is(.muted, .cee-sf-note) { margin: 0; padding: 0; }
+#cee-sf-detail .actions { flex-flow: row wrap; }
+#cee-sf-detail .actions > .btn { flex: 1 1 auto; padding-inline: var(--space-3); }
 .cee-sf-note .cee-state { margin: 0; font-weight: 400; white-space: normal; }
 .cee-sf-table .cee-sf-name .input { padding-block: 0; }
 .cee-sf-table input[type="checkbox"] { display: block; }
@@ -5003,7 +5013,7 @@ input[type="checkbox"]:not([role="switch"]):disabled {
 .cee-sf-free { cursor: pointer; }
 .cee-sf-gap > td { grid-column: 1 / -1; }
 .cee-sf-table tbody tr.cee-sf-dragging { opacity: 0.4; }
-.cee-sf-table tbody tr.cee-sf-drop { background: var(--color-accent-primary-soft); outline: 1px solid var(--color-border-accent-strong); outline-offset: -1px; }
+.cee-sf-table tbody tr.cee-sf-drop { background: var(--color-accent-primary-ring); outline: 1px solid var(--color-border-accent-strong); outline-offset: -1px; }
 
 .cee-sf-batch {
   display: flex;
@@ -5066,8 +5076,8 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-format > span { display: inline; }
   .cee-sf-format > span + span::before { content: ", "; }
 }
-/* A phone: the list comes first. A row is folded to its name and opens its fields on a tap, the staged changes get a bar at the bottom
-   edge, the rarer actions a menu. */
+/* A phone: the list comes first. A row shows its name and opens a window with its values, the bar for the staged changes or the
+   picked samples is at the bottom edge, the rarer actions are in a menu. */
 @container (max-width: 520px) {
   #cee-sampleset > .actions { flex-flow: row nowrap; }
   #cee-sampleset > .actions > .btn:not(.icon) { flex: 1; }
@@ -5093,33 +5103,28 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   .cee-sf-changes[data-idle], .cee-sf-push { display: none; }
   .cee-sf-changes > .btn { flex: 1 1 auto; padding-inline: var(--space-2); }
 
+  .cee-sf-batch { order: 1; top: auto; bottom: 0; }
+  .cee-sf-batch > * { flex: 1 1 auto; order: 1; }
+  .cee-sf-batch > span { flex-basis: calc(100% - var(--space-16)); order: 0; }
+  .cee-sf-batch > .btn.icon { flex: none; order: 0; }
+  .cee-sf-tools:has(.cee-sf-batch:not([hidden])) .cee-sf-changes { display: none; }
+
   .cee-sf-table tbody tr {
-    grid-template: "pick hear nr name fold" auto / var(--space-8) var(--space-10) var(--space-12) minmax(0, 1fr) var(--space-10);
+    grid-template: "pick hear nr name" auto / var(--space-10) var(--space-10) var(--space-10) minmax(0, 1fr);
     column-gap: var(--space-1);
   }
-  .cee-sf-grip { display: none; }
-  .cee-sf-pick { justify-content: flex-start; }
-  .cee-sf-fold-cell { display: block; grid-area: fold; }
-  .cee-sf-table tr:not([data-open]) > :is(.cee-sf-wave, .cee-sf-category, .cee-sf-tune, .cee-sf-level, .cee-sf-shot, .cee-sf-format, .cee-sf-menu-cell) { display: none; }
-  .cee-sf-table tr:not([data-open]) > :is(.cee-sf-nr, .cee-sf-name) .input { pointer-events: none; }
-  .cee-sf-table tr:not([data-open]) .cee-sf-note:empty + .cee-sf-brief { display: block; padding-inline: var(--space-2); overflow: hidden; color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); text-overflow: ellipsis; white-space: nowrap; }
-  .cee-sf-table .cee-sf-nr .input { padding-inline: 0; text-align: center; }
-  .cee-sf-table .cee-sf-free .cee-sf-nr { padding-inline-start: 0; text-align: center; }
-
-  .cee-sf-table tbody tr[data-open] {
-    grid-template: "pick hear nr name fold" auto "wave wave wave wave wave" auto "category category category category tune" auto "level level level shot more" auto "format format format format format" auto
-      / var(--space-8) var(--space-10) var(--space-12) minmax(0, 1fr) var(--space-12);
-    row-gap: var(--space-2);
-    padding-block-end: var(--space-3);
-    background: var(--color-surface-faint);
-  }
-  .cee-sf-table tr[data-open] :is(.input, .select):not(:disabled) { border-color: var(--color-border-strong); background-color: var(--color-surface-item-muted); }
-  .cee-sf-table tr[data-open] :is(.input, .select) { min-height: var(--control-target-min); }
-  .cee-sf-table tr[data-open] .cee-sf-fold svg { rotate: 180deg; }
-  .cee-sf-table tr[data-open] :is(.cee-sf-category, .cee-sf-tune) { flex-direction: column; align-items: stretch; }
-  .cee-sf-table tr[data-open] .cee-sf-category .select { width: 100%; }
-  .cee-sf-table tr[data-open] :is(.cee-sf-level, .cee-sf-shot) { gap: var(--space-2); }
-  .cee-sf-table tr[data-open] :is(.cee-sf-fold-cell, .cee-sf-menu-cell) { justify-self: end; }
+  .cee-sf-pick { justify-content: center; }
+  .cee-sf-grip { width: 100%; justify-content: center; }
+  .cee-sf-table:not([data-selecting]) .cee-sf-pick .cee-sf-check, .cee-sf-table[data-selecting] .cee-sf-grip { display: none; }
+  .cee-sf-row { cursor: pointer; }
+  .cee-sf-table .cee-sf-row > :is(.cee-sf-wave, .cee-sf-category, .cee-sf-tune, .cee-sf-level, .cee-sf-shot, .cee-sf-format, .cee-sf-menu-cell), .cee-sf-table .cee-sf-row > :is(.cee-sf-nr, .cee-sf-name) > .input { display: none; }
+  .cee-sf-table .cee-sf-nr { padding-inline-start: 0; text-align: center; }
+  .cee-sf-nr-text { display: inline; }
+  .cee-sf-title, .cee-sf-title:hover { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 0 var(--space-2); border: 0; background: none; color: inherit; font: inherit; }
+  .cee-sf-title > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cee-sf-title-name { font-weight: 500; }
+  .cee-sf-brief { color: var(--color-text-muted); font-size: var(--text-xs); line-height: var(--space-4); }
+  .cee-sf-name:has(.cee-sf-note:not(:empty)) .cee-sf-brief { display: none; }
 }
 
 /* The loop cutter under the WAV import: a waveform with the loop marked, dragged sideways to move the loop. */

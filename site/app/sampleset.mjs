@@ -38,6 +38,9 @@ const FIRST_CATEGORY = 2;
 const PAGE = 100;
 /** Free slots in a row up to this many are all shown; of a longer run only the first two, until it is opened. */
 const SHORT_GAP = 4;
+/** How long a press on a row has to stay, and how far it may move meanwhile, to pick the sample. */
+const HOLD_MS = 450;
+const HOLD_SLOP = 10;
 const SORTS = {
   slot: (a, b) => a.slot - b.slot,
   name: (a, b) => a.name.localeCompare(b.name) || a.slot - b.slot,
@@ -52,6 +55,8 @@ const iconButton = (name, label, props = {}) => {
   button.setAttribute("aria-label", label);
   return button;
 };
+/** A checkbox with the area around it as its target. */
+const touchable = input => el("label", { className: "cee-sf-check" }, input);
 const labelled = (node, label) => { node.setAttribute("aria-label", label); return node; };
 
 /** The menu of a row, at the button or the pointer; it closes on a choice, a press elsewhere, Escape and scrolling. */
@@ -93,8 +98,8 @@ export function samplesFilePage(root, { device = null } = {}) {
   let shown = PAGE;
   /** The first slots of the runs of free slots that are shown whole. */
   let openGaps = new Set();
-  /** The id of the sample whose fields are open; only a phone folds them. */
-  let opened = null;
+  /** The open window of one sample: its id and the parts that follow its values. */
+  let detail = null;
   /** The id of the sample that plays. */
   let playing = null;
   const player = samplePlayer();
@@ -117,10 +122,15 @@ export function samplesFilePage(root, { device = null } = {}) {
   const fromDevice = el("button", { type: "button", className: "btn cee-primary", id: "cee-sf-device", textContent: t("sampleset.device.read"), disabled: true, onclick: () => loadFromDevice() });
   const openFile = el("button", { type: "button", className: "btn", id: "cee-sf-open", textContent: t("sampleset.open"), onclick: () => pick.click() });
   const download = el("button", { type: "button", className: "btn", id: "cee-sf-download", textContent: t("sampleset.device.download"), disabled: true, onclick: () => downloadFromDevice() });
+  const entryOf = b => [b.textContent, () => b.click(), { disabled: b.disabled }];
   // On a phone the page's rarer actions are in this menu, the stylesheet hides their buttons.
   const pageMenu = iconButton("more", t("sampleset.actions"), { id: "cee-sf-page-menu", onclick: () => {
     const box = pageMenu.getBoundingClientRect();
-    openMenu(box.right, box.bottom, [openFile, ...(session() ? [download] : []), loopButton, reset].map(b => [b.textContent, () => b.click(), { disabled: b.disabled }]), pageMenu);
+    openMenu(box.right, box.bottom, [
+      ...[openFile, ...(session() ? [download] : []), loopButton].map(entryOf),
+      [t("sampleset.select.all"), () => all.click(), { disabled: busy }],
+      entryOf(reset),
+    ], pageMenu);
   } });
   pageMenu.setAttribute("aria-haspopup", "menu");
   const job = el("div", { className: "ui-job", id: "cee-sf-job", hidden: true });
@@ -250,6 +260,7 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (result === "taken") toast(t("samplefile.slotTaken", { slot: slot + 1 }), "error");
     if (result === "moved") toast(t("sampleset.moved.patterns", { from: from + 1, to: slot + 1 }), "info");
     if (result === "swapped") toast(t("sampleset.swapped.patterns", { a: from + 1, b: slot + 1 }), "info");
+    showDetail();
     afterPress(render);
   }
 
@@ -337,14 +348,14 @@ export function samplesFilePage(root, { device = null } = {}) {
   const rowOf = id => body.querySelector(`[data-id="${id}"]`);
 
   function drawWave(item, progress) {
-    const canvas = rowOf(item.id)?.querySelector("canvas");
-    if (!canvas) return;
+    const canvases = [rowOf(item.id)?.querySelector("canvas"), detail?.id === item.id ? detail.canvas : null].filter(c => c?.offsetParent);
+    if (!canvases.length) return;
     const key = item.entry ?? item.bytes;
     if (!peaks.has(key)) {
       const bytes = bytesHere(item);
       if (bytes) peaks.set(key, peaksOf(bytes));
     }
-    window.ui?.drawWave(canvas, peaks.get(key) ?? null, { progress });
+    for (const canvas of canvases) window.ui?.drawWave(canvas, peaks.get(key) ?? null, { progress });
   }
   /** Draws the waveforms a few at a time, so a long list is there at once; a newer list ends the older run. */
   let drawing = 0;
@@ -358,14 +369,23 @@ export function samplesFilePage(root, { device = null } = {}) {
     };
     next(0);
   }
+  /** The samples in the list; a canvas is only drawn while it is visible, and in the size it has then. */
+  let listed = [];
+  let width = 0;
+  new ResizeObserver(() => {
+    if (table.clientWidth === width) return;
+    width = table.clientWidth;
+    drawWaves(listed);
+  }).observe(table);
 
   function showPlaying(id) {
-    const button = rowOf(id)?.querySelector(".cee-sf-play");
-    if (!button) return;
     const label = t(playing === id ? "sampleset.stop" : "sampleset.play", { name: title(edits.get(id)) });
-    button.replaceChildren(icon(playing === id ? "stop" : "play"));
-    button.title = label;
-    labelled(button, label);
+    for (const button of [rowOf(id)?.querySelector(".cee-sf-play"), detail?.id === id ? detail.play : null]) {
+      if (!button) continue;
+      button.replaceChildren(icon(playing === id ? "stop" : "play"));
+      button.title = label;
+      labelled(button, label);
+    }
   }
 
   /** The samples the search and the category leave, in the chosen order. */
@@ -406,9 +426,10 @@ export function samplesFilePage(root, { device = null } = {}) {
     if (load) blueSummary.textContent = t("sampleset.blue.summary", { loaded: load.loaded, count: items.length, free: size(Math.max(0, load.room - load.used)) });
     renderSkips(load);
     batch.hidden = !selected.size;
+    table.toggleAttribute("data-selecting", selected.size > 0);
     batchCount.textContent = t("sampleset.selected", { count: selected.size });
     for (const control of batch.querySelectorAll("button, select")) control.disabled = busy;
-    batchOptimize.disabled ||= blue;
+    batchOptimize.hidden = blue;
     return load;
   }
 
@@ -441,11 +462,13 @@ export function samplesFilePage(root, { device = null } = {}) {
   /** Stages new values of one row and shows them, without building the list again under the pointer. */
   function editRow(id, values, skip) {
     edits.edit([id], values);
+    showDetail();
     afterPress(() => {
       const row = rowOf(id);
       const s = edits.get(id);
       if (row && s) {
         row.dataset.state = edits.state(s);
+        row.querySelector(".cee-sf-title-name").textContent = title(s);
         row.querySelector(".cee-sf-brief").textContent = brief(s);
         row.querySelector(".cee-sf-note").replaceChildren(...[noteOf(s, skip)].filter(Boolean));
       }
@@ -453,31 +476,116 @@ export function samplesFilePage(root, { device = null } = {}) {
     });
   }
 
-  /** A sample in one line, for the folded row. */
+  /** A sample in one line, for a phone's row. */
   const brief = s => (s.problem ? "" : [CATEGORIES[s.category], seconds(s), size(s.length)].filter(Boolean).join(", "));
 
-  /** Opens the fields of one row and folds the others. */
-  function openRow(id) {
-    opened = id;
-    const target = rowOf(id);
-    const top = target?.getBoundingClientRect().top;
-    for (const row of body.querySelectorAll(".cee-sf-row")) {
-      const open = row.dataset.id === String(id);
-      row.toggleAttribute("data-open", open);
-      row.querySelector(".cee-sf-fold").setAttribute("aria-expanded", String(open));
-    }
-    if (!target) return;
-    // A row that folds further up must not pull this one away from the finger.
-    window.scrollBy({ top: target.getBoundingClientRect().top - top, behavior: "instant" });
-    if (!edits.get(id).problem) drawWave(edits.get(id));
+  /** Picks a sample or drops it; the bar that comes with the first one must not push the row away from the finger. */
+  function setSelected(id, on) {
+    const row = rowOf(id);
+    const top = row.getBoundingClientRect().top;
+    if (on) selected.add(id); else selected.delete(id);
+    row.toggleAttribute("data-selected", on);
+    row.querySelector(".cee-sf-pick input").checked = on;
+    renderHead();
+    window.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: "instant" });
+  }
+
+  /** A press that stays on a row picks it; while samples are picked a tap picks too, else it opens the sample. */
+  function pressable(row, s) {
+    const control = "input, select, label, canvas, .cee-sf-grip, button:not(.cee-sf-title)";
+    let timer = 0;
+    let held = false;
+    let touch = false;
+    let start = null;
+    const cancel = () => { clearTimeout(timer); timer = 0; };
+    const toggle = () => { if (!busy && s.editable) setSelected(s.id, !selected.has(s.id)); };
+    const hold = () => { cancel(); held = true; toggle(); navigator.vibrate?.(10); };
+    row.addEventListener("pointerdown", e => {
+      cancel();
+      held = false;
+      touch = e.pointerType !== "mouse";
+      if (e.button || !e.isPrimary || e.target.closest(control)) return;
+      start = e;
+      timer = setTimeout(hold, HOLD_MS);
+    });
+    row.addEventListener("pointermove", e => { if (timer && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > HOLD_SLOP) cancel(); });
+    for (const type of ["pointerup", "pointercancel", "pointerleave"]) row.addEventListener(type, cancel);
+    row.addEventListener("click", e => {
+      if (busy || held || e.target.closest(control)) return;
+      if (selected.size) toggle(); else openDetail(s.id);
+    });
+    row.addEventListener("contextmenu", e => {
+      if (busy || e.target.closest("input, select")) return;
+      e.preventDefault();
+      // Android reports a long touch as a context menu, sometimes before the timer ends.
+      if (touch) { if (timer) hold(); return; }
+      rowMenu(s, e.clientX, e.clientY, row.querySelector(".cee-sf-menu-cell button"));
+    });
+  }
+
+  /** Brings the open window up to date with its sample. */
+  function showDetail() {
+    const s = detail && edits.get(detail.id);
+    if (!s) return;
+    detail.title.textContent = title(s);
+    detail.slot.value = String(s.slot + 1);
+    detail.note.replaceChildren(...[noteOf(s, blue && !s.problem ? blueLoad(edits.items).skip.get(s.slot) : undefined)].filter(Boolean));
+  }
+
+  /** All values of one sample in a window; they are staged at once like in the table. */
+  function openDetail(id) {
+    const s = edits.get(id);
+    const fields = fieldsOf(s);
+    const field = (key, control, className = "") => el("div", { className: `ui-field ${className}` }, [el("span", { className: "ui-field-label", textContent: t(key), ariaHidden: "true" }), control]);
+    const heading = el("h2", { className: "ui-dialog-title", id: "cee-sf-detail-title" });
+    const dialog = el("dialog", { className: "ui-dialog", id: "cee-sf-detail" });
+    dialog.setAttribute("aria-labelledby", heading.id);
+    const leave = act => () => { dialog.close(); act(); };
+    const action = (key, act, props) => el("button", { type: "button", className: "btn", textContent: t(key), onclick: leave(act), ...props });
+    const hear = playButton(s);
+    // Reading a sample from the Electribe takes a moment, a second press must not start it again.
+    hear.onclick = async () => { hear.disabled = true; try { await play(id); } finally { hear.disabled = false; } };
+    detail = { id, title: heading, canvas: el("canvas", { ariaHidden: "true" }), play: hear, slot: fields.slot, note: el("div", { className: "cee-sf-note" }) };
+    dialog.append(el("div", { className: "ui-dialog-box" }, [
+      el("header", { className: "ui-dialog-head" }, heading),
+      el("div", { className: "ui-dialog-body" }, [
+        s.problem ? null : el("div", { className: "cee-sf-listen" }, [hear, detail.canvas]),
+        detail.note,
+        el("div", { className: "cee-sf-fields" }, [
+          field("sampleset.col.name", fields.name, "cee-sf-field-wide"),
+          field("sampleset.category", fields.category, "cee-sf-field-wide"),
+          field("sampleset.col.slot", fields.slot),
+          field("sampleset.col.tune", fields.tune),
+          ...[["level", "sampleset.col.level"], ["shot", "sampleset.col.oneShot"]].map(([name, key]) => { fields[name].append(t(key)); return fields[name]; }),
+        ]),
+        s.problem ? null : el("p", { className: "muted", textContent: [format(s), seconds(s), size(s.length)].join(", ") }),
+        el("div", { className: "actions" }, [
+          action("sampleset.replace", () => pickWavs({ slot: edits.get(id).slot, replace: true }), { disabled: s.slot < FIRST_USER }),
+          action("sampleset.saveWav", () => saveWavs([id]), { disabled: !!s.problem }),
+          blue ? null : action("sampleset.optimize", () => optimize([id]), { disabled: !s.editable || s.slot < FIRST_USER }),
+        ]),
+      ]),
+      el("footer", { className: "ui-dialog-foot" }, [
+        action("common.remove", () => { edits.remove([id]); render(); }, { className: "btn danger" }),
+        action("common.close", () => {}, { className: "btn cee-primary" }),
+      ]),
+    ]));
+    // Escape closes without leaving the field, so what was typed would be lost.
+    dialog.addEventListener("cancel", () => document.activeElement?.blur());
+    dialog.addEventListener("close", () => { detail = null; dialog.remove(); render(); }, { once: true });
+    document.body.append(dialog);
+    if (window.ui?.openDialog) window.ui.openDialog(dialog); else dialog.showModal();
+    showDetail();
+    if (!s.problem) drawWave(s);
   }
 
   function rowMenu(s, x, y, opener) {
     openMenu(x, y, [
+      [t("common.edit"), () => openDetail(s.id)],
       [t("sampleset.replace"), () => pickWavs({ slot: s.slot, replace: true }), { disabled: s.slot < FIRST_USER }],
       [t("sampleset.saveWav"), () => saveWavs([s.id]), { disabled: !!s.problem }],
       [t("sampleset.optimize"), () => optimize([s.id]), { disabled: blue || !s.editable || s.slot < FIRST_USER }],
-      [t("sampleset.move"), () => { openRow(s.id); rowOf(s.id)?.querySelector(".cee-sf-nr input")?.select(); }, { disabled: !s.editable }],
+      [t("sampleset.move"), () => { if (!rowOf(s.id).querySelector(".cee-sf-nr input").offsetParent) openDetail(s.id); (detail?.slot ?? rowOf(s.id).querySelector(".cee-sf-nr input")).select(); }, { disabled: !s.editable }],
       [t("common.remove"), () => { edits.remove([s.id]); selected.delete(s.id); render(); }],
     ], opener);
   }
@@ -523,13 +631,12 @@ export function samplesFilePage(root, { device = null } = {}) {
     return grip;
   }
 
-  function sampleRow(s, skip) {
+  /** The controls for the values of a sample, for its row and its window. */
+  function fieldsOf(s, skip) {
     const { id } = s;
     const off = busy || !s.editable;
     const name = title(s);
-    const touchable = input => el("label", { className: "cee-sf-check" }, input);
-    const check = (key, field) => touchable(labelled(el("input", { type: "checkbox", checked: s[field], disabled: off, onchange: e => editRow(id, { [field]: e.target.checked }, skip) }), `${t(key)}, ${name}`));
-    const select = labelled(el("input", { type: "checkbox", checked: selected.has(id), disabled: off, onchange: e => { if (e.target.checked) selected.add(id); else selected.delete(id); renderHead(); } }), t("sampleset.select", { name }));
+        const check = (key, field) => touchable(labelled(el("input", { type: "checkbox", checked: s[field], disabled: off, onchange: e => editRow(id, { [field]: e.target.checked }, skip) }), `${t(key)}, ${name}`));
     const slot = labelled(el("input", { type: "number", className: "input", min: FIRST_USER + 1, max: LAST_USER + 1, step: 1, value: String(s.slot + 1), disabled: off, onchange: e => moveTo(id, e.target.valueAsNumber - 1) }), `${t("sampleset.col.slot")}, ${name}`);
     const nameField = labelled(el("input", { type: "text", className: "input", maxLength: NAME_MAX, value: s.name, placeholder: t("sampleset.noName"), spellcheck: false, autocomplete: "off", disabled: off, onchange: e => { e.target.value = cleanSampleName(e.target.value) || edits.get(id).name; editRow(id, { name: e.target.value }, skip); } }), `${t("sampleset.col.name")}, ${name}`);
     const known = s.category >= FIRST_CATEGORY && s.category < CATEGORIES.length;
@@ -543,40 +650,49 @@ export function samplesFilePage(root, { device = null } = {}) {
       e.target.value = String(value);
       editRow(id, { tune: value }, skip);
     } }), `${t("sampleset.col.tune")}, ${name}`);
-    const playButton = iconButton(playing === id ? "stop" : "play", t(playing === id ? "sampleset.stop" : "sampleset.play", { name }), { disabled: busy || !!s.problem, onclick: () => play(id) });
-    playButton.classList.add("cee-sf-play");
+    return { slot, name: nameField, category, tune, level: check("sampleset.col.level", "level"), shot: check("sampleset.col.oneShot", "oneShot") };
+  }
+
+  function playButton(s) {
+    const button = iconButton(playing === s.id ? "stop" : "play", t(playing === s.id ? "sampleset.stop" : "sampleset.play", { name: title(s) }), { disabled: busy || !!s.problem, onclick: () => play(s.id) });
+    button.classList.add("cee-sf-play");
+    return button;
+  }
+
+  function sampleRow(s, skip) {
+    const { id } = s;
+    const off = busy || !s.editable;
+    const name = title(s);
+    const fields = fieldsOf(s, skip);
+    const select = labelled(el("input", { type: "checkbox", checked: selected.has(id), disabled: off, onchange: e => setSelected(id, e.target.checked) }), t("sampleset.select", { name }));
     const menuButton = iconButton("more", t("sampleset.menu", { name }), { disabled: busy });
     menuButton.setAttribute("aria-haspopup", "menu");
     menuButton.addEventListener("click", () => { const box = menuButton.getBoundingClientRect(); rowMenu(s, box.right, box.bottom, menuButton); });
-    const fold = iconButton("chevronDown", t("sampleset.edit", { name }), { onclick: () => openRow(opened === id ? null : id) });
-    fold.classList.add("cee-sf-fold");
-    fold.setAttribute("aria-expanded", String(opened === id));
+    const open = labelled(el("button", { type: "button", className: "cee-sf-title" }, [
+      el("span", { className: "cee-sf-title-name", textContent: name }),
+      el("span", { className: "cee-sf-brief", textContent: brief(s) }),
+    ]), t("sampleset.edit", { name }));
+    open.setAttribute("aria-haspopup", "dialog");
     const canvas = el("canvas", { onclick: () => { if (!busy && !s.problem) play(id); } });
     canvas.setAttribute("aria-hidden", "true");
     const row = line("cee-sf-row", [
       cell("pick", [off ? null : gripOf(id), touchable(select)]),
-      cell("hear", playButton),
+      cell("hear", playButton(s)),
       cell("wave", canvas),
-      cell("nr", slot),
-      cell("name", [nameField, el("div", { className: "cee-sf-note" }, noteOf(s, skip)), el("div", { className: "cee-sf-brief", textContent: brief(s) })]),
-      cell("category", category, "sampleset.category"),
-      cell("tune", tune, "sampleset.col.tune"),
-      cell("level", check("sampleset.col.level", "level"), "sampleset.col.level"),
-      cell("shot", check("sampleset.col.oneShot", "oneShot"), "sampleset.col.oneShot"),
+      cell("nr", [fields.slot, el("span", { className: "cee-sf-nr-text", textContent: String(s.slot + 1) })]),
+      cell("name", [fields.name, open, el("div", { className: "cee-sf-note" }, noteOf(s, skip))]),
+      cell("category", fields.category, "sampleset.category"),
+      cell("tune", fields.tune, "sampleset.col.tune"),
+      cell("level", fields.level, "sampleset.col.level"),
+      cell("shot", fields.shot, "sampleset.col.oneShot"),
       cell("format", s.problem ? null : [el("span", { textContent: format(s) }), el("span", { textContent: `${seconds(s)}, ${size(s.length)}` })]),
       cell("menu-cell", menuButton),
-      cell("fold-cell", fold),
     ]);
-    row.addEventListener("click", e => { if (!e.target.closest("input, select, button, label, canvas") && fold.offsetParent) openRow(opened === id ? null : id); });
-    row.addEventListener("contextmenu", e => {
-      if (busy || e.target.closest("input, select")) return;
-      e.preventDefault();
-      rowMenu(s, e.clientX, e.clientY, menuButton);
-    });
+    pressable(row, s);
     row.dataset.id = String(id);
     row.dataset.slot = String(s.slot);
     row.dataset.state = s.problem ? "problem" : edits.state(s);
-    row.toggleAttribute("data-open", opened === id);
+    row.toggleAttribute("data-selected", selected.has(id));
     return row;
   }
 
@@ -623,11 +739,12 @@ export function samplesFilePage(root, { device = null } = {}) {
     }
     if (plain && next <= LAST_USER) rows.push(...freeRows(next, LAST_USER));
     body.replaceChildren(...rows);
-    if (focus?.id) rowOf(focus.id)?.cells[focus.cell]?.querySelector("input, select, button")?.focus({ preventScroll: true });
+    if (focus?.id) rowOf(focus.id)?.cells[focus.cell] && [...rowOf(focus.id).cells[focus.cell].querySelectorAll("input, select, button")].find(n => n.offsetParent)?.focus({ preventScroll: true });
     none.hidden = plain || matches.length > 0;
     table.hidden = !rows.length;
     all.checked = selected.size > 0 && selected.size === matches.filter(s => s.editable).length;
-    drawWaves(list.filter(s => !s.problem));
+    listed = list.filter(s => !s.problem);
+    drawWaves(listed);
   }
 
   function show(header, file) {
@@ -636,7 +753,6 @@ export function samplesFilePage(root, { device = null } = {}) {
     parsed = file;
     edits = sampleEdits(header, file);
     selected = new Set();
-    opened = null;
     openGaps = new Set();
     shown = PAGE;
     render();

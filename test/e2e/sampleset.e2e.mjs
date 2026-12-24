@@ -197,20 +197,41 @@ test("a long list shows a part, and the free slots behind it are there all the s
   assert.equal(await page.locator("#cee-sf-more").count(), 0);
 });
 
-test("a phone shows folded rows, a tap opens the fields, and the save bar comes with the first change", async () => {
+test("on a phone a tap opens the values in a window, a long press picks samples and further taps add to them", async () => {
   const page = await open({ 500: "Kick", 503: "Hat" });
   await page.setViewportSize({ width: 390, height: 844 });
-  const category = slot => row(page, slot).locator(".cee-sf-category select");
-  assert.equal(await category(501).isVisible(), false);
+  const name = slot => row(page, slot).locator(".cee-sf-title");
+  const detail = page.locator("#cee-sf-detail");
+  assert.equal(await row(page, 501).locator(".cee-sf-category select").isVisible(), false);
   assert.equal(await page.locator("#cee-sf-save").isVisible(), false);
-  await row(page, 501).locator(".cee-sf-name").click();
-  await category(501).selectOption({ label: "Snare" });
+  await name(501).click();
+  await detail.getByRole("combobox").selectOption({ label: "Snare" });
+  await detail.getByRole("textbox").fill("Neu");
+  await page.keyboard.press("Escape");
+  await detail.waitFor({ state: "detached" });
+  assert.deepEqual([await rows(page), await row(page, 501).locator(".cee-sf-category select").inputValue()], [["Neu", "Hat"], "3"], "Escape keeps what was typed");
   assert.equal(await page.locator("#cee-sf-save").isVisible(), true);
-  await row(page, 504).locator(".cee-sf-fold").click();
-  assert.deepEqual([await category(501).isVisible(), await category(504).isVisible()], [false, true]);
+  await name(501).click({ delay: 700 });
+  assert.equal(await detail.count(), 0);
+  await name(504).click();
+  assert.match(await page.locator("#cee-sf-batch").innerText(), /2 ausgewählt/);
+  assert.equal(await detail.count(), 0);
+  await page.getByRole("button", { name: "Auswahl aufheben" }).click();
   await page.click("#cee-sf-page-menu");
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Datei öffnen", "Loop schneiden…", "Änderungen verwerfen"]);
+  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["Datei öffnen", "Loop schneiden…", "Alle auswählen", "Änderungen verwerfen"]);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+});
+
+test("the window of a sample moves it to another slot and removes it", async () => {
+  const page = await open({ 500: "Kick", 503: "Hat" });
+  const detail = page.locator("#cee-sf-detail");
+  await row(page, 501).locator(".cee-sf-format").click();
+  await detail.getByRole("spinbutton", { name: /^Platz/ }).fill("510");
+  await detail.getByRole("button", { name: "Schließen" }).click();
+  assert.deepEqual([await slots(page), await rows(page)], [["504", "510"], ["Hat", "Kick"]]);
+  await row(page, 504).locator(".cee-sf-format").click();
+  await detail.getByRole("button", { name: "Entfernen" }).click();
+  assert.deepEqual(await rows(page), ["Kick"]);
 });
 
 test("search and category narrow the list; picked samples get one category or go away together", async () => {

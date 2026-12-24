@@ -23,7 +23,7 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
   Tune, +12 dB, One Shot, Format, Länge und Größe. Freie Plätze ab 501 sind eigene Zeilen, lange Lücken zusammengefasst. Ein Eintrag, den sie nicht
   lesen kann, steht mit dem Grund da und lässt sich entfernen. Suche, Kategorie und Sortierung gelten nur für die Anzeige.
 - Der Balken zeigt, was die Samples als 16 Bit im Speicher brauchen, für die rote gegen 25 MB (`SAMPLE_MAX`), mit einer blauen gegen ihren eigenen Platz.
-- **Werte ändern** geht in der Zeile. Name, Kategorie, Tune, +12 dB und One Shot stehen in den ersten 80 Byte des `esli`-Satzes, über USB
+- **Werte ändern** geht in der Zeile oder in einem Fenster, das ein Klick auf die Zeile öffnet; auf dem Handy nur im Fenster. Name, Kategorie, Tune, +12 dB und One Shot stehen in den ersten 80 Byte des `esli`-Satzes, über USB
   wird nur dieses Stück geschrieben (`planChange`, `edit`). One Shot stellt den Loop-Anfang auf das Ende, aus stellt ihn auf den Anfang, wie SAMPLE EDIT auf der roten.
 - **Anhören** spielt das Sample mit seinem Tune. Über USB lädt die Seite den Ton eines Samples erst dann, die Wellenform erscheint danach.
 - **Hinzufügen** nimmt eine WAV (PCM, 16 oder 24 Bit, ein oder zwei Kanäle) und legt sie auf den freien Platz, dessen Plus man drückt oder auf den man sie zieht. Mehrere
@@ -33,6 +33,7 @@ oder 24 Bit, mehr als zwei Kanäle, Platz belegt), wird übersprungen, wenn BLEC
   überspringt 24 Bit. Stereo bleibt Stereo. Stereo lädt der Lader im Emulator, am Gerät ist das **nicht geprüft**.
 - **Entfernen** lässt keine Lücke: die Einträge dahinter rücken auf, der Kopf bekommt die neuen Offsets, die Datei endet beim
   letzten Eintrag. Es gibt keinen Knopf zum Aufräumen. Ein neuer Eintrag kommt ans Ende.
+- **Mehrere auswählen**: eine Zeile gedrückt halten, danach nimmt Antippen weitere dazu oder heraus. Am Computer gehen auch die Kästchen vorn.
 - **Verschieben**: die Zeile am Griff auf einen anderen Platz ziehen oder die Platznummer ändern, 501 bis 999. Ist der Platz belegt, tauschen die beiden. Ein Sample von unter 501 braucht einen freien Platz. So kommt auch ein Sample von
   einem Platz unter 501 auf die blaue. Der Ton bleibt, wo er in der Datei liegt: neu sind die Offsets im Kopf und im `esli`-Satz der Platz
   (Byte 0 und 78) und die Importnummer (Byte 20, Platz + 50 wie in den Dateien einer roten, siehe [Sample-Swap](sample-swap.md#werks-plätze-aus-der-datei)).
