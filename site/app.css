@@ -4941,6 +4941,24 @@ input[type="checkbox"]:not([role="switch"]):disabled {
   touch-action: pan-y;
 }
 
+@media (min-width: 721px) {
+  .cee-analytics-consent {
+    margin: auto auto var(--space-4);
+  }
+}
+.cee-analytics-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+  width: 100%;
+}
+.cee-analytics-actions > button {
+  min-width: 0;
+  min-height: var(--control-target-min);
+  padding-inline: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .cee-analytics-privacy-frame {
   display: block;
   width: 100%;

@@ -140,6 +140,8 @@ Die mitgelieferte Datenschutzerklärung umfasst Websitebetrieb, Kontodienst, Pro
 
 ## Einwilligung und Rechte
 
+Der erste Einwilligungsdialog bietet Ablehnen, Einstellungen und Alle akzeptieren als gleichwertige Aktionen an. In den Einstellungen des Dialogs wird der notwendige Speicher als aktiv angezeigt. Optionale Analyse ist vor der Einwilligung ausgeschaltet. Die derzeit nicht verfügbare Spielstatistik bleibt deaktiviert. Alle akzeptieren betrifft die verfügbaren freiwilligen Kategorien.
+
 Die App-Einstellungen müssen die aktuelle Wahl, den erklärten Umfang und den Link zu den veröffentlichten Hinweisen erreichbar machen. Ablehnen darf nicht schwieriger sein als Erlauben. Ein geschlossener Dialog ist keine Zustimmung. Eine neue wesentliche Zweckbeschreibung darf nicht ungefragt eine alte Zustimmung weiterverwenden.
 
 Die zufällige Gastkennung erlaubt Wiedererkennung einer Installation, nicht automatisch einer natürlichen Person. Mehrere Installationen können zur selben Person gehören. Der vorhandene [Discord-Login](konto.md) schaltet keine Analyse ein und führt getrennte Verläufe nicht mit dem Konto zusammen.
