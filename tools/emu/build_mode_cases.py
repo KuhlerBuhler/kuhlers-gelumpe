@@ -42,14 +42,17 @@ def case_skeleton(payload):
 
 def case_orders(payload):
     """The eight orders to the sample memory, posted without the surface: lease, unload, read, install, delete, save, find, return."""
-    box = booted(payload, record_dsp=True)
-    uc = box.m.uc
     unplayed = 501
+    box = rig.Box(payload, None, SAMPLES, [500, unplayed], record_dsp=True)
+    uc = box.m.uc
+    for block in (box.u32(rig.c.PATPTR) + 4, rig.c.BANK):
+        box.set_parts(block, [500])
     checks = dict(lease=box.order(orders.TAKE_LEASE) == 1, low=box.word("LOW") == spec.LEASE)
     w, t = box.word("SLOT_W"), box.word("SLOT_T")
     checks["slots"] = (w, t) == (998, 997)
     checks["slots_locked"] = box.save_locked(w) and box.save_locked(t)
     box.set_word("BUSY", 1)
+    checks["unplayed_there"] = box.resident(unplayed)
     checks["unload"] = box.order(orders.UNLOAD, entry=1) == 1
     checks["pattern_sample_stays"] = box.residents() == [500] and not box.resident(unplayed)
 
@@ -511,8 +514,283 @@ def case_save(payload):
     return checks
 
 
+def to_page(box, page):
+    """EDIT right until the page stands there."""
+    for _ in range(33):
+        if box.word("PAGE") == page:
+            return True
+        box.tap("right", 0.3)
+    return False
+
+
+def lit(sent, first, count, stride=1):
+    """The numbers of the lights that are on, from `first` on."""
+    return [n for n in range(count) if sent.get(first + stride * n, 0) == 255]
+
+
+def plays_once(box):
+    """Seconds the sequencer runs until it stops by itself, None when it does not start or does not stop."""
+    if not box.until(lambda: box.tword() == 1, 1.5, 0.01):
+        return None
+    began = box.now()
+    return box.now() - began if box.until(lambda: box.tword() == 0, 3.0, 0.01) else None
+
+
+def case_options(payload):
+    """The seven option pages: what the dial and the pads set, the lights of the pads, and the selection played once."""
+    box = booted(payload)
+    checks = dict(entered=box.enter())
+    sent = box.lights()
+    checks["steps_page"] = to_page(box, 1)
+    pads_on = lambda: (lit(sent, 0x2C, 16, 2), lit(sent, 0x2D, 16, 2))
+    bars_on = lambda: (lit(sent, 0x28, 4), lit(sent, 0x16, 4))
+    box.run(0.3)
+    checks["four_red"] = (pads_on(), bars_on()) == (([0, 1, 2, 3], []), ([], [0])) or (pads_on(), bars_on())
+    pattern = box.live()
+    box.turn(1, 0.0)
+    ran = plays_once(box)
+    checks["plays_the_selection"] = box.word("SEL") == 5 and ran is not None and abs(ran - 0.625) < 0.15 or (box.word("SEL"), ran)
+    box.tap("play", 0.0)
+    ran = plays_once(box)
+    checks["play_plays_it"] = ran is not None and abs(ran - 0.625) < 0.15 or ran
+    checks["pattern_as_it_was"] = box.live()[0x40:] == pattern[0x40:]
+    box.turn(12)
+    checks["seventeen"] = (box.word("SEL"), pads_on(), bars_on()) == (17, (list(range(16)), []), ([0], [0])) or (box.word("SEL"), pads_on(), bars_on())
+    box.tap("bar2", 0.3)
+    checks["second_bar"] = (pads_on(), bars_on()) == (([0], []), ([0], [1])) or (pads_on(), bars_on())
+    box.pad(15)
+    checks["pad_32"] = (box.word("SEL"), bars_on()) == (32, ([0, 1], [1])) or (box.word("SEL"), bars_on())
+    box.turn(60)
+    checks["most"] = box.word("SEL") == 64
+    box.turn(-70)
+    checks["least"] = box.word("SEL") == 1
+    box.tap("bar1", 0.2)
+    box.pad(3)
+    box.until(lambda: box.word("PREVIEW") == 0 and box.tword() == 0, 5.0)
+
+    checks["loop_page"] = to_page(box, 2)
+    box.pad(2)
+    checks["loop_on_step_3"] = (box.word("LOOP"), pads_on()) == (12000, ([0, 1, 2, 3], [2, 3])) or (box.word("LOOP"), pads_on())
+    box.pad(2)
+    checks["loop_off_again"] = box.word("LOOP") == 0xFFFFFFFF and pads_on()[1] == []
+    box.turn(2)
+    checks["loop_dial"] = box.word("LOOP") == 6000
+    checks["fine_page"] = to_page(box, 3)
+    box.turn(5)
+    checks["loop_fine"] = box.word("LOOP") == 6240
+    box.turn(-127)
+    box.turn(-10)
+    checks["fine_ends_at_0"] = box.word("LOOP") == 0
+    checks["lights_held"] = box.word("LEDON") == 1
+
+    to_page(box, 4)
+    checks["lights_free"] = box.word("LEDON") == 0
+    box.turn(1)
+    checks["stereo"] = box.word("SET") & 1 == 1
+    to_page(box, 5)
+    box.turn(1)
+    checks["normalize_off"] = box.word("SET") & 2 == 0
+    to_page(box, 6)
+    box.turn(5)
+    checks["silence_most"] = box.word("SET") >> 2 == 3
+    box.turn(-9)
+    checks["silence_off"] = box.word("SET") >> 2 == 0
+    to_page(box, 7)
+    box.turn(5)
+    checks["fade"] = box.word("FADE") == 15
+    box.turn(120)
+    checks["fade_most"] = box.word("FADE") == 100
+    box.turn(-120)
+    checks["fade_off"] = box.word("FADE") == 0
+    checks["left"] = box.leave()
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_memory(payload):
+    """With little free sample memory the selection stops where it fits, blue pads choose nothing, and a take that does not fit does not start."""
+    box = booted(payload)
+    checks = dict(entered=box.enter())
+    starts, sent = box.counted(rig.START_TAKE), box.lights()
+    box.free_memory(72006)      # six steps of 6000 frames and the three a take is longer, mono
+    to_page(box, 1)
+    box.turn(10)
+    checks["dial_stops_at_6"] = box.word("SEL") == 6
+    blue = lit(sent, 0x2D, 16, 2)
+    checks["blue_from_7"] = blue == list(range(6, 16)) or blue
+    box.pad(6)
+    checks["blue_pad_does_nothing"] = box.word("SEL") == 6
+    box.pad(1)
+    checks["red_pad_does"] = box.word("SEL") == 2
+    box.free_memory(1000)
+    box.until(lambda: box.word("PREVIEW") == 0 and box.tword() == 0, 5.0)
+    box.tap("write", 0.0)
+    box.run(0.1)
+    checks["full"] = box.idle() and (box.word("NOTE"), box.word("ACTIVE"), box.word("PROMPT")) == (3, 1, 0) or (box.word("NOTE"), box.word("ACTIVE"))
+    checks["not_started"] = not starts
+    box.free_memory()
+    checks["left"] = box.leave()
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_any_page(payload):
+    """WRITE records on LOOP and on a page of the firmware's part menu too; the result reaches part 1 while that menu is open."""
+    box = booted(payload, record_dsp=True)
+    checks = dict(entered=box.enter())
+    w = box.word("SLOT_W")
+    to_page(box, 2)
+    checks["on_loop"] = box.record(1) is not None and box.word("PROMPT") == 2
+    checks["stays_there"] = box.word("PAGE") == 2
+    box.tap("write", 0.0)
+    checks["next_step"] = box.idle() and (box.word("STEP"), box.word("PAGE")) == (2, 0)
+    to_page(box, 8)
+    checks["part_menu"] = menu_page(box) == KORG_PAGES[0]
+    pcm = box.record(2)
+    checks["on_the_menu"] = pcm is not None and box.word("PROMPT") == 2 or (box.word("NOTE"), box.word("WSTEP"))
+    checks["menu_still_open"] = (box.word("PAGE"), menu_page(box)) == (8, KORG_PAGES[0]) or (box.word("PAGE"), menu_page(box))
+    result = box.result(2)
+    checks["installed"] = result is not None and box.on_dsp(w, len(result)) == result
+    box.tap("exit", 0.0)
+    checks["dropped"] = box.idle() and box.word("ACTIVE") == 1
+    checks["first_back"] = box.on_dsp(w, len(box.result(1))) == box.result(1)
+    checks["left"] = box.leave()
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_install_aborted(payload):
+    """The swap ends in the middle of loading a result: Build Mode ends, no half sample stays, the pattern comes back."""
+    box = booted(payload, record_dsp=True)
+    before = box.live()
+    checks = dict(entered=box.enter())
+    w, cursor = box.word("SLOT_W"), box.u32(rig.c.CURSOR)
+    box.tap("write", 0.0)
+    checks["records"] = box.recording()
+    box.feed_recording()
+    checks["installing"] = box.until(lambda: box.word("ORDER") == orders.INSTALL and box.word("OPHASE") == 2, 15.0, 0.005)
+    mode = rig.c.spec.STATE + rig.c.spec.OFF["MODE"]
+    box.m.uc.mem_write(mode, (2).to_bytes(4, "little"))
+    checks["ended"] = box.until(lambda: box.word("ACTIVE") == 0xFFFFFFFF, 25.0) or (box.word("WSTEP"), box.word("ORDER"), box.word("RESULT"))
+    box.run(0.5)
+    checks["pattern_back"] = box.live() == before
+    entry = box.u32(rig.c.spec.DIR + w * 16 + 12)
+    checks["no_cache_entry"] = entry != box.state("GEN") or (entry, box.state("GEN"))
+    box.m.uc.mem_write(mode, (1).to_bytes(4, "little"))
+    checks["memory_back"] = box.until(lambda: box.word("LOW") == 0xFFFFFFFF, 15.0) or (box.word("ORDER"), box.word("LOW"))
+    checks["no_half_sample"] = not box.resident(w) and box.u32(rig.c.CURSOR) == cursor and box.no_overlap()[0]
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_save_no_card(payload):
+    """The card is gone when the result is saved: the name page comes back with the result, and saves once the card is there again."""
+    box = booted(payload, record_dsp=True)
+    checks = dict(entered=box.enter())
+    checks["recorded"] = box.record() is not None
+    w, result = box.word("SLOT_W"), box.result(1)
+    box.turn(1)
+    box.tap("write", 0.0)
+    checks["name_page"] = box.until(lambda: box.word("PROMPT") == 3, 10.0)
+    target = box.word("TARGET")
+    before = library(box, payload)
+    card = box.m.mmc.card
+    box.m.eject_card()
+    box.run(0.5)
+    box.tap("write", 0.0)
+    box.run(0.1)
+    checks["told"] = box.idle(40.0) and (box.word("PROMPT"), box.word("NOTE"), box.word("ACTIVE")) == (3, 7, 4) or (box.word("PROMPT"), box.word("NOTE"), box.word("ACTIVE"))
+    checks["place_free"] = not box.resident(target)
+    checks["result_back"] = box.on_dsp(w, len(result)) == result
+    box.m.insert_card(card)
+    box.run(4.0)
+    checks["card_as_it_was"] = library(box, payload) == before
+    box.tap("write", 0.0)
+    checks["saved"] = box.until(lambda: box.word("ACTIVE") == box.word("LOW") == 0xFFFFFFFF, 40.0) or (box.word("PROMPT"), box.word("NOTE"), box.state("MODE"))
+    box.run(1.0)
+    after = library(box, payload)
+    checks["one_new"] = set(after) - set(before) == {target} or sorted(after)
+    checks["its_pcm"] = target in after and result in after[target][:len(result) + 0x1000]
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_save_points(payload):
+    """A result with a loop and without its silence keeps start, loop and end on the card and in the sample memory."""
+    box = booted(payload, record_dsp=True)
+    checks = dict(entered=box.enter())
+    box.set_word("LOOP", 12000)
+    box.set_word("SET", 2 | 3 << 2)
+    checks["recorded"] = box.record() is not None
+    entry, size = box.row(1)[:2]
+    head = bytes(box.m.uc.mem_read(entry, 0x4A0))
+    start, loop, end = struct.unpack_from("<3I", head, 0x28)
+    first, last, loops = box.row(1)[4:7]
+    checks["points"] = (start, loop, end, head[0x34]) == (2 * first, 2 * (loops - first), 2 * (last - 1 - first), 0) or (start, loop, end, head[0x34])
+    checks["cut"] = (first, last) == (300, LEAD + 24002 - 500) or (first, last)
+    on_w = box.points(box.word("SLOT_W"))
+    box.turn(1)
+    box.tap("write", 0.0)
+    checks["name_page"] = box.until(lambda: box.word("PROMPT") == 3, 10.0)
+    target = box.word("TARGET")
+    box.tap("write", 0.0)
+    checks["left"] = box.until(lambda: box.word("ACTIVE") == box.word("LOW") == 0xFFFFFFFF, 40.0)
+    box.run(1.0)
+    saved = library(box, payload).get(target, b"")[:size + 0x1000]
+    checks["on_the_card"] = head[0x28:0x34] in saved
+    if box.resident(target):
+        here = box.points(target)
+        checks["in_memory"] = [v - here[0] for v in here[1:3]] == [v - on_w[0] for v in on_w[1:3]] or here[1:] == on_w[1:] or (here, on_w)
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_other_samples(payload):
+    """Another sample on part 1 loads beside slot W, which stays with the result of the step before."""
+    box = booted(payload, record_dsp=True)
+    checks = dict(entered=box.enter())
+    w = box.word("SLOT_W")
+    checks["recorded"] = box.record() is not None
+    result = box.result(1)
+    box.tap("write", 0.0)
+    checks["next_step"] = box.idle() and box.word("STEP") == 2
+    box.set_parts(box.u32(rig.c.PATPTR) + 4, [501])
+    checks["loaded"] = box.until(lambda: box.resident(501), 8.0)
+    box.tap("play", 2.0)
+    box.tap("stop", 0.5)
+    checks["w_stays"] = box.on_dsp(w, len(result)) == result and box.save_locked(w)
+    checks["no_overlap"] = box.no_overlap()[0]
+    checks["records_on"] = box.record(1) is not None and box.word("PROMPT") == 2
+    checks["left"] = box.leave()
+    checks["w_free"] = not box.resident(w) and not box.save_locked(w)
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
+def case_outside_clock(payload):
+    """Under an external MIDI clock at 125 BPM the take is as long as four steps of that clock, whatever the pattern's tempo says."""
+    box = rig.ClockedBox(payload, None, SAMPLES, [500], record_dsp=True)
+    checks = dict(entered=box.enter())
+    box.clock(125)
+    box.run(1.0)
+    checks["follows"] = box.dev.call(spec.FIRMWARE["CLOCK_MODE"], 0xC0340370) == 3
+    pcm = box.record()
+    checks["recorded"] = pcm is not None and box.word("PROMPT") == 2 or (box.word("NOTE"), box.word("WSTEP"), box.tword())
+    if box.result(1):
+        start, end = box.row(1)[4:6]
+        checks["length"] = abs(end - start - 23040) <= 150 or (start, end)
+        checks["start"] = LEAD <= start <= LEAD + 1500 or start
+    box.clock(None)
+    box.tap("exit", 0.0)
+    checks["dropped"] = box.idle() and box.word("ACTIVE") == 1
+    checks["left"] = box.leave()
+    checks["clean"] = not box.m.asserts
+    return checks
+
+
 GROUPS = (case_skeleton, case_orders, case_enter_leave, case_keys, case_refused, case_leave_running, case_abort, case_pages, case_take,
-          case_audition, case_take_stopped, case_layers, case_save)
+          case_audition, case_take_stopped, case_layers, case_save, case_options, case_memory,
+          case_any_page, case_install_aborted, case_save_no_card, case_save_points, case_other_samples, case_outside_clock)
 
 
 def group_entries(payload, i):

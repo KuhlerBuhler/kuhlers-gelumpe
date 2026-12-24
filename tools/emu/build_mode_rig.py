@@ -11,7 +11,7 @@ import unicorn
 
 import menu_cases
 import swap_cases as c
-from tools.patch import build_mode
+from tools.patch import arm, build_mode
 
 START_TAKE, STOP_TAKE = 0xC0082F1C, 0xC0082D40
 TRANSPORT = 0xC0030D28              # returns the transport object
@@ -23,6 +23,8 @@ DSP_LIMIT, DSP_TARGET, DSP_END = 0xFF903208, 0xFF903204, 0xFF903210
 SAMPLING_WINDOW = 0x2A
 TASK_AT = "save_requested"          # runs in the CommandTask once per swap round, before any owner is taken
 LEASE = 0xC27A0000
+LED_MANAGER, LED_SEND = 0xC0345A1C, 0xC00875F4     # (manager, led, force); +0x4E + 8 * led the brightness, +0xB98 1 while it holds them back
+CLOCK_MODE_CHANGED, CLOCK_MODE_AT = 0xC009A860, 44  # what GLOBAL calls after a change; the setting in the global block
 KEY = dict(c.KEYS, write=0x0E, left=0x08, right=0x0C, part_left=0x0B, part_right=0x0F, bar1=0x1C, bar2=0x1D, bar3=0x1E, bar4=0x1F, pattern_set=0x1B)
 
 
@@ -223,6 +225,27 @@ back:""", slot)
         self.m.press(KEY[held], False)
         self.run(wait)
 
+    def lights(self):
+        """{LED: brightness} as the panel gets them, filled from now on."""
+        sent, uc = {}, self.m.uc
+
+        def at(*_):
+            manager, led = uc.reg_read(self.m.A.UC_ARM_REG_R0), uc.reg_read(self.m.A.UC_ARM_REG_R1)
+            if not uc.mem_read(manager + 0xB98, 1)[0]:
+                sent[led] = uc.mem_read(manager + 0x4E + 8 * led, 1)[0]
+        uc.hook_add(unicorn.UC_HOOK_CODE, at, begin=LED_SEND, end=LED_SEND)
+        uc.ctl_flush_tb()
+        return sent
+
+    def free_memory(self, size=None):
+        """The firmware counts `size` bytes of free sample memory from now on; None: what there really is."""
+        at = build_mode.FIRMWARE["FREE_NATIVE"]
+        if not hasattr(self, "_free_native"):
+            self._free_native = bytes(self.m.uc.mem_read(at, 16))
+        code = self._free_native if size is None else arm.assemble(f"ldr r0, ={size}\nbx lr\n.pool", origin=at).bytes
+        self.m.uc.mem_write(at, code)
+        self.m.uc.ctl_flush_tb()
+
     def picture(self, path):
         self.dev.png(str(path))
 
@@ -269,3 +292,28 @@ back:""", slot)
 
     def on_dsp(self, slot, size):
         return self.dsp_bytes(self.extent(slot)[0], size) if self.resident(slot) else None
+
+
+class ClockedBox(Box):
+    """A box whose MIDI IN carries a clock once `clock` was called."""
+    pulse_ns = None
+
+    def clock(self, bpm):
+        """An external clock at `bpm`, None for the box's own."""
+        self.m.uc.mem_write(self.u32(0xC033E6A0) + CLOCK_MODE_AT, bytes([3 if bpm else 0]))
+        self.dev.call(CLOCK_MODE_CHANGED, 3 if bpm else 0)
+        self.pulse_ns = 60e9 / bpm / 24 if bpm else None
+        self.next_ns = self.m.time_ns + 1e6
+
+    def run(self, seconds):
+        if self.pulse_ns is None:
+            super().run(seconds)
+            return
+        end = self.m.time_ns + seconds * 1e9
+        while self.next_ns < end:
+            if self.next_ns > self.m.time_ns:
+                super().run((self.next_ns - self.m.time_ns) / 1e9)
+            self.m.midi(b"\xf8")
+            self.next_ns += self.pulse_ns
+        if end > self.m.time_ns:
+            super().run((end - self.m.time_ns) / 1e9)
