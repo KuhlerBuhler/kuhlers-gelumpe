@@ -212,3 +212,25 @@ test("phone: a crash of the ESX-1's service leaves the Electribe 2's alone", asy
   await running();
   assert.equal(starts("e2"), 1);
 });
+
+test("phone: a crash before the start was answered: the new service gets the firmware, the late answer does not count", async () => {
+  const { page, app, starts } = await phonePage();
+  await page.setInputFiles("#cee-emu-vsb", ESX_FILES.map(([name, bytes]) => h.file(name, bytes)));
+  let answer;
+  const late = new Promise(ok => { answer = ok; });
+  await page.route("**/start", async route => {
+    const response = await route.fetch();
+    await late;
+    await route.fulfill({ response });
+  }, { times: 1 });
+  await page.click("#cee-esx-power");
+  await esxOn(page);
+  app.why = "crashed";
+  end(app.services[0]);
+  await page.waitForFunction(() => document.querySelector("#cee-esx").dataset.power !== "on");
+  await page.waitForTimeout(500);
+  answer();
+  await esxOn(page);
+  assert.equal(starts("esx"), 2);
+  assert.equal(app.services[1].seen.firmware, 3 * 512);
+});

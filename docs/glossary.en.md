@@ -105,12 +105,6 @@ BLECH menu page that lets BLECH WRITE write into the firmware image in RAM (exce
 
 See: [patcher.md](patcher.md) (patch `blech-sysex`), `data/dev-closed.mjs`
 
-## Doom loader
-
-The `doom-loader` patch: on SHIFT + TAP at power-on it reads `KORG/blechtribe/Doom/doom.bin` from the card, checks length and SHA-256 and jumps into it.
-
-See: `tools/patch/doom_loader.py`
-
 ## DSP
 
 The second processor (an Analog Devices Blackfin, exact model open). It computes the sound: samples, filters, insert effects, master effect. Its program is embedded in the VSB and loaded by the ARM at start.

@@ -685,6 +685,8 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     say("warn", t("emu.state.lost"), why === "memory" ? t("emu.lost.memory") : t("emu.lost.mobile"));
     // After a crash what ran is booted again, but not a firmware that takes the service down each time.
     if (why === "memory" || !ran || performance.now() - revived < REVIVE_MS) return;
+    // boot() does nothing while an earlier one still waits for the service that is gone.
+    await booting;
     // Android starts no service for an app in the background.
     if (document.hidden) await new Promise(r => document.addEventListener("visibilitychange", r, { once: true }));
     if (model !== which || linkOf(which)) return;
@@ -871,7 +873,7 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
     if (firmwareAsk.open) await firmwareAsk.use(files); else await takeFiles(files);
   });
 
-  let booting = false;
+  let booting = null;         // the boot under way, a promise
   let fake = null;
   /**
    * No firmware loaded: the device lights its display for a few seconds, says so and goes off again, and the dialog in
@@ -895,7 +897,10 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
   async function boot() {
     if (booting) return;
     if (model === "esx" ? !esx : !vsb) { startFake(); return; }
-    booting = true;
+    booting = bootService().finally(() => { booting = null; });
+    await booting;
+  }
+  async function bootService() {
     // the device that starts stays shown until its service answered: the switch waits
     for (const input of Object.values(modelInputs)) input.disabled = true;
     try {
@@ -905,12 +910,13 @@ export function emulatorPanel(root, link = null, { deviceArea = null, onConnect 
       } else if (pushed !== vsb) { await api("/firmware", vsb); pushed = vsb; }   // sent again, a restart after SOFTWARE UPDATE would start the old file
       // keys held from power on choose the bootloader's start mode (PATTERN and STEP EDIT: ND VerUp)
       const held = model === "esx" ? esxFront.held() : [];
-      showStatus(await api("/start", held.length ? JSON.stringify({ held }) : "{}", "application/json"));
+      const asked = linkOf(model)?.port;
+      const answer = await api("/start", held.length ? JSON.stringify({ held }) : "{}", "application/json");
+      if (linkOf(model)?.port === asked) showStatus(answer);   // a service that is gone by now runs nothing
     } catch (e) {
       say("error", t("common.error"), e.message);
       toast(e.message, "error");
     } finally {
-      booting = false;
       for (const input of Object.values(modelInputs)) input.disabled = false;
     }
   }

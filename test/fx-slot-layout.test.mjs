@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { applyPatches } from "../src/patch.mjs";
 import { recogniseBlech } from "../src/blech-update.mjs";
 import { loadBlechSet } from "../src/patcher.mjs";
@@ -51,7 +51,9 @@ for (const [build, original] of Object.entries(originals)) {
     const base = new Uint8Array(readFileSync(original));
     const direct = await applyPatches(base, current);
     assert.equal(direct.ok, true, direct.reasons?.join(" "));
-    const old = await applyPatches(base, previous);
+    // The release's own patcher: today's refuses a hook of a patch that has left the set since.
+    const released = await import(pathToFileURL(resolve(releaseDir, "src/patch.mjs")));
+    const old = await released.applyPatches(base, previous);
     assert.equal(old.ok, true, old.reasons?.join(" "));
     const recognised = await recogniseBlech(old.bytes, known);
     assert.equal(recognised.ok, true, recognised.why);

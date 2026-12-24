@@ -16,7 +16,6 @@ import { levelsPanel } from "./levels.mjs";
 import { modulationsPage } from "./modulations.mjs";
 import { samplesPage } from "./samples.mjs";
 import { samplesFilePage } from "./sampleset.mjs";
-import { doomPage } from "./doom.mjs";
 import { createMidiTransport } from "./midi.mjs";
 import { createUsbWatch } from "./usb-watch.mjs";
 import { usbIndicator } from "./usb.mjs";
@@ -568,37 +567,10 @@ function sidebarFold() {
   });
 }
 
-/**
- * A plain download link (the Doom files) does nothing in the app window and says nothing in the browser: it goes
- * through saveFile like every other download, with its toast.
- */
-function fileLinks() {
-  document.addEventListener("click", async e => {
-    const a = e.target.closest?.("a[download][href]");
-    if (!a || a.href.startsWith("blob:")) return;
-    e.preventDefault();
-    if (a.getAttribute("aria-busy") === "true") return;
-    a.setAttribute("aria-busy", "true");
-    const finish = beginTransfer({ feature: a.dataset.analyticsFeature === "doom" ? "doom" : undefined, route: window.__GELUMPE_MOBILE ? "file_picker" : "download" });
-    toast(t("app.downloading", { file: a.download }), "info");
-    try {
-      const res = await fetch(a.href);
-      if (!res.ok) throw new Error(`${res.status}`);
-      await saveFile(new Uint8Array(await res.arrayBuffer()), a.download, { transfer: finish });
-    } catch (err) {
-      finish("error", { error_code: "failed" });
-      toast(t("app.downloadFailed", { file: a.download, error: err.message }), "error");
-    } finally {
-      a.removeAttribute("aria-busy");
-    }
-  });
-}
-
 function boot() {
   // Before the tabs store the open page: a 1.4.x user's last page is one sign of having used the app.
   try { seenBefore(window.localStorage); } catch { /* blocked storage: a first visit */ }
   applySettings();
-  fileLinks();
   const changelog = changelogPage($("#cee-changelog"), $("#cee-tab-changelog"));
   const discord = discordPage($("#cee-discord"));
 
@@ -731,7 +703,6 @@ function boot() {
   let terminal = null;
   let sd = null;
   let sampleset = null;
-  let doom = null;
   let splash = null;
   let start = null;
   let scripts = null;
@@ -743,7 +714,7 @@ function boot() {
     onSession: () => {
       const info = device?.session?.device;
       setAnalyticsContext({ model: info ? info.hacktribe ? "hacktribe" : info.sampler ? "red" : "blue" : "unknown", firmware_version: info?.version?.join("."), connection: info ? device.session.port === emulator?.port ? "emulator" : "real_device" : "none" });
-      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); doom?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
+      start?.sessionChanged(); patcher?.update(); scripts?.sessionChanged(); sampleset?.sessionChanged(); splash?.sessionChanged(); restrictNow(); fx?.sessionChanged(); patterns?.update(); ptools?.sessionChanged(); terminal?.update(); usb.setConnected(!!device?.session && !device.session.sender.disconnected && device.session.port !== emulator?.port);
     },
     emulator: () => emulator?.port,
     view: () => emulator,
@@ -872,7 +843,6 @@ function boot() {
   const baukasten = baukastenPage($("#cee-baukasten"), { presets: fx, device, sub: options, trail: (parts, home) => nav.trail("baukasten", parts, home), navbar: nodes => nav.baukasten(nodes) });
   samplesPage($("#cee-samples"), { device, emulator, probe });
   sampleset = samplesFilePage($("#cee-sampleset"), { device });
-  doom = doomPage($("#cee-doom-files"), { device });
   let fxFirmware = null;
   let modFirmware = null;
   let plainFor = null;

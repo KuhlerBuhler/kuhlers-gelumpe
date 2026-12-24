@@ -90,7 +90,6 @@ from transfer_cases import GROUPS as TRANSFER_GROUPS, has_hooks as has_transfer
 from voice_refresh_cases import GROUPS as VOICEREFRESH_GROUPS, has_hooks as has_voicerefresh
 from stage2_memory_check import dsp_stream as stage2_dsp_stream
 from update_guard_cases import GROUPS as UPDATEGUARD_GROUPS, case_whole as updateguard_whole, has_hooks as has_updateguard
-from doom_loader_cases import GROUPS as DOOM_GROUPS, has_hooks as has_doom
 import check_shards
 import lifetime
 import shard_weights
@@ -330,8 +329,6 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     updateguard_groups = [i for i, group in enumerate(UPDATEGUARD_GROUPS)
                           if not (whole_elsewhere and group is updateguard_whole)] if want(has_updateguard) else []
     tasks += [("update_guard_cases", "cases_task", (i,)) for i in updateguard_groups]
-    if want(has_doom):
-        tasks += [("doom_loader_cases", "cases_task", (i,)) for i in range(len(DOOM_GROUPS))]
     if want(has_usersamples):
         tasks += [("user_samples_cases", "cases_task", (i,)) for i in range(len(USERSAMPLES_GROUPS))]
     if want(has_resampling):
@@ -428,7 +425,6 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     paint += done.pop(0) if want(has_paint_dsp) else []
     preview = [c for _ in range(len(PREVIEW_GROUPS) if want(has_preview) else 0) for c in done.pop(0)]
     updateguard = [c for _ in updateguard_groups for c in done.pop(0)]
-    doom = [c for _ in range(len(DOOM_GROUPS) if want(has_doom) else 0) for c in done.pop(0)]
     usersamples = [c for _ in range(len(USERSAMPLES_GROUPS) if want(has_usersamples) else 0) for c in done.pop(0)]
     usersamples += done.pop(0) if want(has_resampling) else []
     devmode = [c for _ in range(len(DEVMODE_GROUPS) if want(has_devmode) else 0) for c in done.pop(0)]
@@ -505,7 +501,6 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
     checks.extend(paint)
     checks.extend(preview)
     checks.extend(updateguard)
-    checks.extend(doom)
     checks.extend(usersamples)
     checks.extend(devmode)
     checks.extend(lang)
@@ -525,7 +520,7 @@ def _check(base, patched, flash, allow, allow_code, jobs, progress=None, quick=F
 CASE_MODULES = ("mfx_cases", "splash_cases", "menu_cases", "pswitch_cases", "tap_motion_cases", "note_assist_cases",
                 "dice_cases", "cut_groups_cases", "ifx_idle_cases", "shortcut_cases", "migrate_cases", "boot_menu_cases", "fx_card_cases", "remote_cases",
                 "loadbar_cases", "loadbar_synth_cases", "sample_error_cases", "sample_category_cases", "synth_filter_cases", "sysex_cases", "swap_cases", "blackfin_swap_cases", "last_pattern_cases",
-                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "doom_loader_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
+                "init_pattern_cases", "stereo_pad_cases", "tube_cases", "ifx_quiet_cases", "native_ifx_quiet_cases", "ht_osc_cases", "grooves_scales_cases", "beat_eighth_cases", "touch_scale_zero_cases", "value_popup_cases", "transfer_cases", "voice_refresh_cases", "import_slots_cases", "paint_osc_cases", "paint_osc_dsp_cases", "import_preview_cases", "update_guard_cases", "power_off_cases", "preset_cases", "card_error_cases", "user_samples_cases", "blue_resampling_cases", "dev_mode_cases", "lang_cases")
 
 
 def case_list(text):

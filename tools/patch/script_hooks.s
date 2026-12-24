@@ -14,7 +14,7 @@ script_input_hook:
     push {r12, lr}
     ; The power key while the device still starts (no screen yet, or screen 0): the firmware takes it only after the start, which
     ; may wait a long time on a card that does not answer (device 18.10.: batteries out was the only way). The power hold
-    ; (GPIO 7.11) is let go once the key has been held for 5 s, as Doom's error screen does. Let go earlier, the message is dropped:
+    ; (GPIO 7.11) is let go once the key has been held for 5 s. Let go earlier, the message is dropped:
     ; the firmware would switch off at the end of the start (device 19.10.: only a 5 s hold switches off). The key is read on its
     ; pin, as the firmware's power manager does (0xC00172D0). Not with EXIT held at power-on, not where it is not measured.
     ldrb r1, [r0, #0x0c]
