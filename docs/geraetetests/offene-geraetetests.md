@@ -313,6 +313,18 @@ es auf die Karte. Trotzdem vorher Patterns und Karte sichern (Abschnitt 3).
 
 Quelle: Messung 2026-11-27 (Emulator, `sample_category_cases.py` `case_declick`)
 
+#### ORIG auf CATEGORY, ONE SHOT und DECLICK
+
+Rote Electribe, zwei eigene Samples A und B mit verschiedener CATEGORY, bei B ist DECLICK mit WRITE auf ON gespeichert.
+
+1. SAMPLE EDIT bei A öffnen, mit SELECT SAMPLE auf B wechseln, dann CATEGORY, ONE SHOT und DECLICK ansehen. **Erwartet:** auf
+   jeder Seite steht ORIG.
+2. Auf jeder der drei Seiten das Rad um eins drehen und zurück. **Erwartet:** ORIG geht weg und kommt wieder.
+3. Dasselbe mit einem Sample, das kein Part des Patterns nutzt (der Sample Swap lädt es nach). **Erwartet:** wie in 1 und 2, auch
+   auf START POINT steht ORIG.
+
+Quelle: Emulator 2026-12-24 (`sample_category_cases.py` `case_orig_other_sample`)
+
 ### 3.5 REVERSE in SAMPLE EDIT der roten
 
 BLECHTRIBE der roten (Hacktribe-Basis `ORIGINAL.BIN`), am Gerät nicht gelaufen. Dreht das Sample im DSP-Speicher um, nach EXIT
@@ -437,5 +449,19 @@ jeweils mit der App am USB-Kabel, Seite `Gerät -> SD-Karte`:
    nachgeladenen Samples spielen und dabei den Ordner neu einlesen.
 9. Karte herausnehmen und neu einlesen: Die App meldet einen Kartenfehler, das Gerät läuft weiter. Karte einstecken, neu einlesen: Die Liste ist wieder da.
 10. Zum Schluss die Karte am Rechner prüfen (Datenträgerprüfung): keine Fehler, keine verlorenen Cluster.
+
+Quelle: Emulator 2026-12-24
+
+## 11. Start am Netzteil mit Samples auf der Karte
+
+Ohne den Patch `event-queue` kann der Start im Startbild stehen bleiben: der Balken ist durch, der Hauptbildschirm kommt nicht, und
+der Ausschalter reagiert nicht. Im Emulator trat das am Netzteil mit Samples auf der Karte auf, mit Batterien oder ohne
+Karte nicht. Rot und blau:
+
+1. Netzteil dran, Karte mit eigenen Samples in `e2sSample.all`. Zehnmal ein- und ausschalten, nach dem Ausschalten jeweils ein paar
+   Sekunden warten. **Erwartet:** jedes Mal kommt der Hauptbildschirm.
+2. Dasselbe dreimal mit Batterien ohne Netzteil und dreimal am Netzteil ohne Karte. **Erwartet:** wie in 1.
+3. Bleibt es doch stehen: aufschreiben, der wievielte Start es war und was das Display zeigt, dann das Netzteil ziehen (und die Batterien
+   herausnehmen). Mit gehaltenem EXIT einschalten.
 
 Quelle: Emulator 2026-12-24
