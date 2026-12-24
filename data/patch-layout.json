@@ -741,13 +741,13 @@
       },
       "code5": {
         "at": "0xC01E0000",
-        "length": 1280,
+        "length": 1484,
         "size": 2048
       },
       "state_ram_size": {
         "at": "0xC01E0800",
-        "length": 96,
-        "size": 96
+        "length": 112,
+        "size": 112
       },
       "state_state": {
         "at": "0xC0180F00",
@@ -792,13 +792,13 @@
       },
       "code5": {
         "at": "0xC01E0000",
-        "length": 1280,
+        "length": 1484,
         "size": 2048
       },
       "state_ram_size": {
         "at": "0xC01E0800",
-        "length": 96,
-        "size": 96
+        "length": 112,
+        "size": 112
       },
       "state_state": {
         "at": "0xC0180F00",

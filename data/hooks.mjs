@@ -173,6 +173,10 @@ export const CHAINS = {
     { id: "switch-chosen", sites: [0xC0079A78, 0xC006C404] },
   ],
   "record-switch": [{ id: "engine-flag", sites: [0xC005D938, 0xC005443C] }],
+  "record-step": [
+    { id: "step-end", sites: [0xC005EC58, 0xC0055718] },
+    { id: "note-written", sites: [0xC005C540, 0xC0053044] },
+  ],
   "pattern-load-copy": [{ id: "copy-into-ram", sites: [0xC004AC44] }],
   "pattern-load-voices": [
     { id: "before-copy", sites: [0xC0079B90] },

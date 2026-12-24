@@ -1449,7 +1449,7 @@ def build_rec_code():
         text = synthaddr.source(text)
     for key, value in {"RAM": rec_chain.RAM_AT, "CODE": rec_chain.CODE_AT, "KILL": KILL_SWITCH, "SGNUM": VIEW_W + V_SGNUM, "SG_BUF": SG_BUF,
                        "SG_HEAD_AT": arm.assemble(source()).symbols["sg_head_at"], "MEMCPY": MEMCPY, "GATE_BACK": rec_chain.GATE_BACK, "GATE_GO": rec_chain.GATE_GO, "REC_SET": rec_chain.REC_SET,
-                       "TRANSPORT_SET": rec_chain.TRANSPORT_SET, "FLASH_WRITE": rec_chain.FLASH_WRITE, "PATTERN_WRITE": rec_chain.PATTERN_WRITE,
+                       "STEP_BACK": rec_chain.STEP_BACK, "TRANSPORT_SET": rec_chain.TRANSPORT_SET, "FLASH_WRITE": rec_chain.FLASH_WRITE, "PATTERN_WRITE": rec_chain.PATTERN_WRITE,
                        "MFX_STATE": mfx_switch.STATE}.items():
         text = text.replace(f"@{key}@", f"{value:#x}")
     return arm.assemble(text)
@@ -2342,6 +2342,8 @@ def build_patch(vsb, build="hacktribe"):
          (rec_chain.GATE_HOOK, rec_chain.GATE_WORD, "the chain step does not start as the patch expects"),
          (rec_chain.ARM_HOOK, rec_chain.ARM_WORD, "the chain step does not mark its switch where the patch expects it"),
          (rec_chain.REC_HOOK, rec_chain.REC_WORD, "the engine's recording is not switched where the patch expects it"),
+         (rec_chain.STEP_END_HOOK, rec_chain.STEP_END_WORD, "the sequencer's end of a step is not where the patch expects it"),
+         (rec_chain.STEP_HOOK, branch_word(rec_chain.STEP_HOOK, rec_chain.STEP_BACK), "the write of a recorded note does not end in the branch the patch expects"),
          (rec_chain.SAVED_HOOK, branch_word(rec_chain.SAVED_HOOK, rec_chain.FLASH_WRITE), "the flash write of patterns does not end in the branch the patch expects"),
          (rec_chain.WRITE_HOOK, bl_word(rec_chain.WRITE_HOOK, rec_chain.PATTERN_WRITE), "the WRITE command does not call the pattern write where the patch expects it"))
     for addr, want, why in expected:
@@ -2383,6 +2385,8 @@ def build_patch(vsb, build="hacktribe"):
             hook(rec_chain.GATE_HOOK, "rec_gate", False, "the chain step also runs while a recording runs, for a pattern chained to one of its sync group"),
             hook(rec_chain.ARM_HOOK, "rec_arm", True, "the chain step notes the pattern it leaves for the copy back"),
             hook(rec_chain.REC_HOOK, "rec_on", True, "the switch of the engine's recording notes that something is recorded"),
+            hook(rec_chain.STEP_END_HOOK, "rec_step_end", True, "the end of a step tells the chain recording when the pattern it left is over"),
+            hook(rec_chain.STEP_HOOK, "rec_step", False, "a note of the last step, written after the chain's load, goes into the pattern it was played in"),
             hook(rec_chain.SAVED_HOOK, "rec_saved", False, "the flash write of patterns clears the marks of the blocks it wrote"),
             hook(rec_chain.WRITE_HOOK, "rec_write", True, "WRITE also saves the patterns a recording over a chain left behind"),
             hook(TICK_HOOK, "view_tick", True, "the LED manager's tick runs the blink of the view's pads, then clears its counter as before"),
@@ -2417,6 +2421,8 @@ def build_patch(vsb, build="hacktribe"):
             declare(rec_chain.GATE_HOOK, "instruction", "chain-step", "before", True, "while a recording runs the chain step goes on when CHAIN TO is in the running pattern's sync group; otherwise the firmware's step decides"),
             declare(rec_chain.ARM_HOOK, "instruction", "chain-step", "before", False, "the pattern the chain leaves is noted, so its recording goes back into the pattern bank in RAM before the load"),
             declare(rec_chain.REC_HOOK, "instruction", "record-switch", "before", False, "a flag that something is recorded in the running pattern"),
+            declare(rec_chain.STEP_END_HOOK, "instruction", "record-step", "before", False, "after a chain step two step ends are counted, the first is the end of the pattern left behind"),
+            declare(rec_chain.STEP_HOOK, "instruction", "record-step", "after", False, "at the end of the last step of a pattern the chain left, the note goes into that pattern's block of the bank in RAM"),
             declare(rec_chain.SAVED_HOOK, "instruction", "pattern-flash-write", "after", False, "a pattern written to the flash is no longer marked as only in RAM"),
             declare(rec_chain.WRITE_HOOK, "call", "pattern-write", "after", False, "the firmware's write runs first, then the same function writes every pattern that is only in RAM"),
             declare(TICK_HOOK, "instruction", "led-tick-body", "before", False, "every 40 ms the pads of the parts that are on in the viewed pattern go dark or lit in the half of the blink; without a preview only a state read"),
@@ -2479,7 +2485,7 @@ def build_patch(vsb, build="hacktribe"):
             ramdecl.share(mfx_switch.STATE, 8, "mfx-switch", "MFX 2 on, and the pattern's own MFX type, read when a recording's pattern goes back into the bank", "tools/patch/mfx_switch.py:STATE"),
         ],
         "ram": [
-            ramdecl.area(rec_chain.RAM_AT, rec_chain.RAM_SIZE, "chain recording: the pattern the chain leaves, the recording flag, sample numbers changed live, and from +0x40 one bit per pattern whose block in RAM is newer than the flash (0 is newer)", "tools/patch/rec_chain.py:RAM_SIZE"),
+            ramdecl.area(rec_chain.RAM_AT, rec_chain.RAM_SIZE, "chain recording: the pattern the chain leaves, the recording flag, sample numbers changed live, from +0x40 one bit per pattern whose block in RAM is newer than the flash (0 is newer), and from +0x60 the step ends after the chain step with the blocks of both patterns", "tools/patch/rec_chain.py:RAM_SIZE"),
             ramdecl.area(STATE, STATE_END - STATE, "run time state: browse, armed, armed number, PS_SETTING at +0x10 for the BLECH menu, the stopped browse at +0x14, the loaded bank block at +0x1C, MENU's LED at +0x20, the kept pad presses at +0x24, the voice-load guard at +0x38", "tools/patch/pattern_switch.py:STATE"),
             ramdecl.area(SG_BUF, SG_SIZE, "sync group: the values carried into the new pattern during one pattern load", "tools/patch/pattern_switch.py:SG_BUF"),
             ramdecl.area(VIEW_W, VIEW_SIZE, "view: the accessor the display reads the browsed or confirmed pattern through, the number shown, the info line's index, the bank block of a sync group's carry, and the part mutes set on the viewed pattern's pads (pattern, touched, muted, taken at the switch, copy waiting, brought into the playing pattern, its own part waiting to come back), the side the pads are on (SHIFT + PART MUTE), the blink of its pads (timer, half, pads held dark) and the held back redraw of its pads (ticks, due), and the tempo the status bar's BPM shows while a pattern is browsed", "tools/patch/pattern_switch.py:VIEW_W"),

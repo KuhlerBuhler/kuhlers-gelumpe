@@ -53,6 +53,24 @@
    "to": "0xC00344BC",
    "kind": "code",
    "why": "the WRITE command's call of the pattern write 0xC004C28C / 0xC0046090, the third of its three calls in both"
+  },
+  {
+   "from": "0xC005EC58",
+   "to": "0xC0055718",
+   "kind": "code",
+   "why": "the end of a step: mov r6, #2 behind the branch of the call before, 0x70 before the call 0xC005ECC8 / 0xC0055788 of the note writer"
+  },
+  {
+   "from": "0xC005C540",
+   "to": "0xC0053044",
+   "kind": "code",
+   "why": "the write of a recorded note ends: b over the two instructions behind it; the same function as 0xC005C084 / 0xC0052B88, instruction for instruction"
+  },
+  {
+   "from": "0xC005C54C",
+   "to": "0xC0053050",
+   "kind": "code",
+   "why": "the target of that branch, ldr r3, [pc, #0x18]"
   }
  ]
 }

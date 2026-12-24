@@ -339,6 +339,9 @@ Eine Aufnahme (REC und PLAY) bleibt in ihrem Pattern. CHAIN TO wirkt erst wieder
   Pad-Druck startet die gewöhnliche Aufnahme (4).
 - **gemessen, Quantisierung (Hacktribe, 120 BPM):** ein Pad 110 bis 70 ms vor dem Ende landet auf dem letzten Step, 50 bis 10 ms vor dem
   Ende auf dem ersten. Den schreibt die Firmware erst am Ende dieses Steps, also im neuen Durchgang.
+- **gemessen, wann eine Note ins Pattern kommt (Hacktribe):** jede Note schreibt die Firmware am Ende ihres Steps (`0xC005EC58`, dann
+  `0xC005C084` je Part). Der Kettenschritt läuft rund 30 ms vor dem Ende des letzten Steps. Dessen Note entsteht also erst, wenn das
+  nächste Pattern schon geladen ist.
 - **offline und gemessen, wo es entschieden wird:** der Kettenschritt `0xC00799A4` läuft am Ende jeder Sequenz. REC setzt am Player das
   Byte `+0x321` (`0xC0079784`), damit kehrt der Schritt sofort um. Danach fragt er noch den Transport und geht nur in Zustand 1 und 7
   weiter.
@@ -362,8 +365,11 @@ Sync Group sind (nicht OFF). Sonst, und mit dem [Notschalter](../glossary.md#not
    Patterns, nicht den von MFX 2.
 3. **Beim Laden** (`rec_copy`, `rec_resume`): die Aufnahme der Engine (`0xC06900A4`) ruht, bis das Pattern geladen ist. Das Laden setzt für
    jeden Part den Mute; eine laufende Aufnahme hält das für gedrehte Regler und legt 17 Motion-Spuren an (gemessen).
-4. **Motion:** ein Durchgang endet mit dem Wechsel, die Aufnahme bleibt an (Zustand 4). Der nächste Reglerdreh beginnt einen neuen.
-5. **Aufnahme schon aus** (REC noch einmal gedrückt, Motion-Durchgang fertig): auch dann bleibt das Aufgenommene im alten Pattern.
+4. **Note auf dem letzten Step** (`rec_step_end`, `rec_step`, `0xC005C540`): was die Firmware am ersten Step-Ende nach dem Kettenschritt
+   schreibt, kommt in den Platz des alten Patterns. Das neue bekommt seinen eigenen Step zurück. Eine gehaltene Note klingt im neuen
+   Pattern weiter und steht in beiden.
+5. **Motion:** ein Durchgang endet mit dem Wechsel, die Aufnahme bleibt an (Zustand 4). Der nächste Reglerdreh beginnt einen neuen.
+6. **Aufnahme schon aus** (REC noch einmal gedrückt, Motion-Durchgang fertig): auch dann bleibt das Aufgenommene im alten Pattern.
 
 Die Pattern-Bank im RAM teilt sich der Patch mit niemandem: der Sample Swap liest dort nur Sample-Nummern und schreibt nie hinein
 (offline, alle fünf Stellen in `tools/patch/sample_swap.py`).

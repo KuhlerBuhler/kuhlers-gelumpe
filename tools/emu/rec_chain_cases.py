@@ -15,6 +15,8 @@ import struct
 import sys
 from pathlib import Path
 
+import unicorn
+
 ROOT = Path(getattr(sys, "_MEIPASS", "") or Path(__file__).resolve().parents[2])   # the app's frozen service unpacks its data files here
 sys.path.insert(0, str(ROOT / "tools" / "patch"))
 sys.path.insert(0, str(Path(__file__).parent))
@@ -222,10 +224,15 @@ def case_motion(payload, flash):
 
 
 def case_boundary(payload, flash):
-    """A pad shortly before the end: Korg's quantising puts it on step 16 of the old pattern or on step 1 of the new one, never lost."""
-    out = []
-    for name, ahead, want in (("late_note_on_the_last_step", 0.10, ([15], [])), ("early_note_on_the_first_step", 0.03, ([], [0]))):
-        b = RBox(payload, flash)
+    """A pad shortly before the end: Korg's quantising puts it on step 16 of the old pattern or on step 1 of the new one, never lost. The
+    firmware writes step 16 when the next pattern is already loaded; that one keeps its own step 16. A pad held over the end sounds on
+    in the next pattern."""
+    out, last = [], PARTS + STEPS + 15 * STEP_SIZE
+    own = {2: dict(enumerate((1, 40, 90, 1, 64, 0, 0, 0), last))}
+    for name, ahead, hold, want in (("late_note_on_the_last_step", 0.10, 0.05, ([15], [15])),
+                                    ("early_note_on_the_first_step", 0.03, 0.05, ([], [0, 15])),
+                                    ("held_note_goes_over_the_end", 0.10, 0.30, ([15], [0, 1, 15]))):
+        b = RBox(payload, flash, settings=own)
         b.record()
         first = b.switched(1)
         if first is None:
@@ -233,13 +240,40 @@ def case_boundary(payload, flash):
             continue
         b.until(first + PASS - ahead)
         b.m.send([4, 0, 0, 100, 1])
-        b.run(0.05)
+        b.run(hold)
         b.m.send([4, 0, 0, 0, 0])
         b.switched(2, 1.0)
         b.run(0.5)
         got = (steps(b.bank(1)), steps(b.live()))
-        out.append(entry(name, got == want, f"{ahead * 1000:.0f} ms before the end: steps in the old pattern {got[0]}, in the new one {got[1]}"))
+        kept = b.live()[last:last + STEP_SIZE] == b.before[2][last:last + STEP_SIZE]
+        marked = 1 in b.only_in_ram()
+        out.append(entry(name, got == want and kept and marked == bool(want[0]) and not b.m.asserts,
+                         f"{ahead * 1000:.0f} ms before the end: steps in the old pattern {got[0]}, in the new one {got[1]}, "
+                         f"its own step 16 kept {kept}, old pattern only in RAM {marked}, crashes {b.m.asserts}"))
     return out
+
+
+def case_load_window(payload, flash):
+    """A pad struck while the chain loads the next pattern (the engine's recording is off for that moment) is recorded like any other."""
+    b = RBox(payload, flash)
+    gates = []
+    hook = b.m.uc.hook_add(unicorn.UC_HOOK_CODE, lambda *_: gates.append(b.now()), begin=rec_chain.GATE_HOOK, end=rec_chain.GATE_HOOK)
+    b.record()
+    if b.switched(1) is None or not gates:
+        return [entry("a_pad_during_the_load_is_kept", False, "no switch while recording")]
+    seen = {}
+    for ms in (-2, 0, 1, 2, 3, 4, 6, 9):
+        b.until(gates[-1] + PASS + ms / 1000)
+        b.m.send([4, 0, 0, 100, 1])
+        b.run(0.04)
+        b.m.send([4, 0, 0, 0, 0])
+        b.run(0.4)
+        now = b.running()
+        seen[ms] = steps(b.live())
+        b.m.uc.mem_write(b.u32(0xC033E6A4) + 4, b.before[now])      # the next pad finds the pattern without this note
+    b.m.uc.hook_del(hook)
+    return [entry("a_pad_during_the_load_is_kept", all(got == [0] for got in seen.values()) and not b.m.asserts,
+                  f"steps in the new pattern by ms after the chain step {seen}, crashes {b.m.asserts}")]
 
 
 def case_carried(payload, flash):
@@ -361,7 +395,7 @@ def case_never_saved(payload, flash):
             entry("a_restart_has_no_marks", fresh == b"\xff" * rec_chain.MARKS_SIZE and not again.m.asserts, f"marks after a restart {fresh.hex()}")]
 
 
-GROUPS = (case_notes, case_stays, case_motion, case_boundary, case_carried, case_mfx2, case_punch_out, case_unsaved, case_never_saved)
+GROUPS = (case_notes, case_stays, case_motion, case_boundary, case_carried, case_mfx2, case_punch_out, case_unsaved, case_never_saved, case_load_window)
 
 
 def group_entries(payload, flash, i):
