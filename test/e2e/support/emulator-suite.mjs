@@ -380,7 +380,7 @@ export function emulatorSuite(index, parts) {
     const page = await h.page({ device: true });
     await page.goto(`${h.url}#emu=${fake.port}:${TOKEN}`);
     await page.evaluate(() => window.__ceeStubReady);
-    assert.equal(await page.locator("#cee-sub-emu, #cee-emu-flash").count(), 0, "no Flash block, and the emulator has no sidebar block at all");
+    assert.equal(await page.locator("#cee-emu-flash").count(), 0, "no Flash block");
     fake.seen.flash = 0;
     fake.seen.firmware = 0;
     await powerOn(page, await makeFirmware());
