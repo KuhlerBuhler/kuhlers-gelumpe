@@ -14,5 +14,12 @@
    "note": "event queue: an event is put with interrupts off, two tasks never take the same place"
   }
  ],
- "ram": []
+ "ram": [],
+ "startPhase": [
+  {
+   "file": 408264,
+   "length": 64,
+   "why": "the start puts its own steps into the event queue with this function"
+  }
+ ]
 }

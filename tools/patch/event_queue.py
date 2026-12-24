@@ -9,7 +9,7 @@ the two events is lost. During the start that can be the step the start waits fo
 The patch writes the same function with interrupts off from the read of the index to the last word of the event. The room comes
 from Korg's test for a full queue, which never holds: both indexes stay in 0 to 255, so their distance is never above 255.
 
-No code of our own elsewhere, no start phase, no RAM. The function is the same 18 words in all three builds.
+No code of our own elsewhere, no RAM. The start already runs through this function, so it is declared as startPhase. The function is the same 18 words in all three builds.
 
     python3 tools/patch/event_queue.py --vsb SYSTEM.VSB [--out data/patches/event-queue.json]
     python3 tools/patch/event_queue.py --vsb blue/SYSTEM.VSB --build synth [--out data/patches/event-queue-synth.json]
@@ -75,6 +75,8 @@ def build_patch(vsb, build="hacktribe"):
         "changes": [{"file": file_offset(PUT), "bytes": new.hex(), "expect": hashlib.sha256(old).hexdigest(),
                      "note": "event queue: an event is put with interrupts off, two tasks never take the same place"}],
         "ram": [],
+        "startPhase": [{"file": file_offset(PUT), "length": len(new),
+                        "why": "the start puts its own steps into the event queue with this function"}],
     }
 
 

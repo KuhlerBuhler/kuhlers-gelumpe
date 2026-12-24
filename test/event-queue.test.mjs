@@ -21,6 +21,7 @@ for (const [name, path, set, builds, put] of [
     assert.equal(patch.changes[0].file, put - 0xc0000000 + 0x100);
     const bytes = fromHex(patch.changes[0].bytes);
     assert.ok(bytes.length <= 18 * 4);
+    assert.deepEqual(patch.startPhase.map(s => [s.file, s.length]), [[patch.changes[0].file, bytes.length]]);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const words = Array.from({ length: bytes.length / 4 }, (_, i) => view.getUint32(4 * i, true));
     assert.deepEqual(words.slice(0, 4), [0xe10fc000, 0xe38c2080, 0xe121f002, 0xe5903004]);
