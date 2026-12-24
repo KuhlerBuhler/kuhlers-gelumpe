@@ -27,7 +27,7 @@ import rec_chain  # noqa: E402
 from machine import load_flash  # noqa: E402
 from pswitch_cases import CHAIN_REPEAT, CHAIN_TO, IMAGE, KILL, Box, for_build  # noqa: E402
 
-REC, PLAY, STOP, WRITE, EXIT, TOUCH_SCALE = 0, 2, 1, 8, 0x0D, 5
+REC, PLAY, STOP, WRITE, EXIT, TOUCH_SCALE = 0, 2, 1, 0x0E, 0x0D, 5
 WRITE_LED = 0x0B
 PATTERN_BANK_FLASH = 0x240000       # pattern n is at + n * 0x4000
 SIZE = 0x4000
@@ -68,8 +68,13 @@ class RBox(Box):
             for at, value in (settings or {}).get(n, {}).items():
                 block[at] = value
             self.m.uc.mem_write(self.slots + n * SIZE, bytes(block))
-        self.turn(5, 0.6)           # stopped: another pattern and back, so pattern 0 is loaded as it is in the bank
+        # With unsaved changes the stopped wheel only browses, so the pattern in RAM gets the block too; then to another pattern and back.
+        self.m.uc.mem_write(self.u32(0xC033E6A4) + 4, self.bank(0))
+        self.turn(5, 0.6)
+        away = self.running()
         self.turn(-5, 0.6)
+        if (away, self.running()) != (5, 0) or changed(self.live(), self.bank(0)):
+            raise RuntimeError(f"pattern 0 is not loaded: ran {away}, then {self.running()}, differs at {changed(self.live(), self.bank(0))[:8]}")
         self.before = [self.bank(n) for n in range(4)]
 
     def live(self):
